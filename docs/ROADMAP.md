@@ -57,10 +57,10 @@ flowchart LR
 - **핵심 산출물**
   - `plana::world`: 데이터 지향 ECS (`Transform` 월드 좌표는 초기부터 `WorldPos64` 채택하여 M5 대규모 월드 전환 시 스키마 호환성 보장), 경량 리플렉션, `DebugDrawBuffer`, 결정적 Fixed-Timestep 시뮬레이션 루프
   - 절차적 기본 도형(Box/Sphere/Plane) 렌더 컴포넌트 및 `plana::runtime` `RenderSync` 스냅샷(`RenderScene`) 추출 v1 (M3 에셋 로더 도입 전에도 렌더링·캡처 검증이 완결되도록 구성)
-  - 선언적 텍스트 씬 포맷(`.plana.scene.json`) 로더/세이버
+  - 선언적 텍스트 씬 포맷(`.scene.json`) 로더/세이버
   - `plana::agent`: 로컬 IPC / JSON-RPC 서버 및 **MCP 서버 브리지**
     - 지원 명령: `world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot` (`perf.snapshot`은 엔진 내장 CPU 스테이지 타이머·GPU 타임스탬프 쿼리 기반으로 우선 제공하며 M3에서 Tracy 심층 프로파일링과 연동)
-  - 핫리로드 v1 (씬 파일 변경 감지 시 런타임 자동 반영)
+  - 핫리로드 v1 (씬 및 선언적 밸런스·파라미터 JSON 변경 감지 시 재컴파일·재시작 없이 런타임 즉시 반영)
 - **완료 조건 (Exit Criteria)**
   - AI 에이전트가 MCP/CLI 명령만으로 빈 씬에 엔티티를 배치하고, 카메라를 이동하고, 렌더링 이미지를 캡처해 결과를 검증하는 E2E 시나리오 통과
 
@@ -84,9 +84,9 @@ flowchart LR
 **목표**: GTA 스타일 게임플레이의 핵심인 "걷고, 운전하고, 충돌하는" 물리 샌드박스 완성
 
 - **핵심 산출물**
-  - `plana::physics`: Jolt Physics 통합(`WorldPos64` 호환을 위한 `JPH_DOUBLE_PRECISION` 활성화 또는 섹터 원점 보정 규약 적용), 리지드바디/콜라이더, 레이캐스트, 물리 디버그 드로우
+  - `plana::physics`: Jolt Physics 통합(`JPH::JobSystem` 어댑터로 `plana::core::JobSystem` 단일 스레드 풀 공유, `WorldPos64` 호환을 위한 `JPH_DOUBLE_PRECISION` 활성화 또는 섹터 원점 보정 규약 적용), 리지드바디/콜라이더, 레이캐스트, 물리 디버그 드로우
   - 3인칭 캐릭터 컨트롤러 + 기본 스켈레탈 애니메이션(`plana::anim`)
-  - 4륜 차량 물리(서스펜션, 휠 레이캐스트, 드리프트/브레이크 튜닝)
+  - 4륜 차량 물리(서스펜션, 휠 레이캐스트, 드리프트/브레이크 튜닝 — 캐릭터 이동 및 차량 핸들링 수치는 C++ 하드코딩 대신 선언적 JSON으로 외부화하여 주행 중 실시간 Live Tuning 및 Headless 배치 밸런싱 지원)
   - Headless 결정적 물리 회귀 테스트 (예: 특정 입력 시퀀스로 차량 주행 후 위치/속도 검증)
 - **완료 조건 (Exit Criteria)**
   - 테스트 트랙에서 캐릭터 승하차 및 차량 주행/충돌이 60Hz 고정 물리 스텝으로 안정 동작
@@ -102,7 +102,7 @@ flowchart LR
   - 월드 파티션(Grid Cell) 기반 비동기 스트리밍 로더 & 언로더
   - HLOD(Hierarchical LOD v1: 셀 단위 병합 프록시 메시 및 거리 전환, 필요 시 원거리 임포스터 확장)
   - 지형(Terrain) 및 도로 스플라인(Road Spline) 기반 도시 블록 생성 도구(AI 에이전트 제어 가능)
-  - 타일 기반 스트리밍 NavMesh
+  - `plana::ai` 기초: 타일 기반 스트리밍 NavMesh
 - **완료 조건 (Exit Criteria)**
   - 최소 4km × 4km 테스트 월드에서 고속 차량 주행 시 메모리 누수 및 스트리밍 히치(Hitch) 없이 주행 가능
   - 스트리밍 셀 로드/언로드 Headless 자동 스트레스 테스트 통과
@@ -116,7 +116,7 @@ flowchart LR
   - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자 군중(Crowd) 시뮬레이션
   - `plana::audio`: 3D 공간 음향 (엔진 사운드, 충돌, 도시 환경음)
   - 동적 시간대(Day/Night Cycle), 대기 산란, 날씨 기초
-  - `plana::gameplay`: C++ 네이티브(+ 핫리로드) 기반 미션/이벤트 계층 (필요 시 Luau 등 스크립팅 언어 도입 검토) + AI 에이전트 자동 생성·플레이테스트 워크플로
+  - `plana::gameplay` 공통 프레임워크(`IGameModule` 정적 분리 + 선언적 JSON 이벤트/미션 Live Tuning + 월드 스냅샷 보존 고속 재시작) 및 개별 게임 타깃(`samples/mini_city`) 구축 + AI 에이전트 자동 생성·플레이테스트 워크플로
   - 자동화 장시간 부하 테스트(Soak Test) 및 16.6ms(60 FPS) 프레임 예산 대시보드
 - **완료 조건 (Exit Criteria)**
   - 보행자·교통·차량 주행·낮/밤 전환·공간 음향이 통합된 도시 구역에서 60 FPS 유지
@@ -140,4 +140,4 @@ flowchart LR
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **M2 착수**: `plana::world` 데이터 지향 ECS (`WorldPos64` 기반 `Transform`), 선언적 텍스트 씬 포맷(`.plana.scene.json`), `DebugDrawBuffer`, `plana::agent` JSON-RPC / MCP 제어 평면 구축
+- **M2 착수**: `plana::world` 데이터 지향 ECS (`WorldPos64` 기반 `Transform`), 선언적 텍스트 씬 포맷(`.scene.json`) 및 Live Tuning 핫리로드, `DebugDrawBuffer`, `plana::agent` JSON-RPC / MCP 제어 평면 구축

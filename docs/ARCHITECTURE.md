@@ -14,7 +14,8 @@
 ### 4대 AI-First 원칙 (The 4 Pillars)
 
 1. **선언적이고 Diff 친화적인 데이터 (Declarative & Diff-Friendly)**
-   - 씬(Scene), 프리팹(Prefab), 머티리얼, 렌더 그래프 설정의 **원본(Source of Truth)**은 인간과 LLM이 읽고 수정하기 쉬운 텍스트 기반 포맷(예: JSON/TOML 기반의 결정적 스키마)으로 관리합니다.
+   - 씬(Scene), 프리팹(Prefab), 머티리얼, 렌더 그래프 설정뿐 아니라 **차량 핸들링·캐릭터 이동·AI·미션 등 밸런스·튜닝 파라미터의 원본(Source of Truth)**까지 C++ 상수 하드코딩을 지양하고 인간과 LLM이 읽고 수정하기 쉬운 텍스트 기반 포맷(예: JSON/TOML 기반의 결정적 스키마)으로 관리합니다.
+   - 데이터 변경 시 재컴파일이나 엔진 재시작 없이 실행 중인 런타임에 즉시 반영(**Live Tuning**)하며, Headless 모드에서는 초고속 배치 시뮬레이션으로 AI가 수십 개의 밸런스 조합을 자동 실험할 수 있게 합니다.
    - 모든 엔티티와 에셋은 안정적인 ID(UUID/Content Hash)를 가지며, 런타임 성능을 위한 바이너리 포맷은 **Asset Cooker**가 결정적으로 생성하는 캐시로 분리합니다.
 
 2. **Headless-First & 결정적 시뮬레이션 (Headless & Deterministic)**
@@ -38,7 +39,8 @@
 
 ```mermaid
 flowchart TD
-    subgraph Tooling["Applications & AI Control Plane"]
+    subgraph Tooling["Game Targets, Tools & AI Control Plane"]
+        Games["games/* · samples/*<br/>(Title-Specific IGameModule)"]
         CLI["plana::cli<br/>(Headless Runner / Dedicated Server / Test)"]
         Agent["plana::agent<br/>(MCP Server / Live IPC)"]
         Editor["plana::editor<br/>(Viewport / Inspector)"]
@@ -49,8 +51,8 @@ flowchart TD
         Runtime["plana::runtime<br/>(Frame Loop / Render Sync / Lifecycle)"]
     end
 
-    subgraph Gameplay["Gameplay, AI & Networking"]
-        Game["plana::gameplay<br/>(Missions / Rules / InputFrame)"]
+    subgraph Gameplay["Gameplay Framework, AI & Networking"]
+        Game["plana::gameplay<br/>(IGameModule / Events / State)"]
         AI["plana::ai<br/>(NavMesh / Crowds / Traffic / Utility AI)"]
         Net["plana::net<br/>(Replication / Prediction / AOI)"]
     end
@@ -73,6 +75,8 @@ flowchart TD
         Core["plana::core<br/>(Memory / Job System / Math / Reflection / Log)"]
     end
 
+    Games --> Runtime
+    Games --> Game
     CLI --> Runtime
     CLI --> Agent
     Editor --> Runtime
@@ -134,7 +138,7 @@ flowchart TD
 ### 3.2 `plana::rhi` & `plana::render` (그래픽스)
 - **얇은 Vulkan 1.3 백엔드 (`plana::rhi`)**:
   - 과도한 멀티 백엔드 추상화를 피하고 **Vulkan 1.3 단일 백엔드**(Dynamic Rendering, Synchronization2, Bindless Descriptor Indexing, Buffer Device Address)에 집중합니다.
-  - 단, `plana::render` 등 상위 모듈로 `Vk*` 타입이 직접 새어나가지 않도록 얇은 핸들/인터페이스 경계만 유지합니다.
+  - 단, `plana::render` 등 상위 모듈로 `Vk*` 타입이 직접 새어나가지 않도록 얇은 핸들/인터페이스 경계만 유지하며, 멀티스레드 드로우 기록 확장 시 워커 스레드별 `CommandPool` 분리를 통해 무잠금(Lock-Free) 병렬 커맨드 기록을 지원합니다.
   - **Headless Swapchain-less 모드**를 지원하여 Windows 로컬 GPU는 물론 Linux CI / Lavapipe 소프트웨어 래스터라이저에서도 자동 시각 회귀 테스트를 실행할 수 있게 합니다.
   - 셰이더는 **Slang (→ SPIR-V)**을 단일 표준으로 채택합니다. 모듈 시스템(`import`)과 내장 리플렉션 API로 선언적 머티리얼·Render Graph 자동화를 지원하며, 향후 콘솔이나 타 API(DXIL/Metal/WGSL) 지원이 필요해지더라도 셰이더 자산을 그대로 재활용할 수 있게 합니다.
 - **렌더러 (`plana::render`)**:
@@ -154,11 +158,14 @@ flowchart TD
 - **월드 파티션 & 스트리밍**: 공간을 2D/3D 그리드 셀(Cell) 단위로 분할하여 플레이어/카메라 이동에 따라 비동기 로드·언로드 및 HLOD(Hierarchical LOD) 전환을 수행합니다.
 
 ### 3.4 `plana::physics`, `plana::anim`, `plana::ai`
-- **물리 (`plana::physics`)**: 초기에는 검증된 고성능 멀티스레드 오픈소스 물리 엔진(예: **Jolt Physics**)을 `plana::physics` 인터페이스 뒤에 통합해 개발 속도를 극대화하고, 차량 서스펜션/타이어 모델 및 캐릭터 컨트롤러를 엔진 특화 계층으로 확장합니다.
+- **물리 (`plana::physics`)**: 초기에는 검증된 고성능 멀티스레드 오픈소스 물리 엔진(예: **Jolt Physics**)을 `plana::physics` 인터페이스 뒤에 통합하되 스레드 과잉 생성(Oversubscription)을 막기 위해 `JPH::JobSystem`을 `plana::core::JobSystem` 어댑터로 단일화하고, 차량 서스펜션/타이어 모델 및 캐릭터 컨트롤러를 엔진 특화 계층으로 확장합니다.
 - **애니메이션 (`plana::anim`)**: 스켈레탈 포즈 평가, 블렌드 트리, IK(Inverse Kinematics) 및 향후 AAA 캐릭터 이동 품질을 위한 Motion Matching 파이프라인을 데이터 지향적으로 구성합니다.
 - **AI & 군중 (`plana::ai`)**: 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
 
-### 3.5 `plana::runtime` & `plana::net` (프레임 조율 & 멀티플레이 대비)
+### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 분리 · 프레임 조율 · 멀티플레이)
+- **게임플레이 프레임워크 분리 & 2단 반복(Iteration) 전략 (`plana::gameplay` ↔ `games/` · `samples/`)**:
+  - **정적 링크(`STATIC`) 기반 엔진/게임 분리**: `engine/*` 모듈들은 `DLLEXPORT` 매크로 오염이나 싱글턴/타입 ID 복제(ABI 충돌) 문제를 원천 차단하고 C++ ECS 인라인 성능을 극대화하기 위해 정적 라이브러리로 유지합니다. `engine/gameplay`(`plana::gameplay`)는 장르 불문 공통 프레임워크(이벤트·트리거 버스, 상태 머신, **`IGameModule` 인터페이스**)만 담고, 개별 게임(`games/<타이틀>/` 또는 `samples/mini_city/`)이 엔진을 단방향 참조(`games/* → engine/*`)하여 `IGameModule`을 `Runtime`에 주입합니다(`cli_lib`·`editor_lib`와 결합해 게임 바이너리에서 `--window / --editor / --headless / --server` 단일 구동).
+  - **무중단 Live Tuning + 스냅샷 고속 재시작(Fast Restart)**: 일상 작업의 대부분을 차지하는 밸런스 수치·씬 배치·머티리얼(선언적 JSON)과 셰이더(Slang) 변경은 프로세스 재시작 없이 실시간 핫리로드로 즉시 반영하고, C++ 게임 로직 자체를 수정한 경우에는 불안정한 자체 DLL 언로더 대신 **수 초 내 Ninja 증분 빌드 + 직전 월드 스냅샷 자동 저장·복원(Fast Restart)**으로 플레이 현장을 즉시 이어갑니다(추후 필요 시 정적 링크 호환 오브젝트 패처 연동 가능).
 - **런타임 조율 계층 (`plana::runtime`)**:
   - 모든 서브시스템의 초기화·프레임 루프·종료 순서를 소유하는 단일 Composition Root입니다.
   - `CLI`, `Editor`, `Agent`, 게임 클라이언트, 멀티플레이 전용 서버(Dedicated Server)가 모두 동일한 `Runtime`을 설정(`RuntimeConfig`: Headless / Window / Server / Client)만 바꿔 구동합니다.
@@ -188,8 +195,8 @@ flowchart TD
 | **의존성 관리** | vcpkg (Manifest Mode, 특수 커스텀 시 `third_party/` 예외 허용) | 대형 오픈소스 바이너리 캐싱 + 재현 가능한 빌드 환경 |
 | **플랫폼 & 입력** | SDL3 (`sdl3[vulkan]`, 얇은 `plana::platform` 래퍼, `vcpkg` `window` feature 분리) | Windows/Linux/게임패드/Vulkan Surface 지원 + `PLANA_HEADLESS_ONLY` 빌드 시 SDL3/GUI 의존성 완전 제거 |
 | **그래픽스 API** | Vulkan 1.3 (단일 백엔드) + Volk + VMA + Validation Layers + Slang (SPIR-V) + LodePNG | 전역 `VULKAN_SDK` 무의존 재현성 + 멀티 백엔드 복잡도 제거 + Slang 모듈·리플렉션 + Headless CI(Lavapipe) 시각 검증 |
-| **수학 / 물리 / JSON** | GLM + Jolt Physics + nlohmann/json (또는 yyjson) | 검증된 고성능 오픈소스 활용으로 핵심 차별화 영역에 집중 |
-| **게임플레이 스크립팅** | C++ 네이티브 (+ 추후 핫리로드), M6 시점 Luau 등 검토 | 초기 복잡도 최소화 및 AI 코드 생성 일관성 확보 |
+| **수학 / 물리 / JSON** | GLM + Jolt Physics + nlohmann/json | 검증된 고성능 오픈소스 활용으로 핵심 차별화 영역에 집중 |
+| **게임플레이 로직** | C++20 네이티브 단일 언어(`STATIC` `IGameModule`) + 선언적 JSON Live Tuning + 스냅샷 Fast Restart | 스크립트 VM/바인딩 및 DLL ABI 복잡도 제거, ECS 인라인 성능·AI 단일 언어 디버깅 극대화 |
 | **테스트** | Catch2 | 간결한 문법, 유닛/통합/렌더 회귀 테스트 자동화 |
 | **프로파일링** | Tracy Profiler | CPU/GPU 프레임 타임 실시간 및 Headless 캡처 |
 | **포매팅/린트** | `clang-format`, `clang-tidy` | AI 생성 코드의 일관성 및 품질 자동 강제 |
@@ -221,7 +228,8 @@ PlanaEngine/
 │   ├── cli/               # plana::cli (headless runner, dedicated server, test harness)
 │   ├── cooker/            # offline asset & shader cooker
 │   └── editor/            # plana::editor (viewport, inspector)
-├── samples/               # 마일스톤별 검증용 샘플 프로젝트
+├── games/                 # 개별 게임 프로젝트 타깃 (정적 IGameModule 주입, 향후 다중 타이틀 분리)
+├── samples/               # 마일스톤별 검증용 샘플 및 버티컬 슬라이스 (예: mini_city)
 ├── scripts/               # 빌드·테스트·환경 초기화 헬퍼 스크립트
 ├── tests/                 # 유닛·통합·시각 회귀 테스트 + golden images
 ├── third_party/           # 커스텀 패치가 필요한 예외적 외부 라이브러리
@@ -236,7 +244,7 @@ PlanaEngine/
 
 ## 6. AI 에이전트 협업을 위한 엔지니어링 가드레일
 
-1. **네이밍 규칙**: C++ 네임스페이스(`plana::core::JobSystem`, `plana::rhi::Device`)와 CMake 네임스페이스 타깃(`plana::core`, `plana::rhi`)을 1:1로 매칭하며, 심볼은 간결한 통합 `PascalCase`를 사용합니다.
+1. **네이밍 규칙 (Prefix 금지 & 통합 PascalCase)**: C++ 네임스페이스(`plana::core::JobSystem`, `plana::rhi::Device`)와 CMake 네임스페이스 타깃(`plana::core`, `plana::rhi`)을 1:1로 매칭하며, 불필요한 접두사(`Plana`, `plana_`, `F`, `E`, `b` 등) 없이 소스·헤더 파일명과 코드 심볼 모두 통합 `PascalCase`를 사용합니다(`clang-tidy` 및 CTest 스타일 게이트로 자동 강제).
 2. **엄격한 모듈 경계**: `engine/*` 모듈 간 순환 참조를 금지하며, CMake 타깃 의존성으로 컴파일 타임에 강제합니다.
 3. **빠른 증분 빌드**: 무거운 플랫폼/Vulkan 헤더는 구현 파일(`.cpp`) 내부로 격리하여 AI의 수정-빌드-테스트 루프를 수 초 이내로 유지합니다.
 4. **테스트 동반 원칙**: 새로운 RHI 기능이나 월드/물리 시스템을 추가할 때는 반드시 Headless로 실행 가능한 자동 테스트를 함께 작성합니다.
