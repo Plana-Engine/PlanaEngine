@@ -22,8 +22,8 @@ flowchart LR
 **목표**: 10초 이내 증분 빌드가 가능한 C++20/23 기반 코드베이스와 Headless 테스트 하네스 구축
 
 - **핵심 산출물**
-  - `CMakeLists.txt`, `CMakePresets.json` (Windows MSVC/Clang + Ninja)
-  - `plana::core`: 로거, 어설션, 타이머, 프레임/풀 메모리 할당자, 기본 수학 라이브러리, 잡 시스템 v1
+  - `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json` (Windows MSVC/Clang + Ninja + vcpkg)
+  - `plana::core`: 로거, 어설션, 타이머, 프레임/풀 메모리 할당자, GLM 기반 수학 계층(`WorldPos64`), 잡 시스템 v1
   - `plana::platform`: SDL3 기반 윈도우/입력(`InputFrame`) + 플랫폼 독립적 Headless 실행 모드 (Windows/Linux CI 호환)
   - `plana::runtime`: 최소 프레임 루프 및 `RuntimeConfig` (Headless / Window 모드 전환)
   - `plana::cli`: Headless 실행 진입점 (`plana --headless --frames 10`)
@@ -87,7 +87,7 @@ flowchart LR
   - Headless 결정적 물리 회귀 테스트 (예: 특정 입력 시퀀스로 차량 주행 후 위치/속도 검증)
 - **완료 조건 (Exit Criteria)**
   - 테스트 트랙에서 캐릭터 승하차 및 차량 주행/충돌이 60Hz 고정 물리 스텝으로 안정 동작
-  - 동일 시드/입력으로 Headless 1,000프레임 재현 시 오차 0
+  - 동일 플랫폼·동일 빌드 내 동일 시드/입력으로 Headless 1,000프레임 재현 시 오차 0
 
 ---
 

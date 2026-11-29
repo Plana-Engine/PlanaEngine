@@ -4,8 +4,8 @@
 
 ## Core Pillars
 - **AI-First Architecture**: 선언적 텍스트 씬 포맷, Headless-First 결정적 시뮬레이션, 내장 CLI/MCP 제어 평면(`plana::agent`), 자동 시각 회귀 검증(Golden Image Diff)
-- **AAA Open-World Ready**: C++20/23, 데이터 지향 ECS, 잡 시스템, 64-bit 월드 좌표계, 비동기 월드 스트리밍
-- **Modern Explicit Graphics**: Windows 우선 · Vulkan 1.3 단일 백엔드 (얇은 `plana::rhi` 경계 + Slang/HLSL 셰이더)
+- **AAA Open-World & Multiplayer Ready**: C++20/23, 실용적 하이브리드 ECS, 잡 시스템, 64-bit 월드 좌표계, 비동기 월드 스트리밍, Headless 전용 서버 겸용 `plana::runtime` / `plana::net`
+- **Modern Explicit Graphics & Stack**: Windows 우선 · Vulkan 1.3 단일 백엔드 (얇은 `plana::rhi` 경계 + Slang/HLSL 셰이더) · SDL3 · vcpkg
 
 ## Documentation
 - [아키텍처 설계서 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
