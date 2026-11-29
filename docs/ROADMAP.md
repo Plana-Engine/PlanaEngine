@@ -14,8 +14,9 @@ flowchart LR
     M3 --> M4["M4<br/>Physics &<br/>Vehicles"]
     M4 --> M5["M5<br/>Open-World<br/>Streaming"]
     M5 --> M6["M6<br/>Spatial Audio &<br/>Open-World Sound"]
-    M6 --> M7["M7<br/>AAA Mini-City<br/>Vertical Slice"]
-    M7 --> M8["M8<br/>Multiplayer &<br/>Dedicated Server"]
+    M6 --> M7["M7<br/>Runtime Game UI &<br/>HUD (RmlUi)"]
+    M7 --> M8["M8<br/>AAA Mini-City<br/>Vertical Slice"]
+    M8 --> M9["M9<br/>Multiplayer &<br/>Dedicated Server"]
 ```
 
 ---
@@ -71,9 +72,10 @@ flowchart LR
 **목표**: 실사급 3D 에셋을 로드·렌더링할 수 있는 현대적 렌더 파이프라인 구축
 
 - **핵심 산출물**
-  - `plana::asset`: 비동기 런타임 에셋 로더(청크 단위 비동기 읽기 `ReadChunkAsync` 및 `.paudio` 공유 바이너리 헤더 확장 규약 포함) + 오프라인 `tools/cooker` (`plana::asset`의 바이너리 포맷 헤더/스키마를 직접 공유하는 glTF 2.0 임포터 및 Content-Addressed 바이너리 쿠커)
+  - `plana::asset`: 비동기 런타임 에셋 로더(청크 단위 비동기 읽기 `ReadChunkAsync` 및 `.paudio`·스켈레톤/애니메이션 공유 바이너리 헤더 확장 규약 포함) + 오프라인 `tools/cooker` (`plana::asset`의 바이너리 포맷 헤더/스키마를 직접 공유하는 glTF 2.0 임포터 및 Content-Addressed 바이너리 쿠커)
   - `plana::rhi` 수명 관리 고도화: 비동기 에셋 스트리밍·언로드를 위한 Timeline Semaphore 기반 **지연 삭제 큐(Deferred Deletion)** 및 **Bindless 슬롯 지연 회수(Free-List)**
   - Bindless PBR 머티리얼(Albedo, Normal, Roughness/Metallic), IBL 환경광, Directional Shadow (CSM)
+  - 포스트 프로세싱 기초: HDR Tone Mapping(ACES/AgX), Auto-Exposure, Anti-Aliasing(FXAA/TAA)
   - GPU-Driven Frustum Culling (Indirect Draw)
   - Tracy 프로파일러 연동 및 `plana::editor` 기본 뷰포트 + ImGui 인스펙터
 - **완료 조건 (Exit Criteria)**
@@ -86,8 +88,9 @@ flowchart LR
 **목표**: GTA 스타일 게임플레이의 핵심인 "걷고, 운전하고, 충돌하는" 물리 샌드박스 완성
 
 - **핵심 산출물**
-  - `plana::physics`: Jolt Physics 통합(`JPH::JobSystem` 어댑터로 `plana::core::JobSystem` 단일 스레드 풀 공유, `WorldPos64` 및 M8 멀티플레이 전용 서버 일관성을 위해 **`JPH_DOUBLE_PRECISION`** 기본 채택), 리지드바디/콜라이더, 레이캐스트, 물리 디버그 드로우
-  - 3인칭 캐릭터 컨트롤러 + 기본 스켈레탈 애니메이션(`plana::anim`)
+  - `plana::physics`: Jolt Physics 통합(`JPH::JobSystem` 어댑터로 `plana::core::JobSystem` 단일 스레드 풀 공유, `WorldPos64` 및 M9 멀티플레이 전용 서버 일관성을 위해 **`JPH_DOUBLE_PRECISION`** 기본 채택), 리지드바디/콜라이더, 레이캐스트, 물리 디버그 드로우, 물리·오디오·VFX 공통 `SurfaceType` 재질 태그
+  - 3인칭 캐릭터 컨트롤러 + 기본 스켈레탈 애니메이션(`plana::anim`) + 3인칭 카메라 리그(Spring-Arm 충돌 회피, 차량 속도 연동 FOV/추적, 승하차 블렌딩)
+  - 선언적 JSON 기반 Input Action / Context 매핑(보행·차량·UI 입력 컨텍스트 전환 및 게임패드 데드존/커브)
   - 4륜 차량 물리(서스펜션, 휠 레이캐스트, 드리프트/브레이크 튜닝 — 캐릭터 이동 및 차량 핸들링 수치는 C++ 하드코딩 대신 선언적 JSON으로 외부화하여 주행 중 실시간 Live Tuning 및 Headless 배치 밸런싱 지원)
   - Headless 결정적 물리 회귀 테스트 (예: 특정 입력 시퀀스로 차량 주행 후 위치/속도 검증)
 - **완료 조건 (Exit Criteria)**
@@ -125,26 +128,40 @@ flowchart LR
 
 ---
 
-## M7: AAA Single-Player Vertical Slice ("Mini-City")
+## M7: Runtime Game UI & HUD (`plana::ui`)
+**목표**: `RmlUi` 기반 선언적 게임 런타임 HUD·메뉴 시스템과 AI 자동 UI 검증 파이프라인 완성
+
+- **핵심 산출물**
+  - `plana::ui`: `RmlUi`(MIT, `vcpkg` `rmlui` + `freetype`/`svg`) `.cpp` PIMPL 격리, `.rml`/`.rcss` 선언적 레이아웃·스타일 핫리로드, 다국어 폰트 아틀라스 및 C++ Data Binding(MVVM) 연동
+  - `UiSync → UiDrawList` 추출 격리 및 `plana::render` `RenderGraph` 최종 `UiOverlayPass`(Vulkan 1.3 + Bindless 2D 배칭, 미니맵 등 오프스크린 RenderTarget 바인딩)
+  - `InputFrame` 기반 키보드·마우스·게임패드 포커스 내비게이션(`nav-*`) 및 입력 컨텍스트 소비
+  - Headless/CI 자동 검증: DOM 트리·위젯 텍스트/가시성 `Inspect()` JSON 어설션 및 HUD 포함 오프스크린 Golden Image Diff 회귀 테스트
+- **완료 조건 (Exit Criteria)**
+  - `PLANA_HEADLESS_ONLY` / CI 환경에서 선언적 `.rml`/`.rcss` HUD 렌더링 Golden Diff 및 DOM `Inspect()` 상태·바인딩·게임패드 포커스 이동 자동 테스트 통과
+  - Dedicated Server 모드에서 `plana::ui` 초기화 완전 생략 확인
+
+---
+
+## M8: AAA Single-Player Vertical Slice ("Mini-City")
 **목표**: GTA급 오픈월드 싱글플레이의 핵심 루프를 집약한 소규모 도시 버티컬 슬라이스 완성
 
 - **핵심 산출물**
   - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자 군중(Crowd) 시뮬레이션
-  - 도시 사운드스케이프 통합: M6 `plana::audio` 위에 교통/군중 음원, 낮/밤·날씨 연동 멀티레이어 도시 환경음 및 구역별 Reverb Zone 배치
-  - 동적 시간대(Day/Night Cycle), 대기 산란, 날씨 기초
+  - 도시 사운드스케이프 및 게임 HUD 통합: M6 `plana::audio` 교통/군중·날씨 환경음 및 Reverb Zone + M7 `plana::ui` 미니맵·속도계·미션 알림/메뉴 HUD 조립
+  - 동적 시간대(Day/Night Cycle), 대기 산란, 날씨 기초 및 VFX/파티클·데칼(타이어 스키드마크, 연기/스파크, 날씨 파티클)
   - `plana::gameplay` 공통 프레임워크(`IGameModule` 정적 분리 + 선언적 JSON 이벤트/미션 Live Tuning + 월드 스냅샷 보존 고속 재시작) 및 개별 게임 타깃(`samples/mini_city`) 구축 + AI 에이전트 자동 생성·플레이테스트 워크플로
-  - 자동화 장시간 부하 테스트(Soak Test) 및 16.6ms(60 FPS) 프레임 예산 대시보드
+  - 자동화 장시간 부하 테스트(Soak Test), 크래시 직전 `InputFrame` 시퀀스 자동 리플레이 덤프 및 16.6ms(60 FPS) 프레임 예산 대시보드
 - **완료 조건 (Exit Criteria)**
-  - 보행자·교통·차량 주행·낮/밤 전환·공간 음향이 통합된 도시 구역에서 60 FPS 유지
+  - 보행자·교통·차량 주행·낮/밤 전환·공간 음향·게임 HUD가 통합된 도시 구역에서 60 FPS 유지
   - AI 에이전트가 Headless/실시간 환경에서 자동 플레이테스트 및 성능 리포트 생성 가능
 
 ---
 
-## M8: Multiplayer & Dedicated Server (`plana::net`)
-**목표**: M0~M7 동안 유지해 온 멀티플레이 친화 기반(`InputFrame`, `NetId`, Grid Cell) 위에 서버 권위 멀티플레이 계층 완성
+## M9: Multiplayer & Dedicated Server (`plana::net`)
+**목표**: M0~M8 동안 유지해 온 멀티플레이 친화 기반(`InputFrame`, `NetId`, Grid Cell) 위에 서버 권위 멀티플레이 계층 완성
 
 - **핵심 산출물**
-  - `plana::runtime` 시뮬레이션 전용 서버 모드(렌더링·오디오 비활성 경량 Dedicated Server 구동)
+  - `plana::runtime` 시뮬레이션 전용 서버 모드(렌더링·오디오·UI 비활성 경량 Dedicated Server 구동)
   - `plana::net`: `INetTransport` 추상화(실제 UDP 소켓 + 단일 PC 디버깅·자동 테스트용 지연/손실 주입 인메모리 루프백), 안정 `NetId` 매핑 및 리플렉션 `Replicated` 속성 기반 엔티티 상태 직렬화/복제
   - `InputFrame` 스트림 전송, 서버 권위 시뮬레이션 + 클라이언트 예측(Client-Side Prediction) 및 스냅샷 보간(Snapshot Interpolation)
   - `plana::world` 월드 파티션(Grid Cell) 연동 관심 영역(AOI, Area of Interest) 선별 복제
