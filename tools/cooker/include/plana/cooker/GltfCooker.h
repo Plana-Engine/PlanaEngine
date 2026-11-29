@@ -21,6 +21,7 @@ struct RawSubmeshInput {
 struct RawMeshCookInput {
     std::vector<asset::PbrStaticVertex> Vertices;
     std::vector<asset::ExtraMeshVertex> ExtraVertices;
+    std::vector<asset::SkinnedVertexBinary> SkinVertices;
     u32 VertexFlags = asset::MeshVertexFlags::None;
     std::vector<u32> Indices;
     std::vector<RawSubmeshInput> Submeshes;
@@ -37,6 +38,20 @@ struct MeshCookResult {
 };
 
 struct MaterialCookResult {
+    bool Success = false;
+    core::Uuid ContentHash{};
+    std::vector<u8> ContainerBytes;
+    std::string ErrorMessage;
+};
+
+struct SkeletonCookResult {
+    bool Success = false;
+    core::Uuid ContentHash{};
+    std::vector<u8> ContainerBytes;
+    std::string ErrorMessage;
+};
+
+struct AnimationCookResult {
     bool Success = false;
     core::Uuid ContentHash{};
     std::vector<u8> ContainerBytes;
@@ -63,6 +78,8 @@ struct GltfCookSummary {
     u32 MeshesCooked = 0;
     u32 TexturesCooked = 0;
     u32 MaterialsCooked = 0;
+    u32 SkeletonsCooked = 0;
+    u32 AnimationsCooked = 0;
     u32 SkippedUpToDateCount = 0;
     std::vector<CookedArtifactRecord> Artifacts;
     asset::CookedModelEntry ModelPrefab{};
@@ -77,6 +94,12 @@ struct GltfCookSummary {
 
 [[nodiscard]] MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material,
                                                   const core::Uuid& SourceHash);
+
+[[nodiscard]] SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton,
+                                                  const core::Uuid& SourceHash);
+
+[[nodiscard]] AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation,
+                                                    const core::Uuid& SourceHash);
 
 // Cooks a glTF 2.0 (.gltf or .glb) file into Content-Addressed .passet containers inside
 // OutputCookedDir and merges/writes deterministic asset_manifest.json.

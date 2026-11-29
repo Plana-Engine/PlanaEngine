@@ -1,5 +1,7 @@
 #include "plana/platform/Platform.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <deque>
 #include <mutex>
@@ -20,6 +22,8 @@ struct Platform::ImplState {
     u32 Width = 0;
     u32 Height = 0;
     u64 LastPolledTick = 0;
+    u64 KeyboardMouseDownMask = 0;
+    u64 GamepadDownMask = 0;
     u64 CurrentDownMask = 0;
     u64 PrevDownMask = 0;
     core::Vec2 PointerPos{0.0f, 0.0f};
@@ -32,7 +36,41 @@ struct Platform::ImplState {
 
 #if !defined(PLANA_HEADLESS_ONLY)
     SDL_Window* SdlWindow = nullptr;
+    SDL_Gamepad* ActiveGamepad = nullptr;
+    SDL_JoystickID ActiveGamepadId = 0;
     bool SdlInitialized = false;
+    bool SdlGamepadInitialized = false;
+
+    void TryOpenFirstAvailableGamepad() {
+        if (!SdlGamepadInitialized || ActiveGamepad != nullptr) {
+            return;
+        }
+        int Count = 0;
+        SDL_JoystickID* Pads = SDL_GetGamepads(&Count);
+        if (Pads != nullptr) {
+            for (int Idx = 0; Idx < Count; ++Idx) {
+                SDL_Gamepad* Opened = SDL_OpenGamepad(Pads[Idx]);
+                if (Opened != nullptr) {
+                    ActiveGamepad = Opened;
+                    ActiveGamepadId = Pads[Idx];
+                    const char* PadName = SDL_GetGamepadName(Opened);
+                    PLANA_LOG_INFO("Platform", "Connected SDL3 Gamepad '{}'",
+                                   PadName != nullptr ? PadName : "Gamepad");
+                    break;
+                }
+            }
+            SDL_free(Pads);
+        }
+    }
+
+    void CloseActiveGamepad() noexcept {
+        if (ActiveGamepad != nullptr) {
+            SDL_CloseGamepad(ActiveGamepad);
+            ActiveGamepad = nullptr;
+            ActiveGamepadId = 0;
+            GamepadDownMask = 0;
+        }
+    }
 #endif
 };
 
@@ -54,6 +92,8 @@ bool Platform::Initialize(const PlatformConfig& Config) {
     Impl->Config = Config;
     Impl->QuitRequested = false;
     Impl->LastPolledTick = 0;
+    Impl->KeyboardMouseDownMask = 0;
+    Impl->GamepadDownMask = 0;
     Impl->CurrentDownMask = 0;
     Impl->PrevDownMask = 0;
     Impl->PointerPos = core::Vec2{0.0f, 0.0f};
@@ -82,9 +122,17 @@ bool Platform::Initialize(const PlatformConfig& Config) {
     }
     Impl->SdlInitialized = true;
 
+    if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+        Impl->SdlGamepadInitialized = true;
+        Impl->TryOpenFirstAvailableGamepad();
+    }
+
     SDL_WindowFlags Flags = 0;
     if (Config.Window.Resizable) {
         Flags |= SDL_WINDOW_RESIZABLE;
+    }
+    if (Config.Window.Maximized && !Config.Window.Hidden) {
+        Flags |= SDL_WINDOW_MAXIMIZED;
     }
     if (Config.Window.Hidden) {
         Flags |= SDL_WINDOW_HIDDEN;
@@ -98,6 +146,11 @@ bool Platform::Initialize(const PlatformConfig& Config) {
                          static_cast<int>(Config.Window.Height), Flags);
     if (Impl->SdlWindow == nullptr) {
         PLANA_LOG_ERROR("Platform", "SDL_CreateWindow failed: {}", SDL_GetError());
+        Impl->CloseActiveGamepad();
+        if (Impl->SdlGamepadInitialized) {
+            SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+            Impl->SdlGamepadInitialized = false;
+        }
         SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
         Impl->SdlInitialized = false;
         return false;
@@ -128,9 +181,14 @@ void Platform::Shutdown() {
     }
 
 #if !defined(PLANA_HEADLESS_ONLY)
+    Impl->CloseActiveGamepad();
     if (Impl->SdlWindow != nullptr) {
         SDL_DestroyWindow(Impl->SdlWindow);
         Impl->SdlWindow = nullptr;
+    }
+    if (Impl->SdlGamepadInitialized) {
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+        Impl->SdlGamepadInitialized = false;
     }
     if (Impl->SdlInitialized) {
         SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
@@ -213,10 +271,12 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                 case SDL_EVENT_WINDOW_MINIMIZED:
                     Impl->Width = 0;
                     Impl->Height = 0;
-                    Impl->CurrentDownMask = 0;
+                    Impl->KeyboardMouseDownMask = 0;
+                    Impl->GamepadDownMask = 0;
                     (void)SDL_CaptureMouse(false);
                     break;
 
+                case SDL_EVENT_WINDOW_MAXIMIZED:
                 case SDL_EVENT_WINDOW_RESTORED:
                 case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: {
                     int PixW = 0;
@@ -228,8 +288,27 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                 }
 
                 case SDL_EVENT_WINDOW_FOCUS_LOST:
-                    Impl->CurrentDownMask = 0;
+                    Impl->KeyboardMouseDownMask = 0;
+                    Impl->GamepadDownMask = 0;
                     (void)SDL_CaptureMouse(false);
+                    break;
+
+                case SDL_EVENT_GAMEPAD_ADDED:
+                    if (Impl->ActiveGamepad == nullptr) {
+                        SDL_Gamepad* Opened = SDL_OpenGamepad(Event.gdevice.which);
+                        if (Opened != nullptr) {
+                            Impl->ActiveGamepad = Opened;
+                            Impl->ActiveGamepadId = Event.gdevice.which;
+                        }
+                    }
+                    break;
+
+                case SDL_EVENT_GAMEPAD_REMOVED:
+                    if (Impl->ActiveGamepad != nullptr &&
+                        Event.gdevice.which == Impl->ActiveGamepadId) {
+                        Impl->CloseActiveGamepad();
+                        Impl->TryOpenFirstAvailableGamepad();
+                    }
                     break;
 
                 case SDL_EVENT_KEY_DOWN:
@@ -237,9 +316,9 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                     const bool Down = (Event.type == SDL_EVENT_KEY_DOWN);
                     auto UpdateBtn = [&](InputButton Button) {
                         if (Down) {
-                            Impl->CurrentDownMask |= ButtonBit(Button);
+                            Impl->KeyboardMouseDownMask |= ButtonBit(Button);
                         } else {
-                            Impl->CurrentDownMask &= ~ButtonBit(Button);
+                            Impl->KeyboardMouseDownMask &= ~ButtonBit(Button);
                         }
                     };
                     switch (Event.key.scancode) {
@@ -258,14 +337,51 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                         case SDL_SCANCODE_SPACE:
                             UpdateBtn(InputButton::Jump);
                             break;
+                        case SDL_SCANCODE_B:
+                            UpdateBtn(InputButton::Handbrake);
+                            break;
                         case SDL_SCANCODE_LSHIFT:
+                        case SDL_SCANCODE_RSHIFT:
                             UpdateBtn(InputButton::Sprint);
                             break;
                         case SDL_SCANCODE_LCTRL:
+                        case SDL_SCANCODE_C:
                             UpdateBtn(InputButton::Crouch);
                             break;
                         case SDL_SCANCODE_E:
+                        case SDL_SCANCODE_F:
                             UpdateBtn(InputButton::Interact);
+                            break;
+                        case SDL_SCANCODE_H:
+                            UpdateBtn(InputButton::Horn);
+                            break;
+                        case SDL_SCANCODE_V:
+                            UpdateBtn(InputButton::CameraToggle);
+                            break;
+                        case SDL_SCANCODE_R:
+                            UpdateBtn(InputButton::ShiftUp);
+                            break;
+                        case SDL_SCANCODE_Q:
+                            UpdateBtn(InputButton::ShiftDown);
+                            break;
+                        case SDL_SCANCODE_RETURN:
+                        case SDL_SCANCODE_KP_ENTER:
+                            UpdateBtn(InputButton::UiConfirm);
+                            break;
+                        case SDL_SCANCODE_BACKSPACE:
+                            UpdateBtn(InputButton::UiCancel);
+                            break;
+                        case SDL_SCANCODE_UP:
+                            UpdateBtn(InputButton::UiNavUp);
+                            break;
+                        case SDL_SCANCODE_DOWN:
+                            UpdateBtn(InputButton::UiNavDown);
+                            break;
+                        case SDL_SCANCODE_LEFT:
+                            UpdateBtn(InputButton::UiNavLeft);
+                            break;
+                        case SDL_SCANCODE_RIGHT:
+                            UpdateBtn(InputButton::UiNavRight);
                             break;
                         case SDL_SCANCODE_ESCAPE:
                             UpdateBtn(InputButton::Pause);
@@ -291,9 +407,9 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                     const bool Down = (Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
                     auto UpdateBtn = [&](InputButton Button) {
                         if (Down) {
-                            Impl->CurrentDownMask |= ButtonBit(Button);
+                            Impl->KeyboardMouseDownMask |= ButtonBit(Button);
                         } else {
-                            Impl->CurrentDownMask &= ~ButtonBit(Button);
+                            Impl->KeyboardMouseDownMask &= ~ButtonBit(Button);
                         }
                     };
                     if (Event.button.button == SDL_BUTTON_LEFT) {
@@ -303,7 +419,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                     }
                     const u64 MouseHeldMask = ButtonBit(InputButton::PrimaryAction) |
                                               ButtonBit(InputButton::SecondaryAction);
-                    (void)SDL_CaptureMouse((Impl->CurrentDownMask & MouseHeldMask) != 0);
+                    (void)SDL_CaptureMouse((Impl->KeyboardMouseDownMask & MouseHeldMask) != 0);
                     break;
                 }
 
@@ -311,9 +427,57 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                     break;
             }
         }
+
+        if (Impl->ActiveGamepad != nullptr) {
+            u64 PadMask = 0;
+            auto MapPadBtn = [&](SDL_GamepadButton SdlBtn, InputButton EngineBtn) {
+                if (SDL_GetGamepadButton(Impl->ActiveGamepad, SdlBtn)) {
+                    PadMask |= ButtonBit(EngineBtn);
+                }
+            };
+            MapPadBtn(SDL_GAMEPAD_BUTTON_SOUTH, InputButton::Jump);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_SOUTH, InputButton::UiConfirm);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_EAST, InputButton::Handbrake);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_EAST, InputButton::UiCancel);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_WEST, InputButton::Interact);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_NORTH, InputButton::CameraToggle);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_LEFT_STICK, InputButton::Crouch);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_RIGHT_STICK, InputButton::Horn);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, InputButton::ShiftDown);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, InputButton::Sprint);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, InputButton::ShiftUp);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_START, InputButton::Pause);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_DPAD_UP, InputButton::UiNavUp);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_DPAD_DOWN, InputButton::UiNavDown);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_DPAD_LEFT, InputButton::UiNavLeft);
+            MapPadBtn(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, InputButton::UiNavRight);
+            Impl->GamepadDownMask = PadMask;
+
+            const auto NormalizeStick = [](Sint16 Val) noexcept -> f32 {
+                return std::clamp(static_cast<f32>(Val) / 32767.0f, -1.0f, 1.0f);
+            };
+            const auto NormalizeTrigger = [](Sint16 Val) noexcept -> f32 {
+                return std::clamp(static_cast<f32>(Val) / 32767.0f, 0.0f, 1.0f);
+            };
+
+            Frame.RawLeftStick = core::Vec2{
+                NormalizeStick(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_LEFTX)),
+                -NormalizeStick(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_LEFTY)),
+            };
+            Frame.RawRightStick = core::Vec2{
+                NormalizeStick(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHTX)),
+                NormalizeStick(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHTY)),
+            };
+            Frame.RawLeftTrigger = NormalizeTrigger(
+                SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
+            Frame.RawRightTrigger = NormalizeTrigger(
+                SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
+            Frame.HasGamepadAnalog = true;
+        }
     }
 #endif
 
+    Impl->CurrentDownMask = Impl->KeyboardMouseDownMask | Impl->GamepadDownMask;
     Frame.DownMask = Impl->CurrentDownMask;
     Frame.ComputeTransitions(Impl->PrevDownMask);
     Impl->PrevDownMask = Frame.DownMask;
@@ -373,13 +537,23 @@ void Platform::SetNativeEventCallback(NativeEventCallback Callback, void* UserDa
 }
 
 nlohmann::json Platform::Inspect() const {
+    bool GamepadConnected = false;
+    bool IsMaximized = Impl->Config.Window.Maximized;
+#if !defined(PLANA_HEADLESS_ONLY)
+    GamepadConnected = (Impl->ActiveGamepad != nullptr);
+    if (Impl->SdlWindow != nullptr) {
+        IsMaximized = (SDL_GetWindowFlags(Impl->SdlWindow) & SDL_WINDOW_MAXIMIZED) != 0;
+    }
+#endif
     return nlohmann::json{
         {"subsystem", "plana::platform::Platform"},
         {"initialized", Impl->Initialized},
         {"mode", Impl->Config.Mode == PlatformMode::Headless ? "Headless" : "Window"},
         {"window_build_supported", IsWindowBuildSupported()},
+        {"gamepad_connected", GamepadConnected},
         {"width", Impl->Width},
         {"height", Impl->Height},
+        {"maximized", IsMaximized},
         {"last_polled_tick", Impl->LastPolledTick},
         {"quit_requested", Impl->QuitRequested},
     };

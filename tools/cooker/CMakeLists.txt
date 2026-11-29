@@ -36,11 +36,15 @@ target_link_libraries(plana_cooker
 )
 
 set(_plana_default_gltf "${CMAKE_SOURCE_DIR}/content/models/pbr_test_kit/pbr_test_kit.gltf")
+set(_plana_mannequin_gltf "${CMAKE_SOURCE_DIR}/content/models/character_mannequin/character_mannequin.gltf")
 set(_plana_cooked_dir "${CMAKE_SOURCE_DIR}/content/cooked")
 set(_plana_cooked_manifest "${_plana_cooked_dir}/asset_manifest.json")
 
 if(EXISTS "${_plana_default_gltf}")
-    file(GLOB _plana_default_gltf_deps "${CMAKE_SOURCE_DIR}/content/models/pbr_test_kit/*")
+    file(GLOB _plana_default_gltf_deps
+        "${CMAKE_SOURCE_DIR}/content/models/pbr_test_kit/*"
+        "${CMAKE_SOURCE_DIR}/content/models/character_mannequin/*"
+    )
     add_custom_command(
         OUTPUT "${_plana_cooked_manifest}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_plana_cooked_dir}"
@@ -48,6 +52,10 @@ if(EXISTS "${_plana_default_gltf}")
             --input "${_plana_default_gltf}"
             --output "${_plana_cooked_dir}"
             --prefix pbr_test_kit
+        COMMAND $<TARGET_FILE:plana_cooker>
+            --input "${_plana_mannequin_gltf}"
+            --output "${_plana_cooked_dir}"
+            --prefix character_mannequin
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content/cooked"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${_plana_cooked_dir}"
@@ -55,8 +63,9 @@ if(EXISTS "${_plana_default_gltf}")
         DEPENDS
             plana_cooker
             "${_plana_default_gltf}"
+            "${_plana_mannequin_gltf}"
             ${_plana_default_gltf_deps}
-        COMMENT "Cooking default glTF asset (pbr_test_kit) into content/cooked"
+        COMMENT "Cooking default glTF assets (pbr_test_kit + character_mannequin) into content/cooked"
         VERBATIM
     )
     add_custom_target(plana_cook_default_assets ALL

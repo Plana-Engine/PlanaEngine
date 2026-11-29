@@ -7,11 +7,14 @@ add_executable(plana_tests
     TestCoreMemory.cpp
     TestCoreReflection.cpp
     TestEditorOverlay.cpp
+    TestInputActionAndAnim.cpp
     TestJobSystem.cpp
     TestPbrAndRenderM3.cpp
+    TestPhysicsJolt.cpp
     TestRhiAndRender.cpp
     TestRhiM3Features.cpp
     TestRuntimeAndCli.cpp
+    TestVehicleCharacterSandbox.cpp
     TestWorldEcsAndScene.cpp
 )
 
@@ -32,6 +35,8 @@ target_link_libraries(plana_tests
         plana::rhi
         plana::render
         plana::world
+        plana::physics
+        plana::anim
         plana::runtime
         plana::agent
         plana::cli_lib

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "default_profile": "default",
+  "profiles": {
+    "default": {
+      "CapsuleRadiusM": 0.35,
+      "StandingCapsuleHalfHeightM": 0.55,
+      "CrouchCapsuleHalfHeightM": 0.25,
+      "CharacterMassKg": 75.0,
+      "MaxPushStrengthN": 950.0,
+      "WalkSpeedMps": 2.6,
+      "SprintSpeedMps": 6.2,
+      "CrouchSpeedMps": 1.6,
+      "GroundAccelerationMps2": 34.0,
+      "GroundDecelerationMps2": 28.0,
+      "AirControlAccelerationMps2": 10.0,
+      "JumpVelocityMps": 5.4,
+      "CoyoteTimeSec": 0.12,
+      "JumpBufferTimeSec": 0.12,
+      "GravityScale": 1.25,
+      "MaxSlopeAngleDeg": 46.0,
+      "MaxStepHeightM": 0.42,
+      "StickToFloorStepDownM": 0.45,
+      "TurnSpeedDegPerSec": 540.0,
+      "EnterVehicleMaxRadiusM": 3.40,
+      "EnterTransitionDurationSec": 0.24,
+      "ExitTransitionDurationSec": 0.18,
+      "MaxSafeExitVehicleSpeedKmh": 35.0
+    }
+  }
+}

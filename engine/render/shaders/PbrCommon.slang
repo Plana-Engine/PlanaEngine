@@ -17,7 +17,7 @@ public struct GpuMaterialData {
     public float CustomParam0;
 };
 
-// Matches GpuInstanceData in Renderer.cpp (192 bytes = 12 * 16B).
+// Matches GpuInstanceData in Renderer.cpp (208 bytes = 13 * 16B).
 public struct GpuInstanceData {
     public float4x4 CameraRelativeModel;
     public float4x4 PrevCameraRelativeModel;
@@ -28,14 +28,26 @@ public struct GpuInstanceData {
     public int BaseVertex;
     public uint MaterialIndex;
     public float2 UvScale;
-    public uint Flags; // bit0=CastShadow, bit1=HasExtraStream, bit2=HasColor0, bit3=HasUv1, bit4=OverrideShading
+    public uint Flags; // bit0=CastShadow, bit1=HasExtra, bit2=Color0, bit3=Uv1, bit4=OverrideShading, bit8=HasSkinning
     public uint ExtraVertexBase;
+    public uint SkinVertexBase;
+    public uint BonePaletteOffset;
+    public uint PrevBonePaletteOffset;
+    public uint BoneCount;
 };
 
 public struct GpuExtraVertex {
     public uint Color0Rgba8;
     public float2 Uv1;
     public uint CustomFlags;
+};
+
+// Matches SkinnedVertexBinary in AssetFormat.h (16 bytes).
+public struct GpuSkinVertex {
+    public uint Joints01;
+    public uint Joints23;
+    public uint Weights01;
+    public uint Weights23;
 };
 
 public struct GpuIndirectDrawCmd {
@@ -70,8 +82,22 @@ public struct GpuSceneGlobals {
     public float ShadowNormalBias;
     public float ShadowPcfRadius;
     public uint DebugViewMode;
-    public uint Reserved0;
+    public uint SkinVertexBufferBindless;
+    public uint BonePaletteBufferBindless;
+    public uint Reserved1;
+    public uint Reserved2;
+    public uint Reserved3;
 };
+
+public void UnpackSkinVertex(GpuSkinVertex Raw, out uint4 OutJoints, out float4 OutWeights) {
+    OutJoints = uint4(Raw.Joints01 & 0xFFFFu, (Raw.Joints01 >> 16u) & 0xFFFFu,
+                      Raw.Joints23 & 0xFFFFu, (Raw.Joints23 >> 16u) & 0xFFFFu);
+    OutWeights = float4(
+        float(Raw.Weights01 & 0xFFFFu) / 65535.0,
+        float((Raw.Weights01 >> 16u) & 0xFFFFu) / 65535.0,
+        float(Raw.Weights23 & 0xFFFFu) / 65535.0,
+        float((Raw.Weights23 >> 16u) & 0xFFFFu) / 65535.0);
+}
 
 public float4 UnpackRgba8Unorm(uint Packed) {
     return float4(

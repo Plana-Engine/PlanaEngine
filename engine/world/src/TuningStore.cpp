@@ -66,6 +66,18 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
             .EnumField("render_debug_view", "RenderDebugView", &EngineTuningParams::RenderDebugView,
                        DebugViewOptions, core::FieldFlags::Default,
                        "Debug visualization mode (Lit, WorldNormal, OrmMaterial, CsmCascades)")
+            .Field("draw_physics_colliders", "DrawPhysicsColliders",
+                   &EngineTuningParams::DrawPhysicsColliders, core::FieldFlags::Default,
+                   "Emit Jolt collider wireframe debug lines")
+            .Field("draw_physics_contacts", "DrawPhysicsContacts",
+                   &EngineTuningParams::DrawPhysicsContacts, core::FieldFlags::Default,
+                   "Emit Jolt collision contact points and normals")
+            .Field("draw_physics_velocities", "DrawPhysicsVelocities",
+                   &EngineTuningParams::DrawPhysicsVelocities, core::FieldFlags::Default,
+                   "Emit linear velocity vectors for dynamic bodies and characters")
+            .Field("draw_vehicle_telemetry", "DrawVehicleTelemetry",
+                   &EngineTuningParams::DrawVehicleTelemetry, core::FieldFlags::Default,
+                   "Emit 4-wheel suspension travel and drift debug wireframes")
             .Build();
     return Desc;
 }

@@ -32,6 +32,8 @@ struct CliOptions {
     f64 TickHz = 60.0;
     u32 Width = 1280;
     u32 Height = 720;
+    bool WindowSizeExplicit = false;
+    bool Maximized = false;
 
     std::string CapturePath;
     std::string GoldenPath;

@@ -71,55 +71,7 @@ std::string NormalizeMethodName(std::string_view Name) {
 }
 
 bool ParseInputButtonByName(std::string_view Name, platform::InputButton& OutBtn) noexcept {
-    if (Name == "MoveForward") {
-        OutBtn = platform::InputButton::MoveForward;
-        return true;
-    }
-    if (Name == "MoveBackward") {
-        OutBtn = platform::InputButton::MoveBackward;
-        return true;
-    }
-    if (Name == "MoveLeft") {
-        OutBtn = platform::InputButton::MoveLeft;
-        return true;
-    }
-    if (Name == "MoveRight") {
-        OutBtn = platform::InputButton::MoveRight;
-        return true;
-    }
-    if (Name == "Jump") {
-        OutBtn = platform::InputButton::Jump;
-        return true;
-    }
-    if (Name == "Sprint") {
-        OutBtn = platform::InputButton::Sprint;
-        return true;
-    }
-    if (Name == "Crouch") {
-        OutBtn = platform::InputButton::Crouch;
-        return true;
-    }
-    if (Name == "Interact") {
-        OutBtn = platform::InputButton::Interact;
-        return true;
-    }
-    if (Name == "PrimaryAction") {
-        OutBtn = platform::InputButton::PrimaryAction;
-        return true;
-    }
-    if (Name == "SecondaryAction") {
-        OutBtn = platform::InputButton::SecondaryAction;
-        return true;
-    }
-    if (Name == "Handbrake") {
-        OutBtn = platform::InputButton::Handbrake;
-        return true;
-    }
-    if (Name == "Pause") {
-        OutBtn = platform::InputButton::Pause;
-        return true;
-    }
-    return false;
+    return platform::TryParseInputButton(Name, OutBtn);
 }
 
 std::string EncodeBase64(const std::vector<u8>& Bytes) {
@@ -661,6 +613,22 @@ bool AgentDispatcher::HandleSubsystemInspect(const nlohmann::json& Params,
         OutResult = TargetRuntime.GetAssetManager().Inspect();
         return true;
     }
+    if (Target == "physics" || Target == "physics_world") {
+        OutResult = TargetRuntime.GetPhysics().Inspect();
+        return true;
+    }
+    if (Target == "anim" || Target == "animation") {
+        OutResult = TargetRuntime.GetAnimation().Inspect();
+        return true;
+    }
+    if (Target == "input" || Target == "input_actions") {
+        OutResult = TargetRuntime.GetInputActions().Inspect();
+        return true;
+    }
+    if (Target == "camera_rig") {
+        OutResult = TargetRuntime.GetCameraRig().Inspect();
+        return true;
+    }
     if (Target == "agent") {
         OutResult = Inspect();
         return true;
@@ -903,8 +871,38 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
             }
             if (!ReadOptionalF32(InObj, "throttle", 0.0f, Frame.Throttle, OutError) ||
                 !ReadOptionalF32(InObj, "brake", 0.0f, Frame.Brake, OutError) ||
-                !ReadOptionalF32(InObj, "steer", 0.0f, Frame.Steer, OutError)) {
+                !ReadOptionalF32(InObj, "steer", 0.0f, Frame.Steer, OutError) ||
+                !ReadOptionalF32(InObj, "raw_left_trigger", 0.0f, Frame.RawLeftTrigger, OutError) ||
+                !ReadOptionalF32(InObj, "raw_right_trigger", 0.0f, Frame.RawRightTrigger,
+                                 OutError) ||
+                !ReadOptionalBool(InObj, "has_gamepad_analog", false, Frame.HasGamepadAnalog,
+                                  OutError)) {
                 return false;
+            }
+            const bool ExplicitGamepadFlag =
+                InObj.contains("has_gamepad_analog") && !InObj["has_gamepad_analog"].is_null();
+            if (!ExplicitGamepadFlag &&
+                ((InObj.contains("raw_left_trigger") && !InObj["raw_left_trigger"].is_null()) ||
+                 (InObj.contains("raw_right_trigger") && !InObj["raw_right_trigger"].is_null()))) {
+                Frame.HasGamepadAnalog = true;
+            }
+            if (InObj.contains("raw_left_stick") && !InObj["raw_left_stick"].is_null()) {
+                std::string Err;
+                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["raw_left_stick"],
+                                                            Frame.RawLeftStick, Err)) {
+                    OutError = std::format("inputs.raw_left_stick: {}", Err);
+                    return false;
+                }
+                Frame.HasGamepadAnalog = true;
+            }
+            if (InObj.contains("raw_right_stick") && !InObj["raw_right_stick"].is_null()) {
+                std::string Err;
+                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["raw_right_stick"],
+                                                            Frame.RawRightStick, Err)) {
+                    OutError = std::format("inputs.raw_right_stick: {}", Err);
+                    return false;
+                }
+                Frame.HasGamepadAnalog = true;
             }
             if (InObj.contains("buttons") && !InObj["buttons"].is_null()) {
                 if (!InObj["buttons"].is_array()) {
@@ -921,7 +919,21 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                     Frame.SetButtonDown(Btn, true);
                 }
             }
-            StagedInputs.push_back(Frame);
+            u32 RepeatCount = 1u;
+            if (!ReadOptionalU32(InObj, "repeat", 1u, RepeatCount, OutError)) {
+                return false;
+            }
+            if (RepeatCount == 0u || RepeatCount > 10000u) {
+                OutError = "'inputs.repeat' must be in 1..10000";
+                return false;
+            }
+            if (StagedInputs.size() + RepeatCount > 100000u) {
+                OutError = "total expanded 'inputs' count exceeds safety cap (100000)";
+                return false;
+            }
+            for (u32 Rep = 0; Rep < RepeatCount; ++Rep) {
+                StagedInputs.push_back(Frame);
+            }
         }
     }
 
@@ -1128,19 +1140,121 @@ bool AgentDispatcher::HandleSceneClear(const nlohmann::json& Params, nlohmann::j
     return true;
 }
 
-bool AgentDispatcher::HandleTuningGet(const nlohmann::json& /*Params*/, nlohmann::json& OutResult,
-                                      std::string& /*OutError*/) {
-    OutResult = TargetRuntime.GetTuning().Inspect();
-    return true;
+bool AgentDispatcher::HandleTuningGet(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                      std::string& OutError) {
+    std::string Domain = "engine";
+    if (Params.is_object() && !ReadOptionalString(Params, "domain", "engine", Domain, OutError)) {
+        return false;
+    }
+
+    if (Domain == "engine") {
+        OutResult = TargetRuntime.GetTuning().Inspect();
+        return true;
+    }
+    if (Domain == "vehicle") {
+        OutResult = TargetRuntime.GetPhysics().GetVehicleTuning().Inspect();
+        return true;
+    }
+    if (Domain == "character") {
+        OutResult = TargetRuntime.GetPhysics().GetCharacterTuning().Inspect();
+        return true;
+    }
+    if (Domain == "camera") {
+        OutResult = TargetRuntime.GetCameraRig().GetTuning().Inspect();
+        return true;
+    }
+    if (Domain == "surfaces") {
+        OutResult = TargetRuntime.GetPhysics().GetSurfaces().Inspect();
+        return true;
+    }
+    if (Domain == "input") {
+        OutResult = TargetRuntime.GetInputActions().Inspect();
+        return true;
+    }
+    if (Domain == "all") {
+        OutResult = nlohmann::json{
+            {"engine", TargetRuntime.GetTuning().Inspect()},
+            {"vehicle", TargetRuntime.GetPhysics().GetVehicleTuning().Inspect()},
+            {"character", TargetRuntime.GetPhysics().GetCharacterTuning().Inspect()},
+            {"camera", TargetRuntime.GetCameraRig().GetTuning().Inspect()},
+            {"surfaces", TargetRuntime.GetPhysics().GetSurfaces().Inspect()},
+            {"input", TargetRuntime.GetInputActions().Inspect()},
+        };
+        return true;
+    }
+
+    OutError = std::format("unknown tuning domain '{}'", Domain);
+    return false;
 }
 
 bool AgentDispatcher::HandleTuningPatch(const nlohmann::json& Params, nlohmann::json& OutResult,
                                         std::string& OutError) {
-    if (!TargetRuntime.GetTuning().PatchFromJson(Params, OutError)) {
+    if (!Params.is_object()) {
+        OutError = "tuning.patch params must be a JSON object";
         return false;
     }
-    OutResult = TargetRuntime.GetTuning().Inspect();
-    return true;
+
+    std::string Domain = "engine";
+    if (Params.contains("domain") && !Params["domain"].is_null()) {
+        if (!ReadOptionalString(Params, "domain", "engine", Domain, OutError)) {
+            return false;
+        }
+    }
+
+    nlohmann::json Payload = Params;
+    if (Payload.contains("domain")) {
+        if (Payload.contains("patch") && Payload["patch"].is_object()) {
+            Payload = Payload["patch"];
+        } else {
+            Payload.erase("domain");
+        }
+    }
+
+    if (Domain == "engine") {
+        if (!TargetRuntime.GetTuning().PatchFromJson(Payload, OutError)) {
+            return false;
+        }
+        OutResult = TargetRuntime.GetTuning().Inspect();
+        return true;
+    }
+    if (Domain == "vehicle") {
+        if (!TargetRuntime.GetPhysics().GetVehicleTuning().PatchFromJson(Payload, OutError)) {
+            return false;
+        }
+        OutResult = TargetRuntime.GetPhysics().GetVehicleTuning().Inspect();
+        return true;
+    }
+    if (Domain == "character") {
+        if (!TargetRuntime.GetPhysics().GetCharacterTuning().PatchFromJson(Payload, OutError)) {
+            return false;
+        }
+        OutResult = TargetRuntime.GetPhysics().GetCharacterTuning().Inspect();
+        return true;
+    }
+    if (Domain == "camera") {
+        if (!TargetRuntime.GetCameraRig().GetTuning().PatchFromJson(Payload, OutError)) {
+            return false;
+        }
+        OutResult = TargetRuntime.GetCameraRig().GetTuning().Inspect();
+        return true;
+    }
+    if (Domain == "surfaces") {
+        if (!TargetRuntime.GetPhysics().GetSurfaces().PatchFromJson(Payload, OutError)) {
+            return false;
+        }
+        OutResult = TargetRuntime.GetPhysics().GetSurfaces().Inspect();
+        return true;
+    }
+    if (Domain == "input") {
+        if (!TargetRuntime.GetInputActions().PatchFromJson(Payload, OutError)) {
+            return false;
+        }
+        OutResult = TargetRuntime.GetInputActions().Inspect();
+        return true;
+    }
+
+    OutError = std::format("unknown tuning domain '{}'", Domain);
+    return false;
 }
 
 bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult,
@@ -1287,7 +1401,8 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
                       {{"type", "string"},
                        {"enum",
                         {"all", "runtime", "world", "render", "rhi", "platform", "jobs", "vfs",
-                         "watcher", "tuning", "asset", "assets", "asset_manager", "agent"}}}},
+                         "watcher", "tuning", "asset", "assets", "asset_manager", "physics", "anim",
+                         "animation", "input", "camera_rig", "agent"}}}},
                  }},
             },
     });
@@ -1424,23 +1539,38 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     Tools.push_back(AgentToolSpec{
         .McpName = "tuning_get",
         .RpcMethod = "tuning.get",
-        .Description = "Read current live engine and custom tuning parameters",
+        .Description =
+            "Read current live tuning parameters (engine, vehicle, character, camera, surfaces, "
+            "input, or all)",
         .InputSchema =
             {
                 {"type", "object"},
-                {"properties", nlohmann::json::object()},
+                {"properties",
+                 {
+                     {"domain",
+                      {{"type", "string"},
+                       {"enum",
+                        {"engine", "vehicle", "character", "camera", "surfaces", "input", "all"}}}},
+                 }},
             },
     });
 
     Tools.push_back(AgentToolSpec{
         .McpName = "tuning_patch",
         .RpcMethod = "tuning.patch",
-        .Description = "Live-patch simulation and camera tuning parameters without restart",
+        .Description =
+            "Live-patch engine, vehicle, character, camera, surfaces, or input tuning without "
+            "restart",
         .InputSchema =
             {
                 {"type", "object"},
                 {"properties",
                  {
+                     {"domain",
+                      {{"type", "string"},
+                       {"enum",
+                        {"engine", "vehicle", "character", "camera", "surfaces", "input"}}}},
+                     {"patch", {{"type", "object"}}},
                      {"engine", world::EngineTuningParams::DescribeType().BuildJsonSchema()},
                      {"custom", {{"type", "object"}}},
                  }},
@@ -1486,7 +1616,10 @@ std::vector<AgentToolSpec> AgentDispatcher::BuildToolCatalog() const {
 }
 
 std::vector<AgentToolSpec> AgentDispatcher::BuildDefaultToolCatalog() {
-    const world::World DefaultWorld;
+    world::World DefaultWorld;
+    physics::PhysicsWorld::RegisterComponents(DefaultWorld);
+    anim::AnimationSystem::RegisterComponents(DefaultWorld);
+    runtime::CameraRigSystem::RegisterComponents(DefaultWorld);
     return BuildToolCatalogForWorld(DefaultWorld);
 }
 

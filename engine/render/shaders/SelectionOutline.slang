@@ -9,10 +9,16 @@ struct SelectionOutlinePushConstants {
     uint MaterialBufferBindless;
     uint MaterialIndex;
     float ThicknessPixels;
+    uint SkinVertexBufferBindless;
+    uint BonePaletteBufferBindless;
+    uint SkinVertexBase;
+    uint BoneOffsetAndCount; // low 20 bits = BonePaletteOffset, high 12 bits = BoneCount
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuSkinVertex> SkinVertexBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<float4x4> BonePaletteBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<SelectionOutlinePushConstants> Push;
 
@@ -27,9 +33,35 @@ struct MaskVertexOutput {
 };
 
 [shader("vertex")]
-MaskVertexOutput MaskVertexMain(MaskVertexInput Input) {
+MaskVertexOutput MaskVertexMain(MaskVertexInput Input, uint VertexId : SV_VertexID) {
+    float3 LocalPos = Input.Position;
+    uint BoneCount = (Push.BoneOffsetAndCount >> 20u) & 0xFFFu;
+    if (BoneCount > 0u && Push.SkinVertexBufferBindless != 0xFFFFFFFFu &&
+        Push.BonePaletteBufferBindless != 0xFFFFFFFFu) {
+        GpuSkinVertex SkinVtx =
+            SkinVertexBuffers[NonUniformResourceIndex(Push.SkinVertexBufferBindless)]
+                             [Push.SkinVertexBase + VertexId];
+        uint4 JIdx;
+        float4 JWeight;
+        UnpackSkinVertex(SkinVtx, JIdx, JWeight);
+
+        uint MaxJoint = BoneCount - 1u;
+        uint4 ClampedJ = min(JIdx, uint4(MaxJoint, MaxJoint, MaxJoint, MaxJoint));
+        uint BaseOff = Push.BoneOffsetAndCount & 0xFFFFFu;
+
+        float4x4 B0 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.x];
+        float4x4 B1 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.y];
+        float4x4 B2 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.z];
+        float4x4 B3 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.w];
+
+        LocalPos = mul(B0, float4(Input.Position, 1.0)).xyz * JWeight.x +
+                   mul(B1, float4(Input.Position, 1.0)).xyz * JWeight.y +
+                   mul(B2, float4(Input.Position, 1.0)).xyz * JWeight.z +
+                   mul(B3, float4(Input.Position, 1.0)).xyz * JWeight.w;
+    }
+
     MaskVertexOutput Out;
-    Out.Position = mul(Push.Mvp, float4(Input.Position, 1.0));
+    Out.Position = mul(Push.Mvp, float4(LocalPos, 1.0));
     Out.Uv0 = Input.Uv0 * Push.UvScale;
     return Out;
 }

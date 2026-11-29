@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "default_profile": "default",
+  "profiles": {
+    "default": {
+      "OnFootArmLengthM": 3.60,
+      "OnFootPivotOffset": [0.0, 1.52, 0.0],
+      "OnFootShoulderOffset": [0.36, 0.06, 0.0],
+      "VehicleArmLengthM": 6.40,
+      "VehiclePivotOffset": [0.0, 1.35, 0.0],
+      "VehicleLookAheadPerMps": 0.07,
+      "ProbeSphereRadiusM": 0.22,
+      "MinWallClearanceDistM": 0.45,
+      "CollisionPullInRate": 42.0,
+      "CollisionRecoverRate": 7.5,
+      "PitchMinDeg": -52.0,
+      "PitchMaxDeg": 70.0,
+      "LookSensitivityDegPerUnit": 0.22,
+      "VehicleAutoAlignStrength": 2.8,
+      "VehicleAutoAlignMinSpeedKmh": 8.0,
+      "ManualLookCooldownSec": 1.25,
+      "BaseFovDeg": 58.0,
+      "MaxSpeedFovDeg": 74.0,
+      "FovReferenceSpeedKmh": 140.0,
+      "FovBlendRate": 6.0,
+      "EnterExitBlendDurationSec": 0.32
+    }
+  }
+}

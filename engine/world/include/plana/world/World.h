@@ -21,14 +21,56 @@
 
 namespace plana::world {
 
+class World;
+
+using LifecycleHookId = u64;
+
+// RAII subscription token that deterministically unregisters an entity lifecycle callback from
+// World regardless of whether the subscriber or the World is destroyed first.
+class WorldLifecycleSubscription {
+public:
+    WorldLifecycleSubscription() = default;
+    WorldLifecycleSubscription(std::weak_ptr<World*> InWorldToken,
+                               LifecycleHookId InHookId) noexcept
+        : WorldToken(std::move(InWorldToken)), HookId(InHookId) {}
+
+    ~WorldLifecycleSubscription() noexcept { Reset(); }
+
+    WorldLifecycleSubscription(const WorldLifecycleSubscription&) = delete;
+    WorldLifecycleSubscription& operator=(const WorldLifecycleSubscription&) = delete;
+
+    WorldLifecycleSubscription(WorldLifecycleSubscription&& Other) noexcept
+        : WorldToken(std::move(Other.WorldToken)), HookId(Other.HookId) {
+        Other.HookId = 0;
+    }
+
+    WorldLifecycleSubscription& operator=(WorldLifecycleSubscription&& Other) noexcept {
+        if (this != &Other) {
+            Reset();
+            WorldToken = std::move(Other.WorldToken);
+            HookId = Other.HookId;
+            Other.HookId = 0;
+        }
+        return *this;
+    }
+
+    void Reset() noexcept;
+    [[nodiscard]] bool IsActive() const noexcept { return HookId != 0 && !WorldToken.expired(); }
+
+private:
+    std::weak_ptr<World*> WorldToken;
+    LifecycleHookId HookId = 0;
+};
+
 // Instance-owned pragmatic hybrid ECS registry (zero global singletons).
 // Supports multiple simultaneous worlds in a single process for multi-instance netcode and tests.
 class World {
 public:
     using EntityLifecycleCallback = std::function<void(EntityId, const core::Uuid&)>;
+    using WorldEntityCallback = std::function<void(World&, EntityId, const core::Uuid&)>;
 
     explicit World(u64 InDeterministicSeed = 0x504C414E415F5732ULL);
-    ~World() = default;
+    ~World() noexcept;
 
     World(const World&) = delete;
     World& operator=(const World&) = delete;
@@ -58,8 +100,13 @@ public:
     void QueueDestroyEntity(EntityId Entity);
     void FlushCommands();
 
-    void AddOnEntityCreated(EntityLifecycleCallback Callback);
-    void AddOnEntityDestroyed(EntityLifecycleCallback Callback);
+    LifecycleHookId AddOnEntityCreated(EntityLifecycleCallback Callback);
+    LifecycleHookId AddOnEntityCreated(WorldEntityCallback Callback);
+    LifecycleHookId AddOnEntityDestroyed(EntityLifecycleCallback Callback);
+    LifecycleHookId AddOnEntityDestroyed(WorldEntityCallback Callback);
+    [[nodiscard]] WorldLifecycleSubscription SubscribeEntityCreated(WorldEntityCallback Callback);
+    [[nodiscard]] WorldLifecycleSubscription SubscribeEntityDestroyed(WorldEntityCallback Callback);
+    void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
 
     // --- Typed Component Access ---
     template <typename ComponentType>
@@ -222,9 +269,16 @@ private:
     std::unordered_map<std::type_index, usize> PoolsByType;
     std::unordered_map<std::string, usize> PoolsByName;
 
+    struct LifecycleHookEntry {
+        LifecycleHookId Id = 0;
+        WorldEntityCallback Callback;
+    };
+
+    std::shared_ptr<World*> AliveToken;
+    LifecycleHookId NextHookId = 1;
     std::vector<EntityId> PendingDestroys;
-    std::vector<EntityLifecycleCallback> OnCreatedCallbacks;
-    std::vector<EntityLifecycleCallback> OnDestroyedCallbacks;
+    std::vector<LifecycleHookEntry> OnCreatedCallbacks;
+    std::vector<LifecycleHookEntry> OnDestroyedCallbacks;
 
     DebugDrawBuffer DebugDraws;
 };

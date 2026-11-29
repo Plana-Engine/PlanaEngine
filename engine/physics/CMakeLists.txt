@@ -1,0 +1,24 @@
+add_library(plana_physics STATIC
+    src/CharacterPhysics.cpp
+    src/JoltJobSystemAdapter.cpp
+    src/PhysicsComponents.cpp
+    src/PhysicsWorld.cpp
+    src/SurfaceType.cpp
+    src/VehiclePhysics.cpp
+)
+add_library(plana::physics ALIAS plana_physics)
+
+target_include_directories(plana_physics
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(plana_physics
+    PUBLIC
+        plana::core
+        plana::asset
+        plana::world
+    PRIVATE
+        plana::compiler_options
+        Jolt::Jolt
+)

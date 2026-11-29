@@ -52,6 +52,12 @@ struct EngineTuningParams {
     bool GpuCullingEnabled = true;
     TuningDebugView RenderDebugView = TuningDebugView::Lit;
 
+    // M4 Physics & Vehicle Debug Visualization Live Tuning
+    bool DrawPhysicsColliders = false;
+    bool DrawPhysicsContacts = false;
+    bool DrawPhysicsVelocities = false;
+    bool DrawVehicleTelemetry = false;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "plana/agent/AgentIpcServer.h"
+#include "plana/anim/AnimComponents.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/render/OverlayTypes.h"
@@ -478,6 +479,17 @@ struct EditorSession::ImplState {
                 SelectedEntity = {};
                 InitialSelectionDone = false;
             }
+            if (ImGui::MenuItem("Open M4 Vehicle Sandbox")) {
+                std::string Err;
+                if (RuntimePtr->LoadScene("scenes/m4_vehicle_sandbox.scene.json", Err)) {
+                    SetScenePathText("scenes/m4_vehicle_sandbox.scene.json");
+                    StatusBanner = "Loaded 'scenes/m4_vehicle_sandbox.scene.json'";
+                } else {
+                    StatusBanner = std::format("Load failed: {}", Err);
+                }
+                SelectedEntity = {};
+                InitialSelectionDone = false;
+            }
             if (ImGui::MenuItem("New Empty Scene")) {
                 RuntimePtr->ClearWorldScene("empty");
                 SetScenePathText("scenes/untitled.scene.json");
@@ -679,19 +691,89 @@ struct EditorSession::ImplState {
             return;
         }
         if (ImGui::Begin("Live Tuning & PostFX", &Config.ShowLiveTuning)) {
-            world::TuningStore& Store = RuntimePtr->GetTuning();
-            world::EngineTuningParams& Params = Store.GetEngineParamsMutable();
-            if (DrawReflectedStructFields(world::EngineTuningParams::DescribeType(), &Params)) {
-                Store.BumpRevision();
-            }
-            ImGui::Separator();
-            if (ImGui::Button("Save Tuning to config/engine_tuning.json")) {
-                std::string Err;
-                if (RuntimePtr->SaveTuning("config/engine_tuning.json", Err)) {
-                    StatusBanner = "Saved config/engine_tuning.json";
-                } else {
-                    StatusBanner = std::format("Save tuning failed: {}", Err);
+            if (ImGui::CollapsingHeader("Engine & PostFX", ImGuiTreeNodeFlags_DefaultOpen)) {
+                ImGui::PushID("EngineTuningSection");
+                world::TuningStore& Store = RuntimePtr->GetTuning();
+                world::EngineTuningParams& Params = Store.GetEngineParamsMutable();
+                if (DrawReflectedStructFields(world::EngineTuningParams::DescribeType(), &Params)) {
+                    Store.BumpRevision();
                 }
+                if (ImGui::Button("Save config/engine_tuning.json")) {
+                    std::string Err;
+                    if (RuntimePtr->SaveTuning("config/engine_tuning.json", Err)) {
+                        StatusBanner = "Saved config/engine_tuning.json";
+                    } else {
+                        StatusBanner = std::format("Save tuning failed: {}", Err);
+                    }
+                }
+                ImGui::PopID();
+            }
+
+            if (ImGui::CollapsingHeader("Vehicle Tuning")) {
+                ImGui::PushID("VehicleTuningSection");
+                physics::VehicleTuningStore& VehStore = RuntimePtr->GetPhysics().GetVehicleTuning();
+                constexpr std::array<const char*, 2> VehProfiles = {"sports_coupe", "offroad_suv"};
+                for (const char* ProfileName : VehProfiles) {
+                    if (ImGui::TreeNode(ProfileName)) {
+                        physics::VehicleTuningParams ProfileCopy = VehStore.GetProfile(ProfileName);
+                        if (DrawReflectedStructFields(physics::VehicleTuningParams::DescribeType(),
+                                                      &ProfileCopy)) {
+                            VehStore.SetProfile(ProfileName, ProfileCopy);
+                        }
+                        ImGui::TreePop();
+                    }
+                }
+                if (ImGui::Button("Save config/vehicle_tuning.json")) {
+                    std::string Err;
+                    if (VehStore.SaveToFile(RuntimePtr->GetVfs(), "config/vehicle_tuning.json",
+                                            Err)) {
+                        StatusBanner = "Saved config/vehicle_tuning.json";
+                    } else {
+                        StatusBanner = std::format("Save vehicle tuning failed: {}", Err);
+                    }
+                }
+                ImGui::PopID();
+            }
+
+            if (ImGui::CollapsingHeader("Character Tuning")) {
+                ImGui::PushID("CharacterTuningSection");
+                physics::CharacterTuningStore& CharStore =
+                    RuntimePtr->GetPhysics().GetCharacterTuning();
+                physics::CharacterTuningParams CharCopy = CharStore.GetProfile("default");
+                if (DrawReflectedStructFields(physics::CharacterTuningParams::DescribeType(),
+                                              &CharCopy)) {
+                    CharStore.SetProfile("default", CharCopy);
+                }
+                if (ImGui::Button("Save config/character_tuning.json")) {
+                    std::string Err;
+                    if (CharStore.SaveToFile(RuntimePtr->GetVfs(), "config/character_tuning.json",
+                                             Err)) {
+                        StatusBanner = "Saved config/character_tuning.json";
+                    } else {
+                        StatusBanner = std::format("Save character tuning failed: {}", Err);
+                    }
+                }
+                ImGui::PopID();
+            }
+
+            if (ImGui::CollapsingHeader("Camera Rig Tuning")) {
+                ImGui::PushID("CameraTuningSection");
+                runtime::CameraTuningStore& CamStore = RuntimePtr->GetCameraRig().GetTuning();
+                runtime::CameraTuningParams CamCopy = CamStore.GetProfile("default");
+                if (DrawReflectedStructFields(runtime::CameraTuningParams::DescribeType(),
+                                              &CamCopy)) {
+                    CamStore.SetProfile("default", CamCopy);
+                }
+                if (ImGui::Button("Save config/camera_tuning.json")) {
+                    std::string Err;
+                    if (CamStore.SaveToFile(RuntimePtr->GetVfs(), "config/camera_tuning.json",
+                                            Err)) {
+                        StatusBanner = "Saved config/camera_tuning.json";
+                    } else {
+                        StatusBanner = std::format("Save camera tuning failed: {}", Err);
+                    }
+                }
+                ImGui::PopID();
             }
         }
         ImGui::End();
@@ -721,6 +803,31 @@ struct EditorSession::ImplState {
                     "RHI Pending Deletions: %u | Free Bindless Tex Slots: %u | Async Jobs: %u",
                     Dev.GetPendingDeletionCount(), Dev.GetFreeBindlessTextureSlotCount(),
                     RuntimePtr->GetAssetManager().GetPendingAsyncCount());
+
+                const physics::PhysicsWorld& PhysRef = RuntimePtr->GetPhysics();
+                ImGui::Text("Input Context: %s | Jolt Bodies: %u active / %u total | Contacts: %zu",
+                            platform::InputContextToString(
+                                RuntimePtr->GetInputActions().GetActiveContext()),
+                            PhysRef.GetActiveBodyCount(), PhysRef.GetTotalBodyCount(),
+                            PhysRef.GetLastStepContacts().size());
+
+                RuntimePtr->GetWorld().EachDeterministic<physics::VehicleComponent>(
+                    [&](world::EntityId VehEnt, const physics::VehicleComponent& Veh) {
+                        ImGui::Text(
+                            "Vehicle #%u [%s] : %.1f km/h | %.0f RPM | Gear %d | Steer %.1f deg%s",
+                            VehEnt.Index, Veh.TuningProfile.c_str(), Veh.SpeedKmh, Veh.EngineRpm,
+                            Veh.CurrentGear, Veh.CurrentSteerAngleDeg,
+                            Veh.IsDrifting ? " [DRIFT]" : "");
+                    });
+
+                RuntimePtr->GetWorld().EachDeterministic<physics::CharacterControllerComponent>(
+                    [&](world::EntityId CharEnt,
+                        const physics::CharacterControllerComponent& Char) {
+                        ImGui::Text("Character #%u : State=%s | HorizSpeed=%.2f m/s | Grounded=%s",
+                                    CharEnt.Index,
+                                    physics::CharacterMovementStateToString(Char.State),
+                                    Char.HorizontalSpeedMps, Char.IsGrounded ? "Yes" : "No");
+                    });
 
                 if (ImGui::CollapsingHeader("GPU Pass Timings (Vulkan 1.3 Timestamps)",
                                             ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -820,7 +927,8 @@ struct EditorSession::ImplState {
         }
         const bool HasRenderableMesh =
             (WorldRef.TryGet<world::StaticMeshComponent>(SelectedEntity) != nullptr) ||
-            (WorldRef.TryGet<world::ProceduralMeshComponent>(SelectedEntity) != nullptr);
+            (WorldRef.TryGet<world::ProceduralMeshComponent>(SelectedEntity) != nullptr) ||
+            (WorldRef.TryGet<anim::SkeletalMeshComponent>(SelectedEntity) != nullptr);
         if (!HasRenderableMesh) {
             if (const auto* Trans = WorldRef.TryGet<world::TransformComponent>(SelectedEntity);
                 Trans != nullptr) {
@@ -1000,10 +1108,11 @@ int RunStandaloneEditor(std::span<const std::string_view> Args) {
     Config.Mode = runtime::RuntimeMode::Window;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
-    Config.Window.Title = "PlanaEngine Editor (M3 PBR + Live Tuning)";
+    Config.Window.Title = "PlanaEngine Editor";
     Config.Window.Width = 1600;
     Config.Window.Height = 900;
-    Config.InitialScenePath = "scenes/default_sandbox.scene.json";
+    Config.Window.Maximized = true;
+    Config.InitialScenePath = "scenes/m4_vehicle_sandbox.scene.json";
 
     for (usize Idx = 0; Idx < Args.size(); ++Idx) {
         const std::string_view Arg = Args[Idx];

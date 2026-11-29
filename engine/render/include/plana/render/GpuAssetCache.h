@@ -38,6 +38,7 @@ struct GpuSubmeshDrawSlice {
     u32 IndexCount = 0;
     i32 BaseVertex = 0;
     u32 ExtraVertexBase = 0;
+    u32 SkinVertexBase = 0;
     u32 MaterialIndex = 0;
     u32 VertexFlags = 0;
     bool DoubleSided = false;
@@ -90,9 +91,11 @@ public:
     [[nodiscard]] rhi::BufferHandle GetVertexBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetIndexBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetExtraVertexBuffer() const noexcept;
+    [[nodiscard]] rhi::BufferHandle GetSkinVertexBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetMaterialBuffer() const noexcept;
 
     [[nodiscard]] u32 GetExtraVertexBindlessIndex() const noexcept;
+    [[nodiscard]] u32 GetSkinVertexBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetMaterialBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetDefaultFlatNormalBindlessIndex() const noexcept;

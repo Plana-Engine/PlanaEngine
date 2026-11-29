@@ -50,7 +50,7 @@ struct GpuLinePushConstants {
     core::Mat4 CameraRelativeViewProj{1.0f};
 };
 
-// Matches `GpuInstanceData` in `PbrCommon.slang` (192 bytes).
+// Matches `GpuInstanceData` in `PbrCommon.slang` (208 bytes).
 struct GpuInstanceData {
     core::Mat4 CameraRelativeModel{1.0f};
     core::Mat4 PrevCameraRelativeModel{1.0f};
@@ -63,10 +63,14 @@ struct GpuInstanceData {
     core::Vec2 UvScale{1.0f, 1.0f};
     u32 Flags = 0;
     u32 ExtraVertexBase = 0;
+    u32 SkinVertexBase = 0;
+    u32 BonePaletteOffset = 0;
+    u32 PrevBonePaletteOffset = 0;
+    u32 BoneCount = 0;
 };
-static_assert(sizeof(GpuInstanceData) == 192, "GpuInstanceData must be 192 bytes");
+static_assert(sizeof(GpuInstanceData) == 208, "GpuInstanceData must be 208 bytes");
 
-// Matches `GpuSceneGlobals` in `PbrCommon.slang` (656 bytes).
+// Matches `GpuSceneGlobals` in `PbrCommon.slang` (672 bytes).
 struct GpuSceneGlobals {
     core::Mat4 CameraRelativeViewProj{1.0f};
     core::Mat4 UnjitteredViewProj{1.0f};
@@ -95,9 +99,13 @@ struct GpuSceneGlobals {
     f32 ShadowNormalBias = 0.025f;
     f32 ShadowPcfRadius = 1.0f / 1024.0f;
     u32 DebugViewMode = 0;
-    u32 Reserved0 = 0;
+    u32 SkinVertexBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 BonePaletteBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
+    u32 Reserved3 = 0;
 };
-static_assert(sizeof(GpuSceneGlobals) == 656, "GpuSceneGlobals must be 656 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 672, "GpuSceneGlobals must be 672 bytes");
 
 struct CullPushConstants {
     std::array<core::Vec4, 6> FrustumPlanes{};
@@ -117,9 +125,13 @@ struct ShadowPushConstants {
     u32 InstanceBufferBindless = 0;
     u32 MaterialBufferBindless = 0;
     u32 ExtraVertexBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 SkinVertexBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 BonePaletteBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 Reserved0 = 0;
     u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
 };
-static_assert(sizeof(ShadowPushConstants) == 80, "ShadowPushConstants must be 80 bytes");
+static_assert(sizeof(ShadowPushConstants) == 96, "ShadowPushConstants must be 96 bytes");
 
 struct IblBakePushConstants {
     core::Vec4 SunDirAndRoughness{0.55f, 0.80f, 0.65f, 0.0f};
@@ -209,9 +221,13 @@ struct SelectionOutlinePushConstants {
     u32 MaterialBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 MaterialIndex = 0;
     f32 ThicknessPixels = 2.25f;
+    u32 SkinVertexBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 BonePaletteBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 SkinVertexBase = 0;
+    u32 BoneOffsetAndCount = 0;
 };
-static_assert(sizeof(SelectionOutlinePushConstants) == 112,
-              "SelectionOutlinePushConstants must be 112 bytes");
+static_assert(sizeof(SelectionOutlinePushConstants) == 128,
+              "SelectionOutlinePushConstants must fit within 128-byte push constant limit");
 
 struct SelectedOutlineDrawItem {
     core::Mat4 CamRelModel{1.0f};
@@ -221,6 +237,8 @@ struct SelectedOutlineDrawItem {
     u32 MaterialIndex = 0;
     core::Vec2 UvScale{1.0f, 1.0f};
     f32 TintAlpha = 1.0f;
+    u32 SkinVertexBase = 0;
+    u32 BoneOffsetAndCount = 0;
     bool UseMaterialAlphaMask = false;
 };
 
@@ -596,7 +614,13 @@ struct Renderer::ImplState {
         rhi::Device::InvalidBindlessIndex,
         rhi::Device::InvalidBindlessIndex,
     };
+    std::array<rhi::BufferHandle, FrameRingSlots> BonePaletteBuffers{};
+    std::array<u32, FrameRingSlots> BonePaletteBindless{
+        rhi::Device::InvalidBindlessIndex,
+        rhi::Device::InvalidBindlessIndex,
+    };
     usize InstanceCapacity = 0;
+    usize BonePaletteCapacity = 0;
 
     rhi::BufferHandle LuminanceHistogramBuffer{};
     rhi::BufferHandle ExposureStateBuffer{};
@@ -752,6 +776,39 @@ struct Renderer::ImplState {
         }
 
         InstanceCapacity = NewCap;
+        return true;
+    }
+
+    bool EnsureBonePaletteCapacity(usize NeededMatrices) {
+        const usize Required = std::max<usize>(NeededMatrices, 64u);
+        if (Required <= BonePaletteCapacity && BonePaletteBuffers[0].IsValid()) {
+            return true;
+        }
+        if (BonePaletteBuffers[0].IsValid()) {
+            RhiDevice.WaitIdle();
+        }
+        const usize NewCap = std::max<usize>(Required * 2ULL, 512ULL);
+        for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
+            if (BonePaletteBindless[Slot] != rhi::Device::InvalidBindlessIndex) {
+                RhiDevice.UnregisterBindlessStorageBuffer(BonePaletteBindless[Slot]);
+                BonePaletteBindless[Slot] = rhi::Device::InvalidBindlessIndex;
+            }
+            if (BonePaletteBuffers[Slot].IsValid()) {
+                RhiDevice.DestroyBuffer(BonePaletteBuffers[Slot]);
+            }
+            BonePaletteBuffers[Slot] = RhiDevice.CreateBuffer(rhi::BufferDesc{
+                .SizeBytes = NewCap * sizeof(core::Mat4),
+                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+                .Memory = rhi::MemoryUsage::CpuToGpu,
+                .DebugName = "PbrBonePaletteBuffer",
+            });
+            if (!BonePaletteBuffers[Slot].IsValid()) {
+                return false;
+            }
+            BonePaletteBindless[Slot] =
+                RhiDevice.RegisterBindlessStorageBuffer(BonePaletteBuffers[Slot]);
+        }
+        BonePaletteCapacity = NewCap;
         return true;
     }
 
@@ -1836,10 +1893,16 @@ void Renderer::Shutdown() {
     Impl->InstanceBuffers = {};
     Impl->IndirectBuffers = {};
     Impl->DrawCountBuffers = {};
+    Impl->BonePaletteBuffers = {};
+    Impl->BonePaletteBindless = {
+        rhi::Device::InvalidBindlessIndex,
+        rhi::Device::InvalidBindlessIndex,
+    };
     Impl->OverlayVertexBuffers = {};
     Impl->OverlayIndexBuffers = {};
     Impl->DebugLineBuffers = {};
     Impl->InstanceCapacity = 0;
+    Impl->BonePaletteCapacity = 0;
     Impl->OverlayVertexCapacity = 0;
     Impl->OverlayIndexCapacity = 0;
     Impl->Initialized = false;
@@ -2144,6 +2207,26 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     HasDoubleSidedInstances = true;
                 }
 
+                const bool HasValidCurrPalette =
+                    Obj.HasSkinning && Obj.BoneCount > 0u &&
+                    (static_cast<usize>(Obj.BonePaletteOffset) + Obj.BoneCount <=
+                     Impl->ActiveScene.BoneMatrices.size());
+                const bool UseMeshSkinning =
+                    HasValidCurrPalette &&
+                    (Slice.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u;
+                if (UseMeshSkinning) {
+                    InstFlags |= 256u;
+                }
+                const auto PrevPaletteBase =
+                    static_cast<u32>(Impl->ActiveScene.BoneMatrices.size());
+                const bool HasValidPrevPalette =
+                    UseMeshSkinning &&
+                    (static_cast<usize>(Obj.PrevBonePaletteOffset) + Obj.BoneCount <=
+                     Impl->ActiveScene.PrevBoneMatrices.size());
+                const u32 EffectivePrevOffset = HasValidPrevPalette
+                                                    ? (PrevPaletteBase + Obj.PrevBonePaletteOffset)
+                                                    : Obj.BonePaletteOffset;
+
                 GpuInstanceData Inst{};
                 Inst.CameraRelativeModel = CamRelModel;
                 Inst.PrevCameraRelativeModel = PrevCamRelModel;
@@ -2156,10 +2239,18 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 Inst.UvScale = Obj.UvScale;
                 Inst.Flags = InstFlags;
                 Inst.ExtraVertexBase = Slice.ExtraVertexBase;
+                Inst.SkinVertexBase = Slice.SkinVertexBase;
+                Inst.BonePaletteOffset = Obj.BonePaletteOffset;
+                Inst.PrevBonePaletteOffset = EffectivePrevOffset;
+                Inst.BoneCount = UseMeshSkinning ? Obj.BoneCount : 0u;
                 CpuInstances.push_back(Inst);
                 TotalPbrTriangles += Slice.IndexCount / 3u;
 
                 if (Impl->SelectedEntityId != 0ULL && Obj.EntityId == Impl->SelectedEntityId) {
+                    const u32 PackedOutlineBones =
+                        UseMeshSkinning ? ((Obj.BonePaletteOffset & 0xFFFFFu) |
+                                           ((std::min(Obj.BoneCount, 4095u) & 0xFFFu) << 20u))
+                                        : 0u;
                     SelectedDraws.push_back(SelectedOutlineDrawItem{
                         .CamRelModel = CamRelModel,
                         .FirstIndex = Slice.FirstIndex,
@@ -2168,6 +2259,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                         .MaterialIndex = Slice.MaterialIndex,
                         .UvScale = Obj.UvScale,
                         .TintAlpha = Obj.TintColor.w,
+                        .SkinVertexBase = Slice.SkinVertexBase,
+                        .BoneOffsetAndCount = PackedOutlineBones,
                         .UseMaterialAlphaMask = true,
                     });
                 }
@@ -2176,7 +2269,10 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
 
         Impl->AssetCache.SyncMaterialBuffer();
         PbrInstanceCount = static_cast<u32>(CpuInstances.size());
-        if (!Impl->EnsureInstanceAndIndirectCapacity(PbrInstanceCount)) {
+        const usize TotalBoneMatrices =
+            Impl->ActiveScene.BoneMatrices.size() + Impl->ActiveScene.PrevBoneMatrices.size();
+        if (!Impl->EnsureInstanceAndIndirectCapacity(PbrInstanceCount) ||
+            !Impl->EnsureBonePaletteCapacity(TotalBoneMatrices)) {
             return false;
         }
     } else if (Mode != DemoSceneKind::Triangle && Impl->SelectedEntityId != 0ULL) {
@@ -2275,6 +2371,23 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 Impl->RhiDevice.UnmapBuffer(Impl->InstanceBuffers[RingSlot]);
             }
         }
+        const usize CurrBoneCount = Impl->ActiveScene.BoneMatrices.size();
+        const usize PrevBoneCount = Impl->ActiveScene.PrevBoneMatrices.size();
+        if (CurrBoneCount + PrevBoneCount > 0u) {
+            if (void* MappedBones = Impl->RhiDevice.MapBuffer(Impl->BonePaletteBuffers[RingSlot]);
+                MappedBones != nullptr) {
+                auto* DstMats = static_cast<core::Mat4*>(MappedBones);
+                if (CurrBoneCount > 0u) {
+                    std::memcpy(DstMats, Impl->ActiveScene.BoneMatrices.data(),
+                                CurrBoneCount * sizeof(core::Mat4));
+                }
+                if (PrevBoneCount > 0u) {
+                    std::memcpy(DstMats + CurrBoneCount, Impl->ActiveScene.PrevBoneMatrices.data(),
+                                PrevBoneCount * sizeof(core::Mat4));
+                }
+                Impl->RhiDevice.UnmapBuffer(Impl->BonePaletteBuffers[RingSlot]);
+            }
+        }
 
         core::Vec4 CascadeSplits{};
         ComputeCascadedShadowMatrices(Cam, SafeSun, Impl->ActiveScene.Environment,
@@ -2328,6 +2441,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Globals.ShadowNormalBias = Impl->ActiveScene.Environment.ShadowNormalBias;
         Globals.ShadowPcfRadius = 1.25f / static_cast<f32>(std::max(1u, Impl->ShadowMapResolution));
         Globals.DebugViewMode = Impl->ActiveScene.PostProcess.DebugViewMode;
+        Globals.SkinVertexBufferBindless = Impl->AssetCache.GetSkinVertexBindlessIndex();
+        Globals.BonePaletteBufferBindless = Impl->BonePaletteBindless[RingSlot];
 
         if (void* MappedGlobals = Impl->RhiDevice.MapBuffer(Impl->GlobalsBuffers[RingSlot]);
             MappedGlobals != nullptr) {
@@ -2358,6 +2473,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             : RgSceneDepth;
     const bool HasSelectionOutline = !SelectedDraws.empty();
     RgBufferHandle RgMaterials{};
+    RgBufferHandle RgSkinVtx{};
+    RgBufferHandle RgBones{};
     RgTextureHandle RgHdrColor{};
     RgTextureHandle RgVelocity{};
     RgTextureHandle RgShadowArray{};
@@ -2461,6 +2578,11 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         const RgBufferHandle RgExtraVtx = Impl->Graph.ImportBuffer(
             "GlobalExtraVertexArena", Impl->AssetCache.GetExtraVertexBuffer(),
             rhi::ResourceState::ShaderRead);
+        RgSkinVtx = Impl->Graph.ImportBuffer("GlobalSkinVertexArena",
+                                             Impl->AssetCache.GetSkinVertexBuffer(),
+                                             rhi::ResourceState::ShaderRead);
+        RgBones = Impl->Graph.ImportBuffer("PbrBonePalettes", Impl->BonePaletteBuffers[RingSlot],
+                                           rhi::ResourceState::ShaderRead);
         const RgBufferHandle RgHistogram =
             Impl->Graph.ImportBuffer("LuminanceHistogram", Impl->LuminanceHistogramBuffer,
                                      rhi::ResourceState::StorageReadWrite);
@@ -2566,6 +2688,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
                     Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
                     Builder.ReadBuffer(RgExtraVtx, rhi::ResourceState::ShaderRead);
+                    Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
+                    Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
                     Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
                     Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
                 },
@@ -2584,6 +2708,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     Push.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
                     Push.MaterialBufferBindless = Impl->AssetCache.GetMaterialBindlessIndex();
                     Push.ExtraVertexBufferBindless = Impl->AssetCache.GetExtraVertexBindlessIndex();
+                    Push.SkinVertexBufferBindless = Impl->AssetCache.GetSkinVertexBindlessIndex();
+                    Push.BonePaletteBufferBindless = Impl->BonePaletteBindless[RingSlot];
                     PassCmd.PushConstants(Impl->ShadowPipeline, &Push, sizeof(Push), 0);
 
                     const u64 CmdOffset = static_cast<u64>(CascadeIdx) * IndirectSliceCapacity *
@@ -2608,6 +2734,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RgExtraVtx, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
                 Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
             },
@@ -2839,14 +2967,23 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 if (RgMaterials.IsValid()) {
                     Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
                 }
+                if (RgSkinVtx.IsValid()) {
+                    Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
+                }
+                if (RgBones.IsValid()) {
+                    Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
+                }
             },
-            [this, ViewW, ViewH, UnjitteredViewProj, SelectedDraws](rhi::CommandList& PassCmd) {
+            [this, RingSlot, ViewW, ViewH, UnjitteredViewProj,
+             SelectedDraws](rhi::CommandList& PassCmd) {
                 PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
                 PassCmd.BindGraphicsPipeline(Impl->SelectionMaskPipeline);
                 PassCmd.BindVertexBuffer(Impl->AssetCache.GetVertexBuffer());
                 PassCmd.BindIndexBufferU32(Impl->AssetCache.GetIndexBuffer());
 
                 const u32 MatBufBindless = Impl->AssetCache.GetMaterialBindlessIndex();
+                const u32 SkinBufBindless = Impl->AssetCache.GetSkinVertexBindlessIndex();
+                const u32 BoneBufBindless = Impl->BonePaletteBindless[RingSlot];
                 for (const SelectedOutlineDrawItem& Item : SelectedDraws) {
                     SelectionOutlinePushConstants Push{};
                     Push.Mvp = UnjitteredViewProj * Item.CamRelModel;
@@ -2856,6 +2993,10 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                                                       ? MatBufBindless
                                                       : rhi::Device::InvalidBindlessIndex;
                     Push.MaterialIndex = Item.MaterialIndex;
+                    Push.SkinVertexBufferBindless = SkinBufBindless;
+                    Push.BonePaletteBufferBindless = BoneBufBindless;
+                    Push.SkinVertexBase = Item.SkinVertexBase;
+                    Push.BoneOffsetAndCount = Item.BoneOffsetAndCount;
                     PassCmd.PushConstants(Impl->SelectionMaskPipeline, &Push, sizeof(Push), 0);
                     PassCmd.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
                     ++Impl->LastStats.DrawCalls;

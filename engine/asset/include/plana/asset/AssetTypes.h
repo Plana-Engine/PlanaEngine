@@ -35,6 +35,22 @@ struct MaterialAssetHandle {
     constexpr bool operator==(const MaterialAssetHandle&) const noexcept = default;
 };
 
+struct SkeletonAssetHandle {
+    u32 Index = 0;
+    u32 Generation = 0;
+
+    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    constexpr bool operator==(const SkeletonAssetHandle&) const noexcept = default;
+};
+
+struct AnimationAssetHandle {
+    u32 Index = 0;
+    u32 Generation = 0;
+
+    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    constexpr bool operator==(const AnimationAssetHandle&) const noexcept = default;
+};
+
 enum class AssetLoadState : u8 {
     Unloaded = 0,
     Loading = 1,
@@ -71,11 +87,17 @@ struct MeshAssetData {
     std::vector<std::string> MaterialSlotPaths;
     std::vector<PbrStaticVertex> Vertices;
     std::vector<ExtraMeshVertex> ExtraVertices;
+    std::vector<SkinnedVertexBinary> SkinVertices;
     std::vector<u32> Indices;
 
     [[nodiscard]] bool HasExtraAttributes() const noexcept {
         return (Header.VertexFlags & MeshVertexFlags::HasExtraStream) != 0 &&
                ExtraVertices.size() == Vertices.size();
+    }
+
+    [[nodiscard]] bool HasSkinning() const noexcept {
+        return (Header.VertexFlags & MeshVertexFlags::HasSkinning) != 0 &&
+               SkinVertices.size() == Vertices.size();
     }
 };
 
@@ -105,20 +127,60 @@ struct MaterialAssetData {
     std::string CustomTexturePath;
 };
 
+struct SkeletonJointDesc {
+    std::string Name;
+    i32 ParentIndex = -1;
+    core::Vec3 BindTranslation{0.0f, 0.0f, 0.0f};
+    core::Quat BindRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 BindScale{1.0f, 1.0f, 1.0f};
+    core::Mat4 InverseBindMatrix{1.0f};
+};
+
+struct SkeletonAssetData {
+    std::string LogicalPath;
+    core::Uuid ContentHash{};
+    u32 RootJointIndex = 0;
+    std::vector<SkeletonJointDesc> Joints;
+
+    [[nodiscard]] i32 FindJointIndexByName(std::string_view JointName) const noexcept {
+        for (usize Idx = 0; Idx < Joints.size(); ++Idx) {
+            if (Joints[Idx].Name == JointName) {
+                return static_cast<i32>(Idx);
+            }
+        }
+        return -1;
+    }
+};
+
+struct AnimationAssetData {
+    std::string LogicalPath;
+    std::string ClipName;
+    core::Uuid ContentHash{};
+    f32 DurationSeconds = 0.0f;
+    std::vector<AnimationChannelBinaryDesc> Channels;
+    std::vector<f32> KeyframeTimes;
+    std::vector<f32> KeyframeValues;
+};
+
 struct CookedModelNodeDesc {
     std::string Name;
     core::Mat4 LocalToModel{1.0f};
     std::string MeshLogicalPath;
+    std::string SkeletonLogicalPath;
     std::vector<std::string> MaterialSlotPaths;
 };
 
 struct CookedModelEntry {
     std::string SourceLogicalPath;
+    std::string SkeletonLogicalPath;
+    std::vector<std::string> AnimationLogicalPaths;
     std::vector<CookedModelNodeDesc> Nodes;
 };
 
 using MeshAssetPtr = std::shared_ptr<const MeshAssetData>;
 using TextureAssetPtr = std::shared_ptr<const TextureAssetData>;
 using MaterialAssetPtr = std::shared_ptr<const MaterialAssetData>;
+using SkeletonAssetPtr = std::shared_ptr<const SkeletonAssetData>;
+using AnimationAssetPtr = std::shared_ptr<const AnimationAssetData>;
 
 }  // namespace plana::asset

@@ -103,6 +103,10 @@ struct RenderObject {
     bool WaitForAssetLoad = false;
     bool HasPrevTransform = false;
     bool HasLocalMatrix = false;
+    bool HasSkinning = false;
+    u32 BonePaletteOffset = 0;
+    u32 PrevBonePaletteOffset = 0;
+    u32 BoneCount = 0;
     core::Mat4 LocalMatrix{1.0f};
     RenderShadingOverride ShadingOverride = RenderShadingOverride::FromMaterial;
 
@@ -162,6 +166,8 @@ struct RenderScene {
     RenderEnvironmentSettings Environment{};
     RenderPostProcessSettings PostProcess{};
     std::vector<RenderObject> Objects;
+    std::vector<core::Mat4> BoneMatrices;
+    std::vector<core::Mat4> PrevBoneMatrices;
     std::vector<DebugLineSegment> DebugLines;
 };
 

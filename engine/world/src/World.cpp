@@ -6,7 +6,20 @@
 
 namespace plana::world {
 
-World::World(u64 InDeterministicSeed) : DeterministicSeed(InDeterministicSeed) {
+void WorldLifecycleSubscription::Reset() noexcept {
+    if (HookId != 0) {
+        if (const std::shared_ptr<World*> Locked = WorldToken.lock()) {
+            if (*Locked != nullptr) {
+                (*Locked)->RemoveLifecycleHook(HookId);
+            }
+        }
+        HookId = 0;
+    }
+    WorldToken.reset();
+}
+
+World::World(u64 InDeterministicSeed)
+    : DeterministicSeed(InDeterministicSeed), AliveToken(std::make_shared<World*>(this)) {
     // Reserve built-in engine components in deterministic registration order.
     RegisterComponent<NameComponent>();
     RegisterComponent<TransformComponent>();
@@ -16,6 +29,13 @@ World::World(u64 InDeterministicSeed) : DeterministicSeed(InDeterministicSeed) {
     RegisterComponent<CameraComponent>();
     RegisterComponent<DirectionalLightComponent>();
     RegisterComponent<KinematicMotionComponent>();
+}
+
+World::~World() noexcept {
+    if (AliveToken) {
+        *AliveToken = nullptr;
+        AliveToken.reset();
+    }
 }
 
 void World::SetDeterministicSeed(u64 InSeed) noexcept {
@@ -74,8 +94,11 @@ EntityId World::CreateEntity(std::string_view Name, core::Uuid ExplicitUuid) {
         AddOrReplace<NameComponent>(Handle, std::move(InitialName));
     }
 
-    for (const auto& Hook : OnCreatedCallbacks) {
-        Hook(Handle, AssignedUuid);
+    if (!OnCreatedCallbacks.empty()) {
+        const std::vector<LifecycleHookEntry> HooksSnapshot = OnCreatedCallbacks;
+        for (const LifecycleHookEntry& Entry : HooksSnapshot) {
+            Entry.Callback(*this, Handle, AssignedUuid);
+        }
     }
     return Handle;
 }
@@ -88,8 +111,11 @@ bool World::DestroyEntity(EntityId Entity) {
     EntitySlot& Slot = Slots[Entity.Index];
     const core::Uuid OldUuid = Slot.Id;
 
-    for (const auto& Hook : OnDestroyedCallbacks) {
-        Hook(Entity, OldUuid);
+    if (!OnDestroyedCallbacks.empty()) {
+        const std::vector<LifecycleHookEntry> HooksSnapshot = OnDestroyedCallbacks;
+        for (const LifecycleHookEntry& Entry : HooksSnapshot) {
+            Entry.Callback(*this, Entity, OldUuid);
+        }
     }
 
     for (auto& Pool : Pools) {
@@ -110,10 +136,13 @@ bool World::DestroyEntity(EntityId Entity) {
 }
 
 void World::Clear() {
-    const std::vector<EntityId> AllAlive = GetAliveEntitiesSorted();
-    for (const EntityId Entity : AllAlive) {
-        for (const auto& Hook : OnDestroyedCallbacks) {
-            Hook(Entity, Slots[Entity.Index].Id);
+    if (!OnDestroyedCallbacks.empty()) {
+        const std::vector<EntityId> AllAlive = GetAliveEntitiesSorted();
+        const std::vector<LifecycleHookEntry> HooksSnapshot = OnDestroyedCallbacks;
+        for (const EntityId Entity : AllAlive) {
+            for (const LifecycleHookEntry& Entry : HooksSnapshot) {
+                Entry.Callback(*this, Entity, Slots[Entity.Index].Id);
+            }
         }
     }
 
@@ -224,16 +253,68 @@ void World::FlushCommands() {
     }
 }
 
-void World::AddOnEntityCreated(EntityLifecycleCallback Callback) {
-    if (Callback) {
-        OnCreatedCallbacks.push_back(std::move(Callback));
+LifecycleHookId World::AddOnEntityCreated(EntityLifecycleCallback Callback) {
+    if (!Callback) {
+        return 0;
     }
+    return AddOnEntityCreated([Fn = std::move(Callback)](World& /*SourceWorld*/, EntityId Entity,
+                                                         const core::Uuid& Id) { Fn(Entity, Id); });
 }
 
-void World::AddOnEntityDestroyed(EntityLifecycleCallback Callback) {
-    if (Callback) {
-        OnDestroyedCallbacks.push_back(std::move(Callback));
+LifecycleHookId World::AddOnEntityCreated(WorldEntityCallback Callback) {
+    if (!Callback) {
+        return 0;
     }
+    const LifecycleHookId AssignedId = NextHookId++;
+    OnCreatedCallbacks.push_back(
+        LifecycleHookEntry{.Id = AssignedId, .Callback = std::move(Callback)});
+    return AssignedId;
+}
+
+LifecycleHookId World::AddOnEntityDestroyed(EntityLifecycleCallback Callback) {
+    if (!Callback) {
+        return 0;
+    }
+    return AddOnEntityDestroyed(
+        [Fn = std::move(Callback)](World& /*SourceWorld*/, EntityId Entity, const core::Uuid& Id) {
+            Fn(Entity, Id);
+        });
+}
+
+LifecycleHookId World::AddOnEntityDestroyed(WorldEntityCallback Callback) {
+    if (!Callback) {
+        return 0;
+    }
+    const LifecycleHookId AssignedId = NextHookId++;
+    OnDestroyedCallbacks.push_back(
+        LifecycleHookEntry{.Id = AssignedId, .Callback = std::move(Callback)});
+    return AssignedId;
+}
+
+WorldLifecycleSubscription World::SubscribeEntityCreated(WorldEntityCallback Callback) {
+    const LifecycleHookId Id = AddOnEntityCreated(std::move(Callback));
+    if (Id == 0) {
+        return {};
+    }
+    return {AliveToken, Id};
+}
+
+WorldLifecycleSubscription World::SubscribeEntityDestroyed(WorldEntityCallback Callback) {
+    const LifecycleHookId Id = AddOnEntityDestroyed(std::move(Callback));
+    if (Id == 0) {
+        return {};
+    }
+    return {AliveToken, Id};
+}
+
+void World::RemoveLifecycleHook(LifecycleHookId HookId) noexcept {
+    if (HookId == 0) {
+        return;
+    }
+    std::erase_if(OnCreatedCallbacks,
+                  [HookId](const LifecycleHookEntry& Entry) { return Entry.Id == HookId; });
+    std::erase_if(OnDestroyedCallbacks,
+                  [HookId](const LifecycleHookEntry& Entry) { return Entry.Id == HookId; });
 }
 
 IComponentPool* World::FindPoolByName(std::string_view ComponentName) noexcept {

@@ -9,15 +9,19 @@
 #include <unordered_map>
 #include <vector>
 
+#include "plana/anim/AnimationSystem.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Memory.h"
 #include "plana/core/Timer.h"
 #include "plana/core/Types.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileWatcher.h"
+#include "plana/platform/InputActionMap.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
+#include "plana/runtime/CameraRigSystem.h"
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
@@ -191,6 +195,20 @@ public:
     [[nodiscard]] world::TuningStore& GetTuning() noexcept { return Tuning; }
     [[nodiscard]] const world::TuningStore& GetTuning() const noexcept { return Tuning; }
 
+    [[nodiscard]] platform::InputActionMap& GetInputActions() noexcept { return InputActions; }
+    [[nodiscard]] const platform::InputActionMap& GetInputActions() const noexcept {
+        return InputActions;
+    }
+
+    [[nodiscard]] physics::PhysicsWorld& GetPhysics() noexcept { return Physics; }
+    [[nodiscard]] const physics::PhysicsWorld& GetPhysics() const noexcept { return Physics; }
+
+    [[nodiscard]] anim::AnimationSystem& GetAnimation() noexcept { return Anim; }
+    [[nodiscard]] const anim::AnimationSystem& GetAnimation() const noexcept { return Anim; }
+
+    [[nodiscard]] CameraRigSystem& GetCameraRig() noexcept { return CameraRig; }
+    [[nodiscard]] const CameraRigSystem& GetCameraRig() const noexcept { return CameraRig; }
+
     [[nodiscard]] render::Renderer* GetRenderer() noexcept { return RendererLayer.get(); }
     [[nodiscard]] const render::Renderer* GetRenderer() const noexcept {
         return RendererLayer.get();
@@ -217,6 +235,10 @@ private:
     asset::AssetManager Assets;
     world::World ActiveWorld;
     world::TuningStore Tuning;
+    platform::InputActionMap InputActions;
+    physics::PhysicsWorld Physics;
+    anim::AnimationSystem Anim;
+    CameraRigSystem CameraRig;
     std::string WatchedSceneLogicalPath;
     std::string WatchedTuningLogicalPath;
     std::string WatchedManifestLogicalPath;
@@ -245,6 +267,7 @@ private:
     };
 
     core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
+    core::Vec2 LatchedRigLookDelta{0.0f, 0.0f};
     u64 LatchedPressedMask = 0;
     u64 LatchedReleasedMask = 0;
     f32 LatchedScrollDelta = 0.0f;
@@ -255,6 +278,7 @@ private:
     bool InRenderSync = false;
 
     std::unordered_map<u64, CachedObjectTransform> PrevObjectTransforms;
+    std::unordered_map<u64, std::vector<core::Mat4>> PrevEntityBonePalettes;
     std::array<std::vector<StageCallbackEntry>, static_cast<usize>(FrameStage::Count)>
         StageCallbacks{};
     std::vector<BoundaryHookEntry> BoundaryHooks;

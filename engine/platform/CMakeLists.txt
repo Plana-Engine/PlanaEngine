@@ -1,6 +1,7 @@
 add_library(plana_platform STATIC
     src/FileSystem.cpp
     src/FileWatcher.cpp
+    src/InputActionMap.cpp
     src/Platform.cpp
 )
 add_library(plana::platform ALIAS plana_platform)

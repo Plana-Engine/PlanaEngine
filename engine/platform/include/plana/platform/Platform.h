@@ -19,6 +19,7 @@ struct WindowDesc {
     u32 Width = 1280;
     u32 Height = 720;
     bool Resizable = true;
+    bool Maximized = false;
     bool Hidden = false;
     bool VulkanSurface = false;
 };

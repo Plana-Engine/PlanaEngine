@@ -156,6 +156,8 @@ int RunCookerCli(std::span<const std::string_view> Args) {
     u32 TotalMeshes = 0;
     u32 TotalTextures = 0;
     u32 TotalMaterials = 0;
+    u32 TotalSkeletons = 0;
+    u32 TotalAnimations = 0;
     u32 TotalSkipped = 0;
     std::string LastManifest;
 
@@ -193,6 +195,8 @@ int RunCookerCli(std::span<const std::string_view> Args) {
         TotalMeshes += Summary.MeshesCooked;
         TotalTextures += Summary.TexturesCooked;
         TotalMaterials += Summary.MaterialsCooked;
+        TotalSkeletons += Summary.SkeletonsCooked;
+        TotalAnimations += Summary.AnimationsCooked;
         TotalSkipped += Summary.SkippedUpToDateCount;
         LastManifest = Summary.ManifestPath;
     }
@@ -204,14 +208,18 @@ int RunCookerCli(std::span<const std::string_view> Args) {
             {"meshes_cooked", TotalMeshes},
             {"textures_cooked", TotalTextures},
             {"materials_cooked", TotalMaterials},
+            {"skeletons_cooked", TotalSkeletons},
+            {"animations_cooked", TotalAnimations},
             {"skipped_up_to_date", TotalSkipped},
             {"manifest_path", LastManifest},
         };
         std::cout << Report.dump(2) << "\n";
     } else {
         PLANA_LOG_INFO("Cooker",
-                       "Cooked {} glTF file(s): {} meshes, {} textures, {} materials ({} cached)",
-                       GltfFiles.size(), TotalMeshes, TotalTextures, TotalMaterials, TotalSkipped);
+                       "Cooked {} glTF file(s): {} meshes, {} textures, {} materials, {} "
+                       "skeletons, {} animations ({} cached)",
+                       GltfFiles.size(), TotalMeshes, TotalTextures, TotalMaterials, TotalSkeletons,
+                       TotalAnimations, TotalSkipped);
     }
 
     return 0;

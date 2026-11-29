@@ -5,13 +5,19 @@ struct ShadowPushConstants {
     uint InstanceBufferBindless;
     uint MaterialBufferBindless;
     uint ExtraVertexBufferBindless;
+    uint SkinVertexBufferBindless;
+    uint BonePaletteBufferBindless;
+    uint Reserved0;
     uint Reserved1;
+    uint Reserved2;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuSkinVertex> SkinVertexBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<float4x4> BonePaletteBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<ShadowPushConstants> Push;
 
@@ -36,7 +42,33 @@ ShadowVertexOutput VertexMain(ShadowVertexInput Input,
     GpuInstanceData Inst =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][GlobalInstanceIdx];
 
-    float4 WorldRelPos = mul(Inst.CameraRelativeModel, float4(Input.Position, 1.0));
+    float3 LocalPos = Input.Position;
+    if ((Inst.Flags & 256u) != 0u && Inst.BoneCount > 0u &&
+        Push.SkinVertexBufferBindless != 0xFFFFFFFFu &&
+        Push.BonePaletteBufferBindless != 0xFFFFFFFFu) {
+        GpuSkinVertex SkinVtx =
+            SkinVertexBuffers[NonUniformResourceIndex(Push.SkinVertexBufferBindless)]
+                             [Inst.SkinVertexBase + VertexId];
+        uint4 JIdx;
+        float4 JWeight;
+        UnpackSkinVertex(SkinVtx, JIdx, JWeight);
+
+        uint MaxJoint = Inst.BoneCount - 1u;
+        uint4 ClampedJ = min(JIdx, uint4(MaxJoint, MaxJoint, MaxJoint, MaxJoint));
+        uint BaseOff = Inst.BonePaletteOffset;
+
+        float4x4 B0 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.x];
+        float4x4 B1 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.y];
+        float4x4 B2 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.z];
+        float4x4 B3 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.w];
+
+        LocalPos = mul(B0, float4(Input.Position, 1.0)).xyz * JWeight.x +
+                   mul(B1, float4(Input.Position, 1.0)).xyz * JWeight.y +
+                   mul(B2, float4(Input.Position, 1.0)).xyz * JWeight.z +
+                   mul(B3, float4(Input.Position, 1.0)).xyz * JWeight.w;
+    }
+
+    float4 WorldRelPos = mul(Inst.CameraRelativeModel, float4(LocalPos, 1.0));
     float VertexAlpha = 1.0;
     if ((Inst.Flags & 6u) == 6u && Push.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
         GpuExtraVertex Extra =

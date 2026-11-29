@@ -12,6 +12,8 @@ struct PbrPushConstants {
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuSkinVertex> SkinVertexBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<float4x4> BonePaletteBuffers[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
@@ -55,12 +57,69 @@ PbrVertexOutput VertexMain(PbrVertexInput Input,
     GpuInstanceData Inst =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstIdx];
 
-    float4 CamRelPos = mul(Inst.CameraRelativeModel, float4(Input.Position, 1.0));
-    float4 PrevCamRelPos = mul(Inst.PrevCameraRelativeModel, float4(Input.Position, 1.0));
+    float3 LocalPos = Input.Position;
+    float3 PrevLocalPos = Input.Position;
+    float3 SkinCol0 = float3(1.0, 0.0, 0.0);
+    float3 SkinCol1 = float3(0.0, 1.0, 0.0);
+    float3 SkinCol2 = float3(0.0, 0.0, 1.0);
 
-    float3 Col0 = Inst.CameraRelativeModel[0].xyz;
-    float3 Col1 = Inst.CameraRelativeModel[1].xyz;
-    float3 Col2 = Inst.CameraRelativeModel[2].xyz;
+    if ((Inst.Flags & 256u) != 0u && Inst.BoneCount > 0u &&
+        Globals.SkinVertexBufferBindless != 0xFFFFFFFFu &&
+        Globals.BonePaletteBufferBindless != 0xFFFFFFFFu) {
+        GpuSkinVertex SkinVtx =
+            SkinVertexBuffers[NonUniformResourceIndex(Globals.SkinVertexBufferBindless)]
+                             [Inst.SkinVertexBase + VertexId];
+        uint4 JIdx;
+        float4 JWeight;
+        UnpackSkinVertex(SkinVtx, JIdx, JWeight);
+
+        uint MaxJoint = Inst.BoneCount - 1u;
+        uint4 ClampedJ = min(JIdx, uint4(MaxJoint, MaxJoint, MaxJoint, MaxJoint));
+        uint CurrBase = Inst.BonePaletteOffset;
+        uint PrevBase = Inst.PrevBonePaletteOffset;
+
+        float4x4 B0 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrBase + ClampedJ.x];
+        float4x4 B1 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrBase + ClampedJ.y];
+        float4x4 B2 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrBase + ClampedJ.z];
+        float4x4 B3 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrBase + ClampedJ.w];
+
+        LocalPos = mul(B0, float4(Input.Position, 1.0)).xyz * JWeight.x +
+                   mul(B1, float4(Input.Position, 1.0)).xyz * JWeight.y +
+                   mul(B2, float4(Input.Position, 1.0)).xyz * JWeight.z +
+                   mul(B3, float4(Input.Position, 1.0)).xyz * JWeight.w;
+
+        SkinCol0 = mul(B0, float4(1.0, 0.0, 0.0, 0.0)).xyz * JWeight.x +
+                   mul(B1, float4(1.0, 0.0, 0.0, 0.0)).xyz * JWeight.y +
+                   mul(B2, float4(1.0, 0.0, 0.0, 0.0)).xyz * JWeight.z +
+                   mul(B3, float4(1.0, 0.0, 0.0, 0.0)).xyz * JWeight.w;
+        SkinCol1 = mul(B0, float4(0.0, 1.0, 0.0, 0.0)).xyz * JWeight.x +
+                   mul(B1, float4(0.0, 1.0, 0.0, 0.0)).xyz * JWeight.y +
+                   mul(B2, float4(0.0, 1.0, 0.0, 0.0)).xyz * JWeight.z +
+                   mul(B3, float4(0.0, 1.0, 0.0, 0.0)).xyz * JWeight.w;
+        SkinCol2 = mul(B0, float4(0.0, 0.0, 1.0, 0.0)).xyz * JWeight.x +
+                   mul(B1, float4(0.0, 0.0, 1.0, 0.0)).xyz * JWeight.y +
+                   mul(B2, float4(0.0, 0.0, 1.0, 0.0)).xyz * JWeight.z +
+                   mul(B3, float4(0.0, 0.0, 1.0, 0.0)).xyz * JWeight.w;
+
+        float4x4 PB0 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][PrevBase + ClampedJ.x];
+        float4x4 PB1 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][PrevBase + ClampedJ.y];
+        float4x4 PB2 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][PrevBase + ClampedJ.z];
+        float4x4 PB3 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][PrevBase + ClampedJ.w];
+
+        PrevLocalPos = mul(PB0, float4(Input.Position, 1.0)).xyz * JWeight.x +
+                       mul(PB1, float4(Input.Position, 1.0)).xyz * JWeight.y +
+                       mul(PB2, float4(Input.Position, 1.0)).xyz * JWeight.z +
+                       mul(PB3, float4(Input.Position, 1.0)).xyz * JWeight.w;
+    }
+
+    float4 CamRelPos = mul(Inst.CameraRelativeModel, float4(LocalPos, 1.0));
+    float4 PrevCamRelPos = mul(Inst.PrevCameraRelativeModel, float4(PrevLocalPos, 1.0));
+
+    // Extract true columns of (CameraRelativeModel * SkinMatrix) via mul(M, basis) so normals and
+    // tangents transform by the exact cofactor (inverse-transpose) regardless of matrix layout.
+    float3 Col0 = mul(Inst.CameraRelativeModel, float4(SkinCol0, 0.0)).xyz;
+    float3 Col1 = mul(Inst.CameraRelativeModel, float4(SkinCol1, 0.0)).xyz;
+    float3 Col2 = mul(Inst.CameraRelativeModel, float4(SkinCol2, 0.0)).xyz;
     float3 Cof0 = cross(Col1, Col2);
     float3 Cof1 = cross(Col2, Col0);
     float3 Cof2 = cross(Col0, Col1);

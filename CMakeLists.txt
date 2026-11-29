@@ -24,6 +24,9 @@ if(VCPKG_MANIFEST_FEATURES)
     list(REMOVE_DUPLICATES VCPKG_MANIFEST_FEATURES)
 endif()
 
+set(VCPKG_OVERLAY_PORTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/vcpkg-overlays/ports"
+    CACHE STRING "PlanaEngine local vcpkg overlay ports")
+
 if(NOT DEFINED CMAKE_TOOLCHAIN_FILE OR "${CMAKE_TOOLCHAIN_FILE}" STREQUAL "")
     if(DEFINED ENV{VCPKG_ROOT} AND EXISTS "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
         set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
@@ -114,6 +117,7 @@ endif()
 # External Dependencies
 # ------------------------------------------------------------------------------
 find_package(glm CONFIG REQUIRED)
+find_package(Jolt CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(VulkanHeaders CONFIG REQUIRED)
 find_package(volk CONFIG REQUIRED)
@@ -201,6 +205,8 @@ add_subdirectory(engine/asset)
 add_subdirectory(engine/rhi)
 add_subdirectory(engine/render)
 add_subdirectory(engine/world)
+add_subdirectory(engine/physics)
+add_subdirectory(engine/anim)
 add_subdirectory(engine/runtime)
 add_subdirectory(engine/agent)
 

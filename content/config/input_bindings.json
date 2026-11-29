@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "default_context": "OnFoot",
+  "gamepad": {
+    "axial_deadzone": 0.04,
+    "gamepad_look_sensitivity": 2.6,
+    "invert_look_y": false,
+    "radial_deadzone": 0.14,
+    "steer_response_exponent": 1.85,
+    "stick_response_exponent": 1.6,
+    "trigger_deadzone": 0.06
+  },
+  "contexts": {
+    "OnFoot": {
+      "blocks_gameplay_contexts": false,
+      "camera_toggle": "CameraToggle",
+      "crouch": "Crouch",
+      "handbrake": "Handbrake",
+      "horn": "Horn",
+      "interact": "Interact",
+      "jump": "Jump",
+      "shift_down": "ShiftDown",
+      "shift_up": "ShiftUp",
+      "sprint": "Sprint",
+      "ui_cancel": "UiCancel",
+      "ui_confirm": "UiConfirm"
+    },
+    "Vehicle": {
+      "blocks_gameplay_contexts": false,
+      "camera_toggle": "CameraToggle",
+      "crouch": "Crouch",
+      "handbrake": "Jump",
+      "horn": "Horn",
+      "interact": "Interact",
+      "jump": "Jump",
+      "shift_down": "ShiftDown",
+      "shift_up": "ShiftUp",
+      "sprint": "Sprint",
+      "ui_cancel": "UiCancel",
+      "ui_confirm": "UiConfirm"
+    },
+    "Ui": {
+      "blocks_gameplay_contexts": true,
+      "camera_toggle": "CameraToggle",
+      "crouch": "Crouch",
+      "handbrake": "Handbrake",
+      "horn": "Horn",
+      "interact": "Interact",
+      "jump": "Jump",
+      "shift_down": "ShiftDown",
+      "shift_up": "ShiftUp",
+      "sprint": "Sprint",
+      "ui_cancel": "UiCancel",
+      "ui_confirm": "UiConfirm"
+    }
+  }
+}

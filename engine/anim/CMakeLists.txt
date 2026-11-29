@@ -1,0 +1,20 @@
+add_library(plana_anim STATIC
+    src/AnimComponents.cpp
+    src/AnimationSystem.cpp
+    src/TwoBoneIk.cpp
+)
+add_library(plana::anim ALIAS plana_anim)
+
+target_include_directories(plana_anim
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(plana_anim
+    PUBLIC
+        plana::core
+        plana::asset
+        plana::world
+    PRIVATE
+        plana::compiler_options
+)

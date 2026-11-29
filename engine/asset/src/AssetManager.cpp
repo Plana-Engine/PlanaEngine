@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -192,6 +193,33 @@ bool ParseMeshContainerFromVfs(const platform::VirtualFileSystem& Vfs, std::stri
         }
     }
 
+    if ((MeshHdr.VertexFlags & MeshVertexFlags::HasSkinning) != 0) {
+        const AssetChunkEntry* SkinChunk = FindChunkEntry(Chunks, ChunkVertexSkin);
+        if (SkinChunk == nullptr ||
+            SkinChunk->SizeBytes !=
+                static_cast<u64>(MeshHdr.TotalVertexCount) * sizeof(SkinnedVertexBinary)) {
+            return false;
+        }
+        std::vector<u8> SkinBytes;
+        if (!ReadSingleChunkRange(Vfs, CookedPath, *SkinChunk, SkinBytes)) {
+            return false;
+        }
+        OutMesh.SkinVertices.resize(MeshHdr.TotalVertexCount);
+        if (MeshHdr.TotalVertexCount > 0) {
+            std::memcpy(OutMesh.SkinVertices.data(), SkinBytes.data(), SkinBytes.size());
+            for (SkinnedVertexBinary& Sv : OutMesh.SkinVertices) {
+                const u32 WeightSum = static_cast<u32>(Sv.WeightsUnorm16[0]) +
+                                      static_cast<u32>(Sv.WeightsUnorm16[1]) +
+                                      static_cast<u32>(Sv.WeightsUnorm16[2]) +
+                                      static_cast<u32>(Sv.WeightsUnorm16[3]);
+                if (WeightSum == 0u) {
+                    Sv.JointIndices = {0u, 0u, 0u, 0u};
+                    Sv.WeightsUnorm16 = {65535u, 0u, 0u, 0u};
+                }
+            }
+        }
+    }
+
     if (const AssetChunkEntry* MatRefChunk = FindChunkEntry(Chunks, ChunkMaterialRefTable);
         MatRefChunk != nullptr && MatRefChunk->SizeBytes > 0) {
         std::vector<u8> MatJsonBytes;
@@ -343,6 +371,216 @@ bool ParseMaterialContainerFromVfs(const platform::VirtualFileSystem& Vfs,
     return true;
 }
 
+bool ParseSkeletonContainerFromVfs(const platform::VirtualFileSystem& Vfs,
+                                   std::string_view LogicalKey, std::string_view CookedPath,
+                                   SkeletonAssetData& OutSkel) {
+    PLANA_PROFILE_SCOPE("Asset::ParseSkeletonContainer");
+    AssetContainerHeader Header{};
+    std::vector<AssetChunkEntry> Chunks;
+    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) ||
+        Header.Kind != AssetKind::Skeleton) {
+        return false;
+    }
+
+    const AssetChunkEntry* HdrChunk = FindChunkEntry(Chunks, ChunkSkeletonHeader);
+    const AssetChunkEntry* JointsChunk = FindChunkEntry(Chunks, ChunkSkeletonJoints);
+    if (HdrChunk == nullptr || JointsChunk == nullptr ||
+        HdrChunk->SizeBytes != sizeof(SkeletonHeaderBinaryDesc)) {
+        return false;
+    }
+
+    std::vector<u8> HdrBytes;
+    if (!ReadSingleChunkRange(Vfs, CookedPath, *HdrChunk, HdrBytes)) {
+        return false;
+    }
+    SkeletonHeaderBinaryDesc SkelHdr{};
+    std::memcpy(&SkelHdr, HdrBytes.data(), sizeof(SkeletonHeaderBinaryDesc));
+    if (SkelHdr.JointCount == 0 || SkelHdr.JointCount > 1024u ||
+        JointsChunk->SizeBytes !=
+            static_cast<u64>(SkelHdr.JointCount) * sizeof(SkeletonJointBinaryDesc)) {
+        return false;
+    }
+
+    std::vector<u8> JointBytes;
+    if (!ReadSingleChunkRange(Vfs, CookedPath, *JointsChunk, JointBytes)) {
+        return false;
+    }
+
+    std::vector<u8> NameBytes;
+    if (const AssetChunkEntry* NameChunk = FindChunkEntry(Chunks, ChunkSkeletonNames);
+        NameChunk != nullptr && NameChunk->SizeBytes > 0) {
+        if (!ReadSingleChunkRange(Vfs, CookedPath, *NameChunk, NameBytes)) {
+            return false;
+        }
+    }
+
+    std::vector<SkeletonJointBinaryDesc> RawJoints(SkelHdr.JointCount);
+    std::memcpy(RawJoints.data(), JointBytes.data(), JointBytes.size());
+
+    OutSkel = SkeletonAssetData{};
+    OutSkel.LogicalPath = std::string(LogicalKey);
+    OutSkel.ContentHash = core::Uuid{Header.ContentHashHigh, Header.ContentHashLow};
+    OutSkel.RootJointIndex = std::min(SkelHdr.RootJointIndex, SkelHdr.JointCount - 1u);
+    OutSkel.Joints.resize(SkelHdr.JointCount);
+
+    for (u32 Idx = 0; Idx < SkelHdr.JointCount; ++Idx) {
+        const SkeletonJointBinaryDesc& Src = RawJoints[Idx];
+        if (Src.ParentIndex < -1 || std::cmp_greater_equal(Src.ParentIndex, SkelHdr.JointCount) ||
+            std::cmp_equal(Src.ParentIndex, Idx)) {
+            return false;
+        }
+        for (const f32 Val : Src.BindTranslation) {
+            if (!std::isfinite(Val)) {
+                return false;
+            }
+        }
+        for (const f32 Val : Src.BindRotationXyzw) {
+            if (!std::isfinite(Val)) {
+                return false;
+            }
+        }
+        for (const f32 Val : Src.BindScale) {
+            if (!std::isfinite(Val)) {
+                return false;
+            }
+        }
+        for (const f32 Val : Src.InverseBindColMajor) {
+            if (!std::isfinite(Val)) {
+                return false;
+            }
+        }
+        SkeletonJointDesc Dst{};
+        Dst.ParentIndex = Src.ParentIndex;
+        if (Src.NameLength > 0 &&
+            static_cast<u64>(Src.NameOffset) + Src.NameLength <= NameBytes.size()) {
+            Dst.Name.assign(reinterpret_cast<const char*>(NameBytes.data() + Src.NameOffset),
+                            Src.NameLength);
+        }
+        Dst.BindTranslation =
+            core::Vec3{Src.BindTranslation[0], Src.BindTranslation[1], Src.BindTranslation[2]};
+        const core::Quat RawQ{Src.BindRotationXyzw[3], Src.BindRotationXyzw[0],
+                              Src.BindRotationXyzw[1], Src.BindRotationXyzw[2]};
+        const f32 QLenSq = glm::dot(RawQ, RawQ);
+        Dst.BindRotation =
+            (QLenSq > 1e-8f) ? glm::normalize(RawQ) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        Dst.BindScale = core::Vec3{Src.BindScale[0], Src.BindScale[1], Src.BindScale[2]};
+        for (usize Col = 0; Col < 4u; ++Col) {
+            for (usize Row = 0; Row < 4u; ++Row) {
+                Dst.InverseBindMatrix[static_cast<int>(Col)][static_cast<int>(Row)] =
+                    Src.InverseBindColMajor[Col * 4u + Row];
+            }
+        }
+        OutSkel.Joints[Idx] = std::move(Dst);
+    }
+
+    return true;
+}
+
+bool ParseAnimationContainerFromVfs(const platform::VirtualFileSystem& Vfs,
+                                    std::string_view LogicalKey, std::string_view CookedPath,
+                                    AnimationAssetData& OutAnim) {
+    PLANA_PROFILE_SCOPE("Asset::ParseAnimationContainer");
+    AssetContainerHeader Header{};
+    std::vector<AssetChunkEntry> Chunks;
+    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) ||
+        Header.Kind != AssetKind::Animation) {
+        return false;
+    }
+
+    const AssetChunkEntry* HdrChunk = FindChunkEntry(Chunks, ChunkAnimationHeader);
+    const AssetChunkEntry* ChanChunk = FindChunkEntry(Chunks, ChunkAnimationChannels);
+    const AssetChunkEntry* TimeChunk = FindChunkEntry(Chunks, ChunkAnimationTimes);
+    const AssetChunkEntry* ValChunk = FindChunkEntry(Chunks, ChunkAnimationValues);
+    if (HdrChunk == nullptr || ChanChunk == nullptr || TimeChunk == nullptr ||
+        ValChunk == nullptr || HdrChunk->SizeBytes != sizeof(AnimationHeaderBinaryDesc)) {
+        return false;
+    }
+
+    std::vector<u8> HdrBytes;
+    if (!ReadSingleChunkRange(Vfs, CookedPath, *HdrChunk, HdrBytes)) {
+        return false;
+    }
+    AnimationHeaderBinaryDesc AnimHdr{};
+    std::memcpy(&AnimHdr, HdrBytes.data(), sizeof(AnimationHeaderBinaryDesc));
+    if (!std::isfinite(AnimHdr.DurationSeconds) || AnimHdr.DurationSeconds < 0.0f ||
+        ChanChunk->SizeBytes !=
+            static_cast<u64>(AnimHdr.ChannelCount) * sizeof(AnimationChannelBinaryDesc) ||
+        TimeChunk->SizeBytes != static_cast<u64>(AnimHdr.TotalTimeFloatCount) * sizeof(f32) ||
+        ValChunk->SizeBytes != static_cast<u64>(AnimHdr.TotalValueFloatCount) * sizeof(f32)) {
+        return false;
+    }
+
+    std::vector<u8> ChanBytes;
+    std::vector<u8> TimeBytes;
+    std::vector<u8> ValBytes;
+    if (!ReadSingleChunkRange(Vfs, CookedPath, *ChanChunk, ChanBytes) ||
+        !ReadSingleChunkRange(Vfs, CookedPath, *TimeChunk, TimeBytes) ||
+        !ReadSingleChunkRange(Vfs, CookedPath, *ValChunk, ValBytes)) {
+        return false;
+    }
+
+    OutAnim = AnimationAssetData{};
+    OutAnim.LogicalPath = std::string(LogicalKey);
+    OutAnim.ContentHash = core::Uuid{Header.ContentHashHigh, Header.ContentHashLow};
+    OutAnim.DurationSeconds = AnimHdr.DurationSeconds;
+    OutAnim.Channels.resize(AnimHdr.ChannelCount);
+    if (AnimHdr.ChannelCount > 0) {
+        std::memcpy(OutAnim.Channels.data(), ChanBytes.data(), ChanBytes.size());
+    }
+    OutAnim.KeyframeTimes.resize(AnimHdr.TotalTimeFloatCount);
+    if (AnimHdr.TotalTimeFloatCount > 0) {
+        std::memcpy(OutAnim.KeyframeTimes.data(), TimeBytes.data(), TimeBytes.size());
+    }
+    OutAnim.KeyframeValues.resize(AnimHdr.TotalValueFloatCount);
+    if (AnimHdr.TotalValueFloatCount > 0) {
+        std::memcpy(OutAnim.KeyframeValues.data(), ValBytes.data(), ValBytes.size());
+    }
+
+    for (const f32 TimeVal : OutAnim.KeyframeTimes) {
+        if (!std::isfinite(TimeVal)) {
+            return false;
+        }
+    }
+    for (const f32 KeyVal : OutAnim.KeyframeValues) {
+        if (!std::isfinite(KeyVal)) {
+            return false;
+        }
+    }
+
+    for (const AnimationChannelBinaryDesc& Ch : OutAnim.Channels) {
+        if (static_cast<u8>(Ch.TargetProperty) > static_cast<u8>(AnimationTargetProperty::Scale) ||
+            static_cast<u8>(Ch.Interpolation) > static_cast<u8>(AnimationInterpolation::Linear)) {
+            return false;
+        }
+        const u32 Stride = (Ch.TargetProperty == AnimationTargetProperty::Rotation) ? 4u : 3u;
+        if (static_cast<u64>(Ch.FirstTimeIndex) + Ch.SampleCount > OutAnim.KeyframeTimes.size() ||
+            static_cast<u64>(Ch.FirstValueIndex) + static_cast<u64>(Ch.SampleCount) * Stride >
+                OutAnim.KeyframeValues.size()) {
+            return false;
+        }
+        for (u32 SampleIdx = 1u; SampleIdx < Ch.SampleCount; ++SampleIdx) {
+            if (OutAnim.KeyframeTimes[Ch.FirstTimeIndex + SampleIdx] <
+                OutAnim.KeyframeTimes[Ch.FirstTimeIndex + SampleIdx - 1u]) {
+                return false;
+            }
+        }
+    }
+
+    if (const AssetChunkEntry* MetaChunk = FindChunkEntry(Chunks, ChunkJsonMetadata);
+        MetaChunk != nullptr && MetaChunk->SizeBytes > 0) {
+        std::vector<u8> MetaBytes;
+        if (ReadSingleChunkRange(Vfs, CookedPath, *MetaChunk, MetaBytes)) {
+            const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()),
+                                       MetaBytes.size());
+            const nlohmann::json MetaJson = nlohmann::json::parse(MetaText, nullptr, false);
+            if (MetaJson.is_object()) {
+                OutAnim.ClipName = MetaJson.value("clip_name", std::string{});
+            }
+        }
+    }
+    return true;
+}
+
 template <typename DataType>
 struct AssetSlot {
     std::string Key;
@@ -361,6 +599,7 @@ struct AssetManager::ImplState {
     core::JobSystem* Jobs = nullptr;
     std::atomic<bool> Initialized{false};
     std::atomic<bool> AcceptingRequests{false};
+    std::shared_ptr<AssetManager*> LeaseToken;
 
     mutable std::mutex TableMutex;
 
@@ -378,6 +617,14 @@ struct AssetManager::ImplState {
     std::vector<AssetSlot<MaterialAssetData>> MaterialSlots;
     std::vector<u32> FreeMaterialIndices;
     std::unordered_map<std::string, MaterialAssetHandle> MaterialByKey;
+
+    std::vector<AssetSlot<SkeletonAssetData>> SkeletonSlots;
+    std::vector<u32> FreeSkeletonIndices;
+    std::unordered_map<std::string, SkeletonAssetHandle> SkeletonByKey;
+
+    std::vector<AssetSlot<AnimationAssetData>> AnimationSlots;
+    std::vector<u32> FreeAnimationIndices;
+    std::unordered_map<std::string, AnimationAssetHandle> AnimationByKey;
 
     mutable std::mutex JobsMutex;
     std::vector<core::JobHandle> ActiveJobs;
@@ -435,6 +682,7 @@ bool AssetManager::Initialize(platform::VirtualFileSystem& InVfs, core::JobSyste
     }
     Impl->Vfs = &InVfs;
     Impl->Jobs = &InJobs;
+    Impl->LeaseToken = std::make_shared<AssetManager*>(this);
     Impl->PendingAsyncLoads.store(0, std::memory_order_relaxed);
     Impl->CompletedAsyncLoads.store(0, std::memory_order_relaxed);
     Impl->FailedLoads.store(0, std::memory_order_relaxed);
@@ -467,8 +715,18 @@ void AssetManager::Shutdown() {
         Impl->MaterialSlots.clear();
         Impl->FreeMaterialIndices.clear();
         Impl->MaterialByKey.clear();
+        Impl->SkeletonSlots.clear();
+        Impl->FreeSkeletonIndices.clear();
+        Impl->SkeletonByKey.clear();
+        Impl->AnimationSlots.clear();
+        Impl->FreeAnimationIndices.clear();
+        Impl->AnimationByKey.clear();
     }
 
+    if (Impl->LeaseToken) {
+        *Impl->LeaseToken = nullptr;
+        Impl->LeaseToken.reset();
+    }
     Impl->Vfs = nullptr;
     Impl->Jobs = nullptr;
     Impl->Initialized.store(false, std::memory_order_release);
@@ -522,6 +780,18 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
             }
             CookedModelEntry Entry{};
             Entry.SourceLogicalPath = NormalizeAssetKey(ModelKey);
+            if (ModelVal.contains("skeleton") && ModelVal["skeleton"].is_string()) {
+                Entry.SkeletonLogicalPath =
+                    NormalizeAssetKey(ModelVal["skeleton"].get<std::string>());
+            }
+            if (ModelVal.contains("animations") && ModelVal["animations"].is_array()) {
+                for (const auto& AnimItem : ModelVal["animations"]) {
+                    if (AnimItem.is_string()) {
+                        Entry.AnimationLogicalPaths.push_back(
+                            NormalizeAssetKey(AnimItem.get<std::string>()));
+                    }
+                }
+            }
             for (const auto& NodeJson : ModelVal["nodes"]) {
                 if (!NodeJson.is_object()) {
                     continue;
@@ -529,6 +799,8 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
                 CookedModelNodeDesc Node{};
                 Node.Name = NodeJson.value("name", std::string{});
                 Node.MeshLogicalPath = NormalizeAssetKey(NodeJson.value("mesh", std::string{}));
+                Node.SkeletonLogicalPath =
+                    NormalizeAssetKey(NodeJson.value("skeleton", Entry.SkeletonLogicalPath));
                 if (NodeJson.contains("materials") && NodeJson["materials"].is_array()) {
                     for (const auto& MatItem : NodeJson["materials"]) {
                         if (MatItem.is_string()) {
@@ -601,6 +873,8 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
         PurgeFailedSlots(Impl->MeshSlots, Impl->FreeMeshIndices, Impl->MeshByKey);
         PurgeFailedSlots(Impl->TextureSlots, Impl->FreeTextureIndices, Impl->TextureByKey);
         PurgeFailedSlots(Impl->MaterialSlots, Impl->FreeMaterialIndices, Impl->MaterialByKey);
+        PurgeFailedSlots(Impl->SkeletonSlots, Impl->FreeSkeletonIndices, Impl->SkeletonByKey);
+        PurgeFailedSlots(Impl->AnimationSlots, Impl->FreeAnimationIndices, Impl->AnimationByKey);
     }
 
     return true;
@@ -1418,6 +1692,487 @@ u32 AssetManager::GetMaterialRefCount(MaterialAssetHandle Handle) const {
     return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.RefCount : 0u;
 }
 
+SkeletonAssetHandle AssetManager::RequestSkeletonAsync(std::string_view LogicalOrHashKey) {
+    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
+        return {};
+    }
+    std::string Key = NormalizeAssetKey(LogicalOrHashKey);
+    if (Key.empty()) {
+        return {};
+    }
+
+    SkeletonAssetHandle Handle{};
+    std::string CookedPath;
+    {
+        std::scoped_lock Lock(Impl->TableMutex);
+        if (const auto Existing = Impl->SkeletonByKey.find(Key);
+            Existing != Impl->SkeletonByKey.end()) {
+            AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Existing->second.Index];
+            if (Slot.Alive && Slot.Generation == Existing->second.Generation) {
+                ++Slot.RefCount;
+                return Existing->second;
+            }
+        }
+        CookedPath = Impl->ResolveCookedUnlocked(Key);
+        if (const auto ExistingCooked = Impl->SkeletonByKey.find(CookedPath);
+            ExistingCooked != Impl->SkeletonByKey.end()) {
+            AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[ExistingCooked->second.Index];
+            if (Slot.Alive && Slot.Generation == ExistingCooked->second.Generation) {
+                ++Slot.RefCount;
+                Impl->SkeletonByKey[Key] = ExistingCooked->second;
+                return ExistingCooked->second;
+            }
+        }
+
+        u32 SlotIndex = 0;
+        if (!Impl->FreeSkeletonIndices.empty()) {
+            SlotIndex = Impl->FreeSkeletonIndices.back();
+            Impl->FreeSkeletonIndices.pop_back();
+        } else {
+            SlotIndex = static_cast<u32>(Impl->SkeletonSlots.size());
+            Impl->SkeletonSlots.emplace_back();
+        }
+        AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[SlotIndex];
+        Slot.Key = Key;
+        Slot.RefCount = 1;
+        Slot.State = AssetLoadState::Loading;
+        Slot.Alive = true;
+        Slot.LoadJob = {};
+        Slot.Data.reset();
+        Handle = SkeletonAssetHandle{.Index = SlotIndex, .Generation = Slot.Generation};
+        Impl->SkeletonByKey[Key] = Handle;
+        if (!CookedPath.empty()) {
+            Impl->SkeletonByKey[CookedPath] = Handle;
+        }
+    }
+
+    struct SkelJobPayload {
+        std::string Key;
+        std::string CookedPath;
+        SkeletonAssetHandle Handle;
+    };
+    auto JobCtx = std::make_shared<SkelJobPayload>(SkelJobPayload{
+        .Key = std::move(Key),
+        .CookedPath = std::move(CookedPath),
+        .Handle = Handle,
+    });
+    Impl->PendingAsyncLoads.fetch_add(1, std::memory_order_relaxed);
+    platform::VirtualFileSystem* VfsPtr = Impl->Vfs;
+
+    core::JobHandle Job = Impl->Jobs->Dispatch([this, VfsPtr, JobCtx]() {
+        auto Parsed = std::make_shared<SkeletonAssetData>();
+        const bool Ok =
+            ParseSkeletonContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
+        {
+            std::scoped_lock Lock(Impl->TableMutex);
+            if (JobCtx->Handle.Index < Impl->SkeletonSlots.size()) {
+                AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[JobCtx->Handle.Index];
+                if (Slot.Alive && Slot.Generation == JobCtx->Handle.Generation) {
+                    if (Ok) {
+                        const core::Uuid HashUuid = Parsed->ContentHash;
+                        Slot.Data = std::move(Parsed);
+                        Slot.State = AssetLoadState::Ready;
+                        if (HashUuid.IsValid()) {
+                            Impl->SkeletonByKey.try_emplace(HashUuid.ToString(), JobCtx->Handle);
+                        }
+                    } else {
+                        Slot.State = AssetLoadState::Failed;
+                    }
+                }
+            }
+        }
+        if (Ok) {
+            Impl->CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
+        } else {
+            Impl->FailedLoads.fetch_add(1, std::memory_order_relaxed);
+        }
+        Impl->PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
+    });
+
+    {
+        std::scoped_lock Lock(Impl->TableMutex);
+        if (Handle.Index < Impl->SkeletonSlots.size()) {
+            AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
+            if (Slot.Alive && Slot.Generation == Handle.Generation) {
+                Slot.LoadJob = Job;
+            }
+        }
+    }
+    Impl->TrackJob(Job);
+    return Handle;
+}
+
+SkeletonAssetHandle AssetManager::LoadSkeletonSync(std::string_view LogicalOrHashKey) {
+    const SkeletonAssetHandle Handle = RequestSkeletonAsync(LogicalOrHashKey);
+    if (!Handle.IsValid()) {
+        return {};
+    }
+    while (GetSkeletonState(Handle) == AssetLoadState::Loading) {
+        core::JobHandle SlotJob{};
+        {
+            std::scoped_lock Lock(Impl->TableMutex);
+            if (Handle.Index < Impl->SkeletonSlots.size()) {
+                const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
+                if (Slot.Alive && Slot.Generation == Handle.Generation) {
+                    SlotJob = Slot.LoadJob;
+                }
+            }
+        }
+        if (SlotJob.IsValid()) {
+            Impl->Jobs->Wait(SlotJob);
+        } else {
+            std::this_thread::yield();
+        }
+    }
+    return Handle;
+}
+
+SkeletonAssetHandle AssetManager::RegisterMemorySkeleton(std::string_view LogicalKey,
+                                                         SkeletonAssetData Data) {
+    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
+        return {};
+    }
+    const std::string Key = NormalizeAssetKey(LogicalKey);
+    if (Key.empty()) {
+        return {};
+    }
+    Data.LogicalPath = Key;
+    auto Shared = std::make_shared<const SkeletonAssetData>(std::move(Data));
+
+    std::scoped_lock Lock(Impl->TableMutex);
+    if (const auto Existing = Impl->SkeletonByKey.find(Key);
+        Existing != Impl->SkeletonByKey.end()) {
+        const u32 ExistingIdx = Existing->second.Index;
+        AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[ExistingIdx];
+        ++Slot.Generation;
+        if (Slot.Generation == 0) {
+            Slot.Generation = 1;
+        }
+        ++Slot.RefCount;
+        Slot.LoadJob = {};
+        Slot.Data = std::move(Shared);
+        Slot.State = AssetLoadState::Ready;
+        const SkeletonAssetHandle Updated{.Index = ExistingIdx, .Generation = Slot.Generation};
+        for (auto& [AliasKey, AliasHandle] : Impl->SkeletonByKey) {
+            if (AliasHandle.Index == ExistingIdx) {
+                AliasHandle = Updated;
+            }
+        }
+        return Updated;
+    }
+
+    u32 SlotIndex = 0;
+    if (!Impl->FreeSkeletonIndices.empty()) {
+        SlotIndex = Impl->FreeSkeletonIndices.back();
+        Impl->FreeSkeletonIndices.pop_back();
+    } else {
+        SlotIndex = static_cast<u32>(Impl->SkeletonSlots.size());
+        Impl->SkeletonSlots.emplace_back();
+    }
+    AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[SlotIndex];
+    Slot.Key = Key;
+    Slot.RefCount = 1;
+    Slot.State = AssetLoadState::Ready;
+    Slot.Alive = true;
+    Slot.Data = std::move(Shared);
+    const SkeletonAssetHandle Handle{.Index = SlotIndex, .Generation = Slot.Generation};
+    Impl->SkeletonByKey[Key] = Handle;
+    return Handle;
+}
+
+void AssetManager::RetainSkeleton(SkeletonAssetHandle Handle) {
+    std::scoped_lock Lock(Impl->TableMutex);
+    if (Handle.IsValid() && Handle.Index < Impl->SkeletonSlots.size()) {
+        AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
+        if (Slot.Alive && Slot.Generation == Handle.Generation) {
+            ++Slot.RefCount;
+        }
+    }
+}
+
+void AssetManager::ReleaseSkeleton(SkeletonAssetHandle Handle) {
+    std::scoped_lock Lock(Impl->TableMutex);
+    if (Handle.IsValid() && Handle.Index < Impl->SkeletonSlots.size()) {
+        AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
+        if (Slot.Alive && Slot.Generation == Handle.Generation && Slot.RefCount > 0) {
+            --Slot.RefCount;
+        }
+    }
+}
+
+AssetLoadState AssetManager::GetSkeletonState(SkeletonAssetHandle Handle) const {
+    std::scoped_lock Lock(Impl->TableMutex);
+    if (!Handle.IsValid() || Handle.Index >= Impl->SkeletonSlots.size()) {
+        return AssetLoadState::Unloaded;
+    }
+    const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
+    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State
+                                                                : AssetLoadState::Unloaded;
+}
+
+SkeletonAssetPtr AssetManager::GetSkeleton(SkeletonAssetHandle Handle) const {
+    std::scoped_lock Lock(Impl->TableMutex);
+    if (!Handle.IsValid() || Handle.Index >= Impl->SkeletonSlots.size()) {
+        return nullptr;
+    }
+    const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
+    if (!Slot.Alive || Slot.Generation != Handle.Generation ||
+        Slot.State != AssetLoadState::Ready) {
+        return nullptr;
+    }
+    return Slot.Data;
+}
+
+u32 AssetManager::GetSkeletonRefCount(SkeletonAssetHandle Handle) const {
+    std::scoped_lock Lock(Impl->TableMutex);
+    if (!Handle.IsValid() || Handle.Index >= Impl->SkeletonSlots.size()) {
+        return 0;
+    }
+    const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
+    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.RefCount : 0u;
+}
+
+AnimationAssetHandle AssetManager::RequestAnimationAsync(std::string_view LogicalOrHashKey) {
+    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
+        return {};
+    }
+    std::string Key = NormalizeAssetKey(LogicalOrHashKey);
+    if (Key.empty()) {
+        return {};
+    }
+
+    AnimationAssetHandle Handle{};
+    std::string CookedPath;
+    {
+        std::scoped_lock Lock(Impl->TableMutex);
+        if (const auto Existing = Impl->AnimationByKey.find(Key);
+            Existing != Impl->AnimationByKey.end()) {
+            AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Existing->second.Index];
+            if (Slot.Alive && Slot.Generation == Existing->second.Generation) {
+                ++Slot.RefCount;
+                return Existing->second;
+            }
+        }
+        CookedPath = Impl->ResolveCookedUnlocked(Key);
+        if (const auto ExistingCooked = Impl->AnimationByKey.find(CookedPath);
+            ExistingCooked != Impl->AnimationByKey.end()) {
+            AssetSlot<AnimationAssetData>& Slot =
+                Impl->AnimationSlots[ExistingCooked->second.Index];
+            if (Slot.Alive && Slot.Generation == ExistingCooked->second.Generation) {
+                ++Slot.RefCount;
+                Impl->AnimationByKey[Key] = ExistingCooked->second;
+                return ExistingCooked->second;
+            }
+        }
+
+        u32 SlotIndex = 0;
+        if (!Impl->FreeAnimationIndices.empty()) {
+            SlotIndex = Impl->FreeAnimationIndices.back();
+            Impl->FreeAnimationIndices.pop_back();
+        } else {
+            SlotIndex = static_cast<u32>(Impl->AnimationSlots.size());
+            Impl->AnimationSlots.emplace_back();
+        }
+        AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[SlotIndex];
+        Slot.Key = Key;
+        Slot.RefCount = 1;
+        Slot.State = AssetLoadState::Loading;
+        Slot.Alive = true;
+        Slot.LoadJob = {};
+        Slot.Data.reset();
+        Handle = AnimationAssetHandle{.Index = SlotIndex, .Generation = Slot.Generation};
+        Impl->AnimationByKey[Key] = Handle;
+        if (!CookedPath.empty()) {
+            Impl->AnimationByKey[CookedPath] = Handle;
+        }
+    }
+
+    struct AnimJobPayload {
+        std::string Key;
+        std::string CookedPath;
+        AnimationAssetHandle Handle;
+    };
+    auto JobCtx = std::make_shared<AnimJobPayload>(AnimJobPayload{
+        .Key = std::move(Key),
+        .CookedPath = std::move(CookedPath),
+        .Handle = Handle,
+    });
+    Impl->PendingAsyncLoads.fetch_add(1, std::memory_order_relaxed);
+    platform::VirtualFileSystem* VfsPtr = Impl->Vfs;
+
+    core::JobHandle Job = Impl->Jobs->Dispatch([this, VfsPtr, JobCtx]() {
+        auto Parsed = std::make_shared<AnimationAssetData>();
+        const bool Ok =
+            ParseAnimationContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
+        {
+            std::scoped_lock Lock(Impl->TableMutex);
+            if (JobCtx->Handle.Index < Impl->AnimationSlots.size()) {
+                AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[JobCtx->Handle.Index];
+                if (Slot.Alive && Slot.Generation == JobCtx->Handle.Generation) {
+                    if (Ok) {
+                        const core::Uuid HashUuid = Parsed->ContentHash;
+                        Slot.Data = std::move(Parsed);
+                        Slot.State = AssetLoadState::Ready;
+                        if (HashUuid.IsValid()) {
+                            Impl->AnimationByKey.try_emplace(HashUuid.ToString(), JobCtx->Handle);
+                        }
+                    } else {
+                        Slot.State = AssetLoadState::Failed;
+                    }
+                }
+            }
+        }
+        if (Ok) {
+            Impl->CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
+        } else {
+            Impl->FailedLoads.fetch_add(1, std::memory_order_relaxed);
+        }
+        Impl->PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
+    });
+
+    {
+        std::scoped_lock Lock(Impl->TableMutex);
+        if (Handle.Index < Impl->AnimationSlots.size()) {
+            AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
+            if (Slot.Alive && Slot.Generation == Handle.Generation) {
+                Slot.LoadJob = Job;
+            }
+        }
+    }
+    Impl->TrackJob(Job);
+    return Handle;
+}
+
+AnimationAssetHandle AssetManager::LoadAnimationSync(std::string_view LogicalOrHashKey) {
+    const AnimationAssetHandle Handle = RequestAnimationAsync(LogicalOrHashKey);
+    if (!Handle.IsValid()) {
+        return {};
+    }
+    while (GetAnimationState(Handle) == AssetLoadState::Loading) {
+        core::JobHandle SlotJob{};
+        {
+            std::scoped_lock Lock(Impl->TableMutex);
+            if (Handle.Index < Impl->AnimationSlots.size()) {
+                const AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
+                if (Slot.Alive && Slot.Generation == Handle.Generation) {
+                    SlotJob = Slot.LoadJob;
+                }
+            }
+        }
+        if (SlotJob.IsValid()) {
+            Impl->Jobs->Wait(SlotJob);
+        } else {
+            std::this_thread::yield();
+        }
+    }
+    return Handle;
+}
+
+AnimationAssetHandle AssetManager::RegisterMemoryAnimation(std::string_view LogicalKey,
+                                                           AnimationAssetData Data) {
+    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
+        return {};
+    }
+    const std::string Key = NormalizeAssetKey(LogicalKey);
+    if (Key.empty()) {
+        return {};
+    }
+    Data.LogicalPath = Key;
+    auto Shared = std::make_shared<const AnimationAssetData>(std::move(Data));
+
+    std::scoped_lock Lock(Impl->TableMutex);
+    if (const auto Existing = Impl->AnimationByKey.find(Key);
+        Existing != Impl->AnimationByKey.end()) {
+        const u32 ExistingIdx = Existing->second.Index;
+        AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[ExistingIdx];
+        ++Slot.Generation;
+        if (Slot.Generation == 0) {
+            Slot.Generation = 1;
+        }
+        ++Slot.RefCount;
+        Slot.LoadJob = {};
+        Slot.Data = std::move(Shared);
+        Slot.State = AssetLoadState::Ready;
+        const AnimationAssetHandle Updated{.Index = ExistingIdx, .Generation = Slot.Generation};
+        for (auto& [AliasKey, AliasHandle] : Impl->AnimationByKey) {
+            if (AliasHandle.Index == ExistingIdx) {
+                AliasHandle = Updated;
+            }
+        }
+        return Updated;
+    }
+
+    u32 SlotIndex = 0;
+    if (!Impl->FreeAnimationIndices.empty()) {
+        SlotIndex = Impl->FreeAnimationIndices.back();
+        Impl->FreeAnimationIndices.pop_back();
+    } else {
+        SlotIndex = static_cast<u32>(Impl->AnimationSlots.size());
+        Impl->AnimationSlots.emplace_back();
+    }
+    AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[SlotIndex];
+    Slot.Key = Key;
+    Slot.RefCount = 1;
+    Slot.State = AssetLoadState::Ready;
+    Slot.Alive = true;
+    Slot.Data = std::move(Shared);
+    const AnimationAssetHandle Handle{.Index = SlotIndex, .Generation = Slot.Generation};
+    Impl->AnimationByKey[Key] = Handle;
+    return Handle;
+}
+
+void AssetManager::RetainAnimation(AnimationAssetHandle Handle) {
+    std::scoped_lock Lock(Impl->TableMutex);
+    if (Handle.IsValid() && Handle.Index < Impl->AnimationSlots.size()) {
+        AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
+        if (Slot.Alive && Slot.Generation == Handle.Generation) {
+            ++Slot.RefCount;
+        }
+    }
+}
+
+void AssetManager::ReleaseAnimation(AnimationAssetHandle Handle) {
+    std::scoped_lock Lock(Impl->TableMutex);
+    if (Handle.IsValid() && Handle.Index < Impl->AnimationSlots.size()) {
+        AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
+        if (Slot.Alive && Slot.Generation == Handle.Generation && Slot.RefCount > 0) {
+            --Slot.RefCount;
+        }
+    }
+}
+
+AssetLoadState AssetManager::GetAnimationState(AnimationAssetHandle Handle) const {
+    std::scoped_lock Lock(Impl->TableMutex);
+    if (!Handle.IsValid() || Handle.Index >= Impl->AnimationSlots.size()) {
+        return AssetLoadState::Unloaded;
+    }
+    const AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
+    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State
+                                                                : AssetLoadState::Unloaded;
+}
+
+AnimationAssetPtr AssetManager::GetAnimation(AnimationAssetHandle Handle) const {
+    std::scoped_lock Lock(Impl->TableMutex);
+    if (!Handle.IsValid() || Handle.Index >= Impl->AnimationSlots.size()) {
+        return nullptr;
+    }
+    const AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
+    if (!Slot.Alive || Slot.Generation != Handle.Generation ||
+        Slot.State != AssetLoadState::Ready) {
+        return nullptr;
+    }
+    return Slot.Data;
+}
+
+u32 AssetManager::GetAnimationRefCount(AnimationAssetHandle Handle) const {
+    std::scoped_lock Lock(Impl->TableMutex);
+    if (!Handle.IsValid() || Handle.Index >= Impl->AnimationSlots.size()) {
+        return 0;
+    }
+    const AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
+    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.RefCount : 0u;
+}
+
 void AssetManager::WaitAllPending() {
     if (!IsInitialized() || Impl->Jobs == nullptr) {
         return;
@@ -1474,6 +2229,8 @@ u32 AssetManager::CollectUnreferenced() {
     EvictSlots(Impl->MeshSlots, Impl->FreeMeshIndices, Impl->MeshByKey);
     EvictSlots(Impl->TextureSlots, Impl->FreeTextureIndices, Impl->TextureByKey);
     EvictSlots(Impl->MaterialSlots, Impl->FreeMaterialIndices, Impl->MaterialByKey);
+    EvictSlots(Impl->SkeletonSlots, Impl->FreeSkeletonIndices, Impl->SkeletonByKey);
+    EvictSlots(Impl->AnimationSlots, Impl->FreeAnimationIndices, Impl->AnimationByKey);
     return Evicted;
 }
 
@@ -1505,6 +2262,18 @@ nlohmann::json AssetManager::Inspect() const {
             ++AliveMaterials;
         }
     }
+    u32 AliveSkeletons = 0;
+    for (const auto& Slot : Impl->SkeletonSlots) {
+        if (Slot.Alive) {
+            ++AliveSkeletons;
+        }
+    }
+    u32 AliveAnimations = 0;
+    for (const auto& Slot : Impl->AnimationSlots) {
+        if (Slot.Alive) {
+            ++AliveAnimations;
+        }
+    }
 
     return nlohmann::json{
         {"subsystem", "plana::asset::AssetManager"},
@@ -1514,10 +2283,127 @@ nlohmann::json AssetManager::Inspect() const {
         {"alive_meshes", AliveMeshes},
         {"alive_textures", AliveTextures},
         {"alive_materials", AliveMaterials},
+        {"alive_skeletons", AliveSkeletons},
+        {"alive_animations", AliveAnimations},
         {"pending_async_loads", Impl->PendingAsyncLoads.load(std::memory_order_relaxed)},
         {"completed_async_loads", Impl->CompletedAsyncLoads.load(std::memory_order_relaxed)},
         {"failed_loads", Impl->FailedLoads.load(std::memory_order_relaxed)},
     };
+}
+
+namespace {
+
+void RetainTypedHandle(AssetManager& Manager, MeshAssetHandle Handle) {
+    Manager.RetainMesh(Handle);
+}
+void RetainTypedHandle(AssetManager& Manager, TextureAssetHandle Handle) {
+    Manager.RetainTexture(Handle);
+}
+void RetainTypedHandle(AssetManager& Manager, MaterialAssetHandle Handle) {
+    Manager.RetainMaterial(Handle);
+}
+void RetainTypedHandle(AssetManager& Manager, SkeletonAssetHandle Handle) {
+    Manager.RetainSkeleton(Handle);
+}
+void RetainTypedHandle(AssetManager& Manager, AnimationAssetHandle Handle) {
+    Manager.RetainAnimation(Handle);
+}
+
+void ReleaseTypedHandle(AssetManager& Manager, MeshAssetHandle Handle) {
+    Manager.ReleaseMesh(Handle);
+}
+void ReleaseTypedHandle(AssetManager& Manager, TextureAssetHandle Handle) {
+    Manager.ReleaseTexture(Handle);
+}
+void ReleaseTypedHandle(AssetManager& Manager, MaterialAssetHandle Handle) {
+    Manager.ReleaseMaterial(Handle);
+}
+void ReleaseTypedHandle(AssetManager& Manager, SkeletonAssetHandle Handle) {
+    Manager.ReleaseSkeleton(Handle);
+}
+void ReleaseTypedHandle(AssetManager& Manager, AnimationAssetHandle Handle) {
+    Manager.ReleaseAnimation(Handle);
+}
+
+}  // namespace
+
+template <typename HandleType>
+AssetLease<HandleType>::AssetLease(const AssetLease& Other)
+    : ManagerToken(Other.ManagerToken), Handle(Other.Handle) {
+    if (Handle.IsValid()) {
+        if (const std::shared_ptr<AssetManager*> Locked = ManagerToken.lock();
+            Locked && *Locked != nullptr) {
+            RetainTypedHandle(**Locked, Handle);
+        } else {
+            Handle = HandleType{};
+        }
+    }
+}
+
+template <typename HandleType>
+AssetLease<HandleType>& AssetLease<HandleType>::operator=(const AssetLease& Other) {
+    if (this != &Other) {
+        AssetLease Copy(Other);
+        *this = std::move(Copy);
+    }
+    return *this;
+}
+
+template <typename HandleType>
+void AssetLease<HandleType>::Reset() noexcept {
+    if (Handle.IsValid()) {
+        try {
+            if (const std::shared_ptr<AssetManager*> Locked = ManagerToken.lock();
+                Locked && *Locked != nullptr) {
+                ReleaseTypedHandle(**Locked, Handle);
+            }
+        } catch (...) {
+            std::fputs("[ERROR][AssetManager] Exception releasing AssetLease\n", stderr);
+        }
+        Handle = HandleType{};
+    }
+    ManagerToken.reset();
+}
+
+template class AssetLease<MeshAssetHandle>;
+template class AssetLease<TextureAssetHandle>;
+template class AssetLease<MaterialAssetHandle>;
+template class AssetLease<SkeletonAssetHandle>;
+template class AssetLease<AnimationAssetHandle>;
+
+MeshLease AssetManager::AdoptLease(MeshAssetHandle Handle) noexcept {
+    if (!IsInitialized() || !Handle.IsValid()) {
+        return {};
+    }
+    return {Impl->LeaseToken, Handle};
+}
+
+TextureLease AssetManager::AdoptLease(TextureAssetHandle Handle) noexcept {
+    if (!IsInitialized() || !Handle.IsValid()) {
+        return {};
+    }
+    return {Impl->LeaseToken, Handle};
+}
+
+MaterialLease AssetManager::AdoptLease(MaterialAssetHandle Handle) noexcept {
+    if (!IsInitialized() || !Handle.IsValid()) {
+        return {};
+    }
+    return {Impl->LeaseToken, Handle};
+}
+
+SkeletonLease AssetManager::AdoptLease(SkeletonAssetHandle Handle) noexcept {
+    if (!IsInitialized() || !Handle.IsValid()) {
+        return {};
+    }
+    return {Impl->LeaseToken, Handle};
+}
+
+AnimationLease AssetManager::AdoptLease(AnimationAssetHandle Handle) noexcept {
+    if (!IsInitialized() || !Handle.IsValid()) {
+        return {};
+    }
+    return {Impl->LeaseToken, Handle};
 }
 
 }  // namespace plana::asset

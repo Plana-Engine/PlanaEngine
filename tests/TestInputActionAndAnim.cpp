@@ -1,0 +1,338 @@
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <limits>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
+
+#include "plana/anim/AnimComponents.h"
+#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/TwoBoneIk.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/core/JobSystem.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/platform/InputActionMap.h"
+#include "plana/world/World.h"
+
+TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patching",
+          "[input][m4]") {
+    using namespace plana;
+
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+
+    platform::InputActionMap ActionMap;
+    std::string Error;
+    REQUIRE(ActionMap.LoadFromFile(Vfs, "config/input_bindings.json", Error));
+    CHECK(Error.empty());
+    CHECK(ActionMap.GetActiveContext() == platform::InputContext::OnFoot);
+
+    // 1. Sub-deadzone stick noise must collapse to exact zero.
+    const core::Vec2 NoiseStick = platform::InputActionMap::ApplyStickDeadzoneAndCurve(
+        core::Vec2{0.05f, -0.06f}, 0.14f, 0.04f, 1.6f);
+    CHECK(NoiseStick.x == 0.0f);
+    CHECK(NoiseStick.y == 0.0f);
+
+    // Axial snap: pure forward push with tiny X drift snaps X to 0.
+    const core::Vec2 PureForward = platform::InputActionMap::ApplyStickDeadzoneAndCurve(
+        core::Vec2{0.02f, 0.90f}, 0.14f, 0.04f, 1.6f);
+    CHECK(PureForward.x == 0.0f);
+    CHECK(PureForward.y > 0.75f);
+    CHECK(PureForward.y <= 1.0f);
+
+    // Full deflection reaches unit magnitude monotonically.
+    const core::Vec2 HalfPush = platform::InputActionMap::ApplyStickDeadzoneAndCurve(
+        core::Vec2{0.55f, 0.0f}, 0.14f, 0.04f, 1.6f);
+    const core::Vec2 FullPush = platform::InputActionMap::ApplyStickDeadzoneAndCurve(
+        core::Vec2{1.0f, 0.0f}, 0.14f, 0.04f, 1.6f);
+    CHECK(HalfPush.x > 0.0f);
+    CHECK(HalfPush.x < FullPush.x);
+    CHECK(FullPush.x == Catch::Approx(1.0f).margin(1e-4f));
+
+    // 2. OnFoot context evaluation (WASD + Jump + Interact, Vehicle throttle stays 0).
+    platform::InputFrame Frame1{};
+    Frame1.Tick = 1;
+    Frame1.DeltaSeconds = 1.0f / 60.0f;
+    Frame1.MoveAxis = core::Vec2{0.0f, 1.0f};
+    Frame1.DownMask = platform::ButtonBit(platform::InputButton::Jump) |
+                      platform::ButtonBit(platform::InputButton::Interact);
+    Frame1.PressedMask = Frame1.DownMask;
+
+    const platform::ResolvedInputActions FootResolved = ActionMap.Evaluate(Frame1);
+    CHECK(FootResolved.ActiveContext == platform::InputContext::OnFoot);
+    CHECK(FootResolved.MoveVector.y == Catch::Approx(1.0f));
+    CHECK(FootResolved.JumpPressed);
+    CHECK(FootResolved.InteractPressed);
+    CHECK(FootResolved.Throttle == 0.0f);
+
+    // 3. Switch to Vehicle context: analog trigger + stick steering + handbrake.
+    ActionMap.SetActiveContext(platform::InputContext::Vehicle);
+    platform::InputFrame Frame2{};
+    Frame2.Tick = 2;
+    Frame2.DeltaSeconds = 1.0f / 60.0f;
+    Frame2.HasGamepadAnalog = true;
+    Frame2.RawRightTrigger = 0.85f;
+    Frame2.RawLeftStick = core::Vec2{-0.75f, 0.0f};
+    Frame2.DownMask = platform::ButtonBit(platform::InputButton::Handbrake);
+    Frame2.PressedMask = platform::ButtonBit(platform::InputButton::Handbrake);
+
+    const platform::ResolvedInputActions VehResolved = ActionMap.Evaluate(Frame2);
+    CHECK(VehResolved.ActiveContext == platform::InputContext::Vehicle);
+    CHECK(VehResolved.Throttle > 0.75f);
+    CHECK(VehResolved.Steer < -0.45f);
+    CHECK(VehResolved.HandbrakeHeld);
+    CHECK(VehResolved.MoveVector.y == 0.0f);
+
+    // 4. UI overlay blocks gameplay vehicle throttle while routing UiConfirm.
+    ActionMap.SetUiOverlayActive(true);
+    platform::InputFrame Frame3 = Frame2;
+    Frame3.DownMask |= platform::ButtonBit(platform::InputButton::UiConfirm);
+    Frame3.PressedMask = platform::ButtonBit(platform::InputButton::UiConfirm);
+    const platform::ResolvedInputActions UiBlocked = ActionMap.Evaluate(Frame3);
+    CHECK(UiBlocked.Throttle == 0.0f);
+    CHECK(UiBlocked.Steer == 0.0f);
+    CHECK(UiBlocked.UiConfirmPressed);
+    ActionMap.SetUiOverlayActive(false);
+
+    // 5. Transactional live JSON patch & invalid rollback.
+    const u64 PrevRev = ActionMap.GetRevision();
+    const nlohmann::json BadPatch = {{"active_context", "NotAContext"}};
+    CHECK_FALSE(ActionMap.PatchFromJson(BadPatch, Error));
+    CHECK(ActionMap.GetRevision() == PrevRev);
+
+    const nlohmann::json ValidPatch = {
+        {"active_context", "OnFoot"},
+        {"gamepad", {{"RadialDeadzone", 0.18f}}},
+    };
+    REQUIRE(ActionMap.PatchFromJson(ValidPatch, Error));
+    CHECK(ActionMap.GetActiveContext() == platform::InputContext::OnFoot);
+    CHECK(ActionMap.GetGamepadSettings().RadialDeadzone == Catch::Approx(0.18f));
+}
+
+TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK",
+          "[anim][asset][m4]") {
+    using namespace plana;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    const asset::MeshAssetHandle MeshH = Assets.LoadMeshSync("character_mannequin/mesh_0");
+    const asset::SkeletonAssetHandle SkelH =
+        Assets.LoadSkeletonSync("character_mannequin/skeleton");
+    const asset::AnimationAssetHandle IdleH =
+        Assets.LoadAnimationSync("character_mannequin/anim_Idle");
+    const asset::AnimationAssetHandle WalkH =
+        Assets.LoadAnimationSync("character_mannequin/anim_Walk");
+    const asset::AnimationAssetHandle RunH =
+        Assets.LoadAnimationSync("character_mannequin/anim_Run");
+    const asset::AnimationAssetHandle DriveH =
+        Assets.LoadAnimationSync("character_mannequin/anim_SitDriving");
+
+    REQUIRE(MeshH.IsValid());
+    REQUIRE(SkelH.IsValid());
+    REQUIRE(IdleH.IsValid());
+    REQUIRE(WalkH.IsValid());
+    REQUIRE(RunH.IsValid());
+    REQUIRE(DriveH.IsValid());
+
+    const auto MeshData = Assets.GetMesh(MeshH);
+    const auto SkelData = Assets.GetSkeleton(SkelH);
+    REQUIRE(MeshData != nullptr);
+    REQUIRE(SkelData != nullptr);
+
+    // Verify cooked skinning vertex stream integrity.
+    CHECK((MeshData->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
+    REQUIRE(MeshData->SkinVertices.size() == MeshData->Vertices.size());
+    for (const asset::SkinnedVertexBinary& Sv : MeshData->SkinVertices) {
+        const u32 WeightSum = static_cast<u32>(Sv.WeightsUnorm16[0]) + Sv.WeightsUnorm16[1] +
+                              Sv.WeightsUnorm16[2] + Sv.WeightsUnorm16[3];
+        CHECK(WeightSum == 65535u);
+        for (u16 JointIdx : Sv.JointIndices) {
+            CHECK(JointIdx < SkelData->Joints.size());
+        }
+    }
+    REQUIRE(SkelData->Joints.size() == 13u);
+
+    // Verify AnimationSystem 1D locomotion blend & SitDriving state transition.
+    world::World World;
+    anim::AnimationSystem AnimSys;
+    anim::AnimationSystem::RegisterComponents(World);
+    AnimSys.BindWorldLifecycle(World);
+
+    const world::EntityId Player = World.CreateEntity("Mannequin");
+    World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
+    auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
+    Animator.LocomotionSpeedMps = 0.0f;
+
+    AnimSys.Step(World, Assets, Jobs, 0.1f, true);
+    const auto IdlePalette = AnimSys.FindSkinningPalette(Player);
+    REQUIRE(IdlePalette.size() == 13u);
+    const core::Mat4 IdleThighMat = IdlePalette[7];
+
+    Animator.LocomotionSpeedMps = 5.5f;  // Run blend region
+    AnimSys.Step(World, Assets, Jobs, 0.25f, true);
+    const auto RunPalette = AnimSys.FindSkinningPalette(Player);
+    REQUIRE(RunPalette.size() == 13u);
+    const core::Mat4 RunThighMat = RunPalette[7];
+
+    f32 ThighDiff = 0.0f;
+    for (int Col = 0; Col < 4; ++Col) {
+        for (int Row = 0; Row < 4; ++Row) {
+            ThighDiff += std::abs(RunThighMat[Col][Row] - IdleThighMat[Col][Row]);
+        }
+    }
+    CHECK(ThighDiff > 0.05f);
+
+    // Crossfade into SitDriving state and step past blend duration.
+    Animator.LocomotionState = anim::LocomotionAnimState::SitDriving;
+    for (int StepIdx = 0; StepIdx < 15; ++StepIdx) {
+        AnimSys.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    }
+    const auto DrivePalette = AnimSys.FindSkinningPalette(Player);
+    REQUIRE(DrivePalette.size() == 13u);
+
+    // Verify analytic 2-Bone IK converges Left Foot (7 -> 8 -> 9) onto target.
+    const auto IdleClip = Assets.GetAnimation(IdleH);
+    REQUIRE(IdleClip != nullptr);
+    std::vector<anim::JointLocalTransform> LocalPoses;
+    std::vector<core::Mat4> ModelMats;
+    std::vector<core::Mat4> SkinMats;
+    anim::SampleAnimationClip(*SkelData, *IdleClip, 0.0f, true, LocalPoses);
+    anim::ComputeModelAndSkinningMatrices(*SkelData, LocalPoses, ModelMats, SkinMats);
+
+    const core::Vec3 HipPos{ModelMats[7][3]};
+    const core::Vec3 DesiredFootPos = HipPos + core::Vec3{-0.04f, -0.62f, 0.22f};
+
+    anim::TwoBoneIkTarget IkTarget{};
+    IkTarget.Enabled = true;
+    IkTarget.RootJointIndex = 7;
+    IkTarget.MidJointIndex = 8;
+    IkTarget.EndJointIndex = 9;
+    IkTarget.TargetModelPos = DesiredFootPos;
+    IkTarget.PoleVectorModelDir = core::Vec3{0.0f, 0.0f, 1.0f};
+    IkTarget.Weight = 1.0f;
+
+    REQUIRE(anim::SolveTwoBoneIk(*SkelData, LocalPoses, ModelMats, SkinMats, IkTarget));
+    const core::Vec3 SolvedFootPos{ModelMats[9][3]};
+    const f32 PosError = glm::length(SolvedFootPos - DesiredFootPos);
+    CHECK(PosError < 2.0e-3f);
+}
+
+TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and handle retention",
+          "[anim][ik][m4]") {
+    using namespace plana;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    // 1. Pre-bent knee IK convergence + pole vector alignment (+X vs +Z pole).
+    {
+        const asset::SkeletonAssetHandle SkelH =
+            Assets.LoadSkeletonSync("character_mannequin/skeleton");
+        const asset::AnimationAssetHandle WalkH =
+            Assets.LoadAnimationSync("character_mannequin/anim_Walk");
+        REQUIRE(SkelH.IsValid());
+        REQUIRE(WalkH.IsValid());
+
+        const auto SkelData = Assets.GetSkeleton(SkelH);
+        const auto WalkClip = Assets.GetAnimation(WalkH);
+        REQUIRE(SkelData != nullptr);
+        REQUIRE(WalkClip != nullptr);
+
+        // Sample Walk clip at mid-stride where knee (joint 8) is already pre-bent, plus force an
+        // explicit 50-degree knee bend to stress non-straight initial interior angles.
+        std::vector<anim::JointLocalTransform> LocalPoses;
+        std::vector<core::Mat4> ModelMats;
+        std::vector<core::Mat4> SkinMats;
+        anim::SampleAnimationClip(*SkelData, *WalkClip, 0.25f, true, LocalPoses);
+        LocalPoses[8].Rotation =
+            glm::normalize(LocalPoses[8].Rotation *
+                           glm::angleAxis(glm::radians(50.0f), core::Vec3{1.0f, 0.0f, 0.0f}));
+        anim::ComputeModelAndSkinningMatrices(*SkelData, LocalPoses, ModelMats, SkinMats);
+
+        const core::Vec3 HipPos{ModelMats[7][3]};
+        const core::Vec3 PreBentKneePos{ModelMats[8][3]};
+        const core::Vec3 PreBentFootPos{ModelMats[9][3]};
+        const f32 UpperLen = glm::length(PreBentKneePos - HipPos);
+        const f32 LowerLen = glm::length(PreBentFootPos - PreBentKneePos);
+        REQUIRE(UpperLen > 0.1f);
+        REQUIRE(LowerLen > 0.1f);
+
+        const core::Vec3 DesiredFootPos =
+            HipPos + core::Vec3{0.05f, -(UpperLen + LowerLen) * 0.72f, 0.14f};
+
+        anim::TwoBoneIkTarget IkTarget{};
+        IkTarget.Enabled = true;
+        IkTarget.RootJointIndex = 7;
+        IkTarget.MidJointIndex = 8;
+        IkTarget.EndJointIndex = 9;
+        IkTarget.TargetModelPos = DesiredFootPos;
+        IkTarget.PoleVectorModelDir = core::Vec3{0.0f, 0.0f, 1.0f};
+        IkTarget.Weight = 1.0f;
+
+        REQUIRE(anim::SolveTwoBoneIk(*SkelData, LocalPoses, ModelMats, SkinMats, IkTarget));
+        const core::Vec3 SolvedKneeForward{ModelMats[8][3]};
+        const core::Vec3 SolvedFootForward{ModelMats[9][3]};
+        CHECK(glm::length(SolvedFootForward - DesiredFootPos) < 2.0e-3f);
+        CHECK(SolvedKneeForward.z > HipPos.z + 0.05f);
+
+        // Now solve with PoleVectorModelDir pointing +X and verify knee swings toward +X while
+        // keeping the end effector locked on DesiredFootPos.
+        IkTarget.PoleVectorModelDir = core::Vec3{1.0f, 0.0f, 0.0f};
+        REQUIRE(anim::SolveTwoBoneIk(*SkelData, LocalPoses, ModelMats, SkinMats, IkTarget));
+        const core::Vec3 SolvedKneeRight{ModelMats[8][3]};
+        const core::Vec3 SolvedFootRight{ModelMats[9][3]};
+        CHECK(glm::length(SolvedFootRight - DesiredFootPos) < 2.0e-3f);
+        CHECK(SolvedKneeRight.x > HipPos.x + 0.05f);
+
+        // 2. NaN and +Inf sample times must never crash or produce non-finite transforms.
+        anim::SampleAnimationClip(*SkelData, *WalkClip, std::numeric_limits<f32>::quiet_NaN(), true,
+                                  LocalPoses);
+        for (const anim::JointLocalTransform& Joint : LocalPoses) {
+            CHECK(std::isfinite(Joint.Translation.x));
+            CHECK(std::isfinite(Joint.Rotation.w));
+        }
+        anim::SampleAnimationClip(*SkelData, *WalkClip, std::numeric_limits<f32>::infinity(), false,
+                                  LocalPoses);
+        for (const anim::JointLocalTransform& Joint : LocalPoses) {
+            CHECK(std::isfinite(Joint.Translation.x));
+            CHECK(std::isfinite(Joint.Rotation.w));
+        }
+
+        Assets.ReleaseSkeleton(SkelH);
+        Assets.ReleaseAnimation(WalkH);
+        (void)Assets.CollectUnreferenced();
+    }
+
+    // 3. AnimationSystem retains Skeleton & Animation handles across CollectUnreferenced() and
+    // releases them when the entity is destroyed.
+    world::World World;
+    anim::AnimationSystem AnimSys;
+    anim::AnimationSystem::RegisterComponents(World);
+    AnimSys.BindWorldLifecycle(World);
+
+    const world::EntityId Npc = World.CreateEntity("RetainedNpc");
+    World.AddOrReplace<anim::SkeletalMeshComponent>(Npc, anim::SkeletalMeshComponent{});
+    auto& NpcAnim = World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
+    NpcAnim.LocomotionState = anim::LocomotionAnimState::SitDriving;
+
+    // Step 0 should snap initial state directly to SitDriving (not crossfade from Grounded) and
+    // retain asset handles inside AnimationSystem.
+    AnimSys.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    CHECK(Assets.CollectUnreferenced() == 0u);
+    REQUIRE(AnimSys.FindSkinningPalette(Npc).size() == 13u);
+
+    REQUIRE(World.DestroyEntity(Npc));
+    CHECK(Assets.CollectUnreferenced() >= 2u);
+}

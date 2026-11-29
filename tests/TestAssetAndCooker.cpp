@@ -49,7 +49,7 @@ struct ScopedTempDir {
 
 }  // namespace
 
-TEST_CASE("Asset binary format preserves M4/M6 extension headers and Content-Addressed round-trip",
+TEST_CASE("Asset binary format preserves M4/M7 extension headers and Content-Addressed round-trip",
           "[asset][m3]") {
     using namespace plana::asset;
 

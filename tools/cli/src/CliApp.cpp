@@ -145,6 +145,7 @@ std::string GetUsageText() {
            "  --hz <HZ>                  Fixed simulation tick frequency (default: 60)\n"
            "  --width <PX>               Viewport/offscreen width (default: 1280)\n"
            "  --height <PX>              Viewport/offscreen height (default: 720)\n"
+           "  --maximized                Open window maximized (default for --editor)\n"
            "\n"
            "Agent Control Plane (JSON-RPC IPC & MCP):\n"
            "  --agent-port <PORT>        Start loopback JSON-RPC IPC server on 127.0.0.1:<PORT> "
@@ -358,6 +359,7 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
                 Result.ErrorMessage = std::format("Invalid width: '{}'", Val);
                 return Result;
             }
+            Result.Options.WindowSizeExplicit = true;
         } else if (Arg == "--height") {
             const auto Val = RequireValue(Arg);
             if (!Result.Ok) {
@@ -368,6 +370,9 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
                 Result.ErrorMessage = std::format("Invalid height: '{}'", Val);
                 return Result;
             }
+            Result.Options.WindowSizeExplicit = true;
+        } else if (Arg == "--maximized") {
+            Result.Options.Maximized = true;
         } else {
             Result.Ok = false;
             Result.ErrorMessage = std::format("Unknown option: '{}'", Arg);
@@ -378,6 +383,10 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
     if (Result.Options.LaunchEditor) {
         if (!Result.Options.ModeExplicit && !Result.Options.FramesExplicit) {
             Result.Options.Mode = runtime::RuntimeMode::Window;
+        }
+        if (Result.Options.Mode == runtime::RuntimeMode::Window &&
+            !Result.Options.WindowSizeExplicit) {
+            Result.Options.Maximized = true;
         }
         if (!Result.Options.SceneExplicit) {
             Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
@@ -493,6 +502,7 @@ int RunCli(std::span<const std::string_view> Args) {
     Config.AgentIpcPort = Parsed.Options.AgentPort;
     Config.Window.Width = Parsed.Options.Width;
     Config.Window.Height = Parsed.Options.Height;
+    Config.Window.Maximized = Parsed.Options.Maximized;
     Config.FixedTimestepSeconds = 1.0 / Parsed.Options.TickHz;
     Config.RandomSeed = Parsed.Options.Seed;
     Config.WorkerThreads = Parsed.Options.WorkerThreads;

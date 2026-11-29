@@ -51,4 +51,4 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark_m3.ps1
 - [AI 에이전트 협업 가이드 (AGENTS.md)](AGENTS.md)
 
 ## Status
-- 현재 단계: **M3 완료** (`plana::asset` CPU 전용 비동기 에셋 로더 + `tools/cooker` glTF 2.0 Content-Addressed `.passet` 오프라인 쿠커, `plana::rhi` Timeline 지연 삭제·Bindless Free-List·Compute·`DrawIndexedIndirectCount`, `RenderGraph` v2 + GPU-Driven Bindless PBR·Split-Sum IBL·4-Cascade CSM·Auto-Exposure·`ACES`/`AgX`/`Neutral`·`FXAA`/`TAA`, Tracy `Profiler` 및 도킹 `plana::editor` 구축 완료 · **M4 Physics, Character & Vehicle Sandbox 착수 준비**)
+- 현재 단계: **M4 완료** (`plana::physics` `JPH_DOUBLE_PRECISION` Jolt 5.7.0·4륜 차량·`CharacterVirtual` 승하차, `plana::anim` CPU 스켈레탈 애니메이션·2-Bone IK, `plana::render` 4-Weight GPU 스키닝, `plana::platform` 선언적 `InputActionMap`·게임패드, 3인칭 Spring-Arm `CameraRigSystem` 및 1,000프레임 결정성·시각 회귀 검증 완료 · **M5 Humanoid Character & Advanced Animation 착수 준비**)

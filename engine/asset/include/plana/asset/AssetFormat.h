@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <bit>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -8,12 +9,15 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 
+static_assert(std::endian::native == std::endian::little,
+              "PlanaEngine .passet binary containers require a little-endian target architecture");
+
 namespace plana::asset {
 
 // Shared Content-Addressed binary asset container format between `plana::asset` (CPU runtime
 // async loader) and `tools/cooker` (offline glTF 2.0 / texture / audio cooker).
 // Zero GPU/RHI headers are included here so Dedicated Servers and headless tools share 1:1 binary
-// schemas across M3 (Mesh/Texture/Material/Env), M4 (Skeleton/Animation), and M6 (.paudio).
+// schemas across M3 (Mesh/Texture/Material/Env), M4 (Skeleton/Animation), and M7 (.paudio).
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;  // 'P','A','S','T' (little-endian)
 inline constexpr u32 AssetSchemaVersion = 1u;
@@ -30,6 +34,7 @@ inline constexpr u32 ChunkSubmeshTable = MakeFourCC('S', 'U', 'B', 'M');
 inline constexpr u32 ChunkMaterialRefTable = MakeFourCC('M', 'R', 'E', 'F');
 inline constexpr u32 ChunkVertexBase = MakeFourCC('V', 'T', 'X', '0');
 inline constexpr u32 ChunkVertexExtra = MakeFourCC('V', 'T', 'X', '1');
+inline constexpr u32 ChunkVertexSkin = MakeFourCC('S', 'K', 'N', '0');
 inline constexpr u32 ChunkIndexU32 = MakeFourCC('I', 'D', 'X', '0');
 
 inline constexpr u32 ChunkTextureHeader = MakeFourCC('T', 'X', 'H', 'D');
@@ -38,9 +43,14 @@ inline constexpr u32 ChunkTextureMip = MakeFourCC('M', 'I', 'P', 'S');
 inline constexpr u32 ChunkMaterialHeader = MakeFourCC('M', 'T', 'H', 'D');
 inline constexpr u32 ChunkJsonMetadata = MakeFourCC('M', 'E', 'T', 'A');
 
-// Reserved extension chunk IDs for M4 (Skeletal Animation) and M6 (.paudio Spatial Audio).
+// M4 Skeletal Animation and M7 (.paudio Spatial Audio) chunk IDs.
 inline constexpr u32 ChunkSkeletonHeader = MakeFourCC('S', 'K', 'H', 'D');
+inline constexpr u32 ChunkSkeletonJoints = MakeFourCC('S', 'K', 'J', 'T');
+inline constexpr u32 ChunkSkeletonNames = MakeFourCC('S', 'K', 'N', 'M');
 inline constexpr u32 ChunkAnimationHeader = MakeFourCC('A', 'N', 'H', 'D');
+inline constexpr u32 ChunkAnimationChannels = MakeFourCC('A', 'N', 'C', 'H');
+inline constexpr u32 ChunkAnimationTimes = MakeFourCC('A', 'N', 'T', 'M');
+inline constexpr u32 ChunkAnimationValues = MakeFourCC('A', 'N', 'V', 'L');
 inline constexpr u32 ChunkAudioHeader = MakeFourCC('A', 'U', 'H', 'D');
 inline constexpr u32 ChunkAudioSeekTable = MakeFourCC('A', 'S', 'E', 'K');
 inline constexpr u32 ChunkAudioPreloadHead = MakeFourCC('A', 'H', 'E', 'D');
@@ -54,7 +64,7 @@ enum class AssetKind : u8 {
     Environment = 4,
     Skeleton = 5,   // Reserved for M4 plana::anim
     Animation = 6,  // Reserved for M4 plana::anim
-    Audio = 7,      // Reserved for M6 plana::audio (.paudio)
+    Audio = 7,      // Reserved for M7 plana::audio (.paudio)
 };
 
 enum class CookedPixelFormat : u8 {
@@ -64,7 +74,7 @@ enum class CookedPixelFormat : u8 {
     RG16Float = 3,
     RGBA16Float = 4,
     RGBA32Float = 5,
-    // Reserved GPU block-compressed formats for open-world VRAM streaming (M5+ / BC1-BC7).
+    // Reserved GPU block-compressed formats for open-world VRAM streaming (M6+ / BC1-BC7).
     BC1Unorm = 6,
     BC1Srgb = 7,
     BC3Unorm = 8,
@@ -91,6 +101,7 @@ inline constexpr u32 None = 0u;
 inline constexpr u32 HasExtraStream = 1u << 0u;
 inline constexpr u32 HasColor0 = 1u << 1u;
 inline constexpr u32 HasTexCoord1 = 1u << 2u;
+inline constexpr u32 HasSkinning = 1u << 3u;
 }  // namespace MeshVertexFlags
 
 struct AssetContainerHeader {
@@ -135,6 +146,14 @@ struct ExtraMeshVertex {
     u32 CustomFlags = 0;
 };
 static_assert(sizeof(ExtraMeshVertex) == 16, "ExtraMeshVertex must be 16 bytes");
+
+// 4-joint linear blend skinning stream (4x u16 joint indices + 4x unorm16 weights summing to
+// 65535). Exact 16-byte layout matching GpuSkinVertex in PbrCommon.slang.
+struct SkinnedVertexBinary {
+    std::array<u16, 4> JointIndices{0u, 0u, 0u, 0u};
+    std::array<u16, 4> WeightsUnorm16{65535u, 0u, 0u, 0u};
+};
+static_assert(sizeof(SkinnedVertexBinary) == 16, "SkinnedVertexBinary must be 16 bytes");
 
 struct MeshLodSliceBinary {
     u32 FirstIndex = 0;
@@ -208,13 +227,64 @@ struct MaterialBinaryDesc {
 };
 static_assert(sizeof(MaterialBinaryDesc) == 152, "MaterialBinaryDesc must be 152 bytes");
 
-// M4 Skeletal & M6 .paudio shared header extension contracts.
+// M4 Skeletal & M7 .paudio shared header extension contracts.
 struct SkeletonHeaderBinaryDesc {
     u32 JointCount = 0;
     u32 RootJointIndex = 0;
     std::array<u32, 2> Reserved{0, 0};
 };
 static_assert(sizeof(SkeletonHeaderBinaryDesc) == 16, "SkeletonHeaderBinaryDesc must be 16 bytes");
+
+struct SkeletonJointBinaryDesc {
+    i32 ParentIndex = -1;
+    u32 NameOffset = 0;
+    u32 NameLength = 0;
+    u32 Reserved = 0;
+    std::array<f32, 3> BindTranslation{0.0f, 0.0f, 0.0f};
+    f32 Padding0 = 0.0f;
+    // Stored as [x, y, z, w] in binary container.
+    std::array<f32, 4> BindRotationXyzw{0.0f, 0.0f, 0.0f, 1.0f};
+    std::array<f32, 3> BindScale{1.0f, 1.0f, 1.0f};
+    f32 Padding1 = 0.0f;
+    std::array<f32, 16> InverseBindColMajor{
+        1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f,
+    };
+};
+static_assert(sizeof(SkeletonJointBinaryDesc) == 128, "SkeletonJointBinaryDesc must be 128 bytes");
+
+enum class AnimationTargetProperty : u8 {
+    Translation = 0,
+    Rotation = 1,
+    Scale = 2,
+};
+
+enum class AnimationInterpolation : u8 {
+    Step = 0,
+    Linear = 1,
+};
+
+struct AnimationHeaderBinaryDesc {
+    f32 DurationSeconds = 0.0f;
+    u32 ChannelCount = 0;
+    u32 TotalTimeFloatCount = 0;
+    u32 TotalValueFloatCount = 0;
+};
+static_assert(sizeof(AnimationHeaderBinaryDesc) == 16,
+              "AnimationHeaderBinaryDesc must be 16 bytes");
+
+struct AnimationChannelBinaryDesc {
+    u32 TargetJointIndex = 0;
+    AnimationTargetProperty TargetProperty = AnimationTargetProperty::Translation;
+    AnimationInterpolation Interpolation = AnimationInterpolation::Linear;
+    u16 Reserved = 0;
+    u32 SampleCount = 0;
+    u32 FirstTimeIndex = 0;
+    u32 FirstValueIndex = 0;
+    u32 Padding0 = 0;
+};
+static_assert(sizeof(AnimationChannelBinaryDesc) == 24,
+              "AnimationChannelBinaryDesc must be 24 bytes");
 
 struct AudioHeaderBinaryDesc {
     u32 SampleRateHz = 48000;

@@ -43,7 +43,8 @@ public:
     void Reset(u32 CapacityElements) {
         Capacity = CapacityElements;
         Used = 0;
-        FreeBlocks.clear();
+        BlockCount = 0;
+        LiveAllocations = 0;
     }
 
     bool Allocate(u32 Count, u32& OutOffset) {
@@ -51,15 +52,29 @@ public:
             OutOffset = 0;
             return true;
         }
-        for (usize Idx = 0; Idx < FreeBlocks.size(); ++Idx) {
-            if (FreeBlocks[Idx].Count >= Count) {
-                OutOffset = FreeBlocks[Idx].Offset;
-                if (FreeBlocks[Idx].Count == Count) {
-                    FreeBlocks.erase(FreeBlocks.begin() + static_cast<std::ptrdiff_t>(Idx));
+        // Pre-reserve free-list slot capacity upfront so Free() is strictly allocation-free and
+        // noexcept.
+        const usize NeededSlots = LiveAllocations + 2u;
+        if (NeededSlots > Blocks.size()) {
+            const usize NewCap = std::max({usize{32u}, NeededSlots, Blocks.size() * 2u});
+            Blocks.resize(NewCap);
+        }
+
+        for (usize Idx = 0; Idx < BlockCount; ++Idx) {
+            if (Blocks[Idx].Count >= Count) {
+                OutOffset = Blocks[Idx].Offset;
+                if (Blocks[Idx].Count == Count) {
+                    const usize TailCount = BlockCount - Idx - 1u;
+                    if (TailCount > 0) {
+                        std::memmove(Blocks.data() + Idx, Blocks.data() + Idx + 1u,
+                                     TailCount * sizeof(RangeBlock));
+                    }
+                    --BlockCount;
                 } else {
-                    FreeBlocks[Idx].Offset += Count;
-                    FreeBlocks[Idx].Count -= Count;
+                    Blocks[Idx].Offset += Count;
+                    Blocks[Idx].Count -= Count;
                 }
+                ++LiveAllocations;
                 return true;
             }
         }
@@ -68,38 +83,51 @@ public:
         }
         OutOffset = Used;
         Used += Count;
+        ++LiveAllocations;
         return true;
     }
 
-    void Free(u32 Offset, u32 Count) {
-        if (Count == 0) {
+    void Free(u32 Offset, u32 Count) noexcept {
+        if (Count == 0 || BlockCount >= Blocks.size()) {
             return;
         }
-        const auto InsertPos = std::ranges::lower_bound(
-            FreeBlocks, Offset, {}, [](const RangeBlock& Block) { return Block.Offset; });
-        FreeBlocks.insert(InsertPos, RangeBlock{.Offset = Offset, .Count = Count});
+        if (LiveAllocations > 0) {
+            --LiveAllocations;
+        }
 
-        // Coalesce adjacent or overlapping free blocks to eliminate arena fragmentation.
+        usize InsertIdx = 0;
+        while (InsertIdx < BlockCount && Blocks[InsertIdx].Offset < Offset) {
+            ++InsertIdx;
+        }
+        const usize TailCount = BlockCount - InsertIdx;
+        if (TailCount > 0) {
+            std::memmove(Blocks.data() + InsertIdx + 1u, Blocks.data() + InsertIdx,
+                         TailCount * sizeof(RangeBlock));
+        }
+        Blocks[InsertIdx] = RangeBlock{.Offset = Offset, .Count = Count};
+        ++BlockCount;
+
+        // Coalesce adjacent or overlapping free blocks in-place.
         usize WriteIdx = 0;
-        for (usize ReadIdx = 1; ReadIdx < FreeBlocks.size(); ++ReadIdx) {
-            RangeBlock& Prev = FreeBlocks[WriteIdx];
-            const RangeBlock& Curr = FreeBlocks[ReadIdx];
+        for (usize ReadIdx = 1; ReadIdx < BlockCount; ++ReadIdx) {
+            RangeBlock& Prev = Blocks[WriteIdx];
+            const RangeBlock& Curr = Blocks[ReadIdx];
             if (Prev.Offset + Prev.Count >= Curr.Offset) {
                 const u32 MergedEnd = std::max(Prev.Offset + Prev.Count, Curr.Offset + Curr.Count);
                 Prev.Count = MergedEnd - Prev.Offset;
             } else {
                 ++WriteIdx;
-                FreeBlocks[WriteIdx] = Curr;
+                Blocks[WriteIdx] = Curr;
             }
         }
-        FreeBlocks.resize(WriteIdx + 1u);
+        BlockCount = WriteIdx + 1u;
 
         // Reclaim tail block back into linear high-water mark when possible.
-        if (!FreeBlocks.empty()) {
-            const RangeBlock& Tail = FreeBlocks.back();
+        if (BlockCount > 0) {
+            const RangeBlock& Tail = Blocks[BlockCount - 1u];
             if (Tail.Offset + Tail.Count == Used) {
                 Used = Tail.Offset;
-                FreeBlocks.pop_back();
+                --BlockCount;
             }
         }
     }
@@ -112,7 +140,9 @@ public:
 private:
     u32 Capacity = 0;
     u32 Used = 0;
-    std::vector<RangeBlock> FreeBlocks;
+    usize LiveAllocations = 0;
+    usize BlockCount = 0;
+    std::vector<RangeBlock> Blocks;
 };
 
 struct CachedGpuTexture {
@@ -131,6 +161,8 @@ struct DeferredArenaFreeEntry {
     u32 IndexCount = 0;
     u32 ExtraOffset = 0;
     u32 ExtraCount = 0;
+    u32 SkinOffset = 0;
+    u32 SkinCount = 0;
 };
 
 struct CachedGpuMaterial {
@@ -150,6 +182,8 @@ struct CachedGpuMesh {
     u32 VertexCount = 0;
     u32 ExtraOffset = 0;
     u32 ExtraCount = 0;
+    u32 SkinOffset = 0;
+    u32 SkinCount = 0;
     u32 IndexOffset = 0;
     u32 IndexCount = 0;
     std::vector<GpuSubmeshDrawSlice> Submeshes;
@@ -162,6 +196,7 @@ struct CachedGpuMesh {
 struct GpuAssetCache::ImplState {
     static constexpr u32 InitialMaxVertices = 262144;
     static constexpr u32 InitialMaxExtraVertices = 65536;
+    static constexpr u32 InitialMaxSkinVertices = 65536;
     static constexpr u32 InitialMaxIndices = 1048576;
     static constexpr u32 MaxMaterials = 2048;
 
@@ -175,13 +210,16 @@ struct GpuAssetCache::ImplState {
 
     rhi::BufferHandle VertexBuffer{};
     rhi::BufferHandle ExtraVertexBuffer{};
+    rhi::BufferHandle SkinVertexBuffer{};
     rhi::BufferHandle IndexBuffer{};
     rhi::BufferHandle MaterialBuffer{};
     u32 ExtraVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
+    u32 SkinVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 MaterialBindlessIndex = rhi::Device::InvalidBindlessIndex;
 
     LinearWithFreeListAllocator VertexArena;
     LinearWithFreeListAllocator ExtraArena;
+    LinearWithFreeListAllocator SkinArena;
     LinearWithFreeListAllocator IndexArena;
 
     rhi::TextureHandle DefaultWhiteTex{};
@@ -225,6 +263,9 @@ struct GpuAssetCache::ImplState {
             }
             if (Item.ExtraCount > 0) {
                 ExtraArena.Free(Item.ExtraOffset, Item.ExtraCount);
+            }
+            if (Item.SkinCount > 0) {
+                SkinArena.Free(Item.SkinOffset, Item.SkinCount);
             }
             return true;
         });
@@ -489,6 +530,7 @@ bool GpuAssetCache::Initialize(rhi::Device& InDevice, rhi::SamplerHandle Materia
 
     Impl->VertexArena.Reset(ImplState::InitialMaxVertices);
     Impl->ExtraArena.Reset(ImplState::InitialMaxExtraVertices);
+    Impl->SkinArena.Reset(ImplState::InitialMaxSkinVertices);
     Impl->IndexArena.Reset(ImplState::InitialMaxIndices);
 
     Impl->VertexBuffer = InDevice.CreateBuffer(rhi::BufferDesc{
@@ -507,6 +549,14 @@ bool GpuAssetCache::Initialize(rhi::Device& InDevice, rhi::SamplerHandle Materia
         .Memory = rhi::MemoryUsage::GpuOnly,
         .DebugName = "GlobalExtraVertexArena",
     });
+    Impl->SkinVertexBuffer = InDevice.CreateBuffer(rhi::BufferDesc{
+        .SizeBytes = static_cast<u64>(ImplState::InitialMaxSkinVertices) *
+                     sizeof(asset::SkinnedVertexBinary),
+        .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::StagingSrc |
+                 rhi::BufferUsage::ShaderDeviceAddress,
+        .Memory = rhi::MemoryUsage::GpuOnly,
+        .DebugName = "GlobalSkinVertexArena",
+    });
     Impl->IndexBuffer = InDevice.CreateBuffer(rhi::BufferDesc{
         .SizeBytes = static_cast<u64>(ImplState::InitialMaxIndices) * sizeof(u32),
         .Usage = rhi::BufferUsage::Index | rhi::BufferUsage::StagingSrc |
@@ -522,13 +572,15 @@ bool GpuAssetCache::Initialize(rhi::Device& InDevice, rhi::SamplerHandle Materia
     });
 
     if (!Impl->VertexBuffer.IsValid() || !Impl->ExtraVertexBuffer.IsValid() ||
-        !Impl->IndexBuffer.IsValid() || !Impl->MaterialBuffer.IsValid()) {
+        !Impl->SkinVertexBuffer.IsValid() || !Impl->IndexBuffer.IsValid() ||
+        !Impl->MaterialBuffer.IsValid()) {
         Shutdown();
         return false;
     }
 
     Impl->ExtraVertexBindlessIndex =
         InDevice.RegisterBindlessStorageBuffer(Impl->ExtraVertexBuffer);
+    Impl->SkinVertexBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->SkinVertexBuffer);
     Impl->MaterialBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->MaterialBuffer);
 
     auto Make1x1Texture = [&](std::array<u8, 4> Rgba, rhi::Format Fmt, const char* Name,
@@ -702,6 +754,10 @@ void GpuAssetCache::Shutdown() {
         Dev.UnregisterBindlessStorageBuffer(Impl->ExtraVertexBindlessIndex);
         Impl->ExtraVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
     }
+    if (Impl->SkinVertexBindlessIndex != rhi::Device::InvalidBindlessIndex) {
+        Dev.UnregisterBindlessStorageBuffer(Impl->SkinVertexBindlessIndex);
+        Impl->SkinVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
+    }
     if (Impl->MaterialBindlessIndex != rhi::Device::InvalidBindlessIndex) {
         Dev.UnregisterBindlessStorageBuffer(Impl->MaterialBindlessIndex);
         Impl->MaterialBindlessIndex = rhi::Device::InvalidBindlessIndex;
@@ -709,10 +765,12 @@ void GpuAssetCache::Shutdown() {
 
     Dev.DestroyBuffer(Impl->VertexBuffer);
     Dev.DestroyBuffer(Impl->ExtraVertexBuffer);
+    Dev.DestroyBuffer(Impl->SkinVertexBuffer);
     Dev.DestroyBuffer(Impl->IndexBuffer);
     Dev.DestroyBuffer(Impl->MaterialBuffer);
     Impl->VertexBuffer = {};
     Impl->ExtraVertexBuffer = {};
+    Impl->SkinVertexBuffer = {};
     Impl->IndexBuffer = {};
     Impl->MaterialBuffer = {};
 
@@ -794,7 +852,11 @@ bool GpuAssetCache::ResolveCookedMesh(asset::AssetManager& Assets, std::string_v
             CpuMesh->HasExtraAttributes()
                 ? (CpuMesh->ExtraVertices.size() * sizeof(asset::ExtraMeshVertex))
                 : 0u;
-        const usize TotalMeshBytes = VtxBytes + IdxBytes + ExtraBytes;
+        const usize SkinBytes =
+            CpuMesh->HasSkinning()
+                ? (CpuMesh->SkinVertices.size() * sizeof(asset::SkinnedVertexBinary))
+                : 0u;
+        const usize TotalMeshBytes = VtxBytes + IdxBytes + ExtraBytes + SkinBytes;
 
         if (!Impl->CanAffordUpload(TotalMeshBytes, WaitIfLoading)) {
             return false;
@@ -804,6 +866,63 @@ bool GpuAssetCache::ResolveCookedMesh(asset::AssetManager& Assets, std::string_v
         const auto NeedIndices = static_cast<u32>(CpuMesh->Indices.size());
 
         u32 VtxOffset = 0;
+        u32 IdxOffset = 0;
+        u32 ExtraOffset = 0;
+        u32 SkinOffset = 0;
+        bool HasVtxAlloc = false;
+        bool HasIdxAlloc = false;
+        bool HasExtraAlloc = false;
+        bool HasSkinAlloc = false;
+        bool UploadCommitted = false;
+
+        struct ArenaRollbackGuard {
+            ImplState* State = nullptr;
+            u32 VtxOff = 0;
+            u32 VtxCnt = 0;
+            u32 IdxOff = 0;
+            u32 IdxCnt = 0;
+            u32 ExtraOff = 0;
+            u32 ExtraCnt = 0;
+            u32 SkinOff = 0;
+            u32 SkinCnt = 0;
+            bool* HasVtx = nullptr;
+            bool* HasIdx = nullptr;
+            bool* HasExtra = nullptr;
+            bool* HasSkin = nullptr;
+            bool* Committed = nullptr;
+
+            ~ArenaRollbackGuard() noexcept {
+                if ((Committed != nullptr && *Committed) || State == nullptr) {
+                    return;
+                }
+                if (HasSkin != nullptr && *HasSkin) {
+                    State->SkinArena.Free(SkinOff, SkinCnt);
+                }
+                if (HasExtra != nullptr && *HasExtra) {
+                    State->ExtraArena.Free(ExtraOff, ExtraCnt);
+                }
+                if (HasIdx != nullptr && *HasIdx) {
+                    State->IndexArena.Free(IdxOff, IdxCnt);
+                }
+                if (HasVtx != nullptr && *HasVtx) {
+                    State->VertexArena.Free(VtxOff, VtxCnt);
+                }
+            }
+        };
+
+        ArenaRollbackGuard Rollback{
+            .State = Impl.get(),
+            .VtxCnt = NeedVerts,
+            .IdxCnt = NeedIndices,
+            .ExtraCnt = NeedVerts,
+            .SkinCnt = NeedVerts,
+            .HasVtx = &HasVtxAlloc,
+            .HasIdx = &HasIdxAlloc,
+            .HasExtra = &HasExtraAlloc,
+            .HasSkin = &HasSkinAlloc,
+            .Committed = &UploadCommitted,
+        };
+
         if (!Impl->VertexArena.Allocate(NeedVerts, VtxOffset)) {
             const u32 NewCap = std::max(Impl->VertexArena.GetCapacity() * 2u,
                                         Impl->VertexArena.GetHighWaterMark() + NeedVerts + 65536u);
@@ -815,10 +934,13 @@ bool GpuAssetCache::ResolveCookedMesh(asset::AssetManager& Assets, std::string_v
                 return false;
             }
             Impl->VertexArena.GrowCapacity(NewCap);
-            (void)Impl->VertexArena.Allocate(NeedVerts, VtxOffset);
+            if (!Impl->VertexArena.Allocate(NeedVerts, VtxOffset)) {
+                return false;
+            }
         }
+        Rollback.VtxOff = VtxOffset;
+        HasVtxAlloc = true;
 
-        u32 IdxOffset = 0;
         if (!Impl->IndexArena.Allocate(NeedIndices, IdxOffset)) {
             const u32 NewCap =
                 std::max(Impl->IndexArena.GetCapacity() * 2u,
@@ -830,10 +952,13 @@ bool GpuAssetCache::ResolveCookedMesh(asset::AssetManager& Assets, std::string_v
                 return false;
             }
             Impl->IndexArena.GrowCapacity(NewCap);
-            (void)Impl->IndexArena.Allocate(NeedIndices, IdxOffset);
+            if (!Impl->IndexArena.Allocate(NeedIndices, IdxOffset)) {
+                return false;
+            }
         }
+        Rollback.IdxOff = IdxOffset;
+        HasIdxAlloc = true;
 
-        u32 ExtraOffset = 0;
         if (CpuMesh->HasExtraAttributes()) {
             if (!Impl->ExtraArena.Allocate(NeedVerts, ExtraOffset)) {
                 const u32 NewCap =
@@ -848,8 +973,34 @@ bool GpuAssetCache::ResolveCookedMesh(asset::AssetManager& Assets, std::string_v
                     return false;
                 }
                 Impl->ExtraArena.GrowCapacity(NewCap);
-                (void)Impl->ExtraArena.Allocate(NeedVerts, ExtraOffset);
+                if (!Impl->ExtraArena.Allocate(NeedVerts, ExtraOffset)) {
+                    return false;
+                }
             }
+            Rollback.ExtraOff = ExtraOffset;
+            HasExtraAlloc = true;
+        }
+
+        if (CpuMesh->HasSkinning()) {
+            if (!Impl->SkinArena.Allocate(NeedVerts, SkinOffset)) {
+                const u32 NewCap =
+                    std::max(Impl->SkinArena.GetCapacity() * 2u,
+                             Impl->SkinArena.GetHighWaterMark() + NeedVerts + 32768u);
+                if (!Impl->GrowArenaBuffer(
+                        Impl->SkinVertexBuffer, Impl->SkinArena.GetHighWaterMark(), NewCap,
+                        sizeof(asset::SkinnedVertexBinary),
+                        rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+                        rhi::ResourceState::ShaderRead, "GlobalSkinVertexArena",
+                        &Impl->SkinVertexBindlessIndex)) {
+                    return false;
+                }
+                Impl->SkinArena.GrowCapacity(NewCap);
+                if (!Impl->SkinArena.Allocate(NeedVerts, SkinOffset)) {
+                    return false;
+                }
+            }
+            Rollback.SkinOff = SkinOffset;
+            HasSkinAlloc = true;
         }
 
         if (!Impl->Device->UploadBufferData(
@@ -868,15 +1019,33 @@ bool GpuAssetCache::ResolveCookedMesh(asset::AssetManager& Assets, std::string_v
             }
         }
 
+        if (CpuMesh->HasSkinning()) {
+            if (!Impl->Device->UploadBufferData(
+                    Impl->SkinVertexBuffer, CpuMesh->SkinVertices.data(), SkinBytes,
+                    static_cast<usize>(SkinOffset) * sizeof(asset::SkinnedVertexBinary))) {
+                return false;
+            }
+        }
+
+        UploadCommitted = true;
+
         MeshEntry.VertexOffset = VtxOffset;
         MeshEntry.VertexCount = NeedVerts;
         MeshEntry.ExtraOffset = ExtraOffset;
         MeshEntry.ExtraCount = CpuMesh->HasExtraAttributes() ? NeedVerts : 0u;
+        MeshEntry.SkinOffset = SkinOffset;
+        MeshEntry.SkinCount = CpuMesh->HasSkinning() ? NeedVerts : 0u;
         MeshEntry.IndexOffset = IdxOffset;
         MeshEntry.IndexCount = NeedIndices;
         MeshEntry.MaterialSlotPaths = CpuMesh->MaterialSlotPaths;
         MeshEntry.Submeshes.clear();
         MeshEntry.Submeshes.reserve(CpuMesh->Submeshes.size());
+
+        const core::Vec3 WholeMeshCenter{CpuMesh->Header.BoundingSphere[0],
+                                         CpuMesh->Header.BoundingSphere[1],
+                                         CpuMesh->Header.BoundingSphere[2]};
+        const f32 WholeMeshRadius = std::max(
+            0.50f, CpuMesh->Header.BoundingSphere[3] * (CpuMesh->HasSkinning() ? 1.10f : 1.0f));
 
         for (const asset::SubmeshBinaryDesc& Sub : CpuMesh->Submeshes) {
             GpuSubmeshDrawSlice Slice{};
@@ -884,11 +1053,17 @@ bool GpuAssetCache::ResolveCookedMesh(asset::AssetManager& Assets, std::string_v
             Slice.IndexCount = Sub.Lods[0].IndexCount;
             Slice.BaseVertex = static_cast<i32>(VtxOffset + Sub.BaseVertex);
             Slice.ExtraVertexBase = ExtraOffset + Sub.BaseVertex;
+            Slice.SkinVertexBase = SkinOffset + Sub.BaseVertex;
             Slice.MaterialIndex = Sub.MaterialSlot;
             Slice.VertexFlags = CpuMesh->Header.VertexFlags;
-            Slice.LocalSphereCenter =
-                core::Vec3{Sub.BoundingSphere[0], Sub.BoundingSphere[1], Sub.BoundingSphere[2]};
-            Slice.LocalSphereRadius = std::max(0.01f, Sub.BoundingSphere[3]);
+            if (CpuMesh->HasSkinning()) {
+                Slice.LocalSphereCenter = WholeMeshCenter;
+                Slice.LocalSphereRadius = std::max(WholeMeshRadius, Sub.BoundingSphere[3]);
+            } else {
+                Slice.LocalSphereCenter =
+                    core::Vec3{Sub.BoundingSphere[0], Sub.BoundingSphere[1], Sub.BoundingSphere[2]};
+                Slice.LocalSphereRadius = std::max(0.01f, Sub.BoundingSphere[3]);
+            }
             MeshEntry.Submeshes.push_back(Slice);
         }
 
@@ -941,6 +1116,9 @@ u32 GpuAssetCache::EvictUnreferenced(const asset::AssetManager& Assets) {
                     if (It->second.ExtraCount > 0) {
                         Impl->ExtraArena.Free(It->second.ExtraOffset, It->second.ExtraCount);
                     }
+                    if (It->second.SkinCount > 0) {
+                        Impl->SkinArena.Free(It->second.SkinOffset, It->second.SkinCount);
+                    }
                 } else {
                     Impl->PendingArenaFrees.push_back(DeferredArenaFreeEntry{
                         .RetireTimelineValue = RetireVal,
@@ -950,6 +1128,8 @@ u32 GpuAssetCache::EvictUnreferenced(const asset::AssetManager& Assets) {
                         .IndexCount = It->second.IndexCount,
                         .ExtraOffset = It->second.ExtraOffset,
                         .ExtraCount = It->second.ExtraCount,
+                        .SkinOffset = It->second.SkinOffset,
+                        .SkinCount = It->second.SkinCount,
                     });
                 }
             }
@@ -1009,12 +1189,20 @@ rhi::BufferHandle GpuAssetCache::GetExtraVertexBuffer() const noexcept {
     return Impl ? Impl->ExtraVertexBuffer : rhi::BufferHandle{};
 }
 
+rhi::BufferHandle GpuAssetCache::GetSkinVertexBuffer() const noexcept {
+    return Impl ? Impl->SkinVertexBuffer : rhi::BufferHandle{};
+}
+
 rhi::BufferHandle GpuAssetCache::GetMaterialBuffer() const noexcept {
     return Impl ? Impl->MaterialBuffer : rhi::BufferHandle{};
 }
 
 u32 GpuAssetCache::GetExtraVertexBindlessIndex() const noexcept {
     return Impl ? Impl->ExtraVertexBindlessIndex : rhi::Device::InvalidBindlessIndex;
+}
+
+u32 GpuAssetCache::GetSkinVertexBindlessIndex() const noexcept {
+    return Impl ? Impl->SkinVertexBindlessIndex : rhi::Device::InvalidBindlessIndex;
 }
 
 u32 GpuAssetCache::GetMaterialBindlessIndex() const noexcept {

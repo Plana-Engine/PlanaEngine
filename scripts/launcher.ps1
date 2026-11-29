@@ -782,7 +782,7 @@ function Invoke-HeadlessCapturePreview {
 
     $Exe = Get-PlanaExe -Preset "windows-debug"
     Write-Host "[화면 캡처] 3D 창을 띄우지 않고 1280x720 화면을 그리는 중 (15 프레임 진행)..." -ForegroundColor Cyan
-    & $Exe --headless --scene sandbox --content-root $ContentDir --frames 15 --width 1280 --height 720 --capture $OutPng
+    & $Exe --headless --scene scenes/m4_vehicle_sandbox.scene.json --content-root $ContentDir --frames 15 --width 1280 --height 720 --capture $OutPng
     if ($LASTEXITCODE -eq 0 -and (Test-Path $OutPng)) {
         Write-Host "[완료] PNG 이미지가 저장되어 바로 엽니다: $OutPng" -ForegroundColor Green
         Invoke-Item $OutPng
@@ -809,7 +809,7 @@ function Invoke-LiveIpcSpawnDemo {
             if (-not $Silent) {
                 Write-Host "[자동 시작] 열려 있는 3D 창이 없어 기본 3D 화면을 먼저 엽니다..." -ForegroundColor Yellow
             }
-            Start-EngineWindow -SceneArg "sandbox"
+            Start-EngineWindow -SceneArg "scenes/m4_vehicle_sandbox.scene.json"
             if (-not (Test-EngineAlive)) {
                 return
             }
@@ -868,9 +868,10 @@ function Invoke-TestMenu {
 
     $TestItems = @(
         @{ Id = "all"; Key = "1"; Label = "전체 테스트 실행"; Desc = "모든 엔진 모듈의 자동 검증 테스트를 처음부터 끝까지 실행합니다."; Color = "Green"; Enabled = $true },
-        @{ Id = "agent"; Key = "2"; Label = "외부 제어 / AI 연동 테스트"; Desc = "실행 중인 엔진 원격 제어(IPC)와 AI 연동(MCP) 기능만 검증합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "world"; Key = "3"; Label = "월드 / 실시간 반영 테스트"; Desc = "오브젝트 관리(ECS), 씬 저장/불러오기, 실시간 수정 반영을 검증합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "render"; Key = "4"; Label = "그래픽 렌더링 테스트"; Desc = "그래픽 장치 동작과 렌더링 결과가 기준 이미지와 일치하는지 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "m4"; Key = "2"; Label = "M4 물리 / 차량 / 1000프레임 결정성 테스트"; Desc = "Jolt 배정도 물리, 캐릭터 승하차, 4륜 드리프트, 1000프레임 오차 0 회귀를 검증합니다."; Color = "Cyan"; Enabled = $true },
+        @{ Id = "agent"; Key = "3"; Label = "외부 제어 / AI 연동 테스트"; Desc = "실행 중인 엔진 원격 제어(IPC)와 AI 연동(MCP) 기능만 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "world"; Key = "4"; Label = "월드 / 실시간 반영 테스트"; Desc = "오브젝트 관리(ECS), 씬 저장/불러오기, 실시간 수정 반영을 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "render"; Key = "5"; Label = "그래픽 렌더링 테스트"; Desc = "그래픽 장치 동작과 렌더링 결과가 기준 이미지와 일치하는지 검증합니다."; Color = "White"; Enabled = $true },
         @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "테스트를 실행하지 않고 메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
     )
 
@@ -888,6 +889,7 @@ function Invoke-TestMenu {
     Push-Location $RepoRoot
     try {
         switch ($Choice) {
+            "m4" { & $TestsExe "[m4]" }
             "agent" { & $TestsExe "[agent]" }
             "world" { & $TestsExe "[world]" }
             "render" { & $TestsExe "[render],[rhi]" }
@@ -949,15 +951,14 @@ $RenderSandboxControls = {
     $WinH = 30
     try { $WinH = [Console]::WindowHeight } catch { $WinH = 30 }
     Write-Host ("-" * $Cols) -ForegroundColor DarkCyan
-    Write-Host (Format-FixedColumn -Text "  [샌드박스 내 조작법]" -TargetColumns $Cols) -ForegroundColor Cyan
+    Write-Host (Format-FixedColumn -Text "  [M4 캐릭터 & 차량 샌드박스 조작법]" -TargetColumns $Cols) -ForegroundColor Cyan
     if ($WinH -ge 25) {
-        Write-Host (Format-FixedColumn -Text "   마우스 우클릭 누른 채 이동: 시점 회전" -TargetColumns $Cols) -ForegroundColor Gray
-        Write-Host (Format-FixedColumn -Text "   W / A / S / D: 전후좌우 이동" -TargetColumns $Cols) -ForegroundColor Gray
-        Write-Host (Format-FixedColumn -Text "   Space / Left Ctrl: 상승 / 하강" -TargetColumns $Cols) -ForegroundColor Gray
-        Write-Host (Format-FixedColumn -Text "   Left Shift: 고속 이동" -TargetColumns $Cols) -ForegroundColor Gray
+        Write-Host (Format-FixedColumn -Text "   마우스 우클릭 누른 채 드래그 (또는 우스틱): 3인칭 카메라 회전" -TargetColumns $Cols) -ForegroundColor Gray
+        Write-Host (Format-FixedColumn -Text "   보행 중: W/A/S/D 이동 | Left Shift 질주 | Space 점프 | C 앉기 | E/F 차량 탑승" -TargetColumns $Cols) -ForegroundColor Gray
+        Write-Host (Format-FixedColumn -Text "   운전 중: W 가속 | S 제동·후진 | A/D 조향 | Space/B 핸드브레이크 드리프트 | E/F 하차" -TargetColumns $Cols) -ForegroundColor Gray
     } else {
-        Write-Host (Format-FixedColumn -Text "   마우스 우클릭 누른 채 이동: 시점 회전 | W / A / S / D: 전후좌우 이동" -TargetColumns $Cols) -ForegroundColor Gray
-        Write-Host (Format-FixedColumn -Text "   Space / Left Ctrl: 상승 / 하강        | Left Shift: 고속 이동" -TargetColumns $Cols) -ForegroundColor Gray
+        Write-Host (Format-FixedColumn -Text "   우클릭 드래그: 시점 회전 | E 또는 F: 차량 탑승 / 정차 후 하차" -TargetColumns $Cols) -ForegroundColor Gray
+        Write-Host (Format-FixedColumn -Text "   W/A/S/D: 이동·주행 | Shift: 질주 | Space: 점프 / 핸드브레이크 드리프트" -TargetColumns $Cols) -ForegroundColor Gray
     }
 }
 
@@ -968,7 +969,7 @@ function Get-MainMenuItems {
     $Desc1 = if ($Alive) {
         "[사용 불가] 이미 3D 화면이 열려 있습니다. 씬 변경은 [3]번을 이용하세요."
     } else {
-        "기본 샘플 씬(default_sandbox.scene.json)을 3D 창으로 엽니다."
+        "M4 캐릭터·차량 물리 샌드박스(m4_vehicle_sandbox.scene.json)를 3D 창으로 엽니다."
     }
 
     $Desc5 = if ($WorldIpcReady) {
@@ -984,10 +985,10 @@ function Get-MainMenuItems {
     }
 
     return @(
-        @{ Id = "E"; Key = "E"; Label = "3D 도킹 에디터 열기 (M3 PBR)"; Desc = "M3 PBR 쇼케이스 씬과 인스펙터/실시간 포스트프로세싱 패널을 에디터 창으로 엽니다."; Color = "Green"; Enabled = $true },
-        @{ Id = "1"; Key = "1"; Label = "3D 화면 열기"; Desc = $Desc1; Color = "White"; Enabled = (-not $Alive) },
+        @{ Id = "E"; Key = "E"; Label = "3D 도킹 에디터 열기 (M4 차량 샌드박스)"; Desc = "M4 차량·캐릭터 샌드박스와 실시간 튜닝/물리 디버그 인스펙터를 에디터 창으로 엽니다."; Color = "Green"; Enabled = $true },
+        @{ Id = "1"; Key = "1"; Label = "3D 게임 창 열기 (M4 차량 샌드박스)"; Desc = $Desc1; Color = "White"; Enabled = (-not $Alive) },
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = "바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 3D 창을 새로 엽니다."; Color = "White"; Enabled = $true },
-        @{ Id = "3"; Key = "3"; Label = "다른 씬 열기"; Desc = "M3 PBR 쇼케이스, 기본 샌드박스, 회전 큐브, 빈 월드 중 선택해 엽니다."; Color = "White"; Enabled = $true },
+        @{ Id = "3"; Key = "3"; Label = "다른 씬 열기"; Desc = "M4 차량 샌드박스, M3 PBR 쇼케이스, 기본 샌드박스, 빈 월드 중 선택해 엽니다."; Color = "White"; Enabled = $true },
         @{ Id = "4"; Key = "4"; Label = "창 없이 PNG 캡처"; Desc = "3D 창 없이 1280x720 화면을 그려 PNG 파일로 저장하고 바로 엽니다."; Color = "White"; Enabled = $true },
         @{ Id = "5"; Key = "5"; Label = "실시간 도형 추가"; Desc = $Desc5; Color = "Cyan"; Enabled = $WorldIpcReady },
         @{ Id = "6"; Key = "6"; Label = "자동 테스트 실행"; Desc = "에셋 쿠커/PBR 렌더링/에디터/월드/AI 제어 전체 자동 검증을 실행합니다."; Color = "White"; Enabled = $true },
@@ -998,8 +999,8 @@ function Get-MainMenuItems {
 
 if (-not [string]::IsNullOrWhiteSpace($Action)) {
     switch ($Action.ToLowerInvariant()) {
-        "sandbox" { Start-EngineWindow -SceneArg "sandbox"; exit 0 }
-        "build-run" { Start-EngineWindow -SceneArg "sandbox" -RebuildFirst; exit 0 }
+        "sandbox" { Start-EngineWindow -SceneArg "scenes/m4_vehicle_sandbox.scene.json"; exit 0 }
+        "build-run" { Start-EngineWindow -SceneArg "scenes/m4_vehicle_sandbox.scene.json" -RebuildFirst; exit 0 }
         "capture" { Invoke-HeadlessCapturePreview; exit $LASTEXITCODE }
         "spawn" { Invoke-LiveIpcSpawnDemo; exit $LASTEXITCODE }
         "test" { & (Get-TestsExe -Preset "windows-debug"); exit $LASTEXITCODE }
@@ -1042,16 +1043,16 @@ try {
 
         switch ($Choice) {
             "E" {
-                Start-EngineWindow -SceneArg "scenes/m3_pbr_showcase.scene.json" -EditorMode
+                Start-EngineWindow -SceneArg "scenes/m4_vehicle_sandbox.scene.json" -EditorMode
                 Clear-Host
             }
             "1" {
-                Start-EngineWindow -SceneArg "sandbox"
+                Start-EngineWindow -SceneArg "scenes/m4_vehicle_sandbox.scene.json"
                 Clear-Host
             }
             "2" {
                 Clear-Host
-                Start-EngineWindow -SceneArg "sandbox" -RebuildFirst
+                Start-EngineWindow -SceneArg "scenes/m4_vehicle_sandbox.scene.json" -RebuildFirst
                 Clear-Host
             }
             "3" {

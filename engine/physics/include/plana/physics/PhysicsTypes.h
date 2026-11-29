@@ -1,0 +1,119 @@
+#pragma once
+
+#include "plana/core/Math.h"
+#include "plana/core/Types.h"
+#include "plana/physics/SurfaceType.h"
+#include "plana/world/Entity.h"
+
+namespace plana::physics {
+
+enum class PhysicsLayer : u8 {
+    StaticWorld = 0,
+    DynamicProp = 1,
+    Character = 2,
+    VehicleChassis = 3,
+    TriggerSensor = 4,
+    Debris = 5,
+    Count = 6,
+};
+
+[[nodiscard]] constexpr u32 LayerBit(PhysicsLayer Layer) noexcept {
+    return 1u << static_cast<u8>(Layer);
+}
+
+inline constexpr u32 AllPhysicsLayersMask = 0xFFFFFFFFu;
+
+enum class BodyMotionKind : u8 {
+    Static = 0,
+    Kinematic = 1,
+    Dynamic = 2,
+};
+
+enum class ColliderShapeKind : u8 {
+    Box = 0,
+    Sphere = 1,
+    Capsule = 2,
+    Cylinder = 3,
+    ConvexHull = 4,
+    StaticTriangleMesh = 5,
+};
+
+struct RaycastQuery {
+    core::WorldPos64 Origin{};
+    core::Vec3 Direction{0.0f, -1.0f, 0.0f};
+    f64 MaxDistance = 1000.0;
+    u32 LayerMask = AllPhysicsLayersMask;
+    bool IgnoreTriggers = true;
+    world::EntityId IgnoreEntity1{};
+    world::EntityId IgnoreEntity2{};
+};
+
+struct RaycastHit {
+    bool Hit = false;
+    core::WorldPos64 Position{};
+    core::Vec3 Normal{0.0f, 1.0f, 0.0f};
+    f64 Distance = 0.0;
+    f64 Fraction = 1.0;
+    world::EntityId Entity{};
+    SurfaceType Surface = SurfaceType::Default;
+    PhysicsLayer Layer = PhysicsLayer::StaticWorld;
+    bool IsTrigger = false;
+};
+
+struct SphereSweepQuery {
+    core::WorldPos64 Start{};
+    core::WorldPos64 End{};
+    f32 Radius = 0.25f;
+    u32 LayerMask = AllPhysicsLayersMask;
+    bool IgnoreTriggers = true;
+    world::EntityId IgnoreEntity1{};
+    world::EntityId IgnoreEntity2{};
+};
+
+struct CapsuleSweepQuery {
+    core::WorldPos64 Start{};
+    core::WorldPos64 End{};
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    f32 HalfHeight = 0.55f;
+    f32 Radius = 0.35f;
+    u32 LayerMask = AllPhysicsLayersMask;
+    bool IgnoreTriggers = true;
+    world::EntityId IgnoreEntity1{};
+    world::EntityId IgnoreEntity2{};
+};
+
+struct SweepHit {
+    bool Hit = false;
+    core::WorldPos64 CentroidAtHit{};
+    core::WorldPos64 ContactPoint{};
+    core::Vec3 Normal{0.0f, 1.0f, 0.0f};
+    f64 Fraction = 1.0;
+    world::EntityId Entity{};
+    SurfaceType Surface = SurfaceType::Default;
+    PhysicsLayer Layer = PhysicsLayer::StaticWorld;
+};
+
+struct CollisionContactEvent {
+    world::EntityId EntityA{};
+    world::EntityId EntityB{};
+    core::WorldPos64 ContactPoint{};
+    core::Vec3 WorldNormal{0.0f, 1.0f, 0.0f};
+    f32 NormalImpulse = 0.0f;
+    f32 RelativeSpeed = 0.0f;
+    SurfaceType SurfaceA = SurfaceType::Default;
+    SurfaceType SurfaceB = SurfaceType::Default;
+    bool IsTriggerOverlap = false;
+};
+
+struct PhysicsWorldConfig {
+    core::Vec3 Gravity{0.0f, -9.81f, 0.0f};
+    u32 MaxBodies = 16384;
+    u32 MaxBodyPairs = 32768;
+    u32 MaxContactConstraints = 16384;
+    u32 TempAllocatorBytes = 16u * 1024u * 1024u;
+    u32 VelocitySteps = 10;
+    u32 PositionSteps = 2;
+    bool Deterministic = true;
+};
+
+}  // namespace plana::physics

@@ -14,6 +14,54 @@
 
 namespace plana::asset {
 
+class AssetManager;
+
+// RAII strong reference lease over an AssetManager handle. Automatically retains on copy,
+// releases on Reset()/destruction, and safely becomes a no-op if AssetManager shuts down first.
+template <typename HandleType>
+class AssetLease {
+public:
+    AssetLease() = default;
+    AssetLease(std::weak_ptr<AssetManager*> InManagerToken, HandleType InHandle) noexcept
+        : ManagerToken(std::move(InManagerToken)), Handle(InHandle) {}
+
+    ~AssetLease() noexcept { Reset(); }
+
+    AssetLease(AssetLease&& Other) noexcept
+        : ManagerToken(std::move(Other.ManagerToken)), Handle(Other.Handle) {
+        Other.Handle = HandleType{};
+    }
+
+    AssetLease& operator=(AssetLease&& Other) noexcept {
+        if (this != &Other) {
+            Reset();
+            ManagerToken = std::move(Other.ManagerToken);
+            Handle = Other.Handle;
+            Other.Handle = HandleType{};
+        }
+        return *this;
+    }
+
+    AssetLease(const AssetLease& Other);
+    AssetLease& operator=(const AssetLease& Other);
+
+    void Reset() noexcept;
+
+    [[nodiscard]] constexpr HandleType Get() const noexcept { return Handle; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept { return Handle.IsValid(); }
+    constexpr operator HandleType() const noexcept { return Handle; }
+
+private:
+    std::weak_ptr<AssetManager*> ManagerToken;
+    HandleType Handle{};
+};
+
+using MeshLease = AssetLease<MeshAssetHandle>;
+using TextureLease = AssetLease<TextureAssetHandle>;
+using MaterialLease = AssetLease<MaterialAssetHandle>;
+using SkeletonLease = AssetLease<SkeletonAssetHandle>;
+using AnimationLease = AssetLease<AnimationAssetHandle>;
+
 // CPU-only asynchronous runtime asset loader & reference-counted cache (plana::asset).
 // Depends solely on plana::core and plana::platform (zero RHI/Vulkan dependency) so GPU-less
 // Dedicated Servers and pure headless builds load collision/mesh/audio metadata identically.
@@ -75,6 +123,36 @@ public:
     [[nodiscard]] AssetLoadState GetMaterialState(MaterialAssetHandle Handle) const;
     [[nodiscard]] MaterialAssetPtr GetMaterial(MaterialAssetHandle Handle) const;
     [[nodiscard]] u32 GetMaterialRefCount(MaterialAssetHandle Handle) const;
+
+    // --- Skeleton Assets (M4 plana::anim) ---
+    [[nodiscard]] SkeletonAssetHandle RequestSkeletonAsync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] SkeletonAssetHandle LoadSkeletonSync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] SkeletonAssetHandle RegisterMemorySkeleton(std::string_view LogicalKey,
+                                                             SkeletonAssetData Data);
+    void RetainSkeleton(SkeletonAssetHandle Handle);
+    void ReleaseSkeleton(SkeletonAssetHandle Handle);
+    [[nodiscard]] AssetLoadState GetSkeletonState(SkeletonAssetHandle Handle) const;
+    [[nodiscard]] SkeletonAssetPtr GetSkeleton(SkeletonAssetHandle Handle) const;
+    [[nodiscard]] u32 GetSkeletonRefCount(SkeletonAssetHandle Handle) const;
+
+    // --- Animation Clip Assets (M4 plana::anim) ---
+    [[nodiscard]] AnimationAssetHandle RequestAnimationAsync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] AnimationAssetHandle LoadAnimationSync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] AnimationAssetHandle RegisterMemoryAnimation(std::string_view LogicalKey,
+                                                               AnimationAssetData Data);
+    void RetainAnimation(AnimationAssetHandle Handle);
+    void ReleaseAnimation(AnimationAssetHandle Handle);
+    [[nodiscard]] AssetLoadState GetAnimationState(AnimationAssetHandle Handle) const;
+    [[nodiscard]] AnimationAssetPtr GetAnimation(AnimationAssetHandle Handle) const;
+    [[nodiscard]] u32 GetAnimationRefCount(AnimationAssetHandle Handle) const;
+
+    // Wraps an already-retained handle (from Load*Sync / Request*Async / RegisterMemory*) into an
+    // RAII AssetLease without incrementing its reference count a second time.
+    [[nodiscard]] MeshLease AdoptLease(MeshAssetHandle Handle) noexcept;
+    [[nodiscard]] TextureLease AdoptLease(TextureAssetHandle Handle) noexcept;
+    [[nodiscard]] MaterialLease AdoptLease(MaterialAssetHandle Handle) noexcept;
+    [[nodiscard]] SkeletonLease AdoptLease(SkeletonAssetHandle Handle) noexcept;
+    [[nodiscard]] AnimationLease AdoptLease(AnimationAssetHandle Handle) noexcept;
 
     // Waits for all in-flight async asset read/parse jobs to finish (used in deterministic tests).
     void WaitAllPending();
