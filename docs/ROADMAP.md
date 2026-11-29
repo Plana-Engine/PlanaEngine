@@ -56,10 +56,10 @@ flowchart LR
 **목표**: PlanaEngine을 진정한 "AI-First 엔진"으로 만드는 핵심 제어 평면 완성
 
 - **핵심 산출물**
-  - `plana::world`: 데이터 지향 ECS (`Transform` 월드 좌표는 초기부터 `WorldPos64` 채택하여 M5 대규모 월드 전환 시 스키마 호환성 보장), 경량 리플렉션, `DebugDrawBuffer`, 결정적 Fixed-Timestep 시뮬레이션 루프
+  - `plana::world`: 인스턴스 소유(무싱글턴) 데이터 지향 ECS (`Transform` 월드 좌표는 초기부터 `WorldPos64` 채택하여 M5 대규모 월드 전환 시 스키마 호환성 보장), 경량 리플렉션, `DebugDrawBuffer`, 결정적 Fixed-Timestep 시뮬레이션 루프
   - 절차적 기본 도형(Box/Sphere/Plane) 렌더 컴포넌트 및 `plana::runtime` `RenderSync` 스냅샷(`RenderScene`) 추출 v1 (M3 에셋 로더 도입 전에도 렌더링·캡처 검증이 완결되도록 구성)
   - 선언적 텍스트 씬 포맷(`.scene.json`) 로더/세이버
-  - `plana::agent`: 로컬 IPC / JSON-RPC 서버 및 **MCP 서버 브리지**
+  - `plana::agent`: 로컬 IPC / JSON-RPC 서버(포트는 `RuntimeConfig`로 주입하여 다중 인스턴스 동시 진단 지원) 및 **MCP 서버 브리지**
     - 지원 명령: `world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot` (`perf.snapshot`은 엔진 내장 CPU 스테이지 타이머·GPU 타임스탬프 쿼리 기반으로 우선 제공하며 M3에서 Tracy 심층 프로파일링과 연동)
   - 핫리로드 v1 (씬 및 선언적 밸런스·파라미터 JSON 변경 감지 시 재컴파일·재시작 없이 런타임 즉시 반영)
 - **완료 조건 (Exit Criteria)**
@@ -72,6 +72,7 @@ flowchart LR
 
 - **핵심 산출물**
   - `plana::asset`: 비동기 런타임 에셋 로더(청크 단위 비동기 읽기 `ReadChunkAsync` 및 `.paudio` 공유 바이너리 헤더 확장 규약 포함) + 오프라인 `tools/cooker` (`plana::asset`의 바이너리 포맷 헤더/스키마를 직접 공유하는 glTF 2.0 임포터 및 Content-Addressed 바이너리 쿠커)
+  - `plana::rhi` 수명 관리 고도화: 비동기 에셋 스트리밍·언로드를 위한 Timeline Semaphore 기반 **지연 삭제 큐(Deferred Deletion)** 및 **Bindless 슬롯 지연 회수(Free-List)**
   - Bindless PBR 머티리얼(Albedo, Normal, Roughness/Metallic), IBL 환경광, Directional Shadow (CSM)
   - GPU-Driven Frustum Culling (Indirect Draw)
   - Tracy 프로파일러 연동 및 `plana::editor` 기본 뷰포트 + ImGui 인스펙터
@@ -85,7 +86,7 @@ flowchart LR
 **목표**: GTA 스타일 게임플레이의 핵심인 "걷고, 운전하고, 충돌하는" 물리 샌드박스 완성
 
 - **핵심 산출물**
-  - `plana::physics`: Jolt Physics 통합(`JPH::JobSystem` 어댑터로 `plana::core::JobSystem` 단일 스레드 풀 공유, `WorldPos64` 호환을 위한 `JPH_DOUBLE_PRECISION` 활성화 또는 섹터 원점 보정 규약 적용), 리지드바디/콜라이더, 레이캐스트, 물리 디버그 드로우
+  - `plana::physics`: Jolt Physics 통합(`JPH::JobSystem` 어댑터로 `plana::core::JobSystem` 단일 스레드 풀 공유, `WorldPos64` 및 M8 멀티플레이 전용 서버 일관성을 위해 **`JPH_DOUBLE_PRECISION`** 기본 채택), 리지드바디/콜라이더, 레이캐스트, 물리 디버그 드로우
   - 3인칭 캐릭터 컨트롤러 + 기본 스켈레탈 애니메이션(`plana::anim`)
   - 4륜 차량 물리(서스펜션, 휠 레이캐스트, 드리프트/브레이크 튜닝 — 캐릭터 이동 및 차량 핸들링 수치는 C++ 하드코딩 대신 선언적 JSON으로 외부화하여 주행 중 실시간 Live Tuning 및 Headless 배치 밸런싱 지원)
   - Headless 결정적 물리 회귀 테스트 (예: 특정 입력 시퀀스로 차량 주행 후 위치/속도 검증)
@@ -99,7 +100,7 @@ flowchart LR
 **목표**: 단일 레벨의 한계를 넘어 수 km² 규모의 심리스(Seamless) 오픈월드 기반 확보
 
 - **핵심 산출물**
-  - 대규모 월드 좌표 정밀도 검증(수십 km 영역 Camera-Relative Rendering / 물리 Origin Rebasing 무결성 검증)
+  - 대규모 월드 좌표 정밀도 검증(수십 km 영역 Camera-Relative Rendering 및 `JPH_DOUBLE_PRECISION` 물리 무결성 검증)
   - 월드 파티션(Grid Cell) 기반 비동기 스트리밍 로더 & 언로더
   - HLOD(Hierarchical LOD v1: 셀 단위 병합 프록시 메시 및 거리 전환, 필요 시 원거리 임포스터 확장)
   - 지형(Terrain) 및 도로 스플라인(Road Spline) 기반 도시 블록 생성 도구(AI 에이전트 제어 가능)
@@ -144,7 +145,7 @@ flowchart LR
 
 - **핵심 산출물**
   - `plana::runtime` 시뮬레이션 전용 서버 모드(렌더링·오디오 비활성 경량 Dedicated Server 구동)
-  - `plana::net`: 안정 `NetId` 매핑 및 리플렉션 `Replicated` 속성 기반 엔티티 상태 직렬화/복제
+  - `plana::net`: `INetTransport` 추상화(실제 UDP 소켓 + 단일 PC 디버깅·자동 테스트용 지연/손실 주입 인메모리 루프백), 안정 `NetId` 매핑 및 리플렉션 `Replicated` 속성 기반 엔티티 상태 직렬화/복제
   - `InputFrame` 스트림 전송, 서버 권위 시뮬레이션 + 클라이언트 예측(Client-Side Prediction) 및 스냅샷 보간(Snapshot Interpolation)
   - `plana::world` 월드 파티션(Grid Cell) 연동 관심 영역(AOI, Area of Interest) 선별 복제
   - 다중 Headless 클라이언트 ↔ 전용 서버 자동 통합/패킷 손실 시뮬레이션 테스트

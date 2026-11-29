@@ -139,7 +139,7 @@ flowchart TD
 ### 3.2 `plana::rhi` & `plana::render` (그래픽스)
 - **얇은 Vulkan 1.3 백엔드 (`plana::rhi`)**:
   - 과도한 멀티 백엔드 추상화를 피하고 **Vulkan 1.3 단일 백엔드**(Dynamic Rendering, Synchronization2, Bindless Descriptor Indexing, Buffer Device Address)에 집중합니다.
-  - 단, `plana::render` 등 상위 모듈로 `Vk*` 타입이 직접 새어나가지 않도록 얇은 핸들/인터페이스 경계만 유지하며, 멀티스레드 드로우 기록 확장 시 워커 스레드별 `CommandPool` 분리를 통해 무잠금(Lock-Free) 병렬 커맨드 기록을 지원합니다.
+  - 단, `plana::render` 등 상위 모듈로 `Vk*` 타입이 직접 새어나가지 않도록 얇은 핸들/인터페이스 경계만 유지하며, 멀티스레드 드로우 기록 확장 시 워커 스레드별 `CommandPool` 분리를 통해 무잠금(Lock-Free) 병렬 커맨드 기록을 지원합니다. 비동기 에셋 스트리밍·언로드(M3+)를 위해 GPU 리소스 및 Bindless 슬롯 해제는 Timeline Semaphore 완료 시점에 맞춘 **지연 삭제 큐(Deferred Deletion) + Free-List 회수**로 관리합니다.
   - **Headless Swapchain-less 모드**를 지원하여 Windows 로컬 GPU는 물론 Linux CI / Lavapipe 소프트웨어 래스터라이저에서도 자동 시각 회귀 테스트를 실행할 수 있게 합니다.
   - 셰이더는 **Slang (→ SPIR-V)**을 단일 표준으로 채택합니다. 모듈 시스템(`import`)과 내장 리플렉션 API로 선언적 머티리얼·Render Graph 자동화를 지원하며, 향후 콘솔이나 타 API(DXIL/Metal/WGSL) 지원이 필요해지더라도 셰이더 자산을 그대로 재활용할 수 있게 합니다.
 - **렌더러 (`plana::render`)**:
@@ -155,11 +155,11 @@ flowchart TD
   - **단일 원본 & 자동 수명 동기화**: 엔티티 생성·파괴 훅과 Headless 회귀 테스트로 ECS ↔ Physics/Render 리소스 누수 및 불일치를 차단합니다.
   - **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `Render Sync` 단계에서 `RenderScene`과 함께 추출합니다.
   - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
-- **대규모 좌표계 (Large World Coordinates)**: GTA급 맵에서 부동소수점 정밀도 저하(Jitter)를 막기 위해 월드 공간은 `double` 좌표로 저장하고, 렌더링·물리 직전에 카메라 기준 상대 좌표(Camera-Relative / Origin Rebasing) `float`로 변환합니다.
+- **대규모 좌표계 (Large World Coordinates)**: GTA급 맵에서 부동소수점 정밀도 저하(Jitter)를 막기 위해 월드 공간과 물리(`JPH_DOUBLE_PRECISION`)는 `double` 좌표(`WorldPos64`)로 유지하고, 렌더링·오디오 직전에만 카메라/리스너 기준 상대 좌표(Camera/Listener-Relative) `float`로 변환합니다.
 - **월드 파티션 & 스트리밍**: 공간을 2D/3D 그리드 셀(Cell) 단위로 분할하여 플레이어/카메라 이동에 따라 비동기 로드·언로드 및 HLOD(Hierarchical LOD) 전환을 수행합니다.
 
 ### 3.4 `plana::physics`, `plana::anim`, `plana::audio`, `plana::ai`
-- **물리 (`plana::physics`)**: 초기에는 검증된 고성능 멀티스레드 오픈소스 물리 엔진(예: **Jolt Physics**)을 `plana::physics` 인터페이스 뒤에 통합하되 스레드 과잉 생성(Oversubscription)을 막기 위해 `JPH::JobSystem`을 `plana::core::JobSystem` 어댑터로 단일화하고, 차량 서스펜션/타이어 모델 및 캐릭터 컨트롤러를 엔진 특화 계층으로 확장합니다.
+- **물리 (`plana::physics`)**: 초기에는 검증된 고성능 멀티스레드 오픈소스 물리 엔진(예: **Jolt Physics**)을 `plana::physics` 인터페이스 뒤에 통합하되 스레드 과잉 생성(Oversubscription)을 막기 위해 `JPH::JobSystem`을 `plana::core::JobSystem` 어댑터로 단일화합니다. `WorldPos64` 및 멀티플레이 전용 서버(전역 동시 시뮬레이션)와의 일관성을 위해 **`JPH_DOUBLE_PRECISION`**을 기본 채택하고, 차량 서스펜션/타이어 모델 및 캐릭터 컨트롤러를 엔진 특화 계층으로 확장합니다.
 - **애니메이션 (`plana::anim`)**: 스켈레탈 포즈 평가, 블렌드 트리, IK(Inverse Kinematics) 및 향후 AAA 캐릭터 이동 품질을 위한 Motion Matching 파이프라인을 데이터 지향적으로 구성합니다.
 - **오디오 (`plana::audio`)**:
   - **백엔드 & DSP 확장**: `miniaudio`(MIT-0)를 `.cpp` 내부로 PIMPL 격리해 플랫폼 I/O·리샘플링·`ma_node_graph` 믹싱 버스를 처리하며, 커스텀 DSP 노드 경계를 통해 추후 `Steam Audio`(Apache 2.0) 같은 고급 HRTF/어쿠스틱 플러그인을 선택 결합할 수 있게 합니다.
@@ -173,19 +173,21 @@ flowchart TD
   - **무중단 Live Tuning + 스냅샷 고속 재시작(Fast Restart)**: 일상 작업의 대부분을 차지하는 밸런스 수치·씬 배치·머티리얼(선언적 JSON)과 셰이더(Slang) 변경은 프로세스 재시작 없이 실시간 핫리로드로 즉시 반영하고, C++ 게임 로직 자체를 수정한 경우에는 불안정한 자체 DLL 언로더 대신 **수 초 내 Ninja 증분 빌드 + 직전 월드 스냅샷 자동 저장·복원(Fast Restart)**으로 플레이 현장을 즉시 이어갑니다(추후 필요 시 정적 링크 호환 오브젝트 패처 연동 가능).
 - **런타임 조율 계층 (`plana::runtime`)**:
   - 모든 서브시스템의 초기화·프레임 루프·종료 순서를 소유하는 단일 Composition Root입니다.
+  - `Runtime`, `World`, `Physics`, `Net`, `Agent` 등 시뮬레이션·런타임 서브시스템은 **전역 싱글턴 없이 인스턴스 소유**를 원칙으로 하며(`Logger`, `Assert`, `volk`, 참조 카운팅된 `SDL_Init` 등 프로세스 전역 인프라는 예외), 네트워크/에이전트 포트와 로그 인스턴스 태그는 `RuntimeConfig`로 주입하여 단일 PC 내 단일·다중 프로세스 멀티플레이 디버깅을 지원합니다.
   - `CLI`, `Editor`, `Agent`, 게임 클라이언트, 멀티플레이 전용 서버(Dedicated Server)가 모두 동일한 `Runtime`을 설정(`RuntimeConfig`: Headless / Window / Server / Client)만 바꿔 구동합니다.
   - Headless 시각 검증 시에는 오프스크린 Vulkan(또는 Lavapipe)을 활성화하고, 순수 전용 서버 구동 시에는 `RuntimeConfig`에서 렌더링·오디오 서브시스템 초기화를 생략(시뮬레이션 전용 모드)하여 GPU 드라이버 없는 경량 서버 환경에서도 실행되게 합니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)**:
-  - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다.
+  - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다. M8에서 실제 UDP 소켓과 단일 PC 디버깅·자동 테스트용 인메모리 가상 소켓(지연·패킷 손실 주입)을 동일한 `INetTransport` 인터페이스로 분리합니다.
   - **초기부터 지키는 3대 멀티플레이 친화 규칙**:
     1. **입력 추상화 (`InputFrame`)**: 게임플레이는 OS 키보드/마우스 이벤트를 직접 읽지 않고 틱(Tick) 단위 입력 스냅샷(`InputFrame`)만 소비합니다. 싱글플레이, 리플레이, AI 에이전트 입력, 네트워크 클라이언트 입력이 모두 동일 파이프라인을 탑니다.
     2. **네트워크 ID & 복제 메타데이터**: 로컬 ECS `EntityId`와 네트워크 복제용 안정 `NetId`를 분리하고, `plana::core` 리플렉션에 `Replicated` 속성 확장을 대비합니다.
     3. **관심 영역(AOI, Area of Interest)**: `plana::world`의 월드 파티션(Grid Cell)과 결합해 플레이어 주변 셀의 엔티티 상태만 선별 복제합니다.
 
 ### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
-- **명령/쿼리 프로토콜**: `plana::runtime`에 연결되는 JSON-RPC 기반의 구조화된 명령 세트 (`world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`).
+- **명령/쿼리 프로토콜**: `plana::runtime`에 연결되는 JSON-RPC 기반의 구조화된 명령 세트 (`world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`). IPC 포트는 단일 고정값으로 하드코딩하지 않고 `RuntimeConfig`로 주입해 다중 인스턴스 동시 진단을 지원합니다.
 - **MCP 서버 어댑터**: 외부 AI 코딩 에이전트가 별도 해킹 없이 표준 MCP 도구로 PlanaEngine 인스턴스를 실행·조작·검사할 수 있게 합니다.
 - **오프라인 쿠커 분리 (`tools/cooker`)**: 무거운 에셋 임포터(`fastgltf`), 텍스처 압축기, 오디오 인코더(`libopus` → `.paudio`), 셰이더 컴파일러는 M3~M6에 걸쳐 오프라인 `tools/cooker`로 분리하되 바이너리 포맷 헤더·스키마만 `plana::asset`과 단일 정의로 공유하고, 런타임 `plana::asset`은 쿠킹된 바이너리의 비동기 스트리밍 로딩에만 집중합니다(M1~M2 단계 및 개발 빌드 핫리로드에서는 `plana::rhi::ShaderCompiler`가 런타임 Slang → SPIR-V 컴파일·리플렉션을 담당).
+- **배포 패키징 & 가상 파일시스템(VFS) 경계**: M2~M3부터 씬·튜닝 JSON·에셋 파일은 CWD나 소스 절대 경로에 의존하지 않고 실행 파일 기준 + 콘텐츠 논리 경로(`plana::platform`/`plana::asset` VFS)로만 접근하여 개발 시 디스크 폴더와 배포 시 `.pak` 아카이브를 투명하게 전환합니다. 최종 배포 빌드(`PLANA_SHIPPING`, M7+)에서는 `plana::agent`, `plana::editor`, `shader-slang` 런타임 컴파일러, `vulkan-validationlayers`를 컴파일 타임에 제외하고 쿠킹된 바이너리(`.spv`/에셋)만 포함합니다.
 - **시각 검증 파이프라인**: 지정된 테스트 씬을 Headless로 렌더링해 PNG(`lodepng`)/EXR로 저장하고, 기준 이미지(Golden Image)와의 RMSE/SSIM 차이를 계산해 CI에서 자동 판정합니다.
 
 ---
@@ -255,4 +257,5 @@ PlanaEngine/
 2. **엄격한 모듈 경계**: `engine/*` 모듈 간 순환 참조를 금지하며, CMake 타깃 의존성으로 컴파일 타임에 강제합니다.
 3. **빠른 증분 빌드**: 무거운 플랫폼/Vulkan 헤더는 구현 파일(`.cpp`) 내부로 격리하여 AI의 수정-빌드-테스트 루프를 수 초 이내로 유지합니다.
 4. **테스트 동반 원칙**: 새로운 RHI 기능이나 월드/물리 시스템을 추가할 때는 반드시 Headless로 실행 가능한 자동 테스트를 함께 작성합니다.
-5. **단일 설계 원본 유지**: 아키텍처 경계나 마일스톤 범위가 변경될 때는 별도 문서를 파편화하지 않고 `docs/ARCHITECTURE.md`와 `docs/ROADMAP.md`를 즉시 최신 상태로 갱신합니다.
+5. **인스턴스 소유(무싱글턴) 원칙**: `Runtime`, `World`, `Physics`, `Net`, `Agent` 등 시뮬레이션·런타임 서브시스템은 전역 싱글턴 없이 인스턴스 소유로 설계하여 단일 PC 다중 인스턴스 디버깅과 결정적 테스트를 보장합니다(프로세스 전역 인프라 `Logger`/`Assert`/`volk`/참조 카운팅 `SDL_Init`은 예외).
+6. **단일 설계 원본 유지**: 아키텍처 경계나 마일스톤 범위가 변경될 때는 별도 문서를 파편화하지 않고 `docs/ARCHITECTURE.md`와 `docs/ROADMAP.md`를 즉시 최신 상태로 갱신합니다.
