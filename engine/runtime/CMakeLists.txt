@@ -1,0 +1,15 @@
+add_library(plana_runtime STATIC
+    src/Runtime.cpp
+)
+add_library(plana::runtime ALIAS plana_runtime)
+
+target_include_directories(plana_runtime
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(plana_runtime
+    PUBLIC
+        plana::core
+        plana::platform
+)

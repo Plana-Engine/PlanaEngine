@@ -1,0 +1,21 @@
+# Default to LF line endings across platforms
+* text=auto eol=lf
+
+# Windows batch & PowerShell scripts
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.exr binary
+*.hdr binary
+*.ktx2 binary
+*.dds binary
+*.glb binary
+*.spv binary
+*.ttf binary
+*.otf binary
+*.wav binary
+*.ogg binary

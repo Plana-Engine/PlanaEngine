@@ -1,0 +1,126 @@
+#include <atomic>
+#include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
+#include <numeric>
+#include <thread>
+#include <vector>
+
+#include "plana/core/JobSystem.h"
+
+TEST_CASE("JobSystem basic Dispatch, ParallelFor, and zero-work edge cases", "[core][jobs]") {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(4);
+    REQUIRE(Jobs.IsInitialized());
+    REQUIRE(Jobs.GetWorkerCount() == 4);
+
+    auto EmptyHandle = Jobs.ParallelFor(0, 64, [](plana::u32) {});
+    REQUIRE(EmptyHandle.IsComplete());
+    Jobs.Wait(EmptyHandle);
+
+    constexpr plana::u32 ItemCount = 50'000;
+    std::vector<plana::u32> Output(ItemCount, 0);
+
+    auto Handle = Jobs.ParallelFor(ItemCount, 128,
+                                   [&Output](plana::u32 Index) { Output[Index] = Index * 2 + 1; });
+    Jobs.Wait(Handle);
+
+    for (plana::u32 Index = 0; Index < ItemCount; ++Index) {
+        if (Output[Index] != Index * 2 + 1) {
+            FAIL("Mismatch at index " << Index);
+        }
+    }
+
+    const nlohmann::json State = Jobs.Inspect();
+    REQUIRE(State["initialized"].get<bool>());
+    REQUIRE(State["in_flight_jobs"].get<plana::u64>() == 0);
+    REQUIRE(State["queued_jobs"].get<plana::u64>() == 0);
+    REQUIRE(State["total_dispatched"].get<plana::u64>() ==
+            State["total_completed"].get<plana::u64>());
+}
+
+TEST_CASE("JobSystem single-worker nested Dispatch & Wait does not deadlock", "[core][jobs]") {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(1);
+    REQUIRE(Jobs.GetWorkerCount() == 1);
+
+    std::atomic<plana::u32> LeafSum{0};
+
+    auto Root = Jobs.Dispatch([&]() {
+        auto Mid = Jobs.ParallelFor(32, 4, [&](plana::u32 Begin, plana::u32 End) {
+            for (plana::u32 Index = Begin; Index < End; ++Index) {
+                auto Leaf = Jobs.Dispatch(
+                    [&, Index]() { LeafSum.fetch_add(Index + 1, std::memory_order_relaxed); });
+                Jobs.Wait(Leaf);
+            }
+        });
+        Jobs.Wait(Mid);
+    });
+
+    Jobs.Wait(Root);
+    REQUIRE(LeafSum.load() == (32u * 33u) / 2u);
+}
+
+TEST_CASE("JobSystem multithreaded work-stealing and nested contention stress test",
+          "[core][jobs][stress]") {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(4);
+
+    constexpr plana::u32 ExternalProducers = 4;
+    constexpr plana::u32 IterationsPerProducer = 40;
+    constexpr plana::u32 ItemsPerBatch = 512;
+
+    std::atomic<plana::u64> GlobalAccumulator{0};
+    std::vector<std::thread> Producers;
+    Producers.reserve(ExternalProducers);
+
+    for (plana::u32 ProducerIndex = 0; ProducerIndex < ExternalProducers; ++ProducerIndex) {
+        Producers.emplace_back([&, ProducerIndex]() {
+            for (plana::u32 Iter = 0; Iter < IterationsPerProducer; ++Iter) {
+                auto BatchHandle =
+                    Jobs.ParallelFor(ItemsPerBatch, 16, [&](plana::u32 Begin, plana::u32 End) {
+                        plana::u64 LocalSum = 0;
+                        for (plana::u32 Idx = Begin; Idx < End; ++Idx) {
+                            if (((Idx + ProducerIndex + Iter) & 31u) == 0u) {
+                                volatile plana::u32 Spin = 0;
+                                for (plana::u32 Step = 0; Step < 200; ++Step) {
+                                    Spin = Spin + Step;
+                                }
+                                (void)Spin;
+                            }
+                            LocalSum += 1;
+                        }
+
+                        if (Begin == 0) {
+                            std::atomic<bool> ChildRan{false};
+                            auto Child = Jobs.Dispatch(
+                                [&]() { ChildRan.store(true, std::memory_order_release); });
+                            Jobs.Wait(Child);
+                            if (!ChildRan.load(std::memory_order_acquire)) {
+                                std::abort();
+                            }
+                        }
+
+                        GlobalAccumulator.fetch_add(LocalSum, std::memory_order_relaxed);
+                    });
+
+                Jobs.Wait(BatchHandle);
+            }
+        });
+    }
+
+    for (auto& ProducerThread : Producers) {
+        ProducerThread.join();
+    }
+
+    Jobs.WaitIdle();
+
+    const plana::u64 ExpectedTotal =
+        static_cast<plana::u64>(ExternalProducers) * IterationsPerProducer * ItemsPerBatch;
+    REQUIRE(GlobalAccumulator.load() == ExpectedTotal);
+
+    const auto Snapshot = Jobs.Inspect();
+    REQUIRE(Snapshot["in_flight_jobs"].get<plana::u64>() == 0);
+    REQUIRE(Snapshot["queued_jobs"].get<plana::u64>() == 0);
+    REQUIRE(Snapshot["total_dispatched"].get<plana::u64>() ==
+            Snapshot["total_completed"].get<plana::u64>());
+}

@@ -1,0 +1,21 @@
+add_library(plana_platform STATIC
+    src/Platform.cpp
+)
+add_library(plana::platform ALIAS plana_platform)
+
+target_include_directories(plana_platform
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(plana_platform
+    PUBLIC
+        plana::core
+)
+
+if(NOT PLANA_HEADLESS_ONLY)
+    target_link_libraries(plana_platform
+        PRIVATE
+            SDL3::SDL3
+    )
+endif()

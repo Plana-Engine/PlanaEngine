@@ -1,3 +1,13 @@
+# Build & package outputs
+/build/
+/out/
+/install/
+/vcpkg_installed/
+compile_commands.json
+.cache/
+.ninja_deps
+.ninja_log
+
 # OS
 .DS_Store
 Thumbs.db
@@ -5,8 +15,13 @@ Thumbs.db
 # Editors / IDEs
 .vscode/
 .idea/
+.vs/
 *.swp
 *.swo
+*.user
+*.suo
 
-# Logs
+# Logs & crash artifacts
 *.log
+*.dmp
+*.tracy

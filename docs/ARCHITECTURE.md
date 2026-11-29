@@ -1,7 +1,7 @@
 # PlanaEngine Architecture Design Document
 
 > **Vision**: GTA급 AAA 오픈월드 게임을 목표로 설계된 **AI-First 자체 개발 게임 엔진**  
-> **Core Stack**: C++20/23 · Windows-First · Vulkan 1.3 단일 백엔드 (얇은 RHI 경계 + Slang/HLSL 셰이더)
+> **Core Stack**: C++20/23 · Windows-First · Vulkan 1.3 단일 백엔드 (얇은 RHI 경계 + Slang 셰이더)
 
 ---
 
@@ -76,8 +76,10 @@ flowchart TD
     CLI --> Runtime
     CLI --> Agent
     Editor --> Runtime
+    Editor --> Render
     Editor --> Agent
     Agent --> Runtime
+    Cooker --> Asset
     Cooker --> Core
 
     Runtime --> Game
@@ -93,9 +95,11 @@ flowchart TD
     Game --> World
     Game --> AI
     Game --> Physics
+    Game --> Platform
     AI --> World
     AI --> Physics
     Net --> World
+    Net --> Platform
     Net --> Core
 
     Render --> RHI
@@ -132,7 +136,7 @@ flowchart TD
   - 과도한 멀티 백엔드 추상화를 피하고 **Vulkan 1.3 단일 백엔드**(Dynamic Rendering, Synchronization2, Bindless Descriptor Indexing, Buffer Device Address)에 집중합니다.
   - 단, `plana::render` 등 상위 모듈로 `Vk*` 타입이 직접 새어나가지 않도록 얇은 핸들/인터페이스 경계만 유지합니다.
   - **Headless Swapchain-less 모드**를 지원하여 Windows 로컬 GPU는 물론 Linux CI / Lavapipe 소프트웨어 래스터라이저에서도 자동 시각 회귀 테스트를 실행할 수 있게 합니다.
-  - 셰이더는 **Slang** 또는 **HLSL(DXC → SPIR-V)**을 사용하여, 향후 콘솔이나 타 API 지원이 필요해지더라도 셰이더 자산을 그대로 재활용할 수 있게 합니다.
+  - 셰이더는 **Slang (→ SPIR-V)**을 단일 표준으로 채택합니다. 모듈 시스템(`import`)과 내장 리플렉션 API로 선언적 머티리얼·Render Graph 자동화를 지원하며, 향후 콘솔이나 타 API(DXIL/Metal/WGSL) 지원이 필요해지더라도 셰이더 자산을 그대로 재활용할 수 있게 합니다.
 - **렌더러 (`plana::render`)**:
   - **Render Extraction 격리**: `plana::render`는 `plana::world`를 직접 참조하지 않습니다. `plana::runtime`의 `Render Sync` 단계가 이번 프레임에 그릴 읽기 전용 스냅샷(`RenderScene` / `RenderProxy`)만 추출해 전달함으로써, 향후 시뮬레이션과 렌더링의 멀티스레드 파이프라이닝(Frame N+1 시뮬레이션 ↔ Frame N 렌더링 병렬 실행) 시 데이터 레이스를 원천 차단합니다.
   - **Render Graph (Frame Graph)**: 패스 간 리소스 의존성과 배리어(Barrier), 임시 렌더 타깃 에일리어싱을 자동 관리합니다.
@@ -144,6 +148,7 @@ flowchart TD
   - **서브시스템 내부 허용 영역**: Render Graph, 물리 씬 내부, 오디오 믹서, 에셋 캐시, 미션 상태 머신 등 본질적으로 트리·그래프·전역 서비스인 영역은 각 도메인에 가장 자연스러운 자료구조를 사용합니다.
   - **명시적 업데이트 파이프라인**: 암묵적 자동 스케줄링 대신 `Input → PrePhysics → Physics → Transform Sync → PostPhysics → Anim → Render Sync → Render` 순서의 명시적 단계를 두고, 병목 단계 내부에서 잡 시스템으로 병렬화합니다.
   - **단일 원본 & 자동 수명 동기화**: 엔티티 생성·파괴 훅과 Headless 회귀 테스트로 ECS ↔ Physics/Render 리소스 누수 및 불일치를 차단합니다.
+  - **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `Render Sync` 단계에서 `RenderScene`과 함께 추출합니다.
   - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
 - **대규모 좌표계 (Large World Coordinates)**: GTA급 맵에서 부동소수점 정밀도 저하(Jitter)를 막기 위해 월드 공간은 `double` 좌표로 저장하고, 렌더링·물리 직전에 카메라 기준 상대 좌표(Camera-Relative / Origin Rebasing) `float`로 변환합니다.
 - **월드 파티션 & 스트리밍**: 공간을 2D/3D 그리드 셀(Cell) 단위로 분할하여 플레이어/카메라 이동에 따라 비동기 로드·언로드 및 HLOD(Hierarchical LOD) 전환을 수행합니다.
@@ -157,6 +162,7 @@ flowchart TD
 - **런타임 조율 계층 (`plana::runtime`)**:
   - 모든 서브시스템의 초기화·프레임 루프·종료 순서를 소유하는 단일 Composition Root입니다.
   - `CLI`, `Editor`, `Agent`, 게임 클라이언트, 멀티플레이 전용 서버(Dedicated Server)가 모두 동일한 `Runtime`을 설정(`RuntimeConfig`: Headless / Window / Server / Client)만 바꿔 구동합니다.
+  - Headless 시각 검증 시에는 오프스크린 Vulkan(또는 Lavapipe)을 활성화하고, 순수 전용 서버 구동 시에는 `RuntimeConfig`에서 렌더링·오디오 서브시스템 초기화를 생략(시뮬레이션 전용 모드)하여 GPU 드라이버 없는 경량 서버 환경에서도 실행되게 합니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)**:
   - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다.
   - **초기부터 지키는 3대 멀티플레이 친화 규칙**:
@@ -167,7 +173,7 @@ flowchart TD
 ### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
 - **명령/쿼리 프로토콜**: `plana::runtime`에 연결되는 JSON-RPC 기반의 구조화된 명령 세트 (`world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`).
 - **MCP 서버 어댑터**: 외부 AI 코딩 에이전트가 별도 해킹 없이 표준 MCP 도구로 PlanaEngine 인스턴스를 실행·조작·검사할 수 있게 합니다.
-- **오프라인 쿠커 분리 (`tools/cooker`)**: 무거운 에셋 임포터(`fastgltf`), 텍스처 압축기, 셰이더 컴파일러는 오프라인 `tools/cooker`로 분리하고, 런타임 `plana::asset`은 쿠킹된 바이너리의 비동기 스트리밍 로딩에만 집중합니다.
+- **오프라인 쿠커 분리 (`tools/cooker`)**: 무거운 에셋 임포터(`fastgltf`), 텍스처 압축기, 셰이더 컴파일러는 오프라인 `tools/cooker`로 분리하되 바이너리 포맷 헤더·스키마만 `plana::asset`과 단일 정의로 공유하고, 런타임 `plana::asset`은 쿠킹된 바이너리의 비동기 스트리밍 로딩에만 집중합니다.
 - **시각 검증 파이프라인**: 지정된 테스트 씬을 Headless로 렌더링해 PNG/EXR로 저장하고, 기준 이미지(Golden Image)와의 RMSE/SSIM 차이를 계산해 CI에서 자동 판정합니다.
 
 ---
@@ -176,12 +182,12 @@ flowchart TD
 
 | 영역 | 선택 | 선정 이유 |
 | --- | --- | --- |
-| **언어** | C++20 / C++23 | AAA 업계 표준, 메모리/SIMD/GPU 제어력 최강 |
+| **언어** | C++20 베이스라인 (선택적 C++23) | AAA 업계 표준, 크로스플랫폼 컴파일러 호환성 및 메모리/SIMD/GPU 제어력 확보 |
 | **컴파일러 (1차)** | MSVC (Visual Studio 2022+) / Clang-CL | Windows 네이티브 디버깅 및 빠른 진단 메시지 |
 | **빌드 시스템** | CMake + Ninja + CMakePresets | CLI/CI/에이전트 친화적, 초고속 증분 빌드 |
 | **의존성 관리** | vcpkg (Manifest Mode, 특수 커스텀 시 `third_party/` 예외 허용) | 대형 오픈소스 바이너리 캐싱 + 재현 가능한 빌드 환경 |
 | **플랫폼 & 입력** | SDL3 (얇은 `plana::platform` 래퍼, `vcpkg` `window` feature 분리) | Windows/Linux/게임패드 지원 + `PLANA_HEADLESS_ONLY` 빌드 시 SDL3/GUI 의존성 완전 제거 |
-| **그래픽스 API** | Vulkan 1.3 (단일 백엔드) + VMA + Slang/HLSL(SPIR-V) | 멀티 백엔드 복잡도 제거 + Headless CI(Lavapipe) 및 크로스플랫폼 유리 |
+| **그래픽스 API** | Vulkan 1.3 (단일 백엔드) + VMA + Slang (SPIR-V) | 멀티 백엔드 복잡도 제거 + Slang 모듈·리플렉션 + Headless CI(Lavapipe) 유리 |
 | **수학 / 물리 / JSON** | GLM + Jolt Physics + nlohmann/json (또는 yyjson) | 검증된 고성능 오픈소스 활용으로 핵심 차별화 영역에 집중 |
 | **게임플레이 스크립팅** | C++ 네이티브 (+ 추후 핫리로드), M6 시점 Luau 등 검토 | 초기 복잡도 최소화 및 AI 코드 생성 일관성 확보 |
 | **테스트** | Catch2 | 간결한 문법, 유닛/통합/렌더 회귀 테스트 자동화 |
@@ -194,7 +200,8 @@ flowchart TD
 
 ```text
 PlanaEngine/
-├── docs/                  # 아키텍처, 로드맵, ADR(Architecture Decision Records)
+├── cmake/                 # CMake 스타일 검증 및 빌드 헬퍼 모듈
+├── docs/                  # 아키텍처 설계서(ARCHITECTURE.md) 및 로드맵(ROADMAP.md)
 ├── engine/                # 엔진 코어 라이브러리 (엄격한 단방향 의존성)
 │   ├── core/              # plana::core
 │   ├── platform/          # plana::platform
@@ -220,7 +227,8 @@ PlanaEngine/
 ├── third_party/           # 커스텀 패치가 필요한 예외적 외부 라이브러리
 ├── CMakeLists.txt
 ├── CMakePresets.json
-├── vcpkg.json             # vcpkg 매니페스트 (외부 의존성 버전 고정)
+├── vcpkg.json             # vcpkg 매니페스트 (외부 의존성 선언 및 feature 분리)
+├── vcpkg-configuration.json # vcpkg 레지스트리 baseline 고정
 └── AGENTS.md              # AI 에이전트용 빌드/테스트/아키텍처 규칙
 ```
 
@@ -228,8 +236,8 @@ PlanaEngine/
 
 ## 6. AI 에이전트 협업을 위한 엔지니어링 가드레일
 
-1. **네이밍 규칙 (Prefix 금지)**: 클래스·구조체·함수에는 `Plana` 또는 `plana_` prefix를 붙이지 않습니다. 대신 C++ 네임스페이스(`plana::core::JobSystem`, `plana::rhi::Device`)와 CMake 네임스페이스 타깃(`plana::core`, `plana::rhi`)을 1:1로 사용합니다.
+1. **네이밍 규칙**: C++ 네임스페이스(`plana::core::JobSystem`, `plana::rhi::Device`)와 CMake 네임스페이스 타깃(`plana::core`, `plana::rhi`)을 1:1로 매칭하며, 심볼은 간결한 통합 `PascalCase`를 사용합니다.
 2. **엄격한 모듈 경계**: `engine/*` 모듈 간 순환 참조를 금지하며, CMake 타깃 의존성으로 컴파일 타임에 강제합니다.
 3. **빠른 증분 빌드**: 무거운 플랫폼/Vulkan 헤더는 구현 파일(`.cpp`) 내부로 격리하여 AI의 수정-빌드-테스트 루프를 수 초 이내로 유지합니다.
 4. **테스트 동반 원칙**: 새로운 RHI 기능이나 월드/물리 시스템을 추가할 때는 반드시 Headless로 실행 가능한 자동 테스트를 함께 작성합니다.
-5. **ADR(Architecture Decision Record) 기록**: 주요 기술 결정(예: ECS 구조, 물리 엔진 선택, 씬 포맷)은 `docs/adr/`에 짧게 남겨 향후 에이전트 세션이 맥락을 잃지 않도록 합니다.
+5. **단일 설계 원본 유지**: 아키텍처 경계나 마일스톤 범위가 변경될 때는 별도 문서를 파편화하지 않고 `docs/ARCHITECTURE.md`와 `docs/ROADMAP.md`를 즉시 최신 상태로 갱신합니다.

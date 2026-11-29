@@ -1,0 +1,27 @@
+add_library(plana_cli_lib STATIC
+    src/CliApp.cpp
+)
+add_library(plana::cli_lib ALIAS plana_cli_lib)
+
+target_include_directories(plana_cli_lib
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(plana_cli_lib
+    PUBLIC
+        plana::runtime
+)
+
+add_executable(plana_cli
+    src/Main.cpp
+)
+
+set_target_properties(plana_cli PROPERTIES
+    OUTPUT_NAME "plana"
+)
+
+target_link_libraries(plana_cli
+    PRIVATE
+        plana::cli_lib
+)

@@ -1,0 +1,19 @@
+{
+  "name": "plana-engine",
+  "version-semver": "0.1.0",
+  "description": "AI-First AAA open-world game engine (C++20/23, Vulkan 1.3)",
+  "license": "MIT",
+  "dependencies": [
+    "catch2",
+    "glm",
+    "nlohmann-json"
+  ],
+  "features": {
+    "window": {
+      "description": "Windowed platform and input backend via SDL3",
+      "dependencies": [
+        "sdl3"
+      ]
+    }
+  }
+}

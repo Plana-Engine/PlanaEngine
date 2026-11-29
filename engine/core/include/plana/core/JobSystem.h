@@ -1,0 +1,126 @@
+#pragma once
+
+#include <atomic>
+#include <concepts>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <nlohmann/json_fwd.hpp>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "plana/core/Types.h"
+
+namespace plana::core {
+
+struct JobCounter {
+    std::atomic<u32> Remaining{0};
+};
+
+class JobHandle {
+public:
+    JobHandle() noexcept = default;
+    explicit JobHandle(std::shared_ptr<JobCounter> InCounter) noexcept
+        : Counter(std::move(InCounter)) {}
+
+    [[nodiscard]] bool IsValid() const noexcept { return Counter != nullptr; }
+
+    [[nodiscard]] bool IsComplete() const noexcept {
+        return Counter == nullptr || Counter->Remaining.load(std::memory_order_acquire) == 0;
+    }
+
+    [[nodiscard]] u32 GetRemainingJobs() const noexcept {
+        return Counter == nullptr ? 0u : Counter->Remaining.load(std::memory_order_acquire);
+    }
+
+private:
+    friend class JobSystem;
+    std::shared_ptr<JobCounter> Counter;
+};
+
+// Mutex-protected Work-Stealing JobSystem v1.
+// Supports nested Dispatch/ParallelFor and help-while-waiting without deadlocks.
+class JobSystem {
+public:
+    JobSystem() = default;
+    ~JobSystem();
+
+    JobSystem(const JobSystem&) = delete;
+    JobSystem& operator=(const JobSystem&) = delete;
+
+    void Initialize(u32 RequestedWorkers = 0);
+    void Shutdown();
+
+    [[nodiscard]] bool IsInitialized() const noexcept {
+        return Initialized.load(std::memory_order_acquire);
+    }
+
+    [[nodiscard]] u32 GetWorkerCount() const noexcept { return WorkerCount; }
+
+    JobHandle Dispatch(std::function<void()> Job);
+    JobHandle DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex)> JobFn);
+
+    JobHandle ParallelForRange(u32 ItemCount, u32 GrainSize,
+                               std::function<void(u32 Begin, u32 End)> RangeFn);
+
+    template <typename Func>
+        requires std::invocable<Func, u32, u32>
+    JobHandle ParallelFor(u32 ItemCount, u32 GrainSize, Func&& RangeFn) {
+        return ParallelForRange(ItemCount, GrainSize,
+                                std::function<void(u32, u32)>(std::forward<Func>(RangeFn)));
+    }
+
+    template <typename Func>
+        requires(std::invocable<Func, u32> && !std::invocable<Func, u32, u32>)
+    JobHandle ParallelFor(u32 ItemCount, u32 GrainSize, Func&& ItemFn) {
+        auto SharedFn = std::make_shared<std::decay_t<Func>>(std::forward<Func>(ItemFn));
+        return ParallelForRange(ItemCount, GrainSize, [SharedFn](u32 Begin, u32 End) {
+            for (u32 Index = Begin; Index < End; ++Index) {
+                (*SharedFn)(Index);
+            }
+        });
+    }
+
+    void Wait(const JobHandle& Handle);
+    void WaitIdle();
+
+    [[nodiscard]] nlohmann::json Inspect() const;
+
+private:
+    struct JobItem {
+        std::function<void()> Task;
+        std::shared_ptr<JobCounter> Counter;
+    };
+
+    struct WorkerQueue {
+        mutable std::mutex Mutex;
+        std::deque<JobItem> Deque;
+    };
+
+    void WorkerLoop(u32 WorkerIndex);
+    bool TryExecuteOneJob(u32 CallerWorkerIndex);
+    bool TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob);
+    void ExecuteJob(JobItem& Job);
+
+    std::vector<std::unique_ptr<WorkerQueue>> Queues;
+    std::vector<std::thread> Workers;
+
+    mutable std::mutex WakeMutex;
+    std::condition_variable WakeCv;
+
+    std::atomic<bool> Initialized{false};
+    std::atomic<bool> Stopping{false};
+    std::atomic<u32> NextSubmitQueue{0};
+    std::atomic<u64> QueuedJobs{0};
+    std::atomic<u64> InFlightJobs{0};
+    std::atomic<u64> TotalDispatched{0};
+    std::atomic<u64> TotalCompleted{0};
+    std::atomic<u64> TotalStolen{0};
+
+    u32 WorkerCount = 0;
+};
+
+}  // namespace plana::core

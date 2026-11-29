@@ -1,0 +1,131 @@
+cmake_minimum_required(VERSION 3.25)
+
+# ------------------------------------------------------------------------------
+# Pre-project options & vcpkg toolchain/feature wiring
+# (Must precede project() so vcpkg manifest mode picks up features cleanly)
+# ------------------------------------------------------------------------------
+option(PLANA_HEADLESS_ONLY "Build without windowing/GUI dependencies (SDL3)" OFF)
+option(PLANA_BUILD_TESTS "Build PlanaEngine automated test suite" ON)
+option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
+option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
+
+if(NOT PLANA_HEADLESS_ONLY)
+    list(APPEND VCPKG_MANIFEST_FEATURES "window")
+    list(REMOVE_DUPLICATES VCPKG_MANIFEST_FEATURES)
+endif()
+
+if(NOT DEFINED CMAKE_TOOLCHAIN_FILE OR "${CMAKE_TOOLCHAIN_FILE}" STREQUAL "")
+    if(DEFINED ENV{VCPKG_ROOT} AND EXISTS "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
+        set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
+            CACHE FILEPATH "vcpkg CMake toolchain file")
+    elseif(DEFINED ENV{VCINSTALLDIR} AND EXISTS "$ENV{VCINSTALLDIR}/vcpkg/scripts/buildsystems/vcpkg.cmake")
+        file(TO_CMAKE_PATH "$ENV{VCINSTALLDIR}/vcpkg/scripts/buildsystems/vcpkg.cmake" _plana_vs_vcpkg)
+        set(CMAKE_TOOLCHAIN_FILE "${_plana_vs_vcpkg}"
+            CACHE FILEPATH "Visual Studio bundled vcpkg CMake toolchain file")
+        unset(_plana_vs_vcpkg)
+    endif()
+endif()
+
+project(PlanaEngine
+    VERSION 0.1.0
+    DESCRIPTION "AI-First AAA Open-World Game Engine"
+    LANGUAGES CXX
+)
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# ------------------------------------------------------------------------------
+# Automated Coding Style & Naming Enforcement (clang-tidy + clang-format)
+# ------------------------------------------------------------------------------
+set(_plana_llvm_hints "")
+if(DEFINED ENV{VCINSTALLDIR})
+    file(TO_CMAKE_PATH "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" _plana_vs_llvm)
+    list(APPEND _plana_llvm_hints "${_plana_vs_llvm}")
+    unset(_plana_vs_llvm)
+endif()
+
+find_program(PLANA_CLANG_FORMAT_EXE NAMES clang-format HINTS ${_plana_llvm_hints})
+find_program(PLANA_CLANG_TIDY_EXE NAMES clang-tidy HINTS ${_plana_llvm_hints})
+unset(_plana_llvm_hints)
+
+if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
+    if(MSVC)
+        set(CMAKE_CXX_CLANG_TIDY
+            "${PLANA_CLANG_TIDY_EXE};--quiet;--extra-arg=/EHsc;--extra-arg=/clang:-Wno-unused-command-line-argument")
+    else()
+        set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};--quiet")
+    endif()
+endif()
+
+# Unified output directories for fast binary & DLL co-location on Windows
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+
+# ------------------------------------------------------------------------------
+# Shared compiler settings interface target
+# ------------------------------------------------------------------------------
+add_library(plana_compiler_options INTERFACE)
+add_library(plana::compiler_options ALIAS plana_compiler_options)
+
+target_compile_features(plana_compiler_options INTERFACE cxx_std_20)
+
+target_compile_definitions(plana_compiler_options INTERFACE
+    GLM_FORCE_RADIANS
+    GLM_FORCE_DEPTH_ZERO_TO_ONE
+    $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN>
+    $<$<PLATFORM_ID:Windows>:NOMINMAX>
+    $<$<BOOL:${PLANA_HEADLESS_ONLY}>:PLANA_HEADLESS_ONLY=1>
+)
+
+if(MSVC)
+    target_compile_options(plana_compiler_options INTERFACE
+        /W4
+        /permissive-
+        /utf-8
+        /Zc:__cplusplus
+        $<$<CXX_COMPILER_ID:MSVC>:/Zc:preprocessor>
+        /EHsc
+        $<$<BOOL:${PLANA_WARNINGS_AS_ERRORS}>:/WX>
+    )
+else()
+    target_compile_options(plana_compiler_options INTERFACE
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wno-missing-field-initializers
+        $<$<BOOL:${PLANA_WARNINGS_AS_ERRORS}>:-Werror>
+    )
+endif()
+
+# ------------------------------------------------------------------------------
+# External Dependencies
+# ------------------------------------------------------------------------------
+find_package(glm CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+
+if(NOT PLANA_HEADLESS_ONLY)
+    find_package(SDL3 CONFIG REQUIRED)
+endif()
+
+# ------------------------------------------------------------------------------
+# Engine Modules (Strict one-way dependency DAG)
+# ------------------------------------------------------------------------------
+add_subdirectory(engine/core)
+add_subdirectory(engine/platform)
+add_subdirectory(engine/runtime)
+
+# ------------------------------------------------------------------------------
+# Tools
+# ------------------------------------------------------------------------------
+add_subdirectory(tools/cli)
+
+# ------------------------------------------------------------------------------
+# Automated Verification Suite
+# ------------------------------------------------------------------------------
+if(PLANA_BUILD_TESTS)
+    enable_testing()
+    find_package(Catch2 3 CONFIG REQUIRED)
+    add_subdirectory(tests)
+endif()
