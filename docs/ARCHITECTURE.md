@@ -48,7 +48,7 @@ flowchart TD
     end
 
     subgraph Host["Composition Root"]
-        Runtime["plana::runtime<br/>(Frame Loop / Render Sync / Lifecycle)"]
+        Runtime["plana::runtime<br/>(Frame Loop / Render·Audio Sync / Lifecycle)"]
     end
 
     subgraph Gameplay["Gameplay Framework, AI & Networking"]
@@ -112,8 +112,9 @@ flowchart TD
     Physics --> Core
     Anim --> World
     Anim --> Core
-    Audio --> World
+    Audio --> Asset
     Audio --> Platform
+    Audio --> Core
 
     World --> Core
     World --> Asset
@@ -150,16 +151,20 @@ flowchart TD
 - **실용적 하이브리드 ECS (Pragmatic Hybrid ECS)**:
   - **ECS 필수 영역**: 씬에 저장되거나, 월드 좌표를 가지거나, 동적으로 다수 생성·파괴되는 모든 게임 객체(NPC, 차량, 프롭, 조명 등)는 캐시 친화적 데이터 지향 ECS(Archetype 또는 Sparse-Set 기반)로 관리합니다.
   - **서브시스템 내부 허용 영역**: Render Graph, 물리 씬 내부, 오디오 믹서, 에셋 캐시, 미션 상태 머신 등 본질적으로 트리·그래프·전역 서비스인 영역은 각 도메인에 가장 자연스러운 자료구조를 사용합니다.
-  - **명시적 업데이트 파이프라인**: 암묵적 자동 스케줄링 대신 `Input → PrePhysics → Physics → Transform Sync → PostPhysics → Anim → Render Sync → Render` 순서의 명시적 단계를 두고, 병목 단계 내부에서 잡 시스템으로 병렬화합니다.
+  - **명시적 업데이트 파이프라인**: 암묵적 자동 스케줄링 대신 `Input → PrePhysics → Physics → Transform Sync → PostPhysics → Anim → Render Sync → Render` 순서의 명시적 단계를 두고(M6 오디오 통합 시 `Render/Audio Sync → Render & Audio`로 확장), 병목 단계 내부에서 잡 시스템으로 병렬화합니다.
   - **단일 원본 & 자동 수명 동기화**: 엔티티 생성·파괴 훅과 Headless 회귀 테스트로 ECS ↔ Physics/Render 리소스 누수 및 불일치를 차단합니다.
   - **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `Render Sync` 단계에서 `RenderScene`과 함께 추출합니다.
   - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
 - **대규모 좌표계 (Large World Coordinates)**: GTA급 맵에서 부동소수점 정밀도 저하(Jitter)를 막기 위해 월드 공간은 `double` 좌표로 저장하고, 렌더링·물리 직전에 카메라 기준 상대 좌표(Camera-Relative / Origin Rebasing) `float`로 변환합니다.
 - **월드 파티션 & 스트리밍**: 공간을 2D/3D 그리드 셀(Cell) 단위로 분할하여 플레이어/카메라 이동에 따라 비동기 로드·언로드 및 HLOD(Hierarchical LOD) 전환을 수행합니다.
 
-### 3.4 `plana::physics`, `plana::anim`, `plana::ai`
+### 3.4 `plana::physics`, `plana::anim`, `plana::audio`, `plana::ai`
 - **물리 (`plana::physics`)**: 초기에는 검증된 고성능 멀티스레드 오픈소스 물리 엔진(예: **Jolt Physics**)을 `plana::physics` 인터페이스 뒤에 통합하되 스레드 과잉 생성(Oversubscription)을 막기 위해 `JPH::JobSystem`을 `plana::core::JobSystem` 어댑터로 단일화하고, 차량 서스펜션/타이어 모델 및 캐릭터 컨트롤러를 엔진 특화 계층으로 확장합니다.
 - **애니메이션 (`plana::anim`)**: 스켈레탈 포즈 평가, 블렌드 트리, IK(Inverse Kinematics) 및 향후 AAA 캐릭터 이동 품질을 위한 Motion Matching 파이프라인을 데이터 지향적으로 구성합니다.
+- **오디오 (`plana::audio`)**:
+  - **백엔드 & DSP 확장**: `miniaudio`(MIT-0)를 `.cpp` 내부로 PIMPL 격리해 플랫폼 I/O·리샘플링·`ma_node_graph` 믹싱 버스를 처리하며, 커스텀 DSP 노드 경계를 통해 추후 `Steam Audio`(Apache 2.0) 같은 고급 HRTF/어쿠스틱 플러그인을 선택 결합할 수 있게 합니다.
+  - **Audio Extraction 격리 (`AudioSync`)**: `plana::render`와 동일하게 `plana::audio`는 `plana::world`·`plana::physics`를 직접 참조하지 않고, `plana::runtime`이 매 틱 `WorldPos64` → Listener-Relative `float32` 좌표·속도, 활성 이미터, 물리 충돌/슬립 파라미터, 시분할 차폐 레이캐스트 결과를 읽기 전용 스냅샷(`AudioFrame`)으로 추출해 전달합니다.
+  - **오픈월드 & Headless 검증**: 논리/물리 보이스 분리 가상화(가상 재생 커서 유지), 선언적 `.soundcue.json` Live Tuning(차량 다중 RPM 레이어·타이어 슬립 RTPC·충돌 쿨다운), Resident(`PCM16`/`ADPCM`) + Streaming(Raw `Opus` 패킷·`SeekTable`·Preload Head) 이중 로드, `PLANA_HEADLESS_ONLY`/CI용 Null Offline 결정적 믹싱 및 `Inspect()` JSON/PCM 이상 검출을 지원합니다.
 - **AI & 군중 (`plana::ai`)**: 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
 
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 분리 · 프레임 조율 · 멀티플레이)
@@ -180,7 +185,7 @@ flowchart TD
 ### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
 - **명령/쿼리 프로토콜**: `plana::runtime`에 연결되는 JSON-RPC 기반의 구조화된 명령 세트 (`world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`).
 - **MCP 서버 어댑터**: 외부 AI 코딩 에이전트가 별도 해킹 없이 표준 MCP 도구로 PlanaEngine 인스턴스를 실행·조작·검사할 수 있게 합니다.
-- **오프라인 쿠커 분리 (`tools/cooker`)**: 무거운 에셋 임포터(`fastgltf`), 텍스처 압축기, 셰이더 컴파일러는 M3부터 오프라인 `tools/cooker`로 분리하되 바이너리 포맷 헤더·스키마만 `plana::asset`과 단일 정의로 공유하고, 런타임 `plana::asset`은 쿠킹된 바이너리의 비동기 스트리밍 로딩에만 집중합니다(M1~M2 단계 및 개발 빌드 핫리로드에서는 `plana::rhi::ShaderCompiler`가 런타임 Slang → SPIR-V 컴파일·리플렉션을 담당).
+- **오프라인 쿠커 분리 (`tools/cooker`)**: 무거운 에셋 임포터(`fastgltf`), 텍스처 압축기, 오디오 인코더(`libopus` → `.paudio`), 셰이더 컴파일러는 M3~M6에 걸쳐 오프라인 `tools/cooker`로 분리하되 바이너리 포맷 헤더·스키마만 `plana::asset`과 단일 정의로 공유하고, 런타임 `plana::asset`은 쿠킹된 바이너리의 비동기 스트리밍 로딩에만 집중합니다(M1~M2 단계 및 개발 빌드 핫리로드에서는 `plana::rhi::ShaderCompiler`가 런타임 Slang → SPIR-V 컴파일·리플렉션을 담당).
 - **시각 검증 파이프라인**: 지정된 테스트 씬을 Headless로 렌더링해 PNG(`lodepng`)/EXR로 저장하고, 기준 이미지(Golden Image)와의 RMSE/SSIM 차이를 계산해 CI에서 자동 판정합니다.
 
 ---
@@ -196,7 +201,9 @@ flowchart TD
 | **플랫폼 & 입력** | SDL3 (`sdl3[vulkan]`, 얇은 `plana::platform` 래퍼, `vcpkg` `window` feature 분리) | Windows/Linux/게임패드/Vulkan Surface 지원 + `PLANA_HEADLESS_ONLY` 빌드 시 SDL3/GUI 의존성 완전 제거 |
 | **그래픽스 API** | Vulkan 1.3 (단일 백엔드) + Volk + VMA + Validation Layers + Slang (SPIR-V) + LodePNG | 전역 `VULKAN_SDK` 무의존 재현성 + 멀티 백엔드 복잡도 제거 + Slang 모듈·리플렉션 + Headless CI(Lavapipe) 시각 검증 |
 | **수학 / 물리 / JSON** | GLM + Jolt Physics + nlohmann/json | 검증된 고성능 오픈소스 활용으로 핵심 차별화 영역에 집중 |
+| **오디오 (`plana::audio`)** | miniaudio (MIT-0) + libopus (BSD) *(선택적 Steam Audio DSP 확장)* | `PLANA_HEADLESS_ONLY`/CI용 내장 Null Offline 결정적 믹싱, 제로 외부 의존성 정적 링크, 48kHz 고압축 스트리밍 및 커스텀 DSP 확장성 |
 | **게임플레이 로직** | C++20 네이티브 단일 언어(`STATIC` `IGameModule`) + 선언적 JSON Live Tuning + 스냅샷 Fast Restart | 스크립트 VM/바인딩 및 DLL ABI 복잡도 제거, ECS 인라인 성능·AI 단일 언어 디버깅 극대화 |
+| **에디터 UI (`plana::editor`)** | Dear ImGui (`vcpkg` `window`/`editor` feature 분리) | 경량 실시간 뷰포트·인스펙터 구성 및 `PLANA_HEADLESS_ONLY` 빌드 시 UI 의존성 완전 제거 |
 | **테스트** | Catch2 | 간결한 문법, 유닛/통합/렌더 회귀 테스트 자동화 |
 | **프로파일링** | Tracy Profiler | CPU/GPU 프레임 타임 실시간 및 Headless 캡처 |
 | **포매팅/린트** | `clang-format`, `clang-tidy` | AI 생성 코드의 일관성 및 품질 자동 강제 |

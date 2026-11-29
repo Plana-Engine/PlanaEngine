@@ -13,8 +13,9 @@ flowchart LR
     M2 --> M3["M3<br/>3D PBR &<br/>Asset Pipeline"]
     M3 --> M4["M4<br/>Physics &<br/>Vehicles"]
     M4 --> M5["M5<br/>Open-World<br/>Streaming"]
-    M5 --> M6["M6<br/>AAA Mini-City<br/>Vertical Slice"]
-    M6 --> M7["M7<br/>Multiplayer &<br/>Dedicated Server"]
+    M5 --> M6["M6<br/>Spatial Audio &<br/>Open-World Sound"]
+    M6 --> M7["M7<br/>AAA Mini-City<br/>Vertical Slice"]
+    M7 --> M8["M8<br/>Multiplayer &<br/>Dedicated Server"]
 ```
 
 ---
@@ -70,7 +71,7 @@ flowchart LR
 **목표**: 실사급 3D 에셋을 로드·렌더링할 수 있는 현대적 렌더 파이프라인 구축
 
 - **핵심 산출물**
-  - `plana::asset`: 비동기 런타임 에셋 로더 + 오프라인 `tools/cooker` (`plana::asset`의 바이너리 포맷 헤더/스키마를 직접 공유하는 glTF 2.0 임포터 및 Content-Addressed 바이너리 쿠커)
+  - `plana::asset`: 비동기 런타임 에셋 로더(청크 단위 비동기 읽기 `ReadChunkAsync` 및 `.paudio` 공유 바이너리 헤더 확장 규약 포함) + 오프라인 `tools/cooker` (`plana::asset`의 바이너리 포맷 헤더/스키마를 직접 공유하는 glTF 2.0 임포터 및 Content-Addressed 바이너리 쿠커)
   - Bindless PBR 머티리얼(Albedo, Normal, Roughness/Metallic), IBL 환경광, Directional Shadow (CSM)
   - GPU-Driven Frustum Culling (Indirect Draw)
   - Tracy 프로파일러 연동 및 `plana::editor` 기본 뷰포트 + ImGui 인스펙터
@@ -109,12 +110,26 @@ flowchart LR
 
 ---
 
-## M6: AAA Single-Player Vertical Slice ("Mini-City")
+## M6: Spatial Audio & Open-World Sound (`plana::audio`)
+**목표**: `miniaudio` + `Opus` 기반 3D 공간 음향, 보이스 가상화, 물리 연동 차량/충돌 사운드 및 Headless 결정적 오디오 검증 파이프라인 완성
+
+- **핵심 산출물**
+  - `plana::audio`: `miniaudio` 코어 백엔드(`.cpp` PIMPL 격리, `ma_node_graph` 커스텀 DSP 경계로 추후 `Steam Audio` 선택 확장 대비) 및 `AudioSync` → `AudioFrame` 읽기 전용 스냅샷 추출(Listener-Relative `float32` 좌표/도플러, `World`/`Physics` 비의존)
+  - 오디오 쿠커 & 스트리밍: `tools/cooker` `.paudio` 쿠킹(48kHz 통일, 3D Mono 다운믹스, `PCM16`/`ADPCM` Resident + Raw `Opus` 패킷·`SeekTable`·`PreSkip`/`PreRoll`·Preload Head 0ms 스트리밍)
+  - 오픈월드 사운드 시스템: 논리/물리 보이스 분리 가상화(가상 재생 커서 유지), 선언적 `.soundcue.json` Live Tuning(차량 다중 RPM 레이어·타이어 슬립 RTPC·충돌 임펄스/쿨다운), 시분할 물리 레이캐스트 차폐(Occlusion LPF) 및 Reverb Zone
+  - Headless/CI 자동 검증: `miniaudio` Null 백엔드 고정 타임스텝 오프라인 펌핑(`StepOffline`), `Inspect()` JSON 상태 검증 및 오프라인 PCM 신호 이상(NaN/클리핑/좌우 패닝 방향) 회귀 테스트
+- **완료 조건 (Exit Criteria)**
+  - 사운드 카드 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 오프라인 결정적 오디오 회귀 테스트(Opus Seek/Loop 무결성, 300보이스→64물리 가상화, 차량 RPM/충돌/벽 차폐 `Inspect()` 수치) 통과
+  - M4/M5 테스트 월드 주행 시 엔진·타이어·충돌·환경음이 스트리밍 underrun 및 클리핑 없이 60 FPS 유지
+
+---
+
+## M7: AAA Single-Player Vertical Slice ("Mini-City")
 **목표**: GTA급 오픈월드 싱글플레이의 핵심 루프를 집약한 소규모 도시 버티컬 슬라이스 완성
 
 - **핵심 산출물**
   - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자 군중(Crowd) 시뮬레이션
-  - `plana::audio`: 3D 공간 음향 (엔진 사운드, 충돌, 도시 환경음)
+  - 도시 사운드스케이프 통합: M6 `plana::audio` 위에 교통/군중 음원, 낮/밤·날씨 연동 멀티레이어 도시 환경음 및 구역별 Reverb Zone 배치
   - 동적 시간대(Day/Night Cycle), 대기 산란, 날씨 기초
   - `plana::gameplay` 공통 프레임워크(`IGameModule` 정적 분리 + 선언적 JSON 이벤트/미션 Live Tuning + 월드 스냅샷 보존 고속 재시작) 및 개별 게임 타깃(`samples/mini_city`) 구축 + AI 에이전트 자동 생성·플레이테스트 워크플로
   - 자동화 장시간 부하 테스트(Soak Test) 및 16.6ms(60 FPS) 프레임 예산 대시보드
@@ -124,8 +139,8 @@ flowchart LR
 
 ---
 
-## M7: Multiplayer & Dedicated Server (`plana::net`)
-**목표**: M0~M6 동안 유지해 온 멀티플레이 친화 기반(`InputFrame`, `NetId`, Grid Cell) 위에 서버 권위 멀티플레이 계층 완성
+## M8: Multiplayer & Dedicated Server (`plana::net`)
+**목표**: M0~M7 동안 유지해 온 멀티플레이 친화 기반(`InputFrame`, `NetId`, Grid Cell) 위에 서버 권위 멀티플레이 계층 완성
 
 - **핵심 산출물**
   - `plana::runtime` 시뮬레이션 전용 서버 모드(렌더링·오디오 비활성 경량 Dedicated Server 구동)
