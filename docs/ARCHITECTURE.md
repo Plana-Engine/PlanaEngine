@@ -18,8 +18,8 @@
    - 모든 엔티티와 에셋은 안정적인 ID(UUID/Content Hash)를 가지며, 런타임 성능을 위한 바이너리 포맷은 **Asset Cooker**가 결정적으로 생성하는 캐시로 분리합니다.
 
 2. **Headless-First & 결정적 시뮬레이션 (Headless & Deterministic)**
-   - 엔진의 모든 코어 기능(ECS, 물리, AI, 오프스크린 렌더링)은 **창(Window)이나 GUI 없이 Headless 모드**로 실행할 수 있어야 합니다.
-   - 고정 타임스텝(Fixed Timestep), 명시적 난수 시드(Seed), 프레임 단위 스텝 실행(`step N frames`)을 지원하여 AI 에이전트가 버그를 100% 재현하고 자동 검증할 수 있게 합니다.
+   - 엔진의 모든 코어 기능(ECS, 물리, AI, 네트워크, 오프스크린 렌더링)은 **창(Window)이나 GUI 없이 Headless 모드**로 실행할 수 있어야 하며, 이 구조가 곧 **멀티플레이 전용 서버(Dedicated Server)**의 기반이 됩니다.
+   - 고정 타임스텝(Fixed Timestep), 명시적 난수 시드(Seed), 프레임 단위 스텝 실행(`step N frames`), 엔티티 ID 순 커밋을 통해 **동일 플랫폼·동일 빌드 내 결정성**을 보장하여 AI 에이전트가 버그를 100% 재현하고 자동 검증할 수 있게 합니다.
 
 3. **네이티브 에이전트 제어 평면 (Native Agent Control Plane)**
    - 엔진 내부에 **CLI / 로컬 IPC / MCP(Model Context Protocol) 서버 브리지**를 일급 모듈(`plana::agent`)로 내장합니다.
@@ -38,27 +38,33 @@
 
 ```mermaid
 flowchart TD
-    subgraph Tooling["Tooling & AI Control Plane"]
-        CLI["plana::cli<br/>(Headless Runner / Cooker)"]
+    subgraph Tooling["Applications & AI Control Plane"]
+        CLI["plana::cli<br/>(Headless Runner / Dedicated Server / Test)"]
         Agent["plana::agent<br/>(MCP Server / Live IPC)"]
         Editor["plana::editor<br/>(Viewport / Inspector)"]
+        Cooker["tools/cooker<br/>(Offline Asset & Shader Cooker)"]
     end
 
-    subgraph Gameplay["Gameplay & AI"]
-        Game["plana::gameplay<br/>(Scripting / Missions / Rules)"]
+    subgraph Host["Composition Root"]
+        Runtime["plana::runtime<br/>(Frame Loop / Render Sync / Lifecycle)"]
+    end
+
+    subgraph Gameplay["Gameplay, AI & Networking"]
+        Game["plana::gameplay<br/>(Missions / Rules / InputFrame)"]
         AI["plana::ai<br/>(NavMesh / Crowds / Traffic / Utility AI)"]
+        Net["plana::net<br/>(Replication / Prediction / AOI)"]
     end
 
     subgraph Subsystems["Engine Subsystems"]
-        Render["plana::render<br/>(Render Graph / GPU-Driven / PBR / Lighting)"]
+        Render["plana::render<br/>(Render Graph / GPU-Driven / PBR / RenderScene)"]
         Physics["plana::physics<br/>(RigidBody / Vehicles / Character / Ragdoll)"]
         Anim["plana::anim<br/>(Skeletal / Blend / Motion Matching)"]
         Audio["plana::audio<br/>(Spatial Audio / Mixing)"]
     end
 
-    subgraph Data["World Data & Assets"]
+    subgraph Data["World Data & Runtime Assets"]
         World["plana::world<br/>(ECS / World Partition / Streaming / HLOD)"]
-        Asset["plana::asset<br/>(Async I/O / Cooker / Hot-Reload)"]
+        Asset["plana::asset<br/>(Async Runtime Loader / Hot-Reload)"]
     end
 
     subgraph HAL["Hardware Abstraction & Foundation"]
@@ -67,21 +73,31 @@ flowchart TD
         Core["plana::core<br/>(Memory / Job System / Math / Reflection / Log)"]
     end
 
-    CLI --> World
-    CLI --> Render
+    CLI --> Runtime
     CLI --> Agent
-    Agent --> World
-    Agent --> Render
-    Editor --> World
-    Editor --> Render
+    Editor --> Runtime
+    Editor --> Agent
+    Agent --> Runtime
+    Cooker --> Core
+
+    Runtime --> Game
+    Runtime --> AI
+    Runtime --> Net
+    Runtime --> Render
+    Runtime --> Physics
+    Runtime --> Anim
+    Runtime --> Audio
+    Runtime --> World
+    Runtime --> Platform
 
     Game --> World
     Game --> AI
     Game --> Physics
     AI --> World
     AI --> Physics
+    Net --> World
+    Net --> Core
 
-    Render --> World
     Render --> RHI
     Render --> Asset
     Physics --> World
@@ -118,6 +134,7 @@ flowchart TD
   - **Headless Swapchain-less 모드**를 지원하여 Windows 로컬 GPU는 물론 Linux CI / Lavapipe 소프트웨어 래스터라이저에서도 자동 시각 회귀 테스트를 실행할 수 있게 합니다.
   - 셰이더는 **Slang** 또는 **HLSL(DXC → SPIR-V)**을 사용하여, 향후 콘솔이나 타 API 지원이 필요해지더라도 셰이더 자산을 그대로 재활용할 수 있게 합니다.
 - **렌더러 (`plana::render`)**:
+  - **Render Extraction 격리**: `plana::render`는 `plana::world`를 직접 참조하지 않습니다. `plana::runtime`의 `Render Sync` 단계가 이번 프레임에 그릴 읽기 전용 스냅샷(`RenderScene` / `RenderProxy`)만 추출해 전달함으로써, 향후 시뮬레이션과 렌더링의 멀티스레드 파이프라이닝(Frame N+1 시뮬레이션 ↔ Frame N 렌더링 병렬 실행) 시 데이터 레이스를 원천 차단합니다.
   - **Render Graph (Frame Graph)**: 패스 간 리소스 의존성과 배리어(Barrier), 임시 렌더 타깃 에일리어싱을 자동 관리합니다.
   - **장기 목표 (AAA 오픈월드)**: Bindless PBR → GPU-Driven Indirect Culling → Visibility Buffer / Deferred Lighting → Cascaded/Virtual Shadow Maps → Volumetric Fog & Atmosphere.
 
@@ -136,9 +153,21 @@ flowchart TD
 - **애니메이션 (`plana::anim`)**: 스켈레탈 포즈 평가, 블렌드 트리, IK(Inverse Kinematics) 및 향후 AAA 캐릭터 이동 품질을 위한 Motion Matching 파이프라인을 데이터 지향적으로 구성합니다.
 - **AI & 군중 (`plana::ai`)**: 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
 
-### 3.5 `plana::agent` & `plana::cli` (AI-First 제어 계층)
-- **명령/쿼리 프로토콜**: JSON-RPC 기반의 구조화된 명령 세트 (`world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`).
+### 3.5 `plana::runtime` & `plana::net` (프레임 조율 & 멀티플레이 대비)
+- **런타임 조율 계층 (`plana::runtime`)**:
+  - 모든 서브시스템의 초기화·프레임 루프·종료 순서를 소유하는 단일 Composition Root입니다.
+  - `CLI`, `Editor`, `Agent`, 게임 클라이언트, 멀티플레이 전용 서버(Dedicated Server)가 모두 동일한 `Runtime`을 설정(`RuntimeConfig`: Headless / Window / Server / Client)만 바꿔 구동합니다.
+- **멀티플레이 & 네트워킹 (`plana::net`)**:
+  - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다.
+  - **초기부터 지키는 3대 멀티플레이 친화 규칙**:
+    1. **입력 추상화 (`InputFrame`)**: 게임플레이는 OS 키보드/마우스 이벤트를 직접 읽지 않고 틱(Tick) 단위 입력 스냅샷(`InputFrame`)만 소비합니다. 싱글플레이, 리플레이, AI 에이전트 입력, 네트워크 클라이언트 입력이 모두 동일 파이프라인을 탑니다.
+    2. **네트워크 ID & 복제 메타데이터**: 로컬 ECS `EntityId`와 네트워크 복제용 안정 `NetId`를 분리하고, `plana::core` 리플렉션에 `Replicated` 속성 확장을 대비합니다.
+    3. **관심 영역(AOI, Area of Interest)**: `plana::world`의 월드 파티션(Grid Cell)과 결합해 플레이어 주변 셀의 엔티티 상태만 선별 복제합니다.
+
+### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
+- **명령/쿼리 프로토콜**: `plana::runtime`에 연결되는 JSON-RPC 기반의 구조화된 명령 세트 (`world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`).
 - **MCP 서버 어댑터**: 외부 AI 코딩 에이전트가 별도 해킹 없이 표준 MCP 도구로 PlanaEngine 인스턴스를 실행·조작·검사할 수 있게 합니다.
+- **오프라인 쿠커 분리 (`tools/cooker`)**: 무거운 에셋 임포터(`fastgltf`), 텍스처 압축기, 셰이더 컴파일러는 오프라인 `tools/cooker`로 분리하고, 런타임 `plana::asset`은 쿠킹된 바이너리의 비동기 스트리밍 로딩에만 집중합니다.
 - **시각 검증 파이프라인**: 지정된 테스트 씬을 Headless로 렌더링해 PNG/EXR로 저장하고, 기준 이미지(Golden Image)와의 RMSE/SSIM 차이를 계산해 CI에서 자동 판정합니다.
 
 ---
@@ -171,16 +200,19 @@ PlanaEngine/
 │   ├── platform/          # plana::platform
 │   ├── rhi/               # plana::rhi (thin Vulkan 1.3 backend)
 │   ├── render/            # plana::render
-│   ├── asset/             # plana::asset
+│   ├── asset/             # plana::asset (runtime async loader)
 │   ├── world/             # plana::world (ECS, streaming)
 │   ├── physics/           # plana::physics
 │   ├── anim/              # plana::anim
 │   ├── audio/             # plana::audio
 │   ├── ai/                # plana::ai
 │   ├── gameplay/          # plana::gameplay
+│   ├── net/               # plana::net (replication, prediction, AOI)
+│   ├── runtime/           # plana::runtime (composition root, frame loop)
 │   └── agent/             # plana::agent (IPC / MCP control plane)
 ├── tools/                 # 실행 도구
-│   ├── cli/               # plana::cli (headless runner, cooker, test harness)
+│   ├── cli/               # plana::cli (headless runner, dedicated server, test harness)
+│   ├── cooker/            # offline asset & shader cooker
 │   └── editor/            # plana::editor (viewport, inspector)
 ├── samples/               # 마일스톤별 검증용 샘플 프로젝트
 ├── scripts/               # 빌드·테스트·환경 초기화 헬퍼 스크립트

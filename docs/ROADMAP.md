@@ -24,7 +24,8 @@ flowchart LR
 - **핵심 산출물**
   - `CMakeLists.txt`, `CMakePresets.json` (Windows MSVC/Clang + Ninja)
   - `plana::core`: 로거, 어설션, 타이머, 프레임/풀 메모리 할당자, 기본 수학 라이브러리, 잡 시스템 v1
-  - `plana::platform`: SDL3 기반 윈도우/입력 + 플랫폼 독립적 Headless 실행 모드 (Windows/Linux CI 호환)
+  - `plana::platform`: SDL3 기반 윈도우/입력(`InputFrame`) + 플랫폼 독립적 Headless 실행 모드 (Windows/Linux CI 호환)
+  - `plana::runtime`: 최소 프레임 루프 및 `RuntimeConfig` (Headless / Window 모드 전환)
   - `plana::cli`: Headless 실행 진입점 (`plana --headless --frames 10`)
   - `AGENTS.md` 및 GitHub Actions CI (자동 빌드 + 테스트)
 - **완료 조건 (Exit Criteria)**
@@ -66,7 +67,7 @@ flowchart LR
 **목표**: 실사급 3D 에셋을 로드·렌더링할 수 있는 현대적 렌더 파이프라인 구축
 
 - **핵심 산출물**
-  - `plana::asset`: 비동기 에셋 로더, glTF 2.0 임포터, Content-Addressed 바이너리 쿠커(Cooker)
+  - `plana::asset`: 비동기 런타임 에셋 로더 + 오프라인 `tools/cooker` (glTF 2.0 임포터, Content-Addressed 바이너리 쿠커)
   - Bindless PBR 머티리얼(Albedo, Normal, Roughness/Metallic), IBL 환경광, Directional Shadow (CSM)
   - GPU-Driven Frustum Culling (Indirect Draw)
   - Tracy 프로파일러 연동 및 `plana::editor` 기본 뷰포트 + ImGui 인스펙터
@@ -113,6 +114,7 @@ flowchart LR
   - `plana::audio`: 3D 공간 음향 (엔진 사운드, 충돌, 도시 환경음)
   - 동적 시간대(Day/Night Cycle), 대기 산란, 날씨 기초
   - `plana::gameplay`: C++ 네이티브(+ 핫리로드) 기반 미션/이벤트 계층 (필요 시 Luau 등 스크립팅 언어 도입 검토) + AI 에이전트 자동 생성·플레이테스트 워크플로
+  - `plana::net`: Headless `plana::runtime` 기반 전용 서버(Dedicated Server) 프로토타입, `InputFrame` 기반 클라이언트 예측/스냅샷 복제 및 월드 파티션 AOI 검증
   - 자동화 장시간 부하 테스트(Soak Test) 및 16.6ms(60 FPS) 프레임 예산 대시보드
 - **완료 조건 (Exit Criteria)**
   - 보행자·교통·차량 주행·낮/밤 전환·공간 음향이 통합된 도시 구역에서 60 FPS 유지
