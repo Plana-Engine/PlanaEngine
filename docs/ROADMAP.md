@@ -22,9 +22,9 @@ flowchart LR
 **목표**: 10초 이내 증분 빌드가 가능한 C++20/23 기반 코드베이스와 Headless 테스트 하네스 구축
 
 - **핵심 산출물**
-  - `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json` (Windows MSVC/Clang + Ninja + vcpkg)
-  - `plana::core`: 로거, 어설션, 타이머, 프레임/풀 메모리 할당자, GLM 기반 수학 계층(`WorldPos64`), 잡 시스템 v1
-  - `plana::platform`: SDL3 기반 윈도우/입력(`InputFrame`) + 플랫폼 독립적 Headless 실행 모드 (Windows/Linux CI 호환)
+  - `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json` (`window` feature로 `sdl3` 분리), `vcpkg-configuration.json`, `.gitattributes`
+  - `plana::core`: 로거, 어설션, 타이머, 프레임/풀 메모리 할당자, GLM 기반 수학 계층(`WorldPos64`), 잡 시스템 v1 (`Dispatch`, `ParallelFor`, `Wait`)
+  - `plana::platform`: `PLANA_HEADLESS_ONLY` 옵션 지원 + SDL3 기반 윈도우/입력(`InputFrame`) 및 순수 Headless 실행 모드 (Windows/Linux CI 호환)
   - `plana::runtime`: 최소 프레임 루프 및 `RuntimeConfig` (Headless / Window 모드 전환)
   - `plana::cli`: Headless 실행 진입점 (`plana --headless --frames 10`)
   - `AGENTS.md` 및 GitHub Actions CI (자동 빌드 + 테스트)

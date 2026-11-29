@@ -123,7 +123,7 @@ flowchart TD
 
 ### 3.1 `plana::core` (기반 계층)
 - **메모리 관리**: 프레임 선형 할당자(Linear/Frame Allocator), 풀 할당자(Pool), 가상 메모리 예약 기반 컨테이너로 힙 단편화를 최소화합니다.
-- **잡 시스템 (Job System)**: 코어 수에 맞춰 확장되는 Lock-Free Work-Stealing 태스크 그래프. 모든 서브시스템(렌더 커맨드 기록, 물리, AI, 스트리밍)이 동일한 잡 시스템을 공유합니다.
+- **잡 시스템 (Job System)**: 코어 수에 맞춰 확장되는 Work-Stealing 태스크 그래프(`Dispatch`, `ParallelFor`, `Wait` 인터페이스). M0에서는 안전하게 검증된 Mutex 보호 Work-Stealing + `JobCounter`로 시작하고, 프로파일링 병목 시 내부 큐만 Lock-Free로 무중단 교체합니다. 모든 서브시스템(렌더 커맨드 기록, 물리, AI, 스트리밍)이 동일한 잡 시스템을 공유합니다.
 - **리플렉션 & 직렬화**: C++20/23 기반의 경량 타입 리플렉션 매크로/템플릿을 제공하여 직렬화, 에디터 인스펙터, `plana::agent` JSON 스키마 노출을 단일 정의로 통합합니다.
 - **수학 계층**: `GLM` 기반의 SIMD 친화적 `float32` 벡터/행렬 타입 별칭 + 오픈월드 좌표용 `double` (`WorldPos64`) 타입 분리.
 
@@ -180,7 +180,7 @@ flowchart TD
 | **컴파일러 (1차)** | MSVC (Visual Studio 2022+) / Clang-CL | Windows 네이티브 디버깅 및 빠른 진단 메시지 |
 | **빌드 시스템** | CMake + Ninja + CMakePresets | CLI/CI/에이전트 친화적, 초고속 증분 빌드 |
 | **의존성 관리** | vcpkg (Manifest Mode, 특수 커스텀 시 `third_party/` 예외 허용) | 대형 오픈소스 바이너리 캐싱 + 재현 가능한 빌드 환경 |
-| **플랫폼 & 입력** | SDL3 (얇은 `plana::platform` 래퍼) | Windows/Linux/게임패드/Headless CI 통합 지원 |
+| **플랫폼 & 입력** | SDL3 (얇은 `plana::platform` 래퍼, `vcpkg` `window` feature 분리) | Windows/Linux/게임패드 지원 + `PLANA_HEADLESS_ONLY` 빌드 시 SDL3/GUI 의존성 완전 제거 |
 | **그래픽스 API** | Vulkan 1.3 (단일 백엔드) + VMA + Slang/HLSL(SPIR-V) | 멀티 백엔드 복잡도 제거 + Headless CI(Lavapipe) 및 크로스플랫폼 유리 |
 | **수학 / 물리 / JSON** | GLM + Jolt Physics + nlohmann/json (또는 yyjson) | 검증된 고성능 오픈소스 활용으로 핵심 차별화 영역에 집중 |
 | **게임플레이 스크립팅** | C++ 네이티브 (+ 추후 핫리로드), M6 시점 Luau 등 검토 | 초기 복잡도 최소화 및 AI 코드 생성 일관성 확보 |
