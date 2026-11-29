@@ -120,8 +120,13 @@ flowchart TD
   - **Render Graph (Frame Graph)**: 패스 간 리소스 의존성과 배리어(Barrier), 임시 렌더 타깃 에일리어싱을 자동 관리합니다.
   - **장기 목표 (AAA 오픈월드)**: Bindless PBR → GPU-Driven Indirect Culling → Visibility Buffer / Deferred Lighting → Cascaded/Virtual Shadow Maps → Volumetric Fog & Atmosphere.
 
-### 3.3 `plana::world` (ECS & 오픈월드 스트리밍)
-- **ECS (Entity Component System)**: 캐시 친화적 데이터 지향(Archetype 또는 Sparse-Set 기반) 구조로 수만~수십만 엔티티(보행자, 차량, 프롭)를 병렬 처리합니다.
+### 3.3 `plana::world` (실용적 하이브리드 ECS & 오픈월드 스트리밍)
+- **실용적 하이브리드 ECS (Pragmatic Hybrid ECS)**:
+  - **ECS 필수 영역**: 씬에 저장되거나, 월드 좌표를 가지거나, 동적으로 다수 생성·파괴되는 모든 게임 객체(NPC, 차량, 프롭, 조명 등)는 캐시 친화적 데이터 지향 ECS(Archetype 또는 Sparse-Set 기반)로 관리합니다.
+  - **서브시스템 내부 허용 영역**: Render Graph, 물리 씬 내부, 오디오 믹서, 에셋 캐시, 미션 상태 머신 등 본질적으로 트리·그래프·전역 서비스인 영역은 각 도메인에 가장 자연스러운 자료구조를 사용합니다.
+  - **명시적 업데이트 파이프라인**: 암묵적 자동 스케줄링 대신 `Input → PrePhysics → Physics → Transform Sync → PostPhysics → Anim → Render Sync → Render` 순서의 명시적 단계를 두고, 병목 단계 내부에서 잡 시스템으로 병렬화합니다.
+  - **단일 원본 & 자동 수명 동기화**: 엔티티 생성·파괴 훅과 Headless 회귀 테스트로 ECS ↔ Physics/Render 리소스 누수 및 불일치를 차단합니다.
+  - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
 - **대규모 좌표계 (Large World Coordinates)**: GTA급 맵에서 부동소수점 정밀도 저하(Jitter)를 막기 위해 월드 공간은 `double` 좌표로 저장하고, 렌더링·물리 직전에 카메라 기준 상대 좌표(Camera-Relative / Origin Rebasing) `float`로 변환합니다.
 - **월드 파티션 & 스트리밍**: 공간을 2D/3D 그리드 셀(Cell) 단위로 분할하여 플레이어/카메라 이동에 따라 비동기 로드·언로드 및 HLOD(Hierarchical LOD) 전환을 수행합니다.
 
