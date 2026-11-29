@@ -33,12 +33,12 @@ flowchart LR
 
 ---
 
-## M1: Explicit RHI (Vulkan 1.3) & Automated Visual Verification
-**목표**: DX12 확장을 고려한 명시적 RHI 계층 구축 및 AI가 스스로 렌더링 결과를 검증하는 루프 완성
+## M1: Vulkan 1.3 Backend & Automated Visual Verification
+**목표**: 얇은 `plana_rhi` 경계 위의 Vulkan 1.3 백엔드 구축 및 AI가 스스로 렌더링 결과를 검증하는 루프 완성
 
 - **핵심 산출물**
-  - `plana_rhi`: Device, Queue, CommandList, Buffer, Texture, Pipeline, Fence/Semaphore 추상화
-  - Vulkan 1.3 백엔드 (Dynamic Rendering, Sync2, Bindless 기초)
+  - `plana_rhi`: Device, Queue, CommandList, Buffer, Texture, Pipeline, Fence/Semaphore 얇은 래퍼 및 Vulkan 1.3 백엔드 (Dynamic Rendering, Sync2, Bindless 기초)
+  - 셰이더 컴파일 파이프라인 (Slang 또는 HLSL → SPIR-V)
   - **Render Graph v1**: 자동 배리어 삽입 및 패스 스케줄링
   - **Headless 오프스크린 렌더 + Golden Image Diff 테스트** (PNG 출력 및 SSIM/RMSE 자동 비교)
   - 윈도우 모드에서 삼각형/회전 큐브 실시간 렌더링
@@ -101,7 +101,7 @@ flowchart LR
   - 타일 기반 스트리밍 NavMesh
 - **완료 조건 (Exit Criteria)**
   - 최소 4km × 4km 테스트 월드에서 고속 차량 주행 시 메모리 누수 및 스트리밍 히치(Hitch) 없이 주행 가능
-  - DirectX 12 RHI 백엔드 호환성 검증 시작
+  - 스트리밍 셀 로드/언로드 Headless 자동 스트레스 테스트 통과
 
 ---
 

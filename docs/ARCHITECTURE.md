@@ -1,7 +1,7 @@
 # PlanaEngine Architecture Design Document
 
 > **Vision**: GTA급 AAA 오픈월드 게임을 목표로 설계된 **AI-First 자체 개발 게임 엔진**  
-> **Core Stack**: C++20/23 · Windows-First · Explicit RHI (Vulkan 1.3 우선, DirectX 12 확장 대비)
+> **Core Stack**: C++20/23 · Windows-First · Vulkan 1.3 단일 백엔드 (얇은 RHI 경계 + Slang/HLSL 셰이더)
 
 ---
 
@@ -59,7 +59,7 @@ flowchart TD
     end
 
     subgraph HAL["Hardware Abstraction & Foundation"]
-        RHI["plana_rhi<br/>(Explicit RHI: Vulkan 1.3 -> DX12)"]
+        RHI["plana_rhi<br/>(Thin Vulkan 1.3 Backend)"]
         Platform["plana_platform<br/>(Win32 / Input / Window / FileSystem)"]
         Core["plana_core<br/>(Memory / Job System / Math / Reflection / Log)"]
     end
@@ -104,10 +104,11 @@ flowchart TD
 - **수학 라이브러리**: SIMD 친화적 `float32` 벡터/행렬 + 오픈월드 좌표용 `double` (`WorldPos64`) 타입 분리.
 
 ### 3.2 `plana_rhi` & `plana_render` (그래픽스)
-- **명시적 RHI (`plana_rhi`)**:
-  - Vulkan 1.3(Dynamic Rendering, Synchronization2, Bindless Descriptor Indexing, Buffer Device Address)을 1차 백엔드로 구현합니다.
-  - 추상화 계층은 DX12(Enhanced Barriers, Root Signature/Bindless)와 1:1에 가깝게 대응하도록 설계하여, 레거시 OpenGL/DX11 스타일의 암묵적 상태 머신을 배제합니다.
-  - **Headless Swapchain-less 모드**를 RHI 수준에서 지원하여 GPU 오프스크린 렌더링 및 자동 시각 회귀 테스트를 보장합니다.
+- **얇은 Vulkan 1.3 백엔드 (`plana_rhi`)**:
+  - 과도한 멀티 백엔드 추상화를 피하고 **Vulkan 1.3 단일 백엔드**(Dynamic Rendering, Synchronization2, Bindless Descriptor Indexing, Buffer Device Address)에 집중합니다.
+  - 단, `plana_render` 등 상위 모듈로 `Vk*` 타입이 직접 새어나가지 않도록 얇은 핸들/인터페이스 경계만 유지합니다.
+  - **Headless Swapchain-less 모드**를 지원하여 Windows 로컬 GPU는 물론 Linux CI / Lavapipe 소프트웨어 래스터라이저에서도 자동 시각 회귀 테스트를 실행할 수 있게 합니다.
+  - 셰이더는 **Slang** 또는 **HLSL(DXC → SPIR-V)**을 사용하여, 향후 콘솔이나 타 API 지원이 필요해지더라도 셰이더 자산을 그대로 재활용할 수 있게 합니다.
 - **렌더러 (`plana_render`)**:
   - **Render Graph (Frame Graph)**: 패스 간 리소스 의존성과 배리어(Barrier), 임시 렌더 타깃 에일리어싱을 자동 관리합니다.
   - **장기 목표 (AAA 오픈월드)**: Bindless PBR → GPU-Driven Indirect Culling → Visibility Buffer / Deferred Lighting → Cascaded/Virtual Shadow Maps → Volumetric Fog & Atmosphere.
@@ -136,7 +137,7 @@ flowchart TD
 | **컴파일러 (1차)** | MSVC (Visual Studio 2022+) / Clang-CL | Windows 네이티브 디버깅 및 빠른 진단 메시지 |
 | **빌드 시스템** | CMake + Ninja + CMakePresets | CLI/CI/에이전트 친화적, 초고속 증분 빌드 |
 | **의존성 관리** | vcpkg (Manifest Mode) 또는 Git Submodule/FetchContent | 재현 가능한 빌드 환경 |
-| **그래픽스 API** | Vulkan 1.3 (1차) → DirectX 12 (확장) | 크로스플랫폼/Headless 테스트 유리 + 명시적 RHI |
+| **그래픽스 API** | Vulkan 1.3 (단일 백엔드) + Slang/HLSL(SPIR-V) | 멀티 백엔드 복잡도 제거 + Headless CI(Lavapipe) 및 크로스플랫폼 유리 |
 | **테스트** | Catch2 또는 GoogleTest | 유닛/통합/렌더 회귀 테스트 자동화 |
 | **프로파일링** | Tracy Profiler | CPU/GPU 프레임 타임 실시간 및 Headless 캡처 |
 | **포매팅/린트** | `clang-format`, `clang-tidy` | AI 생성 코드의 일관성 및 품질 자동 강제 |
@@ -151,7 +152,7 @@ PlanaEngine/
 ├── engine/                # 엔진 코어 라이브러리 (엄격한 단방향 의존성)
 │   ├── core/              # plana_core
 │   ├── platform/          # plana_platform
-│   ├── rhi/               # plana_rhi (interface + vulkan/ + dx12/)
+│   ├── rhi/               # plana_rhi (thin Vulkan 1.3 backend)
 │   ├── render/            # plana_render
 │   ├── asset/             # plana_asset
 │   ├── world/             # plana_world (ECS, streaming)
