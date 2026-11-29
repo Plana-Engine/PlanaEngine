@@ -53,18 +53,18 @@ flowchart LR
 
 ---
 
-## M2: Declarative World, ECS & Agent Control Plane
+## M2: Declarative World, ECS & Agent Control Plane (완료)
 **목표**: PlanaEngine을 진정한 "AI-First 엔진"으로 만드는 핵심 제어 평면 완성
 
 - **핵심 산출물**
-  - `plana::world`: 인스턴스 소유(무싱글턴) 데이터 지향 ECS (`Transform` 월드 좌표는 초기부터 `WorldPos64` 채택하여 M5 대규모 월드 전환 시 스키마 호환성 보장), 경량 리플렉션, `DebugDrawBuffer`, 결정적 Fixed-Timestep 시뮬레이션 루프
-  - 절차적 기본 도형(Box/Sphere/Plane) 렌더 컴포넌트 및 `plana::runtime` `RenderSync` 스냅샷(`RenderScene`) 추출 v1 (M3 에셋 로더 도입 전에도 렌더링·캡처 검증이 완결되도록 구성)
-  - 선언적 텍스트 씬 포맷(`.scene.json`) 로더/세이버
-  - `plana::agent`: 로컬 IPC / JSON-RPC 서버(포트는 `RuntimeConfig`로 주입하여 다중 인스턴스 동시 진단 지원) 및 **MCP 서버 브리지**
-    - 지원 명령: `world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot` (`perf.snapshot`은 엔진 내장 CPU 스테이지 타이머·GPU 타임스탬프 쿼리 기반으로 우선 제공하며 M3에서 Tracy 심층 프로파일링과 연동)
-  - 핫리로드 v1 (씬 및 선언적 밸런스·파라미터 JSON 변경 감지 시 재컴파일·재시작 없이 런타임 즉시 반영)
+  - [x] `plana::world`: 인스턴스 소유(무싱글턴) 데이터 지향 ECS (`Transform` 월드 좌표는 초기부터 `WorldPos64` 채택하여 M5 대규모 월드 전환 시 스키마 호환성 보장), 경량 리플렉션, `DebugDrawBuffer`, 결정적 Fixed-Timestep 시뮬레이션 루프
+  - [x] 절차적 기본 도형(Box/Sphere/Plane) 렌더 컴포넌트 및 `plana::runtime` `RenderSync` 스냅샷(`RenderScene`) 추출 v1 (M3 에셋 로더 도입 전에도 렌더링·캡처 검증이 완결되도록 구성)
+  - [x] 선언적 텍스트 씬 포맷(`.scene.json`) 로더/세이버
+  - [x] `plana::agent`: 로컬 IPC / JSON-RPC 서버(포트는 `RuntimeConfig`로 주입하여 다중 인스턴스 동시 진단 지원) 및 **MCP 서버 브리지**
+    - 지원 명령(총 14종): 핵심 7종(`world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot` — `perf.snapshot`은 엔진 내장 CPU 스테이지 타이머·GPU 타임스탬프 쿼리 기반으로 우선 제공하며 M3에서 Tracy 심층 프로파일링과 연동) + 씬·튜닝·디버그·수명 보조 7종(`scene.load`, `scene.save`, `scene.clear`, `tuning.get`, `tuning.patch`, `debug.draw`, `agent.shutdown`)
+  - [x] 핫리로드 v1 (씬 및 선언적 밸런스·파라미터 JSON 변경 감지 시 재컴파일·재시작 없이 런타임 즉시 반영)
 - **완료 조건 (Exit Criteria)**
-  - AI 에이전트가 MCP/CLI 명령만으로 빈 씬에 엔티티를 배치하고, 카메라를 이동하고, 렌더링 이미지를 캡처해 결과를 검증하는 E2E 시나리오 통과
+  - [x] AI 에이전트가 MCP/CLI 명령만으로 빈 씬에 엔티티를 배치하고, 카메라를 이동하고, 렌더링 이미지를 캡처해 결과를 검증하는 E2E 시나리오 통과
 
 ---
 
@@ -72,10 +72,10 @@ flowchart LR
 **목표**: 실사급 3D 에셋을 로드·렌더링할 수 있는 현대적 렌더 파이프라인 구축
 
 - **핵심 산출물**
-  - `plana::asset`: 비동기 런타임 에셋 로더(청크 단위 비동기 읽기 `ReadChunkAsync` 및 `.paudio`·스켈레톤/애니메이션 공유 바이너리 헤더 확장 규약 포함) + 오프라인 `tools/cooker` (`plana::asset`의 바이너리 포맷 헤더/스키마를 직접 공유하는 glTF 2.0 임포터 및 Content-Addressed 바이너리 쿠커)
+  - `plana::asset`: 비동기 런타임 에셋 로더(청크 단위 비동기 읽기 `ReadChunkAsync` 및 `.paudio`·스켈레톤/애니메이션 공유 바이너리 헤더 확장 규약 포함) + 오프라인 `tools/cooker` (`plana::asset`의 바이너리 포맷 헤더/스키마를 직접 공유하는 glTF 2.0 임포터 및 Content-Addressed 바이너리 쿠커, 카툰 아웃라인·커스텀 셰이딩을 위해 `COLOR_0`/`TEXCOORD_1` 등 선택적 버텍스 속성 보존)
   - `plana::rhi` 수명 관리 고도화: 비동기 에셋 스트리밍·언로드를 위한 Timeline Semaphore 기반 **지연 삭제 큐(Deferred Deletion)** 및 **Bindless 슬롯 지연 회수(Free-List)**
-  - Bindless PBR 머티리얼(Albedo, Normal, Roughness/Metallic), IBL 환경광, Directional Shadow (CSM)
-  - 포스트 프로세싱 기초: HDR Tone Mapping(ACES/AgX), Auto-Exposure, Anti-Aliasing(FXAA/TAA)
+  - Bindless PBR 머티리얼(Albedo, Normal, Roughness/Metallic — 향후 카툰/NPR 등 다중 스타일 확장을 위한 `ShadingModel` ID 및 확장 파라미터 슬롯 포함), IBL 환경광, Directional Shadow (CSM)
+  - 포스트 프로세싱 기초: HDR Tone Mapping(ACES/AgX/Neutral 등 Render Graph 설정으로 교체 가능), Auto-Exposure, Anti-Aliasing(FXAA/TAA)
   - GPU-Driven Frustum Culling (Indirect Draw)
   - Tracy 프로파일러 연동 및 `plana::editor` 기본 뷰포트 + ImGui 인스펙터
 - **완료 조건 (Exit Criteria)**
@@ -173,4 +173,4 @@ flowchart LR
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **M2 착수**: `plana::world` 데이터 지향 ECS (`WorldPos64` 기반 `Transform`), 선언적 텍스트 씬 포맷(`.scene.json`) 및 Live Tuning 핫리로드, `DebugDrawBuffer`, `plana::agent` JSON-RPC / MCP 제어 평면 구축
+- **M3 착수**: `plana::asset` 비동기 런타임 에셋 로더 + `tools/cooker` glTF 2.0 오프라인 바이너리 쿠커, `plana::rhi` Timeline Semaphore 기반 지연 삭제(Deferred Deletion) 및 Bindless 슬롯 회수, Bindless PBR / IBL / CSM / GPU-Driven Culling 및 `plana::editor` 구축

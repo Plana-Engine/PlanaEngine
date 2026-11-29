@@ -96,11 +96,26 @@ struct PipelineSlot {
     bool Alive = false;
 };
 
+struct TimestampScopeRecord {
+    std::string Name;
+    u32 StartQuery = 0;
+    u32 EndQuery = 0;
+};
+
 struct FrameSyncSlot {
+    static constexpr u32 MaxTimestampQueries = 64;
+
     VkCommandPool CommandPool = VK_NULL_HANDLE;
     VkCommandBuffer CommandBuffer = VK_NULL_HANDLE;
     VkFence InFlightFence = VK_NULL_HANDLE;
     VkSemaphore ImageAvailableSemaphore = VK_NULL_HANDLE;
+    VkQueryPool TimestampPool = VK_NULL_HANDLE;
+    u32 NextTimestampQuery = 0;
+    u32 OpenScopeQuery = 0xFFFFFFFFu;
+    std::string OpenScopeName;
+    std::vector<TimestampScopeRecord> TimestampScopes;
+    bool TimestampsSubmitted = false;
+    bool TimestampsHarvested = true;
     u64 TimelineTargetValue = 0;
 };
 
@@ -149,9 +164,13 @@ struct DeviceImplState {
 
     std::array<FrameSyncSlot, MaxFramesInFlight> Frames{};
     u32 CurrentFrameSlot = 0;
+    u32 LastSubmittedFrameSlot = 0;
     u32 AcquiredSwapchainImageIndex = 0;
     bool FrameActive = false;
     bool SwapchainNeedsRecreate = false;
+
+    f64 LastGpuFrameTimeMs = 0.0;
+    std::vector<GpuPassTiming> LastGpuPassTimings;
 
     std::vector<BufferSlot> Buffers;
     std::vector<u32> FreeBufferIndices;

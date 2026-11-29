@@ -9,6 +9,17 @@
 
 ## Quick Start (Configure → Build → Test)
 
+- **Windows 원클릭 통합 실행기** (터미널 `cd` 불필요):
+  - 루트의 `run_plana.bat` 더블클릭: 대화형 실행기 및 별도 실시간 로그 창 오픈 (마우스 클릭·방향키·숫자키로 3D 화면 열기, 빠른 빌드 후 재실행, 다른 씬 열기, 창 없이 PNG 캡처, 실시간 도형 추가, 자동 테스트까지 한 곳에서 수행)
+  - **샌드박스 내 조작법**:
+    - `마우스 우클릭 누른 채 이동`: 시점 회전
+    - `W / A / S / D`: 전후좌우 이동
+    - `Space / Left Ctrl`: 상승 / 하강
+    - `Left Shift`: 고속 이동
+  - **실시간 수정(Live Hot-Reload) 확인용 데이터 파일** (3D 창이 켜진 채로 저장하면 재시작 없이 즉시 반영):
+    - `content/scenes/default_sandbox.scene.json`: 씬 내 오브젝트 위치·크기·색상·회전 속도
+    - `content/config/engine_tuning.json`: 카메라 이동 속도, 시뮬레이션 배속, 원점 좌표축 표시 여부
+
 ```powershell
 # Windows (SDL3 Window + Headless + Tests)
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug
@@ -22,8 +33,11 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debu
 # Run Headless Vulkan 1.3 offscreen render & Golden Image SSIM/RMSE verification
 .\build\windows-debug\bin\plana.exe --headless --scene cube --frames 10 --width 320 --height 240 --golden tests/golden/rotating_cube_tick10_320x240.png --capture build/capture.png
 
-# Run real-time SDL3 + Vulkan 1.3 windowed rendering
-.\build\windows-debug\bin\plana.exe --window --scene cube
+# Run declarative ECS sandbox scene (.scene.json + Live Tuning + Loopback IPC server)
+.\build\windows-debug\bin\plana.exe --window --scene sandbox --agent-port 19777
+
+# Start native Model Context Protocol (MCP) server over stdio for AI coding agents
+.\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
 ```
 
 ## Documentation
@@ -32,4 +46,4 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debu
 - [AI 에이전트 협업 가이드 (AGENTS.md)](AGENTS.md)
 
 ## Status
-- 현재 단계: **M1 완료** (`plana::rhi` Vulkan 1.3 백엔드, Slang→SPIR-V 리플렉션 파이프라인, `plana::render` 및 Render Graph v1, 실시간 윈도우 렌더링, Headless 오프스크린 Golden Image Diff 자동 검증 구축 완료 · M2 ECS & Agent Control Plane 착수 준비)
+- 현재 단계: **M2 완료** (`plana::world` 무싱글턴 Sparse-Set ECS & `WorldPos64`, C++20 리플렉션·`Uuid`, VFS 및 `.scene.json` / `engine_tuning.json` 무중단 핫리로드, 절차적 도형·`DebugLinePass`·GPU 타임스탬프 쿼리, `plana::agent` 다중 인스턴스 JSON-RPC IPC 및 표준 MCP 브리지 구축 완료 · M3 3D PBR & Async Asset Pipeline 착수 준비)

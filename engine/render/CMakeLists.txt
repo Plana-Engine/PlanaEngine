@@ -1,5 +1,6 @@
 add_library(plana_render STATIC
     src/GoldenImage.cpp
+    src/ProceduralGeometry.cpp
     src/RenderGraph.cpp
     src/Renderer.cpp
 )

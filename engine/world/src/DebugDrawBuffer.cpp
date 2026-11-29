@@ -1,0 +1,129 @@
+#include "plana/world/DebugDrawBuffer.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <nlohmann/json.hpp>
+
+namespace plana::world {
+
+void DebugDrawBuffer::AddLine(const core::WorldPos64& Start, const core::WorldPos64& End,
+                              const core::Vec4& Color, bool DepthTest, u32 DurationFrames) {
+    Lines.push_back(DebugLineCommand{
+        .Start = Start,
+        .End = End,
+        .Color = Color,
+        .DepthTest = DepthTest,
+        .RemainingFrames = DurationFrames,
+    });
+    ++TotalLinesSubmitted;
+}
+
+void DebugDrawBuffer::AddWireBox(const core::WorldPos64& Center, const core::Vec3& HalfExtents,
+                                 const core::Quat& Rotation, const core::Vec4& Color,
+                                 bool DepthTest, u32 DurationFrames) {
+    const std::array<core::Vec3, 8> LocalCorners = {{
+        {-HalfExtents.x, -HalfExtents.y, -HalfExtents.z},
+        {HalfExtents.x, -HalfExtents.y, -HalfExtents.z},
+        {HalfExtents.x, HalfExtents.y, -HalfExtents.z},
+        {-HalfExtents.x, HalfExtents.y, -HalfExtents.z},
+        {-HalfExtents.x, -HalfExtents.y, HalfExtents.z},
+        {HalfExtents.x, -HalfExtents.y, HalfExtents.z},
+        {HalfExtents.x, HalfExtents.y, HalfExtents.z},
+        {-HalfExtents.x, HalfExtents.y, HalfExtents.z},
+    }};
+
+    std::array<core::WorldPos64, 8> WorldCorners{};
+    for (usize Idx = 0; Idx < 8; ++Idx) {
+        const core::Vec3 Rotated = Rotation * LocalCorners[Idx];
+        WorldCorners[Idx] = Center.Translated(Rotated);
+    }
+
+    static constexpr std::array<std::pair<usize, usize>, 12> Edges = {{
+        {0, 1},
+        {1, 2},
+        {2, 3},
+        {3, 0},
+        {4, 5},
+        {5, 6},
+        {6, 7},
+        {7, 4},
+        {0, 4},
+        {1, 5},
+        {2, 6},
+        {3, 7},
+    }};
+
+    for (const auto& [EdgeStart, EdgeEnd] : Edges) {
+        AddLine(WorldCorners[EdgeStart], WorldCorners[EdgeEnd], Color, DepthTest, DurationFrames);
+    }
+}
+
+void DebugDrawBuffer::AddWireSphere(const core::WorldPos64& Center, f32 Radius,
+                                    const core::Vec4& Color, u32 Segments, bool DepthTest,
+                                    u32 DurationFrames) {
+    const u32 ClampedSegs = std::clamp<u32>(Segments, 6u, 64u);
+    const f32 TwoPi = glm::two_pi<f32>();
+
+    for (u32 Step = 0; Step < ClampedSegs; ++Step) {
+        const f32 Angle0 = TwoPi * (static_cast<f32>(Step) / static_cast<f32>(ClampedSegs));
+        const f32 Angle1 = TwoPi * (static_cast<f32>(Step + 1) / static_cast<f32>(ClampedSegs));
+        const f32 Cos0 = std::cos(Angle0) * Radius;
+        const f32 Sin0 = std::sin(Angle0) * Radius;
+        const f32 Cos1 = std::cos(Angle1) * Radius;
+        const f32 Sin1 = std::sin(Angle1) * Radius;
+
+        // XY, XZ, YZ rings
+        AddLine(Center.Translated(core::Vec3{Cos0, Sin0, 0.0f}),
+                Center.Translated(core::Vec3{Cos1, Sin1, 0.0f}), Color, DepthTest, DurationFrames);
+        AddLine(Center.Translated(core::Vec3{Cos0, 0.0f, Sin0}),
+                Center.Translated(core::Vec3{Cos1, 0.0f, Sin1}), Color, DepthTest, DurationFrames);
+        AddLine(Center.Translated(core::Vec3{0.0f, Cos0, Sin0}),
+                Center.Translated(core::Vec3{0.0f, Cos1, Sin1}), Color, DepthTest, DurationFrames);
+    }
+}
+
+void DebugDrawBuffer::AddWorldAxes(const core::WorldPos64& Origin, f32 AxisLength, bool DepthTest,
+                                   u32 DurationFrames) {
+    AddLine(Origin, Origin.Translated(core::Vec3{AxisLength, 0.0f, 0.0f}),
+            core::Vec4{0.98f, 0.25f, 0.25f, 1.0f}, DepthTest, DurationFrames);
+    AddLine(Origin, Origin.Translated(core::Vec3{0.0f, AxisLength, 0.0f}),
+            core::Vec4{0.25f, 0.95f, 0.35f, 1.0f}, DepthTest, DurationFrames);
+    AddLine(Origin, Origin.Translated(core::Vec3{0.0f, 0.0f, AxisLength}),
+            core::Vec4{0.30f, 0.55f, 0.98f, 1.0f}, DepthTest, DurationFrames);
+}
+
+void DebugDrawBuffer::EndFrame() {
+    usize WriteIdx = 0;
+    for (usize ReadIdx = 0; ReadIdx < Lines.size(); ++ReadIdx) {
+        DebugLineCommand& Cmd = Lines[ReadIdx];
+        if (Cmd.RemainingFrames == 0) {
+            // Persistent primitive.
+            if (WriteIdx != ReadIdx) {
+                Lines[WriteIdx] = Cmd;
+            }
+            ++WriteIdx;
+        } else if (Cmd.RemainingFrames > 1) {
+            --Cmd.RemainingFrames;
+            if (WriteIdx != ReadIdx) {
+                Lines[WriteIdx] = Cmd;
+            }
+            ++WriteIdx;
+        }
+    }
+    Lines.resize(WriteIdx);
+}
+
+void DebugDrawBuffer::Clear() noexcept {
+    Lines.clear();
+}
+
+nlohmann::json DebugDrawBuffer::Inspect() const {
+    return nlohmann::json{
+        {"subsystem", "plana::world::DebugDrawBuffer"},
+        {"active_line_count", Lines.size()},
+        {"total_lines_submitted", TotalLinesSubmitted},
+    };
+}
+
+}  // namespace plana::world

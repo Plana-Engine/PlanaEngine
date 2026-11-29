@@ -158,13 +158,17 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
 endif()
 unset(_plana_vcpkg_prefix)
 
-# Stage engine Slang shader sources next to binaries for CWD-independent execution
+# Stage engine Slang shader sources & declarative content next to binaries for CWD-independent execution
 file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/shaders")
 file(GLOB _plana_engine_shaders "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.slang")
 if(_plana_engine_shaders)
     file(COPY ${_plana_engine_shaders} DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/shaders")
 endif()
 unset(_plana_engine_shaders)
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/content")
+    file(COPY "${CMAKE_SOURCE_DIR}/content" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+endif()
 
 # ------------------------------------------------------------------------------
 # Engine Modules (Strict one-way dependency DAG)
@@ -173,7 +177,9 @@ add_subdirectory(engine/core)
 add_subdirectory(engine/platform)
 add_subdirectory(engine/rhi)
 add_subdirectory(engine/render)
+add_subdirectory(engine/world)
 add_subdirectory(engine/runtime)
+add_subdirectory(engine/agent)
 
 # ------------------------------------------------------------------------------
 # Tools

@@ -11,6 +11,7 @@ target_include_directories(plana_cli_lib
 target_link_libraries(plana_cli_lib
     PUBLIC
         plana::runtime
+        plana::agent
 )
 
 add_executable(plana_cli

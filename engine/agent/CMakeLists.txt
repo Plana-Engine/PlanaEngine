@@ -1,0 +1,24 @@
+add_library(plana_agent STATIC
+    src/AgentDispatcher.cpp
+    src/AgentIpcClient.cpp
+    src/AgentIpcServer.cpp
+    src/McpServerBridge.cpp
+)
+add_library(plana::agent ALIAS plana_agent)
+
+target_include_directories(plana_agent
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(plana_agent
+    PUBLIC
+        plana::runtime
+)
+
+if(WIN32)
+    target_link_libraries(plana_agent
+        PRIVATE
+            ws2_32
+    )
+endif()

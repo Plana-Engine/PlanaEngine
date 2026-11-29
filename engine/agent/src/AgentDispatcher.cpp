@@ -1,0 +1,1249 @@
+#include "plana/agent/AgentDispatcher.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <format>
+#include <vector>
+
+#include "plana/core/Log.h"
+#include "plana/core/Types.h"
+#include "plana/render/GoldenImage.h"
+#include "plana/rhi/Device.h"
+#include "plana/runtime/Runtime.h"
+
+namespace plana::agent {
+
+namespace {
+
+constexpr int RpcParseError = -32700;
+constexpr int RpcInvalidRequest = -32600;
+constexpr int RpcMethodNotFound = -32601;
+constexpr int RpcInvalidParams = -32602;
+constexpr int RpcExecutionError = -32000;
+
+nlohmann::json MakeErrorResponse(const nlohmann::json& Id, int Code, std::string_view Message) {
+    return nlohmann::json{
+        {"jsonrpc", "2.0"},
+        {"id", Id},
+        {"error",
+         {
+             {"code", Code},
+             {"message", std::string(Message)},
+         }},
+    };
+}
+
+nlohmann::json MakeSuccessResponse(const nlohmann::json& Id, nlohmann::json Result) {
+    return nlohmann::json{
+        {"jsonrpc", "2.0"},
+        {"id", Id},
+        {"result", std::move(Result)},
+    };
+}
+
+std::string NormalizeMethodName(std::string_view Name) {
+    // Map underscore MCP tool names (e.g. "entity_spawn") to canonical RPC names ("entity.spawn").
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 14> Aliases = {{
+        {"world_query", "world.query"},
+        {"subsystem_inspect", "subsystem.inspect"},
+        {"entity_spawn", "entity.spawn"},
+        {"entity_patch", "entity.patch"},
+        {"sim_step", "sim.step"},
+        {"render_capture", "render.capture"},
+        {"perf_snapshot", "perf.snapshot"},
+        {"scene_load", "scene.load"},
+        {"scene_save", "scene.save"},
+        {"scene_clear", "scene.clear"},
+        {"tuning_get", "tuning.get"},
+        {"tuning_patch", "tuning.patch"},
+        {"debug_draw", "debug.draw"},
+        {"agent_shutdown", "agent.shutdown"},
+    }};
+
+    for (const auto& [Alias, Canonical] : Aliases) {
+        if (Name == Alias) {
+            return std::string(Canonical);
+        }
+    }
+    return std::string(Name);
+}
+
+bool ParseInputButtonByName(std::string_view Name, platform::InputButton& OutBtn) noexcept {
+    if (Name == "MoveForward") {
+        OutBtn = platform::InputButton::MoveForward;
+        return true;
+    }
+    if (Name == "MoveBackward") {
+        OutBtn = platform::InputButton::MoveBackward;
+        return true;
+    }
+    if (Name == "MoveLeft") {
+        OutBtn = platform::InputButton::MoveLeft;
+        return true;
+    }
+    if (Name == "MoveRight") {
+        OutBtn = platform::InputButton::MoveRight;
+        return true;
+    }
+    if (Name == "Jump") {
+        OutBtn = platform::InputButton::Jump;
+        return true;
+    }
+    if (Name == "Sprint") {
+        OutBtn = platform::InputButton::Sprint;
+        return true;
+    }
+    if (Name == "Crouch") {
+        OutBtn = platform::InputButton::Crouch;
+        return true;
+    }
+    if (Name == "Interact") {
+        OutBtn = platform::InputButton::Interact;
+        return true;
+    }
+    if (Name == "PrimaryAction") {
+        OutBtn = platform::InputButton::PrimaryAction;
+        return true;
+    }
+    if (Name == "SecondaryAction") {
+        OutBtn = platform::InputButton::SecondaryAction;
+        return true;
+    }
+    if (Name == "Handbrake") {
+        OutBtn = platform::InputButton::Handbrake;
+        return true;
+    }
+    if (Name == "Pause") {
+        OutBtn = platform::InputButton::Pause;
+        return true;
+    }
+    return false;
+}
+
+std::string EncodeBase64(const std::vector<u8>& Bytes) {
+    static constexpr std::string_view Alphabet =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string Out;
+    Out.reserve(((Bytes.size() + 2ULL) / 3ULL) * 4ULL);
+
+    usize Idx = 0;
+    while (Idx + 3 <= Bytes.size()) {
+        const u32 Triple = (static_cast<u32>(Bytes[Idx]) << 16u) |
+                           (static_cast<u32>(Bytes[Idx + 1]) << 8u) |
+                           static_cast<u32>(Bytes[Idx + 2]);
+        Out.push_back(Alphabet[(Triple >> 18u) & 0x3Fu]);
+        Out.push_back(Alphabet[(Triple >> 12u) & 0x3Fu]);
+        Out.push_back(Alphabet[(Triple >> 6u) & 0x3Fu]);
+        Out.push_back(Alphabet[Triple & 0x3Fu]);
+        Idx += 3;
+    }
+
+    const usize Rem = Bytes.size() - Idx;
+    if (Rem == 1) {
+        const u32 Triple = static_cast<u32>(Bytes[Idx]) << 16u;
+        Out.push_back(Alphabet[(Triple >> 18u) & 0x3Fu]);
+        Out.push_back(Alphabet[(Triple >> 12u) & 0x3Fu]);
+        Out.push_back('=');
+        Out.push_back('=');
+    } else if (Rem == 2) {
+        const u32 Triple =
+            (static_cast<u32>(Bytes[Idx]) << 16u) | (static_cast<u32>(Bytes[Idx + 1]) << 8u);
+        Out.push_back(Alphabet[(Triple >> 18u) & 0x3Fu]);
+        Out.push_back(Alphabet[(Triple >> 12u) & 0x3Fu]);
+        Out.push_back(Alphabet[(Triple >> 6u) & 0x3Fu]);
+        Out.push_back('=');
+    }
+    return Out;
+}
+
+bool ResolveTargetEntity(world::World& TargetWorld, const nlohmann::json& Params,
+                         world::EntityId& OutEntity, std::string& OutError) {
+    if (Params.contains("uuid") && Params["uuid"].is_string()) {
+        core::Uuid ParsedUuid{};
+        if (!core::Uuid::TryParse(Params["uuid"].get_ref<const std::string&>(), ParsedUuid)) {
+            OutError = "invalid 'uuid' format";
+            return false;
+        }
+        OutEntity = TargetWorld.FindEntityByUuid(ParsedUuid);
+        if (!OutEntity.IsValid()) {
+            OutError = std::format("no alive entity found for uuid '{}'",
+                                   Params["uuid"].get<std::string>());
+            return false;
+        }
+        return true;
+    }
+
+    if (Params.contains("entity_id") && Params["entity_id"].is_number_unsigned()) {
+        OutEntity = world::EntityId::Unpack64(Params["entity_id"].get<u64>());
+        if (!TargetWorld.IsAlive(OutEntity)) {
+            OutError = "entity_id does not refer to an alive entity";
+            return false;
+        }
+        return true;
+    }
+
+    if (Params.contains("name") && Params["name"].is_string()) {
+        const auto& TargetName = Params["name"].get_ref<const std::string&>();
+        OutEntity = TargetWorld.FindEntityByName(TargetName);
+        if (!OutEntity.IsValid()) {
+            OutError = std::format("no alive entity found with name '{}'", TargetName);
+            return false;
+        }
+        return true;
+    }
+
+    OutError = "must specify target entity via 'uuid', 'entity_id', or 'name'";
+    return false;
+}
+
+}  // namespace
+
+AgentDispatcher::AgentDispatcher(runtime::Runtime& InRuntime) noexcept : TargetRuntime(InRuntime) {}
+
+nlohmann::json AgentDispatcher::ExecuteRequest(const nlohmann::json& Request) {
+    if (!Request.is_object()) {
+        ++ErrorsReturned;
+        return MakeErrorResponse(nullptr, RpcInvalidRequest, "Request must be a JSON object");
+    }
+
+    const bool HasId = Request.contains("id");
+    const nlohmann::json IdVal = HasId ? Request["id"] : nlohmann::json(nullptr);
+
+    if (!Request.contains("method") || !Request["method"].is_string()) {
+        ++ErrorsReturned;
+        return MakeErrorResponse(IdVal, RpcInvalidRequest, "Missing or non-string 'method' field");
+    }
+
+    nlohmann::json Params = nlohmann::json::object();
+    if (Request.contains("params") && !Request["params"].is_null()) {
+        if (!Request["params"].is_object()) {
+            ++ErrorsReturned;
+            return MakeErrorResponse(IdVal, RpcInvalidParams, "'params' must be a JSON object");
+        }
+        Params = Request["params"];
+    }
+
+    ++RequestsHandled;
+    nlohmann::json Result;
+    int ErrorCode = 0;
+    std::string ErrorMessage;
+    const bool Ok = InvokeMethod(Request["method"].get_ref<const std::string&>(), Params, Result,
+                                 ErrorCode, ErrorMessage);
+
+    if (!HasId) {
+        return nlohmann::json{};
+    }
+
+    if (!Ok) {
+        ++ErrorsReturned;
+        return MakeErrorResponse(IdVal, ErrorCode, ErrorMessage);
+    }
+    return MakeSuccessResponse(IdVal, std::move(Result));
+}
+
+std::string AgentDispatcher::ExecuteRequestText(std::string_view RawJsonText) {
+    const nlohmann::json Parsed = nlohmann::json::parse(RawJsonText, nullptr, false);
+    if (Parsed.is_discarded()) {
+        ++ErrorsReturned;
+        return MakeErrorResponse(nullptr, RpcParseError, "Invalid JSON payload").dump();
+    }
+
+    if (Parsed.is_array()) {
+        if (Parsed.empty()) {
+            ++ErrorsReturned;
+            return MakeErrorResponse(nullptr, RpcInvalidRequest, "Empty JSON-RPC batch").dump();
+        }
+        nlohmann::json BatchOut = nlohmann::json::array();
+        for (const nlohmann::json& Item : Parsed) {
+            nlohmann::json Resp = ExecuteRequest(Item);
+            if (!Resp.is_null()) {
+                BatchOut.push_back(std::move(Resp));
+            }
+        }
+        return BatchOut.empty() ? std::string{} : BatchOut.dump();
+    }
+
+    const nlohmann::json Resp = ExecuteRequest(Parsed);
+    return Resp.is_null() ? std::string{} : Resp.dump();
+}
+
+bool AgentDispatcher::InvokeMethod(std::string_view Method, const nlohmann::json& Params,
+                                   nlohmann::json& OutResult, int& OutErrorCode,
+                                   std::string& OutErrorMessage) {
+    const std::string Canonical = NormalizeMethodName(Method);
+    OutErrorCode = RpcInvalidParams;
+
+    if (Canonical == "world.query") {
+        return HandleWorldQuery(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "subsystem.inspect") {
+        return HandleSubsystemInspect(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "entity.spawn") {
+        return HandleEntitySpawn(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "entity.patch") {
+        return HandleEntityPatch(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "sim.step") {
+        return HandleSimStep(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "render.capture") {
+        const bool Ok = HandleRenderCapture(Params, OutResult, OutErrorMessage);
+        if (!Ok) {
+            OutErrorCode = RpcExecutionError;
+        }
+        return Ok;
+    }
+    if (Canonical == "perf.snapshot") {
+        return HandlePerfSnapshot(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "scene.load") {
+        return HandleSceneLoad(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "scene.save") {
+        return HandleSceneSave(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "scene.clear") {
+        return HandleSceneClear(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "tuning.get") {
+        return HandleTuningGet(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "tuning.patch") {
+        return HandleTuningPatch(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "debug.draw") {
+        return HandleDebugDraw(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "agent.shutdown") {
+        ShutdownRequested = true;
+        TargetRuntime.GetPlatform().RequestQuit();
+        PLANA_LOG_INFO("Agent", "Received agent.shutdown request");
+        OutResult = nlohmann::json{{"shutting_down", true}};
+        return true;
+    }
+
+    OutErrorCode = RpcMethodNotFound;
+    OutErrorMessage = std::format("Unknown RPC method '{}'", Method);
+    return false;
+}
+
+bool AgentDispatcher::HandleWorldQuery(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                       std::string& OutError) {
+    const world::World& WorldRef = TargetRuntime.GetWorld();
+
+    std::vector<std::string> WithComps;
+    std::vector<std::string> WithoutComps;
+    if (Params.contains("with_components")) {
+        if (!Params["with_components"].is_array()) {
+            OutError = "'with_components' must be an array of component names";
+            return false;
+        }
+        for (const auto& Entry : Params["with_components"]) {
+            if (!Entry.is_string()) {
+                OutError = "'with_components' entries must be strings";
+                return false;
+            }
+            WithComps.push_back(Entry.get<std::string>());
+        }
+    }
+    if (Params.contains("without_components")) {
+        if (!Params["without_components"].is_array()) {
+            OutError = "'without_components' must be an array of component names";
+            return false;
+        }
+        for (const auto& Entry : Params["without_components"]) {
+            if (!Entry.is_string()) {
+                OutError = "'without_components' entries must be strings";
+                return false;
+            }
+            WithoutComps.push_back(Entry.get<std::string>());
+        }
+    }
+
+    const std::string ExactName = Params.value("name", std::string{});
+    const std::string NameContains = Params.value("name_contains", std::string{});
+    const std::string ExactTag = Params.value("tag", std::string{});
+    const std::string UuidFilter = Params.value("uuid", std::string{});
+    const bool IncludeComponents = Params.value("include_components", true);
+    const bool IncludeSchemas = Params.value("include_schemas", false);
+    const usize Limit = Params.value("limit", static_cast<usize>(10000));
+    const usize Offset = Params.value("offset", static_cast<usize>(0));
+
+    const std::vector<world::EntityId> AllAlive = WorldRef.GetAliveEntitiesSorted();
+    nlohmann::json MatchedEntities = nlohmann::json::array();
+    usize MatchIdx = 0;
+
+    for (const world::EntityId Entity : AllAlive) {
+        if (!UuidFilter.empty() && WorldRef.GetUuid(Entity).ToString() != UuidFilter) {
+            continue;
+        }
+
+        const auto* NameComp = WorldRef.TryGet<world::NameComponent>(Entity);
+        const std::string EntName = NameComp != nullptr ? NameComp->Name : std::string{};
+        const std::string EntTag = NameComp != nullptr ? NameComp->Tag : std::string{};
+
+        if (!ExactName.empty() && EntName != ExactName) {
+            continue;
+        }
+        if (!NameContains.empty() && EntName.find(NameContains) == std::string::npos) {
+            continue;
+        }
+        if (!ExactTag.empty() && EntTag != ExactTag) {
+            continue;
+        }
+
+        bool HasRequired = true;
+        for (const std::string& ReqName : WithComps) {
+            const world::IComponentPool* Pool = WorldRef.FindPoolByName(ReqName);
+            if (Pool == nullptr || !Pool->Contains(Entity)) {
+                HasRequired = false;
+                break;
+            }
+        }
+        if (!HasRequired) {
+            continue;
+        }
+
+        bool HasExcluded = false;
+        for (const std::string& ExName : WithoutComps) {
+            const world::IComponentPool* Pool = WorldRef.FindPoolByName(ExName);
+            if (Pool != nullptr && Pool->Contains(Entity)) {
+                HasExcluded = true;
+                break;
+            }
+        }
+        if (HasExcluded) {
+            continue;
+        }
+
+        if (MatchIdx >= Offset && MatchedEntities.size() < Limit) {
+            if (IncludeComponents) {
+                MatchedEntities.push_back(WorldRef.SerializeEntity(Entity));
+            } else {
+                MatchedEntities.push_back({
+                    {"entity_id", Entity.Pack64()},
+                    {"uuid", WorldRef.GetUuid(Entity).ToString()},
+                    {"name", EntName},
+                    {"tag", EntTag},
+                });
+            }
+        }
+        ++MatchIdx;
+    }
+
+    OutResult = nlohmann::json{
+        {"scene_name", WorldRef.GetSceneName()},
+        {"total_alive", AllAlive.size()},
+        {"matched_count", MatchIdx},
+        {"entities", std::move(MatchedEntities)},
+    };
+
+    if (IncludeSchemas) {
+        nlohmann::json Schemas = nlohmann::json::object();
+        for (const core::TypeDescriptor* Desc : WorldRef.GetRegisteredComponents()) {
+            Schemas[Desc->Name] = Desc->BuildJsonSchema();
+        }
+        OutResult["component_schemas"] = std::move(Schemas);
+    }
+
+    return true;
+}
+
+bool AgentDispatcher::HandleSubsystemInspect(const nlohmann::json& Params,
+                                             nlohmann::json& OutResult, std::string& OutError) {
+    std::string Target = "all";
+    if (Params.contains("subsystem") && Params["subsystem"].is_string()) {
+        Target = Params["subsystem"].get<std::string>();
+    } else if (Params.contains("target") && Params["target"].is_string()) {
+        Target = Params["target"].get<std::string>();
+    }
+
+    if (Target == "all" || Target == "runtime") {
+        OutResult = TargetRuntime.Inspect();
+        OutResult["agent_dispatcher"] = Inspect();
+        return true;
+    }
+    if (Target == "world") {
+        OutResult = TargetRuntime.GetWorld().Inspect();
+        return true;
+    }
+    if (Target == "render" || Target == "renderer") {
+        if (TargetRuntime.GetRenderer() == nullptr) {
+            OutResult = {{"subsystem", "plana::render::Renderer"}, {"initialized", false}};
+        } else {
+            OutResult = TargetRuntime.GetRenderer()->Inspect();
+        }
+        return true;
+    }
+    if (Target == "rhi") {
+        if (TargetRuntime.GetRenderer() == nullptr) {
+            OutResult = {{"subsystem", "plana::rhi::Device"}, {"initialized", false}};
+        } else {
+            OutResult = TargetRuntime.GetRenderer()->GetDevice().Inspect();
+        }
+        return true;
+    }
+    if (Target == "platform") {
+        OutResult = TargetRuntime.GetPlatform().Inspect();
+        return true;
+    }
+    if (Target == "jobs" || Target == "job_system") {
+        OutResult = TargetRuntime.GetJobSystem().Inspect();
+        return true;
+    }
+    if (Target == "vfs") {
+        OutResult = TargetRuntime.GetVfs().Inspect();
+        return true;
+    }
+    if (Target == "watcher" || Target == "file_watcher") {
+        OutResult = TargetRuntime.GetFileWatcher().Inspect();
+        return true;
+    }
+    if (Target == "tuning") {
+        OutResult = TargetRuntime.GetTuning().Inspect();
+        return true;
+    }
+    if (Target == "agent") {
+        OutResult = Inspect();
+        return true;
+    }
+
+    OutError = std::format("unknown subsystem '{}'", Target);
+    return false;
+}
+
+bool AgentDispatcher::HandleEntitySpawn(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                        std::string& OutError) {
+    world::World& WorldRef = TargetRuntime.GetWorld();
+
+    core::Uuid ExplicitUuid{};
+    if (Params.contains("uuid")) {
+        if (!Params["uuid"].is_string() ||
+            !core::Uuid::TryParse(Params["uuid"].get_ref<const std::string&>(), ExplicitUuid)) {
+            OutError = "invalid 'uuid' format (expected 8-4-4-4-12 hex)";
+            return false;
+        }
+    }
+
+    const std::string Name = Params.value("name", std::string{});
+    const std::string Tag = Params.value("tag", std::string{});
+
+    // Validate components before mutating world state by creating entity and rolling back on error.
+    const bool ExistedBefore =
+        ExplicitUuid.IsValid() && WorldRef.FindEntityByUuid(ExplicitUuid).IsValid();
+    const world::EntityId Created = WorldRef.CreateEntity(Name, ExplicitUuid);
+
+    if (!Name.empty() || !Tag.empty()) {
+        auto& NameComp = WorldRef.AddOrReplace<world::NameComponent>(Created);
+        NameComp.Name = Name;
+        NameComp.Tag = Tag;
+    }
+
+    if (Params.contains("components")) {
+        if (!WorldRef.ApplyEntityComponentsJson(Created, Params["components"], OutError)) {
+            if (!ExistedBefore) {
+                (void)WorldRef.DestroyEntity(Created);
+            }
+            return false;
+        }
+    }
+
+    if (Params.contains("look_at")) {
+        core::WorldPos64 TargetPos{};
+        std::string CoordErr;
+        if (!core::FieldCodec<core::WorldPos64>::FromJson(Params["look_at"], TargetPos, CoordErr)) {
+            if (!ExistedBefore) {
+                (void)WorldRef.DestroyEntity(Created);
+            }
+            OutError = std::format("look_at: {}", CoordErr);
+            return false;
+        }
+        auto& Trans = WorldRef.TryGet<world::TransformComponent>(Created) != nullptr
+                          ? *WorldRef.TryGet<world::TransformComponent>(Created)
+                          : WorldRef.AddOrReplace<world::TransformComponent>(Created);
+        Trans.SetLookAt(TargetPos);
+    }
+
+    WorldRef.SyncTransforms();
+    TargetRuntime.SetSceneMode(render::DemoSceneKind::WorldScene);
+    PLANA_LOG_INFO("Agent", "Spawned entity '{}' (uuid={}, alive={})",
+                   Name.empty() ? "<unnamed>" : Name, WorldRef.GetUuid(Created).ToString(),
+                   WorldRef.GetAliveEntityCount());
+    OutResult = WorldRef.SerializeEntity(Created);
+    return true;
+}
+
+bool AgentDispatcher::HandleEntityPatch(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                        std::string& OutError) {
+    world::World& WorldRef = TargetRuntime.GetWorld();
+    world::EntityId Target{};
+    if (!ResolveTargetEntity(WorldRef, Params, Target, OutError)) {
+        return false;
+    }
+
+    if (Params.value("destroy", false)) {
+        const std::string DeletedUuid = WorldRef.GetUuid(Target).ToString();
+        const u64 DeletedId = Target.Pack64();
+        (void)WorldRef.DestroyEntity(Target);
+        OutResult = nlohmann::json{
+            {"destroyed", true},
+            {"entity_id", DeletedId},
+            {"uuid", DeletedUuid},
+        };
+        return true;
+    }
+
+    if (Params.contains("set_name") && Params["set_name"].is_string()) {
+        auto& NameComp = WorldRef.TryGet<world::NameComponent>(Target) != nullptr
+                             ? *WorldRef.TryGet<world::NameComponent>(Target)
+                             : WorldRef.AddOrReplace<world::NameComponent>(Target);
+        NameComp.Name = Params["set_name"].get<std::string>();
+    }
+    if (Params.contains("set_tag") && Params["set_tag"].is_string()) {
+        auto& NameComp = WorldRef.TryGet<world::NameComponent>(Target) != nullptr
+                             ? *WorldRef.TryGet<world::NameComponent>(Target)
+                             : WorldRef.AddOrReplace<world::NameComponent>(Target);
+        NameComp.Tag = Params["set_tag"].get<std::string>();
+    }
+
+    const nlohmann::json* CompPatch = nullptr;
+    if (Params.contains("components")) {
+        CompPatch = &Params["components"];
+    } else if (Params.contains("set_components")) {
+        CompPatch = &Params["set_components"];
+    }
+
+    if (CompPatch != nullptr) {
+        if (!WorldRef.ApplyEntityComponentsJson(Target, *CompPatch, OutError)) {
+            return false;
+        }
+    }
+
+    if (Params.contains("remove_components")) {
+        if (!Params["remove_components"].is_array()) {
+            OutError = "'remove_components' must be a string array";
+            return false;
+        }
+        std::vector<std::string> Names;
+        for (const auto& Item : Params["remove_components"]) {
+            if (!Item.is_string()) {
+                OutError = "'remove_components' items must be strings";
+                return false;
+            }
+            Names.push_back(Item.get<std::string>());
+        }
+        if (!WorldRef.RemoveEntityComponentsByName(Target, Names, OutError)) {
+            return false;
+        }
+    }
+
+    if (Params.contains("look_at")) {
+        core::WorldPos64 TargetPos{};
+        std::string CoordErr;
+        if (!core::FieldCodec<core::WorldPos64>::FromJson(Params["look_at"], TargetPos, CoordErr)) {
+            OutError = std::format("look_at: {}", CoordErr);
+            return false;
+        }
+        auto* Trans = WorldRef.TryGet<world::TransformComponent>(Target);
+        if (Trans == nullptr) {
+            Trans = &WorldRef.AddOrReplace<world::TransformComponent>(Target);
+        }
+        Trans->SetLookAt(TargetPos);
+    }
+
+    WorldRef.SyncTransforms();
+    OutResult = WorldRef.SerializeEntity(Target);
+    return true;
+}
+
+bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                    std::string& OutError) {
+    const u64 Frames = Params.value("frames", static_cast<u64>(1));
+    if (Frames > 100000ULL) {
+        OutError = "'frames' exceeds single-call safety cap (100000)";
+        return false;
+    }
+
+    if (Params.contains("inputs")) {
+        if (!Params["inputs"].is_array()) {
+            OutError = "'inputs' must be an array of InputFrame objects";
+            return false;
+        }
+        for (const nlohmann::json& InObj : Params["inputs"]) {
+            if (!InObj.is_object()) {
+                OutError = "each entry in 'inputs' must be an object";
+                return false;
+            }
+            platform::InputFrame Frame{};
+            if (InObj.contains("move_axis")) {
+                std::string Err;
+                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["move_axis"], Frame.MoveAxis,
+                                                            Err)) {
+                    OutError = std::format("inputs.move_axis: {}", Err);
+                    return false;
+                }
+            }
+            if (InObj.contains("look_delta")) {
+                std::string Err;
+                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["look_delta"], Frame.LookDelta,
+                                                            Err)) {
+                    OutError = std::format("inputs.look_delta: {}", Err);
+                    return false;
+                }
+            }
+            Frame.Throttle = InObj.value("throttle", 0.0f);
+            Frame.Brake = InObj.value("brake", 0.0f);
+            Frame.Steer = InObj.value("steer", 0.0f);
+            if (InObj.contains("buttons") && InObj["buttons"].is_array()) {
+                for (const auto& BtnName : InObj["buttons"]) {
+                    platform::InputButton Btn{};
+                    if (!BtnName.is_string() ||
+                        !ParseInputButtonByName(BtnName.get_ref<const std::string&>(), Btn)) {
+                        OutError = "unknown InputButton name in 'inputs.buttons'";
+                        return false;
+                    }
+                    Frame.SetButtonDown(Btn, true);
+                }
+            }
+            TargetRuntime.GetPlatform().InjectInput(Frame);
+        }
+    }
+
+    const u64 Executed = TargetRuntime.StepFrames(Frames);
+    const runtime::RuntimeStats& RStats = TargetRuntime.GetStats();
+    OutResult = nlohmann::json{
+        {"frames_requested", Frames},
+        {"frames_executed", Executed},
+        {"total_frames", RStats.FramesExecuted},
+        {"sim_ticks", RStats.SimTicksExecuted},
+    };
+    return true;
+}
+
+bool AgentDispatcher::HandleRenderCapture(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                          std::string& OutError) {
+    if (!TargetRuntime.IsGraphicsActive()) {
+        OutError =
+            "GPU rendering is inactive on this Runtime instance (start with --render or --window)";
+        return false;
+    }
+
+    render::ImageRgba8 Captured{};
+    if (!TargetRuntime.RenderAndCaptureOffscreen(Captured) || !Captured.IsValid()) {
+        OutError = "Failed to render and read back offscreen RGBA8 frame";
+        return false;
+    }
+
+    // Compute quick visual sanity telemetry (non-background pixels & mean luminance).
+    u64 NonBackgroundPixels = 0;
+    f64 LumaSum = 0.0;
+    const usize PixelCount = static_cast<usize>(Captured.Width) * Captured.Height;
+    for (usize Px = 0; Px < PixelCount; ++Px) {
+        const u8 R = Captured.Pixels[Px * 4 + 0];
+        const u8 G = Captured.Pixels[Px * 4 + 1];
+        const u8 B = Captured.Pixels[Px * 4 + 2];
+        // Clear color is roughly (13, 18, 28)
+        if (std::abs(static_cast<int>(R) - 13) > 4 || std::abs(static_cast<int>(G) - 18) > 4 ||
+            std::abs(static_cast<int>(B) - 28) > 4) {
+            ++NonBackgroundPixels;
+        }
+        const f64 Luma = (0.2126 * static_cast<f64>(R) + 0.7152 * static_cast<f64>(G) +
+                          0.0722 * static_cast<f64>(B)) /
+                         255.0;
+        LumaSum += Luma;
+    }
+
+    const u32 CenterX = Captured.Width / 2u;
+    const u32 CenterY = Captured.Height / 2u;
+    const usize CenterOffset = (static_cast<usize>(CenterY) * Captured.Width + CenterX) * 4ULL;
+    const nlohmann::json CenterRgba = nlohmann::json::array({
+        Captured.Pixels[CenterOffset + 0],
+        Captured.Pixels[CenterOffset + 1],
+        Captured.Pixels[CenterOffset + 2],
+        Captured.Pixels[CenterOffset + 3],
+    });
+
+    std::string ResolvedOutputPath;
+    if (Params.contains("output_path") && Params["output_path"].is_string() &&
+        !Params["output_path"].get_ref<const std::string&>().empty()) {
+        ResolvedOutputPath = TargetRuntime.GetVfs().ResolveWritePath(
+            Params["output_path"].get_ref<const std::string&>());
+        if (ResolvedOutputPath.empty() || !render::SavePng(ResolvedOutputPath, Captured)) {
+            OutError =
+                std::format("Failed to save PNG to '{}'", Params["output_path"].get<std::string>());
+            return false;
+        }
+    }
+
+    OutResult = nlohmann::json{
+        {"width", Captured.Width},
+        {"height", Captured.Height},
+        {"output_path", ResolvedOutputPath},
+        {"non_background_pixels", NonBackgroundPixels},
+        {"mean_luminance", PixelCount > 0 ? (LumaSum / static_cast<f64>(PixelCount)) : 0.0},
+        {"center_pixel_rgba", CenterRgba},
+    };
+
+    if (Params.contains("golden_path") && Params["golden_path"].is_string() &&
+        !Params["golden_path"].get_ref<const std::string&>().empty()) {
+        const std::string RawGolden = Params["golden_path"].get<std::string>();
+        const std::string ResolvedGolden = TargetRuntime.GetVfs().ResolveReadPath(RawGolden);
+        const std::string GoldenToLoad = ResolvedGolden.empty() ? RawGolden : ResolvedGolden;
+
+        render::ImageRgba8 GoldenImg{};
+        if (!render::LoadPng(GoldenToLoad, GoldenImg)) {
+            OutError = std::format("Failed to load golden reference PNG '{}'", RawGolden);
+            return false;
+        }
+
+        render::GoldenDiffThresholds Thresholds{};
+        Thresholds.MaxRmse = Params.value("max_rmse", Thresholds.MaxRmse);
+        Thresholds.MinSsim = Params.value("min_ssim", Thresholds.MinSsim);
+
+        render::ImageRgba8 Heatmap{};
+        const bool WantDiffImg = Params.contains("diff_output_path") &&
+                                 Params["diff_output_path"].is_string() &&
+                                 !Params["diff_output_path"].get_ref<const std::string&>().empty();
+        const render::ImageDiffResult Diff = render::CompareGoldenImage(
+            Captured, GoldenImg, Thresholds, WantDiffImg ? &Heatmap : nullptr);
+
+        if (WantDiffImg && Heatmap.IsValid()) {
+            const std::string DiffPath = TargetRuntime.GetVfs().ResolveWritePath(
+                Params["diff_output_path"].get_ref<const std::string&>());
+            if (!DiffPath.empty()) {
+                (void)render::SavePng(DiffPath, Heatmap);
+                OutResult["diff_output_path"] = DiffPath;
+            }
+        }
+        OutResult["golden_diff"] = Diff.ToJson();
+    }
+
+    if (Params.value("include_base64", false)) {
+        // Encode via temporary memory or saved file bytes; reuse VFS or encode RGBA via temp file.
+        const std::string TempPath =
+            ResolvedOutputPath.empty()
+                ? TargetRuntime.GetVfs().ResolveWritePath("captures/_mcp_capture_tmp.png")
+                : ResolvedOutputPath;
+        if (!TempPath.empty() &&
+            (!ResolvedOutputPath.empty() || render::SavePng(TempPath, Captured))) {
+            std::vector<u8> PngBytes;
+            if (TargetRuntime.GetVfs().ReadBytes(TempPath, PngBytes)) {
+                OutResult["png_base64"] = EncodeBase64(PngBytes);
+            }
+        }
+    }
+
+    return true;
+}
+
+bool AgentDispatcher::HandlePerfSnapshot(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                         std::string& /*OutError*/) {
+    const bool ResetPeaks = Params.value("reset_peaks", false);
+    OutResult = TargetRuntime.CapturePerfSnapshot(ResetPeaks);
+    return true;
+}
+
+bool AgentDispatcher::HandleSceneLoad(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                      std::string& OutError) {
+    if (!Params.contains("path") || !Params["path"].is_string()) {
+        OutError = "missing string parameter 'path'";
+        return false;
+    }
+    const auto& Path = Params["path"].get_ref<const std::string&>();
+    if (!TargetRuntime.LoadScene(Path, OutError)) {
+        return false;
+    }
+    PLANA_LOG_INFO("Agent", "Loaded scene '{}' (alive={})", Path,
+                   TargetRuntime.GetWorld().GetAliveEntityCount());
+    OutResult = nlohmann::json{
+        {"loaded", true},
+        {"path", Path},
+        {"scene_name", TargetRuntime.GetWorld().GetSceneName()},
+        {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
+    };
+    return true;
+}
+
+bool AgentDispatcher::HandleSceneSave(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                      std::string& OutError) {
+    if (!Params.contains("path") || !Params["path"].is_string()) {
+        OutError = "missing string parameter 'path'";
+        return false;
+    }
+    const auto& Path = Params["path"].get_ref<const std::string&>();
+    if (!TargetRuntime.SaveScene(Path, OutError)) {
+        return false;
+    }
+    OutResult = nlohmann::json{
+        {"saved", true},
+        {"path", TargetRuntime.GetVfs().ResolveWritePath(Path)},
+        {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
+    };
+    return true;
+}
+
+bool AgentDispatcher::HandleSceneClear(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                       std::string& /*OutError*/) {
+    const std::string NewName = Params.value("scene_name", std::string("empty"));
+    TargetRuntime.ClearWorldScene(NewName);
+    OutResult = nlohmann::json{
+        {"cleared", true},
+        {"scene_name", NewName},
+        {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
+    };
+    return true;
+}
+
+bool AgentDispatcher::HandleTuningGet(const nlohmann::json& /*Params*/, nlohmann::json& OutResult,
+                                      std::string& /*OutError*/) {
+    OutResult = TargetRuntime.GetTuning().Inspect();
+    return true;
+}
+
+bool AgentDispatcher::HandleTuningPatch(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                        std::string& OutError) {
+    if (!TargetRuntime.GetTuning().PatchFromJson(Params, OutError)) {
+        return false;
+    }
+    OutResult = TargetRuntime.GetTuning().Inspect();
+    return true;
+}
+
+bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                      std::string& OutError) {
+    const std::string Kind = Params.value("kind", std::string("line"));
+    const u32 Duration = Params.value("duration_frames", 1u);
+    const bool DepthTest = Params.value("depth_test", true);
+
+    core::Vec4 Color{0.25f, 0.95f, 0.40f, 1.0f};
+    if (Params.contains("color")) {
+        std::string Err;
+        if (!core::FieldCodec<core::Vec4>::FromJson(Params["color"], Color, Err)) {
+            OutError = std::format("color: {}", Err);
+            return false;
+        }
+    }
+
+    world::DebugDrawBuffer& Dbg = TargetRuntime.GetWorld().GetDebugDraw();
+    if (Kind == "clear") {
+        Dbg.Clear();
+    } else if (Kind == "line") {
+        core::WorldPos64 Start{};
+        core::WorldPos64 End{};
+        std::string Err;
+        if (!Params.contains("start") || !Params.contains("end") ||
+            !core::FieldCodec<core::WorldPos64>::FromJson(Params["start"], Start, Err) ||
+            !core::FieldCodec<core::WorldPos64>::FromJson(Params["end"], End, Err)) {
+            OutError = "line requires valid 'start' and 'end' WorldPos64 [x, y, z] arrays";
+            return false;
+        }
+        Dbg.AddLine(Start, End, Color, DepthTest, Duration);
+    } else if (Kind == "box") {
+        core::WorldPos64 Center{};
+        core::Vec3 HalfExtents{0.5f, 0.5f, 0.5f};
+        std::string Err;
+        if (Params.contains("center") &&
+            !core::FieldCodec<core::WorldPos64>::FromJson(Params["center"], Center, Err)) {
+            OutError = std::format("center: {}", Err);
+            return false;
+        }
+        if (Params.contains("half_extents") &&
+            !core::FieldCodec<core::Vec3>::FromJson(Params["half_extents"], HalfExtents, Err)) {
+            OutError = std::format("half_extents: {}", Err);
+            return false;
+        }
+        Dbg.AddWireBox(Center, HalfExtents, core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, Color, DepthTest,
+                       Duration);
+    } else if (Kind == "sphere") {
+        core::WorldPos64 Center{};
+        std::string Err;
+        if (Params.contains("center") &&
+            !core::FieldCodec<core::WorldPos64>::FromJson(Params["center"], Center, Err)) {
+            OutError = std::format("center: {}", Err);
+            return false;
+        }
+        const f32 Radius = Params.value("radius", 0.5f);
+        Dbg.AddWireSphere(Center, Radius, Color, 16, DepthTest, Duration);
+    } else if (Kind == "axes") {
+        core::WorldPos64 Origin{};
+        std::string Err;
+        if (Params.contains("origin") &&
+            !core::FieldCodec<core::WorldPos64>::FromJson(Params["origin"], Origin, Err)) {
+            OutError = std::format("origin: {}", Err);
+            return false;
+        }
+        const f32 Length = Params.value("length", 1.5f);
+        Dbg.AddWorldAxes(Origin, Length, DepthTest, Duration);
+    } else {
+        OutError = std::format("unknown debug.draw kind '{}'", Kind);
+        return false;
+    }
+
+    OutResult = Dbg.Inspect();
+    return true;
+}
+
+namespace {
+
+std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWorld) {
+    nlohmann::json CompProperties = nlohmann::json::object();
+    for (const core::TypeDescriptor* Desc : SourceWorld.GetRegisteredComponents()) {
+        if (Desc->Name != "Name") {
+            CompProperties[Desc->Name] = Desc->BuildJsonSchema();
+        }
+    }
+    const nlohmann::json ComponentsMapSchema{
+        {"type", "object"},
+        {"properties", CompProperties},
+        {"additionalProperties", false},
+    };
+    const nlohmann::json WorldPosSchema{
+        {"type", "array"},
+        {"items", {{"type", "number"}}},
+        {"minItems", 3},
+        {"maxItems", 3},
+    };
+
+    std::vector<AgentToolSpec> Tools;
+    Tools.push_back(AgentToolSpec{
+        .McpName = "world_query",
+        .RpcMethod = "world.query",
+        .Description =
+            "Query alive ECS entities, component values, and registered component schemas",
+        .InputSchema =
+            {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"with_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                     {"without_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                     {"name", {{"type", "string"}}},
+                     {"name_contains", {{"type", "string"}}},
+                     {"tag", {{"type", "string"}}},
+                     {"uuid", {{"type", "string"}}},
+                     {"include_components", {{"type", "boolean"}}},
+                     {"include_schemas", {{"type", "boolean"}}},
+                     {"limit", {{"type", "integer"}, {"minimum", 1}}},
+                     {"offset", {{"type", "integer"}, {"minimum", 0}}},
+                 }},
+            },
+    });
+
+    Tools.push_back(AgentToolSpec{
+        .McpName = "subsystem_inspect",
+        .RpcMethod = "subsystem.inspect",
+        .Description = "Inspect live engine subsystem state as structured JSON",
+        .InputSchema =
+            {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"subsystem",
+                      {{"type", "string"},
+                       {"enum",
+                        {"all", "runtime", "world", "render", "rhi", "platform", "jobs", "vfs",
+                         "watcher", "tuning", "agent"}}}},
+                 }},
+            },
+    });
+
+    Tools.push_back(AgentToolSpec{
+        .McpName = "entity_spawn",
+        .RpcMethod = "entity.spawn",
+        .Description = "Spawn an ECS entity in WorldPos64 coordinates with declarative components",
+        .InputSchema =
+            {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"name", {{"type", "string"}}},
+                     {"tag", {{"type", "string"}}},
+                     {"uuid", {{"type", "string"}}},
+                     {"components", ComponentsMapSchema},
+                     {"look_at", WorldPosSchema},
+                 }},
+            },
+    });
+
+    Tools.push_back(AgentToolSpec{
+        .McpName = "entity_patch",
+        .RpcMethod = "entity.patch",
+        .Description =
+            "Modify or destroy an existing entity by uuid, entity_id, or name (partial field "
+            "patch)",
+        .InputSchema =
+            {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"uuid", {{"type", "string"}}},
+                     {"entity_id", {{"type", "integer"}, {"minimum", 0}}},
+                     {"name", {{"type", "string"}}},
+                     {"destroy", {{"type", "boolean"}}},
+                     {"set_name", {{"type", "string"}}},
+                     {"set_tag", {{"type", "string"}}},
+                     {"components", ComponentsMapSchema},
+                     {"remove_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                     {"look_at", WorldPosSchema},
+                 }},
+            },
+    });
+
+    Tools.push_back(AgentToolSpec{
+        .McpName = "sim_step",
+        .RpcMethod = "sim.step",
+        .Description = "Advance deterministic fixed-timestep simulation by N frames",
+        .InputSchema =
+            {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"frames", {{"type", "integer"}, {"minimum", 0}, {"maximum", 100000}}},
+                     {"inputs", {{"type", "array"}, {"items", {{"type", "object"}}}}},
+                 }},
+            },
+    });
+
+    Tools.push_back(AgentToolSpec{
+        .McpName = "render_capture",
+        .RpcMethod = "render.capture",
+        .Description =
+            "Render current WorldScene offscreen, save PNG, and optionally run Golden Image "
+            "SSIM/RMSE verification",
+        .InputSchema =
+            {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"output_path", {{"type", "string"}}},
+                     {"golden_path", {{"type", "string"}}},
+                     {"diff_output_path", {{"type", "string"}}},
+                     {"max_rmse", {{"type", "number"}}},
+                     {"min_ssim", {{"type", "number"}}},
+                     {"include_base64", {{"type", "boolean"}}},
+                 }},
+            },
+    });
+
+    Tools.push_back(AgentToolSpec{
+        .McpName = "perf_snapshot",
+        .RpcMethod = "perf.snapshot",
+        .Description =
+            "Capture 8-stage CPU timings, Vulkan GPU timestamp queries, arena memory, and "
+            "drawcall stats",
+        .InputSchema =
+            {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"reset_peaks", {{"type", "boolean"}}},
+                 }},
+            },
+    });
+
+    Tools.push_back(AgentToolSpec{
+        .McpName = "scene_load",
+        .RpcMethod = "scene.load",
+        .Description = "Load a declarative .scene.json file via VFS and watch for hot-reload",
+        .InputSchema =
+            {
+                {"type", "object"},
+                {"required", {"path"}},
+                {"properties", {{"path", {{"type", "string"}}}}},
+            },
+    });
+
+    Tools.push_back(AgentToolSpec{
+        .McpName = "scene_save",
+        .RpcMethod = "scene.save",
+        .Description = "Save current ECS World into a diff-friendly .scene.json file",
+        .InputSchema =
+            {
+                {"type", "object"},
+                {"required", {"path"}},
+                {"properties", {{"path", {{"type", "string"}}}}},
+            },
+    });
+
+    Tools.push_back(AgentToolSpec{
+        .McpName = "scene_clear",
+        .RpcMethod = "scene.clear",
+        .Description = "Clear all entities and switch to an empty WorldScene",
+        .InputSchema =
+            {
+                {"type", "object"},
+                {"properties", {{"scene_name", {{"type", "string"}}}}},
+            },
+    });
+
+    Tools.push_back(AgentToolSpec{
+        .McpName = "tuning_patch",
+        .RpcMethod = "tuning.patch",
+        .Description = "Live-patch simulation and camera tuning parameters without restart",
+        .InputSchema =
+            {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"engine", world::EngineTuningParams::DescribeType().BuildJsonSchema()},
+                     {"custom", {{"type", "object"}}},
+                 }},
+            },
+    });
+
+    Tools.push_back(AgentToolSpec{
+        .McpName = "debug_draw",
+        .RpcMethod = "debug.draw",
+        .Description = "Emit WorldPos64 debug lines, wire boxes, wire spheres, or axes",
+        .InputSchema =
+            {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"kind",
+                      {{"type", "string"}, {"enum", {"line", "box", "sphere", "axes", "clear"}}}},
+                     {"start", WorldPosSchema},
+                     {"end", WorldPosSchema},
+                     {"center", WorldPosSchema},
+                     {"origin", WorldPosSchema},
+                     {"half_extents", WorldPosSchema},
+                     {"radius", {{"type", "number"}}},
+                     {"length", {{"type", "number"}}},
+                     {"color",
+                      {{"type", "array"},
+                       {"items", {{"type", "number"}}},
+                       {"minItems", 4},
+                       {"maxItems", 4}}},
+                     {"depth_test", {{"type", "boolean"}}},
+                     {"duration_frames", {{"type", "integer"}, {"minimum", 0}}},
+                 }},
+            },
+    });
+
+    return Tools;
+}
+
+}  // namespace
+
+std::vector<AgentToolSpec> AgentDispatcher::BuildToolCatalog() const {
+    return BuildToolCatalogForWorld(TargetRuntime.GetWorld());
+}
+
+std::vector<AgentToolSpec> AgentDispatcher::BuildDefaultToolCatalog() {
+    const world::World DefaultWorld;
+    return BuildToolCatalogForWorld(DefaultWorld);
+}
+
+nlohmann::json AgentDispatcher::Inspect() const {
+    return nlohmann::json{
+        {"subsystem", "plana::agent::AgentDispatcher"},
+        {"requests_handled", RequestsHandled},
+        {"errors_returned", ErrorsReturned},
+        {"shutdown_requested", ShutdownRequested},
+    };
+}
+
+}  // namespace plana::agent

@@ -4,12 +4,15 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <vector>
 
 #include "plana/core/Log.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/platform/Platform.h"
+#include "plana/render/ProceduralGeometry.h"
 #include "plana/rhi/ShaderCompiler.h"
 
 namespace plana::render {
@@ -21,11 +24,9 @@ struct TriangleVertex {
     core::Vec3 Color{};
 };
 
-struct CubeVertex {
+struct DebugLineGpuVertex {
     core::Vec3 Position{};
-    core::Vec3 Normal{};
-    core::Vec3 Color{};
-    core::Vec2 Uv{};
+    core::Vec4 Color{};
 };
 
 // Matches `DrawPushConstants` in engine/render/shaders/Common.slang (exact 128 bytes).
@@ -42,6 +43,10 @@ struct GpuDrawPushConstants {
 static_assert(sizeof(GpuDrawPushConstants) == 128,
               "GpuDrawPushConstants must fit within Vulkan universal 128-byte push constant limit");
 
+struct GpuLinePushConstants {
+    core::Mat4 CameraRelativeViewProj{1.0f};
+};
+
 u32 PackColorRgba8(const core::Vec4& Color) noexcept {
     const auto ClampByte = [](f32 Value) -> u32 {
         const f32 Clamped = std::clamp(Value, 0.0f, 1.0f);
@@ -49,6 +54,20 @@ u32 PackColorRgba8(const core::Vec4& Color) noexcept {
     };
     return (ClampByte(Color.x) << 0u) | (ClampByte(Color.y) << 8u) | (ClampByte(Color.z) << 16u) |
            (ClampByte(Color.w) << 24u);
+}
+
+u32 PackDrawFlags(bool UseBindlessChecker, const core::Vec2& UvScale) noexcept {
+    u32 Result = UseBindlessChecker ? 3u : 0u;
+    const bool DefaultUv =
+        (std::abs(UvScale.x - 1.0f) < 1e-4f) && (std::abs(UvScale.y - 1.0f) < 1e-4f);
+    if (!DefaultUv) {
+        const auto Quantize = [](f32 Val) -> u32 {
+            const f32 Scaled = std::clamp(Val * 16.0f, 1.0f, 4095.0f);
+            return static_cast<u32>(std::lround(Scaled)) & 0xFFFu;
+        };
+        Result |= (Quantize(UvScale.x) << 8u) | (Quantize(UvScale.y) << 20u);
+    }
+    return Result;
 }
 
 std::filesystem::path ResolveShaderDir(const std::string& ConfiguredDir) {
@@ -60,8 +79,10 @@ std::filesystem::path ResolveShaderDir(const std::string& ConfiguredDir) {
         }
     }
 
+    const std::filesystem::path ExeDir(platform::VirtualFileSystem::GetExecutableDirectory());
     const std::filesystem::path Cwd = std::filesystem::current_path(Ec);
-    const std::array<std::filesystem::path, 4> Candidates = {
+    const std::array<std::filesystem::path, 5> Candidates = {
+        ExeDir / "shaders",
         Cwd / "shaders",
         Cwd / "engine" / "render" / "shaders",
 #if defined(PLANA_SHADER_SOURCE_DIR)
@@ -80,51 +101,12 @@ std::filesystem::path ResolveShaderDir(const std::string& ConfiguredDir) {
     return {};
 }
 
-void BuildUnitCubeGeometry(std::vector<CubeVertex>& OutVertices, std::vector<u32>& OutIndices) {
-    OutVertices.clear();
-    OutIndices.clear();
-    OutVertices.reserve(24);
-    OutIndices.reserve(36);
-
-    auto AppendFace = [&](const core::Vec3& Normal, const core::Vec3& Color, const core::Vec3& P0,
-                          const core::Vec3& P1, const core::Vec3& P2, const core::Vec3& P3) {
-        const auto Base = static_cast<u32>(OutVertices.size());
-        OutVertices.push_back(
-            {.Position = P0, .Normal = Normal, .Color = Color, .Uv = {0.0f, 0.0f}});
-        OutVertices.push_back(
-            {.Position = P1, .Normal = Normal, .Color = Color, .Uv = {1.0f, 0.0f}});
-        OutVertices.push_back(
-            {.Position = P2, .Normal = Normal, .Color = Color, .Uv = {1.0f, 1.0f}});
-        OutVertices.push_back(
-            {.Position = P3, .Normal = Normal, .Color = Color, .Uv = {0.0f, 1.0f}});
-        // CCW outward winding in right-handed space (+Y up)
-        OutIndices.insert(OutIndices.end(),
-                          {Base + 0, Base + 1, Base + 2, Base + 0, Base + 2, Base + 3});
-    };
-
-    // +Z Front (Coral Red)
-    AppendFace({0.0f, 0.0f, 1.0f}, {0.95f, 0.35f, 0.32f}, {-0.8f, -0.8f, 0.8f}, {0.8f, -0.8f, 0.8f},
-               {0.8f, 0.8f, 0.8f}, {-0.8f, 0.8f, 0.8f});
-    // -Z Back (Teal Cyan)
-    AppendFace({0.0f, 0.0f, -1.0f}, {0.22f, 0.78f, 0.85f}, {0.8f, -0.8f, -0.8f},
-               {-0.8f, -0.8f, -0.8f}, {-0.8f, 0.8f, -0.8f}, {0.8f, 0.8f, -0.8f});
-    // +X Right (Emerald Green)
-    AppendFace({1.0f, 0.0f, 0.0f}, {0.30f, 0.86f, 0.48f}, {0.8f, -0.8f, 0.8f}, {0.8f, -0.8f, -0.8f},
-               {0.8f, 0.8f, -0.8f}, {0.8f, 0.8f, 0.8f});
-    // -X Left (Amber Gold)
-    AppendFace({-1.0f, 0.0f, 0.0f}, {0.96f, 0.76f, 0.25f}, {-0.8f, -0.8f, -0.8f},
-               {-0.8f, -0.8f, 0.8f}, {-0.8f, 0.8f, 0.8f}, {-0.8f, 0.8f, -0.8f});
-    // +Y Top (Sky Blue)
-    AppendFace({0.0f, 1.0f, 0.0f}, {0.36f, 0.58f, 0.98f}, {-0.8f, 0.8f, 0.8f}, {0.8f, 0.8f, 0.8f},
-               {0.8f, 0.8f, -0.8f}, {-0.8f, 0.8f, -0.8f});
-    // -Y Bottom (Violet)
-    AppendFace({0.0f, -1.0f, 0.0f}, {0.72f, 0.38f, 0.92f}, {-0.8f, -0.8f, -0.8f},
-               {0.8f, -0.8f, -0.8f}, {0.8f, -0.8f, 0.8f}, {-0.8f, -0.8f, 0.8f});
-}
-
 }  // namespace
 
 struct Renderer::ImplState {
+    static constexpr u32 LineBufferSlots = 2;
+    static constexpr usize InitialMaxDebugLineVertices = 16384;
+
     RendererConfig Config{};
     rhi::Device RhiDevice;
     rhi::ShaderCompiler Compiler;
@@ -141,14 +123,22 @@ struct Renderer::ImplState {
     rhi::ShaderHandle TriangleFs{};
     rhi::GraphicsPipelineHandle TrianglePipeline{};
 
-    rhi::BufferHandle CubeVertexBuffer{};
-    rhi::BufferHandle CubeIndexBuffer{};
-    u32 CubeIndexCount = 0;
+    ProceduralGeometryAtlas GeometryAtlas{};
+    rhi::BufferHandle MeshVertexBuffer{};
+    rhi::BufferHandle MeshIndexBuffer{};
     rhi::ShaderHandle CubeVs{};
     rhi::ShaderHandle CubeFs{};
     rhi::GraphicsPipelineHandle CubePipeline{};
     rhi::ShaderReflection CubeVsReflection{};
     rhi::ShaderReflection CubeFsReflection{};
+
+    rhi::ShaderHandle DebugLineVs{};
+    rhi::ShaderHandle DebugLineFs{};
+    rhi::GraphicsPipelineHandle DebugLineDepthPipeline{};
+    rhi::GraphicsPipelineHandle DebugLineOverlayPipeline{};
+    std::array<rhi::BufferHandle, LineBufferSlots> DebugLineBuffers{};
+    usize DebugLineVertexCapacity = InitialMaxDebugLineVertices;
+    u32 CurrentLineBufferSlot = 0;
 
     rhi::TextureHandle CheckerTexture{};
     rhi::SamplerHandle LinearSampler{};
@@ -157,9 +147,36 @@ struct Renderer::ImplState {
     u32 PaletteBindlessIndex = rhi::Device::InvalidBindlessIndex;
 
     RenderScene ActiveScene{};
+    RenderFrameStats LastStats{};
     u64 RenderedFrames = 0;
     bool LastFrameCaptured = false;
     bool Initialized = false;
+
+    bool EnsureDebugLineBufferCapacity(usize NeededVertices) {
+        if (NeededVertices <= DebugLineVertexCapacity && DebugLineBuffers[0].IsValid()) {
+            return true;
+        }
+
+        const usize NewCap = std::max<usize>(NeededVertices * 2ULL, InitialMaxDebugLineVertices);
+        RhiDevice.WaitIdle();
+        for (rhi::BufferHandle& Buf : DebugLineBuffers) {
+            if (Buf.IsValid()) {
+                RhiDevice.DestroyBuffer(Buf);
+                Buf = {};
+            }
+            Buf = RhiDevice.CreateBuffer(rhi::BufferDesc{
+                .SizeBytes = NewCap * sizeof(DebugLineGpuVertex),
+                .Usage = rhi::BufferUsage::Vertex,
+                .Memory = rhi::MemoryUsage::CpuToGpu,
+                .DebugName = "DebugLineDynamicVB",
+            });
+            if (!Buf.IsValid()) {
+                return false;
+            }
+        }
+        DebugLineVertexCapacity = NewCap;
+        return true;
+    }
 
     bool RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
         if (NewWidth == 0 || NewHeight == 0) {
@@ -226,6 +243,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
     }
 
     Impl->Config = Config;
+    Impl->LastStats = RenderFrameStats{};
     Impl->RenderedFrames = 0;
     Impl->LastFrameCaptured = false;
 
@@ -355,7 +373,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
                 {.Location = 2, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 24},
                 {.Location = 3, .AttributeFormat = rhi::Format::RG32Float, .OffsetBytes = 36},
             },
-        .VertexStrideBytes = sizeof(CubeVertex),
+        .VertexStrideBytes = sizeof(StaticMeshVertex),
         .ColorAttachmentFormats = {rhi::Format::RGBA8Unorm},
         .DepthAttachmentFormat = rhi::Format::D32Float,
         .DepthTestEnable = true,
@@ -363,15 +381,73 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         .DepthCompare = rhi::CompareOp::LessOrEqual,
         .Cull = rhi::CullMode::Back,
         .PushConstantBytes = ReflectedPushSize,
-        .DebugName = "LitCubePipeline",
+        .DebugName = "LitProceduralPipeline",
     });
 
-    if (!Impl->TrianglePipeline.IsValid() || !Impl->CubePipeline.IsValid()) {
+    // 3. Compile DebugLine.slang & create LineList pipelines (depth-tested & overlay).
+    const auto LineVsBlob = Impl->Compiler.Compile(rhi::ShaderCompileRequest{
+        .ModuleName = "DebugLine",
+        .SourcePath = (ShaderDir / "DebugLine.slang").string(),
+        .EntryPoint = "VertexMain",
+        .Stage = rhi::ShaderStage::Vertex,
+        .SearchPaths = SearchPaths,
+    });
+    const auto LineFsBlob = Impl->Compiler.Compile(rhi::ShaderCompileRequest{
+        .ModuleName = "DebugLine",
+        .SourcePath = (ShaderDir / "DebugLine.slang").string(),
+        .EntryPoint = "FragmentMain",
+        .Stage = rhi::ShaderStage::Fragment,
+        .SearchPaths = SearchPaths,
+    });
+    if (!LineVsBlob.Success || !LineFsBlob.Success) {
         Shutdown();
         return false;
     }
 
-    // 3. Upload static Triangle & Cube meshes (with ShaderDeviceAddress enabled).
+    Impl->DebugLineVs =
+        Impl->RhiDevice.CreateShader(LineVsBlob.SpirvWords, rhi::ShaderStage::Vertex,
+                                     LineVsBlob.Reflection.SpirvEntryPoint, "DebugLineVS");
+    Impl->DebugLineFs =
+        Impl->RhiDevice.CreateShader(LineFsBlob.SpirvWords, rhi::ShaderStage::Fragment,
+                                     LineFsBlob.Reflection.SpirvEntryPoint, "DebugLineFS");
+
+    rhi::GraphicsPipelineDesc LinePipeDesc{
+        .VertexShader = Impl->DebugLineVs,
+        .FragmentShader = Impl->DebugLineFs,
+        .VertexAttributes =
+            {
+                {.Location = 0, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 0},
+                {.Location = 1, .AttributeFormat = rhi::Format::RGBA32Float, .OffsetBytes = 12},
+            },
+        .VertexStrideBytes = sizeof(DebugLineGpuVertex),
+        .ColorAttachmentFormats = {rhi::Format::RGBA8Unorm},
+        .DepthAttachmentFormat = rhi::Format::D32Float,
+        .DepthTestEnable = true,
+        .DepthWriteEnable = false,
+        .DepthCompare = rhi::CompareOp::LessOrEqual,
+        .Cull = rhi::CullMode::None,
+        .Topology = rhi::PrimitiveTopology::LineList,
+        .PushConstantBytes = sizeof(GpuLinePushConstants),
+        .DebugName = "DebugLineDepthPipeline",
+    };
+    Impl->DebugLineDepthPipeline = Impl->RhiDevice.CreateGraphicsPipeline(LinePipeDesc);
+
+    LinePipeDesc.DepthTestEnable = false;
+    LinePipeDesc.DebugName = "DebugLineOverlayPipeline";
+    Impl->DebugLineOverlayPipeline = Impl->RhiDevice.CreateGraphicsPipeline(LinePipeDesc);
+
+    if (!Impl->TrianglePipeline.IsValid() || !Impl->CubePipeline.IsValid() ||
+        !Impl->DebugLineDepthPipeline.IsValid() || !Impl->DebugLineOverlayPipeline.IsValid()) {
+        Shutdown();
+        return false;
+    }
+
+    if (!Impl->EnsureDebugLineBufferCapacity(ImplState::InitialMaxDebugLineVertices)) {
+        Shutdown();
+        return false;
+    }
+
+    // 4. Upload static Triangle + Procedural Geometry Atlas (DemoCube, Box, Sphere, Plane).
     const std::array<TriangleVertex, 3> TriVerts = {{
         {.Position = {-0.62f, -0.55f, 0.0f}, .Color = {0.98f, 0.25f, 0.32f}},
         {.Position = {0.62f, -0.55f, 0.0f}, .Color = {0.22f, 0.92f, 0.48f}},
@@ -389,33 +465,30 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         return false;
     }
 
-    std::vector<CubeVertex> CubeVerts;
-    std::vector<u32> CubeIndices;
-    BuildUnitCubeGeometry(CubeVerts, CubeIndices);
-    Impl->CubeIndexCount = static_cast<u32>(CubeIndices.size());
-
-    Impl->CubeVertexBuffer = Impl->RhiDevice.CreateBuffer(rhi::BufferDesc{
-        .SizeBytes = CubeVerts.size() * sizeof(CubeVertex),
+    Impl->GeometryAtlas = BuildProceduralGeometryAtlas();
+    Impl->MeshVertexBuffer = Impl->RhiDevice.CreateBuffer(rhi::BufferDesc{
+        .SizeBytes = Impl->GeometryAtlas.Vertices.size() * sizeof(StaticMeshVertex),
         .Usage = rhi::BufferUsage::Vertex | rhi::BufferUsage::ShaderDeviceAddress,
         .Memory = rhi::MemoryUsage::GpuOnly,
-        .DebugName = "CubeVertexBuffer",
+        .DebugName = "ProceduralMeshVertexBuffer",
     });
-    Impl->CubeIndexBuffer = Impl->RhiDevice.CreateBuffer(rhi::BufferDesc{
-        .SizeBytes = CubeIndices.size() * sizeof(u32),
+    Impl->MeshIndexBuffer = Impl->RhiDevice.CreateBuffer(rhi::BufferDesc{
+        .SizeBytes = Impl->GeometryAtlas.Indices.size() * sizeof(u32),
         .Usage = rhi::BufferUsage::Index | rhi::BufferUsage::ShaderDeviceAddress,
         .Memory = rhi::MemoryUsage::GpuOnly,
-        .DebugName = "CubeIndexBuffer",
+        .DebugName = "ProceduralMeshIndexBuffer",
     });
 
-    if (!Impl->RhiDevice.UploadBufferData(Impl->CubeVertexBuffer, CubeVerts.data(),
-                                          CubeVerts.size() * sizeof(CubeVertex)) ||
-        !Impl->RhiDevice.UploadBufferData(Impl->CubeIndexBuffer, CubeIndices.data(),
-                                          CubeIndices.size() * sizeof(u32))) {
+    if (!Impl->RhiDevice.UploadBufferData(
+            Impl->MeshVertexBuffer, Impl->GeometryAtlas.Vertices.data(),
+            Impl->GeometryAtlas.Vertices.size() * sizeof(StaticMeshVertex)) ||
+        !Impl->RhiDevice.UploadBufferData(Impl->MeshIndexBuffer, Impl->GeometryAtlas.Indices.data(),
+                                          Impl->GeometryAtlas.Indices.size() * sizeof(u32))) {
         Shutdown();
         return false;
     }
 
-    // 4. Create Bindless checkerboard texture + storage palette buffer.
+    // 5. Create Bindless checkerboard texture + storage palette buffer.
     constexpr u32 TexDim = 64;
     std::vector<u8> CheckerPixels(static_cast<usize>(TexDim) * TexDim * 4ULL, 255u);
     for (u32 Py = 0; Py < TexDim; ++Py) {
@@ -473,9 +546,12 @@ bool Renderer::Initialize(const RendererConfig& Config) {
 
     SyncDemoScene(0, 0, 1.0 / 60.0);
     Impl->Initialized = true;
-    PLANA_LOG_INFO("Renderer", "Initialized Renderer ({}x{}, swapchain={}, scene={})",
-                   Impl->TargetWidth, Impl->TargetHeight, Config.EnableSwapchain,
-                   Config.DemoScene == DemoSceneKind::Triangle ? "Triangle" : "RotatingCube");
+    PLANA_LOG_INFO(
+        "Renderer", "Initialized Renderer ({}x{}, swapchain={}, scene={})", Impl->TargetWidth,
+        Impl->TargetHeight, Config.EnableSwapchain,
+        Config.DemoScene == DemoSceneKind::Triangle
+            ? "Triangle"
+            : (Config.DemoScene == DemoSceneKind::RotatingCube ? "RotatingCube" : "WorldScene"));
     return true;
 }
 
@@ -494,11 +570,16 @@ void Renderer::Shutdown() {
     Impl->TriangleVs = {};
     Impl->TriangleFs = {};
     Impl->TrianglePipeline = {};
-    Impl->CubeVertexBuffer = {};
-    Impl->CubeIndexBuffer = {};
+    Impl->MeshVertexBuffer = {};
+    Impl->MeshIndexBuffer = {};
     Impl->CubeVs = {};
     Impl->CubeFs = {};
     Impl->CubePipeline = {};
+    Impl->DebugLineVs = {};
+    Impl->DebugLineFs = {};
+    Impl->DebugLineDepthPipeline = {};
+    Impl->DebugLineOverlayPipeline = {};
+    Impl->DebugLineBuffers = {};
     Impl->CheckerTexture = {};
     Impl->LinearSampler = {};
     Impl->PaletteStorageBuffer = {};
@@ -541,6 +622,7 @@ void Renderer::SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSeconds)
     const f32 PitchAngle = 0.34f + 0.18f * std::sin(TimeSec * 0.9f);
 
     RenderObject CubeObj{};
+    CubeObj.MeshKind = RenderMeshKind::DemoCube;
     CubeObj.WorldPosition = core::WorldPos64{0.0, 0.0, 0.0};
     CubeObj.Rotation = glm::angleAxis(YawAngle, core::Vec3{0.0f, 1.0f, 0.0f}) *
                        glm::angleAxis(PitchAngle, core::Vec3{1.0f, 0.0f, 0.0f});
@@ -553,7 +635,11 @@ void Renderer::SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSeconds)
 }
 
 void Renderer::SetRenderScene(RenderScene Scene) {
-    Impl->Config.DemoScene = DemoSceneKind::CustomScene;
+    Impl->Config.DemoScene = DemoSceneKind::WorldScene;
+    if (Impl->TargetHeight > 0 && Scene.Camera.AspectRatio <= 0.0f) {
+        Scene.Camera.AspectRatio =
+            static_cast<f32>(Impl->TargetWidth) / static_cast<f32>(Impl->TargetHeight);
+    }
     Impl->ActiveScene = std::move(Scene);
 }
 
@@ -563,6 +649,52 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     }
 
     const bool DoCapture = CaptureFrame || Impl->Config.EnableReadback;
+
+    // Upload per-frame debug line vertices BEFORE BeginFrame in case buffer growth is needed.
+    u32 DepthLineVertexCount = 0;
+    u32 OverlayLineVertexCount = 0;
+    rhi::BufferHandle ActiveLineBuffer{};
+    const bool HasDebugLines = (Impl->Config.DemoScene != DemoSceneKind::Triangle) &&
+                               !Impl->ActiveScene.DebugLines.empty();
+
+    if (HasDebugLines) {
+        const usize TotalVerts = Impl->ActiveScene.DebugLines.size() * 2ULL;
+        if (!Impl->EnsureDebugLineBufferCapacity(TotalVerts)) {
+            return false;
+        }
+
+        ActiveLineBuffer = Impl->DebugLineBuffers[Impl->CurrentLineBufferSlot];
+        Impl->CurrentLineBufferSlot =
+            (Impl->CurrentLineBufferSlot + 1u) % ImplState::LineBufferSlots;
+
+        std::vector<DebugLineGpuVertex> DepthVerts;
+        std::vector<DebugLineGpuVertex> OverlayVerts;
+        DepthVerts.reserve(TotalVerts);
+        for (const DebugLineSegment& Seg : Impl->ActiveScene.DebugLines) {
+            auto& Dest = Seg.DepthTest ? DepthVerts : OverlayVerts;
+            Dest.push_back(
+                DebugLineGpuVertex{.Position = Seg.CameraRelativeStart, .Color = Seg.Color});
+            Dest.push_back(
+                DebugLineGpuVertex{.Position = Seg.CameraRelativeEnd, .Color = Seg.Color});
+        }
+
+        DepthLineVertexCount = static_cast<u32>(DepthVerts.size());
+        OverlayLineVertexCount = static_cast<u32>(OverlayVerts.size());
+
+        void* Mapped = Impl->RhiDevice.MapBuffer(ActiveLineBuffer);
+        if (Mapped != nullptr) {
+            auto* OutBytes = static_cast<u8*>(Mapped);
+            if (!DepthVerts.empty()) {
+                std::memcpy(OutBytes, DepthVerts.data(),
+                            DepthVerts.size() * sizeof(DebugLineGpuVertex));
+            }
+            if (!OverlayVerts.empty()) {
+                std::memcpy(OutBytes + DepthVerts.size() * sizeof(DebugLineGpuVertex),
+                            OverlayVerts.data(), OverlayVerts.size() * sizeof(DebugLineGpuVertex));
+            }
+            Impl->RhiDevice.UnmapBuffer(ActiveLineBuffer);
+        }
+    }
 
     rhi::CommandList Cmd;
     if (!Impl->RhiDevice.BeginFrame(Cmd)) {
@@ -579,6 +711,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 static_cast<f32>(SwapW) / static_cast<f32>(SwapH);
         }
     }
+
+    Impl->LastStats = RenderFrameStats{};
 
     Impl->Graph.Reset();
     const RgTextureHandle RgColor =
@@ -605,7 +739,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 Builder.ReadTexture(RgChecker, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RgPalette, rhi::ResourceState::ShaderRead);
             }
-            if (!DoCapture && !Impl->RhiDevice.HasSwapchain()) {
+            if (!HasDebugLines && !DoCapture && !Impl->RhiDevice.HasSwapchain()) {
                 Builder.MarkSideEffect();
             }
         },
@@ -616,18 +750,31 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 PassCmd.BindGraphicsPipeline(Impl->TrianglePipeline);
                 PassCmd.BindVertexBuffer(Impl->TriangleVertexBuffer);
                 PassCmd.Draw(3, 1, 0, 0);
+                ++Impl->LastStats.DrawCalls;
+                Impl->LastStats.TrianglesSubmitted += 1;
+                return;
+            }
+
+            if (Impl->ActiveScene.Objects.empty()) {
                 return;
             }
 
             PassCmd.BindGraphicsPipeline(Impl->CubePipeline);
-            PassCmd.BindVertexBuffer(Impl->CubeVertexBuffer);
-            PassCmd.BindIndexBufferU32(Impl->CubeIndexBuffer);
+            PassCmd.BindVertexBuffer(Impl->MeshVertexBuffer);
+            PassCmd.BindIndexBufferU32(Impl->MeshIndexBuffer);
 
-            const CameraData& Cam = Impl->ActiveScene.Camera;
+            CameraData Cam = Impl->ActiveScene.Camera;
+            if (RenderH > 0) {
+                Cam.AspectRatio = static_cast<f32>(RenderW) / static_cast<f32>(RenderH);
+            }
             const core::Mat4 ViewProj = Cam.ComputeCameraRelativeViewProj();
-            const core::Vec3 LightDir = glm::normalize(Impl->ActiveScene.SunDirection);
+            const core::Vec3 SafeSun =
+                (glm::dot(Impl->ActiveScene.SunDirection, Impl->ActiveScene.SunDirection) > 1e-8f)
+                    ? glm::normalize(Impl->ActiveScene.SunDirection)
+                    : core::Vec3{0.0f, 1.0f, 0.0f};
 
             for (const RenderObject& Obj : Impl->ActiveScene.Objects) {
+                const MeshSlice& Slice = Impl->GeometryAtlas.GetSlice(Obj.MeshKind);
                 const core::Mat4 CameraRelModel =
                     Obj.BuildCameraRelativeModelMatrix(Cam.WorldOrigin);
                 const core::Mat3 NormalMat = Obj.BuildNormalMatrix();
@@ -635,20 +782,67 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 GpuDrawPushConstants Push{};
                 Push.CameraRelativeMvp = ViewProj * CameraRelModel;
                 Push.NormalCol0AndLightX =
-                    core::Vec4{NormalMat[0].x, NormalMat[0].y, NormalMat[0].z, LightDir.x};
+                    core::Vec4{NormalMat[0].x, NormalMat[0].y, NormalMat[0].z, SafeSun.x};
                 Push.NormalCol1AndLightY =
-                    core::Vec4{NormalMat[1].x, NormalMat[1].y, NormalMat[1].z, LightDir.y};
+                    core::Vec4{NormalMat[1].x, NormalMat[1].y, NormalMat[1].z, SafeSun.y};
                 Push.NormalCol2AndLightZ =
-                    core::Vec4{NormalMat[2].x, NormalMat[2].y, NormalMat[2].z, LightDir.z};
+                    core::Vec4{NormalMat[2].x, NormalMat[2].y, NormalMat[2].z, SafeSun.z};
                 Push.BindlessTextureIndex = Impl->CheckerBindlessIndex;
                 Push.BindlessBufferIndex = Impl->PaletteBindlessIndex;
                 Push.TintRgba8 = PackColorRgba8(Obj.TintColor);
-                Push.Flags = Obj.UseBindlessChecker ? 3u : 0u;
+                Push.Flags = PackDrawFlags(Obj.UseBindlessChecker, Obj.UvScale);
 
                 PassCmd.PushConstants(Impl->CubePipeline, &Push, sizeof(Push), 0);
-                PassCmd.DrawIndexed(Impl->CubeIndexCount, 1, 0, 0, 0);
+                PassCmd.DrawIndexed(Slice.IndexCount, 1, Slice.FirstIndex, Slice.VertexOffset, 0);
+                ++Impl->LastStats.DrawCalls;
+                Impl->LastStats.TrianglesSubmitted += Slice.IndexCount / 3u;
             }
         });
+
+    if (HasDebugLines) {
+        const RgBufferHandle RgDebugVb = Impl->Graph.ImportBuffer(
+            "DebugLineVB", ActiveLineBuffer, rhi::ResourceState::VertexAndIndexBuffer);
+
+        Impl->Graph.AddPass(
+            "DebugLinePass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.WriteColor(RgColor, false);
+                Builder.WriteDepth(RgDepth, false);
+                Builder.ReadBuffer(RgDebugVb, rhi::ResourceState::VertexAndIndexBuffer);
+                if (!DoCapture && !Impl->RhiDevice.HasSwapchain()) {
+                    Builder.MarkSideEffect();
+                }
+            },
+            [this, RenderW, RenderH, ActiveLineBuffer, DepthLineVertexCount,
+             OverlayLineVertexCount](rhi::CommandList& PassCmd) {
+                PassCmd.SetViewportAndScissor(RenderW, RenderH, true);
+
+                CameraData Cam = Impl->ActiveScene.Camera;
+                if (RenderH > 0) {
+                    Cam.AspectRatio = static_cast<f32>(RenderW) / static_cast<f32>(RenderH);
+                }
+                GpuLinePushConstants LinePush{};
+                LinePush.CameraRelativeViewProj = Cam.ComputeCameraRelativeViewProj();
+
+                PassCmd.BindVertexBuffer(ActiveLineBuffer);
+                if (DepthLineVertexCount > 0) {
+                    PassCmd.BindGraphicsPipeline(Impl->DebugLineDepthPipeline);
+                    PassCmd.PushConstants(Impl->DebugLineDepthPipeline, &LinePush, sizeof(LinePush),
+                                          0);
+                    PassCmd.Draw(DepthLineVertexCount, 1, 0, 0);
+                    ++Impl->LastStats.DrawCalls;
+                }
+                if (OverlayLineVertexCount > 0) {
+                    PassCmd.BindGraphicsPipeline(Impl->DebugLineOverlayPipeline);
+                    PassCmd.PushConstants(Impl->DebugLineOverlayPipeline, &LinePush,
+                                          sizeof(LinePush), 0);
+                    PassCmd.Draw(OverlayLineVertexCount, 1, DepthLineVertexCount, 0);
+                    ++Impl->LastStats.DrawCalls;
+                }
+                Impl->LastStats.DebugLinesSubmitted =
+                    (DepthLineVertexCount + OverlayLineVertexCount) / 2u;
+            });
+    }
 
     if (DoCapture) {
         Impl->Graph.AddPass(
@@ -690,6 +884,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Impl->LastFrameCaptured = false;
     }
 
+    Impl->LastStats.GpuFrameTimeMs = Impl->RhiDevice.GetLastGpuFrameTimeMs();
     ++Impl->RenderedFrames;
     return true;
 }
@@ -720,6 +915,18 @@ bool Renderer::CaptureOffscreenImage(ImageRgba8& OutImage) {
     return OutImage.IsValid();
 }
 
+u32 Renderer::GetTargetWidth() const noexcept {
+    return Impl ? Impl->TargetWidth : 0u;
+}
+
+u32 Renderer::GetTargetHeight() const noexcept {
+    return Impl ? Impl->TargetHeight : 0u;
+}
+
+const RenderFrameStats& Renderer::GetLastFrameStats() const noexcept {
+    return Impl->LastStats;
+}
+
 rhi::Device& Renderer::GetDevice() noexcept {
     return Impl->RhiDevice;
 }
@@ -743,7 +950,14 @@ nlohmann::json Renderer::Inspect() const {
          Impl->Config.DemoScene == DemoSceneKind::Triangle
              ? "Triangle"
              : (Impl->Config.DemoScene == DemoSceneKind::RotatingCube ? "RotatingCube"
-                                                                      : "CustomScene")},
+                                                                      : "WorldScene")},
+        {"last_frame_stats",
+         {
+             {"draw_calls", Impl->LastStats.DrawCalls},
+             {"triangles_submitted", Impl->LastStats.TrianglesSubmitted},
+             {"debug_lines_submitted", Impl->LastStats.DebugLinesSubmitted},
+             {"gpu_frame_time_ms", Impl->RhiDevice.GetLastGpuFrameTimeMs()},
+         }},
         {"shader_compiler", Impl->Compiler.Inspect()},
         {"lit_cube_vs_reflection", Impl->CubeVsReflection.ToJson()},
         {"lit_cube_fs_reflection", Impl->CubeFsReflection.ToJson()},

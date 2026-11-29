@@ -1,6 +1,7 @@
 #pragma once
 
 #include <span>
+#include <string_view>
 
 #include "plana/core/Types.h"
 #include "plana/rhi/RhiTypes.h"
@@ -48,6 +49,10 @@ public:
     // Blits an offscreen color target (must be in TransferSrc state) into the active swapchain
     // image and transitions the swapchain image to Present state.
     void BlitToSwapchain(TextureHandle SrcTexture);
+
+    // Records Vulkan 1.3 Synchronization2 GPU timestamp scope outside render pass instances.
+    void BeginGpuTimestampScope(std::string_view ScopeName);
+    void EndGpuTimestampScope();
 
     [[nodiscard]] void* GetNativeHandle() const noexcept { return NativeCmd; }
 

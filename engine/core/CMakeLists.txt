@@ -3,7 +3,9 @@ add_library(plana_core STATIC
     src/JobSystem.cpp
     src/Log.cpp
     src/Memory.cpp
+    src/Reflection.cpp
     src/Timer.cpp
+    src/Uuid.cpp
 )
 add_library(plana::core ALIAS plana_core)
 

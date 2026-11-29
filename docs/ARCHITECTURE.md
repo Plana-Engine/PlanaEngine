@@ -14,7 +14,7 @@
 ### 4대 AI-First 원칙 (The 4 Pillars)
 
 1. **선언적이고 Diff 친화적인 데이터 (Declarative & Diff-Friendly)**
-   - 씬(Scene), 프리팹(Prefab), 머티리얼, 렌더 그래프 설정뿐 아니라 **차량 핸들링·캐릭터 이동·AI·미션 등 밸런스·튜닝 파라미터의 원본(Source of Truth)**까지 C++ 상수 하드코딩을 지양하고 인간과 LLM이 읽고 수정하기 쉬운 텍스트 기반 포맷(예: JSON/TOML 기반의 결정적 스키마)으로 관리합니다.
+   - 씬(Scene), 프리팹(Prefab), 머티리얼, 렌더 그래프 설정뿐 아니라 **차량 핸들링·캐릭터 이동·AI·미션 등 밸런스·튜닝 파라미터의 원본(Source of Truth)**까지 C++ 상수 하드코딩을 지양하고 인간과 LLM이 읽고 수정하기 쉬운 텍스트 기반 포맷(**JSON 기반의 결정적 스키마**)으로 관리합니다.
    - 데이터 변경 시 재컴파일이나 엔진 재시작 없이 실행 중인 런타임에 즉시 반영(**Live Tuning**)하며, Headless 모드에서는 초고속 배치 시뮬레이션으로 AI가 수십 개의 밸런스 조합을 자동 실험할 수 있게 합니다.
    - 모든 엔티티와 에셋은 안정적인 ID(UUID/Content Hash)를 가지며, 런타임 성능을 위한 바이너리 포맷은 **Asset Cooker**가 결정적으로 생성하는 캐시로 분리합니다.
 
@@ -122,6 +122,7 @@ flowchart TD
     UI --> Core
 
     World --> Core
+    World --> Platform
     World --> Asset
     Asset --> Platform
     Asset --> Core
@@ -150,6 +151,7 @@ flowchart TD
 - **렌더러 (`plana::render`)**:
   - **Render Extraction 격리**: `plana::render`는 `plana::world`를 직접 참조하지 않습니다. `plana::runtime`의 `Render Sync` 단계가 이번 프레임에 그릴 읽기 전용 스냅샷(`RenderScene` / `RenderProxy`)만 추출해 전달함으로써, 향후 시뮬레이션과 렌더링의 멀티스레드 파이프라이닝(Frame N+1 시뮬레이션 ↔ Frame N 렌더링 병렬 실행) 시 데이터 레이스를 원천 차단합니다.
   - **Render Graph (Frame Graph)**: 패스 간 리소스 의존성과 배리어(Barrier), 임시 렌더 타깃 에일리어싱을 자동 관리합니다.
+  - **다중 셰이딩 모델 및 아트 스타일 확장성**: 기본 파이프라인은 실사 PBR을 기준으로 구축하되, Slang 셰이딩 모델 분기(`ShadingModel`: `LitPBR` / `Toon`·NPR / `Unlit` 등), Bindless 커스텀 텍스처(Ramp·SDF 등), 교체 가능한 Render Graph 패스(톤매핑·아웃라인·별도 Forward 패스) 경계를 유지하여 실사뿐 아니라 카툰/스타일라이즈드 렌더링도 구조 변경 없이 수용합니다.
   - **장기 목표 (AAA 오픈월드)**: Bindless PBR → GPU-Driven Indirect Culling → Visibility Buffer / Deferred Lighting → Cascaded/Virtual Shadow Maps → Volumetric Fog & Atmosphere.
 
 ### 3.3 `plana::world` (실용적 하이브리드 ECS & 오픈월드 스트리밍)
@@ -193,11 +195,11 @@ flowchart TD
     3. **관심 영역(AOI, Area of Interest)**: `plana::world`의 월드 파티션(Grid Cell)과 결합해 플레이어 주변 셀의 엔티티 상태만 선별 복제합니다.
 
 ### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
-- **명령/쿼리 프로토콜**: `plana::runtime`에 연결되는 JSON-RPC 기반의 구조화된 명령 세트 (`world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`). IPC 포트는 단일 고정값으로 하드코딩하지 않고 `RuntimeConfig`로 주입해 다중 인스턴스 동시 진단을 지원합니다.
-- **MCP 서버 어댑터**: 외부 AI 코딩 에이전트가 별도 해킹 없이 표준 MCP 도구로 PlanaEngine 인스턴스를 실행·조작·검사할 수 있게 합니다.
+- **명령/쿼리 프로토콜**: `plana::runtime`에 단방향 연결(`Agent -> Runtime`)되는 JSON-RPC 2.0 기반 구조화 명령 세트 — 핵심 7종(`world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`) 및 씬·튜닝·디버그·수명 보조 명령(`scene.load`, `scene.save`, `scene.clear`, `tuning.get`, `tuning.patch`, `debug.draw`, `agent.shutdown`)을 지원합니다. 루프백 TCP IPC 포트는 고정값 하드코딩 없이 `RuntimeConfig`로 주입(`0` 지정 시 OS 유휴 포트 자동 할당)하며, 백그라운드 소켓 수신 요청은 `Runtime` 메인 스레드의 프레임 시작 경계에서 결정적으로 일괄 실행합니다.
+- **MCP 서버 어댑터**: 외부 AI 코딩 에이전트가 별도 해킹 없이 표준 MCP 도구(`world_query`, `entity_spawn` 등 `[a-z0-9_]` 도구명 ↔ 점 표기 RPC 1:1 매핑)로 PlanaEngine을 직접 구동(`plana --mcp --render`)하거나 이미 실행 중인 윈도우/서버 인스턴스에 원격 브리지(`plana --mcp --connect-port <PORT>`)로 연결해 조작·검사할 수 있게 합니다.
 - **오프라인 쿠커 분리 (`tools/cooker`)**: 무거운 에셋 임포터(`fastgltf`), 텍스처 압축기, 오디오 인코더(`libopus` → `.paudio`), 셰이더 컴파일러는 M3~M6에 걸쳐 오프라인 `tools/cooker`로 분리하되 바이너리 포맷 헤더·스키마만 `plana::asset`과 단일 정의로 공유하고, 런타임 `plana::asset`은 쿠킹된 바이너리의 비동기 스트리밍 로딩에만 집중합니다(M1~M2 단계 및 개발 빌드 핫리로드에서는 `plana::rhi::ShaderCompiler`가 런타임 Slang → SPIR-V 컴파일·리플렉션을 담당).
 - **배포 패키징 & 가상 파일시스템(VFS) 경계**: M2~M3부터 씬·튜닝 JSON·에셋 파일은 CWD나 소스 절대 경로에 의존하지 않고 실행 파일 기준 + 콘텐츠 논리 경로(`plana::platform`/`plana::asset` VFS)로만 접근하여 개발 시 디스크 폴더와 배포 시 `.pak` 아카이브를 투명하게 전환합니다. 최종 배포 빌드(`PLANA_SHIPPING`, M8+)에서는 `plana::agent`, `plana::editor`, `shader-slang` 런타임 컴파일러, `vulkan-validationlayers`를 컴파일 타임에 제외하고 쿠킹된 바이너리(`.spv`/에셋)만 포함합니다.
-- **시각 검증 파이프라인**: 지정된 테스트 씬을 Headless로 렌더링해 PNG(`lodepng`)/EXR로 저장하고, 기준 이미지(Golden Image)와의 RMSE/SSIM 차이를 계산해 CI에서 자동 판정합니다.
+- **시각 검증 파이프라인**: 지정된 테스트 씬을 Headless로 렌더링해 PNG(`lodepng`)로 저장하고(필요 시 추후 HDR 버퍼 검증용 EXR 확장), 기준 이미지(Golden Image)와의 RMSE/SSIM 차이를 계산해 CI에서 자동 판정합니다.
 
 ---
 
@@ -227,6 +229,7 @@ flowchart TD
 ```text
 PlanaEngine/
 ├── cmake/                 # CMake 스타일 검증 및 빌드 헬퍼 모듈
+├── content/               # 선언적 텍스트 원본 콘텐츠 (.scene.json, Live Tuning .json 등 VFS 루트)
 ├── docs/                  # 아키텍처 설계서(ARCHITECTURE.md) 및 로드맵(ROADMAP.md)
 ├── engine/                # 엔진 코어 라이브러리 (엄격한 단방향 의존성)
 │   ├── core/              # plana::core
@@ -250,13 +253,15 @@ PlanaEngine/
 │   └── editor/            # plana::editor (viewport, inspector)
 ├── games/                 # 개별 게임 프로젝트 타깃 (정적 IGameModule 주입, 향후 다중 타이틀 분리)
 ├── samples/               # 마일스톤별 검증용 샘플 및 버티컬 슬라이스 (예: mini_city)
-├── scripts/               # 빌드·테스트·환경 초기화 헬퍼 스크립트
+├── scripts/               # 빌드·테스트·통합 실행기(launcher.ps1) 및 실시간 로그 뷰어(log_viewer.ps1)
 ├── tests/                 # 유닛·통합·시각 회귀 테스트 + golden images
 ├── third_party/           # 커스텀 패치가 필요한 예외적 외부 라이브러리
 ├── CMakeLists.txt
 ├── CMakePresets.json
 ├── vcpkg.json             # vcpkg 매니페스트 (외부 의존성 선언 및 feature 분리)
 ├── vcpkg-configuration.json # vcpkg 레지스트리 baseline 고정
+├── run_plana.bat          # Windows 원클릭 대화형 통합 실행기 진입점
+├── README.md              # 프로젝트 개요 및 빠른 시작 안내
 └── AGENTS.md              # AI 에이전트용 빌드/테스트/아키텍처 규칙
 ```
 

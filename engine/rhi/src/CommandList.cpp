@@ -469,4 +469,56 @@ void CommandList::BlitToSwapchain(TextureHandle SrcTexture) {
     State.SwapchainImageInitialized[ImgIdx] = true;
 }
 
+void CommandList::BeginGpuTimestampScope(std::string_view ScopeName) {
+    if (!IsValid()) {
+        return;
+    }
+    auto& State = *OwnerDevice->Impl;
+    if (!State.FrameActive || !State.Properties.SupportsTimestampQueries) {
+        return;
+    }
+
+    FrameSyncSlot& Frame = State.Frames[State.CurrentFrameSlot];
+    if (Frame.TimestampPool == VK_NULL_HANDLE || Frame.OpenScopeQuery != 0xFFFFFFFFu ||
+        Frame.NextTimestampQuery + 2 > FrameSyncSlot::MaxTimestampQueries) {
+        return;
+    }
+
+    auto* Cmd = static_cast<VkCommandBuffer>(NativeCmd);
+    const u32 StartIdx = Frame.NextTimestampQuery++;
+    Frame.OpenScopeQuery = StartIdx;
+    Frame.OpenScopeName = std::string(ScopeName);
+    vkCmdWriteTimestamp2(Cmd, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, Frame.TimestampPool, StartIdx);
+}
+
+void CommandList::EndGpuTimestampScope() {
+    if (!IsValid()) {
+        return;
+    }
+    auto& State = *OwnerDevice->Impl;
+    if (!State.FrameActive || !State.Properties.SupportsTimestampQueries) {
+        return;
+    }
+
+    FrameSyncSlot& Frame = State.Frames[State.CurrentFrameSlot];
+    if (Frame.TimestampPool == VK_NULL_HANDLE || Frame.OpenScopeQuery == 0xFFFFFFFFu ||
+        Frame.NextTimestampQuery >= FrameSyncSlot::MaxTimestampQueries) {
+        Frame.OpenScopeQuery = 0xFFFFFFFFu;
+        Frame.OpenScopeName.clear();
+        return;
+    }
+
+    auto* Cmd = static_cast<VkCommandBuffer>(NativeCmd);
+    const u32 EndIdx = Frame.NextTimestampQuery++;
+    vkCmdWriteTimestamp2(Cmd, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, Frame.TimestampPool, EndIdx);
+
+    Frame.TimestampScopes.push_back(TimestampScopeRecord{
+        .Name = std::move(Frame.OpenScopeName),
+        .StartQuery = Frame.OpenScopeQuery,
+        .EndQuery = EndIdx,
+    });
+    Frame.OpenScopeQuery = 0xFFFFFFFFu;
+    Frame.OpenScopeName.clear();
+}
+
 }  // namespace plana::rhi

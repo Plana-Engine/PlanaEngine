@@ -23,6 +23,14 @@ enum class DemoSceneKind : u8 {
     RotatingCube = 0,
     Triangle = 1,
     CustomScene = 2,
+    WorldScene = 2,
+};
+
+struct RenderFrameStats {
+    u32 DrawCalls = 0;
+    u32 TrianglesSubmitted = 0;
+    u32 DebugLinesSubmitted = 0;
+    f64 GpuFrameTimeMs = 0.0;
 };
 
 struct RendererConfig {
@@ -62,6 +70,10 @@ public:
     bool RenderFrame(bool CaptureFrame = false);
 
     [[nodiscard]] bool CaptureOffscreenImage(ImageRgba8& OutImage);
+
+    [[nodiscard]] u32 GetTargetWidth() const noexcept;
+    [[nodiscard]] u32 GetTargetHeight() const noexcept;
+    [[nodiscard]] const RenderFrameStats& GetLastFrameStats() const noexcept;
 
     [[nodiscard]] rhi::Device& GetDevice() noexcept;
     [[nodiscard]] const rhi::Device& GetDevice() const noexcept;

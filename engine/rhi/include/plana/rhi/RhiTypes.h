@@ -274,6 +274,13 @@ struct DeviceProperties {
     bool SupportsSynchronization2 = false;
     bool SupportsBindless = false;
     bool SupportsBufferDeviceAddress = false;
+    bool SupportsTimestampQueries = false;
+    f32 TimestampPeriodNanos = 0.0f;
+};
+
+struct GpuPassTiming {
+    std::string Name;
+    f64 DurationMs = 0.0;
 };
 
 [[nodiscard]] const char* ResourceStateToString(ResourceState State) noexcept;

@@ -4,14 +4,20 @@
 #include <functional>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/JobSystem.h"
 #include "plana/core/Memory.h"
 #include "plana/core/Timer.h"
 #include "plana/core/Types.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/platform/FileWatcher.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
+#include "plana/world/TuningStore.h"
+#include "plana/world/World.h"
 
 namespace plana::runtime {
 
@@ -42,6 +48,8 @@ enum class FrameStage : u8 {
     Count = 8,
 };
 
+[[nodiscard]] const char* FrameStageToString(FrameStage Stage) noexcept;
+
 struct FrameContext {
     u64 FrameIndex = 0;
     u64 SimTick = 0;
@@ -53,6 +61,7 @@ struct FrameContext {
 };
 
 struct RuntimeConfig {
+    std::string InstanceName = "plana-0";
     RuntimeMode Mode = RuntimeMode::Headless;
     GraphicsMode Graphics = GraphicsMode::Auto;
     bool EnableGpuValidation = true;
@@ -65,19 +74,40 @@ struct RuntimeConfig {
     usize FrameArenaBytes = 4ULL * 1024ULL * 1024ULL;
     u64 MaxFrames = 0;
     bool DeterministicClock = true;
+
+    // M2: VFS, Declarative Scene, Live Tuning, and Agent IPC injection (no singletons/hardcoded
+    // ports).
+    std::string ContentRootDir;
+    std::string InitialScenePath;
+    std::string TuningConfigPath;
+    bool EnableHotReload = true;
+    bool EnableAgentIpc = false;
+    u16 AgentIpcPort = 0;
+};
+
+struct StageTimingStats {
+    f64 LastMs = 0.0;
+    f64 TotalMs = 0.0;
+    f64 AvgMs = 0.0;
+    f64 MaxMs = 0.0;
 };
 
 struct RuntimeStats {
     u64 FramesExecuted = 0;
     u64 SimTicksExecuted = 0;
+    f64 LastFrameTimeMs = 0.0;
     f64 TotalWallTimeMs = 0.0;
     f64 AvgFrameTimeMs = 0.0;
     f64 MaxFrameTimeMs = 0.0;
+    usize LastFrameArenaBytes = 0;
     usize PeakFrameArenaBytes = 0;
+    u64 HotReloadEventsApplied = 0;
+    std::array<StageTimingStats, static_cast<usize>(FrameStage::Count)> StageTimings{};
 };
 
 using StageCallback =
     std::function<void(const FrameContext&, core::JobSystem&, core::LinearAllocator&)>;
+using FrameBoundaryHook = std::function<void()>;
 
 class Runtime {
 public:
@@ -94,6 +124,25 @@ public:
     [[nodiscard]] bool IsGraphicsActive() const noexcept;
 
     void RegisterStageCallback(FrameStage Stage, StageCallback Callback);
+    void RegisterFrameBoundaryHook(FrameBoundaryHook Hook);
+
+    void SetSceneMode(render::DemoSceneKind Kind) noexcept;
+    [[nodiscard]] render::DemoSceneKind GetSceneMode() const noexcept { return Config.DemoScene; }
+
+    // Declarative .scene.json and Live Tuning management (auto-registers files for hot-reload).
+    bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    bool SaveScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    void ClearWorldScene(std::string_view NewSceneName = "empty");
+
+    bool LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    bool SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    u32 PollHotReload();
+
+    // Extracts an immutable RenderScene snapshot from ActiveWorld (WorldPos64 -> Camera-Relative).
+    [[nodiscard]] render::RenderScene BuildWorldRenderScene(bool AgeDebugPrimitives);
+
+    // Synchronizes ActiveWorld to Renderer and captures an RGBA8 offscreen image on demand.
+    [[nodiscard]] bool RenderAndCaptureOffscreen(render::ImageRgba8& OutImage);
 
     // Executes a single frame (returns false if uninitialized or quit was requested).
     bool StepFrame();
@@ -110,6 +159,18 @@ public:
     [[nodiscard]] platform::Platform& GetPlatform() noexcept { return PlatformLayer; }
     [[nodiscard]] const platform::Platform& GetPlatform() const noexcept { return PlatformLayer; }
 
+    [[nodiscard]] platform::VirtualFileSystem& GetVfs() noexcept { return Vfs; }
+    [[nodiscard]] const platform::VirtualFileSystem& GetVfs() const noexcept { return Vfs; }
+
+    [[nodiscard]] platform::FileWatcher& GetFileWatcher() noexcept { return Watcher; }
+    [[nodiscard]] const platform::FileWatcher& GetFileWatcher() const noexcept { return Watcher; }
+
+    [[nodiscard]] world::World& GetWorld() noexcept { return ActiveWorld; }
+    [[nodiscard]] const world::World& GetWorld() const noexcept { return ActiveWorld; }
+
+    [[nodiscard]] world::TuningStore& GetTuning() noexcept { return Tuning; }
+    [[nodiscard]] const world::TuningStore& GetTuning() const noexcept { return Tuning; }
+
     [[nodiscard]] render::Renderer* GetRenderer() noexcept { return RendererLayer.get(); }
     [[nodiscard]] const render::Renderer* GetRenderer() const noexcept {
         return RendererLayer.get();
@@ -119,22 +180,38 @@ public:
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept { return Config; }
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept { return Stats; }
 
+    [[nodiscard]] nlohmann::json CapturePerfSnapshot(bool ResetPeaks = false);
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
     void InvokeStage(FrameStage Stage, const FrameContext& Context);
+    void RecordStageDuration(FrameStage Stage, f64 DurationMs) noexcept;
+    void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSeconds);
 
     RuntimeConfig Config{};
     RuntimeStats Stats{};
     core::JobSystem Jobs;
     platform::Platform PlatformLayer;
+    platform::VirtualFileSystem Vfs;
+    platform::FileWatcher Watcher;
+    world::World ActiveWorld;
+    world::TuningStore Tuning;
+    std::string WatchedSceneLogicalPath;
+    std::string WatchedTuningLogicalPath;
+    std::string LastLoadedSceneText;
+
     std::unique_ptr<render::Renderer> RendererLayer;
     std::unique_ptr<core::LinearAllocator> FrameAllocator;
     core::FixedTimestepStepper Stepper;
     core::Timer WallTimer;
     core::Timer FrameTimer;
+    core::Timer HotReloadPollTimer;
+    core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
+    bool RightMouseLooking = false;
 
     std::array<std::vector<StageCallback>, static_cast<usize>(FrameStage::Count)> StageCallbacks{};
+    std::vector<FrameBoundaryHook> BoundaryHooks;
+    bool InBoundaryHook = false;
     bool Initialized = false;
 };
 

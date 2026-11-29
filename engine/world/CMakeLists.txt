@@ -1,0 +1,19 @@
+add_library(plana_world STATIC
+    src/Components.cpp
+    src/DebugDrawBuffer.cpp
+    src/SceneSerializer.cpp
+    src/TuningStore.cpp
+    src/World.cpp
+)
+add_library(plana::world ALIAS plana_world)
+
+target_include_directories(plana_world
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(plana_world
+    PUBLIC
+        plana::core
+        plana::platform
+)

@@ -607,6 +607,43 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
     return true;
 }
 
+void HarvestFrameTimestamps(DeviceImplState& State, FrameSyncSlot& Frame) {
+    if (!State.Properties.SupportsTimestampQueries || Frame.TimestampPool == VK_NULL_HANDLE ||
+        !Frame.TimestampsSubmitted || Frame.TimestampsHarvested || Frame.NextTimestampQuery < 2) {
+        return;
+    }
+
+    std::vector<u64> Ticks(Frame.NextTimestampQuery, 0);
+    const VkResult Res =
+        vkGetQueryPoolResults(State.LogicalDevice, Frame.TimestampPool, 0, Frame.NextTimestampQuery,
+                              Ticks.size() * sizeof(u64), Ticks.data(), sizeof(u64),
+                              VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+    Frame.TimestampsHarvested = true;
+    if (Res != VK_SUCCESS) {
+        return;
+    }
+
+    const f64 NanosPerTick = static_cast<f64>(State.Properties.TimestampPeriodNanos);
+    const auto ToMillis = [NanosPerTick](u64 StartTick, u64 EndTick) noexcept -> f64 {
+        if (EndTick <= StartTick) {
+            return 0.0;
+        }
+        return static_cast<f64>(EndTick - StartTick) * NanosPerTick * 1.0e-6;
+    };
+
+    State.LastGpuFrameTimeMs = ToMillis(Ticks[0], Ticks[1]);
+    State.LastGpuPassTimings.clear();
+    State.LastGpuPassTimings.reserve(Frame.TimestampScopes.size());
+    for (const TimestampScopeRecord& Scope : Frame.TimestampScopes) {
+        if (Scope.StartQuery < Ticks.size() && Scope.EndQuery < Ticks.size()) {
+            State.LastGpuPassTimings.push_back(GpuPassTiming{
+                .Name = Scope.Name,
+                .DurationMs = ToMillis(Ticks[Scope.StartQuery], Ticks[Scope.EndQuery]),
+            });
+        }
+    }
+}
+
 }  // namespace
 
 Device::Device() : Impl(std::make_unique<ImplState>()) {}
@@ -875,6 +912,19 @@ bool Device::Initialize(const DeviceConfig& Config) {
     Impl->Properties.SupportsSynchronization2 = true;
     Impl->Properties.SupportsBindless = true;
     Impl->Properties.SupportsBufferDeviceAddress = true;
+    Impl->Properties.TimestampPeriodNanos = RawProps.limits.timestampPeriod;
+
+    u32 FinalQueueFamilyCount = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(Impl->PhysicalDevice, &FinalQueueFamilyCount, nullptr);
+    std::vector<VkQueueFamilyProperties> FinalQueueProps(FinalQueueFamilyCount);
+    if (FinalQueueFamilyCount > 0) {
+        vkGetPhysicalDeviceQueueFamilyProperties(Impl->PhysicalDevice, &FinalQueueFamilyCount,
+                                                 FinalQueueProps.data());
+    }
+    Impl->Properties.SupportsTimestampQueries =
+        (Impl->GraphicsQueueFamily < FinalQueueProps.size()) &&
+        (FinalQueueProps[Impl->GraphicsQueueFamily].timestampValidBits > 0) &&
+        (RawProps.limits.timestampPeriod > 0.0f);
 
     const f32 QueuePriority = 1.0f;
     VkDeviceQueueCreateInfo QueueInfo{};
@@ -1026,6 +1076,18 @@ bool Device::Initialize(const DeviceConfig& Config) {
                               &Frame.ImageAvailableSemaphore) != VK_SUCCESS) {
             Shutdown();
             return false;
+        }
+
+        if (Impl->Properties.SupportsTimestampQueries) {
+            VkQueryPoolCreateInfo QueryInfo{};
+            QueryInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+            QueryInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
+            QueryInfo.queryCount = FrameSyncSlot::MaxTimestampQueries;
+            if (vkCreateQueryPool(Impl->LogicalDevice, &QueryInfo, nullptr, &Frame.TimestampPool) !=
+                VK_SUCCESS) {
+                Frame.TimestampPool = VK_NULL_HANDLE;
+                Impl->Properties.SupportsTimestampQueries = false;
+            }
         }
     }
 
@@ -1203,6 +1265,10 @@ void Device::Shutdown() {
         }
 
         for (FrameSyncSlot& Frame : Impl->Frames) {
+            if (Frame.TimestampPool != VK_NULL_HANDLE) {
+                vkDestroyQueryPool(Impl->LogicalDevice, Frame.TimestampPool, nullptr);
+                Frame.TimestampPool = VK_NULL_HANDLE;
+            }
             if (Frame.ImageAvailableSemaphore != VK_NULL_HANDLE) {
                 vkDestroySemaphore(Impl->LogicalDevice, Frame.ImageAvailableSemaphore, nullptr);
                 Frame.ImageAvailableSemaphore = VK_NULL_HANDLE;
@@ -2091,6 +2157,8 @@ bool Device::BeginFrame(CommandList& OutCmd) {
         return false;
     }
 
+    HarvestFrameTimestamps(*Impl, Frame);
+
     if (Impl->Swapchain != VK_NULL_HANDLE) {
         const VkResult AcquireRes = vkAcquireNextImageKHR(
             Impl->LogicalDevice, Impl->Swapchain, UINT64_MAX, Frame.ImageAvailableSemaphore,
@@ -2120,6 +2188,21 @@ bool Device::BeginFrame(CommandList& OutCmd) {
     if (Impl->Swapchain != VK_NULL_HANDLE &&
         Impl->AcquiredSwapchainImageIndex < Impl->SwapchainImageInitialized.size()) {
         Impl->SwapchainImageInitialized[Impl->AcquiredSwapchainImageIndex] = false;
+    }
+
+    Frame.TimestampScopes.clear();
+    Frame.OpenScopeQuery = 0xFFFFFFFFu;
+    Frame.OpenScopeName.clear();
+    Frame.TimestampsSubmitted = false;
+    Frame.TimestampsHarvested = true;
+    Frame.NextTimestampQuery = 0;
+
+    if (Impl->Properties.SupportsTimestampQueries && Frame.TimestampPool != VK_NULL_HANDLE) {
+        vkCmdResetQueryPool(Frame.CommandBuffer, Frame.TimestampPool, 0,
+                            FrameSyncSlot::MaxTimestampQueries);
+        vkCmdWriteTimestamp2(Frame.CommandBuffer, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT,
+                             Frame.TimestampPool, 0);
+        Frame.NextTimestampQuery = 2;  // Reserve slot 1 for EndFrame timestamp.
     }
 
     Impl->FrameActive = true;
@@ -2164,6 +2247,17 @@ bool Device::EndFrame(CommandList& Cmd) {
         Dep.pImageMemoryBarriers = &ToPresent;
         vkCmdPipelineBarrier2(Frame.CommandBuffer, &Dep);
         Impl->SwapchainImageInitialized[Impl->AcquiredSwapchainImageIndex] = true;
+    }
+
+    if (Impl->Properties.SupportsTimestampQueries && Frame.TimestampPool != VK_NULL_HANDLE &&
+        Frame.NextTimestampQuery >= 2) {
+        if (Frame.OpenScopeQuery != 0xFFFFFFFFu) {
+            Cmd.EndGpuTimestampScope();
+        }
+        vkCmdWriteTimestamp2(Frame.CommandBuffer, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT,
+                             Frame.TimestampPool, 1);
+        Frame.TimestampsSubmitted = true;
+        Frame.TimestampsHarvested = false;
     }
 
     if (vkEndCommandBuffer(Frame.CommandBuffer) != VK_SUCCESS) {
@@ -2241,6 +2335,7 @@ bool Device::EndFrame(CommandList& Cmd) {
     }
 
     Impl->FrameActive = false;
+    Impl->LastSubmittedFrameSlot = Impl->CurrentFrameSlot;
     Impl->CurrentFrameSlot = (Impl->CurrentFrameSlot + 1u) % ImplState::MaxFramesInFlight;
     return true;
 }
@@ -2248,6 +2343,7 @@ bool Device::EndFrame(CommandList& Cmd) {
 void Device::WaitIdle() {
     if (IsInitialized() && Impl->LogicalDevice != VK_NULL_HANDLE) {
         (void)vkDeviceWaitIdle(Impl->LogicalDevice);
+        HarvestFrameTimestamps(*Impl, Impl->Frames[Impl->LastSubmittedFrameSlot]);
     }
 }
 
@@ -2263,8 +2359,27 @@ u64 Device::GetCompletedTimelineValue() const noexcept {
     return Value;
 }
 
+f64 Device::GetLastGpuFrameTimeMs() const noexcept {
+    return Impl ? Impl->LastGpuFrameTimeMs : 0.0;
+}
+
+std::span<const GpuPassTiming> Device::GetLastGpuPassTimings() const noexcept {
+    if (!Impl) {
+        return {};
+    }
+    return Impl->LastGpuPassTimings;
+}
+
 nlohmann::json Device::Inspect() const {
     const ValidationStats Val = GetValidationStats();
+    nlohmann::json PassTimingsJson = nlohmann::json::array();
+    for (const GpuPassTiming& Timing : Impl->LastGpuPassTimings) {
+        PassTimingsJson.push_back({
+            {"pass", Timing.Name},
+            {"duration_ms", Timing.DurationMs},
+        });
+    }
+
     return nlohmann::json{
         {"subsystem", "plana::rhi::Device"},
         {"initialized", Impl->Initialized},
@@ -2274,6 +2389,8 @@ nlohmann::json Device::Inspect() const {
         {"swapchain_height", Impl->SwapchainHeight},
         {"swapchain_format", FormatToString(Impl->SwapchainRhiFormat)},
         {"completed_timeline_value", GetCompletedTimelineValue()},
+        {"last_gpu_frame_time_ms", Impl->LastGpuFrameTimeMs},
+        {"last_gpu_pass_timings", std::move(PassTimingsJson)},
         {"bindless_registered_textures", Impl->NextBindlessTextureSlot},
         {"bindless_registered_buffers", Impl->NextBindlessBufferSlot},
         {"device",
@@ -2290,6 +2407,8 @@ nlohmann::json Device::Inspect() const {
              {"synchronization2", Impl->Properties.SupportsSynchronization2},
              {"bindless", Impl->Properties.SupportsBindless},
              {"buffer_device_address", Impl->Properties.SupportsBufferDeviceAddress},
+             {"timestamp_queries", Impl->Properties.SupportsTimestampQueries},
+             {"timestamp_period_nanos", Impl->Properties.TimestampPeriodNanos},
          }},
         {"validation",
          {

@@ -3,9 +3,14 @@
 #include <charconv>
 #include <cstdio>
 #include <format>
+#include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
 
+#include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/AgentIpcClient.h"
+#include "plana/agent/AgentIpcServer.h"
+#include "plana/agent/McpServerBridge.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/rhi/Device.h"
@@ -50,29 +55,99 @@ bool ParseDouble(std::string_view Text, f64& OutValue) {
     return true;
 }
 
+bool LoadScriptLines(const std::string& ScriptPath, std::vector<std::string>& OutLines) {
+    std::ifstream Input(ScriptPath);
+    if (!Input.is_open()) {
+        return false;
+    }
+    std::string Line;
+    while (std::getline(Input, Line)) {
+        while (!Line.empty() &&
+               (Line.back() == '\r' || Line.back() == '\n' || Line.back() == ' ')) {
+            Line.pop_back();
+        }
+        usize Start = 0;
+        while (Start < Line.size() && (Line[Start] == ' ' || Line[Start] == '\t')) {
+            ++Start;
+        }
+        if (Start >= Line.size() || Line[Start] == '#') {
+            continue;
+        }
+        OutLines.push_back(Line.substr(Start));
+    }
+    return true;
+}
+
+bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
+    if (RawResponse.empty()) {
+        return true;
+    }
+    const nlohmann::json Resp = nlohmann::json::parse(RawResponse, nullptr, false);
+    if (Resp.is_discarded()) {
+        return false;
+    }
+    const auto CheckSingle = [](const nlohmann::json& Item) -> bool {
+        if (!Item.is_object()) {
+            return false;
+        }
+        if (Item.contains("error")) {
+            return false;
+        }
+        if (Item.contains("result") && Item["result"].is_object() &&
+            Item["result"].contains("golden_diff") && Item["result"]["golden_diff"].is_object()) {
+            return Item["result"]["golden_diff"].value("passed", true);
+        }
+        return true;
+    };
+
+    if (Resp.is_array()) {
+        for (const auto& Entry : Resp) {
+            if (!CheckSingle(Entry)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    return CheckSingle(Resp);
+}
+
 }  // namespace
 
 std::string GetUsageText() {
     return "Usage: plana [options]\n"
            "\n"
-           "Options:\n"
-           "  --headless            Run in headless mode (default)\n"
-           "  --window              Run with an SDL3 + Vulkan 1.3 window\n"
-           "  --render              Enable Vulkan 1.3 offscreen rendering in headless mode\n"
-           "  --no-render           Disable GPU rendering subsystem\n"
-           "  --no-validation       Disable Vulkan Validation Layers\n"
-           "  --scene <cube|tri>    Demo scene: 'cube' (default) or 'triangle'\n"
-           "  --capture <PNG>       Save final rendered frame to PNG (implies --render)\n"
-           "  --golden <PNG>        Compare rendered frame against Golden PNG (SSIM/RMSE)\n"
-           "  --diff-out <PNG>      Save visual diff heatmap PNG when --golden is used\n"
-           "  --frames <N>          Execute N frames and exit (default: 1 headless, 0 window)\n"
-           "  --seed <U64>          Deterministic simulation seed (decimal or 0x hex)\n"
-           "  --threads <N>         Worker thread count for JobSystem (0 = auto)\n"
-           "  --hz <HZ>             Fixed simulation tick frequency (default: 60)\n"
-           "  --width <PX>          Viewport/offscreen width (default: 1280)\n"
-           "  --height <PX>         Viewport/offscreen height (default: 720)\n"
-           "  --inspect             Print Runtime::Inspect() JSON to stdout upon exit\n"
-           "  -h, --help            Show this help message\n";
+           "Execution & Rendering Options:\n"
+           "  --headless                 Run in headless mode (default)\n"
+           "  --window                   Run with an SDL3 + Vulkan 1.3 window\n"
+           "  --render                   Enable Vulkan 1.3 offscreen rendering in headless mode\n"
+           "  --no-render                Disable GPU rendering subsystem\n"
+           "  --no-validation            Disable Vulkan Validation Layers\n"
+           "  --scene <NAME|PATH>        'cube' (default), 'triangle', 'empty', 'sandbox', or "
+           ".scene.json\n"
+           "  --content-root <DIR>       Override VFS logical content root directory\n"
+           "  --tuning <PATH>            Load declarative Live Tuning JSON file\n"
+           "  --instance <ID>            Instance tag for multi-instance logging & inspection\n"
+           "  --capture <PNG>            Save final rendered frame to PNG (implies --render)\n"
+           "  --golden <PNG>             Compare rendered frame against Golden PNG (SSIM/RMSE)\n"
+           "  --diff-out <PNG>           Save visual diff heatmap PNG when --golden is used\n"
+           "  --frames <N>               Execute N frames and exit (default: 1 headless, 0 "
+           "window)\n"
+           "  --seed <U64>               Deterministic simulation seed (decimal or 0x hex)\n"
+           "  --threads <N>              Worker thread count for JobSystem (0 = auto)\n"
+           "  --hz <HZ>                  Fixed simulation tick frequency (default: 60)\n"
+           "  --width <PX>               Viewport/offscreen width (default: 1280)\n"
+           "  --height <PX>              Viewport/offscreen height (default: 720)\n"
+           "\n"
+           "Agent Control Plane (JSON-RPC IPC & MCP):\n"
+           "  --agent-port <PORT>        Start loopback JSON-RPC IPC server on 127.0.0.1:<PORT> "
+           "(0=auto)\n"
+           "  --agent-serve              Block and serve IPC requests until agent.shutdown\n"
+           "  --connect-port <PORT>      Attach CLI/MCP client to running instance on <PORT>\n"
+           "  --rpc <JSON>               Execute inline JSON-RPC command (repeatable)\n"
+           "  --script <FILE.jsonl>      Execute newline-delimited JSON-RPC scenario script\n"
+           "  --mcp                      Run Model Context Protocol (MCP) server over stdio\n"
+           "  --inspect                  Print Runtime::Inspect() JSON to stdout upon exit\n"
+           "  -h, --help                 Show this help message\n";
 }
 
 ParseResult ParseArgs(std::span<const std::string_view> Args) {
@@ -103,6 +178,24 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             Result.Options.Graphics = runtime::GraphicsMode::Disabled;
         } else if (Arg == "--no-validation") {
             Result.Options.EnableValidation = false;
+        } else if (Arg == "--instance") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.InstanceName = std::string(Val);
+        } else if (Arg == "--content-root") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.ContentRootDir = std::string(Val);
+        } else if (Arg == "--tuning") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.TuningConfigPath = std::string(Val);
         } else if (Arg == "--scene") {
             const auto Val = RequireValue(Arg);
             if (!Result.Ok) {
@@ -110,8 +203,24 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             }
             if (Val == "cube" || Val == "rotating_cube") {
                 Result.Options.DemoScene = render::DemoSceneKind::RotatingCube;
+                Result.Options.StartEmptyWorldScene = false;
+                Result.Options.SceneFilePath.clear();
             } else if (Val == "triangle" || Val == "tri") {
                 Result.Options.DemoScene = render::DemoSceneKind::Triangle;
+                Result.Options.StartEmptyWorldScene = false;
+                Result.Options.SceneFilePath.clear();
+            } else if (Val == "empty") {
+                Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
+                Result.Options.StartEmptyWorldScene = true;
+                Result.Options.SceneFilePath.clear();
+            } else if (Val == "sandbox") {
+                Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
+                Result.Options.StartEmptyWorldScene = false;
+                Result.Options.SceneFilePath = "scenes/default_sandbox.scene.json";
+            } else if (Val.ends_with(".json")) {
+                Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
+                Result.Options.StartEmptyWorldScene = false;
+                Result.Options.SceneFilePath = std::string(Val);
             } else {
                 Result.Ok = false;
                 Result.ErrorMessage = std::format("Invalid --scene value: '{}'", Val);
@@ -141,6 +250,45 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
                 return Result;
             }
             Result.Options.DiffOutputPath = std::string(Val);
+        } else if (Arg == "--agent-port") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            if (!ParseUnsigned(Val, Result.Options.AgentPort)) {
+                Result.Ok = false;
+                Result.ErrorMessage = std::format("Invalid port for --agent-port: '{}'", Val);
+                return Result;
+            }
+            Result.Options.EnableAgentIpc = true;
+        } else if (Arg == "--agent-serve") {
+            Result.Options.EnableAgentIpc = true;
+            Result.Options.AgentServeBlocking = true;
+        } else if (Arg == "--connect-port") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            if (!ParseUnsigned(Val, Result.Options.ConnectPort) ||
+                Result.Options.ConnectPort == 0) {
+                Result.Ok = false;
+                Result.ErrorMessage = std::format("Invalid port for --connect-port: '{}'", Val);
+                return Result;
+            }
+        } else if (Arg == "--rpc") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.InlineRpcCommands.emplace_back(Val);
+        } else if (Arg == "--script") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.RpcScriptPath = std::string(Val);
+        } else if (Arg == "--mcp") {
+            Result.Options.RunMcpStdio = true;
         } else if (Arg == "--inspect" || Arg == "--json") {
             Result.Options.PrintInspectJson = true;
         } else if (Arg == "--frames") {
@@ -212,7 +360,14 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
     }
 
     if (!Result.Options.FramesExplicit) {
-        Result.Options.Frames = (Result.Options.Mode == runtime::RuntimeMode::Headless) ? 1u : 0u;
+        const bool HasRpcBatch =
+            !Result.Options.InlineRpcCommands.empty() || !Result.Options.RpcScriptPath.empty();
+        if (Result.Options.RunMcpStdio || Result.Options.AgentServeBlocking || HasRpcBatch) {
+            Result.Options.Frames = 0u;
+        } else {
+            Result.Options.Frames =
+                (Result.Options.Mode == runtime::RuntimeMode::Headless) ? 1u : 0u;
+        }
     }
 
     return Result;
@@ -231,16 +386,70 @@ int RunCli(std::span<const std::string_view> Args) {
         return 0;
     }
 
+    std::vector<std::string> BatchCommands = Parsed.Options.InlineRpcCommands;
+    if (!Parsed.Options.RpcScriptPath.empty()) {
+        if (!LoadScriptLines(Parsed.Options.RpcScriptPath, BatchCommands)) {
+            std::cerr << "Failed to open RPC script file: " << Parsed.Options.RpcScriptPath << '\n';
+            return 2;
+        }
+    }
+
+    // 1. Remote attach mode (--connect-port <PORT>): bridge MCP or execute RPCs without booting a
+    // local Runtime.
+    if (Parsed.Options.ConnectPort != 0) {
+        agent::AgentIpcClient Client;
+        if (!Client.Connect(Parsed.Options.ConnectPort)) {
+            std::cerr << "Failed to connect to PlanaEngine IPC server on 127.0.0.1:"
+                      << Parsed.Options.ConnectPort << '\n';
+            return 1;
+        }
+
+        if (Parsed.Options.RunMcpStdio) {
+            const bool PrevConsole = core::Logger::IsConsoleEnabled();
+            core::Logger::SetConsoleEnabled(false);
+            agent::McpServerBridge Bridge(Client);
+            const int Rc = Bridge.RunStreamLoop(std::cin, std::cout);
+            core::Logger::SetConsoleEnabled(PrevConsole);
+            return Rc;
+        }
+
+        int RemoteExit = 0;
+        for (const std::string& Cmd : BatchCommands) {
+            std::string Resp;
+            std::string Err;
+            if (!Client.SendRawRequest(Cmd, Resp, Err)) {
+                std::cerr << "IPC error: " << Err << '\n';
+                return 5;
+            }
+            if (!Resp.empty()) {
+                std::cout << Resp << '\n';
+            }
+            if (!CheckRpcResponseSucceeded(Resp)) {
+                RemoteExit = 5;
+            }
+        }
+        return RemoteExit;
+    }
+
+    // 2. Local Runtime mode: silence stdout logging when structured JSON/MCP owns stdout.
+    const bool StructuredStdout =
+        Parsed.Options.PrintInspectJson || Parsed.Options.RunMcpStdio || !BatchCommands.empty();
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
-    if (Parsed.Options.PrintInspectJson) {
+    if (StructuredStdout) {
         core::Logger::SetConsoleEnabled(false);
     }
 
     runtime::RuntimeConfig Config{};
+    Config.InstanceName = Parsed.Options.InstanceName;
     Config.Mode = Parsed.Options.Mode;
     Config.Graphics = Parsed.Options.Graphics;
     Config.EnableGpuValidation = Parsed.Options.EnableValidation;
     Config.DemoScene = Parsed.Options.DemoScene;
+    Config.ContentRootDir = Parsed.Options.ContentRootDir;
+    Config.InitialScenePath = Parsed.Options.SceneFilePath;
+    Config.TuningConfigPath = Parsed.Options.TuningConfigPath;
+    Config.EnableAgentIpc = Parsed.Options.EnableAgentIpc;
+    Config.AgentIpcPort = Parsed.Options.AgentPort;
     Config.Window.Width = Parsed.Options.Width;
     Config.Window.Height = Parsed.Options.Height;
     Config.FixedTimestepSeconds = 1.0 / Parsed.Options.TickHz;
@@ -255,20 +464,64 @@ int RunCli(std::span<const std::string_view> Args) {
         return 1;
     }
 
-    EngineRuntime.Run();
+    if (Parsed.Options.StartEmptyWorldScene) {
+        EngineRuntime.ClearWorldScene("empty");
+    }
 
     int ExitCode = 0;
+
+    // Optional local loopback IPC server.
+    std::unique_ptr<agent::AgentIpcServer> IpcServer;
+    if (Parsed.Options.EnableAgentIpc) {
+        IpcServer = std::make_unique<agent::AgentIpcServer>(EngineRuntime);
+        if (!IpcServer->Start(agent::AgentIpcServerConfig{.Port = Parsed.Options.AgentPort})) {
+            EngineRuntime.Shutdown();
+            core::Logger::SetConsoleEnabled(PrevConsole);
+            return 1;
+        }
+    }
+
+    // Execute inline/script JSON-RPC commands deterministically before/around frame loop.
+    if (!BatchCommands.empty()) {
+        agent::AgentDispatcher Dispatcher(EngineRuntime);
+        for (const std::string& Cmd : BatchCommands) {
+            const std::string Resp = Dispatcher.ExecuteRequestText(Cmd);
+            if (!Resp.empty()) {
+                std::cout << Resp << '\n';
+            }
+            if (!CheckRpcResponseSucceeded(Resp)) {
+                ExitCode = 5;
+                break;
+            }
+        }
+    }
+
+    if (ExitCode == 0) {
+        if (Parsed.Options.RunMcpStdio) {
+            agent::AgentDispatcher Dispatcher(EngineRuntime);
+            agent::McpServerBridge Bridge(Dispatcher);
+            ExitCode = Bridge.RunStreamLoop(std::cin, std::cout);
+        } else if (Parsed.Options.AgentServeBlocking && IpcServer != nullptr) {
+            IpcServer->ServeUntilShutdown();
+        } else if (Parsed.Options.Frames > 0 ||
+                   (Parsed.Options.Mode == runtime::RuntimeMode::Window && BatchCommands.empty())) {
+            EngineRuntime.Run();
+        }
+    }
+
     nlohmann::json InspectJson;
     if (Parsed.Options.PrintInspectJson) {
         InspectJson = EngineRuntime.Inspect();
+        if (IpcServer != nullptr) {
+            InspectJson["agent_ipc"] = IpcServer->Inspect();
+        }
     }
 
     const bool NeedCapture =
         !Parsed.Options.CapturePath.empty() || !Parsed.Options.GoldenPath.empty();
     if (NeedCapture) {
-        render::Renderer* RendererPtr = EngineRuntime.GetRenderer();
         render::ImageRgba8 Captured{};
-        if (RendererPtr == nullptr || !RendererPtr->CaptureOffscreenImage(Captured)) {
+        if (!EngineRuntime.RenderAndCaptureOffscreen(Captured)) {
             PLANA_LOG_ERROR("CLI", "Failed to capture offscreen frame");
             ExitCode = 1;
         } else {
@@ -322,6 +575,10 @@ int RunCli(std::span<const std::string_view> Args) {
         std::cout << InspectJson.dump(2) << '\n';
     }
 
+    if (IpcServer != nullptr) {
+        IpcServer->Stop();
+        IpcServer.reset();
+    }
     EngineRuntime.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);
     return ExitCode;

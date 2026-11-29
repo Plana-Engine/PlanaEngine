@@ -1,0 +1,142 @@
+#include "plana/core/Reflection.h"
+
+namespace plana::core {
+
+nlohmann::json FieldDescriptor::BuildJsonSchema() const {
+    nlohmann::json Schema = nlohmann::json::object();
+    if (!Description.empty()) {
+        Schema["description"] = Description;
+    }
+
+    switch (Kind) {
+        case FieldKind::Bool:
+            Schema["type"] = "boolean";
+            break;
+        case FieldKind::Int32:
+        case FieldKind::Int64:
+            Schema["type"] = "integer";
+            break;
+        case FieldKind::UInt32:
+        case FieldKind::UInt64:
+            Schema["type"] = "integer";
+            Schema["minimum"] = 0;
+            break;
+        case FieldKind::Float32:
+        case FieldKind::Float64:
+            Schema["type"] = "number";
+            break;
+        case FieldKind::String:
+            Schema["type"] = "string";
+            break;
+        case FieldKind::Uuid:
+            Schema["type"] = "string";
+            Schema["format"] = "uuid";
+            break;
+        case FieldKind::Vec2:
+            Schema["type"] = "array";
+            Schema["items"] = {{"type", "number"}};
+            Schema["minItems"] = 2;
+            Schema["maxItems"] = 2;
+            break;
+        case FieldKind::Vec3:
+        case FieldKind::WorldPos64:
+            Schema["type"] = "array";
+            Schema["items"] = {{"type", "number"}};
+            Schema["minItems"] = 3;
+            Schema["maxItems"] = 3;
+            break;
+        case FieldKind::Vec4:
+        case FieldKind::Quat:
+            Schema["type"] = "array";
+            Schema["items"] = {{"type", "number"}};
+            Schema["minItems"] = 4;
+            Schema["maxItems"] = 4;
+            break;
+        case FieldKind::Enum: {
+            Schema["type"] = "string";
+            nlohmann::json EnumValues = nlohmann::json::array();
+            for (const EnumEntry& Opt : EnumOptions) {
+                EnumValues.push_back(Opt.Name);
+            }
+            Schema["enum"] = std::move(EnumValues);
+            break;
+        }
+    }
+
+    Schema["x_replicated"] = HasFieldFlag(Flags, FieldFlags::Replicated);
+    Schema["x_live_tunable"] = HasFieldFlag(Flags, FieldFlags::LiveTunable);
+    return Schema;
+}
+
+const FieldDescriptor* TypeDescriptor::FindField(std::string_view KeyOrCppName) const noexcept {
+    for (const FieldDescriptor& Field : Fields) {
+        if (Field.JsonKey == KeyOrCppName || Field.CppName == KeyOrCppName) {
+            return &Field;
+        }
+    }
+    return nullptr;
+}
+
+nlohmann::json TypeDescriptor::SerializeToJson(const void* Instance,
+                                               FieldFlags RequiredFlag) const {
+    nlohmann::json Result = nlohmann::json::object();
+    for (const FieldDescriptor& Field : Fields) {
+        if (RequiredFlag != FieldFlags::None && !HasFieldFlag(Field.Flags, RequiredFlag)) {
+            continue;
+        }
+        Result[Field.JsonKey] = Field.ReadJson(Instance);
+    }
+    return Result;
+}
+
+bool TypeDescriptor::DeserializeFromJson(void* Instance, const nlohmann::json& Json,
+                                         std::string& OutError) const {
+    return PatchFromJson(Instance, Json, OutError, FieldFlags::None);
+}
+
+bool TypeDescriptor::PatchFromJson(void* Instance, const nlohmann::json& PatchJson,
+                                   std::string& OutError, FieldFlags RequiredFlag) const {
+    if (!PatchJson.is_object()) {
+        OutError = std::format("{}: expected JSON object", Name);
+        return false;
+    }
+
+    for (const auto& [Key, Value] : PatchJson.items()) {
+        const FieldDescriptor* Field = FindField(Key);
+        if (Field == nullptr) {
+            OutError = std::format("{}: unknown field '{}'", Name, Key);
+            return false;
+        }
+        if (RequiredFlag != FieldFlags::None && !HasFieldFlag(Field->Flags, RequiredFlag)) {
+            OutError = std::format("{}.{}: field is not mutable in this context", Name, Key);
+            return false;
+        }
+
+        std::string FieldErr;
+        if (!Field->WriteJson(Instance, Value, FieldErr)) {
+            OutError = std::format("{}.{}: {}", Name, Key, FieldErr);
+            return false;
+        }
+    }
+    return true;
+}
+
+nlohmann::json TypeDescriptor::BuildJsonSchema() const {
+    nlohmann::json Properties = nlohmann::json::object();
+    for (const FieldDescriptor& Field : Fields) {
+        Properties[Field.JsonKey] = Field.BuildJsonSchema();
+    }
+
+    nlohmann::json Schema{
+        {"type", "object"},
+        {"title", Name},
+        {"additionalProperties", false},
+        {"properties", std::move(Properties)},
+    };
+    if (!Description.empty()) {
+        Schema["description"] = Description;
+    }
+    return Schema;
+}
+
+}  // namespace plana::core

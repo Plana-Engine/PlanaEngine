@@ -99,9 +99,7 @@ void Logger::Log(LogLevel Level, std::string_view Category, std::string_view Mes
                 const std::string Line =
                     std::format("[{}][{}] {}\n", LevelToString(Level), Category, Message);
                 std::fwrite(Line.data(), 1, Line.size(), Stream);
-                if (Level >= LogLevel::Warn) {
-                    std::fflush(Stream);
-                }
+                std::fflush(Stream);
             }
             SinksSnapshot.reserve(State.Sinks.size());
             for (const auto& Entry : State.Sinks) {

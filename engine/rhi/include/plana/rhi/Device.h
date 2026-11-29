@@ -97,6 +97,8 @@ public:
     void WaitIdle();
 
     [[nodiscard]] u64 GetCompletedTimelineValue() const noexcept;
+    [[nodiscard]] f64 GetLastGpuFrameTimeMs() const noexcept;
+    [[nodiscard]] std::span<const GpuPassTiming> GetLastGpuPassTimings() const noexcept;
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:

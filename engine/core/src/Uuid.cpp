@@ -1,0 +1,118 @@
+#include "plana/core/Uuid.h"
+
+#include <array>
+
+namespace plana::core {
+
+namespace {
+
+[[nodiscard]] constexpr u64 SplitMix64(u64& State) noexcept {
+    State += 0x9E3779B97F4A7C15ULL;
+    u64 Z = State;
+    Z = (Z ^ (Z >> 30u)) * 0xBF58476D1CE4E5B9ULL;
+    Z = (Z ^ (Z >> 27u)) * 0x94D049BB133111EBULL;
+    return Z ^ (Z >> 31u);
+}
+
+[[nodiscard]] constexpr int HexValue(char Ch) noexcept {
+    if (Ch >= '0' && Ch <= '9') {
+        return Ch - '0';
+    }
+    if (Ch >= 'a' && Ch <= 'f') {
+        return 10 + (Ch - 'a');
+    }
+    if (Ch >= 'A' && Ch <= 'F') {
+        return 10 + (Ch - 'A');
+    }
+    return -1;
+}
+
+}  // namespace
+
+Uuid Uuid::FromSeed(u64 Seed, u64 Counter) noexcept {
+    u64 State = Seed ^ (Counter * 0xD6E8FEB86659FD93ULL);
+    u64 WordHigh = SplitMix64(State);
+    u64 WordLow = SplitMix64(State);
+
+    // Stamp RFC-4122 version 4 & variant 1 bits for standard UUID tool compatibility.
+    WordHigh = (WordHigh & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL;
+    WordLow = (WordLow & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
+    return Uuid{WordHigh, WordLow};
+}
+
+Uuid Uuid::FromName(std::string_view LogicalName) noexcept {
+    const u64 BaseHash = HashString64(LogicalName);
+    u64 Secondary = 0xCBF29CE484222325ULL ^ static_cast<u64>(LogicalName.size());
+    for (const char Ch : LogicalName) {
+        Secondary ^= static_cast<u64>(static_cast<u8>(Ch)) + 0x9E3779B97F4A7C15ULL;
+        Secondary = SplitMix64(Secondary);
+    }
+    u64 WordHigh = BaseHash;
+    u64 WordLow = Secondary;
+    WordHigh = (WordHigh & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000005000ULL;
+    WordLow = (WordLow & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
+    return Uuid{WordHigh, WordLow};
+}
+
+bool Uuid::TryParse(std::string_view Text, Uuid& OutUuid) noexcept {
+    // Canonical 36-char format: 8-4-4-4-12, or compact 32-char hex format.
+    if (Text.size() != 36 && Text.size() != 32) {
+        return false;
+    }
+
+    u64 WordHigh = 0;
+    u64 WordLow = 0;
+    usize NibbleIndex = 0;
+
+    for (usize CharIdx = 0; CharIdx < Text.size(); ++CharIdx) {
+        const char Ch = Text[CharIdx];
+        if (Text.size() == 36 &&
+            (CharIdx == 8 || CharIdx == 13 || CharIdx == 18 || CharIdx == 23)) {
+            if (Ch != '-') {
+                return false;
+            }
+            continue;
+        }
+        const int Val = HexValue(Ch);
+        if (Val < 0) {
+            return false;
+        }
+        if (NibbleIndex < 16) {
+            WordHigh = (WordHigh << 4u) | static_cast<u64>(Val);
+        } else {
+            WordLow = (WordLow << 4u) | static_cast<u64>(Val);
+        }
+        ++NibbleIndex;
+    }
+
+    if (NibbleIndex != 32) {
+        return false;
+    }
+    OutUuid = Uuid{WordHigh, WordLow};
+    return true;
+}
+
+std::string Uuid::ToString() const {
+    static constexpr std::array<char, 16> HexDigits = {'0', '1', '2', '3', '4', '5', '6', '7',
+                                                       '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'};
+
+    std::string Out(36, '0');
+    Out[8] = '-';
+    Out[13] = '-';
+    Out[18] = '-';
+    Out[23] = '-';
+
+    usize WritePos = 0;
+    for (usize Nibble = 0; Nibble < 32; ++Nibble) {
+        if (WritePos == 8 || WritePos == 13 || WritePos == 18 || WritePos == 23) {
+            ++WritePos;
+        }
+        const u64 Word = (Nibble < 16) ? High : Low;
+        const usize LocalNibble = (Nibble < 16) ? Nibble : (Nibble - 16);
+        const u32 Shift = static_cast<u32>((15u - LocalNibble) * 4u);
+        Out[WritePos++] = HexDigits[static_cast<usize>((Word >> Shift) & 0xFULL)];
+    }
+    return Out;
+}
+
+}  // namespace plana::core

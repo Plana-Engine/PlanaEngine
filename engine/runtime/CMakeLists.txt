@@ -13,4 +13,5 @@ target_link_libraries(plana_runtime
         plana::core
         plana::platform
         plana::render
+        plana::world
 )

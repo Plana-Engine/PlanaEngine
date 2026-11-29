@@ -1,0 +1,415 @@
+#include "plana/world/World.h"
+
+#include <cmath>
+#include <format>
+#include <nlohmann/json.hpp>
+
+namespace plana::world {
+
+World::World(u64 InDeterministicSeed) : DeterministicSeed(InDeterministicSeed) {
+    // Reserve built-in engine components in deterministic registration order.
+    RegisterComponent<NameComponent>();
+    RegisterComponent<TransformComponent>();
+    RegisterComponent<ProceduralMeshComponent>();
+    RegisterComponent<CameraComponent>();
+    RegisterComponent<DirectionalLightComponent>();
+    RegisterComponent<KinematicMotionComponent>();
+}
+
+void World::SetDeterministicSeed(u64 InSeed) noexcept {
+    DeterministicSeed = InSeed;
+}
+
+EntityId World::CreateEntity(std::string_view Name, core::Uuid ExplicitUuid) {
+    core::Uuid AssignedUuid = ExplicitUuid;
+    if (!AssignedUuid.IsValid()) {
+        do {
+            ++NextUuidCounter;
+            AssignedUuid = core::Uuid::FromSeed(DeterministicSeed, NextUuidCounter);
+        } while (UuidToEntity.contains(AssignedUuid));
+    } else if (const auto Existing = UuidToEntity.find(AssignedUuid);
+               Existing != UuidToEntity.end()) {
+        // Guarantee UUID uniqueness: if already alive, return the existing entity handle.
+        if (IsAlive(Existing->second)) {
+            if (!Name.empty()) {
+                if (auto* ExistingName = TryGet<NameComponent>(Existing->second)) {
+                    ExistingName->Name = std::string(Name);
+                } else {
+                    NameComponent NewName{};
+                    NewName.Name = std::string(Name);
+                    AddOrReplace<NameComponent>(Existing->second, std::move(NewName));
+                }
+            }
+            return Existing->second;
+        }
+    }
+
+    u32 SlotIndex = 0;
+    if (!FreeIndices.empty()) {
+        // Pop smallest recycled index so entity allocation remains deterministic.
+        const auto MinIter = std::ranges::min_element(FreeIndices);
+        SlotIndex = *MinIter;
+        FreeIndices.erase(MinIter);
+    } else {
+        SlotIndex = static_cast<u32>(Slots.size());
+        Slots.push_back(EntitySlot{});
+    }
+
+    EntitySlot& Slot = Slots[SlotIndex];
+    if (Slot.Generation == 0) {
+        Slot.Generation = 1;
+    }
+    Slot.Alive = true;
+    Slot.Id = AssignedUuid;
+    ++AliveCount;
+
+    const EntityId Handle{SlotIndex, Slot.Generation};
+    UuidToEntity[AssignedUuid] = Handle;
+
+    if (!Name.empty()) {
+        NameComponent InitialName{};
+        InitialName.Name = std::string(Name);
+        AddOrReplace<NameComponent>(Handle, std::move(InitialName));
+    }
+
+    for (const auto& Hook : OnCreatedCallbacks) {
+        Hook(Handle, AssignedUuid);
+    }
+    return Handle;
+}
+
+bool World::DestroyEntity(EntityId Entity) {
+    if (!IsAlive(Entity)) {
+        return false;
+    }
+
+    EntitySlot& Slot = Slots[Entity.Index];
+    const core::Uuid OldUuid = Slot.Id;
+
+    for (const auto& Hook : OnDestroyedCallbacks) {
+        Hook(Entity, OldUuid);
+    }
+
+    for (auto& Pool : Pools) {
+        (void)Pool->Remove(Entity);
+    }
+
+    UuidToEntity.erase(OldUuid);
+    Slot.Alive = false;
+    Slot.Id = core::Uuid{};
+    ++Slot.Generation;
+    if (Slot.Generation == 0) {
+        Slot.Generation = 1;
+    }
+
+    FreeIndices.push_back(Entity.Index);
+    --AliveCount;
+    return true;
+}
+
+void World::Clear() {
+    const std::vector<EntityId> AllAlive = GetAliveEntitiesSorted();
+    for (const EntityId Entity : AllAlive) {
+        for (const auto& Hook : OnDestroyedCallbacks) {
+            Hook(Entity, Slots[Entity.Index].Id);
+        }
+    }
+
+    for (auto& Pool : Pools) {
+        Pool->Clear();
+    }
+
+    Slots.clear();
+    FreeIndices.clear();
+    UuidToEntity.clear();
+    PendingDestroys.clear();
+    DebugDraws.Clear();
+    AliveCount = 0;
+    NextUuidCounter = 0;
+}
+
+bool World::IsAlive(EntityId Entity) const noexcept {
+    if (!Entity.IsValid() || Entity.Index >= Slots.size()) {
+        return false;
+    }
+    const EntitySlot& Slot = Slots[Entity.Index];
+    return Slot.Alive && Slot.Generation == Entity.Generation;
+}
+
+core::Uuid World::GetUuid(EntityId Entity) const noexcept {
+    if (!IsAlive(Entity)) {
+        return core::Uuid{};
+    }
+    return Slots[Entity.Index].Id;
+}
+
+EntityId World::FindEntityByUuid(const core::Uuid& Id) const noexcept {
+    if (!Id.IsValid()) {
+        return EntityId{};
+    }
+    const auto Found = UuidToEntity.find(Id);
+    if (Found == UuidToEntity.end() || !IsAlive(Found->second)) {
+        return EntityId{};
+    }
+    return Found->second;
+}
+
+EntityId World::FindEntityByName(std::string_view Name) const noexcept {
+    if (Name.empty()) {
+        return EntityId{};
+    }
+    const auto* NamePool = FindPool<NameComponent>();
+    if (NamePool == nullptr) {
+        return EntityId{};
+    }
+
+    EntityId BestMatch{};
+    const auto Entities = NamePool->GetDenseEntities();
+    const auto Components = NamePool->GetDenseComponents();
+    for (usize Idx = 0; Idx < Entities.size(); ++Idx) {
+        if (Components[Idx].Name == Name && IsAlive(Entities[Idx])) {
+            if (!BestMatch.IsValid() || Entities[Idx] < BestMatch) {
+                BestMatch = Entities[Idx];
+            }
+        }
+    }
+    return BestMatch;
+}
+
+std::vector<EntityId> World::GetAliveEntitiesSorted() const {
+    std::vector<EntityId> Result;
+    Result.reserve(AliveCount);
+    for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
+        const EntitySlot& Slot = Slots[Index];
+        if (Slot.Alive) {
+            Result.emplace_back(Index, Slot.Generation);
+        }
+    }
+    return Result;
+}
+
+void World::QueueDestroyEntity(EntityId Entity) {
+    if (Entity.IsValid()) {
+        PendingDestroys.push_back(Entity);
+    }
+}
+
+void World::FlushCommands() {
+    if (PendingDestroys.empty()) {
+        return;
+    }
+
+    std::ranges::sort(PendingDestroys);
+    const auto UniqueSubrange = std::ranges::unique(PendingDestroys);
+    PendingDestroys.erase(UniqueSubrange.begin(), UniqueSubrange.end());
+    for (const EntityId Entity : PendingDestroys) {
+        (void)DestroyEntity(Entity);
+    }
+    PendingDestroys.clear();
+}
+
+void World::AddOnEntityCreated(EntityLifecycleCallback Callback) {
+    if (Callback) {
+        OnCreatedCallbacks.push_back(std::move(Callback));
+    }
+}
+
+void World::AddOnEntityDestroyed(EntityLifecycleCallback Callback) {
+    if (Callback) {
+        OnDestroyedCallbacks.push_back(std::move(Callback));
+    }
+}
+
+IComponentPool* World::FindPoolByName(std::string_view ComponentName) noexcept {
+    for (auto& Pool : Pools) {
+        if (Pool->GetTypeDescriptor().Name == ComponentName) {
+            return Pool.get();
+        }
+    }
+    return nullptr;
+}
+
+const IComponentPool* World::FindPoolByName(std::string_view ComponentName) const noexcept {
+    for (const auto& Pool : Pools) {
+        if (Pool->GetTypeDescriptor().Name == ComponentName) {
+            return Pool.get();
+        }
+    }
+    return nullptr;
+}
+
+std::vector<const core::TypeDescriptor*> World::GetRegisteredComponents() const {
+    std::vector<const core::TypeDescriptor*> Result;
+    Result.reserve(Pools.size());
+    for (const auto& Pool : Pools) {
+        Result.push_back(&Pool->GetTypeDescriptor());
+    }
+    std::ranges::sort(Result, [](const core::TypeDescriptor* Lhs, const core::TypeDescriptor* Rhs) {
+        return Lhs->Name < Rhs->Name;
+    });
+    return Result;
+}
+
+nlohmann::json World::SerializeEntity(EntityId Entity) const {
+    if (!IsAlive(Entity)) {
+        return nlohmann::json{};
+    }
+
+    nlohmann::json ComponentsObj = nlohmann::json::object();
+    const auto SortedDescriptors = GetRegisteredComponents();
+    for (const core::TypeDescriptor* Desc : SortedDescriptors) {
+        if (Desc->Name == "Name") {
+            continue;
+        }
+        const IComponentPool* Pool = FindPoolByName(Desc->Name);
+        nlohmann::json CompJson;
+        if (Pool != nullptr && Pool->SerializeEntityJson(Entity, CompJson)) {
+            ComponentsObj[Desc->Name] = std::move(CompJson);
+        }
+    }
+
+    std::string NameStr;
+    std::string TagStr;
+    if (const auto* NameComp = TryGet<NameComponent>(Entity)) {
+        NameStr = NameComp->Name;
+        TagStr = NameComp->Tag;
+    }
+
+    return nlohmann::json{
+        {"entity_id", Entity.Pack64()},
+        {"entity_index", Entity.Index},
+        {"entity_generation", Entity.Generation},
+        {"uuid", Slots[Entity.Index].Id.ToString()},
+        {"name", std::move(NameStr)},
+        {"tag", std::move(TagStr)},
+        {"components", std::move(ComponentsObj)},
+    };
+}
+
+bool World::ApplyEntityComponentsJson(EntityId Entity, const nlohmann::json& ComponentsJson,
+                                      std::string& OutError) {
+    if (!IsAlive(Entity)) {
+        OutError = "target entity is not alive";
+        return false;
+    }
+    if (!ComponentsJson.is_object()) {
+        OutError = "'components' must be a JSON object";
+        return false;
+    }
+
+    for (const auto& [CompName, CompPayload] : ComponentsJson.items()) {
+        IComponentPool* Pool = FindPoolByName(CompName);
+        if (Pool == nullptr) {
+            OutError = std::format("unknown component type '{}'", CompName);
+            return false;
+        }
+        if (!Pool->PatchOrEmplaceJson(Entity, CompPayload, OutError)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool World::RemoveEntityComponentsByName(EntityId Entity,
+                                         const std::vector<std::string>& ComponentNames,
+                                         std::string& OutError) {
+    if (!IsAlive(Entity)) {
+        OutError = "target entity is not alive";
+        return false;
+    }
+
+    for (const std::string& CompName : ComponentNames) {
+        IComponentPool* Pool = FindPoolByName(CompName);
+        if (Pool == nullptr) {
+            OutError = std::format("unknown component type '{}'", CompName);
+            return false;
+        }
+        (void)Pool->Remove(Entity);
+    }
+    return true;
+}
+
+void World::StepSimulation(f64 FixedDeltaSeconds, f64 SpeedScale) {
+    const f64 EffectiveDt = FixedDeltaSeconds * SpeedScale;
+    if (EffectiveDt == 0.0) {
+        return;
+    }
+
+    EachDeterministic<TransformComponent, KinematicMotionComponent>(
+        [EffectiveDt](EntityId /*Entity*/, TransformComponent& Trans,
+                      const KinematicMotionComponent& Motion) {
+            if (!Motion.Enabled) {
+                return;
+            }
+
+            const core::DVec3 WorldDelta{
+                static_cast<f64>(Motion.LinearVelocity.x) * EffectiveDt,
+                static_cast<f64>(Motion.LinearVelocity.y) * EffectiveDt,
+                static_cast<f64>(Motion.LinearVelocity.z) * EffectiveDt,
+            };
+            if (Trans.ParentUuid.IsValid()) {
+                Trans.LocalOffset += Motion.LinearVelocity * static_cast<f32>(EffectiveDt);
+            } else {
+                Trans.Position = Trans.Position.Translated(WorldDelta);
+            }
+
+            const f32 AngSpeed = glm::length(Motion.AngularVelocityRad);
+            if (AngSpeed > 1e-7f) {
+                const core::Vec3 Axis = Motion.AngularVelocityRad / AngSpeed;
+                const f32 Angle = AngSpeed * static_cast<f32>(EffectiveDt);
+                const core::Quat DeltaRot = glm::angleAxis(Angle, Axis);
+                if (Trans.ParentUuid.IsValid()) {
+                    Trans.LocalRotation = glm::normalize(DeltaRot * Trans.LocalRotation);
+                } else {
+                    Trans.Rotation = glm::normalize(DeltaRot * Trans.Rotation);
+                }
+            }
+        });
+}
+
+void World::SyncTransforms() {
+    auto* TransPool = FindPool<TransformComponent>();
+    if (TransPool == nullptr || TransPool->Size() == 0) {
+        return;
+    }
+
+    // Resolve parent-child chains up to max depth 8 deterministically in ascending EntityId order.
+    const std::vector<EntityId> Ordered = GetAliveEntitiesSorted();
+    for (u32 Pass = 0; Pass < 2; ++Pass) {
+        for (const EntityId Entity : Ordered) {
+            TransformComponent* Child = TransPool->TryGet(Entity);
+            if (Child == nullptr || !Child->ParentUuid.IsValid()) {
+                continue;
+            }
+            const EntityId ParentEntity = FindEntityByUuid(Child->ParentUuid);
+            if (!ParentEntity.IsValid() || ParentEntity == Entity) {
+                continue;
+            }
+            const TransformComponent* Parent = TransPool->TryGet(ParentEntity);
+            if (Parent == nullptr) {
+                continue;
+            }
+
+            const core::Vec3 ScaledOffset = Parent->Scale * Child->LocalOffset;
+            const core::Vec3 RotatedOffset = Parent->Rotation * ScaledOffset;
+            Child->Position = Parent->Position.Translated(RotatedOffset);
+            Child->Rotation = glm::normalize(Parent->Rotation * Child->LocalRotation);
+        }
+    }
+}
+
+nlohmann::json World::Inspect() const {
+    nlohmann::json PoolStats = nlohmann::json::object();
+    for (const auto& Pool : Pools) {
+        PoolStats[Pool->GetTypeDescriptor().Name] = Pool->Size();
+    }
+
+    return nlohmann::json{
+        {"subsystem", "plana::world::World"},       {"scene_name", SceneName},
+        {"deterministic_seed", DeterministicSeed},  {"alive_entities", AliveCount},
+        {"allocated_entity_slots", Slots.size()},   {"recycled_entity_slots", FreeIndices.size()},
+        {"component_counts", std::move(PoolStats)}, {"debug_draw", DebugDraws.Inspect()},
+    };
+}
+
+}  // namespace plana::world

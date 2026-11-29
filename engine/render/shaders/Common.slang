@@ -19,6 +19,17 @@ public float4 UnpackRgba8(uint Packed) {
     return float4(R, G, B, A);
 }
 
+public float2 UnpackUvScale(uint Flags) {
+    uint PackedX = (Flags >> 8) & 0xFFFu;
+    uint PackedY = (Flags >> 20) & 0xFFFu;
+    if (PackedX == 0u && PackedY == 0u) {
+        return float2(1.0, 1.0);
+    }
+    float ScaleX = (PackedX > 0u) ? (float(PackedX) / 16.0) : 1.0;
+    float ScaleY = (PackedY > 0u) ? (float(PackedY) / 16.0) : 1.0;
+    return float2(ScaleX, ScaleY);
+}
+
 public float3 TransformNormal(float3 LocalNormal, DrawPushConstants Push) {
     float3 WorldNormal = LocalNormal.x * Push.NormalCol0AndLightX.xyz +
                          LocalNormal.y * Push.NormalCol1AndLightY.xyz +

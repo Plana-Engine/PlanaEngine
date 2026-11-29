@@ -1,0 +1,1081 @@
+﻿<#
+.SYNOPSIS
+    Single-window non-blocking interactive developer launcher for PlanaEngine (Windows).
+    Supports Up/Down arrow keys + Enter AND instant shortcut keys (1-9, L, Q/Esc).
+#>
+param(
+    [string]$Action = "",
+    [switch]$NonInteractive
+)
+
+$ErrorActionPreference = "Continue"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+try { $Host.UI.RawUI.WindowTitle = "PlanaEngine Launcher" } catch {}
+
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$BuildScript = Join-Path $PSScriptRoot "build.ps1"
+$LogViewerScript = Join-Path $PSScriptRoot "log_viewer.ps1"
+$ContentDir = Join-Path $RepoRoot "content"
+$LogDir = Join-Path $RepoRoot "build"
+$EngineOutLog = Join-Path $LogDir "engine_live.log"
+$EngineErrLog = Join-Path $LogDir "engine_live_err.log"
+$EngineMetaFile = Join-Path $LogDir "engine_live.meta"
+
+if (-not ("PlanaConsoleTui" -as [type])) {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+
+public static class PlanaConsoleTui {
+    private const int STD_INPUT_HANDLE = -10;
+    private const uint ENABLE_MOUSE_INPUT = 0x0010;
+    private const uint ENABLE_WINDOW_INPUT = 0x0008;
+    private const uint ENABLE_EXTENDED_FLAGS = 0x0080;
+    private const uint ENABLE_QUICK_EDIT_MODE = 0x0040;
+    private const uint ENABLE_PROCESSED_INPUT = 0x0001;
+
+    private const ushort KEY_EVENT = 0x0001;
+    private const ushort MOUSE_EVENT = 0x0002;
+
+    private const uint FROM_LEFT_1ST_BUTTON_PRESSED = 0x0001;
+    private const uint MOUSE_MOVED = 0x0001;
+    private const uint DOUBLE_CLICK = 0x0002;
+    private const uint MOUSE_WHEELED = 0x0004;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct COORD {
+        public short X;
+        public short Y;
+    }
+
+    [StructLayout(LayoutKind.Explicit, CharSet = CharSet.Unicode)]
+    public struct KEY_EVENT_RECORD {
+        [FieldOffset(0), MarshalAs(UnmanagedType.Bool)] public bool bKeyDown;
+        [FieldOffset(4)] public ushort wRepeatCount;
+        [FieldOffset(6)] public ushort wVirtualKeyCode;
+        [FieldOffset(8)] public ushort wVirtualScanCode;
+        [FieldOffset(10)] public char UnicodeChar;
+        [FieldOffset(12)] public uint dwControlKeyState;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MOUSE_EVENT_RECORD {
+        public COORD dwMousePosition;
+        public uint dwButtonState;
+        public uint dwControlKeyState;
+        public uint dwEventFlags;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    public struct INPUT_RECORD {
+        [FieldOffset(0)] public ushort EventType;
+        [FieldOffset(4)] public KEY_EVENT_RECORD KeyEvent;
+        [FieldOffset(4)] public MOUSE_EVENT_RECORD MouseEvent;
+    }
+
+    public struct TuiEvent {
+        public int Kind; // 0=IdleTick, 1=Key, 2=MouseMove, 3=MouseClick, 4=MouseWheel
+        public ushort VirtualKey;
+        public char KeyChar;
+        public int MouseX;
+        public int MouseY;
+        public int WheelDelta;
+    }
+
+    private const uint WAIT_TIMEOUT = 0x00000102;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GetStdHandle(int nStdHandle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetConsoleMode(IntPtr hConsoleHandle, out uint lpMode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetConsoleMode(IntPtr hConsoleHandle, uint dwMode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool FlushConsoleInputBuffer(IntPtr hConsoleInput);
+
+    [DllImport("kernel32.dll", EntryPoint = "ReadConsoleInputW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool ReadConsoleInput(IntPtr hConsoleInput, out INPUT_RECORD lpBuffer, uint nLength, out uint lpNumberOfEventsRead);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    private static bool LeftButtonDown = false;
+
+    public static uint EnterMouseMenuMode() {
+        IntPtr hIn = GetStdHandle(STD_INPUT_HANDLE);
+        uint origMode = 0;
+        GetConsoleMode(hIn, out origMode);
+        uint tuiMode = (origMode & ~ENABLE_QUICK_EDIT_MODE) | ENABLE_EXTENDED_FLAGS | ENABLE_MOUSE_INPUT | ENABLE_WINDOW_INPUT | ENABLE_PROCESSED_INPUT;
+        SetConsoleMode(hIn, tuiMode);
+        FlushConsoleInputBuffer(hIn);
+        LeftButtonDown = false;
+        return origMode;
+    }
+
+    public static void RestoreConsoleMode(uint origMode) {
+        if (origMode != 0) {
+            IntPtr hIn = GetStdHandle(STD_INPUT_HANDLE);
+            SetConsoleMode(hIn, origMode);
+        }
+    }
+
+    public static TuiEvent ReadNextEvent() {
+        IntPtr hIn = GetStdHandle(STD_INPUT_HANDLE);
+        while (true) {
+            uint waitRes = WaitForSingleObject(hIn, 250);
+            if (waitRes == WAIT_TIMEOUT) {
+                TuiEvent idle = new TuiEvent();
+                idle.Kind = 0;
+                return idle;
+            }
+            INPUT_RECORD rec;
+            uint read = 0;
+            if (!ReadConsoleInput(hIn, out rec, 1, out read) || read == 0) {
+                continue;
+            }
+            if (rec.EventType == KEY_EVENT && rec.KeyEvent.bKeyDown) {
+                TuiEvent ev = new TuiEvent();
+                ev.Kind = 1;
+                ev.VirtualKey = rec.KeyEvent.wVirtualKeyCode;
+                ev.KeyChar = rec.KeyEvent.UnicodeChar;
+                return ev;
+            }
+            if (rec.EventType == MOUSE_EVENT) {
+                MOUSE_EVENT_RECORD m = rec.MouseEvent;
+                if ((m.dwEventFlags & MOUSE_WHEELED) != 0) {
+                    short delta = (short)((m.dwButtonState >> 16) & 0xFFFF);
+                    if (delta != 0) {
+                        TuiEvent ev = new TuiEvent();
+                        ev.Kind = 4;
+                        ev.WheelDelta = delta > 0 ? 1 : -1;
+                        return ev;
+                    }
+                } else if ((m.dwEventFlags & MOUSE_MOVED) != 0) {
+                    TuiEvent ev = new TuiEvent();
+                    ev.Kind = 2;
+                    ev.MouseX = m.dwMousePosition.X;
+                    ev.MouseY = m.dwMousePosition.Y;
+                    return ev;
+                } else if (m.dwEventFlags == 0 || (m.dwEventFlags & DOUBLE_CLICK) != 0) {
+                    bool isLeftDown = (m.dwButtonState & FROM_LEFT_1ST_BUTTON_PRESSED) != 0;
+                    if (isLeftDown && !LeftButtonDown) {
+                        LeftButtonDown = true;
+                        TuiEvent ev = new TuiEvent();
+                        ev.Kind = 3;
+                        ev.MouseX = m.dwMousePosition.X;
+                        ev.MouseY = m.dwMousePosition.Y;
+                        return ev;
+                    }
+                    if (!isLeftDown) {
+                        LeftButtonDown = false;
+                    }
+                }
+            }
+        }
+    }
+}
+"@
+}
+
+$Script:EngineProcess = $null
+$Script:EnginePort = 0
+$Script:EngineSceneLabel = ""
+$Script:EngineSceneRaw = ""
+$Script:LogViewerProcess = $null
+$Script:SessionCounter = 0
+$Script:LastSpawnedEntity = ""
+
+function Get-PlanaExe {
+    param([string]$Preset = "windows-debug")
+    return Join-Path $RepoRoot "build\$Preset\bin\plana.exe"
+}
+
+function Get-TestsExe {
+    param([string]$Preset = "windows-debug")
+    return Join-Path $RepoRoot "build\$Preset\bin\plana_tests.exe"
+}
+
+function Test-EngineAlive {
+    if ($null -ne $Script:EngineProcess) {
+        if (-not $Script:EngineProcess.HasExited) {
+            return $true
+        }
+        $Script:EngineProcess = $null
+        $Script:EnginePort = 0
+        $Script:EngineSceneLabel = ""
+        $Script:EngineSceneRaw = ""
+    }
+    return $false
+}
+
+function Test-LogViewerAlive {
+    if ($null -ne $Script:LogViewerProcess) {
+        if (-not $Script:LogViewerProcess.HasExited) {
+            return $true
+        }
+        $Script:LogViewerProcess = $null
+    }
+    return $false
+}
+
+function Initialize-LogSessionFiles {
+    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+    try {
+        [System.IO.File]::WriteAllText($EngineMetaFile, "IDLE", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($EngineOutLog, "", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($EngineErrLog, "", (New-Object System.Text.UTF8Encoding($false)))
+    } catch {}
+}
+
+function Ensure-LogViewerWindow {
+    if (-not (Test-InteractiveConsole)) {
+        return
+    }
+    if (Test-LogViewerAlive) {
+        return
+    }
+    if (-not (Test-Path $LogViewerScript)) {
+        return
+    }
+
+    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+    $LauncherHwnd = [IntPtr]::Zero
+    try { $LauncherHwnd = [PlanaConsoleTui]::GetForegroundWindow() } catch {}
+
+    $ViewerArgs = @(
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", "`"$LogViewerScript`"",
+        "-ParentPid", "$PID",
+        "-MetaPath", "`"$EngineMetaFile`"",
+        "-OutLogPath", "`"$EngineOutLog`"",
+        "-ErrLogPath", "`"$EngineErrLog`""
+    )
+
+    try {
+        $Script:LogViewerProcess = Start-Process -FilePath "powershell.exe" `
+            -ArgumentList $ViewerArgs `
+            -WorkingDirectory $RepoRoot `
+            -PassThru
+        Start-Sleep -Milliseconds 180
+        if ($LauncherHwnd -ne [IntPtr]::Zero) {
+            $null = [PlanaConsoleTui]::SetForegroundWindow($LauncherHwnd)
+        }
+    } catch {
+        $Script:LogViewerProcess = $null
+    }
+}
+
+function Stop-LogViewerWindow {
+    if ($null -ne $Script:LogViewerProcess) {
+        if (-not $Script:LogViewerProcess.HasExited) {
+            Stop-Process -Id $Script:LogViewerProcess.Id -Force -ErrorAction SilentlyContinue
+        }
+        $Script:LogViewerProcess = $null
+    }
+}
+
+function Test-EngineSupportsWorldIpc {
+    if (-not (Test-EngineAlive)) {
+        return $false
+    }
+    return ($Script:EngineSceneRaw -ne "cube" -and $Script:EngineSceneRaw -ne "triangle")
+}
+
+function Test-ItemEnabled {
+    param($Item)
+    if ($null -eq $Item) {
+        return $false
+    }
+    if ($Item.ContainsKey("Enabled") -and (-not [bool]$Item.Enabled)) {
+        return $false
+    }
+    return $true
+}
+
+function Find-NextEnabledIndex {
+    param(
+        [array]$Items,
+        [int]$StartIdx,
+        [int]$Delta
+    )
+    if ($Items.Count -eq 0) {
+        return 0
+    }
+    $Idx = $StartIdx
+    for ($step = 0; $step -lt $Items.Count; $step++) {
+        $Idx = ($Idx + $Delta + $Items.Count) % $Items.Count
+        if (Test-ItemEnabled $Items[$Idx]) {
+            return $Idx
+        }
+    }
+    return $StartIdx
+}
+
+function Get-ItemsSignature {
+    param([array]$Items)
+    $AliveFlag = if (Test-EngineAlive) { "1" } else { "0" }
+    $LogWinFlag = if (Test-LogViewerAlive) { "1" } else { "0" }
+    $Parts = @("$AliveFlag`:$LogWinFlag`:$($Script:EnginePort)`:$($Script:EngineSceneRaw)`:$($Script:LastSpawnedEntity)")
+    foreach ($Item in $Items) {
+        $En = if (Test-ItemEnabled $Item) { "1" } else { "0" }
+        $Parts += "$($Item.Id)=$En"
+    }
+    return ($Parts -join "|")
+}
+
+function Test-InteractiveConsole {
+    try {
+        return (-not [Console]::IsInputRedirected) -and (-not [Console]::IsOutputRedirected)
+    } catch {
+        return $false
+    }
+}
+
+function Wait-ForContinue {
+    if (Test-InteractiveConsole) {
+        Write-Host "`n메뉴로 돌아가려면 아무 키(Enter/Esc/Space)나 누르세요..." -ForegroundColor DarkGray
+        $null = [Console]::ReadKey($true)
+    } else {
+        $null = Read-Host "`n메뉴로 돌아가려면 Enter를 누르세요"
+    }
+}
+
+function Format-FixedColumn {
+    param(
+        [string]$Text,
+        [int]$TargetColumns = 76
+    )
+    $Cols = 0
+    $Builder = New-Object System.Text.StringBuilder
+    foreach ($Ch in $Text.ToCharArray()) {
+        $Code = [int][char]$Ch
+        $Width = if (($Code -ge 0x1100 -and $Code -le 0x11FF) -or
+                     ($Code -ge 0x2E80 -and $Code -le 0x9FFF) -or
+                     ($Code -ge 0xAC00 -and $Code -le 0xD7AF) -or
+                     ($Code -ge 0xF900 -and $Code -le 0xFAFF) -or
+                     ($Code -ge 0xFF01 -and $Code -le 0xFF60)) { 2 } else { 1 }
+        if (($Cols + $Width) -gt $TargetColumns) {
+            break
+        }
+        $null = $Builder.Append($Ch)
+        $Cols += $Width
+    }
+    if ($Cols -lt $TargetColumns) {
+        $null = $Builder.Append(" " * ($TargetColumns - $Cols))
+    }
+    return $Builder.ToString()
+}
+
+function Select-InteractiveMenu {
+    param(
+        [scriptblock]$RenderHeader,
+        [array]$Items = @(),
+        [scriptblock]$GetItems = $null,
+        [scriptblock]$RenderFooter = $null,
+        [int]$DefaultIndex = 0,
+        [bool]$AllowEscCancel = $false
+    )
+
+    if ($null -ne $GetItems) {
+        $Items = @(& $GetItems)
+    }
+
+    if (-not (Test-InteractiveConsole)) {
+        & $RenderHeader
+        for ($i = 0; $i -lt $Items.Count; $i++) {
+            $Item = $Items[$i]
+            $IsEn = Test-ItemEnabled $Item
+            $LineColor = if ($IsEn) { "White" } else { "DarkGray" }
+            Write-Host ("   [{0}] {1}" -f $Item.Key, $Item.Label) -ForegroundColor $LineColor
+        }
+        $Raw = Read-Host "`n번호 또는 단축키 입력"
+        if ([string]::IsNullOrWhiteSpace($Raw)) {
+            if (Test-ItemEnabled $Items[$DefaultIndex]) {
+                return $Items[$DefaultIndex].Id
+            }
+            return ""
+        }
+        $Norm = $Raw.Trim().ToUpperInvariant()
+        foreach ($Item in $Items) {
+            if (($Item.Key.ToUpperInvariant() -eq $Norm -or $Item.Id.ToUpperInvariant() -eq $Norm) -and (Test-ItemEnabled $Item)) {
+                return $Item.Id
+            }
+        }
+        return ""
+    }
+
+    $Selected = [Math]::Max(0, [Math]::Min($DefaultIndex, $Items.Count - 1))
+    if (-not (Test-ItemEnabled $Items[$Selected])) {
+        $Selected = Find-NextEnabledIndex -Items $Items -StartIdx ($Items.Count - 1) -Delta 1
+    }
+    $LastSignature = Get-ItemsSignature -Items $Items
+    Clear-Host
+
+    $PrevCursorVisible = $true
+    $OrigConsoleMode = [uint32]0
+    try {
+        $PrevCursorVisible = [Console]::CursorVisible
+        [Console]::CursorVisible = $false
+        $OrigConsoleMode = [PlanaConsoleTui]::EnterMouseMenuMode()
+    } catch {}
+
+    $NeedRedraw = $true
+    $MenuStartRow = 6
+    $BarCols = 76
+
+    try {
+        while ($true) {
+            if ($NeedRedraw) {
+                try { [Console]::SetCursorPosition(0, 0) } catch { Clear-Host }
+                try { $BarCols = [Math]::Min(78, [Math]::Max(64, [Console]::WindowWidth - 4)) } catch {}
+
+                & $RenderHeader
+                try { $MenuStartRow = [Console]::CursorTop } catch { $MenuStartRow = 6 }
+
+                for ($i = 0; $i -lt $Items.Count; $i++) {
+                    $Item = $Items[$i]
+                    $IsEn = Test-ItemEnabled $Item
+                    $LineText = "[{0}] {1}" -f $Item.Key, $Item.Label
+                    if ($i -eq $Selected) {
+                        if ($IsEn) {
+                            $Full = Format-FixedColumn -Text (" > " + $LineText) -TargetColumns $BarCols
+                            Write-Host $Full -ForegroundColor Black -BackgroundColor Cyan
+                        } else {
+                            $Full = Format-FixedColumn -Text (" - " + $LineText) -TargetColumns $BarCols
+                            Write-Host $Full -ForegroundColor Gray -BackgroundColor DarkGray
+                        }
+                    } else {
+                        $Full = Format-FixedColumn -Text ("   " + $LineText) -TargetColumns $BarCols
+                        $Color = if (-not $IsEn) {
+                            "DarkGray"
+                        } elseif ($Item.Color) {
+                            $Item.Color
+                        } else {
+                            "White"
+                        }
+                        Write-Host $Full -ForegroundColor $Color
+                    }
+                }
+
+                Write-Host ("-" * $BarCols) -ForegroundColor DarkCyan
+                $ActiveItem = $Items[$Selected]
+                $ActiveEnabled = Test-ItemEnabled $ActiveItem
+                $ActiveDesc = if ($ActiveItem.Desc) { $ActiveItem.Desc } else { "" }
+                $DescColor = if ($ActiveEnabled) { "Yellow" } else { "DarkGray" }
+                Write-Host (Format-FixedColumn -Text ("  설명 : " + $ActiveDesc) -TargetColumns $BarCols) -ForegroundColor $DescColor
+                Write-Host ("=" * $BarCols) -ForegroundColor DarkCyan
+                $Hint = if ($AllowEscCancel) {
+                    "  조작 : 마우스 클릭/휠 | 방향키 위/아래 + Enter | 번호 키 | [Esc] 뒤로"
+                } else {
+                    "  조작 : 마우스 클릭/휠 | 방향키 위/아래 + Enter | 바로가기 키 [1~7, Q]"
+                }
+                Write-Host (Format-FixedColumn -Text $Hint -TargetColumns $BarCols) -ForegroundColor DarkGray
+                if ($null -ne $RenderFooter) {
+                    & $RenderFooter $BarCols
+                }
+                $NeedRedraw = $false
+            }
+
+            $Ev = [PlanaConsoleTui]::ReadNextEvent()
+            switch ($Ev.Kind) {
+                0 {
+                    # Idle tick (250ms): refresh dynamic enabled/disabled state if engine window opened/closed
+                    if ($null -ne $GetItems) {
+                        $UpdatedItems = @(& $GetItems)
+                        $NewSig = Get-ItemsSignature -Items $UpdatedItems
+                        if ($NewSig -ne $LastSignature) {
+                            $Items = $UpdatedItems
+                            $LastSignature = $NewSig
+                            if (-not (Test-ItemEnabled $Items[$Selected])) {
+                                $Selected = Find-NextEnabledIndex -Items $Items -StartIdx ($Items.Count - 1) -Delta 1
+                            }
+                            $NeedRedraw = $true
+                        }
+                    }
+                }
+                1 {
+                    # Keyboard VirtualKey codes: 38=Up, 40=Down, 36=Home, 35=End, 13=Enter, 32=Space, 27=Esc
+                    switch ($Ev.VirtualKey) {
+                        38 {
+                            $Selected = Find-NextEnabledIndex -Items $Items -StartIdx $Selected -Delta -1
+                            $NeedRedraw = $true
+                        }
+                        40 {
+                            $Selected = Find-NextEnabledIndex -Items $Items -StartIdx $Selected -Delta 1
+                            $NeedRedraw = $true
+                        }
+                        36 {
+                            $FirstEn = Find-NextEnabledIndex -Items $Items -StartIdx ($Items.Count - 1) -Delta 1
+                            if ($Selected -ne $FirstEn) { $Selected = $FirstEn; $NeedRedraw = $true }
+                        }
+                        35 {
+                            $LastEn = Find-NextEnabledIndex -Items $Items -StartIdx 0 -Delta -1
+                            if ($Selected -ne $LastEn) { $Selected = $LastEn; $NeedRedraw = $true }
+                        }
+                        13 {
+                            if (Test-ItemEnabled $Items[$Selected]) {
+                                Write-Host ""
+                                return $Items[$Selected].Id
+                            }
+                        }
+                        32 {
+                            if (Test-ItemEnabled $Items[$Selected]) {
+                                Write-Host ""
+                                return $Items[$Selected].Id
+                            }
+                        }
+                        27 {
+                            if ($AllowEscCancel) {
+                                return "__CANCEL__"
+                            }
+                        }
+                        default {
+                            $Pressed = [string]$Ev.KeyChar
+                            if (-not [string]::IsNullOrWhiteSpace($Pressed)) {
+                                $Upper = $Pressed.ToUpperInvariant()
+                                for ($k = 0; $k -lt $Items.Count; $k++) {
+                                    if ($Items[$k].Key.ToUpperInvariant() -eq $Upper) {
+                                        $Selected = $k
+                                        if (Test-ItemEnabled $Items[$k]) {
+                                            Write-Host ""
+                                            return $Items[$k].Id
+                                        }
+                                        $NeedRedraw = $true
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                2 {
+                    # Mouse hover over menu row
+                    $RowIdx = $Ev.MouseY - $MenuStartRow
+                    if ($RowIdx -ge 0 -and $RowIdx -lt $Items.Count -and $Ev.MouseX -ge 0 -and $Ev.MouseX -lt $BarCols) {
+                        if ($Selected -ne $RowIdx) {
+                            $Selected = $RowIdx
+                            $NeedRedraw = $true
+                        }
+                    }
+                }
+                3 {
+                    # Mouse left-click on menu row
+                    $RowIdx = $Ev.MouseY - $MenuStartRow
+                    if ($RowIdx -ge 0 -and $RowIdx -lt $Items.Count -and $Ev.MouseX -ge 0 -and $Ev.MouseX -lt $BarCols) {
+                        $Selected = $RowIdx
+                        if (Test-ItemEnabled $Items[$RowIdx]) {
+                            Write-Host ""
+                            return $Items[$RowIdx].Id
+                        }
+                        $NeedRedraw = $true
+                    }
+                }
+                4 {
+                    # Mouse scroll wheel
+                    if ($Ev.WheelDelta -gt 0) {
+                        $Selected = Find-NextEnabledIndex -Items $Items -StartIdx $Selected -Delta -1
+                    } else {
+                        $Selected = Find-NextEnabledIndex -Items $Items -StartIdx $Selected -Delta 1
+                    }
+                    $NeedRedraw = $true
+                }
+            }
+        }
+    } finally {
+        try { [PlanaConsoleTui]::RestoreConsoleMode($OrigConsoleMode) } catch {}
+        try { [Console]::CursorVisible = $PrevCursorVisible } catch {}
+    }
+}
+
+function Find-FreeLoopbackPort {
+    param([int]$PreferredPort = 19777)
+    $Busy = Get-NetTCPConnection -LocalAddress "127.0.0.1" -LocalPort $PreferredPort -State Listen -ErrorAction SilentlyContinue
+    if (-not $Busy) {
+        return $PreferredPort
+    }
+    $Listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+    $Listener.Start()
+    $Assigned = ([System.Net.IPEndPoint]$Listener.LocalEndpoint).Port
+    $Listener.Stop()
+    return $Assigned
+}
+
+function Stop-RunningEngine {
+    if (-not (Test-EngineAlive)) {
+        return
+    }
+
+    $Exe = Get-PlanaExe -Preset "windows-debug"
+    if ($Script:EnginePort -gt 0 -and (Test-Path $Exe)) {
+        $ShutdownScript = Join-Path $LogDir "launcher_shutdown.jsonl"
+        [System.IO.File]::WriteAllText($ShutdownScript, '{"jsonrpc":"2.0","id":1,"method":"agent.shutdown","params":{}}' + "`n", (New-Object System.Text.UTF8Encoding($false)))
+        & $Exe --connect-port $Script:EnginePort --script $ShutdownScript >$null 2>&1
+    }
+
+    if (-not $Script:EngineProcess.WaitForExit(2500)) {
+        Stop-Process -Id $Script:EngineProcess.Id -Force -ErrorAction SilentlyContinue
+        $null = $Script:EngineProcess.WaitForExit(1000)
+    }
+
+    Write-Host ("[종료] 실행 중이던 엔진 창(PID: {0})을 정리했습니다." -f $Script:EngineProcess.Id) -ForegroundColor DarkYellow
+    $Script:EngineProcess = $null
+    $Script:EnginePort = 0
+    $Script:EngineSceneLabel = ""
+    $Script:EngineSceneRaw = ""
+}
+
+function Ensure-EngineBuilt {
+    param([string]$Preset = "windows-debug")
+    $Exe = Get-PlanaExe -Preset $Preset
+    if (-not (Test-Path $Exe)) {
+        Write-Host "`n[빌드] '$Preset' 실행 파일이 없어 자동 빌드를 시작합니다..." -ForegroundColor Yellow
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset $Preset -SkipTests
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "[오류] 빌드에 실패했습니다." -ForegroundColor Red
+            return $false
+        }
+    }
+    return $true
+}
+
+function Start-EngineWindow {
+    param(
+        [string]$SceneArg = "sandbox",
+        [switch]$RebuildFirst
+    )
+
+    if ($RebuildFirst) {
+        Stop-RunningEngine
+        Write-Host "`n[빌드] windows-debug 증분 빌드 중..." -ForegroundColor Cyan
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset windows-debug -SkipTests
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "[오류] 빌드 실패로 실행을 중단합니다." -ForegroundColor Red
+            Wait-ForContinue
+            return
+        }
+    } else {
+        if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
+            Wait-ForContinue
+            return
+        }
+        if (Test-EngineAlive) {
+            Stop-RunningEngine
+        }
+    }
+
+    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+    $Exe = Get-PlanaExe -Preset "windows-debug"
+    $PortToUse = Find-FreeLoopbackPort -PreferredPort 19777
+
+    $SceneLabel = switch ($SceneArg) {
+        "sandbox" { "기본 샘플 씬" }
+        "cube" { "회전 큐브 데모" }
+        "triangle" { "컬러 삼각형 데모" }
+        "empty" { "빈 3D 월드" }
+        default { [System.IO.Path]::GetFileName($SceneArg) }
+    }
+
+    $Script:SessionCounter++
+    $StartStamp = (Get-Date).ToString("HH:mm:ss")
+    try {
+        [System.IO.File]::WriteAllText($EngineOutLog, "", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($EngineErrLog, "", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($EngineMetaFile, ("S{0}|{1}|{2}|{3}" -f $Script:SessionCounter, $SceneLabel, $PortToUse, $StartStamp), (New-Object System.Text.UTF8Encoding($false)))
+    } catch {}
+
+    Ensure-LogViewerWindow
+
+    $ArgList = @(
+        "--window",
+        "--scene", $SceneArg,
+        "--content-root", $ContentDir,
+        "--agent-port", "$PortToUse"
+    )
+
+    $Proc = Start-Process -FilePath $Exe `
+        -ArgumentList $ArgList `
+        -WorkingDirectory $RepoRoot `
+        -NoNewWindow `
+        -RedirectStandardOutput $EngineOutLog `
+        -RedirectStandardError $EngineErrLog `
+        -PassThru
+
+    Start-Sleep -Milliseconds 350
+    if ($Proc.HasExited) {
+        Write-Host "`n[오류] 엔진 창이 시작 직후 종료되었습니다. 로그:" -ForegroundColor Red
+        if (Test-Path $EngineOutLog) { Get-Content $EngineOutLog | Select-Object -Last 15 }
+        if (Test-Path $EngineErrLog) { Get-Content $EngineErrLog | Select-Object -Last 15 }
+        Wait-ForContinue
+        return
+    }
+
+    $Script:EngineProcess = $Proc
+    $Script:EnginePort = $PortToUse
+    $Script:EngineSceneRaw = $SceneArg
+    $Script:EngineSceneLabel = $SceneLabel
+    $Script:LastSpawnedEntity = ""
+}
+
+function Invoke-ScenePicker {
+    if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
+        Wait-ForContinue
+        return
+    }
+    $ScenesDir = Join-Path $ContentDir "scenes"
+    $SceneFiles = @()
+    if (Test-Path $ScenesDir) {
+        $SceneFiles = @(Get-ChildItem -File -Path $ScenesDir -Filter "*.scene.json" | Where-Object { $_.Name -ne "default_sandbox.scene.json" })
+    }
+
+    $SubItems = @(
+        @{ Id = "sandbox"; Key = "1"; Label = "기본 샘플 씬"; Desc = "바닥/구체/박스/조명이 배치된 기본 3D 월드(default_sandbox.scene.json)입니다."; Color = "Green"; Enabled = $true },
+        @{ Id = "cube"; Key = "2"; Label = "회전 큐브 데모"; Desc = "렌더링 파이프라인 동작 확인용 내장 회전 정육면체 화면입니다."; Color = "White"; Enabled = $true },
+        @{ Id = "triangle"; Key = "3"; Label = "컬러 삼각형 데모"; Desc = "그래픽 장치 초기화 확인용 가장 단순한 내장 삼각형 화면입니다."; Color = "White"; Enabled = $true },
+        @{ Id = "empty"; Key = "4"; Label = "빈 3D 월드"; Desc = "아무 물체도 없는 빈 공간입니다. [5]번 메뉴로 도형을 추가해 보세요."; Color = "White"; Enabled = $true }
+    )
+    $Idx = 5
+    foreach ($File in $SceneFiles) {
+        $SubItems += @{
+            Id = $File.FullName
+            Key = "$Idx"
+            Label = ("씬 파일: {0}" -f $File.Name)
+            Desc = "content\scenes 폴더에 저장된 사용자 씬 파일을 불러와 엽니다."
+            Color = "White"
+            Enabled = $true
+        }
+        $Idx++
+    }
+    $SubItems += @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "씬을 바꾸지 않고 메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
+
+    $Chosen = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader {
+        Write-Host "============================================================================" -ForegroundColor DarkCyan
+        Write-Host "   열고 싶은 씬 선택" -ForegroundColor Cyan
+        Write-Host "============================================================================" -ForegroundColor DarkCyan
+    } -Items $SubItems
+
+    if ([string]::IsNullOrWhiteSpace($Chosen) -or $Chosen -eq "__CANCEL__") {
+        return
+    }
+    Start-EngineWindow -SceneArg $Chosen
+}
+
+function Invoke-HeadlessCapturePreview {
+    Clear-Host
+    if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
+        return
+    }
+    $CaptureDir = Join-Path $RepoRoot "build\captures"
+    New-Item -ItemType Directory -Force -Path $CaptureDir | Out-Null
+    $OutPng = Join-Path $CaptureDir "sandbox_preview.png"
+
+    $Exe = Get-PlanaExe -Preset "windows-debug"
+    Write-Host "[화면 캡처] 3D 창을 띄우지 않고 1280x720 화면을 그리는 중 (15 프레임 진행)..." -ForegroundColor Cyan
+    & $Exe --headless --scene sandbox --content-root $ContentDir --frames 15 --width 1280 --height 720 --capture $OutPng
+    if ($LASTEXITCODE -eq 0 -and (Test-Path $OutPng)) {
+        Write-Host "[완료] PNG 이미지가 저장되어 바로 엽니다: $OutPng" -ForegroundColor Green
+        Invoke-Item $OutPng
+    } else {
+        Write-Host "[오류] 이미지 렌더링 캡처에 실패했습니다. (종료 코드: $LASTEXITCODE)" -ForegroundColor Red
+    }
+}
+
+function Invoke-LiveIpcSpawnDemo {
+    param([switch]$Silent)
+    if (-not $Silent) {
+        Clear-Host
+    }
+    if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
+        return
+    }
+
+    $TargetPort = 19777
+    if (Test-EngineAlive) {
+        $TargetPort = $Script:EnginePort
+    } else {
+        $Listening19777 = Get-NetTCPConnection -LocalAddress "127.0.0.1" -LocalPort 19777 -State Listen -ErrorAction SilentlyContinue
+        if (-not $Listening19777) {
+            if (-not $Silent) {
+                Write-Host "[자동 시작] 열려 있는 3D 창이 없어 기본 3D 화면을 먼저 엽니다..." -ForegroundColor Yellow
+            }
+            Start-EngineWindow -SceneArg "sandbox"
+            if (-not (Test-EngineAlive)) {
+                return
+            }
+            $TargetPort = $Script:EnginePort
+            Start-Sleep -Milliseconds 300
+        }
+    }
+
+    $Exe = Get-PlanaExe -Preset "windows-debug"
+    $RandX = [Math]::Round((Get-Random -Minimum -25 -Maximum 26) / 10.0, 2)
+    $RandY = [Math]::Round((Get-Random -Minimum 8 -Maximum 28) / 10.0, 2)
+    $RandZ = [Math]::Round((Get-Random -Minimum -20 -Maximum 21) / 10.0, 2)
+    $Shape = @("Sphere", "Box")[(Get-Random -Minimum 0 -Maximum 2)]
+    $EntityName = "Live" + $Shape + "_" + (Get-Random -Minimum 100 -Maximum 999)
+
+    $TmpScript = Join-Path $RepoRoot "build\launcher_ipc_spawn.jsonl"
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $TmpScript) | Out-Null
+
+    $Lines = @(
+        ('{"jsonrpc":"2.0","id":1,"method":"entity.spawn","params":{"name":"' + $EntityName + '","components":{"Transform":{"position":[' + $RandX + ',' + $RandY + ',' + $RandZ + '],"scale":[0.9,0.9,0.9]},"ProceduralMesh":{"shape":"' + $Shape + '","tint_color":[1.0,0.82,0.22,1.0],"wireframe_debug":true},"KinematicMotion":{"angular_velocity_rad":[0.4,1.3,0.2],"enabled":true}}}}'),
+        '{"jsonrpc":"2.0","id":2,"method":"debug.draw","params":{"kind":"axes","origin":[0.0,0.05,0.0],"length":2.0,"duration_frames":0}}',
+        '{"jsonrpc":"2.0","id":3,"method":"perf.snapshot","params":{}}'
+    )
+    [System.IO.File]::WriteAllLines($TmpScript, $Lines, (New-Object System.Text.UTF8Encoding($false)))
+
+    if ($Silent) {
+        & $Exe --connect-port $TargetPort --script $TmpScript >$null 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            $Script:LastSpawnedEntity = $EntityName
+        }
+    } else {
+        Write-Host ("[외부 제어 전송] 실행 중인 3D 창(127.0.0.1:{0})에 새 도형 '{1}' 추가 요청..." -f $TargetPort, $EntityName) -ForegroundColor Cyan
+        & $Exe --connect-port $TargetPort --script $TmpScript
+        if ($LASTEXITCODE -eq 0) {
+            $Script:LastSpawnedEntity = $EntityName
+            Write-Host "`n[완료] 열려 있는 3D 화면에 회전 도형과 좌표축이 실시간으로 추가되었습니다!" -ForegroundColor Green
+        } else {
+            Write-Host "`n[오류] 실행 중인 엔진에 명령을 보내지 못했습니다." -ForegroundColor Red
+        }
+    }
+}
+
+function Invoke-TestMenu {
+    if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
+        Wait-ForContinue
+        return
+    }
+    $TestsExe = Get-TestsExe -Preset "windows-debug"
+    if (-not (Test-Path $TestsExe)) {
+        Clear-Host
+        Stop-RunningEngine
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset windows-debug
+        Wait-ForContinue
+        return
+    }
+
+    $TestItems = @(
+        @{ Id = "all"; Key = "1"; Label = "전체 테스트 실행"; Desc = "모든 엔진 모듈의 자동 검증 테스트를 처음부터 끝까지 실행합니다."; Color = "Green"; Enabled = $true },
+        @{ Id = "agent"; Key = "2"; Label = "외부 제어 / AI 연동 테스트"; Desc = "실행 중인 엔진 원격 제어(IPC)와 AI 연동(MCP) 기능만 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "world"; Key = "3"; Label = "월드 / 실시간 반영 테스트"; Desc = "오브젝트 관리(ECS), 씬 저장/불러오기, 실시간 수정 반영을 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "render"; Key = "4"; Label = "그래픽 렌더링 테스트"; Desc = "그래픽 장치 동작과 렌더링 결과가 기준 이미지와 일치하는지 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "테스트를 실행하지 않고 메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
+    )
+
+    $Choice = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader {
+        Write-Host "============================================================================" -ForegroundColor DarkCyan
+        Write-Host "   자동 테스트 선택" -ForegroundColor Cyan
+        Write-Host "============================================================================" -ForegroundColor DarkCyan
+    } -Items $TestItems
+
+    if ([string]::IsNullOrWhiteSpace($Choice) -or $Choice -eq "__CANCEL__") {
+        return
+    }
+
+    Clear-Host
+    Push-Location $RepoRoot
+    try {
+        switch ($Choice) {
+            "agent" { & $TestsExe "[agent]" }
+            "world" { & $TestsExe "[world]" }
+            "render" { & $TestsExe "[render],[rhi]" }
+            default { & $TestsExe }
+        }
+    } finally {
+        Pop-Location
+    }
+    Wait-ForContinue
+}
+
+function Invoke-FullBuildMenu {
+    $BuildItems = @(
+        @{ Id = "windows-debug"; Key = "1"; Label = "일반 디버그 빌드 (windows-debug)"; Desc = "3D 창 지원 개발용 빌드와 코드 검사/전체 테스트를 실행합니다."; Color = "Green"; Enabled = $true },
+        @{ Id = "headless-debug"; Key = "2"; Label = "창 없는 빌드 (headless-debug)"; Desc = "창 기능 없이 동작하는 백그라운드 빌드가 정상인지 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "windows-release"; Key = "3"; Label = "릴리스 최적화 빌드 (windows-release)"; Desc = "실행 속도를 최적화한 배포용 빌드를 만들고 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "빌드를 시작하지 않고 메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
+    )
+
+    $Choice = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader {
+        Write-Host "============================================================================" -ForegroundColor DarkCyan
+        Write-Host "   빌드 프리셋 선택" -ForegroundColor Cyan
+        Write-Host "============================================================================" -ForegroundColor DarkCyan
+    } -Items $BuildItems
+
+    if ([string]::IsNullOrWhiteSpace($Choice) -or $Choice -eq "__CANCEL__") {
+        return
+    }
+
+    Clear-Host
+    Stop-RunningEngine
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset $Choice
+    Wait-ForContinue
+}
+
+$RenderMainHeader = {
+    $WinBuilt = Test-Path (Get-PlanaExe -Preset "windows-debug")
+    $HeadlessBuilt = Test-Path (Get-PlanaExe -Preset "headless-debug")
+    $StatusWin = if ($WinBuilt) { "준비됨" } else { "미빌드" }
+    $StatusHead = if ($HeadlessBuilt) { "준비됨" } else { "미빌드" }
+    $Alive = Test-EngineAlive
+    $LogWinText = if (Test-LogViewerAlive) { "열림" } else { "대기" }
+
+    Write-Host "============================================================================" -ForegroundColor DarkCyan
+    Write-Host "   PlanaEngine 실행기" -ForegroundColor White
+    Write-Host "============================================================================" -ForegroundColor DarkCyan
+    Write-Host ("  빌드 상태  : 3D 창 모드 [{0}]  |  창 없는 모드(Headless) [{1}]  |  로그 창 [{2}]" -f $StatusWin, $StatusHead, $LogWinText) -ForegroundColor DarkGray
+    if ($Alive) {
+        $Line = ("  3D 엔진 창 : [실행 중] 씬: {0} | 제어 포트: {1} | PID: {2}          " -f $Script:EngineSceneLabel, $Script:EnginePort, $Script:EngineProcess.Id)
+        Write-Host $Line -ForegroundColor Green
+    } else {
+        Write-Host "  3D 엔진 창 : [꺼져 있음] [1]번을 선택하면 3D 화면과 실시간 로그가 출력됩니다. " -ForegroundColor DarkGray
+    }
+    Write-Host "----------------------------------------------------------------------------" -ForegroundColor DarkCyan
+}
+
+$RenderSandboxControls = {
+    param([int]$Cols = 76)
+    $WinH = 30
+    try { $WinH = [Console]::WindowHeight } catch { $WinH = 30 }
+    Write-Host ("-" * $Cols) -ForegroundColor DarkCyan
+    Write-Host (Format-FixedColumn -Text "  [샌드박스 내 조작법]" -TargetColumns $Cols) -ForegroundColor Cyan
+    if ($WinH -ge 25) {
+        Write-Host (Format-FixedColumn -Text "   마우스 우클릭 누른 채 이동: 시점 회전" -TargetColumns $Cols) -ForegroundColor Gray
+        Write-Host (Format-FixedColumn -Text "   W / A / S / D: 전후좌우 이동" -TargetColumns $Cols) -ForegroundColor Gray
+        Write-Host (Format-FixedColumn -Text "   Space / Left Ctrl: 상승 / 하강" -TargetColumns $Cols) -ForegroundColor Gray
+        Write-Host (Format-FixedColumn -Text "   Left Shift: 고속 이동" -TargetColumns $Cols) -ForegroundColor Gray
+    } else {
+        Write-Host (Format-FixedColumn -Text "   마우스 우클릭 누른 채 이동: 시점 회전 | W / A / S / D: 전후좌우 이동" -TargetColumns $Cols) -ForegroundColor Gray
+        Write-Host (Format-FixedColumn -Text "   Space / Left Ctrl: 상승 / 하강        | Left Shift: 고속 이동" -TargetColumns $Cols) -ForegroundColor Gray
+    }
+}
+
+function Get-MainMenuItems {
+    $Alive = Test-EngineAlive
+    $WorldIpcReady = Test-EngineSupportsWorldIpc
+
+    $Desc1 = if ($Alive) {
+        "[사용 불가] 이미 3D 화면이 열려 있습니다. 씬 변경은 [3]번을 이용하세요."
+    } else {
+        "기본 샘플 씬(default_sandbox.scene.json)을 3D 창으로 엽니다."
+    }
+
+    $Desc5 = if ($WorldIpcReady) {
+        if (-not [string]::IsNullOrWhiteSpace($Script:LastSpawnedEntity)) {
+            "실행 중인 3D 창에 도형과 좌표축을 생성합니다. (최근: $($Script:LastSpawnedEntity))"
+        } else {
+            "실행 중인 3D 창에 명령을 보내 회전 도형과 좌표축을 즉시 생성합니다."
+        }
+    } elseif ($Alive) {
+        "[사용 불가] 큐브/삼각형 데모는 고정 화면입니다. [3]번에서 월드 씬을 여세요."
+    } else {
+        "[사용 불가] 열려 있는 3D 화면이 없습니다. 먼저 [1]번을 실행하세요."
+    }
+
+    return @(
+        @{ Id = "1"; Key = "1"; Label = "3D 화면 열기"; Desc = $Desc1; Color = "Green"; Enabled = (-not $Alive) },
+        @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = "바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 3D 창을 새로 엽니다."; Color = "White"; Enabled = $true },
+        @{ Id = "3"; Key = "3"; Label = "다른 씬 열기"; Desc = "회전 큐브, 삼각형, 빈 월드 또는 다른 씬 파일을 선택해 엽니다."; Color = "White"; Enabled = $true },
+        @{ Id = "4"; Key = "4"; Label = "창 없이 PNG 캡처"; Desc = "3D 창 없이 1280x720 화면을 그려 PNG 파일로 저장하고 바로 엽니다."; Color = "White"; Enabled = $true },
+        @{ Id = "5"; Key = "5"; Label = "실시간 도형 추가"; Desc = $Desc5; Color = "Cyan"; Enabled = $WorldIpcReady },
+        @{ Id = "6"; Key = "6"; Label = "자동 테스트 실행"; Desc = "렌더링/월드/실시간 수정/외부 제어가 정상인지 자동 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "7"; Key = "7"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그/창 없는 모드/릴리스 중 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "Q"; Key = "Q"; Label = "실행기 종료"; Desc = "열려 있는 3D 창과 실시간 로그 창을 함께 닫고 종료합니다."; Color = "White"; Enabled = $true }
+    )
+}
+
+if (-not [string]::IsNullOrWhiteSpace($Action)) {
+    switch ($Action.ToLowerInvariant()) {
+        "sandbox" { Start-EngineWindow -SceneArg "sandbox"; exit 0 }
+        "build-run" { Start-EngineWindow -SceneArg "sandbox" -RebuildFirst; exit 0 }
+        "capture" { Invoke-HeadlessCapturePreview; exit $LASTEXITCODE }
+        "spawn" { Invoke-LiveIpcSpawnDemo; exit $LASTEXITCODE }
+        "test" { & (Get-TestsExe -Preset "windows-debug"); exit $LASTEXITCODE }
+        default {
+            Write-Host "지원되는 -Action 값: sandbox | build-run | capture | spawn | test"
+            exit 2
+        }
+    }
+}
+
+if ($NonInteractive) {
+    & $RenderMainHeader
+    $SnapshotItems = Get-MainMenuItems
+    foreach ($Item in $SnapshotItems) {
+        $IsEn = Test-ItemEnabled $Item
+        $RowColor = if ($IsEn) { "White" } else { "DarkGray" }
+        Write-Host ("  [{0}] {1}" -f $Item.Key, $Item.Label) -ForegroundColor $RowColor
+        Write-Host ("      - {0}" -f $Item.Desc) -ForegroundColor DarkGray
+    }
+    & $RenderSandboxControls 76
+    exit 0
+}
+
+Initialize-LogSessionFiles
+Ensure-LogViewerWindow
+
+$CurrentSelectionIdx = 0
+
+try {
+    while ($true) {
+        $Choice = Select-InteractiveMenu -RenderHeader $RenderMainHeader -GetItems ${function:Get-MainMenuItems} -RenderFooter $RenderSandboxControls -DefaultIndex $CurrentSelectionIdx
+
+        $LatestItems = Get-MainMenuItems
+        for ($m = 0; $m -lt $LatestItems.Count; $m++) {
+            if ($LatestItems[$m].Id -eq $Choice) {
+                $CurrentSelectionIdx = $m
+                break
+            }
+        }
+
+        switch ($Choice) {
+            "1" {
+                Start-EngineWindow -SceneArg "sandbox"
+                Clear-Host
+            }
+            "2" {
+                Clear-Host
+                Start-EngineWindow -SceneArg "sandbox" -RebuildFirst
+                Clear-Host
+            }
+            "3" {
+                Invoke-ScenePicker
+                Clear-Host
+            }
+            "4" {
+                Invoke-HeadlessCapturePreview
+                Wait-ForContinue
+                Clear-Host
+            }
+            "5" {
+                Invoke-LiveIpcSpawnDemo -Silent
+            }
+            "6" {
+                Invoke-TestMenu
+                Clear-Host
+            }
+            "7" {
+                Invoke-FullBuildMenu
+                Clear-Host
+            }
+            "Q" {
+                Clear-Host
+                Stop-RunningEngine
+                Stop-LogViewerWindow
+                exit 0
+            }
+        }
+    }
+} finally {
+    Stop-RunningEngine
+    Stop-LogViewerWindow
+}

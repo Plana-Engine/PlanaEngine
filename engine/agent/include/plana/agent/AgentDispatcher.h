@@ -1,0 +1,85 @@
+#pragma once
+
+#include <nlohmann/json.hpp>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "plana/core/Types.h"
+
+namespace plana::runtime {
+class Runtime;
+}
+
+namespace plana::agent {
+
+struct AgentToolSpec {
+    std::string McpName;
+    std::string RpcMethod;
+    std::string Description;
+    nlohmann::json InputSchema;
+};
+
+// Transport-agnostic JSON-RPC 2.0 command processor bound to a specific Runtime instance.
+// Must be invoked on the Runtime owner thread (e.g. at frame boundaries or in headless serve mode).
+class AgentDispatcher {
+public:
+    explicit AgentDispatcher(runtime::Runtime& InRuntime) noexcept;
+
+    [[nodiscard]] runtime::Runtime& GetRuntime() noexcept { return TargetRuntime; }
+    [[nodiscard]] const runtime::Runtime& GetRuntime() const noexcept { return TargetRuntime; }
+
+    [[nodiscard]] bool IsShutdownRequested() const noexcept { return ShutdownRequested; }
+
+    // Executes a parsed JSON-RPC 2.0 request object. Returns an empty json (is_null()) for
+    // JSON-RPC notifications that omit "id".
+    [[nodiscard]] nlohmann::json ExecuteRequest(const nlohmann::json& Request);
+
+    // Parses raw UTF-8 JSON text (single request or batch array) and returns serialized response.
+    [[nodiscard]] std::string ExecuteRequestText(std::string_view RawJsonText);
+
+    // Dispatches a single method + params object directly, returning Ok/Result or ErrorMessage.
+    [[nodiscard]] bool InvokeMethod(std::string_view Method, const nlohmann::json& Params,
+                                    nlohmann::json& OutResult, int& OutErrorCode,
+                                    std::string& OutErrorMessage);
+
+    [[nodiscard]] std::vector<AgentToolSpec> BuildToolCatalog() const;
+    [[nodiscard]] static std::vector<AgentToolSpec> BuildDefaultToolCatalog();
+
+    [[nodiscard]] nlohmann::json Inspect() const;
+
+private:
+    bool HandleWorldQuery(const nlohmann::json& Params, nlohmann::json& OutResult,
+                          std::string& OutError);
+    bool HandleSubsystemInspect(const nlohmann::json& Params, nlohmann::json& OutResult,
+                                std::string& OutError);
+    bool HandleEntitySpawn(const nlohmann::json& Params, nlohmann::json& OutResult,
+                           std::string& OutError);
+    bool HandleEntityPatch(const nlohmann::json& Params, nlohmann::json& OutResult,
+                           std::string& OutError);
+    bool HandleSimStep(const nlohmann::json& Params, nlohmann::json& OutResult,
+                       std::string& OutError);
+    bool HandleRenderCapture(const nlohmann::json& Params, nlohmann::json& OutResult,
+                             std::string& OutError);
+    bool HandlePerfSnapshot(const nlohmann::json& Params, nlohmann::json& OutResult,
+                            std::string& OutError);
+    bool HandleSceneLoad(const nlohmann::json& Params, nlohmann::json& OutResult,
+                         std::string& OutError);
+    bool HandleSceneSave(const nlohmann::json& Params, nlohmann::json& OutResult,
+                         std::string& OutError);
+    bool HandleSceneClear(const nlohmann::json& Params, nlohmann::json& OutResult,
+                          std::string& OutError);
+    bool HandleTuningGet(const nlohmann::json& Params, nlohmann::json& OutResult,
+                         std::string& OutError);
+    bool HandleTuningPatch(const nlohmann::json& Params, nlohmann::json& OutResult,
+                           std::string& OutError);
+    bool HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult,
+                         std::string& OutError);
+
+    runtime::Runtime& TargetRuntime;
+    u64 RequestsHandled = 0;
+    u64 ErrorsReturned = 0;
+    bool ShutdownRequested = false;
+};
+
+}  // namespace plana::agent

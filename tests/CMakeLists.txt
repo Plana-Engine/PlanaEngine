@@ -1,11 +1,14 @@
 include(Catch)
 
 add_executable(plana_tests
+    TestAgentIpcAndMcp.cpp
     TestCoreFoundation.cpp
     TestCoreMemory.cpp
+    TestCoreReflection.cpp
     TestJobSystem.cpp
     TestRhiAndRender.cpp
     TestRuntimeAndCli.cpp
+    TestWorldEcsAndScene.cpp
 )
 
 target_compile_definitions(plana_tests
@@ -20,7 +23,9 @@ target_link_libraries(plana_tests
         plana::platform
         plana::rhi
         plana::render
+        plana::world
         plana::runtime
+        plana::agent
         plana::cli_lib
 )
 

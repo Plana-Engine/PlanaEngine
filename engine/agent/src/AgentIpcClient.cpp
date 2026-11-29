@@ -1,0 +1,222 @@
+#include "plana/agent/AgentIpcClient.h"
+
+#include <cstdio>
+#include <format>
+#include <mutex>
+#include <vector>
+
+#if defined(_WIN32)
+#include <WS2tcpip.h>
+#include <WinSock2.h>
+using NativeClientSocket = SOCKET;
+constexpr NativeClientSocket InvalidClientSocket = INVALID_SOCKET;
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+using NativeClientSocket = int;
+constexpr NativeClientSocket InvalidClientSocket = -1;
+#endif
+
+namespace plana::agent {
+
+namespace {
+
+#if defined(_WIN32)
+std::mutex ClientWsaMutex;
+u32 ClientWsaRefs = 0;
+
+bool AcquireClientWsa() {
+    std::scoped_lock Lock(ClientWsaMutex);
+    if (ClientWsaRefs == 0) {
+        WSADATA WsaData{};
+        if (WSAStartup(MAKEWORD(2, 2), &WsaData) != 0) {
+            return false;
+        }
+    }
+    ++ClientWsaRefs;
+    return true;
+}
+
+void ReleaseClientWsa() {
+    std::scoped_lock Lock(ClientWsaMutex);
+    if (ClientWsaRefs > 0) {
+        --ClientWsaRefs;
+        if (ClientWsaRefs == 0) {
+            (void)WSACleanup();
+        }
+    }
+}
+#else
+bool AcquireClientWsa() {
+    return true;
+}
+void ReleaseClientWsa() {}
+#endif
+
+void CloseClientSocket(NativeClientSocket& Sock) noexcept {
+    if (Sock == InvalidClientSocket) {
+        return;
+    }
+#if defined(_WIN32)
+    (void)shutdown(Sock, SD_BOTH);
+    (void)closesocket(Sock);
+#else
+    (void)shutdown(Sock, SHUT_RDWR);
+    (void)close(Sock);
+#endif
+    Sock = InvalidClientSocket;
+}
+
+}  // namespace
+
+struct AgentIpcClient::ImplState {
+    NativeClientSocket Sock = InvalidClientSocket;
+    std::string RecvBuffer;
+    u64 NextRequestId = 1;
+    bool WsaAcquired = false;
+};
+
+AgentIpcClient::AgentIpcClient() : Impl(std::make_unique<ImplState>()) {}
+
+AgentIpcClient::~AgentIpcClient() {
+    try {
+        Disconnect();
+    } catch (...) {
+        std::fputs("[ERROR][AgentIpcClient] Exception during destructor Disconnect\n", stderr);
+    }
+}
+
+bool AgentIpcClient::Connect(u16 Port, std::string_view Host) {
+    Disconnect();
+    if (Port == 0) {
+        return false;
+    }
+
+    if (!AcquireClientWsa()) {
+        return false;
+    }
+    Impl->WsaAcquired = true;
+
+    Impl->Sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (Impl->Sock == InvalidClientSocket) {
+        Disconnect();
+        return false;
+    }
+
+    sockaddr_in ServerAddr{};
+    ServerAddr.sin_family = AF_INET;
+    ServerAddr.sin_port = htons(Port);
+    const std::string HostStr(Host);
+    if (inet_pton(AF_INET, HostStr.c_str(), &ServerAddr.sin_addr) != 1) {
+        Disconnect();
+        return false;
+    }
+
+    if (connect(Impl->Sock, reinterpret_cast<const sockaddr*>(&ServerAddr), sizeof(ServerAddr)) !=
+        0) {
+        Disconnect();
+        return false;
+    }
+
+    Impl->RecvBuffer.clear();
+    return true;
+}
+
+void AgentIpcClient::Disconnect() {
+    if (!Impl) {
+        return;
+    }
+    CloseClientSocket(Impl->Sock);
+    Impl->RecvBuffer.clear();
+    if (Impl->WsaAcquired) {
+        ReleaseClientWsa();
+        Impl->WsaAcquired = false;
+    }
+}
+
+bool AgentIpcClient::IsConnected() const noexcept {
+    return Impl && Impl->Sock != InvalidClientSocket;
+}
+
+bool AgentIpcClient::SendRawRequest(std::string_view RequestJsonLine, std::string& OutResponseJson,
+                                    std::string& OutError) {
+    OutResponseJson.clear();
+    if (!IsConnected()) {
+        OutError = "AgentIpcClient is not connected";
+        return false;
+    }
+
+    std::string WirePayload(RequestJsonLine);
+    while (!WirePayload.empty() && (WirePayload.back() == '\r' || WirePayload.back() == '\n')) {
+        WirePayload.pop_back();
+    }
+    WirePayload.push_back('\n');
+
+    usize TotalSent = 0;
+    while (TotalSent < WirePayload.size()) {
+        const usize Rem = WirePayload.size() - TotalSent;
+#if defined(_WIN32)
+        const int Sent = send(Impl->Sock, WirePayload.data() + TotalSent, static_cast<int>(Rem), 0);
+#else
+        const ssize_t Sent = send(Impl->Sock, WirePayload.data() + TotalSent, Rem, MSG_NOSIGNAL);
+#endif
+        if (Sent <= 0) {
+            OutError = "socket send failed";
+            Disconnect();
+            return false;
+        }
+        TotalSent += static_cast<usize>(Sent);
+    }
+
+    std::vector<char> Chunk(4096);
+    while (true) {
+        const usize NewlinePos = Impl->RecvBuffer.find('\n');
+        if (NewlinePos != std::string::npos) {
+            OutResponseJson = Impl->RecvBuffer.substr(0, NewlinePos);
+            if (!OutResponseJson.empty() && OutResponseJson.back() == '\r') {
+                OutResponseJson.pop_back();
+            }
+            Impl->RecvBuffer.erase(0, NewlinePos + 1);
+            return true;
+        }
+
+#if defined(_WIN32)
+        const int BytesRead = recv(Impl->Sock, Chunk.data(), static_cast<int>(Chunk.size()), 0);
+#else
+        const ssize_t BytesRead = recv(Impl->Sock, Chunk.data(), Chunk.size(), 0);
+#endif
+        if (BytesRead <= 0) {
+            OutError = "connection closed while waiting for JSON-RPC response";
+            Disconnect();
+            return false;
+        }
+        Impl->RecvBuffer.append(Chunk.data(), static_cast<usize>(BytesRead));
+    }
+}
+
+bool AgentIpcClient::Call(std::string_view Method, const nlohmann::json& Params,
+                          nlohmann::json& OutResponse, std::string& OutError) {
+    const u64 Id = Impl->NextRequestId++;
+    const nlohmann::json Req{
+        {"jsonrpc", "2.0"},
+        {"id", Id},
+        {"method", std::string(Method)},
+        {"params", Params},
+    };
+
+    std::string RawResp;
+    if (!SendRawRequest(Req.dump(), RawResp, OutError)) {
+        return false;
+    }
+
+    OutResponse = nlohmann::json::parse(RawResp, nullptr, false);
+    if (OutResponse.is_discarded()) {
+        OutError = std::format("received malformed JSON from IPC server: {}", RawResp);
+        return false;
+    }
+    return true;
+}
+
+}  // namespace plana::agent

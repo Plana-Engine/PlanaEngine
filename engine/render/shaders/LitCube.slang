@@ -25,7 +25,7 @@ CubeVertexOutput VertexMain(CubeVertexInput Input) {
     Output.Position = mul(Push.CameraRelativeMvp, float4(Input.Position, 1.0));
     Output.WorldNormal = TransformNormal(Input.Normal, Push);
     Output.Color = Input.Color;
-    Output.Uv = Input.Uv;
+    Output.Uv = Input.Uv * UnpackUvScale(Push.Flags);
     return Output;
 }
 

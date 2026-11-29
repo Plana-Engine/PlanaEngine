@@ -1,0 +1,58 @@
+#pragma once
+
+#include <memory>
+#include <nlohmann/json_fwd.hpp>
+
+#include "plana/core/Types.h"
+
+namespace plana::runtime {
+class Runtime;
+}
+
+namespace plana::agent {
+
+class AgentDispatcher;
+
+struct AgentIpcServerConfig {
+    // 0 selects an OS-assigned ephemeral loopback port (ideal for multi-instance & parallel tests).
+    u16 Port = 0;
+    bool AutoAttachFrameHook = true;
+};
+
+// Instance-owned loopback TCP JSON-RPC 2.0 server (127.0.0.1:<Port>).
+// Buffers incoming socket requests and executes them deterministically on the Runtime owner thread.
+class AgentIpcServer {
+public:
+    explicit AgentIpcServer(runtime::Runtime& InRuntime);
+    ~AgentIpcServer();
+
+    AgentIpcServer(const AgentIpcServer&) = delete;
+    AgentIpcServer& operator=(const AgentIpcServer&) = delete;
+
+    bool Start(const AgentIpcServerConfig& Config = {});
+    void Stop();
+
+    [[nodiscard]] bool IsRunning() const noexcept;
+    [[nodiscard]] u16 GetBoundPort() const noexcept;
+
+    // Executes all currently queued JSON-RPC requests on the calling (Runtime owner) thread.
+    u32 ProcessPendingRequests();
+
+    // Blocks the calling (Runtime owner) thread until at least one RPC batch is processed, timeout
+    // elapses, or shutdown is requested.
+    u32 WaitAndProcessRequests(u32 TimeoutMs = 50);
+
+    // Serves headless RPC requests on the calling thread until `agent.shutdown` or Platform quit.
+    void ServeUntilShutdown();
+
+    [[nodiscard]] AgentDispatcher& GetDispatcher() noexcept;
+    [[nodiscard]] const AgentDispatcher& GetDispatcher() const noexcept;
+
+    [[nodiscard]] nlohmann::json Inspect() const;
+
+private:
+    struct ImplState;
+    std::unique_ptr<ImplState> Impl;
+};
+
+}  // namespace plana::agent

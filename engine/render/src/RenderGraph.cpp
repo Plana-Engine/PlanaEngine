@@ -385,6 +385,7 @@ void RenderGraph::Execute(rhi::CommandList& Cmd, const rhi::Device& RhiDevice) c
 
     for (u32 PassIdx : ScheduledPassOrder) {
         const PassNode& Pass = Passes[PassIdx];
+        Cmd.BeginGpuTimestampScope(Pass.Name);
         if (!Pass.SynthesizedBufferBarriers.empty() || !Pass.SynthesizedTextureBarriers.empty()) {
             Cmd.PipelineBarriers(Pass.SynthesizedBufferBarriers, Pass.SynthesizedTextureBarriers);
         }
@@ -432,6 +433,7 @@ void RenderGraph::Execute(rhi::CommandList& Cmd, const rhi::Device& RhiDevice) c
         } else if (Pass.ExecuteCallback) {
             Pass.ExecuteCallback(Cmd);
         }
+        Cmd.EndGpuTimestampScope();
     }
 }
 
