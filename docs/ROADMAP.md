@@ -24,7 +24,7 @@ flowchart LR
 - **핵심 산출물**
   - `CMakeLists.txt`, `CMakePresets.json` (Windows MSVC/Clang + Ninja)
   - `plana::core`: 로거, 어설션, 타이머, 프레임/풀 메모리 할당자, 기본 수학 라이브러리, 잡 시스템 v1
-  - `plana::platform`: Win32 윈도우/이벤트 루프 + Headless 실행 모드
+  - `plana::platform`: Win32 윈도우/이벤트 루프 + 플랫폼 독립적 Headless 실행 모드 (Linux CI 호환 대비)
   - `plana::cli`: Headless 실행 진입점 (`plana --headless --frames 10`)
   - `AGENTS.md` 및 GitHub Actions CI (자동 빌드 + 테스트)
 - **완료 조건 (Exit Criteria)**
@@ -55,7 +55,7 @@ flowchart LR
   - `plana::world`: 데이터 지향 ECS, 경량 리플렉션, 결정적 Fixed-Timestep 시뮬레이션 루프
   - 선언적 텍스트 씬 포맷(`.plana.scene.json`) 로더/세이버
   - `plana::agent`: 로컬 IPC / JSON-RPC 서버 및 **MCP 서버 브리지**
-    - 지원 명령: `world.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.stats`
+    - 지원 명령: `world.query`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`
   - 핫리로드 v1 (씬 파일 변경 감지 시 런타임 자동 반영)
 - **완료 조건 (Exit Criteria)**
   - AI 에이전트가 MCP/CLI 명령만으로 빈 씬에 엔티티를 배치하고, 카메라를 이동하고, 렌더링 이미지를 캡처해 결과를 검증하는 E2E 시나리오 통과

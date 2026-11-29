@@ -44,27 +44,32 @@ flowchart TD
         Editor["plana::editor<br/>(Viewport / Inspector)"]
     end
 
-    subgraph Gameplay["Gameplay & Open-World Systems"]
+    subgraph Gameplay["Gameplay & AI"]
         Game["plana::gameplay<br/>(Scripting / Missions / Rules)"]
         AI["plana::ai<br/>(NavMesh / Crowds / Traffic / Utility AI)"]
-        World["plana::world<br/>(ECS / World Partition / Streaming / HLOD)"]
     end
 
-    subgraph Engine["Engine Subsystems"]
+    subgraph Subsystems["Engine Subsystems"]
         Render["plana::render<br/>(Render Graph / GPU-Driven / PBR / Lighting)"]
         Physics["plana::physics<br/>(RigidBody / Vehicles / Character / Ragdoll)"]
         Anim["plana::anim<br/>(Skeletal / Blend / Motion Matching)"]
         Audio["plana::audio<br/>(Spatial Audio / Mixing)"]
+    end
+
+    subgraph Data["World Data & Assets"]
+        World["plana::world<br/>(ECS / World Partition / Streaming / HLOD)"]
         Asset["plana::asset<br/>(Async I/O / Cooker / Hot-Reload)"]
     end
 
     subgraph HAL["Hardware Abstraction & Foundation"]
         RHI["plana::rhi<br/>(Thin Vulkan 1.3 Backend)"]
-        Platform["plana::platform<br/>(Win32 / Input / Window / FileSystem)"]
+        Platform["plana::platform<br/>(Win32 / Headless / Input / FileSystem)"]
         Core["plana::core<br/>(Memory / Job System / Math / Reflection / Log)"]
     end
 
     CLI --> World
+    CLI --> Render
+    CLI --> Agent
     Agent --> World
     Agent --> Render
     Editor --> World
@@ -75,18 +80,20 @@ flowchart TD
     AI --> World
     AI --> Physics
 
-    World --> Render
-    World --> Physics
-    World --> Anim
-    World --> Audio
-    World --> Asset
-
+    Render --> World
     Render --> RHI
     Render --> Asset
+    Physics --> World
     Physics --> Core
+    Anim --> World
     Anim --> Core
+    Audio --> World
     Audio --> Platform
+
+    World --> Core
+    World --> Asset
     Asset --> Platform
+    Asset --> Core
 
     RHI --> Platform
     RHI --> Core
@@ -120,6 +127,7 @@ flowchart TD
 
 ### 3.4 `plana::physics`, `plana::anim`, `plana::ai`
 - **물리 (`plana::physics`)**: 초기에는 검증된 고성능 멀티스레드 오픈소스 물리 엔진(예: **Jolt Physics**)을 `plana::physics` 인터페이스 뒤에 통합해 개발 속도를 극대화하고, 차량 서스펜션/타이어 모델 및 캐릭터 컨트롤러를 엔진 특화 계층으로 확장합니다.
+- **애니메이션 (`plana::anim`)**: 스켈레탈 포즈 평가, 블렌드 트리, IK(Inverse Kinematics) 및 향후 AAA 캐릭터 이동 품질을 위한 Motion Matching 파이프라인을 데이터 지향적으로 구성합니다.
 - **AI & 군중 (`plana::ai`)**: 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
 
 ### 3.5 `plana::agent` & `plana::cli` (AI-First 제어 계층)
@@ -160,6 +168,7 @@ PlanaEngine/
 │   ├── anim/              # plana::anim
 │   ├── audio/             # plana::audio
 │   ├── ai/                # plana::ai
+│   ├── gameplay/          # plana::gameplay
 │   └── agent/             # plana::agent (IPC / MCP control plane)
 ├── tools/                 # 실행 도구
 │   ├── cli/               # plana::cli (headless runner, cooker, test harness)
