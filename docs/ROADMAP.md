@@ -23,9 +23,9 @@ flowchart LR
 
 - **핵심 산출물**
   - `CMakeLists.txt`, `CMakePresets.json` (Windows MSVC/Clang + Ninja)
-  - `plana_core`: 로거, 어설션, 타이머, 프레임/풀 메모리 할당자, 기본 수학 라이브러리, 잡 시스템 v1
-  - `plana_platform`: Win32 윈도우/이벤트 루프 + Headless 실행 모드
-  - `plana_cli`: Headless 실행 진입점 (`plana_cli --headless --frames 10`)
+  - `plana::core`: 로거, 어설션, 타이머, 프레임/풀 메모리 할당자, 기본 수학 라이브러리, 잡 시스템 v1
+  - `plana::platform`: Win32 윈도우/이벤트 루프 + Headless 실행 모드
+  - `plana::cli`: Headless 실행 진입점 (`plana --headless --frames 10`)
   - `AGENTS.md` 및 GitHub Actions CI (자동 빌드 + 테스트)
 - **완료 조건 (Exit Criteria)**
   - 단일 명령으로 Configure → Build → Test 통과
@@ -34,10 +34,10 @@ flowchart LR
 ---
 
 ## M1: Vulkan 1.3 Backend & Automated Visual Verification
-**목표**: 얇은 `plana_rhi` 경계 위의 Vulkan 1.3 백엔드 구축 및 AI가 스스로 렌더링 결과를 검증하는 루프 완성
+**목표**: 얇은 `plana::rhi` 경계 위의 Vulkan 1.3 백엔드 구축 및 AI가 스스로 렌더링 결과를 검증하는 루프 완성
 
 - **핵심 산출물**
-  - `plana_rhi`: Device, Queue, CommandList, Buffer, Texture, Pipeline, Fence/Semaphore 얇은 래퍼 및 Vulkan 1.3 백엔드 (Dynamic Rendering, Sync2, Bindless 기초)
+  - `plana::rhi`: Device, Queue, CommandList, Buffer, Texture, Pipeline, Fence/Semaphore 얇은 래퍼 및 Vulkan 1.3 백엔드 (Dynamic Rendering, Sync2, Bindless 기초)
   - 셰이더 컴파일 파이프라인 (Slang 또는 HLSL → SPIR-V)
   - **Render Graph v1**: 자동 배리어 삽입 및 패스 스케줄링
   - **Headless 오프스크린 렌더 + Golden Image Diff 테스트** (PNG 출력 및 SSIM/RMSE 자동 비교)
@@ -52,9 +52,9 @@ flowchart LR
 **목표**: PlanaEngine을 진정한 "AI-First 엔진"으로 만드는 핵심 제어 평면 완성
 
 - **핵심 산출물**
-  - `plana_world`: 데이터 지향 ECS, 경량 리플렉션, 결정적 Fixed-Timestep 시뮬레이션 루프
+  - `plana::world`: 데이터 지향 ECS, 경량 리플렉션, 결정적 Fixed-Timestep 시뮬레이션 루프
   - 선언적 텍스트 씬 포맷(`.plana.scene.json`) 로더/세이버
-  - `plana_agent`: 로컬 IPC / JSON-RPC 서버 및 **MCP 서버 브리지**
+  - `plana::agent`: 로컬 IPC / JSON-RPC 서버 및 **MCP 서버 브리지**
     - 지원 명령: `world.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.stats`
   - 핫리로드 v1 (씬 파일 변경 감지 시 런타임 자동 반영)
 - **완료 조건 (Exit Criteria)**
@@ -66,10 +66,10 @@ flowchart LR
 **목표**: 실사급 3D 에셋을 로드·렌더링할 수 있는 현대적 렌더 파이프라인 구축
 
 - **핵심 산출물**
-  - `plana_asset`: 비동기 에셋 로더, glTF 2.0 임포터, Content-Addressed 바이너리 쿠커(Cooker)
+  - `plana::asset`: 비동기 에셋 로더, glTF 2.0 임포터, Content-Addressed 바이너리 쿠커(Cooker)
   - Bindless PBR 머티리얼(Albedo, Normal, Roughness/Metallic), IBL 환경광, Directional Shadow (CSM)
   - GPU-Driven Frustum Culling (Indirect Draw)
-  - Tracy 프로파일러 연동 및 `plana_editor` 기본 뷰포트 + ImGui 인스펙터
+  - Tracy 프로파일러 연동 및 `plana::editor` 기본 뷰포트 + ImGui 인스펙터
 - **완료 조건 (Exit Criteria)**
   - Sponza 또는 동등한 복잡도의 3D 씬을 1080p 60 FPS 이상으로 렌더링
   - 에셋 쿠킹 및 런타임 로딩이 비동기 잡 시스템에서 프레임 드랍 없이 동작
@@ -80,8 +80,8 @@ flowchart LR
 **목표**: GTA 스타일 게임플레이의 핵심인 "걷고, 운전하고, 충돌하는" 물리 샌드박스 완성
 
 - **핵심 산출물**
-  - `plana_physics`: Jolt Physics 통합, 리지드바디/콜라이더, 레이캐스트, 물리 디버그 드로우
-  - 3인칭 캐릭터 컨트롤러 + 기본 스켈레탈 애니메이션(`plana_anim`)
+  - `plana::physics`: Jolt Physics 통합, 리지드바디/콜라이더, 레이캐스트, 물리 디버그 드로우
+  - 3인칭 캐릭터 컨트롤러 + 기본 스켈레탈 애니메이션(`plana::anim`)
   - 4륜 차량 물리(서스펜션, 휠 레이캐스트, 드리프트/브레이크 튜닝)
   - Headless 결정적 물리 회귀 테스트 (예: 특정 입력 시퀀스로 차량 주행 후 위치/속도 검증)
 - **완료 조건 (Exit Criteria)**
@@ -109,10 +109,10 @@ flowchart LR
 **목표**: GTA급 게임의 핵심 루프를 집약한 소규모 도시 버티컬 슬라이스 완성
 
 - **핵심 산출물**
-  - `plana_ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자 군중(Crowd) 시뮬레이션
-  - `plana_audio`: 3D 공간 음향 (엔진 사운드, 충돌, 도시 환경음)
+  - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자 군중(Crowd) 시뮬레이션
+  - `plana::audio`: 3D 공간 음향 (엔진 사운드, 충돌, 도시 환경음)
   - 동적 시간대(Day/Night Cycle), 대기 산란, 날씨 기초
-  - `plana_gameplay`: 미션/이벤트 스크립팅 계층 + AI 에이전트가 미션/도시 구역을 자동 생성·플레이테스트하는 워크플로
+  - `plana::gameplay`: 미션/이벤트 스크립팅 계층 + AI 에이전트가 미션/도시 구역을 자동 생성·플레이테스트하는 워크플로
   - 자동화 장시간 부하 테스트(Soak Test) 및 16.6ms(60 FPS) 프레임 예산 대시보드
 - **완료 조건 (Exit Criteria)**
   - 보행자·교통·차량 주행·낮/밤 전환·공간 음향이 통합된 도시 구역에서 60 FPS 유지
@@ -121,4 +121,4 @@ flowchart LR
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **M0 착수**: C++20/23 CMake/Ninja 프로젝트 스캐폴딩, `plana_core` 최소 구현, `AGENTS.md` 작성, 첫 빌드 및 유닛 테스트 실행
+- **M0 착수**: C++20/23 CMake/Ninja 프로젝트 스캐폴딩, `plana::core` 최소 구현, `AGENTS.md` 작성, 첫 빌드 및 유닛 테스트 실행

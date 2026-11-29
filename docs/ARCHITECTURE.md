@@ -22,7 +22,7 @@
    - 고정 타임스텝(Fixed Timestep), 명시적 난수 시드(Seed), 프레임 단위 스텝 실행(`step N frames`)을 지원하여 AI 에이전트가 버그를 100% 재현하고 자동 검증할 수 있게 합니다.
 
 3. **네이티브 에이전트 제어 평면 (Native Agent Control Plane)**
-   - 엔진 내부에 **CLI / 로컬 IPC / MCP(Model Context Protocol) 서버 브리지**를 일급 모듈(`plana_agent`)로 내장합니다.
+   - 엔진 내부에 **CLI / 로컬 IPC / MCP(Model Context Protocol) 서버 브리지**를 일급 모듈(`plana::agent`)로 내장합니다.
    - AI 에이전트는 실행 중인(또는 Headless) 엔진에 대해 다음을 직접 수행할 수 있습니다.
      - 월드/엔티티/컴포넌트 계층 조회 및 수정
      - 특정 카메라 위치로 이동 후 오프스크린 프레임/G-Buffer/디버그 뷰 캡처
@@ -39,29 +39,29 @@
 ```mermaid
 flowchart TD
     subgraph Tooling["Tooling & AI Control Plane"]
-        CLI["plana_cli<br/>(Headless Runner / Cooker)"]
-        Agent["plana_agent<br/>(MCP Server / Live IPC)"]
-        Editor["plana_editor<br/>(Viewport / Inspector)"]
+        CLI["plana::cli<br/>(Headless Runner / Cooker)"]
+        Agent["plana::agent<br/>(MCP Server / Live IPC)"]
+        Editor["plana::editor<br/>(Viewport / Inspector)"]
     end
 
     subgraph Gameplay["Gameplay & Open-World Systems"]
-        Game["plana_gameplay<br/>(Scripting / Missions / Rules)"]
-        AI["plana_ai<br/>(NavMesh / Crowds / Traffic / Utility AI)"]
-        World["plana_world<br/>(ECS / World Partition / Streaming / HLOD)"]
+        Game["plana::gameplay<br/>(Scripting / Missions / Rules)"]
+        AI["plana::ai<br/>(NavMesh / Crowds / Traffic / Utility AI)"]
+        World["plana::world<br/>(ECS / World Partition / Streaming / HLOD)"]
     end
 
     subgraph Engine["Engine Subsystems"]
-        Render["plana_render<br/>(Render Graph / GPU-Driven / PBR / Lighting)"]
-        Physics["plana_physics<br/>(RigidBody / Vehicles / Character / Ragdoll)"]
-        Anim["plana_anim<br/>(Skeletal / Blend / Motion Matching)"]
-        Audio["plana_audio<br/>(Spatial Audio / Mixing)"]
-        Asset["plana_asset<br/>(Async I/O / Cooker / Hot-Reload)"]
+        Render["plana::render<br/>(Render Graph / GPU-Driven / PBR / Lighting)"]
+        Physics["plana::physics<br/>(RigidBody / Vehicles / Character / Ragdoll)"]
+        Anim["plana::anim<br/>(Skeletal / Blend / Motion Matching)"]
+        Audio["plana::audio<br/>(Spatial Audio / Mixing)"]
+        Asset["plana::asset<br/>(Async I/O / Cooker / Hot-Reload)"]
     end
 
     subgraph HAL["Hardware Abstraction & Foundation"]
-        RHI["plana_rhi<br/>(Thin Vulkan 1.3 Backend)"]
-        Platform["plana_platform<br/>(Win32 / Input / Window / FileSystem)"]
-        Core["plana_core<br/>(Memory / Job System / Math / Reflection / Log)"]
+        RHI["plana::rhi<br/>(Thin Vulkan 1.3 Backend)"]
+        Platform["plana::platform<br/>(Win32 / Input / Window / FileSystem)"]
+        Core["plana::core<br/>(Memory / Job System / Math / Reflection / Log)"]
     end
 
     CLI --> World
@@ -97,32 +97,32 @@ flowchart TD
 
 ## 3. 모듈별 핵심 설계 (Subsystem Breakdown)
 
-### 3.1 `plana_core` (기반 계층)
+### 3.1 `plana::core` (기반 계층)
 - **메모리 관리**: 프레임 선형 할당자(Linear/Frame Allocator), 풀 할당자(Pool), 가상 메모리 예약 기반 컨테이너로 힙 단편화를 최소화합니다.
 - **잡 시스템 (Job System)**: 코어 수에 맞춰 확장되는 Lock-Free Work-Stealing 태스크 그래프. 모든 서브시스템(렌더 커맨드 기록, 물리, AI, 스트리밍)이 동일한 잡 시스템을 공유합니다.
-- **리플렉션 & 직렬화**: C++20/23 기반의 경량 타입 리플렉션 매크로/템플릿을 제공하여 직렬화, 에디터 인스펙터, `plana_agent` JSON 스키마 노출을 단일 정의로 통합합니다.
+- **리플렉션 & 직렬화**: C++20/23 기반의 경량 타입 리플렉션 매크로/템플릿을 제공하여 직렬화, 에디터 인스펙터, `plana::agent` JSON 스키마 노출을 단일 정의로 통합합니다.
 - **수학 라이브러리**: SIMD 친화적 `float32` 벡터/행렬 + 오픈월드 좌표용 `double` (`WorldPos64`) 타입 분리.
 
-### 3.2 `plana_rhi` & `plana_render` (그래픽스)
-- **얇은 Vulkan 1.3 백엔드 (`plana_rhi`)**:
+### 3.2 `plana::rhi` & `plana::render` (그래픽스)
+- **얇은 Vulkan 1.3 백엔드 (`plana::rhi`)**:
   - 과도한 멀티 백엔드 추상화를 피하고 **Vulkan 1.3 단일 백엔드**(Dynamic Rendering, Synchronization2, Bindless Descriptor Indexing, Buffer Device Address)에 집중합니다.
-  - 단, `plana_render` 등 상위 모듈로 `Vk*` 타입이 직접 새어나가지 않도록 얇은 핸들/인터페이스 경계만 유지합니다.
+  - 단, `plana::render` 등 상위 모듈로 `Vk*` 타입이 직접 새어나가지 않도록 얇은 핸들/인터페이스 경계만 유지합니다.
   - **Headless Swapchain-less 모드**를 지원하여 Windows 로컬 GPU는 물론 Linux CI / Lavapipe 소프트웨어 래스터라이저에서도 자동 시각 회귀 테스트를 실행할 수 있게 합니다.
   - 셰이더는 **Slang** 또는 **HLSL(DXC → SPIR-V)**을 사용하여, 향후 콘솔이나 타 API 지원이 필요해지더라도 셰이더 자산을 그대로 재활용할 수 있게 합니다.
-- **렌더러 (`plana_render`)**:
+- **렌더러 (`plana::render`)**:
   - **Render Graph (Frame Graph)**: 패스 간 리소스 의존성과 배리어(Barrier), 임시 렌더 타깃 에일리어싱을 자동 관리합니다.
   - **장기 목표 (AAA 오픈월드)**: Bindless PBR → GPU-Driven Indirect Culling → Visibility Buffer / Deferred Lighting → Cascaded/Virtual Shadow Maps → Volumetric Fog & Atmosphere.
 
-### 3.3 `plana_world` (ECS & 오픈월드 스트리밍)
+### 3.3 `plana::world` (ECS & 오픈월드 스트리밍)
 - **ECS (Entity Component System)**: 캐시 친화적 데이터 지향(Archetype 또는 Sparse-Set 기반) 구조로 수만~수십만 엔티티(보행자, 차량, 프롭)를 병렬 처리합니다.
 - **대규모 좌표계 (Large World Coordinates)**: GTA급 맵에서 부동소수점 정밀도 저하(Jitter)를 막기 위해 월드 공간은 `double` 좌표로 저장하고, 렌더링·물리 직전에 카메라 기준 상대 좌표(Camera-Relative / Origin Rebasing) `float`로 변환합니다.
 - **월드 파티션 & 스트리밍**: 공간을 2D/3D 그리드 셀(Cell) 단위로 분할하여 플레이어/카메라 이동에 따라 비동기 로드·언로드 및 HLOD(Hierarchical LOD) 전환을 수행합니다.
 
-### 3.4 `plana_physics`, `plana_anim`, `plana_ai`
-- **물리 (`plana_physics`)**: 초기에는 검증된 고성능 멀티스레드 오픈소스 물리 엔진(예: **Jolt Physics**)을 `plana_physics` 인터페이스 뒤에 통합해 개발 속도를 극대화하고, 차량 서스펜션/타이어 모델 및 캐릭터 컨트롤러를 엔진 특화 계층으로 확장합니다.
-- **AI & 군중 (`plana_ai`)**: 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
+### 3.4 `plana::physics`, `plana::anim`, `plana::ai`
+- **물리 (`plana::physics`)**: 초기에는 검증된 고성능 멀티스레드 오픈소스 물리 엔진(예: **Jolt Physics**)을 `plana::physics` 인터페이스 뒤에 통합해 개발 속도를 극대화하고, 차량 서스펜션/타이어 모델 및 캐릭터 컨트롤러를 엔진 특화 계층으로 확장합니다.
+- **AI & 군중 (`plana::ai`)**: 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
 
-### 3.5 `plana_agent` & `plana_cli` (AI-First 제어 계층)
+### 3.5 `plana::agent` & `plana::cli` (AI-First 제어 계층)
 - **명령/쿼리 프로토콜**: JSON-RPC 기반의 구조화된 명령 세트 (`world.query`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`).
 - **MCP 서버 어댑터**: 외부 AI 코딩 에이전트가 별도 해킹 없이 표준 MCP 도구로 PlanaEngine 인스턴스를 실행·조작·검사할 수 있게 합니다.
 - **시각 검증 파이프라인**: 지정된 테스트 씬을 Headless로 렌더링해 PNG/EXR로 저장하고, 기준 이미지(Golden Image)와의 RMSE/SSIM 차이를 계산해 CI에서 자동 판정합니다.
@@ -150,20 +150,20 @@ flowchart TD
 PlanaEngine/
 ├── docs/                  # 아키텍처, 로드맵, ADR(Architecture Decision Records)
 ├── engine/                # 엔진 코어 라이브러리 (엄격한 단방향 의존성)
-│   ├── core/              # plana_core
-│   ├── platform/          # plana_platform
-│   ├── rhi/               # plana_rhi (thin Vulkan 1.3 backend)
-│   ├── render/            # plana_render
-│   ├── asset/             # plana_asset
-│   ├── world/             # plana_world (ECS, streaming)
-│   ├── physics/           # plana_physics
-│   ├── anim/              # plana_anim
-│   ├── audio/             # plana_audio
-│   ├── ai/                # plana_ai
-│   └── agent/             # plana_agent (IPC / MCP control plane)
+│   ├── core/              # plana::core
+│   ├── platform/          # plana::platform
+│   ├── rhi/               # plana::rhi (thin Vulkan 1.3 backend)
+│   ├── render/            # plana::render
+│   ├── asset/             # plana::asset
+│   ├── world/             # plana::world (ECS, streaming)
+│   ├── physics/           # plana::physics
+│   ├── anim/              # plana::anim
+│   ├── audio/             # plana::audio
+│   ├── ai/                # plana::ai
+│   └── agent/             # plana::agent (IPC / MCP control plane)
 ├── tools/                 # 실행 도구
-│   ├── cli/               # plana_cli (headless runner, cooker, test harness)
-│   └── editor/            # plana_editor (viewport, inspector)
+│   ├── cli/               # plana::cli (headless runner, cooker, test harness)
+│   └── editor/            # plana::editor (viewport, inspector)
 ├── samples/               # 마일스톤별 검증용 샘플 프로젝트
 ├── tests/                 # 유닛·통합·시각 회귀 테스트 + golden images
 ├── third_party/           # 외부 라이브러리 래퍼/서브모듈
@@ -176,7 +176,8 @@ PlanaEngine/
 
 ## 6. AI 에이전트 협업을 위한 엔지니어링 가드레일
 
-1. **엄격한 모듈 경계**: `engine/*` 모듈 간 순환 참조를 금지하며, CMake 타깃 의존성으로 컴파일 타임에 강제합니다.
-2. **빠른 증분 빌드**: 무거운 플랫폼/Vulkan 헤더는 구현 파일(`.cpp`) 내부로 격리하여 AI의 수정-빌드-테스트 루프를 수 초 이내로 유지합니다.
-3. **테스트 동반 원칙**: 새로운 RHI 기능이나 월드/물리 시스템을 추가할 때는 반드시 Headless로 실행 가능한 자동 테스트를 함께 작성합니다.
-4. **ADR(Architecture Decision Record) 기록**: 주요 기술 결정(예: ECS 구조, 물리 엔진 선택, 씬 포맷)은 `docs/adr/`에 짧게 남겨 향후 에이전트 세션이 맥락을 잃지 않도록 합니다.
+1. **네이밍 규칙 (Prefix 금지)**: 클래스·구조체·함수에는 `Plana` 또는 `plana_` prefix를 붙이지 않습니다. 대신 C++ 네임스페이스(`plana::core::JobSystem`, `plana::rhi::Device`)와 CMake 네임스페이스 타깃(`plana::core`, `plana::rhi`)을 1:1로 사용합니다.
+2. **엄격한 모듈 경계**: `engine/*` 모듈 간 순환 참조를 금지하며, CMake 타깃 의존성으로 컴파일 타임에 강제합니다.
+3. **빠른 증분 빌드**: 무거운 플랫폼/Vulkan 헤더는 구현 파일(`.cpp`) 내부로 격리하여 AI의 수정-빌드-테스트 루프를 수 초 이내로 유지합니다.
+4. **테스트 동반 원칙**: 새로운 RHI 기능이나 월드/물리 시스템을 추가할 때는 반드시 Headless로 실행 가능한 자동 테스트를 함께 작성합니다.
+5. **ADR(Architecture Decision Record) 기록**: 주요 기술 결정(예: ECS 구조, 물리 엔진 선택, 씬 포맷)은 `docs/adr/`에 짧게 남겨 향후 에이전트 세션이 맥락을 잃지 않도록 합니다.
