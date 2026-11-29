@@ -63,7 +63,7 @@ flowchart TD
 
     subgraph HAL["Hardware Abstraction & Foundation"]
         RHI["plana::rhi<br/>(Thin Vulkan 1.3 Backend)"]
-        Platform["plana::platform<br/>(Win32 / Headless / Input / FileSystem)"]
+        Platform["plana::platform<br/>(SDL3 / Headless / Input / FileSystem)"]
         Core["plana::core<br/>(Memory / Job System / Math / Reflection / Log)"]
     end
 
@@ -149,9 +149,12 @@ flowchart TD
 | **언어** | C++20 / C++23 | AAA 업계 표준, 메모리/SIMD/GPU 제어력 최강 |
 | **컴파일러 (1차)** | MSVC (Visual Studio 2022+) / Clang-CL | Windows 네이티브 디버깅 및 빠른 진단 메시지 |
 | **빌드 시스템** | CMake + Ninja + CMakePresets | CLI/CI/에이전트 친화적, 초고속 증분 빌드 |
-| **의존성 관리** | vcpkg (Manifest Mode) 또는 Git Submodule/FetchContent | 재현 가능한 빌드 환경 |
-| **그래픽스 API** | Vulkan 1.3 (단일 백엔드) + Slang/HLSL(SPIR-V) | 멀티 백엔드 복잡도 제거 + Headless CI(Lavapipe) 및 크로스플랫폼 유리 |
-| **테스트** | Catch2 또는 GoogleTest | 유닛/통합/렌더 회귀 테스트 자동화 |
+| **의존성 관리** | CMake FetchContent / vcpkg (환경에 따라 선택) | 재현 가능한 빌드 환경 |
+| **플랫폼 & 입력** | SDL3 (얇은 `plana::platform` 래퍼) | Windows/Linux/게임패드/Headless CI 통합 지원 |
+| **그래픽스 API** | Vulkan 1.3 (단일 백엔드) + VMA + Slang/HLSL(SPIR-V) | 멀티 백엔드 복잡도 제거 + Headless CI(Lavapipe) 및 크로스플랫폼 유리 |
+| **수학 / 물리 / JSON** | GLM + Jolt Physics + nlohmann/json (또는 yyjson) | 검증된 고성능 오픈소스 활용으로 핵심 차별화 영역에 집중 |
+| **게임플레이 스크립팅** | C++ 네이티브 (+ 추후 핫리로드), M6 시점 Luau 등 검토 | 초기 복잡도 최소화 및 AI 코드 생성 일관성 확보 |
+| **테스트** | Catch2 | 간결한 문법, 유닛/통합/렌더 회귀 테스트 자동화 |
 | **프로파일링** | Tracy Profiler | CPU/GPU 프레임 타임 실시간 및 Headless 캡처 |
 | **포매팅/린트** | `clang-format`, `clang-tidy` | AI 생성 코드의 일관성 및 품질 자동 강제 |
 

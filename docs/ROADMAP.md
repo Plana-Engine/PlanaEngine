@@ -24,7 +24,7 @@ flowchart LR
 - **핵심 산출물**
   - `CMakeLists.txt`, `CMakePresets.json` (Windows MSVC/Clang + Ninja)
   - `plana::core`: 로거, 어설션, 타이머, 프레임/풀 메모리 할당자, 기본 수학 라이브러리, 잡 시스템 v1
-  - `plana::platform`: Win32 윈도우/이벤트 루프 + 플랫폼 독립적 Headless 실행 모드 (Linux CI 호환 대비)
+  - `plana::platform`: SDL3 기반 윈도우/입력 + 플랫폼 독립적 Headless 실행 모드 (Windows/Linux CI 호환)
   - `plana::cli`: Headless 실행 진입점 (`plana --headless --frames 10`)
   - `AGENTS.md` 및 GitHub Actions CI (자동 빌드 + 테스트)
 - **완료 조건 (Exit Criteria)**
@@ -112,7 +112,7 @@ flowchart LR
   - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자 군중(Crowd) 시뮬레이션
   - `plana::audio`: 3D 공간 음향 (엔진 사운드, 충돌, 도시 환경음)
   - 동적 시간대(Day/Night Cycle), 대기 산란, 날씨 기초
-  - `plana::gameplay`: 미션/이벤트 스크립팅 계층 + AI 에이전트가 미션/도시 구역을 자동 생성·플레이테스트하는 워크플로
+  - `plana::gameplay`: C++ 네이티브(+ 핫리로드) 기반 미션/이벤트 계층 (필요 시 Luau 등 스크립팅 언어 도입 검토) + AI 에이전트 자동 생성·플레이테스트 워크플로
   - 자동화 장시간 부하 테스트(Soak Test) 및 16.6ms(60 FPS) 프레임 예산 대시보드
 - **완료 조건 (Exit Criteria)**
   - 보행자·교통·차량 주행·낮/밤 전환·공간 음향이 통합된 도시 구역에서 60 FPS 유지
