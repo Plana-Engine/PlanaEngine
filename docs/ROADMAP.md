@@ -35,19 +35,19 @@ flowchart LR
 
 ---
 
-## M1: Vulkan 1.3 Backend & Automated Visual Verification
+## M1: Vulkan 1.3 Backend & Automated Visual Verification (완료)
 **목표**: 얇은 `plana::rhi` 경계 위의 Vulkan 1.3 백엔드 및 초기 `plana::render` 기반을 구축하고, AI가 스스로 렌더링 결과를 검증하는 루프 완성
 
 - **핵심 산출물**
-  - `plana::rhi`: Device, Queue, CommandList, Buffer, Texture, Pipeline, Fence/Semaphore 얇은 래퍼 및 Vulkan 1.3 백엔드 (Dynamic Rendering, Sync2, Bindless 기초)
-  - 외부 전역 `VULKAN_SDK` 수동 설치에 의존하지 않도록 `vcpkg.json` 매니페스트(`vulkan-headers`, `volk` 또는 `vulkan-loader`, `vulkan-memory-allocator`, `vulkan-validationlayers`, `shader-slang` 등) 기반 재현 가능 그래픽스 툴체인 구성
-  - 셰이더 컴파일 파이프라인 (**Slang → SPIR-V**, 내장 리플렉션 연계)
-  - `plana::render` 기초 & **Render Graph v1**: 자동 배리어 삽입 및 패스 스케줄링 (`plana::rhi`와 모듈 분리, 초기 셰이더·뷰 규약부터 Camera-Relative `float32` 좌표 기준 채택)
-  - **Headless 오프스크린 렌더 + Golden Image Diff 테스트** (PNG 출력 및 하드웨어 GPU ↔ CI Lavapipe 간 미세 보간 편차를 허용하는 SSIM/RMSE 임계치 자동 비교)
-  - 윈도우 모드에서 삼각형/회전 큐브 실시간 렌더링
+  - [x] `plana::rhi`: Device, Queue, CommandList, Buffer, Texture, Pipeline, Fence/Timeline Semaphore 얇은 래퍼 및 Vulkan 1.3 백엔드 (Dynamic Rendering, Sync2, Bindless Descriptor Indexing, Buffer Device Address, VMA)
+  - [x] 외부 전역 `VULKAN_SDK` 수동 설치에 의존하지 않도록 `vcpkg.json` 매니페스트(`vulkan-headers`, `volk`, `vulkan-memory-allocator`, `vulkan-validationlayers`, `shader-slang`, `lodepng`) 기반 재현 가능 그래픽스 툴체인 구성
+  - [x] 셰이더 컴파일 파이프라인 (**Slang → SPIR-V**, 모듈 `import` 및 내장 리플렉션 연계)
+  - [x] `plana::render` 기초 & **Render Graph v1**: 자동 Sync2 배리어 합성, 위상 정렬 패스 스케줄링, Dead Pass 컬링 (`plana::rhi`와 모듈 분리, 초기 셰이더·뷰 규약부터 Camera-Relative `float32` 좌표 기준 채택)
+  - [x] **Headless 오프스크린 렌더 + Golden Image Diff 테스트** (PNG 출력 및 하드웨어 GPU ↔ CI Lavapipe 간 미세 보간 편차를 허용하는 SSIM/RMSE 임계치 자동 비교)
+  - [x] 윈도우 모드에서 삼각형/회전 큐브 실시간 렌더링 (`plana --window`, `--scene cube|triangle`)
 - **완료 조건 (Exit Criteria)**
-  - CI 또는 Headless CLI에서 오프스크린 렌더링 결과를 생성하고 기준 이미지와 자동 비교 통과
-  - Vulkan Validation Layers 에러/경고 0건
+  - [x] CI 또는 Headless CLI에서 오프스크린 렌더링 결과를 생성하고 기준 이미지와 자동 비교 통과 (`tests/golden/*.png`)
+  - [x] Vulkan Validation Layers 에러/경고 0건 (`headless-debug` 및 `windows-debug` 검증 완료)
 
 ---
 
@@ -140,4 +140,4 @@ flowchart LR
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **M1 착수**: `vcpkg.json` Vulkan 1.3 / VMA / Validation Layers / `shader-slang` 의존성 구성, `plana::rhi` 및 초기 `plana::render` 구현, 윈도우 실시간 렌더링 및 Headless Golden Image Diff 검증 하네스 구축
+- **M2 착수**: `plana::world` 데이터 지향 ECS (`WorldPos64` 기반 `Transform`), 선언적 텍스트 씬 포맷(`.plana.scene.json`), `DebugDrawBuffer`, `plana::agent` JSON-RPC / MCP 제어 평면 구축

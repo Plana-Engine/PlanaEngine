@@ -39,14 +39,48 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     const usize ArenaBytes = std::max<usize>(Config.FrameArenaBytes, 4096);
     FrameAllocator = std::make_unique<core::LinearAllocator>(ArenaBytes);
 
+    const bool WantWindowGraphics =
+        (Config.Mode == RuntimeMode::Window) && (Config.Graphics != GraphicsMode::Disabled);
+    const bool WantHeadlessGraphics =
+        (Config.Mode == RuntimeMode::Headless) && (Config.Graphics == GraphicsMode::Enabled);
+    const bool AttemptGraphics = WantWindowGraphics || WantHeadlessGraphics;
+    const bool RequireGraphics = (Config.Graphics == GraphicsMode::Enabled);
+
     platform::PlatformConfig PlatformCfg{};
     PlatformCfg.Mode = (Config.Mode == RuntimeMode::Headless) ? platform::PlatformMode::Headless
                                                               : platform::PlatformMode::Window;
     PlatformCfg.Window = Config.Window;
+    if (WantWindowGraphics) {
+        PlatformCfg.Window.VulkanSurface = true;
+    }
 
     if (!PlatformLayer.Initialize(PlatformCfg)) {
         FrameAllocator.reset();
         return false;
+    }
+
+    if (AttemptGraphics) {
+        auto CandidateRenderer = std::make_unique<render::Renderer>();
+        render::RendererConfig RenderCfg{};
+        RenderCfg.Width = PlatformLayer.GetWindowWidth();
+        RenderCfg.Height = PlatformLayer.GetWindowHeight();
+        RenderCfg.EnableValidation = Config.EnableGpuValidation;
+        RenderCfg.EnableSwapchain = (Config.Mode == RuntimeMode::Window);
+        RenderCfg.EnableVSync = Config.EnableVSync;
+        RenderCfg.DemoScene = Config.DemoScene;
+        RenderCfg.TargetPlatform = &PlatformLayer;
+
+        if (CandidateRenderer->Initialize(RenderCfg)) {
+            RendererLayer = std::move(CandidateRenderer);
+        } else if (RequireGraphics) {
+            PLANA_LOG_ERROR("Runtime", "Required Vulkan 1.3 Renderer failed to initialize");
+            PlatformLayer.Shutdown();
+            FrameAllocator.reset();
+            return false;
+        } else {
+            PLANA_LOG_WARN("Runtime",
+                           "Vulkan 1.3 Renderer unavailable; continuing without GPU rendering");
+        }
     }
 
     Jobs.Initialize(Config.WorkerThreads);
@@ -56,9 +90,11 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     FrameTimer.Reset();
 
     Initialized = true;
-    PLANA_LOG_INFO("Runtime", "Initialized Runtime (mode={}, workers={}, dt={:.4f}s, seed=0x{:X})",
-                   Config.Mode == RuntimeMode::Headless ? "Headless" : "Window",
-                   Jobs.GetWorkerCount(), Config.FixedTimestepSeconds, Config.RandomSeed);
+    PLANA_LOG_INFO(
+        "Runtime",
+        "Initialized Runtime (mode={}, graphics={}, workers={}, dt={:.4f}s, seed=0x{:X})",
+        Config.Mode == RuntimeMode::Headless ? "Headless" : "Window", IsGraphicsActive(),
+        Jobs.GetWorkerCount(), Config.FixedTimestepSeconds, Config.RandomSeed);
     return true;
 }
 
@@ -68,6 +104,10 @@ void Runtime::Shutdown() {
     }
 
     Jobs.Shutdown();
+    if (RendererLayer) {
+        RendererLayer->Shutdown();
+        RendererLayer.reset();
+    }
     PlatformLayer.Shutdown();
     if (FrameAllocator) {
         Stats.PeakFrameArenaBytes =
@@ -81,6 +121,10 @@ void Runtime::Shutdown() {
     Initialized = false;
     PLANA_LOG_INFO("Runtime", "Shutdown complete ({} frames, {} sim ticks)", Stats.FramesExecuted,
                    Stats.SimTicksExecuted);
+}
+
+bool Runtime::IsGraphicsActive() const noexcept {
+    return RendererLayer != nullptr && RendererLayer->IsInitialized();
 }
 
 void Runtime::RegisterStageCallback(FrameStage Stage, StageCallback Callback) {
@@ -147,8 +191,19 @@ bool Runtime::StepFrame() {
     // 3. Render extraction & submission pipeline
     Context.SimTick = Stats.SimTicksExecuted;
     Context.InterpolationAlpha = StepRes.Alpha;
+    if (IsGraphicsActive()) {
+        RendererLayer->SyncDemoScene(Context.FrameIndex, Context.SimTick,
+                                     Config.FixedTimestepSeconds);
+    }
     InvokeStage(FrameStage::RenderSync, Context);
+
     InvokeStage(FrameStage::Render, Context);
+    if (IsGraphicsActive()) {
+        if (!RendererLayer->RenderFrame(false)) {
+            PLANA_LOG_ERROR("Runtime", "Renderer::RenderFrame failed on frame {}", CurrentFrame);
+            return false;
+        }
+    }
 
     const f64 FrameWallMs = StepWallTimer.ElapsedMillis();
     ++Stats.FramesExecuted;
@@ -189,10 +244,11 @@ RuntimeStats Runtime::Run() {
 }
 
 nlohmann::json Runtime::Inspect() const {
-    return nlohmann::json{
+    nlohmann::json Json{
         {"subsystem", "plana::runtime::Runtime"},
         {"initialized", Initialized},
         {"mode", Config.Mode == RuntimeMode::Headless ? "Headless" : "Window"},
+        {"graphics_active", IsGraphicsActive()},
         {"fixed_timestep_seconds", Config.FixedTimestepSeconds},
         {"random_seed", Config.RandomSeed},
         {"stats",
@@ -207,6 +263,11 @@ nlohmann::json Runtime::Inspect() const {
         {"job_system", Jobs.Inspect()},
         {"platform", PlatformLayer.Inspect()},
     };
+
+    if (RendererLayer != nullptr) {
+        Json["renderer"] = RendererLayer->Inspect();
+    }
+    return Json;
 }
 
 void Runtime::InvokeStage(FrameStage Stage, const FrameContext& Context) {

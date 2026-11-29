@@ -104,16 +104,75 @@ endif()
 # ------------------------------------------------------------------------------
 find_package(glm CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(VulkanHeaders CONFIG REQUIRED)
+find_package(volk CONFIG REQUIRED)
+find_package(VulkanMemoryAllocator CONFIG REQUIRED)
+find_package(slang CONFIG REQUIRED)
+find_package(lodepng CONFIG REQUIRED)
 
 if(NOT PLANA_HEADLESS_ONLY)
     find_package(SDL3 CONFIG REQUIRED)
 endif()
+
+# Locate vcpkg-installed runtime assets (Validation Layers + Slang standard modules & plugins)
+set(_plana_vcpkg_prefix "")
+if(DEFINED _VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
+    set(_plana_vcpkg_prefix "${_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
+elseif(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
+    set(_plana_vcpkg_prefix "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
+endif()
+
+set(PLANA_VCPKG_VALIDATION_LAYER_DIR "")
+if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
+    if(WIN32 AND EXISTS "${_plana_vcpkg_prefix}/bin/VkLayer_khronos_validation.json")
+        file(TO_CMAKE_PATH "${_plana_vcpkg_prefix}/bin" PLANA_VCPKG_VALIDATION_LAYER_DIR)
+    elseif(EXISTS "${_plana_vcpkg_prefix}/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json")
+        file(TO_CMAKE_PATH "${_plana_vcpkg_prefix}/share/vulkan/explicit_layer.d"
+             PLANA_VCPKG_VALIDATION_LAYER_DIR)
+    endif()
+
+    # Stage Slang standard modules and dynamic compiler plugins beside runtime executables
+    set(_plana_slang_runtime_dir "${_plana_vcpkg_prefix}/lib")
+    if(WIN32)
+        set(_plana_slang_runtime_dir "${_plana_vcpkg_prefix}/bin")
+    endif()
+
+    if(EXISTS "${_plana_slang_runtime_dir}")
+        file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+        file(GLOB _plana_slang_dirs LIST_DIRECTORIES true
+             "${_plana_slang_runtime_dir}/slang-standard-module-*")
+        foreach(_slang_mod_dir IN LISTS _plana_slang_dirs)
+            if(IS_DIRECTORY "${_slang_mod_dir}")
+                file(COPY "${_slang_mod_dir}" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+            endif()
+        endforeach()
+
+        file(GLOB _plana_slang_files LIST_DIRECTORIES false
+             "${_plana_slang_runtime_dir}/*.slang"
+             "${_plana_slang_runtime_dir}/slang*.dll"
+             "${_plana_slang_runtime_dir}/gfx.dll")
+        if(_plana_slang_files)
+            file(COPY ${_plana_slang_files} DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+        endif()
+    endif()
+endif()
+unset(_plana_vcpkg_prefix)
+
+# Stage engine Slang shader sources next to binaries for CWD-independent execution
+file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/shaders")
+file(GLOB _plana_engine_shaders "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.slang")
+if(_plana_engine_shaders)
+    file(COPY ${_plana_engine_shaders} DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/shaders")
+endif()
+unset(_plana_engine_shaders)
 
 # ------------------------------------------------------------------------------
 # Engine Modules (Strict one-way dependency DAG)
 # ------------------------------------------------------------------------------
 add_subdirectory(engine/core)
 add_subdirectory(engine/platform)
+add_subdirectory(engine/rhi)
+add_subdirectory(engine/render)
 add_subdirectory(engine/runtime)
 
 # ------------------------------------------------------------------------------

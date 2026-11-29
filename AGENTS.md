@@ -1,6 +1,6 @@
 # AGENTS.md — PlanaEngine AI Agent Engineering Guide
 
-PlanaEngine is an **AI-First AAA Open-World Game Engine** built with C++20, CMake + Ninja, vcpkg Manifest Mode, SDL3, and Vulkan 1.3 (upcoming in M1).
+PlanaEngine is an **AI-First AAA Open-World Game Engine** built with C++20, CMake + Ninja, vcpkg Manifest Mode, SDL3, Vulkan 1.3, VMA, and Slang.
 
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md) before making architectural changes.
 
@@ -23,14 +23,17 @@ cmake --workflow --preset headless-debug
 cmake --workflow --preset windows-debug
 ```
 
-### Run Headless CLI Directly
+### Run Headless CLI & Visual Golden Diff Directly
 ```powershell
 .\build\windows-debug\bin\plana.exe --headless --frames 10 --inspect
+.\build\windows-debug\bin\plana.exe --headless --scene cube --frames 10 --width 320 --height 240 --golden tests/golden/rotating_cube_tick10_320x240.png --capture build/capture.png
+.\build\windows-debug\bin\plana.exe --window --scene cube
 ```
 
 ### Run Specific Catch2 Tests
 ```powershell
 .\build\windows-debug\bin\plana_tests.exe "[jobs][stress]"
+.\build\windows-debug\bin\plana_tests.exe "[rhi][render][golden]"
 ```
 
 ---
@@ -41,7 +44,9 @@ Circular dependencies between `engine/*` targets are strictly forbidden and enfo
 
 - `plana::core` (`engine/core`): Types, Logger, Assertions, Timers, Linear/Pool Allocators, GLM Math (`WorldPos64`), Work-Stealing `JobSystem`. Depends on **no** other engine modules.
 - `plana::platform` (`engine/platform`): Deterministic `InputFrame`, Headless backend, conditional SDL3 Window backend (`PLANA_HEADLESS_ONLY`). Depends only on `plana::core` (and `SDL3::SDL3` privately when `PLANA_HEADLESS_ONLY=OFF`).
-- `plana::runtime` (`engine/runtime`): Composition root, fixed-timestep loop, explicit 8-stage frame pipeline (`Input -> PrePhysics -> Physics -> TransformSync -> PostPhysics -> Anim -> RenderSync -> Render`). Depends on `plana::core`, `plana::platform`.
+- `plana::rhi` (`engine/rhi`): Thin Vulkan 1.3 RHI (`Device`, `CommandList`, `ShaderCompiler`), Dynamic Rendering, Synchronization2, Bindless Descriptor Indexing, Buffer Device Address, VMA, Slang → SPIR-V + Reflection, Headless Swapchain-less + SDL3 Swapchain. Depends on `plana::core`, `plana::platform` (Vulkan/VMA/Volk/Slang/SDL3 headers strictly isolated in `.cpp`).
+- `plana::render` (`engine/render`): Declarative `RenderGraph` v1 (automatic Sync2 barrier synthesis, topological pass scheduling, dead-pass culling), Camera-Relative `float32` views (`CameraData`, `RenderScene`), Slang shaders (`engine/render/shaders`), PNG I/O & SSIM/RMSE `GoldenImage` verification. Depends on `plana::core`, `plana::rhi`.
+- `plana::runtime` (`engine/runtime`): Composition root, fixed-timestep loop, explicit 8-stage frame pipeline (`Input -> PrePhysics -> Physics -> TransformSync -> PostPhysics -> Anim -> RenderSync -> Render`). Depends on `plana::core`, `plana::platform`, `plana::render`.
 - `plana::cli` (`tools/cli`): Executable (`plana`) and CLI parser (`plana::cli_lib`). Depends on `plana::runtime`.
 
 ---

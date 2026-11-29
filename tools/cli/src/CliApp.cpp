@@ -7,6 +7,8 @@
 #include <nlohmann/json.hpp>
 
 #include "plana/core/Log.h"
+#include "plana/render/GoldenImage.h"
+#include "plana/rhi/Device.h"
 
 namespace plana::cli {
 
@@ -54,16 +56,23 @@ std::string GetUsageText() {
     return "Usage: plana [options]\n"
            "\n"
            "Options:\n"
-           "  --headless          Run in headless simulation mode (default)\n"
-           "  --window            Run with an SDL3 window (if built with window feature)\n"
-           "  --frames <N>        Execute N frames and exit (default: 1 in headless, 0 in window)\n"
-           "  --seed <U64>        Deterministic simulation seed (decimal or 0x hex)\n"
-           "  --threads <N>       Worker thread count for JobSystem (0 = auto)\n"
-           "  --hz <HZ>           Fixed simulation tick frequency (default: 60)\n"
-           "  --width <PX>        Viewport/virtual width (default: 1280)\n"
-           "  --height <PX>       Viewport/virtual height (default: 720)\n"
-           "  --inspect           Print Runtime::Inspect() JSON to stdout upon exit\n"
-           "  -h, --help          Show this help message\n";
+           "  --headless            Run in headless mode (default)\n"
+           "  --window              Run with an SDL3 + Vulkan 1.3 window\n"
+           "  --render              Enable Vulkan 1.3 offscreen rendering in headless mode\n"
+           "  --no-render           Disable GPU rendering subsystem\n"
+           "  --no-validation       Disable Vulkan Validation Layers\n"
+           "  --scene <cube|tri>    Demo scene: 'cube' (default) or 'triangle'\n"
+           "  --capture <PNG>       Save final rendered frame to PNG (implies --render)\n"
+           "  --golden <PNG>        Compare rendered frame against Golden PNG (SSIM/RMSE)\n"
+           "  --diff-out <PNG>      Save visual diff heatmap PNG when --golden is used\n"
+           "  --frames <N>          Execute N frames and exit (default: 1 headless, 0 window)\n"
+           "  --seed <U64>          Deterministic simulation seed (decimal or 0x hex)\n"
+           "  --threads <N>         Worker thread count for JobSystem (0 = auto)\n"
+           "  --hz <HZ>             Fixed simulation tick frequency (default: 60)\n"
+           "  --width <PX>          Viewport/offscreen width (default: 1280)\n"
+           "  --height <PX>         Viewport/offscreen height (default: 720)\n"
+           "  --inspect             Print Runtime::Inspect() JSON to stdout upon exit\n"
+           "  -h, --help            Show this help message\n";
 }
 
 ParseResult ParseArgs(std::span<const std::string_view> Args) {
@@ -88,6 +97,50 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             Result.Options.Mode = runtime::RuntimeMode::Headless;
         } else if (Arg == "--window") {
             Result.Options.Mode = runtime::RuntimeMode::Window;
+        } else if (Arg == "--render") {
+            Result.Options.Graphics = runtime::GraphicsMode::Enabled;
+        } else if (Arg == "--no-render") {
+            Result.Options.Graphics = runtime::GraphicsMode::Disabled;
+        } else if (Arg == "--no-validation") {
+            Result.Options.EnableValidation = false;
+        } else if (Arg == "--scene") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            if (Val == "cube" || Val == "rotating_cube") {
+                Result.Options.DemoScene = render::DemoSceneKind::RotatingCube;
+            } else if (Val == "triangle" || Val == "tri") {
+                Result.Options.DemoScene = render::DemoSceneKind::Triangle;
+            } else {
+                Result.Ok = false;
+                Result.ErrorMessage = std::format("Invalid --scene value: '{}'", Val);
+                return Result;
+            }
+        } else if (Arg == "--capture") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.CapturePath = std::string(Val);
+            if (Result.Options.Graphics == runtime::GraphicsMode::Auto) {
+                Result.Options.Graphics = runtime::GraphicsMode::Enabled;
+            }
+        } else if (Arg == "--golden") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.GoldenPath = std::string(Val);
+            if (Result.Options.Graphics == runtime::GraphicsMode::Auto) {
+                Result.Options.Graphics = runtime::GraphicsMode::Enabled;
+            }
+        } else if (Arg == "--diff-out") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.DiffOutputPath = std::string(Val);
         } else if (Arg == "--inspect" || Arg == "--json") {
             Result.Options.PrintInspectJson = true;
         } else if (Arg == "--frames") {
@@ -185,6 +238,9 @@ int RunCli(std::span<const std::string_view> Args) {
 
     runtime::RuntimeConfig Config{};
     Config.Mode = Parsed.Options.Mode;
+    Config.Graphics = Parsed.Options.Graphics;
+    Config.EnableGpuValidation = Parsed.Options.EnableValidation;
+    Config.DemoScene = Parsed.Options.DemoScene;
     Config.Window.Width = Parsed.Options.Width;
     Config.Window.Height = Parsed.Options.Height;
     Config.FixedTimestepSeconds = 1.0 / Parsed.Options.TickHz;
@@ -201,13 +257,74 @@ int RunCli(std::span<const std::string_view> Args) {
 
     EngineRuntime.Run();
 
+    int ExitCode = 0;
+    nlohmann::json InspectJson;
     if (Parsed.Options.PrintInspectJson) {
-        std::cout << EngineRuntime.Inspect().dump(2) << '\n';
+        InspectJson = EngineRuntime.Inspect();
+    }
+
+    const bool NeedCapture =
+        !Parsed.Options.CapturePath.empty() || !Parsed.Options.GoldenPath.empty();
+    if (NeedCapture) {
+        render::Renderer* RendererPtr = EngineRuntime.GetRenderer();
+        render::ImageRgba8 Captured{};
+        if (RendererPtr == nullptr || !RendererPtr->CaptureOffscreenImage(Captured)) {
+            PLANA_LOG_ERROR("CLI", "Failed to capture offscreen frame");
+            ExitCode = 1;
+        } else {
+            if (!Parsed.Options.CapturePath.empty() &&
+                !render::SavePng(Parsed.Options.CapturePath, Captured)) {
+                ExitCode = 1;
+            }
+
+            if (!Parsed.Options.GoldenPath.empty()) {
+                render::ImageRgba8 Expected{};
+                if (!render::LoadPng(Parsed.Options.GoldenPath, Expected)) {
+                    ExitCode = 3;
+                } else {
+                    render::ImageRgba8 DiffHeatmap{};
+                    const render::ImageDiffResult Diff = render::CompareGoldenImage(
+                        Captured, Expected, render::GoldenDiffThresholds{},
+                        Parsed.Options.DiffOutputPath.empty() ? nullptr : &DiffHeatmap);
+                    if (!Parsed.Options.DiffOutputPath.empty() && DiffHeatmap.IsValid()) {
+                        (void)render::SavePng(Parsed.Options.DiffOutputPath, DiffHeatmap);
+                    }
+                    if (Parsed.Options.PrintInspectJson) {
+                        InspectJson["golden_diff"] = Diff.ToJson();
+                    }
+                    if (!Diff.Passed) {
+                        PLANA_LOG_ERROR("CLI",
+                                        "Golden Image Diff FAILED (RMSE={:.5f}, SSIM={:.5f})",
+                                        Diff.Rmse, Diff.Ssim);
+                        ExitCode = 3;
+                    }
+                }
+            }
+        }
+    }
+
+    if (EngineRuntime.IsGraphicsActive() && Parsed.Options.EnableValidation) {
+        const rhi::ValidationStats Val =
+            EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
+        if (Val.ErrorCount > 0 || Val.WarningCount > 0) {
+            PLANA_LOG_ERROR("CLI", "Vulkan Validation Layers reported {} errors, {} warnings",
+                            Val.ErrorCount, Val.WarningCount);
+            if (ExitCode == 0) {
+                ExitCode = 4;
+            }
+        }
+    }
+
+    if (Parsed.Options.PrintInspectJson) {
+        if (InspectJson.empty()) {
+            InspectJson = EngineRuntime.Inspect();
+        }
+        std::cout << InspectJson.dump(2) << '\n';
     }
 
     EngineRuntime.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);
-    return 0;
+    return ExitCode;
 }
 
 }  // namespace plana::cli

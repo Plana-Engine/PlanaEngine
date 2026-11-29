@@ -1,0 +1,24 @@
+add_library(plana_render STATIC
+    src/GoldenImage.cpp
+    src/RenderGraph.cpp
+    src/Renderer.cpp
+)
+add_library(plana::render ALIAS plana_render)
+
+target_include_directories(plana_render
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_compile_definitions(plana_render
+    PRIVATE
+        PLANA_SHADER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+)
+
+target_link_libraries(plana_render
+    PUBLIC
+        plana::core
+        plana::rhi
+    PRIVATE
+        lodepng
+)

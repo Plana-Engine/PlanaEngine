@@ -18,6 +18,12 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debu
 
 # Run Headless CLI for 10 frames with JSON state inspection
 .\build\windows-debug\bin\plana.exe --headless --frames 10 --inspect
+
+# Run Headless Vulkan 1.3 offscreen render & Golden Image SSIM/RMSE verification
+.\build\windows-debug\bin\plana.exe --headless --scene cube --frames 10 --width 320 --height 240 --golden tests/golden/rotating_cube_tick10_320x240.png --capture build/capture.png
+
+# Run real-time SDL3 + Vulkan 1.3 windowed rendering
+.\build\windows-debug\bin\plana.exe --window --scene cube
 ```
 
 ## Documentation
@@ -26,4 +32,4 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debu
 - [AI 에이전트 협업 가이드 (AGENTS.md)](AGENTS.md)
 
 ## Status
-- 현재 단계: **M0 완료** (`plana::core`, `plana::platform`, `plana::runtime`, `plana::cli`, 자동 테스트 및 CI 하네스 구축 완료 · M1 Vulkan 1.3 백엔드 착수 준비)
+- 현재 단계: **M1 완료** (`plana::rhi` Vulkan 1.3 백엔드, Slang→SPIR-V 리플렉션 파이프라인, `plana::render` 및 Render Graph v1, 실시간 윈도우 렌더링, Headless 오프스크린 Golden Image Diff 자동 검증 구축 완료 · M2 ECS & Agent Control Plane 착수 준비)

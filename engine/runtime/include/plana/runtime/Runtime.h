@@ -11,12 +11,21 @@
 #include "plana/core/Timer.h"
 #include "plana/core/Types.h"
 #include "plana/platform/Platform.h"
+#include "plana/render/Renderer.h"
 
 namespace plana::runtime {
 
 enum class RuntimeMode : u8 {
     Headless = 0,
     Window = 1,
+};
+
+enum class GraphicsMode : u8 {
+    // Headless: simulation-only unless explicitly Enabled.
+    // Window: enables Vulkan 1.3 + Swapchain automatically when a capable GPU/ICD is present.
+    Auto = 0,
+    Enabled = 1,
+    Disabled = 2,
 };
 
 // Explicit update pipeline stages matching ARCHITECTURE.md §3.3:
@@ -45,6 +54,10 @@ struct FrameContext {
 
 struct RuntimeConfig {
     RuntimeMode Mode = RuntimeMode::Headless;
+    GraphicsMode Graphics = GraphicsMode::Auto;
+    bool EnableGpuValidation = true;
+    bool EnableVSync = true;
+    render::DemoSceneKind DemoScene = render::DemoSceneKind::RotatingCube;
     platform::WindowDesc Window{};
     f64 FixedTimestepSeconds = 1.0 / 60.0;
     u64 RandomSeed = 0x504C414E415F4D30ULL;
@@ -78,6 +91,7 @@ public:
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept { return Initialized; }
+    [[nodiscard]] bool IsGraphicsActive() const noexcept;
 
     void RegisterStageCallback(FrameStage Stage, StageCallback Callback);
 
@@ -96,6 +110,11 @@ public:
     [[nodiscard]] platform::Platform& GetPlatform() noexcept { return PlatformLayer; }
     [[nodiscard]] const platform::Platform& GetPlatform() const noexcept { return PlatformLayer; }
 
+    [[nodiscard]] render::Renderer* GetRenderer() noexcept { return RendererLayer.get(); }
+    [[nodiscard]] const render::Renderer* GetRenderer() const noexcept {
+        return RendererLayer.get();
+    }
+
     [[nodiscard]] core::LinearAllocator& GetFrameAllocator() noexcept { return *FrameAllocator; }
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept { return Config; }
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept { return Stats; }
@@ -109,6 +128,7 @@ private:
     RuntimeStats Stats{};
     core::JobSystem Jobs;
     platform::Platform PlatformLayer;
+    std::unique_ptr<render::Renderer> RendererLayer;
     std::unique_ptr<core::LinearAllocator> FrameAllocator;
     core::FixedTimestepStepper Stepper;
     core::Timer WallTimer;

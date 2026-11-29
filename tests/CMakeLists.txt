@@ -4,7 +4,13 @@ add_executable(plana_tests
     TestCoreFoundation.cpp
     TestCoreMemory.cpp
     TestJobSystem.cpp
+    TestRhiAndRender.cpp
     TestRuntimeAndCli.cpp
+)
+
+target_compile_definitions(plana_tests
+    PRIVATE
+        PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
 )
 
 target_link_libraries(plana_tests
@@ -12,6 +18,8 @@ target_link_libraries(plana_tests
         Catch2::Catch2WithMain
         plana::core
         plana::platform
+        plana::rhi
+        plana::render
         plana::runtime
         plana::cli_lib
 )

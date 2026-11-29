@@ -1,0 +1,149 @@
+#pragma once
+
+#include <functional>
+#include <nlohmann/json_fwd.hpp>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "plana/core/Math.h"
+#include "plana/core/Types.h"
+#include "plana/rhi/CommandList.h"
+#include "plana/rhi/Device.h"
+#include "plana/rhi/RhiTypes.h"
+
+namespace plana::render {
+
+struct RgTextureHandle {
+    u32 Index = 0xFFFFFFFFu;
+    [[nodiscard]] constexpr bool IsValid() const noexcept { return Index != 0xFFFFFFFFu; }
+    constexpr bool operator==(const RgTextureHandle&) const noexcept = default;
+};
+
+struct RgBufferHandle {
+    u32 Index = 0xFFFFFFFFu;
+    [[nodiscard]] constexpr bool IsValid() const noexcept { return Index != 0xFFFFFFFFu; }
+    constexpr bool operator==(const RgBufferHandle&) const noexcept = default;
+};
+
+using RgPassExecuteFn = std::function<void(rhi::CommandList&)>;
+
+// Declarative Render Graph v1:
+// - Tracks virtual texture & buffer dependencies across passes
+// - Performs dead-pass culling and topological pass scheduling
+// - Automatically synthesizes Vulkan 1.3 Sync2 barriers and Dynamic Rendering scopes
+class RenderGraph {
+public:
+    class PassBuilder {
+    public:
+        explicit PassBuilder(u32 InPassIndex, RenderGraph& InGraph) noexcept
+            : PassIndex(InPassIndex), Graph(InGraph) {}
+
+        void WriteColor(RgTextureHandle Target, bool LoadClear = true,
+                        core::Vec4 ClearColor = core::Vec4{0.04f, 0.05f, 0.08f, 1.0f});
+        void WriteDepth(RgTextureHandle Target, bool LoadClear = true, f32 ClearDepth = 1.0f);
+        void ReadTexture(RgTextureHandle Texture,
+                         rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
+        void WriteTexture(RgTextureHandle Texture,
+                          rhi::ResourceState WriteState = rhi::ResourceState::TransferDst);
+        void ReadBuffer(RgBufferHandle Buffer,
+                        rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
+        void WriteBuffer(RgBufferHandle Buffer,
+                         rhi::ResourceState WriteState = rhi::ResourceState::TransferDst);
+        void MarkSideEffect() noexcept;
+
+    private:
+        u32 PassIndex = 0;
+        RenderGraph& Graph;
+    };
+
+    RenderGraph() = default;
+
+    void Reset();
+
+    [[nodiscard]] RgTextureHandle ImportTexture(
+        std::string Name, rhi::TextureHandle Handle,
+        rhi::ResourceState InitialState = rhi::ResourceState::Undefined);
+
+    [[nodiscard]] RgBufferHandle ImportBuffer(
+        std::string Name, rhi::BufferHandle Handle,
+        rhi::ResourceState InitialState = rhi::ResourceState::Undefined);
+
+    void AddPass(std::string Name, const std::function<void(PassBuilder&)>& SetupFn,
+                 RgPassExecuteFn ExecuteFn);
+
+    bool Compile();
+    void Execute(rhi::CommandList& Cmd, const rhi::Device& RhiDevice) const;
+
+    [[nodiscard]] bool IsCompiled() const noexcept { return Compiled; }
+    [[nodiscard]] std::span<const u32> GetScheduledPassOrder() const noexcept {
+        return ScheduledPassOrder;
+    }
+    [[nodiscard]] u32 GetCulledPassCount() const noexcept { return CulledPassCount; }
+    [[nodiscard]] u32 GetTotalBarrierCount() const noexcept { return TotalSynthesizedBarriers; }
+    [[nodiscard]] std::string_view GetPassName(u32 PassIndex) const noexcept;
+
+    [[nodiscard]] nlohmann::json Inspect() const;
+
+private:
+    struct TextureNode {
+        std::string Name;
+        rhi::TextureHandle Handle{};
+        rhi::ResourceState InitialState = rhi::ResourceState::Undefined;
+    };
+
+    struct BufferNode {
+        std::string Name;
+        rhi::BufferHandle Handle{};
+        rhi::ResourceState InitialState = rhi::ResourceState::Undefined;
+    };
+
+    struct TextureAccess {
+        RgTextureHandle Resource{};
+        rhi::ResourceState State = rhi::ResourceState::ShaderRead;
+        bool IsWrite = false;
+    };
+
+    struct BufferAccess {
+        RgBufferHandle Resource{};
+        rhi::ResourceState State = rhi::ResourceState::ShaderRead;
+        bool IsWrite = false;
+    };
+
+    struct ColorAttachmentBinding {
+        RgTextureHandle Target{};
+        bool LoadClear = true;
+        core::Vec4 ClearColor{0.04f, 0.05f, 0.08f, 1.0f};
+    };
+
+    struct DepthAttachmentBinding {
+        RgTextureHandle Target{};
+        bool LoadClear = true;
+        f32 ClearDepth = 1.0f;
+    };
+
+    struct PassNode {
+        std::string Name;
+        std::vector<TextureAccess> TextureAccesses;
+        std::vector<BufferAccess> BufferAccesses;
+        std::vector<ColorAttachmentBinding> ColorAttachments;
+        bool HasDepthAttachment = false;
+        DepthAttachmentBinding DepthAttachment{};
+        bool HasSideEffect = false;
+        bool Culled = false;
+        RgPassExecuteFn ExecuteCallback;
+
+        std::vector<rhi::TextureBarrier> SynthesizedTextureBarriers;
+        std::vector<rhi::BufferBarrier> SynthesizedBufferBarriers;
+    };
+
+    std::vector<TextureNode> Textures;
+    std::vector<BufferNode> Buffers;
+    std::vector<PassNode> Passes;
+    std::vector<u32> ScheduledPassOrder;
+    u32 CulledPassCount = 0;
+    u32 TotalSynthesizedBarriers = 0;
+    bool Compiled = false;
+};
+
+}  // namespace plana::render

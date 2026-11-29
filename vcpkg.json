@@ -6,13 +6,24 @@
   "dependencies": [
     "catch2",
     "glm",
-    "nlohmann-json"
+    "lodepng",
+    "nlohmann-json",
+    "shader-slang",
+    "volk",
+    "vulkan-headers",
+    "vulkan-memory-allocator",
+    "vulkan-validationlayers"
   ],
   "features": {
     "window": {
-      "description": "Windowed platform and input backend via SDL3",
+      "description": "Windowed platform and input backend via SDL3 with Vulkan surface support",
       "dependencies": [
-        "sdl3"
+        {
+          "name": "sdl3",
+          "features": [
+            "vulkan"
+          ]
+        }
       ]
     }
   }

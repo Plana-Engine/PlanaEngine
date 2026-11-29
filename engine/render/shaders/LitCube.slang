@@ -1,0 +1,52 @@
+import Common;
+
+[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+[[vk::binding(1, 0)]] StructuredBuffer<float4> BindlessBuffers[];
+
+[[vk::push_constant]] ConstantBuffer<DrawPushConstants> Push;
+
+struct CubeVertexInput {
+    [[vk::location(0)]] float3 Position : POSITION;
+    [[vk::location(1)]] float3 Normal : NORMAL0;
+    [[vk::location(2)]] float3 Color : COLOR0;
+    [[vk::location(3)]] float2 Uv : TEXCOORD0;
+};
+
+struct CubeVertexOutput {
+    float4 Position : SV_Position;
+    [[vk::location(0)]] float3 WorldNormal : NORMAL0;
+    [[vk::location(1)]] float3 Color : COLOR0;
+    [[vk::location(2)]] float2 Uv : TEXCOORD0;
+};
+
+[shader("vertex")]
+CubeVertexOutput VertexMain(CubeVertexInput Input) {
+    CubeVertexOutput Output;
+    Output.Position = mul(Push.CameraRelativeMvp, float4(Input.Position, 1.0));
+    Output.WorldNormal = TransformNormal(Input.Normal, Push);
+    Output.Color = Input.Color;
+    Output.Uv = Input.Uv;
+    return Output;
+}
+
+[shader("fragment")]
+float4 FragmentMain(CubeVertexOutput Input) : SV_Target0 {
+    float4 Tint = UnpackRgba8(Push.TintRgba8);
+    float3 Albedo = Input.Color * Tint.rgb;
+
+    if ((Push.Flags & 1u) != 0u) {
+        float4 Sampled =
+            BindlessTextures[NonUniformResourceIndex(Push.BindlessTextureIndex)].Sample(Input.Uv);
+        Albedo *= Sampled.rgb;
+    }
+
+    if ((Push.Flags & 2u) != 0u) {
+        float4 Palette = BindlessBuffers[NonUniformResourceIndex(Push.BindlessBufferIndex)][0];
+        Albedo *= Palette.rgb;
+    }
+
+    float3 LightDir = float3(Push.NormalCol0AndLightX.w, Push.NormalCol1AndLightY.w,
+                             Push.NormalCol2AndLightZ.w);
+    float3 LitColor = EvaluateLitSurface(Input.WorldNormal, Albedo, LightDir);
+    return float4(LitColor, Tint.a);
+}
