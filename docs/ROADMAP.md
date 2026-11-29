@@ -149,7 +149,7 @@ flowchart LR
   - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자 군중(Crowd) 시뮬레이션
   - 도시 사운드스케이프 및 게임 HUD 통합: M6 `plana::audio` 교통/군중·날씨 환경음 및 Reverb Zone + M7 `plana::ui` 미니맵·속도계·미션 알림/메뉴 HUD 조립
   - 동적 시간대(Day/Night Cycle), 대기 산란, 날씨 기초 및 VFX/파티클·데칼(타이어 스키드마크, 연기/스파크, 날씨 파티클)
-  - `plana::gameplay` 공통 프레임워크(`IGameModule` 정적 분리 + 선언적 JSON 이벤트/미션 Live Tuning + 월드 스냅샷 보존 고속 재시작) 및 개별 게임 타깃(`samples/mini_city`) 구축 + AI 에이전트 자동 생성·플레이테스트 워크플로
+  - `plana::gameplay` 공통 프레임워크(`IGameModule` 정적 분리 + 선언적 JSON 이벤트/미션 Live Tuning + 게임 세이브/로드(델타 상태 직렬화·스키마 버전 관리) 및 월드 스냅샷 보존 고속 재시작) 및 개별 게임 타깃(`samples/mini_city`) 구축 + AI 에이전트 자동 생성·플레이테스트 워크플로
   - 자동화 장시간 부하 테스트(Soak Test), 크래시 직전 `InputFrame` 시퀀스 자동 리플레이 덤프 및 16.6ms(60 FPS) 프레임 예산 대시보드
 - **완료 조건 (Exit Criteria)**
   - 보행자·교통·차량 주행·낮/밤 전환·공간 음향·게임 HUD가 통합된 도시 구역에서 60 FPS 유지
