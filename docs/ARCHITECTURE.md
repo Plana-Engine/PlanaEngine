@@ -77,6 +77,7 @@ flowchart TD
 
     Game --> World
     Game --> AI
+    Game --> Physics
     AI --> World
     AI --> Physics
 
@@ -108,7 +109,7 @@ flowchart TD
 - **메모리 관리**: 프레임 선형 할당자(Linear/Frame Allocator), 풀 할당자(Pool), 가상 메모리 예약 기반 컨테이너로 힙 단편화를 최소화합니다.
 - **잡 시스템 (Job System)**: 코어 수에 맞춰 확장되는 Lock-Free Work-Stealing 태스크 그래프. 모든 서브시스템(렌더 커맨드 기록, 물리, AI, 스트리밍)이 동일한 잡 시스템을 공유합니다.
 - **리플렉션 & 직렬화**: C++20/23 기반의 경량 타입 리플렉션 매크로/템플릿을 제공하여 직렬화, 에디터 인스펙터, `plana::agent` JSON 스키마 노출을 단일 정의로 통합합니다.
-- **수학 라이브러리**: SIMD 친화적 `float32` 벡터/행렬 + 오픈월드 좌표용 `double` (`WorldPos64`) 타입 분리.
+- **수학 계층**: `GLM` 기반의 SIMD 친화적 `float32` 벡터/행렬 타입 별칭 + 오픈월드 좌표용 `double` (`WorldPos64`) 타입 분리.
 
 ### 3.2 `plana::rhi` & `plana::render` (그래픽스)
 - **얇은 Vulkan 1.3 백엔드 (`plana::rhi`)**:
@@ -136,7 +137,7 @@ flowchart TD
 - **AI & 군중 (`plana::ai`)**: 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
 
 ### 3.5 `plana::agent` & `plana::cli` (AI-First 제어 계층)
-- **명령/쿼리 프로토콜**: JSON-RPC 기반의 구조화된 명령 세트 (`world.query`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`).
+- **명령/쿼리 프로토콜**: JSON-RPC 기반의 구조화된 명령 세트 (`world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`).
 - **MCP 서버 어댑터**: 외부 AI 코딩 에이전트가 별도 해킹 없이 표준 MCP 도구로 PlanaEngine 인스턴스를 실행·조작·검사할 수 있게 합니다.
 - **시각 검증 파이프라인**: 지정된 테스트 씬을 Headless로 렌더링해 PNG/EXR로 저장하고, 기준 이미지(Golden Image)와의 RMSE/SSIM 차이를 계산해 CI에서 자동 판정합니다.
 
@@ -182,10 +183,12 @@ PlanaEngine/
 │   ├── cli/               # plana::cli (headless runner, cooker, test harness)
 │   └── editor/            # plana::editor (viewport, inspector)
 ├── samples/               # 마일스톤별 검증용 샘플 프로젝트
+├── scripts/               # 빌드·테스트·환경 초기화 헬퍼 스크립트
 ├── tests/                 # 유닛·통합·시각 회귀 테스트 + golden images
-├── third_party/           # 외부 라이브러리 래퍼/서브모듈
+├── third_party/           # 커스텀 패치가 필요한 예외적 외부 라이브러리
 ├── CMakeLists.txt
 ├── CMakePresets.json
+├── vcpkg.json             # vcpkg 매니페스트 (외부 의존성 버전 고정)
 └── AGENTS.md              # AI 에이전트용 빌드/테스트/아키텍처 규칙
 ```
 

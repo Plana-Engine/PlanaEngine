@@ -55,7 +55,7 @@ flowchart LR
   - `plana::world`: 데이터 지향 ECS, 경량 리플렉션, 결정적 Fixed-Timestep 시뮬레이션 루프
   - 선언적 텍스트 씬 포맷(`.plana.scene.json`) 로더/세이버
   - `plana::agent`: 로컬 IPC / JSON-RPC 서버 및 **MCP 서버 브리지**
-    - 지원 명령: `world.query`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`
+    - 지원 명령: `world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`
   - 핫리로드 v1 (씬 파일 변경 감지 시 런타임 자동 반영)
 - **완료 조건 (Exit Criteria)**
   - AI 에이전트가 MCP/CLI 명령만으로 빈 씬에 엔티티를 배치하고, 카메라를 이동하고, 렌더링 이미지를 캡처해 결과를 검증하는 E2E 시나리오 통과
