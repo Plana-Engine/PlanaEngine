@@ -149,7 +149,7 @@ flowchart TD
 | **언어** | C++20 / C++23 | AAA 업계 표준, 메모리/SIMD/GPU 제어력 최강 |
 | **컴파일러 (1차)** | MSVC (Visual Studio 2022+) / Clang-CL | Windows 네이티브 디버깅 및 빠른 진단 메시지 |
 | **빌드 시스템** | CMake + Ninja + CMakePresets | CLI/CI/에이전트 친화적, 초고속 증분 빌드 |
-| **의존성 관리** | CMake FetchContent / vcpkg (환경에 따라 선택) | 재현 가능한 빌드 환경 |
+| **의존성 관리** | vcpkg (Manifest Mode, 특수 커스텀 시 `third_party/` 예외 허용) | 대형 오픈소스 바이너리 캐싱 + 재현 가능한 빌드 환경 |
 | **플랫폼 & 입력** | SDL3 (얇은 `plana::platform` 래퍼) | Windows/Linux/게임패드/Headless CI 통합 지원 |
 | **그래픽스 API** | Vulkan 1.3 (단일 백엔드) + VMA + Slang/HLSL(SPIR-V) | 멀티 백엔드 복잡도 제거 + Headless CI(Lavapipe) 및 크로스플랫폼 유리 |
 | **수학 / 물리 / JSON** | GLM + Jolt Physics + nlohmann/json (또는 yyjson) | 검증된 고성능 오픈소스 활용으로 핵심 차별화 영역에 집중 |
