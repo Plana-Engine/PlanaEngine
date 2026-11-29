@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,8 +16,10 @@ struct VfsConfig {
     bool AllowPhysicalPathFallback = true;
 };
 
-// Instance-owned Virtual FileSystem isolating logical content/shader paths from CWD and preparing
-// for transparent .pak archive mounting in PLANA_SHIPPING builds.
+// Instance-owned Virtual FileSystem isolating logical content/shader/cooked paths from CWD and
+// preparing for transparent .pak archive mounting in PLANA_SHIPPING builds.
+// Read operations (Exists, GetFileSize, ReadText, ReadBytes, ReadRange) are thread-safe for
+// concurrent JobSystem async asset streaming.
 class VirtualFileSystem {
 public:
     VirtualFileSystem();
@@ -39,11 +42,21 @@ public:
     [[nodiscard]] std::string ResolveWritePath(std::string_view LogicalOrPhysicalPath) const;
 
     [[nodiscard]] bool Exists(std::string_view LogicalOrPhysicalPath) const;
+    [[nodiscard]] bool GetFileSize(std::string_view LogicalOrPhysicalPath, u64& OutSizeBytes) const;
+
     [[nodiscard]] bool ReadText(std::string_view LogicalOrPhysicalPath, std::string& OutText) const;
     [[nodiscard]] bool ReadBytes(std::string_view LogicalOrPhysicalPath,
                                  std::vector<u8>& OutBytes) const;
+
+    // Reads a byte sub-range [OffsetBytes, OffsetBytes + SizeBytes) without loading the full file.
+    [[nodiscard]] bool ReadRange(std::string_view LogicalOrPhysicalPath, u64 OffsetBytes,
+                                 usize SizeBytes, std::span<u8> OutBuffer,
+                                 usize& OutBytesRead) const;
+
     [[nodiscard]] bool WriteTextAtomic(std::string_view LogicalOrPhysicalPath,
                                        std::string_view Text);
+    [[nodiscard]] bool WriteBytesAtomic(std::string_view LogicalOrPhysicalPath,
+                                        std::span<const u8> Bytes);
 
     [[nodiscard]] nlohmann::json Inspect() const;
 

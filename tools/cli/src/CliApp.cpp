@@ -14,6 +14,13 @@
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/rhi/Device.h"
+#if !defined(PLANA_HEADLESS_ONLY)
+#include "plana/editor/EditorApp.h"
+#endif
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 namespace plana::cli {
 
@@ -119,6 +126,7 @@ std::string GetUsageText() {
            "Execution & Rendering Options:\n"
            "  --headless                 Run in headless mode (default)\n"
            "  --window                   Run with an SDL3 + Vulkan 1.3 window\n"
+           "  --editor                   Launch docked Dear ImGui Editor overlay\n"
            "  --render                   Enable Vulkan 1.3 offscreen rendering in headless mode\n"
            "  --no-render                Disable GPU rendering subsystem\n"
            "  --no-validation            Disable Vulkan Validation Layers\n"
@@ -170,8 +178,15 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             return Result;
         } else if (Arg == "--headless") {
             Result.Options.Mode = runtime::RuntimeMode::Headless;
+            Result.Options.ModeExplicit = true;
         } else if (Arg == "--window") {
             Result.Options.Mode = runtime::RuntimeMode::Window;
+            Result.Options.ModeExplicit = true;
+        } else if (Arg == "--editor") {
+            Result.Options.LaunchEditor = true;
+            if (Result.Options.Graphics == runtime::GraphicsMode::Auto) {
+                Result.Options.Graphics = runtime::GraphicsMode::Enabled;
+            }
         } else if (Arg == "--render") {
             Result.Options.Graphics = runtime::GraphicsMode::Enabled;
         } else if (Arg == "--no-render") {
@@ -201,6 +216,7 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             if (!Result.Ok) {
                 return Result;
             }
+            Result.Options.SceneExplicit = true;
             if (Val == "cube" || Val == "rotating_cube") {
                 Result.Options.DemoScene = render::DemoSceneKind::RotatingCube;
                 Result.Options.StartEmptyWorldScene = false;
@@ -359,6 +375,17 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
         }
     }
 
+    if (Result.Options.LaunchEditor) {
+        if (!Result.Options.ModeExplicit && !Result.Options.FramesExplicit) {
+            Result.Options.Mode = runtime::RuntimeMode::Window;
+        }
+        if (!Result.Options.SceneExplicit) {
+            Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
+            Result.Options.StartEmptyWorldScene = false;
+            Result.Options.SceneFilePath = "scenes/default_sandbox.scene.json";
+        }
+    }
+
     if (!Result.Options.FramesExplicit) {
         const bool HasRpcBatch =
             !Result.Options.InlineRpcCommands.empty() || !Result.Options.RpcScriptPath.empty();
@@ -386,6 +413,13 @@ int RunCli(std::span<const std::string_view> Args) {
         return 0;
     }
 
+#if defined(PLANA_HEADLESS_ONLY)
+    if (Parsed.Options.LaunchEditor) {
+        PLANA_LOG_ERROR("CLI", "--editor is unavailable when built with PLANA_HEADLESS_ONLY=ON");
+        return 2;
+    }
+#endif
+
     std::vector<std::string> BatchCommands = Parsed.Options.InlineRpcCommands;
     if (!Parsed.Options.RpcScriptPath.empty()) {
         if (!LoadScriptLines(Parsed.Options.RpcScriptPath, BatchCommands)) {
@@ -404,9 +438,14 @@ int RunCli(std::span<const std::string_view> Args) {
             return 1;
         }
 
+        const bool PrevConsole = core::Logger::IsConsoleEnabled();
+        core::Logger::SetConsoleEnabled(false);
+
         if (Parsed.Options.RunMcpStdio) {
-            const bool PrevConsole = core::Logger::IsConsoleEnabled();
-            core::Logger::SetConsoleEnabled(false);
+#if defined(_WIN32)
+            (void)_setmode(_fileno(stdin), _O_BINARY);
+            (void)_setmode(_fileno(stdout), _O_BINARY);
+#endif
             agent::McpServerBridge Bridge(Client);
             const int Rc = Bridge.RunStreamLoop(std::cin, std::cout);
             core::Logger::SetConsoleEnabled(PrevConsole);
@@ -419,6 +458,7 @@ int RunCli(std::span<const std::string_view> Args) {
             std::string Err;
             if (!Client.SendRawRequest(Cmd, Resp, Err)) {
                 std::cerr << "IPC error: " << Err << '\n';
+                core::Logger::SetConsoleEnabled(PrevConsole);
                 return 5;
             }
             if (!Resp.empty()) {
@@ -428,6 +468,7 @@ int RunCli(std::span<const std::string_view> Args) {
                 RemoteExit = 5;
             }
         }
+        core::Logger::SetConsoleEnabled(PrevConsole);
         return RemoteExit;
     }
 
@@ -468,6 +509,18 @@ int RunCli(std::span<const std::string_view> Args) {
         EngineRuntime.ClearWorldScene("empty");
     }
 
+#if !defined(PLANA_HEADLESS_ONLY)
+    std::unique_ptr<editor::EditorSession> ActiveEditor;
+    if (Parsed.Options.LaunchEditor) {
+        ActiveEditor = std::make_unique<editor::EditorSession>();
+        if (!ActiveEditor->Initialize(EngineRuntime)) {
+            EngineRuntime.Shutdown();
+            core::Logger::SetConsoleEnabled(PrevConsole);
+            return 1;
+        }
+    }
+#endif
+
     int ExitCode = 0;
 
     // Optional local loopback IPC server.
@@ -475,6 +528,12 @@ int RunCli(std::span<const std::string_view> Args) {
     if (Parsed.Options.EnableAgentIpc) {
         IpcServer = std::make_unique<agent::AgentIpcServer>(EngineRuntime);
         if (!IpcServer->Start(agent::AgentIpcServerConfig{.Port = Parsed.Options.AgentPort})) {
+#if !defined(PLANA_HEADLESS_ONLY)
+            if (ActiveEditor != nullptr) {
+                ActiveEditor->Shutdown();
+                ActiveEditor.reset();
+            }
+#endif
             EngineRuntime.Shutdown();
             core::Logger::SetConsoleEnabled(PrevConsole);
             return 1;
@@ -498,6 +557,10 @@ int RunCli(std::span<const std::string_view> Args) {
 
     if (ExitCode == 0) {
         if (Parsed.Options.RunMcpStdio) {
+#if defined(_WIN32)
+            (void)_setmode(_fileno(stdin), _O_BINARY);
+            (void)_setmode(_fileno(stdout), _O_BINARY);
+#endif
             agent::AgentDispatcher Dispatcher(EngineRuntime);
             agent::McpServerBridge Bridge(Dispatcher);
             ExitCode = Bridge.RunStreamLoop(std::cin, std::cout);
@@ -579,6 +642,12 @@ int RunCli(std::span<const std::string_view> Args) {
         IpcServer->Stop();
         IpcServer.reset();
     }
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (ActiveEditor != nullptr) {
+        ActiveEditor->Shutdown();
+        ActiveEditor.reset();
+    }
+#endif
     EngineRuntime.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);
     return ExitCode;

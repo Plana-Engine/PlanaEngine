@@ -137,6 +137,20 @@ TEST_CASE("CLI argument parser and headless execution entry point", "[cli]") {
     REQUIRE(!plana::cli::ParseArgs(BadArgs).Ok);
     REQUIRE(plana::cli::RunCli(BadArgs) != 0);
 
+    // Order-independent explicit flags when combined with --editor
+    const std::array<std::string_view, 4> HeadlessBeforeEditor = {
+        "--headless",
+        "--scene",
+        "cube",
+        "--editor",
+    };
+    const auto ParsedEditorOrder = plana::cli::ParseArgs(HeadlessBeforeEditor);
+    REQUIRE(ParsedEditorOrder.Ok);
+    REQUIRE(ParsedEditorOrder.Options.LaunchEditor);
+    REQUIRE(ParsedEditorOrder.Options.Mode == plana::runtime::RuntimeMode::Headless);
+    REQUIRE(ParsedEditorOrder.Options.DemoScene == plana::render::DemoSceneKind::RotatingCube);
+    REQUIRE(ParsedEditorOrder.Options.SceneFilePath.empty());
+
 #if defined(PLANA_HEADLESS_ONLY)
     const std::array<std::string_view, 3> WindowArgs = {"--window", "--frames", "1"};
     REQUIRE(plana::cli::RunCli(WindowArgs) != 0);

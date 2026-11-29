@@ -96,11 +96,23 @@ bool TypeDescriptor::DeserializeFromJson(void* Instance, const nlohmann::json& J
 
 bool TypeDescriptor::PatchFromJson(void* Instance, const nlohmann::json& PatchJson,
                                    std::string& OutError, FieldFlags RequiredFlag) const {
+    if (Instance == nullptr) {
+        OutError = std::format("{}: null target instance", Name);
+        return false;
+    }
     if (!PatchJson.is_object()) {
         OutError = std::format("{}: expected JSON object", Name);
         return false;
     }
 
+    struct ResolvedFieldWrite {
+        const FieldDescriptor* Field = nullptr;
+        std::string_view Key;
+        const nlohmann::json* Value = nullptr;
+    };
+
+    std::vector<ResolvedFieldWrite> Writes;
+    Writes.reserve(PatchJson.size());
     for (const auto& [Key, Value] : PatchJson.items()) {
         const FieldDescriptor* Field = FindField(Key);
         if (Field == nullptr) {
@@ -111,14 +123,28 @@ bool TypeDescriptor::PatchFromJson(void* Instance, const nlohmann::json& PatchJs
             OutError = std::format("{}.{}: field is not mutable in this context", Name, Key);
             return false;
         }
-
-        std::string FieldErr;
-        if (!Field->WriteJson(Instance, Value, FieldErr)) {
-            OutError = std::format("{}.{}: {}", Name, Key, FieldErr);
-            return false;
-        }
+        Writes.push_back(ResolvedFieldWrite{
+            .Field = Field,
+            .Key = Key,
+            .Value = &Value,
+        });
     }
-    return true;
+
+    const auto ApplyWrites = [&](void* TargetInstance) -> bool {
+        for (const ResolvedFieldWrite& Item : Writes) {
+            std::string FieldErr;
+            if (!Item.Field->WriteJson(TargetInstance, *Item.Value, FieldErr)) {
+                OutError = std::format("{}.{}: {}", Name, Item.Key, FieldErr);
+                return false;
+            }
+        }
+        return true;
+    };
+
+    if (RunTransactional) {
+        return RunTransactional(Instance, ApplyWrites);
+    }
+    return ApplyWrites(Instance);
 }
 
 nlohmann::json TypeDescriptor::BuildJsonSchema() const {

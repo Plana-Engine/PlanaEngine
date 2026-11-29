@@ -1,5 +1,6 @@
 add_library(plana_render STATIC
     src/GoldenImage.cpp
+    src/GpuAssetCache.cpp
     src/ProceduralGeometry.cpp
     src/RenderGraph.cpp
     src/Renderer.cpp
@@ -19,6 +20,7 @@ target_compile_definitions(plana_render
 target_link_libraries(plana_render
     PUBLIC
         plana::core
+        plana::asset
         plana::rhi
     PRIVATE
         lodepng

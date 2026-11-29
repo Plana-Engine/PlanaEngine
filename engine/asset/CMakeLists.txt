@@ -1,0 +1,16 @@
+add_library(plana_asset STATIC
+    src/AssetFormat.cpp
+    src/AssetManager.cpp
+)
+add_library(plana::asset ALIAS plana_asset)
+
+target_include_directories(plana_asset
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(plana_asset
+    PUBLIC
+        plana::core
+        plana::platform
+)

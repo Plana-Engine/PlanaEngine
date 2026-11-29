@@ -26,8 +26,8 @@ struct DeviceConfig {
     platform::Platform* TargetPlatform = nullptr;
 };
 
-// Thin Vulkan 1.3 RHI Device (Dynamic Rendering, Synchronization2, Bindless, Buffer Device Address,
-// VMA, Headless Swapchain-less + SDL3 Swapchain).
+// Thin Vulkan 1.3 RHI Device (Dynamic Rendering, Synchronization2, Bindless + Free-List,
+// Timeline Semaphore Deferred Deletion, Compute, Indirect Draw, VMA, Headless + SDL3 Swapchain).
 class Device {
 public:
     static constexpr u32 InvalidBindlessIndex = 0xFFFFFFFFu;
@@ -69,6 +69,9 @@ public:
     void DestroyTexture(TextureHandle Handle);
     bool UploadTextureData(TextureHandle DstTexture, const void* Pixels, usize SizeBytes,
                            ResourceState FinalState = ResourceState::ShaderRead);
+    bool UploadTextureSubresources(TextureHandle DstTexture,
+                                   std::span<const TextureUploadSlice> Slices,
+                                   ResourceState FinalState = ResourceState::ShaderRead);
     [[nodiscard]] TextureDesc GetTextureDesc(TextureHandle Handle) const;
 
     [[nodiscard]] SamplerHandle CreateSampler(const SamplerDesc& Desc);
@@ -82,10 +85,40 @@ public:
     [[nodiscard]] GraphicsPipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& Desc);
     void DestroyGraphicsPipeline(GraphicsPipelineHandle Handle);
 
-    // Bindless descriptor registration (Set 0: Binding 0 = CombinedImageSampler[], Binding 1 =
-    // StorageBuffer[]).
+    [[nodiscard]] ComputePipelineHandle CreateComputePipeline(const ComputePipelineDesc& Desc);
+    void DestroyComputePipeline(ComputePipelineHandle Handle);
+
+    // Bindless descriptor registration & Timeline-deferred slot reclamation (Set 0):
+    // Binding 0 = Sampler2D[]
+    // Binding 1 = StorageBuffer[]
+    // Binding 2 = SamplerCube[]
+    // Binding 3 = Sampler2DArrayShadow[]
+    // Binding 4 = Sampler2DArray[]
     [[nodiscard]] u32 RegisterBindlessTexture(TextureHandle Texture, SamplerHandle Sampler);
+    void UpdateBindlessTexture(u32 BindlessIndex, TextureHandle Texture, SamplerHandle Sampler);
+    void UnregisterBindlessTexture(u32 BindlessIndex);
+
     [[nodiscard]] u32 RegisterBindlessStorageBuffer(BufferHandle Buffer);
+    void UnregisterBindlessStorageBuffer(u32 BindlessIndex);
+
+    [[nodiscard]] u32 RegisterBindlessCubemap(TextureHandle CubemapTexture, SamplerHandle Sampler);
+    void UnregisterBindlessCubemap(u32 BindlessIndex);
+
+    [[nodiscard]] u32 RegisterBindlessShadowArray(TextureHandle DepthArrayTexture,
+                                                  SamplerHandle ComparisonSampler);
+    void UnregisterBindlessShadowArray(u32 BindlessIndex);
+
+    [[nodiscard]] u32 RegisterBindlessTextureArray(TextureHandle ArrayTexture,
+                                                   SamplerHandle Sampler);
+    void UnregisterBindlessTextureArray(u32 BindlessIndex);
+
+    // Reclaims retired GPU handles and Bindless descriptor slots whose Timeline Semaphore value
+    // has completed on the GPU. Called automatically at BeginFrame(), ImmediateSubmit(),
+    // WaitIdle().
+    u32 CollectGarbage();
+    [[nodiscard]] u32 GetPendingDeletionCount() const noexcept;
+    [[nodiscard]] u32 GetFreeBindlessTextureSlotCount() const noexcept;
+    [[nodiscard]] u32 GetFreeBindlessBufferSlotCount() const noexcept;
 
     // Synchronous one-shot command buffer execution with fence & timeline semaphore tracking.
     bool ImmediateSubmit(const std::function<void(CommandList&)>& RecordFn);
@@ -93,10 +126,14 @@ public:
     // Frame-in-flight command recording and presentation.
     bool BeginFrame(CommandList& OutCmd);
     bool EndFrame(CommandList& Cmd);
+    void CancelFrame() noexcept;
+    [[nodiscard]] bool IsFrameActive() const noexcept;
+    [[nodiscard]] u32 GetCurrentFrameSlot() const noexcept;
 
     void WaitIdle();
 
     [[nodiscard]] u64 GetCompletedTimelineValue() const noexcept;
+    [[nodiscard]] u64 GetSafeRetireTimelineValue() const noexcept;
     [[nodiscard]] f64 GetLastGpuFrameTimeMs() const noexcept;
     [[nodiscard]] std::span<const GpuPassTiming> GetLastGpuPassTimings() const noexcept;
     [[nodiscard]] nlohmann::json Inspect() const;

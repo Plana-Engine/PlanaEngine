@@ -86,6 +86,37 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     const nlohmann::json Schema = MeshDesc.BuildJsonSchema();
     REQUIRE(Schema["type"] == "object");
     REQUIRE(Schema["properties"]["shape"]["enum"].size() == 3);
+
+    // Transactional rollback: if any field in a multi-field patch fails validation (e.g. out-of-
+    // range integer, unknown enum, or non-finite Vec4), earlier fields must NOT be mutated!
+    Mesh.Shape = PrimitiveShape::Box;
+    Mesh.TintColor = plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f};
+    Mesh.Visible = true;
+    const nlohmann::json AtomicBadEnumPatch = {
+        {"visible", false},
+        {"shape", "InvalidNonExistentShape"},
+    };
+    REQUIRE_FALSE(MeshDesc.PatchFromJson(&Mesh, AtomicBadEnumPatch, Err));
+    REQUIRE(Mesh.Visible == true);
+    REQUIRE(Mesh.Shape == PrimitiveShape::Box);
+
+    const nlohmann::json AtomicOverflowVecPatch = {
+        {"visible", false},
+        {"tint_color", {1.0e300, 1.0, 1.0, 1.0}},
+    };
+    REQUIRE_FALSE(MeshDesc.PatchFromJson(&Mesh, AtomicOverflowVecPatch, Err));
+    REQUIRE(Mesh.Visible == true);
+    REQUIRE(Mesh.TintColor == plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f});
+
+    // Strict integer range checks reject silent truncation/wraparound.
+    plana::i32 Signed32 = 7;
+    REQUIRE_FALSE(
+        plana::core::FieldCodec<plana::i32>::FromJson(nlohmann::json(5000000000LL), Signed32, Err));
+    REQUIRE(Signed32 == 7);
+    plana::u32 Unsigned32 = 9u;
+    REQUIRE_FALSE(plana::core::FieldCodec<plana::u32>::FromJson(nlohmann::json(5000000000ULL),
+                                                                Unsigned32, Err));
+    REQUIRE(Unsigned32 == 9u);
 }
 
 TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection",
@@ -137,6 +168,19 @@ TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher dete
     REQUIRE(Vfs.MountDirectory("content", AltDir.generic_string(), 200, true));
     REQUIRE(Vfs.ReadText("config/test_live.json", ReadBack));
     REQUIRE(ReadBack == R"({"speed": 999})");
+
+    // Sandbox escape attempts via drive roots or parent traversal must be rejected.
+    REQUIRE(Vfs.ResolveReadPath("content://C:/Windows/win.ini").empty());
+    REQUIRE(Vfs.ResolveWritePath("content://C:/Windows/win.ini").empty());
+    REQUIRE(Vfs.ResolveReadPath("content://../outside.json").empty());
+    REQUIRE(Vfs.ResolveWritePath("content://../outside.json").empty());
+
+    // UTF-8 non-ASCII (Korean) logical paths round-trip cleanly on Windows & Linux.
+    const std::string Utf8Logical = "scenes/한글_유니코드_테스트.json";
+    REQUIRE(Vfs.WriteTextAtomic(Utf8Logical, R"({"utf8_ok": true})"));
+    std::string Utf8Read;
+    REQUIRE(Vfs.ReadText(Utf8Logical, Utf8Read));
+    REQUIRE(Utf8Read == R"({"utf8_ok": true})");
 
     Vfs.Shutdown();
     std::filesystem::remove_all(TempDir, Ec);

@@ -30,6 +30,8 @@ struct PlatformConfig {
 
 class Platform {
 public:
+    using NativeEventCallback = void (*)(const void* NativeEvent, void* UserData);
+
     Platform();
     ~Platform();
 
@@ -62,6 +64,10 @@ public:
     [[nodiscard]] u32 GetWindowWidth() const noexcept;
     [[nodiscard]] u32 GetWindowHeight() const noexcept;
     [[nodiscard]] void* GetNativeWindowHandle() const noexcept;
+
+    // Registers an optional raw platform event observer (used by plana::editor in .cpp without
+    // exposing <SDL3/SDL.h> in public headers).
+    void SetNativeEventCallback(NativeEventCallback Callback, void* UserData) noexcept;
 
     [[nodiscard]] nlohmann::json Inspect() const;
 

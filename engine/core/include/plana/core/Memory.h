@@ -1,12 +1,15 @@
 #pragma once
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <new>
 #include <span>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "plana/core/Assert.h"
 #include "plana/core/Types.h"
@@ -17,9 +20,25 @@ namespace plana::core {
     return Value != 0 && (Value & (Value - 1)) == 0;
 }
 
+[[nodiscard]] constexpr bool TryAlignUp(usize Value, usize Alignment, usize& OutAligned) noexcept {
+    if (!IsPowerOfTwo(Alignment)) {
+        OutAligned = 0;
+        return false;
+    }
+    const usize Mask = Alignment - 1;
+    if (Value > (std::numeric_limits<usize>::max() - Mask)) {
+        OutAligned = 0;
+        return false;
+    }
+    OutAligned = (Value + Mask) & ~Mask;
+    return true;
+}
+
 [[nodiscard]] constexpr usize AlignUp(usize Value, usize Alignment) noexcept {
-    PLANA_ASSERT(IsPowerOfTwo(Alignment), "Alignment must be a power of two");
-    return (Value + (Alignment - 1)) & ~(Alignment - 1);
+    usize Aligned = 0;
+    const bool Ok = TryAlignUp(Value, Alignment, Aligned);
+    PLANA_ASSERT(Ok, "AlignUp invalid alignment or arithmetic overflow");
+    return Aligned;
 }
 
 [[nodiscard]] void* AlignedAlloc(usize Size, usize Alignment);
@@ -56,7 +75,7 @@ public:
     [[nodiscard]] std::span<T> AllocateSpan(usize Count) {
         static_assert(std::is_trivially_destructible_v<T>,
                       "LinearAllocator::AllocateSpan requires trivially destructible types");
-        if (Count == 0) {
+        if (Count == 0 || Count > (std::numeric_limits<usize>::max() / sizeof(T))) {
             return {};
         }
         void* Storage = Allocate(sizeof(T) * Count, alignof(T));
@@ -98,21 +117,44 @@ public:
 
     [[nodiscard]] void* Allocate() noexcept;
     void Deallocate(void* Ptr) noexcept;
+    [[nodiscard]] bool TryDeallocate(void* Ptr) noexcept;
     void Reset() noexcept;
 
     [[nodiscard]] bool Owns(const void* Ptr) const noexcept;
+    [[nodiscard]] bool IsAllocated(const void* Ptr) const noexcept;
     [[nodiscard]] usize GetStrideBytes() const noexcept { return Stride; }
     [[nodiscard]] usize GetCapacity() const noexcept { return Capacity; }
     [[nodiscard]] usize GetActiveCount() const noexcept { return ActiveCount; }
     [[nodiscard]] usize GetPeakCount() const noexcept { return PeakCount; }
+
+    template <typename CallbackFn>
+    void ForEachActiveSlot(CallbackFn&& Callback) noexcept {
+        if (Buffer == nullptr || Capacity == 0) {
+            return;
+        }
+        for (usize WordIdx = 0; WordIdx < OccupancyBits.size(); ++WordIdx) {
+            u64 Bits = OccupancyBits[WordIdx];
+            while (Bits != 0) {
+                const usize BitIdx = static_cast<usize>(std::countr_zero(Bits));
+                const usize SlotIdx = WordIdx * 64 + BitIdx;
+                if (SlotIdx < Capacity) {
+                    Callback(Buffer + SlotIdx * Stride);
+                }
+                Bits &= (Bits - 1);
+            }
+        }
+    }
 
 private:
     struct FreeNode {
         FreeNode* Next = nullptr;
     };
 
+    [[nodiscard]] bool TryResolveSlotIndex(const void* Ptr, usize& OutIndex) const noexcept;
+
     u8* Buffer = nullptr;
     FreeNode* FreeHead = nullptr;
+    std::vector<u64> OccupancyBits;
     usize Stride = 0;
     usize Alignment = 0;
     usize Capacity = 0;
@@ -125,6 +167,19 @@ class PoolAllocator {
 public:
     explicit PoolAllocator(usize InCapacity) : Pool(sizeof(T), alignof(T), InCapacity) {}
 
+    ~PoolAllocator() { Reset(); }
+
+    PoolAllocator(const PoolAllocator&) = delete;
+    PoolAllocator& operator=(const PoolAllocator&) = delete;
+    PoolAllocator(PoolAllocator&&) noexcept = default;
+    PoolAllocator& operator=(PoolAllocator&& Other) noexcept {
+        if (this != &Other) {
+            Reset();
+            Pool = std::move(Other.Pool);
+        }
+        return *this;
+    }
+
     template <typename... Args>
     [[nodiscard]] T* Create(Args&&... ConstructArgs) {
         void* Mem = Pool.Allocate();
@@ -134,19 +189,30 @@ public:
         try {
             return std::construct_at(static_cast<T*>(Mem), std::forward<Args>(ConstructArgs)...);
         } catch (...) {
-            Pool.Deallocate(Mem);
+            (void)Pool.TryDeallocate(Mem);
             throw;
         }
     }
 
-    void Destroy(T* Object) noexcept {
+    bool Destroy(T* Object) noexcept {
         if (Object == nullptr) {
-            return;
+            return false;
+        }
+        if (!Pool.IsAllocated(Object)) {
+            PLANA_ASSERT(false, "PoolAllocator::Destroy called on unowned or already-freed object");
+            return false;
         }
         std::destroy_at(Object);
-        Pool.Deallocate(Object);
+        return Pool.TryDeallocate(Object);
     }
 
+    void Reset() noexcept {
+        Pool.ForEachActiveSlot(
+            [](void* SlotMem) noexcept { std::destroy_at(static_cast<T*>(SlotMem)); });
+        Pool.Reset();
+    }
+
+    [[nodiscard]] bool IsLive(const T* Object) const noexcept { return Pool.IsAllocated(Object); }
     [[nodiscard]] usize GetCapacity() const noexcept { return Pool.GetCapacity(); }
     [[nodiscard]] usize GetActiveCount() const noexcept { return Pool.GetActiveCount(); }
     [[nodiscard]] usize GetPeakCount() const noexcept { return Pool.GetPeakCount(); }

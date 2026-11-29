@@ -1,5 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -169,4 +170,144 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     EngineRuntime.Shutdown();
     std::filesystem::remove_all(TempContent, Ec);
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy SyncTransforms",
+          "[world][ecs]") {
+    plana::world::World TestWorld;
+    const auto Root = TestWorld.CreateEntity("Root");
+    const auto Child1 = TestWorld.CreateEntity("Child1");
+    const auto Child2 = TestWorld.CreateEntity("Child2");
+    const auto Child3 = TestWorld.CreateEntity("Child3");
+
+    auto& T0 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Root);
+    T0.Position = plana::core::WorldPos64{10.0, 0.0, 0.0};
+
+    auto& T1 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child1);
+    T1.ParentUuid = TestWorld.GetUuid(Root);
+    T1.LocalOffset = plana::core::Vec3{1.0f, 0.0f, 0.0f};
+
+    auto& T2 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child2);
+    T2.ParentUuid = TestWorld.GetUuid(Child1);
+    T2.LocalOffset = plana::core::Vec3{2.0f, 0.0f, 0.0f};
+
+    auto& T3 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child3);
+    T3.ParentUuid = TestWorld.GetUuid(Child2);
+    T3.LocalOffset = plana::core::Vec3{4.0f, 0.0f, 0.0f};
+
+    // Single SyncTransforms call must resolve depth-3 chain cleanly
+    TestWorld.SyncTransforms();
+    REQUIRE(TestWorld.TryGet<plana::world::TransformComponent>(Child3)->Position.X ==
+            Catch::Approx(17.0));
+
+    // Cascading QueueDestroyEntity inside OnEntityDestroyed must not invalidate PendingDestroys
+    TestWorld.AddOnEntityDestroyed([&](plana::world::EntityId Destroyed, const plana::core::Uuid&) {
+        if (Destroyed == Root) {
+            TestWorld.QueueDestroyEntity(Child1);
+            TestWorld.QueueDestroyEntity(Child2);
+            TestWorld.QueueDestroyEntity(Child3);
+        }
+    });
+    TestWorld.QueueDestroyEntity(Root);
+    TestWorld.FlushCommands();
+    REQUIRE(TestWorld.GetAliveEntityCount() == 0);
+}
+
+namespace {
+
+struct CustomQuestMarkerComponent {
+    plana::i32 QuestStage = 1;
+    plana::f32 TriggerRadius = 5.0f;
+
+    [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Desc =
+            plana::core::TypeBuilder<CustomQuestMarkerComponent>("QuestMarker")
+                .Field("quest_stage", "QuestStage", &CustomQuestMarkerComponent::QuestStage)
+                .Field("trigger_radius", "TriggerRadius",
+                       &CustomQuestMarkerComponent::TriggerRadius)
+                .Build();
+        return Desc;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("World generational Clear, transactional component patches, and custom SceneSerializer",
+          "[world][scene]") {
+    plana::world::World WorldA(0x999ULL);
+    WorldA.RegisterComponent<CustomQuestMarkerComponent>();
+
+    const plana::world::EntityId FirstHandle = WorldA.CreateEntity("Hero");
+    REQUIRE(WorldA.IsAlive(FirstHandle));
+    REQUIRE(FirstHandle.Index == 0u);
+    REQUIRE(FirstHandle.Generation == 1u);
+
+    // 1. World::Clear() must bump slot generations so stale EntityId handles never alias new ones!
+    WorldA.Clear();
+    REQUIRE_FALSE(WorldA.IsAlive(FirstHandle));
+
+    const plana::world::EntityId Reallocated = WorldA.CreateEntity("HeroAfterClear");
+    REQUIRE(Reallocated.Index == 0u);
+    REQUIRE(Reallocated.Generation == 2u);
+    REQUIRE_FALSE(WorldA.IsAlive(FirstHandle));
+    REQUIRE(WorldA.IsAlive(Reallocated));
+
+    // 2. Vertical SetLookAt (+Y / -Y parallel to WorldUp) must produce finite unit quaternions.
+    auto& Trans = WorldA.AddOrReplace<plana::world::TransformComponent>(Reallocated);
+    Trans.Position = plana::core::WorldPos64{0.0, 0.0, 0.0};
+    Trans.SetLookAt(plana::core::WorldPos64{0.0, 10.0, 0.0});
+    REQUIRE(std::isfinite(Trans.Rotation.w));
+    REQUIRE(Trans.GetForward().y == Catch::Approx(1.0f).margin(1e-4f));
+    Trans.SetLookAt(plana::core::WorldPos64{0.0, -10.0, 0.0});
+    REQUIRE(std::isfinite(Trans.Rotation.w));
+    REQUIRE(Trans.GetForward().y == Catch::Approx(-1.0f).margin(1e-4f));
+
+    // 3. ApplyEntityComponentsJson & RemoveEntityComponentsByName must roll back atomically!
+    auto& Marker = WorldA.AddOrReplace<CustomQuestMarkerComponent>(Reallocated);
+    Marker.QuestStage = 3;
+    Marker.TriggerRadius = 12.5f;
+
+    std::string Err;
+    const nlohmann::json InvalidMultiCompPatch = {
+        {"QuestMarker", {{"quest_stage", 99}}},
+        {"NonExistentComponent", {{"foo", 1}}},
+    };
+    REQUIRE_FALSE(WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiCompPatch, Err));
+    REQUIRE(WorldA.TryGet<CustomQuestMarkerComponent>(Reallocated)->QuestStage == 3);
+
+    REQUIRE_FALSE(
+        WorldA.RemoveEntityComponentsByName(Reallocated, {"QuestMarker", "UnknownComp"}, Err));
+    REQUIRE(WorldA.Has<CustomQuestMarkerComponent>(Reallocated));
+
+    // 4. SceneSerializer supports custom registered components, rejects duplicate UUIDs, and
+    //    reverts deleted fields during HotReloadFromJson!
+    const nlohmann::json SavedScene = plana::world::SceneSerializer::SaveToJson(WorldA);
+    plana::world::World WorldB(0x999ULL);
+    WorldB.RegisterComponent<CustomQuestMarkerComponent>();
+    REQUIRE(plana::world::SceneSerializer::LoadFromJson(WorldB, SavedScene, Err));
+    const auto LoadedHero = WorldB.FindEntityByName("HeroAfterClear");
+    REQUIRE(LoadedHero.IsValid());
+    REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->TriggerRadius ==
+            Catch::Approx(12.5f));
+
+    // Hot-reload deleting 'trigger_radius' from disk JSON must revert it to default (5.0f) while
+    // preserving untouched live Position edits!
+    WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position =
+        plana::core::WorldPos64{42.0, 7.0, -3.0};
+    nlohmann::json EditedScene = SavedScene;
+    EditedScene["entities"][0]["components"]["QuestMarker"].erase("trigger_radius");
+    EditedScene["entities"][0]["components"]["QuestMarker"]["quest_stage"] = 7;
+    REQUIRE(
+        plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, Err, &SavedScene));
+    REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->QuestStage == 7);
+    REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->TriggerRadius ==
+            Catch::Approx(5.0f));
+    REQUIRE(WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position.X ==
+            Catch::Approx(42.0));
+
+    // Duplicate explicit UUIDs in a scene file must be rejected cleanly without wiping WorldB.
+    nlohmann::json DupUuidScene = SavedScene;
+    DupUuidScene["entities"].push_back(SavedScene["entities"][0]);
+    REQUIRE_FALSE(plana::world::SceneSerializer::LoadFromJson(WorldB, DupUuidScene, Err));
+    REQUIRE(WorldB.GetAliveEntityCount() == 1);
 }

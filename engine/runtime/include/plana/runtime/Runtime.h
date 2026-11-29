@@ -6,8 +6,10 @@
 #include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
+#include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Memory.h"
 #include "plana/core/Timer.h"
@@ -27,8 +29,6 @@ enum class RuntimeMode : u8 {
 };
 
 enum class GraphicsMode : u8 {
-    // Headless: simulation-only unless explicitly Enabled.
-    // Window: enables Vulkan 1.3 + Swapchain automatically when a capable GPU/ICD is present.
     Auto = 0,
     Enabled = 1,
     Disabled = 2,
@@ -75,9 +75,9 @@ struct RuntimeConfig {
     u64 MaxFrames = 0;
     bool DeterministicClock = true;
 
-    // M2: VFS, Declarative Scene, Live Tuning, and Agent IPC injection (no singletons/hardcoded
-    // ports).
+    // M2/M3: VFS, Async Asset Manifest, Declarative Scene, Live Tuning, and Agent IPC injection.
     std::string ContentRootDir;
+    std::string AssetManifestPath = "cooked/asset_manifest.json";
     std::string InitialScenePath;
     std::string TuningConfigPath;
     bool EnableHotReload = true;
@@ -123,11 +123,26 @@ public:
     [[nodiscard]] bool IsInitialized() const noexcept { return Initialized; }
     [[nodiscard]] bool IsGraphicsActive() const noexcept;
 
-    void RegisterStageCallback(FrameStage Stage, StageCallback Callback);
-    void RegisterFrameBoundaryHook(FrameBoundaryHook Hook);
+    u64 RegisterStageCallback(FrameStage Stage, StageCallback Callback);
+    void UnregisterStageCallback(FrameStage Stage, u64 CallbackId);
+    u64 RegisterFrameBoundaryHook(FrameBoundaryHook Hook);
+    void UnregisterFrameBoundaryHook(u64 HookId);
 
     void SetSceneMode(render::DemoSceneKind Kind) noexcept;
     [[nodiscard]] render::DemoSceneKind GetSceneMode() const noexcept { return Config.DemoScene; }
+
+    void SetFreeCameraEnabled(bool Enabled) noexcept { FreeCameraEnabled = Enabled; }
+    [[nodiscard]] bool IsFreeCameraEnabled() const noexcept { return FreeCameraEnabled; }
+
+    void SetSimulationInputSuppressed(bool Suppressed) noexcept {
+        SimulationInputSuppressed = Suppressed;
+    }
+    [[nodiscard]] bool IsSimulationInputSuppressed() const noexcept {
+        return SimulationInputSuppressed;
+    }
+
+    void SetSimulationPaused(bool Paused) noexcept { SimulationPaused = Paused; }
+    [[nodiscard]] bool IsSimulationPaused() const noexcept { return SimulationPaused; }
 
     // Declarative .scene.json and Live Tuning management (auto-registers files for hot-reload).
     bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
@@ -139,10 +154,12 @@ public:
     u32 PollHotReload();
 
     // Extracts an immutable RenderScene snapshot from ActiveWorld (WorldPos64 -> Camera-Relative).
-    [[nodiscard]] render::RenderScene BuildWorldRenderScene(bool AgeDebugPrimitives);
+    [[nodiscard]] render::RenderScene BuildWorldRenderScene(bool AgeDebugPrimitives,
+                                                            bool WaitForAssets = false);
 
     // Synchronizes ActiveWorld to Renderer and captures an RGBA8 offscreen image on demand.
-    [[nodiscard]] bool RenderAndCaptureOffscreen(render::ImageRgba8& OutImage);
+    [[nodiscard]] bool RenderAndCaptureOffscreen(render::ImageRgba8& OutImage,
+                                                 bool WaitForAssets = true);
 
     // Executes a single frame (returns false if uninitialized or quit was requested).
     bool StepFrame();
@@ -164,6 +181,9 @@ public:
 
     [[nodiscard]] platform::FileWatcher& GetFileWatcher() noexcept { return Watcher; }
     [[nodiscard]] const platform::FileWatcher& GetFileWatcher() const noexcept { return Watcher; }
+
+    [[nodiscard]] asset::AssetManager& GetAssetManager() noexcept { return Assets; }
+    [[nodiscard]] const asset::AssetManager& GetAssetManager() const noexcept { return Assets; }
 
     [[nodiscard]] world::World& GetWorld() noexcept { return ActiveWorld; }
     [[nodiscard]] const world::World& GetWorld() const noexcept { return ActiveWorld; }
@@ -194,10 +214,12 @@ private:
     platform::Platform PlatformLayer;
     platform::VirtualFileSystem Vfs;
     platform::FileWatcher Watcher;
+    asset::AssetManager Assets;
     world::World ActiveWorld;
     world::TuningStore Tuning;
     std::string WatchedSceneLogicalPath;
     std::string WatchedTuningLogicalPath;
+    std::string WatchedManifestLogicalPath;
     std::string LastLoadedSceneText;
 
     std::unique_ptr<render::Renderer> RendererLayer;
@@ -206,11 +228,37 @@ private:
     core::Timer WallTimer;
     core::Timer FrameTimer;
     core::Timer HotReloadPollTimer;
-    core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
-    bool RightMouseLooking = false;
+    struct StageCallbackEntry {
+        u64 Id = 0;
+        StageCallback Callback;
+    };
 
-    std::array<std::vector<StageCallback>, static_cast<usize>(FrameStage::Count)> StageCallbacks{};
-    std::vector<FrameBoundaryHook> BoundaryHooks;
+    struct BoundaryHookEntry {
+        u64 Id = 0;
+        FrameBoundaryHook Hook;
+    };
+
+    struct CachedObjectTransform {
+        core::WorldPos64 Position{0.0, 0.0, 0.0};
+        core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+        core::Vec3 Scale{1.0f, 1.0f, 1.0f};
+    };
+
+    core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
+    u64 LatchedPressedMask = 0;
+    u64 LatchedReleasedMask = 0;
+    f32 LatchedScrollDelta = 0.0f;
+    bool RightMouseLooking = false;
+    bool FreeCameraEnabled = true;
+    bool SimulationInputSuppressed = false;
+    bool SimulationPaused = false;
+    bool InRenderSync = false;
+
+    std::unordered_map<u64, CachedObjectTransform> PrevObjectTransforms;
+    std::array<std::vector<StageCallbackEntry>, static_cast<usize>(FrameStage::Count)>
+        StageCallbacks{};
+    std::vector<BoundaryHookEntry> BoundaryHooks;
+    u64 NextCallbackId = 1;
     bool InBoundaryHook = false;
     bool Initialized = false;
 };

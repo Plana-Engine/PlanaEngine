@@ -7,7 +7,13 @@
 #include "plana/core/Types.h"
 #include "plana/render/CameraView.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/render/GpuAssetCache.h"
+#include "plana/render/OverlayTypes.h"
 #include "plana/render/RenderGraph.h"
+
+namespace plana::asset {
+class AssetManager;
+}
 
 namespace plana::platform {
 class Platform;
@@ -28,8 +34,13 @@ enum class DemoSceneKind : u8 {
 
 struct RenderFrameStats {
     u32 DrawCalls = 0;
+    u32 InstancesSubmitted = 0;
+    u32 IndirectDrawMaxCount = 0;
+    u32 ShadowCascadesRendered = 0;
     u32 TrianglesSubmitted = 0;
     u32 DebugLinesSubmitted = 0;
+    u32 OverlayDrawCalls = 0;
+    usize UploadedAssetBytes = 0;
     f64 GpuFrameTimeMs = 0.0;
 };
 
@@ -43,6 +54,7 @@ struct RendererConfig {
     DemoSceneKind DemoScene = DemoSceneKind::RotatingCube;
     std::string ShaderSearchDir;
     platform::Platform* TargetPlatform = nullptr;
+    asset::AssetManager* Assets = nullptr;
 };
 
 class Renderer {
@@ -58,14 +70,38 @@ public:
 
     [[nodiscard]] bool IsInitialized() const noexcept;
 
+    void SetAssetManager(asset::AssetManager* InAssetManager) noexcept;
+    [[nodiscard]] asset::AssetManager* GetAssetManager() const noexcept;
+
+    [[nodiscard]] GpuAssetCache& GetGpuAssetCache() noexcept;
+    [[nodiscard]] const GpuAssetCache& GetGpuAssetCache() const noexcept;
+
     void SetDemoScene(DemoSceneKind Kind) noexcept;
     [[nodiscard]] DemoSceneKind GetDemoScene() const noexcept;
 
     // Builds deterministic RenderScene snapshot during FrameStage::RenderSync.
     void SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSeconds);
     void SetRenderScene(RenderScene Scene);
+    [[nodiscard]] const RenderScene& GetActiveScene() const noexcept;
 
-    // Executes Render Graph v1 and submits Vulkan 1.3 commands (plus Swapchain blit/present or
+    // Submits an optional 2D UI/ImGui overlay draw list for the upcoming frame.
+    void SetOverlayDrawList(OverlayDrawList DrawList);
+
+    // Enables docked editor composition: 3D scene renders into an offscreen Bindless viewport
+    // texture (GetViewportBindlessTextureIndex) while OverlayDrawList renders the full editor UI.
+    void SetEditorCompositionMode(bool Enabled) noexcept;
+    [[nodiscard]] bool IsEditorCompositionMode() const noexcept;
+    void SetViewportSize(u32 Width, u32 Height) noexcept;
+    [[nodiscard]] u32 GetViewportWidth() const noexcept;
+    [[nodiscard]] u32 GetViewportHeight() const noexcept;
+    [[nodiscard]] u32 GetViewportBindlessTextureIndex() const noexcept;
+
+    // Highlights the entity matching EntityId (EntityId::Pack64(), 0 = none) with a silhouette
+    // outline in the 3D viewport.
+    void SetSelectedEntityId(u64 EntityId) noexcept;
+    [[nodiscard]] u64 GetSelectedEntityId() const noexcept;
+
+    // Executes Render Graph v2 and submits Vulkan 1.3 commands (plus Swapchain blit/present or
     // offscreen readback when requested).
     bool RenderFrame(bool CaptureFrame = false);
 

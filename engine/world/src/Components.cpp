@@ -68,6 +68,68 @@ const core::TypeDescriptor& ProceduralMeshComponent::DescribeType() {
     return Desc;
 }
 
+const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
+    static const std::array<core::EnumEntry, 4> ShadingOptions = {{
+        {.Name = "FromMaterial", .Value = static_cast<i64>(ShadingModelOverride::FromMaterial)},
+        {.Name = "LitPbr", .Value = static_cast<i64>(ShadingModelOverride::LitPbr)},
+        {.Name = "Unlit", .Value = static_cast<i64>(ShadingModelOverride::Unlit)},
+        {.Name = "Toon", .Value = static_cast<i64>(ShadingModelOverride::Toon)},
+    }};
+
+    static const core::TypeDescriptor Desc =
+        core::TypeBuilder<StaticMeshComponent>("StaticMesh",
+                                               "Cooked static mesh or glTF model prefab renderer")
+            .Field("mesh_asset_path", "MeshAssetPath", &StaticMeshComponent::MeshAssetPath,
+                   core::FieldFlags::Default | core::FieldFlags::Replicated,
+                   "Logical cooked mesh/model key or .passet path")
+            .Field("material_override_path", "MaterialOverridePath",
+                   &StaticMeshComponent::MaterialOverridePath, core::FieldFlags::Default,
+                   "Optional cooked material key or .passet override")
+            .Field("tint_color", "TintColor", &StaticMeshComponent::TintColor,
+                   core::FieldFlags::Default, "Linear RGBA albedo tint [r, g, b, a]")
+            .Field("uv_scale", "UvScale", &StaticMeshComponent::UvScale, core::FieldFlags::Default,
+                   "Texture UV tiling factor [u, v]")
+            .EnumField(
+                "shading_override", "ShadingOverride", &StaticMeshComponent::ShadingOverride,
+                ShadingOptions, core::FieldFlags::Default,
+                "Debug/preview shading override; keep FromMaterial for unified scene materials")
+            .Field("cast_shadows", "CastShadows", &StaticMeshComponent::CastShadows,
+                   core::FieldFlags::Default, "Include mesh in Cascaded Shadow Map depth passes")
+            .Field("visible", "Visible", &StaticMeshComponent::Visible,
+                   core::FieldFlags::Default | core::FieldFlags::Replicated,
+                   "Whether this mesh is extracted into RenderScene")
+            .Build();
+    return Desc;
+}
+
+const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
+    static const core::TypeDescriptor Desc =
+        core::TypeBuilder<EnvironmentComponent>(
+            "Environment", "Split-Sum IBL sky environment and Cascaded Shadow Map settings")
+            .Field("sky_zenith_color", "SkyZenithColor", &EnvironmentComponent::SkyZenithColor,
+                   core::FieldFlags::Default, "Linear HDR sky zenith color [r, g, b]")
+            .Field("sky_horizon_color", "SkyHorizonColor", &EnvironmentComponent::SkyHorizonColor,
+                   core::FieldFlags::Default, "Linear HDR sky horizon color [r, g, b]")
+            .Field("ground_color", "GroundColor", &EnvironmentComponent::GroundColor,
+                   core::FieldFlags::Default, "Lower hemisphere bounce albedo [r, g, b]")
+            .Field("ibl_intensity", "IblIntensity", &EnvironmentComponent::IblIntensity,
+                   core::FieldFlags::Default, "Split-Sum IBL ambient lighting multiplier")
+            .Field("shadow_max_distance", "ShadowMaxDistance",
+                   &EnvironmentComponent::ShadowMaxDistance, core::FieldFlags::Default,
+                   "Maximum view distance covered by CSM cascades in meters")
+            .Field("shadow_normal_bias", "ShadowNormalBias",
+                   &EnvironmentComponent::ShadowNormalBias, core::FieldFlags::Default,
+                   "World-space surface normal shadow bias in meters")
+            .Field("shadow_cascade_count", "ShadowCascadeCount",
+                   &EnvironmentComponent::ShadowCascadeCount, core::FieldFlags::Default,
+                   "Active CSM cascade count (1..4)")
+            .Field("shadow_map_resolution", "ShadowMapResolution",
+                   &EnvironmentComponent::ShadowMapResolution, core::FieldFlags::Default,
+                   "Per-cascade shadow map resolution in pixels")
+            .Build();
+    return Desc;
+}
+
 const core::TypeDescriptor& CameraComponent::DescribeType() {
     static const core::TypeDescriptor Desc =
         core::TypeBuilder<CameraComponent>("Camera", "Perspective camera lens parameters")

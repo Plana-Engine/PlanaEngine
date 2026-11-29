@@ -58,7 +58,9 @@ public:
         return Initialized.load(std::memory_order_acquire);
     }
 
-    [[nodiscard]] u32 GetWorkerCount() const noexcept { return WorkerCount; }
+    [[nodiscard]] u32 GetWorkerCount() const noexcept {
+        return WorkerCount.load(std::memory_order_acquire);
+    }
 
     JobHandle Dispatch(std::function<void()> Job);
     JobHandle DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex)> JobFn);
@@ -109,9 +111,11 @@ private:
     std::vector<std::thread> Workers;
 
     mutable std::mutex WakeMutex;
-    std::condition_variable WakeCv;
+    std::condition_variable WorkerWakeCv;
+    std::condition_variable CompletionCv;
 
     std::atomic<bool> Initialized{false};
+    std::atomic<bool> AcceptingJobs{false};
     std::atomic<bool> Stopping{false};
     std::atomic<u32> NextSubmitQueue{0};
     std::atomic<u64> QueuedJobs{0};
@@ -120,7 +124,7 @@ private:
     std::atomic<u64> TotalCompleted{0};
     std::atomic<u64> TotalStolen{0};
 
-    u32 WorkerCount = 0;
+    std::atomic<u32> WorkerCount{0};
 };
 
 }  // namespace plana::core

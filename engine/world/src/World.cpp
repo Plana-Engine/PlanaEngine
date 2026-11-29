@@ -11,6 +11,8 @@ World::World(u64 InDeterministicSeed) : DeterministicSeed(InDeterministicSeed) {
     RegisterComponent<NameComponent>();
     RegisterComponent<TransformComponent>();
     RegisterComponent<ProceduralMeshComponent>();
+    RegisterComponent<StaticMeshComponent>();
+    RegisterComponent<EnvironmentComponent>();
     RegisterComponent<CameraComponent>();
     RegisterComponent<DirectionalLightComponent>();
     RegisterComponent<KinematicMotionComponent>();
@@ -119,8 +121,22 @@ void World::Clear() {
         Pool->Clear();
     }
 
-    Slots.clear();
+    // Preserve slot generations across Clear() so stale EntityId handles never alias new entities.
     FreeIndices.clear();
+    FreeIndices.reserve(Slots.size());
+    for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
+        EntitySlot& Slot = Slots[Index];
+        if (Slot.Alive) {
+            Slot.Alive = false;
+            Slot.Id = core::Uuid{};
+            ++Slot.Generation;
+            if (Slot.Generation == 0) {
+                Slot.Generation = 1;
+            }
+        }
+        FreeIndices.push_back(Index);
+    }
+
     UuidToEntity.clear();
     PendingDestroys.clear();
     DebugDraws.Clear();
@@ -195,17 +211,17 @@ void World::QueueDestroyEntity(EntityId Entity) {
 }
 
 void World::FlushCommands() {
-    if (PendingDestroys.empty()) {
-        return;
-    }
+    while (!PendingDestroys.empty()) {
+        std::vector<EntityId> Batch;
+        Batch.swap(PendingDestroys);
 
-    std::ranges::sort(PendingDestroys);
-    const auto UniqueSubrange = std::ranges::unique(PendingDestroys);
-    PendingDestroys.erase(UniqueSubrange.begin(), UniqueSubrange.end());
-    for (const EntityId Entity : PendingDestroys) {
-        (void)DestroyEntity(Entity);
+        std::ranges::sort(Batch);
+        const auto UniqueSubrange = std::ranges::unique(Batch);
+        Batch.erase(UniqueSubrange.begin(), UniqueSubrange.end());
+        for (const EntityId Entity : Batch) {
+            (void)DestroyEntity(Entity);
+        }
     }
-    PendingDestroys.clear();
 }
 
 void World::AddOnEntityCreated(EntityLifecycleCallback Callback) {
@@ -250,6 +266,25 @@ std::vector<const core::TypeDescriptor*> World::GetRegisteredComponents() const 
     return Result;
 }
 
+void World::CloneRegisteredComponentsTo(World& Target) const {
+    if (&Target == this) {
+        return;
+    }
+    for (const auto& Pool : Pools) {
+        const std::string& Name = Pool->GetTypeDescriptor().Name;
+        if (Target.FindPoolByName(Name) != nullptr) {
+            continue;
+        }
+        std::unique_ptr<IComponentPool> Cloned = Pool->CloneEmpty();
+        if (!Cloned) {
+            continue;
+        }
+        const usize PoolIdx = Target.Pools.size();
+        Target.Pools.push_back(std::move(Cloned));
+        Target.PoolsByName.emplace(Name, PoolIdx);
+    }
+}
+
 nlohmann::json World::SerializeEntity(EntityId Entity) const {
     if (!IsAlive(Entity)) {
         return nlohmann::json{};
@@ -286,9 +321,9 @@ nlohmann::json World::SerializeEntity(EntityId Entity) const {
     };
 }
 
-bool World::ApplyEntityComponentsJson(EntityId Entity, const nlohmann::json& ComponentsJson,
-                                      std::string& OutError) {
-    if (!IsAlive(Entity)) {
+bool World::ValidateEntityComponentsJson(EntityId Entity, const nlohmann::json& ComponentsJson,
+                                         std::string& OutError) const {
+    if (Entity.IsValid() && !IsAlive(Entity)) {
         OutError = "target entity is not alive";
         return false;
     }
@@ -298,12 +333,33 @@ bool World::ApplyEntityComponentsJson(EntityId Entity, const nlohmann::json& Com
     }
 
     for (const auto& [CompName, CompPayload] : ComponentsJson.items()) {
-        IComponentPool* Pool = FindPoolByName(CompName);
+        const IComponentPool* Pool = FindPoolByName(CompName);
         if (Pool == nullptr) {
             OutError = std::format("unknown component type '{}'", CompName);
             return false;
         }
-        if (!Pool->PatchOrEmplaceJson(Entity, CompPayload, OutError)) {
+        if (!Pool->ValidatePatchJson(Entity, CompPayload, OutError)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool World::ApplyEntityComponentsJson(EntityId Entity, const nlohmann::json& ComponentsJson,
+                                      std::string& OutError) {
+    if (!IsAlive(Entity)) {
+        OutError = "target entity is not alive";
+        return false;
+    }
+    // Phase 1: Validate every component payload before mutating Entity (transactional commit).
+    if (!ValidateEntityComponentsJson(Entity, ComponentsJson, OutError)) {
+        return false;
+    }
+
+    // Phase 2: Commit validated components.
+    for (const auto& [CompName, CompPayload] : ComponentsJson.items()) {
+        IComponentPool* Pool = FindPoolByName(CompName);
+        if (Pool == nullptr || !Pool->PatchOrEmplaceJson(Entity, CompPayload, OutError)) {
             return false;
         }
     }
@@ -318,12 +374,18 @@ bool World::RemoveEntityComponentsByName(EntityId Entity,
         return false;
     }
 
+    std::vector<IComponentPool*> ResolvedPools;
+    ResolvedPools.reserve(ComponentNames.size());
     for (const std::string& CompName : ComponentNames) {
         IComponentPool* Pool = FindPoolByName(CompName);
         if (Pool == nullptr) {
             OutError = std::format("unknown component type '{}'", CompName);
             return false;
         }
+        ResolvedPools.push_back(Pool);
+    }
+
+    for (IComponentPool* Pool : ResolvedPools) {
         (void)Pool->Remove(Entity);
     }
     return true;
@@ -373,28 +435,41 @@ void World::SyncTransforms() {
         return;
     }
 
-    // Resolve parent-child chains up to max depth 8 deterministically in ascending EntityId order.
+    // Resolve parent-child chains up to max depth 8 deterministically, evaluating each parent once
+    // before its children and guarding against cycles.
     const std::vector<EntityId> Ordered = GetAliveEntitiesSorted();
-    for (u32 Pass = 0; Pass < 2; ++Pass) {
-        for (const EntityId Entity : Ordered) {
-            TransformComponent* Child = TransPool->TryGet(Entity);
-            if (Child == nullptr || !Child->ParentUuid.IsValid()) {
-                continue;
-            }
-            const EntityId ParentEntity = FindEntityByUuid(Child->ParentUuid);
-            if (!ParentEntity.IsValid() || ParentEntity == Entity) {
-                continue;
-            }
-            const TransformComponent* Parent = TransPool->TryGet(ParentEntity);
-            if (Parent == nullptr) {
-                continue;
-            }
+    std::vector<u8> VisitState(Slots.size(), 0u);  // 0 = unvisited, 1 = visiting, 2 = resolved
 
-            const core::Vec3 ScaledOffset = Parent->Scale * Child->LocalOffset;
-            const core::Vec3 RotatedOffset = Parent->Rotation * ScaledOffset;
-            Child->Position = Parent->Position.Translated(RotatedOffset);
-            Child->Rotation = glm::normalize(Parent->Rotation * Child->LocalRotation);
+    const auto ResolveEntity = [&](auto& Self, EntityId Entity, u32 Depth) -> void {
+        if (!Entity.IsValid() || Entity.Index >= Slots.size() || Depth > 8u) {
+            return;
         }
+        if (VisitState[Entity.Index] != 0u) {
+            return;
+        }
+        VisitState[Entity.Index] = 1u;
+
+        TransformComponent* Child = TransPool->TryGet(Entity);
+        if (Child != nullptr && Child->ParentUuid.IsValid()) {
+            const EntityId ParentEntity = FindEntityByUuid(Child->ParentUuid);
+            if (ParentEntity.IsValid() && ParentEntity != Entity &&
+                ParentEntity.Index < Slots.size() && VisitState[ParentEntity.Index] != 1u) {
+                Self(Self, ParentEntity, Depth + 1u);
+                if (const TransformComponent* Parent = TransPool->TryGet(ParentEntity);
+                    Parent != nullptr) {
+                    const core::Vec3 ScaledOffset = Parent->Scale * Child->LocalOffset;
+                    const core::Vec3 RotatedOffset = Parent->Rotation * ScaledOffset;
+                    Child->Position = Parent->Position.Translated(RotatedOffset);
+                    Child->Rotation = glm::normalize(Parent->Rotation * Child->LocalRotation);
+                }
+            }
+        }
+
+        VisitState[Entity.Index] = 2u;
+    };
+
+    for (const EntityId Entity : Ordered) {
+        ResolveEntity(ResolveEntity, Entity, 0u);
     }
 }
 

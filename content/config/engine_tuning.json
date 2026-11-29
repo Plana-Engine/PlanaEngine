@@ -2,11 +2,19 @@
   "schema_version": 1,
   "engine": {
     "ambient_intensity": 1.0,
+    "anti_aliasing": "Fxaa",
+    "auto_exposure_enabled": true,
     "camera_look_sensitivity": 0.0025,
     "camera_move_speed": 8.0,
     "camera_sprint_multiplier": 2.5,
     "draw_world_origin_axes": false,
-    "simulation_speed_scale": 1.0
+    "enable_pbr_pipeline": false,
+    "exposure_adaptation_speed": 3.0,
+    "gpu_culling_enabled": true,
+    "manual_exposure_ev": 0.0,
+    "render_debug_view": "Lit",
+    "simulation_speed_scale": 1.0,
+    "tone_mapper": "Aces"
   },
   "custom": {
     "sandbox_spin_multiplier": 1.0

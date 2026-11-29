@@ -3,6 +3,7 @@ add_library(plana_core STATIC
     src/JobSystem.cpp
     src/Log.cpp
     src/Memory.cpp
+    src/Profiler.cpp
     src/Reflection.cpp
     src/Timer.cpp
     src/Uuid.cpp
@@ -20,3 +21,10 @@ target_link_libraries(plana_core
         glm::glm
         nlohmann_json::nlohmann_json
 )
+
+if(PLANA_ENABLE_TRACY)
+    target_link_libraries(plana_core
+        PRIVATE
+            Tracy::TracyClient
+    )
+endif()

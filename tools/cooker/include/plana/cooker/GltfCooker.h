@@ -1,0 +1,87 @@
+#pragma once
+
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "plana/asset/AssetFormat.h"
+#include "plana/asset/AssetTypes.h"
+#include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
+
+namespace plana::cooker {
+
+struct RawSubmeshInput {
+    u32 FirstIndex = 0;
+    u32 IndexCount = 0;
+    u32 MaterialSlot = 0;
+};
+
+struct RawMeshCookInput {
+    std::vector<asset::PbrStaticVertex> Vertices;
+    std::vector<asset::ExtraMeshVertex> ExtraVertices;
+    u32 VertexFlags = asset::MeshVertexFlags::None;
+    std::vector<u32> Indices;
+    std::vector<RawSubmeshInput> Submeshes;
+    std::vector<std::string> MaterialSlotPaths;
+};
+
+struct MeshCookResult {
+    bool Success = false;
+    core::Uuid ContentHash{};
+    asset::MeshHeaderBinaryDesc Header{};
+    std::vector<asset::SubmeshBinaryDesc> Submeshes;
+    std::vector<u8> ContainerBytes;
+    std::string ErrorMessage;
+};
+
+struct MaterialCookResult {
+    bool Success = false;
+    core::Uuid ContentHash{};
+    std::vector<u8> ContainerBytes;
+    std::string ErrorMessage;
+};
+
+struct GltfCookOptions {
+    bool GenerateLods = true;
+    bool GenerateMipmaps = true;
+    bool ForceRecook = false;
+    std::string LogicalPrefix;
+};
+
+struct CookedArtifactRecord {
+    std::string LogicalKey;
+    std::string CookedRelativePath;
+    core::Uuid ContentHash{};
+    asset::AssetKind Kind = asset::AssetKind::Unknown;
+    bool SkippedUpToDate = false;
+};
+
+struct GltfCookSummary {
+    bool Success = false;
+    u32 MeshesCooked = 0;
+    u32 TexturesCooked = 0;
+    u32 MaterialsCooked = 0;
+    u32 SkippedUpToDateCount = 0;
+    std::vector<CookedArtifactRecord> Artifacts;
+    asset::CookedModelEntry ModelPrefab{};
+    std::string ManifestPath;
+    std::string ErrorMessage;
+};
+
+// Runs meshoptimizer vertex deduplication, cache/overdraw/fetch optimization, optional LOD1..LOD3
+// simplification, bounding sphere/AABB calculation, and serializes a Mesh .passet container.
+[[nodiscard]] MeshCookResult CookMeshData(const RawMeshCookInput& Input,
+                                          const core::Uuid& SourceHash, bool GenerateLods = true);
+
+[[nodiscard]] MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material,
+                                                  const core::Uuid& SourceHash);
+
+// Cooks a glTF 2.0 (.gltf or .glb) file into Content-Addressed .passet containers inside
+// OutputCookedDir and merges/writes deterministic asset_manifest.json.
+[[nodiscard]] GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
+                                           std::string_view OutputCookedPhysicalDir,
+                                           const GltfCookOptions& Options = {});
+
+}  // namespace plana::cooker

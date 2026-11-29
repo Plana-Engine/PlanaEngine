@@ -1,0 +1,360 @@
+#include <atomic>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <memory>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
+
+#include "plana/asset/AssetFormat.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/core/JobSystem.h"
+#include "plana/platform/FileSystem.h"
+
+#if defined(PLANA_HAS_COOKER)
+#include "plana/cooker/GltfCooker.h"
+#include "plana/cooker/TextureCooker.h"
+#endif
+
+namespace {
+
+std::filesystem::path GetContentDir() {
+#if defined(PLANA_TEST_CONTENT_DIR)
+    return {PLANA_TEST_CONTENT_DIR};
+#else
+    return std::filesystem::current_path() / "content";
+#endif
+}
+
+struct ScopedTempDir {
+    std::filesystem::path Path;
+
+    explicit ScopedTempDir(const std::string& Name)
+        : Path(std::filesystem::temp_directory_path() / Name) {
+        std::error_code Ec;
+        std::filesystem::remove_all(Path, Ec);
+        std::filesystem::create_directories(Path, Ec);
+    }
+
+    ~ScopedTempDir() {
+        try {
+            std::error_code Ec;
+            std::filesystem::remove_all(Path, Ec);
+        } catch (...) {
+            std::fputs("[WARN][Test] Failed to clean ScopedTempDir\n", stderr);
+        }
+    }
+};
+
+}  // namespace
+
+TEST_CASE("Asset binary format preserves M4/M6 extension headers and Content-Addressed round-trip",
+          "[asset][m3]") {
+    using namespace plana::asset;
+
+    STATIC_REQUIRE(sizeof(AssetContainerHeader) == 64);
+    STATIC_REQUIRE(sizeof(AssetChunkEntry) == 32);
+    STATIC_REQUIRE(sizeof(PbrStaticVertex) == 48);
+    STATIC_REQUIRE(sizeof(ExtraMeshVertex) == 16);
+    STATIC_REQUIRE(sizeof(SkeletonHeaderBinaryDesc) == 16);
+    STATIC_REQUIRE(sizeof(AudioHeaderBinaryDesc) == 32);
+    REQUIRE(static_cast<plana::u8>(CookedPixelFormat::BC7Unorm) >= 10u);
+
+    const std::vector<plana::u8> ChunkA = {10, 20, 30, 40, 50};
+    const std::vector<plana::u8> ChunkB = {99, 88, 77};
+    const plana::core::Uuid SourceHash = plana::core::Uuid::FromName("unit-test-source");
+
+    const std::array<AssetChunkWriteInput, 2> Inputs = {{
+        {.ChunkId = ChunkMeshHeader, .Flags = 1u, .Payload = ChunkA},
+        {.ChunkId = ChunkIndexU32, .Flags = 2u, .Payload = ChunkB},
+    }};
+
+    std::vector<plana::u8> Encoded;
+    plana::core::Uuid ContentHash{};
+    REQUIRE(SerializeAssetContainer(AssetKind::Mesh, SourceHash, Inputs, Encoded, &ContentHash));
+    REQUIRE(ContentHash.IsValid());
+    REQUIRE(Encoded.size() >= sizeof(AssetContainerHeader) + 2 * sizeof(AssetChunkEntry));
+
+    AssetContainerHeader DecodedHeader{};
+    std::vector<AssetChunkEntry> DecodedChunks;
+    REQUIRE(ParseAssetContainerDirectory(Encoded, DecodedHeader, DecodedChunks));
+    REQUIRE(DecodedHeader.Kind == AssetKind::Mesh);
+    REQUIRE(DecodedChunks.size() == 2);
+
+    const AssetChunkEntry* FoundA = FindChunkEntry(DecodedChunks, ChunkMeshHeader);
+    REQUIRE(FoundA != nullptr);
+    REQUIRE(FoundA->SizeBytes == ChunkA.size());
+    REQUIRE(Encoded[static_cast<plana::usize>(FoundA->OffsetBytes) + 2u] == 30u);
+}
+
+TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 assets cleanly",
+          "[asset][cooker][m3]") {
+    ScopedTempDir Temp("plana_m3_cooker_test");
+    const std::filesystem::path SourceGltf =
+        GetContentDir() / "models" / "pbr_test_kit" / "pbr_test_kit.gltf";
+    REQUIRE(std::filesystem::exists(SourceGltf));
+
+#if defined(PLANA_HAS_COOKER)
+    const std::filesystem::path CookedDir = Temp.Path / "cooked";
+    plana::cooker::GltfCookOptions Opts{};
+    Opts.GenerateLods = true;
+    Opts.GenerateMipmaps = true;
+    Opts.LogicalPrefix = "test_kit";
+
+    const plana::cooker::GltfCookSummary FirstCook =
+        plana::cooker::CookGltfFile(SourceGltf.string(), CookedDir.string(), Opts);
+    INFO("Cook error: " << FirstCook.ErrorMessage);
+    REQUIRE(FirstCook.Success);
+    REQUIRE(FirstCook.MeshesCooked == 2);
+    REQUIRE(FirstCook.MaterialsCooked == 2);
+    REQUIRE(FirstCook.TexturesCooked >= 3);
+
+    // Second incremental cook must skip up-to-date Content-Addressed artifacts!
+    const plana::cooker::GltfCookSummary SecondCook =
+        plana::cooker::CookGltfFile(SourceGltf.string(), CookedDir.string(), Opts);
+    REQUIRE(SecondCook.Success);
+    REQUIRE(SecondCook.SkippedUpToDateCount >= 5);
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsCfg{};
+    VfsCfg.CustomContentRoot = Temp.Path.string();
+    REQUIRE(Vfs.Initialize(VfsCfg));
+
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(4);
+
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+
+    const plana::asset::CookedModelEntry* Prefab = Assets.FindModelPrefab("test_kit");
+    REQUIRE(Prefab != nullptr);
+    REQUIRE(Prefab->Nodes.size() == 2);
+
+    // Verify ReadChunkAsync reads exact magic header bytes ("PAST") asynchronously
+    const std::string ResolvedMeshFile = Assets.ResolveCookedPath("test_kit/mesh_1");
+    REQUIRE(!ResolvedMeshFile.empty());
+
+    auto AsyncDone = std::make_shared<std::atomic<bool>>(false);
+    auto ReadMagic = std::make_shared<plana::u32>(0u);
+    const plana::core::JobHandle ChunkJob = Assets.ReadChunkAsync(
+        ResolvedMeshFile, 0, sizeof(plana::asset::AssetContainerHeader),
+        [AsyncDone, ReadMagic](plana::asset::ChunkReadResult&& Res) {
+            if (Res.Success && Res.Bytes.size() >= sizeof(plana::u32)) {
+                std::memcpy(ReadMagic.get(), Res.Bytes.data(), sizeof(plana::u32));
+            }
+            AsyncDone->store(true, std::memory_order_release);
+        });
+    Jobs.Wait(ChunkJob);
+    REQUIRE(AsyncDone->load(std::memory_order_acquire));
+    REQUIRE(*ReadMagic == plana::asset::AssetContainerMagic);
+
+    // Request mesh, material, and texture asynchronously and verify COLOR_0 + TEXCOORD_1 preserved
+    const auto MeshHandle = Assets.RequestMeshAsync("test_kit/mesh_1");
+    const auto MatHandle = Assets.RequestMaterialAsync("test_kit/mat_0");
+    const auto TexHandle = Assets.RequestTextureAsync("test_kit/tex_0_albedo");
+    REQUIRE(MeshHandle.IsValid());
+    REQUIRE(MatHandle.IsValid());
+    REQUIRE(TexHandle.IsValid());
+
+    Assets.WaitAllPending();
+    REQUIRE(Assets.GetMeshState(MeshHandle) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetMaterialState(MatHandle) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetTextureState(TexHandle) == plana::asset::AssetLoadState::Ready);
+
+    const auto LoadedMesh = Assets.GetMesh(MeshHandle);
+    REQUIRE(LoadedMesh != nullptr);
+    REQUIRE(!LoadedMesh->Vertices.empty());
+    REQUIRE(LoadedMesh->HasExtraAttributes());
+    REQUIRE((LoadedMesh->Header.VertexFlags & plana::asset::MeshVertexFlags::HasColor0) != 0u);
+    REQUIRE((LoadedMesh->Header.VertexFlags & plana::asset::MeshVertexFlags::HasTexCoord1) != 0u);
+    REQUIRE(LoadedMesh->Submeshes.front().LodCount >= 2u);
+
+    // Calling LoadMeshSync from inside a ReadChunkAsync completion callback must not self-deadlock
+    auto CallbackLoaded = std::make_shared<std::atomic<bool>>(false);
+    const plana::core::JobHandle NestedChunkJob = Assets.ReadChunkAsync(
+        ResolvedMeshFile, 0, sizeof(plana::asset::AssetContainerHeader),
+        [&Assets, CallbackLoaded](plana::asset::ChunkReadResult&& Res) {
+            if (Res.Success) {
+                const auto SyncHandle = Assets.LoadMeshSync("test_kit/mesh_0");
+                if (SyncHandle.IsValid() && Assets.GetMesh(SyncHandle) != nullptr) {
+                    CallbackLoaded->store(true, std::memory_order_release);
+                }
+                Assets.ReleaseMesh(SyncHandle);
+            }
+        });
+    Jobs.Wait(NestedChunkJob);
+    REQUIRE(CallbackLoaded->load(std::memory_order_acquire));
+
+    // Reference-counted release & eviction
+    Assets.ReleaseMesh(MeshHandle);
+    Assets.ReleaseMaterial(MatHandle);
+    Assets.ReleaseTexture(TexHandle);
+    REQUIRE(Assets.CollectUnreferenced() == 4u);
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+#endif
+}
+
+TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates alias requests",
+          "[asset][cooker][m3]") {
+    ScopedTempDir Temp("plana_m3_asset_hardening_test");
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsCfg{};
+    VfsCfg.CustomContentRoot = Temp.Path.generic_string();
+    REQUIRE(Vfs.Initialize(VfsCfg));
+
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(4);
+
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    // 1. Craft a malformed Texture .passet with MipLevel = 99 (>= 32 shift UB) -> must fail safely!
+    plana::asset::TextureHeaderBinaryDesc BadTexHdr{};
+    BadTexHdr.Width = 4;
+    BadTexHdr.Height = 4;
+    BadTexHdr.MipLevels = 2;
+    BadTexHdr.ArrayLayers = 1;
+    BadTexHdr.PixelFormat = plana::asset::CookedPixelFormat::RGBA8Unorm;
+
+    const std::array<plana::u8, 64> DummyPixels{};
+    const std::array<plana::asset::AssetChunkWriteInput, 2> BadTexChunks = {{
+        {
+            .ChunkId = plana::asset::ChunkTextureHeader,
+            .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&BadTexHdr),
+                                                  sizeof(BadTexHdr)),
+        },
+        {
+            .ChunkId = plana::asset::ChunkTextureMip,
+            .Param0 = 99u,  // Out-of-bounds mip level
+            .Param1 = 4u | (4u << 16u),
+            .Payload = DummyPixels,
+        },
+    }};
+    std::vector<plana::u8> BadTexBytes;
+    REQUIRE(plana::asset::SerializeAssetContainer(plana::asset::AssetKind::Texture,
+                                                  plana::core::Uuid::FromName("bad_tex"),
+                                                  BadTexChunks, BadTexBytes));
+    REQUIRE(Vfs.WriteBytesAtomic("cooked/bad_mip.passet", BadTexBytes));
+
+    const auto BadTexHandle = Assets.LoadTextureSync("cooked/bad_mip.passet");
+    REQUIRE(BadTexHandle.IsValid());
+    REQUIRE(Assets.GetTextureState(BadTexHandle) == plana::asset::AssetLoadState::Failed);
+    REQUIRE(Assets.GetTexture(BadTexHandle) == nullptr);
+    Assets.ReleaseTexture(BadTexHandle);
+
+    // 2. Craft a malformed Mesh .passet with out-of-range submesh index -> must fail safely!
+    plana::asset::MeshHeaderBinaryDesc BadMeshHdr{};
+    BadMeshHdr.TotalVertexCount = 3;
+    BadMeshHdr.TotalIndexCount = 3;
+    BadMeshHdr.SubmeshCount = 1;
+    std::array<plana::asset::PbrStaticVertex, 3> TriVerts{};
+    std::array<plana::u32, 3> BadIndices = {0u, 1u, 99u};  // Index 99 >= VertexCount(3)
+    plana::asset::SubmeshBinaryDesc BadSub{};
+    BadSub.BaseVertex = 0;
+    BadSub.VertexCount = 3;
+    BadSub.LodCount = 1;
+    BadSub.Lods[0] = {.FirstIndex = 0, .IndexCount = 3, .ScreenError = 0.0f};
+
+    const std::array<plana::asset::AssetChunkWriteInput, 4> BadMeshChunks = {{
+        {.ChunkId = plana::asset::ChunkMeshHeader,
+         .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&BadMeshHdr),
+                                               sizeof(BadMeshHdr))},
+        {.ChunkId = plana::asset::ChunkSubmeshTable,
+         .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&BadSub),
+                                               sizeof(BadSub))},
+        {.ChunkId = plana::asset::ChunkVertexBase,
+         .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(TriVerts.data()),
+                                               sizeof(TriVerts))},
+        {.ChunkId = plana::asset::ChunkIndexU32,
+         .Payload = std::span<const plana::u8>(
+             reinterpret_cast<const plana::u8*>(BadIndices.data()), sizeof(BadIndices))},
+    }};
+    std::vector<plana::u8> BadMeshBytes;
+    REQUIRE(plana::asset::SerializeAssetContainer(plana::asset::AssetKind::Mesh,
+                                                  plana::core::Uuid::FromName("bad_mesh"),
+                                                  BadMeshChunks, BadMeshBytes));
+    REQUIRE(Vfs.WriteBytesAtomic("cooked/bad_mesh.passet", BadMeshBytes));
+
+    const auto BadMeshHandle = Assets.LoadMeshSync("cooked/bad_mesh.passet");
+    REQUIRE(BadMeshHandle.IsValid());
+    REQUIRE(Assets.GetMeshState(BadMeshHandle) == plana::asset::AssetLoadState::Failed);
+    Assets.ReleaseMesh(BadMeshHandle);
+
+    // 2b. Craft a truncated/forged .passet claiming 16 GiB TotalFileBytes & chunk SizeBytes on a
+    //     tiny physical file -> must reject before allocating OutPayload (no OOM)!
+    std::vector<plana::u8> ForgedGiantBytes = BadMeshBytes;
+    plana::asset::AssetContainerHeader ForgedHdr{};
+    std::memcpy(&ForgedHdr, ForgedGiantBytes.data(), sizeof(ForgedHdr));
+    ForgedHdr.TotalFileBytes = 16ULL * 1024ULL * 1024ULL * 1024ULL;
+    std::memcpy(ForgedGiantBytes.data(), &ForgedHdr, sizeof(ForgedHdr));
+    plana::asset::AssetChunkEntry ForgedChunk{};
+    std::memcpy(&ForgedChunk, ForgedGiantBytes.data() + sizeof(ForgedHdr), sizeof(ForgedChunk));
+    ForgedChunk.SizeBytes = 8ULL * 1024ULL * 1024ULL * 1024ULL;
+    std::memcpy(ForgedGiantBytes.data() + sizeof(ForgedHdr), &ForgedChunk, sizeof(ForgedChunk));
+    REQUIRE(Vfs.WriteBytesAtomic("cooked/forged_giant.passet", ForgedGiantBytes));
+
+    const auto ForgedHandle = Assets.LoadMeshSync("cooked/forged_giant.passet");
+    REQUIRE(ForgedHandle.IsValid());
+    REQUIRE(Assets.GetMeshState(ForgedHandle) == plana::asset::AssetLoadState::Failed);
+    Assets.ReleaseMesh(ForgedHandle);
+
+#if defined(PLANA_HAS_COOKER)
+    // 3. Odd NPOT (5x3) mipmap cooking preserves bright right/bottom edge texels + deduplicates
+    //    concurrent alias & cooked-path loads into a single slot!
+    plana::cooker::DecodedImageRgba OddImg{};
+    OddImg.Width = 5;
+    OddImg.Height = 3;
+    OddImg.PixelsRgba8.assign(5ULL * 3ULL * 4ULL, 0u);
+    // Paint only the rightmost column (x == 4) white; old 2x2 floor box filter dropped x == 4!
+    for (plana::u32 Y = 0; Y < 3u; ++Y) {
+        const plana::usize Off = (static_cast<plana::usize>(Y) * 5u + 4u) * 4u;
+        OddImg.PixelsRgba8[Off + 0] = 255u;
+        OddImg.PixelsRgba8[Off + 1] = 255u;
+        OddImg.PixelsRgba8[Off + 2] = 255u;
+        OddImg.PixelsRgba8[Off + 3] = 255u;
+    }
+    const auto CookedOdd =
+        plana::cooker::CookDecodedTexture(OddImg, plana::cooker::TextureSemantic::LinearData,
+                                          plana::core::Uuid::FromName("odd_npot"), true);
+    REQUIRE(CookedOdd.Success);
+    const std::string CookedRel = "cooked/" + CookedOdd.ContentHash.ToString() + ".passet";
+    REQUIRE(Vfs.WriteBytesAtomic(CookedRel, CookedOdd.ContainerBytes));
+
+    const nlohmann::json Manifest = {
+        {"schema_version", 1},
+        {"assets",
+         {
+             {"textures/odd_alias",
+              {{"cooked_path", CookedRel},
+               {"content_hash", CookedOdd.ContentHash.ToString()},
+               {"kind", "Texture"}}},
+         }},
+    };
+    REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", Manifest.dump(2)));
+    REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
+
+    const auto H1 = Assets.RequestTextureAsync("textures/odd_alias");
+    const auto H2 = Assets.RequestTextureAsync(CookedOdd.ContentHash.ToString());
+    REQUIRE(H1 == H2);
+    REQUIRE(Assets.GetTextureRefCount(H1) == 2u);
+    Assets.WaitAllPending();
+
+    const auto LoadedOdd = Assets.GetTexture(H1);
+    REQUIRE(LoadedOdd != nullptr);
+    REQUIRE(LoadedOdd->Mips.size() >= 3u);
+    // Final 1x1 mip must retain non-zero contribution from the x == 4 edge column!
+    REQUIRE(LoadedOdd->Mips.back().Pixels[0] > 30u);
+
+    Assets.ReleaseTexture(H1);
+    Assets.ReleaseTexture(H2);
+#endif
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+}

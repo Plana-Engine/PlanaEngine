@@ -124,3 +124,32 @@ TEST_CASE("JobSystem multithreaded work-stealing and nested contention stress te
     REQUIRE(Snapshot["total_dispatched"].get<plana::u64>() ==
             Snapshot["total_completed"].get<plana::u64>());
 }
+
+TEST_CASE("JobSystem concurrent Waiters and single-shot Dispatch never lose worker wakeups",
+          "[core][jobs][stress]") {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(4);
+
+    std::atomic<plana::u32> CompletedSingleShots{0};
+    constexpr plana::u32 Rounds = 150;
+
+    for (plana::u32 Round = 0; Round < Rounds; ++Round) {
+        std::atomic<bool> ReleaseBlocker{false};
+        auto BlockingJob = Jobs.Dispatch([&]() {
+            while (!ReleaseBlocker.load(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
+        });
+
+        std::thread ExternalWaiter([&]() { Jobs.Wait(BlockingJob); });
+
+        auto TailJob =
+            Jobs.Dispatch([&]() { CompletedSingleShots.fetch_add(1u, std::memory_order_acq_rel); });
+        ReleaseBlocker.store(true, std::memory_order_release);
+
+        ExternalWaiter.join();
+        Jobs.Wait(TailJob);
+    }
+
+    REQUIRE(CompletedSingleShots.load(std::memory_order_acquire) == Rounds);
+}

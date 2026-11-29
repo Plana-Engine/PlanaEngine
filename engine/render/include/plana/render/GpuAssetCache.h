@@ -1,0 +1,110 @@
+#pragma once
+
+#include <memory>
+#include <nlohmann/json_fwd.hpp>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "plana/asset/AssetManager.h"
+#include "plana/core/Math.h"
+#include "plana/core/Types.h"
+#include "plana/render/CameraView.h"
+#include "plana/rhi/Device.h"
+
+namespace plana::render {
+
+// Matches GpuMaterialData in engine/render/shaders/PbrCommon.slang (80 bytes = 5 * 16B).
+struct GpuMaterialData {
+    core::Vec4 BaseColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec4 EmissiveAndNormalScale{0.0f, 0.0f, 0.0f, 1.0f};
+    core::Vec4 PbrFactors{0.0f, 0.85f, 1.0f, 0.5f};
+    u32 AlbedoBindlessIndex = 0;
+    u32 NormalBindlessIndex = 0;
+    u32 OrmBindlessIndex = 0;
+    u32 EmissiveBindlessIndex = 0;
+    u32 CustomBindlessIndex = 0;
+    u32 ShadingModel = 0;
+    u32 MaterialFlags = 0;
+    f32 CustomParam0 = 0.0f;
+
+    constexpr bool operator==(const GpuMaterialData&) const noexcept = default;
+};
+static_assert(sizeof(GpuMaterialData) == 80, "GpuMaterialData must be 80 bytes");
+
+struct GpuSubmeshDrawSlice {
+    u32 FirstIndex = 0;
+    u32 IndexCount = 0;
+    i32 BaseVertex = 0;
+    u32 ExtraVertexBase = 0;
+    u32 MaterialIndex = 0;
+    u32 VertexFlags = 0;
+    bool DoubleSided = false;
+    core::Vec3 LocalSphereCenter{0.0f, 0.0f, 0.0f};
+    f32 LocalSphereRadius = 1.0f;
+};
+
+// GPU-side cache consuming CPU-loaded assets from plana::asset::AssetManager.
+// Owns the Unified Geometry Arena (Vertex + ExtraAttribute + Index buffers) for single-call
+// GPU-Driven DrawIndexedIndirectCount, Bindless Texture & Material tables, budgeted per-frame
+// async uploads, and RHI Deferred Deletion retirement on asset eviction.
+class GpuAssetCache {
+public:
+    GpuAssetCache();
+    ~GpuAssetCache();
+
+    GpuAssetCache(const GpuAssetCache&) = delete;
+    GpuAssetCache& operator=(const GpuAssetCache&) = delete;
+
+    bool Initialize(rhi::Device& InDevice, rhi::SamplerHandle MaterialSampler,
+                    usize MaxUploadBytesPerFrame = 16ULL * 1024ULL * 1024ULL);
+    void Shutdown();
+
+    [[nodiscard]] bool IsInitialized() const noexcept;
+
+    void BeginFrameUploads();
+    void SetUploadBudgetBytes(usize BytesPerFrame) noexcept;
+
+    // Resolves procedural shape slice in the unified geometry arena.
+    [[nodiscard]] GpuSubmeshDrawSlice GetProceduralSlice(RenderMeshKind Kind,
+                                                         bool UseCheckerboard) const noexcept;
+    [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath,
+                                      bool WaitIfLoading);
+    [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;
+
+    // Requests/uploads cooked mesh + referenced materials/textures from AssetManager.
+    // Returns true and populates OutSlices once geometry is resident in VRAM (returns false while
+    // still streaming asynchronously unless WaitIfLoading == true).
+    bool ResolveCookedMesh(asset::AssetManager& Assets, std::string_view MeshLogicalPath,
+                           std::string_view MaterialOverridePath, bool WaitIfLoading,
+                           std::vector<GpuSubmeshDrawSlice>& OutSlices);
+
+    // Flushes dirty GPU material table entries before rendering.
+    void SyncMaterialBuffer();
+
+    // Retires GPU textures, Bindless slots, and geometry ranges whose CPU AssetManager handles
+    // were unloaded.
+    u32 EvictUnreferenced(const asset::AssetManager& Assets);
+
+    [[nodiscard]] rhi::BufferHandle GetVertexBuffer() const noexcept;
+    [[nodiscard]] rhi::BufferHandle GetIndexBuffer() const noexcept;
+    [[nodiscard]] rhi::BufferHandle GetExtraVertexBuffer() const noexcept;
+    [[nodiscard]] rhi::BufferHandle GetMaterialBuffer() const noexcept;
+
+    [[nodiscard]] u32 GetExtraVertexBindlessIndex() const noexcept;
+    [[nodiscard]] u32 GetMaterialBindlessIndex() const noexcept;
+    [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
+    [[nodiscard]] u32 GetDefaultFlatNormalBindlessIndex() const noexcept;
+    [[nodiscard]] u32 GetDefaultOrmBindlessIndex() const noexcept;
+    [[nodiscard]] u32 GetCheckerBindlessIndex() const noexcept;
+
+    [[nodiscard]] usize GetLastFrameUploadedBytes() const noexcept;
+    [[nodiscard]] nlohmann::json Inspect() const;
+
+private:
+    struct ImplState;
+    std::unique_ptr<ImplState> Impl;
+};
+
+}  // namespace plana::render

@@ -1,0 +1,260 @@
+#pragma once
+
+#include <array>
+#include <span>
+#include <string_view>
+#include <vector>
+
+#include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
+
+namespace plana::asset {
+
+// Shared Content-Addressed binary asset container format between `plana::asset` (CPU runtime
+// async loader) and `tools/cooker` (offline glTF 2.0 / texture / audio cooker).
+// Zero GPU/RHI headers are included here so Dedicated Servers and headless tools share 1:1 binary
+// schemas across M3 (Mesh/Texture/Material/Env), M4 (Skeleton/Animation), and M6 (.paudio).
+
+inline constexpr u32 AssetContainerMagic = 0x54534150u;  // 'P','A','S','T' (little-endian)
+inline constexpr u32 AssetSchemaVersion = 1u;
+inline constexpr u32 MaxMeshLods = 4u;
+
+[[nodiscard]] constexpr u32 MakeFourCC(char C0, char C1, char C2, char C3) noexcept {
+    return static_cast<u32>(static_cast<u8>(C0)) | (static_cast<u32>(static_cast<u8>(C1)) << 8u) |
+           (static_cast<u32>(static_cast<u8>(C2)) << 16u) |
+           (static_cast<u32>(static_cast<u8>(C3)) << 24u);
+}
+
+inline constexpr u32 ChunkMeshHeader = MakeFourCC('M', 'S', 'H', 'D');
+inline constexpr u32 ChunkSubmeshTable = MakeFourCC('S', 'U', 'B', 'M');
+inline constexpr u32 ChunkMaterialRefTable = MakeFourCC('M', 'R', 'E', 'F');
+inline constexpr u32 ChunkVertexBase = MakeFourCC('V', 'T', 'X', '0');
+inline constexpr u32 ChunkVertexExtra = MakeFourCC('V', 'T', 'X', '1');
+inline constexpr u32 ChunkIndexU32 = MakeFourCC('I', 'D', 'X', '0');
+
+inline constexpr u32 ChunkTextureHeader = MakeFourCC('T', 'X', 'H', 'D');
+inline constexpr u32 ChunkTextureMip = MakeFourCC('M', 'I', 'P', 'S');
+
+inline constexpr u32 ChunkMaterialHeader = MakeFourCC('M', 'T', 'H', 'D');
+inline constexpr u32 ChunkJsonMetadata = MakeFourCC('M', 'E', 'T', 'A');
+
+// Reserved extension chunk IDs for M4 (Skeletal Animation) and M6 (.paudio Spatial Audio).
+inline constexpr u32 ChunkSkeletonHeader = MakeFourCC('S', 'K', 'H', 'D');
+inline constexpr u32 ChunkAnimationHeader = MakeFourCC('A', 'N', 'H', 'D');
+inline constexpr u32 ChunkAudioHeader = MakeFourCC('A', 'U', 'H', 'D');
+inline constexpr u32 ChunkAudioSeekTable = MakeFourCC('A', 'S', 'E', 'K');
+inline constexpr u32 ChunkAudioPreloadHead = MakeFourCC('A', 'H', 'E', 'D');
+inline constexpr u32 ChunkAudioPackets = MakeFourCC('A', 'P', 'K', 'T');
+
+enum class AssetKind : u8 {
+    Unknown = 0,
+    Mesh = 1,
+    Texture = 2,
+    Material = 3,
+    Environment = 4,
+    Skeleton = 5,   // Reserved for M4 plana::anim
+    Animation = 6,  // Reserved for M4 plana::anim
+    Audio = 7,      // Reserved for M6 plana::audio (.paudio)
+};
+
+enum class CookedPixelFormat : u8 {
+    Undefined = 0,
+    RGBA8Unorm = 1,
+    RGBA8Srgb = 2,
+    RG16Float = 3,
+    RGBA16Float = 4,
+    RGBA32Float = 5,
+    // Reserved GPU block-compressed formats for open-world VRAM streaming (M5+ / BC1-BC7).
+    BC1Unorm = 6,
+    BC1Srgb = 7,
+    BC3Unorm = 8,
+    BC3Srgb = 9,
+    BC5Unorm = 10,
+    BC7Unorm = 11,
+    BC7Srgb = 12,
+};
+
+enum class ShadingModelId : u8 {
+    LitPbr = 0,
+    Unlit = 1,
+    Toon = 2,
+};
+
+enum class MaterialAlphaMode : u8 {
+    Opaque = 0,
+    Mask = 1,
+    Blend = 2,
+};
+
+namespace MeshVertexFlags {
+inline constexpr u32 None = 0u;
+inline constexpr u32 HasExtraStream = 1u << 0u;
+inline constexpr u32 HasColor0 = 1u << 1u;
+inline constexpr u32 HasTexCoord1 = 1u << 2u;
+}  // namespace MeshVertexFlags
+
+struct AssetContainerHeader {
+    u32 Magic = AssetContainerMagic;
+    u32 SchemaVersion = AssetSchemaVersion;
+    AssetKind Kind = AssetKind::Unknown;
+    u8 HeaderFlags = 0;
+    u16 Reserved0 = 0;
+    u32 ChunkCount = 0;
+    u64 ContentHashHigh = 0;
+    u64 ContentHashLow = 0;
+    u64 SourceHashHigh = 0;
+    u64 SourceHashLow = 0;
+    u64 TotalFileBytes = 0;
+    u64 Reserved1 = 0;
+};
+static_assert(sizeof(AssetContainerHeader) == 64, "AssetContainerHeader must be exactly 64 bytes");
+
+struct AssetChunkEntry {
+    u32 ChunkId = 0;
+    u32 Flags = 0;
+    u64 OffsetBytes = 0;
+    u64 SizeBytes = 0;
+    u32 Param0 = 0;
+    u32 Param1 = 0;
+};
+static_assert(sizeof(AssetChunkEntry) == 32, "AssetChunkEntry must be exactly 32 bytes");
+
+struct PbrStaticVertex {
+    std::array<f32, 3> Position{0.0f, 0.0f, 0.0f};
+    std::array<f32, 3> Normal{0.0f, 1.0f, 0.0f};
+    std::array<f32, 4> Tangent{1.0f, 0.0f, 0.0f, 1.0f};
+    std::array<f32, 2> Uv0{0.0f, 0.0f};
+};
+static_assert(sizeof(PbrStaticVertex) == 48, "PbrStaticVertex must be 48 bytes");
+
+// Optional secondary vertex attributes preserved during cooking for cartoon outlines, vertex paint,
+// lightmaps, and stylized NPR shaders (COLOR_0 + TEXCOORD_1).
+struct ExtraMeshVertex {
+    u32 Color0Rgba8 = 0xFFFFFFFFu;
+    std::array<f32, 2> Uv1{0.0f, 0.0f};
+    u32 CustomFlags = 0;
+};
+static_assert(sizeof(ExtraMeshVertex) == 16, "ExtraMeshVertex must be 16 bytes");
+
+struct MeshLodSliceBinary {
+    u32 FirstIndex = 0;
+    u32 IndexCount = 0;
+    f32 ScreenError = 0.0f;
+    u32 Reserved = 0;
+};
+static_assert(sizeof(MeshLodSliceBinary) == 16, "MeshLodSliceBinary must be 16 bytes");
+
+struct SubmeshBinaryDesc {
+    u32 BaseVertex = 0;
+    u32 VertexCount = 0;
+    u32 LodCount = 1;
+    u32 MaterialSlot = 0;
+    std::array<f32, 3> BoundsMin{0.0f, 0.0f, 0.0f};
+    f32 Padding0 = 0.0f;
+    std::array<f32, 3> BoundsMax{0.0f, 0.0f, 0.0f};
+    f32 Padding1 = 0.0f;
+    std::array<f32, 4> BoundingSphere{0.0f, 0.0f, 0.0f, 0.5f};
+    std::array<MeshLodSliceBinary, MaxMeshLods> Lods{};
+};
+static_assert(sizeof(SubmeshBinaryDesc) == 128, "SubmeshBinaryDesc must be 128 bytes");
+
+struct MeshHeaderBinaryDesc {
+    u32 TotalVertexCount = 0;
+    u32 TotalIndexCount = 0;
+    u32 SubmeshCount = 0;
+    u32 MaterialSlotCount = 0;
+    u32 VertexFlags = MeshVertexFlags::None;
+    std::array<u32, 3> Reserved{0, 0, 0};
+    std::array<f32, 3> BoundsMin{0.0f, 0.0f, 0.0f};
+    f32 Padding0 = 0.0f;
+    std::array<f32, 3> BoundsMax{0.0f, 0.0f, 0.0f};
+    f32 Padding1 = 0.0f;
+    std::array<f32, 4> BoundingSphere{0.0f, 0.0f, 0.0f, 0.5f};
+};
+static_assert(sizeof(MeshHeaderBinaryDesc) == 80, "MeshHeaderBinaryDesc must be 80 bytes");
+
+struct TextureHeaderBinaryDesc {
+    u32 Width = 1;
+    u32 Height = 1;
+    u32 ArrayLayers = 1;
+    u32 MipLevels = 1;
+    CookedPixelFormat PixelFormat = CookedPixelFormat::RGBA8Srgb;
+    u8 IsCubemap = 0;
+    u8 IsNormalMap = 0;
+    u8 IsSrgb = 1;
+    std::array<u32, 3> Reserved{0, 0, 0};
+};
+static_assert(sizeof(TextureHeaderBinaryDesc) == 32, "TextureHeaderBinaryDesc must be 32 bytes");
+
+struct MaterialBinaryDesc {
+    std::array<f32, 4> BaseColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
+    std::array<f32, 3> EmissiveFactor{0.0f, 0.0f, 0.0f};
+    f32 NormalScale = 1.0f;
+    f32 MetallicFactor = 0.0f;
+    f32 RoughnessFactor = 1.0f;
+    f32 OcclusionStrength = 1.0f;
+    f32 AlphaCutoff = 0.5f;
+    ShadingModelId ShadingModel = ShadingModelId::LitPbr;
+    MaterialAlphaMode AlphaMode = MaterialAlphaMode::Opaque;
+    u8 DoubleSided = 0;
+    u8 Flags = 0;
+    std::array<f32, 4> CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
+    u32 Padding0 = 0;
+    std::array<u64, 2> AlbedoTextureHash{0, 0};
+    std::array<u64, 2> NormalTextureHash{0, 0};
+    std::array<u64, 2> OrmTextureHash{0, 0};
+    std::array<u64, 2> EmissiveTextureHash{0, 0};
+    std::array<u64, 2> CustomTextureHash{0, 0};
+};
+static_assert(sizeof(MaterialBinaryDesc) == 152, "MaterialBinaryDesc must be 152 bytes");
+
+// M4 Skeletal & M6 .paudio shared header extension contracts.
+struct SkeletonHeaderBinaryDesc {
+    u32 JointCount = 0;
+    u32 RootJointIndex = 0;
+    std::array<u32, 2> Reserved{0, 0};
+};
+static_assert(sizeof(SkeletonHeaderBinaryDesc) == 16, "SkeletonHeaderBinaryDesc must be 16 bytes");
+
+struct AudioHeaderBinaryDesc {
+    u32 SampleRateHz = 48000;
+    u16 ChannelCount = 1;
+    u8 EncodingKind = 0;  // 0=PCM16, 1=ADPCM, 2=RawOpus
+    u8 IsStreaming = 0;
+    u64 TotalFrames = 0;
+    u32 PreSkipSamples = 0;
+    u32 PreRollMilliseconds = 0;
+    u32 SeekTableEntryCount = 0;
+    u32 PreloadHeadBytes = 0;
+};
+static_assert(sizeof(AudioHeaderBinaryDesc) == 32, "AudioHeaderBinaryDesc must be 32 bytes");
+
+struct AssetChunkWriteInput {
+    u32 ChunkId = 0;
+    u32 Flags = 0;
+    u32 Param0 = 0;
+    u32 Param1 = 0;
+    std::span<const u8> Payload;
+};
+
+[[nodiscard]] core::Uuid ComputeContentHash128(std::span<const u8> Bytes) noexcept;
+[[nodiscard]] const char* AssetKindToString(AssetKind Kind) noexcept;
+[[nodiscard]] const char* CookedPixelFormatToString(CookedPixelFormat Fmt) noexcept;
+[[nodiscard]] u32 GetCookedBytesPerPixel(CookedPixelFormat Fmt) noexcept;
+
+// Packs header, 16-byte aligned chunk payloads, and deterministic 128-bit ContentHash.
+[[nodiscard]] bool SerializeAssetContainer(AssetKind Kind, const core::Uuid& SourceHash,
+                                           std::span<const AssetChunkWriteInput> Chunks,
+                                           std::vector<u8>& OutContainerBytes,
+                                           core::Uuid* OutContentHash = nullptr);
+
+// Validates magic/schema and parses the chunk table from header+directory prefix bytes.
+[[nodiscard]] bool ParseAssetContainerDirectory(std::span<const u8> PrefixBytes,
+                                                AssetContainerHeader& OutHeader,
+                                                std::vector<AssetChunkEntry>& OutChunks);
+
+[[nodiscard]] const AssetChunkEntry* FindChunkEntry(std::span<const AssetChunkEntry> Chunks,
+                                                    u32 ChunkId,
+                                                    u32 OptionalParam0 = 0xFFFFFFFFu) noexcept;
+
+}  // namespace plana::asset

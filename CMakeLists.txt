@@ -5,12 +5,22 @@ cmake_minimum_required(VERSION 3.25)
 # (Must precede project() so vcpkg manifest mode picks up features cleanly)
 # ------------------------------------------------------------------------------
 option(PLANA_HEADLESS_ONLY "Build without windowing/GUI dependencies (SDL3)" OFF)
+option(PLANA_BUILD_COOKER "Build offline glTF 2.0 and texture asset cooker" ON)
+option(PLANA_ENABLE_TRACY "Enable Tracy CPU/GPU profiler instrumentation" OFF)
 option(PLANA_BUILD_TESTS "Build PlanaEngine automated test suite" ON)
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
 
 if(NOT PLANA_HEADLESS_ONLY)
     list(APPEND VCPKG_MANIFEST_FEATURES "window")
+endif()
+if(PLANA_BUILD_COOKER)
+    list(APPEND VCPKG_MANIFEST_FEATURES "cooker")
+endif()
+if(PLANA_ENABLE_TRACY)
+    list(APPEND VCPKG_MANIFEST_FEATURES "tracy")
+endif()
+if(VCPKG_MANIFEST_FEATURES)
     list(REMOVE_DUPLICATES VCPKG_MANIFEST_FEATURES)
 endif()
 
@@ -77,6 +87,7 @@ target_compile_definitions(plana_compiler_options INTERFACE
     $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN>
     $<$<PLATFORM_ID:Windows>:NOMINMAX>
     $<$<BOOL:${PLANA_HEADLESS_ONLY}>:PLANA_HEADLESS_ONLY=1>
+    $<$<BOOL:${PLANA_ENABLE_TRACY}>:PLANA_ENABLE_TRACY=1>
 )
 
 if(MSVC)
@@ -112,6 +123,17 @@ find_package(lodepng CONFIG REQUIRED)
 
 if(NOT PLANA_HEADLESS_ONLY)
     find_package(SDL3 CONFIG REQUIRED)
+    find_package(imgui CONFIG REQUIRED)
+endif()
+
+if(PLANA_ENABLE_TRACY)
+    find_package(Tracy CONFIG REQUIRED)
+endif()
+
+if(PLANA_BUILD_COOKER)
+    find_package(fastgltf CONFIG REQUIRED)
+    find_package(meshoptimizer CONFIG REQUIRED)
+    find_package(Stb REQUIRED)
 endif()
 
 # Locate vcpkg-installed runtime assets (Validation Layers + Slang standard modules & plugins)
@@ -175,6 +197,7 @@ endif()
 # ------------------------------------------------------------------------------
 add_subdirectory(engine/core)
 add_subdirectory(engine/platform)
+add_subdirectory(engine/asset)
 add_subdirectory(engine/rhi)
 add_subdirectory(engine/render)
 add_subdirectory(engine/world)
@@ -184,7 +207,13 @@ add_subdirectory(engine/agent)
 # ------------------------------------------------------------------------------
 # Tools
 # ------------------------------------------------------------------------------
+if(NOT PLANA_HEADLESS_ONLY)
+    add_subdirectory(tools/editor)
+endif()
 add_subdirectory(tools/cli)
+if(PLANA_BUILD_COOKER)
+    add_subdirectory(tools/cooker)
+endif()
 
 # ------------------------------------------------------------------------------
 # Automated Verification Suite

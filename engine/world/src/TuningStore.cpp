@@ -1,5 +1,6 @@
 #include "plana/world/TuningStore.h"
 
+#include <array>
 #include <format>
 
 #include "plana/platform/FileSystem.h"
@@ -7,9 +8,26 @@
 namespace plana::world {
 
 const core::TypeDescriptor& EngineTuningParams::DescribeType() {
+    static const std::array<core::EnumEntry, 3> ToneMapOptions = {{
+        {.Name = "Aces", .Value = static_cast<i64>(TuningToneMapper::Aces)},
+        {.Name = "Agx", .Value = static_cast<i64>(TuningToneMapper::Agx)},
+        {.Name = "Neutral", .Value = static_cast<i64>(TuningToneMapper::Neutral)},
+    }};
+    static const std::array<core::EnumEntry, 3> AaOptions = {{
+        {.Name = "None", .Value = static_cast<i64>(TuningAntiAliasing::None)},
+        {.Name = "Fxaa", .Value = static_cast<i64>(TuningAntiAliasing::Fxaa)},
+        {.Name = "Taa", .Value = static_cast<i64>(TuningAntiAliasing::Taa)},
+    }};
+    static const std::array<core::EnumEntry, 4> DebugViewOptions = {{
+        {.Name = "Lit", .Value = static_cast<i64>(TuningDebugView::Lit)},
+        {.Name = "WorldNormal", .Value = static_cast<i64>(TuningDebugView::WorldNormal)},
+        {.Name = "OrmMaterial", .Value = static_cast<i64>(TuningDebugView::OrmMaterial)},
+        {.Name = "CsmCascades", .Value = static_cast<i64>(TuningDebugView::CsmCascades)},
+    }};
+
     static const core::TypeDescriptor Desc =
         core::TypeBuilder<EngineTuningParams>(
-            "EngineTuning", "Live-tunable simulation, camera, and environment parameters")
+            "EngineTuning", "Live-tunable simulation, camera, PBR, and post-processing parameters")
             .Field("simulation_speed_scale", "SimulationSpeedScale",
                    &EngineTuningParams::SimulationSpeedScale, core::FieldFlags::Default,
                    "Multiplier applied to fixed-timestep kinematic/simulation delta")
@@ -26,6 +44,28 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
             .Field("draw_world_origin_axes", "DrawWorldOriginAxes",
                    &EngineTuningParams::DrawWorldOriginAxes, core::FieldFlags::Default,
                    "Automatically emit debug RGB axes at world origin (0,0,0)")
+            .Field("enable_pbr_pipeline", "EnablePbrPipeline",
+                   &EngineTuningParams::EnablePbrPipeline, core::FieldFlags::Default,
+                   "Force HDR Bindless PBR + CSM + PostProcess pipeline even on primitive scenes")
+            .EnumField("tone_mapper", "ToneMapper", &EngineTuningParams::ToneMapper, ToneMapOptions,
+                       core::FieldFlags::Default, "HDR tone mapping operator (Aces, Agx, Neutral)")
+            .EnumField("anti_aliasing", "AntiAliasing", &EngineTuningParams::AntiAliasing,
+                       AaOptions, core::FieldFlags::Default,
+                       "Post-process anti-aliasing mode (None, Fxaa, Taa)")
+            .Field("auto_exposure_enabled", "AutoExposureEnabled",
+                   &EngineTuningParams::AutoExposureEnabled, core::FieldFlags::Default,
+                   "Enable GPU luminance histogram auto-exposure")
+            .Field("manual_exposure_ev", "ManualExposureEv", &EngineTuningParams::ManualExposureEv,
+                   core::FieldFlags::Default, "Exposure compensation / manual exposure EV")
+            .Field("exposure_adaptation_speed", "ExposureAdaptationSpeed",
+                   &EngineTuningParams::ExposureAdaptationSpeed, core::FieldFlags::Default,
+                   "Temporal auto-exposure adaptation rate")
+            .Field("gpu_culling_enabled", "GpuCullingEnabled",
+                   &EngineTuningParams::GpuCullingEnabled, core::FieldFlags::Default,
+                   "Enable GPU compute frustum culling before indirect draw")
+            .EnumField("render_debug_view", "RenderDebugView", &EngineTuningParams::RenderDebugView,
+                       DebugViewOptions, core::FieldFlags::Default,
+                       "Debug visualization mode (Lit, WorldNormal, OrmMaterial, CsmCascades)")
             .Build();
     return Desc;
 }
@@ -82,7 +122,6 @@ bool TuningStore::PatchFromJson(const nlohmann::json& PatchJson, std::string& Ou
             return false;
         }
     } else if (!PatchJson.contains("custom")) {
-        // Convenience: allow flat patching of EngineTuningParams fields directly.
         if (!EngineTuningParams::DescribeType().PatchFromJson(&Candidate, PatchJson, OutError,
                                                               core::FieldFlags::LiveTunable)) {
             return false;

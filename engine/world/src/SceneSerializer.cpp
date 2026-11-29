@@ -21,7 +21,14 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, std::string& OutSceneNa
         return false;
     }
 
-    const int Version = RootJson.value("schema_version", SceneSerializer::CurrentSchemaVersion);
+    int Version = SceneSerializer::CurrentSchemaVersion;
+    if (RootJson.contains("schema_version")) {
+        if (!RootJson["schema_version"].is_number_integer()) {
+            OutError = "'schema_version' must be an integer";
+            return false;
+        }
+        Version = RootJson["schema_version"].get<int>();
+    }
     if (Version != SceneSerializer::CurrentSchemaVersion) {
         OutError = std::format("unsupported scene schema_version {} (expected {})", Version,
                                SceneSerializer::CurrentSchemaVersion);
@@ -32,7 +39,8 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, std::string& OutSceneNa
         OutError = "'scene_name' must be a string";
         return false;
     }
-    OutSceneName = RootJson.value("scene_name", std::string("untitled"));
+    OutSceneName = RootJson.contains("scene_name") ? RootJson["scene_name"].get<std::string>()
+                                                   : std::string("untitled");
 
     if (!RootJson.contains("entities") || !RootJson["entities"].is_array()) {
         OutError = "scene must contain an 'entities' array";
@@ -52,14 +60,23 @@ bool ParseEntityEntry(const nlohmann::json& EntryJson, core::Uuid& OutUuid, std:
     OutUuid = core::Uuid{};
     if (EntryJson.contains("uuid")) {
         if (!EntryJson["uuid"].is_string() ||
-            !core::Uuid::TryParse(EntryJson["uuid"].get_ref<const std::string&>(), OutUuid)) {
+            !core::Uuid::TryParse(EntryJson["uuid"].get_ref<const std::string&>(), OutUuid) ||
+            !OutUuid.IsValid()) {
             OutError = "entity 'uuid' is invalid";
             return false;
         }
     }
 
-    OutName = EntryJson.value("name", std::string{});
-    OutTag = EntryJson.value("tag", std::string{});
+    if (EntryJson.contains("name") && !EntryJson["name"].is_string()) {
+        OutError = "entity 'name' must be a string";
+        return false;
+    }
+    if (EntryJson.contains("tag") && !EntryJson["tag"].is_string()) {
+        OutError = "entity 'tag' must be a string";
+        return false;
+    }
+    OutName = EntryJson.contains("name") ? EntryJson["name"].get<std::string>() : std::string{};
+    OutTag = EntryJson.contains("tag") ? EntryJson["tag"].get<std::string>() : std::string{};
 
     static const nlohmann::json EmptyObj = nlohmann::json::object();
     if (EntryJson.contains("components")) {
@@ -122,9 +139,12 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         return false;
     }
 
-    // Validate into a staging world first so syntax/type errors leave TargetWorld intact.
+    // Validate into a staging world first (including any custom registered game components) so
+    // syntax/type/duplicate-UUID errors leave TargetWorld intact.
     World Staging(TargetWorld.GetDeterministicSeed());
+    TargetWorld.CloneRegisteredComponentsTo(Staging);
     Staging.SetSceneName(NewSceneName);
+    std::unordered_set<core::Uuid, core::UuidHasher> ExplicitUuids;
 
     for (const nlohmann::json& Entry : RootJson["entities"]) {
         core::Uuid Id{};
@@ -132,6 +152,10 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         std::string Tag;
         const nlohmann::json* Comps = nullptr;
         if (!ParseEntityEntry(Entry, Id, Name, Tag, Comps, OutError)) {
+            return false;
+        }
+        if (Id.IsValid() && !ExplicitUuids.insert(Id).second) {
+            OutError = std::format("duplicate entity uuid '{}' in scene", Id.ToString());
             return false;
         }
 
@@ -175,18 +199,24 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
         return false;
     }
 
-    // Pre-validate every entry before mutating the live World.
+    // Pre-validate every entry (including custom registered components) before mutating
+    // TargetWorld.
     World ValidationWorld(TargetWorld.GetDeterministicSeed());
+    TargetWorld.CloneRegisteredComponentsTo(ValidationWorld);
     if (!LoadFromJson(ValidationWorld, RootJson, OutError)) {
         return false;
     }
 
-    std::unordered_map<std::string, const nlohmann::json*> PrevEntitiesByUuid;
+    std::unordered_map<core::Uuid, const nlohmann::json*, core::UuidHasher> PrevEntitiesByUuid;
     if (PreviousJson != nullptr && PreviousJson->is_object() &&
         PreviousJson->contains("entities") && (*PreviousJson)["entities"].is_array()) {
         for (const nlohmann::json& PrevEnt : (*PreviousJson)["entities"]) {
             if (PrevEnt.is_object() && PrevEnt.contains("uuid") && PrevEnt["uuid"].is_string()) {
-                PrevEntitiesByUuid[PrevEnt["uuid"].get<std::string>()] = &PrevEnt;
+                core::Uuid PrevUuid{};
+                if (core::Uuid::TryParse(PrevEnt["uuid"].get_ref<const std::string&>(), PrevUuid) &&
+                    PrevUuid.IsValid()) {
+                    PrevEntitiesByUuid[PrevUuid] = &PrevEnt;
+                }
             }
         }
     }
@@ -204,7 +234,7 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
 
         const nlohmann::json* PrevEntry = nullptr;
         if (Id.IsValid()) {
-            const auto FoundPrev = PrevEntitiesByUuid.find(Id.ToString());
+            const auto FoundPrev = PrevEntitiesByUuid.find(Id);
             if (FoundPrev != PrevEntitiesByUuid.end()) {
                 PrevEntry = FoundPrev->second;
             }
@@ -218,9 +248,16 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
         }
         SeenUuids.insert(Id);
 
-        const bool NameOrTagChanged = NewlySpawned || PrevEntry == nullptr ||
-                                      PrevEntry->value("name", std::string{}) != Name ||
-                                      PrevEntry->value("tag", std::string{}) != Tag;
+        const std::string PrevName = (PrevEntry != nullptr && PrevEntry->contains("name") &&
+                                      (*PrevEntry)["name"].is_string())
+                                         ? (*PrevEntry)["name"].get<std::string>()
+                                         : std::string{};
+        const std::string PrevTag =
+            (PrevEntry != nullptr && PrevEntry->contains("tag") && (*PrevEntry)["tag"].is_string())
+                ? (*PrevEntry)["tag"].get<std::string>()
+                : std::string{};
+        const bool NameOrTagChanged =
+            NewlySpawned || PrevEntry == nullptr || PrevName != Name || PrevTag != Tag;
 
         if (NameOrTagChanged) {
             if (!Name.empty() || !Tag.empty()) {
@@ -238,8 +275,9 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
                 return false;
             }
         } else {
-            // Delta-only patch: only overwrite component fields that actually changed on disk so
-            // live FreeCamera / KinematicMotion runtime state is preserved!
+            // Delta-only patch: overwrite component fields that changed on disk AND revert fields
+            // explicitly deleted from disk back to component defaults, while preserving untouched
+            // live runtime state (such as FreeCamera / KinematicMotion).
             const nlohmann::json& PrevComps = (*PrevEntry)["components"];
             nlohmann::json DeltaComps = nlohmann::json::object();
             for (const auto& [CompName, CompVal] : Comps->items()) {
@@ -253,6 +291,21 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
                 for (const auto& [FieldKey, FieldVal] : CompVal.items()) {
                     if (!OldCompVal.contains(FieldKey) || OldCompVal[FieldKey] != FieldVal) {
                         ChangedFields[FieldKey] = FieldVal;
+                    }
+                }
+                if (const IComponentPool* Pool = TargetWorld.FindPoolByName(CompName);
+                    Pool != nullptr) {
+                    nlohmann::json DefaultJson;
+                    for (const auto& [OldKey, OldVal] : OldCompVal.items()) {
+                        (void)OldVal;
+                        if (!CompVal.contains(OldKey)) {
+                            if (DefaultJson.is_null()) {
+                                DefaultJson = Pool->SerializeDefaultJson();
+                            }
+                            if (DefaultJson.is_object() && DefaultJson.contains(OldKey)) {
+                                ChangedFields[OldKey] = DefaultJson[OldKey];
+                            }
+                        }
                     }
                 }
                 if (!ChangedFields.empty()) {
@@ -288,7 +341,7 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
             continue;
         }
         const bool WasFromSceneFile =
-            (PreviousJson == nullptr) || PrevEntitiesByUuid.contains(ExistingUuid.ToString());
+            (PreviousJson == nullptr) || PrevEntitiesByUuid.contains(ExistingUuid);
         if (WasFromSceneFile) {
             (void)TargetWorld.DestroyEntity(Entity);
         }

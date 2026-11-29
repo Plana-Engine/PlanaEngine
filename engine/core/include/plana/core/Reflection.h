@@ -3,6 +3,7 @@
 #include <cmath>
 #include <format>
 #include <functional>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <span>
 #include <string>
@@ -88,12 +89,27 @@ struct FieldCodec<i32> {
 
     [[nodiscard]] static bool FromJson(const nlohmann::json& Json, i32& OutValue,
                                        std::string& OutError) {
-        if (!Json.is_number_integer()) {
-            OutError = "expected 32-bit signed integer";
-            return false;
+        if (Json.is_number_unsigned()) {
+            const u64 Raw = Json.get<u64>();
+            if (Raw > static_cast<u64>(std::numeric_limits<i32>::max())) {
+                OutError = "integer out of 32-bit signed range";
+                return false;
+            }
+            OutValue = static_cast<i32>(Raw);
+            return true;
         }
-        OutValue = Json.get<i32>();
-        return true;
+        if (Json.is_number_integer()) {
+            const i64 Raw = Json.get<i64>();
+            if (Raw < static_cast<i64>(std::numeric_limits<i32>::min()) ||
+                Raw > static_cast<i64>(std::numeric_limits<i32>::max())) {
+                OutError = "integer out of 32-bit signed range";
+                return false;
+            }
+            OutValue = static_cast<i32>(Raw);
+            return true;
+        }
+        OutError = "expected 32-bit signed integer";
+        return false;
     }
 };
 
@@ -105,12 +121,26 @@ struct FieldCodec<u32> {
 
     [[nodiscard]] static bool FromJson(const nlohmann::json& Json, u32& OutValue,
                                        std::string& OutError) {
-        if (!Json.is_number_unsigned() && !(Json.is_number_integer() && Json.get<i64>() >= 0)) {
-            OutError = "expected non-negative 32-bit integer";
-            return false;
+        if (Json.is_number_unsigned()) {
+            const u64 Raw = Json.get<u64>();
+            if (Raw > static_cast<u64>(std::numeric_limits<u32>::max())) {
+                OutError = "integer out of 32-bit unsigned range";
+                return false;
+            }
+            OutValue = static_cast<u32>(Raw);
+            return true;
         }
-        OutValue = Json.get<u32>();
-        return true;
+        if (Json.is_number_integer()) {
+            const i64 Raw = Json.get<i64>();
+            if (Raw < 0 || Raw > static_cast<i64>(std::numeric_limits<u32>::max())) {
+                OutError = "integer out of 32-bit unsigned range";
+                return false;
+            }
+            OutValue = static_cast<u32>(Raw);
+            return true;
+        }
+        OutError = "expected non-negative 32-bit integer";
+        return false;
     }
 };
 
@@ -122,12 +152,21 @@ struct FieldCodec<i64> {
 
     [[nodiscard]] static bool FromJson(const nlohmann::json& Json, i64& OutValue,
                                        std::string& OutError) {
-        if (!Json.is_number_integer()) {
-            OutError = "expected 64-bit signed integer";
-            return false;
+        if (Json.is_number_unsigned()) {
+            const u64 Raw = Json.get<u64>();
+            if (Raw > static_cast<u64>(std::numeric_limits<i64>::max())) {
+                OutError = "integer out of 64-bit signed range";
+                return false;
+            }
+            OutValue = static_cast<i64>(Raw);
+            return true;
         }
-        OutValue = Json.get<i64>();
-        return true;
+        if (Json.is_number_integer()) {
+            OutValue = Json.get<i64>();
+            return true;
+        }
+        OutError = "expected 64-bit signed integer";
+        return false;
     }
 };
 
@@ -223,7 +262,13 @@ struct FieldCodec<Vec2> {
             OutError = "expected [x, y] numeric array";
             return false;
         }
-        OutValue = Vec2{Json[0].get<f32>(), Json[1].get<f32>()};
+        const f32 X = Json[0].get<f32>();
+        const f32 Y = Json[1].get<f32>();
+        if (!std::isfinite(X) || !std::isfinite(Y)) {
+            OutError = "expected finite [x, y] numeric array";
+            return false;
+        }
+        OutValue = Vec2{X, Y};
         return true;
     }
 };
@@ -243,7 +288,14 @@ struct FieldCodec<Vec3> {
             OutError = "expected [x, y, z] numeric array";
             return false;
         }
-        OutValue = Vec3{Json[0].get<f32>(), Json[1].get<f32>(), Json[2].get<f32>()};
+        const f32 X = Json[0].get<f32>();
+        const f32 Y = Json[1].get<f32>();
+        const f32 Z = Json[2].get<f32>();
+        if (!std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z)) {
+            OutError = "expected finite [x, y, z] numeric array";
+            return false;
+        }
+        OutValue = Vec3{X, Y, Z};
         return true;
     }
 };
@@ -263,8 +315,15 @@ struct FieldCodec<Vec4> {
             OutError = "expected [x, y, z, w] numeric array";
             return false;
         }
-        OutValue =
-            Vec4{Json[0].get<f32>(), Json[1].get<f32>(), Json[2].get<f32>(), Json[3].get<f32>()};
+        const f32 X = Json[0].get<f32>();
+        const f32 Y = Json[1].get<f32>();
+        const f32 Z = Json[2].get<f32>();
+        const f32 W = Json[3].get<f32>();
+        if (!std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z) || !std::isfinite(W)) {
+            OutError = "expected finite [x, y, z, w] numeric array";
+            return false;
+        }
+        OutValue = Vec4{X, Y, Z, W};
         return true;
     }
 };
@@ -285,8 +344,15 @@ struct FieldCodec<Quat> {
             OutError = "expected [w, x, y, z] quaternion array";
             return false;
         }
-        const Quat Raw{Json[0].get<f32>(), Json[1].get<f32>(), Json[2].get<f32>(),
-                       Json[3].get<f32>()};
+        const f32 W = Json[0].get<f32>();
+        const f32 X = Json[1].get<f32>();
+        const f32 Y = Json[2].get<f32>();
+        const f32 Z = Json[3].get<f32>();
+        if (!std::isfinite(W) || !std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z)) {
+            OutError = "expected finite [w, x, y, z] quaternion array";
+            return false;
+        }
+        const Quat Raw{W, X, Y, Z};
         const f32 LenSq = glm::dot(Raw, Raw);
         OutValue = (LenSq > 1e-8f) ? glm::normalize(Raw) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
         return true;
@@ -360,6 +426,7 @@ public:
     u64 TypeHash = 0;
     usize SizeBytes = 0;
     std::vector<FieldDescriptor> Fields;
+    std::function<bool(void*, const std::function<bool(void*)>&)> RunTransactional;
 
     [[nodiscard]] const FieldDescriptor* FindField(std::string_view KeyOrCppName) const noexcept;
 
@@ -384,6 +451,19 @@ public:
         Descriptor.Description = std::string(TypeDescription);
         Descriptor.TypeHash = HashString64(TypeName);
         Descriptor.SizeBytes = sizeof(ClassType);
+        if constexpr (std::is_copy_constructible_v<ClassType> &&
+                      std::is_move_assignable_v<ClassType>) {
+            Descriptor.RunTransactional = [](void* RawInstance,
+                                             const std::function<bool(void*)>& Mutator) -> bool {
+                auto* Typed = static_cast<ClassType*>(RawInstance);
+                ClassType Staged(*Typed);
+                if (!Mutator(&Staged)) {
+                    return false;
+                }
+                *Typed = std::move(Staged);
+                return true;
+            };
+        }
     }
 
     template <typename MemberType>

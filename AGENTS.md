@@ -10,10 +10,14 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROA
 
 ### Windows (PowerShell — Auto-loads VS x64 Dev Shell)
 ```powershell
-# Full build with SDL3 window support + headless + tests
+# Full build with SDL3 window + Dear ImGui editor + offline cooker + headless + tests
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug
 
-# Pure headless build (no SDL3 / GUI dependency) + tests
+# Release build + 1080p PBR/CSM/IBL benchmark (>= 60 FPS gate)
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-release
+powershell -ExecutionPolicy Bypass -File scripts/benchmark_m3.ps1
+
+# Pure headless build (no SDL3 / ImGui / GUI dependency) + tests
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debug
 
 # Interactive human developer launcher + live log window (AI agents: pass -NonInteractive)
@@ -24,21 +28,29 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debu
 ```bash
 cmake --workflow --preset headless-debug
 cmake --workflow --preset windows-debug
+cmake --workflow --preset windows-release
 ```
 
-### Run Headless CLI, Declarative Scene, MCP & Visual Golden Diff Directly
+### Run Asset Cooker, Headless PBR, Editor, MCP & Visual Golden Diff Directly
 ```powershell
+# Cook glTF 2.0 (.gltf/.glb) into Content-Addressed .passet containers + asset_manifest.json
+.\build\windows-debug\bin\plana_cooker.exe --input content/models/pbr_test_kit/pbr_test_kit.gltf --output content/cooked --prefix pbr_test_kit --json
+
+# Headless CLI, PBR Showcase Golden Diff, MCP stdio, and Docked Dear ImGui Editor
 .\build\windows-debug\bin\plana.exe --headless --frames 10 --inspect
-.\build\windows-debug\bin\plana.exe --headless --render --scene sandbox --frames 10 --inspect
-.\build\windows-debug\bin\plana.exe --headless --scene cube --frames 10 --width 320 --height 240 --golden tests/golden/rotating_cube_tick10_320x240.png --capture build/capture.png
+.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene scenes/m3_pbr_showcase.scene.json --frames 4 --width 320 --height 240 --golden tests/golden/m3_gltf_pbr_csm_320x240.png
 .\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
-.\build\windows-debug\bin\plana.exe --window --scene sandbox --agent-port 19777
+.\build\windows-debug\bin\plana.exe --editor --scene scenes/m3_pbr_showcase.scene.json --agent-port 19777
+.\build\windows-debug\bin\plana_editor.exe --scene scenes/m3_pbr_showcase.scene.json
 ```
 
 ### Run Specific Catch2 Tests
 ```powershell
 .\build\windows-debug\bin\plana_tests.exe "[jobs][stress]"
-.\build\windows-debug\bin\plana_tests.exe "[rhi][render][golden]"
+.\build\windows-debug\bin\plana_tests.exe "[asset][cooker]"
+.\build\windows-debug\bin\plana_tests.exe "[rhi][m3]"
+.\build\windows-debug\bin\plana_tests.exe "[render][pbr][golden]"
+.\build\windows-debug\bin\plana_tests.exe "[editor][m3]"
 .\build\windows-debug\bin\plana_tests.exe "[world]"
 .\build\windows-debug\bin\plana_tests.exe "[agent]"
 ```
@@ -49,14 +61,17 @@ cmake --workflow --preset windows-debug
 
 Circular dependencies between `engine/*` targets are strictly forbidden and enforced by CMake:
 
-- `plana::core` (`engine/core`): Types, Logger, Assertions, Timers, Linear/Pool Allocators, GLM Math (`WorldPos64`), Work-Stealing `JobSystem`, 128-bit `Uuid`, C++20 `Reflection` (`TypeDescriptor`, JSON Schema). Depends on **no** other engine modules.
-- `plana::platform` (`engine/platform`): Deterministic `InputFrame`, Headless backend, conditional SDL3 Window backend (`PLANA_HEADLESS_ONLY`), `VirtualFileSystem` (VFS), frame-synchronous `FileWatcher`. Depends only on `plana::core` (and `SDL3::SDL3` privately when `PLANA_HEADLESS_ONLY=OFF`).
-- `plana::rhi` (`engine/rhi`): Thin Vulkan 1.3 RHI (`Device`, `CommandList`, `ShaderCompiler`), Dynamic Rendering, Synchronization2, Bindless Descriptor Indexing, Buffer Device Address, VMA, Slang → SPIR-V + Reflection, GPU Timestamp Queries, Headless Swapchain-less + SDL3 Swapchain. Depends on `plana::core`, `plana::platform` (Vulkan/VMA/Volk/Slang/SDL3 headers strictly isolated in `.cpp`).
-- `plana::render` (`engine/render`): Declarative `RenderGraph` v1 (automatic Sync2 barrier synthesis, topological pass scheduling, dead-pass culling), Camera-Relative `float32` views (`CameraData`, `RenderScene`), Procedural Geometry Atlas (`Box`/`Sphere`/`Plane`), `DebugLinePass`, Slang shaders (`engine/render/shaders`), PNG I/O & SSIM/RMSE `GoldenImage` verification. Depends on `plana::core`, `plana::rhi` (**never** depends on `plana::world`).
-- `plana::world` (`engine/world`): Instance-owned paged Sparse-Set ECS (`World`, generational `EntityId`), `WorldPos64` `TransformComponent`, procedural/camera/light/kinematic components, GPU-independent `DebugDrawBuffer`, `.scene.json` `SceneSerializer` (diff-friendly save + non-destructive live reload), declarative `TuningStore`. Depends on `plana::core`, `plana::platform`.
-- `plana::runtime` (`engine/runtime`): Composition root, fixed-timestep loop, explicit 8-stage frame pipeline (`Input -> PrePhysics -> Physics -> TransformSync -> PostPhysics -> Anim -> RenderSync -> Render`), `World` -> `RenderScene` extraction, live hot-reload polling, CPU+GPU `PerfSnapshot`. Depends on `plana::core`, `plana::platform`, `plana::render`, `plana::world` (**never** depends on `plana::agent`).
+- `plana::core` (`engine/core`): Types, Logger, Assertions, Timers, Tracy `Profiler` wrapper (`PLANA_ENABLE_TRACY`), overflow-safe Linear & occupancy-bitset Pool Allocators, GLM Math (`WorldPos64`), Work-Stealing `JobSystem`, 128-bit `Uuid`, transactional C++20 `Reflection` (`TypeDescriptor`, `PatchFromJson`, JSON Schema). Depends on **no** other engine modules.
+- `plana::platform` (`engine/platform`): Deterministic `InputFrame`, Headless backend, conditional SDL3 Window backend (`PLANA_HEADLESS_ONLY`), UTF-8 sandboxed thread-safe `VirtualFileSystem` (VFS `ReadRange`, atomic writes), frame-synchronous `FileWatcher`. Depends only on `plana::core` (and `SDL3::SDL3` privately when `PLANA_HEADLESS_ONLY=OFF`).
+- `plana::asset` (`engine/asset`): CPU-only async runtime asset loader (`AssetManager`, `ReadChunkAsync`, in-flight request deduplication), reference-counted Mesh/Texture/Material cache, and bounds-validated Content-Addressed `.passet` binary container format (`AssetFormat`, including reserved M4 Skeleton/Anim & M6 `.paudio` headers). Depends only on `plana::core`, `plana::platform` (**never** depends on `plana::rhi`).
+- `plana::rhi` (`engine/rhi`): Thin Vulkan 1.3 RHI (`Device`, `CommandList`, `ShaderCompiler`), Dynamic Rendering, Synchronization2 (mip/layer subresource barriers), Bindless Descriptor Indexing + Free-List reclamation, Timeline Semaphore Deferred Deletion Queue, Compute (`Dispatch`), Indirect Draw (`DrawIndexedIndirectCount` + `ResourceState::IndirectArgument`), Buffer Device Address, VMA, HDR/Cubemap/2D-Array/Mipmap subresource views, PCF comparison samplers, Slang → SPIR-V + Reflection, GPU Timestamp Queries, Headless Swapchain-less + UNORM-preferred SDL3 Swapchain. Depends on `plana::core`, `plana::platform` (Vulkan/VMA/Volk/Slang/SDL3 headers strictly isolated in `.cpp`).
+- `plana::render` (`engine/render`): Declarative `RenderGraph` v2 (`(Texture, Mip, Layer)` subresource attachment views & automatic Sync2 barrier synthesis/merging, topological scheduling, dead-pass culling), block-coalescing unified-arena `GpuAssetCache`, Camera-Relative `float32` views (`CameraData`, `RenderScene`), GPU-Driven Frustum Culling (`CullInstances.slang`), Bindless PBR (`LitPBR`/`Unlit`/`Toon`), Split-Sum IBL baker, rotation-invariant texel-snapped 4-cascade CSM, HDR Auto-Exposure, Tone Mapping (`ACES`/`AgX`/`Neutral`), `FXAA`/`TAA`, `SelectionOutline` (`SelectionOutline.slang`), `DebugLinePass`, `OverlayDrawList` (`Overlay2D.slang`), PNG I/O & SSIM/RMSE `GoldenImage`. Depends on `plana::core`, `plana::asset`, `plana::rhi` (**never** depends on `plana::world`).
+- `plana::world` (`engine/world`): Instance-owned paged Sparse-Set ECS (`World`, generational `EntityId` preserved across `Clear()`), `WorldPos64` `TransformComponent`, procedural/`StaticMesh`/`Environment`/camera/light/kinematic components, GPU-independent `DebugDrawBuffer`, transactional `.scene.json` `SceneSerializer` (diff-friendly save + non-destructive live reload), declarative `TuningStore`. Depends on `plana::core`, `plana::platform`.
+- `plana::runtime` (`engine/runtime`): Composition root owning `JobSystem`, `VirtualFileSystem`, `AssetManager`, `World`, `TuningStore`, and `Renderer`; fixed-timestep loop; explicit 8-stage frame pipeline (`Input -> PrePhysics -> Physics -> TransformSync -> PostPhysics -> Anim -> RenderSync -> Render`); `World` -> `RenderScene` extraction; live hot-reload polling; CPU+GPU `PerfSnapshot`. Depends on `plana::core`, `plana::platform`, `plana::asset`, `plana::render`, `plana::world` (**never** depends on `plana::agent` or `plana::editor`).
 - `plana::agent` (`engine/agent`): JSON-RPC 2.0 `AgentDispatcher`, loopback TCP `AgentIpcServer`/`AgentIpcClient` (port injected via `RuntimeConfig`), standard `McpServerBridge` (`stdio` + remote attach). Depends on `plana::runtime` (and `ws2_32` privately on Windows).
-- `plana::cli` (`tools/cli`): Executable (`plana`) and CLI parser (`plana::cli_lib`). Depends on `plana::runtime`, `plana::agent`.
+- `tools/cooker` (`plana::cooker_lib`, `plana_cooker`): Offline glTF 2.0 (`fastgltf` + `stb` + `meshoptimizer`) Content-Addressed `.passet` cooker preserving `COLOR_0`/`TEXCOORD_1` and generating LODs/mipmaps. Depends on `plana::core`, `plana::platform`, `plana::asset`.
+- `tools/editor` (`plana::editor`, `plana_editor`): Docked Dear ImGui viewport & reflection-driven component/tuning inspector composited exclusively through `OverlayDrawList` + Bindless textures (excluded when `PLANA_HEADLESS_ONLY=ON`). Depends on `plana::runtime`, `plana::agent`.
+- `plana::cli` (`tools/cli`): Executable (`plana`) and CLI runner (`plana::cli_lib`). Depends on `plana::runtime`, `plana::agent` (and `plana::editor` privately when `PLANA_HEADLESS_ONLY=OFF`).
 
 ---
 
@@ -68,7 +83,7 @@ Circular dependencies between `engine/*` targets are strictly forbidden and enfo
    - **Source & Header Filenames**: `PascalCase` (`JobSystem.h`, `JobSystem.cpp`, `InputFrame.h`).
    - **Types / Enums / Enumerators / Functions / Methods / Variables / Parameters / Fields**: `PascalCase` (`JobSystem`, `Dispatch`, `ParallelFor`, `WorkerCount`, `DeltaSeconds`).
    - **Preprocessor Macros**: `PLANA_*` (`PLANA_ASSERT`, `PLANA_VERIFY`, `PLANA_LOG_INFO`).
-2. **Header Isolation (< 10s Incremental Builds)**: Never `#include <Windows.h>`, `<WinSock2.h>`, `<sys/socket.h>`, `<SDL3/SDL.h>`, or `<vulkan/vulkan.h>` in public headers (`engine/*/include/**`). Isolate OS/SDK/socket headers inside `.cpp` files via PIMPL or opaque handles.
+2. **Header Isolation (< 10s Incremental Builds)**: Never `#include <Windows.h>`, `<WinSock2.h>`, `<sys/socket.h>`, `<SDL3/SDL.h>`, `<vulkan/vulkan.h>`, `<imgui.h>`, `<fastgltf/...>`, `<stb_image.h>`, or `<tracy/...>` in public headers (`engine/*/include/**`, `tools/*/include/**`). Isolate OS/SDK/third-party headers inside `.cpp` files via PIMPL or opaque handles.
 3. **Headless & Determinism First**:
    - Every subsystem must compile and pass tests under both `PLANA_HEADLESS_ONLY=ON` and `PLANA_HEADLESS_ONLY=OFF`.
    - Gameplay and simulation consume `plana::platform::InputFrame` snapshots, never raw OS input events.
@@ -79,6 +94,6 @@ Circular dependencies between `engine/*` targets are strictly forbidden and enfo
    - Never hardcode gameplay/physics tuning or balance constants (vehicle handling, character speeds, mission timers) in `.cpp` files; expose them via declarative JSON configs supporting zero-restart hot-reload.
    - Keep `engine/*` (`plana::gameplay`, etc.) genre-agnostic and statically linked (`STATIC`); place title-specific game rules in separate `games/` or `samples/` targets implementing `IGameModule` (`games/* -> engine/*`), relying on JSON/Slang live reload for data/shaders and snapshot restore for fast C++ restarts.
 6. **Instance-Owned Subsystems (No Singletons for Simulation/Runtime)**:
-   - Keep `Runtime`, `World`, `Physics`, `Net`, and `Agent` instance-owned (no global singletons) and inject instance ports/IDs via `RuntimeConfig` so single-PC multi-instance multiplayer debugging and deterministic tests work cleanly. Process-global infrastructure (`Logger`, `Assert`, `volk`, ref-counted `SDL_Init`) is an explicit exception.
+   - Keep `Runtime`, `World`, `AssetManager`, `Physics`, `Net`, `EditorSession`, and `Agent` instance-owned (no global singletons) and inject instance ports/IDs via `RuntimeConfig` so single-PC multi-instance multiplayer debugging and deterministic tests work cleanly. Process-global infrastructure (`Logger`, `Assert`, `volk`, ref-counted `SDL_Init`) is an explicit exception.
 7. **Closed-Loop Verification**: Every new feature or bugfix must include automated Catch2 tests in `tests/` and compile cleanly with warnings-as-errors (`/W4 /WX` on MSVC, `-Wall -Wextra -Wpedantic -Werror` on Clang/GCC), `clang-format`, and `clang-tidy`.
 8. **Single Source of Truth**: Keep [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md) directly up to date when architectural boundaries or milestone plans evolve.

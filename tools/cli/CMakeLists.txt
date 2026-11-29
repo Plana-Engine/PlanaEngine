@@ -12,6 +12,9 @@ target_link_libraries(plana_cli_lib
     PUBLIC
         plana::runtime
         plana::agent
+    PRIVATE
+        plana::compiler_options
+        $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::editor>
 )
 
 add_executable(plana_cli
@@ -24,5 +27,6 @@ set_target_properties(plana_cli PROPERTIES
 
 target_link_libraries(plana_cli
     PRIVATE
+        plana::compiler_options
         plana::cli_lib
 )

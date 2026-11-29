@@ -26,9 +26,13 @@ public:
     [[nodiscard]] virtual std::span<const EntityId> GetDenseEntities() const noexcept = 0;
 
     virtual void* EmplaceDefault(EntityId Entity) = 0;
+    [[nodiscard]] virtual bool ValidatePatchJson(EntityId Entity, const nlohmann::json& Json,
+                                                 std::string& OutError) const = 0;
     virtual bool PatchOrEmplaceJson(EntityId Entity, const nlohmann::json& Json,
                                     std::string& OutError) = 0;
     virtual bool SerializeEntityJson(EntityId Entity, nlohmann::json& OutJson) const = 0;
+    [[nodiscard]] virtual nlohmann::json SerializeDefaultJson() const = 0;
+    [[nodiscard]] virtual std::unique_ptr<IComponentPool> CloneEmpty() const = 0;
     virtual bool Remove(EntityId Entity) = 0;
     virtual void Clear() = 0;
 };
@@ -125,6 +129,12 @@ public:
         return &EmplaceOrReplace(Entity);
     }
 
+    [[nodiscard]] bool ValidatePatchJson(EntityId Entity, const nlohmann::json& Json,
+                                         std::string& OutError) const override {
+        ComponentType Staged = (TryGet(Entity) != nullptr) ? *TryGet(Entity) : ComponentType{};
+        return Descriptor.PatchFromJson(&Staged, Json, OutError);
+    }
+
     bool PatchOrEmplaceJson(EntityId Entity, const nlohmann::json& Json,
                             std::string& OutError) override {
         if (ComponentType* Existing = TryGet(Entity)) {
@@ -151,6 +161,15 @@ public:
         }
         OutJson = Descriptor.SerializeToJson(Existing);
         return true;
+    }
+
+    [[nodiscard]] nlohmann::json SerializeDefaultJson() const override {
+        const ComponentType DefaultValue{};
+        return Descriptor.SerializeToJson(&DefaultValue);
+    }
+
+    [[nodiscard]] std::unique_ptr<IComponentPool> CloneEmpty() const override {
+        return std::make_unique<ComponentPool<ComponentType>>(Descriptor);
     }
 
     bool Remove(EntityId Entity) override {

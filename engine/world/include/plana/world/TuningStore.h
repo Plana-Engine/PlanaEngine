@@ -13,8 +13,27 @@ class VirtualFileSystem;
 
 namespace plana::world {
 
-// Data-driven simulation & camera/environment parameters loaded from declarative JSON (no C++
-// magic-number hardcoding; supports zero-restart Live Tuning).
+enum class TuningToneMapper : u8 {
+    Aces = 0,
+    Agx = 1,
+    Neutral = 2,
+};
+
+enum class TuningAntiAliasing : u8 {
+    None = 0,
+    Fxaa = 1,
+    Taa = 2,
+};
+
+enum class TuningDebugView : u8 {
+    Lit = 0,
+    WorldNormal = 1,
+    OrmMaterial = 2,
+    CsmCascades = 3,
+};
+
+// Data-driven simulation, camera, PBR, and post-processing parameters loaded from declarative JSON
+// (no C++ magic-number hardcoding; supports zero-restart Live Tuning).
 struct EngineTuningParams {
     f64 SimulationSpeedScale = 1.0;
     f32 CameraMoveSpeed = 8.0f;
@@ -22,6 +41,16 @@ struct EngineTuningParams {
     f32 CameraLookSensitivity = 0.0025f;
     f32 AmbientIntensity = 1.0f;
     bool DrawWorldOriginAxes = false;
+
+    // M3 Rendering & Post-Processing Live Tuning
+    bool EnablePbrPipeline = false;
+    TuningToneMapper ToneMapper = TuningToneMapper::Aces;
+    TuningAntiAliasing AntiAliasing = TuningAntiAliasing::Fxaa;
+    bool AutoExposureEnabled = true;
+    f32 ManualExposureEv = 0.0f;
+    f32 ExposureAdaptationSpeed = 3.0f;
+    bool GpuCullingEnabled = true;
+    TuningDebugView RenderDebugView = TuningDebugView::Lit;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -33,6 +62,8 @@ public:
     [[nodiscard]] const EngineTuningParams& GetEngineParams() const noexcept {
         return EngineParams;
     }
+    [[nodiscard]] EngineTuningParams& GetEngineParamsMutable() noexcept { return EngineParams; }
+    void BumpRevision() noexcept { ++Revision; }
     [[nodiscard]] const nlohmann::json& GetCustomParams() const noexcept { return CustomParams; }
     [[nodiscard]] u64 GetRevision() const noexcept { return Revision; }
 

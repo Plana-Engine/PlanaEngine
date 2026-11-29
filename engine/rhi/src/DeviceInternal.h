@@ -50,6 +50,12 @@ struct SyncAccessInfo {
 [[nodiscard]] SyncAccessInfo MapResourceState(ResourceState State, bool IsDepth,
                                               bool IsSourceBarrier) noexcept;
 
+struct SubresourceImageView {
+    u32 MipLevel = 0;
+    u32 ArrayLayer = 0;
+    VkImageView View = VK_NULL_HANDLE;
+};
+
 struct BufferSlot {
     VkBuffer Buffer = VK_NULL_HANDLE;
     VmaAllocation Allocation = VK_NULL_HANDLE;
@@ -63,12 +69,44 @@ struct BufferSlot {
 struct TextureSlot {
     VkImage Image = VK_NULL_HANDLE;
     VkImageView View = VK_NULL_HANDLE;
+    std::vector<SubresourceImageView> SubViews;
     VmaAllocation Allocation = VK_NULL_HANDLE;
     TextureDesc Desc{};
     VkFormat NativeFormat = VK_FORMAT_UNDEFINED;
     VkImageAspectFlags AspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     u32 Generation = 1;
     bool Alive = false;
+
+    [[nodiscard]] VkImageView GetOrCreateSubView(VkDevice LogicalDevice, u32 MipLevel,
+                                                 u32 ArrayLayer) {
+        for (const SubresourceImageView& Entry : SubViews) {
+            if (Entry.MipLevel == MipLevel && Entry.ArrayLayer == ArrayLayer) {
+                return Entry.View;
+            }
+        }
+
+        VkImageViewCreateInfo ViewInfo{};
+        ViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        ViewInfo.image = Image;
+        ViewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        ViewInfo.format = NativeFormat;
+        ViewInfo.subresourceRange.aspectMask = AspectMask;
+        ViewInfo.subresourceRange.baseMipLevel = MipLevel;
+        ViewInfo.subresourceRange.levelCount = 1;
+        ViewInfo.subresourceRange.baseArrayLayer = ArrayLayer;
+        ViewInfo.subresourceRange.layerCount = 1;
+
+        VkImageView CreatedView = VK_NULL_HANDLE;
+        if (vkCreateImageView(LogicalDevice, &ViewInfo, nullptr, &CreatedView) != VK_SUCCESS) {
+            return View;
+        }
+        SubViews.push_back(SubresourceImageView{
+            .MipLevel = MipLevel,
+            .ArrayLayer = ArrayLayer,
+            .View = CreatedView,
+        });
+        return CreatedView;
+    }
 };
 
 struct SamplerSlot {
@@ -96,6 +134,51 @@ struct PipelineSlot {
     bool Alive = false;
 };
 
+struct ComputePipelineSlot {
+    VkPipeline Pipeline = VK_NULL_HANDLE;
+    VkPipelineLayout Layout = VK_NULL_HANDLE;
+    u32 PushConstantBytes = 0;
+    std::string DebugName;
+    u32 Generation = 1;
+    bool Alive = false;
+};
+
+enum class DeferredResourceKind : u8 {
+    Buffer = 0,
+    Texture = 1,
+    Sampler = 2,
+    Shader = 3,
+    Pipeline = 4,
+};
+
+struct DeferredDeletionEntry {
+    u64 RetireTimelineValue = 0;
+    DeferredResourceKind Kind = DeferredResourceKind::Buffer;
+    VkBuffer Buffer = VK_NULL_HANDLE;
+    VkImage Image = VK_NULL_HANDLE;
+    VkImageView MainView = VK_NULL_HANDLE;
+    std::vector<VkImageView> ExtraViews;
+    VmaAllocation Allocation = VK_NULL_HANDLE;
+    VkSampler Sampler = VK_NULL_HANDLE;
+    VkShaderModule ShaderModule = VK_NULL_HANDLE;
+    VkPipeline Pipeline = VK_NULL_HANDLE;
+    VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
+};
+
+enum class BindlessDomain : u8 {
+    Texture2D = 0,
+    StorageBuffer = 1,
+    Cubemap = 2,
+    ShadowArray = 3,
+    TextureArray = 4,
+};
+
+struct DeferredBindlessFreeEntry {
+    u64 RetireTimelineValue = 0;
+    BindlessDomain Domain = BindlessDomain::Texture2D;
+    u32 SlotIndex = 0;
+};
+
 struct TimestampScopeRecord {
     std::string Name;
     u32 StartQuery = 0;
@@ -103,7 +186,7 @@ struct TimestampScopeRecord {
 };
 
 struct FrameSyncSlot {
-    static constexpr u32 MaxTimestampQueries = 64;
+    static constexpr u32 MaxTimestampQueries = 128;
 
     VkCommandPool CommandPool = VK_NULL_HANDLE;
     VkCommandBuffer CommandBuffer = VK_NULL_HANDLE;
@@ -147,10 +230,35 @@ struct DeviceImplState {
     VkDescriptorPool BindlessPool = VK_NULL_HANDLE;
     VkDescriptorSetLayout BindlessLayout = VK_NULL_HANDLE;
     VkDescriptorSet BindlessSet = VK_NULL_HANDLE;
+
     u32 MaxBindlessTextures = 0;
-    u32 MaxBindlessBuffers = 0;
     u32 NextBindlessTextureSlot = 0;
+    std::vector<u32> FreeBindlessTextureSlots;
+    std::vector<u8> BindlessTextureAlive;
+
+    u32 MaxBindlessBuffers = 0;
     u32 NextBindlessBufferSlot = 0;
+    std::vector<u32> FreeBindlessBufferSlots;
+    std::vector<u8> BindlessBufferAlive;
+
+    u32 MaxBindlessCubemaps = 0;
+    u32 NextBindlessCubemapSlot = 0;
+    std::vector<u32> FreeBindlessCubemapSlots;
+    std::vector<u8> BindlessCubemapAlive;
+
+    u32 MaxBindlessShadowArrays = 0;
+    u32 NextBindlessShadowArraySlot = 0;
+    std::vector<u32> FreeBindlessShadowArraySlots;
+    std::vector<u8> BindlessShadowArrayAlive;
+
+    u32 MaxBindlessTextureArrays = 0;
+    u32 NextBindlessTextureArraySlot = 0;
+    std::vector<u32> FreeBindlessTextureArraySlots;
+    std::vector<u8> BindlessTextureArrayAlive;
+
+    std::vector<DeferredDeletionEntry> PendingDeletions;
+    std::vector<DeferredBindlessFreeEntry> PendingBindlessFrees;
+    u64 TotalGarbageCollected = 0;
 
     VkSwapchainKHR Swapchain = VK_NULL_HANDLE;
     VkFormat SwapchainVkFormat = VK_FORMAT_UNDEFINED;
@@ -166,6 +274,7 @@ struct DeviceImplState {
     u32 CurrentFrameSlot = 0;
     u32 LastSubmittedFrameSlot = 0;
     u32 AcquiredSwapchainImageIndex = 0;
+    bool SwapchainImageAcquired = false;
     bool FrameActive = false;
     bool SwapchainNeedsRecreate = false;
 
@@ -187,8 +296,15 @@ struct DeviceImplState {
     std::vector<PipelineSlot> Pipelines;
     std::vector<u32> FreePipelineIndices;
 
+    std::vector<ComputePipelineSlot> ComputePipelines;
+    std::vector<u32> FreeComputePipelineIndices;
+
     mutable std::mutex ValidationMutex;
     ValidationStats Validation{};
+
+    [[nodiscard]] u64 GetSafeRetireTimelineValue() const noexcept {
+        return FrameActive ? (NextTimelineValue + 1ULL) : NextTimelineValue;
+    }
 
     [[nodiscard]] const BufferSlot* FindBuffer(BufferHandle Handle) const noexcept {
         if (!Handle.IsValid() || Handle.Index >= Buffers.size()) {
@@ -203,6 +319,14 @@ struct DeviceImplState {
             return nullptr;
         }
         const TextureSlot& Slot = Textures[Handle.Index];
+        return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
+    }
+
+    [[nodiscard]] TextureSlot* FindTextureMutable(TextureHandle Handle) noexcept {
+        if (!Handle.IsValid() || Handle.Index >= Textures.size()) {
+            return nullptr;
+        }
+        TextureSlot& Slot = Textures[Handle.Index];
         return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
     }
 
@@ -227,6 +351,15 @@ struct DeviceImplState {
             return nullptr;
         }
         const PipelineSlot& Slot = Pipelines[Handle.Index];
+        return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
+    }
+
+    [[nodiscard]] const ComputePipelineSlot* FindComputePipeline(
+        ComputePipelineHandle Handle) const noexcept {
+        if (!Handle.IsValid() || Handle.Index >= ComputePipelines.size()) {
+            return nullptr;
+        }
+        const ComputePipelineSlot& Slot = ComputePipelines[Handle.Index];
         return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
     }
 };

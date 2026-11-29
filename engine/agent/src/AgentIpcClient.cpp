@@ -120,6 +120,17 @@ bool AgentIpcClient::Connect(u16 Port, std::string_view Host) {
         return false;
     }
 
+#if defined(_WIN32)
+    const DWORD RecvTimeoutMs = 30000;
+    (void)setsockopt(Impl->Sock, SOL_SOCKET, SO_RCVTIMEO,
+                     reinterpret_cast<const char*>(&RecvTimeoutMs), sizeof(RecvTimeoutMs));
+#else
+    timeval RecvTimeout{};
+    RecvTimeout.tv_sec = 30;
+    RecvTimeout.tv_usec = 0;
+    (void)setsockopt(Impl->Sock, SOL_SOCKET, SO_RCVTIMEO, &RecvTimeout, sizeof(RecvTimeout));
+#endif
+
     Impl->RecvBuffer.clear();
     return true;
 }
@@ -154,6 +165,31 @@ bool AgentIpcClient::SendRawRequest(std::string_view RequestJsonLine, std::strin
     }
     WirePayload.push_back('\n');
 
+    // Per JSON-RPC 2.0, valid Notifications (object without "id", or non-empty batch of
+    // notifications) produce no response line from the server.
+    bool ExpectResponse = true;
+    {
+        const nlohmann::json OutParsed = nlohmann::json::parse(RequestJsonLine, nullptr, false);
+        if (!OutParsed.is_discarded()) {
+            if (OutParsed.is_object() && OutParsed.contains("method") &&
+                OutParsed["method"].is_string() && !OutParsed.contains("id")) {
+                ExpectResponse = false;
+            } else if (OutParsed.is_array() && !OutParsed.empty()) {
+                bool AllNotifications = true;
+                for (const nlohmann::json& Elem : OutParsed) {
+                    if (!Elem.is_object() || !Elem.contains("method") ||
+                        !Elem["method"].is_string() || Elem.contains("id")) {
+                        AllNotifications = false;
+                        break;
+                    }
+                }
+                if (AllNotifications) {
+                    ExpectResponse = false;
+                }
+            }
+        }
+    }
+
     usize TotalSent = 0;
     while (TotalSent < WirePayload.size()) {
         const usize Rem = WirePayload.size() - TotalSent;
@@ -168,6 +204,10 @@ bool AgentIpcClient::SendRawRequest(std::string_view RequestJsonLine, std::strin
             return false;
         }
         TotalSent += static_cast<usize>(Sent);
+    }
+
+    if (!ExpectResponse) {
+        return true;
     }
 
     std::vector<char> Chunk(4096);

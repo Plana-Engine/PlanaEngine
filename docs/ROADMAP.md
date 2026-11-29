@@ -68,19 +68,21 @@ flowchart LR
 
 ---
 
-## M3: 3D PBR Renderer & Async Asset Pipeline
+## M3: 3D PBR Renderer & Async Asset Pipeline (완료)
 **목표**: 실사급 3D 에셋을 로드·렌더링할 수 있는 현대적 렌더 파이프라인 구축
 
 - **핵심 산출물**
-  - `plana::asset`: 비동기 런타임 에셋 로더(청크 단위 비동기 읽기 `ReadChunkAsync` 및 `.paudio`·스켈레톤/애니메이션 공유 바이너리 헤더 확장 규약 포함) + 오프라인 `tools/cooker` (`plana::asset`의 바이너리 포맷 헤더/스키마를 직접 공유하는 glTF 2.0 임포터 및 Content-Addressed 바이너리 쿠커, 카툰 아웃라인·커스텀 셰이딩을 위해 `COLOR_0`/`TEXCOORD_1` 등 선택적 버텍스 속성 보존)
-  - `plana::rhi` 수명 관리 고도화: 비동기 에셋 스트리밍·언로드를 위한 Timeline Semaphore 기반 **지연 삭제 큐(Deferred Deletion)** 및 **Bindless 슬롯 지연 회수(Free-List)**
-  - Bindless PBR 머티리얼(Albedo, Normal, Roughness/Metallic — 향후 카툰/NPR 등 다중 스타일 확장을 위한 `ShadingModel` ID 및 확장 파라미터 슬롯 포함), IBL 환경광, Directional Shadow (CSM)
-  - 포스트 프로세싱 기초: HDR Tone Mapping(ACES/AgX/Neutral 등 Render Graph 설정으로 교체 가능), Auto-Exposure, Anti-Aliasing(FXAA/TAA)
-  - GPU-Driven Frustum Culling (Indirect Draw)
-  - Tracy 프로파일러 연동 및 `plana::editor` 기본 뷰포트 + ImGui 인스펙터
+  - [x] `plana::asset` (CPU 전용 경계, `plana::rhi` 비의존): `VirtualFileSystem::ReadRange` 기반 비동기 런타임 에셋 로더(청크 단위 비동기 읽기 `ReadChunkAsync` 및 `.paudio`·스켈레톤/애니메이션 공유 바이너리 헤더 확장 규약 포함, GPU 업로드·캐시는 `plana::render::GpuAssetCache` 소유) + 오프라인 `tools/cooker` (`plana::asset`의 바이너리 포맷 헤더/스키마를 직접 공유하는 `fastgltf` + `stb` + `meshoptimizer` 기반 glTF 2.0 임포터 및 Content-Addressed `.passet` 바이너리 쿠커, 카툰 아웃라인·커스텀 셰이딩을 위해 `COLOR_0`/`TEXCOORD_1` 등 선택적 버텍스 속성 보존 및 향후 M5 블록 압축을 위한 `BC1`~`BC7` 열거형 예약)
+  - [x] `plana::rhi` 및 `RenderGraph` v2 고도화: 비동기 에셋 스트리밍·언로드를 위한 Timeline Semaphore 기반 **지연 삭제 큐(Deferred Deletion)** 및 **Bindless 슬롯 지연 회수(Free-List)**, **Compute Pipeline(`Dispatch`)**, **Indirect Draw(`DrawIndexedIndirectCount`) 및 `ResourceState::IndirectArgument` Sync2 배리어**, HDR 포맷(`RGBA16Float`), Cubemap/2D Array/Mipmap 서브리소스 뷰 및 PCF 비교 샘플러, `RenderGraph` 레이어/밉 어태치먼트 타깃(`WriteColorSubresource`/`WriteDepthSubresource`)
+  - [x] Bindless PBR 머티리얼(Albedo, Normal, Roughness/Metallic/Occlusion — 카툰/NPR 등 다중 스타일 확장을 위한 `ShadingModel` `LitPBR`/`Unlit`/`Toon` 및 커스텀 슬롯 포함), Split-Sum IBL 환경광 베이킹, 4-캐스케이드 Directional Shadow (CSM)
+  - [x] 포스트 프로세싱 기초: HDR Tone Mapping(`ACES`/`AgX`/`Neutral` 선언적 Live Tuning 교체), 휘도 히스토그램 Auto-Exposure, Anti-Aliasing(`FXAA`/`TAA`)
+  - [x] GPU-Driven Frustum Culling (`CullInstances.slang` Compute + 통합 기하 아레나 `DrawIndexedIndirectCount`)
+  - [x] Tracy 프로파일러 연동(`PLANA_ENABLE_TRACY` 토글, `plana::core::Profiler` 헤더 격리) 및 `plana::editor` 도킹 뷰포트 + 리플렉션 기반 ImGui 인스펙터(`OverlayDrawList` Bindless 2D 패스 경유로 raw Vulkan/SDL3 핸들 비노출 유지, `plana_editor` 및 `plana --editor` 진입점 제공, `PLANA_HEADLESS_ONLY=ON` 빌드 제외)
 - **완료 조건 (Exit Criteria)**
-  - Sponza 또는 동등한 복잡도의 3D 씬을 1080p 60 FPS 이상으로 렌더링
-  - 에셋 쿠킹 및 런타임 로딩이 비동기 잡 시스템에서 프레임 드랍 없이 동작
+  - [x] 로컬 벤치마크: Sponza(`scripts/fetch_sponza.ps1`) 및 PBR/CSM/IBL 씬 1080p 60 FPS 이상 렌더링 검증(`scripts/benchmark_m3.ps1`)
+  - [x] CI/Headless 자동 시각 회귀: 저장소 내 경량 glTF PBR 테스트 씬(`content/scenes/m3_pbr_showcase.scene.json`)의 Headless 렌더링(PBR + CSM + Tone Mapping) Golden Image Diff 통과(`tests/golden/m3_gltf_pbr_csm_320x240.png`)
+  - [x] 비동기 로딩: 에셋 쿠킹 및 런타임 로딩이 비동기 잡 시스템에서 프레임 드랍 없이 동작(`TestAssetAndCooker`, `TestPbrAndRenderM3`)
+  - [x] 품질·호환성 게이트: Vulkan Validation Layers 에러/경고 0건(Deferred Deletion, Bindless Free-List, Compute→Indirect Sync2 배리어 포함) 및 `PLANA_HEADLESS_ONLY=ON` 빌드·테스트 통과(`plana::editor` 제외, `plana::asset`·`tools/cooker`·Headless PBR 정상 동작)
 
 ---
 
@@ -173,4 +175,4 @@ flowchart LR
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **M3 착수**: `plana::asset` 비동기 런타임 에셋 로더 + `tools/cooker` glTF 2.0 오프라인 바이너리 쿠커, `plana::rhi` Timeline Semaphore 기반 지연 삭제(Deferred Deletion) 및 Bindless 슬롯 회수, Bindless PBR / IBL / CSM / GPU-Driven Culling 및 `plana::editor` 구축
+- **M4 착수**: `plana::physics` Jolt Physics(`JPH_DOUBLE_PRECISION` + `plana::core::JobSystem` 공유 어댑터) 통합, 3인칭 캐릭터 컨트롤러 & 스켈레탈 애니메이션(`plana::anim`), 선언적 Input Action/Context 매핑, 4륜 차량 물리 Live Tuning 및 Headless 1,000프레임 결정적 물리 회귀 테스트 구축

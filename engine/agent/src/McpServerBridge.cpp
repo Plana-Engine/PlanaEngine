@@ -47,16 +47,32 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
             continue;
         }
 
-        if (Line.starts_with("Content-Length:") || Line.starts_with("content-length:")) {
-            const usize Colon = Line.find(':');
-            std::string_view LenView(Line.data() + Colon + 1, Line.size() - (Colon + 1));
-            while (!LenView.empty() && (LenView.front() == ' ' || LenView.front() == '\t')) {
-                LenView.remove_prefix(1);
-            }
+        if (Line.starts_with("Content-Length:") || Line.starts_with("content-length:") ||
+            Line.starts_with("Content-Type:") || Line.starts_with("content-type:")) {
             usize ContentLen = 0;
-            const auto [Ptr, Ec] =
-                std::from_chars(LenView.data(), LenView.data() + LenView.size(), ContentLen);
-            if (Ec != std::errc{}) {
+            bool HasContentLen = false;
+
+            const auto TryParseContentLengthLine = [&](std::string_view HdrLine) -> bool {
+                if (!HdrLine.starts_with("Content-Length:") &&
+                    !HdrLine.starts_with("content-length:")) {
+                    return true;
+                }
+                const usize Colon = HdrLine.find(':');
+                std::string_view LenView = HdrLine.substr(Colon + 1);
+                while (!LenView.empty() && (LenView.front() == ' ' || LenView.front() == '\t')) {
+                    LenView.remove_prefix(1);
+                }
+                constexpr usize MaxFrameBytes = 64ULL * 1024ULL * 1024ULL;
+                const auto [Ptr, Ec] =
+                    std::from_chars(LenView.data(), LenView.data() + LenView.size(), ContentLen);
+                if (Ec != std::errc{} || ContentLen > MaxFrameBytes) {
+                    return false;
+                }
+                HasContentLen = true;
+                return true;
+            };
+
+            if (!TryParseContentLengthLine(Line)) {
                 return false;
             }
 
@@ -69,6 +85,13 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
                 if (HeaderLine.empty()) {
                     break;
                 }
+                if (!TryParseContentLengthLine(HeaderLine)) {
+                    return false;
+                }
+            }
+
+            if (!HasContentLen) {
+                return false;
             }
 
             OutPayload.resize(ContentLen);
@@ -229,14 +252,19 @@ nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id,
             IsError = true;
         }
     } else if (RemoteClient != nullptr) {
-        nlohmann::json RpcResp;
-        if (!RemoteClient->Call(ToolName, Arguments, RpcResp, ErrorMessage)) {
+        if (ToolName == "agent_shutdown" || ToolName == "agent.shutdown") {
             IsError = true;
-        } else if (RpcResp.contains("error") && RpcResp["error"].is_object()) {
-            IsError = true;
-            ErrorMessage = RpcResp["error"].value("message", std::string("Remote RPC error"));
-        } else if (RpcResp.contains("result")) {
-            ToolResult = RpcResp["result"];
+            ErrorMessage = "agent_shutdown is disallowed over remote MCP attach sessions";
+        } else {
+            nlohmann::json RpcResp;
+            if (!RemoteClient->Call(ToolName, Arguments, RpcResp, ErrorMessage)) {
+                IsError = true;
+            } else if (RpcResp.contains("error") && RpcResp["error"].is_object()) {
+                IsError = true;
+                ErrorMessage = RpcResp["error"].value("message", std::string("Remote RPC error"));
+            } else if (RpcResp.contains("result")) {
+                ToolResult = RpcResp["result"];
+            }
         }
     } else {
         IsError = true;

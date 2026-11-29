@@ -1,0 +1,220 @@
+#include "plana/cooker/CookerApp.h"
+
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <format>
+#include <iostream>
+#include <nlohmann/json.hpp>
+#include <vector>
+
+#include "plana/cooker/GltfCooker.h"
+#include "plana/core/Log.h"
+
+namespace plana::cooker {
+
+namespace {
+
+std::filesystem::path Utf8ToPath(std::string_view Utf8) {
+    const std::u8string_view U8View(reinterpret_cast<const char8_t*>(Utf8.data()), Utf8.size());
+    return {U8View};
+}
+
+std::string PathToUtf8(const std::filesystem::path& Path) {
+    const std::u8string U8Str = Path.generic_u8string();
+    return {reinterpret_cast<const char*>(U8Str.data()), U8Str.size()};
+}
+
+}  // namespace
+
+std::string GetCookerUsageText() {
+    return "Usage: plana_cooker [options]\n"
+           "\n"
+           "Offline glTF 2.0 & Texture Asset Cooker:\n"
+           "  --input <FILE|DIR>         Source .gltf/.glb file or directory to scan recursively\n"
+           "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
+           "files\n"
+           "  --prefix <LOGICAL_PREFIX>  Logical VFS prefix (default: models/<stem>)\n"
+           "  --no-lods                  Disable automatic meshoptimizer LOD1..LOD3 generation\n"
+           "  --no-mips                  Disable offline mipmap chain generation\n"
+           "  --force                    Force recooking even if Content-Addressed file exists\n"
+           "  --json                     Print structured JSON cook report to stdout\n"
+           "  -h, --help                 Show this help message\n";
+}
+
+CookerParseResult ParseCookerArgs(std::span<const std::string_view> Args) {
+    CookerParseResult Result{};
+
+    for (std::size_t Index = 0; Index < Args.size(); ++Index) {
+        const std::string_view Arg = Args[Index];
+        auto RequireValue = [&](std::string_view Flag) -> std::string_view {
+            if (Index + 1 >= Args.size()) {
+                Result.Ok = false;
+                Result.ErrorMessage = std::format("Missing value for '{}'", Flag);
+                return {};
+            }
+            return Args[++Index];
+        };
+
+        if (Arg == "-h" || Arg == "--help") {
+            Result.Options.ShowHelp = true;
+            return Result;
+        } else if (Arg == "--input" || Arg == "-i") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.InputPath = std::string(Val);
+        } else if (Arg == "--output" || Arg == "-o") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.OutputCookedDir = std::string(Val);
+        } else if (Arg == "--prefix") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.LogicalPrefix = std::string(Val);
+        } else if (Arg == "--no-lods") {
+            Result.Options.GenerateLods = false;
+        } else if (Arg == "--no-mips") {
+            Result.Options.GenerateMipmaps = false;
+        } else if (Arg == "--force") {
+            Result.Options.ForceRecook = true;
+        } else if (Arg == "--json") {
+            Result.Options.PrintJson = true;
+        } else {
+            Result.Ok = false;
+            Result.ErrorMessage = std::format("Unknown option: '{}'", Arg);
+            return Result;
+        }
+    }
+
+    if (!Result.Options.ShowHelp) {
+        if (Result.Options.InputPath.empty()) {
+            Result.Ok = false;
+            Result.ErrorMessage = "--input <FILE|DIR> is required";
+            return Result;
+        }
+        if (Result.Options.OutputCookedDir.empty()) {
+            Result.Options.OutputCookedDir = "content/cooked";
+        }
+    }
+
+    return Result;
+}
+
+int RunCookerCli(std::span<const std::string_view> Args) {
+    const CookerParseResult Parsed = ParseCookerArgs(Args);
+    if (!Parsed.Ok) {
+        std::cerr << "Error: " << Parsed.ErrorMessage << "\n\n" << GetCookerUsageText();
+        return 1;
+    }
+    if (Parsed.Options.ShowHelp) {
+        std::cout << GetCookerUsageText();
+        return 0;
+    }
+
+    if (Parsed.Options.PrintJson) {
+        core::Logger::SetConsoleEnabled(false);
+    }
+
+    std::error_code Ec;
+    const std::filesystem::path InPath = Utf8ToPath(Parsed.Options.InputPath);
+    if (!std::filesystem::exists(InPath, Ec)) {
+        std::cerr << "Error: Input path not found: " << PathToUtf8(InPath) << "\n";
+        return 1;
+    }
+
+    const bool IsInputDirectory = std::filesystem::is_directory(InPath, Ec);
+    std::vector<std::filesystem::path> GltfFiles;
+    if (IsInputDirectory) {
+        for (const auto& Entry : std::filesystem::recursive_directory_iterator(InPath, Ec)) {
+            if (!Entry.is_regular_file(Ec)) {
+                continue;
+            }
+            std::string Ext = PathToUtf8(Entry.path().extension());
+            std::ranges::transform(Ext, Ext.begin(), [](unsigned char Ch) {
+                return static_cast<char>(std::tolower(Ch));
+            });
+            if (Ext == ".gltf" || Ext == ".glb") {
+                GltfFiles.push_back(Entry.path());
+            }
+        }
+        std::ranges::sort(GltfFiles);
+    } else {
+        GltfFiles.push_back(InPath);
+    }
+
+    if (GltfFiles.empty()) {
+        std::cerr << "Error: No .gltf or .glb files found in " << PathToUtf8(InPath) << "\n";
+        return 1;
+    }
+
+    u32 TotalMeshes = 0;
+    u32 TotalTextures = 0;
+    u32 TotalMaterials = 0;
+    u32 TotalSkipped = 0;
+    std::string LastManifest;
+
+    for (const std::filesystem::path& File : GltfFiles) {
+        GltfCookOptions Opts{};
+        Opts.GenerateLods = Parsed.Options.GenerateLods;
+        Opts.GenerateMipmaps = Parsed.Options.GenerateMipmaps;
+        Opts.ForceRecook = Parsed.Options.ForceRecook;
+        if (!IsInputDirectory) {
+            Opts.LogicalPrefix = Parsed.Options.LogicalPrefix;
+        } else {
+            std::filesystem::path RelPath = std::filesystem::relative(File, InPath, Ec);
+            if (Ec || RelPath.empty()) {
+                RelPath = File.filename();
+                Ec.clear();
+            }
+            RelPath.replace_extension();
+            const std::string RelNoExt = PathToUtf8(RelPath);
+            const std::string BasePrefix = Parsed.Options.LogicalPrefix.empty()
+                                               ? std::string("models")
+                                               : Parsed.Options.LogicalPrefix;
+            Opts.LogicalPrefix = BasePrefix;
+            Opts.LogicalPrefix += '/';
+            Opts.LogicalPrefix += RelNoExt;
+        }
+
+        const GltfCookSummary Summary =
+            CookGltfFile(PathToUtf8(File), Parsed.Options.OutputCookedDir, Opts);
+        if (!Summary.Success) {
+            std::cerr << "Error cooking '" << PathToUtf8(File) << "': " << Summary.ErrorMessage
+                      << "\n";
+            return 1;
+        }
+
+        TotalMeshes += Summary.MeshesCooked;
+        TotalTextures += Summary.TexturesCooked;
+        TotalMaterials += Summary.MaterialsCooked;
+        TotalSkipped += Summary.SkippedUpToDateCount;
+        LastManifest = Summary.ManifestPath;
+    }
+
+    if (Parsed.Options.PrintJson) {
+        const nlohmann::json Report{
+            {"ok", true},
+            {"files_processed", GltfFiles.size()},
+            {"meshes_cooked", TotalMeshes},
+            {"textures_cooked", TotalTextures},
+            {"materials_cooked", TotalMaterials},
+            {"skipped_up_to_date", TotalSkipped},
+            {"manifest_path", LastManifest},
+        };
+        std::cout << Report.dump(2) << "\n";
+    } else {
+        PLANA_LOG_INFO("Cooker",
+                       "Cooked {} glTF file(s): {} meshes, {} textures, {} materials ({} cached)",
+                       GltfFiles.size(), TotalMeshes, TotalTextures, TotalMaterials, TotalSkipped);
+    }
+
+    return 0;
+}
+
+}  // namespace plana::cooker

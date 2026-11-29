@@ -49,6 +49,14 @@ struct GraphicsPipelineHandle {
     constexpr bool operator==(const GraphicsPipelineHandle&) const noexcept = default;
 };
 
+struct ComputePipelineHandle {
+    u32 Index = 0;
+    u32 Generation = 0;
+
+    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    constexpr bool operator==(const ComputePipelineHandle&) const noexcept = default;
+};
+
 enum class Format : u8 {
     Undefined = 0,
     RGBA8Unorm = 1,
@@ -60,18 +68,30 @@ enum class Format : u8 {
     RGB32Float = 7,
     RGBA32Float = 8,
     D32Float = 9,
+    R8Unorm = 10,
+    RG8Unorm = 11,
+    R16Float = 12,
+    RG16Float = 13,
+    RGBA16Float = 14,
 };
 
 [[nodiscard]] constexpr u32 GetFormatBytesPerPixel(Format Fmt) noexcept {
     switch (Fmt) {
+        case Format::R8Unorm:
+            return 1;
+        case Format::RG8Unorm:
+        case Format::R16Float:
+            return 2;
         case Format::RGBA8Unorm:
         case Format::RGBA8Srgb:
         case Format::BGRA8Unorm:
         case Format::BGRA8Srgb:
         case Format::R32Float:
         case Format::D32Float:
+        case Format::RG16Float:
             return 4;
         case Format::RG32Float:
+        case Format::RGBA16Float:
             return 8;
         case Format::RGB32Float:
             return 12;
@@ -86,6 +106,13 @@ enum class Format : u8 {
 [[nodiscard]] constexpr bool IsDepthFormat(Format Fmt) noexcept {
     return Fmt == Format::D32Float;
 }
+
+enum class TextureDimension : u8 {
+    Tex2D = 0,
+    Tex2DArray = 1,
+    TexCube = 2,
+    Tex3D = 3,
+};
 
 enum class BufferUsage : u32 {
     None = 0,
@@ -139,7 +166,7 @@ enum class TextureUsage : u32 {
     return (static_cast<u32>(Flags) & static_cast<u32>(Bit)) != 0;
 }
 
-// Explicit resource state for Vulkan 1.3 Synchronization2 & Render Graph v1 barrier synthesis.
+// Explicit resource state for Vulkan 1.3 Synchronization2 & Render Graph v2 barrier synthesis.
 enum class ResourceState : u8 {
     Undefined = 0,
     TransferSrc = 1,
@@ -151,6 +178,7 @@ enum class ResourceState : u8 {
     DepthAttachmentWrite = 7,
     DepthAttachmentRead = 8,
     Present = 9,
+    IndirectArgument = 10,
 };
 
 enum class ShaderStage : u8 {
@@ -180,6 +208,17 @@ enum class PrimitiveTopology : u8 {
     LineList = 1,
 };
 
+// Matches Vulkan VkDrawIndexedIndirectCommand binary layout (20 bytes).
+struct DrawIndexedIndirectCommand {
+    u32 IndexCount = 0;
+    u32 InstanceCount = 0;
+    u32 FirstIndex = 0;
+    i32 VertexOffset = 0;
+    u32 FirstInstance = 0;
+};
+static_assert(sizeof(DrawIndexedIndirectCommand) == 20,
+              "DrawIndexedIndirectCommand must match VkDrawIndexedIndirectCommand (20 bytes)");
+
 struct BufferDesc {
     u64 SizeBytes = 0;
     BufferUsage Usage = BufferUsage::None;
@@ -192,14 +231,30 @@ struct TextureDesc {
     u32 Height = 1;
     u32 Depth = 1;
     u32 MipLevels = 1;
+    u32 ArrayLayers = 1;
+    TextureDimension Dimension = TextureDimension::Tex2D;
     Format PixelFormat = Format::RGBA8Unorm;
     TextureUsage Usage = TextureUsage::Sampled;
     std::string DebugName;
 };
 
+struct TextureUploadSlice {
+    u32 MipLevel = 0;
+    u32 ArrayLayer = 0;
+    const void* Pixels = nullptr;
+    usize SizeBytes = 0;
+};
+
 struct SamplerDesc {
     bool LinearFilter = true;
+    bool LinearMipFilter = true;
     bool AddressClamp = false;
+    bool AddressBorderWhite = false;
+    f32 MaxAnisotropy = 1.0f;
+    f32 MinLod = 0.0f;
+    f32 MaxLod = 16.0f;
+    bool CompareEnable = false;
+    CompareOp Compare = CompareOp::LessOrEqual;
     std::string DebugName;
 };
 
@@ -222,6 +277,17 @@ struct GraphicsPipelineDesc {
     CullMode Cull = CullMode::Back;
     PrimitiveTopology Topology = PrimitiveTopology::TriangleList;
     bool Wireframe = false;
+    bool AlphaBlendEnable = false;
+    bool DepthClampEnable = false;
+    bool DepthBiasEnable = false;
+    f32 DepthBiasConstantFactor = 0.0f;
+    f32 DepthBiasSlopeFactor = 0.0f;
+    u32 PushConstantBytes = 0;
+    std::string DebugName;
+};
+
+struct ComputePipelineDesc {
+    ShaderHandle ComputeShader{};
     u32 PushConstantBytes = 0;
     std::string DebugName;
 };
@@ -230,12 +296,17 @@ struct BufferBarrier {
     BufferHandle Buffer{};
     ResourceState Before = ResourceState::Undefined;
     ResourceState After = ResourceState::ShaderRead;
+    ResourceState ExtraAfter = ResourceState::Undefined;
 };
 
 struct TextureBarrier {
     TextureHandle Texture{};
     ResourceState Before = ResourceState::Undefined;
     ResourceState After = ResourceState::ColorAttachment;
+    u32 BaseMipLevel = 0;
+    u32 MipLevelCount = 0xFFFFFFFFu;
+    u32 BaseArrayLayer = 0;
+    u32 ArrayLayerCount = 0xFFFFFFFFu;
 };
 
 struct RenderAttachment {
@@ -244,6 +315,9 @@ struct RenderAttachment {
     bool Store = true;
     core::Vec4 ClearColor{0.04f, 0.05f, 0.08f, 1.0f};
     f32 ClearDepth = 1.0f;
+    bool UseSubresource = false;
+    u32 MipLevel = 0;
+    u32 ArrayLayer = 0;
 };
 
 struct RenderingInfo {
@@ -274,7 +348,12 @@ struct DeviceProperties {
     bool SupportsSynchronization2 = false;
     bool SupportsBindless = false;
     bool SupportsBufferDeviceAddress = false;
+    bool SupportsDrawIndirectCount = false;
+    bool SupportsMultiDrawIndirect = false;
+    bool SupportsSamplerAnisotropy = false;
+    bool SupportsDepthClamp = false;
     bool SupportsTimestampQueries = false;
+    f32 MaxSamplerAnisotropy = 1.0f;
     f32 TimestampPeriodNanos = 0.0f;
 };
 

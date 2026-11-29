@@ -29,25 +29,46 @@ struct TransformComponent {
     core::Quat LocalRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
     [[nodiscard]] core::Vec3 GetForward() const noexcept {
-        return glm::normalize(Rotation * core::Vec3{0.0f, 0.0f, -1.0f});
+        const core::Vec3 Raw = Rotation * core::Vec3{0.0f, 0.0f, -1.0f};
+        const f32 LenSq = glm::dot(Raw, Raw);
+        return (LenSq > 1e-8f) ? (Raw / std::sqrt(LenSq)) : core::Vec3{0.0f, 0.0f, -1.0f};
     }
 
     [[nodiscard]] core::Vec3 GetUp() const noexcept {
-        return glm::normalize(Rotation * core::Vec3{0.0f, 1.0f, 0.0f});
+        const core::Vec3 Raw = Rotation * core::Vec3{0.0f, 1.0f, 0.0f};
+        const f32 LenSq = glm::dot(Raw, Raw);
+        return (LenSq > 1e-8f) ? (Raw / std::sqrt(LenSq)) : core::Vec3{0.0f, 1.0f, 0.0f};
     }
 
     [[nodiscard]] core::Vec3 GetRight() const noexcept {
-        return glm::normalize(Rotation * core::Vec3{1.0f, 0.0f, 0.0f});
+        const core::Vec3 Raw = Rotation * core::Vec3{1.0f, 0.0f, 0.0f};
+        const f32 LenSq = glm::dot(Raw, Raw);
+        return (LenSq > 1e-8f) ? (Raw / std::sqrt(LenSq)) : core::Vec3{1.0f, 0.0f, 0.0f};
     }
 
     void SetLookAt(const core::WorldPos64& Target,
                    const core::Vec3& WorldUp = core::Vec3{0.0f, 1.0f, 0.0f}) noexcept {
         const core::DVec3 Delta = Target.OffsetFrom(Position);
-        const core::Vec3 Dir{static_cast<f32>(Delta.x), static_cast<f32>(Delta.y),
-                             static_cast<f32>(Delta.z)};
-        const f32 LenSq = glm::dot(Dir, Dir);
-        if (LenSq > 1e-8f) {
-            Rotation = glm::quatLookAtRH(Dir / std::sqrt(LenSq), WorldUp);
+        const f64 DistSq = glm::dot(Delta, Delta);
+        if (DistSq <= 1e-16) {
+            return;
+        }
+        const core::DVec3 NormDelta = Delta / std::sqrt(DistSq);
+        const core::Vec3 Fwd{
+            static_cast<f32>(NormDelta.x),
+            static_cast<f32>(NormDelta.y),
+            static_cast<f32>(NormDelta.z),
+        };
+        const f32 UpLenSq = glm::dot(WorldUp, WorldUp);
+        core::Vec3 SafeUp =
+            (UpLenSq > 1e-8f) ? (WorldUp / std::sqrt(UpLenSq)) : core::Vec3{0.0f, 1.0f, 0.0f};
+        if (std::abs(glm::dot(Fwd, SafeUp)) > 0.9995f) {
+            SafeUp = (std::abs(Fwd.z) < 0.99f) ? core::Vec3{0.0f, 0.0f, 1.0f}
+                                               : core::Vec3{1.0f, 0.0f, 0.0f};
+        }
+        Rotation = glm::normalize(glm::quatLookAtRH(Fwd, SafeUp));
+        if (ParentUuid.IsValid()) {
+            LocalRotation = Rotation;
         }
     }
 
@@ -67,6 +88,40 @@ struct ProceduralMeshComponent {
     bool UseCheckerTexture = true;
     bool WireframeDebug = false;
     bool Visible = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+enum class ShadingModelOverride : u8 {
+    FromMaterial = 0,
+    LitPbr = 1,
+    Unlit = 2,
+    Toon = 3,
+};
+
+// M3 cooked static mesh / glTF model prefab renderer component.
+struct StaticMeshComponent {
+    std::string MeshAssetPath;
+    std::string MaterialOverridePath;
+    core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec2 UvScale{1.0f, 1.0f};
+    ShadingModelOverride ShadingOverride = ShadingModelOverride::FromMaterial;
+    bool CastShadows = true;
+    bool Visible = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// M3 Split-Sum IBL sky & Cascaded Shadow Map environment component.
+struct EnvironmentComponent {
+    core::Vec3 SkyZenithColor{0.10f, 0.27f, 0.68f};
+    core::Vec3 SkyHorizonColor{0.58f, 0.74f, 0.94f};
+    core::Vec3 GroundColor{0.14f, 0.13f, 0.12f};
+    f32 IblIntensity = 1.0f;
+    f32 ShadowMaxDistance = 85.0f;
+    f32 ShadowNormalBias = 0.025f;
+    u32 ShadowCascadeCount = 4;
+    u32 ShadowMapResolution = 1024;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

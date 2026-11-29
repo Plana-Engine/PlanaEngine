@@ -10,6 +10,16 @@ namespace plana::platform {
 
 namespace {
 
+std::filesystem::path Utf8ToPath(std::string_view Utf8) {
+    const std::u8string_view U8View(reinterpret_cast<const char8_t*>(Utf8.data()), Utf8.size());
+    return {U8View};
+}
+
+std::string PathToUtf8(const std::filesystem::path& Path) {
+    const std::u8string U8Str = Path.generic_u8string();
+    return {reinterpret_cast<const char*>(U8Str.data()), U8Str.size()};
+}
+
 bool ReadWholeFile(const std::filesystem::path& Path, std::string& OutContent) {
     std::ifstream Stream(Path, std::ios::binary | std::ios::ate);
     if (!Stream.is_open()) {
@@ -54,7 +64,7 @@ bool FileWatcher::WatchFile(std::string_view LogicalPath, std::string_view Physi
     }
 
     std::error_code Ec;
-    const std::filesystem::path Target(PhysicalPath);
+    const std::filesystem::path Target = Utf8ToPath(PhysicalPath);
     if (!std::filesystem::exists(Target, Ec) || std::filesystem::is_directory(Target, Ec)) {
         return false;
     }
@@ -153,7 +163,7 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
 
         Events.push_back(WatchedFileEvent{
             .LogicalPath = Slot.LogicalPath,
-            .PhysicalPath = Slot.PhysicalPath.generic_string(),
+            .PhysicalPath = PathToUtf8(Slot.PhysicalPath),
             .Content = std::move(Content),
             .ContentHash = NewHash,
             .Revision = Slot.Revision,
@@ -168,7 +178,7 @@ nlohmann::json FileWatcher::Inspect() const {
     for (const WatchedSlot& Slot : Impl->Slots) {
         Files.push_back({
             {"logical_path", Slot.LogicalPath},
-            {"physical_path", Slot.PhysicalPath.generic_string()},
+            {"physical_path", PathToUtf8(Slot.PhysicalPath)},
             {"size_bytes", Slot.LastFileSize},
             {"content_hash", Slot.LastContentHash},
             {"revision", Slot.Revision},

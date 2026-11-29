@@ -15,9 +15,35 @@
     "vulkan-validationlayers"
   ],
   "features": {
-    "window": {
-      "description": "Windowed platform and input backend via SDL3 with Vulkan surface support",
+    "cooker": {
+      "description": "Offline glTF 2.0, mesh optimization, and texture asset cooker",
       "dependencies": [
+        "fastgltf",
+        "meshoptimizer",
+        "stb"
+      ]
+    },
+    "tracy": {
+      "description": "Tracy CPU/GPU real-time profiler instrumentation",
+      "dependencies": [
+        {
+          "name": "tracy",
+          "features": [
+            "on-demand"
+          ]
+        }
+      ]
+    },
+    "window": {
+      "description": "Windowed platform, input, and developer editor UI via SDL3 and Dear ImGui",
+      "dependencies": [
+        {
+          "name": "imgui",
+          "features": [
+            "docking-experimental",
+            "sdl3-binding"
+          ]
+        },
         {
           "name": "sdl3",
           "features": [

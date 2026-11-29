@@ -109,25 +109,36 @@ bool ExtractNextFramedMessage(std::string& Buffer, std::string& OutPayload, bool
         return false;
     }
 
-    if (Buffer.starts_with("Content-Length:") || Buffer.starts_with("content-length:")) {
+    if (Buffer.starts_with("Content-Length:") || Buffer.starts_with("content-length:") ||
+        Buffer.starts_with("Content-Type:") || Buffer.starts_with("content-type:")) {
         const usize HeaderEnd = Buffer.find("\r\n\r\n");
         if (HeaderEnd == std::string::npos) {
             return false;
         }
-        const usize ColonPos = Buffer.find(':');
-        std::string_view LenText(Buffer.data() + ColonPos + 1, HeaderEnd - (ColonPos + 1));
+        const std::string_view HeaderBlock(Buffer.data(), HeaderEnd);
+        usize LenKeyPos = HeaderBlock.find("Content-Length:");
+        if (LenKeyPos == std::string_view::npos) {
+            LenKeyPos = HeaderBlock.find("content-length:");
+        }
+        if (LenKeyPos == std::string_view::npos) {
+            Buffer.erase(0, HeaderEnd + 4);
+            return false;
+        }
+        const usize ColonPos = HeaderBlock.find(':', LenKeyPos);
+        std::string_view LenText = HeaderBlock.substr(ColonPos + 1);
         while (!LenText.empty() && (LenText.front() == ' ' || LenText.front() == '\t')) {
             LenText.remove_prefix(1);
         }
-        const usize CrPos = LenText.find('\r');
+        const usize CrPos = LenText.find_first_of("\r\n");
         if (CrPos != std::string_view::npos) {
             LenText = LenText.substr(0, CrPos);
         }
 
+        constexpr usize MaxFrameBytes = 64ULL * 1024ULL * 1024ULL;
         usize ContentLen = 0;
         const auto [Ptr, Ec] =
             std::from_chars(LenText.data(), LenText.data() + LenText.size(), ContentLen);
-        if (Ec != std::errc{}) {
+        if (Ec != std::errc{} || ContentLen > MaxFrameBytes) {
             Buffer.erase(0, HeaderEnd + 4);
             return false;
         }
@@ -172,7 +183,7 @@ struct AgentIpcServer::ImplState {
     std::atomic<bool> Running{false};
     u16 BoundPort = 0;
     bool SocketSubsystemAcquired = false;
-    bool FrameHookInstalled = false;
+    u64 FrameHookId = 0;
 
     NativeSocket ListenSocket = InvalidNativeSocket;
     std::thread AcceptThread;
@@ -189,7 +200,7 @@ struct AgentIpcServer::ImplState {
     mutable std::mutex QueueMutex;
     std::condition_variable QueueCv;
     std::deque<std::shared_ptr<QueuedRpcItem>> PendingQueue;
-    u64 TotalConnectionsAccepted = 0;
+    std::atomic<u64> TotalConnectionsAccepted{0};
 
     explicit ImplState(runtime::Runtime& InRuntime)
         : OwnerRuntime(InRuntime), Dispatcher(InRuntime) {}
@@ -206,6 +217,10 @@ struct AgentIpcServer::ImplState {
             const ssize_t BytesRead = recv(ClientSock, Chunk.data(), Chunk.size(), 0);
 #endif
             if (BytesRead <= 0) {
+                break;
+            }
+            constexpr usize MaxRecvBufferBytes = 65ULL * 1024ULL * 1024ULL;
+            if (RecvBuffer.size() + static_cast<usize>(BytesRead) > MaxRecvBufferBytes) {
                 break;
             }
             RecvBuffer.append(Chunk.data(), static_cast<usize>(BytesRead));
@@ -276,7 +291,7 @@ struct AgentIpcServer::ImplState {
                     ShutdownAndCloseSocket(ToClose);
                     break;
                 }
-                ++TotalConnectionsAccepted;
+                TotalConnectionsAccepted.fetch_add(1, std::memory_order_relaxed);
                 std::erase_if(ClientThreads, [](ClientWorkerEntry& Entry) {
                     if (Entry.Finished->load(std::memory_order_acquire)) {
                         if (Entry.Worker.joinable()) {
@@ -381,9 +396,9 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     }
 
     Impl->Running.store(true, std::memory_order_release);
-    if (Config.AutoAttachFrameHook && !Impl->FrameHookInstalled) {
-        Impl->OwnerRuntime.RegisterFrameBoundaryHook([this]() { (void)ProcessPendingRequests(); });
-        Impl->FrameHookInstalled = true;
+    if (Config.AutoAttachFrameHook && Impl->FrameHookId == 0ULL) {
+        Impl->FrameHookId = Impl->OwnerRuntime.RegisterFrameBoundaryHook(
+            [this]() { (void)ProcessPendingRequests(); });
     }
 
     Impl->AcceptThread = std::thread([this]() { Impl->AcceptLoop(); });
@@ -400,6 +415,11 @@ void AgentIpcServer::Stop() {
     const bool WasRunning = Impl->Running.exchange(false, std::memory_order_acq_rel);
     if (!WasRunning && !Impl->SocketSubsystemAcquired) {
         return;
+    }
+
+    if (Impl->FrameHookId != 0ULL) {
+        Impl->OwnerRuntime.UnregisterFrameBoundaryHook(Impl->FrameHookId);
+        Impl->FrameHookId = 0ULL;
     }
 
     ShutdownAndCloseSocket(Impl->ListenSocket);
@@ -465,8 +485,21 @@ u32 AgentIpcServer::ProcessPendingRequests() {
 
     u32 Processed = 0;
     for (const auto& Item : Batch) {
-        std::string Response = Impl->Dispatcher.ExecuteRequestText(Item->RequestText);
-        Item->ResponsePromise.set_value(std::move(Response));
+        try {
+            std::string Response = Impl->Dispatcher.ExecuteRequestText(Item->RequestText);
+            Item->ResponsePromise.set_value(std::move(Response));
+        } catch (const std::exception& Ex) {
+            Item->ResponsePromise.set_value(
+                nlohmann::json{
+                    {"jsonrpc", "2.0"},
+                    {"id", nullptr},
+                    {"error", {{"code", -32603}, {"message", Ex.what()}}},
+                }
+                    .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+        } catch (...) {
+            Item->ResponsePromise.set_value(
+                R"({"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"Unhandled server exception"}})");
+        }
         ++Processed;
     }
     return Processed;
@@ -510,7 +543,8 @@ nlohmann::json AgentIpcServer::Inspect() const {
         {"running", IsRunning()},
         {"bound_port", Impl->BoundPort},
         {"pending_requests", PendingCount},
-        {"total_connections_accepted", Impl->TotalConnectionsAccepted},
+        {"total_connections_accepted",
+         Impl->TotalConnectionsAccepted.load(std::memory_order_relaxed)},
         {"dispatcher", Impl->Dispatcher.Inspect()},
     };
 }

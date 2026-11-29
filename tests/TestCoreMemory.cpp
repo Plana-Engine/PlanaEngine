@@ -1,6 +1,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "plana/core/Memory.h"
@@ -91,6 +92,60 @@ TEST_CASE("PoolAllocator lifecycle, free-list reuse, and exhaustion", "[core][me
         REQUIRE(TrackedObject::LiveInstances == 0);
         REQUIRE(Pool.GetActiveCount() == 0);
         REQUIRE(Pool.GetPeakCount() == 4);
+    }
+    REQUIRE(TrackedObject::LiveInstances == 0);
+}
+
+TEST_CASE("Memory allocators guard arithmetic overflow, double-free, and live destructors",
+          "[core][memory]") {
+    plana::usize Aligned = 0;
+    REQUIRE_FALSE(plana::core::TryAlignUp(std::numeric_limits<plana::usize>::max(), 64, Aligned));
+    REQUIRE_FALSE(plana::core::TryAlignUp(128, 0, Aligned));
+    REQUIRE_FALSE(plana::core::TryAlignUp(128, 3, Aligned));
+    REQUIRE(plana::core::TryAlignUp(65, 64, Aligned));
+    REQUIRE(Aligned == 128);
+
+    plana::core::LinearAllocator Arena(256);
+    REQUIRE(Arena.AllocateSpan<plana::u64>(std::numeric_limits<plana::usize>::max()).empty());
+
+    // UntypedPoolAllocator occupancy bitset deterministically rejects double-free & foreign ptrs.
+    plana::core::UntypedPoolAllocator RawPool(32, 16, 4);
+    void* BlockA = RawPool.Allocate();
+    void* BlockB = RawPool.Allocate();
+    REQUIRE(BlockA != nullptr);
+    REQUIRE(BlockB != nullptr);
+    REQUIRE(RawPool.IsAllocated(BlockA));
+    REQUIRE(RawPool.IsAllocated(BlockB));
+
+    plana::u64 StackDummy = 0;
+    REQUIRE_FALSE(RawPool.Owns(&StackDummy));
+    REQUIRE_FALSE(RawPool.TryDeallocate(&StackDummy));
+
+    REQUIRE(RawPool.TryDeallocate(BlockA));
+    REQUIRE_FALSE(RawPool.IsAllocated(BlockA));
+    // Double-free must be rejected without corrupting FreeHead or ActiveCount!
+    REQUIRE_FALSE(RawPool.TryDeallocate(BlockA));
+    REQUIRE(RawPool.GetActiveCount() == 1);
+    REQUIRE(RawPool.TryDeallocate(BlockB));
+    REQUIRE(RawPool.GetActiveCount() == 0);
+
+    // PoolAllocator<T> automatically invokes ~T() on remaining live objects during Reset() & dtor.
+    TrackedObject::LiveInstances = 0;
+    {
+        plana::core::PoolAllocator<TrackedObject> ScopedPool(4);
+        TrackedObject* Obj0 = ScopedPool.Create(10);
+        TrackedObject* Obj1 = ScopedPool.Create(20);
+        REQUIRE(Obj0 != nullptr);
+        REQUIRE(Obj1 != nullptr);
+        REQUIRE(TrackedObject::LiveInstances == 2);
+
+        ScopedPool.Reset();
+        REQUIRE(TrackedObject::LiveInstances == 0);
+        REQUIRE(ScopedPool.GetActiveCount() == 0);
+
+        REQUIRE(ScopedPool.Create(30) != nullptr);
+        REQUIRE(ScopedPool.Create(40) != nullptr);
+        REQUIRE(TrackedObject::LiveInstances == 2);
     }
     REQUIRE(TrackedObject::LiveInstances == 0);
 }

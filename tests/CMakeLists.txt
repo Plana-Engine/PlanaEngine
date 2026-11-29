@@ -2,11 +2,15 @@ include(Catch)
 
 add_executable(plana_tests
     TestAgentIpcAndMcp.cpp
+    TestAssetAndCooker.cpp
     TestCoreFoundation.cpp
     TestCoreMemory.cpp
     TestCoreReflection.cpp
+    TestEditorOverlay.cpp
     TestJobSystem.cpp
+    TestPbrAndRenderM3.cpp
     TestRhiAndRender.cpp
+    TestRhiM3Features.cpp
     TestRuntimeAndCli.cpp
     TestWorldEcsAndScene.cpp
 )
@@ -14,20 +18,30 @@ add_executable(plana_tests
 target_compile_definitions(plana_tests
     PRIVATE
         PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
+        PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
+        $<$<BOOL:${PLANA_BUILD_COOKER}>:PLANA_HAS_COOKER=1>
 )
 
 target_link_libraries(plana_tests
     PRIVATE
+        plana::compiler_options
         Catch2::Catch2WithMain
         plana::core
         plana::platform
+        plana::asset
         plana::rhi
         plana::render
         plana::world
         plana::runtime
         plana::agent
         plana::cli_lib
+        $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
+        $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::editor>
 )
+
+if(TARGET plana_cook_default_assets)
+    add_dependencies(plana_tests plana_cook_default_assets)
+endif()
 
 catch_discover_tests(plana_tests)
 

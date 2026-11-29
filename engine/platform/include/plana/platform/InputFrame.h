@@ -32,6 +32,7 @@ struct InputFrame {
     core::Vec2 MoveAxis{0.0f, 0.0f};
     core::Vec2 LookDelta{0.0f, 0.0f};
     core::Vec2 PointerPos{0.0f, 0.0f};
+    f32 ScrollDelta = 0.0f;
 
     f32 Throttle = 0.0f;
     f32 Brake = 0.0f;

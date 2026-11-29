@@ -27,6 +27,9 @@ struct Platform::ImplState {
     mutable std::mutex InjectedMutex;
     std::deque<InputFrame> InjectedFrames;
 
+    Platform::NativeEventCallback EventCallback = nullptr;
+    void* EventCallbackUserData = nullptr;
+
 #if !defined(PLANA_HEADLESS_ONLY)
     SDL_Window* SdlWindow = nullptr;
     bool SdlInitialized = false;
@@ -103,8 +106,14 @@ bool Platform::Initialize(const PlatformConfig& Config) {
     int ActualWidth = 0;
     int ActualHeight = 0;
     SDL_GetWindowSizeInPixels(Impl->SdlWindow, &ActualWidth, &ActualHeight);
-    Impl->Width = ActualWidth > 0 ? static_cast<u32>(ActualWidth) : Config.Window.Width;
-    Impl->Height = ActualHeight > 0 ? static_cast<u32>(ActualHeight) : Config.Window.Height;
+    const SDL_WindowFlags CurFlags = SDL_GetWindowFlags(Impl->SdlWindow);
+    if ((CurFlags & SDL_WINDOW_MINIMIZED) != 0) {
+        Impl->Width = 0;
+        Impl->Height = 0;
+    } else {
+        Impl->Width = ActualWidth > 0 ? static_cast<u32>(ActualWidth) : Config.Window.Width;
+        Impl->Height = ActualHeight > 0 ? static_cast<u32>(ActualHeight) : Config.Window.Height;
+    }
     Impl->Initialized = true;
 
     PLANA_LOG_INFO("Platform", "Initialized SDL3 Window '{}' ({}x{})", Config.Window.Title,
@@ -125,7 +134,6 @@ void Platform::Shutdown() {
     }
     if (Impl->SdlInitialized) {
         SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
-        SDL_Quit();
         Impl->SdlInitialized = false;
     }
 #endif
@@ -159,6 +167,25 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
             Injected.ComputeTransitions(Impl->PrevDownMask);
             Impl->PrevDownMask = Injected.DownMask;
             Impl->CurrentDownMask = Injected.DownMask;
+            if (glm::dot(Injected.MoveAxis, Injected.MoveAxis) < 1e-8f) {
+                const f32 MoveX = (Injected.IsDown(InputButton::MoveRight) ? 1.0f : 0.0f) -
+                                  (Injected.IsDown(InputButton::MoveLeft) ? 1.0f : 0.0f);
+                const f32 MoveY = (Injected.IsDown(InputButton::MoveForward) ? 1.0f : 0.0f) -
+                                  (Injected.IsDown(InputButton::MoveBackward) ? 1.0f : 0.0f);
+                Injected.MoveAxis = core::Vec2{MoveX, MoveY};
+                if (glm::length(Injected.MoveAxis) > 1.0f) {
+                    Injected.MoveAxis = glm::normalize(Injected.MoveAxis);
+                }
+                if (Injected.Throttle == 0.0f && Injected.IsDown(InputButton::MoveForward)) {
+                    Injected.Throttle = 1.0f;
+                }
+                if (Injected.Brake == 0.0f && Injected.IsDown(InputButton::MoveBackward)) {
+                    Injected.Brake = 1.0f;
+                }
+                if (Injected.Steer == 0.0f) {
+                    Injected.Steer = MoveX;
+                }
+            }
             if (Injected.QuitRequested) {
                 Impl->QuitRequested = true;
             }
@@ -174,18 +201,35 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
     if (Impl->Config.Mode == PlatformMode::Window && Impl->SdlWindow != nullptr) {
         SDL_Event Event{};
         while (SDL_PollEvent(&Event)) {
+            if (Impl->EventCallback != nullptr) {
+                Impl->EventCallback(&Event, Impl->EventCallbackUserData);
+            }
             switch (Event.type) {
                 case SDL_EVENT_QUIT:
                 case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
                     Impl->QuitRequested = true;
                     break;
 
-                case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-                case SDL_EVENT_WINDOW_RESIZED:
-                    if (Event.window.data1 > 0 && Event.window.data2 > 0) {
-                        Impl->Width = static_cast<u32>(Event.window.data1);
-                        Impl->Height = static_cast<u32>(Event.window.data2);
-                    }
+                case SDL_EVENT_WINDOW_MINIMIZED:
+                    Impl->Width = 0;
+                    Impl->Height = 0;
+                    Impl->CurrentDownMask = 0;
+                    (void)SDL_CaptureMouse(false);
+                    break;
+
+                case SDL_EVENT_WINDOW_RESTORED:
+                case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: {
+                    int PixW = 0;
+                    int PixH = 0;
+                    SDL_GetWindowSizeInPixels(Impl->SdlWindow, &PixW, &PixH);
+                    Impl->Width = PixW > 0 ? static_cast<u32>(PixW) : 0u;
+                    Impl->Height = PixH > 0 ? static_cast<u32>(PixH) : 0u;
+                    break;
+                }
+
+                case SDL_EVENT_WINDOW_FOCUS_LOST:
+                    Impl->CurrentDownMask = 0;
+                    (void)SDL_CaptureMouse(false);
                     break;
 
                 case SDL_EVENT_KEY_DOWN:
@@ -238,6 +282,10 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                     Frame.LookDelta.y += Event.motion.yrel;
                     break;
 
+                case SDL_EVENT_MOUSE_WHEEL:
+                    Frame.ScrollDelta += Event.wheel.y;
+                    break;
+
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
                 case SDL_EVENT_MOUSE_BUTTON_UP: {
                     const bool Down = (Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
@@ -253,6 +301,9 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                     } else if (Event.button.button == SDL_BUTTON_RIGHT) {
                         UpdateBtn(InputButton::SecondaryAction);
                     }
+                    const u64 MouseHeldMask = ButtonBit(InputButton::PrimaryAction) |
+                                              ButtonBit(InputButton::SecondaryAction);
+                    (void)SDL_CaptureMouse((Impl->CurrentDownMask & MouseHeldMask) != 0);
                     break;
                 }
 
@@ -312,6 +363,13 @@ void* Platform::GetNativeWindowHandle() const noexcept {
 #else
     return nullptr;
 #endif
+}
+
+void Platform::SetNativeEventCallback(NativeEventCallback Callback, void* UserData) noexcept {
+    if (Impl) {
+        Impl->EventCallback = Callback;
+        Impl->EventCallbackUserData = UserData;
+    }
 }
 
 nlohmann::json Platform::Inspect() const {

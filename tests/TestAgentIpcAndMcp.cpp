@@ -169,6 +169,32 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     REQUIRE(ToolsResp["id"] == 2);
     REQUIRE(ToolsResp["result"]["tools"].size() >= 10);
 
+    // Malformed parameter types must return clean JSON-RPC InvalidParams (-32602), never throw
+    const nlohmann::json BadParamResp = Dispatcher.ExecuteRequest({
+        {"jsonrpc", "2.0"},
+        {"id", 99},
+        {"method", "sim.step"},
+        {"params", {{"frames", "not_a_number"}}},
+    });
+    REQUIRE(BadParamResp.contains("error"));
+
+    // Multi-header Content-Type + Content-Length framing must parse cleanly
+    const std::string PingBody = R"({"jsonrpc":"2.0","id":4,"method":"ping"})";
+    std::ostringstream HdrInputBuilder;
+    HdrInputBuilder << "Content-Type: application/vscode-jsonrpc; charset=utf-8\r\n"
+                    << "Content-Length: " << PingBody.size() << "\r\n\r\n"
+                    << PingBody;
+    const std::string ShutdownBody =
+        R"({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"agent_shutdown","arguments":{}}})";
+    HdrInputBuilder << "Content-Length: " << ShutdownBody.size() << "\r\n\r\n" << ShutdownBody;
+
+    std::istringstream HdrInput(HdrInputBuilder.str());
+    std::ostringstream HdrOutput;
+    plana::agent::AgentDispatcher Dispatcher2(EngineRuntime);
+    plana::agent::McpServerBridge Bridge2(Dispatcher2);
+    REQUIRE(Bridge2.RunStreamLoop(HdrInput, HdrOutput) == 0);
+    REQUIRE(HdrOutput.str().find("Content-Length:") != std::string::npos);
+
     EngineRuntime.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
@@ -406,5 +432,109 @@ TEST_CASE(
     std::error_code Ec;
     std::filesystem::remove(BeforeCamPng, Ec);
     std::filesystem::remove(MovedCamPng, Ec);
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete MCP tool catalog",
+          "[agent][mcp]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.WorkerThreads = 1;
+    REQUIRE(EngineRuntime.Initialize(Config));
+    EngineRuntime.ClearWorldScene("tx_test");
+
+    plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
+
+    // 1. Verify MCP tool catalog exposes all 13 MCP tools including tuning_get & asset_manager
+    const auto Tools = Dispatcher.BuildToolCatalog();
+    REQUIRE(Tools.size() == 13u);
+    bool FoundTuningGet = false;
+    bool FoundAssetInspectEnum = false;
+    for (const auto& Spec : Tools) {
+        if (Spec.McpName == "tuning_get") {
+            FoundTuningGet = true;
+        }
+        if (Spec.McpName == "subsystem_inspect") {
+            for (const auto& Item : Spec.InputSchema["properties"]["subsystem"]["enum"]) {
+                if (Item == "asset_manager") {
+                    FoundAssetInspectEnum = true;
+                }
+            }
+        }
+    }
+    REQUIRE(FoundTuningGet);
+    REQUIRE(FoundAssetInspectEnum);
+
+    // 2. Spawn valid entity, then verify failed entity.patch & entity.spawn leave it untouched!
+    const auto SpawnResp = Dispatcher.ExecuteRequest({
+        {"jsonrpc", "2.0"},
+        {"id", 1},
+        {"method", "entity.spawn"},
+        {"params",
+         {
+             {"name", "AtomicActor"},
+             {"tag", "OriginalTag"},
+             {"components",
+              {
+                  {"Transform", {{"position", {1.0, 2.0, 3.0}}}},
+              }},
+         }},
+    });
+    REQUIRE(SpawnResp.contains("result"));
+    const std::string ActorUuid = SpawnResp["result"]["uuid"].get<std::string>();
+    const auto SignedEntityId =
+        static_cast<plana::i64>(SpawnResp["result"]["entity_id"].get<plana::u64>());
+
+    // Invalid second component in entity.patch must NOT apply set_name or first component!
+    const auto BadPatchResp = Dispatcher.ExecuteRequest({
+        {"jsonrpc", "2.0"},
+        {"id", 2},
+        {"method", "entity.patch"},
+        {"params",
+         {
+             {"entity_id", SignedEntityId},
+             {"set_name", "MutatedNameThatMustRollback"},
+             {"components",
+              {
+                  {"Transform", {{"position", {99.0, 99.0, 99.0}}}},
+                  {"Camera", {{"fov_y_degrees", "not_a_number"}}},
+              }},
+         }},
+    });
+    REQUIRE(BadPatchResp.contains("error"));
+
+    // Invalid look_at on existing UUID in entity.spawn must NOT overwrite Name or Transform!
+    const auto BadRespawn = Dispatcher.ExecuteRequest({
+        {"jsonrpc", "2.0"},
+        {"id", 3},
+        {"method", "entity.spawn"},
+        {"params",
+         {
+             {"uuid", ActorUuid},
+             {"name", "OverwrittenName"},
+             {"components", {{"Transform", {{"position", {-50.0, 0.0, 0.0}}}}}},
+             {"look_at", "invalid_vec3"},
+         }},
+    });
+    REQUIRE(BadRespawn.contains("error"));
+
+    const auto QueryActor = Dispatcher.ExecuteRequest({
+        {"jsonrpc", "2.0"},
+        {"id", 4},
+        {"method", "world.query"},
+        {"params", {{"uuid", ActorUuid}}},
+    });
+    REQUIRE(QueryActor["result"]["entities"].size() == 1u);
+    const auto& EntJson = QueryActor["result"]["entities"][0];
+    REQUIRE(EntJson["name"] == "AtomicActor");
+    REQUIRE(EntJson["tag"] == "OriginalTag");
+    REQUIRE(EntJson["components"]["Transform"]["position"][0].get<double>() == Catch::Approx(1.0));
+
+    EngineRuntime.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }

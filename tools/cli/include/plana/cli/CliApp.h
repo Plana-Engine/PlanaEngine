@@ -14,9 +14,12 @@ namespace plana::cli {
 struct CliOptions {
     std::string InstanceName = "plana-0";
     runtime::RuntimeMode Mode = runtime::RuntimeMode::Headless;
+    bool ModeExplicit = false;
     runtime::GraphicsMode Graphics = runtime::GraphicsMode::Auto;
     bool EnableValidation = true;
+    bool LaunchEditor = false;
     render::DemoSceneKind DemoScene = render::DemoSceneKind::RotatingCube;
+    bool SceneExplicit = false;
     bool StartEmptyWorldScene = false;
     std::string SceneFilePath;
     std::string ContentRootDir;

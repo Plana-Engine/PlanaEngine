@@ -12,6 +12,7 @@ target_link_libraries(plana_runtime
     PUBLIC
         plana::core
         plana::platform
+        plana::asset
         plana::render
         plana::world
 )

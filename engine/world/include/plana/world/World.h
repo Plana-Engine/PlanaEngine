@@ -179,8 +179,12 @@ public:
     [[nodiscard]] const IComponentPool* FindPoolByName(
         std::string_view ComponentName) const noexcept;
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRegisteredComponents() const;
+    void CloneRegisteredComponentsTo(World& Target) const;
 
     [[nodiscard]] nlohmann::json SerializeEntity(EntityId Entity) const;
+    [[nodiscard]] bool ValidateEntityComponentsJson(EntityId Entity,
+                                                    const nlohmann::json& ComponentsJson,
+                                                    std::string& OutError) const;
     [[nodiscard]] bool ApplyEntityComponentsJson(EntityId Entity,
                                                  const nlohmann::json& ComponentsJson,
                                                  std::string& OutError);

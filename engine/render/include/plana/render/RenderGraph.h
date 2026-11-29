@@ -28,10 +28,11 @@ struct RgBufferHandle {
 
 using RgPassExecuteFn = std::function<void(rhi::CommandList&)>;
 
-// Declarative Render Graph v1:
-// - Tracks virtual texture & buffer dependencies across passes
+// Declarative Render Graph v2:
+// - Tracks virtual texture & buffer dependencies across Graphics, Compute, and Transfer passes
+// - Supports per-mip / per-layer subresource attachments (CSM 2DArray layers, IBL Cubemap faces)
 // - Performs dead-pass culling and topological pass scheduling
-// - Automatically synthesizes Vulkan 1.3 Sync2 barriers and Dynamic Rendering scopes
+// - Automatically synthesizes Vulkan 1.3 Sync2 barriers (including Compute -> IndirectArgument)
 class RenderGraph {
 public:
     class PassBuilder {
@@ -41,7 +42,14 @@ public:
 
         void WriteColor(RgTextureHandle Target, bool LoadClear = true,
                         core::Vec4 ClearColor = core::Vec4{0.04f, 0.05f, 0.08f, 1.0f});
+        void WriteColorSubresource(RgTextureHandle Target, u32 MipLevel, u32 ArrayLayer,
+                                   bool LoadClear = true,
+                                   core::Vec4 ClearColor = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
+
         void WriteDepth(RgTextureHandle Target, bool LoadClear = true, f32 ClearDepth = 1.0f);
+        void WriteDepthSubresource(RgTextureHandle Target, u32 MipLevel, u32 ArrayLayer,
+                                   bool LoadClear = true, f32 ClearDepth = 1.0f);
+
         void ReadTexture(RgTextureHandle Texture,
                          rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
         void WriteTexture(RgTextureHandle Texture,
@@ -63,7 +71,8 @@ public:
 
     [[nodiscard]] RgTextureHandle ImportTexture(
         std::string Name, rhi::TextureHandle Handle,
-        rhi::ResourceState InitialState = rhi::ResourceState::Undefined);
+        rhi::ResourceState InitialState = rhi::ResourceState::Undefined, u32 MipLevels = 1,
+        u32 ArrayLayers = 1);
 
     [[nodiscard]] RgBufferHandle ImportBuffer(
         std::string Name, rhi::BufferHandle Handle,
@@ -82,6 +91,7 @@ public:
     [[nodiscard]] u32 GetCulledPassCount() const noexcept { return CulledPassCount; }
     [[nodiscard]] u32 GetTotalBarrierCount() const noexcept { return TotalSynthesizedBarriers; }
     [[nodiscard]] std::string_view GetPassName(u32 PassIndex) const noexcept;
+    [[nodiscard]] rhi::ResourceState GetFinalTextureState(RgTextureHandle Handle) const noexcept;
 
     [[nodiscard]] nlohmann::json Inspect() const;
 
@@ -90,6 +100,9 @@ private:
         std::string Name;
         rhi::TextureHandle Handle{};
         rhi::ResourceState InitialState = rhi::ResourceState::Undefined;
+        rhi::ResourceState FinalState = rhi::ResourceState::Undefined;
+        u32 MipLevels = 1;
+        u32 ArrayLayers = 1;
     };
 
     struct BufferNode {
@@ -102,6 +115,9 @@ private:
         RgTextureHandle Resource{};
         rhi::ResourceState State = rhi::ResourceState::ShaderRead;
         bool IsWrite = false;
+        bool UseSubresource = false;
+        u32 MipLevel = 0;
+        u32 ArrayLayer = 0;
     };
 
     struct BufferAccess {
@@ -114,12 +130,18 @@ private:
         RgTextureHandle Target{};
         bool LoadClear = true;
         core::Vec4 ClearColor{0.04f, 0.05f, 0.08f, 1.0f};
+        bool UseSubresource = false;
+        u32 MipLevel = 0;
+        u32 ArrayLayer = 0;
     };
 
     struct DepthAttachmentBinding {
         RgTextureHandle Target{};
         bool LoadClear = true;
         f32 ClearDepth = 1.0f;
+        bool UseSubresource = false;
+        u32 MipLevel = 0;
+        u32 ArrayLayer = 0;
     };
 
     struct PassNode {
