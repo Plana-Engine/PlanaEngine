@@ -14,6 +14,8 @@ struct PbrPushConstants {
 [[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSkinVertex> SkinVertexBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4x4> BonePaletteBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuMorphDeltaVertex> MorphDeltaBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuActiveMorphChannel> ActiveMorphBuffers[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
@@ -57,8 +59,32 @@ PbrVertexOutput VertexMain(PbrVertexInput Input,
     GpuInstanceData Inst =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstIdx];
 
-    float3 LocalPos = Input.Position;
-    float3 PrevLocalPos = Input.Position;
+    float3 BasePos = Input.Position;
+    float3 PrevBasePos = Input.Position;
+    float3 BaseNormal = Input.Normal;
+
+    if ((Inst.Flags & 512u) != 0u && Inst.ActiveMorphCount > 0u &&
+        Globals.MorphDeltaBufferBindless != 0xFFFFFFFFu &&
+        Globals.ActiveMorphBufferBindless != 0xFFFFFFFFu) {
+        for (uint MIdx = 0u; MIdx < Inst.ActiveMorphCount; ++MIdx) {
+            GpuActiveMorphChannel Ch =
+                ActiveMorphBuffers[NonUniformResourceIndex(Globals.ActiveMorphBufferBindless)]
+                                  [Inst.ActiveMorphOffset + MIdx];
+            GpuMorphDeltaVertex Delta =
+                MorphDeltaBuffers[NonUniformResourceIndex(Globals.MorphDeltaBufferBindless)]
+                                 [Inst.MorphDeltaBase + Ch.TargetIndex * Inst.MorphVertexStride +
+                                  VertexId];
+            BasePos += Delta.DeltaPos * Ch.Weight;
+            PrevBasePos += Delta.DeltaPos * Ch.PrevWeight;
+            BaseNormal += Delta.DeltaNormal * Ch.Weight;
+        }
+        if (dot(BaseNormal, BaseNormal) > 1e-12) {
+            BaseNormal = normalize(BaseNormal);
+        }
+    }
+
+    float3 LocalPos = BasePos;
+    float3 PrevLocalPos = PrevBasePos;
     float3 SkinCol0 = float3(1.0, 0.0, 0.0);
     float3 SkinCol1 = float3(0.0, 1.0, 0.0);
     float3 SkinCol2 = float3(0.0, 0.0, 1.0);
@@ -83,10 +109,10 @@ PbrVertexOutput VertexMain(PbrVertexInput Input,
         float4x4 B2 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrBase + ClampedJ.z];
         float4x4 B3 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrBase + ClampedJ.w];
 
-        LocalPos = mul(B0, float4(Input.Position, 1.0)).xyz * JWeight.x +
-                   mul(B1, float4(Input.Position, 1.0)).xyz * JWeight.y +
-                   mul(B2, float4(Input.Position, 1.0)).xyz * JWeight.z +
-                   mul(B3, float4(Input.Position, 1.0)).xyz * JWeight.w;
+        LocalPos = mul(B0, float4(BasePos, 1.0)).xyz * JWeight.x +
+                   mul(B1, float4(BasePos, 1.0)).xyz * JWeight.y +
+                   mul(B2, float4(BasePos, 1.0)).xyz * JWeight.z +
+                   mul(B3, float4(BasePos, 1.0)).xyz * JWeight.w;
 
         SkinCol0 = mul(B0, float4(1.0, 0.0, 0.0, 0.0)).xyz * JWeight.x +
                    mul(B1, float4(1.0, 0.0, 0.0, 0.0)).xyz * JWeight.y +
@@ -106,10 +132,10 @@ PbrVertexOutput VertexMain(PbrVertexInput Input,
         float4x4 PB2 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][PrevBase + ClampedJ.z];
         float4x4 PB3 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][PrevBase + ClampedJ.w];
 
-        PrevLocalPos = mul(PB0, float4(Input.Position, 1.0)).xyz * JWeight.x +
-                       mul(PB1, float4(Input.Position, 1.0)).xyz * JWeight.y +
-                       mul(PB2, float4(Input.Position, 1.0)).xyz * JWeight.z +
-                       mul(PB3, float4(Input.Position, 1.0)).xyz * JWeight.w;
+        PrevLocalPos = mul(PB0, float4(PrevBasePos, 1.0)).xyz * JWeight.x +
+                       mul(PB1, float4(PrevBasePos, 1.0)).xyz * JWeight.y +
+                       mul(PB2, float4(PrevBasePos, 1.0)).xyz * JWeight.z +
+                       mul(PB3, float4(PrevBasePos, 1.0)).xyz * JWeight.w;
     }
 
     float4 CamRelPos = mul(Inst.CameraRelativeModel, float4(LocalPos, 1.0));
@@ -124,7 +150,7 @@ PbrVertexOutput VertexMain(PbrVertexInput Input,
     float3 Cof1 = cross(Col2, Col0);
     float3 Cof2 = cross(Col0, Col1);
     float Det = dot(Col0, Cof0);
-    float3 RawN = Cof0 * Input.Normal.x + Cof1 * Input.Normal.y + Cof2 * Input.Normal.z;
+    float3 RawN = Cof0 * BaseNormal.x + Cof1 * BaseNormal.y + Cof2 * BaseNormal.z;
     float3 N = (dot(RawN, RawN) > 1e-12) ? normalize(RawN) : float3(0.0, 1.0, 0.0);
     float3 RawT = Col0 * Input.Tangent.x + Col1 * Input.Tangent.y + Col2 * Input.Tangent.z;
     float3 T = (dot(RawT, RawT) > 1e-12) ? normalize(RawT) : float3(1.0, 0.0, 0.0);
@@ -234,8 +260,7 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CamRelPos, float
     return Shadow;
 }
 
-[shader("fragment")]
-PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFace) {
     GpuSceneGlobals Globals =
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
     GpuInstanceData Inst =
@@ -406,4 +431,16 @@ PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFr
     Out.HdrColor = float4(max(FinalHdr, float3(0.0, 0.0, 0.0)), BaseColor.a);
     Out.Velocity = Velocity;
     return Out;
+}
+
+[shader("fragment")]
+PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    return EvaluatePbrFragmentImpl(Input, IsFrontFace);
+}
+
+[shader("fragment")]
+float4 FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace)
+    : SV_Target0 {
+    PbrFragmentOutput Res = EvaluatePbrFragmentImpl(Input, IsFrontFace);
+    return float4(Res.HdrColor.rgb, saturate(Res.HdrColor.a));
 }

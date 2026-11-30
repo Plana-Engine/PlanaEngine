@@ -1,5 +1,6 @@
 add_library(plana_runtime STATIC
     src/CameraRigSystem.cpp
+    src/HumanoidRuntimeBridge.cpp
     src/Runtime.cpp
 )
 add_library(plana::runtime ALIAS plana_runtime)
@@ -18,4 +19,5 @@ target_link_libraries(plana_runtime
         plana::world
         plana::physics
         plana::anim
+        plana::gameplay
 )

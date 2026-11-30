@@ -109,6 +109,8 @@ public:
         LayerMap[static_cast<usize>(PhysicsLayer::VehicleChassis)] = BroadPhaseLayers::Moving;
         LayerMap[static_cast<usize>(PhysicsLayer::TriggerSensor)] = BroadPhaseLayers::Moving;
         LayerMap[static_cast<usize>(PhysicsLayer::Debris)] = BroadPhaseLayers::Moving;
+        LayerMap[static_cast<usize>(PhysicsLayer::Ragdoll)] = BroadPhaseLayers::Moving;
+        LayerMap[static_cast<usize>(PhysicsLayer::Hitbox)] = BroadPhaseLayers::Moving;
     }
 
     [[nodiscard]] JPH::uint GetNumBroadPhaseLayers() const override {
@@ -152,6 +154,10 @@ public:
     [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Object1, JPH::ObjectLayer Object2) const override {
         const PhysicsLayer LayerA = FromObjectLayer(Object1);
         const PhysicsLayer LayerB = FromObjectLayer(Object2);
+        // Hitbox volumes are query-only (raycast/sweep) and never participate in rigid-body solver.
+        if (LayerA == PhysicsLayer::Hitbox || LayerB == PhysicsLayer::Hitbox) {
+            return false;
+        }
         if (LayerA == PhysicsLayer::StaticWorld && LayerB == PhysicsLayer::StaticWorld) {
             return false;
         }
@@ -193,10 +199,14 @@ public:
         JPH::BodyID InIgnore1,
         JPH::BodyID InIgnore2,
         bool InIgnoreSensors,
-        const JPH::BodyLockInterface* InLockInterface
+        const JPH::BodyLockInterface* InLockInterface,
+        u64 InIgnoreEntityKey1 = 0ULL,
+        u64 InIgnoreEntityKey2 = 0ULL
     ) noexcept
         : Ignore1(InIgnore1)
         , Ignore2(InIgnore2)
+        , IgnoreEntityKey1(InIgnoreEntityKey1)
+        , IgnoreEntityKey2(InIgnoreEntityKey2)
         , IgnoreSensors(InIgnoreSensors)
         , LockInterface(InLockInterface) {}
 
@@ -208,6 +218,11 @@ public:
         if (Body.GetID() == Ignore1 || Body.GetID() == Ignore2) {
             return false;
         }
+        const u64 BodyUserKey = Body.GetUserData();
+        if ((IgnoreEntityKey1 != 0ULL && BodyUserKey == IgnoreEntityKey1) ||
+            (IgnoreEntityKey2 != 0ULL && BodyUserKey == IgnoreEntityKey2)) {
+            return false;
+        }
         if (IgnoreSensors && Body.IsSensor()) {
             return false;
         }
@@ -217,6 +232,8 @@ public:
 private:
     JPH::BodyID Ignore1{};
     JPH::BodyID Ignore2{};
+    u64 IgnoreEntityKey1 = 0ULL;
+    u64 IgnoreEntityKey2 = 0ULL;
     bool IgnoreSensors = true;
     [[maybe_unused]] const JPH::BodyLockInterface* LockInterface = nullptr;
 };
@@ -321,7 +338,6 @@ public:
 
 struct TrackedCharacterRecord {
     world::EntityId Entity{};
-    world::EntityId OccupiedVehicle{};
     std::string ProfileName;
     CharacterTuningParams ActiveTuning{};
     u64 AppliedTuningRevision = 0;
@@ -332,10 +348,6 @@ struct TrackedCharacterRecord {
 
     core::WorldPos64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    core::WorldPos64 TransitionStartPos{};
-    core::Quat TransitionStartRot{1.0f, 0.0f, 0.0f, 0.0f};
-    core::WorldPos64 TransitionTargetPos{};
-    core::Quat TransitionTargetRot{1.0f, 0.0f, 0.0f, 0.0f};
 
     f32 CoyoteTimerSec = 0.0f;
     f32 JumpBufferTimerSec = 0.0f;
@@ -345,6 +357,20 @@ struct TrackedCharacterRecord {
     bool CachedGrounded = false;
 };
 
+struct TrackedRagdollRecord {
+    world::EntityId Entity{};
+    u32 GroupId = 1u;
+    std::string ProfileName;
+    RagdollTuningParams ActiveTuning{};
+    u64 AppliedTuningRevision = 0;
+    f32 ReferenceHipsHeightM = 0.92f;
+    core::Quat HipsTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    std::array<core::Quat, RagdollLimbCount> LimbTPoseModelRotations{};
+    JPH::Ref<JPH::RagdollSettings> Settings;
+    JPH::Ref<JPH::Ragdoll> RagdollInstance;
+    std::array<RagdollLimbPose, RagdollLimbCount> LimbPoses{};
+};
+
 // Active Jolt Physics simulation state whose lifetime is strictly bounded between
 // AcquireJoltGlobalTypes() in Initialize() and ReleaseJoltGlobalTypes() in Shutdown().
 struct JoltSimulationState {
@@ -352,6 +378,7 @@ struct JoltSimulationState {
     asset::AssetManager* Assets = nullptr;
     u64 AppliedSurfaceRevision = 0;
     u32 NextCharacterId = 1u;
+    u32 NextRagdollGroupId = 1u;
 
     std::array<JPH::RefConst<SurfacePhysicsMaterial>, static_cast<usize>(SurfaceType::Count)> JoltMaterials{};
     JPH::RefConst<JPH::Shape> EmptyCharacterShape;
@@ -370,9 +397,11 @@ struct JoltSimulationState {
     std::unordered_map<u64, TrackedBodyRecord> BodiesByEntity;
     std::unordered_map<u64, std::unique_ptr<TrackedVehicleRecord>> VehiclesByEntity;
     std::unordered_map<u64, std::unique_ptr<TrackedCharacterRecord>> CharactersByEntity;
+    std::unordered_map<u64, std::unique_ptr<TrackedRagdollRecord>> RagdollsByEntity;
     std::vector<CollisionContactEvent> LastContacts;
 
     f64 LastStepDurationMs = 0.0;
+    f64 LastFixedDeltaSeconds = 1.0 / 60.0;
     u64 StepsExecuted = 0;
 
     [[nodiscard]] SurfaceType ResolveSubShapeSurface(const JPH::Body& Body, const JPH::SubShapeID& SubShapeId) const;
@@ -385,6 +414,7 @@ struct PhysicsWorld::ImplState {
     SurfaceMaterialTable Surfaces;
     VehicleTuningStore VehicleTuning;
     CharacterTuningStore CharacterTuning;
+    RagdollTuningStore RagdollTuning;
     world::WorldLifecycleSubscription WorldDestroyedSub;
     std::unique_ptr<JoltSimulationState> Sim;
 };
@@ -439,6 +469,42 @@ void EmitCharacterDebugDraw(
     const PhysicsDebugDrawSettings& Settings
 );
 [[nodiscard]] nlohmann::json InspectCharacters(
+    const JoltSimulationState& Sim,
+    const world::World* OptionalWorld = nullptr
+);
+
+void SetTrackedCharacterPresence(JoltSimulationState& Sim, world::EntityId Entity, bool ActiveInWorld);
+void TeleportTrackedCharacter(
+    JoltSimulationState& Sim,
+    world::EntityId Entity,
+    const core::WorldPos64& Position,
+    const core::Quat& Rotation
+);
+
+void DestroyTrackedRagdoll(JoltSimulationState& Sim, world::EntityId Entity);
+void DestroyAllTrackedRagdolls(JoltSimulationState& Sim);
+void SyncRagdollsFromWorld(
+    PhysicsWorld& PhysWorld,
+    PhysicsWorld::ImplState& State,
+    JoltSimulationState& Sim,
+    world::World& TargetWorld,
+    f64 FixedDeltaSeconds
+);
+void SyncRagdollsToWorld(
+    PhysicsWorld& PhysWorld,
+    PhysicsWorld::ImplState& State,
+    JoltSimulationState& Sim,
+    world::World& TargetWorld,
+    f64 FixedDeltaSeconds
+);
+void EmitRagdollDebugDraw(
+    const JoltSimulationState& Sim,
+    const world::World& TargetWorld,
+    world::DebugDrawBuffer& OutDebugDraw,
+    const core::WorldPos64& ViewOrigin,
+    const PhysicsDebugDrawSettings& Settings
+);
+[[nodiscard]] nlohmann::json InspectRagdolls(
     const JoltSimulationState& Sim,
     const world::World* OptionalWorld = nullptr
 );

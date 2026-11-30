@@ -1,0 +1,422 @@
+{
+  "schema_version": 1,
+  "scene_name": "m5_humanoid_showcase",
+  "entities": [
+    {
+      "uuid": "00000000-0000-4000-8000-000000000501",
+      "name": "ShowcaseCamera",
+      "tag": "FreeCamera",
+      "components": {
+        "Camera": {
+          "far_plane": 600.0,
+          "fov_y_degrees": 46.0,
+          "near_plane": 0.1,
+          "primary": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 1.48, 3.35],
+          "rotation": [0.9969173, -0.0784591, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "uuid": "00000000-0000-4000-8000-000000000502",
+      "name": "SunAndIblSky",
+      "tag": "Environment",
+      "components": {
+        "DirectionalLight": {
+          "color": [1.0, 0.97, 0.92],
+          "intensity": 3.4,
+          "sun_direction": [0.46, 0.72, 0.52]
+        },
+        "Environment": {
+          "ground_color": [0.16, 0.15, 0.14],
+          "ibl_intensity": 1.05,
+          "shadow_cascade_count": 4,
+          "shadow_map_resolution": 1024,
+          "shadow_max_distance": 80.0,
+          "shadow_normal_bias": 0.02,
+          "sky_horizon_color": [0.60, 0.76, 0.95],
+          "sky_zenith_color": [0.10, 0.28, 0.70]
+        }
+      }
+    },
+    {
+      "uuid": "00000000-0000-4000-8000-000000000503",
+      "name": "PlazaFloor",
+      "tag": "Environment",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [1.0, 0.5, 1.0],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, -0.5, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Concrete"
+        },
+        "ProceduralMesh": {
+          "shape": "Plane",
+          "tint_color": [0.72, 0.75, 0.80, 1.0],
+          "use_checker_texture": true,
+          "uv_scale": [30.0, 30.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [120.0, 1.0, 120.0]
+        }
+      }
+    },
+    {
+      "uuid": "00000000-0000-4000-8000-000000000504",
+      "name": "IkFootStepBlock",
+      "tag": "Prop",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Concrete"
+        },
+        "ProceduralMesh": {
+          "shape": "Box",
+          "tint_color": [0.84, 0.68, 0.34, 1.0],
+          "use_checker_texture": false,
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [1.08, 0.10, -0.05],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.46, 0.20, 0.58]
+        }
+      }
+    },
+    {
+      "uuid": "00000000-0000-4000-8000-000000000505",
+      "name": "IkSlopeRamp",
+      "tag": "Prop",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Concrete"
+        },
+        "ProceduralMesh": {
+          "shape": "Box",
+          "tint_color": [0.56, 0.64, 0.74, 1.0],
+          "use_checker_texture": true,
+          "uv_scale": [2.0, 3.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-3.2, 0.22, -1.0],
+          "rotation": [0.99254615, -0.12186934, 0.0, 0.0],
+          "scale": [1.8, 0.30, 3.2]
+        }
+      }
+    },
+    {
+      "uuid": "00000000-0000-4000-8000-000000000506",
+      "name": "LookAtBeacon",
+      "tag": "Prop",
+      "components": {
+        "ProceduralMesh": {
+          "shape": "Sphere",
+          "tint_color": [0.98, 0.78, 0.20, 1.0],
+          "use_checker_texture": false,
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 1.48, 1.55],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.14, 0.14, 0.14]
+        }
+      }
+    },
+    {
+      "uuid": "00000000-0000-4000-8000-000000000510",
+      "name": "VrmHeroine",
+      "tag": "Player",
+      "components": {
+        "Animator": {
+          "anim_graph_profile": "default",
+          "clip_asset_path": "mpfb2_human/anim_Idle",
+          "current_time_seconds": 0.0,
+          "override_clip_path": "mpfb2_human/anim_SitDriving",
+          "enable_root_motion": false,
+          "idle_clip_path": "mpfb2_human/anim_Idle",
+          "jump_clip_path": "mpfb2_human/anim_Jump",
+          "locomotion_speed_mps": 0.0,
+          "locomotion_state": "Grounded",
+          "looping": true,
+          "mode": "AnimGraph",
+          "playback_speed": 1.0,
+          "playing": true,
+          "run_clip_path": "mpfb2_human/anim_RunFwd",
+          "run_reference_speed_mps": 6.0,
+          "state_blend_duration": 0.18,
+          "upper_body_action": "",
+          "upper_body_weight": 0.0,
+          "walk_clip_path": "mpfb2_human/anim_WalkFwd",
+          "walk_reference_speed_mps": 2.4
+        },
+        "CharacterController": {
+          "enabled": true,
+          "player_controlled": true,
+          "tuning_profile": "default"
+        },
+        "Expression": {
+          "aa": 0.05,
+          "angry": 0.0,
+          "auto_blink_enabled": false,
+          "blink": 0.0,
+          "blink_duration_sec": 0.14,
+          "blink_interval_sec": 3.8,
+          "ee": 0.0,
+          "happy": 0.0,
+          "ih": 0.0,
+          "oh": 0.0,
+          "ou": 0.0,
+          "relaxed": 0.25,
+          "sad": 0.0,
+          "surprised": 0.0
+        },
+        "HumanoidIk": {
+          "enable_foot_placement": true,
+          "enable_look_at": true,
+          "enable_hand_ik": true,
+          "foot_ray_down_margin_m": 0.55,
+          "foot_ray_up_margin_m": 0.48,
+          "foot_sole_height_m": 0.045,
+          "knee_swivel_angle_deg": 4.0,
+          "look_at_max_pitch_deg": 50.0,
+          "look_at_max_yaw_deg": 75.0,
+          "look_at_target_world": [0.0, 1.48, 1.55],
+          "look_at_weight": 0.75,
+          "max_pelvis_drop_m": 0.38,
+          "pelvis_interp_speed": 14.0
+        },
+        "Ragdoll": {
+          "auto_recover_when_settled": true,
+          "auto_trigger_on_high_impact": true,
+          "enabled": true,
+          "tuning_profile": "default"
+        },
+        "SkeletalMesh": {
+          "avatar_asset_path": "vroid_sample_a/avatar",
+          "cast_shadows": true,
+          "master_pose_entity_uuid": "00000000-0000-0000-0000-000000000000",
+          "material_override_path": "",
+          "mesh_asset_path": "vroid_sample_a",
+          "skeleton_asset_path": "vroid_sample_a/skeleton",
+          "tint_color": [1.0, 1.0, 1.0, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-0.82, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "uuid": "00000000-0000-4000-8000-000000000512",
+      "name": "Mpfb2Human",
+      "tag": "HumanoidNpc",
+      "components": {
+        "Animator": {
+          "anim_graph_profile": "default",
+          "clip_asset_path": "mpfb2_human/anim_Idle",
+          "current_time_seconds": 0.15,
+          "override_clip_path": "mpfb2_human/anim_SitDriving",
+          "enable_root_motion": false,
+          "idle_clip_path": "mpfb2_human/anim_Idle",
+          "jump_clip_path": "mpfb2_human/anim_Jump",
+          "locomotion_speed_mps": 0.0,
+          "locomotion_state": "Grounded",
+          "looping": true,
+          "mode": "AnimGraph",
+          "playback_speed": 1.0,
+          "playing": true,
+          "run_clip_path": "mpfb2_human/anim_RunFwd",
+          "run_reference_speed_mps": 6.0,
+          "state_blend_duration": 0.18,
+          "upper_body_action": "",
+          "upper_body_weight": 0.0,
+          "walk_clip_path": "mpfb2_human/anim_WalkFwd",
+          "walk_reference_speed_mps": 2.4
+        },
+        "Expression": {
+          "aa": 0.0,
+          "angry": 0.0,
+          "auto_blink_enabled": false,
+          "blink": 0.0,
+          "blink_duration_sec": 0.14,
+          "blink_interval_sec": 3.8,
+          "ee": 0.0,
+          "happy": 0.70,
+          "ih": 0.0,
+          "oh": 0.0,
+          "ou": 0.0,
+          "relaxed": 0.0,
+          "sad": 0.0,
+          "surprised": 0.0
+        },
+        "HumanoidIk": {
+          "enable_foot_placement": true,
+          "enable_look_at": true,
+          "enable_hand_ik": false,
+          "foot_ray_down_margin_m": 0.65,
+          "foot_ray_up_margin_m": 0.52,
+          "foot_sole_height_m": 0.06,
+          "knee_swivel_angle_deg": 4.0,
+          "look_at_max_pitch_deg": 50.0,
+          "look_at_max_yaw_deg": 75.0,
+          "look_at_target_world": [0.0, 1.48, 1.55],
+          "look_at_weight": 0.70,
+          "max_pelvis_drop_m": 0.40,
+          "pelvis_interp_speed": 22.0
+        },
+        "Ragdoll": {
+          "auto_recover_when_settled": true,
+          "auto_trigger_on_high_impact": true,
+          "enabled": true,
+          "tuning_profile": "default"
+        },
+        "SkeletalMesh": {
+          "avatar_asset_path": "mpfb2_human/avatar",
+          "cast_shadows": true,
+          "master_pose_entity_uuid": "00000000-0000-0000-0000-000000000000",
+          "material_override_path": "",
+          "mesh_asset_path": "mpfb2_human",
+          "skeleton_asset_path": "mpfb2_human/skeleton",
+          "tint_color": [1.0, 1.0, 1.0, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.80, 0.20, -0.05],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "uuid": "00000000-0000-4000-8000-000000000520",
+      "name": "TestCoupe",
+      "tag": "Vehicle",
+      "components": {
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.38,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": true,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "VehicleChassis",
+          "linear_damping": 0.04,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 1420.0,
+          "motion_kind": "Dynamic"
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-2.75, 0.66, -5.30],
+          "rotation": [0.98480775, 0.0, 0.17364818, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "Vehicle": {
+          "brake_input": 0.0,
+          "enabled": true,
+          "handbrake_input": false,
+          "parking_brake_engaged": true,
+          "steer_input": 0.0,
+          "throttle_input": 0.0,
+          "tuning_profile": "sports_coupe"
+        }
+      }
+    },
+    {
+      "uuid": "00000000-0000-4000-8000-000000000521",
+      "name": "TestCoupeBody",
+      "tag": "VehicleVisual",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "pbr_test_kit/mat_0",
+          "mesh_asset_path": "pbr_test_kit/mesh_0",
+          "shading_override": "LitPbr",
+          "tint_color": [0.16, 0.56, 0.92, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.36, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-4000-8000-000000000520",
+          "position": [-2.75, 1.02, -5.30],
+          "rotation": [0.98480775, 0.0, 0.17364818, 0.0],
+          "scale": [1.22, 0.48, 3.18]
+        }
+      }
+    }
+  ]
+}

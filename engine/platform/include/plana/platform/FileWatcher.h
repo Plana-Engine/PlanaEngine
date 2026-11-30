@@ -18,8 +18,8 @@ struct WatchedFileEvent {
     u64 Revision = 0;
 };
 
-// Frame-synchronous deterministic file change detector for declarative .scene.json and Live Tuning
-// configs. Verifies content hash stability before emitting reload events.
+// Frame-synchronous deterministic file change detector for Hot Reload (declarative .scene.json,
+// Tuning JSON, shaders, etc.). Verifies content hash stability before emitting reload events.
 class FileWatcher {
 public:
     FileWatcher();

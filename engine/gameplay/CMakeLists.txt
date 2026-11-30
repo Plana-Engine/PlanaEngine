@@ -1,0 +1,19 @@
+add_library(plana_gameplay STATIC
+    src/GameModule.cpp
+)
+add_library(plana::gameplay ALIAS plana_gameplay)
+
+target_include_directories(plana_gameplay
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(plana_gameplay
+    PUBLIC
+        plana::core
+        plana::platform
+        plana::world
+        plana::physics
+    PRIVATE
+        plana::compiler_options
+)

@@ -11,13 +11,15 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
         {.Name = "Dynamic", .Value = static_cast<i64>(BodyMotionKind::Dynamic)},
     }};
 
-    static const std::array<core::EnumEntry, 6> LayerOptions = {{
+    static const std::array<core::EnumEntry, 8> LayerOptions = {{
         {.Name = "StaticWorld", .Value = static_cast<i64>(PhysicsLayer::StaticWorld)},
         {.Name = "DynamicProp", .Value = static_cast<i64>(PhysicsLayer::DynamicProp)},
         {.Name = "Character", .Value = static_cast<i64>(PhysicsLayer::Character)},
         {.Name = "VehicleChassis", .Value = static_cast<i64>(PhysicsLayer::VehicleChassis)},
         {.Name = "TriggerSensor", .Value = static_cast<i64>(PhysicsLayer::TriggerSensor)},
         {.Name = "Debris", .Value = static_cast<i64>(PhysicsLayer::Debris)},
+        {.Name = "Ragdoll", .Value = static_cast<i64>(PhysicsLayer::Ragdoll)},
+        {.Name = "Hitbox", .Value = static_cast<i64>(PhysicsLayer::Hitbox)},
     }};
 
     constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;

@@ -1,6 +1,7 @@
 add_library(plana_asset STATIC
     src/AssetFormat.cpp
     src/AssetManager.cpp
+    src/HumanoidTypes.cpp
 )
 add_library(plana::asset ALIAS plana_asset)
 

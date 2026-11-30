@@ -458,6 +458,7 @@ void JoltSimulationState::DestroyTrackedEntity(world::EntityId Entity, world::Wo
     if (!Entity.IsValid()) {
         return;
     }
+    DestroyTrackedRagdoll(*this, Entity);
     DestroyTrackedCharacter(*this, Entity, OptionalWorld);
     DestroyTrackedVehicle(*this, Entity);
     const u64 Key = Entity.Pack64();
@@ -492,6 +493,7 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<VehicleComponent>();
     TargetWorld.RegisterComponent<VehicleWheelVisualComponent>();
     TargetWorld.RegisterComponent<CharacterControllerComponent>();
+    TargetWorld.RegisterComponent<RagdollComponent>();
 }
 
 bool PhysicsWorld::Initialize(
@@ -574,6 +576,7 @@ void PhysicsWorld::ResetSimulationState() {
     }
     JoltSimulationState& Sim = *Impl->Sim;
 
+    DestroyAllTrackedRagdolls(Sim);
     DestroyAllTrackedCharacters(Sim);
     DestroyAllTrackedVehicles(Sim);
 
@@ -646,6 +649,14 @@ const CharacterTuningStore& PhysicsWorld::GetCharacterTuning() const noexcept {
     return Impl->CharacterTuning;
 }
 
+RagdollTuningStore& PhysicsWorld::GetRagdollTuning() noexcept {
+    return Impl->RagdollTuning;
+}
+
+const RagdollTuningStore& PhysicsWorld::GetRagdollTuning() const noexcept {
+    return Impl->RagdollTuning;
+}
+
 void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSeconds) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::SyncFromWorld");
     if (!IsInitialized()) {
@@ -655,6 +666,7 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSecond
 
     SyncVehiclesFromWorld(*Impl, Sim, TargetWorld, FixedDeltaSeconds);
     SyncCharactersFromWorld(*Impl, Sim, TargetWorld, FixedDeltaSeconds);
+    SyncRagdollsFromWorld(*this, *Impl, Sim, TargetWorld, FixedDeltaSeconds);
 
     JPH::BodyInterface& BodyIface = Sim.JoltSystem.GetBodyInterface();
     const bool SurfaceTableChanged = (Sim.AppliedSurfaceRevision != Impl->Surfaces.GetRevision());
@@ -964,6 +976,7 @@ void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSeconds) {
 
     Sim.LastContacts = Sim.ContactCollector.DrainSortedEvents();
     Sim.LastStepDurationMs = StepTimer.ElapsedMillis();
+    Sim.LastFixedDeltaSeconds = FixedDeltaSeconds;
     ++Sim.StepsExecuted;
 }
 
@@ -976,6 +989,7 @@ void PhysicsWorld::SyncToWorld(world::World& TargetWorld) {
 
     SyncVehiclesToWorld(*Impl, Sim, TargetWorld);
     SyncCharactersToWorld(*Impl, Sim, TargetWorld);
+    SyncRagdollsToWorld(*this, *Impl, Sim, TargetWorld, Sim.LastFixedDeltaSeconds);
 
     const JPH::BodyInterface& BodyIface = Sim.JoltSystem.GetBodyInterface();
 
@@ -1047,7 +1061,9 @@ RaycastHit PhysicsWorld::RaycastClosest(const RaycastQuery& Query) const {
         Sim.FindBodyId(Query.IgnoreEntity1),
         Sim.FindBodyId(Query.IgnoreEntity2),
         Query.IgnoreTriggers,
-        &Sim.JoltSystem.GetBodyLockInterface()
+        &Sim.JoltSystem.GetBodyLockInterface(),
+        Query.IgnoreEntity1.IsValid() ? Query.IgnoreEntity1.Pack64() : 0ULL,
+        Query.IgnoreEntity2.IsValid() ? Query.IgnoreEntity2.Pack64() : 0ULL
     );
 
     if (!Sim.JoltSystem.GetNarrowPhaseQuery()
@@ -1099,7 +1115,9 @@ std::vector<RaycastHit> PhysicsWorld::RaycastAll(const RaycastQuery& Query) cons
         Sim.FindBodyId(Query.IgnoreEntity1),
         Sim.FindBodyId(Query.IgnoreEntity2),
         Query.IgnoreTriggers,
-        &Sim.JoltSystem.GetBodyLockInterface()
+        &Sim.JoltSystem.GetBodyLockInterface(),
+        Query.IgnoreEntity1.IsValid() ? Query.IgnoreEntity1.Pack64() : 0ULL,
+        Query.IgnoreEntity2.IsValid() ? Query.IgnoreEntity2.Pack64() : 0ULL
     );
 
     Sim.JoltSystem.GetNarrowPhaseQuery()
@@ -1155,7 +1173,9 @@ SweepHit PhysicsWorld::SweepSphereClosest(const SphereSweepQuery& Query) const {
         Sim.FindBodyId(Query.IgnoreEntity1),
         Sim.FindBodyId(Query.IgnoreEntity2),
         Query.IgnoreTriggers,
-        &Sim.JoltSystem.GetBodyLockInterface()
+        &Sim.JoltSystem.GetBodyLockInterface(),
+        Query.IgnoreEntity1.IsValid() ? Query.IgnoreEntity1.Pack64() : 0ULL,
+        Query.IgnoreEntity2.IsValid() ? Query.IgnoreEntity2.Pack64() : 0ULL
     );
 
     Sim.JoltSystem.GetNarrowPhaseQuery().CastShape(
@@ -1218,7 +1238,9 @@ SweepHit PhysicsWorld::SweepCapsuleClosest(const CapsuleSweepQuery& Query) const
         Sim.FindBodyId(Query.IgnoreEntity1),
         Sim.FindBodyId(Query.IgnoreEntity2),
         Query.IgnoreTriggers,
-        &Sim.JoltSystem.GetBodyLockInterface()
+        &Sim.JoltSystem.GetBodyLockInterface(),
+        Query.IgnoreEntity1.IsValid() ? Query.IgnoreEntity1.Pack64() : 0ULL,
+        Query.IgnoreEntity2.IsValid() ? Query.IgnoreEntity2.Pack64() : 0ULL
     );
 
     Sim.JoltSystem.GetNarrowPhaseQuery().CastShape(
@@ -1253,12 +1275,20 @@ SweepHit PhysicsWorld::SweepCapsuleClosest(const CapsuleSweepQuery& Query) const
 }
 
 void PhysicsWorld::AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs) {
-    if (!IsInitialized()) {
+    if (!IsInitialized() || !Entity.IsValid()) {
         return;
     }
-    const JPH::BodyID BodyId = Impl->Sim->FindBodyId(Entity);
+    JoltSimulationState& Sim = *Impl->Sim;
+    if (const auto RagIt = Sim.RagdollsByEntity.find(Entity.Pack64());
+        RagIt != Sim.RagdollsByEntity.end() && RagIt->second->RagdollInstance != nullptr) {
+        JPH::Ragdoll& Rag = *RagIt->second->RagdollInstance;
+        const usize LimbCount = std::max<usize>(1u, Rag.GetBodyCount());
+        Rag.AddImpulse(ToJoltVec3(ImpulseNs / static_cast<f32>(LimbCount)));
+        return;
+    }
+    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
     if (!BodyId.IsInvalid()) {
-        Impl->Sim->JoltSystem.GetBodyInterface().AddImpulse(BodyId, ToJoltVec3(ImpulseNs));
+        Sim.JoltSystem.GetBodyInterface().AddImpulse(BodyId, ToJoltVec3(ImpulseNs));
     }
 }
 
@@ -1267,12 +1297,147 @@ void PhysicsWorld::AddImpulseAtPosition(
     const core::Vec3& ImpulseNs,
     const core::WorldPos64& Point
 ) {
-    if (!IsInitialized()) {
+    if (!IsInitialized() || !Entity.IsValid()) {
         return;
     }
-    const JPH::BodyID BodyId = Impl->Sim->FindBodyId(Entity);
+    JoltSimulationState& Sim = *Impl->Sim;
+    if (const auto RagIt = Sim.RagdollsByEntity.find(Entity.Pack64());
+        RagIt != Sim.RagdollsByEntity.end() && RagIt->second->RagdollInstance != nullptr) {
+        JPH::Ragdoll& Rag = *RagIt->second->RagdollInstance;
+        JPH::BodyInterface& BodyIface = Sim.JoltSystem.GetBodyInterface();
+        JPH::BodyID ClosestBody{};
+        f64 BestDistSq = 1.0e18;
+        const JPH::RVec3 TargetPt = ToJoltRVec3(Point);
+        for (const JPH::BodyID& CandidateId : Rag.GetBodyIDs()) {
+            if (CandidateId.IsInvalid()) {
+                continue;
+            }
+            const JPH::RVec3 Diff = BodyIface.GetCenterOfMassPosition(CandidateId) - TargetPt;
+            const f64 DistSq = static_cast<f64>(Diff.LengthSq());
+            if (DistSq < BestDistSq) {
+                BestDistSq = DistSq;
+                ClosestBody = CandidateId;
+            }
+        }
+        if (!ClosestBody.IsInvalid()) {
+            BodyIface.AddImpulse(ClosestBody, ToJoltVec3(ImpulseNs), TargetPt);
+            Rag.Activate();
+        }
+        return;
+    }
+    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
     if (!BodyId.IsInvalid()) {
-        Impl->Sim->JoltSystem.GetBodyInterface().AddImpulse(BodyId, ToJoltVec3(ImpulseNs), ToJoltRVec3(Point));
+        Sim.JoltSystem.GetBodyInterface().AddImpulse(BodyId, ToJoltVec3(ImpulseNs), ToJoltRVec3(Point));
+    }
+}
+
+void PhysicsWorld::AddForce(world::EntityId Entity, const core::Vec3& ForceN, bool Activate) {
+    if (!IsInitialized() || !Entity.IsValid()) {
+        return;
+    }
+    JoltSimulationState& Sim = *Impl->Sim;
+    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
+    if (!BodyId.IsInvalid()) {
+        Sim.JoltSystem.GetBodyInterface().AddForce(
+            BodyId,
+            ToJoltVec3(ForceN),
+            Activate ? JPH::EActivation::Activate : JPH::EActivation::DontActivate
+        );
+    }
+}
+
+void PhysicsWorld::SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps) {
+    if (!IsInitialized() || !Entity.IsValid()) {
+        return;
+    }
+    JoltSimulationState& Sim = *Impl->Sim;
+    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
+    if (!BodyId.IsInvalid()) {
+        Sim.JoltSystem.GetBodyInterface().SetLinearVelocity(BodyId, ToJoltVec3(LinearVelocityMps));
+    }
+}
+
+void PhysicsWorld::SetAngularVelocity(world::EntityId Entity, const core::Vec3& AngularVelocityRad) {
+    if (!IsInitialized() || !Entity.IsValid()) {
+        return;
+    }
+    JoltSimulationState& Sim = *Impl->Sim;
+    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
+    if (!BodyId.IsInvalid()) {
+        Sim.JoltSystem.GetBodyInterface().SetAngularVelocity(BodyId, ToJoltVec3(AngularVelocityRad));
+    }
+}
+
+core::Vec3 PhysicsWorld::GetLinearVelocity(world::EntityId Entity) const {
+    if (!IsInitialized() || !Entity.IsValid()) {
+        return core::Vec3{0.0f, 0.0f, 0.0f};
+    }
+    const JoltSimulationState& Sim = *Impl->Sim;
+    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
+    if (!BodyId.IsInvalid()) {
+        return FromJoltVec3(Sim.JoltSystem.GetBodyInterface().GetLinearVelocity(BodyId));
+    }
+    return core::Vec3{0.0f, 0.0f, 0.0f};
+}
+
+core::Vec3 PhysicsWorld::GetAngularVelocity(world::EntityId Entity) const {
+    if (!IsInitialized() || !Entity.IsValid()) {
+        return core::Vec3{0.0f, 0.0f, 0.0f};
+    }
+    const JoltSimulationState& Sim = *Impl->Sim;
+    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
+    if (!BodyId.IsInvalid()) {
+        return FromJoltVec3(Sim.JoltSystem.GetBodyInterface().GetAngularVelocity(BodyId));
+    }
+    return core::Vec3{0.0f, 0.0f, 0.0f};
+}
+
+bool PhysicsWorld::IsBodyActive(world::EntityId Entity) const {
+    if (!IsInitialized() || !Entity.IsValid()) {
+        return false;
+    }
+    const JoltSimulationState& Sim = *Impl->Sim;
+    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
+    if (!BodyId.IsInvalid()) {
+        return Sim.JoltSystem.GetBodyInterface().IsActive(BodyId);
+    }
+    return false;
+}
+
+void PhysicsWorld::ActivateBody(world::EntityId Entity) {
+    if (!IsInitialized() || !Entity.IsValid()) {
+        return;
+    }
+    JoltSimulationState& Sim = *Impl->Sim;
+    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
+    if (!BodyId.IsInvalid()) {
+        Sim.JoltSystem.GetBodyInterface().ActivateBody(BodyId);
+    }
+}
+
+void PhysicsWorld::TeleportCharacter(
+    world::EntityId Entity,
+    const core::WorldPos64& Position,
+    const core::Quat& Rotation,
+    bool ZeroVelocity
+) {
+    if (!IsInitialized() || !Entity.IsValid()) {
+        return;
+    }
+    JoltSimulationState& Sim = *Impl->Sim;
+    if (ZeroVelocity) {
+        TeleportTrackedCharacter(Sim, Entity, Position, Rotation);
+    } else {
+        const auto Found = Sim.CharactersByEntity.find(Entity.Pack64());
+        if (Found != Sim.CharactersByEntity.end() && Found->second != nullptr) {
+            const core::Quat SafeRot = SafeNormalizeQuat(Rotation);
+            Found->second->LastPosition = Position;
+            Found->second->LastRotation = SafeRot;
+            if (Found->second->Character != nullptr) {
+                Found->second->Character->SetPosition(ToJoltRVec3(Position));
+                Found->second->Character->SetRotation(ToJoltQuat(SafeRot));
+            }
+        }
     }
 }
 
@@ -1401,6 +1566,7 @@ void PhysicsWorld::EmitDebugDraw(
 
     EmitVehicleDebugDraw(Sim, TargetWorld, OutDebugDraw, ViewOrigin, Settings);
     EmitCharacterDebugDraw(Sim, TargetWorld, OutDebugDraw, ViewOrigin, Settings);
+    EmitRagdollDebugDraw(Sim, TargetWorld, OutDebugDraw, ViewOrigin, Settings);
 }
 
 u32 PhysicsWorld::GetActiveBodyCount() const noexcept {
@@ -1439,13 +1605,91 @@ nlohmann::json PhysicsWorld::Inspect() const {
         {"tracked_entities", Sim.BodiesByEntity.size()},
         {"tracked_vehicles", Sim.VehiclesByEntity.size()},
         {"tracked_characters", Sim.CharactersByEntity.size()},
+        {"tracked_ragdolls", Sim.RagdollsByEntity.size()},
         {"vehicles", InspectVehicles(Sim)},
         {"characters", InspectCharacters(Sim)},
+        {"ragdolls", InspectRagdolls(Sim)},
         {"last_step_contacts", Sim.LastContacts.size()},
         {"surface_revision", Impl->Surfaces.GetRevision()},
         {"vehicle_tuning_revision", Impl->VehicleTuning.GetRevision()},
         {"character_tuning_revision", Impl->CharacterTuning.GetRevision()},
+        {"ragdoll_tuning_revision", Impl->RagdollTuning.GetRevision()},
     };
+}
+
+nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const {
+    if (!IsInitialized() || !TargetWorld.IsAlive(Entity)) {
+        return nlohmann::json{
+            {"subsystem", "plana::physics::PhysicsWorld"},
+            {"alive", false},
+        };
+    }
+
+    const JoltSimulationState& Sim = *Impl->Sim;
+    const u64 Key = Entity.Pack64();
+
+    const auto* NameComp = TargetWorld.TryGet<world::NameComponent>(Entity);
+    nlohmann::json Out{
+        {"subsystem", "plana::physics::PhysicsWorld"},
+        {"entity_id", Key},
+        {"uuid", TargetWorld.GetUuid(Entity).ToString()},
+        {"name", (NameComp != nullptr) ? NameComp->Name : std::string{}},
+    };
+
+    if (const auto BodyIt = Sim.BodiesByEntity.find(Key); BodyIt != Sim.BodiesByEntity.end()) {
+        const TrackedBodyRecord& Rec = BodyIt->second;
+        const bool Active = !Rec.BodyId.IsInvalid() && Sim.JoltSystem.GetBodyInterface().IsActive(Rec.BodyId);
+        Out["rigid_body"] = {
+            {"jolt_body_id", Rec.BodyId.GetIndexAndSequenceNumber()},
+            {"active", Active},
+            {"surface", SurfaceTypeToString(Rec.Surface)},
+            {"linear_velocity", {Rec.LastLinearVelocity.x, Rec.LastLinearVelocity.y, Rec.LastLinearVelocity.z}},
+            {"angular_velocity", {Rec.LastAngularVelocity.x, Rec.LastAngularVelocity.y, Rec.LastAngularVelocity.z}},
+        };
+    }
+
+    if (const auto CharIt = Sim.CharactersByEntity.find(Key);
+        CharIt != Sim.CharactersByEntity.end() && CharIt->second != nullptr) {
+        const TrackedCharacterRecord& CharRec = *CharIt->second;
+        Out["character"] = {
+            {"profile", CharRec.ProfileName},
+            {"state", CharacterMovementStateToString(CharRec.CachedState)},
+            {"grounded", CharRec.CachedGrounded},
+            {"using_crouch_shape", CharRec.UsingCrouchShape},
+            {"coyote_timer_sec", CharRec.CoyoteTimerSec},
+            {"jump_buffer_timer_sec", CharRec.JumpBufferTimerSec},
+        };
+    }
+
+    if (const auto RagIt = Sim.RagdollsByEntity.find(Key);
+        RagIt != Sim.RagdollsByEntity.end() && RagIt->second != nullptr) {
+        const TrackedRagdollRecord& RagRec = *RagIt->second;
+        nlohmann::json LimbsArr = nlohmann::json::array();
+        for (const RagdollLimbPose& Limb : RagRec.LimbPoses) {
+            LimbsArr.push_back({
+                {"bone", asset::HumanoidBoneIdToVrmName(Limb.Bone)},
+                {"joint_index", Limb.SkeletonJointIndex},
+                {"world_position", {Limb.WorldPosition.X, Limb.WorldPosition.Y, Limb.WorldPosition.Z}},
+                {"world_rotation",
+                 {Limb.WorldRotation.w, Limb.WorldRotation.x, Limb.WorldRotation.y, Limb.WorldRotation.z}},
+            });
+        }
+        Out["ragdoll"] = {
+            {"active_physics", RagRec.RagdollInstance != nullptr},
+            {"profile", RagRec.ProfileName},
+            {"group_id", RagRec.GroupId},
+            {"limbs", std::move(LimbsArr)},
+        };
+    } else if (const auto* RagComp = TargetWorld.TryGet<RagdollComponent>(Entity)) {
+        Out["ragdoll"] = {
+            {"active_physics", false},
+            {"profile", RagComp->TuningProfile},
+            {"state", RagdollStateToString(RagComp->State)},
+            {"recovery_timer_sec", RagComp->RecoveryTimerSec},
+        };
+    }
+
+    return Out;
 }
 
 }  // namespace plana::physics

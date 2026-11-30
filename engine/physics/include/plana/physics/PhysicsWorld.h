@@ -10,6 +10,7 @@
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
+#include "plana/physics/RagdollComponents.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/physics/VehicleComponents.h"
 
@@ -32,7 +33,7 @@ struct PhysicsDebugDrawSettings {
     bool DrawColliders = false;
     bool DrawContacts = false;
     bool DrawVelocities = false;
-    bool DrawVehicleTelemetry = false;
+    bool DrawConstraints = false;
     f64 MaxDistance = 150.0;
 };
 
@@ -80,6 +81,21 @@ public:
     [[nodiscard]] CharacterTuningStore& GetCharacterTuning() noexcept;
     [[nodiscard]] const CharacterTuningStore& GetCharacterTuning() const noexcept;
 
+    [[nodiscard]] RagdollTuningStore& GetRagdollTuning() noexcept;
+    [[nodiscard]] const RagdollTuningStore& GetRagdollTuning() const noexcept;
+
+    // Humanoid Jolt Ragdoll activation, recovery transition, and live world-space limb query.
+    bool ActivateRagdoll(
+        world::World& TargetWorld,
+        world::EntityId Entity,
+        const asset::HumanoidAvatarData* Avatar,
+        std::span<const core::Mat4> ModelSpaceMatrices,
+        const core::Vec3& InheritedVelocity,
+        const core::Vec3& InitialImpulseNs = core::Vec3{0.0f, 0.0f, 0.0f}
+    );
+    bool DeactivateRagdollToRecovery(world::World& TargetWorld, world::EntityId Entity);
+    [[nodiscard]] std::span<const RagdollLimbPose> FindRagdollLimbPoses(world::EntityId Entity) const noexcept;
+
     // FrameStage::PrePhysics: Synchronizes ECS RigidBody/Collider/Character/Vehicle mutations into
     // Jolt in deterministic ascending EntityId order.
     void SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSeconds);
@@ -96,9 +112,22 @@ public:
     [[nodiscard]] SweepHit SweepSphereClosest(const SphereSweepQuery& Query) const;
     [[nodiscard]] SweepHit SweepCapsuleClosest(const CapsuleSweepQuery& Query) const;
 
-    // Impulse & force helpers
+    // Impulse, force, velocity & character teleport helpers
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
     void AddImpulseAtPosition(world::EntityId Entity, const core::Vec3& ImpulseNs, const core::WorldPos64& Point);
+    void AddForce(world::EntityId Entity, const core::Vec3& ForceN, bool Activate = false);
+    void SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps);
+    void SetAngularVelocity(world::EntityId Entity, const core::Vec3& AngularVelocityRad);
+    [[nodiscard]] core::Vec3 GetLinearVelocity(world::EntityId Entity) const;
+    [[nodiscard]] core::Vec3 GetAngularVelocity(world::EntityId Entity) const;
+    [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const;
+    void ActivateBody(world::EntityId Entity);
+    void TeleportCharacter(
+        world::EntityId Entity,
+        const core::WorldPos64& Position,
+        const core::Quat& Rotation,
+        bool ZeroVelocity = true
+    );
 
     [[nodiscard]] std::span<const CollisionContactEvent> GetLastStepContacts() const noexcept;
 
@@ -114,6 +143,7 @@ public:
     [[nodiscard]] u32 GetTotalBodyCount() const noexcept;
 
     [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] nlohmann::json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
 
     struct ImplState;
     [[nodiscard]] ImplState* GetInternalState() noexcept {

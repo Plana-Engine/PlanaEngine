@@ -22,6 +22,10 @@ struct RawMeshCookInput {
     std::vector<asset::PbrStaticVertex> Vertices;
     std::vector<asset::ExtraMeshVertex> ExtraVertices;
     std::vector<asset::SkinnedVertexBinary> SkinVertices;
+    std::vector<std::string> MorphTargetNames;
+    std::vector<f32> DefaultMorphWeights;
+    // Target-major layout: MorphDeltas[TargetIdx * Vertices.size() + VertIdx].
+    std::vector<asset::MorphDeltaVertexBinary> MorphDeltas;
     u32 VertexFlags = asset::MeshVertexFlags::None;
     std::vector<u32> Indices;
     std::vector<RawSubmeshInput> Submeshes;

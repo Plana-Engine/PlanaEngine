@@ -9,6 +9,7 @@
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <shared_mutex>
+#include <unordered_set>
 
 #include "plana/core/Log.h"
 
@@ -505,6 +506,78 @@ bool VirtualFileSystem::GetFileSize(std::string_view LogicalOrPhysicalPath, u64&
     }
     OutSizeBytes = static_cast<u64>(RawSize);
     return true;
+}
+
+std::vector<std::string> VirtualFileSystem::ListFiles(
+    std::string_view LogicalDir,
+    std::string_view SuffixFilter
+) const {
+    std::vector<std::string> Results;
+    if (LogicalDir.empty()) {
+        return Results;
+    }
+
+    std::shared_lock Lock(Impl->MountMutex);
+    const std::string Clean = NormalizeSlashes(LogicalDir);
+    std::string Alias = "content";
+    std::string SubDir = Clean;
+    std::string SchemeAlias;
+    std::string SchemeSubDir;
+    if (TrySplitExplicitScheme(Clean, SchemeAlias, SchemeSubDir)) {
+        if (SchemeAlias.empty()) {
+            return Results;
+        }
+        Alias = std::move(SchemeAlias);
+        SubDir = std::move(SchemeSubDir);
+    } else if (!SubDir.empty() && SubDir.front() == '/') {
+        SubDir.erase(SubDir.begin());
+    }
+    while (!SubDir.empty() && SubDir.back() == '/') {
+        SubDir.pop_back();
+    }
+    if (!SubDir.empty() && IsUnsafeMountSubpath(SubDir)) {
+        return Results;
+    }
+
+    std::unordered_set<std::string> Seen;
+    std::error_code Ec;
+    const std::filesystem::path RelSubDir = SubDir.empty() ? std::filesystem::path{} : Utf8ToPath(SubDir);
+    for (const MountEntry& Entry : Impl->Mounts) {
+        if (Entry.Alias != Alias) {
+            continue;
+        }
+        const std::filesystem::path DirPath = SubDir.empty() ? Entry.PhysicalRoot : (Entry.PhysicalRoot / RelSubDir);
+        if (!std::filesystem::exists(DirPath, Ec) || !std::filesystem::is_directory(DirPath, Ec)) {
+            continue;
+        }
+        for (const auto& DirEntry : std::filesystem::directory_iterator(DirPath, Ec)) {
+            if (Ec) {
+                break;
+            }
+            if (!DirEntry.is_regular_file(Ec)) {
+                continue;
+            }
+            const std::string FileName = PathToUtf8(DirEntry.path().filename());
+            if (!SuffixFilter.empty() && !FileName.ends_with(SuffixFilter)) {
+                continue;
+            }
+            std::string LogicalPath;
+            if (SubDir.empty()) {
+                LogicalPath = FileName;
+            } else {
+                LogicalPath.reserve(SubDir.size() + 1u + FileName.size());
+                LogicalPath.append(SubDir);
+                LogicalPath.push_back('/');
+                LogicalPath.append(FileName);
+            }
+            if (Seen.insert(LogicalPath).second) {
+                Results.push_back(LogicalPath);
+            }
+        }
+    }
+
+    std::ranges::sort(Results);
+    return Results;
 }
 
 bool VirtualFileSystem::ReadText(std::string_view LogicalOrPhysicalPath, std::string& OutText) const {

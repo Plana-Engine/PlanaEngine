@@ -98,6 +98,9 @@ struct MeshAssetData {
     std::vector<PbrStaticVertex> Vertices;
     std::vector<ExtraMeshVertex> ExtraVertices;
     std::vector<SkinnedVertexBinary> SkinVertices;
+    std::vector<std::string> MorphTargetNames;
+    std::vector<f32> DefaultMorphWeights;
+    std::vector<MorphDeltaVertexBinary> MorphDeltas;
     std::vector<u32> Indices;
 
     [[nodiscard]] bool HasExtraAttributes() const noexcept {
@@ -106,6 +109,20 @@ struct MeshAssetData {
 
     [[nodiscard]] bool HasSkinning() const noexcept {
         return (Header.VertexFlags & MeshVertexFlags::HasSkinning) != 0 && SkinVertices.size() == Vertices.size();
+    }
+
+    [[nodiscard]] bool HasMorphTargets() const noexcept {
+        return (Header.VertexFlags & MeshVertexFlags::HasMorphTargets) != 0 && Header.MorphTargetCount > 0 &&
+            MorphDeltas.size() == static_cast<usize>(Header.MorphTargetCount) * Vertices.size();
+    }
+
+    [[nodiscard]] i32 FindMorphTargetIndex(std::string_view TargetName) const noexcept {
+        for (usize Idx = 0; Idx < MorphTargetNames.size(); ++Idx) {
+            if (MorphTargetNames[Idx] == TargetName) {
+                return static_cast<i32>(Idx);
+            }
+        }
+        return -1;
     }
 };
 
@@ -163,9 +180,12 @@ struct SkeletonAssetData {
 struct AnimationAssetData {
     std::string LogicalPath;
     std::string ClipName;
+    std::string SourceAvatarPath;
     core::Uuid ContentHash{};
     f32 DurationSeconds = 0.0f;
+    f32 SourceHipsHeightM = 0.0f;
     std::vector<AnimationChannelBinaryDesc> Channels;
+    std::vector<std::string> ChannelTargetNames;
     std::vector<f32> KeyframeTimes;
     std::vector<f32> KeyframeValues;
 };
@@ -181,6 +201,7 @@ struct CookedModelNodeDesc {
 struct CookedModelEntry {
     std::string SourceLogicalPath;
     std::string SkeletonLogicalPath;
+    std::string AvatarLogicalPath;
     std::vector<std::string> AnimationLogicalPaths;
     std::vector<CookedModelNodeDesc> Nodes;
 };

@@ -22,9 +22,9 @@ enum class CharacterMovementState : u8 {
     Jumping = 1,
     Falling = 2,
     Crouching = 3,
-    EnteringVehicle = 4,
-    DrivingVehicle = 5,
-    ExitingVehicle = 6,
+    ExternalControl = 4,
+    Ragdoll = 5,
+    RecoveringFromRagdoll = 6,
 };
 
 [[nodiscard]] const char* CharacterMovementStateToString(CharacterMovementState State) noexcept;
@@ -52,11 +52,6 @@ struct CharacterTuningParams {
     f32 MaxStepHeightM = 0.42f;
     f32 StickToFloorStepDownM = 0.45f;
     f32 TurnSpeedDegPerSec = 540.0f;
-
-    f32 EnterVehicleMaxRadiusM = 3.40f;
-    f32 EnterTransitionDurationSec = 0.24f;
-    f32 ExitTransitionDurationSec = 0.18f;
-    f32 MaxSafeExitVehicleSpeedKmh = 35.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -118,26 +113,23 @@ struct CharacterControllerComponent {
     bool JumpHeld = false;
     bool InteractRequested = false;
 
-    // Driving inputs forwarded to OccupiedVehicle when EnteringVehicle / DrivingVehicle
-    f32 VehicleThrottleInput = 0.0f;
-    f32 VehicleBrakeInput = 0.0f;
-    f32 VehicleSteerInput = 0.0f;
-    bool VehicleHandbrakeInput = false;
-    bool VehicleHornInput = false;
+    // When true, CharacterVirtual collision/stepping is suspended so external gameplay logic
+    // (mounting, cutscenes, ladders, etc.) owns entity Transform and Velocity directly.
+    bool ExternalControlActive = false;
 
-    // Live simulation & Enter/Exit state machine telemetry
+    // Transient root-motion displacement consumed on the next StepCharacters fixed tick
+    bool HasPendingRootMotion = false;
+    core::Vec3 PendingRootMotionWorldDelta{0.0f, 0.0f, 0.0f};
+    f32 PendingRootMotionYawDeltaRad = 0.0f;
+    f32 RecoveryDurationSec = 0.85f;
+
+    // Live simulation telemetry
     CharacterMovementState State = CharacterMovementState::Grounded;
     core::Vec3 Velocity{0.0f, 0.0f, 0.0f};
     f32 HorizontalSpeedMps = 0.0f;
     bool IsGrounded = false;
     SurfaceType GroundSurface = SurfaceType::Default;
-    world::EntityId OccupiedVehicle{};
-    std::string OccupiedVehicleName;
     f32 StateTimerSec = 0.0f;
-
-    [[nodiscard]] bool IsInVehicle() const noexcept {
-        return State == CharacterMovementState::EnteringVehicle || State == CharacterMovementState::DrivingVehicle;
-    }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

@@ -4,11 +4,22 @@
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
+#include "plana/agent/AgentDispatcher.h"
+#include "plana/anim/AnimGraph.h"
 #include "plana/core/Log.h"
+#include "plana/physics/CharacterComponents.h"
+#include "plana/physics/RagdollComponents.h"
+#include "plana/physics/SurfaceType.h"
+#include "plana/physics/VehicleComponents.h"
+#include "plana/platform/InputActionMap.h"
+#include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/samples/vehicle_sandbox/VehicleGameplayComponents.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
 TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and deterministic views", "[world][ecs]") {
@@ -303,4 +314,412 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     DupUuidScene["entities"].push_back(SavedScene["entities"][0]);
     REQUIRE_FALSE(plana::world::SceneSerializer::LoadFromJson(WorldB, DupUuidScene, Err));
     REQUIRE(WorldB.GetAliveEntityCount() == 1);
+}
+
+namespace {
+
+struct NonCopyableInvalidComponent {
+    std::unique_ptr<int> Handle;
+    [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType();
+};
+
+struct UnreflectedInvalidComponent {
+    int Value = 0;
+};
+
+static_assert(plana::world::ReflectableComponent<CustomQuestMarkerComponent>);
+static_assert(plana::world::ReflectableComponent<plana::world::TransformComponent>);
+static_assert(!plana::world::ReflectableComponent<NonCopyableInvalidComponent>);
+static_assert(!plana::world::ReflectableComponent<UnreflectedInvalidComponent>);
+static_assert(!plana::world::ReflectableComponent<CustomQuestMarkerComponent*>);
+static_assert(!plana::world::ReflectableComponent<const CustomQuestMarkerComponent>);
+
+}  // namespace
+
+TEST_CASE(
+    "ECS contract guardrails: CloneRegisteredComponentsTo PoolsByType, FieldFlags, "
+    "auto-FlushCommands, and UUID target priority",
+    "[world][ecs][agent][guardrails]"
+) {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    // 1. CloneRegisteredComponentsTo must populate PoolsByType so typed C++ TryGet/AddOrReplace
+    //    never split from JSON FindPoolByName pools.
+    {
+        plana::world::World SourceWorld(0x1234ULL);
+        SourceWorld.RegisterComponent<CustomQuestMarkerComponent>();
+
+        plana::world::World ClonedWorld(0x5678ULL);
+        SourceWorld.CloneRegisteredComponentsTo(ClonedWorld);
+
+        const auto Ent = ClonedWorld.CreateEntity("ClonedQuestEntity");
+        std::string Err;
+        REQUIRE(ClonedWorld.ApplyEntityComponentsJson(
+            Ent,
+            {{"QuestMarker", {{"quest_stage", 5}, {"trigger_radius", 9.25f}}}},
+            Err
+        ));
+
+        const auto* TypedPtr = ClonedWorld.TryGet<CustomQuestMarkerComponent>(Ent);
+        REQUIRE(TypedPtr != nullptr);
+        CHECK(TypedPtr->QuestStage == 5);
+        CHECK(TypedPtr->TriggerRadius == Catch::Approx(9.25f));
+
+        const plana::usize PoolCountBefore = ClonedWorld.GetRegisteredComponents().size();
+        const auto Ent2 = ClonedWorld.CreateEntity("SecondQuestEntity");
+        ClonedWorld.AddOrReplace<CustomQuestMarkerComponent>(Ent2).QuestStage = 11;
+        CHECK(ClonedWorld.GetRegisteredComponents().size() == PoolCountBefore);
+        CHECK(ClonedWorld.FindPool<CustomQuestMarkerComponent>()->Size() == 2u);
+
+        // Verify nested EachDeterministic tracks IterationLockDepth cleanly.
+        REQUIRE_FALSE(ClonedWorld.IsIterating());
+        plana::u32 VisitedPairs = 0;
+        ClonedWorld.EachDeterministic<CustomQuestMarkerComponent>([&](plana::world::EntityId OuterEnt,
+                                                                      CustomQuestMarkerComponent& OuterComp) {
+            CHECK(ClonedWorld.IsIterating());
+            OuterComp.QuestStage += 1;
+            ClonedWorld.EachDeterministic<CustomQuestMarkerComponent>([&](plana::world::EntityId InnerEnt,
+                                                                          const CustomQuestMarkerComponent&) {
+                CHECK(ClonedWorld.IsIterating());
+                if (OuterEnt != InnerEnt) {
+                    ++VisitedPairs;
+                }
+            });
+            CHECK(ClonedWorld.IsIterating());
+        });
+        REQUIRE_FALSE(ClonedWorld.IsIterating());
+        CHECK(VisitedPairs == 2u);
+    }
+
+    // 2. Live world.query exposes Inspectable telemetry & readOnly schema metadata, while
+    //    entity.patch and SceneSerializer reject read-only/transient field writes atomically.
+    {
+        plana::runtime::Runtime Engine;
+        plana::runtime::RuntimeConfig Cfg{};
+        Cfg.Mode = plana::runtime::RuntimeMode::Headless;
+        Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
+        Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
+        REQUIRE(Engine.Initialize(Cfg));
+
+        plana::agent::AgentDispatcher Dispatcher(Engine);
+
+        const nlohmann::json SpawnResp = Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 1},
+            {"method", "entity.spawn"},
+            {"params",
+             {
+                 {"name", "GuardrailTestActor"},
+                 {"components",
+                  {
+                      {"Transform", {{"position", {0.0, 1.0, 0.0}}}},
+                      {"CharacterController", {{"enabled", true}, {"jump_requested", true}}},
+                      {"Vehicle", {{"enabled", true}, {"throttle_input", 0.5f}}},
+                  }},
+             }},
+        });
+        REQUIRE(SpawnResp.contains("result"));
+
+        const nlohmann::json QueryResp = Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 2},
+            {"method", "world.query"},
+            {"params", {{"name", "GuardrailTestActor"}, {"include_schemas", true}}},
+        });
+        REQUIRE(QueryResp.contains("result"));
+        REQUIRE(QueryResp["result"]["entities"].size() == 1u);
+
+        const nlohmann::json& ActorComps = QueryResp["result"]["entities"][0]["components"];
+        CHECK(ActorComps["CharacterController"].contains("state"));
+        CHECK(ActorComps["CharacterController"].contains("is_grounded"));
+        CHECK(ActorComps["CharacterController"].contains("jump_requested"));
+        CHECK(ActorComps["Vehicle"].contains("speed_kmh"));
+        CHECK(ActorComps["Vehicle"].contains("engine_rpm"));
+
+        const nlohmann::json& CharSchema =
+            QueryResp["result"]["component_schemas"]["CharacterController"]["properties"];
+        CHECK(CharSchema["is_grounded"]["readOnly"] == true);
+        CHECK(CharSchema["jump_requested"]["readOnly"] == false);
+        CHECK(CharSchema["enabled"]["readOnly"] == false);
+
+        // Attempting to patch read-only telemetry via entity.patch must fail transactionally!
+        const nlohmann::json BadTelemetryPatch = Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 3},
+            {"method", "entity.patch"},
+            {"params",
+             {
+                 {"name", "GuardrailTestActor"},
+                 {"components",
+                  {
+                      {"Vehicle", {{"throttle_input", 0.9f}, {"speed_kmh", 250.0f}}},
+                  }},
+             }},
+        });
+        REQUIRE(BadTelemetryPatch.contains("error"));
+        const auto ActorEnt = Engine.GetWorld().FindEntityByName("GuardrailTestActor");
+        REQUIRE(ActorEnt.IsValid());
+        CHECK(
+            Engine.GetWorld().TryGet<plana::physics::VehicleComponent>(ActorEnt)->ThrottleInput == Catch::Approx(0.5f)
+        );
+
+        // Saved .scene.json must omit transient command/telemetry fields, and LoadFromJson must
+        // reject transient fields injected into scene files.
+        const nlohmann::json SceneJson = plana::world::SceneSerializer::SaveToJson(Engine.GetWorld());
+        const nlohmann::json& SavedCharJson = SceneJson["entities"][0]["components"]["CharacterController"];
+        CHECK_FALSE(SavedCharJson.contains("is_grounded"));
+        CHECK_FALSE(SavedCharJson.contains("jump_requested"));
+
+        nlohmann::json TamperedScene = SceneJson;
+        TamperedScene["entities"][0]["components"]["CharacterController"]["is_grounded"] = true;
+        std::string LoadErr;
+        REQUIRE_FALSE(plana::world::SceneSerializer::LoadFromJson(Engine.GetWorld(), TamperedScene, LoadErr));
+
+        // 3. QueueDestroyEntity inside a PrePhysics stage callback must auto-flush before Physics!
+        const auto EphemeralEnt = Engine.GetWorld().CreateEntity("QueuedInStageCallback");
+        REQUIRE(Engine.GetWorld().IsAlive(EphemeralEnt));
+        bool WasFlushedByPhysicsStage = false;
+        const plana::u64 PrePhysHook = Engine.RegisterStageCallback(
+            plana::runtime::FrameStage::PrePhysics,
+            [&](const plana::runtime::FrameContext&, plana::core::JobSystem&, plana::core::LinearAllocator&) {
+                if (Engine.GetWorld().IsAlive(EphemeralEnt)) {
+                    Engine.GetWorld().QueueDestroyEntity(EphemeralEnt);
+                }
+            }
+        );
+        const plana::u64 PhysHook = Engine.RegisterStageCallback(
+            plana::runtime::FrameStage::Physics,
+            [&](const plana::runtime::FrameContext&, plana::core::JobSystem&, plana::core::LinearAllocator&) {
+                WasFlushedByPhysicsStage = !Engine.GetWorld().IsAlive(EphemeralEnt);
+            }
+        );
+        REQUIRE(Engine.StepFrame());
+        CHECK(WasFlushedByPhysicsStage);
+        CHECK_FALSE(Engine.GetWorld().IsAlive(EphemeralEnt));
+        Engine.UnregisterStageCallback(plana::runtime::FrameStage::PrePhysics, PrePhysHook);
+        Engine.UnregisterStageCallback(plana::runtime::FrameStage::Physics, PhysHook);
+
+        // 4. ThirdPersonCamera TargetEntityUuid takes precedence over duplicate/mismatched names.
+        const auto TargetA = Engine.GetWorld().CreateEntity("TwinTarget");
+        const auto TargetB = Engine.GetWorld().CreateEntity("TwinTarget");
+        Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(TargetA).Position =
+            plana::core::WorldPos64{-50.0, 0.0, 0.0};
+        Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(TargetB).Position =
+            plana::core::WorldPos64{50.0, 0.0, 0.0};
+
+        const auto CamEnt = Engine.GetWorld().CreateEntity("RigCam");
+        Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(CamEnt);
+        Engine.GetWorld().AddOrReplace<plana::world::CameraComponent>(CamEnt);
+        auto& Rig = Engine.GetWorld().AddOrReplace<plana::runtime::ThirdPersonCameraComponent>(CamEnt);
+        Rig.TargetEntityName = "TwinTarget";
+        Rig.TargetEntityUuid = Engine.GetWorld().GetUuid(TargetB);
+
+        REQUIRE(Engine.StepFrame());
+        CHECK(Rig.TargetEntity == TargetB);
+        CHECK(Engine.GetWorld().TryGet<plana::world::TransformComponent>(CamEnt)->Position.X > 40.0);
+
+        Engine.Shutdown();
+    }
+
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Meta-contract audit across all registered engine ECS components", "[world][ecs][reflection][guardrails]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Cfg{};
+    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
+    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    REQUIRE(Engine.Initialize(Cfg));
+
+    const plana::world::World& RuntimeWorld = Engine.GetWorld();
+    const auto Registered = RuntimeWorld.GetRegisteredComponents();
+    REQUIRE(Registered.size() >= 18u);
+
+    plana::world::World StagingWorld(0xA0D17ULL);
+    RuntimeWorld.CloneRegisteredComponentsTo(StagingWorld);
+    REQUIRE(StagingWorld.GetRegisteredComponents().size() == Registered.size());
+
+    const auto ProbeEntity = StagingWorld.CreateEntity("MetaAuditEntity");
+    std::unordered_set<std::string> ComponentNames;
+
+    for (const plana::core::TypeDescriptor* Desc : Registered) {
+        REQUIRE(Desc != nullptr);
+        INFO("Auditing ECS component: " << Desc->Name);
+        CHECK_FALSE(Desc->Name.empty());
+        CHECK(Desc->SizeBytes > 0u);
+        CHECK(static_cast<bool>(Desc->RunTransactional));
+        CHECK(ComponentNames.insert(Desc->Name).second);
+        CHECK_FALSE(Desc->Fields.empty());
+
+        std::unordered_set<std::string> JsonKeys;
+        std::unordered_set<std::string> CppNames;
+
+        for (const plana::core::FieldDescriptor& Field : Desc->Fields) {
+            INFO("Field: " << Desc->Name << "." << Field.JsonKey);
+            CHECK_FALSE(Field.JsonKey.empty());
+            CHECK_FALSE(Field.CppName.empty());
+            CHECK(JsonKeys.insert(Field.JsonKey).second);
+            CHECK(CppNames.insert(Field.CppName).second);
+            CHECK(static_cast<bool>(Field.ReadJson));
+            CHECK(static_cast<bool>(Field.WriteJson));
+
+            if (Field.Kind == plana::core::FieldKind::Enum) {
+                CHECK_FALSE(Field.EnumOptions.empty());
+            }
+
+            // Every reflected component field must be Inspectable (no invisible ghost fields).
+            CHECK(plana::core::HasFieldFlag(Field.Flags, plana::core::FieldFlags::Inspectable));
+
+            // Every Serializable scene field must also be LiveTunable for consistent authoring.
+            if (plana::core::HasFieldFlag(Field.Flags, plana::core::FieldFlags::Serializable)) {
+                CHECK(plana::core::HasFieldFlag(Field.Flags, plana::core::FieldFlags::LiveTunable));
+            }
+
+            // Persistent cross-entity *_entity_name fields must have a matching *_entity_uuid Uuid
+            // field so scene references never rely solely on mutable entity names.
+            constexpr std::string_view NameSuffix = "_entity_name";
+            if (plana::core::HasFieldFlag(Field.Flags, plana::core::FieldFlags::Serializable) &&
+                Field.JsonKey.size() > NameSuffix.size() && Field.JsonKey.ends_with(NameSuffix)) {
+                const std::string ExpectedUuidKey =
+                    Field.JsonKey.substr(0, Field.JsonKey.size() - NameSuffix.size()) + "_entity_uuid";
+                const plana::core::FieldDescriptor* UuidField = Desc->FindField(ExpectedUuidKey);
+                REQUIRE(UuidField != nullptr);
+                CHECK(UuidField->Kind == plana::core::FieldKind::Uuid);
+            }
+        }
+
+        // Verify cloned pool round-trip under Serializable and LiveTunable contexts.
+        plana::world::IComponentPool* ClonedPool = StagingWorld.FindPoolByName(Desc->Name);
+        REQUIRE(ClonedPool != nullptr);
+        REQUIRE(ClonedPool->EmplaceDefault(ProbeEntity) != nullptr);
+
+        nlohmann::json DefaultSerialized;
+        REQUIRE(ClonedPool->SerializeEntityJson(ProbeEntity, DefaultSerialized, plana::core::FieldFlags::Serializable));
+        std::string ValidateErr;
+        CHECK(
+            ClonedPool
+                ->ValidatePatchJson(ProbeEntity, DefaultSerialized, ValidateErr, plana::core::FieldFlags::Serializable)
+        );
+        CHECK(
+            ClonedPool
+                ->ValidatePatchJson(ProbeEntity, DefaultSerialized, ValidateErr, plana::core::FieldFlags::LiveTunable)
+        );
+    }
+
+    // Full-world SaveToJson -> LoadFromJson round-trip with every registered component attached.
+    const nlohmann::json FullScene = plana::world::SceneSerializer::SaveToJson(StagingWorld);
+    plana::world::World ReloadedWorld(0xA0D17ULL);
+    RuntimeWorld.CloneRegisteredComponentsTo(ReloadedWorld);
+    std::string LoadErr;
+    REQUIRE(plana::world::SceneSerializer::LoadFromJson(ReloadedWorld, FullScene, LoadErr));
+    CHECK(plana::world::SceneSerializer::SaveToJson(ReloadedWorld).dump(2) == FullScene.dump(2));
+
+    Engine.Shutdown();
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE(
+    "Static audit of all declarative content/scenes and content/config JSON files",
+    "[world][scene][tuning][guardrails]"
+) {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+#if defined(PLANA_TEST_CONTENT_DIR)
+    const std::filesystem::path ContentRoot{PLANA_TEST_CONTENT_DIR};
+#else
+    const std::filesystem::path ContentRoot = std::filesystem::current_path() / "content";
+#endif
+    REQUIRE(std::filesystem::exists(ContentRoot));
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Cfg{};
+    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
+    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Cfg.ContentRootDir = ContentRoot.generic_string();
+    Cfg.EnableHotReload = false;
+    REQUIRE(Engine.Initialize(Cfg));
+
+    const plana::platform::VirtualFileSystem& Vfs = Engine.GetVfs();
+
+    // 1. Validate every .scene.json under content/scenes/ against registered component schemas.
+    plana::u32 CheckedScenes = 0;
+    for (const auto& Entry : std::filesystem::directory_iterator(ContentRoot / "scenes")) {
+        if (!Entry.is_regular_file()) {
+            continue;
+        }
+        const std::string FileName = Entry.path().filename().generic_string();
+        if (!FileName.ends_with(".scene.json")) {
+            continue;
+        }
+        const std::string LogicalPath = "scenes/" + FileName;
+        INFO("Validating scene file: " << LogicalPath);
+
+        plana::world::World Staging(0x5CE4EULL);
+        Engine.GetWorld().CloneRegisteredComponentsTo(Staging);
+        std::string LoadErr;
+        CHECK(plana::world::SceneSerializer::LoadSceneFile(Staging, Vfs, LogicalPath, LoadErr));
+        CHECK(LoadErr.empty());
+        ++CheckedScenes;
+    }
+    CHECK(CheckedScenes >= 4u);
+
+    // 2. Validate every declarative .json under content/config/ against its typed store loader.
+    plana::u32 CheckedConfigs = 0;
+    for (const auto& Entry : std::filesystem::directory_iterator(ContentRoot / "config")) {
+        if (!Entry.is_regular_file() || Entry.path().extension() != ".json") {
+            continue;
+        }
+        const std::string FileName = Entry.path().filename().generic_string();
+        const std::string LogicalPath = "config/" + FileName;
+        INFO("Validating config file: " << LogicalPath);
+
+        std::string RawText;
+        REQUIRE(Vfs.ReadText(LogicalPath, RawText));
+        const nlohmann::json Parsed = nlohmann::json::parse(RawText, nullptr, false);
+        REQUIRE_FALSE(Parsed.is_discarded());
+        REQUIRE(Parsed.is_object());
+
+        std::string Err;
+        if (FileName == "engine_tuning.json") {
+            plana::world::TuningStore Store;
+            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+        } else if (FileName == "vehicle_tuning.json") {
+            plana::physics::VehicleTuningStore Store;
+            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+        } else if (FileName == "character_tuning.json") {
+            plana::physics::CharacterTuningStore Store;
+            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+        } else if (FileName == "camera_tuning.json") {
+            plana::runtime::CameraTuningStore Store;
+            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+        } else if (FileName == "physics_surfaces.json") {
+            plana::physics::SurfaceMaterialTable Store;
+            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+        } else if (FileName == "input_bindings.json") {
+            plana::platform::InputActionMap Store;
+            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+        } else if (FileName == "vehicle_gameplay_tuning.json") {
+            plana::samples::vehicle_sandbox::VehicleGameplayTuningStore Store;
+            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+        } else if (FileName.ends_with(".ragdoll.json")) {
+            plana::physics::RagdollTuningStore Store;
+            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+        } else if (FileName.ends_with(".animgraph.json")) {
+            plana::anim::AnimGraphStore Store;
+            CHECK(Store.LoadFromFile(Vfs, LogicalPath));
+        }
+        CHECK(Err.empty());
+        ++CheckedConfigs;
+    }
+    CHECK(CheckedConfigs >= 8u);
+
+    Engine.Shutdown();
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }

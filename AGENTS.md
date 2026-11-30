@@ -1,6 +1,6 @@
 # AGENTS.md — PlanaEngine AI Agent Engineering Guide
 
-PlanaEngine is an **AI-First AAA Open-World Game Engine** built with C++20, CMake + Ninja, vcpkg Manifest Mode, SDL3, Vulkan 1.3, VMA, and Slang.
+PlanaEngine is an **AI-First AAA Open-World Game Engine** targeting both realistic PBR and high-end subculture (NPR/PBR hybrid) visuals, built with C++20, CMake + Ninja, vcpkg Manifest Mode, SDL3, Vulkan 1.3, VMA, and Slang.
 
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md) before making architectural changes.
 
@@ -12,6 +12,9 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROA
 ```powershell
 # Full build with SDL3 window + Dear ImGui editor + offline cooker + headless + tests
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug
+
+# Fast incremental build only (skip full CTest suite during inner-loop edits)
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug -SkipTests
 
 # Release build + 1080p PBR/CSM/IBL benchmark (>= 60 FPS gate)
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-release
@@ -33,51 +36,65 @@ cmake --workflow --preset windows-release
 
 ### Run Asset Cooker, Headless PBR, Editor, MCP & Visual Golden Diff Directly
 ```powershell
-# Cook glTF 2.0 (.gltf/.glb) into Content-Addressed .passet containers + asset_manifest.json
+# Cook glTF 2.0 / VRM (.gltf/.glb/.vrm) into Content-Addressed .passet + .avatar.json + asset_manifest.json
 .\build\windows-debug\bin\plana_cooker.exe --input content/models/pbr_test_kit/pbr_test_kit.gltf --output content/cooked --prefix pbr_test_kit --json
 .\build\windows-debug\bin\plana_cooker.exe --input content/models/character_mannequin/character_mannequin.gltf --output content/cooked --prefix character_mannequin --json
+.\build\windows-debug\bin\plana_cooker.exe --input content/models/mpfb2_human/mpfb2_human.glb --output content/cooked --prefix mpfb2_human --json
+.\build\windows-debug\bin\plana_cooker.exe --input content/models/vroid_sample_a/vroid_sample_a.vrm --output content/cooked --prefix vroid_sample_a --json
 
-# Headless CLI, PBR / Vehicle Sandbox Golden Diff, MCP stdio, and Docked Dear ImGui Editor
+# Headless CLI, PBR / Vehicle / Humanoid Showcase Golden Diff, MCP stdio, and Docked Dear ImGui Editor
 .\build\windows-debug\bin\plana.exe --headless --frames 10 --inspect
 .\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene scenes/m3_pbr_showcase.scene.json --frames 4 --width 320 --height 240 --golden tests/golden/m3_gltf_pbr_csm_320x240.png
-.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene scenes/m4_vehicle_sandbox.scene.json --frames 4 --width 320 --height 240 --golden tests/golden/m4_vehicle_sandbox_320x240.png
+.\build\windows-debug\bin\plana_vehicle_sandbox.exe --headless --render --content-root content --frames 4 --width 320 --height 240 --golden tests/golden/m4_vehicle_sandbox_320x240.png
+.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene scenes/m5_humanoid_showcase.scene.json --frames 4 --width 320 --height 240 --golden tests/golden/m5_humanoid_showcase_320x240.png
 .\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
-.\build\windows-debug\bin\plana.exe --editor --scene scenes/m4_vehicle_sandbox.scene.json --agent-port 19777
-.\build\windows-debug\bin\plana_editor.exe --scene scenes/m4_vehicle_sandbox.scene.json
+.\build\windows-debug\bin\plana.exe --editor --scene scenes/m5_humanoid_showcase.scene.json --agent-port 19777
+.\build\windows-debug\bin\plana_editor.exe --scene scenes/m5_humanoid_showcase.scene.json
+```
+
+### Formatting (clang-format 22.1.3, enforced in CI and by CTest `plana_coding_style_check`)
+Install: Visual Studio "C++ Clang tools for Windows" component (bundles 22.1.3) or `pip install clang-format==22.1.3`. Other major versions format differently: the CTest check skips the format part with a warning, and the scripts warn.
+```bash
+scripts/format.sh            # format all tracked C++ files in place (Windows: scripts/format.ps1)
+scripts/format.sh --check    # CI gate; exits non-zero on any unformatted file
+git config core.hooksPath .githooks   # optional: pre-commit check of staged C++ files
 ```
 
 ### Run Specific Catch2 Tests
 ```powershell
-.\build\windows-debug\bin\plana_tests.exe "[jobs][stress]"
-.\build\windows-debug\bin\plana_tests.exe "[asset][cooker]"
-.\build\windows-debug\bin\plana_tests.exe "[rhi][m3]"
-.\build\windows-debug\bin\plana_tests.exe "[render][pbr][golden]"
-.\build\windows-debug\bin\plana_tests.exe "[physics][m4]"
-.\build\windows-debug\bin\plana_tests.exe "[determinism][m4]"
-.\build\windows-debug\bin\plana_tests.exe "[editor][m3]"
-.\build\windows-debug\bin\plana_tests.exe "[world]"
-.\build\windows-debug\bin\plana_tests.exe "[agent]"
+# ECS/schema/content static guardrails, subsystem suites, or list all available tags
+.\build\windows-debug\bin\plana_tests.exe "[guardrails]"
+.\build\windows-debug\bin\plana_tests.exe "[world]" # also: "[agent]", "[asset][cooker]", "[rhi][m3]", "[editor][m3]"
+.\build\windows-debug\bin\plana_tests.exe "[physics][m4]" # also: "[physics][ragdoll][m5]", "[anim][retarget][m5]"
+.\build\windows-debug\bin\plana_tests.exe "[determinism][m5]" # also: "[render][pbr][golden]", "[render][humanoid][m5]"
+.\build\windows-debug\bin\plana_tests.exe --list-tags
 ```
 
 ---
 
 ## 2. Module Dependency Rules (Strict DAG)
 
-Circular dependencies between `engine/*` targets are strictly forbidden and enforced by CMake:
+Allowed engine module dependencies are statically enforced at CMake configure time by [cmake/VerifyModuleDag.cmake](cmake/VerifyModuleDag.cmake):
 
-- `plana::core` (`engine/core`): Types, Logger, Assertions, Timers, Tracy `Profiler` wrapper (`PLANA_ENABLE_TRACY`), overflow-safe Linear & occupancy-bitset Pool Allocators, GLM Math (`WorldPos64`), Work-Stealing `JobSystem`, 128-bit `Uuid`, transactional C++20 `Reflection` (`TypeDescriptor`, `PatchFromJson`, JSON Schema). Depends on **no** other engine modules.
-- `plana::platform` (`engine/platform`): Deterministic `InputFrame`, declarative JSON `InputActionMap` (`OnFoot`/`Vehicle`/`Ui`/`FreeCam` contexts + radial/axial gamepad deadzones & power curves), Headless backend, conditional SDL3 Window + Gamepad backend (`PLANA_HEADLESS_ONLY`), UTF-8 sandboxed thread-safe `VirtualFileSystem` (VFS `ReadRange`, atomic writes), frame-synchronous `FileWatcher`. Depends only on `plana::core` (and `SDL3::SDL3` privately when `PLANA_HEADLESS_ONLY=OFF`).
-- `plana::asset` (`engine/asset`): CPU-only async runtime asset loader (`AssetManager`, `ReadChunkAsync`, in-flight request deduplication), RAII `AssetLease` + reference-counted Mesh/Texture/Material/Skeleton/Animation cache, and bounds-validated Content-Addressed `.passet` binary container format (`AssetFormat`, including M4 `SkinnedVertexBinary`/Skeleton/Animation chunks & reserved M7 `.paudio` headers). Depends only on `plana::core`, `plana::platform` (**never** depends on `plana::rhi`).
-- `plana::rhi` (`engine/rhi`): Thin Vulkan 1.3 RHI (`Device`, `CommandList`, `ShaderCompiler`), Dynamic Rendering, Synchronization2 (mip/layer subresource barriers), Bindless Descriptor Indexing + Free-List reclamation, Timeline Semaphore Deferred Deletion Queue, Compute (`Dispatch`), Indirect Draw (`DrawIndexedIndirectCount` + `ResourceState::IndirectArgument`), Buffer Device Address, VMA, HDR/Cubemap/2D-Array/Mipmap subresource views, PCF comparison samplers, Slang → SPIR-V + Reflection, GPU Timestamp Queries, Headless Swapchain-less + UNORM-preferred SDL3 Swapchain. Depends on `plana::core`, `plana::platform` (Vulkan/VMA/Volk/Slang/SDL3 headers strictly isolated in `.cpp`).
-- `plana::render` (`engine/render`): Declarative `RenderGraph` v2 (`(Texture, Mip, Layer)` subresource attachment views & automatic Sync2 barrier synthesis/merging, topological scheduling, dead-pass culling), block-coalescing unified-arena `GpuAssetCache` (including `SkinVertexBuffer`), Camera-Relative `float32` views (`CameraData`, `RenderScene`), GPU-Driven Frustum Culling (`CullInstances.slang`), 4-weight GPU Linear Blend Skinning across Bindless PBR (`LitPBR`/`Unlit`/`Toon`), Split-Sum IBL baker, rotation-invariant texel-snapped 4-cascade CSM, TAA velocity, and `SelectionOutline` (`SelectionOutline.slang`), HDR Auto-Exposure, Tone Mapping (`ACES`/`AgX`/`Neutral`), `FXAA`/`TAA`, `DebugLinePass`, `OverlayDrawList` (`Overlay2D.slang`), PNG I/O & SSIM/RMSE `GoldenImage`. Depends on `plana::core`, `plana::asset`, `plana::rhi` (**never** depends on `plana::world`, `plana::physics`, or `plana::anim`).
-- `plana::world` (`engine/world`): Instance-owned paged Sparse-Set ECS (`World`, generational `EntityId` preserved across `Clear()`, RAII `WorldLifecycleSubscription`), `WorldPos64` `TransformComponent`, procedural/`StaticMesh`/`Environment`/camera/light/kinematic components, GPU-independent `DebugDrawBuffer`, transactional `.scene.json` `SceneSerializer` (diff-friendly save + non-destructive live reload), declarative `TuningStore`. Depends on `plana::core`, `plana::platform`.
-- `plana::physics` (`engine/physics`): Instance-owned Jolt Physics 5.7+ `PhysicsWorld` compiled with **`JPH_DOUBLE_PRECISION`** (`WorldPos64` alignment, `<Jolt/...>` strictly isolated in `.cpp`), `JoltJobSystemAdapter` sharing `plana::core::JobSystem`, `SurfaceType`/`SurfaceMaterialTable`, `RigidBodyComponent`/`ColliderComponent` (including CPU mesh colliders), Raycast & Sphere/Capsule Sweeps, 4-wheel `VehicleComponent` + `VehicleTuningStore` (suspension, auto-gearbox, speed-sensitive steering, handbrake drift, surface tire grip), and `CharacterControllerComponent` + `CharacterTuningStore` (`JPH::CharacterVirtual` locomotion + vehicle enter/exit state machine). Depends on `plana::core`, `plana::asset`, `plana::world` (and `Jolt::Jolt` privately).
-- `plana::anim` (`engine/anim`): Instance-owned CPU-only `AnimationSystem` (`SkeletalMeshComponent`, `AnimatorComponent`), keyframe sampling, 1D locomotion blend (`Idle`/`Walk`/`Run`), posture crossfading (`SitDriving`/`Jumping`), and analytic `SolveTwoBoneIk`. Depends on `plana::core`, `plana::asset`, `plana::world` (**never** depends on `plana::rhi` or `plana::render`).
-- `plana::runtime` (`engine/runtime`): Composition root owning `JobSystem`, `VirtualFileSystem`, `AssetManager`, `World`, `InputActionMap`, `PhysicsWorld`, `AnimationSystem`, `CameraRigSystem` (3rd-person spring-arm sphere-sweep wall avoidance & speed-FOV), `TuningStore`, and `Renderer`; fixed-timestep loop; explicit 8-stage frame pipeline (`Input -> PrePhysics -> Physics -> TransformSync -> PostPhysics -> Anim -> RenderSync -> Render`); `World` + `AnimationSystem` -> `RenderScene` extraction; live hot-reload polling; CPU+GPU `PerfSnapshot`. Depends on `plana::core`, `plana::platform`, `plana::asset`, `plana::render`, `plana::world`, `plana::physics`, `plana::anim` (**never** depends on `plana::agent` or `plana::editor`).
-- `plana::agent` (`engine/agent`): JSON-RPC 2.0 `AgentDispatcher` (including multi-domain `tuning.get`/`tuning.patch` and `sim.step` `repeat`), loopback TCP `AgentIpcServer`/`AgentIpcClient` (port injected via `RuntimeConfig`), standard `McpServerBridge` (`stdio` + remote attach). Depends on `plana::runtime` (and `ws2_32` privately on Windows).
-- `tools/cooker` (`plana::cooker_lib`, `plana_cooker`): Offline glTF 2.0 (`fastgltf` + `stb` + `meshoptimizer`) Content-Addressed `.passet` cooker preserving `COLOR_0`/`TEXCOORD_1`, `JOINTS_0`/`WEIGHTS_0`, skeletons, and animation clips, and generating LODs/mipmaps. Depends on `plana::core`, `plana::platform`, `plana::asset`.
-- `tools/editor` (`plana::editor`, `plana_editor`): Docked Dear ImGui viewport & reflection-driven component/tuning inspector composited exclusively through `OverlayDrawList` + Bindless textures (excluded when `PLANA_HEADLESS_ONLY=ON`). Depends on `plana::runtime`, `plana::agent`.
-- `plana::cli` (`tools/cli`): Executable (`plana`) and CLI runner (`plana::cli_lib`). Depends on `plana::runtime`, `plana::agent` (and `plana::editor` privately when `PLANA_HEADLESS_ONLY=OFF`).
+| Target | Path | Allowed Engine Dependencies | Key Boundary / Isolation |
+| --- | --- | --- | --- |
+| `plana::core` | `engine/core` | *(none)* | Memory, JobSystem, WorldPos64, Uuid, C++20 Reflection |
+| `plana::platform` | `engine/platform` | `core` | InputFrame, InputActionMap, VFS, FileWatcher, conditional SDL3 |
+| `plana::asset` | `engine/asset` | `core`, `platform` | CPU-only async `.passet`/`.avatar.json` loader (**zero** `rhi` dep) |
+| `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang (`Vk*`/SDL3 isolated in `.cpp`) |
+| `plana::render` | `engine/render` | `core`, `asset`, `rhi` | RenderGraph v2, Bindless PBR/Toon (**zero** `world`/`physics`/`anim` dep) |
+| `plana::world` | `engine/world` | `core`, `platform` | Sparse-Set ECS (`World`), `SceneSerializer`, `TuningStore`, `TuningDomainRegistry`, `DebugDrawBuffer` |
+| `plana::physics` | `engine/physics` | `core`, `asset`, `world` | Jolt `JPH_DOUBLE_PRECISION` (`<Jolt/...>` isolated in `.cpp`, pure physics primitives only) |
+| `plana::anim` | `engine/anim` | `core`, `asset`, `world` | CPU-only Humanoid anim/IK (`CustomState` / generic Hand IK, **zero** `rhi`/`render`/`physics` dep) |
+| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics` | Genre-agnostic `IGameModule` lifecycle boundary (`games/*`, `samples/*`) |
+| `plana::runtime` | `engine/runtime` | `core`..`gameplay` *(subsystems)* | Composition root, generic `CameraRigSystem` & 8-stage loop (**zero** `agent`/`editor` dep) |
+| `plana::agent` | `engine/agent` | `runtime` | JSON-RPC 2.0 `AgentDispatcher` (`TuningDomainRegistry`), TCP IPC, `McpServerBridge` |
+| `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF 2.0 / VRM -> `.passet` + `.avatar.json` cooker |
+| `plana::editor` | `tools/editor` | `runtime`, `render`, `agent` | Dear ImGui In-Game Tweaker via `OverlayDrawList` & `TuningDomainRegistry` (`!PLANA_HEADLESS_ONLY`) |
+| `plana::cli_lib` | `tools/cli` | `runtime`, `agent`, `[editor]` | `plana` CLI / headless runner / MCP host (accepts optional `IGameModule*`) |
+| `plana::samples::vehicle_sandbox` | `samples/vehicle_sandbox` | `runtime`, `gameplay`, `cli_lib` | Content-layer vehicle gameplay (`VehicleSandboxModule`: enter/exit, arcade assists, steering Hand IK) |
+
+*Scheduled M8–M11 targets (`plana::audio`, `plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](cmake/VerifyModuleDag.cmake).*
 
 ---
 
@@ -96,10 +113,17 @@ Circular dependencies between `engine/*` targets are strictly forbidden and enfo
 4. **Global Visibility (`Inspect()`) & Clean Protocol Streams**:
    - Major subsystems expose `nlohmann::json Inspect() const` so `plana::cli` and `plana::agent` can query live engine state.
    - When structured JSON or MCP (`--mcp`, `--inspect`, `--rpc`) owns `stdout`, keep console logging silenced (`core::Logger::SetConsoleEnabled(false)`) before subsystem init so protocol streams are never polluted.
-5. **Data-Driven Live Tuning & Engine/Game Separation**:
-   - Never hardcode gameplay/physics tuning or balance constants (vehicle handling, character speeds, mission timers) in `.cpp` files; expose them via declarative JSON configs supporting zero-restart hot-reload.
-   - Keep `engine/*` (`plana::gameplay`, etc.) genre-agnostic and statically linked (`STATIC`); place title-specific game rules in separate `games/` or `samples/` targets implementing `IGameModule` (`games/* -> engine/*`), relying on JSON/Slang live reload for data/shaders and snapshot restore for fast C++ restarts.
+5. **Data-Driven Tuning, Hot Reload & Engine/Game Separation**:
+   - **Terminology Boundary**: `RuntimeConfig` = engine startup options (read once at `Runtime::Initialize`, restart required); `Tuning` (`*TuningStore` JSON, `tuning.patch`) = runtime-modifiable balance/parameter profiles (zero-restart); `Hot Reload` = automatic zero-restart reflection of edited files (`Tuning` JSON, Slang shaders, scenes, materials, `.rml`/`.rcss` UI).
+   - Never hardcode gameplay/physics tuning or balance constants (vehicle handling, character speeds, mission timers) in `.cpp` files; expose them via declarative `Tuning` JSON configs supporting zero-restart `Hot Reload`.
+   - Keep `engine/*` (`plana::gameplay`, etc.) genre-agnostic and statically linked (`STATIC`); place title-specific game rules in separate `games/` or `samples/` targets implementing `IGameModule` (`games/* -> engine/*`), relying on JSON/Slang `Hot Reload` for data/shaders and snapshot restore for fast C++ restarts.
 6. **Instance-Owned Subsystems (No Singletons for Simulation/Runtime)**:
    - Keep `Runtime`, `World`, `AssetManager`, `Physics`, `Net`, `EditorSession`, and `Agent` instance-owned (no global singletons) and inject instance ports/IDs via `RuntimeConfig` so single-PC multi-instance multiplayer debugging and deterministic tests work cleanly. Process-global infrastructure (`Logger`, `Assert`, `volk`, ref-counted `SDL_Init`) is an explicit exception.
 7. **Closed-Loop Verification**: Every new feature or bugfix must include automated Catch2 tests in `tests/` and compile cleanly with warnings-as-errors (`/W4 /WX` on MSVC, `-Wall -Wextra -Wpedantic -Werror` on Clang/GCC), `clang-format`, and `clang-tidy`.
-8. **Single Source of Truth**: Keep [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md) directly up to date when architectural boundaries or milestone plans evolve.
+8. **Editor Scope Cap (In-Game Tweaker Only — 100% Generic Inspector, No Authoring UI)**: Keep `plana::editor` strictly capped as a lightweight runtime tweaker/inspector (`F1` in-game overlay + pure `TypeDescriptor` reflection sliders + dynamic-profile `Tuning` sliders + M7 3D TRS gizmo Patch-Back). Never add bespoke domain-specific inspector panels, entity/component assembly buttons, terrain sculpting brushes, road/spline editors, node-graph editors, timeline sequencers, or asset browsers in C++; handle entity/prefab creation via AI/MCP scripts and spatial/curve authoring via Blender glTF custom properties (`extras`) + `tools/cooker`.
+9. **ECS State Placement & FieldFlags**:
+   - **3-Tier Placement**: Per-entity persistent/replicated data -> **ECS Component** (pure value struct); shared balance constants -> **`TuningStore` JSON**; runtime SDK handles/caches (`JPH::BodyID`, `VkBuffer`, poses) -> **Private subsystem tables** keyed by `EntityId` + `WorldLifecycleSubscription`.
+   - **Links, Flags & Iteration**: Persist cross-entity links via `core::Uuid` (never `EntityId`); tag persistent fields `FieldFlags::Default`, command inputs `Inspectable | LiveTunable` (`LiveTunable` = runtime-editable by editor/agent), and derived telemetry `Inspectable`; use `QueueDestroyEntity` (never structural mutation) inside `EachDeterministic`.
+10. **Single Source of Truth**: Keep [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md) directly up to date when architectural boundaries or milestone plans evolve.
+11. **Formatting Is Mechanical**: Run `scripts/format.sh` (or `scripts/format.ps1`) before committing C++ changes; never hand-format code. The style (`.clang-format`, clang-format 22.1.3, checked in CI) is tuned for line-local diffs: 120 columns; calls/declarations stay on one line while they fit, otherwise every parameter/argument goes on its own line with the closing paren on its own line; constructor initializers are always one per line (leading comma); no column alignment of any kind (indents are always multiples of 4); no single-line function/lambda/`if`/loop bodies except empty ones; braces are always inserted; a `template<>` header is always on its own line. Pure reformatting commits go in `.git-blame-ignore-revs`.
+12. **Local-Only Third-Party Assets (`content/local/`)**: Assets whose license forbids redistribution (e.g. official miHoYo MMD models) live only under the gitignored `content/local/<source>/<asset>/` with their original readme/license kept beside them. Write every derived output (converted glTF/VRM, cooked `.passet`, screenshots, golden images) only to ignored paths (`content/local/`, `content/cooked/`, `build/`), and never commit, upload, or reference them from committed scenes or golden tests. Tests or scripts that use them must detect missing files and skip (Catch2 `SKIP`) so CI and fresh clones pass without them.

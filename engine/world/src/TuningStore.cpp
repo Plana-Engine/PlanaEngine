@@ -153,11 +153,53 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
                 "Emit linear velocity vectors for dynamic bodies and characters"
             )
             .Field(
-                "draw_vehicle_telemetry",
-                "DrawVehicleTelemetry",
-                &EngineTuningParams::DrawVehicleTelemetry,
+                "draw_physics_constraints",
+                "DrawPhysicsConstraints",
+                &EngineTuningParams::DrawPhysicsConstraints,
                 core::FieldFlags::Default,
-                "Emit 4-wheel suspension travel and drift debug wireframes"
+                "Emit physics constraint and wheel suspension debug wireframes"
+            )
+            .Field(
+                "mesh_lod_bias",
+                "MeshLodBias",
+                &EngineTuningParams::MeshLodBias,
+                core::FieldFlags::Default,
+                "Distance multiplier for automatic mesh LOD0..LOD3 selection"
+            )
+            .Field(
+                "force_mesh_lod",
+                "ForceMeshLod",
+                &EngineTuningParams::ForceMeshLod,
+                core::FieldFlags::Default,
+                "Force mesh LOD level [0..3], or -1 for automatic distance selection"
+            )
+            .Field(
+                "enable_anim_lod_throttling",
+                "EnableAnimLodThrottling",
+                &EngineTuningParams::EnableAnimLodThrottling,
+                core::FieldFlags::Default,
+                "Throttle distant non-player character skeletal evaluation rates"
+            )
+            .Field(
+                "anim_lod_half_rate_distance_m",
+                "AnimLodHalfRateDistanceM",
+                &EngineTuningParams::AnimLodHalfRateDistanceM,
+                core::FieldFlags::Default,
+                "Viewer distance in meters where crowd animation steps at 1/2 rate"
+            )
+            .Field(
+                "anim_lod_quarter_rate_distance_m",
+                "AnimLodQuarterRateDistanceM",
+                &EngineTuningParams::AnimLodQuarterRateDistanceM,
+                core::FieldFlags::Default,
+                "Viewer distance in meters where crowd animation steps at 1/4 rate"
+            )
+            .Field(
+                "draw_humanoid_skeleton",
+                "DrawHumanoidSkeleton",
+                &EngineTuningParams::DrawHumanoidSkeleton,
+                core::FieldFlags::Default,
+                "Emit humanoid skeleton joints and bone sockets as debug wireframes"
             )
             .Build();
     return Desc;

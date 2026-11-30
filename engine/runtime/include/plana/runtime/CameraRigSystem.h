@@ -8,6 +8,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
 
 namespace plana::platform {
@@ -24,14 +25,14 @@ class World;
 
 namespace plana::runtime {
 
+// Generic 3rd-person spring-arm camera profile. Games/samples define multiple named profiles
+// (e.g. "default", "on_foot", "chase", "vehicle") and switch ThirdPersonCameraComponent::TuningProfile
+// for smooth interpolated transitions without engine-side genre hardcoding.
 struct CameraTuningParams {
-    f32 OnFootArmLengthM = 3.60f;
-    core::Vec3 OnFootPivotOffset{0.0f, 1.52f, 0.0f};
-    core::Vec3 OnFootShoulderOffset{0.36f, 0.06f, 0.0f};
-
-    f32 VehicleArmLengthM = 6.40f;
-    core::Vec3 VehiclePivotOffset{0.0f, 1.35f, 0.0f};
-    f32 VehicleLookAheadPerMps = 0.07f;
+    f32 ArmLengthM = 3.60f;
+    core::Vec3 PivotOffset{0.0f, 1.52f, 0.0f};
+    core::Vec3 ShoulderOffset{0.36f, 0.06f, 0.0f};
+    f32 LookAheadPerMps = 0.0f;
 
     f32 ProbeSphereRadiusM = 0.22f;
     f32 MinWallClearanceDistM = 0.45f;
@@ -42,16 +43,16 @@ struct CameraTuningParams {
     f32 PitchMaxDeg = 70.0f;
     f32 LookSensitivityDegPerUnit = 0.22f;
 
-    f32 VehicleAutoAlignStrength = 2.8f;
-    f32 VehicleAutoAlignMinSpeedKmh = 8.0f;
+    f32 AutoAlignStrength = 0.0f;
+    f32 AutoAlignMinSpeedKmh = 8.0f;
     f32 ManualLookCooldownSec = 1.25f;
 
     f32 BaseFovDeg = 58.0f;
-    f32 MaxSpeedFovDeg = 74.0f;
+    f32 MaxSpeedFovDeg = 58.0f;
     f32 FovReferenceSpeedKmh = 140.0f;
     f32 FovBlendRate = 6.0f;
 
-    f32 EnterExitBlendDurationSec = 0.32f;
+    f32 ProfileBlendDurationSec = 0.32f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -100,24 +101,36 @@ private:
 
 struct ThirdPersonCameraComponent {
     bool Enabled = true;
-    std::string TargetEntityName = "PlayerCharacter";
+    core::Uuid TargetEntityUuid{};
+    std::string TargetEntityName;
     world::EntityId TargetEntity{};
+
+    // Optional transient focus entity override (e.g. a mount/vehicle/point-of-interest set by
+    // game logic). When valid and alive, pivot/velocity/heading follow FocusEntity and both
+    // TargetEntity and FocusEntity are ignored by spring-arm wall probes.
+    world::EntityId FocusEntity{};
+
     std::string TuningProfile = "default";
 
     f32 OrbitYawDeg = 0.0f;
     f32 OrbitPitchDeg = 16.0f;
 
-    // Live spring-arm state (inspectable)
+    // Live spring-arm & profile blend state (inspectable)
     f32 CurrentArmLengthM = 3.60f;
-    f32 CurrentVehicleBlend = 0.0f;
+    f32 CurrentProfileBlend = 1.0f;
     f32 ManualLookCooldownSec = 0.0f;
     bool WallOccluded = false;
+
+    // Internal transition memory for smooth profile switching
+    std::string ActiveBlendTargetProfile;
+    CameraTuningParams BlendStartParams{};
+    bool HasInitializedBlend = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 // Instance-owned 3rd-Person Spring-Arm Camera Rig supporting Jolt sphere-sweep wall avoidance,
-// smooth character <-> vehicle chase framing blend, and vehicle speed-linked dynamic FOV.
+// smooth named profile transitions, optional focus-entity tracking, and speed-linked dynamic FOV.
 class CameraRigSystem {
 public:
     static void RegisterComponents(world::World& TargetWorld);
@@ -129,7 +142,8 @@ public:
         return Tuning;
     }
 
-    // Returns true if at least one active ThirdPersonCameraComponent drove a camera this step.
+    // Updates all enabled ThirdPersonCameraComponent entities deterministically.
+    // Returns true if at least one active 3rd-person camera rig updated.
     bool Step(
         world::World& TargetWorld,
         const physics::PhysicsWorld& PhysWorld,

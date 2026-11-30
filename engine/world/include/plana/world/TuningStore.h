@@ -33,7 +33,7 @@ enum class TuningDebugView : u8 {
 };
 
 // Data-driven simulation, camera, PBR, and post-processing parameters loaded from declarative JSON
-// (no C++ magic-number hardcoding; supports zero-restart Live Tuning).
+// (no C++ magic-number hardcoding; supports zero-restart Hot Reload and runtime patching).
 struct EngineTuningParams {
     f64 SimulationSpeedScale = 1.0;
     f32 CameraMoveSpeed = 8.0f;
@@ -42,7 +42,7 @@ struct EngineTuningParams {
     f32 AmbientIntensity = 1.0f;
     bool DrawWorldOriginAxes = false;
 
-    // M3 Rendering & Post-Processing Live Tuning
+    // M3 Rendering & Post-Processing Tuning
     bool EnablePbrPipeline = false;
     TuningToneMapper ToneMapper = TuningToneMapper::Aces;
     TuningAntiAliasing AntiAliasing = TuningAntiAliasing::Fxaa;
@@ -52,11 +52,19 @@ struct EngineTuningParams {
     bool GpuCullingEnabled = true;
     TuningDebugView RenderDebugView = TuningDebugView::Lit;
 
-    // M4 Physics & Vehicle Debug Visualization Live Tuning
+    // M4 Physics Debug Visualization Tuning
     bool DrawPhysicsColliders = false;
     bool DrawPhysicsContacts = false;
     bool DrawPhysicsVelocities = false;
-    bool DrawVehicleTelemetry = false;
+    bool DrawPhysicsConstraints = false;
+
+    // M5 Humanoid LOD & Skeleton Debug Tuning
+    f32 MeshLodBias = 1.0f;
+    i32 ForceMeshLod = -1;
+    bool EnableAnimLodThrottling = true;
+    f32 AnimLodHalfRateDistanceM = 28.0f;
+    f32 AnimLodQuarterRateDistanceM = 55.0f;
+    bool DrawHumanoidSkeleton = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

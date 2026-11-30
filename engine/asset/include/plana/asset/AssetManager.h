@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "plana/asset/AssetTypes.h"
+#include "plana/asset/HumanoidTypes.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
@@ -106,6 +107,11 @@ public:
     // Resolves a logical path or ContentHash UUID string to a VFS-readable cooked container path.
     [[nodiscard]] std::string ResolveCookedPath(std::string_view LogicalOrHashKey) const;
     [[nodiscard]] const CookedModelEntry* FindModelPrefab(std::string_view SourceLogicalPath) const;
+
+    // --- Humanoid Avatar Metadata (.avatar.json + heuristic skeleton fallback, M5) ---
+    [[nodiscard]] HumanoidAvatarPtr FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey);
+    void RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAvatarData Avatar);
+    void ClearAvatarCache();
 
     // --- Mesh Assets ---
     [[nodiscard]] MeshAssetHandle RequestMeshAsync(std::string_view LogicalOrHashKey);

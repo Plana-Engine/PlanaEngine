@@ -59,6 +59,6 @@ struct ParseResult {
 
 [[nodiscard]] ParseResult ParseArgs(std::span<const std::string_view> Args);
 [[nodiscard]] std::string GetUsageText();
-[[nodiscard]] int RunCli(std::span<const std::string_view> Args);
+[[nodiscard]] int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule = nullptr);
 
 }  // namespace plana::cli

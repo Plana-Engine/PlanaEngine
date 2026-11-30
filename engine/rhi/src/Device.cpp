@@ -1041,6 +1041,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     Impl->Properties.SupportsBindless = true;
     Impl->Properties.SupportsBufferDeviceAddress = true;
     Impl->Properties.TimestampPeriodNanos = RawProps.limits.timestampPeriod;
+    Impl->Properties.MaxStorageBufferRange = static_cast<u64>(RawProps.limits.maxStorageBufferRange);
 
     u32 FinalQueueFamilyCount = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(Impl->PhysicalDevice, &FinalQueueFamilyCount, nullptr);
@@ -2655,7 +2656,8 @@ u32 Device::RegisterBindlessStorageBuffer(BufferHandle Buffer) {
     VkDescriptorBufferInfo BufInfo{};
     BufInfo.buffer = BufSlot->Buffer;
     BufInfo.offset = 0;
-    BufInfo.range = BufSlot->Desc.SizeBytes;
+    const u64 MaxStorageRange = std::max<u64>(1ULL, Impl->Properties.MaxStorageBufferRange);
+    BufInfo.range = std::min(BufSlot->Desc.SizeBytes, MaxStorageRange);
 
     VkWriteDescriptorSet Write{};
     Write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;

@@ -21,11 +21,7 @@
       "MaxSlopeAngleDeg": 46.0,
       "MaxStepHeightM": 0.42,
       "StickToFloorStepDownM": 0.45,
-      "TurnSpeedDegPerSec": 540.0,
-      "EnterVehicleMaxRadiusM": 3.40,
-      "EnterTransitionDurationSec": 0.24,
-      "ExitTransitionDurationSec": 0.18,
-      "MaxSafeExitVehicleSpeedKmh": 35.0
+      "TurnSpeedDegPerSec": 540.0
     }
   }
 }

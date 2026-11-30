@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "default_profile": "sports_coupe",
+  "profiles": {
+    "sports_coupe": {
+      "EnterVehicleMaxRadiusM": 3.40,
+      "EnterTransitionDurationSec": 0.24,
+      "ExitTransitionDurationSec": 0.18,
+      "MaxSafeExitVehicleSpeedKmh": 35.0,
+      "TopSpeedKmh": 165.0,
+      "ReverseTopSpeedKmh": 48.0,
+      "ArcadeDriveAccelMps2": 9.5,
+      "ArcadeBrakeDecelMps2": 14.5,
+      "CoastDecelMps2": 4.2,
+      "ArcadeTurnAssist": 2.4,
+      "ArcadeLateralGripDamping": 3.2,
+      "YawStabilityDamping": 3.8,
+      "DriverSeatLocalOffset": [-0.40, 0.48, 0.05],
+      "LeftExitLocalOffset": [-1.62, 0.15, 0.05],
+      "RightExitLocalOffset": [1.62, 0.15, 0.05],
+      "TopExitLocalOffset": [0.0, 1.65, 0.0],
+      "SteeringWheelLocalCenter": [0.0, 0.94, 0.38],
+      "SteeringWheelRadiusM": 0.165,
+      "SteeringWheelMaxSpinDeg": 65.0,
+      "SteeringWheelTiltDeg": -22.0
+    },
+    "offroad_suv": {
+      "EnterVehicleMaxRadiusM": 3.60,
+      "EnterTransitionDurationSec": 0.26,
+      "ExitTransitionDurationSec": 0.20,
+      "MaxSafeExitVehicleSpeedKmh": 35.0,
+      "TopSpeedKmh": 138.0,
+      "ReverseTopSpeedKmh": 42.0,
+      "ArcadeDriveAccelMps2": 7.8,
+      "ArcadeBrakeDecelMps2": 12.5,
+      "CoastDecelMps2": 4.6,
+      "ArcadeTurnAssist": 2.1,
+      "ArcadeLateralGripDamping": 3.0,
+      "YawStabilityDamping": 3.6,
+      "DriverSeatLocalOffset": [-0.46, 0.72, 0.08],
+      "LeftExitLocalOffset": [-1.72, 0.20, 0.08],
+      "RightExitLocalOffset": [1.72, 0.20, 0.08],
+      "TopExitLocalOffset": [0.0, 1.95, 0.0],
+      "SteeringWheelLocalCenter": [0.0, 0.96, 0.39],
+      "SteeringWheelRadiusM": 0.175,
+      "SteeringWheelMaxSpinDeg": 65.0,
+      "SteeringWheelTiltDeg": -24.0
+    }
+  }
+}

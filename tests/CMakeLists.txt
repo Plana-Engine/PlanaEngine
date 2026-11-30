@@ -2,15 +2,19 @@ include(Catch)
 
 add_executable(plana_tests
     TestAgentIpcAndMcp.cpp
+    TestAnimRetargetAndGraph.cpp
     TestAssetAndCooker.cpp
     TestCoreFoundation.cpp
     TestCoreMemory.cpp
     TestCoreReflection.cpp
     TestEditorOverlay.cpp
+    TestHumanoidAndVrmCooker.cpp
+    TestHumanoidRenderM5.cpp
     TestInputActionAndAnim.cpp
     TestJobSystem.cpp
     TestPbrAndRenderM3.cpp
     TestPhysicsJolt.cpp
+    TestRagdollAndHumanoidIk.cpp
     TestRhiAndRender.cpp
     TestRhiM3Features.cpp
     TestRuntimeAndCli.cpp
@@ -37,9 +41,11 @@ target_link_libraries(plana_tests
         plana::world
         plana::physics
         plana::anim
+        plana::gameplay
         plana::runtime
         plana::agent
         plana::cli_lib
+        plana::samples::vehicle_sandbox
         $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
         $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::editor>
 )
@@ -61,6 +67,7 @@ if(PLANA_ENFORCE_STYLE)
         COMMAND "${CMAKE_COMMAND}"
             "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}"
             "-DCLANG_FORMAT_EXE=${PLANA_CLANG_FORMAT_EXE}"
+            "-DCLANG_FORMAT_REQUIRED_MAJOR=${PLANA_CLANG_FORMAT_REQUIRED_MAJOR}"
             -P "${CMAKE_SOURCE_DIR}/cmake/CheckStyle.cmake"
     )
 endif()

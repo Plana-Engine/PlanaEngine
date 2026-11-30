@@ -15,6 +15,7 @@
 #include "plana/core/Memory.h"
 #include "plana/core/Timer.h"
 #include "plana/core/Types.h"
+#include "plana/gameplay/GameModule.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileWatcher.h"
@@ -22,6 +23,7 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/CameraRigSystem.h"
+#include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
@@ -79,7 +81,7 @@ struct RuntimeConfig {
     u64 MaxFrames = 0;
     bool DeterministicClock = true;
 
-    // M2/M3: VFS, Async Asset Manifest, Declarative Scene, Live Tuning, and Agent IPC injection.
+    // M2/M3: VFS, Async Asset Manifest, Declarative Scene, Tuning / Hot Reload, and Agent IPC.
     std::string ContentRootDir;
     std::string AssetManifestPath = "cooked/asset_manifest.json";
     std::string InitialScenePath;
@@ -87,6 +89,9 @@ struct RuntimeConfig {
     bool EnableHotReload = true;
     bool EnableAgentIpc = false;
     u16 AgentIpcPort = 0;
+
+    // Optional non-owning title/sample gameplay module (games/* or samples/*).
+    gameplay::IGameModule* GameModule = nullptr;
 };
 
 struct StageTimingStats {
@@ -159,7 +164,7 @@ public:
         return SimulationPaused;
     }
 
-    // Declarative .scene.json and Live Tuning management (auto-registers files for hot-reload).
+    // Declarative .scene.json and Tuning management (auto-registers files for Hot Reload).
     bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     bool SaveScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     void ClearWorldScene(std::string_view NewSceneName = "empty");
@@ -232,6 +237,17 @@ public:
         return Tuning;
     }
 
+    [[nodiscard]] world::TuningDomainRegistry& GetTuningRegistry() noexcept {
+        return TuningRegistry;
+    }
+    [[nodiscard]] const world::TuningDomainRegistry& GetTuningRegistry() const noexcept {
+        return TuningRegistry;
+    }
+
+    [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept {
+        return Config.GameModule;
+    }
+
     [[nodiscard]] platform::InputActionMap& GetInputActions() noexcept {
         return InputActions;
     }
@@ -281,6 +297,8 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
+    void RegisterCoreTuningDomains();
+    [[nodiscard]] gameplay::GameModuleContext MakeGameContext() noexcept;
     void InvokeStage(FrameStage Stage, const FrameContext& Context);
     void RecordStageDuration(FrameStage Stage, f64 DurationMs) noexcept;
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSeconds);
@@ -294,6 +312,7 @@ private:
     asset::AssetManager Assets;
     world::World ActiveWorld;
     world::TuningStore Tuning;
+    world::TuningDomainRegistry TuningRegistry;
     platform::InputActionMap InputActions;
     physics::PhysicsWorld Physics;
     anim::AnimationSystem Anim;
@@ -329,6 +348,8 @@ private:
     core::Vec2 LatchedRigLookDelta{0.0f, 0.0f};
     u64 LatchedPressedMask = 0;
     u64 LatchedReleasedMask = 0;
+    std::array<u64, platform::KeyBitWordCount> LatchedKeysPressedMask{};
+    std::array<u64, platform::KeyBitWordCount> LatchedKeysReleasedMask{};
     f32 LatchedScrollDelta = 0.0f;
     bool RightMouseLooking = false;
     bool FreeCameraEnabled = true;
@@ -338,6 +359,7 @@ private:
 
     std::unordered_map<u64, CachedObjectTransform> PrevObjectTransforms;
     std::unordered_map<u64, std::vector<core::Mat4>> PrevEntityBonePalettes;
+    std::unordered_map<u64, std::vector<anim::ActiveMorphWeightEntry>> PrevEntityMorphWeights;
     std::array<std::vector<StageCallbackEntry>, static_cast<usize>(FrameStage::Count)> StageCallbacks{};
     std::vector<BoundaryHookEntry> BoundaryHooks;
     u64 NextCallbackId = 1;

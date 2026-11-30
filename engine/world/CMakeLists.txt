@@ -2,6 +2,7 @@ add_library(plana_world STATIC
     src/Components.cpp
     src/DebugDrawBuffer.cpp
     src/SceneSerializer.cpp
+    src/TuningDomainRegistry.cpp
     src/TuningStore.cpp
     src/World.cpp
 )

@@ -132,7 +132,7 @@ std::string GetUsageText() {
            "  --scene <NAME|PATH>        'cube' (default), 'triangle', 'empty', 'sandbox', or "
            ".scene.json\n"
            "  --content-root <DIR>       Override VFS logical content root directory\n"
-           "  --tuning <PATH>            Load declarative Live Tuning JSON file\n"
+           "  --tuning <PATH>            Load declarative Tuning JSON file (Hot Reload supported)\n"
            "  --instance <ID>            Instance tag for multi-instance logging & inspection\n"
            "  --capture <PNG>            Save final rendered frame to PNG (implies --render)\n"
            "  --golden <PNG>             Compare rendered frame against Golden PNG (SSIM/RMSE)\n"
@@ -404,7 +404,7 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
     return Result;
 }
 
-int RunCli(std::span<const std::string_view> Args) {
+int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
     const ParseResult Parsed = ParseArgs(Args);
     if (!Parsed.Ok) {
         PLANA_LOG_ERROR("CLI", "{}", Parsed.ErrorMessage);
@@ -502,6 +502,7 @@ int RunCli(std::span<const std::string_view> Args) {
     Config.RandomSeed = Parsed.Options.Seed;
     Config.WorkerThreads = Parsed.Options.WorkerThreads;
     Config.MaxFrames = Parsed.Options.Frames;
+    Config.GameModule = GameModule;
 
     runtime::Runtime EngineRuntime;
     if (!EngineRuntime.Initialize(Config)) {

@@ -1,0 +1,200 @@
+#pragma once
+
+#include <array>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "plana/asset/AssetTypes.h"
+#include "plana/core/Math.h"
+#include "plana/core/Types.h"
+
+namespace plana::asset {
+
+// Standard 55-bone Humanoid specification aligned 1:1 with VRM 1.0 (VRMC_vrm).
+// Coordinate convention: Right-handed, +Y Up, +Z Forward, feet at Y=0, T-Pose reference.
+enum class HumanoidBoneId : u8 {
+    Hips = 0,
+    Spine = 1,
+    Chest = 2,
+    UpperChest = 3,
+    Neck = 4,
+    Head = 5,
+    LeftEye = 6,
+    RightEye = 7,
+    Jaw = 8,
+
+    LeftUpperLeg = 9,
+    LeftLowerLeg = 10,
+    LeftFoot = 11,
+    LeftToes = 12,
+
+    RightUpperLeg = 13,
+    RightLowerLeg = 14,
+    RightFoot = 15,
+    RightToes = 16,
+
+    LeftShoulder = 17,
+    LeftUpperArm = 18,
+    LeftLowerArm = 19,
+    LeftHand = 20,
+
+    RightShoulder = 21,
+    RightUpperArm = 22,
+    RightLowerArm = 23,
+    RightHand = 24,
+
+    LeftThumbMetacarpal = 25,
+    LeftThumbProximal = 26,
+    LeftThumbDistal = 27,
+    LeftIndexProximal = 28,
+    LeftIndexIntermediate = 29,
+    LeftIndexDistal = 30,
+    LeftMiddleProximal = 31,
+    LeftMiddleIntermediate = 32,
+    LeftMiddleDistal = 33,
+    LeftRingProximal = 34,
+    LeftRingIntermediate = 35,
+    LeftRingDistal = 36,
+    LeftLittleProximal = 37,
+    LeftLittleIntermediate = 38,
+    LeftLittleDistal = 39,
+
+    RightThumbMetacarpal = 40,
+    RightThumbProximal = 41,
+    RightThumbDistal = 42,
+    RightIndexProximal = 43,
+    RightIndexIntermediate = 44,
+    RightIndexDistal = 45,
+    RightMiddleProximal = 46,
+    RightMiddleIntermediate = 47,
+    RightMiddleDistal = 48,
+    RightRingProximal = 49,
+    RightRingIntermediate = 50,
+    RightRingDistal = 51,
+    RightLittleProximal = 52,
+    RightLittleIntermediate = 53,
+    RightLittleDistal = 54,
+
+    Count = 55,
+    Invalid = 0xFF,
+};
+
+inline constexpr usize HumanoidBoneCount = static_cast<usize>(HumanoidBoneId::Count);
+
+enum class ExpressionPresetId : u8 {
+    Neutral = 0,
+    Happy = 1,
+    Angry = 2,
+    Sad = 3,
+    Relaxed = 4,
+    Surprised = 5,
+    Blink = 6,
+    BlinkLeft = 7,
+    BlinkRight = 8,
+    Aa = 9,
+    Ih = 10,
+    Ou = 11,
+    Ee = 12,
+    Oh = 13,
+    LookUp = 14,
+    LookDown = 15,
+    LookLeft = 16,
+    LookRight = 17,
+    Count = 18,
+    Invalid = 0xFF,
+};
+
+inline constexpr usize ExpressionPresetCount = static_cast<usize>(ExpressionPresetId::Count);
+
+struct MorphTargetBindDesc {
+    std::string MeshLogicalPath;
+    std::string MorphTargetName;
+    i32 MorphTargetIndex = -1;
+    f32 WeightScale = 1.0f;
+};
+
+struct ExpressionBindingDesc {
+    ExpressionPresetId Preset = ExpressionPresetId::Invalid;
+    std::string CustomName;
+    bool IsBinary = false;
+    std::vector<MorphTargetBindDesc> MorphBinds;
+};
+
+struct BoneSocketDesc {
+    std::string Name;
+    HumanoidBoneId ParentBone = HumanoidBoneId::Invalid;
+    std::string JointName;
+    i32 JointIndex = -1;
+    core::Vec3 LocalOffset{0.0f, 0.0f, 0.0f};
+    core::Quat LocalRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 LocalScale{1.0f, 1.0f, 1.0f};
+};
+
+struct HumanoidBoneMapping {
+    i32 JointIndex = -1;
+    std::string JointName;
+    core::Quat BindModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Quat TPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
+
+    [[nodiscard]] constexpr bool IsMapped() const noexcept {
+        return JointIndex >= 0;
+    }
+};
+
+struct HumanoidAvatarData {
+    std::string LogicalPath;
+    std::string SkeletonLogicalPath;
+    f32 ReferenceHipsHeightM = 0.94f;
+    f32 TotalHeightM = 1.72f;
+    bool NormalizedFromNegativeZ = false;
+    std::array<HumanoidBoneMapping, HumanoidBoneCount> Bones{};
+    std::vector<BoneSocketDesc> Sockets;
+    std::vector<ExpressionBindingDesc> Expressions;
+
+    [[nodiscard]] u32 MappedBoneCount() const noexcept;
+    [[nodiscard]] bool HasRequiredHumanoidBones() const noexcept;
+    [[nodiscard]] i32 FindJointIndex(HumanoidBoneId Bone) const noexcept;
+    [[nodiscard]] HumanoidBoneId FindBoneByJointIndex(u32 JointIndex) const noexcept;
+    [[nodiscard]] const BoneSocketDesc* FindSocket(std::string_view SocketName) const noexcept;
+    [[nodiscard]] const ExpressionBindingDesc* FindExpressionPreset(ExpressionPresetId Preset) const noexcept;
+
+    void ResolveJointIndices(const SkeletonAssetData& Skeleton);
+};
+
+using HumanoidAvatarPtr = std::shared_ptr<const HumanoidAvatarData>;
+
+[[nodiscard]] const char* HumanoidBoneIdToVrmName(HumanoidBoneId Bone) noexcept;
+[[nodiscard]] const char* HumanoidBoneIdToPascalName(HumanoidBoneId Bone) noexcept;
+[[nodiscard]] HumanoidBoneId ParseHumanoidBoneId(std::string_view Name) noexcept;
+[[nodiscard]] HumanoidBoneId ParseVrm0HumanoidBoneId(std::string_view Name) noexcept;
+[[nodiscard]] bool IsRequiredHumanoidBone(HumanoidBoneId Bone) noexcept;
+[[nodiscard]] HumanoidBoneId GetHumanoidParentBone(HumanoidBoneId Bone) noexcept;
+[[nodiscard]] bool IsUpperBodyHumanoidBone(HumanoidBoneId Bone) noexcept;
+
+[[nodiscard]] const char* ExpressionPresetIdToString(ExpressionPresetId Preset) noexcept;
+[[nodiscard]] ExpressionPresetId ParseExpressionPresetId(std::string_view Name) noexcept;
+
+// Computes bind-pose model-space matrices for all joints in a skeleton.
+void ComputeSkeletonBindModelMatrices(const SkeletonAssetData& Skeleton, std::vector<core::Mat4>& OutBindModelMatrices);
+
+// Calibrates A-pose limb chains (including hands, all 30 finger bones, feet, and toes) to
+// canonical T-pose model-space reference rotations.
+void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatrices, HumanoidAvatarData& InOutAvatar);
+
+// Populates the 5 standard humanoid sockets (RightHandSocket, LeftHandSocket, BackSocket,
+// HeadSocket, PelvisSocket) for any mapped bones not already present in Avatar.Sockets.
+void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar);
+
+// Fallback heuristic mapper used at runtime if an older/in-memory skeleton lacks a .avatar.json.
+[[nodiscard]] HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Skeleton);
+
+[[nodiscard]] std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar);
+[[nodiscard]] bool ParseHumanoidAvatarFromJson(
+    std::string_view JsonText,
+    HumanoidAvatarData& OutAvatar,
+    const SkeletonAssetData* OptionalSkeleton = nullptr
+);
+
+}  // namespace plana::asset

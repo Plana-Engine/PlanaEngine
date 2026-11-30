@@ -15,7 +15,7 @@ struct EditorConfig {
     bool EnableDocking = true;
     bool ShowSceneHierarchy = true;
     bool ShowInspector = true;
-    bool ShowLiveTuning = true;
+    bool ShowTuning = true;
     bool ShowDiagnostics = true;
 };
 
@@ -38,13 +38,20 @@ public:
     void SelectEntity(world::EntityId Entity) noexcept;
     [[nodiscard]] world::EntityId GetSelectedEntity() const noexcept;
 
+    void SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept;
+    void InjectSaveShortcutInput() noexcept;
+
     [[nodiscard]] u64 GetBuiltFrames() const noexcept;
+    [[nodiscard]] u64 GetSavedOperationsCount() const noexcept;
 
 private:
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };
 
-[[nodiscard]] int RunStandaloneEditor(std::span<const std::string_view> Args);
+[[nodiscard]] int RunStandaloneEditor(
+    std::span<const std::string_view> Args,
+    gameplay::IGameModule* GameModule = nullptr
+);
 
 }  // namespace plana::editor

@@ -27,6 +27,25 @@ std::string NormalizeAssetKey(std::string_view Key) {
     return Clean;
 }
 
+std::string JsonStringOr(const nlohmann::json& Obj, std::string_view Key, std::string_view DefaultVal = {}) {
+    if (Obj.is_object()) {
+        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_string()) {
+            return It->get<std::string>();
+        }
+    }
+    return std::string(DefaultVal);
+}
+
+f32 JsonFloatOr(const nlohmann::json& Obj, std::string_view Key, f32 DefaultVal) {
+    if (Obj.is_object()) {
+        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_number()) {
+            const auto Val = static_cast<f32>(It->get<f64>());
+            return std::isfinite(Val) ? Val : DefaultVal;
+        }
+    }
+    return DefaultVal;
+}
+
 bool ReadContainerHeaderAndDirectory(
     const platform::VirtualFileSystem& Vfs,
     std::string_view CookedPath,
@@ -219,6 +238,72 @@ bool ParseMeshContainerFromVfs(
         }
     }
 
+    if ((MeshHdr.VertexFlags & MeshVertexFlags::HasMorphTargets) != 0) {
+        if (MeshHdr.MorphTargetCount == 0 || MeshHdr.MorphTargetCount > 512u) {
+            return false;
+        }
+        const AssetChunkEntry* MorphTblChunk = FindChunkEntry(Chunks, ChunkMorphTargetTable);
+        const AssetChunkEntry* MorphVtxChunk = FindChunkEntry(Chunks, ChunkVertexMorph);
+        const u64 ExpectedDeltaCount =
+            static_cast<u64>(MeshHdr.MorphTargetCount) * static_cast<u64>(MeshHdr.TotalVertexCount);
+        if (MorphTblChunk == nullptr || MorphVtxChunk == nullptr ||
+            MorphTblChunk->SizeBytes != static_cast<u64>(MeshHdr.MorphTargetCount) * sizeof(MorphTargetBinaryDesc) ||
+            MorphVtxChunk->SizeBytes != ExpectedDeltaCount * sizeof(MorphDeltaVertexBinary)) {
+            return false;
+        }
+
+        std::vector<u8> TblBytes;
+        std::vector<u8> DeltaBytes;
+        if (!ReadSingleChunkRange(Vfs, CookedPath, *MorphTblChunk, TblBytes) ||
+            !ReadSingleChunkRange(Vfs, CookedPath, *MorphVtxChunk, DeltaBytes)) {
+            return false;
+        }
+
+        std::vector<u8> NameBytes;
+        if (const AssetChunkEntry* NameChunk = FindChunkEntry(Chunks, ChunkMorphTargetNames);
+            NameChunk != nullptr && NameChunk->SizeBytes > 0) {
+            if (!ReadSingleChunkRange(Vfs, CookedPath, *NameChunk, NameBytes)) {
+                return false;
+            }
+        }
+
+        std::vector<MorphTargetBinaryDesc> RawTargets(MeshHdr.MorphTargetCount);
+        std::memcpy(RawTargets.data(), TblBytes.data(), TblBytes.size());
+
+        OutMesh.MorphTargetNames.resize(MeshHdr.MorphTargetCount);
+        OutMesh.DefaultMorphWeights.resize(MeshHdr.MorphTargetCount, 0.0f);
+        for (u32 TIdx = 0; TIdx < MeshHdr.MorphTargetCount; ++TIdx) {
+            const MorphTargetBinaryDesc& Desc = RawTargets[TIdx];
+            if (!std::isfinite(Desc.DefaultWeight)) {
+                return false;
+            }
+            OutMesh.DefaultMorphWeights[TIdx] = Desc.DefaultWeight;
+            if (Desc.NameLength > 0 && static_cast<u64>(Desc.NameOffset) + Desc.NameLength <= NameBytes.size()) {
+                OutMesh.MorphTargetNames[TIdx].assign(
+                    reinterpret_cast<const char*>(NameBytes.data() + Desc.NameOffset),
+                    Desc.NameLength
+                );
+            }
+        }
+
+        OutMesh.MorphDeltas.resize(static_cast<usize>(ExpectedDeltaCount));
+        if (ExpectedDeltaCount > 0) {
+            std::memcpy(OutMesh.MorphDeltas.data(), DeltaBytes.data(), DeltaBytes.size());
+            for (const MorphDeltaVertexBinary& Delta : OutMesh.MorphDeltas) {
+                for (const f32 Comp : Delta.DeltaPosition) {
+                    if (!std::isfinite(Comp)) {
+                        return false;
+                    }
+                }
+                for (const f32 Comp : Delta.DeltaNormal) {
+                    if (!std::isfinite(Comp)) {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+
     if (const AssetChunkEntry* MatRefChunk = FindChunkEntry(Chunks, ChunkMaterialRefTable);
         MatRefChunk != nullptr && MatRefChunk->SizeBytes > 0) {
         std::vector<u8> MatJsonBytes;
@@ -359,11 +444,11 @@ bool ParseMaterialContainerFromVfs(
             const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()), MetaBytes.size());
             const nlohmann::json MetaJson = nlohmann::json::parse(MetaText, nullptr, false);
             if (MetaJson.is_object()) {
-                OutMat.AlbedoTexturePath = MetaJson.value("albedo_path", OutMat.AlbedoTexturePath);
-                OutMat.NormalTexturePath = MetaJson.value("normal_path", OutMat.NormalTexturePath);
-                OutMat.OrmTexturePath = MetaJson.value("orm_path", OutMat.OrmTexturePath);
-                OutMat.EmissiveTexturePath = MetaJson.value("emissive_path", OutMat.EmissiveTexturePath);
-                OutMat.CustomTexturePath = MetaJson.value("custom_path", OutMat.CustomTexturePath);
+                OutMat.AlbedoTexturePath = JsonStringOr(MetaJson, "albedo_path", OutMat.AlbedoTexturePath);
+                OutMat.NormalTexturePath = JsonStringOr(MetaJson, "normal_path", OutMat.NormalTexturePath);
+                OutMat.OrmTexturePath = JsonStringOr(MetaJson, "orm_path", OutMat.OrmTexturePath);
+                OutMat.EmissiveTexturePath = JsonStringOr(MetaJson, "emissive_path", OutMat.EmissiveTexturePath);
+                OutMat.CustomTexturePath = JsonStringOr(MetaJson, "custom_path", OutMat.CustomTexturePath);
             }
         }
     }
@@ -549,11 +634,19 @@ bool ParseAnimationContainerFromVfs(
     }
 
     for (const AnimationChannelBinaryDesc& Ch : OutAnim.Channels) {
-        if (static_cast<u8>(Ch.TargetProperty) > static_cast<u8>(AnimationTargetProperty::Scale) ||
+        if (static_cast<u8>(Ch.TargetProperty) > static_cast<u8>(AnimationTargetProperty::MorphWeights) ||
             static_cast<u8>(Ch.Interpolation) > static_cast<u8>(AnimationInterpolation::Linear)) {
             return false;
         }
-        const u32 Stride = (Ch.TargetProperty == AnimationTargetProperty::Rotation) ? 4u : 3u;
+        u32 Stride = 3u;
+        if (Ch.TargetProperty == AnimationTargetProperty::Rotation) {
+            Stride = 4u;
+        } else if (Ch.TargetProperty == AnimationTargetProperty::MorphWeights) {
+            if (Ch.ValueArity == 0u || Ch.ValueArity > 512u) {
+                return false;
+            }
+            Stride = Ch.ValueArity;
+        }
         if (static_cast<u64>(Ch.FirstTimeIndex) + Ch.SampleCount > OutAnim.KeyframeTimes.size() ||
             static_cast<u64>(Ch.FirstValueIndex) + static_cast<u64>(Ch.SampleCount) * Stride >
                 OutAnim.KeyframeValues.size()) {
@@ -567,6 +660,24 @@ bool ParseAnimationContainerFromVfs(
         }
     }
 
+    if (const AssetChunkEntry* NamesChunk = FindChunkEntry(Chunks, ChunkAnimationJointNames);
+        NamesChunk != nullptr && NamesChunk->SizeBytes > 0) {
+        std::vector<u8> NameBytes;
+        if (ReadSingleChunkRange(Vfs, CookedPath, *NamesChunk, NameBytes)) {
+            const std::string NameText(reinterpret_cast<const char*>(NameBytes.data()), NameBytes.size());
+            const nlohmann::json NameJson = nlohmann::json::parse(NameText, nullptr, false);
+            if (NameJson.is_array()) {
+                for (const auto& Item : NameJson) {
+                    if (Item.is_string()) {
+                        OutAnim.ChannelTargetNames.push_back(Item.get<std::string>());
+                    } else {
+                        OutAnim.ChannelTargetNames.emplace_back();
+                    }
+                }
+            }
+        }
+    }
+
     if (const AssetChunkEntry* MetaChunk = FindChunkEntry(Chunks, ChunkJsonMetadata);
         MetaChunk != nullptr && MetaChunk->SizeBytes > 0) {
         std::vector<u8> MetaBytes;
@@ -574,7 +685,12 @@ bool ParseAnimationContainerFromVfs(
             const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()), MetaBytes.size());
             const nlohmann::json MetaJson = nlohmann::json::parse(MetaText, nullptr, false);
             if (MetaJson.is_object()) {
-                OutAnim.ClipName = MetaJson.value("clip_name", std::string{});
+                OutAnim.ClipName = JsonStringOr(MetaJson, "clip_name");
+                OutAnim.SourceAvatarPath = JsonStringOr(MetaJson, "source_avatar");
+                const f32 HipsH = JsonFloatOr(MetaJson, "source_hips_height_m", 0.0f);
+                if (std::isfinite(HipsH) && HipsH > 0.0f) {
+                    OutAnim.SourceHipsHeightM = HipsH;
+                }
             }
         }
     }
@@ -605,6 +721,9 @@ struct AssetManager::ImplState {
 
     std::unordered_map<std::string, std::string> LogicalToCookedPath;
     std::unordered_map<std::string, CookedModelEntry> ModelPrefabs;
+    std::unordered_map<std::string, HumanoidAvatarPtr> AvatarsByKey;
+    std::unordered_map<std::string, HumanoidAvatarPtr> UnresolvedAvatarsByKey;
+    std::unordered_map<std::string, HumanoidAvatarPtr> MemoryAvatars;
 
     std::vector<AssetSlot<MeshAssetData>> MeshSlots;
     std::vector<u32> FreeMeshIndices;
@@ -711,6 +830,9 @@ void AssetManager::Shutdown() {
         std::scoped_lock Lock(Impl->TableMutex);
         Impl->LogicalToCookedPath.clear();
         Impl->ModelPrefabs.clear();
+        Impl->AvatarsByKey.clear();
+        Impl->UnresolvedAvatarsByKey.clear();
+        Impl->MemoryAvatars.clear();
         Impl->MeshSlots.clear();
         Impl->FreeMeshIndices.clear();
         Impl->MeshByKey.clear();
@@ -785,6 +907,9 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
             if (ModelVal.contains("skeleton") && ModelVal["skeleton"].is_string()) {
                 Entry.SkeletonLogicalPath = NormalizeAssetKey(ModelVal["skeleton"].get<std::string>());
             }
+            if (ModelVal.contains("avatar") && ModelVal["avatar"].is_string()) {
+                Entry.AvatarLogicalPath = NormalizeAssetKey(ModelVal["avatar"].get<std::string>());
+            }
             if (ModelVal.contains("animations") && ModelVal["animations"].is_array()) {
                 for (const auto& AnimItem : ModelVal["animations"]) {
                     if (AnimItem.is_string()) {
@@ -797,9 +922,10 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
                     continue;
                 }
                 CookedModelNodeDesc Node{};
-                Node.Name = NodeJson.value("name", std::string{});
-                Node.MeshLogicalPath = NormalizeAssetKey(NodeJson.value("mesh", std::string{}));
-                Node.SkeletonLogicalPath = NormalizeAssetKey(NodeJson.value("skeleton", Entry.SkeletonLogicalPath));
+                Node.Name = JsonStringOr(NodeJson, "name");
+                Node.MeshLogicalPath = NormalizeAssetKey(JsonStringOr(NodeJson, "mesh"));
+                Node.SkeletonLogicalPath =
+                    NormalizeAssetKey(JsonStringOr(NodeJson, "skeleton", Entry.SkeletonLogicalPath));
                 if (NodeJson.contains("materials") && NodeJson["materials"].is_array()) {
                     for (const auto& MatItem : NodeJson["materials"]) {
                         if (MatItem.is_string()) {
@@ -843,6 +969,7 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
         for (auto& [Key, Model] : NewModels) {
             Impl->ModelPrefabs[Key] = std::move(Model);
         }
+        Impl->AvatarsByKey.clear();
 
         // Purge any previously Failed slots so newly cooked assets automatically retry on demand.
         auto PurgeFailedSlots = [&]<typename DataType, typename HandleType>(
@@ -945,6 +1072,203 @@ const CookedModelEntry* AssetManager::FindModelPrefab(std::string_view SourceLog
     const std::string Clean = NormalizeAssetKey(SourceLogicalPath);
     const auto Found = Impl->ModelPrefabs.find(Clean);
     return Found != Impl->ModelPrefabs.end() ? &Found->second : nullptr;
+}
+
+HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey) {
+    if (!IsInitialized() || AvatarOrSkeletonKey.empty()) {
+        return nullptr;
+    }
+    const std::string Clean = NormalizeAssetKey(AvatarOrSkeletonKey);
+    if (Clean.empty()) {
+        return nullptr;
+    }
+
+    std::vector<std::string> CandidateVfsPaths;
+    SkeletonAssetPtr ReadySkeleton;
+    std::string SkeletonKeyGuess = Clean;
+
+    {
+        std::scoped_lock Lock(Impl->TableMutex);
+        if (const auto MemIt = Impl->MemoryAvatars.find(Clean); MemIt != Impl->MemoryAvatars.end()) {
+            return MemIt->second;
+        }
+        if (const auto CachedIt = Impl->AvatarsByKey.find(Clean); CachedIt != Impl->AvatarsByKey.end()) {
+            return CachedIt->second;
+        }
+
+        std::string Prefix = Clean;
+        if (const usize Slash = Prefix.rfind('/'); Slash != std::string::npos) {
+            const std::string_view Tail(Prefix.data() + Slash + 1u, Prefix.size() - Slash - 1u);
+            if (Tail == "skeleton" || Tail.starts_with("skeleton_") || Tail == "avatar" || Tail.starts_with("mesh_")) {
+                Prefix.resize(Slash);
+            }
+        }
+
+        auto PushUniqueCandidate = [&](std::string Path) {
+            if (!Path.empty() && std::ranges::find(CandidateVfsPaths, Path) == CandidateVfsPaths.end()) {
+                CandidateVfsPaths.push_back(std::move(Path));
+            }
+        };
+
+        if (Clean.ends_with(".avatar.json")) {
+            PushUniqueCandidate(Clean);
+        }
+        PushUniqueCandidate(Impl->ResolveCookedUnlocked(Clean));
+        if (!Prefix.empty()) {
+            if (const auto ModelIt = Impl->ModelPrefabs.find(Prefix); ModelIt != Impl->ModelPrefabs.end()) {
+                if (!ModelIt->second.AvatarLogicalPath.empty()) {
+                    PushUniqueCandidate(Impl->ResolveCookedUnlocked(ModelIt->second.AvatarLogicalPath));
+                    PushUniqueCandidate(ModelIt->second.AvatarLogicalPath);
+                }
+                if (!ModelIt->second.SkeletonLogicalPath.empty()) {
+                    SkeletonKeyGuess = ModelIt->second.SkeletonLogicalPath;
+                }
+            }
+            PushUniqueCandidate(Impl->ResolveCookedUnlocked(Prefix + "/avatar"));
+            std::string FlatPrefix = Prefix;
+            std::ranges::replace(FlatPrefix, '/', '_');
+            PushUniqueCandidate("cooked/" + FlatPrefix + ".avatar.json");
+            PushUniqueCandidate(Prefix + ".avatar.json");
+            if (SkeletonKeyGuess == Clean && Clean.find("/skeleton") == std::string::npos) {
+                SkeletonKeyGuess = Prefix + "/skeleton";
+            }
+        }
+
+        auto LookupReadySkel = [&](const std::string& SkKey) -> SkeletonAssetPtr {
+            if (const auto SkIt = Impl->SkeletonByKey.find(SkKey); SkIt != Impl->SkeletonByKey.end()) {
+                const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[SkIt->second.Index];
+                if (Slot.Alive && Slot.State == AssetLoadState::Ready) {
+                    return Slot.Data;
+                }
+            }
+            const std::string CookedSk = Impl->ResolveCookedUnlocked(SkKey);
+            if (!CookedSk.empty()) {
+                if (const auto SkIt = Impl->SkeletonByKey.find(CookedSk); SkIt != Impl->SkeletonByKey.end()) {
+                    const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[SkIt->second.Index];
+                    if (Slot.Alive && Slot.State == AssetLoadState::Ready) {
+                        return Slot.Data;
+                    }
+                }
+            }
+            return nullptr;
+        };
+
+        ReadySkeleton = LookupReadySkel(Clean);
+        if (!ReadySkeleton && SkeletonKeyGuess != Clean) {
+            ReadySkeleton = LookupReadySkel(SkeletonKeyGuess);
+        }
+
+        if (const auto UnresIt = Impl->UnresolvedAvatarsByKey.find(Clean);
+            UnresIt != Impl->UnresolvedAvatarsByKey.end()) {
+            const HumanoidAvatarPtr& CachedUnres = UnresIt->second;
+            SkeletonAssetPtr ResolveSkel = ReadySkeleton;
+            if (!ResolveSkel && CachedUnres && !CachedUnres->SkeletonLogicalPath.empty()) {
+                ResolveSkel = LookupReadySkel(CachedUnres->SkeletonLogicalPath);
+            }
+            if (!ResolveSkel || !CachedUnres) {
+                return CachedUnres;
+            }
+            HumanoidAvatarData ResolvedCopy = *CachedUnres;
+            ResolvedCopy.ResolveJointIndices(*ResolveSkel);
+            auto PromotedPtr = std::make_shared<const HumanoidAvatarData>(std::move(ResolvedCopy));
+            Impl->AvatarsByKey[Clean] = PromotedPtr;
+            Impl->UnresolvedAvatarsByKey.erase(UnresIt);
+            return PromotedPtr;
+        }
+    }
+
+    for (const std::string& VfsPath : CandidateVfsPaths) {
+        if (!VfsPath.ends_with(".json") || Impl->Vfs == nullptr || !Impl->Vfs->Exists(VfsPath)) {
+            continue;
+        }
+        std::string JsonText;
+        if (!Impl->Vfs->ReadText(VfsPath, JsonText)) {
+            continue;
+        }
+        HumanoidAvatarData Parsed{};
+        if (ParseHumanoidAvatarFromJson(JsonText, Parsed, ReadySkeleton.get())) {
+            if (!ReadySkeleton && !Parsed.SkeletonLogicalPath.empty()) {
+                SkeletonAssetPtr LateSkel;
+                {
+                    std::scoped_lock Lock(Impl->TableMutex);
+                    if (const auto SkIt = Impl->SkeletonByKey.find(Parsed.SkeletonLogicalPath);
+                        SkIt != Impl->SkeletonByKey.end()) {
+                        const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[SkIt->second.Index];
+                        if (Slot.Alive && Slot.State == AssetLoadState::Ready) {
+                            LateSkel = Slot.Data;
+                        }
+                    }
+                    if (!LateSkel) {
+                        const std::string CookedSk = Impl->ResolveCookedUnlocked(Parsed.SkeletonLogicalPath);
+                        if (!CookedSk.empty()) {
+                            if (const auto SkIt = Impl->SkeletonByKey.find(CookedSk);
+                                SkIt != Impl->SkeletonByKey.end()) {
+                                const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[SkIt->second.Index];
+                                if (Slot.Alive && Slot.State == AssetLoadState::Ready) {
+                                    LateSkel = Slot.Data;
+                                }
+                            }
+                        }
+                    }
+                }
+                if (LateSkel) {
+                    Parsed.ResolveJointIndices(*LateSkel);
+                }
+            }
+            bool HasUnresolvedJoints = false;
+            for (const HumanoidBoneMapping& Bone : Parsed.Bones) {
+                if (!Bone.JointName.empty() && Bone.JointIndex < 0) {
+                    HasUnresolvedJoints = true;
+                    break;
+                }
+            }
+            Parsed.LogicalPath = Clean;
+            auto Ptr = std::make_shared<const HumanoidAvatarData>(std::move(Parsed));
+            {
+                std::scoped_lock Lock(Impl->TableMutex);
+                if (!HasUnresolvedJoints) {
+                    Impl->AvatarsByKey[Clean] = Ptr;
+                    Impl->UnresolvedAvatarsByKey.erase(Clean);
+                } else {
+                    Impl->UnresolvedAvatarsByKey[Clean] = Ptr;
+                }
+            }
+            return Ptr;
+        }
+    }
+
+    if (ReadySkeleton) {
+        HumanoidAvatarData Heuristic = BuildHeuristicAvatarFromSkeleton(*ReadySkeleton);
+        Heuristic.LogicalPath = Clean;
+        auto Ptr = std::make_shared<const HumanoidAvatarData>(std::move(Heuristic));
+        std::scoped_lock Lock(Impl->TableMutex);
+        Impl->AvatarsByKey[Clean] = Ptr;
+        return Ptr;
+    }
+
+    return nullptr;
+}
+
+void AssetManager::RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAvatarData Avatar) {
+    if (!IsInitialized() || LogicalKey.empty()) {
+        return;
+    }
+    const std::string Clean = NormalizeAssetKey(LogicalKey);
+    Avatar.LogicalPath = Clean;
+    auto Ptr = std::make_shared<const HumanoidAvatarData>(std::move(Avatar));
+    std::scoped_lock Lock(Impl->TableMutex);
+    Impl->MemoryAvatars[Clean] = Ptr;
+    Impl->AvatarsByKey[Clean] = Ptr;
+    Impl->UnresolvedAvatarsByKey.erase(Clean);
+}
+
+void AssetManager::ClearAvatarCache() {
+    if (!IsInitialized()) {
+        return;
+    }
+    std::scoped_lock Lock(Impl->TableMutex);
+    Impl->AvatarsByKey.clear();
+    Impl->UnresolvedAvatarsByKey.clear();
 }
 
 MeshAssetHandle AssetManager::RequestMeshAsync(std::string_view LogicalOrHashKey) {

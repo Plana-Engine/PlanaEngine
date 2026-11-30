@@ -1,9 +1,11 @@
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
+#include "plana/world/Entity.h"
 
 namespace plana::anim {
 
@@ -26,12 +28,78 @@ struct TwoBoneIkTarget {
     core::Vec3 TargetModelPos{0.0f, 0.0f, 0.0f};
     core::Vec3 PoleVectorModelDir{0.0f, 0.0f, 1.0f};
     f32 Weight = 1.0f;
+
+    // Optional end-joint orientation alignment (e.g. ankle ground normal pitch/roll or hand grip).
+    bool AlignEndNormal = false;
+    core::Vec3 TargetEndModelNormal{0.0f, 1.0f, 0.0f};
+    f32 MaxEndTiltRad = 0.610865f;  // 35 deg
+
+    bool OverrideEndModelRotation = false;
+    core::Quat TargetEndModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    f32 EndRotationWeight = 0.0f;
+};
+
+struct LookAtIkTarget {
+    bool Enabled = false;
+    i32 UpperChestJointIndex = -1;
+    i32 NeckJointIndex = -1;
+    i32 HeadJointIndex = -1;
+    i32 LeftEyeJointIndex = -1;
+    i32 RightEyeJointIndex = -1;
+    core::Vec3 TargetModelPos{0.0f, 1.6f, 2.0f};
+    f32 Weight = 1.0f;
+    f32 MaxYawRad = 1.308997f;  // 75 deg
+    f32 MaxPitchRad = 0.872665f;  // 50 deg
+    bool HasHeadTPoseModelRotation = false;
+    core::Quat HeadTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
 struct EvaluatedSkeletonPose {
     std::vector<JointLocalTransform> LocalPoses;
     std::vector<core::Mat4> ModelSpaceMatrices;
     std::vector<core::Mat4> SkinningMatrices;
+};
+
+struct ActiveMorphWeightEntry {
+    std::string MeshLogicalPath;
+    std::string MorphTargetName;
+    i32 MorphTargetIndex = -1;
+    f32 Weight = 0.0f;
+};
+
+struct RootMotionDelta {
+    bool Active = false;
+    core::Vec3 LocalTranslationDelta{0.0f, 0.0f, 0.0f};
+    f32 YawDeltaRad = 0.0f;
+};
+
+struct AnimNotifyEvent {
+    world::EntityId Entity{};
+    std::string EventName;
+    f32 NormalizedPhase = 0.0f;
+    f32 LocomotionSpeedMps = 0.0f;
+};
+
+struct RagdollLimbWorldPose {
+    i32 JointIndex = -1;
+    core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
+    core::Quat WorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
+};
+
+// Reusable per-worker scratch buffers eliminating steady-state heap allocations in Step().
+struct AnimWorkerScratch {
+    std::vector<JointLocalTransform> PoseA;
+    std::vector<JointLocalTransform> PoseB;
+    std::vector<JointLocalTransform> PoseC;
+    std::vector<JointLocalTransform> PoseD;
+    std::vector<JointLocalTransform> SourceLocalPose;
+    std::vector<core::Mat4> SourceModelMatrices;
+    std::vector<core::Quat> TargetModelRotations;
+    std::vector<core::Vec3> TargetModelScales;
+    std::vector<f32> BoneMask;
+    std::vector<f32> BlendWeights;
+    std::vector<u8> VisitState;
+    std::vector<ActiveMorphWeightEntry> ClipMorphScratch;
 };
 
 }  // namespace plana::anim

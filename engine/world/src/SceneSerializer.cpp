@@ -172,7 +172,7 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
             NameComp.Name = Name;
             NameComp.Tag = Tag;
         }
-        if (!Staging.ApplyEntityComponentsJson(Created, *Comps, OutError)) {
+        if (!Staging.ApplyEntityComponentsJson(Created, *Comps, OutError, core::FieldFlags::Serializable)) {
             return false;
         }
     }
@@ -193,7 +193,7 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
             NameComp.Name = Name;
             NameComp.Tag = Tag;
         }
-        (void)TargetWorld.ApplyEntityComponentsJson(Created, *Comps, OutError);
+        (void)TargetWorld.ApplyEntityComponentsJson(Created, *Comps, OutError, core::FieldFlags::Serializable);
     }
     TargetWorld.SyncTransforms();
     return true;
@@ -281,7 +281,7 @@ bool SceneSerializer::HotReloadFromJson(
 
         if (NewlySpawned || PrevEntry == nullptr || !PrevEntry->contains("components") ||
             !(*PrevEntry)["components"].is_object()) {
-            if (!TargetWorld.ApplyEntityComponentsJson(Entity, *Comps, OutError)) {
+            if (!TargetWorld.ApplyEntityComponentsJson(Entity, *Comps, OutError, core::FieldFlags::Serializable)) {
                 return false;
             }
         } else {
@@ -320,7 +320,8 @@ bool SceneSerializer::HotReloadFromJson(
                     DeltaComps[CompName] = std::move(ChangedFields);
                 }
             }
-            if (!DeltaComps.empty() && !TargetWorld.ApplyEntityComponentsJson(Entity, DeltaComps, OutError)) {
+            if (!DeltaComps.empty() &&
+                !TargetWorld.ApplyEntityComponentsJson(Entity, DeltaComps, OutError, core::FieldFlags::Serializable)) {
                 return false;
             }
         }

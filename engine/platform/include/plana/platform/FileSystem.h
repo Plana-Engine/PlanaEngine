@@ -43,6 +43,13 @@ public:
     [[nodiscard]] bool Exists(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] bool GetFileSize(std::string_view LogicalOrPhysicalPath, u64& OutSizeBytes) const;
 
+    // Enumerates sorted, deduplicated logical file paths under a mounted directory (e.g. "scenes"),
+    // optionally filtered by filename suffix (e.g. ".scene.json").
+    [[nodiscard]] std::vector<std::string> ListFiles(
+        std::string_view LogicalDir,
+        std::string_view SuffixFilter = {}
+    ) const;
+
     [[nodiscard]] bool ReadText(std::string_view LogicalOrPhysicalPath, std::string& OutText) const;
     [[nodiscard]] bool ReadBytes(std::string_view LogicalOrPhysicalPath, std::vector<u8>& OutBytes) const;
 

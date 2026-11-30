@@ -13,11 +13,11 @@ public struct GpuMaterialData {
     public uint EmissiveBindlessIndex;
     public uint CustomBindlessIndex;
     public uint ShadingModel;  // 0=LitPBR, 1=Unlit, 2=Toon
-    public uint MaterialFlags; // bit0=AlphaMask, bit1=DoubleSided
+    public uint MaterialFlags; // bit0=AlphaMask, bit1=DoubleSided, bit2=AlphaBlend
     public float CustomParam0;
 };
 
-// Matches GpuInstanceData in Renderer.cpp (208 bytes = 13 * 16B).
+// Matches GpuInstanceData in Renderer.cpp (224 bytes = 14 * 16B).
 public struct GpuInstanceData {
     public float4x4 CameraRelativeModel;
     public float4x4 PrevCameraRelativeModel;
@@ -28,12 +28,16 @@ public struct GpuInstanceData {
     public int BaseVertex;
     public uint MaterialIndex;
     public float2 UvScale;
-    public uint Flags; // bit0=CastShadow, bit1=HasExtra, bit2=Color0, bit3=Uv1, bit4=OverrideShading, bit8=HasSkinning
+    public uint Flags; // bit0=CastShadow, bit1=HasExtra, bit2=Color0, bit3=Uv1, bit4=OverrideShading, bit7=DoubleSided, bit8=HasSkinning, bit9=HasMorph, bit10=AlphaBlend
     public uint ExtraVertexBase;
     public uint SkinVertexBase;
     public uint BonePaletteOffset;
     public uint PrevBonePaletteOffset;
     public uint BoneCount;
+    public uint MorphDeltaBase;
+    public uint MorphVertexStride;
+    public uint ActiveMorphOffset;
+    public uint ActiveMorphCount;
 };
 
 public struct GpuExtraVertex {
@@ -48,6 +52,22 @@ public struct GpuSkinVertex {
     public uint Joints23;
     public uint Weights01;
     public uint Weights23;
+};
+
+// Matches MorphDeltaVertexBinary in AssetFormat.h (32 bytes).
+public struct GpuMorphDeltaVertex {
+    public float3 DeltaPos;
+    public float Pad0;
+    public float3 DeltaNormal;
+    public float Pad1;
+};
+
+// Matches GpuActiveMorphChannel in Renderer.cpp (16 bytes).
+public struct GpuActiveMorphChannel {
+    public uint TargetIndex;
+    public float Weight;
+    public float PrevWeight;
+    public uint Reserved;
 };
 
 public struct GpuIndirectDrawCmd {
@@ -84,8 +104,8 @@ public struct GpuSceneGlobals {
     public uint DebugViewMode;
     public uint SkinVertexBufferBindless;
     public uint BonePaletteBufferBindless;
-    public uint Reserved1;
-    public uint Reserved2;
+    public uint MorphDeltaBufferBindless;
+    public uint ActiveMorphBufferBindless;
     public uint Reserved3;
 };
 

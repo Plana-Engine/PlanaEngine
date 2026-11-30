@@ -1,6 +1,8 @@
 add_library(plana_anim STATIC
     src/AnimComponents.cpp
+    src/AnimGraph.cpp
     src/AnimationSystem.cpp
+    src/HumanoidRetargeter.cpp
     src/TwoBoneIk.cpp
 )
 add_library(plana::anim ALIAS plana_anim)

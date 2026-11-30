@@ -7,8 +7,8 @@ struct ShadowPushConstants {
     uint ExtraVertexBufferBindless;
     uint SkinVertexBufferBindless;
     uint BonePaletteBufferBindless;
-    uint Reserved0;
-    uint Reserved1;
+    uint MorphDeltaBufferBindless;
+    uint ActiveMorphBufferBindless;
     uint Reserved2;
 };
 
@@ -18,6 +18,8 @@ struct ShadowPushConstants {
 [[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSkinVertex> SkinVertexBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4x4> BonePaletteBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuMorphDeltaVertex> MorphDeltaBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuActiveMorphChannel> ActiveMorphBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<ShadowPushConstants> Push;
 
@@ -42,7 +44,23 @@ ShadowVertexOutput VertexMain(ShadowVertexInput Input,
     GpuInstanceData Inst =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][GlobalInstanceIdx];
 
-    float3 LocalPos = Input.Position;
+    float3 BasePos = Input.Position;
+    if ((Inst.Flags & 512u) != 0u && Inst.ActiveMorphCount > 0u &&
+        Push.MorphDeltaBufferBindless != 0xFFFFFFFFu &&
+        Push.ActiveMorphBufferBindless != 0xFFFFFFFFu) {
+        for (uint MIdx = 0u; MIdx < Inst.ActiveMorphCount; ++MIdx) {
+            GpuActiveMorphChannel Ch =
+                ActiveMorphBuffers[NonUniformResourceIndex(Push.ActiveMorphBufferBindless)]
+                                  [Inst.ActiveMorphOffset + MIdx];
+            GpuMorphDeltaVertex Delta =
+                MorphDeltaBuffers[NonUniformResourceIndex(Push.MorphDeltaBufferBindless)]
+                                 [Inst.MorphDeltaBase + Ch.TargetIndex * Inst.MorphVertexStride +
+                                  VertexId];
+            BasePos += Delta.DeltaPos * Ch.Weight;
+        }
+    }
+
+    float3 LocalPos = BasePos;
     if ((Inst.Flags & 256u) != 0u && Inst.BoneCount > 0u &&
         Push.SkinVertexBufferBindless != 0xFFFFFFFFu &&
         Push.BonePaletteBufferBindless != 0xFFFFFFFFu) {
@@ -62,10 +80,10 @@ ShadowVertexOutput VertexMain(ShadowVertexInput Input,
         float4x4 B2 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.z];
         float4x4 B3 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.w];
 
-        LocalPos = mul(B0, float4(Input.Position, 1.0)).xyz * JWeight.x +
-                   mul(B1, float4(Input.Position, 1.0)).xyz * JWeight.y +
-                   mul(B2, float4(Input.Position, 1.0)).xyz * JWeight.z +
-                   mul(B3, float4(Input.Position, 1.0)).xyz * JWeight.w;
+        LocalPos = mul(B0, float4(BasePos, 1.0)).xyz * JWeight.x +
+                   mul(B1, float4(BasePos, 1.0)).xyz * JWeight.y +
+                   mul(B2, float4(BasePos, 1.0)).xyz * JWeight.z +
+                   mul(B3, float4(BasePos, 1.0)).xyz * JWeight.w;
     }
 
     float4 WorldRelPos = mul(Inst.CameraRelativeModel, float4(LocalPos, 1.0));

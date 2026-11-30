@@ -30,8 +30,9 @@ std::string PathToUtf8(const std::filesystem::path& Path) {
 std::string GetCookerUsageText() {
     return "Usage: plana_cooker [options]\n"
            "\n"
-           "Offline glTF 2.0 & Texture Asset Cooker:\n"
-           "  --input <FILE|DIR>         Source .gltf/.glb file or directory to scan recursively\n"
+           "Offline glTF 2.0, VRM & Texture Asset Cooker:\n"
+           "  --input <FILE|DIR>         Source .gltf/.glb/.vrm file or directory to scan "
+           "recursively\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
            "  --prefix <LOGICAL_PREFIX>  Logical VFS prefix (default: models/<stem>)\n"
@@ -139,7 +140,7 @@ int RunCookerCli(std::span<const std::string_view> Args) {
             std::ranges::transform(Ext, Ext.begin(), [](unsigned char Ch) {
                 return static_cast<char>(std::tolower(Ch));
             });
-            if (Ext == ".gltf" || Ext == ".glb") {
+            if (Ext == ".gltf" || Ext == ".glb" || Ext == ".vrm") {
                 GltfFiles.push_back(Entry.path());
             }
         }
@@ -149,7 +150,7 @@ int RunCookerCli(std::span<const std::string_view> Args) {
     }
 
     if (GltfFiles.empty()) {
-        std::cerr << "Error: No .gltf or .glb files found in " << PathToUtf8(InPath) << "\n";
+        std::cerr << "Error: No .gltf, .glb, or .vrm files found in " << PathToUtf8(InPath) << "\n";
         return 1;
     }
 

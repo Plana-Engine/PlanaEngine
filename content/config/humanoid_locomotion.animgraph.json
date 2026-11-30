@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "default_profile": "default",
+  "profiles": {
+    "default": {
+      "locomotion_blend_space_2d": [
+        { "clip": "mpfb2_human/anim_Idle", "velocity": [0.0, 0.0], "playback_scale": 1.0 },
+        { "clip": "mpfb2_human/anim_WalkFwd", "velocity": [0.0, 2.5], "playback_scale": 1.0 },
+        { "clip": "mpfb2_human/anim_WalkBack", "velocity": [0.0, -2.0], "playback_scale": 1.0 },
+        { "clip": "mpfb2_human/anim_StrafeLeft", "velocity": [-2.2, 0.0], "playback_scale": 1.0 },
+        { "clip": "mpfb2_human/anim_StrafeRight", "velocity": [2.2, 0.0], "playback_scale": 1.0 },
+        { "clip": "mpfb2_human/anim_RunFwd", "velocity": [0.0, 6.0], "playback_scale": 1.0 }
+      ],
+      "locomotion_notifies": [
+        { "event": "FootstepLeft", "phase": 0.05, "min_speed_mps": 0.35 },
+        { "event": "FootstepRight", "phase": 0.55, "min_speed_mps": 0.35 }
+      ],
+      "states": {
+        "Jumping": {
+          "clip": "mpfb2_human/anim_Jump",
+          "looping": false,
+          "extract_root_motion": false
+        },
+        "SitDriving": {
+          "clip": "mpfb2_human/anim_SitDriving",
+          "looping": true,
+          "extract_root_motion": false
+        },
+        "Rolling": {
+          "clip": "mpfb2_human/anim_RollRootMotion",
+          "looping": false,
+          "extract_root_motion": true,
+          "on_finish": "Grounded"
+        },
+        "GetUpFront": {
+          "clip": "mpfb2_human/anim_GetUpFront",
+          "looping": false,
+          "extract_root_motion": false
+        },
+        "GetUpBack": {
+          "clip": "mpfb2_human/anim_GetUpBack",
+          "looping": false,
+          "extract_root_motion": false
+        }
+      },
+      "upper_body_layers": {
+        "Wave": {
+          "clip": "mpfb2_human/anim_WaveUpperBody",
+          "additive": false,
+          "looping": true,
+          "spine_feather": 0.45,
+          "chest_feather": 0.90
+        },
+        "HitRecoil": {
+          "clip": "mpfb2_human/anim_HitAdditive",
+          "additive": true,
+          "looping": false,
+          "spine_feather": 0.65,
+          "chest_feather": 1.00
+        }
+      }
+    }
+  }
+}

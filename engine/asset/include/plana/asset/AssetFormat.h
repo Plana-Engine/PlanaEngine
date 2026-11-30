@@ -36,6 +36,9 @@ inline constexpr u32 ChunkMaterialRefTable = MakeFourCC('M', 'R', 'E', 'F');
 inline constexpr u32 ChunkVertexBase = MakeFourCC('V', 'T', 'X', '0');
 inline constexpr u32 ChunkVertexExtra = MakeFourCC('V', 'T', 'X', '1');
 inline constexpr u32 ChunkVertexSkin = MakeFourCC('S', 'K', 'N', '0');
+inline constexpr u32 ChunkMorphTargetTable = MakeFourCC('M', 'R', 'H', 'D');
+inline constexpr u32 ChunkMorphTargetNames = MakeFourCC('M', 'R', 'N', 'M');
+inline constexpr u32 ChunkVertexMorph = MakeFourCC('M', 'R', 'P', '0');
 inline constexpr u32 ChunkIndexU32 = MakeFourCC('I', 'D', 'X', '0');
 
 inline constexpr u32 ChunkTextureHeader = MakeFourCC('T', 'X', 'H', 'D');
@@ -44,7 +47,7 @@ inline constexpr u32 ChunkTextureMip = MakeFourCC('M', 'I', 'P', 'S');
 inline constexpr u32 ChunkMaterialHeader = MakeFourCC('M', 'T', 'H', 'D');
 inline constexpr u32 ChunkJsonMetadata = MakeFourCC('M', 'E', 'T', 'A');
 
-// M4 Skeletal Animation and M7 (.paudio Spatial Audio) chunk IDs.
+// M4/M5 Skeletal Animation and M7 (.paudio Spatial Audio) chunk IDs.
 inline constexpr u32 ChunkSkeletonHeader = MakeFourCC('S', 'K', 'H', 'D');
 inline constexpr u32 ChunkSkeletonJoints = MakeFourCC('S', 'K', 'J', 'T');
 inline constexpr u32 ChunkSkeletonNames = MakeFourCC('S', 'K', 'N', 'M');
@@ -52,6 +55,7 @@ inline constexpr u32 ChunkAnimationHeader = MakeFourCC('A', 'N', 'H', 'D');
 inline constexpr u32 ChunkAnimationChannels = MakeFourCC('A', 'N', 'C', 'H');
 inline constexpr u32 ChunkAnimationTimes = MakeFourCC('A', 'N', 'T', 'M');
 inline constexpr u32 ChunkAnimationValues = MakeFourCC('A', 'N', 'V', 'L');
+inline constexpr u32 ChunkAnimationJointNames = MakeFourCC('A', 'N', 'J', 'N');
 inline constexpr u32 ChunkAudioHeader = MakeFourCC('A', 'U', 'H', 'D');
 inline constexpr u32 ChunkAudioSeekTable = MakeFourCC('A', 'S', 'E', 'K');
 inline constexpr u32 ChunkAudioPreloadHead = MakeFourCC('A', 'H', 'E', 'D');
@@ -103,6 +107,7 @@ inline constexpr u32 HasExtraStream = 1u << 0u;
 inline constexpr u32 HasColor0 = 1u << 1u;
 inline constexpr u32 HasTexCoord1 = 1u << 2u;
 inline constexpr u32 HasSkinning = 1u << 3u;
+inline constexpr u32 HasMorphTargets = 1u << 4u;
 }  // namespace MeshVertexFlags
 
 struct AssetContainerHeader {
@@ -156,6 +161,23 @@ struct SkinnedVertexBinary {
 };
 static_assert(sizeof(SkinnedVertexBinary) == 16, "SkinnedVertexBinary must be 16 bytes");
 
+struct MorphTargetBinaryDesc {
+    u32 NameOffset = 0;
+    u32 NameLength = 0;
+    f32 DefaultWeight = 0.0f;
+    u32 Flags = 0;
+};
+static_assert(sizeof(MorphTargetBinaryDesc) == 16, "MorphTargetBinaryDesc must be 16 bytes");
+
+// 32-byte GPU-friendly morph target vertex delta (target-major: TargetIdx * TotalVertexCount + V).
+struct MorphDeltaVertexBinary {
+    std::array<f32, 3> DeltaPosition{0.0f, 0.0f, 0.0f};
+    f32 Pad0 = 0.0f;
+    std::array<f32, 3> DeltaNormal{0.0f, 0.0f, 0.0f};
+    f32 Pad1 = 0.0f;
+};
+static_assert(sizeof(MorphDeltaVertexBinary) == 32, "MorphDeltaVertexBinary must be 32 bytes");
+
 struct MeshLodSliceBinary {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
@@ -184,7 +206,8 @@ struct MeshHeaderBinaryDesc {
     u32 SubmeshCount = 0;
     u32 MaterialSlotCount = 0;
     u32 VertexFlags = MeshVertexFlags::None;
-    std::array<u32, 3> Reserved{0, 0, 0};
+    u32 MorphTargetCount = 0;
+    std::array<u32, 2> Reserved{0, 0};
     std::array<f32, 3> BoundsMin{0.0f, 0.0f, 0.0f};
     f32 Padding0 = 0.0f;
     std::array<f32, 3> BoundsMax{0.0f, 0.0f, 0.0f};
@@ -272,12 +295,19 @@ enum class AnimationTargetProperty : u8 {
     Translation = 0,
     Rotation = 1,
     Scale = 2,
+    MorphWeights = 3,
 };
 
 enum class AnimationInterpolation : u8 {
     Step = 0,
     Linear = 1,
 };
+
+namespace AnimationChannelFlags {
+inline constexpr u8 None = 0u;
+inline constexpr u8 HasHumanoidBone = 1u << 0u;
+inline constexpr u8 HasTargetName = 1u << 1u;
+}  // namespace AnimationChannelFlags
 
 struct AnimationHeaderBinaryDesc {
     f32 DurationSeconds = 0.0f;
@@ -291,11 +321,13 @@ struct AnimationChannelBinaryDesc {
     u32 TargetJointIndex = 0;
     AnimationTargetProperty TargetProperty = AnimationTargetProperty::Translation;
     AnimationInterpolation Interpolation = AnimationInterpolation::Linear;
-    u16 Reserved = 0;
+    u8 ChannelFlags = AnimationChannelFlags::None;
+    u8 HumanoidBone = 0xFFu;
     u32 SampleCount = 0;
     u32 FirstTimeIndex = 0;
     u32 FirstValueIndex = 0;
-    u32 Padding0 = 0;
+    u16 ValueArity = 0;
+    u16 TargetNameIndex = 0xFFFFu;
 };
 static_assert(sizeof(AnimationChannelBinaryDesc) == 24, "AnimationChannelBinaryDesc must be 24 bytes");
 

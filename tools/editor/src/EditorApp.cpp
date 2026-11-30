@@ -15,6 +15,7 @@
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "plana/agent/AgentIpcServer.h"
@@ -57,7 +58,9 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
             continue;
         }
 
+        const bool IsEditable = core::HasFieldFlag(Field.Flags, core::FieldFlags::LiveTunable);
         ImGui::PushID(Field.JsonKey.c_str());
+        ImGui::BeginDisabled(!IsEditable);
         const nlohmann::json CurrentVal = Field.ReadJson(RawInstance);
         std::string WriteErr;
 
@@ -220,7 +223,9 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
             }
         }
 
-        if (!Field.Description.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
+        ImGui::EndDisabled();
+        if (!Field.Description.empty() &&
+            ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) {
             ImGui::SetTooltip("%s", Field.Description.c_str());
         }
         ImGui::PopID();
@@ -271,6 +276,10 @@ struct EditorSession::ImplState {
     std::array<char, 256> ScenePathBuffer{};
     std::string StatusBanner = "Ready";
     u64 BuiltFrames = 0;
+    u64 SavedOperationsCount = 0;
+    bool PendingInjectedSaveKeyRelease = false;
+
+    std::unordered_set<std::string> DirtyTuningDomains;
 
     void SetScenePathText(std::string_view PathText) noexcept {
         ScenePathBuffer.fill('\0');
@@ -278,6 +287,47 @@ struct EditorSession::ImplState {
         if (CopyLen > 0) {
             std::memcpy(ScenePathBuffer.data(), PathText.data(), CopyLen);
         }
+    }
+
+    bool SaveSceneAndModifiedTuning() {
+        if (RuntimePtr == nullptr) {
+            return false;
+        }
+        std::string Err;
+        if (!RuntimePtr->SaveScene(ScenePathBuffer.data(), Err)) {
+            StatusBanner = std::format("Save failed: {}", Err);
+            return false;
+        }
+
+        u32 SavedTuningCount = 0;
+        for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningRegistry().GetEntries()) {
+            if (!DirtyTuningDomains.contains(Entry.Name) || Entry.ConfigPath.empty()) {
+                continue;
+            }
+            std::string TuningErr;
+            bool SavedOk = false;
+            if (Entry.Name == "engine") {
+                SavedOk = RuntimePtr->SaveTuning(Entry.ConfigPath, TuningErr);
+            } else if (Entry.SaveToFileFn) {
+                SavedOk = Entry.SaveToFileFn(RuntimePtr->GetVfs(), Entry.ConfigPath, TuningErr);
+            }
+            if (SavedOk) {
+                DirtyTuningDomains.erase(Entry.Name);
+                ++SavedTuningCount;
+            } else if (Err.empty()) {
+                Err = std::format("{} ({})", Entry.Name, TuningErr);
+            }
+        }
+
+        ++SavedOperationsCount;
+        if (!Err.empty()) {
+            StatusBanner = std::format("Saved '{}' (tuning warning: {})", ScenePathBuffer.data(), Err);
+        } else if (SavedTuningCount > 0) {
+            StatusBanner = std::format("Saved '{}' + {} tuning file(s)", ScenePathBuffer.data(), SavedTuningCount);
+        } else {
+            StatusBanner = std::format("Saved '{}'", ScenePathBuffer.data());
+        }
+        return true;
     }
 
     void DestroyManagedTexture(ManagedImGuiTexture& Entry) {
@@ -461,47 +511,31 @@ struct EditorSession::ImplState {
                     StatusBanner = std::format("Load failed: {}", Err);
                 }
             }
-            if (ImGui::MenuItem("Save Scene")) {
-                std::string Err;
-                if (RuntimePtr->SaveScene(ScenePathBuffer.data(), Err)) {
-                    StatusBanner = std::format("Saved '{}'", ScenePathBuffer.data());
-                } else {
-                    StatusBanner = std::format("Save failed: {}", Err);
-                }
+            if (ImGui::MenuItem("Save Scene", "Ctrl+S")) {
+                (void)SaveSceneAndModifiedTuning();
             }
             ImGui::Separator();
-            if (ImGui::MenuItem("Open Default Sandbox")) {
-                std::string Err;
-                if (RuntimePtr->LoadScene("scenes/default_sandbox.scene.json", Err)) {
-                    SetScenePathText("scenes/default_sandbox.scene.json");
-                    StatusBanner = "Loaded 'scenes/default_sandbox.scene.json'";
+            if (ImGui::BeginMenu("Open Scene")) {
+                const std::vector<std::string> DiscoveredScenes =
+                    RuntimePtr->GetVfs().ListFiles("scenes", ".scene.json");
+                if (DiscoveredScenes.empty()) {
+                    ImGui::MenuItem("(No .scene.json files found)", nullptr, false, false);
                 } else {
-                    StatusBanner = std::format("Load failed: {}", Err);
+                    for (const std::string& ScenePath : DiscoveredScenes) {
+                        if (ImGui::MenuItem(ScenePath.c_str())) {
+                            std::string Err;
+                            if (RuntimePtr->LoadScene(ScenePath, Err)) {
+                                SetScenePathText(ScenePath);
+                                StatusBanner = std::format("Loaded '{}'", ScenePath);
+                            } else {
+                                StatusBanner = std::format("Load failed: {}", Err);
+                            }
+                            SelectedEntity = {};
+                            InitialSelectionDone = false;
+                        }
+                    }
                 }
-                SelectedEntity = {};
-                InitialSelectionDone = false;
-            }
-            if (ImGui::MenuItem("Open M3 PBR Showcase")) {
-                std::string Err;
-                if (RuntimePtr->LoadScene("scenes/m3_pbr_showcase.scene.json", Err)) {
-                    SetScenePathText("scenes/m3_pbr_showcase.scene.json");
-                    StatusBanner = "Loaded 'scenes/m3_pbr_showcase.scene.json'";
-                } else {
-                    StatusBanner = std::format("Load failed: {}", Err);
-                }
-                SelectedEntity = {};
-                InitialSelectionDone = false;
-            }
-            if (ImGui::MenuItem("Open M4 Vehicle Sandbox")) {
-                std::string Err;
-                if (RuntimePtr->LoadScene("scenes/m4_vehicle_sandbox.scene.json", Err)) {
-                    SetScenePathText("scenes/m4_vehicle_sandbox.scene.json");
-                    StatusBanner = "Loaded 'scenes/m4_vehicle_sandbox.scene.json'";
-                } else {
-                    StatusBanner = std::format("Load failed: {}", Err);
-                }
-                SelectedEntity = {};
-                InitialSelectionDone = false;
+                ImGui::EndMenu();
             }
             if (ImGui::MenuItem("New Empty Scene")) {
                 RuntimePtr->ClearWorldScene("empty");
@@ -524,7 +558,7 @@ struct EditorSession::ImplState {
         if (ImGui::BeginMenu("Panels")) {
             ImGui::MenuItem("Scene Hierarchy", nullptr, &Config.ShowSceneHierarchy);
             ImGui::MenuItem("Inspector", nullptr, &Config.ShowInspector);
-            ImGui::MenuItem("Live Tuning & PostFX", nullptr, &Config.ShowLiveTuning);
+            ImGui::MenuItem("Tuning & PostFX", nullptr, &Config.ShowTuning);
             ImGui::MenuItem("Diagnostics & RenderGraph", nullptr, &Config.ShowDiagnostics);
             ImGui::EndMenu();
         }
@@ -552,7 +586,7 @@ struct EditorSession::ImplState {
         ImGui::DockBuilderDockWindow("Scene Hierarchy", LeftId);
         ImGui::DockBuilderDockWindow("3D Viewport", MainId);
         ImGui::DockBuilderDockWindow("Inspector", RightId);
-        ImGui::DockBuilderDockWindow("Live Tuning & PostFX", RightBottomId);
+        ImGui::DockBuilderDockWindow("Tuning & PostFX", RightBottomId);
         ImGui::DockBuilderDockWindow("Diagnostics & RenderGraph", BottomId);
         ImGui::DockBuilderFinish(DockspaceId);
     }
@@ -597,23 +631,8 @@ struct EditorSession::ImplState {
         }
         if (ImGui::Begin("Scene Hierarchy", &Config.ShowSceneHierarchy)) {
             world::World& WorldRef = RuntimePtr->GetWorld();
-            if (ImGui::Button("+ Spawn")) {
-                RuntimePtr->SetSceneMode(render::DemoSceneKind::WorldScene);
-                const world::EntityId NewEnt = WorldRef.CreateEntity("NewEntity");
-                WorldRef.AddOrReplace<world::TransformComponent>(NewEnt);
-                WorldRef.AddOrReplace<world::ProceduralMeshComponent>(NewEnt);
-                SelectedEntity = NewEnt;
-                InitialSelectionDone = true;
-            }
-            ImGui::SameLine();
             ImGui::BeginDisabled(!WorldRef.IsAlive(SelectedEntity));
             if (ImGui::Button("Deselect")) {
-                SelectedEntity = {};
-                InitialSelectionDone = true;
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("Delete")) {
-                (void)WorldRef.DestroyEntity(SelectedEntity);
                 SelectedEntity = {};
                 InitialSelectionDone = true;
             }
@@ -660,18 +679,6 @@ struct EditorSession::ImplState {
 
             const std::vector<const core::TypeDescriptor*> Registered = WorldRef.GetRegisteredComponents();
 
-            if (ImGui::BeginCombo("+ Add Component", "Choose component...")) {
-                for (const core::TypeDescriptor* CompDesc : Registered) {
-                    world::IComponentPool* Pool = WorldRef.FindPoolByName(CompDesc->Name);
-                    if (Pool != nullptr && !Pool->Contains(SelectedEntity)) {
-                        if (ImGui::Selectable(CompDesc->Name.c_str(), false)) {
-                            (void)Pool->EmplaceDefault(SelectedEntity);
-                        }
-                    }
-                }
-                ImGui::EndCombo();
-            }
-
             for (const core::TypeDescriptor* CompDesc : Registered) {
                 world::IComponentPool* Pool = WorldRef.FindPoolByName(CompDesc->Name);
                 if (Pool == nullptr || !Pool->Contains(SelectedEntity)) {
@@ -679,15 +686,7 @@ struct EditorSession::ImplState {
                 }
 
                 ImGui::PushID(CompDesc->Name.c_str());
-                bool KeepComponent = true;
-                const bool HeaderOpen =
-                    ImGui::CollapsingHeader(CompDesc->Name.c_str(), &KeepComponent, ImGuiTreeNodeFlags_DefaultOpen);
-                if (!KeepComponent) {
-                    (void)Pool->Remove(SelectedEntity);
-                    ImGui::PopID();
-                    continue;
-                }
-                if (HeaderOpen) {
+                if (ImGui::CollapsingHeader(CompDesc->Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
                     void* RawComp = Pool->GetRaw(SelectedEntity);
                     if (RawComp != nullptr) {
                         (void)DrawReflectedStructFields(*CompDesc, RawComp);
@@ -699,84 +698,54 @@ struct EditorSession::ImplState {
         ImGui::End();
     }
 
-    void DrawLiveTuningWindow() {
-        if (!Config.ShowLiveTuning) {
+    void DrawTuningWindow() {
+        if (!Config.ShowTuning) {
             return;
         }
-        if (ImGui::Begin("Live Tuning & PostFX", &Config.ShowLiveTuning)) {
-            if (ImGui::CollapsingHeader("Engine & PostFX", ImGuiTreeNodeFlags_DefaultOpen)) {
-                ImGui::PushID("EngineTuningSection");
-                world::TuningStore& Store = RuntimePtr->GetTuning();
-                world::EngineTuningParams& Params = Store.GetEngineParamsMutable();
-                if (DrawReflectedStructFields(world::EngineTuningParams::DescribeType(), &Params)) {
-                    Store.BumpRevision();
+        if (ImGui::Begin("Tuning & PostFX", &Config.ShowTuning)) {
+            for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningRegistry().GetEntries()) {
+                if (Entry.ProfileTypeDescriptor == nullptr || !Entry.EditProfileFn) {
+                    continue;
                 }
-                if (ImGui::Button("Save config/engine_tuning.json")) {
-                    std::string Err;
-                    if (RuntimePtr->SaveTuning("config/engine_tuning.json", Err)) {
-                        StatusBanner = "Saved config/engine_tuning.json";
-                    } else {
-                        StatusBanner = std::format("Save tuning failed: {}", Err);
-                    }
+                const char* HeaderLabel = Entry.DisplayName.empty() ? Entry.Name.c_str() : Entry.DisplayName.c_str();
+                const ImGuiTreeNodeFlags Flags =
+                    Entry.DefaultOpenInEditor ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
+                if (!ImGui::CollapsingHeader(HeaderLabel, Flags)) {
+                    continue;
                 }
-                ImGui::PopID();
-            }
-
-            if (ImGui::CollapsingHeader("Vehicle Tuning")) {
-                ImGui::PushID("VehicleTuningSection");
-                physics::VehicleTuningStore& VehStore = RuntimePtr->GetPhysics().GetVehicleTuning();
-                constexpr std::array<const char*, 2> VehProfiles = {"sports_coupe", "offroad_suv"};
-                for (const char* ProfileName : VehProfiles) {
-                    if (ImGui::TreeNode(ProfileName)) {
-                        physics::VehicleTuningParams ProfileCopy = VehStore.GetProfile(ProfileName);
-                        if (DrawReflectedStructFields(physics::VehicleTuningParams::DescribeType(), &ProfileCopy)) {
-                            VehStore.SetProfile(ProfileName, ProfileCopy);
+                ImGui::PushID(Entry.Name.c_str());
+                if (Entry.ListProfileNamesFn) {
+                    const std::vector<std::string> ProfileNames = Entry.ListProfileNamesFn();
+                    for (const std::string& ProfileName : ProfileNames) {
+                        if (ImGui::TreeNode(ProfileName.c_str())) {
+                            if (Entry.EditProfileFn(ProfileName, [&](void* MutablePtr) {
+                                    return DrawReflectedStructFields(*Entry.ProfileTypeDescriptor, MutablePtr);
+                                })) {
+                                DirtyTuningDomains.insert(Entry.Name);
+                            }
+                            ImGui::TreePop();
                         }
-                        ImGui::TreePop();
+                    }
+                } else {
+                    if (Entry.EditProfileFn("", [&](void* MutablePtr) {
+                            return DrawReflectedStructFields(*Entry.ProfileTypeDescriptor, MutablePtr);
+                        })) {
+                        DirtyTuningDomains.insert(Entry.Name);
                     }
                 }
-                if (ImGui::Button("Save config/vehicle_tuning.json")) {
-                    std::string Err;
-                    if (VehStore.SaveToFile(RuntimePtr->GetVfs(), "config/vehicle_tuning.json", Err)) {
-                        StatusBanner = "Saved config/vehicle_tuning.json";
-                    } else {
-                        StatusBanner = std::format("Save vehicle tuning failed: {}", Err);
-                    }
-                }
-                ImGui::PopID();
-            }
-
-            if (ImGui::CollapsingHeader("Character Tuning")) {
-                ImGui::PushID("CharacterTuningSection");
-                physics::CharacterTuningStore& CharStore = RuntimePtr->GetPhysics().GetCharacterTuning();
-                physics::CharacterTuningParams CharCopy = CharStore.GetProfile("default");
-                if (DrawReflectedStructFields(physics::CharacterTuningParams::DescribeType(), &CharCopy)) {
-                    CharStore.SetProfile("default", CharCopy);
-                }
-                if (ImGui::Button("Save config/character_tuning.json")) {
-                    std::string Err;
-                    if (CharStore.SaveToFile(RuntimePtr->GetVfs(), "config/character_tuning.json", Err)) {
-                        StatusBanner = "Saved config/character_tuning.json";
-                    } else {
-                        StatusBanner = std::format("Save character tuning failed: {}", Err);
-                    }
-                }
-                ImGui::PopID();
-            }
-
-            if (ImGui::CollapsingHeader("Camera Rig Tuning")) {
-                ImGui::PushID("CameraTuningSection");
-                runtime::CameraTuningStore& CamStore = RuntimePtr->GetCameraRig().GetTuning();
-                runtime::CameraTuningParams CamCopy = CamStore.GetProfile("default");
-                if (DrawReflectedStructFields(runtime::CameraTuningParams::DescribeType(), &CamCopy)) {
-                    CamStore.SetProfile("default", CamCopy);
-                }
-                if (ImGui::Button("Save config/camera_tuning.json")) {
-                    std::string Err;
-                    if (CamStore.SaveToFile(RuntimePtr->GetVfs(), "config/camera_tuning.json", Err)) {
-                        StatusBanner = "Saved config/camera_tuning.json";
-                    } else {
-                        StatusBanner = std::format("Save camera tuning failed: {}", Err);
+                if (!Entry.ConfigPath.empty() && (Entry.Name == "engine" || Entry.SaveToFileFn)) {
+                    const std::string SaveLabel = std::format("Save {}", Entry.ConfigPath);
+                    if (ImGui::Button(SaveLabel.c_str())) {
+                        std::string Err;
+                        const bool SavedOk = (Entry.Name == "engine")
+                            ? RuntimePtr->SaveTuning(Entry.ConfigPath, Err)
+                            : Entry.SaveToFileFn(RuntimePtr->GetVfs(), Entry.ConfigPath, Err);
+                        if (SavedOk) {
+                            DirtyTuningDomains.erase(Entry.Name);
+                            StatusBanner = std::format("Saved {}", Entry.ConfigPath);
+                        } else {
+                            StatusBanner = std::format("Save {} failed: {}", Entry.ConfigPath, Err);
+                        }
                     }
                 }
                 ImGui::PopID();
@@ -822,25 +791,10 @@ struct EditorSession::ImplState {
                 const physics::PhysicsWorld& PhysRef = RuntimePtr->GetPhysics();
                 ImGui::Text(
                     "Input Context: %s | Jolt Bodies: %u active / %u total | Contacts: %zu",
-                    platform::InputContextToString(RuntimePtr->GetInputActions().GetActiveContext()),
+                    RuntimePtr->GetInputActions().GetActiveContext().c_str(),
                     PhysRef.GetActiveBodyCount(),
                     PhysRef.GetTotalBodyCount(),
                     PhysRef.GetLastStepContacts().size()
-                );
-
-                RuntimePtr->GetWorld().EachDeterministic<physics::VehicleComponent>(
-                    [&](world::EntityId VehEnt, const physics::VehicleComponent& Veh) {
-                        ImGui::Text(
-                            "Vehicle #%u [%s] : %.1f km/h | %.0f RPM | Gear %d | Steer %.1f deg%s",
-                            VehEnt.Index,
-                            Veh.TuningProfile.c_str(),
-                            Veh.SpeedKmh,
-                            Veh.EngineRpm,
-                            Veh.CurrentGear,
-                            Veh.CurrentSteerAngleDeg,
-                            Veh.IsDrifting ? " [DRIFT]" : ""
-                        );
-                    }
                 );
 
                 RuntimePtr->GetWorld().EachDeterministic<physics::CharacterControllerComponent>(
@@ -889,6 +843,15 @@ struct EditorSession::ImplState {
 
         ImGui::NewFrame();
 
+        if (!Io.WantTextInput && Io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+            (void)SaveSceneAndModifiedTuning();
+        }
+        if (PendingInjectedSaveKeyRelease) {
+            Io.AddKeyEvent(ImGuiKey_S, false);
+            Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+            PendingInjectedSaveKeyRelease = false;
+        }
+
         DrawMainMenuBar();
 
         if (Config.EnableDocking) {
@@ -919,7 +882,7 @@ struct EditorSession::ImplState {
         DrawViewportWindow();
         DrawHierarchyWindow();
         DrawInspectorWindow();
-        DrawLiveTuningWindow();
+        DrawTuningWindow();
         DrawDiagnosticsWindow();
 
         world::World& WorldRef = RuntimePtr->GetWorld();
@@ -940,7 +903,8 @@ struct EditorSession::ImplState {
         if (Context != nullptr) {
             ImGui::SetCurrentContext(Context);
             const ImGuiIO& Io = ImGui::GetIO();
-            const bool SuppressSimInput = Io.WantTextInput || Io.WantCaptureKeyboard;
+            const bool CtrlSaveChord = Io.KeyCtrl && ImGui::IsKeyDown(ImGuiKey_S);
+            const bool SuppressSimInput = Io.WantTextInput || Io.WantCaptureKeyboard || CtrlSaveChord;
             RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
             if (SuppressSimInput) {
                 RuntimePtr->SetFreeCameraEnabled(false);
@@ -996,10 +960,13 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
     Impl->RuntimePtr = &TargetRuntime;
     Impl->Config = Config;
     Impl->BuiltFrames = 0;
+    Impl->SavedOperationsCount = 0;
+    Impl->PendingInjectedSaveKeyRelease = false;
+    Impl->DirtyTuningDomains.clear();
     Impl->DockLayoutBuilt = false;
 
     const std::string DefaultPath = TargetRuntime.GetConfig().InitialScenePath.empty()
-        ? "scenes/m3_pbr_showcase.scene.json"
+        ? "scenes/untitled.scene.json"
         : TargetRuntime.GetConfig().InitialScenePath;
     Impl->SetScenePathText(DefaultPath);
 
@@ -1130,11 +1097,36 @@ world::EntityId EditorSession::GetSelectedEntity() const noexcept {
     return Impl ? Impl->SelectedEntity : world::EntityId{};
 }
 
+void EditorSession::SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept {
+    if (Impl) {
+        Impl->SetScenePathText(LogicalOrPhysicalPath);
+    }
+}
+
+void EditorSession::InjectSaveShortcutInput() noexcept {
+    if (!Impl || !Impl->Initialized || Impl->Context == nullptr) {
+        return;
+    }
+    ImGuiContext* PrevCtx = ImGui::GetCurrentContext();
+    ImGui::SetCurrentContext(Impl->Context);
+    ImGuiIO& Io = ImGui::GetIO();
+    Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    Io.AddKeyEvent(ImGuiKey_S, true);
+    Impl->PendingInjectedSaveKeyRelease = true;
+    if (PrevCtx != nullptr && PrevCtx != Impl->Context) {
+        ImGui::SetCurrentContext(PrevCtx);
+    }
+}
+
 u64 EditorSession::GetBuiltFrames() const noexcept {
     return Impl ? Impl->BuiltFrames : 0ULL;
 }
 
-int RunStandaloneEditor(std::span<const std::string_view> Args) {
+u64 EditorSession::GetSavedOperationsCount() const noexcept {
+    return Impl ? Impl->SavedOperationsCount : 0ULL;
+}
+
+int RunStandaloneEditor(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor";
     Config.Mode = runtime::RuntimeMode::Window;
@@ -1144,7 +1136,8 @@ int RunStandaloneEditor(std::span<const std::string_view> Args) {
     Config.Window.Width = 1600;
     Config.Window.Height = 900;
     Config.Window.Maximized = true;
-    Config.InitialScenePath = "scenes/m4_vehicle_sandbox.scene.json";
+    Config.InitialScenePath = "scenes/default_sandbox.scene.json";
+    Config.GameModule = GameModule;
 
     for (usize Idx = 0; Idx < Args.size(); ++Idx) {
         const std::string_view Arg = Args[Idx];

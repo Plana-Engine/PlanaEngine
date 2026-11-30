@@ -3,6 +3,7 @@ add_library(plana_physics STATIC
     src/JoltJobSystemAdapter.cpp
     src/PhysicsComponents.cpp
     src/PhysicsWorld.cpp
+    src/RagdollPhysics.cpp
     src/SurfaceType.cpp
     src/VehiclePhysics.cpp
 )

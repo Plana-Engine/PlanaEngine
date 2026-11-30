@@ -9,16 +9,20 @@ struct SelectionOutlinePushConstants {
     uint MaterialBufferBindless;
     uint MaterialIndex;
     float ThicknessPixels;
-    uint SkinVertexBufferBindless;
-    uint BonePaletteBufferBindless;
-    uint SkinVertexBase;
-    uint BoneOffsetAndCount; // low 20 bits = BonePaletteOffset, high 12 bits = BoneCount
+    uint GlobalsBufferBindless;
+    uint InstanceBufferBindless;
+    uint InstanceIndex;
+    uint Reserved0;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSkinVertex> SkinVertexBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4x4> BonePaletteBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuMorphDeltaVertex> MorphDeltaBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuActiveMorphChannel> ActiveMorphBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<SelectionOutlinePushConstants> Push;
 
@@ -34,30 +38,56 @@ struct MaskVertexOutput {
 
 [shader("vertex")]
 MaskVertexOutput MaskVertexMain(MaskVertexInput Input, uint VertexId : SV_VertexID) {
-    float3 LocalPos = Input.Position;
-    uint BoneCount = (Push.BoneOffsetAndCount >> 20u) & 0xFFFu;
-    if (BoneCount > 0u && Push.SkinVertexBufferBindless != 0xFFFFFFFFu &&
-        Push.BonePaletteBufferBindless != 0xFFFFFFFFu) {
-        GpuSkinVertex SkinVtx =
-            SkinVertexBuffers[NonUniformResourceIndex(Push.SkinVertexBufferBindless)]
-                             [Push.SkinVertexBase + VertexId];
-        uint4 JIdx;
-        float4 JWeight;
-        UnpackSkinVertex(SkinVtx, JIdx, JWeight);
+    float3 BasePos = Input.Position;
+    float3 LocalPos = BasePos;
 
-        uint MaxJoint = BoneCount - 1u;
-        uint4 ClampedJ = min(JIdx, uint4(MaxJoint, MaxJoint, MaxJoint, MaxJoint));
-        uint BaseOff = Push.BoneOffsetAndCount & 0xFFFFFu;
+    if (Push.GlobalsBufferBindless != 0xFFFFFFFFu && Push.InstanceBufferBindless != 0xFFFFFFFFu) {
+        GpuSceneGlobals Globals =
+            SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        GpuInstanceData Inst =
+            InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)]
+                           [Push.InstanceIndex];
 
-        float4x4 B0 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.x];
-        float4x4 B1 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.y];
-        float4x4 B2 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.z];
-        float4x4 B3 = BonePaletteBuffers[NonUniformResourceIndex(Push.BonePaletteBufferBindless)][BaseOff + ClampedJ.w];
+        if ((Inst.Flags & 512u) != 0u && Inst.ActiveMorphCount > 0u &&
+            Globals.MorphDeltaBufferBindless != 0xFFFFFFFFu &&
+            Globals.ActiveMorphBufferBindless != 0xFFFFFFFFu) {
+            for (uint MIdx = 0u; MIdx < Inst.ActiveMorphCount; ++MIdx) {
+                GpuActiveMorphChannel Ch =
+                    ActiveMorphBuffers[NonUniformResourceIndex(Globals.ActiveMorphBufferBindless)]
+                                      [Inst.ActiveMorphOffset + MIdx];
+                GpuMorphDeltaVertex Delta =
+                    MorphDeltaBuffers[NonUniformResourceIndex(Globals.MorphDeltaBufferBindless)]
+                                     [Inst.MorphDeltaBase +
+                                      Ch.TargetIndex * Inst.MorphVertexStride + VertexId];
+                BasePos += Delta.DeltaPos * Ch.Weight;
+            }
+            LocalPos = BasePos;
+        }
 
-        LocalPos = mul(B0, float4(Input.Position, 1.0)).xyz * JWeight.x +
-                   mul(B1, float4(Input.Position, 1.0)).xyz * JWeight.y +
-                   mul(B2, float4(Input.Position, 1.0)).xyz * JWeight.z +
-                   mul(B3, float4(Input.Position, 1.0)).xyz * JWeight.w;
+        if ((Inst.Flags & 256u) != 0u && Inst.BoneCount > 0u &&
+            Globals.SkinVertexBufferBindless != 0xFFFFFFFFu &&
+            Globals.BonePaletteBufferBindless != 0xFFFFFFFFu) {
+            GpuSkinVertex SkinVtx =
+                SkinVertexBuffers[NonUniformResourceIndex(Globals.SkinVertexBufferBindless)]
+                                 [Inst.SkinVertexBase + VertexId];
+            uint4 JIdx;
+            float4 JWeight;
+            UnpackSkinVertex(SkinVtx, JIdx, JWeight);
+
+            uint MaxJoint = Inst.BoneCount - 1u;
+            uint4 ClampedJ = min(JIdx, uint4(MaxJoint, MaxJoint, MaxJoint, MaxJoint));
+            uint BaseOff = Inst.BonePaletteOffset;
+
+            float4x4 B0 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][BaseOff + ClampedJ.x];
+            float4x4 B1 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][BaseOff + ClampedJ.y];
+            float4x4 B2 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][BaseOff + ClampedJ.z];
+            float4x4 B3 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][BaseOff + ClampedJ.w];
+
+            LocalPos = mul(B0, float4(BasePos, 1.0)).xyz * JWeight.x +
+                       mul(B1, float4(BasePos, 1.0)).xyz * JWeight.y +
+                       mul(B2, float4(BasePos, 1.0)).xyz * JWeight.z +
+                       mul(B3, float4(BasePos, 1.0)).xyz * JWeight.w;
+        }
     }
 
     MaskVertexOutput Out;

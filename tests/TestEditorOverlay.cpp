@@ -121,6 +121,42 @@ TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport 
     REQUIRE(Val.ErrorCount == 0);
     REQUIRE(Val.WarningCount == 0);
 
+    // Verify Ctrl+S shortcut saves the active scene JSON atomically into VFS content root
+    {
+        const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_editor_ctrl_s_test";
+        std::error_code FsErr;
+        std::filesystem::remove_all(TempDir, FsErr);
+        std::filesystem::create_directories(TempDir / "scenes", FsErr);
+
+        plana::runtime::RuntimeConfig SaveCfg{};
+        SaveCfg.InstanceName = "plana-editor-save-test";
+        SaveCfg.Mode = plana::runtime::RuntimeMode::Headless;
+        SaveCfg.Graphics = plana::runtime::GraphicsMode::Enabled;
+        SaveCfg.EnableGpuValidation = true;
+        SaveCfg.ContentRootDir = TempDir.generic_string();
+        SaveCfg.InitialScenePath.clear();
+        SaveCfg.Window.Width = 320;
+        SaveCfg.Window.Height = 240;
+
+        plana::runtime::Runtime SaveEngine;
+        REQUIRE(SaveEngine.Initialize(SaveCfg));
+
+        plana::editor::EditorSession SaveSession;
+        REQUIRE(SaveSession.Initialize(SaveEngine));
+        SaveSession.SetScenePath("scenes/saved_via_ctrl_s.scene.json");
+        REQUIRE(SaveEngine.StepFrames(1) == 1);
+        REQUIRE(SaveSession.GetSavedOperationsCount() == 0ULL);
+
+        SaveSession.InjectSaveShortcutInput();
+        REQUIRE(SaveEngine.StepFrames(2) == 2);
+        REQUIRE(SaveSession.GetSavedOperationsCount() == 1ULL);
+        REQUIRE(std::filesystem::exists(TempDir / "scenes" / "saved_via_ctrl_s.scene.json"));
+
+        SaveSession.Shutdown();
+        SaveEngine.Shutdown();
+        std::filesystem::remove_all(TempDir, FsErr);
+    }
+
     Engine.Shutdown();
 }
 

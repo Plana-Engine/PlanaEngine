@@ -122,7 +122,7 @@ public:
     void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
 
     // --- Typed Component Access ---
-    template <typename ComponentType>
+    template <ReflectableComponent ComponentType>
     ComponentPool<ComponentType>& RegisterComponent(
         const core::TypeDescriptor& Descriptor = ComponentType::DescribeType()
     ) {
@@ -130,6 +130,11 @@ public:
         if (const auto Found = PoolsByType.find(Key); Found != PoolsByType.end()) {
             return *static_cast<ComponentPool<ComponentType>*>(Pools[Found->second].get());
         }
+
+        PLANA_ASSERT(
+            !PoolsByName.contains(Descriptor.Name),
+            "Duplicate component descriptor name registered under a different C++ type"
+        );
 
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
         auto* RawPtr = PoolPtr.get();
@@ -140,7 +145,7 @@ public:
         return *RawPtr;
     }
 
-    template <typename ComponentType>
+    template <ReflectableComponent ComponentType>
     [[nodiscard]] ComponentPool<ComponentType>* FindPool() noexcept {
         const auto Found = PoolsByType.find(std::type_index(typeid(ComponentType)));
         if (Found == PoolsByType.end()) {
@@ -149,7 +154,7 @@ public:
         return static_cast<ComponentPool<ComponentType>*>(Pools[Found->second].get());
     }
 
-    template <typename ComponentType>
+    template <ReflectableComponent ComponentType>
     [[nodiscard]] const ComponentPool<ComponentType>* FindPool() const noexcept {
         const auto Found = PoolsByType.find(std::type_index(typeid(ComponentType)));
         if (Found == PoolsByType.end()) {
@@ -158,39 +163,43 @@ public:
         return static_cast<const ComponentPool<ComponentType>*>(Pools[Found->second].get());
     }
 
-    template <typename ComponentType, typename... Args>
+    template <ReflectableComponent ComponentType, typename... Args>
     ComponentType& AddOrReplace(EntityId Entity, Args&&... InArgs) {
         PLANA_ASSERT(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
         ComponentPool<ComponentType>& Pool = RegisterComponent<ComponentType>();
         return Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
     }
 
-    template <typename ComponentType>
+    template <ReflectableComponent ComponentType>
     [[nodiscard]] bool Has(EntityId Entity) const noexcept {
         const auto* Pool = FindPool<ComponentType>();
         return Pool != nullptr && Pool->Contains(Entity);
     }
 
-    template <typename ComponentType>
+    template <ReflectableComponent ComponentType>
     [[nodiscard]] ComponentType* TryGet(EntityId Entity) noexcept {
         auto* Pool = FindPool<ComponentType>();
         return Pool != nullptr ? Pool->TryGet(Entity) : nullptr;
     }
 
-    template <typename ComponentType>
+    template <ReflectableComponent ComponentType>
     [[nodiscard]] const ComponentType* TryGet(EntityId Entity) const noexcept {
         const auto* Pool = FindPool<ComponentType>();
         return Pool != nullptr ? Pool->TryGet(Entity) : nullptr;
     }
 
-    template <typename ComponentType>
+    template <ReflectableComponent ComponentType>
     bool Remove(EntityId Entity) {
         auto* Pool = FindPool<ComponentType>();
         return Pool != nullptr && Pool->Remove(Entity);
     }
 
+    [[nodiscard]] bool IsIterating() const noexcept {
+        return IterationLockDepth > 0;
+    }
+
     // Iterates entities possessing all ComponentTypes in deterministic ascending EntityId order.
-    template <typename FirstType, typename... RestTypes, typename FuncType>
+    template <ReflectableComponent FirstType, ReflectableComponent... RestTypes, typename FuncType>
     void EachDeterministic(FuncType&& Func) {
         auto* LeadPool = FindPool<FirstType>();
         if (LeadPool == nullptr || LeadPool->Size() == 0) {
@@ -225,6 +234,43 @@ public:
         }
 
         std::ranges::sort(Candidates);
+
+        struct ScopedIterationLock {
+            World& Owner;
+            IComponentPool* Lead = nullptr;
+            std::tuple<ComponentPool<RestTypes>*...> Rest;
+
+            ScopedIterationLock(
+                World& InOwner,
+                IComponentPool* InLead,
+                std::tuple<ComponentPool<RestTypes>*...> InRest
+            ) noexcept
+                : Owner(InOwner)
+                , Lead(InLead)
+                , Rest(InRest) {
+                ++Owner.IterationLockDepth;
+                Lead->LockIteration();
+                std::apply(
+                    [](auto*... Ptr) {
+                        (Ptr->LockIteration(), ...);
+                    },
+                    Rest
+                );
+            }
+
+            ~ScopedIterationLock() noexcept {
+                std::apply(
+                    [](auto*... Ptr) {
+                        (Ptr->UnlockIteration(), ...);
+                    },
+                    Rest
+                );
+                Lead->UnlockIteration();
+                PLANA_ASSERT(Owner.IterationLockDepth > 0, "Unbalanced World::IterationLockDepth");
+                --Owner.IterationLockDepth;
+            }
+        } const Guard(*this, LeadPool, RestPools);
+
         for (const EntityId Entity : Candidates) {
             if (!IsAlive(Entity)) {
                 continue;
@@ -250,16 +296,21 @@ public:
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRegisteredComponents() const;
     void CloneRegisteredComponentsTo(World& Target) const;
 
-    [[nodiscard]] nlohmann::json SerializeEntity(EntityId Entity) const;
+    [[nodiscard]] nlohmann::json SerializeEntity(
+        EntityId Entity,
+        core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
+    ) const;
     [[nodiscard]] bool ValidateEntityComponentsJson(
         EntityId Entity,
         const nlohmann::json& ComponentsJson,
-        std::string& OutError
+        std::string& OutError,
+        core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) const;
     [[nodiscard]] bool ApplyEntityComponentsJson(
         EntityId Entity,
         const nlohmann::json& ComponentsJson,
-        std::string& OutError
+        std::string& OutError,
+        core::FieldFlags RequiredFlag = core::FieldFlags::None
     );
     [[nodiscard]] bool RemoveEntityComponentsByName(
         EntityId Entity,
@@ -311,6 +362,7 @@ private:
     std::vector<EntityId> PendingDestroys;
     std::vector<LifecycleHookEntry> OnCreatedCallbacks;
     std::vector<LifecycleHookEntry> OnDestroyedCallbacks;
+    u32 IterationLockDepth = 0;
 
     DebugDrawBuffer DebugDraws;
 };

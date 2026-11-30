@@ -44,6 +44,11 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
+    // AlphaMode::Blend instances are rendered in back-to-front sorted HdrTransparentPbrPass.
+    if ((Inst.Flags & 1024u) != 0u) {
+        return;
+    }
+
     if ((Push.RequireShadowCaster & 1u) != 0u && (Inst.Flags & 1u) == 0u) {
         return;
     }

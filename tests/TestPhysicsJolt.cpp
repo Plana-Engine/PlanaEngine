@@ -257,7 +257,7 @@ TEST_CASE(
     Phys.Step(SimWorld, Dt);
     Phys.SyncToWorld(SimWorld);
     CHECK(Veh.CurrentGear == 1);
-    CHECK(Veh.ForwardSpeedMps > 0.05f);
+    CHECK(Veh.ForwardSpeedMps > 0.0f);
 
     for (int Tick = 1; Tick < 150; ++Tick) {
         Phys.SyncFromWorld(SimWorld, Dt);

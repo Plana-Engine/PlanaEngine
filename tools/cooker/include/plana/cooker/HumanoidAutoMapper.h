@@ -1,0 +1,82 @@
+#pragma once
+
+#include <array>
+#include <filesystem>
+#include <nlohmann/json_fwd.hpp>
+#include <span>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "plana/asset/AssetFormat.h"
+#include "plana/asset/AssetTypes.h"
+#include "plana/asset/HumanoidTypes.h"
+#include "plana/core/Types.h"
+
+namespace plana::cooker {
+
+struct VrmMaterialHint {
+    bool IsMToon = false;
+    bool OverrideAlphaMode = false;
+    asset::MaterialAlphaMode AlphaMode = asset::MaterialAlphaMode::Opaque;
+    f32 AlphaCutoff = 0.5f;
+    bool OverrideDoubleSided = false;
+    bool DoubleSided = false;
+    std::array<f32, 4> CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
+    i32 ShadeMultiplyTextureIndex = -1;
+};
+
+struct VrmRawMorphBind {
+    i32 NodeIndex = -1;
+    i32 MeshIndex = -1;
+    i32 MorphTargetIndex = -1;
+    f32 WeightScale = 1.0f;
+};
+
+struct VrmRawExpressionHint {
+    asset::ExpressionPresetId Preset = asset::ExpressionPresetId::Invalid;
+    std::string CustomName;
+    bool IsBinary = false;
+    std::vector<VrmRawMorphBind> MorphBinds;
+};
+
+struct VrmExtractedMetadata {
+    bool IsVrm0 = false;
+    bool IsVrm1 = false;
+    std::array<i32, asset::HumanoidBoneCount> ExplicitBoneNodeIndices{};
+    std::vector<VrmMaterialHint> MaterialHints;
+    std::vector<std::vector<std::string>> MeshMorphTargetNames;
+    std::vector<std::vector<f32>> MeshDefaultMorphWeights;
+    std::vector<VrmRawExpressionHint> Expressions;
+
+    VrmExtractedMetadata() {
+        ExplicitBoneNodeIndices.fill(-1);
+    }
+};
+
+[[nodiscard]] bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, nlohmann::json& OutJson);
+
+[[nodiscard]] VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJson);
+
+// Detects whether a humanoid skeleton's global bind positions face -Z (e.g. VRM 0.x or -Z Mixamo
+// exports where LeftArm/LeftLeg lie on -X instead of +X).
+[[nodiscard]] bool ShouldNormalizeHumanoidFromNegativeZ(
+    const VrmExtractedMetadata& VrmMeta,
+    std::span<const std::string> NodeNames,
+    std::span<const core::Mat4> NodeGlobalBindMatrices
+);
+
+// Builds and T-pose-calibrates the cooked HumanoidAvatarData (.avatar.json), honoring optional
+// sidecar `<InputStem>.avatar.json` overrides.
+[[nodiscard]] asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
+    const asset::SkeletonAssetData& UnifiedSkeleton,
+    const VrmExtractedMetadata& VrmMeta,
+    const std::unordered_map<usize, u32>& NodeToUnifiedJointIndex,
+    std::span<const std::string> CookedMeshPaths,
+    std::span<const i32> NodeToMeshIndex,
+    std::span<const std::vector<std::string>> CookedMeshMorphNames,
+    bool NormalizedFromNegativeZ,
+    const std::filesystem::path& OptionalSidecarAvatarJson
+);
+
+}  // namespace plana::cooker

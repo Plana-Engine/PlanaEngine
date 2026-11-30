@@ -369,6 +369,7 @@ struct DeviceProperties {
     bool SupportsTimestampQueries = false;
     f32 MaxSamplerAnisotropy = 1.0f;
     f32 TimestampPeriodNanos = 0.0f;
+    u64 MaxStorageBufferRange = 134217728ULL;
 };
 
 struct GpuPassTiming {

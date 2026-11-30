@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
 #include <span>
@@ -33,15 +34,27 @@ struct GpuMaterialData {
 };
 static_assert(sizeof(GpuMaterialData) == 80, "GpuMaterialData must be 80 bytes");
 
+struct GpuLodDrawRange {
+    u32 FirstIndex = 0;
+    u32 IndexCount = 0;
+    f32 ScreenError = 0.0f;
+};
+
 struct GpuSubmeshDrawSlice {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
     i32 BaseVertex = 0;
     u32 ExtraVertexBase = 0;
     u32 SkinVertexBase = 0;
+    u32 MorphDeltaBase = 0;
+    u32 MorphVertexStride = 0;
+    u32 MorphTargetCount = 0;
     u32 MaterialIndex = 0;
     u32 VertexFlags = 0;
+    u32 LodCount = 1;
+    std::array<GpuLodDrawRange, 4> Lods{};
     bool DoubleSided = false;
+    bool AlphaBlend = false;
     core::Vec3 LocalSphereCenter{0.0f, 0.0f, 0.0f};
     f32 LocalSphereRadius = 1.0f;
 };
@@ -74,6 +87,11 @@ public:
     [[nodiscard]] GpuSubmeshDrawSlice GetProceduralSlice(RenderMeshKind Kind, bool UseCheckerboard) const noexcept;
     [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
     [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;
+    [[nodiscard]] bool IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept;
+    [[nodiscard]] std::span<const std::string> FindMeshMorphTargetNames(
+        std::string_view MeshLogicalPath
+    ) const noexcept;
+    [[nodiscard]] std::span<const f32> FindMeshDefaultMorphWeights(std::string_view MeshLogicalPath) const noexcept;
 
     // Requests/uploads cooked mesh + referenced materials/textures from AssetManager.
     // Returns true and populates OutSlices once geometry is resident in VRAM (returns false while
@@ -97,10 +115,12 @@ public:
     [[nodiscard]] rhi::BufferHandle GetIndexBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetExtraVertexBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetSkinVertexBuffer() const noexcept;
+    [[nodiscard]] rhi::BufferHandle GetMorphDeltaBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetMaterialBuffer() const noexcept;
 
     [[nodiscard]] u32 GetExtraVertexBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetSkinVertexBindlessIndex() const noexcept;
+    [[nodiscard]] u32 GetMorphDeltaBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetMaterialBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetDefaultFlatNormalBindlessIndex() const noexcept;

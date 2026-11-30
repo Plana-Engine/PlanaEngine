@@ -1,57 +1,47 @@
 {
-  "schema_version": 1,
-  "default_context": "OnFoot",
+  "schema_version": 2,
+  "default_context": "Default",
   "gamepad": {
     "axial_deadzone": 0.04,
     "gamepad_look_sensitivity": 2.6,
     "invert_look_y": false,
     "radial_deadzone": 0.14,
-    "steer_response_exponent": 1.85,
+    "signed_axis_response_exponent": 1.85,
     "stick_response_exponent": 1.6,
     "trigger_deadzone": 0.06
   },
   "contexts": {
-    "OnFoot": {
+    "Default": {
       "blocks_gameplay_contexts": false,
-      "camera_toggle": "CameraToggle",
-      "crouch": "Crouch",
-      "handbrake": "Handbrake",
-      "horn": "Horn",
-      "interact": "Interact",
-      "jump": "Jump",
-      "shift_down": "ShiftDown",
-      "shift_up": "ShiftUp",
-      "sprint": "Sprint",
-      "ui_cancel": "UiCancel",
-      "ui_confirm": "UiConfirm"
+      "evaluate_move_vector": true,
+      "actions": {
+        "camera_toggle": "CameraToggle",
+        "crouch": "Crouch",
+        "interact": "Interact",
+        "jump": "Jump",
+        "primary_action": "PrimaryAction",
+        "secondary_action": "SecondaryAction",
+        "sprint": "Sprint"
+      },
+      "axes": {}
     },
-    "Vehicle": {
+    "FreeCam": {
       "blocks_gameplay_contexts": false,
-      "camera_toggle": "CameraToggle",
-      "crouch": "Crouch",
-      "handbrake": "Jump",
-      "horn": "Horn",
-      "interact": "Interact",
-      "jump": "Jump",
-      "shift_down": "ShiftDown",
-      "shift_up": "ShiftUp",
-      "sprint": "Sprint",
-      "ui_cancel": "UiCancel",
-      "ui_confirm": "UiConfirm"
+      "evaluate_move_vector": true,
+      "actions": {
+        "camera_toggle": "CameraToggle",
+        "sprint": "Sprint"
+      },
+      "axes": {}
     },
     "Ui": {
       "blocks_gameplay_contexts": true,
-      "camera_toggle": "CameraToggle",
-      "crouch": "Crouch",
-      "handbrake": "Handbrake",
-      "horn": "Horn",
-      "interact": "Interact",
-      "jump": "Jump",
-      "shift_down": "ShiftDown",
-      "shift_up": "ShiftUp",
-      "sprint": "Sprint",
-      "ui_cancel": "UiCancel",
-      "ui_confirm": "UiConfirm"
+      "evaluate_move_vector": false,
+      "actions": {
+        "ui_cancel": "UiCancel",
+        "ui_confirm": "UiConfirm"
+      },
+      "axes": {}
     }
   }
 }

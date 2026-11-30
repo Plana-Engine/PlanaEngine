@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <unordered_map>
 
@@ -77,7 +79,7 @@ public:
                 return true;
             }
         }
-        if (Used + Count > Capacity) {
+        if (static_cast<u64>(Used) + static_cast<u64>(Count) > static_cast<u64>(Capacity)) {
             return false;
         }
         OutOffset = Used;
@@ -167,6 +169,8 @@ struct DeferredArenaFreeEntry {
     u32 ExtraCount = 0;
     u32 SkinOffset = 0;
     u32 SkinCount = 0;
+    u32 MorphOffset = 0;
+    u32 MorphCount = 0;
 };
 
 struct CachedGpuMaterial {
@@ -180,6 +184,20 @@ struct CachedGpuMaterial {
     bool FullyResolved = false;
 };
 
+struct TransparentStringHash {
+    using is_transparent = void;
+
+    [[nodiscard]] usize operator()(std::string_view Txt) const noexcept {
+        return std::hash<std::string_view>{}(Txt);
+    }
+    [[nodiscard]] usize operator()(const std::string& Txt) const noexcept {
+        return std::hash<std::string_view>{}(Txt);
+    }
+    [[nodiscard]] usize operator()(const char* Txt) const noexcept {
+        return std::hash<std::string_view>{}(Txt);
+    }
+};
+
 struct CachedGpuMesh {
     asset::MeshAssetHandle CpuHandle{};
     u32 VertexOffset = 0;
@@ -188,10 +206,14 @@ struct CachedGpuMesh {
     u32 ExtraCount = 0;
     u32 SkinOffset = 0;
     u32 SkinCount = 0;
+    u32 MorphOffset = 0;
+    u32 MorphCount = 0;
     u32 IndexOffset = 0;
     u32 IndexCount = 0;
     std::vector<GpuSubmeshDrawSlice> Submeshes;
     std::vector<std::string> MaterialSlotPaths;
+    std::vector<std::string> MorphTargetNames;
+    std::vector<f32> DefaultMorphWeights;
     bool Uploaded = false;
 };
 
@@ -201,6 +223,7 @@ struct GpuAssetCache::ImplState {
     static constexpr u32 InitialMaxVertices = 262144;
     static constexpr u32 InitialMaxExtraVertices = 65536;
     static constexpr u32 InitialMaxSkinVertices = 65536;
+    static constexpr u32 InitialMaxMorphDeltas = 65536;
     static constexpr u32 InitialMaxIndices = 1048576;
     static constexpr u32 MaxMaterials = 2048;
 
@@ -215,15 +238,18 @@ struct GpuAssetCache::ImplState {
     rhi::BufferHandle VertexBuffer{};
     rhi::BufferHandle ExtraVertexBuffer{};
     rhi::BufferHandle SkinVertexBuffer{};
+    rhi::BufferHandle MorphDeltaBuffer{};
     rhi::BufferHandle IndexBuffer{};
     rhi::BufferHandle MaterialBuffer{};
     u32 ExtraVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 SkinVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
+    u32 MorphDeltaBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 MaterialBindlessIndex = rhi::Device::InvalidBindlessIndex;
 
     LinearWithFreeListAllocator VertexArena;
     LinearWithFreeListAllocator ExtraArena;
     LinearWithFreeListAllocator SkinArena;
+    LinearWithFreeListAllocator MorphArena;
     LinearWithFreeListAllocator IndexArena;
 
     rhi::TextureHandle DefaultWhiteTex{};
@@ -245,10 +271,33 @@ struct GpuAssetCache::ImplState {
     std::vector<u32> FreeMaterialSlots;
     bool MaterialsDirty = true;
 
-    std::unordered_map<std::string, CachedGpuTexture> TexturesByPath;
-    std::unordered_map<std::string, CachedGpuMaterial> MaterialsByPath;
-    std::unordered_map<std::string, CachedGpuMesh> MeshesByPath;
+    std::unordered_map<std::string, CachedGpuTexture, TransparentStringHash, std::equal_to<>> TexturesByPath;
+    std::unordered_map<std::string, CachedGpuMaterial, TransparentStringHash, std::equal_to<>> MaterialsByPath;
+    std::unordered_map<std::string, CachedGpuMesh, TransparentStringHash, std::equal_to<>> MeshesByPath;
     std::vector<DeferredArenaFreeEntry> PendingArenaFrees;
+
+    [[nodiscard]] bool ComputeGrownArenaCapacity(
+        u32 CurrentCap,
+        u32 UsedCount,
+        u32 NeedCount,
+        u32 MinSlack,
+        usize ElementBytes,
+        bool IsStorageBuffer,
+        u32& OutNewCap
+    ) const noexcept {
+        u64 MaxElements = static_cast<u64>(std::numeric_limits<u32>::max());
+        if (IsStorageBuffer && Device != nullptr) {
+            const u64 MaxStorageBytes = std::max<u64>(1ULL, Device->GetProperties().MaxStorageBufferRange);
+            MaxElements = std::min(MaxElements, MaxStorageBytes / std::max<u64>(1ULL, ElementBytes));
+        }
+        const u64 Required = static_cast<u64>(UsedCount) + static_cast<u64>(NeedCount);
+        if (Required > MaxElements) {
+            return false;
+        }
+        const u64 Desired = std::max(static_cast<u64>(CurrentCap) * 2ULL, Required + static_cast<u64>(MinSlack));
+        OutNewCap = static_cast<u32>(std::min(Desired, MaxElements));
+        return OutNewCap >= Required;
+    }
 
     void DrainCompletedArenaFrees() {
         if (Device == nullptr || PendingArenaFrees.empty()) {
@@ -270,6 +319,9 @@ struct GpuAssetCache::ImplState {
             }
             if (Item.SkinCount > 0) {
                 SkinArena.Free(Item.SkinOffset, Item.SkinCount);
+            }
+            if (Item.MorphCount > 0) {
+                MorphArena.Free(Item.MorphOffset, Item.MorphCount);
             }
             return true;
         });
@@ -501,7 +553,8 @@ struct GpuAssetCache::ImplState {
         Updated.CustomBindlessIndex = CustomIdx;
         Updated.ShadingModel = static_cast<u32>(CpuMat->Desc.ShadingModel);
         Updated.MaterialFlags = (CpuMat->Desc.AlphaMode == asset::MaterialAlphaMode::Mask ? 1u : 0u) |
-            (CpuMat->Desc.DoubleSided != 0 ? 2u : 0u);
+            (CpuMat->Desc.DoubleSided != 0 ? 2u : 0u) |
+            (CpuMat->Desc.AlphaMode == asset::MaterialAlphaMode::Blend ? 4u : 0u);
         Updated.CustomParam0 = CpuMat->Desc.CustomParams[0];
 
         GpuMaterialData& Dst = MaterialCpuTable[Entry.MaterialSlotIndex];
@@ -544,6 +597,7 @@ bool GpuAssetCache::Initialize(
     Impl->VertexArena.Reset(ImplState::InitialMaxVertices);
     Impl->ExtraArena.Reset(ImplState::InitialMaxExtraVertices);
     Impl->SkinArena.Reset(ImplState::InitialMaxSkinVertices);
+    Impl->MorphArena.Reset(ImplState::InitialMaxMorphDeltas);
     Impl->IndexArena.Reset(ImplState::InitialMaxIndices);
 
     Impl->VertexBuffer = InDevice.CreateBuffer(
@@ -570,6 +624,14 @@ bool GpuAssetCache::Initialize(
             .DebugName = "GlobalSkinVertexArena",
         }
     );
+    Impl->MorphDeltaBuffer = InDevice.CreateBuffer(
+        rhi::BufferDesc{
+            .SizeBytes = static_cast<u64>(ImplState::InitialMaxMorphDeltas) * sizeof(asset::MorphDeltaVertexBinary),
+            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::StagingSrc | rhi::BufferUsage::ShaderDeviceAddress,
+            .Memory = rhi::MemoryUsage::GpuOnly,
+            .DebugName = "GlobalMorphDeltaArena",
+        }
+    );
     Impl->IndexBuffer = InDevice.CreateBuffer(
         rhi::BufferDesc{
             .SizeBytes = static_cast<u64>(ImplState::InitialMaxIndices) * sizeof(u32),
@@ -588,13 +650,14 @@ bool GpuAssetCache::Initialize(
     );
 
     if (!Impl->VertexBuffer.IsValid() || !Impl->ExtraVertexBuffer.IsValid() || !Impl->SkinVertexBuffer.IsValid() ||
-        !Impl->IndexBuffer.IsValid() || !Impl->MaterialBuffer.IsValid()) {
+        !Impl->MorphDeltaBuffer.IsValid() || !Impl->IndexBuffer.IsValid() || !Impl->MaterialBuffer.IsValid()) {
         Shutdown();
         return false;
     }
 
     Impl->ExtraVertexBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->ExtraVertexBuffer);
     Impl->SkinVertexBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->SkinVertexBuffer);
+    Impl->MorphDeltaBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->MorphDeltaBuffer);
     Impl->MaterialBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->MaterialBuffer);
 
     auto Make1x1Texture =
@@ -723,16 +786,23 @@ bool GpuAssetCache::Initialize(
     constexpr std::array<f32, 4> ProcRadii = {1.45f, 0.9f, 0.6f, 0.75f};
     for (usize KindIdx = 0; KindIdx < 4u; ++KindIdx) {
         const MeshSlice& Slice = Atlas.Slices[KindIdx];
-        Impl->ProceduralSlices[KindIdx] = GpuSubmeshDrawSlice{
+        GpuSubmeshDrawSlice ProcSlice{
             .FirstIndex = ProcIdxOff + Slice.FirstIndex,
             .IndexCount = Slice.IndexCount,
             .BaseVertex = static_cast<i32>(ProcVtxOff) + Slice.VertexOffset,
             .ExtraVertexBase = 0,
             .MaterialIndex = Impl->DefaultCheckerMaterialIdx,
             .VertexFlags = 0,
+            .LodCount = 1,
             .LocalSphereCenter = core::Vec3{0.0f, 0.0f, 0.0f},
             .LocalSphereRadius = ProcRadii[KindIdx],
         };
+        ProcSlice.Lods[0] = GpuLodDrawRange{
+            .FirstIndex = ProcSlice.FirstIndex,
+            .IndexCount = ProcSlice.IndexCount,
+            .ScreenError = 0.0f,
+        };
+        Impl->ProceduralSlices[KindIdx] = ProcSlice;
     }
 
     Impl->Initialized = true;
@@ -789,6 +859,10 @@ void GpuAssetCache::Shutdown() {
         Dev.UnregisterBindlessStorageBuffer(Impl->SkinVertexBindlessIndex);
         Impl->SkinVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
     }
+    if (Impl->MorphDeltaBindlessIndex != rhi::Device::InvalidBindlessIndex) {
+        Dev.UnregisterBindlessStorageBuffer(Impl->MorphDeltaBindlessIndex);
+        Impl->MorphDeltaBindlessIndex = rhi::Device::InvalidBindlessIndex;
+    }
     if (Impl->MaterialBindlessIndex != rhi::Device::InvalidBindlessIndex) {
         Dev.UnregisterBindlessStorageBuffer(Impl->MaterialBindlessIndex);
         Impl->MaterialBindlessIndex = rhi::Device::InvalidBindlessIndex;
@@ -797,11 +871,13 @@ void GpuAssetCache::Shutdown() {
     Dev.DestroyBuffer(Impl->VertexBuffer);
     Dev.DestroyBuffer(Impl->ExtraVertexBuffer);
     Dev.DestroyBuffer(Impl->SkinVertexBuffer);
+    Dev.DestroyBuffer(Impl->MorphDeltaBuffer);
     Dev.DestroyBuffer(Impl->IndexBuffer);
     Dev.DestroyBuffer(Impl->MaterialBuffer);
     Impl->VertexBuffer = {};
     Impl->ExtraVertexBuffer = {};
     Impl->SkinVertexBuffer = {};
+    Impl->MorphDeltaBuffer = {};
     Impl->IndexBuffer = {};
     Impl->MaterialBuffer = {};
 
@@ -848,6 +924,35 @@ bool GpuAssetCache::IsMaterialDoubleSided(u32 MaterialIndex) const noexcept {
     return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & 2u) != 0u;
 }
 
+bool GpuAssetCache::IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept {
+    if (!IsInitialized() || MaterialIndex >= Impl->MaterialCpuTable.size()) {
+        return false;
+    }
+    return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & 4u) != 0u;
+}
+
+std::span<const std::string> GpuAssetCache::FindMeshMorphTargetNames(std::string_view MeshLogicalPath) const noexcept {
+    if (!IsInitialized() || MeshLogicalPath.empty()) {
+        return {};
+    }
+    const auto Found = Impl->MeshesByPath.find(MeshLogicalPath);
+    if (Found != Impl->MeshesByPath.end() && Found->second.Uploaded) {
+        return Found->second.MorphTargetNames;
+    }
+    return {};
+}
+
+std::span<const f32> GpuAssetCache::FindMeshDefaultMorphWeights(std::string_view MeshLogicalPath) const noexcept {
+    if (!IsInitialized() || MeshLogicalPath.empty()) {
+        return {};
+    }
+    const auto Found = Impl->MeshesByPath.find(MeshLogicalPath);
+    if (Found != Impl->MeshesByPath.end() && Found->second.Uploaded) {
+        return Found->second.DefaultMorphWeights;
+    }
+    return {};
+}
+
 bool GpuAssetCache::ResolveCookedMesh(
     asset::AssetManager& Assets,
     std::string_view MeshLogicalPath,
@@ -881,7 +986,9 @@ bool GpuAssetCache::ResolveCookedMesh(
             CpuMesh->HasExtraAttributes() ? (CpuMesh->ExtraVertices.size() * sizeof(asset::ExtraMeshVertex)) : 0u;
         const usize SkinBytes =
             CpuMesh->HasSkinning() ? (CpuMesh->SkinVertices.size() * sizeof(asset::SkinnedVertexBinary)) : 0u;
-        const usize TotalMeshBytes = VtxBytes + IdxBytes + ExtraBytes + SkinBytes;
+        const usize MorphBytes =
+            CpuMesh->HasMorphTargets() ? (CpuMesh->MorphDeltas.size() * sizeof(asset::MorphDeltaVertexBinary)) : 0u;
+        const usize TotalMeshBytes = VtxBytes + IdxBytes + ExtraBytes + SkinBytes + MorphBytes;
 
         if (!Impl->CanAffordUpload(TotalMeshBytes, WaitIfLoading)) {
             return false;
@@ -889,15 +996,18 @@ bool GpuAssetCache::ResolveCookedMesh(
 
         const auto NeedVerts = static_cast<u32>(CpuMesh->Vertices.size());
         const auto NeedIndices = static_cast<u32>(CpuMesh->Indices.size());
+        const auto NeedMorphDeltas = static_cast<u32>(CpuMesh->MorphDeltas.size());
 
         u32 VtxOffset = 0;
         u32 IdxOffset = 0;
         u32 ExtraOffset = 0;
         u32 SkinOffset = 0;
+        u32 MorphOffset = 0;
         bool HasVtxAlloc = false;
         bool HasIdxAlloc = false;
         bool HasExtraAlloc = false;
         bool HasSkinAlloc = false;
+        bool HasMorphAlloc = false;
         bool UploadCommitted = false;
 
         struct ArenaRollbackGuard {
@@ -910,15 +1020,21 @@ bool GpuAssetCache::ResolveCookedMesh(
             u32 ExtraCnt = 0;
             u32 SkinOff = 0;
             u32 SkinCnt = 0;
+            u32 MorphOff = 0;
+            u32 MorphCnt = 0;
             bool* HasVtx = nullptr;
             bool* HasIdx = nullptr;
             bool* HasExtra = nullptr;
             bool* HasSkin = nullptr;
+            bool* HasMorph = nullptr;
             bool* Committed = nullptr;
 
             ~ArenaRollbackGuard() noexcept {
                 if ((Committed != nullptr && *Committed) || State == nullptr) {
                     return;
+                }
+                if (HasMorph != nullptr && *HasMorph) {
+                    State->MorphArena.Free(MorphOff, MorphCnt);
                 }
                 if (HasSkin != nullptr && *HasSkin) {
                     State->SkinArena.Free(SkinOff, SkinCnt);
@@ -941,19 +1057,27 @@ bool GpuAssetCache::ResolveCookedMesh(
             .IdxCnt = NeedIndices,
             .ExtraCnt = NeedVerts,
             .SkinCnt = NeedVerts,
+            .MorphCnt = NeedMorphDeltas,
             .HasVtx = &HasVtxAlloc,
             .HasIdx = &HasIdxAlloc,
             .HasExtra = &HasExtraAlloc,
             .HasSkin = &HasSkinAlloc,
+            .HasMorph = &HasMorphAlloc,
             .Committed = &UploadCommitted,
         };
 
         if (!Impl->VertexArena.Allocate(NeedVerts, VtxOffset)) {
-            const u32 NewCap = std::max(
-                Impl->VertexArena.GetCapacity() * 2u,
-                Impl->VertexArena.GetHighWaterMark() + NeedVerts + 65536u
-            );
-            if (!Impl->GrowArenaBuffer(
+            u32 NewCap = 0u;
+            if (!Impl->ComputeGrownArenaCapacity(
+                    Impl->VertexArena.GetCapacity(),
+                    Impl->VertexArena.GetHighWaterMark(),
+                    NeedVerts,
+                    65536u,
+                    sizeof(asset::PbrStaticVertex),
+                    false,
+                    NewCap
+                ) ||
+                !Impl->GrowArenaBuffer(
                     Impl->VertexBuffer,
                     Impl->VertexArena.GetHighWaterMark(),
                     NewCap,
@@ -974,11 +1098,17 @@ bool GpuAssetCache::ResolveCookedMesh(
         HasVtxAlloc = true;
 
         if (!Impl->IndexArena.Allocate(NeedIndices, IdxOffset)) {
-            const u32 NewCap = std::max(
-                Impl->IndexArena.GetCapacity() * 2u,
-                Impl->IndexArena.GetHighWaterMark() + NeedIndices + 131072u
-            );
-            if (!Impl->GrowArenaBuffer(
+            u32 NewCap = 0u;
+            if (!Impl->ComputeGrownArenaCapacity(
+                    Impl->IndexArena.GetCapacity(),
+                    Impl->IndexArena.GetHighWaterMark(),
+                    NeedIndices,
+                    131072u,
+                    sizeof(u32),
+                    false,
+                    NewCap
+                ) ||
+                !Impl->GrowArenaBuffer(
                     Impl->IndexBuffer,
                     Impl->IndexArena.GetHighWaterMark(),
                     NewCap,
@@ -1000,11 +1130,17 @@ bool GpuAssetCache::ResolveCookedMesh(
 
         if (CpuMesh->HasExtraAttributes()) {
             if (!Impl->ExtraArena.Allocate(NeedVerts, ExtraOffset)) {
-                const u32 NewCap = std::max(
-                    Impl->ExtraArena.GetCapacity() * 2u,
-                    Impl->ExtraArena.GetHighWaterMark() + NeedVerts + 32768u
-                );
-                if (!Impl->GrowArenaBuffer(
+                u32 NewCap = 0u;
+                if (!Impl->ComputeGrownArenaCapacity(
+                        Impl->ExtraArena.GetCapacity(),
+                        Impl->ExtraArena.GetHighWaterMark(),
+                        NeedVerts,
+                        32768u,
+                        sizeof(asset::ExtraMeshVertex),
+                        true,
+                        NewCap
+                    ) ||
+                    !Impl->GrowArenaBuffer(
                         Impl->ExtraVertexBuffer,
                         Impl->ExtraArena.GetHighWaterMark(),
                         NewCap,
@@ -1027,11 +1163,17 @@ bool GpuAssetCache::ResolveCookedMesh(
 
         if (CpuMesh->HasSkinning()) {
             if (!Impl->SkinArena.Allocate(NeedVerts, SkinOffset)) {
-                const u32 NewCap = std::max(
-                    Impl->SkinArena.GetCapacity() * 2u,
-                    Impl->SkinArena.GetHighWaterMark() + NeedVerts + 32768u
-                );
-                if (!Impl->GrowArenaBuffer(
+                u32 NewCap = 0u;
+                if (!Impl->ComputeGrownArenaCapacity(
+                        Impl->SkinArena.GetCapacity(),
+                        Impl->SkinArena.GetHighWaterMark(),
+                        NeedVerts,
+                        32768u,
+                        sizeof(asset::SkinnedVertexBinary),
+                        true,
+                        NewCap
+                    ) ||
+                    !Impl->GrowArenaBuffer(
                         Impl->SkinVertexBuffer,
                         Impl->SkinArena.GetHighWaterMark(),
                         NewCap,
@@ -1050,6 +1192,39 @@ bool GpuAssetCache::ResolveCookedMesh(
             }
             Rollback.SkinOff = SkinOffset;
             HasSkinAlloc = true;
+        }
+
+        if (CpuMesh->HasMorphTargets()) {
+            if (!Impl->MorphArena.Allocate(NeedMorphDeltas, MorphOffset)) {
+                u32 NewCap = 0u;
+                if (!Impl->ComputeGrownArenaCapacity(
+                        Impl->MorphArena.GetCapacity(),
+                        Impl->MorphArena.GetHighWaterMark(),
+                        NeedMorphDeltas,
+                        32768u,
+                        sizeof(asset::MorphDeltaVertexBinary),
+                        true,
+                        NewCap
+                    ) ||
+                    !Impl->GrowArenaBuffer(
+                        Impl->MorphDeltaBuffer,
+                        Impl->MorphArena.GetHighWaterMark(),
+                        NewCap,
+                        sizeof(asset::MorphDeltaVertexBinary),
+                        rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+                        rhi::ResourceState::ShaderRead,
+                        "GlobalMorphDeltaArena",
+                        &Impl->MorphDeltaBindlessIndex
+                    )) {
+                    return false;
+                }
+                Impl->MorphArena.GrowCapacity(NewCap);
+                if (!Impl->MorphArena.Allocate(NeedMorphDeltas, MorphOffset)) {
+                    return false;
+                }
+            }
+            Rollback.MorphOff = MorphOffset;
+            HasMorphAlloc = true;
         }
 
         if (!Impl->Device->UploadBufferData(
@@ -1089,6 +1264,17 @@ bool GpuAssetCache::ResolveCookedMesh(
             }
         }
 
+        if (CpuMesh->HasMorphTargets()) {
+            if (!Impl->Device->UploadBufferData(
+                    Impl->MorphDeltaBuffer,
+                    CpuMesh->MorphDeltas.data(),
+                    MorphBytes,
+                    static_cast<usize>(MorphOffset) * sizeof(asset::MorphDeltaVertexBinary)
+                )) {
+                return false;
+            }
+        }
+
         UploadCommitted = true;
 
         MeshEntry.VertexOffset = VtxOffset;
@@ -1097,9 +1283,13 @@ bool GpuAssetCache::ResolveCookedMesh(
         MeshEntry.ExtraCount = CpuMesh->HasExtraAttributes() ? NeedVerts : 0u;
         MeshEntry.SkinOffset = SkinOffset;
         MeshEntry.SkinCount = CpuMesh->HasSkinning() ? NeedVerts : 0u;
+        MeshEntry.MorphOffset = MorphOffset;
+        MeshEntry.MorphCount = CpuMesh->HasMorphTargets() ? NeedMorphDeltas : 0u;
         MeshEntry.IndexOffset = IdxOffset;
         MeshEntry.IndexCount = NeedIndices;
         MeshEntry.MaterialSlotPaths = CpuMesh->MaterialSlotPaths;
+        MeshEntry.MorphTargetNames = CpuMesh->MorphTargetNames;
+        MeshEntry.DefaultMorphWeights = CpuMesh->DefaultMorphWeights;
         MeshEntry.Submeshes.clear();
         MeshEntry.Submeshes.reserve(CpuMesh->Submeshes.size());
 
@@ -1118,8 +1308,20 @@ bool GpuAssetCache::ResolveCookedMesh(
             Slice.BaseVertex = static_cast<i32>(VtxOffset + Sub.BaseVertex);
             Slice.ExtraVertexBase = ExtraOffset + Sub.BaseVertex;
             Slice.SkinVertexBase = SkinOffset + Sub.BaseVertex;
+            Slice.MorphDeltaBase = MorphOffset + Sub.BaseVertex;
+            Slice.MorphVertexStride = NeedVerts;
+            Slice.MorphTargetCount = CpuMesh->HasMorphTargets() ? CpuMesh->Header.MorphTargetCount : 0u;
             Slice.MaterialIndex = Sub.MaterialSlot;
             Slice.VertexFlags = CpuMesh->Header.VertexFlags;
+            Slice.LodCount = std::clamp(Sub.LodCount, 1u, 4u);
+            for (u32 LodIdx = 0; LodIdx < 4u; ++LodIdx) {
+                const u32 SrcLod = std::min(LodIdx, Slice.LodCount - 1u);
+                Slice.Lods[LodIdx] = GpuLodDrawRange{
+                    .FirstIndex = IdxOffset + Sub.Lods[SrcLod].FirstIndex,
+                    .IndexCount = Sub.Lods[SrcLod].IndexCount,
+                    .ScreenError = Sub.Lods[SrcLod].ScreenError,
+                };
+            }
             if (CpuMesh->HasSkinning()) {
                 Slice.LocalSphereCenter = WholeMeshCenter;
                 Slice.LocalSphereRadius = std::max(WholeMeshRadius, Sub.BoundingSphere[3]);
@@ -1144,7 +1346,9 @@ bool GpuAssetCache::ResolveCookedMesh(
         }
         Slice.MaterialIndex = Impl->ResolveMaterialIndex(Assets, TargetMatPath, WaitIfLoading);
         if (Slice.MaterialIndex < Impl->MaterialCpuTable.size()) {
-            Slice.DoubleSided = (Impl->MaterialCpuTable[Slice.MaterialIndex].MaterialFlags & 2u) != 0u;
+            const u32 MatFlags = Impl->MaterialCpuTable[Slice.MaterialIndex].MaterialFlags;
+            Slice.DoubleSided = (MatFlags & 2u) != 0u;
+            Slice.AlphaBlend = (MatFlags & 4u) != 0u;
         }
     }
 
@@ -1185,6 +1389,9 @@ u32 GpuAssetCache::EvictUnreferenced(const asset::AssetManager& Assets) {
                     if (It->second.SkinCount > 0) {
                         Impl->SkinArena.Free(It->second.SkinOffset, It->second.SkinCount);
                     }
+                    if (It->second.MorphCount > 0) {
+                        Impl->MorphArena.Free(It->second.MorphOffset, It->second.MorphCount);
+                    }
                 } else {
                     Impl->PendingArenaFrees.push_back(
                         DeferredArenaFreeEntry{
@@ -1197,6 +1404,8 @@ u32 GpuAssetCache::EvictUnreferenced(const asset::AssetManager& Assets) {
                             .ExtraCount = It->second.ExtraCount,
                             .SkinOffset = It->second.SkinOffset,
                             .SkinCount = It->second.SkinCount,
+                            .MorphOffset = It->second.MorphOffset,
+                            .MorphCount = It->second.MorphCount,
                         }
                     );
                 }
@@ -1261,6 +1470,10 @@ rhi::BufferHandle GpuAssetCache::GetSkinVertexBuffer() const noexcept {
     return Impl ? Impl->SkinVertexBuffer : rhi::BufferHandle{};
 }
 
+rhi::BufferHandle GpuAssetCache::GetMorphDeltaBuffer() const noexcept {
+    return Impl ? Impl->MorphDeltaBuffer : rhi::BufferHandle{};
+}
+
 rhi::BufferHandle GpuAssetCache::GetMaterialBuffer() const noexcept {
     return Impl ? Impl->MaterialBuffer : rhi::BufferHandle{};
 }
@@ -1271,6 +1484,10 @@ u32 GpuAssetCache::GetExtraVertexBindlessIndex() const noexcept {
 
 u32 GpuAssetCache::GetSkinVertexBindlessIndex() const noexcept {
     return Impl ? Impl->SkinVertexBindlessIndex : rhi::Device::InvalidBindlessIndex;
+}
+
+u32 GpuAssetCache::GetMorphDeltaBindlessIndex() const noexcept {
+    return Impl ? Impl->MorphDeltaBindlessIndex : rhi::Device::InvalidBindlessIndex;
 }
 
 u32 GpuAssetCache::GetMaterialBindlessIndex() const noexcept {
@@ -1311,6 +1528,12 @@ nlohmann::json GpuAssetCache::Inspect() const {
         {"vertex_arena_capacity", Impl->VertexArena.GetCapacity()},
         {"index_arena_used", Impl->IndexArena.GetHighWaterMark()},
         {"index_arena_capacity", Impl->IndexArena.GetCapacity()},
+        {"extra_arena_used", Impl->ExtraArena.GetHighWaterMark()},
+        {"extra_arena_capacity", Impl->ExtraArena.GetCapacity()},
+        {"skin_arena_used", Impl->SkinArena.GetHighWaterMark()},
+        {"skin_arena_capacity", Impl->SkinArena.GetCapacity()},
+        {"morph_arena_used", Impl->MorphArena.GetHighWaterMark()},
+        {"morph_arena_capacity", Impl->MorphArena.GetCapacity()},
         {"last_frame_uploaded_bytes", Impl->LastFrameUploadedBytes},
         {"total_uploaded_bytes", Impl->TotalUploadedBytes},
     };

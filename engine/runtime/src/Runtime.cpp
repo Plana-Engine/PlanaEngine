@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 #include <thread>
 
+#include "HumanoidRuntimeBridge.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -101,6 +102,176 @@ Runtime::Runtime() {
     Anim.BindWorldLifecycle(ActiveWorld);
 }
 
+gameplay::GameModuleContext Runtime::MakeGameContext() noexcept {
+    return gameplay::GameModuleContext{
+        .ActiveWorld = &ActiveWorld,
+        .Physics = &Physics,
+        .InputActions = &InputActions,
+        .Vfs = &Vfs,
+        .TuningRegistry = &TuningRegistry,
+    };
+}
+
+void Runtime::RegisterCoreTuningDomains() {
+    TuningRegistry.Clear();
+
+    {
+        world::TuningDomainEntry EngineEntry{};
+        EngineEntry.Name = "engine";
+        EngineEntry.DisplayName = "Engine & PostFX";
+        EngineEntry.ConfigPath = "config/engine_tuning.json";
+        EngineEntry.DefaultOpenInEditor = true;
+        EngineEntry.InspectFn = [this]() {
+            return Tuning.Inspect();
+        };
+        EngineEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
+            return Tuning.LoadFromJson(Root, OutErr);
+        };
+        EngineEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
+            return Tuning.PatchFromJson(Patch, OutErr);
+        };
+        EngineEntry.LoadFromFileFn =
+            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
+                return Tuning.LoadFromFile(VfsRef, Path, OutErr);
+            };
+        EngineEntry.SaveToFileFn =
+            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
+                return Tuning.SaveToFile(VfsRef, Path, OutErr);
+            };
+        EngineEntry.GetRevisionFn = [this]() {
+            return Tuning.GetRevision();
+        };
+        EngineEntry.ProfileTypeDescriptor = &world::EngineTuningParams::DescribeType();
+        EngineEntry.EditProfileFn =
+            [this](std::string_view /*ProfileName*/, const std::function<bool(void*)>& EditorCb) {
+                world::EngineTuningParams& Params = Tuning.GetEngineParamsMutable();
+                if (EditorCb(&Params)) {
+                    Tuning.BumpRevision();
+                    return true;
+                }
+                return false;
+            };
+        TuningRegistry.RegisterDomain(std::move(EngineEntry));
+    }
+
+    world::RegisterProfiledTuningDomain<physics::VehicleTuningStore, physics::VehicleTuningParams>(
+        TuningRegistry,
+        "vehicle",
+        "Vehicle Physics Tuning",
+        "config/vehicle_tuning.json",
+        Physics.GetVehicleTuning()
+    );
+    world::RegisterProfiledTuningDomain<physics::CharacterTuningStore, physics::CharacterTuningParams>(
+        TuningRegistry,
+        "character",
+        "Character Tuning",
+        "config/character_tuning.json",
+        Physics.GetCharacterTuning()
+    );
+    world::RegisterProfiledTuningDomain<physics::RagdollTuningStore, physics::RagdollTuningParams>(
+        TuningRegistry,
+        "ragdoll",
+        "Ragdoll Tuning",
+        "config/humanoid_ragdoll.ragdoll.json",
+        Physics.GetRagdollTuning()
+    );
+    world::RegisterProfiledTuningDomain<CameraTuningStore, CameraTuningParams>(
+        TuningRegistry,
+        "camera",
+        "Camera Rig Tuning",
+        "config/camera_tuning.json",
+        CameraRig.GetTuning()
+    );
+
+    {
+        world::TuningDomainEntry AnimGraphEntry{};
+        AnimGraphEntry.Name = "animgraph";
+        AnimGraphEntry.DisplayName = "AnimGraph Tuning";
+        AnimGraphEntry.ConfigPath = "config/humanoid_locomotion.animgraph.json";
+        AnimGraphEntry.InspectFn = [this]() {
+            return Anim.GetGraphStore().Inspect();
+        };
+        AnimGraphEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
+            if (!Anim.GetGraphStore().LoadFromJsonString(Root.dump())) {
+                OutErr = "failed loading animgraph JSON";
+                return false;
+            }
+            return true;
+        };
+        AnimGraphEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
+            return Anim.GetGraphStore().PatchFromJson(Patch, OutErr);
+        };
+        AnimGraphEntry.LoadFromFileFn =
+            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
+                if (!Anim.GetGraphStore().LoadFromFile(VfsRef, Path)) {
+                    OutErr = "failed loading animgraph";
+                    return false;
+                }
+                return true;
+            };
+        AnimGraphEntry.GetRevisionFn = [this]() {
+            return Anim.GetGraphStore().GetRevision();
+        };
+        TuningRegistry.RegisterDomain(std::move(AnimGraphEntry));
+    }
+
+    {
+        world::TuningDomainEntry SurfacesEntry{};
+        SurfacesEntry.Name = "surfaces";
+        SurfacesEntry.DisplayName = "Physics Surfaces";
+        SurfacesEntry.ConfigPath = "config/physics_surfaces.json";
+        SurfacesEntry.InspectFn = [this]() {
+            return Physics.GetSurfaces().Inspect();
+        };
+        SurfacesEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
+            return Physics.GetSurfaces().LoadFromJson(Root, OutErr);
+        };
+        SurfacesEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
+            return Physics.GetSurfaces().PatchFromJson(Patch, OutErr);
+        };
+        SurfacesEntry.LoadFromFileFn =
+            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
+                return Physics.GetSurfaces().LoadFromFile(VfsRef, Path, OutErr);
+            };
+        SurfacesEntry.SaveToFileFn =
+            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
+                return Physics.GetSurfaces().SaveToFile(VfsRef, Path, OutErr);
+            };
+        SurfacesEntry.GetRevisionFn = [this]() {
+            return Physics.GetSurfaces().GetRevision();
+        };
+        TuningRegistry.RegisterDomain(std::move(SurfacesEntry));
+    }
+
+    {
+        world::TuningDomainEntry InputEntry{};
+        InputEntry.Name = "input";
+        InputEntry.DisplayName = "Input Bindings";
+        InputEntry.ConfigPath = "config/input_bindings.json";
+        InputEntry.InspectFn = [this]() {
+            return InputActions.Inspect();
+        };
+        InputEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
+            return InputActions.LoadFromJson(Root, OutErr);
+        };
+        InputEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
+            return InputActions.PatchFromJson(Patch, OutErr);
+        };
+        InputEntry.LoadFromFileFn =
+            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
+                return InputActions.LoadFromFile(VfsRef, Path, OutErr);
+            };
+        InputEntry.SaveToFileFn =
+            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
+                return InputActions.SaveToFile(VfsRef, Path, OutErr);
+            };
+        InputEntry.GetRevisionFn = [this]() {
+            return InputActions.GetRevision();
+        };
+        TuningRegistry.RegisterDomain(std::move(InputEntry));
+    }
+}
+
 Runtime::~Runtime() {
     try {
         Shutdown();
@@ -171,41 +342,57 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         return false;
     }
     Anim.ResetState();
+    Anim.GetGraphStore() = anim::AnimGraphStore{};
+    Physics.GetRagdollTuning().ResetDefaults();
     InputActions.ResetDefaults();
     CameraRig.GetTuning().ResetDefaults();
+    RegisterCoreTuningDomains();
 
-    const auto LoadAndWatchOptionalJson = [&](std::string_view LogicalPath, auto&& LoaderFn) {
-        if (!Vfs.Exists(LogicalPath)) {
-            return;
-        }
-        std::string Err;
-        if (!LoaderFn(LogicalPath, Err)) {
-            PLANA_LOG_WARN("Runtime", "Optional config '{}' failed validation: {}", LogicalPath, Err);
-            return;
-        }
-        if (Config.EnableHotReload) {
-            const std::string PhysPath = Vfs.ResolveReadPath(LogicalPath);
-            if (!PhysPath.empty()) {
-                (void)Watcher.WatchFile(LogicalPath, PhysPath);
+    auto LoadRegisteredDomainsFrom = [&](usize StartIdx) {
+        const auto Entries = TuningRegistry.GetEntries();
+        for (usize Idx = StartIdx; Idx < Entries.size(); ++Idx) {
+            const world::TuningDomainEntry& Entry = Entries[Idx];
+            if (Entry.Name == "engine" || Entry.ConfigPath.empty() || !Entry.LoadFromFileFn) {
+                continue;
+            }
+            if (!Vfs.Exists(Entry.ConfigPath)) {
+                continue;
+            }
+            std::string Err;
+            if (!Entry.LoadFromFileFn(Vfs, Entry.ConfigPath, Err)) {
+                PLANA_LOG_WARN("Runtime", "Optional config '{}' failed validation: {}", Entry.ConfigPath, Err);
+                continue;
+            }
+            if (Config.EnableHotReload) {
+                const std::string PhysPath = Vfs.ResolveReadPath(Entry.ConfigPath);
+                if (!PhysPath.empty()) {
+                    (void)Watcher.WatchFile(Entry.ConfigPath, PhysPath);
+                }
             }
         }
     };
 
-    LoadAndWatchOptionalJson("config/input_bindings.json", [&](std::string_view Path, std::string& Err) {
-        return InputActions.LoadFromFile(Vfs, Path, Err);
-    });
-    LoadAndWatchOptionalJson("config/physics_surfaces.json", [&](std::string_view Path, std::string& Err) {
-        return Physics.GetSurfaces().LoadFromFile(Vfs, Path, Err);
-    });
-    LoadAndWatchOptionalJson("config/vehicle_tuning.json", [&](std::string_view Path, std::string& Err) {
-        return Physics.GetVehicleTuning().LoadFromFile(Vfs, Path, Err);
-    });
-    LoadAndWatchOptionalJson("config/character_tuning.json", [&](std::string_view Path, std::string& Err) {
-        return Physics.GetCharacterTuning().LoadFromFile(Vfs, Path, Err);
-    });
-    LoadAndWatchOptionalJson("config/camera_tuning.json", [&](std::string_view Path, std::string& Err) {
-        return CameraRig.GetTuning().LoadFromFile(Vfs, Path, Err);
-    });
+    // Load core engine tuning configs BEFORE GameModule::OnInitialize so game modules can safely
+    // layer custom input contexts, profiles, or overrides without being clobbered.
+    const usize CoreDomainCount = TuningRegistry.GetEntries().size();
+    LoadRegisteredDomainsFrom(0u);
+
+    if (Config.GameModule != nullptr) {
+        Config.GameModule->OnRegisterComponents(ActiveWorld);
+        gameplay::GameModuleContext GameCtx = MakeGameContext();
+        if (!Config.GameModule->OnInitialize(GameCtx)) {
+            PLANA_LOG_ERROR("Runtime", "GameModule '{}' failed OnInitialize", Config.GameModule->GetName());
+            Physics.Shutdown();
+            Assets.Shutdown();
+            Jobs.Shutdown();
+            Vfs.Shutdown();
+            FrameAllocator.reset();
+            return false;
+        }
+    }
+
+    // Load any game-module tuning domains registered during GameModule::OnInitialize.
+    LoadRegisteredDomainsFrom(CoreDomainCount);
 
     const bool WantWindowGraphics = (Config.Mode == RuntimeMode::Window) && (Config.Graphics != GraphicsMode::Disabled);
     const bool WantHeadlessGraphics =
@@ -312,6 +499,12 @@ void Runtime::Shutdown() {
         return;
     }
 
+    if (Config.GameModule != nullptr) {
+        gameplay::GameModuleContext GameCtx = MakeGameContext();
+        Config.GameModule->OnShutdown(GameCtx);
+    }
+    TuningRegistry.Clear();
+
     Assets.Shutdown();
     if (RendererLayer) {
         RendererLayer->Shutdown();
@@ -333,9 +526,13 @@ void Runtime::Shutdown() {
     }
     BoundaryHooks.clear();
     PrevObjectTransforms.clear();
+    PrevEntityBonePalettes.clear();
+    PrevEntityMorphWeights.clear();
     LatchedRigLookDelta = core::Vec2{0.0f, 0.0f};
     LatchedPressedMask = 0;
     LatchedReleasedMask = 0;
+    LatchedKeysPressedMask = {};
+    LatchedKeysReleasedMask = {};
     LatchedScrollDelta = 0.0f;
     SimulationPaused = false;
     InBoundaryHook = false;
@@ -417,12 +614,15 @@ bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& Out
 
     Physics.ResetSimulationState();
     Anim.ResetState();
-    InputActions.SetActiveContext(platform::InputContext::OnFoot);
+    InputActions.SetActiveContext("Default");
     SetSceneMode(render::DemoSceneKind::WorldScene);
     PrevObjectTransforms.clear();
     PrevEntityBonePalettes.clear();
+    PrevEntityMorphWeights.clear();
     LatchedPressedMask = 0;
     LatchedReleasedMask = 0;
+    LatchedKeysPressedMask = {};
+    LatchedKeysReleasedMask = {};
     LatchedScrollDelta = 0.0f;
     LatchedRigLookDelta = core::Vec2{0.0f, 0.0f};
     Stepper.Reset();
@@ -436,6 +636,10 @@ bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& Out
         if (!Physical.empty()) {
             (void)Watcher.WatchFile(WatchedSceneLogicalPath, Physical);
         }
+    }
+    if (Config.GameModule != nullptr) {
+        gameplay::GameModuleContext GameCtx = MakeGameContext();
+        Config.GameModule->OnSceneLoaded(GameCtx);
     }
     return true;
 }
@@ -466,15 +670,18 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     LastLoadedSceneText.clear();
     PrevObjectTransforms.clear();
     PrevEntityBonePalettes.clear();
+    PrevEntityMorphWeights.clear();
     LatchedPressedMask = 0;
     LatchedReleasedMask = 0;
+    LatchedKeysPressedMask = {};
+    LatchedKeysReleasedMask = {};
     LatchedScrollDelta = 0.0f;
     LatchedRigLookDelta = core::Vec2{0.0f, 0.0f};
     Stepper.Reset();
     ActiveWorld.Clear();
     Physics.ResetSimulationState();
     Anim.ResetState();
-    InputActions.SetActiveContext(platform::InputContext::OnFoot);
+    InputActions.SetActiveContext("Default");
     ActiveWorld.SetSceneName(NewSceneName);
     SetSceneMode(render::DemoSceneKind::WorldScene);
 }
@@ -561,45 +768,16 @@ u32 Runtime::PollHotReload() {
                 ++Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO("HotReload", "Live-reloaded cooked asset manifest '{}'", Event.LogicalPath);
             }
-        } else if (Event.LogicalPath == "config/input_bindings.json") {
-            if (InputActions.LoadFromJson(Parsed, Error)) {
+        } else if (
+            const world::TuningDomainEntry* Domain = TuningRegistry.FindByConfigPath(Event.LogicalPath);
+            Domain != nullptr && Domain->LoadFromJsonFn
+        ) {
+            if (Domain->LoadFromJsonFn(Parsed, Error)) {
                 ++Reloaded;
                 ++Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded input bindings '{}'", Event.LogicalPath);
+                PLANA_LOG_INFO("HotReload", "Live-reloaded '{}' tuning '{}'", Domain->Name, Event.LogicalPath);
             } else {
-                PLANA_LOG_WARN("HotReload", "Input bindings reload failed: {}", Error);
-            }
-        } else if (Event.LogicalPath == "config/physics_surfaces.json") {
-            if (Physics.GetSurfaces().LoadFromJson(Parsed, Error)) {
-                ++Reloaded;
-                ++Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded physics surfaces '{}'", Event.LogicalPath);
-            } else {
-                PLANA_LOG_WARN("HotReload", "Physics surfaces reload failed: {}", Error);
-            }
-        } else if (Event.LogicalPath == "config/vehicle_tuning.json") {
-            if (Physics.GetVehicleTuning().LoadFromJson(Parsed, Error)) {
-                ++Reloaded;
-                ++Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded vehicle tuning '{}'", Event.LogicalPath);
-            } else {
-                PLANA_LOG_WARN("HotReload", "Vehicle tuning reload failed: {}", Error);
-            }
-        } else if (Event.LogicalPath == "config/character_tuning.json") {
-            if (Physics.GetCharacterTuning().LoadFromJson(Parsed, Error)) {
-                ++Reloaded;
-                ++Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded character tuning '{}'", Event.LogicalPath);
-            } else {
-                PLANA_LOG_WARN("HotReload", "Character tuning reload failed: {}", Error);
-            }
-        } else if (Event.LogicalPath == "config/camera_tuning.json") {
-            if (CameraRig.GetTuning().LoadFromJson(Parsed, Error)) {
-                ++Reloaded;
-                ++Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded camera tuning '{}'", Event.LogicalPath);
-            } else {
-                PLANA_LOG_WARN("HotReload", "Camera tuning reload failed: {}", Error);
+                PLANA_LOG_WARN("HotReload", "Tuning '{}' reload failed: {}", Domain->Name, Error);
             }
         }
     }
@@ -773,6 +951,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
                     Obj.UvScale = Mesh.UvScale;
                     Obj.CastShadows = Mesh.CastShadows;
                     Obj.WaitForAssetLoad = WaitForAssets;
+                    Obj.LodBias = EngineParams.MeshLodBias;
+                    Obj.ForcedLodLevel = EngineParams.ForceMeshLod;
                     Obj.ShadingOverride = ToRenderShadingOverride(Mesh.ShadingOverride);
                     PopulatePrevTransform(Obj, SubNodeIdx++);
                     Scene.Objects.push_back(std::move(Obj));
@@ -791,75 +971,286 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
             Obj.UvScale = Mesh.UvScale;
             Obj.CastShadows = Mesh.CastShadows;
             Obj.WaitForAssetLoad = WaitForAssets;
+            Obj.LodBias = EngineParams.MeshLodBias;
+            Obj.ForcedLodLevel = EngineParams.ForceMeshLod;
             Obj.ShadingOverride = ToRenderShadingOverride(Mesh.ShadingOverride);
             PopulatePrevTransform(Obj, 0u);
             Scene.Objects.push_back(std::move(Obj));
         }
     );
 
+    struct SharedBonePaletteSlice {
+        bool HasPalette = false;
+        u32 Offset = 0;
+        u32 PrevOffset = 0;
+        u32 Count = 0;
+    };
+    std::unordered_map<u64, SharedBonePaletteSlice> SharedPalettesByOwner;
     std::unordered_map<u64, std::vector<core::Mat4>> NextEntityBonePalettes;
+    std::unordered_map<u64, std::vector<anim::ActiveMorphWeightEntry>> NextEntityMorphWeights;
+
+    const auto AcquireSharedPalette = [&](world::EntityId OwnerEnt) -> SharedBonePaletteSlice {
+        const u64 OwnerKey = OwnerEnt.Pack64();
+        if (const auto Found = SharedPalettesByOwner.find(OwnerKey); Found != SharedPalettesByOwner.end()) {
+            return Found->second;
+        }
+        SharedBonePaletteSlice Slice{};
+        const auto Palette = Anim.FindSkinningPalette(OwnerEnt);
+        if (!Palette.empty()) {
+            Slice.HasPalette = true;
+            Slice.Offset = static_cast<u32>(Scene.BoneMatrices.size());
+            Slice.Count = static_cast<u32>(Palette.size());
+            Scene.BoneMatrices.insert(Scene.BoneMatrices.end(), Palette.begin(), Palette.end());
+
+            Slice.PrevOffset = static_cast<u32>(Scene.PrevBoneMatrices.size());
+            const auto PrevIt = PrevEntityBonePalettes.find(OwnerKey);
+            if (PrevIt != PrevEntityBonePalettes.end() && PrevIt->second.size() == Palette.size()) {
+                Scene.PrevBoneMatrices
+                    .insert(Scene.PrevBoneMatrices.end(), PrevIt->second.begin(), PrevIt->second.end());
+            } else {
+                Scene.PrevBoneMatrices.insert(Scene.PrevBoneMatrices.end(), Palette.begin(), Palette.end());
+            }
+            if (AgeDebugPrimitives) {
+                NextEntityBonePalettes.emplace(OwnerKey, std::vector<core::Mat4>(Palette.begin(), Palette.end()));
+            }
+        }
+        SharedPalettesByOwner.emplace(OwnerKey, Slice);
+        return Slice;
+    };
+
     ActiveWorld.EachDeterministic<world::TransformComponent, anim::SkeletalMeshComponent>(
         [&](world::EntityId Entity,
             const world::TransformComponent& Trans,
             const anim::SkeletalMeshComponent& SkelMesh) {
-            if (!SkelMesh.Visible || SkelMesh.MeshAssetPath.empty()) {
+            if (!SkelMesh.Visible) {
+                return;
+            }
+            const auto* Modular = ActiveWorld.TryGet<anim::ModularCharacterComponent>(Entity);
+            const bool HasModularSlots =
+                (Modular != nullptr && Modular->Enabled &&
+                 (!Modular->HeadMeshPath.empty() || !Modular->HairMeshPath.empty() || !Modular->TopMeshPath.empty() ||
+                  !Modular->BottomMeshPath.empty() || !Modular->ShoesMeshPath.empty() ||
+                  !Modular->AccessoryMeshPath.empty()));
+            if (SkelMesh.MeshAssetPath.empty() && !HasModularSlots) {
                 return;
             }
             Scene.UsePbrPipeline = true;
 
-            render::RenderObject Obj{};
-            Obj.EntityId = Entity.Pack64();
-            Obj.CookedMeshPath = SkelMesh.MeshAssetPath;
-            Obj.MaterialOverridePath = SkelMesh.MaterialOverridePath;
-            Obj.WorldPosition = Trans.Position;
-            Obj.Rotation = Trans.Rotation;
-            Obj.Scale = Trans.Scale;
-            Obj.TintColor = SkelMesh.TintColor;
-            Obj.UvScale = SkelMesh.UvScale;
-            Obj.CastShadows = SkelMesh.CastShadows;
-            Obj.WaitForAssetLoad = WaitForAssets;
-
-            const auto Palette = Anim.FindSkinningPalette(Entity);
-            if (!Palette.empty()) {
-                Obj.HasSkinning = true;
-                Obj.BonePaletteOffset = static_cast<u32>(Scene.BoneMatrices.size());
-                Obj.BoneCount = static_cast<u32>(Palette.size());
-                Scene.BoneMatrices.insert(Scene.BoneMatrices.end(), Palette.begin(), Palette.end());
-
-                Obj.PrevBonePaletteOffset = static_cast<u32>(Scene.PrevBoneMatrices.size());
-                const auto PrevIt = PrevEntityBonePalettes.find(Obj.EntityId);
-                if (PrevIt != PrevEntityBonePalettes.end() && PrevIt->second.size() == Palette.size()) {
-                    Scene.PrevBoneMatrices
-                        .insert(Scene.PrevBoneMatrices.end(), PrevIt->second.begin(), PrevIt->second.end());
-                } else {
-                    Scene.PrevBoneMatrices.insert(Scene.PrevBoneMatrices.end(), Palette.begin(), Palette.end());
-                }
-                if (AgeDebugPrimitives) {
-                    NextEntityBonePalettes.emplace(
-                        Obj.EntityId,
-                        std::vector<core::Mat4>(Palette.begin(), Palette.end())
-                    );
+            world::EntityId PoseOwner = Entity;
+            const world::TransformComponent* EffectiveTrans = &Trans;
+            std::string_view OwnerSkeletonPath = SkelMesh.SkeletonAssetPath;
+            if (SkelMesh.MasterPoseEntityUuid.IsValid()) {
+                const world::EntityId MasterEnt = ActiveWorld.FindEntityByUuid(SkelMesh.MasterPoseEntityUuid);
+                if (ActiveWorld.IsAlive(MasterEnt) && MasterEnt != Entity) {
+                    const auto* MasterSkelMesh = ActiveWorld.TryGet<anim::SkeletalMeshComponent>(MasterEnt);
+                    const std::string_view MasterSkelPath = (MasterSkelMesh != nullptr)
+                        ? std::string_view(MasterSkelMesh->SkeletonAssetPath)
+                        : std::string_view{};
+                    bool CompatibleMaster = true;
+                    if (!SkelMesh.SkeletonAssetPath.empty() && !MasterSkelPath.empty()) {
+                        CompatibleMaster = Assets.ResolveCookedPath(SkelMesh.SkeletonAssetPath) ==
+                            Assets.ResolveCookedPath(MasterSkelPath);
+                    } else if (!SkelMesh.MeshAssetPath.empty() && !MasterSkelPath.empty()) {
+                        CompatibleMaster =
+                            IsPartMeshCompatibleWithSkeleton(Assets, SkelMesh.MeshAssetPath, MasterSkelPath);
+                    }
+                    if (CompatibleMaster) {
+                        PoseOwner = MasterEnt;
+                        OwnerSkeletonPath = MasterSkelPath;
+                        if (const auto* MasterTrans = ActiveWorld.TryGet<world::TransformComponent>(MasterEnt)) {
+                            EffectiveTrans = MasterTrans;
+                        }
+                    } else {
+                        const auto* NameComp = ActiveWorld.TryGet<world::NameComponent>(Entity);
+                        PLANA_LOG_WARN(
+                            "Runtime",
+                            "Rejected MasterPose palette sharing for entity '{}' due to incompatible skeleton",
+                            (NameComp != nullptr) ? NameComp->Name : std::string{}
+                        );
+                        if (SkelMesh.SkeletonAssetPath.empty()) {
+                            return;
+                        }
+                    }
                 }
             }
 
-            PopulatePrevTransform(Obj, 0u);
-            Scene.Objects.push_back(std::move(Obj));
+            const SharedBonePaletteSlice SharedPalette = AcquireSharedPalette(PoseOwner);
+            const auto CurrMorphs = Anim.FindActiveMorphWeights(PoseOwner);
+            const u64 PoseKey = PoseOwner.Pack64();
+            const auto PrevMorphIt = PrevEntityMorphWeights.find(PoseKey);
+            const bool HasPrevMorphHistory = (PrevMorphIt != PrevEntityMorphWeights.end());
+            const std::span<const anim::ActiveMorphWeightEntry> PrevMorphs = HasPrevMorphHistory
+                ? std::span<const anim::ActiveMorphWeightEntry>(PrevMorphIt->second)
+                : std::span<const anim::ActiveMorphWeightEntry>{};
+            if (!NextEntityMorphWeights.contains(PoseKey)) {
+                NextEntityMorphWeights.emplace(
+                    PoseKey,
+                    std::vector<anim::ActiveMorphWeightEntry>(CurrMorphs.begin(), CurrMorphs.end())
+                );
+            }
+
+            f32 RagdollBoundsOverride = 0.0f;
+            if (const auto* Rag = ActiveWorld.TryGet<physics::RagdollComponent>(PoseOwner);
+                Rag != nullptr && (Rag->IsPhysicsActive() || Rag->IsRecovering())) {
+                RagdollBoundsOverride =
+                    Rag->IsPhysicsActive() ? Rag->CurrentBoundsRadiusM : std::max(1.85f, Rag->CurrentBoundsRadiusM);
+            }
+
+            u32 PartSubIdx = 0u;
+            const auto EmitSkinnedPart = [&](std::string_view MeshPath, bool CheckModularCompat) {
+                if (MeshPath.empty()) {
+                    return;
+                }
+                if (CheckModularCompat && !OwnerSkeletonPath.empty() &&
+                    !IsPartMeshCompatibleWithSkeleton(Assets, MeshPath, OwnerSkeletonPath)) {
+                    const auto* NameComp = ActiveWorld.TryGet<world::NameComponent>(Entity);
+                    PLANA_LOG_WARN(
+                        "Runtime",
+                        "Rejected modular part mesh '{}' on entity '{}': skeleton incompatible with '{}'",
+                        MeshPath,
+                        (NameComp != nullptr) ? NameComp->Name : std::string{},
+                        OwnerSkeletonPath
+                    );
+                    return;
+                }
+                render::RenderObject Obj{};
+                Obj.EntityId = Entity.Pack64();
+                Obj.CookedMeshPath = std::string(MeshPath);
+                Obj.MaterialOverridePath = SkelMesh.MaterialOverridePath;
+                Obj.WorldPosition = EffectiveTrans->Position;
+                Obj.Rotation = EffectiveTrans->Rotation;
+                Obj.Scale = EffectiveTrans->Scale;
+                Obj.TintColor = SkelMesh.TintColor;
+                Obj.UvScale = SkelMesh.UvScale;
+                Obj.CastShadows = SkelMesh.CastShadows;
+                Obj.WaitForAssetLoad = WaitForAssets;
+                Obj.BoundsRadiusOverride = RagdollBoundsOverride;
+                Obj.LodBias = EngineParams.MeshLodBias;
+                Obj.ForcedLodLevel = EngineParams.ForceMeshLod;
+
+                if (SharedPalette.HasPalette) {
+                    Obj.HasSkinning = true;
+                    Obj.BonePaletteOffset = SharedPalette.Offset;
+                    Obj.PrevBonePaletteOffset = SharedPalette.PrevOffset;
+                    Obj.BoneCount = SharedPalette.Count;
+                }
+
+                if (!CurrMorphs.empty() || !PrevMorphs.empty()) {
+                    const auto MorphEntriesMatch = [](const anim::ActiveMorphWeightEntry& Lhs,
+                                                      const anim::ActiveMorphWeightEntry& Rhs) {
+                        if (!Lhs.MorphTargetName.empty() || !Rhs.MorphTargetName.empty()) {
+                            return Lhs.MorphTargetName == Rhs.MorphTargetName;
+                        }
+                        return Lhs.MorphTargetIndex == Rhs.MorphTargetIndex;
+                    };
+                    const auto StartOff = static_cast<u32>(Scene.MorphChannels.size());
+                    for (const anim::ActiveMorphWeightEntry& Cm : CurrMorphs) {
+                        if (!Cm.MeshLogicalPath.empty() && Cm.MeshLogicalPath != MeshPath) {
+                            continue;
+                        }
+                        f32 PrevVal = HasPrevMorphHistory ? 0.0f : Cm.Weight;
+                        if (HasPrevMorphHistory) {
+                            for (const anim::ActiveMorphWeightEntry& Pm : PrevMorphs) {
+                                if ((Pm.MeshLogicalPath.empty() || Pm.MeshLogicalPath == MeshPath) &&
+                                    MorphEntriesMatch(Cm, Pm)) {
+                                    PrevVal = Pm.Weight;
+                                    break;
+                                }
+                            }
+                        }
+                        Scene.MorphChannels.push_back(
+                            render::RenderMorphWeight{
+                                .TargetName = Cm.MorphTargetName,
+                                .TargetIndex = Cm.MorphTargetIndex,
+                                .Weight = Cm.Weight,
+                                .PrevWeight = PrevVal,
+                            }
+                        );
+                    }
+                    if (HasPrevMorphHistory) {
+                        for (const anim::ActiveMorphWeightEntry& Pm : PrevMorphs) {
+                            if (std::abs(Pm.Weight) <= 1e-4f ||
+                                (!Pm.MeshLogicalPath.empty() && Pm.MeshLogicalPath != MeshPath)) {
+                                continue;
+                            }
+                            bool StillActive = false;
+                            for (const anim::ActiveMorphWeightEntry& Cm : CurrMorphs) {
+                                if ((Cm.MeshLogicalPath.empty() || Cm.MeshLogicalPath == MeshPath) &&
+                                    MorphEntriesMatch(Cm, Pm)) {
+                                    StillActive = true;
+                                    break;
+                                }
+                            }
+                            if (!StillActive) {
+                                Scene.MorphChannels.push_back(
+                                    render::RenderMorphWeight{
+                                        .TargetName = Pm.MorphTargetName,
+                                        .TargetIndex = Pm.MorphTargetIndex,
+                                        .Weight = 0.0f,
+                                        .PrevWeight = Pm.Weight,
+                                    }
+                                );
+                            }
+                        }
+                    }
+                    Obj.MorphChannelOffset = StartOff;
+                    Obj.MorphChannelCount = static_cast<u32>(Scene.MorphChannels.size()) - StartOff;
+                }
+
+                PopulatePrevTransform(Obj, PartSubIdx++);
+                Scene.Objects.push_back(std::move(Obj));
+            };
+
+            if (!SkelMesh.MeshAssetPath.empty()) {
+                const asset::CookedModelEntry* Prefab = Assets.FindModelPrefab(SkelMesh.MeshAssetPath);
+                if (Prefab != nullptr && !Prefab->Nodes.empty()) {
+                    std::vector<std::string_view> EmittedPaths;
+                    EmittedPaths.reserve(Prefab->Nodes.size());
+                    for (const asset::CookedModelNodeDesc& Node : Prefab->Nodes) {
+                        if (Node.MeshLogicalPath.empty()) {
+                            continue;
+                        }
+                        if (std::ranges::find(EmittedPaths, std::string_view(Node.MeshLogicalPath)) !=
+                            EmittedPaths.end()) {
+                            continue;
+                        }
+                        EmittedPaths.push_back(Node.MeshLogicalPath);
+                        EmitSkinnedPart(Node.MeshLogicalPath, false);
+                    }
+                } else {
+                    EmitSkinnedPart(SkelMesh.MeshAssetPath, false);
+                }
+            }
+
+            if (HasModularSlots) {
+                EmitSkinnedPart(Modular->HeadMeshPath, true);
+                EmitSkinnedPart(Modular->HairMeshPath, true);
+                EmitSkinnedPart(Modular->TopMeshPath, true);
+                EmitSkinnedPart(Modular->BottomMeshPath, true);
+                EmitSkinnedPart(Modular->ShoesMeshPath, true);
+                EmitSkinnedPart(Modular->AccessoryMeshPath, true);
+            }
         }
     );
 
     if (AgeDebugPrimitives) {
         PrevObjectTransforms = std::move(NextObjectTransforms);
         PrevEntityBonePalettes = std::move(NextEntityBonePalettes);
+        PrevEntityMorphWeights = std::move(NextEntityMorphWeights);
     }
 
     if (EngineParams.DrawPhysicsColliders || EngineParams.DrawPhysicsContacts || EngineParams.DrawPhysicsVelocities ||
-        EngineParams.DrawVehicleTelemetry) {
+        EngineParams.DrawPhysicsConstraints) {
         physics::PhysicsDebugDrawSettings PhysDbg{};
         PhysDbg.DrawColliders = EngineParams.DrawPhysicsColliders;
         PhysDbg.DrawContacts = EngineParams.DrawPhysicsContacts;
         PhysDbg.DrawVelocities = EngineParams.DrawPhysicsVelocities;
-        PhysDbg.DrawVehicleTelemetry = EngineParams.DrawVehicleTelemetry;
+        PhysDbg.DrawConstraints = EngineParams.DrawPhysicsConstraints;
         Physics.EmitDebugDraw(ActiveWorld, ActiveWorld.GetDebugDraw(), Scene.Camera.WorldOrigin, PhysDbg);
+    }
+
+    if (EngineParams.DrawHumanoidSkeleton) {
+        EmitHumanoidSkeletonDebugDraw(ActiveWorld, Anim, Assets);
     }
 
     if (EngineParams.DrawWorldOriginAxes && !Scene.Objects.empty()) {
@@ -998,12 +1389,18 @@ bool Runtime::StepFrame() {
         Context.Input.ClearControls();
         LatchedPressedMask = 0;
         LatchedReleasedMask = 0;
+        LatchedKeysPressedMask = {};
+        LatchedKeysReleasedMask = {};
         LatchedScrollDelta = 0.0f;
         LatchedRigLookDelta = core::Vec2{0.0f, 0.0f};
     }
 
     LatchedPressedMask |= Context.Input.PressedMask;
     LatchedReleasedMask |= Context.Input.ReleasedMask;
+    for (usize Word = 0; Word < platform::KeyBitWordCount; ++Word) {
+        LatchedKeysPressedMask[Word] |= Context.Input.KeysPressedMask[Word];
+        LatchedKeysReleasedMask[Word] |= Context.Input.KeysReleasedMask[Word];
+    }
     LatchedScrollDelta += Context.Input.ScrollDelta;
     if (FreeCameraEnabled && !SimulationInputSuppressed &&
         (Config.Mode == RuntimeMode::Headless || Context.Input.IsDown(platform::InputButton::SecondaryAction))) {
@@ -1043,15 +1440,21 @@ bool Runtime::StepFrame() {
         if (TickOffset == 0) {
             Context.Input.PressedMask = LatchedPressedMask;
             Context.Input.ReleasedMask = LatchedReleasedMask;
+            Context.Input.KeysPressedMask = LatchedKeysPressedMask;
+            Context.Input.KeysReleasedMask = LatchedKeysReleasedMask;
             Context.Input.ScrollDelta = LatchedScrollDelta;
             TickRigLookDelta = LatchedRigLookDelta;
             LatchedPressedMask = 0;
             LatchedReleasedMask = 0;
+            LatchedKeysPressedMask = {};
+            LatchedKeysReleasedMask = {};
             LatchedScrollDelta = 0.0f;
             LatchedRigLookDelta = core::Vec2{0.0f, 0.0f};
         } else {
             Context.Input.PressedMask = 0;
             Context.Input.ReleasedMask = 0;
+            Context.Input.KeysPressedMask = {};
+            Context.Input.KeysReleasedMask = {};
             Context.Input.ScrollDelta = 0.0f;
         }
 
@@ -1070,54 +1473,59 @@ bool Runtime::StepFrame() {
             Context.Input.LookDelta = core::Vec2{0.0f, 0.0f};
         }
 
-        // Sync InputActionMap context (OnFoot <-> Vehicle) with player avatar state before routing.
-        bool HasPlayerAvatar = false;
-        bool PlayerInVehicle = false;
-        ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
-            [&](world::EntityId /*Ent*/, const physics::CharacterControllerComponent& Char) {
-                if (Char.Enabled && Char.PlayerControlled && !HasPlayerAvatar) {
-                    HasPlayerAvatar = true;
-                    PlayerInVehicle = Char.IsInVehicle();
-                }
-            }
-        );
-        if (HasPlayerAvatar && InputActions.GetActiveContext() != platform::InputContext::Ui &&
-            InputActions.GetActiveContext() != platform::InputContext::FreeCam) {
-            InputActions.SetActiveContext(
-                PlayerInVehicle ? platform::InputContext::Vehicle : platform::InputContext::OnFoot
-            );
-        }
-
         platform::InputFrame ActionInput = Context.Input;
         ActionInput.LookDelta = TickRigLookDelta;
         const platform::ResolvedInputActions Resolved = InputActions.Evaluate(ActionInput);
 
+        gameplay::GameModuleContext GameCtx = MakeGameContext();
+        gameplay::GameStepInfo GameStep{};
+        GameStep.FrameIndex = Context.FrameIndex;
+        GameStep.SimTick = Context.SimTick;
+        GameStep.FixedDeltaSeconds = Config.FixedTimestepSeconds;
+        GameStep.EffectiveSimDeltaSeconds = EffectiveSimDt;
+        GameStep.SimulationPaused = SimulationPaused;
+        GameStep.FreeCameraEnabled = FreeCameraEnabled;
+        GameStep.SimulationInputSuppressed = SimulationInputSuppressed;
+        GameStep.RawInput = ActionInput;
+        GameStep.ResolvedInput = &Resolved;
+
         if (Config.DemoScene == render::DemoSceneKind::WorldScene) {
-            ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
-                [&](world::EntityId /*Ent*/, physics::CharacterControllerComponent& Char) {
-                    if (!Char.Enabled || !Char.PlayerControlled) {
-                        return;
+            const bool ModuleHandlesCharInput =
+                (Config.GameModule != nullptr && Config.GameModule->HandlesCharacterInput());
+            if (!ModuleHandlesCharInput) {
+                ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
+                    [&](world::EntityId /*Ent*/, physics::CharacterControllerComponent& Char) {
+                        if (!Char.Enabled || !Char.PlayerControlled) {
+                            return;
+                        }
+                        Char.MoveInput = Resolved.MoveVector;
+                        Char.SprintHeld = Resolved.SprintHeld;
+                        Char.CrouchHeld = Resolved.CrouchHeld;
+                        Char.JumpHeld = Resolved.JumpHeld;
+                        if (Resolved.JumpPressed) {
+                            Char.JumpRequested = true;
+                        }
+                        if (Resolved.InteractPressed) {
+                            Char.InteractRequested = true;
+                        }
                     }
-                    Char.MoveInput = Resolved.MoveVector;
-                    Char.SprintHeld = Resolved.SprintHeld;
-                    Char.CrouchHeld = Resolved.CrouchHeld;
-                    Char.JumpHeld = Resolved.JumpHeld;
-                    if (Resolved.JumpPressed) {
-                        Char.JumpRequested = true;
-                    }
-                    if (Resolved.InteractPressed) {
-                        Char.InteractRequested = true;
-                    }
-                    Char.VehicleThrottleInput = Resolved.Throttle;
-                    Char.VehicleBrakeInput = Resolved.Brake;
-                    Char.VehicleSteerInput = Resolved.Steer;
-                    Char.VehicleHandbrakeInput = Resolved.HandbrakeHeld;
-                    Char.VehicleHornInput = Resolved.HornHeld;
-                }
-            );
+                );
+            }
+
+            if (Config.GameModule != nullptr) {
+                Config.GameModule->OnStage(gameplay::GameStage::Input, GameCtx, GameStep);
+            }
         }
 
         if (Config.DemoScene == render::DemoSceneKind::WorldScene) {
+            HandOffRootMotionToPhysics(ActiveWorld, Anim);
+
+            if (Config.GameModule != nullptr) {
+                Config.GameModule->OnStage(gameplay::GameStage::PrePhysics, GameCtx, GameStep);
+            }
+
+            EvaluateHighImpactRagdollTriggers(ActiveWorld, Physics, Anim);
+
             Physics.SyncFromWorld(ActiveWorld, EffectiveSimDt);
         }
         InvokeStage(FrameStage::PrePhysics, Context);
@@ -1138,25 +1546,27 @@ bool Runtime::StepFrame() {
         CurrentStageMs[static_cast<usize>(FrameStage::TransformSync)] += StageTimer.LapSeconds() * 1000.0;
 
         if (Config.DemoScene == render::DemoSceneKind::WorldScene) {
-            ActiveWorld.EachDeterministic<physics::CharacterControllerComponent, anim::AnimatorComponent>(
-                [&](world::EntityId /*Ent*/,
-                    const physics::CharacterControllerComponent& Char,
-                    anim::AnimatorComponent& Animator) {
-                    if (!Char.Enabled) {
-                        return;
-                    }
-                    Animator.LocomotionSpeedMps = Char.HorizontalSpeedMps;
-                    if (Char.IsInVehicle()) {
-                        Animator.LocomotionState = anim::LocomotionAnimState::SitDriving;
-                    } else if (!Char.IsGrounded) {
-                        Animator.LocomotionState = anim::LocomotionAnimState::Jumping;
-                    } else {
-                        Animator.LocomotionState = anim::LocomotionAnimState::Grounded;
-                    }
-                }
+            const auto StepDtF = static_cast<f32>(EffectiveSimDt);
+
+            if (Config.GameModule != nullptr) {
+                Config.GameModule->OnStage(gameplay::GameStage::PostPhysics, GameCtx, GameStep);
+            }
+
+            SyncPostPhysicsHumanoidState(
+                ActiveWorld,
+                Physics,
+                Anim,
+                Assets,
+                StepDtF,
+                UseDeterministicDt,
+                Tuning.GetEngineParams().DrawHumanoidSkeleton
             );
 
-            (void)CameraRig.Step(ActiveWorld, Physics, Resolved.LookDelta, static_cast<f32>(EffectiveSimDt));
+            if (Config.GameModule != nullptr) {
+                Config.GameModule->OnStage(gameplay::GameStage::PreAnim, GameCtx, GameStep);
+            }
+
+            (void)CameraRig.Step(ActiveWorld, Physics, Resolved.LookDelta, StepDtF);
             ActiveWorld.SyncTransforms();
         }
         InvokeStage(FrameStage::PostPhysics, Context);
@@ -1164,6 +1574,30 @@ bool Runtime::StepFrame() {
         CurrentStageMs[static_cast<usize>(FrameStage::PostPhysics)] += StageTimer.LapSeconds() * 1000.0;
 
         if (Config.DemoScene == render::DemoSceneKind::WorldScene) {
+            core::WorldPos64 ViewerPos{0.0, 0.0, 0.0};
+            bool FoundViewer = false;
+            ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
+                [&](world::EntityId /*CamEnt*/,
+                    const world::TransformComponent& CamTrans,
+                    const world::CameraComponent& CamComp) {
+                    if (!FoundViewer || CamComp.Primary) {
+                        ViewerPos = CamTrans.Position;
+                        if (CamComp.Primary) {
+                            FoundViewer = true;
+                        }
+                    }
+                }
+            );
+            Anim.SetViewerWorldPosition(ViewerPos);
+            const world::EngineTuningParams& EngParams = Tuning.GetEngineParams();
+            Anim.SetLodThrottleConfig(
+                anim::AnimLodThrottleConfig{
+                    .Enabled = EngParams.EnableAnimLodThrottling,
+                    .HalfRateDistanceM = std::max(1.0f, EngParams.AnimLodHalfRateDistanceM),
+                    .QuarterRateDistanceM =
+                        std::max(EngParams.AnimLodHalfRateDistanceM + 1.0f, EngParams.AnimLodQuarterRateDistanceM),
+                }
+            );
             Anim.Step(ActiveWorld, Assets, Jobs, static_cast<f32>(EffectiveSimDt), UseDeterministicDt);
         }
         InvokeStage(FrameStage::Anim, Context);
@@ -1421,6 +1855,9 @@ void Runtime::InvokeStage(FrameStage Stage, const FrameContext& Context) {
         if (Entry.Callback) {
             Entry.Callback(Context, Jobs, *FrameAllocator);
         }
+    }
+    if (Stage < FrameStage::RenderSync) {
+        ActiveWorld.FlushCommands();
     }
     InRenderSync = WasInRenderSync;
 }

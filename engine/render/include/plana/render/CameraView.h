@@ -85,6 +85,13 @@ struct CameraData {
     }
 };
 
+struct RenderMorphWeight {
+    std::string TargetName;
+    i32 TargetIndex = -1;
+    f32 Weight = 0.0f;
+    f32 PrevWeight = 0.0f;
+};
+
 struct RenderObject {
     u64 EntityId = 0;
     RenderMeshKind MeshKind = RenderMeshKind::DemoCube;
@@ -107,6 +114,11 @@ struct RenderObject {
     u32 BonePaletteOffset = 0;
     u32 PrevBonePaletteOffset = 0;
     u32 BoneCount = 0;
+    u32 MorphChannelOffset = 0;
+    u32 MorphChannelCount = 0;
+    f32 BoundsRadiusOverride = 0.0f;
+    f32 LodBias = 1.0f;
+    i32 ForcedLodLevel = -1;
     core::Mat4 LocalMatrix{1.0f};
     RenderShadingOverride ShadingOverride = RenderShadingOverride::FromMaterial;
 
@@ -167,6 +179,7 @@ struct RenderScene {
     std::vector<RenderObject> Objects;
     std::vector<core::Mat4> BoneMatrices;
     std::vector<core::Mat4> PrevBoneMatrices;
+    std::vector<RenderMorphWeight> MorphChannels;
     std::vector<DebugLineSegment> DebugLines;
 };
 

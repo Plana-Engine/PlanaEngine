@@ -1,10 +1,13 @@
 #pragma once
 
 #include <array>
+#include <concepts>
 #include <functional>
 #include <memory>
 #include <span>
 #include <string>
+#include <type_traits>
+#include <typeindex>
 #include <utility>
 #include <vector>
 
@@ -14,10 +17,24 @@
 
 namespace plana::world {
 
+// Compile-time contract enforced on every ECS component registered in World:
+// - Must be a non-const/volatile value struct/class (never a pointer or reference)
+// - Must be default-constructible, copyable, and movable so transactional rollback, cloning, and
+//   hot-reload default restoration are guaranteed at compile time
+// - Must expose `static const core::TypeDescriptor& DescribeType()`
+template <typename ComponentType>
+concept ReflectableComponent = std::is_class_v<ComponentType> && !std::is_const_v<ComponentType> &&
+    !std::is_volatile_v<ComponentType> && std::default_initializable<ComponentType> &&
+    std::copy_constructible<ComponentType> && std::is_copy_assignable_v<ComponentType> &&
+    std::move_constructible<ComponentType> && std::is_move_assignable_v<ComponentType> && requires {
+        { ComponentType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
+    };
+
 class IComponentPool {
 public:
     virtual ~IComponentPool() = default;
 
+    [[nodiscard]] virtual std::type_index GetTypeIndex() const noexcept = 0;
     [[nodiscard]] virtual const core::TypeDescriptor& GetTypeDescriptor() const noexcept = 0;
     [[nodiscard]] virtual usize Size() const noexcept = 0;
     [[nodiscard]] virtual bool Contains(EntityId Entity) const noexcept = 0;
@@ -29,19 +46,33 @@ public:
     [[nodiscard]] virtual bool ValidatePatchJson(
         EntityId Entity,
         const nlohmann::json& Json,
-        std::string& OutError
+        std::string& OutError,
+        core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) const = 0;
-    virtual bool PatchOrEmplaceJson(EntityId Entity, const nlohmann::json& Json, std::string& OutError) = 0;
-    virtual bool SerializeEntityJson(EntityId Entity, nlohmann::json& OutJson) const = 0;
+    virtual bool PatchOrEmplaceJson(
+        EntityId Entity,
+        const nlohmann::json& Json,
+        std::string& OutError,
+        core::FieldFlags RequiredFlag = core::FieldFlags::None
+    ) = 0;
+    virtual bool SerializeEntityJson(
+        EntityId Entity,
+        nlohmann::json& OutJson,
+        core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
+    ) const = 0;
     [[nodiscard]] virtual nlohmann::json SerializeDefaultJson() const = 0;
     [[nodiscard]] virtual std::unique_ptr<IComponentPool> CloneEmpty() const = 0;
     virtual bool Remove(EntityId Entity) = 0;
     virtual void Clear() = 0;
+
+    virtual void LockIteration() noexcept = 0;
+    virtual void UnlockIteration() noexcept = 0;
+    [[nodiscard]] virtual bool IsIterationLocked() const noexcept = 0;
 };
 
 // Cache-friendly paged sparse-set component storage keeping active components tightly packed in a
 // contiguous vector while providing O(1) lookup, insertion, and swap-and-pop removal.
-template <typename ComponentType>
+template <ReflectableComponent ComponentType>
 class ComponentPool final : public IComponentPool {
 public:
     static constexpr usize PageSize = 1024;
@@ -51,6 +82,10 @@ public:
 
     explicit ComponentPool(core::TypeDescriptor InDescriptor)
         : Descriptor(std::move(InDescriptor)) {}
+
+    [[nodiscard]] std::type_index GetTypeIndex() const noexcept override {
+        return std::type_index(typeid(ComponentType));
+    }
 
     [[nodiscard]] const core::TypeDescriptor& GetTypeDescriptor() const noexcept override {
         return Descriptor;
@@ -118,6 +153,12 @@ public:
             return *Existing;
         }
 
+        PLANA_ASSERT(
+            ActiveIterationLocks == 0,
+            "Cannot emplace a new component into a ComponentPool while iterating it in "
+            "World::EachDeterministic; defer structural additions outside the loop"
+        );
+
         const auto NewDenseIdx = static_cast<u32>(DenseData.size());
         SetDenseIndex(Entity.Index, NewDenseIdx);
         DenseEntities.push_back(Entity);
@@ -140,16 +181,22 @@ public:
     [[nodiscard]] bool ValidatePatchJson(
         EntityId Entity,
         const nlohmann::json& Json,
-        std::string& OutError
+        std::string& OutError,
+        core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) const override {
         ComponentType Staged = (TryGet(Entity) != nullptr) ? *TryGet(Entity) : ComponentType{};
-        return Descriptor.PatchFromJson(&Staged, Json, OutError);
+        return Descriptor.PatchFromJson(&Staged, Json, OutError, RequiredFlag);
     }
 
-    bool PatchOrEmplaceJson(EntityId Entity, const nlohmann::json& Json, std::string& OutError) override {
+    bool PatchOrEmplaceJson(
+        EntityId Entity,
+        const nlohmann::json& Json,
+        std::string& OutError,
+        core::FieldFlags RequiredFlag = core::FieldFlags::None
+    ) override {
         if (ComponentType* Existing = TryGet(Entity)) {
             ComponentType Copy = *Existing;
-            if (!Descriptor.PatchFromJson(&Copy, Json, OutError)) {
+            if (!Descriptor.PatchFromJson(&Copy, Json, OutError, RequiredFlag)) {
                 return false;
             }
             *Existing = std::move(Copy);
@@ -157,19 +204,23 @@ public:
         }
 
         ComponentType Candidate{};
-        if (!Descriptor.PatchFromJson(&Candidate, Json, OutError)) {
+        if (!Descriptor.PatchFromJson(&Candidate, Json, OutError, RequiredFlag)) {
             return false;
         }
         EmplaceOrReplace(Entity, std::move(Candidate));
         return true;
     }
 
-    bool SerializeEntityJson(EntityId Entity, nlohmann::json& OutJson) const override {
+    bool SerializeEntityJson(
+        EntityId Entity,
+        nlohmann::json& OutJson,
+        core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
+    ) const override {
         const ComponentType* Existing = TryGet(Entity);
         if (Existing == nullptr) {
             return false;
         }
-        OutJson = Descriptor.SerializeToJson(Existing);
+        OutJson = Descriptor.SerializeToJson(Existing, RequiredFlag);
         return true;
     }
 
@@ -183,6 +234,11 @@ public:
     }
 
     bool Remove(EntityId Entity) override {
+        PLANA_ASSERT(
+            ActiveIterationLocks == 0,
+            "Cannot remove components from a ComponentPool while iterating it in "
+            "World::EachDeterministic; defer structural removals outside the loop"
+        );
         if (!Entity.IsValid()) {
             return false;
         }
@@ -210,6 +266,10 @@ public:
     }
 
     void Clear() override {
+        PLANA_ASSERT(
+            ActiveIterationLocks == 0,
+            "Cannot clear a ComponentPool while iterating it in World::EachDeterministic"
+        );
         if (OnRemoveHook) {
             for (usize Idx = 0; Idx < DenseData.size(); ++Idx) {
                 OnRemoveHook(DenseEntities[Idx], DenseData[Idx]);
@@ -218,6 +278,17 @@ public:
         DenseEntities.clear();
         DenseData.clear();
         SparsePages.clear();
+    }
+
+    void LockIteration() noexcept override {
+        ++ActiveIterationLocks;
+    }
+    void UnlockIteration() noexcept override {
+        PLANA_ASSERT(ActiveIterationLocks > 0, "Unbalanced ComponentPool::UnlockIteration");
+        --ActiveIterationLocks;
+    }
+    [[nodiscard]] bool IsIterationLocked() const noexcept override {
+        return ActiveIterationLocks > 0;
     }
 
     void SetOnConstruct(LifecycleHook Hook) {
@@ -259,6 +330,7 @@ private:
     std::vector<ComponentType> DenseData;
     LifecycleHook OnConstructHook;
     LifecycleHook OnRemoveHook;
+    u32 ActiveIterationLocks = 0;
 };
 
 }  // namespace plana::world

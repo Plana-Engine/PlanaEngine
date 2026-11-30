@@ -25,7 +25,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     std::string Error;
     REQUIRE(ActionMap.LoadFromFile(Vfs, "config/input_bindings.json", Error));
     CHECK(Error.empty());
-    CHECK(ActionMap.GetActiveContext() == platform::InputContext::OnFoot);
+    CHECK(ActionMap.GetActiveContext() == "Default");
 
     // 1. Sub-deadzone stick noise must collapse to exact zero.
     const core::Vec2 NoiseStick =
@@ -49,7 +49,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(HalfPush.x < FullPush.x);
     CHECK(FullPush.x == Catch::Approx(1.0f).margin(1e-4f));
 
-    // 2. OnFoot context evaluation (WASD + Jump + Interact, Vehicle throttle stays 0).
+    // 2. Default context evaluation (WASD + Jump + Interact, custom axes stay 0).
     platform::InputFrame Frame1{};
     Frame1.Tick = 1;
     Frame1.DeltaSeconds = 1.0f / 60.0f;
@@ -59,54 +59,104 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     Frame1.PressedMask = Frame1.DownMask;
 
     const platform::ResolvedInputActions FootResolved = ActionMap.Evaluate(Frame1);
-    CHECK(FootResolved.ActiveContext == platform::InputContext::OnFoot);
+    CHECK(FootResolved.ActiveContext == "Default");
     CHECK(FootResolved.MoveVector.y == Catch::Approx(1.0f));
     CHECK(FootResolved.JumpPressed);
     CHECK(FootResolved.InteractPressed);
-    CHECK(FootResolved.Throttle == 0.0f);
+    CHECK(FootResolved.GetAxis("throttle") == 0.0f);
 
-    // 3. Switch to Vehicle context: analog trigger + stick steering + handbrake.
-    ActionMap.SetActiveContext(platform::InputContext::Vehicle);
+    // 3. Register a custom game-defined context ("CustomMount") via data-driven API & evaluate axes/actions.
+    platform::InputContextBindings CustomCtx{};
+    CustomCtx.EvaluateMoveVector = false;
+    CustomCtx.Actions["boost"] = {platform::InputButton::AuxAction1};
+    platform::InputAxisBinding ForwardAxis{};
+    ForwardAxis.UseRightTrigger = true;
+    ForwardAxis.MinValue = 0.0f;
+    ForwardAxis.MaxValue = 1.0f;
+    CustomCtx.Axes["throttle"] = ForwardAxis;
+    platform::InputAxisBinding TurnAxis{};
+    TurnAxis.UseLeftStickX = true;
+    TurnAxis.UseSignedAxisCurve = true;
+    TurnAxis.MinValue = -1.0f;
+    TurnAxis.MaxValue = 1.0f;
+    CustomCtx.Axes["turn"] = TurnAxis;
+    ActionMap.RegisterContext("CustomMount", std::move(CustomCtx));
+
+    ActionMap.SetActiveContext("CustomMount");
     platform::InputFrame Frame2{};
     Frame2.Tick = 2;
     Frame2.DeltaSeconds = 1.0f / 60.0f;
     Frame2.HasGamepadAnalog = true;
     Frame2.RawRightTrigger = 0.85f;
     Frame2.RawLeftStick = core::Vec2{-0.75f, 0.0f};
-    Frame2.DownMask = platform::ButtonBit(platform::InputButton::Handbrake);
-    Frame2.PressedMask = platform::ButtonBit(platform::InputButton::Handbrake);
+    Frame2.DownMask = platform::ButtonBit(platform::InputButton::AuxAction1);
+    Frame2.PressedMask = platform::ButtonBit(platform::InputButton::AuxAction1);
 
-    const platform::ResolvedInputActions VehResolved = ActionMap.Evaluate(Frame2);
-    CHECK(VehResolved.ActiveContext == platform::InputContext::Vehicle);
-    CHECK(VehResolved.Throttle > 0.75f);
-    CHECK(VehResolved.Steer < -0.45f);
-    CHECK(VehResolved.HandbrakeHeld);
-    CHECK(VehResolved.MoveVector.y == 0.0f);
+    const platform::ResolvedInputActions CustomResolved = ActionMap.Evaluate(Frame2);
+    CHECK(CustomResolved.ActiveContext == "CustomMount");
+    CHECK(CustomResolved.GetAxis("throttle") > 0.75f);
+    CHECK(CustomResolved.GetAxis("turn") < -0.45f);
+    CHECK(CustomResolved.IsActionDown("boost"));
+    CHECK(CustomResolved.MoveVector.y == 0.0f);
 
-    // 4. UI overlay blocks gameplay vehicle throttle while routing UiConfirm.
+    // 4. UI overlay blocks gameplay axes while routing UiConfirm.
     ActionMap.SetUiOverlayActive(true);
     platform::InputFrame Frame3 = Frame2;
     Frame3.DownMask |= platform::ButtonBit(platform::InputButton::UiConfirm);
     Frame3.PressedMask = platform::ButtonBit(platform::InputButton::UiConfirm);
     const platform::ResolvedInputActions UiBlocked = ActionMap.Evaluate(Frame3);
-    CHECK(UiBlocked.Throttle == 0.0f);
-    CHECK(UiBlocked.Steer == 0.0f);
+    CHECK(UiBlocked.GetAxis("throttle") == 0.0f);
+    CHECK(UiBlocked.GetAxis("turn") == 0.0f);
     CHECK(UiBlocked.UiConfirmPressed);
     ActionMap.SetUiOverlayActive(false);
 
     // 5. Transactional live JSON patch & invalid rollback.
     const u64 PrevRev = ActionMap.GetRevision();
-    const nlohmann::json BadPatch = {{"active_context", "NotAContext"}};
+    const nlohmann::json BadPatch = {{"default_context", ""}};
     CHECK_FALSE(ActionMap.PatchFromJson(BadPatch, Error));
     CHECK(ActionMap.GetRevision() == PrevRev);
 
     const nlohmann::json ValidPatch = {
-        {"active_context", "OnFoot"},
+        {"default_context", "Default"},
         {"gamepad", {{"RadialDeadzone", 0.18f}}},
+        {"contexts",
+         {{"RpgMenu",
+           {{"blocks_gameplay_contexts", false},
+            {"evaluate_move_vector", true},
+            {"actions", {{"inventory", "KeyI"}, {"choice_1", "Digit1"}, {"quick_menu", {"Tab", "KeyM"}}}},
+            {"axes",
+             {{"zoom",
+               {{"positive_button", "Equals"},
+                {"negative_button", "Minus"},
+                {"min_value", -1.0f},
+                {"max_value", 1.0f}}}}}}}}},
     };
     REQUIRE(ActionMap.PatchFromJson(ValidPatch, Error));
-    CHECK(ActionMap.GetActiveContext() == platform::InputContext::OnFoot);
+    CHECK(ActionMap.GetActiveContext() == "Default");
     CHECK(ActionMap.GetGamepadSettings().RadialDeadzone == Catch::Approx(0.18f));
+
+    // 6. Verify arbitrary raw KeyCode bindings (KeyI, Digit1, Tab, Equals/Minus) evaluate and round-trip cleanly.
+    ActionMap.SetActiveContext("RpgMenu");
+    platform::InputFrame RawKeyFrame{};
+    RawKeyFrame.Tick = 3;
+    RawKeyFrame.DeltaSeconds = 1.0f / 60.0f;
+    RawKeyFrame.SetKeyDown(platform::KeyCode::KeyI, true);
+    RawKeyFrame.SetKeyDown(platform::KeyCode::Digit1, true);
+    RawKeyFrame.SetKeyDown(platform::KeyCode::Equals, true);
+    RawKeyFrame.ComputeKeyTransitions({});
+    const platform::ResolvedInputActions RpgResolved = ActionMap.Evaluate(RawKeyFrame);
+    CHECK(RpgResolved.IsActionDown("inventory"));
+    CHECK(RpgResolved.WasActionPressed("inventory"));
+    CHECK(RpgResolved.WasActionPressed("choice_1"));
+    CHECK_FALSE(RpgResolved.IsActionDown("quick_menu"));
+    CHECK(RpgResolved.GetAxis("zoom") == Catch::Approx(1.0f));
+
+    platform::InputActionMap RoundTripMap;
+    REQUIRE(RoundTripMap.LoadFromJson(ActionMap.ToJson(), Error));
+    RoundTripMap.SetActiveContext("RpgMenu");
+    const platform::ResolvedInputActions RoundTripResolved = RoundTripMap.Evaluate(RawKeyFrame);
+    CHECK(RoundTripResolved.IsActionDown("inventory"));
+    CHECK(RoundTripResolved.GetAxis("zoom") == Catch::Approx(1.0f));
 }
 
 TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK", "[anim][asset][m4]") {
@@ -159,8 +209,15 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     AnimSys.BindWorldLifecycle(World);
 
     const world::EntityId Player = World.CreateEntity("Mannequin");
-    World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
+    auto& SkelMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
+    SkelMesh.MeshAssetPath = "character_mannequin/mesh_0";
+    SkelMesh.SkeletonAssetPath = "character_mannequin/skeleton";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
+    Animator.ClipAssetPath = "character_mannequin/anim_Idle";
+    Animator.IdleClipPath = "character_mannequin/anim_Idle";
+    Animator.WalkClipPath = "character_mannequin/anim_Walk";
+    Animator.RunClipPath = "character_mannequin/anim_Run";
+    Animator.JumpClipPath = "character_mannequin/anim_Jump";
     Animator.LocomotionSpeedMps = 0.0f;
 
     AnimSys.Step(World, Assets, Jobs, 0.1f, true);
@@ -182,8 +239,9 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     }
     CHECK(ThighDiff > 0.05f);
 
-    // Crossfade into SitDriving state and step past blend duration.
-    Animator.LocomotionState = anim::LocomotionAnimState::SitDriving;
+    // Crossfade into CustomState ("SitDriving" via OverrideClipPath) and step past blend duration.
+    Animator.OverrideClipPath = "character_mannequin/anim_SitDriving";
+    Animator.LocomotionState = anim::LocomotionAnimState::CustomState;
     for (int StepIdx = 0; StepIdx < 15; ++StepIdx) {
         AnimSys.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     }
@@ -309,9 +367,13 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     AnimSys.BindWorldLifecycle(World);
 
     const world::EntityId Npc = World.CreateEntity("RetainedNpc");
-    World.AddOrReplace<anim::SkeletalMeshComponent>(Npc, anim::SkeletalMeshComponent{});
+    auto& NpcMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Npc, anim::SkeletalMeshComponent{});
+    NpcMesh.MeshAssetPath = "character_mannequin/mesh_0";
+    NpcMesh.SkeletonAssetPath = "character_mannequin/skeleton";
     auto& NpcAnim = World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
-    NpcAnim.LocomotionState = anim::LocomotionAnimState::SitDriving;
+    NpcAnim.IdleClipPath = "character_mannequin/anim_Idle";
+    NpcAnim.OverrideClipPath = "character_mannequin/anim_SitDriving";
+    NpcAnim.LocomotionState = anim::LocomotionAnimState::CustomState;
 
     // Step 0 should snap initial state directly to SitDriving (not crossfade from Grounded) and
     // retain asset handles inside AnimationSystem.

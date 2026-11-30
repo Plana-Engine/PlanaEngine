@@ -3,6 +3,8 @@
 #include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <vector>
 
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
@@ -13,49 +15,86 @@ namespace plana::platform {
 
 class VirtualFileSystem;
 
-enum class InputContext : u8 {
-    OnFoot = 0,
-    Vehicle = 1,
-    Ui = 2,
-    FreeCam = 3,
-    Count = 4,
-};
-
-[[nodiscard]] const char* InputContextToString(InputContext Context) noexcept;
-[[nodiscard]] bool TryParseInputContext(std::string_view Name, InputContext& OutContext) noexcept;
-
 struct GamepadCurveSettings {
     f32 RadialDeadzone = 0.14f;
     f32 AxialDeadzone = 0.04f;
     f32 TriggerDeadzone = 0.06f;
     f32 StickResponseExponent = 1.60f;
-    f32 SteerResponseExponent = 1.85f;
+    f32 SignedAxisResponseExponent = 1.85f;
     f32 GamepadLookSensitivity = 2.60f;
     bool InvertLookY = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct ContextActionBindings {
-    InputButton JumpButton = InputButton::Jump;
-    InputButton SprintButton = InputButton::Sprint;
-    InputButton CrouchButton = InputButton::Crouch;
-    InputButton InteractButton = InputButton::Interact;
-    InputButton HandbrakeButton = InputButton::Handbrake;
-    InputButton HornButton = InputButton::Horn;
-    InputButton CameraToggleButton = InputButton::CameraToggle;
-    InputButton ShiftUpButton = InputButton::ShiftUp;
-    InputButton ShiftDownButton = InputButton::ShiftDown;
-    InputButton UiConfirmButton = InputButton::UiConfirm;
-    InputButton UiCancelButton = InputButton::UiCancel;
+// Unified input binding referencing either a legacy generic InputButton or a raw physical KeyCode.
+struct InputBinding {
+    InputButton Button = InputButton::Count;
+    KeyCode Key = KeyCode::Count;
+
+    constexpr InputBinding() noexcept = default;
+    // NOLINTNEXTLINE(google-explicit-constructor)
+    constexpr InputBinding(InputButton InButton) noexcept
+        : Button(InButton) {}
+    // NOLINTNEXTLINE(google-explicit-constructor)
+    constexpr InputBinding(KeyCode InKey) noexcept
+        : Key(InKey) {}
+
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Button != InputButton::Count || Key != KeyCode::Count;
+    }
+
+    [[nodiscard]] constexpr bool IsDown(const InputFrame& Frame) const noexcept {
+        return (Button != InputButton::Count && Frame.IsDown(Button)) ||
+            (Key != KeyCode::Count && Frame.IsKeyDown(Key));
+    }
+
+    [[nodiscard]] constexpr bool WasPressed(const InputFrame& Frame) const noexcept {
+        return (Button != InputButton::Count && Frame.WasPressed(Button)) ||
+            (Key != KeyCode::Count && Frame.WasKeyPressed(Key));
+    }
+
+    [[nodiscard]] constexpr const char* ToString() const noexcept {
+        if (Button != InputButton::Count) {
+            return InputButtonToString(Button);
+        }
+        if (Key != KeyCode::Count) {
+            return KeyCodeToString(Key);
+        }
+        return "Unknown";
+    }
+};
+
+// Declarative 1D axis binding combining optional digital buttons/keys, synthetic triggers/MoveAxis,
+// and shaped gamepad analog channels.
+struct InputAxisBinding {
+    InputBinding PositiveButton{};
+    InputBinding NegativeButton{};
+    bool UseMoveAxisX = false;
+    bool UseMoveAxisY = false;
+    bool UseLeftTrigger = false;
+    bool UseRightTrigger = false;
+    bool UseLeftStickX = false;
+    bool UseLeftStickY = false;
+    bool UseSignedAxisCurve = false;
+    f32 MinValue = -1.0f;
+    f32 MaxValue = 1.0f;
+};
+
+// Data-driven action/axis bindings for a named context (e.g. "Default", "Ui", "FreeCam", or any
+// game-defined context such as "Vehicle").
+struct InputContextBindings {
     bool BlocksGameplayContexts = false;
+    bool EvaluateMoveVector = true;
+    std::unordered_map<std::string, std::vector<InputBinding>> Actions;
+    std::unordered_map<std::string, InputAxisBinding> Axes;
 };
 
 struct ResolvedInputActions {
-    InputContext ActiveContext = InputContext::OnFoot;
+    std::string ActiveContext = "Default";
     bool UiOverlayActive = false;
 
-    // Locomotion & Camera (OnFoot / FreeCam)
+    // Generic movement, camera, and UI controls
     core::Vec2 MoveVector{0.0f, 0.0f};
     core::Vec2 LookDelta{0.0f, 0.0f};
     bool JumpPressed = false;
@@ -63,39 +102,48 @@ struct ResolvedInputActions {
     bool SprintHeld = false;
     bool CrouchPressed = false;
     bool CrouchHeld = false;
-
-    // Shared OnFoot <-> Vehicle interaction
     bool InteractPressed = false;
     bool CameraTogglePressed = false;
 
-    // Vehicle controls (Vehicle context)
-    f32 Throttle = 0.0f;
-    f32 Brake = 0.0f;
-    f32 Steer = 0.0f;
-    bool HandbrakeHeld = false;
-    bool HornHeld = false;
-    bool ShiftUpPressed = false;
-    bool ShiftDownPressed = false;
-
-    // UI navigation (Ui context)
+    // UI navigation ("Ui" context / overlay)
     bool UiConfirmPressed = false;
     bool UiCancelPressed = false;
     core::IVec2 UiNavStep{0, 0};
     bool PausePressed = false;
+
+    // Dynamic context-evaluated actions and 1D axes
+    std::unordered_map<std::string, bool> ActionDown;
+    std::unordered_map<std::string, bool> ActionPressed;
+    std::unordered_map<std::string, f32> Axes;
+
+    [[nodiscard]] bool IsActionDown(std::string_view Name) const {
+        const auto It = ActionDown.find(std::string(Name));
+        return It != ActionDown.end() && It->second;
+    }
+
+    [[nodiscard]] bool WasActionPressed(std::string_view Name) const {
+        const auto It = ActionPressed.find(std::string(Name));
+        return It != ActionPressed.end() && It->second;
+    }
+
+    [[nodiscard]] f32 GetAxis(std::string_view Name, f32 DefaultValue = 0.0f) const {
+        const auto It = Axes.find(std::string(Name));
+        return (It != Axes.end()) ? It->second : DefaultValue;
+    }
 };
 
 // Declarative JSON-driven Input Action / Context router with deterministic radial+axial gamepad
-// deadzone and power-curve shaping.
+// deadzone and power-curve shaping. Genre-agnostic: games/samples register custom contexts freely.
 class InputActionMap {
 public:
     InputActionMap();
 
     void ResetDefaults();
 
-    void SetActiveContext(InputContext Context) noexcept {
-        ActiveContext = Context;
+    void SetActiveContext(std::string_view ContextName) {
+        ActiveContext = std::string(ContextName);
     }
-    [[nodiscard]] InputContext GetActiveContext() const noexcept {
+    [[nodiscard]] const std::string& GetActiveContext() const noexcept {
         return ActiveContext;
     }
 
@@ -105,6 +153,10 @@ public:
     [[nodiscard]] bool IsUiOverlayActive() const noexcept {
         return UiOverlayActive;
     }
+
+    void RegisterContext(std::string Name, InputContextBindings Bindings);
+    [[nodiscard]] bool HasContext(std::string_view Name) const;
+    [[nodiscard]] const InputContextBindings* FindContext(std::string_view Name) const;
 
     [[nodiscard]] const GamepadCurveSettings& GetGamepadSettings() const noexcept {
         return GamepadSettings;
@@ -147,12 +199,10 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
-    InputContext ActiveContext = InputContext::OnFoot;
+    std::string ActiveContext = "Default";
     bool UiOverlayActive = false;
     GamepadCurveSettings GamepadSettings{};
-    ContextActionBindings OnFootBindings{};
-    ContextActionBindings VehicleBindings{};
-    ContextActionBindings UiBindings{};
+    std::unordered_map<std::string, InputContextBindings> Contexts;
     ResolvedInputActions LastResolved{};
     u64 Revision = 1;
 };

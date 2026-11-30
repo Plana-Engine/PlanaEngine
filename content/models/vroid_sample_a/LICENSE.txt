@@ -1,0 +1,6 @@
+﻿vroid_sample_a.vrm ("AvatarSample_A" — Official VRoid Studio Sample Model)
+Author / Copyright: pixiv Inc. (VRoid Project)
+License: VRoid Studio Sample Model License (CC0-equivalent / Public Use)
+Terms URL: https://vroid.pixiv.help/hc/en-us/articles/4402394424089
+VRoid Hub License URL: https://hub.vroid.com/license?allowed_to_use_user=everyone&characterization_allowed_user=everyone&corporate_commercial_use=allow&credit=unnecessary&modification=allow&personal_commercial_use=profit&redistribution=allow&sexual_expression=allow&version=1&violent_expression=allow
+Permissions: Commercial & corporate use allowed, modification allowed, redistribution allowed, credit notation unnecessary.

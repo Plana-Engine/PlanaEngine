@@ -104,6 +104,11 @@ EntityId World::CreateEntity(std::string_view Name, core::Uuid ExplicitUuid) {
 }
 
 bool World::DestroyEntity(EntityId Entity) {
+    PLANA_ASSERT(
+        IterationLockDepth == 0,
+        "DestroyEntity cannot be called during World::EachDeterministic; call "
+        "QueueDestroyEntity() instead"
+    );
     if (!IsAlive(Entity)) {
         return false;
     }
@@ -136,6 +141,7 @@ bool World::DestroyEntity(EntityId Entity) {
 }
 
 void World::Clear() {
+    PLANA_ASSERT(IterationLockDepth == 0, "World::Clear() cannot be called during World::EachDeterministic");
     if (!OnDestroyedCallbacks.empty()) {
         const std::vector<EntityId> AllAlive = GetAliveEntitiesSorted();
         const std::vector<LifecycleHookEntry> HooksSnapshot = OnDestroyedCallbacks;
@@ -240,6 +246,7 @@ void World::QueueDestroyEntity(EntityId Entity) {
 }
 
 void World::FlushCommands() {
+    PLANA_ASSERT(IterationLockDepth == 0, "World::FlushCommands() cannot be called during World::EachDeterministic");
     while (!PendingDestroys.empty()) {
         std::vector<EntityId> Batch;
         Batch.swap(PendingDestroys);
@@ -356,7 +363,8 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
     }
     for (const auto& Pool : Pools) {
         const std::string& Name = Pool->GetTypeDescriptor().Name;
-        if (Target.FindPoolByName(Name) != nullptr) {
+        const std::type_index TypeKey = Pool->GetTypeIndex();
+        if (Target.PoolsByType.contains(TypeKey) || Target.FindPoolByName(Name) != nullptr) {
             continue;
         }
         std::unique_ptr<IComponentPool> Cloned = Pool->CloneEmpty();
@@ -365,11 +373,12 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
         }
         const usize PoolIdx = Target.Pools.size();
         Target.Pools.push_back(std::move(Cloned));
+        Target.PoolsByType.emplace(TypeKey, PoolIdx);
         Target.PoolsByName.emplace(Name, PoolIdx);
     }
 }
 
-nlohmann::json World::SerializeEntity(EntityId Entity) const {
+nlohmann::json World::SerializeEntity(EntityId Entity, core::FieldFlags RequiredFlag) const {
     if (!IsAlive(Entity)) {
         return nlohmann::json{};
     }
@@ -382,7 +391,7 @@ nlohmann::json World::SerializeEntity(EntityId Entity) const {
         }
         const IComponentPool* Pool = FindPoolByName(Desc->Name);
         nlohmann::json CompJson;
-        if (Pool != nullptr && Pool->SerializeEntityJson(Entity, CompJson)) {
+        if (Pool != nullptr && Pool->SerializeEntityJson(Entity, CompJson, RequiredFlag)) {
             ComponentsObj[Desc->Name] = std::move(CompJson);
         }
     }
@@ -408,7 +417,8 @@ nlohmann::json World::SerializeEntity(EntityId Entity) const {
 bool World::ValidateEntityComponentsJson(
     EntityId Entity,
     const nlohmann::json& ComponentsJson,
-    std::string& OutError
+    std::string& OutError,
+    core::FieldFlags RequiredFlag
 ) const {
     if (Entity.IsValid() && !IsAlive(Entity)) {
         OutError = "target entity is not alive";
@@ -425,27 +435,32 @@ bool World::ValidateEntityComponentsJson(
             OutError = std::format("unknown component type '{}'", CompName);
             return false;
         }
-        if (!Pool->ValidatePatchJson(Entity, CompPayload, OutError)) {
+        if (!Pool->ValidatePatchJson(Entity, CompPayload, OutError, RequiredFlag)) {
             return false;
         }
     }
     return true;
 }
 
-bool World::ApplyEntityComponentsJson(EntityId Entity, const nlohmann::json& ComponentsJson, std::string& OutError) {
+bool World::ApplyEntityComponentsJson(
+    EntityId Entity,
+    const nlohmann::json& ComponentsJson,
+    std::string& OutError,
+    core::FieldFlags RequiredFlag
+) {
     if (!IsAlive(Entity)) {
         OutError = "target entity is not alive";
         return false;
     }
     // Phase 1: Validate every component payload before mutating Entity (transactional commit).
-    if (!ValidateEntityComponentsJson(Entity, ComponentsJson, OutError)) {
+    if (!ValidateEntityComponentsJson(Entity, ComponentsJson, OutError, RequiredFlag)) {
         return false;
     }
 
     // Phase 2: Commit validated components.
     for (const auto& [CompName, CompPayload] : ComponentsJson.items()) {
         IComponentPool* Pool = FindPoolByName(CompName);
-        if (Pool == nullptr || !Pool->PatchOrEmplaceJson(Entity, CompPayload, OutError)) {
+        if (Pool == nullptr || !Pool->PatchOrEmplaceJson(Entity, CompPayload, OutError, RequiredFlag)) {
             return false;
         }
     }

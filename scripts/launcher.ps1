@@ -477,7 +477,7 @@ function Select-InteractiveMenu {
                 $Hint = if ($AllowEscCancel) {
                     "  조작 : 마우스 클릭/휠 | 방향키 위/아래 + Enter | 번호 키 | [Esc] 뒤로"
                 } else {
-                    "  조작 : 마우스 클릭/휠 | 방향키 위/아래 + Enter | 바로가기 키 [1~7, Q]"
+                    "  조작 : 마우스 클릭/휠 | 방향키 위/아래 + Enter | 바로가기 키 [E, 1~7, Q]"
                 }
                 Write-Host (Format-FixedColumn -Text $Hint -TargetColumns $BarCols) -ForegroundColor DarkGray
                 if ($null -ne $RenderFooter) {
@@ -778,11 +778,11 @@ function Invoke-HeadlessCapturePreview {
     }
     $CaptureDir = Join-Path $RepoRoot "build\captures"
     New-Item -ItemType Directory -Force -Path $CaptureDir | Out-Null
-    $OutPng = Join-Path $CaptureDir "sandbox_preview.png"
+    $OutPng = Join-Path $CaptureDir "m5_showcase_preview.png"
 
     $Exe = Get-PlanaExe -Preset "windows-debug"
-    Write-Host "[화면 캡처] 3D 창을 띄우지 않고 1280x720 화면을 그리는 중 (15 프레임 진행)..." -ForegroundColor Cyan
-    & $Exe --headless --scene scenes/m4_vehicle_sandbox.scene.json --content-root $ContentDir --frames 15 --width 1280 --height 720 --capture $OutPng
+    Write-Host "[화면 캡처] 3D 창을 띄우지 않고 M5 휴머노이드 쇼케이스 1280x720 화면을 그리는 중 (15 프레임 진행)..." -ForegroundColor Cyan
+    & $Exe --headless --scene scenes/m5_humanoid_showcase.scene.json --content-root $ContentDir --frames 15 --width 1280 --height 720 --capture $OutPng
     if ($LASTEXITCODE -eq 0 -and (Test-Path $OutPng)) {
         Write-Host "[완료] PNG 이미지가 저장되어 바로 엽니다: $OutPng" -ForegroundColor Green
         Invoke-Item $OutPng
@@ -809,7 +809,7 @@ function Invoke-LiveIpcSpawnDemo {
             if (-not $Silent) {
                 Write-Host "[자동 시작] 열려 있는 3D 창이 없어 기본 3D 화면을 먼저 엽니다..." -ForegroundColor Yellow
             }
-            Start-EngineWindow -SceneArg "scenes/m4_vehicle_sandbox.scene.json"
+            Start-EngineWindow -SceneArg "scenes/m5_humanoid_showcase.scene.json"
             if (-not (Test-EngineAlive)) {
                 return
             }
@@ -868,10 +868,11 @@ function Invoke-TestMenu {
 
     $TestItems = @(
         @{ Id = "all"; Key = "1"; Label = "전체 테스트 실행"; Desc = "모든 엔진 모듈의 자동 검증 테스트를 처음부터 끝까지 실행합니다."; Color = "Green"; Enabled = $true },
-        @{ Id = "m4"; Key = "2"; Label = "M4 물리 / 차량 / 1000프레임 결정성 테스트"; Desc = "Jolt 배정도 물리, 캐릭터 승하차, 4륜 드리프트, 1000프레임 오차 0 회귀를 검증합니다."; Color = "Cyan"; Enabled = $true },
-        @{ Id = "agent"; Key = "3"; Label = "외부 제어 / AI 연동 테스트"; Desc = "실행 중인 엔진 원격 제어(IPC)와 AI 연동(MCP) 기능만 검증합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "world"; Key = "4"; Label = "월드 / 실시간 반영 테스트"; Desc = "오브젝트 관리(ECS), 씬 저장/불러오기, 실시간 수정 반영을 검증합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "render"; Key = "5"; Label = "그래픽 렌더링 테스트"; Desc = "그래픽 장치 동작과 렌더링 결과가 기준 이미지와 일치하는지 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "m5"; Key = "2"; Label = "M5 휴머노이드 / 리타게팅 / 래그돌 / 1000프레임 결정성 테스트"; Desc = "VRM 55본 아바타, 리타게팅, Foot/LookAt/Hand IK, Jolt 래그돌, 골든 이미지를 검증합니다."; Color = "Cyan"; Enabled = $true },
+        @{ Id = "m4"; Key = "3"; Label = "M4 물리 / 차량 / 1000프레임 결정성 테스트"; Desc = "Jolt 배정도 물리, 캐릭터 승하차, 4륜 드리프트, 1000프레임 오차 0 회귀를 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "agent"; Key = "4"; Label = "외부 제어 / AI 연동 테스트"; Desc = "실행 중인 엔진 원격 제어(IPC)와 AI 연동(MCP) 기능만 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "world"; Key = "5"; Label = "월드 / 실시간 반영 테스트"; Desc = "오브젝트 관리(ECS), 씬 저장/불러오기, 실시간 수정 반영을 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "render"; Key = "6"; Label = "그래픽 렌더링 테스트"; Desc = "그래픽 장치 동작과 렌더링 결과가 기준 이미지와 일치하는지 검증합니다."; Color = "White"; Enabled = $true },
         @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "테스트를 실행하지 않고 메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
     )
 
@@ -889,6 +890,7 @@ function Invoke-TestMenu {
     Push-Location $RepoRoot
     try {
         switch ($Choice) {
+            "m5" { & $TestsExe "[m5]" }
             "m4" { & $TestsExe "[m4]" }
             "agent" { & $TestsExe "[agent]" }
             "world" { & $TestsExe "[world]" }
@@ -969,7 +971,7 @@ function Get-MainMenuItems {
     $Desc1 = if ($Alive) {
         "[사용 불가] 이미 3D 화면이 열려 있습니다. 씬 변경은 [3]번을 이용하세요."
     } else {
-        "M4 캐릭터·차량 물리 샌드박스(m4_vehicle_sandbox.scene.json)를 3D 창으로 엽니다."
+        "M5 휴머노이드 쇼케이스(m5_humanoid_showcase.scene.json)를 3D 창으로 엽니다."
     }
 
     $Desc5 = if ($WorldIpcReady) {
@@ -985,13 +987,13 @@ function Get-MainMenuItems {
     }
 
     return @(
-        @{ Id = "E"; Key = "E"; Label = "3D 도킹 에디터 열기 (M4 차량 샌드박스)"; Desc = "M4 차량·캐릭터 샌드박스와 실시간 튜닝/물리 디버그 인스펙터를 에디터 창으로 엽니다."; Color = "Green"; Enabled = $true },
-        @{ Id = "1"; Key = "1"; Label = "3D 게임 창 열기 (M4 차량 샌드박스)"; Desc = $Desc1; Color = "White"; Enabled = (-not $Alive) },
+        @{ Id = "E"; Key = "E"; Label = "3D 도킹 에디터 열기 (M5 휴머노이드 쇼케이스)"; Desc = "M5 휴머노이드·리타게팅·표정 슬라이더·래그돌 인스펙터를 도킹 에디터 창으로 엽니다."; Color = "Green"; Enabled = $true },
+        @{ Id = "1"; Key = "1"; Label = "3D 게임 창 열기 (M5 휴머노이드 쇼케이스)"; Desc = $Desc1; Color = "White"; Enabled = (-not $Alive) },
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = "바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 3D 창을 새로 엽니다."; Color = "White"; Enabled = $true },
-        @{ Id = "3"; Key = "3"; Label = "다른 씬 열기"; Desc = "M4 차량 샌드박스, M3 PBR 쇼케이스, 기본 샌드박스, 빈 월드 중 선택해 엽니다."; Color = "White"; Enabled = $true },
+        @{ Id = "3"; Key = "3"; Label = "다른 씬 열기"; Desc = "M5 휴머노이드, M4 차량 샌드박스, M3 PBR 쇼케이스, 기본 샌드박스 중 선택해 엽니다."; Color = "White"; Enabled = $true },
         @{ Id = "4"; Key = "4"; Label = "창 없이 PNG 캡처"; Desc = "3D 창 없이 1280x720 화면을 그려 PNG 파일로 저장하고 바로 엽니다."; Color = "White"; Enabled = $true },
         @{ Id = "5"; Key = "5"; Label = "실시간 도형 추가"; Desc = $Desc5; Color = "Cyan"; Enabled = $WorldIpcReady },
-        @{ Id = "6"; Key = "6"; Label = "자동 테스트 실행"; Desc = "에셋 쿠커/PBR 렌더링/에디터/월드/AI 제어 전체 자동 검증을 실행합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "6"; Key = "6"; Label = "자동 테스트 실행"; Desc = "M5 휴머노이드/래그돌/PBR 렌더링/에디터/월드/AI 제어 전체 자동 검증을 실행합니다."; Color = "White"; Enabled = $true },
         @{ Id = "7"; Key = "7"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그/창 없는 모드/릴리스 중 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
         @{ Id = "Q"; Key = "Q"; Label = "실행기 종료"; Desc = "열려 있는 3D 창과 실시간 로그 창을 함께 닫고 종료합니다."; Color = "White"; Enabled = $true }
     )
@@ -999,8 +1001,8 @@ function Get-MainMenuItems {
 
 if (-not [string]::IsNullOrWhiteSpace($Action)) {
     switch ($Action.ToLowerInvariant()) {
-        "sandbox" { Start-EngineWindow -SceneArg "scenes/m4_vehicle_sandbox.scene.json"; exit 0 }
-        "build-run" { Start-EngineWindow -SceneArg "scenes/m4_vehicle_sandbox.scene.json" -RebuildFirst; exit 0 }
+        "sandbox" { Start-EngineWindow -SceneArg "scenes/m5_humanoid_showcase.scene.json"; exit 0 }
+        "build-run" { Start-EngineWindow -SceneArg "scenes/m5_humanoid_showcase.scene.json" -RebuildFirst; exit 0 }
         "capture" { Invoke-HeadlessCapturePreview; exit $LASTEXITCODE }
         "spawn" { Invoke-LiveIpcSpawnDemo; exit $LASTEXITCODE }
         "test" { & (Get-TestsExe -Preset "windows-debug"); exit $LASTEXITCODE }
@@ -1043,16 +1045,16 @@ try {
 
         switch ($Choice) {
             "E" {
-                Start-EngineWindow -SceneArg "scenes/m4_vehicle_sandbox.scene.json" -EditorMode
+                Start-EngineWindow -SceneArg "scenes/m5_humanoid_showcase.scene.json" -EditorMode
                 Clear-Host
             }
             "1" {
-                Start-EngineWindow -SceneArg "scenes/m4_vehicle_sandbox.scene.json"
+                Start-EngineWindow -SceneArg "scenes/m5_humanoid_showcase.scene.json"
                 Clear-Host
             }
             "2" {
                 Clear-Host
-                Start-EngineWindow -SceneArg "scenes/m4_vehicle_sandbox.scene.json" -RebuildFirst
+                Start-EngineWindow -SceneArg "scenes/m5_humanoid_showcase.scene.json" -RebuildFirst
                 Clear-Host
             }
             "3" {

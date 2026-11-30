@@ -6,7 +6,9 @@
 #include <vector>
 
 #include "plana/anim/AnimComponents.h"
+#include "plana/anim/AnimGraph.h"
 #include "plana/anim/AnimTypes.h"
+#include "plana/anim/HumanoidRetargeter.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
@@ -30,8 +32,14 @@ void BlendLocalPoses(
     std::vector<JointLocalTransform>& OutBlended
 );
 
+struct AnimLodThrottleConfig {
+    bool Enabled = false;
+    f32 HalfRateDistanceM = 28.0f;
+    f32 QuarterRateDistanceM = 55.0f;
+};
+
 // Instance-owned CPU skeletal animation evaluator shared across Window, Headless, and Dedicated
-// Server modes (zero RHI/Vulkan dependency).
+// Server modes (zero RHI/Vulkan/Physics dependency).
 class AnimationSystem {
 public:
     AnimationSystem();
@@ -45,8 +53,14 @@ public:
     void BindWorldLifecycle(world::World& TargetWorld);
     void ResetState();
 
+    [[nodiscard]] AnimGraphStore& GetGraphStore() noexcept;
+    [[nodiscard]] const AnimGraphStore& GetGraphStore() const noexcept;
+
+    void SetViewerWorldPosition(const core::WorldPos64& ViewerPos) noexcept;
+    void SetLodThrottleConfig(const AnimLodThrottleConfig& Config) noexcept;
+
     // Evaluates active SkeletalMesh + Animator entities in deterministic EntityId order using
-    // JobSystem::ParallelFor during FrameStage::Anim.
+    // JobSystem::ParallelFor during FrameStage::Anim, and syncs SocketAttachment transforms.
     void Step(
         world::World& TargetWorld,
         asset::AssetManager& Assets,
@@ -55,9 +69,31 @@ public:
         bool WaitForAssets = false
     );
 
+    // Transfers physics-driven ragdoll world limb poses onto the entity's evaluated skeleton so
+    // GPU skinning, leaf bones, and subsequent Get-Up crossfades stay continuous.
+    void ApplyRagdollWorldPoses(
+        world::World& TargetWorld,
+        asset::AssetManager& Assets,
+        world::EntityId Entity,
+        std::span<const RagdollLimbWorldPose> LimbPoses,
+        bool WaitForAssets = false
+    );
+
     [[nodiscard]] std::span<const core::Mat4> FindSkinningPalette(world::EntityId Entity) const noexcept;
+    [[nodiscard]] std::span<const core::Mat4> FindModelSpaceMatrices(world::EntityId Entity) const noexcept;
+    [[nodiscard]] const asset::HumanoidAvatarData* FindEntityAvatar(world::EntityId Entity) const noexcept;
+
+    [[nodiscard]] std::span<const ActiveMorphWeightEntry> FindActiveMorphWeights(world::EntityId Entity) const noexcept;
+    [[nodiscard]] std::span<const ActiveMorphWeightEntry> FindPrevMorphWeights(world::EntityId Entity) const noexcept;
+
+    // Consumes and clears the latest extracted Root Motion delta for an entity.
+    [[nodiscard]] RootMotionDelta ConsumeRootMotionDelta(world::EntityId Entity) noexcept;
+
+    // Drains deterministically ordered animation notify events (e.g. FootstepLeft/Right).
+    void DrainNotifyEvents(std::vector<AnimNotifyEvent>& OutEvents);
 
     [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] nlohmann::json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
 
 private:
     struct ImplState;

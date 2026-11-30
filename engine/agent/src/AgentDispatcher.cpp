@@ -527,7 +527,7 @@ bool AgentDispatcher::HandleWorldQuery(const nlohmann::json& Params, nlohmann::j
 
         if (MatchIdx >= Offset && MatchedEntities.size() < Limit) {
             if (IncludeComponents) {
-                MatchedEntities.push_back(WorldRef.SerializeEntity(Entity));
+                MatchedEntities.push_back(WorldRef.SerializeEntity(Entity, core::FieldFlags::Inspectable));
             } else {
                 MatchedEntities.push_back({
                     {"entity_id", Entity.Pack64()},
@@ -572,6 +572,47 @@ bool AgentDispatcher::HandleSubsystemInspect(
         if (!ReadOptionalString(Params, "target", "all", Target, OutError)) {
             return false;
         }
+    }
+
+    const bool HasEntityTarget = (Params.contains("uuid") && !Params["uuid"].is_null()) ||
+        (Params.contains("entity_id") && !Params["entity_id"].is_null()) ||
+        (Params.contains("name") && !Params["name"].is_null());
+
+    if (HasEntityTarget) {
+        world::World& WorldRef = TargetRuntime.GetWorld();
+        world::EntityId TargetEnt{};
+        if (!ResolveTargetEntity(WorldRef, Params, TargetEnt, OutError)) {
+            return false;
+        }
+        if (Target == "all" || Target == "runtime") {
+            const auto* NameComp = WorldRef.TryGet<world::NameComponent>(TargetEnt);
+            OutResult = nlohmann::json{
+                {"entity_id", TargetEnt.Pack64()},
+                {"uuid", WorldRef.GetUuid(TargetEnt).ToString()},
+                {"name", (NameComp != nullptr) ? NameComp->Name : std::string{}},
+                {"world", WorldRef.SerializeEntity(TargetEnt, core::FieldFlags::Inspectable)},
+                {"physics", TargetRuntime.GetPhysics().InspectEntity(WorldRef, TargetEnt)},
+                {"anim", TargetRuntime.GetAnimation().InspectEntity(WorldRef, TargetEnt)},
+            };
+            return true;
+        }
+        if (Target == "world") {
+            OutResult = WorldRef.SerializeEntity(TargetEnt, core::FieldFlags::Inspectable);
+            return true;
+        }
+        if (Target == "physics" || Target == "physics_world") {
+            OutResult = TargetRuntime.GetPhysics().InspectEntity(WorldRef, TargetEnt);
+            return true;
+        }
+        if (Target == "anim" || Target == "animation") {
+            OutResult = TargetRuntime.GetAnimation().InspectEntity(WorldRef, TargetEnt);
+            return true;
+        }
+        OutError = std::format(
+            "subsystem '{}' does not support per-entity inspection (use 'all', 'world', 'physics', or 'anim')",
+            Target
+        );
+        return false;
     }
 
     if (Target == "all" || Target == "runtime") {
@@ -677,7 +718,12 @@ bool AgentDispatcher::HandleEntitySpawn(
 
     // Phase 1: Validate components and look_at BEFORE creating or mutating any entity.
     if (Params.contains("components") && !Params["components"].is_null()) {
-        if (!WorldRef.ValidateEntityComponentsJson(ExistingEntity, Params["components"], OutError)) {
+        if (!WorldRef.ValidateEntityComponentsJson(
+                ExistingEntity,
+                Params["components"],
+                OutError,
+                core::FieldFlags::LiveTunable
+            )) {
             return false;
         }
     }
@@ -703,7 +749,8 @@ bool AgentDispatcher::HandleEntitySpawn(
     }
 
     if (Params.contains("components") && !Params["components"].is_null()) {
-        if (!WorldRef.ApplyEntityComponentsJson(Created, Params["components"], OutError)) {
+        if (!WorldRef
+                 .ApplyEntityComponentsJson(Created, Params["components"], OutError, core::FieldFlags::LiveTunable)) {
             return false;
         }
     }
@@ -724,7 +771,7 @@ bool AgentDispatcher::HandleEntitySpawn(
         WorldRef.GetUuid(Created).ToString(),
         WorldRef.GetAliveEntityCount()
     );
-    OutResult = WorldRef.SerializeEntity(Created);
+    OutResult = WorldRef.SerializeEntity(Created, core::FieldFlags::Inspectable);
     return true;
 }
 
@@ -773,7 +820,8 @@ bool AgentDispatcher::HandleEntityPatch(
     } else if (Params.contains("set_components") && !Params["set_components"].is_null()) {
         CompPatch = &Params["set_components"];
     }
-    if (CompPatch != nullptr && !WorldRef.ValidateEntityComponentsJson(Target, *CompPatch, OutError)) {
+    if (CompPatch != nullptr &&
+        !WorldRef.ValidateEntityComponentsJson(Target, *CompPatch, OutError, core::FieldFlags::LiveTunable)) {
         return false;
     }
 
@@ -823,7 +871,7 @@ bool AgentDispatcher::HandleEntityPatch(
     }
 
     if (CompPatch != nullptr) {
-        if (!WorldRef.ApplyEntityComponentsJson(Target, *CompPatch, OutError)) {
+        if (!WorldRef.ApplyEntityComponentsJson(Target, *CompPatch, OutError, core::FieldFlags::LiveTunable)) {
             return false;
         }
     }
@@ -843,7 +891,7 @@ bool AgentDispatcher::HandleEntityPatch(
     }
 
     WorldRef.SyncTransforms();
-    OutResult = WorldRef.SerializeEntity(Target);
+    OutResult = WorldRef.SerializeEntity(Target, core::FieldFlags::Inspectable);
     return true;
 }
 
@@ -884,9 +932,8 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                     return false;
                 }
             }
-            if (!ReadOptionalF32(InObj, "throttle", 0.0f, Frame.Throttle, OutError) ||
-                !ReadOptionalF32(InObj, "brake", 0.0f, Frame.Brake, OutError) ||
-                !ReadOptionalF32(InObj, "steer", 0.0f, Frame.Steer, OutError) ||
+            if (!ReadOptionalF32(InObj, "left_trigger", 0.0f, Frame.LeftTrigger, OutError) ||
+                !ReadOptionalF32(InObj, "right_trigger", 0.0f, Frame.RightTrigger, OutError) ||
                 !ReadOptionalF32(InObj, "raw_left_trigger", 0.0f, Frame.RawLeftTrigger, OutError) ||
                 !ReadOptionalF32(InObj, "raw_right_trigger", 0.0f, Frame.RawRightTrigger, OutError) ||
                 !ReadOptionalBool(InObj, "has_gamepad_analog", false, Frame.HasGamepadAnalog, OutError)) {
@@ -927,6 +974,21 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                         return false;
                     }
                     Frame.SetButtonDown(Btn, true);
+                }
+            }
+            if (InObj.contains("keys") && !InObj["keys"].is_null()) {
+                if (!InObj["keys"].is_array()) {
+                    OutError = "'inputs.keys' must be an array of KeyCode names";
+                    return false;
+                }
+                for (const auto& KeyName : InObj["keys"]) {
+                    platform::KeyCode Key{};
+                    if (!KeyName.is_string() ||
+                        !platform::TryParseKeyCode(KeyName.get_ref<const std::string&>(), Key)) {
+                        OutError = "unknown KeyCode name in 'inputs.keys'";
+                        return false;
+                    }
+                    Frame.SetKeyDown(Key, true);
                 }
             }
             u32 RepeatCount = 1u;
@@ -1149,45 +1211,7 @@ bool AgentDispatcher::HandleTuningGet(const nlohmann::json& Params, nlohmann::js
     if (Params.is_object() && !ReadOptionalString(Params, "domain", "engine", Domain, OutError)) {
         return false;
     }
-
-    if (Domain == "engine") {
-        OutResult = TargetRuntime.GetTuning().Inspect();
-        return true;
-    }
-    if (Domain == "vehicle") {
-        OutResult = TargetRuntime.GetPhysics().GetVehicleTuning().Inspect();
-        return true;
-    }
-    if (Domain == "character") {
-        OutResult = TargetRuntime.GetPhysics().GetCharacterTuning().Inspect();
-        return true;
-    }
-    if (Domain == "camera") {
-        OutResult = TargetRuntime.GetCameraRig().GetTuning().Inspect();
-        return true;
-    }
-    if (Domain == "surfaces") {
-        OutResult = TargetRuntime.GetPhysics().GetSurfaces().Inspect();
-        return true;
-    }
-    if (Domain == "input") {
-        OutResult = TargetRuntime.GetInputActions().Inspect();
-        return true;
-    }
-    if (Domain == "all") {
-        OutResult = nlohmann::json{
-            {"engine", TargetRuntime.GetTuning().Inspect()},
-            {"vehicle", TargetRuntime.GetPhysics().GetVehicleTuning().Inspect()},
-            {"character", TargetRuntime.GetPhysics().GetCharacterTuning().Inspect()},
-            {"camera", TargetRuntime.GetCameraRig().GetTuning().Inspect()},
-            {"surfaces", TargetRuntime.GetPhysics().GetSurfaces().Inspect()},
-            {"input", TargetRuntime.GetInputActions().Inspect()},
-        };
-        return true;
-    }
-
-    OutError = std::format("unknown tuning domain '{}'", Domain);
-    return false;
+    return TargetRuntime.GetTuningRegistry().InspectDomain(Domain, OutResult, OutError);
 }
 
 bool AgentDispatcher::HandleTuningPatch(
@@ -1216,51 +1240,7 @@ bool AgentDispatcher::HandleTuningPatch(
         }
     }
 
-    if (Domain == "engine") {
-        if (!TargetRuntime.GetTuning().PatchFromJson(Payload, OutError)) {
-            return false;
-        }
-        OutResult = TargetRuntime.GetTuning().Inspect();
-        return true;
-    }
-    if (Domain == "vehicle") {
-        if (!TargetRuntime.GetPhysics().GetVehicleTuning().PatchFromJson(Payload, OutError)) {
-            return false;
-        }
-        OutResult = TargetRuntime.GetPhysics().GetVehicleTuning().Inspect();
-        return true;
-    }
-    if (Domain == "character") {
-        if (!TargetRuntime.GetPhysics().GetCharacterTuning().PatchFromJson(Payload, OutError)) {
-            return false;
-        }
-        OutResult = TargetRuntime.GetPhysics().GetCharacterTuning().Inspect();
-        return true;
-    }
-    if (Domain == "camera") {
-        if (!TargetRuntime.GetCameraRig().GetTuning().PatchFromJson(Payload, OutError)) {
-            return false;
-        }
-        OutResult = TargetRuntime.GetCameraRig().GetTuning().Inspect();
-        return true;
-    }
-    if (Domain == "surfaces") {
-        if (!TargetRuntime.GetPhysics().GetSurfaces().PatchFromJson(Payload, OutError)) {
-            return false;
-        }
-        OutResult = TargetRuntime.GetPhysics().GetSurfaces().Inspect();
-        return true;
-    }
-    if (Domain == "input") {
-        if (!TargetRuntime.GetInputActions().PatchFromJson(Payload, OutError)) {
-            return false;
-        }
-        OutResult = TargetRuntime.GetInputActions().Inspect();
-        return true;
-    }
-
-    OutError = std::format("unknown tuning domain '{}'", Domain);
-    return false;
+    return TargetRuntime.GetTuningRegistry().PatchDomain(Domain, Payload, OutResult, OutError);
 }
 
 bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError) {
@@ -1393,7 +1373,10 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "subsystem_inspect",
             .RpcMethod = "subsystem.inspect",
-            .Description = "Inspect live engine subsystem state as structured JSON",
+            .Description =
+                "Inspect live engine subsystem state as structured JSON, or inspect per-entity runtime state "
+                "(AnimGraph/2D BlendSpace/IK/Retarget/Morphs, Jolt Physics/Ragdoll) by specifying name, uuid, or "
+                "entity_id",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -1420,6 +1403,9 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
                          "input",
                          "camera_rig",
                          "agent"}}}},
+                     {"name", {{"type", "string"}}},
+                     {"uuid", {{"type", "string"}}},
+                     {"entity_id", {{"type", "integer"}, {"minimum", 0}}},
                  }},
             },
         }
@@ -1563,16 +1549,10 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "tuning_get",
             .RpcMethod = "tuning.get",
-            .Description = "Read current live tuning parameters (engine, vehicle, character, camera, surfaces, "
-                           "input, or all)",
+            .Description = "Read current tuning parameters for any registered tuning domain or 'all'",
             .InputSchema = {
                 {"type", "object"},
-                {"properties",
-                 {
-                     {"domain",
-                      {{"type", "string"},
-                       {"enum", {"engine", "vehicle", "character", "camera", "surfaces", "input", "all"}}}},
-                 }},
+                {"properties", {{"domain", {{"type", "string"}}}}},
             },
         }
     );
@@ -1581,15 +1561,12 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "tuning_patch",
             .RpcMethod = "tuning.patch",
-            .Description = "Live-patch engine, vehicle, character, camera, surfaces, or input tuning without "
-                           "restart",
+            .Description = "Patch any registered engine or game tuning domain without restart",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
                  {
-                     {"domain",
-                      {{"type", "string"},
-                       {"enum", {"engine", "vehicle", "character", "camera", "surfaces", "input"}}}},
+                     {"domain", {{"type", "string"}}},
                      {"patch", {{"type", "object"}}},
                      {"engine", world::EngineTuningParams::DescribeType().BuildJsonSchema()},
                      {"custom", {{"type", "object"}}},

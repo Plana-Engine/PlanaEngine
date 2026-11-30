@@ -10,6 +10,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/world/Entity.h"
 
@@ -95,22 +96,6 @@ struct VehicleTuningParams {
     f32 DriftSlipAngleThresholdDeg = 10.0f;
     f32 DriftMinSpeedKmh = 16.0f;
 
-    // Grounded GTA-Style Arcade Responsiveness & Stability Assists
-    f32 TopSpeedKmh = 165.0f;
-    f32 ReverseTopSpeedKmh = 48.0f;
-    f32 ArcadeDriveAccelMps2 = 9.5f;
-    f32 ArcadeBrakeDecelMps2 = 14.5f;
-    f32 CoastDecelMps2 = 4.2f;
-    f32 ArcadeTurnAssist = 2.4f;
-    f32 ArcadeLateralGripDamping = 3.2f;
-    f32 YawStabilityDamping = 3.8f;
-
-    // Driver Seat & Safe Exit Offsets (body local space)
-    core::Vec3 DriverSeatLocalOffset{-0.40f, 0.48f, 0.05f};
-    core::Vec3 LeftExitLocalOffset{-1.62f, 0.15f, 0.05f};
-    core::Vec3 RightExitLocalOffset{1.62f, 0.15f, 0.05f};
-    core::Vec3 TopExitLocalOffset{0.0f, 1.65f, 0.0f};
-
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -173,16 +158,12 @@ struct VehicleComponent {
     bool Enabled = true;
     std::string TuningProfile = "sports_coupe";
 
-    // Driver command inputs (written by gameplay / character controller / tests)
+    // Low-level wheeled physics command inputs (written by game modules, AI, or tests)
     f32 ThrottleInput = 0.0f;
     f32 BrakeInput = 0.0f;
     f32 SteerInput = 0.0f;
     bool HandbrakeInput = false;
     bool ParkingBrakeEngaged = true;
-    bool HornActive = false;
-
-    // Runtime occupancy (transient)
-    world::EntityId DriverEntity{};
 
     // Live simulation telemetry (populated deterministically in SyncToWorld)
     f32 ForwardSpeedMps = 0.0f;
@@ -191,6 +172,7 @@ struct VehicleComponent {
     i32 CurrentGear = 0;
     f32 CurrentSteerInput = 0.0f;
     f32 CurrentSteerAngleDeg = 0.0f;
+    f32 EffectiveSteerScale = 1.0f;
     u32 GroundedWheelCount = 0;
     bool IsDrifting = false;
     SurfaceType DominantSurface = SurfaceType::Asphalt;
@@ -202,6 +184,7 @@ struct VehicleComponent {
 // Attaches a visual wheel entity to one of the 4 simulated wheels (0=FL, 1=FR, 2=RL, 3=RR) of a
 // VehicleComponent entity, updating its 64-bit TransformComponent every SyncToWorld.
 struct VehicleWheelVisualComponent {
+    core::Uuid VehicleEntityUuid{};
     std::string VehicleEntityName;
     world::EntityId VehicleEntity{};
     u32 WheelIndex = 0;

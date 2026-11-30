@@ -63,6 +63,8 @@ nlohmann::json FieldDescriptor::BuildJsonSchema() const {
         }
     }
 
+    Schema["readOnly"] = !HasFieldFlag(Flags, FieldFlags::LiveTunable);
+    Schema["x_serializable"] = HasFieldFlag(Flags, FieldFlags::Serializable);
     Schema["x_replicated"] = HasFieldFlag(Flags, FieldFlags::Replicated);
     Schema["x_live_tunable"] = HasFieldFlag(Flags, FieldFlags::LiveTunable);
     return Schema;
@@ -122,7 +124,13 @@ bool TypeDescriptor::PatchFromJson(
             return false;
         }
         if (RequiredFlag != FieldFlags::None && !HasFieldFlag(Field->Flags, RequiredFlag)) {
-            OutError = std::format("{}.{}: field is not mutable in this context", Name, Key);
+            if (RequiredFlag == FieldFlags::LiveTunable) {
+                OutError = std::format("{}.{}: field is read-only telemetry and cannot be patched directly", Name, Key);
+            } else if (RequiredFlag == FieldFlags::Serializable) {
+                OutError = std::format("{}.{}: transient runtime field is not serializable", Name, Key);
+            } else {
+                OutError = std::format("{}.{}: field is not mutable in this context", Name, Key);
+            }
             return false;
         }
         Writes.push_back(
