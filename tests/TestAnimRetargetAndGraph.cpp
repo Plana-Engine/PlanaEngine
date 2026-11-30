@@ -517,6 +517,110 @@ TEST_CASE(
         CHECK(TurnModelMats[1][3].y == Catch::Approx(0.74f).margin(0.02f));
         REQUIRE(WorldRef.DestroyEntity(TurnEnt));
     }
+
+    // 5. Turning Root Motion must re-base clip-frame translation into the already-turned character frame:
+    // the clip turns +90 deg (facing +Z -> +X), THEN walks 1m along its new facing (clip-frame +X).
+    // The character must end ~1m along world +X (not world -Z, which the un-rebased delta produces).
+    {
+        asset::SkeletonAssetData TurnWalkSkel{};
+        TurnWalkSkel.RootJointIndex = 0u;
+        TurnWalkSkel.Joints.push_back(
+            asset::SkeletonJointDesc{
+                .Name = "Hips",
+                .ParentIndex = -1,
+                .BindTranslation = core::Vec3{0.0f, 0.94f, 0.0f},
+            }
+        );
+        (void)Engine.GetAssetManager().RegisterMemorySkeleton("test_turn_walk_rig/skeleton", TurnWalkSkel);
+
+        asset::HumanoidAvatarData TurnWalkAvatar{};
+        TurnWalkAvatar.SkeletonLogicalPath = "test_turn_walk_rig/skeleton";
+        TurnWalkAvatar.ReferenceHipsHeightM = 0.94f;
+        {
+            asset::HumanoidBoneMapping HipsMap{};
+            HipsMap.JointName = "Hips";
+            HipsMap.JointIndex = 0;
+            HipsMap.BindModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+            HipsMap.TPoseModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+            TurnWalkAvatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)] = std::move(HipsMap);
+        }
+        Engine.GetAssetManager().RegisterMemoryAvatar("test_turn_walk_rig/avatar", TurnWalkAvatar);
+
+        const core::Quat Yaw0{1.0f, 0.0f, 0.0f, 0.0f};
+        const core::Quat Yaw90 = glm::angleAxis(glm::half_pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f});
+        asset::AnimationAssetData TurnWalkClip{};
+        TurnWalkClip.ClipName = "TurnThenWalk";
+        TurnWalkClip.DurationSeconds = 1.0f;
+        TurnWalkClip.KeyframeTimes = {0.0f, 0.5f, 1.0f};
+        TurnWalkClip.KeyframeValues = {
+            // Rotation (xyzw): 0 deg -> +90 deg yaw during [0, 0.5], then hold.
+            Yaw0.x,
+            Yaw0.y,
+            Yaw0.z,
+            Yaw0.w,
+            Yaw90.x,
+            Yaw90.y,
+            Yaw90.z,
+            Yaw90.w,
+            Yaw90.x,
+            Yaw90.y,
+            Yaw90.z,
+            Yaw90.w,
+            // Translation: hold during [0, 0.5], then +1m along clip-frame +X (the turned facing).
+            0.0f,
+            0.94f,
+            0.0f,
+            0.0f,
+            0.94f,
+            0.0f,
+            1.0f,
+            0.94f,
+            0.0f,
+        };
+        {
+            asset::AnimationChannelBinaryDesc RotChan{};
+            RotChan.TargetJointIndex = 0u;
+            RotChan.TargetProperty = asset::AnimationTargetProperty::Rotation;
+            RotChan.Interpolation = asset::AnimationInterpolation::Linear;
+            RotChan.FirstTimeIndex = 0u;
+            RotChan.FirstValueIndex = 0u;
+            RotChan.SampleCount = 3u;
+            TurnWalkClip.Channels.push_back(RotChan);
+
+            asset::AnimationChannelBinaryDesc PosChan{};
+            PosChan.TargetJointIndex = 0u;
+            PosChan.TargetProperty = asset::AnimationTargetProperty::Translation;
+            PosChan.Interpolation = asset::AnimationInterpolation::Linear;
+            PosChan.FirstTimeIndex = 0u;
+            PosChan.FirstValueIndex = 12u;
+            PosChan.SampleCount = 3u;
+            TurnWalkClip.Channels.push_back(PosChan);
+        }
+        (void)Engine.GetAssetManager().RegisterMemoryAnimation("test_turn_walk_rig/anim_TurnThenWalk", TurnWalkClip);
+
+        const core::WorldPos64 StartPos{30.0, 0.0, 30.0};
+        const world::EntityId WalkEnt = WorldRef.CreateEntity("TurnThenWalkEntity");
+        WorldRef.AddOrReplace<world::TransformComponent>(WalkEnt).Position = StartPos;
+        auto& WalkSkel = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(WalkEnt);
+        WalkSkel.MeshAssetPath = "mpfb2_human";
+        WalkSkel.SkeletonAssetPath = "test_turn_walk_rig/skeleton";
+        WalkSkel.AvatarAssetPath = "test_turn_walk_rig/avatar";
+        auto& WalkAnim = WorldRef.AddOrReplace<anim::AnimatorComponent>(WalkEnt);
+        WalkAnim.Mode = anim::AnimPlaybackMode::SingleClip;
+        WalkAnim.ClipAssetPath = "test_turn_walk_rig/anim_TurnThenWalk";
+        WalkAnim.Looping = false;
+        WalkAnim.EnableRootMotion = true;
+
+        REQUIRE(Engine.StepFrames(75) == 75ULL);
+        const auto* WalkTrans = WorldRef.TryGet<world::TransformComponent>(WalkEnt);
+        REQUIRE(WalkTrans != nullptr);
+        const core::Vec3 WalkFwd = WalkTrans->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
+        CHECK(WalkFwd.x == Catch::Approx(1.0f).margin(0.05f));
+        const core::DVec3 Moved = WalkTrans->Position.OffsetFrom(StartPos);
+        CHECK(Moved.x == Catch::Approx(1.0).margin(0.06));
+        CHECK(std::abs(Moved.z) < 0.06);
+        REQUIRE(WorldRef.DestroyEntity(WalkEnt));
+    }
     const nlohmann::json AllResp = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},

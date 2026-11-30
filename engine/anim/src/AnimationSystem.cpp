@@ -302,6 +302,12 @@ struct EntityAnimRuntimeState {
     f32 PrevRootSampleTime = 0.0f;
     RootMotionDelta PendingRootMotion{};
 
+    // Cached clip-start (t = 0) Hips yaw for the active Root Motion clip, so the per-tick yaw lock and
+    // translation re-basing never re-sample the clip start pose.
+    const asset::AnimationAssetData* RootYawBaseClip = nullptr;
+    const RetargetRigPair* RootYawBaseRigPair = nullptr;
+    f32 RootYawBaseRad = 0.0f;
+
     CachedHumanoidJoints Joints{};
     std::string CachedSkeletonPath;
     std::string CachedAvatarPath;
@@ -871,6 +877,24 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                 const f32 ClipDur = std::max(0.0f, RootMotionClipRef.Clip->DurationSeconds);
                 const core::Quat HipsTPoseRot =
                     State.Joints.HasHipsTPose ? State.Joints.HipsTPoseModelRot : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+                // Clip-start (t = 0) Hips yaw: the character root has already turned by every yaw delta
+                // extracted since that point, so each sampled translation segment must be re-based from
+                // the clip's authoring frame into the current (already rotated) character frame.
+                if (State.RootYawBaseClip != RootMotionClipRef.Clip.get() ||
+                    State.RootYawBaseRigPair != RootMotionClipRef.RigPair.get()) {
+                    SampleResolvedClip(Skel, RootMotionClipRef, 0.0f, false, Scratch.PoseC, Scratch);
+                    State.RootYawBaseRad = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Scratch.PoseC);
+                    State.RootYawBaseClip = RootMotionClipRef.Clip.get();
+                    State.RootYawBaseRigPair = RootMotionClipRef.RigPair.get();
+                }
+                const f32 YBase = State.RootYawBaseRad;
+                const core::Vec3 UpAxis{0.0f, 1.0f, 0.0f};
+                // Clip-frame deltas are exact in the clip's authoring frame. At segment start the character
+                // frame is already turned by (SegmentStartYaw - YBase) relative to that frame, so rotate back.
+                const auto RebaseSegment = [&](const core::Vec3& ClipDelta, f32 SegmentStartYaw) -> core::Vec3 {
+                    return glm::angleAxis(-WrapAnglePi(SegmentStartYaw - YBase), UpAxis) * ClipDelta;
+                };
+
                 core::Vec3 TotalDelta{0.0f, 0.0f, 0.0f};
                 f32 TotalYawDelta = 0.0f;
                 if (ClipDur > 1e-4f && SafeDt > 0.0f) {
@@ -891,9 +915,11 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                                 ExtractHipsTranslationFromPose(Skel, State.Joints.Hips, State.Pose.LocalPoses);
                             const f32 Y1 =
                                 ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, State.Pose.LocalPoses);
-                            TotalDelta = P1 - P0;
+                            TotalDelta = RebaseSegment(P1 - P0, Y0);
                             TotalYawDelta = WrapAnglePi(Y1 - Y0);
                         } else {
+                            // Loop wrap: [T0 -> End] continues the previous cycle, [Start -> T1] begins a new
+                            // cycle whose authoring frame is the old one turned by the full-cycle yaw.
                             SampleResolvedClip(Skel, RootMotionClipRef, ClipDur, false, Scratch.PoseB, Scratch);
                             SampleResolvedClip(Skel, RootMotionClipRef, 0.0f, false, Scratch.PoseC, Scratch);
                             const core::Vec3 PEnd =
@@ -908,8 +934,14 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                                 ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Scratch.PoseC);
                             const f32 Y1 =
                                 ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, State.Pose.LocalPoses);
-                            TotalDelta = (PEnd - P0) + (P1 - PStart);
-                            TotalYawDelta = WrapAnglePi(YEnd - Y0) + WrapAnglePi(Y1 - YStart);
+                            const f32 TailYaw = WrapAnglePi(YEnd - Y0);
+                            const core::Vec3 TailDelta = RebaseSegment(PEnd - P0, Y0);
+                            // The new cycle's authoring frame sits TailYaw ahead of this tick's character
+                            // frame (the tail turn is applied by the same root update).
+                            const core::Vec3 HeadDelta =
+                                glm::angleAxis(TailYaw, UpAxis) * RebaseSegment(P1 - PStart, YStart);
+                            TotalDelta = TailDelta + HeadDelta;
+                            TotalYawDelta = TailYaw + WrapAnglePi(Y1 - YStart);
                         }
                     } else {
                         const f32 T0 = std::clamp(RootPrevEvalTime, 0.0f, ClipDur);
@@ -923,7 +955,7 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                             const f32 Y0 = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Scratch.PoseA);
                             const f32 Y1 =
                                 ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, State.Pose.LocalPoses);
-                            TotalDelta = P1 - P0;
+                            TotalDelta = RebaseSegment(P1 - P0, Y0);
                             TotalYawDelta = WrapAnglePi(Y1 - Y0);
                         }
                     }
@@ -948,8 +980,6 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                         ModelDeltaToJointLocalDelta(Skel, HipsU, State.Pose.LocalPoses, LockModelDelta);
 
                     if (ClipDur > 1e-4f) {
-                        SampleResolvedClip(Skel, RootMotionClipRef, 0.0f, false, Scratch.PoseC, Scratch);
-                        const f32 YBase = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Scratch.PoseC);
                         const f32 YCurr =
                             ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, State.Pose.LocalPoses);
                         const f32 RelYaw = WrapAnglePi(YCurr - YBase);
