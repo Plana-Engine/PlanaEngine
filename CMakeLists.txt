@@ -84,14 +84,42 @@ find_program(PLANA_CLANG_TIDY_EXE NAMES clang-tidy HINTS ${_plana_llvm_hints})
 unset(_plana_llvm_hints)
 
 if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
+    set(_plana_tidy_args "--quiet")
+    # Query-based custom checks (cmake/ClangTidyCustomChecks.yaml) need clang-tidy >= 21. Merge them into a
+    # build-local copy of .clang-tidy so older clang-tidy versions never parse the CustomChecks key.
+    execute_process(
+        COMMAND "${PLANA_CLANG_TIDY_EXE}" --version
+        OUTPUT_VARIABLE _plana_clang_tidy_version
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    if(_plana_clang_tidy_version MATCHES "version ([0-9]+)[.]" AND CMAKE_MATCH_1 GREATER_EQUAL 21)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${CMAKE_SOURCE_DIR}/.clang-tidy" "${CMAKE_SOURCE_DIR}/cmake/ClangTidyCustomChecks.yaml")
+        file(READ "${CMAKE_SOURCE_DIR}/.clang-tidy" _plana_tidy_base)
+        file(READ "${CMAKE_SOURCE_DIR}/cmake/ClangTidyCustomChecks.yaml" _plana_tidy_custom)
+        set(_plana_tidy_config "${CMAKE_BINARY_DIR}/clang-tidy-with-custom-checks.yaml")
+        file(CONFIGURE OUTPUT "${_plana_tidy_config}" CONTENT "${_plana_tidy_base}\n${_plana_tidy_custom}" @ONLY)
+        list(APPEND _plana_tidy_args
+            "--experimental-custom-checks" "--config-file=${_plana_tidy_config}" "--checks=custom-*")
+        unset(_plana_tidy_base)
+        unset(_plana_tidy_custom)
+        unset(_plana_tidy_config)
+    else()
+        message(WARNING
+            "${PLANA_CLANG_TIDY_EXE} is older than clang-tidy 21 (${_plana_clang_tidy_version}); "
+            "custom checks in cmake/ClangTidyCustomChecks.yaml (AGENTS.md 3.15 auto rule) are skipped.")
+    endif()
+    unset(_plana_clang_tidy_version)
     if(MSVC)
-        set(CMAKE_CXX_CLANG_TIDY
-            "${PLANA_CLANG_TIDY_EXE};--quiet;--extra-arg=/EHsc;--extra-arg=/clang:-Wno-unused-command-line-argument")
+        list(APPEND _plana_tidy_args "--extra-arg=/EHsc" "--extra-arg=/clang:-Wno-unused-command-line-argument")
     else()
         # clang-tidy parses the real compile command, so GCC-only flags (e.g. -Wno-maybe-uninitialized) would be
         # reported as clang-diagnostic-unknown-warning-option errors.
-        set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};--quiet;--extra-arg=-Wno-unknown-warning-option")
+        list(APPEND _plana_tidy_args "--extra-arg=-Wno-unknown-warning-option")
     endif()
+    set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};${_plana_tidy_args}")
+    unset(_plana_tidy_args)
 endif()
 
 # Unified output directories for fast binary & DLL co-location on Windows
