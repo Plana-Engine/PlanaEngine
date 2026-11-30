@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "default_profile": "default",
+  "profiles": {
+    "default": {},
+    "backlight": {
+      "RimStrength": 0.95,
+      "RimWidthPixels": 4.5,
+      "RimShadowSideScale": 0.8,
+      "AmbientScale": 0.95,
+      "SssStrength": 0.32
+    },
+    "closeup": {
+      "OutlineWidthPixels": 2.0,
+      "HairShadowOffsetPixels": 9.0,
+      "RimStrength": 0.45
+    }
+  }
+}

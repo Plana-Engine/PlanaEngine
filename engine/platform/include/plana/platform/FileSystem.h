@@ -44,10 +44,12 @@ public:
     [[nodiscard]] bool GetFileSize(std::string_view LogicalOrPhysicalPath, u64& OutSizeBytes) const;
 
     // Enumerates sorted, deduplicated logical file paths under a mounted directory (e.g. "scenes"),
-    // optionally filtered by filename suffix (e.g. ".scene.json").
+    // optionally filtered by filename suffix (e.g. ".scene.json"). Recursive also walks subdirectories
+    // (symlinked directories are not followed) and returns paths like "local/<asset>/x.scene.json".
     [[nodiscard]] std::vector<std::string> ListFiles(
         std::string_view LogicalDir,
-        std::string_view SuffixFilter = {}
+        std::string_view SuffixFilter = {},
+        bool Recursive = false
     ) const;
 
     [[nodiscard]] bool ReadText(std::string_view LogicalOrPhysicalPath, std::string& OutText) const;

@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Generates the three M6 subculture character showcase scenes (side light / back light / close-up).
+
+All three share the same cast (VRoid heroine with SpringBone hair + the procedural toon_test_kit
+bust) and differ only in camera, sun direction, and the Toon / PostProcess look profiles, so the
+Exit-Criteria golden images cover multiple lighting angles of identical content.
+
+Usage: python scripts/build_m6_showcase_scenes.py
+"""
+
+import json
+import math
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCENE_DIR = os.path.join(ROOT, "content", "scenes")
+ZERO_UUID = "00000000-0000-0000-0000-000000000000"
+
+
+def uuid(index):
+    return f"00000000-0000-4000-8000-{0x600 + index:012x}"
+
+
+def normalize(v):
+    length = math.sqrt(sum(c * c for c in v))
+    return [c / length for c in v]
+
+
+def look_at_quat(eye, target):
+    """Quaternion [w, x, y, z] rotating the engine camera (-Z forward, +Y up) toward target."""
+    forward = normalize([target[i] - eye[i] for i in range(3)])
+    back = [-c for c in forward]
+    right = normalize([back[2], 0.0, -back[0]])  # cross(up=(0,1,0), back)
+    up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]]
+    m = [[right[0], up[0], back[0]], [right[1], up[1], back[1]], [right[2], up[2], back[2]]]
+    trace = m[0][0] + m[1][1] + m[2][2]
+    if trace > 0.0:
+        s = math.sqrt(trace + 1.0) * 2.0
+        quat = [0.25 * s, (m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s]
+    elif m[0][0] > m[1][1] and m[0][0] > m[2][2]:
+        s = math.sqrt(1.0 + m[0][0] - m[1][1] - m[2][2]) * 2.0
+        quat = [(m[2][1] - m[1][2]) / s, 0.25 * s, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s]
+    elif m[1][1] > m[2][2]:
+        s = math.sqrt(1.0 + m[1][1] - m[0][0] - m[2][2]) * 2.0
+        quat = [(m[0][2] - m[2][0]) / s, (m[0][1] + m[1][0]) / s, 0.25 * s, (m[1][2] + m[2][1]) / s]
+    else:
+        s = math.sqrt(1.0 + m[2][2] - m[0][0] - m[1][1]) * 2.0
+        quat = [(m[1][0] - m[0][1]) / s, (m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, 0.25 * s]
+    return [round(c, 7) for c in quat]
+
+
+def transform(position, rotation=(1.0, 0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0)):
+    return {
+        "local_offset": [0.0, 0.0, 0.0],
+        "local_rotation": [1.0, 0.0, 0.0, 0.0],
+        "parent_uuid": ZERO_UUID,
+        "position": list(position),
+        "rotation": list(rotation),
+        "scale": list(scale),
+    }
+
+
+def procedural(shape, tint, uv_scale=(1.0, 1.0), checker=False):
+    return {
+        "shape": shape,
+        "tint_color": list(tint),
+        "use_checker_texture": checker,
+        "uv_scale": list(uv_scale),
+        "visible": True,
+        "wireframe_debug": False,
+    }
+
+
+def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_intensity, toon_profile, post_profile,
+                track_heroine_focus=False):
+    entities = [
+        {
+            "uuid": uuid(1), "name": "ShowcaseCamera", "tag": "FreeCamera",
+            "components": {
+                "Camera": {
+                    "far_plane": 300.0, "fov_y_degrees": fov, "near_plane": 0.05, "primary": True,
+                    # Lens: the close-up keeps the heroine's face in focus wherever the camera moves.
+                    "focus_mode": "TrackTarget" if track_heroine_focus else "Manual",
+                    "focus_target_uuid": uuid(7) if track_heroine_focus else ZERO_UUID,
+                    "focus_distance_m": 0.75 if track_heroine_focus else 2.0,
+                    "aperture_f_stop": 2.0, "sensor_height_mm": 24.0, "focus_smoothing_speed": 0.0,
+                },
+                "Transform": transform(camera_eye, look_at_quat(camera_eye, camera_target)),
+            },
+        },
+        {
+            "uuid": uuid(2), "name": "SunAndIblSky", "tag": "Environment",
+            "components": {
+                "DirectionalLight": {"color": [1.0, 0.96, 0.90], "intensity": sun_intensity,
+                                     "sun_direction": normalize(sun_direction)},
+                "Environment": {
+                    "ground_color": [0.20, 0.18, 0.17], "ibl_intensity": 1.0,
+                    "shadow_cascade_count": 4, "shadow_map_resolution": 2048,
+                    "shadow_max_distance": 40.0, "shadow_normal_bias": 0.012,
+                    "sky_horizon_color": [0.62, 0.76, 0.94], "sky_zenith_color": [0.12, 0.30, 0.70],
+                    "toon_profile": toon_profile, "post_process_profile": post_profile,
+                },
+            },
+        },
+        {
+            "uuid": uuid(3), "name": "StudioFloor", "tag": "",
+            "components": {
+                "ProceduralMesh": procedural("Plane", [0.62, 0.62, 0.66, 1.0], (24.0, 24.0), True),
+                "Transform": transform([0.0, 0.0, 0.0], scale=[24.0, 1.0, 24.0]),
+            },
+        },
+        {
+            "uuid": uuid(4), "name": "BackdropWall", "tag": "",
+            "components": {
+                "ProceduralMesh": procedural("Box", [0.78, 0.72, 0.80, 1.0]),
+                "Transform": transform([0.0, 1.5, -1.6], scale=[6.0, 3.0, 0.12]),
+            },
+        },
+        {
+            "uuid": uuid(5), "name": "BustPedestal", "tag": "",
+            "components": {
+                "ProceduralMesh": procedural("Box", [0.30, 0.30, 0.36, 1.0]),
+                "Transform": transform([0.42, 0.48, 0.0], scale=[0.30, 0.96, 0.30]),
+            },
+        },
+        {
+            "uuid": uuid(6), "name": "ToonTestKitBust", "tag": "",
+            "components": {
+                "StaticMesh": {
+                    "cast_shadows": True, "material_override_path": "", "mesh_asset_path": "toon_test_kit",
+                    "shading_override": "FromMaterial", "tint_color": [1.0, 1.0, 1.0, 1.0],
+                    "uv_scale": [1.0, 1.0], "visible": True,
+                },
+                "Transform": transform([0.42, 1.43, 0.0]),
+            },
+        },
+        {
+            "uuid": uuid(7), "name": "VrmHeroine", "tag": "",
+            "components": {
+                "Animator": {
+                    "anim_graph_profile": "default", "clip_asset_path": "mpfb2_human/anim_Idle",
+                    "current_time_seconds": 0.0, "enable_root_motion": False,
+                    "idle_clip_path": "mpfb2_human/anim_Idle", "looping": True, "mode": "SingleClip",
+                    "playback_speed": 1.0, "playing": True,
+                },
+                "Expression": {"auto_blink_enabled": False, "blink": 0.0, "happy": 0.35, "relaxed": 0.2},
+                "SkeletalMesh": {
+                    "avatar_asset_path": "vroid_sample_a/avatar", "cast_shadows": True,
+                    "master_pose_entity_uuid": ZERO_UUID, "material_override_path": "",
+                    "mesh_asset_path": "vroid_sample_a", "skeleton_asset_path": "vroid_sample_a/skeleton",
+                    "tint_color": [1.0, 1.0, 1.0, 1.0], "uv_scale": [1.0, 1.0], "visible": True,
+                },
+                "SpringBone": {"enabled": True, "wind_scale": 1.0, "stiffness_scale": 1.0,
+                               "gravity_scale": 1.0, "drag_scale": 1.0},
+                "Transform": transform([-0.38, 0.0, 0.0]),
+            },
+        },
+    ]
+    scene = {"schema_version": 1, "scene_name": name, "entities": entities}
+    path = os.path.join(SCENE_DIR, f"{name}.scene.json")
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(scene, handle, indent=2)
+        handle.write("\n")
+    print(f"[build_m6_showcase_scenes] wrote {path}")
+
+
+def main():
+    build_scene("m6_character_sidelight", [0.02, 1.36, 1.55], [0.02, 1.30, 0.0], 34.0,
+                [0.90, 0.42, 0.30], 3.4, "default", "character_showcase")
+    build_scene("m6_character_backlight", [0.25, 1.30, 1.75], [0.02, 1.28, 0.0], 34.0,
+                [-0.35, 0.50, -0.80], 3.8, "backlight", "character_showcase")
+    build_scene("m6_character_closeup", [-0.20, 1.38, 0.72], [-0.38, 1.33, 0.02], 30.0,
+                [0.55, 0.60, 0.58], 3.4, "closeup", "character_closeup", track_heroine_focus=True)
+
+
+if __name__ == "__main__":
+    main()

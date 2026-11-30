@@ -782,6 +782,7 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Cfg));
     CHECK(Engine.GetGameModule() == nullptr);
+    CHECK(Engine.IsSceneGameModuleMismatched());
     CHECK_FALSE(Engine.GetTuningRegistry().HasDomain("vehicle_gameplay"));
     CHECK_FALSE(Engine.GetInputActions().HasContext("Vehicle"));
 

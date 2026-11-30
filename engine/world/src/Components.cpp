@@ -255,11 +255,31 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
                                                      core::FieldFlags::Default,
                                                      "Per-cascade shadow map resolution in pixels"
                                                  )
+                                                 .Field(
+                                                     "toon_profile",
+                                                     "ToonProfile",
+                                                     &EnvironmentComponent::ToonProfile,
+                                                     core::FieldFlags::Default | core::FieldFlags::LiveTunable,
+                                                     "Character Toon look profile name ('toon' tuning domain)"
+                                                 )
+                                                 .Field(
+                                                     "post_process_profile",
+                                                     "PostProcessProfile",
+                                                     &EnvironmentComponent::PostProcessProfile,
+                                                     core::FieldFlags::Default | core::FieldFlags::LiveTunable,
+                                                     "Post-processing look profile name ('postprocess' tuning domain)"
+                                                 )
                                                  .Build();
     return Desc;
 }
 
 const core::TypeDescriptor& CameraComponent::DescribeType() {
+    static const std::array<core::EnumEntry, 2> FocusModeOptions = {{
+        {.Name = "Manual", .Value = static_cast<i64>(CameraFocusMode::Manual)},
+        {.Name = "TrackTarget", .Value = static_cast<i64>(CameraFocusMode::TrackTarget)},
+    }};
+    constexpr core::FieldFlags LensFlags = core::FieldFlags::Default | core::FieldFlags::LiveTunable;
+
     static const core::TypeDescriptor Desc =
         core::TypeBuilder<CameraComponent>("Camera", "Perspective camera lens parameters")
             .Field(
@@ -289,6 +309,56 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 &CameraComponent::Primary,
                 core::FieldFlags::Default,
                 "Marks the active viewpoint camera for RenderSync"
+            )
+            .EnumField(
+                "focus_mode",
+                "FocusMode",
+                &CameraComponent::FocusMode,
+                FocusModeOptions,
+                LensFlags,
+                "Depth-of-field focus source: Manual distance or TrackTarget entity"
+            )
+            .Field(
+                "focus_distance_m",
+                "FocusDistanceM",
+                &CameraComponent::FocusDistanceM,
+                LensFlags,
+                "Manual focus distance along the view axis in meters (TrackTarget fallback)"
+            )
+            .Field(
+                "aperture_f_stop",
+                "ApertureFStop",
+                &CameraComponent::ApertureFStop,
+                LensFlags,
+                "Lens aperture f-number (smaller = shallower depth of field)"
+            )
+            .Field(
+                "sensor_height_mm",
+                "SensorHeightMm",
+                &CameraComponent::SensorHeightMm,
+                LensFlags,
+                "Sensor height in millimeters (24 = full frame)"
+            )
+            .Field(
+                "focus_target_uuid",
+                "FocusTargetUuid",
+                &CameraComponent::FocusTargetUuid,
+                LensFlags,
+                "Entity kept in focus when FocusMode is TrackTarget (humanoids: face center)"
+            )
+            .Field(
+                "focus_smoothing_speed",
+                "FocusSmoothingSpeed",
+                &CameraComponent::FocusSmoothingSpeed,
+                LensFlags,
+                "Exponential focus-pull rate in 1/s (0 = snap each frame; ~4..10 = cinematic rack focus)"
+            )
+            .Field(
+                "current_focus_distance_m",
+                "CurrentFocusDistanceM",
+                &CameraComponent::CurrentFocusDistanceM,
+                core::FieldFlags::Inspectable,
+                "Smoothed focus distance currently fed to the renderer"
             )
             .Build();
     return Desc;

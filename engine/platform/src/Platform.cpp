@@ -196,6 +196,26 @@ constexpr void SetKeyBit(std::array<u64, KeyBitWordCount>& Mask, KeyCode Key, bo
             return KeyCode::Period;
         case SDL_SCANCODE_SLASH:
             return KeyCode::Slash;
+        case SDL_SCANCODE_KP_0:
+            return KeyCode::Numpad0;
+        case SDL_SCANCODE_KP_1:
+            return KeyCode::Numpad1;
+        case SDL_SCANCODE_KP_2:
+            return KeyCode::Numpad2;
+        case SDL_SCANCODE_KP_3:
+            return KeyCode::Numpad3;
+        case SDL_SCANCODE_KP_4:
+            return KeyCode::Numpad4;
+        case SDL_SCANCODE_KP_5:
+            return KeyCode::Numpad5;
+        case SDL_SCANCODE_KP_6:
+            return KeyCode::Numpad6;
+        case SDL_SCANCODE_KP_7:
+            return KeyCode::Numpad7;
+        case SDL_SCANCODE_KP_8:
+            return KeyCode::Numpad8;
+        case SDL_SCANCODE_KP_9:
+            return KeyCode::Numpad9;
         default:
             return KeyCode::Count;
     }

@@ -17,13 +17,5 @@ target_link_libraries(plana_vehicle_sandbox_lib
         plana::compiler_options
 )
 
-add_executable(plana_vehicle_sandbox
-    src/Main.cpp
-)
-
-target_link_libraries(plana_vehicle_sandbox
-    PRIVATE
-        plana::compiler_options
-        plana_vehicle_sandbox_lib
-        plana::cli_lib
-)
+# Game executable, generated main() and launcher/registry entry come from plana_project.json.
+plana_add_game_project()

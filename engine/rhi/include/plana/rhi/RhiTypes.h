@@ -85,6 +85,7 @@ enum class Format : u8 {
     R16Float = 12,
     RG16Float = 13,
     RGBA16Float = 14,
+    D32FloatS8Uint = 15,
 };
 
 [[nodiscard]] constexpr u32 GetFormatBytesPerPixel(Format Fmt) noexcept {
@@ -104,6 +105,7 @@ enum class Format : u8 {
             return 4;
         case Format::RG32Float:
         case Format::RGBA16Float:
+        case Format::D32FloatS8Uint:
             return 8;
         case Format::RGB32Float:
             return 12;
@@ -116,7 +118,11 @@ enum class Format : u8 {
 }
 
 [[nodiscard]] constexpr bool IsDepthFormat(Format Fmt) noexcept {
-    return Fmt == Format::D32Float;
+    return Fmt == Format::D32Float || Fmt == Format::D32FloatS8Uint;
+}
+
+[[nodiscard]] constexpr bool HasStencilAspect(Format Fmt) noexcept {
+    return Fmt == Format::D32FloatS8Uint;
 }
 
 enum class TextureDimension : u8 {
@@ -215,6 +221,27 @@ enum class CompareOp : u8 {
     Always = 6,
 };
 
+enum class StencilOp : u8 {
+    Keep = 0,
+    Zero = 1,
+    Replace = 2,
+    IncrementClamp = 3,
+    DecrementClamp = 4,
+    Invert = 5,
+};
+
+// Static (pipeline-baked) stencil test state applied identically to front and back faces.
+struct StencilState {
+    bool Enable = false;
+    CompareOp Compare = CompareOp::Always;
+    StencilOp PassOp = StencilOp::Keep;
+    StencilOp FailOp = StencilOp::Keep;
+    StencilOp DepthFailOp = StencilOp::Keep;
+    u8 ReadMask = 0xFFu;
+    u8 WriteMask = 0xFFu;
+    u8 Reference = 0u;
+};
+
 enum class PrimitiveTopology : u8 {
     TriangleList = 0,
     LineList = 1,
@@ -296,6 +323,7 @@ struct GraphicsPipelineDesc {
     bool DepthBiasEnable = false;
     f32 DepthBiasConstantFactor = 0.0f;
     f32 DepthBiasSlopeFactor = 0.0f;
+    StencilState Stencil{};
     u32 PushConstantBytes = 0;
     std::string DebugName;
 };
@@ -329,6 +357,7 @@ struct RenderAttachment {
     bool Store = true;
     core::Vec4 ClearColor{0.04f, 0.05f, 0.08f, 1.0f};
     f32 ClearDepth = 1.0f;
+    u32 ClearStencil = 0;
     bool UseSubresource = false;
     u32 MipLevel = 0;
     u32 ArrayLayer = 0;

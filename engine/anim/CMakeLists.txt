@@ -3,6 +3,7 @@ add_library(plana_anim STATIC
     src/AnimGraph.cpp
     src/AnimationSystem.cpp
     src/HumanoidRetargeter.cpp
+    src/SpringBoneSolver.cpp
     src/TwoBoneIk.cpp
 )
 add_library(plana::anim ALIAS plana_anim)

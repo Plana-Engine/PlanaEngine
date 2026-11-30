@@ -236,13 +236,18 @@ add_subdirectory(engine/agent)
 # Tools & Samples
 # ------------------------------------------------------------------------------
 if(NOT PLANA_HEADLESS_ONLY)
-    add_subdirectory(tools/inspector)
+    add_subdirectory(tools/devtools)
 endif()
 add_subdirectory(tools/cli)
 if(PLANA_BUILD_COOKER)
     add_subdirectory(tools/cooker)
 endif()
-add_subdirectory(samples/vehicle_sandbox)
+
+# Content-layer game / sample projects: every samples/*/ and games/*/ directory with a
+# plana_project.json descriptor (cmake/PlanaGameProject.cmake).
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PlanaGameProject.cmake")
+plana_add_game_projects()
+plana_write_game_project_registry()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyModuleDag.cmake")
 

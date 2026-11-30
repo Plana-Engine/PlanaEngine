@@ -12,6 +12,7 @@
 #include "DeviceInternal.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
+#include "plana/core/Profiler.h"
 #include "plana/platform/Platform.h"
 
 #if !defined(PLANA_HEADLESS_ONLY)
@@ -51,6 +52,8 @@ VkFormat ToVkFormat(Format Fmt) noexcept {
             return VK_FORMAT_R32G32B32A32_SFLOAT;
         case Format::D32Float:
             return VK_FORMAT_D32_SFLOAT;
+        case Format::D32FloatS8Uint:
+            return VK_FORMAT_D32_SFLOAT_S8_UINT;
         case Format::Undefined:
         default:
             return VK_FORMAT_UNDEFINED;
@@ -87,6 +90,8 @@ Format FromVkFormat(VkFormat Fmt) noexcept {
             return Format::RGBA32Float;
         case VK_FORMAT_D32_SFLOAT:
             return Format::D32Float;
+        case VK_FORMAT_D32_SFLOAT_S8_UINT:
+            return Format::D32FloatS8Uint;
         default:
             return Format::Undefined;
     }
@@ -151,6 +156,8 @@ const char* FormatToString(Format Fmt) noexcept {
             return "RGBA32Float";
         case Format::D32Float:
             return "D32Float";
+        case Format::D32FloatS8Uint:
+            return "D32FloatS8Uint";
         case Format::Undefined:
         default:
             return "Undefined";
@@ -335,6 +342,24 @@ VkCompareOp ToVkCompareOp(CompareOp Op) noexcept {
         case CompareOp::Always:
         default:
             return VK_COMPARE_OP_ALWAYS;
+    }
+}
+
+VkStencilOp ToVkStencilOp(StencilOp Op) noexcept {
+    switch (Op) {
+        case StencilOp::Zero:
+            return VK_STENCIL_OP_ZERO;
+        case StencilOp::Replace:
+            return VK_STENCIL_OP_REPLACE;
+        case StencilOp::IncrementClamp:
+            return VK_STENCIL_OP_INCREMENT_AND_CLAMP;
+        case StencilOp::DecrementClamp:
+            return VK_STENCIL_OP_DECREMENT_AND_CLAMP;
+        case StencilOp::Invert:
+            return VK_STENCIL_OP_INVERT;
+        case StencilOp::Keep:
+        default:
+            return VK_STENCIL_OP_KEEP;
     }
 }
 
@@ -1449,6 +1474,10 @@ void Device::Shutdown() {
                 }
             }
             Slot.SubViews.clear();
+            if (Slot.DepthOnlySampleView != VK_NULL_HANDLE) {
+                vkDestroyImageView(Impl->LogicalDevice, Slot.DepthOnlySampleView, nullptr);
+                Slot.DepthOnlySampleView = VK_NULL_HANDLE;
+            }
             if (Slot.View != VK_NULL_HANDLE) {
                 vkDestroyImageView(Impl->LogicalDevice, Slot.View, nullptr);
             }
@@ -1749,6 +1778,7 @@ void Device::UnmapBuffer(BufferHandle Handle) {
 }
 
 bool Device::UploadBufferData(BufferHandle DstBuffer, const void* Data, usize SizeBytes, usize DstOffsetBytes) {
+    PLANA_PROFILE_SCOPE("Rhi::UploadBufferData");
     const BufferSlot* DstSlot = Impl->FindBuffer(DstBuffer);
     if (DstSlot == nullptr || Data == nullptr || SizeBytes == 0 ||
         DstOffsetBytes + SizeBytes > DstSlot->Desc.SizeBytes) {
@@ -1870,8 +1900,12 @@ TextureHandle Device::CreateTexture(const TextureDesc& Desc) {
         return {};
     }
 
-    const VkImageAspectFlags Aspect =
-        IsDepthFormat(Desc.PixelFormat) ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+    VkImageAspectFlags Aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+    if (HasStencilAspect(Desc.PixelFormat)) {
+        Aspect = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+    } else if (IsDepthFormat(Desc.PixelFormat)) {
+        Aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
+    }
 
     VkImageViewType ViewType = VK_IMAGE_VIEW_TYPE_2D;
     if (IsCube) {
@@ -1899,6 +1933,18 @@ TextureHandle Device::CreateTexture(const TextureDesc& Desc) {
         return {};
     }
 
+    // Combined depth/stencil images must be sampled through a single-aspect (depth-only) view.
+    VkImageView DepthOnlySampleView = VK_NULL_HANDLE;
+    if (HasStencilAspect(Desc.PixelFormat) && HasTextureUsage(Desc.Usage, TextureUsage::Sampled)) {
+        VkImageViewCreateInfo DepthViewInfo = ViewInfo;
+        DepthViewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        if (vkCreateImageView(Impl->LogicalDevice, &DepthViewInfo, nullptr, &DepthOnlySampleView) != VK_SUCCESS) {
+            vkDestroyImageView(Impl->LogicalDevice, View, nullptr);
+            vmaDestroyImage(Impl->Allocator, Image, Allocation);
+            return {};
+        }
+    }
+
     u32 SlotIdx = 0;
     if (!Impl->FreeTextureIndices.empty()) {
         SlotIdx = Impl->FreeTextureIndices.back();
@@ -1911,6 +1957,7 @@ TextureHandle Device::CreateTexture(const TextureDesc& Desc) {
     TextureSlot& Slot = Impl->Textures[SlotIdx];
     Slot.Image = Image;
     Slot.View = View;
+    Slot.DepthOnlySampleView = DepthOnlySampleView;
     Slot.SubViews.clear();
     Slot.Allocation = Allocation;
     Slot.Desc = Desc;
@@ -1947,8 +1994,13 @@ void Device::DestroyTexture(TextureHandle Handle) {
         }
     }
 
+    if (Slot.DepthOnlySampleView != VK_NULL_HANDLE) {
+        Entry.ExtraViews.push_back(Slot.DepthOnlySampleView);
+    }
+
     Slot.SubViews.clear();
     Slot.View = VK_NULL_HANDLE;
+    Slot.DepthOnlySampleView = VK_NULL_HANDLE;
     Slot.Image = VK_NULL_HANDLE;
     Slot.Allocation = VK_NULL_HANDLE;
     Slot.Alive = false;
@@ -1982,6 +2034,7 @@ bool Device::UploadTextureSubresources(
     std::span<const TextureUploadSlice> Slices,
     ResourceState FinalState
 ) {
+    PLANA_PROFILE_SCOPE("Rhi::UploadTextureSubresources");
     const TextureSlot* DstSlot = Impl->FindTexture(DstTexture);
     if (DstSlot == nullptr || Slices.empty()) {
         return false;
@@ -2334,6 +2387,20 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     DepthStencil.depthTestEnable = Desc.DepthTestEnable ? VK_TRUE : VK_FALSE;
     DepthStencil.depthWriteEnable = Desc.DepthWriteEnable ? VK_TRUE : VK_FALSE;
     DepthStencil.depthCompareOp = ToVkCompareOp(Desc.DepthCompare);
+    if (Desc.Stencil.Enable) {
+        const VkStencilOpState StencilFace{
+            .failOp = ToVkStencilOp(Desc.Stencil.FailOp),
+            .passOp = ToVkStencilOp(Desc.Stencil.PassOp),
+            .depthFailOp = ToVkStencilOp(Desc.Stencil.DepthFailOp),
+            .compareOp = ToVkCompareOp(Desc.Stencil.Compare),
+            .compareMask = Desc.Stencil.ReadMask,
+            .writeMask = Desc.Stencil.WriteMask,
+            .reference = Desc.Stencil.Reference,
+        };
+        DepthStencil.stencilTestEnable = VK_TRUE;
+        DepthStencil.front = StencilFace;
+        DepthStencil.back = StencilFace;
+    }
 
     std::vector<VkFormat> ColorFormats;
     std::vector<VkPipelineColorBlendAttachmentState> BlendAttachments;
@@ -2377,6 +2444,9 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     RenderingCreate.colorAttachmentCount = static_cast<u32>(ColorFormats.size());
     RenderingCreate.pColorAttachmentFormats = ColorFormats.empty() ? nullptr : ColorFormats.data();
     RenderingCreate.depthAttachmentFormat = ToVkFormat(Desc.DepthAttachmentFormat);
+    if (HasStencilAspect(Desc.DepthAttachmentFormat)) {
+        RenderingCreate.stencilAttachmentFormat = ToVkFormat(Desc.DepthAttachmentFormat);
+    }
 
     VkGraphicsPipelineCreateInfo PipeInfo{};
     PipeInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
@@ -2569,9 +2639,8 @@ u32 Device::RegisterBindlessTexture(TextureHandle Texture, SamplerHandle Sampler
 
     VkDescriptorImageInfo ImgInfo{};
     ImgInfo.sampler = SampSlot->Sampler;
-    ImgInfo.imageView = TexSlot->View;
-    ImgInfo.imageLayout = IsDepthFormat(TexSlot->Desc.PixelFormat) ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
-                                                                   : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    ImgInfo.imageView = TexSlot->GetSampledView();
+    ImgInfo.imageLayout = TexSlot->GetSampledLayout();
 
     VkWriteDescriptorSet Write{};
     Write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -2598,9 +2667,8 @@ void Device::UpdateBindlessTexture(u32 BindlessIndex, TextureHandle Texture, Sam
 
     VkDescriptorImageInfo ImgInfo{};
     ImgInfo.sampler = SampSlot->Sampler;
-    ImgInfo.imageView = TexSlot->View;
-    ImgInfo.imageLayout = IsDepthFormat(TexSlot->Desc.PixelFormat) ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
-                                                                   : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    ImgInfo.imageView = TexSlot->GetSampledView();
+    ImgInfo.imageLayout = TexSlot->GetSampledLayout();
 
     VkWriteDescriptorSet Write{};
     Write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -2831,9 +2899,8 @@ u32 Device::RegisterBindlessTextureArray(TextureHandle ArrayTexture, SamplerHand
 
     VkDescriptorImageInfo ImgInfo{};
     ImgInfo.sampler = SampSlot->Sampler;
-    ImgInfo.imageView = TexSlot->View;
-    ImgInfo.imageLayout = IsDepthFormat(TexSlot->Desc.PixelFormat) ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
-                                                                   : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    ImgInfo.imageView = TexSlot->GetSampledView();
+    ImgInfo.imageLayout = TexSlot->GetSampledLayout();
 
     VkWriteDescriptorSet Write{};
     Write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -2893,6 +2960,7 @@ u32 Device::GetFreeBindlessBufferSlotCount() const noexcept {
 }
 
 bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFn) {
+    PLANA_PROFILE_SCOPE("Rhi::ImmediateSubmit");
     if (!IsInitialized() || !RecordFn) {
         return false;
     }
@@ -2970,6 +3038,7 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFn) 
 }
 
 bool Device::BeginFrame(CommandList& OutCmd) {
+    PLANA_PROFILE_SCOPE("Rhi::BeginFrame");
     OutCmd = CommandList{};
     if (!IsInitialized() || Impl->FrameActive) {
         return false;
@@ -2989,8 +3058,11 @@ bool Device::BeginFrame(CommandList& OutCmd) {
     }
 
     FrameSyncSlot& Frame = Impl->Frames[Impl->CurrentFrameSlot];
-    if (vkWaitForFences(Impl->LogicalDevice, 1, &Frame.InFlightFence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
-        return false;
+    {
+        PLANA_PROFILE_SCOPE("Rhi::WaitInFlightFence");
+        if (vkWaitForFences(Impl->LogicalDevice, 1, &Frame.InFlightFence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
+            return false;
+        }
     }
 
     HarvestFrameTimestamps(*Impl, Frame);
@@ -3061,6 +3133,7 @@ bool Device::BeginFrame(CommandList& OutCmd) {
 }
 
 bool Device::EndFrame(CommandList& Cmd) {
+    PLANA_PROFILE_SCOPE("Rhi::EndFrame");
     if (!IsInitialized() || !Impl->FrameActive || !Cmd.IsValid()) {
         return false;
     }
@@ -3210,6 +3283,7 @@ bool Device::EndFrame(CommandList& Cmd) {
 
 void Device::WaitIdle() {
     if (IsInitialized() && Impl->LogicalDevice != VK_NULL_HANDLE) {
+        PLANA_PROFILE_SCOPE("Rhi::WaitIdle");
         (void)vkDeviceWaitIdle(Impl->LogicalDevice);
         HarvestFrameTimestamps(*Impl, Impl->Frames[Impl->LastSubmittedFrameSlot]);
         (void)CollectGarbage();

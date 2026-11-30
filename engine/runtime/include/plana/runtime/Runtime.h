@@ -23,6 +23,7 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/CameraRigSystem.h"
+#include "plana/runtime/RenderLookTuning.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
@@ -79,6 +80,10 @@ struct RuntimeConfig {
     u32 WorkerThreads = 0;
     usize FrameArenaBytes = 4ULL * 1024ULL * 1024ULL;
     u64 MaxFrames = 0;
+    // Leading frames that still execute normally but are excluded from the wall-clock and CPU-stage
+    // timing aggregates (total/avg/max), so benchmarks measure steady state instead of startup
+    // costs such as shader compilation, pipeline creation, and first asset uploads.
+    u64 TimingWarmupFrames = 0;
     bool DeterministicClock = true;
 
     // M2/M3: VFS, Async Asset Manifest, Declarative Scene, Tuning / Hot Reload, and Agent IPC.
@@ -103,8 +108,11 @@ struct StageTimingStats {
 
 struct RuntimeStats {
     u64 FramesExecuted = 0;
+    // Frames that contributed to the timing aggregates (FramesExecuted minus the warm-up frames).
+    u64 TimedFrames = 0;
     u64 SimTicksExecuted = 0;
     f64 LastFrameTimeMs = 0.0;
+    // Total/Avg/Max cover only the TimedFrames; LastFrameTimeMs always reflects the latest frame.
     f64 TotalWallTimeMs = 0.0;
     f64 AvgFrameTimeMs = 0.0;
     f64 MaxFrameTimeMs = 0.0;
@@ -247,6 +255,12 @@ public:
     [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept {
         return Config.GameModule;
     }
+    // True when the loaded scene declares a `required_game_module` that differs from the attached
+    // IGameModule (e.g. a vehicle sandbox scene opened in the engine-only `plana` runner): the scene
+    // renders and simulates, but its game-rule interactions (vehicle enter/exit, ...) are inert.
+    [[nodiscard]] bool IsSceneGameModuleMismatched() const noexcept {
+        return SceneGameModuleMismatch;
+    }
 
     [[nodiscard]] platform::InputActionMap& GetInputActions() noexcept {
         return InputActions;
@@ -271,6 +285,18 @@ public:
 
     [[nodiscard]] CameraRigSystem& GetCameraRig() noexcept {
         return CameraRig;
+    }
+    [[nodiscard]] ToonLookStore& GetToonLook() noexcept {
+        return ToonLook;
+    }
+    [[nodiscard]] const ToonLookStore& GetToonLook() const noexcept {
+        return ToonLook;
+    }
+    [[nodiscard]] PostProcessLookStore& GetPostProcessLook() noexcept {
+        return PostProcessLook;
+    }
+    [[nodiscard]] const PostProcessLookStore& GetPostProcessLook() const noexcept {
+        return PostProcessLook;
     }
     [[nodiscard]] const CameraRigSystem& GetCameraRig() const noexcept {
         return CameraRig;
@@ -298,12 +324,23 @@ public:
 
 private:
     void RegisterCoreTuningDomains();
+    void CheckSceneGameModuleRequirement();
     [[nodiscard]] gameplay::GameModuleContext MakeGameContext() noexcept;
     void InvokeStage(FrameStage Stage, const FrameContext& Context);
-    void RecordStageDuration(FrameStage Stage, f64 DurationMs) noexcept;
+    void RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
+    [[nodiscard]] nlohmann::json BuildCpuStageTimingsJson() const;
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSeconds);
+    // Resolves the view-axis distance to a TrackTarget camera's focus entity (humanoids: face center).
+    [[nodiscard]] bool ComputeCameraFocusTargetDistance(
+        const world::TransformComponent& CameraTransform,
+        const world::CameraComponent& Camera,
+        f32& OutDistanceM
+    ) const;
+    // Advances every camera's smoothed CurrentFocusDistanceM once per frame before RenderSync.
+    void UpdateCameraFocus(f32 DeltaSeconds);
 
     RuntimeConfig Config{};
+    bool SceneGameModuleMismatch = false;
     RuntimeStats Stats{};
     core::JobSystem Jobs;
     platform::Platform PlatformLayer;
@@ -317,6 +354,9 @@ private:
     physics::PhysicsWorld Physics;
     anim::AnimationSystem Anim;
     CameraRigSystem CameraRig;
+    ToonLookStore ToonLook;
+    PostProcessLookStore PostProcessLook;
+    RenderLookLutCache LookLutCache;
     std::string WatchedSceneLogicalPath;
     std::string WatchedTuningLogicalPath;
     std::string WatchedManifestLogicalPath;

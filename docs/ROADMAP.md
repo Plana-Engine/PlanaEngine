@@ -24,6 +24,20 @@ flowchart LR
 
 ---
 
+## 공통 성능 게이트 기준 (Performance Gate Baseline)
+- **측정 기준 하드웨어**: 현재 개발 PC(NVIDIA GeForce RTX 5080 · Intel Core i7-14700KF), Release 빌드(`windows-release`), 1920×1080 Headless 오프스크린 렌더, `scripts/benchmark_m*.ps1`.
+- **최소 사양 목표**: **RTX 4060급 GPU에서 1080p 60 FPS**. 실기기 대신 기준 PC에서 예산을 줄여 근사하며(RTX 5080 ≈ RTX 4060의 약 2.5~3배 래스터 성능), 실기기 검증은 M10 Shipping 게이트에서 1회 수행합니다.
+- **각 마일스톤 완료 조건의 "1080p 60 FPS"는 다음 두 게이트를 모두 통과해야 합니다**:
+  1. **최소 사양 근사 GPU 예산**: 프레임 전체를 감싸는 GPU 타임스탬프(`renderer.last_frame_stats.gpu_frame_time_ms`)가 **6.0ms 이하**(`-MaxGpuFrameMs`, 기본 6.0)
+  2. **기준 PC 실시간 하한**: 평균 프레임 벽시계 시간(`stats.avg_frame_time_ms`, CPU 시뮬레이션 + 렌더 제출 + 대기 포함) 기준 **60 FPS 이상**(`-TargetMinFps`)
+- **워밍업 제외**: 벤치마크는 `--frames 180 --warmup-frames 30`으로 실행합니다. 앞 30프레임(셰이더 컴파일·파이프라인 생성·첫 업로드 등 시작 비용, 첫 프레임 약 150ms)은 정상 실행되지만 벽시계·CPU 스테이지 집계(`total`/`avg`/`max`)에서 제외되며(`RuntimeConfig::TimingWarmupFrames`, `stats.timed_frames`), 평균이 측정 프레임 수에 따라 흔들리지 않습니다. 플레이 중 파이프라인 컴파일 히치는 이 게이트가 아닌 M7 셰이더 `Hot Reload`·M9 스트리밍 히치 검증에서 다룹니다.
+- **M6 완료 시점 실측(2026-12-01, 워밍업 30프레임 제외)**: GPU 0.16~0.88ms(M3 PBR 쇼케이스 0.16 · M3 콜로네이드 스트레스 0.22 · M5 휴머노이드 0.23 · M6 측광/역광 0.39 · M6 클로즈업 DoF 0.88), 평균 벽시계 1.4~2.7ms(M3 쇼케이스 1.36 · M6 3종 약 1.5 · M5 1.71 · M3 콜로네이드 2.68). 현재 테스트 씬은 예산 대비 여유가 매우 크므로, 이 게이트는 M7(100+ 광원·SSR·볼류메트릭 안개) 이후 실질적인 회귀 감지 수단이 됩니다. CPU 전용 예산 게이트는 CPU 부하가 커지는 M8(오디오·UI)·M10(군중·교통) 시점에 도입합니다.
+- **알려진 측정 편향 (Headless Hot Reload 폴링)**: Headless 모드는 `Runtime::PollHotReload()`를 100ms 간격 제한 없이 매 프레임 호출하고 `FileWatcher::PollChanges(ForceContentRead=true)`로 감시 파일 전체를 읽어 해시하므로, Input 스테이지에 프레임당 약 1.3~2.2ms(2026-12-01 Tracy 빌드, `stats.cpu_stages_ms` 실측)가 더해집니다. 위 벽시계 실측(특히 M3 콜로네이드 2.68ms)의 대부분이 이 비용이며 실제 엔진 프레임 비용은 약 0.5ms입니다. 창 모드 플레이에는 영향이 없습니다. Headless 즉시 재로드에 의존하는 테스트(`TestWorldEcsAndScene`, `TestSpringBone`)를 유지한 채 벤치마크 전용 폴링 간격/비활성 옵션을 추가하고, CPU 전용 예산 게이트 도입 전에 해소합니다.
+- CI(GitHub Actions)·Lavapipe 환경은 성능 게이트가 아닌 기능·시각 회귀(Golden Image Diff)만 판정하며, Catch2 하드웨어 GPU 예산 테스트(예: `TestCharacterRenderM6`)는 16.67ms 하한만 확인합니다.
+- 기준 하드웨어나 최소 사양 목표가 바뀌면 이 절과 스크립트 기본값을 함께 갱신하고, 이전 마일스톤 벤치마크를 다시 측정합니다.
+
+---
+
 ## M0: Foundation & AI-First Harness (완료)
 **목표**: 10초 이내 증분 빌드가 가능한 C++20 기반 코드베이스와 Headless 테스트 하네스 구축
 
@@ -80,12 +94,12 @@ flowchart LR
   - [x] Bindless PBR 머티리얼(Albedo, Normal, Roughness/Metallic/Occlusion — 카툰/NPR 등 다중 스타일 확장을 위한 `ShadingModel` `LitPBR`/`Unlit`/`Toon` 및 커스텀 슬롯 포함), Split-Sum IBL 환경광 베이킹, 4-캐스케이드 Directional Shadow (CSM)
   - [x] 포스트 프로세싱 기초: HDR Tone Mapping(`ACES`/`AgX`/`Neutral` 선언적 `Tuning` + `Hot Reload` 교체), 휘도 히스토그램 Auto-Exposure, Anti-Aliasing(`FXAA`/`TAA`)
   - [x] GPU-Driven Frustum Culling (`CullInstances.slang` Compute + 통합 기하 아레나 `DrawIndexedIndirectCount`)
-  - [x] Tracy 프로파일러 연동(`PLANA_ENABLE_TRACY` 토글, `plana::core::Profiler` 헤더 격리) 및 `plana::inspector` 도킹 뷰포트 + 리플렉션 기반 ImGui 인스펙터(`OverlayDrawList` Bindless 2D 패스 경유로 raw Vulkan/SDL3 핸들 비노출 유지, `plana_inspector` 및 `plana --inspector` 진입점 제공, `PLANA_HEADLESS_ONLY=ON` 빌드 제외)
+  - [x] Tracy 프로파일러 연동(`PLANA_ENABLE_TRACY` 토글, `plana::core::Profiler` 헤더 격리) 및 `plana::devtools` 도킹 뷰포트 + 리플렉션 기반 ImGui 인스펙터(`OverlayDrawList` Bindless 2D 패스 경유로 raw Vulkan/SDL3 핸들 비노출 유지, `plana_devtools` 및 `plana --devtools` 진입점 제공, `PLANA_HEADLESS_ONLY=ON` 빌드 제외)
 - **완료 조건 (Exit Criteria)**
   - [x] 로컬 벤치마크: Sponza(`scripts/fetch_sponza.ps1`) 및 PBR/CSM/IBL 씬 1080p 60 FPS 이상 렌더링 검증(`scripts/benchmark_m3.ps1`)
   - [x] CI/Headless 자동 시각 회귀: 저장소 내 경량 glTF PBR 테스트 씬(`content/scenes/m3_pbr_showcase.scene.json`)의 Headless 렌더링(PBR + CSM + Tone Mapping) Golden Image Diff 통과(`tests/golden/m3_gltf_pbr_csm_320x240.png`)
   - [x] 비동기 로딩: 에셋 쿠킹 및 런타임 로딩이 비동기 잡 시스템에서 프레임 드랍 없이 동작(`TestAssetAndCooker`, `TestPbrAndRenderM3`)
-  - [x] 품질·호환성 게이트: Vulkan Validation Layers 에러/경고 0건(Deferred Deletion, Bindless Free-List, Compute→Indirect Sync2 배리어 포함) 및 `PLANA_HEADLESS_ONLY=ON` 빌드·테스트 통과(`plana::inspector` 제외, `plana::asset`·`tools/cooker`·Headless PBR 정상 동작)
+  - [x] 품질·호환성 게이트: Vulkan Validation Layers 에러/경고 0건(Deferred Deletion, Bindless Free-List, Compute→Indirect Sync2 배리어 포함) 및 `PLANA_HEADLESS_ONLY=ON` 빌드·테스트 통과(`plana::devtools` 제외, `plana::asset`·`tools/cooker`·Headless PBR 정상 동작)
 
 ---
 
@@ -96,7 +110,7 @@ flowchart LR
   - [x] `plana::physics`: Jolt Physics 5.7.0 통합(`vcpkg` 오버레이 포트 `DOUBLE_PRECISION=ON`으로 **`JPH_DOUBLE_PRECISION`** 기본 채택, `JPH::JobSystemWithBarrier` 어댑터로 `plana::core::JobSystem` 단일 스레드 풀 공유, `<Jolt/...>` `.cpp` PIMPL 완전 격리), 리지드바디/콜라이더(CPU 메시 콜라이더 포함), 레이캐스트 및 구·캡슐 스윕, `world::DebugDrawBuffer` 물리 디버그 드로우, 물리·오디오·VFX 공통 `SurfaceType` 재질 태그(`content/config/physics_surfaces.json`)
   - [x] 3인칭 캐릭터 컨트롤러(`JPH::CharacterVirtual` 계단 오르기·코요테 타임·동적 프롭 밀기·`ExternalControl` 외부 제어 훅, `content/config/character_tuning.json`) + 엔드투엔드 스켈레탈 애니메이션(`tools/cooker` glTF 스킨/애니메이션 `.passet` 쿠킹, `plana::anim` 1D 로코모션 블렌드·크로스페이드·`CustomState`/범용 2-Bone IK, `plana::render` PBR/CSM/TAA/아웃라인 4-Weight GPU 스키닝) + 범용 프로필 블렌딩 3인칭 카메라 리그(`CameraRigSystem`: 구 스윕 벽 충돌 회피, 동적 `FocusEntity`/프로필 보간, 속도 연동 FOV, `content/config/camera_tuning.json`)
   - [x] 선언적 JSON 기반 범용 Input Action / Context 매핑(`plana::platform::InputActionMap` + `content/config/input_bindings.json`: 원시 물리 `KeyCode` 및 동적 문자열 컨텍스트·액션·1D 축 바인딩, SDL3 게임패드 핫플러그 및 방사형+축별 데드존/응답 커브)
-  - [x] 순수 4륜 물리 제약(`plana::physics`: `JPH::VehicleConstraint` + `JPH::WheeledVehicleController` + 원통 스윕 휠 충돌, 노면 `SurfaceType` 타이어 마찰, 비주얼 4륜 동기화, `content/config/vehicle_tuning.json`) 및 엔진/컨텐츠 경계 분리(`plana::gameplay` `IGameModule` 선제 도입 + `world::TuningDomainRegistry` + `samples/vehicle_sandbox` `VehicleSandboxModule`: 차량 승하차·도어 캡슐 스윕, 보행↔운전 입력/카메라 전환, GTA식 아케이드 주행 어시스트, 차량-보행자 OBB 래그돌 트리거, 스티어링 휠 Hand IK — `content/config/vehicle_gameplay_tuning.json` 무재시작 `Hot Reload` 및 `AgentDispatcher`/`InspectorApp` 범용 도메인 통합)
+  - [x] 순수 4륜 물리 제약(`plana::physics`: `JPH::VehicleConstraint` + `JPH::WheeledVehicleController` + 원통 스윕 휠 충돌, 노면 `SurfaceType` 타이어 마찰, 비주얼 4륜 동기화, `content/config/vehicle_tuning.json`) 및 엔진/컨텐츠 경계 분리(`plana::gameplay` `IGameModule` 선제 도입 + `world::TuningDomainRegistry` + `samples/vehicle_sandbox` `VehicleSandboxModule`: 차량 승하차·도어 캡슐 스윕, 보행↔운전 입력/카메라 전환, GTA식 아케이드 주행 어시스트, 차량-보행자 OBB 래그돌 트리거, 스티어링 휠 Hand IK — `content/config/vehicle_gameplay_tuning.json` 무재시작 `Hot Reload` 및 `AgentDispatcher`/`DevToolsApp` 범용 도메인 통합)
   - [x] Headless 결정적 물리 회귀 테스트 및 샌드박스 씬 검증(`content/scenes/m4_vehicle_sandbox.scene.json`, `tests/golden/m4_vehicle_sandbox_320x240.png`)
 - **완료 조건 (Exit Criteria)**
   - [x] 테스트 트랙(`m4_vehicle_sandbox.scene.json`)에서 캐릭터 계단 이동·승하차·차량 가속/드리프트/프롭 충돌이 60Hz 고정 물리 스텝으로 안정 동작(`TestPhysicsJolt`, `TestVehicleCharacterSandbox`)
@@ -135,23 +149,35 @@ flowchart LR
 
 ---
 
-## M6: Subculture Character Rendering & Secondary Physics (`plana::render`, `plana::anim`, `tools/cooker`)
+## M6: Subculture Character Rendering & Secondary Physics (완료)
 **목표**: M5의 55본 휴머노이드 파이프라인 위에 **명조(Wuthering Waves)급 이상의 하이엔드 서브컬처(NPR/PBR 하이브리드) 캐릭터 셰이딩, 머리카락·의상 2차 물리(`SpringBone`), 인물 중심 시네마틱 포스트 프로세싱** 완성
 
 - **핵심 산출물**
-  - **하이엔드 서브컬처 캐릭터 셰이딩 (`ShadingModel::Toon` 고도화 / Slang)**:
-    - **얼굴 SDF 그림자 & 구면 법선 보정**: `FaceSdf` 텍스처 및 헤드 본 기준 방향 벡터(`FaceForward`/`FaceRight`)를 연동하여 광원 고도·방위각 변화에도 코·볼 그림자가 깨지지 않고 매끄럽게 전이되는 서브컬처 얼굴 셰이딩
-    - **다층 Ramp & NPR/PBR 하이브리드 재질**: 피부 서브서피스(SSS) 웜 틴트, 의상 재질별(실크·가죽·금속 장식) GGX 스페큘러 + MatCap/Ramp 결합, 깊이 버퍼 오프셋 기반 화면 공간 림라이트(Depth-Offset Rim Light)
-    - **헤어 & 아이 전용 셰이딩**: Kajiya-Kay / 이방성 헤어 엔젤링 하이라이트, 패럴랙스 홍채(Parallax Iris) 굴절·하이라이트 제어, 스텐실/깊이 오프셋 눈썹·눈 앞머리 투과 옵션
-    - **법선 스무딩 외곽선 패스 (`CharacterOutlinePass`)**: 스무딩 법선/탄젠트 및 버텍스 컬러(`COLOR_0`) 기반 두께·색상 제어, 카메라 FOV/거리 보정 외곽선
-  - **머리카락·의상·장신구 2차 물리 (`SpringBone` 솔버)**:
-    - `tools/cooker`: VRM 1.0 `VRMC_springBone` 및 VRM 0.x `secondaryAnimation`(본 체인·중력·강성·드래그·구/캡슐 콜라이더 그룹) `.passet` / `.avatar.json` 쿠킹 확장
-    - `plana::anim`: 고정 타임스텝/서브스텝 결정적 **SpringBone 솔버**(캐릭터 급기동 관성 클램프, 바람 외력 필드, 신체 구/캡슐 콜라이더 관통 해소, 선언적 `.springbone.json` 무재시작 `Hot Reload` 및 `AgentDispatcher` `"springbone"` 도메인 연동)
-  - **시네마틱 포스트 프로세싱 고도화 (`plana::render`)**:
-    - 인물/근접 포커싱용 물리 기반 **피사계 심도(Bokeh DoF)**, 다단계 **Mip-chain Dual-Kawase Bloom**, 서브컬처 색보정(Shadow/Midtone/Highlight 틴트 & 3D LUT `Tuning` + `Hot Reload`)
+  - [x] **RHI 스텐실 & Depth/Stencil Prepass 기반 (`plana::rhi`, `plana::render`)**:
+    - `Format::D32FloatS8Uint`, 파이프라인 정적 `StencilState`(Compare/Pass/Fail/DepthFail Op·Mask·Reference), 결합 깊이/스텐실 레이아웃 전이 및 샘플링용 깊이 전용 뷰
+    - 전용 `D32FloatS8Uint` 타깃에 기록하는 `DepthStencilPrepass`(포워드 패스와 동일한 지터 ViewProj, Toon 인스턴스가 있을 때만 실행하여 순수 PBR 씬은 제로 오버헤드) — 깊이는 림라이트·앞머리 그림자가 샘플링하고, 스텐실은 "가장 앞의 불투명 표면이 머리카락인 픽셀"을 표시
+  - [x] **하이엔드 서브컬처 캐릭터 셰이딩 (`ShadingModel::Toon` 서브프로필 / `ToonShading.slang`)**:
+    - 머티리얼 파츠 역할(`MaterialPartRole`: `Face`/`Skin`/`Hair`/`Eye`/`Brow`/`Cloth`/`Metal`)을 `tools/cooker`가 VRM/VRoid 머티리얼 이름에서 자동 추론하고 `<model>.cook.json` 사이드카(역할·`face_sdf`·`ramp`·`matcap`·외곽선 옵션)로 오버라이드, Bindless Uber-Shader 동적 분기로 `ToonDefault`·`ToonFace`·`ToonHair`·`ToonEye` 평가
+    - **얼굴 SDF 그림자 & 구면 법선 보정**: 헤드 본 바인드 포즈 델타 기반 `FaceForward`/`FaceRight`/얼굴 중심을 `RenderSync`에서 추출, `FaceSdf` 텍스처 연결 시 광원 방위각 임계 SDF 그림자, 미연결 에셋은 구면 법선 보정 + 완화 Ramp 자동 폴백
+    - **다층 Ramp & NPR/PBR 하이브리드**: 파츠 역할별 행을 가진 전역 Ramp LUT 아틀라스(튜닝에서 런타임 베이크) + 머티리얼 Ramp 텍스처, MToon Shade Color/Texture 보존, 피부 SSS 웜 틴트, 밴드 양자화 GGX 스페큘러 + MatCap(절차적 폴백), IBL 간접광 평탄화, 깊이 오프셋 화면 공간 림라이트 및 앞머리→얼굴 깊이 오프셋 그림자
+    - **헤어 & 아이**: Kajiya-Kay 이방성 엔젤링(2-로브), 패럴랙스 홍채 + 캐치라이트, 스텐실 기반 눈·눈썹 앞머리 투과(`ToonSeeThroughPass`, 정면 응시 페이드)
+    - **`CharacterOutlinePass`**: 쿠커가 위치 용접·각도 가중으로 계산한 스무딩 법선(`ExtraMeshVertex::CustomFlags` 옥타헤드럴 인코딩) Inverted Hull, `COLOR_0` 알파 두께 제어, FOV/거리 보정 픽셀 폭 + 월드 최대 폭 클램프, 알베도 다크 틴트, GPU-Driven 단일 Indirect 드로우 및 TAA 속도 기록
+  - [x] **머리카락·의상·장신구 2차 물리 (`SpringBone` 솔버)**:
+    - `tools/cooker`: VRM 1.0 `VRMC_springBone` 및 VRM 0.x `secondaryAnimation`을 단일 정규화 표현으로 변환하여 `.avatar.json` `spring_bones`(구/캡슐 콜라이더·콜라이더 그룹·체인)로 쿠킹
+    - `plana::anim`: 고정 타임스텝/서브스텝 결정적 Verlet **SpringBone 솔버**(본 길이 보존, 구/캡슐 관통 해소, 급기동 관성 클램프·텔레포트/래그돌 리셋, 시뮬레이션 시간 기반 결정적 바람 필드, 애니메이션 LOD 쓰로틀 캐치업), 옵트인 `SpringBoneComponent`, `config/humanoid_springbone.springbone.json` `Tuning` + `Hot Reload` 및 `"springbone"` 도메인
+  - [x] **시네마틱 포스트 프로세싱 (`plana::render`, `plana::runtime`)**:
+    - 얇은 렌즈 CoC 기반 **Bokeh DoF**(렌즈 상태는 `CameraComponent` 소유: 수동 초점 거리 또는 `TrackTarget` 추적 초점 — 휴머노이드는 얼굴 중심, 지수 보간 포커스 풀 — 과 F-Stop·센서 높이), 다단계 **Mip-chain Dual-Kawase Bloom**(소프트 니 프리필터), `GT` 톤맵 추가, Shadow/Midtone/Highlight 틴트·채도·대비 및 Adobe `.cube` **3D LUT**(언랩 스트립) 색보정
+    - 씬별 룩 프로필: `"toon"`(`config/character_toon.toon.json`)·`"postprocess"`(`config/post_process.postprocess.json`) `Tuning` 도메인 + `Hot Reload`, `EnvironmentComponent::ToonProfile`/`PostProcessProfile`로 선택
+  - [x] **레퍼런스 에셋 & 자동 검증 (`content/`, `scripts/`, `tests/`)**:
+    - 완전 절차적 CC0 Toon 테스트 킷(`scripts/build_m6_toon_kit.py`: FaceSdf·Ramp·MatCap·홍채 텍스처, `COLOR_0` 외곽선 두께, `.cook.json` 사이드카, `anime_soft.cube` LUT) 및 측광·역광·클로즈업 쇼케이스 씬 3종(`scripts/build_m6_showcase_scenes.py`)
+    - `TestCharacterRenderM6`(골든 3종·패스 스케줄·VVL 0건·튜닝 핫패치·쿠커 역할/스무딩 법선·`.cube` 파서·스텐실 포맷·1080p 예산), `TestSpringBone`(쿠커 정규화·솔버·결정성), `scripts/benchmark_m6.ps1`
 - **완료 조건 (Exit Criteria)**
-  - 역광·측광·클로즈업 다각도 서브컬처 캐릭터 쇼케이스 Headless 오프스크린 Golden Image Diff 통과 및 1080p 60 FPS 유지
-  - 동일 플랫폼·동일 빌드 내 `SpringBone` + 바람 외력 + 콜라이더 충돌을 포함한 멀티스레드 Headless 1,000프레임 결정성 회귀 오차 `0.0` 및 Vulkan Validation Layers 에러/경고 0건 검증 통과
+  - [x] 역광·측광·클로즈업 다각도 서브컬처 캐릭터 쇼케이스 Headless 오프스크린 Golden Image Diff 통과(`tests/golden/m6_character_{sidelight,backlight,closeup}_320x240.png`) 및 1080p 60 FPS 유지(`scripts/benchmark_m6.ps1`, `TestCharacterRenderM6`)
+  - [x] 동일 플랫폼·동일 빌드 내 `SpringBone` + 바람 외력 + 콜라이더 충돌을 포함한 멀티스레드 Headless 1,000프레임 결정성 회귀 오차 `0.0` 및 Vulkan Validation Layers 에러/경고 0건 검증 통과(`TestSpringBone`, `TestCharacterRenderM6`)
+- **후속 마일스톤 이관**
+  - **M7 산출물로 이관**: Thin Normal/Roughness Prepass(포워드 Early-Z 공유) 기반 SSR·Clustered 다중 광원, TOD 연동 캐릭터 밝기 커브
+  - **보류(조건부 M7 선택 항목)**: 캐릭터 전용 Per-Object Shadow Map — 4-CSM + 얼굴 SDF + 깊이 오프셋 앞머리 그림자 조합으로 대체 운용하며, M7 야간·다중 광원 클로즈업에서 품질이 부족할 때만 도입
+  - **미배정(필요 시 Stage 1 도그푸딩 중 판단)**: SpringBone `center` 공간 시뮬레이션, `VRMC_springBone_extended_collider`
 
 ---
 
@@ -159,13 +185,22 @@ flowchart LR
 **목표**: 대규모 스트리밍 도입 전, 고밀도 도시 거리 한 구역 규모에서 다중 지역 광원·시간대/대기·화면 공간 반사 및 선언적 프리팹 조립 파이프라인 완성
 
 - **핵심 산출물**
+  - **Slang 셰이더 `Hot Reload` (M7 셰이더 작업 전 선행)**: `FileWatcher`에 셰이더 디렉터리를 등록하고, 변경 시 영향받는 파이프라인(초기에는 전체)을 런타임 `ShaderCompiler`로 재컴파일·교체하며 이전 파이프라인은 M3 지연 삭제 큐로 회수합니다. 컴파일 실패 시 이전 파이프라인을 유지하고 에러를 로그 및 렌더러 `Inspect()` JSON으로 노출해 AI 에이전트가 MCP로 확인할 수 있게 합니다(`PLANA_HEADLESS_ONLY` 오프스크린 재컴파일·교체 회귀 테스트 포함).
   - **선언적 프리팹(`.prefab.json`) 스폰 & 오버라이드 (`plana::world`, `plana::agent`)**: 계층형 엔티티 묶음(건물 모듈·가로등·실내외 소품·차량/캐릭터 세트) 프리팹 에셋화, 인스턴스별 컴포넌트 오버라이드, 비파괴 핫리로드 및 MCP 에이전트 제어 확장
+  - **ECS 규모 대응 (프리팹 착수 전 선행, `plana::world`)**: 프리팹이 처음으로 계층 구조와 대량 스폰을 본격적으로 만들어내므로, M9 스트리밍 전에 다음 순서로 확장성 병목을 해소합니다(모두 결정적 순회 순서 유지, `[determinism]`·`[world]` 테스트로 검증).
+    1. **ECS 규모 회귀 벤치마크 선행**: 1천·1만·10만 엔티티(25% 계층) 기준 `EachDeterministic`·`SyncTransforms`·대량 스폰 시간을 측정하는 Catch2 벤치마크를 먼저 추가해 기준선을 확보합니다. 2026-12-01 Release 실측 기준선(10만 엔티티): `EachDeterministic<Transform>` 1.13ms(삭제·재생성으로 dense 순서가 섞인 뒤 2.50ms), 25% 계층 `SyncTransforms` 2.19ms(틱당 2회 + 렌더 씬 구성 1회로 프레임당 3~4회 호출), 빈 슬롯 5만 개 상태에서 2만 개 재생성 65ms.
+    2. **`World::CreateEntity` 빈 슬롯 재사용 O(log F)**: `FreeIndices`의 `min_element` + `erase`(O(F))를 min-heap으로 교체해 최소 인덱스 우선 재사용(결정성)을 유지하면서 대량 스폰 히치를 제거합니다.
+    3. **`EachDeterministic` 고정 비용 축소**: 첫 번째 템플릿 타입 대신 가장 작은 풀을 순회 기준으로 자동 선택하고(현재 41개 호출 중 21개가 `Transform` 기준이라 카메라 1개 조회도 전체 Transform을 순회), 풀별 정렬 상태 캐시로 매 호출 정렬을 생략하며, 후보 버퍼를 재사용하고 엔티티당 중복 sparse 조회를 제거합니다.
+    4. **`SyncTransforms` 증분화**: 매 호출 살아있는 전체 엔티티를 순회하는 대신 부모가 있는 엔티티 목록과 변경(dirty) 플래그만 처리하며, 프리팹 계층 표현과 함께 설계합니다.
+  - **Thin Normal/Roughness Prepass (M6 이관)**: M6 `DepthStencilPrepass`에 Thin Normal/Roughness 타깃 1장을 추가하고 포워드 패스가 프리패스 깊이를 공유하는 Early-Z로 전환(SSR·Clustered 광원·림라이트 공통 입력)
   - **다중 지역 광원 (Clustered / Forward+ Point & Spot Light)**: 가로등·간판/네온·실내 조명·차량 헤드라이트/브레이크등용 수백 개 동적 광원 컬링(Compute) 및 선택적 로컬 그림자 아틀라스
+  - **TOD 연동 캐릭터 라이팅 (M6 이관)**: 시간대·광원 환경에 따른 Toon 캐릭터 밝기·Ramp 자동 커브(`"toon"` `Tuning` 프로필 연동), *(선택)* 야간·다중 광원 클로즈업에서 4-CSM + 얼굴 SDF 조합의 품질이 부족할 때만 캐릭터 전용 Per-Object Shadow Map 도입
   - **동적 시간대(Day / Sunset / Night) · 대기 산란 & 반사**: 태양/달 궤도, 대기 산란 스카이, 시간대별 시분할 IBL 환경광 갱신, 거리/높이 볼류메트릭 안개(Height & Volumetric Fog), 야간 조명 자동 점등, 노면 러프니스(젖음) 반응 및 화면 공간 반사(SSR) 기초(선언적 `.environment.json` `Tuning` + `Hot Reload`)
-  - **런타임 인스펙터 완성(Feature Freeze) & Headless 검증**: 일반 창 실행(`--window`) 중 단축키(`F1`) 즉시 토글 인게임 오버레이 기본화(도킹 모드는 선택 옵션 유지), 뷰포트 클릭 피킹 + 3D 이동/회전/스케일 트랜스폼 기즈모(`.scene.json` / `.prefab.json` Patch-Back) 구현을 끝으로 `plana::inspector` 기능 영구 동결(물체/부품 조립 버튼 및 도메인별 수제 맞춤 창 없이 순수 리플렉션 자동 슬라이더·동적 프로필 `Tuning` 슬라이더만 유지), 주간·일몰·야간 다중 광원·반사 오프스크린 Golden Image Diff 검증
+  - **런타임 DevTools 완성(Feature Freeze) & Headless 검증**: 일반 창 실행(`--window`) 중 단축키(`F1`) 즉시 토글 인게임 오버레이 기본화(도킹 모드는 선택 옵션 유지), 뷰포트 클릭 피킹 + 3D 이동/회전/스케일 트랜스폼 기즈모(`.scene.json` / `.prefab.json` Patch-Back) 구현을 끝으로 `plana::devtools` 기능 영구 동결(물체/부품 조립 버튼 및 도메인별 수제 맞춤 창 없이 순수 리플렉션 자동 슬라이더·동적 프로필 `Tuning` 슬라이더만 유지), 주간·일몰·야간 다중 광원·반사 오프스크린 Golden Image Diff 검증
 - **완료 조건 (Exit Criteria)**
   - 주간·일몰·야간(가로등/간판 + 100+ Point/Spot Lights + SSR/Bloom/DoF) 고밀도 도시 거리 테스트 씬이 1080p 60 FPS 유지
   - `PLANA_HEADLESS_ONLY=ON` 프리팹 스폰/오버라이드 검증 및 주간·일몰·야간 Golden Image Diff 통과, Vulkan Validation Layers 에러/경고 0건
+  - ECS 규모 벤치마크(10만 엔티티, 25% 계층)가 2026-12-01 기준선 대비 회귀 없이 개선되고, 프리팹 대량 스폰(2만 엔티티)이 단일 프레임 히치 없이 완료
 
 ---
 
@@ -177,6 +212,7 @@ flowchart LR
   - **사운드 큐 & 범용 보이스 립싱크 드라이버**: 논리/물리 보이스 분리 가상화, 선언적 `.soundcue.json` `Tuning` + `Hot Reload`(범용 RTPC 파라미터 기반 엔진음/슬립·M5 발소리 `AnimNotifyEvent`·환경음), 시분할 물리 레이캐스트 차폐(Occlusion LPF) 및 Reverb Zone, 보이스 오디오 엔벨로프/대역 분석 → 휴머노이드 구형 모프 타깃(`A/I/U/E/O` `MorphWeights`) 실시간 가중치 매핑
   - `plana::ui`: `RmlUi`(MIT, `vcpkg` `rmlui` + `freetype`/`svg`) `.cpp` PIMPL 격리, `.rml`/`.rcss` 선언적 레이아웃·스타일 핫리로드, 다국어 폰트 아틀라스, C++ Data Binding(MVVM), `UiSync → UiDrawList` 추출 및 `RenderGraph` 최종 `UiOverlayPass` Bindless 합성, `InputFrame` 기반 키보드·마우스·게임패드 포커스 내비게이션(`nav-*`)
   - **`plana::gameplay` 확장 (`IGameModule` 경계는 선제 도입 완료)**: 기존 `IGameModule` 라이프사이클 경계 위에 장르 중립적 이벤트 버스 및 월드 스냅샷 보존 고속 재시작(Fast Restart)을 확장하여 M8 직후 `games/*` 독립 타깃 제작을 즉시 지원
+    - **게임 상태 내보내기/복원 훅**: `IGameModule::SaveState()` / `LoadState()` JSON 훅(타이틀 상태 + 현재 씬 ID)과 VFS 쓰기 마운트 기반 세이브 슬롯 경로 규약을 도입하고, Fast Restart와 Stage 1 타이틀 세이브/로드가 동일 훅을 공유(물리·애니메이션 등 런타임 상태 직렬화와 델타 저장·스키마 버전 관리는 M10 범용화로 유지)
   - **Headless/CI 자동 검증**: `miniaudio` Null 백엔드 고정 타임스텝 오프라인 펌핑(`StepOffline`), 오디오/립싱크 `Inspect()` JSON 및 PCM 이상 검출, `RmlUi` DOM 트리 `Inspect()` 어설션 및 HUD 포함 오프스크린 Golden Image Diff 회귀 테스트
 - **완료 조건 (Exit Criteria)**
   - 사운드 카드·윈도우 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 오프라인 결정적 오디오·보이스 립싱크 가중치 회귀 테스트 및 선언적 `.rml`/`.rcss` UI Golden Diff·포커스 이동 자동 테스트 통과
@@ -187,6 +223,9 @@ flowchart LR
 ## Stage 1 실전 검증 관문 (Checkpoint): 첫 소규모 독립 게임 제작 & 도그푸딩 (`games/*`)
 **목표**: M9 대규모 오픈월드 스트리밍 확장 전에, M6~M8로 완성된 코어 엔진 위에 **적당한 규모의 첫 서브컬처 독립 타이틀(소규모 도시 배경 데이트 시뮬레이션 등 — 세부 기획은 M6~M8 진행 중 점진 구체화)**을 `games/*` 타깃으로 실제 제작·검증
 
+- **성격: 내부 도그푸딩 (외부 출시 아님)**
+  - Stage 1 타이틀은 엔진 검증용 내부 빌드이며 외부에 배포하지 않습니다. 따라서 `.pak` 패키징·`PLANA_SHIPPING` 배포 빌드(M10)를 전제하지 않고, 개발 빌드(`--window`, `--devtools`, `--headless`)로 플레이·검증합니다.
+  - 세이브/로드는 M8 `IGameModule::SaveState()` / `LoadState()` 훅 위에서 타이틀 계층(`games/<title>/`)이 직접 구현합니다(호감도·대화 플래그·날짜/시간대·현재 씬 ID 등 타이틀 상태 JSON만 저장, 물리·애니메이션 런타임 상태는 저장하지 않음). 드러난 요구사항은 M10 `plana::gameplay` 범용 델타 세이브/로드·스키마 버전 관리 설계의 입력으로 사용합니다.
 - **운영 원칙 및 기대 효과**
   - **엄격한 엔진/게임 분리 (`games/* → engine/*`)**: 호감도, 대화 시나리오, 데이트 연출 등 타이틀 고유 규칙은 `engine/*`에 섞지 않고 `IGameModule`을 구현하는 개별 게임 프로젝트(`games/<title>/`)에만 배치하여 엔진의 범용성을 100% 보존
   - **조기 도그푸딩(Dogfooding) & 병목 해소**: 작은 도시 구역(1~2블록·실내외 스팟) 규모에서 카메라 구도 전환, 표정·립싱크 타이밍, 상호작용, 세이브/로드 등 실전 게임 제작 워크플로를 먼저 검증하여 대규모 확장 전 엔진 사용성 결함 선제 해결
@@ -217,7 +256,7 @@ flowchart LR
   - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자/동행 NPC 군중(Crowd, M5 모듈형 파츠·스키닝 LOD 및 M6 서브컬처 셰이딩 연동) 시뮬레이션
   - **날씨 & 물리 연동 VFX/파티클·데칼 (`plana::render`)**: 비·눈·꽃잎 등 환경/이펙트 GPU/CPU 파티클, `SurfaceType` 연동 타이어 스키드마크·발자국·충돌 데칼 파이프라인
   - `plana::gameplay` 고도화(M8 `IGameModule` 기반 위에 선언적 JSON 이벤트/트리거 `Hot Reload` 및 델타 상태 세이브/로드·스키마 버전 관리 확장) 및 검증용 도시 슬라이스(`samples/mini_city`) 조립 + AI 에이전트 자동 플레이테스트 워크플로
-  - **배포 패키징 & Shipping 게이트**: VFS `.pak` 아카이브 패키징, 오프라인 `.spv` 셰이더 쿠킹, `PLANA_SHIPPING` 배포 빌드(`plana::agent`·`plana::inspector`·런타임 Slang 컴파일러·Validation Layers 컴파일 타임 제외) 검증
+  - **배포 패키징 & Shipping 게이트**: VFS `.pak` 아카이브 패키징, 오프라인 `.spv` 셰이더 쿠킹, `PLANA_SHIPPING` 배포 빌드(`plana::agent`·`plana::devtools`·런타임 Slang 컴파일러·Validation Layers 컴파일 타임 제외) 검증
   - 자동화 장시간 부하 테스트(Soak Test), 크래시 직전 `InputFrame` 시퀀스 자동 리플레이 덤프 및 16.6ms(60 FPS) 프레임 예산 대시보드
 - **완료 조건 (Exit Criteria)**
   - 보행자 군중·교통·차량 주행·주/야간 다중 광원·날씨 VFX·공간 음향·런타임 UI가 통합된 오픈월드 도시 구역에서 60 FPS 유지
@@ -241,4 +280,4 @@ flowchart LR
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **M6 착수**: 명조급 서브컬처 캐릭터 셰이딩 고도화(얼굴 SDF 그림자·구면 법선 보정, 다층 Ramp/PBR 하이브리드·Depth-Offset 림라이트, 패럴랙스 홍채·이방성 헤어 엔젤링·스텐실 투과, 법선 스무딩 `CharacterOutlinePass`), VRM `VRMC_springBone` 쿠킹 및 결정적 `SpringBone` 2차 물리 솔버, 인물용 Bokeh DoF·Mip-chain Bloom·색보정 포스트 프로세싱 구축
+- **M7 착수**: Slang 셰이더 `Hot Reload` 선행 구축 후, ECS 규모 벤치마크 기준선 확보 및 `CreateEntity`·`EachDeterministic`·`SyncTransforms` 확장성 개선을 거쳐 선언적 프리팹(`.prefab.json`) 스폰/오버라이드, Thin Normal/Roughness Prepass + Clustered Forward+ 다중 지역 광원, 동적 시간대·대기 산란·볼류메트릭 안개·SSR, TOD 연동 캐릭터 라이팅 커브, 인게임 `F1` DevTools 오버레이 + 3D 트랜스폼 기즈모 Patch-Back 후 `plana::devtools` 기능 동결

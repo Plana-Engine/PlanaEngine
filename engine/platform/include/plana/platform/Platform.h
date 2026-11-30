@@ -66,7 +66,7 @@ public:
     [[nodiscard]] u32 GetWindowHeight() const noexcept;
     [[nodiscard]] void* GetNativeWindowHandle() const noexcept;
 
-    // Registers an optional raw platform event observer (used by plana::inspector in .cpp without
+    // Registers an optional raw platform event observer (used by plana::devtools in .cpp without
     // exposing <SDL3/SDL.h> in public headers).
     void SetNativeEventCallback(NativeEventCallback Callback, void* UserData) noexcept;
 

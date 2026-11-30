@@ -8,6 +8,7 @@
 
 #include "plana/anim/AnimComponents.h"
 #include "plana/core/Log.h"
+#include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/world/Components.h"
@@ -152,6 +153,7 @@ void SyncPostPhysicsHumanoidState(
     bool WaitForAssets,
     bool DrawHumanoidDebug
 ) {
+    PLANA_PROFILE_SCOPE("Runtime::SyncPostPhysicsHumanoidState");
     // 1) Sync CharacterController state & local planar velocity into AnimatorComponent.
     ActiveWorld.EachDeterministic<
         world::TransformComponent,

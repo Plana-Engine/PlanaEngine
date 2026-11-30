@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "scene_name": "m4_vehicle_sandbox",
+  "required_game_module": "VehicleSandbox",
   "entities": [
     {
       "uuid": "00000000-0000-4000-8000-000000000401",

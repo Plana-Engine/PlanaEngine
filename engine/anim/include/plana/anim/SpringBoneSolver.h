@@ -1,0 +1,188 @@
+#pragma once
+
+#include <nlohmann/json_fwd.hpp>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "plana/anim/AnimTypes.h"
+#include "plana/asset/AssetTypes.h"
+#include "plana/asset/HumanoidTypes.h"
+#include "plana/core/Math.h"
+#include "plana/core/Types.h"
+#include "plana/platform/FileSystem.h"
+
+namespace plana::anim {
+
+// Deterministic global wind field: a travelling gust wave evaluated purely from simulation time and
+// world position (no RNG, no wall clock). Force units match VRM `gravityPower`.
+struct SpringBoneWindParams {
+    core::Vec3 Direction{1.0f, 0.0f, 0.35f};
+    f32 Strength = 0.12f;
+    f32 GustAmplitude = 0.18f;
+    f32 GustFrequencyHz = 0.45f;
+    f32 SpatialPhasePerMeter = 1.3f;
+};
+
+// Global SpringBone balance (`config/humanoid_springbone.springbone.json`, tuning domain "springbone").
+struct SpringBoneTuningParams {
+    bool Enabled = true;
+
+    u32 Substeps = 2;
+    u32 MaxCatchUpTicks = 4;
+    u32 CollisionIterations = 2;
+    u32 MaxJointsPerEntity = 512;
+    f32 ReferenceRateHz = 60.0f;
+
+    f32 StiffnessScale = 1.0f;
+    f32 GravityScale = 1.0f;
+    f32 DragScale = 1.0f;
+    f32 HitRadiusScale = 1.0f;
+
+    // Per fixed tick: character root motion beyond these limits is carried by the spring state instead
+    // of turning into inertia; beyond the teleport distance the simulation snaps back to the rest pose.
+    f32 InertiaClampDistanceM = 0.25f;
+    f32 InertiaClampAngleDeg = 25.0f;
+    f32 TeleportResetDistanceM = 2.0f;
+    f32 MaxTailSpeedMps = 12.0f;
+
+    SpringBoneWindParams Wind{};
+};
+
+// Declarative live-tuned SpringBone store (.springbone.json) supporting Hot Reload & Agent `tuning.patch`.
+class SpringBoneTuningStore {
+public:
+    SpringBoneTuningStore() = default;
+
+    bool LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
+    bool LoadFromJsonString(std::string_view JsonText);
+    bool LoadFromJson(const nlohmann::json& Root, std::string& OutError);
+    bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
+
+    // RFC 7386 merge-patch against the current values; rejected atomically on any invalid field.
+    bool PatchFromJson(const nlohmann::json& Patch, std::string& OutError);
+
+    void ResetDefaults();
+    void SetParams(const SpringBoneTuningParams& NewParams);
+    [[nodiscard]] const SpringBoneTuningParams& GetParams() const noexcept {
+        return Params;
+    }
+    [[nodiscard]] u64 GetRevision() const noexcept {
+        return Revision;
+    }
+    [[nodiscard]] nlohmann::json Inspect() const;
+
+private:
+    SpringBoneTuningParams Params{};
+    u64 Revision = 1;
+};
+
+struct SpringBoneSimJoint {
+    u32 JointIndex = 0;
+    // Skeleton joint whose animated local translation defines the tail; -1 = virtual tail.
+    i32 TailJointIndex = -1;
+    core::Vec3 VirtualTailLocal{0.0f, 0.0f, 0.0f};
+    f32 HitRadius = 0.0f;
+    f32 Stiffness = 1.0f;
+    f32 GravityPower = 0.0f;
+    core::Vec3 GravityDir{0.0f, -1.0f, 0.0f};
+    f32 DragForce = 0.5f;
+    u32 ColliderRefBegin = 0;
+    u32 ColliderRefCount = 0;
+};
+
+struct SpringBoneRigNode {
+    u32 JointIndex = 0;
+    i32 SimJointIndex = -1;  // -1 = forward-kinematics-only descendant of a spring joint
+};
+
+struct SpringBoneRigCollider {
+    u32 JointIndex = 0;
+    bool IsCapsule = false;
+    core::Vec3 Offset{0.0f, 0.0f, 0.0f};
+    core::Vec3 Tail{0.0f, 0.0f, 0.0f};
+    f32 Radius = 0.0f;
+};
+
+struct SpringBoneModelCollider {
+    core::Vec3 PointA{0.0f, 0.0f, 0.0f};
+    core::Vec3 PointB{0.0f, 0.0f, 0.0f};
+    f32 Radius = 0.0f;
+    bool IsCapsule = false;
+};
+
+// Per-entity SpringBone rig + Verlet state (instance-owned, lives in the AnimationSystem private
+// per-entity table). All buffers are sized by BuildSpringBoneRig, so StepSpringBones never allocates.
+struct SpringBoneRuntimeState {
+    // Rig (immutable until the avatar / skeleton / joint budget changes).
+    bool RigBuilt = false;
+    u32 ChainCount = 0;
+    std::vector<SpringBoneRigNode> Nodes;  // parent-before-child order
+    std::vector<SpringBoneSimJoint> SimJoints;
+    std::vector<SpringBoneRigCollider> Colliders;
+    std::vector<u32> ColliderRefs;
+
+    // Simulation state (character model space).
+    bool SimInitialized = false;
+    std::vector<core::Vec3> CurrentTails;
+    std::vector<core::Vec3> PrevTails;
+    std::vector<SpringBoneModelCollider> ModelColliders;
+    core::WorldPos64 PrevEntityWorldPos{0.0, 0.0, 0.0};
+    core::Quat PrevEntityWorldRot{1.0f, 0.0f, 0.0f, 0.0f};
+
+    // Telemetry.
+    u32 LastSubsteps = 0;
+    u32 ResetCount = 0;
+};
+
+struct SpringBoneStepInput {
+    // Simulated time for this evaluation (several fixed ticks when anim LOD throttling skipped some).
+    f32 DeltaSeconds = 0.0f;
+    // One fixed simulation tick; <= 0 falls back to DeltaSeconds.
+    f32 TickSeconds = 0.0f;
+    f64 SimTimeSeconds = 0.0;
+
+    core::WorldPos64 EntityWorldPos{0.0, 0.0, 0.0};
+    core::Quat EntityWorldRot{1.0f, 0.0f, 0.0f, 0.0f};
+    f32 EntityUniformScale = 1.0f;
+
+    // Per-entity multipliers (SpringBoneComponent).
+    f32 WindScale = 1.0f;
+    f32 StiffnessScale = 1.0f;
+    f32 GravityScale = 1.0f;
+    f32 DragScale = 1.0f;
+};
+
+// World-space wind force at a world position / simulation time.
+[[nodiscard]] core::Vec3 EvaluateSpringBoneWind(
+    const SpringBoneWindParams& Wind,
+    f64 SimTimeSeconds,
+    const core::DVec3& WorldPosition
+) noexcept;
+
+// (Re)builds the rig from the cooked avatar description; joints beyond MaxJoints are not simulated.
+void BuildSpringBoneRig(
+    const asset::SkeletonAssetData& Skeleton,
+    const asset::SpringBoneSetDesc& Desc,
+    u32 MaxJoints,
+    SpringBoneRuntimeState& OutState
+);
+
+// Forgets the Verlet state so the next step restarts from the animated rest pose.
+void ResetSpringBoneSimulation(SpringBoneRuntimeState& State) noexcept;
+
+// Runs the fixed-substep Verlet solver on top of an already evaluated pose: LocalPoses stay untouched
+// (they remain the animated rest reference); ModelSpaceMatrices / SkinningMatrices of spring joints and
+// their descendants are overwritten. Deterministic and allocation-free.
+void StepSpringBones(
+    const asset::SkeletonAssetData& Skeleton,
+    const SpringBoneTuningParams& Tuning,
+    const SpringBoneStepInput& Input,
+    std::span<const JointLocalTransform> LocalPoses,
+    std::span<core::Mat4> ModelSpaceMatrices,
+    std::span<core::Mat4> SkinningMatrices,
+    SpringBoneRuntimeState& State
+) noexcept;
+
+}  // namespace plana::anim

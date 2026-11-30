@@ -1,0 +1,821 @@
+#include "plana/anim/SpringBoneSolver.h"
+
+#include <algorithm>
+#include <cmath>
+#include <nlohmann/json.hpp>
+#include <numbers>
+#include <utility>
+
+namespace plana::anim {
+
+namespace {
+
+// ---- Tuning JSON ----------------------------------------------------------------------------------
+
+nlohmann::json SerializeParamsToJson(const SpringBoneTuningParams& Params) {
+    return nlohmann::json{
+        {"schema_version", 1},
+        {"enabled", Params.Enabled},
+        {"solver",
+         {
+             {"substeps", Params.Substeps},
+             {"max_catch_up_ticks", Params.MaxCatchUpTicks},
+             {"collision_iterations", Params.CollisionIterations},
+             {"max_joints_per_entity", Params.MaxJointsPerEntity},
+             {"reference_rate_hz", Params.ReferenceRateHz},
+         }},
+        {"multipliers",
+         {
+             {"stiffness", Params.StiffnessScale},
+             {"gravity", Params.GravityScale},
+             {"drag", Params.DragScale},
+             {"hit_radius", Params.HitRadiusScale},
+         }},
+        {"inertia",
+         {
+             {"clamp_distance_m", Params.InertiaClampDistanceM},
+             {"clamp_angle_deg", Params.InertiaClampAngleDeg},
+             {"teleport_reset_distance_m", Params.TeleportResetDistanceM},
+             {"max_tail_speed_mps", Params.MaxTailSpeedMps},
+         }},
+        {"wind",
+         {
+             {"direction", {Params.Wind.Direction.x, Params.Wind.Direction.y, Params.Wind.Direction.z}},
+             {"strength", Params.Wind.Strength},
+             {"gust_amplitude", Params.Wind.GustAmplitude},
+             {"gust_frequency_hz", Params.Wind.GustFrequencyHz},
+             {"spatial_phase_per_m", Params.Wind.SpatialPhasePerMeter},
+         }},
+    };
+}
+
+bool ReadFloatField(
+    const nlohmann::json& Obj,
+    const char* Section,
+    const char* Key,
+    f32 MinVal,
+    f32 MaxVal,
+    f32& InOutVal,
+    std::string& OutError
+) {
+    const auto It = Obj.find(Key);
+    if (It == Obj.end()) {
+        return true;
+    }
+    if (!It->is_number()) {
+        OutError = std::string("springbone: '") + Section + "." + Key + "' must be a number";
+        return false;
+    }
+    const auto Val = static_cast<f32>(It->get<f64>());
+    if (!std::isfinite(Val)) {
+        OutError = std::string("springbone: '") + Section + "." + Key + "' must be finite";
+        return false;
+    }
+    InOutVal = std::clamp(Val, MinVal, MaxVal);
+    return true;
+}
+
+bool ReadUintField(
+    const nlohmann::json& Obj,
+    const char* Section,
+    const char* Key,
+    u32 MinVal,
+    u32 MaxVal,
+    u32& InOutVal,
+    std::string& OutError
+) {
+    const auto It = Obj.find(Key);
+    if (It == Obj.end()) {
+        return true;
+    }
+    if (!It->is_number_integer()) {
+        OutError = std::string("springbone: '") + Section + "." + Key + "' must be an integer";
+        return false;
+    }
+    const i64 Val = It->get<i64>();
+    InOutVal = static_cast<u32>(std::clamp<i64>(Val, static_cast<i64>(MinVal), static_cast<i64>(MaxVal)));
+    return true;
+}
+
+bool FindSection(
+    const nlohmann::json& Root,
+    const char* Key,
+    const nlohmann::json*& OutSection,
+    std::string& OutError
+) {
+    OutSection = nullptr;
+    const auto It = Root.find(Key);
+    if (It == Root.end()) {
+        return true;
+    }
+    if (!It->is_object()) {
+        OutError = std::string("springbone: '") + Key + "' must be an object";
+        return false;
+    }
+    OutSection = &*It;
+    return true;
+}
+
+bool ParseParamsFromJson(const nlohmann::json& Root, SpringBoneTuningParams& OutParams, std::string& OutError) {
+    if (!Root.is_object()) {
+        OutError = "springbone: root must be a JSON object";
+        return false;
+    }
+    SpringBoneTuningParams Parsed{};
+
+    if (const auto It = Root.find("enabled"); It != Root.end()) {
+        if (!It->is_boolean()) {
+            OutError = "springbone: 'enabled' must be a boolean";
+            return false;
+        }
+        Parsed.Enabled = It->get<bool>();
+    }
+
+    const nlohmann::json* Section = nullptr;
+    if (!FindSection(Root, "solver", Section, OutError)) {
+        return false;
+    }
+    if (Section != nullptr &&
+        (!ReadUintField(*Section, "solver", "substeps", 1u, 8u, Parsed.Substeps, OutError) ||
+         !ReadUintField(*Section, "solver", "max_catch_up_ticks", 1u, 8u, Parsed.MaxCatchUpTicks, OutError) ||
+         !ReadUintField(*Section, "solver", "collision_iterations", 0u, 8u, Parsed.CollisionIterations, OutError) ||
+         !ReadUintField(*Section, "solver", "max_joints_per_entity", 0u, 4096u, Parsed.MaxJointsPerEntity, OutError) ||
+         !ReadFloatField(*Section, "solver", "reference_rate_hz", 1.0f, 1000.0f, Parsed.ReferenceRateHz, OutError))) {
+        return false;
+    }
+
+    if (!FindSection(Root, "multipliers", Section, OutError)) {
+        return false;
+    }
+    if (Section != nullptr &&
+        (!ReadFloatField(*Section, "multipliers", "stiffness", 0.0f, 10.0f, Parsed.StiffnessScale, OutError) ||
+         !ReadFloatField(*Section, "multipliers", "gravity", -10.0f, 10.0f, Parsed.GravityScale, OutError) ||
+         !ReadFloatField(*Section, "multipliers", "drag", 0.0f, 10.0f, Parsed.DragScale, OutError) ||
+         !ReadFloatField(*Section, "multipliers", "hit_radius", 0.0f, 10.0f, Parsed.HitRadiusScale, OutError))) {
+        return false;
+    }
+
+    if (!FindSection(Root, "inertia", Section, OutError)) {
+        return false;
+    }
+    if (Section != nullptr &&
+        (!ReadFloatField(
+             *Section,
+             "inertia",
+             "clamp_distance_m",
+             0.0f,
+             100.0f,
+             Parsed.InertiaClampDistanceM,
+             OutError
+         ) ||
+         !ReadFloatField(*Section, "inertia", "clamp_angle_deg", 0.0f, 180.0f, Parsed.InertiaClampAngleDeg, OutError) ||
+         !ReadFloatField(
+             *Section,
+             "inertia",
+             "teleport_reset_distance_m",
+             0.0f,
+             1.0e6f,
+             Parsed.TeleportResetDistanceM,
+             OutError
+         ) ||
+         !ReadFloatField(
+             *Section,
+             "inertia",
+             "max_tail_speed_mps",
+             0.01f,
+             1000.0f,
+             Parsed.MaxTailSpeedMps,
+             OutError
+         ))) {
+        return false;
+    }
+
+    if (!FindSection(Root, "wind", Section, OutError)) {
+        return false;
+    }
+    if (Section != nullptr) {
+        if (const auto DirIt = Section->find("direction"); DirIt != Section->end()) {
+            if (!DirIt->is_array() || DirIt->size() != 3u || !(*DirIt)[0].is_number() || !(*DirIt)[1].is_number() ||
+                !(*DirIt)[2].is_number()) {
+                OutError = "springbone: 'wind.direction' must be an array of 3 numbers";
+                return false;
+            }
+            const core::Vec3 Dir{
+                static_cast<f32>((*DirIt)[0].get<f64>()),
+                static_cast<f32>((*DirIt)[1].get<f64>()),
+                static_cast<f32>((*DirIt)[2].get<f64>()),
+            };
+            if (!std::isfinite(Dir.x) || !std::isfinite(Dir.y) || !std::isfinite(Dir.z)) {
+                OutError = "springbone: 'wind.direction' must be finite";
+                return false;
+            }
+            Parsed.Wind.Direction = Dir;
+        }
+        if (!ReadFloatField(*Section, "wind", "strength", -100.0f, 100.0f, Parsed.Wind.Strength, OutError) ||
+            !ReadFloatField(*Section, "wind", "gust_amplitude", 0.0f, 100.0f, Parsed.Wind.GustAmplitude, OutError) ||
+            !ReadFloatField(
+                *Section,
+                "wind",
+                "gust_frequency_hz",
+                0.0f,
+                100.0f,
+                Parsed.Wind.GustFrequencyHz,
+                OutError
+            ) ||
+            !ReadFloatField(
+                *Section,
+                "wind",
+                "spatial_phase_per_m",
+                0.0f,
+                1000.0f,
+                Parsed.Wind.SpatialPhasePerMeter,
+                OutError
+            )) {
+            return false;
+        }
+    }
+
+    OutParams = Parsed;
+    return true;
+}
+
+// ---- Solver math ----------------------------------------------------------------------------------
+
+constexpr f32 MinBoneLength = 1.0e-6f;
+
+[[nodiscard]] core::Vec3 TransformPoint(const core::Mat4& Mat, const core::Vec3& Point) noexcept {
+    return core::Vec3{Mat * core::Vec4{Point, 1.0f}};
+}
+
+[[nodiscard]] bool IsFiniteVec3(const core::Vec3& Vec) noexcept {
+    return std::isfinite(Vec.x) && std::isfinite(Vec.y) && std::isfinite(Vec.z);
+}
+
+// Shortest-arc rotation taking unit vector From onto unit vector To.
+[[nodiscard]] core::Quat RotationBetween(const core::Vec3& From, const core::Vec3& To) noexcept {
+    const f32 CosAngle = glm::dot(From, To);
+    if (CosAngle >= 1.0f - 1.0e-7f) {
+        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    }
+    if (CosAngle <= -1.0f + 1.0e-6f) {
+        core::Vec3 Axis = glm::cross(core::Vec3{1.0f, 0.0f, 0.0f}, From);
+        if (glm::dot(Axis, Axis) < 1.0e-6f) {
+            Axis = glm::cross(core::Vec3{0.0f, 1.0f, 0.0f}, From);
+        }
+        Axis = glm::normalize(Axis);
+        return core::Quat{0.0f, Axis.x, Axis.y, Axis.z};
+    }
+    const core::Vec3 Axis = glm::cross(From, To);
+    return glm::normalize(core::Quat{1.0f + CosAngle, Axis.x, Axis.y, Axis.z});
+}
+
+// Projects Tail back onto the bone-length sphere around JointPos.
+[[nodiscard]] core::Vec3 ConstrainLength(
+    const core::Vec3& Tail,
+    const core::Vec3& JointPos,
+    f32 Length,
+    const core::Vec3& FallbackDir
+) noexcept {
+    const core::Vec3 Delta = Tail - JointPos;
+    const f32 LenSq = glm::dot(Delta, Delta);
+    if (!std::isfinite(LenSq) || LenSq <= 1.0e-12f) {
+        return JointPos + FallbackDir * Length;
+    }
+    return JointPos + Delta * (Length / std::sqrt(LenSq));
+}
+
+// Moves a tail that already lies on the bone-length sphere around JointPos out of a collider while
+// staying on that sphere (exact for spheres; capsules converge over the collision iterations).
+void ResolveColliderOnBoneSphere(
+    const SpringBoneModelCollider& Collider,
+    f32 JointHitRadius,
+    const core::Vec3& JointPos,
+    f32 Length,
+    const core::Vec3& FallbackDir,
+    core::Vec3& InOutTail
+) noexcept {
+    core::Vec3 Closest = Collider.PointA;
+    if (Collider.IsCapsule) {
+        const core::Vec3 Segment = Collider.PointB - Collider.PointA;
+        const f32 SegLenSq = glm::dot(Segment, Segment);
+        if (SegLenSq > 1.0e-12f) {
+            const f32 Param = std::clamp(glm::dot(InOutTail - Collider.PointA, Segment) / SegLenSq, 0.0f, 1.0f);
+            Closest = Collider.PointA + Segment * Param;
+        }
+    }
+    const f32 MinDist = Collider.Radius + JointHitRadius;
+    const core::Vec3 Delta = InOutTail - Closest;
+    if (MinDist <= 0.0f || glm::dot(Delta, Delta) >= MinDist * MinDist) {
+        return;
+    }
+
+    const core::Vec3 ToCollider = Closest - JointPos;
+    const f32 CenterDist = glm::length(ToCollider);
+    if (CenterDist <= 1.0e-6f) {
+        // Collider centered on the joint itself: every tail direction is equally (in)valid.
+        return;
+    }
+    const core::Vec3 Axis = ToCollider / CenterDist;
+    // Tail directions with cos(angle to Axis) <= CosLimit are outside the collider.
+    const f32 CosLimit = (Length * Length + CenterDist * CenterDist - MinDist * MinDist) / (2.0f * Length * CenterDist);
+    if (CosLimit >= 1.0f) {
+        return;
+    }
+    if (CosLimit <= -1.0f) {
+        // The whole bone sphere is inside the collider: point straight away from it.
+        InOutTail = JointPos - Axis * Length;
+        return;
+    }
+    const core::Vec3 TailDir = (InOutTail - JointPos) / Length;
+    const f32 CosTail = glm::dot(TailDir, Axis);
+    core::Vec3 Perp = TailDir - Axis * CosTail;
+    f32 PerpLenSq = glm::dot(Perp, Perp);
+    if (PerpLenSq <= 1.0e-10f) {
+        Perp = FallbackDir - Axis * glm::dot(FallbackDir, Axis);
+        PerpLenSq = glm::dot(Perp, Perp);
+        if (PerpLenSq <= 1.0e-10f) {
+            Perp = glm::cross(Axis, core::Vec3{0.0f, 1.0f, 0.0f});
+            PerpLenSq = glm::dot(Perp, Perp);
+            if (PerpLenSq <= 1.0e-10f) {
+                Perp = glm::cross(Axis, core::Vec3{1.0f, 0.0f, 0.0f});
+                PerpLenSq = glm::dot(Perp, Perp);
+            }
+        }
+    }
+    Perp /= std::sqrt(PerpLenSq);
+    const f32 SinLimit = std::sqrt(std::max(0.0f, 1.0f - CosLimit * CosLimit));
+    InOutTail = JointPos + (Axis * CosLimit + Perp * SinLimit) * Length;
+}
+
+}  // namespace
+
+// ---- SpringBoneTuningStore ------------------------------------------------------------------------
+
+bool SpringBoneTuningStore::LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) {
+    std::string Text;
+    if (!Vfs.ReadText(LogicalPath, Text)) {
+        return false;
+    }
+    return LoadFromJsonString(Text);
+}
+
+bool SpringBoneTuningStore::LoadFromJsonString(std::string_view JsonText) {
+    const nlohmann::json Root = nlohmann::json::parse(JsonText, nullptr, false, true);
+    std::string Err;
+    return LoadFromJson(Root, Err);
+}
+
+bool SpringBoneTuningStore::LoadFromJson(const nlohmann::json& Root, std::string& OutError) {
+    SpringBoneTuningParams Parsed{};
+    if (!ParseParamsFromJson(Root, Parsed, OutError)) {
+        return false;
+    }
+    Params = Parsed;
+    ++Revision;
+    return true;
+}
+
+bool SpringBoneTuningStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const {
+    const std::string Dump = SerializeParamsToJson(Params).dump(2) + "\n";
+    return Vfs.WriteTextAtomic(LogicalPath, Dump);
+}
+
+bool SpringBoneTuningStore::PatchFromJson(const nlohmann::json& Patch, std::string& OutError) {
+    if (!Patch.is_object()) {
+        OutError = "springbone: patch must be a JSON object";
+        return false;
+    }
+    nlohmann::json Merged = SerializeParamsToJson(Params);
+    Merged.merge_patch(Patch);
+    SpringBoneTuningParams Parsed{};
+    if (!ParseParamsFromJson(Merged, Parsed, OutError)) {
+        return false;
+    }
+    Params = Parsed;
+    ++Revision;
+    return true;
+}
+
+void SpringBoneTuningStore::ResetDefaults() {
+    Params = SpringBoneTuningParams{};
+    ++Revision;
+}
+
+void SpringBoneTuningStore::SetParams(const SpringBoneTuningParams& NewParams) {
+    Params = NewParams;
+    ++Revision;
+}
+
+nlohmann::json SpringBoneTuningStore::Inspect() const {
+    nlohmann::json Out = SerializeParamsToJson(Params);
+    Out["revision"] = Revision;
+    return Out;
+}
+
+// ---- Solver ---------------------------------------------------------------------------------------
+
+core::Vec3 EvaluateSpringBoneWind(
+    const SpringBoneWindParams& Wind,
+    f64 SimTimeSeconds,
+    const core::DVec3& WorldPosition
+) noexcept {
+    const f32 DirLenSq = glm::dot(Wind.Direction, Wind.Direction);
+    if (!std::isfinite(DirLenSq) || DirLenSq <= 1.0e-12f) {
+        return core::Vec3{0.0f, 0.0f, 0.0f};
+    }
+    const core::Vec3 Dir = Wind.Direction / std::sqrt(DirLenSq);
+    f32 Gust = 0.0f;
+    if (Wind.GustAmplitude != 0.0f) {
+        // Travelling wave along the wind direction; the fixed inharmonic overtone only shapes the gust
+        // profile (keeps it from reading as a pure sine) and is intentionally not a balance parameter.
+        constexpr f64 TwoPi = 2.0 * std::numbers::pi_v<f64>;
+        const f64 Along = WorldPosition.x * static_cast<f64>(Dir.x) + WorldPosition.y * static_cast<f64>(Dir.y) +
+            WorldPosition.z * static_cast<f64>(Dir.z);
+        const f64 Phase = TwoPi * static_cast<f64>(Wind.GustFrequencyHz) * SimTimeSeconds -
+            static_cast<f64>(Wind.SpatialPhasePerMeter) * Along;
+        const f64 Wave = (std::sin(Phase) + 0.5 * std::sin(2.3 * Phase + 1.7)) / 1.5;
+        Gust = std::isfinite(Wave) ? static_cast<f32>(Wave) : 0.0f;
+    }
+    return Dir * (Wind.Strength + Wind.GustAmplitude * Gust);
+}
+
+void BuildSpringBoneRig(
+    const asset::SkeletonAssetData& Skeleton,
+    const asset::SpringBoneSetDesc& Desc,
+    u32 MaxJoints,
+    SpringBoneRuntimeState& OutState
+) {
+    OutState = SpringBoneRuntimeState{};
+    OutState.RigBuilt = true;
+    const usize JointCount = Skeleton.Joints.size();
+    if (JointCount == 0 || Desc.Springs.empty()) {
+        return;
+    }
+
+    const auto ResolveJoint = [&](const std::string& Name, i32 CachedIndex) -> i32 {
+        if (CachedIndex >= 0 && std::cmp_less(CachedIndex, JointCount) &&
+            (Name.empty() || Skeleton.Joints[static_cast<usize>(CachedIndex)].Name == Name)) {
+            return CachedIndex;
+        }
+        return Name.empty() ? -1 : Skeleton.FindJointIndexByName(Name);
+    };
+
+    // Colliders (unresolvable ones are dropped).
+    std::vector<i32> ColliderRemap(Desc.Colliders.size(), -1);
+    for (usize Idx = 0; Idx < Desc.Colliders.size(); ++Idx) {
+        const asset::SpringBoneColliderDesc& Src = Desc.Colliders[Idx];
+        const i32 JointIdx = ResolveJoint(Src.JointName, Src.JointIndex);
+        if (JointIdx < 0 || !std::isfinite(Src.Radius) || !IsFiniteVec3(Src.Offset) || !IsFiniteVec3(Src.Tail)) {
+            continue;
+        }
+        SpringBoneRigCollider Dst{};
+        Dst.JointIndex = static_cast<u32>(JointIdx);
+        Dst.IsCapsule = (Src.Shape == asset::SpringBoneColliderShape::Capsule);
+        Dst.Offset = Src.Offset;
+        Dst.Tail = Dst.IsCapsule ? Src.Tail : Src.Offset;
+        Dst.Radius = std::max(0.0f, Src.Radius);
+        ColliderRemap[Idx] = static_cast<i32>(OutState.Colliders.size());
+        OutState.Colliders.push_back(Dst);
+    }
+
+    std::vector<i32> SimIndexOfJoint(JointCount, -1);
+    for (const asset::SpringBoneSpringDesc& Spring : Desc.Springs) {
+        // Flatten this spring's collider groups into one de-duplicated reference range.
+        const auto RefBegin = static_cast<u32>(OutState.ColliderRefs.size());
+        for (const u32 GroupIdx : Spring.ColliderGroupIndices) {
+            if (GroupIdx >= Desc.ColliderGroups.size()) {
+                continue;
+            }
+            for (const u32 RawCollider : Desc.ColliderGroups[GroupIdx].ColliderIndices) {
+                if (RawCollider >= ColliderRemap.size() || ColliderRemap[RawCollider] < 0) {
+                    continue;
+                }
+                const auto Mapped = static_cast<u32>(ColliderRemap[RawCollider]);
+                const auto RangeBegin = OutState.ColliderRefs.begin() + static_cast<std::ptrdiff_t>(RefBegin);
+                if (std::find(RangeBegin, OutState.ColliderRefs.end(), Mapped) == OutState.ColliderRefs.end()) {
+                    OutState.ColliderRefs.push_back(Mapped);
+                }
+            }
+        }
+        const u32 RefCount = static_cast<u32>(OutState.ColliderRefs.size()) - RefBegin;
+
+        const bool HasVirtualTail = IsFiniteVec3(Spring.EndTailLocalOffset) &&
+            glm::dot(Spring.EndTailLocalOffset, Spring.EndTailLocalOffset) > MinBoneLength * MinBoneLength;
+        bool AnySimulated = false;
+        for (usize Idx = 0; Idx < Spring.Joints.size(); ++Idx) {
+            const asset::SpringBoneJointDesc& Src = Spring.Joints[Idx];
+            const bool IsLast = (Idx + 1u == Spring.Joints.size());
+            if (IsLast && !HasVirtualTail) {
+                break;
+            }
+            if (OutState.SimJoints.size() >= MaxJoints) {
+                break;
+            }
+            const i32 JointIdx = ResolveJoint(Src.JointName, Src.JointIndex);
+            if (JointIdx < 0 || SimIndexOfJoint[static_cast<usize>(JointIdx)] >= 0) {
+                break;
+            }
+            SpringBoneSimJoint Dst{};
+            Dst.JointIndex = static_cast<u32>(JointIdx);
+            if (IsLast) {
+                Dst.TailJointIndex = -1;
+                Dst.VirtualTailLocal = Spring.EndTailLocalOffset;
+            } else {
+                const asset::SpringBoneJointDesc& Next = Spring.Joints[Idx + 1u];
+                const i32 TailIdx = ResolveJoint(Next.JointName, Next.JointIndex);
+                // The tail must be a direct child so its animated local translation is the bone axis.
+                if (TailIdx < 0 || Skeleton.Joints[static_cast<usize>(TailIdx)].ParentIndex != JointIdx) {
+                    break;
+                }
+                Dst.TailJointIndex = TailIdx;
+            }
+            Dst.HitRadius = std::isfinite(Src.HitRadius) ? std::max(0.0f, Src.HitRadius) : 0.0f;
+            Dst.Stiffness = std::isfinite(Src.Stiffness) ? std::max(0.0f, Src.Stiffness) : 0.0f;
+            Dst.GravityPower = std::isfinite(Src.GravityPower) ? Src.GravityPower : 0.0f;
+            const f32 DirLenSq = glm::dot(Src.GravityDir, Src.GravityDir);
+            Dst.GravityDir = (std::isfinite(DirLenSq) && DirLenSq > 1.0e-12f) ? (Src.GravityDir / std::sqrt(DirLenSq))
+                                                                              : core::Vec3{0.0f, -1.0f, 0.0f};
+            Dst.DragForce = std::isfinite(Src.DragForce) ? std::clamp(Src.DragForce, 0.0f, 1.0f) : 0.5f;
+            Dst.ColliderRefBegin = RefBegin;
+            Dst.ColliderRefCount = RefCount;
+            SimIndexOfJoint[static_cast<usize>(JointIdx)] = static_cast<i32>(OutState.SimJoints.size());
+            OutState.SimJoints.push_back(Dst);
+            AnySimulated = true;
+        }
+        if (AnySimulated) {
+            ++OutState.ChainCount;
+        }
+    }
+
+    if (OutState.SimJoints.empty()) {
+        OutState.Colliders.clear();
+        OutState.ColliderRefs.clear();
+        return;
+    }
+
+    // Parent-before-child ordering of every spring joint and all of their descendants.
+    std::vector<u32> Depth(JointCount, 0u);
+    for (usize JIdx = 0; JIdx < JointCount; ++JIdx) {
+        u32 Hops = 0;
+        i32 Cursor = Skeleton.Joints[JIdx].ParentIndex;
+        while (Cursor >= 0 && std::cmp_less(Cursor, JointCount) && Hops < JointCount) {
+            ++Hops;
+            Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex;
+        }
+        Depth[JIdx] = Hops;
+    }
+    std::vector<u32> Order(JointCount);
+    for (usize JIdx = 0; JIdx < JointCount; ++JIdx) {
+        Order[JIdx] = static_cast<u32>(JIdx);
+    }
+    std::ranges::sort(Order, [&Depth](u32 Lhs, u32 Rhs) {
+        return (Depth[Lhs] != Depth[Rhs]) ? (Depth[Lhs] < Depth[Rhs]) : (Lhs < Rhs);
+    });
+    std::vector<u8> Affected(JointCount, 0u);
+    for (const u32 JIdx : Order) {
+        const i32 Parent = Skeleton.Joints[JIdx].ParentIndex;
+        const bool ParentAffected =
+            Parent >= 0 && std::cmp_less(Parent, JointCount) && Affected[static_cast<usize>(Parent)] != 0u;
+        if (SimIndexOfJoint[JIdx] >= 0 || ParentAffected) {
+            Affected[JIdx] = 1u;
+            OutState.Nodes.push_back(SpringBoneRigNode{.JointIndex = JIdx, .SimJointIndex = SimIndexOfJoint[JIdx]});
+        }
+    }
+
+    OutState.CurrentTails.assign(OutState.SimJoints.size(), core::Vec3{0.0f, 0.0f, 0.0f});
+    OutState.PrevTails.assign(OutState.SimJoints.size(), core::Vec3{0.0f, 0.0f, 0.0f});
+    OutState.ModelColliders.assign(OutState.Colliders.size(), SpringBoneModelCollider{});
+}
+
+void ResetSpringBoneSimulation(SpringBoneRuntimeState& State) noexcept {
+    if (State.SimInitialized) {
+        ++State.ResetCount;
+    }
+    State.SimInitialized = false;
+    State.LastSubsteps = 0;
+}
+
+void StepSpringBones(
+    const asset::SkeletonAssetData& Skeleton,
+    const SpringBoneTuningParams& Tuning,
+    const SpringBoneStepInput& Input,
+    std::span<const JointLocalTransform> LocalPoses,
+    std::span<core::Mat4> ModelSpaceMatrices,
+    std::span<core::Mat4> SkinningMatrices,
+    SpringBoneRuntimeState& State
+) noexcept {
+    const usize JointCount = Skeleton.Joints.size();
+    if (!State.RigBuilt || State.SimJoints.empty() || LocalPoses.size() != JointCount ||
+        ModelSpaceMatrices.size() != JointCount || SkinningMatrices.size() != JointCount ||
+        State.CurrentTails.size() != State.SimJoints.size() || State.PrevTails.size() != State.SimJoints.size() ||
+        State.ModelColliders.size() != State.Colliders.size()) {
+        return;
+    }
+
+    // ---- Step scheduling: fixed tick split into substeps; throttled evaluations catch up -----------
+    const f32 Dt = (std::isfinite(Input.DeltaSeconds) && Input.DeltaSeconds > 0.0f) ? Input.DeltaSeconds : 0.0f;
+    const f32 TickDt = (std::isfinite(Input.TickSeconds) && Input.TickSeconds > 0.0f) ? Input.TickSeconds : Dt;
+    u32 TickCount = 0;
+    if (Dt > 0.0f) {
+        const f32 RawTicks = std::round(Dt / TickDt);
+        const f32 MaxTicks = static_cast<f32>(std::max(1u, Tuning.MaxCatchUpTicks));
+        TickCount = static_cast<u32>(std::clamp(RawTicks, 1.0f, MaxTicks));
+    }
+    const u32 StepCount = TickCount * std::max(1u, Tuning.Substeps);
+    const f32 SubDt = (StepCount > 0u) ? (Dt / static_cast<f32>(StepCount)) : 0.0f;
+    const f32 TickCountF = static_cast<f32>(TickCount);
+
+    const f32 RawScale = std::abs(Input.EntityUniformScale);
+    const f32 EntityScale = (std::isfinite(RawScale) && RawScale > 1.0e-4f) ? RawScale : 1.0f;
+    const f32 InvScale = 1.0f / EntityScale;
+    const core::Quat EntityRot = Input.EntityWorldRot;
+    const core::Quat InvEntityRot = glm::conjugate(EntityRot);
+
+    // ---- Inertia clamp: keep tails in world space while the character moves, up to a limit ---------
+    if (State.SimInitialized && StepCount > 0u) {
+        const core::DVec3 RootDelta = Input.EntityWorldPos.OffsetFrom(State.PrevEntityWorldPos);
+        const f64 RootDist = std::sqrt(glm::dot(RootDelta, RootDelta));
+        if (!std::isfinite(RootDist) ||
+            RootDist > static_cast<f64>(Tuning.TeleportResetDistanceM) * static_cast<f64>(TickCountF)) {
+            ResetSpringBoneSimulation(State);
+        } else {
+            core::Vec3 WorldShift{
+                static_cast<f32>(-RootDelta.x),
+                static_cast<f32>(-RootDelta.y),
+                static_cast<f32>(-RootDelta.z),
+            };
+            const f32 RootDistF = static_cast<f32>(RootDist);
+            const f32 MaxDist = Tuning.InertiaClampDistanceM * TickCountF;
+            if (RootDistF > MaxDist) {
+                WorldShift *= (RootDistF > 0.0f) ? (MaxDist / RootDistF) : 0.0f;
+            }
+            const core::Vec3 ModelShift = (InvEntityRot * WorldShift) * InvScale;
+
+            core::Quat RelRot{1.0f, 0.0f, 0.0f, 0.0f};
+            const core::Quat& PrevRot = State.PrevEntityWorldRot;
+            const bool RotChanged = PrevRot.w != EntityRot.w || PrevRot.x != EntityRot.x || PrevRot.y != EntityRot.y ||
+                PrevRot.z != EntityRot.z;
+            if (RotChanged) {
+                RelRot = glm::normalize(InvEntityRot * PrevRot);
+                if (RelRot.w < 0.0f) {
+                    RelRot = -RelRot;
+                }
+                const f32 Angle = 2.0f * std::acos(std::clamp(RelRot.w, -1.0f, 1.0f));
+                const f32 MaxAngle = glm::radians(Tuning.InertiaClampAngleDeg) * TickCountF;
+                if (Angle > MaxAngle) {
+                    RelRot = (Angle > 1.0e-6f)
+                        ? glm::normalize(glm::slerp(core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, RelRot, MaxAngle / Angle))
+                        : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+                }
+                if (!std::isfinite(RelRot.w) || !std::isfinite(RelRot.x) || !std::isfinite(RelRot.y) ||
+                    !std::isfinite(RelRot.z)) {
+                    RelRot = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+                }
+            }
+            const bool HasShift = ModelShift.x != 0.0f || ModelShift.y != 0.0f || ModelShift.z != 0.0f;
+            if (RotChanged || HasShift) {
+                for (usize Idx = 0; Idx < State.CurrentTails.size(); ++Idx) {
+                    State.CurrentTails[Idx] = RelRot * State.CurrentTails[Idx] + ModelShift;
+                    State.PrevTails[Idx] = RelRot * State.PrevTails[Idx] + ModelShift;
+                }
+            }
+        }
+    }
+    if (StepCount > 0u || !State.SimInitialized) {
+        State.PrevEntityWorldPos = Input.EntityWorldPos;
+        State.PrevEntityWorldRot = EntityRot;
+    }
+
+    // ---- Colliders follow their animated bones ------------------------------------------------------
+    for (usize Idx = 0; Idx < State.Colliders.size(); ++Idx) {
+        const SpringBoneRigCollider& Src = State.Colliders[Idx];
+        const core::Mat4& BoneMat = ModelSpaceMatrices[Src.JointIndex];
+        SpringBoneModelCollider& Dst = State.ModelColliders[Idx];
+        Dst.PointA = TransformPoint(BoneMat, Src.Offset);
+        Dst.PointB = Src.IsCapsule ? TransformPoint(BoneMat, Src.Tail) : Dst.PointA;
+        Dst.Radius = Src.Radius * glm::length(core::Vec3{BoneMat[0]});
+        Dst.IsCapsule = Src.IsCapsule;
+    }
+
+    const f32 RefHz = std::max(1.0f, Tuning.ReferenceRateHz);
+    // Displacement gain so that one substep at the reference rate reproduces the VRM update exactly.
+    const f32 ForceGain = SubDt * SubDt * RefHz * InvScale;
+    const f32 RetentionExponent = SubDt * RefHz;
+    const f32 MaxInertia = std::max(0.0f, Tuning.MaxTailSpeedMps) * SubDt * InvScale;
+    const f32 StiffnessMul = Tuning.StiffnessScale * Input.StiffnessScale;
+    const f32 GravityMul = Tuning.GravityScale * Input.GravityScale;
+    const f32 DragMul = Tuning.DragScale * Input.DragScale;
+    const f32 WindMul = Input.WindScale;
+    const bool WindActive = WindMul != 0.0f && (Tuning.Wind.Strength != 0.0f || Tuning.Wind.GustAmplitude != 0.0f);
+    const core::DVec3 EntityPosD = Input.EntityWorldPos.ToDVec3();
+    const bool WasInitialized = State.SimInitialized;
+
+    // ---- Single parent-before-child pass: simulate spring joints, re-run FK on their descendants ---
+    for (const SpringBoneRigNode& Node : State.Nodes) {
+        const usize JIdx = Node.JointIndex;
+        const i32 Parent = Skeleton.Joints[JIdx].ParentIndex;
+        const core::Mat4 LocalMat = LocalPoses[JIdx].ToMatrix();
+        const core::Mat4 RestMat = (Parent >= 0 && std::cmp_less(Parent, JointCount))
+            ? (ModelSpaceMatrices[static_cast<usize>(Parent)] * LocalMat)
+            : LocalMat;
+
+        if (Node.SimJointIndex < 0) {
+            ModelSpaceMatrices[JIdx] = RestMat;
+            SkinningMatrices[JIdx] = RestMat * Skeleton.Joints[JIdx].InverseBindMatrix;
+            continue;
+        }
+
+        const auto SimIdx = static_cast<usize>(Node.SimJointIndex);
+        const SpringBoneSimJoint& Joint = State.SimJoints[SimIdx];
+        const core::Vec3 JointPos{RestMat[3]};
+        const core::Vec3 TailLocal = (Joint.TailJointIndex >= 0)
+            ? LocalPoses[static_cast<usize>(Joint.TailJointIndex)].Translation
+            : Joint.VirtualTailLocal;
+        const core::Vec3 RestTail = TransformPoint(RestMat, TailLocal);
+        const core::Vec3 RestVec = RestTail - JointPos;
+        const f32 Length = glm::length(RestVec);
+        if (!std::isfinite(Length) || Length <= MinBoneLength) {
+            State.CurrentTails[SimIdx] = JointPos;
+            State.PrevTails[SimIdx] = JointPos;
+            ModelSpaceMatrices[JIdx] = RestMat;
+            SkinningMatrices[JIdx] = RestMat * Skeleton.Joints[JIdx].InverseBindMatrix;
+            continue;
+        }
+        const core::Vec3 RestDir = RestVec / Length;
+
+        core::Vec3 Current = State.CurrentTails[SimIdx];
+        core::Vec3 Prev = State.PrevTails[SimIdx];
+        if (!WasInitialized || !IsFiniteVec3(Current) || !IsFiniteVec3(Prev)) {
+            Current = RestTail;
+            Prev = RestTail;
+        }
+
+        if (StepCount > 0u) {
+            core::Vec3 Force = RestDir * (Joint.Stiffness * StiffnessMul);
+            Force += InvEntityRot * (Joint.GravityDir * (Joint.GravityPower * GravityMul));
+            if (WindActive) {
+                const core::Vec3 WorldOffset = EntityRot * (JointPos * EntityScale);
+                const core::DVec3 JointWorld{
+                    EntityPosD.x + static_cast<f64>(WorldOffset.x),
+                    EntityPosD.y + static_cast<f64>(WorldOffset.y),
+                    EntityPosD.z + static_cast<f64>(WorldOffset.z),
+                };
+                Force +=
+                    InvEntityRot * (EvaluateSpringBoneWind(Tuning.Wind, Input.SimTimeSeconds, JointWorld) * WindMul);
+            }
+            const core::Vec3 ForceStep = Force * ForceGain;
+            const f32 Retention = std::pow(std::clamp(1.0f - Joint.DragForce * DragMul, 0.0f, 1.0f), RetentionExponent);
+            const f32 HitRadius = Joint.HitRadius * Tuning.HitRadiusScale;
+
+            for (u32 Step = 0; Step < StepCount; ++Step) {
+                core::Vec3 Inertia = (Current - Prev) * Retention;
+                const f32 InertiaLen = glm::length(Inertia);
+                if (InertiaLen > MaxInertia) {
+                    Inertia *= (InertiaLen > 0.0f) ? (MaxInertia / InertiaLen) : 0.0f;
+                }
+                core::Vec3 Next = ConstrainLength(Current + Inertia + ForceStep, JointPos, Length, RestDir);
+                if (Joint.ColliderRefCount > 0u) {
+                    for (u32 Iter = 0; Iter < Tuning.CollisionIterations; ++Iter) {
+                        for (u32 Ref = 0; Ref < Joint.ColliderRefCount; ++Ref) {
+                            const u32 ColliderIdx = State.ColliderRefs[Joint.ColliderRefBegin + Ref];
+                            ResolveColliderOnBoneSphere(
+                                State.ModelColliders[ColliderIdx],
+                                HitRadius,
+                                JointPos,
+                                Length,
+                                RestDir,
+                                Next
+                            );
+                        }
+                    }
+                }
+                Prev = Current;
+                Current = Next;
+            }
+        } else {
+            // Paused / zero-dt evaluation: hold the current swing on top of the refreshed pose.
+            Current = ConstrainLength(Current, JointPos, Length, RestDir);
+        }
+
+        if (!IsFiniteVec3(Current)) {
+            Current = RestTail;
+            Prev = RestTail;
+        }
+        State.CurrentTails[SimIdx] = Current;
+        State.PrevTails[SimIdx] = Prev;
+
+        const core::Vec3 SwingDir = (Current - JointPos) / Length;
+        const core::Quat Swing = RotationBetween(RestDir, glm::normalize(SwingDir));
+        core::Mat4 NewMat = RestMat;
+        NewMat[0] = core::Vec4{Swing * core::Vec3{RestMat[0]}, 0.0f};
+        NewMat[1] = core::Vec4{Swing * core::Vec3{RestMat[1]}, 0.0f};
+        NewMat[2] = core::Vec4{Swing * core::Vec3{RestMat[2]}, 0.0f};
+        ModelSpaceMatrices[JIdx] = NewMat;
+        SkinningMatrices[JIdx] = NewMat * Skeleton.Joints[JIdx].InverseBindMatrix;
+    }
+
+    State.SimInitialized = true;
+    State.LastSubsteps = StepCount;
+}
+
+}  // namespace plana::anim

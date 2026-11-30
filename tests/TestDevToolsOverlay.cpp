@@ -1,9 +1,12 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <string>
+#include <vector>
 
 #if !defined(PLANA_HEADLESS_ONLY)
 
-#include "plana/inspector/InspectorApp.h"
+#include "plana/devtools/DevToolsApp.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -22,9 +25,9 @@ std::filesystem::path GetContentDir() {
 
 }  // namespace
 
-TEST_CASE("plana::inspector Dear ImGui docked workspace composites 3D PBR viewport cleanly", "[inspector][m3]") {
+TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewport cleanly", "[devtools][m3]") {
     plana::runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-inspector-test";
+    Cfg.InstanceName = "plana-devtools-test";
     Cfg.Mode = plana::runtime::RuntimeMode::Headless;
     Cfg.Graphics = plana::runtime::GraphicsMode::Enabled;
     Cfg.EnableGpuValidation = true;
@@ -36,13 +39,13 @@ TEST_CASE("plana::inspector Dear ImGui docked workspace composites 3D PBR viewpo
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Cfg)) {
-        SUCCEED("No Vulkan 1.3 GPU/ICD available; skipping inspector composition test");
+        SUCCEED("No Vulkan 1.3 GPU/ICD available; skipping DevTools composition test");
         return;
     }
 
-    plana::inspector::InspectorSession Session;
+    plana::devtools::DevToolsSession Session;
     REQUIRE(Session.Initialize(Engine));
-    REQUIRE(Engine.GetRenderer()->IsInspectorCompositionMode());
+    REQUIRE(Engine.GetRenderer()->IsViewportCompositionMode());
 
     // Step 3 frames so Docking layout settles, font texture uploads, and 3D PBR viewport renders
     REQUIRE(Engine.StepFrames(3) == 3);
@@ -61,10 +64,10 @@ TEST_CASE("plana::inspector Dear ImGui docked workspace composites 3D PBR viewpo
     REQUIRE(MeshEntity.IsValid());
     Session.SelectEntity(MeshEntity);
 
-    plana::render::ImageRgba8 InspectorCapture{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(InspectorCapture, true));
-    REQUIRE(InspectorCapture.Width == 960);
-    REQUIRE(InspectorCapture.Height == 540);
+    plana::render::ImageRgba8 DevToolsCapture{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(DevToolsCapture, true));
+    REQUIRE(DevToolsCapture.Width == 960);
+    REQUIRE(DevToolsCapture.Height == 540);
     REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 
     const auto GraphJson = Engine.GetRenderer()->GetLastRenderGraph().Inspect();
@@ -123,13 +126,13 @@ TEST_CASE("plana::inspector Dear ImGui docked workspace composites 3D PBR viewpo
 
     // Verify Ctrl+S shortcut saves the active scene JSON atomically into VFS content root
     {
-        const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_inspector_ctrl_s_test";
+        const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_devtools_ctrl_s_test";
         std::error_code FsErr;
         std::filesystem::remove_all(TempDir, FsErr);
         std::filesystem::create_directories(TempDir / "scenes", FsErr);
 
         plana::runtime::RuntimeConfig SaveCfg{};
-        SaveCfg.InstanceName = "plana-inspector-save-test";
+        SaveCfg.InstanceName = "plana-devtools-save-test";
         SaveCfg.Mode = plana::runtime::RuntimeMode::Headless;
         SaveCfg.Graphics = plana::runtime::GraphicsMode::Enabled;
         SaveCfg.EnableGpuValidation = true;
@@ -141,7 +144,7 @@ TEST_CASE("plana::inspector Dear ImGui docked workspace composites 3D PBR viewpo
         plana::runtime::Runtime SaveEngine;
         REQUIRE(SaveEngine.Initialize(SaveCfg));
 
-        plana::inspector::InspectorSession SaveSession;
+        plana::devtools::DevToolsSession SaveSession;
         REQUIRE(SaveSession.Initialize(SaveEngine));
         SaveSession.SetScenePath("scenes/saved_via_ctrl_s.scene.json");
         REQUIRE(SaveEngine.StepFrames(1) == 1);
@@ -160,10 +163,76 @@ TEST_CASE("plana::inspector Dear ImGui docked workspace composites 3D PBR viewpo
     Engine.Shutdown();
 }
 
+TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one", "[devtools][m3]") {
+    plana::runtime::RuntimeConfig Cfg{};
+    Cfg.InstanceName = "plana-devtools-load-scene-test";
+    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
+    Cfg.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Cfg.EnableGpuValidation = true;
+    Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.InitialScenePath.clear();
+    Cfg.Window.Width = 320;
+    Cfg.Window.Height = 240;
+
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(Cfg)) {
+        SUCCEED("No Vulkan 1.3 GPU/ICD available; skipping DevTools Load Scene test");
+        return;
+    }
+    Engine.ClearWorldScene("empty");
+
+    plana::devtools::DevToolsSession Session;
+    REQUIRE(Session.Initialize(Engine));
+    REQUIRE(Session.GetScenePath() == "scenes/untitled.scene.json");
+    REQUIRE(Engine.StepFrames(1) == 1);
+
+    // Committed scenes come first (sorted), then gitignored local-only scenes under scenes/local/ (sorted).
+    const std::vector<std::string> Scenes = Session.ListLoadableScenes();
+    const auto IsLocal = [](const std::string& Path) {
+        return Path.starts_with("scenes/local/");
+    };
+    const auto LocalBegin = std::ranges::find_if(Scenes, IsLocal);
+    REQUIRE(std::is_sorted(Scenes.begin(), LocalBegin));
+    REQUIRE(std::is_sorted(LocalBegin, Scenes.end()));
+    REQUIRE(std::ranges::all_of(Scenes, [](const std::string& Path) {
+        return Path.starts_with("scenes/");
+    }));
+    REQUIRE(std::all_of(LocalBegin, Scenes.end(), IsLocal));
+    const std::string Chosen = "scenes/m3_pbr_showcase.scene.json";
+    REQUIRE(std::ranges::find(Scenes, Chosen) != Scenes.end());
+    REQUIRE(std::ranges::find(Scenes, "scenes/default_sandbox.scene.json") != Scenes.end());
+    if (std::filesystem::exists(GetContentDir() / "scenes" / "local" / "zzz_belle" / "zzz_belle_full.scene.json")) {
+        REQUIRE(std::ranges::find(Scenes, "scenes/local/zzz_belle/zzz_belle_full.scene.json") != Scenes.end());
+    }
+
+    std::string Err;
+    REQUIRE(Session.LoadScene(Chosen, Err));
+    REQUIRE(Session.GetScenePath() == Chosen);
+    REQUIRE(!Session.GetSelectedEntity().IsValid());
+    REQUIRE(Engine.StepFrames(1) == 1);
+    plana::usize MeshCount = 0;
+    Engine.GetWorld().EachDeterministic<plana::world::StaticMeshComponent>(
+        [&](plana::world::EntityId, const plana::world::StaticMeshComponent&) {
+            ++MeshCount;
+        }
+    );
+    REQUIRE(MeshCount > 0u);
+
+    // A failed load keeps the current scene and save path
+    REQUIRE(!Session.LoadScene("scenes/does_not_exist.scene.json", Err));
+    REQUIRE(!Err.empty());
+    REQUIRE(Session.GetScenePath() == Chosen);
+    REQUIRE(!Session.LoadScene("", Err));
+
+    Session.Shutdown();
+    Engine.Shutdown();
+}
+
 #else
 
-TEST_CASE("plana::inspector excluded cleanly under PLANA_HEADLESS_ONLY=ON", "[inspector][m3]") {
-    SUCCEED("PLANA_HEADLESS_ONLY=ON excludes Dear ImGui and plana::inspector as required");
+TEST_CASE("plana::devtools excluded cleanly under PLANA_HEADLESS_ONLY=ON", "[devtools][m3]") {
+    SUCCEED("PLANA_HEADLESS_ONLY=ON excludes Dear ImGui and plana::devtools as required");
 }
 
 #endif

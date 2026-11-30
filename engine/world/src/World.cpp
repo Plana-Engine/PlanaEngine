@@ -4,6 +4,8 @@
 #include <format>
 #include <nlohmann/json.hpp>
 
+#include "plana/core/Profiler.h"
+
 namespace plana::world {
 
 void WorldLifecycleSubscription::Reset() noexcept {
@@ -247,6 +249,10 @@ void World::QueueDestroyEntity(EntityId Entity) {
 
 void World::FlushCommands() {
     PLANA_ASSERT(IterationLockDepth == 0, "World::FlushCommands() cannot be called during World::EachDeterministic");
+    if (PendingDestroys.empty()) {
+        return;
+    }
+    PLANA_PROFILE_SCOPE("World::FlushCommands");
     while (!PendingDestroys.empty()) {
         std::vector<EntityId> Batch;
         Batch.swap(PendingDestroys);
@@ -533,6 +539,7 @@ void World::StepSimulation(f64 FixedDeltaSeconds, f64 SpeedScale) {
 }
 
 void World::SyncTransforms() {
+    PLANA_PROFILE_SCOPE("World::SyncTransforms");
     auto* TransPool = FindPool<TransformComponent>();
     if (TransPool == nullptr || TransPool->Size() == 0) {
         return;
@@ -584,6 +591,7 @@ nlohmann::json World::Inspect() const {
     return nlohmann::json{
         {"subsystem", "plana::world::World"},
         {"scene_name", SceneName},
+        {"required_game_module", RequiredGameModule},
         {"deterministic_seed", DeterministicSeed},
         {"alive_entities", AliveCount},
         {"allocated_entity_slots", Slots.size()},

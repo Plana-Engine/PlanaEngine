@@ -1,9 +1,14 @@
 param(
     [string]$Preset = "windows-release",
     [int]$Frames = 180,
+    # Leading frames excluded from timing stats (startup shader compilation, pipeline creation, first uploads).
+    [int]$WarmupFrames = 30,
     [int]$Width = 1920,
     [int]$Height = 1080,
-    [double]$TargetMinFps = 60.0
+    [double]$TargetMinFps = 60.0,
+    # Min-spec proxy gate (docs/ROADMAP.md "공통 성능 게이트 기준"): RTX 4060-class 1080p 60 FPS is
+    # approximated as <= 6.0 ms GPU frame time on the RTX 5080 reference PC. Pass 0 to disable.
+    [double]$MaxGpuFrameMs = 6.0
 )
 
 $ErrorActionPreference = "Stop"
@@ -103,8 +108,8 @@ try {
         $ScenePath = (Resolve-Path $GeneratedScene).Path
     }
 
-    Write-Host "[benchmark_m3] Running ${Width}x${Height} PBR+CSM+IBL+PostFX benchmark ($Frames frames) on '$ScenePath'..." -ForegroundColor Cyan
-    $RawJson = & $PlanaExe --headless --render --no-validation --content-root content --scene $ScenePath --width $Width --height $Height --frames $Frames --inspect
+    Write-Host "[benchmark_m3] Running ${Width}x${Height} PBR+CSM+IBL+PostFX benchmark ($Frames measured + $WarmupFrames warm-up frames) on '$ScenePath'..." -ForegroundColor Cyan
+    $RawJson = & $PlanaExe --headless --render --no-validation --content-root content --scene $ScenePath --width $Width --height $Height --frames $Frames --warmup-frames $WarmupFrames --inspect
     if ($LASTEXITCODE -ne 0) {
         throw "plana.exe exited with code $LASTEXITCODE"
     }
@@ -129,7 +134,15 @@ try {
     if ($AvgFps -lt $TargetMinFps) {
         throw ("Benchmark FPS {0:N1} fell below target {1:N1} FPS!" -f $AvgFps, $TargetMinFps)
     }
-    Write-Host "[benchmark_m3] PASS (>= $TargetMinFps FPS at ${Width}x${Height})" -ForegroundColor Green
+    if ($MaxGpuFrameMs -gt 0.0) {
+        if ($LastGpuFrameMs -le 0.001) {
+            throw "GPU timestamps unavailable; cannot evaluate the min-spec GPU budget (pass -MaxGpuFrameMs 0 to skip)."
+        }
+        if ($LastGpuFrameMs -gt $MaxGpuFrameMs) {
+            throw ("GPU frame time {0:N3} ms exceeded the min-spec proxy budget {1:N3} ms!" -f $LastGpuFrameMs, $MaxGpuFrameMs)
+        }
+    }
+    Write-Host "[benchmark_m3] PASS (>= $TargetMinFps FPS, GPU <= $MaxGpuFrameMs ms at ${Width}x${Height})" -ForegroundColor Green
 } finally {
     Pop-Location
 }

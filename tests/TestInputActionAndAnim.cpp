@@ -27,6 +27,28 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(Error.empty());
     CHECK(ActionMap.GetActiveContext() == "Default");
 
+    // Shipped FreeCam context binds Unreal-style viewport fly keys (queried without switching context).
+    {
+        const auto KeyFrame = [](platform::KeyCode Key) {
+            platform::InputFrame Frame{};
+            Frame.SetKeyDown(Key, true);
+            return Frame;
+        };
+        for (const platform::KeyCode Key :
+             {platform::KeyCode::KeyE, platform::KeyCode::Numpad9, platform::KeyCode::PageUp}) {
+            CHECK(ActionMap.IsContextActionDown("FreeCam", "fly_up", KeyFrame(Key)));
+            CHECK_FALSE(ActionMap.IsContextActionDown("FreeCam", "fly_down", KeyFrame(Key)));
+        }
+        for (const platform::KeyCode Key :
+             {platform::KeyCode::KeyQ, platform::KeyCode::Numpad7, platform::KeyCode::PageDown}) {
+            CHECK(ActionMap.IsContextActionDown("FreeCam", "fly_down", KeyFrame(Key)));
+            CHECK_FALSE(ActionMap.IsContextActionDown("FreeCam", "fly_up", KeyFrame(Key)));
+        }
+        CHECK_FALSE(ActionMap.IsContextActionDown("FreeCam", "fly_up", KeyFrame(platform::KeyCode::Space)));
+        CHECK_FALSE(ActionMap.IsContextActionDown("MissingContext", "fly_up", KeyFrame(platform::KeyCode::KeyE)));
+        CHECK(ActionMap.GetActiveContext() == "Default");
+    }
+
     // 1. Sub-deadzone stick noise must collapse to exact zero.
     const core::Vec2 NoiseStick =
         platform::InputActionMap::ApplyStickDeadzoneAndCurve(core::Vec2{0.05f, -0.06f}, 0.14f, 0.04f, 1.6f);

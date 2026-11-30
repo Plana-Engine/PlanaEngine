@@ -1,12 +1,19 @@
 struct ToneMapPushConstants {
     uint HdrTextureBindless;
     uint ExposureBufferBindless;
-    uint ToneMapOperator; // 0 = ACES, 1 = AgX, 2 = Neutral
+    uint ToneMapOperator; // 0 = ACES, 1 = AgX, 2 = Neutral, 3 = GT (Uchimura)
     uint UseExposureBuffer;
     float ManualExposureScale;
-    float Reserved0;
-    float Reserved1;
-    float Reserved2;
+    float BloomIntensity;
+    uint BloomTextureBindless; // 0xFFFFFFFF = bloom disabled
+    uint LutTextureBindless;   // 0xFFFFFFFF = no 3D LUT (unwrapped LutSize^2 x LutSize strip)
+    float4 ShadowTintAndPivot;    // rgb = shadow tint, w = shadow/midtone pivot
+    float4 MidtoneTintAndPivot;   // rgb = midtone tint, w = midtone/highlight pivot
+    float4 HighlightTintAndSaturation; // rgb = highlight tint, w = saturation
+    float Contrast;
+    float LutStrength;
+    float LutSize;
+    uint ColorGradingEnabled;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -95,6 +102,69 @@ float3 ToneMapKhronosNeutral(float3 Color) {
     return saturate(lerp(Color, float3(NewPeak, NewPeak, NewPeak), G));
 }
 
+// Gran Turismo (Hajime Uchimura) tone curve: linear mid section keeps flat anime colors intact.
+float3 ToneMapGt(float3 Color) {
+    const float MaxBrightness = 1.0;
+    const float ContrastA = 1.0;
+    const float LinearStart = 0.22;
+    const float LinearLength = 0.4;
+    const float BlackTightness = 1.33;
+    const float Pedestal = 0.0;
+
+    float L0 = ((MaxBrightness - LinearStart) * LinearLength) / ContrastA;
+    float S0 = LinearStart + L0;
+    float S1 = LinearStart + ContrastA * L0;
+    float C2 = (ContrastA * MaxBrightness) / (MaxBrightness - S1);
+    float Cp = -C2 / MaxBrightness;
+
+    float3 X = max(Color, float3(0.0, 0.0, 0.0));
+    float3 W0 = 1.0 - smoothstep(float3(0.0, 0.0, 0.0), float3(LinearStart, LinearStart, LinearStart), X);
+    float3 W2 = step(float3(S0, S0, S0), X);
+    float3 W1 = 1.0 - W0 - W2;
+
+    float3 Toe = LinearStart * pow(X / LinearStart, float3(BlackTightness, BlackTightness, BlackTightness)) +
+                 Pedestal;
+    float3 Linear = LinearStart + ContrastA * (X - LinearStart);
+    float3 Shoulder = MaxBrightness - (MaxBrightness - S1) * exp(Cp * (X - S0));
+    return saturate(Toe * W0 + Linear * W1 + Shoulder * W2);
+}
+
+// Stylized Shadow / Midtone / Highlight tints + saturation + contrast in display-linear space.
+float3 ApplyColorGrading(float3 Color) {
+    float Luma = dot(Color, float3(0.2126, 0.7152, 0.0722));
+    float ShadowPivot = max(Push.ShadowTintAndPivot.w, 1e-3);
+    float HighlightPivot = max(Push.MidtoneTintAndPivot.w, ShadowPivot + 1e-3);
+    float ShadowWeight = 1.0 - smoothstep(0.0, ShadowPivot * 2.0, Luma);
+    float HighlightWeight = smoothstep(HighlightPivot, 1.0, Luma);
+    float MidWeight = saturate(1.0 - ShadowWeight - HighlightWeight);
+    float3 Tint = Push.ShadowTintAndPivot.rgb * ShadowWeight + Push.MidtoneTintAndPivot.rgb * MidWeight +
+                  Push.HighlightTintAndSaturation.rgb * HighlightWeight;
+    float3 Graded = Color * Tint;
+
+    float GradedLuma = dot(Graded, float3(0.2126, 0.7152, 0.0722));
+    Graded = lerp(float3(GradedLuma, GradedLuma, GradedLuma), Graded, Push.HighlightTintAndSaturation.w);
+    Graded = (Graded - 0.18) * Push.Contrast + 0.18;
+    return saturate(Graded);
+}
+
+// Samples an unwrapped 3D LUT strip (LutSize slices along +X) with manual blue-slice interpolation.
+float3 ApplyLutStrip(float3 SrgbColor) {
+    float Size = max(Push.LutSize, 2.0);
+    float3 Scaled = saturate(SrgbColor) * (Size - 1.0);
+    float Slice0 = floor(Scaled.b);
+    float Slice1 = min(Slice0 + 1.0, Size - 1.0);
+    float SliceFrac = Scaled.b - Slice0;
+    float U = (Scaled.r + 0.5) / Size;
+    float V = (Scaled.g + 0.5) / Size;
+    float3 A = BindlessTextures[NonUniformResourceIndex(Push.LutTextureBindless)]
+                   .SampleLevel(float2((Slice0 + U) / Size, V), 0.0)
+                   .rgb;
+    float3 B = BindlessTextures[NonUniformResourceIndex(Push.LutTextureBindless)]
+                   .SampleLevel(float2((Slice1 + U) / Size, V), 0.0)
+                   .rgb;
+    return lerp(A, B, SliceFrac);
+}
+
 float3 LinearToSrgb(float3 LinearCol) {
     float3 Clamped = saturate(LinearCol);
     float3 Lo = Clamped * 12.92;
@@ -114,16 +184,32 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         Exposure = ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
     }
 
+    if (Push.BloomTextureBindless != 0xFFFFFFFFu) {
+        Hdr += BindlessTextures[NonUniformResourceIndex(Push.BloomTextureBindless)]
+                   .SampleLevel(Input.Uv, 0.0)
+                   .rgb *
+               Push.BloomIntensity;
+    }
+
     float3 Exposed = Hdr * Exposure;
     float3 Mapped;
     if (Push.ToneMapOperator == 1u) {
         Mapped = ToneMapAgx(Exposed);
     } else if (Push.ToneMapOperator == 2u) {
         Mapped = ToneMapKhronosNeutral(Exposed);
+    } else if (Push.ToneMapOperator == 3u) {
+        Mapped = ToneMapGt(Exposed);
     } else {
         Mapped = ToneMapAces(Exposed);
     }
 
+    if (Push.ColorGradingEnabled != 0u) {
+        Mapped = ApplyColorGrading(Mapped);
+    }
+
     float3 Srgb = LinearToSrgb(Mapped);
+    if (Push.ColorGradingEnabled != 0u && Push.LutTextureBindless != 0xFFFFFFFFu) {
+        Srgb = lerp(Srgb, ApplyLutStrip(Srgb), saturate(Push.LutStrength));
+    }
     return float4(Srgb, 1.0);
 }

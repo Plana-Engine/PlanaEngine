@@ -252,6 +252,8 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
                     const f32 Sg = Mtoon["shadeColorFactor"][1].get<f32>();
                     const f32 Sb = Mtoon["shadeColorFactor"][2].get<f32>();
                     Hint.CustomParams[2] = 0.2126f * Sr + 0.7152f * Sg + 0.0722f * Sb;
+                    Hint.HasShadeColor = true;
+                    Hint.ShadeColor = {Sr, Sg, Sb};
                 }
                 if (Mtoon.contains("shadeMultiplyTexture") && Mtoon["shadeMultiplyTexture"].is_object() &&
                     Mtoon["shadeMultiplyTexture"].contains("index") &&
@@ -409,6 +411,23 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
                         if (CullMode >= 0) {
                             Hint.OverrideDoubleSided = true;
                             Hint.DoubleSided = (CullMode == 0);
+                        }
+                    }
+                    if (Prop.contains("vectorProperties") && Prop["vectorProperties"].is_object() &&
+                        Prop["vectorProperties"].contains("_ShadeColor")) {
+                        const auto& Shade = Prop["vectorProperties"]["_ShadeColor"];
+                        if (Shade.is_array() && Shade.size() >= 3u && Shade[0].is_number() && Shade[1].is_number() &&
+                            Shade[2].is_number()) {
+                            // VRM 0.x MToon colors are authored in sRGB (gamma) space.
+                            const auto SrgbToLinear = [](f32 Value) {
+                                return std::pow(std::clamp(Value, 0.0f, 1.0f), 2.2f);
+                            };
+                            const f32 Sr = SrgbToLinear(Shade[0].get<f32>());
+                            const f32 Sg = SrgbToLinear(Shade[1].get<f32>());
+                            const f32 Sb = SrgbToLinear(Shade[2].get<f32>());
+                            Hint.HasShadeColor = true;
+                            Hint.ShadeColor = {Sr, Sg, Sb};
+                            Hint.CustomParams[2] = 0.2126f * Sr + 0.7152f * Sg + 0.0722f * Sb;
                         }
                     }
                     if (Prop.contains("textureProperties") && Prop["textureProperties"].is_object() &&

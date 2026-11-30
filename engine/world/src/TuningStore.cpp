@@ -8,10 +8,11 @@
 namespace plana::world {
 
 const core::TypeDescriptor& EngineTuningParams::DescribeType() {
-    static const std::array<core::EnumEntry, 3> ToneMapOptions = {{
+    static const std::array<core::EnumEntry, 4> ToneMapOptions = {{
         {.Name = "Aces", .Value = static_cast<i64>(TuningToneMapper::Aces)},
         {.Name = "Agx", .Value = static_cast<i64>(TuningToneMapper::Agx)},
         {.Name = "Neutral", .Value = static_cast<i64>(TuningToneMapper::Neutral)},
+        {.Name = "Gt", .Value = static_cast<i64>(TuningToneMapper::Gt)},
     }};
     static const std::array<core::EnumEntry, 3> AaOptions = {{
         {.Name = "None", .Value = static_cast<i64>(TuningAntiAliasing::None)},

@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <vector>
 
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
@@ -113,6 +114,39 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     plana::u32 Unsigned32 = 9u;
     REQUIRE_FALSE(plana::core::FieldCodec<plana::u32>::FromJson(nlohmann::json(5000000000ULL), Unsigned32, Err));
     REQUIRE(Unsigned32 == 9u);
+}
+
+TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories", "[platform][vfs]") {
+    const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_vfs_list_recursive_test";
+    std::error_code Ec;
+    std::filesystem::remove_all(TempDir, Ec);
+    std::filesystem::create_directories(TempDir, Ec);
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig Cfg{};
+    Cfg.CustomContentRoot = TempDir.generic_string();
+    REQUIRE(Vfs.Initialize(Cfg));
+
+    REQUIRE(Vfs.WriteTextAtomic("vfs_list_test/source_b/asset/b.scene.json", "{}"));
+    REQUIRE(Vfs.WriteTextAtomic("vfs_list_test/source_a/a.scene.json", "{}"));
+    REQUIRE(Vfs.WriteTextAtomic("vfs_list_test/top.scene.json", "{}"));
+    REQUIRE(Vfs.WriteTextAtomic("vfs_list_test/source_a/readme.txt", "x"));
+
+    const std::vector<std::string> Flat = Vfs.ListFiles("vfs_list_test", ".scene.json");
+    REQUIRE(Flat == std::vector<std::string>{"vfs_list_test/top.scene.json"});
+
+    const std::vector<std::string> Deep = Vfs.ListFiles("vfs_list_test", ".scene.json", true);
+    REQUIRE(
+        Deep ==
+        std::vector<std::string>{
+            "vfs_list_test/source_a/a.scene.json",
+            "vfs_list_test/source_b/asset/b.scene.json",
+            "vfs_list_test/top.scene.json",
+        }
+    );
+    REQUIRE(Vfs.ListFiles("missing_dir", ".scene.json", true).empty());
+
+    std::filesystem::remove_all(TempDir, Ec);
 }
 
 TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection", "[platform][vfs][hotreload]") {

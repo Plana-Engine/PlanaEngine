@@ -2,7 +2,37 @@ module PbrCommon;
 
 public static const float Pi = 3.14159265359;
 
-// Matches GpuMaterialData in GpuAssetCache.h (80 bytes = 5 * 16B).
+// Toon character part roles (asset::MaterialPartRole) selecting the Toon sub-profile.
+public static const uint PartRoleNone = 0u;
+public static const uint PartRoleFace = 1u;
+public static const uint PartRoleSkin = 2u;
+public static const uint PartRoleHair = 3u;
+public static const uint PartRoleEye = 4u;
+public static const uint PartRoleBrow = 5u;
+public static const uint PartRoleCloth = 6u;
+public static const uint PartRoleMetal = 7u;
+
+// asset::MaterialToonFlags
+public static const uint ToonFlagDisableOutline = 1u;
+public static const uint ToonFlagHasShadeColor = 2u;
+public static const uint ToonFlagDisableSeeThrough = 4u;
+public static const uint ToonFlagEyeParallax = 8u;
+
+// GpuInstanceData::Flags bits shared by PbrLit / CullInstances / ShadowDepth / SelectionOutline.
+public static const uint InstanceFlagCastShadow = 1u;
+public static const uint InstanceFlagHasExtra = 2u;
+public static const uint InstanceFlagColor0 = 4u;
+public static const uint InstanceFlagUv1 = 8u;
+public static const uint InstanceFlagOverrideShading = 16u;
+public static const uint InstanceFlagDoubleSided = 128u;
+public static const uint InstanceFlagHasSkinning = 256u;
+public static const uint InstanceFlagHasMorph = 512u;
+public static const uint InstanceFlagAlphaBlend = 1024u;
+public static const uint InstanceFlagHairStencil = 2048u;
+public static const uint InstanceFlagOutline = 8192u;
+public static const uint InstanceFlagOutlineNormal = 16384u;
+
+// Matches GpuMaterialData in GpuAssetCache.h (160 bytes = 10 * 16B).
 public struct GpuMaterialData {
     public float4 BaseColorFactor;
     public float4 EmissiveAndNormalScale;
@@ -11,13 +41,21 @@ public struct GpuMaterialData {
     public uint NormalBindlessIndex;
     public uint OrmBindlessIndex;
     public uint EmissiveBindlessIndex;
-    public uint CustomBindlessIndex;
-    public uint ShadingModel;  // 0=LitPBR, 1=Unlit, 2=Toon
-    public uint MaterialFlags; // bit0=AlphaMask, bit1=DoubleSided, bit2=AlphaBlend
-    public float CustomParam0;
+    public uint CustomBindlessIndex; // Toon: MToon shade-multiply texture
+    public uint ShadingModel;        // 0=LitPBR, 1=Unlit, 2=Toon
+    public uint MaterialFlags;       // bit0=AlphaMask, bit1=DoubleSided, bit2=AlphaBlend
+    public uint PartRole;            // PartRole* (Toon sub-profile)
+    public float4 CustomParams;      // Toon: x=ShadingShift, y=ShadingToony, z=ShadeLuminance
+    public float4 ToonParams;        // x=OutlineWidthScale, y=RimScale, z=SpecularScale, w=ShadowScale
+    public float4 ShadeColorFactor;  // rgb = MToon shade color (ToonFlagHasShadeColor)
+    public float4 OutlineColor;      // rgb = outline tint, a = blend toward tint
+    public uint RampBindlessIndex;   // 0xFFFFFFFF = use the global Toon ramp atlas row
+    public uint FaceSdfBindlessIndex; // 0xFFFFFFFF = spherical-normal fallback
+    public uint MatCapBindlessIndex; // 0xFFFFFFFF = global procedural MatCap
+    public uint ToonFlags;
 };
 
-// Matches GpuInstanceData in Renderer.cpp (224 bytes = 14 * 16B).
+// Matches GpuInstanceData in Renderer.cpp (272 bytes = 17 * 16B).
 public struct GpuInstanceData {
     public float4x4 CameraRelativeModel;
     public float4x4 PrevCameraRelativeModel;
@@ -28,7 +66,7 @@ public struct GpuInstanceData {
     public int BaseVertex;
     public uint MaterialIndex;
     public float2 UvScale;
-    public uint Flags; // bit0=CastShadow, bit1=HasExtra, bit2=Color0, bit3=Uv1, bit4=OverrideShading, bit7=DoubleSided, bit8=HasSkinning, bit9=HasMorph, bit10=AlphaBlend
+    public uint Flags; // InstanceFlag* bits (bits 5..6 = override shading model)
     public uint ExtraVertexBase;
     public uint SkinVertexBase;
     public uint BonePaletteOffset;
@@ -38,6 +76,9 @@ public struct GpuInstanceData {
     public uint MorphVertexStride;
     public uint ActiveMorphOffset;
     public uint ActiveMorphCount;
+    public float4 FaceCenterAndRadius; // xyz = camera-relative head center, w = radius (0 = no frame)
+    public float4 FaceForward;         // xyz = world-space face forward
+    public float4 FaceRight;           // xyz = world-space face right
 };
 
 public struct GpuExtraVertex {
@@ -107,7 +148,43 @@ public struct GpuSceneGlobals {
     public uint MorphDeltaBufferBindless;
     public uint ActiveMorphBufferBindless;
     public uint Reserved3;
+
+    // M6 camera + subculture Toon look block (304 bytes).
+    public float4x4 CameraRelativeView;
+    public float4 ViewportSizeAndInv;      // x=Width, y=Height, z=1/Width, w=1/Height
+    public float4 CameraParams;            // x=Near, y=Far, z=TanHalfFovY, w=Aspect
+    public float4 ToonLightParams;         // x=DirectScale, y=AmbientScale, z=IblFlatten, w=MinShadowLight
+    public float4 ToonSssTintAndStrength;  // rgb=SSS warm tint, w=Strength
+    public float4 ToonRimColorAndStrength; // rgb=Rim color, w=Strength
+    public float4 ToonRimParams;           // x=WidthPixels, y=DepthThresholdM, z=ShadowSideScale, w=Enabled
+    public float4 ToonFaceParams;          // x=SdfSoftness, y=SphericalNormalBlend
+    public float4 ToonHairShadowParams;    // x=OffsetPixels, y=Strength, z=MaxDepthM, w=Enabled
+    public float4 ToonHairSpecParams;      // x=Strength, y=Exponent, z=Shift
+    public float4 ToonHairSpecParams2;     // x=Strength, y=Exponent, z=Shift (secondary lobe)
+    public float4 ToonEyeParams;           // x=ParallaxDepth, y=HighlightStrength, z=HighlightExponent, w=SeeThroughOpacity
+    public float4 ToonSpecParams;          // x=SpecularStrength, y=MatCapStrength
+    public float4 ToonOutlineParams;       // x=WidthPixels, y=MaxWidthM, z=FadeStartM, w=FadeEndM
+    public float4 ToonOutlineColorAndBias; // rgb=Dark tint, w=DepthBias
+    public uint ToonRampAtlasBindless;
+    public uint ToonMatCapBindless;
+    public uint PrepassDepthBindless;
+    public uint ToonReserved;
 };
+
+// Decodes the 2x unorm16 octahedral smoothed outline normal stored in GpuExtraVertex.CustomFlags.
+public float3 DecodeOctahedralNormal(uint Packed) {
+    float2 Oct = float2(float(Packed & 0xFFFFu), float((Packed >> 16u) & 0xFFFFu)) / 65535.0 * 2.0 - 1.0;
+    float3 N = float3(Oct.x, Oct.y, 1.0 - abs(Oct.x) - abs(Oct.y));
+    float Fold = max(-N.z, 0.0);
+    N.x += (N.x >= 0.0) ? -Fold : Fold;
+    N.y += (N.y >= 0.0) ? -Fold : Fold;
+    return normalize(N);
+}
+
+// Converts a Vulkan [0, 1] perspective depth sample into positive view-space distance.
+public float LinearizeViewDepth(float DeviceDepth, float NearPlane, float FarPlane) {
+    return (NearPlane * FarPlane) / max(FarPlane - DeviceDepth * (FarPlane - NearPlane), 1e-6);
+}
 
 public void UnpackSkinVertex(GpuSkinVertex Raw, out uint4 OutJoints, out float4 OutWeights) {
     OutJoints = uint4(Raw.Joints01 & 0xFFFFu, (Raw.Joints01 >> 16u) & 0xFFFFu,

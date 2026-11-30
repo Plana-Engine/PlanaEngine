@@ -8,7 +8,7 @@ struct CullPushConstants {
     uint CountBufferBindless;
     uint CountElementIndex;
     uint IndirectBaseOffset;
-    uint RequireShadowCaster;
+    uint FilterFlags; // bit0=ShadowCaster, bit1=SingleSided, bit2=DoubleSided, bit3=Outline, bit4=HairStencil
     uint CullingEnabled;
 };
 
@@ -49,15 +49,23 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
-    if ((Push.RequireShadowCaster & 1u) != 0u && (Inst.Flags & 1u) == 0u) {
+    if ((Push.FilterFlags & 1u) != 0u && (Inst.Flags & InstanceFlagCastShadow) == 0u) {
         return;
     }
 
-    if ((Push.RequireShadowCaster & 2u) != 0u && (Inst.Flags & 128u) != 0u) {
+    if ((Push.FilterFlags & 2u) != 0u && (Inst.Flags & InstanceFlagDoubleSided) != 0u) {
         return;
     }
 
-    if ((Push.RequireShadowCaster & 4u) != 0u && (Inst.Flags & 128u) == 0u) {
+    if ((Push.FilterFlags & 4u) != 0u && (Inst.Flags & InstanceFlagDoubleSided) == 0u) {
+        return;
+    }
+
+    if ((Push.FilterFlags & 8u) != 0u && (Inst.Flags & InstanceFlagOutline) == 0u) {
+        return;
+    }
+
+    if ((Push.FilterFlags & 16u) != 0u && (Inst.Flags & InstanceFlagHairStencil) == 0u) {
         return;
     }
 

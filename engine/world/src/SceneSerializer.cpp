@@ -14,7 +14,12 @@ namespace plana::world {
 
 namespace {
 
-bool ValidateSceneHeader(const nlohmann::json& RootJson, std::string& OutSceneName, std::string& OutError) {
+struct SceneHeader {
+    std::string SceneName;
+    std::string RequiredGameModule;
+};
+
+bool ValidateSceneHeader(const nlohmann::json& RootJson, SceneHeader& OutHeader, std::string& OutError) {
     if (!RootJson.is_object()) {
         OutError = "scene root must be a JSON object";
         return false;
@@ -41,8 +46,14 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, std::string& OutSceneNa
         OutError = "'scene_name' must be a string";
         return false;
     }
-    OutSceneName =
+    OutHeader.SceneName =
         RootJson.contains("scene_name") ? RootJson["scene_name"].get<std::string>() : std::string("untitled");
+
+    if (RootJson.contains("required_game_module") && !RootJson["required_game_module"].is_string()) {
+        OutError = "'required_game_module' must be a string";
+        return false;
+    }
+    OutHeader.RequiredGameModule = RootJson.value("required_game_module", std::string{});
 
     if (!RootJson.contains("entities") || !RootJson["entities"].is_array()) {
         OutError = "scene must contain an 'entities' array";
@@ -133,16 +144,20 @@ nlohmann::json SceneSerializer::SaveToJson(const World& SourceWorld) {
         EntitiesArray.push_back(std::move(CleanEntry));
     }
 
-    return nlohmann::json{
+    nlohmann::json Root{
         {"schema_version", CurrentSchemaVersion},
         {"scene_name", SourceWorld.GetSceneName()},
-        {"entities", std::move(EntitiesArray)},
     };
+    if (!SourceWorld.GetRequiredGameModule().empty()) {
+        Root["required_game_module"] = SourceWorld.GetRequiredGameModule();
+    }
+    Root["entities"] = std::move(EntitiesArray);
+    return Root;
 }
 
 bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& RootJson, std::string& OutError) {
-    std::string NewSceneName;
-    if (!ValidateSceneHeader(RootJson, NewSceneName, OutError)) {
+    SceneHeader Header;
+    if (!ValidateSceneHeader(RootJson, Header, OutError)) {
         return false;
     }
 
@@ -150,7 +165,8 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
     // syntax/type/duplicate-UUID errors leave TargetWorld intact.
     World Staging(TargetWorld.GetDeterministicSeed());
     TargetWorld.CloneRegisteredComponentsTo(Staging);
-    Staging.SetSceneName(NewSceneName);
+    Staging.SetSceneName(Header.SceneName);
+    Staging.SetRequiredGameModule(Header.RequiredGameModule);
     std::unordered_set<core::Uuid, core::UuidHasher> ExplicitUuids;
 
     for (const nlohmann::json& Entry : RootJson["entities"]) {
@@ -179,7 +195,8 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
 
     // Commit validated scene into TargetWorld.
     TargetWorld.Clear();
-    TargetWorld.SetSceneName(NewSceneName);
+    TargetWorld.SetSceneName(Header.SceneName);
+    TargetWorld.SetRequiredGameModule(Header.RequiredGameModule);
     for (const nlohmann::json& Entry : RootJson["entities"]) {
         core::Uuid Id{};
         std::string Name;
@@ -205,8 +222,8 @@ bool SceneSerializer::HotReloadFromJson(
     std::string& OutError,
     const nlohmann::json* PreviousJson
 ) {
-    std::string NewSceneName;
-    if (!ValidateSceneHeader(RootJson, NewSceneName, OutError)) {
+    SceneHeader Header;
+    if (!ValidateSceneHeader(RootJson, Header, OutError)) {
         return false;
     }
 
@@ -232,7 +249,8 @@ bool SceneSerializer::HotReloadFromJson(
         }
     }
 
-    TargetWorld.SetSceneName(NewSceneName);
+    TargetWorld.SetSceneName(Header.SceneName);
+    TargetWorld.SetRequiredGameModule(Header.RequiredGameModule);
     std::unordered_set<core::Uuid, core::UuidHasher> SeenUuids;
     const auto Registered = TargetWorld.GetRegisteredComponents();
 

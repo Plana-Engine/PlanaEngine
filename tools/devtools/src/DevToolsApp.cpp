@@ -1,4 +1,4 @@
-#include "plana/inspector/InspectorApp.h"
+#include "plana/devtools/DevToolsApp.h"
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
@@ -11,23 +11,29 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <format>
+#include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <span>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/anim/AnimComponents.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/devtools/SceneHandoff.h"
 #include "plana/render/OverlayTypes.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/world/Components.h"
 
-namespace plana::inspector {
+namespace plana::devtools {
 
 namespace {
 
@@ -44,6 +50,9 @@ constexpr u32 DecodeBindlessTexId(ImTextureID TexId) noexcept {
     }
     return static_cast<u32>(TexId - 1ULL);
 }
+
+// Gitignored folder for local-only scenes that use non-redistributable assets (AGENTS.md rule 12).
+constexpr std::string_view LocalScenePrefix = "scenes/local/";
 
 struct ManagedImGuiTexture {
     rhi::TextureHandle GpuTexture{};
@@ -234,7 +243,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
     return AnyEdited;
 }
 
-void ApplyInspectorTheme(ImGuiStyle& Style) {
+void ApplyDevToolsTheme(ImGuiStyle& Style) {
     ImGui::StyleColorsDark(&Style);
     Style.WindowRounding = 5.0f;
     Style.FrameRounding = 3.0f;
@@ -258,9 +267,9 @@ void ApplyInspectorTheme(ImGuiStyle& Style) {
 
 }  // namespace
 
-struct InspectorSession::ImplState {
+struct DevToolsSession::ImplState {
     runtime::Runtime* RuntimePtr = nullptr;
-    InspectorConfig Config{};
+    DevToolsConfig Config{};
     ImGuiContext* Context = nullptr;
     bool Sdl3BackendInitialized = false;
     bool Initialized = false;
@@ -280,6 +289,193 @@ struct InspectorSession::ImplState {
     bool PendingInjectedSaveKeyRelease = false;
 
     std::unordered_set<std::string> DirtyTuningDomains;
+    // Scene list shown by "Scene > Load Scene"; refreshed each time the submenu opens instead of every frame.
+    std::vector<std::string> LoadableScenes;
+    // `required_game_module` header of each listed scene (refreshed with LoadableScenes); scenes needing a
+    // game module other than the attached one are flagged so they get opened from the right game executable.
+    std::unordered_map<std::string, std::string> LoadableSceneModules;
+    // Scene picked while it needs another game module: shown in the "Open in its game" confirmation popup.
+    std::string HandoffCandidateScene;
+    std::string HandoffCandidateModule;
+    bool OpenHandoffPopup = false;
+    std::optional<platform::ProcessLaunchRequest> PendingHandoff;
+    std::array<char, 256> LoadPathBuffer{};
+
+    [[nodiscard]] std::string_view GetActiveGameModuleName() const noexcept {
+        const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->GetGameModule() : nullptr;
+        return (Module != nullptr) ? Module->GetName() : std::string_view{};
+    }
+
+    void RefreshLoadableSceneModules() {
+        LoadableSceneModules.clear();
+        if (RuntimePtr == nullptr) {
+            return;
+        }
+        for (const std::string& ScenePath : LoadableScenes) {
+            std::string Module = ReadSceneRequiredModule(ScenePath);
+            if (!Module.empty()) {
+                LoadableSceneModules[ScenePath] = std::move(Module);
+            }
+        }
+    }
+
+    [[nodiscard]] std::string ReadSceneRequiredModule(std::string_view ScenePath) const {
+        std::string Text;
+        if (RuntimePtr == nullptr || !RuntimePtr->GetVfs().ReadText(ScenePath, Text)) {
+            return {};
+        }
+        const nlohmann::json Root = nlohmann::json::parse(Text, nullptr, false, true);
+        if (Root.is_object() && Root.contains("required_game_module") && Root["required_game_module"].is_string()) {
+            return Root["required_game_module"].get<std::string>();
+        }
+        return {};
+    }
+
+    [[nodiscard]] std::filesystem::path ResolveProjectRegistryPath() const {
+        if (!Config.ProjectRegistryPath.empty()) {
+            return {Config.ProjectRegistryPath};
+        }
+        const char* BasePath = SDL_GetBasePath();
+        return (BasePath != nullptr) ? std::filesystem::path(BasePath) / "projects.json"
+                                     : std::filesystem::path("projects.json");
+    }
+
+    // Executable path of the registered project providing GameModule; empty (with OutError) when none.
+    [[nodiscard]] std::filesystem::path FindHandoffExecutable(
+        std::string_view GameModule,
+        std::string& OutError
+    ) const {
+        const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
+        std::ifstream Stream(RegistryPath);
+        if (!Stream.is_open()) {
+            OutError = std::format("project registry '{}' not found", RegistryPath.string());
+            return {};
+        }
+        const nlohmann::json Registry = nlohmann::json::parse(Stream, nullptr, false, true);
+        const std::string Executable = FindProjectExecutableForGameModule(Registry, GameModule);
+        if (Executable.empty()) {
+            OutError = std::format("no registered game project provides game module '{}'", GameModule);
+            return {};
+        }
+        std::filesystem::path ExePath = RegistryPath.parent_path() / Executable;
+        if (!std::filesystem::exists(ExePath)) {
+            OutError = std::format("'{}' is not built yet", ExePath.string());
+            return {};
+        }
+        return ExePath;
+    }
+
+    bool RequestSceneHandoff(std::string_view ScenePath, std::string& OutError) {
+        if (RuntimePtr == nullptr) {
+            OutError = "DevTools session is not attached to a Runtime";
+            return false;
+        }
+        const std::string Module = ReadSceneRequiredModule(ScenePath);
+        if (Module.empty() || Module == GetActiveGameModuleName()) {
+            OutError = std::format("'{}' runs in this executable; no handoff needed", ScenePath);
+            return false;
+        }
+        const std::filesystem::path ExePath = FindHandoffExecutable(Module, OutError);
+        if (ExePath.empty()) {
+            StatusBanner = std::format("Cannot reopen '{}': {}", ScenePath, OutError);
+            return false;
+        }
+        PendingHandoff = platform::ProcessLaunchRequest{
+            .ExecutablePath = ExePath.string(),
+            .Arguments = BuildSceneHandoffArguments(RuntimePtr->GetConfig(), ScenePath),
+        };
+        PLANA_LOG_INFO(
+            "DevTools",
+            "Scene '{}' needs game module '{}': reopening DevTools in '{}'",
+            ScenePath,
+            Module,
+            ExePath.filename().string()
+        );
+        StatusBanner = std::format("Reopening in {}...", ExePath.filename().string());
+        RuntimePtr->GetPlatform().RequestQuit();
+        return true;
+    }
+
+    // Picking a scene: same-project scenes load in place; scenes needing another game module ask first.
+    void PickSceneFromMenu(const std::string& ScenePath) {
+        std::string Module = ReadSceneRequiredModule(ScenePath);
+        if (!Module.empty() && Module != GetActiveGameModuleName()) {
+            HandoffCandidateScene = ScenePath;
+            HandoffCandidateModule = std::move(Module);
+            OpenHandoffPopup = true;
+            return;
+        }
+        std::string Err;
+        (void)LoadSceneAndResetSelection(ScenePath, Err);
+    }
+
+    void DrawSceneHandoffPopup() {
+        constexpr const char* PopupId = "Open scene in its game";
+        if (OpenHandoffPopup) {
+            ImGui::OpenPopup(PopupId);
+            OpenHandoffPopup = false;
+        }
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+        if (!ImGui::BeginPopupModal(PopupId, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            return;
+        }
+        ImGui::Text("'%s'", HandoffCandidateScene.c_str());
+        ImGui::Text("needs game module '%s', which this executable does not provide.", HandoffCandidateModule.c_str());
+        std::string LookupError;
+        const std::filesystem::path ExePath = FindHandoffExecutable(HandoffCandidateModule, LookupError);
+        ImGui::Spacing();
+        if (ExePath.empty()) {
+            ImGui::TextColored(ImVec4{1.0f, 0.45f, 0.35f, 1.0f}, "Cannot reopen: %s", LookupError.c_str());
+        } else {
+            const std::string ExeName = ExePath.filename().string();
+            ImGui::Text("DevTools will close and reopen in %s on this scene.", ExeName.c_str());
+            if (!DirtyTuningDomains.empty()) {
+                ImGui::TextColored(
+                    ImVec4{1.0f, 0.72f, 0.25f, 1.0f},
+                    "%zu tuning domain(s) have unsaved changes.",
+                    DirtyTuningDomains.size()
+                );
+            }
+            ImGui::TextDisabled("Unsaved scene edits are not carried over.");
+            ImGui::Spacing();
+            if (!DirtyTuningDomains.empty() && ImGui::Button("Save (Ctrl+S) && Reopen")) {
+                std::string Err;
+                if (SaveSceneAndModifiedTuning()) {
+                    (void)RequestSceneHandoff(HandoffCandidateScene, Err);
+                }
+                ImGui::CloseCurrentPopup();
+            }
+            if (!DirtyTuningDomains.empty()) {
+                ImGui::SameLine();
+            }
+            const std::string ReopenLabel = std::format("Reopen in {}", ExeName);
+            if (ImGui::Button(ReopenLabel.c_str())) {
+                std::string Err;
+                (void)RequestSceneHandoff(HandoffCandidateScene, Err);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+        }
+        if (ImGui::Button("Load here (game rules inactive)")) {
+            std::string Err;
+            (void)LoadSceneAndResetSelection(HandoffCandidateScene, Err);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    // Name of the game module a scene needs but this executable lacks; empty when the scene can run here.
+    [[nodiscard]] std::string_view FindMissingSceneModule(const std::string& ScenePath) const {
+        const auto It = LoadableSceneModules.find(ScenePath);
+        if (It == LoadableSceneModules.end() || It->second == GetActiveGameModuleName()) {
+            return {};
+        }
+        return It->second;
+    }
 
     void SetScenePathText(std::string_view PathText) noexcept {
         ScenePathBuffer.fill('\0');
@@ -287,6 +483,48 @@ struct InspectorSession::ImplState {
         if (CopyLen > 0) {
             std::memcpy(ScenePathBuffer.data(), PathText.data(), CopyLen);
         }
+    }
+
+    [[nodiscard]] std::vector<std::string> ListLoadableScenes() const {
+        if (RuntimePtr == nullptr) {
+            return {};
+        }
+        // Every scene under scenes/ (sorted, subdirectories included), with the gitignored local-only scenes
+        // (scenes/local/<asset>/, AGENTS.md rule 12) moved after the committed ones.
+        std::vector<std::string> Scenes = RuntimePtr->GetVfs().ListFiles("scenes", ".scene.json", true);
+        (void)std::ranges::stable_partition(Scenes, [](const std::string& Path) {
+            return !Path.starts_with(LocalScenePrefix);
+        });
+        return Scenes;
+    }
+
+    bool LoadSceneAndResetSelection(std::string_view Path, std::string& OutError) {
+        if (RuntimePtr == nullptr) {
+            OutError = "DevTools session is not attached to a Runtime";
+            return false;
+        }
+        const std::string PathCopy(Path);
+        if (PathCopy.empty()) {
+            OutError = "Scene path is empty";
+            StatusBanner = std::format("Load failed: {}", OutError);
+            return false;
+        }
+        if (!RuntimePtr->LoadScene(PathCopy, OutError)) {
+            StatusBanner = std::format("Load failed: {}", OutError);
+            return false;
+        }
+        SetScenePathText(PathCopy);
+        SelectedEntity = {};
+        InitialSelectionDone = false;
+        StatusBanner = std::format("Loaded '{}'", PathCopy);
+        if (RuntimePtr->IsSceneGameModuleMismatched()) {
+            StatusBanner = std::format(
+                "Loaded '{}' without its game module '{}': open it from that game's executable (run_plana [G] / [E])",
+                PathCopy,
+                RuntimePtr->GetWorld().GetRequiredGameModule()
+            );
+        }
+        return true;
     }
 
     bool SaveSceneAndModifiedTuning() {
@@ -494,55 +732,108 @@ struct InspectorSession::ImplState {
         return Out;
     }
 
+    void DrawLoadSceneMenu() {
+        if (!ImGui::BeginMenu("Load Scene")) {
+            return;
+        }
+        if (ImGui::IsWindowAppearing()) {
+            LoadableScenes = ListLoadableScenes();
+            RefreshLoadableSceneModules();
+        }
+
+        // ListLoadableScenes() returns committed scenes first, then local-only ones under scenes/local/.
+        const auto LocalBegin = std::ranges::find_if(LoadableScenes, [](const std::string& Path) {
+            return Path.starts_with(LocalScenePrefix);
+        });
+        const std::span<const std::string> AllScenes(LoadableScenes);
+        const auto LocalOffset = static_cast<usize>(std::distance(LoadableScenes.begin(), LocalBegin));
+        const std::span<const std::string> ProjectScenes = AllScenes.first(LocalOffset);
+        const std::span<const std::string> LocalScenes = AllScenes.subspan(LocalOffset);
+        const std::string_view CurrentPath(ScenePathBuffer.data());
+        const auto DrawSceneItems = [&](std::span<const std::string> Scenes, std::string_view StripPrefix) {
+            for (const std::string& ScenePath : Scenes) {
+                const std::string_view MissingModule = FindMissingSceneModule(ScenePath);
+                std::string Label(std::string_view(ScenePath).substr(StripPrefix.size()));
+                if (!MissingModule.empty()) {
+                    Label += std::format("  [needs {}]", MissingModule);
+                }
+                ImGui::PushID(ScenePath.c_str());
+                if (!MissingModule.empty()) {
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0f, 0.72f, 0.25f, 1.0f});
+                }
+                const bool Clicked = ImGui::MenuItem(Label.c_str(), nullptr, ScenePath == CurrentPath);
+                if (!MissingModule.empty()) {
+                    ImGui::PopStyleColor();
+                }
+                if (Clicked) {
+                    PickSceneFromMenu(ScenePath);
+                }
+                if (ImGui::IsItemHovered()) {
+                    if (MissingModule.empty()) {
+                        ImGui::SetTooltip("%s", ScenePath.c_str());
+                    } else {
+                        const std::string MissingText(MissingModule);
+                        ImGui::SetTooltip(
+                            "%s\nNeeds game module '%s', which this executable does not provide:\n"
+                            "it renders here, but its game rules (e.g. vehicle enter/exit) stay inactive.\n"
+                            "Picking it offers to reopen DevTools in that game's executable.",
+                            ScenePath.c_str(),
+                            MissingText.c_str()
+                        );
+                    }
+                }
+                ImGui::PopID();
+            }
+        };
+
+        ImGui::SeparatorText("Project scenes");
+        if (ProjectScenes.empty()) {
+            ImGui::MenuItem("(No .scene.json files under scenes/)", nullptr, false, false);
+        } else {
+            DrawSceneItems(ProjectScenes, std::string_view{});
+        }
+
+        // Shown only when local-only scenes exist (scenes/local/ is gitignored, so fresh clones have none).
+        if (!LocalScenes.empty()) {
+            ImGui::SeparatorText("Local only (not committed)");
+            DrawSceneItems(LocalScenes, LocalScenePrefix);
+        }
+
+        ImGui::Separator();
+        ImGui::SetNextItemWidth(320.0f);
+        const bool EnterPressed = ImGui::InputTextWithHint(
+            "##LoadScenePath",
+            "Other path (e.g. scenes/foo.scene.json)",
+            LoadPathBuffer.data(),
+            LoadPathBuffer.size(),
+            ImGuiInputTextFlags_EnterReturnsTrue
+        );
+        const bool HasPath = LoadPathBuffer[0] != '\0';
+        if (ImGui::MenuItem("Load From Path", nullptr, false, HasPath) || (EnterPressed && HasPath)) {
+            PickSceneFromMenu(std::string(LoadPathBuffer.data()));
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndMenu();
+    }
+
     void DrawMainMenuBar() {
         if (!ImGui::BeginMainMenuBar()) {
             return;
         }
 
         if (ImGui::BeginMenu("Scene")) {
-            ImGui::InputText("Path", ScenePathBuffer.data(), ScenePathBuffer.size());
-            if (ImGui::MenuItem("Load Scene")) {
-                std::string Err;
-                if (RuntimePtr->LoadScene(ScenePathBuffer.data(), Err)) {
-                    SelectedEntity = {};
-                    InitialSelectionDone = false;
-                    StatusBanner = std::format("Loaded '{}'", ScenePathBuffer.data());
-                } else {
-                    StatusBanner = std::format("Load failed: {}", Err);
-                }
-            }
-            if (ImGui::MenuItem("Save Scene", "Ctrl+S")) {
-                (void)SaveSceneAndModifiedTuning();
-            }
-            ImGui::Separator();
-            if (ImGui::BeginMenu("Open Scene")) {
-                const std::vector<std::string> DiscoveredScenes =
-                    RuntimePtr->GetVfs().ListFiles("scenes", ".scene.json");
-                if (DiscoveredScenes.empty()) {
-                    ImGui::MenuItem("(No .scene.json files found)", nullptr, false, false);
-                } else {
-                    for (const std::string& ScenePath : DiscoveredScenes) {
-                        if (ImGui::MenuItem(ScenePath.c_str())) {
-                            std::string Err;
-                            if (RuntimePtr->LoadScene(ScenePath, Err)) {
-                                SetScenePathText(ScenePath);
-                                StatusBanner = std::format("Loaded '{}'", ScenePath);
-                            } else {
-                                StatusBanner = std::format("Load failed: {}", Err);
-                            }
-                            SelectedEntity = {};
-                            InitialSelectionDone = false;
-                        }
-                    }
-                }
-                ImGui::EndMenu();
-            }
             if (ImGui::MenuItem("New Empty Scene")) {
                 RuntimePtr->ClearWorldScene("empty");
                 SetScenePathText("scenes/untitled.scene.json");
                 StatusBanner = "Created new empty scene";
                 SelectedEntity = {};
                 InitialSelectionDone = false;
+            }
+            DrawLoadSceneMenu();
+            ImGui::Separator();
+            ImGui::InputText("Save Path", ScenePathBuffer.data(), ScenePathBuffer.size());
+            if (ImGui::MenuItem("Save Scene", "Ctrl+S")) {
+                (void)SaveSceneAndModifiedTuning();
             }
             ImGui::EndMenu();
         }
@@ -569,6 +860,14 @@ struct InspectorSession::ImplState {
             StatusBanner.c_str(),
             static_cast<unsigned long long>(RuntimePtr->GetStats().SimTicksExecuted)
         );
+        if (RuntimePtr->IsSceneGameModuleMismatched()) {
+            ImGui::Separator();
+            ImGui::TextColored(
+                ImVec4{1.0f, 0.72f, 0.25f, 1.0f},
+                "Scene needs game module '%s' (interactions inactive in this executable)",
+                RuntimePtr->GetWorld().GetRequiredGameModule().c_str()
+            );
+        }
         ImGui::EndMainMenuBar();
     }
 
@@ -709,7 +1008,7 @@ struct InspectorSession::ImplState {
                 }
                 const char* HeaderLabel = Entry.DisplayName.empty() ? Entry.Name.c_str() : Entry.DisplayName.c_str();
                 const ImGuiTreeNodeFlags Flags =
-                    Entry.DefaultOpenInInspector ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
+                    Entry.DefaultExpanded ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
                 if (!ImGui::CollapsingHeader(HeaderLabel, Flags)) {
                     continue;
                 }
@@ -823,7 +1122,7 @@ struct InspectorSession::ImplState {
     }
 
     void OnRenderSyncStage(const runtime::FrameContext& FrameCtx) {
-        PLANA_PROFILE_SCOPE("InspectorSession::OnRenderSyncStage");
+        PLANA_PROFILE_SCOPE("DevToolsSession::OnRenderSyncStage");
         if (!Initialized || RuntimePtr == nullptr || RuntimePtr->GetRenderer() == nullptr) {
             return;
         }
@@ -853,6 +1152,7 @@ struct InspectorSession::ImplState {
         }
 
         DrawMainMenuBar();
+        DrawSceneHandoffPopup();
 
         if (Config.EnableDocking) {
             const ImGuiViewport* MainVp = ImGui::GetMainViewport();
@@ -867,10 +1167,10 @@ struct InspectorSession::ImplState {
             ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
-            (void)ImGui::Begin("PlanaInspectorDockHost", nullptr, HostFlags);
+            (void)ImGui::Begin("PlanaDevToolsDockHost", nullptr, HostFlags);
             ImGui::PopStyleVar(3);
 
-            const ImGuiID DockspaceId = ImGui::GetID("PlanaInspectorMainDockSpace");
+            const ImGuiID DockspaceId = ImGui::GetID("PlanaDevToolsMainDockSpace");
             if (!DockLayoutBuilt && MainVp->WorkSize.x > 64.0f && MainVp->WorkSize.y > 64.0f) {
                 SetupInitialDockLayout(DockspaceId, MainVp->WorkSize);
                 DockLayoutBuilt = true;
@@ -937,23 +1237,23 @@ struct InspectorSession::ImplState {
     }
 };
 
-InspectorSession::InspectorSession()
+DevToolsSession::DevToolsSession()
     : Impl(std::make_unique<ImplState>()) {}
 
-InspectorSession::~InspectorSession() {
+DevToolsSession::~DevToolsSession() {
     try {
         Shutdown();
     } catch (...) {
-        std::fputs("[ERROR][Inspector] Exception during destructor Shutdown\n", stderr);
+        std::fputs("[ERROR][DevTools] Exception during destructor Shutdown\n", stderr);
     }
 }
 
-bool InspectorSession::Initialize(runtime::Runtime& TargetRuntime, const InspectorConfig& Config) {
+bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevToolsConfig& Config) {
     if (Impl->Initialized) {
         return true;
     }
     if (!TargetRuntime.IsInitialized() || TargetRuntime.GetRenderer() == nullptr) {
-        PLANA_LOG_ERROR("Inspector", "InspectorSession requires an initialized Runtime with GPU Renderer");
+        PLANA_LOG_ERROR("DevTools", "DevToolsSession requires an initialized Runtime with GPU Renderer");
         return false;
     }
 
@@ -982,7 +1282,7 @@ bool InspectorSession::Initialize(runtime::Runtime& TargetRuntime, const Inspect
     Io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
     Io.BackendRendererName = "plana_overlay2d_bindless";
 
-    ApplyInspectorTheme(ImGui::GetStyle());
+    ApplyDevToolsTheme(ImGui::GetStyle());
 
     rhi::Device& Dev = TargetRuntime.GetRenderer()->GetDevice();
     Impl->UiLinearSampler = Dev.CreateSampler(
@@ -1018,7 +1318,7 @@ bool InspectorSession::Initialize(runtime::Runtime& TargetRuntime, const Inspect
         );
     }
 
-    TargetRuntime.GetRenderer()->SetInspectorCompositionMode(true);
+    TargetRuntime.GetRenderer()->SetViewportCompositionMode(true);
     Impl->InputCallbackId = TargetRuntime.RegisterStageCallback(
         runtime::FrameStage::Input,
         [this](const runtime::FrameContext&, core::JobSystem&, core::LinearAllocator&) {
@@ -1033,15 +1333,11 @@ bool InspectorSession::Initialize(runtime::Runtime& TargetRuntime, const Inspect
     );
 
     Impl->Initialized = true;
-    PLANA_LOG_INFO(
-        "Inspector",
-        "Initialized Dear ImGui InspectorSession (sdl3_window={})",
-        Impl->Sdl3BackendInitialized
-    );
+    PLANA_LOG_INFO("DevTools", "Initialized Dear ImGui DevToolsSession (sdl3_window={})", Impl->Sdl3BackendInitialized);
     return true;
 }
 
-void InspectorSession::Shutdown() {
+void DevToolsSession::Shutdown() {
     if (!Impl || !Impl->Initialized) {
         return;
     }
@@ -1057,7 +1353,7 @@ void InspectorSession::Shutdown() {
         Impl->RuntimePtr->SetSimulationPaused(false);
         if (Impl->RuntimePtr->GetRenderer() != nullptr && Impl->RuntimePtr->GetRenderer()->IsInitialized()) {
             Impl->RuntimePtr->GetRenderer()->SetSelectedEntityId(0ULL);
-            Impl->RuntimePtr->GetRenderer()->SetInspectorCompositionMode(false);
+            Impl->RuntimePtr->GetRenderer()->SetViewportCompositionMode(false);
             for (auto& [Id, Entry] : Impl->ManagedTextures) {
                 Impl->DestroyManagedTexture(Entry);
             }
@@ -1087,27 +1383,58 @@ void InspectorSession::Shutdown() {
     Impl->Initialized = false;
 }
 
-bool InspectorSession::IsInitialized() const noexcept {
+bool DevToolsSession::IsInitialized() const noexcept {
     return Impl && Impl->Initialized;
 }
 
-void InspectorSession::SelectEntity(world::EntityId Entity) noexcept {
+void DevToolsSession::SelectEntity(world::EntityId Entity) noexcept {
     if (Impl) {
         Impl->SelectedEntity = Entity;
     }
 }
 
-world::EntityId InspectorSession::GetSelectedEntity() const noexcept {
+world::EntityId DevToolsSession::GetSelectedEntity() const noexcept {
     return Impl ? Impl->SelectedEntity : world::EntityId{};
 }
 
-void InspectorSession::SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept {
+void DevToolsSession::SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept {
     if (Impl) {
         Impl->SetScenePathText(LogicalOrPhysicalPath);
     }
 }
 
-void InspectorSession::InjectSaveShortcutInput() noexcept {
+std::string DevToolsSession::GetScenePath() const {
+    return Impl ? std::string(Impl->ScenePathBuffer.data()) : std::string{};
+}
+
+std::vector<std::string> DevToolsSession::ListLoadableScenes() const {
+    return Impl ? Impl->ListLoadableScenes() : std::vector<std::string>{};
+}
+
+bool DevToolsSession::RequestSceneHandoff(std::string_view ScenePath, std::string& OutError) {
+    if (!Impl) {
+        OutError = "DevTools session is not initialized";
+        return false;
+    }
+    return Impl->RequestSceneHandoff(ScenePath, OutError);
+}
+
+std::optional<platform::ProcessLaunchRequest> DevToolsSession::TakePendingHandoff() {
+    if (!Impl) {
+        return std::nullopt;
+    }
+    return std::exchange(Impl->PendingHandoff, std::nullopt);
+}
+
+bool DevToolsSession::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
+    if (!Impl || !Impl->Initialized) {
+        OutError = "DevTools session is not initialized";
+        return false;
+    }
+    return Impl->LoadSceneAndResetSelection(LogicalOrPhysicalPath, OutError);
+}
+
+void DevToolsSession::InjectSaveShortcutInput() noexcept {
     if (!Impl || !Impl->Initialized || Impl->Context == nullptr) {
         return;
     }
@@ -1122,32 +1449,34 @@ void InspectorSession::InjectSaveShortcutInput() noexcept {
     }
 }
 
-u64 InspectorSession::GetBuiltFrames() const noexcept {
+u64 DevToolsSession::GetBuiltFrames() const noexcept {
     return Impl ? Impl->BuiltFrames : 0ULL;
 }
 
-u64 InspectorSession::GetSavedOperationsCount() const noexcept {
+u64 DevToolsSession::GetSavedOperationsCount() const noexcept {
     return Impl ? Impl->SavedOperationsCount : 0ULL;
 }
 
-int RunStandaloneInspector(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
+int RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-inspector";
+    Config.InstanceName = "plana-devtools";
     Config.Mode = runtime::RuntimeMode::Window;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
-    Config.Window.Title = "PlanaEngine Inspector";
+    Config.Window.Title = "PlanaEngine DevTools";
     Config.Window.Width = 1600;
     Config.Window.Height = 900;
     Config.Window.Maximized = true;
-    Config.InitialScenePath = "scenes/default_sandbox.scene.json";
+    // DevTools opens on an empty world; pick a scene from "Scene > Load Scene" or pass --scene.
+    Config.InitialScenePath.clear();
     Config.GameModule = GameModule;
 
     for (usize Idx = 0; Idx < Args.size(); ++Idx) {
         const std::string_view Arg = Args[Idx];
         if ((Arg == "-h" || Arg == "--help")) {
-            std::cout << "Usage: plana_inspector [--scene <PATH>] [--content-root <DIR>] [--frames <N>] "
-                         "[--agent-port <PORT>] [--headless]\n";
+            std::cout << "Usage: plana_devtools [--scene <PATH>] [--content-root <DIR>] [--frames <N>] "
+                         "[--agent-port <PORT>] [--headless]\n"
+                         "Starts on an empty scene unless --scene is given.\n";
             return 0;
         }
         if (Arg == "--headless") {
@@ -1183,7 +1512,7 @@ int RunStandaloneInspector(std::span<const std::string_view> Args, gameplay::IGa
 
     runtime::Runtime EngineRuntime;
     if (!EngineRuntime.Initialize(Config)) {
-        PLANA_LOG_ERROR("Inspector", "Failed to initialize Runtime for plana_inspector");
+        PLANA_LOG_ERROR("DevTools", "Failed to initialize Runtime for plana_devtools");
         return 1;
     }
     if (Config.InitialScenePath.empty()) {
@@ -1196,7 +1525,7 @@ int RunStandaloneInspector(std::span<const std::string_view> Args, gameplay::IGa
         (void)IpcServer->Start(agent::AgentIpcServerConfig{.Port = Config.AgentIpcPort});
     }
 
-    InspectorSession Session;
+    DevToolsSession Session;
     if (!Session.Initialize(EngineRuntime)) {
         if (IpcServer) {
             IpcServer->Stop();
@@ -1207,12 +1536,20 @@ int RunStandaloneInspector(std::span<const std::string_view> Args, gameplay::IGa
 
     (void)EngineRuntime.Run();
 
+    const std::optional<platform::ProcessLaunchRequest> Handoff = Session.TakePendingHandoff();
     Session.Shutdown();
     if (IpcServer) {
         IpcServer->Stop();
     }
     EngineRuntime.Shutdown();
+    if (Handoff.has_value()) {
+        std::string Err;
+        if (!platform::LaunchDetachedProcess(*Handoff, Err)) {
+            PLANA_LOG_ERROR("DevTools", "Scene handoff failed: {}", Err);
+            return 1;
+        }
+    }
     return 0;
 }
 
-}  // namespace plana::inspector
+}  // namespace plana::devtools

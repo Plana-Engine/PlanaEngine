@@ -25,15 +25,20 @@ public:
 
 #if defined(PLANA_ENABLE_TRACY)
 
+// Static zone source location. Layout-compatible with Tracy's `___tracy_source_location_data`
+// (verified by static_asserts in Profiler.cpp) so scopes register once instead of allocating a
+// dynamic source location on every entry. Instances must have static storage duration.
+struct ProfileSourceLocation {
+    const char* Name;
+    const char* Function;
+    const char* File;
+    u32 Line;
+    u32 Color;
+};
+
 class ProfileScopeGuard {
 public:
-    ProfileScopeGuard(
-        const char* ZoneName,
-        const char* FunctionName,
-        const char* FileName,
-        u32 LineNumber,
-        u32 ColorRgb = 0
-    ) noexcept;
+    explicit ProfileScopeGuard(const ProfileSourceLocation* Location) noexcept;
     ~ProfileScopeGuard() noexcept;
 
     ProfileScopeGuard(const ProfileScopeGuard&) = delete;
@@ -53,22 +58,18 @@ private:
 #define PLANA_PROFILE_CONCAT(A, B) PLANA_PROFILE_CONCAT_INNER(A, B)
 
 #define PLANA_PROFILE_FRAME() ::plana::core::Profiler::MarkFrameEnd(nullptr)
-#define PLANA_PROFILE_SCOPE(ZoneNameLiteral) \
-    ::plana::core::ProfileScopeGuard PLANA_PROFILE_CONCAT(ProfileGuard, __LINE__)( \
-        (ZoneNameLiteral), \
-        __func__, \
-        __FILE__, \
-        static_cast<::plana::u32>(__LINE__), \
-        0u \
-    )
 #define PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, ColorHex) \
-    ::plana::core::ProfileScopeGuard PLANA_PROFILE_CONCAT(ProfileGuard, __LINE__)( \
+    static const ::plana::core::ProfileSourceLocation PLANA_PROFILE_CONCAT(ProfileLocation, __LINE__){ \
         (ZoneNameLiteral), \
         __func__, \
         __FILE__, \
         static_cast<::plana::u32>(__LINE__), \
-        (ColorHex) \
+        static_cast<::plana::u32>(ColorHex) \
+    }; \
+    ::plana::core::ProfileScopeGuard PLANA_PROFILE_CONCAT(ProfileGuard, __LINE__)( \
+        &PLANA_PROFILE_CONCAT(ProfileLocation, __LINE__) \
     )
+#define PLANA_PROFILE_SCOPE(ZoneNameLiteral) PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, 0u)
 #define PLANA_PROFILE_THREAD(ThreadNameLiteral) ::plana::core::Profiler::SetThreadName(ThreadNameLiteral)
 #define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpr) \
     ::plana::core::Profiler::PlotValue((PlotNameLiteral), static_cast<::plana::f64>(ValueExpr))

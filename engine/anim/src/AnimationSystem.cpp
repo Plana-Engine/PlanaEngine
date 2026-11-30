@@ -303,9 +303,11 @@ struct EntityAnimRuntimeState {
     RootMotionDelta PendingRootMotion{};
 
     // Cached clip-start (t = 0) Hips yaw for the active Root Motion clip, so the per-tick yaw lock and
-    // translation re-basing never re-sample the clip start pose.
-    const asset::AnimationAssetData* RootYawBaseClip = nullptr;
-    const RetargetRigPair* RootYawBaseRigPair = nullptr;
+    // translation re-basing never re-sample the clip start pose. Keyed by weak ownership (immune to a
+    // reloaded asset reusing a freed address) and invalidated whenever the Hips joint / T-pose is re-resolved.
+    std::weak_ptr<const asset::AnimationAssetData> RootYawBaseClip;
+    std::weak_ptr<const RetargetRigPair> RootYawBaseRigPair;
+    bool RootYawBaseValid = false;
     f32 RootYawBaseRad = 0.0f;
 
     CachedHumanoidJoints Joints{};
@@ -325,6 +327,12 @@ struct EntityAnimRuntimeState {
     std::vector<ActiveMorphWeightEntry> ActiveMorphWeights;
     std::vector<ActiveMorphWeightEntry> PrevMorphWeights;
     std::vector<AnimNotifyEvent> LocalNotifies;
+
+    // SpringBone secondary physics rig + Verlet state (rebuilt when avatar / skeleton / budget change).
+    SpringBoneRuntimeState SpringBones;
+    asset::HumanoidAvatarPtr SpringRigAvatar;
+    asset::SkeletonAssetPtr SpringRigSkeleton;
+    u32 SpringRigMaxJoints = 0;
 };
 
 namespace {
@@ -368,6 +376,12 @@ struct EvalWorkItem {
     bool UpperLayerLooping = true;
     f32 UpperSpineFeather = 0.45f;
     f32 UpperChestFeather = 0.85f;
+
+    // SpringBone secondary physics (nullptr SpringComp = not simulated this evaluation).
+    const SpringBoneComponent* SpringComp = nullptr;
+    const SpringBoneTuningParams* SpringTuning = nullptr;
+    f32 TickDeltaSeconds = 0.0f;
+    f64 SpringSimTimeSeconds = 0.0;
 };
 
 thread_local AnimWorkerScratch WorkerScratch;
@@ -480,6 +494,12 @@ core::Vec3 ExtractHipsBindModelPos(const asset::SkeletonAssetData& Skel, usize T
         ++GuardHops;
     }
     return Pos;
+}
+
+// True when both refer to the same shared object (or are both empty); never compares raw addresses.
+template <typename T>
+bool SameOwner(const std::weak_ptr<T>& Cached, const std::shared_ptr<T>& Current) noexcept {
+    return !Cached.owner_before(Current) && !Current.owner_before(Cached);
 }
 
 f32 WrapAnglePi(f32 AngleRad) noexcept {
@@ -880,12 +900,13 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                 // Clip-start (t = 0) Hips yaw: the character root has already turned by every yaw delta
                 // extracted since that point, so each sampled translation segment must be re-based from
                 // the clip's authoring frame into the current (already rotated) character frame.
-                if (State.RootYawBaseClip != RootMotionClipRef.Clip.get() ||
-                    State.RootYawBaseRigPair != RootMotionClipRef.RigPair.get()) {
+                if (!State.RootYawBaseValid || !SameOwner(State.RootYawBaseClip, RootMotionClipRef.Clip) ||
+                    !SameOwner(State.RootYawBaseRigPair, RootMotionClipRef.RigPair)) {
                     SampleResolvedClip(Skel, RootMotionClipRef, 0.0f, false, Scratch.PoseC, Scratch);
                     State.RootYawBaseRad = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Scratch.PoseC);
-                    State.RootYawBaseClip = RootMotionClipRef.Clip.get();
-                    State.RootYawBaseRigPair = RootMotionClipRef.RigPair.get();
+                    State.RootYawBaseClip = RootMotionClipRef.Clip;
+                    State.RootYawBaseRigPair = RootMotionClipRef.RigPair;
+                    State.RootYawBaseValid = true;
                 }
                 const f32 YBase = State.RootYawBaseRad;
                 const core::Vec3 UpAxis{0.0f, 1.0f, 0.0f};
@@ -1290,6 +1311,40 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
         }
     }
 
+    // SpringBone secondary physics: after animgraph / IK pose evaluation, before the palette is consumed.
+    if (Item.SpringComp != nullptr && Item.SpringTuning != nullptr) {
+        const bool RagdollActive =
+            HoldRagdollPose || (Item.Animator != nullptr && State.ActiveState == LocomotionAnimState::Ragdoll);
+        if (RagdollActive) {
+            ResetSpringBoneSimulation(State.SpringBones);
+        } else {
+            const SpringBoneComponent& Spring = *Item.SpringComp;
+            const auto SafeScale = [](f32 Val) noexcept {
+                return std::isfinite(Val) ? Val : 1.0f;
+            };
+            StepSpringBones(
+                Skel,
+                *Item.SpringTuning,
+                SpringBoneStepInput{
+                    .DeltaSeconds = DeltaSeconds,
+                    .TickSeconds = Item.TickDeltaSeconds,
+                    .SimTimeSeconds = Item.SpringSimTimeSeconds,
+                    .EntityWorldPos = Item.EntityWorldPos,
+                    .EntityWorldRot = Item.EntityWorldRot,
+                    .EntityUniformScale = Item.EntityWorldScale.y,
+                    .WindScale = SafeScale(Spring.WindScale),
+                    .StiffnessScale = std::max(0.0f, SafeScale(Spring.StiffnessScale)),
+                    .GravityScale = SafeScale(Spring.GravityScale),
+                    .DragScale = std::max(0.0f, SafeScale(Spring.DragScale)),
+                },
+                State.Pose.LocalPoses,
+                State.Pose.ModelSpaceMatrices,
+                State.Pose.SkinningMatrices,
+                State.SpringBones
+            );
+        }
+    }
+
     // Merge animated MorphWeights channels + ExpressionComponent preset weights.
     for (const ActiveMorphWeightEntry& ClipMorph : Scratch.ClipMorphScratch) {
         AccumulateMorphWeight(
@@ -1440,6 +1495,12 @@ struct AnimationSystem::ImplState {
     std::unordered_map<u64, EntityAnimRuntimeState> RuntimeStates;
     std::unordered_map<RetargetPairKey, RetargetRigPairPtr, RetargetPairKeyHasher> RigPairs;
     AnimGraphStore Graphs;
+    SpringBoneTuningStore SpringTuning;
+    // Tuning snapshot shared read-only by the worker jobs of the current Step().
+    SpringBoneTuningParams SpringTuningSnapshot{};
+    f64 SpringSimTimeSeconds = 0.0;
+    u32 LastSpringEntities = 0;
+    u32 LastSpringJoints = 0;
     std::vector<EvalWorkItem> WorkItems;
     std::vector<u64> RequiredPoseEntities;
     std::vector<AnimNotifyEvent> NotifyQueue;
@@ -1601,6 +1662,7 @@ void AnimationSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<ExpressionComponent>();
     TargetWorld.RegisterComponent<ModularCharacterComponent>();
     TargetWorld.RegisterComponent<SocketAttachmentComponent>();
+    TargetWorld.RegisterComponent<SpringBoneComponent>();
 }
 
 void AnimationSystem::BindWorldLifecycle(world::World& TargetWorld) {
@@ -1626,6 +1688,9 @@ void AnimationSystem::ResetState() {
         Impl->LastEvaluatedEntities = 0;
         Impl->LastThrottledEntities = 0;
         Impl->LastEvaluatedJoints = 0;
+        Impl->SpringSimTimeSeconds = 0.0;
+        Impl->LastSpringEntities = 0;
+        Impl->LastSpringJoints = 0;
     }
 }
 
@@ -1635,6 +1700,14 @@ AnimGraphStore& AnimationSystem::GetGraphStore() noexcept {
 
 const AnimGraphStore& AnimationSystem::GetGraphStore() const noexcept {
     return Impl->Graphs;
+}
+
+SpringBoneTuningStore& AnimationSystem::GetSpringBoneTuning() noexcept {
+    return Impl->SpringTuning;
+}
+
+const SpringBoneTuningStore& AnimationSystem::GetSpringBoneTuning() const noexcept {
+    return Impl->SpringTuning;
 }
 
 void AnimationSystem::SetViewerWorldPosition(const core::WorldPos64& ViewerPos) noexcept {
@@ -1688,6 +1761,14 @@ void AnimationSystem::Step(
     });
     std::ranges::sort(Impl->RequiredPoseEntities);
     u32 ThrottledCount = 0;
+
+    // SpringBone wind is a pure function of accumulated simulation time (no wall clock / RNG).
+    if (std::isfinite(DeltaSeconds) && DeltaSeconds > 0.0f) {
+        Impl->SpringSimTimeSeconds += static_cast<f64>(DeltaSeconds);
+    }
+    Impl->SpringTuningSnapshot = Impl->SpringTuning.GetParams();
+    u32 SpringEntityCount = 0;
+    u32 SpringJointCount = 0;
 
     TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity, SkeletalMeshComponent& SkelMesh) {
         EntityAnimRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
@@ -1753,10 +1834,38 @@ void AnimationSystem::Step(
         }
         if (!State.Joints.Resolved) {
             CacheHumanoidJointIndices(*SkeletonPtr, State.Avatar.get(), State.Joints);
+            // The cached clip-start yaw was measured against the previous Hips joint / T-pose.
+            State.RootYawBaseValid = false;
         }
 
         auto* AnimComp = TargetWorld.TryGet<AnimatorComponent>(Entity);
         auto* TransComp = TargetWorld.TryGet<world::TransformComponent>(Entity);
+
+        // SpringBone secondary physics is opt-in per entity (SpringBoneComponent) and needs cooked
+        // avatar spring data. Rig (re)builds allocate here on the main thread, never inside the jobs.
+        const auto* SpringComp = TargetWorld.TryGet<SpringBoneComponent>(Entity);
+        const bool SpringActive = SpringComp != nullptr && SpringComp->Enabled && Impl->SpringTuningSnapshot.Enabled &&
+            State.Avatar != nullptr && !State.Avatar->SpringBones.IsEmpty();
+        if (SpringActive) {
+            if (!State.SpringBones.RigBuilt || State.SpringRigAvatar != State.Avatar ||
+                State.SpringRigSkeleton != SkeletonPtr ||
+                State.SpringRigMaxJoints != Impl->SpringTuningSnapshot.MaxJointsPerEntity) {
+                BuildSpringBoneRig(
+                    *SkeletonPtr,
+                    State.Avatar->SpringBones,
+                    Impl->SpringTuningSnapshot.MaxJointsPerEntity,
+                    State.SpringBones
+                );
+                State.SpringRigAvatar = State.Avatar;
+                State.SpringRigSkeleton = SkeletonPtr;
+                State.SpringRigMaxJoints = Impl->SpringTuningSnapshot.MaxJointsPerEntity;
+            }
+            ++SpringEntityCount;
+            SpringJointCount += static_cast<u32>(State.SpringBones.SimJoints.size());
+        } else if (State.SpringBones.SimInitialized) {
+            // Disabled at runtime: forget the swing so re-enabling restarts from the animated pose.
+            ResetSpringBoneSimulation(State.SpringBones);
+        }
 
         // Distant crowd animation update throttling (never throttles RootMotion or Ragdoll!).
         f32 EffectiveDt = DeltaSeconds;
@@ -1812,6 +1921,12 @@ void AnimationSystem::Step(
         }
         Item.State = &State;
         Item.Skeleton = SkeletonPtr;
+        if (SpringActive && !State.SpringBones.SimJoints.empty()) {
+            Item.SpringComp = SpringComp;
+            Item.SpringTuning = &Impl->SpringTuningSnapshot;
+            Item.TickDeltaSeconds = DeltaSeconds;
+            Item.SpringSimTimeSeconds = Impl->SpringSimTimeSeconds;
+        }
 
         if (AnimComp != nullptr) {
             Item.GraphProfile = Impl->Graphs.FindProfile(AnimComp->AnimGraphProfile);
@@ -2081,6 +2196,8 @@ void AnimationSystem::Step(
     Impl->LastEvaluatedEntities = static_cast<u32>(Impl->WorkItems.size());
     Impl->LastThrottledEntities = ThrottledCount;
     Impl->LastEvaluatedJoints = TotalJoints;
+    Impl->LastSpringEntities = SpringEntityCount;
+    Impl->LastSpringJoints = SpringJointCount;
     Impl->LastStepDurationMs = StepTimer.ElapsedMillis();
     ++Impl->StepsExecuted;
 }
@@ -2273,6 +2390,14 @@ nlohmann::json AnimationSystem::Inspect() const {
         {"last_evaluated_joints", Impl ? Impl->LastEvaluatedJoints : 0u},
         {"pending_notifies", Impl ? Impl->NotifyQueue.size() : 0ULL},
         {"last_step_ms", Impl ? Impl->LastStepDurationMs : 0.0},
+        {"spring_bones",
+         {
+             {"enabled", Impl ? Impl->SpringTuning.GetParams().Enabled : false},
+             {"tuning_revision", Impl ? Impl->SpringTuning.GetRevision() : 0ULL},
+             {"last_simulated_entities", Impl ? Impl->LastSpringEntities : 0u},
+             {"last_simulated_joints", Impl ? Impl->LastSpringJoints : 0u},
+             {"sim_time_seconds", Impl ? Impl->SpringSimTimeSeconds : 0.0},
+         }},
     };
 }
 
@@ -2380,6 +2505,26 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
             });
         }
         Out["active_morphs"] = std::move(MorphArr);
+
+        const auto* SpringComp = TargetWorld.TryGet<SpringBoneComponent>(Entity);
+        const SpringBoneRuntimeState& SpringState = EffectiveState->SpringBones;
+        const bool AvatarHasSprings =
+            EffectiveState->Avatar != nullptr && !EffectiveState->Avatar->SpringBones.IsEmpty();
+        Out["spring_bones"] = {
+            {"has_component", SpringComp != nullptr},
+            {"enabled",
+             SpringComp != nullptr && SpringComp->Enabled && Impl->SpringTuning.GetParams().Enabled &&
+                 AvatarHasSprings},
+            {"avatar_spring_count", AvatarHasSprings ? EffectiveState->Avatar->SpringBones.Springs.size() : 0ULL},
+            {"avatar_joint_count", AvatarHasSprings ? EffectiveState->Avatar->SpringBones.TotalJointCount() : 0u},
+            {"chain_count", SpringState.ChainCount},
+            {"joint_count", SpringState.SimJoints.size()},
+            {"collider_count", SpringState.Colliders.size()},
+            {"simulating", SpringState.SimInitialized},
+            {"last_substeps", SpringState.LastSubsteps},
+            {"reset_count", SpringState.ResetCount},
+            {"tuning_revision", Impl->SpringTuning.GetRevision()},
+        };
     }
 
     if (AnimComp != nullptr) {

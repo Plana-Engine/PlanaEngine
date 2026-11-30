@@ -92,6 +92,16 @@ public:
         return SceneName;
     }
 
+    // Optional scene header metadata naming the IGameModule (IGameModule::GetName()) whose game rules
+    // the scene's interactions rely on. Empty = engine-only scene. The world only stores the string;
+    // the runtime compares it against the attached module and reports mismatches.
+    void SetRequiredGameModule(std::string_view ModuleName) {
+        RequiredGameModule = std::string(ModuleName);
+    }
+    [[nodiscard]] const std::string& GetRequiredGameModule() const noexcept {
+        return RequiredGameModule;
+    }
+
     // --- Entity Lifecycle ---
     [[nodiscard]] EntityId CreateEntity(std::string_view Name = {}, core::Uuid ExplicitUuid = {});
     bool DestroyEntity(EntityId Entity);
@@ -339,6 +349,7 @@ private:
     };
 
     std::string SceneName = "untitled";
+    std::string RequiredGameModule;
     u64 DeterministicSeed = 0x504C414E415F5732ULL;
     u64 NextUuidCounter = 0;
 

@@ -3,7 +3,7 @@
 #include <string_view>
 #include <vector>
 
-#include "plana/inspector/InspectorApp.h"
+#include "plana/devtools/DevToolsApp.h"
 
 int main(int Argc, char** Argv) {
     try {
@@ -14,12 +14,12 @@ int main(int Argc, char** Argv) {
                 Args.emplace_back(Argv[Index]);
             }
         }
-        return plana::inspector::RunStandaloneInspector(Args);
+        return plana::devtools::RunStandaloneDevTools(Args);
     } catch (const std::exception& Ex) {
-        std::fprintf(stderr, "[FATAL][Inspector] Unhandled exception: %s\n", Ex.what());
+        std::fprintf(stderr, "[FATAL][DevTools] Unhandled exception: %s\n", Ex.what());
         return 1;
     } catch (...) {
-        std::fputs("[FATAL][Inspector] Unhandled unknown exception\n", stderr);
+        std::fputs("[FATAL][DevTools] Unhandled unknown exception\n", stderr);
         return 1;
     }
 }

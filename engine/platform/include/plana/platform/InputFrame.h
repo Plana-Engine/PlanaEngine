@@ -211,7 +211,18 @@ enum class KeyCode : u8 {
     GamepadDpadLeft = 98,
     GamepadDpadRight = 99,
 
-    Count = 100,
+    Numpad0 = 100,
+    Numpad1 = 101,
+    Numpad2 = 102,
+    Numpad3 = 103,
+    Numpad4 = 104,
+    Numpad5 = 105,
+    Numpad6 = 106,
+    Numpad7 = 107,
+    Numpad8 = 108,
+    Numpad9 = 109,
+
+    Count = 110,
 };
 
 inline constexpr usize KeyBitWordCount = 2;
@@ -419,6 +430,26 @@ static_assert(static_cast<usize>(KeyCode::Count) <= KeyBitWordCount * 64u);
             return "GamepadDpadLeft";
         case KeyCode::GamepadDpadRight:
             return "GamepadDpadRight";
+        case KeyCode::Numpad0:
+            return "Numpad0";
+        case KeyCode::Numpad1:
+            return "Numpad1";
+        case KeyCode::Numpad2:
+            return "Numpad2";
+        case KeyCode::Numpad3:
+            return "Numpad3";
+        case KeyCode::Numpad4:
+            return "Numpad4";
+        case KeyCode::Numpad5:
+            return "Numpad5";
+        case KeyCode::Numpad6:
+            return "Numpad6";
+        case KeyCode::Numpad7:
+            return "Numpad7";
+        case KeyCode::Numpad8:
+            return "Numpad8";
+        case KeyCode::Numpad9:
+            return "Numpad9";
         case KeyCode::Count:
         default:
             return "Unknown";

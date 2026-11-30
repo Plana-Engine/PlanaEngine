@@ -68,6 +68,8 @@ struct BufferSlot {
 struct TextureSlot {
     VkImage Image = VK_NULL_HANDLE;
     VkImageView View = VK_NULL_HANDLE;
+    // Depth-only view used for sampling combined depth/stencil images (VK_NULL_HANDLE otherwise).
+    VkImageView DepthOnlySampleView = VK_NULL_HANDLE;
     std::vector<SubresourceImageView> SubViews;
     VmaAllocation Allocation = VK_NULL_HANDLE;
     TextureDesc Desc{};
@@ -75,6 +77,18 @@ struct TextureSlot {
     VkImageAspectFlags AspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     u32 Generation = 1;
     bool Alive = false;
+
+    [[nodiscard]] VkImageView GetSampledView() const noexcept {
+        return DepthOnlySampleView != VK_NULL_HANDLE ? DepthOnlySampleView : View;
+    }
+
+    [[nodiscard]] VkImageLayout GetSampledLayout() const noexcept {
+        if (HasStencilAspect(Desc.PixelFormat)) {
+            return VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+        }
+        return IsDepthFormat(Desc.PixelFormat) ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
+                                               : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    }
 
     [[nodiscard]] VkImageView GetOrCreateSubView(VkDevice LogicalDevice, u32 MipLevel, u32 ArrayLayer) {
         for (const SubresourceImageView& Entry : SubViews) {

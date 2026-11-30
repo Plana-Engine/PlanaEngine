@@ -510,7 +510,8 @@ bool VirtualFileSystem::GetFileSize(std::string_view LogicalOrPhysicalPath, u64&
 
 std::vector<std::string> VirtualFileSystem::ListFiles(
     std::string_view LogicalDir,
-    std::string_view SuffixFilter
+    std::string_view SuffixFilter,
+    bool Recursive
 ) const {
     std::vector<std::string> Results;
     if (LogicalDir.empty()) {
@@ -550,28 +551,45 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
         if (!std::filesystem::exists(DirPath, Ec) || !std::filesystem::is_directory(DirPath, Ec)) {
             continue;
         }
-        for (const auto& DirEntry : std::filesystem::directory_iterator(DirPath, Ec)) {
-            if (Ec) {
-                break;
-            }
+        const auto AddEntry = [&](const std::filesystem::directory_entry& DirEntry) {
             if (!DirEntry.is_regular_file(Ec)) {
-                continue;
+                return;
             }
             const std::string FileName = PathToUtf8(DirEntry.path().filename());
             if (!SuffixFilter.empty() && !FileName.ends_with(SuffixFilter)) {
-                continue;
+                return;
             }
+            const std::string RelPath = PathToUtf8(DirEntry.path().lexically_relative(DirPath));
             std::string LogicalPath;
             if (SubDir.empty()) {
-                LogicalPath = FileName;
+                LogicalPath = RelPath;
             } else {
-                LogicalPath.reserve(SubDir.size() + 1u + FileName.size());
+                LogicalPath.reserve(SubDir.size() + 1u + RelPath.size());
                 LogicalPath.append(SubDir);
                 LogicalPath.push_back('/');
-                LogicalPath.append(FileName);
+                LogicalPath.append(RelPath);
             }
             if (Seen.insert(LogicalPath).second) {
-                Results.push_back(LogicalPath);
+                Results.push_back(std::move(LogicalPath));
+            }
+        };
+        if (Recursive) {
+            for (const auto& DirEntry : std::filesystem::recursive_directory_iterator(
+                     DirPath,
+                     std::filesystem::directory_options::skip_permission_denied,
+                     Ec
+                 )) {
+                if (Ec) {
+                    break;
+                }
+                AddEntry(DirEntry);
+            }
+        } else {
+            for (const auto& DirEntry : std::filesystem::directory_iterator(DirPath, Ec)) {
+                if (Ec) {
+                    break;
+                }
+                AddEntry(DirEntry);
             }
         }
     }

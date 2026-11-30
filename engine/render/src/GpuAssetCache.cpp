@@ -181,6 +181,9 @@ struct CachedGpuMaterial {
     std::string OrmPath;
     std::string EmissivePath;
     std::string CustomPath;
+    std::string RampPath;
+    std::string FaceSdfPath;
+    std::string MatCapPath;
     bool FullyResolved = false;
 };
 
@@ -518,6 +521,9 @@ struct GpuAssetCache::ImplState {
         Entry.OrmPath = CpuMat->OrmTexturePath;
         Entry.EmissivePath = CpuMat->EmissiveTexturePath;
         Entry.CustomPath = CpuMat->CustomTexturePath;
+        Entry.RampPath = CpuMat->RampTexturePath;
+        Entry.FaceSdfPath = CpuMat->FaceSdfTexturePath;
+        Entry.MatCapPath = CpuMat->MatCapTexturePath;
 
         const u32 AlbedoIdx = ResolveTextureBindless(Assets, Entry.AlbedoPath, DefaultWhiteBindless, WaitIfLoading);
         const u32 NormalIdx =
@@ -526,6 +532,15 @@ struct GpuAssetCache::ImplState {
         const u32 EmissiveFallback = Entry.EmissivePath.empty() ? DefaultWhiteBindless : DefaultBlackBindless;
         const u32 EmissiveIdx = ResolveTextureBindless(Assets, Entry.EmissivePath, EmissiveFallback, WaitIfLoading);
         const u32 CustomIdx = ResolveTextureBindless(Assets, Entry.CustomPath, DefaultWhiteBindless, WaitIfLoading);
+        // Optional Toon LUT textures stay InvalidBindlessIndex until resident (shader falls back).
+        const auto ResolveOptional = [&](const std::string& Path) {
+            return Path.empty()
+                ? rhi::Device::InvalidBindlessIndex
+                : ResolveTextureBindless(Assets, Path, rhi::Device::InvalidBindlessIndex, WaitIfLoading);
+        };
+        const u32 RampIdx = ResolveOptional(Entry.RampPath);
+        const u32 FaceSdfIdx = ResolveOptional(Entry.FaceSdfPath);
+        const u32 MatCapIdx = ResolveOptional(Entry.MatCapPath);
 
         GpuMaterialData Updated{};
         Updated.BaseColorFactor = core::Vec4{
@@ -555,7 +570,18 @@ struct GpuAssetCache::ImplState {
         Updated.MaterialFlags = (CpuMat->Desc.AlphaMode == asset::MaterialAlphaMode::Mask ? 1u : 0u) |
             (CpuMat->Desc.DoubleSided != 0 ? 2u : 0u) |
             (CpuMat->Desc.AlphaMode == asset::MaterialAlphaMode::Blend ? 4u : 0u);
-        Updated.CustomParam0 = CpuMat->Desc.CustomParams[0];
+        Updated.PartRole = static_cast<u32>(CpuMat->Desc.PartRole);
+        const auto ToVec4 = [](const std::array<f32, 4>& Src) {
+            return core::Vec4{Src[0], Src[1], Src[2], Src[3]};
+        };
+        Updated.CustomParams = ToVec4(CpuMat->Desc.CustomParams);
+        Updated.ToonParams = ToVec4(CpuMat->Desc.ToonParams);
+        Updated.ShadeColorFactor = ToVec4(CpuMat->Desc.ShadeColorFactor);
+        Updated.OutlineColor = ToVec4(CpuMat->Desc.OutlineColor);
+        Updated.RampBindlessIndex = RampIdx;
+        Updated.FaceSdfBindlessIndex = FaceSdfIdx;
+        Updated.MatCapBindlessIndex = MatCapIdx;
+        Updated.ToonFlags = CpuMat->Desc.ToonFlags;
 
         GpuMaterialData& Dst = MaterialCpuTable[Entry.MaterialSlotIndex];
         if (Dst != Updated) {
@@ -911,6 +937,7 @@ GpuSubmeshDrawSlice GpuAssetCache::GetProceduralSlice(RenderMeshKind Kind, bool 
 }
 
 u32 GpuAssetCache::ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading) {
+    PLANA_PROFILE_SCOPE("GpuAssetCache::ResolveMaterial");
     if (!IsInitialized()) {
         return 0u;
     }
@@ -929,6 +956,13 @@ bool GpuAssetCache::IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept {
         return false;
     }
     return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & 4u) != 0u;
+}
+
+const GpuMaterialData* GpuAssetCache::FindMaterialData(u32 MaterialIndex) const noexcept {
+    if (!IsInitialized() || MaterialIndex >= Impl->MaterialCpuTable.size()) {
+        return nullptr;
+    }
+    return &Impl->MaterialCpuTable[MaterialIndex];
 }
 
 std::span<const std::string> GpuAssetCache::FindMeshMorphTargetNames(std::string_view MeshLogicalPath) const noexcept {
@@ -1359,6 +1393,7 @@ void GpuAssetCache::SyncMaterialBuffer() {
     if (!IsInitialized() || !Impl->MaterialsDirty || Impl->MaterialCpuTable.empty()) {
         return;
     }
+    PLANA_PROFILE_SCOPE("GpuAssetCache::SyncMaterialBuffer");
     (void)Impl->Device->UploadBufferData(
         Impl->MaterialBuffer,
         Impl->MaterialCpuTable.data(),
