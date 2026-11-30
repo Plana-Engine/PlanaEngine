@@ -89,8 +89,7 @@ enum class InputButton : u8 {
     }
 }
 
-[[nodiscard]] constexpr bool TryParseInputButton(std::string_view Name,
-                                                 InputButton& OutButton) noexcept {
+[[nodiscard]] constexpr bool TryParseInputButton(std::string_view Name, InputButton& OutButton) noexcept {
     for (u8 Index = 0; Index < static_cast<u8>(InputButton::Count); ++Index) {
         const auto Candidate = static_cast<InputButton>(Index);
         if (Name == InputButtonToString(Candidate)) {

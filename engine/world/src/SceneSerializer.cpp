@@ -14,8 +14,7 @@ namespace plana::world {
 
 namespace {
 
-bool ValidateSceneHeader(const nlohmann::json& RootJson, std::string& OutSceneName,
-                         std::string& OutError) {
+bool ValidateSceneHeader(const nlohmann::json& RootJson, std::string& OutSceneName, std::string& OutError) {
     if (!RootJson.is_object()) {
         OutError = "scene root must be a JSON object";
         return false;
@@ -30,8 +29,11 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, std::string& OutSceneNa
         Version = RootJson["schema_version"].get<int>();
     }
     if (Version != SceneSerializer::CurrentSchemaVersion) {
-        OutError = std::format("unsupported scene schema_version {} (expected {})", Version,
-                               SceneSerializer::CurrentSchemaVersion);
+        OutError = std::format(
+            "unsupported scene schema_version {} (expected {})",
+            Version,
+            SceneSerializer::CurrentSchemaVersion
+        );
         return false;
     }
 
@@ -39,8 +41,8 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, std::string& OutSceneNa
         OutError = "'scene_name' must be a string";
         return false;
     }
-    OutSceneName = RootJson.contains("scene_name") ? RootJson["scene_name"].get<std::string>()
-                                                   : std::string("untitled");
+    OutSceneName =
+        RootJson.contains("scene_name") ? RootJson["scene_name"].get<std::string>() : std::string("untitled");
 
     if (!RootJson.contains("entities") || !RootJson["entities"].is_array()) {
         OutError = "scene must contain an 'entities' array";
@@ -49,9 +51,14 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, std::string& OutSceneNa
     return true;
 }
 
-bool ParseEntityEntry(const nlohmann::json& EntryJson, core::Uuid& OutUuid, std::string& OutName,
-                      std::string& OutTag, const nlohmann::json*& OutComponents,
-                      std::string& OutError) {
+bool ParseEntityEntry(
+    const nlohmann::json& EntryJson,
+    core::Uuid& OutUuid,
+    std::string& OutName,
+    std::string& OutTag,
+    const nlohmann::json*& OutComponents,
+    std::string& OutError
+) {
     if (!EntryJson.is_object()) {
         OutError = "entity entry must be a JSON object";
         return false;
@@ -60,8 +67,7 @@ bool ParseEntityEntry(const nlohmann::json& EntryJson, core::Uuid& OutUuid, std:
     OutUuid = core::Uuid{};
     if (EntryJson.contains("uuid")) {
         if (!EntryJson["uuid"].is_string() ||
-            !core::Uuid::TryParse(EntryJson["uuid"].get_ref<const std::string&>(), OutUuid) ||
-            !OutUuid.IsValid()) {
+            !core::Uuid::TryParse(EntryJson["uuid"].get_ref<const std::string&>(), OutUuid) || !OutUuid.IsValid()) {
             OutError = "entity 'uuid' is invalid";
             return false;
         }
@@ -103,10 +109,12 @@ nlohmann::json SceneSerializer::SaveToJson(const World& SourceWorld) {
     std::vector<SortedEntityRecord> Sorted;
     Sorted.reserve(Alive.size());
     for (const EntityId Entity : Alive) {
-        Sorted.push_back(SortedEntityRecord{
-            .UuidText = SourceWorld.GetUuid(Entity).ToString(),
-            .Id = Entity,
-        });
+        Sorted.push_back(
+            SortedEntityRecord{
+                .UuidText = SourceWorld.GetUuid(Entity).ToString(),
+                .Id = Entity,
+            }
+        );
     }
 
     std::ranges::sort(Sorted, [](const SortedEntityRecord& Lhs, const SortedEntityRecord& Rhs) {
@@ -132,8 +140,7 @@ nlohmann::json SceneSerializer::SaveToJson(const World& SourceWorld) {
     };
 }
 
-bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& RootJson,
-                                   std::string& OutError) {
+bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& RootJson, std::string& OutError) {
     std::string NewSceneName;
     if (!ValidateSceneHeader(RootJson, NewSceneName, OutError)) {
         return false;
@@ -192,8 +199,12 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
     return true;
 }
 
-bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json& RootJson,
-                                        std::string& OutError, const nlohmann::json* PreviousJson) {
+bool SceneSerializer::HotReloadFromJson(
+    World& TargetWorld,
+    const nlohmann::json& RootJson,
+    std::string& OutError,
+    const nlohmann::json* PreviousJson
+) {
     std::string NewSceneName;
     if (!ValidateSceneHeader(RootJson, NewSceneName, OutError)) {
         return false;
@@ -208,8 +219,8 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
     }
 
     std::unordered_map<core::Uuid, const nlohmann::json*, core::UuidHasher> PrevEntitiesByUuid;
-    if (PreviousJson != nullptr && PreviousJson->is_object() &&
-        PreviousJson->contains("entities") && (*PreviousJson)["entities"].is_array()) {
+    if (PreviousJson != nullptr && PreviousJson->is_object() && PreviousJson->contains("entities") &&
+        (*PreviousJson)["entities"].is_array()) {
         for (const nlohmann::json& PrevEnt : (*PreviousJson)["entities"]) {
             if (PrevEnt.is_object() && PrevEnt.contains("uuid") && PrevEnt["uuid"].is_string()) {
                 core::Uuid PrevUuid{};
@@ -248,16 +259,15 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
         }
         SeenUuids.insert(Id);
 
-        const std::string PrevName = (PrevEntry != nullptr && PrevEntry->contains("name") &&
-                                      (*PrevEntry)["name"].is_string())
-                                         ? (*PrevEntry)["name"].get<std::string>()
-                                         : std::string{};
+        const std::string PrevName =
+            (PrevEntry != nullptr && PrevEntry->contains("name") && (*PrevEntry)["name"].is_string())
+            ? (*PrevEntry)["name"].get<std::string>()
+            : std::string{};
         const std::string PrevTag =
             (PrevEntry != nullptr && PrevEntry->contains("tag") && (*PrevEntry)["tag"].is_string())
-                ? (*PrevEntry)["tag"].get<std::string>()
-                : std::string{};
-        const bool NameOrTagChanged =
-            NewlySpawned || PrevEntry == nullptr || PrevName != Name || PrevTag != Tag;
+            ? (*PrevEntry)["tag"].get<std::string>()
+            : std::string{};
+        const bool NameOrTagChanged = NewlySpawned || PrevEntry == nullptr || PrevName != Name || PrevTag != Tag;
 
         if (NameOrTagChanged) {
             if (!Name.empty() || !Tag.empty()) {
@@ -281,8 +291,7 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
             const nlohmann::json& PrevComps = (*PrevEntry)["components"];
             nlohmann::json DeltaComps = nlohmann::json::object();
             for (const auto& [CompName, CompVal] : Comps->items()) {
-                if (!PrevComps.contains(CompName) || !PrevComps[CompName].is_object() ||
-                    !CompVal.is_object()) {
+                if (!PrevComps.contains(CompName) || !PrevComps[CompName].is_object() || !CompVal.is_object()) {
                     DeltaComps[CompName] = CompVal;
                     continue;
                 }
@@ -293,8 +302,7 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
                         ChangedFields[FieldKey] = FieldVal;
                     }
                 }
-                if (const IComponentPool* Pool = TargetWorld.FindPoolByName(CompName);
-                    Pool != nullptr) {
+                if (const IComponentPool* Pool = TargetWorld.FindPoolByName(CompName); Pool != nullptr) {
                     nlohmann::json DefaultJson;
                     for (const auto& [OldKey, OldVal] : OldCompVal.items()) {
                         (void)OldVal;
@@ -312,8 +320,7 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
                     DeltaComps[CompName] = std::move(ChangedFields);
                 }
             }
-            if (!DeltaComps.empty() &&
-                !TargetWorld.ApplyEntityComponentsJson(Entity, DeltaComps, OutError)) {
+            if (!DeltaComps.empty() && !TargetWorld.ApplyEntityComponentsJson(Entity, DeltaComps, OutError)) {
                 return false;
             }
         }
@@ -340,8 +347,7 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
         if (SeenUuids.contains(ExistingUuid)) {
             continue;
         }
-        const bool WasFromSceneFile =
-            (PreviousJson == nullptr) || PrevEntitiesByUuid.contains(ExistingUuid);
+        const bool WasFromSceneFile = (PreviousJson == nullptr) || PrevEntitiesByUuid.contains(ExistingUuid);
         if (WasFromSceneFile) {
             (void)TargetWorld.DestroyEntity(Entity);
         }
@@ -351,8 +357,12 @@ bool SceneSerializer::HotReloadFromJson(World& TargetWorld, const nlohmann::json
     return true;
 }
 
-bool SceneSerializer::SaveSceneFile(const World& SourceWorld, platform::VirtualFileSystem& Vfs,
-                                    std::string_view LogicalOrPhysicalPath, std::string& OutError) {
+bool SceneSerializer::SaveSceneFile(
+    const World& SourceWorld,
+    platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalOrPhysicalPath,
+    std::string& OutError
+) {
     const nlohmann::json Json = SaveToJson(SourceWorld);
     const std::string Formatted = Json.dump(2) + "\n";
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Formatted)) {
@@ -362,8 +372,12 @@ bool SceneSerializer::SaveSceneFile(const World& SourceWorld, platform::VirtualF
     return true;
 }
 
-bool SceneSerializer::LoadSceneFile(World& TargetWorld, const platform::VirtualFileSystem& Vfs,
-                                    std::string_view LogicalOrPhysicalPath, std::string& OutError) {
+bool SceneSerializer::LoadSceneFile(
+    World& TargetWorld,
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalOrPhysicalPath,
+    std::string& OutError
+) {
     std::string RawText;
     if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
         OutError = std::format("scene file not found: '{}'", LogicalOrPhysicalPath);
@@ -378,9 +392,12 @@ bool SceneSerializer::LoadSceneFile(World& TargetWorld, const platform::VirtualF
     return LoadFromJson(TargetWorld, Parsed, OutError);
 }
 
-bool SceneSerializer::HotReloadSceneFile(World& TargetWorld, const platform::VirtualFileSystem& Vfs,
-                                         std::string_view LogicalOrPhysicalPath,
-                                         std::string& OutError) {
+bool SceneSerializer::HotReloadSceneFile(
+    World& TargetWorld,
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalOrPhysicalPath,
+    std::string& OutError
+) {
     std::string RawText;
     if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
         OutError = std::format("scene file not found: '{}'", LogicalOrPhysicalPath);

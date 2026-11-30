@@ -30,8 +30,10 @@ std::filesystem::path GetContentDir() {
 
 }  // namespace
 
-TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, PostFX, and Golden Diff",
-          "[render][pbr][golden][m3]") {
+TEST_CASE(
+    "M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, PostFX, and Golden Diff",
+    "[render][pbr][golden][m3]"
+) {
     plana::runtime::RuntimeConfig Cfg{};
     Cfg.InstanceName = "plana-m3-pbr-test";
     Cfg.Mode = plana::runtime::RuntimeMode::Headless;
@@ -77,8 +79,7 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, PostFX, and G
     plana::render::GoldenDiffThresholds Thresholds{};
     Thresholds.MaxRmse = 0.02;
     Thresholds.MinSsim = 0.985;
-    const plana::render::ImageDiffResult Diff =
-        plana::render::CompareGoldenImage(Captured, Expected, Thresholds);
+    const plana::render::ImageDiffResult Diff = plana::render::CompareGoldenImage(Captured, Expected, Thresholds);
     INFO("M3 PBR Golden RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
     REQUIRE(Diff.Passed);
 
@@ -88,9 +89,8 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, PostFX, and G
         double Sum = 0.0;
         const std::size_t PixelCount = static_cast<std::size_t>(Img.Width) * Img.Height;
         for (std::size_t Idx = 0; Idx < PixelCount; ++Idx) {
-            Sum += static_cast<double>(Img.Pixels[Idx * 4u + 0u]) +
-                   static_cast<double>(Img.Pixels[Idx * 4u + 1u]) +
-                   static_cast<double>(Img.Pixels[Idx * 4u + 2u]);
+            Sum += static_cast<double>(Img.Pixels[Idx * 4u + 0u]) + static_cast<double>(Img.Pixels[Idx * 4u + 1u]) +
+                static_cast<double>(Img.Pixels[Idx * 4u + 2u]);
             if (Img.Pixels[Idx * 4u + 3u] != 255u) {
                 OutAllOpaque = false;
             }
@@ -107,7 +107,8 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, PostFX, and G
             {"manual_exposure_ev", 0.0f},
             {"render_debug_view", "Lit"},
         },
-        PatchErr));
+        PatchErr
+    ));
     plana::render::ImageRgba8 ImgNone{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImgNone, true));
     bool OpaqueNone = false;
@@ -138,7 +139,8 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, PostFX, and G
             {"tone_mapper", "Agx"},
             {"render_debug_view", "WorldNormal"},
         },
-        PatchErr));
+        PatchErr
+    ));
     REQUIRE(Engine.StepFrames(2) == 2);
 
     REQUIRE(Engine.GetTuning().PatchFromJson(
@@ -148,7 +150,8 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, PostFX, and G
             {"auto_exposure_enabled", true},
             {"render_debug_view", "Lit"},
         },
-        PatchErr));
+        PatchErr
+    ));
     REQUIRE(Engine.StepFrames(2) == 2);
 
     const plana::rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();

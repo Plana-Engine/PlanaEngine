@@ -7,34 +7,67 @@ namespace plana::world {
 const core::TypeDescriptor& NameComponent::DescribeType() {
     static const core::TypeDescriptor Desc =
         core::TypeBuilder<NameComponent>("Name", "Human/agent-readable entity name and tag")
-            .Field("name", "Name", &NameComponent::Name,
-                   core::FieldFlags::Default | core::FieldFlags::Replicated,
-                   "Entity display or lookup name")
-            .Field("tag", "Tag", &NameComponent::Tag,
-                   core::FieldFlags::Default | core::FieldFlags::Replicated,
-                   "Optional grouping/category tag")
+            .Field(
+                "name",
+                "Name",
+                &NameComponent::Name,
+                core::FieldFlags::Default | core::FieldFlags::Replicated,
+                "Entity display or lookup name"
+            )
+            .Field(
+                "tag",
+                "Tag",
+                &NameComponent::Tag,
+                core::FieldFlags::Default | core::FieldFlags::Replicated,
+                "Optional grouping/category tag"
+            )
             .Build();
     return Desc;
 }
 
 const core::TypeDescriptor& TransformComponent::DescribeType() {
-    constexpr core::FieldFlags ReplicatedDefault =
-        core::FieldFlags::Default | core::FieldFlags::Replicated;
+    constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
     static const core::TypeDescriptor Desc =
         core::TypeBuilder<TransformComponent>(
-            "Transform", "64-bit open-world position (WorldPos64), orientation, and scale")
-            .Field("position", "Position", &TransformComponent::Position, ReplicatedDefault,
-                   "WorldPos64 [x, y, z] coordinates in meters (float64)")
-            .Field("rotation", "Rotation", &TransformComponent::Rotation, ReplicatedDefault,
-                   "Unit quaternion [w, x, y, z]")
-            .Field("scale", "Scale", &TransformComponent::Scale, ReplicatedDefault,
-                   "Non-uniform scale [x, y, z]")
-            .Field("parent_uuid", "ParentUuid", &TransformComponent::ParentUuid, ReplicatedDefault,
-                   "Optional parent entity UUID for hierarchical transform sync")
-            .Field("local_offset", "LocalOffset", &TransformComponent::LocalOffset,
-                   ReplicatedDefault, "Local offset relative to parent when parent_uuid is valid")
-            .Field("local_rotation", "LocalRotation", &TransformComponent::LocalRotation,
-                   ReplicatedDefault, "Local rotation relative to parent when parent_uuid is valid")
+            "Transform",
+            "64-bit open-world position (WorldPos64), orientation, and scale"
+        )
+            .Field(
+                "position",
+                "Position",
+                &TransformComponent::Position,
+                ReplicatedDefault,
+                "WorldPos64 [x, y, z] coordinates in meters (float64)"
+            )
+            .Field(
+                "rotation",
+                "Rotation",
+                &TransformComponent::Rotation,
+                ReplicatedDefault,
+                "Unit quaternion [w, x, y, z]"
+            )
+            .Field("scale", "Scale", &TransformComponent::Scale, ReplicatedDefault, "Non-uniform scale [x, y, z]")
+            .Field(
+                "parent_uuid",
+                "ParentUuid",
+                &TransformComponent::ParentUuid,
+                ReplicatedDefault,
+                "Optional parent entity UUID for hierarchical transform sync"
+            )
+            .Field(
+                "local_offset",
+                "LocalOffset",
+                &TransformComponent::LocalOffset,
+                ReplicatedDefault,
+                "Local offset relative to parent when parent_uuid is valid"
+            )
+            .Field(
+                "local_rotation",
+                "LocalRotation",
+                &TransformComponent::LocalRotation,
+                ReplicatedDefault,
+                "Local rotation relative to parent when parent_uuid is valid"
+            )
             .Build();
     return Desc;
 }
@@ -46,25 +79,54 @@ const core::TypeDescriptor& ProceduralMeshComponent::DescribeType() {
         {.Name = "Plane", .Value = static_cast<i64>(PrimitiveShape::Plane)},
     }};
 
-    static const core::TypeDescriptor Desc =
-        core::TypeBuilder<ProceduralMeshComponent>(
-            "ProceduralMesh", "Procedural primitive mesh renderer (Box, Sphere, Plane)")
-            .EnumField("shape", "Shape", &ProceduralMeshComponent::Shape, ShapeOptions,
-                       core::FieldFlags::Default | core::FieldFlags::Replicated,
-                       "Primitive geometry kind")
-            .Field("tint_color", "TintColor", &ProceduralMeshComponent::TintColor,
-                   core::FieldFlags::Default, "Linear RGBA albedo tint [r, g, b, a]")
-            .Field("uv_scale", "UvScale", &ProceduralMeshComponent::UvScale,
-                   core::FieldFlags::Default, "Texture UV tiling factor [u, v]")
-            .Field("use_checker_texture", "UseCheckerTexture",
-                   &ProceduralMeshComponent::UseCheckerTexture, core::FieldFlags::Default,
-                   "Sample bindless checkerboard pattern")
-            .Field("wireframe_debug", "WireframeDebug", &ProceduralMeshComponent::WireframeDebug,
-                   core::FieldFlags::Default, "Emit bounding wireframe lines into DebugDrawBuffer")
-            .Field("visible", "Visible", &ProceduralMeshComponent::Visible,
-                   core::FieldFlags::Default | core::FieldFlags::Replicated,
-                   "Whether this mesh is extracted into RenderScene")
-            .Build();
+    static const core::TypeDescriptor Desc = core::TypeBuilder<ProceduralMeshComponent>(
+                                                 "ProceduralMesh",
+                                                 "Procedural primitive mesh renderer (Box, Sphere, Plane)"
+    )
+                                                 .EnumField(
+                                                     "shape",
+                                                     "Shape",
+                                                     &ProceduralMeshComponent::Shape,
+                                                     ShapeOptions,
+                                                     core::FieldFlags::Default | core::FieldFlags::Replicated,
+                                                     "Primitive geometry kind"
+                                                 )
+                                                 .Field(
+                                                     "tint_color",
+                                                     "TintColor",
+                                                     &ProceduralMeshComponent::TintColor,
+                                                     core::FieldFlags::Default,
+                                                     "Linear RGBA albedo tint [r, g, b, a]"
+                                                 )
+                                                 .Field(
+                                                     "uv_scale",
+                                                     "UvScale",
+                                                     &ProceduralMeshComponent::UvScale,
+                                                     core::FieldFlags::Default,
+                                                     "Texture UV tiling factor [u, v]"
+                                                 )
+                                                 .Field(
+                                                     "use_checker_texture",
+                                                     "UseCheckerTexture",
+                                                     &ProceduralMeshComponent::UseCheckerTexture,
+                                                     core::FieldFlags::Default,
+                                                     "Sample bindless checkerboard pattern"
+                                                 )
+                                                 .Field(
+                                                     "wireframe_debug",
+                                                     "WireframeDebug",
+                                                     &ProceduralMeshComponent::WireframeDebug,
+                                                     core::FieldFlags::Default,
+                                                     "Emit bounding wireframe lines into DebugDrawBuffer"
+                                                 )
+                                                 .Field(
+                                                     "visible",
+                                                     "Visible",
+                                                     &ProceduralMeshComponent::Visible,
+                                                     core::FieldFlags::Default | core::FieldFlags::Replicated,
+                                                     "Whether this mesh is extracted into RenderScene"
+                                                 )
+                                                 .Build();
     return Desc;
 }
 
@@ -77,102 +139,210 @@ const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
     }};
 
     static const core::TypeDescriptor Desc =
-        core::TypeBuilder<StaticMeshComponent>("StaticMesh",
-                                               "Cooked static mesh or glTF model prefab renderer")
-            .Field("mesh_asset_path", "MeshAssetPath", &StaticMeshComponent::MeshAssetPath,
-                   core::FieldFlags::Default | core::FieldFlags::Replicated,
-                   "Logical cooked mesh/model key or .passet path")
-            .Field("material_override_path", "MaterialOverridePath",
-                   &StaticMeshComponent::MaterialOverridePath, core::FieldFlags::Default,
-                   "Optional cooked material key or .passet override")
-            .Field("tint_color", "TintColor", &StaticMeshComponent::TintColor,
-                   core::FieldFlags::Default, "Linear RGBA albedo tint [r, g, b, a]")
-            .Field("uv_scale", "UvScale", &StaticMeshComponent::UvScale, core::FieldFlags::Default,
-                   "Texture UV tiling factor [u, v]")
+        core::TypeBuilder<StaticMeshComponent>("StaticMesh", "Cooked static mesh or glTF model prefab renderer")
+            .Field(
+                "mesh_asset_path",
+                "MeshAssetPath",
+                &StaticMeshComponent::MeshAssetPath,
+                core::FieldFlags::Default | core::FieldFlags::Replicated,
+                "Logical cooked mesh/model key or .passet path"
+            )
+            .Field(
+                "material_override_path",
+                "MaterialOverridePath",
+                &StaticMeshComponent::MaterialOverridePath,
+                core::FieldFlags::Default,
+                "Optional cooked material key or .passet override"
+            )
+            .Field(
+                "tint_color",
+                "TintColor",
+                &StaticMeshComponent::TintColor,
+                core::FieldFlags::Default,
+                "Linear RGBA albedo tint [r, g, b, a]"
+            )
+            .Field(
+                "uv_scale",
+                "UvScale",
+                &StaticMeshComponent::UvScale,
+                core::FieldFlags::Default,
+                "Texture UV tiling factor [u, v]"
+            )
             .EnumField(
-                "shading_override", "ShadingOverride", &StaticMeshComponent::ShadingOverride,
-                ShadingOptions, core::FieldFlags::Default,
-                "Debug/preview shading override; keep FromMaterial for unified scene materials")
-            .Field("cast_shadows", "CastShadows", &StaticMeshComponent::CastShadows,
-                   core::FieldFlags::Default, "Include mesh in Cascaded Shadow Map depth passes")
-            .Field("visible", "Visible", &StaticMeshComponent::Visible,
-                   core::FieldFlags::Default | core::FieldFlags::Replicated,
-                   "Whether this mesh is extracted into RenderScene")
+                "shading_override",
+                "ShadingOverride",
+                &StaticMeshComponent::ShadingOverride,
+                ShadingOptions,
+                core::FieldFlags::Default,
+                "Debug/preview shading override; keep FromMaterial for unified scene materials"
+            )
+            .Field(
+                "cast_shadows",
+                "CastShadows",
+                &StaticMeshComponent::CastShadows,
+                core::FieldFlags::Default,
+                "Include mesh in Cascaded Shadow Map depth passes"
+            )
+            .Field(
+                "visible",
+                "Visible",
+                &StaticMeshComponent::Visible,
+                core::FieldFlags::Default | core::FieldFlags::Replicated,
+                "Whether this mesh is extracted into RenderScene"
+            )
             .Build();
     return Desc;
 }
 
 const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
-    static const core::TypeDescriptor Desc =
-        core::TypeBuilder<EnvironmentComponent>(
-            "Environment", "Split-Sum IBL sky environment and Cascaded Shadow Map settings")
-            .Field("sky_zenith_color", "SkyZenithColor", &EnvironmentComponent::SkyZenithColor,
-                   core::FieldFlags::Default, "Linear HDR sky zenith color [r, g, b]")
-            .Field("sky_horizon_color", "SkyHorizonColor", &EnvironmentComponent::SkyHorizonColor,
-                   core::FieldFlags::Default, "Linear HDR sky horizon color [r, g, b]")
-            .Field("ground_color", "GroundColor", &EnvironmentComponent::GroundColor,
-                   core::FieldFlags::Default, "Lower hemisphere bounce albedo [r, g, b]")
-            .Field("ibl_intensity", "IblIntensity", &EnvironmentComponent::IblIntensity,
-                   core::FieldFlags::Default, "Split-Sum IBL ambient lighting multiplier")
-            .Field("shadow_max_distance", "ShadowMaxDistance",
-                   &EnvironmentComponent::ShadowMaxDistance, core::FieldFlags::Default,
-                   "Maximum view distance covered by CSM cascades in meters")
-            .Field("shadow_normal_bias", "ShadowNormalBias",
-                   &EnvironmentComponent::ShadowNormalBias, core::FieldFlags::Default,
-                   "World-space surface normal shadow bias in meters")
-            .Field("shadow_cascade_count", "ShadowCascadeCount",
-                   &EnvironmentComponent::ShadowCascadeCount, core::FieldFlags::Default,
-                   "Active CSM cascade count (1..4)")
-            .Field("shadow_map_resolution", "ShadowMapResolution",
-                   &EnvironmentComponent::ShadowMapResolution, core::FieldFlags::Default,
-                   "Per-cascade shadow map resolution in pixels")
-            .Build();
+    static const core::TypeDescriptor Desc = core::TypeBuilder<EnvironmentComponent>(
+                                                 "Environment",
+                                                 "Split-Sum IBL sky environment and Cascaded Shadow Map settings"
+    )
+                                                 .Field(
+                                                     "sky_zenith_color",
+                                                     "SkyZenithColor",
+                                                     &EnvironmentComponent::SkyZenithColor,
+                                                     core::FieldFlags::Default,
+                                                     "Linear HDR sky zenith color [r, g, b]"
+                                                 )
+                                                 .Field(
+                                                     "sky_horizon_color",
+                                                     "SkyHorizonColor",
+                                                     &EnvironmentComponent::SkyHorizonColor,
+                                                     core::FieldFlags::Default,
+                                                     "Linear HDR sky horizon color [r, g, b]"
+                                                 )
+                                                 .Field(
+                                                     "ground_color",
+                                                     "GroundColor",
+                                                     &EnvironmentComponent::GroundColor,
+                                                     core::FieldFlags::Default,
+                                                     "Lower hemisphere bounce albedo [r, g, b]"
+                                                 )
+                                                 .Field(
+                                                     "ibl_intensity",
+                                                     "IblIntensity",
+                                                     &EnvironmentComponent::IblIntensity,
+                                                     core::FieldFlags::Default,
+                                                     "Split-Sum IBL ambient lighting multiplier"
+                                                 )
+                                                 .Field(
+                                                     "shadow_max_distance",
+                                                     "ShadowMaxDistance",
+                                                     &EnvironmentComponent::ShadowMaxDistance,
+                                                     core::FieldFlags::Default,
+                                                     "Maximum view distance covered by CSM cascades in meters"
+                                                 )
+                                                 .Field(
+                                                     "shadow_normal_bias",
+                                                     "ShadowNormalBias",
+                                                     &EnvironmentComponent::ShadowNormalBias,
+                                                     core::FieldFlags::Default,
+                                                     "World-space surface normal shadow bias in meters"
+                                                 )
+                                                 .Field(
+                                                     "shadow_cascade_count",
+                                                     "ShadowCascadeCount",
+                                                     &EnvironmentComponent::ShadowCascadeCount,
+                                                     core::FieldFlags::Default,
+                                                     "Active CSM cascade count (1..4)"
+                                                 )
+                                                 .Field(
+                                                     "shadow_map_resolution",
+                                                     "ShadowMapResolution",
+                                                     &EnvironmentComponent::ShadowMapResolution,
+                                                     core::FieldFlags::Default,
+                                                     "Per-cascade shadow map resolution in pixels"
+                                                 )
+                                                 .Build();
     return Desc;
 }
 
 const core::TypeDescriptor& CameraComponent::DescribeType() {
     static const core::TypeDescriptor Desc =
         core::TypeBuilder<CameraComponent>("Camera", "Perspective camera lens parameters")
-            .Field("fov_y_degrees", "FovYDegrees", &CameraComponent::FovYDegrees,
-                   core::FieldFlags::Default, "Vertical field of view in degrees")
-            .Field("near_plane", "NearPlane", &CameraComponent::NearPlane,
-                   core::FieldFlags::Default, "Near clip distance in meters")
-            .Field("far_plane", "FarPlane", &CameraComponent::FarPlane, core::FieldFlags::Default,
-                   "Far clip distance in meters")
-            .Field("primary", "Primary", &CameraComponent::Primary, core::FieldFlags::Default,
-                   "Marks the active viewpoint camera for RenderSync")
+            .Field(
+                "fov_y_degrees",
+                "FovYDegrees",
+                &CameraComponent::FovYDegrees,
+                core::FieldFlags::Default,
+                "Vertical field of view in degrees"
+            )
+            .Field(
+                "near_plane",
+                "NearPlane",
+                &CameraComponent::NearPlane,
+                core::FieldFlags::Default,
+                "Near clip distance in meters"
+            )
+            .Field(
+                "far_plane",
+                "FarPlane",
+                &CameraComponent::FarPlane,
+                core::FieldFlags::Default,
+                "Far clip distance in meters"
+            )
+            .Field(
+                "primary",
+                "Primary",
+                &CameraComponent::Primary,
+                core::FieldFlags::Default,
+                "Marks the active viewpoint camera for RenderSync"
+            )
             .Build();
     return Desc;
 }
 
 const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
     static const core::TypeDescriptor Desc =
-        core::TypeBuilder<DirectionalLightComponent>("DirectionalLight",
-                                                     "Scene directional sun light")
-            .Field("sun_direction", "SunDirection", &DirectionalLightComponent::SunDirection,
-                   core::FieldFlags::Default, "Normalized vector pointing toward the sun")
-            .Field("color", "Color", &DirectionalLightComponent::Color, core::FieldFlags::Default,
-                   "RGB light color")
-            .Field("intensity", "Intensity", &DirectionalLightComponent::Intensity,
-                   core::FieldFlags::Default, "Light intensity multiplier")
+        core::TypeBuilder<DirectionalLightComponent>("DirectionalLight", "Scene directional sun light")
+            .Field(
+                "sun_direction",
+                "SunDirection",
+                &DirectionalLightComponent::SunDirection,
+                core::FieldFlags::Default,
+                "Normalized vector pointing toward the sun"
+            )
+            .Field("color", "Color", &DirectionalLightComponent::Color, core::FieldFlags::Default, "RGB light color")
+            .Field(
+                "intensity",
+                "Intensity",
+                &DirectionalLightComponent::Intensity,
+                core::FieldFlags::Default,
+                "Light intensity multiplier"
+            )
             .Build();
     return Desc;
 }
 
 const core::TypeDescriptor& KinematicMotionComponent::DescribeType() {
-    static const core::TypeDescriptor Desc =
-        core::TypeBuilder<KinematicMotionComponent>(
-            "KinematicMotion", "Deterministic fixed-timestep linear and angular motion")
-            .Field("linear_velocity", "LinearVelocity", &KinematicMotionComponent::LinearVelocity,
-                   core::FieldFlags::Default | core::FieldFlags::Replicated,
-                   "World-space linear velocity [vx, vy, vz] in m/s")
-            .Field("angular_velocity_rad", "AngularVelocityRad",
-                   &KinematicMotionComponent::AngularVelocityRad,
-                   core::FieldFlags::Default | core::FieldFlags::Replicated,
-                   "Angular velocity [wx, wy, wz] in rad/s")
-            .Field("enabled", "Enabled", &KinematicMotionComponent::Enabled,
-                   core::FieldFlags::Default, "Enable motion integration during fixed ticks")
-            .Build();
+    static const core::TypeDescriptor Desc = core::TypeBuilder<KinematicMotionComponent>(
+                                                 "KinematicMotion",
+                                                 "Deterministic fixed-timestep linear and angular motion"
+    )
+                                                 .Field(
+                                                     "linear_velocity",
+                                                     "LinearVelocity",
+                                                     &KinematicMotionComponent::LinearVelocity,
+                                                     core::FieldFlags::Default | core::FieldFlags::Replicated,
+                                                     "World-space linear velocity [vx, vy, vz] in m/s"
+                                                 )
+                                                 .Field(
+                                                     "angular_velocity_rad",
+                                                     "AngularVelocityRad",
+                                                     &KinematicMotionComponent::AngularVelocityRad,
+                                                     core::FieldFlags::Default | core::FieldFlags::Replicated,
+                                                     "Angular velocity [wx, wy, wz] in rad/s"
+                                                 )
+                                                 .Field(
+                                                     "enabled",
+                                                     "Enabled",
+                                                     &KinematicMotionComponent::Enabled,
+                                                     core::FieldFlags::Default,
+                                                     "Enable motion integration during fixed ticks"
+                                                 )
+                                                 .Build();
     return Desc;
 }
 

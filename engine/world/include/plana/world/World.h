@@ -30,17 +30,20 @@ using LifecycleHookId = u64;
 class WorldLifecycleSubscription {
 public:
     WorldLifecycleSubscription() = default;
-    WorldLifecycleSubscription(std::weak_ptr<World*> InWorldToken,
-                               LifecycleHookId InHookId) noexcept
-        : WorldToken(std::move(InWorldToken)), HookId(InHookId) {}
+    WorldLifecycleSubscription(std::weak_ptr<World*> InWorldToken, LifecycleHookId InHookId) noexcept
+        : WorldToken(std::move(InWorldToken))
+        , HookId(InHookId) {}
 
-    ~WorldLifecycleSubscription() noexcept { Reset(); }
+    ~WorldLifecycleSubscription() noexcept {
+        Reset();
+    }
 
     WorldLifecycleSubscription(const WorldLifecycleSubscription&) = delete;
     WorldLifecycleSubscription& operator=(const WorldLifecycleSubscription&) = delete;
 
     WorldLifecycleSubscription(WorldLifecycleSubscription&& Other) noexcept
-        : WorldToken(std::move(Other.WorldToken)), HookId(Other.HookId) {
+        : WorldToken(std::move(Other.WorldToken))
+        , HookId(Other.HookId) {
         Other.HookId = 0;
     }
 
@@ -55,7 +58,9 @@ public:
     }
 
     void Reset() noexcept;
-    [[nodiscard]] bool IsActive() const noexcept { return HookId != 0 && !WorldToken.expired(); }
+    [[nodiscard]] bool IsActive() const noexcept {
+        return HookId != 0 && !WorldToken.expired();
+    }
 
 private:
     std::weak_ptr<World*> WorldToken;
@@ -76,10 +81,16 @@ public:
     World& operator=(const World&) = delete;
 
     void SetDeterministicSeed(u64 InSeed) noexcept;
-    [[nodiscard]] u64 GetDeterministicSeed() const noexcept { return DeterministicSeed; }
+    [[nodiscard]] u64 GetDeterministicSeed() const noexcept {
+        return DeterministicSeed;
+    }
 
-    void SetSceneName(std::string_view Name) { SceneName = std::string(Name); }
-    [[nodiscard]] const std::string& GetSceneName() const noexcept { return SceneName; }
+    void SetSceneName(std::string_view Name) {
+        SceneName = std::string(Name);
+    }
+    [[nodiscard]] const std::string& GetSceneName() const noexcept {
+        return SceneName;
+    }
 
     // --- Entity Lifecycle ---
     [[nodiscard]] EntityId CreateEntity(std::string_view Name = {}, core::Uuid ExplicitUuid = {});
@@ -87,7 +98,9 @@ public:
     void Clear();
 
     [[nodiscard]] bool IsAlive(EntityId Entity) const noexcept;
-    [[nodiscard]] usize GetAliveEntityCount() const noexcept { return AliveCount; }
+    [[nodiscard]] usize GetAliveEntityCount() const noexcept {
+        return AliveCount;
+    }
 
     [[nodiscard]] core::Uuid GetUuid(EntityId Entity) const noexcept;
     [[nodiscard]] EntityId FindEntityByUuid(const core::Uuid& Id) const noexcept;
@@ -111,7 +124,8 @@ public:
     // --- Typed Component Access ---
     template <typename ComponentType>
     ComponentPool<ComponentType>& RegisterComponent(
-        const core::TypeDescriptor& Descriptor = ComponentType::DescribeType()) {
+        const core::TypeDescriptor& Descriptor = ComponentType::DescribeType()
+    ) {
         const std::type_index Key(typeid(ComponentType));
         if (const auto Found = PoolsByType.find(Key); Found != PoolsByType.end()) {
             return *static_cast<ComponentPool<ComponentType>*>(Pools[Found->second].get());
@@ -184,8 +198,12 @@ public:
         }
         const auto RestPools = std::make_tuple(FindPool<RestTypes>()...);
         bool AnyMissing = false;
-        std::apply([&](auto*... Ptr) { ((AnyMissing = AnyMissing || (Ptr == nullptr)), ...); },
-                   RestPools);
+        std::apply(
+            [&](auto*... Ptr) {
+                ((AnyMissing = AnyMissing || (Ptr == nullptr)), ...);
+            },
+            RestPools
+        );
         if (AnyMissing) {
             return;
         }
@@ -195,8 +213,12 @@ public:
         Candidates.reserve(Entities.size());
         for (const EntityId Entity : Entities) {
             bool HasAll = true;
-            std::apply([&](auto*... Ptr) { ((HasAll = HasAll && Ptr->Contains(Entity)), ...); },
-                       RestPools);
+            std::apply(
+                [&](auto*... Ptr) {
+                    ((HasAll = HasAll && Ptr->Contains(Entity)), ...);
+                },
+                RestPools
+            );
             if (HasAll) {
                 Candidates.push_back(Entity);
             }
@@ -217,34 +239,44 @@ public:
                         Func(Entity, *FirstPtr, *Ptr->TryGet(Entity)...);
                     }
                 },
-                RestPools);
+                RestPools
+            );
         }
     }
 
     // --- Reflection / Dynamic Agent & Serialization Interface ---
     [[nodiscard]] IComponentPool* FindPoolByName(std::string_view ComponentName) noexcept;
-    [[nodiscard]] const IComponentPool* FindPoolByName(
-        std::string_view ComponentName) const noexcept;
+    [[nodiscard]] const IComponentPool* FindPoolByName(std::string_view ComponentName) const noexcept;
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRegisteredComponents() const;
     void CloneRegisteredComponentsTo(World& Target) const;
 
     [[nodiscard]] nlohmann::json SerializeEntity(EntityId Entity) const;
-    [[nodiscard]] bool ValidateEntityComponentsJson(EntityId Entity,
-                                                    const nlohmann::json& ComponentsJson,
-                                                    std::string& OutError) const;
-    [[nodiscard]] bool ApplyEntityComponentsJson(EntityId Entity,
-                                                 const nlohmann::json& ComponentsJson,
-                                                 std::string& OutError);
-    [[nodiscard]] bool RemoveEntityComponentsByName(EntityId Entity,
-                                                    const std::vector<std::string>& ComponentNames,
-                                                    std::string& OutError);
+    [[nodiscard]] bool ValidateEntityComponentsJson(
+        EntityId Entity,
+        const nlohmann::json& ComponentsJson,
+        std::string& OutError
+    ) const;
+    [[nodiscard]] bool ApplyEntityComponentsJson(
+        EntityId Entity,
+        const nlohmann::json& ComponentsJson,
+        std::string& OutError
+    );
+    [[nodiscard]] bool RemoveEntityComponentsByName(
+        EntityId Entity,
+        const std::vector<std::string>& ComponentNames,
+        std::string& OutError
+    );
 
     // --- Deterministic Simulation Stages ---
     void StepSimulation(f64 FixedDeltaSeconds, f64 SpeedScale = 1.0);
     void SyncTransforms();
 
-    [[nodiscard]] DebugDrawBuffer& GetDebugDraw() noexcept { return DebugDraws; }
-    [[nodiscard]] const DebugDrawBuffer& GetDebugDraw() const noexcept { return DebugDraws; }
+    [[nodiscard]] DebugDrawBuffer& GetDebugDraw() noexcept {
+        return DebugDraws;
+    }
+    [[nodiscard]] const DebugDrawBuffer& GetDebugDraw() const noexcept {
+        return DebugDraws;
+    }
 
     [[nodiscard]] nlohmann::json Inspect() const;
 

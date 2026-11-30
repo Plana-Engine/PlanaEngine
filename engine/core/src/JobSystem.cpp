@@ -63,7 +63,9 @@ void JobSystem::Initialize(u32 RequestedWorkers) {
 
     Workers.reserve(Count);
     for (u32 Index = 0; Index < Count; ++Index) {
-        Workers.emplace_back([this, Index]() { WorkerLoop(Index); });
+        Workers.emplace_back([this, Index]() {
+            WorkerLoop(Index);
+        });
     }
 }
 
@@ -93,8 +95,10 @@ void JobSystem::Shutdown() {
 }
 
 JobHandle JobSystem::Dispatch(std::function<void()> Job) {
-    PLANA_VERIFY(AcceptingJobs.load(std::memory_order_acquire),
-                 "JobSystem::Dispatch called before Initialize() or during Shutdown()");
+    PLANA_VERIFY(
+        AcceptingJobs.load(std::memory_order_acquire),
+        "JobSystem::Dispatch called before Initialize() or during Shutdown()"
+    );
     const u32 Count = WorkerCount.load(std::memory_order_acquire);
     if (!Job || Count == 0 || !AcceptingJobs.load(std::memory_order_acquire)) {
         return JobHandle{};
@@ -107,15 +111,17 @@ JobHandle JobSystem::Dispatch(std::function<void()> Job) {
     TotalDispatched.fetch_add(1, std::memory_order_relaxed);
 
     const u32 TargetQueue = (WorkerTls.Owner == this && WorkerTls.Index < Count)
-                                ? WorkerTls.Index
-                                : (NextSubmitQueue.fetch_add(1, std::memory_order_relaxed) % Count);
+        ? WorkerTls.Index
+        : (NextSubmitQueue.fetch_add(1, std::memory_order_relaxed) % Count);
 
     {
         std::scoped_lock QueueLock(Queues[TargetQueue]->Mutex);
-        Queues[TargetQueue]->Deque.push_back(JobItem{
-            .Task = std::move(Job),
-            .Counter = Counter,
-        });
+        Queues[TargetQueue]->Deque.push_back(
+            JobItem{
+                .Task = std::move(Job),
+                .Counter = Counter,
+            }
+        );
         QueuedJobs.fetch_add(1, std::memory_order_release);
     }
 
@@ -129,8 +135,10 @@ JobHandle JobSystem::Dispatch(std::function<void()> Job) {
 }
 
 JobHandle JobSystem::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex)> JobFn) {
-    PLANA_VERIFY(AcceptingJobs.load(std::memory_order_acquire),
-                 "JobSystem::DispatchBatch called before Initialize() or during Shutdown()");
+    PLANA_VERIFY(
+        AcceptingJobs.load(std::memory_order_acquire),
+        "JobSystem::DispatchBatch called before Initialize() or during Shutdown()"
+    );
     const u32 Count = WorkerCount.load(std::memory_order_acquire);
     if (JobCount == 0 || !JobFn || Count == 0 || !AcceptingJobs.load(std::memory_order_acquire)) {
         return JobHandle{};
@@ -145,27 +153,35 @@ JobHandle JobSystem::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex
     TotalDispatched.fetch_add(JobCount, std::memory_order_relaxed);
 
     const bool FromWorker = (WorkerTls.Owner == this && WorkerTls.Index < Count);
-    const u32 BaseQueue = FromWorker
-                              ? WorkerTls.Index
-                              : NextSubmitQueue.fetch_add(JobCount, std::memory_order_relaxed);
+    const u32 BaseQueue = FromWorker ? WorkerTls.Index : NextSubmitQueue.fetch_add(JobCount, std::memory_order_relaxed);
 
     if (FromWorker) {
         std::scoped_lock QueueLock(Queues[BaseQueue]->Mutex);
         for (u32 Index = 0; Index < JobCount; ++Index) {
-            Queues[BaseQueue]->Deque.push_back(JobItem{
-                .Task = [SharedFn, Index]() { (*SharedFn)(Index); },
-                .Counter = Counter,
-            });
+            Queues[BaseQueue]->Deque.push_back(
+                JobItem{
+                    .Task =
+                        [SharedFn, Index]() {
+                            (*SharedFn)(Index);
+                        },
+                    .Counter = Counter,
+                }
+            );
         }
         QueuedJobs.fetch_add(JobCount, std::memory_order_release);
     } else {
         for (u32 Index = 0; Index < JobCount; ++Index) {
             const u32 QueueIndex = (BaseQueue + Index) % Count;
             std::scoped_lock QueueLock(Queues[QueueIndex]->Mutex);
-            Queues[QueueIndex]->Deque.push_back(JobItem{
-                .Task = [SharedFn, Index]() { (*SharedFn)(Index); },
-                .Counter = Counter,
-            });
+            Queues[QueueIndex]->Deque.push_back(
+                JobItem{
+                    .Task =
+                        [SharedFn, Index]() {
+                            (*SharedFn)(Index);
+                        },
+                    .Counter = Counter,
+                }
+            );
             QueuedJobs.fetch_add(1, std::memory_order_release);
         }
     }
@@ -183,8 +199,7 @@ JobHandle JobSystem::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex
     return JobHandle{std::move(Counter)};
 }
 
-JobHandle JobSystem::ParallelForRange(u32 ItemCount, u32 GrainSize,
-                                      std::function<void(u32 Begin, u32 End)> RangeFn) {
+JobHandle JobSystem::ParallelForRange(u32 ItemCount, u32 GrainSize, std::function<void(u32 Begin, u32 End)> RangeFn) {
     if (ItemCount == 0 || !RangeFn) {
         return JobHandle{};
     }
@@ -211,15 +226,14 @@ void JobSystem::Wait(const JobHandle& Handle) {
         if (TryExecuteOneJob(CallerIndex)) {
             continue;
         }
-        if (Stopping.load(std::memory_order_acquire) &&
-            QueuedJobs.load(std::memory_order_acquire) == 0) {
+        if (Stopping.load(std::memory_order_acquire) && QueuedJobs.load(std::memory_order_acquire) == 0) {
             break;
         }
 
         std::unique_lock Lock(WakeMutex);
         CompletionCv.wait(Lock, [this, &Handle]() {
             return Handle.IsComplete() || QueuedJobs.load(std::memory_order_acquire) > 0 ||
-                   Stopping.load(std::memory_order_acquire);
+                Stopping.load(std::memory_order_acquire);
         });
     }
 }
@@ -237,16 +251,14 @@ void JobSystem::WaitIdle() {
         if (TryExecuteOneJob(CallerIndex)) {
             continue;
         }
-        if (Stopping.load(std::memory_order_acquire) &&
-            QueuedJobs.load(std::memory_order_acquire) == 0) {
+        if (Stopping.load(std::memory_order_acquire) && QueuedJobs.load(std::memory_order_acquire) == 0) {
             break;
         }
 
         std::unique_lock Lock(WakeMutex);
         CompletionCv.wait(Lock, [this, TargetInFlight]() {
             return InFlightJobs.load(std::memory_order_acquire) <= TargetInFlight ||
-                   QueuedJobs.load(std::memory_order_acquire) > 0 ||
-                   Stopping.load(std::memory_order_acquire);
+                QueuedJobs.load(std::memory_order_acquire) > 0 || Stopping.load(std::memory_order_acquire);
         });
     }
 }
@@ -277,12 +289,10 @@ void JobSystem::WorkerLoop(u32 WorkerIndex) {
 
         std::unique_lock Lock(WakeMutex);
         WorkerWakeCv.wait(Lock, [this]() {
-            return Stopping.load(std::memory_order_acquire) ||
-                   QueuedJobs.load(std::memory_order_acquire) > 0;
+            return Stopping.load(std::memory_order_acquire) || QueuedJobs.load(std::memory_order_acquire) > 0;
         });
 
-        if (Stopping.load(std::memory_order_acquire) &&
-            QueuedJobs.load(std::memory_order_acquire) == 0) {
+        if (Stopping.load(std::memory_order_acquire) && QueuedJobs.load(std::memory_order_acquire) == 0) {
             break;
         }
     }
@@ -352,8 +362,7 @@ void JobSystem::ExecuteJob(JobItem& Job) {
 
         ~ScopeFinalizer() {
             Self->TotalCompleted.fetch_add(1, std::memory_order_relaxed);
-            const u32 PrevCounter =
-                Counter ? Counter->Remaining.fetch_sub(1, std::memory_order_acq_rel) : 0u;
+            const u32 PrevCounter = Counter ? Counter->Remaining.fetch_sub(1, std::memory_order_acq_rel) : 0u;
             const u64 PrevInFlight = Self->InFlightJobs.fetch_sub(1, std::memory_order_acq_rel);
 
             if (PrevCounter == 1 || PrevInFlight <= 2) {

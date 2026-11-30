@@ -54,7 +54,8 @@ struct FileWatcher::ImplState {
     u64 TotalEventsEmitted = 0;
 };
 
-FileWatcher::FileWatcher() : Impl(std::make_unique<ImplState>()) {}
+FileWatcher::FileWatcher()
+    : Impl(std::make_unique<ImplState>()) {}
 
 FileWatcher::~FileWatcher() = default;
 
@@ -88,14 +89,16 @@ bool FileWatcher::WatchFile(std::string_view LogicalPath, std::string_view Physi
         }
     }
 
-    Impl->Slots.push_back(WatchedSlot{
-        .LogicalPath = std::string(LogicalPath),
-        .PhysicalPath = Target,
-        .LastWriteTime = WriteTime,
-        .LastFileSize = SizeBytes,
-        .LastContentHash = Hash,
-        .Revision = 0,
-    });
+    Impl->Slots.push_back(
+        WatchedSlot{
+            .LogicalPath = std::string(LogicalPath),
+            .PhysicalPath = Target,
+            .LastWriteTime = WriteTime,
+            .LastFileSize = SizeBytes,
+            .LastContentHash = Hash,
+            .Revision = 0,
+        }
+    );
     return true;
 }
 
@@ -138,8 +141,7 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
             continue;
         }
 
-        const bool MetadataChanged =
-            (CurrentWriteTime != Slot.LastWriteTime) || (CurrentSize != Slot.LastFileSize);
+        const bool MetadataChanged = (CurrentWriteTime != Slot.LastWriteTime) || (CurrentSize != Slot.LastFileSize);
         if (!MetadataChanged && !ForceContentRead) {
             continue;
         }
@@ -161,13 +163,15 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
         ++Slot.Revision;
         ++Impl->TotalEventsEmitted;
 
-        Events.push_back(WatchedFileEvent{
-            .LogicalPath = Slot.LogicalPath,
-            .PhysicalPath = PathToUtf8(Slot.PhysicalPath),
-            .Content = std::move(Content),
-            .ContentHash = NewHash,
-            .Revision = Slot.Revision,
-        });
+        Events.push_back(
+            WatchedFileEvent{
+                .LogicalPath = Slot.LogicalPath,
+                .PhysicalPath = PathToUtf8(Slot.PhysicalPath),
+                .Content = std::move(Content),
+                .ContentHash = NewHash,
+                .Revision = Slot.Revision,
+            }
+        );
     }
 
     return Events;

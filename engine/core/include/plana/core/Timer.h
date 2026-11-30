@@ -31,18 +31,25 @@ struct FixedStepResult {
 
 class FixedTimestepStepper {
 public:
-    explicit FixedTimestepStepper(f64 InStepSeconds = 1.0 / 60.0,
-                                  u32 InMaxTicksPerFrame = 8) noexcept;
+    explicit FixedTimestepStepper(f64 InStepSeconds = 1.0 / 60.0, u32 InMaxTicksPerFrame = 8) noexcept;
 
     void Reset() noexcept;
     void SetStepSeconds(f64 InStepSeconds) noexcept;
 
     FixedStepResult Advance(f64 FrameDeltaSeconds) noexcept;
 
-    [[nodiscard]] f64 GetStepSeconds() const noexcept { return StepSeconds; }
-    [[nodiscard]] f64 GetAccumulatorSeconds() const noexcept { return AccumulatorSeconds; }
-    [[nodiscard]] u64 GetTotalTicks() const noexcept { return TotalTicks; }
-    [[nodiscard]] u32 GetMaxTicksPerFrame() const noexcept { return MaxTicksPerFrame; }
+    [[nodiscard]] f64 GetStepSeconds() const noexcept {
+        return StepSeconds;
+    }
+    [[nodiscard]] f64 GetAccumulatorSeconds() const noexcept {
+        return AccumulatorSeconds;
+    }
+    [[nodiscard]] u64 GetTotalTicks() const noexcept {
+        return TotalTicks;
+    }
+    [[nodiscard]] u32 GetMaxTicksPerFrame() const noexcept {
+        return MaxTicksPerFrame;
+    }
 
 private:
     f64 StepSeconds = 1.0 / 60.0;

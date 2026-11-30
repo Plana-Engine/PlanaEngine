@@ -89,22 +89,33 @@ struct GltfCookSummary {
 
 // Runs meshoptimizer vertex deduplication, cache/overdraw/fetch optimization, optional LOD1..LOD3
 // simplification, bounding sphere/AABB calculation, and serializes a Mesh .passet container.
-[[nodiscard]] MeshCookResult CookMeshData(const RawMeshCookInput& Input,
-                                          const core::Uuid& SourceHash, bool GenerateLods = true);
+[[nodiscard]] MeshCookResult CookMeshData(
+    const RawMeshCookInput& Input,
+    const core::Uuid& SourceHash,
+    bool GenerateLods = true
+);
 
-[[nodiscard]] MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material,
-                                                  const core::Uuid& SourceHash);
+[[nodiscard]] MaterialCookResult CookMaterialData(
+    const asset::MaterialAssetData& Material,
+    const core::Uuid& SourceHash
+);
 
-[[nodiscard]] SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton,
-                                                  const core::Uuid& SourceHash);
+[[nodiscard]] SkeletonCookResult CookSkeletonData(
+    const asset::SkeletonAssetData& Skeleton,
+    const core::Uuid& SourceHash
+);
 
-[[nodiscard]] AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation,
-                                                    const core::Uuid& SourceHash);
+[[nodiscard]] AnimationCookResult CookAnimationData(
+    const asset::AnimationAssetData& Animation,
+    const core::Uuid& SourceHash
+);
 
 // Cooks a glTF 2.0 (.gltf or .glb) file into Content-Addressed .passet containers inside
 // OutputCookedDir and merges/writes deterministic asset_manifest.json.
-[[nodiscard]] GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
-                                           std::string_view OutputCookedPhysicalDir,
-                                           const GltfCookOptions& Options = {});
+[[nodiscard]] GltfCookSummary CookGltfFile(
+    std::string_view InputGltfPhysicalPath,
+    std::string_view OutputCookedPhysicalDir,
+    const GltfCookOptions& Options = {}
+);
 
 }  // namespace plana::cooker

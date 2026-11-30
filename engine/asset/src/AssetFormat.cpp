@@ -113,9 +113,13 @@ u32 GetCookedBytesPerPixel(CookedPixelFormat Fmt) noexcept {
     }
 }
 
-bool SerializeAssetContainer(AssetKind Kind, const core::Uuid& SourceHash,
-                             std::span<const AssetChunkWriteInput> Chunks,
-                             std::vector<u8>& OutContainerBytes, core::Uuid* OutContentHash) {
+bool SerializeAssetContainer(
+    AssetKind Kind,
+    const core::Uuid& SourceHash,
+    std::span<const AssetChunkWriteInput> Chunks,
+    std::vector<u8>& OutContainerBytes,
+    core::Uuid* OutContentHash
+) {
     OutContainerBytes.clear();
     if (Kind == AssetKind::Unknown || Chunks.size() > 4096u) {
         return false;
@@ -130,14 +134,16 @@ bool SerializeAssetContainer(AssetKind Kind, const core::Uuid& SourceHash,
 
     for (const AssetChunkWriteInput& Input : Chunks) {
         RunningOffset = AlignUp16(RunningOffset);
-        Directory.push_back(AssetChunkEntry{
-            .ChunkId = Input.ChunkId,
-            .Flags = Input.Flags,
-            .OffsetBytes = RunningOffset,
-            .SizeBytes = static_cast<u64>(Input.Payload.size()),
-            .Param0 = Input.Param0,
-            .Param1 = Input.Param1,
-        });
+        Directory.push_back(
+            AssetChunkEntry{
+                .ChunkId = Input.ChunkId,
+                .Flags = Input.Flags,
+                .OffsetBytes = RunningOffset,
+                .SizeBytes = static_cast<u64>(Input.Payload.size()),
+                .Param0 = Input.Param0,
+                .Param1 = Input.Param1,
+            }
+        );
         RunningOffset += static_cast<u64>(Input.Payload.size());
     }
 
@@ -154,15 +160,17 @@ bool SerializeAssetContainer(AssetKind Kind, const core::Uuid& SourceHash,
     Header.TotalFileBytes = TotalBytes;
 
     if (!Directory.empty()) {
-        std::memcpy(OutContainerBytes.data() + sizeof(AssetContainerHeader), Directory.data(),
-                    Directory.size() * sizeof(AssetChunkEntry));
+        std::memcpy(
+            OutContainerBytes.data() + sizeof(AssetContainerHeader),
+            Directory.data(),
+            Directory.size() * sizeof(AssetChunkEntry)
+        );
     }
 
     for (usize Index = 0; Index < Chunks.size(); ++Index) {
         const std::span<const u8> Payload = Chunks[Index].Payload;
         if (!Payload.empty()) {
-            std::memcpy(OutContainerBytes.data() + Directory[Index].OffsetBytes, Payload.data(),
-                        Payload.size());
+            std::memcpy(OutContainerBytes.data() + Directory[Index].OffsetBytes, Payload.data(), Payload.size());
         }
     }
 
@@ -185,8 +193,11 @@ bool SerializeAssetContainer(AssetKind Kind, const core::Uuid& SourceHash,
     return true;
 }
 
-bool ParseAssetContainerDirectory(std::span<const u8> PrefixBytes, AssetContainerHeader& OutHeader,
-                                  std::vector<AssetChunkEntry>& OutChunks) {
+bool ParseAssetContainerDirectory(
+    std::span<const u8> PrefixBytes,
+    AssetContainerHeader& OutHeader,
+    std::vector<AssetChunkEntry>& OutChunks
+) {
     OutHeader = AssetContainerHeader{};
     OutChunks.clear();
 
@@ -204,16 +215,19 @@ bool ParseAssetContainerDirectory(std::span<const u8> PrefixBytes, AssetContaine
         return false;
     }
 
-    const usize RequiredBytes = sizeof(AssetContainerHeader) +
-                                static_cast<usize>(OutHeader.ChunkCount) * sizeof(AssetChunkEntry);
+    const usize RequiredBytes =
+        sizeof(AssetContainerHeader) + static_cast<usize>(OutHeader.ChunkCount) * sizeof(AssetChunkEntry);
     if (PrefixBytes.size() < RequiredBytes || OutHeader.TotalFileBytes < RequiredBytes) {
         return false;
     }
 
     OutChunks.resize(OutHeader.ChunkCount);
     if (OutHeader.ChunkCount > 0) {
-        std::memcpy(OutChunks.data(), PrefixBytes.data() + sizeof(AssetContainerHeader),
-                    static_cast<usize>(OutHeader.ChunkCount) * sizeof(AssetChunkEntry));
+        std::memcpy(
+            OutChunks.data(),
+            PrefixBytes.data() + sizeof(AssetContainerHeader),
+            static_cast<usize>(OutHeader.ChunkCount) * sizeof(AssetChunkEntry)
+        );
     }
 
     for (const AssetChunkEntry& Entry : OutChunks) {
@@ -227,11 +241,13 @@ bool ParseAssetContainerDirectory(std::span<const u8> PrefixBytes, AssetContaine
     return true;
 }
 
-const AssetChunkEntry* FindChunkEntry(std::span<const AssetChunkEntry> Chunks, u32 ChunkId,
-                                      u32 OptionalParam0) noexcept {
+const AssetChunkEntry* FindChunkEntry(
+    std::span<const AssetChunkEntry> Chunks,
+    u32 ChunkId,
+    u32 OptionalParam0
+) noexcept {
     for (const AssetChunkEntry& Entry : Chunks) {
-        if (Entry.ChunkId == ChunkId &&
-            (OptionalParam0 == 0xFFFFFFFFu || Entry.Param0 == OptionalParam0)) {
+        if (Entry.ChunkId == ChunkId && (OptionalParam0 == 0xFFFFFFFFu || Entry.Param0 == OptionalParam0)) {
             return &Entry;
         }
     }

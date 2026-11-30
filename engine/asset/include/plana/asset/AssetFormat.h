@@ -9,8 +9,10 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 
-static_assert(std::endian::native == std::endian::little,
-              "PlanaEngine .passet binary containers require a little-endian target architecture");
+static_assert(
+    std::endian::native == std::endian::little,
+    "PlanaEngine .passet binary containers require a little-endian target architecture"
+);
 
 namespace plana::asset {
 
@@ -25,8 +27,7 @@ inline constexpr u32 MaxMeshLods = 4u;
 
 [[nodiscard]] constexpr u32 MakeFourCC(char C0, char C1, char C2, char C3) noexcept {
     return static_cast<u32>(static_cast<u8>(C0)) | (static_cast<u32>(static_cast<u8>(C1)) << 8u) |
-           (static_cast<u32>(static_cast<u8>(C2)) << 16u) |
-           (static_cast<u32>(static_cast<u8>(C3)) << 24u);
+        (static_cast<u32>(static_cast<u8>(C2)) << 16u) | (static_cast<u32>(static_cast<u8>(C3)) << 24u);
 }
 
 inline constexpr u32 ChunkMeshHeader = MakeFourCC('M', 'S', 'H', 'D');
@@ -62,9 +63,9 @@ enum class AssetKind : u8 {
     Texture = 2,
     Material = 3,
     Environment = 4,
-    Skeleton = 5,   // Reserved for M4 plana::anim
+    Skeleton = 5,  // Reserved for M4 plana::anim
     Animation = 6,  // Reserved for M4 plana::anim
-    Audio = 7,      // Reserved for M7 plana::audio (.paudio)
+    Audio = 7,  // Reserved for M7 plana::audio (.paudio)
 };
 
 enum class CookedPixelFormat : u8 {
@@ -247,8 +248,22 @@ struct SkeletonJointBinaryDesc {
     std::array<f32, 3> BindScale{1.0f, 1.0f, 1.0f};
     f32 Padding1 = 0.0f;
     std::array<f32, 16> InverseBindColMajor{
-        1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
-        0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f,
+        1.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        1.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        1.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        1.0f,
     };
 };
 static_assert(sizeof(SkeletonJointBinaryDesc) == 128, "SkeletonJointBinaryDesc must be 128 bytes");
@@ -270,8 +285,7 @@ struct AnimationHeaderBinaryDesc {
     u32 TotalTimeFloatCount = 0;
     u32 TotalValueFloatCount = 0;
 };
-static_assert(sizeof(AnimationHeaderBinaryDesc) == 16,
-              "AnimationHeaderBinaryDesc must be 16 bytes");
+static_assert(sizeof(AnimationHeaderBinaryDesc) == 16, "AnimationHeaderBinaryDesc must be 16 bytes");
 
 struct AnimationChannelBinaryDesc {
     u32 TargetJointIndex = 0;
@@ -283,8 +297,7 @@ struct AnimationChannelBinaryDesc {
     u32 FirstValueIndex = 0;
     u32 Padding0 = 0;
 };
-static_assert(sizeof(AnimationChannelBinaryDesc) == 24,
-              "AnimationChannelBinaryDesc must be 24 bytes");
+static_assert(sizeof(AnimationChannelBinaryDesc) == 24, "AnimationChannelBinaryDesc must be 24 bytes");
 
 struct AudioHeaderBinaryDesc {
     u32 SampleRateHz = 48000;
@@ -313,18 +326,25 @@ struct AssetChunkWriteInput {
 [[nodiscard]] u32 GetCookedBytesPerPixel(CookedPixelFormat Fmt) noexcept;
 
 // Packs header, 16-byte aligned chunk payloads, and deterministic 128-bit ContentHash.
-[[nodiscard]] bool SerializeAssetContainer(AssetKind Kind, const core::Uuid& SourceHash,
-                                           std::span<const AssetChunkWriteInput> Chunks,
-                                           std::vector<u8>& OutContainerBytes,
-                                           core::Uuid* OutContentHash = nullptr);
+[[nodiscard]] bool SerializeAssetContainer(
+    AssetKind Kind,
+    const core::Uuid& SourceHash,
+    std::span<const AssetChunkWriteInput> Chunks,
+    std::vector<u8>& OutContainerBytes,
+    core::Uuid* OutContentHash = nullptr
+);
 
 // Validates magic/schema and parses the chunk table from header+directory prefix bytes.
-[[nodiscard]] bool ParseAssetContainerDirectory(std::span<const u8> PrefixBytes,
-                                                AssetContainerHeader& OutHeader,
-                                                std::vector<AssetChunkEntry>& OutChunks);
+[[nodiscard]] bool ParseAssetContainerDirectory(
+    std::span<const u8> PrefixBytes,
+    AssetContainerHeader& OutHeader,
+    std::vector<AssetChunkEntry>& OutChunks
+);
 
-[[nodiscard]] const AssetChunkEntry* FindChunkEntry(std::span<const AssetChunkEntry> Chunks,
-                                                    u32 ChunkId,
-                                                    u32 OptionalParam0 = 0xFFFFFFFFu) noexcept;
+[[nodiscard]] const AssetChunkEntry* FindChunkEntry(
+    std::span<const AssetChunkEntry> Chunks,
+    u32 ChunkId,
+    u32 OptionalParam0 = 0xFFFFFFFFu
+) noexcept;
 
 }  // namespace plana::asset

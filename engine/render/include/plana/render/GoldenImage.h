@@ -15,7 +15,7 @@ struct ImageRgba8 {
 
     [[nodiscard]] bool IsValid() const noexcept {
         return Width > 0 && Height > 0 &&
-               Pixels.size() == static_cast<usize>(Width) * static_cast<usize>(Height) * 4ULL;
+            Pixels.size() == static_cast<usize>(Width) * static_cast<usize>(Height) * 4ULL;
     }
 };
 
@@ -42,8 +42,10 @@ struct ImageDiffResult {
 [[nodiscard]] bool LoadPng(const std::filesystem::path& FilePath, ImageRgba8& OutImage);
 
 [[nodiscard]] ImageDiffResult CompareGoldenImage(
-    const ImageRgba8& Actual, const ImageRgba8& Expected,
+    const ImageRgba8& Actual,
+    const ImageRgba8& Expected,
     const GoldenDiffThresholds& Thresholds = GoldenDiffThresholds{},
-    ImageRgba8* OutDiffHeatmap = nullptr);
+    ImageRgba8* OutDiffHeatmap = nullptr
+);
 
 }  // namespace plana::render

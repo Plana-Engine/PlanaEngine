@@ -16,8 +16,13 @@ struct TrackedObject {
     inline static int LiveInstances = 0;
     int Id = 0;
 
-    explicit TrackedObject(int InId) : Id(InId) { ++LiveInstances; }
-    ~TrackedObject() { --LiveInstances; }
+    explicit TrackedObject(int InId)
+        : Id(InId) {
+        ++LiveInstances;
+    }
+    ~TrackedObject() {
+        --LiveInstances;
+    }
 };
 
 }  // namespace
@@ -96,8 +101,7 @@ TEST_CASE("PoolAllocator lifecycle, free-list reuse, and exhaustion", "[core][me
     REQUIRE(TrackedObject::LiveInstances == 0);
 }
 
-TEST_CASE("Memory allocators guard arithmetic overflow, double-free, and live destructors",
-          "[core][memory]") {
+TEST_CASE("Memory allocators guard arithmetic overflow, double-free, and live destructors", "[core][memory]") {
     plana::usize Aligned = 0;
     REQUIRE_FALSE(plana::core::TryAlignUp(std::numeric_limits<plana::usize>::max(), 64, Aligned));
     REQUIRE_FALSE(plana::core::TryAlignUp(128, 0, Aligned));

@@ -49,12 +49,17 @@ public:
 
     static void RegisterComponents(world::World& TargetWorld);
 
-    bool Initialize(core::JobSystem& InJobSystem, asset::AssetManager* InAssetManager = nullptr,
-                    const PhysicsWorldConfig& InConfig = {});
+    bool Initialize(
+        core::JobSystem& InJobSystem,
+        asset::AssetManager* InAssetManager = nullptr,
+        const PhysicsWorldConfig& InConfig = {}
+    );
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
-    [[nodiscard]] static constexpr bool IsDoublePrecision() noexcept { return true; }
+    [[nodiscard]] static constexpr bool IsDoublePrecision() noexcept {
+        return true;
+    }
 
     // Resets all Jolt bodies, vehicles, characters, and contact queues while keeping configuration.
     void ResetSimulationState();
@@ -93,15 +98,17 @@ public:
 
     // Impulse & force helpers
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
-    void AddImpulseAtPosition(world::EntityId Entity, const core::Vec3& ImpulseNs,
-                              const core::WorldPos64& Point);
+    void AddImpulseAtPosition(world::EntityId Entity, const core::Vec3& ImpulseNs, const core::WorldPos64& Point);
 
     [[nodiscard]] std::span<const CollisionContactEvent> GetLastStepContacts() const noexcept;
 
     // Emits GPU-independent WorldPos64 debug lines into DebugDrawBuffer (zero plana::render dep).
-    void EmitDebugDraw(const world::World& TargetWorld, world::DebugDrawBuffer& OutDebugDraw,
-                       const core::WorldPos64& ViewOrigin,
-                       const PhysicsDebugDrawSettings& Settings) const;
+    void EmitDebugDraw(
+        const world::World& TargetWorld,
+        world::DebugDrawBuffer& OutDebugDraw,
+        const core::WorldPos64& ViewOrigin,
+        const PhysicsDebugDrawSettings& Settings
+    ) const;
 
     [[nodiscard]] u32 GetActiveBodyCount() const noexcept;
     [[nodiscard]] u32 GetTotalBodyCount() const noexcept;
@@ -109,8 +116,12 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
     struct ImplState;
-    [[nodiscard]] ImplState* GetInternalState() noexcept { return Impl.get(); }
-    [[nodiscard]] const ImplState* GetInternalState() const noexcept { return Impl.get(); }
+    [[nodiscard]] ImplState* GetInternalState() noexcept {
+        return Impl.get();
+    }
+    [[nodiscard]] const ImplState* GetInternalState() const noexcept {
+        return Impl.get();
+    }
 
 private:
     std::unique_ptr<ImplState> Impl;

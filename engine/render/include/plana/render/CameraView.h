@@ -111,8 +111,7 @@ struct RenderObject {
     RenderShadingOverride ShadingOverride = RenderShadingOverride::FromMaterial;
 
     // Subtracts CameraOrigin in float64 BEFORE converting translation to float32.
-    [[nodiscard]] core::Mat4 BuildCameraRelativeModelMatrix(
-        const core::WorldPos64& CameraOrigin) const noexcept {
+    [[nodiscard]] core::Mat4 BuildCameraRelativeModelMatrix(const core::WorldPos64& CameraOrigin) const noexcept {
         const core::Vec3 CameraRelativePos = WorldPosition.ToCameraRelative(CameraOrigin);
         const core::Mat4 Trans = glm::translate(core::Mat4{1.0f}, CameraRelativePos);
         const core::Mat4 Rot = glm::mat4_cast(Rotation);
@@ -122,7 +121,8 @@ struct RenderObject {
     }
 
     [[nodiscard]] core::Mat4 BuildPrevCameraRelativeModelMatrix(
-        const core::WorldPos64& PrevCameraOrigin) const noexcept {
+        const core::WorldPos64& PrevCameraOrigin
+    ) const noexcept {
         if (!HasPrevTransform) {
             return BuildCameraRelativeModelMatrix(PrevCameraOrigin);
         }
@@ -135,10 +135,9 @@ struct RenderObject {
     }
 
     [[nodiscard]] core::Mat3 BuildNormalMatrix() const noexcept {
-        const core::Mat4 Linear4 =
-            HasLocalMatrix
-                ? (glm::mat4_cast(Rotation) * glm::scale(core::Mat4{1.0f}, Scale) * LocalMatrix)
-                : (glm::mat4_cast(Rotation) * glm::scale(core::Mat4{1.0f}, Scale));
+        const core::Mat4 Linear4 = HasLocalMatrix
+            ? (glm::mat4_cast(Rotation) * glm::scale(core::Mat4{1.0f}, Scale) * LocalMatrix)
+            : (glm::mat4_cast(Rotation) * glm::scale(core::Mat4{1.0f}, Scale));
         const core::Mat3 Upper3 = glm::mat3(Linear4);
         return core::Mat3{
             glm::cross(Upper3[1], Upper3[2]),

@@ -28,8 +28,7 @@ nlohmann::json SerializeContextBindings(const ContextActionBindings& Bindings) {
     };
 }
 
-bool PatchContextBindings(const nlohmann::json& Obj, ContextActionBindings& InOutBindings,
-                          std::string& OutError) {
+bool PatchContextBindings(const nlohmann::json& Obj, ContextActionBindings& InOutBindings, std::string& OutError) {
     if (!Obj.is_object()) {
         OutError = "context binding entry must be a JSON object";
         return false;
@@ -46,8 +45,7 @@ bool PatchContextBindings(const nlohmann::json& Obj, ContextActionBindings& InOu
         }
         InputButton Parsed{};
         if (!TryParseInputButton(It->get_ref<const std::string&>(), Parsed)) {
-            OutError =
-                std::format("unknown InputButton '{}' for '{}'", It->get<std::string>(), Key);
+            OutError = std::format("unknown InputButton '{}' for '{}'", It->get<std::string>(), Key);
             return false;
         }
         Target = Parsed;
@@ -58,10 +56,8 @@ bool PatchContextBindings(const nlohmann::json& Obj, ContextActionBindings& InOu
     if (!ReadBtn("jump", Staged.JumpButton) || !ReadBtn("sprint", Staged.SprintButton) ||
         !ReadBtn("crouch", Staged.CrouchButton) || !ReadBtn("interact", Staged.InteractButton) ||
         !ReadBtn("handbrake", Staged.HandbrakeButton) || !ReadBtn("horn", Staged.HornButton) ||
-        !ReadBtn("camera_toggle", Staged.CameraToggleButton) ||
-        !ReadBtn("shift_up", Staged.ShiftUpButton) ||
-        !ReadBtn("shift_down", Staged.ShiftDownButton) ||
-        !ReadBtn("ui_confirm", Staged.UiConfirmButton) ||
+        !ReadBtn("camera_toggle", Staged.CameraToggleButton) || !ReadBtn("shift_up", Staged.ShiftUpButton) ||
+        !ReadBtn("shift_down", Staged.ShiftDownButton) || !ReadBtn("ui_confirm", Staged.UiConfirmButton) ||
         !ReadBtn("ui_cancel", Staged.UiCancelButton)) {
         return false;
     }
@@ -120,24 +116,57 @@ const core::TypeDescriptor& GamepadCurveSettings::DescribeType() {
     static const core::TypeDescriptor Desc =
         core::TypeBuilder<GamepadCurveSettings>(
             "GamepadCurveSettings",
-            "Analog stick deadzones, trigger deadzone, and non-linear response curves")
-            .Field("radial_deadzone", "RadialDeadzone", &GamepadCurveSettings::RadialDeadzone,
-                   core::FieldFlags::Default, "Radial analog stick inner deadzone [0..0.85]")
-            .Field("axial_deadzone", "AxialDeadzone", &GamepadCurveSettings::AxialDeadzone,
-                   core::FieldFlags::Default, "Per-axis cardinal snap deadzone [0..0.5]")
-            .Field("trigger_deadzone", "TriggerDeadzone", &GamepadCurveSettings::TriggerDeadzone,
-                   core::FieldFlags::Default, "Analog L2/R2 trigger deadzone [0..0.85]")
-            .Field("stick_response_exponent", "StickResponseExponent",
-                   &GamepadCurveSettings::StickResponseExponent, core::FieldFlags::Default,
-                   "Movement/look stick power curve exponent (1.0 = linear)")
-            .Field("steer_response_exponent", "SteerResponseExponent",
-                   &GamepadCurveSettings::SteerResponseExponent, core::FieldFlags::Default,
-                   "Vehicle steering stick power curve exponent")
-            .Field("gamepad_look_sensitivity", "GamepadLookSensitivity",
-                   &GamepadCurveSettings::GamepadLookSensitivity, core::FieldFlags::Default,
-                   "Right-stick camera look speed multiplier")
-            .Field("invert_look_y", "InvertLookY", &GamepadCurveSettings::InvertLookY,
-                   core::FieldFlags::Default, "Invert vertical camera look axis")
+            "Analog stick deadzones, trigger deadzone, and non-linear response curves"
+        )
+            .Field(
+                "radial_deadzone",
+                "RadialDeadzone",
+                &GamepadCurveSettings::RadialDeadzone,
+                core::FieldFlags::Default,
+                "Radial analog stick inner deadzone [0..0.85]"
+            )
+            .Field(
+                "axial_deadzone",
+                "AxialDeadzone",
+                &GamepadCurveSettings::AxialDeadzone,
+                core::FieldFlags::Default,
+                "Per-axis cardinal snap deadzone [0..0.5]"
+            )
+            .Field(
+                "trigger_deadzone",
+                "TriggerDeadzone",
+                &GamepadCurveSettings::TriggerDeadzone,
+                core::FieldFlags::Default,
+                "Analog L2/R2 trigger deadzone [0..0.85]"
+            )
+            .Field(
+                "stick_response_exponent",
+                "StickResponseExponent",
+                &GamepadCurveSettings::StickResponseExponent,
+                core::FieldFlags::Default,
+                "Movement/look stick power curve exponent (1.0 = linear)"
+            )
+            .Field(
+                "steer_response_exponent",
+                "SteerResponseExponent",
+                &GamepadCurveSettings::SteerResponseExponent,
+                core::FieldFlags::Default,
+                "Vehicle steering stick power curve exponent"
+            )
+            .Field(
+                "gamepad_look_sensitivity",
+                "GamepadLookSensitivity",
+                &GamepadCurveSettings::GamepadLookSensitivity,
+                core::FieldFlags::Default,
+                "Right-stick camera look speed multiplier"
+            )
+            .Field(
+                "invert_look_y",
+                "InvertLookY",
+                &GamepadCurveSettings::InvertLookY,
+                core::FieldFlags::Default,
+                "Invert vertical camera look axis"
+            )
             .Build();
     return Desc;
 }
@@ -165,8 +194,12 @@ void InputActionMap::SetGamepadSettings(const GamepadCurveSettings& Settings) {
     ++Revision;
 }
 
-core::Vec2 InputActionMap::ApplyStickDeadzoneAndCurve(core::Vec2 RawStick, f32 RadialDeadzone,
-                                                      f32 AxialDeadzone, f32 Exponent) noexcept {
+core::Vec2 InputActionMap::ApplyStickDeadzoneAndCurve(
+    core::Vec2 RawStick,
+    f32 RadialDeadzone,
+    f32 AxialDeadzone,
+    f32 Exponent
+) noexcept {
     RawStick.x = std::clamp(RawStick.x, -1.0f, 1.0f);
     RawStick.y = std::clamp(RawStick.y, -1.0f, 1.0f);
 
@@ -232,28 +265,30 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
     f32 ShapedRightTrigger = 0.0f;
     if (Frame.HasGamepadAnalog) {
         ShapedLeftStick = ApplyStickDeadzoneAndCurve(
-            Frame.RawLeftStick, GamepadSettings.RadialDeadzone, GamepadSettings.AxialDeadzone,
-            GamepadSettings.StickResponseExponent);
+            Frame.RawLeftStick,
+            GamepadSettings.RadialDeadzone,
+            GamepadSettings.AxialDeadzone,
+            GamepadSettings.StickResponseExponent
+        );
         ShapedRightStick = ApplyStickDeadzoneAndCurve(
-            Frame.RawRightStick, GamepadSettings.RadialDeadzone, GamepadSettings.AxialDeadzone,
-            GamepadSettings.StickResponseExponent);
-        ShapedLeftTrigger =
-            ApplyTriggerDeadzone(Frame.RawLeftTrigger, GamepadSettings.TriggerDeadzone);
-        ShapedRightTrigger =
-            ApplyTriggerDeadzone(Frame.RawRightTrigger, GamepadSettings.TriggerDeadzone);
+            Frame.RawRightStick,
+            GamepadSettings.RadialDeadzone,
+            GamepadSettings.AxialDeadzone,
+            GamepadSettings.StickResponseExponent
+        );
+        ShapedLeftTrigger = ApplyTriggerDeadzone(Frame.RawLeftTrigger, GamepadSettings.TriggerDeadzone);
+        ShapedRightTrigger = ApplyTriggerDeadzone(Frame.RawRightTrigger, GamepadSettings.TriggerDeadzone);
     }
 
     // UI actions are evaluated whenever UI context or overlay is active.
     if (Out.UiOverlayActive) {
-        Out.UiConfirmPressed = Frame.WasPressed(UiBindings.UiConfirmButton) ||
-                               Frame.WasPressed(InputButton::Jump) ||
-                               Frame.WasPressed(InputButton::PrimaryAction);
-        Out.UiCancelPressed =
-            Frame.WasPressed(UiBindings.UiCancelButton) || Frame.WasPressed(InputButton::Pause);
-        Out.UiNavStep.x = (Frame.WasPressed(InputButton::UiNavRight) ? 1 : 0) -
-                          (Frame.WasPressed(InputButton::UiNavLeft) ? 1 : 0);
-        Out.UiNavStep.y = (Frame.WasPressed(InputButton::UiNavUp) ? 1 : 0) -
-                          (Frame.WasPressed(InputButton::UiNavDown) ? 1 : 0);
+        Out.UiConfirmPressed = Frame.WasPressed(UiBindings.UiConfirmButton) || Frame.WasPressed(InputButton::Jump) ||
+            Frame.WasPressed(InputButton::PrimaryAction);
+        Out.UiCancelPressed = Frame.WasPressed(UiBindings.UiCancelButton) || Frame.WasPressed(InputButton::Pause);
+        Out.UiNavStep.x =
+            (Frame.WasPressed(InputButton::UiNavRight) ? 1 : 0) - (Frame.WasPressed(InputButton::UiNavLeft) ? 1 : 0);
+        Out.UiNavStep.y =
+            (Frame.WasPressed(InputButton::UiNavUp) ? 1 : 0) - (Frame.WasPressed(InputButton::UiNavDown) ? 1 : 0);
 
         if (UiBindings.BlocksGameplayContexts) {
             LastResolved = Out;
@@ -264,8 +299,7 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
     // Combine mouse/synthetic look delta with right analog stick look delta.
     const f32 DtScale = (Frame.DeltaSeconds > 0.0f) ? (Frame.DeltaSeconds * 60.0f) : 1.0f;
     core::Vec2 CombinedLook =
-        Frame.LookDelta +
-        ShapedRightStick * (GamepadSettings.GamepadLookSensitivity * 12.0f * DtScale);
+        Frame.LookDelta + ShapedRightStick * (GamepadSettings.GamepadLookSensitivity * 12.0f * DtScale);
     if (GamepadSettings.InvertLookY) {
         CombinedLook.y = -CombinedLook.y;
     }
@@ -274,27 +308,27 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
     if (EffectiveCtx == InputContext::Vehicle) {
         Out.InteractPressed = Frame.WasPressed(VehicleBindings.InteractButton);
         Out.CameraTogglePressed = Frame.WasPressed(VehicleBindings.CameraToggleButton);
-        Out.HandbrakeHeld =
-            Frame.IsDown(VehicleBindings.HandbrakeButton) || Frame.IsDown(InputButton::Handbrake);
+        Out.HandbrakeHeld = Frame.IsDown(VehicleBindings.HandbrakeButton) || Frame.IsDown(InputButton::Handbrake);
         Out.HornHeld = Frame.IsDown(VehicleBindings.HornButton);
         Out.ShiftUpPressed = Frame.WasPressed(VehicleBindings.ShiftUpButton);
         Out.ShiftDownPressed = Frame.WasPressed(VehicleBindings.ShiftDownButton);
 
         const f32 DigitalThrottle = Frame.IsDown(InputButton::MoveForward) ? 1.0f : 0.0f;
         const f32 DigitalBrake = Frame.IsDown(InputButton::MoveBackward) ? 1.0f : 0.0f;
-        const f32 DigitalSteer = (Frame.IsDown(InputButton::MoveRight) ? 1.0f : 0.0f) -
-                                 (Frame.IsDown(InputButton::MoveLeft) ? 1.0f : 0.0f);
+        const f32 DigitalSteer =
+            (Frame.IsDown(InputButton::MoveRight) ? 1.0f : 0.0f) - (Frame.IsDown(InputButton::MoveLeft) ? 1.0f : 0.0f);
 
-        Out.Throttle =
-            std::clamp(std::max({Frame.Throttle, DigitalThrottle, ShapedRightTrigger}), 0.0f, 1.0f);
-        Out.Brake =
-            std::clamp(std::max({Frame.Brake, DigitalBrake, ShapedLeftTrigger}), 0.0f, 1.0f);
+        Out.Throttle = std::clamp(std::max({Frame.Throttle, DigitalThrottle, ShapedRightTrigger}), 0.0f, 1.0f);
+        Out.Brake = std::clamp(std::max({Frame.Brake, DigitalBrake, ShapedLeftTrigger}), 0.0f, 1.0f);
 
         f32 RawSteer = Frame.Steer;
         if (Frame.HasGamepadAnalog && std::abs(Frame.RawLeftStick.x) > 1e-5f) {
             const core::Vec2 SteerStick = ApplyStickDeadzoneAndCurve(
-                core::Vec2{Frame.RawLeftStick.x, 0.0f}, GamepadSettings.RadialDeadzone,
-                GamepadSettings.AxialDeadzone, GamepadSettings.SteerResponseExponent);
+                core::Vec2{Frame.RawLeftStick.x, 0.0f},
+                GamepadSettings.RadialDeadzone,
+                GamepadSettings.AxialDeadzone,
+                GamepadSettings.SteerResponseExponent
+            );
             if (std::abs(SteerStick.x) > std::abs(RawSteer)) {
                 RawSteer = SteerStick.x;
             }
@@ -319,9 +353,9 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
         }
         if (glm::dot(Move, Move) < 1e-8f) {
             const f32 MoveX = (Frame.IsDown(InputButton::MoveRight) ? 1.0f : 0.0f) -
-                              (Frame.IsDown(InputButton::MoveLeft) ? 1.0f : 0.0f);
+                (Frame.IsDown(InputButton::MoveLeft) ? 1.0f : 0.0f);
             const f32 MoveY = (Frame.IsDown(InputButton::MoveForward) ? 1.0f : 0.0f) -
-                              (Frame.IsDown(InputButton::MoveBackward) ? 1.0f : 0.0f);
+                (Frame.IsDown(InputButton::MoveBackward) ? 1.0f : 0.0f);
             Move = core::Vec2{MoveX, MoveY};
         }
         if (glm::length(Move) > 1.0f) {
@@ -374,16 +408,14 @@ bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string&
 
     if (PatchJson.contains("default_context") && !PatchJson["default_context"].is_null()) {
         if (!PatchJson["default_context"].is_string() ||
-            !TryParseInputContext(PatchJson["default_context"].get_ref<const std::string&>(),
-                                  StagedCtx)) {
+            !TryParseInputContext(PatchJson["default_context"].get_ref<const std::string&>(), StagedCtx)) {
             OutError = "invalid 'default_context' value";
             return false;
         }
     }
     if (PatchJson.contains("active_context") && !PatchJson["active_context"].is_null()) {
         if (!PatchJson["active_context"].is_string() ||
-            !TryParseInputContext(PatchJson["active_context"].get_ref<const std::string&>(),
-                                  StagedCtx)) {
+            !TryParseInputContext(PatchJson["active_context"].get_ref<const std::string&>(), StagedCtx)) {
             OutError = "invalid 'active_context' value";
             return false;
         }
@@ -391,8 +423,8 @@ bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string&
 
     if (PatchJson.contains("gamepad") && !PatchJson["gamepad"].is_null()) {
         std::string GpErr;
-        if (!GamepadCurveSettings::DescribeType().PatchFromJson(
-                &StagedGamepad, PatchJson["gamepad"], GpErr, core::FieldFlags::LiveTunable)) {
+        if (!GamepadCurveSettings::DescribeType()
+                 .PatchFromJson(&StagedGamepad, PatchJson["gamepad"], GpErr, core::FieldFlags::LiveTunable)) {
             OutError = std::format("gamepad: {}", GpErr);
             return false;
         }
@@ -405,12 +437,10 @@ bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string&
             OutError = "'contexts' must be an object";
             return false;
         }
-        if (CtxObj.contains("OnFoot") &&
-            !PatchContextBindings(CtxObj["OnFoot"], StagedOnFoot, OutError)) {
+        if (CtxObj.contains("OnFoot") && !PatchContextBindings(CtxObj["OnFoot"], StagedOnFoot, OutError)) {
             return false;
         }
-        if (CtxObj.contains("Vehicle") &&
-            !PatchContextBindings(CtxObj["Vehicle"], StagedVehicle, OutError)) {
+        if (CtxObj.contains("Vehicle") && !PatchContextBindings(CtxObj["Vehicle"], StagedVehicle, OutError)) {
             return false;
         }
         if (CtxObj.contains("Ui") && !PatchContextBindings(CtxObj["Ui"], StagedUi, OutError)) {
@@ -427,8 +457,11 @@ bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string&
     return true;
 }
 
-bool InputActionMap::LoadFromFile(const VirtualFileSystem& Vfs,
-                                  std::string_view LogicalOrPhysicalPath, std::string& OutError) {
+bool InputActionMap::LoadFromFile(
+    const VirtualFileSystem& Vfs,
+    std::string_view LogicalOrPhysicalPath,
+    std::string& OutError
+) {
     std::string RawText;
     if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
         OutError = std::format("failed to read input bindings '{}'", LogicalOrPhysicalPath);
@@ -442,8 +475,11 @@ bool InputActionMap::LoadFromFile(const VirtualFileSystem& Vfs,
     return LoadFromJson(Parsed, OutError);
 }
 
-bool InputActionMap::SaveToFile(VirtualFileSystem& Vfs, std::string_view LogicalOrPhysicalPath,
-                                std::string& OutError) const {
+bool InputActionMap::SaveToFile(
+    VirtualFileSystem& Vfs,
+    std::string_view LogicalOrPhysicalPath,
+    std::string& OutError
+) const {
     const std::string Formatted = ToJson().dump(2) + "\n";
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Formatted)) {
         OutError = std::format("failed to write input bindings '{}'", LogicalOrPhysicalPath);

@@ -76,25 +76,53 @@ std::span<const core::EnumEntry> GetSurfaceTypeEnumEntries() {
 }
 
 const core::TypeDescriptor& SurfaceMaterialParams::DescribeType() {
-    static const core::TypeDescriptor Desc =
-        core::TypeBuilder<SurfaceMaterialParams>(
-            "SurfaceMaterialParams",
-            "Physical friction, bounce, tire grip, and audio/VFX surface tags")
-            .Field("friction", "Friction", &SurfaceMaterialParams::Friction,
-                   core::FieldFlags::Default, "Coulomb friction coefficient (>= 0)")
-            .Field("restitution", "Restitution", &SurfaceMaterialParams::Restitution,
-                   core::FieldFlags::Default, "Elastic bounce restitution [0..1]")
-            .Field("rolling_resistance", "RollingResistance",
-                   &SurfaceMaterialParams::RollingResistance, core::FieldFlags::Default,
-                   "Wheel rolling drag factor")
-            .Field("tire_grip_multiplier", "TireGripMultiplier",
-                   &SurfaceMaterialParams::TireGripMultiplier, core::FieldFlags::Default,
-                   "Lateral and longitudinal tire grip scale")
-            .Field("audio_tag", "AudioTag", &SurfaceMaterialParams::AudioTag,
-                   core::FieldFlags::Default, "SoundCue routing tag for M7 spatial audio")
-            .Field("vfx_tag", "VfxTag", &SurfaceMaterialParams::VfxTag, core::FieldFlags::Default,
-                   "Particle and decal routing tag for M9 VFX")
-            .Build();
+    static const core::TypeDescriptor Desc = core::TypeBuilder<SurfaceMaterialParams>(
+                                                 "SurfaceMaterialParams",
+                                                 "Physical friction, bounce, tire grip, and audio/VFX surface tags"
+    )
+                                                 .Field(
+                                                     "friction",
+                                                     "Friction",
+                                                     &SurfaceMaterialParams::Friction,
+                                                     core::FieldFlags::Default,
+                                                     "Coulomb friction coefficient (>= 0)"
+                                                 )
+                                                 .Field(
+                                                     "restitution",
+                                                     "Restitution",
+                                                     &SurfaceMaterialParams::Restitution,
+                                                     core::FieldFlags::Default,
+                                                     "Elastic bounce restitution [0..1]"
+                                                 )
+                                                 .Field(
+                                                     "rolling_resistance",
+                                                     "RollingResistance",
+                                                     &SurfaceMaterialParams::RollingResistance,
+                                                     core::FieldFlags::Default,
+                                                     "Wheel rolling drag factor"
+                                                 )
+                                                 .Field(
+                                                     "tire_grip_multiplier",
+                                                     "TireGripMultiplier",
+                                                     &SurfaceMaterialParams::TireGripMultiplier,
+                                                     core::FieldFlags::Default,
+                                                     "Lateral and longitudinal tire grip scale"
+                                                 )
+                                                 .Field(
+                                                     "audio_tag",
+                                                     "AudioTag",
+                                                     &SurfaceMaterialParams::AudioTag,
+                                                     core::FieldFlags::Default,
+                                                     "SoundCue routing tag for M7 spatial audio"
+                                                 )
+                                                 .Field(
+                                                     "vfx_tag",
+                                                     "VfxTag",
+                                                     &SurfaceMaterialParams::VfxTag,
+                                                     core::FieldFlags::Default,
+                                                     "Particle and decal routing tag for M9 VFX"
+                                                 )
+                                                 .Build();
     return Desc;
 }
 
@@ -268,9 +296,7 @@ bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& PatchJson, std::s
         return false;
     }
     const nlohmann::json& MapObj =
-        (PatchJson.contains("surfaces") && PatchJson["surfaces"].is_object())
-            ? PatchJson["surfaces"]
-            : PatchJson;
+        (PatchJson.contains("surfaces") && PatchJson["surfaces"].is_object()) ? PatchJson["surfaces"] : PatchJson;
 
     auto Staged = Entries;
     const core::TypeDescriptor& Desc = SurfaceMaterialParams::DescribeType();
@@ -305,9 +331,11 @@ bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& PatchJson, std::s
     return true;
 }
 
-bool SurfaceMaterialTable::LoadFromFile(const platform::VirtualFileSystem& Vfs,
-                                        std::string_view LogicalOrPhysicalPath,
-                                        std::string& OutError) {
+bool SurfaceMaterialTable::LoadFromFile(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalOrPhysicalPath,
+    std::string& OutError
+) {
     std::string RawText;
     if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
         OutError = std::format("failed to read surface config '{}'", LogicalOrPhysicalPath);
@@ -321,9 +349,11 @@ bool SurfaceMaterialTable::LoadFromFile(const platform::VirtualFileSystem& Vfs,
     return LoadFromJson(Parsed, OutError);
 }
 
-bool SurfaceMaterialTable::SaveToFile(platform::VirtualFileSystem& Vfs,
-                                      std::string_view LogicalOrPhysicalPath,
-                                      std::string& OutError) const {
+bool SurfaceMaterialTable::SaveToFile(
+    platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalOrPhysicalPath,
+    std::string& OutError
+) const {
     const std::string Formatted = ToJson().dump(2) + "\n";
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Formatted)) {
         OutError = std::format("failed to write surface config '{}'", LogicalOrPhysicalPath);

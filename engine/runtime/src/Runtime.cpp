@@ -29,8 +29,7 @@ render::RenderMeshKind ToRenderMeshKind(world::PrimitiveShape Shape) noexcept {
     }
 }
 
-render::RenderShadingOverride ToRenderShadingOverride(
-    world::ShadingModelOverride Override) noexcept {
+render::RenderShadingOverride ToRenderShadingOverride(world::ShadingModelOverride Override) noexcept {
     switch (Override) {
         case world::ShadingModelOverride::LitPbr:
             return render::RenderShadingOverride::LitPbr;
@@ -116,8 +115,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     }
 
     if (InConfig.FixedTimestepSeconds <= 0.0) {
-        PLANA_LOG_ERROR("Runtime", "Invalid FixedTimestepSeconds: {}",
-                        InConfig.FixedTimestepSeconds);
+        PLANA_LOG_ERROR("Runtime", "Invalid FixedTimestepSeconds: {}", InConfig.FixedTimestepSeconds);
         return false;
     }
 
@@ -182,8 +180,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
         std::string Err;
         if (!LoaderFn(LogicalPath, Err)) {
-            PLANA_LOG_WARN("Runtime", "Optional config '{}' failed validation: {}", LogicalPath,
-                           Err);
+            PLANA_LOG_WARN("Runtime", "Optional config '{}' failed validation: {}", LogicalPath, Err);
             return;
         }
         if (Config.EnableHotReload) {
@@ -194,37 +191,31 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     };
 
-    LoadAndWatchOptionalJson("config/input_bindings.json",
-                             [&](std::string_view Path, std::string& Err) {
-                                 return InputActions.LoadFromFile(Vfs, Path, Err);
-                             });
-    LoadAndWatchOptionalJson("config/physics_surfaces.json",
-                             [&](std::string_view Path, std::string& Err) {
-                                 return Physics.GetSurfaces().LoadFromFile(Vfs, Path, Err);
-                             });
-    LoadAndWatchOptionalJson("config/vehicle_tuning.json",
-                             [&](std::string_view Path, std::string& Err) {
-                                 return Physics.GetVehicleTuning().LoadFromFile(Vfs, Path, Err);
-                             });
-    LoadAndWatchOptionalJson("config/character_tuning.json",
-                             [&](std::string_view Path, std::string& Err) {
-                                 return Physics.GetCharacterTuning().LoadFromFile(Vfs, Path, Err);
-                             });
-    LoadAndWatchOptionalJson("config/camera_tuning.json",
-                             [&](std::string_view Path, std::string& Err) {
-                                 return CameraRig.GetTuning().LoadFromFile(Vfs, Path, Err);
-                             });
+    LoadAndWatchOptionalJson("config/input_bindings.json", [&](std::string_view Path, std::string& Err) {
+        return InputActions.LoadFromFile(Vfs, Path, Err);
+    });
+    LoadAndWatchOptionalJson("config/physics_surfaces.json", [&](std::string_view Path, std::string& Err) {
+        return Physics.GetSurfaces().LoadFromFile(Vfs, Path, Err);
+    });
+    LoadAndWatchOptionalJson("config/vehicle_tuning.json", [&](std::string_view Path, std::string& Err) {
+        return Physics.GetVehicleTuning().LoadFromFile(Vfs, Path, Err);
+    });
+    LoadAndWatchOptionalJson("config/character_tuning.json", [&](std::string_view Path, std::string& Err) {
+        return Physics.GetCharacterTuning().LoadFromFile(Vfs, Path, Err);
+    });
+    LoadAndWatchOptionalJson("config/camera_tuning.json", [&](std::string_view Path, std::string& Err) {
+        return CameraRig.GetTuning().LoadFromFile(Vfs, Path, Err);
+    });
 
-    const bool WantWindowGraphics =
-        (Config.Mode == RuntimeMode::Window) && (Config.Graphics != GraphicsMode::Disabled);
+    const bool WantWindowGraphics = (Config.Mode == RuntimeMode::Window) && (Config.Graphics != GraphicsMode::Disabled);
     const bool WantHeadlessGraphics =
         (Config.Mode == RuntimeMode::Headless) && (Config.Graphics == GraphicsMode::Enabled);
     const bool AttemptGraphics = WantWindowGraphics || WantHeadlessGraphics;
     const bool RequireGraphics = (Config.Graphics == GraphicsMode::Enabled);
 
     platform::PlatformConfig PlatformCfg{};
-    PlatformCfg.Mode = (Config.Mode == RuntimeMode::Headless) ? platform::PlatformMode::Headless
-                                                              : platform::PlatformMode::Window;
+    PlatformCfg.Mode =
+        (Config.Mode == RuntimeMode::Headless) ? platform::PlatformMode::Headless : platform::PlatformMode::Window;
     PlatformCfg.Window = Config.Window;
     if (WantWindowGraphics) {
         PlatformCfg.Window.VulkanSurface = true;
@@ -261,8 +252,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             FrameAllocator.reset();
             return false;
         } else {
-            PLANA_LOG_WARN("Runtime",
-                           "Vulkan 1.3 Renderer unavailable; continuing without GPU rendering");
+            PLANA_LOG_WARN("Runtime", "Vulkan 1.3 Renderer unavailable; continuing without GPU rendering");
         }
     }
 
@@ -281,8 +271,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     if (!Config.TuningConfigPath.empty()) {
         std::string TuningErr;
         if (!LoadTuning(Config.TuningConfigPath, TuningErr)) {
-            PLANA_LOG_ERROR("Runtime", "Failed to load tuning config '{}': {}",
-                            Config.TuningConfigPath, TuningErr);
+            PLANA_LOG_ERROR("Runtime", "Failed to load tuning config '{}': {}", Config.TuningConfigPath, TuningErr);
             Shutdown();
             return false;
         }
@@ -295,8 +284,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     if (!Config.InitialScenePath.empty()) {
         std::string SceneErr;
         if (!LoadScene(Config.InitialScenePath, SceneErr)) {
-            PLANA_LOG_ERROR("Runtime", "Failed to load initial scene '{}': {}",
-                            Config.InitialScenePath, SceneErr);
+            PLANA_LOG_ERROR("Runtime", "Failed to load initial scene '{}': {}", Config.InitialScenePath, SceneErr);
             Shutdown();
             return false;
         }
@@ -309,8 +297,13 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     PLANA_LOG_INFO(
         "Runtime",
         "Initialized Runtime '{}' (mode={}, graphics={}, workers={}, dt={:.4f}s, seed=0x{:X})",
-        Config.InstanceName, Config.Mode == RuntimeMode::Headless ? "Headless" : "Window",
-        IsGraphicsActive(), Jobs.GetWorkerCount(), Config.FixedTimestepSeconds, Config.RandomSeed);
+        Config.InstanceName,
+        Config.Mode == RuntimeMode::Headless ? "Headless" : "Window",
+        IsGraphicsActive(),
+        Jobs.GetWorkerCount(),
+        Config.FixedTimestepSeconds,
+        Config.RandomSeed
+    );
     return true;
 }
 
@@ -332,8 +325,7 @@ void Runtime::Shutdown() {
     Vfs.Shutdown();
     PlatformLayer.Shutdown();
     if (FrameAllocator) {
-        Stats.PeakFrameArenaBytes =
-            std::max(Stats.PeakFrameArenaBytes, FrameAllocator->GetPeakBytes());
+        Stats.PeakFrameArenaBytes = std::max(Stats.PeakFrameArenaBytes, FrameAllocator->GetPeakBytes());
         FrameAllocator.reset();
     }
     for (auto& CallbackList : StageCallbacks) {
@@ -350,8 +342,12 @@ void Runtime::Shutdown() {
     InRenderSync = false;
 
     Initialized = false;
-    PLANA_LOG_INFO("Runtime", "Shutdown complete ({} frames, {} sim ticks)", Stats.FramesExecuted,
-                   Stats.SimTicksExecuted);
+    PLANA_LOG_INFO(
+        "Runtime",
+        "Shutdown complete ({} frames, {} sim ticks)",
+        Stats.FramesExecuted,
+        Stats.SimTicksExecuted
+    );
 }
 
 bool Runtime::IsGraphicsActive() const noexcept {
@@ -365,10 +361,12 @@ u64 Runtime::RegisterStageCallback(FrameStage Stage, StageCallback Callback) {
         return 0ULL;
     }
     const u64 Id = NextCallbackId++;
-    StageCallbacks[StageIndex].push_back(StageCallbackEntry{
-        .Id = Id,
-        .Callback = std::move(Callback),
-    });
+    StageCallbacks[StageIndex].push_back(
+        StageCallbackEntry{
+            .Id = Id,
+            .Callback = std::move(Callback),
+        }
+    );
     return Id;
 }
 
@@ -377,8 +375,9 @@ void Runtime::UnregisterStageCallback(FrameStage Stage, u64 CallbackId) {
     if (CallbackId == 0ULL || StageIndex >= StageCallbacks.size()) {
         return;
     }
-    std::erase_if(StageCallbacks[StageIndex],
-                  [CallbackId](const StageCallbackEntry& Item) { return Item.Id == CallbackId; });
+    std::erase_if(StageCallbacks[StageIndex], [CallbackId](const StageCallbackEntry& Item) {
+        return Item.Id == CallbackId;
+    });
 }
 
 u64 Runtime::RegisterFrameBoundaryHook(FrameBoundaryHook Hook) {
@@ -386,10 +385,12 @@ u64 Runtime::RegisterFrameBoundaryHook(FrameBoundaryHook Hook) {
         return 0ULL;
     }
     const u64 Id = NextCallbackId++;
-    BoundaryHooks.push_back(BoundaryHookEntry{
-        .Id = Id,
-        .Hook = std::move(Hook),
-    });
+    BoundaryHooks.push_back(
+        BoundaryHookEntry{
+            .Id = Id,
+            .Hook = std::move(Hook),
+        }
+    );
     return Id;
 }
 
@@ -397,8 +398,9 @@ void Runtime::UnregisterFrameBoundaryHook(u64 HookId) {
     if (HookId == 0ULL) {
         return;
     }
-    std::erase_if(BoundaryHooks,
-                  [HookId](const BoundaryHookEntry& Item) { return Item.Id == HookId; });
+    std::erase_if(BoundaryHooks, [HookId](const BoundaryHookEntry& Item) {
+        return Item.Id == HookId;
+    });
 }
 
 void Runtime::SetSceneMode(render::DemoSceneKind Kind) noexcept {
@@ -443,10 +445,9 @@ bool Runtime::SaveScene(std::string_view LogicalOrPhysicalPath, std::string& Out
         return false;
     }
 
-    const bool MatchesWatched =
-        !WatchedSceneLogicalPath.empty() && (WatchedSceneLogicalPath == LogicalOrPhysicalPath ||
-                                             Vfs.ResolveWritePath(WatchedSceneLogicalPath) ==
-                                                 Vfs.ResolveWritePath(LogicalOrPhysicalPath));
+    const bool MatchesWatched = !WatchedSceneLogicalPath.empty() &&
+        (WatchedSceneLogicalPath == LogicalOrPhysicalPath ||
+         Vfs.ResolveWritePath(WatchedSceneLogicalPath) == Vfs.ResolveWritePath(LogicalOrPhysicalPath));
     if (Config.EnableHotReload && MatchesWatched) {
         (void)Vfs.ReadText(LogicalOrPhysicalPath, LastLoadedSceneText);
         const std::string Physical = Vfs.ResolveReadPath(LogicalOrPhysicalPath);
@@ -500,10 +501,9 @@ bool Runtime::SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& Ou
     if (!Tuning.SaveToFile(Vfs, LogicalOrPhysicalPath, OutError)) {
         return false;
     }
-    const bool MatchesWatched =
-        !WatchedTuningLogicalPath.empty() && (WatchedTuningLogicalPath == LogicalOrPhysicalPath ||
-                                              Vfs.ResolveWritePath(WatchedTuningLogicalPath) ==
-                                                  Vfs.ResolveWritePath(LogicalOrPhysicalPath));
+    const bool MatchesWatched = !WatchedTuningLogicalPath.empty() &&
+        (WatchedTuningLogicalPath == LogicalOrPhysicalPath ||
+         Vfs.ResolveWritePath(WatchedTuningLogicalPath) == Vfs.ResolveWritePath(LogicalOrPhysicalPath));
     if (Config.EnableHotReload && MatchesWatched) {
         const std::string Physical = Vfs.ResolveReadPath(LogicalOrPhysicalPath);
         if (!Physical.empty()) {
@@ -543,30 +543,23 @@ u32 Runtime::PollHotReload() {
                 LastLoadedSceneText = Event.Content;
                 ++Reloaded;
                 ++Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded scene '{}' (rev={})", Event.LogicalPath,
-                               Event.Revision);
+                PLANA_LOG_INFO("HotReload", "Live-reloaded scene '{}' (rev={})", Event.LogicalPath, Event.Revision);
             } else {
-                PLANA_LOG_WARN("HotReload", "Scene reload validation failed for '{}': {}",
-                               Event.LogicalPath, Error);
+                PLANA_LOG_WARN("HotReload", "Scene reload validation failed for '{}': {}", Event.LogicalPath, Error);
             }
-        } else if (!WatchedTuningLogicalPath.empty() &&
-                   Event.LogicalPath == WatchedTuningLogicalPath) {
+        } else if (!WatchedTuningLogicalPath.empty() && Event.LogicalPath == WatchedTuningLogicalPath) {
             if (Tuning.LoadFromJson(Parsed, Error)) {
                 ++Reloaded;
                 ++Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded tuning '{}' (rev={})", Event.LogicalPath,
-                               Event.Revision);
+                PLANA_LOG_INFO("HotReload", "Live-reloaded tuning '{}' (rev={})", Event.LogicalPath, Event.Revision);
             } else {
-                PLANA_LOG_WARN("HotReload", "Tuning reload validation failed for '{}': {}",
-                               Event.LogicalPath, Error);
+                PLANA_LOG_WARN("HotReload", "Tuning reload validation failed for '{}': {}", Event.LogicalPath, Error);
             }
-        } else if (!WatchedManifestLogicalPath.empty() &&
-                   Event.LogicalPath == WatchedManifestLogicalPath) {
+        } else if (!WatchedManifestLogicalPath.empty() && Event.LogicalPath == WatchedManifestLogicalPath) {
             if (Assets.ReloadManifest(WatchedManifestLogicalPath)) {
                 ++Reloaded;
                 ++Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded cooked asset manifest '{}'",
-                               Event.LogicalPath);
+                PLANA_LOG_INFO("HotReload", "Live-reloaded cooked asset manifest '{}'", Event.LogicalPath);
             }
         } else if (Event.LogicalPath == "config/input_bindings.json") {
             if (InputActions.LoadFromJson(Parsed, Error)) {
@@ -580,8 +573,7 @@ u32 Runtime::PollHotReload() {
             if (Physics.GetSurfaces().LoadFromJson(Parsed, Error)) {
                 ++Reloaded;
                 ++Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded physics surfaces '{}'",
-                               Event.LogicalPath);
+                PLANA_LOG_INFO("HotReload", "Live-reloaded physics surfaces '{}'", Event.LogicalPath);
             } else {
                 PLANA_LOG_WARN("HotReload", "Physics surfaces reload failed: {}", Error);
             }
@@ -597,8 +589,7 @@ u32 Runtime::PollHotReload() {
             if (Physics.GetCharacterTuning().LoadFromJson(Parsed, Error)) {
                 ++Reloaded;
                 ++Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded character tuning '{}'",
-                               Event.LogicalPath);
+                PLANA_LOG_INFO("HotReload", "Live-reloaded character tuning '{}'", Event.LogicalPath);
             } else {
                 PLANA_LOG_WARN("HotReload", "Character tuning reload failed: {}", Error);
             }
@@ -636,18 +627,17 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
     Scene.PostProcess.DebugViewMode = static_cast<u32>(EngineParams.RenderDebugView);
 
     if (RendererLayer != nullptr && RendererLayer->GetViewportHeight() > 0) {
-        Scene.Camera.AspectRatio = static_cast<f32>(RendererLayer->GetViewportWidth()) /
-                                   static_cast<f32>(RendererLayer->GetViewportHeight());
+        Scene.Camera.AspectRatio =
+            static_cast<f32>(RendererLayer->GetViewportWidth()) / static_cast<f32>(RendererLayer->GetViewportHeight());
     } else if (PlatformLayer.GetWindowHeight() > 0) {
-        Scene.Camera.AspectRatio = static_cast<f32>(PlatformLayer.GetWindowWidth()) /
-                                   static_cast<f32>(PlatformLayer.GetWindowHeight());
+        Scene.Camera.AspectRatio =
+            static_cast<f32>(PlatformLayer.GetWindowWidth()) / static_cast<f32>(PlatformLayer.GetWindowHeight());
     }
 
     bool FoundPrimaryCamera = false;
     bool FoundAnyCamera = false;
     ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId /*Entity*/, const world::TransformComponent& Trans,
-            const world::CameraComponent& Cam) {
+        [&](world::EntityId /*Entity*/, const world::TransformComponent& Trans, const world::CameraComponent& Cam) {
             if (FoundPrimaryCamera) {
                 return;
             }
@@ -663,42 +653,42 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
                     FoundPrimaryCamera = true;
                 }
             }
-        });
+        }
+    );
 
     bool FoundSun = false;
-    ActiveWorld.EachDeterministic<world::DirectionalLightComponent>(
-        [&](world::EntityId /*Entity*/, const world::DirectionalLightComponent& Light) {
-            if (!FoundSun && glm::dot(Light.SunDirection, Light.SunDirection) > 1e-8f) {
-                Scene.SunDirection = glm::normalize(Light.SunDirection);
-                Scene.Environment.SunColor = Light.Color;
-                Scene.Environment.SunIntensity = Light.Intensity;
-                FoundSun = true;
-            }
-        });
+    ActiveWorld.EachDeterministic<world::DirectionalLightComponent>([&](world::EntityId /*Entity*/,
+                                                                        const world::DirectionalLightComponent& Light) {
+        if (!FoundSun && glm::dot(Light.SunDirection, Light.SunDirection) > 1e-8f) {
+            Scene.SunDirection = glm::normalize(Light.SunDirection);
+            Scene.Environment.SunColor = Light.Color;
+            Scene.Environment.SunIntensity = Light.Intensity;
+            FoundSun = true;
+        }
+    });
 
     bool FoundEnvironment = false;
-    ActiveWorld.EachDeterministic<world::EnvironmentComponent>(
-        [&](world::EntityId /*Entity*/, const world::EnvironmentComponent& Env) {
-            if (!FoundEnvironment) {
-                Scene.Environment.SkyZenithColor = Env.SkyZenithColor;
-                Scene.Environment.SkyHorizonColor = Env.SkyHorizonColor;
-                Scene.Environment.GroundColor = Env.GroundColor;
-                Scene.Environment.IblIntensity = Env.IblIntensity * EngineParams.AmbientIntensity;
-                Scene.Environment.ShadowMaxDistance = Env.ShadowMaxDistance;
-                Scene.Environment.ShadowNormalBias = Env.ShadowNormalBias;
-                Scene.Environment.ShadowCascadeCount = Env.ShadowCascadeCount;
-                Scene.Environment.ShadowMapResolution = Env.ShadowMapResolution;
-                Scene.UsePbrPipeline = true;
-                FoundEnvironment = true;
-            }
-        });
+    ActiveWorld.EachDeterministic<world::EnvironmentComponent>([&](world::EntityId /*Entity*/,
+                                                                   const world::EnvironmentComponent& Env) {
+        if (!FoundEnvironment) {
+            Scene.Environment.SkyZenithColor = Env.SkyZenithColor;
+            Scene.Environment.SkyHorizonColor = Env.SkyHorizonColor;
+            Scene.Environment.GroundColor = Env.GroundColor;
+            Scene.Environment.IblIntensity = Env.IblIntensity * EngineParams.AmbientIntensity;
+            Scene.Environment.ShadowMaxDistance = Env.ShadowMaxDistance;
+            Scene.Environment.ShadowNormalBias = Env.ShadowNormalBias;
+            Scene.Environment.ShadowCascadeCount = Env.ShadowCascadeCount;
+            Scene.Environment.ShadowMapResolution = Env.ShadowMapResolution;
+            Scene.UsePbrPipeline = true;
+            FoundEnvironment = true;
+        }
+    });
 
     std::unordered_map<u64, CachedObjectTransform> NextObjectTransforms;
     NextObjectTransforms.reserve(PrevObjectTransforms.size() + 16u);
     const auto PopulatePrevTransform = [&](render::RenderObject& Obj, u32 SubNodeIndex) {
         const u64 Key = (Obj.EntityId * 1315423911ULL) ^ static_cast<u64>(SubNodeIndex + 1u);
-        if (const auto Found = PrevObjectTransforms.find(Key);
-            Found != PrevObjectTransforms.end()) {
+        if (const auto Found = PrevObjectTransforms.find(Key); Found != PrevObjectTransforms.end()) {
             Obj.PrevWorldPosition = Found->second.Position;
             Obj.PrevRotation = Found->second.Rotation;
             Obj.PrevScale = Found->second.Scale;
@@ -712,7 +702,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
     };
 
     ActiveWorld.EachDeterministic<world::TransformComponent, world::ProceduralMeshComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Trans,
+        [&](world::EntityId Entity,
+            const world::TransformComponent& Trans,
             const world::ProceduralMeshComponent& Mesh) {
             if (!Mesh.Visible) {
                 return;
@@ -732,22 +723,30 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
 
             if (Mesh.WireframeDebug) {
                 world::DebugDrawBuffer TempWire;
-                TempWire.AddWireBox(Trans.Position, Trans.Scale * 0.5f, Trans.Rotation,
-                                    core::Vec4{1.0f, 0.90f, 0.20f, 1.0f}, true, 1);
+                TempWire.AddWireBox(
+                    Trans.Position,
+                    Trans.Scale * 0.5f,
+                    Trans.Rotation,
+                    core::Vec4{1.0f, 0.90f, 0.20f, 1.0f},
+                    true,
+                    1
+                );
                 for (const world::DebugLineCommand& Cmd : TempWire.GetLines()) {
-                    Scene.DebugLines.push_back(render::DebugLineSegment{
-                        .CameraRelativeStart = Cmd.Start.ToCameraRelative(Scene.Camera.WorldOrigin),
-                        .CameraRelativeEnd = Cmd.End.ToCameraRelative(Scene.Camera.WorldOrigin),
-                        .Color = Cmd.Color,
-                        .DepthTest = Cmd.DepthTest,
-                    });
+                    Scene.DebugLines.push_back(
+                        render::DebugLineSegment{
+                            .CameraRelativeStart = Cmd.Start.ToCameraRelative(Scene.Camera.WorldOrigin),
+                            .CameraRelativeEnd = Cmd.End.ToCameraRelative(Scene.Camera.WorldOrigin),
+                            .Color = Cmd.Color,
+                            .DepthTest = Cmd.DepthTest,
+                        }
+                    );
                 }
             }
-        });
+        }
+    );
 
     ActiveWorld.EachDeterministic<world::TransformComponent, world::StaticMeshComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Trans,
-            const world::StaticMeshComponent& Mesh) {
+        [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::StaticMeshComponent& Mesh) {
             if (!Mesh.Visible || Mesh.MeshAssetPath.empty()) {
                 return;
             }
@@ -795,11 +794,13 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
             Obj.ShadingOverride = ToRenderShadingOverride(Mesh.ShadingOverride);
             PopulatePrevTransform(Obj, 0u);
             Scene.Objects.push_back(std::move(Obj));
-        });
+        }
+    );
 
     std::unordered_map<u64, std::vector<core::Mat4>> NextEntityBonePalettes;
     ActiveWorld.EachDeterministic<world::TransformComponent, anim::SkeletalMeshComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Trans,
+        [&](world::EntityId Entity,
+            const world::TransformComponent& Trans,
             const anim::SkeletalMeshComponent& SkelMesh) {
             if (!SkelMesh.Visible || SkelMesh.MeshAssetPath.empty()) {
                 return;
@@ -827,62 +828,66 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
 
                 Obj.PrevBonePaletteOffset = static_cast<u32>(Scene.PrevBoneMatrices.size());
                 const auto PrevIt = PrevEntityBonePalettes.find(Obj.EntityId);
-                if (PrevIt != PrevEntityBonePalettes.end() &&
-                    PrevIt->second.size() == Palette.size()) {
-                    Scene.PrevBoneMatrices.insert(Scene.PrevBoneMatrices.end(),
-                                                  PrevIt->second.begin(), PrevIt->second.end());
+                if (PrevIt != PrevEntityBonePalettes.end() && PrevIt->second.size() == Palette.size()) {
+                    Scene.PrevBoneMatrices
+                        .insert(Scene.PrevBoneMatrices.end(), PrevIt->second.begin(), PrevIt->second.end());
                 } else {
-                    Scene.PrevBoneMatrices.insert(Scene.PrevBoneMatrices.end(), Palette.begin(),
-                                                  Palette.end());
+                    Scene.PrevBoneMatrices.insert(Scene.PrevBoneMatrices.end(), Palette.begin(), Palette.end());
                 }
                 if (AgeDebugPrimitives) {
                     NextEntityBonePalettes.emplace(
-                        Obj.EntityId, std::vector<core::Mat4>(Palette.begin(), Palette.end()));
+                        Obj.EntityId,
+                        std::vector<core::Mat4>(Palette.begin(), Palette.end())
+                    );
                 }
             }
 
             PopulatePrevTransform(Obj, 0u);
             Scene.Objects.push_back(std::move(Obj));
-        });
+        }
+    );
 
     if (AgeDebugPrimitives) {
         PrevObjectTransforms = std::move(NextObjectTransforms);
         PrevEntityBonePalettes = std::move(NextEntityBonePalettes);
     }
 
-    if (EngineParams.DrawPhysicsColliders || EngineParams.DrawPhysicsContacts ||
-        EngineParams.DrawPhysicsVelocities || EngineParams.DrawVehicleTelemetry) {
+    if (EngineParams.DrawPhysicsColliders || EngineParams.DrawPhysicsContacts || EngineParams.DrawPhysicsVelocities ||
+        EngineParams.DrawVehicleTelemetry) {
         physics::PhysicsDebugDrawSettings PhysDbg{};
         PhysDbg.DrawColliders = EngineParams.DrawPhysicsColliders;
         PhysDbg.DrawContacts = EngineParams.DrawPhysicsContacts;
         PhysDbg.DrawVelocities = EngineParams.DrawPhysicsVelocities;
         PhysDbg.DrawVehicleTelemetry = EngineParams.DrawVehicleTelemetry;
-        Physics.EmitDebugDraw(ActiveWorld, ActiveWorld.GetDebugDraw(), Scene.Camera.WorldOrigin,
-                              PhysDbg);
+        Physics.EmitDebugDraw(ActiveWorld, ActiveWorld.GetDebugDraw(), Scene.Camera.WorldOrigin, PhysDbg);
     }
 
     if (EngineParams.DrawWorldOriginAxes && !Scene.Objects.empty()) {
         world::DebugDrawBuffer TempAxes;
         TempAxes.AddWorldAxes(core::WorldPos64{0.0, 0.05, 0.0}, 1.5f, true, 1);
         for (const world::DebugLineCommand& Cmd : TempAxes.GetLines()) {
-            Scene.DebugLines.push_back(render::DebugLineSegment{
-                .CameraRelativeStart = Cmd.Start.ToCameraRelative(Scene.Camera.WorldOrigin),
-                .CameraRelativeEnd = Cmd.End.ToCameraRelative(Scene.Camera.WorldOrigin),
-                .Color = Cmd.Color,
-                .DepthTest = Cmd.DepthTest,
-            });
+            Scene.DebugLines.push_back(
+                render::DebugLineSegment{
+                    .CameraRelativeStart = Cmd.Start.ToCameraRelative(Scene.Camera.WorldOrigin),
+                    .CameraRelativeEnd = Cmd.End.ToCameraRelative(Scene.Camera.WorldOrigin),
+                    .Color = Cmd.Color,
+                    .DepthTest = Cmd.DepthTest,
+                }
+            );
         }
     }
 
     const auto RawDebugLines = ActiveWorld.GetDebugDraw().GetLines();
     Scene.DebugLines.reserve(Scene.DebugLines.size() + RawDebugLines.size());
     for (const world::DebugLineCommand& Cmd : RawDebugLines) {
-        Scene.DebugLines.push_back(render::DebugLineSegment{
-            .CameraRelativeStart = Cmd.Start.ToCameraRelative(Scene.Camera.WorldOrigin),
-            .CameraRelativeEnd = Cmd.End.ToCameraRelative(Scene.Camera.WorldOrigin),
-            .Color = Cmd.Color,
-            .DepthTest = Cmd.DepthTest,
-        });
+        Scene.DebugLines.push_back(
+            render::DebugLineSegment{
+                .CameraRelativeStart = Cmd.Start.ToCameraRelative(Scene.Camera.WorldOrigin),
+                .CameraRelativeEnd = Cmd.End.ToCameraRelative(Scene.Camera.WorldOrigin),
+                .Color = Cmd.Color,
+                .DepthTest = Cmd.DepthTest,
+            }
+        );
     }
 
     if (AgeDebugPrimitives) {
@@ -904,8 +909,7 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
         }
         RendererLayer->SetRenderScene(std::move(Scene));
     } else {
-        RendererLayer->SyncDemoScene(Stats.FramesExecuted, Stats.SimTicksExecuted,
-                                     Config.FixedTimestepSeconds);
+        RendererLayer->SyncDemoScene(Stats.FramesExecuted, Stats.SimTicksExecuted, Config.FixedTimestepSeconds);
     }
     if (!InRenderSync) {
         const FrameContext CaptureCtx{
@@ -933,7 +937,9 @@ bool Runtime::StepFrame() {
     if (!InBoundaryHook && !BoundaryHooks.empty()) {
         struct ScopedBoundaryFlag {
             bool& Flag;
-            ~ScopedBoundaryFlag() { Flag = false; }
+            ~ScopedBoundaryFlag() {
+                Flag = false;
+            }
         } Guard{.Flag = InBoundaryHook};
         InBoundaryHook = true;
         const std::vector<BoundaryHookEntry> HooksCopy = BoundaryHooks;
@@ -951,8 +957,7 @@ bool Runtime::StepFrame() {
     FrameAllocator->Reset();
 
     const f64 MeasuredDt = FrameTimer.LapSeconds();
-    const bool UseDeterministicDt =
-        Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless);
+    const bool UseDeterministicDt = Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless);
     const f64 FrameDt = UseDeterministicDt ? Config.FixedTimestepSeconds : MeasuredDt;
 
     const u64 CurrentFrame = Stats.FramesExecuted;
@@ -967,8 +972,7 @@ bool Runtime::StepFrame() {
             (void)PollHotReload();
         }
     }
-    const platform::InputFrame Input =
-        PlatformLayer.PollEvents(Stats.SimTicksExecuted, static_cast<f32>(FrameDt));
+    const platform::InputFrame Input = PlatformLayer.PollEvents(Stats.SimTicksExecuted, static_cast<f32>(FrameDt));
     if (Input.QuitRequested) {
         return false;
     }
@@ -1002,8 +1006,7 @@ bool Runtime::StepFrame() {
     LatchedReleasedMask |= Context.Input.ReleasedMask;
     LatchedScrollDelta += Context.Input.ScrollDelta;
     if (FreeCameraEnabled && !SimulationInputSuppressed &&
-        (Config.Mode == RuntimeMode::Headless ||
-         Context.Input.IsDown(platform::InputButton::SecondaryAction))) {
+        (Config.Mode == RuntimeMode::Headless || Context.Input.IsDown(platform::InputButton::SecondaryAction))) {
         LatchedRigLookDelta += Context.Input.LookDelta;
     }
 
@@ -1076,11 +1079,13 @@ bool Runtime::StepFrame() {
                     HasPlayerAvatar = true;
                     PlayerInVehicle = Char.IsInVehicle();
                 }
-            });
+            }
+        );
         if (HasPlayerAvatar && InputActions.GetActiveContext() != platform::InputContext::Ui &&
             InputActions.GetActiveContext() != platform::InputContext::FreeCam) {
-            InputActions.SetActiveContext(PlayerInVehicle ? platform::InputContext::Vehicle
-                                                          : platform::InputContext::OnFoot);
+            InputActions.SetActiveContext(
+                PlayerInVehicle ? platform::InputContext::Vehicle : platform::InputContext::OnFoot
+            );
         }
 
         platform::InputFrame ActionInput = Context.Input;
@@ -1108,15 +1113,15 @@ bool Runtime::StepFrame() {
                     Char.VehicleSteerInput = Resolved.Steer;
                     Char.VehicleHandbrakeInput = Resolved.HandbrakeHeld;
                     Char.VehicleHornInput = Resolved.HornHeld;
-                });
+                }
+            );
         }
 
         if (Config.DemoScene == render::DemoSceneKind::WorldScene) {
             Physics.SyncFromWorld(ActiveWorld, EffectiveSimDt);
         }
         InvokeStage(FrameStage::PrePhysics, Context);
-        CurrentStageMs[static_cast<usize>(FrameStage::PrePhysics)] +=
-            StageTimer.LapSeconds() * 1000.0;
+        CurrentStageMs[static_cast<usize>(FrameStage::PrePhysics)] += StageTimer.LapSeconds() * 1000.0;
 
         ActiveWorld.StepSimulation(Config.FixedTimestepSeconds, SimSpeed);
         if (Config.DemoScene == render::DemoSceneKind::WorldScene && EffectiveSimDt > 0.0) {
@@ -1130,39 +1135,36 @@ bool Runtime::StepFrame() {
         }
         ActiveWorld.SyncTransforms();
         InvokeStage(FrameStage::TransformSync, Context);
-        CurrentStageMs[static_cast<usize>(FrameStage::TransformSync)] +=
-            StageTimer.LapSeconds() * 1000.0;
+        CurrentStageMs[static_cast<usize>(FrameStage::TransformSync)] += StageTimer.LapSeconds() * 1000.0;
 
         if (Config.DemoScene == render::DemoSceneKind::WorldScene) {
-            ActiveWorld
-                .EachDeterministic<physics::CharacterControllerComponent, anim::AnimatorComponent>(
-                    [&](world::EntityId /*Ent*/, const physics::CharacterControllerComponent& Char,
-                        anim::AnimatorComponent& Animator) {
-                        if (!Char.Enabled) {
-                            return;
-                        }
-                        Animator.LocomotionSpeedMps = Char.HorizontalSpeedMps;
-                        if (Char.IsInVehicle()) {
-                            Animator.LocomotionState = anim::LocomotionAnimState::SitDriving;
-                        } else if (!Char.IsGrounded) {
-                            Animator.LocomotionState = anim::LocomotionAnimState::Jumping;
-                        } else {
-                            Animator.LocomotionState = anim::LocomotionAnimState::Grounded;
-                        }
-                    });
+            ActiveWorld.EachDeterministic<physics::CharacterControllerComponent, anim::AnimatorComponent>(
+                [&](world::EntityId /*Ent*/,
+                    const physics::CharacterControllerComponent& Char,
+                    anim::AnimatorComponent& Animator) {
+                    if (!Char.Enabled) {
+                        return;
+                    }
+                    Animator.LocomotionSpeedMps = Char.HorizontalSpeedMps;
+                    if (Char.IsInVehicle()) {
+                        Animator.LocomotionState = anim::LocomotionAnimState::SitDriving;
+                    } else if (!Char.IsGrounded) {
+                        Animator.LocomotionState = anim::LocomotionAnimState::Jumping;
+                    } else {
+                        Animator.LocomotionState = anim::LocomotionAnimState::Grounded;
+                    }
+                }
+            );
 
-            (void)CameraRig.Step(ActiveWorld, Physics, Resolved.LookDelta,
-                                 static_cast<f32>(EffectiveSimDt));
+            (void)CameraRig.Step(ActiveWorld, Physics, Resolved.LookDelta, static_cast<f32>(EffectiveSimDt));
             ActiveWorld.SyncTransforms();
         }
         InvokeStage(FrameStage::PostPhysics, Context);
         ActiveWorld.FlushCommands();
-        CurrentStageMs[static_cast<usize>(FrameStage::PostPhysics)] +=
-            StageTimer.LapSeconds() * 1000.0;
+        CurrentStageMs[static_cast<usize>(FrameStage::PostPhysics)] += StageTimer.LapSeconds() * 1000.0;
 
         if (Config.DemoScene == render::DemoSceneKind::WorldScene) {
-            Anim.Step(ActiveWorld, Assets, Jobs, static_cast<f32>(EffectiveSimDt),
-                      UseDeterministicDt);
+            Anim.Step(ActiveWorld, Assets, Jobs, static_cast<f32>(EffectiveSimDt), UseDeterministicDt);
         }
         InvokeStage(FrameStage::Anim, Context);
         CurrentStageMs[static_cast<usize>(FrameStage::Anim)] += StageTimer.LapSeconds() * 1000.0;
@@ -1185,14 +1187,12 @@ bool Runtime::StepFrame() {
         PLANA_PROFILE_SCOPE("Stage::RenderSync");
         if (IsGraphicsActive()) {
             if (Config.DemoScene == render::DemoSceneKind::WorldScene) {
-                const bool SyncAssets =
-                    Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless);
+                const bool SyncAssets = Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless);
                 render::RenderScene Built = BuildWorldRenderScene(true, SyncAssets);
                 Built.DeltaSeconds = static_cast<f32>(FrameDt);
                 RendererLayer->SetRenderScene(std::move(Built));
             } else {
-                RendererLayer->SyncDemoScene(Context.FrameIndex, Context.SimTick,
-                                             Config.FixedTimestepSeconds);
+                RendererLayer->SyncDemoScene(Context.FrameIndex, Context.SimTick, Config.FixedTimestepSeconds);
             }
         } else if (Config.DemoScene == render::DemoSceneKind::WorldScene) {
             ActiveWorld.SyncTransforms();
@@ -1207,8 +1207,7 @@ bool Runtime::StepFrame() {
         InvokeStage(FrameStage::Render, Context);
         if (IsGraphicsActive()) {
             if (!RendererLayer->RenderFrame(false)) {
-                PLANA_LOG_ERROR("Runtime", "Renderer::RenderFrame failed on frame {}",
-                                CurrentFrame);
+                PLANA_LOG_ERROR("Runtime", "Renderer::RenderFrame failed on frame {}", CurrentFrame);
                 return false;
             }
         }
@@ -1345,8 +1344,7 @@ nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks) {
          {
              {"frame_arena_last_bytes", Stats.LastFrameArenaBytes},
              {"frame_arena_peak_bytes", Stats.PeakFrameArenaBytes},
-             {"frame_arena_capacity_bytes",
-              FrameAllocator != nullptr ? FrameAllocator->GetCapacityBytes() : 0ULL},
+             {"frame_arena_capacity_bytes", FrameAllocator != nullptr ? FrameAllocator->GetCapacityBytes() : 0ULL},
          }},
         {"assets",
          {
@@ -1447,10 +1445,9 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
     }
 
     const bool HasMove = glm::dot(Input.MoveAxis, Input.MoveAxis) > 1e-6f ||
-                         Input.IsDown(platform::InputButton::Jump) ||
-                         Input.IsDown(platform::InputButton::Crouch);
-    const bool HasLook = Input.IsDown(platform::InputButton::SecondaryAction) &&
-                         glm::dot(Input.LookDelta, Input.LookDelta) > 1e-6f;
+        Input.IsDown(platform::InputButton::Jump) || Input.IsDown(platform::InputButton::Crouch);
+    const bool HasLook =
+        Input.IsDown(platform::InputButton::SecondaryAction) && glm::dot(Input.LookDelta, Input.LookDelta) > 1e-6f;
     if (!HasMove && !HasLook) {
         return;
     }
@@ -1461,10 +1458,11 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         Speed *= Params.CameraSprintMultiplier;
     }
 
-    ActiveWorld.EachDeterministic<world::NameComponent, world::TransformComponent,
-                                  world::CameraComponent>(
-        [&](world::EntityId /*Entity*/, const world::NameComponent& NameComp,
-            world::TransformComponent& Trans, const world::CameraComponent& Cam) {
+    ActiveWorld.EachDeterministic<world::NameComponent, world::TransformComponent, world::CameraComponent>(
+        [&](world::EntityId /*Entity*/,
+            const world::NameComponent& NameComp,
+            world::TransformComponent& Trans,
+            const world::CameraComponent& Cam) {
             if (!Cam.Primary || NameComp.Tag != "FreeCamera") {
                 return;
             }
@@ -1493,8 +1491,7 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
             }
 
             if (HasMove) {
-                core::Vec3 LocalDir =
-                    Trans.GetRight() * Input.MoveAxis.x + Trans.GetForward() * Input.MoveAxis.y;
+                core::Vec3 LocalDir = Trans.GetRight() * Input.MoveAxis.x + Trans.GetForward() * Input.MoveAxis.y;
                 if (Input.IsDown(platform::InputButton::Jump)) {
                     LocalDir += core::Vec3{0.0f, 1.0f, 0.0f};
                 }
@@ -1503,15 +1500,15 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
                 }
                 if (glm::dot(LocalDir, LocalDir) > 1e-6f) {
                     LocalDir = glm::normalize(LocalDir);
-                    const core::Vec3 StepDelta =
-                        LocalDir * (Speed * static_cast<f32>(DeltaSeconds));
+                    const core::Vec3 StepDelta = LocalDir * (Speed * static_cast<f32>(DeltaSeconds));
                     if (Trans.ParentUuid.IsValid()) {
                         Trans.LocalOffset += StepDelta;
                     }
                     Trans.Position = Trans.Position.Translated(StepDelta);
                 }
             }
-        });
+        }
+    );
 }
 
 }  // namespace plana::runtime

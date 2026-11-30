@@ -40,9 +40,13 @@ struct Uuid {
     u64 Low = 0;
 
     constexpr Uuid() noexcept = default;
-    constexpr Uuid(u64 InHigh, u64 InLow) noexcept : High(InHigh), Low(InLow) {}
+    constexpr Uuid(u64 InHigh, u64 InLow) noexcept
+        : High(InHigh)
+        , Low(InLow) {}
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return High != 0 || Low != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return High != 0 || Low != 0;
+    }
 
     [[nodiscard]] static Uuid FromSeed(u64 Seed, u64 Counter) noexcept;
     [[nodiscard]] static Uuid FromName(std::string_view LogicalName) noexcept;
@@ -62,8 +66,7 @@ struct Uuid {
 struct UuidHasher {
     [[nodiscard]] constexpr usize operator()(const Uuid& Value) const noexcept {
         // 64-bit golden-ratio mix of High and Low words.
-        const u64 Mixed = Value.High ^ (Value.Low + 0x9E3779B97F4A7C15ULL + (Value.High << 6u) +
-                                        (Value.High >> 2u));
+        const u64 Mixed = Value.High ^ (Value.Low + 0x9E3779B97F4A7C15ULL + (Value.High << 6u) + (Value.High >> 2u));
         return static_cast<usize>(Mixed);
     }
 };

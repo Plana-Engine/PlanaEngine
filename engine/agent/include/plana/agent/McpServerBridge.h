@@ -25,11 +25,9 @@ public:
     int RunStreamLoop(std::istream& Input, std::ostream& Output);
 
 private:
-    [[nodiscard]] nlohmann::json HandleInitialize(const nlohmann::json& Id,
-                                                  const nlohmann::json& Params);
+    [[nodiscard]] nlohmann::json HandleInitialize(const nlohmann::json& Id, const nlohmann::json& Params);
     [[nodiscard]] nlohmann::json HandleToolsList(const nlohmann::json& Id) const;
-    [[nodiscard]] nlohmann::json HandleToolsCall(const nlohmann::json& Id,
-                                                 const nlohmann::json& Params);
+    [[nodiscard]] nlohmann::json HandleToolsCall(const nlohmann::json& Id, const nlohmann::json& Params);
 
     AgentDispatcher* LocalDispatcher = nullptr;
     AgentIpcClient* RemoteClient = nullptr;

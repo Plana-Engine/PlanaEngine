@@ -109,8 +109,7 @@ struct RuntimeStats {
     std::array<StageTimingStats, static_cast<usize>(FrameStage::Count)> StageTimings{};
 };
 
-using StageCallback =
-    std::function<void(const FrameContext&, core::JobSystem&, core::LinearAllocator&)>;
+using StageCallback = std::function<void(const FrameContext&, core::JobSystem&, core::LinearAllocator&)>;
 using FrameBoundaryHook = std::function<void()>;
 
 class Runtime {
@@ -124,7 +123,9 @@ public:
     bool Initialize(const RuntimeConfig& InConfig);
     void Shutdown();
 
-    [[nodiscard]] bool IsInitialized() const noexcept { return Initialized; }
+    [[nodiscard]] bool IsInitialized() const noexcept {
+        return Initialized;
+    }
     [[nodiscard]] bool IsGraphicsActive() const noexcept;
 
     u64 RegisterStageCallback(FrameStage Stage, StageCallback Callback);
@@ -133,10 +134,16 @@ public:
     void UnregisterFrameBoundaryHook(u64 HookId);
 
     void SetSceneMode(render::DemoSceneKind Kind) noexcept;
-    [[nodiscard]] render::DemoSceneKind GetSceneMode() const noexcept { return Config.DemoScene; }
+    [[nodiscard]] render::DemoSceneKind GetSceneMode() const noexcept {
+        return Config.DemoScene;
+    }
 
-    void SetFreeCameraEnabled(bool Enabled) noexcept { FreeCameraEnabled = Enabled; }
-    [[nodiscard]] bool IsFreeCameraEnabled() const noexcept { return FreeCameraEnabled; }
+    void SetFreeCameraEnabled(bool Enabled) noexcept {
+        FreeCameraEnabled = Enabled;
+    }
+    [[nodiscard]] bool IsFreeCameraEnabled() const noexcept {
+        return FreeCameraEnabled;
+    }
 
     void SetSimulationInputSuppressed(bool Suppressed) noexcept {
         SimulationInputSuppressed = Suppressed;
@@ -145,8 +152,12 @@ public:
         return SimulationInputSuppressed;
     }
 
-    void SetSimulationPaused(bool Paused) noexcept { SimulationPaused = Paused; }
-    [[nodiscard]] bool IsSimulationPaused() const noexcept { return SimulationPaused; }
+    void SetSimulationPaused(bool Paused) noexcept {
+        SimulationPaused = Paused;
+    }
+    [[nodiscard]] bool IsSimulationPaused() const noexcept {
+        return SimulationPaused;
+    }
 
     // Declarative .scene.json and Live Tuning management (auto-registers files for hot-reload).
     bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
@@ -158,12 +169,10 @@ public:
     u32 PollHotReload();
 
     // Extracts an immutable RenderScene snapshot from ActiveWorld (WorldPos64 -> Camera-Relative).
-    [[nodiscard]] render::RenderScene BuildWorldRenderScene(bool AgeDebugPrimitives,
-                                                            bool WaitForAssets = false);
+    [[nodiscard]] render::RenderScene BuildWorldRenderScene(bool AgeDebugPrimitives, bool WaitForAssets = false);
 
     // Synchronizes ActiveWorld to Renderer and captures an RGBA8 offscreen image on demand.
-    [[nodiscard]] bool RenderAndCaptureOffscreen(render::ImageRgba8& OutImage,
-                                                 bool WaitForAssets = true);
+    [[nodiscard]] bool RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets = true);
 
     // Executes a single frame (returns false if uninitialized or quit was requested).
     bool StepFrame();
@@ -174,49 +183,99 @@ public:
     // Runs until quit is requested or `Config.MaxFrames` is reached.
     RuntimeStats Run();
 
-    [[nodiscard]] core::JobSystem& GetJobSystem() noexcept { return Jobs; }
-    [[nodiscard]] const core::JobSystem& GetJobSystem() const noexcept { return Jobs; }
+    [[nodiscard]] core::JobSystem& GetJobSystem() noexcept {
+        return Jobs;
+    }
+    [[nodiscard]] const core::JobSystem& GetJobSystem() const noexcept {
+        return Jobs;
+    }
 
-    [[nodiscard]] platform::Platform& GetPlatform() noexcept { return PlatformLayer; }
-    [[nodiscard]] const platform::Platform& GetPlatform() const noexcept { return PlatformLayer; }
+    [[nodiscard]] platform::Platform& GetPlatform() noexcept {
+        return PlatformLayer;
+    }
+    [[nodiscard]] const platform::Platform& GetPlatform() const noexcept {
+        return PlatformLayer;
+    }
 
-    [[nodiscard]] platform::VirtualFileSystem& GetVfs() noexcept { return Vfs; }
-    [[nodiscard]] const platform::VirtualFileSystem& GetVfs() const noexcept { return Vfs; }
+    [[nodiscard]] platform::VirtualFileSystem& GetVfs() noexcept {
+        return Vfs;
+    }
+    [[nodiscard]] const platform::VirtualFileSystem& GetVfs() const noexcept {
+        return Vfs;
+    }
 
-    [[nodiscard]] platform::FileWatcher& GetFileWatcher() noexcept { return Watcher; }
-    [[nodiscard]] const platform::FileWatcher& GetFileWatcher() const noexcept { return Watcher; }
+    [[nodiscard]] platform::FileWatcher& GetFileWatcher() noexcept {
+        return Watcher;
+    }
+    [[nodiscard]] const platform::FileWatcher& GetFileWatcher() const noexcept {
+        return Watcher;
+    }
 
-    [[nodiscard]] asset::AssetManager& GetAssetManager() noexcept { return Assets; }
-    [[nodiscard]] const asset::AssetManager& GetAssetManager() const noexcept { return Assets; }
+    [[nodiscard]] asset::AssetManager& GetAssetManager() noexcept {
+        return Assets;
+    }
+    [[nodiscard]] const asset::AssetManager& GetAssetManager() const noexcept {
+        return Assets;
+    }
 
-    [[nodiscard]] world::World& GetWorld() noexcept { return ActiveWorld; }
-    [[nodiscard]] const world::World& GetWorld() const noexcept { return ActiveWorld; }
+    [[nodiscard]] world::World& GetWorld() noexcept {
+        return ActiveWorld;
+    }
+    [[nodiscard]] const world::World& GetWorld() const noexcept {
+        return ActiveWorld;
+    }
 
-    [[nodiscard]] world::TuningStore& GetTuning() noexcept { return Tuning; }
-    [[nodiscard]] const world::TuningStore& GetTuning() const noexcept { return Tuning; }
+    [[nodiscard]] world::TuningStore& GetTuning() noexcept {
+        return Tuning;
+    }
+    [[nodiscard]] const world::TuningStore& GetTuning() const noexcept {
+        return Tuning;
+    }
 
-    [[nodiscard]] platform::InputActionMap& GetInputActions() noexcept { return InputActions; }
+    [[nodiscard]] platform::InputActionMap& GetInputActions() noexcept {
+        return InputActions;
+    }
     [[nodiscard]] const platform::InputActionMap& GetInputActions() const noexcept {
         return InputActions;
     }
 
-    [[nodiscard]] physics::PhysicsWorld& GetPhysics() noexcept { return Physics; }
-    [[nodiscard]] const physics::PhysicsWorld& GetPhysics() const noexcept { return Physics; }
+    [[nodiscard]] physics::PhysicsWorld& GetPhysics() noexcept {
+        return Physics;
+    }
+    [[nodiscard]] const physics::PhysicsWorld& GetPhysics() const noexcept {
+        return Physics;
+    }
 
-    [[nodiscard]] anim::AnimationSystem& GetAnimation() noexcept { return Anim; }
-    [[nodiscard]] const anim::AnimationSystem& GetAnimation() const noexcept { return Anim; }
+    [[nodiscard]] anim::AnimationSystem& GetAnimation() noexcept {
+        return Anim;
+    }
+    [[nodiscard]] const anim::AnimationSystem& GetAnimation() const noexcept {
+        return Anim;
+    }
 
-    [[nodiscard]] CameraRigSystem& GetCameraRig() noexcept { return CameraRig; }
-    [[nodiscard]] const CameraRigSystem& GetCameraRig() const noexcept { return CameraRig; }
+    [[nodiscard]] CameraRigSystem& GetCameraRig() noexcept {
+        return CameraRig;
+    }
+    [[nodiscard]] const CameraRigSystem& GetCameraRig() const noexcept {
+        return CameraRig;
+    }
 
-    [[nodiscard]] render::Renderer* GetRenderer() noexcept { return RendererLayer.get(); }
+    [[nodiscard]] render::Renderer* GetRenderer() noexcept {
+        return RendererLayer.get();
+    }
     [[nodiscard]] const render::Renderer* GetRenderer() const noexcept {
         return RendererLayer.get();
     }
 
-    [[nodiscard]] core::LinearAllocator& GetFrameAllocator() noexcept { return *FrameAllocator; }
-    [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept { return Config; }
-    [[nodiscard]] const RuntimeStats& GetStats() const noexcept { return Stats; }
+    [[nodiscard]] core::LinearAllocator& GetFrameAllocator() noexcept {
+        return *FrameAllocator;
+    }
+    [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept {
+        return Config;
+    }
+    [[nodiscard]] const RuntimeStats& GetStats() const noexcept {
+        return Stats;
+    }
 
     [[nodiscard]] nlohmann::json CapturePerfSnapshot(bool ResetPeaks = false);
     [[nodiscard]] nlohmann::json Inspect() const;
@@ -279,8 +338,7 @@ private:
 
     std::unordered_map<u64, CachedObjectTransform> PrevObjectTransforms;
     std::unordered_map<u64, std::vector<core::Mat4>> PrevEntityBonePalettes;
-    std::array<std::vector<StageCallbackEntry>, static_cast<usize>(FrameStage::Count)>
-        StageCallbacks{};
+    std::array<std::vector<StageCallbackEntry>, static_cast<usize>(FrameStage::Count)> StageCallbacks{};
     std::vector<BoundaryHookEntry> BoundaryHooks;
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;

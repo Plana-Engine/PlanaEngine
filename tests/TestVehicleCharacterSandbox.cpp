@@ -92,7 +92,8 @@ namespace {
 TEST_CASE(
     "Character stair climb, vehicle enter/exit, blocked-door fallback, and spring-arm wall "
     "avoidance",
-    "[character][vehicle][camera][m4]") {
+    "[character][vehicle][camera][m4]"
+) {
     using namespace plana;
 
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
@@ -128,8 +129,7 @@ TEST_CASE(
     CHECK(WorldRef.TryGet<physics::CharacterControllerComponent>(Player)->IsGrounded);
 
     // Place player in front of ConcreteStair1 ([-4.8, 0.0, 3.6]) facing +Z and walk up stairs.
-    WorldRef.TryGet<world::TransformComponent>(Player)->Position =
-        core::WorldPos64{-4.8, 0.02, 3.6};
+    WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPos64{-4.8, 0.02, 3.6};
     WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CamEnt)->OrbitYawDeg = 0.0f;
     for (int Tick = 0; Tick < 90; ++Tick) {
         platform::InputFrame WalkFrame{};
@@ -142,8 +142,7 @@ TEST_CASE(
 
     // 2. Return next to SportsCoupe and press Interact -> Enter vehicle -> SitDriving + Vehicle
     // context!
-    WorldRef.TryGet<world::TransformComponent>(Player)->Position =
-        core::WorldPos64{-2.05, 0.02, 0.0};
+    WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPos64{-2.05, 0.02, 0.0};
     REQUIRE(Engine.StepFrames(5) == 5);
 
     {
@@ -152,20 +151,22 @@ TEST_CASE(
         Engine.GetPlatform().InjectInput(EnterFrame);
         REQUIRE(Engine.StepFrame());
     }
-    CHECK(WorldRef.TryGet<physics::CharacterControllerComponent>(Player)->State ==
-          physics::CharacterMovementState::EnteringVehicle);
+    CHECK(
+        WorldRef.TryGet<physics::CharacterControllerComponent>(Player)->State ==
+        physics::CharacterMovementState::EnteringVehicle
+    );
 
     REQUIRE(Engine.StepFrames(25) == 25);
-    CHECK(WorldRef.TryGet<physics::CharacterControllerComponent>(Player)->State ==
-          physics::CharacterMovementState::DrivingVehicle);
+    CHECK(
+        WorldRef.TryGet<physics::CharacterControllerComponent>(Player)->State ==
+        physics::CharacterMovementState::DrivingVehicle
+    );
     CHECK(Engine.GetInputActions().GetActiveContext() == platform::InputContext::Vehicle);
-    CHECK(WorldRef.TryGet<anim::AnimatorComponent>(Player)->LocomotionState ==
-          anim::LocomotionAnimState::SitDriving);
+    CHECK(WorldRef.TryGet<anim::AnimatorComponent>(Player)->LocomotionState == anim::LocomotionAnimState::SitDriving);
 
     // 3. Drive straight through DynamicCrate stack -> verify speed, FOV expansion, and crate
     // impact!
-    const core::WorldPos64 InitialCratePos =
-        WorldRef.TryGet<world::TransformComponent>(CrateTop)->Position;
+    const core::WorldPos64 InitialCratePos = WorldRef.TryGet<world::TransformComponent>(CrateTop)->Position;
     const f32 RestFov = WorldRef.TryGet<world::CameraComponent>(CamEnt)->FovYDegrees;
 
     f32 PeakFov = RestFov;
@@ -179,8 +180,7 @@ TEST_CASE(
 
     CHECK(WorldRef.TryGet<world::TransformComponent>(Coupe)->Position.Z > 22.0);
     CHECK(PeakFov > RestFov + 2.0f);
-    CHECK(WorldRef.TryGet<world::TransformComponent>(CrateTop)->Position.DistanceSquaredTo(
-              InitialCratePos) > 1.0);
+    CHECK(WorldRef.TryGet<world::TransformComponent>(CrateTop)->Position.DistanceSquaredTo(InitialCratePos) > 1.0);
 
     // 4. Brake to a stop, block the left (-X) door with a wall, and verify safe exit picks +X door!
     for (int Tick = 0; Tick < 220; ++Tick) {
@@ -195,8 +195,7 @@ TEST_CASE(
     }
     REQUIRE(WorldRef.TryGet<physics::VehicleComponent>(Coupe)->SpeedKmh < 5.0f);
 
-    const core::WorldPos64 StoppedCarPos =
-        WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
+    const core::WorldPos64 StoppedCarPos = WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
     const core::Quat StoppedCarRot = WorldRef.TryGet<world::TransformComponent>(Coupe)->Rotation;
 
     const world::EntityId DoorBlockWall = WorldRef.CreateEntity("DoorBlockWall");
@@ -223,10 +222,12 @@ TEST_CASE(
     // Verify character exited on the unobstructed +X side rather than inside the -X wall!
     const core::DVec3 ExitRelWorld =
         WorldRef.TryGet<world::TransformComponent>(Player)->Position.OffsetFrom(StoppedCarPos);
-    const core::Vec3 ExitLocal =
-        glm::inverse(StoppedCarRot) * core::Vec3{static_cast<f32>(ExitRelWorld.x),
-                                                 static_cast<f32>(ExitRelWorld.y),
-                                                 static_cast<f32>(ExitRelWorld.z)};
+    const core::Vec3 ExitLocal = glm::inverse(StoppedCarRot) *
+        core::Vec3{
+            static_cast<f32>(ExitRelWorld.x),
+            static_cast<f32>(ExitRelWorld.y),
+            static_cast<f32>(ExitRelWorld.z)
+        };
     CHECK(ExitLocal.x > 0.8f);
 
     // 5. Spring-Arm sphere-sweep wall avoidance when wall stands between pivot and camera!
@@ -236,8 +237,8 @@ TEST_CASE(
 
     const core::WorldPos64 PlayerPos = WorldRef.TryGet<world::TransformComponent>(Player)->Position;
     const core::WorldPos64 CamPos = WorldRef.TryGet<world::TransformComponent>(CamEnt)->Position;
-    const core::WorldPos64 MidWallPos = PlayerPos.Translated(
-        core::Vec3{0.0f, 1.4f, 0.0f} + core::Vec3{CamPos.OffsetFrom(PlayerPos)} * 0.45f);
+    const core::WorldPos64 MidWallPos =
+        PlayerPos.Translated(core::Vec3{0.0f, 1.4f, 0.0f} + core::Vec3{CamPos.OffsetFrom(PlayerPos)} * 0.45f);
 
     const world::EntityId CamWall = WorldRef.CreateEntity("CameraOccluderWall");
     WorldRef.AddOrReplace<world::TransformComponent>(CamWall).Position = MidWallPos;
@@ -259,8 +260,7 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
-TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsystem inspect",
-          "[agent][tuning][m4]") {
+TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsystem inspect", "[agent][tuning][m4]") {
     using namespace plana;
 
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
@@ -320,8 +320,7 @@ TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsy
         {"params", {{"domain", "vehicle"}, {"MaxEngineTorqueNm", 720.0f}}},
     });
     REQUIRE(GoodVehPatch.contains("result"));
-    CHECK(Engine.GetPhysics().GetVehicleTuning().GetProfile("sports_coupe").MaxEngineTorqueNm ==
-          Catch::Approx(720.0f));
+    CHECK(Engine.GetPhysics().GetVehicleTuning().GetProfile("sports_coupe").MaxEngineTorqueNm == Catch::Approx(720.0f));
 
     // 3. Scripted sim.step using 'repeat' to enter car and accelerate!
     const nlohmann::json StepResp = Dispatcher.ExecuteRequest({
@@ -331,12 +330,13 @@ TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsy
         {"params",
          {
              {"frames", 120},
-             {"inputs", nlohmann::json::array({
-                            {{"repeat", 5}},
-                            {{"buttons", {"Interact"}}, {"repeat", 1}},
-                            {{"repeat", 24}},
-                            {{"throttle", 1.0f}, {"steer", 0.20f}, {"repeat", 90}},
-                        })},
+             {"inputs",
+              nlohmann::json::array({
+                  {{"repeat", 5}},
+                  {{"buttons", {"Interact"}}, {"repeat", 1}},
+                  {{"repeat", 24}},
+                  {{"throttle", 1.0f}, {"steer", 0.20f}, {"repeat", 90}},
+              })},
          }},
     });
     REQUIRE(StepResp.contains("result"));
@@ -354,7 +354,8 @@ TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsy
 TEST_CASE(
     "M4 Exit Gate: 1000-frame headless deterministic character + vehicle + collision replay (0.0 "
     "error)",
-    "[physics][determinism][m4]") {
+    "[physics][determinism][m4]"
+) {
     using namespace plana;
 
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
@@ -400,8 +401,10 @@ TEST_CASE(
     const world::EntityId PlayerA = WorldA.FindEntityByName("PlayerCharacter");
     REQUIRE(CoupeA.IsValid());
     REQUIRE(PlayerA.IsValid());
-    CHECK(WorldA.TryGet<world::TransformComponent>(CoupeA)->Position.DistanceSquaredTo(
-              core::WorldPos64{0.0, 0.66, 0.0}) > 400.0);
+    CHECK(
+        WorldA.TryGet<world::TransformComponent>(CoupeA)->Position.DistanceSquaredTo(core::WorldPos64{0.0, 0.66, 0.0}) >
+        400.0
+    );
     CHECK_FALSE(WorldA.TryGet<physics::CharacterControllerComponent>(PlayerA)->IsInVehicle());
 
     f64 MaxPosError = 0.0;
@@ -464,8 +467,7 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
-TEST_CASE("M4 Vehicle & Character Sandbox GPU Skinning + PBR + CSM Golden Image Diff",
-          "[render][pbr][golden][m4]") {
+TEST_CASE("M4 Vehicle & Character Sandbox GPU Skinning + PBR + CSM Golden Image Diff", "[render][pbr][golden][m4]") {
     using namespace plana;
 
     runtime::RuntimeConfig Cfg{};
@@ -519,7 +521,8 @@ TEST_CASE("M4 Vehicle & Character Sandbox GPU Skinning + PBR + CSM Golden Image 
             {"draw_physics_colliders", true},
             {"draw_vehicle_telemetry", true},
         },
-        PatchErr));
+        PatchErr
+    ));
     render::ImageRgba8 DebugCaptured{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(DebugCaptured, true));
     CHECK(Ren->GetLastFrameStats().DebugLinesSubmitted > 20u);
@@ -534,7 +537,8 @@ TEST_CASE("M4 Vehicle & Character Sandbox GPU Skinning + PBR + CSM Golden Image 
 TEST_CASE(
     "M4 Physics lifecycle & edge-case guards: collider exclusion, dead driver brake, gear clamp, "
     "re-init",
-    "[physics][m4]") {
+    "[physics][m4]"
+) {
     using namespace plana;
 
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
@@ -559,8 +563,7 @@ TEST_CASE(
 
     // Static ground floor.
     const world::EntityId Floor = World.CreateEntity("Floor");
-    World.AddOrReplace<world::TransformComponent>(Floor).Position =
-        core::WorldPos64{0.0, -0.5, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPos64{0.0, -0.5, 0.0};
     auto& FloorCol = World.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCol.Shape = physics::ColliderShapeKind::Box;
     FloorCol.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
@@ -571,8 +574,7 @@ TEST_CASE(
     World.AddOrReplace<physics::VehicleComponent>(Car);
 
     const world::EntityId Driver = World.CreateEntity("TestDriver");
-    World.AddOrReplace<world::TransformComponent>(Driver).Position =
-        core::WorldPos64{-1.6, 0.95, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Driver).Position = core::WorldPos64{-1.6, 0.95, 0.0};
     auto& DriverChar = World.AddOrReplace<physics::CharacterControllerComponent>(Driver);
     // Redundant ColliderComponent on a CharacterController entity must NOT spawn a duplicate static
     // body or leak on vehicle enter/exit.
@@ -589,8 +591,7 @@ TEST_CASE(
     // 4th leaked standalone collider!).
     CHECK(Phys.GetTotalBodyCount() == 3u);
 
-    const core::WorldPos64 OnFootDriverPos =
-        World.TryGet<world::TransformComponent>(Driver)->Position;
+    const core::WorldPos64 OnFootDriverPos = World.TryGet<world::TransformComponent>(Driver)->Position;
     physics::RaycastQuery CharRay{};
     CharRay.Origin = OnFootDriverPos.Translated(core::Vec3{0.0f, 0.9f, -2.0f});
     CharRay.Direction = core::Vec3{0.0f, 0.0f, 1.0f};
@@ -613,8 +614,9 @@ TEST_CASE(
     Phys.SyncToWorld(World);
     bool SawCharacterTrigger = false;
     for (const physics::CollisionContactEvent& Ev : Phys.GetLastStepContacts()) {
-        if (Ev.IsTriggerOverlap && ((Ev.EntityA == Driver && Ev.EntityB == ZoneTrigger) ||
-                                    (Ev.EntityA == ZoneTrigger && Ev.EntityB == Driver))) {
+        if (Ev.IsTriggerOverlap &&
+            ((Ev.EntityA == Driver && Ev.EntityB == ZoneTrigger) ||
+             (Ev.EntityA == ZoneTrigger && Ev.EntityB == Driver))) {
             SawCharacterTrigger = true;
         }
     }
@@ -637,8 +639,7 @@ TEST_CASE(
     REQUIRE(DriverChar.State == physics::CharacterMovementState::DrivingVehicle);
     // While inside vehicle, native inner body switches to EmptyShape so Character-layer raycasts
     // pass cleanly through without hitting the hidden occupant.
-    const core::WorldPos64 SeatedDriverPos =
-        World.TryGet<world::TransformComponent>(Driver)->Position;
+    const core::WorldPos64 SeatedDriverPos = World.TryGet<world::TransformComponent>(Driver)->Position;
     CharRay.Origin = SeatedDriverPos.Translated(core::Vec3{0.0f, 0.5f, -3.0f});
     CHECK_FALSE(Phys.RaycastClosest(CharRay).Hit);
 

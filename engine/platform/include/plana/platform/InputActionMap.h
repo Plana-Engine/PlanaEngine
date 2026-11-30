@@ -92,21 +92,31 @@ public:
 
     void ResetDefaults();
 
-    void SetActiveContext(InputContext Context) noexcept { ActiveContext = Context; }
-    [[nodiscard]] InputContext GetActiveContext() const noexcept { return ActiveContext; }
+    void SetActiveContext(InputContext Context) noexcept {
+        ActiveContext = Context;
+    }
+    [[nodiscard]] InputContext GetActiveContext() const noexcept {
+        return ActiveContext;
+    }
 
-    void SetUiOverlayActive(bool Enabled) noexcept { UiOverlayActive = Enabled; }
-    [[nodiscard]] bool IsUiOverlayActive() const noexcept { return UiOverlayActive; }
+    void SetUiOverlayActive(bool Enabled) noexcept {
+        UiOverlayActive = Enabled;
+    }
+    [[nodiscard]] bool IsUiOverlayActive() const noexcept {
+        return UiOverlayActive;
+    }
 
     [[nodiscard]] const GamepadCurveSettings& GetGamepadSettings() const noexcept {
         return GamepadSettings;
     }
     void SetGamepadSettings(const GamepadCurveSettings& Settings);
 
-    [[nodiscard]] static core::Vec2 ApplyStickDeadzoneAndCurve(core::Vec2 RawStick,
-                                                               f32 RadialDeadzone,
-                                                               f32 AxialDeadzone,
-                                                               f32 Exponent) noexcept;
+    [[nodiscard]] static core::Vec2 ApplyStickDeadzoneAndCurve(
+        core::Vec2 RawStick,
+        f32 RadialDeadzone,
+        f32 AxialDeadzone,
+        f32 Exponent
+    ) noexcept;
     [[nodiscard]] static f32 ApplyTriggerDeadzone(f32 RawTrigger, f32 Deadzone) noexcept;
     [[nodiscard]] static f32 ApplySignedAxisCurve(f32 Value, f32 Exponent) noexcept;
 
@@ -115,16 +125,24 @@ public:
         return LastResolved;
     }
 
-    [[nodiscard]] u64 GetRevision() const noexcept { return Revision; }
+    [[nodiscard]] u64 GetRevision() const noexcept {
+        return Revision;
+    }
 
     [[nodiscard]] nlohmann::json ToJson() const;
     [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
     [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
 
-    [[nodiscard]] bool LoadFromFile(const VirtualFileSystem& Vfs,
-                                    std::string_view LogicalOrPhysicalPath, std::string& OutError);
-    [[nodiscard]] bool SaveToFile(VirtualFileSystem& Vfs, std::string_view LogicalOrPhysicalPath,
-                                  std::string& OutError) const;
+    [[nodiscard]] bool LoadFromFile(
+        const VirtualFileSystem& Vfs,
+        std::string_view LogicalOrPhysicalPath,
+        std::string& OutError
+    );
+    [[nodiscard]] bool SaveToFile(
+        VirtualFileSystem& Vfs,
+        std::string_view LogicalOrPhysicalPath,
+        std::string& OutError
+    ) const;
 
     [[nodiscard]] nlohmann::json Inspect() const;
 

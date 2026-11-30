@@ -47,9 +47,12 @@ int JoltJobSystemAdapter::GetMaxConcurrency() const {
     return static_cast<int>(std::max(1u, CoreJobs->GetWorkerCount() + 1u));
 }
 
-JPH::JobSystem::JobHandle JoltJobSystemAdapter::CreateJob(const char* Name, JPH::ColorArg Color,
-                                                          const JobFunction& JobFn,
-                                                          JPH::uint32 NumDependencies) {
+JPH::JobSystem::JobHandle JoltJobSystemAdapter::CreateJob(
+    const char* Name,
+    JPH::ColorArg Color,
+    const JobFunction& JobFn,
+    JPH::uint32 NumDependencies
+) {
     JPH::uint32 Index = JPH::FixedSizeFreeList<Job>::cInvalidObjectIndex;
     for (;;) {
         Index = JobsPool.ConstructObject(Name, Color, this, JobFn, NumDependencies);
@@ -67,9 +70,14 @@ JPH::JobSystem::JobHandle JoltJobSystemAdapter::CreateJob(const char* Name, JPH:
     return Handle;
 }
 
-void JoltJobSystemAdapter::CreateJobs(const char* Name, JPH::ColorArg Color,
-                                      const JobFunction& JobFn, JobHandle* OutJobs,
-                                      JPH::uint32 NumJobs, JPH::uint32 NumDependencies) {
+void JoltJobSystemAdapter::CreateJobs(
+    const char* Name,
+    JPH::ColorArg Color,
+    const JobFunction& JobFn,
+    JobHandle* OutJobs,
+    JPH::uint32 NumJobs,
+    JPH::uint32 NumDependencies
+) {
     if (OutJobs == nullptr || NumJobs == 0) {
         return;
     }
@@ -105,8 +113,7 @@ void JoltJobSystemAdapter::QueueJob(Job* TargetJob) {
     if (TargetJob == nullptr) {
         return;
     }
-    if (!AcceptingDispatches.load(std::memory_order_acquire) || CoreJobs == nullptr ||
-        !CoreJobs->IsInitialized()) {
+    if (!AcceptingDispatches.load(std::memory_order_acquire) || CoreJobs == nullptr || !CoreJobs->IsInitialized()) {
         TargetJob->Execute();
         return;
     }
@@ -129,8 +136,7 @@ void JoltJobSystemAdapter::QueueJobs(Job** TargetJobs, JPH::uint NumJobs) {
         QueueJob(TargetJobs[0]);
         return;
     }
-    if (!AcceptingDispatches.load(std::memory_order_acquire) || CoreJobs == nullptr ||
-        !CoreJobs->IsInitialized()) {
+    if (!AcceptingDispatches.load(std::memory_order_acquire) || CoreJobs == nullptr || !CoreJobs->IsInitialized()) {
         for (JPH::uint Index = 0; Index < NumJobs; ++Index) {
             if (TargetJobs[Index] != nullptr) {
                 TargetJobs[Index]->Execute();

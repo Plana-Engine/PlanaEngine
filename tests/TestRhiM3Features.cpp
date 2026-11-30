@@ -7,8 +7,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/rhi/ShaderCompiler.h"
 
-TEST_CASE("RHI M3 Deferred Deletion, Bindless Free-List, Compute Dispatch, and IndirectCount",
-          "[rhi][m3]") {
+TEST_CASE("RHI M3 Deferred Deletion, Bindless Free-List, Compute Dispatch, and IndirectCount", "[rhi][m3]") {
     plana::rhi::Device Dev;
     plana::rhi::DeviceConfig Cfg{};
     Cfg.ApplicationName = "PlanaM3RhiTest";
@@ -20,22 +19,26 @@ TEST_CASE("RHI M3 Deferred Deletion, Bindless Free-List, Compute Dispatch, and I
     }
 
     // 1. Verify Bindless Slot Free-List Reclamation across create/unregister/collect cycles
-    const plana::rhi::SamplerHandle Samp = Dev.CreateSampler(plana::rhi::SamplerDesc{
-        .LinearFilter = true,
-        .DebugName = "TestBindlessSampler",
-    });
+    const plana::rhi::SamplerHandle Samp = Dev.CreateSampler(
+        plana::rhi::SamplerDesc{
+            .LinearFilter = true,
+            .DebugName = "TestBindlessSampler",
+        }
+    );
     REQUIRE(Samp.IsValid());
 
     const std::array<plana::u8, 4> Pixel = {255, 128, 64, 255};
     plana::u32 FirstAllocatedSlot = plana::rhi::Device::InvalidBindlessIndex;
     for (int Iter = 0; Iter < 8; ++Iter) {
-        const plana::rhi::TextureHandle Tex = Dev.CreateTexture(plana::rhi::TextureDesc{
-            .Width = 1,
-            .Height = 1,
-            .PixelFormat = plana::rhi::Format::RGBA8Unorm,
-            .Usage = plana::rhi::TextureUsage::Sampled | plana::rhi::TextureUsage::TransferDst,
-            .DebugName = "TransientBindlessTex",
-        });
+        const plana::rhi::TextureHandle Tex = Dev.CreateTexture(
+            plana::rhi::TextureDesc{
+                .Width = 1,
+                .Height = 1,
+                .PixelFormat = plana::rhi::Format::RGBA8Unorm,
+                .Usage = plana::rhi::TextureUsage::Sampled | plana::rhi::TextureUsage::TransferDst,
+                .DebugName = "TransientBindlessTex",
+            }
+        );
         REQUIRE(Tex.IsValid());
         REQUIRE(Dev.UploadTextureData(Tex, Pixel.data(), Pixel.size()));
         const plana::u32 Slot = Dev.RegisterBindlessTexture(Tex, Samp);
@@ -59,13 +62,15 @@ TEST_CASE("RHI M3 Deferred Deletion, Bindless Free-List, Compute Dispatch, and I
 
     // Verify in-flight Deferred Deletion holds resources alive while FrameActive == true
     {
-        const plana::rhi::TextureHandle InFlightTex = Dev.CreateTexture(plana::rhi::TextureDesc{
-            .Width = 1,
-            .Height = 1,
-            .PixelFormat = plana::rhi::Format::RGBA8Unorm,
-            .Usage = plana::rhi::TextureUsage::Sampled | plana::rhi::TextureUsage::TransferDst,
-            .DebugName = "InFlightDeferredTex",
-        });
+        const plana::rhi::TextureHandle InFlightTex = Dev.CreateTexture(
+            plana::rhi::TextureDesc{
+                .Width = 1,
+                .Height = 1,
+                .PixelFormat = plana::rhi::Format::RGBA8Unorm,
+                .Usage = plana::rhi::TextureUsage::Sampled | plana::rhi::TextureUsage::TransferDst,
+                .DebugName = "InFlightDeferredTex",
+            }
+        );
         REQUIRE(InFlightTex.IsValid());
         const plana::u32 InFlightBindless = Dev.RegisterBindlessTexture(InFlightTex, Samp);
         REQUIRE(InFlightBindless != plana::rhi::Device::InvalidBindlessIndex);
@@ -103,39 +108,46 @@ TEST_CASE("RHI M3 Deferred Deletion, Bindless Free-List, Compute Dispatch, and I
         }
     )";
 
-    const auto CsBlob = Compiler.Compile(plana::rhi::ShaderCompileRequest{
-        .ModuleName = "InlineComputeTest",
-        .SourceCode = ComputeSrc,
-        .EntryPoint = "ComputeMain",
-        .Stage = plana::rhi::ShaderStage::Compute,
-    });
+    const auto CsBlob = Compiler.Compile(
+        plana::rhi::ShaderCompileRequest{
+            .ModuleName = "InlineComputeTest",
+            .SourceCode = ComputeSrc,
+            .EntryPoint = "ComputeMain",
+            .Stage = plana::rhi::ShaderStage::Compute,
+        }
+    );
     INFO("Compute diagnostics: " << CsBlob.Diagnostics);
     REQUIRE(CsBlob.Success);
 
-    const plana::rhi::ShaderHandle CsShader = Dev.CreateShader(
-        CsBlob.SpirvWords, plana::rhi::ShaderStage::Compute, CsBlob.Reflection.SpirvEntryPoint);
-    const plana::rhi::ComputePipelineHandle CompPipe =
-        Dev.CreateComputePipeline(plana::rhi::ComputePipelineDesc{
+    const plana::rhi::ShaderHandle CsShader =
+        Dev.CreateShader(CsBlob.SpirvWords, plana::rhi::ShaderStage::Compute, CsBlob.Reflection.SpirvEntryPoint);
+    const plana::rhi::ComputePipelineHandle CompPipe = Dev.CreateComputePipeline(
+        plana::rhi::ComputePipelineDesc{
             .ComputeShader = CsShader,
             .PushConstantBytes = 8,
             .DebugName = "InlineComputePipe",
-        });
+        }
+    );
     REQUIRE(CompPipe.IsValid());
 
     constexpr plana::u32 ElemCount = 64;
-    const plana::rhi::BufferHandle GpuStorage = Dev.CreateBuffer(plana::rhi::BufferDesc{
-        .SizeBytes = ElemCount * sizeof(plana::u32),
-        .Usage = plana::rhi::BufferUsage::Storage | plana::rhi::BufferUsage::StagingSrc |
-                 plana::rhi::BufferUsage::ShaderDeviceAddress,
-        .Memory = plana::rhi::MemoryUsage::GpuOnly,
-        .DebugName = "ComputeOutputBuffer",
-    });
-    const plana::rhi::BufferHandle Readback = Dev.CreateBuffer(plana::rhi::BufferDesc{
-        .SizeBytes = ElemCount * sizeof(plana::u32),
-        .Usage = plana::rhi::BufferUsage::StagingDst,
-        .Memory = plana::rhi::MemoryUsage::GpuToCpu,
-        .DebugName = "ComputeReadbackBuffer",
-    });
+    const plana::rhi::BufferHandle GpuStorage = Dev.CreateBuffer(
+        plana::rhi::BufferDesc{
+            .SizeBytes = ElemCount * sizeof(plana::u32),
+            .Usage = plana::rhi::BufferUsage::Storage | plana::rhi::BufferUsage::StagingSrc |
+                plana::rhi::BufferUsage::ShaderDeviceAddress,
+            .Memory = plana::rhi::MemoryUsage::GpuOnly,
+            .DebugName = "ComputeOutputBuffer",
+        }
+    );
+    const plana::rhi::BufferHandle Readback = Dev.CreateBuffer(
+        plana::rhi::BufferDesc{
+            .SizeBytes = ElemCount * sizeof(plana::u32),
+            .Usage = plana::rhi::BufferUsage::StagingDst,
+            .Memory = plana::rhi::MemoryUsage::GpuToCpu,
+            .DebugName = "ComputeReadbackBuffer",
+        }
+    );
     const plana::u32 StorageBindless = Dev.RegisterBindlessStorageBuffer(GpuStorage);
     REQUIRE(StorageBindless != plana::rhi::Device::InvalidBindlessIndex);
 
@@ -145,13 +157,19 @@ TEST_CASE("RHI M3 Deferred Deletion, Bindless Free-List, Compute Dispatch, and I
     } Payload{.OutBindless = StorageBindless, .Count = ElemCount};
 
     REQUIRE(Dev.ImmediateSubmit([&](plana::rhi::CommandList& Cmd) {
-        Cmd.BufferTransition(GpuStorage, plana::rhi::ResourceState::Undefined,
-                             plana::rhi::ResourceState::StorageReadWrite);
+        Cmd.BufferTransition(
+            GpuStorage,
+            plana::rhi::ResourceState::Undefined,
+            plana::rhi::ResourceState::StorageReadWrite
+        );
         Cmd.BindComputePipeline(CompPipe);
         Cmd.PushComputeConstants(CompPipe, &Payload, sizeof(Payload), 0);
         Cmd.Dispatch(2, 1, 1);
-        Cmd.BufferTransition(GpuStorage, plana::rhi::ResourceState::StorageReadWrite,
-                             plana::rhi::ResourceState::TransferSrc);
+        Cmd.BufferTransition(
+            GpuStorage,
+            plana::rhi::ResourceState::StorageReadWrite,
+            plana::rhi::ResourceState::TransferSrc
+        );
         Cmd.CopyBuffer(GpuStorage, Readback, ElemCount * sizeof(plana::u32));
     }));
 
@@ -175,31 +193,31 @@ TEST_CASE("RHI M3 Deferred Deletion, Bindless Free-List, Compute Dispatch, and I
     Dev.Shutdown();
 }
 
-TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same-pass accesses",
-          "[render][rhi][m3]") {
+TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same-pass accesses", "[render][rhi][m3]") {
     plana::render::RenderGraph Graph;
     const plana::rhi::TextureHandle DummyArrayTex{.Index = 1, .Generation = 1};
     const plana::rhi::BufferHandle DummyBuf{.Index = 2, .Generation = 1};
 
     // Import a 4-layer shadow array where only layers 0 and 1 are written before whole-array read.
-    const auto RgArray = Graph.ImportTexture("ShadowArray", DummyArrayTex,
-                                             plana::rhi::ResourceState::Undefined, 1u, 4u);
-    const auto RgBuf =
-        Graph.ImportBuffer("ScratchBuf", DummyBuf, plana::rhi::ResourceState::Undefined);
+    const auto RgArray =
+        Graph.ImportTexture("ShadowArray", DummyArrayTex, plana::rhi::ResourceState::Undefined, 1u, 4u);
+    const auto RgBuf = Graph.ImportBuffer("ScratchBuf", DummyBuf, plana::rhi::ResourceState::Undefined);
 
     Graph.AddPass(
         "WriteLayer0",
         [&](plana::render::RenderGraph::PassBuilder& Builder) {
             Builder.WriteDepthSubresource(RgArray, 0u, 0u, true, 1.0f);
         },
-        [](plana::rhi::CommandList&) {});
+        [](plana::rhi::CommandList&) {}
+    );
 
     Graph.AddPass(
         "WriteLayer1",
         [&](plana::render::RenderGraph::PassBuilder& Builder) {
             Builder.WriteDepthSubresource(RgArray, 0u, 1u, true, 1.0f);
         },
-        [](plana::rhi::CommandList&) {});
+        [](plana::rhi::CommandList&) {}
+    );
 
     Graph.AddPass(
         "ReadWholeArrayAndDoubleTouchBuffer",
@@ -210,7 +228,8 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
             Builder.WriteBuffer(RgBuf, plana::rhi::ResourceState::StorageReadWrite);
             Builder.MarkSideEffect();
         },
-        [](plana::rhi::CommandList&) {});
+        [](plana::rhi::CommandList&) {}
+    );
 
     REQUIRE(Graph.Compile());
     REQUIRE(Graph.GetCulledPassCount() == 0u);
@@ -231,22 +250,23 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
     // Verify WriteBuffer followed by ReadBuffer in same pass preserves StorageReadWrite state for
     // downstream passes!
     plana::render::RenderGraph OrderGraph;
-    const auto RgRwBuf =
-        OrderGraph.ImportBuffer("RwBuf", DummyBuf, plana::rhi::ResourceState::ShaderRead);
+    const auto RgRwBuf = OrderGraph.ImportBuffer("RwBuf", DummyBuf, plana::rhi::ResourceState::ShaderRead);
     OrderGraph.AddPass(
         "ComputeWriteThenRead",
         [&](plana::render::RenderGraph::PassBuilder& Builder) {
             Builder.WriteBuffer(RgRwBuf, plana::rhi::ResourceState::StorageReadWrite);
             Builder.ReadBuffer(RgRwBuf, plana::rhi::ResourceState::ShaderRead);
         },
-        [](plana::rhi::CommandList&) {});
+        [](plana::rhi::CommandList&) {}
+    );
     OrderGraph.AddPass(
         "DownstreamConsumer",
         [&](plana::render::RenderGraph::PassBuilder& Builder) {
             Builder.ReadBuffer(RgRwBuf, plana::rhi::ResourceState::IndirectArgument);
             Builder.MarkSideEffect();
         },
-        [](plana::rhi::CommandList&) {});
+        [](plana::rhi::CommandList&) {}
+    );
     REQUIRE(OrderGraph.Compile());
     const nlohmann::json OrderJson = OrderGraph.Inspect();
     REQUIRE(OrderJson["scheduled_passes"][0]["barriers"][0]["after"] == "StorageReadWrite");

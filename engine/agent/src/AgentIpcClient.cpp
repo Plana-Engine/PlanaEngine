@@ -78,7 +78,8 @@ struct AgentIpcClient::ImplState {
     bool WsaAcquired = false;
 };
 
-AgentIpcClient::AgentIpcClient() : Impl(std::make_unique<ImplState>()) {}
+AgentIpcClient::AgentIpcClient()
+    : Impl(std::make_unique<ImplState>()) {}
 
 AgentIpcClient::~AgentIpcClient() {
     try {
@@ -114,16 +115,20 @@ bool AgentIpcClient::Connect(u16 Port, std::string_view Host) {
         return false;
     }
 
-    if (connect(Impl->Sock, reinterpret_cast<const sockaddr*>(&ServerAddr), sizeof(ServerAddr)) !=
-        0) {
+    if (connect(Impl->Sock, reinterpret_cast<const sockaddr*>(&ServerAddr), sizeof(ServerAddr)) != 0) {
         Disconnect();
         return false;
     }
 
 #if defined(_WIN32)
     const DWORD RecvTimeoutMs = 30000;
-    (void)setsockopt(Impl->Sock, SOL_SOCKET, SO_RCVTIMEO,
-                     reinterpret_cast<const char*>(&RecvTimeoutMs), sizeof(RecvTimeoutMs));
+    (void)setsockopt(
+        Impl->Sock,
+        SOL_SOCKET,
+        SO_RCVTIMEO,
+        reinterpret_cast<const char*>(&RecvTimeoutMs),
+        sizeof(RecvTimeoutMs)
+    );
 #else
     timeval RecvTimeout{};
     RecvTimeout.tv_sec = 30;
@@ -151,8 +156,11 @@ bool AgentIpcClient::IsConnected() const noexcept {
     return Impl && Impl->Sock != InvalidClientSocket;
 }
 
-bool AgentIpcClient::SendRawRequest(std::string_view RequestJsonLine, std::string& OutResponseJson,
-                                    std::string& OutError) {
+bool AgentIpcClient::SendRawRequest(
+    std::string_view RequestJsonLine,
+    std::string& OutResponseJson,
+    std::string& OutError
+) {
     OutResponseJson.clear();
     if (!IsConnected()) {
         OutError = "AgentIpcClient is not connected";
@@ -171,14 +179,14 @@ bool AgentIpcClient::SendRawRequest(std::string_view RequestJsonLine, std::strin
     {
         const nlohmann::json OutParsed = nlohmann::json::parse(RequestJsonLine, nullptr, false);
         if (!OutParsed.is_discarded()) {
-            if (OutParsed.is_object() && OutParsed.contains("method") &&
-                OutParsed["method"].is_string() && !OutParsed.contains("id")) {
+            if (OutParsed.is_object() && OutParsed.contains("method") && OutParsed["method"].is_string() &&
+                !OutParsed.contains("id")) {
                 ExpectResponse = false;
             } else if (OutParsed.is_array() && !OutParsed.empty()) {
                 bool AllNotifications = true;
                 for (const nlohmann::json& Elem : OutParsed) {
-                    if (!Elem.is_object() || !Elem.contains("method") ||
-                        !Elem["method"].is_string() || Elem.contains("id")) {
+                    if (!Elem.is_object() || !Elem.contains("method") || !Elem["method"].is_string() ||
+                        Elem.contains("id")) {
                         AllNotifications = false;
                         break;
                     }
@@ -236,8 +244,12 @@ bool AgentIpcClient::SendRawRequest(std::string_view RequestJsonLine, std::strin
     }
 }
 
-bool AgentIpcClient::Call(std::string_view Method, const nlohmann::json& Params,
-                          nlohmann::json& OutResponse, std::string& OutError) {
+bool AgentIpcClient::Call(
+    std::string_view Method,
+    const nlohmann::json& Params,
+    nlohmann::json& OutResponse,
+    std::string& OutError
+) {
     const u64 Id = Impl->NextRequestId++;
     const nlohmann::json Req{
         {"jsonrpc", "2.0"},

@@ -22,29 +22,50 @@ struct DebugLineCommand {
 // AI, Agent) can emit WorldPos64 debug geometry without referencing plana::render.
 class DebugDrawBuffer {
 public:
-    void AddLine(const core::WorldPos64& Start, const core::WorldPos64& End,
-                 const core::Vec4& Color = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f},
-                 bool DepthTest = true, u32 DurationFrames = 1);
+    void AddLine(
+        const core::WorldPos64& Start,
+        const core::WorldPos64& End,
+        const core::Vec4& Color = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f},
+        bool DepthTest = true,
+        u32 DurationFrames = 1
+    );
 
-    void AddWireBox(const core::WorldPos64& Center, const core::Vec3& HalfExtents,
-                    const core::Quat& Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
-                    const core::Vec4& Color = core::Vec4{0.2f, 0.95f, 0.35f, 1.0f},
-                    bool DepthTest = true, u32 DurationFrames = 1);
+    void AddWireBox(
+        const core::WorldPos64& Center,
+        const core::Vec3& HalfExtents,
+        const core::Quat& Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+        const core::Vec4& Color = core::Vec4{0.2f, 0.95f, 0.35f, 1.0f},
+        bool DepthTest = true,
+        u32 DurationFrames = 1
+    );
 
-    void AddWireSphere(const core::WorldPos64& Center, f32 Radius,
-                       const core::Vec4& Color = core::Vec4{0.25f, 0.75f, 1.0f, 1.0f},
-                       u32 Segments = 16, bool DepthTest = true, u32 DurationFrames = 1);
+    void AddWireSphere(
+        const core::WorldPos64& Center,
+        f32 Radius,
+        const core::Vec4& Color = core::Vec4{0.25f, 0.75f, 1.0f, 1.0f},
+        u32 Segments = 16,
+        bool DepthTest = true,
+        u32 DurationFrames = 1
+    );
 
-    void AddWorldAxes(const core::WorldPos64& Origin, f32 AxisLength = 1.0f, bool DepthTest = true,
-                      u32 DurationFrames = 1);
+    void AddWorldAxes(
+        const core::WorldPos64& Origin,
+        f32 AxisLength = 1.0f,
+        bool DepthTest = true,
+        u32 DurationFrames = 1
+    );
 
     // Ages transient primitives after RenderSync extraction and removes expired entries.
     void EndFrame();
 
     void Clear() noexcept;
 
-    [[nodiscard]] std::span<const DebugLineCommand> GetLines() const noexcept { return Lines; }
-    [[nodiscard]] usize GetLineCount() const noexcept { return Lines.size(); }
+    [[nodiscard]] std::span<const DebugLineCommand> GetLines() const noexcept {
+        return Lines;
+    }
+    [[nodiscard]] usize GetLineCount() const noexcept {
+        return Lines.size();
+    }
 
     [[nodiscard]] nlohmann::json Inspect() const;
 

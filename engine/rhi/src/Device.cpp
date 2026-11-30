@@ -161,8 +161,8 @@ SyncAccessInfo MapResourceState(ResourceState State, bool IsDepth, bool IsSource
     switch (State) {
         case ResourceState::Undefined:
             return SyncAccessInfo{
-                .StageMask = IsSourceBarrier ? VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT
-                                             : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                .StageMask =
+                    IsSourceBarrier ? VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 .AccessMask = VK_ACCESS_2_NONE,
                 .ImageLayout = VK_IMAGE_LAYOUT_UNDEFINED,
             };
@@ -186,48 +186,41 @@ SyncAccessInfo MapResourceState(ResourceState State, bool IsDepth, bool IsSource
             };
         case ResourceState::ShaderRead:
             return SyncAccessInfo{
-                .StageMask = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT |
-                             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
-                             VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                .StageMask = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                 .AccessMask = VK_ACCESS_2_SHADER_READ_BIT,
-                .ImageLayout = IsDepth ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
-                                       : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                .ImageLayout =
+                    IsDepth ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             };
         case ResourceState::StorageReadWrite:
             return SyncAccessInfo{
-                .StageMask = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT |
-                             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
-                             VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-                .AccessMask =
-                    VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                .StageMask = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                .AccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                 .ImageLayout = VK_IMAGE_LAYOUT_GENERAL,
             };
         case ResourceState::ColorAttachment:
             return SyncAccessInfo{
                 .StageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                .AccessMask =
-                    VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                .AccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                 .ImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             };
         case ResourceState::DepthAttachmentWrite:
             return SyncAccessInfo{
-                .StageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
-                             VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                .AccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
-                              VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                .StageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                .AccessMask =
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                 .ImageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
             };
         case ResourceState::DepthAttachmentRead:
             return SyncAccessInfo{
-                .StageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
-                             VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                .StageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                 .AccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
                 .ImageLayout = VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL,
             };
         case ResourceState::Present:
             return SyncAccessInfo{
-                .StageMask = IsSourceBarrier ? VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT
-                                             : VK_PIPELINE_STAGE_2_NONE,
+                .StageMask = IsSourceBarrier ? VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT : VK_PIPELINE_STAGE_2_NONE,
                 .AccessMask = VK_ACCESS_2_NONE,
                 .ImageLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
             };
@@ -420,11 +413,13 @@ VkImageUsageFlags ToVkImageUsage(TextureUsage Usage) noexcept {
 }
 
 VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilsMessengerCallback(
-    VkDebugUtilsMessageSeverityFlagBitsEXT Severity, VkDebugUtilsMessageTypeFlagsEXT MessageType,
-    const VkDebugUtilsMessengerCallbackDataEXT* CallbackData, void* UserData) {
+    VkDebugUtilsMessageSeverityFlagBitsEXT Severity,
+    VkDebugUtilsMessageTypeFlagsEXT MessageType,
+    const VkDebugUtilsMessengerCallbackDataEXT* CallbackData,
+    void* UserData
+) {
     if ((MessageType == VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT) &&
-        ((Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) == 0) &&
-        CallbackData->pMessageIdName != nullptr &&
+        ((Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) == 0) && CallbackData->pMessageIdName != nullptr &&
         std::strcmp(CallbackData->pMessageIdName, "Loader Message") == 0) {
         return VK_FALSE;
     }
@@ -495,17 +490,14 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
     VkSurfaceCapabilitiesKHR Caps{
         .currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
     };
-    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(State.PhysicalDevice, State.Surface, &Caps) !=
-        VK_SUCCESS) {
+    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(State.PhysicalDevice, State.Surface, &Caps) != VK_SUCCESS) {
         return false;
     }
 
     VkExtent2D Extent = Caps.currentExtent;
     if (Extent.width == 0xFFFFFFFFu || Extent.height == 0xFFFFFFFFu) {
-        Extent.width =
-            std::clamp(RequestedWidth, Caps.minImageExtent.width, Caps.maxImageExtent.width);
-        Extent.height =
-            std::clamp(RequestedHeight, Caps.minImageExtent.height, Caps.maxImageExtent.height);
+        Extent.width = std::clamp(RequestedWidth, Caps.minImageExtent.width, Caps.maxImageExtent.width);
+        Extent.height = std::clamp(RequestedHeight, Caps.minImageExtent.height, Caps.maxImageExtent.height);
     }
 
     if (Extent.width == 0 || Extent.height == 0) {
@@ -515,20 +507,17 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
     }
 
     u32 FormatCount = 0;
-    vkGetPhysicalDeviceSurfaceFormatsKHR(State.PhysicalDevice, State.Surface, &FormatCount,
-                                         nullptr);
+    vkGetPhysicalDeviceSurfaceFormatsKHR(State.PhysicalDevice, State.Surface, &FormatCount, nullptr);
     if (FormatCount == 0) {
         return false;
     }
     std::vector<VkSurfaceFormatKHR> SurfaceFormats(FormatCount);
-    vkGetPhysicalDeviceSurfaceFormatsKHR(State.PhysicalDevice, State.Surface, &FormatCount,
-                                         SurfaceFormats.data());
+    vkGetPhysicalDeviceSurfaceFormatsKHR(State.PhysicalDevice, State.Surface, &FormatCount, SurfaceFormats.data());
 
     VkSurfaceFormatKHR ChosenFormat = SurfaceFormats[0];
     bool FoundPreferredUnorm = false;
     for (const VkSurfaceFormatKHR& Candidate : SurfaceFormats) {
-        if ((Candidate.format == VK_FORMAT_B8G8R8A8_UNORM ||
-             Candidate.format == VK_FORMAT_R8G8B8A8_UNORM) &&
+        if ((Candidate.format == VK_FORMAT_B8G8R8A8_UNORM || Candidate.format == VK_FORMAT_R8G8B8A8_UNORM) &&
             Candidate.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
             ChosenFormat = Candidate;
             FoundPreferredUnorm = true;
@@ -537,8 +526,7 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
     }
     if (!FoundPreferredUnorm) {
         for (const VkSurfaceFormatKHR& Candidate : SurfaceFormats) {
-            if (Candidate.format == VK_FORMAT_B8G8R8A8_UNORM ||
-                Candidate.format == VK_FORMAT_R8G8B8A8_UNORM) {
+            if (Candidate.format == VK_FORMAT_B8G8R8A8_UNORM || Candidate.format == VK_FORMAT_R8G8B8A8_UNORM) {
                 ChosenFormat = Candidate;
                 break;
             }
@@ -546,12 +534,15 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
     }
 
     u32 PresentModeCount = 0;
-    vkGetPhysicalDeviceSurfacePresentModesKHR(State.PhysicalDevice, State.Surface,
-                                              &PresentModeCount, nullptr);
+    vkGetPhysicalDeviceSurfacePresentModesKHR(State.PhysicalDevice, State.Surface, &PresentModeCount, nullptr);
     std::vector<VkPresentModeKHR> PresentModes(PresentModeCount);
     if (PresentModeCount > 0) {
-        vkGetPhysicalDeviceSurfacePresentModesKHR(State.PhysicalDevice, State.Surface,
-                                                  &PresentModeCount, PresentModes.data());
+        vkGetPhysicalDeviceSurfacePresentModesKHR(
+            State.PhysicalDevice,
+            State.Surface,
+            &PresentModeCount,
+            PresentModes.data()
+        );
     }
 
     VkPresentModeKHR ChosenPresentMode = VK_PRESENT_MODE_FIFO_KHR;
@@ -589,8 +580,7 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
     };
 
     VkSwapchainKHR NewSwapchain = VK_NULL_HANDLE;
-    if (vkCreateSwapchainKHR(State.LogicalDevice, &CreateInfo, nullptr, &NewSwapchain) !=
-        VK_SUCCESS) {
+    if (vkCreateSwapchainKHR(State.LogicalDevice, &CreateInfo, nullptr, &NewSwapchain) != VK_SUCCESS) {
         PLANA_LOG_ERROR("RHI", "vkCreateSwapchainKHR failed");
         return false;
     }
@@ -621,8 +611,7 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
     u32 ImageCount = 0;
     vkGetSwapchainImagesKHR(State.LogicalDevice, State.Swapchain, &ImageCount, nullptr);
     State.SwapchainImages.resize(ImageCount);
-    vkGetSwapchainImagesKHR(State.LogicalDevice, State.Swapchain, &ImageCount,
-                            State.SwapchainImages.data());
+    vkGetSwapchainImagesKHR(State.LogicalDevice, State.Swapchain, &ImageCount, State.SwapchainImages.data());
 
     State.SwapchainViews.resize(ImageCount, VK_NULL_HANDLE);
     State.SwapchainRenderFinishedSemaphores.resize(ImageCount, VK_NULL_HANDLE);
@@ -639,15 +628,14 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
         ViewInfo.subresourceRange.levelCount = 1;
         ViewInfo.subresourceRange.baseArrayLayer = 0;
         ViewInfo.subresourceRange.layerCount = 1;
-        if (vkCreateImageView(State.LogicalDevice, &ViewInfo, nullptr,
-                              &State.SwapchainViews[Idx]) != VK_SUCCESS) {
+        if (vkCreateImageView(State.LogicalDevice, &ViewInfo, nullptr, &State.SwapchainViews[Idx]) != VK_SUCCESS) {
             return false;
         }
 
         VkSemaphoreCreateInfo SemInfo{};
         SemInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-        if (vkCreateSemaphore(State.LogicalDevice, &SemInfo, nullptr,
-                              &State.SwapchainRenderFinishedSemaphores[Idx]) != VK_SUCCESS) {
+        if (vkCreateSemaphore(State.LogicalDevice, &SemInfo, nullptr, &State.SwapchainRenderFinishedSemaphores[Idx]) !=
+            VK_SUCCESS) {
             return false;
         }
     }
@@ -663,10 +651,16 @@ void HarvestFrameTimestamps(DeviceImplState& State, FrameSyncSlot& Frame) {
     }
 
     std::vector<u64> Ticks(Frame.NextTimestampQuery, 0);
-    const VkResult Res =
-        vkGetQueryPoolResults(State.LogicalDevice, Frame.TimestampPool, 0, Frame.NextTimestampQuery,
-                              Ticks.size() * sizeof(u64), Ticks.data(), sizeof(u64),
-                              VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+    const VkResult Res = vkGetQueryPoolResults(
+        State.LogicalDevice,
+        Frame.TimestampPool,
+        0,
+        Frame.NextTimestampQuery,
+        Ticks.size() * sizeof(u64),
+        Ticks.data(),
+        sizeof(u64),
+        VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT
+    );
     Frame.TimestampsHarvested = true;
     if (Res != VK_SUCCESS) {
         return;
@@ -685,10 +679,12 @@ void HarvestFrameTimestamps(DeviceImplState& State, FrameSyncSlot& Frame) {
     State.LastGpuPassTimings.reserve(Frame.TimestampScopes.size());
     for (const TimestampScopeRecord& Scope : Frame.TimestampScopes) {
         if (Scope.StartQuery < Ticks.size() && Scope.EndQuery < Ticks.size()) {
-            State.LastGpuPassTimings.push_back(GpuPassTiming{
-                .Name = Scope.Name,
-                .DurationMs = ToMillis(Ticks[Scope.StartQuery], Ticks[Scope.EndQuery]),
-            });
+            State.LastGpuPassTimings.push_back(
+                GpuPassTiming{
+                    .Name = Scope.Name,
+                    .DurationMs = ToMillis(Ticks[Scope.StartQuery], Ticks[Scope.EndQuery]),
+                }
+            );
         }
     }
 }
@@ -780,7 +776,8 @@ u32 FlushDeferredGarbage(DeviceImplState& State, u64 CompletedTimelineValue, boo
 
 }  // namespace
 
-Device::Device() : Impl(std::make_unique<ImplState>()) {}
+Device::Device()
+    : Impl(std::make_unique<ImplState>()) {}
 
 Device::~Device() {
     try {
@@ -835,8 +832,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
             vkEnumerateInstanceExtensionProperties(ValidationLayerName, &ValExtCount, nullptr);
             std::vector<VkExtensionProperties> ValExts(ValExtCount);
             if (ValExtCount > 0) {
-                vkEnumerateInstanceExtensionProperties(ValidationLayerName, &ValExtCount,
-                                                       ValExts.data());
+                vkEnumerateInstanceExtensionProperties(ValidationLayerName, &ValExtCount, ValExts.data());
             }
             HasDebugUtils = HasExtension(ValExts, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
         }
@@ -853,8 +849,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
         PLANA_LOG_ERROR("RHI", "EnableSwapchain=true is unsupported when PLANA_HEADLESS_ONLY=ON");
         return false;
 #else
-        if (Config.TargetPlatform == nullptr ||
-            Config.TargetPlatform->GetNativeWindowHandle() == nullptr) {
+        if (Config.TargetPlatform == nullptr || Config.TargetPlatform->GetNativeWindowHandle() == nullptr) {
             PLANA_LOG_ERROR("RHI", "EnableSwapchain=true requires an initialized SDL3 window");
             return false;
         }
@@ -880,11 +875,10 @@ bool Device::Initialize(const DeviceConfig& Config) {
 
     VkDebugUtilsMessengerCreateInfoEXT DebugCreateInfo{};
     DebugCreateInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
-    DebugCreateInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
-                                      VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+    DebugCreateInfo.messageSeverity =
+        VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
     DebugCreateInfo.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
-                                  VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
-                                  VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+        VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
     DebugCreateInfo.pfnUserCallback = DebugUtilsMessengerCallback;
     DebugCreateInfo.pUserData = Impl.get();
 
@@ -894,8 +888,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     InstanceInfo.enabledLayerCount = static_cast<u32>(EnabledLayers.size());
     InstanceInfo.ppEnabledLayerNames = EnabledLayers.empty() ? nullptr : EnabledLayers.data();
     InstanceInfo.enabledExtensionCount = static_cast<u32>(EnabledInstanceExts.size());
-    InstanceInfo.ppEnabledExtensionNames =
-        EnabledInstanceExts.empty() ? nullptr : EnabledInstanceExts.data();
+    InstanceInfo.ppEnabledExtensionNames = EnabledInstanceExts.empty() ? nullptr : EnabledInstanceExts.data();
     if (Impl->ValidationEnabled && HasDebugUtils) {
         InstanceInfo.pNext = &DebugCreateInfo;
     }
@@ -907,8 +900,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     volkLoadInstance(Impl->Instance);
 
     if (Impl->ValidationEnabled && HasDebugUtils && vkCreateDebugUtilsMessengerEXT != nullptr) {
-        (void)vkCreateDebugUtilsMessengerEXT(Impl->Instance, &DebugCreateInfo, nullptr,
-                                             &Impl->DebugMessenger);
+        (void)vkCreateDebugUtilsMessengerEXT(Impl->Instance, &DebugCreateInfo, nullptr, &Impl->DebugMessenger);
     }
 
     if (Config.EnableSwapchain) {
@@ -958,8 +950,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
         if (Feat13.dynamicRendering == VK_FALSE || Feat13.synchronization2 == VK_FALSE ||
             Feat12.timelineSemaphore == VK_FALSE || Feat12.descriptorIndexing == VK_FALSE ||
             Feat12.bufferDeviceAddress == VK_FALSE || Feat12.scalarBlockLayout == VK_FALSE ||
-            Feat11.shaderDrawParameters == VK_FALSE ||
-            Feat2.features.drawIndirectFirstInstance == VK_FALSE) {
+            Feat11.shaderDrawParameters == VK_FALSE || Feat2.features.drawIndirectFirstInstance == VK_FALSE) {
             continue;
         }
 
@@ -968,8 +959,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
             vkEnumerateDeviceExtensionProperties(Candidate, nullptr, &DevExtCount, nullptr);
             std::vector<VkExtensionProperties> DevExts(DevExtCount);
             if (DevExtCount > 0) {
-                vkEnumerateDeviceExtensionProperties(Candidate, nullptr, &DevExtCount,
-                                                     DevExts.data());
+                vkEnumerateDeviceExtensionProperties(Candidate, nullptr, &DevExtCount, DevExts.data());
             }
             if (!HasExtension(DevExts, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
                 continue;
@@ -990,8 +980,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
             }
             if (Config.EnableSwapchain) {
                 VkBool32 SupportsPresent = VK_FALSE;
-                vkGetPhysicalDeviceSurfaceSupportKHR(Candidate, QIdx, Impl->Surface,
-                                                     &SupportsPresent);
+                vkGetPhysicalDeviceSurfaceSupportKHR(Candidate, QIdx, Impl->Surface, &SupportsPresent);
                 if (SupportsPresent == VK_FALSE) {
                     continue;
                 }
@@ -1057,13 +1046,10 @@ bool Device::Initialize(const DeviceConfig& Config) {
     vkGetPhysicalDeviceQueueFamilyProperties(Impl->PhysicalDevice, &FinalQueueFamilyCount, nullptr);
     std::vector<VkQueueFamilyProperties> FinalQueueProps(FinalQueueFamilyCount);
     if (FinalQueueFamilyCount > 0) {
-        vkGetPhysicalDeviceQueueFamilyProperties(Impl->PhysicalDevice, &FinalQueueFamilyCount,
-                                                 FinalQueueProps.data());
+        vkGetPhysicalDeviceQueueFamilyProperties(Impl->PhysicalDevice, &FinalQueueFamilyCount, FinalQueueProps.data());
     }
-    Impl->Properties.SupportsTimestampQueries =
-        (Impl->GraphicsQueueFamily < FinalQueueProps.size()) &&
-        (FinalQueueProps[Impl->GraphicsQueueFamily].timestampValidBits > 0) &&
-        (RawProps.limits.timestampPeriod > 0.0f);
+    Impl->Properties.SupportsTimestampQueries = (Impl->GraphicsQueueFamily < FinalQueueProps.size()) &&
+        (FinalQueueProps[Impl->GraphicsQueueFamily].timestampValidBits > 0) && (RawProps.limits.timestampPeriod > 0.0f);
 
     const f32 QueuePriority = 1.0f;
     VkDeviceQueueCreateInfo QueueInfo{};
@@ -1152,11 +1138,9 @@ bool Device::Initialize(const DeviceConfig& Config) {
     DeviceInfo.pQueueCreateInfos = &QueueInfo;
     DeviceInfo.pEnabledFeatures = &Enable10;
     DeviceInfo.enabledExtensionCount = static_cast<u32>(EnabledDeviceExts.size());
-    DeviceInfo.ppEnabledExtensionNames =
-        EnabledDeviceExts.empty() ? nullptr : EnabledDeviceExts.data();
+    DeviceInfo.ppEnabledExtensionNames = EnabledDeviceExts.empty() ? nullptr : EnabledDeviceExts.data();
 
-    if (vkCreateDevice(Impl->PhysicalDevice, &DeviceInfo, nullptr, &Impl->LogicalDevice) !=
-        VK_SUCCESS) {
+    if (vkCreateDevice(Impl->PhysicalDevice, &DeviceInfo, nullptr, &Impl->LogicalDevice) != VK_SUCCESS) {
         PLANA_LOG_ERROR("RHI", "vkCreateDevice failed");
         Shutdown();
         return false;
@@ -1189,8 +1173,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     PoolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     PoolInfo.queueFamilyIndex = Impl->GraphicsQueueFamily;
 
-    if (vkCreateCommandPool(Impl->LogicalDevice, &PoolInfo, nullptr, &Impl->ImmediatePool) !=
-        VK_SUCCESS) {
+    if (vkCreateCommandPool(Impl->LogicalDevice, &PoolInfo, nullptr, &Impl->ImmediatePool) != VK_SUCCESS) {
         Shutdown();
         return false;
     }
@@ -1200,16 +1183,14 @@ bool Device::Initialize(const DeviceConfig& Config) {
     CmdAlloc.commandPool = Impl->ImmediatePool;
     CmdAlloc.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     CmdAlloc.commandBufferCount = 1;
-    if (vkAllocateCommandBuffers(Impl->LogicalDevice, &CmdAlloc, &Impl->ImmediateCmd) !=
-        VK_SUCCESS) {
+    if (vkAllocateCommandBuffers(Impl->LogicalDevice, &CmdAlloc, &Impl->ImmediateCmd) != VK_SUCCESS) {
         Shutdown();
         return false;
     }
 
     VkFenceCreateInfo ImmediateFenceInfo{};
     ImmediateFenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    if (vkCreateFence(Impl->LogicalDevice, &ImmediateFenceInfo, nullptr, &Impl->ImmediateFence) !=
-        VK_SUCCESS) {
+    if (vkCreateFence(Impl->LogicalDevice, &ImmediateFenceInfo, nullptr, &Impl->ImmediateFence) != VK_SUCCESS) {
         Shutdown();
         return false;
     }
@@ -1222,23 +1203,20 @@ bool Device::Initialize(const DeviceConfig& Config) {
     VkSemaphoreCreateInfo TimelineInfo{};
     TimelineInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     TimelineInfo.pNext = &TimelineType;
-    if (vkCreateSemaphore(Impl->LogicalDevice, &TimelineInfo, nullptr, &Impl->TimelineSemaphore) !=
-        VK_SUCCESS) {
+    if (vkCreateSemaphore(Impl->LogicalDevice, &TimelineInfo, nullptr, &Impl->TimelineSemaphore) != VK_SUCCESS) {
         Shutdown();
         return false;
     }
 
     // Per-frame-in-flight pools & sync primitives.
     for (FrameSyncSlot& Frame : Impl->Frames) {
-        if (vkCreateCommandPool(Impl->LogicalDevice, &PoolInfo, nullptr, &Frame.CommandPool) !=
-            VK_SUCCESS) {
+        if (vkCreateCommandPool(Impl->LogicalDevice, &PoolInfo, nullptr, &Frame.CommandPool) != VK_SUCCESS) {
             Shutdown();
             return false;
         }
         VkCommandBufferAllocateInfo FrameCmdAlloc = CmdAlloc;
         FrameCmdAlloc.commandPool = Frame.CommandPool;
-        if (vkAllocateCommandBuffers(Impl->LogicalDevice, &FrameCmdAlloc, &Frame.CommandBuffer) !=
-            VK_SUCCESS) {
+        if (vkAllocateCommandBuffers(Impl->LogicalDevice, &FrameCmdAlloc, &Frame.CommandBuffer) != VK_SUCCESS) {
             Shutdown();
             return false;
         }
@@ -1246,16 +1224,15 @@ bool Device::Initialize(const DeviceConfig& Config) {
         VkFenceCreateInfo SignaledFenceInfo{};
         SignaledFenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
         SignaledFenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-        if (vkCreateFence(Impl->LogicalDevice, &SignaledFenceInfo, nullptr, &Frame.InFlightFence) !=
-            VK_SUCCESS) {
+        if (vkCreateFence(Impl->LogicalDevice, &SignaledFenceInfo, nullptr, &Frame.InFlightFence) != VK_SUCCESS) {
             Shutdown();
             return false;
         }
 
         VkSemaphoreCreateInfo BinSemInfo{};
         BinSemInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-        if (vkCreateSemaphore(Impl->LogicalDevice, &BinSemInfo, nullptr,
-                              &Frame.ImageAvailableSemaphore) != VK_SUCCESS) {
+        if (vkCreateSemaphore(Impl->LogicalDevice, &BinSemInfo, nullptr, &Frame.ImageAvailableSemaphore) !=
+            VK_SUCCESS) {
             Shutdown();
             return false;
         }
@@ -1265,8 +1242,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
             QueryInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
             QueryInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
             QueryInfo.queryCount = FrameSyncSlot::MaxTimestampQueries;
-            if (vkCreateQueryPool(Impl->LogicalDevice, &QueryInfo, nullptr, &Frame.TimestampPool) !=
-                VK_SUCCESS) {
+            if (vkCreateQueryPool(Impl->LogicalDevice, &QueryInfo, nullptr, &Frame.TimestampPool) != VK_SUCCESS) {
                 Frame.TimestampPool = VK_NULL_HANDLE;
                 Impl->Properties.SupportsTimestampQueries = false;
             }
@@ -1276,10 +1252,8 @@ bool Device::Initialize(const DeviceConfig& Config) {
     // Global Bindless Descriptor Set (Set 0):
     // Binding 0 = Sampler2D[], Binding 1 = StorageBuffer[], Binding 2 = SamplerCube[],
     // Binding 3 = Sampler2DArrayShadow[], Binding 4 = Sampler2DArray[].
-    const u32 TotalSafeSamplers =
-        std::max<u32>(64u, Props12.maxPerStageDescriptorUpdateAfterBindSamplers / 2u);
-    const u32 MaxSafeBuffers =
-        std::max<u32>(64u, Props12.maxPerStageDescriptorUpdateAfterBindStorageBuffers / 2u);
+    const u32 TotalSafeSamplers = std::max<u32>(64u, Props12.maxPerStageDescriptorUpdateAfterBindSamplers / 2u);
+    const u32 MaxSafeBuffers = std::max<u32>(64u, Props12.maxPerStageDescriptorUpdateAfterBindStorageBuffers / 2u);
 
     Impl->MaxBindlessTextures = std::min<u32>(4096u, (TotalSafeSamplers * 3u) / 4u);
     const u32 RemainingSamplers = std::max<u32>(16u, TotalSafeSamplers - Impl->MaxBindlessTextures);
@@ -1288,8 +1262,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     Impl->MaxBindlessTextureArrays = std::min<u32>(128u, std::max<u32>(4u, RemainingSamplers / 4u));
     Impl->MaxBindlessBuffers = std::min<u32>(2048u, MaxSafeBuffers);
 
-    const VkShaderStageFlags AllBindlessStages =
-        VK_SHADER_STAGE_ALL_GRAPHICS | VK_SHADER_STAGE_COMPUTE_BIT;
+    const VkShaderStageFlags AllBindlessStages = VK_SHADER_STAGE_ALL_GRAPHICS | VK_SHADER_STAGE_COMPUTE_BIT;
 
     std::array<VkDescriptorSetLayoutBinding, 5> BindlessBindings{};
     BindlessBindings[0] = {
@@ -1326,7 +1299,11 @@ bool Device::Initialize(const DeviceConfig& Config) {
     const VkDescriptorBindingFlags BindlessFlags =
         VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
     const std::array<VkDescriptorBindingFlags, 5> BindingFlagsArray = {
-        BindlessFlags, BindlessFlags, BindlessFlags, BindlessFlags, BindlessFlags,
+        BindlessFlags,
+        BindlessFlags,
+        BindlessFlags,
+        BindlessFlags,
+        BindlessFlags,
     };
 
     VkDescriptorSetLayoutBindingFlagsCreateInfo BindingFlagsInfo{};
@@ -1341,15 +1318,14 @@ bool Device::Initialize(const DeviceConfig& Config) {
     SetLayoutInfo.bindingCount = static_cast<u32>(BindlessBindings.size());
     SetLayoutInfo.pBindings = BindlessBindings.data();
 
-    if (vkCreateDescriptorSetLayout(Impl->LogicalDevice, &SetLayoutInfo, nullptr,
-                                    &Impl->BindlessLayout) != VK_SUCCESS) {
+    if (vkCreateDescriptorSetLayout(Impl->LogicalDevice, &SetLayoutInfo, nullptr, &Impl->BindlessLayout) !=
+        VK_SUCCESS) {
         Shutdown();
         return false;
     }
 
     const u32 CombinedSamplerPoolTotal = Impl->MaxBindlessTextures + Impl->MaxBindlessCubemaps +
-                                         Impl->MaxBindlessShadowArrays +
-                                         Impl->MaxBindlessTextureArrays;
+        Impl->MaxBindlessShadowArrays + Impl->MaxBindlessTextureArrays;
 
     const std::array<VkDescriptorPoolSize, 2> PoolSizes = {
         VkDescriptorPoolSize{
@@ -1369,8 +1345,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     DescPoolInfo.poolSizeCount = static_cast<u32>(PoolSizes.size());
     DescPoolInfo.pPoolSizes = PoolSizes.data();
 
-    if (vkCreateDescriptorPool(Impl->LogicalDevice, &DescPoolInfo, nullptr, &Impl->BindlessPool) !=
-        VK_SUCCESS) {
+    if (vkCreateDescriptorPool(Impl->LogicalDevice, &DescPoolInfo, nullptr, &Impl->BindlessPool) != VK_SUCCESS) {
         Shutdown();
         return false;
     }
@@ -1381,8 +1356,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     DescAlloc.descriptorSetCount = 1;
     DescAlloc.pSetLayouts = &Impl->BindlessLayout;
 
-    if (vkAllocateDescriptorSets(Impl->LogicalDevice, &DescAlloc, &Impl->BindlessSet) !=
-        VK_SUCCESS) {
+    if (vkAllocateDescriptorSets(Impl->LogicalDevice, &DescAlloc, &Impl->BindlessSet) != VK_SUCCESS) {
         Shutdown();
         return false;
     }
@@ -1397,10 +1371,16 @@ bool Device::Initialize(const DeviceConfig& Config) {
     }
 
     Impl->Initialized = true;
-    PLANA_LOG_INFO("RHI", "Initialized Vulkan {}.{}.{} on '{}' (validation={}, swapchain={})",
-                   Impl->Properties.ApiVersionMajor, Impl->Properties.ApiVersionMinor,
-                   Impl->Properties.ApiVersionPatch, Impl->Properties.DeviceName,
-                   Impl->ValidationEnabled, Impl->Swapchain != VK_NULL_HANDLE);
+    PLANA_LOG_INFO(
+        "RHI",
+        "Initialized Vulkan {}.{}.{} on '{}' (validation={}, swapchain={})",
+        Impl->Properties.ApiVersionMajor,
+        Impl->Properties.ApiVersionMinor,
+        Impl->Properties.ApiVersionPatch,
+        Impl->Properties.DeviceName,
+        Impl->ValidationEnabled,
+        Impl->Swapchain != VK_NULL_HANDLE
+    );
     return true;
 }
 
@@ -1653,13 +1633,12 @@ BufferHandle Device::CreateBuffer(const BufferDesc& Desc) {
     switch (Desc.Memory) {
         case MemoryUsage::CpuToGpu:
             AllocCreate.usage = VMA_MEMORY_USAGE_AUTO;
-            AllocCreate.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-                                VMA_ALLOCATION_CREATE_MAPPED_BIT;
+            AllocCreate.flags =
+                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
             break;
         case MemoryUsage::GpuToCpu:
             AllocCreate.usage = VMA_MEMORY_USAGE_AUTO;
-            AllocCreate.flags =
-                VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+            AllocCreate.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
             break;
         case MemoryUsage::GpuOnly:
         default:
@@ -1670,8 +1649,7 @@ BufferHandle Device::CreateBuffer(const BufferDesc& Desc) {
     VkBuffer VkBuf = VK_NULL_HANDLE;
     VmaAllocation Allocation = VK_NULL_HANDLE;
     VmaAllocationInfo AllocInfo{};
-    if (vmaCreateBuffer(Impl->Allocator, &BufInfo, &AllocCreate, &VkBuf, &Allocation, &AllocInfo) !=
-        VK_SUCCESS) {
+    if (vmaCreateBuffer(Impl->Allocator, &BufInfo, &AllocCreate, &VkBuf, &Allocation, &AllocInfo) != VK_SUCCESS) {
         PLANA_LOG_ERROR("RHI", "vmaCreateBuffer failed ({} bytes)", Desc.SizeBytes);
         return {};
     }
@@ -1769,8 +1747,7 @@ void Device::UnmapBuffer(BufferHandle Handle) {
     }
 }
 
-bool Device::UploadBufferData(BufferHandle DstBuffer, const void* Data, usize SizeBytes,
-                              usize DstOffsetBytes) {
+bool Device::UploadBufferData(BufferHandle DstBuffer, const void* Data, usize SizeBytes, usize DstOffsetBytes) {
     const BufferSlot* DstSlot = Impl->FindBuffer(DstBuffer);
     if (DstSlot == nullptr || Data == nullptr || SizeBytes == 0 ||
         DstOffsetBytes + SizeBytes > DstSlot->Desc.SizeBytes) {
@@ -1788,12 +1765,14 @@ bool Device::UploadBufferData(BufferHandle DstBuffer, const void* Data, usize Si
         return true;
     }
 
-    const BufferHandle Staging = CreateBuffer(BufferDesc{
-        .SizeBytes = SizeBytes,
-        .Usage = BufferUsage::StagingSrc,
-        .Memory = MemoryUsage::CpuToGpu,
-        .DebugName = "TransientUploadStaging",
-    });
+    const BufferHandle Staging = CreateBuffer(
+        BufferDesc{
+            .SizeBytes = SizeBytes,
+            .Usage = BufferUsage::StagingSrc,
+            .Memory = MemoryUsage::CpuToGpu,
+            .DebugName = "TransientUploadStaging",
+        }
+    );
     if (!Staging.IsValid()) {
         return false;
     }
@@ -1808,10 +1787,9 @@ bool Device::UploadBufferData(BufferHandle DstBuffer, const void* Data, usize Si
     (void)vmaFlushAllocation(Impl->Allocator, StagingSlot->Allocation, 0, SizeBytes);
     UnmapBuffer(Staging);
 
-    const ResourceState PostUploadState =
-        HasBufferUsage(DstSlot->Desc.Usage, BufferUsage::Vertex | BufferUsage::Index)
-            ? ResourceState::VertexAndIndexBuffer
-            : ResourceState::ShaderRead;
+    const ResourceState PostUploadState = HasBufferUsage(DstSlot->Desc.Usage, BufferUsage::Vertex | BufferUsage::Index)
+        ? ResourceState::VertexAndIndexBuffer
+        : ResourceState::ShaderRead;
     const bool Ok = ImmediateSubmit([&](CommandList& Cmd) {
         Cmd.CopyBuffer(Staging, DstBuffer, SizeBytes, 0, DstOffsetBytes);
         Cmd.BufferTransition(DstBuffer, ResourceState::TransferDst, PostUploadState);
@@ -1820,8 +1798,7 @@ bool Device::UploadBufferData(BufferHandle DstBuffer, const void* Data, usize Si
     return Ok;
 }
 
-bool Device::ReadbackBufferData(BufferHandle SrcBuffer, void* OutData, usize SizeBytes,
-                                usize SrcOffsetBytes) {
+bool Device::ReadbackBufferData(BufferHandle SrcBuffer, void* OutData, usize SizeBytes, usize SrcOffsetBytes) {
     const BufferSlot* SrcSlot = Impl->FindBuffer(SrcBuffer);
     if (SrcSlot == nullptr || OutData == nullptr || SizeBytes == 0 ||
         SrcOffsetBytes + SizeBytes > SrcSlot->Desc.SizeBytes) {
@@ -1887,10 +1864,8 @@ TextureHandle Device::CreateTexture(const TextureDesc& Desc) {
 
     VkImage Image = VK_NULL_HANDLE;
     VmaAllocation Allocation = VK_NULL_HANDLE;
-    if (vmaCreateImage(Impl->Allocator, &ImgInfo, &AllocInfo, &Image, &Allocation, nullptr) !=
-        VK_SUCCESS) {
-        PLANA_LOG_ERROR("RHI", "vmaCreateImage failed ({}x{}x{})", Desc.Width, Desc.Height,
-                        EffectiveLayers);
+    if (vmaCreateImage(Impl->Allocator, &ImgInfo, &AllocInfo, &Image, &Allocation, nullptr) != VK_SUCCESS) {
+        PLANA_LOG_ERROR("RHI", "vmaCreateImage failed ({}x{}x{})", Desc.Width, Desc.Height, EffectiveLayers);
         return {};
     }
 
@@ -1989,17 +1964,23 @@ void Device::DestroyTexture(TextureHandle Handle) {
     }
 }
 
-bool Device::UploadTextureData(TextureHandle DstTexture, const void* Pixels, usize SizeBytes,
-                               ResourceState FinalState) {
+bool Device::UploadTextureData(
+    TextureHandle DstTexture,
+    const void* Pixels,
+    usize SizeBytes,
+    ResourceState FinalState
+) {
     const std::array<TextureUploadSlice, 1> Slices = {{
         {.MipLevel = 0, .ArrayLayer = 0, .Pixels = Pixels, .SizeBytes = SizeBytes},
     }};
     return UploadTextureSubresources(DstTexture, Slices, FinalState);
 }
 
-bool Device::UploadTextureSubresources(TextureHandle DstTexture,
-                                       std::span<const TextureUploadSlice> Slices,
-                                       ResourceState FinalState) {
+bool Device::UploadTextureSubresources(
+    TextureHandle DstTexture,
+    std::span<const TextureUploadSlice> Slices,
+    ResourceState FinalState
+) {
     const TextureSlot* DstSlot = Impl->FindTexture(DstTexture);
     if (DstSlot == nullptr || Slices.empty()) {
         return false;
@@ -2018,18 +1999,17 @@ bool Device::UploadTextureSubresources(TextureHandle DstTexture,
 
     u64 TotalBytes = 0;
     for (const TextureUploadSlice& Slice : Slices) {
-        if (Slice.Pixels == nullptr || Slice.SizeBytes == 0 ||
-            Slice.MipLevel >= DstSlot->Desc.MipLevels || Slice.MipLevel >= 32u ||
-            Slice.ArrayLayer >= DstSlot->Desc.ArrayLayers) {
+        if (Slice.Pixels == nullptr || Slice.SizeBytes == 0 || Slice.MipLevel >= DstSlot->Desc.MipLevels ||
+            Slice.MipLevel >= 32u || Slice.ArrayLayer >= DstSlot->Desc.ArrayLayers) {
             return false;
         }
         const u32 MipW = std::max(1u, DstSlot->Desc.Width >> Slice.MipLevel);
         const u32 MipH = std::max(1u, DstSlot->Desc.Height >> Slice.MipLevel);
         const u32 MipD = (DstSlot->Desc.Dimension == TextureDimension::Tex3D)
-                             ? std::max(1u, DstSlot->Desc.Depth >> Slice.MipLevel)
-                             : 1u;
-        const u64 ExpectedBytes = static_cast<u64>(MipW) * static_cast<u64>(MipH) *
-                                  static_cast<u64>(MipD) * BytesPerPixel;
+            ? std::max(1u, DstSlot->Desc.Depth >> Slice.MipLevel)
+            : 1u;
+        const u64 ExpectedBytes =
+            static_cast<u64>(MipW) * static_cast<u64>(MipH) * static_cast<u64>(MipD) * BytesPerPixel;
         if (Slice.SizeBytes < ExpectedBytes) {
             return false;
         }
@@ -2037,12 +2017,14 @@ bool Device::UploadTextureSubresources(TextureHandle DstTexture,
         TotalBytes += Slice.SizeBytes;
     }
 
-    const BufferHandle Staging = CreateBuffer(BufferDesc{
-        .SizeBytes = TotalBytes,
-        .Usage = BufferUsage::StagingSrc,
-        .Memory = MemoryUsage::CpuToGpu,
-        .DebugName = "TransientTextureSubresourceStaging",
-    });
+    const BufferHandle Staging = CreateBuffer(
+        BufferDesc{
+            .SizeBytes = TotalBytes,
+            .Usage = BufferUsage::StagingSrc,
+            .Memory = MemoryUsage::CpuToGpu,
+            .DebugName = "TransientTextureSubresourceStaging",
+        }
+    );
     if (!Staging.IsValid()) {
         return false;
     }
@@ -2070,8 +2052,13 @@ bool Device::UploadTextureSubresources(TextureHandle DstTexture,
     const bool Ok = ImmediateSubmit([&](CommandList& Cmd) {
         Cmd.TextureTransition(DstTexture, ResourceState::Undefined, ResourceState::TransferDst);
         for (usize Idx = 0; Idx < Slices.size(); ++Idx) {
-            Cmd.CopyBufferToTextureSubresource(Staging, Offsets[Idx], DstTexture,
-                                               Slices[Idx].MipLevel, Slices[Idx].ArrayLayer);
+            Cmd.CopyBufferToTextureSubresource(
+                Staging,
+                Offsets[Idx],
+                DstTexture,
+                Slices[Idx].MipLevel,
+                Slices[Idx].ArrayLayer
+            );
         }
         Cmd.TextureTransition(DstTexture, ResourceState::TransferDst, FinalState);
     });
@@ -2094,8 +2081,7 @@ SamplerHandle Device::CreateSampler(const SamplerDesc& Desc) {
     SampInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
     SampInfo.magFilter = Desc.LinearFilter ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
     SampInfo.minFilter = Desc.LinearFilter ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
-    SampInfo.mipmapMode =
-        Desc.LinearMipFilter ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    SampInfo.mipmapMode = Desc.LinearMipFilter ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
 
     VkSamplerAddressMode AddrMode = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     if (Desc.AddressBorderWhite) {
@@ -2112,8 +2098,7 @@ SamplerHandle Device::CreateSampler(const SamplerDesc& Desc) {
 
     if (Desc.MaxAnisotropy > 1.0f && Impl->Properties.SupportsSamplerAnisotropy) {
         SampInfo.anisotropyEnable = VK_TRUE;
-        SampInfo.maxAnisotropy =
-            std::min(Desc.MaxAnisotropy, Impl->Properties.MaxSamplerAnisotropy);
+        SampInfo.maxAnisotropy = std::min(Desc.MaxAnisotropy, Impl->Properties.MaxSamplerAnisotropy);
     }
 
     if (Desc.CompareEnable) {
@@ -2171,8 +2156,12 @@ void Device::DestroySampler(SamplerHandle Handle) {
     }
 }
 
-ShaderHandle Device::CreateShader(std::span<const u32> SpirvWords, ShaderStage Stage,
-                                  std::string_view EntryPoint, std::string_view DebugName) {
+ShaderHandle Device::CreateShader(
+    std::span<const u32> SpirvWords,
+    ShaderStage Stage,
+    std::string_view EntryPoint,
+    std::string_view DebugName
+) {
     if (!IsInitialized() || SpirvWords.empty()) {
         return {};
     }
@@ -2241,8 +2230,7 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     }
 
     const ShaderSlot* Vs = Impl->FindShader(Desc.VertexShader);
-    const ShaderSlot* Fs =
-        Desc.FragmentShader.IsValid() ? Impl->FindShader(Desc.FragmentShader) : nullptr;
+    const ShaderSlot* Fs = Desc.FragmentShader.IsValid() ? Impl->FindShader(Desc.FragmentShader) : nullptr;
     if (Vs == nullptr || (Desc.FragmentShader.IsValid() && Fs == nullptr)) {
         PLANA_LOG_ERROR("RHI", "CreateGraphicsPipeline requires valid shader handles");
         return {};
@@ -2269,19 +2257,23 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
 
     std::vector<VkPipelineShaderStageCreateInfo> Stages;
     Stages.reserve(2);
-    Stages.push_back(VkPipelineShaderStageCreateInfo{
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-        .stage = VK_SHADER_STAGE_VERTEX_BIT,
-        .module = Vs->Module,
-        .pName = Vs->EntryPoint.c_str(),
-    });
-    if (Fs != nullptr) {
-        Stages.push_back(VkPipelineShaderStageCreateInfo{
+    Stages.push_back(
+        VkPipelineShaderStageCreateInfo{
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .module = Fs->Module,
-            .pName = Fs->EntryPoint.c_str(),
-        });
+            .stage = VK_SHADER_STAGE_VERTEX_BIT,
+            .module = Vs->Module,
+            .pName = Vs->EntryPoint.c_str(),
+        }
+    );
+    if (Fs != nullptr) {
+        Stages.push_back(
+            VkPipelineShaderStageCreateInfo{
+                .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
+                .module = Fs->Module,
+                .pName = Fs->EntryPoint.c_str(),
+            }
+        );
     }
 
     VkVertexInputBindingDescription BindingDesc{};
@@ -2321,8 +2313,7 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
 
     VkPipelineRasterizationStateCreateInfo Raster{};
     Raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    Raster.depthClampEnable =
-        (Desc.DepthClampEnable && Impl->Properties.SupportsDepthClamp) ? VK_TRUE : VK_FALSE;
+    Raster.depthClampEnable = (Desc.DepthClampEnable && Impl->Properties.SupportsDepthClamp) ? VK_TRUE : VK_FALSE;
     Raster.rasterizerDiscardEnable = VK_FALSE;
     Raster.polygonMode = Desc.Wireframe ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
     Raster.cullMode = ToVkCullMode(Desc.Cull);
@@ -2350,8 +2341,8 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     for (Format ColorFmt : Desc.ColorAttachmentFormats) {
         ColorFormats.push_back(ToVkFormat(ColorFmt));
         VkPipelineColorBlendAttachmentState BlendAtt{};
-        BlendAtt.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-                                  VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+        BlendAtt.colorWriteMask =
+            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
         if (Desc.AlphaBlendEnable) {
             BlendAtt.blendEnable = VK_TRUE;
             BlendAtt.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
@@ -2402,8 +2393,8 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     PipeInfo.layout = Layout;
 
     VkPipeline Pipeline = VK_NULL_HANDLE;
-    if (vkCreateGraphicsPipelines(Impl->LogicalDevice, VK_NULL_HANDLE, 1, &PipeInfo, nullptr,
-                                  &Pipeline) != VK_SUCCESS) {
+    if (vkCreateGraphicsPipelines(Impl->LogicalDevice, VK_NULL_HANDLE, 1, &PipeInfo, nullptr, &Pipeline) !=
+        VK_SUCCESS) {
         vkDestroyPipelineLayout(Impl->LogicalDevice, Layout, nullptr);
         PLANA_LOG_ERROR("RHI", "vkCreateGraphicsPipelines failed for '{}'", Desc.DebugName);
         return {};
@@ -2501,8 +2492,7 @@ ComputePipelineHandle Device::CreateComputePipeline(const ComputePipelineDesc& D
     };
 
     VkPipeline Pipeline = VK_NULL_HANDLE;
-    if (vkCreateComputePipelines(Impl->LogicalDevice, VK_NULL_HANDLE, 1, &PipeInfo, nullptr,
-                                 &Pipeline) != VK_SUCCESS) {
+    if (vkCreateComputePipelines(Impl->LogicalDevice, VK_NULL_HANDLE, 1, &PipeInfo, nullptr, &Pipeline) != VK_SUCCESS) {
         vkDestroyPipelineLayout(Impl->LogicalDevice, Layout, nullptr);
         PLANA_LOG_ERROR("RHI", "vkCreateComputePipelines failed for '{}'", Desc.DebugName);
         return {};
@@ -2579,9 +2569,8 @@ u32 Device::RegisterBindlessTexture(TextureHandle Texture, SamplerHandle Sampler
     VkDescriptorImageInfo ImgInfo{};
     ImgInfo.sampler = SampSlot->Sampler;
     ImgInfo.imageView = TexSlot->View;
-    ImgInfo.imageLayout = IsDepthFormat(TexSlot->Desc.PixelFormat)
-                              ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
-                              : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    ImgInfo.imageLayout = IsDepthFormat(TexSlot->Desc.PixelFormat) ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
+                                                                   : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
     VkWriteDescriptorSet Write{};
     Write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -2596,8 +2585,7 @@ u32 Device::RegisterBindlessTexture(TextureHandle Texture, SamplerHandle Sampler
     return Index;
 }
 
-void Device::UpdateBindlessTexture(u32 BindlessIndex, TextureHandle Texture,
-                                   SamplerHandle Sampler) {
+void Device::UpdateBindlessTexture(u32 BindlessIndex, TextureHandle Texture, SamplerHandle Sampler) {
     if (!IsInitialized() || BindlessIndex >= Impl->NextBindlessTextureSlot) {
         return;
     }
@@ -2610,9 +2598,8 @@ void Device::UpdateBindlessTexture(u32 BindlessIndex, TextureHandle Texture,
     VkDescriptorImageInfo ImgInfo{};
     ImgInfo.sampler = SampSlot->Sampler;
     ImgInfo.imageView = TexSlot->View;
-    ImgInfo.imageLayout = IsDepthFormat(TexSlot->Desc.PixelFormat)
-                              ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
-                              : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    ImgInfo.imageLayout = IsDepthFormat(TexSlot->Desc.PixelFormat) ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
+                                                                   : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
     VkWriteDescriptorSet Write{};
     Write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -2628,8 +2615,7 @@ void Device::UpdateBindlessTexture(u32 BindlessIndex, TextureHandle Texture,
 
 void Device::UnregisterBindlessTexture(u32 BindlessIndex) {
     if (!IsInitialized() || BindlessIndex >= Impl->NextBindlessTextureSlot ||
-        BindlessIndex >= Impl->BindlessTextureAlive.size() ||
-        Impl->BindlessTextureAlive[BindlessIndex] == 0u) {
+        BindlessIndex >= Impl->BindlessTextureAlive.size() || Impl->BindlessTextureAlive[BindlessIndex] == 0u) {
         return;
     }
     Impl->BindlessTextureAlive[BindlessIndex] = 0u;
@@ -2638,11 +2624,13 @@ void Device::UnregisterBindlessTexture(u32 BindlessIndex) {
         Impl->FreeBindlessTextureSlots.push_back(BindlessIndex);
         ++Impl->TotalGarbageCollected;
     } else {
-        Impl->PendingBindlessFrees.push_back(DeferredBindlessFreeEntry{
-            .RetireTimelineValue = RetireVal,
-            .Domain = BindlessDomain::Texture2D,
-            .SlotIndex = BindlessIndex,
-        });
+        Impl->PendingBindlessFrees.push_back(
+            DeferredBindlessFreeEntry{
+                .RetireTimelineValue = RetireVal,
+                .Domain = BindlessDomain::Texture2D,
+                .SlotIndex = BindlessIndex,
+            }
+        );
     }
 }
 
@@ -2684,8 +2672,7 @@ u32 Device::RegisterBindlessStorageBuffer(BufferHandle Buffer) {
 
 void Device::UnregisterBindlessStorageBuffer(u32 BindlessIndex) {
     if (!IsInitialized() || BindlessIndex >= Impl->NextBindlessBufferSlot ||
-        BindlessIndex >= Impl->BindlessBufferAlive.size() ||
-        Impl->BindlessBufferAlive[BindlessIndex] == 0u) {
+        BindlessIndex >= Impl->BindlessBufferAlive.size() || Impl->BindlessBufferAlive[BindlessIndex] == 0u) {
         return;
     }
     Impl->BindlessBufferAlive[BindlessIndex] = 0u;
@@ -2694,19 +2681,20 @@ void Device::UnregisterBindlessStorageBuffer(u32 BindlessIndex) {
         Impl->FreeBindlessBufferSlots.push_back(BindlessIndex);
         ++Impl->TotalGarbageCollected;
     } else {
-        Impl->PendingBindlessFrees.push_back(DeferredBindlessFreeEntry{
-            .RetireTimelineValue = RetireVal,
-            .Domain = BindlessDomain::StorageBuffer,
-            .SlotIndex = BindlessIndex,
-        });
+        Impl->PendingBindlessFrees.push_back(
+            DeferredBindlessFreeEntry{
+                .RetireTimelineValue = RetireVal,
+                .Domain = BindlessDomain::StorageBuffer,
+                .SlotIndex = BindlessIndex,
+            }
+        );
     }
 }
 
 u32 Device::RegisterBindlessCubemap(TextureHandle CubemapTexture, SamplerHandle Sampler) {
     const TextureSlot* TexSlot = Impl->FindTexture(CubemapTexture);
     const SamplerSlot* SampSlot = Impl->FindSampler(Sampler);
-    if (TexSlot == nullptr || SampSlot == nullptr ||
-        TexSlot->Desc.Dimension != TextureDimension::TexCube) {
+    if (TexSlot == nullptr || SampSlot == nullptr || TexSlot->Desc.Dimension != TextureDimension::TexCube) {
         return InvalidBindlessIndex;
     }
 
@@ -2742,8 +2730,7 @@ u32 Device::RegisterBindlessCubemap(TextureHandle CubemapTexture, SamplerHandle 
 
 void Device::UnregisterBindlessCubemap(u32 BindlessIndex) {
     if (!IsInitialized() || BindlessIndex >= Impl->NextBindlessCubemapSlot ||
-        BindlessIndex >= Impl->BindlessCubemapAlive.size() ||
-        Impl->BindlessCubemapAlive[BindlessIndex] == 0u) {
+        BindlessIndex >= Impl->BindlessCubemapAlive.size() || Impl->BindlessCubemapAlive[BindlessIndex] == 0u) {
         return;
     }
     Impl->BindlessCubemapAlive[BindlessIndex] = 0u;
@@ -2752,16 +2739,17 @@ void Device::UnregisterBindlessCubemap(u32 BindlessIndex) {
         Impl->FreeBindlessCubemapSlots.push_back(BindlessIndex);
         ++Impl->TotalGarbageCollected;
     } else {
-        Impl->PendingBindlessFrees.push_back(DeferredBindlessFreeEntry{
-            .RetireTimelineValue = RetireVal,
-            .Domain = BindlessDomain::Cubemap,
-            .SlotIndex = BindlessIndex,
-        });
+        Impl->PendingBindlessFrees.push_back(
+            DeferredBindlessFreeEntry{
+                .RetireTimelineValue = RetireVal,
+                .Domain = BindlessDomain::Cubemap,
+                .SlotIndex = BindlessIndex,
+            }
+        );
     }
 }
 
-u32 Device::RegisterBindlessShadowArray(TextureHandle DepthArrayTexture,
-                                        SamplerHandle ComparisonSampler) {
+u32 Device::RegisterBindlessShadowArray(TextureHandle DepthArrayTexture, SamplerHandle ComparisonSampler) {
     const TextureSlot* TexSlot = Impl->FindTexture(DepthArrayTexture);
     const SamplerSlot* SampSlot = Impl->FindSampler(ComparisonSampler);
     if (TexSlot == nullptr || SampSlot == nullptr || !IsDepthFormat(TexSlot->Desc.PixelFormat) ||
@@ -2801,8 +2789,7 @@ u32 Device::RegisterBindlessShadowArray(TextureHandle DepthArrayTexture,
 
 void Device::UnregisterBindlessShadowArray(u32 BindlessIndex) {
     if (!IsInitialized() || BindlessIndex >= Impl->NextBindlessShadowArraySlot ||
-        BindlessIndex >= Impl->BindlessShadowArrayAlive.size() ||
-        Impl->BindlessShadowArrayAlive[BindlessIndex] == 0u) {
+        BindlessIndex >= Impl->BindlessShadowArrayAlive.size() || Impl->BindlessShadowArrayAlive[BindlessIndex] == 0u) {
         return;
     }
     Impl->BindlessShadowArrayAlive[BindlessIndex] = 0u;
@@ -2811,11 +2798,13 @@ void Device::UnregisterBindlessShadowArray(u32 BindlessIndex) {
         Impl->FreeBindlessShadowArraySlots.push_back(BindlessIndex);
         ++Impl->TotalGarbageCollected;
     } else {
-        Impl->PendingBindlessFrees.push_back(DeferredBindlessFreeEntry{
-            .RetireTimelineValue = RetireVal,
-            .Domain = BindlessDomain::ShadowArray,
-            .SlotIndex = BindlessIndex,
-        });
+        Impl->PendingBindlessFrees.push_back(
+            DeferredBindlessFreeEntry{
+                .RetireTimelineValue = RetireVal,
+                .Domain = BindlessDomain::ShadowArray,
+                .SlotIndex = BindlessIndex,
+            }
+        );
     }
 }
 
@@ -2841,9 +2830,8 @@ u32 Device::RegisterBindlessTextureArray(TextureHandle ArrayTexture, SamplerHand
     VkDescriptorImageInfo ImgInfo{};
     ImgInfo.sampler = SampSlot->Sampler;
     ImgInfo.imageView = TexSlot->View;
-    ImgInfo.imageLayout = IsDepthFormat(TexSlot->Desc.PixelFormat)
-                              ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
-                              : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    ImgInfo.imageLayout = IsDepthFormat(TexSlot->Desc.PixelFormat) ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
+                                                                   : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
     VkWriteDescriptorSet Write{};
     Write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -2870,11 +2858,13 @@ void Device::UnregisterBindlessTextureArray(u32 BindlessIndex) {
         Impl->FreeBindlessTextureArraySlots.push_back(BindlessIndex);
         ++Impl->TotalGarbageCollected;
     } else {
-        Impl->PendingBindlessFrees.push_back(DeferredBindlessFreeEntry{
-            .RetireTimelineValue = RetireVal,
-            .Domain = BindlessDomain::TextureArray,
-            .SlotIndex = BindlessIndex,
-        });
+        Impl->PendingBindlessFrees.push_back(
+            DeferredBindlessFreeEntry{
+                .RetireTimelineValue = RetireVal,
+                .Domain = BindlessDomain::TextureArray,
+                .SlotIndex = BindlessIndex,
+            }
+        );
     }
 }
 
@@ -2971,8 +2961,8 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFn) 
         return false;
     }
 
-    const bool WaitOk = vkWaitForFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence, VK_TRUE,
-                                        UINT64_MAX) == VK_SUCCESS;
+    const bool WaitOk =
+        vkWaitForFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
     (void)CollectGarbage();
     return WaitOk;
 }
@@ -2989,18 +2979,15 @@ bool Device::BeginFrame(CommandList& OutCmd) {
         if (WinW == 0 || WinH == 0) {
             return false;
         }
-        if (Impl->SwapchainNeedsRecreate || WinW != Impl->SwapchainWidth ||
-            WinH != Impl->SwapchainHeight) {
-            if (!ResizeSwapchain(WinW, WinH) || Impl->SwapchainWidth == 0 ||
-                Impl->SwapchainHeight == 0) {
+        if (Impl->SwapchainNeedsRecreate || WinW != Impl->SwapchainWidth || WinH != Impl->SwapchainHeight) {
+            if (!ResizeSwapchain(WinW, WinH) || Impl->SwapchainWidth == 0 || Impl->SwapchainHeight == 0) {
                 return false;
             }
         }
     }
 
     FrameSyncSlot& Frame = Impl->Frames[Impl->CurrentFrameSlot];
-    if (vkWaitForFences(Impl->LogicalDevice, 1, &Frame.InFlightFence, VK_TRUE, UINT64_MAX) !=
-        VK_SUCCESS) {
+    if (vkWaitForFences(Impl->LogicalDevice, 1, &Frame.InFlightFence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
         return false;
     }
 
@@ -3010,8 +2997,13 @@ bool Device::BeginFrame(CommandList& OutCmd) {
     Impl->SwapchainImageAcquired = false;
     if (Impl->Swapchain != VK_NULL_HANDLE) {
         const VkResult AcquireRes = vkAcquireNextImageKHR(
-            Impl->LogicalDevice, Impl->Swapchain, UINT64_MAX, Frame.ImageAvailableSemaphore,
-            VK_NULL_HANDLE, &Impl->AcquiredSwapchainImageIndex);
+            Impl->LogicalDevice,
+            Impl->Swapchain,
+            UINT64_MAX,
+            Frame.ImageAvailableSemaphore,
+            VK_NULL_HANDLE,
+            &Impl->AcquiredSwapchainImageIndex
+        );
         if (AcquireRes == VK_ERROR_OUT_OF_DATE_KHR) {
             Impl->SwapchainNeedsRecreate = true;
             return false;
@@ -3036,8 +3028,7 @@ bool Device::BeginFrame(CommandList& OutCmd) {
             vkDestroySemaphore(Impl->LogicalDevice, Frame.ImageAvailableSemaphore, nullptr);
             VkSemaphoreCreateInfo BinSemInfo{};
             BinSemInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-            (void)vkCreateSemaphore(Impl->LogicalDevice, &BinSemInfo, nullptr,
-                                    &Frame.ImageAvailableSemaphore);
+            (void)vkCreateSemaphore(Impl->LogicalDevice, &BinSemInfo, nullptr, &Frame.ImageAvailableSemaphore);
             Impl->SwapchainImageAcquired = false;
             Impl->SwapchainNeedsRecreate = true;
         }
@@ -3057,10 +3048,8 @@ bool Device::BeginFrame(CommandList& OutCmd) {
     Frame.NextTimestampQuery = 0;
 
     if (Impl->Properties.SupportsTimestampQueries && Frame.TimestampPool != VK_NULL_HANDLE) {
-        vkCmdResetQueryPool(Frame.CommandBuffer, Frame.TimestampPool, 0,
-                            FrameSyncSlot::MaxTimestampQueries);
-        vkCmdWriteTimestamp2(Frame.CommandBuffer, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT,
-                             Frame.TimestampPool, 0);
+        vkCmdResetQueryPool(Frame.CommandBuffer, Frame.TimestampPool, 0, FrameSyncSlot::MaxTimestampQueries);
+        vkCmdWriteTimestamp2(Frame.CommandBuffer, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, Frame.TimestampPool, 0);
         Frame.NextTimestampQuery = 2;  // Reserve slot 1 for EndFrame timestamp.
     }
 
@@ -3078,8 +3067,7 @@ bool Device::EndFrame(CommandList& Cmd) {
 
     // Ensure swapchain image is transitioned to PRESENT_SRC_KHR even if caller submitted an empty
     // frame without BlitToSwapchain.
-    if (Impl->Swapchain != VK_NULL_HANDLE &&
-        Impl->AcquiredSwapchainImageIndex < Impl->SwapchainImages.size() &&
+    if (Impl->Swapchain != VK_NULL_HANDLE && Impl->AcquiredSwapchainImageIndex < Impl->SwapchainImages.size() &&
         !Impl->SwapchainImageInitialized[Impl->AcquiredSwapchainImageIndex]) {
         VkImageMemoryBarrier2 ToPresent{};
         ToPresent.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
@@ -3113,8 +3101,7 @@ bool Device::EndFrame(CommandList& Cmd) {
         if (Frame.OpenScopeQuery != 0xFFFFFFFFu) {
             Cmd.EndGpuTimestampScope();
         }
-        vkCmdWriteTimestamp2(Frame.CommandBuffer, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT,
-                             Frame.TimestampPool, 1);
+        vkCmdWriteTimestamp2(Frame.CommandBuffer, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, Frame.TimestampPool, 1);
         Frame.TimestampsSubmitted = true;
         Frame.TimestampsHarvested = false;
     }
@@ -3125,8 +3112,7 @@ bool Device::EndFrame(CommandList& Cmd) {
             vkDestroySemaphore(Impl->LogicalDevice, Frame.ImageAvailableSemaphore, nullptr);
             VkSemaphoreCreateInfo BinSemInfo{};
             BinSemInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-            (void)vkCreateSemaphore(Impl->LogicalDevice, &BinSemInfo, nullptr,
-                                    &Frame.ImageAvailableSemaphore);
+            (void)vkCreateSemaphore(Impl->LogicalDevice, &BinSemInfo, nullptr, &Frame.ImageAvailableSemaphore);
             Impl->SwapchainImageAcquired = false;
             Impl->SwapchainNeedsRecreate = true;
         }
@@ -3167,12 +3153,10 @@ bool Device::EndFrame(CommandList& Cmd) {
         AcquireWait.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
         AcquireWait.semaphore = Frame.ImageAvailableSemaphore;
         AcquireWait.value = 0;
-        AcquireWait.stageMask =
-            VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        AcquireWait.stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
         WaitSemaphores.push_back(AcquireWait);
 
-        RenderDoneSemaphore =
-            Impl->SwapchainRenderFinishedSemaphores[Impl->AcquiredSwapchainImageIndex];
+        RenderDoneSemaphore = Impl->SwapchainRenderFinishedSemaphores[Impl->AcquiredSwapchainImageIndex];
         VkSemaphoreSubmitInfo PresentSignal{};
         PresentSignal.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
         PresentSignal.semaphore = RenderDoneSemaphore;
@@ -3235,8 +3219,7 @@ u64 Device::GetCompletedTimelineValue() const noexcept {
         return 0;
     }
     u64 Value = 0;
-    if (vkGetSemaphoreCounterValue(Impl->LogicalDevice, Impl->TimelineSemaphore, &Value) !=
-        VK_SUCCESS) {
+    if (vkGetSemaphoreCounterValue(Impl->LogicalDevice, Impl->TimelineSemaphore, &Value) != VK_SUCCESS) {
         return 0;
     }
     return Value;
@@ -3251,8 +3234,7 @@ void Device::CancelFrame() noexcept {
             vkDestroySemaphore(Impl->LogicalDevice, Frame.ImageAvailableSemaphore, nullptr);
             VkSemaphoreCreateInfo BinSemInfo{};
             BinSemInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-            (void)vkCreateSemaphore(Impl->LogicalDevice, &BinSemInfo, nullptr,
-                                    &Frame.ImageAvailableSemaphore);
+            (void)vkCreateSemaphore(Impl->LogicalDevice, &BinSemInfo, nullptr, &Frame.ImageAvailableSemaphore);
             Impl->SwapchainImageAcquired = false;
             Impl->SwapchainNeedsRecreate = true;
         }
@@ -3323,9 +3305,10 @@ nlohmann::json Device::Inspect() const {
              {"name", Impl->Properties.DeviceName},
              {"vendor_id", Impl->Properties.VendorId},
              {"device_id", Impl->Properties.DeviceId},
-             {"api_version", std::to_string(Impl->Properties.ApiVersionMajor) + "." +
-                                 std::to_string(Impl->Properties.ApiVersionMinor) + "." +
-                                 std::to_string(Impl->Properties.ApiVersionPatch)},
+             {"api_version",
+              std::to_string(Impl->Properties.ApiVersionMajor) + "." +
+                  std::to_string(Impl->Properties.ApiVersionMinor) + "." +
+                  std::to_string(Impl->Properties.ApiVersionPatch)},
              {"discrete_gpu", Impl->Properties.IsDiscreteGpu},
              {"software_rasterizer", Impl->Properties.IsSoftwareRasterizer},
              {"dynamic_rendering", Impl->Properties.SupportsDynamicRendering},

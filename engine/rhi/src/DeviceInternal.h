@@ -47,8 +47,7 @@ struct SyncAccessInfo {
 
 [[nodiscard]] VkFormat ToVkFormat(Format Fmt) noexcept;
 [[nodiscard]] Format FromVkFormat(VkFormat Fmt) noexcept;
-[[nodiscard]] SyncAccessInfo MapResourceState(ResourceState State, bool IsDepth,
-                                              bool IsSourceBarrier) noexcept;
+[[nodiscard]] SyncAccessInfo MapResourceState(ResourceState State, bool IsDepth, bool IsSourceBarrier) noexcept;
 
 struct SubresourceImageView {
     u32 MipLevel = 0;
@@ -77,8 +76,7 @@ struct TextureSlot {
     u32 Generation = 1;
     bool Alive = false;
 
-    [[nodiscard]] VkImageView GetOrCreateSubView(VkDevice LogicalDevice, u32 MipLevel,
-                                                 u32 ArrayLayer) {
+    [[nodiscard]] VkImageView GetOrCreateSubView(VkDevice LogicalDevice, u32 MipLevel, u32 ArrayLayer) {
         for (const SubresourceImageView& Entry : SubViews) {
             if (Entry.MipLevel == MipLevel && Entry.ArrayLayer == ArrayLayer) {
                 return Entry.View;
@@ -100,11 +98,13 @@ struct TextureSlot {
         if (vkCreateImageView(LogicalDevice, &ViewInfo, nullptr, &CreatedView) != VK_SUCCESS) {
             return View;
         }
-        SubViews.push_back(SubresourceImageView{
-            .MipLevel = MipLevel,
-            .ArrayLayer = ArrayLayer,
-            .View = CreatedView,
-        });
+        SubViews.push_back(
+            SubresourceImageView{
+                .MipLevel = MipLevel,
+                .ArrayLayer = ArrayLayer,
+                .View = CreatedView,
+            }
+        );
         return CreatedView;
     }
 };
@@ -354,8 +354,7 @@ struct DeviceImplState {
         return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
     }
 
-    [[nodiscard]] const ComputePipelineSlot* FindComputePipeline(
-        ComputePipelineHandle Handle) const noexcept {
+    [[nodiscard]] const ComputePipelineSlot* FindComputePipeline(ComputePipelineHandle Handle) const noexcept {
         if (!Handle.IsValid() || Handle.Index >= ComputePipelines.size()) {
             return nullptr;
         }

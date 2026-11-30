@@ -13,7 +13,9 @@ struct BufferHandle {
     u32 Index = 0;
     u32 Generation = 0;
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
     constexpr bool operator==(const BufferHandle&) const noexcept = default;
 };
 
@@ -21,7 +23,9 @@ struct TextureHandle {
     u32 Index = 0;
     u32 Generation = 0;
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
     constexpr bool operator==(const TextureHandle&) const noexcept = default;
 };
 
@@ -29,7 +33,9 @@ struct SamplerHandle {
     u32 Index = 0;
     u32 Generation = 0;
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
     constexpr bool operator==(const SamplerHandle&) const noexcept = default;
 };
 
@@ -37,7 +43,9 @@ struct ShaderHandle {
     u32 Index = 0;
     u32 Generation = 0;
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
     constexpr bool operator==(const ShaderHandle&) const noexcept = default;
 };
 
@@ -45,7 +53,9 @@ struct GraphicsPipelineHandle {
     u32 Index = 0;
     u32 Generation = 0;
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
     constexpr bool operator==(const GraphicsPipelineHandle&) const noexcept = default;
 };
 
@@ -53,7 +63,9 @@ struct ComputePipelineHandle {
     u32 Index = 0;
     u32 Generation = 0;
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
     constexpr bool operator==(const ComputePipelineHandle&) const noexcept = default;
 };
 
@@ -216,8 +228,10 @@ struct DrawIndexedIndirectCommand {
     i32 VertexOffset = 0;
     u32 FirstInstance = 0;
 };
-static_assert(sizeof(DrawIndexedIndirectCommand) == 20,
-              "DrawIndexedIndirectCommand must match VkDrawIndexedIndirectCommand (20 bytes)");
+static_assert(
+    sizeof(DrawIndexedIndirectCommand) == 20,
+    "DrawIndexedIndirectCommand must match VkDrawIndexedIndirectCommand (20 bytes)"
+);
 
 struct BufferDesc {
     u64 SizeBytes = 0;

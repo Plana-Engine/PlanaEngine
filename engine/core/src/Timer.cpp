@@ -6,7 +6,8 @@
 
 namespace plana::core {
 
-Timer::Timer() noexcept : StartTime(Clock::now()) {}
+Timer::Timer() noexcept
+    : StartTime(Clock::now()) {}
 
 void Timer::Reset() noexcept {
     StartTime = Clock::now();
@@ -37,8 +38,8 @@ u64 Timer::ElapsedNanos() const noexcept {
 }
 
 FixedTimestepStepper::FixedTimestepStepper(f64 InStepSeconds, u32 InMaxTicksPerFrame) noexcept
-    : StepSeconds(InStepSeconds > 0.0 ? InStepSeconds : (1.0 / 60.0)),
-      MaxTicksPerFrame(std::max(1u, InMaxTicksPerFrame)) {}
+    : StepSeconds(InStepSeconds > 0.0 ? InStepSeconds : (1.0 / 60.0))
+    , MaxTicksPerFrame(std::max(1u, InMaxTicksPerFrame)) {}
 
 void FixedTimestepStepper::Reset() noexcept {
     AccumulatorSeconds = 0.0;

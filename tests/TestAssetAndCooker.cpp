@@ -49,8 +49,7 @@ struct ScopedTempDir {
 
 }  // namespace
 
-TEST_CASE("Asset binary format preserves M4/M7 extension headers and Content-Addressed round-trip",
-          "[asset][m3]") {
+TEST_CASE("Asset binary format preserves M4/M7 extension headers and Content-Addressed round-trip", "[asset][m3]") {
     using namespace plana::asset;
 
     STATIC_REQUIRE(sizeof(AssetContainerHeader) == 64);
@@ -88,11 +87,12 @@ TEST_CASE("Asset binary format preserves M4/M7 extension headers and Content-Add
     REQUIRE(Encoded[static_cast<plana::usize>(FoundA->OffsetBytes) + 2u] == 30u);
 }
 
-TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 assets cleanly",
-          "[asset][cooker][m3]") {
+TEST_CASE(
+    "VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 assets cleanly",
+    "[asset][cooker][m3]"
+) {
     ScopedTempDir Temp("plana_m3_cooker_test");
-    const std::filesystem::path SourceGltf =
-        GetContentDir() / "models" / "pbr_test_kit" / "pbr_test_kit.gltf";
+    const std::filesystem::path SourceGltf = GetContentDir() / "models" / "pbr_test_kit" / "pbr_test_kit.gltf";
     REQUIRE(std::filesystem::exists(SourceGltf));
 
 #if defined(PLANA_HAS_COOKER)
@@ -138,13 +138,16 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     auto AsyncDone = std::make_shared<std::atomic<bool>>(false);
     auto ReadMagic = std::make_shared<plana::u32>(0u);
     const plana::core::JobHandle ChunkJob = Assets.ReadChunkAsync(
-        ResolvedMeshFile, 0, sizeof(plana::asset::AssetContainerHeader),
+        ResolvedMeshFile,
+        0,
+        sizeof(plana::asset::AssetContainerHeader),
         [AsyncDone, ReadMagic](plana::asset::ChunkReadResult&& Res) {
             if (Res.Success && Res.Bytes.size() >= sizeof(plana::u32)) {
                 std::memcpy(ReadMagic.get(), Res.Bytes.data(), sizeof(plana::u32));
             }
             AsyncDone->store(true, std::memory_order_release);
-        });
+        }
+    );
     Jobs.Wait(ChunkJob);
     REQUIRE(AsyncDone->load(std::memory_order_acquire));
     REQUIRE(*ReadMagic == plana::asset::AssetContainerMagic);
@@ -173,7 +176,9 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     // Calling LoadMeshSync from inside a ReadChunkAsync completion callback must not self-deadlock
     auto CallbackLoaded = std::make_shared<std::atomic<bool>>(false);
     const plana::core::JobHandle NestedChunkJob = Assets.ReadChunkAsync(
-        ResolvedMeshFile, 0, sizeof(plana::asset::AssetContainerHeader),
+        ResolvedMeshFile,
+        0,
+        sizeof(plana::asset::AssetContainerHeader),
         [&Assets, CallbackLoaded](plana::asset::ChunkReadResult&& Res) {
             if (Res.Success) {
                 const auto SyncHandle = Assets.LoadMeshSync("test_kit/mesh_0");
@@ -182,7 +187,8 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
                 }
                 Assets.ReleaseMesh(SyncHandle);
             }
-        });
+        }
+    );
     Jobs.Wait(NestedChunkJob);
     REQUIRE(CallbackLoaded->load(std::memory_order_acquire));
 
@@ -198,8 +204,7 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
 #endif
 }
 
-TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates alias requests",
-          "[asset][cooker][m3]") {
+TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates alias requests", "[asset][cooker][m3]") {
     ScopedTempDir Temp("plana_m3_asset_hardening_test");
 
     plana::platform::VirtualFileSystem Vfs;
@@ -225,8 +230,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     const std::array<plana::asset::AssetChunkWriteInput, 2> BadTexChunks = {{
         {
             .ChunkId = plana::asset::ChunkTextureHeader,
-            .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&BadTexHdr),
-                                                  sizeof(BadTexHdr)),
+            .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&BadTexHdr), sizeof(BadTexHdr)),
         },
         {
             .ChunkId = plana::asset::ChunkTextureMip,
@@ -236,9 +240,14 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
         },
     }};
     std::vector<plana::u8> BadTexBytes;
-    REQUIRE(plana::asset::SerializeAssetContainer(plana::asset::AssetKind::Texture,
-                                                  plana::core::Uuid::FromName("bad_tex"),
-                                                  BadTexChunks, BadTexBytes));
+    REQUIRE(
+        plana::asset::SerializeAssetContainer(
+            plana::asset::AssetKind::Texture,
+            plana::core::Uuid::FromName("bad_tex"),
+            BadTexChunks,
+            BadTexBytes
+        )
+    );
     REQUIRE(Vfs.WriteBytesAtomic("cooked/bad_mip.passet", BadTexBytes));
 
     const auto BadTexHandle = Assets.LoadTextureSync("cooked/bad_mip.passet");
@@ -262,22 +271,24 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
 
     const std::array<plana::asset::AssetChunkWriteInput, 4> BadMeshChunks = {{
         {.ChunkId = plana::asset::ChunkMeshHeader,
-         .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&BadMeshHdr),
-                                               sizeof(BadMeshHdr))},
+         .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&BadMeshHdr), sizeof(BadMeshHdr))},
         {.ChunkId = plana::asset::ChunkSubmeshTable,
-         .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&BadSub),
-                                               sizeof(BadSub))},
+         .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&BadSub), sizeof(BadSub))},
         {.ChunkId = plana::asset::ChunkVertexBase,
-         .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(TriVerts.data()),
-                                               sizeof(TriVerts))},
+         .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(TriVerts.data()), sizeof(TriVerts))},
         {.ChunkId = plana::asset::ChunkIndexU32,
-         .Payload = std::span<const plana::u8>(
-             reinterpret_cast<const plana::u8*>(BadIndices.data()), sizeof(BadIndices))},
+         .Payload =
+             std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(BadIndices.data()), sizeof(BadIndices))},
     }};
     std::vector<plana::u8> BadMeshBytes;
-    REQUIRE(plana::asset::SerializeAssetContainer(plana::asset::AssetKind::Mesh,
-                                                  plana::core::Uuid::FromName("bad_mesh"),
-                                                  BadMeshChunks, BadMeshBytes));
+    REQUIRE(
+        plana::asset::SerializeAssetContainer(
+            plana::asset::AssetKind::Mesh,
+            plana::core::Uuid::FromName("bad_mesh"),
+            BadMeshChunks,
+            BadMeshBytes
+        )
+    );
     REQUIRE(Vfs.WriteBytesAtomic("cooked/bad_mesh.passet", BadMeshBytes));
 
     const auto BadMeshHandle = Assets.LoadMeshSync("cooked/bad_mesh.passet");
@@ -318,9 +329,12 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
         OddImg.PixelsRgba8[Off + 2] = 255u;
         OddImg.PixelsRgba8[Off + 3] = 255u;
     }
-    const auto CookedOdd =
-        plana::cooker::CookDecodedTexture(OddImg, plana::cooker::TextureSemantic::LinearData,
-                                          plana::core::Uuid::FromName("odd_npot"), true);
+    const auto CookedOdd = plana::cooker::CookDecodedTexture(
+        OddImg,
+        plana::cooker::TextureSemantic::LinearData,
+        plana::core::Uuid::FromName("odd_npot"),
+        true
+    );
     REQUIRE(CookedOdd.Success);
     const std::string CookedRel = "cooked/" + CookedOdd.ContentHash.ToString() + ".passet";
     REQUIRE(Vfs.WriteBytesAtomic(CookedRel, CookedOdd.ContainerBytes));
@@ -330,9 +344,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
         {"assets",
          {
              {"textures/odd_alias",
-              {{"cooked_path", CookedRel},
-               {"content_hash", CookedOdd.ContentHash.ToString()},
-               {"kind", "Texture"}}},
+              {{"cooked_path", CookedRel}, {"content_hash", CookedOdd.ContentHash.ToString()}, {"kind", "Texture"}}},
          }},
     };
     REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", Manifest.dump(2)));

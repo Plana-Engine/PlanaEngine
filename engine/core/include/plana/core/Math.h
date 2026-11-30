@@ -32,10 +32,18 @@ struct WorldPos64 {
     f64 Z = 0.0;
 
     constexpr WorldPos64() noexcept = default;
-    constexpr WorldPos64(f64 InX, f64 InY, f64 InZ) noexcept : X(InX), Y(InY), Z(InZ) {}
-    constexpr explicit WorldPos64(const DVec3& Vec) noexcept : X(Vec.x), Y(Vec.y), Z(Vec.z) {}
+    constexpr WorldPos64(f64 InX, f64 InY, f64 InZ) noexcept
+        : X(InX)
+        , Y(InY)
+        , Z(InZ) {}
+    constexpr explicit WorldPos64(const DVec3& Vec) noexcept
+        : X(Vec.x)
+        , Y(Vec.y)
+        , Z(Vec.z) {}
 
-    [[nodiscard]] constexpr DVec3 ToDVec3() const noexcept { return DVec3{X, Y, Z}; }
+    [[nodiscard]] constexpr DVec3 ToDVec3() const noexcept {
+        return DVec3{X, Y, Z};
+    }
 
     // Camera-relative float32 coordinate for GPU rendering & local physics.
     [[nodiscard]] constexpr Vec3 ToCameraRelative(const WorldPos64& CameraOrigin) const noexcept {

@@ -14,9 +14,12 @@ struct EntityId {
 
     constexpr EntityId() noexcept = default;
     constexpr EntityId(u32 InIndex, u32 InGeneration) noexcept
-        : Index(InIndex), Generation(InGeneration) {}
+        : Index(InIndex)
+        , Generation(InGeneration) {}
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
 
     [[nodiscard]] constexpr u64 Pack64() const noexcept {
         return (static_cast<u64>(Generation) << 32u) | static_cast<u64>(Index);

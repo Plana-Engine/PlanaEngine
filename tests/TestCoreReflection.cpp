@@ -10,8 +10,7 @@
 #include "plana/platform/FileWatcher.h"
 #include "plana/world/Components.h"
 
-TEST_CASE("Uuid deterministic seed generation, name hashing, and string round-trip",
-          "[core][uuid]") {
+TEST_CASE("Uuid deterministic seed generation, name hashing, and string round-trip", "[core][uuid]") {
     using plana::core::Uuid;
 
     const Uuid DefaultInvalid{};
@@ -45,8 +44,7 @@ TEST_CASE("Uuid deterministic seed generation, name hashing, and string round-tr
     REQUIRE_FALSE(Uuid::TryParse("not-a-valid-uuid", Bad));
 }
 
-TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSON Schema",
-          "[core][reflection]") {
+TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSON Schema", "[core][reflection]") {
     using plana::world::PrimitiveShape;
     using plana::world::ProceduralMeshComponent;
     using plana::world::TransformComponent;
@@ -110,19 +108,15 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
 
     // Strict integer range checks reject silent truncation/wraparound.
     plana::i32 Signed32 = 7;
-    REQUIRE_FALSE(
-        plana::core::FieldCodec<plana::i32>::FromJson(nlohmann::json(5000000000LL), Signed32, Err));
+    REQUIRE_FALSE(plana::core::FieldCodec<plana::i32>::FromJson(nlohmann::json(5000000000LL), Signed32, Err));
     REQUIRE(Signed32 == 7);
     plana::u32 Unsigned32 = 9u;
-    REQUIRE_FALSE(plana::core::FieldCodec<plana::u32>::FromJson(nlohmann::json(5000000000ULL),
-                                                                Unsigned32, Err));
+    REQUIRE_FALSE(plana::core::FieldCodec<plana::u32>::FromJson(nlohmann::json(5000000000ULL), Unsigned32, Err));
     REQUIRE(Unsigned32 == 9u);
 }
 
-TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection",
-          "[platform][vfs][hotreload]") {
-    const std::filesystem::path TempDir =
-        std::filesystem::temp_directory_path() / "plana_m2_vfs_test";
+TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection", "[platform][vfs][hotreload]") {
+    const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_m2_vfs_test";
     std::error_code Ec;
     std::filesystem::remove_all(TempDir, Ec);
     std::filesystem::create_directories(TempDir, Ec);
@@ -161,8 +155,7 @@ TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher dete
     const std::filesystem::path AltDir = TempDir / "alt_override";
     std::filesystem::create_directories(AltDir / "config", Ec);
     REQUIRE(Vfs.MountDirectory("content", AltDir.generic_string(), 10, true));
-    REQUIRE(Vfs.WriteTextAtomic((AltDir / "config/test_live.json").generic_string(),
-                                R"({"speed": 999})"));
+    REQUIRE(Vfs.WriteTextAtomic((AltDir / "config/test_live.json").generic_string(), R"({"speed": 999})"));
     REQUIRE(Vfs.ReadText("config/test_live.json", ReadBack));
     REQUIRE(ReadBack == R"({"speed": 25})");
     REQUIRE(Vfs.MountDirectory("content", AltDir.generic_string(), 200, true));

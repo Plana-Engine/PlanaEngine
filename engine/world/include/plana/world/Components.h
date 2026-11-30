@@ -46,8 +46,7 @@ struct TransformComponent {
         return (LenSq > 1e-8f) ? (Raw / std::sqrt(LenSq)) : core::Vec3{1.0f, 0.0f, 0.0f};
     }
 
-    void SetLookAt(const core::WorldPos64& Target,
-                   const core::Vec3& WorldUp = core::Vec3{0.0f, 1.0f, 0.0f}) noexcept {
+    void SetLookAt(const core::WorldPos64& Target, const core::Vec3& WorldUp = core::Vec3{0.0f, 1.0f, 0.0f}) noexcept {
         const core::DVec3 Delta = Target.OffsetFrom(Position);
         const f64 DistSq = glm::dot(Delta, Delta);
         if (DistSq <= 1e-16) {
@@ -60,11 +59,9 @@ struct TransformComponent {
             static_cast<f32>(NormDelta.z),
         };
         const f32 UpLenSq = glm::dot(WorldUp, WorldUp);
-        core::Vec3 SafeUp =
-            (UpLenSq > 1e-8f) ? (WorldUp / std::sqrt(UpLenSq)) : core::Vec3{0.0f, 1.0f, 0.0f};
+        core::Vec3 SafeUp = (UpLenSq > 1e-8f) ? (WorldUp / std::sqrt(UpLenSq)) : core::Vec3{0.0f, 1.0f, 0.0f};
         if (std::abs(glm::dot(Fwd, SafeUp)) > 0.9995f) {
-            SafeUp = (std::abs(Fwd.z) < 0.99f) ? core::Vec3{0.0f, 0.0f, 1.0f}
-                                               : core::Vec3{1.0f, 0.0f, 0.0f};
+            SafeUp = (std::abs(Fwd.z) < 0.99f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
         }
         Rotation = glm::normalize(glm::quatLookAtRH(Fwd, SafeUp));
         if (ParentUuid.IsValid()) {

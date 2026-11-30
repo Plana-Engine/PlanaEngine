@@ -14,7 +14,7 @@ struct JointLocalTransform {
 
     [[nodiscard]] core::Mat4 ToMatrix() const noexcept {
         return glm::translate(core::Mat4{1.0f}, Translation) * glm::mat4_cast(Rotation) *
-               glm::scale(core::Mat4{1.0f}, Scale);
+            glm::scale(core::Mat4{1.0f}, Scale);
     }
 };
 

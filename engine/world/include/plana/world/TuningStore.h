@@ -68,20 +68,33 @@ public:
     [[nodiscard]] const EngineTuningParams& GetEngineParams() const noexcept {
         return EngineParams;
     }
-    [[nodiscard]] EngineTuningParams& GetEngineParamsMutable() noexcept { return EngineParams; }
-    void BumpRevision() noexcept { ++Revision; }
-    [[nodiscard]] const nlohmann::json& GetCustomParams() const noexcept { return CustomParams; }
-    [[nodiscard]] u64 GetRevision() const noexcept { return Revision; }
+    [[nodiscard]] EngineTuningParams& GetEngineParamsMutable() noexcept {
+        return EngineParams;
+    }
+    void BumpRevision() noexcept {
+        ++Revision;
+    }
+    [[nodiscard]] const nlohmann::json& GetCustomParams() const noexcept {
+        return CustomParams;
+    }
+    [[nodiscard]] u64 GetRevision() const noexcept {
+        return Revision;
+    }
 
     [[nodiscard]] nlohmann::json ToJson() const;
     [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
     [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
 
-    [[nodiscard]] bool LoadFromFile(const platform::VirtualFileSystem& Vfs,
-                                    std::string_view LogicalOrPhysicalPath, std::string& OutError);
-    [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs,
-                                  std::string_view LogicalOrPhysicalPath,
-                                  std::string& OutError) const;
+    [[nodiscard]] bool LoadFromFile(
+        const platform::VirtualFileSystem& Vfs,
+        std::string_view LogicalOrPhysicalPath,
+        std::string& OutError
+    );
+    [[nodiscard]] bool SaveToFile(
+        platform::VirtualFileSystem& Vfs,
+        std::string_view LogicalOrPhysicalPath,
+        std::string& OutError
+    ) const;
 
     [[nodiscard]] nlohmann::json Inspect() const;
 

@@ -26,10 +26,12 @@ public:
     [[nodiscard]] virtual std::span<const EntityId> GetDenseEntities() const noexcept = 0;
 
     virtual void* EmplaceDefault(EntityId Entity) = 0;
-    [[nodiscard]] virtual bool ValidatePatchJson(EntityId Entity, const nlohmann::json& Json,
-                                                 std::string& OutError) const = 0;
-    virtual bool PatchOrEmplaceJson(EntityId Entity, const nlohmann::json& Json,
-                                    std::string& OutError) = 0;
+    [[nodiscard]] virtual bool ValidatePatchJson(
+        EntityId Entity,
+        const nlohmann::json& Json,
+        std::string& OutError
+    ) const = 0;
+    virtual bool PatchOrEmplaceJson(EntityId Entity, const nlohmann::json& Json, std::string& OutError) = 0;
     virtual bool SerializeEntityJson(EntityId Entity, nlohmann::json& OutJson) const = 0;
     [[nodiscard]] virtual nlohmann::json SerializeDefaultJson() const = 0;
     [[nodiscard]] virtual std::unique_ptr<IComponentPool> CloneEmpty() const = 0;
@@ -54,7 +56,9 @@ public:
         return Descriptor;
     }
 
-    [[nodiscard]] usize Size() const noexcept override { return DenseData.size(); }
+    [[nodiscard]] usize Size() const noexcept override {
+        return DenseData.size();
+    }
 
     [[nodiscard]] bool Contains(EntityId Entity) const noexcept override {
         if (!Entity.IsValid()) {
@@ -86,7 +90,9 @@ public:
         return &DenseData[DenseIdx];
     }
 
-    [[nodiscard]] void* GetRaw(EntityId Entity) noexcept override { return TryGet(Entity); }
+    [[nodiscard]] void* GetRaw(EntityId Entity) noexcept override {
+        return TryGet(Entity);
+    }
 
     [[nodiscard]] const void* GetRaw(EntityId Entity) const noexcept override {
         return TryGet(Entity);
@@ -96,7 +102,9 @@ public:
         return DenseEntities;
     }
 
-    [[nodiscard]] std::span<ComponentType> GetDenseComponents() noexcept { return DenseData; }
+    [[nodiscard]] std::span<ComponentType> GetDenseComponents() noexcept {
+        return DenseData;
+    }
 
     [[nodiscard]] std::span<const ComponentType> GetDenseComponents() const noexcept {
         return DenseData;
@@ -129,14 +137,16 @@ public:
         return &EmplaceOrReplace(Entity);
     }
 
-    [[nodiscard]] bool ValidatePatchJson(EntityId Entity, const nlohmann::json& Json,
-                                         std::string& OutError) const override {
+    [[nodiscard]] bool ValidatePatchJson(
+        EntityId Entity,
+        const nlohmann::json& Json,
+        std::string& OutError
+    ) const override {
         ComponentType Staged = (TryGet(Entity) != nullptr) ? *TryGet(Entity) : ComponentType{};
         return Descriptor.PatchFromJson(&Staged, Json, OutError);
     }
 
-    bool PatchOrEmplaceJson(EntityId Entity, const nlohmann::json& Json,
-                            std::string& OutError) override {
+    bool PatchOrEmplaceJson(EntityId Entity, const nlohmann::json& Json, std::string& OutError) override {
         if (ComponentType* Existing = TryGet(Entity)) {
             ComponentType Copy = *Existing;
             if (!Descriptor.PatchFromJson(&Copy, Json, OutError)) {
@@ -210,8 +220,12 @@ public:
         SparsePages.clear();
     }
 
-    void SetOnConstruct(LifecycleHook Hook) { OnConstructHook = std::move(Hook); }
-    void SetOnRemove(LifecycleHook Hook) { OnRemoveHook = std::move(Hook); }
+    void SetOnConstruct(LifecycleHook Hook) {
+        OnConstructHook = std::move(Hook);
+    }
+    void SetOnRemove(LifecycleHook Hook) {
+        OnRemoveHook = std::move(Hook);
+    }
 
 private:
     using SparsePage = std::array<u32, PageSize>;

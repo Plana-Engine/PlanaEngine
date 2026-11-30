@@ -66,8 +66,7 @@ bool Uuid::TryParse(std::string_view Text, Uuid& OutUuid) noexcept {
 
     for (usize CharIdx = 0; CharIdx < Text.size(); ++CharIdx) {
         const char Ch = Text[CharIdx];
-        if (Text.size() == 36 &&
-            (CharIdx == 8 || CharIdx == 13 || CharIdx == 18 || CharIdx == 23)) {
+        if (Text.size() == 36 && (CharIdx == 8 || CharIdx == 13 || CharIdx == 18 || CharIdx == 23)) {
             if (Ch != '-') {
                 return false;
             }
@@ -93,8 +92,8 @@ bool Uuid::TryParse(std::string_view Text, Uuid& OutUuid) noexcept {
 }
 
 std::string Uuid::ToString() const {
-    static constexpr std::array<char, 16> HexDigits = {'0', '1', '2', '3', '4', '5', '6', '7',
-                                                       '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'};
+    static constexpr std::array<char, 16> HexDigits =
+        {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'};
 
     std::string Out(36, '0');
     Out[8] = '-';

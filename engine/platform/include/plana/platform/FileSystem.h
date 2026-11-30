@@ -35,8 +35,7 @@ public:
 
     [[nodiscard]] bool IsInitialized() const noexcept;
 
-    bool MountDirectory(std::string_view Alias, std::string_view PhysicalDir, i32 Priority = 0,
-                        bool Writable = false);
+    bool MountDirectory(std::string_view Alias, std::string_view PhysicalDir, i32 Priority = 0, bool Writable = false);
 
     [[nodiscard]] std::string ResolveReadPath(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] std::string ResolveWritePath(std::string_view LogicalOrPhysicalPath) const;
@@ -45,18 +44,19 @@ public:
     [[nodiscard]] bool GetFileSize(std::string_view LogicalOrPhysicalPath, u64& OutSizeBytes) const;
 
     [[nodiscard]] bool ReadText(std::string_view LogicalOrPhysicalPath, std::string& OutText) const;
-    [[nodiscard]] bool ReadBytes(std::string_view LogicalOrPhysicalPath,
-                                 std::vector<u8>& OutBytes) const;
+    [[nodiscard]] bool ReadBytes(std::string_view LogicalOrPhysicalPath, std::vector<u8>& OutBytes) const;
 
     // Reads a byte sub-range [OffsetBytes, OffsetBytes + SizeBytes) without loading the full file.
-    [[nodiscard]] bool ReadRange(std::string_view LogicalOrPhysicalPath, u64 OffsetBytes,
-                                 usize SizeBytes, std::span<u8> OutBuffer,
-                                 usize& OutBytesRead) const;
+    [[nodiscard]] bool ReadRange(
+        std::string_view LogicalOrPhysicalPath,
+        u64 OffsetBytes,
+        usize SizeBytes,
+        std::span<u8> OutBuffer,
+        usize& OutBytesRead
+    ) const;
 
-    [[nodiscard]] bool WriteTextAtomic(std::string_view LogicalOrPhysicalPath,
-                                       std::string_view Text);
-    [[nodiscard]] bool WriteBytesAtomic(std::string_view LogicalOrPhysicalPath,
-                                        std::span<const u8> Bytes);
+    [[nodiscard]] bool WriteTextAtomic(std::string_view LogicalOrPhysicalPath, std::string_view Text);
+    [[nodiscard]] bool WriteBytesAtomic(std::string_view LogicalOrPhysicalPath, std::span<const u8> Bytes);
 
     [[nodiscard]] nlohmann::json Inspect() const;
 

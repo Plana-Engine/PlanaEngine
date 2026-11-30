@@ -69,8 +69,7 @@ bool LoadScriptLines(const std::string& ScriptPath, std::vector<std::string>& Ou
     }
     std::string Line;
     while (std::getline(Input, Line)) {
-        while (!Line.empty() &&
-               (Line.back() == '\r' || Line.back() == '\n' || Line.back() == ' ')) {
+        while (!Line.empty() && (Line.back() == '\r' || Line.back() == '\n' || Line.back() == ' ')) {
             Line.pop_back();
         }
         usize Start = 0;
@@ -100,8 +99,8 @@ bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
         if (Item.contains("error")) {
             return false;
         }
-        if (Item.contains("result") && Item["result"].is_object() &&
-            Item["result"].contains("golden_diff") && Item["result"]["golden_diff"].is_object()) {
+        if (Item.contains("result") && Item["result"].is_object() && Item["result"].contains("golden_diff") &&
+            Item["result"]["golden_diff"].is_object()) {
             return Item["result"]["golden_diff"].value("passed", true);
         }
         return true;
@@ -286,8 +285,7 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             if (!Result.Ok) {
                 return Result;
             }
-            if (!ParseUnsigned(Val, Result.Options.ConnectPort) ||
-                Result.Options.ConnectPort == 0) {
+            if (!ParseUnsigned(Val, Result.Options.ConnectPort) || Result.Options.ConnectPort == 0) {
                 Result.Ok = false;
                 Result.ErrorMessage = std::format("Invalid port for --connect-port: '{}'", Val);
                 return Result;
@@ -384,8 +382,7 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
         if (!Result.Options.ModeExplicit && !Result.Options.FramesExplicit) {
             Result.Options.Mode = runtime::RuntimeMode::Window;
         }
-        if (Result.Options.Mode == runtime::RuntimeMode::Window &&
-            !Result.Options.WindowSizeExplicit) {
+        if (Result.Options.Mode == runtime::RuntimeMode::Window && !Result.Options.WindowSizeExplicit) {
             Result.Options.Maximized = true;
         }
         if (!Result.Options.SceneExplicit) {
@@ -396,13 +393,11 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
     }
 
     if (!Result.Options.FramesExplicit) {
-        const bool HasRpcBatch =
-            !Result.Options.InlineRpcCommands.empty() || !Result.Options.RpcScriptPath.empty();
+        const bool HasRpcBatch = !Result.Options.InlineRpcCommands.empty() || !Result.Options.RpcScriptPath.empty();
         if (Result.Options.RunMcpStdio || Result.Options.AgentServeBlocking || HasRpcBatch) {
             Result.Options.Frames = 0u;
         } else {
-            Result.Options.Frames =
-                (Result.Options.Mode == runtime::RuntimeMode::Headless) ? 1u : 0u;
+            Result.Options.Frames = (Result.Options.Mode == runtime::RuntimeMode::Headless) ? 1u : 0u;
         }
     }
 
@@ -442,8 +437,8 @@ int RunCli(std::span<const std::string_view> Args) {
     if (Parsed.Options.ConnectPort != 0) {
         agent::AgentIpcClient Client;
         if (!Client.Connect(Parsed.Options.ConnectPort)) {
-            std::cerr << "Failed to connect to PlanaEngine IPC server on 127.0.0.1:"
-                      << Parsed.Options.ConnectPort << '\n';
+            std::cerr << "Failed to connect to PlanaEngine IPC server on 127.0.0.1:" << Parsed.Options.ConnectPort
+                      << '\n';
             return 1;
         }
 
@@ -576,8 +571,9 @@ int RunCli(std::span<const std::string_view> Args) {
             ExitCode = Bridge.RunStreamLoop(std::cin, std::cout);
         } else if (Parsed.Options.AgentServeBlocking && IpcServer != nullptr) {
             IpcServer->ServeUntilShutdown();
-        } else if (Parsed.Options.Frames > 0 ||
-                   (Parsed.Options.Mode == runtime::RuntimeMode::Window && BatchCommands.empty())) {
+        } else if (
+            Parsed.Options.Frames > 0 || (Parsed.Options.Mode == runtime::RuntimeMode::Window && BatchCommands.empty())
+        ) {
             EngineRuntime.Run();
         }
     }
@@ -590,16 +586,14 @@ int RunCli(std::span<const std::string_view> Args) {
         }
     }
 
-    const bool NeedCapture =
-        !Parsed.Options.CapturePath.empty() || !Parsed.Options.GoldenPath.empty();
+    const bool NeedCapture = !Parsed.Options.CapturePath.empty() || !Parsed.Options.GoldenPath.empty();
     if (NeedCapture) {
         render::ImageRgba8 Captured{};
         if (!EngineRuntime.RenderAndCaptureOffscreen(Captured)) {
             PLANA_LOG_ERROR("CLI", "Failed to capture offscreen frame");
             ExitCode = 1;
         } else {
-            if (!Parsed.Options.CapturePath.empty() &&
-                !render::SavePng(Parsed.Options.CapturePath, Captured)) {
+            if (!Parsed.Options.CapturePath.empty() && !render::SavePng(Parsed.Options.CapturePath, Captured)) {
                 ExitCode = 1;
             }
 
@@ -610,8 +604,11 @@ int RunCli(std::span<const std::string_view> Args) {
                 } else {
                     render::ImageRgba8 DiffHeatmap{};
                     const render::ImageDiffResult Diff = render::CompareGoldenImage(
-                        Captured, Expected, render::GoldenDiffThresholds{},
-                        Parsed.Options.DiffOutputPath.empty() ? nullptr : &DiffHeatmap);
+                        Captured,
+                        Expected,
+                        render::GoldenDiffThresholds{},
+                        Parsed.Options.DiffOutputPath.empty() ? nullptr : &DiffHeatmap
+                    );
                     if (!Parsed.Options.DiffOutputPath.empty() && DiffHeatmap.IsValid()) {
                         (void)render::SavePng(Parsed.Options.DiffOutputPath, DiffHeatmap);
                     }
@@ -619,9 +616,12 @@ int RunCli(std::span<const std::string_view> Args) {
                         InspectJson["golden_diff"] = Diff.ToJson();
                     }
                     if (!Diff.Passed) {
-                        PLANA_LOG_ERROR("CLI",
-                                        "Golden Image Diff FAILED (RMSE={:.5f}, SSIM={:.5f})",
-                                        Diff.Rmse, Diff.Ssim);
+                        PLANA_LOG_ERROR(
+                            "CLI",
+                            "Golden Image Diff FAILED (RMSE={:.5f}, SSIM={:.5f})",
+                            Diff.Rmse,
+                            Diff.Ssim
+                        );
                         ExitCode = 3;
                     }
                 }
@@ -630,11 +630,14 @@ int RunCli(std::span<const std::string_view> Args) {
     }
 
     if (EngineRuntime.IsGraphicsActive() && Parsed.Options.EnableValidation) {
-        const rhi::ValidationStats Val =
-            EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
+        const rhi::ValidationStats Val = EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
         if (Val.ErrorCount > 0 || Val.WarningCount > 0) {
-            PLANA_LOG_ERROR("CLI", "Vulkan Validation Layers reported {} errors, {} warnings",
-                            Val.ErrorCount, Val.WarningCount);
+            PLANA_LOG_ERROR(
+                "CLI",
+                "Vulkan Validation Layers reported {} errors, {} warnings",
+                Val.ErrorCount,
+                Val.WarningCount
+            );
             if (ExitCode == 0) {
                 ExitCode = 4;
             }

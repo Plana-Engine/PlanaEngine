@@ -52,12 +52,10 @@ u32 PackRgba8Color(const core::Vec4& Color) noexcept {
     const auto ToByte = [](f32 Val) -> u32 {
         return static_cast<u32>(std::lround(std::clamp(Val, 0.0f, 1.0f) * 255.0f));
     };
-    return (ToByte(Color.x) << 0u) | (ToByte(Color.y) << 8u) | (ToByte(Color.z) << 16u) |
-           (ToByte(Color.w) << 24u);
+    return (ToByte(Color.x) << 0u) | (ToByte(Color.y) << 8u) | (ToByte(Color.z) << 16u) | (ToByte(Color.w) << 24u);
 }
 
-asset::SkinnedVertexBinary PackSkinWeights(const glm::uvec4& Joints,
-                                           const glm::vec4& RawWeights) noexcept {
+asset::SkinnedVertexBinary PackSkinWeights(const glm::uvec4& Joints, const glm::vec4& RawWeights) noexcept {
     asset::SkinnedVertexBinary Out{};
     Out.JointIndices = {
         static_cast<u16>(std::min(Joints.x, 65535u)),
@@ -85,8 +83,7 @@ asset::SkinnedVertexBinary PackSkinWeights(const glm::uvec4& Joints,
         if (Clean[Idx] > Clean[MaxIdx]) {
             MaxIdx = Idx;
         }
-        const auto Quant =
-            static_cast<u16>(std::clamp(std::lround((Clean[Idx] / Sum) * 65535.0), 0L, 65535L));
+        const auto Quant = static_cast<u16>(std::clamp(std::lround((Clean[Idx] / Sum) * 65535.0), 0L, 65535L));
         Out.WeightsUnorm16[Idx] = Quant;
         QuantizedSum += Quant;
     }
@@ -106,8 +103,8 @@ std::string SanitizeClipIdentifier(std::string_view RawName, usize FallbackIndex
     std::string Out;
     Out.reserve(RawName.size());
     for (char Ch : RawName) {
-        if ((Ch >= 'a' && Ch <= 'z') || (Ch >= 'A' && Ch <= 'Z') || (Ch >= '0' && Ch <= '9') ||
-            Ch == '_' || Ch == '-') {
+        if ((Ch >= 'a' && Ch <= 'z') || (Ch >= 'A' && Ch <= 'Z') || (Ch >= '0' && Ch <= '9') || Ch == '_' ||
+            Ch == '-') {
             Out.push_back(Ch);
         } else if (Ch == ' ' || Ch == '.') {
             Out.push_back('_');
@@ -119,9 +116,13 @@ std::string SanitizeClipIdentifier(std::string_view RawName, usize FallbackIndex
     return Out;
 }
 
-void ComputeBoundsForIndices(std::span<const asset::PbrStaticVertex> Vertices,
-                             std::span<const u32> Indices, std::array<f32, 3>& OutMin,
-                             std::array<f32, 3>& OutMax, std::array<f32, 4>& OutSphere) noexcept {
+void ComputeBoundsForIndices(
+    std::span<const asset::PbrStaticVertex> Vertices,
+    std::span<const u32> Indices,
+    std::array<f32, 3>& OutMin,
+    std::array<f32, 3>& OutMax,
+    std::array<f32, 4>& OutSphere
+) noexcept {
     if (Vertices.empty() || Indices.empty()) {
         OutMin = {0.0f, 0.0f, 0.0f};
         OutMax = {0.0f, 0.0f, 0.0f};
@@ -158,9 +159,12 @@ void ComputeBoundsForIndices(std::span<const asset::PbrStaticVertex> Vertices,
     OutSphere = {Center.x, Center.y, Center.z, std::sqrt(MaxDistSq)};
 }
 
-void GenerateMissingNormalsAndTangents(std::vector<asset::PbrStaticVertex>& Vertices,
-                                       std::span<const u32> Indices, bool MissingNormals,
-                                       bool MissingTangents) {
+void GenerateMissingNormalsAndTangents(
+    std::vector<asset::PbrStaticVertex>& Vertices,
+    std::span<const u32> Indices,
+    bool MissingNormals,
+    bool MissingTangents
+) {
     if (Vertices.empty() || Indices.size() < 3) {
         return;
     }
@@ -174,12 +178,9 @@ void GenerateMissingNormalsAndTangents(std::vector<asset::PbrStaticVertex>& Vert
             if (I0 >= Vertices.size() || I1 >= Vertices.size() || I2 >= Vertices.size()) {
                 continue;
             }
-            const core::Vec3 P0{Vertices[I0].Position[0], Vertices[I0].Position[1],
-                                Vertices[I0].Position[2]};
-            const core::Vec3 P1{Vertices[I1].Position[0], Vertices[I1].Position[1],
-                                Vertices[I1].Position[2]};
-            const core::Vec3 P2{Vertices[I2].Position[0], Vertices[I2].Position[1],
-                                Vertices[I2].Position[2]};
+            const core::Vec3 P0{Vertices[I0].Position[0], Vertices[I0].Position[1], Vertices[I0].Position[2]};
+            const core::Vec3 P1{Vertices[I1].Position[0], Vertices[I1].Position[1], Vertices[I1].Position[2]};
+            const core::Vec3 P2{Vertices[I2].Position[0], Vertices[I2].Position[1], Vertices[I2].Position[2]};
             const core::Vec3 FaceN = glm::cross(P1 - P0, P2 - P0);
             AccumNormals[I0] += FaceN;
             AccumNormals[I1] += FaceN;
@@ -187,8 +188,8 @@ void GenerateMissingNormalsAndTangents(std::vector<asset::PbrStaticVertex>& Vert
         }
         for (usize Idx = 0; Idx < Vertices.size(); ++Idx) {
             const f32 LenSq = glm::dot(AccumNormals[Idx], AccumNormals[Idx]);
-            const core::Vec3 Norm = LenSq > 1e-10f ? (AccumNormals[Idx] / std::sqrt(LenSq))
-                                                   : core::Vec3{0.0f, 1.0f, 0.0f};
+            const core::Vec3 Norm =
+                LenSq > 1e-10f ? (AccumNormals[Idx] / std::sqrt(LenSq)) : core::Vec3{0.0f, 1.0f, 0.0f};
             Vertices[Idx].Normal = {Norm.x, Norm.y, Norm.z};
         }
     }
@@ -205,12 +206,9 @@ void GenerateMissingNormalsAndTangents(std::vector<asset::PbrStaticVertex>& Vert
                 continue;
             }
 
-            const core::Vec3 P0{Vertices[I0].Position[0], Vertices[I0].Position[1],
-                                Vertices[I0].Position[2]};
-            const core::Vec3 P1{Vertices[I1].Position[0], Vertices[I1].Position[1],
-                                Vertices[I1].Position[2]};
-            const core::Vec3 P2{Vertices[I2].Position[0], Vertices[I2].Position[1],
-                                Vertices[I2].Position[2]};
+            const core::Vec3 P0{Vertices[I0].Position[0], Vertices[I0].Position[1], Vertices[I0].Position[2]};
+            const core::Vec3 P1{Vertices[I1].Position[0], Vertices[I1].Position[1], Vertices[I1].Position[2]};
+            const core::Vec3 P2{Vertices[I2].Position[0], Vertices[I2].Position[1], Vertices[I2].Position[2]};
 
             const core::Vec2 W0{Vertices[I0].Uv0[0], Vertices[I0].Uv0[1]};
             const core::Vec2 W1{Vertices[I1].Uv0[0], Vertices[I1].Uv0[1]};
@@ -239,8 +237,7 @@ void GenerateMissingNormalsAndTangents(std::vector<asset::PbrStaticVertex>& Vert
         }
 
         for (usize Idx = 0; Idx < Vertices.size(); ++Idx) {
-            const core::Vec3 Norm{Vertices[Idx].Normal[0], Vertices[Idx].Normal[1],
-                                  Vertices[Idx].Normal[2]};
+            const core::Vec3 Norm{Vertices[Idx].Normal[0], Vertices[Idx].Normal[1], Vertices[Idx].Normal[2]};
             const core::Vec3 RawT = Tan1[Idx];
             core::Vec3 OrthoT = RawT - Norm * glm::dot(Norm, RawT);
             const f32 LenSq = glm::dot(OrthoT, OrthoT);
@@ -248,12 +245,11 @@ void GenerateMissingNormalsAndTangents(std::vector<asset::PbrStaticVertex>& Vert
                 OrthoT /= std::sqrt(LenSq);
                 // glTF 2.0 UV (0,0) is top-left (+V points down), whereas OpenGL normal map +Y
                 // bitangent points up (-dP/dv).
-                const f32 Handedness =
-                    (glm::dot(glm::cross(Norm, OrthoT), Tan2[Idx]) > 0.0f) ? -1.0f : 1.0f;
+                const f32 Handedness = (glm::dot(glm::cross(Norm, OrthoT), Tan2[Idx]) > 0.0f) ? -1.0f : 1.0f;
                 Vertices[Idx].Tangent = {OrthoT.x, OrthoT.y, OrthoT.z, Handedness};
             } else {
-                const core::Vec3 Axis = (std::abs(Norm.y) < 0.99f) ? core::Vec3{0.0f, 1.0f, 0.0f}
-                                                                   : core::Vec3{1.0f, 0.0f, 0.0f};
+                const core::Vec3 Axis =
+                    (std::abs(Norm.y) < 0.99f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
                 const core::Vec3 FallbackT = glm::normalize(glm::cross(Axis, Norm));
                 Vertices[Idx].Tangent = {FallbackT.x, FallbackT.y, FallbackT.z, 1.0f};
             }
@@ -261,8 +257,12 @@ void GenerateMissingNormalsAndTangents(std::vector<asset::PbrStaticVertex>& Vert
     }
 }
 
-bool ExtractEncodedImageBytes(const fastgltf::Asset& GltfAsset, usize ImageIndex,
-                              const std::filesystem::path& BaseDir, std::vector<u8>& OutBytes) {
+bool ExtractEncodedImageBytes(
+    const fastgltf::Asset& GltfAsset,
+    usize ImageIndex,
+    const std::filesystem::path& BaseDir,
+    std::vector<u8>& OutBytes
+) {
     OutBytes.clear();
     if (ImageIndex >= GltfAsset.images.size()) {
         return false;
@@ -272,9 +272,11 @@ bool ExtractEncodedImageBytes(const fastgltf::Asset& GltfAsset, usize ImageIndex
     return std::visit(
         [&](const auto& Source) -> bool {
             using SourceType = std::decay_t<decltype(Source)>;
-            if constexpr (std::is_same_v<SourceType, fastgltf::sources::Array> ||
-                          std::is_same_v<SourceType, fastgltf::sources::Vector> ||
-                          std::is_same_v<SourceType, fastgltf::sources::ByteView>) {
+            if constexpr (
+                std::is_same_v<SourceType, fastgltf::sources::Array> ||
+                std::is_same_v<SourceType, fastgltf::sources::Vector> ||
+                std::is_same_v<SourceType, fastgltf::sources::ByteView>
+            ) {
                 OutBytes.resize(Source.bytes.size());
                 if (!Source.bytes.empty()) {
                     std::memcpy(OutBytes.data(), Source.bytes.data(), Source.bytes.size());
@@ -292,25 +294,26 @@ bool ExtractEncodedImageBytes(const fastgltf::Asset& GltfAsset, usize ImageIndex
                 return std::visit(
                     [&](const auto& BufData) -> bool {
                         using BufSourceType = std::decay_t<decltype(BufData)>;
-                        if constexpr (std::is_same_v<BufSourceType, fastgltf::sources::Array> ||
-                                      std::is_same_v<BufSourceType, fastgltf::sources::Vector> ||
-                                      std::is_same_v<BufSourceType, fastgltf::sources::ByteView>) {
+                        if constexpr (
+                            std::is_same_v<BufSourceType, fastgltf::sources::Array> ||
+                            std::is_same_v<BufSourceType, fastgltf::sources::Vector> ||
+                            std::is_same_v<BufSourceType, fastgltf::sources::ByteView>
+                        ) {
                             if (View.byteOffset + View.byteLength > BufData.bytes.size()) {
                                 return false;
                             }
                             OutBytes.resize(View.byteLength);
-                            std::memcpy(OutBytes.data(), BufData.bytes.data() + View.byteOffset,
-                                        View.byteLength);
+                            std::memcpy(OutBytes.data(), BufData.bytes.data() + View.byteOffset, View.byteLength);
                             return !OutBytes.empty();
                         } else {
                             return false;
                         }
                     },
-                    Buf.data);
+                    Buf.data
+                );
             } else if constexpr (std::is_same_v<SourceType, fastgltf::sources::URI>) {
                 const std::filesystem::path RelUri = Source.uri->fspath();
-                if (RelUri.empty() || RelUri.is_absolute() || RelUri.has_root_name() ||
-                    RelUri.has_root_directory()) {
+                if (RelUri.empty() || RelUri.is_absolute() || RelUri.has_root_name() || RelUri.has_root_directory()) {
                     return false;
                 }
                 for (const auto& Part : RelUri) {
@@ -334,7 +337,8 @@ bool ExtractEncodedImageBytes(const fastgltf::Asset& GltfAsset, usize ImageIndex
                 return false;
             }
         },
-        Img.data);
+        Img.data
+    );
 }
 
 std::filesystem::path Utf8ToPath(std::string_view Utf8) {
@@ -363,8 +367,7 @@ bool WriteBinaryFileAtomic(const std::filesystem::path& TargetPath, std::span<co
             return false;
         }
         if (!Bytes.empty()) {
-            Out.write(reinterpret_cast<const char*>(Bytes.data()),
-                      static_cast<std::streamsize>(Bytes.size()));
+            Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
         }
         Out.flush();
         if (!Out.good()) {
@@ -388,16 +391,12 @@ bool WriteBinaryFileAtomic(const std::filesystem::path& TargetPath, std::span<co
 
 core::Mat4 NodeLocalMatrix(const fastgltf::Node& Node) {
     if (const auto* TrsPtr = std::get_if<fastgltf::TRS>(&Node.transform)) {
-        const core::Vec3 Trans{TrsPtr->translation[0], TrsPtr->translation[1],
-                               TrsPtr->translation[2]};
-        const core::Quat RawRot{TrsPtr->rotation[3], TrsPtr->rotation[0], TrsPtr->rotation[1],
-                                TrsPtr->rotation[2]};
+        const core::Vec3 Trans{TrsPtr->translation[0], TrsPtr->translation[1], TrsPtr->translation[2]};
+        const core::Quat RawRot{TrsPtr->rotation[3], TrsPtr->rotation[0], TrsPtr->rotation[1], TrsPtr->rotation[2]};
         const f32 RotLenSq = glm::dot(RawRot, RawRot);
-        const core::Quat Rot = (RotLenSq > 1e-8f) ? (RawRot / std::sqrt(RotLenSq))
-                                                  : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        const core::Quat Rot = (RotLenSq > 1e-8f) ? (RawRot / std::sqrt(RotLenSq)) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
         const core::Vec3 Scl{TrsPtr->scale[0], TrsPtr->scale[1], TrsPtr->scale[2]};
-        return glm::translate(core::Mat4{1.0f}, Trans) * glm::mat4_cast(Rot) *
-               glm::scale(core::Mat4{1.0f}, Scl);
+        return glm::translate(core::Mat4{1.0f}, Trans) * glm::mat4_cast(Rot) * glm::scale(core::Mat4{1.0f}, Scl);
     }
     if (const auto* MatPtr = std::get_if<fastgltf::math::nmat4x4>(&Node.transform)) {
         core::Mat4 Result{1.0f};
@@ -413,8 +412,7 @@ core::Mat4 NodeLocalMatrix(const fastgltf::Node& Node) {
 
 }  // namespace
 
-MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& SourceHash,
-                            bool GenerateLods) {
+MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& SourceHash, bool GenerateLods) {
     MeshCookResult Result{};
     if (Input.Vertices.empty() || Input.Indices.empty()) {
         Result.ErrorMessage = "Mesh has empty vertices or indices";
@@ -422,17 +420,19 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
     }
 
     const bool HasExtra = (Input.VertexFlags & asset::MeshVertexFlags::HasExtraStream) != 0 &&
-                          Input.ExtraVertices.size() == Input.Vertices.size();
+        Input.ExtraVertices.size() == Input.Vertices.size();
     const bool HasSkin = (Input.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0 &&
-                         Input.SkinVertices.size() == Input.Vertices.size();
+        Input.SkinVertices.size() == Input.Vertices.size();
 
     std::vector<RawSubmeshInput> SubmeshInputs = Input.Submeshes;
     if (SubmeshInputs.empty()) {
-        SubmeshInputs.push_back(RawSubmeshInput{
-            .FirstIndex = 0,
-            .IndexCount = static_cast<u32>(Input.Indices.size()),
-            .MaterialSlot = 0,
-        });
+        SubmeshInputs.push_back(
+            RawSubmeshInput{
+                .FirstIndex = 0,
+                .IndexCount = static_cast<u32>(Input.Indices.size()),
+                .MaterialSlot = 0,
+            }
+        );
     }
 
     std::vector<asset::PbrStaticVertex> MergedVertices;
@@ -480,83 +480,137 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
         usize UniqueVertCount = 0;
         if (HasExtra || HasSkin) {
             std::vector<meshopt_Stream> Streams;
-            Streams.push_back(meshopt_Stream{
-                .data = SubVerts.data(),
-                .size = sizeof(asset::PbrStaticVertex),
-                .stride = sizeof(asset::PbrStaticVertex),
-            });
+            Streams.push_back(
+                meshopt_Stream{
+                    .data = SubVerts.data(),
+                    .size = sizeof(asset::PbrStaticVertex),
+                    .stride = sizeof(asset::PbrStaticVertex),
+                }
+            );
             if (HasExtra) {
-                Streams.push_back(meshopt_Stream{
-                    .data = SubExtra.data(),
-                    .size = sizeof(asset::ExtraMeshVertex),
-                    .stride = sizeof(asset::ExtraMeshVertex),
-                });
+                Streams.push_back(
+                    meshopt_Stream{
+                        .data = SubExtra.data(),
+                        .size = sizeof(asset::ExtraMeshVertex),
+                        .stride = sizeof(asset::ExtraMeshVertex),
+                    }
+                );
             }
             if (HasSkin) {
-                Streams.push_back(meshopt_Stream{
-                    .data = SubSkin.data(),
-                    .size = sizeof(asset::SkinnedVertexBinary),
-                    .stride = sizeof(asset::SkinnedVertexBinary),
-                });
+                Streams.push_back(
+                    meshopt_Stream{
+                        .data = SubSkin.data(),
+                        .size = sizeof(asset::SkinnedVertexBinary),
+                        .stride = sizeof(asset::SkinnedVertexBinary),
+                    }
+                );
             }
-            UniqueVertCount =
-                meshopt_generateVertexRemapMulti(Remap.data(), nullptr, SubVerts.size(),
-                                                 SubVerts.size(), Streams.data(), Streams.size());
+            UniqueVertCount = meshopt_generateVertexRemapMulti(
+                Remap.data(),
+                nullptr,
+                SubVerts.size(),
+                SubVerts.size(),
+                Streams.data(),
+                Streams.size()
+            );
         } else {
-            UniqueVertCount =
-                meshopt_generateVertexRemap(Remap.data(), nullptr, SubVerts.size(), SubVerts.data(),
-                                            SubVerts.size(), sizeof(asset::PbrStaticVertex));
+            UniqueVertCount = meshopt_generateVertexRemap(
+                Remap.data(),
+                nullptr,
+                SubVerts.size(),
+                SubVerts.data(),
+                SubVerts.size(),
+                sizeof(asset::PbrStaticVertex)
+            );
         }
 
         std::vector<u32> Lod0Indices(SubVerts.size());
         meshopt_remapIndexBuffer(Lod0Indices.data(), nullptr, SubVerts.size(), Remap.data());
 
         std::vector<asset::PbrStaticVertex> UniqueVerts(UniqueVertCount);
-        meshopt_remapVertexBuffer(UniqueVerts.data(), SubVerts.data(), SubVerts.size(),
-                                  sizeof(asset::PbrStaticVertex), Remap.data());
+        meshopt_remapVertexBuffer(
+            UniqueVerts.data(),
+            SubVerts.data(),
+            SubVerts.size(),
+            sizeof(asset::PbrStaticVertex),
+            Remap.data()
+        );
 
         std::vector<asset::ExtraMeshVertex> UniqueExtra;
         if (HasExtra) {
             UniqueExtra.resize(UniqueVertCount);
-            meshopt_remapVertexBuffer(UniqueExtra.data(), SubExtra.data(), SubExtra.size(),
-                                      sizeof(asset::ExtraMeshVertex), Remap.data());
+            meshopt_remapVertexBuffer(
+                UniqueExtra.data(),
+                SubExtra.data(),
+                SubExtra.size(),
+                sizeof(asset::ExtraMeshVertex),
+                Remap.data()
+            );
         }
         std::vector<asset::SkinnedVertexBinary> UniqueSkin;
         if (HasSkin) {
             UniqueSkin.resize(UniqueVertCount);
-            meshopt_remapVertexBuffer(UniqueSkin.data(), SubSkin.data(), SubSkin.size(),
-                                      sizeof(asset::SkinnedVertexBinary), Remap.data());
+            meshopt_remapVertexBuffer(
+                UniqueSkin.data(),
+                SubSkin.data(),
+                SubSkin.size(),
+                sizeof(asset::SkinnedVertexBinary),
+                Remap.data()
+            );
         }
 
         // Optimize LOD0 for GPU vertex cache & overdraw, then reorder vertex fetch across streams.
-        meshopt_optimizeVertexCache(Lod0Indices.data(), Lod0Indices.data(), Lod0Indices.size(),
-                                    UniqueVertCount);
-        meshopt_optimizeOverdraw(Lod0Indices.data(), Lod0Indices.data(), Lod0Indices.size(),
-                                 UniqueVerts[0].Position.data(), UniqueVertCount,
-                                 sizeof(asset::PbrStaticVertex), 1.05f);
+        meshopt_optimizeVertexCache(Lod0Indices.data(), Lod0Indices.data(), Lod0Indices.size(), UniqueVertCount);
+        meshopt_optimizeOverdraw(
+            Lod0Indices.data(),
+            Lod0Indices.data(),
+            Lod0Indices.size(),
+            UniqueVerts[0].Position.data(),
+            UniqueVertCount,
+            sizeof(asset::PbrStaticVertex),
+            1.05f
+        );
 
         std::vector<u32> FetchRemap(UniqueVertCount);
         const usize FinalVertCount = meshopt_optimizeVertexFetchRemap(
-            FetchRemap.data(), Lod0Indices.data(), Lod0Indices.size(), UniqueVertCount);
+            FetchRemap.data(),
+            Lod0Indices.data(),
+            Lod0Indices.size(),
+            UniqueVertCount
+        );
 
-        meshopt_remapIndexBuffer(Lod0Indices.data(), Lod0Indices.data(), Lod0Indices.size(),
-                                 FetchRemap.data());
+        meshopt_remapIndexBuffer(Lod0Indices.data(), Lod0Indices.data(), Lod0Indices.size(), FetchRemap.data());
 
         std::vector<asset::PbrStaticVertex> OptVerts(FinalVertCount);
-        meshopt_remapVertexBuffer(OptVerts.data(), UniqueVerts.data(), UniqueVertCount,
-                                  sizeof(asset::PbrStaticVertex), FetchRemap.data());
+        meshopt_remapVertexBuffer(
+            OptVerts.data(),
+            UniqueVerts.data(),
+            UniqueVertCount,
+            sizeof(asset::PbrStaticVertex),
+            FetchRemap.data()
+        );
 
         std::vector<asset::ExtraMeshVertex> OptExtra;
         if (HasExtra) {
             OptExtra.resize(FinalVertCount);
-            meshopt_remapVertexBuffer(OptExtra.data(), UniqueExtra.data(), UniqueVertCount,
-                                      sizeof(asset::ExtraMeshVertex), FetchRemap.data());
+            meshopt_remapVertexBuffer(
+                OptExtra.data(),
+                UniqueExtra.data(),
+                UniqueVertCount,
+                sizeof(asset::ExtraMeshVertex),
+                FetchRemap.data()
+            );
         }
         std::vector<asset::SkinnedVertexBinary> OptSkin;
         if (HasSkin) {
             OptSkin.resize(FinalVertCount);
-            meshopt_remapVertexBuffer(OptSkin.data(), UniqueSkin.data(), UniqueVertCount,
-                                      sizeof(asset::SkinnedVertexBinary), FetchRemap.data());
+            meshopt_remapVertexBuffer(
+                OptSkin.data(),
+                UniqueSkin.data(),
+                UniqueVertCount,
+                sizeof(asset::SkinnedVertexBinary),
+                FetchRemap.data()
+            );
         }
 
         asset::SubmeshBinaryDesc SubDesc{};
@@ -565,8 +619,7 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
         SubDesc.MaterialSlot = Sub.MaterialSlot;
         SubDesc.LodCount = 1;
 
-        ComputeBoundsForIndices(OptVerts, Lod0Indices, SubDesc.BoundsMin, SubDesc.BoundsMax,
-                                SubDesc.BoundingSphere);
+        ComputeBoundsForIndices(OptVerts, Lod0Indices, SubDesc.BoundsMin, SubDesc.BoundsMax, SubDesc.BoundingSphere);
 
         SubDesc.Lods[0] = asset::MeshLodSliceBinary{
             .FirstIndex = static_cast<u32>(MergedIndices.size()),
@@ -582,23 +635,28 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
             for (u32 LodStep = 0; LodStep < 3u; ++LodStep) {
                 const usize TargetIndices = std::max<usize>(
                     12u,
-                    (static_cast<usize>(static_cast<f32>(Lod0Indices.size()) * LodRatios[LodStep]) /
-                     3u) *
-                        3u);
+                    (static_cast<usize>(static_cast<f32>(Lod0Indices.size()) * LodRatios[LodStep]) / 3u) * 3u
+                );
                 std::vector<u32> Simplified(Lod0Indices.size());
                 f32 LodError = 0.0f;
                 const usize SimplifiedCount = meshopt_simplify(
-                    Simplified.data(), Lod0Indices.data(), Lod0Indices.size(),
-                    OptVerts[0].Position.data(), FinalVertCount, sizeof(asset::PbrStaticVertex),
-                    TargetIndices, MaxErrors[LodStep], 0u, &LodError);
+                    Simplified.data(),
+                    Lod0Indices.data(),
+                    Lod0Indices.size(),
+                    OptVerts[0].Position.data(),
+                    FinalVertCount,
+                    sizeof(asset::PbrStaticVertex),
+                    TargetIndices,
+                    MaxErrors[LodStep],
+                    0u,
+                    &LodError
+                );
 
-                if (SimplifiedCount < 3u ||
-                    SimplifiedCount >= SubDesc.Lods[SubDesc.LodCount - 1].IndexCount) {
+                if (SimplifiedCount < 3u || SimplifiedCount >= SubDesc.Lods[SubDesc.LodCount - 1].IndexCount) {
                     break;
                 }
                 Simplified.resize(SimplifiedCount);
-                meshopt_optimizeVertexCache(Simplified.data(), Simplified.data(), SimplifiedCount,
-                                            FinalVertCount);
+                meshopt_optimizeVertexCache(Simplified.data(), Simplified.data(), SimplifiedCount, FinalVertCount);
 
                 SubDesc.Lods[SubDesc.LodCount] = asset::MeshLodSliceBinary{
                     .FirstIndex = static_cast<u32>(MergedIndices.size()),
@@ -633,9 +691,9 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
 
     u32 FinalVertexFlags = asset::MeshVertexFlags::None;
     if (HasExtra) {
-        FinalVertexFlags |= Input.VertexFlags & (asset::MeshVertexFlags::HasExtraStream |
-                                                 asset::MeshVertexFlags::HasColor0 |
-                                                 asset::MeshVertexFlags::HasTexCoord1);
+        FinalVertexFlags |= Input.VertexFlags &
+            (asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasColor0 |
+             asset::MeshVertexFlags::HasTexCoord1);
     }
     if (HasSkin) {
         FinalVertexFlags |= asset::MeshVertexFlags::HasSkinning;
@@ -646,8 +704,13 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
     Result.Header.SubmeshCount = static_cast<u32>(CookedSubmeshes.size());
     Result.Header.MaterialSlotCount = static_cast<u32>(Input.MaterialSlotPaths.size());
     Result.Header.VertexFlags = FinalVertexFlags;
-    ComputeBoundsForIndices(MergedVertices, AllVertSeq, Result.Header.BoundsMin,
-                            Result.Header.BoundsMax, Result.Header.BoundingSphere);
+    ComputeBoundsForIndices(
+        MergedVertices,
+        AllVertSeq,
+        Result.Header.BoundsMin,
+        Result.Header.BoundsMax,
+        Result.Header.BoundingSphere
+    );
     if (HasSkin) {
         // Conservative radius inflation around whole-mesh center so articulated limbs and
         // multi-submesh accessories never get falsely frustum/shadow culled.
@@ -656,8 +719,7 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
             Sub.BoundingSphere[0] = Result.Header.BoundingSphere[0];
             Sub.BoundingSphere[1] = Result.Header.BoundingSphere[1];
             Sub.BoundingSphere[2] = Result.Header.BoundingSphere[2];
-            Sub.BoundingSphere[3] =
-                std::max(Result.Header.BoundingSphere[3], Sub.BoundingSphere[3] * 1.45f + 0.45f);
+            Sub.BoundingSphere[3] = std::max(Result.Header.BoundingSphere[3], Sub.BoundingSphere[3] * 1.45f + 0.45f);
         }
     }
     Result.Submeshes = CookedSubmeshes;
@@ -669,50 +731,78 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
     }
 
     std::vector<asset::AssetChunkWriteInput> Chunks;
-    Chunks.push_back(asset::AssetChunkWriteInput{
-        .ChunkId = asset::ChunkMeshHeader,
-        .Payload = std::span<const u8>(reinterpret_cast<const u8*>(&Result.Header),
-                                       sizeof(asset::MeshHeaderBinaryDesc)),
-    });
-    Chunks.push_back(asset::AssetChunkWriteInput{
-        .ChunkId = asset::ChunkSubmeshTable,
-        .Payload = std::span<const u8>(reinterpret_cast<const u8*>(CookedSubmeshes.data()),
-                                       CookedSubmeshes.size() * sizeof(asset::SubmeshBinaryDesc)),
-    });
-    Chunks.push_back(asset::AssetChunkWriteInput{
-        .ChunkId = asset::ChunkVertexBase,
-        .Payload = std::span<const u8>(reinterpret_cast<const u8*>(MergedVertices.data()),
-                                       MergedVertices.size() * sizeof(asset::PbrStaticVertex)),
-    });
+    Chunks.push_back(
+        asset::AssetChunkWriteInput{
+            .ChunkId = asset::ChunkMeshHeader,
+            .Payload =
+                std::span<const u8>(reinterpret_cast<const u8*>(&Result.Header), sizeof(asset::MeshHeaderBinaryDesc)),
+        }
+    );
+    Chunks.push_back(
+        asset::AssetChunkWriteInput{
+            .ChunkId = asset::ChunkSubmeshTable,
+            .Payload = std::span<const u8>(
+                reinterpret_cast<const u8*>(CookedSubmeshes.data()),
+                CookedSubmeshes.size() * sizeof(asset::SubmeshBinaryDesc)
+            ),
+        }
+    );
+    Chunks.push_back(
+        asset::AssetChunkWriteInput{
+            .ChunkId = asset::ChunkVertexBase,
+            .Payload = std::span<const u8>(
+                reinterpret_cast<const u8*>(MergedVertices.data()),
+                MergedVertices.size() * sizeof(asset::PbrStaticVertex)
+            ),
+        }
+    );
     if (HasExtra) {
-        Chunks.push_back(asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkVertexExtra,
-            .Payload = std::span<const u8>(reinterpret_cast<const u8*>(MergedExtra.data()),
-                                           MergedExtra.size() * sizeof(asset::ExtraMeshVertex)),
-        });
+        Chunks.push_back(
+            asset::AssetChunkWriteInput{
+                .ChunkId = asset::ChunkVertexExtra,
+                .Payload = std::span<const u8>(
+                    reinterpret_cast<const u8*>(MergedExtra.data()),
+                    MergedExtra.size() * sizeof(asset::ExtraMeshVertex)
+                ),
+            }
+        );
     }
     if (HasSkin) {
-        Chunks.push_back(asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkVertexSkin,
-            .Payload = std::span<const u8>(reinterpret_cast<const u8*>(MergedSkin.data()),
-                                           MergedSkin.size() * sizeof(asset::SkinnedVertexBinary)),
-        });
+        Chunks.push_back(
+            asset::AssetChunkWriteInput{
+                .ChunkId = asset::ChunkVertexSkin,
+                .Payload = std::span<const u8>(
+                    reinterpret_cast<const u8*>(MergedSkin.data()),
+                    MergedSkin.size() * sizeof(asset::SkinnedVertexBinary)
+                ),
+            }
+        );
     }
-    Chunks.push_back(asset::AssetChunkWriteInput{
-        .ChunkId = asset::ChunkIndexU32,
-        .Payload = std::span<const u8>(reinterpret_cast<const u8*>(MergedIndices.data()),
-                                       MergedIndices.size() * sizeof(u32)),
-    });
+    Chunks.push_back(
+        asset::AssetChunkWriteInput{
+            .ChunkId = asset::ChunkIndexU32,
+            .Payload = std::span<const u8>(
+                reinterpret_cast<const u8*>(MergedIndices.data()),
+                MergedIndices.size() * sizeof(u32)
+            ),
+        }
+    );
     if (!MatJsonStr.empty()) {
-        Chunks.push_back(asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkMaterialRefTable,
-            .Payload = std::span<const u8>(reinterpret_cast<const u8*>(MatJsonStr.data()),
-                                           MatJsonStr.size()),
-        });
+        Chunks.push_back(
+            asset::AssetChunkWriteInput{
+                .ChunkId = asset::ChunkMaterialRefTable,
+                .Payload = std::span<const u8>(reinterpret_cast<const u8*>(MatJsonStr.data()), MatJsonStr.size()),
+            }
+        );
     }
 
-    if (!asset::SerializeAssetContainer(asset::AssetKind::Mesh, SourceHash, Chunks,
-                                        Result.ContainerBytes, &Result.ContentHash)) {
+    if (!asset::SerializeAssetContainer(
+            asset::AssetKind::Mesh,
+            SourceHash,
+            Chunks,
+            Result.ContainerBytes,
+            &Result.ContentHash
+        )) {
         Result.ErrorMessage = "SerializeAssetContainer failed for mesh";
         return Result;
     }
@@ -721,8 +811,7 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
     return Result;
 }
 
-MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material,
-                                    const core::Uuid& SourceHash) {
+MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material, const core::Uuid& SourceHash) {
     MaterialCookResult Result{};
 
     nlohmann::json MetaJson{
@@ -737,18 +826,22 @@ MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material,
     const std::array<asset::AssetChunkWriteInput, 2> Chunks = {{
         {
             .ChunkId = asset::ChunkMaterialHeader,
-            .Payload = std::span<const u8>(reinterpret_cast<const u8*>(&Material.Desc),
-                                           sizeof(asset::MaterialBinaryDesc)),
+            .Payload =
+                std::span<const u8>(reinterpret_cast<const u8*>(&Material.Desc), sizeof(asset::MaterialBinaryDesc)),
         },
         {
             .ChunkId = asset::ChunkJsonMetadata,
-            .Payload =
-                std::span<const u8>(reinterpret_cast<const u8*>(MetaText.data()), MetaText.size()),
+            .Payload = std::span<const u8>(reinterpret_cast<const u8*>(MetaText.data()), MetaText.size()),
         },
     }};
 
-    if (!asset::SerializeAssetContainer(asset::AssetKind::Material, SourceHash, Chunks,
-                                        Result.ContainerBytes, &Result.ContentHash)) {
+    if (!asset::SerializeAssetContainer(
+            asset::AssetKind::Material,
+            SourceHash,
+            Chunks,
+            Result.ContainerBytes,
+            &Result.ContentHash
+        )) {
         Result.ErrorMessage = "SerializeAssetContainer failed for material";
         return Result;
     }
@@ -757,8 +850,7 @@ MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material,
     return Result;
 }
 
-SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton,
-                                    const core::Uuid& SourceHash) {
+SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton, const core::Uuid& SourceHash) {
     SkeletonCookResult Result{};
     if (Skeleton.Joints.empty() || Skeleton.Joints.size() > 1024u) {
         Result.ErrorMessage = "Skeleton must have 1..1024 joints";
@@ -781,8 +873,7 @@ SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton,
         NameBlob.append(Src.Name);
 
         Dst.BindTranslation = {Src.BindTranslation.x, Src.BindTranslation.y, Src.BindTranslation.z};
-        Dst.BindRotationXyzw = {Src.BindRotation.x, Src.BindRotation.y, Src.BindRotation.z,
-                                Src.BindRotation.w};
+        Dst.BindRotationXyzw = {Src.BindRotation.x, Src.BindRotation.y, Src.BindRotation.z, Src.BindRotation.w};
         Dst.BindScale = {Src.BindScale.x, Src.BindScale.y, Src.BindScale.z};
         for (usize Col = 0; Col < 4u; ++Col) {
             for (usize Row = 0; Row < 4u; ++Row) {
@@ -793,25 +884,37 @@ SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton,
     }
 
     std::vector<asset::AssetChunkWriteInput> Chunks;
-    Chunks.push_back(asset::AssetChunkWriteInput{
-        .ChunkId = asset::ChunkSkeletonHeader,
-        .Payload = std::span<const u8>(reinterpret_cast<const u8*>(&Hdr), sizeof(Hdr)),
-    });
-    Chunks.push_back(asset::AssetChunkWriteInput{
-        .ChunkId = asset::ChunkSkeletonJoints,
-        .Payload = std::span<const u8>(reinterpret_cast<const u8*>(JointBins.data()),
-                                       JointBins.size() * sizeof(asset::SkeletonJointBinaryDesc)),
-    });
+    Chunks.push_back(
+        asset::AssetChunkWriteInput{
+            .ChunkId = asset::ChunkSkeletonHeader,
+            .Payload = std::span<const u8>(reinterpret_cast<const u8*>(&Hdr), sizeof(Hdr)),
+        }
+    );
+    Chunks.push_back(
+        asset::AssetChunkWriteInput{
+            .ChunkId = asset::ChunkSkeletonJoints,
+            .Payload = std::span<const u8>(
+                reinterpret_cast<const u8*>(JointBins.data()),
+                JointBins.size() * sizeof(asset::SkeletonJointBinaryDesc)
+            ),
+        }
+    );
     if (!NameBlob.empty()) {
-        Chunks.push_back(asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkSkeletonNames,
-            .Payload =
-                std::span<const u8>(reinterpret_cast<const u8*>(NameBlob.data()), NameBlob.size()),
-        });
+        Chunks.push_back(
+            asset::AssetChunkWriteInput{
+                .ChunkId = asset::ChunkSkeletonNames,
+                .Payload = std::span<const u8>(reinterpret_cast<const u8*>(NameBlob.data()), NameBlob.size()),
+            }
+        );
     }
 
-    if (!asset::SerializeAssetContainer(asset::AssetKind::Skeleton, SourceHash, Chunks,
-                                        Result.ContainerBytes, &Result.ContentHash)) {
+    if (!asset::SerializeAssetContainer(
+            asset::AssetKind::Skeleton,
+            SourceHash,
+            Chunks,
+            Result.ContainerBytes,
+            &Result.ContentHash
+        )) {
         Result.ErrorMessage = "SerializeAssetContainer failed for skeleton";
         return Result;
     }
@@ -819,11 +922,9 @@ SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton,
     return Result;
 }
 
-AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation,
-                                      const core::Uuid& SourceHash) {
+AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation, const core::Uuid& SourceHash) {
     AnimationCookResult Result{};
-    if (Animation.Channels.empty() || Animation.KeyframeTimes.empty() ||
-        Animation.KeyframeValues.empty()) {
+    if (Animation.Channels.empty() || Animation.KeyframeTimes.empty() || Animation.KeyframeValues.empty()) {
         Result.ErrorMessage = "Animation clip has empty channels or keyframes";
         return Result;
     }
@@ -846,29 +947,36 @@ AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation
             .ChunkId = asset::ChunkAnimationChannels,
             .Payload = std::span<const u8>(
                 reinterpret_cast<const u8*>(Animation.Channels.data()),
-                Animation.Channels.size() * sizeof(asset::AnimationChannelBinaryDesc)),
+                Animation.Channels.size() * sizeof(asset::AnimationChannelBinaryDesc)
+            ),
         },
         {
             .ChunkId = asset::ChunkAnimationTimes,
-            .Payload =
-                std::span<const u8>(reinterpret_cast<const u8*>(Animation.KeyframeTimes.data()),
-                                    Animation.KeyframeTimes.size() * sizeof(f32)),
+            .Payload = std::span<const u8>(
+                reinterpret_cast<const u8*>(Animation.KeyframeTimes.data()),
+                Animation.KeyframeTimes.size() * sizeof(f32)
+            ),
         },
         {
             .ChunkId = asset::ChunkAnimationValues,
-            .Payload =
-                std::span<const u8>(reinterpret_cast<const u8*>(Animation.KeyframeValues.data()),
-                                    Animation.KeyframeValues.size() * sizeof(f32)),
+            .Payload = std::span<const u8>(
+                reinterpret_cast<const u8*>(Animation.KeyframeValues.data()),
+                Animation.KeyframeValues.size() * sizeof(f32)
+            ),
         },
         {
             .ChunkId = asset::ChunkJsonMetadata,
-            .Payload =
-                std::span<const u8>(reinterpret_cast<const u8*>(MetaText.data()), MetaText.size()),
+            .Payload = std::span<const u8>(reinterpret_cast<const u8*>(MetaText.data()), MetaText.size()),
         },
     }};
 
-    if (!asset::SerializeAssetContainer(asset::AssetKind::Animation, SourceHash, Chunks,
-                                        Result.ContainerBytes, &Result.ContentHash)) {
+    if (!asset::SerializeAssetContainer(
+            asset::AssetKind::Animation,
+            SourceHash,
+            Chunks,
+            Result.ContainerBytes,
+            &Result.ContentHash
+        )) {
         Result.ErrorMessage = "SerializeAssetContainer failed for animation";
         return Result;
     }
@@ -876,9 +984,11 @@ AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation
     return Result;
 }
 
-GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
-                             std::string_view OutputCookedPhysicalDir,
-                             const GltfCookOptions& Options) {
+GltfCookSummary CookGltfFile(
+    std::string_view InputGltfPhysicalPath,
+    std::string_view OutputCookedPhysicalDir,
+    const GltfCookOptions& Options
+) {
     GltfCookSummary Summary{};
 
     std::error_code Ec;
@@ -898,24 +1008,21 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
     }
 
     constexpr auto EnabledExtensions = fastgltf::Extensions::KHR_materials_unlit |
-                                       fastgltf::Extensions::KHR_mesh_quantization |
-                                       fastgltf::Extensions::KHR_materials_emissive_strength |
-                                       fastgltf::Extensions::KHR_texture_transform;
+        fastgltf::Extensions::KHR_mesh_quantization | fastgltf::Extensions::KHR_materials_emissive_strength |
+        fastgltf::Extensions::KHR_texture_transform;
 
-    constexpr auto LoadOptions =
-        fastgltf::Options::LoadExternalBuffers | fastgltf::Options::LoadExternalImages |
+    constexpr auto LoadOptions = fastgltf::Options::LoadExternalBuffers | fastgltf::Options::LoadExternalImages |
         fastgltf::Options::GenerateMeshIndices | fastgltf::Options::DecomposeNodeMatrices;
 
-    const std::filesystem::path BaseDir =
-        (GltfPath.has_parent_path() && !GltfPath.parent_path().empty())
-            ? GltfPath.parent_path()
-            : std::filesystem::path(".");
+    const std::filesystem::path BaseDir = (GltfPath.has_parent_path() && !GltfPath.parent_path().empty())
+        ? GltfPath.parent_path()
+        : std::filesystem::path(".");
 
     fastgltf::Parser Parser(EnabledExtensions);
     auto AssetExpected = Parser.loadGltf(DataBuffer.get(), BaseDir, LoadOptions);
     if (AssetExpected.error() != fastgltf::Error::None) {
-        Summary.ErrorMessage = "fastgltf Parser::loadGltf failed: " +
-                               std::string(fastgltf::getErrorMessage(AssetExpected.error()));
+        Summary.ErrorMessage =
+            "fastgltf Parser::loadGltf failed: " + std::string(fastgltf::getErrorMessage(AssetExpected.error()));
         return Summary;
     }
 
@@ -950,7 +1057,8 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
         }
     }
 
-    auto SaveCookedContainer = [&](const std::string& LogicalKey, asset::AssetKind Kind,
+    auto SaveCookedContainer = [&](const std::string& LogicalKey,
+                                   asset::AssetKind Kind,
                                    const core::Uuid& ContentHash,
                                    std::span<const u8> ContainerBytes) -> bool {
         const std::string FileName = ContentHash.ToString() + ".passet";
@@ -964,19 +1072,20 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
             ++Summary.SkippedUpToDateCount;
         } else {
             if (!WriteBinaryFileAtomic(PhysicalOut, ContainerBytes)) {
-                Summary.ErrorMessage =
-                    "Failed writing cooked file: " + PhysicalOut.generic_string();
+                Summary.ErrorMessage = "Failed writing cooked file: " + PhysicalOut.generic_string();
                 return false;
             }
         }
 
-        Summary.Artifacts.push_back(CookedArtifactRecord{
-            .LogicalKey = LogicalKey,
-            .CookedRelativePath = CookedRel,
-            .ContentHash = ContentHash,
-            .Kind = Kind,
-            .SkippedUpToDate = Skipped,
-        });
+        Summary.Artifacts.push_back(
+            CookedArtifactRecord{
+                .LogicalKey = LogicalKey,
+                .CookedRelativePath = CookedRel,
+                .ContentHash = ContentHash,
+                .Kind = Kind,
+                .SkippedUpToDate = Skipped,
+            }
+        );
 
         ManifestJson["assets"][LogicalKey] = {
             {"cooked_path", CookedRel},
@@ -989,8 +1098,7 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
     // Decode raw glTF images on demand and cache decoded RGBA8 pixels.
     std::unordered_map<usize, DecodedImageRgba> DecodedImages;
     auto GetDecodedGltfTextureImage = [&](usize GltfTextureIndex) -> const DecodedImageRgba* {
-        if (GltfTextureIndex >= Gltf.textures.size() ||
-            !Gltf.textures[GltfTextureIndex].imageIndex.has_value()) {
+        if (GltfTextureIndex >= Gltf.textures.size() || !Gltf.textures[GltfTextureIndex].imageIndex.has_value()) {
             return nullptr;
         }
         const usize ImgIdx = *Gltf.textures[GltfTextureIndex].imageIndex;
@@ -1012,8 +1120,10 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
     };
 
     std::map<std::pair<usize, u8>, std::pair<std::string, core::Uuid>> CookedTexCache;
-    auto CookSingleTextureSlot = [&](usize GltfTextureIndex, TextureSemantic Semantic,
-                                     std::string_view RoleSuffix, std::string& OutLogicalPath,
+    auto CookSingleTextureSlot = [&](usize GltfTextureIndex,
+                                     TextureSemantic Semantic,
+                                     std::string_view RoleSuffix,
+                                     std::string& OutLogicalPath,
                                      core::Uuid& OutHash) -> bool {
         const auto Key = std::make_pair(GltfTextureIndex, static_cast<u8>(Semantic));
         if (const auto Found = CookedTexCache.find(Key); Found != CookedTexCache.end()) {
@@ -1027,16 +1137,13 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
             return false;
         }
 
-        const std::string LogicalTex =
-            std::format("{}/tex_{}_{}", Prefix, GltfTextureIndex, RoleSuffix);
+        const std::string LogicalTex = std::format("{}/tex_{}_{}", Prefix, GltfTextureIndex, RoleSuffix);
         const core::Uuid SrcHash = core::Uuid::FromName(LogicalTex);
-        const TextureCookResult TexRes =
-            CookDecodedTexture(*Decoded, Semantic, SrcHash, Options.GenerateMipmaps);
+        const TextureCookResult TexRes = CookDecodedTexture(*Decoded, Semantic, SrcHash, Options.GenerateMipmaps);
         if (!TexRes.Success) {
             return false;
         }
-        if (!SaveCookedContainer(LogicalTex, asset::AssetKind::Texture, TexRes.ContentHash,
-                                 TexRes.ContainerBytes)) {
+        if (!SaveCookedContainer(LogicalTex, asset::AssetKind::Texture, TexRes.ContentHash, TexRes.ContainerBytes)) {
             return false;
         }
         ++Summary.TexturesCooked;
@@ -1070,8 +1177,7 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
         };
         MatData.Desc.AlphaCutoff = SrcMat.alphaCutoff;
         MatData.Desc.DoubleSided = SrcMat.doubleSided ? 1u : 0u;
-        MatData.Desc.ShadingModel =
-            SrcMat.unlit ? asset::ShadingModelId::Unlit : asset::ShadingModelId::LitPbr;
+        MatData.Desc.ShadingModel = SrcMat.unlit ? asset::ShadingModelId::Unlit : asset::ShadingModelId::LitPbr;
 
         switch (SrcMat.alphaMode) {
             case fastgltf::AlphaMode::Mask:
@@ -1088,9 +1194,13 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
 
         if (SrcMat.pbrData.baseColorTexture.has_value()) {
             core::Uuid TexHash{};
-            if (CookSingleTextureSlot(SrcMat.pbrData.baseColorTexture->textureIndex,
-                                      TextureSemantic::BaseColorSrgb, "albedo",
-                                      MatData.AlbedoTexturePath, TexHash)) {
+            if (CookSingleTextureSlot(
+                    SrcMat.pbrData.baseColorTexture->textureIndex,
+                    TextureSemantic::BaseColorSrgb,
+                    "albedo",
+                    MatData.AlbedoTexturePath,
+                    TexHash
+                )) {
                 MatData.Desc.AlbedoTextureHash = {TexHash.High, TexHash.Low};
             }
         }
@@ -1098,18 +1208,26 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
         if (SrcMat.normalTexture.has_value()) {
             MatData.Desc.NormalScale = SrcMat.normalTexture->scale;
             core::Uuid TexHash{};
-            if (CookSingleTextureSlot(SrcMat.normalTexture->textureIndex,
-                                      TextureSemantic::NormalMapLinear, "normal",
-                                      MatData.NormalTexturePath, TexHash)) {
+            if (CookSingleTextureSlot(
+                    SrcMat.normalTexture->textureIndex,
+                    TextureSemantic::NormalMapLinear,
+                    "normal",
+                    MatData.NormalTexturePath,
+                    TexHash
+                )) {
                 MatData.Desc.NormalTextureHash = {TexHash.High, TexHash.Low};
             }
         }
 
         if (SrcMat.emissiveTexture.has_value()) {
             core::Uuid TexHash{};
-            if (CookSingleTextureSlot(SrcMat.emissiveTexture->textureIndex,
-                                      TextureSemantic::EmissiveSrgb, "emissive",
-                                      MatData.EmissiveTexturePath, TexHash)) {
+            if (CookSingleTextureSlot(
+                    SrcMat.emissiveTexture->textureIndex,
+                    TextureSemantic::EmissiveSrgb,
+                    "emissive",
+                    MatData.EmissiveTexturePath,
+                    TexHash
+                )) {
                 MatData.Desc.EmissiveTextureHash = {TexHash.High, TexHash.Low};
             }
         }
@@ -1122,21 +1240,25 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
         }
         if (HasMr || HasOcc) {
             const DecodedImageRgba* MrImg =
-                HasMr ? GetDecodedGltfTextureImage(
-                            SrcMat.pbrData.metallicRoughnessTexture->textureIndex)
-                      : nullptr;
+                HasMr ? GetDecodedGltfTextureImage(SrcMat.pbrData.metallicRoughnessTexture->textureIndex) : nullptr;
             const DecodedImageRgba* OccImg =
-                HasOcc ? GetDecodedGltfTextureImage(SrcMat.occlusionTexture->textureIndex)
-                       : nullptr;
+                HasOcc ? GetDecodedGltfTextureImage(SrcMat.occlusionTexture->textureIndex) : nullptr;
             if (MrImg != nullptr || OccImg != nullptr) {
                 const DecodedImageRgba CombinedOrm = CombineOrmImages(OccImg, MrImg);
                 const std::string OrmLogical = std::format("{}/orm_mat_{}", Prefix, MatIdx);
-                const TextureCookResult OrmRes =
-                    CookDecodedTexture(CombinedOrm, TextureSemantic::LinearData,
-                                       core::Uuid::FromName(OrmLogical), Options.GenerateMipmaps);
+                const TextureCookResult OrmRes = CookDecodedTexture(
+                    CombinedOrm,
+                    TextureSemantic::LinearData,
+                    core::Uuid::FromName(OrmLogical),
+                    Options.GenerateMipmaps
+                );
                 if (OrmRes.Success) {
-                    if (!SaveCookedContainer(OrmLogical, asset::AssetKind::Texture,
-                                             OrmRes.ContentHash, OrmRes.ContainerBytes)) {
+                    if (!SaveCookedContainer(
+                            OrmLogical,
+                            asset::AssetKind::Texture,
+                            OrmRes.ContentHash,
+                            OrmRes.ContainerBytes
+                        )) {
                         return Summary;
                     }
                     ++Summary.TexturesCooked;
@@ -1146,14 +1268,17 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
             }
         }
 
-        const MaterialCookResult CookedMat =
-            CookMaterialData(MatData, core::Uuid::FromName(MatData.LogicalPath));
+        const MaterialCookResult CookedMat = CookMaterialData(MatData, core::Uuid::FromName(MatData.LogicalPath));
         if (!CookedMat.Success) {
             Summary.ErrorMessage = CookedMat.ErrorMessage;
             return Summary;
         }
-        if (!SaveCookedContainer(MatData.LogicalPath, asset::AssetKind::Material,
-                                 CookedMat.ContentHash, CookedMat.ContainerBytes)) {
+        if (!SaveCookedContainer(
+                MatData.LogicalPath,
+                asset::AssetKind::Material,
+                CookedMat.ContentHash,
+                CookedMat.ContainerBytes
+            )) {
             return Summary;
         }
         ++Summary.MaterialsCooked;
@@ -1167,11 +1292,14 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
         }
         asset::MaterialAssetData DefaultMat{};
         DefaultMat.LogicalPath = Prefix + "/mat_default";
-        const MaterialCookResult CookedMat =
-            CookMaterialData(DefaultMat, core::Uuid::FromName(DefaultMat.LogicalPath));
+        const MaterialCookResult CookedMat = CookMaterialData(DefaultMat, core::Uuid::FromName(DefaultMat.LogicalPath));
         if (CookedMat.Success &&
-            SaveCookedContainer(DefaultMat.LogicalPath, asset::AssetKind::Material,
-                                CookedMat.ContentHash, CookedMat.ContainerBytes)) {
+            SaveCookedContainer(
+                DefaultMat.LogicalPath,
+                asset::AssetKind::Material,
+                CookedMat.ContentHash,
+                CookedMat.ContainerBytes
+            )) {
             ++Summary.MaterialsCooked;
             DefaultMaterialPath = DefaultMat.LogicalPath;
         }
@@ -1231,16 +1359,14 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
             }
             const auto PosAttr = Prim.findAttribute("POSITION");
             if (PosAttr == Prim.attributes.cend() || !Prim.indicesAccessor.has_value() ||
-                PosAttr->accessorIndex >= Gltf.accessors.size() ||
-                *Prim.indicesAccessor >= Gltf.accessors.size()) {
+                PosAttr->accessorIndex >= Gltf.accessors.size() || *Prim.indicesAccessor >= Gltf.accessors.size()) {
                 continue;
             }
 
             const fastgltf::Accessor& PosAcc = Gltf.accessors[PosAttr->accessorIndex];
             const fastgltf::Accessor& IdxAcc = Gltf.accessors[*Prim.indicesAccessor];
-            if (PosAcc.count == 0 || PosAcc.type != fastgltf::AccessorType::Vec3 ||
-                IdxAcc.count < 3 || (IdxAcc.count % 3u) != 0u ||
-                IdxAcc.type != fastgltf::AccessorType::Scalar) {
+            if (PosAcc.count == 0 || PosAcc.type != fastgltf::AccessorType::Vec3 || IdxAcc.count < 3 ||
+                (IdxAcc.count % 3u) != 0u || IdxAcc.type != fastgltf::AccessorType::Scalar) {
                 continue;
             }
 
@@ -1254,82 +1380,93 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
                 PrimSkin.resize(PosAcc.count);
             }
 
-            fastgltf::iterateAccessorWithIndex<glm::vec3>(
-                Gltf, PosAcc, [&](glm::vec3 Val, std::size_t VtxIndex) {
-                    PrimVerts[VtxIndex].Position = {Val.x, Val.y, Val.z};
-                });
+            fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, PosAcc, [&](glm::vec3 Val, std::size_t VtxIndex) {
+                PrimVerts[VtxIndex].Position = {Val.x, Val.y, Val.z};
+            });
 
             bool HasNormals = false;
             if (const auto NormAttr = Prim.findAttribute("NORMAL");
-                NormAttr != Prim.attributes.cend() &&
-                NormAttr->accessorIndex < Gltf.accessors.size()) {
+                NormAttr != Prim.attributes.cend() && NormAttr->accessorIndex < Gltf.accessors.size()) {
                 const fastgltf::Accessor& NormAcc = Gltf.accessors[NormAttr->accessorIndex];
                 if (NormAcc.count == PosAcc.count && NormAcc.type == fastgltf::AccessorType::Vec3) {
                     HasNormals = true;
                     fastgltf::iterateAccessorWithIndex<glm::vec3>(
-                        Gltf, NormAcc, [&](glm::vec3 Val, std::size_t VtxIndex) {
+                        Gltf,
+                        NormAcc,
+                        [&](glm::vec3 Val, std::size_t VtxIndex) {
                             PrimVerts[VtxIndex].Normal = {Val.x, Val.y, Val.z};
-                        });
+                        }
+                    );
                 }
             }
 
             bool HasTangents = false;
             if (const auto TanAttr = Prim.findAttribute("TANGENT");
-                TanAttr != Prim.attributes.cend() &&
-                TanAttr->accessorIndex < Gltf.accessors.size()) {
+                TanAttr != Prim.attributes.cend() && TanAttr->accessorIndex < Gltf.accessors.size()) {
                 const fastgltf::Accessor& TanAcc = Gltf.accessors[TanAttr->accessorIndex];
                 if (TanAcc.count == PosAcc.count && TanAcc.type == fastgltf::AccessorType::Vec4) {
                     HasTangents = true;
                     fastgltf::iterateAccessorWithIndex<glm::vec4>(
-                        Gltf, TanAcc, [&](glm::vec4 Val, std::size_t VtxIndex) {
+                        Gltf,
+                        TanAcc,
+                        [&](glm::vec4 Val, std::size_t VtxIndex) {
                             PrimVerts[VtxIndex].Tangent = {Val.x, Val.y, Val.z, Val.w};
-                        });
+                        }
+                    );
                 }
             }
 
             if (const auto Uv0Attr = Prim.findAttribute("TEXCOORD_0");
-                Uv0Attr != Prim.attributes.cend() &&
-                Uv0Attr->accessorIndex < Gltf.accessors.size()) {
+                Uv0Attr != Prim.attributes.cend() && Uv0Attr->accessorIndex < Gltf.accessors.size()) {
                 const fastgltf::Accessor& Uv0Acc = Gltf.accessors[Uv0Attr->accessorIndex];
                 if (Uv0Acc.count == PosAcc.count && Uv0Acc.type == fastgltf::AccessorType::Vec2) {
                     fastgltf::iterateAccessorWithIndex<glm::vec2>(
-                        Gltf, Uv0Acc, [&](glm::vec2 Val, std::size_t VtxIndex) {
+                        Gltf,
+                        Uv0Acc,
+                        [&](glm::vec2 Val, std::size_t VtxIndex) {
                             PrimVerts[VtxIndex].Uv0 = {Val.x, Val.y};
-                        });
+                        }
+                    );
                 }
             }
 
             if (UseExtraStream) {
                 if (const auto ColAttr = Prim.findAttribute("COLOR_0");
-                    ColAttr != Prim.attributes.cend() &&
-                    ColAttr->accessorIndex < Gltf.accessors.size()) {
+                    ColAttr != Prim.attributes.cend() && ColAttr->accessorIndex < Gltf.accessors.size()) {
                     const fastgltf::Accessor& ColAcc = Gltf.accessors[ColAttr->accessorIndex];
                     if (ColAcc.count == PosAcc.count) {
                         if (ColAcc.type == fastgltf::AccessorType::Vec4) {
                             fastgltf::iterateAccessorWithIndex<glm::vec4>(
-                                Gltf, ColAcc, [&](glm::vec4 Val, std::size_t VtxIndex) {
+                                Gltf,
+                                ColAcc,
+                                [&](glm::vec4 Val, std::size_t VtxIndex) {
                                     PrimExtra[VtxIndex].Color0Rgba8 = PackRgba8Color(Val);
-                                });
+                                }
+                            );
                         } else if (ColAcc.type == fastgltf::AccessorType::Vec3) {
                             fastgltf::iterateAccessorWithIndex<glm::vec3>(
-                                Gltf, ColAcc, [&](glm::vec3 Val, std::size_t VtxIndex) {
+                                Gltf,
+                                ColAcc,
+                                [&](glm::vec3 Val, std::size_t VtxIndex) {
                                     PrimExtra[VtxIndex].Color0Rgba8 =
                                         PackRgba8Color(core::Vec4{Val.x, Val.y, Val.z, 1.0f});
-                                });
+                                }
+                            );
                         }
                     }
                 }
 
                 if (const auto Uv1Attr = Prim.findAttribute("TEXCOORD_1");
-                    Uv1Attr != Prim.attributes.cend() &&
-                    Uv1Attr->accessorIndex < Gltf.accessors.size()) {
+                    Uv1Attr != Prim.attributes.cend() && Uv1Attr->accessorIndex < Gltf.accessors.size()) {
                     const fastgltf::Accessor& Uv1Acc = Gltf.accessors[Uv1Attr->accessorIndex];
-                    if (Uv1Acc.count == PosAcc.count &&
-                        Uv1Acc.type == fastgltf::AccessorType::Vec2) {
+                    if (Uv1Acc.count == PosAcc.count && Uv1Acc.type == fastgltf::AccessorType::Vec2) {
                         fastgltf::iterateAccessorWithIndex<glm::vec2>(
-                            Gltf, Uv1Acc, [&](glm::vec2 Val, std::size_t VtxIndex) {
+                            Gltf,
+                            Uv1Acc,
+                            [&](glm::vec2 Val, std::size_t VtxIndex) {
                                 PrimExtra[VtxIndex].Uv1 = {Val.x, Val.y};
-                            });
+                            }
+                        );
                     }
                 }
             }
@@ -1343,36 +1480,39 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
                     const fastgltf::Accessor& JAcc = Gltf.accessors[JointsAttr->accessorIndex];
                     const fastgltf::Accessor& WAcc = Gltf.accessors[WeightsAttr->accessorIndex];
                     if (JAcc.count == PosAcc.count && WAcc.count == PosAcc.count &&
-                        JAcc.type == fastgltf::AccessorType::Vec4 &&
-                        WAcc.type == fastgltf::AccessorType::Vec4) {
+                        JAcc.type == fastgltf::AccessorType::Vec4 && WAcc.type == fastgltf::AccessorType::Vec4) {
                         std::vector<glm::uvec4> RawJoints(PosAcc.count, glm::uvec4{0u});
-                        std::vector<glm::vec4> RawWeights(PosAcc.count,
-                                                          glm::vec4{1.0f, 0.0f, 0.0f, 0.0f});
+                        std::vector<glm::vec4> RawWeights(PosAcc.count, glm::vec4{1.0f, 0.0f, 0.0f, 0.0f});
                         fastgltf::iterateAccessorWithIndex<glm::uvec4>(
-                            Gltf, JAcc, [&](glm::uvec4 Val, std::size_t VtxIndex) {
+                            Gltf,
+                            JAcc,
+                            [&](glm::uvec4 Val, std::size_t VtxIndex) {
                                 RawJoints[VtxIndex] = Val;
-                            });
+                            }
+                        );
                         fastgltf::iterateAccessorWithIndex<glm::vec4>(
-                            Gltf, WAcc, [&](glm::vec4 Val, std::size_t VtxIndex) {
+                            Gltf,
+                            WAcc,
+                            [&](glm::vec4 Val, std::size_t VtxIndex) {
                                 RawWeights[VtxIndex] = Val;
-                            });
+                            }
+                        );
                         for (usize VtxIndex = 0; VtxIndex < PosAcc.count; ++VtxIndex) {
-                            PrimSkin[VtxIndex] =
-                                PackSkinWeights(RawJoints[VtxIndex], RawWeights[VtxIndex]);
+                            PrimSkin[VtxIndex] = PackSkinWeights(RawJoints[VtxIndex], RawWeights[VtxIndex]);
                         }
                     }
                 }
             }
 
             std::vector<u32> PrimIndices(IdxAcc.count);
-            fastgltf::iterateAccessorWithIndex<u32>(
-                Gltf, IdxAcc, [&](u32 Val, std::size_t IdxPos) { PrimIndices[IdxPos] = Val; });
+            fastgltf::iterateAccessorWithIndex<u32>(Gltf, IdxAcc, [&](u32 Val, std::size_t IdxPos) {
+                PrimIndices[IdxPos] = Val;
+            });
 
             GenerateMissingNormalsAndTangents(PrimVerts, PrimIndices, !HasNormals, !HasTangents);
 
             std::string MatPath;
-            if (Prim.materialIndex.has_value() &&
-                *Prim.materialIndex < CookedMaterialPaths.size()) {
+            if (Prim.materialIndex.has_value() && *Prim.materialIndex < CookedMaterialPaths.size()) {
                 MatPath = CookedMaterialPaths[*Prim.materialIndex];
             } else {
                 MatPath = EnsureDefaultMaterialPath();
@@ -1384,8 +1524,7 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
             u32 LocalMatSlot = 0;
             const auto ExistingSlot = std::ranges::find(MeshIn.MaterialSlotPaths, MatPath);
             if (ExistingSlot != MeshIn.MaterialSlotPaths.end()) {
-                LocalMatSlot =
-                    static_cast<u32>(std::distance(MeshIn.MaterialSlotPaths.begin(), ExistingSlot));
+                LocalMatSlot = static_cast<u32>(std::distance(MeshIn.MaterialSlotPaths.begin(), ExistingSlot));
             } else {
                 LocalMatSlot = static_cast<u32>(MeshIn.MaterialSlotPaths.size());
                 MeshIn.MaterialSlotPaths.push_back(MatPath);
@@ -1395,22 +1534,22 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
             const auto FirstIndex = static_cast<u32>(MeshIn.Indices.size());
             MeshIn.Vertices.insert(MeshIn.Vertices.end(), PrimVerts.begin(), PrimVerts.end());
             if (UseExtraStream) {
-                MeshIn.ExtraVertices.insert(MeshIn.ExtraVertices.end(), PrimExtra.begin(),
-                                            PrimExtra.end());
+                MeshIn.ExtraVertices.insert(MeshIn.ExtraVertices.end(), PrimExtra.begin(), PrimExtra.end());
             }
             if (AnyHasSkin) {
-                MeshIn.SkinVertices.insert(MeshIn.SkinVertices.end(), PrimSkin.begin(),
-                                           PrimSkin.end());
+                MeshIn.SkinVertices.insert(MeshIn.SkinVertices.end(), PrimSkin.begin(), PrimSkin.end());
             }
             for (u32 LocalIdx : PrimIndices) {
                 MeshIn.Indices.push_back(BaseVertexOffset + LocalIdx);
             }
 
-            MeshIn.Submeshes.push_back(RawSubmeshInput{
-                .FirstIndex = FirstIndex,
-                .IndexCount = static_cast<u32>(PrimIndices.size()),
-                .MaterialSlot = LocalMatSlot,
-            });
+            MeshIn.Submeshes.push_back(
+                RawSubmeshInput{
+                    .FirstIndex = FirstIndex,
+                    .IndexCount = static_cast<u32>(PrimIndices.size()),
+                    .MaterialSlot = LocalMatSlot,
+                }
+            );
         }
 
         if (MeshIn.Vertices.empty() || MeshIn.Indices.empty()) {
@@ -1418,14 +1557,12 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
         }
 
         const std::string LogicalMesh = std::format("{}/mesh_{}", Prefix, MeshIdx);
-        const MeshCookResult MeshRes =
-            CookMeshData(MeshIn, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
+        const MeshCookResult MeshRes = CookMeshData(MeshIn, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
         if (!MeshRes.Success) {
             Summary.ErrorMessage = MeshRes.ErrorMessage;
             return Summary;
         }
-        if (!SaveCookedContainer(LogicalMesh, asset::AssetKind::Mesh, MeshRes.ContentHash,
-                                 MeshRes.ContainerBytes)) {
+        if (!SaveCookedContainer(LogicalMesh, asset::AssetKind::Mesh, MeshRes.ContentHash, MeshRes.ContainerBytes)) {
             return Summary;
         }
         ++Summary.MeshesCooked;
@@ -1445,14 +1582,11 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
     const auto ExtractNodeLocalMatrix = [](const fastgltf::Node& Node) -> core::Mat4 {
         if (const auto* Trs = std::get_if<fastgltf::TRS>(&Node.transform)) {
             const core::Vec3 T{Trs->translation[0], Trs->translation[1], Trs->translation[2]};
-            const core::Quat RawQ{Trs->rotation[3], Trs->rotation[0], Trs->rotation[1],
-                                  Trs->rotation[2]};
+            const core::Quat RawQ{Trs->rotation[3], Trs->rotation[0], Trs->rotation[1], Trs->rotation[2]};
             const f32 QLenSq = glm::dot(RawQ, RawQ);
-            const core::Quat R =
-                (QLenSq > 1e-8f) ? glm::normalize(RawQ) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+            const core::Quat R = (QLenSq > 1e-8f) ? glm::normalize(RawQ) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
             const core::Vec3 S{Trs->scale[0], Trs->scale[1], Trs->scale[2]};
-            return glm::translate(core::Mat4{1.0f}, T) * glm::mat4_cast(R) *
-                   glm::scale(core::Mat4{1.0f}, S);
+            return glm::translate(core::Mat4{1.0f}, T) * glm::mat4_cast(R) * glm::scale(core::Mat4{1.0f}, S);
         }
         if (const auto* RawMat = std::get_if<fastgltf::math::fmat4x4>(&Node.transform)) {
             core::Mat4 Out{1.0f};
@@ -1466,8 +1600,7 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
         return core::Mat4{1.0f};
     };
 
-    const auto DecomposeTrs = [](const core::Mat4& Mat, core::Vec3& OutT, core::Quat& OutR,
-                                 core::Vec3& OutS) {
+    const auto DecomposeTrs = [](const core::Mat4& Mat, core::Vec3& OutT, core::Quat& OutR, core::Vec3& OutS) {
         OutT = core::Vec3{Mat[3]};
         core::Vec3 Col0{Mat[0]};
         core::Vec3 Col1{Mat[1]};
@@ -1513,14 +1646,12 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
         }
 
         std::vector<core::Mat4> InvBindMats(SrcSkin.joints.size(), core::Mat4{1.0f});
-        if (SrcSkin.inverseBindMatrices.has_value() &&
-            *SrcSkin.inverseBindMatrices < Gltf.accessors.size()) {
+        if (SrcSkin.inverseBindMatrices.has_value() && *SrcSkin.inverseBindMatrices < Gltf.accessors.size()) {
             const fastgltf::Accessor& IbmAcc = Gltf.accessors[*SrcSkin.inverseBindMatrices];
-            if (IbmAcc.count == SrcSkin.joints.size() &&
-                IbmAcc.type == fastgltf::AccessorType::Mat4) {
-                fastgltf::iterateAccessorWithIndex<glm::mat4>(
-                    Gltf, IbmAcc,
-                    [&](glm::mat4 Val, std::size_t JIdx) { InvBindMats[JIdx] = Val; });
+            if (IbmAcc.count == SrcSkin.joints.size() && IbmAcc.type == fastgltf::AccessorType::Mat4) {
+                fastgltf::iterateAccessorWithIndex<glm::mat4>(Gltf, IbmAcc, [&](glm::mat4 Val, std::size_t JIdx) {
+                    InvBindMats[JIdx] = Val;
+                });
             }
         }
 
@@ -1532,8 +1663,7 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
 
             if (NodeIdx < Gltf.nodes.size()) {
                 const fastgltf::Node& JointNode = Gltf.nodes[NodeIdx];
-                DstJoint.Name =
-                    JointNode.name.empty() ? std::format("joint_{}", JIdx) : JointNode.name;
+                DstJoint.Name = JointNode.name.empty() ? std::format("joint_{}", JIdx) : JointNode.name;
 
                 // Walk up past any non-joint intermediate/armature nodes to find nearest joint
                 // parent and fold non-joint ancestor transforms (e.g. Blender Armature 0.01 scale /
@@ -1548,16 +1678,13 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
                         DstJoint.ParentIndex = static_cast<i32>(FoundParentJoint->second);
                         break;
                     }
-                    NonJointPrefix =
-                        ExtractNodeLocalMatrix(Gltf.nodes[CursorUsize]) * NonJointPrefix;
+                    NonJointPrefix = ExtractNodeLocalMatrix(Gltf.nodes[CursorUsize]) * NonJointPrefix;
                     CursorParent = NodeParentIndices[CursorUsize];
                     ++GuardHops;
                 }
 
-                const core::Mat4 EffectiveBindLocal =
-                    NonJointPrefix * ExtractNodeLocalMatrix(JointNode);
-                DecomposeTrs(EffectiveBindLocal, DstJoint.BindTranslation, DstJoint.BindRotation,
-                             DstJoint.BindScale);
+                const core::Mat4 EffectiveBindLocal = NonJointPrefix * ExtractNodeLocalMatrix(JointNode);
+                DecomposeTrs(EffectiveBindLocal, DstJoint.BindTranslation, DstJoint.BindRotation, DstJoint.BindScale);
                 if (DstJoint.ParentIndex < 0) {
                     RootJointAncestorPrefix[NodeIdx] = NonJointPrefix;
                 }
@@ -1568,14 +1695,17 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
             }
         }
 
-        const SkeletonCookResult SkelRes =
-            CookSkeletonData(SkelData, core::Uuid::FromName(SkelData.LogicalPath));
+        const SkeletonCookResult SkelRes = CookSkeletonData(SkelData, core::Uuid::FromName(SkelData.LogicalPath));
         if (!SkelRes.Success) {
             Summary.ErrorMessage = SkelRes.ErrorMessage;
             return Summary;
         }
-        if (!SaveCookedContainer(SkelData.LogicalPath, asset::AssetKind::Skeleton,
-                                 SkelRes.ContentHash, SkelRes.ContainerBytes)) {
+        if (!SaveCookedContainer(
+                SkelData.LogicalPath,
+                asset::AssetKind::Skeleton,
+                SkelRes.ContentHash,
+                SkelRes.ContainerBytes
+            )) {
             return Summary;
         }
         ++Summary.SkeletonsCooked;
@@ -1604,8 +1734,7 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
             AnimData.LogicalPath = std::format("{}/anim_{}", Prefix, ClipId);
 
             for (const fastgltf::AnimationChannel& SrcChan : SrcAnim.channels) {
-                if (!SrcChan.nodeIndex.has_value() ||
-                    SrcChan.samplerIndex >= SrcAnim.samplers.size()) {
+                if (!SrcChan.nodeIndex.has_value() || SrcChan.samplerIndex >= SrcAnim.samplers.size()) {
                     continue;
                 }
                 const auto JointIt = PrimaryNodeToJointIndex.find(*SrcChan.nodeIndex);
@@ -1624,8 +1753,7 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
                     continue;
                 }
 
-                const fastgltf::AnimationSampler& SrcSampler =
-                    SrcAnim.samplers[SrcChan.samplerIndex];
+                const fastgltf::AnimationSampler& SrcSampler = SrcAnim.samplers[SrcChan.samplerIndex];
                 if (SrcSampler.inputAccessor >= Gltf.accessors.size() ||
                     SrcSampler.outputAccessor >= Gltf.accessors.size()) {
                     continue;
@@ -1636,8 +1764,7 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
                     continue;
                 }
 
-                const bool IsCubic =
-                    (SrcSampler.interpolation == fastgltf::AnimationInterpolation::CubicSpline);
+                const bool IsCubic = (SrcSampler.interpolation == fastgltf::AnimationInterpolation::CubicSpline);
                 const usize ExpectedOutCount = IsCubic ? (TimeAcc.count * 3u) : TimeAcc.count;
                 if (OutAcc.count != ExpectedOutCount) {
                     continue;
@@ -1648,16 +1775,13 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
 
                 std::vector<f32> Times(TimeAcc.count, 0.0f);
                 f32 PrevValidTime = 0.0f;
-                fastgltf::iterateAccessorWithIndex<f32>(
-                    Gltf, TimeAcc, [&](f32 Val, std::size_t Idx) {
-                        const f32 SafeT = std::isfinite(Val) ? std::max({PrevValidTime, 0.0f, Val})
-                                                             : PrevValidTime;
-                        Times[Idx] = SafeT;
-                        PrevValidTime = SafeT;
-                        AnimData.DurationSeconds = std::max(AnimData.DurationSeconds, SafeT);
-                    });
-                AnimData.KeyframeTimes.insert(AnimData.KeyframeTimes.end(), Times.begin(),
-                                              Times.end());
+                fastgltf::iterateAccessorWithIndex<f32>(Gltf, TimeAcc, [&](f32 Val, std::size_t Idx) {
+                    const f32 SafeT = std::isfinite(Val) ? std::max({PrevValidTime, 0.0f, Val}) : PrevValidTime;
+                    Times[Idx] = SafeT;
+                    PrevValidTime = SafeT;
+                    AnimData.DurationSeconds = std::max(AnimData.DurationSeconds, SafeT);
+                });
+                AnimData.KeyframeTimes.insert(AnimData.KeyframeTimes.end(), Times.begin(), Times.end());
 
                 if (Prop == asset::AnimationTargetProperty::Rotation) {
                     if (OutAcc.type != fastgltf::AccessorType::Vec4) {
@@ -1665,12 +1789,12 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
                         continue;
                     }
                     std::vector<glm::vec4> RawQuats(OutAcc.count);
-                    fastgltf::iterateAccessorWithIndex<glm::vec4>(
-                        Gltf, OutAcc, [&](glm::vec4 Val, std::size_t Idx) { RawQuats[Idx] = Val; });
+                    fastgltf::iterateAccessorWithIndex<glm::vec4>(Gltf, OutAcc, [&](glm::vec4 Val, std::size_t Idx) {
+                        RawQuats[Idx] = Val;
+                    });
                     for (usize SampleIdx = 0; SampleIdx < TimeAcc.count; ++SampleIdx) {
                         glm::vec4 Q = IsCubic ? RawQuats[SampleIdx * 3u + 1u] : RawQuats[SampleIdx];
-                        if (!std::isfinite(Q.x) || !std::isfinite(Q.y) || !std::isfinite(Q.z) ||
-                            !std::isfinite(Q.w)) {
+                        if (!std::isfinite(Q.x) || !std::isfinite(Q.y) || !std::isfinite(Q.z) || !std::isfinite(Q.w)) {
                             Q = glm::vec4{0.0f, 0.0f, 0.0f, 1.0f};
                         }
                         AnimData.KeyframeValues.push_back(Q.x);
@@ -1684,14 +1808,14 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
                         continue;
                     }
                     std::vector<glm::vec3> RawVecs(OutAcc.count);
-                    fastgltf::iterateAccessorWithIndex<glm::vec3>(
-                        Gltf, OutAcc, [&](glm::vec3 Val, std::size_t Idx) { RawVecs[Idx] = Val; });
+                    fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, OutAcc, [&](glm::vec3 Val, std::size_t Idx) {
+                        RawVecs[Idx] = Val;
+                    });
                     for (usize SampleIdx = 0; SampleIdx < TimeAcc.count; ++SampleIdx) {
                         glm::vec3 V = IsCubic ? RawVecs[SampleIdx * 3u + 1u] : RawVecs[SampleIdx];
                         if (!std::isfinite(V.x) || !std::isfinite(V.y) || !std::isfinite(V.z)) {
-                            V = (Prop == asset::AnimationTargetProperty::Scale)
-                                    ? glm::vec3{1.0f, 1.0f, 1.0f}
-                                    : glm::vec3{0.0f, 0.0f, 0.0f};
+                            V = (Prop == asset::AnimationTargetProperty::Scale) ? glm::vec3{1.0f, 1.0f, 1.0f}
+                                                                                : glm::vec3{0.0f, 0.0f, 0.0f};
                         }
                         AnimData.KeyframeValues.push_back(V.x);
                         AnimData.KeyframeValues.push_back(V.y);
@@ -1699,31 +1823,35 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
                     }
                 }
 
-                AnimData.Channels.push_back(asset::AnimationChannelBinaryDesc{
-                    .TargetJointIndex = JointIt->second,
-                    .TargetProperty = Prop,
-                    .Interpolation =
-                        (SrcSampler.interpolation == fastgltf::AnimationInterpolation::Step)
+                AnimData.Channels.push_back(
+                    asset::AnimationChannelBinaryDesc{
+                        .TargetJointIndex = JointIt->second,
+                        .TargetProperty = Prop,
+                        .Interpolation = (SrcSampler.interpolation == fastgltf::AnimationInterpolation::Step)
                             ? asset::AnimationInterpolation::Step
                             : asset::AnimationInterpolation::Linear,
-                    .SampleCount = static_cast<u32>(TimeAcc.count),
-                    .FirstTimeIndex = FirstTime,
-                    .FirstValueIndex = FirstVal,
-                });
+                        .SampleCount = static_cast<u32>(TimeAcc.count),
+                        .FirstTimeIndex = FirstTime,
+                        .FirstValueIndex = FirstVal,
+                    }
+                );
             }
 
             if (AnimData.Channels.empty()) {
                 continue;
             }
 
-            const AnimationCookResult AnimRes =
-                CookAnimationData(AnimData, core::Uuid::FromName(AnimData.LogicalPath));
+            const AnimationCookResult AnimRes = CookAnimationData(AnimData, core::Uuid::FromName(AnimData.LogicalPath));
             if (!AnimRes.Success) {
                 Summary.ErrorMessage = AnimRes.ErrorMessage;
                 return Summary;
             }
-            if (!SaveCookedContainer(AnimData.LogicalPath, asset::AssetKind::Animation,
-                                     AnimRes.ContentHash, AnimRes.ContainerBytes)) {
+            if (!SaveCookedContainer(
+                    AnimData.LogicalPath,
+                    asset::AssetKind::Animation,
+                    AnimRes.ContentHash,
+                    AnimRes.ContainerBytes
+                )) {
                 return Summary;
             }
             ++Summary.AnimationsCooked;
@@ -1734,8 +1862,7 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
     // 4. Traverse scene hierarchy to build CookedModelEntry prefab metadata (with cycle guard).
     Summary.ModelPrefab.SourceLogicalPath = Prefix;
     std::vector<u8> ActiveAncestors(Gltf.nodes.size(), 0u);
-    auto VisitNodeRecursive = [&](auto&& Self, usize NodeIdx, const core::Mat4& ParentTransform,
-                                  u32 Depth) -> void {
+    auto VisitNodeRecursive = [&](auto&& Self, usize NodeIdx, const core::Mat4& ParentTransform, u32 Depth) -> void {
         if (NodeIdx >= Gltf.nodes.size() || Depth > 256u || ActiveAncestors[NodeIdx] != 0u) {
             return;
         }
@@ -1748,9 +1875,8 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
             asset::CookedModelNodeDesc NodeDesc{};
             NodeDesc.Name = Node.name.empty() ? ("node_" + std::to_string(NodeIdx)) : Node.name;
             // Per glTF 2.0 §3.7.3.3, skinned mesh nodes ignore their own node transform.
-            const bool IsSkinnedNode = Node.skinIndex.has_value() &&
-                                       *Node.skinIndex < CookedSkinPaths.size() &&
-                                       !CookedSkinPaths[*Node.skinIndex].empty();
+            const bool IsSkinnedNode = Node.skinIndex.has_value() && *Node.skinIndex < CookedSkinPaths.size() &&
+                !CookedSkinPaths[*Node.skinIndex].empty();
             NodeDesc.LocalToModel = IsSkinnedNode ? core::Mat4{1.0f} : WorldMat;
             NodeDesc.MeshLogicalPath = CookedMeshPaths[*Node.meshIndex];
             if (IsSkinnedNode) {
@@ -1788,8 +1914,7 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
     }
 
     // Alias primary mesh directly under Prefix if single-mesh model for convenient scene authoring.
-    if (Summary.ModelPrefab.Nodes.size() == 1 &&
-        !Summary.ModelPrefab.Nodes[0].MeshLogicalPath.empty()) {
+    if (Summary.ModelPrefab.Nodes.size() == 1 && !Summary.ModelPrefab.Nodes[0].MeshLogicalPath.empty()) {
         const std::string& PrimaryMeshKey = Summary.ModelPrefab.Nodes[0].MeshLogicalPath;
         if (ManifestJson["assets"].contains(PrimaryMeshKey)) {
             ManifestJson["assets"][Prefix] = ManifestJson["assets"][PrimaryMeshKey];
@@ -1826,8 +1951,7 @@ GltfCookSummary CookGltfFile(std::string_view InputGltfPhysicalPath,
     ManifestJson["models"][Prefix] = std::move(ModelEntryJson);
 
     const std::string ManifestDump = ManifestJson.dump(2) + "\n";
-    const std::span<const u8> ManifestBytes(reinterpret_cast<const u8*>(ManifestDump.data()),
-                                            ManifestDump.size());
+    const std::span<const u8> ManifestBytes(reinterpret_cast<const u8*>(ManifestDump.data()), ManifestDump.size());
     if (!WriteBinaryFileAtomic(ManifestFile, ManifestBytes)) {
         Summary.ErrorMessage = "Failed writing asset_manifest.json";
         return Summary;

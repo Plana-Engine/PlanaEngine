@@ -28,32 +28,41 @@ std::filesystem::path GetGoldenDir() {
 
 }  // namespace
 
-TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes Sync2 barriers",
-          "[render][graph]") {
+TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes Sync2 barriers", "[render][graph]") {
     using plana::render::RenderGraph;
     using plana::rhi::ResourceState;
 
     RenderGraph Graph;
-    const auto ColorTarget =
-        Graph.ImportTexture("SceneColor", plana::rhi::TextureHandle{.Index = 1, .Generation = 1},
-                            ResourceState::Undefined);
-    const auto DepthTarget =
-        Graph.ImportTexture("SceneDepth", plana::rhi::TextureHandle{.Index = 2, .Generation = 1},
-                            ResourceState::Undefined);
-    const auto PostColorTarget =
-        Graph.ImportTexture("PostColor", plana::rhi::TextureHandle{.Index = 4, .Generation = 1},
-                            ResourceState::Undefined);
-    const auto DeadTex =
-        Graph.ImportTexture("UnusedScratch", plana::rhi::TextureHandle{.Index = 3, .Generation = 1},
-                            ResourceState::Undefined);
+    const auto ColorTarget = Graph.ImportTexture(
+        "SceneColor",
+        plana::rhi::TextureHandle{.Index = 1, .Generation = 1},
+        ResourceState::Undefined
+    );
+    const auto DepthTarget = Graph.ImportTexture(
+        "SceneDepth",
+        plana::rhi::TextureHandle{.Index = 2, .Generation = 1},
+        ResourceState::Undefined
+    );
+    const auto PostColorTarget = Graph.ImportTexture(
+        "PostColor",
+        plana::rhi::TextureHandle{.Index = 4, .Generation = 1},
+        ResourceState::Undefined
+    );
+    const auto DeadTex = Graph.ImportTexture(
+        "UnusedScratch",
+        plana::rhi::TextureHandle{.Index = 3, .Generation = 1},
+        ResourceState::Undefined
+    );
     const auto ReadbackBuf =
-        Graph.ImportBuffer("Readback", plana::rhi::BufferHandle{.Index = 1, .Generation = 1},
-                           ResourceState::Undefined);
+        Graph.ImportBuffer("Readback", plana::rhi::BufferHandle{.Index = 1, .Generation = 1}, ResourceState::Undefined);
 
     Graph.AddPass(
         "DeadUnusedPass",
-        [&](RenderGraph::PassBuilder& Builder) { Builder.WriteColor(DeadTex, true); },
-        [](plana::rhi::CommandList&) {});
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteColor(DeadTex, true);
+        },
+        [](plana::rhi::CommandList&) {}
+    );
 
     Graph.AddPass(
         "BaseOpaquePass",
@@ -61,7 +70,8 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
             Builder.WriteColor(ColorTarget, true);
             Builder.WriteDepth(DepthTarget, true);
         },
-        [](plana::rhi::CommandList&) {});
+        [](plana::rhi::CommandList&) {}
+    );
 
     Graph.AddPass(
         "PostProcessPass",
@@ -70,7 +80,8 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
             Builder.ReadTexture(DepthTarget, ResourceState::DepthAttachmentRead);
             Builder.WriteColor(PostColorTarget, true);
         },
-        [](plana::rhi::CommandList&) {});
+        [](plana::rhi::CommandList&) {}
+    );
 
     Graph.AddPass(
         "FinalReadbackPass",
@@ -79,7 +90,8 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
             Builder.WriteBuffer(ReadbackBuf, ResourceState::TransferDst);
             Builder.MarkSideEffect();
         },
-        [](plana::rhi::CommandList&) {});
+        [](plana::rhi::CommandList&) {}
+    );
 
     REQUIRE(Graph.Compile());
     REQUIRE(Graph.GetCulledPassCount() == 1);
@@ -99,9 +111,15 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     // Verify cycle rejection
     RenderGraph CyclicGraph;
     const auto TexA = CyclicGraph.ImportTexture(
-        "TexA", plana::rhi::TextureHandle{.Index = 1, .Generation = 1}, ResourceState::Undefined);
+        "TexA",
+        plana::rhi::TextureHandle{.Index = 1, .Generation = 1},
+        ResourceState::Undefined
+    );
     const auto TexB = CyclicGraph.ImportTexture(
-        "TexB", plana::rhi::TextureHandle{.Index = 2, .Generation = 1}, ResourceState::Undefined);
+        "TexB",
+        plana::rhi::TextureHandle{.Index = 2, .Generation = 1},
+        ResourceState::Undefined
+    );
 
     CyclicGraph.AddPass(
         "PassA",
@@ -110,7 +128,8 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
             Builder.WriteColor(TexA);
             Builder.MarkSideEffect();
         },
-        [](plana::rhi::CommandList&) {});
+        [](plana::rhi::CommandList&) {}
+    );
 
     CyclicGraph.AddPass(
         "PassB",
@@ -119,7 +138,8 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
             Builder.WriteColor(TexB);
             Builder.MarkSideEffect();
         },
-        [](plana::rhi::CommandList&) {});
+        [](plana::rhi::CommandList&) {}
+    );
 
     REQUIRE_FALSE(CyclicGraph.Compile());
 }
@@ -150,12 +170,14 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
         }
     )";
 
-    const auto Compiled = Compiler.Compile(plana::rhi::ShaderCompileRequest{
-        .ModuleName = "UnitTestCompute",
-        .SourceCode = ComputeShaderSrc,
-        .EntryPoint = "ComputeMain",
-        .Stage = plana::rhi::ShaderStage::Compute,
-    });
+    const auto Compiled = Compiler.Compile(
+        plana::rhi::ShaderCompileRequest{
+            .ModuleName = "UnitTestCompute",
+            .SourceCode = ComputeShaderSrc,
+            .EntryPoint = "ComputeMain",
+            .Stage = plana::rhi::ShaderStage::Compute,
+        }
+    );
 
     REQUIRE(Compiled.Success);
     REQUIRE(Compiled.SpirvWords.size() > 16);
@@ -169,12 +191,14 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     REQUIRE(Compiled.Reflection.Bindings[0].Binding == 1);
 
     // Invalid shader should fail cleanly with diagnostic text
-    const auto Invalid = Compiler.Compile(plana::rhi::ShaderCompileRequest{
-        .ModuleName = "BrokenShader",
-        .SourceCode = "[shader(\"compute\")] void ComputeMain() { UndefinedSymbolXYZ(); }",
-        .EntryPoint = "ComputeMain",
-        .Stage = plana::rhi::ShaderStage::Compute,
-    });
+    const auto Invalid = Compiler.Compile(
+        plana::rhi::ShaderCompileRequest{
+            .ModuleName = "BrokenShader",
+            .SourceCode = "[shader(\"compute\")] void ComputeMain() { UndefinedSymbolXYZ(); }",
+            .EntryPoint = "ComputeMain",
+            .Stage = plana::rhi::ShaderStage::Compute,
+        }
+    );
     REQUIRE_FALSE(Invalid.Success);
     REQUIRE_FALSE(Invalid.Diagnostics.empty());
 
@@ -229,8 +253,7 @@ TEST_CASE("GoldenImage PNG round-trip and SSIM/RMSE threshold comparison", "[ren
     REQUIRE_FALSE(MajorDiff.Passed);
     REQUIRE(Heatmap.IsValid());
 
-    const std::filesystem::path TempPng =
-        std::filesystem::temp_directory_path() / "plana_golden_roundtrip_test.png";
+    const std::filesystem::path TempPng = std::filesystem::temp_directory_path() / "plana_golden_roundtrip_test.png";
     REQUIRE(plana::render::SavePng(TempPng, BaseImg));
 
     plana::render::ImageRgba8 Loaded{};
@@ -241,8 +264,10 @@ TEST_CASE("GoldenImage PNG round-trip and SSIM/RMSE threshold comparison", "[ren
     std::filesystem::remove(TempPng, Ec);
 }
 
-TEST_CASE("Vulkan 1.3 Headless Renderer, Validation Layers=0, Camera-Relative LWC, and Golden Diff",
-          "[rhi][render][golden]") {
+TEST_CASE(
+    "Vulkan 1.3 Headless Renderer, Validation Layers=0, Camera-Relative LWC, and Golden Diff",
+    "[rhi][render][golden]"
+) {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
@@ -267,12 +292,14 @@ TEST_CASE("Vulkan 1.3 Headless Renderer, Validation Layers=0, Camera-Relative LW
     REQUIRE(RhiDev.IsValidationEnabled());
 
     // Test Buffer Device Address & Timeline Semaphore progression
-    const auto BdaBuf = RhiDev.CreateBuffer(plana::rhi::BufferDesc{
-        .SizeBytes = 256,
-        .Usage = plana::rhi::BufferUsage::Storage | plana::rhi::BufferUsage::ShaderDeviceAddress,
-        .Memory = plana::rhi::MemoryUsage::GpuOnly,
-        .DebugName = "TestBdaBuffer",
-    });
+    const auto BdaBuf = RhiDev.CreateBuffer(
+        plana::rhi::BufferDesc{
+            .SizeBytes = 256,
+            .Usage = plana::rhi::BufferUsage::Storage | plana::rhi::BufferUsage::ShaderDeviceAddress,
+            .Memory = plana::rhi::MemoryUsage::GpuOnly,
+            .DebugName = "TestBdaBuffer",
+        }
+    );
     REQUIRE(BdaBuf.IsValid());
     REQUIRE(RhiDev.GetBufferDeviceAddress(BdaBuf) != 0ULL);
     RhiDev.DestroyBuffer(BdaBuf);
@@ -356,13 +383,23 @@ TEST_CASE("Vulkan 1.3 Headless Renderer, Validation Layers=0, Camera-Relative LW
     OffscreenRenderer.Shutdown();
 
     // 4. End-to-End CLI Headless Offscreen Render + Golden Image Verification
-    const std::filesystem::path CliOutPng =
-        std::filesystem::temp_directory_path() / "plana_cli_m1_capture.png";
+    const std::filesystem::path CliOutPng = std::filesystem::temp_directory_path() / "plana_cli_m1_capture.png";
     const std::string GoldenArg = CubeGoldenPath.string();
     const std::string CaptureArg = CliOutPng.string();
     const std::array<std::string_view, 13> CliArgs = {
-        "--headless", "--scene", "cube",     "--frames", "10",        "--width",  "320",
-        "--height",   "240",     "--golden", GoldenArg,  "--capture", CaptureArg,
+        "--headless",
+        "--scene",
+        "cube",
+        "--frames",
+        "10",
+        "--width",
+        "320",
+        "--height",
+        "240",
+        "--golden",
+        GoldenArg,
+        "--capture",
+        CaptureArg,
     };
     REQUIRE(plana::cli::RunCli(CliArgs) == 0);
     REQUIRE(std::filesystem::exists(CliOutPng));

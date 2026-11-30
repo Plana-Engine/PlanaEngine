@@ -28,8 +28,7 @@ namespace plana::physics {
 }
 
 [[nodiscard]] inline core::Quat SafeNormalizeQuat(const core::Quat& Rot) noexcept {
-    if (!std::isfinite(Rot.w) || !std::isfinite(Rot.x) || !std::isfinite(Rot.y) ||
-        !std::isfinite(Rot.z)) {
+    if (!std::isfinite(Rot.w) || !std::isfinite(Rot.x) || !std::isfinite(Rot.y) || !std::isfinite(Rot.z)) {
         return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
     const f32 LenSq = glm::dot(Rot, Rot);
@@ -85,9 +84,12 @@ namespace plana::physics {
 
 class SurfacePhysicsMaterial final : public JPH::PhysicsMaterial {
 public:
-    explicit SurfacePhysicsMaterial(SurfaceType InSurface) noexcept : Surface(InSurface) {}
+    explicit SurfacePhysicsMaterial(SurfaceType InSurface) noexcept
+        : Surface(InSurface) {}
 
-    [[nodiscard]] const char* GetDebugName() const override { return SurfaceTypeToString(Surface); }
+    [[nodiscard]] const char* GetDebugName() const override {
+        return SurfaceTypeToString(Surface);
+    }
 
     SurfaceType Surface = SurfaceType::Default;
 };
@@ -136,8 +138,7 @@ private:
 
 class ObjectVsBroadPhaseFilter final : public JPH::ObjectVsBroadPhaseLayerFilter {
 public:
-    [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Layer1,
-                                     JPH::BroadPhaseLayer Layer2) const override {
+    [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Layer1, JPH::BroadPhaseLayer Layer2) const override {
         const PhysicsLayer PhysLayer = FromObjectLayer(Layer1);
         if (PhysLayer == PhysicsLayer::StaticWorld) {
             return Layer2 == BroadPhaseLayers::Moving;
@@ -148,8 +149,7 @@ public:
 
 class ObjectLayerPairCollisionFilter final : public JPH::ObjectLayerPairFilter {
 public:
-    [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Object1,
-                                     JPH::ObjectLayer Object2) const override {
+    [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Object1, JPH::ObjectLayer Object2) const override {
         const PhysicsLayer LayerA = FromObjectLayer(Object1);
         const PhysicsLayer LayerB = FromObjectLayer(Object2);
         if (LayerA == PhysicsLayer::StaticWorld && LayerB == PhysicsLayer::StaticWorld) {
@@ -175,7 +175,8 @@ public:
 
 class MaskedObjectLayerFilter final : public JPH::ObjectLayerFilter {
 public:
-    explicit MaskedObjectLayerFilter(u32 InLayerMask) noexcept : LayerMask(InLayerMask) {}
+    explicit MaskedObjectLayerFilter(u32 InLayerMask) noexcept
+        : LayerMask(InLayerMask) {}
 
     [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Layer) const override {
         const PhysicsLayer PhysLayer = FromObjectLayer(Layer);
@@ -188,12 +189,16 @@ private:
 
 class QueryBodyExclusionFilter final : public JPH::BodyFilter {
 public:
-    QueryBodyExclusionFilter(JPH::BodyID InIgnore1, JPH::BodyID InIgnore2, bool InIgnoreSensors,
-                             const JPH::BodyLockInterface* InLockInterface) noexcept
-        : Ignore1(InIgnore1),
-          Ignore2(InIgnore2),
-          IgnoreSensors(InIgnoreSensors),
-          LockInterface(InLockInterface) {}
+    QueryBodyExclusionFilter(
+        JPH::BodyID InIgnore1,
+        JPH::BodyID InIgnore2,
+        bool InIgnoreSensors,
+        const JPH::BodyLockInterface* InLockInterface
+    ) noexcept
+        : Ignore1(InIgnore1)
+        , Ignore2(InIgnore2)
+        , IgnoreSensors(InIgnoreSensors)
+        , LockInterface(InLockInterface) {}
 
     [[nodiscard]] bool ShouldCollide(const JPH::BodyID& BodyId) const override {
         return BodyId != Ignore1 && BodyId != Ignore2;
@@ -246,9 +251,12 @@ public:
     void ClearPending();
     [[nodiscard]] std::vector<CollisionContactEvent> DrainSortedEvents();
 
-    void OnContactAdded(const JPH::Body& Body1, const JPH::Body& Body2,
-                        const JPH::ContactManifold& Manifold,
-                        JPH::ContactSettings& Settings) override;
+    void OnContactAdded(
+        const JPH::Body& Body1,
+        const JPH::Body& Body2,
+        const JPH::ContactManifold& Manifold,
+        JPH::ContactSettings& Settings
+    ) override;
 
 private:
     std::mutex Mutex;
@@ -260,7 +268,7 @@ public:
     [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Layer) const override {
         const PhysicsLayer PhysLayer = FromObjectLayer(Layer);
         return PhysLayer == PhysicsLayer::StaticWorld || PhysLayer == PhysicsLayer::DynamicProp ||
-               PhysLayer == PhysicsLayer::VehicleChassis;
+            PhysLayer == PhysicsLayer::VehicleChassis;
     }
 };
 
@@ -292,16 +300,20 @@ struct TrackedVehicleRecord {
 
 class CharacterPushContactListener final : public JPH::CharacterContactListener {
 public:
-    void OnContactAdded(const JPH::CharacterVirtual* /*InCharacter*/,
-                        const JPH::CharacterContact& /*InContact*/,
-                        JPH::CharacterContactSettings& IoSettings) override {
+    void OnContactAdded(
+        const JPH::CharacterVirtual* /*InCharacter*/,
+        const JPH::CharacterContact& /*InContact*/,
+        JPH::CharacterContactSettings& IoSettings
+    ) override {
         IoSettings.mCanPushCharacter = true;
         IoSettings.mCanReceiveImpulses = true;
     }
 
-    void OnContactPersisted(const JPH::CharacterVirtual* /*InCharacter*/,
-                            const JPH::CharacterContact& /*InContact*/,
-                            JPH::CharacterContactSettings& IoSettings) override {
+    void OnContactPersisted(
+        const JPH::CharacterVirtual* /*InCharacter*/,
+        const JPH::CharacterContact& /*InContact*/,
+        JPH::CharacterContactSettings& IoSettings
+    ) override {
         IoSettings.mCanPushCharacter = true;
         IoSettings.mCanReceiveImpulses = true;
     }
@@ -341,8 +353,7 @@ struct JoltSimulationState {
     u64 AppliedSurfaceRevision = 0;
     u32 NextCharacterId = 1u;
 
-    std::array<JPH::RefConst<SurfacePhysicsMaterial>, static_cast<usize>(SurfaceType::Count)>
-        JoltMaterials{};
+    std::array<JPH::RefConst<SurfacePhysicsMaterial>, static_cast<usize>(SurfaceType::Count)> JoltMaterials{};
     JPH::RefConst<JPH::Shape> EmptyCharacterShape;
 
     BroadPhaseLayerMap BpLayers;
@@ -364,8 +375,7 @@ struct JoltSimulationState {
     f64 LastStepDurationMs = 0.0;
     u64 StepsExecuted = 0;
 
-    [[nodiscard]] SurfaceType ResolveSubShapeSurface(const JPH::Body& Body,
-                                                     const JPH::SubShapeID& SubShapeId) const;
+    [[nodiscard]] SurfaceType ResolveSubShapeSurface(const JPH::Body& Body, const JPH::SubShapeID& SubShapeId) const;
     [[nodiscard]] JPH::BodyID FindBodyId(world::EntityId Entity) const noexcept;
     void DestroyTrackedEntity(world::EntityId Entity, world::World* OptionalWorld = nullptr);
 };
@@ -383,31 +393,54 @@ struct PhysicsWorld::ImplState {
 
 void DestroyTrackedVehicle(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedVehicles(JoltSimulationState& Sim);
-void SyncVehiclesFromWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim,
-                           world::World& TargetWorld, f64 FixedDeltaSeconds);
-void StepVehiclesPreUpdate(PhysicsWorld::ImplState& State, JoltSimulationState& Sim,
-                           world::World& TargetWorld, f64 FixedDeltaSeconds);
-void SyncVehiclesToWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim,
-                         world::World& TargetWorld);
-void EmitVehicleDebugDraw(const JoltSimulationState& Sim, const world::World& TargetWorld,
-                          world::DebugDrawBuffer& OutDebugDraw, const core::WorldPos64& ViewOrigin,
-                          const PhysicsDebugDrawSettings& Settings);
+void SyncVehiclesFromWorld(
+    PhysicsWorld::ImplState& State,
+    JoltSimulationState& Sim,
+    world::World& TargetWorld,
+    f64 FixedDeltaSeconds
+);
+void StepVehiclesPreUpdate(
+    PhysicsWorld::ImplState& State,
+    JoltSimulationState& Sim,
+    world::World& TargetWorld,
+    f64 FixedDeltaSeconds
+);
+void SyncVehiclesToWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, world::World& TargetWorld);
+void EmitVehicleDebugDraw(
+    const JoltSimulationState& Sim,
+    const world::World& TargetWorld,
+    world::DebugDrawBuffer& OutDebugDraw,
+    const core::WorldPos64& ViewOrigin,
+    const PhysicsDebugDrawSettings& Settings
+);
 [[nodiscard]] nlohmann::json InspectVehicles(const JoltSimulationState& Sim);
 
-void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity,
-                             world::World* OptionalWorld = nullptr);
+void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity, world::World* OptionalWorld = nullptr);
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim);
-void SyncCharactersFromWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim,
-                             world::World& TargetWorld, f64 FixedDeltaSeconds);
-void StepCharacters(PhysicsWorld& PhysWorld, PhysicsWorld::ImplState& State,
-                    JoltSimulationState& Sim, world::World& TargetWorld, f64 FixedDeltaSeconds);
-void SyncCharactersToWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim,
-                           world::World& TargetWorld);
-void EmitCharacterDebugDraw(const JoltSimulationState& Sim, const world::World& TargetWorld,
-                            world::DebugDrawBuffer& OutDebugDraw,
-                            const core::WorldPos64& ViewOrigin,
-                            const PhysicsDebugDrawSettings& Settings);
-[[nodiscard]] nlohmann::json InspectCharacters(const JoltSimulationState& Sim,
-                                               const world::World* OptionalWorld = nullptr);
+void SyncCharactersFromWorld(
+    PhysicsWorld::ImplState& State,
+    JoltSimulationState& Sim,
+    world::World& TargetWorld,
+    f64 FixedDeltaSeconds
+);
+void StepCharacters(
+    PhysicsWorld& PhysWorld,
+    PhysicsWorld::ImplState& State,
+    JoltSimulationState& Sim,
+    world::World& TargetWorld,
+    f64 FixedDeltaSeconds
+);
+void SyncCharactersToWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, world::World& TargetWorld);
+void EmitCharacterDebugDraw(
+    const JoltSimulationState& Sim,
+    const world::World& TargetWorld,
+    world::DebugDrawBuffer& OutDebugDraw,
+    const core::WorldPos64& ViewOrigin,
+    const PhysicsDebugDrawSettings& Settings
+);
+[[nodiscard]] nlohmann::json InspectCharacters(
+    const JoltSimulationState& Sim,
+    const world::World* OptionalWorld = nullptr
+);
 
 }  // namespace plana::physics
