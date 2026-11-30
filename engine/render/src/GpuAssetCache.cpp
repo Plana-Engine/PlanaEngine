@@ -297,7 +297,8 @@ struct GpuAssetCache::ImplState {
         if (Required > MaxElements) {
             return false;
         }
-        const u64 Desired = std::max(static_cast<u64>(CurrentCap) * 2ULL, Required + static_cast<u64>(MinSlack));
+        // u64 is unsigned long on LP64 Linux, so `* 2ULL` would deduce unsigned long long against it.
+        const u64 Desired = std::max<u64>(static_cast<u64>(CurrentCap) * 2u, Required + static_cast<u64>(MinSlack));
         OutNewCap = static_cast<u32>(std::min(Desired, MaxElements));
         return OutNewCap >= Required;
     }
