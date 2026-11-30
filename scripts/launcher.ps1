@@ -652,7 +652,7 @@ function Start-EngineWindow {
     param(
         [string]$SceneArg = "sandbox",
         [switch]$RebuildFirst,
-        [switch]$EditorMode
+        [switch]$InspectorMode
     )
 
     if ($RebuildFirst) {
@@ -696,7 +696,7 @@ function Start-EngineWindow {
 
     Ensure-LogViewerWindow
 
-    $ModeFlag = if ($EditorMode) { "--editor" } else { "--window" }
+    $ModeFlag = if ($InspectorMode) { "--inspector" } else { "--window" }
     $ArgList = @(
         $ModeFlag,
         "--scene", $SceneArg,
@@ -987,13 +987,13 @@ function Get-MainMenuItems {
     }
 
     return @(
-        @{ Id = "E"; Key = "E"; Label = "3D 도킹 에디터 열기 (M5 휴머노이드 쇼케이스)"; Desc = "M5 휴머노이드·리타게팅·표정 슬라이더·래그돌 인스펙터를 도킹 에디터 창으로 엽니다."; Color = "Green"; Enabled = $true },
+        @{ Id = "E"; Key = "E"; Label = "3D 도킹 인스펙터 열기 (M5 휴머노이드 쇼케이스)"; Desc = "M5 휴머노이드·리타게팅·표정 슬라이더·래그돌 인스펙터를 도킹 인스펙터 창으로 엽니다."; Color = "Green"; Enabled = $true },
         @{ Id = "1"; Key = "1"; Label = "3D 게임 창 열기 (M5 휴머노이드 쇼케이스)"; Desc = $Desc1; Color = "White"; Enabled = (-not $Alive) },
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = "바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 3D 창을 새로 엽니다."; Color = "White"; Enabled = $true },
         @{ Id = "3"; Key = "3"; Label = "다른 씬 열기"; Desc = "M5 휴머노이드, M4 차량 샌드박스, M3 PBR 쇼케이스, 기본 샌드박스 중 선택해 엽니다."; Color = "White"; Enabled = $true },
         @{ Id = "4"; Key = "4"; Label = "창 없이 PNG 캡처"; Desc = "3D 창 없이 1280x720 화면을 그려 PNG 파일로 저장하고 바로 엽니다."; Color = "White"; Enabled = $true },
         @{ Id = "5"; Key = "5"; Label = "실시간 도형 추가"; Desc = $Desc5; Color = "Cyan"; Enabled = $WorldIpcReady },
-        @{ Id = "6"; Key = "6"; Label = "자동 테스트 실행"; Desc = "M5 휴머노이드/래그돌/PBR 렌더링/에디터/월드/AI 제어 전체 자동 검증을 실행합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "6"; Key = "6"; Label = "자동 테스트 실행"; Desc = "M5 휴머노이드/래그돌/PBR 렌더링/인스펙터/월드/AI 제어 전체 자동 검증을 실행합니다."; Color = "White"; Enabled = $true },
         @{ Id = "7"; Key = "7"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그/창 없는 모드/릴리스 중 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
         @{ Id = "Q"; Key = "Q"; Label = "실행기 종료"; Desc = "열려 있는 3D 창과 실시간 로그 창을 함께 닫고 종료합니다."; Color = "White"; Enabled = $true }
     )
@@ -1045,7 +1045,7 @@ try {
 
         switch ($Choice) {
             "E" {
-                Start-EngineWindow -SceneArg "scenes/m5_humanoid_showcase.scene.json" -EditorMode
+                Start-EngineWindow -SceneArg "scenes/m5_humanoid_showcase.scene.json" -InspectorMode
                 Clear-Host
             }
             "1" {

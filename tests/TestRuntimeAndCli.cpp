@@ -150,40 +150,40 @@ TEST_CASE("CLI argument parser and headless execution entry point", "[cli]") {
     REQUIRE(!plana::cli::ParseArgs(BadArgs).Ok);
     REQUIRE(plana::cli::RunCli(BadArgs) != 0);
 
-    // Order-independent explicit flags when combined with --editor
-    const std::array<std::string_view, 4> HeadlessBeforeEditor = {
+    // Order-independent explicit flags when combined with --inspector
+    const std::array<std::string_view, 4> HeadlessBeforeInspector = {
         "--headless",
         "--scene",
         "cube",
-        "--editor",
+        "--inspector",
     };
-    const auto ParsedEditorOrder = plana::cli::ParseArgs(HeadlessBeforeEditor);
-    REQUIRE(ParsedEditorOrder.Ok);
-    REQUIRE(ParsedEditorOrder.Options.LaunchEditor);
-    REQUIRE(ParsedEditorOrder.Options.Mode == plana::runtime::RuntimeMode::Headless);
-    REQUIRE(!ParsedEditorOrder.Options.Maximized);
-    REQUIRE(ParsedEditorOrder.Options.DemoScene == plana::render::DemoSceneKind::RotatingCube);
-    REQUIRE(ParsedEditorOrder.Options.SceneFilePath.empty());
+    const auto ParsedInspectorOrder = plana::cli::ParseArgs(HeadlessBeforeInspector);
+    REQUIRE(ParsedInspectorOrder.Ok);
+    REQUIRE(ParsedInspectorOrder.Options.LaunchInspector);
+    REQUIRE(ParsedInspectorOrder.Options.Mode == plana::runtime::RuntimeMode::Headless);
+    REQUIRE(!ParsedInspectorOrder.Options.Maximized);
+    REQUIRE(ParsedInspectorOrder.Options.DemoScene == plana::render::DemoSceneKind::RotatingCube);
+    REQUIRE(ParsedInspectorOrder.Options.SceneFilePath.empty());
 
-    // --editor defaults to maximized Window mode unless explicit window dimensions are passed
-    const std::array<std::string_view, 1> EditorDefaultArgs = {"--editor"};
-    const auto ParsedEditorDefault = plana::cli::ParseArgs(EditorDefaultArgs);
-    REQUIRE(ParsedEditorDefault.Ok);
-    REQUIRE(ParsedEditorDefault.Options.LaunchEditor);
-    REQUIRE(ParsedEditorDefault.Options.Mode == plana::runtime::RuntimeMode::Window);
-    REQUIRE(ParsedEditorDefault.Options.Maximized);
+    // --inspector defaults to maximized Window mode unless explicit window dimensions are passed
+    const std::array<std::string_view, 1> InspectorDefaultArgs = {"--inspector"};
+    const auto ParsedInspectorDefault = plana::cli::ParseArgs(InspectorDefaultArgs);
+    REQUIRE(ParsedInspectorDefault.Ok);
+    REQUIRE(ParsedInspectorDefault.Options.LaunchInspector);
+    REQUIRE(ParsedInspectorDefault.Options.Mode == plana::runtime::RuntimeMode::Window);
+    REQUIRE(ParsedInspectorDefault.Options.Maximized);
 
-    const std::array<std::string_view, 5> EditorSizedArgs = {
-        "--editor",
+    const std::array<std::string_view, 5> InspectorSizedArgs = {
+        "--inspector",
         "--width",
         "1280",
         "--height",
         "720",
     };
-    const auto ParsedEditorSized = plana::cli::ParseArgs(EditorSizedArgs);
-    REQUIRE(ParsedEditorSized.Ok);
-    REQUIRE(ParsedEditorSized.Options.LaunchEditor);
-    REQUIRE(!ParsedEditorSized.Options.Maximized);
+    const auto ParsedInspectorSized = plana::cli::ParseArgs(InspectorSizedArgs);
+    REQUIRE(ParsedInspectorSized.Ok);
+    REQUIRE(ParsedInspectorSized.Options.LaunchInspector);
+    REQUIRE(!ParsedInspectorSized.Options.Maximized);
 
     const std::array<std::string_view, 2> WindowMaximizedArgs = {"--window", "--maximized"};
     const auto ParsedWindowMax = plana::cli::ParseArgs(WindowMaximizedArgs);

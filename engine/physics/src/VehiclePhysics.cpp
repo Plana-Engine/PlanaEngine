@@ -933,7 +933,7 @@ void SyncVehiclesFromWorld(
                 );
             }
 
-            // Apply explicit ECS transform teleports (e.g. editor gizmo or scene reload).
+            // Apply explicit ECS transform teleports (e.g. inspector gizmo or scene reload).
             const core::Quat SafeRot = SafeNormalizeQuat(Trans.Rotation);
             const bool Teleported = (Trans.Position.DistanceSquaredTo(Record.LastPosition) > 1e-8) ||
                 (std::abs(glm::dot(SafeRot, SafeNormalizeQuat(Record.LastRotation))) < 0.99999f);

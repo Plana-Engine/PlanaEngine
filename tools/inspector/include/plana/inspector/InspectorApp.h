@@ -9,9 +9,9 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
-namespace plana::editor {
+namespace plana::inspector {
 
-struct EditorConfig {
+struct InspectorConfig {
     bool EnableDocking = true;
     bool ShowSceneHierarchy = true;
     bool ShowInspector = true;
@@ -19,18 +19,18 @@ struct EditorConfig {
     bool ShowDiagnostics = true;
 };
 
-// Instance-owned Dear ImGui editor session attached to a plana::runtime::Runtime.
-// Strictly isolates <imgui.h>, <imgui_impl_sdl3.h>, and <SDL3/SDL.h> inside EditorApp.cpp and
+// Instance-owned Dear ImGui inspector session attached to a plana::runtime::Runtime.
+// Strictly isolates <imgui.h>, <imgui_impl_sdl3.h>, and <SDL3/SDL.h> inside InspectorApp.cpp and
 // renders 100% through plana::render::OverlayDrawList + Bindless Viewport Texture without raw Vk*.
-class EditorSession {
+class InspectorSession {
 public:
-    EditorSession();
-    ~EditorSession();
+    InspectorSession();
+    ~InspectorSession();
 
-    EditorSession(const EditorSession&) = delete;
-    EditorSession& operator=(const EditorSession&) = delete;
+    InspectorSession(const InspectorSession&) = delete;
+    InspectorSession& operator=(const InspectorSession&) = delete;
 
-    bool Initialize(runtime::Runtime& TargetRuntime, const EditorConfig& Config = {});
+    bool Initialize(runtime::Runtime& TargetRuntime, const InspectorConfig& Config = {});
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -49,9 +49,9 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-[[nodiscard]] int RunStandaloneEditor(
+[[nodiscard]] int RunStandaloneInspector(
     std::span<const std::string_view> Args,
     gameplay::IGameModule* GameModule = nullptr
 );
 
-}  // namespace plana::editor
+}  // namespace plana::inspector

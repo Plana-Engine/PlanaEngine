@@ -132,7 +132,7 @@ struct RagdollComponent {
     bool AutoTriggerOnHighImpact = true;
     bool AutoRecoverWhenSettled = true;
 
-    // Live command triggers (settable via Gameplay, Editor Inspector, or Agent JSON-RPC)
+    // Live command triggers (settable via Gameplay, Inspector, or Agent JSON-RPC)
     bool TriggerRequested = false;
     bool RecoverRequested = false;
     core::Vec3 PendingImpulseNs{0.0f, 0.0f, 0.0f};

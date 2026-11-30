@@ -17,7 +17,7 @@ struct CliOptions {
     bool ModeExplicit = false;
     runtime::GraphicsMode Graphics = runtime::GraphicsMode::Auto;
     bool EnableValidation = true;
-    bool LaunchEditor = false;
+    bool LaunchInspector = false;
     render::DemoSceneKind DemoScene = render::DemoSceneKind::RotatingCube;
     bool SceneExplicit = false;
     bool StartEmptyWorldScene = false;

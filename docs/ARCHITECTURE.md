@@ -43,7 +43,7 @@ flowchart TD
         Games["games/* · samples/*<br/>(Title-Specific IGameModule)"]
         CLI["plana::cli<br/>(Headless Runner / Dedicated Server / Test)"]
         Agent["plana::agent<br/>(MCP Server / Live IPC)"]
-        Editor["plana::editor<br/>(In-Game Tweaker / Inspector)"]
+        Inspector["plana::inspector<br/>(Runtime Debug Inspector)"]
         Cooker["tools/cooker<br/>(Offline Asset & Shader Cooker)"]
     end
 
@@ -80,9 +80,9 @@ flowchart TD
     Games --> Game
     CLI --> Runtime
     CLI --> Agent
-    Editor --> Runtime
-    Editor --> Render
-    Editor --> Agent
+    Inspector --> Runtime
+    Inspector --> Render
+    Inspector --> Agent
     Agent --> Runtime
     Cooker --> Asset
     Cooker --> Core
@@ -141,7 +141,7 @@ flowchart TD
 ### 3.1 `plana::core` (기반 계층)
 - **메모리 관리**: 오버플로 검증이 내장된 프레임 선형 할당자(Linear/Frame Allocator), 점유 비트셋(`OccupancyBits`) 기반으로 Debug/Release 모두에서 이중 해제·외부 포인터 해제를 차단하고 활성 슬롯 소멸자를 결정적으로 호출하는 풀 할당자(`PoolAllocator`), 가상 메모리 예약 기반 컨테이너로 힙 단편화를 최소화합니다.
 - **잡 시스템 (Job System)**: 코어 수에 맞춰 확장되는 Work-Stealing 태스크 그래프(`Dispatch`, `ParallelFor`, `Wait` 인터페이스). M0에서는 안전하게 검증된 Mutex 보호 Work-Stealing + `JobCounter`로 시작하고, 프로파일링 병목 시 내부 큐만 Lock-Free로 무중단 교체합니다. 모든 서브시스템(렌더 커맨드 기록, 물리, AI, 스트리밍)이 동일한 잡 시스템을 공유합니다.
-- **리플렉션 & 직렬화**: C++20 기반의 경량 타입 리플렉션 매크로/템플릿을 제공하여 직렬화, 에디터 인스펙터, `plana::agent` JSON 스키마 노출을 단일 정의로 통합합니다. 정수 범위 및 부동소수점 유한성(`isfinite`)을 엄격히 검증하며, `PatchFromJson`은 복사본 스테이징 기반 **원자적 롤백(Transactional Patch)**을 보장해 잘못된 JSON 입력 시 대상 객체의 부분 변이를 원천 차단합니다.
+- **리플렉션 & 직렬화**: C++20 기반의 경량 타입 리플렉션 매크로/템플릿을 제공하여 직렬화, 인스펙터, `plana::agent` JSON 스키마 노출을 단일 정의로 통합합니다. 정수 범위 및 부동소수점 유한성(`isfinite`)을 엄격히 검증하며, `PatchFromJson`은 복사본 스테이징 기반 **원자적 롤백(Transactional Patch)**을 보장해 잘못된 JSON 입력 시 대상 객체의 부분 변이를 원천 차단합니다.
 - **프로파일링 (`Profiler`)**: `PLANA_ENABLE_TRACY` 옵션으로 토글되는 헤더 격리 래퍼(`PLANA_PROFILE_FRAME`, `PLANA_PROFILE_SCOPE`, `PLANA_PROFILE_THREAD`, `PLANA_PROFILE_PLOT`)를 제공하여 Tracy 미활성 빌드에서는 제로 오버헤드 매크로로 소거합니다.
 - **수학 계층**: `GLM` 기반의 SIMD 친화적 `float32` 벡터/행렬 타입 별칭 + 오픈월드 좌표용 `double` (`WorldPos64`) 타입 분리.
 
@@ -184,19 +184,19 @@ flowchart TD
   - **Audio Extraction 격리 (`AudioSync`)**: `plana::render`와 동일하게 `plana::audio`는 `plana::world`·`plana::physics`를 직접 참조하지 않고, `plana::runtime`이 매 틱 `WorldPos64` → Listener-Relative `float32` 좌표·속도, 활성 이미터, 물리 충돌/슬립 파라미터, 시분할 차폐 레이캐스트 결과를 읽기 전용 스냅샷(`AudioFrame`)으로 추출해 전달합니다.
   - **오픈월드 사운드, 보이스 립싱크 & Headless 검증**: 논리/물리 보이스 분리 가상화(가상 재생 커서 유지), 선언적 `.soundcue.json` `Tuning` + `Hot Reload`(차량 다중 RPM 레이어·타이어 슬립 RTPC·충돌 쿨다운·발소리), 보이스 스트림 엔벨로프/대역 분석 기반 휴머노이드 구형 모프(`A/I/U/E/O` `MorphWeights`) 실시간 립싱크 드라이버, Resident(`PCM16`/`ADPCM`) + Streaming(Raw `Opus` 패킷·`SeekTable`·Preload Head) 이중 로드, `PLANA_HEADLESS_ONLY`/CI용 Null Offline 결정적 믹싱 및 `Inspect()` JSON/PCM 이상 검출을 지원합니다.
 - **런타임 게임 UI (`plana::ui`)**:
-  - **선언적 HTML/CSS 백엔드 (`RmlUi`)**: `RmlUi`(MIT, `vcpkg`)를 `.cpp` 내부로 PIMPL 격리해 `.rml`/`.rcss` 선언적 게임 HUD·메뉴, `FreeType` 기반 다국어 폰트, 내장 C++ Data Binding(MVVM), 게임패드 공간 포커스(`nav-*`) 및 무중단 `Hot Reload`를 제공합니다(`Dear ImGui`는 개발자용 `plana::editor` 전용으로 분리 유지).
+  - **선언적 HTML/CSS 백엔드 (`RmlUi`)**: `RmlUi`(MIT, `vcpkg`)를 `.cpp` 내부로 PIMPL 격리해 `.rml`/`.rcss` 선언적 게임 HUD·메뉴, `FreeType` 기반 다국어 폰트, 내장 C++ Data Binding(MVVM), 게임패드 공간 포커스(`nav-*`) 및 무중단 `Hot Reload`를 제공합니다(`Dear ImGui`는 개발자용 `plana::inspector` 전용으로 분리 유지).
   - **UI Extraction 격리 (`UiSync`)**: `plana::ui`는 `plana::world`·`plana::render`를 직접 참조하지 않고 `InputFrame`과 바인딩 데이터만 소비해 2D `UiDrawList`(버텍스·인덱스·시저·텍스처 핸들) 읽기 전용 스냅샷을 생성하며, `RenderGraph`의 최종 `UiOverlayPass`에서 Vulkan 1.3 + Bindless로 합성합니다(미니맵 등 오프스크린 RenderTarget 바인딩 지원).
   - **AI-First & Headless 검증**: DOM 트리와 활성 위젯 상태를 `Inspect()` JSON으로 노출해 AI 에이전트가 HUD 수치/가시성을 자동 어설션하고, `PLANA_HEADLESS_ONLY`/CI에서 HUD 포함 오프스크린 Golden Diff를 검증합니다.
 - **AI & 군중 (`plana::ai`)**: 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
 
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 분리 · 프레임 조율 · 멀티플레이)
 - **게임플레이 프레임워크 분리 & 2단 반복(Iteration) 전략 (`plana::gameplay` ↔ `games/` · `samples/`)**:
-  - **정적 링크(`STATIC`) 기반 엔진/게임 분리**: `engine/*` 모듈들은 `DLLEXPORT` 매크로 오염이나 싱글턴/타입 ID 복제(ABI 충돌) 문제를 원천 차단하고 C++ ECS 인라인 성능을 극대화하기 위해 정적 라이브러리로 유지합니다. `engine/gameplay`(`plana::gameplay`)는 장르 불문 공통 프레임워크(이벤트·트리거 버스, 상태 머신, **`IGameModule` 인터페이스**)만 담고, 개별 게임(`games/<타이틀>/` 또는 `samples/mini_city/`)이 엔진을 단방향 참조(`games/* → engine/*`)하여 `IGameModule`을 `Runtime`에 주입합니다(`cli_lib`·`editor_lib`와 결합해 게임 바이너리에서 `--window / --editor / --headless / --server` 단일 구동).
+  - **정적 링크(`STATIC`) 기반 엔진/게임 분리**: `engine/*` 모듈들은 `DLLEXPORT` 매크로 오염이나 싱글턴/타입 ID 복제(ABI 충돌) 문제를 원천 차단하고 C++ ECS 인라인 성능을 극대화하기 위해 정적 라이브러리로 유지합니다. `engine/gameplay`(`plana::gameplay`)는 장르 불문 공통 프레임워크(이벤트·트리거 버스, 상태 머신, **`IGameModule` 인터페이스**)만 담고, 개별 게임(`games/<타이틀>/` 또는 `samples/mini_city/`)이 엔진을 단방향 참조(`games/* → engine/*`)하여 `IGameModule`을 `Runtime`에 주입합니다(`cli_lib`·`inspector_lib`와 결합해 게임 바이너리에서 `--window / --inspector / --headless / --server` 단일 구동).
   - **무중단 `Hot Reload` + 스냅샷 고속 재시작(Fast Restart)**: 일상 작업의 대부분을 차지하는 밸런스 수치(`Tuning`)·씬 배치·머티리얼(선언적 JSON)과 셰이더(Slang)·UI(`.rml`/`.rcss`) 변경은 프로세스 재시작 없이 실시간 `Hot Reload`로 즉시 반영하고, C++ 게임 로직 자체를 수정한 경우에는 불안정한 자체 DLL 언로더 대신 **수 초 내 Ninja 증분 빌드 + 직전 월드 스냅샷 자동 저장·복원(Fast Restart)**으로 플레이 현장을 즉시 이어갑니다(추후 필요 시 정적 링크 호환 오브젝트 패처 연동 가능).
 - **런타임 조율 계층 (`plana::runtime`)**:
   - 모든 서브시스템의 초기화·프레임 루프·종료 순서를 소유하는 단일 Composition Root입니다.
   - `Runtime`, `World`, `Physics`, `Net`, `Agent` 등 시뮬레이션·런타임 서브시스템은 **전역 싱글턴 없이 인스턴스 소유**를 원칙으로 하며(`Logger`, `Assert`, `volk`, 참조 카운팅된 `SDL_Init` 등 프로세스 전역 인프라는 예외), 네트워크/에이전트 포트와 로그 인스턴스 태그는 `RuntimeConfig`로 주입하여 단일 PC 내 단일·다중 프로세스 멀티플레이 디버깅을 지원합니다.
-  - `CLI`, `Editor`, `Agent`, 게임 클라이언트, 멀티플레이 전용 서버(Dedicated Server)가 모두 동일한 `Runtime`을 설정(`RuntimeConfig`: Headless / Window / Server / Client)만 바꿔 구동합니다.
+  - `CLI`, `Inspector`, `Agent`, 게임 클라이언트, 멀티플레이 전용 서버(Dedicated Server)가 모두 동일한 `Runtime`을 설정(`RuntimeConfig`: Headless / Window / Server / Client)만 바꿔 구동합니다.
   - Headless 시각 검증 시에는 오프스크린 Vulkan(또는 Lavapipe)을 활성화하고, 순수 전용 서버 구동 시에는 `RuntimeConfig`에서 렌더링·오디오·UI 서브시스템 초기화를 생략(시뮬레이션 전용 모드)하여 GPU 드라이버 없는 경량 서버 환경에서도 실행되게 합니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)**:
   - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다. M11에서 실제 UDP 소켓과 단일 PC 디버깅·자동 테스트용 인메모리 가상 소켓(지연·패킷 손실 주입)을 동일한 `INetTransport` 인터페이스로 분리합니다.
@@ -208,12 +208,13 @@ flowchart TD
 ### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
 - **명령/쿼리 프로토콜**: `plana::runtime`에 단방향 연결(`Agent -> Runtime`)되는 JSON-RPC 2.0 기반 구조화 명령 세트 — 핵심 7종(`world.query`, `subsystem.inspect`[전역 집계 및 선택적 `name`/`uuid`/`entity_id` 지정 시 엔티티별 물리·애니메이션 Tier-3 런타임 상세 조회 포함], `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`) 및 씬·튜닝·디버그·수명 보조 명령(`scene.load`, `scene.save`, `scene.clear`, `tuning.get`, `tuning.patch`, `debug.draw`, `agent.shutdown`)을 지원합니다. 모든 변경 RPC(`entity.spawn`, `entity.patch`, `sim.step` 등)는 전체 파라미터 타입·범위를 선검증한 뒤 트랜잭션으로 실행해 부분 상태 변이를 차단하며, 루프백 TCP IPC 포트는 고정값 하드코딩 없이 `RuntimeConfig`로 주입(`0` 지정 시 OS 유휴 포트 자동 할당)하고 백그라운드 수신 요청은 `Runtime` 메인 스레드의 프레임 시작 경계에서 결정적으로 일괄 실행합니다.
 - **MCP 서버 어댑터**: 외부 AI 코딩 에이전트가 별도 해킹 없이 표준 MCP 도구(`world_query`, `entity_spawn`, `tuning_get` 등 13종 `[a-z0-9_]` 도구명 ↔ 점 표기 RPC 1:1 매핑; 사용자 세션 종료 방지를 위해 `agent.shutdown`은 `tools/list`에서 제외하고 원격 `--connect-port` 세션 호출을 차단)로 PlanaEngine을 직접 구동(`plana --mcp --render`)하거나 이미 실행 중인 윈도우/서버 인스턴스에 원격 브리지(`plana --mcp --connect-port <PORT>`)로 연결해 조작·검사할 수 있게 합니다.
-- **에디터 통합 경계 & Scope Cap (`plana::editor` · In-Game Tweaker)**:
-  - **정체성 & 기능 상한선(Feature Freeze)**: PlanaEngine은 무거운 범용 레벨/그래프 저작 에디터(Authoring Suite)를 자체 구축하지 않고, AI와 외부 DCC가 구축한 월드를 실제 런타임 조명·물리 위에서 인간이 마지막 5% 미세 마감하는 **In-Game Tweaker & Inspector**로 역할을 엄격히 제한합니다. 일반 창 실행(`--window`) 중 단축키(`F1`)로 즉시 토글하는 **인게임 오버레이**(M7 통합, 기존 도킹 뷰포트 `--editor`는 선택 옵션 유지)를 기본 워크플로로 삼으며, 허용 기능은 **100% 리플렉션 자동 생성 인스펙터 · 동적 프로필 순회 `Tuning` 슬라이더 · 진단 오버레이 · 뷰포트 클릭 피킹 & 3D 트랜스폼 기즈모(`.scene.json` / `.prefab.json` Patch-Back)**까지로 상한선을 두어 M7 기즈모 완성과 함께 기능을 영구 동결합니다.
+- **인스펙터 통합 경계 & Scope Cap (`plana::inspector` · Runtime Debug Inspector)**:
+  - **정의**: **인스펙터(Inspector)**는 실행 중 상태를 보고 값을 조정해 `.scene.json`에 되써 Hot Reload로 반영하는 런타임 디버그 창(Dear ImGui)이며, 저작(Authoring) 에디터가 아닙니다.
+  - **정체성 & 기능 상한선(Feature Freeze)**: PlanaEngine은 무거운 범용 레벨/그래프 저작 에디터(Authoring Suite)를 자체 구축하지 않고, AI와 외부 DCC가 구축한 월드를 실제 런타임 조명·물리 위에서 인간이 마지막 5% 미세 마감하는 **런타임 인스펙터(Inspector)**로 역할을 엄격히 제한합니다. 일반 창 실행(`--window`) 중 단축키(`F1`)로 즉시 토글하는 **인게임 오버레이**(M7 통합, 기존 도킹 뷰포트 `--inspector`는 선택 옵션 유지)를 기본 워크플로로 삼으며, 허용 기능은 **100% 리플렉션 자동 생성 인스펙터 · 동적 프로필 순회 `Tuning` 슬라이더 · 진단 오버레이 · 뷰포트 클릭 피킹 & 3D 트랜스폼 기즈모(`.scene.json` / `.prefab.json` Patch-Back)**까지로 상한선을 두어 M7 기즈모 완성과 함께 기능을 영구 동결합니다.
   - **커스텀 인스펙터 & 중량급 저작 외부 위임 원칙**: 인스펙터 내 새 엔티티/컴포넌트 조립 버튼(`Spawn`/`Add Component`)이나 특정 도메인 전용 수제 프리뷰 패널 추가를 금지하고 오직 `TypeDescriptor` 리플렉션 자동 위젯만 렌더링합니다. 또한 지형 스컬프팅 브러시, 도로/보도 스플라인 GUI 편집기, 노드 그래프 에디터, 에셋 브라우저, 시퀀서 등 중량급 저작 C++ UI 추가를 금지하며, 대규모 도시/프리팹 생성·조립은 **AI 절차적 생성기 + MCP(`plana::agent`)**, 지형·커브·정밀 공간 형상 편집은 **Blender(`fastgltf` glTF 커스텀 프로퍼티 `extras` → 쿠커/씬 변환)**, 특수 2D 현황판/관리 도구는 `AgentIpcServer`에 연결되는 외부 경량 스크립트/웹 뷰어로 처리합니다.
-  - **렌더링·빌드 격리**: `tools/editor`는 `PLANA_HEADLESS_ONLY=ON` 및 `PLANA_SHIPPING` 빌드에서 컴파일 타임에 제외합니다. 또한 `plana::rhi`·`plana::platform`의 raw Vulkan/SDL3 헤더 비노출 원칙을 유지하기 위해 raw `Vk*` 핸들을 직접 다루지 않고 `ImDrawData`를 `plana::render`의 `RenderGraph` 오버레이 패스(`OverlayDrawList` Bindless 2D 패스 — M8 `plana::ui`와 동일 경계)로 제출하며, 도킹 모드 시 오프스크린 뷰포트 텍스처도 Bindless 핸들(`GetViewportBindlessTextureIndex()`) 경유로 표시합니다.
+  - **렌더링·빌드 격리**: `tools/inspector`는 `PLANA_HEADLESS_ONLY=ON` 및 `PLANA_SHIPPING` 빌드에서 컴파일 타임에 제외합니다. 또한 `plana::rhi`·`plana::platform`의 raw Vulkan/SDL3 헤더 비노출 원칙을 유지하기 위해 raw `Vk*` 핸들을 직접 다루지 않고 `ImDrawData`를 `plana::render`의 `RenderGraph` 오버레이 패스(`OverlayDrawList` Bindless 2D 패스 — M8 `plana::ui`와 동일 경계)로 제출하며, 도킹 모드 시 오프스크린 뷰포트 텍스처도 Bindless 핸들(`GetViewportBindlessTextureIndex()`) 경유로 표시합니다.
 - **오프라인 쿠커 분리 (`tools/cooker`)**: 무거운 에셋 임포터(`fastgltf`), 텍스처 디코더/압축기(`stb` 등), 메시 최적화기(`meshoptimizer`), 오디오 인코더(`libopus` → `.paudio`), 셰이더 컴파일러는 M3~M10에 걸쳐 오프라인 `tools/cooker`로 분리하되 바이너리 포맷 헤더·스키마만 `plana::asset`과 단일 정의로 공유하고, 런타임 `plana::asset`은 쿠킹된 바이너리의 비동기 스트리밍 로딩에만 집중합니다(M1~M2 단계 및 개발 빌드 핫리로드에서는 `plana::rhi::ShaderCompiler`가 런타임 Slang → SPIR-V 컴파일·리플렉션을 담당).
-- **배포 패키징 & 가상 파일시스템(VFS) 경계**: M2~M3부터 씬·튜닝 JSON·에셋 파일은 CWD나 소스 절대 경로에 의존하지 않고 실행 파일 기준 + 콘텐츠 논리 경로(`plana::platform`/`plana::asset` VFS)로만 접근하여 개발 시 디스크 폴더와 배포 시 `.pak` 아카이브를 투명하게 전환합니다. VFS는 UTF-8(`char8_t`) 경로 정규화, 마운트 루트 탈출 차단 샌드박스(`..` 및 절대 경로 이스케이프 거부), 읽기·쓰기 마운트 우선순위 일관성, 고유 임시 파일을 통한 원자적 저장을 보장합니다. 최종 배포 빌드(`PLANA_SHIPPING`, M10+)에서는 `plana::agent`, `plana::editor`, `shader-slang` 런타임 컴파일러, `vulkan-validationlayers`를 컴파일 타임에 제외하고 쿠킹된 바이너리(`.spv`/에셋)만 포함합니다.
+- **배포 패키징 & 가상 파일시스템(VFS) 경계**: M2~M3부터 씬·튜닝 JSON·에셋 파일은 CWD나 소스 절대 경로에 의존하지 않고 실행 파일 기준 + 콘텐츠 논리 경로(`plana::platform`/`plana::asset` VFS)로만 접근하여 개발 시 디스크 폴더와 배포 시 `.pak` 아카이브를 투명하게 전환합니다. VFS는 UTF-8(`char8_t`) 경로 정규화, 마운트 루트 탈출 차단 샌드박스(`..` 및 절대 경로 이스케이프 거부), 읽기·쓰기 마운트 우선순위 일관성, 고유 임시 파일을 통한 원자적 저장을 보장합니다. 최종 배포 빌드(`PLANA_SHIPPING`, M10+)에서는 `plana::agent`, `plana::inspector`, `shader-slang` 런타임 컴파일러, `vulkan-validationlayers`를 컴파일 타임에 제외하고 쿠킹된 바이너리(`.spv`/에셋)만 포함합니다.
 - **시각 검증 파이프라인**: 지정된 테스트 씬을 Headless로 렌더링해 PNG(`lodepng`)로 저장하고(필요 시 추후 HDR 버퍼 검증용 EXR 확장), 기준 이미지(Golden Image)와의 RMSE/SSIM 차이를 계산해 CI에서 자동 판정합니다.
 
 ---
@@ -233,7 +234,7 @@ flowchart TD
 | **오디오 (`plana::audio`)** | miniaudio (MIT-0) + libopus (BSD) *(선택적 Steam Audio DSP 확장)* | `PLANA_HEADLESS_ONLY`/CI용 내장 Null Offline 결정적 믹싱, 제로 외부 의존성 정적 링크, 48kHz 고압축 스트리밍 및 커스텀 DSP 확장성 |
 | **게임플레이 로직** | C++20 네이티브 단일 언어(`STATIC` `IGameModule`) + 선언적 JSON `Tuning` / `Hot Reload` + 스냅샷 Fast Restart | 스크립트 VM/바인딩 및 DLL ABI 복잡도 제거, ECS 인라인 성능·AI 단일 언어 디버깅 극대화 |
 | **게임 UI (`plana::ui`)** | RmlUi (MIT, `vcpkg` `rmlui` + `freetype`/`svg` feature) | 선언적 HTML/CSS(`.rml`/`.rcss`) `Hot Reload`, LLM 생성 정확도·DOM `Inspect()` 최적화, C++ MVVM 데이터 바인딩, 얇은 `RenderInterface` 기반 `OverlayDrawList` 격리 |
-| **인게임 트위커 UI (`plana::editor`)** | Dear ImGui (`imgui[docking-experimental,sdl3-binding]`, `vcpkg` `window` feature 분리) | `F1` 인게임 오버레이 기본(도킹 선택) · 리플렉션 인스펙터 · `Tuning` 슬라이더 · 3D 트랜스폼 기즈모 Patch-Back 상한선 고정(중량급 저작 UI 미구축), `OverlayDrawList` Bindless 격리 및 `PLANA_HEADLESS_ONLY` 완전 제거 |
+| **런타임 인스펙터 UI (`plana::inspector`)** | Dear ImGui (`imgui[docking-experimental,sdl3-binding]`, `vcpkg` `window` feature 분리) | `F1` 인게임 오버레이 기본(도킹 선택) · 리플렉션 인스펙터 · `Tuning` 슬라이더 · 3D 트랜스폼 기즈모 Patch-Back 상한선 고정(중량급 저작 UI 미구축), `OverlayDrawList` Bindless 격리 및 `PLANA_HEADLESS_ONLY` 완전 제거 |
 | **테스트** | Catch2 | 간결한 문법, 유닛/통합/렌더 회귀 테스트 자동화 |
 | **프로파일링** | Tracy Profiler (`tracy[on-demand]`, `PLANA_ENABLE_TRACY` 옵션 토글) | CPU/GPU 프레임 타임 실시간 및 Headless 캡처 (`plana::core::Profiler` 헤더 격리) |
 | **포매팅/린트** | `clang-format`, `clang-tidy` | AI 생성 코드의 일관성 및 품질 자동 강제 |
@@ -266,7 +267,7 @@ PlanaEngine/
 ├── tools/                 # 실행 도구
 │   ├── cli/               # plana::cli (headless runner, dedicated server, test harness)
 │   ├── cooker/            # offline asset & shader cooker
-│   └── editor/            # plana::editor (in-game F1 tweaker, inspector & 3D gizmo; optional docked mode)
+│   └── inspector/         # plana::inspector (runtime debug Inspector: F1 overlay, reflection & 3D gizmo; optional docked mode)
 ├── games/                 # 개별 게임 프로젝트 타깃 (정적 IGameModule 주입, 향후 다중 타이틀 분리)
 ├── samples/               # 마일스톤별 검증용 샘플 및 버티컬 슬라이스 (예: vehicle_sandbox, mini_city)
 ├── scripts/               # 빌드·테스트·통합 실행기(launcher.ps1) 및 실시간 로그 뷰어(log_viewer.ps1)

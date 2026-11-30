@@ -21,7 +21,7 @@ struct TuningDomainEntry {
     std::string Name;
     std::string DisplayName;
     std::string ConfigPath;
-    bool DefaultOpenInEditor = false;
+    bool DefaultOpenInInspector = false;
 
     std::function<nlohmann::json()> InspectFn;
     std::function<bool(const nlohmann::json&, std::string&)> LoadFromJsonFn;
@@ -30,14 +30,14 @@ struct TuningDomainEntry {
     std::function<bool(platform::VirtualFileSystem&, std::string_view, std::string&)> SaveToFileFn;
     std::function<u64()> GetRevisionFn;
 
-    // Optional reflection editing hook for generic Editor tuning UI (zero domain hardcoding).
+    // Optional reflection editing hook for generic Inspector tuning UI (zero domain hardcoding).
     const core::TypeDescriptor* ProfileTypeDescriptor = nullptr;
     std::function<std::vector<std::string>()> ListProfileNamesFn;
     std::function<bool(std::string_view, const std::function<bool(void*)>&)> EditProfileFn;
 };
 
 // Instance-owned registry of declarative JSON tuning domains shared across Runtime Hot Reload,
-// Agent JSON-RPC/MCP (tuning.get / tuning.patch), Editor Tweaker, and IGameModule content modules.
+// Agent JSON-RPC/MCP (tuning.get / tuning.patch), Inspector, and IGameModule content modules.
 class TuningDomainRegistry {
 public:
     TuningDomainRegistry() = default;
@@ -113,9 +113,9 @@ void RegisterProfiledTuningDomain(
         }
         return Names;
     };
-    Entry.EditProfileFn = [&Store](std::string_view ProfileName, const std::function<bool(void*)>& EditorCallback) {
+    Entry.EditProfileFn = [&Store](std::string_view ProfileName, const std::function<bool(void*)>& InspectorCallback) {
         ParamsType Copy = Store.GetProfile(ProfileName);
-        if (EditorCallback(&Copy)) {
+        if (InspectorCallback(&Copy)) {
             Store.SetProfile(std::string(ProfileName), Copy);
             return true;
         }

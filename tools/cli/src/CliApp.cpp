@@ -15,7 +15,7 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/rhi/Device.h"
 #if !defined(PLANA_HEADLESS_ONLY)
-#include "plana/editor/EditorApp.h"
+#include "plana/inspector/InspectorApp.h"
 #endif
 #if defined(_WIN32)
 #include <fcntl.h>
@@ -125,7 +125,7 @@ std::string GetUsageText() {
            "Execution & Rendering Options:\n"
            "  --headless                 Run in headless mode (default)\n"
            "  --window                   Run with an SDL3 + Vulkan 1.3 window\n"
-           "  --editor                   Launch docked Dear ImGui Editor overlay\n"
+           "  --inspector                   Launch docked Dear ImGui Inspector overlay\n"
            "  --render                   Enable Vulkan 1.3 offscreen rendering in headless mode\n"
            "  --no-render                Disable GPU rendering subsystem\n"
            "  --no-validation            Disable Vulkan Validation Layers\n"
@@ -144,7 +144,7 @@ std::string GetUsageText() {
            "  --hz <HZ>                  Fixed simulation tick frequency (default: 60)\n"
            "  --width <PX>               Viewport/offscreen width (default: 1280)\n"
            "  --height <PX>              Viewport/offscreen height (default: 720)\n"
-           "  --maximized                Open window maximized (default for --editor)\n"
+           "  --maximized                Open window maximized (default for --inspector)\n"
            "\n"
            "Agent Control Plane (JSON-RPC IPC & MCP):\n"
            "  --agent-port <PORT>        Start loopback JSON-RPC IPC server on 127.0.0.1:<PORT> "
@@ -182,8 +182,8 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
         } else if (Arg == "--window") {
             Result.Options.Mode = runtime::RuntimeMode::Window;
             Result.Options.ModeExplicit = true;
-        } else if (Arg == "--editor") {
-            Result.Options.LaunchEditor = true;
+        } else if (Arg == "--inspector") {
+            Result.Options.LaunchInspector = true;
             if (Result.Options.Graphics == runtime::GraphicsMode::Auto) {
                 Result.Options.Graphics = runtime::GraphicsMode::Enabled;
             }
@@ -378,7 +378,7 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
         }
     }
 
-    if (Result.Options.LaunchEditor) {
+    if (Result.Options.LaunchInspector) {
         if (!Result.Options.ModeExplicit && !Result.Options.FramesExplicit) {
             Result.Options.Mode = runtime::RuntimeMode::Window;
         }
@@ -418,8 +418,8 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     }
 
 #if defined(PLANA_HEADLESS_ONLY)
-    if (Parsed.Options.LaunchEditor) {
-        PLANA_LOG_ERROR("CLI", "--editor is unavailable when built with PLANA_HEADLESS_ONLY=ON");
+    if (Parsed.Options.LaunchInspector) {
+        PLANA_LOG_ERROR("CLI", "--inspector is unavailable when built with PLANA_HEADLESS_ONLY=ON");
         return 2;
     }
 #endif
@@ -516,10 +516,10 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     }
 
 #if !defined(PLANA_HEADLESS_ONLY)
-    std::unique_ptr<editor::EditorSession> ActiveEditor;
-    if (Parsed.Options.LaunchEditor) {
-        ActiveEditor = std::make_unique<editor::EditorSession>();
-        if (!ActiveEditor->Initialize(EngineRuntime)) {
+    std::unique_ptr<inspector::InspectorSession> ActiveInspector;
+    if (Parsed.Options.LaunchInspector) {
+        ActiveInspector = std::make_unique<inspector::InspectorSession>();
+        if (!ActiveInspector->Initialize(EngineRuntime)) {
             EngineRuntime.Shutdown();
             core::Logger::SetConsoleEnabled(PrevConsole);
             return 1;
@@ -535,9 +535,9 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         IpcServer = std::make_unique<agent::AgentIpcServer>(EngineRuntime);
         if (!IpcServer->Start(agent::AgentIpcServerConfig{.Port = Parsed.Options.AgentPort})) {
 #if !defined(PLANA_HEADLESS_ONLY)
-            if (ActiveEditor != nullptr) {
-                ActiveEditor->Shutdown();
-                ActiveEditor.reset();
+            if (ActiveInspector != nullptr) {
+                ActiveInspector->Shutdown();
+                ActiveInspector.reset();
             }
 #endif
             EngineRuntime.Shutdown();
@@ -657,9 +657,9 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         IpcServer.reset();
     }
 #if !defined(PLANA_HEADLESS_ONLY)
-    if (ActiveEditor != nullptr) {
-        ActiveEditor->Shutdown();
-        ActiveEditor.reset();
+    if (ActiveInspector != nullptr) {
+        ActiveInspector->Shutdown();
+        ActiveInspector.reset();
     }
 #endif
     EngineRuntime.Shutdown();

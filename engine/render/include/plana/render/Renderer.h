@@ -87,10 +87,10 @@ public:
     // Submits an optional 2D UI/ImGui overlay draw list for the upcoming frame.
     void SetOverlayDrawList(OverlayDrawList DrawList);
 
-    // Enables docked editor composition: 3D scene renders into an offscreen Bindless viewport
-    // texture (GetViewportBindlessTextureIndex) while OverlayDrawList renders the full editor UI.
-    void SetEditorCompositionMode(bool Enabled) noexcept;
-    [[nodiscard]] bool IsEditorCompositionMode() const noexcept;
+    // Enables docked inspector composition: 3D scene renders into an offscreen Bindless viewport
+    // texture (GetViewportBindlessTextureIndex) while OverlayDrawList renders the full inspector UI.
+    void SetInspectorCompositionMode(bool Enabled) noexcept;
+    [[nodiscard]] bool IsInspectorCompositionMode() const noexcept;
     void SetViewportSize(u32 Width, u32 Height) noexcept;
     [[nodiscard]] u32 GetViewportWidth() const noexcept;
     [[nodiscard]] u32 GetViewportHeight() const noexcept;

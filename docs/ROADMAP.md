@@ -80,12 +80,12 @@ flowchart LR
   - [x] Bindless PBR 머티리얼(Albedo, Normal, Roughness/Metallic/Occlusion — 카툰/NPR 등 다중 스타일 확장을 위한 `ShadingModel` `LitPBR`/`Unlit`/`Toon` 및 커스텀 슬롯 포함), Split-Sum IBL 환경광 베이킹, 4-캐스케이드 Directional Shadow (CSM)
   - [x] 포스트 프로세싱 기초: HDR Tone Mapping(`ACES`/`AgX`/`Neutral` 선언적 `Tuning` + `Hot Reload` 교체), 휘도 히스토그램 Auto-Exposure, Anti-Aliasing(`FXAA`/`TAA`)
   - [x] GPU-Driven Frustum Culling (`CullInstances.slang` Compute + 통합 기하 아레나 `DrawIndexedIndirectCount`)
-  - [x] Tracy 프로파일러 연동(`PLANA_ENABLE_TRACY` 토글, `plana::core::Profiler` 헤더 격리) 및 `plana::editor` 도킹 뷰포트 + 리플렉션 기반 ImGui 인스펙터(`OverlayDrawList` Bindless 2D 패스 경유로 raw Vulkan/SDL3 핸들 비노출 유지, `plana_editor` 및 `plana --editor` 진입점 제공, `PLANA_HEADLESS_ONLY=ON` 빌드 제외)
+  - [x] Tracy 프로파일러 연동(`PLANA_ENABLE_TRACY` 토글, `plana::core::Profiler` 헤더 격리) 및 `plana::inspector` 도킹 뷰포트 + 리플렉션 기반 ImGui 인스펙터(`OverlayDrawList` Bindless 2D 패스 경유로 raw Vulkan/SDL3 핸들 비노출 유지, `plana_inspector` 및 `plana --inspector` 진입점 제공, `PLANA_HEADLESS_ONLY=ON` 빌드 제외)
 - **완료 조건 (Exit Criteria)**
   - [x] 로컬 벤치마크: Sponza(`scripts/fetch_sponza.ps1`) 및 PBR/CSM/IBL 씬 1080p 60 FPS 이상 렌더링 검증(`scripts/benchmark_m3.ps1`)
   - [x] CI/Headless 자동 시각 회귀: 저장소 내 경량 glTF PBR 테스트 씬(`content/scenes/m3_pbr_showcase.scene.json`)의 Headless 렌더링(PBR + CSM + Tone Mapping) Golden Image Diff 통과(`tests/golden/m3_gltf_pbr_csm_320x240.png`)
   - [x] 비동기 로딩: 에셋 쿠킹 및 런타임 로딩이 비동기 잡 시스템에서 프레임 드랍 없이 동작(`TestAssetAndCooker`, `TestPbrAndRenderM3`)
-  - [x] 품질·호환성 게이트: Vulkan Validation Layers 에러/경고 0건(Deferred Deletion, Bindless Free-List, Compute→Indirect Sync2 배리어 포함) 및 `PLANA_HEADLESS_ONLY=ON` 빌드·테스트 통과(`plana::editor` 제외, `plana::asset`·`tools/cooker`·Headless PBR 정상 동작)
+  - [x] 품질·호환성 게이트: Vulkan Validation Layers 에러/경고 0건(Deferred Deletion, Bindless Free-List, Compute→Indirect Sync2 배리어 포함) 및 `PLANA_HEADLESS_ONLY=ON` 빌드·테스트 통과(`plana::inspector` 제외, `plana::asset`·`tools/cooker`·Headless PBR 정상 동작)
 
 ---
 
@@ -96,7 +96,7 @@ flowchart LR
   - [x] `plana::physics`: Jolt Physics 5.7.0 통합(`vcpkg` 오버레이 포트 `DOUBLE_PRECISION=ON`으로 **`JPH_DOUBLE_PRECISION`** 기본 채택, `JPH::JobSystemWithBarrier` 어댑터로 `plana::core::JobSystem` 단일 스레드 풀 공유, `<Jolt/...>` `.cpp` PIMPL 완전 격리), 리지드바디/콜라이더(CPU 메시 콜라이더 포함), 레이캐스트 및 구·캡슐 스윕, `world::DebugDrawBuffer` 물리 디버그 드로우, 물리·오디오·VFX 공통 `SurfaceType` 재질 태그(`content/config/physics_surfaces.json`)
   - [x] 3인칭 캐릭터 컨트롤러(`JPH::CharacterVirtual` 계단 오르기·코요테 타임·동적 프롭 밀기·`ExternalControl` 외부 제어 훅, `content/config/character_tuning.json`) + 엔드투엔드 스켈레탈 애니메이션(`tools/cooker` glTF 스킨/애니메이션 `.passet` 쿠킹, `plana::anim` 1D 로코모션 블렌드·크로스페이드·`CustomState`/범용 2-Bone IK, `plana::render` PBR/CSM/TAA/아웃라인 4-Weight GPU 스키닝) + 범용 프로필 블렌딩 3인칭 카메라 리그(`CameraRigSystem`: 구 스윕 벽 충돌 회피, 동적 `FocusEntity`/프로필 보간, 속도 연동 FOV, `content/config/camera_tuning.json`)
   - [x] 선언적 JSON 기반 범용 Input Action / Context 매핑(`plana::platform::InputActionMap` + `content/config/input_bindings.json`: 원시 물리 `KeyCode` 및 동적 문자열 컨텍스트·액션·1D 축 바인딩, SDL3 게임패드 핫플러그 및 방사형+축별 데드존/응답 커브)
-  - [x] 순수 4륜 물리 제약(`plana::physics`: `JPH::VehicleConstraint` + `JPH::WheeledVehicleController` + 원통 스윕 휠 충돌, 노면 `SurfaceType` 타이어 마찰, 비주얼 4륜 동기화, `content/config/vehicle_tuning.json`) 및 엔진/컨텐츠 경계 분리(`plana::gameplay` `IGameModule` 선제 도입 + `world::TuningDomainRegistry` + `samples/vehicle_sandbox` `VehicleSandboxModule`: 차량 승하차·도어 캡슐 스윕, 보행↔운전 입력/카메라 전환, GTA식 아케이드 주행 어시스트, 차량-보행자 OBB 래그돌 트리거, 스티어링 휠 Hand IK — `content/config/vehicle_gameplay_tuning.json` 무재시작 `Hot Reload` 및 `AgentDispatcher`/`EditorApp` 범용 도메인 통합)
+  - [x] 순수 4륜 물리 제약(`plana::physics`: `JPH::VehicleConstraint` + `JPH::WheeledVehicleController` + 원통 스윕 휠 충돌, 노면 `SurfaceType` 타이어 마찰, 비주얼 4륜 동기화, `content/config/vehicle_tuning.json`) 및 엔진/컨텐츠 경계 분리(`plana::gameplay` `IGameModule` 선제 도입 + `world::TuningDomainRegistry` + `samples/vehicle_sandbox` `VehicleSandboxModule`: 차량 승하차·도어 캡슐 스윕, 보행↔운전 입력/카메라 전환, GTA식 아케이드 주행 어시스트, 차량-보행자 OBB 래그돌 트리거, 스티어링 휠 Hand IK — `content/config/vehicle_gameplay_tuning.json` 무재시작 `Hot Reload` 및 `AgentDispatcher`/`InspectorApp` 범용 도메인 통합)
   - [x] Headless 결정적 물리 회귀 테스트 및 샌드박스 씬 검증(`content/scenes/m4_vehicle_sandbox.scene.json`, `tests/golden/m4_vehicle_sandbox_320x240.png`)
 - **완료 조건 (Exit Criteria)**
   - [x] 테스트 트랙(`m4_vehicle_sandbox.scene.json`)에서 캐릭터 계단 이동·승하차·차량 가속/드리프트/프롭 충돌이 60Hz 고정 물리 스텝으로 안정 동작(`TestPhysicsJolt`, `TestVehicleCharacterSandbox`)
@@ -162,7 +162,7 @@ flowchart LR
   - **선언적 프리팹(`.prefab.json`) 스폰 & 오버라이드 (`plana::world`, `plana::agent`)**: 계층형 엔티티 묶음(건물 모듈·가로등·실내외 소품·차량/캐릭터 세트) 프리팹 에셋화, 인스턴스별 컴포넌트 오버라이드, 비파괴 핫리로드 및 MCP 에이전트 제어 확장
   - **다중 지역 광원 (Clustered / Forward+ Point & Spot Light)**: 가로등·간판/네온·실내 조명·차량 헤드라이트/브레이크등용 수백 개 동적 광원 컬링(Compute) 및 선택적 로컬 그림자 아틀라스
   - **동적 시간대(Day / Sunset / Night) · 대기 산란 & 반사**: 태양/달 궤도, 대기 산란 스카이, 시간대별 시분할 IBL 환경광 갱신, 거리/높이 볼류메트릭 안개(Height & Volumetric Fog), 야간 조명 자동 점등, 노면 러프니스(젖음) 반응 및 화면 공간 반사(SSR) 기초(선언적 `.environment.json` `Tuning` + `Hot Reload`)
-  - **In-Game Tweaker 완성(Feature Freeze) & Headless 검증**: 일반 창 실행(`--window`) 중 단축키(`F1`) 즉시 토글 인게임 오버레이 기본화(도킹 모드는 선택 옵션 유지), 뷰포트 클릭 피킹 + 3D 이동/회전/스케일 트랜스폼 기즈모(`.scene.json` / `.prefab.json` Patch-Back) 구현을 끝으로 `plana::editor` 기능 영구 동결(물체/부품 조립 버튼 및 도메인별 수제 맞춤 창 없이 순수 리플렉션 자동 슬라이더·동적 프로필 `Tuning` 슬라이더만 유지), 주간·일몰·야간 다중 광원·반사 오프스크린 Golden Image Diff 검증
+  - **런타임 인스펙터 완성(Feature Freeze) & Headless 검증**: 일반 창 실행(`--window`) 중 단축키(`F1`) 즉시 토글 인게임 오버레이 기본화(도킹 모드는 선택 옵션 유지), 뷰포트 클릭 피킹 + 3D 이동/회전/스케일 트랜스폼 기즈모(`.scene.json` / `.prefab.json` Patch-Back) 구현을 끝으로 `plana::inspector` 기능 영구 동결(물체/부품 조립 버튼 및 도메인별 수제 맞춤 창 없이 순수 리플렉션 자동 슬라이더·동적 프로필 `Tuning` 슬라이더만 유지), 주간·일몰·야간 다중 광원·반사 오프스크린 Golden Image Diff 검증
 - **완료 조건 (Exit Criteria)**
   - 주간·일몰·야간(가로등/간판 + 100+ Point/Spot Lights + SSR/Bloom/DoF) 고밀도 도시 거리 테스트 씬이 1080p 60 FPS 유지
   - `PLANA_HEADLESS_ONLY=ON` 프리팹 스폰/오버라이드 검증 및 주간·일몰·야간 Golden Image Diff 통과, Vulkan Validation Layers 에러/경고 0건
@@ -217,7 +217,7 @@ flowchart LR
   - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자/동행 NPC 군중(Crowd, M5 모듈형 파츠·스키닝 LOD 및 M6 서브컬처 셰이딩 연동) 시뮬레이션
   - **날씨 & 물리 연동 VFX/파티클·데칼 (`plana::render`)**: 비·눈·꽃잎 등 환경/이펙트 GPU/CPU 파티클, `SurfaceType` 연동 타이어 스키드마크·발자국·충돌 데칼 파이프라인
   - `plana::gameplay` 고도화(M8 `IGameModule` 기반 위에 선언적 JSON 이벤트/트리거 `Hot Reload` 및 델타 상태 세이브/로드·스키마 버전 관리 확장) 및 검증용 도시 슬라이스(`samples/mini_city`) 조립 + AI 에이전트 자동 플레이테스트 워크플로
-  - **배포 패키징 & Shipping 게이트**: VFS `.pak` 아카이브 패키징, 오프라인 `.spv` 셰이더 쿠킹, `PLANA_SHIPPING` 배포 빌드(`plana::agent`·`plana::editor`·런타임 Slang 컴파일러·Validation Layers 컴파일 타임 제외) 검증
+  - **배포 패키징 & Shipping 게이트**: VFS `.pak` 아카이브 패키징, 오프라인 `.spv` 셰이더 쿠킹, `PLANA_SHIPPING` 배포 빌드(`plana::agent`·`plana::inspector`·런타임 Slang 컴파일러·Validation Layers 컴파일 타임 제외) 검증
   - 자동화 장시간 부하 테스트(Soak Test), 크래시 직전 `InputFrame` 시퀀스 자동 리플레이 덤프 및 16.6ms(60 FPS) 프레임 예산 대시보드
 - **완료 조건 (Exit Criteria)**
   - 보행자 군중·교통·차량 주행·주/야간 다중 광원·날씨 VFX·공간 음향·런타임 UI가 통합된 오픈월드 도시 구역에서 60 FPS 유지

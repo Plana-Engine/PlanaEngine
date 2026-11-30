@@ -484,7 +484,7 @@ struct Renderer::ImplState {
     u32 ViewportHeight = 0;
     u32 RequestedViewportWidth = 0;
     u32 RequestedViewportHeight = 0;
-    bool EditorCompositionMode = false;
+    bool InspectorCompositionMode = false;
 
     // Final output & readback
     rhi::TextureHandle SceneColor{};
@@ -1125,9 +1125,9 @@ struct Renderer::ImplState {
         TargetHeight = NewHeight;
 
         const u32 DesiredViewW =
-            (EditorCompositionMode && RequestedViewportWidth > 0) ? RequestedViewportWidth : NewWidth;
+            (InspectorCompositionMode && RequestedViewportWidth > 0) ? RequestedViewportWidth : NewWidth;
         const u32 DesiredViewH =
-            (EditorCompositionMode && RequestedViewportHeight > 0) ? RequestedViewportHeight : NewHeight;
+            (InspectorCompositionMode && RequestedViewportHeight > 0) ? RequestedViewportHeight : NewHeight;
         if (!RecreateViewportTargets(DesiredViewW, DesiredViewH)) {
             return false;
         }
@@ -2234,8 +2234,8 @@ void Renderer::SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSeconds)
 
 void Renderer::SetRenderScene(RenderScene Scene) {
     Impl->Config.DemoScene = DemoSceneKind::WorldScene;
-    const u32 ViewW = Impl->EditorCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
-    const u32 ViewH = Impl->EditorCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
+    const u32 ViewW = Impl->InspectorCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
+    const u32 ViewH = Impl->InspectorCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
     if (ViewH > 0 && Scene.Camera.AspectRatio <= 0.0f) {
         Scene.Camera.AspectRatio = static_cast<f32>(ViewW) / static_cast<f32>(ViewH);
     }
@@ -2250,12 +2250,12 @@ void Renderer::SetOverlayDrawList(OverlayDrawList DrawList) {
     Impl->PendingOverlay = std::move(DrawList);
 }
 
-void Renderer::SetEditorCompositionMode(bool Enabled) noexcept {
-    Impl->EditorCompositionMode = Enabled;
+void Renderer::SetInspectorCompositionMode(bool Enabled) noexcept {
+    Impl->InspectorCompositionMode = Enabled;
 }
 
-bool Renderer::IsEditorCompositionMode() const noexcept {
-    return Impl ? Impl->EditorCompositionMode : false;
+bool Renderer::IsInspectorCompositionMode() const noexcept {
+    return Impl ? Impl->InspectorCompositionMode : false;
 }
 
 void Renderer::SetViewportSize(u32 Width, u32 Height) noexcept {
@@ -2270,7 +2270,7 @@ u32 Renderer::GetViewportWidth() const noexcept {
     if (!Impl) {
         return 0u;
     }
-    if (Impl->EditorCompositionMode) {
+    if (Impl->InspectorCompositionMode) {
         return Impl->RequestedViewportWidth > 0 ? Impl->RequestedViewportWidth : Impl->ViewportWidth;
     }
     return Impl->TargetWidth;
@@ -2280,7 +2280,7 @@ u32 Renderer::GetViewportHeight() const noexcept {
     if (!Impl) {
         return 0u;
     }
-    if (Impl->EditorCompositionMode) {
+    if (Impl->InspectorCompositionMode) {
         return Impl->RequestedViewportHeight > 0 ? Impl->RequestedViewportHeight : Impl->ViewportHeight;
     }
     return Impl->TargetHeight;
@@ -2290,7 +2290,7 @@ u32 Renderer::GetViewportBindlessTextureIndex() const noexcept {
     if (!Impl) {
         return rhi::Device::InvalidBindlessIndex;
     }
-    return Impl->EditorCompositionMode ? Impl->ViewportColorBindless : Impl->SceneColorBindless;
+    return Impl->InspectorCompositionMode ? Impl->ViewportColorBindless : Impl->SceneColorBindless;
 }
 
 void Renderer::SetSelectedEntityId(u64 EntityId) noexcept {
@@ -2313,7 +2313,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     const DemoSceneKind Mode = Impl->Config.DemoScene;
     const bool UsePbr = (Mode != DemoSceneKind::Triangle) && Impl->ActiveScene.UsePbrPipeline;
 
-    // 1. Handle swapchain or editor docked viewport resizing BEFORE BeginFrame.
+    // 1. Handle swapchain or inspector docked viewport resizing BEFORE BeginFrame.
     if (Impl->RhiDevice.HasSwapchain()) {
         const u32 SwapW = Impl->RhiDevice.GetSwapchainWidth();
         const u32 SwapH = Impl->RhiDevice.GetSwapchainHeight();
@@ -2322,7 +2322,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         }
     }
 
-    if (Impl->EditorCompositionMode) {
+    if (Impl->InspectorCompositionMode) {
         const u32 DesiredW = (Impl->RequestedViewportWidth > 0) ? Impl->RequestedViewportWidth : Impl->TargetWidth;
         const u32 DesiredH = (Impl->RequestedViewportHeight > 0) ? Impl->RequestedViewportHeight : Impl->TargetHeight;
         if (DesiredW != Impl->ViewportWidth || DesiredH != Impl->ViewportHeight) {
@@ -2395,8 +2395,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         const core::WorldPos64 PrevCamOrigin =
             Impl->HasPrevCamera ? Impl->PrevCameraOrigin : Impl->ActiveScene.Camera.WorldOrigin;
         CameraData PrepCam = Impl->ActiveScene.Camera;
-        const u32 PrepW = Impl->EditorCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
-        const u32 PrepH = Impl->EditorCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
+        const u32 PrepW = Impl->InspectorCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
+        const u32 PrepH = Impl->InspectorCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
         if (PrepH > 0) {
             PrepCam.AspectRatio = static_cast<f32>(PrepW) / static_cast<f32>(PrepH);
         }
@@ -2741,8 +2741,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     }
 
     const u32 RingSlot = Impl->RhiDevice.GetCurrentFrameSlot() % ImplState::FrameRingSlots;
-    const u32 ViewW = Impl->EditorCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
-    const u32 ViewH = Impl->EditorCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
+    const u32 ViewW = Impl->InspectorCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
+    const u32 ViewH = Impl->InspectorCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
 
     CameraData Cam = Impl->ActiveScene.Camera;
     if (ViewH > 0) {
@@ -2908,10 +2908,10 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     const RgBufferHandle RgReadback =
         Impl->Graph.ImportBuffer("ReadbackStaging", Impl->ReadbackBuffer, rhi::ResourceState::Undefined);
 
-    const RgTextureHandle RgViewportColor = Impl->EditorCompositionMode
+    const RgTextureHandle RgViewportColor = Impl->InspectorCompositionMode
         ? Impl->Graph.ImportTexture("ViewportColor", Impl->ViewportColor, Impl->ViewportColorState)
         : RgSceneColor;
-    const RgTextureHandle RgViewportDepth = Impl->EditorCompositionMode
+    const RgTextureHandle RgViewportDepth = Impl->InspectorCompositionMode
         ? Impl->Graph.ImportTexture("ViewportDepth", Impl->ViewportDepth, Impl->ViewportDepthState)
         : RgSceneDepth;
     const bool HasSelectionOutline = !SelectedDraws.empty();
@@ -2947,7 +2947,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     Builder.ReadTexture(RgChecker, rhi::ResourceState::ShaderRead);
                     Builder.ReadBuffer(RgPalette, rhi::ResourceState::ShaderRead);
                 }
-                if (!HasSelectionOutline && !HasDebugLines && !HasOverlay && !Impl->EditorCompositionMode &&
+                if (!HasSelectionOutline && !HasDebugLines && !HasOverlay && !Impl->InspectorCompositionMode &&
                     !DoCapture && !Impl->RhiDevice.HasSwapchain()) {
                     Builder.MarkSideEffect();
                 }
@@ -3435,7 +3435,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         RgLdrTemp = RunFxaa ? Impl->Graph.ImportTexture("LdrToneMappedTemp", Impl->LdrPostTemp, Impl->LdrTempState)
                             : RgViewportColor;
         const bool FinalPassNeedsSideEffect = !RunFxaa && !HasSelectionOutline && !HasDebugLines && !HasOverlay &&
-            !Impl->EditorCompositionMode && !DoCapture && !Impl->RhiDevice.HasSwapchain();
+            !Impl->InspectorCompositionMode && !DoCapture && !Impl->RhiDevice.HasSwapchain();
 
         Impl->Graph.AddPass(
             "ToneMapPass",
@@ -3470,7 +3470,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 [&](RenderGraph::PassBuilder& Builder) {
                     Builder.ReadTexture(RgLdrTemp, rhi::ResourceState::ShaderRead);
                     Builder.WriteColor(RgViewportColor, false);
-                    if (!HasSelectionOutline && !HasDebugLines && !HasOverlay && !Impl->EditorCompositionMode &&
+                    if (!HasSelectionOutline && !HasDebugLines && !HasOverlay && !Impl->InspectorCompositionMode &&
                         !DoCapture && !Impl->RhiDevice.HasSwapchain()) {
                         Builder.MarkSideEffect();
                     }
@@ -3562,7 +3562,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.ReadTexture(RgSelectionMask, rhi::ResourceState::ShaderRead);
                 Builder.WriteColor(RgViewportColor, false);
-                if (!HasDebugLines && !HasOverlay && !Impl->EditorCompositionMode && !DoCapture &&
+                if (!HasDebugLines && !HasOverlay && !Impl->InspectorCompositionMode && !DoCapture &&
                     !Impl->RhiDevice.HasSwapchain()) {
                     Builder.MarkSideEffect();
                 }
@@ -3597,7 +3597,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 Builder.WriteColor(RgViewportColor, false);
                 Builder.WriteDepth(RgViewportDepth, false);
                 Builder.ReadBuffer(RgDebugVb, rhi::ResourceState::VertexAndIndexBuffer);
-                if (!HasOverlay && !Impl->EditorCompositionMode && !DoCapture && !Impl->RhiDevice.HasSwapchain()) {
+                if (!HasOverlay && !Impl->InspectorCompositionMode && !DoCapture && !Impl->RhiDevice.HasSwapchain()) {
                     Builder.MarkSideEffect();
                 }
             },
@@ -3628,10 +3628,10 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     }
 
     // 2D Overlay / Dear ImGui Composition Pass
-    if (Impl->EditorCompositionMode || HasOverlay) {
+    if (Impl->InspectorCompositionMode || HasOverlay) {
         const u32 OutW = Impl->TargetWidth;
         const u32 OutH = Impl->TargetHeight;
-        const bool ClearBg = Impl->EditorCompositionMode;
+        const bool ClearBg = Impl->InspectorCompositionMode;
         const u64 UploadedOverlayIndexCount = Impl->PendingOverlay.Indices.size();
         Impl->ActiveOverlayDisplayW = Impl->PendingOverlay.DisplayWidth;
         Impl->ActiveOverlayDisplayH = Impl->PendingOverlay.DisplayHeight;
@@ -3650,7 +3650,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Impl->Graph.AddPass(
             "Overlay2DPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                if (Impl->EditorCompositionMode) {
+                if (Impl->InspectorCompositionMode) {
                     Builder.ReadTexture(RgViewportColor, rhi::ResourceState::ShaderRead);
                 }
                 if (HasOverlay) {
@@ -3762,7 +3762,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
 
     Impl->SceneColorState = Impl->Graph.GetFinalTextureState(RgSceneColor);
     Impl->SceneDepthState = Impl->Graph.GetFinalTextureState(RgSceneDepth);
-    if (Impl->EditorCompositionMode) {
+    if (Impl->InspectorCompositionMode) {
         Impl->ViewportColorState = Impl->Graph.GetFinalTextureState(RgViewportColor);
         Impl->ViewportDepthState = Impl->Graph.GetFinalTextureState(RgViewportDepth);
     }
@@ -3854,7 +3854,7 @@ nlohmann::json Renderer::Inspect() const {
         {"target_height", Impl->TargetHeight},
         {"viewport_width", GetViewportWidth()},
         {"viewport_height", GetViewportHeight()},
-        {"editor_composition_mode", Impl->EditorCompositionMode},
+        {"inspector_composition_mode", Impl->InspectorCompositionMode},
         {"use_pbr_pipeline", Impl->ActiveScene.UsePbrPipeline},
         {"rendered_frames", Impl->RenderedFrames},
         {"demo_scene",

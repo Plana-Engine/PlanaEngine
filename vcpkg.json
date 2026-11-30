@@ -41,7 +41,7 @@
       ]
     },
     "window": {
-      "description": "Windowed platform, input, and developer editor UI via SDL3 and Dear ImGui",
+      "description": "Windowed platform, input, and developer inspector UI via SDL3 and Dear ImGui",
       "dependencies": [
         {
           "name": "imgui",

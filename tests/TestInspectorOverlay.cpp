@@ -3,7 +3,7 @@
 
 #if !defined(PLANA_HEADLESS_ONLY)
 
-#include "plana/editor/EditorApp.h"
+#include "plana/inspector/InspectorApp.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -22,9 +22,9 @@ std::filesystem::path GetContentDir() {
 
 }  // namespace
 
-TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport cleanly", "[editor][m3]") {
+TEST_CASE("plana::inspector Dear ImGui docked workspace composites 3D PBR viewport cleanly", "[inspector][m3]") {
     plana::runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-editor-test";
+    Cfg.InstanceName = "plana-inspector-test";
     Cfg.Mode = plana::runtime::RuntimeMode::Headless;
     Cfg.Graphics = plana::runtime::GraphicsMode::Enabled;
     Cfg.EnableGpuValidation = true;
@@ -36,13 +36,13 @@ TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport 
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Cfg)) {
-        SUCCEED("No Vulkan 1.3 GPU/ICD available; skipping editor composition test");
+        SUCCEED("No Vulkan 1.3 GPU/ICD available; skipping inspector composition test");
         return;
     }
 
-    plana::editor::EditorSession Session;
+    plana::inspector::InspectorSession Session;
     REQUIRE(Session.Initialize(Engine));
-    REQUIRE(Engine.GetRenderer()->IsEditorCompositionMode());
+    REQUIRE(Engine.GetRenderer()->IsInspectorCompositionMode());
 
     // Step 3 frames so Docking layout settles, font texture uploads, and 3D PBR viewport renders
     REQUIRE(Engine.StepFrames(3) == 3);
@@ -61,10 +61,10 @@ TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport 
     REQUIRE(MeshEntity.IsValid());
     Session.SelectEntity(MeshEntity);
 
-    plana::render::ImageRgba8 EditorCapture{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(EditorCapture, true));
-    REQUIRE(EditorCapture.Width == 960);
-    REQUIRE(EditorCapture.Height == 540);
+    plana::render::ImageRgba8 InspectorCapture{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(InspectorCapture, true));
+    REQUIRE(InspectorCapture.Width == 960);
+    REQUIRE(InspectorCapture.Height == 540);
     REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 
     const auto GraphJson = Engine.GetRenderer()->GetLastRenderGraph().Inspect();
@@ -123,13 +123,13 @@ TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport 
 
     // Verify Ctrl+S shortcut saves the active scene JSON atomically into VFS content root
     {
-        const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_editor_ctrl_s_test";
+        const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_inspector_ctrl_s_test";
         std::error_code FsErr;
         std::filesystem::remove_all(TempDir, FsErr);
         std::filesystem::create_directories(TempDir / "scenes", FsErr);
 
         plana::runtime::RuntimeConfig SaveCfg{};
-        SaveCfg.InstanceName = "plana-editor-save-test";
+        SaveCfg.InstanceName = "plana-inspector-save-test";
         SaveCfg.Mode = plana::runtime::RuntimeMode::Headless;
         SaveCfg.Graphics = plana::runtime::GraphicsMode::Enabled;
         SaveCfg.EnableGpuValidation = true;
@@ -141,7 +141,7 @@ TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport 
         plana::runtime::Runtime SaveEngine;
         REQUIRE(SaveEngine.Initialize(SaveCfg));
 
-        plana::editor::EditorSession SaveSession;
+        plana::inspector::InspectorSession SaveSession;
         REQUIRE(SaveSession.Initialize(SaveEngine));
         SaveSession.SetScenePath("scenes/saved_via_ctrl_s.scene.json");
         REQUIRE(SaveEngine.StepFrames(1) == 1);
@@ -162,8 +162,8 @@ TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport 
 
 #else
 
-TEST_CASE("plana::editor excluded cleanly under PLANA_HEADLESS_ONLY=ON", "[editor][m3]") {
-    SUCCEED("PLANA_HEADLESS_ONLY=ON excludes Dear ImGui and plana::editor as required");
+TEST_CASE("plana::inspector excluded cleanly under PLANA_HEADLESS_ONLY=ON", "[inspector][m3]") {
+    SUCCEED("PLANA_HEADLESS_ONLY=ON excludes Dear ImGui and plana::inspector as required");
 }
 
 #endif

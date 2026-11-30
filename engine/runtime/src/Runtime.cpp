@@ -120,7 +120,7 @@ void Runtime::RegisterCoreTuningDomains() {
         EngineEntry.Name = "engine";
         EngineEntry.DisplayName = "Engine & PostFX";
         EngineEntry.ConfigPath = "config/engine_tuning.json";
-        EngineEntry.DefaultOpenInEditor = true;
+        EngineEntry.DefaultOpenInInspector = true;
         EngineEntry.InspectFn = [this]() {
             return Tuning.Inspect();
         };
@@ -143,9 +143,9 @@ void Runtime::RegisterCoreTuningDomains() {
         };
         EngineEntry.ProfileTypeDescriptor = &world::EngineTuningParams::DescribeType();
         EngineEntry.EditProfileFn =
-            [this](std::string_view /*ProfileName*/, const std::function<bool(void*)>& EditorCb) {
+            [this](std::string_view /*ProfileName*/, const std::function<bool(void*)>& InspectorCb) {
                 world::EngineTuningParams& Params = Tuning.GetEngineParamsMutable();
-                if (EditorCb(&Params)) {
+                if (InspectorCb(&Params)) {
                     Tuning.BumpRevision();
                     return true;
                 }

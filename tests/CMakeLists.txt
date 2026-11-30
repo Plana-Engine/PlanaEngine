@@ -7,7 +7,7 @@ add_executable(plana_tests
     TestCoreFoundation.cpp
     TestCoreMemory.cpp
     TestCoreReflection.cpp
-    TestEditorOverlay.cpp
+    TestInspectorOverlay.cpp
     TestHumanoidAndVrmCooker.cpp
     TestHumanoidRenderM5.cpp
     TestInputActionAndAnim.cpp
@@ -47,7 +47,7 @@ target_link_libraries(plana_tests
         plana::cli_lib
         plana::samples::vehicle_sandbox
         $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
-        $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::editor>
+        $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::inspector>
 )
 
 if(TARGET plana_cook_default_assets)

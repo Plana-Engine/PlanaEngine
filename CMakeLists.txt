@@ -233,7 +233,7 @@ add_subdirectory(engine/agent)
 # Tools & Samples
 # ------------------------------------------------------------------------------
 if(NOT PLANA_HEADLESS_ONLY)
-    add_subdirectory(tools/editor)
+    add_subdirectory(tools/inspector)
 endif()
 add_subdirectory(tools/cli)
 if(PLANA_BUILD_COOKER)

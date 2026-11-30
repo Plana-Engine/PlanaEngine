@@ -1,4 +1,4 @@
-#include "plana/editor/EditorApp.h"
+#include "plana/inspector/InspectorApp.h"
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
@@ -27,7 +27,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/world/Components.h"
 
-namespace plana::editor {
+namespace plana::inspector {
 
 namespace {
 
@@ -234,7 +234,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
     return AnyEdited;
 }
 
-void ApplyEditorTheme(ImGuiStyle& Style) {
+void ApplyInspectorTheme(ImGuiStyle& Style) {
     ImGui::StyleColorsDark(&Style);
     Style.WindowRounding = 5.0f;
     Style.FrameRounding = 3.0f;
@@ -258,9 +258,9 @@ void ApplyEditorTheme(ImGuiStyle& Style) {
 
 }  // namespace
 
-struct EditorSession::ImplState {
+struct InspectorSession::ImplState {
     runtime::Runtime* RuntimePtr = nullptr;
-    EditorConfig Config{};
+    InspectorConfig Config{};
     ImGuiContext* Context = nullptr;
     bool Sdl3BackendInitialized = false;
     bool Initialized = false;
@@ -709,7 +709,7 @@ struct EditorSession::ImplState {
                 }
                 const char* HeaderLabel = Entry.DisplayName.empty() ? Entry.Name.c_str() : Entry.DisplayName.c_str();
                 const ImGuiTreeNodeFlags Flags =
-                    Entry.DefaultOpenInEditor ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
+                    Entry.DefaultOpenInInspector ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
                 if (!ImGui::CollapsingHeader(HeaderLabel, Flags)) {
                     continue;
                 }
@@ -823,7 +823,7 @@ struct EditorSession::ImplState {
     }
 
     void OnRenderSyncStage(const runtime::FrameContext& FrameCtx) {
-        PLANA_PROFILE_SCOPE("EditorSession::OnRenderSyncStage");
+        PLANA_PROFILE_SCOPE("InspectorSession::OnRenderSyncStage");
         if (!Initialized || RuntimePtr == nullptr || RuntimePtr->GetRenderer() == nullptr) {
             return;
         }
@@ -867,10 +867,10 @@ struct EditorSession::ImplState {
             ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
-            (void)ImGui::Begin("PlanaEditorDockHost", nullptr, HostFlags);
+            (void)ImGui::Begin("PlanaInspectorDockHost", nullptr, HostFlags);
             ImGui::PopStyleVar(3);
 
-            const ImGuiID DockspaceId = ImGui::GetID("PlanaEditorMainDockSpace");
+            const ImGuiID DockspaceId = ImGui::GetID("PlanaInspectorMainDockSpace");
             if (!DockLayoutBuilt && MainVp->WorkSize.x > 64.0f && MainVp->WorkSize.y > 64.0f) {
                 SetupInitialDockLayout(DockspaceId, MainVp->WorkSize);
                 DockLayoutBuilt = true;
@@ -937,23 +937,23 @@ struct EditorSession::ImplState {
     }
 };
 
-EditorSession::EditorSession()
+InspectorSession::InspectorSession()
     : Impl(std::make_unique<ImplState>()) {}
 
-EditorSession::~EditorSession() {
+InspectorSession::~InspectorSession() {
     try {
         Shutdown();
     } catch (...) {
-        std::fputs("[ERROR][Editor] Exception during destructor Shutdown\n", stderr);
+        std::fputs("[ERROR][Inspector] Exception during destructor Shutdown\n", stderr);
     }
 }
 
-bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConfig& Config) {
+bool InspectorSession::Initialize(runtime::Runtime& TargetRuntime, const InspectorConfig& Config) {
     if (Impl->Initialized) {
         return true;
     }
     if (!TargetRuntime.IsInitialized() || TargetRuntime.GetRenderer() == nullptr) {
-        PLANA_LOG_ERROR("Editor", "EditorSession requires an initialized Runtime with GPU Renderer");
+        PLANA_LOG_ERROR("Inspector", "InspectorSession requires an initialized Runtime with GPU Renderer");
         return false;
     }
 
@@ -982,7 +982,7 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
     Io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
     Io.BackendRendererName = "plana_overlay2d_bindless";
 
-    ApplyEditorTheme(ImGui::GetStyle());
+    ApplyInspectorTheme(ImGui::GetStyle());
 
     rhi::Device& Dev = TargetRuntime.GetRenderer()->GetDevice();
     Impl->UiLinearSampler = Dev.CreateSampler(
@@ -1018,7 +1018,7 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
         );
     }
 
-    TargetRuntime.GetRenderer()->SetEditorCompositionMode(true);
+    TargetRuntime.GetRenderer()->SetInspectorCompositionMode(true);
     Impl->InputCallbackId = TargetRuntime.RegisterStageCallback(
         runtime::FrameStage::Input,
         [this](const runtime::FrameContext&, core::JobSystem&, core::LinearAllocator&) {
@@ -1033,11 +1033,15 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
     );
 
     Impl->Initialized = true;
-    PLANA_LOG_INFO("Editor", "Initialized Dear ImGui EditorSession (sdl3_window={})", Impl->Sdl3BackendInitialized);
+    PLANA_LOG_INFO(
+        "Inspector",
+        "Initialized Dear ImGui InspectorSession (sdl3_window={})",
+        Impl->Sdl3BackendInitialized
+    );
     return true;
 }
 
-void EditorSession::Shutdown() {
+void InspectorSession::Shutdown() {
     if (!Impl || !Impl->Initialized) {
         return;
     }
@@ -1053,7 +1057,7 @@ void EditorSession::Shutdown() {
         Impl->RuntimePtr->SetSimulationPaused(false);
         if (Impl->RuntimePtr->GetRenderer() != nullptr && Impl->RuntimePtr->GetRenderer()->IsInitialized()) {
             Impl->RuntimePtr->GetRenderer()->SetSelectedEntityId(0ULL);
-            Impl->RuntimePtr->GetRenderer()->SetEditorCompositionMode(false);
+            Impl->RuntimePtr->GetRenderer()->SetInspectorCompositionMode(false);
             for (auto& [Id, Entry] : Impl->ManagedTextures) {
                 Impl->DestroyManagedTexture(Entry);
             }
@@ -1083,27 +1087,27 @@ void EditorSession::Shutdown() {
     Impl->Initialized = false;
 }
 
-bool EditorSession::IsInitialized() const noexcept {
+bool InspectorSession::IsInitialized() const noexcept {
     return Impl && Impl->Initialized;
 }
 
-void EditorSession::SelectEntity(world::EntityId Entity) noexcept {
+void InspectorSession::SelectEntity(world::EntityId Entity) noexcept {
     if (Impl) {
         Impl->SelectedEntity = Entity;
     }
 }
 
-world::EntityId EditorSession::GetSelectedEntity() const noexcept {
+world::EntityId InspectorSession::GetSelectedEntity() const noexcept {
     return Impl ? Impl->SelectedEntity : world::EntityId{};
 }
 
-void EditorSession::SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept {
+void InspectorSession::SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept {
     if (Impl) {
         Impl->SetScenePathText(LogicalOrPhysicalPath);
     }
 }
 
-void EditorSession::InjectSaveShortcutInput() noexcept {
+void InspectorSession::InjectSaveShortcutInput() noexcept {
     if (!Impl || !Impl->Initialized || Impl->Context == nullptr) {
         return;
     }
@@ -1118,21 +1122,21 @@ void EditorSession::InjectSaveShortcutInput() noexcept {
     }
 }
 
-u64 EditorSession::GetBuiltFrames() const noexcept {
+u64 InspectorSession::GetBuiltFrames() const noexcept {
     return Impl ? Impl->BuiltFrames : 0ULL;
 }
 
-u64 EditorSession::GetSavedOperationsCount() const noexcept {
+u64 InspectorSession::GetSavedOperationsCount() const noexcept {
     return Impl ? Impl->SavedOperationsCount : 0ULL;
 }
 
-int RunStandaloneEditor(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
+int RunStandaloneInspector(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-editor";
+    Config.InstanceName = "plana-inspector";
     Config.Mode = runtime::RuntimeMode::Window;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
-    Config.Window.Title = "PlanaEngine Editor";
+    Config.Window.Title = "PlanaEngine Inspector";
     Config.Window.Width = 1600;
     Config.Window.Height = 900;
     Config.Window.Maximized = true;
@@ -1142,7 +1146,7 @@ int RunStandaloneEditor(std::span<const std::string_view> Args, gameplay::IGameM
     for (usize Idx = 0; Idx < Args.size(); ++Idx) {
         const std::string_view Arg = Args[Idx];
         if ((Arg == "-h" || Arg == "--help")) {
-            std::cout << "Usage: plana_editor [--scene <PATH>] [--content-root <DIR>] [--frames <N>] "
+            std::cout << "Usage: plana_inspector [--scene <PATH>] [--content-root <DIR>] [--frames <N>] "
                          "[--agent-port <PORT>] [--headless]\n";
             return 0;
         }
@@ -1179,7 +1183,7 @@ int RunStandaloneEditor(std::span<const std::string_view> Args, gameplay::IGameM
 
     runtime::Runtime EngineRuntime;
     if (!EngineRuntime.Initialize(Config)) {
-        PLANA_LOG_ERROR("Editor", "Failed to initialize Runtime for plana_editor");
+        PLANA_LOG_ERROR("Inspector", "Failed to initialize Runtime for plana_inspector");
         return 1;
     }
     if (Config.InitialScenePath.empty()) {
@@ -1192,7 +1196,7 @@ int RunStandaloneEditor(std::span<const std::string_view> Args, gameplay::IGameM
         (void)IpcServer->Start(agent::AgentIpcServerConfig{.Port = Config.AgentIpcPort});
     }
 
-    EditorSession Session;
+    InspectorSession Session;
     if (!Session.Initialize(EngineRuntime)) {
         if (IpcServer) {
             IpcServer->Stop();
@@ -1211,4 +1215,4 @@ int RunStandaloneEditor(std::span<const std::string_view> Args, gameplay::IGameM
     return 0;
 }
 
-}  // namespace plana::editor
+}  // namespace plana::inspector

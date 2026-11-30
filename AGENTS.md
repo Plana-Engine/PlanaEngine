@@ -10,7 +10,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROA
 
 ### Windows (PowerShell — Auto-loads VS x64 Dev Shell)
 ```powershell
-# Full build with SDL3 window + Dear ImGui editor + offline cooker + headless + tests
+# Full build with SDL3 window + Dear ImGui Inspector + offline cooker + headless + tests
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug
 
 # Fast incremental build only (skip full CTest suite during inner-loop edits)
@@ -34,7 +34,7 @@ cmake --workflow --preset windows-debug
 cmake --workflow --preset windows-release
 ```
 
-### Run Asset Cooker, Headless PBR, Editor, MCP & Visual Golden Diff Directly
+### Run Asset Cooker, Headless PBR, Inspector, MCP & Visual Golden Diff Directly
 ```powershell
 # Cook glTF 2.0 / VRM (.gltf/.glb/.vrm) into Content-Addressed .passet + .avatar.json + asset_manifest.json
 .\build\windows-debug\bin\plana_cooker.exe --input content/models/pbr_test_kit/pbr_test_kit.gltf --output content/cooked --prefix pbr_test_kit --json
@@ -42,14 +42,14 @@ cmake --workflow --preset windows-release
 .\build\windows-debug\bin\plana_cooker.exe --input content/models/mpfb2_human/mpfb2_human.glb --output content/cooked --prefix mpfb2_human --json
 .\build\windows-debug\bin\plana_cooker.exe --input content/models/vroid_sample_a/vroid_sample_a.vrm --output content/cooked --prefix vroid_sample_a --json
 
-# Headless CLI, PBR / Vehicle / Humanoid Showcase Golden Diff, MCP stdio, and Docked Dear ImGui Editor
+# Headless CLI, PBR / Vehicle / Humanoid Showcase Golden Diff, MCP stdio, and Docked Dear ImGui Inspector
 .\build\windows-debug\bin\plana.exe --headless --frames 10 --inspect
 .\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene scenes/m3_pbr_showcase.scene.json --frames 4 --width 320 --height 240 --golden tests/golden/m3_gltf_pbr_csm_320x240.png
 .\build\windows-debug\bin\plana_vehicle_sandbox.exe --headless --render --content-root content --frames 4 --width 320 --height 240 --golden tests/golden/m4_vehicle_sandbox_320x240.png
 .\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene scenes/m5_humanoid_showcase.scene.json --frames 4 --width 320 --height 240 --golden tests/golden/m5_humanoid_showcase_320x240.png
 .\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
-.\build\windows-debug\bin\plana.exe --editor --scene scenes/m5_humanoid_showcase.scene.json --agent-port 19777
-.\build\windows-debug\bin\plana_editor.exe --scene scenes/m5_humanoid_showcase.scene.json
+.\build\windows-debug\bin\plana.exe --inspector --scene scenes/m5_humanoid_showcase.scene.json --agent-port 19777
+.\build\windows-debug\bin\plana_inspector.exe --scene scenes/m5_humanoid_showcase.scene.json
 ```
 
 ### Formatting (clang-format 22.1.3, enforced in CI and by CTest `plana_coding_style_check`)
@@ -64,7 +64,7 @@ git config core.hooksPath .githooks   # optional: pre-commit check of staged C++
 ```powershell
 # ECS/schema/content static guardrails, subsystem suites, or list all available tags
 .\build\windows-debug\bin\plana_tests.exe "[guardrails]"
-.\build\windows-debug\bin\plana_tests.exe "[world]" # also: "[agent]", "[asset][cooker]", "[rhi][m3]", "[editor][m3]"
+.\build\windows-debug\bin\plana_tests.exe "[world]" # also: "[agent]", "[asset][cooker]", "[rhi][m3]", "[inspector][m3]"
 .\build\windows-debug\bin\plana_tests.exe "[physics][m4]" # also: "[physics][ragdoll][m5]", "[anim][retarget][m5]"
 .\build\windows-debug\bin\plana_tests.exe "[determinism][m5]" # also: "[render][pbr][golden]", "[render][humanoid][m5]"
 .\build\windows-debug\bin\plana_tests.exe --list-tags
@@ -87,11 +87,11 @@ Allowed engine module dependencies are statically enforced at CMake configure ti
 | `plana::physics` | `engine/physics` | `core`, `asset`, `world` | Jolt `JPH_DOUBLE_PRECISION` (`<Jolt/...>` isolated in `.cpp`, pure physics primitives only) |
 | `plana::anim` | `engine/anim` | `core`, `asset`, `world` | CPU-only Humanoid anim/IK (`CustomState` / generic Hand IK, **zero** `rhi`/`render`/`physics` dep) |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics` | Genre-agnostic `IGameModule` lifecycle boundary (`games/*`, `samples/*`) |
-| `plana::runtime` | `engine/runtime` | `core`..`gameplay` *(subsystems)* | Composition root, generic `CameraRigSystem` & 8-stage loop (**zero** `agent`/`editor` dep) |
+| `plana::runtime` | `engine/runtime` | `core`..`gameplay` *(subsystems)* | Composition root, generic `CameraRigSystem` & 8-stage loop (**zero** `agent`/`inspector` dep) |
 | `plana::agent` | `engine/agent` | `runtime` | JSON-RPC 2.0 `AgentDispatcher` (`TuningDomainRegistry`), TCP IPC, `McpServerBridge` |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF 2.0 / VRM -> `.passet` + `.avatar.json` cooker |
-| `plana::editor` | `tools/editor` | `runtime`, `render`, `agent` | Dear ImGui In-Game Tweaker via `OverlayDrawList` & `TuningDomainRegistry` (`!PLANA_HEADLESS_ONLY`) |
-| `plana::cli_lib` | `tools/cli` | `runtime`, `agent`, `[editor]` | `plana` CLI / headless runner / MCP host (accepts optional `IGameModule*`) |
+| `plana::inspector` | `tools/inspector` | `runtime`, `render`, `agent` | Dear ImGui runtime debug Inspector via `OverlayDrawList` & `TuningDomainRegistry` (`!PLANA_HEADLESS_ONLY`) |
+| `plana::cli_lib` | `tools/cli` | `runtime`, `agent`, `[inspector]` | `plana` CLI / headless runner / MCP host (accepts optional `IGameModule*`) |
 | `plana::samples::vehicle_sandbox` | `samples/vehicle_sandbox` | `runtime`, `gameplay`, `cli_lib` | Content-layer vehicle gameplay (`VehicleSandboxModule`: enter/exit, arcade assists, steering Hand IK) |
 
 *Scheduled M8–M11 targets (`plana::audio`, `plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](cmake/VerifyModuleDag.cmake).*
@@ -118,12 +118,12 @@ Allowed engine module dependencies are statically enforced at CMake configure ti
    - Never hardcode gameplay/physics tuning or balance constants (vehicle handling, character speeds, mission timers) in `.cpp` files; expose them via declarative `Tuning` JSON configs supporting zero-restart `Hot Reload`.
    - Keep `engine/*` (`plana::gameplay`, etc.) genre-agnostic and statically linked (`STATIC`); place title-specific game rules in separate `games/` or `samples/` targets implementing `IGameModule` (`games/* -> engine/*`), relying on JSON/Slang `Hot Reload` for data/shaders and snapshot restore for fast C++ restarts.
 6. **Instance-Owned Subsystems (No Singletons for Simulation/Runtime)**:
-   - Keep `Runtime`, `World`, `AssetManager`, `Physics`, `Net`, `EditorSession`, and `Agent` instance-owned (no global singletons) and inject instance ports/IDs via `RuntimeConfig` so single-PC multi-instance multiplayer debugging and deterministic tests work cleanly. Process-global infrastructure (`Logger`, `Assert`, `volk`, ref-counted `SDL_Init`) is an explicit exception.
+   - Keep `Runtime`, `World`, `AssetManager`, `Physics`, `Net`, `InspectorSession`, and `Agent` instance-owned (no global singletons) and inject instance ports/IDs via `RuntimeConfig` so single-PC multi-instance multiplayer debugging and deterministic tests work cleanly. Process-global infrastructure (`Logger`, `Assert`, `volk`, ref-counted `SDL_Init`) is an explicit exception.
 7. **Closed-Loop Verification**: Every new feature or bugfix must include automated Catch2 tests in `tests/` and compile cleanly with warnings-as-errors (`/W4 /WX` on MSVC, `-Wall -Wextra -Wpedantic -Werror` on Clang/GCC), `clang-format`, and `clang-tidy`.
-8. **Editor Scope Cap (In-Game Tweaker Only — 100% Generic Inspector, No Authoring UI)**: Keep `plana::editor` strictly capped as a lightweight runtime tweaker/inspector (`F1` in-game overlay + pure `TypeDescriptor` reflection sliders + dynamic-profile `Tuning` sliders + M7 3D TRS gizmo Patch-Back). Never add bespoke domain-specific inspector panels, entity/component assembly buttons, terrain sculpting brushes, road/spline editors, node-graph editors, timeline sequencers, or asset browsers in C++; handle entity/prefab creation via AI/MCP scripts and spatial/curve authoring via Blender glTF custom properties (`extras`) + `tools/cooker`.
+8. **Inspector Scope Cap (Runtime Debug Tool Only — 100% Generic Reflection, No Authoring UI)**: The **Inspector** (`plana::inspector`) is a runtime debug window (Dear ImGui) for viewing live state and tweaking values with Patch-Back to `.scene.json` + Hot Reload; it is **not** an authoring editor. Keep it strictly capped (`F1` in-game overlay + pure `TypeDescriptor` reflection sliders + dynamic-profile `Tuning` sliders + M7 3D TRS gizmo Patch-Back). Never add bespoke domain-specific inspector panels, entity/component assembly buttons, terrain sculpting brushes, road/spline editors, node-graph editors, timeline sequencers, or asset browsers in C++; handle entity/prefab creation via AI/MCP scripts and spatial/curve authoring via Blender glTF custom properties (`extras`) + `tools/cooker`.
 9. **ECS State Placement & FieldFlags**:
    - **3-Tier Placement**: Per-entity persistent/replicated data -> **ECS Component** (pure value struct); shared balance constants -> **`TuningStore` JSON**; runtime SDK handles/caches (`JPH::BodyID`, `VkBuffer`, poses) -> **Private subsystem tables** keyed by `EntityId` + `WorldLifecycleSubscription`.
-   - **Links, Flags & Iteration**: Persist cross-entity links via `core::Uuid` (never `EntityId`); tag persistent fields `FieldFlags::Default`, command inputs `Inspectable | LiveTunable` (`LiveTunable` = runtime-editable by editor/agent), and derived telemetry `Inspectable`; use `QueueDestroyEntity` (never structural mutation) inside `EachDeterministic`.
+   - **Links, Flags & Iteration**: Persist cross-entity links via `core::Uuid` (never `EntityId`); tag persistent fields `FieldFlags::Default`, command inputs `Inspectable | LiveTunable` (`LiveTunable` = runtime-editable by Inspector/agent), and derived telemetry `Inspectable`; use `QueueDestroyEntity` (never structural mutation) inside `EachDeterministic`.
 10. **Single Source of Truth**: Keep [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md) directly up to date when architectural boundaries or milestone plans evolve.
 11. **Formatting Is Mechanical**: Run `scripts/format.sh` (or `scripts/format.ps1`) before committing C++ changes; never hand-format code. The style (`.clang-format`, clang-format 22.1.3, checked in CI) is tuned for line-local diffs: 120 columns; calls/declarations stay on one line while they fit, otherwise every parameter/argument goes on its own line with the closing paren on its own line; constructor initializers are always one per line (leading comma); no column alignment of any kind (indents are always multiples of 4); no single-line function/lambda/`if`/loop bodies except empty ones; braces are always inserted; a `template<>` header is always on its own line. Pure reformatting commits go in `.git-blame-ignore-revs`.
 12. **Local-Only Third-Party Assets (`content/local/`)**: Assets whose license forbids redistribution (e.g. official miHoYo MMD models) live only under the gitignored `content/local/<source>/<asset>/` with their original readme/license kept beside them. Write every derived output (converted glTF/VRM, cooked `.passet`, screenshots, golden images) only to ignored paths (`content/local/`, `content/cooked/`, `build/`), and never commit, upload, or reference them from committed scenes or golden tests. Tests or scripts that use them must detect missing files and skip (Catch2 `SKIP`) so CI and fresh clones pass without them.
