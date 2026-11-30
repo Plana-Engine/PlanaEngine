@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Rejects commits whose staged C++ files are not clang-formatted.
+# Enable once per clone:  git config core.hooksPath .githooks
+set -euo pipefail
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+mapfile -t STAGED < <(git diff --cached --name-only --diff-filter=ACMR -- '*.h' '*.hpp' '*.inl' '*.cpp' '*.cc')
+[ ${#STAGED[@]} -eq 0 ] && exit 0
+exec "${REPO_ROOT}/scripts/format.sh" --check -- "${STAGED[@]}"

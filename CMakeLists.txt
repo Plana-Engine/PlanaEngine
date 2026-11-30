@@ -58,7 +58,25 @@ if(DEFINED ENV{VCINSTALLDIR})
     unset(_plana_vs_llvm)
 endif()
 
+# Override with -DPLANA_CLANG_FORMAT_EXE=<path>. The style check needs the pinned major version (CI: 22.1.3);
+# other majors format differently, so cmake/CheckStyle.cmake skips the format part for them with a warning.
+set(PLANA_CLANG_FORMAT_REQUIRED_MAJOR 22)
 find_program(PLANA_CLANG_FORMAT_EXE NAMES clang-format HINTS ${_plana_llvm_hints})
+if(PLANA_CLANG_FORMAT_EXE)
+    execute_process(
+        COMMAND "${PLANA_CLANG_FORMAT_EXE}" --version
+        OUTPUT_VARIABLE _plana_clang_format_version
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    if(NOT _plana_clang_format_version MATCHES "version ${PLANA_CLANG_FORMAT_REQUIRED_MAJOR}[.]")
+        message(WARNING
+            "${PLANA_CLANG_FORMAT_EXE} is not clang-format ${PLANA_CLANG_FORMAT_REQUIRED_MAJOR} "
+            "(${_plana_clang_format_version}); plana_coding_style_check will skip the clang-format part. "
+            "Install clang-format 22.1.3 and pass -DPLANA_CLANG_FORMAT_EXE=<path>.")
+    endif()
+    unset(_plana_clang_format_version)
+endif()
 find_program(PLANA_CLANG_TIDY_EXE NAMES clang-tidy HINTS ${_plana_llvm_hints})
 unset(_plana_llvm_hints)
 

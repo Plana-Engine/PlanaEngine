@@ -46,6 +46,14 @@ cmake --workflow --preset windows-release
 .\build\windows-debug\bin\plana_editor.exe --scene scenes/m4_vehicle_sandbox.scene.json
 ```
 
+### Formatting (clang-format 22.1.3, enforced in CI and by CTest `plana_coding_style_check`)
+Install: Visual Studio "C++ Clang tools for Windows" component (bundles 22.1.3) or `pip install clang-format==22.1.3`. Other major versions format differently: the CTest check skips the format part with a warning, and the scripts warn.
+```bash
+scripts/format.sh            # format all tracked C++ files in place (Windows: scripts/format.ps1)
+scripts/format.sh --check    # CI gate; exits non-zero on any unformatted file
+git config core.hooksPath .githooks   # optional: pre-commit check of staged C++ files
+```
+
 ### Run Specific Catch2 Tests
 ```powershell
 .\build\windows-debug\bin\plana_tests.exe "[jobs][stress]"
@@ -102,4 +110,5 @@ Circular dependencies between `engine/*` targets are strictly forbidden and enfo
 6. **Instance-Owned Subsystems (No Singletons for Simulation/Runtime)**:
    - Keep `Runtime`, `World`, `AssetManager`, `Physics`, `Net`, `EditorSession`, and `Agent` instance-owned (no global singletons) and inject instance ports/IDs via `RuntimeConfig` so single-PC multi-instance multiplayer debugging and deterministic tests work cleanly. Process-global infrastructure (`Logger`, `Assert`, `volk`, ref-counted `SDL_Init`) is an explicit exception.
 7. **Closed-Loop Verification**: Every new feature or bugfix must include automated Catch2 tests in `tests/` and compile cleanly with warnings-as-errors (`/W4 /WX` on MSVC, `-Wall -Wextra -Wpedantic -Werror` on Clang/GCC), `clang-format`, and `clang-tidy`.
+9. **Formatting Is Mechanical**: Run `scripts/format.sh` (or `scripts/format.ps1`) before committing C++ changes; never hand-format code. The style (`.clang-format`, clang-format 22.1.3, checked in CI) is tuned for line-local diffs: 120 columns; calls/declarations stay on one line while they fit, otherwise every parameter/argument goes on its own line with the closing paren on its own line; constructor initializers are always one per line (leading comma); no column alignment of any kind (indents are always multiples of 4); no single-line function/lambda/`if`/loop bodies except empty ones; braces are always inserted; a `template<>` header is always on its own line. Pure reformatting commits go in `.git-blame-ignore-revs`.
 8. **Single Source of Truth**: Keep [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md) directly up to date when architectural boundaries or milestone plans evolve.

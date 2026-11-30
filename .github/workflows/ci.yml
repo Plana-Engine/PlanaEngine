@@ -9,6 +9,24 @@ permissions:
   contents: read
 
 jobs:
+  format:
+    name: clang-format
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install clang-format 22.1.3
+        run: python3 -m pip install clang-format==22.1.3
+
+      - name: Check formatting
+        run: CLANG_FORMAT=clang-format scripts/format.sh --check
+
   windows:
     name: Windows (${{ matrix.preset }})
     runs-on: windows-latest

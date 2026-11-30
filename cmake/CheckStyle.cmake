@@ -38,7 +38,21 @@ if(NAMING_ERRORS)
     message(FATAL_ERROR "File naming style violation(s) detected:\n${ERROR_TEXT}")
 endif()
 
-if(DEFINED CLANG_FORMAT_EXE AND EXISTS "${CLANG_FORMAT_EXE}" AND ALL_CODE_FILES)
+if(DEFINED CLANG_FORMAT_EXE AND EXISTS "${CLANG_FORMAT_EXE}" AND ALL_CODE_FILES AND CLANG_FORMAT_REQUIRED_MAJOR)
+    # Other clang-format majors format differently; skip (not fail) so version drift on a
+    # machine/runner does not break the build. Naming checks above still run.
+    execute_process(
+        COMMAND "${CLANG_FORMAT_EXE}" --version
+        OUTPUT_VARIABLE CLANG_FORMAT_VERSION
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    if(NOT CLANG_FORMAT_VERSION MATCHES "version ${CLANG_FORMAT_REQUIRED_MAJOR}[.]")
+        message(WARNING
+            "Skipping clang-format check: ${CLANG_FORMAT_EXE} is not clang-format ${CLANG_FORMAT_REQUIRED_MAJOR} "
+            "(${CLANG_FORMAT_VERSION}). Install clang-format 22.1.3 and reconfigure with -DPLANA_CLANG_FORMAT_EXE=<path>.")
+        return()
+    endif()
     execute_process(
         COMMAND "${CLANG_FORMAT_EXE}" --dry-run --Werror ${ALL_CODE_FILES}
         WORKING_DIRECTORY "${SOURCE_ROOT}"

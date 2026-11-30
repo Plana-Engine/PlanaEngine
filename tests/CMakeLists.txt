@@ -61,6 +61,7 @@ if(PLANA_ENFORCE_STYLE)
         COMMAND "${CMAKE_COMMAND}"
             "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}"
             "-DCLANG_FORMAT_EXE=${PLANA_CLANG_FORMAT_EXE}"
+            "-DCLANG_FORMAT_REQUIRED_MAJOR=${PLANA_CLANG_FORMAT_REQUIRED_MAJOR}"
             -P "${CMAKE_SOURCE_DIR}/cmake/CheckStyle.cmake"
     )
 endif()
