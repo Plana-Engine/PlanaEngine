@@ -82,6 +82,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build pkg-config curl zip unzip tar clang-format clang-tidy libvulkan1 mesa-vulkan-drivers
+          # vcpkg builds vulkan-validationlayers from source on Linux; its CMakeLists enables all WSI
+          # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
+          sudo apt-get install -y libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
 
       - name: Cache vcpkg binary archives
         uses: actions/cache@v4
