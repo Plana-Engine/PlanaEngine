@@ -59,7 +59,9 @@ u64 Logger::AddSink(LogSink Sink) {
 void Logger::RemoveSink(u64 SinkId) {
     auto& State = GetState();
     std::scoped_lock Lock(State.Mutex);
-    std::erase_if(State.Sinks, [SinkId](const SinkEntry& Entry) { return Entry.Id == SinkId; });
+    std::erase_if(State.Sinks, [SinkId](const SinkEntry& Entry) {
+        return Entry.Id == SinkId;
+    });
 }
 
 void Logger::ClearSinks() {
@@ -68,8 +70,12 @@ void Logger::ClearSinks() {
     State.Sinks.clear();
 }
 
-void Logger::Log(LogLevel Level, std::string_view Category, std::string_view Message,
-                 std::source_location Location) noexcept {
+void Logger::Log(
+    LogLevel Level,
+    std::string_view Category,
+    std::string_view Message,
+    std::source_location Location
+) noexcept {
     try {
         auto& State = GetState();
         if (Level < State.MinLevel.load(std::memory_order_relaxed)) {
@@ -77,10 +83,8 @@ void Logger::Log(LogLevel Level, std::string_view Category, std::string_view Mes
         }
 
         const auto Now = std::chrono::steady_clock::now().time_since_epoch();
-        const u64 TimestampNs =
-            static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(Now).count());
-        const u64 ThreadHash =
-            static_cast<u64>(std::hash<std::thread::id>{}(std::this_thread::get_id()));
+        const u64 TimestampNs = static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(Now).count());
+        const u64 ThreadHash = static_cast<u64>(std::hash<std::thread::id>{}(std::this_thread::get_id()));
 
         const LogRecord Record{
             .Level = Level,
@@ -96,8 +100,7 @@ void Logger::Log(LogLevel Level, std::string_view Category, std::string_view Mes
             std::scoped_lock Lock(State.Mutex);
             if (State.ConsoleEnabled.load(std::memory_order_relaxed)) {
                 FILE* Stream = (Level >= LogLevel::Warn) ? stderr : stdout;
-                const std::string Line =
-                    std::format("[{}][{}] {}\n", LevelToString(Level), Category, Message);
+                const std::string Line = std::format("[{}][{}] {}\n", LevelToString(Level), Category, Message);
                 std::fwrite(Line.data(), 1, Line.size(), Stream);
                 std::fflush(Stream);
             }

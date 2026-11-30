@@ -11,8 +11,7 @@
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
 
-TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and deterministic views",
-          "[world][ecs]") {
+TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and deterministic views", "[world][ecs]") {
     plana::world::World WorldA(0x1111ULL);
     plana::world::World WorldB(0x2222ULL);
 
@@ -54,13 +53,11 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     REQUIRE(Moved0->Position.X == Catch::Approx(0.5));
 }
 
-TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot-Reload",
-          "[world][scene][hotreload]") {
+TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot-Reload", "[world][scene][hotreload]") {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
-    const std::filesystem::path TempContent =
-        std::filesystem::temp_directory_path() / "plana_m2_hotreload_test";
+    const std::filesystem::path TempContent = std::filesystem::temp_directory_path() / "plana_m2_hotreload_test";
     std::error_code Ec;
     std::filesystem::remove_all(TempContent, Ec);
     std::filesystem::create_directories(TempContent / "scenes", Ec);
@@ -104,8 +101,14 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     Cfg.EnableHotReload = true;
     REQUIRE(EngineRuntime.Initialize(Cfg));
 
-    REQUIRE(plana::world::SceneSerializer::SaveSceneFile(SourceWorld, EngineRuntime.GetVfs(),
-                                                         "scenes/live.scene.json", Error));
+    REQUIRE(
+        plana::world::SceneSerializer::SaveSceneFile(
+            SourceWorld,
+            EngineRuntime.GetVfs(),
+            "scenes/live.scene.json",
+            Error
+        )
+    );
     REQUIRE(EngineRuntime.SaveTuning("config/live_tuning.json", Error));
 
     REQUIRE(EngineRuntime.LoadScene("scenes/live.scene.json", Error));
@@ -141,7 +144,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic("scenes/live.scene.json", EditedScene.dump(2)));
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic(
         "config/live_tuning.json",
-        R"({"schema_version":1,"engine":{"simulation_speed_scale":3.5,"camera_move_speed":18.0},"custom":{"weather":"rain"}})"));
+        R"({"schema_version":1,"engine":{"simulation_speed_scale":3.5,"camera_move_speed":18.0},"custom":{"weather":"rain"}})"
+    ));
 
     // Step 1 frame -> hot-reload automatically applies at FrameStage::Input without restart!
     REQUIRE(EngineRuntime.StepFrame());
@@ -153,8 +157,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
 
     // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
     const auto CamEnt = EngineRuntime.GetWorld().CreateEntity("FarCam");
-    auto& CamTrans =
-        EngineRuntime.GetWorld().AddOrReplace<plana::world::TransformComponent>(CamEnt);
+    auto& CamTrans = EngineRuntime.GetWorld().AddOrReplace<plana::world::TransformComponent>(CamEnt);
     CamTrans.Position = plana::core::WorldPos64{250000.0, 123.0, -179992.0};
     CamTrans.SetLookAt(plana::core::WorldPos64{250000.0, 120.0, -180000.0});
     EngineRuntime.GetWorld().AddOrReplace<plana::world::CameraComponent>(CamEnt);
@@ -172,8 +175,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
-TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy SyncTransforms",
-          "[world][ecs]") {
+TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy SyncTransforms", "[world][ecs]") {
     plana::world::World TestWorld;
     const auto Root = TestWorld.CreateEntity("Root");
     const auto Child1 = TestWorld.CreateEntity("Child1");
@@ -197,8 +199,7 @@ TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy Syn
 
     // Single SyncTransforms call must resolve depth-3 chain cleanly
     TestWorld.SyncTransforms();
-    REQUIRE(TestWorld.TryGet<plana::world::TransformComponent>(Child3)->Position.X ==
-            Catch::Approx(17.0));
+    REQUIRE(TestWorld.TryGet<plana::world::TransformComponent>(Child3)->Position.X == Catch::Approx(17.0));
 
     // Cascading QueueDestroyEntity inside OnEntityDestroyed must not invalidate PendingDestroys
     TestWorld.AddOnEntityDestroyed([&](plana::world::EntityId Destroyed, const plana::core::Uuid&) {
@@ -223,8 +224,7 @@ struct CustomQuestMarkerComponent {
         static const plana::core::TypeDescriptor Desc =
             plana::core::TypeBuilder<CustomQuestMarkerComponent>("QuestMarker")
                 .Field("quest_stage", "QuestStage", &CustomQuestMarkerComponent::QuestStage)
-                .Field("trigger_radius", "TriggerRadius",
-                       &CustomQuestMarkerComponent::TriggerRadius)
+                .Field("trigger_radius", "TriggerRadius", &CustomQuestMarkerComponent::TriggerRadius)
                 .Build();
         return Desc;
     }
@@ -232,8 +232,7 @@ struct CustomQuestMarkerComponent {
 
 }  // namespace
 
-TEST_CASE("World generational Clear, transactional component patches, and custom SceneSerializer",
-          "[world][scene]") {
+TEST_CASE("World generational Clear, transactional component patches, and custom SceneSerializer", "[world][scene]") {
     plana::world::World WorldA(0x999ULL);
     WorldA.RegisterComponent<CustomQuestMarkerComponent>();
 
@@ -275,8 +274,7 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE_FALSE(WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiCompPatch, Err));
     REQUIRE(WorldA.TryGet<CustomQuestMarkerComponent>(Reallocated)->QuestStage == 3);
 
-    REQUIRE_FALSE(
-        WorldA.RemoveEntityComponentsByName(Reallocated, {"QuestMarker", "UnknownComp"}, Err));
+    REQUIRE_FALSE(WorldA.RemoveEntityComponentsByName(Reallocated, {"QuestMarker", "UnknownComp"}, Err));
     REQUIRE(WorldA.Has<CustomQuestMarkerComponent>(Reallocated));
 
     // 4. SceneSerializer supports custom registered components, rejects duplicate UUIDs, and
@@ -287,23 +285,18 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE(plana::world::SceneSerializer::LoadFromJson(WorldB, SavedScene, Err));
     const auto LoadedHero = WorldB.FindEntityByName("HeroAfterClear");
     REQUIRE(LoadedHero.IsValid());
-    REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->TriggerRadius ==
-            Catch::Approx(12.5f));
+    REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->TriggerRadius == Catch::Approx(12.5f));
 
     // Hot-reload deleting 'trigger_radius' from disk JSON must revert it to default (5.0f) while
     // preserving untouched live Position edits!
-    WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position =
-        plana::core::WorldPos64{42.0, 7.0, -3.0};
+    WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position = plana::core::WorldPos64{42.0, 7.0, -3.0};
     nlohmann::json EditedScene = SavedScene;
     EditedScene["entities"][0]["components"]["QuestMarker"].erase("trigger_radius");
     EditedScene["entities"][0]["components"]["QuestMarker"]["quest_stage"] = 7;
-    REQUIRE(
-        plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, Err, &SavedScene));
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, Err, &SavedScene));
     REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->QuestStage == 7);
-    REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->TriggerRadius ==
-            Catch::Approx(5.0f));
-    REQUIRE(WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position.X ==
-            Catch::Approx(42.0));
+    REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->TriggerRadius == Catch::Approx(5.0f));
+    REQUIRE(WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position.X == Catch::Approx(42.0));
 
     // Duplicate explicit UUIDs in a scene file must be rejected cleanly without wiping WorldB.
     nlohmann::json DupUuidScene = SavedScene;

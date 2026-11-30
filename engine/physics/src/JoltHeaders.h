@@ -67,5 +67,7 @@
 #pragma GCC diagnostic pop
 #endif
 
-static_assert(sizeof(JPH::Real) == sizeof(double),
-              "PlanaEngine requires Jolt Physics compiled with JPH_DOUBLE_PRECISION");
+static_assert(
+    sizeof(JPH::Real) == sizeof(double),
+    "PlanaEngine requires Jolt Physics compiled with JPH_DOUBLE_PRECISION"
+);

@@ -27,65 +27,71 @@ std::string NormalizeAssetKey(std::string_view Key) {
     return Clean;
 }
 
-bool ReadContainerHeaderAndDirectory(const platform::VirtualFileSystem& Vfs,
-                                     std::string_view CookedPath, AssetContainerHeader& OutHeader,
-                                     std::vector<AssetChunkEntry>& OutChunks) {
+bool ReadContainerHeaderAndDirectory(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view CookedPath,
+    AssetContainerHeader& OutHeader,
+    std::vector<AssetChunkEntry>& OutChunks
+) {
     u64 ActualFileBytes = 0;
-    if (!Vfs.GetFileSize(CookedPath, ActualFileBytes) ||
-        ActualFileBytes < sizeof(AssetContainerHeader)) {
+    if (!Vfs.GetFileSize(CookedPath, ActualFileBytes) || ActualFileBytes < sizeof(AssetContainerHeader)) {
         return false;
     }
 
     // Stage 1: Read fixed 64-byte container header via VFS::ReadRange.
     std::array<u8, sizeof(AssetContainerHeader)> HeaderBuf{};
     usize BytesRead = 0;
-    if (!Vfs.ReadRange(CookedPath, 0, HeaderBuf.size(), HeaderBuf, BytesRead) ||
-        BytesRead != HeaderBuf.size()) {
+    if (!Vfs.ReadRange(CookedPath, 0, HeaderBuf.size(), HeaderBuf, BytesRead) || BytesRead != HeaderBuf.size()) {
         return false;
     }
 
     AssetContainerHeader Probe{};
     std::memcpy(&Probe, HeaderBuf.data(), sizeof(AssetContainerHeader));
-    if (Probe.Magic != AssetContainerMagic || Probe.SchemaVersion != AssetSchemaVersion ||
-        Probe.ChunkCount > 4096u || Probe.TotalFileBytes > ActualFileBytes) {
+    if (Probe.Magic != AssetContainerMagic || Probe.SchemaVersion != AssetSchemaVersion || Probe.ChunkCount > 4096u ||
+        Probe.TotalFileBytes > ActualFileBytes) {
         return false;
     }
 
     // Stage 2: Read exact header + chunk directory prefix via VFS::ReadRange.
-    const usize PrefixSize = sizeof(AssetContainerHeader) +
-                             static_cast<usize>(Probe.ChunkCount) * sizeof(AssetChunkEntry);
+    const usize PrefixSize =
+        sizeof(AssetContainerHeader) + static_cast<usize>(Probe.ChunkCount) * sizeof(AssetChunkEntry);
     if (PrefixSize > ActualFileBytes) {
         return false;
     }
     std::vector<u8> PrefixBytes(PrefixSize);
-    if (!Vfs.ReadRange(CookedPath, 0, PrefixSize, PrefixBytes, BytesRead) ||
-        BytesRead != PrefixSize) {
+    if (!Vfs.ReadRange(CookedPath, 0, PrefixSize, PrefixBytes, BytesRead) || BytesRead != PrefixSize) {
         return false;
     }
 
     return ParseAssetContainerDirectory(PrefixBytes, OutHeader, OutChunks) &&
-           OutHeader.TotalFileBytes <= ActualFileBytes;
+        OutHeader.TotalFileBytes <= ActualFileBytes;
 }
 
-bool ReadSingleChunkRange(const platform::VirtualFileSystem& Vfs, std::string_view CookedPath,
-                          const AssetChunkEntry& Entry, std::vector<u8>& OutPayload) {
+bool ReadSingleChunkRange(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view CookedPath,
+    const AssetChunkEntry& Entry,
+    std::vector<u8>& OutPayload
+) {
     OutPayload.assign(static_cast<usize>(Entry.SizeBytes), 0u);
     if (Entry.SizeBytes == 0) {
         return true;
     }
     usize BytesRead = 0;
-    return Vfs.ReadRange(CookedPath, Entry.OffsetBytes, static_cast<usize>(Entry.SizeBytes),
-                         OutPayload, BytesRead) &&
-           BytesRead == static_cast<usize>(Entry.SizeBytes);
+    return Vfs.ReadRange(CookedPath, Entry.OffsetBytes, static_cast<usize>(Entry.SizeBytes), OutPayload, BytesRead) &&
+        BytesRead == static_cast<usize>(Entry.SizeBytes);
 }
 
-bool ParseMeshContainerFromVfs(const platform::VirtualFileSystem& Vfs, std::string_view LogicalKey,
-                               std::string_view CookedPath, MeshAssetData& OutMesh) {
+bool ParseMeshContainerFromVfs(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalKey,
+    std::string_view CookedPath,
+    MeshAssetData& OutMesh
+) {
     PLANA_PROFILE_SCOPE("Asset::ParseMeshContainer");
     AssetContainerHeader Header{};
     std::vector<AssetChunkEntry> Chunks;
-    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) ||
-        Header.Kind != AssetKind::Mesh) {
+    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) || Header.Kind != AssetKind::Mesh) {
         return false;
     }
 
@@ -93,8 +99,7 @@ bool ParseMeshContainerFromVfs(const platform::VirtualFileSystem& Vfs, std::stri
     const AssetChunkEntry* SubmeshChunk = FindChunkEntry(Chunks, ChunkSubmeshTable);
     const AssetChunkEntry* VtxBaseChunk = FindChunkEntry(Chunks, ChunkVertexBase);
     const AssetChunkEntry* IndexChunk = FindChunkEntry(Chunks, ChunkIndexU32);
-    if (MeshHdrChunk == nullptr || SubmeshChunk == nullptr || VtxBaseChunk == nullptr ||
-        IndexChunk == nullptr) {
+    if (MeshHdrChunk == nullptr || SubmeshChunk == nullptr || VtxBaseChunk == nullptr || IndexChunk == nullptr) {
         return false;
     }
 
@@ -107,10 +112,8 @@ bool ParseMeshContainerFromVfs(const platform::VirtualFileSystem& Vfs, std::stri
     MeshHeaderBinaryDesc MeshHdr{};
     std::memcpy(&MeshHdr, HdrBytes.data(), sizeof(MeshHeaderBinaryDesc));
 
-    if (SubmeshChunk->SizeBytes !=
-            static_cast<u64>(MeshHdr.SubmeshCount) * sizeof(SubmeshBinaryDesc) ||
-        VtxBaseChunk->SizeBytes !=
-            static_cast<u64>(MeshHdr.TotalVertexCount) * sizeof(PbrStaticVertex) ||
+    if (SubmeshChunk->SizeBytes != static_cast<u64>(MeshHdr.SubmeshCount) * sizeof(SubmeshBinaryDesc) ||
+        VtxBaseChunk->SizeBytes != static_cast<u64>(MeshHdr.TotalVertexCount) * sizeof(PbrStaticVertex) ||
         IndexChunk->SizeBytes != static_cast<u64>(MeshHdr.TotalIndexCount) * sizeof(u32)) {
         return false;
     }
@@ -179,8 +182,7 @@ bool ParseMeshContainerFromVfs(const platform::VirtualFileSystem& Vfs, std::stri
     if ((MeshHdr.VertexFlags & MeshVertexFlags::HasExtraStream) != 0) {
         const AssetChunkEntry* ExtraChunk = FindChunkEntry(Chunks, ChunkVertexExtra);
         if (ExtraChunk == nullptr ||
-            ExtraChunk->SizeBytes !=
-                static_cast<u64>(MeshHdr.TotalVertexCount) * sizeof(ExtraMeshVertex)) {
+            ExtraChunk->SizeBytes != static_cast<u64>(MeshHdr.TotalVertexCount) * sizeof(ExtraMeshVertex)) {
             return false;
         }
         std::vector<u8> ExtraBytes;
@@ -196,8 +198,7 @@ bool ParseMeshContainerFromVfs(const platform::VirtualFileSystem& Vfs, std::stri
     if ((MeshHdr.VertexFlags & MeshVertexFlags::HasSkinning) != 0) {
         const AssetChunkEntry* SkinChunk = FindChunkEntry(Chunks, ChunkVertexSkin);
         if (SkinChunk == nullptr ||
-            SkinChunk->SizeBytes !=
-                static_cast<u64>(MeshHdr.TotalVertexCount) * sizeof(SkinnedVertexBinary)) {
+            SkinChunk->SizeBytes != static_cast<u64>(MeshHdr.TotalVertexCount) * sizeof(SkinnedVertexBinary)) {
             return false;
         }
         std::vector<u8> SkinBytes;
@@ -208,10 +209,8 @@ bool ParseMeshContainerFromVfs(const platform::VirtualFileSystem& Vfs, std::stri
         if (MeshHdr.TotalVertexCount > 0) {
             std::memcpy(OutMesh.SkinVertices.data(), SkinBytes.data(), SkinBytes.size());
             for (SkinnedVertexBinary& Sv : OutMesh.SkinVertices) {
-                const u32 WeightSum = static_cast<u32>(Sv.WeightsUnorm16[0]) +
-                                      static_cast<u32>(Sv.WeightsUnorm16[1]) +
-                                      static_cast<u32>(Sv.WeightsUnorm16[2]) +
-                                      static_cast<u32>(Sv.WeightsUnorm16[3]);
+                const u32 WeightSum = static_cast<u32>(Sv.WeightsUnorm16[0]) + static_cast<u32>(Sv.WeightsUnorm16[1]) +
+                    static_cast<u32>(Sv.WeightsUnorm16[2]) + static_cast<u32>(Sv.WeightsUnorm16[3]);
                 if (WeightSum == 0u) {
                     Sv.JointIndices = {0u, 0u, 0u, 0u};
                     Sv.WeightsUnorm16 = {65535u, 0u, 0u, 0u};
@@ -224,8 +223,7 @@ bool ParseMeshContainerFromVfs(const platform::VirtualFileSystem& Vfs, std::stri
         MatRefChunk != nullptr && MatRefChunk->SizeBytes > 0) {
         std::vector<u8> MatJsonBytes;
         if (ReadSingleChunkRange(Vfs, CookedPath, *MatRefChunk, MatJsonBytes)) {
-            const std::string JsonText(reinterpret_cast<const char*>(MatJsonBytes.data()),
-                                       MatJsonBytes.size());
+            const std::string JsonText(reinterpret_cast<const char*>(MatJsonBytes.data()), MatJsonBytes.size());
             const nlohmann::json Parsed = nlohmann::json::parse(JsonText, nullptr, false);
             if (Parsed.is_array()) {
                 for (const auto& Item : Parsed) {
@@ -240,9 +238,12 @@ bool ParseMeshContainerFromVfs(const platform::VirtualFileSystem& Vfs, std::stri
     return true;
 }
 
-bool ParseTextureContainerFromVfs(const platform::VirtualFileSystem& Vfs,
-                                  std::string_view LogicalKey, std::string_view CookedPath,
-                                  TextureAssetData& OutTex) {
+bool ParseTextureContainerFromVfs(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalKey,
+    std::string_view CookedPath,
+    TextureAssetData& OutTex
+) {
     PLANA_PROFILE_SCOPE("Asset::ParseTextureContainer");
     AssetContainerHeader Header{};
     std::vector<AssetChunkEntry> Chunks;
@@ -264,9 +265,9 @@ bool ParseTextureContainerFromVfs(const platform::VirtualFileSystem& Vfs,
     TextureHeaderBinaryDesc TexHdr{};
     std::memcpy(&TexHdr, HdrBytes.data(), sizeof(TextureHeaderBinaryDesc));
     const u32 BytesPerPixel = GetCookedBytesPerPixel(TexHdr.PixelFormat);
-    if (TexHdr.Width == 0 || TexHdr.Width > 65535u || TexHdr.Height == 0 ||
-        TexHdr.Height > 65535u || TexHdr.MipLevels == 0 || TexHdr.MipLevels > 32u ||
-        TexHdr.ArrayLayers == 0 || TexHdr.ArrayLayers > 2048u || BytesPerPixel == 0) {
+    if (TexHdr.Width == 0 || TexHdr.Width > 65535u || TexHdr.Height == 0 || TexHdr.Height > 65535u ||
+        TexHdr.MipLevels == 0 || TexHdr.MipLevels > 32u || TexHdr.ArrayLayers == 0 || TexHdr.ArrayLayers > 2048u ||
+        BytesPerPixel == 0) {
         return false;
     }
 
@@ -289,8 +290,7 @@ bool ParseTextureContainerFromVfs(const platform::VirtualFileSystem& Vfs,
         const u32 MipHeight = (Entry.Param1 >> 16u) & 0xFFFFu;
         const u32 ExpectedW = std::max(1u, TexHdr.Width >> MipLevel);
         const u32 ExpectedH = std::max(1u, TexHdr.Height >> MipLevel);
-        if ((MipWidth != 0u && MipWidth != ExpectedW) ||
-            (MipHeight != 0u && MipHeight != ExpectedH)) {
+        if ((MipWidth != 0u && MipWidth != ExpectedW) || (MipHeight != 0u && MipHeight != ExpectedH)) {
             return false;
         }
 
@@ -299,8 +299,8 @@ bool ParseTextureContainerFromVfs(const platform::VirtualFileSystem& Vfs,
         Subresource.ArrayLayer = ArrayLayer;
         Subresource.Width = ExpectedW;
         Subresource.Height = ExpectedH;
-        const u64 ExpectedBytes = static_cast<u64>(Subresource.Width) *
-                                  static_cast<u64>(Subresource.Height) * BytesPerPixel;
+        const u64 ExpectedBytes =
+            static_cast<u64>(Subresource.Width) * static_cast<u64>(Subresource.Height) * BytesPerPixel;
         if (Entry.SizeBytes != ExpectedBytes) {
             return false;
         }
@@ -313,14 +313,16 @@ bool ParseTextureContainerFromVfs(const platform::VirtualFileSystem& Vfs,
     return !OutTex.Mips.empty();
 }
 
-bool ParseMaterialContainerFromVfs(const platform::VirtualFileSystem& Vfs,
-                                   std::string_view LogicalKey, std::string_view CookedPath,
-                                   MaterialAssetData& OutMat) {
+bool ParseMaterialContainerFromVfs(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalKey,
+    std::string_view CookedPath,
+    MaterialAssetData& OutMat
+) {
     PLANA_PROFILE_SCOPE("Asset::ParseMaterialContainer");
     AssetContainerHeader Header{};
     std::vector<AssetChunkEntry> Chunks;
-    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) ||
-        Header.Kind != AssetKind::Material) {
+    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) || Header.Kind != AssetKind::Material) {
         return false;
     }
 
@@ -354,15 +356,13 @@ bool ParseMaterialContainerFromVfs(const platform::VirtualFileSystem& Vfs,
         MetaChunk != nullptr && MetaChunk->SizeBytes > 0) {
         std::vector<u8> MetaBytes;
         if (ReadSingleChunkRange(Vfs, CookedPath, *MetaChunk, MetaBytes)) {
-            const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()),
-                                       MetaBytes.size());
+            const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()), MetaBytes.size());
             const nlohmann::json MetaJson = nlohmann::json::parse(MetaText, nullptr, false);
             if (MetaJson.is_object()) {
                 OutMat.AlbedoTexturePath = MetaJson.value("albedo_path", OutMat.AlbedoTexturePath);
                 OutMat.NormalTexturePath = MetaJson.value("normal_path", OutMat.NormalTexturePath);
                 OutMat.OrmTexturePath = MetaJson.value("orm_path", OutMat.OrmTexturePath);
-                OutMat.EmissiveTexturePath =
-                    MetaJson.value("emissive_path", OutMat.EmissiveTexturePath);
+                OutMat.EmissiveTexturePath = MetaJson.value("emissive_path", OutMat.EmissiveTexturePath);
                 OutMat.CustomTexturePath = MetaJson.value("custom_path", OutMat.CustomTexturePath);
             }
         }
@@ -371,21 +371,22 @@ bool ParseMaterialContainerFromVfs(const platform::VirtualFileSystem& Vfs,
     return true;
 }
 
-bool ParseSkeletonContainerFromVfs(const platform::VirtualFileSystem& Vfs,
-                                   std::string_view LogicalKey, std::string_view CookedPath,
-                                   SkeletonAssetData& OutSkel) {
+bool ParseSkeletonContainerFromVfs(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalKey,
+    std::string_view CookedPath,
+    SkeletonAssetData& OutSkel
+) {
     PLANA_PROFILE_SCOPE("Asset::ParseSkeletonContainer");
     AssetContainerHeader Header{};
     std::vector<AssetChunkEntry> Chunks;
-    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) ||
-        Header.Kind != AssetKind::Skeleton) {
+    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) || Header.Kind != AssetKind::Skeleton) {
         return false;
     }
 
     const AssetChunkEntry* HdrChunk = FindChunkEntry(Chunks, ChunkSkeletonHeader);
     const AssetChunkEntry* JointsChunk = FindChunkEntry(Chunks, ChunkSkeletonJoints);
-    if (HdrChunk == nullptr || JointsChunk == nullptr ||
-        HdrChunk->SizeBytes != sizeof(SkeletonHeaderBinaryDesc)) {
+    if (HdrChunk == nullptr || JointsChunk == nullptr || HdrChunk->SizeBytes != sizeof(SkeletonHeaderBinaryDesc)) {
         return false;
     }
 
@@ -396,8 +397,7 @@ bool ParseSkeletonContainerFromVfs(const platform::VirtualFileSystem& Vfs,
     SkeletonHeaderBinaryDesc SkelHdr{};
     std::memcpy(&SkelHdr, HdrBytes.data(), sizeof(SkeletonHeaderBinaryDesc));
     if (SkelHdr.JointCount == 0 || SkelHdr.JointCount > 1024u ||
-        JointsChunk->SizeBytes !=
-            static_cast<u64>(SkelHdr.JointCount) * sizeof(SkeletonJointBinaryDesc)) {
+        JointsChunk->SizeBytes != static_cast<u64>(SkelHdr.JointCount) * sizeof(SkeletonJointBinaryDesc)) {
         return false;
     }
 
@@ -451,18 +451,18 @@ bool ParseSkeletonContainerFromVfs(const platform::VirtualFileSystem& Vfs,
         }
         SkeletonJointDesc Dst{};
         Dst.ParentIndex = Src.ParentIndex;
-        if (Src.NameLength > 0 &&
-            static_cast<u64>(Src.NameOffset) + Src.NameLength <= NameBytes.size()) {
-            Dst.Name.assign(reinterpret_cast<const char*>(NameBytes.data() + Src.NameOffset),
-                            Src.NameLength);
+        if (Src.NameLength > 0 && static_cast<u64>(Src.NameOffset) + Src.NameLength <= NameBytes.size()) {
+            Dst.Name.assign(reinterpret_cast<const char*>(NameBytes.data() + Src.NameOffset), Src.NameLength);
         }
-        Dst.BindTranslation =
-            core::Vec3{Src.BindTranslation[0], Src.BindTranslation[1], Src.BindTranslation[2]};
-        const core::Quat RawQ{Src.BindRotationXyzw[3], Src.BindRotationXyzw[0],
-                              Src.BindRotationXyzw[1], Src.BindRotationXyzw[2]};
+        Dst.BindTranslation = core::Vec3{Src.BindTranslation[0], Src.BindTranslation[1], Src.BindTranslation[2]};
+        const core::Quat RawQ{
+            Src.BindRotationXyzw[3],
+            Src.BindRotationXyzw[0],
+            Src.BindRotationXyzw[1],
+            Src.BindRotationXyzw[2]
+        };
         const f32 QLenSq = glm::dot(RawQ, RawQ);
-        Dst.BindRotation =
-            (QLenSq > 1e-8f) ? glm::normalize(RawQ) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        Dst.BindRotation = (QLenSq > 1e-8f) ? glm::normalize(RawQ) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
         Dst.BindScale = core::Vec3{Src.BindScale[0], Src.BindScale[1], Src.BindScale[2]};
         for (usize Col = 0; Col < 4u; ++Col) {
             for (usize Row = 0; Row < 4u; ++Row) {
@@ -476,14 +476,16 @@ bool ParseSkeletonContainerFromVfs(const platform::VirtualFileSystem& Vfs,
     return true;
 }
 
-bool ParseAnimationContainerFromVfs(const platform::VirtualFileSystem& Vfs,
-                                    std::string_view LogicalKey, std::string_view CookedPath,
-                                    AnimationAssetData& OutAnim) {
+bool ParseAnimationContainerFromVfs(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalKey,
+    std::string_view CookedPath,
+    AnimationAssetData& OutAnim
+) {
     PLANA_PROFILE_SCOPE("Asset::ParseAnimationContainer");
     AssetContainerHeader Header{};
     std::vector<AssetChunkEntry> Chunks;
-    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) ||
-        Header.Kind != AssetKind::Animation) {
+    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) || Header.Kind != AssetKind::Animation) {
         return false;
     }
 
@@ -491,8 +493,8 @@ bool ParseAnimationContainerFromVfs(const platform::VirtualFileSystem& Vfs,
     const AssetChunkEntry* ChanChunk = FindChunkEntry(Chunks, ChunkAnimationChannels);
     const AssetChunkEntry* TimeChunk = FindChunkEntry(Chunks, ChunkAnimationTimes);
     const AssetChunkEntry* ValChunk = FindChunkEntry(Chunks, ChunkAnimationValues);
-    if (HdrChunk == nullptr || ChanChunk == nullptr || TimeChunk == nullptr ||
-        ValChunk == nullptr || HdrChunk->SizeBytes != sizeof(AnimationHeaderBinaryDesc)) {
+    if (HdrChunk == nullptr || ChanChunk == nullptr || TimeChunk == nullptr || ValChunk == nullptr ||
+        HdrChunk->SizeBytes != sizeof(AnimationHeaderBinaryDesc)) {
         return false;
     }
 
@@ -503,8 +505,7 @@ bool ParseAnimationContainerFromVfs(const platform::VirtualFileSystem& Vfs,
     AnimationHeaderBinaryDesc AnimHdr{};
     std::memcpy(&AnimHdr, HdrBytes.data(), sizeof(AnimationHeaderBinaryDesc));
     if (!std::isfinite(AnimHdr.DurationSeconds) || AnimHdr.DurationSeconds < 0.0f ||
-        ChanChunk->SizeBytes !=
-            static_cast<u64>(AnimHdr.ChannelCount) * sizeof(AnimationChannelBinaryDesc) ||
+        ChanChunk->SizeBytes != static_cast<u64>(AnimHdr.ChannelCount) * sizeof(AnimationChannelBinaryDesc) ||
         TimeChunk->SizeBytes != static_cast<u64>(AnimHdr.TotalTimeFloatCount) * sizeof(f32) ||
         ValChunk->SizeBytes != static_cast<u64>(AnimHdr.TotalValueFloatCount) * sizeof(f32)) {
         return false;
@@ -570,8 +571,7 @@ bool ParseAnimationContainerFromVfs(const platform::VirtualFileSystem& Vfs,
         MetaChunk != nullptr && MetaChunk->SizeBytes > 0) {
         std::vector<u8> MetaBytes;
         if (ReadSingleChunkRange(Vfs, CookedPath, *MetaChunk, MetaBytes)) {
-            const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()),
-                                       MetaBytes.size());
+            const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()), MetaBytes.size());
             const nlohmann::json MetaJson = nlohmann::json::parse(MetaText, nullptr, false);
             if (MetaJson.is_object()) {
                 OutAnim.ClipName = MetaJson.value("clip_name", std::string{});
@@ -637,7 +637,9 @@ struct AssetManager::ImplState {
             return;
         }
         std::scoped_lock Lock(JobsMutex);
-        std::erase_if(ActiveJobs, [](const core::JobHandle& Item) { return Item.IsComplete(); });
+        std::erase_if(ActiveJobs, [](const core::JobHandle& Item) {
+            return Item.IsComplete();
+        });
         ActiveJobs.push_back(std::move(Handle));
     }
 
@@ -647,8 +649,7 @@ struct AssetManager::ImplState {
             return {};
         }
 
-        if (const auto Found = LogicalToCookedPath.find(CleanKey);
-            Found != LogicalToCookedPath.end()) {
+        if (const auto Found = LogicalToCookedPath.find(CleanKey); Found != LogicalToCookedPath.end()) {
             return Found->second;
         }
 
@@ -665,7 +666,8 @@ struct AssetManager::ImplState {
     }
 };
 
-AssetManager::AssetManager() : Impl(std::make_unique<ImplState>()) {}
+AssetManager::AssetManager()
+    : Impl(std::make_unique<ImplState>()) {}
 
 AssetManager::~AssetManager() {
     try {
@@ -675,8 +677,11 @@ AssetManager::~AssetManager() {
     }
 }
 
-bool AssetManager::Initialize(platform::VirtualFileSystem& InVfs, core::JobSystem& InJobs,
-                              std::string_view ManifestLogicalPath) {
+bool AssetManager::Initialize(
+    platform::VirtualFileSystem& InVfs,
+    core::JobSystem& InJobs,
+    std::string_view ManifestLogicalPath
+) {
     if (Impl->Initialized.load(std::memory_order_acquire)) {
         return true;
     }
@@ -760,10 +765,8 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
             const std::string NormKey = NormalizeAssetKey(LogicalKey);
             if (Value.is_string()) {
                 NewRoutes[NormKey] = NormalizeAssetKey(Value.get<std::string>());
-            } else if (Value.is_object() && Value.contains("cooked_path") &&
-                       Value["cooked_path"].is_string()) {
-                const std::string Cooked =
-                    NormalizeAssetKey(Value["cooked_path"].get<std::string>());
+            } else if (Value.is_object() && Value.contains("cooked_path") && Value["cooked_path"].is_string()) {
+                const std::string Cooked = NormalizeAssetKey(Value["cooked_path"].get<std::string>());
                 NewRoutes[NormKey] = Cooked;
                 if (Value.contains("content_hash") && Value["content_hash"].is_string()) {
                     NewRoutes[NormalizeAssetKey(Value["content_hash"].get<std::string>())] = Cooked;
@@ -774,21 +777,18 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
 
     if (Root.contains("models") && Root["models"].is_object()) {
         for (const auto& [ModelKey, ModelVal] : Root["models"].items()) {
-            if (!ModelVal.is_object() || !ModelVal.contains("nodes") ||
-                !ModelVal["nodes"].is_array()) {
+            if (!ModelVal.is_object() || !ModelVal.contains("nodes") || !ModelVal["nodes"].is_array()) {
                 continue;
             }
             CookedModelEntry Entry{};
             Entry.SourceLogicalPath = NormalizeAssetKey(ModelKey);
             if (ModelVal.contains("skeleton") && ModelVal["skeleton"].is_string()) {
-                Entry.SkeletonLogicalPath =
-                    NormalizeAssetKey(ModelVal["skeleton"].get<std::string>());
+                Entry.SkeletonLogicalPath = NormalizeAssetKey(ModelVal["skeleton"].get<std::string>());
             }
             if (ModelVal.contains("animations") && ModelVal["animations"].is_array()) {
                 for (const auto& AnimItem : ModelVal["animations"]) {
                     if (AnimItem.is_string()) {
-                        Entry.AnimationLogicalPaths.push_back(
-                            NormalizeAssetKey(AnimItem.get<std::string>()));
+                        Entry.AnimationLogicalPaths.push_back(NormalizeAssetKey(AnimItem.get<std::string>()));
                     }
                 }
             }
@@ -799,18 +799,15 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
                 CookedModelNodeDesc Node{};
                 Node.Name = NodeJson.value("name", std::string{});
                 Node.MeshLogicalPath = NormalizeAssetKey(NodeJson.value("mesh", std::string{}));
-                Node.SkeletonLogicalPath =
-                    NormalizeAssetKey(NodeJson.value("skeleton", Entry.SkeletonLogicalPath));
+                Node.SkeletonLogicalPath = NormalizeAssetKey(NodeJson.value("skeleton", Entry.SkeletonLogicalPath));
                 if (NodeJson.contains("materials") && NodeJson["materials"].is_array()) {
                     for (const auto& MatItem : NodeJson["materials"]) {
                         if (MatItem.is_string()) {
-                            Node.MaterialSlotPaths.push_back(
-                                NormalizeAssetKey(MatItem.get<std::string>()));
+                            Node.MaterialSlotPaths.push_back(NormalizeAssetKey(MatItem.get<std::string>()));
                         }
                     }
                 }
-                if (NodeJson.contains("matrix") && NodeJson["matrix"].is_array() &&
-                    NodeJson["matrix"].size() == 16) {
+                if (NodeJson.contains("matrix") && NodeJson["matrix"].is_array() && NodeJson["matrix"].size() == 16) {
                     bool ValidMatrix = true;
                     core::Mat4 ParsedMat{1.0f};
                     for (usize Col = 0; Col < 4 && ValidMatrix; ++Col) {
@@ -851,13 +848,16 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
         auto PurgeFailedSlots = [&]<typename DataType, typename HandleType>(
                                     std::vector<AssetSlot<DataType>>& Slots,
                                     std::vector<u32>& FreeList,
-                                    std::unordered_map<std::string, HandleType>& KeyMap) {
+                                    std::unordered_map<std::string, HandleType>& KeyMap
+                                ) {
             for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
                 AssetSlot<DataType>& Slot = Slots[Index];
                 if (!Slot.Alive || Slot.State != AssetLoadState::Failed) {
                     continue;
                 }
-                std::erase_if(KeyMap, [&](const auto& Pair) { return Pair.second.Index == Index; });
+                std::erase_if(KeyMap, [&](const auto& Pair) {
+                    return Pair.second.Index == Index;
+                });
                 Slot.Data.reset();
                 Slot.Key.clear();
                 Slot.RefCount = 0;
@@ -881,8 +881,11 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
 }
 
 core::JobHandle AssetManager::ReadChunkAsync(
-    std::string_view LogicalOrPhysicalPath, u64 OffsetBytes, usize SizeBytes,
-    std::function<void(ChunkReadResult&&)> CompletionCallback) {
+    std::string_view LogicalOrPhysicalPath,
+    u64 OffsetBytes,
+    usize SizeBytes,
+    std::function<void(ChunkReadResult&&)> CompletionCallback
+) {
     if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
         if (CompletionCallback) {
             CompletionCallback(ChunkReadResult{});
@@ -945,8 +948,7 @@ const CookedModelEntry* AssetManager::FindModelPrefab(std::string_view SourceLog
 }
 
 MeshAssetHandle AssetManager::RequestMeshAsync(std::string_view LogicalOrHashKey) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire) ||
-        LogicalOrHashKey.empty()) {
+    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire) || LogicalOrHashKey.empty()) {
         return {};
     }
 
@@ -1015,8 +1017,7 @@ MeshAssetHandle AssetManager::RequestMeshAsync(std::string_view LogicalOrHashKey
 
     core::JobHandle Job = Impl->Jobs->Dispatch([this, VfsPtr, JobCtx]() {
         auto Parsed = std::make_shared<MeshAssetData>();
-        const bool Ok =
-            ParseMeshContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
+        const bool Ok = ParseMeshContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
 
         {
             std::scoped_lock Lock(Impl->TableMutex);
@@ -1041,8 +1042,7 @@ MeshAssetHandle AssetManager::RequestMeshAsync(std::string_view LogicalOrHashKey
             Impl->CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
         } else {
             Impl->FailedLoads.fetch_add(1, std::memory_order_relaxed);
-            PLANA_LOG_WARN("AssetManager", "Failed to load mesh '{}' (cooked='{}')", JobCtx->Key,
-                           JobCtx->CookedPath);
+            PLANA_LOG_WARN("AssetManager", "Failed to load mesh '{}' (cooked='{}')", JobCtx->Key, JobCtx->CookedPath);
         }
         Impl->PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
     });
@@ -1165,8 +1165,7 @@ AssetLoadState AssetManager::GetMeshState(MeshAssetHandle Handle) const {
         return AssetLoadState::Unloaded;
     }
     const AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State
-                                                                : AssetLoadState::Unloaded;
+    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State : AssetLoadState::Unloaded;
 }
 
 MeshAssetPtr AssetManager::GetMesh(MeshAssetHandle Handle) const {
@@ -1175,8 +1174,7 @@ MeshAssetPtr AssetManager::GetMesh(MeshAssetHandle Handle) const {
         return nullptr;
     }
     const AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation ||
-        Slot.State != AssetLoadState::Ready) {
+    if (!Slot.Alive || Slot.Generation != Handle.Generation || Slot.State != AssetLoadState::Ready) {
         return nullptr;
     }
     return Slot.Data;
@@ -1192,8 +1190,7 @@ u32 AssetManager::GetMeshRefCount(MeshAssetHandle Handle) const {
 }
 
 TextureAssetHandle AssetManager::RequestTextureAsync(std::string_view LogicalOrHashKey) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire) ||
-        LogicalOrHashKey.empty()) {
+    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire) || LogicalOrHashKey.empty()) {
         return {};
     }
 
@@ -1206,8 +1203,7 @@ TextureAssetHandle AssetManager::RequestTextureAsync(std::string_view LogicalOrH
 
     {
         std::scoped_lock Lock(Impl->TableMutex);
-        if (const auto Existing = Impl->TextureByKey.find(Key);
-            Existing != Impl->TextureByKey.end()) {
+        if (const auto Existing = Impl->TextureByKey.find(Key); Existing != Impl->TextureByKey.end()) {
             AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[Existing->second.Index];
             ++Slot.RefCount;
             return Existing->second;
@@ -1217,8 +1213,7 @@ TextureAssetHandle AssetManager::RequestTextureAsync(std::string_view LogicalOrH
         if (!CookedPath.empty()) {
             if (const auto ExistingByCooked = Impl->TextureByKey.find(CookedPath);
                 ExistingByCooked != Impl->TextureByKey.end()) {
-                AssetSlot<TextureAssetData>& Slot =
-                    Impl->TextureSlots[ExistingByCooked->second.Index];
+                AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[ExistingByCooked->second.Index];
                 ++Slot.RefCount;
                 Impl->TextureByKey[Key] = ExistingByCooked->second;
                 return ExistingByCooked->second;
@@ -1264,8 +1259,7 @@ TextureAssetHandle AssetManager::RequestTextureAsync(std::string_view LogicalOrH
 
     core::JobHandle Job = Impl->Jobs->Dispatch([this, VfsPtr, JobCtx]() {
         auto Parsed = std::make_shared<TextureAssetData>();
-        const bool Ok =
-            ParseTextureContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
+        const bool Ok = ParseTextureContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
 
         {
             std::scoped_lock Lock(Impl->TableMutex);
@@ -1290,8 +1284,12 @@ TextureAssetHandle AssetManager::RequestTextureAsync(std::string_view LogicalOrH
             Impl->CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
         } else {
             Impl->FailedLoads.fetch_add(1, std::memory_order_relaxed);
-            PLANA_LOG_WARN("AssetManager", "Failed to load texture '{}' (cooked='{}')", JobCtx->Key,
-                           JobCtx->CookedPath);
+            PLANA_LOG_WARN(
+                "AssetManager",
+                "Failed to load texture '{}' (cooked='{}')",
+                JobCtx->Key,
+                JobCtx->CookedPath
+            );
         }
         Impl->PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
     });
@@ -1334,8 +1332,7 @@ TextureAssetHandle AssetManager::LoadTextureSync(std::string_view LogicalOrHashK
     return Handle;
 }
 
-TextureAssetHandle AssetManager::RegisterMemoryTexture(std::string_view LogicalKey,
-                                                       TextureAssetData Data) {
+TextureAssetHandle AssetManager::RegisterMemoryTexture(std::string_view LogicalKey, TextureAssetData Data) {
     if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
         return {};
     }
@@ -1415,8 +1412,7 @@ AssetLoadState AssetManager::GetTextureState(TextureAssetHandle Handle) const {
         return AssetLoadState::Unloaded;
     }
     const AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State
-                                                                : AssetLoadState::Unloaded;
+    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State : AssetLoadState::Unloaded;
 }
 
 TextureAssetPtr AssetManager::GetTexture(TextureAssetHandle Handle) const {
@@ -1425,8 +1421,7 @@ TextureAssetPtr AssetManager::GetTexture(TextureAssetHandle Handle) const {
         return nullptr;
     }
     const AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation ||
-        Slot.State != AssetLoadState::Ready) {
+    if (!Slot.Alive || Slot.Generation != Handle.Generation || Slot.State != AssetLoadState::Ready) {
         return nullptr;
     }
     return Slot.Data;
@@ -1442,8 +1437,7 @@ u32 AssetManager::GetTextureRefCount(TextureAssetHandle Handle) const {
 }
 
 MaterialAssetHandle AssetManager::RequestMaterialAsync(std::string_view LogicalOrHashKey) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire) ||
-        LogicalOrHashKey.empty()) {
+    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire) || LogicalOrHashKey.empty()) {
         return {};
     }
 
@@ -1456,8 +1450,7 @@ MaterialAssetHandle AssetManager::RequestMaterialAsync(std::string_view LogicalO
 
     {
         std::scoped_lock Lock(Impl->TableMutex);
-        if (const auto Existing = Impl->MaterialByKey.find(Key);
-            Existing != Impl->MaterialByKey.end()) {
+        if (const auto Existing = Impl->MaterialByKey.find(Key); Existing != Impl->MaterialByKey.end()) {
             AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[Existing->second.Index];
             ++Slot.RefCount;
             return Existing->second;
@@ -1467,8 +1460,7 @@ MaterialAssetHandle AssetManager::RequestMaterialAsync(std::string_view LogicalO
         if (!CookedPath.empty()) {
             if (const auto ExistingByCooked = Impl->MaterialByKey.find(CookedPath);
                 ExistingByCooked != Impl->MaterialByKey.end()) {
-                AssetSlot<MaterialAssetData>& Slot =
-                    Impl->MaterialSlots[ExistingByCooked->second.Index];
+                AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[ExistingByCooked->second.Index];
                 ++Slot.RefCount;
                 Impl->MaterialByKey[Key] = ExistingByCooked->second;
                 return ExistingByCooked->second;
@@ -1514,8 +1506,7 @@ MaterialAssetHandle AssetManager::RequestMaterialAsync(std::string_view LogicalO
 
     core::JobHandle Job = Impl->Jobs->Dispatch([this, VfsPtr, JobCtx]() {
         auto Parsed = std::make_shared<MaterialAssetData>();
-        const bool Ok =
-            ParseMaterialContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
+        const bool Ok = ParseMaterialContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
 
         {
             std::scoped_lock Lock(Impl->TableMutex);
@@ -1540,8 +1531,12 @@ MaterialAssetHandle AssetManager::RequestMaterialAsync(std::string_view LogicalO
             Impl->CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
         } else {
             Impl->FailedLoads.fetch_add(1, std::memory_order_relaxed);
-            PLANA_LOG_WARN("AssetManager", "Failed to load material '{}' (cooked='{}')",
-                           JobCtx->Key, JobCtx->CookedPath);
+            PLANA_LOG_WARN(
+                "AssetManager",
+                "Failed to load material '{}' (cooked='{}')",
+                JobCtx->Key,
+                JobCtx->CookedPath
+            );
         }
         Impl->PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
     });
@@ -1584,8 +1579,7 @@ MaterialAssetHandle AssetManager::LoadMaterialSync(std::string_view LogicalOrHas
     return Handle;
 }
 
-MaterialAssetHandle AssetManager::RegisterMemoryMaterial(std::string_view LogicalKey,
-                                                         MaterialAssetData Data) {
+MaterialAssetHandle AssetManager::RegisterMemoryMaterial(std::string_view LogicalKey, MaterialAssetData Data) {
     if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
         return {};
     }
@@ -1598,8 +1592,7 @@ MaterialAssetHandle AssetManager::RegisterMemoryMaterial(std::string_view Logica
     auto Shared = std::make_shared<const MaterialAssetData>(std::move(Data));
 
     std::scoped_lock Lock(Impl->TableMutex);
-    if (const auto Existing = Impl->MaterialByKey.find(Key);
-        Existing != Impl->MaterialByKey.end()) {
+    if (const auto Existing = Impl->MaterialByKey.find(Key); Existing != Impl->MaterialByKey.end()) {
         const u32 ExistingIdx = Existing->second.Index;
         AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[ExistingIdx];
         ++Slot.Generation;
@@ -1666,8 +1659,7 @@ AssetLoadState AssetManager::GetMaterialState(MaterialAssetHandle Handle) const 
         return AssetLoadState::Unloaded;
     }
     const AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State
-                                                                : AssetLoadState::Unloaded;
+    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State : AssetLoadState::Unloaded;
 }
 
 MaterialAssetPtr AssetManager::GetMaterial(MaterialAssetHandle Handle) const {
@@ -1676,8 +1668,7 @@ MaterialAssetPtr AssetManager::GetMaterial(MaterialAssetHandle Handle) const {
         return nullptr;
     }
     const AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation ||
-        Slot.State != AssetLoadState::Ready) {
+    if (!Slot.Alive || Slot.Generation != Handle.Generation || Slot.State != AssetLoadState::Ready) {
         return nullptr;
     }
     return Slot.Data;
@@ -1705,8 +1696,7 @@ SkeletonAssetHandle AssetManager::RequestSkeletonAsync(std::string_view LogicalO
     std::string CookedPath;
     {
         std::scoped_lock Lock(Impl->TableMutex);
-        if (const auto Existing = Impl->SkeletonByKey.find(Key);
-            Existing != Impl->SkeletonByKey.end()) {
+        if (const auto Existing = Impl->SkeletonByKey.find(Key); Existing != Impl->SkeletonByKey.end()) {
             AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Existing->second.Index];
             if (Slot.Alive && Slot.Generation == Existing->second.Generation) {
                 ++Slot.RefCount;
@@ -1761,8 +1751,7 @@ SkeletonAssetHandle AssetManager::RequestSkeletonAsync(std::string_view LogicalO
 
     core::JobHandle Job = Impl->Jobs->Dispatch([this, VfsPtr, JobCtx]() {
         auto Parsed = std::make_shared<SkeletonAssetData>();
-        const bool Ok =
-            ParseSkeletonContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
+        const bool Ok = ParseSkeletonContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
         {
             std::scoped_lock Lock(Impl->TableMutex);
             if (JobCtx->Handle.Index < Impl->SkeletonSlots.size()) {
@@ -1827,8 +1816,7 @@ SkeletonAssetHandle AssetManager::LoadSkeletonSync(std::string_view LogicalOrHas
     return Handle;
 }
 
-SkeletonAssetHandle AssetManager::RegisterMemorySkeleton(std::string_view LogicalKey,
-                                                         SkeletonAssetData Data) {
+SkeletonAssetHandle AssetManager::RegisterMemorySkeleton(std::string_view LogicalKey, SkeletonAssetData Data) {
     if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
         return {};
     }
@@ -1840,8 +1828,7 @@ SkeletonAssetHandle AssetManager::RegisterMemorySkeleton(std::string_view Logica
     auto Shared = std::make_shared<const SkeletonAssetData>(std::move(Data));
 
     std::scoped_lock Lock(Impl->TableMutex);
-    if (const auto Existing = Impl->SkeletonByKey.find(Key);
-        Existing != Impl->SkeletonByKey.end()) {
+    if (const auto Existing = Impl->SkeletonByKey.find(Key); Existing != Impl->SkeletonByKey.end()) {
         const u32 ExistingIdx = Existing->second.Index;
         AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[ExistingIdx];
         ++Slot.Generation;
@@ -1906,8 +1893,7 @@ AssetLoadState AssetManager::GetSkeletonState(SkeletonAssetHandle Handle) const 
         return AssetLoadState::Unloaded;
     }
     const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State
-                                                                : AssetLoadState::Unloaded;
+    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State : AssetLoadState::Unloaded;
 }
 
 SkeletonAssetPtr AssetManager::GetSkeleton(SkeletonAssetHandle Handle) const {
@@ -1916,8 +1902,7 @@ SkeletonAssetPtr AssetManager::GetSkeleton(SkeletonAssetHandle Handle) const {
         return nullptr;
     }
     const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation ||
-        Slot.State != AssetLoadState::Ready) {
+    if (!Slot.Alive || Slot.Generation != Handle.Generation || Slot.State != AssetLoadState::Ready) {
         return nullptr;
     }
     return Slot.Data;
@@ -1945,8 +1930,7 @@ AnimationAssetHandle AssetManager::RequestAnimationAsync(std::string_view Logica
     std::string CookedPath;
     {
         std::scoped_lock Lock(Impl->TableMutex);
-        if (const auto Existing = Impl->AnimationByKey.find(Key);
-            Existing != Impl->AnimationByKey.end()) {
+        if (const auto Existing = Impl->AnimationByKey.find(Key); Existing != Impl->AnimationByKey.end()) {
             AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Existing->second.Index];
             if (Slot.Alive && Slot.Generation == Existing->second.Generation) {
                 ++Slot.RefCount;
@@ -1956,8 +1940,7 @@ AnimationAssetHandle AssetManager::RequestAnimationAsync(std::string_view Logica
         CookedPath = Impl->ResolveCookedUnlocked(Key);
         if (const auto ExistingCooked = Impl->AnimationByKey.find(CookedPath);
             ExistingCooked != Impl->AnimationByKey.end()) {
-            AssetSlot<AnimationAssetData>& Slot =
-                Impl->AnimationSlots[ExistingCooked->second.Index];
+            AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[ExistingCooked->second.Index];
             if (Slot.Alive && Slot.Generation == ExistingCooked->second.Generation) {
                 ++Slot.RefCount;
                 Impl->AnimationByKey[Key] = ExistingCooked->second;
@@ -2002,8 +1985,7 @@ AnimationAssetHandle AssetManager::RequestAnimationAsync(std::string_view Logica
 
     core::JobHandle Job = Impl->Jobs->Dispatch([this, VfsPtr, JobCtx]() {
         auto Parsed = std::make_shared<AnimationAssetData>();
-        const bool Ok =
-            ParseAnimationContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
+        const bool Ok = ParseAnimationContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
         {
             std::scoped_lock Lock(Impl->TableMutex);
             if (JobCtx->Handle.Index < Impl->AnimationSlots.size()) {
@@ -2068,8 +2050,7 @@ AnimationAssetHandle AssetManager::LoadAnimationSync(std::string_view LogicalOrH
     return Handle;
 }
 
-AnimationAssetHandle AssetManager::RegisterMemoryAnimation(std::string_view LogicalKey,
-                                                           AnimationAssetData Data) {
+AnimationAssetHandle AssetManager::RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data) {
     if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
         return {};
     }
@@ -2081,8 +2062,7 @@ AnimationAssetHandle AssetManager::RegisterMemoryAnimation(std::string_view Logi
     auto Shared = std::make_shared<const AnimationAssetData>(std::move(Data));
 
     std::scoped_lock Lock(Impl->TableMutex);
-    if (const auto Existing = Impl->AnimationByKey.find(Key);
-        Existing != Impl->AnimationByKey.end()) {
+    if (const auto Existing = Impl->AnimationByKey.find(Key); Existing != Impl->AnimationByKey.end()) {
         const u32 ExistingIdx = Existing->second.Index;
         AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[ExistingIdx];
         ++Slot.Generation;
@@ -2147,8 +2127,7 @@ AssetLoadState AssetManager::GetAnimationState(AnimationAssetHandle Handle) cons
         return AssetLoadState::Unloaded;
     }
     const AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State
-                                                                : AssetLoadState::Unloaded;
+    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State : AssetLoadState::Unloaded;
 }
 
 AnimationAssetPtr AssetManager::GetAnimation(AnimationAssetHandle Handle) const {
@@ -2157,8 +2136,7 @@ AnimationAssetPtr AssetManager::GetAnimation(AnimationAssetHandle Handle) const 
         return nullptr;
     }
     const AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation ||
-        Slot.State != AssetLoadState::Ready) {
+    if (!Slot.Alive || Slot.Generation != Handle.Generation || Slot.State != AssetLoadState::Ready) {
         return nullptr;
     }
     return Slot.Data;
@@ -2193,7 +2171,9 @@ void AssetManager::WaitAllPending() {
     }
 
     std::scoped_lock Lock(Impl->JobsMutex);
-    std::erase_if(Impl->ActiveJobs, [](const core::JobHandle& Item) { return Item.IsComplete(); });
+    std::erase_if(Impl->ActiveJobs, [](const core::JobHandle& Item) {
+        return Item.IsComplete();
+    });
 }
 
 u32 AssetManager::CollectUnreferenced() {
@@ -2205,14 +2185,18 @@ u32 AssetManager::CollectUnreferenced() {
     u32 Evicted = 0;
 
     auto EvictSlots = [&]<typename DataType, typename HandleType>(
-                          std::vector<AssetSlot<DataType>>& Slots, std::vector<u32>& FreeList,
-                          std::unordered_map<std::string, HandleType>& KeyMap) {
+                          std::vector<AssetSlot<DataType>>& Slots,
+                          std::vector<u32>& FreeList,
+                          std::unordered_map<std::string, HandleType>& KeyMap
+                      ) {
         for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
             AssetSlot<DataType>& Slot = Slots[Index];
             if (!Slot.Alive || Slot.RefCount > 0 || Slot.State == AssetLoadState::Loading) {
                 continue;
             }
-            std::erase_if(KeyMap, [&](const auto& Pair) { return Pair.second.Index == Index; });
+            std::erase_if(KeyMap, [&](const auto& Pair) {
+                return Pair.second.Index == Index;
+            });
             Slot.Data.reset();
             Slot.Key.clear();
             Slot.State = AssetLoadState::Unloaded;
@@ -2329,10 +2313,10 @@ void ReleaseTypedHandle(AssetManager& Manager, AnimationAssetHandle Handle) {
 
 template <typename HandleType>
 AssetLease<HandleType>::AssetLease(const AssetLease& Other)
-    : ManagerToken(Other.ManagerToken), Handle(Other.Handle) {
+    : ManagerToken(Other.ManagerToken)
+    , Handle(Other.Handle) {
     if (Handle.IsValid()) {
-        if (const std::shared_ptr<AssetManager*> Locked = ManagerToken.lock();
-            Locked && *Locked != nullptr) {
+        if (const std::shared_ptr<AssetManager*> Locked = ManagerToken.lock(); Locked && *Locked != nullptr) {
             RetainTypedHandle(**Locked, Handle);
         } else {
             Handle = HandleType{};
@@ -2353,8 +2337,7 @@ template <typename HandleType>
 void AssetLease<HandleType>::Reset() noexcept {
     if (Handle.IsValid()) {
         try {
-            if (const std::shared_ptr<AssetManager*> Locked = ManagerToken.lock();
-                Locked && *Locked != nullptr) {
+            if (const std::shared_ptr<AssetManager*> Locked = ManagerToken.lock(); Locked && *Locked != nullptr) {
                 ReleaseTypedHandle(**Locked, Handle);
             }
         } catch (...) {

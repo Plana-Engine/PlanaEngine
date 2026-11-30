@@ -27,8 +27,13 @@ public:
 
 class ProfileScopeGuard {
 public:
-    ProfileScopeGuard(const char* ZoneName, const char* FunctionName, const char* FileName,
-                      u32 LineNumber, u32 ColorRgb = 0) noexcept;
+    ProfileScopeGuard(
+        const char* ZoneName,
+        const char* FunctionName,
+        const char* FileName,
+        u32 LineNumber,
+        u32 ColorRgb = 0
+    ) noexcept;
     ~ProfileScopeGuard() noexcept;
 
     ProfileScopeGuard(const ProfileScopeGuard&) = delete;
@@ -48,14 +53,23 @@ private:
 #define PLANA_PROFILE_CONCAT(A, B) PLANA_PROFILE_CONCAT_INNER(A, B)
 
 #define PLANA_PROFILE_FRAME() ::plana::core::Profiler::MarkFrameEnd(nullptr)
-#define PLANA_PROFILE_SCOPE(ZoneNameLiteral)                                       \
+#define PLANA_PROFILE_SCOPE(ZoneNameLiteral) \
     ::plana::core::ProfileScopeGuard PLANA_PROFILE_CONCAT(ProfileGuard, __LINE__)( \
-        (ZoneNameLiteral), __func__, __FILE__, static_cast<::plana::u32>(__LINE__), 0u)
-#define PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, ColorHex)                       \
+        (ZoneNameLiteral), \
+        __func__, \
+        __FILE__, \
+        static_cast<::plana::u32>(__LINE__), \
+        0u \
+    )
+#define PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, ColorHex) \
     ::plana::core::ProfileScopeGuard PLANA_PROFILE_CONCAT(ProfileGuard, __LINE__)( \
-        (ZoneNameLiteral), __func__, __FILE__, static_cast<::plana::u32>(__LINE__), (ColorHex))
-#define PLANA_PROFILE_THREAD(ThreadNameLiteral) \
-    ::plana::core::Profiler::SetThreadName(ThreadNameLiteral)
+        (ZoneNameLiteral), \
+        __func__, \
+        __FILE__, \
+        static_cast<::plana::u32>(__LINE__), \
+        (ColorHex) \
+    )
+#define PLANA_PROFILE_THREAD(ThreadNameLiteral) ::plana::core::Profiler::SetThreadName(ThreadNameLiteral)
 #define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpr) \
     ::plana::core::Profiler::PlotValue((PlotNameLiteral), static_cast<::plana::f64>(ValueExpr))
 
@@ -63,8 +77,7 @@ private:
 
 #define PLANA_PROFILE_FRAME() ((void)0)
 #define PLANA_PROFILE_SCOPE(ZoneNameLiteral) ((void)(ZoneNameLiteral))
-#define PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, ColorHex) \
-    ((void)(ZoneNameLiteral), (void)(ColorHex))
+#define PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, ColorHex) ((void)(ZoneNameLiteral), (void)(ColorHex))
 #define PLANA_PROFILE_THREAD(ThreadNameLiteral) ((void)(ThreadNameLiteral))
 #define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpr) ((void)(PlotNameLiteral), (void)(ValueExpr))
 

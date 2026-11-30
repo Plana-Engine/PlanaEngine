@@ -21,8 +21,10 @@ public:
         return OwnerDevice != nullptr && NativeCmd != nullptr;
     }
 
-    void PipelineBarriers(std::span<const BufferBarrier> BufferBarriers,
-                          std::span<const TextureBarrier> TextureBarriers);
+    void PipelineBarriers(
+        std::span<const BufferBarrier> BufferBarriers,
+        std::span<const TextureBarrier> TextureBarriers
+    );
     void TextureTransition(TextureHandle Texture, ResourceState Before, ResourceState After);
     void BufferTransition(BufferHandle Buffer, ResourceState Before, ResourceState After);
 
@@ -38,29 +40,51 @@ public:
     void BindVertexBuffer(BufferHandle Buffer, u64 OffsetBytes = 0);
     void BindIndexBufferU32(BufferHandle Buffer, u64 OffsetBytes = 0);
 
-    void PushConstants(GraphicsPipelineHandle Pipeline, const void* Data, u32 SizeBytes,
-                       u32 OffsetBytes = 0);
-    void PushComputeConstants(ComputePipelineHandle Pipeline, const void* Data, u32 SizeBytes,
-                              u32 OffsetBytes = 0);
+    void PushConstants(GraphicsPipelineHandle Pipeline, const void* Data, u32 SizeBytes, u32 OffsetBytes = 0);
+    void PushComputeConstants(ComputePipelineHandle Pipeline, const void* Data, u32 SizeBytes, u32 OffsetBytes = 0);
 
     void Draw(u32 VertexCount, u32 InstanceCount = 1, u32 FirstVertex = 0, u32 FirstInstance = 0);
-    void DrawIndexed(u32 IndexCount, u32 InstanceCount = 1, u32 FirstIndex = 0,
-                     i32 VertexOffset = 0, u32 FirstInstance = 0);
+    void DrawIndexed(
+        u32 IndexCount,
+        u32 InstanceCount = 1,
+        u32 FirstIndex = 0,
+        i32 VertexOffset = 0,
+        u32 FirstInstance = 0
+    );
 
-    void DrawIndexedIndirect(BufferHandle IndirectBuffer, u64 OffsetBytes, u32 DrawCount,
-                             u32 StrideBytes = sizeof(DrawIndexedIndirectCommand));
-    void DrawIndexedIndirectCount(BufferHandle IndirectBuffer, u64 OffsetBytes,
-                                  BufferHandle CountBuffer, u64 CountOffsetBytes, u32 MaxDrawCount,
-                                  u32 StrideBytes = sizeof(DrawIndexedIndirectCommand));
+    void DrawIndexedIndirect(
+        BufferHandle IndirectBuffer,
+        u64 OffsetBytes,
+        u32 DrawCount,
+        u32 StrideBytes = sizeof(DrawIndexedIndirectCommand)
+    );
+    void DrawIndexedIndirectCount(
+        BufferHandle IndirectBuffer,
+        u64 OffsetBytes,
+        BufferHandle CountBuffer,
+        u64 CountOffsetBytes,
+        u32 MaxDrawCount,
+        u32 StrideBytes = sizeof(DrawIndexedIndirectCommand)
+    );
 
     void Dispatch(u32 GroupCountX, u32 GroupCountY = 1, u32 GroupCountZ = 1);
 
     void FillBufferU32(BufferHandle DstBuffer, u64 DstOffsetBytes, u64 SizeBytes, u32 Value);
-    void CopyBuffer(BufferHandle SrcBuffer, BufferHandle DstBuffer, u64 SizeBytes,
-                    u64 SrcOffsetBytes = 0, u64 DstOffsetBytes = 0);
+    void CopyBuffer(
+        BufferHandle SrcBuffer,
+        BufferHandle DstBuffer,
+        u64 SizeBytes,
+        u64 SrcOffsetBytes = 0,
+        u64 DstOffsetBytes = 0
+    );
     void CopyBufferToTexture(BufferHandle SrcBuffer, TextureHandle DstTexture);
-    void CopyBufferToTextureSubresource(BufferHandle SrcBuffer, u64 SrcOffsetBytes,
-                                        TextureHandle DstTexture, u32 MipLevel, u32 ArrayLayer);
+    void CopyBufferToTextureSubresource(
+        BufferHandle SrcBuffer,
+        u64 SrcOffsetBytes,
+        TextureHandle DstTexture,
+        u32 MipLevel,
+        u32 ArrayLayer
+    );
     void CopyTextureToBuffer(TextureHandle SrcTexture, BufferHandle DstBuffer);
 
     // Blits an offscreen color target (must be in TransferSrc state) into the active swapchain
@@ -71,7 +95,9 @@ public:
     void BeginGpuTimestampScope(std::string_view ScopeName);
     void EndGpuTimestampScope();
 
-    [[nodiscard]] void* GetNativeHandle() const noexcept { return NativeCmd; }
+    [[nodiscard]] void* GetNativeHandle() const noexcept {
+        return NativeCmd;
+    }
 
 private:
     Device* OwnerDevice = nullptr;

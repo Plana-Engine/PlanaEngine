@@ -35,26 +35,38 @@ struct TextureCookResult {
     std::string ErrorMessage;
 };
 
-[[nodiscard]] bool DecodeImageBytes(std::span<const u8> EncodedBytes, DecodedImageRgba& OutImage,
-                                    std::string& OutError);
+[[nodiscard]] bool DecodeImageBytes(
+    std::span<const u8> EncodedBytes,
+    DecodedImageRgba& OutImage,
+    std::string& OutError
+);
 
-[[nodiscard]] bool DecodeImageFile(std::string_view PhysicalFilePath, DecodedImageRgba& OutImage,
-                                   std::string& OutError);
+[[nodiscard]] bool DecodeImageFile(
+    std::string_view PhysicalFilePath,
+    DecodedImageRgba& OutImage,
+    std::string& OutError
+);
 
 // Packs separate glTF Occlusion (R) and MetallicRoughness (G=Roughness, B=Metallic) images into
 // a unified linear ORM RGBA8 image. Either input may be empty (defaults: Occlusion=1, Rough=1,
 // Metallic=1 so material scalar factors multiply cleanly).
-[[nodiscard]] DecodedImageRgba CombineOrmImages(const DecodedImageRgba* OcclusionImg,
-                                                const DecodedImageRgba* MetallicRoughnessImg);
+[[nodiscard]] DecodedImageRgba CombineOrmImages(
+    const DecodedImageRgba* OcclusionImg,
+    const DecodedImageRgba* MetallicRoughnessImg
+);
 
-[[nodiscard]] TextureCookResult CookDecodedTexture(const DecodedImageRgba& SourceImage,
-                                                   TextureSemantic Semantic,
-                                                   const core::Uuid& SourceHash,
-                                                   bool GenerateMipmaps = true);
+[[nodiscard]] TextureCookResult CookDecodedTexture(
+    const DecodedImageRgba& SourceImage,
+    TextureSemantic Semantic,
+    const core::Uuid& SourceHash,
+    bool GenerateMipmaps = true
+);
 
-[[nodiscard]] TextureCookResult CookTextureFromBytes(std::span<const u8> EncodedBytes,
-                                                     TextureSemantic Semantic,
-                                                     const core::Uuid& SourceHash,
-                                                     bool GenerateMipmaps = true);
+[[nodiscard]] TextureCookResult CookTextureFromBytes(
+    std::span<const u8> EncodedBytes,
+    TextureSemantic Semantic,
+    const core::Uuid& SourceHash,
+    bool GenerateMipmaps = true
+);
 
 }  // namespace plana::cooker

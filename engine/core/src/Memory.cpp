@@ -46,8 +46,7 @@ LinearAllocator::LinearAllocator(usize InCapacityBytes, usize BaseAlignment)
     if (InCapacityBytes > 0) {
         const usize EffectiveAlignment = std::max<usize>(BaseAlignment, alignof(std::max_align_t));
         Buffer = static_cast<u8*>(AlignedAlloc(InCapacityBytes, EffectiveAlignment));
-        PLANA_VERIFY(Buffer != nullptr, "Failed to allocate LinearAllocator buffer ({} bytes)",
-                     InCapacityBytes);
+        PLANA_VERIFY(Buffer != nullptr, "Failed to allocate LinearAllocator buffer ({} bytes)", InCapacityBytes);
     }
 }
 
@@ -56,10 +55,10 @@ LinearAllocator::~LinearAllocator() {
 }
 
 LinearAllocator::LinearAllocator(LinearAllocator&& Other) noexcept
-    : Buffer(std::exchange(Other.Buffer, nullptr)),
-      Capacity(std::exchange(Other.Capacity, 0)),
-      Offset(std::exchange(Other.Offset, 0)),
-      PeakOffset(std::exchange(Other.PeakOffset, 0)) {}
+    : Buffer(std::exchange(Other.Buffer, nullptr))
+    , Capacity(std::exchange(Other.Capacity, 0))
+    , Offset(std::exchange(Other.Offset, 0))
+    , PeakOffset(std::exchange(Other.PeakOffset, 0)) {}
 
 LinearAllocator& LinearAllocator::operator=(LinearAllocator&& Other) noexcept {
     if (this != &Other) {
@@ -113,14 +112,19 @@ void LinearAllocator::Reset() noexcept {
 }
 
 UntypedPoolAllocator::UntypedPoolAllocator(usize BlockSize, usize BlockAlignment, usize InCapacity)
-    : Alignment(std::max(BlockAlignment, alignof(FreeNode))), Capacity(InCapacity) {
+    : Alignment(std::max(BlockAlignment, alignof(FreeNode)))
+    , Capacity(InCapacity) {
     PLANA_VERIFY(IsPowerOfTwo(Alignment), "Pool alignment must be a power of two");
     const bool StrideOk = TryAlignUp(std::max(BlockSize, sizeof(FreeNode)), Alignment, Stride);
     PLANA_VERIFY(StrideOk && Stride > 0, "Pool stride overflow");
 
     if (Capacity > 0) {
-        PLANA_VERIFY(Capacity <= (std::numeric_limits<usize>::max() / Stride),
-                     "PoolAllocator capacity overflow ({} * {})", Stride, Capacity);
+        PLANA_VERIFY(
+            Capacity <= (std::numeric_limits<usize>::max() / Stride),
+            "PoolAllocator capacity overflow ({} * {})",
+            Stride,
+            Capacity
+        );
         Buffer = static_cast<u8*>(AlignedAlloc(Stride * Capacity, Alignment));
         PLANA_VERIFY(Buffer != nullptr, "Failed to allocate PoolAllocator buffer");
         OccupancyBits.assign((Capacity + 63) / 64, 0ULL);
@@ -133,14 +137,14 @@ UntypedPoolAllocator::~UntypedPoolAllocator() {
 }
 
 UntypedPoolAllocator::UntypedPoolAllocator(UntypedPoolAllocator&& Other) noexcept
-    : Buffer(std::exchange(Other.Buffer, nullptr)),
-      FreeHead(std::exchange(Other.FreeHead, nullptr)),
-      OccupancyBits(std::exchange(Other.OccupancyBits, {})),
-      Stride(std::exchange(Other.Stride, 0)),
-      Alignment(std::exchange(Other.Alignment, 0)),
-      Capacity(std::exchange(Other.Capacity, 0)),
-      ActiveCount(std::exchange(Other.ActiveCount, 0)),
-      PeakCount(std::exchange(Other.PeakCount, 0)) {}
+    : Buffer(std::exchange(Other.Buffer, nullptr))
+    , FreeHead(std::exchange(Other.FreeHead, nullptr))
+    , OccupancyBits(std::exchange(Other.OccupancyBits, {}))
+    , Stride(std::exchange(Other.Stride, 0))
+    , Alignment(std::exchange(Other.Alignment, 0))
+    , Capacity(std::exchange(Other.Capacity, 0))
+    , ActiveCount(std::exchange(Other.ActiveCount, 0))
+    , PeakCount(std::exchange(Other.PeakCount, 0)) {}
 
 UntypedPoolAllocator& UntypedPoolAllocator::operator=(UntypedPoolAllocator&& Other) noexcept {
     if (this != &Other) {
@@ -191,8 +195,10 @@ void* UntypedPoolAllocator::Allocate() noexcept {
     }
     const usize WordIdx = SlotIndex / 64;
     const u64 BitMask = 1ULL << (SlotIndex % 64);
-    PLANA_ASSERT((OccupancyBits[WordIdx] & BitMask) == 0,
-                 "PoolAllocator FreeHead pointed to an already-allocated slot");
+    PLANA_ASSERT(
+        (OccupancyBits[WordIdx] & BitMask) == 0,
+        "PoolAllocator FreeHead pointed to an already-allocated slot"
+    );
 
     FreeHead = Node->Next;
     OccupancyBits[WordIdx] |= BitMask;

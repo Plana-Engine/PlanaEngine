@@ -9,10 +9,13 @@
 namespace plana::rhi {
 
 CommandList::CommandList(Device* InDevice, void* InCommandBuffer) noexcept
-    : OwnerDevice(InDevice), NativeCmd(InCommandBuffer) {}
+    : OwnerDevice(InDevice)
+    , NativeCmd(InCommandBuffer) {}
 
-void CommandList::PipelineBarriers(std::span<const BufferBarrier> BufferBarriers,
-                                   std::span<const TextureBarrier> TextureBarriers) {
+void CommandList::PipelineBarriers(
+    std::span<const BufferBarrier> BufferBarriers,
+    std::span<const TextureBarrier> TextureBarriers
+) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     if (!IsValid() || (BufferBarriers.empty() && TextureBarriers.empty())) {
         return;
@@ -63,16 +66,14 @@ void CommandList::PipelineBarriers(std::span<const BufferBarrier> BufferBarriers
 
         const u32 TotalMips = std::max<u32>(1u, Slot->Desc.MipLevels);
         const u32 BaseMip = std::min(Barrier.BaseMipLevel, TotalMips - 1u);
-        const u32 MipCount =
-            (Barrier.MipLevelCount == 0xFFFFFFFFu)
-                ? (TotalMips - BaseMip)
-                : std::max<u32>(1u, std::min(Barrier.MipLevelCount, TotalMips - BaseMip));
+        const u32 MipCount = (Barrier.MipLevelCount == 0xFFFFFFFFu)
+            ? (TotalMips - BaseMip)
+            : std::max<u32>(1u, std::min(Barrier.MipLevelCount, TotalMips - BaseMip));
         const u32 TotalLayers = std::max<u32>(1u, Slot->Desc.ArrayLayers);
         const u32 BaseLayer = std::min(Barrier.BaseArrayLayer, TotalLayers - 1u);
-        const u32 LayerCount =
-            (Barrier.ArrayLayerCount == 0xFFFFFFFFu)
-                ? (TotalLayers - BaseLayer)
-                : std::max<u32>(1u, std::min(Barrier.ArrayLayerCount, TotalLayers - BaseLayer));
+        const u32 LayerCount = (Barrier.ArrayLayerCount == 0xFFFFFFFFu)
+            ? (TotalLayers - BaseLayer)
+            : std::max<u32>(1u, std::min(Barrier.ArrayLayerCount, TotalLayers - BaseLayer));
 
         VkImageMemoryBarrier2 VkBarrier{};
         VkBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
@@ -107,8 +108,7 @@ void CommandList::PipelineBarriers(std::span<const BufferBarrier> BufferBarriers
     vkCmdPipelineBarrier2(Cmd, &DepInfo);
 }
 
-void CommandList::TextureTransition(TextureHandle Texture, ResourceState Before,
-                                    ResourceState After) {
+void CommandList::TextureTransition(TextureHandle Texture, ResourceState Before, ResourceState After) {
     const std::array<TextureBarrier, 1> Barriers = {
         TextureBarrier{.Texture = Texture, .Before = Before, .After = After},
     };
@@ -136,11 +136,9 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
             continue;
         }
         const bool NeedsSubView = Att.UseSubresource || Att.MipLevel > 0 || Att.ArrayLayer > 0 ||
-                                  Slot->Desc.Dimension != TextureDimension::Tex2D;
+            Slot->Desc.Dimension != TextureDimension::Tex2D;
         const VkImageView TargetView =
-            NeedsSubView
-                ? Slot->GetOrCreateSubView(State.LogicalDevice, Att.MipLevel, Att.ArrayLayer)
-                : Slot->View;
+            NeedsSubView ? Slot->GetOrCreateSubView(State.LogicalDevice, Att.MipLevel, Att.ArrayLayer) : Slot->View;
 
         VkRenderingAttachmentInfo VkAtt{};
         VkAtt.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -161,23 +159,21 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
         TextureSlot* DepthSlot = State.FindTextureMutable(Info.DepthAttachment.Texture);
         PLANA_ASSERT(DepthSlot != nullptr, "Invalid depth attachment TextureHandle");
         if (DepthSlot != nullptr) {
-            const bool NeedsSubView = Info.DepthAttachment.UseSubresource ||
-                                      Info.DepthAttachment.MipLevel > 0 ||
-                                      Info.DepthAttachment.ArrayLayer > 0 ||
-                                      DepthSlot->Desc.Dimension != TextureDimension::Tex2D;
-            const VkImageView TargetView =
-                NeedsSubView ? DepthSlot->GetOrCreateSubView(State.LogicalDevice,
-                                                             Info.DepthAttachment.MipLevel,
-                                                             Info.DepthAttachment.ArrayLayer)
-                             : DepthSlot->View;
+            const bool NeedsSubView = Info.DepthAttachment.UseSubresource || Info.DepthAttachment.MipLevel > 0 ||
+                Info.DepthAttachment.ArrayLayer > 0 || DepthSlot->Desc.Dimension != TextureDimension::Tex2D;
+            const VkImageView TargetView = NeedsSubView ? DepthSlot->GetOrCreateSubView(
+                                                              State.LogicalDevice,
+                                                              Info.DepthAttachment.MipLevel,
+                                                              Info.DepthAttachment.ArrayLayer
+                                                          )
+                                                        : DepthSlot->View;
 
             DepthAtt.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
             DepthAtt.imageView = TargetView;
             DepthAtt.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-            DepthAtt.loadOp = Info.DepthAttachment.LoadClear ? VK_ATTACHMENT_LOAD_OP_CLEAR
-                                                             : VK_ATTACHMENT_LOAD_OP_LOAD;
-            DepthAtt.storeOp = Info.DepthAttachment.Store ? VK_ATTACHMENT_STORE_OP_STORE
-                                                          : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+            DepthAtt.loadOp = Info.DepthAttachment.LoadClear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+            DepthAtt.storeOp =
+                Info.DepthAttachment.Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
             DepthAtt.clearValue.depthStencil.depth = Info.DepthAttachment.ClearDepth;
             DepthAtt.clearValue.depthStencil.stencil = 0;
             DepthPtr = &DepthAtt;
@@ -255,8 +251,16 @@ void CommandList::BindGraphicsPipeline(GraphicsPipelineHandle Pipeline) {
 
     vkCmdBindPipeline(Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Slot->Pipeline);
     if (State.BindlessSet != VK_NULL_HANDLE) {
-        vkCmdBindDescriptorSets(Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Slot->Layout, 0, 1,
-                                &State.BindlessSet, 0, nullptr);
+        vkCmdBindDescriptorSets(
+            Cmd,
+            VK_PIPELINE_BIND_POINT_GRAPHICS,
+            Slot->Layout,
+            0,
+            1,
+            &State.BindlessSet,
+            0,
+            nullptr
+        );
     }
 }
 
@@ -272,8 +276,16 @@ void CommandList::BindComputePipeline(ComputePipelineHandle Pipeline) {
 
     vkCmdBindPipeline(Cmd, VK_PIPELINE_BIND_POINT_COMPUTE, Slot->Pipeline);
     if (State.BindlessSet != VK_NULL_HANDLE) {
-        vkCmdBindDescriptorSets(Cmd, VK_PIPELINE_BIND_POINT_COMPUTE, Slot->Layout, 0, 1,
-                                &State.BindlessSet, 0, nullptr);
+        vkCmdBindDescriptorSets(
+            Cmd,
+            VK_PIPELINE_BIND_POINT_COMPUTE,
+            Slot->Layout,
+            0,
+            1,
+            &State.BindlessSet,
+            0,
+            nullptr
+        );
     }
 }
 
@@ -301,8 +313,7 @@ void CommandList::BindIndexBufferU32(BufferHandle Buffer, u64 OffsetBytes) {
     vkCmdBindIndexBuffer(Cmd, Slot->Buffer, OffsetBytes, VK_INDEX_TYPE_UINT32);
 }
 
-void CommandList::PushConstants(GraphicsPipelineHandle Pipeline, const void* Data, u32 SizeBytes,
-                                u32 OffsetBytes) {
+void CommandList::PushConstants(GraphicsPipelineHandle Pipeline, const void* Data, u32 SizeBytes, u32 OffsetBytes) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Cmd = static_cast<VkCommandBuffer>(NativeCmd);
     const PipelineSlot* Slot = OwnerDevice->Impl->FindPipeline(Pipeline);
@@ -310,14 +321,26 @@ void CommandList::PushConstants(GraphicsPipelineHandle Pipeline, const void* Dat
     if (Slot == nullptr || Data == nullptr || SizeBytes == 0) {
         return;
     }
-    PLANA_ASSERT(OffsetBytes + SizeBytes <= Slot->PushConstantBytes,
-                 "PushConstants range exceeds pipeline layout push constant size");
-    vkCmdPushConstants(Cmd, Slot->Layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                       OffsetBytes, SizeBytes, Data);
+    PLANA_ASSERT(
+        OffsetBytes + SizeBytes <= Slot->PushConstantBytes,
+        "PushConstants range exceeds pipeline layout push constant size"
+    );
+    vkCmdPushConstants(
+        Cmd,
+        Slot->Layout,
+        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+        OffsetBytes,
+        SizeBytes,
+        Data
+    );
 }
 
-void CommandList::PushComputeConstants(ComputePipelineHandle Pipeline, const void* Data,
-                                       u32 SizeBytes, u32 OffsetBytes) {
+void CommandList::PushComputeConstants(
+    ComputePipelineHandle Pipeline,
+    const void* Data,
+    u32 SizeBytes,
+    u32 OffsetBytes
+) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Cmd = static_cast<VkCommandBuffer>(NativeCmd);
     const ComputePipelineSlot* Slot = OwnerDevice->Impl->FindComputePipeline(Pipeline);
@@ -325,10 +348,11 @@ void CommandList::PushComputeConstants(ComputePipelineHandle Pipeline, const voi
     if (Slot == nullptr || Data == nullptr || SizeBytes == 0) {
         return;
     }
-    PLANA_ASSERT(OffsetBytes + SizeBytes <= Slot->PushConstantBytes,
-                 "PushComputeConstants range exceeds pipeline layout push constant size");
-    vkCmdPushConstants(Cmd, Slot->Layout, VK_SHADER_STAGE_COMPUTE_BIT, OffsetBytes, SizeBytes,
-                       Data);
+    PLANA_ASSERT(
+        OffsetBytes + SizeBytes <= Slot->PushConstantBytes,
+        "PushComputeConstants range exceeds pipeline layout push constant size"
+    );
+    vkCmdPushConstants(Cmd, Slot->Layout, VK_SHADER_STAGE_COMPUTE_BIT, OffsetBytes, SizeBytes, Data);
 }
 
 void CommandList::Draw(u32 VertexCount, u32 InstanceCount, u32 FirstVertex, u32 FirstInstance) {
@@ -337,15 +361,13 @@ void CommandList::Draw(u32 VertexCount, u32 InstanceCount, u32 FirstVertex, u32 
     vkCmdDraw(Cmd, VertexCount, InstanceCount, FirstVertex, FirstInstance);
 }
 
-void CommandList::DrawIndexed(u32 IndexCount, u32 InstanceCount, u32 FirstIndex, i32 VertexOffset,
-                              u32 FirstInstance) {
+void CommandList::DrawIndexed(u32 IndexCount, u32 InstanceCount, u32 FirstIndex, i32 VertexOffset, u32 FirstInstance) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Cmd = static_cast<VkCommandBuffer>(NativeCmd);
     vkCmdDrawIndexed(Cmd, IndexCount, InstanceCount, FirstIndex, VertexOffset, FirstInstance);
 }
 
-void CommandList::DrawIndexedIndirect(BufferHandle IndirectBuffer, u64 OffsetBytes, u32 DrawCount,
-                                      u32 StrideBytes) {
+void CommandList::DrawIndexedIndirect(BufferHandle IndirectBuffer, u64 OffsetBytes, u32 DrawCount, u32 StrideBytes) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     if (DrawCount == 0) {
         return;
@@ -362,16 +384,25 @@ void CommandList::DrawIndexedIndirect(BufferHandle IndirectBuffer, u64 OffsetByt
         vkCmdDrawIndexedIndirect(Cmd, Buf->Buffer, OffsetBytes, DrawCount, StrideBytes);
     } else {
         for (u32 DrawIdx = 0; DrawIdx < DrawCount; ++DrawIdx) {
-            vkCmdDrawIndexedIndirect(Cmd, Buf->Buffer,
-                                     OffsetBytes + static_cast<u64>(DrawIdx) * StrideBytes, 1,
-                                     StrideBytes);
+            vkCmdDrawIndexedIndirect(
+                Cmd,
+                Buf->Buffer,
+                OffsetBytes + static_cast<u64>(DrawIdx) * StrideBytes,
+                1,
+                StrideBytes
+            );
         }
     }
 }
 
-void CommandList::DrawIndexedIndirectCount(BufferHandle IndirectBuffer, u64 OffsetBytes,
-                                           BufferHandle CountBuffer, u64 CountOffsetBytes,
-                                           u32 MaxDrawCount, u32 StrideBytes) {
+void CommandList::DrawIndexedIndirectCount(
+    BufferHandle IndirectBuffer,
+    u64 OffsetBytes,
+    BufferHandle CountBuffer,
+    u64 CountOffsetBytes,
+    u32 MaxDrawCount,
+    u32 StrideBytes
+) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     if (MaxDrawCount == 0) {
         return;
@@ -380,15 +411,21 @@ void CommandList::DrawIndexedIndirectCount(BufferHandle IndirectBuffer, u64 Offs
     const auto& State = *OwnerDevice->Impl;
     const BufferSlot* IndBuf = State.FindBuffer(IndirectBuffer);
     const BufferSlot* CntBuf = State.FindBuffer(CountBuffer);
-    PLANA_ASSERT(IndBuf != nullptr && CntBuf != nullptr,
-                 "Invalid buffer handle in DrawIndexedIndirectCount");
+    PLANA_ASSERT(IndBuf != nullptr && CntBuf != nullptr, "Invalid buffer handle in DrawIndexedIndirectCount");
     if (IndBuf == nullptr || CntBuf == nullptr) {
         return;
     }
 
     if (State.Properties.SupportsDrawIndirectCount && vkCmdDrawIndexedIndirectCount != nullptr) {
-        vkCmdDrawIndexedIndirectCount(Cmd, IndBuf->Buffer, OffsetBytes, CntBuf->Buffer,
-                                      CountOffsetBytes, MaxDrawCount, StrideBytes);
+        vkCmdDrawIndexedIndirectCount(
+            Cmd,
+            IndBuf->Buffer,
+            OffsetBytes,
+            CntBuf->Buffer,
+            CountOffsetBytes,
+            MaxDrawCount,
+            StrideBytes
+        );
     } else {
         DrawIndexedIndirect(IndirectBuffer, OffsetBytes, MaxDrawCount, StrideBytes);
     }
@@ -403,8 +440,7 @@ void CommandList::Dispatch(u32 GroupCountX, u32 GroupCountY, u32 GroupCountZ) {
     vkCmdDispatch(Cmd, GroupCountX, GroupCountY, GroupCountZ);
 }
 
-void CommandList::FillBufferU32(BufferHandle DstBuffer, u64 DstOffsetBytes, u64 SizeBytes,
-                                u32 Value) {
+void CommandList::FillBufferU32(BufferHandle DstBuffer, u64 DstOffsetBytes, u64 SizeBytes, u32 Value) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     if (SizeBytes == 0) {
         return;
@@ -418,8 +454,13 @@ void CommandList::FillBufferU32(BufferHandle DstBuffer, u64 DstOffsetBytes, u64 
     vkCmdFillBuffer(Cmd, Dst->Buffer, DstOffsetBytes, SizeBytes, Value);
 }
 
-void CommandList::CopyBuffer(BufferHandle SrcBuffer, BufferHandle DstBuffer, u64 SizeBytes,
-                             u64 SrcOffsetBytes, u64 DstOffsetBytes) {
+void CommandList::CopyBuffer(
+    BufferHandle SrcBuffer,
+    BufferHandle DstBuffer,
+    u64 SizeBytes,
+    u64 SrcOffsetBytes,
+    u64 DstOffsetBytes
+) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Cmd = static_cast<VkCommandBuffer>(NativeCmd);
     const auto& State = *OwnerDevice->Impl;
@@ -450,25 +491,27 @@ void CommandList::CopyBufferToTexture(BufferHandle SrcBuffer, TextureHandle DstT
     CopyBufferToTextureSubresource(SrcBuffer, 0, DstTexture, 0, 0);
 }
 
-void CommandList::CopyBufferToTextureSubresource(BufferHandle SrcBuffer, u64 SrcOffsetBytes,
-                                                 TextureHandle DstTexture, u32 MipLevel,
-                                                 u32 ArrayLayer) {
+void CommandList::CopyBufferToTextureSubresource(
+    BufferHandle SrcBuffer,
+    u64 SrcOffsetBytes,
+    TextureHandle DstTexture,
+    u32 MipLevel,
+    u32 ArrayLayer
+) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Cmd = static_cast<VkCommandBuffer>(NativeCmd);
     const auto& State = *OwnerDevice->Impl;
     const BufferSlot* Src = State.FindBuffer(SrcBuffer);
     const TextureSlot* Dst = State.FindTexture(DstTexture);
-    PLANA_ASSERT(Src != nullptr && Dst != nullptr,
-                 "Invalid handle in CopyBufferToTextureSubresource");
+    PLANA_ASSERT(Src != nullptr && Dst != nullptr, "Invalid handle in CopyBufferToTextureSubresource");
     if (Src == nullptr || Dst == nullptr) {
         return;
     }
 
     const u32 MipWidth = std::max(1u, Dst->Desc.Width >> MipLevel);
     const u32 MipHeight = std::max(1u, Dst->Desc.Height >> MipLevel);
-    const u32 MipDepth = (Dst->Desc.Dimension == TextureDimension::Tex3D)
-                             ? std::max(1u, Dst->Desc.Depth >> MipLevel)
-                             : 1u;
+    const u32 MipDepth =
+        (Dst->Desc.Dimension == TextureDimension::Tex3D) ? std::max(1u, Dst->Desc.Depth >> MipLevel) : 1u;
 
     VkBufferImageCopy2 Region{};
     Region.sType = VK_STRUCTURE_TYPE_BUFFER_IMAGE_COPY_2;
@@ -514,8 +557,7 @@ void CommandList::CopyTextureToBuffer(TextureHandle SrcTexture, BufferHandle Dst
     Region.imageSubresource.baseArrayLayer = 0;
     Region.imageSubresource.layerCount = 1;
     Region.imageOffset = {.x = 0, .y = 0, .z = 0};
-    Region.imageExtent = {
-        .width = Src->Desc.Width, .height = Src->Desc.Height, .depth = Src->Desc.Depth};
+    Region.imageExtent = {.width = Src->Desc.Width, .height = Src->Desc.Height, .depth = Src->Desc.Depth};
 
     VkCopyImageToBufferInfo2 CopyInfo{};
     CopyInfo.sType = VK_STRUCTURE_TYPE_COPY_IMAGE_TO_BUFFER_INFO_2;
@@ -681,11 +723,13 @@ void CommandList::EndGpuTimestampScope() {
     const u32 EndIdx = Frame.NextTimestampQuery++;
     vkCmdWriteTimestamp2(Cmd, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, Frame.TimestampPool, EndIdx);
 
-    Frame.TimestampScopes.push_back(TimestampScopeRecord{
-        .Name = std::move(Frame.OpenScopeName),
-        .StartQuery = Frame.OpenScopeQuery,
-        .EndQuery = EndIdx,
-    });
+    Frame.TimestampScopes.push_back(
+        TimestampScopeRecord{
+            .Name = std::move(Frame.OpenScopeName),
+            .StartQuery = Frame.OpenScopeQuery,
+            .EndQuery = EndIdx,
+        }
+    );
     Frame.OpenScopeQuery = 0xFFFFFFFFu;
     Frame.OpenScopeName.clear();
 }

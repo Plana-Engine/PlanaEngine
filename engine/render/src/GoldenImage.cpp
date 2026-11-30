@@ -47,8 +47,7 @@ f64 ComputeMeanSsim(const ImageRgba8& ImgA, const ImageRgba8& ImgB) noexcept {
             f64 SumB = 0.0;
             for (u32 Py = BaseY; Py < EndY; ++Py) {
                 for (u32 Px = BaseX; Px < EndX; ++Px) {
-                    const usize Offset =
-                        (static_cast<usize>(Py) * Width + static_cast<usize>(Px)) * 4ULL;
+                    const usize Offset = (static_cast<usize>(Py) * Width + static_cast<usize>(Px)) * 4ULL;
                     SumA += ComputeLuma(&ImgA.Pixels[Offset]);
                     SumB += ComputeLuma(&ImgB.Pixels[Offset]);
                 }
@@ -62,8 +61,7 @@ f64 ComputeMeanSsim(const ImageRgba8& ImgA, const ImageRgba8& ImgB) noexcept {
             f64 Covar = 0.0;
             for (u32 Py = BaseY; Py < EndY; ++Py) {
                 for (u32 Px = BaseX; Px < EndX; ++Px) {
-                    const usize Offset =
-                        (static_cast<usize>(Py) * Width + static_cast<usize>(Px)) * 4ULL;
+                    const usize Offset = (static_cast<usize>(Py) * Width + static_cast<usize>(Px)) * 4ULL;
                     const f64 DiffA = ComputeLuma(&ImgA.Pixels[Offset]) - MeanA;
                     const f64 DiffB = ComputeLuma(&ImgB.Pixels[Offset]) - MeanB;
                     VarA += DiffA * DiffA;
@@ -112,11 +110,9 @@ bool SavePng(const std::filesystem::path& FilePath, const ImageRgba8& Image) {
         std::filesystem::create_directories(Parent, Ec);
     }
 
-    const unsigned Error =
-        lodepng::encode(FilePath.string(), Image.Pixels, Image.Width, Image.Height);
+    const unsigned Error = lodepng::encode(FilePath.string(), Image.Pixels, Image.Width, Image.Height);
     if (Error != 0) {
-        PLANA_LOG_ERROR("GoldenImage", "Failed to save PNG '{}': {}", FilePath.string(),
-                        lodepng_error_text(Error));
+        PLANA_LOG_ERROR("GoldenImage", "Failed to save PNG '{}': {}", FilePath.string(), lodepng_error_text(Error));
         return false;
     }
     return true;
@@ -133,8 +129,7 @@ bool LoadPng(const std::filesystem::path& FilePath, ImageRgba8& OutImage) {
     std::vector<u8> Decoded;
     const unsigned Error = lodepng::decode(Decoded, Width, Height, FilePath.string());
     if (Error != 0) {
-        PLANA_LOG_ERROR("GoldenImage", "Failed to load PNG '{}': {}", FilePath.string(),
-                        lodepng_error_text(Error));
+        PLANA_LOG_ERROR("GoldenImage", "Failed to load PNG '{}': {}", FilePath.string(), lodepng_error_text(Error));
         return false;
     }
 
@@ -144,9 +139,12 @@ bool LoadPng(const std::filesystem::path& FilePath, ImageRgba8& OutImage) {
     return OutImage.IsValid();
 }
 
-ImageDiffResult CompareGoldenImage(const ImageRgba8& Actual, const ImageRgba8& Expected,
-                                   const GoldenDiffThresholds& Thresholds,
-                                   ImageRgba8* OutDiffHeatmap) {
+ImageDiffResult CompareGoldenImage(
+    const ImageRgba8& Actual,
+    const ImageRgba8& Expected,
+    const GoldenDiffThresholds& Thresholds,
+    ImageRgba8* OutDiffHeatmap
+) {
     ImageDiffResult Result{};
     if (!Actual.IsValid() || !Expected.IsValid()) {
         return Result;
@@ -174,8 +172,8 @@ ImageDiffResult CompareGoldenImage(const ImageRgba8& Actual, const ImageRgba8& E
         const usize Base = PxIdx * 4ULL;
         u8 PixelMaxDelta = 0;
         for (usize Chan = 0; Chan < 4ULL; ++Chan) {
-            const i32 Diff = static_cast<i32>(Actual.Pixels[Base + Chan]) -
-                             static_cast<i32>(Expected.Pixels[Base + Chan]);
+            const i32 Diff =
+                static_cast<i32>(Actual.Pixels[Base + Chan]) - static_cast<i32>(Expected.Pixels[Base + Chan]);
             const auto AbsDiff = static_cast<u8>(std::abs(Diff));
             PixelMaxDelta = std::max(PixelMaxDelta, AbsDiff);
             MaxDelta = std::max(MaxDelta, AbsDiff);
@@ -192,8 +190,7 @@ ImageDiffResult CompareGoldenImage(const ImageRgba8& Actual, const ImageRgba8& E
             const u8 Amplified = static_cast<u8>(std::min<u32>(255u, PixelMaxDelta * 4u));
             OutDiffHeatmap->Pixels[Base + 0] = Amplified;
             OutDiffHeatmap->Pixels[Base + 1] = static_cast<u8>(Actual.Pixels[Base + 1] / 4u);
-            OutDiffHeatmap->Pixels[Base + 2] =
-                static_cast<u8>(255u - Amplified > 0 ? (255u - Amplified) / 4u : 0u);
+            OutDiffHeatmap->Pixels[Base + 2] = static_cast<u8>(255u - Amplified > 0 ? (255u - Amplified) / 4u : 0u);
             OutDiffHeatmap->Pixels[Base + 3] = 255u;
         }
     }

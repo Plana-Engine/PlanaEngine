@@ -58,8 +58,11 @@ public:
     GpuAssetCache(const GpuAssetCache&) = delete;
     GpuAssetCache& operator=(const GpuAssetCache&) = delete;
 
-    bool Initialize(rhi::Device& InDevice, rhi::SamplerHandle MaterialSampler,
-                    usize MaxUploadBytesPerFrame = 16ULL * 1024ULL * 1024ULL);
+    bool Initialize(
+        rhi::Device& InDevice,
+        rhi::SamplerHandle MaterialSampler,
+        usize MaxUploadBytesPerFrame = 16ULL * 1024ULL * 1024ULL
+    );
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -68,18 +71,20 @@ public:
     void SetUploadBudgetBytes(usize BytesPerFrame) noexcept;
 
     // Resolves procedural shape slice in the unified geometry arena.
-    [[nodiscard]] GpuSubmeshDrawSlice GetProceduralSlice(RenderMeshKind Kind,
-                                                         bool UseCheckerboard) const noexcept;
-    [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath,
-                                      bool WaitIfLoading);
+    [[nodiscard]] GpuSubmeshDrawSlice GetProceduralSlice(RenderMeshKind Kind, bool UseCheckerboard) const noexcept;
+    [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
     [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;
 
     // Requests/uploads cooked mesh + referenced materials/textures from AssetManager.
     // Returns true and populates OutSlices once geometry is resident in VRAM (returns false while
     // still streaming asynchronously unless WaitIfLoading == true).
-    bool ResolveCookedMesh(asset::AssetManager& Assets, std::string_view MeshLogicalPath,
-                           std::string_view MaterialOverridePath, bool WaitIfLoading,
-                           std::vector<GpuSubmeshDrawSlice>& OutSlices);
+    bool ResolveCookedMesh(
+        asset::AssetManager& Assets,
+        std::string_view MeshLogicalPath,
+        std::string_view MaterialOverridePath,
+        bool WaitIfLoading,
+        std::vector<GpuSubmeshDrawSlice>& OutSlices
+    );
 
     // Flushes dirty GPU material table entries before rendering.
     void SyncMaterialBuffer();

@@ -54,8 +54,7 @@ struct Platform::ImplState {
                     ActiveGamepad = Opened;
                     ActiveGamepadId = Pads[Idx];
                     const char* PadName = SDL_GetGamepadName(Opened);
-                    PLANA_LOG_INFO("Platform", "Connected SDL3 Gamepad '{}'",
-                                   PadName != nullptr ? PadName : "Gamepad");
+                    PLANA_LOG_INFO("Platform", "Connected SDL3 Gamepad '{}'", PadName != nullptr ? PadName : "Gamepad");
                     break;
                 }
             }
@@ -74,7 +73,8 @@ struct Platform::ImplState {
 #endif
 };
 
-Platform::Platform() : Impl(std::make_unique<ImplState>()) {}
+Platform::Platform()
+    : Impl(std::make_unique<ImplState>()) {}
 
 Platform::~Platform() {
     try {
@@ -106,14 +106,12 @@ bool Platform::Initialize(const PlatformConfig& Config) {
         Impl->Width = Config.Window.Width;
         Impl->Height = Config.Window.Height;
         Impl->Initialized = true;
-        PLANA_LOG_INFO("Platform", "Initialized Headless platform ({}x{} virtual)", Impl->Width,
-                       Impl->Height);
+        PLANA_LOG_INFO("Platform", "Initialized Headless platform ({}x{} virtual)", Impl->Width, Impl->Height);
         return true;
     }
 
 #if defined(PLANA_HEADLESS_ONLY)
-    PLANA_LOG_ERROR("Platform",
-                    "Window mode requested, but binary was built with PLANA_HEADLESS_ONLY=ON");
+    PLANA_LOG_ERROR("Platform", "Window mode requested, but binary was built with PLANA_HEADLESS_ONLY=ON");
     return false;
 #else
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
@@ -141,9 +139,12 @@ bool Platform::Initialize(const PlatformConfig& Config) {
         Flags |= SDL_WINDOW_VULKAN;
     }
 
-    Impl->SdlWindow =
-        SDL_CreateWindow(Config.Window.Title.c_str(), static_cast<int>(Config.Window.Width),
-                         static_cast<int>(Config.Window.Height), Flags);
+    Impl->SdlWindow = SDL_CreateWindow(
+        Config.Window.Title.c_str(),
+        static_cast<int>(Config.Window.Width),
+        static_cast<int>(Config.Window.Height),
+        Flags
+    );
     if (Impl->SdlWindow == nullptr) {
         PLANA_LOG_ERROR("Platform", "SDL_CreateWindow failed: {}", SDL_GetError());
         Impl->CloseActiveGamepad();
@@ -169,8 +170,7 @@ bool Platform::Initialize(const PlatformConfig& Config) {
     }
     Impl->Initialized = true;
 
-    PLANA_LOG_INFO("Platform", "Initialized SDL3 Window '{}' ({}x{})", Config.Window.Title,
-                   Impl->Width, Impl->Height);
+    PLANA_LOG_INFO("Platform", "Initialized SDL3 Window '{}' ({}x{})", Config.Window.Title, Impl->Width, Impl->Height);
     return true;
 #endif
 }
@@ -227,9 +227,9 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
             Impl->CurrentDownMask = Injected.DownMask;
             if (glm::dot(Injected.MoveAxis, Injected.MoveAxis) < 1e-8f) {
                 const f32 MoveX = (Injected.IsDown(InputButton::MoveRight) ? 1.0f : 0.0f) -
-                                  (Injected.IsDown(InputButton::MoveLeft) ? 1.0f : 0.0f);
+                    (Injected.IsDown(InputButton::MoveLeft) ? 1.0f : 0.0f);
                 const f32 MoveY = (Injected.IsDown(InputButton::MoveForward) ? 1.0f : 0.0f) -
-                                  (Injected.IsDown(InputButton::MoveBackward) ? 1.0f : 0.0f);
+                    (Injected.IsDown(InputButton::MoveBackward) ? 1.0f : 0.0f);
                 Injected.MoveAxis = core::Vec2{MoveX, MoveY};
                 if (glm::length(Injected.MoveAxis) > 1.0f) {
                     Injected.MoveAxis = glm::normalize(Injected.MoveAxis);
@@ -304,8 +304,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                     break;
 
                 case SDL_EVENT_GAMEPAD_REMOVED:
-                    if (Impl->ActiveGamepad != nullptr &&
-                        Event.gdevice.which == Impl->ActiveGamepadId) {
+                    if (Impl->ActiveGamepad != nullptr && Event.gdevice.which == Impl->ActiveGamepadId) {
                         Impl->CloseActiveGamepad();
                         Impl->TryOpenFirstAvailableGamepad();
                     }
@@ -417,8 +416,8 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                     } else if (Event.button.button == SDL_BUTTON_RIGHT) {
                         UpdateBtn(InputButton::SecondaryAction);
                     }
-                    const u64 MouseHeldMask = ButtonBit(InputButton::PrimaryAction) |
-                                              ButtonBit(InputButton::SecondaryAction);
+                    const u64 MouseHeldMask =
+                        ButtonBit(InputButton::PrimaryAction) | ButtonBit(InputButton::SecondaryAction);
                     (void)SDL_CaptureMouse((Impl->KeyboardMouseDownMask & MouseHeldMask) != 0);
                     break;
                 }
@@ -468,10 +467,10 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                 NormalizeStick(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHTX)),
                 NormalizeStick(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHTY)),
             };
-            Frame.RawLeftTrigger = NormalizeTrigger(
-                SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
-            Frame.RawRightTrigger = NormalizeTrigger(
-                SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
+            Frame.RawLeftTrigger =
+                NormalizeTrigger(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
+            Frame.RawRightTrigger =
+                NormalizeTrigger(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
             Frame.HasGamepadAnalog = true;
         }
     }
@@ -483,10 +482,10 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
     Impl->PrevDownMask = Frame.DownMask;
     Frame.PointerPos = Impl->PointerPos;
 
-    const f32 MoveX = (Frame.IsDown(InputButton::MoveRight) ? 1.0f : 0.0f) -
-                      (Frame.IsDown(InputButton::MoveLeft) ? 1.0f : 0.0f);
+    const f32 MoveX =
+        (Frame.IsDown(InputButton::MoveRight) ? 1.0f : 0.0f) - (Frame.IsDown(InputButton::MoveLeft) ? 1.0f : 0.0f);
     const f32 MoveY = (Frame.IsDown(InputButton::MoveForward) ? 1.0f : 0.0f) -
-                      (Frame.IsDown(InputButton::MoveBackward) ? 1.0f : 0.0f);
+        (Frame.IsDown(InputButton::MoveBackward) ? 1.0f : 0.0f);
     Frame.MoveAxis = core::Vec2{MoveX, MoveY};
     if (glm::length(Frame.MoveAxis) > 1.0f) {
         Frame.MoveAxis = glm::normalize(Frame.MoveAxis);

@@ -20,8 +20,9 @@ TEST_CASE("JobSystem basic Dispatch, ParallelFor, and zero-work edge cases", "[c
     constexpr plana::u32 ItemCount = 50'000;
     std::vector<plana::u32> Output(ItemCount, 0);
 
-    auto Handle = Jobs.ParallelFor(ItemCount, 128,
-                                   [&Output](plana::u32 Index) { Output[Index] = Index * 2 + 1; });
+    auto Handle = Jobs.ParallelFor(ItemCount, 128, [&Output](plana::u32 Index) {
+        Output[Index] = Index * 2 + 1;
+    });
     Jobs.Wait(Handle);
 
     for (plana::u32 Index = 0; Index < ItemCount; ++Index) {
@@ -34,8 +35,7 @@ TEST_CASE("JobSystem basic Dispatch, ParallelFor, and zero-work edge cases", "[c
     REQUIRE(State["initialized"].get<bool>());
     REQUIRE(State["in_flight_jobs"].get<plana::u64>() == 0);
     REQUIRE(State["queued_jobs"].get<plana::u64>() == 0);
-    REQUIRE(State["total_dispatched"].get<plana::u64>() ==
-            State["total_completed"].get<plana::u64>());
+    REQUIRE(State["total_dispatched"].get<plana::u64>() == State["total_completed"].get<plana::u64>());
 }
 
 TEST_CASE("JobSystem single-worker nested Dispatch & Wait does not deadlock", "[core][jobs]") {
@@ -48,8 +48,9 @@ TEST_CASE("JobSystem single-worker nested Dispatch & Wait does not deadlock", "[
     auto Root = Jobs.Dispatch([&]() {
         auto Mid = Jobs.ParallelFor(32, 4, [&](plana::u32 Begin, plana::u32 End) {
             for (plana::u32 Index = Begin; Index < End; ++Index) {
-                auto Leaf = Jobs.Dispatch(
-                    [&, Index]() { LeafSum.fetch_add(Index + 1, std::memory_order_relaxed); });
+                auto Leaf = Jobs.Dispatch([&, Index]() {
+                    LeafSum.fetch_add(Index + 1, std::memory_order_relaxed);
+                });
                 Jobs.Wait(Leaf);
             }
         });
@@ -60,8 +61,7 @@ TEST_CASE("JobSystem single-worker nested Dispatch & Wait does not deadlock", "[
     REQUIRE(LeafSum.load() == (32u * 33u) / 2u);
 }
 
-TEST_CASE("JobSystem multithreaded work-stealing and nested contention stress test",
-          "[core][jobs][stress]") {
+TEST_CASE("JobSystem multithreaded work-stealing and nested contention stress test", "[core][jobs][stress]") {
     plana::core::JobSystem Jobs;
     Jobs.Initialize(4);
 
@@ -76,32 +76,32 @@ TEST_CASE("JobSystem multithreaded work-stealing and nested contention stress te
     for (plana::u32 ProducerIndex = 0; ProducerIndex < ExternalProducers; ++ProducerIndex) {
         Producers.emplace_back([&, ProducerIndex]() {
             for (plana::u32 Iter = 0; Iter < IterationsPerProducer; ++Iter) {
-                auto BatchHandle =
-                    Jobs.ParallelFor(ItemsPerBatch, 16, [&](plana::u32 Begin, plana::u32 End) {
-                        plana::u64 LocalSum = 0;
-                        for (plana::u32 Idx = Begin; Idx < End; ++Idx) {
-                            if (((Idx + ProducerIndex + Iter) & 31u) == 0u) {
-                                volatile plana::u32 Spin = 0;
-                                for (plana::u32 Step = 0; Step < 200; ++Step) {
-                                    Spin = Spin + Step;
-                                }
-                                (void)Spin;
+                auto BatchHandle = Jobs.ParallelFor(ItemsPerBatch, 16, [&](plana::u32 Begin, plana::u32 End) {
+                    plana::u64 LocalSum = 0;
+                    for (plana::u32 Idx = Begin; Idx < End; ++Idx) {
+                        if (((Idx + ProducerIndex + Iter) & 31u) == 0u) {
+                            volatile plana::u32 Spin = 0;
+                            for (plana::u32 Step = 0; Step < 200; ++Step) {
+                                Spin = Spin + Step;
                             }
-                            LocalSum += 1;
+                            (void)Spin;
                         }
+                        LocalSum += 1;
+                    }
 
-                        if (Begin == 0) {
-                            std::atomic<bool> ChildRan{false};
-                            auto Child = Jobs.Dispatch(
-                                [&]() { ChildRan.store(true, std::memory_order_release); });
-                            Jobs.Wait(Child);
-                            if (!ChildRan.load(std::memory_order_acquire)) {
-                                std::abort();
-                            }
+                    if (Begin == 0) {
+                        std::atomic<bool> ChildRan{false};
+                        auto Child = Jobs.Dispatch([&]() {
+                            ChildRan.store(true, std::memory_order_release);
+                        });
+                        Jobs.Wait(Child);
+                        if (!ChildRan.load(std::memory_order_acquire)) {
+                            std::abort();
                         }
+                    }
 
-                        GlobalAccumulator.fetch_add(LocalSum, std::memory_order_relaxed);
-                    });
+                    GlobalAccumulator.fetch_add(LocalSum, std::memory_order_relaxed);
+                });
 
                 Jobs.Wait(BatchHandle);
             }
@@ -114,19 +114,16 @@ TEST_CASE("JobSystem multithreaded work-stealing and nested contention stress te
 
     Jobs.WaitIdle();
 
-    const plana::u64 ExpectedTotal =
-        static_cast<plana::u64>(ExternalProducers) * IterationsPerProducer * ItemsPerBatch;
+    const plana::u64 ExpectedTotal = static_cast<plana::u64>(ExternalProducers) * IterationsPerProducer * ItemsPerBatch;
     REQUIRE(GlobalAccumulator.load() == ExpectedTotal);
 
     const auto Snapshot = Jobs.Inspect();
     REQUIRE(Snapshot["in_flight_jobs"].get<plana::u64>() == 0);
     REQUIRE(Snapshot["queued_jobs"].get<plana::u64>() == 0);
-    REQUIRE(Snapshot["total_dispatched"].get<plana::u64>() ==
-            Snapshot["total_completed"].get<plana::u64>());
+    REQUIRE(Snapshot["total_dispatched"].get<plana::u64>() == Snapshot["total_completed"].get<plana::u64>());
 }
 
-TEST_CASE("JobSystem concurrent Waiters and single-shot Dispatch never lose worker wakeups",
-          "[core][jobs][stress]") {
+TEST_CASE("JobSystem concurrent Waiters and single-shot Dispatch never lose worker wakeups", "[core][jobs][stress]") {
     plana::core::JobSystem Jobs;
     Jobs.Initialize(4);
 
@@ -141,10 +138,13 @@ TEST_CASE("JobSystem concurrent Waiters and single-shot Dispatch never lose work
             }
         });
 
-        std::thread ExternalWaiter([&]() { Jobs.Wait(BlockingJob); });
+        std::thread ExternalWaiter([&]() {
+            Jobs.Wait(BlockingJob);
+        });
 
-        auto TailJob =
-            Jobs.Dispatch([&]() { CompletedSingleShots.fetch_add(1u, std::memory_order_acq_rel); });
+        auto TailJob = Jobs.Dispatch([&]() {
+            CompletedSingleShots.fetch_add(1u, std::memory_order_acq_rel);
+        });
         ReleaseBlocker.store(true, std::memory_order_release);
 
         ExternalWaiter.join();

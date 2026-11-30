@@ -15,7 +15,9 @@ struct MeshAssetHandle {
     u32 Index = 0;
     u32 Generation = 0;
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
     constexpr bool operator==(const MeshAssetHandle&) const noexcept = default;
 };
 
@@ -23,7 +25,9 @@ struct TextureAssetHandle {
     u32 Index = 0;
     u32 Generation = 0;
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
     constexpr bool operator==(const TextureAssetHandle&) const noexcept = default;
 };
 
@@ -31,7 +35,9 @@ struct MaterialAssetHandle {
     u32 Index = 0;
     u32 Generation = 0;
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
     constexpr bool operator==(const MaterialAssetHandle&) const noexcept = default;
 };
 
@@ -39,7 +45,9 @@ struct SkeletonAssetHandle {
     u32 Index = 0;
     u32 Generation = 0;
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
     constexpr bool operator==(const SkeletonAssetHandle&) const noexcept = default;
 };
 
@@ -47,7 +55,9 @@ struct AnimationAssetHandle {
     u32 Index = 0;
     u32 Generation = 0;
 
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Generation != 0; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
     constexpr bool operator==(const AnimationAssetHandle&) const noexcept = default;
 };
 
@@ -91,13 +101,11 @@ struct MeshAssetData {
     std::vector<u32> Indices;
 
     [[nodiscard]] bool HasExtraAttributes() const noexcept {
-        return (Header.VertexFlags & MeshVertexFlags::HasExtraStream) != 0 &&
-               ExtraVertices.size() == Vertices.size();
+        return (Header.VertexFlags & MeshVertexFlags::HasExtraStream) != 0 && ExtraVertices.size() == Vertices.size();
     }
 
     [[nodiscard]] bool HasSkinning() const noexcept {
-        return (Header.VertexFlags & MeshVertexFlags::HasSkinning) != 0 &&
-               SkinVertices.size() == Vertices.size();
+        return (Header.VertexFlags & MeshVertexFlags::HasSkinning) != 0 && SkinVertices.size() == Vertices.size();
     }
 };
 

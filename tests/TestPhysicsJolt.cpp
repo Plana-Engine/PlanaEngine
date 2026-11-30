@@ -14,8 +14,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, and SurfaceType",
-          "[physics][m4]") {
+TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, and SurfaceType", "[physics][m4]") {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
@@ -123,10 +122,8 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
 
     // Live patch SurfaceMaterialTable and Inspect JSON telemetry.
     std::string SurfErr;
-    REQUIRE(Phys.GetSurfaces().PatchFromJson(
-        nlohmann::json{{"Asphalt", {{"tire_grip_multiplier", 1.25f}}}}, SurfErr));
-    CHECK(Phys.GetSurfaces().Get(plana::physics::SurfaceType::Asphalt).TireGripMultiplier ==
-          Catch::Approx(1.25f));
+    REQUIRE(Phys.GetSurfaces().PatchFromJson(nlohmann::json{{"Asphalt", {{"tire_grip_multiplier", 1.25f}}}}, SurfErr));
+    CHECK(Phys.GetSurfaces().Get(plana::physics::SurfaceType::Asphalt).TireGripMultiplier == Catch::Approx(1.25f));
 
     const nlohmann::json Inspected = Phys.Inspect();
     CHECK(Inspected["initialized"] == true);
@@ -184,8 +181,7 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
     }
 
     CHECK(WorldA.TryGet<plana::world::TransformComponent>(BallA)->Position.Y < 6.0);
-    CHECK(WorldB.TryGet<plana::world::TransformComponent>(BallB)->Position.Y ==
-          Catch::Approx(10.0).margin(1e-5));
+    CHECK(WorldB.TryGet<plana::world::TransformComponent>(BallB)->Position.Y == Catch::Approx(10.0).margin(1e-5));
 
     PhysA.Shutdown();
     PhysB.Shutdown();
@@ -194,8 +190,10 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
-TEST_CASE("4-wheel Jolt vehicle acceleration, visual wheel sync, handbrake drift, and live tuning",
-          "[physics][vehicle][m4]") {
+TEST_CASE(
+    "4-wheel Jolt vehicle acceleration, visual wheel sync, handbrake drift, and live tuning",
+    "[physics][vehicle][m4]"
+) {
     using namespace plana;
 
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
@@ -231,8 +229,7 @@ TEST_CASE("4-wheel Jolt vehicle acceleration, visual wheel sync, handbrake drift
     const world::EntityId Coupe = SimWorld.CreateEntity("SportsCoupe");
     auto& CoupeTrans = SimWorld.AddOrReplace<world::TransformComponent>(Coupe);
     CoupeTrans.Position = core::WorldPos64{0.0, 0.70, 0.0};
-    SimWorld.AddOrReplace<physics::RigidBodyComponent>(Coupe).MotionKind =
-        physics::BodyMotionKind::Dynamic;
+    SimWorld.AddOrReplace<physics::RigidBodyComponent>(Coupe).MotionKind = physics::BodyMotionKind::Dynamic;
     auto& Veh = SimWorld.AddOrReplace<physics::VehicleComponent>(Coupe);
     Veh.TuningProfile = "sports_coupe";
 
@@ -272,13 +269,14 @@ TEST_CASE("4-wheel Jolt vehicle acceleration, visual wheel sync, handbrake drift
     CHECK(Veh.CurrentGear >= 1);
     CHECK(Veh.Wheels[0].AngularVelocityRad > 15.0f);
     CHECK(SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.Z > 25.0);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(WheelFl)->Position.Z >
-          SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.Z);
+    CHECK(
+        SimWorld.TryGet<world::TransformComponent>(WheelFl)->Position.Z >
+        SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.Z
+    );
 
     // 3. Zero-restart Live Tuning patch mid-drive (boost engine torque) without losing momentum!
     const f64 PosZBeforePatch = SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.Z;
-    REQUIRE(Phys.GetVehicleTuning().PatchFromJson(nlohmann::json{{"MaxEngineTorqueNm", 900.0f}},
-                                                  Error));
+    REQUIRE(Phys.GetVehicleTuning().PatchFromJson(nlohmann::json{{"MaxEngineTorqueNm", 900.0f}}, Error));
     Phys.SyncFromWorld(SimWorld, Dt);
     Phys.Step(SimWorld, Dt);
     Phys.SyncToWorld(SimWorld);
@@ -299,13 +297,12 @@ TEST_CASE("4-wheel Jolt vehicle acceleration, visual wheel sync, handbrake drift
         if (Veh.IsDrifting) {
             ObservedDrift = true;
         }
-        const core::Vec3 UpVec = SimWorld.TryGet<world::TransformComponent>(Coupe)->Rotation *
-                                 core::Vec3{0.0f, 1.0f, 0.0f};
+        const core::Vec3 UpVec =
+            SimWorld.TryGet<world::TransformComponent>(Coupe)->Rotation * core::Vec3{0.0f, 1.0f, 0.0f};
         CHECK(UpVec.y > 0.5f);  // Never flips/rolls over during aggressive drift
     }
     CHECK(ObservedDrift);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.X <
-          PosXBeforeRightTurn - 1.0);
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.X < PosXBeforeRightTurn - 1.0);
 
     // 5. Brake down and verify zero-delay transition into Reverse (-1) when pressing S!
     Veh.SteerInput = 0.0f;

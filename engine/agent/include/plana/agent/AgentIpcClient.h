@@ -23,11 +23,18 @@ public:
 
     [[nodiscard]] bool IsConnected() const noexcept;
 
-    [[nodiscard]] bool SendRawRequest(std::string_view RequestJsonLine,
-                                      std::string& OutResponseJson, std::string& OutError);
+    [[nodiscard]] bool SendRawRequest(
+        std::string_view RequestJsonLine,
+        std::string& OutResponseJson,
+        std::string& OutError
+    );
 
-    [[nodiscard]] bool Call(std::string_view Method, const nlohmann::json& Params,
-                            nlohmann::json& OutResponse, std::string& OutError);
+    [[nodiscard]] bool Call(
+        std::string_view Method,
+        const nlohmann::json& Params,
+        nlohmann::json& OutResponse,
+        std::string& OutError
+    );
 
 private:
     struct ImplState;

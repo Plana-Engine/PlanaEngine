@@ -10,8 +10,7 @@
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 
-TEST_CASE("Platform Headless synthetic InputFrame injection and button transitions",
-          "[platform][input]") {
+TEST_CASE("Platform Headless synthetic InputFrame injection and button transitions", "[platform][input]") {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
@@ -51,8 +50,7 @@ TEST_CASE("Platform Headless synthetic InputFrame injection and button transitio
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
-TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headless mode",
-          "[runtime]") {
+TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headless mode", "[runtime]") {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
@@ -71,16 +69,24 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     std::atomic<plana::u64> ParallelPhysicsWork{0};
 
     const std::array<FrameStage, 8> AllStages = {
-        FrameStage::Input,         FrameStage::PrePhysics,  FrameStage::Physics,
-        FrameStage::TransformSync, FrameStage::PostPhysics, FrameStage::Anim,
-        FrameStage::RenderSync,    FrameStage::Render,
+        FrameStage::Input,
+        FrameStage::PrePhysics,
+        FrameStage::Physics,
+        FrameStage::TransformSync,
+        FrameStage::PostPhysics,
+        FrameStage::Anim,
+        FrameStage::RenderSync,
+        FrameStage::Render,
     };
 
     for (FrameStage Stage : AllStages) {
         EngineRuntime.RegisterStageCallback(
-            Stage, [Stage, &RecordedStages, &ParallelPhysicsWork](
-                       const plana::runtime::FrameContext& Context, plana::core::JobSystem& Jobs,
-                       plana::core::LinearAllocator& FrameArena) {
+            Stage,
+            [Stage, &RecordedStages, &ParallelPhysicsWork](
+                const plana::runtime::FrameContext& Context,
+                plana::core::JobSystem& Jobs,
+                plana::core::LinearAllocator& FrameArena
+            ) {
                 (void)Context;
                 RecordedStages.push_back(Stage);
 
@@ -93,7 +99,8 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
                     });
                     Jobs.Wait(Handle);
                 }
-            });
+            }
+        );
     }
 
     const auto Stats = EngineRuntime.Run();
@@ -122,7 +129,13 @@ TEST_CASE("CLI argument parser and headless execution entry point", "[cli]") {
     plana::core::Logger::SetConsoleEnabled(false);
 
     const std::array<std::string_view, 7> Args = {
-        "--headless", "--frames", "10", "--seed", "0xABCD", "--threads", "2",
+        "--headless",
+        "--frames",
+        "10",
+        "--seed",
+        "0xABCD",
+        "--threads",
+        "2",
     };
     const auto Parsed = plana::cli::ParseArgs(Args);
     REQUIRE(Parsed.Ok);
@@ -161,7 +174,11 @@ TEST_CASE("CLI argument parser and headless execution entry point", "[cli]") {
     REQUIRE(ParsedEditorDefault.Options.Maximized);
 
     const std::array<std::string_view, 5> EditorSizedArgs = {
-        "--editor", "--width", "1280", "--height", "720",
+        "--editor",
+        "--width",
+        "1280",
+        "--height",
+        "720",
     };
     const auto ParsedEditorSized = plana::cli::ParseArgs(EditorSizedArgs);
     REQUIRE(ParsedEditorSized.Ok);

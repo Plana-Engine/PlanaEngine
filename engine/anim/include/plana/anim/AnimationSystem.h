@@ -15,13 +15,20 @@
 
 namespace plana::anim {
 
-void SampleAnimationClip(const asset::SkeletonAssetData& Skeleton,
-                         const asset::AnimationAssetData& Clip, f32 TimeSeconds, bool Looping,
-                         std::vector<JointLocalTransform>& OutLocalPoses);
+void SampleAnimationClip(
+    const asset::SkeletonAssetData& Skeleton,
+    const asset::AnimationAssetData& Clip,
+    f32 TimeSeconds,
+    bool Looping,
+    std::vector<JointLocalTransform>& OutLocalPoses
+);
 
-void BlendLocalPoses(std::span<const JointLocalTransform> PoseA,
-                     std::span<const JointLocalTransform> PoseB, f32 Alpha,
-                     std::vector<JointLocalTransform>& OutBlended);
+void BlendLocalPoses(
+    std::span<const JointLocalTransform> PoseA,
+    std::span<const JointLocalTransform> PoseB,
+    f32 Alpha,
+    std::vector<JointLocalTransform>& OutBlended
+);
 
 // Instance-owned CPU skeletal animation evaluator shared across Window, Headless, and Dedicated
 // Server modes (zero RHI/Vulkan dependency).
@@ -40,11 +47,15 @@ public:
 
     // Evaluates active SkeletalMesh + Animator entities in deterministic EntityId order using
     // JobSystem::ParallelFor during FrameStage::Anim.
-    void Step(world::World& TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs,
-              f32 DeltaSeconds, bool WaitForAssets = false);
+    void Step(
+        world::World& TargetWorld,
+        asset::AssetManager& Assets,
+        core::JobSystem& Jobs,
+        f32 DeltaSeconds,
+        bool WaitForAssets = false
+    );
 
-    [[nodiscard]] std::span<const core::Mat4> FindSkinningPalette(
-        world::EntityId Entity) const noexcept;
+    [[nodiscard]] std::span<const core::Mat4> FindSkinningPalette(world::EntityId Entity) const noexcept;
 
     [[nodiscard]] nlohmann::json Inspect() const;
 

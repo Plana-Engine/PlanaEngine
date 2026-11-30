@@ -176,19 +176,16 @@ int RunCookerCli(std::span<const std::string_view> Args) {
             }
             RelPath.replace_extension();
             const std::string RelNoExt = PathToUtf8(RelPath);
-            const std::string BasePrefix = Parsed.Options.LogicalPrefix.empty()
-                                               ? std::string("models")
-                                               : Parsed.Options.LogicalPrefix;
+            const std::string BasePrefix =
+                Parsed.Options.LogicalPrefix.empty() ? std::string("models") : Parsed.Options.LogicalPrefix;
             Opts.LogicalPrefix = BasePrefix;
             Opts.LogicalPrefix += '/';
             Opts.LogicalPrefix += RelNoExt;
         }
 
-        const GltfCookSummary Summary =
-            CookGltfFile(PathToUtf8(File), Parsed.Options.OutputCookedDir, Opts);
+        const GltfCookSummary Summary = CookGltfFile(PathToUtf8(File), Parsed.Options.OutputCookedDir, Opts);
         if (!Summary.Success) {
-            std::cerr << "Error cooking '" << PathToUtf8(File) << "': " << Summary.ErrorMessage
-                      << "\n";
+            std::cerr << "Error cooking '" << PathToUtf8(File) << "': " << Summary.ErrorMessage << "\n";
             return 1;
         }
 
@@ -215,11 +212,18 @@ int RunCookerCli(std::span<const std::string_view> Args) {
         };
         std::cout << Report.dump(2) << "\n";
     } else {
-        PLANA_LOG_INFO("Cooker",
-                       "Cooked {} glTF file(s): {} meshes, {} textures, {} materials, {} "
-                       "skeletons, {} animations ({} cached)",
-                       GltfFiles.size(), TotalMeshes, TotalTextures, TotalMaterials, TotalSkeletons,
-                       TotalAnimations, TotalSkipped);
+        PLANA_LOG_INFO(
+            "Cooker",
+            "Cooked {} glTF file(s): {} meshes, {} textures, {} materials, {} "
+            "skeletons, {} animations ({} cached)",
+            GltfFiles.size(),
+            TotalMeshes,
+            TotalTextures,
+            TotalMaterials,
+            TotalSkeletons,
+            TotalAnimations,
+            TotalSkipped
+        );
     }
 
     return 0;

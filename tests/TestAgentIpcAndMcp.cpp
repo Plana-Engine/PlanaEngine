@@ -26,8 +26,12 @@ std::filesystem::path GetM2GoldenDir() {
 #endif
 }
 
-nlohmann::json CallMcpTool(plana::agent::McpServerBridge& Bridge, int Id,
-                           const std::string& ToolName, const nlohmann::json& Args) {
+nlohmann::json CallMcpTool(
+    plana::agent::McpServerBridge& Bridge,
+    int Id,
+    const std::string& ToolName,
+    const nlohmann::json& Args
+) {
     const nlohmann::json Req{
         {"jsonrpc", "2.0"},
         {"id", Id},
@@ -45,8 +49,7 @@ nlohmann::json CallMcpTool(plana::agent::McpServerBridge& Bridge, int Id,
 
 }  // namespace
 
-TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig ports",
-          "[agent][ipc][multiinstance]") {
+TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig ports", "[agent][ipc][multiinstance]") {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
@@ -76,8 +79,12 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     REQUIRE(PortA != PortB);
 
     // Pump both runtimes in background owner threads (matching multi-instance server operation).
-    std::thread OwnerPumpA([&]() { ServerA.ServeUntilShutdown(); });
-    std::thread OwnerPumpB([&]() { ServerB.ServeUntilShutdown(); });
+    std::thread OwnerPumpA([&]() {
+        ServerA.ServeUntilShutdown();
+    });
+    std::thread OwnerPumpB([&]() {
+        ServerB.ServeUntilShutdown();
+    });
 
     plana::agent::AgentIpcClient ClientA;
     plana::agent::AgentIpcClient ClientB;
@@ -104,8 +111,7 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
 
     // Also test McpServerBridge remote-attach forwarding over AgentIpcClient!
     plana::agent::McpServerBridge AttachedMcp(ClientA);
-    const nlohmann::json InspectCall =
-        CallMcpTool(AttachedMcp, 10, "subsystem_inspect", {{"subsystem", "runtime"}});
+    const nlohmann::json InspectCall = CallMcpTool(AttachedMcp, 10, "subsystem_inspect", {{"subsystem", "runtime"}});
     REQUIRE_FALSE(InspectCall.value("isError", true));
     REQUIRE(InspectCall["structuredContent"]["instance_name"] == "instance-alpha");
 
@@ -125,8 +131,7 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
-TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list schema",
-          "[agent][mcp]") {
+TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list schema", "[agent][mcp]") {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
@@ -140,9 +145,8 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     plana::agent::McpServerBridge Bridge(Dispatcher);
 
     std::ostringstream InputBuilder;
-    InputBuilder
-        << R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}})"
-        << "\n";
+    InputBuilder << R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}})"
+                 << "\n";
     InputBuilder << R"({"jsonrpc":"2.0","method":"notifications/initialized"})" << "\n";
     InputBuilder << R"({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})" << "\n";
     InputBuilder
@@ -202,7 +206,8 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
 TEST_CASE(
     "M2 Exit Criteria E2E: AI Agent populates empty scene, moves camera, steps, and captures "
     "verified PNG via MCP",
-    "[agent][mcp][render][golden][e2e]") {
+    "[agent][mcp][render][golden][e2e]"
+) {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
@@ -239,94 +244,110 @@ TEST_CASE(
     });
     REQUIRE(InitResp.contains("result"));
 
-    REQUIRE_FALSE(CallMcpTool(Mcp, 100, "tuning_patch",
-                              {
-                                  {"engine",
-                                   {
-                                       {"simulation_speed_scale", 1.0},
-                                       {"draw_world_origin_axes", false},
-                                   }},
-                              })
+    REQUIRE_FALSE(CallMcpTool(
+                      Mcp,
+                      100,
+                      "tuning_patch",
+                      {
+                          {"engine",
+                           {
+                               {"simulation_speed_scale", 1.0},
+                               {"draw_world_origin_axes", false},
+                           }},
+                      }
+    )
                       .value("isError", true));
 
     // 2. Spawn directional sun light, checker ground plane, spinning box, sphere, and initial
     // camera purely via MCP tool calls on an empty scene!
-    REQUIRE_FALSE(CallMcpTool(Mcp, 2, "entity_spawn",
-                              {
-                                  {"name", "Sun"},
-                                  {"components",
-                                   {
-                                       {"DirectionalLight",
-                                        {{"sun_direction", {0.52, 0.80, 0.42}},
-                                         {"color", {1.0, 0.98, 0.92}},
-                                         {"intensity", 1.0}}},
-                                   }},
-                              })
+    REQUIRE_FALSE(
+        CallMcpTool(
+            Mcp,
+            2,
+            "entity_spawn",
+            {
+                {"name", "Sun"},
+                {"components",
+                 {
+                     {"DirectionalLight",
+                      {{"sun_direction", {0.52, 0.80, 0.42}}, {"color", {1.0, 0.98, 0.92}}, {"intensity", 1.0}}},
+                 }},
+            }
+        )
+            .value("isError", true)
+    );
+
+    REQUIRE_FALSE(CallMcpTool(
+                      Mcp,
+                      3,
+                      "entity_spawn",
+                      {
+                          {"name", "GroundPlane"},
+                          {"components",
+                           {
+                               {"Transform", {{"position", {0.0, 0.0, 0.0}}, {"scale", {16.0, 1.0, 16.0}}}},
+                               {"ProceduralMesh",
+                                {{"shape", "Plane"},
+                                 {"tint_color", {0.72, 0.78, 0.86, 1.0}},
+                                 {"uv_scale", {8.0, 8.0}},
+                                 {"use_checker_texture", true}}},
+                           }},
+                      }
+    )
                       .value("isError", true));
 
     REQUIRE_FALSE(
         CallMcpTool(
-            Mcp, 3, "entity_spawn",
-            {
-                {"name", "GroundPlane"},
-                {"components",
-                 {
-                     {"Transform", {{"position", {0.0, 0.0, 0.0}}, {"scale", {16.0, 1.0, 16.0}}}},
-                     {"ProceduralMesh",
-                      {{"shape", "Plane"},
-                       {"tint_color", {0.72, 0.78, 0.86, 1.0}},
-                       {"uv_scale", {8.0, 8.0}},
-                       {"use_checker_texture", true}}},
-                 }},
-            })
-            .value("isError", true));
-
-    REQUIRE_FALSE(
-        CallMcpTool(
-            Mcp, 4, "entity_spawn",
+            Mcp,
+            4,
+            "entity_spawn",
             {
                 {"name", "RedBox"},
                 {"components",
                  {
                      {"Transform", {{"position", {-1.25, 0.65, 0.0}}, {"scale", {1.3, 1.3, 1.3}}}},
                      {"ProceduralMesh",
-                      {{"shape", "Box"},
-                       {"tint_color", {0.95, 0.35, 0.30, 1.0}},
-                       {"use_checker_texture", true}}},
-                     {"KinematicMotion",
-                      {{"angular_velocity_rad", {0.0, 1.2, 0.0}}, {"enabled", true}}},
+                      {{"shape", "Box"}, {"tint_color", {0.95, 0.35, 0.30, 1.0}}, {"use_checker_texture", true}}},
+                     {"KinematicMotion", {{"angular_velocity_rad", {0.0, 1.2, 0.0}}, {"enabled", true}}},
                  }},
-            })
-            .value("isError", true));
+            }
+        )
+            .value("isError", true)
+    );
 
-    REQUIRE_FALSE(
-        CallMcpTool(
-            Mcp, 5, "entity_spawn",
-            {
-                {"name", "CyanSphere"},
-                {"components",
-                 {
-                     {"Transform", {{"position", {1.25, 0.75, 0.0}}, {"scale", {1.5, 1.5, 1.5}}}},
-                     {"ProceduralMesh",
-                      {{"shape", "Sphere"},
-                       {"tint_color", {0.25, 0.78, 0.96, 1.0}},
-                       {"uv_scale", {2.0, 1.0}},
-                       {"use_checker_texture", true}}},
-                 }},
-            })
-            .value("isError", true));
+    REQUIRE_FALSE(CallMcpTool(
+                      Mcp,
+                      5,
+                      "entity_spawn",
+                      {
+                          {"name", "CyanSphere"},
+                          {"components",
+                           {
+                               {"Transform", {{"position", {1.25, 0.75, 0.0}}, {"scale", {1.5, 1.5, 1.5}}}},
+                               {"ProceduralMesh",
+                                {{"shape", "Sphere"},
+                                 {"tint_color", {0.25, 0.78, 0.96, 1.0}},
+                                 {"uv_scale", {2.0, 1.0}},
+                                 {"use_checker_texture", true}}},
+                           }},
+                      }
+    )
+                      .value("isError", true));
 
-    const auto SpawnCam =
-        CallMcpTool(Mcp, 6, "entity_spawn",
-                    {
-                        {"name", "AgentCamera"},
-                        {"components",
-                         {
-                             {"Transform", {{"position", {0.0, 6.0, 9.0}}}},
-                             {"Camera", {{"fov_y_degrees", 52.0}, {"primary", true}}},
-                         }},
-                        {"look_at", {0.0, 0.5, 0.0}},
-                    });
+    const auto SpawnCam = CallMcpTool(
+        Mcp,
+        6,
+        "entity_spawn",
+        {
+            {"name", "AgentCamera"},
+            {"components",
+             {
+                 {"Transform", {{"position", {0.0, 6.0, 9.0}}}},
+                 {"Camera", {{"fov_y_degrees", 52.0}, {"primary", true}}},
+             }},
+            {"look_at", {0.0, 0.5, 0.0}},
+        }
+    );
     REQUIRE_FALSE(SpawnCam.value("isError", true));
     const std::string CamUuid = SpawnCam["structuredContent"]["uuid"].get<std::string>();
 
@@ -337,41 +358,49 @@ TEST_CASE(
     REQUIRE(StepRes["structuredContent"]["sim_ticks"] == 10);
 
     // Capture initial viewpoint PNG before moving camera.
-    const std::filesystem::path BeforeCamPng =
-        std::filesystem::temp_directory_path() / "plana_m2_before_cam_move.png";
-    const auto CapBefore =
-        CallMcpTool(Mcp, 8, "render_capture", {{"output_path", BeforeCamPng.generic_string()}});
+    const std::filesystem::path BeforeCamPng = std::filesystem::temp_directory_path() / "plana_m2_before_cam_move.png";
+    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", BeforeCamPng.generic_string()}});
     REQUIRE_FALSE(CapBefore.value("isError", true));
     REQUIRE(CapBefore["structuredContent"]["non_background_pixels"].get<plana::u64>() > 5000);
 
     // 4. Move camera via MCP entity_patch + add persistent debug world axes, then capture & verify!
-    REQUIRE_FALSE(CallMcpTool(Mcp, 9, "entity_patch",
-                              {
-                                  {"uuid", CamUuid},
-                                  {"components",
-                                   {
-                                       {"Transform", {{"position", {2.6, 2.5, 5.4}}}},
-                                   }},
-                                  {"look_at", {0.0, 0.55, 0.0}},
-                              })
+    REQUIRE_FALSE(CallMcpTool(
+                      Mcp,
+                      9,
+                      "entity_patch",
+                      {
+                          {"uuid", CamUuid},
+                          {"components",
+                           {
+                               {"Transform", {{"position", {2.6, 2.5, 5.4}}}},
+                           }},
+                          {"look_at", {0.0, 0.55, 0.0}},
+                      }
+    )
                       .value("isError", true));
 
-    REQUIRE_FALSE(CallMcpTool(Mcp, 10, "debug_draw",
-                              {
-                                  {"kind", "axes"},
-                                  {"origin", {0.0, 0.05, 0.0}},
-                                  {"length", 1.8},
-                                  {"duration_frames", 0},
-                              })
+    REQUIRE_FALSE(CallMcpTool(
+                      Mcp,
+                      10,
+                      "debug_draw",
+                      {
+                          {"kind", "axes"},
+                          {"origin", {0.0, 0.05, 0.0}},
+                          {"length", 1.8},
+                          {"duration_frames", 0},
+                      }
+    )
                       .value("isError", true));
 
-    const std::filesystem::path MovedCamPng =
-        std::filesystem::temp_directory_path() / "plana_m2_after_cam_move.png";
+    const std::filesystem::path MovedCamPng = std::filesystem::temp_directory_path() / "plana_m2_after_cam_move.png";
     const std::filesystem::path M2GoldenPath = GetM2GoldenDir() / "m2_agent_scene_320x240.png";
 
-    const auto CapAfterFirst =
-        CallMcpTool(Mcp, 11, "render_capture",
-                    {{"output_path", MovedCamPng.generic_string()}, {"include_base64", true}});
+    const auto CapAfterFirst = CallMcpTool(
+        Mcp,
+        11,
+        "render_capture",
+        {{"output_path", MovedCamPng.generic_string()}, {"include_base64", true}}
+    );
     REQUIRE_FALSE(CapAfterFirst.value("isError", true));
     REQUIRE(CapAfterFirst["structuredContent"]["png_base64"].get<std::string>().size() > 256);
 
@@ -388,18 +417,25 @@ TEST_CASE(
         REQUIRE(plana::render::SavePng(M2GoldenPath, ImgAfter));
     }
 
-    const auto GoldenVerify = CallMcpTool(Mcp, 12, "render_capture",
-                                          {
-                                              {"golden_path", M2GoldenPath.generic_string()},
-                                          });
+    const auto GoldenVerify = CallMcpTool(
+        Mcp,
+        12,
+        "render_capture",
+        {
+            {"golden_path", M2GoldenPath.generic_string()},
+        }
+    );
     INFO("M2 MCP Golden Result: " << GoldenVerify.dump());
     REQUIRE_FALSE(GoldenVerify.value("isError", true));
     REQUIRE(GoldenVerify["structuredContent"]["golden_diff"]["passed"] == true);
 
     // 5. Verify world_query & perf_snapshot (CPU stages + GPU timestamps + 0 Validation errors)
     const auto QueryRes = CallMcpTool(
-        Mcp, 13, "world_query",
-        {{"with_components", {"Transform", "ProceduralMesh"}}, {"include_schemas", true}});
+        Mcp,
+        13,
+        "world_query",
+        {{"with_components", {"Transform", "ProceduralMesh"}}, {"include_schemas", true}}
+    );
     REQUIRE(QueryRes["structuredContent"]["matched_count"] == 3);
     REQUIRE(QueryRes["structuredContent"]["component_schemas"].contains("ProceduralMesh"));
 
@@ -422,10 +458,16 @@ TEST_CASE(
     // 6. Verify CLI --rpc batch execution end-to-end
     const std::string RpcSpawn =
         R"({"jsonrpc":"2.0","id":1,"method":"entity.spawn","params":{"name":"CliBox","components":{"Transform":{"position":[0,1,0]},"ProceduralMesh":{"shape":"Box"}}}})";
-    const std::string RpcQuery =
-        R"({"jsonrpc":"2.0","id":2,"method":"world.query","params":{"name":"CliBox"}})";
+    const std::string RpcQuery = R"({"jsonrpc":"2.0","id":2,"method":"world.query","params":{"name":"CliBox"}})";
     const std::array<std::string_view, 8> CliRpcArgs = {
-        "--headless", "--no-render", "--scene", "empty", "--rpc", RpcSpawn, "--rpc", RpcQuery,
+        "--headless",
+        "--no-render",
+        "--scene",
+        "empty",
+        "--rpc",
+        RpcSpawn,
+        "--rpc",
+        RpcQuery,
     };
     REQUIRE(plana::cli::RunCli(CliRpcArgs) == 0);
 
@@ -435,8 +477,7 @@ TEST_CASE(
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
-TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete MCP tool catalog",
-          "[agent][mcp]") {
+TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete MCP tool catalog", "[agent][mcp]") {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
@@ -487,8 +528,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     });
     REQUIRE(SpawnResp.contains("result"));
     const std::string ActorUuid = SpawnResp["result"]["uuid"].get<std::string>();
-    const auto SignedEntityId =
-        static_cast<plana::i64>(SpawnResp["result"]["entity_id"].get<plana::u64>());
+    const auto SignedEntityId = static_cast<plana::i64>(SpawnResp["result"]["entity_id"].get<plana::u64>());
 
     // Invalid second component in entity.patch must NOT apply set_name or first component!
     const auto BadPatchResp = Dispatcher.ExecuteRequest({

@@ -49,8 +49,7 @@ void Profiler::SetThreadName([[maybe_unused]] const char* ThreadName) noexcept {
 #endif
 }
 
-void Profiler::PlotValue([[maybe_unused]] const char* PlotName,
-                         [[maybe_unused]] f64 Value) noexcept {
+void Profiler::PlotValue([[maybe_unused]] const char* PlotName, [[maybe_unused]] f64 Value) noexcept {
 #if defined(PLANA_ENABLE_TRACY)
     if (PlotName != nullptr) {
         TracyCPlot(PlotName, Value);
@@ -58,8 +57,7 @@ void Profiler::PlotValue([[maybe_unused]] const char* PlotName,
 #endif
 }
 
-void Profiler::PlotValueInt([[maybe_unused]] const char* PlotName,
-                            [[maybe_unused]] i64 Value) noexcept {
+void Profiler::PlotValueInt([[maybe_unused]] const char* PlotName, [[maybe_unused]] i64 Value) noexcept {
 #if defined(PLANA_ENABLE_TRACY)
     if (PlotName != nullptr) {
         TracyCPlotI(PlotName, Value);
@@ -77,12 +75,23 @@ void Profiler::EmitMessage([[maybe_unused]] std::string_view Text) noexcept {
 
 #if defined(PLANA_ENABLE_TRACY)
 
-ProfileScopeGuard::ProfileScopeGuard(const char* ZoneName, const char* FunctionName,
-                                     const char* FileName, u32 LineNumber, u32 ColorRgb) noexcept {
+ProfileScopeGuard::ProfileScopeGuard(
+    const char* ZoneName,
+    const char* FunctionName,
+    const char* FileName,
+    u32 LineNumber,
+    u32 ColorRgb
+) noexcept {
     const u64 SrcLoc = ___tracy_alloc_srcloc_name(
-        LineNumber, FileName, FileName != nullptr ? std::strlen(FileName) : 0u, FunctionName,
-        FunctionName != nullptr ? std::strlen(FunctionName) : 0u, ZoneName,
-        ZoneName != nullptr ? std::strlen(ZoneName) : 0u, ColorRgb);
+        LineNumber,
+        FileName,
+        FileName != nullptr ? std::strlen(FileName) : 0u,
+        FunctionName,
+        FunctionName != nullptr ? std::strlen(FunctionName) : 0u,
+        ZoneName,
+        ZoneName != nullptr ? std::strlen(ZoneName) : 0u,
+        ColorRgb
+    );
     const TracyCZoneCtx Zone = ___tracy_emit_zone_begin_alloc(SrcLoc, 1);
     Ctx.Id = Zone.id;
     Ctx.Active = Zone.active;

@@ -49,8 +49,7 @@ std::string NormalizeSlashes(std::string_view Raw) {
     return Out;
 }
 
-bool TrySplitExplicitScheme(std::string_view Clean, std::string& OutAlias,
-                            std::string& OutSubpath) {
+bool TrySplitExplicitScheme(std::string_view Clean, std::string& OutAlias, std::string& OutSubpath) {
     const usize SchemePos = Clean.find("://");
     if (SchemePos == std::string::npos) {
         OutAlias.clear();
@@ -101,13 +100,11 @@ bool WriteBufferAtomicToPath(const std::string& Physical, std::span<const u8> By
     {
         std::ofstream Out(TempPath, std::ios::binary | std::ios::trunc);
         if (!Out.is_open()) {
-            PLANA_LOG_ERROR("VFS", "Failed to open temp file for atomic write: {}",
-                            PathToUtf8(TempPath));
+            PLANA_LOG_ERROR("VFS", "Failed to open temp file for atomic write: {}", PathToUtf8(TempPath));
             return false;
         }
         if (!Bytes.empty()) {
-            Out.write(reinterpret_cast<const char*>(Bytes.data()),
-                      static_cast<std::streamsize>(Bytes.size()));
+            Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
         }
         Out.flush();
         if (!Out.good()) {
@@ -160,8 +157,7 @@ struct VirtualFileSystem::ImplState {
         });
     }
 
-    bool MountUnlocked(std::string_view Alias, std::string_view PhysicalDir, i32 Priority,
-                       bool Writable) {
+    bool MountUnlocked(std::string_view Alias, std::string_view PhysicalDir, i32 Priority, bool Writable) {
         if (Alias.empty() || PhysicalDir.empty()) {
             return false;
         }
@@ -182,18 +178,21 @@ struct VirtualFileSystem::ImplState {
             }
         }
 
-        Mounts.push_back(MountEntry{
-            .Alias = std::string(Alias),
-            .PhysicalRoot = std::move(NormRoot),
-            .Priority = Priority,
-            .Writable = Writable,
-        });
+        Mounts.push_back(
+            MountEntry{
+                .Alias = std::string(Alias),
+                .PhysicalRoot = std::move(NormRoot),
+                .Priority = Priority,
+                .Writable = Writable,
+            }
+        );
         SortMountsUnlocked();
         return true;
     }
 };
 
-VirtualFileSystem::VirtualFileSystem() : Impl(std::make_unique<ImplState>()) {}
+VirtualFileSystem::VirtualFileSystem()
+    : Impl(std::make_unique<ImplState>()) {}
 
 VirtualFileSystem::~VirtualFileSystem() {
     Shutdown();
@@ -248,12 +247,10 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         const i32 DevPriority = IsSourceRepoRoot ? 60 : 20;
         if (std::filesystem::exists(Probe / "content", Ec)) {
             Impl->MountUnlocked("content", PathToUtf8(Probe / "content"), DevPriority, true);
-            Impl->MountUnlocked("cooked", PathToUtf8(Probe / "content" / "cooked"), DevPriority,
-                                true);
+            Impl->MountUnlocked("cooked", PathToUtf8(Probe / "content" / "cooked"), DevPriority, true);
         }
         if (std::filesystem::exists(Probe / "engine" / "render" / "shaders", Ec)) {
-            Impl->MountUnlocked("shaders", PathToUtf8(Probe / "engine" / "render" / "shaders"),
-                                DevPriority, false);
+            Impl->MountUnlocked("shaders", PathToUtf8(Probe / "engine" / "render" / "shaders"), DevPriority, false);
         }
         const std::filesystem::path Parent = Probe.parent_path();
         if (Parent == Probe) {
@@ -290,8 +287,12 @@ bool VirtualFileSystem::IsInitialized() const noexcept {
     return Impl->Initialized;
 }
 
-bool VirtualFileSystem::MountDirectory(std::string_view Alias, std::string_view PhysicalDir,
-                                       i32 Priority, bool Writable) {
+bool VirtualFileSystem::MountDirectory(
+    std::string_view Alias,
+    std::string_view PhysicalDir,
+    i32 Priority,
+    bool Writable
+) {
     std::unique_lock Lock(Impl->MountMutex);
     return Impl->MountUnlocked(Alias, PhysicalDir, Priority, Writable);
 }
@@ -316,8 +317,7 @@ std::string VirtualFileSystem::ResolveReadPath(std::string_view LogicalOrPhysica
         for (const MountEntry& Entry : Impl->Mounts) {
             if (Entry.Alias == Alias) {
                 const std::filesystem::path Candidate = Entry.PhysicalRoot / RelSubpath;
-                if (std::filesystem::exists(Candidate, Ec) &&
-                    !std::filesystem::is_directory(Candidate, Ec)) {
+                if (std::filesystem::exists(Candidate, Ec) && !std::filesystem::is_directory(Candidate, Ec)) {
                     return PathToUtf8(Candidate);
                 }
             }
@@ -341,8 +341,7 @@ std::string VirtualFileSystem::ResolveReadPath(std::string_view LogicalOrPhysica
                 for (const MountEntry& Entry : Impl->Mounts) {
                     if (Entry.Alias == Leading) {
                         const std::filesystem::path Candidate = Entry.PhysicalRoot / RelRemainder;
-                        if (std::filesystem::exists(Candidate, Ec) &&
-                            !std::filesystem::is_directory(Candidate, Ec)) {
+                        if (std::filesystem::exists(Candidate, Ec) && !std::filesystem::is_directory(Candidate, Ec)) {
                             return PathToUtf8(Candidate);
                         }
                     }
@@ -367,15 +366,13 @@ std::string VirtualFileSystem::ResolveReadPath(std::string_view LogicalOrPhysica
         const usize FirstSlash = Clean.find('/');
         if (FirstSlash != std::string::npos) {
             const std::string_view Leading(Clean.data(), FirstSlash);
-            const std::string_view Remainder(Clean.data() + FirstSlash + 1,
-                                             Clean.size() - FirstSlash - 1);
+            const std::string_view Remainder(Clean.data() + FirstSlash + 1, Clean.size() - FirstSlash - 1);
             if (!IsUnsafeMountSubpath(Remainder)) {
                 const std::filesystem::path RelRemainder = Utf8ToPath(Remainder);
                 for (const MountEntry& Entry : Impl->Mounts) {
                     if (Entry.Alias == Leading) {
                         const std::filesystem::path Candidate = Entry.PhysicalRoot / RelRemainder;
-                        if (std::filesystem::exists(Candidate, Ec) &&
-                            !std::filesystem::is_directory(Candidate, Ec)) {
+                        if (std::filesystem::exists(Candidate, Ec) && !std::filesystem::is_directory(Candidate, Ec)) {
                             return PathToUtf8(Candidate);
                         }
                     }
@@ -387,8 +384,7 @@ std::string VirtualFileSystem::ResolveReadPath(std::string_view LogicalOrPhysica
         for (const MountEntry& Entry : Impl->Mounts) {
             if (Entry.Alias == "content") {
                 const std::filesystem::path Candidate = Entry.PhysicalRoot / RelClean;
-                if (std::filesystem::exists(Candidate, Ec) &&
-                    !std::filesystem::is_directory(Candidate, Ec)) {
+                if (std::filesystem::exists(Candidate, Ec) && !std::filesystem::is_directory(Candidate, Ec)) {
                     return PathToUtf8(Candidate);
                 }
             }
@@ -465,8 +461,7 @@ std::string VirtualFileSystem::ResolveWritePath(std::string_view LogicalOrPhysic
         const usize FirstSlash = Clean.find('/');
         if (FirstSlash != std::string::npos) {
             const std::string_view Leading(Clean.data(), FirstSlash);
-            const std::string_view Remainder(Clean.data() + FirstSlash + 1,
-                                             Clean.size() - FirstSlash - 1);
+            const std::string_view Remainder(Clean.data() + FirstSlash + 1, Clean.size() - FirstSlash - 1);
             if (!IsUnsafeMountSubpath(Remainder)) {
                 const std::filesystem::path RelRemainder = Utf8ToPath(Remainder);
                 for (const MountEntry& Entry : Impl->Mounts) {
@@ -496,8 +491,7 @@ bool VirtualFileSystem::Exists(std::string_view LogicalOrPhysicalPath) const {
     return !ResolveReadPath(LogicalOrPhysicalPath).empty();
 }
 
-bool VirtualFileSystem::GetFileSize(std::string_view LogicalOrPhysicalPath,
-                                    u64& OutSizeBytes) const {
+bool VirtualFileSystem::GetFileSize(std::string_view LogicalOrPhysicalPath, u64& OutSizeBytes) const {
     OutSizeBytes = 0;
     const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
     if (Physical.empty()) {
@@ -513,8 +507,7 @@ bool VirtualFileSystem::GetFileSize(std::string_view LogicalOrPhysicalPath,
     return true;
 }
 
-bool VirtualFileSystem::ReadText(std::string_view LogicalOrPhysicalPath,
-                                 std::string& OutText) const {
+bool VirtualFileSystem::ReadText(std::string_view LogicalOrPhysicalPath, std::string& OutText) const {
     OutText.clear();
     const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
     if (Physical.empty()) {
@@ -540,8 +533,7 @@ bool VirtualFileSystem::ReadText(std::string_view LogicalOrPhysicalPath,
     return true;
 }
 
-bool VirtualFileSystem::ReadBytes(std::string_view LogicalOrPhysicalPath,
-                                  std::vector<u8>& OutBytes) const {
+bool VirtualFileSystem::ReadBytes(std::string_view LogicalOrPhysicalPath, std::vector<u8>& OutBytes) const {
     OutBytes.clear();
     const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
     if (Physical.empty()) {
@@ -567,9 +559,13 @@ bool VirtualFileSystem::ReadBytes(std::string_view LogicalOrPhysicalPath,
     return true;
 }
 
-bool VirtualFileSystem::ReadRange(std::string_view LogicalOrPhysicalPath, u64 OffsetBytes,
-                                  usize SizeBytes, std::span<u8> OutBuffer,
-                                  usize& OutBytesRead) const {
+bool VirtualFileSystem::ReadRange(
+    std::string_view LogicalOrPhysicalPath,
+    u64 OffsetBytes,
+    usize SizeBytes,
+    std::span<u8> OutBuffer,
+    usize& OutBytesRead
+) const {
     OutBytesRead = 0;
     if (OutBuffer.size() < SizeBytes) {
         return false;
@@ -610,8 +606,7 @@ bool VirtualFileSystem::ReadRange(std::string_view LogicalOrPhysicalPath, u64 Of
         return false;
     }
 
-    if (!Stream.read(reinterpret_cast<char*>(OutBuffer.data()),
-                     static_cast<std::streamsize>(ToRead))) {
+    if (!Stream.read(reinterpret_cast<char*>(OutBuffer.data()), static_cast<std::streamsize>(ToRead))) {
         return false;
     }
 
@@ -621,14 +616,12 @@ bool VirtualFileSystem::ReadRange(std::string_view LogicalOrPhysicalPath, u64 Of
     return true;
 }
 
-bool VirtualFileSystem::WriteTextAtomic(std::string_view LogicalOrPhysicalPath,
-                                        std::string_view Text) {
+bool VirtualFileSystem::WriteTextAtomic(std::string_view LogicalOrPhysicalPath, std::string_view Text) {
     const std::span<const u8> RawSpan(reinterpret_cast<const u8*>(Text.data()), Text.size());
     return WriteBytesAtomic(LogicalOrPhysicalPath, RawSpan);
 }
 
-bool VirtualFileSystem::WriteBytesAtomic(std::string_view LogicalOrPhysicalPath,
-                                         std::span<const u8> Bytes) {
+bool VirtualFileSystem::WriteBytesAtomic(std::string_view LogicalOrPhysicalPath, std::span<const u8> Bytes) {
     const std::string Physical = ResolveWritePath(LogicalOrPhysicalPath);
     if (!WriteBufferAtomicToPath(Physical, Bytes)) {
         return false;

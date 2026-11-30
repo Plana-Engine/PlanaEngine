@@ -77,8 +77,7 @@ const FieldDescriptor* TypeDescriptor::FindField(std::string_view KeyOrCppName) 
     return nullptr;
 }
 
-nlohmann::json TypeDescriptor::SerializeToJson(const void* Instance,
-                                               FieldFlags RequiredFlag) const {
+nlohmann::json TypeDescriptor::SerializeToJson(const void* Instance, FieldFlags RequiredFlag) const {
     nlohmann::json Result = nlohmann::json::object();
     for (const FieldDescriptor& Field : Fields) {
         if (RequiredFlag != FieldFlags::None && !HasFieldFlag(Field.Flags, RequiredFlag)) {
@@ -89,13 +88,16 @@ nlohmann::json TypeDescriptor::SerializeToJson(const void* Instance,
     return Result;
 }
 
-bool TypeDescriptor::DeserializeFromJson(void* Instance, const nlohmann::json& Json,
-                                         std::string& OutError) const {
+bool TypeDescriptor::DeserializeFromJson(void* Instance, const nlohmann::json& Json, std::string& OutError) const {
     return PatchFromJson(Instance, Json, OutError, FieldFlags::None);
 }
 
-bool TypeDescriptor::PatchFromJson(void* Instance, const nlohmann::json& PatchJson,
-                                   std::string& OutError, FieldFlags RequiredFlag) const {
+bool TypeDescriptor::PatchFromJson(
+    void* Instance,
+    const nlohmann::json& PatchJson,
+    std::string& OutError,
+    FieldFlags RequiredFlag
+) const {
     if (Instance == nullptr) {
         OutError = std::format("{}: null target instance", Name);
         return false;
@@ -123,11 +125,13 @@ bool TypeDescriptor::PatchFromJson(void* Instance, const nlohmann::json& PatchJs
             OutError = std::format("{}.{}: field is not mutable in this context", Name, Key);
             return false;
         }
-        Writes.push_back(ResolvedFieldWrite{
-            .Field = Field,
-            .Key = Key,
-            .Value = &Value,
-        });
+        Writes.push_back(
+            ResolvedFieldWrite{
+                .Field = Field,
+                .Key = Key,
+                .Value = &Value,
+            }
+        );
     }
 
     const auto ApplyWrites = [&](void* TargetInstance) -> bool {

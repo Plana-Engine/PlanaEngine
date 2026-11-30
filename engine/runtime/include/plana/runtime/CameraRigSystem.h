@@ -70,17 +70,24 @@ public:
 
     void SetProfile(std::string ProfileName, const CameraTuningParams& Params);
 
-    [[nodiscard]] u64 GetRevision() const noexcept { return Revision; }
+    [[nodiscard]] u64 GetRevision() const noexcept {
+        return Revision;
+    }
 
     [[nodiscard]] nlohmann::json ToJson() const;
     [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
     [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
 
-    [[nodiscard]] bool LoadFromFile(const platform::VirtualFileSystem& Vfs,
-                                    std::string_view LogicalOrPhysicalPath, std::string& OutError);
-    [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs,
-                                  std::string_view LogicalOrPhysicalPath,
-                                  std::string& OutError) const;
+    [[nodiscard]] bool LoadFromFile(
+        const platform::VirtualFileSystem& Vfs,
+        std::string_view LogicalOrPhysicalPath,
+        std::string& OutError
+    );
+    [[nodiscard]] bool SaveToFile(
+        platform::VirtualFileSystem& Vfs,
+        std::string_view LogicalOrPhysicalPath,
+        std::string& OutError
+    ) const;
 
     [[nodiscard]] nlohmann::json Inspect() const;
 
@@ -115,12 +122,20 @@ class CameraRigSystem {
 public:
     static void RegisterComponents(world::World& TargetWorld);
 
-    [[nodiscard]] CameraTuningStore& GetTuning() noexcept { return Tuning; }
-    [[nodiscard]] const CameraTuningStore& GetTuning() const noexcept { return Tuning; }
+    [[nodiscard]] CameraTuningStore& GetTuning() noexcept {
+        return Tuning;
+    }
+    [[nodiscard]] const CameraTuningStore& GetTuning() const noexcept {
+        return Tuning;
+    }
 
     // Returns true if at least one active ThirdPersonCameraComponent drove a camera this step.
-    bool Step(world::World& TargetWorld, const physics::PhysicsWorld& PhysWorld,
-              const core::Vec2& LookDelta, f32 DeltaSeconds);
+    bool Step(
+        world::World& TargetWorld,
+        const physics::PhysicsWorld& PhysWorld,
+        const core::Vec2& LookDelta,
+        f32 DeltaSeconds
+    );
 
     [[nodiscard]] nlohmann::json Inspect() const;
 

@@ -26,10 +26,16 @@ class AgentDispatcher {
 public:
     explicit AgentDispatcher(runtime::Runtime& InRuntime) noexcept;
 
-    [[nodiscard]] runtime::Runtime& GetRuntime() noexcept { return TargetRuntime; }
-    [[nodiscard]] const runtime::Runtime& GetRuntime() const noexcept { return TargetRuntime; }
+    [[nodiscard]] runtime::Runtime& GetRuntime() noexcept {
+        return TargetRuntime;
+    }
+    [[nodiscard]] const runtime::Runtime& GetRuntime() const noexcept {
+        return TargetRuntime;
+    }
 
-    [[nodiscard]] bool IsShutdownRequested() const noexcept { return ShutdownRequested; }
+    [[nodiscard]] bool IsShutdownRequested() const noexcept {
+        return ShutdownRequested;
+    }
 
     // Executes a parsed JSON-RPC 2.0 request object. Returns an empty json (is_null()) for
     // JSON-RPC notifications that omit "id".
@@ -39,9 +45,13 @@ public:
     [[nodiscard]] std::string ExecuteRequestText(std::string_view RawJsonText);
 
     // Dispatches a single method + params object directly, returning Ok/Result or ErrorMessage.
-    [[nodiscard]] bool InvokeMethod(std::string_view Method, const nlohmann::json& Params,
-                                    nlohmann::json& OutResult, int& OutErrorCode,
-                                    std::string& OutErrorMessage);
+    [[nodiscard]] bool InvokeMethod(
+        std::string_view Method,
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        int& OutErrorCode,
+        std::string& OutErrorMessage
+    );
 
     [[nodiscard]] std::vector<AgentToolSpec> BuildToolCatalog() const;
     [[nodiscard]] static std::vector<AgentToolSpec> BuildDefaultToolCatalog();
@@ -49,32 +59,19 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
-    bool HandleWorldQuery(const nlohmann::json& Params, nlohmann::json& OutResult,
-                          std::string& OutError);
-    bool HandleSubsystemInspect(const nlohmann::json& Params, nlohmann::json& OutResult,
-                                std::string& OutError);
-    bool HandleEntitySpawn(const nlohmann::json& Params, nlohmann::json& OutResult,
-                           std::string& OutError);
-    bool HandleEntityPatch(const nlohmann::json& Params, nlohmann::json& OutResult,
-                           std::string& OutError);
-    bool HandleSimStep(const nlohmann::json& Params, nlohmann::json& OutResult,
-                       std::string& OutError);
-    bool HandleRenderCapture(const nlohmann::json& Params, nlohmann::json& OutResult,
-                             std::string& OutError);
-    bool HandlePerfSnapshot(const nlohmann::json& Params, nlohmann::json& OutResult,
-                            std::string& OutError);
-    bool HandleSceneLoad(const nlohmann::json& Params, nlohmann::json& OutResult,
-                         std::string& OutError);
-    bool HandleSceneSave(const nlohmann::json& Params, nlohmann::json& OutResult,
-                         std::string& OutError);
-    bool HandleSceneClear(const nlohmann::json& Params, nlohmann::json& OutResult,
-                          std::string& OutError);
-    bool HandleTuningGet(const nlohmann::json& Params, nlohmann::json& OutResult,
-                         std::string& OutError);
-    bool HandleTuningPatch(const nlohmann::json& Params, nlohmann::json& OutResult,
-                           std::string& OutError);
-    bool HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult,
-                         std::string& OutError);
+    bool HandleWorldQuery(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleSubsystemInspect(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleEntitySpawn(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleEntityPatch(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleSimStep(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleRenderCapture(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandlePerfSnapshot(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleSceneLoad(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleSceneSave(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleSceneClear(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleTuningGet(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleTuningPatch(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
 
     runtime::Runtime& TargetRuntime;
     u64 RequestsHandled = 0;

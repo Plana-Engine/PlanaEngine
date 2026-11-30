@@ -22,8 +22,7 @@ std::filesystem::path GetContentDir() {
 
 }  // namespace
 
-TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport cleanly",
-          "[editor][m3]") {
+TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport cleanly", "[editor][m3]") {
     plana::runtime::RuntimeConfig Cfg{};
     Cfg.InstanceName = "plana-editor-test";
     Cfg.Mode = plana::runtime::RuntimeMode::Headless;
@@ -57,7 +56,8 @@ TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport 
             if (!MeshEntity.IsValid()) {
                 MeshEntity = Ent;
             }
-        });
+        }
+    );
     REQUIRE(MeshEntity.IsValid());
     Session.SelectEntity(MeshEntity);
 
@@ -101,16 +101,18 @@ TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport 
         constexpr plana::u32 QuadCount = 17000u;  // 68,000 vertices (> 65,535 16-bit limit)
         HeavyOverlay.Vertices.resize(static_cast<plana::usize>(QuadCount) * 4ULL);
         HeavyOverlay.Indices = {0u, 1u, 2u, 0u, 2u, 3u};
-        HeavyOverlay.Commands.push_back(plana::render::OverlayDrawCmd{
-            .FirstIndex = 0u,
-            .IndexCount = 6u,
-            .VertexOffset = static_cast<plana::i32>((QuadCount - 1u) * 4u),
-            .ScissorX = -20,
-            .ScissorY = -15,
-            .ScissorWidth = 80u,
-            .ScissorHeight = 60u,
-            .BindlessTextureIndex = plana::rhi::Device::InvalidBindlessIndex,
-        });
+        HeavyOverlay.Commands.push_back(
+            plana::render::OverlayDrawCmd{
+                .FirstIndex = 0u,
+                .IndexCount = 6u,
+                .VertexOffset = static_cast<plana::i32>((QuadCount - 1u) * 4u),
+                .ScissorX = -20,
+                .ScissorY = -15,
+                .ScissorWidth = 80u,
+                .ScissorHeight = 60u,
+                .BindlessTextureIndex = plana::rhi::Device::InvalidBindlessIndex,
+            }
+        );
         Engine.GetRenderer()->SetOverlayDrawList(std::move(HeavyOverlay));
         REQUIRE(Engine.GetRenderer()->RenderFrame(false));
     }

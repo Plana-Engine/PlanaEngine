@@ -136,8 +136,7 @@ bool ExtractNextFramedMessage(std::string& Buffer, std::string& OutPayload, bool
 
         constexpr usize MaxFrameBytes = 64ULL * 1024ULL * 1024ULL;
         usize ContentLen = 0;
-        const auto [Ptr, Ec] =
-            std::from_chars(LenText.data(), LenText.data() + LenText.size(), ContentLen);
+        const auto [Ptr, Ec] = std::from_chars(LenText.data(), LenText.data() + LenText.size(), ContentLen);
         if (Ec != std::errc{} || ContentLen > MaxFrameBytes) {
             Buffer.erase(0, HeaderEnd + 4);
             return false;
@@ -203,7 +202,8 @@ struct AgentIpcServer::ImplState {
     std::atomic<u64> TotalConnectionsAccepted{0};
 
     explicit ImplState(runtime::Runtime& InRuntime)
-        : OwnerRuntime(InRuntime), Dispatcher(InRuntime) {}
+        : OwnerRuntime(InRuntime)
+        , Dispatcher(InRuntime) {}
 
     void HandleClientConnection(NativeSocket ClientSock) {
         std::string RecvBuffer;
@@ -245,8 +245,8 @@ struct AgentIpcServer::ImplState {
                 if (!ResponseBody.empty()) {
                     std::string WireFrame;
                     if (UsedHeaders) {
-                        WireFrame = "Content-Length: " + std::to_string(ResponseBody.size()) +
-                                    "\r\n\r\n" + ResponseBody;
+                        WireFrame =
+                            "Content-Length: " + std::to_string(ResponseBody.size()) + "\r\n\r\n" + ResponseBody;
                     } else {
                         WireFrame = ResponseBody + "\n";
                     }
@@ -275,8 +275,7 @@ struct AgentIpcServer::ImplState {
 #else
             socklen_t AddrLen = sizeof(ClientAddr);
 #endif
-            const NativeSocket Accepted =
-                accept(ListenSocket, reinterpret_cast<sockaddr*>(&ClientAddr), &AddrLen);
+            const NativeSocket Accepted = accept(ListenSocket, reinterpret_cast<sockaddr*>(&ClientAddr), &AddrLen);
             if (Accepted == InvalidNativeSocket) {
                 if (!Running.load(std::memory_order_acquire)) {
                     break;
@@ -305,13 +304,15 @@ struct AgentIpcServer::ImplState {
 
                 auto DoneFlag = std::make_shared<std::atomic<bool>>(false);
                 ClientSockets.push_back(Accepted);
-                ClientThreads.push_back(ClientWorkerEntry{
-                    .Worker = std::thread([this, Accepted, DoneFlag]() {
-                        HandleClientConnection(Accepted);
-                        DoneFlag->store(true, std::memory_order_release);
-                    }),
-                    .Finished = DoneFlag,
-                });
+                ClientThreads.push_back(
+                    ClientWorkerEntry{
+                        .Worker = std::thread([this, Accepted, DoneFlag]() {
+                            HandleClientConnection(Accepted);
+                            DoneFlag->store(true, std::memory_order_release);
+                        }),
+                        .Finished = DoneFlag,
+                    }
+                );
             }
         }
     }
@@ -340,8 +341,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     Impl->SocketSubsystemAcquired = true;
     Impl->Config = Config;
 
-    const u16 RequestedPort =
-        (Config.Port != 0) ? Config.Port : Impl->OwnerRuntime.GetConfig().AgentIpcPort;
+    const u16 RequestedPort = (Config.Port != 0) ? Config.Port : Impl->OwnerRuntime.GetConfig().AgentIpcPort;
 
     Impl->ListenSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (Impl->ListenSocket == InvalidNativeSocket) {
@@ -363,8 +363,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     BindAddr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     BindAddr.sin_port = htons(RequestedPort);
 
-    if (bind(Impl->ListenSocket, reinterpret_cast<const sockaddr*>(&BindAddr), sizeof(BindAddr)) !=
-        0) {
+    if (bind(Impl->ListenSocket, reinterpret_cast<const sockaddr*>(&BindAddr), sizeof(BindAddr)) != 0) {
         ShutdownAndCloseSocket(Impl->ListenSocket);
         ReleaseSocketSubsystem();
         Impl->SocketSubsystemAcquired = false;
@@ -378,8 +377,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
 #else
     socklen_t ActualLen = sizeof(ActualAddr);
 #endif
-    if (getsockname(Impl->ListenSocket, reinterpret_cast<sockaddr*>(&ActualAddr), &ActualLen) !=
-        0) {
+    if (getsockname(Impl->ListenSocket, reinterpret_cast<sockaddr*>(&ActualAddr), &ActualLen) != 0) {
         ShutdownAndCloseSocket(Impl->ListenSocket);
         ReleaseSocketSubsystem();
         Impl->SocketSubsystemAcquired = false;
@@ -397,13 +395,20 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
 
     Impl->Running.store(true, std::memory_order_release);
     if (Config.AutoAttachFrameHook && Impl->FrameHookId == 0ULL) {
-        Impl->FrameHookId = Impl->OwnerRuntime.RegisterFrameBoundaryHook(
-            [this]() { (void)ProcessPendingRequests(); });
+        Impl->FrameHookId = Impl->OwnerRuntime.RegisterFrameBoundaryHook([this]() {
+            (void)ProcessPendingRequests();
+        });
     }
 
-    Impl->AcceptThread = std::thread([this]() { Impl->AcceptLoop(); });
-    PLANA_LOG_INFO("AgentIPC", "Listening on 127.0.0.1:{} (instance='{}')", Impl->BoundPort,
-                   Impl->OwnerRuntime.GetConfig().InstanceName);
+    Impl->AcceptThread = std::thread([this]() {
+        Impl->AcceptLoop();
+    });
+    PLANA_LOG_INFO(
+        "AgentIPC",
+        "Listening on 127.0.0.1:{} (instance='{}')",
+        Impl->BoundPort,
+        Impl->OwnerRuntime.GetConfig().InstanceName
+    );
     return true;
 }
 
@@ -438,7 +443,8 @@ void AgentIpcServer::Stop() {
             auto Item = Impl->PendingQueue.front();
             Impl->PendingQueue.pop_front();
             Item->ResponsePromise.set_value(
-                R"({"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"Server shutting down"}})");
+                R"({"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"Server shutting down"}})"
+            );
         }
     }
     Impl->QueueCv.notify_all();
@@ -495,10 +501,12 @@ u32 AgentIpcServer::ProcessPendingRequests() {
                     {"id", nullptr},
                     {"error", {{"code", -32603}, {"message", Ex.what()}}},
                 }
-                    .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+                    .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)
+            );
         } catch (...) {
             Item->ResponsePromise.set_value(
-                R"({"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"Unhandled server exception"}})");
+                R"({"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"Unhandled server exception"}})"
+            );
         }
         ++Processed;
     }
@@ -510,16 +518,14 @@ u32 AgentIpcServer::WaitAndProcessRequests(u32 TimeoutMs) {
         std::unique_lock Lock(Impl->QueueMutex);
         Impl->QueueCv.wait_for(Lock, std::chrono::milliseconds(TimeoutMs), [this]() {
             return !Impl->PendingQueue.empty() || !Impl->Running.load(std::memory_order_acquire) ||
-                   Impl->Dispatcher.IsShutdownRequested() ||
-                   Impl->OwnerRuntime.GetPlatform().ShouldQuit();
+                Impl->Dispatcher.IsShutdownRequested() || Impl->OwnerRuntime.GetPlatform().ShouldQuit();
         });
     }
     return ProcessPendingRequests();
 }
 
 void AgentIpcServer::ServeUntilShutdown() {
-    while (IsRunning() && !Impl->Dispatcher.IsShutdownRequested() &&
-           !Impl->OwnerRuntime.GetPlatform().ShouldQuit()) {
+    while (IsRunning() && !Impl->Dispatcher.IsShutdownRequested() && !Impl->OwnerRuntime.GetPlatform().ShouldQuit()) {
         (void)WaitAndProcessRequests(50);
     }
 }
@@ -543,8 +549,7 @@ nlohmann::json AgentIpcServer::Inspect() const {
         {"running", IsRunning()},
         {"bound_port", Impl->BoundPort},
         {"pending_requests", PendingCount},
-        {"total_connections_accepted",
-         Impl->TotalConnectionsAccepted.load(std::memory_order_relaxed)},
+        {"total_connections_accepted", Impl->TotalConnectionsAccepted.load(std::memory_order_relaxed)},
         {"dispatcher", Impl->Dispatcher.Inspect()},
     };
 }

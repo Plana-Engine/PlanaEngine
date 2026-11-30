@@ -23,12 +23,16 @@ class AssetLease {
 public:
     AssetLease() = default;
     AssetLease(std::weak_ptr<AssetManager*> InManagerToken, HandleType InHandle) noexcept
-        : ManagerToken(std::move(InManagerToken)), Handle(InHandle) {}
+        : ManagerToken(std::move(InManagerToken))
+        , Handle(InHandle) {}
 
-    ~AssetLease() noexcept { Reset(); }
+    ~AssetLease() noexcept {
+        Reset();
+    }
 
     AssetLease(AssetLease&& Other) noexcept
-        : ManagerToken(std::move(Other.ManagerToken)), Handle(Other.Handle) {
+        : ManagerToken(std::move(Other.ManagerToken))
+        , Handle(Other.Handle) {
         Other.Handle = HandleType{};
     }
 
@@ -47,9 +51,15 @@ public:
 
     void Reset() noexcept;
 
-    [[nodiscard]] constexpr HandleType Get() const noexcept { return Handle; }
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Handle.IsValid(); }
-    constexpr operator HandleType() const noexcept { return Handle; }
+    [[nodiscard]] constexpr HandleType Get() const noexcept {
+        return Handle;
+    }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Handle.IsValid();
+    }
+    constexpr operator HandleType() const noexcept {
+        return Handle;
+    }
 
 private:
     std::weak_ptr<AssetManager*> ManagerToken;
@@ -73,8 +83,11 @@ public:
     AssetManager(const AssetManager&) = delete;
     AssetManager& operator=(const AssetManager&) = delete;
 
-    bool Initialize(platform::VirtualFileSystem& InVfs, core::JobSystem& InJobs,
-                    std::string_view ManifestLogicalPath = "cooked/asset_manifest.json");
+    bool Initialize(
+        platform::VirtualFileSystem& InVfs,
+        core::JobSystem& InJobs,
+        std::string_view ManifestLogicalPath = "cooked/asset_manifest.json"
+    );
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -83,9 +96,12 @@ public:
     bool ReloadManifest(std::string_view ManifestLogicalPath = "cooked/asset_manifest.json");
 
     // Chunked asynchronous byte range read via VirtualFileSystem::ReadRange on JobSystem workers.
-    core::JobHandle ReadChunkAsync(std::string_view LogicalOrPhysicalPath, u64 OffsetBytes,
-                                   usize SizeBytes,
-                                   std::function<void(ChunkReadResult&&)> CompletionCallback);
+    core::JobHandle ReadChunkAsync(
+        std::string_view LogicalOrPhysicalPath,
+        u64 OffsetBytes,
+        usize SizeBytes,
+        std::function<void(ChunkReadResult&&)> CompletionCallback
+    );
 
     // Resolves a logical path or ContentHash UUID string to a VFS-readable cooked container path.
     [[nodiscard]] std::string ResolveCookedPath(std::string_view LogicalOrHashKey) const;
@@ -94,8 +110,7 @@ public:
     // --- Mesh Assets ---
     [[nodiscard]] MeshAssetHandle RequestMeshAsync(std::string_view LogicalOrHashKey);
     [[nodiscard]] MeshAssetHandle LoadMeshSync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] MeshAssetHandle RegisterMemoryMesh(std::string_view LogicalKey,
-                                                     MeshAssetData Data);
+    [[nodiscard]] MeshAssetHandle RegisterMemoryMesh(std::string_view LogicalKey, MeshAssetData Data);
     void RetainMesh(MeshAssetHandle Handle);
     void ReleaseMesh(MeshAssetHandle Handle);
     [[nodiscard]] AssetLoadState GetMeshState(MeshAssetHandle Handle) const;
@@ -105,8 +120,7 @@ public:
     // --- Texture Assets ---
     [[nodiscard]] TextureAssetHandle RequestTextureAsync(std::string_view LogicalOrHashKey);
     [[nodiscard]] TextureAssetHandle LoadTextureSync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] TextureAssetHandle RegisterMemoryTexture(std::string_view LogicalKey,
-                                                           TextureAssetData Data);
+    [[nodiscard]] TextureAssetHandle RegisterMemoryTexture(std::string_view LogicalKey, TextureAssetData Data);
     void RetainTexture(TextureAssetHandle Handle);
     void ReleaseTexture(TextureAssetHandle Handle);
     [[nodiscard]] AssetLoadState GetTextureState(TextureAssetHandle Handle) const;
@@ -116,8 +130,7 @@ public:
     // --- Material Assets ---
     [[nodiscard]] MaterialAssetHandle RequestMaterialAsync(std::string_view LogicalOrHashKey);
     [[nodiscard]] MaterialAssetHandle LoadMaterialSync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] MaterialAssetHandle RegisterMemoryMaterial(std::string_view LogicalKey,
-                                                             MaterialAssetData Data);
+    [[nodiscard]] MaterialAssetHandle RegisterMemoryMaterial(std::string_view LogicalKey, MaterialAssetData Data);
     void RetainMaterial(MaterialAssetHandle Handle);
     void ReleaseMaterial(MaterialAssetHandle Handle);
     [[nodiscard]] AssetLoadState GetMaterialState(MaterialAssetHandle Handle) const;
@@ -127,8 +140,7 @@ public:
     // --- Skeleton Assets (M4 plana::anim) ---
     [[nodiscard]] SkeletonAssetHandle RequestSkeletonAsync(std::string_view LogicalOrHashKey);
     [[nodiscard]] SkeletonAssetHandle LoadSkeletonSync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] SkeletonAssetHandle RegisterMemorySkeleton(std::string_view LogicalKey,
-                                                             SkeletonAssetData Data);
+    [[nodiscard]] SkeletonAssetHandle RegisterMemorySkeleton(std::string_view LogicalKey, SkeletonAssetData Data);
     void RetainSkeleton(SkeletonAssetHandle Handle);
     void ReleaseSkeleton(SkeletonAssetHandle Handle);
     [[nodiscard]] AssetLoadState GetSkeletonState(SkeletonAssetHandle Handle) const;
@@ -138,8 +150,7 @@ public:
     // --- Animation Clip Assets (M4 plana::anim) ---
     [[nodiscard]] AnimationAssetHandle RequestAnimationAsync(std::string_view LogicalOrHashKey);
     [[nodiscard]] AnimationAssetHandle LoadAnimationSync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] AnimationAssetHandle RegisterMemoryAnimation(std::string_view LogicalKey,
-                                                               AnimationAssetData Data);
+    [[nodiscard]] AnimationAssetHandle RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data);
     void RetainAnimation(AnimationAssetHandle Handle);
     void ReleaseAnimation(AnimationAssetHandle Handle);
     [[nodiscard]] AssetLoadState GetAnimationState(AnimationAssetHandle Handle) const;

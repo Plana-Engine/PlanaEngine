@@ -43,15 +43,24 @@ public:
     static void RemoveSink(u64 SinkId);
     static void ClearSinks();
 
-    static void Log(LogLevel Level, std::string_view Category, std::string_view Message,
-                    std::source_location Location = std::source_location::current()) noexcept;
+    static void Log(
+        LogLevel Level,
+        std::string_view Category,
+        std::string_view Message,
+        std::source_location Location = std::source_location::current()
+    ) noexcept;
 
     static std::string_view LevelToString(LogLevel Level) noexcept;
 };
 
 template <typename... Args>
-void LogFormatted(LogLevel Level, std::string_view Category, std::source_location Location,
-                  std::format_string<Args...> Fmt, Args&&... FormatArgs) noexcept {
+void LogFormatted(
+    LogLevel Level,
+    std::string_view Category,
+    std::source_location Location,
+    std::format_string<Args...> Fmt,
+    Args&&... FormatArgs
+) noexcept {
     if (Level < Logger::GetMinLevel()) {
         return;
     }
@@ -65,26 +74,50 @@ void LogFormatted(LogLevel Level, std::string_view Category, std::source_locatio
 
 }  // namespace plana::core
 
-#define PLANA_LOG_TRACE(Category, Fmt, ...)                                 \
-    ::plana::core::LogFormatted(::plana::core::LogLevel::Trace, (Category), \
-                                std::source_location::current(), Fmt __VA_OPT__(, ) __VA_ARGS__)
+#define PLANA_LOG_TRACE(Category, Fmt, ...) \
+    ::plana::core::LogFormatted( \
+        ::plana::core::LogLevel::Trace, \
+        (Category), \
+        std::source_location::current(), \
+        Fmt __VA_OPT__(, ) __VA_ARGS__ \
+    )
 
-#define PLANA_LOG_DEBUG(Category, Fmt, ...)                                 \
-    ::plana::core::LogFormatted(::plana::core::LogLevel::Debug, (Category), \
-                                std::source_location::current(), Fmt __VA_OPT__(, ) __VA_ARGS__)
+#define PLANA_LOG_DEBUG(Category, Fmt, ...) \
+    ::plana::core::LogFormatted( \
+        ::plana::core::LogLevel::Debug, \
+        (Category), \
+        std::source_location::current(), \
+        Fmt __VA_OPT__(, ) __VA_ARGS__ \
+    )
 
-#define PLANA_LOG_INFO(Category, Fmt, ...)                                 \
-    ::plana::core::LogFormatted(::plana::core::LogLevel::Info, (Category), \
-                                std::source_location::current(), Fmt __VA_OPT__(, ) __VA_ARGS__)
+#define PLANA_LOG_INFO(Category, Fmt, ...) \
+    ::plana::core::LogFormatted( \
+        ::plana::core::LogLevel::Info, \
+        (Category), \
+        std::source_location::current(), \
+        Fmt __VA_OPT__(, ) __VA_ARGS__ \
+    )
 
-#define PLANA_LOG_WARN(Category, Fmt, ...)                                 \
-    ::plana::core::LogFormatted(::plana::core::LogLevel::Warn, (Category), \
-                                std::source_location::current(), Fmt __VA_OPT__(, ) __VA_ARGS__)
+#define PLANA_LOG_WARN(Category, Fmt, ...) \
+    ::plana::core::LogFormatted( \
+        ::plana::core::LogLevel::Warn, \
+        (Category), \
+        std::source_location::current(), \
+        Fmt __VA_OPT__(, ) __VA_ARGS__ \
+    )
 
-#define PLANA_LOG_ERROR(Category, Fmt, ...)                                 \
-    ::plana::core::LogFormatted(::plana::core::LogLevel::Error, (Category), \
-                                std::source_location::current(), Fmt __VA_OPT__(, ) __VA_ARGS__)
+#define PLANA_LOG_ERROR(Category, Fmt, ...) \
+    ::plana::core::LogFormatted( \
+        ::plana::core::LogLevel::Error, \
+        (Category), \
+        std::source_location::current(), \
+        Fmt __VA_OPT__(, ) __VA_ARGS__ \
+    )
 
-#define PLANA_LOG_FATAL(Category, Fmt, ...)                                 \
-    ::plana::core::LogFormatted(::plana::core::LogLevel::Fatal, (Category), \
-                                std::source_location::current(), Fmt __VA_OPT__(, ) __VA_ARGS__)
+#define PLANA_LOG_FATAL(Category, Fmt, ...) \
+    ::plana::core::LogFormatted( \
+        ::plana::core::LogLevel::Fatal, \
+        (Category), \
+        std::source_location::current(), \
+        Fmt __VA_OPT__(, ) __VA_ARGS__ \
+    )

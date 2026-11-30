@@ -32,41 +32,45 @@ const core::TypeDescriptor& CameraTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CameraTuningParams>(
             "CameraTuningParams",
-            "Declarative 3rd-person spring-arm camera rig & speed-FOV tuning.")
+            "Declarative 3rd-person spring-arm camera rig & speed-FOV tuning."
+        )
             .Field("OnFootArmLengthM", "OnFootArmLengthM", &CameraTuningParams::OnFootArmLengthM)
             .Field("OnFootPivotOffset", "OnFootPivotOffset", &CameraTuningParams::OnFootPivotOffset)
-            .Field("OnFootShoulderOffset", "OnFootShoulderOffset",
-                   &CameraTuningParams::OnFootShoulderOffset)
+            .Field("OnFootShoulderOffset", "OnFootShoulderOffset", &CameraTuningParams::OnFootShoulderOffset)
             .Field("VehicleArmLengthM", "VehicleArmLengthM", &CameraTuningParams::VehicleArmLengthM)
-            .Field("VehiclePivotOffset", "VehiclePivotOffset",
-                   &CameraTuningParams::VehiclePivotOffset)
-            .Field("VehicleLookAheadPerMps", "VehicleLookAheadPerMps",
-                   &CameraTuningParams::VehicleLookAheadPerMps)
-            .Field("ProbeSphereRadiusM", "ProbeSphereRadiusM",
-                   &CameraTuningParams::ProbeSphereRadiusM)
-            .Field("MinWallClearanceDistM", "MinWallClearanceDistM",
-                   &CameraTuningParams::MinWallClearanceDistM)
-            .Field("CollisionPullInRate", "CollisionPullInRate",
-                   &CameraTuningParams::CollisionPullInRate)
-            .Field("CollisionRecoverRate", "CollisionRecoverRate",
-                   &CameraTuningParams::CollisionRecoverRate)
+            .Field("VehiclePivotOffset", "VehiclePivotOffset", &CameraTuningParams::VehiclePivotOffset)
+            .Field("VehicleLookAheadPerMps", "VehicleLookAheadPerMps", &CameraTuningParams::VehicleLookAheadPerMps)
+            .Field("ProbeSphereRadiusM", "ProbeSphereRadiusM", &CameraTuningParams::ProbeSphereRadiusM)
+            .Field("MinWallClearanceDistM", "MinWallClearanceDistM", &CameraTuningParams::MinWallClearanceDistM)
+            .Field("CollisionPullInRate", "CollisionPullInRate", &CameraTuningParams::CollisionPullInRate)
+            .Field("CollisionRecoverRate", "CollisionRecoverRate", &CameraTuningParams::CollisionRecoverRate)
             .Field("PitchMinDeg", "PitchMinDeg", &CameraTuningParams::PitchMinDeg)
             .Field("PitchMaxDeg", "PitchMaxDeg", &CameraTuningParams::PitchMaxDeg)
-            .Field("LookSensitivityDegPerUnit", "LookSensitivityDegPerUnit",
-                   &CameraTuningParams::LookSensitivityDegPerUnit)
-            .Field("VehicleAutoAlignStrength", "VehicleAutoAlignStrength",
-                   &CameraTuningParams::VehicleAutoAlignStrength)
-            .Field("VehicleAutoAlignMinSpeedKmh", "VehicleAutoAlignMinSpeedKmh",
-                   &CameraTuningParams::VehicleAutoAlignMinSpeedKmh)
-            .Field("ManualLookCooldownSec", "ManualLookCooldownSec",
-                   &CameraTuningParams::ManualLookCooldownSec)
+            .Field(
+                "LookSensitivityDegPerUnit",
+                "LookSensitivityDegPerUnit",
+                &CameraTuningParams::LookSensitivityDegPerUnit
+            )
+            .Field(
+                "VehicleAutoAlignStrength",
+                "VehicleAutoAlignStrength",
+                &CameraTuningParams::VehicleAutoAlignStrength
+            )
+            .Field(
+                "VehicleAutoAlignMinSpeedKmh",
+                "VehicleAutoAlignMinSpeedKmh",
+                &CameraTuningParams::VehicleAutoAlignMinSpeedKmh
+            )
+            .Field("ManualLookCooldownSec", "ManualLookCooldownSec", &CameraTuningParams::ManualLookCooldownSec)
             .Field("BaseFovDeg", "BaseFovDeg", &CameraTuningParams::BaseFovDeg)
             .Field("MaxSpeedFovDeg", "MaxSpeedFovDeg", &CameraTuningParams::MaxSpeedFovDeg)
-            .Field("FovReferenceSpeedKmh", "FovReferenceSpeedKmh",
-                   &CameraTuningParams::FovReferenceSpeedKmh)
+            .Field("FovReferenceSpeedKmh", "FovReferenceSpeedKmh", &CameraTuningParams::FovReferenceSpeedKmh)
             .Field("FovBlendRate", "FovBlendRate", &CameraTuningParams::FovBlendRate)
-            .Field("EnterExitBlendDurationSec", "EnterExitBlendDurationSec",
-                   &CameraTuningParams::EnterExitBlendDurationSec)
+            .Field(
+                "EnterExitBlendDurationSec",
+                "EnterExitBlendDurationSec",
+                &CameraTuningParams::EnterExitBlendDurationSec
+            )
             .Build();
     return Descriptor;
 }
@@ -75,19 +79,27 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
     constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ThirdPersonCameraComponent>(
-            "ThirdPersonCamera", "3rd-person spring-arm orbit & vehicle chase camera controller.")
+            "ThirdPersonCamera",
+            "3rd-person spring-arm orbit & vehicle chase camera controller."
+        )
             .Field("enabled", "Enabled", &ThirdPersonCameraComponent::Enabled)
-            .Field("target_entity_name", "TargetEntityName",
-                   &ThirdPersonCameraComponent::TargetEntityName)
+            .Field("target_entity_name", "TargetEntityName", &ThirdPersonCameraComponent::TargetEntityName)
             .Field("tuning_profile", "TuningProfile", &ThirdPersonCameraComponent::TuningProfile)
             .Field("orbit_yaw_deg", "OrbitYawDeg", &ThirdPersonCameraComponent::OrbitYawDeg)
             .Field("orbit_pitch_deg", "OrbitPitchDeg", &ThirdPersonCameraComponent::OrbitPitchDeg)
-            .Field("current_arm_length_m", "CurrentArmLengthM",
-                   &ThirdPersonCameraComponent::CurrentArmLengthM, TelemetryFlags)
-            .Field("current_vehicle_blend", "CurrentVehicleBlend",
-                   &ThirdPersonCameraComponent::CurrentVehicleBlend, TelemetryFlags)
-            .Field("wall_occluded", "WallOccluded", &ThirdPersonCameraComponent::WallOccluded,
-                   TelemetryFlags)
+            .Field(
+                "current_arm_length_m",
+                "CurrentArmLengthM",
+                &ThirdPersonCameraComponent::CurrentArmLengthM,
+                TelemetryFlags
+            )
+            .Field(
+                "current_vehicle_blend",
+                "CurrentVehicleBlend",
+                &ThirdPersonCameraComponent::CurrentVehicleBlend,
+                TelemetryFlags
+            )
+            .Field("wall_occluded", "WallOccluded", &ThirdPersonCameraComponent::WallOccluded, TelemetryFlags)
             .Build();
     return Descriptor;
 }
@@ -174,14 +186,12 @@ bool CameraTuningStore::PatchFromJson(const nlohmann::json& PatchJson, std::stri
     std::string NextDefault = DefaultProfileName;
     auto NextProfiles = Profiles;
 
-    const bool HasEnvelope = PatchJson.contains("profiles") ||
-                             PatchJson.contains("default_profile") ||
-                             PatchJson.contains("schema_version");
+    const bool HasEnvelope =
+        PatchJson.contains("profiles") || PatchJson.contains("default_profile") || PatchJson.contains("schema_version");
 
     const auto ValidateParams = [&](const CameraTuningParams& P) -> bool {
-        if (P.OnFootArmLengthM < 0.3f || P.VehicleArmLengthM < 0.5f ||
-            P.ProbeSphereRadiusM < 0.02f || P.PitchMaxDeg <= P.PitchMinDeg ||
-            P.BaseFovDeg < 15.0f || P.MaxSpeedFovDeg > 140.0f) {
+        if (P.OnFootArmLengthM < 0.3f || P.VehicleArmLengthM < 0.5f || P.ProbeSphereRadiusM < 0.02f ||
+            P.PitchMaxDeg <= P.PitchMinDeg || P.BaseFovDeg < 15.0f || P.MaxSpeedFovDeg > 140.0f) {
             OutError = "camera_tuning constraints violated";
             return false;
         }
@@ -208,12 +218,10 @@ bool CameraTuningStore::PatchFromJson(const nlohmann::json& PatchJson, std::stri
                 }
                 for (const auto& [ProfName, ProfPatch] : Val.items()) {
                     CameraTuningParams Base = FallbackProfile;
-                    if (const auto Existing = NextProfiles.find(ProfName);
-                        Existing != NextProfiles.end()) {
+                    if (const auto Existing = NextProfiles.find(ProfName); Existing != NextProfiles.end()) {
                         Base = Existing->second;
                     }
-                    if (!CameraTuningParams::DescribeType().PatchFromJson(&Base, ProfPatch,
-                                                                          OutError) ||
+                    if (!CameraTuningParams::DescribeType().PatchFromJson(&Base, ProfPatch, OutError) ||
                         !ValidateParams(Base)) {
                         return false;
                     }
@@ -226,8 +234,7 @@ bool CameraTuningStore::PatchFromJson(const nlohmann::json& PatchJson, std::stri
         }
     } else {
         CameraTuningParams Base = GetProfile(NextDefault);
-        if (!CameraTuningParams::DescribeType().PatchFromJson(&Base, PatchJson, OutError) ||
-            !ValidateParams(Base)) {
+        if (!CameraTuningParams::DescribeType().PatchFromJson(&Base, PatchJson, OutError) || !ValidateParams(Base)) {
             return false;
         }
         NextProfiles[NextDefault] = Base;
@@ -242,9 +249,11 @@ bool CameraTuningStore::PatchFromJson(const nlohmann::json& PatchJson, std::stri
     return true;
 }
 
-bool CameraTuningStore::LoadFromFile(const platform::VirtualFileSystem& Vfs,
-                                     std::string_view LogicalOrPhysicalPath,
-                                     std::string& OutError) {
+bool CameraTuningStore::LoadFromFile(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalOrPhysicalPath,
+    std::string& OutError
+) {
     std::string RawText;
     if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
         OutError = std::format("failed reading '{}'", LogicalOrPhysicalPath);
@@ -260,9 +269,11 @@ bool CameraTuningStore::LoadFromFile(const platform::VirtualFileSystem& Vfs,
     return LoadFromJson(Parsed, OutError);
 }
 
-bool CameraTuningStore::SaveToFile(platform::VirtualFileSystem& Vfs,
-                                   std::string_view LogicalOrPhysicalPath,
-                                   std::string& OutError) const {
+bool CameraTuningStore::SaveToFile(
+    platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalOrPhysicalPath,
+    std::string& OutError
+) const {
     const std::string Dump = ToJson().dump(2) + "\n";
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Dump)) {
         OutError = std::format("failed writing '{}'", LogicalOrPhysicalPath);
@@ -284,16 +295,21 @@ void CameraRigSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<ThirdPersonCameraComponent>();
 }
 
-bool CameraRigSystem::Step(world::World& TargetWorld, const physics::PhysicsWorld& PhysWorld,
-                           const core::Vec2& LookDelta, f32 DeltaSeconds) {
+bool CameraRigSystem::Step(
+    world::World& TargetWorld,
+    const physics::PhysicsWorld& PhysWorld,
+    const core::Vec2& LookDelta,
+    f32 DeltaSeconds
+) {
     PLANA_PROFILE_SCOPE("CameraRigSystem::Step");
     const f32 SafeDt = std::max(0.0f, DeltaSeconds);
     u32 ActiveCount = 0;
 
-    TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent,
-                                  ThirdPersonCameraComponent>(
-        [&](world::EntityId /*CamEntity*/, world::TransformComponent& CamTrans,
-            world::CameraComponent& Cam, ThirdPersonCameraComponent& Rig) {
+    TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
+        [&](world::EntityId /*CamEntity*/,
+            world::TransformComponent& CamTrans,
+            world::CameraComponent& Cam,
+            ThirdPersonCameraComponent& Rig) {
             if (!Rig.Enabled) {
                 return;
             }
@@ -306,8 +322,7 @@ bool CameraRigSystem::Step(world::World& TargetWorld, const physics::PhysicsWorl
             if (!Rig.TargetEntity.IsValid()) {
                 return;
             }
-            const auto* TargetTrans =
-                TargetWorld.TryGet<world::TransformComponent>(Rig.TargetEntity);
+            const auto* TargetTrans = TargetWorld.TryGet<world::TransformComponent>(Rig.TargetEntity);
             if (TargetTrans == nullptr) {
                 return;
             }
@@ -317,31 +332,28 @@ bool CameraRigSystem::Step(world::World& TargetWorld, const physics::PhysicsWorl
 
             // Apply player orbit look delta (RH +Y up, +Z forward at Yaw=0, screen-right = -X).
             if (glm::dot(LookDelta, LookDelta) > 1e-6f) {
-                Rig.OrbitYawDeg = WrapSignedDegrees(Rig.OrbitYawDeg -
-                                                    LookDelta.x * Params.LookSensitivityDegPerUnit);
-                Rig.OrbitPitchDeg =
-                    std::clamp(Rig.OrbitPitchDeg + LookDelta.y * Params.LookSensitivityDegPerUnit,
-                               Params.PitchMinDeg, Params.PitchMaxDeg);
+                Rig.OrbitYawDeg = WrapSignedDegrees(Rig.OrbitYawDeg - LookDelta.x * Params.LookSensitivityDegPerUnit);
+                Rig.OrbitPitchDeg = std::clamp(
+                    Rig.OrbitPitchDeg + LookDelta.y * Params.LookSensitivityDegPerUnit,
+                    Params.PitchMinDeg,
+                    Params.PitchMaxDeg
+                );
                 Rig.ManualLookCooldownSec = Params.ManualLookCooldownSec;
             } else {
                 Rig.ManualLookCooldownSec = std::max(0.0f, Rig.ManualLookCooldownSec - SafeDt);
             }
 
-            auto* CharCtrl =
-                TargetWorld.TryGet<physics::CharacterControllerComponent>(Rig.TargetEntity);
-            const auto* DirectVehicle =
-                TargetWorld.TryGet<physics::VehicleComponent>(Rig.TargetEntity);
+            auto* CharCtrl = TargetWorld.TryGet<physics::CharacterControllerComponent>(Rig.TargetEntity);
+            const auto* DirectVehicle = TargetWorld.TryGet<physics::VehicleComponent>(Rig.TargetEntity);
 
             world::EntityId ActiveVehicleEntity{};
             const physics::VehicleComponent* ActiveVehicle = nullptr;
             const world::TransformComponent* ActiveVehicleTrans = nullptr;
 
-            if (CharCtrl != nullptr && CharCtrl->IsInVehicle() &&
-                TargetWorld.IsAlive(CharCtrl->OccupiedVehicle)) {
+            if (CharCtrl != nullptr && CharCtrl->IsInVehicle() && TargetWorld.IsAlive(CharCtrl->OccupiedVehicle)) {
                 ActiveVehicleEntity = CharCtrl->OccupiedVehicle;
                 ActiveVehicle = TargetWorld.TryGet<physics::VehicleComponent>(ActiveVehicleEntity);
-                ActiveVehicleTrans =
-                    TargetWorld.TryGet<world::TransformComponent>(ActiveVehicleEntity);
+                ActiveVehicleTrans = TargetWorld.TryGet<world::TransformComponent>(ActiveVehicleEntity);
             } else if (DirectVehicle != nullptr && DirectVehicle->Enabled) {
                 ActiveVehicleEntity = Rig.TargetEntity;
                 ActiveVehicle = DirectVehicle;
@@ -351,11 +363,9 @@ bool CameraRigSystem::Step(world::World& TargetWorld, const physics::PhysicsWorl
             const bool InVehicleMode = (ActiveVehicle != nullptr && ActiveVehicleTrans != nullptr);
             const f32 BlendRate = 1.0f / std::max(0.01f, Params.EnterExitBlendDurationSec);
             if (InVehicleMode) {
-                Rig.CurrentVehicleBlend =
-                    std::min(1.0f, Rig.CurrentVehicleBlend + BlendRate * SafeDt);
+                Rig.CurrentVehicleBlend = std::min(1.0f, Rig.CurrentVehicleBlend + BlendRate * SafeDt);
             } else {
-                Rig.CurrentVehicleBlend =
-                    std::max(0.0f, Rig.CurrentVehicleBlend - BlendRate * SafeDt);
+                Rig.CurrentVehicleBlend = std::max(0.0f, Rig.CurrentVehicleBlend - BlendRate * SafeDt);
             }
 
             // Auto-align chase yaw behind moving vehicle after manual-look cooldown.
@@ -363,18 +373,15 @@ bool CameraRigSystem::Step(world::World& TargetWorld, const physics::PhysicsWorl
             core::Vec3 VehicleVel{0.0f, 0.0f, 0.0f};
             if (InVehicleMode) {
                 VehicleSpeedKmh = ActiveVehicle->SpeedKmh;
-                if (const auto* VehRb =
-                        TargetWorld.TryGet<physics::RigidBodyComponent>(ActiveVehicleEntity)) {
+                if (const auto* VehRb = TargetWorld.TryGet<physics::RigidBodyComponent>(ActiveVehicleEntity)) {
                     VehicleVel = VehRb->LinearVelocity;
                 }
                 if (Rig.ManualLookCooldownSec <= 0.0f &&
                     ActiveVehicle->ForwardSpeedMps * 3.6f >= Params.VehicleAutoAlignMinSpeedKmh) {
-                    const core::Vec3 VehHeading =
-                        ActiveVehicleTrans->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
+                    const core::Vec3 VehHeading = ActiveVehicleTrans->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
                     const f32 DesiredYawDeg = glm::degrees(std::atan2(VehHeading.x, VehHeading.z));
                     const f32 DeltaYaw = WrapSignedDegrees(DesiredYawDeg - Rig.OrbitYawDeg);
-                    const f32 AlignAlpha =
-                        1.0f - std::exp(-Params.VehicleAutoAlignStrength * SafeDt);
+                    const f32 AlignAlpha = 1.0f - std::exp(-Params.VehicleAutoAlignStrength * SafeDt);
                     Rig.OrbitYawDeg = WrapSignedDegrees(Rig.OrbitYawDeg + DeltaYaw * AlignAlpha);
                 }
             }
@@ -386,9 +393,8 @@ bool CameraRigSystem::Step(world::World& TargetWorld, const physics::PhysicsWorl
             }
 
             const core::Vec3 RightHoriz{-std::cos(YawRad), 0.0f, std::sin(YawRad)};
-            const core::Vec3 FootOffset = Params.OnFootPivotOffset +
-                                          RightHoriz * Params.OnFootShoulderOffset.x +
-                                          core::Vec3{0.0f, Params.OnFootShoulderOffset.y, 0.0f};
+            const core::Vec3 FootOffset = Params.OnFootPivotOffset + RightHoriz * Params.OnFootShoulderOffset.x +
+                core::Vec3{0.0f, Params.OnFootShoulderOffset.y, 0.0f};
             const core::WorldPos64 FootPivot = TargetTrans->Position.Translated(FootOffset);
 
             core::WorldPos64 PivotWorld = FootPivot;
@@ -396,18 +402,20 @@ bool CameraRigSystem::Step(world::World& TargetWorld, const physics::PhysicsWorl
                 const core::Vec3 LookAhead = VehicleVel * Params.VehicleLookAheadPerMps;
                 const core::WorldPos64 VehPivot =
                     ActiveVehicleTrans->Position.Translated(Params.VehiclePivotOffset + LookAhead);
-                PivotWorld = FootPivot.Translated(VehPivot.OffsetFrom(FootPivot) *
-                                                  static_cast<f64>(Rig.CurrentVehicleBlend));
+                PivotWorld =
+                    FootPivot.Translated(VehPivot.OffsetFrom(FootPivot) * static_cast<f64>(Rig.CurrentVehicleBlend));
             }
 
-            const core::Vec3 LookDir = glm::normalize(core::Vec3{
-                std::sin(YawRad) * std::cos(PitchRad),
-                -std::sin(PitchRad),
-                std::cos(YawRad) * std::cos(PitchRad),
-            });
+            const core::Vec3 LookDir = glm::normalize(
+                core::Vec3{
+                    std::sin(YawRad) * std::cos(PitchRad),
+                    -std::sin(PitchRad),
+                    std::cos(YawRad) * std::cos(PitchRad),
+                }
+            );
 
-            const f32 DesiredArmM = glm::mix(Params.OnFootArmLengthM, Params.VehicleArmLengthM,
-                                             Rig.CurrentVehicleBlend);
+            const f32 DesiredArmM =
+                glm::mix(Params.OnFootArmLengthM, Params.VehicleArmLengthM, Rig.CurrentVehicleBlend);
             f32 AllowedArmM = DesiredArmM;
             Rig.WallOccluded = false;
 
@@ -417,15 +425,15 @@ bool CameraRigSystem::Step(world::World& TargetWorld, const physics::PhysicsWorl
                 Probe.End = PivotWorld.Translated(-LookDir * DesiredArmM);
                 Probe.Radius = Params.ProbeSphereRadiusM;
                 Probe.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld) |
-                                  physics::LayerBit(physics::PhysicsLayer::VehicleChassis);
+                    physics::LayerBit(physics::PhysicsLayer::VehicleChassis);
                 Probe.IgnoreEntity1 = Rig.TargetEntity;
                 Probe.IgnoreEntity2 = ActiveVehicleEntity;
 
                 const physics::SweepHit Hit = PhysWorld.SweepSphereClosest(Probe);
                 if (Hit.Hit) {
                     Rig.WallOccluded = true;
-                    AllowedArmM = std::max(Params.MinWallClearanceDistM,
-                                           static_cast<f32>(Hit.Fraction) * DesiredArmM - 0.04f);
+                    AllowedArmM =
+                        std::max(Params.MinWallClearanceDistM, static_cast<f32>(Hit.Fraction) * DesiredArmM - 0.04f);
                 }
             }
 
@@ -437,19 +445,17 @@ bool CameraRigSystem::Step(world::World& TargetWorld, const physics::PhysicsWorl
                 Rig.CurrentArmLengthM = glm::mix(Rig.CurrentArmLengthM, AllowedArmM, RecoverAlpha);
             }
 
-            const f32 SpeedRatio =
-                InVehicleMode
-                    ? std::clamp(VehicleSpeedKmh / std::max(1.0f, Params.FovReferenceSpeedKmh),
-                                 0.0f, 1.0f)
-                    : 0.0f;
+            const f32 SpeedRatio = InVehicleMode
+                ? std::clamp(VehicleSpeedKmh / std::max(1.0f, Params.FovReferenceSpeedKmh), 0.0f, 1.0f)
+                : 0.0f;
             const f32 TargetFovDeg = glm::mix(Params.BaseFovDeg, Params.MaxSpeedFovDeg, SpeedRatio);
-            const f32 FovAlpha =
-                (SafeDt > 0.0f) ? (1.0f - std::exp(-Params.FovBlendRate * SafeDt)) : 1.0f;
+            const f32 FovAlpha = (SafeDt > 0.0f) ? (1.0f - std::exp(-Params.FovBlendRate * SafeDt)) : 1.0f;
             Cam.FovYDegrees = glm::mix(Cam.FovYDegrees, TargetFovDeg, FovAlpha);
 
             CamTrans.Position = PivotWorld.Translated(-LookDir * Rig.CurrentArmLengthM);
             CamTrans.SetLookAt(PivotWorld);
-        });
+        }
+    );
 
     LastActiveRigCount = ActiveCount;
     return ActiveCount > 0;

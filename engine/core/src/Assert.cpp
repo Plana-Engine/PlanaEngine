@@ -32,8 +32,11 @@ void ResetAssertionHandler() {
     SetAssertionHandler(nullptr);
 }
 
-AssertionAction ReportAssertionFailure(std::string_view Expression, std::string_view Message,
-                                       std::source_location Location) noexcept {
+AssertionAction ReportAssertionFailure(
+    std::string_view Expression,
+    std::string_view Message,
+    std::source_location Location
+) noexcept {
     try {
         AssertionHandler CustomHandler;
         {
@@ -53,12 +56,26 @@ AssertionAction ReportAssertionFailure(std::string_view Expression, std::string_
         }
 
         if (Message.empty()) {
-            LogFormatted(LogLevel::Fatal, "Assert", Location, "Assertion failed: ({}) at {}:{}",
-                         Expression, Location.file_name(), Location.line());
+            LogFormatted(
+                LogLevel::Fatal,
+                "Assert",
+                Location,
+                "Assertion failed: ({}) at {}:{}",
+                Expression,
+                Location.file_name(),
+                Location.line()
+            );
         } else {
-            LogFormatted(LogLevel::Fatal, "Assert", Location,
-                         "Assertion failed: ({}) - {} at {}:{}", Expression, Message,
-                         Location.file_name(), Location.line());
+            LogFormatted(
+                LogLevel::Fatal,
+                "Assert",
+                Location,
+                "Assertion failed: ({}) - {} at {}:{}",
+                Expression,
+                Message,
+                Location.file_name(),
+                Location.line()
+            );
         }
     } catch (...) {
         std::fputs("[FATAL][Assert] Exception while reporting assertion failure\n", stderr);

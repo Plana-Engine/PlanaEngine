@@ -16,13 +16,17 @@ namespace plana::render {
 
 struct RgTextureHandle {
     u32 Index = 0xFFFFFFFFu;
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Index != 0xFFFFFFFFu; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Index != 0xFFFFFFFFu;
+    }
     constexpr bool operator==(const RgTextureHandle&) const noexcept = default;
 };
 
 struct RgBufferHandle {
     u32 Index = 0xFFFFFFFFu;
-    [[nodiscard]] constexpr bool IsValid() const noexcept { return Index != 0xFFFFFFFFu; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Index != 0xFFFFFFFFu;
+    }
     constexpr bool operator==(const RgBufferHandle&) const noexcept = default;
 };
 
@@ -38,26 +42,35 @@ public:
     class PassBuilder {
     public:
         explicit PassBuilder(u32 InPassIndex, RenderGraph& InGraph) noexcept
-            : PassIndex(InPassIndex), Graph(InGraph) {}
+            : PassIndex(InPassIndex)
+            , Graph(InGraph) {}
 
-        void WriteColor(RgTextureHandle Target, bool LoadClear = true,
-                        core::Vec4 ClearColor = core::Vec4{0.04f, 0.05f, 0.08f, 1.0f});
-        void WriteColorSubresource(RgTextureHandle Target, u32 MipLevel, u32 ArrayLayer,
-                                   bool LoadClear = true,
-                                   core::Vec4 ClearColor = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
+        void WriteColor(
+            RgTextureHandle Target,
+            bool LoadClear = true,
+            core::Vec4 ClearColor = core::Vec4{0.04f, 0.05f, 0.08f, 1.0f}
+        );
+        void WriteColorSubresource(
+            RgTextureHandle Target,
+            u32 MipLevel,
+            u32 ArrayLayer,
+            bool LoadClear = true,
+            core::Vec4 ClearColor = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f}
+        );
 
         void WriteDepth(RgTextureHandle Target, bool LoadClear = true, f32 ClearDepth = 1.0f);
-        void WriteDepthSubresource(RgTextureHandle Target, u32 MipLevel, u32 ArrayLayer,
-                                   bool LoadClear = true, f32 ClearDepth = 1.0f);
+        void WriteDepthSubresource(
+            RgTextureHandle Target,
+            u32 MipLevel,
+            u32 ArrayLayer,
+            bool LoadClear = true,
+            f32 ClearDepth = 1.0f
+        );
 
-        void ReadTexture(RgTextureHandle Texture,
-                         rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
-        void WriteTexture(RgTextureHandle Texture,
-                          rhi::ResourceState WriteState = rhi::ResourceState::TransferDst);
-        void ReadBuffer(RgBufferHandle Buffer,
-                        rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
-        void WriteBuffer(RgBufferHandle Buffer,
-                         rhi::ResourceState WriteState = rhi::ResourceState::TransferDst);
+        void ReadTexture(RgTextureHandle Texture, rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
+        void WriteTexture(RgTextureHandle Texture, rhi::ResourceState WriteState = rhi::ResourceState::TransferDst);
+        void ReadBuffer(RgBufferHandle Buffer, rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
+        void WriteBuffer(RgBufferHandle Buffer, rhi::ResourceState WriteState = rhi::ResourceState::TransferDst);
         void MarkSideEffect() noexcept;
 
     private:
@@ -70,26 +83,36 @@ public:
     void Reset();
 
     [[nodiscard]] RgTextureHandle ImportTexture(
-        std::string Name, rhi::TextureHandle Handle,
-        rhi::ResourceState InitialState = rhi::ResourceState::Undefined, u32 MipLevels = 1,
-        u32 ArrayLayers = 1);
+        std::string Name,
+        rhi::TextureHandle Handle,
+        rhi::ResourceState InitialState = rhi::ResourceState::Undefined,
+        u32 MipLevels = 1,
+        u32 ArrayLayers = 1
+    );
 
     [[nodiscard]] RgBufferHandle ImportBuffer(
-        std::string Name, rhi::BufferHandle Handle,
-        rhi::ResourceState InitialState = rhi::ResourceState::Undefined);
+        std::string Name,
+        rhi::BufferHandle Handle,
+        rhi::ResourceState InitialState = rhi::ResourceState::Undefined
+    );
 
-    void AddPass(std::string Name, const std::function<void(PassBuilder&)>& SetupFn,
-                 RgPassExecuteFn ExecuteFn);
+    void AddPass(std::string Name, const std::function<void(PassBuilder&)>& SetupFn, RgPassExecuteFn ExecuteFn);
 
     bool Compile();
     void Execute(rhi::CommandList& Cmd, const rhi::Device& RhiDevice) const;
 
-    [[nodiscard]] bool IsCompiled() const noexcept { return Compiled; }
+    [[nodiscard]] bool IsCompiled() const noexcept {
+        return Compiled;
+    }
     [[nodiscard]] std::span<const u32> GetScheduledPassOrder() const noexcept {
         return ScheduledPassOrder;
     }
-    [[nodiscard]] u32 GetCulledPassCount() const noexcept { return CulledPassCount; }
-    [[nodiscard]] u32 GetTotalBarrierCount() const noexcept { return TotalSynthesizedBarriers; }
+    [[nodiscard]] u32 GetCulledPassCount() const noexcept {
+        return CulledPassCount;
+    }
+    [[nodiscard]] u32 GetTotalBarrierCount() const noexcept {
+        return TotalSynthesizedBarriers;
+    }
     [[nodiscard]] std::string_view GetPassName(u32 PassIndex) const noexcept;
     [[nodiscard]] rhi::ResourceState GetFinalTextureState(RgTextureHandle Handle) const noexcept;
 

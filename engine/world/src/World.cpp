@@ -19,7 +19,8 @@ void WorldLifecycleSubscription::Reset() noexcept {
 }
 
 World::World(u64 InDeterministicSeed)
-    : DeterministicSeed(InDeterministicSeed), AliveToken(std::make_shared<World*>(this)) {
+    : DeterministicSeed(InDeterministicSeed)
+    , AliveToken(std::make_shared<World*>(this)) {
     // Reserve built-in engine components in deterministic registration order.
     RegisterComponent<NameComponent>();
     RegisterComponent<TransformComponent>();
@@ -49,8 +50,7 @@ EntityId World::CreateEntity(std::string_view Name, core::Uuid ExplicitUuid) {
             ++NextUuidCounter;
             AssignedUuid = core::Uuid::FromSeed(DeterministicSeed, NextUuidCounter);
         } while (UuidToEntity.contains(AssignedUuid));
-    } else if (const auto Existing = UuidToEntity.find(AssignedUuid);
-               Existing != UuidToEntity.end()) {
+    } else if (const auto Existing = UuidToEntity.find(AssignedUuid); Existing != UuidToEntity.end()) {
         // Guarantee UUID uniqueness: if already alive, return the existing entity handle.
         if (IsAlive(Existing->second)) {
             if (!Name.empty()) {
@@ -257,8 +257,10 @@ LifecycleHookId World::AddOnEntityCreated(EntityLifecycleCallback Callback) {
     if (!Callback) {
         return 0;
     }
-    return AddOnEntityCreated([Fn = std::move(Callback)](World& /*SourceWorld*/, EntityId Entity,
-                                                         const core::Uuid& Id) { Fn(Entity, Id); });
+    return AddOnEntityCreated([Fn =
+                                   std::move(Callback)](World& /*SourceWorld*/, EntityId Entity, const core::Uuid& Id) {
+        Fn(Entity, Id);
+    });
 }
 
 LifecycleHookId World::AddOnEntityCreated(WorldEntityCallback Callback) {
@@ -266,8 +268,7 @@ LifecycleHookId World::AddOnEntityCreated(WorldEntityCallback Callback) {
         return 0;
     }
     const LifecycleHookId AssignedId = NextHookId++;
-    OnCreatedCallbacks.push_back(
-        LifecycleHookEntry{.Id = AssignedId, .Callback = std::move(Callback)});
+    OnCreatedCallbacks.push_back(LifecycleHookEntry{.Id = AssignedId, .Callback = std::move(Callback)});
     return AssignedId;
 }
 
@@ -278,7 +279,8 @@ LifecycleHookId World::AddOnEntityDestroyed(EntityLifecycleCallback Callback) {
     return AddOnEntityDestroyed(
         [Fn = std::move(Callback)](World& /*SourceWorld*/, EntityId Entity, const core::Uuid& Id) {
             Fn(Entity, Id);
-        });
+        }
+    );
 }
 
 LifecycleHookId World::AddOnEntityDestroyed(WorldEntityCallback Callback) {
@@ -286,8 +288,7 @@ LifecycleHookId World::AddOnEntityDestroyed(WorldEntityCallback Callback) {
         return 0;
     }
     const LifecycleHookId AssignedId = NextHookId++;
-    OnDestroyedCallbacks.push_back(
-        LifecycleHookEntry{.Id = AssignedId, .Callback = std::move(Callback)});
+    OnDestroyedCallbacks.push_back(LifecycleHookEntry{.Id = AssignedId, .Callback = std::move(Callback)});
     return AssignedId;
 }
 
@@ -311,10 +312,12 @@ void World::RemoveLifecycleHook(LifecycleHookId HookId) noexcept {
     if (HookId == 0) {
         return;
     }
-    std::erase_if(OnCreatedCallbacks,
-                  [HookId](const LifecycleHookEntry& Entry) { return Entry.Id == HookId; });
-    std::erase_if(OnDestroyedCallbacks,
-                  [HookId](const LifecycleHookEntry& Entry) { return Entry.Id == HookId; });
+    std::erase_if(OnCreatedCallbacks, [HookId](const LifecycleHookEntry& Entry) {
+        return Entry.Id == HookId;
+    });
+    std::erase_if(OnDestroyedCallbacks, [HookId](const LifecycleHookEntry& Entry) {
+        return Entry.Id == HookId;
+    });
 }
 
 IComponentPool* World::FindPoolByName(std::string_view ComponentName) noexcept {
@@ -402,8 +405,11 @@ nlohmann::json World::SerializeEntity(EntityId Entity) const {
     };
 }
 
-bool World::ValidateEntityComponentsJson(EntityId Entity, const nlohmann::json& ComponentsJson,
-                                         std::string& OutError) const {
+bool World::ValidateEntityComponentsJson(
+    EntityId Entity,
+    const nlohmann::json& ComponentsJson,
+    std::string& OutError
+) const {
     if (Entity.IsValid() && !IsAlive(Entity)) {
         OutError = "target entity is not alive";
         return false;
@@ -426,8 +432,7 @@ bool World::ValidateEntityComponentsJson(EntityId Entity, const nlohmann::json& 
     return true;
 }
 
-bool World::ApplyEntityComponentsJson(EntityId Entity, const nlohmann::json& ComponentsJson,
-                                      std::string& OutError) {
+bool World::ApplyEntityComponentsJson(EntityId Entity, const nlohmann::json& ComponentsJson, std::string& OutError) {
     if (!IsAlive(Entity)) {
         OutError = "target entity is not alive";
         return false;
@@ -447,9 +452,11 @@ bool World::ApplyEntityComponentsJson(EntityId Entity, const nlohmann::json& Com
     return true;
 }
 
-bool World::RemoveEntityComponentsByName(EntityId Entity,
-                                         const std::vector<std::string>& ComponentNames,
-                                         std::string& OutError) {
+bool World::RemoveEntityComponentsByName(
+    EntityId Entity,
+    const std::vector<std::string>& ComponentNames,
+    std::string& OutError
+) {
     if (!IsAlive(Entity)) {
         OutError = "target entity is not alive";
         return false;
@@ -479,8 +486,7 @@ void World::StepSimulation(f64 FixedDeltaSeconds, f64 SpeedScale) {
     }
 
     EachDeterministic<TransformComponent, KinematicMotionComponent>(
-        [EffectiveDt](EntityId /*Entity*/, TransformComponent& Trans,
-                      const KinematicMotionComponent& Motion) {
+        [EffectiveDt](EntityId /*Entity*/, TransformComponent& Trans, const KinematicMotionComponent& Motion) {
             if (!Motion.Enabled) {
                 return;
             }
@@ -507,7 +513,8 @@ void World::StepSimulation(f64 FixedDeltaSeconds, f64 SpeedScale) {
                     Trans.Rotation = glm::normalize(DeltaRot * Trans.Rotation);
                 }
             }
-        });
+        }
+    );
 }
 
 void World::SyncTransforms() {
@@ -533,11 +540,10 @@ void World::SyncTransforms() {
         TransformComponent* Child = TransPool->TryGet(Entity);
         if (Child != nullptr && Child->ParentUuid.IsValid()) {
             const EntityId ParentEntity = FindEntityByUuid(Child->ParentUuid);
-            if (ParentEntity.IsValid() && ParentEntity != Entity &&
-                ParentEntity.Index < Slots.size() && VisitState[ParentEntity.Index] != 1u) {
+            if (ParentEntity.IsValid() && ParentEntity != Entity && ParentEntity.Index < Slots.size() &&
+                VisitState[ParentEntity.Index] != 1u) {
                 Self(Self, ParentEntity, Depth + 1u);
-                if (const TransformComponent* Parent = TransPool->TryGet(ParentEntity);
-                    Parent != nullptr) {
+                if (const TransformComponent* Parent = TransPool->TryGet(ParentEntity); Parent != nullptr) {
                     const core::Vec3 ScaledOffset = Parent->Scale * Child->LocalOffset;
                     const core::Vec3 RotatedOffset = Parent->Rotation * ScaledOffset;
                     Child->Position = Parent->Position.Translated(RotatedOffset);
@@ -561,10 +567,14 @@ nlohmann::json World::Inspect() const {
     }
 
     return nlohmann::json{
-        {"subsystem", "plana::world::World"},       {"scene_name", SceneName},
-        {"deterministic_seed", DeterministicSeed},  {"alive_entities", AliveCount},
-        {"allocated_entity_slots", Slots.size()},   {"recycled_entity_slots", FreeIndices.size()},
-        {"component_counts", std::move(PoolStats)}, {"debug_draw", DebugDraws.Inspect()},
+        {"subsystem", "plana::world::World"},
+        {"scene_name", SceneName},
+        {"deterministic_seed", DeterministicSeed},
+        {"alive_entities", AliveCount},
+        {"allocated_entity_slots", Slots.size()},
+        {"recycled_entity_slots", FreeIndices.size()},
+        {"component_counts", std::move(PoolStats)},
+        {"debug_draw", DebugDraws.Inspect()},
     };
 }
 

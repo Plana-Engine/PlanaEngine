@@ -61,9 +61,11 @@ public:
 
     template <typename T, typename... Args>
     [[nodiscard]] T* Make(Args&&... ConstructArgs) {
-        static_assert(std::is_trivially_destructible_v<T>,
-                      "LinearAllocator::Make requires trivially destructible types; Reset() does "
-                      "not invoke destructors");
+        static_assert(
+            std::is_trivially_destructible_v<T>,
+            "LinearAllocator::Make requires trivially destructible types; Reset() does "
+            "not invoke destructors"
+        );
         void* Storage = Allocate(sizeof(T), alignof(T));
         if (Storage == nullptr) {
             return nullptr;
@@ -73,8 +75,10 @@ public:
 
     template <typename T>
     [[nodiscard]] std::span<T> AllocateSpan(usize Count) {
-        static_assert(std::is_trivially_destructible_v<T>,
-                      "LinearAllocator::AllocateSpan requires trivially destructible types");
+        static_assert(
+            std::is_trivially_destructible_v<T>,
+            "LinearAllocator::AllocateSpan requires trivially destructible types"
+        );
         if (Count == 0 || Count > (std::numeric_limits<usize>::max() / sizeof(T))) {
             return {};
         }
@@ -89,13 +93,21 @@ public:
         return std::span<T>(Ptr, Count);
     }
 
-    [[nodiscard]] Marker GetMarker() const noexcept { return Offset; }
+    [[nodiscard]] Marker GetMarker() const noexcept {
+        return Offset;
+    }
     void Rewind(Marker SavedMarker) noexcept;
     void Reset() noexcept;
 
-    [[nodiscard]] usize GetUsedBytes() const noexcept { return Offset; }
-    [[nodiscard]] usize GetPeakBytes() const noexcept { return PeakOffset; }
-    [[nodiscard]] usize GetCapacityBytes() const noexcept { return Capacity; }
+    [[nodiscard]] usize GetUsedBytes() const noexcept {
+        return Offset;
+    }
+    [[nodiscard]] usize GetPeakBytes() const noexcept {
+        return PeakOffset;
+    }
+    [[nodiscard]] usize GetCapacityBytes() const noexcept {
+        return Capacity;
+    }
 
 private:
     u8* Buffer = nullptr;
@@ -122,10 +134,18 @@ public:
 
     [[nodiscard]] bool Owns(const void* Ptr) const noexcept;
     [[nodiscard]] bool IsAllocated(const void* Ptr) const noexcept;
-    [[nodiscard]] usize GetStrideBytes() const noexcept { return Stride; }
-    [[nodiscard]] usize GetCapacity() const noexcept { return Capacity; }
-    [[nodiscard]] usize GetActiveCount() const noexcept { return ActiveCount; }
-    [[nodiscard]] usize GetPeakCount() const noexcept { return PeakCount; }
+    [[nodiscard]] usize GetStrideBytes() const noexcept {
+        return Stride;
+    }
+    [[nodiscard]] usize GetCapacity() const noexcept {
+        return Capacity;
+    }
+    [[nodiscard]] usize GetActiveCount() const noexcept {
+        return ActiveCount;
+    }
+    [[nodiscard]] usize GetPeakCount() const noexcept {
+        return PeakCount;
+    }
 
     template <typename CallbackFn>
     void ForEachActiveSlot(CallbackFn&& Callback) noexcept {
@@ -165,9 +185,12 @@ private:
 template <typename T>
 class PoolAllocator {
 public:
-    explicit PoolAllocator(usize InCapacity) : Pool(sizeof(T), alignof(T), InCapacity) {}
+    explicit PoolAllocator(usize InCapacity)
+        : Pool(sizeof(T), alignof(T), InCapacity) {}
 
-    ~PoolAllocator() { Reset(); }
+    ~PoolAllocator() {
+        Reset();
+    }
 
     PoolAllocator(const PoolAllocator&) = delete;
     PoolAllocator& operator=(const PoolAllocator&) = delete;
@@ -207,15 +230,24 @@ public:
     }
 
     void Reset() noexcept {
-        Pool.ForEachActiveSlot(
-            [](void* SlotMem) noexcept { std::destroy_at(static_cast<T*>(SlotMem)); });
+        Pool.ForEachActiveSlot([](void* SlotMem) noexcept {
+            std::destroy_at(static_cast<T*>(SlotMem));
+        });
         Pool.Reset();
     }
 
-    [[nodiscard]] bool IsLive(const T* Object) const noexcept { return Pool.IsAllocated(Object); }
-    [[nodiscard]] usize GetCapacity() const noexcept { return Pool.GetCapacity(); }
-    [[nodiscard]] usize GetActiveCount() const noexcept { return Pool.GetActiveCount(); }
-    [[nodiscard]] usize GetPeakCount() const noexcept { return Pool.GetPeakCount(); }
+    [[nodiscard]] bool IsLive(const T* Object) const noexcept {
+        return Pool.IsAllocated(Object);
+    }
+    [[nodiscard]] usize GetCapacity() const noexcept {
+        return Pool.GetCapacity();
+    }
+    [[nodiscard]] usize GetActiveCount() const noexcept {
+        return Pool.GetActiveCount();
+    }
+    [[nodiscard]] usize GetPeakCount() const noexcept {
+        return Pool.GetPeakCount();
+    }
 
 private:
     UntypedPoolAllocator Pool;

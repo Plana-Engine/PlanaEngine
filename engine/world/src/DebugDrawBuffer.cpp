@@ -7,21 +7,33 @@
 
 namespace plana::world {
 
-void DebugDrawBuffer::AddLine(const core::WorldPos64& Start, const core::WorldPos64& End,
-                              const core::Vec4& Color, bool DepthTest, u32 DurationFrames) {
-    Lines.push_back(DebugLineCommand{
-        .Start = Start,
-        .End = End,
-        .Color = Color,
-        .DepthTest = DepthTest,
-        .RemainingFrames = DurationFrames,
-    });
+void DebugDrawBuffer::AddLine(
+    const core::WorldPos64& Start,
+    const core::WorldPos64& End,
+    const core::Vec4& Color,
+    bool DepthTest,
+    u32 DurationFrames
+) {
+    Lines.push_back(
+        DebugLineCommand{
+            .Start = Start,
+            .End = End,
+            .Color = Color,
+            .DepthTest = DepthTest,
+            .RemainingFrames = DurationFrames,
+        }
+    );
     ++TotalLinesSubmitted;
 }
 
-void DebugDrawBuffer::AddWireBox(const core::WorldPos64& Center, const core::Vec3& HalfExtents,
-                                 const core::Quat& Rotation, const core::Vec4& Color,
-                                 bool DepthTest, u32 DurationFrames) {
+void DebugDrawBuffer::AddWireBox(
+    const core::WorldPos64& Center,
+    const core::Vec3& HalfExtents,
+    const core::Quat& Rotation,
+    const core::Vec4& Color,
+    bool DepthTest,
+    u32 DurationFrames
+) {
     const std::array<core::Vec3, 8> LocalCorners = {{
         {-HalfExtents.x, -HalfExtents.y, -HalfExtents.z},
         {HalfExtents.x, -HalfExtents.y, -HalfExtents.z},
@@ -59,9 +71,14 @@ void DebugDrawBuffer::AddWireBox(const core::WorldPos64& Center, const core::Vec
     }
 }
 
-void DebugDrawBuffer::AddWireSphere(const core::WorldPos64& Center, f32 Radius,
-                                    const core::Vec4& Color, u32 Segments, bool DepthTest,
-                                    u32 DurationFrames) {
+void DebugDrawBuffer::AddWireSphere(
+    const core::WorldPos64& Center,
+    f32 Radius,
+    const core::Vec4& Color,
+    u32 Segments,
+    bool DepthTest,
+    u32 DurationFrames
+) {
     const u32 ClampedSegs = std::clamp<u32>(Segments, 6u, 64u);
     const f32 TwoPi = glm::two_pi<f32>();
 
@@ -74,23 +91,52 @@ void DebugDrawBuffer::AddWireSphere(const core::WorldPos64& Center, f32 Radius,
         const f32 Sin1 = std::sin(Angle1) * Radius;
 
         // XY, XZ, YZ rings
-        AddLine(Center.Translated(core::Vec3{Cos0, Sin0, 0.0f}),
-                Center.Translated(core::Vec3{Cos1, Sin1, 0.0f}), Color, DepthTest, DurationFrames);
-        AddLine(Center.Translated(core::Vec3{Cos0, 0.0f, Sin0}),
-                Center.Translated(core::Vec3{Cos1, 0.0f, Sin1}), Color, DepthTest, DurationFrames);
-        AddLine(Center.Translated(core::Vec3{0.0f, Cos0, Sin0}),
-                Center.Translated(core::Vec3{0.0f, Cos1, Sin1}), Color, DepthTest, DurationFrames);
+        AddLine(
+            Center.Translated(core::Vec3{Cos0, Sin0, 0.0f}),
+            Center.Translated(core::Vec3{Cos1, Sin1, 0.0f}),
+            Color,
+            DepthTest,
+            DurationFrames
+        );
+        AddLine(
+            Center.Translated(core::Vec3{Cos0, 0.0f, Sin0}),
+            Center.Translated(core::Vec3{Cos1, 0.0f, Sin1}),
+            Color,
+            DepthTest,
+            DurationFrames
+        );
+        AddLine(
+            Center.Translated(core::Vec3{0.0f, Cos0, Sin0}),
+            Center.Translated(core::Vec3{0.0f, Cos1, Sin1}),
+            Color,
+            DepthTest,
+            DurationFrames
+        );
     }
 }
 
-void DebugDrawBuffer::AddWorldAxes(const core::WorldPos64& Origin, f32 AxisLength, bool DepthTest,
-                                   u32 DurationFrames) {
-    AddLine(Origin, Origin.Translated(core::Vec3{AxisLength, 0.0f, 0.0f}),
-            core::Vec4{0.98f, 0.25f, 0.25f, 1.0f}, DepthTest, DurationFrames);
-    AddLine(Origin, Origin.Translated(core::Vec3{0.0f, AxisLength, 0.0f}),
-            core::Vec4{0.25f, 0.95f, 0.35f, 1.0f}, DepthTest, DurationFrames);
-    AddLine(Origin, Origin.Translated(core::Vec3{0.0f, 0.0f, AxisLength}),
-            core::Vec4{0.30f, 0.55f, 0.98f, 1.0f}, DepthTest, DurationFrames);
+void DebugDrawBuffer::AddWorldAxes(const core::WorldPos64& Origin, f32 AxisLength, bool DepthTest, u32 DurationFrames) {
+    AddLine(
+        Origin,
+        Origin.Translated(core::Vec3{AxisLength, 0.0f, 0.0f}),
+        core::Vec4{0.98f, 0.25f, 0.25f, 1.0f},
+        DepthTest,
+        DurationFrames
+    );
+    AddLine(
+        Origin,
+        Origin.Translated(core::Vec3{0.0f, AxisLength, 0.0f}),
+        core::Vec4{0.25f, 0.95f, 0.35f, 1.0f},
+        DepthTest,
+        DurationFrames
+    );
+    AddLine(
+        Origin,
+        Origin.Translated(core::Vec3{0.0f, 0.0f, AxisLength}),
+        core::Vec4{0.30f, 0.55f, 0.98f, 1.0f},
+        DepthTest,
+        DurationFrames
+    );
 }
 
 void DebugDrawBuffer::EndFrame() {

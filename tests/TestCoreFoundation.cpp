@@ -27,8 +27,7 @@ TEST_CASE("WorldPos64 preserves sub-millimeter precision at open-world distances
     REQUIRE(Distance == Catch::Approx(glm::length(ExpectedOffset)).margin(1e-5));
 }
 
-TEST_CASE("FixedTimestepStepper accumulates deterministically and clamps spiral of death",
-          "[core][timer]") {
+TEST_CASE("FixedTimestepStepper accumulates deterministically and clamps spiral of death", "[core][timer]") {
     plana::core::FixedTimestepStepper Stepper(1.0 / 60.0, 4);
 
     const auto Res1 = Stepper.Advance(1.0 / 120.0);

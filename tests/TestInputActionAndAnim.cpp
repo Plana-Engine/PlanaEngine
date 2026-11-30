@@ -15,8 +15,7 @@
 #include "plana/platform/InputActionMap.h"
 #include "plana/world/World.h"
 
-TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patching",
-          "[input][m4]") {
+TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patching", "[input][m4]") {
     using namespace plana;
 
     platform::VirtualFileSystem Vfs;
@@ -29,23 +28,23 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(ActionMap.GetActiveContext() == platform::InputContext::OnFoot);
 
     // 1. Sub-deadzone stick noise must collapse to exact zero.
-    const core::Vec2 NoiseStick = platform::InputActionMap::ApplyStickDeadzoneAndCurve(
-        core::Vec2{0.05f, -0.06f}, 0.14f, 0.04f, 1.6f);
+    const core::Vec2 NoiseStick =
+        platform::InputActionMap::ApplyStickDeadzoneAndCurve(core::Vec2{0.05f, -0.06f}, 0.14f, 0.04f, 1.6f);
     CHECK(NoiseStick.x == 0.0f);
     CHECK(NoiseStick.y == 0.0f);
 
     // Axial snap: pure forward push with tiny X drift snaps X to 0.
-    const core::Vec2 PureForward = platform::InputActionMap::ApplyStickDeadzoneAndCurve(
-        core::Vec2{0.02f, 0.90f}, 0.14f, 0.04f, 1.6f);
+    const core::Vec2 PureForward =
+        platform::InputActionMap::ApplyStickDeadzoneAndCurve(core::Vec2{0.02f, 0.90f}, 0.14f, 0.04f, 1.6f);
     CHECK(PureForward.x == 0.0f);
     CHECK(PureForward.y > 0.75f);
     CHECK(PureForward.y <= 1.0f);
 
     // Full deflection reaches unit magnitude monotonically.
-    const core::Vec2 HalfPush = platform::InputActionMap::ApplyStickDeadzoneAndCurve(
-        core::Vec2{0.55f, 0.0f}, 0.14f, 0.04f, 1.6f);
-    const core::Vec2 FullPush = platform::InputActionMap::ApplyStickDeadzoneAndCurve(
-        core::Vec2{1.0f, 0.0f}, 0.14f, 0.04f, 1.6f);
+    const core::Vec2 HalfPush =
+        platform::InputActionMap::ApplyStickDeadzoneAndCurve(core::Vec2{0.55f, 0.0f}, 0.14f, 0.04f, 1.6f);
+    const core::Vec2 FullPush =
+        platform::InputActionMap::ApplyStickDeadzoneAndCurve(core::Vec2{1.0f, 0.0f}, 0.14f, 0.04f, 1.6f);
     CHECK(HalfPush.x > 0.0f);
     CHECK(HalfPush.x < FullPush.x);
     CHECK(FullPush.x == Catch::Approx(1.0f).margin(1e-4f));
@@ -55,8 +54,8 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     Frame1.Tick = 1;
     Frame1.DeltaSeconds = 1.0f / 60.0f;
     Frame1.MoveAxis = core::Vec2{0.0f, 1.0f};
-    Frame1.DownMask = platform::ButtonBit(platform::InputButton::Jump) |
-                      platform::ButtonBit(platform::InputButton::Interact);
+    Frame1.DownMask =
+        platform::ButtonBit(platform::InputButton::Jump) | platform::ButtonBit(platform::InputButton::Interact);
     Frame1.PressedMask = Frame1.DownMask;
 
     const platform::ResolvedInputActions FootResolved = ActionMap.Evaluate(Frame1);
@@ -110,8 +109,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(ActionMap.GetGamepadSettings().RadialDeadzone == Catch::Approx(0.18f));
 }
 
-TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK",
-          "[anim][asset][m4]") {
+TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK", "[anim][asset][m4]") {
     using namespace plana;
 
     core::JobSystem Jobs;
@@ -123,16 +121,11 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
     const asset::MeshAssetHandle MeshH = Assets.LoadMeshSync("character_mannequin/mesh_0");
-    const asset::SkeletonAssetHandle SkelH =
-        Assets.LoadSkeletonSync("character_mannequin/skeleton");
-    const asset::AnimationAssetHandle IdleH =
-        Assets.LoadAnimationSync("character_mannequin/anim_Idle");
-    const asset::AnimationAssetHandle WalkH =
-        Assets.LoadAnimationSync("character_mannequin/anim_Walk");
-    const asset::AnimationAssetHandle RunH =
-        Assets.LoadAnimationSync("character_mannequin/anim_Run");
-    const asset::AnimationAssetHandle DriveH =
-        Assets.LoadAnimationSync("character_mannequin/anim_SitDriving");
+    const asset::SkeletonAssetHandle SkelH = Assets.LoadSkeletonSync("character_mannequin/skeleton");
+    const asset::AnimationAssetHandle IdleH = Assets.LoadAnimationSync("character_mannequin/anim_Idle");
+    const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("character_mannequin/anim_Walk");
+    const asset::AnimationAssetHandle RunH = Assets.LoadAnimationSync("character_mannequin/anim_Run");
+    const asset::AnimationAssetHandle DriveH = Assets.LoadAnimationSync("character_mannequin/anim_SitDriving");
 
     REQUIRE(MeshH.IsValid());
     REQUIRE(SkelH.IsValid());
@@ -150,8 +143,8 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     CHECK((MeshData->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
     REQUIRE(MeshData->SkinVertices.size() == MeshData->Vertices.size());
     for (const asset::SkinnedVertexBinary& Sv : MeshData->SkinVertices) {
-        const u32 WeightSum = static_cast<u32>(Sv.WeightsUnorm16[0]) + Sv.WeightsUnorm16[1] +
-                              Sv.WeightsUnorm16[2] + Sv.WeightsUnorm16[3];
+        const u32 WeightSum =
+            static_cast<u32>(Sv.WeightsUnorm16[0]) + Sv.WeightsUnorm16[1] + Sv.WeightsUnorm16[2] + Sv.WeightsUnorm16[3];
         CHECK(WeightSum == 65535u);
         for (u16 JointIdx : Sv.JointIndices) {
             CHECK(JointIdx < SkelData->Joints.size());
@@ -224,8 +217,7 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     CHECK(PosError < 2.0e-3f);
 }
 
-TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and handle retention",
-          "[anim][ik][m4]") {
+TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and handle retention", "[anim][ik][m4]") {
     using namespace plana;
 
     core::JobSystem Jobs;
@@ -238,10 +230,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
 
     // 1. Pre-bent knee IK convergence + pole vector alignment (+X vs +Z pole).
     {
-        const asset::SkeletonAssetHandle SkelH =
-            Assets.LoadSkeletonSync("character_mannequin/skeleton");
-        const asset::AnimationAssetHandle WalkH =
-            Assets.LoadAnimationSync("character_mannequin/anim_Walk");
+        const asset::SkeletonAssetHandle SkelH = Assets.LoadSkeletonSync("character_mannequin/skeleton");
+        const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("character_mannequin/anim_Walk");
         REQUIRE(SkelH.IsValid());
         REQUIRE(WalkH.IsValid());
 
@@ -257,8 +247,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         std::vector<core::Mat4> SkinMats;
         anim::SampleAnimationClip(*SkelData, *WalkClip, 0.25f, true, LocalPoses);
         LocalPoses[8].Rotation =
-            glm::normalize(LocalPoses[8].Rotation *
-                           glm::angleAxis(glm::radians(50.0f), core::Vec3{1.0f, 0.0f, 0.0f}));
+            glm::normalize(LocalPoses[8].Rotation * glm::angleAxis(glm::radians(50.0f), core::Vec3{1.0f, 0.0f, 0.0f}));
         anim::ComputeModelAndSkinningMatrices(*SkelData, LocalPoses, ModelMats, SkinMats);
 
         const core::Vec3 HipPos{ModelMats[7][3]};
@@ -269,8 +258,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         REQUIRE(UpperLen > 0.1f);
         REQUIRE(LowerLen > 0.1f);
 
-        const core::Vec3 DesiredFootPos =
-            HipPos + core::Vec3{0.05f, -(UpperLen + LowerLen) * 0.72f, 0.14f};
+        const core::Vec3 DesiredFootPos = HipPos + core::Vec3{0.05f, -(UpperLen + LowerLen) * 0.72f, 0.14f};
 
         anim::TwoBoneIkTarget IkTarget{};
         IkTarget.Enabled = true;
@@ -297,14 +285,12 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         CHECK(SolvedKneeRight.x > HipPos.x + 0.05f);
 
         // 2. NaN and +Inf sample times must never crash or produce non-finite transforms.
-        anim::SampleAnimationClip(*SkelData, *WalkClip, std::numeric_limits<f32>::quiet_NaN(), true,
-                                  LocalPoses);
+        anim::SampleAnimationClip(*SkelData, *WalkClip, std::numeric_limits<f32>::quiet_NaN(), true, LocalPoses);
         for (const anim::JointLocalTransform& Joint : LocalPoses) {
             CHECK(std::isfinite(Joint.Translation.x));
             CHECK(std::isfinite(Joint.Rotation.w));
         }
-        anim::SampleAnimationClip(*SkelData, *WalkClip, std::numeric_limits<f32>::infinity(), false,
-                                  LocalPoses);
+        anim::SampleAnimationClip(*SkelData, *WalkClip, std::numeric_limits<f32>::infinity(), false, LocalPoses);
         for (const anim::JointLocalTransform& Joint : LocalPoses) {
             CHECK(std::isfinite(Joint.Translation.x));
             CHECK(std::isfinite(Joint.Rotation.w));

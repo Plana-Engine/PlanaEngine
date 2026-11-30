@@ -53,8 +53,7 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
             bool HasContentLen = false;
 
             const auto TryParseContentLengthLine = [&](std::string_view HdrLine) -> bool {
-                if (!HdrLine.starts_with("Content-Length:") &&
-                    !HdrLine.starts_with("content-length:")) {
+                if (!HdrLine.starts_with("Content-Length:") && !HdrLine.starts_with("content-length:")) {
                     return true;
                 }
                 const usize Colon = HdrLine.find(':');
@@ -63,8 +62,7 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
                     LenView.remove_prefix(1);
                 }
                 constexpr usize MaxFrameBytes = 64ULL * 1024ULL * 1024ULL;
-                const auto [Ptr, Ec] =
-                    std::from_chars(LenView.data(), LenView.data() + LenView.size(), ContentLen);
+                const auto [Ptr, Ec] = std::from_chars(LenView.data(), LenView.data() + LenView.size(), ContentLen);
                 if (Ec != std::errc{} || ContentLen > MaxFrameBytes) {
                     return false;
                 }
@@ -95,8 +93,7 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
             }
 
             OutPayload.resize(ContentLen);
-            if (ContentLen > 0 &&
-                !Input.read(OutPayload.data(), static_cast<std::streamsize>(ContentLen))) {
+            if (ContentLen > 0 && !Input.read(OutPayload.data(), static_cast<std::streamsize>(ContentLen))) {
                 return false;
             }
             OutUseContentLength = true;
@@ -114,10 +111,12 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
 }  // namespace
 
 McpServerBridge::McpServerBridge(AgentDispatcher& InDispatcher)
-    : LocalDispatcher(&InDispatcher), ToolCatalog(InDispatcher.BuildToolCatalog()) {}
+    : LocalDispatcher(&InDispatcher)
+    , ToolCatalog(InDispatcher.BuildToolCatalog()) {}
 
 McpServerBridge::McpServerBridge(AgentIpcClient& InRemoteClient)
-    : RemoteClient(&InRemoteClient), ToolCatalog(AgentDispatcher::BuildDefaultToolCatalog()) {}
+    : RemoteClient(&InRemoteClient)
+    , ToolCatalog(AgentDispatcher::BuildDefaultToolCatalog()) {}
 
 nlohmann::json McpServerBridge::HandleMessage(const nlohmann::json& Message) {
     if (!Message.is_object()) {
@@ -132,9 +131,8 @@ nlohmann::json McpServerBridge::HandleMessage(const nlohmann::json& Message) {
     }
 
     const auto& Method = Message["method"].get_ref<const std::string&>();
-    const nlohmann::json Params = (Message.contains("params") && Message["params"].is_object())
-                                      ? Message["params"]
-                                      : nlohmann::json::object();
+    const nlohmann::json Params =
+        (Message.contains("params") && Message["params"].is_object()) ? Message["params"] : nlohmann::json::object();
 
     // Standard MCP notifications do not emit responses.
     if (!HasId || Method.starts_with("notifications/")) {
@@ -195,26 +193,28 @@ int McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
     return 0;
 }
 
-nlohmann::json McpServerBridge::HandleInitialize(const nlohmann::json& Id,
-                                                 const nlohmann::json& Params) {
+nlohmann::json McpServerBridge::HandleInitialize(const nlohmann::json& Id, const nlohmann::json& Params) {
     InitializedHandshake = true;
     std::string NegotiatedVersion = DefaultMcpProtocolVersion;
     if (Params.contains("protocolVersion") && Params["protocolVersion"].is_string()) {
         NegotiatedVersion = Params["protocolVersion"].get<std::string>();
     }
 
-    return MakeMcpResult(Id, nlohmann::json{
-                                 {"protocolVersion", NegotiatedVersion},
-                                 {"capabilities",
-                                  {
-                                      {"tools", {{"listChanged", false}}},
-                                  }},
-                                 {"serverInfo",
-                                  {
-                                      {"name", "plana-engine"},
-                                      {"version", "0.2.0"},
-                                  }},
-                             });
+    return MakeMcpResult(
+        Id,
+        nlohmann::json{
+            {"protocolVersion", NegotiatedVersion},
+            {"capabilities",
+             {
+                 {"tools", {{"listChanged", false}}},
+             }},
+            {"serverInfo",
+             {
+                 {"name", "plana-engine"},
+                 {"version", "0.2.0"},
+             }},
+        }
+    );
 }
 
 nlohmann::json McpServerBridge::HandleToolsList(const nlohmann::json& Id) const {
@@ -229,17 +229,15 @@ nlohmann::json McpServerBridge::HandleToolsList(const nlohmann::json& Id) const 
     return MakeMcpResult(Id, nlohmann::json{{"tools", std::move(ToolsArray)}});
 }
 
-nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id,
-                                                const nlohmann::json& Params) {
+nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id, const nlohmann::json& Params) {
     if (!Params.contains("name") || !Params["name"].is_string()) {
         return MakeMcpError(Id, -32602, "tools/call requires string parameter 'name'");
     }
 
     const auto& ToolName = Params["name"].get_ref<const std::string&>();
-    const nlohmann::json Arguments =
-        (Params.contains("arguments") && Params["arguments"].is_object())
-            ? Params["arguments"]
-            : nlohmann::json::object();
+    const nlohmann::json Arguments = (Params.contains("arguments") && Params["arguments"].is_object())
+        ? Params["arguments"]
+        : nlohmann::json::object();
 
     nlohmann::json ToolResult;
     bool IsError = false;
@@ -247,8 +245,7 @@ nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id,
 
     if (LocalDispatcher != nullptr) {
         int ErrCode = 0;
-        if (!LocalDispatcher->InvokeMethod(ToolName, Arguments, ToolResult, ErrCode,
-                                           ErrorMessage)) {
+        if (!LocalDispatcher->InvokeMethod(ToolName, Arguments, ToolResult, ErrCode, ErrorMessage)) {
             IsError = true;
         }
     } else if (RemoteClient != nullptr) {
@@ -273,19 +270,22 @@ nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id,
 
     if (IsError) {
         const nlohmann::json ErrObj{{"error", ErrorMessage}};
-        return MakeMcpResult(Id, nlohmann::json{
-                                     {"isError", true},
-                                     {"content", nlohmann::json::array({
-                                                     {{"type", "text"}, {"text", ErrObj.dump(2)}},
-                                                 })},
-                                     {"structuredContent", ErrObj},
-                                 });
+        return MakeMcpResult(
+            Id,
+            nlohmann::json{
+                {"isError", true},
+                {"content",
+                 nlohmann::json::array({
+                     {{"type", "text"}, {"text", ErrObj.dump(2)}},
+                 })},
+                {"structuredContent", ErrObj},
+            }
+        );
     }
 
     nlohmann::json ContentBlocks = nlohmann::json::array();
     std::string Base64Png;
-    if (ToolResult.is_object() && ToolResult.contains("png_base64") &&
-        ToolResult["png_base64"].is_string()) {
+    if (ToolResult.is_object() && ToolResult.contains("png_base64") && ToolResult["png_base64"].is_string()) {
         Base64Png = ToolResult["png_base64"].get<std::string>();
     }
 
@@ -302,14 +302,16 @@ nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id,
     }
 
     const bool GoldenFailed = ToolResult.is_object() && ToolResult.contains("golden_diff") &&
-                              ToolResult["golden_diff"].is_object() &&
-                              !ToolResult["golden_diff"].value("passed", true);
+        ToolResult["golden_diff"].is_object() && !ToolResult["golden_diff"].value("passed", true);
 
-    return MakeMcpResult(Id, nlohmann::json{
-                                 {"isError", GoldenFailed},
-                                 {"content", std::move(ContentBlocks)},
-                                 {"structuredContent", ToolResult},
-                             });
+    return MakeMcpResult(
+        Id,
+        nlohmann::json{
+            {"isError", GoldenFailed},
+            {"content", std::move(ContentBlocks)},
+            {"structuredContent", ToolResult},
+        }
+    );
 }
 
 }  // namespace plana::agent

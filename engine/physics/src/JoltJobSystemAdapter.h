@@ -22,16 +22,24 @@ public:
     JoltJobSystemAdapter(const JoltJobSystemAdapter&) = delete;
     JoltJobSystemAdapter& operator=(const JoltJobSystemAdapter&) = delete;
 
-    void Initialize(core::JobSystem& InJobSystem, u32 MaxJobs = DefaultMaxJobs,
-                    u32 MaxBarriers = DefaultMaxBarriers);
+    void Initialize(core::JobSystem& InJobSystem, u32 MaxJobs = DefaultMaxJobs, u32 MaxBarriers = DefaultMaxBarriers);
     void Shutdown();
 
     [[nodiscard]] int GetMaxConcurrency() const override;
-    JobHandle CreateJob(const char* Name, JPH::ColorArg Color, const JobFunction& JobFn,
-                        JPH::uint32 NumDependencies = 0) override;
-    void CreateJobs(const char* Name, JPH::ColorArg Color, const JobFunction& JobFn,
-                    JobHandle* OutJobs, JPH::uint32 NumJobs,
-                    JPH::uint32 NumDependencies = 0) override;
+    JobHandle CreateJob(
+        const char* Name,
+        JPH::ColorArg Color,
+        const JobFunction& JobFn,
+        JPH::uint32 NumDependencies = 0
+    ) override;
+    void CreateJobs(
+        const char* Name,
+        JPH::ColorArg Color,
+        const JobFunction& JobFn,
+        JobHandle* OutJobs,
+        JPH::uint32 NumJobs,
+        JPH::uint32 NumDependencies = 0
+    ) override;
 
 protected:
     void QueueJob(Job* TargetJob) override;

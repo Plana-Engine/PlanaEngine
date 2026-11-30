@@ -27,57 +27,138 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
 
     static const core::TypeDescriptor Desc =
         core::TypeBuilder<EngineTuningParams>(
-            "EngineTuning", "Live-tunable simulation, camera, PBR, and post-processing parameters")
-            .Field("simulation_speed_scale", "SimulationSpeedScale",
-                   &EngineTuningParams::SimulationSpeedScale, core::FieldFlags::Default,
-                   "Multiplier applied to fixed-timestep kinematic/simulation delta")
-            .Field("camera_move_speed", "CameraMoveSpeed", &EngineTuningParams::CameraMoveSpeed,
-                   core::FieldFlags::Default, "Free-camera translation speed in m/s")
-            .Field("camera_sprint_multiplier", "CameraSprintMultiplier",
-                   &EngineTuningParams::CameraSprintMultiplier, core::FieldFlags::Default,
-                   "Sprint speed multiplier when Sprint button is held")
-            .Field("camera_look_sensitivity", "CameraLookSensitivity",
-                   &EngineTuningParams::CameraLookSensitivity, core::FieldFlags::Default,
-                   "Mouse/stick look sensitivity in radians/pixel")
-            .Field("ambient_intensity", "AmbientIntensity", &EngineTuningParams::AmbientIntensity,
-                   core::FieldFlags::Default, "Sky ambient lighting multiplier")
-            .Field("draw_world_origin_axes", "DrawWorldOriginAxes",
-                   &EngineTuningParams::DrawWorldOriginAxes, core::FieldFlags::Default,
-                   "Automatically emit debug RGB axes at world origin (0,0,0)")
-            .Field("enable_pbr_pipeline", "EnablePbrPipeline",
-                   &EngineTuningParams::EnablePbrPipeline, core::FieldFlags::Default,
-                   "Force HDR Bindless PBR + CSM + PostProcess pipeline even on primitive scenes")
-            .EnumField("tone_mapper", "ToneMapper", &EngineTuningParams::ToneMapper, ToneMapOptions,
-                       core::FieldFlags::Default, "HDR tone mapping operator (Aces, Agx, Neutral)")
-            .EnumField("anti_aliasing", "AntiAliasing", &EngineTuningParams::AntiAliasing,
-                       AaOptions, core::FieldFlags::Default,
-                       "Post-process anti-aliasing mode (None, Fxaa, Taa)")
-            .Field("auto_exposure_enabled", "AutoExposureEnabled",
-                   &EngineTuningParams::AutoExposureEnabled, core::FieldFlags::Default,
-                   "Enable GPU luminance histogram auto-exposure")
-            .Field("manual_exposure_ev", "ManualExposureEv", &EngineTuningParams::ManualExposureEv,
-                   core::FieldFlags::Default, "Exposure compensation / manual exposure EV")
-            .Field("exposure_adaptation_speed", "ExposureAdaptationSpeed",
-                   &EngineTuningParams::ExposureAdaptationSpeed, core::FieldFlags::Default,
-                   "Temporal auto-exposure adaptation rate")
-            .Field("gpu_culling_enabled", "GpuCullingEnabled",
-                   &EngineTuningParams::GpuCullingEnabled, core::FieldFlags::Default,
-                   "Enable GPU compute frustum culling before indirect draw")
-            .EnumField("render_debug_view", "RenderDebugView", &EngineTuningParams::RenderDebugView,
-                       DebugViewOptions, core::FieldFlags::Default,
-                       "Debug visualization mode (Lit, WorldNormal, OrmMaterial, CsmCascades)")
-            .Field("draw_physics_colliders", "DrawPhysicsColliders",
-                   &EngineTuningParams::DrawPhysicsColliders, core::FieldFlags::Default,
-                   "Emit Jolt collider wireframe debug lines")
-            .Field("draw_physics_contacts", "DrawPhysicsContacts",
-                   &EngineTuningParams::DrawPhysicsContacts, core::FieldFlags::Default,
-                   "Emit Jolt collision contact points and normals")
-            .Field("draw_physics_velocities", "DrawPhysicsVelocities",
-                   &EngineTuningParams::DrawPhysicsVelocities, core::FieldFlags::Default,
-                   "Emit linear velocity vectors for dynamic bodies and characters")
-            .Field("draw_vehicle_telemetry", "DrawVehicleTelemetry",
-                   &EngineTuningParams::DrawVehicleTelemetry, core::FieldFlags::Default,
-                   "Emit 4-wheel suspension travel and drift debug wireframes")
+            "EngineTuning",
+            "Live-tunable simulation, camera, PBR, and post-processing parameters"
+        )
+            .Field(
+                "simulation_speed_scale",
+                "SimulationSpeedScale",
+                &EngineTuningParams::SimulationSpeedScale,
+                core::FieldFlags::Default,
+                "Multiplier applied to fixed-timestep kinematic/simulation delta"
+            )
+            .Field(
+                "camera_move_speed",
+                "CameraMoveSpeed",
+                &EngineTuningParams::CameraMoveSpeed,
+                core::FieldFlags::Default,
+                "Free-camera translation speed in m/s"
+            )
+            .Field(
+                "camera_sprint_multiplier",
+                "CameraSprintMultiplier",
+                &EngineTuningParams::CameraSprintMultiplier,
+                core::FieldFlags::Default,
+                "Sprint speed multiplier when Sprint button is held"
+            )
+            .Field(
+                "camera_look_sensitivity",
+                "CameraLookSensitivity",
+                &EngineTuningParams::CameraLookSensitivity,
+                core::FieldFlags::Default,
+                "Mouse/stick look sensitivity in radians/pixel"
+            )
+            .Field(
+                "ambient_intensity",
+                "AmbientIntensity",
+                &EngineTuningParams::AmbientIntensity,
+                core::FieldFlags::Default,
+                "Sky ambient lighting multiplier"
+            )
+            .Field(
+                "draw_world_origin_axes",
+                "DrawWorldOriginAxes",
+                &EngineTuningParams::DrawWorldOriginAxes,
+                core::FieldFlags::Default,
+                "Automatically emit debug RGB axes at world origin (0,0,0)"
+            )
+            .Field(
+                "enable_pbr_pipeline",
+                "EnablePbrPipeline",
+                &EngineTuningParams::EnablePbrPipeline,
+                core::FieldFlags::Default,
+                "Force HDR Bindless PBR + CSM + PostProcess pipeline even on primitive scenes"
+            )
+            .EnumField(
+                "tone_mapper",
+                "ToneMapper",
+                &EngineTuningParams::ToneMapper,
+                ToneMapOptions,
+                core::FieldFlags::Default,
+                "HDR tone mapping operator (Aces, Agx, Neutral)"
+            )
+            .EnumField(
+                "anti_aliasing",
+                "AntiAliasing",
+                &EngineTuningParams::AntiAliasing,
+                AaOptions,
+                core::FieldFlags::Default,
+                "Post-process anti-aliasing mode (None, Fxaa, Taa)"
+            )
+            .Field(
+                "auto_exposure_enabled",
+                "AutoExposureEnabled",
+                &EngineTuningParams::AutoExposureEnabled,
+                core::FieldFlags::Default,
+                "Enable GPU luminance histogram auto-exposure"
+            )
+            .Field(
+                "manual_exposure_ev",
+                "ManualExposureEv",
+                &EngineTuningParams::ManualExposureEv,
+                core::FieldFlags::Default,
+                "Exposure compensation / manual exposure EV"
+            )
+            .Field(
+                "exposure_adaptation_speed",
+                "ExposureAdaptationSpeed",
+                &EngineTuningParams::ExposureAdaptationSpeed,
+                core::FieldFlags::Default,
+                "Temporal auto-exposure adaptation rate"
+            )
+            .Field(
+                "gpu_culling_enabled",
+                "GpuCullingEnabled",
+                &EngineTuningParams::GpuCullingEnabled,
+                core::FieldFlags::Default,
+                "Enable GPU compute frustum culling before indirect draw"
+            )
+            .EnumField(
+                "render_debug_view",
+                "RenderDebugView",
+                &EngineTuningParams::RenderDebugView,
+                DebugViewOptions,
+                core::FieldFlags::Default,
+                "Debug visualization mode (Lit, WorldNormal, OrmMaterial, CsmCascades)"
+            )
+            .Field(
+                "draw_physics_colliders",
+                "DrawPhysicsColliders",
+                &EngineTuningParams::DrawPhysicsColliders,
+                core::FieldFlags::Default,
+                "Emit Jolt collider wireframe debug lines"
+            )
+            .Field(
+                "draw_physics_contacts",
+                "DrawPhysicsContacts",
+                &EngineTuningParams::DrawPhysicsContacts,
+                core::FieldFlags::Default,
+                "Emit Jolt collision contact points and normals"
+            )
+            .Field(
+                "draw_physics_velocities",
+                "DrawPhysicsVelocities",
+                &EngineTuningParams::DrawPhysicsVelocities,
+                core::FieldFlags::Default,
+                "Emit linear velocity vectors for dynamic bodies and characters"
+            )
+            .Field(
+                "draw_vehicle_telemetry",
+                "DrawVehicleTelemetry",
+                &EngineTuningParams::DrawVehicleTelemetry,
+                core::FieldFlags::Default,
+                "Emit 4-wheel suspension travel and drift debug wireframes"
+            )
             .Build();
     return Desc;
 }
@@ -102,8 +183,8 @@ bool TuningStore::LoadFromJson(const nlohmann::json& RootJson, std::string& OutE
     nlohmann::json NextCustom = nlohmann::json::object();
 
     if (RootJson.contains("engine")) {
-        if (!EngineTuningParams::DescribeType().PatchFromJson(
-                &NextEngine, RootJson["engine"], OutError, core::FieldFlags::LiveTunable)) {
+        if (!EngineTuningParams::DescribeType()
+                 .PatchFromJson(&NextEngine, RootJson["engine"], OutError, core::FieldFlags::LiveTunable)) {
             return false;
         }
     }
@@ -129,13 +210,13 @@ bool TuningStore::PatchFromJson(const nlohmann::json& PatchJson, std::string& Ou
 
     EngineTuningParams Candidate = EngineParams;
     if (PatchJson.contains("engine")) {
-        if (!EngineTuningParams::DescribeType().PatchFromJson(
-                &Candidate, PatchJson["engine"], OutError, core::FieldFlags::LiveTunable)) {
+        if (!EngineTuningParams::DescribeType()
+                 .PatchFromJson(&Candidate, PatchJson["engine"], OutError, core::FieldFlags::LiveTunable)) {
             return false;
         }
     } else if (!PatchJson.contains("custom")) {
-        if (!EngineTuningParams::DescribeType().PatchFromJson(&Candidate, PatchJson, OutError,
-                                                              core::FieldFlags::LiveTunable)) {
+        if (!EngineTuningParams::DescribeType()
+                 .PatchFromJson(&Candidate, PatchJson, OutError, core::FieldFlags::LiveTunable)) {
             return false;
         }
     }
@@ -155,8 +236,11 @@ bool TuningStore::PatchFromJson(const nlohmann::json& PatchJson, std::string& Ou
     return true;
 }
 
-bool TuningStore::LoadFromFile(const platform::VirtualFileSystem& Vfs,
-                               std::string_view LogicalOrPhysicalPath, std::string& OutError) {
+bool TuningStore::LoadFromFile(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalOrPhysicalPath,
+    std::string& OutError
+) {
     std::string RawText;
     if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
         OutError = std::format("tuning file not found: '{}'", LogicalOrPhysicalPath);
@@ -170,8 +254,11 @@ bool TuningStore::LoadFromFile(const platform::VirtualFileSystem& Vfs,
     return LoadFromJson(Parsed, OutError);
 }
 
-bool TuningStore::SaveToFile(platform::VirtualFileSystem& Vfs,
-                             std::string_view LogicalOrPhysicalPath, std::string& OutError) const {
+bool TuningStore::SaveToFile(
+    platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalOrPhysicalPath,
+    std::string& OutError
+) const {
     const std::string Dumped = ToJson().dump(2) + "\n";
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Dumped)) {
         OutError = std::format("failed to save tuning file '{}'", LogicalOrPhysicalPath);

@@ -58,28 +58,35 @@ public:
     void DestroyBuffer(BufferHandle Handle);
     [[nodiscard]] void* MapBuffer(BufferHandle Handle);
     void UnmapBuffer(BufferHandle Handle);
-    bool UploadBufferData(BufferHandle DstBuffer, const void* Data, usize SizeBytes,
-                          usize DstOffsetBytes = 0);
-    bool ReadbackBufferData(BufferHandle SrcBuffer, void* OutData, usize SizeBytes,
-                            usize SrcOffsetBytes = 0);
+    bool UploadBufferData(BufferHandle DstBuffer, const void* Data, usize SizeBytes, usize DstOffsetBytes = 0);
+    bool ReadbackBufferData(BufferHandle SrcBuffer, void* OutData, usize SizeBytes, usize SrcOffsetBytes = 0);
     [[nodiscard]] u64 GetBufferDeviceAddress(BufferHandle Handle) const noexcept;
     [[nodiscard]] u64 GetBufferSize(BufferHandle Handle) const noexcept;
 
     [[nodiscard]] TextureHandle CreateTexture(const TextureDesc& Desc);
     void DestroyTexture(TextureHandle Handle);
-    bool UploadTextureData(TextureHandle DstTexture, const void* Pixels, usize SizeBytes,
-                           ResourceState FinalState = ResourceState::ShaderRead);
-    bool UploadTextureSubresources(TextureHandle DstTexture,
-                                   std::span<const TextureUploadSlice> Slices,
-                                   ResourceState FinalState = ResourceState::ShaderRead);
+    bool UploadTextureData(
+        TextureHandle DstTexture,
+        const void* Pixels,
+        usize SizeBytes,
+        ResourceState FinalState = ResourceState::ShaderRead
+    );
+    bool UploadTextureSubresources(
+        TextureHandle DstTexture,
+        std::span<const TextureUploadSlice> Slices,
+        ResourceState FinalState = ResourceState::ShaderRead
+    );
     [[nodiscard]] TextureDesc GetTextureDesc(TextureHandle Handle) const;
 
     [[nodiscard]] SamplerHandle CreateSampler(const SamplerDesc& Desc);
     void DestroySampler(SamplerHandle Handle);
 
-    [[nodiscard]] ShaderHandle CreateShader(std::span<const u32> SpirvWords, ShaderStage Stage,
-                                            std::string_view EntryPoint = "main",
-                                            std::string_view DebugName = {});
+    [[nodiscard]] ShaderHandle CreateShader(
+        std::span<const u32> SpirvWords,
+        ShaderStage Stage,
+        std::string_view EntryPoint = "main",
+        std::string_view DebugName = {}
+    );
     void DestroyShader(ShaderHandle Handle);
 
     [[nodiscard]] GraphicsPipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& Desc);
@@ -104,12 +111,10 @@ public:
     [[nodiscard]] u32 RegisterBindlessCubemap(TextureHandle CubemapTexture, SamplerHandle Sampler);
     void UnregisterBindlessCubemap(u32 BindlessIndex);
 
-    [[nodiscard]] u32 RegisterBindlessShadowArray(TextureHandle DepthArrayTexture,
-                                                  SamplerHandle ComparisonSampler);
+    [[nodiscard]] u32 RegisterBindlessShadowArray(TextureHandle DepthArrayTexture, SamplerHandle ComparisonSampler);
     void UnregisterBindlessShadowArray(u32 BindlessIndex);
 
-    [[nodiscard]] u32 RegisterBindlessTextureArray(TextureHandle ArrayTexture,
-                                                   SamplerHandle Sampler);
+    [[nodiscard]] u32 RegisterBindlessTextureArray(TextureHandle ArrayTexture, SamplerHandle Sampler);
     void UnregisterBindlessTextureArray(u32 BindlessIndex);
 
     // Reclaims retired GPU handles and Bindless descriptor slots whose Timeline Semaphore value

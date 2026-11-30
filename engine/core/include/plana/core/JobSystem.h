@@ -26,7 +26,9 @@ public:
     explicit JobHandle(std::shared_ptr<JobCounter> InCounter) noexcept
         : Counter(std::move(InCounter)) {}
 
-    [[nodiscard]] bool IsValid() const noexcept { return Counter != nullptr; }
+    [[nodiscard]] bool IsValid() const noexcept {
+        return Counter != nullptr;
+    }
 
     [[nodiscard]] bool IsComplete() const noexcept {
         return Counter == nullptr || Counter->Remaining.load(std::memory_order_acquire) == 0;
@@ -65,14 +67,12 @@ public:
     JobHandle Dispatch(std::function<void()> Job);
     JobHandle DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex)> JobFn);
 
-    JobHandle ParallelForRange(u32 ItemCount, u32 GrainSize,
-                               std::function<void(u32 Begin, u32 End)> RangeFn);
+    JobHandle ParallelForRange(u32 ItemCount, u32 GrainSize, std::function<void(u32 Begin, u32 End)> RangeFn);
 
     template <typename Func>
         requires std::invocable<Func, u32, u32>
     JobHandle ParallelFor(u32 ItemCount, u32 GrainSize, Func&& RangeFn) {
-        return ParallelForRange(ItemCount, GrainSize,
-                                std::function<void(u32, u32)>(std::forward<Func>(RangeFn)));
+        return ParallelForRange(ItemCount, GrainSize, std::function<void(u32, u32)>(std::forward<Func>(RangeFn)));
     }
 
     template <typename Func>
