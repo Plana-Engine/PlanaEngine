@@ -17,6 +17,8 @@ namespace plana::platform {
 
 namespace {
 
+// Only the SDL3 event path sets key bits; keeping it out of headless builds avoids an unused-function error.
+#if !defined(PLANA_HEADLESS_ONLY)
 constexpr void SetKeyBit(std::array<u64, KeyBitWordCount>& Mask, KeyCode Key, bool Down) noexcept {
     const auto BitIndex = static_cast<usize>(Key);
     if (BitIndex >= static_cast<usize>(KeyCode::Count)) {
@@ -30,7 +32,6 @@ constexpr void SetKeyBit(std::array<u64, KeyBitWordCount>& Mask, KeyCode Key, bo
     }
 }
 
-#if !defined(PLANA_HEADLESS_ONLY)
 [[nodiscard]] KeyCode MapSdlScancodeToKeyCode(SDL_Scancode Scancode) noexcept {
     switch (Scancode) {
         case SDL_SCANCODE_A:
