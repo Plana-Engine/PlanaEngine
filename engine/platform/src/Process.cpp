@@ -12,6 +12,8 @@
 #include <cerrno>
 #include <cstring>
 
+// POSIX-mandated global (unistd.h); its name is not ours to choose.
+// NOLINTNEXTLINE(readability-identifier-naming)
 extern char** environ;
 #endif
 
