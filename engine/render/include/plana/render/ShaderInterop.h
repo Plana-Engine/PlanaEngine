@@ -1,0 +1,57 @@
+#pragma once
+
+#include "plana/core/Types.h"
+
+// Bit and slot constants shared between the C++ renderer and the Slang shaders. The Slang side
+// declares the same names (`PbrCommon.slang`, `PbrLit.slang`, `CullInstances.slang`); the
+// `[render][guardrails]` test parses those files and fails when a name or value differs, so add or
+// change a constant in both places.
+namespace plana::render::interop {
+
+// `GpuInstanceData::Flags` (InstanceFlag* in `PbrCommon.slang`).
+inline constexpr u32 InstanceFlagCastShadow = 1u;
+// Bits 1..3 carry asset::MeshVertexFlags bits 0..2 (extra stream, COLOR_0, TEXCOORD_1).
+inline constexpr u32 InstanceFlagHasExtra = 2u;
+inline constexpr u32 InstanceFlagColor0 = 4u;
+inline constexpr u32 InstanceFlagUv1 = 8u;
+inline constexpr u32 InstanceVertexFlagsShift = 1u;
+inline constexpr u32 InstanceVertexFlagsMask = 7u;
+// When set, bits 5..6 hold the shading model that replaces the material's own.
+inline constexpr u32 InstanceFlagOverrideShading = 16u;
+inline constexpr u32 InstanceOverrideModelShift = 5u;
+inline constexpr u32 InstanceOverrideModelMask = 3u;
+inline constexpr u32 InstanceFlagDoubleSided = 128u;
+inline constexpr u32 InstanceFlagHasSkinning = 256u;
+inline constexpr u32 InstanceFlagHasMorph = 512u;
+inline constexpr u32 InstanceFlagAlphaBlend = 1024u;
+inline constexpr u32 InstanceFlagHairStencil = 2048u;
+inline constexpr u32 InstanceFlagOutline = 8192u;
+inline constexpr u32 InstanceFlagOutlineNormal = 16384u;
+
+// `GpuMaterialData::MaterialFlags` (MaterialFlag* in `PbrCommon.slang`).
+inline constexpr u32 MaterialFlagAlphaMask = 1u;
+inline constexpr u32 MaterialFlagDoubleSided = 2u;
+inline constexpr u32 MaterialFlagAlphaBlend = 4u;
+
+// `PbrPushConstants::PassFlags` (PassFlag* in `PbrLit.slang`).
+inline constexpr u32 PassFlagSeeThrough = 1u;
+inline constexpr u32 PassFlagNoSceneDepth = 2u;
+
+// `CullPushConstants::FilterFlags` (CullFilter* in `CullInstances.slang`): which instances one GPU
+// culling dispatch keeps.
+inline constexpr u32 CullFilterShadowCasters = 1u;
+inline constexpr u32 CullFilterSingleSided = 2u;
+inline constexpr u32 CullFilterDoubleSided = 4u;
+inline constexpr u32 CullFilterOutline = 8u;
+inline constexpr u32 CullFilterHairStencil = 16u;
+
+// Slots of the per-frame indirect draw buffer; each culling dispatch fills one slot. The shadow
+// cascades take slots [IndirectViewShadowCascade0, IndirectViewShadowCascade0 + cascade count).
+inline constexpr u32 IndirectViewShadowCascade0 = 0u;
+inline constexpr u32 IndirectViewMainSingleSided = 4u;
+inline constexpr u32 IndirectViewMainDoubleSided = 5u;
+inline constexpr u32 IndirectViewOutline = 6u;
+inline constexpr u32 IndirectViewHairStencil = 7u;
+inline constexpr u32 IndirectViewCount = 8u;
+
+}  // namespace plana::render::interop

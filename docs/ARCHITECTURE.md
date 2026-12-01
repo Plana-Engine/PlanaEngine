@@ -155,6 +155,7 @@ flowchart TD
   - 과도한 멀티 백엔드 추상화를 피하고 **Vulkan 1.3 단일 백엔드**(Dynamic Rendering, Synchronization2, Bindless Descriptor Indexing, Buffer Device Address, Graphics/Compute Pipeline, Indirect Draw)에 집중합니다.
   - 단, `plana::render` 등 상위 모듈로 `Vk*` 타입이 직접 새어나가지 않도록 얇은 핸들/인터페이스 경계만 유지하며(HDR 포맷, `D32FloatS8Uint` 깊이/스텐실 포맷(샘플링용 깊이 전용 뷰 포함) 및 파이프라인 정적 `StencilState`, Cubemap/2D Array/Mipmap, PCF 비교 샘플러, `ResourceState::IndirectArgument` 배리어 포함), 멀티스레드 드로우 기록 확장 시 워커 스레드별 `CommandPool` 분리를 통해 무잠금(Lock-Free) 병렬 커맨드 기록을 지원합니다. 비동기 에셋 스트리밍·언로드(M3+)를 위해 GPU 리소스 및 Bindless 슬롯 해제는 Timeline Semaphore 완료 시점에 맞춘 **지연 삭제 큐(Deferred Deletion) + Free-List 회수**로 관리합니다.
   - **Headless Swapchain-less 모드**를 지원하여 Windows 로컬 GPU는 물론 Linux CI / Lavapipe 소프트웨어 래스터라이저에서도 자동 시각 회귀 테스트를 실행할 수 있게 합니다.
+  - **셰이더 ABI 상수 단일 정의**: C++ 렌더러와 Slang 셰이더가 함께 쓰는 비트·슬롯 상수(인스턴스/머티리얼/패스/컬링 필터 플래그, 간접 드로우 뷰 슬롯)는 `plana/render/ShaderInterop.h`에 이름으로 정의하고 Slang 쪽은 같은 이름의 상수를 선언합니다. `[render][guardrails]` 테스트가 `.slang` 소스를 파싱해 이름·값 불일치와 리터럴 마스크 사용을 실패로 처리합니다.
   - 셰이더는 **Slang (→ SPIR-V)**을 단일 표준으로 채택합니다. 모듈 시스템(`import`)과 내장 리플렉션 API로 선언적 머티리얼·Render Graph 자동화를 지원하며, 향후 콘솔이나 타 API(DXIL/Metal/WGSL) 지원이 필요해지더라도 셰이더 자산을 그대로 재활용할 수 있게 합니다.
 - **렌더러 (`plana::render`)**:
   - **Render Extraction 격리** `[완료 M2]`: `plana::render`는 `plana::world`를 직접 참조하지 않습니다. `plana::runtime`의 `Render Sync` 단계가 이번 프레임에 그릴 읽기 전용 스냅샷(`RenderScene` / `RenderProxy`)만 추출해 전달함으로써, 향후 시뮬레이션과 렌더링의 멀티스레드 파이프라이닝(Frame N+1 시뮬레이션 ↔ Frame N 렌더링 병렬 실행) 시 데이터 레이스를 원천 차단합니다.

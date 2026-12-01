@@ -16,6 +16,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/ProceduralGeometry.h"
+#include "plana/render/ShaderInterop.h"
 #include "plana/rhi/ShaderCompiler.h"
 
 namespace plana::render {
@@ -87,14 +88,12 @@ struct GpuInstanceData {
 };
 static_assert(sizeof(GpuInstanceData) == 272, "GpuInstanceData must be 272 bytes");
 
-// `GpuInstanceData::Flags` bits (mirrors InstanceFlag* in `PbrCommon.slang`).
-constexpr u32 InstanceFlagHairStencil = 2048u;
-constexpr u32 InstanceFlagOutline = 8192u;
-constexpr u32 InstanceFlagOutlineNormal = 16384u;
-
-// `PbrPushConstants::PassFlags` bits (mirrors PassFlag* in `PbrLit.slang`).
-constexpr u32 PassFlagSeeThrough = 1u;
-constexpr u32 PassFlagNoSceneDepth = 2u;
+// Instance bits 1..3 are asset::MeshVertexFlags bits 0..2 shifted up (see ShaderInterop.h).
+static_assert(
+    (asset::MeshVertexFlags::HasExtraStream << interop::InstanceVertexFlagsShift) == interop::InstanceFlagHasExtra
+);
+static_assert((asset::MeshVertexFlags::HasColor0 << interop::InstanceVertexFlagsShift) == interop::InstanceFlagColor0);
+static_assert((asset::MeshVertexFlags::HasTexCoord1 << interop::InstanceVertexFlagsShift) == interop::InstanceFlagUv1);
 
 // Stencil reference written by the prepass on pixels where hair is the front-most opaque surface.
 constexpr u8 StencilRefHair = 1u;
@@ -537,13 +536,12 @@ std::filesystem::path ResolveShaderDir(const std::string& ConfiguredDir) {
 
 }  // namespace
 
+// The shadow cascades fill the indirect view slots below the main-view slots.
+static_assert(interop::IndirectViewShadowCascade0 + 4u <= interop::IndirectViewMainSingleSided);
+
 struct Renderer::ImplState {
     static constexpr u32 FrameRingSlots = 2;
     static constexpr u32 MaxShadowCascades = 4;
-    // 4 shadow cascades + single-sided + double-sided + character outline + hair stencil
-    static constexpr u32 MaxIndirectViews = 8;
-    static constexpr u32 IndirectViewOutline = 6;
-    static constexpr u32 IndirectViewHairStencil = 7;
     static constexpr u32 MaxBloomMips = 6;
     static constexpr u32 ToonRampAtlasWidth = 256;
     static constexpr u32 ToonMatCapDim = 128;
@@ -1114,7 +1112,7 @@ struct Renderer::ImplState {
             );
             IndirectBuffers[Slot] = RhiDevice.CreateBuffer(
                 rhi::BufferDesc{
-                    .SizeBytes = NewCap * MaxIndirectViews * sizeof(rhi::DrawIndexedIndirectCommand),
+                    .SizeBytes = NewCap * interop::IndirectViewCount * sizeof(rhi::DrawIndexedIndirectCommand),
                     .Usage =
                         rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::ShaderDeviceAddress,
                     .Memory = rhi::MemoryUsage::GpuOnly,
@@ -3094,20 +3092,22 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     continue;
                 }
 
-                u32 InstFlags = (Obj.CastShadows && !Slice.AlphaBlend) ? 1u : 0u;
-                InstFlags |= (Slice.VertexFlags & 7u) << 1u;
+                u32 InstFlags = (Obj.CastShadows && !Slice.AlphaBlend) ? interop::InstanceFlagCastShadow : 0u;
+                InstFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask)
+                    << interop::InstanceVertexFlagsShift;
                 if (Obj.ShadingOverride != RenderShadingOverride::FromMaterial) {
                     const u32 OverrideModel = static_cast<u32>(Obj.ShadingOverride) - 1u;
-                    InstFlags |= 16u | ((OverrideModel & 3u) << 5u);
+                    InstFlags |= interop::InstanceFlagOverrideShading |
+                        ((OverrideModel & interop::InstanceOverrideModelMask) << interop::InstanceOverrideModelShift);
                 }
                 if (Slice.DoubleSided) {
-                    InstFlags |= 128u;
+                    InstFlags |= interop::InstanceFlagDoubleSided;
                     if (!Slice.AlphaBlend) {
                         HasDoubleSidedInstances = true;
                     }
                 }
                 if (Slice.AlphaBlend) {
-                    InstFlags |= 1024u;
+                    InstFlags |= interop::InstanceFlagAlphaBlend;
                 }
 
                 // M6 Toon sub-profile routing (outline hull, hair stencil, eye / brow see-through).
@@ -3123,17 +3123,17 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 const bool IsEyeOrBrow =
                     PartRole == asset::MaterialPartRole::Eye || PartRole == asset::MaterialPartRole::Brow;
                 if ((Slice.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u) {
-                    InstFlags |= InstanceFlagOutlineNormal;
+                    InstFlags |= interop::InstanceFlagOutlineNormal;
                 }
                 if (IsToon) {
                     ++ToonInstanceCount;
                     if (ToonCfg.OutlineEnabled && !Slice.AlphaBlend && !IsEyeOrBrow &&
                         (MatToonFlags & asset::MaterialToonFlags::DisableOutline) == 0u) {
-                        InstFlags |= InstanceFlagOutline;
+                        InstFlags |= interop::InstanceFlagOutline;
                         ++OutlineInstanceCount;
                     }
                     if (PartRole == asset::MaterialPartRole::Hair && !Slice.AlphaBlend) {
-                        InstFlags |= InstanceFlagHairStencil;
+                        InstFlags |= interop::InstanceFlagHairStencil;
                         ++HairStencilInstanceCount;
                     }
                 }
@@ -3144,7 +3144,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 const bool UseMeshSkinning =
                     HasValidCurrPalette && (Slice.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u;
                 if (UseMeshSkinning) {
-                    InstFlags |= 256u;
+                    InstFlags |= interop::InstanceFlagHasSkinning;
                 }
                 const auto PrevPaletteBase = static_cast<u32>(Impl->ActiveScene.BoneMatrices.size());
                 const bool HasValidPrevPalette = UseMeshSkinning &&
@@ -3161,7 +3161,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     SubActiveMorphOffset = ObjActiveMorphOffset;
                     SubActiveMorphCount = ObjActiveMorphCount;
                     if (SubActiveMorphCount > 0u) {
-                        InstFlags |= 512u;
+                        InstFlags |= interop::InstanceFlagHasMorph;
                     }
                 }
 
@@ -3737,7 +3737,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             [this, RingSlot, NeedsZeroIndirect, PbrInstanceCount](rhi::CommandList& PassCmd) {
                 PassCmd.FillBufferU32(Impl->DrawCountBuffers[RingSlot], 0, 8 * sizeof(u32), 0u);
                 if (NeedsZeroIndirect && PbrInstanceCount > 0u) {
-                    const u64 IndBytes = static_cast<u64>(PbrInstanceCount) * ImplState::MaxIndirectViews *
+                    const u64 IndBytes = static_cast<u64>(PbrInstanceCount) * interop::IndirectViewCount *
                         sizeof(rhi::DrawIndexedIndirectCommand);
                     PassCmd.FillBufferU32(Impl->IndirectBuffers[RingSlot], 0, IndBytes, 0u);
                 }
@@ -3784,7 +3784,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     Push.CountBufferBindless = Impl->DrawCountBindless[RingSlot];
                     Push.CountElementIndex = CascadeIdx;
                     Push.IndirectBaseOffset = CascadeIdx * IndirectSliceCapacity;
-                    Push.FilterFlags = 1u;  // RequireShadowCaster
+                    Push.FilterFlags = interop::CullFilterShadowCasters;
                     Push.CullingEnabled = GpuCullOn ? 1u : 0u;
                     PassCmd.PushComputeConstants(Impl->CullPipeline, &Push, sizeof(Push), 0);
                     PassCmd.Dispatch(GroupCountX, 1, 1);
@@ -3797,36 +3797,36 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 MainPush.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
                 MainPush.IndirectBufferBindless = Impl->IndirectBindless[RingSlot];
                 MainPush.CountBufferBindless = Impl->DrawCountBindless[RingSlot];
-                MainPush.CountElementIndex = 4u;
-                MainPush.IndirectBaseOffset = 4u * IndirectSliceCapacity;
-                MainPush.FilterFlags = HasDoubleSidedInstances ? 2u : 0u;
+                MainPush.CountElementIndex = interop::IndirectViewMainSingleSided;
+                MainPush.IndirectBaseOffset = interop::IndirectViewMainSingleSided * IndirectSliceCapacity;
+                MainPush.FilterFlags = HasDoubleSidedInstances ? interop::CullFilterSingleSided : 0u;
                 MainPush.CullingEnabled = GpuCullOn ? 1u : 0u;
                 PassCmd.PushComputeConstants(Impl->CullPipeline, &MainPush, sizeof(MainPush), 0);
                 PassCmd.Dispatch(GroupCountX, 1, 1);
 
                 // Main View Slot 5: Double-Sided instances
                 if (HasDoubleSidedInstances) {
-                    MainPush.CountElementIndex = 5u;
-                    MainPush.IndirectBaseOffset = 5u * IndirectSliceCapacity;
-                    MainPush.FilterFlags = 4u;
+                    MainPush.CountElementIndex = interop::IndirectViewMainDoubleSided;
+                    MainPush.IndirectBaseOffset = interop::IndirectViewMainDoubleSided * IndirectSliceCapacity;
+                    MainPush.FilterFlags = interop::CullFilterDoubleSided;
                     PassCmd.PushComputeConstants(Impl->CullPipeline, &MainPush, sizeof(MainPush), 0);
                     PassCmd.Dispatch(GroupCountX, 1, 1);
                 }
 
                 // Main View Slot 6: Toon instances drawn again as inverted-hull outlines
                 if (OutlineInstanceCount > 0u) {
-                    MainPush.CountElementIndex = ImplState::IndirectViewOutline;
-                    MainPush.IndirectBaseOffset = ImplState::IndirectViewOutline * IndirectSliceCapacity;
-                    MainPush.FilterFlags = 8u;
+                    MainPush.CountElementIndex = interop::IndirectViewOutline;
+                    MainPush.IndirectBaseOffset = interop::IndirectViewOutline * IndirectSliceCapacity;
+                    MainPush.FilterFlags = interop::CullFilterOutline;
                     PassCmd.PushComputeConstants(Impl->CullPipeline, &MainPush, sizeof(MainPush), 0);
                     PassCmd.Dispatch(GroupCountX, 1, 1);
                 }
 
                 // Main View Slot 7: Toon hair instances re-drawn to tag the prepass stencil
                 if (RunSeeThrough) {
-                    MainPush.CountElementIndex = ImplState::IndirectViewHairStencil;
-                    MainPush.IndirectBaseOffset = ImplState::IndirectViewHairStencil * IndirectSliceCapacity;
-                    MainPush.FilterFlags = 16u;
+                    MainPush.CountElementIndex = interop::IndirectViewHairStencil;
+                    MainPush.IndirectBaseOffset = interop::IndirectViewHairStencil * IndirectSliceCapacity;
+                    MainPush.FilterFlags = interop::CullFilterHairStencil;
                     PassCmd.PushComputeConstants(Impl->CullPipeline, &MainPush, sizeof(MainPush), 0);
                     PassCmd.Dispatch(GroupCountX, 1, 1);
                 }
@@ -3932,7 +3932,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     PbrPushConstants Push{};
                     Push.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
                     Push.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
-                    Push.PassFlags = PassFlagNoSceneDepth;
+                    Push.PassFlags = interop::PassFlagNoSceneDepth;
 
                     const auto DrawView = [&](rhi::GraphicsPipelineHandle Pipeline, u32 ViewSlot) {
                         PassCmd.BindGraphicsPipeline(Pipeline);
@@ -3948,13 +3948,13 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                         ++Impl->LastStats.DrawCalls;
                         Impl->LastStats.IndirectDrawMaxCount += PbrInstanceCount;
                     };
-                    DrawView(Impl->PrepassSingleSidedPipeline, 4u);
+                    DrawView(Impl->PrepassSingleSidedPipeline, interop::IndirectViewMainSingleSided);
                     if (HasDoubleSidedInstances) {
-                        DrawView(Impl->PrepassDoubleSidedPipeline, 5u);
+                        DrawView(Impl->PrepassDoubleSidedPipeline, interop::IndirectViewMainDoubleSided);
                     }
                     if (RunSeeThrough) {
                         // Hair re-drawn at equal depth: stencil = StencilRefHair where bangs are front-most.
-                        DrawView(Impl->PrepassHairStencilPipeline, ImplState::IndirectViewHairStencil);
+                        DrawView(Impl->PrepassHairStencilPipeline, interop::IndirectViewHairStencil);
                     }
                 }
             );
@@ -3999,12 +3999,13 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
 
                     PassCmd.BindGraphicsPipeline(Impl->PbrSingleSidedPipeline);
                     PassCmd.PushConstants(Impl->PbrSingleSidedPipeline, &PbrPush, sizeof(PbrPush), 0);
-                    const u64 SingleOffset = 4ULL * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
+                    const u64 SingleOffset = static_cast<u64>(interop::IndirectViewMainSingleSided) *
+                        IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
                     PassCmd.DrawIndexedIndirectCount(
                         Impl->IndirectBuffers[RingSlot],
                         SingleOffset,
                         Impl->DrawCountBuffers[RingSlot],
-                        4u * sizeof(u32),
+                        interop::IndirectViewMainSingleSided * sizeof(u32),
                         PbrInstanceCount
                     );
                     ++Impl->LastStats.DrawCalls;
@@ -4013,12 +4014,13 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     if (HasDoubleSidedInstances) {
                         PassCmd.BindGraphicsPipeline(Impl->PbrDoubleSidedPipeline);
                         PassCmd.PushConstants(Impl->PbrDoubleSidedPipeline, &PbrPush, sizeof(PbrPush), 0);
-                        const u64 DoubleOffset = 5ULL * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
+                        const u64 DoubleOffset = static_cast<u64>(interop::IndirectViewMainDoubleSided) *
+                            IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
                         PassCmd.DrawIndexedIndirectCount(
                             Impl->IndirectBuffers[RingSlot],
                             DoubleOffset,
                             Impl->DrawCountBuffers[RingSlot],
-                            5u * sizeof(u32),
+                            interop::IndirectViewMainDoubleSided * sizeof(u32),
                             PbrInstanceCount
                         );
                         ++Impl->LastStats.DrawCalls;
@@ -4061,15 +4063,15 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     PbrPushConstants Push{};
                     Push.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
                     Push.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
-                    Push.PassFlags = PassFlagNoSceneDepth;
+                    Push.PassFlags = interop::PassFlagNoSceneDepth;
                     PassCmd.BindGraphicsPipeline(Impl->CharacterOutlinePipeline);
                     PassCmd.PushConstants(Impl->CharacterOutlinePipeline, &Push, sizeof(Push), 0);
                     PassCmd.DrawIndexedIndirectCount(
                         Impl->IndirectBuffers[RingSlot],
-                        static_cast<u64>(ImplState::IndirectViewOutline) * IndirectSliceCapacity *
+                        static_cast<u64>(interop::IndirectViewOutline) * IndirectSliceCapacity *
                             sizeof(rhi::DrawIndexedIndirectCommand),
                         Impl->DrawCountBuffers[RingSlot],
-                        ImplState::IndirectViewOutline * sizeof(u32),
+                        interop::IndirectViewOutline * sizeof(u32),
                         PbrInstanceCount
                     );
                     ++Impl->LastStats.DrawCalls;
@@ -4155,7 +4157,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     Push.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
                     Push.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
                     Push.UseExplicitInstance = 1u;
-                    Push.PassFlags = PassFlagSeeThrough | PassFlagNoSceneDepth;
+                    Push.PassFlags = interop::PassFlagSeeThrough | interop::PassFlagNoSceneDepth;
                     Push.PassAlphaScale = SeeThroughOpacity;
 
                     bool BoundDoubleSided = false;
