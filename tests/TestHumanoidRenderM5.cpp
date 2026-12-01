@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "TestGpu.h"
 #include "plana/anim/AnimComponents.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -56,8 +57,7 @@ TEST_CASE(
     runtime::Runtime Engine;
     if (!Engine.Initialize(Cfg)) {
         core::Logger::SetConsoleEnabled(PrevConsole);
-        SUCCEED("No Vulkan 1.3 GPU/ICD available; skipping headless M5 golden test");
-        return;
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M5 golden test");
     }
 
     REQUIRE(Engine.StepFrames(4) == 4ULL);
@@ -220,7 +220,6 @@ TEST_CASE(
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "empty";
     Cfg.Window.Width = 1920;
     Cfg.Window.Height = 1080;
     Cfg.WorkerThreads = 4;
@@ -228,9 +227,9 @@ TEST_CASE(
     runtime::Runtime Engine;
     if (!Engine.Initialize(Cfg)) {
         core::Logger::SetConsoleEnabled(PrevConsole);
-        SUCCEED("No Vulkan 1.3 GPU/ICD available; skipping M5 56-humanoid crowd test");
-        return;
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M5 56-humanoid crowd test");
     }
+    Engine.ClearWorldScene("empty");
 
     world::World& WorldRef = Engine.GetWorld();
 

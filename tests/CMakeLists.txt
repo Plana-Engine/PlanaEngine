@@ -9,6 +9,7 @@ add_executable(plana_tests
     TestCoreReflection.cpp
     TestDevToolsOverlay.cpp
     TestGameProjects.cpp
+    TestGpu.cpp
     TestHumanoidAndVrmCooker.cpp
     TestHumanoidRenderM5.cpp
     TestInputActionAndAnim.cpp
