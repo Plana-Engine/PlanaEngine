@@ -16,10 +16,12 @@ add_executable(plana_tests
     TestJobSystem.cpp
     TestPbrAndRenderM3.cpp
     TestPhysicsJolt.cpp
+    TestProfileTuningStore.cpp
     TestRagdollAndHumanoidIk.cpp
     TestRhiAndRender.cpp
     TestRhiM3Features.cpp
     TestRuntimeAndCli.cpp
+    TestShaderInterop.cpp
     TestSpringBone.cpp
     TestCharacterRenderM6.cpp
     TestVehicleCharacterSandbox.cpp

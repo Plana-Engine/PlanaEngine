@@ -10,6 +10,7 @@
 
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
+#include "plana/gameplay/GameModule.h"
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -220,6 +221,86 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     REQUIRE(StageMs["Physics"]["max_ms"].get<double>() > 0.0);
 
     EngineRuntime.Shutdown();
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+namespace {
+
+// Counts lifecycle calls so tests can assert what a failed Runtime::Initialize unwound.
+class LifecycleProbeModule final : public plana::gameplay::IGameModule {
+public:
+    explicit LifecycleProbeModule(bool InInitializeResult)
+        : InitializeResult(InInitializeResult) {}
+
+    [[nodiscard]] std::string_view GetName() const noexcept override {
+        return "lifecycle_probe";
+    }
+
+    bool OnInitialize(plana::gameplay::GameModuleContext& Context) override {
+        (void)Context;
+        ++InitializeCalls;
+        return InitializeResult;
+    }
+
+    void OnShutdown(plana::gameplay::GameModuleContext& Context) override {
+        (void)Context;
+        ++ShutdownCalls;
+    }
+
+    int InitializeCalls = 0;
+    int ShutdownCalls = 0;
+
+private:
+    bool InitializeResult = true;
+};
+
+}  // namespace
+
+TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays re-initializable", "[runtime]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.WorkerThreads = 2;
+    Config.DeterministicClock = true;
+
+    SECTION("a game module that rejects OnInitialize is not shut down, engine subsystems are") {
+        LifecycleProbeModule Rejecting(false);
+        Config.GameModule = &Rejecting;
+        REQUIRE_FALSE(EngineRuntime.Initialize(Config));
+        CHECK_FALSE(EngineRuntime.IsInitialized());
+        CHECK_FALSE(EngineRuntime.GetPhysics().IsInitialized());
+        CHECK(EngineRuntime.GetTuningRegistry().GetEntries().empty());
+        CHECK(Rejecting.InitializeCalls == 1);
+        CHECK(Rejecting.ShutdownCalls == 0);
+
+        LifecycleProbeModule Accepting(true);
+        Config.GameModule = &Accepting;
+        REQUIRE(EngineRuntime.Initialize(Config));
+        CHECK(EngineRuntime.GetPhysics().IsInitialized());
+        CHECK(EngineRuntime.StepFrame());
+        EngineRuntime.Shutdown();
+        CHECK(Accepting.ShutdownCalls == 1);
+    }
+
+#if defined(PLANA_HEADLESS_ONLY)
+    SECTION("a failure after the game module initialized shuts the module and physics down") {
+        // Window mode cannot come up in a PLANA_HEADLESS_ONLY binary, so the platform stage fails
+        // deterministically after physics and the game module are already initialized.
+        LifecycleProbeModule Accepting(true);
+        Config.Mode = plana::runtime::RuntimeMode::Window;
+        Config.GameModule = &Accepting;
+        REQUIRE_FALSE(EngineRuntime.Initialize(Config));
+        CHECK_FALSE(EngineRuntime.IsInitialized());
+        CHECK_FALSE(EngineRuntime.GetPhysics().IsInitialized());
+        CHECK(Accepting.InitializeCalls == 1);
+        CHECK(Accepting.ShutdownCalls == 1);
+    }
+#endif
+
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
