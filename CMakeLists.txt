@@ -88,7 +88,9 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
         set(CMAKE_CXX_CLANG_TIDY
             "${PLANA_CLANG_TIDY_EXE};--quiet;--extra-arg=/EHsc;--extra-arg=/clang:-Wno-unused-command-line-argument")
     else()
-        set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};--quiet")
+        # clang-tidy parses the real compile command, so GCC-only flags (e.g. -Wno-maybe-uninitialized) would be
+        # reported as clang-diagnostic-unknown-warning-option errors.
+        set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};--quiet;--extra-arg=-Wno-unknown-warning-option")
     endif()
 endif()
 
