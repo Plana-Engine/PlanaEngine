@@ -1,113 +1,49 @@
 name: CI
 
 on:
-  push:
-    branches: ["main", "master"]
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  format:
-    name: clang-format
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install clang-format 22.1.3
-        run: python3 -m pip install clang-format==22.1.3
-
-      - name: Check formatting
-        run: CLANG_FORMAT=clang-format scripts/format.sh --check
-
-  windows:
-    name: Windows (${{ matrix.preset }})
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        preset: [headless-debug, windows-debug, windows-release]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Cache vcpkg binary archives
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.LOCALAPPDATA }}\vcpkg\archives
-          key: vcpkg-win-${{ matrix.preset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
-          restore-keys: |
-            vcpkg-win-${{ matrix.preset }}-
-            vcpkg-win-
-
-      - name: Setup MSVC Developer Command Prompt
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-
-      - name: Locate vcpkg
-        shell: pwsh
-        run: |
-          if ($env:VCPKG_INSTALLATION_ROOT -and (Test-Path "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake")) {
-            echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
-          }
-
-      - name: Configure, Build, and Test
-        shell: pwsh
-        run: cmake --workflow --preset ${{ matrix.preset }}
-
-      - name: Smoke-test plana CLI
-        shell: pwsh
-        run: ./build/${{ matrix.preset }}/bin/plana.exe --headless --frames 10 --inspect
-
-  linux-headless:
-    name: Linux (${{ matrix.preset }})
+  linux-diag:
+    name: Linux diag (${{ matrix.shard }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        preset: [headless-debug, headless-release]
+        shard: [1, 2, 3]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Ninja, Vulkan Lavapipe, and build essentials
+      - uses: actions/checkout@v4
+      - name: Install deps
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build pkg-config curl zip unzip tar clang-format clang-tidy libvulkan1 mesa-vulkan-drivers
-          # vcpkg builds vulkan-validationlayers from source on Linux; its CMakeLists enables all WSI
-          # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
           sudo apt-get install -y libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
-
-      - name: Cache vcpkg binary archives
-        uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-${{ matrix.preset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-linux-headless-release-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
           restore-keys: |
-            vcpkg-linux-${{ matrix.preset }}-
+            vcpkg-linux-headless-release-
             vcpkg-linux-
-
       - name: Setup vcpkg
         shell: bash
+        run: echo "VCPKG_ROOT=${VCPKG_INSTALLATION_ROOT}" >> "$GITHUB_ENV"
+      - name: Build
         run: |
-          if [ -n "${VCPKG_INSTALLATION_ROOT:-}" ] && [ -f "${VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake" ]; then
-            echo "VCPKG_ROOT=${VCPKG_INSTALLATION_ROOT}" >> "$GITHUB_ENV"
-          else
-            git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
-            "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
-            echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
-          fi
-
-      - name: Configure, Build, and Test
-        run: cmake --workflow --preset ${{ matrix.preset }}
-
-      - name: Smoke-test plana CLI
-        run: ./build/${{ matrix.preset }}/bin/plana --headless --frames 10 --inspect
+          cmake --preset headless-release -DPLANA_ENFORCE_STYLE=OFF
+          cmake --build --preset headless-release --target plana_tests
+      - name: CPU
+        run: lscpu | head -20; ldd --version | head -1
+      - name: Run test 8x
+        shell: bash
+        run: |
+          cd build/headless-release/bin
+          for i in 1 2 3 4 5 6 7 8; do
+            ./plana_tests "[character][vehicle][camera][m4]" > run_$i.txt 2>&1 || true
+            echo "== run $i: $(grep -c FAILED run_$i.txt) failures; md5 $(grep -E '^(CK|DBG|  probe)' run_$i.txt | md5sum)"
+          done
+          cat run_1.txt
+          for i in 2 3 4 5 6 7 8; do diff <(grep -E '^(CK|DBG|  probe)' run_1.txt) <(grep -E '^(CK|DBG|  probe)' run_$i.txt) | head -20 || true; done

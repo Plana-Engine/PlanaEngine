@@ -2,6 +2,11 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#ifdef _MSC_VER
+#pragma warning(disable : 4996)
+#endif
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -12,6 +17,7 @@
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/VehicleComponents.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -112,7 +118,7 @@ TEST_CASE(
     Cfg.InitialScenePath = "scenes/m4_vehicle_sandbox.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.DeterministicClock = true;
-    Cfg.WorkerThreads = 2;
+    Cfg.WorkerThreads = std::getenv("DBG_WT") ? static_cast<u32>(std::strtol(std::getenv("DBG_WT"), nullptr, 10)) : 2u;
     Cfg.GameModule = &VehicleModule;
 
     runtime::Runtime Engine;
@@ -128,6 +134,12 @@ TEST_CASE(
     REQUIRE(CamEnt.IsValid());
     REQUIRE(CrateTop.IsValid());
 
+    auto DbgCk = [&](const char* Tag) {
+        const auto PlayerP = WorldRef.TryGet<world::TransformComponent>(Player)->Position;
+        const auto CarP = WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
+        const auto CarR = WorldRef.TryGet<world::TransformComponent>(Coupe)->Rotation;
+        std::fprintf(stderr, "CK %s P=(%.9g,%.9g,%.9g) Car=(%.9g,%.9g,%.9g) CarR=(%.9g,%.9g,%.9g,%.9g)\n", Tag, PlayerP.X, PlayerP.Y, PlayerP.Z, CarP.X, CarP.Y, CarP.Z, CarR.w, CarR.x, CarR.y, CarR.z);
+    };
     // 1. Settle on foot & climb the 3-step ConcreteStair1..3 staircase!
     REQUIRE(Engine.StepFrames(10) == 10);
     CHECK(Engine.GetInputActions().GetActiveContext() == "Default");
@@ -144,6 +156,7 @@ TEST_CASE(
     }
     const f64 ClimbedY = WorldRef.TryGet<world::TransformComponent>(Player)->Position.Y;
     CHECK(ClimbedY > 0.75);
+    DbgCk("stairs");
 
     // 2. Return next to SportsCoupe and press Interact -> Enter vehicle -> CustomState + Vehicle
     // context!
@@ -185,6 +198,7 @@ TEST_CASE(
 
     CHECK(WorldRef.TryGet<world::TransformComponent>(Coupe)->Position.Z > 22.0);
     CHECK(PeakFov > RestFov + 2.0f);
+    DbgCk("drive");
     CHECK(WorldRef.TryGet<world::TransformComponent>(CrateTop)->Position.DistanceSquaredTo(InitialCratePos) > 1.0);
 
     // 4. Brake to a stop, block the left (-X) door with a wall, and verify safe exit picks +X door!
@@ -199,6 +213,7 @@ TEST_CASE(
         }
     }
     REQUIRE(WorldRef.TryGet<physics::VehicleComponent>(Coupe)->SpeedKmh < 5.0f);
+    DbgCk("stop");
 
     const core::WorldPos64 StoppedCarPos = WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
     const core::Quat StoppedCarRot = WorldRef.TryGet<world::TransformComponent>(Coupe)->Rotation;
@@ -238,6 +253,36 @@ TEST_CASE(
     // 5. Spring-Arm sphere-sweep wall avoidance when wall stands between pivot and camera!
     auto* CamRigComp = WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CamEnt);
     REQUIRE(CamRigComp != nullptr);
+
+    auto DbgDump = [&](const char* Tag) {
+        const auto* Rg = WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CamEnt);
+        const auto PlayerP = WorldRef.TryGet<world::TransformComponent>(Player)->Position;
+        const auto CarP = WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
+        const auto CamP = WorldRef.TryGet<world::TransformComponent>(CamEnt)->Position;
+        std::fprintf(stderr, "DBG %s arm=%.4f occ=%d prof=%s blend=%.3f yaw=%.2f pitch=%.2f P=(%.3f,%.3f,%.3f) Car=(%.3f,%.3f,%.3f) Cam=(%.3f,%.3f,%.3f) spd=%.3f\n", Tag, Rg->CurrentArmLengthM, (Rg->WallOccluded ? 1 : 0), Rg->TuningProfile.c_str(), Rg->CurrentProfileBlend, Rg->OrbitYawDeg, Rg->OrbitPitchDeg, PlayerP.X, PlayerP.Y, PlayerP.Z, CarP.X, CarP.Y, CarP.Z, CamP.X, CamP.Y, CamP.Z, WorldRef.TryGet<physics::VehicleComponent>(Coupe)->SpeedKmh);
+    };
+    auto DbgProbe = [&]() {
+        const auto* Rg = WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CamEnt);
+        const f32 Yw = glm::radians(Rg->OrbitYawDeg);
+        const f32 Pt = glm::radians(Rg->OrbitPitchDeg);
+        const core::Vec3 RightH{-std::cos(Yw), 0.0f, std::sin(Yw)};
+        const core::WorldPos64 Piv = WorldRef.TryGet<world::TransformComponent>(Player)->Position.Translated(
+            core::Vec3{0.0f, 1.52f, 0.0f} + RightH * 0.36f + core::Vec3{0.0f, 0.06f, 0.0f}
+        );
+        const core::Vec3 Ld = glm::normalize(core::Vec3{std::sin(Yw) * std::cos(Pt), -std::sin(Pt), std::cos(Yw) * std::cos(Pt)});
+        for (const f32 Rad : {0.22f, 0.5f}) {
+            physics::SphereSweepQuery Q{};
+            Q.Start = Piv;
+            Q.End = Piv.Translated(-Ld * 3.6f);
+            Q.Radius = Rad;
+            Q.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld) | physics::LayerBit(physics::PhysicsLayer::VehicleChassis);
+            Q.IgnoreEntity1 = Player;
+            const physics::SweepHit H = Engine.GetPhysics().SweepSphereClosest(Q);
+            const auto* Nm = H.Hit ? WorldRef.TryGet<world::NameComponent>(H.Entity) : nullptr;
+            std::fprintf(stderr, "  probe r=%.2f hit=%d frac=%.4f ent=%s layer=%u\n", Rad, H.Hit ? 1 : 0, H.Fraction, Nm != nullptr ? Nm->Name.c_str() : "-", static_cast<u32>(H.Layer));
+        }
+    };
+    DbgDump("pre");
     const f32 UnoccludedArm = CamRigComp->CurrentArmLengthM;
 
     const core::WorldPos64 PlayerPos = WorldRef.TryGet<world::TransformComponent>(Player)->Position;
@@ -246,18 +291,18 @@ TEST_CASE(
         PlayerPos.Translated(core::Vec3{0.0f, 1.4f, 0.0f} + core::Vec3{CamPos.OffsetFrom(PlayerPos)} * 0.45f);
 
     const world::EntityId CamWall = WorldRef.CreateEntity("CameraOccluderWall");
-    WorldRef.AddOrReplace<world::TransformComponent>(CamWall).Position = MidWallPos;
+    WorldRef.AddOrReplace<world::TransformComponent>(CamWall).Position = MidWallPos.Translated(core::Vec3{std::getenv("DBG_DX") ? static_cast<f32>(std::strtod(std::getenv("DBG_DX"), nullptr)) : 0.0f, 0.0f, 0.0f});
     auto& CamWallCol = WorldRef.AddOrReplace<physics::ColliderComponent>(CamWall);
     CamWallCol.Shape = physics::ColliderShapeKind::Box;
     CamWallCol.HalfExtents = core::Vec3{2.5f, 2.0f, 0.25f};
 
-    REQUIRE(Engine.StepFrames(4) == 4);
+    for (int I = 0; I < 4; ++I) { REQUIRE(Engine.StepFrame()); DbgDump("wall"); DbgCk("wall"); }
     CHECK(CamRigComp->WallOccluded);
     CHECK(CamRigComp->CurrentArmLengthM < UnoccludedArm * 0.75f);
 
     // Removing occluder smoothly recovers spring-arm length.
     REQUIRE(WorldRef.DestroyEntity(CamWall));
-    REQUIRE(Engine.StepFrames(30) == 30);
+    for (int I = 0; I < 30; ++I) { REQUIRE(Engine.StepFrame()); DbgDump("rec"); DbgProbe(); DbgCk("rec"); }
     CHECK_FALSE(CamRigComp->WallOccluded);
     CHECK(CamRigComp->CurrentArmLengthM > UnoccludedArm * 0.85f);
 
