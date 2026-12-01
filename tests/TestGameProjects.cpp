@@ -232,6 +232,33 @@ TEST_CASE("Detached process command lines round-trip Windows argument quoting", 
     );
 }
 
+TEST_CASE("Configure-time staged content mirrors the source content tree", "[guardrails][content]") {
+    // <bin>/content is mounted under the source content/ by the VFS overlay, so a staged file whose source was
+    // moved or deleted would surface as a duplicate (e.g. a scene listed twice in DevTools "Load Scene").
+    const std::filesystem::path Staged(PLANA_TEST_STAGED_CONTENT_DIR);
+    if (!std::filesystem::is_directory(Staged)) {
+        SKIP("No staged content directory in this build");
+    }
+    std::vector<std::string> Orphans;
+    for (const auto& Entry : std::filesystem::recursive_directory_iterator(Staged)) {
+        if (!Entry.is_regular_file()) {
+            continue;
+        }
+        const std::filesystem::path Rel = std::filesystem::relative(Entry.path(), Staged);
+        if (Rel.begin() != Rel.end() && *Rel.begin() == "cooked") {
+            continue;  // The cooker writes <bin>/content/cooked directly.
+        }
+        if (!std::filesystem::exists(GetContentDir() / Rel)) {
+            Orphans.push_back(Rel.generic_string());
+        }
+    }
+    INFO("staged files without a source counterpart (re-run CMake configure to prune): " << Orphans.size());
+    for (const std::string& Orphan : Orphans) {
+        UNSCOPED_INFO(Orphan);
+    }
+    CHECK(Orphans.empty());
+}
+
 #if defined(_WIN32)
 TEST_CASE("LaunchDetachedProcess starts a real process and reports missing executables", "[platform][process]") {
     std::string Err;

@@ -217,6 +217,21 @@ endif()
 unset(_plana_engine_shaders)
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/content")
+    # Mirror, not just copy: file(COPY) never deletes, so content moved or removed in the source tree would
+    # linger in <bin>/content and show up through the VFS overlay (e.g. duplicate scenes in "Load Scene").
+    # Prune staged files whose source is gone; cooked/ is skipped because the cooker writes there directly.
+    set(_plana_staged_content "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content")
+    if(EXISTS "${_plana_staged_content}")
+        file(GLOB_RECURSE _plana_staged_files RELATIVE "${_plana_staged_content}" "${_plana_staged_content}/*")
+        foreach(_plana_staged_rel IN LISTS _plana_staged_files)
+            if(NOT _plana_staged_rel MATCHES "^cooked/" AND NOT EXISTS "${CMAKE_SOURCE_DIR}/content/${_plana_staged_rel}")
+                file(REMOVE "${_plana_staged_content}/${_plana_staged_rel}")
+            endif()
+        endforeach()
+        unset(_plana_staged_files)
+        unset(_plana_staged_rel)
+    endif()
+    unset(_plana_staged_content)
     file(COPY "${CMAKE_SOURCE_DIR}/content" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
 endif()
 

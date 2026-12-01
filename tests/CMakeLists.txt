@@ -29,6 +29,7 @@ target_compile_definitions(plana_tests
     PRIVATE
         PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
         PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
+        PLANA_TEST_STAGED_CONTENT_DIR="${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
         $<$<BOOL:${PLANA_BUILD_COOKER}>:PLANA_HAS_COOKER=1>
 )
 
