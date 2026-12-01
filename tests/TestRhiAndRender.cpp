@@ -6,7 +6,6 @@
 #include <string>
 #include <string_view>
 
-#include "TestGpu.h"
 #include "TestTempPath.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
@@ -284,7 +283,8 @@ TEST_CASE(
 
     if (!OffscreenRenderer.Initialize(Config)) {
         plana::core::Logger::SetConsoleEnabled(PrevConsole);
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 physical device available on host; skipping GPU visual test");
+        WARN("No Vulkan 1.3 physical device available on host; skipping GPU visual test");
+        return;
     }
 
     auto& RhiDev = OffscreenRenderer.GetDevice();

@@ -7,7 +7,6 @@
 #include <string_view>
 #include <vector>
 
-#include "TestGpu.h"
 #include "TestTempPath.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
@@ -340,7 +339,7 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
         runtime::Runtime Engine;
         if (!Engine.Initialize(Cfg)) {
             core::Logger::SetConsoleEnabled(PrevConsole);
-            PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools handoff test");
+            SKIP("No Vulkan 1.3 GPU/ICD available; skipping DevTools handoff test");
         }
 
         // Registry written next to the test so the lookup does not depend on which game targets were built.
