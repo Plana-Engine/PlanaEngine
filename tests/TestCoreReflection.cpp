@@ -201,6 +201,9 @@ TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher dete
     REQUIRE(Vfs.ResolveWritePath("content://C:/Windows/win.ini").empty());
     REQUIRE(Vfs.ResolveReadPath("content://../outside.json").empty());
     REQUIRE(Vfs.ResolveWritePath("content://../outside.json").empty());
+    // ':' never forms a logical path on any platform (Windows drives / NTFS alternate data streams).
+    REQUIRE(Vfs.ResolveWritePath("content://config/test_live.json:stream").empty());
+    REQUIRE(Vfs.ResolveWritePath("/content/C:/Windows/win.ini").empty());
 
     // UTF-8 non-ASCII (Korean) logical paths round-trip cleanly on Windows & Linux.
     const std::string Utf8Logical = "scenes/한글_유니코드_테스트.json";

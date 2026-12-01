@@ -69,6 +69,12 @@ bool IsUnsafeMountSubpath(std::string_view PathText) {
     if (PathText.empty()) {
         return true;
     }
+    // ':' is rejected on every platform: on Windows it names a drive ("C:/...") or an NTFS alternate data stream
+    // ("file.json:stream"); on Linux it would be a plain directory name, so the same logical path would mean
+    // different files per platform. Logical content paths stay portable and sandboxed everywhere.
+    if (PathText.find(':') != std::string_view::npos) {
+        return true;
+    }
     const std::filesystem::path Candidate = Utf8ToPath(PathText);
     if (Candidate.is_absolute() || Candidate.has_root_name() || Candidate.has_root_directory()) {
         return true;
