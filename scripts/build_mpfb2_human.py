@@ -269,7 +269,8 @@ def compute_smooth_normals(positions: list[list[float]], faces_v: list[tuple[int
 
 def main() -> None:
     repo_root = pathlib.Path(__file__).resolve().parent.parent
-    cache_dir = repo_root / "content" / "external" / "mpfb2_raw"
+    # Downloaded CC0 MPFB2 source data, kept beside the GLB it produces (gitignored, re-fetched on demand).
+    cache_dir = repo_root / "content" / "models" / "mpfb2_human" / "source"
     out_dir = repo_root / "content" / "models" / "mpfb2_human"
     out_dir.mkdir(parents=True, exist_ok=True)
     ensure_raw_files(cache_dir)
