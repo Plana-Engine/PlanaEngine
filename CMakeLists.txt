@@ -130,6 +130,9 @@ else()
         -Wextra
         -Wpedantic
         -Wno-missing-field-initializers
+        # GCC's -O2 flow analysis reports value-initialized aggregates holding std::string (e.g.
+        # `RuntimeConfig Config{};`) as "may be used uninitialized"; a long-standing false positive.
+        $<$<CXX_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>
         $<$<BOOL:${PLANA_WARNINGS_AS_ERRORS}>:-Werror>
     )
 endif()
