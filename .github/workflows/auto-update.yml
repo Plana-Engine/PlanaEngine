@@ -1,0 +1,118 @@
+name: Auto-update
+
+# Keeps auto-merge moving while main requires branches to be up to date (branch protection "strict"). Once
+# another PR lands, every other PR is BEHIND and GitHub will not merge it until it is retested on the new main.
+# This workflow retests them one at a time: when no auto-merge PR is currently being tested, it merges main into
+# the oldest BEHIND auto-merge PR whose own checks are not failing and dispatches CI on it. Updating one PR at a
+# time avoids retesting PRs that would fall behind again as soon as the first one lands.
+#
+# Pushes and merges made with GITHUB_TOKEN start no other workflows (auto-merge.yml merges with it), so:
+# - CI is started explicitly with workflow_dispatch, the one event GITHUB_TOKEN may trigger;
+# - besides push and CI completion, a schedule catches merges this workflow would otherwise never hear about.
+# Without "strict" no PR is ever BEHIND, so this workflow does nothing.
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: auto-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update next behind PR
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Update the oldest behind auto-merge PR and dispatch CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+
+          # Same-repo, non-draft PRs into the default branch with auto-merge on, oldest first.
+          queue=$(gh pr list --base "$base" --state open --limit 100 \
+            --json number,isDraft,isCrossRepository,autoMergeRequest,createdAt \
+            --jq '[.[] | select(.autoMergeRequest != null and (.isDraft | not) and (.isCrossRepository | not))]
+                  | sort_by(.createdAt) | .[].number')
+          if [ -z "$queue" ]; then
+            echo "No auto-merge PRs."
+            exit 0
+          fi
+
+          # mergeStateStatus is computed lazily and reads UNKNOWN right after a change; ask again briefly.
+          merge_state() {
+            local state=UNKNOWN
+            for _ in 1 2 3 4 5; do
+              state=$(gh pr view "$1" --json mergeStateStatus --jq .mergeStateStatus)
+              [ "$state" != "UNKNOWN" ] && break
+              sleep 5
+            done
+            echo "$state"
+          }
+          # Check summary of the PR head: "pending", "failed", "none", or "ok".
+          check_state() {
+            gh pr view "$1" --json statusCheckRollup --jq '
+              .statusCheckRollup as $c
+              | if ($c | length) == 0 then "none"
+                elif any($c[]; (.status // "COMPLETED") != "COMPLETED" or (.state // "") == "PENDING") then "pending"
+                elif any($c[]; (.conclusion // "") as $r | (.state // "") as $s
+                               | any(["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"][]; . == $r)
+                                 or any(["FAILURE", "ERROR"][]; . == $s)) then "failed"
+                else "ok" end'
+          }
+          dispatch_ci() {
+            local head
+            head=$(gh pr view "$1" --json headRefName --jq .headRefName)
+            gh workflow run ci.yml --ref "$head"
+            echo "Dispatched CI for #$1 ($head)."
+          }
+
+          behind=()
+          for pr in $queue; do
+            state=$(merge_state "$pr")
+            checks=$(check_state "$pr")
+            echo "#$pr merge=$state checks=$checks"
+            if [ "$state" = "BEHIND" ]; then
+              [ "$checks" != "failed" ] && behind+=("$pr")
+              continue
+            fi
+            case "$checks/$state" in
+              pending/*)
+                echo "#$pr is up to date and being tested; waiting for it."
+                exit 0
+                ;;
+              none/*)
+                # Up to date but never tested (e.g. updated by an earlier run whose dispatch failed).
+                dispatch_ci "$pr"
+                exit 0
+                ;;
+              ok/CLEAN | ok/UNSTABLE | ok/HAS_HOOKS)
+                echo "#$pr passed on the current $base; waiting for auto-merge to land it."
+                exit 0
+                ;;
+            esac
+            # Failing checks or conflicts (DIRTY): its author has to push a fix, which retests it.
+          done
+
+          for pr in "${behind[@]}"; do
+            if gh pr update-branch "$pr"; then
+              dispatch_ci "$pr"
+              exit 0
+            fi
+            echo "::warning::Could not update #$pr with $base (merge conflict?); trying the next PR."
+          done
+          echo "Nothing to update."
