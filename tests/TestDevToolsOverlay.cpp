@@ -6,6 +6,7 @@
 
 #if !defined(PLANA_HEADLESS_ONLY)
 
+#include "TestTempPath.h"
 #include "plana/devtools/DevToolsApp.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -126,7 +127,7 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
 
     // Verify Ctrl+S shortcut saves the active scene JSON atomically into VFS content root
     {
-        const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_devtools_ctrl_s_test";
+        const std::filesystem::path TempDir = plana::test::MakeUniqueTempPath("plana_devtools_ctrl_s_test");
         std::error_code FsErr;
         std::filesystem::remove_all(TempDir, FsErr);
         std::filesystem::create_directories(TempDir / "scenes", FsErr);

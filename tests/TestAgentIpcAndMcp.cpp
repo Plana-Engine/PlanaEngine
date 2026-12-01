@@ -6,6 +6,7 @@
 #include <string>
 #include <thread>
 
+#include "TestTempPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcClient.h"
 #include "plana/agent/AgentIpcServer.h"
@@ -358,7 +359,7 @@ TEST_CASE(
     REQUIRE(StepRes["structuredContent"]["sim_ticks"] == 10);
 
     // Capture initial viewpoint PNG before moving camera.
-    const std::filesystem::path BeforeCamPng = std::filesystem::temp_directory_path() / "plana_m2_before_cam_move.png";
+    const std::filesystem::path BeforeCamPng = plana::test::MakeUniqueTempPath("plana_m2_before_cam_move", ".png");
     const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", BeforeCamPng.generic_string()}});
     REQUIRE_FALSE(CapBefore.value("isError", true));
     REQUIRE(CapBefore["structuredContent"]["non_background_pixels"].get<plana::u64>() > 5000);
@@ -392,7 +393,7 @@ TEST_CASE(
     )
                       .value("isError", true));
 
-    const std::filesystem::path MovedCamPng = std::filesystem::temp_directory_path() / "plana_m2_after_cam_move.png";
+    const std::filesystem::path MovedCamPng = plana::test::MakeUniqueTempPath("plana_m2_after_cam_move", ".png");
     const std::filesystem::path M2GoldenPath = GetM2GoldenDir() / "m2_agent_scene_320x240.png";
 
     const auto CapAfterFirst = CallMcpTool(
