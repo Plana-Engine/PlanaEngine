@@ -5,11 +5,13 @@
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 
 #if defined(PLANA_HAS_COOKER)
@@ -369,4 +371,154 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();
+}
+
+namespace {
+
+// Member-function bundle so one contract check runs against every asset kind of AssetManager.
+template <typename HandleType, typename DataType>
+struct AssetKindApi {
+    const char* Name;
+    HandleType (plana::asset::AssetManager::*RegisterMemory)(std::string_view, DataType);
+    HandleType (plana::asset::AssetManager::*RequestAsync)(std::string_view);
+    HandleType (plana::asset::AssetManager::*LoadSync)(std::string_view);
+    void (plana::asset::AssetManager::*Release)(HandleType);
+    plana::asset::AssetLoadState (plana::asset::AssetManager::*GetState)(HandleType) const;
+    plana::u32 (plana::asset::AssetManager::*GetRefCount)(HandleType) const;
+};
+
+template <typename HandleType, typename DataType>
+void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const AssetKindApi<HandleType, DataType>& Api) {
+    using plana::asset::AssetLoadState;
+    INFO("asset kind: " << Api.Name);
+    const std::string MemoryKey = std::string("memory/") + Api.Name;
+
+    // A registered key is served from the cache and every request takes one reference.
+    const HandleType First = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
+    REQUIRE(First.IsValid());
+    CHECK((Assets.*Api.GetState)(First) == AssetLoadState::Ready);
+    CHECK((Assets.*Api.GetRefCount)(First) == 1u);
+    CHECK((Assets.*Api.RequestAsync)(MemoryKey) == First);
+    CHECK((Assets.*Api.GetRefCount)(First) == 2u);
+
+    // Re-registering replaces the data: old handles go stale, the key follows the new handle.
+    const HandleType Second = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
+    REQUIRE(Second.IsValid());
+    CHECK_FALSE(Second == First);
+    CHECK((Assets.*Api.GetState)(First) == AssetLoadState::Unloaded);
+    CHECK((Assets.*Api.GetRefCount)(First) == 0u);
+    CHECK((Assets.*Api.GetRefCount)(Second) == 3u);
+    CHECK((Assets.*Api.RequestAsync)(MemoryKey) == Second);
+    CHECK((Assets.*Api.GetRefCount)(Second) == 4u);
+
+    // Releasing a stale handle is ignored; an unreferenced slot is evicted and its handle dies.
+    (Assets.*Api.Release)(First);
+    CHECK((Assets.*Api.GetRefCount)(Second) == 4u);
+    for (int Ref = 0; Ref < 4; ++Ref) {
+        (Assets.*Api.Release)(Second);
+    }
+    (Assets.*Api.Release)(Second);
+    CHECK((Assets.*Api.GetRefCount)(Second) == 0u);
+    CHECK(Assets.CollectUnreferenced() == 1u);
+    CHECK((Assets.*Api.GetState)(Second) == AssetLoadState::Unloaded);
+
+    // A load that fails stays cached as Failed (no reload storm) until its references are dropped.
+    const std::string MissingKey = std::string("missing/") + Api.Name;
+    const HandleType Missing = (Assets.*Api.LoadSync)(MissingKey);
+    REQUIRE(Missing.IsValid());
+    CHECK((Assets.*Api.GetState)(Missing) == AssetLoadState::Failed);
+    CHECK((Assets.*Api.RequestAsync)(MissingKey) == Missing);
+    CHECK((Assets.*Api.GetRefCount)(Missing) == 2u);
+    CHECK(Assets.CollectUnreferenced() == 0u);
+    (Assets.*Api.Release)(Missing);
+    (Assets.*Api.Release)(Missing);
+    CHECK(Assets.CollectUnreferenced() == 1u);
+    CHECK((Assets.*Api.GetState)(Missing) == AssetLoadState::Unloaded);
+}
+
+}  // namespace
+
+TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset]") {
+    using plana::asset::AssetManager;
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    ScopedTempDir Temp("plana_asset_table_contract_test");
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsCfg{};
+    VfsCfg.CustomContentRoot = Temp.Path.generic_string();
+    REQUIRE(Vfs.Initialize(VfsCfg));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    CheckAssetKindCacheContract(
+        Assets,
+        AssetKindApi<plana::asset::MeshAssetHandle, plana::asset::MeshAssetData>{
+            .Name = "mesh",
+            .RegisterMemory = &AssetManager::RegisterMemoryMesh,
+            .RequestAsync = &AssetManager::RequestMeshAsync,
+            .LoadSync = &AssetManager::LoadMeshSync,
+            .Release = &AssetManager::ReleaseMesh,
+            .GetState = &AssetManager::GetMeshState,
+            .GetRefCount = &AssetManager::GetMeshRefCount,
+        }
+    );
+    CheckAssetKindCacheContract(
+        Assets,
+        AssetKindApi<plana::asset::TextureAssetHandle, plana::asset::TextureAssetData>{
+            .Name = "texture",
+            .RegisterMemory = &AssetManager::RegisterMemoryTexture,
+            .RequestAsync = &AssetManager::RequestTextureAsync,
+            .LoadSync = &AssetManager::LoadTextureSync,
+            .Release = &AssetManager::ReleaseTexture,
+            .GetState = &AssetManager::GetTextureState,
+            .GetRefCount = &AssetManager::GetTextureRefCount,
+        }
+    );
+    CheckAssetKindCacheContract(
+        Assets,
+        AssetKindApi<plana::asset::MaterialAssetHandle, plana::asset::MaterialAssetData>{
+            .Name = "material",
+            .RegisterMemory = &AssetManager::RegisterMemoryMaterial,
+            .RequestAsync = &AssetManager::RequestMaterialAsync,
+            .LoadSync = &AssetManager::LoadMaterialSync,
+            .Release = &AssetManager::ReleaseMaterial,
+            .GetState = &AssetManager::GetMaterialState,
+            .GetRefCount = &AssetManager::GetMaterialRefCount,
+        }
+    );
+    CheckAssetKindCacheContract(
+        Assets,
+        AssetKindApi<plana::asset::SkeletonAssetHandle, plana::asset::SkeletonAssetData>{
+            .Name = "skeleton",
+            .RegisterMemory = &AssetManager::RegisterMemorySkeleton,
+            .RequestAsync = &AssetManager::RequestSkeletonAsync,
+            .LoadSync = &AssetManager::LoadSkeletonSync,
+            .Release = &AssetManager::ReleaseSkeleton,
+            .GetState = &AssetManager::GetSkeletonState,
+            .GetRefCount = &AssetManager::GetSkeletonRefCount,
+        }
+    );
+    CheckAssetKindCacheContract(
+        Assets,
+        AssetKindApi<plana::asset::AnimationAssetHandle, plana::asset::AnimationAssetData>{
+            .Name = "animation",
+            .RegisterMemory = &AssetManager::RegisterMemoryAnimation,
+            .RequestAsync = &AssetManager::RequestAnimationAsync,
+            .LoadSync = &AssetManager::LoadAnimationSync,
+            .Release = &AssetManager::ReleaseAnimation,
+            .GetState = &AssetManager::GetAnimationState,
+            .GetRefCount = &AssetManager::GetAnimationRefCount,
+        }
+    );
+
+    CHECK(Assets.Inspect().at("alive_meshes") == 0);
+    CHECK(Assets.Inspect().at("alive_animations") == 0);
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }

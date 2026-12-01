@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "AssetTable.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 
@@ -703,17 +704,6 @@ bool ParseAnimationContainerFromVfs(
     return true;
 }
 
-template <typename DataType>
-struct AssetSlot {
-    std::string Key;
-    u32 Generation = 1;
-    u32 RefCount = 0;
-    AssetLoadState State = AssetLoadState::Unloaded;
-    bool Alive = false;
-    core::JobHandle LoadJob{};
-    std::shared_ptr<const DataType> Data;
-};
-
 }  // namespace
 
 struct AssetManager::ImplState {
@@ -731,25 +721,11 @@ struct AssetManager::ImplState {
     std::unordered_map<std::string, HumanoidAvatarPtr> UnresolvedAvatarsByKey;
     std::unordered_map<std::string, HumanoidAvatarPtr> MemoryAvatars;
 
-    std::vector<AssetSlot<MeshAssetData>> MeshSlots;
-    std::vector<u32> FreeMeshIndices;
-    std::unordered_map<std::string, MeshAssetHandle> MeshByKey;
-
-    std::vector<AssetSlot<TextureAssetData>> TextureSlots;
-    std::vector<u32> FreeTextureIndices;
-    std::unordered_map<std::string, TextureAssetHandle> TextureByKey;
-
-    std::vector<AssetSlot<MaterialAssetData>> MaterialSlots;
-    std::vector<u32> FreeMaterialIndices;
-    std::unordered_map<std::string, MaterialAssetHandle> MaterialByKey;
-
-    std::vector<AssetSlot<SkeletonAssetData>> SkeletonSlots;
-    std::vector<u32> FreeSkeletonIndices;
-    std::unordered_map<std::string, SkeletonAssetHandle> SkeletonByKey;
-
-    std::vector<AssetSlot<AnimationAssetData>> AnimationSlots;
-    std::vector<u32> FreeAnimationIndices;
-    std::unordered_map<std::string, AnimationAssetHandle> AnimationByKey;
+    AssetTable<MeshAssetData, MeshAssetHandle> Meshes;
+    AssetTable<TextureAssetData, TextureAssetHandle> Textures;
+    AssetTable<MaterialAssetData, MaterialAssetHandle> Materials;
+    AssetTable<SkeletonAssetData, SkeletonAssetHandle> Skeletons;
+    AssetTable<AnimationAssetData, AnimationAssetHandle> Animations;
 
     mutable std::mutex JobsMutex;
     std::vector<core::JobHandle> ActiveJobs;
@@ -788,6 +764,135 @@ struct AssetManager::ImplState {
         }
 
         return CleanKey;
+    }
+
+    // Ready skeleton stored under `Key` or under its cooked route. Caller holds TableMutex.
+    [[nodiscard]] SkeletonAssetPtr FindReadySkeletonUnlocked(const std::string& Key) const {
+        if (SkeletonAssetPtr Direct = Skeletons.FindReady(Key); Direct != nullptr) {
+            return Direct;
+        }
+        const std::string CookedKey = ResolveCookedUnlocked(Key);
+        return CookedKey.empty() ? nullptr : Skeletons.FindReady(CookedKey);
+    }
+
+    // Returns a retained handle for `RawKey`: the cached slot when the key (or its cooked route) is
+    // already known, otherwise a new Loading slot whose container `Parse` reads on a worker job.
+    template <typename DataType, typename HandleType, typename ParseFn>
+    [[nodiscard]] HandleType RequestAsync(
+        AssetTable<DataType, HandleType>& Table,
+        std::string_view RawKey,
+        const char* KindName,
+        ParseFn Parse
+    ) {
+        if (!Initialized.load(std::memory_order_acquire) || !AcceptingRequests.load(std::memory_order_acquire)) {
+            return {};
+        }
+        std::string Key = NormalizeAssetKey(RawKey);
+        if (Key.empty()) {
+            return {};
+        }
+
+        std::string CookedPath;
+        HandleType Handle{};
+        {
+            std::scoped_lock Lock(TableMutex);
+            if (const HandleType Cached = Table.Acquire(Key); Cached.IsValid()) {
+                return Cached;
+            }
+            CookedPath = ResolveCookedUnlocked(Key);
+            if (!CookedPath.empty()) {
+                if (const HandleType Cached = Table.Acquire(CookedPath, Key); Cached.IsValid()) {
+                    return Cached;
+                }
+            }
+            Handle = Table.BeginLoad(Key, CookedPath);
+        }
+
+        struct LoadJobPayload {
+            std::string Key;
+            std::string CookedPath;
+            HandleType Handle;
+        };
+        auto JobCtx = std::make_shared<LoadJobPayload>(LoadJobPayload{
+            .Key = std::move(Key),
+            .CookedPath = std::move(CookedPath),
+            .Handle = Handle,
+        });
+
+        PendingAsyncLoads.fetch_add(1, std::memory_order_relaxed);
+        platform::VirtualFileSystem* VfsPtr = Vfs;
+
+        core::JobHandle Job = Jobs->Dispatch([this, &Table, VfsPtr, JobCtx, KindName, Parse]() {
+            auto Parsed = std::make_shared<DataType>();
+            const bool Ok = Parse(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
+            const core::Uuid ContentHash = Parsed->ContentHash;
+
+            {
+                std::scoped_lock Lock(TableMutex);
+                Table.CompleteLoad(JobCtx->Handle, Ok ? std::move(Parsed) : nullptr, ContentHash);
+            }
+
+            if (Ok) {
+                CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
+            } else {
+                FailedLoads.fetch_add(1, std::memory_order_relaxed);
+                PLANA_LOG_WARN(
+                    "AssetManager",
+                    "Failed to load {} '{}' (cooked='{}')",
+                    KindName,
+                    JobCtx->Key,
+                    JobCtx->CookedPath
+                );
+            }
+            PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
+        });
+
+        {
+            std::scoped_lock Lock(TableMutex);
+            Table.SetLoadJob(Handle, Job);
+        }
+        TrackJob(Job);
+        return Handle;
+    }
+
+    // Blocks until `Handle` leaves the Loading state.
+    template <typename DataType, typename HandleType>
+    void WaitUntilLoaded(const AssetTable<DataType, HandleType>& Table, HandleType Handle) {
+        while (true) {
+            core::JobHandle SlotJob{};
+            {
+                std::scoped_lock Lock(TableMutex);
+                if (Table.GetState(Handle) != AssetLoadState::Loading) {
+                    return;
+                }
+                SlotJob = Table.GetLoadJob(Handle);
+            }
+            if (SlotJob.IsValid()) {
+                Jobs->Wait(SlotJob);
+            } else {
+                std::this_thread::yield();
+            }
+        }
+    }
+
+    template <typename DataType, typename HandleType>
+    [[nodiscard]] HandleType RegisterMemory(
+        AssetTable<DataType, HandleType>& Table,
+        std::string_view LogicalKey,
+        DataType Data
+    ) {
+        if (!Initialized.load(std::memory_order_acquire) || !AcceptingRequests.load(std::memory_order_acquire)) {
+            return {};
+        }
+        const std::string Key = NormalizeAssetKey(LogicalKey);
+        if (Key.empty()) {
+            return {};
+        }
+        Data.LogicalPath = Key;
+        auto Shared = std::make_shared<const DataType>(std::move(Data));
+
+        std::scoped_lock Lock(TableMutex);
+        return Table.RegisterMemory(Key, std::move(Shared));
     }
 };
 
@@ -839,21 +944,11 @@ void AssetManager::Shutdown() {
         Impl->AvatarsByKey.clear();
         Impl->UnresolvedAvatarsByKey.clear();
         Impl->MemoryAvatars.clear();
-        Impl->MeshSlots.clear();
-        Impl->FreeMeshIndices.clear();
-        Impl->MeshByKey.clear();
-        Impl->TextureSlots.clear();
-        Impl->FreeTextureIndices.clear();
-        Impl->TextureByKey.clear();
-        Impl->MaterialSlots.clear();
-        Impl->FreeMaterialIndices.clear();
-        Impl->MaterialByKey.clear();
-        Impl->SkeletonSlots.clear();
-        Impl->FreeSkeletonIndices.clear();
-        Impl->SkeletonByKey.clear();
-        Impl->AnimationSlots.clear();
-        Impl->FreeAnimationIndices.clear();
-        Impl->AnimationByKey.clear();
+        Impl->Meshes.Clear();
+        Impl->Textures.Clear();
+        Impl->Materials.Clear();
+        Impl->Skeletons.Clear();
+        Impl->Animations.Clear();
     }
 
     if (Impl->LeaseToken) {
@@ -978,36 +1073,11 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
         Impl->AvatarsByKey.clear();
 
         // Purge any previously Failed slots so newly cooked assets automatically retry on demand.
-        auto PurgeFailedSlots = [&]<typename DataType, typename HandleType>(
-                                    std::vector<AssetSlot<DataType>>& Slots,
-                                    std::vector<u32>& FreeList,
-                                    std::unordered_map<std::string, HandleType>& KeyMap
-                                ) {
-            for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
-                AssetSlot<DataType>& Slot = Slots[Index];
-                if (!Slot.Alive || Slot.State != AssetLoadState::Failed) {
-                    continue;
-                }
-                std::erase_if(KeyMap, [&](const auto& Pair) {
-                    return Pair.second.Index == Index;
-                });
-                Slot.Data.reset();
-                Slot.Key.clear();
-                Slot.RefCount = 0;
-                Slot.State = AssetLoadState::Unloaded;
-                Slot.Alive = false;
-                ++Slot.Generation;
-                if (Slot.Generation == 0) {
-                    Slot.Generation = 1;
-                }
-                FreeList.push_back(Index);
-            }
-        };
-        PurgeFailedSlots(Impl->MeshSlots, Impl->FreeMeshIndices, Impl->MeshByKey);
-        PurgeFailedSlots(Impl->TextureSlots, Impl->FreeTextureIndices, Impl->TextureByKey);
-        PurgeFailedSlots(Impl->MaterialSlots, Impl->FreeMaterialIndices, Impl->MaterialByKey);
-        PurgeFailedSlots(Impl->SkeletonSlots, Impl->FreeSkeletonIndices, Impl->SkeletonByKey);
-        PurgeFailedSlots(Impl->AnimationSlots, Impl->FreeAnimationIndices, Impl->AnimationByKey);
+        Impl->Meshes.PurgeFailed();
+        Impl->Textures.PurgeFailed();
+        Impl->Materials.PurgeFailed();
+        Impl->Skeletons.PurgeFailed();
+        Impl->Animations.PurgeFailed();
     }
 
     return true;
@@ -1141,22 +1211,7 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
         }
 
         auto LookupReadySkel = [&](const std::string& SkKey) -> SkeletonAssetPtr {
-            if (const auto SkIt = Impl->SkeletonByKey.find(SkKey); SkIt != Impl->SkeletonByKey.end()) {
-                const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[SkIt->second.Index];
-                if (Slot.Alive && Slot.State == AssetLoadState::Ready) {
-                    return Slot.Data;
-                }
-            }
-            const std::string CookedSk = Impl->ResolveCookedUnlocked(SkKey);
-            if (!CookedSk.empty()) {
-                if (const auto SkIt = Impl->SkeletonByKey.find(CookedSk); SkIt != Impl->SkeletonByKey.end()) {
-                    const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[SkIt->second.Index];
-                    if (Slot.Alive && Slot.State == AssetLoadState::Ready) {
-                        return Slot.Data;
-                    }
-                }
-            }
-            return nullptr;
+            return Impl->FindReadySkeletonUnlocked(SkKey);
         };
 
         ReadySkeleton = LookupReadySkel(Clean);
@@ -1197,25 +1252,7 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
                 SkeletonAssetPtr LateSkel;
                 {
                     std::scoped_lock Lock(Impl->TableMutex);
-                    if (const auto SkIt = Impl->SkeletonByKey.find(Parsed.SkeletonLogicalPath);
-                        SkIt != Impl->SkeletonByKey.end()) {
-                        const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[SkIt->second.Index];
-                        if (Slot.Alive && Slot.State == AssetLoadState::Ready) {
-                            LateSkel = Slot.Data;
-                        }
-                    }
-                    if (!LateSkel) {
-                        const std::string CookedSk = Impl->ResolveCookedUnlocked(Parsed.SkeletonLogicalPath);
-                        if (!CookedSk.empty()) {
-                            if (const auto SkIt = Impl->SkeletonByKey.find(CookedSk);
-                                SkIt != Impl->SkeletonByKey.end()) {
-                                const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[SkIt->second.Index];
-                                if (Slot.Alive && Slot.State == AssetLoadState::Ready) {
-                                    LateSkel = Slot.Data;
-                                }
-                            }
-                        }
-                    }
+                    LateSkel = Impl->FindReadySkeletonUnlocked(Parsed.SkeletonLogicalPath);
                 }
                 if (LateSkel) {
                     Parsed.ResolveJointIndices(*LateSkel);
@@ -1278,1207 +1315,208 @@ void AssetManager::ClearAvatarCache() {
 }
 
 MeshAssetHandle AssetManager::RequestMeshAsync(std::string_view LogicalOrHashKey) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire) || LogicalOrHashKey.empty()) {
-        return {};
-    }
-
-    std::string Key = NormalizeAssetKey(LogicalOrHashKey);
-    if (Key.empty()) {
-        return {};
-    }
-    std::string CookedPath;
-    MeshAssetHandle Handle{};
-
-    {
-        std::scoped_lock Lock(Impl->TableMutex);
-        if (const auto Existing = Impl->MeshByKey.find(Key); Existing != Impl->MeshByKey.end()) {
-            AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[Existing->second.Index];
-            ++Slot.RefCount;
-            return Existing->second;
-        }
-
-        CookedPath = Impl->ResolveCookedUnlocked(Key);
-        if (!CookedPath.empty()) {
-            if (const auto ExistingByCooked = Impl->MeshByKey.find(CookedPath);
-                ExistingByCooked != Impl->MeshByKey.end()) {
-                AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[ExistingByCooked->second.Index];
-                ++Slot.RefCount;
-                Impl->MeshByKey[Key] = ExistingByCooked->second;
-                return ExistingByCooked->second;
-            }
-        }
-        u32 SlotIndex = 0;
-        if (!Impl->FreeMeshIndices.empty()) {
-            SlotIndex = Impl->FreeMeshIndices.back();
-            Impl->FreeMeshIndices.pop_back();
-        } else {
-            SlotIndex = static_cast<u32>(Impl->MeshSlots.size());
-            Impl->MeshSlots.emplace_back();
-        }
-
-        AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[SlotIndex];
-        Slot.Key = Key;
-        Slot.RefCount = 1;
-        Slot.State = AssetLoadState::Loading;
-        Slot.Alive = true;
-        Slot.LoadJob = {};
-        Slot.Data.reset();
-
-        Handle = MeshAssetHandle{.Index = SlotIndex, .Generation = Slot.Generation};
-        Impl->MeshByKey[Key] = Handle;
-        if (!CookedPath.empty()) {
-            Impl->MeshByKey[CookedPath] = Handle;
-        }
-    }
-
-    struct MeshJobPayload {
-        std::string Key;
-        std::string CookedPath;
-        MeshAssetHandle Handle;
-    };
-    auto JobCtx = std::make_shared<MeshJobPayload>(MeshJobPayload{
-        .Key = std::move(Key),
-        .CookedPath = std::move(CookedPath),
-        .Handle = Handle,
-    });
-
-    Impl->PendingAsyncLoads.fetch_add(1, std::memory_order_relaxed);
-    platform::VirtualFileSystem* VfsPtr = Impl->Vfs;
-
-    core::JobHandle Job = Impl->Jobs->Dispatch([this, VfsPtr, JobCtx]() {
-        auto Parsed = std::make_shared<MeshAssetData>();
-        const bool Ok = ParseMeshContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
-
-        {
-            std::scoped_lock Lock(Impl->TableMutex);
-            if (JobCtx->Handle.Index < Impl->MeshSlots.size()) {
-                AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[JobCtx->Handle.Index];
-                if (Slot.Alive && Slot.Generation == JobCtx->Handle.Generation) {
-                    if (Ok) {
-                        const core::Uuid HashUuid = Parsed->ContentHash;
-                        Slot.Data = std::move(Parsed);
-                        Slot.State = AssetLoadState::Ready;
-                        if (HashUuid.IsValid()) {
-                            Impl->MeshByKey.try_emplace(HashUuid.ToString(), JobCtx->Handle);
-                        }
-                    } else {
-                        Slot.State = AssetLoadState::Failed;
-                    }
-                }
-            }
-        }
-
-        if (Ok) {
-            Impl->CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
-        } else {
-            Impl->FailedLoads.fetch_add(1, std::memory_order_relaxed);
-            PLANA_LOG_WARN("AssetManager", "Failed to load mesh '{}' (cooked='{}')", JobCtx->Key, JobCtx->CookedPath);
-        }
-        Impl->PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
-    });
-
-    {
-        std::scoped_lock Lock(Impl->TableMutex);
-        if (Handle.Index < Impl->MeshSlots.size()) {
-            AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[Handle.Index];
-            if (Slot.Alive && Slot.Generation == Handle.Generation) {
-                Slot.LoadJob = Job;
-            }
-        }
-    }
-    Impl->TrackJob(Job);
-    return Handle;
+    return Impl->RequestAsync(Impl->Meshes, LogicalOrHashKey, "mesh", &ParseMeshContainerFromVfs);
 }
 
 MeshAssetHandle AssetManager::LoadMeshSync(std::string_view LogicalOrHashKey) {
     const MeshAssetHandle Handle = RequestMeshAsync(LogicalOrHashKey);
-    if (!Handle.IsValid()) {
-        return {};
-    }
-    while (GetMeshState(Handle) == AssetLoadState::Loading) {
-        core::JobHandle SlotJob{};
-        {
-            std::scoped_lock Lock(Impl->TableMutex);
-            if (Handle.Index < Impl->MeshSlots.size()) {
-                const AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[Handle.Index];
-                if (Slot.Alive && Slot.Generation == Handle.Generation) {
-                    SlotJob = Slot.LoadJob;
-                }
-            }
-        }
-        if (SlotJob.IsValid()) {
-            Impl->Jobs->Wait(SlotJob);
-        } else {
-            std::this_thread::yield();
-        }
+    if (Handle.IsValid()) {
+        Impl->WaitUntilLoaded(Impl->Meshes, Handle);
     }
     return Handle;
 }
 
 MeshAssetHandle AssetManager::RegisterMemoryMesh(std::string_view LogicalKey, MeshAssetData Data) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
-        return {};
-    }
-
-    const std::string Key = NormalizeAssetKey(LogicalKey);
-    if (Key.empty()) {
-        return {};
-    }
-    Data.LogicalPath = Key;
-    auto Shared = std::make_shared<const MeshAssetData>(std::move(Data));
-
-    std::scoped_lock Lock(Impl->TableMutex);
-    if (const auto Existing = Impl->MeshByKey.find(Key); Existing != Impl->MeshByKey.end()) {
-        const u32 ExistingIdx = Existing->second.Index;
-        AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[ExistingIdx];
-        ++Slot.Generation;
-        if (Slot.Generation == 0) {
-            Slot.Generation = 1;
-        }
-        ++Slot.RefCount;
-        Slot.LoadJob = {};
-        Slot.Data = std::move(Shared);
-        Slot.State = AssetLoadState::Ready;
-        const MeshAssetHandle Updated{.Index = ExistingIdx, .Generation = Slot.Generation};
-        for (auto& [AliasKey, AliasHandle] : Impl->MeshByKey) {
-            if (AliasHandle.Index == ExistingIdx) {
-                AliasHandle = Updated;
-            }
-        }
-        return Updated;
-    }
-
-    u32 SlotIndex = 0;
-    if (!Impl->FreeMeshIndices.empty()) {
-        SlotIndex = Impl->FreeMeshIndices.back();
-        Impl->FreeMeshIndices.pop_back();
-    } else {
-        SlotIndex = static_cast<u32>(Impl->MeshSlots.size());
-        Impl->MeshSlots.emplace_back();
-    }
-
-    AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[SlotIndex];
-    Slot.Key = Key;
-    Slot.RefCount = 1;
-    Slot.State = AssetLoadState::Ready;
-    Slot.Alive = true;
-    Slot.Data = std::move(Shared);
-
-    const MeshAssetHandle Handle{.Index = SlotIndex, .Generation = Slot.Generation};
-    Impl->MeshByKey[Key] = Handle;
-    return Handle;
+    return Impl->RegisterMemory(Impl->Meshes, LogicalKey, std::move(Data));
 }
 
 void AssetManager::RetainMesh(MeshAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (Handle.IsValid() && Handle.Index < Impl->MeshSlots.size()) {
-        AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[Handle.Index];
-        if (Slot.Alive && Slot.Generation == Handle.Generation) {
-            ++Slot.RefCount;
-        }
-    }
+    Impl->Meshes.Retain(Handle);
 }
 
 void AssetManager::ReleaseMesh(MeshAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (Handle.IsValid() && Handle.Index < Impl->MeshSlots.size()) {
-        AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[Handle.Index];
-        if (Slot.Alive && Slot.Generation == Handle.Generation && Slot.RefCount > 0) {
-            --Slot.RefCount;
-        }
-    }
+    Impl->Meshes.Release(Handle);
 }
 
 AssetLoadState AssetManager::GetMeshState(MeshAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->MeshSlots.size()) {
-        return AssetLoadState::Unloaded;
-    }
-    const AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State : AssetLoadState::Unloaded;
+    return Impl->Meshes.GetState(Handle);
 }
 
 MeshAssetPtr AssetManager::GetMesh(MeshAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->MeshSlots.size()) {
-        return nullptr;
-    }
-    const AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation || Slot.State != AssetLoadState::Ready) {
-        return nullptr;
-    }
-    return Slot.Data;
+    return Impl->Meshes.Get(Handle);
 }
 
 u32 AssetManager::GetMeshRefCount(MeshAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->MeshSlots.size()) {
-        return 0;
-    }
-    const AssetSlot<MeshAssetData>& Slot = Impl->MeshSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.RefCount : 0u;
+    return Impl->Meshes.GetRefCount(Handle);
 }
 
 TextureAssetHandle AssetManager::RequestTextureAsync(std::string_view LogicalOrHashKey) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire) || LogicalOrHashKey.empty()) {
-        return {};
-    }
-
-    std::string Key = NormalizeAssetKey(LogicalOrHashKey);
-    if (Key.empty()) {
-        return {};
-    }
-    std::string CookedPath;
-    TextureAssetHandle Handle{};
-
-    {
-        std::scoped_lock Lock(Impl->TableMutex);
-        if (const auto Existing = Impl->TextureByKey.find(Key); Existing != Impl->TextureByKey.end()) {
-            AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[Existing->second.Index];
-            ++Slot.RefCount;
-            return Existing->second;
-        }
-
-        CookedPath = Impl->ResolveCookedUnlocked(Key);
-        if (!CookedPath.empty()) {
-            if (const auto ExistingByCooked = Impl->TextureByKey.find(CookedPath);
-                ExistingByCooked != Impl->TextureByKey.end()) {
-                AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[ExistingByCooked->second.Index];
-                ++Slot.RefCount;
-                Impl->TextureByKey[Key] = ExistingByCooked->second;
-                return ExistingByCooked->second;
-            }
-        }
-        u32 SlotIndex = 0;
-        if (!Impl->FreeTextureIndices.empty()) {
-            SlotIndex = Impl->FreeTextureIndices.back();
-            Impl->FreeTextureIndices.pop_back();
-        } else {
-            SlotIndex = static_cast<u32>(Impl->TextureSlots.size());
-            Impl->TextureSlots.emplace_back();
-        }
-
-        AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[SlotIndex];
-        Slot.Key = Key;
-        Slot.RefCount = 1;
-        Slot.State = AssetLoadState::Loading;
-        Slot.Alive = true;
-        Slot.LoadJob = {};
-        Slot.Data.reset();
-
-        Handle = TextureAssetHandle{.Index = SlotIndex, .Generation = Slot.Generation};
-        Impl->TextureByKey[Key] = Handle;
-        if (!CookedPath.empty()) {
-            Impl->TextureByKey[CookedPath] = Handle;
-        }
-    }
-
-    struct TexJobPayload {
-        std::string Key;
-        std::string CookedPath;
-        TextureAssetHandle Handle;
-    };
-    auto JobCtx = std::make_shared<TexJobPayload>(TexJobPayload{
-        .Key = std::move(Key),
-        .CookedPath = std::move(CookedPath),
-        .Handle = Handle,
-    });
-
-    Impl->PendingAsyncLoads.fetch_add(1, std::memory_order_relaxed);
-    platform::VirtualFileSystem* VfsPtr = Impl->Vfs;
-
-    core::JobHandle Job = Impl->Jobs->Dispatch([this, VfsPtr, JobCtx]() {
-        auto Parsed = std::make_shared<TextureAssetData>();
-        const bool Ok = ParseTextureContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
-
-        {
-            std::scoped_lock Lock(Impl->TableMutex);
-            if (JobCtx->Handle.Index < Impl->TextureSlots.size()) {
-                AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[JobCtx->Handle.Index];
-                if (Slot.Alive && Slot.Generation == JobCtx->Handle.Generation) {
-                    if (Ok) {
-                        const core::Uuid HashUuid = Parsed->ContentHash;
-                        Slot.Data = std::move(Parsed);
-                        Slot.State = AssetLoadState::Ready;
-                        if (HashUuid.IsValid()) {
-                            Impl->TextureByKey.try_emplace(HashUuid.ToString(), JobCtx->Handle);
-                        }
-                    } else {
-                        Slot.State = AssetLoadState::Failed;
-                    }
-                }
-            }
-        }
-
-        if (Ok) {
-            Impl->CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
-        } else {
-            Impl->FailedLoads.fetch_add(1, std::memory_order_relaxed);
-            PLANA_LOG_WARN(
-                "AssetManager",
-                "Failed to load texture '{}' (cooked='{}')",
-                JobCtx->Key,
-                JobCtx->CookedPath
-            );
-        }
-        Impl->PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
-    });
-
-    {
-        std::scoped_lock Lock(Impl->TableMutex);
-        if (Handle.Index < Impl->TextureSlots.size()) {
-            AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[Handle.Index];
-            if (Slot.Alive && Slot.Generation == Handle.Generation) {
-                Slot.LoadJob = Job;
-            }
-        }
-    }
-    Impl->TrackJob(Job);
-    return Handle;
+    return Impl->RequestAsync(Impl->Textures, LogicalOrHashKey, "texture", &ParseTextureContainerFromVfs);
 }
 
 TextureAssetHandle AssetManager::LoadTextureSync(std::string_view LogicalOrHashKey) {
     const TextureAssetHandle Handle = RequestTextureAsync(LogicalOrHashKey);
-    if (!Handle.IsValid()) {
-        return {};
-    }
-    while (GetTextureState(Handle) == AssetLoadState::Loading) {
-        core::JobHandle SlotJob{};
-        {
-            std::scoped_lock Lock(Impl->TableMutex);
-            if (Handle.Index < Impl->TextureSlots.size()) {
-                const AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[Handle.Index];
-                if (Slot.Alive && Slot.Generation == Handle.Generation) {
-                    SlotJob = Slot.LoadJob;
-                }
-            }
-        }
-        if (SlotJob.IsValid()) {
-            Impl->Jobs->Wait(SlotJob);
-        } else {
-            std::this_thread::yield();
-        }
+    if (Handle.IsValid()) {
+        Impl->WaitUntilLoaded(Impl->Textures, Handle);
     }
     return Handle;
 }
 
 TextureAssetHandle AssetManager::RegisterMemoryTexture(std::string_view LogicalKey, TextureAssetData Data) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
-        return {};
-    }
-
-    const std::string Key = NormalizeAssetKey(LogicalKey);
-    if (Key.empty()) {
-        return {};
-    }
-    Data.LogicalPath = Key;
-    auto Shared = std::make_shared<const TextureAssetData>(std::move(Data));
-
-    std::scoped_lock Lock(Impl->TableMutex);
-    if (const auto Existing = Impl->TextureByKey.find(Key); Existing != Impl->TextureByKey.end()) {
-        const u32 ExistingIdx = Existing->second.Index;
-        AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[ExistingIdx];
-        ++Slot.Generation;
-        if (Slot.Generation == 0) {
-            Slot.Generation = 1;
-        }
-        ++Slot.RefCount;
-        Slot.LoadJob = {};
-        Slot.Data = std::move(Shared);
-        Slot.State = AssetLoadState::Ready;
-        const TextureAssetHandle Updated{.Index = ExistingIdx, .Generation = Slot.Generation};
-        for (auto& [AliasKey, AliasHandle] : Impl->TextureByKey) {
-            if (AliasHandle.Index == ExistingIdx) {
-                AliasHandle = Updated;
-            }
-        }
-        return Updated;
-    }
-
-    u32 SlotIndex = 0;
-    if (!Impl->FreeTextureIndices.empty()) {
-        SlotIndex = Impl->FreeTextureIndices.back();
-        Impl->FreeTextureIndices.pop_back();
-    } else {
-        SlotIndex = static_cast<u32>(Impl->TextureSlots.size());
-        Impl->TextureSlots.emplace_back();
-    }
-
-    AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[SlotIndex];
-    Slot.Key = Key;
-    Slot.RefCount = 1;
-    Slot.State = AssetLoadState::Ready;
-    Slot.Alive = true;
-    Slot.Data = std::move(Shared);
-
-    const TextureAssetHandle Handle{.Index = SlotIndex, .Generation = Slot.Generation};
-    Impl->TextureByKey[Key] = Handle;
-    return Handle;
+    return Impl->RegisterMemory(Impl->Textures, LogicalKey, std::move(Data));
 }
 
 void AssetManager::RetainTexture(TextureAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (Handle.IsValid() && Handle.Index < Impl->TextureSlots.size()) {
-        AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[Handle.Index];
-        if (Slot.Alive && Slot.Generation == Handle.Generation) {
-            ++Slot.RefCount;
-        }
-    }
+    Impl->Textures.Retain(Handle);
 }
 
 void AssetManager::ReleaseTexture(TextureAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (Handle.IsValid() && Handle.Index < Impl->TextureSlots.size()) {
-        AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[Handle.Index];
-        if (Slot.Alive && Slot.Generation == Handle.Generation && Slot.RefCount > 0) {
-            --Slot.RefCount;
-        }
-    }
+    Impl->Textures.Release(Handle);
 }
 
 AssetLoadState AssetManager::GetTextureState(TextureAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->TextureSlots.size()) {
-        return AssetLoadState::Unloaded;
-    }
-    const AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State : AssetLoadState::Unloaded;
+    return Impl->Textures.GetState(Handle);
 }
 
 TextureAssetPtr AssetManager::GetTexture(TextureAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->TextureSlots.size()) {
-        return nullptr;
-    }
-    const AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation || Slot.State != AssetLoadState::Ready) {
-        return nullptr;
-    }
-    return Slot.Data;
+    return Impl->Textures.Get(Handle);
 }
 
 u32 AssetManager::GetTextureRefCount(TextureAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->TextureSlots.size()) {
-        return 0;
-    }
-    const AssetSlot<TextureAssetData>& Slot = Impl->TextureSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.RefCount : 0u;
+    return Impl->Textures.GetRefCount(Handle);
 }
 
 MaterialAssetHandle AssetManager::RequestMaterialAsync(std::string_view LogicalOrHashKey) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire) || LogicalOrHashKey.empty()) {
-        return {};
-    }
-
-    std::string Key = NormalizeAssetKey(LogicalOrHashKey);
-    if (Key.empty()) {
-        return {};
-    }
-    std::string CookedPath;
-    MaterialAssetHandle Handle{};
-
-    {
-        std::scoped_lock Lock(Impl->TableMutex);
-        if (const auto Existing = Impl->MaterialByKey.find(Key); Existing != Impl->MaterialByKey.end()) {
-            AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[Existing->second.Index];
-            ++Slot.RefCount;
-            return Existing->second;
-        }
-
-        CookedPath = Impl->ResolveCookedUnlocked(Key);
-        if (!CookedPath.empty()) {
-            if (const auto ExistingByCooked = Impl->MaterialByKey.find(CookedPath);
-                ExistingByCooked != Impl->MaterialByKey.end()) {
-                AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[ExistingByCooked->second.Index];
-                ++Slot.RefCount;
-                Impl->MaterialByKey[Key] = ExistingByCooked->second;
-                return ExistingByCooked->second;
-            }
-        }
-        u32 SlotIndex = 0;
-        if (!Impl->FreeMaterialIndices.empty()) {
-            SlotIndex = Impl->FreeMaterialIndices.back();
-            Impl->FreeMaterialIndices.pop_back();
-        } else {
-            SlotIndex = static_cast<u32>(Impl->MaterialSlots.size());
-            Impl->MaterialSlots.emplace_back();
-        }
-
-        AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[SlotIndex];
-        Slot.Key = Key;
-        Slot.RefCount = 1;
-        Slot.State = AssetLoadState::Loading;
-        Slot.Alive = true;
-        Slot.LoadJob = {};
-        Slot.Data.reset();
-
-        Handle = MaterialAssetHandle{.Index = SlotIndex, .Generation = Slot.Generation};
-        Impl->MaterialByKey[Key] = Handle;
-        if (!CookedPath.empty()) {
-            Impl->MaterialByKey[CookedPath] = Handle;
-        }
-    }
-
-    struct MatJobPayload {
-        std::string Key;
-        std::string CookedPath;
-        MaterialAssetHandle Handle;
-    };
-    auto JobCtx = std::make_shared<MatJobPayload>(MatJobPayload{
-        .Key = std::move(Key),
-        .CookedPath = std::move(CookedPath),
-        .Handle = Handle,
-    });
-
-    Impl->PendingAsyncLoads.fetch_add(1, std::memory_order_relaxed);
-    platform::VirtualFileSystem* VfsPtr = Impl->Vfs;
-
-    core::JobHandle Job = Impl->Jobs->Dispatch([this, VfsPtr, JobCtx]() {
-        auto Parsed = std::make_shared<MaterialAssetData>();
-        const bool Ok = ParseMaterialContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
-
-        {
-            std::scoped_lock Lock(Impl->TableMutex);
-            if (JobCtx->Handle.Index < Impl->MaterialSlots.size()) {
-                AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[JobCtx->Handle.Index];
-                if (Slot.Alive && Slot.Generation == JobCtx->Handle.Generation) {
-                    if (Ok) {
-                        const core::Uuid HashUuid = Parsed->ContentHash;
-                        Slot.Data = std::move(Parsed);
-                        Slot.State = AssetLoadState::Ready;
-                        if (HashUuid.IsValid()) {
-                            Impl->MaterialByKey.try_emplace(HashUuid.ToString(), JobCtx->Handle);
-                        }
-                    } else {
-                        Slot.State = AssetLoadState::Failed;
-                    }
-                }
-            }
-        }
-
-        if (Ok) {
-            Impl->CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
-        } else {
-            Impl->FailedLoads.fetch_add(1, std::memory_order_relaxed);
-            PLANA_LOG_WARN(
-                "AssetManager",
-                "Failed to load material '{}' (cooked='{}')",
-                JobCtx->Key,
-                JobCtx->CookedPath
-            );
-        }
-        Impl->PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
-    });
-
-    {
-        std::scoped_lock Lock(Impl->TableMutex);
-        if (Handle.Index < Impl->MaterialSlots.size()) {
-            AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[Handle.Index];
-            if (Slot.Alive && Slot.Generation == Handle.Generation) {
-                Slot.LoadJob = Job;
-            }
-        }
-    }
-    Impl->TrackJob(Job);
-    return Handle;
+    return Impl->RequestAsync(Impl->Materials, LogicalOrHashKey, "material", &ParseMaterialContainerFromVfs);
 }
 
 MaterialAssetHandle AssetManager::LoadMaterialSync(std::string_view LogicalOrHashKey) {
     const MaterialAssetHandle Handle = RequestMaterialAsync(LogicalOrHashKey);
-    if (!Handle.IsValid()) {
-        return {};
-    }
-    while (GetMaterialState(Handle) == AssetLoadState::Loading) {
-        core::JobHandle SlotJob{};
-        {
-            std::scoped_lock Lock(Impl->TableMutex);
-            if (Handle.Index < Impl->MaterialSlots.size()) {
-                const AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[Handle.Index];
-                if (Slot.Alive && Slot.Generation == Handle.Generation) {
-                    SlotJob = Slot.LoadJob;
-                }
-            }
-        }
-        if (SlotJob.IsValid()) {
-            Impl->Jobs->Wait(SlotJob);
-        } else {
-            std::this_thread::yield();
-        }
+    if (Handle.IsValid()) {
+        Impl->WaitUntilLoaded(Impl->Materials, Handle);
     }
     return Handle;
 }
 
 MaterialAssetHandle AssetManager::RegisterMemoryMaterial(std::string_view LogicalKey, MaterialAssetData Data) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
-        return {};
-    }
-
-    const std::string Key = NormalizeAssetKey(LogicalKey);
-    if (Key.empty()) {
-        return {};
-    }
-    Data.LogicalPath = Key;
-    auto Shared = std::make_shared<const MaterialAssetData>(std::move(Data));
-
-    std::scoped_lock Lock(Impl->TableMutex);
-    if (const auto Existing = Impl->MaterialByKey.find(Key); Existing != Impl->MaterialByKey.end()) {
-        const u32 ExistingIdx = Existing->second.Index;
-        AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[ExistingIdx];
-        ++Slot.Generation;
-        if (Slot.Generation == 0) {
-            Slot.Generation = 1;
-        }
-        ++Slot.RefCount;
-        Slot.LoadJob = {};
-        Slot.Data = std::move(Shared);
-        Slot.State = AssetLoadState::Ready;
-        const MaterialAssetHandle Updated{.Index = ExistingIdx, .Generation = Slot.Generation};
-        for (auto& [AliasKey, AliasHandle] : Impl->MaterialByKey) {
-            if (AliasHandle.Index == ExistingIdx) {
-                AliasHandle = Updated;
-            }
-        }
-        return Updated;
-    }
-
-    u32 SlotIndex = 0;
-    if (!Impl->FreeMaterialIndices.empty()) {
-        SlotIndex = Impl->FreeMaterialIndices.back();
-        Impl->FreeMaterialIndices.pop_back();
-    } else {
-        SlotIndex = static_cast<u32>(Impl->MaterialSlots.size());
-        Impl->MaterialSlots.emplace_back();
-    }
-
-    AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[SlotIndex];
-    Slot.Key = Key;
-    Slot.RefCount = 1;
-    Slot.State = AssetLoadState::Ready;
-    Slot.Alive = true;
-    Slot.Data = std::move(Shared);
-
-    const MaterialAssetHandle Handle{.Index = SlotIndex, .Generation = Slot.Generation};
-    Impl->MaterialByKey[Key] = Handle;
-    return Handle;
+    return Impl->RegisterMemory(Impl->Materials, LogicalKey, std::move(Data));
 }
 
 void AssetManager::RetainMaterial(MaterialAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (Handle.IsValid() && Handle.Index < Impl->MaterialSlots.size()) {
-        AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[Handle.Index];
-        if (Slot.Alive && Slot.Generation == Handle.Generation) {
-            ++Slot.RefCount;
-        }
-    }
+    Impl->Materials.Retain(Handle);
 }
 
 void AssetManager::ReleaseMaterial(MaterialAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (Handle.IsValid() && Handle.Index < Impl->MaterialSlots.size()) {
-        AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[Handle.Index];
-        if (Slot.Alive && Slot.Generation == Handle.Generation && Slot.RefCount > 0) {
-            --Slot.RefCount;
-        }
-    }
+    Impl->Materials.Release(Handle);
 }
 
 AssetLoadState AssetManager::GetMaterialState(MaterialAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->MaterialSlots.size()) {
-        return AssetLoadState::Unloaded;
-    }
-    const AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State : AssetLoadState::Unloaded;
+    return Impl->Materials.GetState(Handle);
 }
 
 MaterialAssetPtr AssetManager::GetMaterial(MaterialAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->MaterialSlots.size()) {
-        return nullptr;
-    }
-    const AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation || Slot.State != AssetLoadState::Ready) {
-        return nullptr;
-    }
-    return Slot.Data;
+    return Impl->Materials.Get(Handle);
 }
 
 u32 AssetManager::GetMaterialRefCount(MaterialAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->MaterialSlots.size()) {
-        return 0;
-    }
-    const AssetSlot<MaterialAssetData>& Slot = Impl->MaterialSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.RefCount : 0u;
+    return Impl->Materials.GetRefCount(Handle);
 }
 
 SkeletonAssetHandle AssetManager::RequestSkeletonAsync(std::string_view LogicalOrHashKey) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
-        return {};
-    }
-    std::string Key = NormalizeAssetKey(LogicalOrHashKey);
-    if (Key.empty()) {
-        return {};
-    }
-
-    SkeletonAssetHandle Handle{};
-    std::string CookedPath;
-    {
-        std::scoped_lock Lock(Impl->TableMutex);
-        if (const auto Existing = Impl->SkeletonByKey.find(Key); Existing != Impl->SkeletonByKey.end()) {
-            AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Existing->second.Index];
-            if (Slot.Alive && Slot.Generation == Existing->second.Generation) {
-                ++Slot.RefCount;
-                return Existing->second;
-            }
-        }
-        CookedPath = Impl->ResolveCookedUnlocked(Key);
-        if (const auto ExistingCooked = Impl->SkeletonByKey.find(CookedPath);
-            ExistingCooked != Impl->SkeletonByKey.end()) {
-            AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[ExistingCooked->second.Index];
-            if (Slot.Alive && Slot.Generation == ExistingCooked->second.Generation) {
-                ++Slot.RefCount;
-                Impl->SkeletonByKey[Key] = ExistingCooked->second;
-                return ExistingCooked->second;
-            }
-        }
-
-        u32 SlotIndex = 0;
-        if (!Impl->FreeSkeletonIndices.empty()) {
-            SlotIndex = Impl->FreeSkeletonIndices.back();
-            Impl->FreeSkeletonIndices.pop_back();
-        } else {
-            SlotIndex = static_cast<u32>(Impl->SkeletonSlots.size());
-            Impl->SkeletonSlots.emplace_back();
-        }
-        AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[SlotIndex];
-        Slot.Key = Key;
-        Slot.RefCount = 1;
-        Slot.State = AssetLoadState::Loading;
-        Slot.Alive = true;
-        Slot.LoadJob = {};
-        Slot.Data.reset();
-        Handle = SkeletonAssetHandle{.Index = SlotIndex, .Generation = Slot.Generation};
-        Impl->SkeletonByKey[Key] = Handle;
-        if (!CookedPath.empty()) {
-            Impl->SkeletonByKey[CookedPath] = Handle;
-        }
-    }
-
-    struct SkelJobPayload {
-        std::string Key;
-        std::string CookedPath;
-        SkeletonAssetHandle Handle;
-    };
-    auto JobCtx = std::make_shared<SkelJobPayload>(SkelJobPayload{
-        .Key = std::move(Key),
-        .CookedPath = std::move(CookedPath),
-        .Handle = Handle,
-    });
-    Impl->PendingAsyncLoads.fetch_add(1, std::memory_order_relaxed);
-    platform::VirtualFileSystem* VfsPtr = Impl->Vfs;
-
-    core::JobHandle Job = Impl->Jobs->Dispatch([this, VfsPtr, JobCtx]() {
-        auto Parsed = std::make_shared<SkeletonAssetData>();
-        const bool Ok = ParseSkeletonContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
-        {
-            std::scoped_lock Lock(Impl->TableMutex);
-            if (JobCtx->Handle.Index < Impl->SkeletonSlots.size()) {
-                AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[JobCtx->Handle.Index];
-                if (Slot.Alive && Slot.Generation == JobCtx->Handle.Generation) {
-                    if (Ok) {
-                        const core::Uuid HashUuid = Parsed->ContentHash;
-                        Slot.Data = std::move(Parsed);
-                        Slot.State = AssetLoadState::Ready;
-                        if (HashUuid.IsValid()) {
-                            Impl->SkeletonByKey.try_emplace(HashUuid.ToString(), JobCtx->Handle);
-                        }
-                    } else {
-                        Slot.State = AssetLoadState::Failed;
-                    }
-                }
-            }
-        }
-        if (Ok) {
-            Impl->CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
-        } else {
-            Impl->FailedLoads.fetch_add(1, std::memory_order_relaxed);
-        }
-        Impl->PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
-    });
-
-    {
-        std::scoped_lock Lock(Impl->TableMutex);
-        if (Handle.Index < Impl->SkeletonSlots.size()) {
-            AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
-            if (Slot.Alive && Slot.Generation == Handle.Generation) {
-                Slot.LoadJob = Job;
-            }
-        }
-    }
-    Impl->TrackJob(Job);
-    return Handle;
+    return Impl->RequestAsync(Impl->Skeletons, LogicalOrHashKey, "skeleton", &ParseSkeletonContainerFromVfs);
 }
 
 SkeletonAssetHandle AssetManager::LoadSkeletonSync(std::string_view LogicalOrHashKey) {
     const SkeletonAssetHandle Handle = RequestSkeletonAsync(LogicalOrHashKey);
-    if (!Handle.IsValid()) {
-        return {};
-    }
-    while (GetSkeletonState(Handle) == AssetLoadState::Loading) {
-        core::JobHandle SlotJob{};
-        {
-            std::scoped_lock Lock(Impl->TableMutex);
-            if (Handle.Index < Impl->SkeletonSlots.size()) {
-                const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
-                if (Slot.Alive && Slot.Generation == Handle.Generation) {
-                    SlotJob = Slot.LoadJob;
-                }
-            }
-        }
-        if (SlotJob.IsValid()) {
-            Impl->Jobs->Wait(SlotJob);
-        } else {
-            std::this_thread::yield();
-        }
+    if (Handle.IsValid()) {
+        Impl->WaitUntilLoaded(Impl->Skeletons, Handle);
     }
     return Handle;
 }
 
 SkeletonAssetHandle AssetManager::RegisterMemorySkeleton(std::string_view LogicalKey, SkeletonAssetData Data) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
-        return {};
-    }
-    const std::string Key = NormalizeAssetKey(LogicalKey);
-    if (Key.empty()) {
-        return {};
-    }
-    Data.LogicalPath = Key;
-    auto Shared = std::make_shared<const SkeletonAssetData>(std::move(Data));
-
-    std::scoped_lock Lock(Impl->TableMutex);
-    if (const auto Existing = Impl->SkeletonByKey.find(Key); Existing != Impl->SkeletonByKey.end()) {
-        const u32 ExistingIdx = Existing->second.Index;
-        AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[ExistingIdx];
-        ++Slot.Generation;
-        if (Slot.Generation == 0) {
-            Slot.Generation = 1;
-        }
-        ++Slot.RefCount;
-        Slot.LoadJob = {};
-        Slot.Data = std::move(Shared);
-        Slot.State = AssetLoadState::Ready;
-        const SkeletonAssetHandle Updated{.Index = ExistingIdx, .Generation = Slot.Generation};
-        for (auto& [AliasKey, AliasHandle] : Impl->SkeletonByKey) {
-            if (AliasHandle.Index == ExistingIdx) {
-                AliasHandle = Updated;
-            }
-        }
-        return Updated;
-    }
-
-    u32 SlotIndex = 0;
-    if (!Impl->FreeSkeletonIndices.empty()) {
-        SlotIndex = Impl->FreeSkeletonIndices.back();
-        Impl->FreeSkeletonIndices.pop_back();
-    } else {
-        SlotIndex = static_cast<u32>(Impl->SkeletonSlots.size());
-        Impl->SkeletonSlots.emplace_back();
-    }
-    AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[SlotIndex];
-    Slot.Key = Key;
-    Slot.RefCount = 1;
-    Slot.State = AssetLoadState::Ready;
-    Slot.Alive = true;
-    Slot.Data = std::move(Shared);
-    const SkeletonAssetHandle Handle{.Index = SlotIndex, .Generation = Slot.Generation};
-    Impl->SkeletonByKey[Key] = Handle;
-    return Handle;
+    return Impl->RegisterMemory(Impl->Skeletons, LogicalKey, std::move(Data));
 }
 
 void AssetManager::RetainSkeleton(SkeletonAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (Handle.IsValid() && Handle.Index < Impl->SkeletonSlots.size()) {
-        AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
-        if (Slot.Alive && Slot.Generation == Handle.Generation) {
-            ++Slot.RefCount;
-        }
-    }
+    Impl->Skeletons.Retain(Handle);
 }
 
 void AssetManager::ReleaseSkeleton(SkeletonAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (Handle.IsValid() && Handle.Index < Impl->SkeletonSlots.size()) {
-        AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
-        if (Slot.Alive && Slot.Generation == Handle.Generation && Slot.RefCount > 0) {
-            --Slot.RefCount;
-        }
-    }
+    Impl->Skeletons.Release(Handle);
 }
 
 AssetLoadState AssetManager::GetSkeletonState(SkeletonAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->SkeletonSlots.size()) {
-        return AssetLoadState::Unloaded;
-    }
-    const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State : AssetLoadState::Unloaded;
+    return Impl->Skeletons.GetState(Handle);
 }
 
 SkeletonAssetPtr AssetManager::GetSkeleton(SkeletonAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->SkeletonSlots.size()) {
-        return nullptr;
-    }
-    const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation || Slot.State != AssetLoadState::Ready) {
-        return nullptr;
-    }
-    return Slot.Data;
+    return Impl->Skeletons.Get(Handle);
 }
 
 u32 AssetManager::GetSkeletonRefCount(SkeletonAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->SkeletonSlots.size()) {
-        return 0;
-    }
-    const AssetSlot<SkeletonAssetData>& Slot = Impl->SkeletonSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.RefCount : 0u;
+    return Impl->Skeletons.GetRefCount(Handle);
 }
 
 AnimationAssetHandle AssetManager::RequestAnimationAsync(std::string_view LogicalOrHashKey) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
-        return {};
-    }
-    std::string Key = NormalizeAssetKey(LogicalOrHashKey);
-    if (Key.empty()) {
-        return {};
-    }
-
-    AnimationAssetHandle Handle{};
-    std::string CookedPath;
-    {
-        std::scoped_lock Lock(Impl->TableMutex);
-        if (const auto Existing = Impl->AnimationByKey.find(Key); Existing != Impl->AnimationByKey.end()) {
-            AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Existing->second.Index];
-            if (Slot.Alive && Slot.Generation == Existing->second.Generation) {
-                ++Slot.RefCount;
-                return Existing->second;
-            }
-        }
-        CookedPath = Impl->ResolveCookedUnlocked(Key);
-        if (const auto ExistingCooked = Impl->AnimationByKey.find(CookedPath);
-            ExistingCooked != Impl->AnimationByKey.end()) {
-            AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[ExistingCooked->second.Index];
-            if (Slot.Alive && Slot.Generation == ExistingCooked->second.Generation) {
-                ++Slot.RefCount;
-                Impl->AnimationByKey[Key] = ExistingCooked->second;
-                return ExistingCooked->second;
-            }
-        }
-
-        u32 SlotIndex = 0;
-        if (!Impl->FreeAnimationIndices.empty()) {
-            SlotIndex = Impl->FreeAnimationIndices.back();
-            Impl->FreeAnimationIndices.pop_back();
-        } else {
-            SlotIndex = static_cast<u32>(Impl->AnimationSlots.size());
-            Impl->AnimationSlots.emplace_back();
-        }
-        AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[SlotIndex];
-        Slot.Key = Key;
-        Slot.RefCount = 1;
-        Slot.State = AssetLoadState::Loading;
-        Slot.Alive = true;
-        Slot.LoadJob = {};
-        Slot.Data.reset();
-        Handle = AnimationAssetHandle{.Index = SlotIndex, .Generation = Slot.Generation};
-        Impl->AnimationByKey[Key] = Handle;
-        if (!CookedPath.empty()) {
-            Impl->AnimationByKey[CookedPath] = Handle;
-        }
-    }
-
-    struct AnimJobPayload {
-        std::string Key;
-        std::string CookedPath;
-        AnimationAssetHandle Handle;
-    };
-    auto JobCtx = std::make_shared<AnimJobPayload>(AnimJobPayload{
-        .Key = std::move(Key),
-        .CookedPath = std::move(CookedPath),
-        .Handle = Handle,
-    });
-    Impl->PendingAsyncLoads.fetch_add(1, std::memory_order_relaxed);
-    platform::VirtualFileSystem* VfsPtr = Impl->Vfs;
-
-    core::JobHandle Job = Impl->Jobs->Dispatch([this, VfsPtr, JobCtx]() {
-        auto Parsed = std::make_shared<AnimationAssetData>();
-        const bool Ok = ParseAnimationContainerFromVfs(*VfsPtr, JobCtx->Key, JobCtx->CookedPath, *Parsed);
-        {
-            std::scoped_lock Lock(Impl->TableMutex);
-            if (JobCtx->Handle.Index < Impl->AnimationSlots.size()) {
-                AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[JobCtx->Handle.Index];
-                if (Slot.Alive && Slot.Generation == JobCtx->Handle.Generation) {
-                    if (Ok) {
-                        const core::Uuid HashUuid = Parsed->ContentHash;
-                        Slot.Data = std::move(Parsed);
-                        Slot.State = AssetLoadState::Ready;
-                        if (HashUuid.IsValid()) {
-                            Impl->AnimationByKey.try_emplace(HashUuid.ToString(), JobCtx->Handle);
-                        }
-                    } else {
-                        Slot.State = AssetLoadState::Failed;
-                    }
-                }
-            }
-        }
-        if (Ok) {
-            Impl->CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
-        } else {
-            Impl->FailedLoads.fetch_add(1, std::memory_order_relaxed);
-        }
-        Impl->PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
-    });
-
-    {
-        std::scoped_lock Lock(Impl->TableMutex);
-        if (Handle.Index < Impl->AnimationSlots.size()) {
-            AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
-            if (Slot.Alive && Slot.Generation == Handle.Generation) {
-                Slot.LoadJob = Job;
-            }
-        }
-    }
-    Impl->TrackJob(Job);
-    return Handle;
+    return Impl->RequestAsync(Impl->Animations, LogicalOrHashKey, "animation", &ParseAnimationContainerFromVfs);
 }
 
 AnimationAssetHandle AssetManager::LoadAnimationSync(std::string_view LogicalOrHashKey) {
     const AnimationAssetHandle Handle = RequestAnimationAsync(LogicalOrHashKey);
-    if (!Handle.IsValid()) {
-        return {};
-    }
-    while (GetAnimationState(Handle) == AssetLoadState::Loading) {
-        core::JobHandle SlotJob{};
-        {
-            std::scoped_lock Lock(Impl->TableMutex);
-            if (Handle.Index < Impl->AnimationSlots.size()) {
-                const AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
-                if (Slot.Alive && Slot.Generation == Handle.Generation) {
-                    SlotJob = Slot.LoadJob;
-                }
-            }
-        }
-        if (SlotJob.IsValid()) {
-            Impl->Jobs->Wait(SlotJob);
-        } else {
-            std::this_thread::yield();
-        }
+    if (Handle.IsValid()) {
+        Impl->WaitUntilLoaded(Impl->Animations, Handle);
     }
     return Handle;
 }
 
 AnimationAssetHandle AssetManager::RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
-        return {};
-    }
-    const std::string Key = NormalizeAssetKey(LogicalKey);
-    if (Key.empty()) {
-        return {};
-    }
-    Data.LogicalPath = Key;
-    auto Shared = std::make_shared<const AnimationAssetData>(std::move(Data));
-
-    std::scoped_lock Lock(Impl->TableMutex);
-    if (const auto Existing = Impl->AnimationByKey.find(Key); Existing != Impl->AnimationByKey.end()) {
-        const u32 ExistingIdx = Existing->second.Index;
-        AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[ExistingIdx];
-        ++Slot.Generation;
-        if (Slot.Generation == 0) {
-            Slot.Generation = 1;
-        }
-        ++Slot.RefCount;
-        Slot.LoadJob = {};
-        Slot.Data = std::move(Shared);
-        Slot.State = AssetLoadState::Ready;
-        const AnimationAssetHandle Updated{.Index = ExistingIdx, .Generation = Slot.Generation};
-        for (auto& [AliasKey, AliasHandle] : Impl->AnimationByKey) {
-            if (AliasHandle.Index == ExistingIdx) {
-                AliasHandle = Updated;
-            }
-        }
-        return Updated;
-    }
-
-    u32 SlotIndex = 0;
-    if (!Impl->FreeAnimationIndices.empty()) {
-        SlotIndex = Impl->FreeAnimationIndices.back();
-        Impl->FreeAnimationIndices.pop_back();
-    } else {
-        SlotIndex = static_cast<u32>(Impl->AnimationSlots.size());
-        Impl->AnimationSlots.emplace_back();
-    }
-    AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[SlotIndex];
-    Slot.Key = Key;
-    Slot.RefCount = 1;
-    Slot.State = AssetLoadState::Ready;
-    Slot.Alive = true;
-    Slot.Data = std::move(Shared);
-    const AnimationAssetHandle Handle{.Index = SlotIndex, .Generation = Slot.Generation};
-    Impl->AnimationByKey[Key] = Handle;
-    return Handle;
+    return Impl->RegisterMemory(Impl->Animations, LogicalKey, std::move(Data));
 }
 
 void AssetManager::RetainAnimation(AnimationAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (Handle.IsValid() && Handle.Index < Impl->AnimationSlots.size()) {
-        AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
-        if (Slot.Alive && Slot.Generation == Handle.Generation) {
-            ++Slot.RefCount;
-        }
-    }
+    Impl->Animations.Retain(Handle);
 }
 
 void AssetManager::ReleaseAnimation(AnimationAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (Handle.IsValid() && Handle.Index < Impl->AnimationSlots.size()) {
-        AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
-        if (Slot.Alive && Slot.Generation == Handle.Generation && Slot.RefCount > 0) {
-            --Slot.RefCount;
-        }
-    }
+    Impl->Animations.Release(Handle);
 }
 
 AssetLoadState AssetManager::GetAnimationState(AnimationAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->AnimationSlots.size()) {
-        return AssetLoadState::Unloaded;
-    }
-    const AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.State : AssetLoadState::Unloaded;
+    return Impl->Animations.GetState(Handle);
 }
 
 AnimationAssetPtr AssetManager::GetAnimation(AnimationAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->AnimationSlots.size()) {
-        return nullptr;
-    }
-    const AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation || Slot.State != AssetLoadState::Ready) {
-        return nullptr;
-    }
-    return Slot.Data;
+    return Impl->Animations.Get(Handle);
 }
 
 u32 AssetManager::GetAnimationRefCount(AnimationAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
-    if (!Handle.IsValid() || Handle.Index >= Impl->AnimationSlots.size()) {
-        return 0;
-    }
-    const AssetSlot<AnimationAssetData>& Slot = Impl->AnimationSlots[Handle.Index];
-    return (Slot.Alive && Slot.Generation == Handle.Generation) ? Slot.RefCount : 0u;
+    return Impl->Animations.GetRefCount(Handle);
 }
 
 void AssetManager::WaitAllPending() {
@@ -2512,40 +1550,9 @@ u32 AssetManager::CollectUnreferenced() {
     }
 
     std::scoped_lock Lock(Impl->TableMutex);
-    u32 Evicted = 0;
-
-    auto EvictSlots = [&]<typename DataType, typename HandleType>(
-                          std::vector<AssetSlot<DataType>>& Slots,
-                          std::vector<u32>& FreeList,
-                          std::unordered_map<std::string, HandleType>& KeyMap
-                      ) {
-        for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
-            AssetSlot<DataType>& Slot = Slots[Index];
-            if (!Slot.Alive || Slot.RefCount > 0 || Slot.State == AssetLoadState::Loading) {
-                continue;
-            }
-            std::erase_if(KeyMap, [&](const auto& Pair) {
-                return Pair.second.Index == Index;
-            });
-            Slot.Data.reset();
-            Slot.Key.clear();
-            Slot.State = AssetLoadState::Unloaded;
-            Slot.Alive = false;
-            ++Slot.Generation;
-            if (Slot.Generation == 0) {
-                Slot.Generation = 1;
-            }
-            FreeList.push_back(Index);
-            ++Evicted;
-        }
-    };
-
-    EvictSlots(Impl->MeshSlots, Impl->FreeMeshIndices, Impl->MeshByKey);
-    EvictSlots(Impl->TextureSlots, Impl->FreeTextureIndices, Impl->TextureByKey);
-    EvictSlots(Impl->MaterialSlots, Impl->FreeMaterialIndices, Impl->MaterialByKey);
-    EvictSlots(Impl->SkeletonSlots, Impl->FreeSkeletonIndices, Impl->SkeletonByKey);
-    EvictSlots(Impl->AnimationSlots, Impl->FreeAnimationIndices, Impl->AnimationByKey);
-    return Evicted;
+    return Impl->Meshes.CollectUnreferenced() + Impl->Textures.CollectUnreferenced() +
+        Impl->Materials.CollectUnreferenced() + Impl->Skeletons.CollectUnreferenced() +
+        Impl->Animations.CollectUnreferenced();
 }
 
 u32 AssetManager::GetPendingAsyncCount() const noexcept {
@@ -2558,47 +1565,16 @@ nlohmann::json AssetManager::Inspect() const {
     }
 
     std::scoped_lock Lock(Impl->TableMutex);
-    u32 AliveMeshes = 0;
-    for (const auto& Slot : Impl->MeshSlots) {
-        if (Slot.Alive) {
-            ++AliveMeshes;
-        }
-    }
-    u32 AliveTextures = 0;
-    for (const auto& Slot : Impl->TextureSlots) {
-        if (Slot.Alive) {
-            ++AliveTextures;
-        }
-    }
-    u32 AliveMaterials = 0;
-    for (const auto& Slot : Impl->MaterialSlots) {
-        if (Slot.Alive) {
-            ++AliveMaterials;
-        }
-    }
-    u32 AliveSkeletons = 0;
-    for (const auto& Slot : Impl->SkeletonSlots) {
-        if (Slot.Alive) {
-            ++AliveSkeletons;
-        }
-    }
-    u32 AliveAnimations = 0;
-    for (const auto& Slot : Impl->AnimationSlots) {
-        if (Slot.Alive) {
-            ++AliveAnimations;
-        }
-    }
-
     return nlohmann::json{
         {"subsystem", "plana::asset::AssetManager"},
         {"initialized", Impl->Initialized.load(std::memory_order_acquire)},
         {"manifest_routes", Impl->LogicalToCookedPath.size()},
         {"model_prefabs", Impl->ModelPrefabs.size()},
-        {"alive_meshes", AliveMeshes},
-        {"alive_textures", AliveTextures},
-        {"alive_materials", AliveMaterials},
-        {"alive_skeletons", AliveSkeletons},
-        {"alive_animations", AliveAnimations},
+        {"alive_meshes", Impl->Meshes.CountAlive()},
+        {"alive_textures", Impl->Textures.CountAlive()},
+        {"alive_materials", Impl->Materials.CountAlive()},
+        {"alive_skeletons", Impl->Skeletons.CountAlive()},
+        {"alive_animations", Impl->Animations.CountAlive()},
         {"pending_async_loads", Impl->PendingAsyncLoads.load(std::memory_order_relaxed)},
         {"completed_async_loads", Impl->CompletedAsyncLoads.load(std::memory_order_relaxed)},
         {"failed_loads", Impl->FailedLoads.load(std::memory_order_relaxed)},
