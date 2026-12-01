@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "TestTempPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
@@ -31,7 +32,7 @@ struct ScopedTempDir {
     std::filesystem::path Path;
 
     explicit ScopedTempDir(const std::string& Name)
-        : Path(std::filesystem::temp_directory_path() / Name) {
+        : Path(plana::test::MakeUniqueTempPath(Name)) {
         std::error_code Ec;
         std::filesystem::remove_all(Path, Ec);
         std::filesystem::create_directories(Path, Ec);

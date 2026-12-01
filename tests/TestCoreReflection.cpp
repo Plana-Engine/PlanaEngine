@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "TestTempPath.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
@@ -117,7 +118,7 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
 }
 
 TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories", "[platform][vfs]") {
-    const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_vfs_list_recursive_test";
+    const std::filesystem::path TempDir = plana::test::MakeUniqueTempPath("plana_vfs_list_recursive_test");
     std::error_code Ec;
     std::filesystem::remove_all(TempDir, Ec);
     std::filesystem::create_directories(TempDir, Ec);
@@ -150,7 +151,7 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
 }
 
 TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection", "[platform][vfs][hotreload]") {
-    const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_m2_vfs_test";
+    const std::filesystem::path TempDir = plana::test::MakeUniqueTempPath("plana_m2_vfs_test");
     std::error_code Ec;
     std::filesystem::remove_all(TempDir, Ec);
     std::filesystem::create_directories(TempDir, Ec);
@@ -214,4 +215,16 @@ TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher dete
 
     Vfs.Shutdown();
     std::filesystem::remove_all(TempDir, Ec);
+}
+
+TEST_CASE("Test temp paths are unique per test process and keep their stem and extension", "[tests][tempdir]") {
+    const std::filesystem::path PngPath = plana::test::MakeUniqueTempPath("plana_temp_path_test", ".png");
+    const std::filesystem::path DirPath = plana::test::MakeUniqueTempPath("plana_temp_path_test");
+
+    REQUIRE(std::filesystem::equivalent(PngPath.parent_path(), std::filesystem::temp_directory_path()));
+    REQUIRE(PngPath.extension() == ".png");
+    REQUIRE(PngPath.stem() == DirPath.filename());
+    REQUIRE(DirPath.filename().string() == "plana_temp_path_test_" + plana::test::GetProcessTempToken());
+    REQUIRE_FALSE(plana::test::GetProcessTempToken().empty());
+    REQUIRE(plana::test::MakeUniqueTempPath("plana_temp_path_test") == DirPath);
 }
