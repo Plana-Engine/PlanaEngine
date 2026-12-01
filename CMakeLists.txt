@@ -181,6 +181,23 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
     elseif(EXISTS "${_plana_vcpkg_prefix}/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json")
         file(TO_CMAKE_PATH "${_plana_vcpkg_prefix}/share/vulkan/explicit_layer.d"
              PLANA_VCPKG_VALIDATION_LAYER_DIR)
+        # The vcpkg manifest names the library without a directory ("libVkLayer_khronos_validation.so"), so
+        # the Vulkan loader can only dlopen it when <vcpkg>/lib is on LD_LIBRARY_PATH; otherwise the layer is
+        # listed but vkCreateInstance fails. Stage a copy of the manifest that holds the absolute library path.
+        file(GLOB _plana_vvl_libs
+             "${_plana_vcpkg_prefix}/lib/libVkLayer_khronos_validation.so"
+             "${_plana_vcpkg_prefix}/lib/libVkLayer_khronos_validation.dylib")
+        if(_plana_vvl_libs)
+            list(GET _plana_vvl_libs 0 _plana_vvl_lib)
+            file(READ "${PLANA_VCPKG_VALIDATION_LAYER_DIR}/VkLayer_khronos_validation.json" _plana_vvl_manifest)
+            string(JSON _plana_vvl_manifest SET "${_plana_vvl_manifest}" layer library_path "\"${_plana_vvl_lib}\"")
+            set(PLANA_VCPKG_VALIDATION_LAYER_DIR "${CMAKE_BINARY_DIR}/vulkan_layers")
+            file(WRITE "${PLANA_VCPKG_VALIDATION_LAYER_DIR}/VkLayer_khronos_validation.json"
+                 "${_plana_vvl_manifest}")
+            unset(_plana_vvl_lib)
+            unset(_plana_vvl_manifest)
+        endif()
+        unset(_plana_vvl_libs)
     endif()
 
     # Stage Slang standard modules and dynamic compiler plugins beside runtime executables
