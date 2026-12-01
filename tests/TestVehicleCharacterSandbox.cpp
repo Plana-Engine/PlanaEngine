@@ -238,28 +238,74 @@ TEST_CASE(
     // 5. Spring-Arm sphere-sweep wall avoidance when wall stands between pivot and camera!
     auto* CamRigComp = WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CamEnt);
     REQUIRE(CamRigComp != nullptr);
-    const f32 UnoccludedArm = CamRigComp->CurrentArmLengthM;
 
-    const core::WorldPos64 PlayerPos = WorldRef.TryGet<world::TransformComponent>(Player)->Position;
+    // Let the "vehicle" -> "default" profile blend finish first, so the baseline is the settled arm length rather
+    // than a sample that is still shrinking from the 6.4 m vehicle arm.
+    for (int Tick = 0; Tick < 60 && CamRigComp->CurrentProfileBlend < 1.0f; ++Tick) {
+        REQUIRE(Engine.StepFrame());
+    }
+    REQUIRE(CamRigComp->CurrentProfileBlend == 1.0f);
+    const f32 DesiredArm = Engine.GetCameraRig().GetTuning().GetProfile(CamRigComp->TuningProfile).ArmLengthM;
+    REQUIRE_FALSE(CamRigComp->WallOccluded);
+    REQUIRE(CamRigComp->CurrentArmLengthM == Catch::Approx(DesiredArm).margin(1e-3));
+
+    // Rebuild the rig's pivot from the camera pose: the camera sits at Pivot - LookDir * CurrentArmLengthM.
+    const f32 YawRad = glm::radians(CamRigComp->OrbitYawDeg);
+    const f32 PitchRad = glm::radians(CamRigComp->OrbitPitchDeg);
+    const core::Vec3 LookDir = glm::normalize(
+        core::Vec3{
+            std::sin(YawRad) * std::cos(PitchRad),
+            -std::sin(PitchRad),
+            std::cos(YawRad) * std::cos(PitchRad),
+        }
+    );
     const core::WorldPos64 CamPos = WorldRef.TryGet<world::TransformComponent>(CamEnt)->Position;
-    const core::WorldPos64 MidWallPos =
-        PlayerPos.Translated(core::Vec3{0.0f, 1.4f, 0.0f} + core::Vec3{CamPos.OffsetFrom(PlayerPos)} * 0.45f);
+    const core::WorldPos64 PivotPos = CamPos.Translated(LookDir * CamRigComp->CurrentArmLengthM);
+
+    // The occluder is a small panel across the pivot -> camera segment only. It must not touch the coupe parked
+    // right beside the player: a static box spawned inside a dynamic chassis gets depenetrated by Jolt, and that
+    // response amplifies CPU-dependent float differences (Linux CI Intel runners launched the car at ~87 km/h into
+    // the player and through the camera probe, so the arm legitimately stayed pulled in).
+    const core::WorldPos64 CarPosBeforeOcclusion = WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
+    const core::WorldPos64 PlayerPosBeforeOcclusion = WorldRef.TryGet<world::TransformComponent>(Player)->Position;
 
     const world::EntityId CamWall = WorldRef.CreateEntity("CameraOccluderWall");
-    WorldRef.AddOrReplace<world::TransformComponent>(CamWall).Position = MidWallPos;
+    auto& CamWallTrans = WorldRef.AddOrReplace<world::TransformComponent>(CamWall);
+    CamWallTrans.Position = PivotPos.Translated(-LookDir * (DesiredArm * 0.45f));
+    CamWallTrans.Rotation = glm::angleAxis(YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
     auto& CamWallCol = WorldRef.AddOrReplace<physics::ColliderComponent>(CamWall);
     CamWallCol.Shape = physics::ColliderShapeKind::Box;
-    CamWallCol.HalfExtents = core::Vec3{2.5f, 2.0f, 0.25f};
+    CamWallCol.HalfExtents = core::Vec3{0.9f, 0.6f, 0.15f};
 
-    REQUIRE(Engine.StepFrames(4) == 4);
+    // Regression guard: across the whole occlude/recover window the parked coupe and the idle player must stay put
+    // (only the coupe's sub-millimetre-per-tick parking creep is allowed), so nothing but the panel can move the arm.
+    f64 MaxCarDriftSq = 0.0;
+    f64 MaxPlayerDriftSq = 0.0;
+    auto StepAndTrackDrift = [&](int Frames) {
+        for (int Tick = 0; Tick < Frames; ++Tick) {
+            REQUIRE(Engine.StepFrame());
+            MaxCarDriftSq = std::max(
+                MaxCarDriftSq,
+                WorldRef.TryGet<world::TransformComponent>(Coupe)->Position.DistanceSquaredTo(CarPosBeforeOcclusion)
+            );
+            MaxPlayerDriftSq = std::max(
+                MaxPlayerDriftSq,
+                WorldRef.TryGet<world::TransformComponent>(Player)->Position.DistanceSquaredTo(PlayerPosBeforeOcclusion)
+            );
+        }
+    };
+
+    StepAndTrackDrift(4);
     CHECK(CamRigComp->WallOccluded);
-    CHECK(CamRigComp->CurrentArmLengthM < UnoccludedArm * 0.75f);
+    CHECK(CamRigComp->CurrentArmLengthM < DesiredArm * 0.75f);
 
     // Removing occluder smoothly recovers spring-arm length.
     REQUIRE(WorldRef.DestroyEntity(CamWall));
-    REQUIRE(Engine.StepFrames(30) == 30);
+    StepAndTrackDrift(30);
     CHECK_FALSE(CamRigComp->WallOccluded);
-    CHECK(CamRigComp->CurrentArmLengthM > UnoccludedArm * 0.85f);
+    CHECK(CamRigComp->CurrentArmLengthM > DesiredArm * 0.97f);
+    CHECK(MaxCarDriftSq < 0.05 * 0.05);
+    CHECK(MaxPlayerDriftSq < 0.05 * 0.05);
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);
