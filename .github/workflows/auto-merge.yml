@@ -6,9 +6,13 @@ name: Auto-merge
 #
 # pull_request_target runs this file from the base branch and never checks out or runs PR code, so the write
 # token is not exposed to the PR's changes. Fork PRs and drafts are left alone.
+#
+# Only PRs that target the default branch qualify. A PR stacked on another PR's branch has an unprotected
+# base, so auto-merge would land it there at once, failing checks included. `edited` covers the retarget to
+# the default branch after the base PR merges.
 on:
   pull_request_target:
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, edited]
 
 permissions:
   contents: write
@@ -17,7 +21,10 @@ permissions:
 jobs:
   enable:
     name: Enable auto-merge
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft }}
+    if: >-
+      ${{ github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.base.ref == github.event.repository.default_branch
+      && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     steps:
       - name: Enable auto-merge (squash)
