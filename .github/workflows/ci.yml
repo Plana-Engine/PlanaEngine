@@ -97,6 +97,15 @@ jobs:
         if: env.RUN_BUILD == 'true'
         uses: actions/checkout@v4
 
+      # vcpkg rebuilds ports when the runner image's compiler changes, but an exact cache-key hit is never saved
+      # again, so a key without the image version would keep every later run rebuilding them. Keying on the image
+      # version re-saves once per image update; restore-keys still reuse the archives of unchanged ports.
+      - name: Read runner image version
+        id: runner-image
+        if: env.RUN_BUILD == 'true'
+        shell: bash
+        run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+
       # PRs and merge-queue runs only restore; main pushes save (below), so PR branches never evict each
       # other's entries from the shared 10 GB cache and every PR reuses main's archives.
       # vcpkg's default binary cache on Windows is %LOCALAPPDATA%\vcpkg\archives.
@@ -106,8 +115,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~\AppData\Local\vcpkg\archives
-          key: vcpkg-win-${{ matrix.preset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
           restore-keys: |
+            vcpkg-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-
             vcpkg-win-${{ matrix.preset }}-
             vcpkg-win-
 
@@ -176,6 +186,15 @@ jobs:
           # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
           sudo apt-get install -y libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
 
+      # vcpkg rebuilds ports when the runner image's compiler changes, but an exact cache-key hit is never saved
+      # again, so a key without the image version would keep every later run rebuilding them. Keying on the image
+      # version re-saves once per image update; restore-keys still reuse the archives of unchanged ports.
+      - name: Read runner image version
+        id: runner-image
+        if: env.RUN_BUILD == 'true'
+        shell: bash
+        run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+
       # Restore only on PRs and merge-queue runs; main pushes save (see the Windows job).
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
@@ -183,8 +202,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-${{ matrix.preset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
           restore-keys: |
+            vcpkg-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-
             vcpkg-linux-${{ matrix.preset }}-
             vcpkg-linux-
 
