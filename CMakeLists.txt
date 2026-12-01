@@ -88,7 +88,9 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
         set(CMAKE_CXX_CLANG_TIDY
             "${PLANA_CLANG_TIDY_EXE};--quiet;--extra-arg=/EHsc;--extra-arg=/clang:-Wno-unused-command-line-argument")
     else()
-        set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};--quiet")
+        # clang-tidy parses the real compile command, so GCC-only flags (e.g. -Wno-maybe-uninitialized) would be
+        # reported as clang-diagnostic-unknown-warning-option errors.
+        set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};--quiet;--extra-arg=-Wno-unknown-warning-option")
     endif()
 endif()
 
@@ -130,6 +132,9 @@ else()
         -Wextra
         -Wpedantic
         -Wno-missing-field-initializers
+        # GCC's -O2 flow analysis reports value-initialized aggregates holding std::string (e.g.
+        # `RuntimeConfig Config{};`) as "may be used uninitialized"; a long-standing false positive.
+        $<$<CXX_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>
         $<$<BOOL:${PLANA_WARNINGS_AS_ERRORS}>:-Werror>
     )
 endif()
@@ -214,6 +219,21 @@ endif()
 unset(_plana_engine_shaders)
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/content")
+    # Mirror, not just copy: file(COPY) never deletes, so content moved or removed in the source tree would
+    # linger in <bin>/content and show up through the VFS overlay (e.g. duplicate scenes in "Load Scene").
+    # Prune staged files whose source is gone; cooked/ is skipped because the cooker writes there directly.
+    set(_plana_staged_content "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content")
+    if(EXISTS "${_plana_staged_content}")
+        file(GLOB_RECURSE _plana_staged_files RELATIVE "${_plana_staged_content}" "${_plana_staged_content}/*")
+        foreach(_plana_staged_rel IN LISTS _plana_staged_files)
+            if(NOT _plana_staged_rel MATCHES "^cooked/" AND NOT EXISTS "${CMAKE_SOURCE_DIR}/content/${_plana_staged_rel}")
+                file(REMOVE "${_plana_staged_content}/${_plana_staged_rel}")
+            endif()
+        endforeach()
+        unset(_plana_staged_files)
+        unset(_plana_staged_rel)
+    endif()
+    unset(_plana_staged_content)
     file(COPY "${CMAKE_SOURCE_DIR}/content" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
 endif()
 
@@ -236,13 +256,18 @@ add_subdirectory(engine/agent)
 # Tools & Samples
 # ------------------------------------------------------------------------------
 if(NOT PLANA_HEADLESS_ONLY)
-    add_subdirectory(tools/inspector)
+    add_subdirectory(tools/devtools)
 endif()
 add_subdirectory(tools/cli)
 if(PLANA_BUILD_COOKER)
     add_subdirectory(tools/cooker)
 endif()
-add_subdirectory(samples/vehicle_sandbox)
+
+# Content-layer game / sample projects: every samples/*/ and games/*/ directory with a
+# plana_project.json descriptor (cmake/PlanaGameProject.cmake).
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PlanaGameProject.cmake")
+plana_add_game_projects()
+plana_write_game_project_registry()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyModuleDag.cmake")
 

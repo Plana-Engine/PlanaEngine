@@ -16,7 +16,7 @@
 
 namespace plana::render {
 
-// Matches GpuMaterialData in engine/render/shaders/PbrCommon.slang (80 bytes = 5 * 16B).
+// Matches GpuMaterialData in engine/render/shaders/PbrCommon.slang (160 bytes = 10 * 16B).
 struct GpuMaterialData {
     core::Vec4 BaseColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec4 EmissiveAndNormalScale{0.0f, 0.0f, 0.0f, 1.0f};
@@ -28,11 +28,19 @@ struct GpuMaterialData {
     u32 CustomBindlessIndex = 0;
     u32 ShadingModel = 0;
     u32 MaterialFlags = 0;
-    f32 CustomParam0 = 0.0f;
+    u32 PartRole = 0;
+    core::Vec4 CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 ToonParams{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec4 ShadeColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec4 OutlineColor{0.0f, 0.0f, 0.0f, 0.0f};
+    u32 RampBindlessIndex = 0xFFFFFFFFu;
+    u32 FaceSdfBindlessIndex = 0xFFFFFFFFu;
+    u32 MatCapBindlessIndex = 0xFFFFFFFFu;
+    u32 ToonFlags = 0;
 
     constexpr bool operator==(const GpuMaterialData&) const noexcept = default;
 };
-static_assert(sizeof(GpuMaterialData) == 80, "GpuMaterialData must be 80 bytes");
+static_assert(sizeof(GpuMaterialData) == 160, "GpuMaterialData must be 160 bytes");
 
 struct GpuLodDrawRange {
     u32 FirstIndex = 0;
@@ -88,6 +96,8 @@ public:
     [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
     [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;
     [[nodiscard]] bool IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept;
+    // Read-only view of the resolved GPU material (shading model, Toon part role & flags).
+    [[nodiscard]] const GpuMaterialData* FindMaterialData(u32 MaterialIndex) const noexcept;
     [[nodiscard]] std::span<const std::string> FindMeshMorphTargetNames(
         std::string_view MeshLogicalPath
     ) const noexcept;

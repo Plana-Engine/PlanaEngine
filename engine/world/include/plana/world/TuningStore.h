@@ -17,6 +17,7 @@ enum class TuningToneMapper : u8 {
     Aces = 0,
     Agx = 1,
     Neutral = 2,
+    Gt = 3,
 };
 
 enum class TuningAntiAliasing : u8 {

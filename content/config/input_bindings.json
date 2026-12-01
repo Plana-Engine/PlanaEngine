@@ -30,6 +30,8 @@
       "evaluate_move_vector": true,
       "actions": {
         "camera_toggle": "CameraToggle",
+        "fly_down": ["KeyQ", "Numpad7", "PageDown"],
+        "fly_up": ["KeyE", "Numpad9", "PageUp"],
         "sprint": "Sprint"
       },
       "axes": {}

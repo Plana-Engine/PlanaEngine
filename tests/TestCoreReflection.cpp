@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <vector>
 
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
@@ -115,6 +116,39 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE(Unsigned32 == 9u);
 }
 
+TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories", "[platform][vfs]") {
+    const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_vfs_list_recursive_test";
+    std::error_code Ec;
+    std::filesystem::remove_all(TempDir, Ec);
+    std::filesystem::create_directories(TempDir, Ec);
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig Cfg{};
+    Cfg.CustomContentRoot = TempDir.generic_string();
+    REQUIRE(Vfs.Initialize(Cfg));
+
+    REQUIRE(Vfs.WriteTextAtomic("vfs_list_test/source_b/asset/b.scene.json", "{}"));
+    REQUIRE(Vfs.WriteTextAtomic("vfs_list_test/source_a/a.scene.json", "{}"));
+    REQUIRE(Vfs.WriteTextAtomic("vfs_list_test/top.scene.json", "{}"));
+    REQUIRE(Vfs.WriteTextAtomic("vfs_list_test/source_a/readme.txt", "x"));
+
+    const std::vector<std::string> Flat = Vfs.ListFiles("vfs_list_test", ".scene.json");
+    REQUIRE(Flat == std::vector<std::string>{"vfs_list_test/top.scene.json"});
+
+    const std::vector<std::string> Deep = Vfs.ListFiles("vfs_list_test", ".scene.json", true);
+    REQUIRE(
+        Deep ==
+        std::vector<std::string>{
+            "vfs_list_test/source_a/a.scene.json",
+            "vfs_list_test/source_b/asset/b.scene.json",
+            "vfs_list_test/top.scene.json",
+        }
+    );
+    REQUIRE(Vfs.ListFiles("missing_dir", ".scene.json", true).empty());
+
+    std::filesystem::remove_all(TempDir, Ec);
+}
+
 TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection", "[platform][vfs][hotreload]") {
     const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_m2_vfs_test";
     std::error_code Ec;
@@ -167,6 +201,9 @@ TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher dete
     REQUIRE(Vfs.ResolveWritePath("content://C:/Windows/win.ini").empty());
     REQUIRE(Vfs.ResolveReadPath("content://../outside.json").empty());
     REQUIRE(Vfs.ResolveWritePath("content://../outside.json").empty());
+    // ':' never forms a logical path on any platform (Windows drives / NTFS alternate data streams).
+    REQUIRE(Vfs.ResolveWritePath("content://config/test_live.json:stream").empty());
+    REQUIRE(Vfs.ResolveWritePath("/content/C:/Windows/win.ini").empty());
 
     // UTF-8 non-ASCII (Korean) logical paths round-trip cleanly on Windows & Linux.
     const std::string Utf8Logical = "scenes/한글_유니코드_테스트.json";

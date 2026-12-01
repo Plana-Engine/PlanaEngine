@@ -42,6 +42,16 @@ struct RenderFrameStats {
     u32 OverlayDrawCalls = 0;
     usize UploadedAssetBytes = 0;
     f64 GpuFrameTimeMs = 0.0;
+
+    // M6 subculture character rendering & cinematic post-processing
+    u32 ToonInstances = 0;
+    u32 OutlineInstances = 0;
+    u32 HairStencilInstances = 0;
+    u32 SeeThroughDraws = 0;
+    u32 BloomMipsRendered = 0;
+    bool DepthPrepassRendered = false;
+    bool DepthOfFieldRendered = false;
+    bool ColorGradingApplied = false;
 };
 
 struct RendererConfig {
@@ -87,10 +97,10 @@ public:
     // Submits an optional 2D UI/ImGui overlay draw list for the upcoming frame.
     void SetOverlayDrawList(OverlayDrawList DrawList);
 
-    // Enables docked inspector composition: 3D scene renders into an offscreen Bindless viewport
-    // texture (GetViewportBindlessTextureIndex) while OverlayDrawList renders the full inspector UI.
-    void SetInspectorCompositionMode(bool Enabled) noexcept;
-    [[nodiscard]] bool IsInspectorCompositionMode() const noexcept;
+    // Enables docked viewport composition: 3D scene renders into an offscreen Bindless viewport
+    // texture (GetViewportBindlessTextureIndex) while OverlayDrawList renders the full DevTools UI.
+    void SetViewportCompositionMode(bool Enabled) noexcept;
+    [[nodiscard]] bool IsViewportCompositionMode() const noexcept;
     void SetViewportSize(u32 Width, u32 Height) noexcept;
     [[nodiscard]] u32 GetViewportWidth() const noexcept;
     [[nodiscard]] u32 GetViewportHeight() const noexcept;

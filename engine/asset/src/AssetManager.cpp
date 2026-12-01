@@ -436,6 +436,9 @@ bool ParseMaterialContainerFromVfs(
     OutMat.OrmTexturePath = HashToStringIfValid(OutMat.Desc.OrmTextureHash);
     OutMat.EmissiveTexturePath = HashToStringIfValid(OutMat.Desc.EmissiveTextureHash);
     OutMat.CustomTexturePath = HashToStringIfValid(OutMat.Desc.CustomTextureHash);
+    OutMat.RampTexturePath = HashToStringIfValid(OutMat.Desc.RampTextureHash);
+    OutMat.FaceSdfTexturePath = HashToStringIfValid(OutMat.Desc.FaceSdfTextureHash);
+    OutMat.MatCapTexturePath = HashToStringIfValid(OutMat.Desc.MatCapTextureHash);
 
     if (const AssetChunkEntry* MetaChunk = FindChunkEntry(Chunks, ChunkJsonMetadata);
         MetaChunk != nullptr && MetaChunk->SizeBytes > 0) {
@@ -449,6 +452,9 @@ bool ParseMaterialContainerFromVfs(
                 OutMat.OrmTexturePath = JsonStringOr(MetaJson, "orm_path", OutMat.OrmTexturePath);
                 OutMat.EmissiveTexturePath = JsonStringOr(MetaJson, "emissive_path", OutMat.EmissiveTexturePath);
                 OutMat.CustomTexturePath = JsonStringOr(MetaJson, "custom_path", OutMat.CustomTexturePath);
+                OutMat.RampTexturePath = JsonStringOr(MetaJson, "ramp_path", OutMat.RampTexturePath);
+                OutMat.FaceSdfTexturePath = JsonStringOr(MetaJson, "face_sdf_path", OutMat.FaceSdfTexturePath);
+                OutMat.MatCapTexturePath = JsonStringOr(MetaJson, "matcap_path", OutMat.MatCapTexturePath);
             }
         }
     }

@@ -708,4 +708,49 @@ const core::TypeDescriptor& SocketAttachmentComponent::DescribeType() {
     return Desc;
 }
 
+const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
+    static const core::TypeDescriptor Desc =
+        core::TypeBuilder<SpringBoneComponent>(
+            "SpringBone",
+            "Opt-in VRM SpringBone secondary physics (hair / cloth / accessories) multipliers"
+        )
+            .Field(
+                "enabled",
+                "Enabled",
+                &SpringBoneComponent::Enabled,
+                core::FieldFlags::Default,
+                "Simulate the cooked avatar spring bone chains for this entity"
+            )
+            .Field(
+                "wind_scale",
+                "WindScale",
+                &SpringBoneComponent::WindScale,
+                core::FieldFlags::Default,
+                "Multiplier on the global springbone wind field force"
+            )
+            .Field(
+                "stiffness_scale",
+                "StiffnessScale",
+                &SpringBoneComponent::StiffnessScale,
+                core::FieldFlags::Default,
+                "Multiplier on per-joint stiffness toward the animated rest direction"
+            )
+            .Field(
+                "gravity_scale",
+                "GravityScale",
+                &SpringBoneComponent::GravityScale,
+                core::FieldFlags::Default,
+                "Multiplier on per-joint gravity power"
+            )
+            .Field(
+                "drag_scale",
+                "DragScale",
+                &SpringBoneComponent::DragScale,
+                core::FieldFlags::Default,
+                "Multiplier on per-joint drag force"
+            )
+            .Build();
+    return Desc;
+}
+
 }  // namespace plana::anim

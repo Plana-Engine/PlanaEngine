@@ -1,14 +1,18 @@
 #include <array>
 #include <atomic>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <nlohmann/json.hpp>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
 
 TEST_CASE("Platform Headless synthetic InputFrame injection and button transitions", "[platform][input]") {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
@@ -48,6 +52,88 @@ TEST_CASE("Platform Headless synthetic InputFrame injection and button transitio
 
     PlatformLayer.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Free camera ascends/descends with RMB + E/Q, Numpad9/7, PageUp/PageDown", "[runtime][input]") {
+    using namespace plana;
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    runtime::RuntimeConfig Config{};
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 1;
+
+    runtime::Runtime EngineRuntime;
+    REQUIRE(EngineRuntime.Initialize(Config));
+    EngineRuntime.ClearWorldScene("free_camera_test");
+    EngineRuntime.SetFreeCameraEnabled(true);
+
+    world::World& RuntimeWorld = EngineRuntime.GetWorld();
+    const world::EntityId Cam = RuntimeWorld.CreateEntity("FreeCamera");
+    RuntimeWorld.AddOrReplace<world::NameComponent>(
+        Cam,
+        world::NameComponent{.Name = "FreeCamera", .Tag = "FreeCamera"}
+    );
+    RuntimeWorld.AddOrReplace<world::TransformComponent>(Cam);
+    RuntimeWorld.AddOrReplace<world::CameraComponent>(Cam);
+
+    const auto StepWithKeys = [&](bool RightMouse, std::initializer_list<platform::KeyCode> Keys) {
+        const f64 Before = RuntimeWorld.TryGet<world::TransformComponent>(Cam)->Position.Y;
+        platform::InputFrame Frame{};
+        Frame.SetButtonDown(platform::InputButton::SecondaryAction, RightMouse);
+        for (const platform::KeyCode Key : Keys) {
+            Frame.SetKeyDown(Key, true);
+        }
+        EngineRuntime.GetPlatform().InjectInput(Frame);
+        REQUIRE(EngineRuntime.StepFrame());
+        return RuntimeWorld.TryGet<world::TransformComponent>(Cam)->Position.Y - Before;
+    };
+
+    for (const platform::KeyCode Key :
+         {platform::KeyCode::KeyE, platform::KeyCode::Numpad9, platform::KeyCode::PageUp}) {
+        INFO("Ascend key: " << platform::KeyCodeToString(Key));
+        CHECK(StepWithKeys(true, {Key}) > 1e-4);
+        CHECK(StepWithKeys(false, {Key}) == Catch::Approx(0.0));
+    }
+    for (const platform::KeyCode Key :
+         {platform::KeyCode::KeyQ, platform::KeyCode::Numpad7, platform::KeyCode::PageDown}) {
+        INFO("Descend key: " << platform::KeyCodeToString(Key));
+        CHECK(StepWithKeys(true, {Key}) < -1e-4);
+        CHECK(StepWithKeys(false, {Key}) == Catch::Approx(0.0));
+    }
+
+    // Legacy Space / Left Ctrl bindings no longer move the viewport camera vertically.
+    CHECK(StepWithKeys(true, {platform::KeyCode::Space}) == Catch::Approx(0.0));
+    platform::InputFrame Legacy{};
+    Legacy.SetButtonDown(platform::InputButton::SecondaryAction, true);
+    Legacy.SetButtonDown(platform::InputButton::Jump, true);
+    Legacy.SetButtonDown(platform::InputButton::Crouch, true);
+    const f64 LegacyBefore = RuntimeWorld.TryGet<world::TransformComponent>(Cam)->Position.Y;
+    EngineRuntime.GetPlatform().InjectInput(Legacy);
+    REQUIRE(EngineRuntime.StepFrame());
+    CHECK(RuntimeWorld.TryGet<world::TransformComponent>(Cam)->Position.Y == Catch::Approx(LegacyBefore));
+
+    // Numpad keys round-trip through the agent-facing key-name parser.
+    platform::KeyCode Parsed = platform::KeyCode::Count;
+    REQUIRE(platform::TryParseKeyCode("Numpad7", Parsed));
+    CHECK(Parsed == platform::KeyCode::Numpad7);
+
+    // Bindings are data-driven: a live JSON patch of the "FreeCam" context rebinds fly_up with no rebuild.
+    std::string PatchError;
+    REQUIRE(EngineRuntime.GetInputActions().PatchFromJson(
+        nlohmann::json::parse(R"({"contexts": {"FreeCam": {"actions": {"fly_up": "KeyR"}}}})"),
+        PatchError
+    ));
+    CHECK(PatchError.empty());
+    CHECK(StepWithKeys(true, {platform::KeyCode::KeyR}) > 1e-4);
+    CHECK(StepWithKeys(true, {platform::KeyCode::KeyE}) == Catch::Approx(0.0));
+    CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ}) < -1e-4);
+
+    EngineRuntime.Shutdown();
+    core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
 TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headless mode", "[runtime]") {
@@ -120,6 +206,19 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     REQUIRE(Snapshot["stats"]["frames_executed"] == 10);
     REQUIRE(Snapshot["stats"]["sim_ticks_executed"] == 10);
 
+    // Per-stage CPU timings are part of Inspect() so `--inspect` runs can attribute frame time.
+    const nlohmann::json& StageMs = Snapshot["stats"]["cpu_stages_ms"];
+    REQUIRE(StageMs.is_object());
+    REQUIRE(StageMs.size() == AllStages.size());
+    for (FrameStage Stage : AllStages) {
+        const char* StageName = plana::runtime::FrameStageToString(Stage);
+        REQUIRE(StageMs.contains(StageName));
+        const nlohmann::json& Entry = StageMs[StageName];
+        REQUIRE(Entry["avg_ms"].get<double>() >= 0.0);
+        REQUIRE(Entry["max_ms"].get<double>() >= Entry["last_ms"].get<double>());
+    }
+    REQUIRE(StageMs["Physics"]["max_ms"].get<double>() > 0.0);
+
     EngineRuntime.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
@@ -150,40 +249,50 @@ TEST_CASE("CLI argument parser and headless execution entry point", "[cli]") {
     REQUIRE(!plana::cli::ParseArgs(BadArgs).Ok);
     REQUIRE(plana::cli::RunCli(BadArgs) != 0);
 
-    // Order-independent explicit flags when combined with --inspector
-    const std::array<std::string_view, 4> HeadlessBeforeInspector = {
+    // Order-independent explicit flags when combined with --devtools
+    const std::array<std::string_view, 4> HeadlessBeforeDevTools = {
         "--headless",
         "--scene",
         "cube",
-        "--inspector",
+        "--devtools",
     };
-    const auto ParsedInspectorOrder = plana::cli::ParseArgs(HeadlessBeforeInspector);
-    REQUIRE(ParsedInspectorOrder.Ok);
-    REQUIRE(ParsedInspectorOrder.Options.LaunchInspector);
-    REQUIRE(ParsedInspectorOrder.Options.Mode == plana::runtime::RuntimeMode::Headless);
-    REQUIRE(!ParsedInspectorOrder.Options.Maximized);
-    REQUIRE(ParsedInspectorOrder.Options.DemoScene == plana::render::DemoSceneKind::RotatingCube);
-    REQUIRE(ParsedInspectorOrder.Options.SceneFilePath.empty());
+    const auto ParsedDevToolsOrder = plana::cli::ParseArgs(HeadlessBeforeDevTools);
+    REQUIRE(ParsedDevToolsOrder.Ok);
+    REQUIRE(ParsedDevToolsOrder.Options.LaunchDevTools);
+    REQUIRE(ParsedDevToolsOrder.Options.Mode == plana::runtime::RuntimeMode::Headless);
+    REQUIRE(!ParsedDevToolsOrder.Options.Maximized);
+    REQUIRE(ParsedDevToolsOrder.Options.DemoScene == plana::render::DemoSceneKind::RotatingCube);
+    REQUIRE(ParsedDevToolsOrder.Options.SceneFilePath.empty());
 
-    // --inspector defaults to maximized Window mode unless explicit window dimensions are passed
-    const std::array<std::string_view, 1> InspectorDefaultArgs = {"--inspector"};
-    const auto ParsedInspectorDefault = plana::cli::ParseArgs(InspectorDefaultArgs);
-    REQUIRE(ParsedInspectorDefault.Ok);
-    REQUIRE(ParsedInspectorDefault.Options.LaunchInspector);
-    REQUIRE(ParsedInspectorDefault.Options.Mode == plana::runtime::RuntimeMode::Window);
-    REQUIRE(ParsedInspectorDefault.Options.Maximized);
+    // --devtools defaults to maximized Window mode unless explicit window dimensions are passed
+    const std::array<std::string_view, 1> DevToolsDefaultArgs = {"--devtools"};
+    const auto ParsedDevToolsDefault = plana::cli::ParseArgs(DevToolsDefaultArgs);
+    REQUIRE(ParsedDevToolsDefault.Ok);
+    REQUIRE(ParsedDevToolsDefault.Options.LaunchDevTools);
+    REQUIRE(ParsedDevToolsDefault.Options.Mode == plana::runtime::RuntimeMode::Window);
+    REQUIRE(ParsedDevToolsDefault.Options.Maximized);
+    // --devtools without --scene opens an empty world (scenes are picked from "Scene > Load Scene")
+    REQUIRE(ParsedDevToolsDefault.Options.DemoScene == plana::render::DemoSceneKind::WorldScene);
+    REQUIRE(ParsedDevToolsDefault.Options.StartEmptyWorldScene);
+    REQUIRE(ParsedDevToolsDefault.Options.SceneFilePath.empty());
 
-    const std::array<std::string_view, 5> InspectorSizedArgs = {
-        "--inspector",
+    const std::array<std::string_view, 3> DevToolsSceneArgs = {"--devtools", "--scene", "sandbox"};
+    const auto ParsedDevToolsScene = plana::cli::ParseArgs(DevToolsSceneArgs);
+    REQUIRE(ParsedDevToolsScene.Ok);
+    REQUIRE(!ParsedDevToolsScene.Options.StartEmptyWorldScene);
+    REQUIRE(ParsedDevToolsScene.Options.SceneFilePath == "scenes/default_sandbox.scene.json");
+
+    const std::array<std::string_view, 5> DevToolsSizedArgs = {
+        "--devtools",
         "--width",
         "1280",
         "--height",
         "720",
     };
-    const auto ParsedInspectorSized = plana::cli::ParseArgs(InspectorSizedArgs);
-    REQUIRE(ParsedInspectorSized.Ok);
-    REQUIRE(ParsedInspectorSized.Options.LaunchInspector);
-    REQUIRE(!ParsedInspectorSized.Options.Maximized);
+    const auto ParsedDevToolsSized = plana::cli::ParseArgs(DevToolsSizedArgs);
+    REQUIRE(ParsedDevToolsSized.Ok);
+    REQUIRE(ParsedDevToolsSized.Options.LaunchDevTools);
+    REQUIRE(!ParsedDevToolsSized.Options.Maximized);
 
     const std::array<std::string_view, 2> WindowMaximizedArgs = {"--window", "--maximized"};
     const auto ParsedWindowMax = plana::cli::ParseArgs(WindowMaximizedArgs);
@@ -215,6 +324,122 @@ TEST_CASE("CLI argument parser and headless execution entry point", "[cli]") {
         WindowedRuntime.Shutdown();
     }
 #endif
+
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+namespace {
+
+// Runs a headless runtime for six frames whose first frame stalls in PrePhysics, mimicking startup
+// costs (shader compilation, first uploads) that benchmarks must not fold into steady-state timings.
+plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, nlohmann::json& OutSnapshot) {
+    using plana::runtime::FrameStage;
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.WorkerThreads = 1;
+    Config.MaxFrames = 6;
+    Config.TimingWarmupFrames = WarmupFrames;
+    Config.DeterministicClock = true;
+    REQUIRE(EngineRuntime.Initialize(Config));
+
+    EngineRuntime.RegisterStageCallback(
+        FrameStage::PrePhysics,
+        [](const plana::runtime::FrameContext& Context, plana::core::JobSystem&, plana::core::LinearAllocator&) {
+            if (Context.FrameIndex == 0) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(40));
+            }
+        }
+    );
+
+    const plana::runtime::RuntimeStats Stats = EngineRuntime.Run();
+    OutSnapshot = EngineRuntime.Inspect();
+    EngineRuntime.Shutdown();
+    return Stats;
+}
+
+}  // namespace
+
+TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage aggregates", "[runtime][perf]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    constexpr double StallMs = 40.0;
+    constexpr auto PrePhysicsIdx = static_cast<plana::usize>(plana::runtime::FrameStage::PrePhysics);
+
+    SECTION("Without warm-up the stalled first frame dominates the aggregates") {
+        nlohmann::json Snapshot;
+        const plana::runtime::RuntimeStats Stats = RunWithStalledFirstFrame(0, Snapshot);
+        REQUIRE(Stats.FramesExecuted == 6);
+        REQUIRE(Stats.TimedFrames == 6);
+        REQUIRE(Stats.MaxFrameTimeMs >= StallMs);
+        REQUIRE(Stats.StageTimings[PrePhysicsIdx].MaxMs >= StallMs);
+        REQUIRE(Snapshot["stats"]["timing_warmup_frames"] == 0);
+        REQUIRE(Snapshot["stats"]["timed_frames"] == 6);
+    }
+
+    SECTION("One warm-up frame removes the stall while every frame still executes") {
+        nlohmann::json Snapshot;
+        const plana::runtime::RuntimeStats Stats = RunWithStalledFirstFrame(1, Snapshot);
+        REQUIRE(Stats.FramesExecuted == 6);
+        REQUIRE(Stats.SimTicksExecuted == 6);
+        REQUIRE(Stats.TimedFrames == 5);
+        REQUIRE(Stats.MaxFrameTimeMs < StallMs);
+        REQUIRE(Stats.AvgFrameTimeMs == Catch::Approx(Stats.TotalWallTimeMs / 5.0));
+
+        const plana::runtime::StageTimingStats& PrePhysics = Stats.StageTimings[PrePhysicsIdx];
+        REQUIRE(PrePhysics.MaxMs < StallMs);
+        REQUIRE(PrePhysics.AvgMs == Catch::Approx(PrePhysics.TotalMs / 5.0));
+
+        REQUIRE(Snapshot["stats"]["frames_executed"] == 6);
+        REQUIRE(Snapshot["stats"]["timing_warmup_frames"] == 1);
+        REQUIRE(Snapshot["stats"]["timed_frames"] == 5);
+        REQUIRE(Snapshot["stats"]["max_frame_time_ms"].get<double>() < StallMs);
+    }
+
+    SECTION("Warm-up covering the whole run leaves the aggregates empty but keeps the last frame") {
+        nlohmann::json Snapshot;
+        const plana::runtime::RuntimeStats Stats = RunWithStalledFirstFrame(10, Snapshot);
+        REQUIRE(Stats.FramesExecuted == 6);
+        REQUIRE(Stats.TimedFrames == 0);
+        REQUIRE(Stats.TotalWallTimeMs == 0.0);
+        REQUIRE(Stats.AvgFrameTimeMs == 0.0);
+        REQUIRE(Stats.MaxFrameTimeMs == 0.0);
+        REQUIRE(Stats.LastFrameTimeMs > 0.0);
+        REQUIRE(Stats.StageTimings[PrePhysicsIdx].TotalMs == 0.0);
+    }
+
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("CLI --warmup-frames extends bounded runs and rejects invalid values", "[cli][perf]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    const std::array<std::string_view, 5> Args = {"--headless", "--frames", "4", "--warmup-frames", "2"};
+    const auto Parsed = plana::cli::ParseArgs(Args);
+    REQUIRE(Parsed.Ok);
+    REQUIRE(Parsed.Options.Frames == 4);
+    REQUIRE(Parsed.Options.WarmupFrames == 2);
+    REQUIRE(plana::cli::RunCli(Args) == 0);
+
+    const std::array<std::string_view, 3> DefaultArgs = {"--headless", "--frames", "4"};
+    REQUIRE(plana::cli::ParseArgs(DefaultArgs).Options.WarmupFrames == 0);
+
+    const std::array<std::string_view, 2> BadValue = {"--warmup-frames", "abc"};
+    REQUIRE(!plana::cli::ParseArgs(BadValue).Ok);
+
+    const std::array<std::string_view, 1> MissingValue = {"--warmup-frames"};
+    REQUIRE(!plana::cli::ParseArgs(MissingValue).Ok);
+
+    const std::array<std::string_view, 5> Overflow = {
+        "--headless",
+        "--frames",
+        "18446744073709551615",
+        "--warmup-frames",
+        "1",
+    };
+    REQUIRE(!plana::cli::ParseArgs(Overflow).Ok);
 
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }

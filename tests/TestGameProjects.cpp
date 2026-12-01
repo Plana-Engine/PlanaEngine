@@ -1,0 +1,381 @@
+﻿#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "plana/cli/CliApp.h"
+#include "plana/core/Log.h"
+#if !defined(PLANA_HEADLESS_ONLY)
+#include "plana/devtools/DevToolsApp.h"
+#include "plana/devtools/SceneHandoff.h"
+#endif
+#include "plana/platform/Process.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/samples/vehicle_sandbox/VehicleSandboxModule.h"
+#include "plana/world/SceneSerializer.h"
+#include "plana/world/World.h"
+
+namespace {
+
+[[nodiscard]] std::filesystem::path GetContentDir() {
+    return {PLANA_TEST_CONTENT_DIR};
+}
+
+[[nodiscard]] std::filesystem::path GetSourceRoot() {
+    return GetContentDir().parent_path();
+}
+
+[[nodiscard]] nlohmann::json ReadJsonFile(const std::filesystem::path& Path) {
+    std::ifstream Stream(Path);
+    REQUIRE(Stream.is_open());
+    return nlohmann::json::parse(Stream, nullptr, true, true);
+}
+
+[[nodiscard]] std::vector<std::filesystem::path> FindProjectDescriptors() {
+    std::vector<std::filesystem::path> Out;
+    for (const char* Root : {"samples", "games"}) {
+        const std::filesystem::path RootDir = GetSourceRoot() / Root;
+        if (!std::filesystem::is_directory(RootDir)) {
+            continue;
+        }
+        for (const auto& Entry : std::filesystem::directory_iterator(RootDir)) {
+            const std::filesystem::path Descriptor = Entry.path() / "plana_project.json";
+            if (Entry.is_directory() && std::filesystem::exists(Descriptor)) {
+                Out.push_back(Descriptor);
+            }
+        }
+    }
+    return Out;
+}
+
+[[nodiscard]] plana::runtime::RuntimeConfig MakeHeadlessSceneConfig(std::string_view InstanceName) {
+    plana::runtime::RuntimeConfig Cfg{};
+    Cfg.InstanceName = std::string(InstanceName);
+    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
+    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.InitialScenePath = "scenes/m4_vehicle_sandbox.scene.json";
+    Cfg.DeterministicClock = true;
+    Cfg.WorkerThreads = 2;
+    return Cfg;
+}
+
+}  // namespace
+
+TEST_CASE("Scene required_game_module header round-trips and is validated", "[world][scene][game_project]") {
+    using namespace plana;
+
+    world::World Source;
+    Source.SetSceneName("needs_module");
+    Source.SetRequiredGameModule("VehicleSandbox");
+    (void)Source.CreateEntity("Probe");
+
+    const nlohmann::json Saved = world::SceneSerializer::SaveToJson(Source);
+    REQUIRE(Saved.contains("required_game_module"));
+    CHECK(Saved["required_game_module"] == "VehicleSandbox");
+
+    world::World Loaded;
+    std::string Error;
+    REQUIRE(world::SceneSerializer::LoadFromJson(Loaded, Saved, Error));
+    CHECK(Loaded.GetRequiredGameModule() == "VehicleSandbox");
+
+    // Engine-only scenes keep the header absent so existing scene files do not churn on save.
+    world::World EngineOnly;
+    EngineOnly.SetSceneName("engine_only");
+    CHECK_FALSE(world::SceneSerializer::SaveToJson(EngineOnly).contains("required_game_module"));
+
+    nlohmann::json Bad = Saved;
+    Bad["required_game_module"] = 42;
+    world::World Rejected;
+    CHECK_FALSE(world::SceneSerializer::LoadFromJson(Rejected, Bad, Error));
+    CHECK(Error.find("required_game_module") != std::string::npos);
+}
+
+TEST_CASE(
+    "Game executable argument policy: bare launch opens a window and adds the default scene",
+    "[cli][game_project]"
+) {
+    using plana::cli::BuildGameCliArgs;
+    constexpr std::string_view DefaultScene = "scenes/m4_vehicle_sandbox.scene.json";
+
+    SECTION("bare launch") {
+        const std::vector<std::string> Out = BuildGameCliArgs({}, DefaultScene, true);
+        CHECK(Out == std::vector<std::string>{"--window", "--scene", std::string(DefaultScene)});
+        const std::vector<std::string> HeadlessOnly = BuildGameCliArgs({}, DefaultScene, false);
+        CHECK(HeadlessOnly == std::vector<std::string>{"--scene", std::string(DefaultScene)});
+    }
+    SECTION("explicit mode keeps the caller's flags and still adds the default scene") {
+        const std::vector<std::string_view> Args{"--headless", "--frames", "4"};
+        const std::vector<std::string> Out = BuildGameCliArgs(Args, DefaultScene, true);
+        CHECK(Out == std::vector<std::string>{"--headless", "--frames", "4", "--scene", std::string(DefaultScene)});
+    }
+    SECTION("explicit scene or help is never overridden") {
+        const std::vector<std::string_view> SceneArgs{"--devtools", "--scene", "scenes/other.scene.json"};
+        CHECK(
+            BuildGameCliArgs(SceneArgs, DefaultScene, true) ==
+            std::vector<std::string>{"--devtools", "--scene", "scenes/other.scene.json"}
+        );
+        const std::vector<std::string_view> HelpArgs{"--help"};
+        CHECK(BuildGameCliArgs(HelpArgs, DefaultScene, true) == std::vector<std::string>{"--help"});
+    }
+    SECTION("generated executables parse the composed arguments") {
+        const std::vector<std::string> Out = BuildGameCliArgs({}, DefaultScene, true);
+        const std::vector<std::string_view> Views(Out.begin(), Out.end());
+        const plana::cli::ParseResult Parsed = plana::cli::ParseArgs(Views);
+        REQUIRE(Parsed.Ok);
+        CHECK(Parsed.Options.Mode == plana::runtime::RuntimeMode::Window);
+        CHECK(Parsed.Options.SceneFilePath == DefaultScene);
+    }
+}
+
+TEST_CASE("Runtime reports scenes opened without their required game module", "[runtime][game_project]") {
+    using namespace plana;
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    SECTION("engine-only runner flags the vehicle sandbox scene") {
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(MakeHeadlessSceneConfig("plana-game-module-mismatch")));
+        CHECK(Engine.IsSceneGameModuleMismatched());
+        const nlohmann::json Inspect = Engine.Inspect();
+        CHECK(Inspect["game_module"]["active"] == "");
+        CHECK(Inspect["game_module"]["scene_required"] == "VehicleSandbox");
+        CHECK(Inspect["game_module"]["scene_mismatch"] == true);
+
+        // Clearing to an empty scene drops the requirement.
+        Engine.ClearWorldScene("empty");
+        CHECK_FALSE(Engine.IsSceneGameModuleMismatched());
+        CHECK(Engine.GetWorld().GetRequiredGameModule().empty());
+        Engine.Shutdown();
+    }
+    SECTION("the providing game module satisfies the requirement") {
+        samples::vehicle_sandbox::VehicleSandboxModule Module;
+        runtime::RuntimeConfig Cfg = MakeHeadlessSceneConfig("plana-game-module-match");
+        Cfg.GameModule = &Module;
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(Cfg));
+        CHECK_FALSE(Engine.IsSceneGameModuleMismatched());
+        CHECK(Engine.Inspect()["game_module"]["active"] == "VehicleSandbox");
+        Engine.Shutdown();
+    }
+
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Game project descriptors are complete and consistent with their content", "[guardrails][game_project]") {
+    const std::vector<std::filesystem::path> Descriptors = FindProjectDescriptors();
+    REQUIRE_FALSE(Descriptors.empty());
+
+    for (const std::filesystem::path& DescriptorPath : Descriptors) {
+        INFO("descriptor: " << DescriptorPath.string());
+        const nlohmann::json Desc = ReadJsonFile(DescriptorPath);
+        REQUIRE(Desc.is_object());
+        CHECK(Desc.value("schema_version", 0) == 1);
+        for (const char* Key :
+             {"name",
+              "display_name",
+              "kind",
+              "executable",
+              "game_module",
+              "module_target",
+              "module_header",
+              "module_class",
+              "default_scene"}) {
+            INFO("key: " << Key);
+            REQUIRE(Desc.contains(Key));
+            REQUIRE(Desc[Key].is_string());
+            CHECK_FALSE(Desc[Key].get<std::string>().empty());
+        }
+        CHECK(Desc["name"] == DescriptorPath.parent_path().filename().string());
+        const std::string Kind = Desc["kind"].get<std::string>();
+        CHECK((Kind == "sample" || Kind == "game"));
+
+        // The default scene exists and, when it declares a required game module, names this project's.
+        const std::filesystem::path ScenePath = GetContentDir() / Desc["default_scene"].get<std::string>();
+        REQUIRE(std::filesystem::exists(ScenePath));
+        const nlohmann::json Scene = ReadJsonFile(ScenePath);
+        // A project's own scenes must name its game module, otherwise DevTools in another executable would open
+        // them in place (game rules inactive) instead of handing off to this project's executable.
+        REQUIRE(Scene.contains("required_game_module"));
+        CHECK(Scene["required_game_module"] == Desc["game_module"]);
+    }
+
+    // The vehicle sandbox descriptor names the module its generated main() instantiates.
+    const nlohmann::json Vehicle = ReadJsonFile(GetSourceRoot() / "samples/vehicle_sandbox/plana_project.json");
+    const plana::samples::vehicle_sandbox::VehicleSandboxModule Module;
+    CHECK(Vehicle["game_module"] == std::string(Module.GetName()));
+    CHECK(Vehicle["module_class"] == "plana::samples::vehicle_sandbox::VehicleSandboxModule");
+}
+
+TEST_CASE("Detached process command lines round-trip Windows argument quoting", "[platform][process][game_project]") {
+    using plana::platform::QuoteWindowsCommandLineArgument;
+    CHECK(QuoteWindowsCommandLineArgument("--devtools") == "--devtools");
+    CHECK(QuoteWindowsCommandLineArgument("") == "\"\"");
+    // Raw strings keep the expected Windows command lines readable: R"(...)" text is taken literally.
+    CHECK(QuoteWindowsCommandLineArgument(R"(C:\My Games\plana.exe)") == R"("C:\My Games\plana.exe")");
+    CHECK(QuoteWindowsCommandLineArgument(R"(dir with space\)") == R"("dir with space\\")");
+    CHECK(QuoteWindowsCommandLineArgument(R"(say "hi")") == R"("say \"hi\"")");
+    CHECK(QuoteWindowsCommandLineArgument(R"(a\\"b)") == R"("a\\\\\"b")");
+
+    const plana::platform::ProcessLaunchRequest Request{
+        .ExecutablePath = R"(bin\plana_vehicle_sandbox.exe)",
+        .Arguments = {"--scene", "scenes/m4_vehicle_sandbox.scene.json", "--content-root", R"(C:\Plana Content)"},
+    };
+    CHECK(
+        plana::platform::BuildWindowsCommandLine(Request) ==
+        R"(bin\plana_vehicle_sandbox.exe --scene scenes/m4_vehicle_sandbox.scene.json --content-root "C:\Plana Content")"
+    );
+}
+
+TEST_CASE("Configure-time staged content mirrors the source content tree", "[guardrails][content]") {
+    // <bin>/content is mounted under the source content/ by the VFS overlay, so a staged file whose source was
+    // moved or deleted would surface as a duplicate (e.g. a scene listed twice in DevTools "Load Scene").
+    const std::filesystem::path Staged(PLANA_TEST_STAGED_CONTENT_DIR);
+    if (!std::filesystem::is_directory(Staged)) {
+        SKIP("No staged content directory in this build");
+    }
+    std::vector<std::string> Orphans;
+    for (const auto& Entry : std::filesystem::recursive_directory_iterator(Staged)) {
+        if (!Entry.is_regular_file()) {
+            continue;
+        }
+        const std::filesystem::path Rel = std::filesystem::relative(Entry.path(), Staged);
+        if (Rel.begin() != Rel.end() && *Rel.begin() == "cooked") {
+            continue;  // The cooker writes <bin>/content/cooked directly.
+        }
+        if (!std::filesystem::exists(GetContentDir() / Rel)) {
+            Orphans.push_back(Rel.generic_string());
+        }
+    }
+    INFO("staged files without a source counterpart (re-run CMake configure to prune): " << Orphans.size());
+    for (const std::string& Orphan : Orphans) {
+        UNSCOPED_INFO(Orphan);
+    }
+    CHECK(Orphans.empty());
+}
+
+#if defined(_WIN32)
+TEST_CASE("LaunchDetachedProcess starts a real process and reports missing executables", "[platform][process]") {
+    std::string Err;
+    const std::filesystem::path Cmd = R"(C:\Windows\System32\cmd.exe)";
+    if (!std::filesystem::exists(Cmd)) {
+        SKIP("cmd.exe not found");
+    }
+    const plana::platform::ProcessLaunchRequest Shell{
+        .ExecutablePath = Cmd.string(),
+        .Arguments = {"/c", "exit", "0"},
+    };
+    CHECK(plana::platform::LaunchDetachedProcess(Shell, Err));
+
+    const plana::platform::ProcessLaunchRequest Missing{.ExecutablePath = "C:/definitely/missing/plana_game.exe"};
+    CHECK_FALSE(plana::platform::LaunchDetachedProcess(Missing, Err));
+    CHECK(Err.find("CreateProcessW failed") != std::string::npos);
+}
+#endif
+
+#if !defined(PLANA_HEADLESS_ONLY)
+TEST_CASE("DevTools scene handoff resolves the providing game executable", "[devtools][game_project]") {
+    using namespace plana;
+
+    SECTION("registry lookup and successor arguments") {
+        const nlohmann::json Registry = {
+            {"schema_version", 1},
+            {"projects",
+             {
+                 {{"name", "vehicle_sandbox"},
+                  {"game_module", "VehicleSandbox"},
+                  {"executable", "plana_vehicle_sandbox.exe"}},
+             }},
+        };
+        CHECK(devtools::FindProjectExecutableForGameModule(Registry, "VehicleSandbox") == "plana_vehicle_sandbox.exe");
+        CHECK(devtools::FindProjectExecutableForGameModule(Registry, "Unknown").empty());
+        CHECK(devtools::FindProjectExecutableForGameModule(Registry, "").empty());
+        CHECK(devtools::FindProjectExecutableForGameModule(nlohmann::json::array(), "VehicleSandbox").empty());
+
+        runtime::RuntimeConfig Cfg{};
+        Cfg.ContentRootDir = "content";
+        Cfg.EnableAgentIpc = true;
+        Cfg.AgentIpcPort = 19777;
+        Cfg.InstanceName = "plana-0";
+        Cfg.Window.Maximized = true;
+        const std::vector<std::string> Args =
+            devtools::BuildSceneHandoffArguments(Cfg, "scenes/m4_vehicle_sandbox.scene.json");
+        CHECK(
+            Args ==
+            std::vector<std::string>{
+                "--devtools",
+                "--scene",
+                "scenes/m4_vehicle_sandbox.scene.json",
+                "--content-root",
+                "content",
+                "--agent-port",
+                "19777",
+                "--instance",
+                "plana-0",
+                "--maximized"
+            }
+        );
+        // The successor is a game executable: its argument policy must accept exactly these flags.
+        const std::vector<std::string_view> Views(Args.begin(), Args.end());
+        const cli::ParseResult Parsed = cli::ParseArgs(Views);
+        REQUIRE(Parsed.Ok);
+        CHECK(Parsed.Options.LaunchDevTools);
+        CHECK(Parsed.Options.SceneFilePath == "scenes/m4_vehicle_sandbox.scene.json");
+        CHECK(Parsed.Options.AgentPort == 19777);
+    }
+
+    SECTION("engine-only DevTools hands a vehicle scene off and asks the runtime to quit") {
+        const bool PrevConsole = core::Logger::IsConsoleEnabled();
+        core::Logger::SetConsoleEnabled(false);
+        runtime::RuntimeConfig Cfg = MakeHeadlessSceneConfig("plana-devtools-handoff");
+        Cfg.Graphics = runtime::GraphicsMode::Enabled;
+        Cfg.InitialScenePath = "scenes/m3_pbr_showcase.scene.json";
+        runtime::Runtime Engine;
+        if (!Engine.Initialize(Cfg)) {
+            core::Logger::SetConsoleEnabled(PrevConsole);
+            SKIP("No Vulkan 1.3 GPU/ICD available; skipping DevTools handoff test");
+        }
+
+        // Registry written next to the test so the lookup does not depend on which game targets were built.
+        const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_handoff_test";
+        std::filesystem::create_directories(TempDir);
+        const std::filesystem::path FakeExe = TempDir / "plana_vehicle_sandbox.exe";
+        std::ofstream(FakeExe) << "stub";
+        std::ofstream(TempDir / "projects.json") << R"({"schema_version":1,"projects":[)"
+                                                 << R"({"name":"vehicle_sandbox","game_module":"VehicleSandbox",)"
+                                                 << R"("executable":"plana_vehicle_sandbox.exe"}]})";
+
+        devtools::DevToolsConfig ToolsCfg{};
+        ToolsCfg.ProjectRegistryPath = (TempDir / "projects.json").string();
+        devtools::DevToolsSession Session;
+        REQUIRE(Session.Initialize(Engine, ToolsCfg));
+
+        std::string Err;
+        // Engine-only scenes run here: no handoff.
+        CHECK_FALSE(Session.RequestSceneHandoff("scenes/m3_pbr_showcase.scene.json", Err));
+        CHECK_FALSE(Session.TakePendingHandoff().has_value());
+
+        REQUIRE(Session.RequestSceneHandoff("scenes/m4_vehicle_sandbox.scene.json", Err));
+        const std::optional<platform::ProcessLaunchRequest> Handoff = Session.TakePendingHandoff();
+        REQUIRE(Handoff.has_value());
+        const platform::ProcessLaunchRequest Request = Handoff.value_or(platform::ProcessLaunchRequest{});
+        CHECK(std::filesystem::path(Request.ExecutablePath).filename() == "plana_vehicle_sandbox.exe");
+        REQUIRE(Request.Arguments.size() >= 3u);
+        CHECK(Request.Arguments[0] == "--devtools");
+        CHECK(Request.Arguments[2] == "scenes/m4_vehicle_sandbox.scene.json");
+        CHECK_FALSE(Session.TakePendingHandoff().has_value());
+        // The current process stops so the successor can take over the agent port and GPU.
+        CHECK(Engine.GetPlatform().PollEvents(0, 0.0f).QuitRequested);
+
+        Session.Shutdown();
+        Engine.Shutdown();
+        std::filesystem::remove_all(TempDir);
+        core::Logger::SetConsoleEnabled(PrevConsole);
+    }
+}
+#endif

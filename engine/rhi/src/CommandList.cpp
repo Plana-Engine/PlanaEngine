@@ -61,8 +61,22 @@ void CommandList::PipelineBarriers(
             continue;
         }
         const bool IsDepth = IsDepthFormat(Slot->Desc.PixelFormat);
-        const SyncAccessInfo Src = MapResourceState(Barrier.Before, IsDepth, true);
-        const SyncAccessInfo Dst = MapResourceState(Barrier.After, IsDepth, false);
+        SyncAccessInfo Src = MapResourceState(Barrier.Before, IsDepth, true);
+        SyncAccessInfo Dst = MapResourceState(Barrier.After, IsDepth, false);
+        if (HasStencilAspect(Slot->Desc.PixelFormat)) {
+            // Combined depth/stencil images transition both aspects together.
+            const auto ToCombinedLayout = [](VkImageLayout Layout) noexcept {
+                if (Layout == VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL) {
+                    return VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+                }
+                if (Layout == VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL) {
+                    return VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+                }
+                return Layout;
+            };
+            Src.ImageLayout = ToCombinedLayout(Src.ImageLayout);
+            Dst.ImageLayout = ToCombinedLayout(Dst.ImageLayout);
+        }
 
         const u32 TotalMips = std::max<u32>(1u, Slot->Desc.MipLevels);
         const u32 BaseMip = std::min(Barrier.BaseMipLevel, TotalMips - 1u);
@@ -155,6 +169,7 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
 
     VkRenderingAttachmentInfo DepthAtt{};
     const VkRenderingAttachmentInfo* DepthPtr = nullptr;
+    const VkRenderingAttachmentInfo* StencilPtr = nullptr;
     if (Info.HasDepthAttachment) {
         TextureSlot* DepthSlot = State.FindTextureMutable(Info.DepthAttachment.Texture);
         PLANA_ASSERT(DepthSlot != nullptr, "Invalid depth attachment TextureHandle");
@@ -170,13 +185,18 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
 
             DepthAtt.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
             DepthAtt.imageView = TargetView;
-            DepthAtt.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+            const bool HasStencil = HasStencilAspect(DepthSlot->Desc.PixelFormat);
+            DepthAtt.imageLayout = HasStencil ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+                                              : VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
             DepthAtt.loadOp = Info.DepthAttachment.LoadClear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
             DepthAtt.storeOp =
                 Info.DepthAttachment.Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
             DepthAtt.clearValue.depthStencil.depth = Info.DepthAttachment.ClearDepth;
-            DepthAtt.clearValue.depthStencil.stencil = 0;
+            DepthAtt.clearValue.depthStencil.stencil = Info.DepthAttachment.ClearStencil;
             DepthPtr = &DepthAtt;
+            if (HasStencil) {
+                StencilPtr = &DepthAtt;
+            }
         }
     }
 
@@ -188,6 +208,7 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
     VkInfo.colorAttachmentCount = static_cast<u32>(ColorAtts.size());
     VkInfo.pColorAttachments = ColorAtts.data();
     VkInfo.pDepthAttachment = DepthPtr;
+    VkInfo.pStencilAttachment = StencilPtr;
 
     vkCmdBeginRendering(Cmd, &VkInfo);
 }

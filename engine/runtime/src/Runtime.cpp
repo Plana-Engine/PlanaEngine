@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <format>
 #include <nlohmann/json.hpp>
 #include <thread>
 
@@ -48,6 +49,8 @@ render::ToneMapOperator ToRenderToneMapper(world::TuningToneMapper Mapper) noexc
     switch (Mapper) {
         case world::TuningToneMapper::Agx:
             return render::ToneMapOperator::Agx;
+        case world::TuningToneMapper::Gt:
+            return render::ToneMapOperator::Gt;
         case world::TuningToneMapper::Neutral:
             return render::ToneMapOperator::Neutral;
         case world::TuningToneMapper::Aces:
@@ -120,7 +123,7 @@ void Runtime::RegisterCoreTuningDomains() {
         EngineEntry.Name = "engine";
         EngineEntry.DisplayName = "Engine & PostFX";
         EngineEntry.ConfigPath = "config/engine_tuning.json";
-        EngineEntry.DefaultOpenInInspector = true;
+        EngineEntry.DefaultExpanded = true;
         EngineEntry.InspectFn = [this]() {
             return Tuning.Inspect();
         };
@@ -142,15 +145,14 @@ void Runtime::RegisterCoreTuningDomains() {
             return Tuning.GetRevision();
         };
         EngineEntry.ProfileTypeDescriptor = &world::EngineTuningParams::DescribeType();
-        EngineEntry.EditProfileFn =
-            [this](std::string_view /*ProfileName*/, const std::function<bool(void*)>& InspectorCb) {
-                world::EngineTuningParams& Params = Tuning.GetEngineParamsMutable();
-                if (InspectorCb(&Params)) {
-                    Tuning.BumpRevision();
-                    return true;
-                }
-                return false;
-            };
+        EngineEntry.EditProfileFn = [this](std::string_view /*ProfileName*/, const std::function<bool(void*)>& EditCb) {
+            world::EngineTuningParams& Params = Tuning.GetEngineParamsMutable();
+            if (EditCb(&Params)) {
+                Tuning.BumpRevision();
+                return true;
+            }
+            return false;
+        };
         TuningRegistry.RegisterDomain(std::move(EngineEntry));
     }
 
@@ -181,6 +183,20 @@ void Runtime::RegisterCoreTuningDomains() {
         "Camera Rig Tuning",
         "config/camera_tuning.json",
         CameraRig.GetTuning()
+    );
+    world::RegisterProfiledTuningDomain<ToonLookStore, ToonLookParams>(
+        TuningRegistry,
+        "toon",
+        "Character Toon Look Tuning",
+        "config/character_toon.toon.json",
+        ToonLook
+    );
+    world::RegisterProfiledTuningDomain<PostProcessLookStore, PostProcessLookParams>(
+        TuningRegistry,
+        "postprocess",
+        "Post-Process Look Tuning",
+        "config/post_process.postprocess.json",
+        PostProcessLook
     );
 
     {
@@ -213,6 +229,42 @@ void Runtime::RegisterCoreTuningDomains() {
             return Anim.GetGraphStore().GetRevision();
         };
         TuningRegistry.RegisterDomain(std::move(AnimGraphEntry));
+    }
+
+    {
+        world::TuningDomainEntry SpringBoneEntry{};
+        SpringBoneEntry.Name = "springbone";
+        SpringBoneEntry.DisplayName = "SpringBone Tuning";
+        SpringBoneEntry.ConfigPath = "config/humanoid_springbone.springbone.json";
+        SpringBoneEntry.InspectFn = [this]() {
+            return Anim.GetSpringBoneTuning().Inspect();
+        };
+        SpringBoneEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
+            return Anim.GetSpringBoneTuning().LoadFromJson(Root, OutErr);
+        };
+        SpringBoneEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
+            return Anim.GetSpringBoneTuning().PatchFromJson(Patch, OutErr);
+        };
+        SpringBoneEntry.LoadFromFileFn =
+            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
+                if (!Anim.GetSpringBoneTuning().LoadFromFile(VfsRef, Path)) {
+                    OutErr = "failed loading springbone tuning";
+                    return false;
+                }
+                return true;
+            };
+        SpringBoneEntry.SaveToFileFn =
+            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
+                if (!Anim.GetSpringBoneTuning().SaveToFile(VfsRef, Path)) {
+                    OutErr = "failed saving springbone tuning";
+                    return false;
+                }
+                return true;
+            };
+        SpringBoneEntry.GetRevisionFn = [this]() {
+            return Anim.GetSpringBoneTuning().GetRevision();
+        };
+        TuningRegistry.RegisterDomain(std::move(SpringBoneEntry));
     }
 
     {
@@ -299,6 +351,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     InBoundaryHook = false;
     FreeCameraEnabled = true;
     SimulationInputSuppressed = false;
+    SceneGameModuleMismatch = false;
     WatchedSceneLogicalPath.clear();
     WatchedTuningLogicalPath.clear();
     WatchedManifestLogicalPath.clear();
@@ -343,9 +396,12 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     }
     Anim.ResetState();
     Anim.GetGraphStore() = anim::AnimGraphStore{};
+    Anim.GetSpringBoneTuning().ResetDefaults();
     Physics.GetRagdollTuning().ResetDefaults();
     InputActions.ResetDefaults();
     CameraRig.GetTuning().ResetDefaults();
+    ToonLook.ResetDefaults();
+    PostProcessLook.ResetDefaults();
     RegisterCoreTuningDomains();
 
     auto LoadRegisteredDomainsFrom = [&](usize StartIdx) {
@@ -641,7 +697,26 @@ bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& Out
         gameplay::GameModuleContext GameCtx = MakeGameContext();
         Config.GameModule->OnSceneLoaded(GameCtx);
     }
+    CheckSceneGameModuleRequirement();
     return true;
+}
+
+void Runtime::CheckSceneGameModuleRequirement() {
+    const std::string& Required = ActiveWorld.GetRequiredGameModule();
+    const std::string_view Active = (Config.GameModule != nullptr) ? Config.GameModule->GetName() : std::string_view{};
+    const bool Mismatch = !Required.empty() && Required != Active;
+    if (Mismatch && !SceneGameModuleMismatch) {
+        PLANA_LOG_WARN(
+            "Runtime",
+            "Scene '{}' requires game module '{}' but {}; its game-rule interactions are inactive. "
+            "Launch the game executable that provides '{}' (see its plana_project.json).",
+            ActiveWorld.GetSceneName(),
+            Required,
+            Active.empty() ? std::string("no game module is attached") : std::format("'{}' is attached", Active),
+            Required
+        );
+    }
+    SceneGameModuleMismatch = Mismatch;
 }
 
 bool Runtime::SaveScene(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
@@ -683,6 +758,8 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Anim.ResetState();
     InputActions.SetActiveContext("Default");
     ActiveWorld.SetSceneName(NewSceneName);
+    ActiveWorld.SetRequiredGameModule({});
+    SceneGameModuleMismatch = false;
     SetSceneMode(render::DemoSceneKind::WorldScene);
 }
 
@@ -751,6 +828,7 @@ u32 Runtime::PollHotReload() {
                 ++Reloaded;
                 ++Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO("HotReload", "Live-reloaded scene '{}' (rev={})", Event.LogicalPath, Event.Revision);
+                CheckSceneGameModuleRequirement();
             } else {
                 PLANA_LOG_WARN("HotReload", "Scene reload validation failed for '{}': {}", Event.LogicalPath, Error);
             }
@@ -826,6 +904,20 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
                 Scene.Camera.FovYRadians = glm::radians(std::clamp(Cam.FovYDegrees, 5.0f, 150.0f));
                 Scene.Camera.NearPlane = std::max(0.01f, Cam.NearPlane);
                 Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Cam.FarPlane);
+
+                // Lens / focus: smoothed tracking distance when evaluated, else the raw target or
+                // manual distance (first frame, direct captures).
+                f32 FocusDistance = Cam.FocusDistanceM;
+                if (Cam.FocusMode == world::CameraFocusMode::TrackTarget) {
+                    if (Cam.CurrentFocusDistanceM > 0.0f) {
+                        FocusDistance = Cam.CurrentFocusDistanceM;
+                    } else {
+                        (void)ComputeCameraFocusTargetDistance(Trans, Cam, FocusDistance);
+                    }
+                }
+                Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FocusDistance);
+                Scene.PostProcess.DepthOfField.ApertureFStop = std::clamp(Cam.ApertureFStop, 0.5f, 64.0f);
+                Scene.PostProcess.DepthOfField.SensorHeightMm = std::clamp(Cam.SensorHeightMm, 4.0f, 100.0f);
                 FoundAnyCamera = true;
                 if (Cam.Primary) {
                     FoundPrimaryCamera = true;
@@ -846,9 +938,13 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
     });
 
     bool FoundEnvironment = false;
+    std::string ToonProfileName;
+    std::string PostProcessProfileName;
     ActiveWorld.EachDeterministic<world::EnvironmentComponent>([&](world::EntityId /*Entity*/,
                                                                    const world::EnvironmentComponent& Env) {
         if (!FoundEnvironment) {
+            ToonProfileName = Env.ToonProfile;
+            PostProcessProfileName = Env.PostProcessProfile;
             Scene.Environment.SkyZenithColor = Env.SkyZenithColor;
             Scene.Environment.SkyHorizonColor = Env.SkyHorizonColor;
             Scene.Environment.GroundColor = Env.GroundColor;
@@ -861,6 +957,14 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
             FoundEnvironment = true;
         }
     });
+
+    // M6 look profiles: Toon character shading + cinematic post-processing ("toon" / "postprocess"
+    // tuning domains, zero-restart Hot Reload).
+    const ToonLookParams& ToonParams = ToonLook.GetProfile(ToonProfileName);
+    Scene.Toon = ToonParams.ToRenderSettings(ToonLook.GetRevision());
+    const PostProcessLookParams& PostParams = PostProcessLook.GetProfile(PostProcessProfileName);
+    PostParams.ApplyTo(Scene.PostProcess);
+    LookLutCache.Resolve(Vfs, PostParams, PostProcessLook.GetRevision(), Scene.PostProcess.ColorGrading);
 
     std::unordered_map<u64, CachedObjectTransform> NextObjectTransforms;
     NextObjectTransforms.reserve(PrevObjectTransforms.size() + 16u);
@@ -1025,6 +1129,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
             if (!SkelMesh.Visible) {
                 return;
             }
+            PLANA_PROFILE_SCOPE("Runtime::BuildSkeletalRenderObjects");
             const auto* Modular = ActiveWorld.TryGet<anim::ModularCharacterComponent>(Entity);
             const bool HasModularSlots =
                 (Modular != nullptr && Modular->Enabled &&
@@ -1096,6 +1201,50 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
                     Rag->IsPhysicsActive() ? Rag->CurrentBoundsRadiusM : std::max(1.85f, Rag->CurrentBoundsRadiusM);
             }
 
+            // Head frame for ToonFace SDF shadows / spherical normals / eye see-through: humanoid head
+            // bone model matrix (+Z = face forward, +X = face right) lifted to the face center.
+            bool HasFaceFrame = false;
+            core::WorldPos64 FaceCenterWorld{};
+            core::Vec3 FaceForward{0.0f, 0.0f, 1.0f};
+            core::Vec3 FaceRight{1.0f, 0.0f, 0.0f};
+            f32 FaceRadius = ToonParams.FaceRadiusM;
+            if (const asset::HumanoidAvatarData* Avatar = Anim.FindEntityAvatar(PoseOwner); Avatar != nullptr) {
+                const auto ModelMats = Anim.FindModelSpaceMatrices(PoseOwner);
+                const i32 HeadJoint = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].JointIndex;
+                if (HeadJoint >= 0 && std::cmp_less(HeadJoint, ModelMats.size())) {
+                    const core::Mat4 EntityMat =
+                        glm::mat4_cast(EffectiveTrans->Rotation) * glm::scale(core::Mat4{1.0f}, EffectiveTrans->Scale);
+                    const core::Mat4 HeadMat = EntityMat * ModelMats[static_cast<usize>(HeadJoint)];
+                    // Head joint axes are rig specific (VRM 0.x joints keep their -Z facing local frame),
+                    // so rotate the character-space bind axes (+Z forward, +X right, +Y up) by the
+                    // head's rotation delta from its bind pose instead of reading joint axes directly.
+                    const core::Mat3 BindRot = glm::mat3_cast(
+                        Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].BindModelRotation
+                    );
+                    core::Mat3 CurrentRot{HeadMat};
+                    for (int Col = 0; Col < 3; ++Col) {
+                        const f32 ColLen = glm::length(CurrentRot[Col]);
+                        CurrentRot[Col] = (ColLen > 1e-6f) ? (CurrentRot[Col] / ColLen) : core::Mat3{1.0f}[Col];
+                    }
+                    const core::Mat3 BindToCurrent = CurrentRot * glm::transpose(BindRot);
+                    const core::Vec3 HeadUp = BindToCurrent * core::Vec3{0.0f, 1.0f, 0.0f};
+                    const f32 UpLen = glm::length(HeadUp);
+                    const f32 ScaleY = std::max(std::abs(EffectiveTrans->Scale.y), 1e-4f);
+                    if (UpLen > 1e-6f) {
+                        const core::Vec3 CenterOffset =
+                            core::Vec3{HeadMat[3]} + (HeadUp / UpLen) * (ToonParams.FaceCenterHeightM * ScaleY);
+                        FaceCenterWorld = EffectiveTrans->Position;
+                        FaceCenterWorld.X += static_cast<f64>(CenterOffset.x);
+                        FaceCenterWorld.Y += static_cast<f64>(CenterOffset.y);
+                        FaceCenterWorld.Z += static_cast<f64>(CenterOffset.z);
+                        FaceForward = BindToCurrent * core::Vec3{0.0f, 0.0f, 1.0f};
+                        FaceRight = BindToCurrent * core::Vec3{1.0f, 0.0f, 0.0f};
+                        FaceRadius = ToonParams.FaceRadiusM * ScaleY;
+                        HasFaceFrame = true;
+                    }
+                }
+            }
+
             u32 PartSubIdx = 0u;
             const auto EmitSkinnedPart = [&](std::string_view MeshPath, bool CheckModularCompat) {
                 if (MeshPath.empty()) {
@@ -1127,6 +1276,11 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
                 Obj.BoundsRadiusOverride = RagdollBoundsOverride;
                 Obj.LodBias = EngineParams.MeshLodBias;
                 Obj.ForcedLodLevel = EngineParams.ForceMeshLod;
+                Obj.HasFaceFrame = HasFaceFrame;
+                Obj.FaceCenterWorld = FaceCenterWorld;
+                Obj.FaceForward = FaceForward;
+                Obj.FaceRight = FaceRight;
+                Obj.FaceRadius = FaceRadius;
 
                 if (SharedPalette.HasPalette) {
                     Obj.HasSkinning = true;
@@ -1612,6 +1766,12 @@ bool Runtime::StepFrame() {
         Anim.Step(ActiveWorld, Assets, Jobs, 0.0f, UseDeterministicDt);
     }
 
+    // Camera focus pull runs once per rendered frame (also while the simulation is paused) so
+    // RenderSync below stays a read-only extraction of world state.
+    if (Config.DemoScene == render::DemoSceneKind::WorldScene) {
+        UpdateCameraFocus(static_cast<f32>(FrameDt));
+    }
+
     // 3. Render extraction & submission pipeline
     Context.SimTick = Stats.SimTicksExecuted;
     Context.InterpolationAlpha = StepRes.Alpha;
@@ -1650,15 +1810,19 @@ bool Runtime::StepFrame() {
 
     const f64 FrameWallMs = StepWallTimer.ElapsedMillis();
     ++Stats.FramesExecuted;
+    const bool IsTimedFrame = Stats.FramesExecuted > Config.TimingWarmupFrames;
     Stats.LastFrameTimeMs = FrameWallMs;
-    Stats.TotalWallTimeMs += FrameWallMs;
-    Stats.MaxFrameTimeMs = std::max(Stats.MaxFrameTimeMs, FrameWallMs);
-    Stats.AvgFrameTimeMs = Stats.TotalWallTimeMs / static_cast<f64>(Stats.FramesExecuted);
+    if (IsTimedFrame) {
+        ++Stats.TimedFrames;
+        Stats.TotalWallTimeMs += FrameWallMs;
+        Stats.MaxFrameTimeMs = std::max(Stats.MaxFrameTimeMs, FrameWallMs);
+        Stats.AvgFrameTimeMs = Stats.TotalWallTimeMs / static_cast<f64>(Stats.TimedFrames);
+    }
     Stats.LastFrameArenaBytes = FrameAllocator->GetUsedBytes();
     Stats.PeakFrameArenaBytes = std::max(Stats.PeakFrameArenaBytes, FrameAllocator->GetPeakBytes());
 
     for (usize Idx = 0; Idx < CurrentStageMs.size(); ++Idx) {
-        RecordStageDuration(static_cast<FrameStage>(Idx), CurrentStageMs[Idx]);
+        RecordStageDuration(static_cast<FrameStage>(Idx), CurrentStageMs[Idx], IsTimedFrame);
     }
 
     PLANA_PROFILE_PLOT("FrameWallMs", FrameWallMs);
@@ -1694,7 +1858,7 @@ RuntimeStats Runtime::Run() {
     return Stats;
 }
 
-nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks) {
+nlohmann::json Runtime::BuildCpuStageTimingsJson() const {
     nlohmann::json CpuStagesJson = nlohmann::json::object();
     for (usize Idx = 0; Idx < Stats.StageTimings.size(); ++Idx) {
         const auto Stage = static_cast<FrameStage>(Idx);
@@ -1705,6 +1869,11 @@ nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks) {
             {"max_ms", Timing.MaxMs},
         };
     }
+    return CpuStagesJson;
+}
+
+nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks) {
+    nlohmann::json CpuStagesJson = BuildCpuStageTimingsJson();
 
     nlohmann::json GpuJson{
         {"graphics_active", IsGraphicsActive()},
@@ -1771,6 +1940,8 @@ nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks) {
              {"avg_ms", Stats.AvgFrameTimeMs},
              {"max_ms", Stats.MaxFrameTimeMs},
              {"total_ms", Stats.TotalWallTimeMs},
+             {"timed_frames", Stats.TimedFrames},
+             {"warmup_frames", Config.TimingWarmupFrames},
          }},
         {"cpu_stages_ms", std::move(CpuStagesJson)},
         {"gpu", std::move(GpuJson)},
@@ -1817,6 +1988,8 @@ nlohmann::json Runtime::Inspect() const {
         {"stats",
          {
              {"frames_executed", Stats.FramesExecuted},
+             {"timing_warmup_frames", Config.TimingWarmupFrames},
+             {"timed_frames", Stats.TimedFrames},
              {"sim_ticks_executed", Stats.SimTicksExecuted},
              {"last_frame_time_ms", Stats.LastFrameTimeMs},
              {"total_wall_time_ms", Stats.TotalWallTimeMs},
@@ -1824,6 +1997,7 @@ nlohmann::json Runtime::Inspect() const {
              {"max_frame_time_ms", Stats.MaxFrameTimeMs},
              {"peak_frame_arena_bytes", Stats.PeakFrameArenaBytes},
              {"hot_reload_events_applied", Stats.HotReloadEventsApplied},
+             {"cpu_stages_ms", BuildCpuStageTimingsJson()},
          }},
         {"job_system", Jobs.Inspect()},
         {"platform", PlatformLayer.Inspect()},
@@ -1834,8 +2008,17 @@ nlohmann::json Runtime::Inspect() const {
         {"physics", Physics.Inspect()},
         {"animation", Anim.Inspect()},
         {"camera_rig", CameraRig.Inspect()},
+        {"toon_look", ToonLook.Inspect()},
+        {"post_process_look", PostProcessLook.Inspect()},
+        {"color_lut", LookLutCache.Inspect()},
         {"tuning", Tuning.Inspect()},
         {"world", ActiveWorld.Inspect()},
+        {"game_module",
+         {
+             {"active", Config.GameModule != nullptr ? std::string(Config.GameModule->GetName()) : std::string{}},
+             {"scene_required", ActiveWorld.GetRequiredGameModule()},
+             {"scene_mismatch", SceneGameModuleMismatch},
+         }},
     };
 
     if (RendererLayer != nullptr) {
@@ -1862,18 +2045,85 @@ void Runtime::InvokeStage(FrameStage Stage, const FrameContext& Context) {
     InRenderSync = WasInRenderSync;
 }
 
-void Runtime::RecordStageDuration(FrameStage Stage, f64 DurationMs) noexcept {
+void Runtime::RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept {
     const auto Idx = static_cast<usize>(Stage);
     if (Idx >= Stats.StageTimings.size()) {
         return;
     }
     StageTimingStats& Entry = Stats.StageTimings[Idx];
     Entry.LastMs = DurationMs;
+    if (!IsTimedFrame) {
+        return;
+    }
     Entry.TotalMs += DurationMs;
     Entry.MaxMs = std::max(Entry.MaxMs, DurationMs);
-    if (Stats.FramesExecuted > 0) {
-        Entry.AvgMs = Entry.TotalMs / static_cast<f64>(Stats.FramesExecuted);
+    if (Stats.TimedFrames > 0) {
+        Entry.AvgMs = Entry.TotalMs / static_cast<f64>(Stats.TimedFrames);
     }
+}
+
+bool Runtime::ComputeCameraFocusTargetDistance(
+    const world::TransformComponent& CameraTransform,
+    const world::CameraComponent& Camera,
+    f32& OutDistanceM
+) const {
+    if (!Camera.FocusTargetUuid.IsValid()) {
+        return false;
+    }
+    const world::EntityId Target = ActiveWorld.FindEntityByUuid(Camera.FocusTargetUuid);
+    if (!ActiveWorld.IsAlive(Target)) {
+        return false;
+    }
+    const auto* TargetTransform = ActiveWorld.TryGet<world::TransformComponent>(Target);
+    if (TargetTransform == nullptr) {
+        return false;
+    }
+
+    core::WorldPos64 FocusPoint = TargetTransform->Position;
+    // Humanoids focus on the face center (head joint lifted by the Toon face-center height).
+    if (const asset::HumanoidAvatarData* Avatar = Anim.FindEntityAvatar(Target); Avatar != nullptr) {
+        const auto ModelMats = Anim.FindModelSpaceMatrices(Target);
+        const i32 HeadJoint = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].JointIndex;
+        if (HeadJoint >= 0 && std::cmp_less(HeadJoint, ModelMats.size())) {
+            const core::Mat4 EntityMat =
+                glm::mat4_cast(TargetTransform->Rotation) * glm::scale(core::Mat4{1.0f}, TargetTransform->Scale);
+            const core::Vec3 HeadOffset = core::Vec3{EntityMat * ModelMats[static_cast<usize>(HeadJoint)][3]};
+            const core::Vec3 Up = glm::mat3_cast(TargetTransform->Rotation) * core::Vec3{0.0f, 1.0f, 0.0f};
+            const f32 FaceLift = ToonLook.GetProfile({}).FaceCenterHeightM * std::abs(TargetTransform->Scale.y);
+            const core::Vec3 Offset = HeadOffset + Up * FaceLift;
+            FocusPoint.X += static_cast<f64>(Offset.x);
+            FocusPoint.Y += static_cast<f64>(Offset.y);
+            FocusPoint.Z += static_cast<f64>(Offset.z);
+        }
+    }
+
+    const core::Vec3 ToTarget = FocusPoint.ToCameraRelative(CameraTransform.Position);
+    const f32 Distance = glm::dot(ToTarget, glm::normalize(CameraTransform.GetForward()));
+    if (!std::isfinite(Distance)) {
+        return false;
+    }
+    // Targets beside or behind the camera clamp to the closest focusable distance.
+    OutDistanceM = std::max(0.05f, Distance);
+    return true;
+}
+
+void Runtime::UpdateCameraFocus(f32 DeltaSeconds) {
+    ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
+        [&](world::EntityId /*Entity*/, const world::TransformComponent& Trans, world::CameraComponent& Cam) {
+            f32 Desired = std::max(0.05f, Cam.FocusDistanceM);
+            if (Cam.FocusMode == world::CameraFocusMode::TrackTarget) {
+                (void)ComputeCameraFocusTargetDistance(Trans, Cam, Desired);
+            }
+            const bool Snap = Cam.FocusMode == world::CameraFocusMode::Manual || Cam.CurrentFocusDistanceM <= 0.0f ||
+                Cam.FocusSmoothingSpeed <= 0.0f || !std::isfinite(Cam.CurrentFocusDistanceM);
+            if (Snap) {
+                Cam.CurrentFocusDistanceM = Desired;
+            } else {
+                const f32 Blend = 1.0f - std::exp(-Cam.FocusSmoothingSpeed * std::clamp(DeltaSeconds, 0.0f, 0.25f));
+                Cam.CurrentFocusDistanceM += (Desired - Cam.CurrentFocusDistanceM) * Blend;
+            }
+        }
+    );
 }
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSeconds) {
@@ -1881,10 +2131,13 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         return;
     }
 
-    const bool HasMove = glm::dot(Input.MoveAxis, Input.MoveAxis) > 1e-6f ||
-        Input.IsDown(platform::InputButton::Jump) || Input.IsDown(platform::InputButton::Crouch);
-    const bool HasLook =
-        Input.IsDown(platform::InputButton::SecondaryAction) && glm::dot(Input.LookDelta, Input.LookDelta) > 1e-6f;
+    // Unreal-style viewport fly: vertical movement only while RMB is held. Keys come from the data-driven
+    // "FreeCam" input context (content/config/input_bindings.json: fly_up / fly_down, Hot Reload).
+    const bool RightMouseHeld = Input.IsDown(platform::InputButton::SecondaryAction);
+    const bool AscendHeld = RightMouseHeld && InputActions.IsContextActionDown("FreeCam", "fly_up", Input);
+    const bool DescendHeld = RightMouseHeld && InputActions.IsContextActionDown("FreeCam", "fly_down", Input);
+    const bool HasMove = glm::dot(Input.MoveAxis, Input.MoveAxis) > 1e-6f || AscendHeld || DescendHeld;
+    const bool HasLook = RightMouseHeld && glm::dot(Input.LookDelta, Input.LookDelta) > 1e-6f;
     if (!HasMove && !HasLook) {
         return;
     }
@@ -1929,10 +2182,10 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
 
             if (HasMove) {
                 core::Vec3 LocalDir = Trans.GetRight() * Input.MoveAxis.x + Trans.GetForward() * Input.MoveAxis.y;
-                if (Input.IsDown(platform::InputButton::Jump)) {
+                if (AscendHeld) {
                     LocalDir += core::Vec3{0.0f, 1.0f, 0.0f};
                 }
-                if (Input.IsDown(platform::InputButton::Crouch)) {
+                if (DescendHeld) {
                     LocalDir -= core::Vec3{0.0f, 1.0f, 0.0f};
                 }
                 if (glm::dot(LocalDir, LocalDir) > 1e-6f) {

@@ -143,6 +143,62 @@ struct HumanoidBoneMapping {
     }
 };
 
+enum class SpringBoneColliderShape : u8 {
+    Sphere = 0,
+    Capsule = 1,
+};
+
+// Bone-attached SpringBone collider (VRM 1.0 `VRMC_springBone` semantics). Offset / Tail are expressed in
+// the local space of the owning skeleton joint.
+struct SpringBoneColliderDesc {
+    std::string JointName;
+    i32 JointIndex = -1;
+    SpringBoneColliderShape Shape = SpringBoneColliderShape::Sphere;
+    core::Vec3 Offset{0.0f, 0.0f, 0.0f};
+    core::Vec3 Tail{0.0f, 0.0f, 0.0f};
+    f32 Radius = 0.0f;
+};
+
+struct SpringBoneColliderGroupDesc {
+    std::string Name;
+    std::vector<u32> ColliderIndices;
+};
+
+struct SpringBoneJointDesc {
+    std::string JointName;
+    i32 JointIndex = -1;
+    f32 HitRadius = 0.0f;
+    f32 Stiffness = 1.0f;
+    f32 GravityPower = 0.0f;
+    // World-space gravity direction (already normalized into the cooked +Z-forward character frame).
+    core::Vec3 GravityDir{0.0f, -1.0f, 0.0f};
+    f32 DragForce = 0.5f;
+};
+
+// One linear chain of spring joints (root -> tip). Joint[i] swings toward Joint[i + 1]; the last joint
+// is only a tail unless EndTailLocalOffset is non-zero (VRM 0.x leaf bones / non-skinned VRM 1.0 tail
+// nodes), in which case it swings toward that virtual tail expressed in its own local space.
+struct SpringBoneSpringDesc {
+    std::string Name;
+    std::vector<SpringBoneJointDesc> Joints;
+    std::vector<u32> ColliderGroupIndices;
+    std::string CenterJointName;
+    i32 CenterJointIndex = -1;
+    core::Vec3 EndTailLocalOffset{0.0f, 0.0f, 0.0f};
+};
+
+// Normalized VRM 1.0 `VRMC_springBone` / VRM 0.x `secondaryAnimation` secondary physics description.
+struct SpringBoneSetDesc {
+    std::vector<SpringBoneColliderDesc> Colliders;
+    std::vector<SpringBoneColliderGroupDesc> ColliderGroups;
+    std::vector<SpringBoneSpringDesc> Springs;
+
+    [[nodiscard]] bool IsEmpty() const noexcept {
+        return Springs.empty();
+    }
+    [[nodiscard]] u32 TotalJointCount() const noexcept;
+};
+
 struct HumanoidAvatarData {
     std::string LogicalPath;
     std::string SkeletonLogicalPath;
@@ -152,6 +208,7 @@ struct HumanoidAvatarData {
     std::array<HumanoidBoneMapping, HumanoidBoneCount> Bones{};
     std::vector<BoneSocketDesc> Sockets;
     std::vector<ExpressionBindingDesc> Expressions;
+    SpringBoneSetDesc SpringBones;
 
     [[nodiscard]] u32 MappedBoneCount() const noexcept;
     [[nodiscard]] bool HasRequiredHumanoidBones() const noexcept;

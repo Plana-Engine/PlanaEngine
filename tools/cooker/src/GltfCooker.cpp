@@ -41,6 +41,7 @@
 #include <unordered_map>
 
 #include "plana/cooker/HumanoidAutoMapper.h"
+#include "plana/cooker/SpringBoneCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -411,7 +412,188 @@ core::Mat4 NodeLocalMatrix(const fastgltf::Node& Node) {
     return core::Mat4{1.0f};
 }
 
+[[nodiscard]] std::string ToLowerAscii(std::string_view Text) {
+    std::string Lower(Text);
+    std::ranges::transform(Lower, Lower.begin(), [](unsigned char Ch) {
+        return static_cast<char>(std::tolower(Ch));
+    });
+    return Lower;
+}
+
+[[nodiscard]] bool ParsePartRoleName(std::string_view Name, asset::MaterialPartRole& OutRole) {
+    const std::string Lower = ToLowerAscii(Name);
+    static constexpr std::array<std::pair<std::string_view, asset::MaterialPartRole>, 8> Table = {{
+        {"none", asset::MaterialPartRole::None},
+        {"face", asset::MaterialPartRole::Face},
+        {"skin", asset::MaterialPartRole::Skin},
+        {"hair", asset::MaterialPartRole::Hair},
+        {"eye", asset::MaterialPartRole::Eye},
+        {"brow", asset::MaterialPartRole::Brow},
+        {"cloth", asset::MaterialPartRole::Cloth},
+        {"metal", asset::MaterialPartRole::Metal},
+    }};
+    for (const auto& [Key, Role] : Table) {
+        if (Lower == Key) {
+            OutRole = Role;
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
+
+asset::MaterialPartRole InferMaterialPartRole(std::string_view MaterialName) {
+    const std::string Lower = ToLowerAscii(MaterialName);
+    const auto Has = [&Lower](std::string_view Token) {
+        return Lower.find(Token) != std::string::npos;
+    };
+
+    // Eyebrow / eyelash / eyeline overlays are tested before the generic eye & face keywords.
+    if (Has("brow") || Has("eyelash") || Has("eyeline") || Has("lash")) {
+        return asset::MaterialPartRole::Brow;
+    }
+    if (Has("_eye") || Has("eye_") || Has("iris") || Has("pupil") || Has("sclera") || Lower == "eye") {
+        return asset::MaterialPartRole::Eye;
+    }
+    if (Has("hair") || Has("bangs") || Has("ponytail")) {
+        return asset::MaterialPartRole::Hair;
+    }
+    // VRoid: `F00_000_00_Face_00_SKIN` is the face skin, `F00_000_00_FaceMouth_00_FACE` the mouth interior.
+    if (Has("facemouth") || Has("mouth") || Has("teeth") || Has("tongue")) {
+        return asset::MaterialPartRole::Skin;
+    }
+    if (Has("face") || Has("head")) {
+        return asset::MaterialPartRole::Face;
+    }
+    if (Has("skin") || Has("body")) {
+        return asset::MaterialPartRole::Skin;
+    }
+    if (Has("metal") || Has("armor") || Has("buckle") || Has("zipper")) {
+        return asset::MaterialPartRole::Metal;
+    }
+    if (Has("cloth") || Has("tops") || Has("bottoms") || Has("shoes") || Has("onepiece") || Has("accessory")) {
+        return asset::MaterialPartRole::Cloth;
+    }
+    return asset::MaterialPartRole::None;
+}
+
+u32 EncodeOctahedralNormal(const core::Vec3& Normal) noexcept {
+    const f32 LenSq = glm::dot(Normal, Normal);
+    core::Vec3 N =
+        (LenSq > 1e-12f && std::isfinite(LenSq)) ? (Normal / std::sqrt(LenSq)) : core::Vec3{0.0f, 1.0f, 0.0f};
+    const f32 AbsSum = std::abs(N.x) + std::abs(N.y) + std::abs(N.z);
+    N /= std::max(AbsSum, 1e-8f);
+    core::Vec2 Oct{N.x, N.y};
+    if (N.z < 0.0f) {
+        const f32 SignX = (Oct.x >= 0.0f) ? 1.0f : -1.0f;
+        const f32 SignY = (Oct.y >= 0.0f) ? 1.0f : -1.0f;
+        Oct = core::Vec2{(1.0f - std::abs(N.y)) * SignX, (1.0f - std::abs(N.x)) * SignY};
+    }
+    const auto ToUnorm16 = [](f32 Value) -> u32 {
+        const f32 Scaled = std::clamp(Value * 0.5f + 0.5f, 0.0f, 1.0f) * 65535.0f;
+        return static_cast<u32>(std::lround(Scaled)) & 0xFFFFu;
+    };
+    return ToUnorm16(Oct.x) | (ToUnorm16(Oct.y) << 16u);
+}
+
+core::Vec3 DecodeOctahedralNormal(u32 Packed) noexcept {
+    const f32 OctX = (static_cast<f32>(Packed & 0xFFFFu) / 65535.0f) * 2.0f - 1.0f;
+    const f32 OctY = (static_cast<f32>((Packed >> 16u) & 0xFFFFu) / 65535.0f) * 2.0f - 1.0f;
+    core::Vec3 N{OctX, OctY, 1.0f - std::abs(OctX) - std::abs(OctY)};
+    const f32 Fold = std::max(-N.z, 0.0f);
+    N.x += (N.x >= 0.0f) ? -Fold : Fold;
+    N.y += (N.y >= 0.0f) ? -Fold : Fold;
+    return glm::normalize(N);
+}
+
+void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn) {
+    const usize VertexCount = MeshIn.Vertices.size();
+    if (VertexCount == 0u || MeshIn.Indices.size() < 3u) {
+        return;
+    }
+
+    // Weld vertices by quantized position so hard edges, UV seams, and split material borders
+    // share one averaged normal (inverted-hull outlines stay closed instead of cracking open).
+    struct QuantizedKey {
+        i64 X = 0;
+        i64 Y = 0;
+        i64 Z = 0;
+        constexpr bool operator==(const QuantizedKey&) const noexcept = default;
+    };
+    struct QuantizedKeyHash {
+        usize operator()(const QuantizedKey& Key) const noexcept {
+            u64 Hash = 1469598103934665603ULL;
+            for (const i64 Part : {Key.X, Key.Y, Key.Z}) {
+                Hash ^= static_cast<u64>(Part);
+                Hash *= 1099511628211ULL;
+            }
+            return static_cast<usize>(Hash);
+        }
+    };
+    constexpr f64 QuantScale = 1.0e5;
+    const auto MakeKey = [](const std::array<f32, 3>& Pos) {
+        return QuantizedKey{
+            .X = static_cast<i64>(std::llround(static_cast<f64>(Pos[0]) * QuantScale)),
+            .Y = static_cast<i64>(std::llround(static_cast<f64>(Pos[1]) * QuantScale)),
+            .Z = static_cast<i64>(std::llround(static_cast<f64>(Pos[2]) * QuantScale)),
+        };
+    };
+
+    std::unordered_map<QuantizedKey, u32, QuantizedKeyHash> WeldLookup;
+    WeldLookup.reserve(VertexCount);
+    std::vector<u32> WeldIndex(VertexCount, 0u);
+    u32 WeldCount = 0u;
+    for (usize VIdx = 0; VIdx < VertexCount; ++VIdx) {
+        const auto [It, Inserted] = WeldLookup.try_emplace(MakeKey(MeshIn.Vertices[VIdx].Position), WeldCount);
+        if (Inserted) {
+            ++WeldCount;
+        }
+        WeldIndex[VIdx] = It->second;
+    }
+
+    std::vector<glm::dvec3> Accumulated(WeldCount, glm::dvec3{0.0});
+    const auto PosOf = [&MeshIn](u32 Index) {
+        const auto& Pos = MeshIn.Vertices[Index].Position;
+        return glm::dvec3{Pos[0], Pos[1], Pos[2]};
+    };
+    for (usize Tri = 0; Tri + 2u < MeshIn.Indices.size(); Tri += 3u) {
+        const std::array<u32, 3> Corner = {MeshIn.Indices[Tri], MeshIn.Indices[Tri + 1u], MeshIn.Indices[Tri + 2u]};
+        if (Corner[0] >= VertexCount || Corner[1] >= VertexCount || Corner[2] >= VertexCount) {
+            continue;
+        }
+        const std::array<glm::dvec3, 3> Pos = {PosOf(Corner[0]), PosOf(Corner[1]), PosOf(Corner[2])};
+        const glm::dvec3 FaceCross = glm::cross(Pos[1] - Pos[0], Pos[2] - Pos[0]);
+        const f64 FaceLen = glm::length(FaceCross);
+        if (!(FaceLen > 1e-14)) {
+            continue;
+        }
+        const glm::dvec3 FaceNormal = FaceCross / FaceLen;
+        for (usize CornerIdx = 0; CornerIdx < 3u; ++CornerIdx) {
+            const glm::dvec3 EdgeA = Pos[(CornerIdx + 1u) % 3u] - Pos[CornerIdx];
+            const glm::dvec3 EdgeB = Pos[(CornerIdx + 2u) % 3u] - Pos[CornerIdx];
+            const f64 LenA = glm::length(EdgeA);
+            const f64 LenB = glm::length(EdgeB);
+            if (!(LenA > 1e-12) || !(LenB > 1e-12)) {
+                continue;
+            }
+            const f64 CosAngle = std::clamp(glm::dot(EdgeA, EdgeB) / (LenA * LenB), -1.0, 1.0);
+            Accumulated[WeldIndex[Corner[CornerIdx]]] += FaceNormal * std::acos(CosAngle);
+        }
+    }
+
+    if (MeshIn.ExtraVertices.size() != VertexCount) {
+        MeshIn.ExtraVertices.assign(VertexCount, asset::ExtraMeshVertex{});
+    }
+    for (usize VIdx = 0; VIdx < VertexCount; ++VIdx) {
+        const glm::dvec3& Sum = Accumulated[WeldIndex[VIdx]];
+        const auto& Fallback = MeshIn.Vertices[VIdx].Normal;
+        const core::Vec3 Smoothed = (glm::dot(Sum, Sum) > 1e-20) ? core::Vec3{glm::normalize(Sum)}
+                                                                 : core::Vec3{Fallback[0], Fallback[1], Fallback[2]};
+        MeshIn.ExtraVertices[VIdx].CustomFlags = EncodeOctahedralNormal(Smoothed);
+    }
+    MeshIn.VertexFlags |= asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasOutlineNormal;
+}
 
 MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& SourceHash, bool GenerateLods) {
     MeshCookResult Result{};
@@ -794,7 +976,7 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
     if (HasExtra) {
         FinalVertexFlags |= Input.VertexFlags &
             (asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasColor0 |
-             asset::MeshVertexFlags::HasTexCoord1);
+             asset::MeshVertexFlags::HasTexCoord1 | asset::MeshVertexFlags::HasOutlineNormal);
     }
     if (HasSkin) {
         FinalVertexFlags |= asset::MeshVertexFlags::HasSkinning;
@@ -958,6 +1140,9 @@ MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material, co
         {"orm_path", Material.OrmTexturePath},
         {"emissive_path", Material.EmissiveTexturePath},
         {"custom_path", Material.CustomTexturePath},
+        {"ramp_path", Material.RampTexturePath},
+        {"face_sdf_path", Material.FaceSdfTexturePath},
+        {"matcap_path", Material.MatCapTexturePath},
     };
     const std::string MetaText = MetaJson.dump();
 
@@ -1544,8 +1729,156 @@ GltfCookSummary CookGltfFile(
         return true;
     };
 
+    // Optional `<model>.cook.json` sidecar: per-material Toon role / texture overrides (FaceSdf,
+    // Ramp, MatCap) and outline options that plain glTF / VRM cannot express.
+    nlohmann::json CookSidecar = nlohmann::json::object();
+    {
+        std::filesystem::path SidecarPath = GltfPath;
+        SidecarPath.replace_extension(".cook.json");
+        if (std::filesystem::exists(SidecarPath, Ec)) {
+            std::ifstream SidecarFile(SidecarPath, std::ios::binary);
+            const nlohmann::json Parsed = nlohmann::json::parse(SidecarFile, nullptr, false);
+            if (Parsed.is_object()) {
+                CookSidecar = Parsed;
+            } else {
+                Summary.ErrorMessage = "Invalid cook sidecar JSON: " + SidecarPath.generic_string();
+                return Summary;
+            }
+        }
+    }
+    const bool SidecarForcesOutlineNormals = CookSidecar.value("outline_normals", false);
+
+    std::map<std::pair<std::string, u8>, std::pair<std::string, core::Uuid>> CookedSidecarTexCache;
+    auto CookSidecarTexture = [&](const std::string& RelativeFile,
+                                  TextureSemantic Semantic,
+                                  std::string& OutLogicalPath,
+                                  std::array<u64, 2>& OutHash) -> bool {
+        const auto Key = std::make_pair(RelativeFile, static_cast<u8>(Semantic));
+        if (const auto Found = CookedSidecarTexCache.find(Key); Found != CookedSidecarTexCache.end()) {
+            OutLogicalPath = Found->second.first;
+            OutHash = {Found->second.second.High, Found->second.second.Low};
+            return true;
+        }
+        DecodedImageRgba Decoded{};
+        std::string DecodeError;
+        const std::filesystem::path PhysicalFile = BaseDir / std::filesystem::path(RelativeFile);
+        if (!DecodeImageFile(PhysicalFile.generic_string(), Decoded, DecodeError)) {
+            PLANA_LOG_WARN("Cooker", "Sidecar texture '{}' failed to decode: {}", RelativeFile, DecodeError);
+            return false;
+        }
+        std::string Sanitized = std::filesystem::path(RelativeFile).stem().generic_string();
+        for (char& Ch : Sanitized) {
+            if (std::isalnum(static_cast<unsigned char>(Ch)) == 0) {
+                Ch = '_';
+            }
+        }
+        const std::string LogicalTex = std::format("{}/tex_side_{}_{}", Prefix, Sanitized, static_cast<u32>(Semantic));
+        // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only.
+        const TextureCookResult TexRes = CookDecodedTexture(Decoded, Semantic, core::Uuid::FromName(LogicalTex), false);
+        if (!TexRes.Success ||
+            !SaveCookedContainer(LogicalTex, asset::AssetKind::Texture, TexRes.ContentHash, TexRes.ContainerBytes)) {
+            return false;
+        }
+        ++Summary.TexturesCooked;
+        CookedSidecarTexCache[Key] = {LogicalTex, TexRes.ContentHash};
+        OutLogicalPath = LogicalTex;
+        OutHash = {TexRes.ContentHash.High, TexRes.ContentHash.Low};
+        return true;
+    };
+
+    auto ApplySidecarMaterialOverrides = [&](std::string_view MaterialName, asset::MaterialAssetData& MatData) {
+        if (!CookSidecar.contains("materials") || !CookSidecar["materials"].is_array()) {
+            return;
+        }
+        const std::string LowerName = ToLowerAscii(MaterialName);
+        for (const auto& Rule : CookSidecar["materials"]) {
+            if (!Rule.is_object()) {
+                continue;
+            }
+            const std::string Match = ToLowerAscii(Rule.value("match", std::string{"*"}));
+            if (Match != "*" && LowerName.find(Match) == std::string::npos) {
+                continue;
+            }
+            if (Rule.contains("shading_model") && Rule["shading_model"].is_string()) {
+                const std::string Model = ToLowerAscii(Rule["shading_model"].get<std::string>());
+                if (Model == "toon") {
+                    MatData.Desc.ShadingModel = asset::ShadingModelId::Toon;
+                } else if (Model == "unlit") {
+                    MatData.Desc.ShadingModel = asset::ShadingModelId::Unlit;
+                } else if (Model == "litpbr" || Model == "pbr") {
+                    MatData.Desc.ShadingModel = asset::ShadingModelId::LitPbr;
+                }
+            }
+            if (Rule.contains("role") && Rule["role"].is_string()) {
+                asset::MaterialPartRole Role = asset::MaterialPartRole::None;
+                if (ParsePartRoleName(Rule["role"].get<std::string>(), Role)) {
+                    MatData.Desc.PartRole = Role;
+                }
+            }
+            const auto SetFlag = [&MatData](u32 Flag, bool Enabled) {
+                MatData.Desc.ToonFlags = Enabled ? (MatData.Desc.ToonFlags | Flag) : (MatData.Desc.ToonFlags & ~Flag);
+            };
+            if (Rule.contains("outline") && Rule["outline"].is_boolean()) {
+                SetFlag(asset::MaterialToonFlags::DisableOutline, !Rule["outline"].get<bool>());
+            }
+            if (Rule.contains("see_through") && Rule["see_through"].is_boolean()) {
+                SetFlag(asset::MaterialToonFlags::DisableSeeThrough, !Rule["see_through"].get<bool>());
+            }
+            if (Rule.contains("eye_parallax") && Rule["eye_parallax"].is_boolean()) {
+                SetFlag(asset::MaterialToonFlags::EyeParallax, Rule["eye_parallax"].get<bool>());
+            }
+            const auto ReadFloats = [&Rule](const char* Key, std::span<f32> Out) {
+                if (!Rule.contains(Key) || !Rule[Key].is_array()) {
+                    return false;
+                }
+                const auto& Arr = Rule[Key];
+                bool Any = false;
+                for (usize Idx = 0; Idx < Out.size() && Idx < Arr.size(); ++Idx) {
+                    if (Arr[Idx].is_number()) {
+                        const f32 Value = Arr[Idx].get<f32>();
+                        if (std::isfinite(Value)) {
+                            Out[Idx] = Value;
+                            Any = true;
+                        }
+                    }
+                }
+                return Any;
+            };
+            (void)ReadFloats("toon_params", MatData.Desc.ToonParams);
+            (void)ReadFloats("outline_color", MatData.Desc.OutlineColor);
+            if (ReadFloats("shade_color", std::span<f32>(MatData.Desc.ShadeColorFactor.data(), 3u))) {
+                MatData.Desc.ToonFlags |= asset::MaterialToonFlags::HasShadeColor;
+            }
+            if (Rule.contains("face_sdf") && Rule["face_sdf"].is_string()) {
+                (void)CookSidecarTexture(
+                    Rule["face_sdf"].get<std::string>(),
+                    TextureSemantic::LinearData,
+                    MatData.FaceSdfTexturePath,
+                    MatData.Desc.FaceSdfTextureHash
+                );
+            }
+            if (Rule.contains("ramp") && Rule["ramp"].is_string()) {
+                (void)CookSidecarTexture(
+                    Rule["ramp"].get<std::string>(),
+                    TextureSemantic::BaseColorSrgb,
+                    MatData.RampTexturePath,
+                    MatData.Desc.RampTextureHash
+                );
+            }
+            if (Rule.contains("matcap") && Rule["matcap"].is_string()) {
+                (void)CookSidecarTexture(
+                    Rule["matcap"].get<std::string>(),
+                    TextureSemantic::BaseColorSrgb,
+                    MatData.MatCapTexturePath,
+                    MatData.Desc.MatCapTextureHash
+                );
+            }
+        }
+    };
+
     // 1. Cook all glTF Materials (+ default material fallback if empty).
     std::vector<std::string> CookedMaterialPaths;
+    std::vector<bool> CookedMaterialIsToon;
     CookedMaterialPaths.reserve(std::max<usize>(1u, Gltf.materials.size()));
 
     for (usize MatIdx = 0; MatIdx < Gltf.materials.size(); ++MatIdx) {
@@ -1589,6 +1922,10 @@ GltfCookSummary CookGltfFile(
                 // VRMC_materials_mtoon takes precedence over fallback KHR_materials_unlit!
                 MatData.Desc.ShadingModel = asset::ShadingModelId::Toon;
                 MatData.Desc.CustomParams = Hint.CustomParams;
+                if (Hint.HasShadeColor) {
+                    MatData.Desc.ShadeColorFactor = {Hint.ShadeColor[0], Hint.ShadeColor[1], Hint.ShadeColor[2], 1.0f};
+                    MatData.Desc.ToonFlags |= asset::MaterialToonFlags::HasShadeColor;
+                }
                 if (Hint.ShadeMultiplyTextureIndex >= 0 &&
                     std::cmp_less(Hint.ShadeMultiplyTextureIndex, Gltf.textures.size())) {
                     core::Uuid ShadeTexHash{};
@@ -1688,6 +2025,18 @@ GltfCookSummary CookGltfFile(
             }
         }
 
+        // Toon part role: VRM / glTF material-name inference first, then explicit sidecar overrides.
+        const std::string_view SrcMatName(SrcMat.name.data(), SrcMat.name.size());
+        if (MatData.Desc.ShadingModel == asset::ShadingModelId::Toon) {
+            MatData.Desc.PartRole = InferMaterialPartRole(SrcMatName);
+            const std::string LowerMatName = ToLowerAscii(SrcMatName);
+            if (MatData.Desc.PartRole == asset::MaterialPartRole::Eye &&
+                (LowerMatName.find("iris") != std::string::npos || LowerMatName.find("pupil") != std::string::npos)) {
+                MatData.Desc.ToonFlags |= asset::MaterialToonFlags::EyeParallax;
+            }
+        }
+        ApplySidecarMaterialOverrides(SrcMatName, MatData);
+
         const MaterialCookResult CookedMat = CookMaterialData(MatData, core::Uuid::FromName(MatData.LogicalPath));
         if (!CookedMat.Success) {
             Summary.ErrorMessage = CookedMat.ErrorMessage;
@@ -1703,6 +2052,7 @@ GltfCookSummary CookGltfFile(
         }
         ++Summary.MaterialsCooked;
         CookedMaterialPaths.push_back(MatData.LogicalPath);
+        CookedMaterialIsToon.push_back(MatData.Desc.ShadingModel == asset::ShadingModelId::Toon);
     }
 
     std::string DefaultMaterialPath;
@@ -1744,6 +2094,7 @@ GltfCookSummary CookGltfFile(
         bool AnyHasColor0 = false;
         bool AnyHasUv1 = false;
         bool AnyHasSkin = false;
+        bool MeshUsesToonMaterial = false;
         usize MaxMorphTargets = 0;
 
         // First scan whether any primitive in this mesh supplies COLOR_0, TEXCOORD_1, skinning, or
@@ -2047,6 +2398,9 @@ GltfCookSummary CookGltfFile(
             std::string MatPath;
             if (Prim.materialIndex.has_value() && *Prim.materialIndex < CookedMaterialPaths.size()) {
                 MatPath = CookedMaterialPaths[*Prim.materialIndex];
+                if (*Prim.materialIndex < CookedMaterialIsToon.size() && CookedMaterialIsToon[*Prim.materialIndex]) {
+                    MeshUsesToonMaterial = true;
+                }
             } else {
                 MatPath = EnsureDefaultMaterialPath();
                 if (MatPath.empty()) {
@@ -2087,6 +2441,11 @@ GltfCookSummary CookGltfFile(
 
         if (MeshIn.Vertices.empty() || MeshIn.Indices.empty()) {
             continue;
+        }
+
+        // Toon meshes carry welded smoothed normals for the inverted-hull CharacterOutlinePass.
+        if (MeshUsesToonMaterial || SidecarForcesOutlineNormals) {
+            ComputeSmoothedOutlineNormals(MeshIn);
         }
 
         if (MaxMorphTargets > 0u && !PrimMorphChunks.empty()) {
@@ -2209,6 +2568,16 @@ GltfCookSummary CookGltfFile(
             NormalizeFromNegZ,
             SidecarAvatar
         );
+        // VRM 1.0 `VRMC_springBone` / VRM 0.x `secondaryAnimation` secondary physics (a sidecar avatar
+        // that authors its own "spring_bones" block stays authoritative).
+        if (CookedAvatar.SpringBones.IsEmpty()) {
+            CookedAvatar.SpringBones = BuildCookedSpringBones(
+                ExtractVrmSpringBones(RawGltfJson),
+                SkelData,
+                UnifiedNodeToJointIndex,
+                NormalizeFromNegZ
+            );
+        }
         if (CookedAvatar.MappedBoneCount() > 0u || !CookedAvatar.Expressions.empty()) {
             HasCookedAvatar = true;
             std::string FlatPrefix = Prefix;

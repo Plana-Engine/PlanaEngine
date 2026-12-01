@@ -157,6 +157,13 @@ public:
     void RegisterContext(std::string Name, InputContextBindings Bindings);
     [[nodiscard]] bool HasContext(std::string_view Name) const;
     [[nodiscard]] const InputContextBindings* FindContext(std::string_view Name) const;
+    // Queries one action of a specific context without changing the active context or LastResolved
+    // (e.g. the runtime free camera reads "FreeCam" fly_up/fly_down while "Default" drives gameplay).
+    [[nodiscard]] bool IsContextActionDown(
+        std::string_view ContextName,
+        std::string_view ActionName,
+        const InputFrame& Frame
+    ) const;
 
     [[nodiscard]] const GamepadCurveSettings& GetGamepadSettings() const noexcept {
         return GamepadSettings;

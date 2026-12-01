@@ -1,0 +1,251 @@
+// Subculture (NPR / PBR hybrid) character shading for ShadingModel::Toon.
+//
+// Textually included by PbrLit.slang AFTER its Bindless resource declarations (BindlessTextures,
+// BindlessCubemaps) and `import PbrCommon;`, so every Toon sub-profile shares the single Uber-Shader
+// lighting path instead of exploding into shader variants:
+//   ToonDefault (cloth / metal): multi-layer Ramp LUT + stylized GGX specular + MatCap
+//   ToonFace / skin           : FaceSdf shadow (or spherical-normal fallback) + SSS warm tint
+//   ToonHair                  : Kajiya-Kay anisotropic angel-ring highlight
+//   ToonEye                   : parallax iris + catchlight highlight
+// plus Depth-Offset screen-space rim light, bangs -> face depth-offset shadow, flattened IBL.
+
+struct ToonSurface {
+    float3 BaseColor;     // Albedo * BaseColorFactor * VertexColor
+    float3 ShadeTexColor; // MToon shade-multiply texture sample (white when absent)
+    float3 Emissive;
+    float3 N;             // Normal-mapped shading normal
+    float3 GeomN;
+    float3 T;
+    float3 B;
+    float3 V;
+    float3 L;
+    float3 CameraRelativePos;
+    float2 Uv0;
+    float2 FragCoord;
+    float Roughness;
+    float Metallic;
+    float Ao;
+    bool AllowSceneDepth; // false while the prepass depth target is bound as an attachment
+};
+
+float SampleToonSceneViewDepth(GpuSceneGlobals Globals, float2 Uv) {
+    float DeviceDepth =
+        BindlessTextures[NonUniformResourceIndex(Globals.PrepassDepthBindless)]
+            .SampleLevel(saturate(Uv), 0.0)
+            .r;
+    return LinearizeViewDepth(DeviceDepth, Globals.CameraParams.x, Globals.CameraParams.y);
+}
+
+// Parallax iris UV offset in tangent space (procedural fallback: uniform inset of the iris island).
+float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Mat, float3 V, float3 T,
+                                float3 B, float3 N) {
+    if (Mat.ShadingModel != 2u || Mat.PartRole != PartRoleEye ||
+        (Mat.ToonFlags & ToonFlagEyeParallax) == 0u) {
+        return float2(0.0, 0.0);
+    }
+    float3 Vt = float3(dot(V, T), dot(V, B), dot(V, N));
+    return -Vt.xy / max(Vt.z, 0.35) * Globals.ToonEyeParams.x;
+}
+
+float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMaterialData Mat,
+                           ToonSurface S, float CsmShadow) {
+    const uint Role = Mat.PartRole;
+    const bool HasFaceFrame = Inst.FaceCenterAndRadius.w > 0.0;
+    const bool IsFaceLike = (Role == PartRoleFace || Role == PartRoleBrow || Role == PartRoleEye);
+
+    float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
+    float IblIntensity = Globals.SunColorAndIblIntensity.w;
+
+    // --- 1. Spherical normal correction: face parts shade like a smooth sphere around the head ---
+    float3 N = S.N;
+    float3 FaceFwd = float3(0.0, 0.0, 1.0);
+    float3 FaceRight = float3(1.0, 0.0, 0.0);
+    if (HasFaceFrame) {
+        FaceFwd = normalize(Inst.FaceForward.xyz);
+        FaceRight = normalize(Inst.FaceRight.xyz);
+        if (IsFaceLike) {
+            float3 Sph = S.CameraRelativePos - Inst.FaceCenterAndRadius.xyz;
+            float SphLen = length(Sph);
+            if (SphLen > 1e-4) {
+                N = normalize(lerp(N, Sph / SphLen, saturate(Globals.ToonFaceParams.y)));
+            }
+        }
+    }
+
+    float NdotL = dot(N, S.L);
+    float RampU = saturate(NdotL * 0.5 + 0.5 + Mat.CustomParams.x * 0.5);
+
+    // --- 2. Face SDF shadow: light azimuth around the head picks the shadow threshold ---
+    if (Role == PartRoleFace && HasFaceFrame && Mat.FaceSdfBindlessIndex != 0xFFFFFFFFu) {
+        float3 FaceUp = normalize(cross(FaceFwd, FaceRight));
+        float3 Lh = S.L - FaceUp * dot(S.L, FaceUp);
+        float LhLen = length(Lh);
+        if (LhLen > 1e-3) {
+            Lh /= LhLen;
+            float FdotL = dot(FaceFwd, Lh);
+            float RdotL = dot(FaceRight, Lh);
+            float2 SdfUv = (RdotL >= 0.0) ? S.Uv0 : float2(1.0 - S.Uv0.x, S.Uv0.y);
+            float Sdf =
+                BindlessTextures[NonUniformResourceIndex(Mat.FaceSdfBindlessIndex)]
+                    .SampleLevel(SdfUv, 0.0)
+                    .r;
+            float Threshold = 1.0 - (FdotL * 0.5 + 0.5);
+            float Soft = max(Globals.ToonFaceParams.x, 1e-3);
+            float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);
+            // Near-vertical sun has no stable azimuth: fade back to the spherical half-lambert.
+            RampU = lerp(RampU, SdfLit, saturate(LhLen * 1.5));
+        }
+    }
+
+    // --- 3. Cast shadows: 4-CSM + depth-offset bangs shadow on the face ---
+    float Shadow = CsmShadow;
+    if (IsFaceLike) {
+        Shadow = smoothstep(0.25, 0.75, Shadow);
+    }
+
+    float ViewDepth = -mul(Globals.CameraRelativeView, float4(S.CameraRelativePos, 1.0)).z;
+    float2 InvViewport = Globals.ViewportSizeAndInv.zw;
+    float2 ScreenUv = S.FragCoord * InvViewport;
+    float DistScale = clamp(2.0 / max(ViewDepth, 0.05), 0.2, 2.5);
+    bool SceneDepthOk = S.AllowSceneDepth && Globals.PrepassDepthBindless != 0xFFFFFFFFu;
+
+    float HairShadow = 0.0;
+    if (SceneDepthOk && Role == PartRoleFace && Globals.ToonHairShadowParams.w > 0.5) {
+        float3 Lv = mul(Globals.CameraRelativeView, float4(S.L, 0.0)).xyz;
+        float LvLen = length(Lv.xy);
+        if (LvLen > 1e-3) {
+            float2 Dir = float2(Lv.x, -Lv.y) / LvLen;
+            float2 Offset = Dir * Globals.ToonHairShadowParams.x * DistScale * InvViewport;
+            float OccluderDepth = SampleToonSceneViewDepth(Globals, ScreenUv + Offset);
+            float Delta = ViewDepth - OccluderDepth;
+            float MaxDepth = max(Globals.ToonHairShadowParams.z, 0.02);
+            float Occluded =
+                smoothstep(0.004, 0.012, Delta) * (1.0 - smoothstep(MaxDepth * 0.8, MaxDepth, Delta));
+            HairShadow = Occluded * saturate(Globals.ToonHairShadowParams.y);
+        }
+    }
+    RampU *= Shadow * (1.0 - HairShadow);
+
+    // --- 4. Multi-layer Ramp LUT (global atlas row per part role, optional material ramp tint) ---
+    float RampLit = smoothstep(0.45, 0.55, RampU);
+    float3 RampTint = lerp(float3(0.62, 0.60, 0.72), float3(1.0, 1.0, 1.0), RampLit);
+    if (Globals.ToonRampAtlasBindless != 0xFFFFFFFFu) {
+        float RowV = (float(min(Role, 7u)) + 0.5) / 8.0;
+        float4 Ramp =
+            BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)]
+                .SampleLevel(float2(RampU, RowV), 0.0);
+        RampTint = Ramp.rgb;
+        RampLit = Ramp.a;
+    }
+    if (Mat.RampBindlessIndex != 0xFFFFFFFFu) {
+        RampTint =
+            BindlessTextures[NonUniformResourceIndex(Mat.RampBindlessIndex)]
+                .SampleLevel(float2(RampU, 0.5), 0.0)
+                .rgb;
+    }
+
+    bool HasShadeColor = (Mat.ToonFlags & ToonFlagHasShadeColor) != 0u;
+    float3 ShadeColor = HasShadeColor ? (Mat.ShadeColorFactor.rgb * S.ShadeTexColor) : S.BaseColor;
+    // MToon materials already author their shade color: keep only a hint of the global ramp tint.
+    float3 Tint = HasShadeColor ? lerp(float3(1.0, 1.0, 1.0), RampTint, 0.35) : RampTint;
+    float3 Diffuse = lerp(ShadeColor, S.BaseColor, RampLit) * Tint;
+
+    // --- 5. Skin sub-surface warm tint along the terminator + thin back-scatter ---
+    if (Role == PartRoleFace || Role == PartRoleSkin) {
+        float Terminator = RampLit * (1.0 - RampLit) * 4.0;
+        float BackScatter = pow(saturate(dot(S.V, -S.L)), 3.0) * (1.0 - RampLit) * 0.5;
+        Diffuse += S.BaseColor * Globals.ToonSssTintAndStrength.rgb *
+                   (Globals.ToonSssTintAndStrength.w * (Terminator + BackScatter));
+    }
+
+    // --- 6. Role-specific specular ---
+    float3 H = normalize(S.V + S.L);
+    float3 Specular = float3(0.0, 0.0, 0.0);
+    float SpecScale = Mat.ToonParams.z;
+    float3 ViewN = mul(Globals.CameraRelativeView, float4(N, 0.0)).xyz;
+
+    if (Role == PartRoleHair) {
+        // Kajiya-Kay: strands hang along world up projected onto the surface (robust against
+        // missing / faceted hair-card tangents); shifting along N moves the angel ring up or down.
+        float3 Strand = float3(0.0, 1.0, 0.0) - N * N.y;
+        Strand = (dot(Strand, Strand) > 1e-4) ? normalize(Strand) : normalize(S.B);
+        float3 T1 = normalize(Strand + N * Globals.ToonHairSpecParams.z);
+        float3 T2 = normalize(Strand + N * Globals.ToonHairSpecParams2.z);
+        float TdotH1 = dot(T1, H);
+        float TdotH2 = dot(T2, H);
+        float Lobe1 = pow(sqrt(saturate(1.0 - TdotH1 * TdotH1)), max(Globals.ToonHairSpecParams.y, 1.0)) *
+                      smoothstep(-1.0, 0.0, TdotH1);
+        float Lobe2 = pow(sqrt(saturate(1.0 - TdotH2 * TdotH2)), max(Globals.ToonHairSpecParams2.y, 1.0));
+        float AngelRing = smoothstep(0.20, 0.90, Lobe1);
+        Specular = (float3(1.0, 1.0, 1.0) * (AngelRing * Globals.ToonHairSpecParams.x) +
+                    S.BaseColor * (Lobe2 * Globals.ToonHairSpecParams2.x)) *
+                   lerp(0.35, 1.0, RampLit) * saturate(NdotL * 0.5 + 0.5);
+    } else if (Role == PartRoleEye) {
+        if ((Mat.ToonFlags & ToonFlagEyeParallax) != 0u) {
+            float Catchlight = pow(saturate(dot(N, H)), max(Globals.ToonEyeParams.z, 1.0));
+            Specular = float3(1.0, 1.0, 1.0) * (Catchlight * Globals.ToonEyeParams.y);
+        }
+    } else if (Role != PartRoleFace && Role != PartRoleSkin && Role != PartRoleBrow) {
+        // Cloth / metal / default: real GGX lobe, band-quantized for a hand-painted highlight.
+        float NdotV = max(dot(N, S.V), 1e-4);
+        float ClampedNdotL = saturate(NdotL);
+        float NdotH = saturate(dot(N, H));
+        float VdotH = saturate(dot(S.V, H));
+        float3 F0 = lerp(float3(0.04, 0.04, 0.04), S.BaseColor, S.Metallic);
+        float Lobe = DistributionGgx(NdotH, S.Roughness) *
+                     VisibilitySmithGgxCorrelated(NdotV, ClampedNdotL, S.Roughness) * ClampedNdotL;
+        float Band = smoothstep(0.15, 0.45, Lobe);
+        Specular = FresnelSchlick(VdotH, F0) *
+                   (Band * (1.0 - S.Roughness) * Globals.ToonSpecParams.x * RampLit * 4.0);
+
+        float MetalWeight = (Role == PartRoleMetal) ? max(S.Metallic, 0.85) : S.Metallic;
+        uint MatCapIndex = (Mat.MatCapBindlessIndex != 0xFFFFFFFFu) ? Mat.MatCapBindlessIndex
+                                                                     : Globals.ToonMatCapBindless;
+        if (MetalWeight > 0.01 && MatCapIndex != 0xFFFFFFFFu) {
+            float2 MatCapUv = float2(ViewN.x * 0.49 + 0.5, 0.5 - ViewN.y * 0.49);
+            float3 MatCap =
+                BindlessTextures[NonUniformResourceIndex(MatCapIndex)].SampleLevel(MatCapUv, 0.0).rgb;
+            Diffuse = lerp(Diffuse, S.BaseColor * MatCap * 2.0,
+                           saturate(MetalWeight * Globals.ToonSpecParams.y));
+        }
+    }
+    Specular *= SpecScale;
+
+    // --- 7. Depth-Offset screen-space rim light ---
+    float3 Rim = float3(0.0, 0.0, 0.0);
+    if (SceneDepthOk && Globals.ToonRimParams.w > 0.5 && Role != PartRoleEye && Role != PartRoleBrow) {
+        float ViewNLen = length(ViewN.xy);
+        if (ViewNLen > 1e-3) {
+            float2 Dir = float2(ViewN.x, -ViewN.y) / ViewNLen;
+            float2 Offset = Dir * Globals.ToonRimParams.x * DistScale * InvViewport;
+            float SceneDepth = SampleToonSceneViewDepth(Globals, ScreenUv + Offset);
+            float Threshold = Globals.ToonRimParams.y * max(1.0, ViewDepth * 0.5);
+            float RimMask =
+                smoothstep(Threshold * 0.5, Threshold * 1.5, SceneDepth - ViewDepth) *
+                saturate(ViewNLen * 1.5);
+            float SideScale = lerp(Globals.ToonRimParams.z, 1.0, RampLit);
+            Rim = Globals.ToonRimColorAndStrength.rgb *
+                  lerp(S.BaseColor, float3(1.0, 1.0, 1.0), 0.5) *
+                  (Globals.ToonRimColorAndStrength.w * RimMask * SideScale * Mat.ToonParams.y);
+        }
+    }
+
+    // --- 8. Flattened IBL ambient (soft, direction-agnostic fill typical of anime shading) ---
+    float3 FlatN = normalize(lerp(N, float3(0.0, 1.0, 0.0), saturate(Globals.ToonLightParams.z)));
+    float3 Irradiance = Globals.SkyHorizonColor.rgb * 0.5;
+    if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
+        Irradiance =
+            BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)]
+                .SampleLevel(FlatN, 0.0)
+                .rgb;
+    }
+    float3 AmbientLight = Irradiance * (IblIntensity * Globals.ToonLightParams.y);
+    float3 Ambient = S.BaseColor * AmbientLight * lerp(1.0, S.Ao, 0.5);
+
+    float3 DirectLight =
+        max(SunRadiance * (Globals.ToonLightParams.x / Pi),
+            float3(Globals.ToonLightParams.w, Globals.ToonLightParams.w, Globals.ToonLightParams.w));
+
+    return Diffuse * DirectLight + (Specular + Rim) * (DirectLight + AmbientLight * 0.5) + Ambient +
+           S.Emissive;
+}

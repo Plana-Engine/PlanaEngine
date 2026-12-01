@@ -2,20 +2,26 @@
 
 #include <charconv>
 #include <cstdio>
+#include <exception>
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
+#include <vector>
 
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcClient.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/McpServerBridge.h"
 #include "plana/core/Log.h"
+#include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/rhi/Device.h"
 #if !defined(PLANA_HEADLESS_ONLY)
-#include "plana/inspector/InspectorApp.h"
+#include "plana/devtools/DevToolsApp.h"
 #endif
 #if defined(_WIN32)
 #include <fcntl.h>
@@ -125,7 +131,8 @@ std::string GetUsageText() {
            "Execution & Rendering Options:\n"
            "  --headless                 Run in headless mode (default)\n"
            "  --window                   Run with an SDL3 + Vulkan 1.3 window\n"
-           "  --inspector                   Launch docked Dear ImGui Inspector overlay\n"
+           "  --devtools                 Launch Dear ImGui DevTools (docked viewport layout;\n"
+           "                             starts on an empty scene unless --scene is given)\n"
            "  --render                   Enable Vulkan 1.3 offscreen rendering in headless mode\n"
            "  --no-render                Disable GPU rendering subsystem\n"
            "  --no-validation            Disable Vulkan Validation Layers\n"
@@ -139,12 +146,14 @@ std::string GetUsageText() {
            "  --diff-out <PNG>           Save visual diff heatmap PNG when --golden is used\n"
            "  --frames <N>               Execute N frames and exit (default: 1 headless, 0 "
            "window)\n"
-           "  --seed <U64>               Deterministic simulation seed (decimal or 0x hex)\n"
+           "  --warmup-frames <N>        Run N extra leading frames excluded from timing stats\n"
+           "                             (--frames N stays the measured count)\n"
+           "  --seed <U64>              Deterministic simulation seed (decimal or 0x hex)\n"
            "  --threads <N>              Worker thread count for JobSystem (0 = auto)\n"
            "  --hz <HZ>                  Fixed simulation tick frequency (default: 60)\n"
            "  --width <PX>               Viewport/offscreen width (default: 1280)\n"
            "  --height <PX>              Viewport/offscreen height (default: 720)\n"
-           "  --maximized                Open window maximized (default for --inspector)\n"
+           "  --maximized                Open window maximized (default for --devtools)\n"
            "\n"
            "Agent Control Plane (JSON-RPC IPC & MCP):\n"
            "  --agent-port <PORT>        Start loopback JSON-RPC IPC server on 127.0.0.1:<PORT> "
@@ -182,8 +191,8 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
         } else if (Arg == "--window") {
             Result.Options.Mode = runtime::RuntimeMode::Window;
             Result.Options.ModeExplicit = true;
-        } else if (Arg == "--inspector") {
-            Result.Options.LaunchInspector = true;
+        } else if (Arg == "--devtools") {
+            Result.Options.LaunchDevTools = true;
             if (Result.Options.Graphics == runtime::GraphicsMode::Auto) {
                 Result.Options.Graphics = runtime::GraphicsMode::Enabled;
             }
@@ -317,6 +326,16 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
                 return Result;
             }
             Result.Options.FramesExplicit = true;
+        } else if (Arg == "--warmup-frames") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            if (!ParseUnsigned(Val, Result.Options.WarmupFrames)) {
+                Result.Ok = false;
+                Result.ErrorMessage = std::format("Invalid integer for --warmup-frames: '{}'", Val);
+                return Result;
+            }
         } else if (Arg == "--seed") {
             const auto Val = RequireValue(Arg);
             if (!Result.Ok) {
@@ -378,7 +397,7 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
         }
     }
 
-    if (Result.Options.LaunchInspector) {
+    if (Result.Options.LaunchDevTools) {
         if (!Result.Options.ModeExplicit && !Result.Options.FramesExplicit) {
             Result.Options.Mode = runtime::RuntimeMode::Window;
         }
@@ -386,9 +405,10 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             Result.Options.Maximized = true;
         }
         if (!Result.Options.SceneExplicit) {
+            // DevTools opens on an empty world; scenes are picked from "Scene > Load Scene" or via --scene.
             Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
-            Result.Options.StartEmptyWorldScene = false;
-            Result.Options.SceneFilePath = "scenes/default_sandbox.scene.json";
+            Result.Options.StartEmptyWorldScene = true;
+            Result.Options.SceneFilePath.clear();
         }
     }
 
@@ -401,7 +421,65 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
         }
     }
 
+    if (Result.Options.Frames > std::numeric_limits<u64>::max() - Result.Options.WarmupFrames) {
+        Result.Ok = false;
+        Result.ErrorMessage = "--frames plus --warmup-frames overflows the frame counter";
+        return Result;
+    }
+
     return Result;
+}
+
+std::vector<std::string> BuildGameCliArgs(
+    std::span<const std::string_view> Args,
+    std::string_view DefaultScene,
+    bool BareRunOpensWindow
+) {
+    std::vector<std::string> Out;
+    Out.reserve(Args.size() + 3u);
+    bool HasSceneArg = false;
+    bool WantsHelp = false;
+    for (const std::string_view Arg : Args) {
+        Out.emplace_back(Arg);
+        if (Arg == "--scene") {
+            HasSceneArg = true;
+        } else if (Arg == "-h" || Arg == "--help") {
+            WantsHelp = true;
+        }
+    }
+    if (Args.empty() && BareRunOpensWindow) {
+        Out.emplace_back("--window");
+    }
+    if (!HasSceneArg && !WantsHelp && !DefaultScene.empty()) {
+        Out.emplace_back("--scene");
+        Out.emplace_back(DefaultScene);
+    }
+    return Out;
+}
+
+int RunGameCli(int Argc, char** Argv, gameplay::IGameModule& GameModule, std::string_view DefaultScene) {
+    try {
+        std::vector<std::string_view> RawArgs;
+        for (int Index = 1; Index < Argc; ++Index) {
+            RawArgs.emplace_back(Argv[Index]);
+        }
+#if defined(PLANA_HEADLESS_ONLY)
+        constexpr bool BareRunOpensWindow = false;
+#else
+        constexpr bool BareRunOpensWindow = true;
+#endif
+        const std::vector<std::string> OwnedArgs = BuildGameCliArgs(RawArgs, DefaultScene, BareRunOpensWindow);
+        std::vector<std::string_view> ViewArgs(OwnedArgs.begin(), OwnedArgs.end());
+        return RunCli(ViewArgs, &GameModule);
+    } catch (const std::exception& Ex) {
+        const std::string ModuleName(GameModule.GetName());
+        std::fprintf(stderr, "[FATAL][%s] Unhandled exception: %s\n", ModuleName.c_str(), Ex.what());
+        return 1;
+    } catch (...) {
+        const std::string ModuleName(GameModule.GetName());
+        std::fprintf(stderr, "[FATAL][%s] Unhandled unknown exception\n", ModuleName.c_str());
+        return 1;
+    }
 }
 
 int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
@@ -418,8 +496,8 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     }
 
 #if defined(PLANA_HEADLESS_ONLY)
-    if (Parsed.Options.LaunchInspector) {
-        PLANA_LOG_ERROR("CLI", "--inspector is unavailable when built with PLANA_HEADLESS_ONLY=ON");
+    if (Parsed.Options.LaunchDevTools) {
+        PLANA_LOG_ERROR("CLI", "--devtools is unavailable when built with PLANA_HEADLESS_ONLY=ON");
         return 2;
     }
 #endif
@@ -501,7 +579,10 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     Config.FixedTimestepSeconds = 1.0 / Parsed.Options.TickHz;
     Config.RandomSeed = Parsed.Options.Seed;
     Config.WorkerThreads = Parsed.Options.WorkerThreads;
-    Config.MaxFrames = Parsed.Options.Frames;
+    // --frames is the measured frame count; warm-up frames run first and are excluded from timing stats.
+    // MaxFrames == 0 means "run until quit", so warm-up only extends a bounded run.
+    Config.MaxFrames = (Parsed.Options.Frames > 0) ? Parsed.Options.Frames + Parsed.Options.WarmupFrames : 0u;
+    Config.TimingWarmupFrames = Parsed.Options.WarmupFrames;
     Config.GameModule = GameModule;
 
     runtime::Runtime EngineRuntime;
@@ -516,10 +597,10 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     }
 
 #if !defined(PLANA_HEADLESS_ONLY)
-    std::unique_ptr<inspector::InspectorSession> ActiveInspector;
-    if (Parsed.Options.LaunchInspector) {
-        ActiveInspector = std::make_unique<inspector::InspectorSession>();
-        if (!ActiveInspector->Initialize(EngineRuntime)) {
+    std::unique_ptr<devtools::DevToolsSession> ActiveDevTools;
+    if (Parsed.Options.LaunchDevTools) {
+        ActiveDevTools = std::make_unique<devtools::DevToolsSession>();
+        if (!ActiveDevTools->Initialize(EngineRuntime)) {
             EngineRuntime.Shutdown();
             core::Logger::SetConsoleEnabled(PrevConsole);
             return 1;
@@ -535,9 +616,9 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         IpcServer = std::make_unique<agent::AgentIpcServer>(EngineRuntime);
         if (!IpcServer->Start(agent::AgentIpcServerConfig{.Port = Parsed.Options.AgentPort})) {
 #if !defined(PLANA_HEADLESS_ONLY)
-            if (ActiveInspector != nullptr) {
-                ActiveInspector->Shutdown();
-                ActiveInspector.reset();
+            if (ActiveDevTools != nullptr) {
+                ActiveDevTools->Shutdown();
+                ActiveDevTools.reset();
             }
 #endif
             EngineRuntime.Shutdown();
@@ -656,13 +737,24 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         IpcServer->Stop();
         IpcServer.reset();
     }
+    // DevTools scene handoff: the successor executable starts only after this process released its agent
+    // port, window and GPU device.
+    std::optional<platform::ProcessLaunchRequest> Handoff;
 #if !defined(PLANA_HEADLESS_ONLY)
-    if (ActiveInspector != nullptr) {
-        ActiveInspector->Shutdown();
-        ActiveInspector.reset();
+    if (ActiveDevTools != nullptr) {
+        Handoff = ActiveDevTools->TakePendingHandoff();
+        ActiveDevTools->Shutdown();
+        ActiveDevTools.reset();
     }
 #endif
     EngineRuntime.Shutdown();
+    if (Handoff.has_value()) {
+        std::string HandoffError;
+        if (!platform::LaunchDetachedProcess(*Handoff, HandoffError)) {
+            PLANA_LOG_ERROR("CLI", "Scene handoff failed: {}", HandoffError);
+            ExitCode = 1;
+        }
+    }
     core::Logger::SetConsoleEnabled(PrevConsole);
     return ExitCode;
 }

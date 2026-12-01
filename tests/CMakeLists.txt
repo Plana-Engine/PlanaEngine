@@ -7,7 +7,8 @@ add_executable(plana_tests
     TestCoreFoundation.cpp
     TestCoreMemory.cpp
     TestCoreReflection.cpp
-    TestInspectorOverlay.cpp
+    TestDevToolsOverlay.cpp
+    TestGameProjects.cpp
     TestHumanoidAndVrmCooker.cpp
     TestHumanoidRenderM5.cpp
     TestInputActionAndAnim.cpp
@@ -18,6 +19,8 @@ add_executable(plana_tests
     TestRhiAndRender.cpp
     TestRhiM3Features.cpp
     TestRuntimeAndCli.cpp
+    TestSpringBone.cpp
+    TestCharacterRenderM6.cpp
     TestVehicleCharacterSandbox.cpp
     TestWorldEcsAndScene.cpp
 )
@@ -26,6 +29,7 @@ target_compile_definitions(plana_tests
     PRIVATE
         PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
         PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
+        PLANA_TEST_STAGED_CONTENT_DIR="${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
         $<$<BOOL:${PLANA_BUILD_COOKER}>:PLANA_HAS_COOKER=1>
 )
 
@@ -47,7 +51,7 @@ target_link_libraries(plana_tests
         plana::cli_lib
         plana::samples::vehicle_sandbox
         $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
-        $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::inspector>
+        $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>
 )
 
 if(TARGET plana_cook_default_assets)

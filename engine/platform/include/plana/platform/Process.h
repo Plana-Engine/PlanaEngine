@@ -1,0 +1,26 @@
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace plana::platform {
+
+// A process to start: absolute or working-directory-relative executable path plus its arguments
+// (without argv[0]).
+struct ProcessLaunchRequest {
+    std::string ExecutablePath;
+    std::vector<std::string> Arguments;
+};
+
+// Quotes one argument so CommandLineToArgvW / the MSVC CRT parse it back unchanged.
+[[nodiscard]] std::string QuoteWindowsCommandLineArgument(std::string_view Argument);
+// Full Windows command line: quoted executable path followed by every quoted argument.
+[[nodiscard]] std::string BuildWindowsCommandLine(const ProcessLaunchRequest& Request);
+
+// Starts Request as an independent process in the current working directory and returns without
+// waiting. The child inherits this process's stdin/stdout/stderr, so a launcher that redirected this
+// process's output keeps capturing the successor's log.
+bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& OutError);
+
+}  // namespace plana::platform

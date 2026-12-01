@@ -26,6 +26,7 @@
 #pragma GCC diagnostic pop
 #endif
 
+#include <cstddef>
 #include <cstring>
 #endif
 
@@ -75,24 +76,19 @@ void Profiler::EmitMessage([[maybe_unused]] std::string_view Text) noexcept {
 
 #if defined(PLANA_ENABLE_TRACY)
 
-ProfileScopeGuard::ProfileScopeGuard(
-    const char* ZoneName,
-    const char* FunctionName,
-    const char* FileName,
-    u32 LineNumber,
-    u32 ColorRgb
-) noexcept {
-    const u64 SrcLoc = ___tracy_alloc_srcloc_name(
-        LineNumber,
-        FileName,
-        FileName != nullptr ? std::strlen(FileName) : 0u,
-        FunctionName,
-        FunctionName != nullptr ? std::strlen(FunctionName) : 0u,
-        ZoneName,
-        ZoneName != nullptr ? std::strlen(ZoneName) : 0u,
-        ColorRgb
-    );
-    const TracyCZoneCtx Zone = ___tracy_emit_zone_begin_alloc(SrcLoc, 1);
+static_assert(sizeof(ProfileSourceLocation) == sizeof(___tracy_source_location_data));
+static_assert(alignof(ProfileSourceLocation) == alignof(___tracy_source_location_data));
+static_assert(offsetof(ProfileSourceLocation, Name) == offsetof(___tracy_source_location_data, name));
+static_assert(offsetof(ProfileSourceLocation, Function) == offsetof(___tracy_source_location_data, function));
+static_assert(offsetof(ProfileSourceLocation, File) == offsetof(___tracy_source_location_data, file));
+static_assert(offsetof(ProfileSourceLocation, Line) == offsetof(___tracy_source_location_data, line));
+static_assert(offsetof(ProfileSourceLocation, Color) == offsetof(___tracy_source_location_data, color));
+
+ProfileScopeGuard::ProfileScopeGuard(const ProfileSourceLocation* Location) noexcept {
+    // Layout-compatible static source location (see static_asserts above): Tracy registers the
+    // pointer once, so entering a scope no longer allocates a dynamic source location.
+    const auto* TracyLocation = reinterpret_cast<const ___tracy_source_location_data*>(Location);
+    const TracyCZoneCtx Zone = ___tracy_emit_zone_begin(TracyLocation, 1);
     Ctx.Id = Zone.id;
     Ctx.Active = Zone.active;
 }

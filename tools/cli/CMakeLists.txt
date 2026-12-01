@@ -14,7 +14,7 @@ target_link_libraries(plana_cli_lib
         plana::agent
     PRIVATE
         plana::compiler_options
-        $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::inspector>
+        $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>
 )
 
 add_executable(plana_cli

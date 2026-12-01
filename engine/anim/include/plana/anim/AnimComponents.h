@@ -152,6 +152,18 @@ struct ModularCharacterComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Opt-in VRM SpringBone secondary physics (hair / cloth / accessories) for a SkeletalMesh entity whose
+// cooked avatar carries "spring_bones" data. Scales multiply the global "springbone" tuning domain.
+struct SpringBoneComponent {
+    bool Enabled = true;
+    f32 WindScale = 1.0f;
+    f32 StiffnessScale = 1.0f;
+    f32 GravityScale = 1.0f;
+    f32 DragScale = 1.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Attaches an entity's world Transform to a named Bone Socket on a target humanoid entity.
 struct SocketAttachmentComponent {
     bool Enabled = true;

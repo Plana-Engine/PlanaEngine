@@ -7,6 +7,7 @@
 
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetTypes.h"
+#include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 
@@ -113,6 +114,17 @@ struct GltfCookSummary {
     const asset::AnimationAssetData& Animation,
     const core::Uuid& SourceHash
 );
+
+// Infers the Toon character part role from a VRM / glTF material name (VRoid `_SKIN` / `_HAIR` /
+// `_EYE` / `_FACE` / `_CLOTH` suffix convention plus generic lower-case keywords).
+[[nodiscard]] asset::MaterialPartRole InferMaterialPartRole(std::string_view MaterialName);
+
+// Computes position-welded, angle-weighted smoothed normals for inverted-hull outlines and stores
+// them octahedral-encoded in ExtraMeshVertex::CustomFlags (sets HasExtraStream | HasOutlineNormal).
+void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn);
+
+[[nodiscard]] u32 EncodeOctahedralNormal(const core::Vec3& Normal) noexcept;
+[[nodiscard]] core::Vec3 DecodeOctahedralNormal(u32 Packed) noexcept;
 
 // Cooks a glTF 2.0 (.gltf or .glb) file into Content-Addressed .passet containers inside
 // OutputCookedDir and merges/writes deterministic asset_manifest.json.

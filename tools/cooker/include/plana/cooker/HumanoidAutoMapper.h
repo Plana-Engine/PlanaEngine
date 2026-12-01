@@ -23,6 +23,9 @@ struct VrmMaterialHint {
     bool OverrideDoubleSided = false;
     bool DoubleSided = false;
     std::array<f32, 4> CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
+    bool HasShadeColor = false;
+    // Linear-space MToon shade color.
+    std::array<f32, 3> ShadeColor{1.0f, 1.0f, 1.0f};
     i32 ShadeMultiplyTextureIndex = -1;
 };
 

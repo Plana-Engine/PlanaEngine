@@ -101,6 +101,28 @@ enum class MaterialAlphaMode : u8 {
     Blend = 2,
 };
 
+// Character part role selecting the Toon sub-profile (ToonDefault / ToonFace / ToonHair / ToonEye)
+// plus skin SSS, eyebrow see-through, and outline behaviour. Inferred by tools/cooker from VRM /
+// glTF material names and overridable through the `<model>.cook.json` sidecar.
+enum class MaterialPartRole : u8 {
+    None = 0,
+    Face = 1,
+    Skin = 2,
+    Hair = 3,
+    Eye = 4,
+    Brow = 5,
+    Cloth = 6,
+    Metal = 7,
+};
+
+namespace MaterialToonFlags {
+inline constexpr u32 None = 0u;
+inline constexpr u32 DisableOutline = 1u << 0u;
+inline constexpr u32 HasShadeColor = 1u << 1u;
+inline constexpr u32 DisableSeeThrough = 1u << 2u;
+inline constexpr u32 EyeParallax = 1u << 3u;
+}  // namespace MaterialToonFlags
+
 namespace MeshVertexFlags {
 inline constexpr u32 None = 0u;
 inline constexpr u32 HasExtraStream = 1u << 0u;
@@ -108,6 +130,8 @@ inline constexpr u32 HasColor0 = 1u << 1u;
 inline constexpr u32 HasTexCoord1 = 1u << 2u;
 inline constexpr u32 HasSkinning = 1u << 3u;
 inline constexpr u32 HasMorphTargets = 1u << 4u;
+// ExtraMeshVertex::CustomFlags holds an octahedral-encoded (2x unorm16) smoothed outline normal.
+inline constexpr u32 HasOutlineNormal = 1u << 5u;
 }  // namespace MeshVertexFlags
 
 struct AssetContainerHeader {
@@ -240,16 +264,27 @@ struct MaterialBinaryDesc {
     ShadingModelId ShadingModel = ShadingModelId::LitPbr;
     MaterialAlphaMode AlphaMode = MaterialAlphaMode::Opaque;
     u8 DoubleSided = 0;
-    u8 Flags = 0;
+    MaterialPartRole PartRole = MaterialPartRole::None;
+    // Toon: x=ShadingShift, y=ShadingToony, z=ShadeColor luminance, w=reserved.
     std::array<f32, 4> CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
-    u32 Padding0 = 0;
+    u32 ToonFlags = MaterialToonFlags::None;
     std::array<u64, 2> AlbedoTextureHash{0, 0};
     std::array<u64, 2> NormalTextureHash{0, 0};
     std::array<u64, 2> OrmTextureHash{0, 0};
     std::array<u64, 2> EmissiveTextureHash{0, 0};
+    // Toon: MToon shade-multiply texture.
     std::array<u64, 2> CustomTextureHash{0, 0};
+    // Toon: x=OutlineWidthScale, y=RimScale, z=SpecularScale, w=ShadowScale.
+    std::array<f32, 4> ToonParams{1.0f, 1.0f, 1.0f, 1.0f};
+    // Toon: rgb = MToon shade color (valid when MaterialToonFlags::HasShadeColor), a = reserved.
+    std::array<f32, 4> ShadeColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
+    // Toon: rgb = outline tint multiplied over albedo, a = blend toward this tint (0 = global default).
+    std::array<f32, 4> OutlineColor{0.0f, 0.0f, 0.0f, 0.0f};
+    std::array<u64, 2> RampTextureHash{0, 0};
+    std::array<u64, 2> FaceSdfTextureHash{0, 0};
+    std::array<u64, 2> MatCapTextureHash{0, 0};
 };
-static_assert(sizeof(MaterialBinaryDesc) == 152, "MaterialBinaryDesc must be 152 bytes");
+static_assert(sizeof(MaterialBinaryDesc) == 248, "MaterialBinaryDesc must be 248 bytes");
 
 // M4 Skeletal & M7 .paudio shared header extension contracts.
 struct SkeletonHeaderBinaryDesc {

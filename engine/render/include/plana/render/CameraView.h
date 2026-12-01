@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,6 +21,7 @@ enum class ToneMapOperator : u8 {
     Aces = 0,
     Agx = 1,
     Neutral = 2,
+    Gt = 3,
 };
 
 enum class AntiAliasingMode : u8 {
@@ -47,6 +50,44 @@ struct RenderEnvironmentSettings {
     u32 ShadowMapResolution = 1024;
 };
 
+// Physically based thin-lens Bokeh depth of field (portrait / close-up focusing).
+struct RenderDepthOfFieldSettings {
+    bool Enabled = false;
+    f32 FocusDistanceM = 2.0f;
+    f32 ApertureFStop = 2.0f;
+    f32 SensorHeightMm = 24.0f;
+    f32 MaxCocRadiusPixels = 14.0f;
+    // Bokeh radii are authored against this vertical resolution and scaled to the real viewport.
+    f32 ReferenceHeightPixels = 1080.0f;
+};
+
+// Multi-level mip-chain Dual-Kawase bloom.
+struct RenderBloomSettings {
+    bool Enabled = false;
+    f32 Threshold = 1.0f;
+    f32 SoftKnee = 0.5f;
+    f32 Intensity = 0.06f;
+    f32 Scatter = 0.7f;
+    u32 MipCount = 5;
+};
+
+// Stylized color grading applied after tone mapping (Shadow / Midtone / Highlight tints + LUT).
+struct RenderColorGradingSettings {
+    bool Enabled = false;
+    core::Vec3 ShadowTint{1.0f, 1.0f, 1.0f};
+    core::Vec3 MidtoneTint{1.0f, 1.0f, 1.0f};
+    core::Vec3 HighlightTint{1.0f, 1.0f, 1.0f};
+    f32 ShadowMidPivot = 0.25f;
+    f32 MidHighlightPivot = 0.65f;
+    f32 Saturation = 1.0f;
+    f32 Contrast = 1.0f;
+    f32 LutStrength = 1.0f;
+    // Unwrapped 3D LUT strip (LutSize^2 x LutSize RGBA8, slices laid out along +X). Empty = none.
+    u32 LutSize = 0;
+    u64 LutRevision = 0;
+    std::shared_ptr<const std::vector<u8>> LutStripRgba8;
+};
+
 struct RenderPostProcessSettings {
     ToneMapOperator ToneMapper = ToneMapOperator::Aces;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Fxaa;
@@ -56,6 +97,76 @@ struct RenderPostProcessSettings {
     bool ForceInstantExposure = false;
     bool GpuCullingEnabled = true;
     u32 DebugViewMode = 0;
+    RenderDepthOfFieldSettings DepthOfField{};
+    RenderBloomSettings Bloom{};
+    RenderColorGradingSettings ColorGrading{};
+};
+
+// One row of the multi-layer Toon ramp LUT atlas (indexed by asset::MaterialPartRole).
+struct RenderToonRampRow {
+    f32 ShadowThreshold = 0.50f;
+    f32 ShadowSoftness = 0.05f;
+    f32 DeepShadowThreshold = 0.18f;
+    f32 DeepShadowSoftness = 0.10f;
+    core::Vec3 ShadowTint{0.62f, 0.60f, 0.72f};
+    core::Vec3 DeepShadowTint{0.42f, 0.40f, 0.56f};
+};
+
+inline constexpr u32 ToonRampRowCount = 8;
+
+// Scene-wide subculture (NPR / PBR hybrid) character shading look extracted from Toon tuning.
+struct RenderToonSettings {
+    std::array<RenderToonRampRow, ToonRampRowCount> RampRows{};
+    u64 RampRevision = 1;
+
+    f32 DirectLightScale = 1.15f;
+    f32 AmbientScale = 1.0f;
+    f32 IblFlatten = 0.75f;
+    f32 MinShadowLight = 0.0f;
+
+    core::Vec3 SssTint{1.0f, 0.42f, 0.30f};
+    f32 SssStrength = 0.22f;
+
+    bool RimEnabled = true;
+    core::Vec3 RimColor{1.0f, 0.97f, 0.92f};
+    f32 RimStrength = 0.55f;
+    f32 RimWidthPixels = 3.5f;
+    f32 RimDepthThresholdM = 0.06f;
+    f32 RimShadowSideScale = 0.35f;
+
+    f32 FaceSdfSoftness = 0.04f;
+    f32 FaceSphericalNormalBlend = 0.80f;
+    f32 FaceCenterHeightM = 0.085f;
+    f32 FaceRadiusM = 0.13f;
+    bool HairShadowEnabled = true;
+    f32 HairShadowOffsetPixels = 7.0f;
+    f32 HairShadowStrength = 0.55f;
+    f32 HairShadowMaxDepthM = 0.12f;
+
+    f32 HairSpecularStrength = 0.20f;
+    f32 HairSpecularExponent = 220.0f;
+    f32 HairSpecularShift = 0.12f;
+    f32 HairSecondaryStrength = 0.06f;
+    f32 HairSecondaryExponent = 40.0f;
+    f32 HairSecondaryShift = -0.18f;
+
+    f32 EyeParallaxDepth = 0.035f;
+    f32 EyeHighlightStrength = 1.4f;
+    f32 EyeHighlightExponent = 180.0f;
+    bool SeeThroughEnabled = true;
+    f32 SeeThroughOpacity = 0.55f;
+
+    f32 SpecularStrength = 0.85f;
+    f32 MatCapStrength = 0.65f;
+
+    bool OutlineEnabled = true;
+    f32 OutlineWidthPixels = 1.6f;
+    f32 OutlineMaxWidthM = 0.004f;
+    f32 OutlineFadeStartM = 14.0f;
+    f32 OutlineFadeEndM = 38.0f;
+    f32 OutlineDepthBias = 0.0006f;
+    core::Vec3 OutlineDarkTint{0.28f, 0.22f, 0.26f};
+    f32 OutlineReferenceHeightPixels = 1080.0f;
 };
 
 // Camera state anchored in 64-bit world space (WorldPos64).
@@ -122,6 +233,14 @@ struct RenderObject {
     core::Mat4 LocalMatrix{1.0f};
     RenderShadingOverride ShadingOverride = RenderShadingOverride::FromMaterial;
 
+    // Optional head / face frame (ToonFace SDF shadows, spherical normal correction, eye & brow
+    // see-through). Derived from the object transform when HasFaceFrame == false.
+    bool HasFaceFrame = false;
+    core::WorldPos64 FaceCenterWorld{0.0, 0.0, 0.0};
+    core::Vec3 FaceForward{0.0f, 0.0f, 1.0f};
+    core::Vec3 FaceRight{1.0f, 0.0f, 0.0f};
+    f32 FaceRadius = 0.13f;
+
     // Subtracts CameraOrigin in float64 BEFORE converting translation to float32.
     [[nodiscard]] core::Mat4 BuildCameraRelativeModelMatrix(const core::WorldPos64& CameraOrigin) const noexcept {
         const core::Vec3 CameraRelativePos = WorldPosition.ToCameraRelative(CameraOrigin);
@@ -176,6 +295,7 @@ struct RenderScene {
     core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
     RenderEnvironmentSettings Environment{};
     RenderPostProcessSettings PostProcess{};
+    RenderToonSettings Toon{};
     std::vector<RenderObject> Objects;
     std::vector<core::Mat4> BoneMatrices;
     std::vector<core::Mat4> PrevBoneMatrices;

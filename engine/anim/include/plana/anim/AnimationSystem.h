@@ -9,6 +9,7 @@
 #include "plana/anim/AnimGraph.h"
 #include "plana/anim/AnimTypes.h"
 #include "plana/anim/HumanoidRetargeter.h"
+#include "plana/anim/SpringBoneSolver.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
@@ -55,6 +56,10 @@ public:
 
     [[nodiscard]] AnimGraphStore& GetGraphStore() noexcept;
     [[nodiscard]] const AnimGraphStore& GetGraphStore() const noexcept;
+
+    // Global SpringBone secondary physics tuning (tuning domain "springbone", .springbone.json).
+    [[nodiscard]] SpringBoneTuningStore& GetSpringBoneTuning() noexcept;
+    [[nodiscard]] const SpringBoneTuningStore& GetSpringBoneTuning() const noexcept;
 
     void SetViewerWorldPosition(const core::WorldPos64& ViewerPos) noexcept;
     void SetLodThrottleConfig(const AnimLodThrottleConfig& Config) noexcept;

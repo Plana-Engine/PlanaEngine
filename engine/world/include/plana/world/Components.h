@@ -119,8 +119,17 @@ struct EnvironmentComponent {
     f32 ShadowNormalBias = 0.025f;
     u32 ShadowCascadeCount = 4;
     u32 ShadowMapResolution = 1024;
+    // Named look profiles resolved by the runtime "toon" / "postprocess" tuning domains
+    // (empty = each domain's default profile).
+    std::string ToonProfile;
+    std::string PostProcessProfile;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+enum class CameraFocusMode : u8 {
+    Manual = 0,
+    TrackTarget = 1,
 };
 
 struct CameraComponent {
@@ -128,6 +137,20 @@ struct CameraComponent {
     f32 NearPlane = 0.1f;
     f32 FarPlane = 2000.0f;
     bool Primary = true;
+
+    // Thin-lens focus state consumed by Bokeh depth of field (enabled per "postprocess" look profile).
+    // TrackTarget keeps FocusTargetUuid in focus (humanoids: face center) while the camera or the
+    // target moves; it falls back to FocusDistanceM when the target is missing.
+    CameraFocusMode FocusMode = CameraFocusMode::Manual;
+    f32 FocusDistanceM = 2.0f;
+    f32 ApertureFStop = 2.0f;
+    f32 SensorHeightMm = 24.0f;
+    core::Uuid FocusTargetUuid{};
+    // Exponential focus-pull rate in 1/s. 0 (default) snaps every frame, which is what a freely
+    // moved camera needs; set ~4..10 for a cinematic rack focus between targets.
+    f32 FocusSmoothingSpeed = 0.0f;
+    // Telemetry: smoothed focus distance currently fed to the renderer (0 = not evaluated yet).
+    f32 CurrentFocusDistanceM = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

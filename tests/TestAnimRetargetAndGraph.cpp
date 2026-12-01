@@ -619,6 +619,34 @@ TEST_CASE(
         const core::DVec3 Moved = WalkTrans->Position.OffsetFrom(StartPos);
         CHECK(Moved.x == Catch::Approx(1.0).margin(0.06));
         CHECK(std::abs(Moved.z) < 0.06);
+
+        // 5b. Swapping the avatar re-resolves the Hips T-pose, so the cached clip-start yaw must be
+        // re-measured: with a T-pose yawed +90 deg the same clip still turns +90 deg (+X -> -Z) and then
+        // walks 1m along the new facing. A stale yaw base moves the character along world -X instead.
+        asset::HumanoidAvatarData TurnedAvatar = TurnWalkAvatar;
+        {
+            auto& HipsMap = TurnedAvatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)];
+            HipsMap.BindModelRotation = Yaw90;
+            HipsMap.TPoseModelRotation = Yaw90;
+        }
+        Engine.GetAssetManager().RegisterMemoryAvatar("test_turn_walk_rig/avatar_turned", TurnedAvatar);
+
+        auto* SwapSkel = WorldRef.TryGet<anim::SkeletalMeshComponent>(WalkEnt);
+        auto* SwapAnim = WorldRef.TryGet<anim::AnimatorComponent>(WalkEnt);
+        REQUIRE(SwapSkel != nullptr);
+        REQUIRE(SwapAnim != nullptr);
+        SwapSkel->AvatarAssetPath = "test_turn_walk_rig/avatar_turned";
+        SwapAnim->CurrentTimeSeconds = 0.0f;
+        const core::WorldPos64 SwapStartPos = WalkTrans->Position;
+
+        REQUIRE(Engine.StepFrames(75) == 75ULL);
+        const auto* SwapTrans = WorldRef.TryGet<world::TransformComponent>(WalkEnt);
+        REQUIRE(SwapTrans != nullptr);
+        const core::Vec3 SwapFwd = SwapTrans->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
+        CHECK(SwapFwd.z == Catch::Approx(-1.0f).margin(0.05f));
+        const core::DVec3 SwapMoved = SwapTrans->Position.OffsetFrom(SwapStartPos);
+        CHECK(SwapMoved.z == Catch::Approx(-1.0).margin(0.06));
+        CHECK(std::abs(SwapMoved.x) < 0.06);
         REQUIRE(WorldRef.DestroyEntity(WalkEnt));
     }
     const nlohmann::json AllResp = Dispatcher.ExecuteRequest({

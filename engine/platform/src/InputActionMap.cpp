@@ -397,6 +397,9 @@ void InputActionMap::ResetDefaults() {
     FreeCamCtx.EvaluateMoveVector = true;
     FreeCamCtx.Actions["sprint"] = {InputButton::Sprint};
     FreeCamCtx.Actions["camera_toggle"] = {InputButton::CameraToggle};
+    // Unreal-style viewport fly (only applied while the look button / RMB is held).
+    FreeCamCtx.Actions["fly_up"] = {KeyCode::KeyE, KeyCode::Numpad9, KeyCode::PageUp};
+    FreeCamCtx.Actions["fly_down"] = {KeyCode::KeyQ, KeyCode::Numpad7, KeyCode::PageDown};
     Contexts.emplace("FreeCam", std::move(FreeCamCtx));
 
     InputContextBindings UiCtx{};
@@ -425,6 +428,19 @@ bool InputActionMap::HasContext(std::string_view Name) const {
 const InputContextBindings* InputActionMap::FindContext(std::string_view Name) const {
     const auto It = Contexts.find(std::string(Name));
     return (It != Contexts.end()) ? &It->second : nullptr;
+}
+
+bool InputActionMap::IsContextActionDown(
+    std::string_view ContextName,
+    std::string_view ActionName,
+    const InputFrame& Frame
+) const {
+    const InputContextBindings* Ctx = FindContext(ContextName);
+    if (Ctx == nullptr) {
+        return false;
+    }
+    const auto It = Ctx->Actions.find(std::string(ActionName));
+    return It != Ctx->Actions.end() && AnyButtonDown(Frame, It->second);
 }
 
 void InputActionMap::SetGamepadSettings(const GamepadCurveSettings& Settings) {

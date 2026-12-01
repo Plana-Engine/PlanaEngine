@@ -9,7 +9,8 @@
     {
       "name": "joltphysics",
       "features": [
-        "debugrenderer"
+        "debugrenderer",
+        "rtti"
       ]
     },
     "lodepng",
@@ -41,7 +42,7 @@
       ]
     },
     "window": {
-      "description": "Windowed platform, input, and developer inspector UI via SDL3 and Dear ImGui",
+      "description": "Windowed platform, input, and developer DevTools UI via SDL3 and Dear ImGui",
       "dependencies": [
         {
           "name": "imgui",

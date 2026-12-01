@@ -199,14 +199,99 @@ function Get-PlanaExe {
     return Join-Path $RepoRoot "build\$Preset\bin\plana.exe"
 }
 
+# Content-layer game / sample projects: each samples/*/ or games/*/ directory with a plana_project.json
+# descriptor (single source of truth, see cmake/PlanaGameProject.cmake). Scanning the source
+# descriptors keeps the menu correct before the first build; executables are built on demand.
+function Get-GameProjects {
+    $Projects = @()
+    foreach ($Root in @("samples", "games")) {
+        $RootDir = Join-Path $RepoRoot $Root
+        if (-not (Test-Path $RootDir)) { continue }
+        foreach ($Dir in (Get-ChildItem -Directory -Path $RootDir | Sort-Object Name)) {
+            $Descriptor = Join-Path $Dir.FullName "plana_project.json"
+            if (-not (Test-Path $Descriptor)) { continue }
+            try {
+                $Json = Get-Content -Raw -Encoding UTF8 -Path $Descriptor | ConvertFrom-Json
+            } catch {
+                Write-Host ("[경고] 프로젝트 설명 파일을 읽지 못했습니다: {0}" -f $Descriptor) -ForegroundColor Yellow
+                continue
+            }
+            $Projects += [pscustomobject]@{
+                Name         = [string]$Json.name
+                DisplayName  = [string]$Json.display_name
+                Description  = [string]$Json.description
+                Kind         = [string]$Json.kind
+                Executable   = [string]$Json.executable
+                GameModule   = [string]$Json.game_module
+                DefaultScene = [string]$Json.default_scene
+            }
+        }
+    }
+    return ,$Projects
+}
+
+function Get-ProjectExe {
+    param($Project, [string]$Preset = "windows-debug")
+    return Join-Path $RepoRoot ("build\{0}\bin\{1}.exe" -f $Preset, $Project.Executable)
+}
+
+function Find-ProjectByGameModule {
+    param([string]$GameModule)
+    if ([string]::IsNullOrWhiteSpace($GameModule)) { return $null }
+    foreach ($Project in (Get-GameProjects)) {
+        if ($Project.GameModule -eq $GameModule) { return $Project }
+    }
+    return $null
+}
+
+# Reads the optional `required_game_module` header of a .scene.json (empty = engine-only scene).
+function Get-SceneRequiredGameModule {
+    param([string]$ScenePath)
+    try {
+        $Json = Get-Content -Raw -Encoding UTF8 -Path $ScenePath | ConvertFrom-Json
+        if ($null -ne $Json.required_game_module) { return [string]$Json.required_game_module }
+    } catch {}
+    return ""
+}
+
 function Get-TestsExe {
     param([string]$Preset = "windows-debug")
     return Join-Path $RepoRoot "build\$Preset\bin\plana_tests.exe"
 }
 
+# DevTools scene handoff: an engine that reopened itself in another game executable exits after starting
+# its successor (a child process that inherits the redirected log). Adopt that child so the menu, log
+# viewer and shutdown keep tracking the running engine.
+function Find-HandoffSuccessor {
+    param([int]$ParentPid)
+    try {
+        $Children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $ParentPid" -ErrorAction Stop |
+            Where-Object { $_.Name -like "plana*.exe" })
+    } catch {
+        return $null
+    }
+    foreach ($Child in $Children) {
+        $Proc = Get-Process -Id $Child.ProcessId -ErrorAction SilentlyContinue
+        if ($null -ne $Proc -and -not $Proc.HasExited) {
+            $SceneLabel = [System.IO.Path]::GetFileNameWithoutExtension($Child.Name)
+            if ($Child.CommandLine -match '--scene\s+"?([^"\s]+)') {
+                $SceneLabel = "{0} / {1}" -f $SceneLabel, [System.IO.Path]::GetFileName($Matches[1])
+            }
+            return @{ Process = $Proc; Label = $SceneLabel }
+        }
+    }
+    return $null
+}
+
 function Test-EngineAlive {
     if ($null -ne $Script:EngineProcess) {
         if (-not $Script:EngineProcess.HasExited) {
+            return $true
+        }
+        $Successor = Find-HandoffSuccessor -ParentPid $Script:EngineProcess.Id
+        if ($null -ne $Successor) {
+            $Script:EngineProcess = $Successor.Process
+            $Script:EngineSceneLabel = $Successor.Label
             return $true
         }
         $Script:EngineProcess = $null
@@ -648,11 +733,27 @@ function Ensure-EngineBuilt {
     return $true
 }
 
+function Ensure-ProjectBuilt {
+    param($Project, [string]$Preset = "windows-debug")
+    $Exe = Get-ProjectExe -Project $Project -Preset $Preset
+    if (-not (Test-Path $Exe)) {
+        Write-Host ("`n[빌드] '{0}' 실행 파일이 없어 자동 빌드를 시작합니다..." -f $Project.Executable) -ForegroundColor Yellow
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset $Preset -SkipTests
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Exe)) {
+            Write-Host "[오류] 빌드에 실패했습니다." -ForegroundColor Red
+            return $false
+        }
+    }
+    return $true
+}
+
 function Start-EngineWindow {
     param(
         [string]$SceneArg = "sandbox",
         [switch]$RebuildFirst,
-        [switch]$InspectorMode
+        [switch]$DevToolsMode,
+        # Game / sample project (from Get-GameProjects) whose executable hosts the scene; $null = plana.exe.
+        $Project = $null
     )
 
     if ($RebuildFirst) {
@@ -669,13 +770,17 @@ function Start-EngineWindow {
             Wait-ForContinue
             return
         }
+        if ($null -ne $Project -and -not (Ensure-ProjectBuilt -Project $Project -Preset "windows-debug")) {
+            Wait-ForContinue
+            return
+        }
         if (Test-EngineAlive) {
             Stop-RunningEngine
         }
     }
 
     New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
-    $Exe = Get-PlanaExe -Preset "windows-debug"
+    $Exe = if ($null -ne $Project) { Get-ProjectExe -Project $Project -Preset "windows-debug" } else { Get-PlanaExe -Preset "windows-debug" }
     $PortToUse = Find-FreeLoopbackPort -PreferredPort 19777
 
     $SceneLabel = switch ($SceneArg) {
@@ -684,6 +789,9 @@ function Start-EngineWindow {
         "triangle" { "컬러 삼각형 데모" }
         "empty" { "빈 3D 월드" }
         default { [System.IO.Path]::GetFileName($SceneArg) }
+    }
+    if ($null -ne $Project) {
+        $SceneLabel = "{0} / {1}" -f $Project.DisplayName, $SceneLabel
     }
 
     $Script:SessionCounter++
@@ -696,7 +804,7 @@ function Start-EngineWindow {
 
     Ensure-LogViewerWindow
 
-    $ModeFlag = if ($InspectorMode) { "--inspector" } else { "--window" }
+    $ModeFlag = if ($DevToolsMode) { "--devtools" } else { "--window" }
     $ArgList = @(
         $ModeFlag,
         "--scene", $SceneArg,
@@ -745,13 +853,28 @@ function Invoke-ScenePicker {
         @{ Id = "triangle"; Key = "3"; Label = "컬러 삼각형 데모"; Desc = "그래픽 장치 초기화 확인용 가장 단순한 내장 삼각형 화면입니다."; Color = "White"; Enabled = $true },
         @{ Id = "empty"; Key = "4"; Label = "빈 3D 월드"; Desc = "아무 물체도 없는 빈 공간입니다. [5]번 메뉴로 도형을 추가해 보세요."; Color = "White"; Enabled = $true }
     )
+    # Scenes declaring `required_game_module` open in the game executable that provides that module.
+    $SceneProjects = @{}
     $Idx = 5
     foreach ($File in $SceneFiles) {
+        $Label = ("씬 파일: {0}" -f $File.Name)
+        $Desc = "content\scenes 폴더에 저장된 사용자 씬 파일을 불러와 엽니다."
+        $Required = Get-SceneRequiredGameModule -ScenePath $File.FullName
+        if (-not [string]::IsNullOrWhiteSpace($Required)) {
+            $Owner = Find-ProjectByGameModule -GameModule $Required
+            if ($null -ne $Owner) {
+                $SceneProjects[$File.FullName] = $Owner
+                $Label = ("{0}  ({1})" -f $Label, $Owner.DisplayName)
+                $Desc = ("게임 모듈 '{0}'이 필요한 씬이라 {1}.exe로 엽니다." -f $Required, $Owner.Executable)
+            } else {
+                $Desc = ("[주의] 게임 모듈 '{0}'을 제공하는 프로젝트가 없어 상호작용 없이 plana.exe로 엽니다." -f $Required)
+            }
+        }
         $SubItems += @{
             Id = $File.FullName
             Key = "$Idx"
-            Label = ("씬 파일: {0}" -f $File.Name)
-            Desc = "content\scenes 폴더에 저장된 사용자 씬 파일을 불러와 엽니다."
+            Label = $Label
+            Desc = $Desc
             Color = "White"
             Enabled = $true
         }
@@ -768,7 +891,88 @@ function Invoke-ScenePicker {
     if ([string]::IsNullOrWhiteSpace($Chosen) -or $Chosen -eq "__CANCEL__") {
         return
     }
-    Start-EngineWindow -SceneArg $Chosen
+    Start-EngineWindow -SceneArg $Chosen -Project $SceneProjects[$Chosen]
+}
+
+# DevTools runs inside whichever executable hosts it, so a game scene only plays (e.g. vehicle enter/exit)
+# when DevTools is opened from the game executable that links its IGameModule.
+function Invoke-DevToolsHostPicker {
+    $Projects = Get-GameProjects
+    if ($Projects.Count -eq 0) {
+        Start-EngineWindow -SceneArg "empty" -DevToolsMode
+        return
+    }
+    $SubItems = @(
+        @{ Id = "__ENGINE__"; Key = "1"; Label = "엔진 전용 (plana.exe, 빈 씬)"; Desc = "게임 규칙 없이 렌더링·물리·애니메이션만 확인합니다. 게임 씬을 불러오면 상호작용(차량 탑승 등)은 동작하지 않습니다."; Color = "White"; Enabled = $true }
+    )
+    $Idx = 2
+    foreach ($Project in $Projects) {
+        $SubItems += @{
+            Id = $Project.Name
+            Key = "$Idx"
+            Label = ("{0}  ({1}.exe)" -f $Project.DisplayName, $Project.Executable)
+            Desc = ("이 게임의 규칙이 적용된 DevTools를 기본 씬({0})으로 엽니다." -f $Project.DefaultScene)
+            Color = "White"
+            Enabled = $true
+        }
+        $Idx++
+    }
+    $SubItems += @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
+
+    $Chosen = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader {
+        Write-Host "============================================================================" -ForegroundColor DarkCyan
+        Write-Host "   DevTools를 열 실행 파일 선택" -ForegroundColor Cyan
+        Write-Host "============================================================================" -ForegroundColor DarkCyan
+    } -Items $SubItems
+
+    if ([string]::IsNullOrWhiteSpace($Chosen) -or $Chosen -eq "__CANCEL__") {
+        return
+    }
+    if ($Chosen -eq "__ENGINE__") {
+        Start-EngineWindow -SceneArg "empty" -DevToolsMode
+        return
+    }
+    $Project = $Projects | Where-Object { $_.Name -eq $Chosen } | Select-Object -First 1
+    if ($null -ne $Project) {
+        Start-EngineWindow -SceneArg $Project.DefaultScene -Project $Project -DevToolsMode
+    }
+}
+
+function Invoke-GameProjectPicker {
+    $Projects = Get-GameProjects
+    $SubItems = @()
+    $Idx = 1
+    foreach ($Project in $Projects) {
+        $KindLabel = if ($Project.Kind -eq "game") { "게임" } else { "샘플" }
+        $Desc = if ([string]::IsNullOrWhiteSpace($Project.Description)) { $Project.DefaultScene } else { $Project.Description }
+        $SubItems += @{
+            Id = $Project.Name
+            Key = "$Idx"
+            Label = ("[{0}] {1}  ({2}.exe)" -f $KindLabel, $Project.DisplayName, $Project.Executable)
+            Desc = $Desc
+            Color = "White"
+            Enabled = $true
+        }
+        $Idx++
+    }
+    if ($SubItems.Count -eq 0) {
+        $SubItems += @{ Id = "__NONE__"; Key = "-"; Label = "등록된 게임/샘플이 없습니다"; Desc = "samples/<이름>/ 또는 games/<이름>/ 폴더에 plana_project.json을 추가하면 여기에 자동으로 나타납니다."; Color = "DarkGray"; Enabled = $false }
+    }
+    $SubItems += @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
+
+    $Chosen = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader {
+        Write-Host "============================================================================" -ForegroundColor DarkCyan
+        Write-Host "   실행할 게임 / 샘플 선택 (plana_project.json 자동 등록)" -ForegroundColor Cyan
+        Write-Host "============================================================================" -ForegroundColor DarkCyan
+    } -Items $SubItems
+
+    if ([string]::IsNullOrWhiteSpace($Chosen) -or $Chosen -eq "__CANCEL__" -or $Chosen -eq "__NONE__") {
+        return
+    }
+    $Project = $Projects | Where-Object { $_.Name -eq $Chosen } | Select-Object -First 1
+    if ($null -ne $Project) {
+        Start-EngineWindow -SceneArg $Project.DefaultScene -Project $Project
+    }
 }
 
 function Invoke-HeadlessCapturePreview {
@@ -953,7 +1157,7 @@ $RenderSandboxControls = {
     $WinH = 30
     try { $WinH = [Console]::WindowHeight } catch { $WinH = 30 }
     Write-Host ("-" * $Cols) -ForegroundColor DarkCyan
-    Write-Host (Format-FixedColumn -Text "  [M4 캐릭터 & 차량 샌드박스 조작법]" -TargetColumns $Cols) -ForegroundColor Cyan
+    Write-Host (Format-FixedColumn -Text "  [조작법 — 차량 승하차·주행은 [G] M4 차량 샌드박스에서]" -TargetColumns $Cols) -ForegroundColor Cyan
     if ($WinH -ge 25) {
         Write-Host (Format-FixedColumn -Text "   마우스 우클릭 누른 채 드래그 (또는 우스틱): 3인칭 카메라 회전" -TargetColumns $Cols) -ForegroundColor Gray
         Write-Host (Format-FixedColumn -Text "   보행 중: W/A/S/D 이동 | Left Shift 질주 | Space 점프 | C 앉기 | E/F 차량 탑승" -TargetColumns $Cols) -ForegroundColor Gray
@@ -987,7 +1191,8 @@ function Get-MainMenuItems {
     }
 
     return @(
-        @{ Id = "E"; Key = "E"; Label = "3D 도킹 인스펙터 열기 (M5 휴머노이드 쇼케이스)"; Desc = "M5 휴머노이드·리타게팅·표정 슬라이더·래그돌 인스펙터를 도킹 인스펙터 창으로 엽니다."; Color = "Green"; Enabled = $true },
+        @{ Id = "E"; Key = "E"; Label = "DevTools 열기"; Desc = "엔진 전용 또는 게임(예: M4 차량 샌드박스)을 골라 DevTools를 엽니다. 게임 씬은 해당 게임으로 열어야 상호작용이 동작합니다."; Color = "Green"; Enabled = $true },
+        @{ Id = "G"; Key = "G"; Label = "게임 / 샘플 실행"; Desc = "samples/·games/의 plana_project.json으로 등록된 게임 실행 파일을 골라 엽니다. (예: M4 차량 샌드박스)"; Color = "Green"; Enabled = $true },
         @{ Id = "1"; Key = "1"; Label = "3D 게임 창 열기 (M5 휴머노이드 쇼케이스)"; Desc = $Desc1; Color = "White"; Enabled = (-not $Alive) },
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = "바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 3D 창을 새로 엽니다."; Color = "White"; Enabled = $true },
         @{ Id = "3"; Key = "3"; Label = "다른 씬 열기"; Desc = "M5 휴머노이드, M4 차량 샌드박스, M3 PBR 쇼케이스, 기본 샌드박스 중 선택해 엽니다."; Color = "White"; Enabled = $true },
@@ -997,6 +1202,18 @@ function Get-MainMenuItems {
         @{ Id = "7"; Key = "7"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그/창 없는 모드/릴리스 중 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
         @{ Id = "Q"; Key = "Q"; Label = "실행기 종료"; Desc = "열려 있는 3D 창과 실시간 로그 창을 함께 닫고 종료합니다."; Color = "White"; Enabled = $true }
     )
+}
+
+if ($Action -like "game:*") {
+    # -Action game:<project name>  (e.g. game:vehicle_sandbox) opens a registered game / sample directly.
+    $ProjectName = $Action.Substring(5)
+    $Project = Get-GameProjects | Where-Object { $_.Name -eq $ProjectName } | Select-Object -First 1
+    if ($null -eq $Project) {
+        Write-Host ("알 수 없는 프로젝트 '{0}'. 등록된 프로젝트: {1}" -f $ProjectName, ((Get-GameProjects | ForEach-Object { $_.Name }) -join ", "))
+        exit 2
+    }
+    Start-EngineWindow -SceneArg $Project.DefaultScene -Project $Project
+    exit 0
 }
 
 if (-not [string]::IsNullOrWhiteSpace($Action)) {
@@ -1045,7 +1262,11 @@ try {
 
         switch ($Choice) {
             "E" {
-                Start-EngineWindow -SceneArg "scenes/m5_humanoid_showcase.scene.json" -InspectorMode
+                Invoke-DevToolsHostPicker
+                Clear-Host
+            }
+            "G" {
+                Invoke-GameProjectPicker
                 Clear-Host
             }
             "1" {
