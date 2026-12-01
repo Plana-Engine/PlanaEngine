@@ -6,6 +6,7 @@
 #include <string>
 #include <thread>
 
+#include "TestGpu.h"
 #include "TestTempPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcClient.h"
@@ -226,8 +227,7 @@ TEST_CASE(
 
     if (!EngineRuntime.Initialize(Config)) {
         plana::core::Logger::SetConsoleEnabled(PrevConsole);
-        WARN("No Vulkan 1.3 adapter available; skipping M2 GPU E2E visual test");
-        return;
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping M2 GPU E2E visual test");
     }
     EngineRuntime.ClearWorldScene("m2_e2e_empty");
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 0);
