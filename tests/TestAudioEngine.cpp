@@ -1,0 +1,204 @@
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <cstring>
+#include <nlohmann/json.hpp>
+#include <numbers>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "plana/audio/AudioEngine.h"
+
+// M8 A1: plana::audio offline engine. Everything here runs without a sound card: the engine only produces frames
+// when ReadFrames pulls them.
+
+namespace {
+
+using namespace plana;
+
+constexpr u32 SampleRate = audio::DefaultSampleRate;
+constexpr u32 Channels = audio::DefaultChannels;
+constexpr u32 TickFrames = 800;  // One 60 Hz tick at 48 kHz.
+constexpr u64 TickFrames64 = TickFrames;
+
+// A stereo test signal whose every frame is distinct: a 440 Hz sine on the left, a 3 kHz sine on the right,
+// both with a slow ramp so no two frames repeat.
+[[nodiscard]] std::vector<f32> MakeSignal(u32 Frames) {
+    std::vector<f32> Samples(static_cast<usize>(Frames) * Channels);
+    for (u32 Frame = 0; Frame < Frames; ++Frame) {
+        const f64 Time = static_cast<f64>(Frame) / SampleRate;
+        const f64 Ramp = 0.25 + (0.5 * static_cast<f64>(Frame) / Frames);
+        Samples[static_cast<usize>(Frame) * 2u] =
+            static_cast<f32>(Ramp * std::sin(2.0 * std::numbers::pi * 440.0 * Time));
+        Samples[(static_cast<usize>(Frame) * 2u) + 1u] =
+            static_cast<f32>(Ramp * std::sin(2.0 * std::numbers::pi * 3000.0 * Time));
+    }
+    return Samples;
+}
+
+// 16-bit PCM WAV bytes of Samples (stereo, 48 kHz).
+[[nodiscard]] std::vector<u8> EncodeWav16(std::span<const f32> Samples) {
+    std::vector<u8> Bytes;
+    const auto Put32 = [&](u32 Value) {
+        for (u32 Shift = 0; Shift < 32u; Shift += 8u) {
+            Bytes.push_back(static_cast<u8>((Value >> Shift) & 0xFFu));
+        }
+    };
+    const auto Put16 = [&](u16 Value) {
+        Bytes.push_back(static_cast<u8>(Value & 0xFFu));
+        Bytes.push_back(static_cast<u8>(Value >> 8u));
+    };
+    const auto PutTag = [&](const char* Tag) {
+        Bytes.insert(Bytes.end(), Tag, Tag + 4);
+    };
+    const u32 DataBytes = static_cast<u32>(Samples.size() * sizeof(i16));
+    PutTag("RIFF");
+    Put32(36u + DataBytes);
+    PutTag("WAVE");
+    PutTag("fmt ");
+    Put32(16u);
+    Put16(1u);  // PCM
+    Put16(static_cast<u16>(Channels));
+    Put32(SampleRate);
+    Put32(SampleRate * Channels * 2u);
+    Put16(static_cast<u16>(Channels * 2u));
+    Put16(16u);
+    PutTag("data");
+    Put32(DataBytes);
+    for (const f32 Sample : Samples) {
+        const auto Quantized = static_cast<i16>(std::lround(std::clamp(Sample, -1.0f, 1.0f) * 32767.0f));
+        Put16(static_cast<u16>(Quantized));
+    }
+    return Bytes;
+}
+
+[[nodiscard]] f32 MaxAbsDiff(std::span<const f32> A, std::span<const f32> B) {
+    REQUIRE(A.size() == B.size());
+    f32 Max = 0.0f;
+    for (usize Idx = 0; Idx < A.size(); ++Idx) {
+        Max = std::max(Max, std::abs(A[Idx] - B[Idx]));
+    }
+    return Max;
+}
+
+// Reads Ticks ticks of audio and returns them interleaved.
+[[nodiscard]] std::vector<f32> ReadTicks(audio::AudioEngine& Engine, u32 Ticks) {
+    std::vector<f32> All;
+    std::vector<f32> Tick(static_cast<usize>(TickFrames) * Channels);
+    for (u32 Idx = 0; Idx < Ticks; ++Idx) {
+        REQUIRE(Engine.ReadFrames(TickFrames, Tick) == TickFrames);
+        All.insert(All.end(), Tick.begin(), Tick.end());
+    }
+    return All;
+}
+
+}  // namespace
+
+TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock", "[audio][m8]") {
+    audio::AudioEngine Engine;
+    std::string Error;
+    REQUIRE(Engine.Initialize({}, Error));
+    CHECK(Engine.GetClockFrames() == 0u);
+
+    const std::vector<f32> Signal = MakeSignal(TickFrames * 20u);
+    const audio::AudioStreamHandle Music = Engine.OpenStreamFromPcm(Signal, Channels, "signal", Error);
+    REQUIRE(Music.IsValid());
+    CHECK(Engine.GetStreamLengthFrames(Music) == TickFrames64 * 20u);
+    CHECK_FALSE(Engine.IsPlaying(Music));
+
+    // Paused streams are silent but the clock still advances.
+    const std::vector<f32> Silent = ReadTicks(Engine, 2u);
+    CHECK(MaxAbsDiff(Silent, std::vector<f32>(Silent.size(), 0.0f)) == 0.0f);
+    CHECK(Engine.GetClockFrames() == TickFrames64 * 2u);
+    CHECK(Engine.GetStreamCursorFrames(Music) == 0u);
+
+    REQUIRE(Engine.Play(Music));
+    CHECK(Engine.IsPlaying(Music));
+    const std::vector<f32> Played = ReadTicks(Engine, 5u);
+    INFO("first samples " << Played[0] << ", " << Played[2] << " vs " << Signal[0] << ", " << Signal[2]);
+    CHECK(MaxAbsDiff(Played, std::span(Signal).first(Played.size())) <= 1.0e-6f);
+    CHECK(Engine.GetStreamCursorFrames(Music) == TickFrames64 * 5u);
+    CHECK(Engine.GetClockFrames() == TickFrames64 * 7u);
+
+    REQUIRE(Engine.Pause(Music));
+    (void)ReadTicks(Engine, 1u);
+    CHECK(Engine.GetStreamCursorFrames(Music) == TickFrames64 * 5u);
+    CHECK(Engine.GetClockFrames() == TickFrames64 * 8u);
+
+    const nlohmann::json Json = Engine.Inspect();
+    CHECK(Json["initialized"].get<bool>());
+    CHECK_FALSE(Json["device_open"].get<bool>());
+    CHECK(Json["output"] == "offline");
+    CHECK(Json["sample_rate"] == SampleRate);
+    REQUIRE(Json["streams"].size() == 1u);
+    CHECK(Json["streams"][0]["cursor_frames"] == TickFrames64 * 5u);
+    CHECK(Json["codec"].get<std::string>().find("libopus") != std::string::npos);
+
+    Engine.CloseStream(Music);
+    CHECK(Engine.GetStreamCount() == 0u);
+    Engine.Shutdown();
+    CHECK_FALSE(Engine.IsInitialized());
+}
+
+TEST_CASE("Audio seeks give the same samples whatever the previous position", "[audio][m8]") {
+    const std::vector<f32> Signal = MakeSignal(TickFrames * 30u);
+    constexpr u64 Target = (TickFrames64 * 12u) + 123u;
+
+    // Seeks to Target after first playing PlayFirstTicks ticks from StartFrame, then reads 3 ticks.
+    const auto ReadAfterSeek = [&](u64 StartFrame, u32 PlayFirstTicks) {
+        audio::AudioEngine Engine;
+        std::string Error;
+        REQUIRE(Engine.Initialize({}, Error));
+        const audio::AudioStreamHandle Music = Engine.OpenStreamFromPcm(Signal, Channels, "signal", Error);
+        REQUIRE(Music.IsValid());
+        REQUIRE(Engine.SeekToFrame(Music, StartFrame));
+        REQUIRE(Engine.Play(Music));
+        (void)ReadTicks(Engine, PlayFirstTicks);
+        REQUIRE(Engine.SeekToFrame(Music, Target));
+        CHECK(Engine.GetStreamCursorFrames(Music) == Target);
+        return ReadTicks(Engine, 3u);
+    };
+
+    const std::vector<f32> FromStart = ReadAfterSeek(0u, 1u);
+    const std::vector<f32> FromLater = ReadAfterSeek(TickFrames64 * 20u, 4u);
+    const std::vector<f32> FromEarlier = ReadAfterSeek(5u, 0u);
+    CHECK(FromStart == FromLater);
+    CHECK(FromStart == FromEarlier);
+    const std::span<const f32> Expected =
+        std::span(Signal).subspan(static_cast<usize>(Target) * Channels, FromStart.size());
+    CHECK(MaxAbsDiff(FromStart, Expected) <= 1.0e-6f);
+}
+
+TEST_CASE("Audio engine decodes an in-memory WAV stream deterministically", "[audio][m8]") {
+    const std::vector<f32> Signal = MakeSignal(TickFrames * 6u);
+    const std::vector<u8> Wav = EncodeWav16(Signal);
+
+    const auto Decode = [&]() {
+        audio::AudioEngine Engine;
+        std::string Error;
+        REQUIRE(Engine.Initialize({}, Error));
+        const audio::AudioStreamHandle Music = Engine.OpenStreamFromMemory(Wav, "signal.wav", Error);
+        INFO(Error);
+        REQUIRE(Music.IsValid());
+        CHECK(Engine.GetStreamLengthFrames(Music) == TickFrames64 * 6u);
+        REQUIRE(Engine.Play(Music));
+        std::vector<f32> Out = ReadTicks(Engine, 6u);
+        // Past the end the mix is silent and the stream stops.
+        const std::vector<f32> After = ReadTicks(Engine, 2u);
+        CHECK(MaxAbsDiff(After, std::vector<f32>(After.size(), 0.0f)) == 0.0f);
+        CHECK_FALSE(Engine.IsPlaying(Music));
+        return Out;
+    };
+    const std::vector<f32> First = Decode();
+    CHECK(MaxAbsDiff(First, Signal) <= 1.0f / 16384.0f);
+    CHECK(First == Decode());
+
+    audio::AudioEngine Engine;
+    std::string Error;
+    REQUIRE(Engine.Initialize({}, Error));
+    const std::vector<u8> Garbage(64u, 0x5Au);
+    CHECK_FALSE(Engine.OpenStreamFromMemory(Garbage, "garbage", Error).IsValid());
+    CHECK_FALSE(Error.empty());
+    CHECK_FALSE(Engine.OpenStreamFromPcm({0.0f, 0.0f, 0.0f}, 2u, "odd", Error).IsValid());
+}

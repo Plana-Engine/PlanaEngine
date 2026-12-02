@@ -45,6 +45,10 @@ namespace plana::physics {
 class PhysicsWorld;
 }  // namespace plana::physics
 
+namespace plana::audio {
+class AudioEngine;
+}  // namespace plana::audio
+
 namespace plana::anim {
 class AnimationSystem;
 }  // namespace plana::anim
@@ -280,6 +284,11 @@ public:
     [[nodiscard]] anim::AnimationSystem& GetAnimation() noexcept;
     [[nodiscard]] const anim::AnimationSystem& GetAnimation() const noexcept;
 
+    // M8 music streams and the sample clock. Always offline (no sound card) until device output lands; the
+    // `audio.update` system mixes one tick of frames per fixed tick and publishes world::AudioClock.
+    [[nodiscard]] audio::AudioEngine& GetAudio() noexcept;
+    [[nodiscard]] const audio::AudioEngine& GetAudio() const noexcept;
+
     // Engine (and game module) systems run per stage; Inspect() reports order and per-system timings.
     [[nodiscard]] world::SystemScheduler& GetSystems() noexcept;
     [[nodiscard]] const world::SystemScheduler& GetSystems() const noexcept;
@@ -312,6 +321,7 @@ private:
         bool JobsUp = false;
         bool AssetsUp = false;
         bool PhysicsUp = false;
+        bool AudioUp = false;
         bool GameModuleUp = false;
         bool PlatformUp = false;
     };
@@ -327,6 +337,8 @@ private:
     void InvokeStage(FrameStage Stage, const FrameContext& Context);
     void RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
     [[nodiscard]] nlohmann::json BuildCpuStageTimingsJson() const;
+    // AudioEngine::Inspect() plus the world::AudioClock resource.
+    [[nodiscard]] nlohmann::json InspectAudio() const;
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSeconds);
     // Resolves the view-axis distance to a TrackTarget camera's focus entity (humanoids: face center).
     [[nodiscard]] bool ComputeCameraFocusTargetDistance(

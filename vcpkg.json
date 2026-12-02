@@ -14,7 +14,9 @@
       ]
     },
     "lodepng",
+    "miniaudio",
     "nlohmann-json",
+    "opus",
     "shader-slang",
     "volk",
     "vulkan-headers",
