@@ -253,7 +253,7 @@ public:
             ScopedIterationLock(
                 World& InOwner,
                 IComponentPool* InLead,
-                std::tuple<ComponentPool<RestTypes>*...> InRest
+                const std::tuple<ComponentPool<RestTypes>*...>& InRest
             ) noexcept
                 : Owner(InOwner)
                 , Lead(InLead)

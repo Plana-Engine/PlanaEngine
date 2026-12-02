@@ -398,8 +398,8 @@ void InputActionMap::ResetDefaults() {
     FreeCamCtx.Actions["sprint"] = {InputButton::Sprint};
     FreeCamCtx.Actions["camera_toggle"] = {InputButton::CameraToggle};
     // Unreal-style viewport fly (only applied while the look button / RMB is held).
-    FreeCamCtx.Actions["fly_up"] = {KeyCode::KeyE, KeyCode::Numpad9, KeyCode::PageUp};
-    FreeCamCtx.Actions["fly_down"] = {KeyCode::KeyQ, KeyCode::Numpad7, KeyCode::PageDown};
+    FreeCamCtx.Actions["fly_up"] = {KeyCode::KeyE};
+    FreeCamCtx.Actions["fly_down"] = {KeyCode::KeyQ};
     Contexts.emplace("FreeCam", std::move(FreeCamCtx));
 
     InputContextBindings UiCtx{};

@@ -25,9 +25,10 @@ try {
         }
     }
 
-    $SponzaScene = "content/external/sponza_benchmark.scene.json"
+    # Written by scripts/fetch_sponza.ps1 (gitignored local-only scene); passed as a VFS path under --content-root.
+    $SponzaScene = "scenes/local/sponza/sponza_benchmark.scene.json"
     $ScenePath = $SponzaScene
-    if (-not (Test-Path $SponzaScene)) {
+    if (-not (Test-Path (Join-Path "content" $SponzaScene))) {
         # Generate a Sponza-scale 16x16 glTF PBR colonnade stress scene (512 PBR submeshes, >140K tris)
         $GeneratedScene = "build/m3_colonnade_stress.scene.json"
         $Entities = [System.Collections.Generic.List[object]]::new()
