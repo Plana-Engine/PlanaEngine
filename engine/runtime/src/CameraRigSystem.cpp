@@ -6,13 +6,13 @@
 #include <nlohmann/json.hpp>
 #include <vector>
 
-#include "plana/core/CanonicalJson.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
+#include "plana/world/ProfileTuningStoreImpl.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -123,189 +123,22 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
     return Descriptor;
 }
 
-CameraTuningStore::CameraTuningStore() {
-    ResetDefaults();
-}
-
-void CameraTuningStore::ResetDefaults() {
-    DefaultProfileName = "default";
-    Profiles.clear();
-    FallbackProfile = CameraTuningParams{};
-    Profiles.emplace("default", FallbackProfile);
-    ++Revision;
-}
-
-const CameraTuningParams& CameraTuningStore::GetProfile(std::string_view ProfileName) const {
-    if (!ProfileName.empty()) {
-        const auto Found = Profiles.find(std::string(ProfileName));
-        if (Found != Profiles.end()) {
-            return Found->second;
-        }
-    }
-    const auto DefIt = Profiles.find(DefaultProfileName);
-    if (DefIt != Profiles.end()) {
-        return DefIt->second;
-    }
-    return FallbackProfile;
-}
-
-bool CameraTuningStore::HasProfile(std::string_view ProfileName) const {
-    return Profiles.find(std::string(ProfileName)) != Profiles.end();
-}
-
-void CameraTuningStore::SetProfile(std::string ProfileName, const CameraTuningParams& Params) {
-    Profiles[std::move(ProfileName)] = Params;
-    ++Revision;
-}
-
-nlohmann::json CameraTuningStore::ToJson() const {
-    std::vector<std::string> SortedNames;
-    SortedNames.reserve(Profiles.size());
-    for (const auto& [Name, _] : Profiles) {
-        SortedNames.push_back(Name);
-    }
-    std::ranges::sort(SortedNames);
-
-    nlohmann::json ProfilesJson = nlohmann::json::object();
-    for (const std::string& Name : SortedNames) {
-        ProfilesJson[Name] = CameraTuningParams::DescribeType().SerializeToJson(&Profiles.at(Name));
-    }
-    return nlohmann::json{
-        {"schema_version", 2},
-        {"default_profile", DefaultProfileName},
-        {"profiles", std::move(ProfilesJson)},
-    };
-}
-
-bool CameraTuningStore::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
-    if (!RootJson.is_object()) {
-        OutError = "camera_tuning root must be a JSON object";
-        return false;
-    }
-    CameraTuningStore Staged = *this;
-    Staged.Profiles.clear();
-    if (!Staged.PatchFromJson(RootJson, OutError)) {
-        return false;
-    }
-    if (Staged.Profiles.empty()) {
-        Staged.Profiles.emplace(Staged.DefaultProfileName, FallbackProfile);
-    }
-    *this = std::move(Staged);
-    return true;
-}
-
-bool CameraTuningStore::PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError) {
-    if (!PatchJson.is_object()) {
-        OutError = "camera_tuning patch must be a JSON object";
-        return false;
-    }
-
-    auto ValidateParams = [&](const CameraTuningParams& P) -> bool {
-        if (P.ArmLengthM <= 0.2f || P.ProbeSphereRadiusM <= 0.02f || P.MinWallClearanceDistM <= 0.05f ||
-            P.PitchMinDeg >= P.PitchMaxDeg || P.BaseFovDeg < 20.0f || P.BaseFovDeg > 130.0f ||
-            P.MaxSpeedFovDeg < P.BaseFovDeg || P.MaxSpeedFovDeg > 140.0f) {
-            OutError = "camera_tuning constraints violated (arm/probe/pitch/FOV bounds)";
-            return false;
-        }
-        return true;
-    };
-
-    std::string NextDefault = DefaultProfileName;
-    auto NextProfiles = Profiles;
-    const bool HasStructuredEnvelope =
-        PatchJson.contains("schema_version") || PatchJson.contains("default_profile") || PatchJson.contains("profiles");
-
-    if (HasStructuredEnvelope) {
-        for (const auto& [Key, Val] : PatchJson.items()) {
-            if (Key == "schema_version") {
-                if (!Val.is_number_integer() || Val.get<i32>() < 1) {
-                    OutError = "schema_version must be a positive integer";
-                    return false;
-                }
-            } else if (Key == "default_profile") {
-                if (!Val.is_string() || Val.get_ref<const std::string&>().empty()) {
-                    OutError = "default_profile must be a non-empty string";
-                    return false;
-                }
-                NextDefault = Val.get<std::string>();
-            } else if (Key == "profiles") {
-                if (!Val.is_object()) {
-                    OutError = "'profiles' must be a JSON object";
-                    return false;
-                }
-                for (const auto& [ProfName, ProfPatch] : Val.items()) {
-                    CameraTuningParams Base = FallbackProfile;
-                    if (const auto Existing = NextProfiles.find(ProfName); Existing != NextProfiles.end()) {
-                        Base = Existing->second;
-                    }
-                    if (!CameraTuningParams::DescribeType().PatchFromJson(&Base, ProfPatch, OutError) ||
-                        !ValidateParams(Base)) {
-                        return false;
-                    }
-                    NextProfiles[ProfName] = Base;
-                }
-            } else {
-                OutError = std::format("unknown camera_tuning key '{}'", Key);
-                return false;
-            }
-        }
-    } else {
-        CameraTuningParams Base = GetProfile(NextDefault);
-        if (!CameraTuningParams::DescribeType().PatchFromJson(&Base, PatchJson, OutError) || !ValidateParams(Base)) {
-            return false;
-        }
-        NextProfiles[NextDefault] = Base;
-    }
-
-    DefaultProfileName = std::move(NextDefault);
-    Profiles = std::move(NextProfiles);
-    if (const auto DefIt = Profiles.find(DefaultProfileName); DefIt != Profiles.end()) {
-        FallbackProfile = DefIt->second;
-    }
-    ++Revision;
-    return true;
-}
-
-bool CameraTuningStore::LoadFromFile(
-    const platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
+void CameraTuningTraits::BuildDefaults(
+    std::string& OutDefaultProfileName,
+    std::unordered_map<std::string, Params>& OutProfiles
 ) {
-    std::string RawText;
-    if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
-        OutError = std::format("failed reading '{}'", LogicalOrPhysicalPath);
-        return false;
-    }
-    nlohmann::json Parsed;
-    try {
-        Parsed = nlohmann::json::parse(RawText);
-    } catch (const std::exception& Ex) {
-        OutError = std::format("JSON parse error in '{}': {}", LogicalOrPhysicalPath, Ex.what());
-        return false;
-    }
-    return LoadFromJson(Parsed, OutError);
+    OutDefaultProfileName = "default";
+    OutProfiles.emplace("default", Params{});
 }
 
-bool CameraTuningStore::SaveToFile(
-    platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
-) const {
-    const std::string Dump = core::ToCanonicalJsonText(ToJson());
-    if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Dump)) {
-        OutError = std::format("failed writing '{}'", LogicalOrPhysicalPath);
+bool CameraTuningTraits::Validate(const Params& P, std::string& OutError) {
+    if (P.ArmLengthM <= 0.2f || P.ProbeSphereRadiusM <= 0.02f || P.MinWallClearanceDistM <= 0.05f ||
+        P.PitchMinDeg >= P.PitchMaxDeg || P.BaseFovDeg < 20.0f || P.BaseFovDeg > 130.0f ||
+        P.MaxSpeedFovDeg < P.BaseFovDeg || P.MaxSpeedFovDeg > 140.0f) {
+        OutError = "camera_tuning constraints violated (arm/probe/pitch/FOV bounds)";
         return false;
     }
     return true;
-}
-
-nlohmann::json CameraTuningStore::Inspect() const {
-    return nlohmann::json{
-        {"revision", Revision},
-        {"default_profile", DefaultProfileName},
-        {"profile_count", Profiles.size()},
-        {"config", ToJson()},
-    };
 }
 
 void CameraRigSystem::RegisterComponents(world::World& TargetWorld) {
@@ -505,3 +338,5 @@ nlohmann::json CameraRigSystem::Inspect() const {
 }
 
 }  // namespace plana::runtime
+
+template class plana::world::ProfileTuningStore<plana::runtime::CameraTuningTraits>;

@@ -5,13 +5,13 @@
 #include <utility>
 
 #include "PhysicsWorldInternal.h"
-#include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/VehicleComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
+#include "plana/world/ProfileTuningStoreImpl.h"
 
 namespace plana::physics {
 
@@ -297,18 +297,16 @@ const core::TypeDescriptor& VehicleWheelVisualComponent::DescribeType() {
     return Descriptor;
 }
 
-VehicleTuningStore::VehicleTuningStore() {
-    ResetDefaults();
-}
+void VehicleTuningTraits::BuildDefaults(
+    std::string& OutDefaultProfileName,
+    std::unordered_map<std::string, Params>& OutProfiles
+) {
+    OutDefaultProfileName = "sports_coupe";
 
-void VehicleTuningStore::ResetDefaults() {
-    DefaultProfileName = "sports_coupe";
-    Profiles.clear();
+    Params Coupe{};
+    OutProfiles.emplace("sports_coupe", Coupe);
 
-    VehicleTuningParams Coupe{};
-    Profiles.emplace("sports_coupe", Coupe);
-
-    VehicleTuningParams Suv{};
+    Params Suv{};
     Suv.DriveType = VehicleDriveType::AllWheelDrive;
     Suv.ChassisMassKg = 2050.0f;
     Suv.ChassisHalfExtents = core::Vec3{1.02f, 0.52f, 2.30f};
@@ -326,178 +324,22 @@ void VehicleTuningStore::ResetDefaults() {
     Suv.SuspensionMaxLengthM = 0.48f;
     Suv.FrontSpringFrequencyHz = 1.72f;
     Suv.RearSpringFrequencyHz = 1.66f;
-    Profiles.emplace("offroad_suv", Suv);
-
-    FallbackProfile = Coupe;
-    ++Revision;
+    OutProfiles.emplace("offroad_suv", Suv);
 }
 
-const VehicleTuningParams& VehicleTuningStore::GetProfile(std::string_view ProfileName) const {
-    if (!ProfileName.empty()) {
-        const auto Found = Profiles.find(std::string(ProfileName));
-        if (Found != Profiles.end()) {
-            return Found->second;
-        }
-    }
-    const auto DefaultIt = Profiles.find(DefaultProfileName);
-    if (DefaultIt != Profiles.end()) {
-        return DefaultIt->second;
-    }
-    return FallbackProfile;
-}
-
-bool VehicleTuningStore::HasProfile(std::string_view ProfileName) const {
-    return Profiles.find(std::string(ProfileName)) != Profiles.end();
-}
-
-void VehicleTuningStore::SetProfile(std::string ProfileName, const VehicleTuningParams& Params) {
-    Profiles[std::move(ProfileName)] = Params;
-    ++Revision;
-}
-
-nlohmann::json VehicleTuningStore::ToJson() const {
-    std::vector<std::string> SortedNames;
-    SortedNames.reserve(Profiles.size());
-    for (const auto& [Name, _] : Profiles) {
-        SortedNames.push_back(Name);
-    }
-    std::ranges::sort(SortedNames);
-
-    nlohmann::json ProfilesJson = nlohmann::json::object();
-    for (const std::string& Name : SortedNames) {
-        ProfilesJson[Name] = SerializeTuningProfile(Profiles.at(Name));
-    }
-
-    return nlohmann::json{
-        {"schema_version", 1},
-        {"default_profile", DefaultProfileName},
-        {"profiles", std::move(ProfilesJson)},
-    };
-}
-
-bool VehicleTuningStore::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
-    if (!RootJson.is_object()) {
-        OutError = "vehicle_tuning root must be a JSON object";
-        return false;
-    }
-    VehicleTuningStore Staged = *this;
-    Staged.Profiles.clear();
-    if (!Staged.PatchFromJson(RootJson, OutError)) {
-        return false;
-    }
-    if (Staged.Profiles.empty()) {
-        OutError = "vehicle_tuning must contain at least one profile";
-        return false;
-    }
-    *this = std::move(Staged);
-    ++Revision;
+bool VehicleTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
+    // Constraints are enforced by PatchProfile, which also owns the non-reflected fields.
+    (void)Candidate;
+    (void)OutError;
     return true;
 }
 
-bool VehicleTuningStore::PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError) {
-    if (!PatchJson.is_object()) {
-        OutError = "vehicle_tuning patch must be a JSON object";
-        return false;
-    }
-
-    std::string NextDefault = DefaultProfileName;
-    auto NextProfiles = Profiles;
-
-    const bool HasEnvelopeKeys =
-        PatchJson.contains("profiles") || PatchJson.contains("default_profile") || PatchJson.contains("schema_version");
-
-    if (HasEnvelopeKeys) {
-        for (const auto& [Key, Val] : PatchJson.items()) {
-            if (Key == "schema_version") {
-                if (!Val.is_number_integer() || Val.get<i32>() != 1) {
-                    OutError = "unsupported vehicle_tuning schema_version";
-                    return false;
-                }
-            } else if (Key == "default_profile") {
-                if (!Val.is_string() || Val.get_ref<const std::string&>().empty()) {
-                    OutError = "default_profile must be a non-empty string";
-                    return false;
-                }
-                NextDefault = Val.get<std::string>();
-            } else if (Key == "profiles") {
-                if (!Val.is_object()) {
-                    OutError = "'profiles' must be a JSON object";
-                    return false;
-                }
-                for (const auto& [ProfName, ProfPatch] : Val.items()) {
-                    VehicleTuningParams Base = FallbackProfile;
-                    if (const auto Existing = NextProfiles.find(ProfName); Existing != NextProfiles.end()) {
-                        Base = Existing->second;
-                    }
-                    if (!PatchTuningProfile(Base, ProfPatch, OutError)) {
-                        OutError = std::format("profile '{}': {}", ProfName, OutError);
-                        return false;
-                    }
-                    NextProfiles[ProfName] = std::move(Base);
-                }
-            } else {
-                OutError = std::format("unknown vehicle_tuning key '{}'", Key);
-                return false;
-            }
-        }
-    } else {
-        // Shorthand patch applies directly to DefaultProfileName for ergonomic live tuning.
-        VehicleTuningParams Base = GetProfile(NextDefault);
-        if (!PatchTuningProfile(Base, PatchJson, OutError)) {
-            return false;
-        }
-        NextProfiles[NextDefault] = std::move(Base);
-    }
-
-    DefaultProfileName = std::move(NextDefault);
-    Profiles = std::move(NextProfiles);
-    if (const auto DefIt = Profiles.find(DefaultProfileName); DefIt != Profiles.end()) {
-        FallbackProfile = DefIt->second;
-    }
-    ++Revision;
-    return true;
+nlohmann::json VehicleTuningTraits::SerializeProfile(const Params& Profile) {
+    return SerializeTuningProfile(Profile);
 }
 
-bool VehicleTuningStore::LoadFromFile(
-    const platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
-) {
-    std::string RawText;
-    if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
-        OutError = std::format("failed reading '{}'", LogicalOrPhysicalPath);
-        return false;
-    }
-    nlohmann::json Parsed;
-    try {
-        Parsed = nlohmann::json::parse(RawText);
-    } catch (const std::exception& Ex) {
-        OutError = std::format("JSON parse error in '{}': {}", LogicalOrPhysicalPath, Ex.what());
-        return false;
-    }
-    return LoadFromJson(Parsed, OutError);
-}
-
-bool VehicleTuningStore::SaveToFile(
-    platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
-) const {
-    const std::string Dump = core::ToCanonicalJsonText(ToJson());
-    if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Dump)) {
-        OutError = std::format("failed writing '{}'", LogicalOrPhysicalPath);
-        return false;
-    }
-    return true;
-}
-
-nlohmann::json VehicleTuningStore::Inspect() const {
-    return nlohmann::json{
-        {"revision", Revision},
-        {"default_profile", DefaultProfileName},
-        {"profile_count", Profiles.size()},
-        {"config", ToJson()},
-    };
+bool VehicleTuningTraits::PatchProfile(Params& InOutProfile, const nlohmann::json& Patch, std::string& OutError) {
+    return PatchTuningProfile(InOutProfile, Patch, OutError);
 }
 
 namespace {
@@ -1326,3 +1168,5 @@ nlohmann::json InspectVehicles(const JoltSimulationState& Sim) {
 }
 
 }  // namespace plana::physics
+
+template class plana::world::ProfileTuningStore<plana::physics::VehicleTuningTraits>;

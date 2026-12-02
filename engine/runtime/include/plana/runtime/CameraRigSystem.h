@@ -10,6 +10,7 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
+#include "plana/world/ProfileTuningStore.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -57,47 +58,22 @@ struct CameraTuningParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-class CameraTuningStore {
-public:
-    CameraTuningStore();
-
-    void ResetDefaults();
-
-    [[nodiscard]] const CameraTuningParams& GetProfile(std::string_view ProfileName) const;
-    [[nodiscard]] bool HasProfile(std::string_view ProfileName) const;
-    [[nodiscard]] const std::string& GetDefaultProfileName() const noexcept {
-        return DefaultProfileName;
+struct CameraTuningTraits {
+    using Params = CameraTuningParams;
+    static constexpr world::ProfileTuningPolicy Policy{
+        .SchemaVersion = 2,
+        .StrictSchemaVersion = false,
+        .RequireProfileOnLoad = false
+    };
+    [[nodiscard]] static std::string_view DomainKey() noexcept {
+        return "camera_tuning";
     }
-
-    void SetProfile(std::string ProfileName, const CameraTuningParams& Params);
-
-    [[nodiscard]] u64 GetRevision() const noexcept {
-        return Revision;
-    }
-
-    [[nodiscard]] nlohmann::json ToJson() const;
-    [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
-
-    [[nodiscard]] bool LoadFromFile(
-        const platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    );
-    [[nodiscard]] bool SaveToFile(
-        platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    ) const;
-
-    [[nodiscard]] nlohmann::json Inspect() const;
-
-private:
-    std::string DefaultProfileName = "default";
-    std::unordered_map<std::string, CameraTuningParams> Profiles;
-    CameraTuningParams FallbackProfile{};
-    u64 Revision = 1;
+    static void BuildDefaults(std::string& OutDefaultProfileName, std::unordered_map<std::string, Params>& OutProfiles);
+    [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
 };
+
+// Named-profile `Tuning` store for CameraTuningParams (see world::ProfileTuningStore).
+using CameraTuningStore = world::ProfileTuningStore<CameraTuningTraits>;
 
 struct ThirdPersonCameraComponent {
     bool Enabled = true;

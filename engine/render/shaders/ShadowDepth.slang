@@ -45,7 +45,7 @@ ShadowVertexOutput VertexMain(ShadowVertexInput Input,
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][GlobalInstanceIdx];
 
     float3 BasePos = Input.Position;
-    if ((Inst.Flags & 512u) != 0u && Inst.ActiveMorphCount > 0u &&
+    if ((Inst.Flags & InstanceFlagHasMorph) != 0u && Inst.ActiveMorphCount > 0u &&
         Push.MorphDeltaBufferBindless != 0xFFFFFFFFu &&
         Push.ActiveMorphBufferBindless != 0xFFFFFFFFu) {
         for (uint MIdx = 0u; MIdx < Inst.ActiveMorphCount; ++MIdx) {
@@ -61,7 +61,7 @@ ShadowVertexOutput VertexMain(ShadowVertexInput Input,
     }
 
     float3 LocalPos = BasePos;
-    if ((Inst.Flags & 256u) != 0u && Inst.BoneCount > 0u &&
+    if ((Inst.Flags & InstanceFlagHasSkinning) != 0u && Inst.BoneCount > 0u &&
         Push.SkinVertexBufferBindless != 0xFFFFFFFFu &&
         Push.BonePaletteBufferBindless != 0xFFFFFFFFu) {
         GpuSkinVertex SkinVtx =
@@ -88,7 +88,7 @@ ShadowVertexOutput VertexMain(ShadowVertexInput Input,
 
     float4 WorldRelPos = mul(Inst.CameraRelativeModel, float4(LocalPos, 1.0));
     float VertexAlpha = 1.0;
-    if ((Inst.Flags & 6u) == 6u && Push.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
+    if ((Inst.Flags & (InstanceFlagHasExtra | InstanceFlagColor0)) == (InstanceFlagHasExtra | InstanceFlagColor0) && Push.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
         GpuExtraVertex Extra =
             ExtraVertexBuffers[NonUniformResourceIndex(Push.ExtraVertexBufferBindless)]
                               [Inst.ExtraVertexBase + VertexId];
@@ -107,7 +107,7 @@ ShadowVertexOutput VertexMain(ShadowVertexInput Input,
 void FragmentMain(ShadowVertexOutput Input) {
     GpuMaterialData Mat =
         MaterialBuffers[NonUniformResourceIndex(Push.MaterialBufferBindless)][Input.MaterialIndex];
-    if ((Mat.MaterialFlags & 1u) != 0u) {
+    if ((Mat.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
         float Alpha = Mat.BaseColorFactor.a * Input.AlphaTint *
                       BindlessTextures[NonUniformResourceIndex(Mat.AlbedoBindlessIndex)]
                           .Sample(Input.Uv)

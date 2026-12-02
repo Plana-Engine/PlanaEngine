@@ -10,16 +10,19 @@ add_executable(plana_tests
     TestCoreReflection.cpp
     TestDevToolsOverlay.cpp
     TestGameProjects.cpp
+    TestGpu.cpp
     TestHumanoidAndVrmCooker.cpp
     TestHumanoidRenderM5.cpp
     TestInputActionAndAnim.cpp
     TestJobSystem.cpp
     TestPbrAndRenderM3.cpp
     TestPhysicsJolt.cpp
+    TestProfileTuningStore.cpp
     TestRagdollAndHumanoidIk.cpp
     TestRhiAndRender.cpp
     TestRhiM3Features.cpp
     TestRuntimeAndCli.cpp
+    TestShaderInterop.cpp
     TestSpringBone.cpp
     TestCharacterRenderM6.cpp
     TestVehicleCharacterSandbox.cpp

@@ -6,8 +6,8 @@
 #include <format>
 #include <nlohmann/json.hpp>
 
-#include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/world/ProfileTuningStoreImpl.h"
 
 namespace plana::runtime {
 
@@ -338,201 +338,6 @@ void PostProcessLookParams::ApplyTo(render::RenderPostProcessSettings& Settings)
 }
 
 // ------------------------------------------------------------------------------------------------
-// ProfiledLookStore
-// ------------------------------------------------------------------------------------------------
-
-template <typename ParamsType>
-ProfiledLookStore<ParamsType>::ProfiledLookStore() {
-    ResetDefaults();
-}
-
-template <typename ParamsType>
-void ProfiledLookStore<ParamsType>::ResetDefaults() {
-    DefaultProfileName = "default";
-    Profiles.clear();
-    FallbackProfile = ParamsType{};
-    Profiles.emplace("default", FallbackProfile);
-    ++Revision;
-}
-
-template <typename ParamsType>
-const ParamsType& ProfiledLookStore<ParamsType>::GetProfile(std::string_view ProfileName) const {
-    if (!ProfileName.empty()) {
-        const auto Found = Profiles.find(std::string(ProfileName));
-        if (Found != Profiles.end()) {
-            return Found->second;
-        }
-    }
-    const auto DefIt = Profiles.find(DefaultProfileName);
-    if (DefIt != Profiles.end()) {
-        return DefIt->second;
-    }
-    return FallbackProfile;
-}
-
-template <typename ParamsType>
-bool ProfiledLookStore<ParamsType>::HasProfile(std::string_view ProfileName) const {
-    return Profiles.contains(std::string(ProfileName));
-}
-
-template <typename ParamsType>
-void ProfiledLookStore<ParamsType>::SetProfile(std::string ProfileName, const ParamsType& Params) {
-    Profiles[std::move(ProfileName)] = Params;
-    ++Revision;
-}
-
-template <typename ParamsType>
-nlohmann::json ProfiledLookStore<ParamsType>::ToJson() const {
-    std::vector<std::string> SortedNames;
-    SortedNames.reserve(Profiles.size());
-    for (const auto& [Name, _] : Profiles) {
-        SortedNames.push_back(Name);
-    }
-    std::ranges::sort(SortedNames);
-
-    nlohmann::json ProfilesJson = nlohmann::json::object();
-    for (const std::string& Name : SortedNames) {
-        ProfilesJson[Name] = ParamsType::DescribeType().SerializeToJson(&Profiles.at(Name));
-    }
-    return nlohmann::json{
-        {"schema_version", 1},
-        {"default_profile", DefaultProfileName},
-        {"profiles", std::move(ProfilesJson)},
-    };
-}
-
-template <typename ParamsType>
-bool ProfiledLookStore<ParamsType>::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
-    if (!RootJson.is_object()) {
-        OutError = std::format("{} root must be a JSON object", ParamsType::DomainLabel());
-        return false;
-    }
-    ProfiledLookStore Staged = *this;
-    Staged.Profiles.clear();
-    Staged.FallbackProfile = ParamsType{};
-    if (!Staged.PatchFromJson(RootJson, OutError)) {
-        return false;
-    }
-    if (Staged.Profiles.empty()) {
-        Staged.Profiles.emplace(Staged.DefaultProfileName, Staged.FallbackProfile);
-    }
-    Staged.Revision = Revision + 1u;
-    *this = std::move(Staged);
-    return true;
-}
-
-template <typename ParamsType>
-bool ProfiledLookStore<ParamsType>::PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError) {
-    const char* Label = ParamsType::DomainLabel();
-    if (!PatchJson.is_object()) {
-        OutError = std::format("{} patch must be a JSON object", Label);
-        return false;
-    }
-
-    std::string NextDefault = DefaultProfileName;
-    auto NextProfiles = Profiles;
-    const bool HasStructuredEnvelope =
-        PatchJson.contains("schema_version") || PatchJson.contains("default_profile") || PatchJson.contains("profiles");
-
-    if (HasStructuredEnvelope) {
-        for (const auto& [Key, Val] : PatchJson.items()) {
-            if (Key == "schema_version") {
-                if (!Val.is_number_integer() || Val.get<i32>() < 1) {
-                    OutError = "schema_version must be a positive integer";
-                    return false;
-                }
-            } else if (Key == "default_profile") {
-                if (!Val.is_string() || Val.get_ref<const std::string&>().empty()) {
-                    OutError = "default_profile must be a non-empty string";
-                    return false;
-                }
-                NextDefault = Val.get<std::string>();
-            } else if (Key == "profiles") {
-                if (!Val.is_object()) {
-                    OutError = "'profiles' must be a JSON object";
-                    return false;
-                }
-                for (const auto& [ProfName, ProfPatch] : Val.items()) {
-                    ParamsType Base = FallbackProfile;
-                    if (const auto Existing = NextProfiles.find(ProfName); Existing != NextProfiles.end()) {
-                        Base = Existing->second;
-                    }
-                    if (!ParamsType::DescribeType().PatchFromJson(&Base, ProfPatch, OutError) ||
-                        !ParamsType::Validate(Base, OutError)) {
-                        return false;
-                    }
-                    NextProfiles[ProfName] = Base;
-                }
-            } else {
-                OutError = std::format("unknown {} key '{}'", Label, Key);
-                return false;
-            }
-        }
-    } else {
-        ParamsType Base = GetProfile(NextDefault);
-        if (!ParamsType::DescribeType().PatchFromJson(&Base, PatchJson, OutError) ||
-            !ParamsType::Validate(Base, OutError)) {
-            return false;
-        }
-        NextProfiles[NextDefault] = Base;
-    }
-
-    DefaultProfileName = std::move(NextDefault);
-    Profiles = std::move(NextProfiles);
-    if (const auto DefIt = Profiles.find(DefaultProfileName); DefIt != Profiles.end()) {
-        FallbackProfile = DefIt->second;
-    }
-    ++Revision;
-    return true;
-}
-
-template <typename ParamsType>
-bool ProfiledLookStore<ParamsType>::LoadFromFile(
-    const platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
-) {
-    std::string RawText;
-    if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
-        OutError = std::format("failed reading '{}'", LogicalOrPhysicalPath);
-        return false;
-    }
-    const nlohmann::json Parsed = nlohmann::json::parse(RawText, nullptr, false);
-    if (Parsed.is_discarded()) {
-        OutError = std::format("JSON parse error in '{}'", LogicalOrPhysicalPath);
-        return false;
-    }
-    return LoadFromJson(Parsed, OutError);
-}
-
-template <typename ParamsType>
-bool ProfiledLookStore<ParamsType>::SaveToFile(
-    platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
-) const {
-    const std::string Dump = core::ToCanonicalJsonText(ToJson());
-    if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Dump)) {
-        OutError = std::format("failed writing '{}'", LogicalOrPhysicalPath);
-        return false;
-    }
-    return true;
-}
-
-template <typename ParamsType>
-nlohmann::json ProfiledLookStore<ParamsType>::Inspect() const {
-    return nlohmann::json{
-        {"revision", Revision},
-        {"default_profile", DefaultProfileName},
-        {"profile_count", Profiles.size()},
-        {"config", ToJson()},
-    };
-}
-
-template class ProfiledLookStore<ToonLookParams>;
-template class ProfiledLookStore<PostProcessLookParams>;
-
-// ------------------------------------------------------------------------------------------------
 // .cube 3D LUT
 // ------------------------------------------------------------------------------------------------
 
@@ -692,3 +497,7 @@ nlohmann::json RenderLookLutCache::Inspect() const {
 }
 
 }  // namespace plana::runtime
+
+template class plana::world::ProfileTuningStore<plana::runtime::ProfiledLookTraits<plana::runtime::ToonLookParams>>;
+template class plana::world::ProfileTuningStore<
+    plana::runtime::ProfiledLookTraits<plana::runtime::PostProcessLookParams>>;

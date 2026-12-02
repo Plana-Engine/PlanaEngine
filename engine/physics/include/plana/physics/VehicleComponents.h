@@ -13,6 +13,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/world/Entity.h"
+#include "plana/world/ProfileTuningStore.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -101,47 +102,21 @@ struct VehicleTuningParams {
 
 // Instance-owned declarative JSON tuning table for 4-wheel vehicles.
 // Supports zero-restart live hot-reload and transactional JSON-RPC patching.
-class VehicleTuningStore {
-public:
-    VehicleTuningStore();
-
-    void ResetDefaults();
-
-    [[nodiscard]] const VehicleTuningParams& GetProfile(std::string_view ProfileName) const;
-    [[nodiscard]] bool HasProfile(std::string_view ProfileName) const;
-    [[nodiscard]] const std::string& GetDefaultProfileName() const noexcept {
-        return DefaultProfileName;
+struct VehicleTuningTraits {
+    using Params = VehicleTuningParams;
+    static constexpr world::ProfileTuningPolicy Policy{};
+    [[nodiscard]] static std::string_view DomainKey() noexcept {
+        return "vehicle_tuning";
     }
-
-    void SetProfile(std::string ProfileName, const VehicleTuningParams& Params);
-
-    [[nodiscard]] u64 GetRevision() const noexcept {
-        return Revision;
-    }
-
-    [[nodiscard]] nlohmann::json ToJson() const;
-    [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
-
-    [[nodiscard]] bool LoadFromFile(
-        const platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    );
-    [[nodiscard]] bool SaveToFile(
-        platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    ) const;
-
-    [[nodiscard]] nlohmann::json Inspect() const;
-
-private:
-    std::string DefaultProfileName = "sports_coupe";
-    std::unordered_map<std::string, VehicleTuningParams> Profiles;
-    VehicleTuningParams FallbackProfile{};
-    u64 Revision = 1;
+    static void BuildDefaults(std::string& OutDefaultProfileName, std::unordered_map<std::string, Params>& OutProfiles);
+    [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
+    // ForwardGearRatios is a variable-length array that reflection does not describe.
+    [[nodiscard]] static nlohmann::json SerializeProfile(const Params& Profile);
+    [[nodiscard]] static bool PatchProfile(Params& InOutProfile, const nlohmann::json& Patch, std::string& OutError);
 };
+
+// Named-profile `Tuning` store for VehicleTuningParams (see world::ProfileTuningStore).
+using VehicleTuningStore = world::ProfileTuningStore<VehicleTuningTraits>;
 
 struct VehicleWheelTelemetry {
     bool Grounded = false;

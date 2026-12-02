@@ -10,6 +10,7 @@
 #include "plana/core/Types.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/world/Entity.h"
+#include "plana/world/ProfileTuningStore.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -56,47 +57,18 @@ struct CharacterTuningParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-class CharacterTuningStore {
-public:
-    CharacterTuningStore();
-
-    void ResetDefaults();
-
-    [[nodiscard]] const CharacterTuningParams& GetProfile(std::string_view ProfileName) const;
-    [[nodiscard]] bool HasProfile(std::string_view ProfileName) const;
-    [[nodiscard]] const std::string& GetDefaultProfileName() const noexcept {
-        return DefaultProfileName;
+struct CharacterTuningTraits {
+    using Params = CharacterTuningParams;
+    static constexpr world::ProfileTuningPolicy Policy{};
+    [[nodiscard]] static std::string_view DomainKey() noexcept {
+        return "character_tuning";
     }
-
-    void SetProfile(std::string ProfileName, const CharacterTuningParams& Params);
-
-    [[nodiscard]] u64 GetRevision() const noexcept {
-        return Revision;
-    }
-
-    [[nodiscard]] nlohmann::json ToJson() const;
-    [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
-
-    [[nodiscard]] bool LoadFromFile(
-        const platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    );
-    [[nodiscard]] bool SaveToFile(
-        platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    ) const;
-
-    [[nodiscard]] nlohmann::json Inspect() const;
-
-private:
-    std::string DefaultProfileName = "default";
-    std::unordered_map<std::string, CharacterTuningParams> Profiles;
-    CharacterTuningParams FallbackProfile{};
-    u64 Revision = 1;
+    static void BuildDefaults(std::string& OutDefaultProfileName, std::unordered_map<std::string, Params>& OutProfiles);
+    [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
 };
+
+// Named-profile `Tuning` store for CharacterTuningParams (see world::ProfileTuningStore).
+using CharacterTuningStore = world::ProfileTuningStore<CharacterTuningTraits>;
 
 struct CharacterControllerComponent {
     bool Enabled = true;
