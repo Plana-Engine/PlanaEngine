@@ -996,7 +996,7 @@ TEST_CASE(
     REQUIRE(Engine.GetTuningRegistry().HasDomain("springbone"));
     const world::TuningDomainEntry* Domain = Engine.GetTuningRegistry().Find("springbone");
     REQUIRE(Domain != nullptr);
-    CHECK(Domain->ConfigPath == "config/humanoid_springbone.springbone.json");
+    CHECK(Domain->ConfigPath == "engine://config/humanoid_springbone.springbone.json");
     const anim::SpringBoneTuningStore& Store = Engine.GetAnimation().GetSpringBoneTuning();
     CHECK(Store.GetParams().Substeps == 3u);
     CHECK(Store.GetParams().Wind.Strength == Catch::Approx(0.33f));

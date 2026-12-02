@@ -198,7 +198,11 @@ TEST_CASE("Game project descriptors are complete and consistent with their conte
         CHECK((Kind == "sample" || Kind == "game"));
 
         // The default scene exists and, when it declares a required game module, names this project's.
-        const std::filesystem::path ScenePath = GetContentDir() / Desc["default_scene"].get<std::string>();
+        // default_scene carries an explicit content-root prefix; engine:// is the root content/ folder.
+        constexpr std::string_view EnginePrefix = "engine://";
+        const std::string DefaultScene = Desc["default_scene"].get<std::string>();
+        REQUIRE(DefaultScene.starts_with(EnginePrefix));
+        const std::filesystem::path ScenePath = GetContentDir() / DefaultScene.substr(EnginePrefix.size());
         REQUIRE(std::filesystem::exists(ScenePath));
         const nlohmann::json Scene = ReadJsonFile(ScenePath);
         // A project's own scenes must name its game module, otherwise DevTools in another executable would open

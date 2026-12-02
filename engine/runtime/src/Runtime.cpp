@@ -444,9 +444,9 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             Shutdown();
             return false;
         }
-    } else if (Self->Vfs.Exists("config/engine_tuning.json")) {
+    } else if (Self->Vfs.Exists("engine://config/engine_tuning.json")) {
         std::string IgnoredErr;
-        (void)LoadTuning("config/engine_tuning.json", IgnoredErr);
+        (void)LoadTuning("engine://config/engine_tuning.json", IgnoredErr);
     }
 
     // Load optional initial .scene.json if provided.

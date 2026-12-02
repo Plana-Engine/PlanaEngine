@@ -1,5 +1,5 @@
 {
-  "default_scene": "scenes/m4_vehicle_sandbox.scene.json",
+  "default_scene": "engine://scenes/m4_vehicle_sandbox.scene.json",
   "description": "캐릭터 승하차(E/F), WASD 주행, Space 핸드브레이크, 아케이드 조향 보조를 플레이합니다.",
   "display_name": "M4 차량 샌드박스",
   "executable": "plana_vehicle_sandbox",

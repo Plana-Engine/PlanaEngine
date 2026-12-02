@@ -26,7 +26,7 @@ void Runtime::RegisterCoreTuningDomains() {
         world::TuningDomainEntry EngineEntry{};
         EngineEntry.Name = "engine";
         EngineEntry.DisplayName = "Engine & PostFX";
-        EngineEntry.ConfigPath = "config/engine_tuning.json";
+        EngineEntry.ConfigPath = "engine://config/engine_tuning.json";
         EngineEntry.DefaultExpanded = true;
         EngineEntry.InspectFn = [this]() {
             return Self->Tuning.Inspect();
@@ -64,42 +64,42 @@ void Runtime::RegisterCoreTuningDomains() {
         Self->TuningRegistry,
         "vehicle",
         "Vehicle Physics Tuning",
-        "config/vehicle_tuning.json",
+        "engine://config/vehicle_tuning.json",
         Self->Physics.GetVehicleTuning()
     );
     world::RegisterProfiledTuningDomain<physics::CharacterTuningStore, physics::CharacterTuningParams>(
         Self->TuningRegistry,
         "character",
         "Character Tuning",
-        "config/character_tuning.json",
+        "engine://config/character_tuning.json",
         Self->Physics.GetCharacterTuning()
     );
     world::RegisterProfiledTuningDomain<physics::RagdollTuningStore, physics::RagdollTuningParams>(
         Self->TuningRegistry,
         "ragdoll",
         "Ragdoll Tuning",
-        "config/humanoid_ragdoll.ragdoll.json",
+        "engine://config/humanoid_ragdoll.ragdoll.json",
         Self->Physics.GetRagdollTuning()
     );
     world::RegisterProfiledTuningDomain<CameraTuningStore, CameraTuningParams>(
         Self->TuningRegistry,
         "camera",
         "Camera Rig Tuning",
-        "config/camera_tuning.json",
+        "engine://config/camera_tuning.json",
         Self->CameraRig.GetTuning()
     );
     world::RegisterProfiledTuningDomain<ToonLookStore, ToonLookParams>(
         Self->TuningRegistry,
         "toon",
         "Character Toon Look Tuning",
-        "config/character_toon.toon.json",
+        "engine://config/character_toon.toon.json",
         Self->ToonLook
     );
     world::RegisterProfiledTuningDomain<PostProcessLookStore, PostProcessLookParams>(
         Self->TuningRegistry,
         "postprocess",
         "Post-Process Look Tuning",
-        "config/post_process.postprocess.json",
+        "engine://config/post_process.postprocess.json",
         Self->PostProcessLook
     );
 
@@ -107,7 +107,7 @@ void Runtime::RegisterCoreTuningDomains() {
         world::TuningDomainEntry AnimGraphEntry{};
         AnimGraphEntry.Name = "animgraph";
         AnimGraphEntry.DisplayName = "AnimGraph Tuning";
-        AnimGraphEntry.ConfigPath = "config/humanoid_locomotion.animgraph.json";
+        AnimGraphEntry.ConfigPath = "engine://config/humanoid_locomotion.animgraph.json";
         AnimGraphEntry.InspectFn = [this]() {
             return Self->Anim.GetGraphStore().Inspect();
         };
@@ -139,7 +139,7 @@ void Runtime::RegisterCoreTuningDomains() {
         world::TuningDomainEntry SpringBoneEntry{};
         SpringBoneEntry.Name = "springbone";
         SpringBoneEntry.DisplayName = "SpringBone Tuning";
-        SpringBoneEntry.ConfigPath = "config/humanoid_springbone.springbone.json";
+        SpringBoneEntry.ConfigPath = "engine://config/humanoid_springbone.springbone.json";
         SpringBoneEntry.InspectFn = [this]() {
             return Self->Anim.GetSpringBoneTuning().Inspect();
         };
@@ -175,7 +175,7 @@ void Runtime::RegisterCoreTuningDomains() {
         world::TuningDomainEntry SurfacesEntry{};
         SurfacesEntry.Name = "surfaces";
         SurfacesEntry.DisplayName = "Physics Surfaces";
-        SurfacesEntry.ConfigPath = "config/physics_surfaces.json";
+        SurfacesEntry.ConfigPath = "engine://config/physics_surfaces.json";
         SurfacesEntry.InspectFn = [this]() {
             return Self->Physics.GetSurfaces().Inspect();
         };
@@ -203,7 +203,7 @@ void Runtime::RegisterCoreTuningDomains() {
         world::TuningDomainEntry InputEntry{};
         InputEntry.Name = "input";
         InputEntry.DisplayName = "Input Bindings";
-        InputEntry.ConfigPath = "config/input_bindings.json";
+        InputEntry.ConfigPath = "engine://config/input_bindings.json";
         InputEntry.InspectFn = [this]() {
             return Self->InputActions.Inspect();
         };

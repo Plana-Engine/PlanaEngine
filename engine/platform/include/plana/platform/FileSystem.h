@@ -21,7 +21,9 @@ struct VfsConfig {
 };
 
 // Instance-owned Virtual FileSystem isolating logical content/shader/cooked paths from CWD and
-// preparing for transparent .pak archive mounting in PLANA_SHIPPING builds.
+// preparing for transparent .pak archive mounting in PLANA_SHIPPING builds. Content file paths name their
+// root explicitly: 'engine://' is the root content/ folder (also mounted as the legacy prefix-less 'content'
+// alias while paths migrate).
 // Read operations (Exists, GetFileSize, ReadText, ReadBytes, ReadRange) are thread-safe for
 // concurrent JobSystem async asset streaming.
 class VirtualFileSystem {
@@ -54,9 +56,10 @@ public:
     [[nodiscard]] bool Exists(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] bool GetFileSize(std::string_view LogicalOrPhysicalPath, u64& OutSizeBytes) const;
 
-    // Enumerates sorted, deduplicated logical file paths under a mounted directory (e.g. "scenes"),
+    // Enumerates sorted, deduplicated logical file paths under a mounted directory (e.g. "engine://scenes"),
     // optionally filtered by filename suffix (e.g. ".scene.json"). Recursive also walks subdirectories
-    // (symlinked directories are not followed) and returns paths like "scenes/<subdir>/x.scene.json".
+    // (symlinked directories are not followed). Results keep the query's form: "engine://scenes" yields
+    // "engine://scenes/<subdir>/x.scene.json", a prefix-less "scenes" yields "scenes/<subdir>/x.scene.json".
     [[nodiscard]] std::vector<std::string> ListFiles(
         std::string_view LogicalDir,
         std::string_view SuffixFilter = {},

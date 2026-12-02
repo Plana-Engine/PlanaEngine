@@ -126,7 +126,7 @@ struct PostProcessLookParams {
     f32 MidHighlightPivot = 0.65f;
     f32 Saturation = 1.0f;
     f32 Contrast = 1.0f;
-    // Optional Adobe `.cube` 3D LUT (logical content path, e.g. "config/luts/anime_warm.cube").
+    // Optional Adobe `.cube` 3D LUT (logical content path, e.g. "engine://config/luts/anime_warm.cube").
     std::string LutPath;
     f32 LutStrength = 1.0f;
 

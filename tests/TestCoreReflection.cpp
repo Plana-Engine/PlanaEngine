@@ -147,6 +147,16 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
     );
     REQUIRE(Vfs.ListFiles("missing_dir", ".scene.json", true).empty());
 
+    // Every content root is also the 'engine' alias: an explicit engine:// query lists engine:// paths that read
+    // back the same files, and writes through engine:// land in the same content root.
+    const std::vector<std::string> Prefixed = Vfs.ListFiles("engine://vfs_list_test", ".scene.json");
+    REQUIRE(Prefixed == std::vector<std::string>{"engine://vfs_list_test/top.scene.json"});
+    std::string PrefixedText;
+    REQUIRE(Vfs.ReadText(Prefixed.front(), PrefixedText));
+    REQUIRE(PrefixedText == "{}");
+    REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/engine_written.scene.json", "{}"));
+    REQUIRE(Vfs.Exists("vfs_list_test/engine_written.scene.json"));
+
     std::filesystem::remove_all(TempDir, Ec);
 }
 

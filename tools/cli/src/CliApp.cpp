@@ -274,7 +274,7 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             } else if (Val == "sandbox") {
                 Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
                 Result.Options.StartEmptyWorldScene = false;
-                Result.Options.SceneFilePath = "scenes/default_sandbox.scene.json";
+                Result.Options.SceneFilePath = "engine://scenes/default_sandbox.scene.json";
             } else if (Val.ends_with(".json")) {
                 Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
                 Result.Options.StartEmptyWorldScene = false;

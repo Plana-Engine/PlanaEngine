@@ -500,7 +500,7 @@ TEST_CASE("CLI argument parser and headless execution entry point", "[cli]") {
     const auto ParsedDevToolsScene = plana::cli::ParseArgs(DevToolsSceneArgs);
     REQUIRE(ParsedDevToolsScene.Ok);
     REQUIRE(!ParsedDevToolsScene.Options.StartEmptyWorldScene);
-    REQUIRE(ParsedDevToolsScene.Options.SceneFilePath == "scenes/default_sandbox.scene.json");
+    REQUIRE(ParsedDevToolsScene.Options.SceneFilePath == "engine://scenes/default_sandbox.scene.json");
 
     const std::array<std::string_view, 5> DevToolsSizedArgs = {
         "--devtools",
