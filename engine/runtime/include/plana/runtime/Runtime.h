@@ -197,8 +197,13 @@ public:
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
     [[nodiscard]] bool IsSimulationInputSuppressed() const noexcept;
 
+    // Resuming drops any pending single steps.
     void SetSimulationPaused(bool Paused) noexcept;
     [[nodiscard]] bool IsSimulationPaused() const noexcept;
+    // While paused, runs the next `Ticks` fixed ticks at normal speed and then stays paused (DevTools
+    // Simulation > Step, F10). Requests add up; ignored when not paused. Step-back needs the M10 tick snapshots.
+    void RequestSimulationStep(u32 Ticks = 1) noexcept;
+    [[nodiscard]] u32 GetPendingSimulationSteps() const noexcept;
 
     // Declarative .scene.json and Tuning management (auto-registers files for Hot Reload).
     bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);

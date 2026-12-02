@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <format>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <thread>
 
@@ -95,10 +96,25 @@ bool Runtime::IsSimulationInputSuppressed() const noexcept {
 
 void Runtime::SetSimulationPaused(bool Paused) noexcept {
     Self->SimulationPaused = Paused;
+    if (!Paused) {
+        Self->PendingSimulationSteps = 0;
+    }
 }
 
 bool Runtime::IsSimulationPaused() const noexcept {
     return Self->SimulationPaused;
+}
+
+void Runtime::RequestSimulationStep(u32 Ticks) noexcept {
+    if (!Self->SimulationPaused || Ticks == 0) {
+        return;
+    }
+    const u32 Room = std::numeric_limits<u32>::max() - Self->PendingSimulationSteps;
+    Self->PendingSimulationSteps += std::min(Ticks, Room);
+}
+
+u32 Runtime::GetPendingSimulationSteps() const noexcept {
+    return Self->PendingSimulationSteps;
 }
 
 const std::string& Runtime::GetLoadedScenePath() const noexcept {
@@ -566,6 +582,7 @@ void Runtime::Shutdown() {
     Self->MotionHistory.Clear();
     Self->Latch.Reset();
     Self->SimulationPaused = false;
+    Self->PendingSimulationSteps = 0;
     Self->InBoundaryHook = false;
     Self->InRenderSync = false;
 
@@ -775,11 +792,16 @@ bool Runtime::StepFrame() {
 
     // 2. Fixed-timestep simulation pipeline
     const core::FixedStepResult StepRes = Self->Stepper.Advance(FrameDt);
-    const f64 SimSpeed = Self->SimulationPaused ? 0.0 : Self->Tuning.GetEngineParams().SimulationSpeedScale;
-    const f64 EffectiveSimDt = std::max(0.0, Self->Config.FixedTimestepSeconds * SimSpeed);
-
     for (u32 TickOffset = 0; TickOffset < StepRes.Ticks; ++TickOffset) {
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
+        // A paused tick runs every system with zero dt; a requested single step runs at normal speed.
+        const bool SteppingWhilePaused = Self->SimulationPaused && Self->PendingSimulationSteps > 0;
+        if (SteppingWhilePaused) {
+            --Self->PendingSimulationSteps;
+        }
+        const bool TickPaused = Self->SimulationPaused && !SteppingWhilePaused;
+        const f64 SimSpeed = TickPaused ? 0.0 : Self->Tuning.GetEngineParams().SimulationSpeedScale;
+        const f64 EffectiveSimDt = std::max(0.0, Self->Config.FixedTimestepSeconds * SimSpeed);
         Context.SimTick = Self->Stats.SimTicksExecuted;
         Context.Input.Tick = Context.SimTick;
         Context.Input.DeltaSeconds = static_cast<f32>(Self->Config.FixedTimestepSeconds);
@@ -819,7 +841,7 @@ bool Runtime::StepFrame() {
             GameStep.SimTick = Context.SimTick;
             GameStep.FixedDeltaSeconds = Self->Config.FixedTimestepSeconds;
             GameStep.EffectiveSimDeltaSeconds = EffectiveSimDt;
-            GameStep.SimulationPaused = Self->SimulationPaused;
+            GameStep.SimulationPaused = TickPaused;
             GameStep.FreeCameraEnabled = Self->FreeCameraEnabled;
             GameStep.SimulationInputSuppressed = Self->SimulationInputSuppressed;
             GameStep.RawInput = ActionInput;
