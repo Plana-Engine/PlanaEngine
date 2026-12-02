@@ -36,5 +36,5 @@ Thumbs.db
 /content/cooked/
 
 # Local-only content (non-redistributable third-party assets and the scenes that use them), grouped by kind:
-# content/local/models/<asset>/, content/local/scenes/<asset>/, ... Never commit (AGENTS.md rule 15).
+# content/local/models/<asset>/, content/local/scenes/<asset>/, ... Never commit (AGENTS.md rule 12).
 /content/local/
