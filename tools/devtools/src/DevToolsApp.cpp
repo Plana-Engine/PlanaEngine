@@ -589,6 +589,15 @@ struct DevToolsSession::ImplState {
         return true;
     }
 
+    // F10 / Simulation > Step 1 Tick: freezes a running simulation, then advances one fixed tick per press.
+    void StepOneTick() {
+        if (!RuntimePtr->IsSimulationPaused()) {
+            RuntimePtr->SetSimulationPaused(true);
+            return;
+        }
+        RuntimePtr->RequestSimulationStep(1);
+    }
+
     bool SaveSceneAndModifiedTuning() {
         if (RuntimePtr == nullptr) {
             return false;
@@ -902,8 +911,12 @@ struct DevToolsSession::ImplState {
 
         if (ImGui::BeginMenu("Simulation")) {
             const bool Paused = RuntimePtr->IsSimulationPaused();
-            if (ImGui::MenuItem(Paused ? "Resume" : "Pause")) {
+            if (ImGui::MenuItem(Paused ? "Resume" : "Pause", "F9")) {
                 RuntimePtr->SetSimulationPaused(!Paused);
+            }
+            // Pauses first when running, so the first press freezes the frame and later presses advance it.
+            if (ImGui::MenuItem("Step 1 Tick", "F10")) {
+                StepOneTick();
             }
             ImGui::EndMenu();
         }
@@ -1213,6 +1226,12 @@ struct DevToolsSession::ImplState {
 
         if (!Io.WantTextInput && Io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
             (void)SaveSceneAndModifiedTuning();
+        }
+        if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F9, false)) {
+            RuntimePtr->SetSimulationPaused(!RuntimePtr->IsSimulationPaused());
+        }
+        if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F10, true)) {
+            StepOneTick();
         }
         if (PendingInjectedSaveKeyRelease) {
             Io.AddKeyEvent(ImGuiKey_S, false);

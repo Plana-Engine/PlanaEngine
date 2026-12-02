@@ -197,8 +197,14 @@ public:
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
     [[nodiscard]] bool IsSimulationInputSuppressed() const noexcept;
 
+    // A paused tick still runs every system with zero dt, which must leave the world unchanged (no smoothing
+    // that snaps to its target at dt 0; tests/TestSimulationStep.cpp). Resuming drops any pending single steps.
     void SetSimulationPaused(bool Paused) noexcept;
     [[nodiscard]] bool IsSimulationPaused() const noexcept;
+    // While paused, runs the next `Ticks` fixed ticks at normal speed and then stays paused (DevTools
+    // Simulation > Step, F10). Requests add up; ignored when not paused. Step-back needs the M10 tick snapshots.
+    void RequestSimulationStep(u32 Ticks = 1) noexcept;
+    [[nodiscard]] u32 GetPendingSimulationSteps() const noexcept;
 
     // Declarative .scene.json and Tuning management (auto-registers files for Hot Reload).
     bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);

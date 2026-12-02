@@ -235,6 +235,11 @@ void SyncPostPhysicsHumanoidState(
             if (Animator == nullptr) {
                 return;
             }
+            // Zero dt (paused tick): keep last tick's foot targets. Re-probing from the already IK-adjusted pose
+            // would move the targets and the legs on every paused frame.
+            if (!(StepDtSeconds > 0.0f)) {
+                return;
+            }
             const auto* Char = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Ent);
             const auto* Rag = ActiveWorld.TryGet<physics::RagdollComponent>(Ent);
             const bool InRagdoll = (Rag != nullptr && (Rag->IsPhysicsActive() || Rag->IsRecovering())) ||
@@ -316,7 +321,7 @@ void SyncPostPhysicsHumanoidState(
                         std::clamp(LowestFootDelta / ScaleY, -std::max(0.0f, Foot.MaxPelvisDropM), 0.0f);
                     const f32 InterpAlpha = (StepDtSeconds > 0.0f)
                         ? (1.0f - std::exp(-std::max(1.0f, Foot.PelvisInterpSpeed) * StepDtSeconds))
-                        : 1.0f;
+                        : 0.0f;  // Zero dt (paused tick): hold, never snap to the target.
                     Foot.PelvisHeightOffsetM = glm::mix(Foot.PelvisHeightOffsetM, TargetPelvisOffset, InterpAlpha);
 
                     const f32 StrideSpan = std::max(0.10f, Foot.StrideSpeedRangeMps);
@@ -344,7 +349,7 @@ void SyncPostPhysicsHumanoidState(
                 }
             } else {
                 const f32 BlendOutRate = std::max(0.5f, Foot.BlendOutSpeed);
-                const f32 DecayAlpha = (StepDtSeconds > 0.0f) ? std::min(1.0f, StepDtSeconds * BlendOutRate) : 1.0f;
+                const f32 DecayAlpha = (StepDtSeconds > 0.0f) ? std::min(1.0f, StepDtSeconds * BlendOutRate) : 0.0f;
                 Foot.Weight = glm::mix(Foot.Weight, 0.0f, DecayAlpha);
                 Foot.PelvisHeightOffsetM = glm::mix(Foot.PelvisHeightOffsetM, 0.0f, DecayAlpha);
                 if (Foot.Weight < 1e-3f) {
