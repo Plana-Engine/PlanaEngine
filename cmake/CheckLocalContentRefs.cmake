@@ -1,4 +1,4 @@
-# Fails when a committed data file references the gitignored local-only content tree (AGENTS.md §3.12).
+# Fails when a committed data file references the gitignored local-only content tree (AGENTS.md rule 12).
 # Kept separate from CheckStyle.cmake: it guards asset licenses, not code style, and runs even when
 # PLANA_ENFORCE_STYLE is OFF. Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckLocalContentRefs.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -32,5 +32,5 @@ endforeach()
 if(LOCAL_REF_ERRORS)
     string(JOIN "\n" LOCAL_REF_TEXT ${LOCAL_REF_ERRORS})
     message(FATAL_ERROR
-        "Committed data file(s) reference local-only content (AGENTS.md §3.12 Local-Only Content):\n${LOCAL_REF_TEXT}")
+        "Committed data file(s) reference local-only content (AGENTS.md rule 12 Local-Only Content):\n${LOCAL_REF_TEXT}")
 endif()
