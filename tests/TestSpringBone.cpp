@@ -294,7 +294,8 @@ TEST_CASE(
                     "joints": [
                         {"node": 2, "hitRadius": 0.02, "stiffness": 0.8, "gravityPower": 0.3,
                          "gravityDir": [0.6, -0.8, 0.0], "dragForce": 0.4},
-                        {"node": 3, "hitRadius": 0.015, "stiffness": 0.7, "gravityPower": 0.2, "dragForce": 0.35},
+                        {"node": 3, "hitRadius": 0.015, "stiffness": 0.7, "gravityPower": 0.2, "dragForce": 0.35,
+                         "extras": {"plana": {"maxAngle": 0.5}}},
                         {"node": 4},
                         {"node": 6}
                     ]
@@ -338,6 +339,9 @@ TEST_CASE(
         CHECK(Spring.Joints[0].GravityDir.y == Catch::Approx(-0.8f));
         CHECK(Spring.Joints[0].DragForce == Catch::Approx(0.4f));
         CHECK(Spring.Joints[1].JointName == "HairB");
+        // Plana extension: MMD joint rotation limit carried by the PMX converter.
+        CHECK(Spring.Joints[0].MaxAngleRad == 0.0f);
+        CHECK(Spring.Joints[1].MaxAngleRad == Catch::Approx(0.5f));
         // VRM 1.0 defaults for omitted joint parameters.
         CHECK(Spring.Joints[2].JointName == "HairC");
         CHECK(Spring.Joints[2].Stiffness == Catch::Approx(1.0f));
@@ -364,6 +368,9 @@ TEST_CASE(
         CHECK(Parsed["spring_bones"]["colliders"].size() == 2u);
         CHECK(Parsed["spring_bones"]["colliders"][1]["shape"] == "capsule");
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][0]["joint_name"] == "HairA");
+        // Unlimited joints keep the pre-M8 avatar JSON (no "max_angle_rad" key).
+        CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].contains("max_angle_rad"));
+        CHECK(Parsed["spring_bones"]["springs"][0]["joints"][1]["max_angle_rad"] == Catch::Approx(0.5f));
 
         asset::HumanoidAvatarData Reloaded{};
         REQUIRE(asset::ParseHumanoidAvatarFromJson(JsonText, Reloaded, &Skeleton));
@@ -377,6 +384,8 @@ TEST_CASE(
         CHECK(Reloaded.SpringBones.Springs[0].CenterJointIndex == 1);
         CHECK(Reloaded.SpringBones.Springs[0].EndTailLocalOffset.y == Catch::Approx(-0.1f));
         CHECK(Reloaded.SpringBones.Springs[0].Joints[0].GravityDir.x == Catch::Approx(0.6f));
+        CHECK(Reloaded.SpringBones.Springs[0].Joints[0].MaxAngleRad == 0.0f);
+        CHECK(Reloaded.SpringBones.Springs[0].Joints[1].MaxAngleRad == Catch::Approx(0.5f));
 
         // Avatars cooked before M6 (no "spring_bones" key) still load.
         asset::HumanoidAvatarData Legacy{};
@@ -751,6 +760,88 @@ TEST_CASE("M6 SpringBone tails never end inside sphere or capsule colliders", "[
         CHECK(CollidedClearance > -Tolerance);
         CHECK(CollidedClearance < 0.01f);
     }
+}
+
+TEST_CASE("M8 SpringBone max angle cone and quality counters", "[anim][springbone][m8]") {
+    // A horizontal ribbon under strong gravity droops far below its rest direction ...
+    constexpr f32 MaxAngle = 0.35f;
+    const auto MaxSwing = [](const SolverHarness& Harness) {
+        f32 Worst = 0.0f;
+        for (usize Joint = RibAJoint; Joint < RibCJoint; ++Joint) {
+            // Swing is measured against the animated rest direction under the (already swung) parent.
+            const auto Parent = static_cast<usize>(Harness.Skeleton.Joints[Joint].ParentIndex);
+            const core::Vec3 RestUnderParent = glm::normalize(
+                core::Vec3{Harness.Model[Parent] * core::Vec4{Harness.LocalPoses[Joint + 1u].Translation, 0.0f}}
+            );
+            const core::Vec3 Swung = glm::normalize(Harness.JointPos(Joint + 1u) - Harness.JointPos(Joint));
+            Worst = std::max(Worst, std::acos(std::clamp(glm::dot(RestUnderParent, Swung), -1.0f, 1.0f)));
+        }
+        return Worst;
+    };
+
+    asset::SpringBoneSetDesc Free{};
+    Free.Springs.push_back(MakeRibbonSpring(0.05f, 2.0f, 0.4f, 0.0f));
+    SolverHarness Unlimited(Free);
+    for (int Tick = 0; Tick < 240; ++Tick) {
+        Unlimited.Tick();
+    }
+    CHECK(MaxSwing(Unlimited) > MaxAngle + 0.3f);
+    CHECK(Unlimited.State.LastAngleClamps == 0u);
+    CHECK(Unlimited.State.LastPenetrations == 0u);
+
+    // ... while a MaxAngleRad limit keeps every tail inside its cone around the rest direction.
+    asset::SpringBoneSetDesc Limited = Free;
+    for (asset::SpringBoneJointDesc& Joint : Limited.Springs[0].Joints) {
+        Joint.MaxAngleRad = MaxAngle;
+    }
+    SolverHarness Clamped(Limited);
+    REQUIRE(Clamped.Rig.SimJoints.size() == 2u);
+    CHECK(Clamped.Rig.SimJoints[0].MaxAngleRad == Catch::Approx(MaxAngle));
+    f32 PeakSpeed = 0.0f;
+    for (int Tick = 0; Tick < 240; ++Tick) {
+        Clamped.Tick();
+        REQUIRE(Clamped.MaxBoneLengthError() < 1e-5f);
+        CHECK(MaxSwing(Clamped) <= MaxAngle + 1e-3f);
+        PeakSpeed = std::max(PeakSpeed, Clamped.State.LastMaxAngularSpeedRadPerSec);
+    }
+    // Resting against the stop: clamped every substep, barely moving.
+    CHECK(Clamped.State.LastAngleClamps > 0u);
+    CHECK(MaxSwing(Clamped) == Catch::Approx(MaxAngle).margin(2e-3f));
+    INFO("Peak angular speed " << PeakSpeed << ", settled " << Clamped.State.LastMaxAngularSpeedRadPerSec);
+    CHECK(PeakSpeed > 2.0f);
+    CHECK(Clamped.State.LastMaxAngularSpeedRadPerSec < 0.1f * PeakSpeed);
+
+    // Limits that cannot bind (>= pi) and negative / non-finite values are stored as unlimited.
+    asset::SpringBoneSetDesc Wide = Free;
+    Wide.Springs[0].Joints[0].MaxAngleRad = 4.0f;
+    Wide.Springs[0].Joints[1].MaxAngleRad = -1.0f;
+    anim::SpringBoneRig WideRig;
+    anim::BuildSpringBoneRig(Clamped.Skeleton, Wide, 512u, WideRig);
+    REQUIRE(WideRig.SimJoints.size() == 2u);
+    CHECK(WideRig.SimJoints[0].MaxAngleRad == 0.0f);
+    CHECK(WideRig.SimJoints[1].MaxAngleRad == 0.0f);
+
+    // Penetration counter: a collider under the ribbon pushes tails out every substep.
+    asset::SpringBoneSetDesc Blocked = Free;
+    asset::SpringBoneColliderDesc Collider{};
+    Collider.JointName = "Root";
+    Collider.Radius = 0.1f;
+    Collider.Offset = core::Vec3{0.25f, 1.38f, 0.0f};
+    Collider.Tail = Collider.Offset;
+    Blocked.Colliders.push_back(Collider);
+    Blocked.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Body", .ColliderIndices = {0u}});
+    Blocked.Springs[0].ColliderGroupIndices.push_back(0u);
+    SolverHarness Pushed(Blocked);
+    for (int Tick = 0; Tick < 120; ++Tick) {
+        Pushed.Tick();
+    }
+    CHECK(Pushed.State.LastPenetrations > 0u);
+
+    // A zero-dt evaluation leaves the counters of the last committed tick untouched.
+    const u32 Clamps = Clamped.State.LastAngleClamps;
+    Clamped.Input.DeltaSeconds = 0.0f;
+    Clamped.Tick();
+    CHECK(Clamped.State.LastAngleClamps == Clamps);
 }
 
 TEST_CASE("M6 SpringBone inertia clamp, teleport reset, and anim LOD catch-up", "[anim][springbone][m6]") {

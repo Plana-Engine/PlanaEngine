@@ -288,7 +288,8 @@ constexpr f32 MinBoneLength = 1.0e-6f;
 
 // Moves a tail that already lies on the bone-length sphere around JointPos out of a collider while
 // staying on that sphere (exact for spheres; capsules converge over the collision iterations).
-void ResolveColliderOnBoneSphere(
+// Returns true when the tail was inside the collider and got moved.
+bool ResolveColliderOnBoneSphere(
     const SpringBoneModelCollider& Collider,
     f32 JointHitRadius,
     const core::Vec3& JointPos,
@@ -308,25 +309,25 @@ void ResolveColliderOnBoneSphere(
     const f32 MinDist = Collider.Radius + JointHitRadius;
     const core::Vec3 Delta = InOutTail - Closest;
     if (MinDist <= 0.0f || glm::dot(Delta, Delta) >= MinDist * MinDist) {
-        return;
+        return false;
     }
 
     const core::Vec3 ToCollider = Closest - JointPos;
     const f32 CenterDist = glm::length(ToCollider);
     if (CenterDist <= 1.0e-6f) {
         // Collider centered on the joint itself: every tail direction is equally (in)valid.
-        return;
+        return false;
     }
     const core::Vec3 Axis = ToCollider / CenterDist;
     // Tail directions with cos(angle to Axis) <= CosLimit are outside the collider.
     const f32 CosLimit = (Length * Length + CenterDist * CenterDist - MinDist * MinDist) / (2.0f * Length * CenterDist);
     if (CosLimit >= 1.0f) {
-        return;
+        return false;
     }
     if (CosLimit <= -1.0f) {
         // The whole bone sphere is inside the collider: point straight away from it.
         InOutTail = JointPos - Axis * Length;
-        return;
+        return true;
     }
     const core::Vec3 TailDir = (InOutTail - JointPos) / Length;
     const f32 CosTail = glm::dot(TailDir, Axis);
@@ -347,6 +348,38 @@ void ResolveColliderOnBoneSphere(
     Perp /= std::sqrt(PerpLenSq);
     const f32 SinLimit = std::sqrt(std::max(0.0f, 1.0f - CosLimit * CosLimit));
     InOutTail = JointPos + (Axis * CosLimit + Perp * SinLimit) * Length;
+    return true;
+}
+
+// Pulls a tail on the bone-length sphere back inside the cone of half angle MaxAngle around RestDir.
+// Returns true when the tail was outside the cone.
+bool ClampSwingAngle(
+    const core::Vec3& JointPos,
+    f32 Length,
+    const core::Vec3& RestDir,
+    f32 MaxAngle,
+    f32 CosMaxAngle,
+    core::Vec3& InOutTail
+) noexcept {
+    const core::Vec3 TailDir = (InOutTail - JointPos) / Length;
+    const f32 CosTail = glm::dot(TailDir, RestDir);
+    if (CosTail >= CosMaxAngle) {
+        return false;
+    }
+    core::Vec3 Perp = TailDir - RestDir * CosTail;
+    f32 PerpLenSq = glm::dot(Perp, Perp);
+    if (PerpLenSq <= 1.0e-10f) {
+        // Tail flipped straight back: any side works; pick one deterministically.
+        Perp = glm::cross(RestDir, core::Vec3{0.0f, 1.0f, 0.0f});
+        PerpLenSq = glm::dot(Perp, Perp);
+        if (PerpLenSq <= 1.0e-10f) {
+            Perp = glm::cross(RestDir, core::Vec3{1.0f, 0.0f, 0.0f});
+            PerpLenSq = glm::dot(Perp, Perp);
+        }
+    }
+    Perp /= std::sqrt(PerpLenSq);
+    InOutTail = JointPos + (RestDir * CosMaxAngle + Perp * std::sin(MaxAngle)) * Length;
+    return true;
 }
 
 }  // namespace
@@ -538,6 +571,11 @@ void BuildSpringBoneRig(
             Dst.GravityDir = (std::isfinite(DirLenSq) && DirLenSq > 1.0e-12f) ? (Src.GravityDir / std::sqrt(DirLenSq))
                                                                               : core::Vec3{0.0f, -1.0f, 0.0f};
             Dst.DragForce = std::isfinite(Src.DragForce) ? std::clamp(Src.DragForce, 0.0f, 1.0f) : 0.5f;
+            // Limits at or beyond pi cannot bind; store them as unlimited.
+            Dst.MaxAngleRad =
+                (std::isfinite(Src.MaxAngleRad) && Src.MaxAngleRad > 0.0f && Src.MaxAngleRad < std::numbers::pi_v<f32>)
+                ? Src.MaxAngleRad
+                : 0.0f;
             Dst.ColliderRefBegin = RefBegin;
             Dst.ColliderRefCount = RefCount;
             SimIndexOfJoint[static_cast<usize>(JointIdx)] = static_cast<i32>(OutRig.SimJoints.size());
@@ -722,6 +760,10 @@ void StepSpringBones(
     const bool WindActive = WindMul != 0.0f && (Tuning.Wind.Strength != 0.0f || Tuning.Wind.GustAmplitude != 0.0f);
     const core::DVec3 EntityPosD = Input.EntityWorldPos.ToDVec3();
     const bool WasInitialized = Sim.SimInitialized;
+    u32 Penetrations = 0;
+    u32 AngleClamps = 0;
+    f32 MaxAngularSpeed = 0.0f;
+    const f32 InvSubDt = (SubDt > 0.0f) ? (1.0f / SubDt) : 0.0f;
 
     // ---- Single parent-before-child pass: simulate spring joints, re-run FK on their descendants ---
     for (const SpringBoneRigNode& Node : Rig.Nodes) {
@@ -781,6 +823,8 @@ void StepSpringBones(
             const core::Vec3 ForceStep = Force * ForceGain;
             const f32 Retention = std::pow(std::clamp(1.0f - Joint.DragForce * DragMul, 0.0f, 1.0f), RetentionExponent);
             const f32 HitRadius = Joint.HitRadius * Tuning.HitRadiusScale;
+            const bool HasAngleLimit = Joint.MaxAngleRad > 0.0f;
+            const f32 CosMaxAngle = HasAngleLimit ? std::cos(Joint.MaxAngleRad) : -1.0f;
 
             for (u32 Step = 0; Step < StepCount; ++Step) {
                 core::Vec3 Inertia = (Current - Prev) * Retention;
@@ -793,16 +837,28 @@ void StepSpringBones(
                     for (u32 Iter = 0; Iter < Tuning.CollisionIterations; ++Iter) {
                         for (u32 Ref = 0; Ref < Joint.ColliderRefCount; ++Ref) {
                             const u32 ColliderIdx = Rig.ColliderRefs[Joint.ColliderRefBegin + Ref];
-                            ResolveColliderOnBoneSphere(
-                                Sim.ModelColliders[ColliderIdx],
-                                HitRadius,
-                                JointPos,
-                                Length,
-                                RestDir,
-                                Next
-                            );
+                            if (ResolveColliderOnBoneSphere(
+                                    Sim.ModelColliders[ColliderIdx],
+                                    HitRadius,
+                                    JointPos,
+                                    Length,
+                                    RestDir,
+                                    Next
+                                )) {
+                                ++Penetrations;
+                            }
                         }
                     }
+                }
+                // The MMD joint limit wins over colliders (applied last, like a hard joint stop).
+                if (HasAngleLimit && ClampSwingAngle(JointPos, Length, RestDir, Joint.MaxAngleRad, CosMaxAngle, Next)) {
+                    ++AngleClamps;
+                }
+                const f32 CosStep =
+                    std::clamp(glm::dot(Next - JointPos, Current - JointPos) / (Length * Length), -1.0f, 1.0f);
+                const f32 AngularSpeed = std::acos(CosStep) * InvSubDt;
+                if (std::isfinite(AngularSpeed)) {
+                    MaxAngularSpeed = std::max(MaxAngularSpeed, AngularSpeed);
                 }
                 Prev = Current;
                 Current = Next;
@@ -838,6 +894,9 @@ void StepSpringBones(
 
     if (CommitState) {
         Sim.SimInitialized = true;
+        Sim.LastPenetrations = Penetrations;
+        Sim.LastAngleClamps = AngleClamps;
+        Sim.LastMaxAngularSpeedRadPerSec = MaxAngularSpeed;
     }
     Sim.LastSubsteps = StepCount;
 }

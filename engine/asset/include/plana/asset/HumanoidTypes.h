@@ -173,6 +173,9 @@ struct SpringBoneJointDesc {
     // World-space gravity direction (already normalized into the cooked +Z-forward character frame).
     core::Vec3 GravityDir{0.0f, -1.0f, 0.0f};
     f32 DragForce = 0.5f;
+    // Largest swing (radians) of the tail away from its animated rest direction; 0 = unlimited. Set from
+    // MMD joint rotation limits by the PMX converter (`extras.plana.maxAngle` on the VRMC_springBone joint).
+    f32 MaxAngleRad = 0.0f;
 };
 
 // One linear chain of spring joints (root -> tip). Joint[i] swings toward Joint[i + 1]; the last joint

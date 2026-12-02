@@ -32,6 +32,8 @@ struct VrmRawSpringJoint {
     f32 GravityPower = 0.0f;
     core::Vec3 GravityDir{0.0f, -1.0f, 0.0f};
     f32 DragForce = 0.5f;
+    // Plana extension (`extras.plana.maxAngle`, radians, VRM 1.0 joints only); 0 = unlimited.
+    f32 MaxAngleRad = 0.0f;
     // glTF node local translation (used when a VRM 1.0 tail node is not part of the cooked skeleton).
     core::Vec3 NodeLocalTranslation{0.0f, 0.0f, 0.0f};
 };

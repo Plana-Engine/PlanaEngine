@@ -12,6 +12,7 @@ import os
 import struct
 import sys
 import tempfile
+import types
 import unittest
 
 sys.dont_write_bytecode = True
@@ -323,6 +324,103 @@ class PmxRoundTripTest(unittest.TestCase):
         self.assertEqual(self.sidecar["mmd"], {
             "bones": len(BONES), "ik": 2, "append": 1, "rigid_bodies": 3, "joints": 2, "morphs": len(MORPHS)})
         self.assertTrue(self.sidecar["outline_normals"])
+
+    def test_dynamic_rigid_bodies_become_spring_chains(self):
+        spring_ext = self.gltf["extensions"]["VRMC_springBone"]
+        self.assertEqual(self.gltf["extensionsUsed"], ["VRMC_springBone"])
+        # 頭 (kinematic sphere on 腰) is the only collider: offset is the body center in 腰's node space.
+        self.assertEqual(spring_ext["colliders"], [
+            {"node": 2, "shape": {"sphere": {"offset": [0.0, 0.16, 0.0], "radius": 0.08}}}])
+        self.assertEqual(spring_ext["colliderGroups"], [{"name": "mmd_group_0", "colliders": [0]}])
+        # 腰 (髪1) -> 左足 (髪2) -> 左ひざ (first child, tail only).
+        self.assertEqual(len(spring_ext["springs"]), 1)
+        spring = spring_ext["springs"][0]
+        self.assertEqual([joint["node"] for joint in spring["joints"]], [2, 3, 4])
+        # The chain root body (mask 0xFFFC) collides with groups 0 and 1, so the head collider group is attached.
+        self.assertEqual(spring["colliderGroups"], [0])
+        first, second, tail = spring["joints"]
+        self.assertAlmostEqual(first["hitRadius"], 0.02)  # box -> smallest half extent
+        self.assertAlmostEqual(first["stiffness"], 0.7)  # mean |spring_rotation| 20
+        self.assertAlmostEqual(first["dragForce"], 0.45)  # angular damping 0.5
+        self.assertAlmostEqual(first["extras"]["plana"]["maxAngle"], 1.0)
+        self.assertAlmostEqual(second["hitRadius"], 0.024)
+        self.assertAlmostEqual(second["stiffness"], 0.5)
+        self.assertAlmostEqual(second["extras"]["plana"]["maxAngle"], 0.1)
+        self.assertNotIn("extras", tail)
+
+
+def make_body(bone, mode, shape=0, size=(1.0, 0.0, 0.0), position=(0, 0, 0), rotation=(0, 0, 0), group=0,
+              mask=0):
+    return types.SimpleNamespace(bone=bone, mode=mode, shape=shape, size=size, position=position, rotation=rotation,
+                                 group=group, no_collision_mask=mask, angular_damping=0.9)
+
+
+def make_bone(name, parent, position):
+    return types.SimpleNamespace(name=name, parent=parent, position=position)
+
+
+class RigidSpringTest(unittest.TestCase):
+    def build(self, bones, bodies, joints=()):
+        model = types.SimpleNamespace(bones=bones, rigid_bodies=bodies, joints=list(joints))
+        names = [f"b{index}" for index in range(len(bones))]
+        return convert_pmx_to_gltf.build_spring_extension(model, [index + 1 for index in range(len(bones))], names)
+
+    def test_colliders_containing_rest_tails_are_skipped(self):
+        bones = [make_bone("頭", -1, (0, 10, 0)), make_bone("髪", 0, (0, 9, 1)), make_bone("髪先", 1, (0, 7, 1)),
+                 make_bone("下半身", -1, (0, 6, 0))]
+        bodies = [
+            make_body(0, 0, 0, (0.5, 0, 0), (0, 10, 0), group=0),  # head sphere: clear of the hair
+            make_body(3, 0, 0, (2.0, 0, 0), (0, 6.5, 0.5), group=1),  # hip sphere containing the hair tip
+            make_body(1, 1, 2, (0.2, 1.0, 0), (0, 8, 1), group=2),
+        ]
+        ext = self.build(bones, bodies)
+        self.assertEqual([group["name"] for group in ext["colliderGroups"]], ["mmd_group_0", "mmd_group_1"])
+        self.assertEqual(ext["springs"][0]["colliderGroups"], [0])
+        # No PMX joint: unlimited swing, minimum stiffness.
+        self.assertNotIn("extras", ext["springs"][0]["joints"][0])
+        self.assertAlmostEqual(ext["springs"][0]["joints"][0]["stiffness"], 0.5)
+        self.assertAlmostEqual(ext["springs"][0]["joints"][0]["dragForce"], 0.65)
+
+    def test_box_and_capsule_colliders_follow_body_rotation(self):
+        bones = [make_bone("腕", -1, (0, 0, 0)), make_bone("袖", 0, (5, 0, 0)), make_bone("袖先", 1, (5, -3, 0))]
+        bodies = [
+            # Capsule lying along +X (Z rotation of -90 deg turns its +Y axis to +X), cylinder height 4.
+            make_body(0, 0, 2, (0.5, 4.0, 0), (2, 0, 0), (0, 0, -math.pi / 2)),
+            # Box with half extents (0.25, 0.25, 3): capsule along Z, radius 0.25.
+            make_body(0, 0, 1, (0.25, 0.25, 3.0), (0, 1, 0)),
+            make_body(1, 1, 0, (0.3, 0, 0), (5, -1, 0), group=1),
+        ]
+        ext = self.build(bones, bodies)
+        capsule = ext["colliders"][0]["shape"]["capsule"]
+        self.assertTrue(close(capsule["offset"], [0.0, 0.0, 0.0]))
+        self.assertTrue(close(capsule["tail"], [0.32, 0.0, 0.0]))
+        self.assertAlmostEqual(capsule["radius"], 0.04)
+        box = ext["colliders"][1]["shape"]["capsule"]
+        # Z is mirrored: the PMX -Z end becomes the glTF +Z end.
+        self.assertTrue(close(box["offset"], [0.0, 0.08, 0.22]))
+        self.assertTrue(close(box["tail"], [0.0, 0.08, -0.22]))
+        self.assertAlmostEqual(box["radius"], 0.02)
+
+    def test_locked_and_free_joint_limits(self):
+        bones = [make_bone("a", -1, (0, 0, 0)), make_bone("b", 0, (0, -1, 0)), make_bone("c", 1, (0, -2, 0))]
+        bodies = [make_body(0, 0), make_body(0, 1, group=1), make_body(1, 2, group=1)]
+        locked = types.SimpleNamespace(rigid_a=0, rigid_b=1, rotation_min=(0, 0, 0), rotation_max=(0, 0, 0),
+                                       spring_rotation=(500, 500, 500))
+        free = types.SimpleNamespace(rigid_a=1, rigid_b=2, rotation_min=(-4, 0, 0), rotation_max=(4, 0, 0),
+                                     spring_rotation=(0, 0, 0))
+        ext = self.build(bones, bodies, [locked, free])
+        joints = ext["springs"][0]["joints"]
+        self.assertAlmostEqual(joints[0]["extras"]["plana"]["maxAngle"], 0.01)
+        self.assertAlmostEqual(joints[0]["stiffness"], 4.0)
+        self.assertNotIn("extras", joints[1])
+
+    def test_models_without_dynamic_bodies_use_bone_name_prefixes(self):
+        bones = [make_bone("頭", -1, (0, 10, 0)), make_bone("Ext_Hair1", 0, (0, 9, 1)),
+                 make_bone("Ext_Hair2", 1, (0, 8, 1))]
+        ext = self.build(bones, [make_body(0, 0)])
+        self.assertEqual(len(ext["springs"]), 1)
+        self.assertEqual([joint["node"] for joint in ext["springs"][0]["joints"]], [2, 3])
+        self.assertIsNone(self.build(bones[:1], []))
 
 
 if __name__ == "__main__":
