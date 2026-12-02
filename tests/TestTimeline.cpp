@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
@@ -282,4 +283,63 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
     // A seek is a discontinuity: one camera cut, no extra cut for the 2 s key it jumped over.
     CHECK(FromLater.CutSerialDelta == 1u);
     CHECK(FromStart.CutSerialDelta == 1u);
+}
+
+TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[agent][timeline][m8]") {
+    const Silence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeConfig()));
+    const Stage S = BuildStage(Engine);
+    agent::AgentDispatcher Dispatcher(Engine);
+    int NextId = 1;
+    const auto Call = [&Dispatcher, &NextId](const char* Method, const nlohmann::json& Params) {
+        return Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", NextId++},
+            {"method", Method},
+            {"params", Params},
+        });
+    };
+
+    const nlohmann::json Play = Call("timeline.play", nlohmann::json::object());
+    REQUIRE(Play.contains("result"));
+    CHECK(Play["result"]["playing"].get<bool>());
+    CHECK(Play["result"]["bindings"]["camera"]["name"] == "TimelineCamera");
+    CHECK(Play["result"]["bindings"]["light"]["resolved"].get<bool>());
+    CHECK_FALSE(Play["result"]["bindings"]["performer"]["resolved"].get<bool>());
+
+    REQUIRE(Engine.StepFrames(61) == 61ULL);
+    const nlohmann::json Inspect = Call("timeline_inspect", {{"name", "Timeline"}});
+    REQUIRE(Inspect.contains("result"));
+    CHECK(Inspect["result"]["time_seconds"].get<f32>() == 1.0f);
+    CHECK(Inspect["result"]["clip_ready"].get<bool>());
+    CHECK(Inspect["result"]["audio_clock"]["sample_rate"].get<u32>() == 48000u);
+    CHECK(Inspect["result"]["audio_clock"]["frames"].get<u64>() > 0u);
+    CHECK(Inspect["result"]["pending_seek_seconds"].is_null());
+
+    // Seek and pause in one call; the seek lands on the next tick and the time then holds.
+    const nlohmann::json Seek = Call("timeline.seek", {{"time_seconds", 3.0}, {"play", false}});
+    REQUIRE(Seek.contains("result"));
+    CHECK(Seek["result"]["pending_seek_seconds"].get<f32>() == 3.0f);
+    CHECK_FALSE(Seek["result"]["playing"].get<bool>());
+    REQUIRE(Engine.StepFrames(5) == 5ULL);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == 3.0f);
+    CHECK(GetTimeline(Engine, S).SeekCount == 1u);
+
+    const nlohmann::json Resume = Call("timeline.play", nlohmann::json::object());
+    REQUIRE(Resume.contains("result"));
+    REQUIRE(Engine.StepFrames(6) == 6ULL);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == Catch::Approx(3.1f).margin(1e-5f));
+    const nlohmann::json Pause = Call("timeline.pause", nlohmann::json::object());
+    REQUIRE(Pause.contains("result"));
+    CHECK_FALSE(GetTimeline(Engine, S).Playing);
+
+    // Invalid seeks are rejected without touching the component.
+    CHECK(Call("timeline.seek", nlohmann::json::object()).contains("error"));
+    CHECK(Call("timeline.seek", {{"time_seconds", -1.0}}).contains("error"));
+    CHECK(Call("timeline.seek", {{"time_seconds", 1.0}, {"play", "yes"}}).contains("error"));
+    CHECK(Call("timeline.inspect", {{"name", "TimelineCamera"}}).contains("error"));
+    CHECK(GetTimeline(Engine, S).SeekRequestSeconds < 0.0f);
+
+    Engine.Shutdown();
 }
