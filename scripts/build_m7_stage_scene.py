@@ -12,9 +12,11 @@ Usage: python scripts/build_m7_stage_scene.py
 
 import math
 import os
+import sys
 
-from build_m6_showcase_scenes import look_at_quat, normalize, primitive, transform
-from format_json import write_canonical
+sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
+from build_m6_showcase_scenes import look_at_quat, normalize, primitive, transform  # noqa: E402
+from format_json import write_canonical  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENE_DIR = os.path.join(ROOT, "content", "scenes")
