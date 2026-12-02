@@ -81,10 +81,20 @@ jobs:
       - name: Install Ninja, Vulkan Lavapipe, and build essentials
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build pkg-config curl zip unzip tar clang-format clang-tidy libvulkan1 mesa-vulkan-drivers
+          sudo apt-get install -y ninja-build pkg-config curl zip unzip tar libvulkan1 mesa-vulkan-drivers
           # vcpkg builds vulkan-validationlayers from source on Linux; its CMakeLists enables all WSI
           # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
           sudo apt-get install -y libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Pinned to major 22 like clang-format: Ubuntu's apt clang-tidy is too old for --experimental-custom-checks,
+      # so the AGENTS.md auto rule (cmake/ClangTidyCustomChecks.yaml) would be skipped. 22.1.3 is not on PyPI.
+      - name: Install clang-tidy 22 and clang-format 22.1.3
+        run: python3 -m pip install clang-tidy==22.1.8 clang-format==22.1.3
 
       - name: Cache vcpkg binary archives
         uses: actions/cache@v4
