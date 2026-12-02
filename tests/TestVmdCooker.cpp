@@ -1,0 +1,414 @@
+#include <algorithm>
+#include <array>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <glm/gtc/quaternion.hpp>
+#include <nlohmann/json.hpp>
+#include <numbers>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "TestTempPath.h"
+#include "plana/asset/AssetFormat.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/core/JobSystem.h"
+#include "plana/platform/FileSystem.h"
+
+#if defined(PLANA_HAS_COOKER)
+#include "plana/cooker/VmdCooker.h"
+#endif
+
+// M8 M2: VMD motions baked at 60 Hz onto a converted PMX model (procedural VMD and model, no MMD assets).
+
+#if defined(PLANA_HAS_COOKER)
+
+namespace {
+
+using namespace plana;
+
+// CP932 names (as scripts/convert_pmx_to_gltf.py writes them into extras.mmd as name_sjis).
+constexpr std::string_view CenterSjis = "\x83\x5a\x83\x93\x83\x5e\x81\x5b";  // センター
+constexpr std::string_view LeftLegIkSjis = "\x8d\xb6\x91\xab\x82\x68\x82\x6a";  // 左足ＩＫ
+constexpr std::string_view AaSjis = "\x82\xa0";  // あ
+constexpr std::string_view BlinkSjis = "\x82\xdc\x82\xce\x82\xbd\x82\xab";  // まばたき
+constexpr std::string_view SmileSjis = "\x8f\xce\x82\xa2";  // 笑い
+// 18 bytes: VMD keeps only the first 15.
+constexpr std::string_view LongBoneSjis = "\x89\x45\x90\x6c\x8e\x77\x82\x50\x90\xe6\x95\xe2\x8f\x95\x82\x60\x82\x61";
+
+constexpr f32 Pi = std::numbers::pi_v<f32>;
+
+[[nodiscard]] std::string ToHex(std::string_view Bytes) {
+    static constexpr std::string_view Digits = "0123456789abcdef";
+    std::string Hex;
+    for (const char Ch : Bytes) {
+        const auto Byte = static_cast<unsigned char>(Ch);
+        Hex.push_back(Digits[Byte >> 4u]);
+        Hex.push_back(Digits[Byte & 0x0Fu]);
+    }
+    return Hex;
+}
+
+// The converter's output for a 4-joint model with 3 morph targets (only the JSON the VMD cooker reads).
+[[nodiscard]] std::string MakeModelGltf() {
+    const nlohmann::json Gltf{
+        {"asset", {{"version", "2.0"}}},
+        {"nodes",
+         nlohmann::json::array({
+             {{"name", "MmdRoot"}, {"children", {1, 3}}},
+             {{"name", "Center"}, {"translation", {0.0, 0.64, 0.0}}, {"children", {2}}},
+             {{"name", "mmd_2"}, {"translation", {0.08, -0.56, 0.0}}},
+             {{"name", "mmd_3"}, {"translation", {0.0, 1.2, 0.0}}},
+         })},
+        {"skins", nlohmann::json::array({{{"joints", {0, 1, 2, 3}}}})},
+        {"meshes", nlohmann::json::array({{{"weights", {0.0, 0.0, 0.0}}}})},
+        {"extras",
+         {{"mmd",
+           {{"bones",
+             nlohmann::json::array({
+                 {{"node", 1}, {"name_sjis", ToHex(CenterSjis)}},
+                 {{"node", 2}, {"name_sjis", ToHex(LeftLegIkSjis)}},
+                 {{"node", 3}, {"name_sjis", ToHex(LongBoneSjis)}},
+             })},
+            {"morphs",
+             nlohmann::json::array({
+                 {{"name_sjis", ToHex(AaSjis)}, {"target", 0}},
+                 {{"name_sjis", ToHex(BlinkSjis)}, {"target", 1}},
+                 {{"name_sjis", ToHex(SmileSjis)}, {"target_weights", {{"0", 0.25}, {"2", 0.5}}}},
+             })}}}}},
+    };
+    return Gltf.dump();
+}
+
+class VmdWriter final {
+public:
+    VmdWriter() {
+        Name("Vocaloid Motion Data 0002", 30);
+        Name("test model", 20);
+    }
+
+    template <typename T>
+    void Put(T Value) {
+        const auto* const Raw = reinterpret_cast<const u8*>(&Value);
+        Bytes.insert(Bytes.end(), Raw, Raw + sizeof(T));
+    }
+    void Name(std::string_view Text, usize Field) {
+        for (usize Index = 0; Index < Field; ++Index) {
+            Bytes.push_back(Index < Text.size() ? static_cast<u8>(Text[Index]) : u8{0});
+        }
+    }
+    void Floats(std::initializer_list<f32> Values) {
+        for (const f32 Value : Values) {
+            Put(Value);
+        }
+    }
+
+    // Bone key; XCurve shapes the X translation curve, everything else is linear.
+    void Bone(
+        std::string_view NameSjis,
+        u32 Frame,
+        std::array<f32, 3> Pos,
+        std::array<f32, 4> Rot,
+        std::array<u8, 4> XCurve
+    ) {
+        Name(NameSjis, 15);
+        Put(Frame);
+        Floats({Pos[0], Pos[1], Pos[2], Rot[0], Rot[1], Rot[2], Rot[3]});
+        std::array<u8, 64> Interp{};
+        for (usize Curve = 0; Curve < 4u; ++Curve) {
+            Interp[Curve] = 20;
+            Interp[Curve + 4u] = 20;
+            Interp[Curve + 8u] = 107;
+            Interp[Curve + 12u] = 107;
+        }
+        Interp[0] = XCurve[0];
+        Interp[4] = XCurve[1];
+        Interp[8] = XCurve[2];
+        Interp[12] = XCurve[3];
+        Bytes.insert(Bytes.end(), Interp.begin(), Interp.end());
+    }
+    void Morph(std::string_view NameSjis, u32 Frame, f32 Weight) {
+        Name(NameSjis, 15);
+        Put(Frame);
+        Put(Weight);
+    }
+    void Camera(u32 Frame, f32 Distance, std::array<f32, 3> Target, std::array<f32, 3> Rotation, u32 Fov) {
+        Put(Frame);
+        Put(Distance);
+        Floats({Target[0], Target[1], Target[2], Rotation[0], Rotation[1], Rotation[2]});
+        for (usize Curve = 0; Curve < 6u; ++Curve) {
+            Bytes.insert(Bytes.end(), {u8{20}, u8{107}, u8{20}, u8{107}});  // x1, x2, y1, y2: linear
+        }
+        Put(Fov);
+        Put(u8{0});
+    }
+    void Light(u32 Frame, std::array<f32, 3> Color, std::array<f32, 3> Direction) {
+        Put(Frame);
+        Floats({Color[0], Color[1], Color[2], Direction[0], Direction[1], Direction[2]});
+    }
+
+    std::vector<u8> Bytes;
+};
+
+[[nodiscard]] std::vector<u8> MakeVmd() {
+    VmdWriter W;
+    const f32 Half = std::sqrt(0.5f);
+    // Bones: 5 keys (one for a bone the model lacks).
+    W.Put(u32{5});
+    W.Bone(CenterSjis, 0, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {20, 20, 107, 107});
+    // Ease-in-out on X (symmetric, so the curve passes through 0.5 at the midpoint); Y rotation by 90 degrees.
+    W.Bone(CenterSjis, 30, {10.0f, 0.0f, 5.0f}, {0.0f, Half, 0.0f, Half}, {64, 0, 63, 127});
+    W.Bone(LongBoneSjis.substr(0, 15), 0, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {20, 20, 107, 107});
+    W.Bone(LongBoneSjis.substr(0, 15), 60, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {20, 20, 107, 107});
+    W.Bone("NoSuchBone", 0, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {20, 20, 107, 107});
+    // Morphs: a constant vertex morph and a group morph ramping 0 -> 1.
+    W.Put(u32{3});
+    W.Morph(AaSjis, 0, 0.5f);
+    W.Morph(SmileSjis, 0, 0.0f);
+    W.Morph(SmileSjis, 30, 1.0f);
+    // Camera: a dolly from frame 0 to 30, then a cut at frame 31.
+    W.Put(u32{3});
+    W.Camera(0, -45.0f, {0.0f, 10.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, 30);
+    W.Camera(30, -30.0f, {0.0f, 10.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, 30);
+    W.Camera(31, -30.0f, {5.0f, 10.0f, 2.0f}, {0.1f, 0.2f, 0.3f}, 40);
+    // Light: red, shining straight down.
+    W.Put(u32{1});
+    W.Light(0, {1.0f, 0.0f, 0.0f}, {0.0f, -1.0f, 0.0f});
+    W.Put(u32{0});  // Self shadow.
+    // IK: on at frame 0, off at frame 60.
+    W.Put(u32{2});
+    for (const auto& [Frame, Enabled] : {std::pair<u32, u8>{0, 1}, std::pair<u32, u8>{60, 0}}) {
+        W.Put(Frame);
+        W.Put(u8{1});
+        W.Put(u32{1});
+        W.Name(LeftLegIkSjis, 20);
+        W.Put(Enabled);
+    }
+    return W.Bytes;
+}
+
+[[nodiscard]] const asset::AnimationChannelBinaryDesc* FindChannel(
+    const asset::AnimationAssetData& Clip,
+    asset::AnimationTargetProperty Property,
+    std::string_view Target
+) {
+    for (const asset::AnimationChannelBinaryDesc& Channel : Clip.Channels) {
+        if (Channel.TargetProperty == Property && Channel.TargetNameIndex < Clip.ChannelTargetNames.size() &&
+            Clip.ChannelTargetNames[Channel.TargetNameIndex] == Target) {
+            return &Channel;
+        }
+    }
+    return nullptr;
+}
+
+// Sampling with the runtime's segment rule (upper bound on the time): rotations slerp along the shortest path like
+// AnimationSystem, everything else is linear component by component.
+[[nodiscard]] std::vector<f32> Sample(
+    const asset::AnimationAssetData& Clip,
+    const asset::AnimationChannelBinaryDesc& Channel,
+    f32 Time
+) {
+    const u32 Stride = Channel.ValueArity;
+    const std::span<const f32> Times(Clip.KeyframeTimes.data() + Channel.FirstTimeIndex, Channel.SampleCount);
+    const auto Value = [&](u32 Frame, u32 Component) {
+        return Clip.KeyframeValues[Channel.FirstValueIndex + (Frame * Stride) + Component];
+    };
+    std::vector<f32> Out(Stride);
+    if (Channel.SampleCount == 1u || Time <= Times.front() || Time >= Times.back()) {
+        const u32 Frame = (Channel.SampleCount == 1u || Time <= Times.front()) ? 0u : Channel.SampleCount - 1u;
+        for (u32 Component = 0; Component < Stride; ++Component) {
+            Out[Component] = Value(Frame, Component);
+        }
+        return Out;
+    }
+    const auto Upper = static_cast<u32>(std::distance(Times.begin(), std::ranges::upper_bound(Times, Time)));
+    const u32 Next = std::clamp(Upper, 1u, Channel.SampleCount - 1u);
+    const u32 Prev = Next - 1u;
+    const f32 Span = Times[Next] - Times[Prev];
+    const f32 Alpha = (Channel.Interpolation == asset::AnimationInterpolation::Step || Span <= 0.0f)
+        ? 0.0f
+        : (Time - Times[Prev]) / Span;
+    if (Channel.TargetProperty == asset::AnimationTargetProperty::Rotation) {
+        const glm::quat Qa(Value(Prev, 3u), Value(Prev, 0u), Value(Prev, 1u), Value(Prev, 2u));
+        glm::quat Qb(Value(Next, 3u), Value(Next, 0u), Value(Next, 1u), Value(Next, 2u));
+        if (glm::dot(Qa, Qb) < 0.0f) {
+            Qb = -Qb;
+        }
+        const glm::quat Q = glm::normalize(glm::slerp(Qa, Qb, Alpha));
+        return {Q.x, Q.y, Q.z, Q.w};
+    }
+    for (u32 Component = 0; Component < Stride; ++Component) {
+        Out[Component] = Value(Prev, Component) + ((Value(Next, Component) - Value(Prev, Component)) * Alpha);
+    }
+    return Out;
+}
+
+[[nodiscard]] bool Near(f32 A, f32 B, f32 Tolerance = 2e-4f) {
+    return std::abs(A - B) <= Tolerance;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a converted model",
+    "[cooker][anim][m8]"
+) {
+    const std::vector<u8> Vmd = MakeVmd();
+    cooker::VmdCookOptions Options{};
+    Options.ModelPrefix = "models/test";
+    const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(Vmd, MakeModelGltf(), Options);
+    INFO(Baked.ErrorMessage);
+    REQUIRE(Baked.Success);
+    const asset::AnimationAssetData& Clip = Baked.Clip;
+    CHECK(Clip.DurationSeconds == 2.0f);
+    CHECK(Baked.Stats.BoneChannels == 2u);
+    REQUIRE(Baked.Stats.UnmatchedBones.size() == 1u);
+    CHECK(Baked.Stats.UnmatchedBones[0] == ToHex("NoSuchBone"));
+    CHECK(Baked.Stats.KeptSamples < Baked.Stats.BakedSamples);
+
+    SECTION("bone curves are exact at every tick, in the engine frame") {
+        const asset::AnimationChannelBinaryDesc* const Move =
+            FindChannel(Clip, asset::AnimationTargetProperty::Translation, "Center");
+        const asset::AnimationChannelBinaryDesc* const Turn =
+            FindChannel(Clip, asset::AnimationTargetProperty::Rotation, "Center");
+        REQUIRE(Move != nullptr);
+        REQUIRE(Turn != nullptr);
+        CHECK(Move->TargetJointIndex == 1u);
+        // Midpoint (frame 15): the symmetric ease is at 0.5; Z is linear and mirrored; bind (0, 0.64, 0) added.
+        const std::vector<f32> Mid = Sample(Clip, *Move, 0.5f);
+        CHECK(Near(Mid[0], 0.4f));
+        CHECK(Near(Mid[1], 0.64f));
+        CHECK(Near(Mid[2], -0.2f));
+        // A quarter of the way the ease-in lags the linear Z.
+        const std::vector<f32> Quarter = Sample(Clip, *Move, 0.25f);
+        CHECK(Quarter[0] / 0.8f < 0.2f);
+        CHECK(Near(Quarter[2], -0.1f));
+        // 45 degrees about MMD +Y is 45 degrees about engine -Y.
+        const std::vector<f32> Q = Sample(Clip, *Turn, 0.5f);
+        CHECK(Near(Q[1], -std::sin(Pi / 8.0f), 1e-3f));
+        CHECK(Near(Q[3], std::cos(Pi / 8.0f), 1e-3f));
+        // Settles at the last key and holds.
+        CHECK(Near(Sample(Clip, *Move, 1.9f)[0], 0.8f));
+
+        // The truncated 15-byte VMD name matched the 18-byte bone; its constant pose collapses to one key and it
+        // never moves, so it has no translation channel.
+        const asset::AnimationChannelBinaryDesc* const Long =
+            FindChannel(Clip, asset::AnimationTargetProperty::Rotation, "mmd_3");
+        REQUIRE(Long != nullptr);
+        CHECK(Long->SampleCount == 1u);
+        CHECK(FindChannel(Clip, asset::AnimationTargetProperty::Translation, "mmd_3") == nullptr);
+    }
+
+    SECTION("morphs drive every mesh target, group morphs through their weights") {
+        const asset::AnimationChannelBinaryDesc* const Morphs =
+            FindChannel(Clip, asset::AnimationTargetProperty::MorphWeights, "models/test/mesh_0");
+        REQUIRE(Morphs != nullptr);
+        CHECK(Morphs->ValueArity == 3u);
+        const std::vector<f32> Mid = Sample(Clip, *Morphs, 0.5f);
+        CHECK(Near(Mid[0], 0.5f + (0.5f * 0.25f), 1e-3f));
+        CHECK(Near(Mid[1], 0.0f, 1e-3f));
+        CHECK(Near(Mid[2], 0.5f * 0.5f, 1e-3f));
+    }
+
+    SECTION("camera keys one frame apart become a cut") {
+        REQUIRE(Clip.CutTimes.size() == 1u);
+        const f32 Cut = 31.0f / 30.0f;
+        CHECK(Near(Clip.CutTimes[0], Cut, 1e-6f));
+        const asset::AnimationChannelBinaryDesc* const Camera =
+            FindChannel(Clip, asset::AnimationTargetProperty::CameraOrbit, "camera");
+        REQUIRE(Camera != nullptr);
+        CHECK(Camera->ValueArity == asset::AnimationCameraOrbitArity);
+        const std::vector<f32> Start = Sample(Clip, *Camera, 0.0f);
+        CHECK(Near(Start[1], 0.8f));
+        CHECK(Near(Start[6], 3.6f));  // Distance -45 MMD units in front of the model -> 3.6 m on +Z.
+        CHECK(Near(Start[7], 30.0f));
+        CHECK(Near(Sample(Clip, *Camera, 0.5f)[6], 3.0f));  // Linear dolly 3.6 m -> 2.4 m.
+        // Up to the cut the camera holds the frame-30 key; from the cut on it shows the frame-31 key.
+        const std::vector<f32> Before = Sample(Clip, *Camera, Cut - 0.004f);
+        CHECK(Near(Before[0], 0.0f));
+        CHECK(Near(Before[6], 2.4f));
+        const std::vector<f32> After = Sample(Clip, *Camera, Cut);
+        CHECK(Near(After[0], 0.4f));
+        CHECK(Near(After[2], -0.16f));
+        CHECK(Near(After[3], -0.1f));
+        CHECK(Near(After[4], -0.2f));
+        CHECK(Near(After[5], 0.3f));
+        CHECK(Near(After[7], 40.0f));
+    }
+
+    SECTION("light and IK keys") {
+        const asset::AnimationChannelBinaryDesc* const Color =
+            FindChannel(Clip, asset::AnimationTargetProperty::EntityField, "DirectionalLight.color");
+        const asset::AnimationChannelBinaryDesc* const Sun =
+            FindChannel(Clip, asset::AnimationTargetProperty::EntityField, "DirectionalLight.sun_direction");
+        REQUIRE(Color != nullptr);
+        REQUIRE(Sun != nullptr);
+        CHECK(Sample(Clip, *Color, 1.0f) == std::vector<f32>{1.0f, 0.0f, 0.0f});
+        CHECK(Sample(Clip, *Sun, 1.0f) == std::vector<f32>{0.0f, 1.0f, 0.0f});
+        const asset::AnimationChannelBinaryDesc* const Ik =
+            FindChannel(Clip, asset::AnimationTargetProperty::IkEnabled, "mmd_2");
+        REQUIRE(Ik != nullptr);
+        CHECK(Ik->Interpolation == asset::AnimationInterpolation::Step);
+        CHECK(Ik->TargetJointIndex == 2u);
+        CHECK(Sample(Clip, *Ik, 1.99f)[0] == 1.0f);
+        CHECK(Sample(Clip, *Ik, 2.0f)[0] == 0.0f);
+    }
+}
+
+TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim][m8]") {
+    const std::filesystem::path Dir = test::MakeUniqueTempPath("plana_vmd_cook");
+    std::filesystem::create_directories(Dir);
+    const std::filesystem::path VmdPath = Dir / "dance.vmd";
+    const std::filesystem::path ModelPath = Dir / "test.gltf";
+    {
+        const std::vector<u8> Vmd = MakeVmd();
+        std::ofstream(VmdPath, std::ios::binary)
+            .write(reinterpret_cast<const char*>(Vmd.data()), static_cast<std::streamsize>(Vmd.size()));
+        std::ofstream(ModelPath) << MakeModelGltf();
+    }
+    const std::filesystem::path Cooked = Dir / "cooked";
+    const cooker::VmdCookSummary Summary = cooker::CookVmdFile(VmdPath.string(), ModelPath.string(), Cooked.string());
+    INFO(Summary.ErrorMessage);
+    REQUIRE(Summary.Success);
+    CHECK(Summary.LogicalKey == "motions/dance");
+    CHECK(Summary.CutTimes.size() == 1u);
+
+    platform::VirtualFileSystem Vfs;
+    platform::VfsConfig VfsCfg{};
+    VfsCfg.CustomContentRoot = Dir.string();
+    REQUIRE(Vfs.Initialize(VfsCfg));
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    {
+        asset::AssetManager Assets;
+        REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+        const asset::AnimationAssetHandle Handle = Assets.LoadAnimationSync("motions/dance");
+        const asset::AnimationAssetPtr Clip = Assets.GetAnimation(Handle);
+        REQUIRE(Clip != nullptr);
+        CHECK(Clip->ClipName == "dance");
+        CHECK(Clip->DurationSeconds == 2.0f);
+        CHECK(Clip->CutTimes == Summary.CutTimes);
+        CHECK(std::ranges::any_of(Clip->Channels, [](const asset::AnimationChannelBinaryDesc& Channel) {
+            return Channel.TargetProperty == asset::AnimationTargetProperty::CameraOrbit;
+        }));
+        Assets.Shutdown();
+    }
+    Jobs.Shutdown();
+    std::error_code Ec;
+    std::filesystem::remove_all(Dir, Ec);
+}
+
+TEST_CASE("VMD cooker rejects a model without the converter's rig table", "[cooker][anim][m8]") {
+    const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(MakeVmd(), R"({"asset":{"version":"2.0"}})");
+    CHECK_FALSE(Baked.Success);
+    CHECK(Baked.ErrorMessage.find("extras.mmd") != std::string::npos);
+    const std::vector<u8> Full = MakeVmd();
+    const std::vector<u8> Truncated(Full.begin(), Full.begin() + 40);
+    CHECK_FALSE(cooker::BakeVmdMotion(Truncated, MakeModelGltf()).Success);
+}
+
+#endif

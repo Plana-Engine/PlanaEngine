@@ -4,7 +4,6 @@
 #include <opus.h>
 
 #include <algorithm>
-#include <atomic>
 #include <cctype>
 #include <filesystem>
 #include <format>
@@ -13,9 +12,9 @@
 #include <memory>
 #include <nlohmann/json.hpp>
 
+#include "CookerFiles.h"
 #include "StbVorbisBackend.h"
 #include "plana/asset/AssetFormat.h"
-#include "plana/core/CanonicalJson.h"
 
 namespace plana::cooker {
 
@@ -27,50 +26,6 @@ namespace {
         return static_cast<char>(std::tolower(Ch));
     });
     return Lower;
-}
-
-[[nodiscard]] std::filesystem::path Utf8ToPath(std::string_view Utf8) {
-    const std::u8string_view U8View(reinterpret_cast<const char8_t*>(Utf8.data()), Utf8.size());
-    return {U8View};
-}
-
-[[nodiscard]] std::string PathToUtf8(const std::filesystem::path& Path) {
-    const std::u8string U8Str = Path.generic_u8string();
-    return {reinterpret_cast<const char*>(U8Str.data()), U8Str.size()};
-}
-
-std::atomic<u64> TempAudioFileCounter{1};
-
-[[nodiscard]] bool WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes) {
-    std::error_code Ec;
-    if (TargetPath.has_parent_path()) {
-        std::filesystem::create_directories(TargetPath.parent_path(), Ec);
-    }
-    std::filesystem::path TempPath = TargetPath;
-    TempPath += ".tmp.audio." + std::to_string(TempAudioFileCounter.fetch_add(1, std::memory_order_relaxed));
-    {
-        std::ofstream Out(TempPath, std::ios::binary | std::ios::trunc);
-        if (!Out.is_open()) {
-            return false;
-        }
-        Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
-        if (!Out.good()) {
-            Out.close();
-            std::filesystem::remove(TempPath, Ec);
-            return false;
-        }
-    }
-    std::filesystem::rename(TempPath, TargetPath, Ec);
-    if (Ec) {
-        std::filesystem::remove(TargetPath, Ec);
-        Ec.clear();
-        std::filesystem::rename(TempPath, TargetPath, Ec);
-        if (Ec) {
-            std::filesystem::remove(TempPath, Ec);
-            return false;
-        }
-    }
-    return true;
 }
 
 // Mono stays mono; everything else becomes stereo (the engine mixes in stereo).
@@ -363,54 +318,23 @@ AudioCookSummary CookAudioFile(
         return Summary;
     }
 
-    const std::filesystem::path OutputDir = Utf8ToPath(OutputCookedPhysicalDir);
-    const std::string FileName = Cooked.ContentHash.ToString() + ".passet";
-    const std::filesystem::path PhysicalOut = OutputDir / FileName;
-    std::error_code Ec;
-    if (!Options.ForceRecook && std::filesystem::exists(PhysicalOut, Ec) &&
-        std::filesystem::file_size(PhysicalOut, Ec) == Cooked.ContainerBytes.size()) {
-        Summary.SkippedUpToDate = true;
-    } else if (!WriteFileAtomic(PhysicalOut, Cooked.ContainerBytes)) {
-        Summary.ErrorMessage = "failed writing cooked file: " + PathToUtf8(PhysicalOut);
-        return Summary;
-    }
-
     Summary.LogicalKey = Options.LogicalKey.empty() ? ("music/" + PathToUtf8(InPath.stem())) : Options.LogicalKey;
-    Summary.CookedRelativePath = "cooked/" + FileName;
     Summary.ContentHash = Cooked.ContentHash;
     Summary.TotalFrames = Cooked.TotalFrames;
     Summary.Channels = Audio.Channels;
-
-    // Merge into the manifest the glTF cooker writes (same layout: assets / models).
-    const std::filesystem::path ManifestFile = OutputDir / "asset_manifest.json";
-    Summary.ManifestPath = PathToUtf8(ManifestFile);
-    nlohmann::json Manifest{
-        {"schema_version", 1},
-        {"assets", nlohmann::json::object()},
-        {"models", nlohmann::json::object()},
-    };
-    if (std::filesystem::exists(ManifestFile, Ec)) {
-        std::ifstream Existing(ManifestFile);
-        const nlohmann::json Parsed = nlohmann::json::parse(Existing, nullptr, false);
-        if (Parsed.is_object()) {
-            for (const char* Key : {"assets", "models"}) {
-                if (Parsed.contains(Key) && Parsed[Key].is_object()) {
-                    Manifest[Key] = Parsed[Key];
-                }
-            }
-        }
-    }
-    Manifest["assets"][Summary.LogicalKey] = {
-        {"cooked_path", Summary.CookedRelativePath},
-        {"content_hash", Summary.ContentHash.ToString()},
-        {"kind", asset::AssetKindToString(asset::AssetKind::Audio)},
-    };
-    const std::string ManifestText = core::ToCanonicalJsonText(Manifest);
-    if (!WriteFileAtomic(
-            ManifestFile,
-            std::span(reinterpret_cast<const u8*>(ManifestText.data()), ManifestText.size())
-        )) {
-        Summary.ErrorMessage = "failed writing manifest: " + Summary.ManifestPath;
+    const CookedFileResult Written = WriteCookedAsset(
+        Utf8ToPath(OutputCookedPhysicalDir),
+        Summary.LogicalKey,
+        asset::AssetKind::Audio,
+        Cooked.ContentHash,
+        Cooked.ContainerBytes,
+        Options.ForceRecook
+    );
+    Summary.SkippedUpToDate = Written.SkippedUpToDate;
+    Summary.CookedRelativePath = Written.CookedRelativePath;
+    Summary.ManifestPath = Written.ManifestPath;
+    if (!Written.Success) {
+        Summary.ErrorMessage = Written.ErrorMessage;
         return Summary;
     }
     Summary.Success = true;

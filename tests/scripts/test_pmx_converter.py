@@ -274,6 +274,7 @@ class PmxRoundTripTest(unittest.TestCase):
         self.assertTrue(close(left["links"][0]["limit_min"], [0.5 * DEG, 0.0, 0.0]))
         self.assertTrue(close(left["links"][0]["limit_max"], [180 * DEG, 0.0, 0.0]))
         self.assertNotIn("limit_min", left["links"][1])
+        self.assertEqual(bytes.fromhex(self.rig["bones"][0]["name_sjis"]), "センター".encode("cp932"))
         layers = {bone["name"]: (bone["layer"], bone["after_physics"]) for bone in self.rig["bones"]}
         self.assertEqual(layers["右足ＩＫ"], (1, False))
         self.assertEqual(layers["左ひざ補助"], (2, True))

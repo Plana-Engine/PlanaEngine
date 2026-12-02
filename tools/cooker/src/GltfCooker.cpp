@@ -1308,6 +1308,17 @@ AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation
             ),
         }
     );
+    if (!Animation.CutTimes.empty()) {
+        Chunks.push_back(
+            asset::AssetChunkWriteInput{
+                .ChunkId = asset::ChunkAnimationCuts,
+                .Payload = std::span<const u8>(
+                    reinterpret_cast<const u8*>(Animation.CutTimes.data()),
+                    Animation.CutTimes.size() * sizeof(f32)
+                ),
+            }
+        );
+    }
     if (!NamesText.empty()) {
         Chunks.push_back(
             asset::AssetChunkWriteInput{

@@ -191,6 +191,8 @@ struct AnimationAssetData {
     std::vector<std::string> ChannelTargetNames;
     std::vector<f32> KeyframeTimes;
     std::vector<f32> KeyframeValues;
+    // ChunkAnimationCuts (ascending seconds); empty for clips without discontinuities.
+    std::vector<f32> CutTimes;
 };
 
 struct CookedModelNodeDesc {

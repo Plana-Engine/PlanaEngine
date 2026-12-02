@@ -56,6 +56,7 @@ inline constexpr u32 ChunkAnimationChannels = MakeFourCC('A', 'N', 'C', 'H');
 inline constexpr u32 ChunkAnimationTimes = MakeFourCC('A', 'N', 'T', 'M');
 inline constexpr u32 ChunkAnimationValues = MakeFourCC('A', 'N', 'V', 'L');
 inline constexpr u32 ChunkAnimationJointNames = MakeFourCC('A', 'N', 'J', 'N');
+inline constexpr u32 ChunkAnimationCuts = MakeFourCC('A', 'N', 'C', 'T');
 inline constexpr u32 ChunkAudioHeader = MakeFourCC('A', 'U', 'H', 'D');
 inline constexpr u32 ChunkAudioSeekTable = MakeFourCC('A', 'S', 'E', 'K');
 inline constexpr u32 ChunkAudioPreloadHead = MakeFourCC('A', 'H', 'E', 'D');
@@ -326,12 +327,31 @@ struct SkeletonJointBinaryDesc {
 };
 static_assert(sizeof(SkeletonJointBinaryDesc) == 128, "SkeletonJointBinaryDesc must be 128 bytes");
 
+// Joint TRS (TargetJointIndex = skeleton joint, stride 3 / 4 / 3) and MorphWeights (TargetJointIndex = mesh index,
+// TargetName = cooked mesh path, stride ValueArity) drive a skinned model. M8 adds value channels that a timeline
+// binds to entities; the pose sampler skips them:
+// - CameraOrbit: stride 8 = target (x, y, z) m, Euler (x, y, z) rad with R = Ry * Rx * Rz, distance D m, FOV Y deg.
+//   The camera sits at target + R * (0, 0, D) and looks at the target. TargetName names the camera ("camera").
+// - EntityField: stride ValueArity (1..16); TargetName is "<Component>.<field>" by reflection name
+//   ("DirectionalLight.color").
+// - IkEnabled: stride 1 (0 / 1, Step); TargetJointIndex / TargetName = the IK bone.
 enum class AnimationTargetProperty : u8 {
     Translation = 0,
     Rotation = 1,
     Scale = 2,
     MorphWeights = 3,
+    CameraOrbit = 4,
+    EntityField = 5,
+    IkEnabled = 6,
 };
+
+inline constexpr u16 AnimationCameraOrbitArity = 8;
+inline constexpr u16 AnimationEntityFieldMaxArity = 16;
+
+[[nodiscard]] constexpr bool IsJointPoseProperty(AnimationTargetProperty Property) noexcept {
+    return Property == AnimationTargetProperty::Translation || Property == AnimationTargetProperty::Rotation ||
+        Property == AnimationTargetProperty::Scale;
+}
 
 enum class AnimationInterpolation : u8 {
     Step = 0,
@@ -344,6 +364,9 @@ struct AnimationChannelFlags {
     static constexpr u8 HasTargetName = 1u << 1u;
 };
 
+// Optional ChunkAnimationCuts: ascending f32 times (seconds) where the clip jumps instead of moving (MMD camera
+// cuts). A channel that cuts at time T stores two samples at T (before, after); the timeline raises a camera cut on
+// the tick that crosses T. Clips without the chunk have no cuts.
 struct AnimationHeaderBinaryDesc {
     f32 DurationSeconds = 0.0f;
     u32 ChannelCount = 0;

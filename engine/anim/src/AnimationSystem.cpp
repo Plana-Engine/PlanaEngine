@@ -181,7 +181,7 @@ void SampleAnimationClip(
     }
 
     for (const asset::AnimationChannelBinaryDesc& Ch : Clip.Channels) {
-        if (Ch.TargetProperty == asset::AnimationTargetProperty::MorphWeights || Ch.SampleCount == 0 ||
+        if (!asset::IsJointPoseProperty(Ch.TargetProperty) || Ch.SampleCount == 0 ||
             Ch.TargetJointIndex >= OutLocalPoses.size()) {
             continue;
         }
