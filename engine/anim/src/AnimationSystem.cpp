@@ -290,8 +290,9 @@ struct CachedHumanoidJoints {
 // last-evaluation telemetry). Everything the next evaluation reads back lives in the entity's AnimRuntimeComponent,
 // so dropping this table (ResetState) never changes the animation result.
 struct EntityAnimRuntimeState {
-    // Model-space / skinning matrices of the last evaluation (LocalPoses live in AnimRuntimeComponent).
-    EvaluatedSkeletonPose Pose{};
+    // Skinning matrices of the last evaluation for the renderer (model-space matrices and local poses are carried
+    // state in AnimRuntimeComponent).
+    std::vector<core::Mat4> SkinningMatrices;
     std::string LastActiveClipPath;
 
     // Cached clip-start (t = 0) Hips yaw for the active Root Motion clip, so the per-tick yaw lock and
@@ -559,8 +560,8 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
         ComputeModelAndSkinningMatrices(
             Skel,
             Run.LocalPoses,
-            State.Pose.ModelSpaceMatrices,
-            State.Pose.SkinningMatrices,
+            Run.ModelSpaceMatrices,
+            State.SkinningMatrices,
             Scratch.VisitState
         );
     } else {
@@ -624,8 +625,8 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
             ComputeModelAndSkinningMatrices(
                 Skel,
                 Run.LocalPoses,
-                State.Pose.ModelSpaceMatrices,
-                State.Pose.SkinningMatrices,
+                Run.ModelSpaceMatrices,
+                State.SkinningMatrices,
                 Scratch.VisitState
             );
         } else {
@@ -1136,8 +1137,8 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
             ComputeModelAndSkinningMatrices(
                 Skel,
                 Run.LocalPoses,
-                State.Pose.ModelSpaceMatrices,
-                State.Pose.SkinningMatrices,
+                Run.ModelSpaceMatrices,
+                State.SkinningMatrices,
                 Scratch.VisitState
             );
 
@@ -1151,10 +1152,8 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
 
                 if (State.Joints.LeftThigh >= 0 && State.Joints.LeftCalf >= 0 && State.Joints.LeftFoot >= 0) {
                     core::Vec3 LeftTargetPos = Anim.LeftFootTargetModel;
-                    if (Item.IkComp != nullptr &&
-                        std::cmp_less(State.Joints.LeftFoot, State.Pose.ModelSpaceMatrices.size())) {
-                        const f32 AnimFootY =
-                            State.Pose.ModelSpaceMatrices[static_cast<usize>(State.Joints.LeftFoot)][3].y -
+                    if (Item.IkComp != nullptr && std::cmp_less(State.Joints.LeftFoot, Run.ModelSpaceMatrices.size())) {
+                        const f32 AnimFootY = Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.LeftFoot)][3].y -
                             AppliedPelvisOffset;
                         const f32 ClipSwingLift = std::max(0.0f, AnimFootY - SoleH);
                         LeftTargetPos.y += ClipSwingLift;
@@ -1162,8 +1161,8 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                     SolveTwoBoneIk(
                         Skel,
                         Run.LocalPoses,
-                        State.Pose.ModelSpaceMatrices,
-                        State.Pose.SkinningMatrices,
+                        Run.ModelSpaceMatrices,
+                        State.SkinningMatrices,
                         TwoBoneIkTarget{
                             .Enabled = true,
                             .RootJointIndex = State.Joints.LeftThigh,
@@ -1181,9 +1180,8 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                 if (State.Joints.RightThigh >= 0 && State.Joints.RightCalf >= 0 && State.Joints.RightFoot >= 0) {
                     core::Vec3 RightTargetPos = Anim.RightFootTargetModel;
                     if (Item.IkComp != nullptr &&
-                        std::cmp_less(State.Joints.RightFoot, State.Pose.ModelSpaceMatrices.size())) {
-                        const f32 AnimFootY =
-                            State.Pose.ModelSpaceMatrices[static_cast<usize>(State.Joints.RightFoot)][3].y -
+                        std::cmp_less(State.Joints.RightFoot, Run.ModelSpaceMatrices.size())) {
+                        const f32 AnimFootY = Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.RightFoot)][3].y -
                             AppliedPelvisOffset;
                         const f32 ClipSwingLift = std::max(0.0f, AnimFootY - SoleH);
                         RightTargetPos.y += ClipSwingLift;
@@ -1191,8 +1189,8 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                     SolveTwoBoneIk(
                         Skel,
                         Run.LocalPoses,
-                        State.Pose.ModelSpaceMatrices,
-                        State.Pose.SkinningMatrices,
+                        Run.ModelSpaceMatrices,
+                        State.SkinningMatrices,
                         TwoBoneIkTarget{
                             .Enabled = true,
                             .RootJointIndex = State.Joints.RightThigh,
@@ -1229,8 +1227,8 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                     SolveLookAtIk(
                         Skel,
                         Run.LocalPoses,
-                        State.Pose.ModelSpaceMatrices,
-                        State.Pose.SkinningMatrices,
+                        Run.ModelSpaceMatrices,
+                        State.SkinningMatrices,
                         LookAtIkTarget{
                             .Enabled = true,
                             .UpperChestJointIndex = State.Joints.UpperChest,
@@ -1263,8 +1261,8 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                         SolveTwoBoneIk(
                             Skel,
                             Run.LocalPoses,
-                            State.Pose.ModelSpaceMatrices,
-                            State.Pose.SkinningMatrices,
+                            Run.ModelSpaceMatrices,
+                            State.SkinningMatrices,
                             TwoBoneIkTarget{
                                 .Enabled = true,
                                 .RootJointIndex = State.Joints.LeftUpperArm,
@@ -1282,8 +1280,8 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                         SolveTwoBoneIk(
                             Skel,
                             Run.LocalPoses,
-                            State.Pose.ModelSpaceMatrices,
-                            State.Pose.SkinningMatrices,
+                            Run.ModelSpaceMatrices,
+                            State.SkinningMatrices,
                             TwoBoneIkTarget{
                                 .Enabled = true,
                                 .RootJointIndex = State.Joints.RightUpperArm,
@@ -1328,8 +1326,8 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                     .DragScale = std::max(0.0f, SafeScale(Spring.DragScale)),
                 },
                 Run.LocalPoses,
-                State.Pose.ModelSpaceMatrices,
-                State.Pose.SkinningMatrices,
+                Run.ModelSpaceMatrices,
+                State.SkinningMatrices,
                 State.SpringRig,
                 Run.SpringSim
             );
@@ -1484,6 +1482,9 @@ void CacheHumanoidJointIndices(
 struct AnimationSystem::ImplState {
     world::WorldLifecycleSubscription WorldDestroyedSub;
     std::unordered_map<u64, EntityAnimRuntimeState> RuntimeStates;
+    // World whose AnimRuntimeComponents the Find*() queries read (the one last stepped or bound).
+    world::World* PoseWorld = nullptr;
+    asset::AssetManager* PoseAssets = nullptr;
     std::unordered_map<RetargetPairKey, RetargetRigPairPtr, RetargetPairKeyHasher> RigPairs;
     AnimGraphStore Graphs;
     SpringBoneTuningStore SpringTuning;
@@ -1661,6 +1662,7 @@ void AnimationSystem::BindWorldLifecycle(world::World& TargetWorld) {
     if (!Impl) {
         return;
     }
+    Impl->PoseWorld = &TargetWorld;
     Impl->WorldDestroyedSub = TargetWorld.SubscribeEntityDestroyed(
         [this](world::World& /*SourceWorld*/, world::EntityId DestroyedEntity, const core::Uuid& /*Id*/) {
             if (Impl) {
@@ -1730,6 +1732,8 @@ void AnimationSystem::Step(
     PLANA_PROFILE_SCOPE("AnimationSystem::Step");
     core::Timer StepTimer;
 
+    Impl->PoseWorld = &TargetWorld;
+    Impl->PoseAssets = &Assets;
     Impl->WorkItems.clear();
     Impl->RequiredPoseEntities.clear();
     TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity,
@@ -1899,7 +1903,7 @@ void AnimationSystem::Step(
             }
         }
         const bool CanThrottle = Impl->ThrottleConfig.Enabled && TransComp != nullptr &&
-            !State.Pose.SkinningMatrices.empty() && !Run.RagdollDriven &&
+            !Run.ModelSpaceMatrices.empty() && !Run.RagdollDriven &&
             (AnimComp == nullptr ||
              (!AnimComp->EnableRootMotion && !GraphExtractsRootMotion &&
               AnimComp->LocomotionState != LocomotionAnimState::CustomState &&
@@ -2131,7 +2135,7 @@ void AnimationSystem::Step(
     constexpr usize MaxQueuedNotifies = 2048u;
     u32 TotalJoints = 0;
     for (const EvalWorkItem& Item : Impl->WorkItems) {
-        TotalJoints += static_cast<u32>(Item.State->Pose.SkinningMatrices.size());
+        TotalJoints += static_cast<u32>(Item.State->SkinningMatrices.size());
         for (const AnimNotifyEvent& Evt : Item.State->LocalNotifies) {
             Impl->NotifyQueue.push_back(Evt);
         }
@@ -2167,7 +2171,8 @@ void AnimationSystem::Step(
 
             const EntityAnimRuntimeState* HostState = Impl->FindResolvedState(HostEntity);
             const auto* HostTrans = TargetWorld.TryGet<world::TransformComponent>(HostEntity);
-            if (HostState == nullptr || HostTrans == nullptr || HostState->Pose.ModelSpaceMatrices.empty()) {
+            const std::span<const core::Mat4> HostModelMats = FindModelSpaceMatrices(HostEntity);
+            if (HostState == nullptr || HostTrans == nullptr || HostModelMats.empty()) {
                 return;
             }
 
@@ -2190,11 +2195,11 @@ void AnimationSystem::Step(
                     JointIdx = HostSkel->FindJointIndexByName(SockComp.SocketName);
                 }
             }
-            if (JointIdx < 0 || std::cmp_greater_equal(JointIdx, HostState->Pose.ModelSpaceMatrices.size())) {
+            if (JointIdx < 0 || std::cmp_greater_equal(JointIdx, HostModelMats.size())) {
                 return;
             }
 
-            const core::Mat4& JointModelMat = HostState->Pose.ModelSpaceMatrices[static_cast<usize>(JointIdx)];
+            const core::Mat4& JointModelMat = HostModelMats[static_cast<usize>(JointIdx)];
             const core::Mat4 LocalSockMat = glm::translate(core::Mat4{1.0f}, SockOffset) * glm::mat4_cast(SockRot) *
                 glm::scale(core::Mat4{1.0f}, SockScale);
             const core::Mat4 CombinedModel = JointModelMat * LocalSockMat;
@@ -2236,6 +2241,7 @@ void AnimationSystem::ApplyRagdollWorldPoses(
         return;
     }
 
+    Impl->PoseWorld = &TargetWorld;
     EntityAnimRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
     if (TargetWorld.TryGet<AnimRuntimeComponent>(Entity) == nullptr) {
         TargetWorld.AddOrReplace<AnimRuntimeComponent>(Entity, AnimRuntimeComponent{});
@@ -2260,8 +2266,8 @@ void AnimationSystem::ApplyRagdollWorldPoses(
     if (Run.LocalPoses.size() != JointCount) {
         InitializeBindPose(*SkelPtr, Run.LocalPoses);
     }
-    State.Pose.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
-    State.Pose.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
+    Run.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
+    State.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
 
     // Map WorldPos64 ragdoll limb poses into character model space relative to Trans.
     const core::Quat InvEntityRot = glm::inverse(Trans->Rotation);
@@ -2309,18 +2315,17 @@ void AnimationSystem::ApplyRagdollWorldPoses(
         core::Mat4 ParentModel{1.0f};
         if (PIdx >= 0 && std::cmp_less(PIdx, JointCount)) {
             Self(Self, static_cast<usize>(PIdx));
-            ParentModel = State.Pose.ModelSpaceMatrices[static_cast<usize>(PIdx)];
+            ParentModel = Run.ModelSpaceMatrices[static_cast<usize>(PIdx)];
         }
         if (HasRagdollOverride[JIdx] != 0u) {
-            State.Pose.ModelSpaceMatrices[JIdx] = OverrideModelMats[JIdx];
+            Run.ModelSpaceMatrices[JIdx] = OverrideModelMats[JIdx];
             const core::Mat4 LocalMat = glm::inverse(ParentModel) * OverrideModelMats[JIdx];
             Run.LocalPoses[JIdx].Translation = core::Vec3{LocalMat[3]};
             Run.LocalPoses[JIdx].Rotation = ExtractRotFromMatrix(LocalMat);
         } else {
-            State.Pose.ModelSpaceMatrices[JIdx] = ParentModel * Run.LocalPoses[JIdx].ToMatrix();
+            Run.ModelSpaceMatrices[JIdx] = ParentModel * Run.LocalPoses[JIdx].ToMatrix();
         }
-        State.Pose.SkinningMatrices[JIdx] =
-            State.Pose.ModelSpaceMatrices[JIdx] * SkelPtr->Joints[JIdx].InverseBindMatrix;
+        State.SkinningMatrices[JIdx] = Run.ModelSpaceMatrices[JIdx] * SkelPtr->Joints[JIdx].InverseBindMatrix;
         Visited[JIdx] = 2u;
     };
 
@@ -2341,25 +2346,66 @@ std::span<const core::Mat4> AnimationSystem::FindSkinningPalette(world::EntityId
         return {};
     }
     const EntityAnimRuntimeState* State = Impl->FindResolvedState(Entity);
-    return (State != nullptr) ? std::span<const core::Mat4>(State->Pose.SkinningMatrices)
-                              : std::span<const core::Mat4>{};
+    return (State != nullptr) ? std::span<const core::Mat4>(State->SkinningMatrices) : std::span<const core::Mat4>{};
 }
 
 std::span<const core::Mat4> AnimationSystem::FindModelSpaceMatrices(world::EntityId Entity) const noexcept {
     if (!Impl) {
         return {};
     }
-    const EntityAnimRuntimeState* State = Impl->FindResolvedState(Entity);
-    return (State != nullptr) ? std::span<const core::Mat4>(State->Pose.ModelSpaceMatrices)
-                              : std::span<const core::Mat4>{};
+    if (Impl->PoseWorld == nullptr || !Entity.IsValid() || !Impl->PoseWorld->IsAlive(Entity)) {
+        return {};
+    }
+    world::World& PoseWorld = *Impl->PoseWorld;
+    // Followers read their master's pose. The cached link is used when present; after ResetCaches() the
+    // SkeletalMesh master reference resolves it, so callers before the next Step still see the carried pose.
+    world::EntityId Owner = Entity;
+    if (const auto Found = Impl->RuntimeStates.find(Entity.Pack64()); Found != Impl->RuntimeStates.end()) {
+        if (Found->second.MasterPoseEntity.IsValid()) {
+            Owner = Found->second.MasterPoseEntity;
+        }
+    } else if (
+        const auto* SkelMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Entity);
+        SkelMesh != nullptr && SkelMesh->MasterPoseEntityUuid.IsValid()
+    ) {
+        if (const world::EntityId MasterEnt = PoseWorld.FindEntityByUuid(SkelMesh->MasterPoseEntityUuid);
+            MasterEnt.IsValid()) {
+            Owner = MasterEnt;
+        }
+    }
+    const auto* Run = PoseWorld.TryGet<AnimRuntimeComponent>(Owner);
+    return (Run != nullptr) ? std::span<const core::Mat4>(Run->ModelSpaceMatrices) : std::span<const core::Mat4>{};
 }
 
 const asset::HumanoidAvatarData* AnimationSystem::FindEntityAvatar(world::EntityId Entity) const noexcept {
     if (!Impl) {
         return nullptr;
     }
-    const EntityAnimRuntimeState* State = Impl->FindResolvedState(Entity);
-    return (State != nullptr && State->Avatar) ? State->Avatar.get() : nullptr;
+    if (const EntityAnimRuntimeState* State = Impl->FindResolvedState(Entity); State != nullptr) {
+        return State->Avatar ? State->Avatar.get() : nullptr;
+    }
+    // No cached entry (after ResetCaches(), before the next Step): resolve from the SkeletalMesh so runtime systems
+    // that run before anim.step see the same avatar. The AssetManager avatar cache owns the returned data.
+    if (Impl->PoseWorld == nullptr || Impl->PoseAssets == nullptr || !Entity.IsValid() ||
+        !Impl->PoseWorld->IsAlive(Entity)) {
+        return nullptr;
+    }
+    world::World& PoseWorld = *Impl->PoseWorld;
+    world::EntityId Owner = Entity;
+    if (const auto* SkelMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Entity);
+        SkelMesh != nullptr && SkelMesh->MasterPoseEntityUuid.IsValid()) {
+        if (const world::EntityId MasterEnt = PoseWorld.FindEntityByUuid(SkelMesh->MasterPoseEntityUuid);
+            MasterEnt.IsValid()) {
+            Owner = MasterEnt;
+        }
+    }
+    const auto* OwnerMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Owner);
+    if (OwnerMesh == nullptr || OwnerMesh->SkeletonAssetPath.empty()) {
+        return nullptr;
+    }
+    const std::string& Key =
+        OwnerMesh->AvatarAssetPath.empty() ? OwnerMesh->SkeletonAssetPath : OwnerMesh->AvatarAssetPath;
+    return Impl->PoseAssets->FindOrLoadAvatar(Key).get();
 }
 
 std::span<const ActiveMorphWeightEntry> AnimationSystem::FindActiveMorphWeights(world::EntityId Entity) const noexcept {
@@ -2475,7 +2521,7 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         Out["transition_progress"] = TransProgress;
         Out["skeleton_path"] = EffectiveState->CachedSkeletonPath;
         Out["avatar_path"] = EffectiveState->CachedAvatarPath;
-        Out["evaluated_joint_count"] = EffectiveState->Pose.SkinningMatrices.size();
+        Out["evaluated_joint_count"] = EffectiveState->SkinningMatrices.size();
 
         nlohmann::json BlendArr = nlohmann::json::array();
         const usize BlendCount =

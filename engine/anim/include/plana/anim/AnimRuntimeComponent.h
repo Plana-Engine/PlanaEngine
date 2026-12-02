@@ -30,6 +30,9 @@ struct AnimRuntimeComponent {
     std::vector<JointLocalTransform> LocalPoses;
     std::vector<JointLocalTransform> FrozenTransitionPose;
     bool RagdollDriven = false;
+    // Model-space joint matrices of the last evaluation (after IK and SpringBone). Read back on the next tick by
+    // runtime systems (foot IK probes, ragdoll activation, camera targets) before anim.step runs again.
+    std::vector<core::Mat4> ModelSpaceMatrices;
 
     // Root motion: previous sample time of the active clip and the delta waiting for the physics hand-off.
     bool HasPrevRootSample = false;
