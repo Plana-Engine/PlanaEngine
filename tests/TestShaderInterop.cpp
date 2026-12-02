@@ -1,0 +1,129 @@
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <regex>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "plana/asset/AssetFormat.h"
+#include "plana/core/Types.h"
+#include "plana/render/ShaderInterop.h"
+
+namespace {
+
+std::filesystem::path GetShaderSourceDir() {
+#if defined(PLANA_TEST_CONTENT_DIR)
+    return std::filesystem::path{PLANA_TEST_CONTENT_DIR}.parent_path() / "engine" / "render" / "shaders";
+#else
+    return std::filesystem::current_path() / "engine" / "render" / "shaders";
+#endif
+}
+
+std::string ReadTextFile(const std::filesystem::path& Path) {
+    std::ifstream Stream(Path);
+    std::stringstream Buffer;
+    Buffer << Stream.rdbuf();
+    return Buffer.str();
+}
+
+// Collects every `[public] static const uint Name = <decimal>u;` declaration of one Slang file.
+void CollectSlangUintConstants(const std::string& Source, std::map<std::string, plana::u32>& OutConstants) {
+    static const std::regex Pattern(R"((?:public\s+)?static\s+const\s+uint\s+(\w+)\s*=\s*(\d+)u\s*;)");
+    for (std::sregex_iterator It(Source.begin(), Source.end(), Pattern); It != std::sregex_iterator(); ++It) {
+        OutConstants[(*It)[1].str()] = static_cast<plana::u32>(std::stoul((*It)[2].str()));
+    }
+}
+
+}  // namespace
+
+TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[render][guardrails]") {
+    namespace interop = plana::render::interop;
+    using plana::asset::MaterialPartRole;
+
+    const std::filesystem::path ShaderDir = GetShaderSourceDir();
+    if (!std::filesystem::exists(ShaderDir / "PbrCommon.slang")) {
+        SKIP("Slang shader sources are not available next to the test content directory");
+    }
+
+    std::map<std::string, plana::u32> SlangConstants;
+    std::vector<std::pair<std::string, std::string>> Sources;
+    for (const auto& Entry : std::filesystem::directory_iterator(ShaderDir)) {
+        if (Entry.path().extension() == ".slang") {
+            Sources.emplace_back(Entry.path().filename().string(), ReadTextFile(Entry.path()));
+            CollectSlangUintConstants(Sources.back().second, SlangConstants);
+        }
+    }
+
+    const std::map<std::string, plana::u32> Expected = {
+        {"InstanceFlagCastShadow", interop::InstanceFlagCastShadow},
+        {"InstanceFlagHasExtra", interop::InstanceFlagHasExtra},
+        {"InstanceFlagColor0", interop::InstanceFlagColor0},
+        {"InstanceFlagUv1", interop::InstanceFlagUv1},
+        {"InstanceFlagOverrideShading", interop::InstanceFlagOverrideShading},
+        {"InstanceOverrideModelShift", interop::InstanceOverrideModelShift},
+        {"InstanceOverrideModelMask", interop::InstanceOverrideModelMask},
+        {"InstanceFlagDoubleSided", interop::InstanceFlagDoubleSided},
+        {"InstanceFlagHasSkinning", interop::InstanceFlagHasSkinning},
+        {"InstanceFlagHasMorph", interop::InstanceFlagHasMorph},
+        {"InstanceFlagAlphaBlend", interop::InstanceFlagAlphaBlend},
+        {"InstanceFlagHairStencil", interop::InstanceFlagHairStencil},
+        {"InstanceFlagOutline", interop::InstanceFlagOutline},
+        {"InstanceFlagOutlineNormal", interop::InstanceFlagOutlineNormal},
+        {"MaterialFlagAlphaMask", interop::MaterialFlagAlphaMask},
+        {"MaterialFlagDoubleSided", interop::MaterialFlagDoubleSided},
+        {"MaterialFlagAlphaBlend", interop::MaterialFlagAlphaBlend},
+        {"PassFlagSeeThrough", interop::PassFlagSeeThrough},
+        {"PassFlagNoSceneDepth", interop::PassFlagNoSceneDepth},
+        {"CullFilterShadowCasters", interop::CullFilterShadowCasters},
+        {"CullFilterSingleSided", interop::CullFilterSingleSided},
+        {"CullFilterDoubleSided", interop::CullFilterDoubleSided},
+        {"CullFilterOutline", interop::CullFilterOutline},
+        {"CullFilterHairStencil", interop::CullFilterHairStencil},
+        {"ToonFlagDisableOutline", plana::asset::MaterialToonFlags::DisableOutline},
+        {"ToonFlagHasShadeColor", plana::asset::MaterialToonFlags::HasShadeColor},
+        {"ToonFlagDisableSeeThrough", plana::asset::MaterialToonFlags::DisableSeeThrough},
+        {"ToonFlagEyeParallax", plana::asset::MaterialToonFlags::EyeParallax},
+        {"PartRoleNone", static_cast<plana::u32>(MaterialPartRole::None)},
+        {"PartRoleFace", static_cast<plana::u32>(MaterialPartRole::Face)},
+        {"PartRoleSkin", static_cast<plana::u32>(MaterialPartRole::Skin)},
+        {"PartRoleHair", static_cast<plana::u32>(MaterialPartRole::Hair)},
+        {"PartRoleEye", static_cast<plana::u32>(MaterialPartRole::Eye)},
+        {"PartRoleBrow", static_cast<plana::u32>(MaterialPartRole::Brow)},
+        {"PartRoleCloth", static_cast<plana::u32>(MaterialPartRole::Cloth)},
+        {"PartRoleMetal", static_cast<plana::u32>(MaterialPartRole::Metal)},
+    };
+
+    SECTION("every C++ constant has a Slang twin with the same value") {
+        for (const auto& [Name, Value] : Expected) {
+            INFO("constant: " << Name);
+            const auto Found = SlangConstants.find(Name);
+            REQUIRE(Found != SlangConstants.end());
+            CHECK(Found->second == Value);
+        }
+    }
+
+    SECTION("every Slang flag constant is mirrored on the C++ side") {
+        static const std::regex SharedName(
+            "^(InstanceFlag|InstanceOverride|MaterialFlag|PassFlag|CullFilter|ToonFlag|PartRole)"
+        );
+        for (const auto& [Name, Value] : SlangConstants) {
+            if (std::regex_search(Name, SharedName)) {
+                INFO("Slang constant without a C++ twin: " << Name << " = " << Value);
+                CHECK(Expected.contains(Name));
+            }
+        }
+    }
+
+    SECTION("shaders test shared flag words by name, never by literal") {
+        static const std::regex LiteralMask(
+            R"((Inst\.Flags|MaterialFlags|FilterFlags|PassFlags|ToonFlags)\s*(&|>>)\s*\d)"
+        );
+        for (const auto& [FileName, Source] : Sources) {
+            INFO("shader: " << FileName);
+            CHECK_FALSE(std::regex_search(Source, LiteralMask));
+        }
+    }
+}

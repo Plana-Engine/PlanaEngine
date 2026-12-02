@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "TestTempPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimComponents.h"
 #include "plana/anim/AnimationSystem.h"
@@ -927,7 +928,7 @@ TEST_CASE(
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    const std::filesystem::path TempContent = std::filesystem::temp_directory_path() / "plana_m6_springbone_hotreload";
+    const std::filesystem::path TempContent = plana::test::MakeUniqueTempPath("plana_m6_springbone_hotreload");
     std::error_code Ec;
     std::filesystem::remove_all(TempContent, Ec);
     std::filesystem::create_directories(TempContent / "config", Ec);

@@ -13,6 +13,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/render/ProceduralGeometry.h"
+#include "plana/render/ShaderInterop.h"
 
 namespace plana::render {
 
@@ -568,9 +569,10 @@ struct GpuAssetCache::ImplState {
         Updated.EmissiveBindlessIndex = EmissiveIdx;
         Updated.CustomBindlessIndex = CustomIdx;
         Updated.ShadingModel = static_cast<u32>(CpuMat->Desc.ShadingModel);
-        Updated.MaterialFlags = (CpuMat->Desc.AlphaMode == asset::MaterialAlphaMode::Mask ? 1u : 0u) |
-            (CpuMat->Desc.DoubleSided != 0 ? 2u : 0u) |
-            (CpuMat->Desc.AlphaMode == asset::MaterialAlphaMode::Blend ? 4u : 0u);
+        Updated.MaterialFlags =
+            (CpuMat->Desc.AlphaMode == asset::MaterialAlphaMode::Mask ? interop::MaterialFlagAlphaMask : 0u) |
+            (CpuMat->Desc.DoubleSided != 0 ? interop::MaterialFlagDoubleSided : 0u) |
+            (CpuMat->Desc.AlphaMode == asset::MaterialAlphaMode::Blend ? interop::MaterialFlagAlphaBlend : 0u);
         Updated.PartRole = static_cast<u32>(CpuMat->Desc.PartRole);
         const auto ToVec4 = [](const std::array<f32, 4>& Src) {
             return core::Vec4{Src[0], Src[1], Src[2], Src[3]};
@@ -949,14 +951,14 @@ bool GpuAssetCache::IsMaterialDoubleSided(u32 MaterialIndex) const noexcept {
     if (!IsInitialized() || MaterialIndex >= Impl->MaterialCpuTable.size()) {
         return false;
     }
-    return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & 2u) != 0u;
+    return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & interop::MaterialFlagDoubleSided) != 0u;
 }
 
 bool GpuAssetCache::IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept {
     if (!IsInitialized() || MaterialIndex >= Impl->MaterialCpuTable.size()) {
         return false;
     }
-    return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & 4u) != 0u;
+    return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & interop::MaterialFlagAlphaBlend) != 0u;
 }
 
 const GpuMaterialData* GpuAssetCache::FindMaterialData(u32 MaterialIndex) const noexcept {
@@ -1382,8 +1384,8 @@ bool GpuAssetCache::ResolveCookedMesh(
         Slice.MaterialIndex = Impl->ResolveMaterialIndex(Assets, TargetMatPath, WaitIfLoading);
         if (Slice.MaterialIndex < Impl->MaterialCpuTable.size()) {
             const u32 MatFlags = Impl->MaterialCpuTable[Slice.MaterialIndex].MaterialFlags;
-            Slice.DoubleSided = (MatFlags & 2u) != 0u;
-            Slice.AlphaBlend = (MatFlags & 4u) != 0u;
+            Slice.DoubleSided = (MatFlags & interop::MaterialFlagDoubleSided) != 0u;
+            Slice.AlphaBlend = (MatFlags & interop::MaterialFlagAlphaBlend) != 0u;
         }
     }
 

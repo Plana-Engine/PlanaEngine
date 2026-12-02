@@ -35,7 +35,7 @@ TEST_CASE("LinearAllocator bump allocation, alignment, rewind, and reset", "[cor
     auto* BytePtr = static_cast<plana::u8*>(Arena.Allocate(1, 1));
     REQUIRE(BytePtr != nullptr);
 
-    const auto SavedMarker = Arena.GetMarker();
+    const plana::core::LinearAllocator::Marker SavedMarker = Arena.GetMarker();
 
     auto* AlignedPtr = Arena.Make<AlignedPayload>();
     REQUIRE(AlignedPtr != nullptr);

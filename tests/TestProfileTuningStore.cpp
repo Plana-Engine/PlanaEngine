@@ -1,0 +1,113 @@
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
+#include <string>
+
+#include "plana/physics/CharacterComponents.h"
+#include "plana/physics/VehicleComponents.h"
+#include "plana/runtime/CameraRigSystem.h"
+#include "plana/runtime/RenderLookTuning.h"
+
+// world::ProfileTuningStore is exercised through its real instantiations so each policy knob is
+// covered by a domain that relies on it.
+
+using Catch::Approx;
+using nlohmann::json;
+
+TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[world][tuning]") {
+    plana::physics::CharacterTuningStore Store;
+    const plana::u64 InitialRevision = Store.GetRevision();
+    const float DefaultWalk = Store.GetProfile("").WalkSpeedMps;
+    std::string Error;
+
+    SECTION("a bare field patch edits the default profile") {
+        REQUIRE(Store.PatchFromJson(json{{"WalkSpeedMps", 3.5}}, Error));
+        CHECK(Store.GetProfile("default").WalkSpeedMps == Approx(3.5f));
+        CHECK(Store.GetProfile("no_such_profile").WalkSpeedMps == Approx(3.5f));
+        CHECK(Store.GetRevision() == InitialRevision + 1u);
+    }
+
+    SECTION("a constraint violation leaves the store untouched and names the profile") {
+        const json Patch = {
+            {"profiles", {{"heavy", {{"CharacterMassKg", 120.0}}}, {"broken", {{"WalkSpeedMps", 0.0}}}}},
+        };
+        REQUIRE_FALSE(Store.PatchFromJson(Patch, Error));
+        CHECK(Error.find("profile 'broken'") != std::string::npos);
+        CHECK_FALSE(Store.HasProfile("heavy"));
+        CHECK(Store.GetProfile("").WalkSpeedMps == Approx(DefaultWalk));
+        CHECK(Store.GetRevision() == InitialRevision);
+    }
+
+    SECTION("unknown envelope keys and foreign schema versions are rejected") {
+        CHECK_FALSE(Store.PatchFromJson(json{{"schema_version", 1}, {"profilez", json::object()}}, Error));
+        CHECK_FALSE(Store.PatchFromJson(json{{"schema_version", 2}}, Error));
+        CHECK(Store.GetRevision() == InitialRevision);
+    }
+
+    SECTION("load replaces every profile and requires at least one") {
+        const json Root = {
+            {"schema_version", 1},
+            {"default_profile", "runner"},
+            {"profiles", {{"runner", {{"WalkSpeedMps", 4.0}, {"SprintSpeedMps", 9.0}}}}},
+        };
+        REQUIRE(Store.LoadFromJson(Root, Error));
+        CHECK(Store.GetDefaultProfileName() == "runner");
+        CHECK_FALSE(Store.HasProfile("default"));
+        CHECK(Store.GetProfile("").SprintSpeedMps == Approx(9.0f));
+        CHECK(Store.GetRevision() == InitialRevision + 1u);
+
+        const plana::u64 LoadedRevision = Store.GetRevision();
+        CHECK_FALSE(Store.LoadFromJson(json{{"schema_version", 1}}, Error));
+        CHECK(Store.HasProfile("runner"));
+        CHECK(Store.GetRevision() == LoadedRevision);
+    }
+
+    SECTION("ToJson round-trips through LoadFromJson") {
+        REQUIRE(Store.PatchFromJson(json{{"profiles", {{"heavy", {{"CharacterMassKg", 120.0}}}}}}, Error));
+        const json Saved = Store.ToJson();
+        plana::physics::CharacterTuningStore Reloaded;
+        REQUIRE(Reloaded.LoadFromJson(Saved, Error));
+        CHECK(Reloaded.ToJson() == Saved);
+        CHECK(Reloaded.Inspect().at("profile_count") == 2);
+    }
+}
+
+TEST_CASE("ProfileTuningStore lenient policy: optional profiles and forward schema versions", "[world][tuning]") {
+    plana::runtime::CameraTuningStore Store;
+    std::string Error;
+
+    CHECK(Store.ToJson().at("schema_version") == 2);
+    REQUIRE(Store.LoadFromJson(json{{"schema_version", 7}}, Error));
+    CHECK(Store.HasProfile("default"));
+    CHECK_FALSE(Store.PatchFromJson(json{{"schema_version", 0}}, Error));
+    CHECK_FALSE(Store.PatchFromJson(json{{"ArmLengthM", 0.0}}, Error));
+}
+
+TEST_CASE("ProfileTuningStore ResetFallbackOnLoad restores fields removed from the file", "[world][tuning]") {
+    plana::runtime::ToonLookStore Store;
+    const float DefaultThreshold = Store.GetProfile("").RampDefaultShadowThreshold;
+    std::string Error;
+
+    REQUIRE(Store.LoadFromJson(json{{"profiles", {{"default", {{"RampDefaultShadowThreshold", 0.25}}}}}}, Error));
+    CHECK(Store.GetProfile("").RampDefaultShadowThreshold == Approx(0.25f));
+
+    REQUIRE(Store.LoadFromJson(json{{"profiles", {{"default", json::object()}}}}, Error));
+    CHECK(Store.GetProfile("").RampDefaultShadowThreshold == Approx(DefaultThreshold));
+}
+
+TEST_CASE("ProfileTuningStore custom profile hooks carry non-reflected fields", "[world][tuning]") {
+    plana::physics::VehicleTuningStore Store;
+    std::string Error;
+
+    CHECK(Store.GetDefaultProfileName() == "sports_coupe");
+    CHECK(Store.HasProfile("offroad_suv"));
+
+    REQUIRE(Store.PatchFromJson(json{{"ForwardGearRatios", {3.0, 2.0, 1.0}}}, Error));
+    CHECK(Store.GetProfile("").ForwardGearRatios.size() == 3u);
+    CHECK(Store.ToJson().at("profiles").at("sports_coupe").at("ForwardGearRatios").size() == 3u);
+
+    const plana::u64 Revision = Store.GetRevision();
+    CHECK_FALSE(Store.PatchFromJson(json{{"ForwardGearRatios", json::array()}}, Error));
+    CHECK_FALSE(Store.PatchFromJson(json{{"ChassisMassKg", 1.0}}, Error));
+    CHECK(Store.GetRevision() == Revision);
+}
