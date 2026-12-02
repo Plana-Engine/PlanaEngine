@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 #include "plana/gameplay/GameModule.h"
@@ -22,11 +23,7 @@ public:
     void OnRegisterComponents(world::World& TargetWorld) override;
     bool OnInitialize(gameplay::GameModuleContext& Context) override;
     void OnSceneLoaded(gameplay::GameModuleContext& Context) override;
-    void OnStage(
-        gameplay::GameStage Stage,
-        gameplay::GameModuleContext& Context,
-        const gameplay::GameStepInfo& Step
-    ) override;
+    bool OnRegisterSystems(world::SystemScheduler& Systems, std::string& OutError) override;
     void OnShutdown(gameplay::GameModuleContext& Context) override;
 
     [[nodiscard]] VehicleGameplayTuningStore& GetTuning() noexcept {

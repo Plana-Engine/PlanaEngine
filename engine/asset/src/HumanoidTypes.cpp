@@ -5,6 +5,8 @@
 #include <cmath>
 #include <nlohmann/json.hpp>
 
+#include "plana/core/CanonicalJson.h"
+
 namespace plana::asset {
 
 namespace {
@@ -1353,7 +1355,7 @@ std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar) {
     if (!Avatar.SpringBones.IsEmpty()) {
         Root["spring_bones"] = SerializeSpringBonesToJson(Avatar.SpringBones);
     }
-    return Root.dump(2) + "\n";
+    return core::ToCanonicalJsonText(Root);
 }
 
 bool ParseHumanoidAvatarFromJson(

@@ -1,49 +1,33 @@
 {
-  "schema_version": 1,
   "default_profile": "default",
+  "schema_version": 1,
   "profiles": {
     "default": {},
-    "character_showcase": {
-      "BloomEnabled": true,
-      "BloomThreshold": 1.0,
-      "BloomIntensity": 0.08,
-      "ColorGradingEnabled": true,
-      "ShadowTint": [
-        0.95,
-        0.97,
-        1.06
-      ],
-      "HighlightTint": [
-        1.04,
-        1.01,
-        0.96
-      ],
-      "Saturation": 1.06,
-      "Contrast": 1.04,
-      "LutPath": "config/luts/anime_soft.cube",
-      "LutStrength": 0.8
-    },
     "character_closeup": {
+      "BloomEnabled": true,
+      "BloomIntensity": 0.08,
+      "BloomThreshold": 1.0,
+      "ColorGradingEnabled": true,
+      "Contrast": 1.04,
       "DofEnabled": true,
       "DofMaxCocRadiusPixels": 14.0,
-      "BloomEnabled": true,
-      "BloomThreshold": 1.0,
-      "BloomIntensity": 0.08,
-      "ColorGradingEnabled": true,
-      "ShadowTint": [
-        0.95,
-        0.97,
-        1.06
-      ],
-      "HighlightTint": [
-        1.04,
-        1.01,
-        0.96
-      ],
-      "Saturation": 1.06,
-      "Contrast": 1.04,
+      "HighlightTint": [1.04, 1.01, 0.96],
       "LutPath": "config/luts/anime_soft.cube",
-      "LutStrength": 0.8
+      "LutStrength": 0.8,
+      "Saturation": 1.06,
+      "ShadowTint": [0.95, 0.97, 1.06]
+    },
+    "character_showcase": {
+      "BloomEnabled": true,
+      "BloomIntensity": 0.08,
+      "BloomThreshold": 1.0,
+      "ColorGradingEnabled": true,
+      "Contrast": 1.04,
+      "HighlightTint": [1.04, 1.01, 0.96],
+      "LutPath": "config/luts/anime_soft.cube",
+      "LutStrength": 0.8,
+      "Saturation": 1.06,
+      "ShadowTint": [0.95, 0.97, 1.06]
     }
   }
 }

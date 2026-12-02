@@ -1,5 +1,8 @@
 {
   "schema_version": 1,
+  "custom": {
+    "sandbox_spin_multiplier": 1.0
+  },
   "engine": {
     "ambient_intensity": 1.0,
     "anim_lod_half_rate_distance_m": 28.0,
@@ -11,9 +14,9 @@
     "camera_sprint_multiplier": 2.5,
     "draw_humanoid_skeleton": false,
     "draw_physics_colliders": false,
+    "draw_physics_constraints": false,
     "draw_physics_contacts": false,
     "draw_physics_velocities": false,
-    "draw_physics_constraints": false,
     "draw_world_origin_axes": false,
     "enable_anim_lod_throttling": true,
     "enable_pbr_pipeline": false,
@@ -25,8 +28,5 @@
     "render_debug_view": "Lit",
     "simulation_speed_scale": 1.0,
     "tone_mapper": "Aces"
-  },
-  "custom": {
-    "sandbox_spin_multiplier": 1.0
   }
 }

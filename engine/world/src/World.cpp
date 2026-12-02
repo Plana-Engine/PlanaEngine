@@ -597,6 +597,7 @@ nlohmann::json World::Inspect() const {
         {"allocated_entity_slots", Slots.size()},
         {"recycled_entity_slots", FreeIndices.size()},
         {"component_counts", std::move(PoolStats)},
+        {"resource_count", Resources.size()},
         {"debug_draw", DebugDraws.Inspect()},
     };
 }

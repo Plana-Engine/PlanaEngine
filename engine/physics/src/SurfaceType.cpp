@@ -4,6 +4,7 @@
 #include <format>
 #include <nlohmann/json.hpp>
 
+#include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileSystem.h"
 
 namespace plana::physics {
@@ -113,14 +114,14 @@ const core::TypeDescriptor& SurfaceMaterialParams::DescribeType() {
                                                      "AudioTag",
                                                      &SurfaceMaterialParams::AudioTag,
                                                      core::FieldFlags::Default,
-                                                     "SoundCue routing tag for M8 spatial audio"
+                                                     "SoundCue routing tag for M9 spatial audio"
                                                  )
                                                  .Field(
                                                      "vfx_tag",
                                                      "VfxTag",
                                                      &SurfaceMaterialParams::VfxTag,
                                                      core::FieldFlags::Default,
-                                                     "Particle and decal routing tag for M12 VFX"
+                                                     "Particle and decal routing tag for M13 VFX"
                                                  )
                                                  .Build();
     return Desc;
@@ -354,7 +355,7 @@ bool SurfaceMaterialTable::SaveToFile(
     std::string_view LogicalOrPhysicalPath,
     std::string& OutError
 ) const {
-    const std::string Formatted = ToJson().dump(2) + "\n";
+    const std::string Formatted = core::ToCanonicalJsonText(ToJson());
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Formatted)) {
         OutError = std::format("failed to write surface config '{}'", LogicalOrPhysicalPath);
         return false;

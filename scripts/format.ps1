@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    Formats (or checks) all tracked C++ sources with the repository .clang-format.
+    Formats (or checks) all tracked C++ sources with the repository .clang-format, then the repository
+    JSON data files (content/, samples/, games/) with scripts/format_json.py (canonical layout).
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/format.ps1
     powershell -ExecutionPolicy Bypass -File scripts/format.ps1 -Check
@@ -32,8 +33,14 @@ if ($VersionText -match 'version (\d+)' -and [int]$Matches[1] -ne $RequiredMajor
     Write-Warning "$ClangFormat is version $($Matches[1]), CI uses $RequiredMajor; output may differ"
 }
 
+$Python = if (Get-Command python -ErrorAction SilentlyContinue) { 'python' } else { 'python3' }
+$JsonArgs = @('scripts/format_json.py')
+if ($Check) { $JsonArgs += '--check' }
+& $Python @JsonArgs
+$JsonStatus = $LASTEXITCODE
+
 $Files = @(git ls-files -- '*.h' '*.hpp' '*.inl' '*.cpp' '*.cc')
-if ($Files.Count -eq 0) { exit 0 }
+if ($Files.Count -eq 0) { exit $JsonStatus }
 
 if ($Check) {
     & $ClangFormat --dry-run --Werror @Files
@@ -42,7 +49,9 @@ if ($Check) {
         exit 1
     }
     Write-Host "clang-format: $($Files.Count) files OK"
+    exit $JsonStatus
 } else {
     & $ClangFormat -i @Files
-    exit $LASTEXITCODE
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    exit $JsonStatus
 }

@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -24,6 +25,8 @@
 #include "plana/render/Renderer.h"
 #include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/RenderLookTuning.h"
+#include "plana/world/SceneSerializer.h"
+#include "plana/world/SystemScheduler.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
@@ -41,19 +44,9 @@ enum class GraphicsMode : u8 {
     Disabled = 2,
 };
 
-// Explicit update pipeline stages matching ARCHITECTURE.md §3.3:
+// Explicit update pipeline stages matching ARCHITECTURE.md §3.3 (the ECS SystemScheduler stages):
 // Input -> PrePhysics -> Physics -> TransformSync -> PostPhysics -> Anim -> RenderSync -> Render
-enum class FrameStage : u8 {
-    Input = 0,
-    PrePhysics = 1,
-    Physics = 2,
-    TransformSync = 3,
-    PostPhysics = 4,
-    Anim = 5,
-    RenderSync = 6,
-    Render = 7,
-    Count = 8,
-};
+using FrameStage = world::SystemStage;
 
 [[nodiscard]] const char* FrameStageToString(FrameStage Stage) noexcept;
 
@@ -175,6 +168,16 @@ public:
     // Declarative .scene.json and Tuning management (auto-registers files for Hot Reload).
     bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     bool SaveScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    // Writes only the given edited fields into the scene file on disk (SceneSerializer::PatchSceneFile).
+    bool PatchScene(
+        std::string_view LogicalOrPhysicalPath,
+        std::span<const world::SceneFieldEdit> Edits,
+        std::string& OutError
+    );
+    // Scene file the active world was last loaded from (empty after ClearWorldScene).
+    [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept {
+        return WatchedSceneLogicalPath;
+    }
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
     bool LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
@@ -283,6 +286,14 @@ public:
         return Anim;
     }
 
+    // Engine (and game module) systems run per stage; Inspect() reports order and per-system timings.
+    [[nodiscard]] world::SystemScheduler& GetSystems() noexcept {
+        return Systems;
+    }
+    [[nodiscard]] const world::SystemScheduler& GetSystems() const noexcept {
+        return Systems;
+    }
+
     [[nodiscard]] CameraRigSystem& GetCameraRig() noexcept {
         return CameraRig;
     }
@@ -334,7 +345,10 @@ private:
     };
     void RollBackInitialize(const InitRollback& Rollback);
     void RegisterCoreTuningDomains();
+    // Registers the built-in engine systems, then the game module's systems, and builds the schedule.
+    [[nodiscard]] bool RegisterEngineSystems();
     void CheckSceneGameModuleRequirement();
+    void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     [[nodiscard]] gameplay::GameModuleContext MakeGameContext() noexcept;
     void InvokeStage(FrameStage Stage, const FrameContext& Context);
     void RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
@@ -364,6 +378,15 @@ private:
     physics::PhysicsWorld Physics;
     anim::AnimationSystem Anim;
     CameraRigSystem CameraRig;
+    world::SystemScheduler Systems;
+    // Per fixed tick inputs shared by the engine systems (filled in StepFrame before the stages run).
+    struct SimTickState {
+        platform::ResolvedInputActions Resolved{};
+        f64 EffectiveSimDt = 0.0;
+        f64 SimSpeed = 1.0;
+        bool UseDeterministicDt = false;
+    };
+    SimTickState CurrentTick{};
     ToonLookStore ToonLook;
     PostProcessLookStore PostProcessLook;
     RenderLookLutCache LookLutCache;

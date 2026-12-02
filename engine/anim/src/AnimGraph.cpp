@@ -4,6 +4,8 @@
 #include <cmath>
 #include <nlohmann/json.hpp>
 
+#include "plana/core/CanonicalJson.h"
+
 namespace plana::anim {
 
 namespace {
@@ -217,7 +219,7 @@ bool AnimGraphStore::LoadFromJsonString(std::string_view JsonText) {
 }
 
 bool AnimGraphStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const {
-    const std::string Dump = Inspect().dump(2) + "\n";
+    const std::string Dump = core::ToCanonicalJsonText(Inspect());
     return Vfs.WriteTextAtomic(LogicalPath, Dump);
 }
 
