@@ -470,7 +470,7 @@ std::vector<std::string> BuildEngineCliArgs(std::span<const std::string_view> Ar
     if (Args.empty() && BareRunOpensWindow) {
         return {"--window", "--maximized", "--scene", "empty"};
     }
-    return std::vector<std::string>(Args.begin(), Args.end());
+    return {Args.begin(), Args.end()};
 }
 
 std::vector<std::string> BuildGameCliArgs(
