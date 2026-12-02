@@ -34,6 +34,9 @@ constexpr u32 BeamMeshVertexCount = BeamMeshSegments * 6u;
 // GpuFogParams.Flags bits above the beam method (keep in sync with Volumetrics.slang).
 constexpr u32 FogFlagStableFroxels = 1u << 2u;
 constexpr u32 FogFlagXyJitter = 1u << 3u;
+// StableFroxels: a frame whose lights' fog in-scatter changed by more than this fraction drops the froxel history.
+// Smooth fades and sweeps stay well below it per frame and keep the temporal accumulation.
+constexpr f32 FogLightResetThreshold = 0.1f;
 
 [[nodiscard]] const char* SpotBeamMethodName(SpotBeamMethod Method) noexcept {
     switch (Method) {
@@ -593,6 +596,8 @@ struct Renderer::ImplState {
     u32 FogCurrIdx = 0;
     bool FogActive = false;
     bool FogHistoryValid = false;
+    // StableFroxels: in-scatter weight of the sun and each local light last frame (FogLightChange).
+    std::vector<f32> FogLightSignature;
     core::Vec4 FogHistoryDepthParams{0.0f, 0.0f, 0.0f, 0.0f};
     std::array<u32, 3> FogHistoryGrid{0u, 0u, 0u};
 
@@ -1183,6 +1188,37 @@ struct Renderer::ImplState {
         return true;
     }
 
+    // Relative change of the lights' fog in-scatter weights since the last call (0 = same lights, 1 = all
+    // different or the light list changed), and remembers this frame's weights.
+    [[nodiscard]] f32 FogLightChange(const RenderVolumetricSettings& Fog) {
+        const auto Luma = [](const core::Vec3& Color) {
+            return (0.2126f * Color.x) + (0.7152f * Color.y) + (0.0722f * Color.z);
+        };
+        std::vector<f32> Signature;
+        Signature.reserve(ActiveScene.LocalLights.size() + 1u);
+        Signature.push_back(
+            std::max(Luma(ActiveScene.Environment.SunColor) * ActiveScene.Environment.SunIntensity, 0.0f) *
+            Fog.SunScatterScale
+        );
+        for (const RenderLocalLight& Light : ActiveScene.LocalLights) {
+            Signature.push_back(
+                std::max(Luma(Light.Color) * Light.Intensity * Light.VolumetricScale, 0.0f) * Fog.LocalLightScatterScale
+            );
+        }
+        f32 Change = 1.0f;
+        if (Signature.size() == FogLightSignature.size()) {
+            f32 Diff = 0.0f;
+            f32 Total = 0.0f;
+            for (usize Index = 0; Index < Signature.size(); ++Index) {
+                Diff += std::abs(Signature[Index] - FogLightSignature[Index]);
+                Total += std::max(Signature[Index], FogLightSignature[Index]);
+            }
+            Change = (Total > 1e-6f) ? (Diff / Total) : 0.0f;
+        }
+        FogLightSignature = std::move(Signature);
+        return Change;
+    }
+
     // Fills CpuFogParams (grid, medium, temporal reprojection) and uploads it. FogActive stays false when the scene
     // has no volumetric fog.
     bool PrepareVolumetrics(const CameraData& Cam, u32 RingSlot, u32 ViewW, u32 ViewH) {
@@ -1205,7 +1241,13 @@ struct Renderer::ImplState {
         const core::Vec4 DepthParams{Near, Far, LogRatio, 1.0f / LogRatio};
         const bool SameLayout =
             FogHistoryGrid == std::array<u32, 3>{GridX, GridY, GridZ} && FogHistoryDepthParams == DepthParams;
-        const bool HistoryValid = FogHistoryValid && SameLayout && HasPrevCamera && Fog.TemporalBlend > 0.0f;
+        bool HistoryValid = FogHistoryValid && SameLayout && HasPrevCamera && Fog.TemporalBlend > 0.0f;
+        // StableFroxels: a light switched, flashed or dimmed this frame (a stage cue) drops the history outright.
+        // The neighborhood clamp alone leaves a tail where the beam's spatial gradient widens the clamp box.
+        const f32 LightChange = FogLightChange(Fog);
+        if (Fog.StableFroxels && LightChange > FogLightResetThreshold) {
+            HistoryValid = false;
+        }
 
         const glm::dvec3 OriginDelta(
             Cam.WorldOrigin.X - PrevCameraOrigin.X,
