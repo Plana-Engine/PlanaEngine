@@ -1,6 +1,6 @@
 {
   "scene_name": "m6_character_closeup",
-  "schema_version": 1,
+  "schema_version": 2,
   "entities": [
     {
       "name": "ShowcaseCamera",
@@ -24,7 +24,7 @@
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-0.2, 1.38, 0.72],
-          "rotation": [0.9915004, -0.0342541, 0.1254382, 0.0043336],
+          "rotation": [-0.1254382, -0.0043336, 0.9915004, -0.0342541],
           "scale": [1.0, 1.0, 1.0]
         }
       }

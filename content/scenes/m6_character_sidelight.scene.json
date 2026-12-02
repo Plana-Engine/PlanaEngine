@@ -1,6 +1,6 @@
 {
   "scene_name": "m6_character_sidelight",
-  "schema_version": 1,
+  "schema_version": 2,
   "entities": [
     {
       "name": "ShowcaseCamera",
@@ -24,7 +24,7 @@
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.02, 1.36, 1.55],
-          "rotation": [0.9998129, -0.019344, 0.0, 0.0],
+          "rotation": [0.0, 0.0, 0.9998129, -0.019344],
           "scale": [1.0, 1.0, 1.0]
         }
       }

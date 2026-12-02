@@ -1,6 +1,6 @@
 {
   "scene_name": "default_sandbox",
-  "schema_version": 1,
+  "schema_version": 2,
   "entities": [
     {
       "name": "MainCamera",
@@ -18,7 +18,7 @@
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 2.8, 6.8],
-          "rotation": [0.9807853, -0.1950903, 0.0, 0.0],
+          "rotation": [0.0, 0.0, 0.9807853, -0.1950903],
           "scale": [1.0, 1.0, 1.0]
         }
       }

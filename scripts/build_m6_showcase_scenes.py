@@ -28,12 +28,11 @@ def normalize(v):
 
 
 def look_at_quat(eye, target):
-    """Quaternion [w, x, y, z] rotating the engine camera (-Z forward, +Y up) toward target."""
+    """Quaternion [w, x, y, z] turning an entity (+Z forward, +Y up, -X right; cameras included) toward target."""
     forward = normalize([target[i] - eye[i] for i in range(3)])
-    back = [-c for c in forward]
-    right = normalize([back[2], 0.0, -back[0]])  # cross(up=(0,1,0), back)
-    up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]]
-    m = [[right[0], up[0], back[0]], [right[1], up[1], back[1]], [right[2], up[2], back[2]]]
+    left = normalize([forward[2], 0.0, -forward[0]])  # cross(up=(0,1,0), forward) = local +X
+    up = [forward[1] * left[2] - forward[2] * left[1], forward[2] * left[0] - forward[0] * left[2], forward[0] * left[1] - forward[1] * left[0]]
+    m = [[left[0], up[0], forward[0]], [left[1], up[1], forward[1]], [left[2], up[2], forward[2]]]
     trace = m[0][0] + m[1][1] + m[2][2]
     if trace > 0.0:
         s = math.sqrt(trace + 1.0) * 2.0
@@ -157,7 +156,7 @@ def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_intensi
             },
         },
     ]
-    scene = {"schema_version": 1, "scene_name": name, "entities": entities}
+    scene = {"schema_version": 2, "scene_name": name, "entities": entities}
     path = os.path.join(SCENE_DIR, f"{name}.scene.json")
     write_canonical(path, scene)
     print(f"[build_m6_showcase_scenes] wrote {path}")

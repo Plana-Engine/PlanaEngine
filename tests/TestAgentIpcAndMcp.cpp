@@ -170,6 +170,9 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     const auto InitResp = nlohmann::json::parse(Line1);
     REQUIRE(InitResp["id"] == 1);
     REQUIRE(InitResp["result"]["serverInfo"]["name"] == "plana-engine");
+    // The handshake teaches agents the single axis convention (+Z forward for every entity, cameras included).
+    REQUIRE(InitResp["result"]["instructions"].is_string());
+    CHECK(InitResp["result"]["instructions"].get<std::string>().find("faces its local +Z") != std::string::npos);
 
     const auto ToolsResp = nlohmann::json::parse(Line2);
     REQUIRE(ToolsResp["id"] == 2);
