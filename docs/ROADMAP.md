@@ -203,7 +203,7 @@ flowchart TB
 - **핵심 산출물**
   - [x] **엔진 정비 (`plana::runtime`, `plana::agent`)**:
     - **`Runtime.cpp` 책임 분리**: M8이 오디오 클럭·타임라인을 `plana::runtime`에 더하기 전에, 공개 API(`GetWorld`·`GetRenderer`·`RenderAndCaptureOffscreen` 등)는 그대로 둔 채 내부를 분리합니다. Tuning 도메인 등록, 엔진 시스템 등록(`SystemScheduler`에 올리는 `runtime.*`·`physics.*`·`anim.*` 등 `SystemDesc`, AGENTS.md 규칙 18), `RenderSync` 추출(`BuildWorldRenderScene`), 입력 래칭, 자유 카메라를 별도 파일로 옮기고, 비공개 상태는 PIMPL로 감춰 `Runtime.h` 포함 범위의 재빌드를 줄입니다. TAA 모션 이력은 렌더 쪽 소유로 옮기고 `AgeDebugPrimitives` 플래그의 이중 의미를 나눕니다. `RenderSync`와 오프스크린 캡처(`render.capture`)가 월드 상태를 바꾸지 않음을 캡처 전후 결정성 비교 테스트로 고정합니다.
-    - **충돌→래그돌 정책 이전**: 차량·보행자 고속 충돌 시 래그돌 전환 판정(현재 엔진 시스템 `runtime.ragdoll_impact_triggers`, `HumanoidRuntimeBridge`)은 장르 규칙이므로, 엔진에는 "래그돌 전환" 수단만 남기고 판정은 `IGameModule::OnRegisterSystems`로 등록하는 게임 시스템(`games/vehicle_sandbox`)으로 옮깁니다(M6 계획에서 이월, M4·M5 결정성 회귀 테스트 유지).
+    - **충돌→래그돌 정책 이전**: 차량·보행자 고속 충돌 시 래그돌 전환 판정(옮기기 전 엔진 시스템 `runtime.ragdoll_impact_triggers`, `HumanoidRuntimeBridge`, 지금은 게임 시스템 `vehicle_sandbox.ragdoll_impact`)은 장르 규칙이므로, 엔진에는 "래그돌 전환" 수단만 남기고 판정은 `IGameModule::OnRegisterSystems`로 등록하는 게임 시스템(`games/vehicle_sandbox`)으로 옮깁니다(M6 계획에서 이월, M4·M5 결정성 회귀 테스트 유지).
     - **Agent IPC 보안**: 로컬 IPC에 실행마다 생성하는 접속 토큰 인증을 추가하고, `scene.save` 등 파일 쓰기 RPC는 VFS 쓰기 마운트 안의 논리 경로만 허용합니다(`AllowPhysicalPathFallback` 고정값 제거, 절대·드라이브·UNC 경로 거부 회귀 테스트). `PLANA_SHIPPING`(M12)에서 agent를 제외하기 전까지 개발 빌드를 보호합니다.
   - [x] **Slang 셰이더 `Hot Reload` (무대 광원 셰이더 작업 전 선행)**: `FileWatcher`에 셰이더 디렉터리를 등록하고, 변경 시 영향받는 파이프라인(초기에는 전체)을 런타임 `ShaderCompiler`로 재컴파일·교체하며 이전 파이프라인은 M3 지연 삭제 큐로 회수합니다. 컴파일 실패 시 이전 파이프라인을 유지하고 에러를 로그 및 렌더러 `Inspect()` JSON으로 노출해 AI 에이전트가 MCP로 확인할 수 있게 합니다(`PLANA_HEADLESS_ONLY` 오프스크린 재컴파일·교체 회귀 테스트 포함).
   - [x] **무대 다중 광원 (Clustered Forward Point & Spot Light)**: 무대 스포트·무빙 라이트·LED 패널용 수백 개 동적 광원을 화면 타일 × 지수 깊이 슬라이스 클러스터로 분류(CPU, 결정적, 클러스터 통계를 `Inspect()`로 노출), Toon은 키 광원 하나만 Ramp·얼굴 SDF에 쓰고 나머지는 색 추가광 + 림으로 더함. 광원 색·강도는 타임라인 키로 구동할 수 있게 `PointLightComponent`·`SpotLightComponent` 필드로 노출
@@ -265,7 +265,7 @@ flowchart TB
   - **에이전트 월드 편집 명령 완비 (`plana::agent`, 기즈모보다 먼저)**: DevTools는 엔티티·컴포넌트 생성/삭제 UI를 두지 않고 월드 편집을 에이전트가 맡으므로, 현재 `entity.spawn`/`entity.patch`만 있는 명령 세트를 `entity.destroy`, `component.add`, `component.remove`, `prefab.spawn`까지 확장하고 MCP 도구로 1:1 노출합니다. 또한 `render.capture`에 카메라 위치·방향(또는 카메라 엔티티 UUID) 지정을 추가해, 에이전트가 배치 → 지정 시점 캡처로 결과 확인 → 수정 루프를 스스로 닫을 수 있게 합니다. 모든 명령은 기존 변경 RPC와 같은 선검증 + 트랜잭션 규약을 따릅니다.
     - **부모 삭제 시 자식 처리**: 지금 `World::DestroyEntity`는 자식(`TransformComponent::ParentUuid`로 이 엔티티를 가리키는 엔티티)에 전파되지 않아 자식이 고아로 남아 마지막 위치에 멈춥니다. `entity.destroy`는 하위 트리 전체를 함께 삭제하고, 응답에 삭제된 엔티티 UUID 목록을 돌려줍니다(Bevy `ChildOf`/`Children` despawn 전파와 같은 규칙).
     - **컴포넌트 교체 시 반영 규칙**: `component.add`·`entity.patch`가 이미 있는 컴포넌트를 바꾸면 지금은 값만 대입되고(`ComponentPool::EmplaceOrReplace`, 훅 없음) 서브시스템이 다시 만들지 않습니다. 서브시스템마다 컴포넌트 값으로 외부 상태(GPU 리소스, 애니메이션 캐시 등)를 만드는 곳이 교체를 감지하는지 점검해 목록으로 정리하고, 감지하지 못하는 곳은 교체 시 외부 상태를 다시 만들도록 합니다. 물리는 이미 셰이프·설정 해시 비교로 바디를 다시 만들므로 같은 방식을 기준으로 삼습니다.
-  - [x] **AI 직접 플레이 경로 (`plana::agent`, `plana::gameplay`, `plana::platform`, M8 전에 선행 완료)**: 에이전트가 MCP로 "보고 → 입력 → 진행"을 반복하며 게임을 직접 플레이하고, M10 미니게임·적 AI를 스스로 플레이테스트할 수 있게 합니다.
+  - [x] **AI 직접 플레이 경로 (`plana::agent`, `plana::gameplay`, `plana::platform`, M8 전에 선행 완료)**: 에이전트가 MCP로 "보고 → 입력 → 진행"을 반복하며 게임을 직접 플레이하고, Stage 2 미니 게임과 M10 적 AI를 스스로 플레이테스트할 수 있게 합니다.
     - **게임 규칙 상태 보기**: `IGameModule::Inspect()`가 컴포넌트만으로는 알 수 없는 게임 상태(운전 중인지, 점수, 미션 단계 등)를 JSON으로 돌려주고, `subsystem.inspect`의 `game` 대상과 `Runtime::Inspect()["game_module"]["state"]`로 노출합니다(`vehicle_sandbox`가 먼저 구현: 플레이어 상태·차량 속도/운전자·넘어진 보행자 수).
     - **액션 이름 입력**: `sim.step`의 `inputs[]`에 `actions: ["jump"]`, `axes: {"throttle": 1.0}`를 받아 입력 바인딩으로 바꿔 넣습니다. 현재 컨텍스트 → `Default` → 나머지 컨텍스트 순으로 찾으므로, 차에 타기 전에 미리 넣은 `throttle`도 `Vehicle` 컨텍스트 바인딩으로 들어갑니다. 결과의 `resolved_inputs`에 이름별로 쓰인 컨텍스트를 돌려주고, 없는 이름은 쓸 수 있는 이름 목록과 함께 프레임 진행 전에 오류로 거부합니다.
     - **진행 + 관찰 한 번에**: `sim.step`에 `observe: {entities, subsystems, game, input, capture}`를 주면 진행 직후 상태(엔티티별 상세, 서브시스템, 게임 상태, 마지막 해석 입력, 선택적 캡처)를 같은 응답으로 돌려줍니다. `observe` 형식 오류는 진행 전에 거부하고, 진행 뒤 개별 항목 실패(없는 엔티티 등)는 항목별 `error`로 돌려줍니다.
@@ -298,7 +298,7 @@ flowchart TB
 
 - **핵심 산출물**
   - **`plana::gameplay` 확장 (`IGameModule` 경계는 선제 도입 완료)**: 장르 중립적 이벤트 버스 및 월드 스냅샷 보존 고속 재시작(Fast Restart)
-    - **게임 상태 내보내기/복원 훅**: `IGameModule::SaveState()` / `LoadState()` JSON 훅(타이틀 상태 + 현재 씬 ID)과 VFS 쓰기 마운트 기반 세이브 슬롯 경로 규약을 도입하고, Fast Restart와 Stage 2 타이틀 세이브/로드가 동일 훅을 공유(물리·애니메이션 등 런타임 상태 직렬화와 델타 저장·스키마 버전 관리는 M15 범용화로 유지)
+    - **게임 상태 내보내기/복원 훅**: `IGameModule::SaveState()` / `LoadState()` JSON 훅(타이틀 상태 + 현재 씬 ID)과 VFS 쓰기 마운트 기반 세이브 슬롯 경로 규약을 도입하고, Fast Restart와 Stage 2 타이틀 세이브/로드가 동일 훅을 공유(세이브 파일에 물리·애니메이션 등 런타임 상태까지 담는 직렬화와 델타 저장·스키마 버전 관리는 M15 범용화로 유지하며, 아래 메모리 내 틱 스냅샷과는 별개)
   - **틱 스냅샷 & 리와인드 (`plana::runtime`, `plana::world`, `plana::physics`, `plana::devtools`, `plana::agent`)**: 시뮬레이션을 과거 틱으로 되돌리고 거기서 이어 플레이하는 메모리 내 스냅샷 기능. Fast Restart는 "씬 시작 시점 스냅샷 복원"의 특수한 경우로 이 위에 구현하고, M16 클라이언트 예측 보정도 같은 기능을 재사용합니다. 디버깅·제작 도구로 만들며, 게임 플레이 기능으로서의 되감기는 각 타이틀이 이 위에 얹습니다.
     - **스냅샷 내용**: 모든 컴포넌트 풀(런타임 전용 컴포넌트 포함, 바이너리), World 리소스·엔티티 할당기·UUID 카운터·틱 번호, Jolt `PhysicsSystem::SaveState()` 상태(접촉 캐시·슬립·속도). 서브시스템 캐시(렌더 TAA 히스토리, Jolt 바디 핸들 매핑 등)는 저장하지 않고 복원 후 다시 만듭니다(AGENTS.md 규칙 9). 되감는 구간에서 엔티티가 생기거나 사라졌으면 물리 바디를 월드 기준으로 다시 만든 뒤 Jolt 상태를 복원합니다.
     - **키프레임 + 재시뮬레이션**: 일정 틱(기본 30틱)마다 키프레임 스냅샷을 링 버퍼(시간·메모리 예산 `Tuning`)에 쌓고 매 틱 `InputFrame`을 기록합니다. 틱 t로 이동은 t 이전 가장 가까운 키프레임 복원 + 기록된 입력으로 재시뮬레이션이며, "한 프레임 뒤로"는 t−1로의 이동입니다. 재시뮬레이션 중에는 `GameStepInfo`의 재시뮬레이션 플래그로 효과음·디버그 드로우·로그 같은 부수 출력을 막고, 음악은 M8 오디오 클럭 탐색으로 맞춥니다.
@@ -403,7 +403,7 @@ flowchart TB
 - **핵심 산출물**
   - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자/동행 NPC 군중(Crowd, M5 모듈형 파츠·스키닝 LOD 및 M6 서브컬처 셰이딩 연동) 시뮬레이션
   - **날씨 & 물리 연동 VFX/파티클·데칼 (`plana::render`)**: 비·눈·꽃잎 등 환경/이펙트 GPU/CPU 파티클, `SurfaceType` 연동 타이어 스키드마크·발자국·충돌 데칼 파이프라인
-  - `plana::gameplay` 고도화(M10 `IGameModule` 기반 위에 선언적 JSON 이벤트/트리거 `Hot Reload` 및 델타 상태 세이브/로드·스키마 버전 관리 확장 — Stage 2 세이브 요구사항 반영) 및 검증용 도시 슬라이스(`games/mini_city`) 조립 + AI 에이전트 자동 플레이테스트 워크플로(M9 AI 직접 플레이 경로 위에 시나리오·리포트 자동화)
+  - `plana::gameplay` 고도화(M10 `SaveState`/`LoadState` 훅 위에 선언적 JSON 이벤트/트리거 `Hot Reload` 및 델타 상태 세이브/로드·스키마 버전 관리 확장 — Stage 2 세이브 요구사항 반영) 및 검증용 도시 슬라이스(`games/mini_city`) 조립 + AI 에이전트 자동 플레이테스트 워크플로(M9 AI 직접 플레이 경로 위에 시나리오·리포트 자동화)
   - 자동화 장시간 부하 테스트(Soak Test), 크래시 직전 `InputFrame` 시퀀스 자동 리플레이 덤프 및 16.6ms(60 FPS) 프레임 예산 대시보드
 - **완료 조건 (Exit Criteria)**
   - 보행자 군중·교통·차량 주행·주/야간 다중 광원·날씨 VFX·공간 음향·런타임 UI가 통합된 오픈월드 도시 구역에서 60 FPS 유지
