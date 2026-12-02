@@ -194,8 +194,8 @@ AuthOutcome CheckAuthRequest(std::string_view Payload, std::string_view Expected
         return AuthOutcome::Rejected;
     }
     const nlohmann::json Id = Request.contains("id") ? Request["id"] : nlohmann::json(nullptr);
-    const bool IsAuthCall =
-        Request.contains("method") && Request["method"].is_string() && Request["method"] == AgentAuthMethod;
+    const bool IsAuthCall = Request.contains("method") && Request["method"].is_string() &&
+        Request["method"].get_ref<const std::string&>() == AgentAuthMethod;
     if (!IsAuthCall) {
         OutResponse = MakeAuthErrorResponse(Id, "authentication required: send agent.auth with the token first");
         return AuthOutcome::Rejected;
