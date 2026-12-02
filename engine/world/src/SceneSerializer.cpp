@@ -368,7 +368,7 @@ bool SceneSerializer::HotReloadFromJson(
 
         // Remove serialized components that were deleted from this entity's JSON definition.
         for (const core::TypeDescriptor* Desc : Registered) {
-            if (Desc->Name == "Name") {
+            if (Desc->Name == "Name" || Desc->RuntimeOnly) {
                 continue;
             }
             if (!Comps->contains(Desc->Name)) {

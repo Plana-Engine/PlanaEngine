@@ -435,7 +435,8 @@ nlohmann::json World::SerializeEntity(EntityId Entity, core::FieldFlags Required
     nlohmann::json ComponentsObj = nlohmann::json::object();
     const auto SortedDescriptors = GetRegisteredComponents();
     for (const core::TypeDescriptor* Desc : SortedDescriptors) {
-        if (Desc->Name == "Name") {
+        if (Desc->Name == "Name" ||
+            (Desc->RuntimeOnly && core::HasFieldFlag(RequiredFlag, core::FieldFlags::Serializable))) {
             continue;
         }
         const IComponentPool* Pool = FindPoolByName(Desc->Name);

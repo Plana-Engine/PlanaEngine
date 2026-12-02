@@ -137,7 +137,8 @@ struct SolverHarness {
     std::vector<core::Mat4> RestModel;
     std::vector<core::Mat4> Model;
     std::vector<core::Mat4> Skin;
-    anim::SpringBoneRuntimeState State;
+    anim::SpringBoneRig Rig;
+    anim::SpringBoneSimState State;
     anim::SpringBoneTuningParams Tuning = MakeCalmTuning();
     anim::SpringBoneStepInput Input;
 
@@ -148,7 +149,8 @@ struct SolverHarness {
             LocalPoses[Idx].Rotation = Skeleton.Joints[Idx].BindRotation;
             LocalPoses[Idx].Scale = Skeleton.Joints[Idx].BindScale;
         }
-        anim::BuildSpringBoneRig(Skeleton, Desc, 512u, State);
+        anim::BuildSpringBoneRig(Skeleton, Desc, 512u, Rig);
+        anim::PrepareSpringBoneSimulation(Rig, State);
         Input.DeltaSeconds = 1.0f / 60.0f;
         Input.TickSeconds = 1.0f / 60.0f;
     }
@@ -170,7 +172,7 @@ struct SolverHarness {
     void Tick() {
         EvaluateRestPose();
         Input.SimTimeSeconds += static_cast<f64>(Input.DeltaSeconds);
-        anim::StepSpringBones(Skeleton, Tuning, Input, LocalPoses, Model, Skin, State);
+        anim::StepSpringBones(Skeleton, Tuning, Input, LocalPoses, Model, Skin, Rig, State);
     }
 
     [[nodiscard]] core::Vec3 JointPos(usize Idx) const {
@@ -533,7 +535,7 @@ TEST_CASE(
     CHECK(AnyColliderGroupReferenced);
 
     // Every cooked joint is simulated (virtual tails) and the non-spring avatar stays empty.
-    anim::SpringBoneRuntimeState Rig;
+    anim::SpringBoneRig Rig;
     anim::BuildSpringBoneRig(*Skeleton, Set, 4096u, Rig);
     CHECK(Rig.SimJoints.size() == Set.TotalJointCount());
     CHECK(Rig.ChainCount == Set.Springs.size());
@@ -541,7 +543,7 @@ TEST_CASE(
     CHECK(Rig.Nodes.size() >= Rig.SimJoints.size());
 
     // The per-entity joint budget truncates deterministically.
-    anim::SpringBoneRuntimeState Budgeted;
+    anim::SpringBoneRig Budgeted;
     anim::BuildSpringBoneRig(*Skeleton, Set, 5u, Budgeted);
     CHECK(Budgeted.SimJoints.size() == 5u);
 
@@ -561,10 +563,10 @@ TEST_CASE("M6 SpringBone solver preserves bone lengths and converges to rest", "
     Desc.Springs.push_back(MakeRibbonSpring(1.0f, 0.0f, 0.4f, 0.0f));
     SolverHarness Harness(Desc);
 
-    REQUIRE(Harness.State.RigBuilt);
-    CHECK(Harness.State.ChainCount == 2u);
-    CHECK(Harness.State.SimJoints.size() == 5u);  // HairA..C + RibA..B (last joints are tails only)
-    CHECK(Harness.State.Nodes.size() == 7u);
+    REQUIRE(Harness.Rig.RigBuilt);
+    CHECK(Harness.Rig.ChainCount == 2u);
+    CHECK(Harness.Rig.SimJoints.size() == 5u);  // HairA..C + RibA..B (last joints are tails only)
+    CHECK(Harness.Rig.Nodes.size() == 7u);
 
     // No external force, no motion: the solver leaves the animated pose alone.
     for (int Tick = 0; Tick < 10; ++Tick) {
@@ -715,7 +717,7 @@ TEST_CASE("M6 SpringBone tails never end inside sphere or capsule colliders", "[
         Harness.Tuning.Wind.Direction = core::Vec3{0.0f, 0.0f, 1.0f};
         Harness.Tuning.Wind.Strength = 0.15f;
         Harness.Tuning.Wind.GustAmplitude = 0.3f;
-        CHECK(Harness.State.Colliders.size() == 1u);
+        CHECK(Harness.Rig.Colliders.size() == 1u);
 
         OutMinClearance = 1.0e9f;
         for (int Tick = 0; Tick < 420; ++Tick) {
