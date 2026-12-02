@@ -148,88 +148,58 @@ const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
-    static const core::TypeDescriptor Desc = core::TypeBuilder<EnvironmentComponent>(
-                                                 "Environment",
-                                                 "Split-Sum IBL sky environment and Cascaded Shadow Map settings"
-    )
-                                                 .Field(
-                                                     "sky_zenith_color",
-                                                     "SkyZenithColor",
-                                                     &EnvironmentComponent::SkyZenithColor,
-                                                     core::FieldFlags::Default,
-                                                     "Linear HDR sky zenith color [r, g, b]"
-                                                 )
-                                                 .Field(
-                                                     "sky_horizon_color",
-                                                     "SkyHorizonColor",
-                                                     &EnvironmentComponent::SkyHorizonColor,
-                                                     core::FieldFlags::Default,
-                                                     "Linear HDR sky horizon color [r, g, b]"
-                                                 )
-                                                 .Field(
-                                                     "ground_color",
-                                                     "GroundColor",
-                                                     &EnvironmentComponent::GroundColor,
-                                                     core::FieldFlags::Default,
-                                                     "Lower hemisphere bounce albedo [r, g, b]"
-                                                 )
-                                                 .Field(
-                                                     "ibl_intensity",
-                                                     "IblIntensity",
-                                                     &EnvironmentComponent::IblIntensity,
-                                                     core::FieldFlags::Default,
-                                                     "Split-Sum IBL ambient lighting multiplier"
-                                                 )
-                                                 .Field(
-                                                     "shadow_max_distance",
-                                                     "ShadowMaxDistance",
-                                                     &EnvironmentComponent::ShadowMaxDistance,
-                                                     core::FieldFlags::Default,
-                                                     "Maximum view distance covered by CSM cascades in meters"
-                                                 )
-                                                 .Field(
-                                                     "shadow_normal_bias",
-                                                     "ShadowNormalBias",
-                                                     &EnvironmentComponent::ShadowNormalBias,
-                                                     core::FieldFlags::Default,
-                                                     "World-space surface normal shadow bias in meters"
-                                                 )
-                                                 .Field(
-                                                     "shadow_cascade_count",
-                                                     "ShadowCascadeCount",
-                                                     &EnvironmentComponent::ShadowCascadeCount,
-                                                     core::FieldFlags::Default,
-                                                     "Active CSM cascade count (1..4)"
-                                                 )
-                                                 .Field(
-                                                     "shadow_map_resolution",
-                                                     "ShadowMapResolution",
-                                                     &EnvironmentComponent::ShadowMapResolution,
-                                                     core::FieldFlags::Default,
-                                                     "Per-cascade shadow map resolution in pixels"
-                                                 )
-                                                 .Field(
-                                                     "toon_profile",
-                                                     "ToonProfile",
-                                                     &EnvironmentComponent::ToonProfile,
-                                                     core::FieldFlags::Default | core::FieldFlags::LiveTunable,
-                                                     "Character Toon look profile name ('toon' tuning domain)"
-                                                 )
-                                                 .Field(
-                                                     "post_process_profile",
-                                                     "PostProcessProfile",
-                                                     &EnvironmentComponent::PostProcessProfile,
-                                                     core::FieldFlags::Default | core::FieldFlags::LiveTunable,
-                                                     "Post-processing look profile name ('postprocess' tuning domain)"
-                                                 )
-                                                 .Field(
-                                                     "fog_profile",
-                                                     "FogProfile",
-                                                     &EnvironmentComponent::FogProfile,
-                                                     core::FieldFlags::Default | core::FieldFlags::LiveTunable,
-                                                     "Volumetric fog profile name ('environment' tuning domain)"
-                                                 )
-                                                 .Build();
+    static const core::TypeDescriptor Desc =
+        core::TypeBuilder<EnvironmentComponent>("Environment", "Split-Sum IBL sky environment and look profiles")
+            .Field(
+                "sky_zenith_color",
+                "SkyZenithColor",
+                &EnvironmentComponent::SkyZenithColor,
+                core::FieldFlags::Default,
+                "Linear HDR sky zenith color [r, g, b]"
+            )
+            .Field(
+                "sky_horizon_color",
+                "SkyHorizonColor",
+                &EnvironmentComponent::SkyHorizonColor,
+                core::FieldFlags::Default,
+                "Linear HDR sky horizon color [r, g, b]"
+            )
+            .Field(
+                "ground_color",
+                "GroundColor",
+                &EnvironmentComponent::GroundColor,
+                core::FieldFlags::Default,
+                "Lower hemisphere bounce albedo [r, g, b]"
+            )
+            .Field(
+                "ibl_intensity",
+                "IblIntensity",
+                &EnvironmentComponent::IblIntensity,
+                core::FieldFlags::Default,
+                "Split-Sum IBL ambient lighting multiplier"
+            )
+            .Field(
+                "toon_profile",
+                "ToonProfile",
+                &EnvironmentComponent::ToonProfile,
+                core::FieldFlags::Default | core::FieldFlags::LiveTunable,
+                "Character Toon look profile name ('toon' tuning domain)"
+            )
+            .Field(
+                "post_process_profile",
+                "PostProcessProfile",
+                &EnvironmentComponent::PostProcessProfile,
+                core::FieldFlags::Default | core::FieldFlags::LiveTunable,
+                "Post-processing look profile name ('postprocess' tuning domain)"
+            )
+            .Field(
+                "fog_profile",
+                "FogProfile",
+                &EnvironmentComponent::FogProfile,
+                core::FieldFlags::Default | core::FieldFlags::LiveTunable,
+                "Volumetric fog profile name ('environment' tuning domain)"
+            )
+            .Build();
     return Desc;
 }
 
@@ -341,6 +311,34 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
                 &DirectionalLightComponent::Intensity,
                 core::FieldFlags::Default,
                 "Light intensity multiplier"
+            )
+            .Field(
+                "shadow_max_distance",
+                "ShadowMaxDistance",
+                &DirectionalLightComponent::ShadowMaxDistance,
+                core::FieldFlags::Default,
+                "Maximum view distance covered by CSM cascades in meters"
+            )
+            .Field(
+                "shadow_normal_bias",
+                "ShadowNormalBias",
+                &DirectionalLightComponent::ShadowNormalBias,
+                core::FieldFlags::Default,
+                "World-space surface normal shadow bias in meters"
+            )
+            .Field(
+                "shadow_cascade_count",
+                "ShadowCascadeCount",
+                &DirectionalLightComponent::ShadowCascadeCount,
+                core::FieldFlags::Default,
+                "Active CSM cascade count (1..4)"
+            )
+            .Field(
+                "shadow_map_resolution",
+                "ShadowMapResolution",
+                &DirectionalLightComponent::ShadowMapResolution,
+                core::FieldFlags::Default,
+                "Per-cascade shadow map resolution in pixels"
             )
             .Build();
     return Desc;

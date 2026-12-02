@@ -139,6 +139,10 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                 Scene.SunDirection = glm::normalize(Light.SunDirection);
                 Scene.Environment.SunColor = Light.Color;
                 Scene.Environment.SunIntensity = Light.Intensity;
+                Scene.Environment.ShadowMaxDistance = Light.ShadowMaxDistance;
+                Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
+                Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
+                Scene.Environment.ShadowMapResolution = Light.ShadowMapResolution;
                 FoundSun = true;
             }
         }
@@ -211,10 +215,6 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
             Scene.Environment.SkyHorizonColor = Env.SkyHorizonColor;
             Scene.Environment.GroundColor = Env.GroundColor;
             Scene.Environment.IblIntensity = Env.IblIntensity * EngineParams.AmbientIntensity;
-            Scene.Environment.ShadowMaxDistance = Env.ShadowMaxDistance;
-            Scene.Environment.ShadowNormalBias = Env.ShadowNormalBias;
-            Scene.Environment.ShadowCascadeCount = Env.ShadowCascadeCount;
-            Scene.Environment.ShadowMapResolution = Env.ShadowMapResolution;
             Scene.UsePbrPipeline = true;
             FoundEnvironment = true;
         }
