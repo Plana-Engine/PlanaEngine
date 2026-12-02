@@ -358,6 +358,10 @@ struct RenderVolumetricSettings {
     u32 BeamMaxLights = 16;
     u32 BeamSteps = 24;
     SpotBeamMethod BeamMethod = SpotBeamMethod::Raymarch;
+    // M8 R2: per-frame XY sub-tile jitter of the froxel samples, reprojected history clamped to the current
+    // neighborhood (fast response to light changes), and a 4-tap blur when the volume is applied (no tile grid).
+    // false = the M7 path (centered XY, unclamped history, single tap), kept for comparisons.
+    bool StableFroxels = true;
 };
 
 // Immutable per-frame snapshot extracted during FrameStage::RenderSync.

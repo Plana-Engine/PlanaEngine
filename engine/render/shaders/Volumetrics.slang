@@ -1,8 +1,11 @@
 // M7 volumetric fog and light scattering.
 //
 // 1. InjectFroxels (compute): per froxel (screen tile x exponential view-depth slice) density from uniform + height
-//    fog, in-scatter from the sun (cascade shadow), clustered local lights (spot atlas shadow) and an ambient term,
-//    blended with the reprojected previous frame.
+//    fog, in-scatter from the sun (cascade shadow), clustered local lights (spot atlas shadow) and an ambient term.
+//    StableFroxels (M8 R2, Flags bit 2): samples at a per-frame sub-tile XY + slice jitter and writes the raw value;
+//    TemporalFroxels (compute) then blends in the reprojected history clamped to the raw neighborhood's
+//    mean +/- sigma box (and its min / max), so a light change shows within a frame or two while the jitter still
+//    accumulates. Without it (M7 path) the injection blends the unclamped history itself.
 // 2. IntegrateFroxels (compute): front-to-back accumulation per froxel column -> (in-scatter, transmittance).
 // 3. ApplyFragment: samples the integrated volume at the pixel's depth and adds the spot lights picked as beams,
 //    by the beam method in GpuFogParams.Flags (M8 R1 compares them):
@@ -12,7 +15,8 @@
 //    - Analytic: closed-form in-scatter along the pixel's chord through each cone, without shadows.
 //    - Mesh: nothing here; BeamMeshVertex / BeamMeshFragment draw a cone per beam afterwards and add the chord's
 //      closed-form in-scatter with a few shadow taps, only where the cone covers the screen.
-//    Output (scatter, transmittance) is blended as dst * a + src.
+//    Output (scatter, transmittance) is blended as dst * a + src. StableFroxels reads the integrated volume with
+//    4 taps around the pixel at the pixel's own depth slice (blurs the tile grid, never mixes depths).
 
 import PbrCommon;
 
@@ -24,7 +28,7 @@ struct VolumetricPushConstants {
     uint IntegratedBindless;
     uint DepthTextureBindless;
     uint BeamHalfBindless;
-    uint Reserved1;
+    uint RawBindless;
 };
 
 // Matches GpuFogParams in RendererGpuTypes.h.
@@ -43,7 +47,7 @@ struct GpuFogParams {
     uint BeamCount;
     uint BeamSteps;
     uint FrameIndex;
-    uint Flags; // bits 0..1: beam method
+    uint Flags; // bits 0..1: beam method, bit 2: StableFroxels, bit 3: XY jitter
     uint4 BeamLightIndices[16];
 };
 
@@ -52,6 +56,10 @@ static const uint BeamMethodRaymarch = 0u;
 static const uint BeamMethodRaymarchHalf = 1u;
 static const uint BeamMethodMesh = 2u;
 static const uint BeamMethodAnalytic = 3u;
+static const uint FogFlagStableFroxels = 1u << 2u;
+static const uint FogFlagXyJitter = 1u << 3u;
+// History clamp box: raw neighborhood mean +/- HistoryClampSigma standard deviations (within its min / max).
+static const float HistoryClampSigma = 1.25;
 // Keep in sync with BeamMeshSegments in Renderer.cpp (vertex count = segments * 6).
 static const uint BeamMeshSegments = 24u;
 
@@ -184,6 +192,44 @@ float4 SampleFroxels(GpuFogParams Fog, uint BufferBindless, float3 Coord) {
     return R;
 }
 
+float HaltonValue(uint Index, uint Base) {
+    float Fraction = 1.0;
+    float Result = 0.0;
+    while (Index > 0u) {
+        Fraction /= float(Base);
+        Result += Fraction * float(Index % Base);
+        Index /= Base;
+    }
+    return Result;
+}
+
+// Sub-tile XY sample position in [0, 1)^2: Halton (3, 5) over the same 16-frame cycle as the slice jitter (base 2,
+// host side), so the three axes stay stratified together.
+float2 FroxelJitterXy(GpuFogParams Fog) {
+    if ((Fog.Flags & FogFlagXyJitter) == 0u) {
+        return float2(0.5, 0.5);
+    }
+    uint Index = Fog.FrameIndex % 16u + 1u;
+    return float2(HaltonValue(Index, 3u), HaltonValue(Index, 5u));
+}
+
+// Previous frame's froxel coordinate of a camera-relative position; false when it was off screen or beyond the grid.
+bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out float3 PrevCoord) {
+    PrevCoord = float3(0.0, 0.0, 0.0);
+    float4 PrevClip = mul(Fog.PrevViewProjFromCurrent, float4(P, 1.0));
+    if (PrevClip.w <= 1e-4) {
+        return false;
+    }
+    float2 PrevNdc = PrevClip.xy / PrevClip.w;
+    float2 PrevUv = float2(PrevNdc.x * 0.5 + 0.5, 0.5 - PrevNdc.y * 0.5);
+    if (any(PrevUv < 0.0) || any(PrevUv > 1.0)) {
+        return false;
+    }
+    float2 PrevPixel = PrevUv * Globals.ViewportSizeAndInv.xy;
+    PrevCoord = float3(PrevPixel / float(Fog.TilePixels), DepthToSlice(Fog, PrevClip.w));
+    return PrevCoord.z <= float(Fog.GridZ);
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
@@ -193,7 +239,8 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     }
     GpuSceneGlobals Globals = LoadGlobals();
 
-    float2 PixelPos = min((float2(Id.xy) + 0.5) * float(Fog.TilePixels), Globals.ViewportSizeAndInv.xy - 0.5);
+    float2 PixelPos =
+        min((float2(Id.xy) + FroxelJitterXy(Fog)) * float(Fog.TilePixels), Globals.ViewportSizeAndInv.xy - 0.5);
     float Depth = SliceToDepth(Fog, float(Id.z) + Fog.AmbientAndJitter.w);
     float3 ViewPos = PixelViewDirection(Globals, PixelPos) * Depth;
     float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPos, 1.0)).xyz;
@@ -233,29 +280,80 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     }
 
     float4 Current = float4(Lighting * Fog.AlbedoAndDensity.rgb * Density, Density);
+    if (!all(isfinite(Current))) {
+        Current = float4(0.0, 0.0, 0.0, 0.0);
+    }
 
-    // Temporal reuse: previous frame's value at the same world position.
+    if ((Fog.Flags & FogFlagStableFroxels) != 0u) {
+        // TemporalFroxels blends the history once every raw neighbor exists.
+        FroxelWriteBuffers[NonUniformResourceIndex(Push.RawBindless)][FroxelIndex(Fog, Id.x, Id.y, Id.z)] = Current;
+        return;
+    }
+
+    // M7 path: unclamped reuse of the previous frame's value at the same world position.
     float Blend = Fog.LightScales.z;
-    if (Fog.LightScales.w > 0.5 && Blend > 0.0) {
-        float4 PrevClip = mul(Fog.PrevViewProjFromCurrent, float4(P, 1.0));
-        if (PrevClip.w > 1e-4) {
-            float2 PrevNdc = PrevClip.xy / PrevClip.w;
-            float2 PrevUv = float2(PrevNdc.x * 0.5 + 0.5, 0.5 - PrevNdc.y * 0.5);
-            if (all(PrevUv >= 0.0) && all(PrevUv <= 1.0)) {
-                float2 PrevPixel = PrevUv * Globals.ViewportSizeAndInv.xy;
-                float3 PrevCoord = float3(PrevPixel / float(Fog.TilePixels), DepthToSlice(Fog, PrevClip.w));
-                if (PrevCoord.z <= float(Fog.GridZ)) {
-                    float4 History = SampleFroxels(Fog, Push.ScatterPrevBindless, PrevCoord);
-                    if (all(isfinite(History))) {
-                        Current = lerp(Current, History, Blend);
-                    }
-                }
-            }
+    float3 PrevCoord;
+    if (Fog.LightScales.w > 0.5 && Blend > 0.0 && ReprojectFroxel(Globals, Fog, P, PrevCoord)) {
+        float4 History = SampleFroxels(Fog, Push.ScatterPrevBindless, PrevCoord);
+        if (all(isfinite(History))) {
+            Current = lerp(Current, History, Blend);
         }
     }
 
     FroxelWriteBuffers[NonUniformResourceIndex(Push.ScatterCurrBindless)][FroxelIndex(Fog, Id.x, Id.y, Id.z)] =
         Current;
+}
+
+// StableFroxels temporal pass: raw froxel + reprojected history clamped to the raw neighborhood (the cell and its
+// six face neighbors), so history that no longer matches the lighting is pulled to it at once.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
+    GpuFogParams Fog = LoadFogParams();
+    if (Id.x >= Fog.GridX || Id.y >= Fog.GridY || Id.z >= Fog.GridZ) {
+        return;
+    }
+    uint Index = FroxelIndex(Fog, Id.x, Id.y, Id.z);
+    float4 Current = FroxelReadBuffers[NonUniformResourceIndex(Push.RawBindless)][Index];
+
+    float Blend = Fog.LightScales.z;
+    if (Fog.LightScales.w > 0.5 && Blend > 0.0) {
+        GpuSceneGlobals Globals = LoadGlobals();
+        // History lives at cell centers (the jitter averages out over the cycle).
+        float2 PixelPos = min((float2(Id.xy) + 0.5) * float(Fog.TilePixels), Globals.ViewportSizeAndInv.xy - 0.5);
+        float Depth = SliceToDepth(Fog, float(Id.z) + 0.5);
+        float3 ViewPos = PixelViewDirection(Globals, PixelPos) * Depth;
+        float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPos, 1.0)).xyz;
+        float3 PrevCoord;
+        if (ReprojectFroxel(Globals, Fog, P, PrevCoord)) {
+            float4 History = SampleFroxels(Fog, Push.ScatterPrevBindless, PrevCoord);
+            if (all(isfinite(History))) {
+                int3 Max = int3(int(Fog.GridX) - 1, int(Fog.GridY) - 1, int(Fog.GridZ) - 1);
+                float4 Sum = Current;
+                float4 SumSq = Current * Current;
+                float4 Lo = Current;
+                float4 Hi = Current;
+                [unroll]
+                for (uint Tap = 0u; Tap < 6u; ++Tap) {
+                    int3 Offset = int3(0, 0, 0);
+                    Offset[Tap >> 1u] = ((Tap & 1u) != 0u) ? 1 : -1;
+                    int3 C = clamp(int3(Id) + Offset, int3(0, 0, 0), Max);
+                    float4 V = FroxelReadBuffers[NonUniformResourceIndex(Push.RawBindless)]
+                                                [FroxelIndex(Fog, uint(C.x), uint(C.y), uint(C.z))];
+                    Sum += V;
+                    SumSq += V * V;
+                    Lo = min(Lo, V);
+                    Hi = max(Hi, V);
+                }
+                float4 Mean = Sum / 7.0;
+                float4 Sigma = sqrt(max(SumSq / 7.0 - Mean * Mean, float4(0.0, 0.0, 0.0, 0.0)));
+                float4 BoxLo = max(Lo, Mean - Sigma * HistoryClampSigma);
+                float4 BoxHi = min(Hi, Mean + Sigma * HistoryClampSigma);
+                Current = lerp(Current, clamp(History, BoxLo, BoxHi), Blend);
+            }
+        }
+    }
+    FroxelWriteBuffers[NonUniformResourceIndex(Push.ScatterCurrBindless)][Index] = Current;
 }
 
 [shader("compute")]
@@ -636,6 +734,16 @@ float4 BeamMeshFragment(BeamMeshOutput Input) : SV_Target0 {
     return float4(Scatter, 1.0);
 }
 
+// Integrated (in-scatter, transmittance) in front of a continuous slice coordinate; Xy in froxel units.
+float4 SampleIntegratedVolume(GpuFogParams Fog, float2 Xy, float Slice) {
+    // Integrated value z holds the column up to slice boundary z + 1.
+    if (Slice < 1.0) {
+        float4 First = SampleFroxels(Fog, Push.IntegratedBindless, float3(Xy, 0.5));
+        return lerp(float4(0.0, 0.0, 0.0, 1.0), First, Slice);
+    }
+    return SampleFroxels(Fog, Push.IntegratedBindless, float3(Xy, Slice - 0.5));
+}
+
 [shader("fragment")]
 float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
     GpuSceneGlobals Globals = LoadGlobals();
@@ -645,14 +753,16 @@ float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
 
     float2 PixelPos = Input.Position.xy;
     float Slice = clamp(DepthToSlice(Fog, ViewDepth), 0.0, float(Fog.GridZ));
-    // Integrated value z holds the column up to slice boundary z + 1.
     float2 Xy = PixelPos / float(Fog.TilePixels);
     float4 Volume;
-    if (Slice < 1.0) {
-        float4 First = SampleFroxels(Fog, Push.IntegratedBindless, float3(Xy, 0.5));
-        Volume = lerp(float4(0.0, 0.0, 0.0, 1.0), First, Slice);
+    if ((Fog.Flags & FogFlagStableFroxels) != 0u) {
+        // Rotated 4-tap box about half a tile wide, all at this pixel's slice: hides the trilinear tile grid.
+        Volume = 0.25 * (SampleIntegratedVolume(Fog, Xy + float2(0.375, 0.125), Slice) +
+                         SampleIntegratedVolume(Fog, Xy + float2(-0.125, 0.375), Slice) +
+                         SampleIntegratedVolume(Fog, Xy + float2(-0.375, -0.125), Slice) +
+                         SampleIntegratedVolume(Fog, Xy + float2(0.125, -0.375), Slice));
     } else {
-        Volume = SampleFroxels(Fog, Push.IntegratedBindless, float3(Xy, Slice - 0.5));
+        Volume = SampleIntegratedVolume(Fog, Xy, Slice);
     }
     float3 Scatter = max(Volume.rgb, float3(0.0, 0.0, 0.0));
     float Transmittance = saturate(Volume.a);

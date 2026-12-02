@@ -94,6 +94,23 @@
       "SunScatterScale": 1.0,
       "TemporalBlend": 0.85
     },
+    "stage_haze_m7": {
+      "AmbientRadiance": [0.01, 0.012, 0.018],
+      "Anisotropy": 0.35,
+      "FogDensity": 0.05,
+      "FogEnabled": true,
+      "FroxelSlices": 96,
+      "FroxelTileSizePixels": 8,
+      "HeightFogBaseY": 0.0,
+      "HeightFogDensity": 0.05,
+      "HeightFogFalloff": 0.4,
+      "LocalLightScatterScale": 3.0,
+      "MaxDistanceM": 40.0,
+      "SpotBeamRaymarch": false,
+      "StableFroxels": false,
+      "SunScatterScale": 1.0,
+      "TemporalBlend": 0.85
+    },
     "stage_show": {
       "AmbientRadiance": [0.008, 0.01, 0.016],
       "Anisotropy": 0.4,
