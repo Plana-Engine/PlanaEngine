@@ -72,6 +72,12 @@ public:
 
     [[nodiscard]] virtual std::string_view GetName() const noexcept = 0;
 
+    // The games/<name>/ project folder this module belongs to (plana_project.json "name"); its content/
+    // folder is mounted as 'game://'. Empty: the module has no content of its own.
+    [[nodiscard]] virtual std::string_view GetProjectName() const noexcept {
+        return {};
+    }
+
     // When true, Runtime skips its built-in PlayerControlled CharacterController input bridge so
     // the game module owns 100% of character input routing in its Input-stage systems.
     [[nodiscard]] virtual bool HandlesCharacterInput() const noexcept {

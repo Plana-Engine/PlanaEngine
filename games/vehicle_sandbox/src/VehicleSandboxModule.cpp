@@ -167,14 +167,14 @@ bool VehicleSandboxModule::OnInitialize(gameplay::GameModuleContext& Context) {
             *Context.TuningRegistry,
             "vehicle_gameplay",
             "Vehicle Gameplay Tuning",
-            "engine://config/vehicle_gameplay_tuning.json",
+            "game://config/vehicle_gameplay_tuning.json",
             GameplayTuning
         );
         world::RegisterProfiledTuningDomain<PedestrianImpactTuningStore, PedestrianImpactTuningParams>(
             *Context.TuningRegistry,
             "pedestrian_impact",
             "Pedestrian Impact Tuning",
-            "engine://config/pedestrian_impact_tuning.json",
+            "game://config/pedestrian_impact_tuning.json",
             ImpactTuning
         );
     }

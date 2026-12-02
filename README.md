@@ -44,13 +44,13 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark_m3.ps1
 .\build\windows-debug\bin\plana_cooker.exe --input content/models/vroid_sample_a/vroid_sample_a.vrm --output content/cooked --prefix vroid_sample_a --json
 
 # Launch Dear ImGui DevTools (M5 Humanoid Showcase + Live Tuning)
-.\build\windows-debug\bin\plana_devtools.exe --content-root content --scene scenes/m5_humanoid_showcase.scene.json
+.\build\windows-debug\bin\plana_devtools.exe --content-root content --scene engine://scenes/m5_humanoid_showcase.scene.json
 
 # Launch Content-Layer Vehicle Sandbox (IGameModule: enter/exit, arcade assists, steering Hand IK)
 .\build\windows-debug\bin\plana_vehicle_sandbox.exe --window --content-root content
 
 # Run Headless M5 Humanoid Showcase offscreen render & Golden Image SSIM/RMSE verification
-.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene scenes/m5_humanoid_showcase.scene.json --frames 4 --width 320 --height 240 --golden tests/golden/m5_humanoid_showcase_320x240.png
+.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/m5_humanoid_showcase.scene.json --frames 4 --width 320 --height 240 --golden tests/golden/m5_humanoid_showcase_320x240.png
 
 # Start native Model Context Protocol (MCP) server over stdio for AI coding agents
 .\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp

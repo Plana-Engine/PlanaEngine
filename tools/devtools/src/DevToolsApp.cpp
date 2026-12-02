@@ -57,10 +57,13 @@ constexpr u32 DecodeBindlessTexId(ImTextureID TexId) noexcept {
     return static_cast<u32>(TexId - 1ULL);
 }
 
-// Gitignored folder for local-only scenes that use non-redistributable assets.
-constexpr std::string_view LocalScenePrefix = "engine://local/scenes/";
-// Committed engine scenes; menu labels drop this prefix.
-constexpr std::string_view EngineScenePrefix = "engine://scenes/";
+// Gitignored folders for local-only scenes that use non-redistributable assets (engine and game content roots).
+constexpr std::string_view EngineLocalScenePrefix = "engine://local/scenes/";
+constexpr std::string_view GameLocalScenePrefix = "game://local/scenes/";
+
+[[nodiscard]] bool IsLocalScenePath(std::string_view Path) noexcept {
+    return Path.starts_with(EngineLocalScenePrefix) || Path.starts_with(GameLocalScenePrefix);
+}
 
 struct ManagedImGuiTexture {
     rhi::TextureHandle GpuTexture{};
@@ -302,6 +305,8 @@ struct DevToolsSession::ImplState {
     std::string PendingEditsScenePath;
     // Scene list shown by "Scene > Load Scene"; refreshed each time the submenu opens instead of every frame.
     std::vector<std::string> LoadableScenes;
+    // Scenes of other registered game projects (opened through handoff), refreshed with LoadableScenes.
+    std::vector<GameProjectScene> OtherProjectScenes;
     // Scene picked while it needs another game module: shown in the "Open in its game" confirmation popup.
     std::string HandoffCandidateScene;
     std::string HandoffCandidateModule;
@@ -312,6 +317,11 @@ struct DevToolsSession::ImplState {
     [[nodiscard]] std::string_view GetActiveGameModuleName() const noexcept {
         const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->GetGameModule() : nullptr;
         return (Module != nullptr) ? Module->GetName() : std::string_view{};
+    }
+
+    [[nodiscard]] std::string_view GetActiveProjectName() const noexcept {
+        const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->GetGameModule() : nullptr;
+        return (Module != nullptr) ? Module->GetProjectName() : std::string_view{};
     }
 
     [[nodiscard]] std::string ReadSceneRequiredModule(std::string_view ScenePath) const {
@@ -335,18 +345,33 @@ struct DevToolsSession::ImplState {
                                      : std::filesystem::path("projects.json");
     }
 
+    // Parsed project registry; a discarded value (with OutError) when it cannot be read.
+    [[nodiscard]] nlohmann::json ReadProjectRegistry(std::string& OutError) const {
+        const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
+        std::ifstream Stream(RegistryPath);
+        if (!Stream.is_open()) {
+            OutError = std::format("project registry '{}' not found", RegistryPath.string());
+            return nlohmann::json(nlohmann::json::value_t::discarded);
+        }
+        return nlohmann::json::parse(Stream, nullptr, false, true);
+    }
+
+    // Scenes in other registered game projects' own content roots (this executable's project excluded).
+    [[nodiscard]] std::vector<GameProjectScene> ListOtherProjectScenes() const {
+        std::string Ignored;
+        return ListRegisteredGameScenes(ReadProjectRegistry(Ignored), GetActiveProjectName());
+    }
+
     // Executable path of the registered project providing GameModule; empty (with OutError) when none.
     [[nodiscard]] std::filesystem::path FindHandoffExecutable(
         std::string_view GameModule,
         std::string& OutError
     ) const {
         const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
-        std::ifstream Stream(RegistryPath);
-        if (!Stream.is_open()) {
-            OutError = std::format("project registry '{}' not found", RegistryPath.string());
+        const nlohmann::json Registry = ReadProjectRegistry(OutError);
+        if (Registry.is_discarded()) {
             return {};
         }
-        const nlohmann::json Registry = nlohmann::json::parse(Stream, nullptr, false, true);
         const std::string Executable = FindProjectExecutableForGameModule(Registry, GameModule);
         if (Executable.empty()) {
             OutError = std::format("no registered game project provides game module '{}'", GameModule);
@@ -361,11 +386,14 @@ struct DevToolsSession::ImplState {
     }
 
     bool RequestSceneHandoff(std::string_view ScenePath, std::string& OutError) {
+        return RequestSceneHandoff(ScenePath, ReadSceneRequiredModule(ScenePath), OutError);
+    }
+
+    bool RequestSceneHandoff(std::string_view ScenePath, std::string_view Module, std::string& OutError) {
         if (RuntimePtr == nullptr) {
             OutError = "DevTools session is not attached to a Runtime";
             return false;
         }
-        const std::string Module = ReadSceneRequiredModule(ScenePath);
         if (Module.empty() || Module == GetActiveGameModuleName()) {
             OutError = std::format("'{}' runs in this executable; no handoff needed", ScenePath);
             return false;
@@ -435,7 +463,7 @@ struct DevToolsSession::ImplState {
             ImGui::Spacing();
             if (ImGui::Button("OK") || ImGui::IsKeyPressed(ImGuiKey_Enter, false)) {
                 std::string Err;
-                (void)RequestSceneHandoff(HandoffCandidateScene, Err);
+                (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule, Err);
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
@@ -458,12 +486,16 @@ struct DevToolsSession::ImplState {
         if (RuntimePtr == nullptr) {
             return {};
         }
-        // Every committed scene under engine://scenes/ (sorted, subdirectories included), followed by the
-        // gitignored local-only scenes under engine://local/scenes/<asset>/ (sorted).
+        // Committed scenes (engine://scenes/, then this game's game://scenes/), followed by the gitignored
+        // local-only ones (engine://local/scenes/, then game://local/scenes/); each list sorted, subdirectories
+        // included. game:// lists are empty when no game content root is mounted.
         const platform::VirtualFileSystem& Vfs = RuntimePtr->GetVfs();
-        std::vector<std::string> Scenes = Vfs.ListFiles("engine://scenes", ".scene.json", true);
-        for (std::string& LocalScene : Vfs.ListFiles("engine://local/scenes", ".scene.json", true)) {
-            Scenes.push_back(std::move(LocalScene));
+        std::vector<std::string> Scenes;
+        for (const std::string_view Dir :
+             {"engine://scenes", "game://scenes", "engine://local/scenes", "game://local/scenes"}) {
+            for (std::string& ScenePath : Vfs.ListFiles(Dir, ".scene.json", true)) {
+                Scenes.push_back(std::move(ScenePath));
+            }
         }
         return Scenes;
     }
@@ -770,22 +802,22 @@ struct DevToolsSession::ImplState {
         }
         if (ImGui::IsWindowAppearing()) {
             LoadableScenes = ListLoadableScenes();
+            OtherProjectScenes = ListOtherProjectScenes();
         }
 
-        // ListLoadableScenes() returns committed scenes first, then local-only ones under engine://local/scenes/.
+        // ListLoadableScenes() returns committed scenes first, then the local-only ones.
         const auto LocalBegin = std::ranges::find_if(LoadableScenes, [](const std::string& Path) {
-            return Path.starts_with(LocalScenePrefix);
+            return IsLocalScenePath(Path);
         });
         const std::span<const std::string> AllScenes(LoadableScenes);
         const auto LocalOffset = static_cast<usize>(std::distance(LoadableScenes.begin(), LocalBegin));
         const std::span<const std::string> ProjectScenes = AllScenes.first(LocalOffset);
         const std::span<const std::string> LocalScenes = AllScenes.subspan(LocalOffset);
         const std::string_view CurrentPath(ScenePathBuffer.data());
-        const auto DrawSceneItems = [&](std::span<const std::string> Scenes, std::string_view StripPrefix) {
+        const auto DrawSceneItems = [&](std::span<const std::string> Scenes) {
             for (const std::string& ScenePath : Scenes) {
-                const std::string Label(std::string_view(ScenePath).substr(StripPrefix.size()));
                 ImGui::PushID(ScenePath.c_str());
-                if (ImGui::MenuItem(Label.c_str(), nullptr, ScenePath == CurrentPath)) {
+                if (ImGui::MenuItem(ScenePath.c_str(), nullptr, ScenePath == CurrentPath)) {
                     // Scenes needing another game module ask for confirmation in the handoff popup.
                     PickSceneFromMenu(ScenePath);
                 }
@@ -800,13 +832,32 @@ struct DevToolsSession::ImplState {
         if (ProjectScenes.empty()) {
             ImGui::MenuItem("(No .scene.json files under engine://scenes/)", nullptr, false, false);
         } else {
-            DrawSceneItems(ProjectScenes, EngineScenePrefix);
+            DrawSceneItems(ProjectScenes);
         }
 
         // Shown only when local-only scenes exist (content/local/ is gitignored, so fresh clones have none).
         if (!LocalScenes.empty()) {
             ImGui::SeparatorText("Local only (not committed)");
-            DrawSceneItems(LocalScenes, LocalScenePrefix);
+            DrawSceneItems(LocalScenes);
+        }
+
+        // Other game projects' own scenes: they only load in that project's executable, so picking one always
+        // asks to hand off (game:// there means that project's content root).
+        std::string_view ShownProject;
+        for (const GameProjectScene& Other : OtherProjectScenes) {
+            if (Other.Project != ShownProject) {
+                ShownProject = Other.Project;
+                ImGui::SeparatorText(std::format("Game: {} (reopens in its executable)", Other.Project).c_str());
+            }
+            ImGui::PushID(Other.Project.c_str());
+            ImGui::PushID(Other.ScenePath.c_str());
+            if (ImGui::MenuItem(Other.ScenePath.c_str())) {
+                HandoffCandidateScene = Other.ScenePath;
+                HandoffCandidateModule = Other.GameModule;
+                OpenHandoffPopup = true;
+            }
+            ImGui::PopID();
+            ImGui::PopID();
         }
 
         ImGui::Separator();
@@ -1437,6 +1488,22 @@ bool DevToolsSession::RequestSceneHandoff(std::string_view ScenePath, std::strin
         return false;
     }
     return Impl->RequestSceneHandoff(ScenePath, OutError);
+}
+
+std::vector<GameProjectScene> DevToolsSession::ListOtherProjectScenes() const {
+    return Impl ? Impl->ListOtherProjectScenes() : std::vector<GameProjectScene>{};
+}
+
+bool DevToolsSession::RequestSceneHandoff(
+    std::string_view ScenePath,
+    std::string_view GameModule,
+    std::string& OutError
+) {
+    if (!Impl) {
+        OutError = "DevTools session is not initialized";
+        return false;
+    }
+    return Impl->RequestSceneHandoff(ScenePath, GameModule, OutError);
 }
 
 std::optional<platform::ProcessLaunchRequest> DevToolsSession::TakePendingHandoff() {

@@ -227,6 +227,8 @@ function Get-GameProjects {
                 Executable   = [string]$Json.executable
                 GameModule   = [string]$Json.game_module
                 DefaultScene = [string]$Json.default_scene
+                # The project's own content root (game:// inside its executable).
+                ContentDir   = (Join-Path $Dir.FullName "content")
             }
         }
     }
@@ -864,6 +866,8 @@ function Invoke-ScenePicker {
     )
     # Scenes declaring `required_game_module` open in the game executable that provides that module.
     $SceneProjects = @{}
+    # Menu item id -> --scene argument (engine scenes use their path as id; game scenes are "<project>|game://...").
+    $SceneArgById = @{}
     $Idx = 5
     foreach ($File in $SceneFiles) {
         # VFS logical path (engine://scenes/... or engine://local/scenes/...), the same form DevTools "Load Scene" uses.
@@ -878,6 +882,7 @@ function Invoke-ScenePicker {
             $Label = ("씬 파일: {0}" -f $RelPath)
             $Desc = "content\scenes 폴더에 저장된 씬 파일을 불러와 엽니다."
         }
+        $SceneArgById[$SceneId] = $SceneId
         $Required = Get-SceneRequiredGameModule -ScenePath $File.FullName
         if (-not [string]::IsNullOrWhiteSpace($Required)) {
             $Owner = Find-ProjectByGameModule -GameModule $Required
@@ -899,6 +904,26 @@ function Invoke-ScenePicker {
         }
         $Idx++
     }
+    # Each game project's own scenes (games/<name>/content/scenes/) only open in that project's executable.
+    foreach ($Project in (Get-GameProjects)) {
+        $GameScenesDir = Join-Path $Project.ContentDir "scenes"
+        if (-not (Test-Path $GameScenesDir)) { continue }
+        foreach ($File in @(Get-ChildItem -File -Recurse -Path $GameScenesDir -Filter "*.scene.json" | Sort-Object FullName)) {
+            $RelPath = $File.FullName.Substring($GameScenesDir.Length + 1).Replace("\", "/")
+            $SceneId = ("{0}|game://scenes/{1}" -f $Project.Name, $RelPath)
+            $SceneArgById[$SceneId] = ("game://scenes/{0}" -f $RelPath)
+            $SceneProjects[$SceneId] = $Project
+            $SubItems += @{
+                Id = $SceneId
+                Key = "$Idx"
+                Label = ("게임 씬: {0}  ({1})" -f $RelPath, $Project.DisplayName)
+                Desc = ("{0} 프로젝트의 씬이라 {1}.exe로 엽니다." -f $Project.DisplayName, $Project.Executable)
+                Color = "White"
+                Enabled = $true
+            }
+            $Idx++
+        }
+    }
     $SubItems += @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "씬을 바꾸지 않고 메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
 
     $Chosen = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader {
@@ -910,7 +935,7 @@ function Invoke-ScenePicker {
     if ([string]::IsNullOrWhiteSpace($Chosen) -or $Chosen -eq "__CANCEL__") {
         return
     }
-    Start-EngineWindow -SceneArg $Chosen -Project $SceneProjects[$Chosen]
+    Start-EngineWindow -SceneArg $SceneArgById[$Chosen] -Project $SceneProjects[$Chosen]
 }
 
 function Invoke-HeadlessCapturePreview {

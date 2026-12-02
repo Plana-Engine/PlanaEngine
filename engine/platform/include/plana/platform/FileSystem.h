@@ -13,6 +13,12 @@ namespace plana::platform {
 
 struct VfsConfig {
     std::string CustomContentRoot;
+    // Active game project (games/<name>/): its content/ folder is mounted as 'game://', found next to the
+    // executable ('<exe>/games/<name>/content') and in a source checkout ('<repo>/games/<name>/content').
+    // Empty: no 'game' mount (engine-only executables such as plana.exe).
+    std::string GameProjectName{};
+    // Explicit 'game://' root that takes priority over the discovered ones (tests).
+    std::string GameContentRoot{};
     // Writable 'captures' mount for screenshots (agent render.capture). Empty: '<repo>/build/captures'
     // when a source checkout is found above the executable, else '<executable dir>/captures'. A source
     // checkout also gets a read-only 'golden' mount on '<repo>/tests/golden'.
@@ -23,7 +29,7 @@ struct VfsConfig {
 // Instance-owned Virtual FileSystem isolating logical content/shader/cooked paths from CWD and
 // preparing for transparent .pak archive mounting in PLANA_SHIPPING builds. Content file paths name their
 // root explicitly: 'engine://' is the root content/ folder (also mounted as the legacy prefix-less 'content'
-// alias while paths migrate).
+// alias while paths migrate) and 'game://' the active game project's games/<name>/content/ folder.
 // Read operations (Exists, GetFileSize, ReadText, ReadBytes, ReadRange) are thread-safe for
 // concurrent JobSystem async asset streaming.
 class VirtualFileSystem {

@@ -1,4 +1,5 @@
-﻿#include <catch2/catch_test_macros.hpp>
+﻿#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -61,7 +62,8 @@ namespace {
     Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m4_vehicle_sandbox.scene.json";
+    // An engine scene that declares the vehicle sandbox's game module (vehicle rules on its test track).
+    Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.DeterministicClock = true;
     Cfg.WorkerThreads = 2;
     return Cfg;
@@ -103,7 +105,7 @@ TEST_CASE(
     "[cli][game_project]"
 ) {
     using plana::cli::BuildGameCliArgs;
-    constexpr std::string_view DefaultScene = "scenes/m4_vehicle_sandbox.scene.json";
+    constexpr std::string_view DefaultScene = "game://scenes/m4_vehicle_sandbox.scene.json";
 
     SECTION("bare launch") {
         const std::vector<std::string> Out = BuildGameCliArgs({}, DefaultScene, true);
@@ -198,11 +200,18 @@ TEST_CASE("Game project descriptors are complete and consistent with their conte
         CHECK((Kind == "sample" || Kind == "game"));
 
         // The default scene exists and, when it declares a required game module, names this project's.
-        // default_scene carries an explicit content-root prefix; engine:// is the root content/ folder.
+        // default_scene carries an explicit content-root prefix: engine:// is the root content/ folder, game://
+        // this project's own content/ folder.
         constexpr std::string_view EnginePrefix = "engine://";
+        constexpr std::string_view GamePrefix = "game://";
         const std::string DefaultScene = Desc["default_scene"].get<std::string>();
-        REQUIRE(DefaultScene.starts_with(EnginePrefix));
-        const std::filesystem::path ScenePath = GetContentDir() / DefaultScene.substr(EnginePrefix.size());
+        std::filesystem::path ScenePath;
+        if (DefaultScene.starts_with(EnginePrefix)) {
+            ScenePath = GetContentDir() / DefaultScene.substr(EnginePrefix.size());
+        } else {
+            REQUIRE(DefaultScene.starts_with(GamePrefix));
+            ScenePath = DescriptorPath.parent_path() / "content" / DefaultScene.substr(GamePrefix.size());
+        }
         REQUIRE(std::filesystem::exists(ScenePath));
         const nlohmann::json Scene = ReadJsonFile(ScenePath);
         // A project's own scenes must name its game module, otherwise DevTools in another executable would open
@@ -215,6 +224,8 @@ TEST_CASE("Game project descriptors are complete and consistent with their conte
     const nlohmann::json Vehicle = ReadJsonFile(GetSourceRoot() / "games/vehicle_sandbox/plana_project.json");
     const plana::games::vehicle_sandbox::VehicleSandboxModule Module;
     CHECK(Vehicle["game_module"] == std::string(Module.GetName()));
+    // The module names its own project folder, whose content/ becomes game:// when it runs.
+    CHECK(Vehicle["name"] == std::string(Module.GetProjectName()));
     CHECK(Vehicle["module_class"] == "plana::games::vehicle_sandbox::VehicleSandboxModule");
 }
 
@@ -230,11 +241,12 @@ TEST_CASE("Detached process command lines round-trip Windows argument quoting", 
 
     const plana::platform::ProcessLaunchRequest Request{
         .ExecutablePath = R"(bin\plana_vehicle_sandbox.exe)",
-        .Arguments = {"--scene", "scenes/m4_vehicle_sandbox.scene.json", "--content-root", R"(C:\Plana Content)"},
+        .Arguments =
+            {"--scene", "game://scenes/m4_vehicle_sandbox.scene.json", "--content-root", R"(C:\Plana Content)"},
     };
     CHECK(
         plana::platform::BuildWindowsCommandLine(Request) ==
-        R"(bin\plana_vehicle_sandbox.exe --scene scenes/m4_vehicle_sandbox.scene.json --content-root "C:\Plana Content")"
+        R"(bin\plana_vehicle_sandbox.exe --scene game://scenes/m4_vehicle_sandbox.scene.json --content-root "C:\Plana Content")"
     );
 }
 
@@ -303,6 +315,18 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
         CHECK(devtools::FindProjectExecutableForGameModule(Registry, "").empty());
         CHECK(devtools::FindProjectExecutableForGameModule(nlohmann::json::array(), "VehicleSandbox").empty());
 
+        // Other projects' own scenes come from each registry entry's content_dir; the running project is skipped.
+        nlohmann::json WithContent = Registry;
+        WithContent["projects"][0]["content_dir"] =
+            (GetSourceRoot() / "games" / "vehicle_sandbox" / "content").generic_string();
+        const std::vector<devtools::GameProjectScene> Listed = devtools::ListRegisteredGameScenes(WithContent, "");
+        CHECK(std::ranges::any_of(Listed, [](const devtools::GameProjectScene& Scene) {
+            return Scene.Project == "vehicle_sandbox" && Scene.GameModule == "VehicleSandbox" &&
+                Scene.ScenePath == "game://scenes/m4_vehicle_sandbox.scene.json";
+        }));
+        CHECK(devtools::ListRegisteredGameScenes(WithContent, "vehicle_sandbox").empty());
+        CHECK(devtools::ListRegisteredGameScenes(Registry, "").empty());
+
         runtime::RuntimeConfig Cfg{};
         Cfg.ContentRootDir = "content";
         Cfg.EnableAgentIpc = true;
@@ -310,13 +334,13 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
         Cfg.InstanceName = "plana-0";
         Cfg.Window.Maximized = true;
         const std::vector<std::string> Args =
-            devtools::BuildSceneHandoffArguments(Cfg, "scenes/m4_vehicle_sandbox.scene.json");
+            devtools::BuildSceneHandoffArguments(Cfg, "game://scenes/m4_vehicle_sandbox.scene.json");
         CHECK(
             Args ==
             std::vector<std::string>{
                 "--devtools",
                 "--scene",
-                "scenes/m4_vehicle_sandbox.scene.json",
+                "game://scenes/m4_vehicle_sandbox.scene.json",
                 "--content-root",
                 "content",
                 "--agent-port",
@@ -331,7 +355,7 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
         const cli::ParseResult Parsed = cli::ParseArgs(Views);
         REQUIRE(Parsed.Ok);
         CHECK(Parsed.Options.LaunchDevTools);
-        CHECK(Parsed.Options.SceneFilePath == "scenes/m4_vehicle_sandbox.scene.json");
+        CHECK(Parsed.Options.SceneFilePath == "game://scenes/m4_vehicle_sandbox.scene.json");
         CHECK(Parsed.Options.AgentPort == 19777);
     }
 
@@ -340,7 +364,7 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
         core::Logger::SetConsoleEnabled(false);
         runtime::RuntimeConfig Cfg = MakeHeadlessSceneConfig("plana-devtools-handoff");
         Cfg.Graphics = runtime::GraphicsMode::Enabled;
-        Cfg.InitialScenePath = "scenes/m3_pbr_showcase.scene.json";
+        Cfg.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
         runtime::Runtime Engine;
         if (!Engine.Initialize(Cfg)) {
             core::Logger::SetConsoleEnabled(PrevConsole);
@@ -352,9 +376,15 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
         std::filesystem::create_directories(TempDir);
         const std::filesystem::path FakeExe = TempDir / "plana_vehicle_sandbox.exe";
         std::ofstream(FakeExe) << "stub";
-        std::ofstream(TempDir / "projects.json") << R"({"schema_version":1,"projects":[)"
-                                                 << R"({"name":"vehicle_sandbox","game_module":"VehicleSandbox",)"
-                                                 << R"("executable":"plana_vehicle_sandbox.exe"}]})";
+        nlohmann::json Registry = {
+            {"schema_version", 1},
+            {"projects",
+             {{{"name", "vehicle_sandbox"},
+               {"game_module", "VehicleSandbox"},
+               {"executable", "plana_vehicle_sandbox.exe"},
+               {"content_dir", (GetSourceRoot() / "games" / "vehicle_sandbox" / "content").generic_string()}}}},
+        };
+        std::ofstream(TempDir / "projects.json") << Registry.dump();
 
         devtools::DevToolsConfig ToolsCfg{};
         ToolsCfg.ProjectRegistryPath = (TempDir / "projects.json").string();
@@ -363,17 +393,26 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
 
         std::string Err;
         // Engine-only scenes run here: no handoff.
-        CHECK_FALSE(Session.RequestSceneHandoff("scenes/m3_pbr_showcase.scene.json", Err));
+        CHECK_FALSE(Session.RequestSceneHandoff("engine://scenes/m3_pbr_showcase.scene.json", Err));
         CHECK_FALSE(Session.TakePendingHandoff().has_value());
 
-        REQUIRE(Session.RequestSceneHandoff("scenes/m4_vehicle_sandbox.scene.json", Err));
+        // The vehicle sandbox's own scenes are listed for handoff; this engine-only process cannot read them.
+        const std::vector<devtools::GameProjectScene> Others = Session.ListOtherProjectScenes();
+        const auto VehicleScene = std::ranges::find_if(Others, [](const devtools::GameProjectScene& Other) {
+            return Other.ScenePath == "game://scenes/m4_vehicle_sandbox.scene.json";
+        });
+        REQUIRE(VehicleScene != Others.end());
+        CHECK(VehicleScene->Project == "vehicle_sandbox");
+        CHECK(VehicleScene->GameModule == "VehicleSandbox");
+
+        REQUIRE(Session.RequestSceneHandoff(VehicleScene->ScenePath, VehicleScene->GameModule, Err));
         const std::optional<platform::ProcessLaunchRequest> Handoff = Session.TakePendingHandoff();
         REQUIRE(Handoff.has_value());
         const platform::ProcessLaunchRequest Request = Handoff.value_or(platform::ProcessLaunchRequest{});
         CHECK(std::filesystem::path(Request.ExecutablePath).filename() == "plana_vehicle_sandbox.exe");
         REQUIRE(Request.Arguments.size() >= 3u);
         CHECK(Request.Arguments[0] == "--devtools");
-        CHECK(Request.Arguments[2] == "scenes/m4_vehicle_sandbox.scene.json");
+        CHECK(Request.Arguments[2] == "game://scenes/m4_vehicle_sandbox.scene.json");
         CHECK_FALSE(Session.TakePendingHandoff().has_value());
         // The current process stops so the successor can take over the agent port and GPU.
         CHECK(Engine.GetPlatform().PollEvents(0, 0.0f).QuitRequested);

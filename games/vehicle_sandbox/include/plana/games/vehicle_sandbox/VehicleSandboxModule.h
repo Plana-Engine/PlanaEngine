@@ -19,6 +19,9 @@ public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
         return "VehicleSandbox";
     }
+    [[nodiscard]] std::string_view GetProjectName() const noexcept override {
+        return "vehicle_sandbox";
+    }
 
     void OnRegisterComponents(world::World& TargetWorld) override;
     bool OnInitialize(gameplay::GameModuleContext& Context) override;
