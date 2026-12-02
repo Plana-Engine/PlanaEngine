@@ -94,52 +94,26 @@ void HandOffRootMotionToPhysics(world::World& ActiveWorld, anim::AnimationSystem
     );
 }
 
-void EvaluateHighImpactRagdollTriggers(
+void ActivateRequestedRagdolls(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,
     const anim::AnimationSystem& Anim
 ) {
-    const auto LastContacts = Physics.GetLastStepContacts();
     ActiveWorld.EachDeterministic<world::TransformComponent, physics::RagdollComponent>(
         [&](world::EntityId Ent, const world::TransformComponent& /*Trans*/, physics::RagdollComponent& Rag) {
-            if (!Rag.Enabled || Rag.IsPhysicsActive()) {
+            if (!Rag.Enabled || Rag.IsPhysicsActive() || !Rag.TriggerRequested) {
                 return;
             }
-            bool ShouldActivate = Rag.TriggerRequested;
             core::Vec3 InheritedVel{0.0f, 0.0f, 0.0f};
             if (const auto* Char = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Ent)) {
                 InheritedVel = Char->Velocity;
             }
-            core::Vec3 ImpactImpulseNs = Rag.PendingImpulseNs;
-
-            if (!ShouldActivate && Rag.AutoTriggerOnHighImpact) {
-                const physics::RagdollTuningParams& RagTuning =
-                    Physics.GetRagdollTuning().GetProfile(Rag.TuningProfile);
-                const f32 SpeedThresh = std::max(0.5f, RagTuning.DefaultImpactSpeedThresholdMps);
-                const f32 ImpulseThresh = std::max(10.0f, RagTuning.DefaultImpactImpulseThresholdNs);
-                const f32 RagMassKg = std::max(10.0f, RagTuning.TotalMassKg);
-
-                for (const physics::CollisionContactEvent& Ev : LastContacts) {
-                    if (Ev.IsTriggerOverlap || (Ev.EntityA != Ent && Ev.EntityB != Ent)) {
-                        continue;
-                    }
-                    if (Ev.RelativeSpeed >= SpeedThresh || Ev.NormalImpulse >= ImpulseThresh) {
-                        const core::Vec3 PushDir = (Ev.EntityA == Ent) ? -Ev.WorldNormal : Ev.WorldNormal;
-                        ImpactImpulseNs = PushDir * std::max(Ev.NormalImpulse, RagMassKg * Ev.RelativeSpeed) +
-                            core::Vec3{0.0f, RagTuning.ImpactUpwardPopImpulseNs, 0.0f};
-                        ShouldActivate = true;
-                        break;
-                    }
-                }
-            }
-
-            if (ShouldActivate) {
-                Rag.TriggerRequested = false;
-                Rag.PendingImpulseNs = core::Vec3{0.0f, 0.0f, 0.0f};
-                const asset::HumanoidAvatarData* Avatar = Anim.FindEntityAvatar(Ent);
-                const auto ModelMats = Anim.FindModelSpaceMatrices(Ent);
-                (void)Physics.ActivateRagdoll(ActiveWorld, Ent, Avatar, ModelMats, InheritedVel, ImpactImpulseNs);
-            }
+            const core::Vec3 ImpulseNs = Rag.PendingImpulseNs;
+            Rag.TriggerRequested = false;
+            Rag.PendingImpulseNs = core::Vec3{0.0f, 0.0f, 0.0f};
+            const asset::HumanoidAvatarData* Avatar = Anim.FindEntityAvatar(Ent);
+            const auto ModelMats = Anim.FindModelSpaceMatrices(Ent);
+            (void)Physics.ActivateRagdoll(ActiveWorld, Ent, Avatar, ModelMats, InheritedVel, ImpulseNs);
         }
     );
 }

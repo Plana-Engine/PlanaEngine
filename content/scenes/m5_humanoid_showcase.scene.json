@@ -1,4 +1,5 @@
 {
+  "required_game_module": "VehicleSandbox",
   "scene_name": "m5_humanoid_showcase",
   "schema_version": 2,
   "entities": [
@@ -244,7 +245,6 @@
         },
         "Ragdoll": {
           "auto_recover_when_settled": true,
-          "auto_trigger_on_high_impact": true,
           "enabled": true,
           "tuning_profile": "default"
         },
@@ -329,7 +329,6 @@
         },
         "Ragdoll": {
           "auto_recover_when_settled": true,
-          "auto_trigger_on_high_impact": true,
           "enabled": true,
           "tuning_profile": "default"
         },

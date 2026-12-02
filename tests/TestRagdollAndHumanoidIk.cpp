@@ -489,11 +489,16 @@ TEST_CASE(
 
     auto* HeroRag = WorldRef.TryGet<physics::RagdollComponent>(Hero);
     REQUIRE(HeroRag != nullptr);
-    HeroRag->AutoTriggerOnHighImpact = true;
+    // VehicleSandboxModule adds PedestrianImpact to every ragdoll entity on scene load.
+    REQUIRE(WorldRef.TryGet<samples::vehicle_sandbox::PedestrianImpactComponent>(Hero) != nullptr);
     HeroRag->AutoRecoverWhenSettled = true;
     {
+        samples::vehicle_sandbox::PedestrianImpactTuningParams FastImpact =
+            VehicleModule.GetImpactTuning().GetProfile("default");
+        FastImpact.ImpactSpeedThresholdMps = 6.0f;
+        VehicleModule.GetImpactTuning().SetProfile("fast_test", FastImpact);
+
         physics::RagdollTuningParams FastTestProfile = Phys.GetRagdollTuning().GetProfile("default");
-        FastTestProfile.DefaultImpactSpeedThresholdMps = 6.0f;
         FastTestProfile.MinActiveDurationSec = 0.35f;
         FastTestProfile.SettleRequiredDurationSec = 0.30f;
         FastTestProfile.GetUpDurationSec = 0.45f;

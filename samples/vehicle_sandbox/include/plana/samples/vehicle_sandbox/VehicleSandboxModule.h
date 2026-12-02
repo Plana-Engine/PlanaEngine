@@ -12,7 +12,7 @@ namespace plana::samples::vehicle_sandbox {
 // - Character enter/drive/exit state machine & capsule-sweep safe door exit
 // - OnFoot <-> Vehicle input context & camera profile switching
 // - GTA-style arcade acceleration/braking/turn/yaw stability assists
-// - High-speed vehicle OBB vs pedestrian Ragdoll triggering
+// - High-speed hit knockdown: vehicle OBB vs pedestrian capsule and solver contacts request Ragdoll activation
 // - Seated driving animation state override & steering-wheel Hand IK target computation
 class VehicleSandboxModule final : public gameplay::IGameModule {
 public:
@@ -32,16 +32,24 @@ public:
     [[nodiscard]] const VehicleGameplayTuningStore& GetTuning() const noexcept {
         return GameplayTuning;
     }
+    [[nodiscard]] PedestrianImpactTuningStore& GetImpactTuning() noexcept {
+        return ImpactTuning;
+    }
+    [[nodiscard]] const PedestrianImpactTuningStore& GetImpactTuning() const noexcept {
+        return ImpactTuning;
+    }
 
 private:
     void RegisterVehicleInputContext(platform::InputActionMap& InputActions) const;
     void SyncInputContextForPlayer(world::World& ActiveWorld, platform::InputActionMap& InputActions) const;
     void HandleInputStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);
     void HandlePrePhysicsStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);
+    void HandleRagdollImpactStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);
     void HandlePostPhysicsStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);
     void HandlePreAnimStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);
 
     VehicleGameplayTuningStore GameplayTuning;
+    PedestrianImpactTuningStore ImpactTuning;
 };
 
 }  // namespace plana::samples::vehicle_sandbox

@@ -77,20 +77,20 @@ bool Runtime::RegisterEngineSystems() {
         },
     });
     Add(world::SystemDesc{
-        .Name = "runtime.ragdoll_impact_triggers",
+        .Name = "runtime.ragdoll_activation",
         .Stage = world::SystemStage::PrePhysics,
         .After = {"runtime.root_motion_handoff"},
         .Writes = {"RagdollComponent"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
-                EvaluateHighImpactRagdollTriggers(Self->ActiveWorld, Self->Physics, Self->Anim);
+                ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics, Self->Anim);
             }
         },
     });
     Add(world::SystemDesc{
         .Name = "physics.sync_from_world",
         .Stage = world::SystemStage::PrePhysics,
-        .After = {"runtime.ragdoll_impact_triggers"},
+        .After = {"runtime.ragdoll_activation"},
         .Reads = {"TransformComponent", "RigidBodyComponent", "CharacterControllerComponent", "VehicleComponent"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {

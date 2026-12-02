@@ -150,6 +150,69 @@ const core::TypeDescriptor& VehicleGameplayComponent::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& PedestrianImpactTuningParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<PedestrianImpactTuningParams>(
+            "PedestrianImpactTuningParams",
+            "Content-layer thresholds and launch impulse for knocking pedestrians into ragdoll on a hit."
+        )
+            .Field(
+                "ImpactSpeedThresholdMps",
+                "ImpactSpeedThresholdMps",
+                &PedestrianImpactTuningParams::ImpactSpeedThresholdMps
+            )
+            .Field(
+                "ImpactImpulseThresholdNs",
+                "ImpactImpulseThresholdNs",
+                &PedestrianImpactTuningParams::ImpactImpulseThresholdNs
+            )
+            .Field(
+                "ContactUpwardPopImpulseNs",
+                "ContactUpwardPopImpulseNs",
+                &PedestrianImpactTuningParams::ContactUpwardPopImpulseNs
+            )
+            .Field(
+                "VehicleHitLaunchScale",
+                "VehicleHitLaunchScale",
+                &PedestrianImpactTuningParams::VehicleHitLaunchScale
+            )
+            .Field(
+                "VehicleHitUpwardScale",
+                "VehicleHitUpwardScale",
+                &PedestrianImpactTuningParams::VehicleHitUpwardScale
+            )
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& PedestrianImpactComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<PedestrianImpactComponent>(
+            "PedestrianImpact",
+            "Content-layer high-speed hit knockdown (vehicle chassis overlap or solver contact) into ragdoll."
+        )
+            .Field("enabled", "Enabled", &PedestrianImpactComponent::Enabled)
+            .Field("impact_tuning_profile", "ImpactTuningProfile", &PedestrianImpactComponent::ImpactTuningProfile)
+            .Build();
+    return Descriptor;
+}
+
+void PedestrianImpactTuningTraits::BuildDefaults(
+    std::string& OutDefaultProfileName,
+    std::unordered_map<std::string, Params>& OutProfiles
+) {
+    OutDefaultProfileName = "default";
+    OutProfiles.emplace("default", Params{});
+}
+
+bool PedestrianImpactTuningTraits::Validate(const Params& P, std::string& OutError) {
+    if (!(P.ImpactSpeedThresholdMps >= 0.0f) || !(P.ImpactImpulseThresholdNs >= 0.0f)) {
+        OutError = "pedestrian_impact_tuning thresholds must be non-negative";
+        return false;
+    }
+    return true;
+}
+
 void VehicleGameplayTuningTraits::BuildDefaults(
     std::string& OutDefaultProfileName,
     std::unordered_map<std::string, Params>& OutProfiles
@@ -180,3 +243,4 @@ bool VehicleGameplayTuningTraits::Validate(const Params& P, std::string& OutErro
 }  // namespace plana::samples::vehicle_sandbox
 
 template class plana::world::ProfileTuningStore<plana::samples::vehicle_sandbox::VehicleGameplayTuningTraits>;
+template class plana::world::ProfileTuningStore<plana::samples::vehicle_sandbox::PedestrianImpactTuningTraits>;

@@ -1,0 +1,20 @@
+{
+  "default_profile": "default",
+  "schema_version": 1,
+  "profiles": {
+    "default": {
+      "ContactUpwardPopImpulseNs": 180.0,
+      "ImpactImpulseThresholdNs": 420.0,
+      "ImpactSpeedThresholdMps": 7.5,
+      "VehicleHitLaunchScale": 0.95,
+      "VehicleHitUpwardScale": 0.38
+    },
+    "heavy_bruiser": {
+      "ContactUpwardPopImpulseNs": 210.0,
+      "ImpactImpulseThresholdNs": 580.0,
+      "ImpactSpeedThresholdMps": 9.0,
+      "VehicleHitLaunchScale": 0.9,
+      "VehicleHitUpwardScale": 0.34
+    }
+  }
+}

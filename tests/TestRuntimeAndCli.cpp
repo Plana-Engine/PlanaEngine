@@ -347,7 +347,7 @@ public:
             Add("stage_order_probe.pre_physics",
                 plana::world::SystemStage::PrePhysics,
                 {"runtime.root_motion_handoff"},
-                {"runtime.ragdoll_impact_triggers"}) &&
+                {"runtime.ragdoll_activation"}) &&
             Add("stage_order_probe.post_physics",
                 plana::world::SystemStage::PostPhysics,
                 {},
@@ -390,7 +390,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Names{
             "runtime.root_motion_handoff",
             "stage_order_probe.pre_physics",
-            "runtime.ragdoll_impact_triggers",
+            "runtime.ragdoll_activation",
             "physics.sync_from_world",
         }
     );

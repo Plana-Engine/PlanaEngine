@@ -113,6 +113,7 @@ namespace {
 void VehicleSandboxModule::OnRegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<VehicleOccupantComponent>();
     TargetWorld.RegisterComponent<VehicleGameplayComponent>();
+    TargetWorld.RegisterComponent<PedestrianImpactComponent>();
 }
 
 void VehicleSandboxModule::RegisterVehicleInputContext(platform::InputActionMap& InputActions) const {
@@ -159,6 +160,7 @@ void VehicleSandboxModule::RegisterVehicleInputContext(platform::InputActionMap&
 
 bool VehicleSandboxModule::OnInitialize(gameplay::GameModuleContext& Context) {
     GameplayTuning.ResetDefaults();
+    ImpactTuning.ResetDefaults();
 
     if (Context.TuningRegistry != nullptr) {
         world::RegisterProfiledTuningDomain<VehicleGameplayTuningStore, VehicleGameplayTuningParams>(
@@ -167,6 +169,13 @@ bool VehicleSandboxModule::OnInitialize(gameplay::GameModuleContext& Context) {
             "Vehicle Gameplay Tuning",
             "config/vehicle_gameplay_tuning.json",
             GameplayTuning
+        );
+        world::RegisterProfiledTuningDomain<PedestrianImpactTuningStore, PedestrianImpactTuningParams>(
+            *Context.TuningRegistry,
+            "pedestrian_impact",
+            "Pedestrian Impact Tuning",
+            "config/pedestrian_impact_tuning.json",
+            ImpactTuning
         );
     }
 
@@ -207,6 +216,17 @@ void VehicleSandboxModule::OnSceneLoaded(gameplay::GameModuleContext& Context) {
         VehicleGameplayComponent GameComp{};
         GameComp.GameplayTuningProfile = Profile;
         WorldRef.AddOrReplace<VehicleGameplayComponent>(Ent, std::move(GameComp));
+    }
+
+    // Every ragdoll character can be knocked down by high-speed hits unless the scene says otherwise.
+    std::vector<world::EntityId> RagdollsNeedingImpact;
+    WorldRef.EachDeterministic<physics::RagdollComponent>([&](world::EntityId Ent, const physics::RagdollComponent&) {
+        if (WorldRef.TryGet<PedestrianImpactComponent>(Ent) == nullptr) {
+            RagdollsNeedingImpact.push_back(Ent);
+        }
+    });
+    for (const world::EntityId Ent : RagdollsNeedingImpact) {
+        WorldRef.AddOrReplace<PedestrianImpactComponent>(Ent, PedestrianImpactComponent{});
     }
 
     if (Context.InputActions != nullptr) {
@@ -260,9 +280,9 @@ bool VehicleSandboxModule::OnRegisterSystems(world::SystemScheduler& Systems, st
         return Systems.AddSystem(std::move(Desc), OutError);
     };
 
-    // Input routing runs after the engine's player bridge; vehicle commands before ragdoll triggers and
-    // physics sync; occupant sync before, and the seated pose / steering Hand IK after, the humanoid
-    // post-physics sync, ahead of the camera rig.
+    // Input routing runs after the engine's player bridge; vehicle commands, then hit knockdown requests, before
+    // the engine's ragdoll activation and physics sync; occupant sync before, and the seated pose / steering Hand
+    // IK after, the humanoid post-physics sync, ahead of the camera rig.
     return Add("vehicle_sandbox.input",
                world::SystemStage::Input,
                {"runtime.player_character_input"},
@@ -271,8 +291,13 @@ bool VehicleSandboxModule::OnRegisterSystems(world::SystemScheduler& Systems, st
         Add("vehicle_sandbox.pre_physics",
             world::SystemStage::PrePhysics,
             {"runtime.root_motion_handoff"},
-            {"runtime.ragdoll_impact_triggers"},
+            {"runtime.ragdoll_activation"},
             &VehicleSandboxModule::HandlePrePhysicsStage) &&
+        Add("vehicle_sandbox.ragdoll_impact",
+            world::SystemStage::PrePhysics,
+            {"vehicle_sandbox.pre_physics"},
+            {"runtime.ragdoll_activation"},
+            &VehicleSandboxModule::HandleRagdollImpactStage) &&
         Add("vehicle_sandbox.post_physics",
             world::SystemStage::PostPhysics,
             {},
@@ -741,65 +766,118 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
             }
         }
     );
+}
 
-    // 4. High-speed vehicle chassis OBB vs standing pedestrian capsule -> request Ragdoll activation.
-    WorldRef.EachDeterministic<world::TransformComponent, physics::RagdollComponent>(
-        [&](world::EntityId Ent, const world::TransformComponent& Trans, physics::RagdollComponent& Rag) {
-            if (!Rag.Enabled || Rag.IsPhysicsActive() || Rag.TriggerRequested || !Rag.AutoTriggerOnHighImpact) {
-                return;
-            }
-            const auto* Occ = WorldRef.TryGet<VehicleOccupantComponent>(Ent);
-            if (Occ != nullptr && Occ->IsInVehicle()) {
-                return;
-            }
-            const auto* SelfChar = WorldRef.TryGet<physics::CharacterControllerComponent>(Ent);
-            const physics::RagdollTuningParams& RagTuning = PhysWorld.GetRagdollTuning().GetProfile(Rag.TuningProfile);
-            const f32 SpeedThresh = std::max(0.5f, RagTuning.DefaultImpactSpeedThresholdMps);
-            const f32 ImpulseThresh = std::max(10.0f, RagTuning.DefaultImpactImpulseThresholdNs);
-            const f32 RagMassKg = std::max(10.0f, RagTuning.TotalMassKg);
+void VehicleSandboxModule::HandleRagdollImpactStage(
+    gameplay::GameModuleContext& Context,
+    const gameplay::GameStepInfo& Step
+) {
+    world::World& WorldRef = *Context.ActiveWorld;
+    physics::PhysicsWorld& PhysWorld = *Context.Physics;
 
-            const physics::CharacterTuningParams& CharTuning = PhysWorld.GetCharacterTuning().GetProfile(
-                (SelfChar != nullptr) ? SelfChar->TuningProfile : std::string_view{"default"}
-            );
-            const f32 CharRadius = std::max(0.15f, CharTuning.CapsuleRadiusM + 0.07f);
-            const f32 CharHalfH = std::max(0.40f, CharTuning.StandingCapsuleHalfHeightM + CharTuning.CapsuleRadiusM);
-            const core::WorldPos64 CharCenter = Trans.Position.Translated(core::Vec3{0.0f, CharHalfH, 0.0f});
+    // Knockdown rules for one pedestrian, or nullptr when it cannot be knocked down right now.
+    const auto FindImpactRules = [&](world::EntityId Ent,
+                                     const physics::RagdollComponent& Rag) -> const PedestrianImpactTuningParams* {
+        const auto* Impact = WorldRef.TryGet<PedestrianImpactComponent>(Ent);
+        if (Impact == nullptr || !Impact->Enabled || !Rag.Enabled || Rag.IsPhysicsActive() || Rag.TriggerRequested) {
+            return nullptr;
+        }
+        return &ImpactTuning.GetProfile(
+            Impact->ImpactTuningProfile.empty() ? std::string_view{Rag.TuningProfile}
+                                                : std::string_view{Impact->ImpactTuningProfile}
+        );
+    };
 
-            WorldRef.EachDeterministic<world::TransformComponent, physics::VehicleComponent>(
-                [&](world::EntityId VehEnt,
-                    const world::TransformComponent& VehTrans,
-                    const physics::VehicleComponent& Veh) {
-                    if (Rag.TriggerRequested || !Veh.Enabled || VehEnt == Ent) {
-                        return;
-                    }
-                    const f32 VehSpeedMps = std::abs(Veh.SpeedKmh) / 3.6f;
-                    if (VehSpeedMps < SpeedThresh) {
-                        return;
-                    }
-                    const physics::VehicleTuningParams& VehTuning =
-                        PhysWorld.GetVehicleTuning().GetProfile(Veh.TuningProfile);
-                    const core::WorldPos64 BoxCenter =
-                        VehTrans.Position.Translated(VehTrans.Rotation * VehTuning.ChassisShapeLocalOffset);
-                    const core::DVec3 RelD = CharCenter.OffsetFrom(BoxCenter);
-                    const core::Vec3 RelLocal = glm::inverse(VehTrans.Rotation) *
-                        core::Vec3{static_cast<f32>(RelD.x), static_cast<f32>(RelD.y), static_cast<f32>(RelD.z)};
-                    const core::Vec3 Expanded =
-                        VehTuning.ChassisHalfExtents + core::Vec3{CharRadius, CharHalfH, CharRadius};
-                    if (std::abs(RelLocal.x) <= Expanded.x && std::abs(RelLocal.y) <= Expanded.y &&
-                        std::abs(RelLocal.z) <= Expanded.z) {
-                        core::Vec3 LaunchDir = VehTrans.Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
-                        if (Veh.ForwardSpeedMps < 0.0f) {
-                            LaunchDir = -LaunchDir;
-                        }
-                        const f32 EstImp = RagMassKg * VehSpeedMps;
-                        if (EstImp >= ImpulseThresh || VehSpeedMps >= SpeedThresh) {
-                            Rag.PendingImpulseNs = LaunchDir * (EstImp * RagTuning.HighImpactLaunchScale) +
-                                core::Vec3{0.0f, EstImp * RagTuning.HighImpactUpwardScale, 0.0f};
-                            Rag.TriggerRequested = true;
-                        }
-                    }
+    // 1. High-speed vehicle chassis OBB vs standing pedestrian capsule (simulated ticks only).
+    if (Step.EffectiveSimDeltaSeconds > 0.0) {
+        WorldRef.EachDeterministic<world::TransformComponent, physics::RagdollComponent>(
+            [&](world::EntityId Ent, const world::TransformComponent& Trans, physics::RagdollComponent& Rag) {
+                const PedestrianImpactTuningParams* Rules = FindImpactRules(Ent, Rag);
+                if (Rules == nullptr) {
+                    return;
                 }
-            );
+                const auto* Occ = WorldRef.TryGet<VehicleOccupantComponent>(Ent);
+                if (Occ != nullptr && Occ->IsInVehicle()) {
+                    return;
+                }
+                const auto* SelfChar = WorldRef.TryGet<physics::CharacterControllerComponent>(Ent);
+                const physics::RagdollTuningParams& RagTuning =
+                    PhysWorld.GetRagdollTuning().GetProfile(Rag.TuningProfile);
+                const f32 SpeedThresh = std::max(0.5f, Rules->ImpactSpeedThresholdMps);
+                const f32 ImpulseThresh = std::max(10.0f, Rules->ImpactImpulseThresholdNs);
+                const f32 RagMassKg = std::max(10.0f, RagTuning.TotalMassKg);
+
+                const physics::CharacterTuningParams& CharTuning = PhysWorld.GetCharacterTuning().GetProfile(
+                    (SelfChar != nullptr) ? SelfChar->TuningProfile : std::string_view{"default"}
+                );
+                const f32 CharRadius = std::max(0.15f, CharTuning.CapsuleRadiusM + 0.07f);
+                const f32 CharHalfH =
+                    std::max(0.40f, CharTuning.StandingCapsuleHalfHeightM + CharTuning.CapsuleRadiusM);
+                const core::WorldPos64 CharCenter = Trans.Position.Translated(core::Vec3{0.0f, CharHalfH, 0.0f});
+
+                WorldRef.EachDeterministic<world::TransformComponent, physics::VehicleComponent>(
+                    [&](world::EntityId VehEnt,
+                        const world::TransformComponent& VehTrans,
+                        const physics::VehicleComponent& Veh) {
+                        if (Rag.TriggerRequested || !Veh.Enabled || VehEnt == Ent) {
+                            return;
+                        }
+                        const f32 VehSpeedMps = std::abs(Veh.SpeedKmh) / 3.6f;
+                        if (VehSpeedMps < SpeedThresh) {
+                            return;
+                        }
+                        const physics::VehicleTuningParams& VehTuning =
+                            PhysWorld.GetVehicleTuning().GetProfile(Veh.TuningProfile);
+                        const core::WorldPos64 BoxCenter =
+                            VehTrans.Position.Translated(VehTrans.Rotation * VehTuning.ChassisShapeLocalOffset);
+                        const core::DVec3 RelD = CharCenter.OffsetFrom(BoxCenter);
+                        const core::Vec3 RelLocal = glm::inverse(VehTrans.Rotation) *
+                            core::Vec3{static_cast<f32>(RelD.x), static_cast<f32>(RelD.y), static_cast<f32>(RelD.z)};
+                        const core::Vec3 Expanded =
+                            VehTuning.ChassisHalfExtents + core::Vec3{CharRadius, CharHalfH, CharRadius};
+                        if (std::abs(RelLocal.x) <= Expanded.x && std::abs(RelLocal.y) <= Expanded.y &&
+                            std::abs(RelLocal.z) <= Expanded.z) {
+                            core::Vec3 LaunchDir = VehTrans.Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
+                            if (Veh.ForwardSpeedMps < 0.0f) {
+                                LaunchDir = -LaunchDir;
+                            }
+                            const f32 EstImp = RagMassKg * VehSpeedMps;
+                            if (EstImp >= ImpulseThresh || VehSpeedMps >= SpeedThresh) {
+                                Rag.PendingImpulseNs = LaunchDir * (EstImp * Rules->VehicleHitLaunchScale) +
+                                    core::Vec3{0.0f, EstImp * Rules->VehicleHitUpwardScale, 0.0f};
+                                Rag.TriggerRequested = true;
+                            }
+                        }
+                    }
+                );
+            }
+        );
+    }
+
+    // 2. Any hard solver contact from the last physics step (other pedestrians, props, walls).
+    const auto LastContacts = PhysWorld.GetLastStepContacts();
+    WorldRef.EachDeterministic<world::TransformComponent, physics::RagdollComponent>(
+        [&](world::EntityId Ent, const world::TransformComponent& /*Trans*/, physics::RagdollComponent& Rag) {
+            const PedestrianImpactTuningParams* Rules = FindImpactRules(Ent, Rag);
+            if (Rules == nullptr) {
+                return;
+            }
+            const physics::RagdollTuningParams& RagTuning = PhysWorld.GetRagdollTuning().GetProfile(Rag.TuningProfile);
+            const f32 SpeedThresh = std::max(0.5f, Rules->ImpactSpeedThresholdMps);
+            const f32 ImpulseThresh = std::max(10.0f, Rules->ImpactImpulseThresholdNs);
+            const f32 RagMassKg = std::max(10.0f, RagTuning.TotalMassKg);
+            for (const physics::CollisionContactEvent& Ev : LastContacts) {
+                if (Ev.IsTriggerOverlap || (Ev.EntityA != Ent && Ev.EntityB != Ent)) {
+                    continue;
+                }
+                if (Ev.RelativeSpeed >= SpeedThresh || Ev.NormalImpulse >= ImpulseThresh) {
+                    const core::Vec3 PushDir = (Ev.EntityA == Ent) ? -Ev.WorldNormal : Ev.WorldNormal;
+                    Rag.PendingImpulseNs = PushDir * std::max(Ev.NormalImpulse, RagMassKg * Ev.RelativeSpeed) +
+                        core::Vec3{0.0f, Rules->ContactUpwardPopImpulseNs, 0.0f};
+                    Rag.TriggerRequested = true;
+                    break;
+                }
+            }
         }
     );
 }

@@ -20,8 +20,10 @@ namespace plana::runtime {
 // FrameStage::PrePhysics: Transfers extracted Root Motion translation & yaw deltas into Physics/ECS.
 void HandOffRootMotionToPhysics(world::World& ActiveWorld, anim::AnimationSystem& Anim);
 
-// FrameStage::PrePhysics: Activates 11-limb Jolt Ragdolls on explicit request or high-impact solver contact.
-void EvaluateHighImpactRagdollTriggers(
+// FrameStage::PrePhysics: Activates 11-limb Jolt Ragdolls whose RagdollComponent::TriggerRequested is set
+// (by game systems, DevTools or agent RPC), applying RagdollComponent::PendingImpulseNs. Deciding when a hit
+// should knock a character down is game logic (e.g. vehicle_sandbox.ragdoll_impact), not the engine's.
+void ActivateRequestedRagdolls(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,
     const anim::AnimationSystem& Anim

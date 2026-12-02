@@ -71,6 +71,43 @@ struct VehicleGameplayTuningTraits {
 // Named-profile `Tuning` store for VehicleGameplayTuningParams (see world::ProfileTuningStore).
 using VehicleGameplayTuningStore = world::ProfileTuningStore<VehicleGameplayTuningTraits>;
 
+// Content-layer rules for knocking pedestrians into ragdoll on a hit: thresholds for solver contacts and for
+// the vehicle chassis vs standing capsule overlap, and the launch impulse. Profiles are looked up by
+// PedestrianImpactComponent::ImpactTuningProfile, or by the entity's ragdoll tuning profile name when empty.
+struct PedestrianImpactTuningParams {
+    f32 ImpactSpeedThresholdMps = 7.5f;
+    f32 ImpactImpulseThresholdNs = 420.0f;
+    // Upward impulse added to a contact-triggered knockdown.
+    f32 ContactUpwardPopImpulseNs = 180.0f;
+    // Launch impulse of a vehicle hit, as fractions of (ragdoll mass x vehicle speed).
+    f32 VehicleHitLaunchScale = 0.95f;
+    f32 VehicleHitUpwardScale = 0.38f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct PedestrianImpactTuningTraits {
+    using Params = PedestrianImpactTuningParams;
+    static constexpr world::ProfileTuningPolicy Policy{.StrictSchemaVersion = false, .RequireProfileOnLoad = false};
+    [[nodiscard]] static std::string_view DomainKey() noexcept {
+        return "pedestrian_impact_tuning";
+    }
+    static void BuildDefaults(std::string& OutDefaultProfileName, std::unordered_map<std::string, Params>& OutProfiles);
+    [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
+};
+
+using PedestrianImpactTuningStore = world::ProfileTuningStore<PedestrianImpactTuningTraits>;
+
+// Content-layer ECS component: this ragdoll character is knocked down by high-speed hits
+// (vehicle_sandbox.ragdoll_impact). Added on scene load to every RagdollComponent entity that lacks it.
+struct PedestrianImpactComponent {
+    bool Enabled = true;
+    // Empty: use the entity's RagdollComponent::TuningProfile name.
+    std::string ImpactTuningProfile;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Content-layer ECS component attached to characters capable of entering/driving vehicles.
 struct VehicleOccupantComponent {
     bool Enabled = true;
