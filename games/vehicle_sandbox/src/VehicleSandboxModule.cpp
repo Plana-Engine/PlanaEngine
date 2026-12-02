@@ -314,7 +314,7 @@ bool VehicleSandboxModule::OnRegisterSystems(world::SystemScheduler& Systems, st
             world::SystemStage::PostPhysics,
             {},
             {"runtime.humanoid_post_physics"},
-            {"RigidBody", "Vehicle", "VehicleOccupant"},
+            {"Name", "RigidBody", "Vehicle", "VehicleOccupant"},
             {"Transform", "CharacterController", "ThirdPersonCamera"},
             &VehicleSandboxModule::HandlePostPhysicsStage) &&
         Add("vehicle_sandbox.pre_anim",
