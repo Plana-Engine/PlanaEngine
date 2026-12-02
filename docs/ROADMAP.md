@@ -151,12 +151,12 @@ flowchart TB
     - **상·하체 레이어 블렌딩(Bone Mask & Additive Layer)**: 이동 중 상체 독립 동작(`Wave`·`HitRecoil`) 합성
     - **Root Motion** 추출(`ConsumeRootMotionDelta`) 및 `CharacterControllerComponent` 연동, 결정적 발 접지 **애니메이션 이벤트 훅(`AnimNotifyEvent`: `FootstepLeft`/`FootstepRight`)**, 워커 스레드별 제로 할당 스크래치 버퍼 재사용
   - [x] **실전 IK & Jolt 물리 래그돌 (`plana::anim` ↔ `plana::physics`, `plana::runtime` 조율)**:
-    - 해석적 2-Bone IK를 `Runtime` 물리 레이캐스트와 결합한 **Foot Placement IK + Pelvis 높이 보정**(경사로·계단 접지, Pole Vector Swivel 및 발바닥 법선 정렬), 시선·머리 **Look-At IK**(`SolveLookAtIk`), 범용 양손 **Hand IK**(`HumanoidIkComponent::EnableHandIk`, 스티어링 휠 타깃 연결은 `games/vehicle_sandbox` 컨텐츠 계층에서 주입)
+    - 해석적 2-Bone IK를 `Runtime` 물리 레이캐스트와 결합한 **Foot Placement IK + Pelvis 높이 보정**(경사로·계단 접지, Pole Vector Swivel 및 발바닥 법선 정렬), 시선·머리 **Look-At IK**(`SolveLookAtIk`), 범용 양손 **Hand IK**(`HandIkComponent`, 스티어링 휠 타깃 연결은 `games/vehicle_sandbox` 컨텐츠 계층에서 주입)
     - `plana::physics` 11-림브 **`JPH::Ragdoll`**(`SwingTwistConstraint`/`HingeConstraint`), `PhysicsLayer::{Ragdoll, Hitbox}` 및 자가·캡슐 충돌 필터(`JPH::GroupFilterTable`) 통합(`content/config/humanoid_ragdoll.ragdoll.json` `Tuning` + `Hot Reload`): 고속 차량/충격 피격 시 애니메이션 → 물리 래그돌 전환 및 안착 후 기상(`GetUpFront`/`GetUpBack`) 포즈 크로스페이드 복귀
   - [x] **표정(Morph Targets), 모듈형 파츠, 반투명 패스 & 스키닝 LOD (`plana::asset`, `plana::render`, `plana::agent`)**:
     - `.passet` 바이너리 포맷 및 `tools/cooker`에 **Morph Target 델타 스트림(`MRHD`/`MRNM`/`MRP0`, 16바이트 해시 심 보존 `meshoptimizer` 리매핑 + Sparse Accessor 지원)** 및 `AnimationTargetProperty::MorphWeights` 쿠킹 확장, 스파스 활성 모프 GPU 평가(`GlobalMorphDeltaArena` + `ActiveMorphBuffers`: 표정·눈 깜빡임·립싱크, PBR/Toon·4-CSM·TAA `PrevWeight`·`SelectionOutline` 일관 지원, 비모프 메시 제로 오버헤드)
     - **`AlphaMode::Blend` 반투명 PBR 패스(`HdrTransparentPbrPass`)** 추가(단일 컬러 타깃 백투프론트 정렬 합성, VRoid 눈 하이라이트·바이저 정상 렌더링) 및 다중 스킨드 메시 프리팹 자동 전개
-    - `MasterPoseEntityUuid` 및 `ModularCharacterComponent` 본 팔레트 Zero-Copy 공유 기반 **모듈형 캐릭터 파츠 조합**(머리·헤어·상의·하의·신발·액세서리 스킨드 메시 슬롯 교체)
+    - `MasterPoseEntityUuid` 본 팔레트 Zero-Copy 공유 기반 **모듈형 캐릭터 파츠 조합**(머리·헤어·상의·하의·신발·액세서리를 파츠별 `SkeletalMesh` 엔티티로 교체, 처음의 슬롯형 `ModularCharacterComponent`는 2026-12 같은 일을 하는 길을 하나로 줄이며 제거)
     - 거리별 메시 **LOD(`Lods[0..3]`) 선택**, 원거리 애니메이션 업데이트 주기 쓰로틀링(`AnimLodThrottleConfig`), 래그돌 동적 바운딩 구 갱신, 순수 리플렉션 자동 인스펙터 연동 및 `AgentDispatcher` `"ragdoll"`·`"animgraph"` 도메인 연동
   - [x] **표준 풀 리그 휴머노이드 레퍼런스 에셋 & 자동 검증 (`content/`, `scripts/`, `tests/`)**:
     - CI/Headless 오프라인 재현용 오픈소스 휴머노이드 캐릭터 2종(`mpfb2_human.glb` 공식 CC0 MPFB2 53본 A-Pose + `vroid_sample_a.vrm` 공식 Pixiv VRoid 서브컬처 여성 캐릭터, `scripts/build_mpfb2_human.py`) 쿠킹 및 쇼케이스 씬(`content/scenes/m5_humanoid_showcase.scene.json`) 구성
@@ -272,7 +272,7 @@ flowchart TB
     - **평소 성능 영향 없음**: 세 기능 모두 에이전트 요청을 처리할 때만 실행되고 매 프레임 비용을 추가하지 않습니다.
   - **DevTools 플레이 / 편집 두 모드 (`plana::devtools`)**: 레이아웃·카메라·시뮬레이션 상태를 두 모드로 묶습니다.
     - **플레이 모드(Play)**: 일반 창 실행(`--window`) 중 `F1`로 토글하는 인게임 오버레이. 게임이 계속 돌고 게임 카메라를 유지하며 Inspector·`Tuning` 슬라이더·Diagnostics로 실시간 조정합니다. 기즈모는 쓰지 않습니다.
-    - **편집 모드(Edit)**: 도킹 레이아웃(Hierarchy·Inspector 확대), 시뮬레이션 일시정지 + 한 프레임 진행(일시정지 `F9`·1틱 진행 `F10`과 `Runtime::RequestSimulationStep`은 M8 전에 선행 완료, 한 프레임 뒤로는 M10 틱 스냅샷), 자유 카메라, 뷰포트 클릭 피킹 + 3D 이동/회전/스케일 트랜스폼 기즈모. 단축키 하나로 전환하며, 편집 모드에서 나오면 멈춘 지점에서 이어서 플레이합니다(저장된 배치로 리셋하지 않음).
+    - **편집 모드(Edit)**: 도킹 레이아웃(Hierarchy·Inspector 확대), 시뮬레이션 일시정지 + 한 프레임 진행(일시정지 `F9`·1틱 진행 `F10`과 `Runtime::RequestSimulationStep`, 일시정지 중 에이전트 `sim.step`의 틱 진행은 M8 전에 선행 완료, 한 프레임 뒤로는 M10 틱 스냅샷), 자유 카메라, 뷰포트 클릭 피킹 + 3D 이동/회전/스케일 트랜스폼 기즈모. 단축키 하나로 전환하며, 편집 모드에서 나오면 멈춘 지점에서 이어서 플레이합니다(저장된 배치로 리셋하지 않음).
     - 모드는 저장 규칙을 바꾸지 않습니다. 어느 모드든 위 통일 편집 모델을 따릅니다.
   - **변경 표시 (`plana::devtools`)**: Inspector에서 변경 세트에 든 필드를 색으로 강조, 상단에 미저장 변경 개수 배지, 변경 목록에 출처(사람/에이전트) 표시. 사람이 규칙을 외우지 않아도 "강조된 것만 저장된다"가 보이게 합니다.
   - **선언적 프리팹(`.prefab.json`) 스폰 & 오버라이드 (`plana::world`, `plana::agent`)**: 계층형 엔티티 묶음(무대·레벨 모듈·소품·캐릭터 세트) 프리팹 에셋화, 인스턴스별 컴포넌트 오버라이드, 비파괴 핫리로드. 인스턴스를 고치면 기본적으로 씬 쪽 인스턴스 오버라이드로 저장하고, 프리팹 원본(`.prefab.json`)은 `prefab.apply` 또는 사람의 명시적 요청으로만 고칩니다

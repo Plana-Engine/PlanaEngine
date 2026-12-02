@@ -625,6 +625,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
 
         std::unordered_set<std::string> JsonKeys;
         std::unordered_set<std::string> CppNames;
+        std::vector<std::string> FeatureToggles;
 
         for (const plana::core::FieldDescriptor& Field : Desc->Fields) {
             INFO("Field: " << Desc->Name << "." << Field.JsonKey);
@@ -637,6 +638,10 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
 
             if (Field.Kind == plana::core::FieldKind::Enum) {
                 CHECK_FALSE(Field.EnumOptions.empty());
+            }
+            if (Field.Kind == plana::core::FieldKind::Bool && Field.CppName.starts_with("Enable") &&
+                Field.CppName != "Enabled") {
+                FeatureToggles.push_back(Field.CppName);
             }
 
             // Every reflected component field must be Inspectable (no invisible ghost fields).
@@ -658,6 +663,17 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
                 REQUIRE(UuidField != nullptr);
                 CHECK(UuidField->Kind == plana::core::FieldKind::Uuid);
             }
+        }
+
+        // One feature per component (docs/ARCHITECTURE.md component split rule): features that can be on
+        // together are separate components toggled by being attached (plus one `Enabled` pause flag), never
+        // several `Enable<Feature>` switches in one component. A single `Enable<Option>` behavior option is fine.
+        {
+            INFO(
+                "Component " << Desc->Name << " has several Enable* feature switches; split each feature into its "
+                             << "own component (docs/ARCHITECTURE.md component split rule)"
+            );
+            CHECK(FeatureToggles.size() <= 1u);
         }
 
         // Verify cloned pool round-trip under Serializable and LiveTunable contexts.

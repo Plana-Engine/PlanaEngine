@@ -25,6 +25,7 @@ import json
 import os
 import sys
 
+sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from format_json import to_canonical_text  # noqa: E402
 

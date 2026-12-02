@@ -7,7 +7,7 @@
 - **MooaToon**은 Jason Ma가 만든 UE5 툰 렌더링 솔루션으로, 수정된 UE 엔진 포크(`MooaToon-Engine`, 셰이더 핵심은 `ToonShadingCommon.ush` 등)와 플러그인(머티리얼·Ramp 아틀라스·LookDev 블루프린트), Houdini 베이킹 파이프라인으로 구성된다.
 - 엔진 포크 저장소(`Jason-Ma-0012/MooaToon-Engine`)는 UE EULA 때문에 **Epic 계정과 연동된 GitHub 계정만 접근 가능**하다. 대신 공개 저장소 `JasonMa0012/MooaToon`의 GitHub 릴리스로 배포되는 **프리컴파일 엔진(Installed Build)에는 `Engine/Shaders` 소스가 그대로 들어 있다.** 분할 zip의 중앙 디렉터리를 읽어 셰이더 파일만 범위 다운로드했다(전체 약 17GB 중 3MB). `// Mooa` 표시가 있는 셰이더 29개를 확인했고 핵심은 `ToonShadingCommon.ush`(GBuffer 패킹, 공통 수학)와 `ToonShadingModel.ush`(Toon BxDF)다. 플러그인 머티리얼(`.uasset`)과 C++(외곽선 역 컬링 등)은 읽지 않았다.
 - 출처 표시: 공식 문서에서 온 내용은 표시 없이 쓰고, **셰이더 소스를 읽고 확인한 내용은 `[코드]`** 로 표시했다(2.10절에 모음). 소스로 반증된 이전 추론은 고쳤다. 구현 시 `[코드]` 항목은 "MooaToon이 이렇게 한다"는 참고일 뿐이며 그대로 옮기면 안 된다(아래 라이선스).
-- **라이선스**: 셰이더 파일 머리에는 "Copyright Jason Ma. All Rights Reserved"가 있고, MooaToon 라이선스는 엔진 변경분·플러그인 콘텐츠뿐 아니라 저자가 설계한 "Rendering Technology(기술 개념)"까지 상업적 사용 시 상업 라이선스를 요구한다고 명시한다. 따라서 Plana는 MooaToon 코드·에셋(Ramp 아틀라스, 커브, 머티리얼)을 가져오지 않고, 아래 제안도 **MooaToon 이전부터 공개된 업계 기법**(Guilty Gear Xrd GDC 2015/4Gamer 기사, UTS, 원신 계열 SDF 얼굴 그림자, Kajiya-Kay 등)을 출처로 삼아 독자 구현해야 한다. 이 문서는 요약·비교만 하며 코드를 옮기지 않았다. 수식은 동작을 설명할 만큼만 말로 풀어 썼다.
+- **라이선스**: 셰이더 파일 머리에는 "Copyright Jason Ma. All Rights Reserved"가 있고, MooaToon 라이선스는 엔진 변경분·플러그인 콘텐츠뿐 아니라 저자가 설계한 "Rendering Technology(기술 개념)"까지 상업적 사용 시 상업 라이선스를 요구한다고 명시한다. 따라서 Plana는 MooaToon 코드·에셋(Ramp 아틀라스, 커브, 머티리얼)을 가져오지 않고, 아래 제안도 **MooaToon 이전부터 공개된 업계 기법**(Guilty Gear Xrd GDC 2015/4Gamer 기사, UTS, 원신 계열 SDF 얼굴 그림자, Kajiya-Kay 등)을 출처로 삼아 독자 구현해야 한다. 이 문서는 요약·비교만 하며 코드를 옮기지 않았다. 각 기법과 P1 항목의 공개 출처는 [TOON_PUBLIC_REFERENCES.md](TOON_PUBLIC_REFERENCES.md)에 정리했다. 수식은 동작을 설명할 만큼만 말로 풀어 썼다.
 
 ## 1. MooaToon 아키텍처: UE 디퍼드 파이프라인에 끼워 넣는 방식
 

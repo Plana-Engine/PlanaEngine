@@ -10,8 +10,10 @@ Usage: python scripts/build_m6_showcase_scenes.py
 
 import math
 import os
+import sys
 
-from format_json import write_canonical
+sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
+from format_json import write_canonical  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENE_DIR = os.path.join(ROOT, "content", "scenes")
