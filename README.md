@@ -49,6 +49,10 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark_m3.ps1
 # Launch Content-Layer Vehicle Sandbox (IGameModule: enter/exit, arcade assists, steering Hand IK)
 .\build\windows-debug\bin\plana_vehicle_sandbox.exe --window --content-root content
 
+# Double-click / run plana.exe with no arguments: empty scene in a maximized window
+# (same as --window --maximized --scene empty; any explicit flag keeps the old headless default)
+.\build\windows-debug\bin\plana.exe
+
 # Run Headless M5 Humanoid Showcase offscreen render & Golden Image SSIM/RMSE verification
 .\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/m5_humanoid_showcase.scene.json --frames 4 --width 320 --height 240 --golden tests/golden/m5_humanoid_showcase_320x240.png
 

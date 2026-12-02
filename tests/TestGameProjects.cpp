@@ -152,6 +152,32 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("Engine runner argument policy: bare launch opens an empty scene in a window", "[cli]") {
+    using plana::cli::BuildEngineCliArgs;
+
+    SECTION("bare launch opens a maximized window on an empty scene") {
+        const std::vector<std::string> Out = BuildEngineCliArgs({}, true);
+        CHECK(Out == std::vector<std::string>{"--window", "--maximized", "--scene", "empty"});
+        const std::vector<std::string_view> Views(Out.begin(), Out.end());
+        const plana::cli::ParseResult Parsed = plana::cli::ParseArgs(Views);
+        REQUIRE(Parsed.Ok);
+        CHECK(Parsed.Options.Mode == plana::runtime::RuntimeMode::Window);
+        CHECK(Parsed.Options.Maximized);
+        CHECK_FALSE(Parsed.Options.LaunchDevTools);
+        CHECK(Parsed.Options.DemoScene == plana::render::DemoSceneKind::WorldScene);
+        CHECK(Parsed.Options.StartEmptyWorldScene);
+        CHECK(Parsed.Options.SceneFilePath.empty());
+        CHECK(Parsed.Options.Frames == 0u);
+    }
+    SECTION("headless-only builds keep the headless default") {
+        CHECK(BuildEngineCliArgs({}, false).empty());
+    }
+    SECTION("explicit arguments pass through unchanged") {
+        const std::vector<std::string_view> Args{"--headless", "--frames", "4"};
+        CHECK(BuildEngineCliArgs(Args, true) == std::vector<std::string>{"--headless", "--frames", "4"});
+    }
+}
+
 TEST_CASE("Runtime reports scenes opened without their required game module", "[runtime][game_project]") {
     using namespace plana;
     const bool PrevConsole = core::Logger::IsConsoleEnabled();

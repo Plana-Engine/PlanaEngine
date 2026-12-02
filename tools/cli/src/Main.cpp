@@ -1,5 +1,6 @@
 #include <cstdio>
 #include <exception>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -7,13 +8,20 @@
 
 int main(int Argc, char** Argv) {
     try {
-        std::vector<std::string_view> Args;
+        std::vector<std::string_view> RawArgs;
         if (Argc > 1) {
-            Args.reserve(static_cast<std::size_t>(Argc - 1));
+            RawArgs.reserve(static_cast<std::size_t>(Argc - 1));
             for (int Index = 1; Index < Argc; ++Index) {
-                Args.emplace_back(Argv[Index]);
+                RawArgs.emplace_back(Argv[Index]);
             }
         }
+#if defined(PLANA_HEADLESS_ONLY)
+        constexpr bool BareRunOpensWindow = false;
+#else
+        constexpr bool BareRunOpensWindow = true;
+#endif
+        const std::vector<std::string> OwnedArgs = plana::cli::BuildEngineCliArgs(RawArgs, BareRunOpensWindow);
+        const std::vector<std::string_view> Args(OwnedArgs.begin(), OwnedArgs.end());
         return plana::cli::RunCli(Args);
     } catch (const std::exception& Ex) {
         std::fprintf(stderr, "[FATAL][CLI] Unhandled exception: %s\n", Ex.what());
