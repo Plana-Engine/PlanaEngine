@@ -29,6 +29,7 @@ endif()
 
 add_library(plana_audio STATIC
     src/AudioEngine.cpp
+    src/PaudioSource.cpp
 )
 add_library(plana::audio ALIAS plana_audio)
 
@@ -42,6 +43,7 @@ target_link_libraries(plana_audio
         plana::core
     PRIVATE
         plana::compiler_options
+        plana::asset
         miniaudio_backend
         Opus::opus
 )

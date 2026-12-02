@@ -6,6 +6,7 @@ add_executable(plana_tests
     TestAssetAndCooker.cpp
     TestAudioEngine.cpp
     TestAudioRuntime.cpp
+    TestPaudio.cpp
     TestCanonicalJson.cpp
     TestCaptureDeterminism.cpp
     TestCoreFoundation.cpp

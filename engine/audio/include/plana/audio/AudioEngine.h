@@ -54,8 +54,9 @@ public:
     [[nodiscard]] u32 GetSampleRate() const noexcept;
     [[nodiscard]] u32 GetChannels() const noexcept;
 
-    // Opens an encoded stream held in memory (WAV, FLAC or MP3). It decodes on the thread that calls ReadFrames
-    // and is resampled to the engine's rate and channel count. Streams start paused at frame 0.
+    // Opens an encoded stream held in memory: a cooked .paudio container (Raw Opus, the runtime format) or a WAV,
+    // FLAC or MP3 file. It decodes on the thread that calls ReadFrames and is converted to the engine's rate and
+    // channel count. Streams start paused at frame 0.
     [[nodiscard]] AudioStreamHandle OpenStreamFromMemory(
         std::vector<u8> EncodedBytes,
         std::string_view DebugName,

@@ -369,7 +369,7 @@ static_assert(sizeof(AnimationChannelBinaryDesc) == 24, "AnimationChannelBinaryD
 struct AudioHeaderBinaryDesc {
     u32 SampleRateHz = 48000;
     u16 ChannelCount = 1;
-    u8 EncodingKind = 0;  // 0=PCM16, 1=ADPCM, 2=RawOpus
+    u8 EncodingKind = 0;  // AudioEncodingKind: 0=PCM16, 1=ADPCM, 2=RawOpus
     u8 IsStreaming = 0;
     u64 TotalFrames = 0;
     u32 PreSkipSamples = 0;
@@ -378,6 +378,36 @@ struct AudioHeaderBinaryDesc {
     u32 PreloadHeadBytes = 0;
 };
 static_assert(sizeof(AudioHeaderBinaryDesc) == 32, "AudioHeaderBinaryDesc must be 32 bytes");
+
+// M8 .paudio (AssetKind::Audio) with EncodingKind RawOpus:
+// - ChunkAudioHeader: one AudioHeaderBinaryDesc. TotalFrames counts output frames (48 kHz) after PreSkipSamples
+//   (the encoder lookahead) are dropped; PreRollMilliseconds is how much audio a seek decodes and discards
+//   before its target so the decoder state has converged.
+// - ChunkAudioPackets: Param0 = frames per packet, Param1 = packet count. Packets back to back, each a u16
+//   little-endian byte length followed by that many bytes of one Opus packet. Packet p decodes the encoded frames
+//   [p * FramesPerPacket, (p + 1) * FramesPerPacket); output frame f is encoded frame f + PreSkipSamples.
+// - ChunkAudioSeekTable: AudioSeekEntryBinaryDesc entries every PaudioSeekIntervalPackets packets, so a streamed
+//   read can jump to a packet without scanning. PreloadHeadBytes is the packet byte count of the first second
+//   (what a streaming reader keeps resident); M8 loads whole files, so no separate ChunkAudioPreloadHead is written.
+enum class AudioEncodingKind : u8 {
+    Pcm16 = 0,
+    Adpcm = 1,
+    RawOpus = 2,
+};
+
+inline constexpr u32 PaudioSampleRate = 48000u;
+inline constexpr u32 PaudioOpusFramesPerPacket = 960u;  // 20 ms at 48 kHz
+inline constexpr u32 PaudioSeekIntervalPackets = 50u;  // one seek entry per second
+inline constexpr u32 PaudioPreRollMilliseconds = 80u;
+
+struct AudioSeekEntryBinaryDesc {
+    // First encoded frame of the packet (PacketIndex * FramesPerPacket).
+    u64 EncodedFrame = 0;
+    u32 PacketIndex = 0;
+    // Offset of the packet's length prefix inside ChunkAudioPackets.
+    u32 ByteOffset = 0;
+};
+static_assert(sizeof(AudioSeekEntryBinaryDesc) == 16, "AudioSeekEntryBinaryDesc must be 16 bytes");
 
 struct AssetChunkWriteInput {
     u32 ChunkId = 0;

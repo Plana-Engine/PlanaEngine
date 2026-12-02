@@ -10,6 +10,8 @@
 #include <optional>
 #include <utility>
 
+#include "PaudioSource.h"
+
 namespace plana::audio {
 
 namespace {
@@ -17,6 +19,7 @@ namespace {
 enum class StreamSource : u8 {
     Decoder,
     Pcm,
+    Paudio,
 };
 
 // One open stream. Heap-allocated so the miniaudio objects, which point at each other and at the source bytes,
@@ -28,6 +31,7 @@ struct StreamState {
     std::vector<f32> PcmSamples;
     ma_decoder Decoder{};
     ma_audio_buffer Buffer{};
+    std::unique_ptr<PaudioSource> Paudio;
     ma_sound Sound{};
     bool SourceReady = false;
     bool SoundReady = false;
@@ -47,15 +51,22 @@ struct StreamState {
         if (SourceReady) {
             if (Source == StreamSource::Decoder) {
                 (void)ma_decoder_uninit(&Decoder);
-            } else {
+            } else if (Source == StreamSource::Pcm) {
                 ma_audio_buffer_uninit(&Buffer);
             }
         }
     }
 
     [[nodiscard]] ma_data_source* GetDataSource() noexcept {
-        return (Source == StreamSource::Decoder) ? static_cast<ma_data_source*>(&Decoder)
-                                                 : static_cast<ma_data_source*>(&Buffer);
+        switch (Source) {
+            case StreamSource::Decoder:
+                return static_cast<ma_data_source*>(&Decoder);
+            case StreamSource::Paudio:
+                return static_cast<ma_data_source*>(Paudio.get());
+            case StreamSource::Pcm:
+                break;
+        }
+        return static_cast<ma_data_source*>(&Buffer);
     }
 };
 
@@ -174,6 +185,16 @@ AudioStreamHandle AudioEngine::OpenStreamFromMemory(
     }
     auto NewStream = std::make_unique<StreamState>();
     NewStream->Name = std::string(DebugName);
+    if (IsAssetContainer(EncodedBytes)) {
+        NewStream->Source = StreamSource::Paudio;
+        NewStream->Paudio = std::make_unique<PaudioSource>();
+        if (!InitPaudioSource(std::move(EncodedBytes), *NewStream->Paudio, OutError)) {
+            OutError = std::format("audio stream '{}': {}", DebugName, OutError);
+            return {};
+        }
+        NewStream->SourceReady = true;
+        return Self->Register(std::move(NewStream), OutError);
+    }
     NewStream->Source = StreamSource::Decoder;
     NewStream->EncodedBytes = std::move(EncodedBytes);
     const ma_decoder_config DecoderConfig =
@@ -330,7 +351,9 @@ nlohmann::json AudioEngine::Inspect() const {
         Streams.push_back({
             {"handle", Id},
             {"name", Entry->Name},
-            {"source", Entry->Source == StreamSource::Decoder ? "decoder" : "pcm"},
+            {"source",
+             Entry->Source == StreamSource::Paudio ? "paudio"
+                                                   : (Entry->Source == StreamSource::Decoder ? "decoder" : "pcm")},
             {"playing", IsPlaying(Handle)},
             {"cursor_frames", GetStreamCursorFrames(Handle)},
             {"length_frames", GetStreamLengthFrames(Handle)},

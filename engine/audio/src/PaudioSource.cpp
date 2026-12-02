@@ -1,0 +1,235 @@
+#include "PaudioSource.h"
+
+#include <opus.h>
+
+#include <algorithm>
+#include <cstring>
+#include <format>
+
+#include "plana/asset/AssetFormat.h"
+
+namespace plana::audio {
+
+namespace {
+
+[[nodiscard]] PaudioSource& AsSource(ma_data_source* DataSource) noexcept {
+    return *static_cast<PaudioSource*>(DataSource);
+}
+
+// Repositions to output frame Frame: reset the decoder and restart PreRollFrames before the packet that holds it.
+void SeekSource(PaudioSource& Source, u64 Frame) noexcept {
+    Source.Cursor = std::min(Frame, Source.TotalFrames);
+    const u64 EncodedTarget = Source.Cursor + Source.PreSkip;
+    const u64 EncodedStart = (EncodedTarget > Source.PreRollFrames) ? (EncodedTarget - Source.PreRollFrames) : 0u;
+    Source.NextPacket = static_cast<u32>(EncodedStart / Source.FramesPerPacket);
+    Source.NextPacketOutputFrame =
+        (static_cast<i64>(Source.NextPacket) * Source.FramesPerPacket) - static_cast<i64>(Source.PreSkip);
+    Source.PendingOffset = 0;
+    Source.PendingCount = 0;
+    (void)opus_decoder_ctl(Source.Decoder, OPUS_RESET_STATE);
+}
+
+// Decodes the next packet into Pending. Returns false past the last packet.
+[[nodiscard]] bool DecodeNextPacket(PaudioSource& Source) noexcept {
+    if (Source.NextPacket >= Source.PacketOffsets.size()) {
+        return false;
+    }
+    const u8* const Packet = Source.ContainerBytes.data() + Source.PacketOffsets[Source.NextPacket];
+    const int Decoded = opus_decode_float(
+        Source.Decoder,
+        Packet,
+        static_cast<opus_int32>(Source.PacketSizes[Source.NextPacket]),
+        Source.Pending.data(),
+        static_cast<int>(Source.FramesPerPacket),
+        0
+    );
+    const i64 PacketStart = Source.NextPacketOutputFrame;
+    ++Source.NextPacket;
+    Source.NextPacketOutputFrame += Source.FramesPerPacket;
+    const u32 Frames = (Decoded > 0) ? static_cast<u32>(Decoded) : 0u;
+    if (Decoded < 0) {
+        // A corrupt packet plays as silence instead of stopping the stream.
+        std::ranges::fill(Source.Pending, 0.0f);
+    }
+    const u32 Valid = (Decoded < 0) ? Source.FramesPerPacket : Frames;
+    // Drop the frames before the cursor (pre-skip and pre-roll).
+    const i64 Skip = std::clamp<i64>(static_cast<i64>(Source.Cursor) - PacketStart, 0, Valid);
+    Source.PendingOffset = static_cast<u32>(Skip);
+    Source.PendingCount = Valid - static_cast<u32>(Skip);
+    return true;
+}
+
+ma_result ReadSource(ma_data_source* DataSource, void* FramesOut, ma_uint64 FrameCount, ma_uint64* FramesRead) {
+    PaudioSource& Source = AsSource(DataSource);
+    auto* Out = static_cast<f32*>(FramesOut);
+    u64 Done = 0;
+    const u64 Wanted = std::min<u64>(FrameCount, Source.TotalFrames - std::min(Source.Cursor, Source.TotalFrames));
+    while (Done < Wanted) {
+        if (Source.PendingCount == 0u) {
+            if (!DecodeNextPacket(Source)) {
+                break;
+            }
+            continue;
+        }
+        const u64 Take = std::min<u64>(Source.PendingCount, Wanted - Done);
+        std::memcpy(
+            Out + (Done * Source.Channels),
+            Source.Pending.data() + (static_cast<usize>(Source.PendingOffset) * Source.Channels),
+            static_cast<usize>(Take) * Source.Channels * sizeof(f32)
+        );
+        Source.PendingOffset += static_cast<u32>(Take);
+        Source.PendingCount -= static_cast<u32>(Take);
+        Source.Cursor += Take;
+        Done += Take;
+    }
+    if (FramesRead != nullptr) {
+        *FramesRead = Done;
+    }
+    return (Done == 0u && FrameCount > 0u) ? MA_AT_END : MA_SUCCESS;
+}
+
+ma_result SeekSourceCallback(ma_data_source* DataSource, ma_uint64 Frame) {
+    SeekSource(AsSource(DataSource), Frame);
+    return MA_SUCCESS;
+}
+
+ma_result GetFormat(
+    ma_data_source* DataSource,
+    ma_format* Format,
+    ma_uint32* Channels,
+    ma_uint32* SampleRate,
+    ma_channel* ChannelMap,
+    size_t ChannelMapCap
+) {
+    const PaudioSource& Source = AsSource(DataSource);
+    *Format = ma_format_f32;
+    *Channels = Source.Channels;
+    *SampleRate = asset::PaudioSampleRate;
+    ma_channel_map_init_standard(ma_standard_channel_map_default, ChannelMap, ChannelMapCap, Source.Channels);
+    return MA_SUCCESS;
+}
+
+ma_result GetCursor(ma_data_source* DataSource, ma_uint64* Cursor) {
+    *Cursor = AsSource(DataSource).Cursor;
+    return MA_SUCCESS;
+}
+
+ma_result GetLength(ma_data_source* DataSource, ma_uint64* Length) {
+    *Length = AsSource(DataSource).TotalFrames;
+    return MA_SUCCESS;
+}
+
+constexpr ma_data_source_vtable PaudioVtable = {
+    .onRead = ReadSource,
+    .onSeek = SeekSourceCallback,
+    .onGetDataFormat = GetFormat,
+    .onGetCursor = GetCursor,
+    .onGetLength = GetLength,
+    .onSetLooping = nullptr,
+    .flags = 0,
+};
+
+template <typename T>
+[[nodiscard]] bool ReadPod(std::span<const u8> Bytes, u64 Offset, T& Out) noexcept {
+    if (Offset + sizeof(T) > Bytes.size()) {
+        return false;
+    }
+    std::memcpy(&Out, Bytes.data() + Offset, sizeof(T));
+    return true;
+}
+
+}  // namespace
+
+bool IsAssetContainer(std::span<const u8> Bytes) noexcept {
+    u32 Magic = 0;
+    return ReadPod(Bytes, 0u, Magic) && Magic == asset::AssetContainerMagic;
+}
+
+PaudioSource::~PaudioSource() {
+    if (Decoder != nullptr) {
+        ma_data_source_uninit(&Base);
+        opus_decoder_destroy(Decoder);
+    }
+}
+
+bool InitPaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource, std::string& OutError) {
+    asset::AssetContainerHeader Header{};
+    std::vector<asset::AssetChunkEntry> Chunks;
+    if (!asset::ParseAssetContainerDirectory(ContainerBytes, Header, Chunks) ||
+        Header.Kind != asset::AssetKind::Audio) {
+        OutError = "not a .paudio container";
+        return false;
+    }
+    const asset::AssetChunkEntry* const HeaderChunk = asset::FindChunkEntry(Chunks, asset::ChunkAudioHeader);
+    const asset::AssetChunkEntry* const PacketChunk = asset::FindChunkEntry(Chunks, asset::ChunkAudioPackets);
+    asset::AudioHeaderBinaryDesc AudioHeader{};
+    if (HeaderChunk == nullptr || PacketChunk == nullptr ||
+        !ReadPod(ContainerBytes, HeaderChunk->OffsetBytes, AudioHeader) ||
+        PacketChunk->OffsetBytes + PacketChunk->SizeBytes > ContainerBytes.size()) {
+        OutError = ".paudio container is missing its header or packets";
+        return false;
+    }
+    if (AudioHeader.EncodingKind != static_cast<u8>(asset::AudioEncodingKind::RawOpus) ||
+        AudioHeader.SampleRateHz != asset::PaudioSampleRate ||
+        (AudioHeader.ChannelCount != 1u && AudioHeader.ChannelCount != 2u) || PacketChunk->Param0 == 0u ||
+        PacketChunk->Param0 > 5760u) {
+        OutError = std::format(
+            "unsupported .paudio stream (encoding {}, {} Hz, {} channels, {} frames per packet)",
+            AudioHeader.EncodingKind,
+            AudioHeader.SampleRateHz,
+            AudioHeader.ChannelCount,
+            PacketChunk->Param0
+        );
+        return false;
+    }
+
+    OutSource.ContainerBytes = std::move(ContainerBytes);
+    const std::span<const u8> Bytes = OutSource.ContainerBytes;
+    OutSource.PacketOffsets.clear();
+    OutSource.PacketSizes.clear();
+    OutSource.PacketOffsets.reserve(PacketChunk->Param1);
+    OutSource.PacketSizes.reserve(PacketChunk->Param1);
+    u64 Offset = PacketChunk->OffsetBytes;
+    const u64 End = PacketChunk->OffsetBytes + PacketChunk->SizeBytes;
+    for (u32 Packet = 0; Packet < PacketChunk->Param1; ++Packet) {
+        u16 Length = 0;
+        if (!ReadPod(Bytes, Offset, Length) || Offset + sizeof(u16) + Length > End) {
+            OutError = std::format(".paudio packet {} runs past the packet chunk", Packet);
+            return false;
+        }
+        OutSource.PacketOffsets.push_back(Offset + sizeof(u16));
+        OutSource.PacketSizes.push_back(Length);
+        Offset += sizeof(u16) + Length;
+    }
+
+    OutSource.Channels = AudioHeader.ChannelCount;
+    OutSource.FramesPerPacket = PacketChunk->Param0;
+    OutSource.PreSkip = AudioHeader.PreSkipSamples;
+    OutSource.PreRollFrames = AudioHeader.PreRollMilliseconds * (asset::PaudioSampleRate / 1000u);
+    OutSource.TotalFrames = AudioHeader.TotalFrames;
+    OutSource.Pending.assign(static_cast<usize>(OutSource.FramesPerPacket) * OutSource.Channels, 0.0f);
+
+    int OpusError = OPUS_OK;
+    OutSource.Decoder = opus_decoder_create(
+        static_cast<opus_int32>(asset::PaudioSampleRate),
+        static_cast<int>(OutSource.Channels),
+        &OpusError
+    );
+    if (OutSource.Decoder == nullptr || OpusError != OPUS_OK) {
+        OutError = std::format("opus_decoder_create failed: {}", opus_strerror(OpusError));
+        OutSource.Decoder = nullptr;
+        return false;
+    }
+    ma_data_source_config Config = ma_data_source_config_init();
+    Config.vtable = &PaudioVtable;
+    if (ma_data_source_init(&Config, &OutSource.Base) != MA_SUCCESS) {
+        opus_decoder_destroy(OutSource.Decoder);
+        OutSource.Decoder = nullptr;
+        OutError = "ma_data_source_init failed";
+        return false;
+    }
+    SeekSource(OutSource, 0u);
+    return true;
+}
+
+}  // namespace plana::audio
