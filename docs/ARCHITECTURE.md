@@ -198,7 +198,7 @@ flowchart TD
   - **선언적 HTML/CSS 백엔드 (`RmlUi`)**: `RmlUi`(MIT, `vcpkg`)를 `.cpp` 내부로 PIMPL 격리해 `.rml`/`.rcss` 선언적 게임 HUD·메뉴, `FreeType` 기반 다국어 폰트, 내장 C++ Data Binding(MVVM), 게임패드 공간 포커스(`nav-*`) 및 무중단 `Hot Reload`를 제공합니다(`Dear ImGui`는 개발자용 `plana::devtools` 전용으로 분리 유지).
   - **UI Extraction 격리 (`UiSync`)**: `plana::ui`는 `plana::world`·`plana::render`를 직접 참조하지 않고 `InputFrame`과 바인딩 데이터만 소비해 2D `UiDrawList`(버텍스·인덱스·시저·텍스처 핸들) 읽기 전용 스냅샷을 생성하며, `RenderGraph`의 최종 `UiOverlayPass`에서 Vulkan 1.3 + Bindless로 합성합니다(미니맵 등 오프스크린 RenderTarget 바인딩 지원).
   - **AI-First & Headless 검증**: DOM 트리와 활성 위젯 상태를 `Inspect()` JSON으로 노출해 AI 에이전트가 HUD 수치/가시성을 자동 어설션하고, `PLANA_HEADLESS_ONLY`/CI에서 HUD 포함 오프스크린 Golden Diff를 검증합니다.
-- **AI & 군중 (`plana::ai`)** `[예정 M12~M13]`: 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
+- **AI & 군중 (`plana::ai`)** `[예정: 정적 NavMesh·감지·선언적 행동(적 NPC) M9 / 타일 스트리밍 NavMesh M12 / 교통·군중 M13]`: 정적 NavMesh와 장르 중립 선언적 행동(`.behavior.json`)으로 시작해 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
 
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 분리 · 프레임 조율 · 멀티플레이)
 - **게임플레이 프레임워크 분리 & 2단 반복(Iteration) 전략 (`plana::gameplay` ↔ `games/` · `samples/`)**:
