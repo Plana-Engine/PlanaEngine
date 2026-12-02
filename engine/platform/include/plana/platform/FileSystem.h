@@ -16,7 +16,7 @@ struct VfsConfig {
     // Writable 'captures' mount for screenshots (agent render.capture). Empty: '<repo>/build/captures'
     // when a source checkout is found above the executable, else '<executable dir>/captures'. A source
     // checkout also gets a read-only 'golden' mount on '<repo>/tests/golden'.
-    std::string CaptureDir;
+    std::string CaptureDir{};
     bool AllowPhysicalPathFallback = true;
 };
 
