@@ -167,7 +167,8 @@ TEST_CASE(
     const world::EntityId CamEnt = WorldRef.FindEntityByName("ShowcaseCamera");
     REQUIRE(CamEnt.IsValid());
     WorldRef.TryGet<world::TransformComponent>(CamEnt)->Position = core::WorldPos64{0.80, 1.82, 0.72};
-    WorldRef.TryGet<world::TransformComponent>(CamEnt)->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    // Look down world -Z at the face: cameras face local +Z, so turn 180 deg about +Y.
+    WorldRef.TryGet<world::TransformComponent>(CamEnt)->Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
     WorldRef.TryGet<anim::HumanoidIkComponent>(MpfbEnt)->EnableLookAt = false;
     WorldRef.TryGet<anim::AnimatorComponent>(MpfbEnt)->Playing = false;
 
