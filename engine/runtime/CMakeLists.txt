@@ -2,7 +2,13 @@ add_library(plana_runtime STATIC
     src/CameraRigSystem.cpp
     src/HumanoidRuntimeBridge.cpp
     src/RenderLookTuning.cpp
+    src/RenderSync.cpp
     src/Runtime.cpp
+    src/RuntimeCamera.cpp
+    src/RuntimeInput.cpp
+    src/RuntimeScene.cpp
+    src/RuntimeSystems.cpp
+    src/RuntimeTuning.cpp
 )
 add_library(plana::runtime ALIAS plana_runtime)
 
