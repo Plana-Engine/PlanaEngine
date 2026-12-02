@@ -7,6 +7,8 @@
 #include <string_view>
 #include <vector>
 
+#include "TestGpu.h"
+#include "TestTempPath.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
 #if !defined(PLANA_HEADLESS_ONLY)
@@ -338,11 +340,11 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
         runtime::Runtime Engine;
         if (!Engine.Initialize(Cfg)) {
             core::Logger::SetConsoleEnabled(PrevConsole);
-            SKIP("No Vulkan 1.3 GPU/ICD available; skipping DevTools handoff test");
+            PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools handoff test");
         }
 
         // Registry written next to the test so the lookup does not depend on which game targets were built.
-        const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_handoff_test";
+        const std::filesystem::path TempDir = plana::test::MakeUniqueTempPath("plana_handoff_test");
         std::filesystem::create_directories(TempDir);
         const std::filesystem::path FakeExe = TempDir / "plana_vehicle_sandbox.exe";
         std::ofstream(FakeExe) << "stub";

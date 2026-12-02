@@ -363,19 +363,26 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     platform::VfsConfig VfsCfg{};
     VfsCfg.CustomContentRoot = Config.ContentRootDir;
     VfsCfg.AllowPhysicalPathFallback = true;
-    if (!Vfs.Initialize(VfsCfg)) {
-        FrameAllocator.reset();
+    // Every failure below unwinds through this one rollback, which tears down exactly the stages
+    // that came up (in reverse order), so a failed Initialize leaves the Runtime re-initializable.
+    InitRollback Rollback{};
+    const auto AbortInitialize = [this, &Rollback]() {
+        RollBackInitialize(Rollback);
         return false;
+    };
+
+    if (!Vfs.Initialize(VfsCfg)) {
+        return AbortInitialize();
     }
+    Rollback.VfsUp = true;
     Watcher.Clear();
 
     Jobs.Initialize(Config.WorkerThreads);
+    Rollback.JobsUp = true;
     if (!Assets.Initialize(Vfs, Jobs, Config.AssetManifestPath)) {
-        Jobs.Shutdown();
-        Vfs.Shutdown();
-        FrameAllocator.reset();
-        return false;
+        return AbortInitialize();
     }
+    Rollback.AssetsUp = true;
     if (Config.EnableHotReload && !Config.AssetManifestPath.empty()) {
         const std::string ManifestPhys = Vfs.ResolveReadPath(Config.AssetManifestPath);
         if (!ManifestPhys.empty()) {
@@ -388,12 +395,9 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     ActiveWorld.SetDeterministicSeed(Config.RandomSeed);
 
     if (!Physics.Initialize(Jobs, &Assets)) {
-        Assets.Shutdown();
-        Jobs.Shutdown();
-        Vfs.Shutdown();
-        FrameAllocator.reset();
-        return false;
+        return AbortInitialize();
     }
+    Rollback.PhysicsUp = true;
     Anim.ResetState();
     Anim.GetGraphStore() = anim::AnimGraphStore{};
     Anim.GetSpringBoneTuning().ResetDefaults();
@@ -438,13 +442,9 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         gameplay::GameModuleContext GameCtx = MakeGameContext();
         if (!Config.GameModule->OnInitialize(GameCtx)) {
             PLANA_LOG_ERROR("Runtime", "GameModule '{}' failed OnInitialize", Config.GameModule->GetName());
-            Physics.Shutdown();
-            Assets.Shutdown();
-            Jobs.Shutdown();
-            Vfs.Shutdown();
-            FrameAllocator.reset();
-            return false;
+            return AbortInitialize();
         }
+        Rollback.GameModuleUp = true;
     }
 
     // Load any game-module tuning domains registered during GameModule::OnInitialize.
@@ -465,12 +465,9 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     }
 
     if (!PlatformLayer.Initialize(PlatformCfg)) {
-        Assets.Shutdown();
-        Jobs.Shutdown();
-        Vfs.Shutdown();
-        FrameAllocator.reset();
-        return false;
+        return AbortInitialize();
     }
+    Rollback.PlatformUp = true;
 
     if (AttemptGraphics) {
         auto CandidateRenderer = std::make_unique<render::Renderer>();
@@ -488,12 +485,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             RendererLayer = std::move(CandidateRenderer);
         } else if (RequireGraphics) {
             PLANA_LOG_ERROR("Runtime", "Required Vulkan 1.3 Renderer failed to initialize");
-            PlatformLayer.Shutdown();
-            Assets.Shutdown();
-            Jobs.Shutdown();
-            Vfs.Shutdown();
-            FrameAllocator.reset();
-            return false;
+            return AbortInitialize();
         } else {
             PLANA_LOG_WARN("Runtime", "Vulkan 1.3 Renderer unavailable; continuing without GPU rendering");
         }
@@ -548,6 +540,35 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         Config.RandomSeed
     );
     return true;
+}
+
+void Runtime::RollBackInitialize(const InitRollback& Rollback) {
+    // Mirrors Shutdown(): the game module goes first while every engine subsystem is still alive.
+    if (Rollback.GameModuleUp && Config.GameModule != nullptr) {
+        gameplay::GameModuleContext GameCtx = MakeGameContext();
+        Config.GameModule->OnShutdown(GameCtx);
+    }
+    TuningRegistry.Clear();
+
+    if (Rollback.AssetsUp) {
+        Assets.Shutdown();
+    }
+    Anim.ResetState();
+    if (Rollback.PhysicsUp) {
+        Physics.Shutdown();
+    }
+    if (Rollback.JobsUp) {
+        Jobs.Shutdown();
+    }
+    ActiveWorld.Clear();
+    Watcher.Clear();
+    if (Rollback.VfsUp) {
+        Vfs.Shutdown();
+    }
+    if (Rollback.PlatformUp) {
+        PlatformLayer.Shutdown();
+    }
+    FrameAllocator.reset();
 }
 
 void Runtime::Shutdown() {
@@ -2165,15 +2186,18 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
                 const core::Vec3 CurRight = Trans.GetRight();
                 const f32 CurPitch = std::asin(std::clamp(CurForward.y, -1.0f, 1.0f));
                 const f32 HorizLenSq = CurForward.x * CurForward.x + CurForward.z * CurForward.z;
-                const f32 CurYaw = (HorizLenSq > 1e-6f) ? std::atan2(CurForward.x, -CurForward.z)
-                                                        : std::atan2(-CurRight.z, CurRight.x);
+                // Yaw follows the engine +Z-forward convention (same as characters): 0 faces +Z, +90 deg faces
+                // +X (the entity's left), so turning right (mouse right) decreases yaw.
+                const f32 CurYaw =
+                    (HorizLenSq > 1e-6f) ? std::atan2(CurForward.x, CurForward.z) : std::atan2(CurRight.z, -CurRight.x);
 
                 constexpr f32 MaxPitch = glm::radians(89.0f);
                 const f32 NewPitch = std::clamp(CurPitch + PitchDelta, -MaxPitch, MaxPitch);
-                const f32 NewYaw = CurYaw + YawDelta;
+                const f32 NewYaw = CurYaw - YawDelta;
 
-                const core::Quat YawQuat = glm::angleAxis(-NewYaw, core::Vec3{0.0f, 1.0f, 0.0f});
-                const core::Quat PitchQuat = glm::angleAxis(NewPitch, core::Vec3{1.0f, 0.0f, 0.0f});
+                // Rotating +Z about +X by -pitch lifts it to +Y for positive pitch.
+                const core::Quat YawQuat = glm::angleAxis(NewYaw, core::Vec3{0.0f, 1.0f, 0.0f});
+                const core::Quat PitchQuat = glm::angleAxis(-NewPitch, core::Vec3{1.0f, 0.0f, 0.0f});
                 Trans.Rotation = glm::normalize(YawQuat * PitchQuat);
                 if (Trans.ParentUuid.IsValid()) {
                     Trans.LocalRotation = Trans.Rotation;

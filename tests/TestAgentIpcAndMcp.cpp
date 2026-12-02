@@ -6,6 +6,8 @@
 #include <string>
 #include <thread>
 
+#include "TestGpu.h"
+#include "TestTempPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcClient.h"
 #include "plana/agent/AgentIpcServer.h"
@@ -168,6 +170,9 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     const auto InitResp = nlohmann::json::parse(Line1);
     REQUIRE(InitResp["id"] == 1);
     REQUIRE(InitResp["result"]["serverInfo"]["name"] == "plana-engine");
+    // The handshake teaches agents the single axis convention (+Z forward for every entity, cameras included).
+    REQUIRE(InitResp["result"]["instructions"].is_string());
+    CHECK(InitResp["result"]["instructions"].get<std::string>().find("faces its local +Z") != std::string::npos);
 
     const auto ToolsResp = nlohmann::json::parse(Line2);
     REQUIRE(ToolsResp["id"] == 2);
@@ -225,8 +230,7 @@ TEST_CASE(
 
     if (!EngineRuntime.Initialize(Config)) {
         plana::core::Logger::SetConsoleEnabled(PrevConsole);
-        WARN("No Vulkan 1.3 adapter available; skipping M2 GPU E2E visual test");
-        return;
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping M2 GPU E2E visual test");
     }
     EngineRuntime.ClearWorldScene("m2_e2e_empty");
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 0);
@@ -358,7 +362,7 @@ TEST_CASE(
     REQUIRE(StepRes["structuredContent"]["sim_ticks"] == 10);
 
     // Capture initial viewpoint PNG before moving camera.
-    const std::filesystem::path BeforeCamPng = std::filesystem::temp_directory_path() / "plana_m2_before_cam_move.png";
+    const std::filesystem::path BeforeCamPng = plana::test::MakeUniqueTempPath("plana_m2_before_cam_move", ".png");
     const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", BeforeCamPng.generic_string()}});
     REQUIRE_FALSE(CapBefore.value("isError", true));
     REQUIRE(CapBefore["structuredContent"]["non_background_pixels"].get<plana::u64>() > 5000);
@@ -392,7 +396,7 @@ TEST_CASE(
     )
                       .value("isError", true));
 
-    const std::filesystem::path MovedCamPng = std::filesystem::temp_directory_path() / "plana_m2_after_cam_move.png";
+    const std::filesystem::path MovedCamPng = plana::test::MakeUniqueTempPath("plana_m2_after_cam_move", ".png");
     const std::filesystem::path M2GoldenPath = GetM2GoldenDir() / "m2_agent_scene_320x240.png";
 
     const auto CapAfterFirst = CallMcpTool(

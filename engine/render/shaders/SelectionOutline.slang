@@ -48,7 +48,7 @@ MaskVertexOutput MaskVertexMain(MaskVertexInput Input, uint VertexId : SV_Vertex
             InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)]
                            [Push.InstanceIndex];
 
-        if ((Inst.Flags & 512u) != 0u && Inst.ActiveMorphCount > 0u &&
+        if ((Inst.Flags & InstanceFlagHasMorph) != 0u && Inst.ActiveMorphCount > 0u &&
             Globals.MorphDeltaBufferBindless != 0xFFFFFFFFu &&
             Globals.ActiveMorphBufferBindless != 0xFFFFFFFFu) {
             for (uint MIdx = 0u; MIdx < Inst.ActiveMorphCount; ++MIdx) {
@@ -64,7 +64,7 @@ MaskVertexOutput MaskVertexMain(MaskVertexInput Input, uint VertexId : SV_Vertex
             LocalPos = BasePos;
         }
 
-        if ((Inst.Flags & 256u) != 0u && Inst.BoneCount > 0u &&
+        if ((Inst.Flags & InstanceFlagHasSkinning) != 0u && Inst.BoneCount > 0u &&
             Globals.SkinVertexBufferBindless != 0xFFFFFFFFu &&
             Globals.BonePaletteBufferBindless != 0xFFFFFFFFu) {
             GpuSkinVertex SkinVtx =
@@ -102,7 +102,7 @@ float4 MaskFragmentMain(MaskVertexOutput Input) : SV_Target0 {
         GpuMaterialData Mat =
             MaterialBuffers[NonUniformResourceIndex(Push.MaterialBufferBindless)]
                            [Push.MaterialIndex];
-        if ((Mat.MaterialFlags & 1u) != 0u) {
+        if ((Mat.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
             float Alpha = BindlessTextures[NonUniformResourceIndex(Mat.AlbedoBindlessIndex)]
                               .Sample(Input.Uv0)
                               .a *

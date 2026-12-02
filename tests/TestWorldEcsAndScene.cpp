@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "TestTempPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimGraph.h"
 #include "plana/core/Log.h"
@@ -68,7 +69,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
-    const std::filesystem::path TempContent = std::filesystem::temp_directory_path() / "plana_m2_hotreload_test";
+    const std::filesystem::path TempContent = plana::test::MakeUniqueTempPath("plana_m2_hotreload_test");
     std::error_code Ec;
     std::filesystem::remove_all(TempContent, Ec);
     std::filesystem::create_directories(TempContent / "scenes", Ec);
@@ -184,6 +185,60 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     EngineRuntime.Shutdown();
     std::filesystem::remove_all(TempContent, Ec);
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y", "[world][convention]") {
+    using plana::core::Vec3;
+    const auto Near = [](const Vec3& A, const Vec3& B) {
+        return glm::length(A - B) < 1e-4f;
+    };
+
+    // Identity rotation: forward +Z, right -X, up +Y (right-handed, Y-up, meters). Cameras follow the same rule.
+    plana::world::TransformComponent Trans{};
+    CHECK(Near(Trans.GetForward(), Vec3{0.0f, 0.0f, 1.0f}));
+    CHECK(Near(Trans.GetRight(), Vec3{-1.0f, 0.0f, 0.0f}));
+    CHECK(Near(Trans.GetUp(), Vec3{0.0f, 1.0f, 0.0f}));
+    CHECK(Near(glm::cross(Trans.GetForward(), Trans.GetUp()), Trans.GetRight()));
+
+    // A +90 deg yaw about +Y (the character controller's heading convention) turns forward to +X.
+    Trans.Rotation = glm::angleAxis(glm::half_pi<float>(), Vec3{0.0f, 1.0f, 0.0f});
+    CHECK(Near(Trans.GetForward(), Vec3{1.0f, 0.0f, 0.0f}));
+    CHECK(Near(Trans.GetRight(), Vec3{0.0f, 0.0f, 1.0f}));
+
+    // SetLookAt points local +Z at the target and keeps the basis right-handed with +Y up.
+    Trans.Position = plana::core::WorldPos64{1.0, 2.0, 3.0};
+    Trans.SetLookAt(plana::core::WorldPos64{1.0, 2.0, -7.0});
+    CHECK(Near(Trans.GetForward(), Vec3{0.0f, 0.0f, -1.0f}));
+    CHECK(Near(Trans.GetRight(), Vec3{1.0f, 0.0f, 0.0f}));
+    CHECK(Near(Trans.GetUp(), Vec3{0.0f, 1.0f, 0.0f}));
+    Trans.SetLookAt(plana::core::WorldPos64{4.0, 6.0, 3.0});
+    CHECK(Near(Trans.GetForward(), glm::normalize(Vec3{3.0f, 4.0f, 0.0f})));
+    CHECK(Near(glm::cross(Trans.GetForward(), Trans.GetUp()), Trans.GetRight()));
+    CHECK(Trans.GetUp().y > 0.0f);
+
+    // Scene schema v2 = cameras face +Z. A v1 scene holding a camera (stored -Z forward) must be rejected with the
+    // migration hint instead of silently looking backwards; camera-free v1 scenes keep loading.
+    plana::world::World SceneWorld;
+    std::string Err;
+    const nlohmann::json V1Camera = nlohmann::json::parse(R"({"schema_version": 1, "entities": [
+        {"uuid": "00000000-0000-4000-8000-00000000c001", "name": "OldCam",
+         "components": {"Camera": {}, "Transform": {"rotation": [1.0, 0.0, 0.0, 0.0]}}}]})");
+    CHECK_FALSE(plana::world::SceneSerializer::LoadFromJson(SceneWorld, V1Camera, Err));
+    CHECK(Err.find("migrate_scene_camera_forward.py") != std::string::npos);
+
+    const nlohmann::json V1NoCamera = nlohmann::json::parse(R"({"schema_version": 1, "entities": [
+        {"uuid": "00000000-0000-4000-8000-00000000c002", "name": "Crate", "components": {"Transform": {}}}]})");
+    CHECK(plana::world::SceneSerializer::LoadFromJson(SceneWorld, V1NoCamera, Err));
+
+    // v1 identity camera (looked down -Z) migrated by q * (0, 0, 1, 0) keeps looking down world -Z.
+    const nlohmann::json V2Camera = nlohmann::json::parse(R"({"schema_version": 2, "entities": [
+        {"uuid": "00000000-0000-4000-8000-00000000c003", "name": "NewCam",
+         "components": {"Camera": {}, "Transform": {"rotation": [0.0, 0.0, 1.0, 0.0]}}}]})");
+    REQUIRE(plana::world::SceneSerializer::LoadFromJson(SceneWorld, V2Camera, Err));
+    const auto* CamTrans = SceneWorld.TryGet<plana::world::TransformComponent>(SceneWorld.FindEntityByName("NewCam"));
+    REQUIRE(CamTrans != nullptr);
+    CHECK(Near(CamTrans->GetForward(), Vec3{0.0f, 0.0f, -1.0f}));
+    CHECK(plana::world::SceneSerializer::SaveToJson(SceneWorld).at("schema_version") == 2);
 }
 
 TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy SyncTransforms", "[world][ecs]") {

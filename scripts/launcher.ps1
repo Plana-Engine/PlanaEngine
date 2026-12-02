@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
     Single-window non-blocking interactive developer launcher for PlanaEngine (Windows).
-    Supports Up/Down arrow keys + Enter AND instant shortcut keys (1-9, L, Q/Esc).
+    Supports Up/Down arrow keys + Enter, mouse, and instant number keys (Esc quits).
 #>
 param(
     [string]$Action = "",
@@ -193,6 +193,9 @@ $Script:EngineSceneRaw = ""
 $Script:LogViewerProcess = $null
 $Script:SessionCounter = 0
 $Script:LastSpawnedEntity = ""
+# Last scene opened via "씬 열기" (and its game project, $null = plana.exe); "빠른 빌드 후 재실행" reopens it.
+$Script:LastSceneArg = ""
+$Script:LastSceneProject = $null
 
 function Get-PlanaExe {
     param([string]$Preset = "windows-debug")
@@ -468,7 +471,9 @@ function Select-InteractiveMenu {
         [scriptblock]$GetItems = $null,
         [scriptblock]$RenderFooter = $null,
         [int]$DefaultIndex = 0,
-        [bool]$AllowEscCancel = $false
+        [bool]$AllowEscCancel = $false,
+        # Controls line under the description; defaults to the sub-menu hint ("[Esc] 뒤로").
+        [string]$Hint = "  조작 : 마우스 클릭/휠 | 방향키 위/아래 + Enter | 번호 키 | [Esc] 뒤로"
     )
 
     if ($null -ne $GetItems) {
@@ -559,11 +564,6 @@ function Select-InteractiveMenu {
                 $DescColor = if ($ActiveEnabled) { "Yellow" } else { "DarkGray" }
                 Write-Host (Format-FixedColumn -Text ("  설명 : " + $ActiveDesc) -TargetColumns $BarCols) -ForegroundColor $DescColor
                 Write-Host ("=" * $BarCols) -ForegroundColor DarkCyan
-                $Hint = if ($AllowEscCancel) {
-                    "  조작 : 마우스 클릭/휠 | 방향키 위/아래 + Enter | 번호 키 | [Esc] 뒤로"
-                } else {
-                    "  조작 : 마우스 클릭/휠 | 방향키 위/아래 + Enter | 바로가기 키 [E, 1~7, Q]"
-                }
                 Write-Host (Format-FixedColumn -Text $Hint -TargetColumns $BarCols) -ForegroundColor DarkGray
                 if ($null -ne $RenderFooter) {
                     & $RenderFooter $BarCols
@@ -751,7 +751,6 @@ function Start-EngineWindow {
     param(
         [string]$SceneArg = "sandbox",
         [switch]$RebuildFirst,
-        [switch]$DevToolsMode,
         # Game / sample project (from Get-GameProjects) whose executable hosts the scene; $null = plana.exe.
         $Project = $null
     )
@@ -804,7 +803,7 @@ function Start-EngineWindow {
 
     Ensure-LogViewerWindow
 
-    $ModeFlag = if ($DevToolsMode) { "--devtools" } else { "--window" }
+    $ModeFlag = "--window"
     $ArgList = @(
         $ModeFlag,
         "--scene", $SceneArg,
@@ -834,6 +833,8 @@ function Start-EngineWindow {
     $Script:EngineSceneRaw = $SceneArg
     $Script:EngineSceneLabel = $SceneLabel
     $Script:LastSpawnedEntity = ""
+    $Script:LastSceneArg = $SceneArg
+    $Script:LastSceneProject = $Project
 }
 
 function Invoke-ScenePicker {
@@ -842,28 +843,46 @@ function Invoke-ScenePicker {
         return
     }
     $ScenesDir = Join-Path $ContentDir "scenes"
+    $LocalScenesDir = Join-Path $ContentDir "local\scenes"
     $SceneFiles = @()
+    # Committed scenes (content/scenes/, any depth) first, then gitignored local-only scenes under
+    # content/local/scenes/<asset>/, matching the DevTools "Load Scene" grouping.
     if (Test-Path $ScenesDir) {
-        $SceneFiles = @(Get-ChildItem -File -Path $ScenesDir -Filter "*.scene.json" | Where-Object { $_.Name -ne "default_sandbox.scene.json" })
+        $SceneFiles += @(Get-ChildItem -File -Recurse -Path $ScenesDir -Filter "*.scene.json" |
+            Where-Object { $_.Name -ne "default_sandbox.scene.json" } |
+            Sort-Object FullName)
+    }
+    if (Test-Path $LocalScenesDir) {
+        $SceneFiles += @(Get-ChildItem -File -Recurse -Path $LocalScenesDir -Filter "*.scene.json" | Sort-Object FullName)
     }
 
     $SubItems = @(
         @{ Id = "sandbox"; Key = "1"; Label = "기본 샘플 씬"; Desc = "바닥/구체/박스/조명이 배치된 기본 3D 월드(default_sandbox.scene.json)입니다."; Color = "Green"; Enabled = $true },
         @{ Id = "cube"; Key = "2"; Label = "회전 큐브 데모"; Desc = "렌더링 파이프라인 동작 확인용 내장 회전 정육면체 화면입니다."; Color = "White"; Enabled = $true },
         @{ Id = "triangle"; Key = "3"; Label = "컬러 삼각형 데모"; Desc = "그래픽 장치 초기화 확인용 가장 단순한 내장 삼각형 화면입니다."; Color = "White"; Enabled = $true },
-        @{ Id = "empty"; Key = "4"; Label = "빈 3D 월드"; Desc = "아무 물체도 없는 빈 공간입니다. [5]번 메뉴로 도형을 추가해 보세요."; Color = "White"; Enabled = $true }
+        @{ Id = "empty"; Key = "4"; Label = "빈 3D 월드"; Desc = "아무 물체도 없는 빈 공간입니다."; Color = "White"; Enabled = $true }
     )
     # Scenes declaring `required_game_module` open in the game executable that provides that module.
     $SceneProjects = @{}
     $Idx = 5
     foreach ($File in $SceneFiles) {
-        $Label = ("씬 파일: {0}" -f $File.Name)
-        $Desc = "content\scenes 폴더에 저장된 사용자 씬 파일을 불러와 엽니다."
+        # VFS logical path (scenes/... or local/scenes/...), the same form DevTools "Load Scene" uses.
+        $SceneId = $File.FullName.Substring($ContentDir.Length + 1).Replace("\", "/")
+        $IsLocal = $File.FullName.StartsWith($LocalScenesDir + "\", [System.StringComparison]::OrdinalIgnoreCase)
+        if ($IsLocal) {
+            $RelPath = $File.FullName.Substring($LocalScenesDir.Length + 1).Replace("\", "/")
+            $Label = ("로컬 전용: {0}" -f $RelPath)
+            $Desc = "content\local\scenes 폴더의 로컬 전용 씬(커밋되지 않음)을 불러와 엽니다."
+        } else {
+            $RelPath = $File.FullName.Substring($ScenesDir.Length + 1).Replace("\", "/")
+            $Label = ("씬 파일: {0}" -f $RelPath)
+            $Desc = "content\scenes 폴더에 저장된 씬 파일을 불러와 엽니다."
+        }
         $Required = Get-SceneRequiredGameModule -ScenePath $File.FullName
         if (-not [string]::IsNullOrWhiteSpace($Required)) {
             $Owner = Find-ProjectByGameModule -GameModule $Required
             if ($null -ne $Owner) {
-                $SceneProjects[$File.FullName] = $Owner
+                $SceneProjects[$SceneId] = $Owner
                 $Label = ("{0}  ({1})" -f $Label, $Owner.DisplayName)
                 $Desc = ("게임 모듈 '{0}'이 필요한 씬이라 {1}.exe로 엽니다." -f $Required, $Owner.Executable)
             } else {
@@ -871,7 +890,7 @@ function Invoke-ScenePicker {
             }
         }
         $SubItems += @{
-            Id = $File.FullName
+            Id = $SceneId
             Key = "$Idx"
             Label = $Label
             Desc = $Desc
@@ -892,87 +911,6 @@ function Invoke-ScenePicker {
         return
     }
     Start-EngineWindow -SceneArg $Chosen -Project $SceneProjects[$Chosen]
-}
-
-# DevTools runs inside whichever executable hosts it, so a game scene only plays (e.g. vehicle enter/exit)
-# when DevTools is opened from the game executable that links its IGameModule.
-function Invoke-DevToolsHostPicker {
-    $Projects = Get-GameProjects
-    if ($Projects.Count -eq 0) {
-        Start-EngineWindow -SceneArg "empty" -DevToolsMode
-        return
-    }
-    $SubItems = @(
-        @{ Id = "__ENGINE__"; Key = "1"; Label = "엔진 전용 (plana.exe, 빈 씬)"; Desc = "게임 규칙 없이 렌더링·물리·애니메이션만 확인합니다. 게임 씬을 불러오면 상호작용(차량 탑승 등)은 동작하지 않습니다."; Color = "White"; Enabled = $true }
-    )
-    $Idx = 2
-    foreach ($Project in $Projects) {
-        $SubItems += @{
-            Id = $Project.Name
-            Key = "$Idx"
-            Label = ("{0}  ({1}.exe)" -f $Project.DisplayName, $Project.Executable)
-            Desc = ("이 게임의 규칙이 적용된 DevTools를 기본 씬({0})으로 엽니다." -f $Project.DefaultScene)
-            Color = "White"
-            Enabled = $true
-        }
-        $Idx++
-    }
-    $SubItems += @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
-
-    $Chosen = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader {
-        Write-Host "============================================================================" -ForegroundColor DarkCyan
-        Write-Host "   DevTools를 열 실행 파일 선택" -ForegroundColor Cyan
-        Write-Host "============================================================================" -ForegroundColor DarkCyan
-    } -Items $SubItems
-
-    if ([string]::IsNullOrWhiteSpace($Chosen) -or $Chosen -eq "__CANCEL__") {
-        return
-    }
-    if ($Chosen -eq "__ENGINE__") {
-        Start-EngineWindow -SceneArg "empty" -DevToolsMode
-        return
-    }
-    $Project = $Projects | Where-Object { $_.Name -eq $Chosen } | Select-Object -First 1
-    if ($null -ne $Project) {
-        Start-EngineWindow -SceneArg $Project.DefaultScene -Project $Project -DevToolsMode
-    }
-}
-
-function Invoke-GameProjectPicker {
-    $Projects = Get-GameProjects
-    $SubItems = @()
-    $Idx = 1
-    foreach ($Project in $Projects) {
-        $KindLabel = if ($Project.Kind -eq "game") { "게임" } else { "샘플" }
-        $Desc = if ([string]::IsNullOrWhiteSpace($Project.Description)) { $Project.DefaultScene } else { $Project.Description }
-        $SubItems += @{
-            Id = $Project.Name
-            Key = "$Idx"
-            Label = ("[{0}] {1}  ({2}.exe)" -f $KindLabel, $Project.DisplayName, $Project.Executable)
-            Desc = $Desc
-            Color = "White"
-            Enabled = $true
-        }
-        $Idx++
-    }
-    if ($SubItems.Count -eq 0) {
-        $SubItems += @{ Id = "__NONE__"; Key = "-"; Label = "등록된 게임/샘플이 없습니다"; Desc = "samples/<이름>/ 또는 games/<이름>/ 폴더에 plana_project.json을 추가하면 여기에 자동으로 나타납니다."; Color = "DarkGray"; Enabled = $false }
-    }
-    $SubItems += @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
-
-    $Chosen = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader {
-        Write-Host "============================================================================" -ForegroundColor DarkCyan
-        Write-Host "   실행할 게임 / 샘플 선택 (plana_project.json 자동 등록)" -ForegroundColor Cyan
-        Write-Host "============================================================================" -ForegroundColor DarkCyan
-    } -Items $SubItems
-
-    if ([string]::IsNullOrWhiteSpace($Chosen) -or $Chosen -eq "__CANCEL__" -or $Chosen -eq "__NONE__") {
-        return
-    }
-    $Project = $Projects | Where-Object { $_.Name -eq $Chosen } | Select-Object -First 1
-    if ($null -ne $Project) {
-        Start-EngineWindow -SceneArg $Project.DefaultScene -Project $Project
-    }
 }
 
 function Invoke-HeadlessCapturePreview {
@@ -1147,17 +1085,19 @@ $RenderMainHeader = {
         $Line = ("  3D 엔진 창 : [실행 중] 씬: {0} | 제어 포트: {1} | PID: {2}          " -f $Script:EngineSceneLabel, $Script:EnginePort, $Script:EngineProcess.Id)
         Write-Host $Line -ForegroundColor Green
     } else {
-        Write-Host "  3D 엔진 창 : [꺼져 있음] [1]번을 선택하면 3D 화면과 실시간 로그가 출력됩니다. " -ForegroundColor DarkGray
+        Write-Host "  3D 엔진 창 : [꺼져 있음] [1] 씬 열기를 선택하면 3D 화면과 실시간 로그가 출력됩니다. " -ForegroundColor DarkGray
     }
     Write-Host "----------------------------------------------------------------------------" -ForegroundColor DarkCyan
 }
+
+$MainMenuHint = "  조작 : 마우스 클릭/휠 | 방향키 위/아래 + Enter | 번호 키 [1~5]"
 
 $RenderSandboxControls = {
     param([int]$Cols = 76)
     $WinH = 30
     try { $WinH = [Console]::WindowHeight } catch { $WinH = 30 }
     Write-Host ("-" * $Cols) -ForegroundColor DarkCyan
-    Write-Host (Format-FixedColumn -Text "  [조작법 — 차량 승하차·주행은 [G] M4 차량 샌드박스에서]" -TargetColumns $Cols) -ForegroundColor Cyan
+    Write-Host (Format-FixedColumn -Text "  [조작법 — 차량 승하차·주행은 [1] 씬 열기 > m4_vehicle_sandbox 씬에서]" -TargetColumns $Cols) -ForegroundColor Cyan
     if ($WinH -ge 25) {
         Write-Host (Format-FixedColumn -Text "   마우스 우클릭 누른 채 드래그 (또는 우스틱): 3인칭 카메라 회전" -TargetColumns $Cols) -ForegroundColor Gray
         Write-Host (Format-FixedColumn -Text "   보행 중: W/A/S/D 이동 | Left Shift 질주 | Space 점프 | C 앉기 | E/F 차량 탑승" -TargetColumns $Cols) -ForegroundColor Gray
@@ -1169,38 +1109,18 @@ $RenderSandboxControls = {
 }
 
 function Get-MainMenuItems {
-    $Alive = Test-EngineAlive
-    $WorldIpcReady = Test-EngineSupportsWorldIpc
-
-    $Desc1 = if ($Alive) {
-        "[사용 불가] 이미 3D 화면이 열려 있습니다. 씬 변경은 [3]번을 이용하세요."
+    $Desc2 = if ([string]::IsNullOrWhiteSpace($Script:LastSceneArg)) {
+        "바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 M5 휴머노이드 쇼케이스를 3D 창으로 엽니다."
     } else {
-        "M5 휴머노이드 쇼케이스(m5_humanoid_showcase.scene.json)를 3D 창으로 엽니다."
-    }
-
-    $Desc5 = if ($WorldIpcReady) {
-        if (-not [string]::IsNullOrWhiteSpace($Script:LastSpawnedEntity)) {
-            "실행 중인 3D 창에 도형과 좌표축을 생성합니다. (최근: $($Script:LastSpawnedEntity))"
-        } else {
-            "실행 중인 3D 창에 명령을 보내 회전 도형과 좌표축을 즉시 생성합니다."
-        }
-    } elseif ($Alive) {
-        "[사용 불가] 큐브/삼각형 데모는 고정 화면입니다. [3]번에서 월드 씬을 여세요."
-    } else {
-        "[사용 불가] 열려 있는 3D 화면이 없습니다. 먼저 [1]번을 실행하세요."
+        ("바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 마지막으로 연 씬({0})을 다시 엽니다." -f [System.IO.Path]::GetFileName($Script:LastSceneArg))
     }
 
     return @(
-        @{ Id = "E"; Key = "E"; Label = "DevTools 열기"; Desc = "엔진 전용 또는 게임(예: M4 차량 샌드박스)을 골라 DevTools를 엽니다. 게임 씬은 해당 게임으로 열어야 상호작용이 동작합니다."; Color = "Green"; Enabled = $true },
-        @{ Id = "G"; Key = "G"; Label = "게임 / 샘플 실행"; Desc = "samples/·games/의 plana_project.json으로 등록된 게임 실행 파일을 골라 엽니다. (예: M4 차량 샌드박스)"; Color = "Green"; Enabled = $true },
-        @{ Id = "1"; Key = "1"; Label = "3D 게임 창 열기 (M5 휴머노이드 쇼케이스)"; Desc = $Desc1; Color = "White"; Enabled = (-not $Alive) },
-        @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = "바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 3D 창을 새로 엽니다."; Color = "White"; Enabled = $true },
-        @{ Id = "3"; Key = "3"; Label = "다른 씬 열기"; Desc = "M5 휴머노이드, M4 차량 샌드박스, M3 PBR 쇼케이스, 기본 샌드박스 중 선택해 엽니다."; Color = "White"; Enabled = $true },
-        @{ Id = "4"; Key = "4"; Label = "창 없이 PNG 캡처"; Desc = "3D 창 없이 1280x720 화면을 그려 PNG 파일로 저장하고 바로 엽니다."; Color = "White"; Enabled = $true },
-        @{ Id = "5"; Key = "5"; Label = "실시간 도형 추가"; Desc = $Desc5; Color = "Cyan"; Enabled = $WorldIpcReady },
-        @{ Id = "6"; Key = "6"; Label = "자동 테스트 실행"; Desc = "M5 휴머노이드/래그돌/PBR 렌더링/인스펙터/월드/AI 제어 전체 자동 검증을 실행합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "7"; Key = "7"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그/창 없는 모드/릴리스 중 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "Q"; Key = "Q"; Label = "실행기 종료"; Desc = "열려 있는 3D 창과 실시간 로그 창을 함께 닫고 종료합니다."; Color = "White"; Enabled = $true }
+        @{ Id = "1"; Key = "1"; Label = "씬 열기"; Desc = "열 씬을 골라 3D 창으로 엽니다. 게임 규칙이 필요한 씬(예: M4 차량 샌드박스)은 해당 게임 실행 파일로 열립니다."; Color = "Green"; Enabled = $true },
+        @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = $Desc2; Color = "White"; Enabled = $true },
+        @{ Id = "3"; Key = "3"; Label = "자동 테스트 실행"; Desc = "M5 휴머노이드/래그돌/PBR 렌더링/인스펙터/월드/AI 제어 전체 자동 검증을 실행합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그/창 없는 모드/릴리스 중 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "Q"; Key = "5"; Label = "실행기 종료"; Desc = "열려 있는 3D 창과 실시간 로그 창을 함께 닫고 종료합니다."; Color = "White"; Enabled = $true }
     )
 }
 
@@ -1250,7 +1170,7 @@ $CurrentSelectionIdx = 0
 
 try {
     while ($true) {
-        $Choice = Select-InteractiveMenu -RenderHeader $RenderMainHeader -GetItems ${function:Get-MainMenuItems} -RenderFooter $RenderSandboxControls -DefaultIndex $CurrentSelectionIdx
+        $Choice = Select-InteractiveMenu -AllowEscCancel $true -Hint $MainMenuHint -RenderHeader $RenderMainHeader -GetItems ${function:Get-MainMenuItems} -RenderFooter $RenderSandboxControls -DefaultIndex $CurrentSelectionIdx
 
         $LatestItems = Get-MainMenuItems
         for ($m = 0; $m -lt $LatestItems.Count; $m++) {
@@ -1261,44 +1181,28 @@ try {
         }
 
         switch ($Choice) {
-            "E" {
-                Invoke-DevToolsHostPicker
-                Clear-Host
-            }
-            "G" {
-                Invoke-GameProjectPicker
-                Clear-Host
-            }
             "1" {
-                Start-EngineWindow -SceneArg "scenes/m5_humanoid_showcase.scene.json"
+                Invoke-ScenePicker
                 Clear-Host
             }
             "2" {
                 Clear-Host
-                Start-EngineWindow -SceneArg "scenes/m5_humanoid_showcase.scene.json" -RebuildFirst
+                if ([string]::IsNullOrWhiteSpace($Script:LastSceneArg)) {
+                    Start-EngineWindow -SceneArg "scenes/m5_humanoid_showcase.scene.json" -RebuildFirst
+                } else {
+                    Start-EngineWindow -SceneArg $Script:LastSceneArg -Project $Script:LastSceneProject -RebuildFirst
+                }
                 Clear-Host
             }
             "3" {
-                Invoke-ScenePicker
-                Clear-Host
-            }
-            "4" {
-                Invoke-HeadlessCapturePreview
-                Wait-ForContinue
-                Clear-Host
-            }
-            "5" {
-                Invoke-LiveIpcSpawnDemo -Silent
-            }
-            "6" {
                 Invoke-TestMenu
                 Clear-Host
             }
-            "7" {
+            "4" {
                 Invoke-FullBuildMenu
                 Clear-Host
             }
-            "Q" {
+            { $_ -eq "Q" -or $_ -eq "__CANCEL__" } {
                 Clear-Host
                 Stop-RunningEngine
                 Stop-LogViewerWindow

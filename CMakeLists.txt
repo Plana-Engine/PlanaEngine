@@ -84,14 +84,50 @@ find_program(PLANA_CLANG_TIDY_EXE NAMES clang-tidy HINTS ${_plana_llvm_hints})
 unset(_plana_llvm_hints)
 
 if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
+    set(_plana_tidy_args "--quiet")
+    # Query-based custom checks (cmake/ClangTidyCustomChecks.yaml) need a clang-tidy built with
+    # --experimental-custom-checks (some distro builds of clang-tidy 21 lack it), so probe the option instead of
+    # the version. Merge them into a build-local copy of .clang-tidy so other clang-tidy builds never parse the
+    # CustomChecks key.
+    execute_process(
+        COMMAND "${PLANA_CLANG_TIDY_EXE}" --version
+        OUTPUT_VARIABLE _plana_clang_tidy_version
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    execute_process(
+        COMMAND "${PLANA_CLANG_TIDY_EXE}" --help
+        OUTPUT_VARIABLE _plana_clang_tidy_help
+        ERROR_QUIET
+    )
+    if(_plana_clang_tidy_help MATCHES "--experimental-custom-checks")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${CMAKE_SOURCE_DIR}/.clang-tidy" "${CMAKE_SOURCE_DIR}/cmake/ClangTidyCustomChecks.yaml")
+        file(READ "${CMAKE_SOURCE_DIR}/.clang-tidy" _plana_tidy_base)
+        file(READ "${CMAKE_SOURCE_DIR}/cmake/ClangTidyCustomChecks.yaml" _plana_tidy_custom)
+        set(_plana_tidy_config "${CMAKE_BINARY_DIR}/clang-tidy-with-custom-checks.yaml")
+        file(CONFIGURE OUTPUT "${_plana_tidy_config}" CONTENT "${_plana_tidy_base}\n${_plana_tidy_custom}" @ONLY)
+        list(APPEND _plana_tidy_args
+            "--experimental-custom-checks" "--config-file=${_plana_tidy_config}" "--checks=custom-*")
+        unset(_plana_tidy_base)
+        unset(_plana_tidy_custom)
+        unset(_plana_tidy_config)
+    else()
+        message(WARNING
+            "${PLANA_CLANG_TIDY_EXE} (${_plana_clang_tidy_version}) has no --experimental-custom-checks; "
+            "custom checks in cmake/ClangTidyCustomChecks.yaml (AGENTS.md 3.15 auto rule) are skipped.")
+    endif()
+    unset(_plana_clang_tidy_version)
+    unset(_plana_clang_tidy_help)
     if(MSVC)
-        set(CMAKE_CXX_CLANG_TIDY
-            "${PLANA_CLANG_TIDY_EXE};--quiet;--extra-arg=/EHsc;--extra-arg=/clang:-Wno-unused-command-line-argument")
+        list(APPEND _plana_tidy_args "--extra-arg=/EHsc" "--extra-arg=/clang:-Wno-unused-command-line-argument")
     else()
         # clang-tidy parses the real compile command, so GCC-only flags (e.g. -Wno-maybe-uninitialized) would be
         # reported as clang-diagnostic-unknown-warning-option errors.
-        set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};--quiet;--extra-arg=-Wno-unknown-warning-option")
+        list(APPEND _plana_tidy_args "--extra-arg=-Wno-unknown-warning-option")
     endif()
+    set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};${_plana_tidy_args}")
+    unset(_plana_tidy_args)
 endif()
 
 # Unified output directories for fast binary & DLL co-location on Windows
@@ -181,6 +217,23 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
     elseif(EXISTS "${_plana_vcpkg_prefix}/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json")
         file(TO_CMAKE_PATH "${_plana_vcpkg_prefix}/share/vulkan/explicit_layer.d"
              PLANA_VCPKG_VALIDATION_LAYER_DIR)
+        # The vcpkg manifest names the library without a directory ("libVkLayer_khronos_validation.so"), so
+        # the Vulkan loader can only dlopen it when <vcpkg>/lib is on LD_LIBRARY_PATH; otherwise the layer is
+        # listed but vkCreateInstance fails. Stage a copy of the manifest that holds the absolute library path.
+        file(GLOB _plana_vvl_libs
+             "${_plana_vcpkg_prefix}/lib/libVkLayer_khronos_validation.so"
+             "${_plana_vcpkg_prefix}/lib/libVkLayer_khronos_validation.dylib")
+        if(_plana_vvl_libs)
+            list(GET _plana_vvl_libs 0 _plana_vvl_lib)
+            file(READ "${PLANA_VCPKG_VALIDATION_LAYER_DIR}/VkLayer_khronos_validation.json" _plana_vvl_manifest)
+            string(JSON _plana_vvl_manifest SET "${_plana_vvl_manifest}" layer library_path "\"${_plana_vvl_lib}\"")
+            set(PLANA_VCPKG_VALIDATION_LAYER_DIR "${CMAKE_BINARY_DIR}/vulkan_layers")
+            file(WRITE "${PLANA_VCPKG_VALIDATION_LAYER_DIR}/VkLayer_khronos_validation.json"
+                 "${_plana_vvl_manifest}")
+            unset(_plana_vvl_lib)
+            unset(_plana_vvl_manifest)
+        endif()
+        unset(_plana_vvl_libs)
     endif()
 
     # Stage Slang standard modules and dynamic compiler plugins beside runtime executables

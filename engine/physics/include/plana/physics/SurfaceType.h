@@ -16,7 +16,7 @@ class VirtualFileSystem;
 namespace plana::physics {
 
 // Shared physical material tag consumed across plana::physics (friction/restitution/tire grip),
-// plana::audio (M7 collision/footstep/skid SoundCue selection), and plana::render/VFX (M9 decals).
+// plana::audio (M8 collision/footstep/skid SoundCue selection), and plana::render/VFX (M12 decals).
 enum class SurfaceType : u8 {
     Default = 0,
     Asphalt = 1,

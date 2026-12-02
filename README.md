@@ -1,6 +1,6 @@
 # PlanaEngine
 
-**PlanaEngine**은 실사 PBR과 **명조(Wuthering Waves)급 이상의 하이엔드 서브컬처(NPR/PBR 하이브리드) 표현력**을 아우르는 AAA 오픈월드 게임 제작을 목표로 설계된 **AI-First 자체 개발 게임 엔진**입니다.
+**PlanaEngine**은 실사 PBR과 **AAA급 하이엔드 서브컬처(NPR/PBR 하이브리드) 표현력**을 아우르는 AAA 오픈월드 게임 제작을 목표로 설계된 **AI-First 자체 개발 게임 엔진**입니다.
 
 ## Core Pillars
 - **AI-First Architecture**: 선언적 텍스트 씬 포맷(`.scene.json`), Live Tuning(`.json`), Headless-First 결정적 시뮬레이션, 내장 CLI/MCP 제어 평면(`plana::agent`), 자동 시각 회귀 검증(Golden Image Diff)
@@ -11,22 +11,22 @@
 
 - **Windows 원클릭 통합 실행기** (터미널 `cd` 불필요):
   - 루트의 `run_plana.bat` 더블클릭: 대화형 실행기 및 별도 실시간 로그 창 오픈
-  - **3D 뷰포트 / 샌드박스 조작법**:
-    - `마우스 우클릭 누른 채 이동`: 시점 회전
-    - `W / A / S / D`: 전후좌우 이동
-    - `마우스 우클릭 누른 채 E / 숫자패드 9 / Page Up`: 상승
-    - `마우스 우클릭 누른 채 Q / 숫자패드 7 / Page Down`: 하강
-      (키 변경: `content/config/input_bindings.json`의 `FreeCam` 컨텍스트 `fly_up` / `fly_down`, 재시작 없이 반영)
-      (키 변경: `content/config/input_bindings.json`의 `FreeCam` 컨텍스트 `fly_up` / `fly_down`, 재시작 없이 반영)
-    - `Left Shift`: 고속 이동
-  - **실시간 수정(Live Hot-Reload) 확인용 데이터 파일** (창/DevTools가 켜진 채로 저장하면 재시작 없이 즉시 반영):
-    - `content/scenes/m5_humanoid_showcase.scene.json`: VRM 1.0 55본·이종 리타게팅·모듈형 파츠·표정 모프·계단 Foot IK 쇼케이스 씬
-    - `content/scenes/m6_character_{sidelight,backlight,closeup}.scene.json`: 서브컬처 Toon 서브프로필·외곽선·SpringBone·DoF/Bloom/색보정 쇼케이스 씬 3종
-    - `content/scenes/m4_vehicle_sandbox.scene.json`: 3인칭 캐릭터·4륜 차량 물리 드리프트 샌드박스 씬 (`plana_vehicle_sandbox.exe` 컨텐츠 모듈 연동)
-    - `content/scenes/m3_pbr_showcase.scene.json`: glTF 2.0 PBR·Toon·4-CSM 그림자 쇼케이스 씬
-    - `content/config/humanoid_locomotion.animgraph.json` / `content/config/humanoid_ragdoll.ragdoll.json`: 2D BlendSpace·상체 레이어 및 Jolt Ragdoll 질량·관절 한계 Live Tuning
-    - `content/config/vehicle_tuning.json` / `content/config/vehicle_gameplay_tuning.json`: 순수 4륜 물리 제약 및 컨텐츠 계층 승하차·아케이드 주행 Live Tuning
-    - `content/config/engine_tuning.json`: 카메라 속도, 시뮬레이션 배속, 톤매퍼(`Aces`/`Agx`/`Neutral`), 안티앨리어싱(`None`/`Fxaa`/`Taa`), 렌더 디버그 뷰, 스켈레톤 디버그 및 메시/애니메이션 LOD 토글
+
+### 3D 뷰포트 / 샌드박스 조작법
+
+| 입력 | 동작 |
+| --- | --- |
+| 마우스 우클릭 누른 채 이동 | 시점 회전 |
+| `W` / `A` / `S` / `D` | 전후좌우 이동 |
+| 마우스 우클릭 + `E` | 상승 |
+| 마우스 우클릭 + `Q` | 하강 |
+| `Left Shift` | 고속 이동 |
+
+### 실시간 수정(Live Hot-Reload)
+
+창이나 DevTools가 켜진 상태에서 `content/scenes/*.scene.json`(씬)이나 `content/config/*.json`(Live Tuning)을 저장하면 재시작 없이 바로 반영됩니다.
+
+### 빌드 · 실행 명령
 
 ```powershell
 # Windows (SDL3 Window + Dear ImGui DevTools + Cooker + Headless + Automated Tests)
@@ -60,6 +60,3 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark_m3.ps1
 - [아키텍처 설계서 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
 - [마일스톤 로드맵 (ROADMAP.md)](docs/ROADMAP.md)
 - [AI 에이전트 협업 가이드 (AGENTS.md)](AGENTS.md)
-
-## Status
-- 현재 단계: **M5 완료 + 엔진/컨텐츠 경계 분리 완료** (VRM 1.0 호환 55본 표준 휴머노이드 아바타 `.avatar.json` 및 `.vrm`/Mixamo glTF 자동 쿠킹, 이종 리그 리타게팅·2D BlendSpace·상체 Bone Mask/Additive·Root Motion·본 소켓, 계단/경사로 Foot IK·Look-At IK·범용 Hand IK, 11-림브 `JPH::Ragdoll` 충돌 전환·기상, 스파스 GPU Morph Target·`AlphaMode::Blend` 반투명 패스·Zero-Copy 모듈형 파츠·56 휴머노이드 LOD 60 FPS, `plana::gameplay` `IGameModule` + `TuningDomainRegistry` + `samples/vehicle_sandbox` 컨텐츠 분리 및 1,000프레임 결정성 검증 완료 · **M6 Subculture Character Rendering & Secondary Physics 착수 준비**)

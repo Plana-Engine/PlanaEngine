@@ -14,7 +14,11 @@ class World;
 
 class SceneSerializer {
 public:
-    static constexpr int CurrentSchemaVersion = 1;
+    // v2 (2026-12-02): cameras face local +Z like every other entity (engine axis convention in AGENTS.md).
+    // v1 scenes still load when they hold no Camera entity (nothing else changed meaning); v1 scenes with a
+    // camera are rejected with a hint to run scripts/migrate_scene_camera_forward.py.
+    static constexpr int CurrentSchemaVersion = 2;
+    static constexpr int MinCameraFreeSchemaVersion = 1;
 
     [[nodiscard]] static nlohmann::json SaveToJson(const World& SourceWorld);
 

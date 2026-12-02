@@ -25,9 +25,10 @@ try {
         }
     }
 
-    $SponzaScene = "content/external/sponza_benchmark.scene.json"
+    # Written by scripts/fetch_sponza.ps1 (gitignored local-only scene); passed as a VFS path under --content-root.
+    $SponzaScene = "local/scenes/sponza/sponza_benchmark.scene.json"
     $ScenePath = $SponzaScene
-    if (-not (Test-Path $SponzaScene)) {
+    if (-not (Test-Path (Join-Path "content" $SponzaScene))) {
         # Generate a Sponza-scale 16x16 glTF PBR colonnade stress scene (512 PBR submeshes, >140K tris)
         $GeneratedScene = "build/m3_colonnade_stress.scene.json"
         $Entities = [System.Collections.Generic.List[object]]::new()
@@ -38,7 +39,7 @@ try {
                 Camera = @{ fov_y_degrees = 60.0; near_plane = 0.1; far_plane = 1000.0; primary = $true }
                 Transform = @{
                     position = @(0.0, 7.5, 22.0)
-                    rotation = @(0.9807853, -0.1950903, 0.0, 0.0)
+                    rotation = @(0.0, 0.0, 0.9807853, -0.1950903)
                     scale = @(1.0, 1.0, 1.0)
                 }
             }
@@ -100,7 +101,7 @@ try {
         }
 
         $RootObj = @{
-            schema_version = 1
+            schema_version = 2
             scene_name = "m3_colonnade_stress"
             entities = $Entities
         }

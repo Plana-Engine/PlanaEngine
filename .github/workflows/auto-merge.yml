@@ -1,0 +1,38 @@
+name: Auto-merge
+
+# Turns on GitHub auto-merge for every pull request opened from a branch of this repository, so a PR lands by
+# itself once all required checks pass. This workflow only flips the auto-merge switch: branch protection
+# (required checks, merge queue) still decides when the merge actually happens.
+#
+# pull_request_target runs this file from the base branch and never checks out or runs PR code, so the write
+# token is not exposed to the PR's changes. Fork PRs and drafts are left alone.
+#
+# Only PRs that target the default branch qualify. A PR stacked on another PR's branch has an unprotected
+# base, so auto-merge would land it there at once, failing checks included. `edited` covers the retarget to
+# the default branch after the base PR merges.
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, edited]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  enable:
+    name: Enable auto-merge
+    if: >-
+      ${{ github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.base.ref == github.event.repository.default_branch
+      && !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Enable auto-merge (squash)
+        env:
+          # A merge made with the default GITHUB_TOKEN does not trigger other workflows, so the push-to-main CI
+          # run (which saves the vcpkg cache) would be skipped. Set the AUTO_MERGE_TOKEN repository secret
+          # (fine-grained PAT: Contents + Pull requests read/write) to keep that run; without it this falls
+          # back to GITHUB_TOKEN.
+          GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR_URL"

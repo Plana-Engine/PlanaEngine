@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "scene_name": "m3_pbr_showcase",
   "entities": [
     {
@@ -18,7 +18,7 @@
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 2.45, 5.25],
-          "rotation": [0.98901587, -0.14780942, 0.0, 0.0],
+          "rotation": [0.0, 0.0, 0.98901587, -0.14780942],
           "scale": [1.0, 1.0, 1.0]
         }
       }

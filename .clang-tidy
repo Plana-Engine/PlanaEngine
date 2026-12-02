@@ -2,14 +2,22 @@ Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
+  google-readability-casting,
   modernize-*,
   -modernize-use-trailing-return-type,
   performance-*,
+  -performance-enum-size,
   readability-identifier-naming
 WarningsAsErrors: '*'
-HeaderFilterRegex: '^(engine|tools|tests)/.*'
+# Matched against the path the compiler reports, which is absolute (with backslashes on Windows).
+HeaderFilterRegex: '[/\\](engine|tools|tests|samples)[/\\]'
+ExcludeHeaderFilterRegex: '[/\\](build|vcpkg_installed)[/\\]'
 FormatStyle: file
 CheckOptions:
+  # Allocation failure is not recoverable here; without this, MSVC STL container moves (which allocate) make
+  # every implicitly movable struct holding an unordered_map trip bugprone-exception-escape.
+  - key: bugprone-exception-escape.IgnoredExceptions
+    value: bad_alloc,bad_array_new_length
   - key: readability-identifier-naming.NamespaceCase
     value: lower_case
   - key: readability-identifier-naming.ClassCase

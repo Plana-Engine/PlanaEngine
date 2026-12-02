@@ -39,7 +39,7 @@ namespace plana::physics {
 }
 
 [[nodiscard]] inline JPH::RVec3 ToJoltRVec3(const core::WorldPos64& Pos) noexcept {
-    return JPH::RVec3(Pos.X, Pos.Y, Pos.Z);
+    return {Pos.X, Pos.Y, Pos.Z};
 }
 
 [[nodiscard]] inline core::WorldPos64 FromJoltRVec3(JPH::RVec3Arg Vec) noexcept {
@@ -54,7 +54,7 @@ namespace plana::physics {
     if (!IsFiniteVec3(Vec)) {
         return JPH::Vec3::sZero();
     }
-    return JPH::Vec3(Vec.x, Vec.y, Vec.z);
+    return {Vec.x, Vec.y, Vec.z};
 }
 
 [[nodiscard]] inline core::Vec3 FromJoltVec3(JPH::Vec3Arg Vec) noexcept {
@@ -94,11 +94,11 @@ public:
     SurfaceType Surface = SurfaceType::Default;
 };
 
-namespace BroadPhaseLayers {
-inline constexpr JPH::BroadPhaseLayer NonMoving(0);
-inline constexpr JPH::BroadPhaseLayer Moving(1);
-inline constexpr JPH::uint Count = 2;
-}  // namespace BroadPhaseLayers
+struct BroadPhaseLayers {
+    static constexpr JPH::BroadPhaseLayer NonMoving{0};
+    static constexpr JPH::BroadPhaseLayer Moving{1};
+    static constexpr JPH::uint Count = 2;
+};
 
 class BroadPhaseLayerMap final : public JPH::BroadPhaseLayerInterface {
 public:

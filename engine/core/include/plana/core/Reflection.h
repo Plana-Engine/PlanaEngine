@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Math.h"
@@ -135,7 +136,7 @@ struct FieldCodec<u32> {
         }
         if (Json.is_number_integer()) {
             const i64 Raw = Json.get<i64>();
-            if (Raw < 0 || Raw > static_cast<i64>(std::numeric_limits<u32>::max())) {
+            if (Raw < 0 || std::cmp_greater(Raw, std::numeric_limits<u32>::max())) {
                 OutError = "integer out of 32-bit unsigned range";
                 return false;
             }
@@ -531,7 +532,7 @@ public:
             [MemberPtr, CapturedOptions](void* RawInstance, const nlohmann::json& Json, std::string& OutError) -> bool {
             auto* Typed = static_cast<ClassType*>(RawInstance);
             if (Json.is_string()) {
-                const std::string& Wanted = Json.get_ref<const std::string&>();
+                const auto& Wanted = Json.get_ref<const std::string&>();
                 for (const EnumEntry& Opt : CapturedOptions) {
                     if (Opt.Name == Wanted) {
                         Typed->*MemberPtr = static_cast<EnumType>(Opt.Value);
