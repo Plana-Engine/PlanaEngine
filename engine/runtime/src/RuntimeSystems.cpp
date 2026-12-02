@@ -265,7 +265,8 @@ bool Runtime::RegisterEngineSystems() {
              "ModularCharacter",
              "PointLight",
              "SpotLight",
-             "Ragdoll"},
+             "Ragdoll",
+             "AnimRuntime"},
         .Run = [this, IsWorldScene](world::SystemContext& Ctx) {
             if (IsGraphicsActive()) {
                 if (IsWorldScene()) {
