@@ -870,6 +870,13 @@ TEST_CASE("M7 SpringBone zero-dt evaluations never change later ticks", "[anim][
     }
     CHECK(Plain.MaxDeviationFromRest() > 0.001f);
 
+    // Re-evaluating the same pose with dt = 0 (paused frame, capture after the last tick) reproduces
+    // the last tick's matrices bit for bit.
+    const std::vector<core::Mat4> TickModel = Plain.Model;
+    Plain.Input.DeltaSeconds = 0.0f;
+    Plain.Tick();
+    CHECK(std::memcmp(TickModel.data(), Plain.Model.data(), TickModel.size() * sizeof(core::Mat4)) == 0);
+
     // A zero-dt evaluation before the first tick must not initialize the simulation either.
     SolverHarness Early(Desc);
     Early.Input.DeltaSeconds = 0.0f;

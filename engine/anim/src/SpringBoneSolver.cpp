@@ -800,8 +800,13 @@ void StepSpringBones(
                 Current = Next;
             }
         } else {
-            // Paused / zero-dt evaluation: hold the current swing on top of the refreshed pose.
-            Current = ConstrainLength(Current, JointPos, Length, RestDir);
+            // Paused / zero-dt evaluation: hold the current swing on top of the refreshed pose. Tails that
+            // already sit on the bone are used as is (re-normalizing is not bit-idempotent), so evaluating
+            // an unchanged pose again reproduces the last tick's matrices exactly.
+            const f32 HeldLength = glm::length(Current - JointPos);
+            if (!(std::abs(HeldLength - Length) <= Length * 1.0e-4f)) {
+                Current = ConstrainLength(Current, JointPos, Length, RestDir);
+            }
         }
 
         if (!IsFiniteVec3(Current)) {
