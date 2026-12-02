@@ -183,6 +183,68 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(RoundTripResolved.GetAxis("zoom") == Catch::Approx(1.0f));
 }
 
+TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][agent][m9]") {
+    using namespace plana;
+
+    platform::InputActionMap ActionMap;
+    platform::InputContextBindings VehicleCtx{};
+    VehicleCtx.EvaluateMoveVector = false;
+    VehicleCtx.Actions["handbrake"] = {platform::InputButton::AuxAction1};
+    platform::InputAxisBinding Throttle{};
+    Throttle.PositiveButton = platform::InputButton::MoveForward;
+    Throttle.UseRightTrigger = true;
+    Throttle.MinValue = 0.0f;
+    Throttle.MaxValue = 1.0f;
+    VehicleCtx.Axes["throttle"] = Throttle;
+    platform::InputAxisBinding Steer{};
+    Steer.PositiveButton = platform::InputButton::MoveRight;
+    Steer.NegativeButton = platform::InputButton::MoveLeft;
+    VehicleCtx.Axes["steer"] = Steer;
+    ActionMap.RegisterContext("Vehicle", std::move(VehicleCtx));
+
+    std::string Context;
+    std::string Error;
+
+    // Active context ("Default") wins; the binding is written into the frame.
+    platform::InputFrame Frame{};
+    REQUIRE(ActionMap.ApplyActionToFrame("jump", Frame, Context, Error));
+    CHECK(Context == "Default");
+    CHECK(Frame.IsDown(platform::InputButton::Jump));
+
+    // A name only another context defines still resolves (staged before a context switch).
+    REQUIRE(ActionMap.ApplyActionToFrame("handbrake", Frame, Context, Error));
+    CHECK(Context == "Vehicle");
+    CHECK(Frame.IsDown(platform::InputButton::AuxAction1));
+
+    // Analog channel keeps fractional values; values are clamped to the axis range.
+    REQUIRE(ActionMap.ApplyAxisToFrame("throttle", 0.4f, Frame, Context, Error));
+    CHECK(Frame.RightTrigger == Catch::Approx(0.4f));
+    platform::InputFrame Clamped{};
+    REQUIRE(ActionMap.ApplyAxisToFrame("throttle", 3.0f, Clamped, Context, Error));
+    CHECK(Clamped.RightTrigger == Catch::Approx(1.0f));
+
+    // Digital-only axis falls back to the positive / negative button.
+    platform::InputFrame SteerFrame{};
+    REQUIRE(ActionMap.ApplyAxisToFrame("steer", -0.7f, SteerFrame, Context, Error));
+    CHECK(SteerFrame.IsDown(platform::InputButton::MoveLeft));
+    CHECK_FALSE(SteerFrame.IsDown(platform::InputButton::MoveRight));
+
+    ActionMap.SetActiveContext("Vehicle");
+    const platform::ResolvedInputActions Resolved = ActionMap.Evaluate(Frame);
+    CHECK(Resolved.IsActionDown("handbrake"));
+    CHECK(Resolved.GetAxis("throttle") == Catch::Approx(0.4f));
+    const nlohmann::json Last = ActionMap.InspectLastResolved();
+    CHECK(Last["active_context"] == "Vehicle");
+    CHECK(Last["axes"]["throttle"].get<float>() == Catch::Approx(0.4f));
+
+    // Unknown names fail and list what exists.
+    platform::InputFrame Untouched{};
+    CHECK_FALSE(ActionMap.ApplyActionToFrame("teleport", Untouched, Context, Error));
+    CHECK(Error.find("Vehicle:handbrake") != std::string::npos);
+    CHECK_FALSE(ActionMap.ApplyAxisToFrame("altitude", 1.0f, Untouched, Context, Error));
+    CHECK(Error.find("Vehicle:throttle") != std::string::npos);
+}
+
 TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK", "[anim][asset][m4]") {
     using namespace plana;
 

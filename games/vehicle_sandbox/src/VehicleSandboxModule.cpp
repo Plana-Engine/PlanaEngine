@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -1006,6 +1007,73 @@ void VehicleSandboxModule::OnShutdown(gameplay::GameModuleContext& Context) {
     if (Context.TuningRegistry != nullptr) {
         (void)Context.TuningRegistry->UnregisterDomain("vehicle_gameplay");
     }
+}
+
+nlohmann::json VehicleSandboxModule::Inspect(const gameplay::GameModuleContext& Context) const {
+    nlohmann::json Json = nlohmann::json::object();
+    if (Context.ActiveWorld == nullptr) {
+        return Json;
+    }
+    world::World& WorldRef = *Context.ActiveWorld;
+    const auto NameOf = [&WorldRef](world::EntityId Ent) {
+        const auto* NameComp =
+            Ent.IsValid() && WorldRef.IsAlive(Ent) ? WorldRef.TryGet<world::NameComponent>(Ent) : nullptr;
+        return NameComp != nullptr ? NameComp->Name : std::string{};
+    };
+
+    nlohmann::json Player = nullptr;
+    WorldRef.EachDeterministic<physics::CharacterControllerComponent, VehicleOccupantComponent>(
+        [&](world::EntityId Ent,
+            const physics::CharacterControllerComponent& Char,
+            const VehicleOccupantComponent& Occ) {
+            if (!Player.is_null() || !Char.Enabled || !Char.PlayerControlled || !Occ.Enabled) {
+                return;
+            }
+            Player = nlohmann::json{
+                {"name", NameOf(Ent)},
+                {"state", VehicleOccupantStateToString(Occ.State)},
+                {"in_vehicle", Occ.IsInVehicle()},
+                {"vehicle", Occ.OccupiedVehicleName},
+                {"state_timer_sec", Occ.StateTimerSec},
+            };
+        }
+    );
+
+    nlohmann::json Vehicles = nlohmann::json::array();
+    WorldRef.EachDeterministic<physics::VehicleComponent, VehicleGameplayComponent>(
+        [&](world::EntityId Ent, const physics::VehicleComponent& Veh, const VehicleGameplayComponent& Gameplay) {
+            Vehicles.push_back({
+                {"name", NameOf(Ent)},
+                {"speed_kmh", Veh.SpeedKmh},
+                {"driver", NameOf(Gameplay.DriverEntity)},
+                {"horn_active", Gameplay.HornActive},
+            });
+        }
+    );
+
+    u32 Pedestrians = 0;
+    u32 KnockedDown = 0;
+    WorldRef.EachDeterministic<physics::RagdollComponent, PedestrianImpactComponent>(
+        [&](world::EntityId /*Ent*/,
+            const physics::RagdollComponent& Ragdoll,
+            const PedestrianImpactComponent& Impact) {
+            if (!Impact.Enabled) {
+                return;
+            }
+            ++Pedestrians;
+            if (Ragdoll.IsPhysicsActive() || Ragdoll.IsRecovering()) {
+                ++KnockedDown;
+            }
+        }
+    );
+
+    Json["player"] = std::move(Player);
+    Json["vehicles"] = std::move(Vehicles);
+    Json["pedestrians"] = {{"total", Pedestrians}, {"knocked_down", KnockedDown}};
+    if (Context.InputActions != nullptr) {
+        Json["input_context"] = Context.InputActions->GetActiveContext();
+    }
+    return Json;
 }
 
 }  // namespace plana::games::vehicle_sandbox

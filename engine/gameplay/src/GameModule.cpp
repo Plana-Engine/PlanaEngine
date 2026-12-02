@@ -1,5 +1,6 @@
 #include "plana/gameplay/GameModule.h"
 
+#include <nlohmann/json.hpp>
 #include <utility>
 
 #include "plana/world/World.h"
@@ -18,6 +19,11 @@ world::SystemFunction MakeGameSystemRun(GameSystemFunction Body) {
         }
         Body(*Context, *Step);
     };
+}
+
+nlohmann::json IGameModule::Inspect(const GameModuleContext& Context) const {
+    (void)Context;
+    return nlohmann::json::object();
 }
 
 }  // namespace plana::gameplay
