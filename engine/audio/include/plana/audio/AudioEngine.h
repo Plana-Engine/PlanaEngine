@@ -5,9 +5,11 @@
 // give the same samples (Headless/CI determinism). The runtime's `audio.update` system pulls one tick's worth of
 // frames per fixed tick and publishes the sample clock as the world::AudioClock resource.
 //
-// M8 A1 is offline only (miniaudio `noDevice`, no resource manager, no decoding threads). Sound card output reads
-// the same mixed frames through a ring buffer in a later step (A3); PLANA_HEADLESS_ONLY builds have no device
-// backend compiled in at all.
+// Mixing is always offline (miniaudio `noDevice`, no resource manager, no decoding threads). Sound card output
+// (M8 A3) only listens: with the output ring enabled, every frame ReadFrames mixes is also queued for the card, whose
+// callback drains the ring at the device rate. The ring level drives tick pacing (AudioPacer.h), so the device
+// clock sets the tick rate without the card ever pulling the mixer itself. PLANA_HEADLESS_ONLY builds have no
+// device backend compiled in at all; tests drain the ring with PullOutputFrames as a fake device.
 
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
@@ -89,6 +91,27 @@ public:
     u64 ReadFrames(u32 FrameCount, std::span<f32> Out);
     // Frames mixed since Initialize.
     [[nodiscard]] u64 GetClockFrames() const noexcept;
+
+    // Output ring (M8 A3). Enabling it queues every mixed frame for a consumer; a full ring drops the newest frames
+    // (counted as overflow). Resets the ring and its counters.
+    void EnableOutputRing(u32 CapacityFrames);
+    void DisableOutputRing();
+    [[nodiscard]] bool IsOutputRingEnabled() const noexcept;
+    // Consumer side, called by the sound card callback (or a test standing in for one): fills Out with the next
+    // queued frames and silence after them. Returns the frames that came from the ring; the rest count as underrun.
+    u64 PullOutputFrames(u32 FrameCount, std::span<f32> Out);
+    [[nodiscard]] u64 GetOutputBufferedFrames() const noexcept;
+    // Frames the consumer has taken, underrun silence included: the device's own clock.
+    [[nodiscard]] u64 GetOutputPlayedFrames() const noexcept;
+    [[nodiscard]] u64 GetOutputUnderrunFrames() const noexcept;
+    [[nodiscard]] u64 GetOutputOverflowFrames() const noexcept;
+
+    // Opens the default playback device at the engine's rate and channel count, resets the output ring to
+    // RingFrames capacity, and queues PrefillFrames of silence so playback starts at the pacer's target latency.
+    // Fails in PLANA_HEADLESS_ONLY builds and on machines without a sound card.
+    [[nodiscard]] bool StartDevice(u32 RingFrames, u32 PrefillFrames, std::string& OutError);
+    void StopDevice();
+    [[nodiscard]] bool IsDeviceRunning() const noexcept;
 
     [[nodiscard]] nlohmann::json Inspect() const;
 

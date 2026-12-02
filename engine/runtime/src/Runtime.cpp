@@ -11,6 +11,7 @@
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
+#include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -357,8 +358,9 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     }
     Rollback.PhysicsUp = true;
 
-    // Offline audio (miniaudio noDevice): no sound card is opened in any mode yet, so this cannot depend on the
-    // machine. The clock resource starts at frame 0 with the engine.
+    // Mixing is offline (miniaudio noDevice) in every mode, so simulation never depends on the machine. Window mode
+    // also plays the mixed frames on the sound card (output ring) and lets its level pace the ticks. The clock
+    // resource starts at frame 0 with the engine.
     {
         std::string AudioError;
         if (!Self->Audio.Initialize(audio::AudioEngineConfig{}, AudioError)) {
@@ -367,6 +369,12 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
         Rollback.AudioUp = true;
         Self->ActiveWorld.SetResource(world::AudioClock{.SampleRate = Self->Audio.GetSampleRate()});
+        if (Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableAudioDevice) {
+            const u32 Prefill = audio::AudioPacerConfig{}.TargetBufferedFrames;
+            if (!Self->Audio.StartDevice(Self->Config.AudioDeviceRingFrames, Prefill, AudioError)) {
+                PLANA_LOG_WARN("Runtime", "No audio output, ticks follow the OS clock: {}", AudioError);
+            }
+        }
     }
     Self->Anim.ResetState();
     Self->Anim.GetGraphStore() = anim::AnimGraphStore{};
@@ -747,7 +755,12 @@ bool Runtime::StepFrame() {
 
     const f64 MeasuredDt = Self->FrameTimer.LapSeconds();
     const bool UseDeterministicDt = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
-    const f64 FrameDt = UseDeterministicDt ? Self->Config.FixedTimestepSeconds : MeasuredDt;
+    // With a sound card, its ring level nudges how much wall time the fixed stepper sees, so ticks (which mix the
+    // audio) run at the device's rate instead of drifting against it (M8 A3).
+    const f64 PacedDt = Self->Audio.IsDeviceRunning()
+        ? MeasuredDt * audio::ComputeAudioPaceScale(Self->Audio.GetOutputBufferedFrames())
+        : MeasuredDt;
+    const f64 FrameDt = UseDeterministicDt ? Self->Config.FixedTimestepSeconds : PacedDt;
 
     const u64 CurrentFrame = Self->Stats.FramesExecuted;
     std::array<f64, static_cast<usize>(FrameStage::Count)> CurrentStageMs{};

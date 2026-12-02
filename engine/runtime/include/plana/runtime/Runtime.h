@@ -104,6 +104,10 @@ struct RuntimeConfig {
     // costs such as shader compilation, pipeline creation, and first asset uploads.
     u64 TimingWarmupFrames = 0;
     bool DeterministicClock = true;
+    // M8 A3: Window mode plays the mixed audio on the default sound card, and the card's ring level paces fixed
+    // ticks (audio::ComputeAudioPaceScale). Headless never opens a device; no sound card just logs a warning.
+    bool EnableAudioDevice = true;
+    u32 AudioDeviceRingFrames = 9600;
 
     // M2/M3: VFS, Async Asset Manifest, Declarative Scene, Tuning / Hot Reload, and Agent IPC.
     std::string ContentRootDir;
