@@ -345,7 +345,7 @@ private:
     };
     void RollBackInitialize(const InitRollback& Rollback);
     void RegisterCoreTuningDomains();
-    // Registers the built-in engine systems (and IGameModule stage adapters) into Systems and builds the schedule.
+    // Registers the built-in engine systems, then the game module's systems, and builds the schedule.
     [[nodiscard]] bool RegisterEngineSystems();
     void CheckSceneGameModuleRequirement();
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
@@ -382,8 +382,6 @@ private:
     // Per fixed tick inputs shared by the engine systems (filled in StepFrame before the stages run).
     struct SimTickState {
         platform::ResolvedInputActions Resolved{};
-        gameplay::GameModuleContext GameCtx{};
-        gameplay::GameStepInfo GameStep{};
         f64 EffectiveSimDt = 0.0;
         f64 SimSpeed = 1.0;
         bool UseDeterministicDt = false;

@@ -76,7 +76,7 @@ struct VehicleOccupantComponent {
     bool Enabled = true;
     std::string GameplayTuningProfile = "sports_coupe";
 
-    // Transient driving command inputs (routed by VehicleSandboxModule on GameStage::Input)
+    // Transient driving command inputs (routed by the vehicle_sandbox.input system)
     f32 ThrottleInput = 0.0f;
     f32 BrakeInput = 0.0f;
     f32 SteerInput = 0.0f;

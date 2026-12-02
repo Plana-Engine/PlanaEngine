@@ -129,28 +129,6 @@ bool Runtime::RegisterEngineSystems() {
         return Config.DemoScene == render::DemoSceneKind::WorldScene;
     };
     gameplay::IGameModule* const Module = Config.GameModule;
-    const auto AddGameStage = [&](std::string Name,
-                                  world::SystemStage Stage,
-                                  std::vector<std::string> After,
-                                  gameplay::GameStage GameStageId) {
-        if (Module == nullptr) {
-            return;
-        }
-        Add(world::SystemDesc{
-            .Name = std::move(Name),
-            .Stage = Stage,
-            .After = std::move(After),
-            .Run = [this, Module, GameStageId, IsWorldScene](world::SystemContext& /*Ctx*/) {
-                if (IsWorldScene()) {
-                    Module->OnStage(GameStageId, CurrentTick.GameCtx, CurrentTick.GameStep);
-                }
-            },
-        });
-    };
-    // Optional After target that only exists when a game module is attached.
-    const auto IfModule = [&](std::string Name) {
-        return Module != nullptr ? std::vector<std::string>{std::move(Name)} : std::vector<std::string>{};
-    };
 
     // --- Input (per fixed tick) ---
     Add(world::SystemDesc{
@@ -181,12 +159,6 @@ bool Runtime::RegisterEngineSystems() {
             );
         },
     });
-    AddGameStage(
-        "game.module_input",
-        world::SystemStage::Input,
-        {"runtime.player_character_input"},
-        gameplay::GameStage::Input
-    );
 
     // --- PrePhysics ---
     Add(world::SystemDesc{
@@ -200,18 +172,10 @@ bool Runtime::RegisterEngineSystems() {
             }
         },
     });
-    AddGameStage(
-        "game.module_pre_physics",
-        world::SystemStage::PrePhysics,
-        {"runtime.root_motion_handoff"},
-        gameplay::GameStage::PrePhysics
-    );
-    std::vector<std::string> RagdollAfter = IfModule("game.module_pre_physics");
-    RagdollAfter.emplace_back("runtime.root_motion_handoff");
     Add(world::SystemDesc{
         .Name = "runtime.ragdoll_impact_triggers",
         .Stage = world::SystemStage::PrePhysics,
-        .After = std::move(RagdollAfter),
+        .After = {"runtime.root_motion_handoff"},
         .Writes = {"RagdollComponent"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
@@ -274,11 +238,9 @@ bool Runtime::RegisterEngineSystems() {
     });
 
     // --- PostPhysics ---
-    AddGameStage("game.module_post_physics", world::SystemStage::PostPhysics, {}, gameplay::GameStage::PostPhysics);
     Add(world::SystemDesc{
         .Name = "runtime.humanoid_post_physics",
         .Stage = world::SystemStage::PostPhysics,
-        .After = IfModule("game.module_post_physics"),
         .Writes = {"TransformComponent", "AnimatorComponent"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (!IsWorldScene()) {
@@ -295,18 +257,10 @@ bool Runtime::RegisterEngineSystems() {
             );
         },
     });
-    AddGameStage(
-        "game.module_pre_anim",
-        world::SystemStage::PostPhysics,
-        {"runtime.humanoid_post_physics"},
-        gameplay::GameStage::PreAnim
-    );
-    std::vector<std::string> CameraRigAfter = IfModule("game.module_pre_anim");
-    CameraRigAfter.emplace_back("runtime.humanoid_post_physics");
     Add(world::SystemDesc{
         .Name = "runtime.camera_rig",
         .Stage = world::SystemStage::PostPhysics,
-        .After = std::move(CameraRigAfter),
+        .After = {"runtime.humanoid_post_physics"},
         .Reads = {"ThirdPersonCameraComponent"},
         .Writes = {"TransformComponent", "CameraComponent"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
@@ -401,6 +355,21 @@ bool Runtime::RegisterEngineSystems() {
             }
         },
     });
+
+    // Game systems receive the service view and the current tick as World resources (MakeGameSystemRun).
+    (void)ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
+    if (Module != nullptr) {
+        ActiveWorld.SetResource(MakeGameContext());
+    } else {
+        (void)ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
+    }
+    if (AllAdded && Module != nullptr) {
+        std::string ModuleError;
+        if (!Module->OnRegisterSystems(Systems, ModuleError)) {
+            PLANA_LOG_ERROR("Runtime", "GameModule '{}' failed OnRegisterSystems: {}", Module->GetName(), ModuleError);
+            AllAdded = false;
+        }
+    }
 
     std::string BuildError;
     if (!AllAdded || !Systems.Build(BuildError)) {
@@ -849,6 +818,8 @@ void Runtime::RollBackInitialize(const InitRollback& Rollback) {
     }
     TuningRegistry.Clear();
     (void)Systems.RemoveSystemsWithPrefix("");
+    (void)ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
+    (void)ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
 
     if (Rollback.AssetsUp) {
         Assets.Shutdown();
@@ -888,6 +859,8 @@ void Runtime::Shutdown() {
         RendererLayer.reset();
     }
     (void)Systems.RemoveSystemsWithPrefix("");
+    (void)ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
+    (void)ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
     Anim.ResetState();
     Physics.Shutdown();
     Jobs.Shutdown();
@@ -1967,17 +1940,21 @@ bool Runtime::StepFrame() {
         platform::InputFrame ActionInput = Context.Input;
         ActionInput.LookDelta = TickRigLookDelta;
         CurrentTick.Resolved = InputActions.Evaluate(ActionInput);
-        CurrentTick.GameCtx = MakeGameContext();
-        CurrentTick.GameStep = gameplay::GameStepInfo{};
-        CurrentTick.GameStep.FrameIndex = Context.FrameIndex;
-        CurrentTick.GameStep.SimTick = Context.SimTick;
-        CurrentTick.GameStep.FixedDeltaSeconds = Config.FixedTimestepSeconds;
-        CurrentTick.GameStep.EffectiveSimDeltaSeconds = EffectiveSimDt;
-        CurrentTick.GameStep.SimulationPaused = SimulationPaused;
-        CurrentTick.GameStep.FreeCameraEnabled = FreeCameraEnabled;
-        CurrentTick.GameStep.SimulationInputSuppressed = SimulationInputSuppressed;
-        CurrentTick.GameStep.RawInput = ActionInput;
-        CurrentTick.GameStep.ResolvedInput = &CurrentTick.Resolved;
+        if (Config.DemoScene == render::DemoSceneKind::WorldScene) {
+            gameplay::GameStepInfo GameStep{};
+            GameStep.FrameIndex = Context.FrameIndex;
+            GameStep.SimTick = Context.SimTick;
+            GameStep.FixedDeltaSeconds = Config.FixedTimestepSeconds;
+            GameStep.EffectiveSimDeltaSeconds = EffectiveSimDt;
+            GameStep.SimulationPaused = SimulationPaused;
+            GameStep.FreeCameraEnabled = FreeCameraEnabled;
+            GameStep.SimulationInputSuppressed = SimulationInputSuppressed;
+            GameStep.RawInput = ActionInput;
+            GameStep.ResolvedInput = &CurrentTick.Resolved;
+            ActiveWorld.SetResource(GameStep);
+        } else {
+            (void)ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
+        }
         CurrentTick.EffectiveSimDt = EffectiveSimDt;
         CurrentTick.SimSpeed = SimSpeed;
         CurrentTick.UseDeterministicDt = UseDeterministicDt;

@@ -309,29 +309,52 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
 
 namespace {
 
-// Records the GameStage order the runtime's scheduled game module adapters call.
+// Registers one game system per engine anchor and records the order they run in.
 class StageOrderProbeModule final : public plana::gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
         return "stage_order_probe";
     }
 
-    void OnStage(
-        plana::gameplay::GameStage Stage,
-        plana::gameplay::GameModuleContext& Context,
-        const plana::gameplay::GameStepInfo& Step
-    ) override {
-        (void)Context;
-        (void)Step;
-        Stages.push_back(Stage);
+    bool OnRegisterSystems(plana::world::SystemScheduler& Systems, std::string& OutError) override {
+        const auto Add = [&](const std::string& Name,
+                             plana::world::SystemStage Stage,
+                             std::vector<std::string> After,
+                             std::vector<std::string> Before) {
+            plana::world::SystemDesc Desc{};
+            Desc.Name = Name;
+            Desc.Stage = Stage;
+            Desc.After = std::move(After);
+            Desc.Before = std::move(Before);
+            Desc.Run = plana::gameplay::MakeGameSystemRun(
+                [this,
+                 Name](plana::gameplay::GameModuleContext& /*Context*/, const plana::gameplay::GameStepInfo& Step) {
+                    Ran.push_back(Name);
+                    LastSimTick = Step.SimTick;
+                    SawResolvedInput = SawResolvedInput || Step.ResolvedInput != nullptr;
+                }
+            );
+            return Systems.AddSystem(std::move(Desc), OutError);
+        };
+        return Add("stage_order_probe.input", plana::world::SystemStage::Input, {}, {}) &&
+            Add("stage_order_probe.pre_physics",
+                plana::world::SystemStage::PrePhysics,
+                {"runtime.root_motion_handoff"},
+                {"runtime.ragdoll_impact_triggers"}) &&
+            Add("stage_order_probe.post_physics",
+                plana::world::SystemStage::PostPhysics,
+                {},
+                {"runtime.humanoid_post_physics"});
     }
 
-    std::vector<plana::gameplay::GameStage> Stages;
+    std::vector<std::string> Ran;
+    plana::u64 LastSimTick = 0;
+    bool SawResolvedInput = false;
 };
 
 }  // namespace
 
-TEST_CASE("Runtime runs engine systems and game module stages through the SystemScheduler", "[runtime][scheduler]") {
+TEST_CASE("Runtime runs engine and game module systems through one SystemScheduler", "[runtime][scheduler]") {
     using plana::world::SystemStage;
     using Names = std::vector<std::string>;
 
@@ -352,12 +375,14 @@ TEST_CASE("Runtime runs engine systems and game module stages through the System
 
     const plana::world::SystemScheduler& Systems = EngineRuntime.GetSystems();
     CHECK(Systems.IsBuilt());
-    CHECK(Systems.GetStageOrder(SystemStage::Input) == Names{"runtime.player_character_input", "game.module_input"});
+    CHECK(
+        Systems.GetStageOrder(SystemStage::Input) == Names{"runtime.player_character_input", "stage_order_probe.input"}
+    );
     CHECK(
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
         Names{
             "runtime.root_motion_handoff",
-            "game.module_pre_physics",
+            "stage_order_probe.pre_physics",
             "runtime.ragdoll_impact_triggers",
             "physics.sync_from_world",
         }
@@ -367,9 +392,8 @@ TEST_CASE("Runtime runs engine systems and game module stages through the System
     CHECK(
         Systems.GetStageOrder(SystemStage::PostPhysics) ==
         Names{
-            "game.module_post_physics",
+            "stage_order_probe.post_physics",
             "runtime.humanoid_post_physics",
-            "game.module_pre_anim",
             "runtime.camera_rig",
         }
     );
@@ -378,17 +402,14 @@ TEST_CASE("Runtime runs engine systems and game module stages through the System
     CHECK(Systems.GetStageOrder(SystemStage::Render).empty());
 
     REQUIRE(EngineRuntime.StepFrame());
-    REQUIRE(Probe.Stages.size() >= 4);
-    const std::vector<plana::gameplay::GameStage> FirstTick(Probe.Stages.begin(), Probe.Stages.begin() + 4);
+    REQUIRE(Probe.Ran.size() >= 3);
     CHECK(
-        FirstTick ==
-        std::vector<plana::gameplay::GameStage>{
-            plana::gameplay::GameStage::Input,
-            plana::gameplay::GameStage::PrePhysics,
-            plana::gameplay::GameStage::PostPhysics,
-            plana::gameplay::GameStage::PreAnim,
-        }
+        Names(Probe.Ran.begin(), Probe.Ran.begin() + 3) ==
+        Names{"stage_order_probe.input", "stage_order_probe.pre_physics", "stage_order_probe.post_physics"}
     );
+    CHECK(Probe.SawResolvedInput);
+    CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameModuleContext>());
+    CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameStepInfo>());
 
     const nlohmann::json SystemsJson = EngineRuntime.Inspect()["systems"];
     CHECK(SystemsJson["built"].get<bool>());
@@ -399,7 +420,9 @@ TEST_CASE("Runtime runs engine systems and game module stages through the System
     EngineRuntime.Shutdown();
     CHECK(EngineRuntime.GetSystems().GetSystemCount() == 0);
 
-    // Without a game module the adapters are absent and the engine order is unchanged.
+    CHECK_FALSE(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameModuleContext>());
+
+    // Without a game module only the engine systems are scheduled.
     Config.GameModule = nullptr;
     REQUIRE(EngineRuntime.Initialize(Config));
     CHECK(EngineRuntime.GetSystems().GetStageOrder(SystemStage::Input) == Names{"runtime.player_character_input"});
