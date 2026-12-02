@@ -48,6 +48,12 @@ project(PlanaEngine
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# A compiler cache (CI sets CMAKE_CXX_COMPILER_LAUNCHER=sccache) cannot cache MSVC objects whose debug info goes to a
+# shared PDB (/Zi), so embed it in each object (/Z7) instead.
+if(MSVC AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache|ccache")
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
+endif()
+
 # Localized MSVC (e.g. Korean VS): keep Ninja header deps independent of the console code page.
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ShowIncludesLauncher.cmake")
 
@@ -128,6 +134,17 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
     endif()
     set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};${_plana_tidy_args}")
     unset(_plana_tidy_args)
+    # CI sets PLANA_CLANG_TIDY_CACHE_DIR so files whose inputs did not change skip clang-tidy
+    # (scripts/clang_tidy_cache.py). Local builds leave it unset and always run clang-tidy.
+    if(NOT "$ENV{PLANA_CLANG_TIDY_CACHE_DIR}" STREQUAL "")
+        find_package(Python3 COMPONENTS Interpreter)
+        if(Python3_Interpreter_FOUND)
+            list(PREPEND CMAKE_CXX_CLANG_TIDY "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/clang_tidy_cache.py")
+            message(STATUS "clang-tidy results are cached in $ENV{PLANA_CLANG_TIDY_CACHE_DIR}")
+        else()
+            message(WARNING "PLANA_CLANG_TIDY_CACHE_DIR is set but Python 3 was not found; clang-tidy runs uncached.")
+        endif()
+    endif()
 endif()
 if(PLANA_ENFORCE_STYLE AND NOT PLANA_CLANG_TIDY_EXE)
     message(WARNING
