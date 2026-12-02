@@ -1,6 +1,6 @@
 # 언리얼 엔진 vs PlanaEngine ECS 구조 비교
 
-> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](ARCHITECTURE.md)·[ROADMAP.md](ROADMAP.md)가 원본입니다.
+> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > 언리얼 쪽은 UE5 공개 문서 기준이고, UE6는 Epic 1차 출처로 확인된 내용만 "확인", 나머지는 "미확인"으로 표시합니다.
 
 ## 1. 세 모델 한눈에 보기
