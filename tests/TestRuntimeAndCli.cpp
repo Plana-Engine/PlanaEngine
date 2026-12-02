@@ -384,7 +384,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     const plana::world::SystemScheduler& Systems = EngineRuntime.GetSystems();
     CHECK(Systems.IsBuilt());
     CHECK(
-        Systems.GetStageOrder(SystemStage::Input) == Names{"runtime.player_character_input", "stage_order_probe.input"}
+        Systems.GetStageOrder(SystemStage::Input) ==
+        Names{"audio.update", "runtime.player_character_input", "stage_order_probe.input"}
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
@@ -434,7 +435,10 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     // Without a game module only the engine systems are scheduled.
     Config.GameModule = nullptr;
     REQUIRE(EngineRuntime.Initialize(Config));
-    CHECK(EngineRuntime.GetSystems().GetStageOrder(SystemStage::Input) == Names{"runtime.player_character_input"});
+    CHECK(
+        EngineRuntime.GetSystems().GetStageOrder(SystemStage::Input) ==
+        Names{"audio.update", "runtime.player_character_input"}
+    );
     CHECK(
         EngineRuntime.GetSystems().GetStageOrder(SystemStage::PostPhysics) ==
         Names{"runtime.humanoid_post_physics", "runtime.camera_rig"}
