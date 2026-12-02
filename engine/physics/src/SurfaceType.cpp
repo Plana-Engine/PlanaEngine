@@ -4,6 +4,7 @@
 #include <format>
 #include <nlohmann/json.hpp>
 
+#include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileSystem.h"
 
 namespace plana::physics {
@@ -354,7 +355,7 @@ bool SurfaceMaterialTable::SaveToFile(
     std::string_view LogicalOrPhysicalPath,
     std::string& OutError
 ) const {
-    const std::string Formatted = ToJson().dump(2) + "\n";
+    const std::string Formatted = core::ToCanonicalJsonText(ToJson());
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Formatted)) {
         OutError = std::format("failed to write surface config '{}'", LogicalOrPhysicalPath);
         return false;

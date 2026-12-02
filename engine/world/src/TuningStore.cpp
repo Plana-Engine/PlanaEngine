@@ -3,6 +3,7 @@
 #include <array>
 #include <format>
 
+#include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileSystem.h"
 
 namespace plana::world {
@@ -302,7 +303,7 @@ bool TuningStore::SaveToFile(
     std::string_view LogicalOrPhysicalPath,
     std::string& OutError
 ) const {
-    const std::string Dumped = ToJson().dump(2) + "\n";
+    const std::string Dumped = core::ToCanonicalJsonText(ToJson());
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Dumped)) {
         OutError = std::format("failed to save tuning file '{}'", LogicalOrPhysicalPath);
         return false;

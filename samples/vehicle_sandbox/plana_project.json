@@ -1,13 +1,13 @@
 {
-  "schema_version": 1,
-  "name": "vehicle_sandbox",
-  "display_name": "M4 차량 샌드박스",
+  "default_scene": "scenes/m4_vehicle_sandbox.scene.json",
   "description": "캐릭터 승하차(E/F), WASD 주행, Space 핸드브레이크, 아케이드 조향 보조를 플레이합니다.",
-  "kind": "sample",
+  "display_name": "M4 차량 샌드박스",
   "executable": "plana_vehicle_sandbox",
   "game_module": "VehicleSandbox",
-  "module_target": "plana_vehicle_sandbox_lib",
-  "module_header": "plana/samples/vehicle_sandbox/VehicleSandboxModule.h",
+  "kind": "sample",
   "module_class": "plana::samples::vehicle_sandbox::VehicleSandboxModule",
-  "default_scene": "scenes/m4_vehicle_sandbox.scene.json"
+  "module_header": "plana/samples/vehicle_sandbox/VehicleSandboxModule.h",
+  "module_target": "plana_vehicle_sandbox_lib",
+  "name": "vehicle_sandbox",
+  "schema_version": 1
 }

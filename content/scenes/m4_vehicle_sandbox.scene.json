@@ -1,12 +1,12 @@
 {
-  "schema_version": 1,
-  "scene_name": "m4_vehicle_sandbox",
   "required_game_module": "VehicleSandbox",
+  "scene_name": "m4_vehicle_sandbox",
+  "schema_version": 1,
   "entities": [
     {
-      "uuid": "00000000-0000-4000-8000-000000000401",
       "name": "PlayerCamera",
       "tag": "PlayerCamera",
+      "uuid": "00000000-0000-4000-8000-000000000401",
       "components": {
         "Camera": {
           "far_plane": 1200.0,
@@ -32,12 +32,12 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000402",
       "name": "SunAndIblSky",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000402",
       "components": {
         "DirectionalLight": {
-          "color": [1.0, 0.96, 0.90],
+          "color": [1.0, 0.96, 0.9],
           "intensity": 3.5,
           "sun_direction": [0.52, 0.76, -0.39]
         },
@@ -48,15 +48,15 @@
           "shadow_map_resolution": 1024,
           "shadow_max_distance": 95.0,
           "shadow_normal_bias": 0.025,
-          "sky_horizon_color": [0.60, 0.76, 0.95],
-          "sky_zenith_color": [0.10, 0.28, 0.70]
+          "sky_horizon_color": [0.6, 0.76, 0.95],
+          "sky_zenith_color": [0.1, 0.28, 0.7]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000403",
       "name": "AsphaltTestTrack",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000403",
       "components": {
         "Collider": {
           "enabled": true,
@@ -74,7 +74,7 @@
         },
         "ProceduralMesh": {
           "shape": "Plane",
-          "tint_color": [0.34, 0.36, 0.40, 1.0],
+          "tint_color": [0.34, 0.36, 0.4, 1.0],
           "use_checker_texture": true,
           "uv_scale": [45.0, 55.0],
           "visible": true,
@@ -91,9 +91,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000404",
       "name": "DirtShoulder",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000404",
       "components": {
         "Collider": {
           "enabled": true,
@@ -128,9 +128,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000405",
       "name": "ConcreteStair1",
       "tag": "Prop",
+      "uuid": "00000000-0000-4000-8000-000000000405",
       "components": {
         "Collider": {
           "enabled": true,
@@ -148,7 +148,7 @@
         },
         "ProceduralMesh": {
           "shape": "Box",
-          "tint_color": [0.74, 0.76, 0.80, 1.0],
+          "tint_color": [0.74, 0.76, 0.8, 1.0],
           "use_checker_texture": false,
           "uv_scale": [1.0, 1.0],
           "visible": true,
@@ -165,9 +165,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000406",
       "name": "ConcreteStair2",
       "tag": "Prop",
+      "uuid": "00000000-0000-4000-8000-000000000406",
       "components": {
         "Collider": {
           "enabled": true,
@@ -185,7 +185,7 @@
         },
         "ProceduralMesh": {
           "shape": "Box",
-          "tint_color": [0.78, 0.80, 0.84, 1.0],
+          "tint_color": [0.78, 0.8, 0.84, 1.0],
           "use_checker_texture": false,
           "uv_scale": [1.0, 1.0],
           "visible": true,
@@ -202,9 +202,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000407",
       "name": "ConcreteStair3",
       "tag": "Prop",
+      "uuid": "00000000-0000-4000-8000-000000000407",
       "components": {
         "Collider": {
           "enabled": true,
@@ -239,9 +239,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000408",
       "name": "LaunchRamp",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000408",
       "components": {
         "Collider": {
           "enabled": true,
@@ -276,9 +276,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000409",
       "name": "SafetyBarrierWall",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000409",
       "components": {
         "Collider": {
           "enabled": true,
@@ -313,20 +313,20 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000410",
       "name": "PlayerCharacter",
       "tag": "Player",
+      "uuid": "00000000-0000-4000-8000-000000000410",
       "components": {
         "Animator": {
           "clip_asset_path": "character_mannequin/anim_Idle",
           "current_time_seconds": 0.0,
-          "override_clip_path": "character_mannequin/anim_SitDriving",
           "idle_clip_path": "character_mannequin/anim_Idle",
           "jump_clip_path": "character_mannequin/anim_Jump",
           "locomotion_speed_mps": 0.0,
           "locomotion_state": "Grounded",
           "looping": true,
           "mode": "LocomotionBlend",
+          "override_clip_path": "character_mannequin/anim_SitDriving",
           "playback_speed": 1.0,
           "playing": true,
           "run_clip_path": "character_mannequin/anim_Run",
@@ -360,9 +360,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000411",
       "name": "SportsCoupe",
       "tag": "Vehicle",
+      "uuid": "00000000-0000-4000-8000-000000000411",
       "components": {
         "RigidBody": {
           "allow_sleeping": true,
@@ -400,9 +400,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000412",
       "name": "SportsCoupeBody",
       "tag": "VehicleVisual",
+      "uuid": "00000000-0000-4000-8000-000000000412",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -424,16 +424,16 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000413",
       "name": "SportsCoupeCabin",
       "tag": "VehicleVisual",
+      "uuid": "00000000-0000-4000-8000-000000000413",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "pbr_test_kit/mat_0",
           "mesh_asset_path": "pbr_test_kit/mesh_0",
           "shading_override": "LitPbr",
-          "tint_color": [0.16, 0.20, 0.26, 1.0],
+          "tint_color": [0.16, 0.2, 0.26, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true
         },
@@ -443,14 +443,14 @@
           "parent_uuid": "00000000-0000-4000-8000-000000000411",
           "position": [0.0, 1.42, -0.14],
           "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.00, 0.38, 1.54]
+          "scale": [1.0, 0.38, 1.54]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000414",
       "name": "CoupeWheelFL",
       "tag": "VehicleWheel",
+      "uuid": "00000000-0000-4000-8000-000000000414",
       "components": {
         "ProceduralMesh": {
           "shape": "Sphere",
@@ -477,9 +477,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000415",
       "name": "CoupeWheelFR",
       "tag": "VehicleWheel",
+      "uuid": "00000000-0000-4000-8000-000000000415",
       "components": {
         "ProceduralMesh": {
           "shape": "Sphere",
@@ -506,9 +506,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000416",
       "name": "CoupeWheelRL",
       "tag": "VehicleWheel",
+      "uuid": "00000000-0000-4000-8000-000000000416",
       "components": {
         "ProceduralMesh": {
           "shape": "Sphere",
@@ -535,9 +535,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000417",
       "name": "CoupeWheelRR",
       "tag": "VehicleWheel",
+      "uuid": "00000000-0000-4000-8000-000000000417",
       "components": {
         "ProceduralMesh": {
           "shape": "Sphere",
@@ -564,13 +564,13 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000421",
       "name": "CoupeRimFL",
       "tag": "VehicleWheel",
+      "uuid": "00000000-0000-4000-8000-000000000421",
       "components": {
         "ProceduralMesh": {
           "shape": "Box",
-          "tint_color": [0.90, 0.94, 0.98, 1.0],
+          "tint_color": [0.9, 0.94, 0.98, 1.0],
           "use_checker_texture": false,
           "uv_scale": [1.0, 1.0],
           "visible": true,
@@ -593,13 +593,13 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000422",
       "name": "CoupeRimFR",
       "tag": "VehicleWheel",
+      "uuid": "00000000-0000-4000-8000-000000000422",
       "components": {
         "ProceduralMesh": {
           "shape": "Box",
-          "tint_color": [0.90, 0.94, 0.98, 1.0],
+          "tint_color": [0.9, 0.94, 0.98, 1.0],
           "use_checker_texture": false,
           "uv_scale": [1.0, 1.0],
           "visible": true,
@@ -622,13 +622,13 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000423",
       "name": "CoupeRimRL",
       "tag": "VehicleWheel",
+      "uuid": "00000000-0000-4000-8000-000000000423",
       "components": {
         "ProceduralMesh": {
           "shape": "Box",
-          "tint_color": [0.90, 0.94, 0.98, 1.0],
+          "tint_color": [0.9, 0.94, 0.98, 1.0],
           "use_checker_texture": false,
           "uv_scale": [1.0, 1.0],
           "visible": true,
@@ -651,13 +651,13 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000424",
       "name": "CoupeRimRR",
       "tag": "VehicleWheel",
+      "uuid": "00000000-0000-4000-8000-000000000424",
       "components": {
         "ProceduralMesh": {
           "shape": "Box",
-          "tint_color": [0.90, 0.94, 0.98, 1.0],
+          "tint_color": [0.9, 0.94, 0.98, 1.0],
           "use_checker_texture": false,
           "uv_scale": [1.0, 1.0],
           "visible": true,
@@ -680,9 +680,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000418",
       "name": "DynamicCrateA",
       "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000418",
       "components": {
         "Collider": {
           "enabled": true,
@@ -733,9 +733,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000419",
       "name": "DynamicCrateB",
       "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000419",
       "components": {
         "Collider": {
           "enabled": true,
@@ -786,9 +786,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000420",
       "name": "DynamicCrateTop",
       "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000420",
       "components": {
         "Collider": {
           "enabled": true,

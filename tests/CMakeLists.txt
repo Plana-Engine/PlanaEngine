@@ -4,6 +4,7 @@ add_executable(plana_tests
     TestAgentIpcAndMcp.cpp
     TestAnimRetargetAndGraph.cpp
     TestAssetAndCooker.cpp
+    TestCanonicalJson.cpp
     TestCoreFoundation.cpp
     TestCoreMemory.cpp
     TestCoreReflection.cpp

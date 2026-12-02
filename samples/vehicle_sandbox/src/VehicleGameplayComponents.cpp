@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <vector>
 
+#include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileSystem.h"
 
 namespace plana::samples::vehicle_sandbox {
@@ -327,7 +328,7 @@ bool VehicleGameplayTuningStore::SaveToFile(
     std::string_view LogicalOrPhysicalPath,
     std::string& OutError
 ) const {
-    const std::string Dump = ToJson().dump(2) + "\n";
+    const std::string Dump = core::ToCanonicalJsonText(ToJson());
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Dump)) {
         OutError = std::format("failed writing '{}'", LogicalOrPhysicalPath);
         return false;

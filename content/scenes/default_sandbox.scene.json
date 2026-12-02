@@ -1,11 +1,11 @@
 {
-  "schema_version": 1,
   "scene_name": "default_sandbox",
+  "schema_version": 1,
   "entities": [
     {
-      "uuid": "018f3a10-0000-4000-8000-000000000001",
       "name": "MainCamera",
       "tag": "FreeCamera",
+      "uuid": "018f3a10-0000-4000-8000-000000000001",
       "components": {
         "Camera": {
           "far_plane": 2000.0,
@@ -24,9 +24,9 @@
       }
     },
     {
-      "uuid": "018f3a10-0000-4000-8000-000000000002",
       "name": "SunLight",
       "tag": "Lighting",
+      "uuid": "018f3a10-0000-4000-8000-000000000002",
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.97, 0.92],
@@ -36,13 +36,13 @@
       }
     },
     {
-      "uuid": "018f3a10-0000-4000-8000-000000000003",
       "name": "GroundPlane",
       "tag": "Environment",
+      "uuid": "018f3a10-0000-4000-8000-000000000003",
       "components": {
         "ProceduralMesh": {
           "shape": "Plane",
-          "tint_color": [0.76, 0.80, 0.86, 1.0],
+          "tint_color": [0.76, 0.8, 0.86, 1.0],
           "use_checker_texture": true,
           "uv_scale": [12.0, 12.0],
           "visible": true,
@@ -59,9 +59,9 @@
       }
     },
     {
-      "uuid": "018f3a10-0000-4000-8000-000000000004",
       "name": "CenterBox",
       "tag": "Prop",
+      "uuid": "018f3a10-0000-4000-8000-000000000004",
       "components": {
         "KinematicMotion": {
           "angular_velocity_rad": [0.0, 0.9, 0.0],
@@ -87,9 +87,9 @@
       }
     },
     {
-      "uuid": "018f3a10-0000-4000-8000-000000000005",
       "name": "HeroSphere",
       "tag": "Prop",
+      "uuid": "018f3a10-0000-4000-8000-000000000005",
       "components": {
         "ProceduralMesh": {
           "shape": "Sphere",

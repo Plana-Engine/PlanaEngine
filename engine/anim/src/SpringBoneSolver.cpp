@@ -6,6 +6,8 @@
 #include <numbers>
 #include <utility>
 
+#include "plana/core/CanonicalJson.h"
+
 namespace plana::anim {
 
 namespace {
@@ -376,7 +378,7 @@ bool SpringBoneTuningStore::LoadFromJson(const nlohmann::json& Root, std::string
 }
 
 bool SpringBoneTuningStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const {
-    const std::string Dump = SerializeParamsToJson(Params).dump(2) + "\n";
+    const std::string Dump = core::ToCanonicalJsonText(SerializeParamsToJson(Params));
     return Vfs.WriteTextAtomic(LogicalPath, Dump);
 }
 

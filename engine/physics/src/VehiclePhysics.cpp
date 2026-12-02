@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "PhysicsWorldInternal.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/VehicleComponents.h"
@@ -482,7 +483,7 @@ bool VehicleTuningStore::SaveToFile(
     std::string_view LogicalOrPhysicalPath,
     std::string& OutError
 ) const {
-    const std::string Dump = ToJson().dump(2) + "\n";
+    const std::string Dump = core::ToCanonicalJsonText(ToJson());
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Dump)) {
         OutError = std::format("failed writing '{}'", LogicalOrPhysicalPath);
         return false;

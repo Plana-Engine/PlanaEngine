@@ -8,9 +8,10 @@ Exit-Criteria golden images cover multiple lighting angles of identical content.
 Usage: python scripts/build_m6_showcase_scenes.py
 """
 
-import json
 import math
 import os
+
+from format_json import write_canonical
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENE_DIR = os.path.join(ROOT, "content", "scenes")
@@ -158,9 +159,7 @@ def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_intensi
     ]
     scene = {"schema_version": 1, "scene_name": name, "entities": entities}
     path = os.path.join(SCENE_DIR, f"{name}.scene.json")
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(scene, handle, indent=2)
-        handle.write("\n")
+    write_canonical(path, scene)
     print(f"[build_m6_showcase_scenes] wrote {path}")
 
 

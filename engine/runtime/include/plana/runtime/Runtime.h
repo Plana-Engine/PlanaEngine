@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -24,6 +25,7 @@
 #include "plana/render/Renderer.h"
 #include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/RenderLookTuning.h"
+#include "plana/world/SceneSerializer.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
@@ -175,6 +177,16 @@ public:
     // Declarative .scene.json and Tuning management (auto-registers files for Hot Reload).
     bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     bool SaveScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    // Writes only the given edited fields into the scene file on disk (SceneSerializer::PatchSceneFile).
+    bool PatchScene(
+        std::string_view LogicalOrPhysicalPath,
+        std::span<const world::SceneFieldEdit> Edits,
+        std::string& OutError
+    );
+    // Scene file the active world was last loaded from (empty after ClearWorldScene).
+    [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept {
+        return WatchedSceneLogicalPath;
+    }
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
     bool LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
@@ -325,6 +337,7 @@ public:
 private:
     void RegisterCoreTuningDomains();
     void CheckSceneGameModuleRequirement();
+    void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     [[nodiscard]] gameplay::GameModuleContext MakeGameContext() noexcept;
     void InvokeStage(FrameStage Stage, const FrameContext& Context);
     void RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
