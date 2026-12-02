@@ -17,6 +17,7 @@ add_executable(plana_tests
     TestGameProjects.cpp
     TestGpu.cpp
     TestHumanoidAndVrmCooker.cpp
+    TestVmdCooker.cpp
     TestHumanoidRenderM5.cpp
     TestInputActionAndAnim.cpp
     TestJobSystem.cpp

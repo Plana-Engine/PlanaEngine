@@ -10,6 +10,7 @@
 
 #include "plana/cooker/AudioCooker.h"
 #include "plana/cooker/GltfCooker.h"
+#include "plana/cooker/VmdCooker.h"
 #include "plana/core/Log.h"
 
 namespace plana::cooker {
@@ -31,13 +32,17 @@ std::string PathToUtf8(const std::filesystem::path& Path) {
 std::string GetCookerUsageText() {
     return "Usage: plana_cooker [options]\n"
            "\n"
-           "Offline glTF 2.0, VRM, Texture & Audio Asset Cooker:\n"
+           "Offline glTF 2.0, VRM, Texture, Audio & VMD Motion Asset Cooker:\n"
            "  --input <FILE|DIR>         Source .gltf/.glb/.vrm file or directory to scan "
            "recursively,\n"
            "                             or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)\n"
+           "                             or one .vmd motion (baked at 60 Hz onto --model)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
-           "  --prefix <LOGICAL_PREFIX>  Logical VFS prefix (default: models/<stem>, music/<stem> for audio)\n"
+           "  --prefix <LOGICAL_PREFIX>  Logical VFS prefix (default: models/<stem>, music/<stem> for audio,\n"
+           "                             motions/<stem> for .vmd)\n"
+           "  --model <GLTF>             .vmd only: model converted by scripts/convert_pmx_to_gltf.py\n"
+           "  --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: models/<model stem>)\n"
            "  --no-lods                  Disable automatic meshoptimizer LOD1..LOD3 generation\n"
            "  --no-mips                  Disable offline mipmap chain generation\n"
            "  --force                    Force recooking even if Content-Addressed file exists\n"
@@ -80,6 +85,12 @@ CookerParseResult ParseCookerArgs(std::span<const std::string_view> Args) {
                 return Result;
             }
             Result.Options.LogicalPrefix = std::string(Val);
+        } else if (Arg == "--model" || Arg == "--model-prefix") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            (Arg == "--model" ? Result.Options.ModelPath : Result.Options.ModelPrefix) = std::string(Val);
         } else if (Arg == "--no-lods") {
             Result.Options.GenerateLods = false;
         } else if (Arg == "--no-mips") {
@@ -163,6 +174,58 @@ int RunCookerCli(std::span<const std::string_view> Args) {
                 Audio.TotalFrames,
                 Audio.Channels,
                 Audio.SkippedUpToDate ? ", cached" : ""
+            );
+        }
+        return 0;
+    }
+    // M8: a .vmd motion is baked onto the converted model given by --model.
+    if (!IsInputDirectory && IsVmdExtension(PathToUtf8(InPath.extension()))) {
+        if (Parsed.Options.ModelPath.empty()) {
+            std::cerr << "Error: --model <GLTF> is required for .vmd input\n";
+            return 1;
+        }
+        VmdCookOptions VmdOpts{};
+        VmdOpts.ForceRecook = Parsed.Options.ForceRecook;
+        VmdOpts.LogicalKey = Parsed.Options.LogicalPrefix;
+        VmdOpts.ModelPrefix = Parsed.Options.ModelPrefix;
+        const VmdCookSummary Motion =
+            CookVmdFile(PathToUtf8(InPath), Parsed.Options.ModelPath, Parsed.Options.OutputCookedDir, VmdOpts);
+        if (!Motion.Success) {
+            std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Motion.ErrorMessage << "\n";
+            return 1;
+        }
+        if (Parsed.Options.PrintJson) {
+            const nlohmann::json Report{
+                {"ok", true},
+                {"motion_key", Motion.LogicalKey},
+                {"cooked_path", Motion.CookedRelativePath},
+                {"duration_seconds", Motion.DurationSeconds},
+                {"cut_times", Motion.CutTimes},
+                {"bone_channels", Motion.Stats.BoneChannels},
+                {"ik_channels", Motion.Stats.IkChannels},
+                {"camera_keys", Motion.Stats.CameraKeys},
+                {"light_keys", Motion.Stats.LightKeys},
+                {"unmatched_bones_cp932_hex", Motion.Stats.UnmatchedBones},
+                {"unmatched_morphs_cp932_hex", Motion.Stats.UnmatchedMorphs},
+                {"baked_samples", Motion.Stats.BakedSamples},
+                {"kept_samples", Motion.Stats.KeptSamples},
+                {"skipped_up_to_date", Motion.SkippedUpToDate},
+                {"manifest_path", Motion.ManifestPath},
+            };
+            std::cout << Report.dump(2) << "\n";
+        } else {
+            PLANA_LOG_INFO(
+                "Cooker",
+                "Cooked motion '{}' -> {} ({:.2f} s, {} bone channels, {} cuts, {} unmatched bones, {} unmatched "
+                "morphs{})",
+                Motion.LogicalKey,
+                Motion.CookedRelativePath,
+                Motion.DurationSeconds,
+                Motion.Stats.BoneChannels,
+                Motion.CutTimes.size(),
+                Motion.Stats.UnmatchedBones.size(),
+                Motion.Stats.UnmatchedMorphs.size(),
+                Motion.SkippedUpToDate ? ", cached" : ""
             );
         }
         return 0;

@@ -14,12 +14,12 @@ What it produces:
                              `mmd` summary (table sizes) of the rig data below
 
 MMD rig data (consumed by the cooker / MMD IK, append bones, and rigid -> SpringBone work):
-  every bone node            extras.mmd = {name, name_en, index}: the original (Japanese) bone name,
-                             which VMD motions use to address bones
+  every bone node            extras.mmd = {name, name_en, index}: the original (Japanese) bone name
   glTF root extras.mmd       bones (deform layer, after-physics flag), IK chains with per-link angle
                              limits, append ("付与") bones, rigid bodies, joints, and a morph name
                              table (vertex morph -> mesh target index; group morphs expanded into
-                             target weights). Bone references are glTF node indices; positions,
+                             target weights). Bones and morphs carry `name_sjis` (CP932 hex), the
+                             bytes VMD motions address them by (the cooker matches VMD keys on it). Bone references are glTF node indices; positions,
                              rotations, and limits are already in the engine frame (see below).
 
 Conventions: PMX is left-handed (+Y up, model faces -Z, ~0.08 m per unit). Output is glTF
@@ -88,6 +88,11 @@ def to_gltf_vec(v, scale=MMD_UNIT_TO_METERS):
     return (v[0] * scale, v[1] * scale, -v[2] * scale)
 
 
+def sjis_hex(name):
+    """CP932 (MMD's Shift-JIS) bytes of a name as hex: VMD motions address bones and morphs by these bytes."""
+    return name.encode("cp932", errors="replace").hex()
+
+
 def mirror_euler(r):
     return (-r[0], -r[1], r[2])
 
@@ -138,7 +143,8 @@ def build_mmd_rig(model, node_of_bone, target_of_morph):
     def rounded(values, digits=6):
         return [round(value, digits) for value in values]
 
-    bones = [{"node": node(index), "name": bone.name, "layer": bone.layer, "after_physics": bone.after_physics}
+    bones = [{"node": node(index), "name": bone.name, "name_sjis": sjis_hex(bone.name), "layer": bone.layer,
+              "after_physics": bone.after_physics}
              for index, bone in enumerate(model.bones)]
 
     ik_chains = []
@@ -190,7 +196,8 @@ def build_mmd_rig(model, node_of_bone, target_of_morph):
 
     morphs = []
     for index, morph in enumerate(model.morphs):
-        entry = {"name": morph.name, "name_en": morph.name_en, "panel": morph.panel, "kind": morph.kind_name}
+        entry = {"name": morph.name, "name_sjis": sjis_hex(morph.name), "name_en": morph.name_en,
+                 "panel": morph.panel, "kind": morph.kind_name}
         if index in target_of_morph:
             entry["target"] = target_of_morph[index]
         elif morph.kind == 0:

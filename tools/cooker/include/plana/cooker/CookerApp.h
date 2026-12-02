@@ -10,6 +10,9 @@ struct CookerCliOptions {
     std::string InputPath;
     std::string OutputCookedDir;
     std::string LogicalPrefix;
+    // .vmd input: the converted model (.gltf with extras.mmd) the motion is baked onto, and its cooked prefix.
+    std::string ModelPath;
+    std::string ModelPrefix;
     bool GenerateLods = true;
     bool GenerateMipmaps = true;
     bool ForceRecook = false;

@@ -641,18 +641,36 @@ bool ParseAnimationContainerFromVfs(
     }
 
     for (const AnimationChannelBinaryDesc& Ch : OutAnim.Channels) {
-        if (static_cast<u8>(Ch.TargetProperty) > static_cast<u8>(AnimationTargetProperty::MorphWeights) ||
+        if (static_cast<u8>(Ch.TargetProperty) > static_cast<u8>(AnimationTargetProperty::IkEnabled) ||
             static_cast<u8>(Ch.Interpolation) > static_cast<u8>(AnimationInterpolation::Linear)) {
             return false;
         }
         u32 Stride = 3u;
-        if (Ch.TargetProperty == AnimationTargetProperty::Rotation) {
-            Stride = 4u;
-        } else if (Ch.TargetProperty == AnimationTargetProperty::MorphWeights) {
-            if (Ch.ValueArity == 0u || Ch.ValueArity > 512u) {
-                return false;
-            }
-            Stride = Ch.ValueArity;
+        switch (Ch.TargetProperty) {
+            case AnimationTargetProperty::Rotation:
+                Stride = 4u;
+                break;
+            case AnimationTargetProperty::MorphWeights:
+                if (Ch.ValueArity == 0u || Ch.ValueArity > 512u) {
+                    return false;
+                }
+                Stride = Ch.ValueArity;
+                break;
+            case AnimationTargetProperty::CameraOrbit:
+                Stride = AnimationCameraOrbitArity;
+                break;
+            case AnimationTargetProperty::EntityField:
+                if (Ch.ValueArity == 0u || Ch.ValueArity > AnimationEntityFieldMaxArity) {
+                    return false;
+                }
+                Stride = Ch.ValueArity;
+                break;
+            case AnimationTargetProperty::IkEnabled:
+                Stride = 1u;
+                break;
+            case AnimationTargetProperty::Translation:
+            case AnimationTargetProperty::Scale:
+                break;
         }
         if (static_cast<u64>(Ch.FirstTimeIndex) + Ch.SampleCount > OutAnim.KeyframeTimes.size() ||
             static_cast<u64>(Ch.FirstValueIndex) + static_cast<u64>(Ch.SampleCount) * Stride >
@@ -662,6 +680,22 @@ bool ParseAnimationContainerFromVfs(
         for (u32 SampleIdx = 1u; SampleIdx < Ch.SampleCount; ++SampleIdx) {
             if (OutAnim.KeyframeTimes[Ch.FirstTimeIndex + SampleIdx] <
                 OutAnim.KeyframeTimes[Ch.FirstTimeIndex + SampleIdx - 1u]) {
+                return false;
+            }
+        }
+    }
+
+    if (const AssetChunkEntry* CutsChunk = FindChunkEntry(Chunks, ChunkAnimationCuts);
+        CutsChunk != nullptr && CutsChunk->SizeBytes > 0) {
+        std::vector<u8> CutBytes;
+        if (CutsChunk->SizeBytes % sizeof(f32) != 0u || !ReadSingleChunkRange(Vfs, CookedPath, *CutsChunk, CutBytes)) {
+            return false;
+        }
+        OutAnim.CutTimes.resize(CutBytes.size() / sizeof(f32));
+        std::memcpy(OutAnim.CutTimes.data(), CutBytes.data(), CutBytes.size());
+        for (usize Idx = 0; Idx < OutAnim.CutTimes.size(); ++Idx) {
+            if (!std::isfinite(OutAnim.CutTimes[Idx]) ||
+                (Idx > 0u && OutAnim.CutTimes[Idx] < OutAnim.CutTimes[Idx - 1u])) {
                 return false;
             }
         }
