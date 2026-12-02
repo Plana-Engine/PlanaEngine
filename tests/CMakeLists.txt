@@ -87,7 +87,8 @@ add_test(
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckLocalContentRefs.cmake"
 )
 
-# Content root rules (AGENTS.md rule 13): no engine/game shadowing, no game:// from engine content, prefixed paths.
+# Content root rules (AGENTS.md rule 13): no engine/game shadowing, no game:// or required_game_module in engine
+# content, prefixed paths.
 add_test(
     NAME plana_content_paths_check
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckContentPaths.cmake"

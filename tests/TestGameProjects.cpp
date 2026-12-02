@@ -55,15 +55,30 @@ namespace {
     return Out;
 }
 
-[[nodiscard]] plana::runtime::RuntimeConfig MakeHeadlessSceneConfig(std::string_view InstanceName) {
+// Engine content never declares `required_game_module` (CTest plana_content_paths_check), so the mismatch
+// tests write a temp copy of an engine scene that declares the vehicle sandbox's module. Loaded by its
+// physical path, so no game:// mount is needed when the module is absent.
+[[nodiscard]] std::filesystem::path WriteSceneRequiringVehicleSandbox() {
+    nlohmann::json Scene = ReadJsonFile(GetContentDir() / "scenes" / "m5_humanoid_showcase.scene.json");
+    Scene["required_game_module"] = "VehicleSandbox";
+    const std::filesystem::path Path = plana::test::MakeUniqueTempPath("plana_requires_vehicle", ".scene.json");
+    std::ofstream Stream(Path, std::ios::binary | std::ios::trunc);
+    REQUIRE(Stream.is_open());
+    Stream << Scene.dump(2);
+    return Path;
+}
+
+[[nodiscard]] plana::runtime::RuntimeConfig MakeHeadlessSceneConfig(
+    std::string_view InstanceName,
+    const std::filesystem::path& ScenePath = {}
+) {
     plana::runtime::RuntimeConfig Cfg{};
     Cfg.InstanceName = std::string(InstanceName);
     Cfg.Mode = plana::runtime::RuntimeMode::Headless;
     Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    // An engine scene that declares the vehicle sandbox's game module (vehicle rules on its test track).
-    Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
+    Cfg.InitialScenePath = ScenePath.generic_string();
     Cfg.DeterministicClock = true;
     Cfg.WorkerThreads = 2;
     return Cfg;
@@ -141,10 +156,11 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
     using namespace plana;
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
+    const std::filesystem::path ScenePath = WriteSceneRequiringVehicleSandbox();
 
     SECTION("engine-only runner flags the vehicle sandbox scene") {
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(MakeHeadlessSceneConfig("plana-game-module-mismatch")));
+        REQUIRE(Engine.Initialize(MakeHeadlessSceneConfig("plana-game-module-mismatch", ScenePath)));
         CHECK(Engine.IsSceneGameModuleMismatched());
         const nlohmann::json Inspect = Engine.Inspect();
         CHECK(Inspect["game_module"]["active"] == "");
@@ -159,7 +175,7 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
     }
     SECTION("the providing game module satisfies the requirement") {
         games::vehicle_sandbox::VehicleSandboxModule Module;
-        runtime::RuntimeConfig Cfg = MakeHeadlessSceneConfig("plana-game-module-match");
+        runtime::RuntimeConfig Cfg = MakeHeadlessSceneConfig("plana-game-module-match", ScenePath);
         Cfg.GameModule = &Module;
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(Cfg));
@@ -168,6 +184,8 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
         Engine.Shutdown();
     }
 
+    std::error_code Ec;
+    std::filesystem::remove(ScenePath, Ec);
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
