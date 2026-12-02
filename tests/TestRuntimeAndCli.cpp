@@ -684,10 +684,10 @@ namespace {
     REQUIRE(Engine.Initialize(Cfg));
 
     std::string Error;
-    REQUIRE(Engine.SaveTuning("config/poll_tuning.json", Error));
-    REQUIRE(Engine.LoadTuning("config/poll_tuning.json", Error));
+    REQUIRE(Engine.SaveTuning("engine://config/poll_tuning.json", Error));
+    REQUIRE(Engine.LoadTuning("engine://config/poll_tuning.json", Error));
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
-        "config/poll_tuning.json",
+        "engine://config/poll_tuning.json",
         R"({"schema_version":1,"engine":{"simulation_speed_scale":2.5}})"
     ));
     REQUIRE(Engine.StepFrame());

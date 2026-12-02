@@ -51,7 +51,7 @@ TEST_CASE(
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
     anim::AnimationSystem AnimSys;
-    REQUIRE(AnimSys.GetGraphStore().LoadFromFile(Vfs, "config/humanoid_locomotion.animgraph.json"));
+    REQUIRE(AnimSys.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
     const anim::AnimGraphProfile* DefaultProfile = AnimSys.GetGraphStore().FindProfile("default");
     REQUIRE(DefaultProfile != nullptr);
     REQUIRE(DefaultProfile->LocomotionSamples2D.size() >= 6u);
@@ -305,7 +305,7 @@ TEST_CASE(
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m5_humanoid_showcase.scene.json";
+    Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.DeterministicClock = true;
     Cfg.WorkerThreads = 2;

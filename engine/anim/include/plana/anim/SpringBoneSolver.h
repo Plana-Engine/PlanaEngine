@@ -25,7 +25,7 @@ struct SpringBoneWindParams {
     f32 SpatialPhasePerMeter = 1.3f;
 };
 
-// Global SpringBone balance (`config/humanoid_springbone.springbone.json`, tuning domain "springbone").
+// Global SpringBone balance (`engine://config/humanoid_springbone.springbone.json`, tuning domain "springbone").
 struct SpringBoneTuningParams {
     bool Enabled = true;
 

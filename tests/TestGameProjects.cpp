@@ -119,10 +119,10 @@ TEST_CASE(
         CHECK(Out == std::vector<std::string>{"--headless", "--frames", "4", "--scene", std::string(DefaultScene)});
     }
     SECTION("explicit scene or help is never overridden") {
-        const std::vector<std::string_view> SceneArgs{"--devtools", "--scene", "scenes/other.scene.json"};
+        const std::vector<std::string_view> SceneArgs{"--devtools", "--scene", "engine://scenes/other.scene.json"};
         CHECK(
             BuildGameCliArgs(SceneArgs, DefaultScene, true) ==
-            std::vector<std::string>{"--devtools", "--scene", "scenes/other.scene.json"}
+            std::vector<std::string>{"--devtools", "--scene", "engine://scenes/other.scene.json"}
         );
         const std::vector<std::string_view> HelpArgs{"--help"};
         CHECK(BuildGameCliArgs(HelpArgs, DefaultScene, true) == std::vector<std::string>{"--help"});

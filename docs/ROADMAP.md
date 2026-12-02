@@ -184,10 +184,10 @@ flowchart TB
     - **`CharacterOutlinePass`**: 쿠커가 위치 용접·각도 가중으로 계산한 스무딩 법선(`ExtraMeshVertex::CustomFlags` 옥타헤드럴 인코딩) Inverted Hull, `COLOR_0` 알파 두께 제어, FOV/거리 보정 픽셀 폭 + 월드 최대 폭 클램프, 알베도 다크 틴트, GPU-Driven 단일 Indirect 드로우 및 TAA 속도 기록
   - [x] **머리카락·의상·장신구 2차 물리 (`SpringBone` 솔버)**:
     - `tools/cooker`: VRM 1.0 `VRMC_springBone` 및 VRM 0.x `secondaryAnimation`을 단일 정규화 표현으로 변환하여 `.avatar.json` `spring_bones`(구/캡슐 콜라이더·콜라이더 그룹·체인)로 쿠킹
-    - `plana::anim`: 고정 타임스텝/서브스텝 결정적 Verlet **SpringBone 솔버**(본 길이 보존, 구/캡슐 관통 해소, 급기동 관성 클램프·텔레포트/래그돌 리셋, 시뮬레이션 시간 기반 결정적 바람 필드, 애니메이션 LOD 쓰로틀 캐치업), 옵트인 `SpringBoneComponent`, `config/humanoid_springbone.springbone.json` `Tuning` + `Hot Reload` 및 `"springbone"` 도메인
+    - `plana::anim`: 고정 타임스텝/서브스텝 결정적 Verlet **SpringBone 솔버**(본 길이 보존, 구/캡슐 관통 해소, 급기동 관성 클램프·텔레포트/래그돌 리셋, 시뮬레이션 시간 기반 결정적 바람 필드, 애니메이션 LOD 쓰로틀 캐치업), 옵트인 `SpringBoneComponent`, `engine://config/humanoid_springbone.springbone.json` `Tuning` + `Hot Reload` 및 `"springbone"` 도메인
   - [x] **시네마틱 포스트 프로세싱 (`plana::render`, `plana::runtime`)**:
     - 얇은 렌즈 CoC 기반 **Bokeh DoF**(렌즈 상태는 `CameraComponent` 소유: 수동 초점 거리 또는 `TrackTarget` 추적 초점 — 휴머노이드는 얼굴 중심, 지수 보간 포커스 풀 — 과 F-Stop·센서 높이), 다단계 **Mip-chain Dual-Kawase Bloom**(소프트 니 프리필터), `GT` 톤맵 추가, Shadow/Midtone/Highlight 틴트·채도·대비 및 Adobe `.cube` **3D LUT**(언랩 스트립) 색보정
-    - 씬별 룩 프로필: `"toon"`(`config/character_toon.toon.json`)·`"postprocess"`(`config/post_process.postprocess.json`) `Tuning` 도메인 + `Hot Reload`, `EnvironmentComponent::ToonProfile`/`PostProcessProfile`로 선택
+    - 씬별 룩 프로필: `"toon"`(`engine://config/character_toon.toon.json`)·`"postprocess"`(`engine://config/post_process.postprocess.json`) `Tuning` 도메인 + `Hot Reload`, `EnvironmentComponent::ToonProfile`/`PostProcessProfile`로 선택
   - [x] **레퍼런스 에셋 & 자동 검증 (`content/`, `scripts/`, `tests/`)**:
     - 완전 절차적 CC0 Toon 테스트 킷(`scripts/build_m6_toon_kit.py`: FaceSdf·Ramp·MatCap·홍채 텍스처, `COLOR_0` 외곽선 두께, `.cook.json` 사이드카, `anime_soft.cube` LUT) 및 측광·역광·클로즈업 쇼케이스 씬 3종(`scripts/build_m6_showcase_scenes.py`)
     - `TestCharacterRenderM6`(골든 3종·패스 스케줄·VVL 0건·튜닝 핫패치·쿠커 역할/스무딩 법선·`.cube` 파서·스텐실 포맷·1080p 예산), `TestSpringBone`(쿠커 정규화·솔버·결정성), `scripts/benchmark_m6.ps1`
@@ -208,7 +208,7 @@ flowchart TB
   - [x] **Slang 셰이더 `Hot Reload` (무대 광원 셰이더 작업 전 선행)**: `FileWatcher`에 셰이더 디렉터리를 등록하고, 변경 시 영향받는 파이프라인(초기에는 전체)을 런타임 `ShaderCompiler`로 재컴파일·교체하며 이전 파이프라인은 M3 지연 삭제 큐로 회수합니다. 컴파일 실패 시 이전 파이프라인을 유지하고 에러를 로그 및 렌더러 `Inspect()` JSON으로 노출해 AI 에이전트가 MCP로 확인할 수 있게 합니다(`PLANA_HEADLESS_ONLY` 오프스크린 재컴파일·교체 회귀 테스트 포함).
   - [x] **무대 다중 광원 (Clustered Forward Point & Spot Light)**: 무대 스포트·무빙 라이트·LED 패널용 수백 개 동적 광원을 화면 타일 × 지수 깊이 슬라이스 클러스터로 분류(CPU, 결정적, 클러스터 통계를 `Inspect()`로 노출), Toon은 키 광원 하나만 Ramp·얼굴 SDF에 쓰고 나머지는 색 추가광 + 림으로 더함. 광원 색·강도는 타임라인 키로 구동할 수 있게 `PointLightComponent`·`SpotLightComponent` 필드로 노출
   - [x] **스포트 그림자 아틀라스**: 우선순위로 고른 스포트를 하나의 깊이 아틀라스에 타일로 배치(`local_shadow_max_lights`·`local_shadow_atlas_resolution` 튜닝), 타일마다 GPU 컬링 슬롯·뷰포트, 법선 오프셋 PCF
-  - [x] **볼류메트릭 산란 + 높이 안개**: 프록셀 산란(태양·클러스터 광원·그림자 반영, 시간 재투영) + 우선순위 상위 스포트의 원뿔 레이마치 빔 혼합, `"environment"` `Tuning` 도메인(`config/atmosphere.environment.json`) + `Hot Reload`, `EnvironmentComponent::FogProfile`로 선택. 프록셀만 쓰는 프로필과 혼합 프로필을 같은 씬에서 비교 가능
+  - [x] **볼류메트릭 산란 + 높이 안개**: 프록셀 산란(태양·클러스터 광원·그림자 반영, 시간 재투영) + 우선순위 상위 스포트의 원뿔 레이마치 빔 혼합, `"environment"` `Tuning` 도메인(`engine://config/atmosphere.environment.json`) + `Hot Reload`, `EnvironmentComponent::FogProfile`로 선택. 프록셀만 쓰는 프로필과 혼합 프로필을 같은 씬에서 비교 가능
   - [x] **무대 쇼케이스 & 자동 검증**: `scripts/build_m7_stage_scene.py`(절차적 무대 + VRoid 샘플 + 100개 이상의 스포트·점광원 + 빔 + Bloom/DoF), `scripts/benchmark_m7.ps1`, `TestLightClusters`·`TestLocalLightsM7`·`TestLocalShadowsM7`·`TestVolumetricsM7`·`TestStageLightingM7`
   - *(선택, 보류)* 다중 광원 클로즈업에서 4-CSM + 얼굴 SDF 조합의 품질이 부족할 때만 캐릭터 전용 Per-Object Shadow Map 도입
 - **완료 조건 (Exit Criteria)**

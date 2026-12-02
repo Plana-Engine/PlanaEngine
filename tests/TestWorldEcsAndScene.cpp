@@ -117,14 +117,14 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
         plana::world::SceneSerializer::SaveSceneFile(
             SourceWorld,
             EngineRuntime.GetVfs(),
-            "scenes/live.scene.json",
+            "engine://scenes/live.scene.json",
             Error
         )
     );
-    REQUIRE(EngineRuntime.SaveTuning("config/live_tuning.json", Error));
+    REQUIRE(EngineRuntime.SaveTuning("engine://config/live_tuning.json", Error));
 
-    REQUIRE(EngineRuntime.LoadScene("scenes/live.scene.json", Error));
-    REQUIRE(EngineRuntime.LoadTuning("config/live_tuning.json", Error));
+    REQUIRE(EngineRuntime.LoadScene("engine://scenes/live.scene.json", Error));
+    REQUIRE(EngineRuntime.LoadTuning("engine://config/live_tuning.json", Error));
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 2);
 
     // Edit scene JSON on disk (update ConvoyLead tint color + add a third entity) and tuning JSON.
@@ -153,9 +153,9 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
                {"scale", {1.0, 1.0, 1.0}}}},
          }},
     });
-    REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic("scenes/live.scene.json", EditedScene.dump(2)));
+    REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic("engine://scenes/live.scene.json", EditedScene.dump(2)));
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic(
-        "config/live_tuning.json",
+        "engine://config/live_tuning.json",
         R"({"schema_version":1,"engine":{"simulation_speed_scale":3.5,"camera_move_speed":18.0},"custom":{"weather":"rain"}})"
     ));
 

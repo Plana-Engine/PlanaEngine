@@ -122,7 +122,7 @@ TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on
     LiveWorld.AddOrReplace<plana::world::TransformComponent>(Lamp);
 
     std::string Error;
-    const std::string Path = "scenes/patch_back.scene.json";
+    const std::string Path = "engine://scenes/patch_back.scene.json";
     REQUIRE(plana::world::SceneSerializer::SaveSceneFile(LiveWorld, Vfs, Path, Error));
 
     std::string SavedText;
@@ -180,7 +180,13 @@ TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on
 
     // A missing file is reported, not silently created.
     CHECK_FALSE(
-        plana::world::SceneSerializer::PatchSceneFile(LiveWorld, Vfs, "scenes/missing.scene.json", Edits, Error)
+        plana::world::SceneSerializer::PatchSceneFile(
+            LiveWorld,
+            Vfs,
+            "engine://scenes/missing.scene.json",
+            Edits,
+            Error
+        )
     );
 
     std::filesystem::remove_all(TempDir, Ec);

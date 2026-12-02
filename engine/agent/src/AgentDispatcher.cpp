@@ -291,7 +291,8 @@ std::string ResolveAgentReadPath(const runtime::Runtime& Rt, std::string_view Lo
     if (Physical.empty()) {
         OutError = std::format(
             "'{}' is not an existing file inside a VFS mount; pass a logical path such as "
-            "'scenes/<name>.scene.json' (absolute and '..' paths are rejected)",
+            "'engine://scenes/<name>.scene.json' or 'game://scenes/<name>.scene.json' (absolute and '..' paths "
+            "are rejected)",
             LogicalPath
         );
     }
@@ -303,7 +304,7 @@ std::string ResolveAgentWritePath(const runtime::Runtime& Rt, std::string_view L
     if (Physical.empty()) {
         OutError = std::format(
             "'{}' is not inside a writable VFS mount; pass a logical path such as 'captures/<name>.png' or "
-            "'scenes/<name>.scene.json' (absolute and '..' paths are rejected)",
+            "'game://scenes/<name>.scene.json' (absolute and '..' paths are rejected)",
             LogicalPath
         );
     }
@@ -1571,7 +1572,8 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
             .McpName = "scene_load",
             .RpcMethod = "scene.load",
             .Description = "Load a declarative .scene.json file via VFS and watch for hot-reload. 'path' is a "
-                           "logical VFS path such as 'scenes/<name>.scene.json'",
+                           "logical VFS path such as 'engine://scenes/<name>.scene.json' or "
+                           "'game://scenes/<name>.scene.json'",
             .InputSchema = {
                 {"type", "object"},
                 {"required", {"path"}},
@@ -1585,7 +1587,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
             .McpName = "scene_save",
             .RpcMethod = "scene.save",
             .Description = "Save current ECS World into a diff-friendly .scene.json file. 'path' is a logical "
-                           "VFS path inside a writable mount such as 'scenes/<name>.scene.json'",
+                           "VFS path inside a writable mount such as 'game://scenes/<name>.scene.json'",
             .InputSchema = {
                 {"type", "object"},
                 {"required", {"path"}},

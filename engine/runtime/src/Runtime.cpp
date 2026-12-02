@@ -444,7 +444,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     Self->Initialized = true;
 
-    // Load optional declarative tuning config (or default config/engine_tuning.json if present).
+    // Load optional declarative tuning config (or default engine://config/engine_tuning.json if present).
     if (!Self->Config.TuningConfigPath.empty()) {
         std::string TuningErr;
         if (!LoadTuning(Self->Config.TuningConfigPath, TuningErr)) {

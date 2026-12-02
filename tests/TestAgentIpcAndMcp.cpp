@@ -728,17 +728,17 @@ TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][sec
     };
 
     // A logical path inside the writable content mount works for save and load.
-    const nlohmann::json Saved = Call("scene.save", "scenes/agent_ok.scene.json");
+    const nlohmann::json Saved = Call("scene.save", "engine://scenes/agent_ok.scene.json");
     INFO(Saved.dump());
     REQUIRE(Saved.contains("result"));
     REQUIRE(std::filesystem::exists(TempContent / "scenes" / "agent_ok.scene.json"));
-    REQUIRE(Call("scene.load", "scenes/agent_ok.scene.json").contains("result"));
+    REQUIRE(Call("scene.load", "engine://scenes/agent_ok.scene.json").contains("result"));
 
     // Absolute, drive, UNC, '..' and CWD-relative physical paths are rejected for writes...
     const std::filesystem::path OutsideScene = Outside / "outside.scene.json";
     const std::array<std::string, 5> BadWrites = {
         OutsideScene.generic_string(),
-        "scenes/../../outside.scene.json",
+        "engine://scenes/../../outside.scene.json",
         R"(C:\Windows\Temp\outside.scene.json)",
         "//server/share/outside.scene.json",
         "file://outside.scene.json",

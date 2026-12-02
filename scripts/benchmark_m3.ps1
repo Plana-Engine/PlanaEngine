@@ -25,9 +25,9 @@ try {
         }
     }
 
-    # Written by scripts/fetch_sponza.ps1 (gitignored local-only scene); passed as a VFS path under --content-root.
+    # Written by scripts/fetch_sponza.ps1 (gitignored local-only scene); passed as an engine:// VFS path under --content-root.
     $SponzaScene = "local/scenes/sponza/sponza_benchmark.scene.json"
-    $ScenePath = $SponzaScene
+    $ScenePath = "engine://$SponzaScene"
     if (-not (Test-Path (Join-Path "content" $SponzaScene))) {
         # Generate a Sponza-scale 16x16 glTF PBR colonnade stress scene (512 PBR submeshes, >140K tris)
         $GeneratedScene = "build/m3_colonnade_stress.scene.json"
