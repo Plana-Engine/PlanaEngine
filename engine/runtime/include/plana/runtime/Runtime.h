@@ -125,7 +125,7 @@ struct RuntimeConfig {
     bool EnableAgentIpc = false;
     u16 AgentIpcPort = 0;
 
-    // Optional non-owning title/sample gameplay module (games/* or samples/*).
+    // Optional non-owning title/sample gameplay module (games/*).
     gameplay::IGameModule* GameModule = nullptr;
 };
 

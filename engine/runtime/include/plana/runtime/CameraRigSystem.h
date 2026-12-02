@@ -26,7 +26,7 @@ class World;
 
 namespace plana::runtime {
 
-// Generic 3rd-person spring-arm camera profile. Games/samples define multiple named profiles
+// Generic 3rd-person spring-arm camera profile. Games define multiple named profiles
 // (e.g. "default", "on_foot", "chase", "vehicle") and switch ThirdPersonCameraComponent::TuningProfile
 // for smooth interpolated transitions without engine-side genre hardcoding.
 struct CameraTuningParams {

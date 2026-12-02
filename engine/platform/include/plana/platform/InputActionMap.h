@@ -133,7 +133,7 @@ struct ResolvedInputActions {
 };
 
 // Declarative JSON-driven Input Action / Context router with deterministic radial+axial gamepad
-// deadzone and power-curve shaping. Genre-agnostic: games/samples register custom contexts freely.
+// deadzone and power-curve shaping. Genre-agnostic: games register custom contexts freely.
 class InputActionMap {
 public:
     InputActionMap();

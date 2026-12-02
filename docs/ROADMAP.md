@@ -130,7 +130,7 @@ flowchart TB
   - [x] `plana::physics`: Jolt Physics 5.7.0 통합(`vcpkg` 오버레이 포트 `DOUBLE_PRECISION=ON`으로 **`JPH_DOUBLE_PRECISION`** 기본 채택, `JPH::JobSystemWithBarrier` 어댑터로 `plana::core::JobSystem` 단일 스레드 풀 공유, `<Jolt/...>` `.cpp` PIMPL 완전 격리), 리지드바디/콜라이더(CPU 메시 콜라이더 포함), 레이캐스트 및 구·캡슐 스윕, `world::DebugDrawBuffer` 물리 디버그 드로우, 물리·오디오·VFX 공통 `SurfaceType` 재질 태그(`content/config/physics_surfaces.json`)
   - [x] 3인칭 캐릭터 컨트롤러(`JPH::CharacterVirtual` 계단 오르기·코요테 타임·동적 프롭 밀기·`ExternalControl` 외부 제어 훅, `content/config/character_tuning.json`) + 엔드투엔드 스켈레탈 애니메이션(`tools/cooker` glTF 스킨/애니메이션 `.passet` 쿠킹, `plana::anim` 1D 로코모션 블렌드·크로스페이드·`CustomState`/범용 2-Bone IK, `plana::render` PBR/CSM/TAA/아웃라인 4-Weight GPU 스키닝) + 범용 프로필 블렌딩 3인칭 카메라 리그(`CameraRigSystem`: 구 스윕 벽 충돌 회피, 동적 `FocusEntity`/프로필 보간, 속도 연동 FOV, `content/config/camera_tuning.json`)
   - [x] 선언적 JSON 기반 범용 Input Action / Context 매핑(`plana::platform::InputActionMap` + `content/config/input_bindings.json`: 원시 물리 `KeyCode` 및 동적 문자열 컨텍스트·액션·1D 축 바인딩, SDL3 게임패드 핫플러그 및 방사형+축별 데드존/응답 커브)
-  - [x] 순수 4륜 물리 제약(`plana::physics`: `JPH::VehicleConstraint` + `JPH::WheeledVehicleController` + 원통 스윕 휠 충돌, 노면 `SurfaceType` 타이어 마찰, 비주얼 4륜 동기화, `content/config/vehicle_tuning.json`) 및 엔진/컨텐츠 경계 분리(`plana::gameplay` `IGameModule` 선제 도입 + `world::TuningDomainRegistry` + `samples/vehicle_sandbox` `VehicleSandboxModule`: 차량 승하차·도어 캡슐 스윕, 보행↔운전 입력/카메라 전환, GTA식 아케이드 주행 어시스트, 차량-보행자 OBB 래그돌 트리거, 스티어링 휠 Hand IK — `content/config/vehicle_gameplay_tuning.json` 무재시작 `Hot Reload` 및 `AgentDispatcher`/`DevToolsApp` 범용 도메인 통합)
+  - [x] 순수 4륜 물리 제약(`plana::physics`: `JPH::VehicleConstraint` + `JPH::WheeledVehicleController` + 원통 스윕 휠 충돌, 노면 `SurfaceType` 타이어 마찰, 비주얼 4륜 동기화, `content/config/vehicle_tuning.json`) 및 엔진/컨텐츠 경계 분리(`plana::gameplay` `IGameModule` 선제 도입 + `world::TuningDomainRegistry` + `games/vehicle_sandbox` `VehicleSandboxModule`: 차량 승하차·도어 캡슐 스윕, 보행↔운전 입력/카메라 전환, GTA식 아케이드 주행 어시스트, 차량-보행자 OBB 래그돌 트리거, 스티어링 휠 Hand IK — `content/config/vehicle_gameplay_tuning.json` 무재시작 `Hot Reload` 및 `AgentDispatcher`/`DevToolsApp` 범용 도메인 통합)
   - [x] Headless 결정적 물리 회귀 테스트 및 샌드박스 씬 검증(`content/scenes/m4_vehicle_sandbox.scene.json`, `tests/golden/m4_vehicle_sandbox_320x240.png`)
 - **완료 조건 (Exit Criteria)**
   - [x] 테스트 트랙(`m4_vehicle_sandbox.scene.json`)에서 캐릭터 계단 이동·승하차·차량 가속/드리프트/프롭 충돌이 60Hz 고정 물리 스텝으로 안정 동작(`TestPhysicsJolt`, `TestVehicleCharacterSandbox`)
@@ -151,7 +151,7 @@ flowchart TB
     - **상·하체 레이어 블렌딩(Bone Mask & Additive Layer)**: 이동 중 상체 독립 동작(`Wave`·`HitRecoil`) 합성
     - **Root Motion** 추출(`ConsumeRootMotionDelta`) 및 `CharacterControllerComponent` 연동, 결정적 발 접지 **애니메이션 이벤트 훅(`AnimNotifyEvent`: `FootstepLeft`/`FootstepRight`)**, 워커 스레드별 제로 할당 스크래치 버퍼 재사용
   - [x] **실전 IK & Jolt 물리 래그돌 (`plana::anim` ↔ `plana::physics`, `plana::runtime` 조율)**:
-    - 해석적 2-Bone IK를 `Runtime` 물리 레이캐스트와 결합한 **Foot Placement IK + Pelvis 높이 보정**(경사로·계단 접지, Pole Vector Swivel 및 발바닥 법선 정렬), 시선·머리 **Look-At IK**(`SolveLookAtIk`), 범용 양손 **Hand IK**(`HumanoidIkComponent::EnableHandIk`, 스티어링 휠 타깃 연결은 `samples/vehicle_sandbox` 컨텐츠 계층에서 주입)
+    - 해석적 2-Bone IK를 `Runtime` 물리 레이캐스트와 결합한 **Foot Placement IK + Pelvis 높이 보정**(경사로·계단 접지, Pole Vector Swivel 및 발바닥 법선 정렬), 시선·머리 **Look-At IK**(`SolveLookAtIk`), 범용 양손 **Hand IK**(`HumanoidIkComponent::EnableHandIk`, 스티어링 휠 타깃 연결은 `games/vehicle_sandbox` 컨텐츠 계층에서 주입)
     - `plana::physics` 11-림브 **`JPH::Ragdoll`**(`SwingTwistConstraint`/`HingeConstraint`), `PhysicsLayer::{Ragdoll, Hitbox}` 및 자가·캡슐 충돌 필터(`JPH::GroupFilterTable`) 통합(`content/config/humanoid_ragdoll.ragdoll.json` `Tuning` + `Hot Reload`): 고속 차량/충격 피격 시 애니메이션 → 물리 래그돌 전환 및 안착 후 기상(`GetUpFront`/`GetUpBack`) 포즈 크로스페이드 복귀
   - [x] **표정(Morph Targets), 모듈형 파츠, 반투명 패스 & 스키닝 LOD (`plana::asset`, `plana::render`, `plana::agent`)**:
     - `.passet` 바이너리 포맷 및 `tools/cooker`에 **Morph Target 델타 스트림(`MRHD`/`MRNM`/`MRP0`, 16바이트 해시 심 보존 `meshoptimizer` 리매핑 + Sparse Accessor 지원)** 및 `AnimationTargetProperty::MorphWeights` 쿠킹 확장, 스파스 활성 모프 GPU 평가(`GlobalMorphDeltaArena` + `ActiveMorphBuffers`: 표정·눈 깜빡임·립싱크, PBR/Toon·4-CSM·TAA `PrevWeight`·`SelectionOutline` 일관 지원, 비모프 메시 제로 오버헤드)
@@ -203,7 +203,7 @@ flowchart TB
 - **핵심 산출물**
   - **엔진 정비 (`plana::runtime`, `plana::agent`)**:
     - **`Runtime.cpp` 책임 분리**: M8이 오디오 클럭·타임라인을 `plana::runtime`에 더하기 전에, 공개 API(`GetWorld`·`GetRenderer`·`RenderAndCaptureOffscreen` 등)는 그대로 둔 채 내부를 분리합니다. Tuning 도메인 등록, 엔진 시스템 등록(`SystemScheduler`에 올리는 `runtime.*`·`physics.*`·`anim.*` 등 `SystemDesc`, AGENTS.md 규칙 18), `RenderSync` 추출(`BuildWorldRenderScene`), 입력 래칭, 자유 카메라를 별도 파일로 옮기고, 비공개 상태는 PIMPL로 감춰 `Runtime.h` 포함 범위의 재빌드를 줄입니다. TAA 모션 이력은 렌더 쪽 소유로 옮기고 `AgeDebugPrimitives` 플래그의 이중 의미를 나눕니다. `RenderSync`와 오프스크린 캡처(`render.capture`)가 월드 상태를 바꾸지 않음을 캡처 전후 결정성 비교 테스트로 고정합니다.
-    - **충돌→래그돌 정책 이전**: 차량·보행자 고속 충돌 시 래그돌 전환 판정(현재 엔진 시스템 `runtime.ragdoll_impact_triggers`, `HumanoidRuntimeBridge`)은 장르 규칙이므로, 엔진에는 "래그돌 전환" 수단만 남기고 판정은 `IGameModule::OnRegisterSystems`로 등록하는 게임 시스템(`samples/vehicle_sandbox`)으로 옮깁니다(M6 계획에서 이월, M4·M5 결정성 회귀 테스트 유지).
+    - **충돌→래그돌 정책 이전**: 차량·보행자 고속 충돌 시 래그돌 전환 판정(현재 엔진 시스템 `runtime.ragdoll_impact_triggers`, `HumanoidRuntimeBridge`)은 장르 규칙이므로, 엔진에는 "래그돌 전환" 수단만 남기고 판정은 `IGameModule::OnRegisterSystems`로 등록하는 게임 시스템(`games/vehicle_sandbox`)으로 옮깁니다(M6 계획에서 이월, M4·M5 결정성 회귀 테스트 유지).
     - **Agent IPC 보안**: 로컬 IPC에 실행마다 생성하는 접속 토큰 인증을 추가하고, `scene.save` 등 파일 쓰기 RPC는 VFS 쓰기 마운트 안의 논리 경로만 허용합니다(`AllowPhysicalPathFallback` 고정값 제거, 절대·드라이브·UNC 경로 거부 회귀 테스트). `PLANA_SHIPPING`(M12)에서 agent를 제외하기 전까지 개발 빌드를 보호합니다.
   - **Slang 셰이더 `Hot Reload` (무대 광원 셰이더 작업 전 선행)**: `FileWatcher`에 셰이더 디렉터리를 등록하고, 변경 시 영향받는 파이프라인(초기에는 전체)을 런타임 `ShaderCompiler`로 재컴파일·교체하며 이전 파이프라인은 M3 지연 삭제 큐로 회수합니다. 컴파일 실패 시 이전 파이프라인을 유지하고 에러를 로그 및 렌더러 `Inspect()` JSON으로 노출해 AI 에이전트가 MCP로 확인할 수 있게 합니다(`PLANA_HEADLESS_ONLY` 오프스크린 재컴파일·교체 회귀 테스트 포함).
   - **무대 다중 광원 (Clustered / Forward+ Point & Spot Light)**: 무대 스포트·무빙 라이트·LED 패널용 수백 개 동적 광원 컬링(Compute), 선택적 로컬 그림자 아틀라스, 스포트 광원 빔이 보이는 로컬 볼류메트릭 산란(높이 안개 포함, `.environment.json` `Tuning` + `Hot Reload`). 광원 색·강도는 타임라인 키로 구동할 수 있게 ECS 컴포넌트 필드로 노출합니다. *(선택)* 다중 광원 클로즈업에서 4-CSM + 얼굴 SDF 조합의 품질이 부족할 때만 캐릭터 전용 Per-Object Shadow Map 도입
@@ -318,7 +318,7 @@ flowchart TB
   - **프로젝트별 패키지 스크립트**: `plana_project.json` 기반으로 실행 파일 + `.pak` + 런타임 DLL + 라이선스 고지를 하나의 배포 폴더/압축 파일로 생성. 패키지에는 재배포 가능 에셋만 포함되도록 로컬 전용 경로(`content/local/`)를 패키징 단계에서 거부합니다.
 - **완료 조건 (Exit Criteria)**
   - `.pak` 마운트 상태에서 기존 골든 테스트 재통과
-  - `samples/vehicle_sandbox`를 `PLANA_SHIPPING` + `.pak` 패키지로 만들어 개발 도구·Vulkan SDK가 없는 환경에서 단독 실행 검증 통과
+  - `games/vehicle_sandbox`를 `PLANA_SHIPPING` + `.pak` 패키지로 만들어 개발 도구·Vulkan SDK가 없는 환경에서 단독 실행 검증 통과
   - 로컬 전용 경로의 에셋을 참조하는 프로젝트는 패키징이 실패하는 회귀 테스트 통과
 
 ---
@@ -373,12 +373,12 @@ flowchart TB
 ---
 
 ## M15: Living Open-World (`plana::ai`, `plana::render`, `plana::gameplay`)
-**목표**: 대규모 보행자 군중·교통 AI와 날씨/물리 VFX, 범용 세이브 시스템을 통합해 Stage 3 오픈월드 게임을 만들 수 있는 엔진 기능을 완성하고, 도시 버티컬 슬라이스(`samples/mini_city`)로 검증
+**목표**: 대규모 보행자 군중·교통 AI와 날씨/물리 VFX, 범용 세이브 시스템을 통합해 Stage 3 오픈월드 게임을 만들 수 있는 엔진 기능을 완성하고, 도시 버티컬 슬라이스(`games/mini_city`)로 검증
 
 - **핵심 산출물**
   - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자/동행 NPC 군중(Crowd, M5 모듈형 파츠·스키닝 LOD 및 M6 서브컬처 셰이딩 연동) 시뮬레이션
   - **날씨 & 물리 연동 VFX/파티클·데칼 (`plana::render`)**: 비·눈·꽃잎 등 환경/이펙트 GPU/CPU 파티클, `SurfaceType` 연동 타이어 스키드마크·발자국·충돌 데칼 파이프라인
-  - `plana::gameplay` 고도화(M10 `IGameModule` 기반 위에 선언적 JSON 이벤트/트리거 `Hot Reload` 및 델타 상태 세이브/로드·스키마 버전 관리 확장 — Stage 2 세이브 요구사항 반영) 및 검증용 도시 슬라이스(`samples/mini_city`) 조립 + AI 에이전트 자동 플레이테스트 워크플로
+  - `plana::gameplay` 고도화(M10 `IGameModule` 기반 위에 선언적 JSON 이벤트/트리거 `Hot Reload` 및 델타 상태 세이브/로드·스키마 버전 관리 확장 — Stage 2 세이브 요구사항 반영) 및 검증용 도시 슬라이스(`games/mini_city`) 조립 + AI 에이전트 자동 플레이테스트 워크플로
   - 자동화 장시간 부하 테스트(Soak Test), 크래시 직전 `InputFrame` 시퀀스 자동 리플레이 덤프 및 16.6ms(60 FPS) 프레임 예산 대시보드
 - **완료 조건 (Exit Criteria)**
   - 보행자 군중·교통·차량 주행·주/야간 다중 광원·날씨 VFX·공간 음향·런타임 UI가 통합된 오픈월드 도시 구역에서 60 FPS 유지

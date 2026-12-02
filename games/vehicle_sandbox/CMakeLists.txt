@@ -2,7 +2,7 @@ add_library(plana_vehicle_sandbox_lib STATIC
     src/VehicleGameplayComponents.cpp
     src/VehicleSandboxModule.cpp
 )
-add_library(plana::samples::vehicle_sandbox ALIAS plana_vehicle_sandbox_lib)
+add_library(plana::games::vehicle_sandbox ALIAS plana_vehicle_sandbox_lib)
 
 target_include_directories(plana_vehicle_sandbox_lib
     PUBLIC

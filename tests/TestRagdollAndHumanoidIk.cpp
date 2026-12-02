@@ -13,14 +13,14 @@
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Log.h"
+#include "plana/games/vehicle_sandbox/VehicleGameplayComponents.h"
+#include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/physics/VehicleComponents.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/samples/vehicle_sandbox/VehicleGameplayComponents.h"
-#include "plana/samples/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -72,7 +72,7 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    samples::vehicle_sandbox::VehicleSandboxModule VehicleModule;
+    games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
     runtime::RuntimeConfig Cfg{};
     Cfg.InstanceName = "plana-m5-ik";
     Cfg.Mode = runtime::RuntimeMode::Headless;
@@ -218,8 +218,8 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     }
     REQUIRE(Engine.StepFrames(26) == 26ULL);
     REQUIRE(
-        WorldRef.TryGet<samples::vehicle_sandbox::VehicleOccupantComponent>(Hero)->State ==
-        samples::vehicle_sandbox::VehicleOccupantState::Driving
+        WorldRef.TryGet<games::vehicle_sandbox::VehicleOccupantComponent>(Hero)->State ==
+        games::vehicle_sandbox::VehicleOccupantState::Driving
     );
     CHECK(HeroIk->HandIkWeight > 0.85f);
     CHECK(WorldRef.TryGet<anim::AnimatorComponent>(Hero)->FootIkWeight < 0.15f);
@@ -421,7 +421,7 @@ TEST_CASE(
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    samples::vehicle_sandbox::VehicleSandboxModule VehicleModule;
+    games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
     runtime::RuntimeConfig Cfg{};
     Cfg.InstanceName = "plana-m5-ragdoll";
     Cfg.Mode = runtime::RuntimeMode::Headless;
@@ -490,10 +490,10 @@ TEST_CASE(
     auto* HeroRag = WorldRef.TryGet<physics::RagdollComponent>(Hero);
     REQUIRE(HeroRag != nullptr);
     // VehicleSandboxModule adds PedestrianImpact to every ragdoll entity on scene load.
-    REQUIRE(WorldRef.TryGet<samples::vehicle_sandbox::PedestrianImpactComponent>(Hero) != nullptr);
+    REQUIRE(WorldRef.TryGet<games::vehicle_sandbox::PedestrianImpactComponent>(Hero) != nullptr);
     HeroRag->AutoRecoverWhenSettled = true;
     {
-        samples::vehicle_sandbox::PedestrianImpactTuningParams FastImpact =
+        games::vehicle_sandbox::PedestrianImpactTuningParams FastImpact =
             VehicleModule.GetImpactTuning().GetProfile("default");
         FastImpact.ImpactSpeedThresholdMps = 6.0f;
         VehicleModule.GetImpactTuning().SetProfile("fast_test", FastImpact);

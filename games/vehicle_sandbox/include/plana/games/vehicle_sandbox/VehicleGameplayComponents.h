@@ -15,7 +15,7 @@ namespace plana::platform {
 class VirtualFileSystem;
 }
 
-namespace plana::samples::vehicle_sandbox {
+namespace plana::games::vehicle_sandbox {
 
 enum class VehicleOccupantState : u8 {
     OnFoot = 0,
@@ -149,4 +149,4 @@ struct VehicleGameplayComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-}  // namespace plana::samples::vehicle_sandbox
+}  // namespace plana::games::vehicle_sandbox

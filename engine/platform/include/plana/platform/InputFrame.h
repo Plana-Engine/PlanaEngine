@@ -102,7 +102,7 @@ enum class InputButton : u8 {
 }
 
 // Raw physical keyboard, mouse, and gamepad button codes independent of game semantics.
-// Games/samples bind arbitrary KeyCode values to named actions/axes in InputActionMap.
+// Games bind arbitrary KeyCode values to named actions/axes in InputActionMap.
 enum class KeyCode : u8 {
     KeyA = 0,
     KeyB = 1,

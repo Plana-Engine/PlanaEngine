@@ -11,6 +11,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimGraph.h"
 #include "plana/core/Log.h"
+#include "plana/games/vehicle_sandbox/VehicleGameplayComponents.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/physics/SurfaceType.h"
@@ -18,7 +19,6 @@
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/samples/vehicle_sandbox/VehicleGameplayComponents.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
@@ -761,7 +761,7 @@ TEST_CASE(
             plana::platform::InputActionMap Store;
             CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
         } else if (FileName == "vehicle_gameplay_tuning.json") {
-            plana::samples::vehicle_sandbox::VehicleGameplayTuningStore Store;
+            plana::games::vehicle_sandbox::VehicleGameplayTuningStore Store;
             CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
         } else if (FileName.ends_with(".ragdoll.json")) {
             plana::physics::RagdollTuningStore Store;

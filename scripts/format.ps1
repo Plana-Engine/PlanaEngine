@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Formats (or checks) all tracked C++ sources with the repository .clang-format, then the repository
-    JSON data files (content/, samples/, games/) with scripts/format_json.py (canonical layout).
+    JSON data files (content/, games/) with scripts/format_json.py (canonical layout).
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/format.ps1
     powershell -ExecutionPolicy Bypass -File scripts/format.ps1 -Check

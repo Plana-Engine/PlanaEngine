@@ -1,4 +1,4 @@
-#include "plana/samples/vehicle_sandbox/VehicleSandboxModule.h"
+#include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
 
 #include <algorithm>
 #include <array>
@@ -20,7 +20,7 @@
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
 
-namespace plana::samples::vehicle_sandbox {
+namespace plana::games::vehicle_sandbox {
 
 namespace {
 
@@ -1008,4 +1008,4 @@ void VehicleSandboxModule::OnShutdown(gameplay::GameModuleContext& Context) {
     }
 }
 
-}  // namespace plana::samples::vehicle_sandbox
+}  // namespace plana::games::vehicle_sandbox

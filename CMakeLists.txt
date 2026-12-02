@@ -339,7 +339,7 @@ if(PLANA_BUILD_COOKER)
     add_subdirectory(tools/cooker)
 endif()
 
-# Content-layer game / sample projects: every samples/*/ and games/*/ directory with a
+# Content-layer game projects: every games/*/ directory with a
 # plana_project.json descriptor (cmake/PlanaGameProject.cmake).
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PlanaGameProject.cmake")
 plana_add_game_projects()

@@ -5,8 +5,8 @@
   "executable": "plana_vehicle_sandbox",
   "game_module": "VehicleSandbox",
   "kind": "sample",
-  "module_class": "plana::samples::vehicle_sandbox::VehicleSandboxModule",
-  "module_header": "plana/samples/vehicle_sandbox/VehicleSandboxModule.h",
+  "module_class": "plana::games::vehicle_sandbox::VehicleSandboxModule",
+  "module_header": "plana/games/vehicle_sandbox/VehicleSandboxModule.h",
   "module_target": "plana_vehicle_sandbox_lib",
   "name": "vehicle_sandbox",
   "schema_version": 1

@@ -64,7 +64,7 @@ using GameSystemFunction = std::function<void(GameModuleContext&, const GameStep
 //   RenderSync:    runtime.camera_focus -> runtime.render_extract
 // A game system without constraints runs after the stage's engine systems.
 
-// Genre-agnostic title/sample gameplay module boundary statically linked by games/* or samples/*
+// Genre-agnostic title/sample gameplay module boundary statically linked by games/*
 // and injected into plana::runtime::Runtime via RuntimeConfig::GameModule.
 class IGameModule {
 public:

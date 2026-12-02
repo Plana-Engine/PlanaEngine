@@ -202,12 +202,12 @@ function Get-PlanaExe {
     return Join-Path $RepoRoot "build\$Preset\bin\plana.exe"
 }
 
-# Content-layer game / sample projects: each samples/*/ or games/*/ directory with a plana_project.json
+# Content-layer game projects: each games/*/ directory with a plana_project.json
 # descriptor (single source of truth, see cmake/PlanaGameProject.cmake). Scanning the source
 # descriptors keeps the menu correct before the first build; executables are built on demand.
 function Get-GameProjects {
     $Projects = @()
-    foreach ($Root in @("samples", "games")) {
+    foreach ($Root in @("games")) {
         $RootDir = Join-Path $RepoRoot $Root
         if (-not (Test-Path $RootDir)) { continue }
         foreach ($Dir in (Get-ChildItem -Directory -Path $RootDir | Sort-Object Name)) {
