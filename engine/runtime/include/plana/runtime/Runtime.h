@@ -281,6 +281,8 @@ public:
     [[nodiscard]] const ToonLookStore& GetToonLook() const noexcept;
     [[nodiscard]] PostProcessLookStore& GetPostProcessLook() noexcept;
     [[nodiscard]] const PostProcessLookStore& GetPostProcessLook() const noexcept;
+    [[nodiscard]] EnvironmentLookStore& GetEnvironmentLook() noexcept;
+    [[nodiscard]] const EnvironmentLookStore& GetEnvironmentLook() const noexcept;
     [[nodiscard]] const CameraRigSystem& GetCameraRig() const noexcept;
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;

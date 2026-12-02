@@ -338,6 +338,86 @@ void PostProcessLookParams::ApplyTo(render::RenderPostProcessSettings& Settings)
 }
 
 // ------------------------------------------------------------------------------------------------
+// EnvironmentLookParams
+// ------------------------------------------------------------------------------------------------
+
+const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
+    using Self = EnvironmentLookParams;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<Self>(
+            "EnvironmentLookParams",
+            "Volumetric fog: froxel in-scatter (sun + clustered local lights), height fog, ray-marched spot beams."
+        )
+            .Field("FogEnabled", "FogEnabled", &Self::FogEnabled)
+            .Field("FogDensity", "FogDensity", &Self::FogDensity)
+            .Field("HeightFogDensity", "HeightFogDensity", &Self::HeightFogDensity)
+            .Field("HeightFogBaseY", "HeightFogBaseY", &Self::HeightFogBaseY)
+            .Field("HeightFogFalloff", "HeightFogFalloff", &Self::HeightFogFalloff)
+            .Field("FogAlbedo", "FogAlbedo", &Self::FogAlbedo)
+            .Field("Anisotropy", "Anisotropy", &Self::Anisotropy)
+            .Field("SunScatterScale", "SunScatterScale", &Self::SunScatterScale)
+            .Field("LocalLightScatterScale", "LocalLightScatterScale", &Self::LocalLightScatterScale)
+            .Field("AmbientRadiance", "AmbientRadiance", &Self::AmbientRadiance)
+            .Field("MaxDistanceM", "MaxDistanceM", &Self::MaxDistanceM)
+            .Field("FroxelTileSizePixels", "FroxelTileSizePixels", &Self::FroxelTileSizePixels)
+            .Field("FroxelSlices", "FroxelSlices", &Self::FroxelSlices)
+            .Field("TemporalBlend", "TemporalBlend", &Self::TemporalBlend)
+            .Field("SpotBeamRaymarch", "SpotBeamRaymarch", &Self::SpotBeamRaymarch)
+            .Field("BeamMaxLights", "BeamMaxLights", &Self::BeamMaxLights)
+            .Field("BeamSteps", "BeamSteps", &Self::BeamSteps)
+            .Build();
+    return Descriptor;
+}
+
+bool EnvironmentLookParams::Validate(const EnvironmentLookParams& Params, std::string& OutError) {
+    const auto InRange = [](f32 Value, f32 Lo, f32 Hi) {
+        return std::isfinite(Value) && Value >= Lo && Value <= Hi;
+    };
+    if (!InRange(Params.FogDensity, 0.0f, 10.0f) || !InRange(Params.HeightFogDensity, 0.0f, 10.0f) ||
+        !std::isfinite(Params.HeightFogBaseY) || !InRange(Params.HeightFogFalloff, 0.0f, 100.0f)) {
+        OutError = "environment fog density parameters are out of bounds";
+        return false;
+    }
+    if (!IsFiniteVec(Params.FogAlbedo) || !IsFiniteVec(Params.AmbientRadiance) ||
+        !InRange(Params.Anisotropy, -0.95f, 0.95f) || !InRange(Params.SunScatterScale, 0.0f, 100.0f) ||
+        !InRange(Params.LocalLightScatterScale, 0.0f, 100.0f)) {
+        OutError = "environment scattering parameters are out of bounds (Anisotropy within [-0.95, 0.95])";
+        return false;
+    }
+    if (!InRange(Params.MaxDistanceM, 1.0f, 2000.0f) || Params.FroxelTileSizePixels < 4u ||
+        Params.FroxelTileSizePixels > 32u || Params.FroxelSlices < 8u || Params.FroxelSlices > 256u ||
+        !IsUnitRange(Params.TemporalBlend) || Params.TemporalBlend > 0.98f) {
+        OutError = "environment froxel grid parameters are out of bounds (tile 4..32 px, 8..256 slices)";
+        return false;
+    }
+    if (Params.BeamMaxLights > 64u || Params.BeamSteps < 4u || Params.BeamSteps > 128u) {
+        OutError = "environment beam parameters are out of bounds (BeamMaxLights <= 64, BeamSteps 4..128)";
+        return false;
+    }
+    return true;
+}
+
+void EnvironmentLookParams::ApplyTo(render::RenderVolumetricSettings& Settings) const {
+    Settings.Enabled = FogEnabled && (FogDensity > 0.0f || HeightFogDensity > 0.0f);
+    Settings.Density = FogDensity;
+    Settings.HeightDensity = HeightFogDensity;
+    Settings.HeightBaseY = HeightFogBaseY;
+    Settings.HeightFalloff = HeightFogFalloff;
+    Settings.Albedo = FogAlbedo;
+    Settings.Anisotropy = Anisotropy;
+    Settings.SunScatterScale = SunScatterScale;
+    Settings.LocalLightScatterScale = LocalLightScatterScale;
+    Settings.AmbientRadiance = AmbientRadiance;
+    Settings.MaxDistanceM = MaxDistanceM;
+    Settings.FroxelTileSizePixels = FroxelTileSizePixels;
+    Settings.FroxelSlices = FroxelSlices;
+    Settings.TemporalBlend = TemporalBlend;
+    Settings.SpotBeamRaymarch = SpotBeamRaymarch;
+    Settings.BeamMaxLights = BeamMaxLights;
+    Settings.BeamSteps = BeamSteps;
+}
+
+// ------------------------------------------------------------------------------------------------
 // .cube 3D LUT
 // ------------------------------------------------------------------------------------------------
 
@@ -501,3 +581,5 @@ nlohmann::json RenderLookLutCache::Inspect() const {
 template class plana::world::ProfileTuningStore<plana::runtime::ProfiledLookTraits<plana::runtime::ToonLookParams>>;
 template class plana::world::ProfileTuningStore<
     plana::runtime::ProfiledLookTraits<plana::runtime::PostProcessLookParams>>;
+template class plana::world::ProfileTuningStore<
+    plana::runtime::ProfiledLookTraits<plana::runtime::EnvironmentLookParams>>;

@@ -269,6 +269,13 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
                                                      core::FieldFlags::Default | core::FieldFlags::LiveTunable,
                                                      "Post-processing look profile name ('postprocess' tuning domain)"
                                                  )
+                                                 .Field(
+                                                     "fog_profile",
+                                                     "FogProfile",
+                                                     &EnvironmentComponent::FogProfile,
+                                                     core::FieldFlags::Default | core::FieldFlags::LiveTunable,
+                                                     "Volumetric fog profile name ('environment' tuning domain)"
+                                                 )
                                                  .Build();
     return Desc;
 }

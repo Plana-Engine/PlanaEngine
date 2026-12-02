@@ -159,6 +159,38 @@ using rhi::ShaderStage;
             "AdaptExposureCS",
             &Shaders::ExposureAdaptCs
         ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
+            "InjectFroxels",
+            ShaderStage::Compute,
+            "FogInjectCS",
+            &Shaders::FogInjectCs
+        ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
+            "IntegrateFroxels",
+            ShaderStage::Compute,
+            "FogIntegrateCS",
+            &Shaders::FogIntegrateCs
+        ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
+            "ApplyVertex",
+            ShaderStage::Vertex,
+            "FogApplyVS",
+            &Shaders::FogApplyVs
+        ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
+            "ApplyFragment",
+            ShaderStage::Fragment,
+            "FogApplyFS",
+            &Shaders::FogApplyFs
+        ),
         Stage("TaaResolve", "TaaResolve.slang", "VertexMain", ShaderStage::Vertex, "TaaResolveVS", &Shaders::TaaVs),
         Stage("TaaResolve", "TaaResolve.slang", "FragmentMain", ShaderStage::Fragment, "TaaResolveFS", &Shaders::TaaFs),
         Stage("ToneMap", "ToneMap.slang", "VertexMain", ShaderStage::Vertex, "ToneMapVS", &Shaders::ToneMapVs),
@@ -594,6 +626,31 @@ using rhi::ShaderStage;
             .PushConstantBytes = sizeof(SkyboxPushConstants),
             .DebugName = "HdrSkyboxPipeline",
         };
+    }));
+    Out.push_back(Compute("FogInjectPipeline", &Pipes::FogInjectPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDesc{
+            .ComputeShader = S.FogInjectCs,
+            .PushConstantBytes = sizeof(VolumetricPushConstants),
+            .DebugName = "FogInjectPipeline",
+        };
+    }));
+    Out.push_back(Compute("FogIntegratePipeline", &Pipes::FogIntegratePipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDesc{
+            .ComputeShader = S.FogIntegrateCs,
+            .PushConstantBytes = sizeof(VolumetricPushConstants),
+            .DebugName = "FogIntegratePipeline",
+        };
+    }));
+    Out.push_back(Graphics("FogApplyPipeline", &Pipes::FogApplyPipeline, [](const Shaders& S) {
+        rhi::GraphicsPipelineDesc Desc = FullscreenDesc(
+            S.FogApplyVs,
+            S.FogApplyFs,
+            rhi::Format::RGBA16Float,
+            sizeof(VolumetricPushConstants),
+            "FogApplyPipeline"
+        );
+        Desc.TransmittanceBlendEnable = true;
+        return Desc;
     }));
     Out.push_back(Graphics("TaaResolvePipeline", &Pipes::TaaPipeline, [](const Shaders& S) {
         return FullscreenDesc(

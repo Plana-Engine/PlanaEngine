@@ -140,6 +140,37 @@ struct PostProcessLookParams {
     void ApplyTo(render::RenderPostProcessSettings& Settings) const;
 };
 
+// Volumetric fog / light scattering profile ("environment" tuning domain,
+// `content/config/atmosphere.environment.json`). Scenes pick a profile through
+// world::EnvironmentComponent::FogProfile. Later atmosphere / time-of-day settings extend this domain.
+struct EnvironmentLookParams {
+    bool FogEnabled = false;
+    f32 FogDensity = 0.0f;
+    f32 HeightFogDensity = 0.0f;
+    f64 HeightFogBaseY = 0.0;
+    f32 HeightFogFalloff = 0.5f;
+    core::Vec3 FogAlbedo{1.0f, 1.0f, 1.0f};
+    f32 Anisotropy = 0.3f;
+    f32 SunScatterScale = 1.0f;
+    f32 LocalLightScatterScale = 1.0f;
+    core::Vec3 AmbientRadiance{0.0f, 0.0f, 0.0f};
+    f32 MaxDistanceM = 64.0f;
+    u32 FroxelTileSizePixels = 8;
+    u32 FroxelSlices = 64;
+    f32 TemporalBlend = 0.85f;
+    bool SpotBeamRaymarch = false;
+    u32 BeamMaxLights = 16;
+    u32 BeamSteps = 24;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+    [[nodiscard]] static bool Validate(const EnvironmentLookParams& Params, std::string& OutError);
+    [[nodiscard]] static const char* DomainLabel() noexcept {
+        return "environment";
+    }
+
+    void ApplyTo(render::RenderVolumetricSettings& Settings) const;
+};
+
 // Traits binding a look parameter struct (ToonLookParams / PostProcessLookParams) to the shared
 // world::ProfileTuningStore. Look files may omit fields and profiles: missing fields fall back to
 // the struct defaults on every load.
@@ -171,6 +202,7 @@ using ProfiledLookStore = world::ProfileTuningStore<ProfiledLookTraits<ParamsTyp
 
 using ToonLookStore = ProfiledLookStore<ToonLookParams>;
 using PostProcessLookStore = ProfiledLookStore<PostProcessLookParams>;
+using EnvironmentLookStore = ProfiledLookStore<EnvironmentLookParams>;
 
 // Parses an Adobe / Resolve `.cube` 3D LUT (LUT_3D_SIZE 2..64, optional DOMAIN_MIN/MAX) into an
 // unwrapped RGBA8 strip: Size slices along +X, each Size x Size (R along X, G along Y, B = slice).

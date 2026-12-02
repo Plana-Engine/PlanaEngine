@@ -319,6 +319,8 @@ struct GraphicsPipelineDesc {
     PrimitiveTopology Topology = PrimitiveTopology::TriangleList;
     bool Wireframe = false;
     bool AlphaBlendEnable = false;
+    // dst.rgb * src.a + src.rgb (destination alpha kept): applies (in-scatter, transmittance) from a fog pass.
+    bool TransmittanceBlendEnable = false;
     bool DepthClampEnable = false;
     bool DepthBiasEnable = false;
     f32 DepthBiasConstantFactor = 0.0f;

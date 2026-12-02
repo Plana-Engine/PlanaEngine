@@ -59,6 +59,9 @@ struct RenderFrameStats {
     u32 MaxLightsPerCluster = 0;
     f32 AvgLightsPerCluster = 0.0f;
     u32 LocalShadowTiles = 0;
+    // M7 volumetric fog: froxel cells evaluated and spot beams ray-marched this frame (0 when fog is off).
+    u32 VolumetricFroxels = 0;
+    u32 VolumetricBeams = 0;
 };
 
 // Outcome of Renderer::ReloadShaders() (shader Hot Reload).

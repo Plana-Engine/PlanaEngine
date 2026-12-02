@@ -258,6 +258,39 @@ struct ExposurePushConstants {
     u32 ForceInstantAdapt = 0;
 };
 
+// Matches `GpuFogParams` in `Volumetrics.slang`: froxel grid, fog medium and beam list of one frame.
+struct GpuFogParams {
+    core::Mat4 ViewToCameraRelative{1.0f};
+    // Previous frame's unjittered view-projection applied to current camera-relative positions.
+    core::Mat4 PrevViewProjFromCurrent{1.0f};
+    u32 GridX = 1;
+    u32 GridY = 1;
+    u32 GridZ = 1;
+    u32 TilePixels = 16;
+    core::Vec4 DepthParams{0.1f, 64.0f, 1.0f, 1.0f};
+    core::Vec4 AlbedoAndDensity{1.0f, 1.0f, 1.0f, 0.0f};
+    core::Vec4 HeightFog{0.0f, 0.0f, 0.5f, 0.3f};
+    core::Vec4 LightScales{1.0f, 1.0f, 0.0f, 0.0f};
+    core::Vec4 AmbientAndJitter{0.0f, 0.0f, 0.0f, 0.5f};
+    u32 BeamCount = 0;
+    u32 BeamSteps = 24;
+    u32 FrameIndex = 0;
+    u32 Flags = 0;
+    std::array<u32, 64> BeamLightIndices{};
+};
+static_assert(sizeof(GpuFogParams) == 496, "GpuFogParams must be 496 bytes");
+
+struct VolumetricPushConstants {
+    u32 GlobalsBufferBindless = 0;
+    u32 FogParamsBindless = 0;
+    u32 ScatterCurrBindless = 0;
+    u32 ScatterPrevBindless = 0;
+    u32 IntegratedBindless = 0;
+    u32 DepthTextureBindless = 0;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+};
+
 struct TaaPushConstants {
     u32 CurrHdrBindless = 0;
     u32 PrevHistoryBindless = 0;

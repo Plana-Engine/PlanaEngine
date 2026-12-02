@@ -102,6 +102,13 @@ void Runtime::RegisterCoreTuningDomains() {
         "engine://config/post_process.postprocess.json",
         Self->PostProcessLook
     );
+    world::RegisterProfiledTuningDomain<EnvironmentLookStore, EnvironmentLookParams>(
+        Self->TuningRegistry,
+        "environment",
+        "Environment (Volumetric Fog) Tuning",
+        "engine://config/atmosphere.environment.json",
+        Self->EnvironmentLook
+    );
 
     {
         world::TuningDomainEntry AnimGraphEntry{};
