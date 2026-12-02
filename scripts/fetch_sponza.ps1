@@ -1,6 +1,8 @@
 param(
     [string]$CookerExe = "build/windows-release/bin/plana_cooker.exe",
-    [string]$OutputExternalDir = "content/external/Sponza",
+    # Downloaded model (gitignored) and its benchmark scene (gitignored local-only scene).
+    [string]$OutputModelDir = "content/models/sponza",
+    [string]$OutputScenePath = "content/scenes/local/sponza/sponza_benchmark.scene.json",
     [string]$CookedOutDir = "content/cooked"
 )
 
@@ -18,11 +20,11 @@ try {
         }
     }
 
-    $GltfFile = Join-Path $OutputExternalDir "glTF/Sponza.gltf"
+    $GltfFile = Join-Path $OutputModelDir "glTF/Sponza.gltf"
     if (-not (Test-Path $GltfFile)) {
         Write-Host "[fetch_sponza] Cloning KhronosGroup glTF-Sample-Assets sparse Sponza..." -ForegroundColor Cyan
-        New-Item -ItemType Directory -Force -Path "content/external" | Out-Null
-        $TempRepo = "content/external/_gltf_sparse_tmp"
+        New-Item -ItemType Directory -Force -Path $OutputModelDir | Out-Null
+        $TempRepo = Join-Path $OutputModelDir "_gltf_sparse_tmp"
         if (Test-Path $TempRepo) {
             Remove-Item -Recurse -Force $TempRepo
         }
@@ -30,8 +32,8 @@ try {
         Push-Location $TempRepo
         git sparse-checkout set Models/Sponza/glTF
         Pop-Location
-        New-Item -ItemType Directory -Force -Path (Join-Path $OutputExternalDir "glTF") | Out-Null
-        Copy-Item -Path (Join-Path $TempRepo "Models/Sponza/glTF/*") -Destination (Join-Path $OutputExternalDir "glTF") -Recurse -Force
+        New-Item -ItemType Directory -Force -Path (Join-Path $OutputModelDir "glTF") | Out-Null
+        Copy-Item -Path (Join-Path $TempRepo "Models/Sponza/glTF/*") -Destination (Join-Path $OutputModelDir "glTF") -Recurse -Force
         Remove-Item -Recurse -Force $TempRepo
     }
 
@@ -122,7 +124,8 @@ try {
   ]
 }
 "@
-    Set-Content -Path "content/external/sponza_benchmark.scene.json" -Value $SceneJson -Encoding UTF8
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutputScenePath) | Out-Null
+    Set-Content -Path $OutputScenePath -Value $SceneJson -Encoding UTF8
     Write-Host "[fetch_sponza] Ready! Run scripts/benchmark_m3.ps1 to benchmark 1080p PBR." -ForegroundColor Green
 } finally {
     Pop-Location

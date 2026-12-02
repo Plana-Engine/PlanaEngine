@@ -115,24 +115,24 @@ enum class MaterialPartRole : u8 {
     Metal = 7,
 };
 
-namespace MaterialToonFlags {
-inline constexpr u32 None = 0u;
-inline constexpr u32 DisableOutline = 1u << 0u;
-inline constexpr u32 HasShadeColor = 1u << 1u;
-inline constexpr u32 DisableSeeThrough = 1u << 2u;
-inline constexpr u32 EyeParallax = 1u << 3u;
-}  // namespace MaterialToonFlags
+struct MaterialToonFlags {
+    static constexpr u32 None = 0u;
+    static constexpr u32 DisableOutline = 1u << 0u;
+    static constexpr u32 HasShadeColor = 1u << 1u;
+    static constexpr u32 DisableSeeThrough = 1u << 2u;
+    static constexpr u32 EyeParallax = 1u << 3u;
+};
 
-namespace MeshVertexFlags {
-inline constexpr u32 None = 0u;
-inline constexpr u32 HasExtraStream = 1u << 0u;
-inline constexpr u32 HasColor0 = 1u << 1u;
-inline constexpr u32 HasTexCoord1 = 1u << 2u;
-inline constexpr u32 HasSkinning = 1u << 3u;
-inline constexpr u32 HasMorphTargets = 1u << 4u;
-// ExtraMeshVertex::CustomFlags holds an octahedral-encoded (2x unorm16) smoothed outline normal.
-inline constexpr u32 HasOutlineNormal = 1u << 5u;
-}  // namespace MeshVertexFlags
+struct MeshVertexFlags {
+    static constexpr u32 None = 0u;
+    static constexpr u32 HasExtraStream = 1u << 0u;
+    static constexpr u32 HasColor0 = 1u << 1u;
+    static constexpr u32 HasTexCoord1 = 1u << 2u;
+    static constexpr u32 HasSkinning = 1u << 3u;
+    static constexpr u32 HasMorphTargets = 1u << 4u;
+    // ExtraMeshVertex::CustomFlags holds an octahedral-encoded (2x unorm16) smoothed outline normal.
+    static constexpr u32 HasOutlineNormal = 1u << 5u;
+};
 
 struct AssetContainerHeader {
     u32 Magic = AssetContainerMagic;
@@ -338,11 +338,11 @@ enum class AnimationInterpolation : u8 {
     Linear = 1,
 };
 
-namespace AnimationChannelFlags {
-inline constexpr u8 None = 0u;
-inline constexpr u8 HasHumanoidBone = 1u << 0u;
-inline constexpr u8 HasTargetName = 1u << 1u;
-}  // namespace AnimationChannelFlags
+struct AnimationChannelFlags {
+    static constexpr u8 None = 0u;
+    static constexpr u8 HasHumanoidBone = 1u << 0u;
+    static constexpr u8 HasTargetName = 1u << 1u;
+};
 
 struct AnimationHeaderBinaryDesc {
     f32 DurationSeconds = 0.0f;

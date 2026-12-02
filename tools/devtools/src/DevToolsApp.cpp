@@ -51,7 +51,7 @@ constexpr u32 DecodeBindlessTexId(ImTextureID TexId) noexcept {
     return static_cast<u32>(TexId - 1ULL);
 }
 
-// Gitignored folder for local-only scenes that use non-redistributable assets (AGENTS.md rule 12).
+// Gitignored folder for local-only scenes that use non-redistributable assets.
 constexpr std::string_view LocalScenePrefix = "scenes/local/";
 
 struct ManagedImGuiTexture {
@@ -291,9 +291,6 @@ struct DevToolsSession::ImplState {
     std::unordered_set<std::string> DirtyTuningDomains;
     // Scene list shown by "Scene > Load Scene"; refreshed each time the submenu opens instead of every frame.
     std::vector<std::string> LoadableScenes;
-    // `required_game_module` header of each listed scene (refreshed with LoadableScenes); scenes needing a
-    // game module other than the attached one are flagged so they get opened from the right game executable.
-    std::unordered_map<std::string, std::string> LoadableSceneModules;
     // Scene picked while it needs another game module: shown in the "Open in its game" confirmation popup.
     std::string HandoffCandidateScene;
     std::string HandoffCandidateModule;
@@ -304,19 +301,6 @@ struct DevToolsSession::ImplState {
     [[nodiscard]] std::string_view GetActiveGameModuleName() const noexcept {
         const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->GetGameModule() : nullptr;
         return (Module != nullptr) ? Module->GetName() : std::string_view{};
-    }
-
-    void RefreshLoadableSceneModules() {
-        LoadableSceneModules.clear();
-        if (RuntimePtr == nullptr) {
-            return;
-        }
-        for (const std::string& ScenePath : LoadableScenes) {
-            std::string Module = ReadSceneRequiredModule(ScenePath);
-            if (!Module.empty()) {
-                LoadableSceneModules[ScenePath] = std::move(Module);
-            }
-        }
     }
 
     [[nodiscard]] std::string ReadSceneRequiredModule(std::string_view ScenePath) const {
@@ -432,49 +416,23 @@ struct DevToolsSession::ImplState {
             if (!DirtyTuningDomains.empty()) {
                 ImGui::TextColored(
                     ImVec4{1.0f, 0.72f, 0.25f, 1.0f},
-                    "%zu tuning domain(s) have unsaved changes.",
+                    "%zu tuning domain(s) have unsaved changes (Cancel, then Ctrl+S to keep them).",
                     DirtyTuningDomains.size()
                 );
             }
             ImGui::TextDisabled("Unsaved scene edits are not carried over.");
             ImGui::Spacing();
-            if (!DirtyTuningDomains.empty() && ImGui::Button("Save (Ctrl+S) && Reopen")) {
-                std::string Err;
-                if (SaveSceneAndModifiedTuning()) {
-                    (void)RequestSceneHandoff(HandoffCandidateScene, Err);
-                }
-                ImGui::CloseCurrentPopup();
-            }
-            if (!DirtyTuningDomains.empty()) {
-                ImGui::SameLine();
-            }
-            const std::string ReopenLabel = std::format("Reopen in {}", ExeName);
-            if (ImGui::Button(ReopenLabel.c_str())) {
+            if (ImGui::Button("OK") || ImGui::IsKeyPressed(ImGuiKey_Enter, false)) {
                 std::string Err;
                 (void)RequestSceneHandoff(HandoffCandidateScene, Err);
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
         }
-        if (ImGui::Button("Load here (game rules inactive)")) {
-            std::string Err;
-            (void)LoadSceneAndResetSelection(HandoffCandidateScene, Err);
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::SameLine();
         if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
-    }
-
-    // Name of the game module a scene needs but this executable lacks; empty when the scene can run here.
-    [[nodiscard]] std::string_view FindMissingSceneModule(const std::string& ScenePath) const {
-        const auto It = LoadableSceneModules.find(ScenePath);
-        if (It == LoadableSceneModules.end() || It->second == GetActiveGameModuleName()) {
-            return {};
-        }
-        return It->second;
     }
 
     void SetScenePathText(std::string_view PathText) noexcept {
@@ -490,7 +448,7 @@ struct DevToolsSession::ImplState {
             return {};
         }
         // Every scene under scenes/ (sorted, subdirectories included), with the gitignored local-only scenes
-        // (scenes/local/<asset>/, AGENTS.md rule 12) moved after the committed ones.
+        // (scenes/local/<asset>/) moved after the committed ones.
         std::vector<std::string> Scenes = RuntimePtr->GetVfs().ListFiles("scenes", ".scene.json", true);
         (void)std::ranges::stable_partition(Scenes, [](const std::string& Path) {
             return !Path.starts_with(LocalScenePrefix);
@@ -519,7 +477,7 @@ struct DevToolsSession::ImplState {
         StatusBanner = std::format("Loaded '{}'", PathCopy);
         if (RuntimePtr->IsSceneGameModuleMismatched()) {
             StatusBanner = std::format(
-                "Loaded '{}' without its game module '{}': open it from that game's executable (run_plana [G] / [E])",
+                "Loaded '{}' without its game module '{}': open it from that game's executable (run_plana menu [1])",
                 PathCopy,
                 RuntimePtr->GetWorld().GetRequiredGameModule()
             );
@@ -738,7 +696,6 @@ struct DevToolsSession::ImplState {
         }
         if (ImGui::IsWindowAppearing()) {
             LoadableScenes = ListLoadableScenes();
-            RefreshLoadableSceneModules();
         }
 
         // ListLoadableScenes() returns committed scenes first, then local-only ones under scenes/local/.
@@ -752,35 +709,14 @@ struct DevToolsSession::ImplState {
         const std::string_view CurrentPath(ScenePathBuffer.data());
         const auto DrawSceneItems = [&](std::span<const std::string> Scenes, std::string_view StripPrefix) {
             for (const std::string& ScenePath : Scenes) {
-                const std::string_view MissingModule = FindMissingSceneModule(ScenePath);
-                std::string Label(std::string_view(ScenePath).substr(StripPrefix.size()));
-                if (!MissingModule.empty()) {
-                    Label += std::format("  [needs {}]", MissingModule);
-                }
+                const std::string Label(std::string_view(ScenePath).substr(StripPrefix.size()));
                 ImGui::PushID(ScenePath.c_str());
-                if (!MissingModule.empty()) {
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0f, 0.72f, 0.25f, 1.0f});
-                }
-                const bool Clicked = ImGui::MenuItem(Label.c_str(), nullptr, ScenePath == CurrentPath);
-                if (!MissingModule.empty()) {
-                    ImGui::PopStyleColor();
-                }
-                if (Clicked) {
+                if (ImGui::MenuItem(Label.c_str(), nullptr, ScenePath == CurrentPath)) {
+                    // Scenes needing another game module ask for confirmation in the handoff popup.
                     PickSceneFromMenu(ScenePath);
                 }
                 if (ImGui::IsItemHovered()) {
-                    if (MissingModule.empty()) {
-                        ImGui::SetTooltip("%s", ScenePath.c_str());
-                    } else {
-                        const std::string MissingText(MissingModule);
-                        ImGui::SetTooltip(
-                            "%s\nNeeds game module '%s', which this executable does not provide:\n"
-                            "it renders here, but its game rules (e.g. vehicle enter/exit) stay inactive.\n"
-                            "Picking it offers to reopen DevTools in that game's executable.",
-                            ScenePath.c_str(),
-                            MissingText.c_str()
-                        );
-                    }
+                    ImGui::SetTooltip("%s", ScenePath.c_str());
                 }
                 ImGui::PopID();
             }
