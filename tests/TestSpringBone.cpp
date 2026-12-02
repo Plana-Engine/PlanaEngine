@@ -844,6 +844,39 @@ TEST_CASE("M6 SpringBone inertia clamp, teleport reset, and anim LOD catch-up", 
     }
 }
 
+TEST_CASE("M7 SpringBone zero-dt evaluations never change later ticks", "[anim][springbone][m7]") {
+    // Offscreen capture and paused frames evaluate the pose with dt = 0. Those evaluations must be
+    // read-only, otherwise capturing a frame changes the swing of every following frame.
+    asset::SpringBoneSetDesc Desc{};
+    Desc.Springs.push_back(MakeHairSpring(0.2f, 0.5f, 0.1f));
+
+    SolverHarness Plain(Desc);
+    SolverHarness Captured(Desc);
+    for (int Frame = 0; Frame < 30; ++Frame) {
+        const core::WorldPos64 Pos{0.01 * static_cast<f64>(Frame), 0.0, 0.0};
+        Plain.Input.EntityWorldPos = Pos;
+        Captured.Input.EntityWorldPos = Pos;
+        if (Frame % 3 == 0) {
+            Captured.Input.DeltaSeconds = 0.0f;
+            Captured.Tick();
+            Captured.Input.DeltaSeconds = 1.0f / 60.0f;
+        }
+        Plain.Tick();
+        Captured.Tick();
+        for (usize Idx = 0; Idx < Plain.Skeleton.Joints.size(); ++Idx) {
+            INFO("frame " << Frame << " joint " << Idx);
+            CHECK(glm::length(Plain.JointPos(Idx) - Captured.JointPos(Idx)) == 0.0f);
+        }
+    }
+    CHECK(Plain.MaxDeviationFromRest() > 0.001f);
+
+    // A zero-dt evaluation before the first tick must not initialize the simulation either.
+    SolverHarness Early(Desc);
+    Early.Input.DeltaSeconds = 0.0f;
+    Early.Tick();
+    CHECK_FALSE(Early.State.SimInitialized);
+}
+
 TEST_CASE(
     "M6 SpringBoneTuningStore load, patch, validation, and shipped config defaults",
     "[anim][springbone][tuning][m6]"

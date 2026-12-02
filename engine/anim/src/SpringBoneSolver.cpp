@@ -683,7 +683,10 @@ void StepSpringBones(
             }
         }
     }
-    if (StepCount > 0u || !State.SimInitialized) {
+    // A zero-dt evaluation (paused frame, offscreen capture) is read-only: it poses the joints from
+    // the held tails but never commits simulation state, so extra evaluations cannot change later ticks.
+    const bool CommitState = StepCount > 0u;
+    if (CommitState) {
         State.PrevEntityWorldPos = Input.EntityWorldPos;
         State.PrevEntityWorldRot = EntityRot;
     }
@@ -737,8 +740,10 @@ void StepSpringBones(
         const core::Vec3 RestVec = RestTail - JointPos;
         const f32 Length = glm::length(RestVec);
         if (!std::isfinite(Length) || Length <= MinBoneLength) {
-            State.CurrentTails[SimIdx] = JointPos;
-            State.PrevTails[SimIdx] = JointPos;
+            if (CommitState) {
+                State.CurrentTails[SimIdx] = JointPos;
+                State.PrevTails[SimIdx] = JointPos;
+            }
             ModelSpaceMatrices[JIdx] = RestMat;
             SkinningMatrices[JIdx] = RestMat * Skeleton.Joints[JIdx].InverseBindMatrix;
             continue;
@@ -803,8 +808,10 @@ void StepSpringBones(
             Current = RestTail;
             Prev = RestTail;
         }
-        State.CurrentTails[SimIdx] = Current;
-        State.PrevTails[SimIdx] = Prev;
+        if (CommitState) {
+            State.CurrentTails[SimIdx] = Current;
+            State.PrevTails[SimIdx] = Prev;
+        }
 
         const core::Vec3 SwingDir = (Current - JointPos) / Length;
         const core::Quat Swing = RotationBetween(RestDir, glm::normalize(SwingDir));
@@ -816,7 +823,9 @@ void StepSpringBones(
         SkinningMatrices[JIdx] = NewMat * Skeleton.Joints[JIdx].InverseBindMatrix;
     }
 
-    State.SimInitialized = true;
+    if (CommitState) {
+        State.SimInitialized = true;
+    }
     State.LastSubsteps = StepCount;
 }
 
