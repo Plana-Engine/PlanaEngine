@@ -1,6 +1,7 @@
 #include "plana/runtime/RenderLookTuning.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -343,10 +344,16 @@ void PostProcessLookParams::ApplyTo(render::RenderPostProcessSettings& Settings)
 
 const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
     using Self = EnvironmentLookParams;
+    static const std::array<core::EnumEntry, 4> BeamMethodOptions = {{
+        {.Name = "Raymarch", .Value = static_cast<i64>(render::SpotBeamMethod::Raymarch)},
+        {.Name = "RaymarchHalf", .Value = static_cast<i64>(render::SpotBeamMethod::RaymarchHalf)},
+        {.Name = "Mesh", .Value = static_cast<i64>(render::SpotBeamMethod::Mesh)},
+        {.Name = "Analytic", .Value = static_cast<i64>(render::SpotBeamMethod::Analytic)},
+    }};
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
             "EnvironmentLookParams",
-            "Volumetric fog: froxel in-scatter (sun + clustered local lights), height fog, ray-marched spot beams."
+            "Volumetric fog: froxel in-scatter (sun + clustered local lights), height fog, spot beams."
         )
             .Field("FogEnabled", "FogEnabled", &Self::FogEnabled)
             .Field("FogDensity", "FogDensity", &Self::FogDensity)
@@ -365,6 +372,14 @@ const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
             .Field("SpotBeamRaymarch", "SpotBeamRaymarch", &Self::SpotBeamRaymarch)
             .Field("BeamMaxLights", "BeamMaxLights", &Self::BeamMaxLights)
             .Field("BeamSteps", "BeamSteps", &Self::BeamSteps)
+            .EnumField(
+                "BeamMethod",
+                "BeamMethod",
+                &Self::BeamMethod,
+                BeamMethodOptions,
+                core::FieldFlags::Default,
+                "How beams are drawn: Raymarch, RaymarchHalf, Mesh or Analytic"
+            )
             .Build();
     return Descriptor;
 }
@@ -415,6 +430,7 @@ void EnvironmentLookParams::ApplyTo(render::RenderVolumetricSettings& Settings) 
     Settings.SpotBeamRaymarch = SpotBeamRaymarch;
     Settings.BeamMaxLights = BeamMaxLights;
     Settings.BeamSteps = BeamSteps;
+    Settings.BeamMethod = BeamMethod;
 }
 
 // ------------------------------------------------------------------------------------------------

@@ -161,6 +161,7 @@ struct EnvironmentLookParams {
     bool SpotBeamRaymarch = false;
     u32 BeamMaxLights = 16;
     u32 BeamSteps = 24;
+    render::SpotBeamMethod BeamMethod = render::SpotBeamMethod::Raymarch;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
     [[nodiscard]] static bool Validate(const EnvironmentLookParams& Params, std::string& OutError);

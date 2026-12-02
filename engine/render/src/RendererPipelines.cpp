@@ -191,6 +191,30 @@ using rhi::ShaderStage;
             "FogApplyFS",
             &Shaders::FogApplyFs
         ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
+            "MarchBeamsHalf",
+            ShaderStage::Compute,
+            "FogBeamHalfCS",
+            &Shaders::FogBeamHalfCs
+        ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
+            "BeamMeshVertex",
+            ShaderStage::Vertex,
+            "FogBeamMeshVS",
+            &Shaders::FogBeamMeshVs
+        ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
+            "BeamMeshFragment",
+            ShaderStage::Fragment,
+            "FogBeamMeshFS",
+            &Shaders::FogBeamMeshFs
+        ),
         Stage("TaaResolve", "TaaResolve.slang", "VertexMain", ShaderStage::Vertex, "TaaResolveVS", &Shaders::TaaVs),
         Stage("TaaResolve", "TaaResolve.slang", "FragmentMain", ShaderStage::Fragment, "TaaResolveFS", &Shaders::TaaFs),
         Stage("ToneMap", "ToneMap.slang", "VertexMain", ShaderStage::Vertex, "ToneMapVS", &Shaders::ToneMapVs),
@@ -651,6 +675,27 @@ using rhi::ShaderStage;
         );
         Desc.TransmittanceBlendEnable = true;
         return Desc;
+    }));
+    Out.push_back(Compute("FogBeamHalfPipeline", &Pipes::FogBeamHalfPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDesc{
+            .ComputeShader = S.FogBeamHalfCs,
+            .PushConstantBytes = sizeof(VolumetricPushConstants),
+            .DebugName = "FogBeamHalfPipeline",
+        };
+    }));
+    // Mesh beams: both cone faces rasterize (no culling, no depth attachment); the fragment keeps only the far face
+    // and clips the chord against the scene depth itself. Output (in-scatter, 1) adds through the transmittance blend.
+    Out.push_back(Graphics("FogBeamMeshPipeline", &Pipes::FogBeamMeshPipeline, [](const Shaders& S) {
+        return rhi::GraphicsPipelineDesc{
+            .VertexShader = S.FogBeamMeshVs,
+            .FragmentShader = S.FogBeamMeshFs,
+            .ColorAttachmentFormats = {rhi::Format::RGBA16Float},
+            .Cull = rhi::CullMode::None,
+            .TransmittanceBlendEnable = true,
+            .DepthClampEnable = true,
+            .PushConstantBytes = sizeof(VolumetricPushConstants),
+            .DebugName = "FogBeamMeshPipeline",
+        };
     }));
     Out.push_back(Graphics("TaaResolvePipeline", &Pipes::TaaPipeline, [](const Shaders& S) {
         return FullscreenDesc(
