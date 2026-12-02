@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "TestGpu.h"
+#include "plana/anim/AnimationSystem.h"
 #include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
 #include "plana/platform/Platform.h"

@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "HumanoidRuntimeBridge.h"
+#include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -19,19 +20,19 @@
 namespace plana::runtime {
 
 bool Runtime::RegisterEngineSystems() {
-    (void)Systems.RemoveSystemsWithPrefix("");
+    (void)Self->Systems.RemoveSystemsWithPrefix("");
     bool AllAdded = true;
     const auto Add = [&](world::SystemDesc Desc) {
         std::string Error;
-        if (!Systems.AddSystem(std::move(Desc), Error)) {
+        if (!Self->Systems.AddSystem(std::move(Desc), Error)) {
             PLANA_LOG_ERROR("Runtime", "Engine system registration failed: {}", Error);
             AllAdded = false;
         }
     };
     const auto IsWorldScene = [this]() noexcept {
-        return Config.DemoScene == render::DemoSceneKind::WorldScene;
+        return Self->Config.DemoScene == render::DemoSceneKind::WorldScene;
     };
-    gameplay::IGameModule* const Module = Config.GameModule;
+    gameplay::IGameModule* const Module = Self->Config.GameModule;
 
     // --- Input (per fixed tick) ---
     Add(world::SystemDesc{
@@ -42,8 +43,8 @@ bool Runtime::RegisterEngineSystems() {
             if (!IsWorldScene() || (Module != nullptr && Module->HandlesCharacterInput())) {
                 return;
             }
-            const platform::ResolvedInputActions& Resolved = CurrentTick.Resolved;
-            ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
+            const platform::ResolvedInputActions& Resolved = Self->CurrentTick.Resolved;
+            Self->ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
                 [&](world::EntityId /*Ent*/, physics::CharacterControllerComponent& Char) {
                     if (!Char.Enabled || !Char.PlayerControlled) {
                         return;
@@ -71,7 +72,7 @@ bool Runtime::RegisterEngineSystems() {
         .Writes = {"CharacterControllerComponent"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
-                HandOffRootMotionToPhysics(ActiveWorld, Anim);
+                HandOffRootMotionToPhysics(Self->ActiveWorld, Self->Anim);
             }
         },
     });
@@ -82,7 +83,7 @@ bool Runtime::RegisterEngineSystems() {
         .Writes = {"RagdollComponent"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
-                EvaluateHighImpactRagdollTriggers(ActiveWorld, Physics, Anim);
+                EvaluateHighImpactRagdollTriggers(Self->ActiveWorld, Self->Physics, Self->Anim);
             }
         },
     });
@@ -93,7 +94,7 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = {"TransformComponent", "RigidBodyComponent", "CharacterControllerComponent", "VehicleComponent"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
-                Physics.SyncFromWorld(ActiveWorld, CurrentTick.EffectiveSimDt);
+                Self->Physics.SyncFromWorld(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDt);
             }
         },
     });
@@ -105,7 +106,7 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = {"KinematicMotionComponent"},
         .Writes = {"TransformComponent"},
         .Run = [this](world::SystemContext& /*Ctx*/) {
-            ActiveWorld.StepSimulation(Config.FixedTimestepSeconds, CurrentTick.SimSpeed);
+            Self->ActiveWorld.StepSimulation(Self->Config.FixedTimestepSeconds, Self->CurrentTick.SimSpeed);
         },
     });
     Add(world::SystemDesc{
@@ -113,8 +114,8 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::Physics,
         .After = {"world.step_simulation"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
-            if (IsWorldScene() && CurrentTick.EffectiveSimDt > 0.0) {
-                Physics.Step(ActiveWorld, CurrentTick.EffectiveSimDt);
+            if (IsWorldScene() && Self->CurrentTick.EffectiveSimDt > 0.0) {
+                Self->Physics.Step(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDt);
             }
         },
     });
@@ -126,7 +127,7 @@ bool Runtime::RegisterEngineSystems() {
         .Writes = {"TransformComponent", "CharacterControllerComponent", "VehicleComponent"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
-                Physics.SyncToWorld(ActiveWorld);
+                Self->Physics.SyncToWorld(Self->ActiveWorld);
             }
         },
     });
@@ -136,7 +137,7 @@ bool Runtime::RegisterEngineSystems() {
         .After = {"physics.sync_to_world"},
         .Writes = {"TransformComponent"},
         .Run = [this](world::SystemContext& /*Ctx*/) {
-            ActiveWorld.SyncTransforms();
+            Self->ActiveWorld.SyncTransforms();
         },
     });
 
@@ -150,13 +151,13 @@ bool Runtime::RegisterEngineSystems() {
                 return;
             }
             SyncPostPhysicsHumanoidState(
-                ActiveWorld,
-                Physics,
-                Anim,
-                Assets,
-                static_cast<f32>(CurrentTick.EffectiveSimDt),
-                CurrentTick.UseDeterministicDt,
-                Tuning.GetEngineParams().DrawHumanoidSkeleton
+                Self->ActiveWorld,
+                Self->Physics,
+                Self->Anim,
+                Self->Assets,
+                static_cast<f32>(Self->CurrentTick.EffectiveSimDt),
+                Self->CurrentTick.UseDeterministicDt,
+                Self->Tuning.GetEngineParams().DrawHumanoidSkeleton
             );
         },
     });
@@ -170,13 +171,13 @@ bool Runtime::RegisterEngineSystems() {
             if (!IsWorldScene()) {
                 return;
             }
-            (void)CameraRig.Step(
-                ActiveWorld,
-                Physics,
-                CurrentTick.Resolved.LookDelta,
-                static_cast<f32>(CurrentTick.EffectiveSimDt)
+            (void)Self->CameraRig.Step(
+                Self->ActiveWorld,
+                Self->Physics,
+                Self->CurrentTick.Resolved.LookDelta,
+                static_cast<f32>(Self->CurrentTick.EffectiveSimDt)
             );
-            ActiveWorld.SyncTransforms();
+            Self->ActiveWorld.SyncTransforms();
         },
     });
 
@@ -192,7 +193,7 @@ bool Runtime::RegisterEngineSystems() {
             }
             core::WorldPos64 ViewerPos{0.0, 0.0, 0.0};
             bool FoundViewer = false;
-            ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
+            Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
                 [&](world::EntityId /*CamEnt*/,
                     const world::TransformComponent& CamTrans,
                     const world::CameraComponent& CamComp) {
@@ -204,9 +205,9 @@ bool Runtime::RegisterEngineSystems() {
                     }
                 }
             );
-            Anim.SetViewerWorldPosition(ViewerPos);
-            const world::EngineTuningParams& EngParams = Tuning.GetEngineParams();
-            Anim.SetLodThrottleConfig(
+            Self->Anim.SetViewerWorldPosition(ViewerPos);
+            const world::EngineTuningParams& EngParams = Self->Tuning.GetEngineParams();
+            Self->Anim.SetLodThrottleConfig(
                 anim::AnimLodThrottleConfig{
                     .Enabled = EngParams.EnableAnimLodThrottling,
                     .HalfRateDistanceM = std::max(1.0f, EngParams.AnimLodHalfRateDistanceM),
@@ -214,12 +215,12 @@ bool Runtime::RegisterEngineSystems() {
                         std::max(EngParams.AnimLodHalfRateDistanceM + 1.0f, EngParams.AnimLodQuarterRateDistanceM),
                 }
             );
-            Anim.Step(
-                ActiveWorld,
-                Assets,
-                Jobs,
-                static_cast<f32>(CurrentTick.EffectiveSimDt),
-                CurrentTick.UseDeterministicDt
+            Self->Anim.Step(
+                Self->ActiveWorld,
+                Self->Assets,
+                Self->Jobs,
+                static_cast<f32>(Self->CurrentTick.EffectiveSimDt),
+                Self->CurrentTick.UseDeterministicDt
             );
         },
     });
@@ -245,37 +246,42 @@ bool Runtime::RegisterEngineSystems() {
         .Run = [this, IsWorldScene](world::SystemContext& Ctx) {
             if (IsGraphicsActive()) {
                 if (IsWorldScene()) {
-                    const bool SyncAssets = Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless);
-                    render::RenderScene Built = BuildWorldRenderScene(true, SyncAssets);
+                    const bool SyncAssets =
+                        Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
+                    render::RenderScene Built = BuildWorldRenderScene({
+                        .CommitMotionHistory = true,
+                        .AgeDebugPrimitives = true,
+                        .WaitForAssets = SyncAssets,
+                    });
                     Built.DeltaSeconds = static_cast<f32>(Ctx.DeltaSeconds);
-                    RendererLayer->SetRenderScene(std::move(Built));
+                    Self->RendererLayer->SetRenderScene(std::move(Built));
                 } else {
-                    RendererLayer->SyncDemoScene(Ctx.FrameIndex, Ctx.SimTick, Config.FixedTimestepSeconds);
+                    Self->RendererLayer->SyncDemoScene(Ctx.FrameIndex, Ctx.SimTick, Self->Config.FixedTimestepSeconds);
                 }
             } else if (IsWorldScene()) {
-                ActiveWorld.SyncTransforms();
-                ActiveWorld.GetDebugDraw().EndFrame();
+                Self->ActiveWorld.SyncTransforms();
+                Self->ActiveWorld.GetDebugDraw().EndFrame();
             }
         },
     });
 
     // Game systems receive the service view and the current tick as World resources (MakeGameSystemRun).
-    (void)ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
+    (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
     if (Module != nullptr) {
-        ActiveWorld.SetResource(MakeGameContext());
+        Self->ActiveWorld.SetResource(MakeGameContext());
     } else {
-        (void)ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
+        (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
     }
     if (AllAdded && Module != nullptr) {
         std::string ModuleError;
-        if (!Module->OnRegisterSystems(Systems, ModuleError)) {
+        if (!Module->OnRegisterSystems(Self->Systems, ModuleError)) {
             PLANA_LOG_ERROR("Runtime", "GameModule '{}' failed OnRegisterSystems: {}", Module->GetName(), ModuleError);
             AllAdded = false;
         }
     }
 
     std::string BuildError;
-    if (!AllAdded || !Systems.Build(BuildError)) {
+    if (!AllAdded || !Self->Systems.Build(BuildError)) {
         PLANA_LOG_ERROR("Runtime", "Engine system schedule is invalid: {}", BuildError);
         return false;
     }

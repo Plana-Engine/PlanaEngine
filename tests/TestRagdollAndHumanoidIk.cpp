@@ -15,12 +15,14 @@
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/physics/VehicleComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/samples/vehicle_sandbox/VehicleGameplayComponents.h"
 #include "plana/samples/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/world/Components.h"
+#include "plana/world/World.h"
 
 namespace {
 

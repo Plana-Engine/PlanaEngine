@@ -9,11 +9,19 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/anim/AnimationSystem.h"
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
+#include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/FileWatcher.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/rhi/Device.h"
+#include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
+#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningStore.h"
+#include "plana/world/World.h"
 
 namespace plana::agent {
 

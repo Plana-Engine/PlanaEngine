@@ -174,7 +174,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     CamTrans.SetLookAt(plana::core::WorldPos64{250000.0, 120.0, -180000.0});
     EngineRuntime.GetWorld().AddOrReplace<plana::world::CameraComponent>(CamEnt);
 
-    const plana::render::RenderScene Extracted = EngineRuntime.BuildWorldRenderScene(false);
+    const plana::render::RenderScene Extracted = EngineRuntime.BuildWorldRenderScene();
     REQUIRE(Extracted.Objects.size() == 2);
     const plana::core::Mat4 RelModel =
         Extracted.Objects[0].BuildCameraRelativeModelMatrix(Extracted.Camera.WorldOrigin);

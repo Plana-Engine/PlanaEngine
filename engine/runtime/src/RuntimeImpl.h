@@ -1,0 +1,116 @@
+#pragma once
+
+// Private state of plana::runtime::Runtime (PIMPL). Only the runtime's own sources include this.
+
+#include <array>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "plana/anim/AnimationSystem.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/core/JobSystem.h"
+#include "plana/core/Memory.h"
+#include "plana/core/Timer.h"
+#include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/platform/FileWatcher.h"
+#include "plana/platform/InputActionMap.h"
+#include "plana/platform/Platform.h"
+#include "plana/render/MotionHistory.h"
+#include "plana/render/Renderer.h"
+#include "plana/runtime/CameraRigSystem.h"
+#include "plana/runtime/RenderLookTuning.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/SystemScheduler.h"
+#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningStore.h"
+#include "plana/world/World.h"
+
+namespace plana::runtime {
+
+struct Runtime::Impl {
+    RuntimeConfig Config{};
+    bool SceneGameModuleMismatch = false;
+    RuntimeStats Stats{};
+    core::JobSystem Jobs;
+    platform::Platform PlatformLayer;
+    platform::VirtualFileSystem Vfs;
+    platform::FileWatcher Watcher;
+    asset::AssetManager Assets;
+    world::World ActiveWorld;
+    world::TuningStore Tuning;
+    world::TuningDomainRegistry TuningRegistry;
+    platform::InputActionMap InputActions;
+    physics::PhysicsWorld Physics;
+    anim::AnimationSystem Anim;
+    CameraRigSystem CameraRig;
+    world::SystemScheduler Systems;
+    // Per fixed tick inputs shared by the engine systems (filled in StepFrame before the stages run).
+    struct SimTickState {
+        platform::ResolvedInputActions Resolved{};
+        f64 EffectiveSimDt = 0.0;
+        f64 SimSpeed = 1.0;
+        bool UseDeterministicDt = false;
+    };
+    SimTickState CurrentTick{};
+    ToonLookStore ToonLook;
+    PostProcessLookStore PostProcessLook;
+    RenderLookLutCache LookLutCache;
+    std::string WatchedSceneLogicalPath;
+    std::string WatchedTuningLogicalPath;
+    std::string WatchedManifestLogicalPath;
+    std::string LastLoadedSceneText;
+
+    std::unique_ptr<render::Renderer> RendererLayer;
+    std::unique_ptr<core::LinearAllocator> FrameAllocator;
+    core::FixedTimestepStepper Stepper;
+    core::Timer WallTimer;
+    core::Timer FrameTimer;
+    core::Timer HotReloadPollTimer;
+    struct StageCallbackEntry {
+        u64 Id = 0;
+        StageCallback Callback;
+    };
+
+    struct BoundaryHookEntry {
+        u64 Id = 0;
+        FrameBoundaryHook Hook;
+    };
+
+    // Edge-triggered input (presses, releases, scroll, rig look) gathered over rendered frames until the next
+    // fixed tick consumes it, so an edge that lands on a frame without a tick is never lost (RuntimeInput.cpp).
+    struct InputLatch {
+        u64 PressedMask = 0;
+        u64 ReleasedMask = 0;
+        std::array<u64, platform::KeyBitWordCount> KeysPressedMask{};
+        std::array<u64, platform::KeyBitWordCount> KeysReleasedMask{};
+        f32 ScrollDelta = 0.0f;
+        core::Vec2 RigLookDelta{0.0f, 0.0f};
+
+        void Reset() noexcept;
+        // ORs this frame's edges in; LatchRigLook also accumulates the frame's look delta for the camera rig.
+        void Accumulate(const platform::InputFrame& Input, bool LatchRigLook) noexcept;
+        // Writes the latched edges into the first fixed tick's input, returns the rig look delta, and resets.
+        [[nodiscard]] core::Vec2 ConsumeInto(platform::InputFrame& TickInput) noexcept;
+    };
+
+    core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
+    InputLatch Latch;
+    bool RightMouseLooking = false;
+    bool FreeCameraEnabled = true;
+    bool SimulationInputSuppressed = false;
+    bool SimulationPaused = false;
+    bool InRenderSync = false;
+
+    // Previous presented frame's transforms / palettes / morph weights for TAA motion vectors.
+    render::MotionHistoryCache MotionHistory;
+    std::array<std::vector<StageCallbackEntry>, static_cast<usize>(FrameStage::Count)> StageCallbacks{};
+    std::vector<BoundaryHookEntry> BoundaryHooks;
+    u64 NextCallbackId = 1;
+    bool InBoundaryHook = false;
+    bool Initialized = false;
+};
+
+}  // namespace plana::runtime

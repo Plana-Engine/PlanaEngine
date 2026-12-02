@@ -14,10 +14,14 @@
 #include "TestTempPath.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
+#include "plana/core/Memory.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/World.h"
 
 TEST_CASE("Platform Headless synthetic InputFrame injection and button transitions", "[platform][input]") {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();

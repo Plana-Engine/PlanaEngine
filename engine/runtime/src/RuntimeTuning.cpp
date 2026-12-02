@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "HumanoidRuntimeBridge.h"
+#include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -19,7 +20,7 @@
 namespace plana::runtime {
 
 void Runtime::RegisterCoreTuningDomains() {
-    TuningRegistry.Clear();
+    Self->TuningRegistry.Clear();
 
     {
         world::TuningDomainEntry EngineEntry{};
@@ -28,78 +29,78 @@ void Runtime::RegisterCoreTuningDomains() {
         EngineEntry.ConfigPath = "config/engine_tuning.json";
         EngineEntry.DefaultExpanded = true;
         EngineEntry.InspectFn = [this]() {
-            return Tuning.Inspect();
+            return Self->Tuning.Inspect();
         };
         EngineEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
-            return Tuning.LoadFromJson(Root, OutErr);
+            return Self->Tuning.LoadFromJson(Root, OutErr);
         };
         EngineEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
-            return Tuning.PatchFromJson(Patch, OutErr);
+            return Self->Tuning.PatchFromJson(Patch, OutErr);
         };
         EngineEntry.LoadFromFileFn =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                return Tuning.LoadFromFile(VfsRef, Path, OutErr);
+                return Self->Tuning.LoadFromFile(VfsRef, Path, OutErr);
             };
         EngineEntry.SaveToFileFn =
             [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                return Tuning.SaveToFile(VfsRef, Path, OutErr);
+                return Self->Tuning.SaveToFile(VfsRef, Path, OutErr);
             };
         EngineEntry.GetRevisionFn = [this]() {
-            return Tuning.GetRevision();
+            return Self->Tuning.GetRevision();
         };
         EngineEntry.ProfileTypeDescriptor = &world::EngineTuningParams::DescribeType();
         EngineEntry.EditProfileFn = [this](std::string_view /*ProfileName*/, const std::function<bool(void*)>& EditCb) {
-            world::EngineTuningParams& Params = Tuning.GetEngineParamsMutable();
+            world::EngineTuningParams& Params = Self->Tuning.GetEngineParamsMutable();
             if (EditCb(&Params)) {
-                Tuning.BumpRevision();
+                Self->Tuning.BumpRevision();
                 return true;
             }
             return false;
         };
-        TuningRegistry.RegisterDomain(std::move(EngineEntry));
+        Self->TuningRegistry.RegisterDomain(std::move(EngineEntry));
     }
 
     world::RegisterProfiledTuningDomain<physics::VehicleTuningStore, physics::VehicleTuningParams>(
-        TuningRegistry,
+        Self->TuningRegistry,
         "vehicle",
         "Vehicle Physics Tuning",
         "config/vehicle_tuning.json",
-        Physics.GetVehicleTuning()
+        Self->Physics.GetVehicleTuning()
     );
     world::RegisterProfiledTuningDomain<physics::CharacterTuningStore, physics::CharacterTuningParams>(
-        TuningRegistry,
+        Self->TuningRegistry,
         "character",
         "Character Tuning",
         "config/character_tuning.json",
-        Physics.GetCharacterTuning()
+        Self->Physics.GetCharacterTuning()
     );
     world::RegisterProfiledTuningDomain<physics::RagdollTuningStore, physics::RagdollTuningParams>(
-        TuningRegistry,
+        Self->TuningRegistry,
         "ragdoll",
         "Ragdoll Tuning",
         "config/humanoid_ragdoll.ragdoll.json",
-        Physics.GetRagdollTuning()
+        Self->Physics.GetRagdollTuning()
     );
     world::RegisterProfiledTuningDomain<CameraTuningStore, CameraTuningParams>(
-        TuningRegistry,
+        Self->TuningRegistry,
         "camera",
         "Camera Rig Tuning",
         "config/camera_tuning.json",
-        CameraRig.GetTuning()
+        Self->CameraRig.GetTuning()
     );
     world::RegisterProfiledTuningDomain<ToonLookStore, ToonLookParams>(
-        TuningRegistry,
+        Self->TuningRegistry,
         "toon",
         "Character Toon Look Tuning",
         "config/character_toon.toon.json",
-        ToonLook
+        Self->ToonLook
     );
     world::RegisterProfiledTuningDomain<PostProcessLookStore, PostProcessLookParams>(
-        TuningRegistry,
+        Self->TuningRegistry,
         "postprocess",
         "Post-Process Look Tuning",
         "config/post_process.postprocess.json",
-        PostProcessLook
+        Self->PostProcessLook
     );
 
     {
@@ -108,30 +109,30 @@ void Runtime::RegisterCoreTuningDomains() {
         AnimGraphEntry.DisplayName = "AnimGraph Tuning";
         AnimGraphEntry.ConfigPath = "config/humanoid_locomotion.animgraph.json";
         AnimGraphEntry.InspectFn = [this]() {
-            return Anim.GetGraphStore().Inspect();
+            return Self->Anim.GetGraphStore().Inspect();
         };
         AnimGraphEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
-            if (!Anim.GetGraphStore().LoadFromJsonString(Root.dump())) {
+            if (!Self->Anim.GetGraphStore().LoadFromJsonString(Root.dump())) {
                 OutErr = "failed loading animgraph JSON";
                 return false;
             }
             return true;
         };
         AnimGraphEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
-            return Anim.GetGraphStore().PatchFromJson(Patch, OutErr);
+            return Self->Anim.GetGraphStore().PatchFromJson(Patch, OutErr);
         };
         AnimGraphEntry.LoadFromFileFn =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                if (!Anim.GetGraphStore().LoadFromFile(VfsRef, Path)) {
+                if (!Self->Anim.GetGraphStore().LoadFromFile(VfsRef, Path)) {
                     OutErr = "failed loading animgraph";
                     return false;
                 }
                 return true;
             };
         AnimGraphEntry.GetRevisionFn = [this]() {
-            return Anim.GetGraphStore().GetRevision();
+            return Self->Anim.GetGraphStore().GetRevision();
         };
-        TuningRegistry.RegisterDomain(std::move(AnimGraphEntry));
+        Self->TuningRegistry.RegisterDomain(std::move(AnimGraphEntry));
     }
 
     {
@@ -140,17 +141,17 @@ void Runtime::RegisterCoreTuningDomains() {
         SpringBoneEntry.DisplayName = "SpringBone Tuning";
         SpringBoneEntry.ConfigPath = "config/humanoid_springbone.springbone.json";
         SpringBoneEntry.InspectFn = [this]() {
-            return Anim.GetSpringBoneTuning().Inspect();
+            return Self->Anim.GetSpringBoneTuning().Inspect();
         };
         SpringBoneEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
-            return Anim.GetSpringBoneTuning().LoadFromJson(Root, OutErr);
+            return Self->Anim.GetSpringBoneTuning().LoadFromJson(Root, OutErr);
         };
         SpringBoneEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
-            return Anim.GetSpringBoneTuning().PatchFromJson(Patch, OutErr);
+            return Self->Anim.GetSpringBoneTuning().PatchFromJson(Patch, OutErr);
         };
         SpringBoneEntry.LoadFromFileFn =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                if (!Anim.GetSpringBoneTuning().LoadFromFile(VfsRef, Path)) {
+                if (!Self->Anim.GetSpringBoneTuning().LoadFromFile(VfsRef, Path)) {
                     OutErr = "failed loading springbone tuning";
                     return false;
                 }
@@ -158,16 +159,16 @@ void Runtime::RegisterCoreTuningDomains() {
             };
         SpringBoneEntry.SaveToFileFn =
             [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                if (!Anim.GetSpringBoneTuning().SaveToFile(VfsRef, Path)) {
+                if (!Self->Anim.GetSpringBoneTuning().SaveToFile(VfsRef, Path)) {
                     OutErr = "failed saving springbone tuning";
                     return false;
                 }
                 return true;
             };
         SpringBoneEntry.GetRevisionFn = [this]() {
-            return Anim.GetSpringBoneTuning().GetRevision();
+            return Self->Anim.GetSpringBoneTuning().GetRevision();
         };
-        TuningRegistry.RegisterDomain(std::move(SpringBoneEntry));
+        Self->TuningRegistry.RegisterDomain(std::move(SpringBoneEntry));
     }
 
     {
@@ -176,26 +177,26 @@ void Runtime::RegisterCoreTuningDomains() {
         SurfacesEntry.DisplayName = "Physics Surfaces";
         SurfacesEntry.ConfigPath = "config/physics_surfaces.json";
         SurfacesEntry.InspectFn = [this]() {
-            return Physics.GetSurfaces().Inspect();
+            return Self->Physics.GetSurfaces().Inspect();
         };
         SurfacesEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
-            return Physics.GetSurfaces().LoadFromJson(Root, OutErr);
+            return Self->Physics.GetSurfaces().LoadFromJson(Root, OutErr);
         };
         SurfacesEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
-            return Physics.GetSurfaces().PatchFromJson(Patch, OutErr);
+            return Self->Physics.GetSurfaces().PatchFromJson(Patch, OutErr);
         };
         SurfacesEntry.LoadFromFileFn =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                return Physics.GetSurfaces().LoadFromFile(VfsRef, Path, OutErr);
+                return Self->Physics.GetSurfaces().LoadFromFile(VfsRef, Path, OutErr);
             };
         SurfacesEntry.SaveToFileFn =
             [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                return Physics.GetSurfaces().SaveToFile(VfsRef, Path, OutErr);
+                return Self->Physics.GetSurfaces().SaveToFile(VfsRef, Path, OutErr);
             };
         SurfacesEntry.GetRevisionFn = [this]() {
-            return Physics.GetSurfaces().GetRevision();
+            return Self->Physics.GetSurfaces().GetRevision();
         };
-        TuningRegistry.RegisterDomain(std::move(SurfacesEntry));
+        Self->TuningRegistry.RegisterDomain(std::move(SurfacesEntry));
     }
 
     {
@@ -204,26 +205,26 @@ void Runtime::RegisterCoreTuningDomains() {
         InputEntry.DisplayName = "Input Bindings";
         InputEntry.ConfigPath = "config/input_bindings.json";
         InputEntry.InspectFn = [this]() {
-            return InputActions.Inspect();
+            return Self->InputActions.Inspect();
         };
         InputEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
-            return InputActions.LoadFromJson(Root, OutErr);
+            return Self->InputActions.LoadFromJson(Root, OutErr);
         };
         InputEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
-            return InputActions.PatchFromJson(Patch, OutErr);
+            return Self->InputActions.PatchFromJson(Patch, OutErr);
         };
         InputEntry.LoadFromFileFn =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                return InputActions.LoadFromFile(VfsRef, Path, OutErr);
+                return Self->InputActions.LoadFromFile(VfsRef, Path, OutErr);
             };
         InputEntry.SaveToFileFn =
             [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                return InputActions.SaveToFile(VfsRef, Path, OutErr);
+                return Self->InputActions.SaveToFile(VfsRef, Path, OutErr);
             };
         InputEntry.GetRevisionFn = [this]() {
-            return InputActions.GetRevision();
+            return Self->InputActions.GetRevision();
         };
-        TuningRegistry.RegisterDomain(std::move(InputEntry));
+        Self->TuningRegistry.RegisterDomain(std::move(InputEntry));
     }
 }
 

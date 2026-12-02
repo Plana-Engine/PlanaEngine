@@ -13,6 +13,8 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/TuningStore.h"
+#include "plana/world/World.h"
 
 namespace {
 
@@ -124,7 +126,7 @@ TEST_CASE(
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
-    const render::RenderScene ExtractedScene = Engine.BuildWorldRenderScene(false, true);
+    const render::RenderScene ExtractedScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     u32 ModularPartObjects = 0u;
     u32 FirstModularBoneOffset = 0xFFFFFFFFu;
     for (const render::RenderObject& Obj : ExtractedScene.Objects) {
@@ -143,7 +145,7 @@ TEST_CASE(
 
     // Incompatible cross-rig part mesh (VRoid part on MPFB2 skeleton) must be rejected cleanly!
     WorldRef.TryGet<anim::ModularCharacterComponent>(ModularEnt)->AccessoryMeshPath = "vroid_sample_a/mesh_0";
-    const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene(false, true);
+    const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     u32 CompatibleModularObjects = 0u;
     for (const render::RenderObject& Obj : MismatchScene.Objects) {
         if (Obj.EntityId == ModularEnt.Pack64() && Obj.HasSkinning) {

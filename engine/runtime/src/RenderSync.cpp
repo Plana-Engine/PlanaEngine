@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "HumanoidRuntimeBridge.h"
+#include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -74,16 +75,17 @@ render::AntiAliasingMode ToRenderAntiAliasing(world::TuningAntiAliasing Mode) no
 
 }  // namespace
 
-render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool WaitForAssets) {
+render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& Options) {
+    const bool WaitForAssets = Options.WaitForAssets;
     PLANA_PROFILE_SCOPE("Runtime::BuildWorldRenderScene");
-    ActiveWorld.SyncTransforms();
+    Self->ActiveWorld.SyncTransforms();
 
-    const world::EngineTuningParams& EngineParams = Tuning.GetEngineParams();
+    const world::EngineTuningParams& EngineParams = Self->Tuning.GetEngineParams();
 
     render::RenderScene Scene{};
-    Scene.FrameIndex = Stats.FramesExecuted;
-    Scene.SimTick = Stats.SimTicksExecuted;
-    Scene.DeltaSeconds = static_cast<f32>(Config.FixedTimestepSeconds);
+    Scene.FrameIndex = Self->Stats.FramesExecuted;
+    Scene.SimTick = Self->Stats.SimTicksExecuted;
+    Scene.DeltaSeconds = static_cast<f32>(Self->Config.FixedTimestepSeconds);
     Scene.UsePbrPipeline = EngineParams.EnablePbrPipeline;
     Scene.Environment.IblIntensity = EngineParams.AmbientIntensity;
     Scene.PostProcess.ToneMapper = ToRenderToneMapper(EngineParams.ToneMapper);
@@ -94,17 +96,17 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
     Scene.PostProcess.GpuCullingEnabled = EngineParams.GpuCullingEnabled;
     Scene.PostProcess.DebugViewMode = static_cast<u32>(EngineParams.RenderDebugView);
 
-    if (RendererLayer != nullptr && RendererLayer->GetViewportHeight() > 0) {
-        Scene.Camera.AspectRatio =
-            static_cast<f32>(RendererLayer->GetViewportWidth()) / static_cast<f32>(RendererLayer->GetViewportHeight());
-    } else if (PlatformLayer.GetWindowHeight() > 0) {
-        Scene.Camera.AspectRatio =
-            static_cast<f32>(PlatformLayer.GetWindowWidth()) / static_cast<f32>(PlatformLayer.GetWindowHeight());
+    if (Self->RendererLayer != nullptr && Self->RendererLayer->GetViewportHeight() > 0) {
+        Scene.Camera.AspectRatio = static_cast<f32>(Self->RendererLayer->GetViewportWidth()) /
+            static_cast<f32>(Self->RendererLayer->GetViewportHeight());
+    } else if (Self->PlatformLayer.GetWindowHeight() > 0) {
+        Scene.Camera.AspectRatio = static_cast<f32>(Self->PlatformLayer.GetWindowWidth()) /
+            static_cast<f32>(Self->PlatformLayer.GetWindowHeight());
     }
 
     bool FoundPrimaryCamera = false;
     bool FoundAnyCamera = false;
-    ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
+    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
         [&](world::EntityId /*Entity*/, const world::TransformComponent& Trans, const world::CameraComponent& Cam) {
             if (FoundPrimaryCamera) {
                 return;
@@ -139,21 +141,22 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
     );
 
     bool FoundSun = false;
-    ActiveWorld.EachDeterministic<world::DirectionalLightComponent>([&](world::EntityId /*Entity*/,
-                                                                        const world::DirectionalLightComponent& Light) {
-        if (!FoundSun && glm::dot(Light.SunDirection, Light.SunDirection) > 1e-8f) {
-            Scene.SunDirection = glm::normalize(Light.SunDirection);
-            Scene.Environment.SunColor = Light.Color;
-            Scene.Environment.SunIntensity = Light.Intensity;
-            FoundSun = true;
+    Self->ActiveWorld.EachDeterministic<world::DirectionalLightComponent>(
+        [&](world::EntityId /*Entity*/, const world::DirectionalLightComponent& Light) {
+            if (!FoundSun && glm::dot(Light.SunDirection, Light.SunDirection) > 1e-8f) {
+                Scene.SunDirection = glm::normalize(Light.SunDirection);
+                Scene.Environment.SunColor = Light.Color;
+                Scene.Environment.SunIntensity = Light.Intensity;
+                FoundSun = true;
+            }
         }
-    });
+    );
 
     bool FoundEnvironment = false;
     std::string ToonProfileName;
     std::string PostProcessProfileName;
-    ActiveWorld.EachDeterministic<world::EnvironmentComponent>([&](world::EntityId /*Entity*/,
-                                                                   const world::EnvironmentComponent& Env) {
+    Self->ActiveWorld.EachDeterministic<world::EnvironmentComponent>([&](world::EntityId /*Entity*/,
+                                                                         const world::EnvironmentComponent& Env) {
         if (!FoundEnvironment) {
             ToonProfileName = Env.ToonProfile;
             PostProcessProfileName = Env.PostProcessProfile;
@@ -172,30 +175,20 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
 
     // M6 look profiles: Toon character shading + cinematic post-processing ("toon" / "postprocess"
     // tuning domains, zero-restart Hot Reload).
-    const ToonLookParams& ToonParams = ToonLook.GetProfile(ToonProfileName);
-    Scene.Toon = ToonParams.ToRenderSettings(ToonLook.GetRevision());
-    const PostProcessLookParams& PostParams = PostProcessLook.GetProfile(PostProcessProfileName);
+    const ToonLookParams& ToonParams = Self->ToonLook.GetProfile(ToonProfileName);
+    Scene.Toon = ToonParams.ToRenderSettings(Self->ToonLook.GetRevision());
+    const PostProcessLookParams& PostParams = Self->PostProcessLook.GetProfile(PostProcessProfileName);
     PostParams.ApplyTo(Scene.PostProcess);
-    LookLutCache.Resolve(Vfs, PostParams, PostProcessLook.GetRevision(), Scene.PostProcess.ColorGrading);
+    Self->LookLutCache
+        .Resolve(Self->Vfs, PostParams, Self->PostProcessLook.GetRevision(), Scene.PostProcess.ColorGrading);
 
-    std::unordered_map<u64, CachedObjectTransform> NextObjectTransforms;
-    NextObjectTransforms.reserve(PrevObjectTransforms.size() + 16u);
+    render::MotionHistoryCache& Motion = Self->MotionHistory;
+    Motion.BeginExtraction();
     const auto PopulatePrevTransform = [&](render::RenderObject& Obj, u32 SubNodeIndex) {
-        const u64 Key = (Obj.EntityId * 1315423911ULL) ^ static_cast<u64>(SubNodeIndex + 1u);
-        if (const auto Found = PrevObjectTransforms.find(Key); Found != PrevObjectTransforms.end()) {
-            Obj.PrevWorldPosition = Found->second.Position;
-            Obj.PrevRotation = Found->second.Rotation;
-            Obj.PrevScale = Found->second.Scale;
-            Obj.HasPrevTransform = true;
-        }
-        NextObjectTransforms[Key] = CachedObjectTransform{
-            .Position = Obj.WorldPosition,
-            .Rotation = Obj.Rotation,
-            .Scale = Obj.Scale,
-        };
+        Motion.TrackObject(Obj, SubNodeIndex);
     };
 
-    ActiveWorld.EachDeterministic<world::TransformComponent, world::ProceduralMeshComponent>(
+    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::ProceduralMeshComponent>(
         [&](world::EntityId Entity,
             const world::TransformComponent& Trans,
             const world::ProceduralMeshComponent& Mesh) {
@@ -239,14 +232,14 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
         }
     );
 
-    ActiveWorld.EachDeterministic<world::TransformComponent, world::StaticMeshComponent>(
+    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::StaticMeshComponent>(
         [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::StaticMeshComponent& Mesh) {
             if (!Mesh.Visible || Mesh.MeshAssetPath.empty()) {
                 return;
             }
             Scene.UsePbrPipeline = true;
 
-            const asset::CookedModelEntry* Prefab = Assets.FindModelPrefab(Mesh.MeshAssetPath);
+            const asset::CookedModelEntry* Prefab = Self->Assets.FindModelPrefab(Mesh.MeshAssetPath);
             if (Prefab != nullptr && !Prefab->Nodes.empty()) {
                 u32 SubNodeIdx = 1u;
                 for (const asset::CookedModelNodeDesc& Node : Prefab->Nodes) {
@@ -302,8 +295,6 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
         u32 Count = 0;
     };
     std::unordered_map<u64, SharedBonePaletteSlice> SharedPalettesByOwner;
-    std::unordered_map<u64, std::vector<core::Mat4>> NextEntityBonePalettes;
-    std::unordered_map<u64, std::vector<anim::ActiveMorphWeightEntry>> NextEntityMorphWeights;
 
     const auto AcquireSharedPalette = [&](world::EntityId OwnerEnt) -> SharedBonePaletteSlice {
         const u64 OwnerKey = OwnerEnt.Pack64();
@@ -311,7 +302,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
             return Found->second;
         }
         SharedBonePaletteSlice Slice{};
-        const auto Palette = Anim.FindSkinningPalette(OwnerEnt);
+        const auto Palette = Self->Anim.FindSkinningPalette(OwnerEnt);
         if (!Palette.empty()) {
             Slice.HasPalette = true;
             Slice.Offset = static_cast<u32>(Scene.BoneMatrices.size());
@@ -319,22 +310,13 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
             Scene.BoneMatrices.insert(Scene.BoneMatrices.end(), Palette.begin(), Palette.end());
 
             Slice.PrevOffset = static_cast<u32>(Scene.PrevBoneMatrices.size());
-            const auto PrevIt = PrevEntityBonePalettes.find(OwnerKey);
-            if (PrevIt != PrevEntityBonePalettes.end() && PrevIt->second.size() == Palette.size()) {
-                Scene.PrevBoneMatrices
-                    .insert(Scene.PrevBoneMatrices.end(), PrevIt->second.begin(), PrevIt->second.end());
-            } else {
-                Scene.PrevBoneMatrices.insert(Scene.PrevBoneMatrices.end(), Palette.begin(), Palette.end());
-            }
-            if (AgeDebugPrimitives) {
-                NextEntityBonePalettes.emplace(OwnerKey, std::vector<core::Mat4>(Palette.begin(), Palette.end()));
-            }
+            Motion.TrackBonePalette(OwnerKey, Palette, Scene.PrevBoneMatrices);
         }
         SharedPalettesByOwner.emplace(OwnerKey, Slice);
         return Slice;
     };
 
-    ActiveWorld.EachDeterministic<world::TransformComponent, anim::SkeletalMeshComponent>(
+    Self->ActiveWorld.EachDeterministic<world::TransformComponent, anim::SkeletalMeshComponent>(
         [&](world::EntityId Entity,
             const world::TransformComponent& Trans,
             const anim::SkeletalMeshComponent& SkelMesh) {
@@ -342,7 +324,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
                 return;
             }
             PLANA_PROFILE_SCOPE("Runtime::BuildSkeletalRenderObjects");
-            const auto* Modular = ActiveWorld.TryGet<anim::ModularCharacterComponent>(Entity);
+            const auto* Modular = Self->ActiveWorld.TryGet<anim::ModularCharacterComponent>(Entity);
             const bool HasModularSlots =
                 (Modular != nullptr && Modular->Enabled &&
                  (!Modular->HeadMeshPath.empty() || !Modular->HairMeshPath.empty() || !Modular->TopMeshPath.empty() ||
@@ -357,28 +339,28 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
             const world::TransformComponent* EffectiveTrans = &Trans;
             std::string_view OwnerSkeletonPath = SkelMesh.SkeletonAssetPath;
             if (SkelMesh.MasterPoseEntityUuid.IsValid()) {
-                const world::EntityId MasterEnt = ActiveWorld.FindEntityByUuid(SkelMesh.MasterPoseEntityUuid);
-                if (ActiveWorld.IsAlive(MasterEnt) && MasterEnt != Entity) {
-                    const auto* MasterSkelMesh = ActiveWorld.TryGet<anim::SkeletalMeshComponent>(MasterEnt);
+                const world::EntityId MasterEnt = Self->ActiveWorld.FindEntityByUuid(SkelMesh.MasterPoseEntityUuid);
+                if (Self->ActiveWorld.IsAlive(MasterEnt) && MasterEnt != Entity) {
+                    const auto* MasterSkelMesh = Self->ActiveWorld.TryGet<anim::SkeletalMeshComponent>(MasterEnt);
                     const std::string_view MasterSkelPath = (MasterSkelMesh != nullptr)
                         ? std::string_view(MasterSkelMesh->SkeletonAssetPath)
                         : std::string_view{};
                     bool CompatibleMaster = true;
                     if (!SkelMesh.SkeletonAssetPath.empty() && !MasterSkelPath.empty()) {
-                        CompatibleMaster = Assets.ResolveCookedPath(SkelMesh.SkeletonAssetPath) ==
-                            Assets.ResolveCookedPath(MasterSkelPath);
+                        CompatibleMaster = Self->Assets.ResolveCookedPath(SkelMesh.SkeletonAssetPath) ==
+                            Self->Assets.ResolveCookedPath(MasterSkelPath);
                     } else if (!SkelMesh.MeshAssetPath.empty() && !MasterSkelPath.empty()) {
                         CompatibleMaster =
-                            IsPartMeshCompatibleWithSkeleton(Assets, SkelMesh.MeshAssetPath, MasterSkelPath);
+                            IsPartMeshCompatibleWithSkeleton(Self->Assets, SkelMesh.MeshAssetPath, MasterSkelPath);
                     }
                     if (CompatibleMaster) {
                         PoseOwner = MasterEnt;
                         OwnerSkeletonPath = MasterSkelPath;
-                        if (const auto* MasterTrans = ActiveWorld.TryGet<world::TransformComponent>(MasterEnt)) {
+                        if (const auto* MasterTrans = Self->ActiveWorld.TryGet<world::TransformComponent>(MasterEnt)) {
                             EffectiveTrans = MasterTrans;
                         }
                     } else {
-                        const auto* NameComp = ActiveWorld.TryGet<world::NameComponent>(Entity);
+                        const auto* NameComp = Self->ActiveWorld.TryGet<world::NameComponent>(Entity);
                         PLANA_LOG_WARN(
                             "Runtime",
                             "Rejected MasterPose palette sharing for entity '{}' due to incompatible skeleton",
@@ -392,22 +374,31 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
             }
 
             const SharedBonePaletteSlice SharedPalette = AcquireSharedPalette(PoseOwner);
-            const auto CurrMorphs = Anim.FindActiveMorphWeights(PoseOwner);
+            const auto CurrMorphs = Self->Anim.FindActiveMorphWeights(PoseOwner);
             const u64 PoseKey = PoseOwner.Pack64();
-            const auto PrevMorphIt = PrevEntityMorphWeights.find(PoseKey);
-            const bool HasPrevMorphHistory = (PrevMorphIt != PrevEntityMorphWeights.end());
-            const std::span<const anim::ActiveMorphWeightEntry> PrevMorphs = HasPrevMorphHistory
-                ? std::span<const anim::ActiveMorphWeightEntry>(PrevMorphIt->second)
-                : std::span<const anim::ActiveMorphWeightEntry>{};
-            if (!NextEntityMorphWeights.contains(PoseKey)) {
-                NextEntityMorphWeights.emplace(
-                    PoseKey,
-                    std::vector<anim::ActiveMorphWeightEntry>(CurrMorphs.begin(), CurrMorphs.end())
-                );
+            const std::vector<render::MotionMorphWeight>* PrevMorphHistory = Motion.FindPrevMorphWeights(PoseKey);
+            const bool HasPrevMorphHistory = (PrevMorphHistory != nullptr);
+            const std::span<const render::MotionMorphWeight> PrevMorphs = HasPrevMorphHistory
+                ? std::span<const render::MotionMorphWeight>(*PrevMorphHistory)
+                : std::span<const render::MotionMorphWeight>{};
+            if (!Motion.HasRecordedMorphWeights(PoseKey)) {
+                std::vector<render::MotionMorphWeight> Recorded;
+                Recorded.reserve(CurrMorphs.size());
+                for (const anim::ActiveMorphWeightEntry& Cm : CurrMorphs) {
+                    Recorded.push_back(
+                        render::MotionMorphWeight{
+                            .MeshLogicalPath = Cm.MeshLogicalPath,
+                            .MorphTargetName = Cm.MorphTargetName,
+                            .MorphTargetIndex = Cm.MorphTargetIndex,
+                            .Weight = Cm.Weight,
+                        }
+                    );
+                }
+                Motion.RecordMorphWeights(PoseKey, std::move(Recorded));
             }
 
             f32 RagdollBoundsOverride = 0.0f;
-            if (const auto* Rag = ActiveWorld.TryGet<physics::RagdollComponent>(PoseOwner);
+            if (const auto* Rag = Self->ActiveWorld.TryGet<physics::RagdollComponent>(PoseOwner);
                 Rag != nullptr && (Rag->IsPhysicsActive() || Rag->IsRecovering())) {
                 RagdollBoundsOverride =
                     Rag->IsPhysicsActive() ? Rag->CurrentBoundsRadiusM : std::max(1.85f, Rag->CurrentBoundsRadiusM);
@@ -420,8 +411,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
             core::Vec3 FaceForward{0.0f, 0.0f, 1.0f};
             core::Vec3 FaceRight{1.0f, 0.0f, 0.0f};
             f32 FaceRadius = ToonParams.FaceRadiusM;
-            if (const asset::HumanoidAvatarData* Avatar = Anim.FindEntityAvatar(PoseOwner); Avatar != nullptr) {
-                const auto ModelMats = Anim.FindModelSpaceMatrices(PoseOwner);
+            if (const asset::HumanoidAvatarData* Avatar = Self->Anim.FindEntityAvatar(PoseOwner); Avatar != nullptr) {
+                const auto ModelMats = Self->Anim.FindModelSpaceMatrices(PoseOwner);
                 const i32 HeadJoint = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].JointIndex;
                 if (HeadJoint >= 0 && std::cmp_less(HeadJoint, ModelMats.size())) {
                     const core::Mat4 EntityMat =
@@ -463,8 +454,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
                     return;
                 }
                 if (CheckModularCompat && !OwnerSkeletonPath.empty() &&
-                    !IsPartMeshCompatibleWithSkeleton(Assets, MeshPath, OwnerSkeletonPath)) {
-                    const auto* NameComp = ActiveWorld.TryGet<world::NameComponent>(Entity);
+                    !IsPartMeshCompatibleWithSkeleton(Self->Assets, MeshPath, OwnerSkeletonPath)) {
+                    const auto* NameComp = Self->ActiveWorld.TryGet<world::NameComponent>(Entity);
                     PLANA_LOG_WARN(
                         "Runtime",
                         "Rejected modular part mesh '{}' on entity '{}': skeleton incompatible with '{}'",
@@ -503,7 +494,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
 
                 if (!CurrMorphs.empty() || !PrevMorphs.empty()) {
                     const auto MorphEntriesMatch = [](const anim::ActiveMorphWeightEntry& Lhs,
-                                                      const anim::ActiveMorphWeightEntry& Rhs) {
+                                                      const render::MotionMorphWeight& Rhs) {
                         if (!Lhs.MorphTargetName.empty() || !Rhs.MorphTargetName.empty()) {
                             return Lhs.MorphTargetName == Rhs.MorphTargetName;
                         }
@@ -516,7 +507,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
                         }
                         f32 PrevVal = HasPrevMorphHistory ? 0.0f : Cm.Weight;
                         if (HasPrevMorphHistory) {
-                            for (const anim::ActiveMorphWeightEntry& Pm : PrevMorphs) {
+                            for (const render::MotionMorphWeight& Pm : PrevMorphs) {
                                 if ((Pm.MeshLogicalPath.empty() || Pm.MeshLogicalPath == MeshPath) &&
                                     MorphEntriesMatch(Cm, Pm)) {
                                     PrevVal = Pm.Weight;
@@ -534,7 +525,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
                         );
                     }
                     if (HasPrevMorphHistory) {
-                        for (const anim::ActiveMorphWeightEntry& Pm : PrevMorphs) {
+                        for (const render::MotionMorphWeight& Pm : PrevMorphs) {
                             if (std::abs(Pm.Weight) <= 1e-4f ||
                                 (!Pm.MeshLogicalPath.empty() && Pm.MeshLogicalPath != MeshPath)) {
                                 continue;
@@ -568,7 +559,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
             };
 
             if (!SkelMesh.MeshAssetPath.empty()) {
-                const asset::CookedModelEntry* Prefab = Assets.FindModelPrefab(SkelMesh.MeshAssetPath);
+                const asset::CookedModelEntry* Prefab = Self->Assets.FindModelPrefab(SkelMesh.MeshAssetPath);
                 if (Prefab != nullptr && !Prefab->Nodes.empty()) {
                     std::vector<std::string_view> EmittedPaths;
                     EmittedPaths.reserve(Prefab->Nodes.size());
@@ -599,10 +590,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
         }
     );
 
-    if (AgeDebugPrimitives) {
-        PrevObjectTransforms = std::move(NextObjectTransforms);
-        PrevEntityBonePalettes = std::move(NextEntityBonePalettes);
-        PrevEntityMorphWeights = std::move(NextEntityMorphWeights);
+    if (Options.CommitMotionHistory) {
+        Motion.Commit();
     }
 
     if (EngineParams.DrawPhysicsColliders || EngineParams.DrawPhysicsContacts || EngineParams.DrawPhysicsVelocities ||
@@ -612,11 +601,12 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
         PhysDbg.DrawContacts = EngineParams.DrawPhysicsContacts;
         PhysDbg.DrawVelocities = EngineParams.DrawPhysicsVelocities;
         PhysDbg.DrawConstraints = EngineParams.DrawPhysicsConstraints;
-        Physics.EmitDebugDraw(ActiveWorld, ActiveWorld.GetDebugDraw(), Scene.Camera.WorldOrigin, PhysDbg);
+        Self->Physics
+            .EmitDebugDraw(Self->ActiveWorld, Self->ActiveWorld.GetDebugDraw(), Scene.Camera.WorldOrigin, PhysDbg);
     }
 
     if (EngineParams.DrawHumanoidSkeleton) {
-        EmitHumanoidSkeletonDebugDraw(ActiveWorld, Anim, Assets);
+        EmitHumanoidSkeletonDebugDraw(Self->ActiveWorld, Self->Anim, Self->Assets);
     }
 
     if (EngineParams.DrawWorldOriginAxes && !Scene.Objects.empty()) {
@@ -634,7 +624,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
         }
     }
 
-    const auto RawDebugLines = ActiveWorld.GetDebugDraw().GetLines();
+    const auto RawDebugLines = Self->ActiveWorld.GetDebugDraw().GetLines();
     Scene.DebugLines.reserve(Scene.DebugLines.size() + RawDebugLines.size());
     for (const world::DebugLineCommand& Cmd : RawDebugLines) {
         Scene.DebugLines.push_back(
@@ -647,8 +637,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(bool AgeDebugPrimitives, bool
         );
     }
 
-    if (AgeDebugPrimitives) {
-        ActiveWorld.GetDebugDraw().EndFrame();
+    if (Options.AgeDebugPrimitives) {
+        Self->ActiveWorld.GetDebugDraw().EndFrame();
     }
     return Scene;
 }

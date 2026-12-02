@@ -8,29 +8,50 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
-#include "plana/anim/AnimationSystem.h"
-#include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
-#include "plana/core/Memory.h"
-#include "plana/core/Timer.h"
 #include "plana/core/Types.h"
 #include "plana/gameplay/GameModule.h"
-#include "plana/physics/PhysicsWorld.h"
-#include "plana/platform/FileSystem.h"
-#include "plana/platform/FileWatcher.h"
-#include "plana/platform/InputActionMap.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
-#include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/RenderLookTuning.h"
-#include "plana/world/SceneSerializer.h"
 #include "plana/world/SystemScheduler.h"
-#include "plana/world/TuningDomainRegistry.h"
-#include "plana/world/TuningStore.h"
-#include "plana/world/World.h"
+
+namespace plana::core {
+class JobSystem;
+class LinearAllocator;
+}  // namespace plana::core
+
+namespace plana::platform {
+class VirtualFileSystem;
+class FileWatcher;
+class InputActionMap;
+}  // namespace plana::platform
+
+namespace plana::asset {
+class AssetManager;
+}  // namespace plana::asset
+
+namespace plana::world {
+class World;
+class TuningStore;
+class TuningDomainRegistry;
+struct SceneFieldEdit;
+struct TransformComponent;
+struct CameraComponent;
+}  // namespace plana::world
+
+namespace plana::physics {
+class PhysicsWorld;
+}  // namespace plana::physics
+
+namespace plana::anim {
+class AnimationSystem;
+}  // namespace plana::anim
+
+namespace plana::runtime {
+class CameraRigSystem;
+}  // namespace plana::runtime
 
 namespace plana::runtime {
 
@@ -102,6 +123,17 @@ struct RuntimeConfig {
     gameplay::IGameModule* GameModule = nullptr;
 };
 
+// What a render scene extraction may change besides building the snapshot. Only the presented frame
+// (the RenderSync system) commits motion history and ages debug primitives; captures and tools leave both.
+struct RenderExtractOptions {
+    // Make this extraction the previous frame for the next one's TAA motion vectors.
+    bool CommitMotionHistory = false;
+    // Count down timed debug draw primitives (DebugDrawBuffer::EndFrame).
+    bool AgeDebugPrimitives = false;
+    // Block until pending asset loads used by the scene finish.
+    bool WaitForAssets = false;
+};
+
 struct StageTimingStats {
     f64 LastMs = 0.0;
     f64 TotalMs = 0.0;
@@ -139,9 +171,7 @@ public:
     bool Initialize(const RuntimeConfig& InConfig);
     void Shutdown();
 
-    [[nodiscard]] bool IsInitialized() const noexcept {
-        return Initialized;
-    }
+    [[nodiscard]] bool IsInitialized() const noexcept;
     [[nodiscard]] bool IsGraphicsActive() const noexcept;
 
     u64 RegisterStageCallback(FrameStage Stage, StageCallback Callback);
@@ -150,30 +180,16 @@ public:
     void UnregisterFrameBoundaryHook(u64 HookId);
 
     void SetSceneMode(render::DemoSceneKind Kind) noexcept;
-    [[nodiscard]] render::DemoSceneKind GetSceneMode() const noexcept {
-        return Config.DemoScene;
-    }
+    [[nodiscard]] render::DemoSceneKind GetSceneMode() const noexcept;
 
-    void SetFreeCameraEnabled(bool Enabled) noexcept {
-        FreeCameraEnabled = Enabled;
-    }
-    [[nodiscard]] bool IsFreeCameraEnabled() const noexcept {
-        return FreeCameraEnabled;
-    }
+    void SetFreeCameraEnabled(bool Enabled) noexcept;
+    [[nodiscard]] bool IsFreeCameraEnabled() const noexcept;
 
-    void SetSimulationInputSuppressed(bool Suppressed) noexcept {
-        SimulationInputSuppressed = Suppressed;
-    }
-    [[nodiscard]] bool IsSimulationInputSuppressed() const noexcept {
-        return SimulationInputSuppressed;
-    }
+    void SetSimulationInputSuppressed(bool Suppressed) noexcept;
+    [[nodiscard]] bool IsSimulationInputSuppressed() const noexcept;
 
-    void SetSimulationPaused(bool Paused) noexcept {
-        SimulationPaused = Paused;
-    }
-    [[nodiscard]] bool IsSimulationPaused() const noexcept {
-        return SimulationPaused;
-    }
+    void SetSimulationPaused(bool Paused) noexcept;
+    [[nodiscard]] bool IsSimulationPaused() const noexcept;
 
     // Declarative .scene.json and Tuning management (auto-registers files for Hot Reload).
     bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
@@ -185,9 +201,7 @@ public:
         std::string& OutError
     );
     // Scene file the active world was last loaded from (empty after ClearWorldScene).
-    [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept {
-        return WatchedSceneLogicalPath;
-    }
+    [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
     bool LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
@@ -195,7 +209,7 @@ public:
     u32 PollHotReload();
 
     // Extracts an immutable RenderScene snapshot from ActiveWorld (WorldPos64 -> Camera-Relative).
-    [[nodiscard]] render::RenderScene BuildWorldRenderScene(bool AgeDebugPrimitives, bool WaitForAssets = false);
+    [[nodiscard]] render::RenderScene BuildWorldRenderScene(const RenderExtractOptions& Options = {});
 
     // Synchronizes ActiveWorld to Renderer and captures an RGBA8 offscreen image on demand.
     [[nodiscard]] bool RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets = true);
@@ -209,136 +223,62 @@ public:
     // Runs until quit is requested or `Config.MaxFrames` is reached.
     RuntimeStats Run();
 
-    [[nodiscard]] core::JobSystem& GetJobSystem() noexcept {
-        return Jobs;
-    }
-    [[nodiscard]] const core::JobSystem& GetJobSystem() const noexcept {
-        return Jobs;
-    }
+    [[nodiscard]] core::JobSystem& GetJobSystem() noexcept;
+    [[nodiscard]] const core::JobSystem& GetJobSystem() const noexcept;
 
-    [[nodiscard]] platform::Platform& GetPlatform() noexcept {
-        return PlatformLayer;
-    }
-    [[nodiscard]] const platform::Platform& GetPlatform() const noexcept {
-        return PlatformLayer;
-    }
+    [[nodiscard]] platform::Platform& GetPlatform() noexcept;
+    [[nodiscard]] const platform::Platform& GetPlatform() const noexcept;
 
-    [[nodiscard]] platform::VirtualFileSystem& GetVfs() noexcept {
-        return Vfs;
-    }
-    [[nodiscard]] const platform::VirtualFileSystem& GetVfs() const noexcept {
-        return Vfs;
-    }
+    [[nodiscard]] platform::VirtualFileSystem& GetVfs() noexcept;
+    [[nodiscard]] const platform::VirtualFileSystem& GetVfs() const noexcept;
 
-    [[nodiscard]] platform::FileWatcher& GetFileWatcher() noexcept {
-        return Watcher;
-    }
-    [[nodiscard]] const platform::FileWatcher& GetFileWatcher() const noexcept {
-        return Watcher;
-    }
+    [[nodiscard]] platform::FileWatcher& GetFileWatcher() noexcept;
+    [[nodiscard]] const platform::FileWatcher& GetFileWatcher() const noexcept;
 
-    [[nodiscard]] asset::AssetManager& GetAssetManager() noexcept {
-        return Assets;
-    }
-    [[nodiscard]] const asset::AssetManager& GetAssetManager() const noexcept {
-        return Assets;
-    }
+    [[nodiscard]] asset::AssetManager& GetAssetManager() noexcept;
+    [[nodiscard]] const asset::AssetManager& GetAssetManager() const noexcept;
 
-    [[nodiscard]] world::World& GetWorld() noexcept {
-        return ActiveWorld;
-    }
-    [[nodiscard]] const world::World& GetWorld() const noexcept {
-        return ActiveWorld;
-    }
+    [[nodiscard]] world::World& GetWorld() noexcept;
+    [[nodiscard]] const world::World& GetWorld() const noexcept;
 
-    [[nodiscard]] world::TuningStore& GetTuning() noexcept {
-        return Tuning;
-    }
-    [[nodiscard]] const world::TuningStore& GetTuning() const noexcept {
-        return Tuning;
-    }
+    [[nodiscard]] world::TuningStore& GetTuning() noexcept;
+    [[nodiscard]] const world::TuningStore& GetTuning() const noexcept;
 
-    [[nodiscard]] world::TuningDomainRegistry& GetTuningRegistry() noexcept {
-        return TuningRegistry;
-    }
-    [[nodiscard]] const world::TuningDomainRegistry& GetTuningRegistry() const noexcept {
-        return TuningRegistry;
-    }
+    [[nodiscard]] world::TuningDomainRegistry& GetTuningRegistry() noexcept;
+    [[nodiscard]] const world::TuningDomainRegistry& GetTuningRegistry() const noexcept;
 
-    [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept {
-        return Config.GameModule;
-    }
+    [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept;
     // True when the loaded scene declares a `required_game_module` that differs from the attached
     // IGameModule (e.g. a vehicle sandbox scene opened in the engine-only `plana` runner): the scene
     // renders and simulates, but its game-rule interactions (vehicle enter/exit, ...) are inert.
-    [[nodiscard]] bool IsSceneGameModuleMismatched() const noexcept {
-        return SceneGameModuleMismatch;
-    }
+    [[nodiscard]] bool IsSceneGameModuleMismatched() const noexcept;
 
-    [[nodiscard]] platform::InputActionMap& GetInputActions() noexcept {
-        return InputActions;
-    }
-    [[nodiscard]] const platform::InputActionMap& GetInputActions() const noexcept {
-        return InputActions;
-    }
+    [[nodiscard]] platform::InputActionMap& GetInputActions() noexcept;
+    [[nodiscard]] const platform::InputActionMap& GetInputActions() const noexcept;
 
-    [[nodiscard]] physics::PhysicsWorld& GetPhysics() noexcept {
-        return Physics;
-    }
-    [[nodiscard]] const physics::PhysicsWorld& GetPhysics() const noexcept {
-        return Physics;
-    }
+    [[nodiscard]] physics::PhysicsWorld& GetPhysics() noexcept;
+    [[nodiscard]] const physics::PhysicsWorld& GetPhysics() const noexcept;
 
-    [[nodiscard]] anim::AnimationSystem& GetAnimation() noexcept {
-        return Anim;
-    }
-    [[nodiscard]] const anim::AnimationSystem& GetAnimation() const noexcept {
-        return Anim;
-    }
+    [[nodiscard]] anim::AnimationSystem& GetAnimation() noexcept;
+    [[nodiscard]] const anim::AnimationSystem& GetAnimation() const noexcept;
 
     // Engine (and game module) systems run per stage; Inspect() reports order and per-system timings.
-    [[nodiscard]] world::SystemScheduler& GetSystems() noexcept {
-        return Systems;
-    }
-    [[nodiscard]] const world::SystemScheduler& GetSystems() const noexcept {
-        return Systems;
-    }
+    [[nodiscard]] world::SystemScheduler& GetSystems() noexcept;
+    [[nodiscard]] const world::SystemScheduler& GetSystems() const noexcept;
 
-    [[nodiscard]] CameraRigSystem& GetCameraRig() noexcept {
-        return CameraRig;
-    }
-    [[nodiscard]] ToonLookStore& GetToonLook() noexcept {
-        return ToonLook;
-    }
-    [[nodiscard]] const ToonLookStore& GetToonLook() const noexcept {
-        return ToonLook;
-    }
-    [[nodiscard]] PostProcessLookStore& GetPostProcessLook() noexcept {
-        return PostProcessLook;
-    }
-    [[nodiscard]] const PostProcessLookStore& GetPostProcessLook() const noexcept {
-        return PostProcessLook;
-    }
-    [[nodiscard]] const CameraRigSystem& GetCameraRig() const noexcept {
-        return CameraRig;
-    }
+    [[nodiscard]] CameraRigSystem& GetCameraRig() noexcept;
+    [[nodiscard]] ToonLookStore& GetToonLook() noexcept;
+    [[nodiscard]] const ToonLookStore& GetToonLook() const noexcept;
+    [[nodiscard]] PostProcessLookStore& GetPostProcessLook() noexcept;
+    [[nodiscard]] const PostProcessLookStore& GetPostProcessLook() const noexcept;
+    [[nodiscard]] const CameraRigSystem& GetCameraRig() const noexcept;
 
-    [[nodiscard]] render::Renderer* GetRenderer() noexcept {
-        return RendererLayer.get();
-    }
-    [[nodiscard]] const render::Renderer* GetRenderer() const noexcept {
-        return RendererLayer.get();
-    }
+    [[nodiscard]] render::Renderer* GetRenderer() noexcept;
+    [[nodiscard]] const render::Renderer* GetRenderer() const noexcept;
 
-    [[nodiscard]] core::LinearAllocator& GetFrameAllocator() noexcept {
-        return *FrameAllocator;
-    }
-    [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept {
-        return Config;
-    }
-    [[nodiscard]] const RuntimeStats& GetStats() const noexcept {
-        return Stats;
-    }
+    [[nodiscard]] core::LinearAllocator& GetFrameAllocator() noexcept;
+    [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept;
+    [[nodiscard]] const RuntimeStats& GetStats() const noexcept;
 
     [[nodiscard]] nlohmann::json CapturePerfSnapshot(bool ResetPeaks = false);
     [[nodiscard]] nlohmann::json Inspect() const;
@@ -373,93 +313,9 @@ private:
     // Advances every camera's smoothed CurrentFocusDistanceM once per frame before RenderSync.
     void UpdateCameraFocus(f32 DeltaSeconds);
 
-    RuntimeConfig Config{};
-    bool SceneGameModuleMismatch = false;
-    RuntimeStats Stats{};
-    core::JobSystem Jobs;
-    platform::Platform PlatformLayer;
-    platform::VirtualFileSystem Vfs;
-    platform::FileWatcher Watcher;
-    asset::AssetManager Assets;
-    world::World ActiveWorld;
-    world::TuningStore Tuning;
-    world::TuningDomainRegistry TuningRegistry;
-    platform::InputActionMap InputActions;
-    physics::PhysicsWorld Physics;
-    anim::AnimationSystem Anim;
-    CameraRigSystem CameraRig;
-    world::SystemScheduler Systems;
-    // Per fixed tick inputs shared by the engine systems (filled in StepFrame before the stages run).
-    struct SimTickState {
-        platform::ResolvedInputActions Resolved{};
-        f64 EffectiveSimDt = 0.0;
-        f64 SimSpeed = 1.0;
-        bool UseDeterministicDt = false;
-    };
-    SimTickState CurrentTick{};
-    ToonLookStore ToonLook;
-    PostProcessLookStore PostProcessLook;
-    RenderLookLutCache LookLutCache;
-    std::string WatchedSceneLogicalPath;
-    std::string WatchedTuningLogicalPath;
-    std::string WatchedManifestLogicalPath;
-    std::string LastLoadedSceneText;
-
-    std::unique_ptr<render::Renderer> RendererLayer;
-    std::unique_ptr<core::LinearAllocator> FrameAllocator;
-    core::FixedTimestepStepper Stepper;
-    core::Timer WallTimer;
-    core::Timer FrameTimer;
-    core::Timer HotReloadPollTimer;
-    struct StageCallbackEntry {
-        u64 Id = 0;
-        StageCallback Callback;
-    };
-
-    struct BoundaryHookEntry {
-        u64 Id = 0;
-        FrameBoundaryHook Hook;
-    };
-
-    struct CachedObjectTransform {
-        core::WorldPos64 Position{0.0, 0.0, 0.0};
-        core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-        core::Vec3 Scale{1.0f, 1.0f, 1.0f};
-    };
-
-    // Edge-triggered input (presses, releases, scroll, rig look) gathered over rendered frames until the next
-    // fixed tick consumes it, so an edge that lands on a frame without a tick is never lost (RuntimeInput.cpp).
-    struct InputLatch {
-        u64 PressedMask = 0;
-        u64 ReleasedMask = 0;
-        std::array<u64, platform::KeyBitWordCount> KeysPressedMask{};
-        std::array<u64, platform::KeyBitWordCount> KeysReleasedMask{};
-        f32 ScrollDelta = 0.0f;
-        core::Vec2 RigLookDelta{0.0f, 0.0f};
-
-        void Reset() noexcept;
-        // ORs this frame's edges in; LatchRigLook also accumulates the frame's look delta for the camera rig.
-        void Accumulate(const platform::InputFrame& Input, bool LatchRigLook) noexcept;
-        // Writes the latched edges into the first fixed tick's input, returns the rig look delta, and resets.
-        [[nodiscard]] core::Vec2 ConsumeInto(platform::InputFrame& TickInput) noexcept;
-    };
-
-    core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
-    InputLatch Latch;
-    bool RightMouseLooking = false;
-    bool FreeCameraEnabled = true;
-    bool SimulationInputSuppressed = false;
-    bool SimulationPaused = false;
-    bool InRenderSync = false;
-
-    std::unordered_map<u64, CachedObjectTransform> PrevObjectTransforms;
-    std::unordered_map<u64, std::vector<core::Mat4>> PrevEntityBonePalettes;
-    std::unordered_map<u64, std::vector<anim::ActiveMorphWeightEntry>> PrevEntityMorphWeights;
-    std::array<std::vector<StageCallbackEntry>, static_cast<usize>(FrameStage::Count)> StageCallbacks{};
-    std::vector<BoundaryHookEntry> BoundaryHooks;
-    u64 NextCallbackId = 1;
-    bool InBoundaryHook = false;
-    bool Initialized = false;
+    // All runtime state lives in Impl (RuntimeImpl.h) so this header does not pull in every subsystem.
+    struct Impl;
+    std::unique_ptr<Impl> Self;
 };
 
 }  // namespace plana::runtime
