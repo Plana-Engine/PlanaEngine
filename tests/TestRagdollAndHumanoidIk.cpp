@@ -98,22 +98,24 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     REQUIRE(Coupe.IsValid());
 
     // 1. Asymmetric stair step Foot Placement IK + Pelvis height drop on Mpfb2Human!
-    const auto* BravoAnim = WorldRef.TryGet<anim::AnimatorComponent>(Bravo);
-    REQUIRE(BravoAnim != nullptr);
-    CHECK(BravoAnim->EnableFootIk);
-    CHECK(BravoAnim->FootIkWeight > 0.70f);
-    CHECK(BravoAnim->PelvisHeightOffsetM < -0.10f);
-    CHECK(BravoAnim->LeftFootTargetModel.y > BravoAnim->RightFootTargetModel.y + 0.12f);
+    const auto* BravoFoot = WorldRef.TryGet<anim::FootPlacementComponent>(Bravo);
+    REQUIRE(BravoFoot != nullptr);
+    CHECK(BravoFoot->Active);
+    CHECK(BravoFoot->Weight > 0.70f);
+    CHECK(BravoFoot->PelvisHeightOffsetM < -0.10f);
+    CHECK(BravoFoot->LeftFootTargetModel.y > BravoFoot->RightFootTargetModel.y + 0.12f);
 
     // 2. Move Mpfb2Human onto the 14-degree IkSlopeRamp -> verify slope normal alignment!
     WorldRef.TryGet<world::TransformComponent>(Bravo)->Position = core::WorldPos64{-3.2, 0.38, -1.0};
     REQUIRE(Engine.StepFrames(12) == 12ULL);
-    CHECK(std::abs(BravoAnim->LeftFootNormalModel.z) > 0.12f);
-    CHECK(BravoAnim->LeftFootNormalModel.y < 0.99f);
+    CHECK(std::abs(BravoFoot->LeftFootNormalModel.z) > 0.12f);
+    CHECK(BravoFoot->LeftFootNormalModel.y < 0.99f);
 
     // 3. Look-At IK: left vs right target yaw & behind-head cone clamp!
-    auto* HeroIk = WorldRef.TryGet<anim::HumanoidIkComponent>(Hero);
-    REQUIRE(HeroIk != nullptr);
+    auto* HeroLookAt = WorldRef.TryGet<anim::LookAtIkComponent>(Hero);
+    auto* HeroHand = WorldRef.TryGet<anim::HandIkComponent>(Hero);
+    REQUIRE(HeroLookAt != nullptr);
+    REQUIRE(HeroHand != nullptr);
     WorldRef.TryGet<anim::AnimatorComponent>(Hero)->UpperBodyWeight = 0.0f;
 
     const asset::HumanoidAvatarData* HeroAvatar = Engine.GetAnimation().FindEntityAvatar(Hero);
@@ -128,20 +130,20 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
         return glm::normalize((HeadRot * InvHeadTPose) * core::Vec3{0.0f, 0.0f, 1.0f});
     };
 
-    HeroIk->EnableLookAt = true;
-    HeroIk->LookAtWeight = 1.0f;
-    HeroIk->LookAtTargetWorld = core::WorldPos64{2.5, 1.50, 2.0};
+    HeroLookAt->Enabled = true;
+    HeroLookAt->Weight = 1.0f;
+    HeroLookAt->TargetWorld = core::WorldPos64{2.5, 1.50, 2.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadFwdLeft = EvalHeadGazeDir();
 
-    HeroIk->LookAtTargetWorld = core::WorldPos64{-3.5, 1.50, 2.0};
+    HeroLookAt->TargetWorld = core::WorldPos64{-3.5, 1.50, 2.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadFwdRight = EvalHeadGazeDir();
     CHECK(HeadFwdLeft.x > 0.15f);
     CHECK(HeadFwdRight.x < -0.15f);
 
     // Target directly behind character (-Z) must clamp cleanly without twisting head 180 degrees!
-    HeroIk->LookAtTargetWorld = core::WorldPos64{-0.4, 1.50, -5.0};
+    HeroLookAt->TargetWorld = core::WorldPos64{-0.4, 1.50, -5.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadFwdClamped = EvalHeadGazeDir();
     CHECK(HeadFwdClamped.z > -0.35f);
@@ -221,8 +223,8 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
         WorldRef.TryGet<games::vehicle_sandbox::VehicleOccupantComponent>(Hero)->State ==
         games::vehicle_sandbox::VehicleOccupantState::Driving
     );
-    CHECK(HeroIk->HandIkWeight > 0.85f);
-    CHECK(WorldRef.TryGet<anim::AnimatorComponent>(Hero)->FootIkWeight < 0.15f);
+    CHECK(HeroHand->Weight > 0.85f);
+    CHECK(WorldRef.TryGet<anim::FootPlacementComponent>(Hero)->Weight < 0.15f);
 
     for (int Tick = 0; Tick < 12; ++Tick) {
         platform::InputFrame SteerLeft{};
@@ -230,8 +232,8 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
         Engine.GetPlatform().InjectInput(SteerLeft);
         REQUIRE(Engine.StepFrame());
     }
-    const f32 LeftHandYSteerNeg = HeroIk->LeftHandTargetModel.y;
-    const f32 RightHandYSteerNeg = HeroIk->RightHandTargetModel.y;
+    const f32 LeftHandYSteerNeg = HeroHand->LeftTargetModel.y;
+    const f32 RightHandYSteerNeg = HeroHand->RightTargetModel.y;
 
     for (int Tick = 0; Tick < 20; ++Tick) {
         platform::InputFrame SteerRight{};
@@ -239,8 +241,8 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
         Engine.GetPlatform().InjectInput(SteerRight);
         REQUIRE(Engine.StepFrame());
     }
-    const f32 LeftHandYSteerPos = HeroIk->LeftHandTargetModel.y;
-    const f32 RightHandYSteerPos = HeroIk->RightHandTargetModel.y;
+    const f32 LeftHandYSteerPos = HeroHand->LeftTargetModel.y;
+    const f32 RightHandYSteerPos = HeroHand->RightTargetModel.y;
 
     CHECK(std::abs(LeftHandYSteerPos - LeftHandYSteerNeg) > 0.05f);
     CHECK((LeftHandYSteerPos - LeftHandYSteerNeg) * (RightHandYSteerPos - RightHandYSteerNeg) < 0.0f);
@@ -726,7 +728,12 @@ TEST_CASE(
         if (AnimA != nullptr && AnimB != nullptr) {
             CHECK(AnimA->LocomotionState == AnimB->LocomotionState);
             CHECK(AnimA->NormalizedPhase == AnimB->NormalizedPhase);
-            CHECK(AnimA->PelvisHeightOffsetM == AnimB->PelvisHeightOffsetM);
+        }
+
+        const auto* FootA = WorldA.TryGet<anim::FootPlacementComponent>(EntA);
+        const auto* FootB = WorldB.TryGet<anim::FootPlacementComponent>(EntB);
+        if (FootA != nullptr && FootB != nullptr) {
+            CHECK(FootA->PelvisHeightOffsetM == FootB->PelvisHeightOffsetM);
         }
 
         const auto SkinA = EngineA.GetAnimation().FindSkinningPalette(EntA);

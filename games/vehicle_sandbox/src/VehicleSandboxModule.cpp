@@ -322,7 +322,7 @@ bool VehicleSandboxModule::OnRegisterSystems(world::SystemScheduler& Systems, st
             {"runtime.humanoid_post_physics"},
             {"runtime.camera_rig"},
             {"Vehicle", "VehicleOccupant"},
-            {"Animator", "HumanoidIk"},
+            {"Animator", "HandIk"},
             &VehicleSandboxModule::HandlePreAnimStage);
 }
 
@@ -972,14 +972,14 @@ void VehicleSandboxModule::HandlePreAnimStage(
             return;
         }
         auto* Animator = WorldRef.TryGet<anim::AnimatorComponent>(Ent);
-        auto* Ik = WorldRef.TryGet<anim::HumanoidIkComponent>(Ent);
+        auto* Hand = WorldRef.TryGet<anim::HandIkComponent>(Ent);
 
         if (Occ.IsInVehicle()) {
             if (Animator != nullptr) {
                 Animator->LocomotionState = anim::LocomotionAnimState::CustomState;
                 Animator->CustomStateName = "SitDriving";
             }
-            if (Ik != nullptr && Ik->EnableHandIk) {
+            if (Hand != nullptr && Hand->Enabled) {
                 const world::EntityId VehEnt = (Occ.State == VehicleOccupantState::Driving)
                     ? WorldRef.Resolve(Occ.OccupiedVehicle)
                     : world::EntityId{};
@@ -995,15 +995,15 @@ void VehicleSandboxModule::HandlePreAnimStage(
                         glm::angleAxis(glm::radians(VehGameTuning.SteeringWheelTiltDeg), core::Vec3{1.0f, 0.0f, 0.0f});
                     const core::Quat WheelSpin = glm::angleAxis(WheelAngle, core::Vec3{0.0f, 0.0f, 1.0f});
                     const core::Quat WheelFrame = WheelTilt * WheelSpin;
-                    Ik->LeftHandTargetModel = WheelCenterModel + (WheelFrame * core::Vec3{WheelRadius, 0.03f, 0.0f});
-                    Ik->RightHandTargetModel = WheelCenterModel + (WheelFrame * core::Vec3{-WheelRadius, 0.03f, 0.0f});
-                    Ik->HandIkWeight = 1.0f;
+                    Hand->LeftTargetModel = WheelCenterModel + (WheelFrame * core::Vec3{WheelRadius, 0.03f, 0.0f});
+                    Hand->RightTargetModel = WheelCenterModel + (WheelFrame * core::Vec3{-WheelRadius, 0.03f, 0.0f});
+                    Hand->Weight = 1.0f;
                 } else {
-                    Ik->HandIkWeight = 0.0f;
+                    Hand->Weight = 0.0f;
                 }
             }
-        } else if (Ik != nullptr && Ik->EnableHandIk && Ik->HandIkWeight > 0.0f) {
-            Ik->HandIkWeight = 0.0f;
+        } else if (Hand != nullptr && Hand->Enabled && Hand->Weight > 0.0f) {
+            Hand->Weight = 0.0f;
         }
     });
 }

@@ -156,7 +156,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.humanoid_post_physics",
         .Stage = world::SystemStage::PostPhysics,
         .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh"},
-        .Writes = {"Transform", "Animator", "AnimRuntime", "HumanoidIk"},
+        .Writes = {"Transform", "Animator", "AnimRuntime", "FootPlacement"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (!IsWorldScene()) {
                 return;
@@ -197,7 +197,14 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "anim.step",
         .Stage = world::SystemStage::Anim,
         .Reads =
-            {"Transform", "Camera", "SkeletalMesh", "ModularCharacter", "SocketAttachment", "HumanoidIk", "Expression"},
+            {"Transform",
+             "Camera",
+             "SkeletalMesh",
+             "SocketAttachment",
+             "FootPlacement",
+             "LookAtIk",
+             "HandIk",
+             "Expression"},
         .Writes = {"Animator", "AnimRuntime", "SpringBone"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (!IsWorldScene()) {
@@ -262,11 +269,11 @@ bool Runtime::RegisterEngineSystems() {
              "SkeletalMesh",
              "DirectionalLight",
              "Environment",
-             "ModularCharacter",
              "PointLight",
              "SpotLight",
              "Ragdoll",
-             "AnimRuntime"},
+             "AnimRuntime",
+             "FootPlacement"},
         .Run = [this, IsWorldScene](world::SystemContext& Ctx) {
             if (IsGraphicsActive()) {
                 if (IsWorldScene()) {

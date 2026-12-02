@@ -235,20 +235,24 @@
           "sad": 0.0,
           "surprised": 0.0
         },
-        "HumanoidIk": {
-          "enable_foot_placement": true,
-          "enable_hand_ik": true,
-          "enable_look_at": true,
-          "foot_ray_down_margin_m": 0.55,
-          "foot_ray_up_margin_m": 0.48,
-          "foot_sole_height_m": 0.045,
+        "FootPlacement": {
+          "enabled": true,
           "knee_swivel_angle_deg": 4.0,
-          "look_at_max_pitch_deg": 50.0,
-          "look_at_max_yaw_deg": 75.0,
-          "look_at_target_world": [0.0, 1.48, 1.55],
-          "look_at_weight": 0.75,
           "max_pelvis_drop_m": 0.38,
-          "pelvis_interp_speed": 14.0
+          "pelvis_interp_speed": 14.0,
+          "ray_down_margin_m": 0.55,
+          "ray_up_margin_m": 0.48,
+          "sole_height_m": 0.045
+        },
+        "HandIk": {
+          "enabled": true
+        },
+        "LookAtIk": {
+          "enabled": true,
+          "max_pitch_deg": 50.0,
+          "max_yaw_deg": 75.0,
+          "target_world": [0.0, 1.48, 1.55],
+          "weight": 0.75
         },
         "Ragdoll": {
           "auto_recover_when_settled": true,
@@ -319,20 +323,21 @@
           "sad": 0.0,
           "surprised": 0.0
         },
-        "HumanoidIk": {
-          "enable_foot_placement": true,
-          "enable_hand_ik": false,
-          "enable_look_at": true,
-          "foot_ray_down_margin_m": 0.65,
-          "foot_ray_up_margin_m": 0.52,
-          "foot_sole_height_m": 0.06,
+        "FootPlacement": {
+          "enabled": true,
           "knee_swivel_angle_deg": 4.0,
-          "look_at_max_pitch_deg": 50.0,
-          "look_at_max_yaw_deg": 75.0,
-          "look_at_target_world": [0.0, 1.48, 1.55],
-          "look_at_weight": 0.7,
           "max_pelvis_drop_m": 0.4,
-          "pelvis_interp_speed": 22.0
+          "pelvis_interp_speed": 22.0,
+          "ray_down_margin_m": 0.65,
+          "ray_up_margin_m": 0.52,
+          "sole_height_m": 0.06
+        },
+        "LookAtIk": {
+          "enabled": true,
+          "max_pitch_deg": 50.0,
+          "max_yaw_deg": 75.0,
+          "target_world": [0.0, 1.48, 1.55],
+          "weight": 0.7
         },
         "Ragdoll": {
           "auto_recover_when_settled": true,

@@ -373,15 +373,16 @@ TEST_CASE(
     // omitted from persistent Serializable scene output!
     const nlohmann::json SavedHero = WorldRef.SerializeEntity(Hero, core::FieldFlags::Serializable);
     REQUIRE(SavedHero.contains("components"));
-    REQUIRE(SavedHero["components"].contains("Animator"));
-    CHECK_FALSE(SavedHero["components"]["Animator"].contains("enable_foot_ik"));
-    CHECK_FALSE(SavedHero["components"]["Animator"].contains("left_foot_target_model"));
-    CHECK_FALSE(SavedHero["components"]["Animator"].contains("foot_ik_weight"));
-    CHECK_FALSE(SavedHero["components"]["Animator"].contains("pelvis_height_offset_m"));
+    REQUIRE(SavedHero["components"].contains("FootPlacement"));
+    CHECK(SavedHero["components"]["FootPlacement"].contains("sole_height_m"));
+    CHECK_FALSE(SavedHero["components"]["FootPlacement"].contains("active"));
+    CHECK_FALSE(SavedHero["components"]["FootPlacement"].contains("left_foot_target_model"));
+    CHECK_FALSE(SavedHero["components"]["FootPlacement"].contains("weight"));
+    CHECK_FALSE(SavedHero["components"]["FootPlacement"].contains("pelvis_height_offset_m"));
 
     const nlohmann::json InspectedHero = WorldRef.SerializeEntity(Hero, core::FieldFlags::Inspectable);
-    CHECK(InspectedHero["components"]["Animator"].contains("enable_foot_ik"));
-    CHECK(InspectedHero["components"]["Animator"].contains("left_foot_target_model"));
+    CHECK(InspectedHero["components"]["FootPlacement"].contains("active"));
+    CHECK(InspectedHero["components"]["FootPlacement"].contains("left_foot_target_model"));
 
     // 2. AgentDispatcher M5 "ragdoll" and "animgraph" live tuning domains + per-entity subsystem.inspect.
     agent::AgentDispatcher Dispatcher(Engine);
@@ -507,9 +508,19 @@ TEST_CASE(
         TurnAnim.ClipAssetPath = "test_scaled_rig/anim_Turn90";
         TurnAnim.Looping = false;
         TurnAnim.EnableRootMotion = true;
-        TurnAnim.PelvisHeightOffsetM = -0.20f;
+        // Pelvis offset is FootPlacement telemetry: pin it after the runtime ground probe (PostPhysics), before Anim.
+        WorldRef.AddOrReplace<anim::FootPlacementComponent>(TurnEnt).Enabled = false;
+        const u64 PinPelvisHook = Engine.RegisterStageCallback(
+            runtime::FrameStage::PostPhysics,
+            [&](const runtime::FrameContext&, core::JobSystem&, core::LinearAllocator&) {
+                if (auto* TurnFoot = WorldRef.TryGet<anim::FootPlacementComponent>(TurnEnt)) {
+                    TurnFoot->PelvisHeightOffsetM = -0.20f;
+                }
+            }
+        );
 
         REQUIRE(Engine.StepFrames(62) == 62ULL);
+        Engine.UnregisterStageCallback(runtime::FrameStage::PostPhysics, PinPelvisHook);
         const core::Vec3 TurnFwd =
             WorldRef.TryGet<world::TransformComponent>(TurnEnt)->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
         // +90 deg around +Y rotates +Z -> +X!

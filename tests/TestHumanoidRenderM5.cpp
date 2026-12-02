@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <vector>
 
 #include "TestGpu.h"
 #include "plana/anim/AnimComponents.h"
@@ -100,60 +101,76 @@ TEST_CASE(
     INFO("M5 Humanoid Showcase Golden RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
     REQUIRE(Diff.Passed);
 
-    // 3. Verify Zero-Copy ModularCharacter shares a single 55-bone palette across all 6 part slots!
+    // 3. Verify modular outfit parts (one SkeletalMesh entity per part, MasterPoseEntityUuid -> body) share the
+    // body's single 55-bone palette!
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId HeroEnt = WorldRef.FindEntityByName("VrmHeroine");
     const world::EntityId MpfbEnt = WorldRef.FindEntityByName("Mpfb2Human");
     REQUIRE(HeroEnt.IsValid());
     REQUIRE(MpfbEnt.IsValid());
 
-    const world::EntityId ModularEnt = WorldRef.CreateEntity("ModularTestCharacter");
+    const world::EntityId ModularBody = WorldRef.CreateEntity("ModularTestBody");
     {
-        WorldRef.AddOrReplace<world::TransformComponent>(ModularEnt).Position = core::WorldPos64{0.0, 0.0, -2.5};
-        auto& ModSkel = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(ModularEnt);
-        ModSkel.MeshAssetPath.clear();
-        ModSkel.SkeletonAssetPath = "mpfb2_human/skeleton";
-        ModSkel.AvatarAssetPath = "mpfb2_human/avatar";
-        auto& ModAnim = WorldRef.AddOrReplace<anim::AnimatorComponent>(ModularEnt);
-        ModAnim.Mode = anim::AnimPlaybackMode::AnimGraph;
-        auto& ModParts = WorldRef.AddOrReplace<anim::ModularCharacterComponent>(ModularEnt);
-        ModParts.HeadMeshPath = "mpfb2_human/mesh_0";
-        ModParts.HairMeshPath = "mpfb2_human/mesh_4";
-        ModParts.TopMeshPath = "mpfb2_human/mesh_5";
-        ModParts.BottomMeshPath = "mpfb2_human/mesh_2";
-        ModParts.ShoesMeshPath = "mpfb2_human/mesh_3";
-        ModParts.AccessoryMeshPath = "mpfb2_human/mesh_6";
+        WorldRef.AddOrReplace<world::TransformComponent>(ModularBody).Position = core::WorldPos64{0.0, 0.0, -2.5};
+        auto& BodySkel = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(ModularBody);
+        BodySkel.MeshAssetPath.clear();
+        BodySkel.SkeletonAssetPath = "mpfb2_human/skeleton";
+        BodySkel.AvatarAssetPath = "mpfb2_human/avatar";
+        auto& BodyAnim = WorldRef.AddOrReplace<anim::AnimatorComponent>(ModularBody);
+        BodyAnim.Mode = anim::AnimPlaybackMode::AnimGraph;
+    }
+    const core::Uuid ModularBodyUuid = WorldRef.GetUuid(ModularBody);
+    std::vector<world::EntityId> ModularParts;
+    const std::vector<std::string> PartMeshes{
+        "mpfb2_human/mesh_0",
+        "mpfb2_human/mesh_4",
+        "mpfb2_human/mesh_5",
+        "mpfb2_human/mesh_2",
+        "mpfb2_human/mesh_3",
+        "mpfb2_human/mesh_6",
+    };
+    for (const std::string& PartMesh : PartMeshes) {
+        const world::EntityId PartEnt = WorldRef.CreateEntity("ModularTestPart");
+        WorldRef.AddOrReplace<world::TransformComponent>(PartEnt);
+        auto& PartSkel = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(PartEnt);
+        PartSkel.MeshAssetPath = PartMesh;
+        PartSkel.SkeletonAssetPath.clear();
+        PartSkel.AvatarAssetPath.clear();
+        PartSkel.MasterPoseEntityUuid = ModularBodyUuid;
+        ModularParts.push_back(PartEnt);
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
-    const render::RenderScene ExtractedScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
-    u32 ModularPartObjects = 0u;
-    u32 FirstModularBoneOffset = 0xFFFFFFFFu;
-    for (const render::RenderObject& Obj : ExtractedScene.Objects) {
-        if (Obj.EntityId == ModularEnt.Pack64() && Obj.HasSkinning) {
-            if (FirstModularBoneOffset == 0xFFFFFFFFu) {
-                FirstModularBoneOffset = Obj.BonePaletteOffset;
-            } else {
-                // Every modular slot points to the exact same BonePaletteOffset (zero bone copy!).
-                CHECK(Obj.BonePaletteOffset == FirstModularBoneOffset);
+    const auto CountModularPartObjects = [&](const render::RenderScene& Scene, bool CheckSharedPalette) -> u32 {
+        u32 Count = 0u;
+        u32 FirstBoneOffset = 0xFFFFFFFFu;
+        for (const render::RenderObject& Obj : Scene.Objects) {
+            if (!Obj.HasSkinning ||
+                std::ranges::find(ModularParts, world::EntityId::Unpack64(Obj.EntityId)) == ModularParts.end()) {
+                continue;
             }
-            ++ModularPartObjects;
+            if (FirstBoneOffset == 0xFFFFFFFFu) {
+                FirstBoneOffset = Obj.BonePaletteOffset;
+            } else if (CheckSharedPalette) {
+                // Every part points to the exact same BonePaletteOffset (zero bone copy!).
+                CHECK(Obj.BonePaletteOffset == FirstBoneOffset);
+            }
+            ++Count;
         }
-    }
-    CHECK(ModularPartObjects == 6u);
+        return Count;
+    };
+    const render::RenderScene ExtractedScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
+    CHECK(CountModularPartObjects(ExtractedScene, true) == 6u);
     CHECK_FALSE(ExtractedScene.MorphChannels.empty());
 
     // Incompatible cross-rig part mesh (VRoid part on MPFB2 skeleton) must be rejected cleanly!
-    WorldRef.TryGet<anim::ModularCharacterComponent>(ModularEnt)->AccessoryMeshPath = "vroid_sample_a/mesh_0";
+    WorldRef.TryGet<anim::SkeletalMeshComponent>(ModularParts.back())->MeshAssetPath = "vroid_sample_a/mesh_0";
     const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
-    u32 CompatibleModularObjects = 0u;
-    for (const render::RenderObject& Obj : MismatchScene.Objects) {
-        if (Obj.EntityId == ModularEnt.Pack64() && Obj.HasSkinning) {
-            ++CompatibleModularObjects;
-        }
+    CHECK(CountModularPartObjects(MismatchScene, false) == 5u);
+    for (const world::EntityId PartEnt : ModularParts) {
+        REQUIRE(WorldRef.DestroyEntity(PartEnt));
     }
-    CHECK(CompatibleModularObjects == 5u);
-    REQUIRE(WorldRef.DestroyEntity(ModularEnt));
+    REQUIRE(WorldRef.DestroyEntity(ModularBody));
 
     // 4. Verify SelectionOutline on morphed+skinned VrmHeroine and Skeleton Debug Draw lines!
     Ren->SetSelectedEntityId(HeroEnt.Pack64());
@@ -171,7 +188,7 @@ TEST_CASE(
     WorldRef.TryGet<world::TransformComponent>(CamEnt)->Position = core::WorldPos64{0.80, 1.82, 0.72};
     // Look down world -Z at the face: cameras face local +Z, so turn 180 deg about +Y.
     WorldRef.TryGet<world::TransformComponent>(CamEnt)->Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
-    WorldRef.TryGet<anim::HumanoidIkComponent>(MpfbEnt)->EnableLookAt = false;
+    WorldRef.TryGet<anim::LookAtIkComponent>(MpfbEnt)->Enabled = false;
     WorldRef.TryGet<anim::AnimatorComponent>(MpfbEnt)->Playing = false;
 
     auto* MpfbExpr = WorldRef.TryGet<anim::ExpressionComponent>(MpfbEnt);
