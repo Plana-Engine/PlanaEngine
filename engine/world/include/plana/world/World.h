@@ -27,6 +27,41 @@ class World;
 
 using LifecycleHookId = u64;
 
+// Collects the component types touched through World while it is attached (World::SetAccessRecorder).
+// SystemScheduler attaches one around each system when its access check is on, then compares the
+// result with the system's declared Reads/Writes. Only typed and by-name pool lookups are recorded;
+// whole-world operations (DestroyEntity, Clear, serialization of every pool) are structural, not reads.
+class WorldAccessRecorder {
+public:
+    void RecordType(const core::TypeDescriptor* Descriptor) {
+        for (const core::TypeDescriptor* Existing : Typed) {
+            if (Existing == Descriptor) {
+                return;
+            }
+        }
+        Typed.push_back(Descriptor);
+    }
+    void RecordName(std::string_view ComponentName) {
+        for (const std::string& Existing : Named) {
+            if (Existing == ComponentName) {
+                return;
+            }
+        }
+        Named.emplace_back(ComponentName);
+    }
+    void Reset() noexcept {
+        Typed.clear();
+        Named.clear();
+    }
+    // Sorted, de-duplicated component descriptor names (e.g. "Transform", "RigidBody").
+    [[nodiscard]] std::vector<std::string> GetTouchedNames() const;
+
+private:
+    // Typed lookups point at the static ComponentType::DescribeType() descriptor, which outlives any World.
+    std::vector<const core::TypeDescriptor*> Typed;
+    std::vector<std::string> Named;
+};
+
 // RAII subscription token that deterministically unregisters an entity lifecycle callback from
 // World regardless of whether the subscriber or the World is destroyed first.
 class WorldLifecycleSubscription {
@@ -140,11 +175,21 @@ public:
     [[nodiscard]] WorldLifecycleSubscription SubscribeEntityDestroyed(WorldEntityCallback Callback);
     void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
 
+    // --- Access Recording (SystemScheduler access check) ---
+    // Non-owning; nullptr (default) turns recording off. The recorder must outlive the attachment.
+    void SetAccessRecorder(WorldAccessRecorder* Recorder) noexcept {
+        AccessRecorder = Recorder;
+    }
+    [[nodiscard]] WorldAccessRecorder* GetAccessRecorder() const noexcept {
+        return AccessRecorder;
+    }
+
     // --- Typed Component Access ---
     template <ReflectableComponent ComponentType>
     ComponentPool<ComponentType>& RegisterComponent(
         const core::TypeDescriptor& Descriptor = ComponentType::DescribeType()
     ) {
+        RecordTypedAccess<ComponentType>();
         const std::type_index Key(typeid(ComponentType));
         if (const auto Found = PoolsByType.find(Key); Found != PoolsByType.end()) {
             return *static_cast<ComponentPool<ComponentType>*>(Pools[Found->second].get());
@@ -166,6 +211,7 @@ public:
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] ComponentPool<ComponentType>* FindPool() noexcept {
+        RecordTypedAccess<ComponentType>();
         const auto Found = PoolsByType.find(std::type_index(typeid(ComponentType)));
         if (Found == PoolsByType.end()) {
             return nullptr;
@@ -175,6 +221,7 @@ public:
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] const ComponentPool<ComponentType>* FindPool() const noexcept {
+        RecordTypedAccess<ComponentType>();
         const auto Found = PoolsByType.find(std::type_index(typeid(ComponentType)));
         if (Found == PoolsByType.end()) {
             return nullptr;
@@ -396,6 +443,13 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
+    template <ReflectableComponent ComponentType>
+    void RecordTypedAccess() const {
+        if (AccessRecorder != nullptr) {
+            AccessRecorder->RecordType(&ComponentType::DescribeType());
+        }
+    }
+
     struct EntitySlot {
         u32 Generation = 1;
         bool Alive = false;
@@ -430,6 +484,7 @@ private:
     std::vector<LifecycleHookEntry> OnCreatedCallbacks;
     std::vector<LifecycleHookEntry> OnDestroyedCallbacks;
     u32 IterationLockDepth = 0;
+    WorldAccessRecorder* AccessRecorder = nullptr;
 
     DebugDrawBuffer DebugDraws;
 };

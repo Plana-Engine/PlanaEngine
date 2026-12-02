@@ -424,3 +424,59 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
     }
 }
 #endif
+
+TEST_CASE(
+    "Every system declares the components it touches in every shipped scene",
+    "[runtime][ecs][scheduler][guardrails]"
+) {
+    using namespace plana;
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    std::vector<std::string> ScenePaths;
+    for (const auto& Entry : std::filesystem::directory_iterator(GetContentDir() / "scenes")) {
+        if (Entry.path().string().ends_with(".scene.json")) {
+            ScenePaths.push_back("engine://scenes/" + Entry.path().filename().string());
+        }
+    }
+    for (const std::filesystem::path& Descriptor : FindProjectDescriptors()) {
+        const std::filesystem::path SceneDir = Descriptor.parent_path() / "content" / "scenes";
+        if (!std::filesystem::is_directory(SceneDir)) {
+            continue;
+        }
+        for (const auto& Entry : std::filesystem::directory_iterator(SceneDir)) {
+            if (Entry.path().string().ends_with(".scene.json")) {
+                ScenePaths.push_back("game://scenes/" + Entry.path().filename().string());
+            }
+        }
+    }
+    std::ranges::sort(ScenePaths);
+    REQUIRE_FALSE(ScenePaths.empty());
+
+    for (const std::string& ScenePath : ScenePaths) {
+        // The vehicle sandbox module is the only game module; attaching it also covers its systems.
+        games::vehicle_sandbox::VehicleSandboxModule Module;
+        runtime::RuntimeConfig Cfg = MakeHeadlessSceneConfig("plana-system-access-check");
+        Cfg.InitialScenePath = ScenePath;
+        Cfg.GameModule = &Module;
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(Cfg));
+        // On regardless of build type (Runtime turns it on by default only in builds with asserts).
+        Engine.GetSystems().SetAccessCheckEnabled(true);
+        REQUIRE(Engine.StepFrames(30) == 30);
+
+        std::string Report;
+        for (const auto& Violation : Engine.GetSystems().GetAccessViolations()) {
+            Report += Violation.System + ":";
+            for (const std::string& Component : Violation.Components) {
+                Report += " " + Component;
+            }
+            Report += "\n";
+        }
+        INFO("Scene " << ScenePath << " - add these components to the system's Reads or Writes:\n" << Report);
+        CHECK(Report.empty());
+        Engine.Shutdown();
+    }
+
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}

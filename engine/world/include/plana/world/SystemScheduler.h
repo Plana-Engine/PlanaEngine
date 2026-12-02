@@ -11,6 +11,7 @@
 namespace plana::world {
 
 class World;
+class WorldAccessRecorder;
 
 // Fixed frame pipeline stages shared by engine subsystems and game modules (ARCHITECTURE.md §3.3).
 // Input..Anim run once per fixed simulation tick; RenderSync and Render run once per rendered frame.
@@ -50,8 +51,9 @@ struct SystemDesc {
     std::vector<std::string> After{};
     // Systems that must run later. A name in a later stage is already satisfied; an earlier stage is an error.
     std::vector<std::string> Before{};
-    // Component / resource names the system reads or writes (reported by Inspect(); reserved for
-    // conflict checks and parallel execution).
+    // Component / resource names the system reads or writes. Components use their reflection names
+    // (TypeDescriptor::Name, the scene JSON key: "Transform", "RigidBody"). Reported by Inspect(),
+    // verified by the access check (SetAccessCheckEnabled), reserved for parallel execution.
     std::vector<std::string> Reads{};
     std::vector<std::string> Writes{};
     SystemFunction Run{};
@@ -102,6 +104,23 @@ public:
     // Schedule per stage with each system's constraints, access declarations and timings.
     [[nodiscard]] nlohmann::json Inspect() const;
 
+    // Access check: while on, RunStage records every component a system touches through its World
+    // (WorldAccessRecorder) and reports components missing from the system's Reads/Writes. Off by
+    // default; Runtime turns it on in builds with asserts. Violations accumulate until cleared.
+    struct AccessViolation {
+        std::string System;
+        // Sorted reflection names of the undeclared components.
+        std::vector<std::string> Components;
+    };
+    void SetAccessCheckEnabled(bool Enabled) noexcept {
+        AccessCheckEnabled = Enabled;
+    }
+    [[nodiscard]] bool IsAccessCheckEnabled() const noexcept {
+        return AccessCheckEnabled;
+    }
+    [[nodiscard]] std::vector<AccessViolation> GetAccessViolations() const;
+    void ClearAccessViolations() noexcept;
+
 private:
     struct SystemEntry {
         SystemDesc Desc;
@@ -110,9 +129,12 @@ private:
         f64 LastMs = 0.0;
         f64 TotalMs = 0.0;
         f64 MaxMs = 0.0;
+        // Sorted components touched but not declared (access check).
+        std::vector<std::string> UndeclaredAccess;
     };
 
     [[nodiscard]] SystemEntry* FindEntry(std::string_view Name) noexcept;
+    void RecordUndeclaredAccess(SystemEntry& Entry, const WorldAccessRecorder& Recorder);
     [[nodiscard]] const SystemEntry* FindEntry(std::string_view Name) const noexcept;
 
     // Registration order; ties in a stage's order fall back to it.
@@ -121,6 +143,7 @@ private:
     std::vector<std::vector<usize>> StageOrder;
     bool Dirty = true;
     bool Running = false;
+    bool AccessCheckEnabled = false;
     std::string LastBuildError;
 };
 

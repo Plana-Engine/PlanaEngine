@@ -77,7 +77,19 @@ TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel ha
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 stage showcase test");
     }
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    // Render extraction only runs with graphics, so the headless access-check test cannot cover it.
+    Engine.GetSystems().SetAccessCheckEnabled(true);
     REQUIRE(Engine.StepFrames(8) == 8ULL);
+    std::string UndeclaredAccess;
+    for (const auto& Violation : Engine.GetSystems().GetAccessViolations()) {
+        UndeclaredAccess += Violation.System + ":";
+        for (const std::string& Component : Violation.Components) {
+            UndeclaredAccess += " " + Component;
+        }
+        UndeclaredAccess += "\n";
+    }
+    INFO("Add these components to the system's Reads or Writes:\n" << UndeclaredAccess);
+    CHECK(UndeclaredAccess.empty());
 
     render::Renderer* Ren = Engine.GetRenderer();
     REQUIRE(Ren != nullptr);
