@@ -265,6 +265,11 @@ struct Renderer::ImplState {
     ShaderCompileEnv ShaderEnv;
     RendererShaders Shaders;
     RendererPipelines Pipelines;
+    // Shader Hot Reload bookkeeping (Inspect()["shader_hot_reload"]).
+    u64 ShaderReloadAttempts = 0;
+    u64 ShaderReloadsApplied = 0;
+    bool LastShaderReloadOk = true;
+    std::string LastShaderReloadDiagnostics;
     GpuAssetCache AssetCache;
     RenderGraph Graph;
 
@@ -3979,6 +3984,51 @@ const RenderGraph& Renderer::GetLastRenderGraph() const noexcept {
     return Impl->Graph;
 }
 
+std::string Renderer::GetShaderDirectory() const {
+    return Impl->ShaderEnv.ShaderDir.string();
+}
+
+ShaderReloadResult Renderer::ReloadShaders() {
+    ShaderReloadResult Result{};
+    if (!Impl->Initialized) {
+        Result.Diagnostics = "renderer is not initialized";
+        return Result;
+    }
+    ++Impl->ShaderReloadAttempts;
+
+    RendererShaders FreshShaders;
+    RendererPipelines FreshPipelines;
+    bool Ok = Impl->PipelineRecipes
+                  .CompileShaders(Impl->RhiDevice, Impl->Compiler, Impl->ShaderEnv, FreshShaders, &Result.Diagnostics);
+    if (Ok) {
+        Ok = Impl->PipelineRecipes
+                 .CreatePipelines(Impl->RhiDevice, FreshShaders, FreshPipelines, &Impl->Pipelines, &Result.Diagnostics);
+    }
+    if (!Ok) {
+        Impl->PipelineRecipes.DestroyPipelines(Impl->RhiDevice, FreshPipelines);
+        Impl->PipelineRecipes.DestroyShaders(Impl->RhiDevice, FreshShaders);
+        Impl->LastShaderReloadOk = false;
+        Impl->LastShaderReloadDiagnostics = Result.Diagnostics;
+        PLANA_LOG_WARN("Renderer", "Shader Hot Reload failed; keeping the previous shaders");
+        return Result;
+    }
+
+    Impl->PipelineRecipes.DestroyPipelines(Impl->RhiDevice, Impl->Pipelines);
+    Impl->PipelineRecipes.DestroyShaders(Impl->RhiDevice, Impl->Shaders);
+    Impl->Shaders = FreshShaders;
+    Impl->Pipelines = FreshPipelines;
+    ++Impl->ShaderReloadsApplied;
+    Impl->LastShaderReloadOk = true;
+    Impl->LastShaderReloadDiagnostics.clear();
+    PLANA_LOG_INFO(
+        "Renderer",
+        "Shader Hot Reload applied ({} shaders)",
+        Impl->PipelineRecipes.GetShaderRecipes().size()
+    );
+    Result.Success = true;
+    return Result;
+}
+
 nlohmann::json Renderer::Inspect() const {
     return nlohmann::json{
         {"subsystem", "plana::render::Renderer"},
@@ -3997,6 +4047,16 @@ nlohmann::json Renderer::Inspect() const {
         {"csm_splits_view_z", Impl->LastCascadeSplits},
         {"shadow_map_resolution", Impl->ShadowMapResolution},
         {"ibl_baked", !Impl->IblDirty && Impl->BrdfLutBaked},
+        {"shader_hot_reload",
+         {
+             {"shader_dir", Impl->ShaderEnv.ShaderDir.generic_string()},
+             {"attempts", Impl->ShaderReloadAttempts},
+             {"applied", Impl->ShaderReloadsApplied},
+             {"last_result", Impl->ShaderReloadAttempts == 0 ? "none" : (Impl->LastShaderReloadOk ? "ok" : "failed")},
+             {"last_diagnostics", Impl->LastShaderReloadDiagnostics},
+             {"shader_recipes", Impl->PipelineRecipes.GetShaderRecipes().size()},
+             {"pipeline_recipes", Impl->PipelineRecipes.GetPipelineRecipes().size()},
+         }},
         {"last_frame_stats",
          {
              {"draw_calls", Impl->LastStats.DrawCalls},

@@ -407,9 +407,11 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         RenderCfg.DemoScene = Self->Config.DemoScene;
         RenderCfg.TargetPlatform = &Self->PlatformLayer;
         RenderCfg.Assets = &Self->Assets;
+        RenderCfg.ShaderSearchDir = Self->Config.ShaderSearchDir;
 
         if (CandidateRenderer->Initialize(RenderCfg)) {
             Self->RendererLayer = std::move(CandidateRenderer);
+            WatchShaderSources();
         } else if (RequireGraphics) {
             PLANA_LOG_ERROR("Runtime", "Required Vulkan 1.3 Renderer failed to initialize");
             return AbortInitialize();
@@ -502,6 +504,7 @@ void Runtime::RollBackInitialize(const InitRollback& Rollback) {
     }
     Self->ActiveWorld.Clear();
     Self->Watcher.Clear();
+    Self->ShaderWatcher.Clear();
     if (Rollback.VfsUp) {
         Self->Vfs.Shutdown();
     }
@@ -535,6 +538,7 @@ void Runtime::Shutdown() {
     Self->Jobs.Shutdown();
     Self->ActiveWorld.Clear();
     Self->Watcher.Clear();
+    Self->ShaderWatcher.Clear();
     Self->Vfs.Shutdown();
     Self->PlatformLayer.Shutdown();
     if (Self->FrameAllocator) {
@@ -701,6 +705,7 @@ bool Runtime::StepFrame() {
         if (PollIntervalMs == 0u || Self->HotReloadPollTimer.ElapsedMillis() >= static_cast<f64>(PollIntervalMs)) {
             Self->HotReloadPollTimer.Reset();
             (void)PollHotReload();
+            (void)PollShaderHotReload();
         }
     }
     const platform::InputFrame Input =
@@ -1070,6 +1075,8 @@ nlohmann::json Runtime::Inspect() const {
              {"max_frame_time_ms", Self->Stats.MaxFrameTimeMs},
              {"peak_frame_arena_bytes", Self->Stats.PeakFrameArenaBytes},
              {"hot_reload_events_applied", Self->Stats.HotReloadEventsApplied},
+             {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
+             {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
              {"cpu_stages_ms", BuildCpuStageTimingsJson()},
          }},
         {"job_system", Self->Jobs.Inspect()},

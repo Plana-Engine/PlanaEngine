@@ -38,6 +38,8 @@ struct Runtime::Impl {
     platform::Platform PlatformLayer;
     platform::VirtualFileSystem Vfs;
     platform::FileWatcher Watcher;
+    // Shader Hot Reload watch list (.slang sources), polled apart from the JSON Watcher.
+    platform::FileWatcher ShaderWatcher;
     asset::AssetManager Assets;
     world::World ActiveWorld;
     world::TuningStore Tuning;
