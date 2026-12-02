@@ -18,6 +18,7 @@
 *.vrm binary
 *.passet binary
 *.spv binary
+*.vmd binary
 *.ttf binary
 *.otf binary
 *.wav binary

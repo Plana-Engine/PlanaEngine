@@ -11,6 +11,10 @@ namespace plana::test {
 // of being skipped.
 bool IsGpuRequired();
 
+// True when `PLANA_CAPTURE_GOLDENS` is set to anything but empty or "0": golden tests whose PNG is missing save
+// the captured frame as the new golden (on the reference PC) instead of skipping.
+bool IsGoldenCaptureRequested();
+
 // Failure message for a GPU test that could not initialize while `PLANA_REQUIRE_GPU` is set: the reason plus the
 // warning/error log lines recorded since the test case started (newest last, capped), so the failure explains
 // itself even though the tests silence console logging.

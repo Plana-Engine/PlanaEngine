@@ -87,6 +87,11 @@ bool IsGpuRequired() {
     return !Value.empty() && Value != "0";
 }
 
+bool IsGoldenCaptureRequested() {
+    const std::string Value = ReadEnvVar("PLANA_CAPTURE_GOLDENS");
+    return !Value.empty() && Value != "0";
+}
+
 std::string DescribeRequiredGpuFailure(std::string_view Reason) {
     std::string Result = "PLANA_REQUIRE_GPU is set but GPU initialization failed: ";
     Result += Reason;
