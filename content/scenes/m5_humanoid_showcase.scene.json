@@ -1,5 +1,4 @@
 {
-  "required_game_module": "VehicleSandbox",
   "scene_name": "m5_humanoid_showcase",
   "schema_version": 2,
   "entities": [

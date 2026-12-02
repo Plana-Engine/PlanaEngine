@@ -4,6 +4,8 @@
 #      (each file has one owner; a game overrides engine data by pointing at its own game:// file instead).
 #   2. Direction: engine content (root content/) never references game:// (it must work without any game).
 #   3. Prefixes: content file paths in data carry engine:// or game:// ("scenes/x.scene.json" alone does not load).
+#   4. Engine scenes never declare "required_game_module": a scene that needs a game's rules belongs in that
+#      game's content/scenes/ (engine scenes may still hold engine components such as Vehicle as props).
 # Gitignored trees (local/, cooked/) and downloaded content/external/ are skipped.
 cmake_minimum_required(VERSION 3.25)
 
@@ -60,6 +62,12 @@ foreach(DATA_PATH IN LISTS CONTENT_DATA_FILES)
         foreach(BAD_LINE IN LISTS GAME_REF_LINES)
             string(STRIP "${BAD_LINE}" BAD_LINE)
             list(APPEND CONTENT_PATH_ERRORS "  - ${DATA_REL}: engine content references game:// (${BAD_LINE})")
+        endforeach()
+        file(STRINGS "${DATA_PATH}" GAME_MODULE_LINES REGEX "\"required_game_module\"")
+        foreach(BAD_LINE IN LISTS GAME_MODULE_LINES)
+            string(STRIP "${BAD_LINE}" BAD_LINE)
+            list(APPEND CONTENT_PATH_ERRORS
+                "  - ${DATA_REL}: engine scene declares a game module, move it to games/<name>/content/scenes/ (${BAD_LINE})")
         endforeach()
     endif()
     file(STRINGS "${DATA_PATH}" BARE_LINES REGEX "${BARE_PATH_REGEX}")
