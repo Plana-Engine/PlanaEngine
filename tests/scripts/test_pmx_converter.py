@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""Round-trip test for scripts/pmx_reader.py + scripts/convert_pmx_to_gltf.py (CTest `plana_pmx_converter_test`).
+
+Writes a tiny procedural PMX 2.0 model (two leg IK chains with knee limits, one append bone, three rigid
+bodies, two joints, vertex / nested group / flip / bone / material morphs), reads it back, converts it, and
+checks the MMD rig data the cooker and the MMD IK / SpringBone work rely on. Standard library only.
+"""
+
+import json
+import math
+import os
+import struct
+import sys
+import tempfile
+import unittest
+
+sys.dont_write_bytecode = True
+SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts")
+sys.path.insert(0, os.path.abspath(SCRIPTS_DIR))
+import convert_pmx_to_gltf  # noqa: E402
+from pmx_reader import read_pmx  # noqa: E402
+
+
+class PmxWriter:
+    """Little-endian PMX 2.0 writer: UTF-16 text, 4-byte indices everywhere (simplest legal sizes)."""
+
+    def __init__(self):
+        self.data = bytearray()
+
+    def pack(self, fmt, *values):
+        self.data += struct.pack("<" + fmt, *values)
+
+    def text(self, value):
+        raw = value.encode("utf-16-le")
+        self.pack("i", len(raw))
+        self.data += raw
+
+    def index(self, value):
+        self.pack("i", value)
+
+    def vec(self, values):
+        self.pack(f"{len(values)}f", *values)
+
+
+# (name, position, parent, layer, flags, extra) — extra keys: tail, append=(source, ratio), ik=(target, loops,
+# limit, [(link, (min, max) or None)])
+DEG = math.pi / 180.0
+BONES = [
+    ("センター", (0, 8, 0), -1, 0, 0x001E, {}),
+    ("腰", (0, 10, 0), 0, 0, 0x001E, {}),
+    ("左足", (1, 9.5, 0), 1, 0, 0x001E, {}),
+    ("左ひざ", (1, 5, -0.2), 2, 0, 0x001E, {}),
+    ("左足首", (1, 1, 0), 3, 0, 0x001E, {}),
+    ("右足", (-1, 9.5, 0), 1, 0, 0x001E, {}),
+    ("右ひざ", (-1, 5, -0.2), 5, 0, 0x001E, {}),
+    ("右足首", (-1, 1, 0), 6, 0, 0x001E, {}),
+    ("左足ＩＫ", (1, 1, 0), 0, 1, 0x003E, {"ik": (4, 40, 2.0, [(3, ((-180 * DEG, 0, 0), (-0.5 * DEG, 0, 0))), (2, None)])}),
+    ("右足ＩＫ", (-1, 1, 0), 0, 1, 0x003E, {"ik": (7, 40, 2.0, [(6, ((-180 * DEG, 0, 0), (-0.5 * DEG, 0, 0))), (5, None)])}),
+    ("左ひざ補助", (1, 5, 0), 3, 2, 0x001E | 0x0100 | 0x0080 | 0x1000, {"append": (3, 0.5)}),
+]
+MORPHS = [
+    # (name, panel, kind, payload)
+    ("あ", 3, 1, [(0, (0.0, 1.0, 0.0)), (1, (0.0, 1.0, -0.5))]),
+    ("い", 3, 1, [(2, (1.0, 0.0, 0.0))]),
+    ("まばたき", 1, 1, [(1, (0.0, -0.5, 0.0))]),
+    ("笑い", 1, 0, [(2, 0.5), (0, 0.25)]),  # group of vertex morphs
+    ("にっこり", 1, 0, [(3, 0.5), (1, 1.0)]),  # nested group: 0.5 * 笑い + い
+    ("切替", 4, 9, [(0, 1.0)]),
+    ("腰回し", 4, 2, [(1, (0.0, 0.0, 1.0), (0.0, 0.0, 0.0, 1.0))]),
+    ("材質", 4, 8, [(-1, 1)]),
+]
+RIGID_BODIES = [
+    # (name, bone, group, mask, shape, size, position, rotation, mode)
+    ("頭", 1, 0, 0xFFFE, 0, (1.0, 0, 0), (0, 12, 0), (0, 0, 0), 0),
+    ("髪1", 1, 2, 0xFFFC, 1, (0.5, 1.0, 0.25), (0, 11, 1), (0.1, 0.2, 0.3), 1),
+    ("髪2", 2, 2, 0xFFFC, 2, (0.3, 2.0, 0), (0, 9, 1), (0, 0, 0), 2),
+]
+JOINTS = [
+    ("髪1-頭", 0, 1, (0, 11.5, 1), (0, 0, 0), (0, 0, -1), (0, 0, 2), (-0.5, -0.25, -1), (0.5, 0.75, 1),
+     (0, 0, 0), (10, 20, 30)),
+    ("髪2-髪1", 1, 2, (0, 10, 1), (0, 0, 0), (0, 0, 0), (0, 0, 0), (-0.1, 0, 0), (0.1, 0, 0), (0, 0, 0), (0, 0, 0)),
+]
+
+
+def write_test_pmx(path):
+    w = PmxWriter()
+    w.data += b"PMX "
+    w.pack("f", 2.0)
+    w.pack("B", 8)
+    w.pack("8B", 0, 0, 4, 4, 4, 4, 4, 4)  # UTF-16, no extra UVs, 4-byte vertex/texture/material/bone/morph/rigid
+    for text in ("テスト", "test", "", ""):
+        w.text(text)
+
+    vertices = [((0, 10, 0), 1), ((1, 5, 0), 3), ((-1, 5, 0), 6), ((0, 12, 0), 1)]
+    w.pack("i", len(vertices))
+    for position, bone in vertices:
+        w.vec(position)
+        w.vec((0, 0, -1))
+        w.vec((0.5, 0.5))
+        w.pack("B", 0)
+        w.index(bone)
+        w.pack("f", 1.0)
+    w.pack("i", 6)
+    for vertex in (0, 1, 2, 0, 2, 3):
+        w.index(vertex)
+    w.pack("i", 0)  # textures
+
+    w.pack("i", 1)
+    w.text("体")
+    w.text("body")
+    w.vec((0.8, 0.8, 0.8, 1.0))
+    w.vec((0, 0, 0))
+    w.pack("f", 5.0)
+    w.vec((0.5, 0.5, 0.5))
+    w.pack("B", 0x10)
+    w.vec((0, 0, 0, 1))
+    w.pack("f", 1.0)
+    w.index(-1)
+    w.index(-1)
+    w.pack("B", 0)
+    w.pack("B", 1)
+    w.pack("B", 0)
+    w.text("")
+    w.pack("i", 6)
+
+    w.pack("i", len(BONES))
+    for name, position, parent, layer, flags, extra in BONES:
+        w.text(name)
+        w.text("")
+        w.vec(position)
+        w.index(parent)
+        w.pack("i", layer)
+        w.pack("H", flags)
+        w.vec((0, 0, 0))  # tail offset (flag 0x0001 clear)
+        if "append" in extra:
+            w.index(extra["append"][0])
+            w.pack("f", extra["append"][1])
+        if "ik" in extra:
+            target, loops, limit, links = extra["ik"]
+            w.index(target)
+            w.pack("i", loops)
+            w.pack("f", limit)
+            w.pack("i", len(links))
+            for link, limits in links:
+                w.index(link)
+                w.pack("B", 1 if limits else 0)
+                if limits:
+                    w.vec(limits[0])
+                    w.vec(limits[1])
+
+    w.pack("i", len(MORPHS))
+    for name, panel, kind, payload in MORPHS:
+        w.text(name)
+        w.text("")
+        w.pack("B", panel)
+        w.pack("B", kind)
+        w.pack("i", len(payload))
+        for item in payload:
+            if kind == 1:
+                w.index(item[0])
+                w.vec(item[1])
+            elif kind in (0, 9):
+                w.index(item[0])
+                w.pack("f", item[1])
+            elif kind == 2:
+                w.index(item[0])
+                w.vec(item[1])
+                w.vec(item[2])
+            elif kind == 8:
+                w.index(item[0])
+                w.pack("B", item[1])
+                w.vec([0.25] * 28)
+
+    w.pack("i", 1)  # display frames
+    w.text("Root")
+    w.text("Root")
+    w.pack("B", 1)
+    w.pack("i", 2)
+    w.pack("B", 0)
+    w.index(0)
+    w.pack("B", 1)
+    w.index(0)
+
+    w.pack("i", len(RIGID_BODIES))
+    for name, bone, group, mask, shape, size, position, rotation, mode in RIGID_BODIES:
+        w.text(name)
+        w.text("")
+        w.index(bone)
+        w.pack("B", group)
+        w.pack("H", mask)
+        w.pack("B", shape)
+        w.vec(size)
+        w.vec(position)
+        w.vec(rotation)
+        w.vec((1.0, 0.5, 0.5, 0.0, 0.5))
+        w.pack("B", mode)
+
+    w.pack("i", len(JOINTS))
+    for name, rigid_a, rigid_b, *vectors in JOINTS:
+        w.text(name)
+        w.text("")
+        w.pack("B", 0)
+        w.index(rigid_a)
+        w.index(rigid_b)
+        for vector in vectors:
+            w.vec(vector)
+
+    with open(path, "wb") as handle:
+        handle.write(bytes(w.data))
+
+
+def close(a, b, tolerance=1e-5):
+    return all(abs(x - y) <= tolerance for x, y in zip(a, b)) and len(a) == len(b)
+
+
+class PmxRoundTripTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.pmx_path = os.path.join(cls.temp.name, "test.pmx")
+        write_test_pmx(cls.pmx_path)
+        cls.model = read_pmx(cls.pmx_path)
+        cls.out_dir = os.path.join(cls.temp.name, "converted")
+        convert_pmx_to_gltf.convert(cls.pmx_path, cls.out_dir, "test_model", set())
+        with open(os.path.join(cls.out_dir, "test_model.gltf"), encoding="utf-8") as handle:
+            cls.gltf = json.load(handle)
+        with open(os.path.join(cls.out_dir, "test_model.cook.json"), encoding="utf-8") as handle:
+            cls.sidecar = json.load(handle)
+        cls.rig = cls.gltf["extras"]["mmd"]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def test_reader_parses_every_section(self):
+        model = self.model
+        self.assertEqual(len(model.bones), len(BONES))
+        self.assertEqual(len(model.morphs), len(MORPHS))
+        self.assertEqual(len(model.display_frames), 1)
+        self.assertEqual(len(model.rigid_bodies), 3)
+        self.assertEqual(len(model.joints), 2)
+        left_ik = model.bones[8].ik
+        self.assertIsNotNone(left_ik)
+        self.assertEqual((left_ik.target, left_ik.loop_count), (4, 40))
+        self.assertAlmostEqual(left_ik.limit_angle, 2.0, places=6)
+        self.assertEqual([link.bone for link in left_ik.links], [3, 2])
+        self.assertTrue(left_ik.links[0].has_limit)
+        self.assertFalse(left_ik.links[1].has_limit)
+        helper = model.bones[10]
+        self.assertEqual((helper.append_parent, helper.layer), (3, 2))
+        self.assertTrue(helper.append_rotation and helper.append_local and helper.after_physics)
+        self.assertFalse(helper.append_translation)
+        self.assertEqual(model.morphs[3].group_offsets, [(2, 0.5), (0, 0.25)])
+        self.assertEqual(len(model.morphs[7].material_offsets), 1)
+        self.assertEqual(model.morphs[7].material_offsets[0].material, -1)
+        self.assertEqual(model.rigid_bodies[2].mode, 2)
+        self.assertEqual(model.joints[1].rigid_b, 2)
+
+    def test_nodes_keep_original_bone_names(self):
+        names = {node["extras"]["mmd"]["name"]: node["name"] for node in self.gltf["nodes"] if "extras" in node}
+        self.assertEqual(names["左ひざ"], "LeftLowerLeg")
+        self.assertEqual(names["左足ＩＫ"], "mmd_8")
+        self.assertEqual(len(names), len(BONES))
+
+    def test_ik_chains_use_nodes_and_mirrored_limits(self):
+        ik = self.rig["ik"]
+        self.assertEqual(len(ik), 2)
+        left = ik[0]
+        self.assertEqual(left["name"], "左足ＩＫ")
+        self.assertEqual(left["node"], 9)  # node 0 is the synthetic root
+        self.assertEqual(left["target"], 5)
+        self.assertEqual([link["node"] for link in left["links"]], [4, 3])
+        # Knee range [-180, -0.5] deg on X becomes [0.5, 180] deg once Z is mirrored.
+        self.assertTrue(close(left["links"][0]["limit_min"], [0.5 * DEG, 0.0, 0.0]))
+        self.assertTrue(close(left["links"][0]["limit_max"], [180 * DEG, 0.0, 0.0]))
+        self.assertNotIn("limit_min", left["links"][1])
+        layers = {bone["name"]: (bone["layer"], bone["after_physics"]) for bone in self.rig["bones"]}
+        self.assertEqual(layers["右足ＩＫ"], (1, False))
+        self.assertEqual(layers["左ひざ補助"], (2, True))
+
+    def test_append_bone(self):
+        self.assertEqual(self.rig["append"], [{
+            "node": 11, "name": "左ひざ補助", "source": 4, "ratio": 0.5, "rotation": True, "translation": False,
+            "local": True}])
+
+    def test_rigid_bodies_and_joints_in_engine_frame(self):
+        bodies = self.rig["rigid_bodies"]
+        self.assertEqual([body["shape"] for body in bodies], ["sphere", "box", "capsule"])
+        self.assertEqual([body["mode"] for body in bodies], ["kinematic", "dynamic", "dynamic_bone_aligned"])
+        self.assertTrue(close(bodies[0]["size"], [0.08]))
+        self.assertTrue(close(bodies[1]["size"], [0.04, 0.08, 0.02]))
+        self.assertTrue(close(bodies[2]["size"], [0.024, 0.16]))
+        self.assertTrue(close(bodies[1]["position"], [0.0, 0.88, -0.08]))
+        self.assertTrue(close(bodies[1]["rotation"], [-0.1, -0.2, 0.3]))
+        self.assertEqual(bodies[1]["node"], 2)
+        self.assertEqual(bodies[0]["collides_with"], [0])
+        self.assertEqual(bodies[1]["collides_with"], [0, 1])
+        joint = self.rig["joints"][0]
+        self.assertEqual((joint["rigid_a"], joint["rigid_b"]), (0, 1))
+        self.assertTrue(close(joint["translation_min"], [0.0, 0.0, -0.16]))
+        self.assertTrue(close(joint["translation_max"], [0.0, 0.0, 0.08]))
+        self.assertTrue(close(joint["rotation_min"], [-0.5, -0.75, -1.0]))
+        self.assertTrue(close(joint["rotation_max"], [0.5, 0.25, 1.0]))
+        self.assertTrue(close(joint["spring_rotation"], [10.0, 20.0, 30.0]))
+
+    def test_morph_table_and_group_expansion(self):
+        mesh = self.gltf["meshes"][0]
+        self.assertEqual(mesh["extras"]["targetNames"], ["あ", "い", "まばたき"])
+        morphs = {morph["name"]: morph for morph in self.rig["morphs"]}
+        self.assertEqual(morphs["い"]["target"], 1)
+        self.assertEqual(morphs["笑い"]["kind"], "group")
+        self.assertEqual(morphs["笑い"]["target_weights"], {"0": 0.25, "2": 0.5})
+        # にっこり = 0.5 * (0.5 * まばたき + 0.25 * あ) + 1.0 * い
+        self.assertEqual(morphs["にっこり"]["target_weights"], {"0": 0.125, "1": 1.0, "2": 0.25})
+        self.assertEqual(morphs["切替"]["kind"], "flip")
+        self.assertEqual(morphs["腰回し"]["bones"][0]["node"], 2)
+        self.assertTrue(close(morphs["腰回し"]["bones"][0]["translation"], [0.0, 0.0, -0.08]))
+        self.assertEqual(morphs["材質"]["materials"][0]["material"], -1)
+        self.assertEqual(morphs["材質"]["materials"][0]["operation"], "add")
+
+    def test_sidecar_summary(self):
+        self.assertEqual(self.sidecar["mmd"], {
+            "bones": len(BONES), "ik": 2, "append": 1, "rigid_bodies": 3, "joints": 2, "morphs": len(MORPHS)})
+        self.assertTrue(self.sidecar["outline_normals"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
