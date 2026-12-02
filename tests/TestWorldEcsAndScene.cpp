@@ -726,7 +726,9 @@ TEST_CASE(
             if (!FileName.ends_with(".scene.json")) {
                 continue;
             }
-            const std::string LogicalPath = Prefix + "scenes/" + FileName;
+            std::string LogicalPath = Prefix;
+            LogicalPath += "scenes/";
+            LogicalPath += FileName;
             INFO("Validating scene file: " << LogicalPath);
 
             plana::world::World Staging(0x5CE4EULL);
@@ -750,7 +752,9 @@ TEST_CASE(
                 continue;
             }
             const std::string FileName = Entry.path().filename().generic_string();
-            const std::string LogicalPath = Prefix + "config/" + FileName;
+            std::string LogicalPath = Prefix;
+            LogicalPath += "config/";
+            LogicalPath += FileName;
             INFO("Validating config file: " << LogicalPath);
 
             std::string RawText;

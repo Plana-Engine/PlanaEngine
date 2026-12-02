@@ -351,7 +351,8 @@ struct DevToolsSession::ImplState {
         std::ifstream Stream(RegistryPath);
         if (!Stream.is_open()) {
             OutError = std::format("project registry '{}' not found", RegistryPath.string());
-            return nlohmann::json(nlohmann::json::value_t::discarded);
+            nlohmann::json Discarded(nlohmann::json::value_t::discarded);
+            return Discarded;
         }
         return nlohmann::json::parse(Stream, nullptr, false, true);
     }
