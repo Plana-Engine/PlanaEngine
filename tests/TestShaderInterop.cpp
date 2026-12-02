@@ -42,7 +42,6 @@ void CollectSlangUintConstants(const std::string& Source, std::map<std::string, 
 TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[render][guardrails]") {
     namespace interop = plana::render::interop;
     using plana::asset::MaterialPartRole;
-    namespace toon = plana::asset::MaterialToonFlags;
 
     const std::filesystem::path ShaderDir = GetShaderSourceDir();
     if (!std::filesystem::exists(ShaderDir / "PbrCommon.slang")) {
@@ -83,10 +82,10 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"CullFilterDoubleSided", interop::CullFilterDoubleSided},
         {"CullFilterOutline", interop::CullFilterOutline},
         {"CullFilterHairStencil", interop::CullFilterHairStencil},
-        {"ToonFlagDisableOutline", toon::DisableOutline},
-        {"ToonFlagHasShadeColor", toon::HasShadeColor},
-        {"ToonFlagDisableSeeThrough", toon::DisableSeeThrough},
-        {"ToonFlagEyeParallax", toon::EyeParallax},
+        {"ToonFlagDisableOutline", plana::asset::MaterialToonFlags::DisableOutline},
+        {"ToonFlagHasShadeColor", plana::asset::MaterialToonFlags::HasShadeColor},
+        {"ToonFlagDisableSeeThrough", plana::asset::MaterialToonFlags::DisableSeeThrough},
+        {"ToonFlagEyeParallax", plana::asset::MaterialToonFlags::EyeParallax},
         {"PartRoleNone", static_cast<plana::u32>(MaterialPartRole::None)},
         {"PartRoleFace", static_cast<plana::u32>(MaterialPartRole::Face)},
         {"PartRoleSkin", static_cast<plana::u32>(MaterialPartRole::Skin)},
