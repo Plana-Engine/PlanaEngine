@@ -45,7 +45,7 @@ public:
 
     // Enumerates sorted, deduplicated logical file paths under a mounted directory (e.g. "scenes"),
     // optionally filtered by filename suffix (e.g. ".scene.json"). Recursive also walks subdirectories
-    // (symlinked directories are not followed) and returns paths like "scenes/<subdir>/x.scene.json".
+    // (symlinked directories are not followed) and returns paths like "local/<asset>/x.scene.json".
     [[nodiscard]] std::vector<std::string> ListFiles(
         std::string_view LogicalDir,
         std::string_view SuffixFilter = {},

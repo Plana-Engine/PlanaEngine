@@ -187,23 +187,23 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     REQUIRE(Session.GetScenePath() == "scenes/untitled.scene.json");
     REQUIRE(Engine.StepFrames(1) == 1);
 
-    // Committed scenes come first (sorted), then gitignored local-only scenes under local/scenes/ (sorted).
+    // Committed scenes come first (sorted), then gitignored local-only scenes under scenes/local/ (sorted).
     const std::vector<std::string> Scenes = Session.ListLoadableScenes();
     const auto IsLocal = [](const std::string& Path) {
-        return Path.starts_with("local/scenes/");
+        return Path.starts_with("scenes/local/");
     };
     const auto LocalBegin = std::ranges::find_if(Scenes, IsLocal);
     REQUIRE(std::is_sorted(Scenes.begin(), LocalBegin));
     REQUIRE(std::is_sorted(LocalBegin, Scenes.end()));
-    REQUIRE(std::all_of(Scenes.begin(), LocalBegin, [](const std::string& Path) {
+    REQUIRE(std::ranges::all_of(Scenes, [](const std::string& Path) {
         return Path.starts_with("scenes/");
     }));
     REQUIRE(std::all_of(LocalBegin, Scenes.end(), IsLocal));
     const std::string Chosen = "scenes/m3_pbr_showcase.scene.json";
     REQUIRE(std::ranges::find(Scenes, Chosen) != Scenes.end());
     REQUIRE(std::ranges::find(Scenes, "scenes/default_sandbox.scene.json") != Scenes.end());
-    if (std::filesystem::exists(GetContentDir() / "local" / "scenes" / "zzz_belle" / "zzz_belle_full.scene.json")) {
-        REQUIRE(std::ranges::find(Scenes, "local/scenes/zzz_belle/zzz_belle_full.scene.json") != Scenes.end());
+    if (std::filesystem::exists(GetContentDir() / "scenes" / "local" / "zzz_belle" / "zzz_belle_full.scene.json")) {
+        REQUIRE(std::ranges::find(Scenes, "scenes/local/zzz_belle/zzz_belle_full.scene.json") != Scenes.end());
     }
 
     std::string Err;

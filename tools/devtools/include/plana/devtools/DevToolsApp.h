@@ -49,7 +49,7 @@ public:
     void InjectSaveShortcutInput() noexcept;
 
     // Scene files offered by the "Scene > Load Scene" menu: every `*.scene.json` under VFS `scenes/` (subdirectories
-    // included), committed scenes first, then the gitignored local-only `local/scenes/...`; each group sorted.
+    // included), committed scenes first, then the gitignored local-only `scenes/local/...`; each group sorted.
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;
     // Loads a scene exactly like picking it from the "Load Scene" menu: on success the save path follows the
     // loaded file and the selection resets; on failure the current scene and save path are kept.

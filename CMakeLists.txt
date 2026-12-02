@@ -115,7 +115,7 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
     else()
         message(WARNING
             "${PLANA_CLANG_TIDY_EXE} (${_plana_clang_tidy_version}) has no --experimental-custom-checks; "
-            "custom checks in cmake/ClangTidyCustomChecks.yaml (AGENTS.md 3.15 auto rule) are skipped.")
+            "custom checks in cmake/ClangTidyCustomChecks.yaml (AGENTS.md 3.14 auto rule) are skipped.")
     endif()
     unset(_plana_clang_tidy_version)
     unset(_plana_clang_tidy_help)
