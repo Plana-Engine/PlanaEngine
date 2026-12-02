@@ -240,7 +240,7 @@ struct SolverHarness {
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m5_humanoid_showcase.scene.json";
+    Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.RandomSeed = 0x504C414E415F4D36ULL;
     Cfg.DeterministicClock = true;
@@ -898,7 +898,7 @@ TEST_CASE(
     // The shipped JSON mirrors the built-in defaults (no balance constants hidden in C++).
     platform::VirtualFileSystem Vfs;
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDir().string()}));
-    REQUIRE(Store.LoadFromFile(Vfs, "config/humanoid_springbone.springbone.json"));
+    REQUIRE(Store.LoadFromFile(Vfs, "engine://config/humanoid_springbone.springbone.json"));
     CHECK(Store.GetRevision() == InitialRevision + 1u);
     const anim::SpringBoneTuningParams& Loaded = Store.GetParams();
     CHECK(Loaded.Enabled == Defaults.Enabled);

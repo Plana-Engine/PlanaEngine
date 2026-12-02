@@ -996,11 +996,11 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(Cfg));
 
     // Verify VFS dynamic scene enumeration discovers all .scene.json files in sorted order.
-    const std::vector<std::string> Scenes = Engine.GetVfs().ListFiles("scenes", ".scene.json");
+    const std::vector<std::string> Scenes = Engine.GetVfs().ListFiles("engine://scenes", ".scene.json");
     CHECK(Scenes.size() >= 4u);
     CHECK(std::ranges::is_sorted(Scenes));
-    CHECK(std::ranges::find(Scenes, "scenes/default_sandbox.scene.json") != Scenes.end());
-    CHECK(std::ranges::find(Scenes, "scenes/m5_humanoid_showcase.scene.json") != Scenes.end());
+    CHECK(std::ranges::find(Scenes, "engine://scenes/default_sandbox.scene.json") != Scenes.end());
+    CHECK(std::ranges::find(Scenes, "engine://scenes/m5_humanoid_showcase.scene.json") != Scenes.end());
 
     // Inject MoveForward + Sprint + raw KeyI + Digit1 via AgentDispatcher sim.step.
     // Because Module.HandlesCharacterInput() == true, PlayerCharacter must NOT receive default move/sprint input.

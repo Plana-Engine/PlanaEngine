@@ -8,7 +8,7 @@ if(NOT DEFINED SOURCE_ROOT)
 endif()
 
 # Committed data files (scenes, prefabs, config JSON, glTF, test fixtures) must never reference the gitignored
-# `content/local/` tree (VFS `local/...`), or the file only works on the machine that has the local assets. Code, scripts, and docs may name the folder (DevTools/launcher list
+# `content/local/` tree (VFS `engine://local/...`, or a game's `game://local/...`), or the file only works on the machine that has the local assets. Code, scripts, and docs may name the folder (DevTools/launcher list
 # it, tools convert it), so only data files are scanned. The gitignored trees themselves are skipped.
 file(GLOB_RECURSE LOCAL_REF_DATA_FILES
     LIST_DIRECTORIES false
@@ -18,6 +18,7 @@ file(GLOB_RECURSE LOCAL_REF_DATA_FILES
     "${SOURCE_ROOT}/tests/*.json"
 )
 list(FILTER LOCAL_REF_DATA_FILES EXCLUDE REGEX "^${SOURCE_ROOT}/content/(local|cooked|external)/")
+list(FILTER LOCAL_REF_DATA_FILES EXCLUDE REGEX "^${SOURCE_ROOT}/games/[^/]+/content/(local|cooked)/")
 set(LOCAL_REF_REGEX "(^|[\"/\\\\])local[/\\\\]")
 set(LOCAL_REF_ERRORS "")
 foreach(DATA_PATH IN LISTS LOCAL_REF_DATA_FILES)

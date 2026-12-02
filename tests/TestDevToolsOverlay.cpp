@@ -36,7 +36,7 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m3_pbr_showcase.scene.json";
+    Cfg.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
     Cfg.Window.Width = 960;
     Cfg.Window.Height = 540;
 
@@ -148,7 +148,7 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
 
         plana::devtools::DevToolsSession SaveSession;
         REQUIRE(SaveSession.Initialize(SaveEngine));
-        SaveSession.SetScenePath("scenes/saved_via_ctrl_s.scene.json");
+        SaveSession.SetScenePath("engine://scenes/saved_via_ctrl_s.scene.json");
         REQUIRE(SaveEngine.StepFrames(1) == 1);
         REQUIRE(SaveSession.GetSavedOperationsCount() == 0ULL);
 
@@ -221,7 +221,7 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     REQUIRE(MeshCount > 0u);
 
     // A failed load keeps the current scene and save path
-    REQUIRE(!Session.LoadScene("scenes/does_not_exist.scene.json", Err));
+    REQUIRE(!Session.LoadScene("engine://scenes/does_not_exist.scene.json", Err));
     REQUIRE(!Err.empty());
     REQUIRE(Session.GetScenePath() == Chosen);
     REQUIRE(!Session.LoadScene("", Err));

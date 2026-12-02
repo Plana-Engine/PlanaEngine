@@ -52,7 +52,7 @@ TEST_CASE(
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m5_humanoid_showcase.scene.json";
+    Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.Window.Width = 320;
     Cfg.Window.Height = 240;
 

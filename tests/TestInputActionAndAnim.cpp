@@ -23,7 +23,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
 
     platform::InputActionMap ActionMap;
     std::string Error;
-    REQUIRE(ActionMap.LoadFromFile(Vfs, "config/input_bindings.json", Error));
+    REQUIRE(ActionMap.LoadFromFile(Vfs, "engine://config/input_bindings.json", Error));
     CHECK(Error.empty());
     CHECK(ActionMap.GetActiveContext() == "Default");
 
