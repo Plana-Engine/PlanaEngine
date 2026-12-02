@@ -33,7 +33,7 @@ try {
     foreach ($SceneName in $Scenes) {
         $ScenePath = "scenes/$SceneName.scene.json"
         Write-Host "[benchmark_m6] Running ${Width}x${Height} Toon + PostFX benchmark ($Frames measured + $WarmupFrames warm-up frames) on '$ScenePath'..." -ForegroundColor Cyan
-        $RawJson = & $PlanaExe --headless --render --no-validation --content-root content --scene $ScenePath --width $Width --height $Height --frames $Frames --warmup-frames $WarmupFrames --inspect
+        $RawJson = & $PlanaExe --headless --render --no-validation --no-hot-reload --content-root content --scene $ScenePath --width $Width --height $Height --frames $Frames --warmup-frames $WarmupFrames --inspect
         if ($LASTEXITCODE -ne 0) {
             throw "plana.exe exited with code $LASTEXITCODE on '$ScenePath'"
         }

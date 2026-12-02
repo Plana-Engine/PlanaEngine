@@ -1818,11 +1818,13 @@ bool Runtime::StepFrame() {
     const u64 CurrentFrame = Stats.FramesExecuted;
     std::array<f64, static_cast<usize>(FrameStage::Count)> CurrentStageMs{};
 
-    // 1. Input & Live Hot-Reload stage (poll immediately in Headless, every 100ms in Window)
+    // 1. Input & Live Hot-Reload stage (default: poll every frame in Headless, every 100ms in Window)
     core::Timer StageTimer;
     {
         PLANA_PROFILE_SCOPE("Stage::Input");
-        if (Config.Mode == RuntimeMode::Headless || HotReloadPollTimer.ElapsedMillis() >= 100.0) {
+        const u32 PollIntervalMs =
+            Config.HotReloadPollIntervalMs.value_or((Config.Mode == RuntimeMode::Headless) ? 0u : 100u);
+        if (PollIntervalMs == 0u || HotReloadPollTimer.ElapsedMillis() >= static_cast<f64>(PollIntervalMs)) {
             HotReloadPollTimer.Reset();
             (void)PollHotReload();
         }

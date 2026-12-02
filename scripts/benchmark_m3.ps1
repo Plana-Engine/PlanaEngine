@@ -110,7 +110,7 @@ try {
     }
 
     Write-Host "[benchmark_m3] Running ${Width}x${Height} PBR+CSM+IBL+PostFX benchmark ($Frames measured + $WarmupFrames warm-up frames) on '$ScenePath'..." -ForegroundColor Cyan
-    $RawJson = & $PlanaExe --headless --render --no-validation --content-root content --scene $ScenePath --width $Width --height $Height --frames $Frames --warmup-frames $WarmupFrames --inspect
+    $RawJson = & $PlanaExe --headless --render --no-validation --no-hot-reload --content-root content --scene $ScenePath --width $Width --height $Height --frames $Frames --warmup-frames $WarmupFrames --inspect
     if ($LASTEXITCODE -ne 0) {
         throw "plana.exe exited with code $LASTEXITCODE"
     }

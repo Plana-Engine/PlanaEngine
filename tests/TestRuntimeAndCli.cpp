@@ -3,12 +3,15 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
+#include <filesystem>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
+#include "TestTempPath.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
@@ -655,4 +658,72 @@ TEST_CASE("CLI --warmup-frames extends bounded runs and rejects invalid values",
     REQUIRE(!plana::cli::ParseArgs(Overflow).Ok);
 
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+namespace {
+
+// Boots a headless runtime on a temp content root, writes a Tuning file, edits it on disk, and steps one frame.
+// Returns how many Hot Reload events that frame applied.
+[[nodiscard]] plana::u64 CountHotReloadsAfterEdit(std::optional<plana::u32> PollIntervalMs, const char* Stem) {
+    const std::filesystem::path TempContent = plana::test::MakeUniqueTempPath(Stem);
+    std::error_code Ec;
+    std::filesystem::remove_all(TempContent, Ec);
+    std::filesystem::create_directories(TempContent / "config", Ec);
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Cfg{};
+    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
+    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Cfg.ContentRootDir = TempContent.generic_string();
+    Cfg.EnableHotReload = true;
+    Cfg.HotReloadPollIntervalMs = PollIntervalMs;
+    REQUIRE(Engine.Initialize(Cfg));
+
+    std::string Error;
+    REQUIRE(Engine.SaveTuning("config/poll_tuning.json", Error));
+    REQUIRE(Engine.LoadTuning("config/poll_tuning.json", Error));
+    REQUIRE(Engine.GetVfs().WriteTextAtomic(
+        "config/poll_tuning.json",
+        R"({"schema_version":1,"engine":{"simulation_speed_scale":2.5}})"
+    ));
+    REQUIRE(Engine.StepFrame());
+    const plana::u64 Applied = Engine.GetStats().HotReloadEventsApplied;
+
+    Engine.Shutdown();
+    std::filesystem::remove_all(TempContent, Ec);
+    return Applied;
+}
+
+}  // namespace
+
+TEST_CASE("Hot Reload poll interval is configurable and defaults to every frame headless", "[runtime][hotreload]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    SECTION("Default headless polling applies an on-disk edit on the next frame") {
+        REQUIRE(CountHotReloadsAfterEdit(std::nullopt, "plana_poll_default") == 1u);
+    }
+    SECTION("A long interval defers polling past the first frame") {
+        REQUIRE(CountHotReloadsAfterEdit(3'600'000u, "plana_poll_deferred") == 0u);
+    }
+
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("CLI --no-hot-reload and --hot-reload-poll-ms map onto RuntimeConfig options", "[cli][hotreload]") {
+    const std::array<std::string_view, 4> Args = {"--headless", "--no-hot-reload", "--hot-reload-poll-ms", "250"};
+    const auto Parsed = plana::cli::ParseArgs(Args);
+    REQUIRE(Parsed.Ok);
+    REQUIRE_FALSE(Parsed.Options.EnableHotReload);
+    REQUIRE(Parsed.Options.HotReloadPollIntervalMs == std::optional<plana::u32>{250u});
+
+    const std::array<std::string_view, 1> DefaultArgs = {"--headless"};
+    const auto Defaults = plana::cli::ParseArgs(DefaultArgs);
+    REQUIRE(Defaults.Options.EnableHotReload);
+    REQUIRE_FALSE(Defaults.Options.HotReloadPollIntervalMs.has_value());
+
+    const std::array<std::string_view, 2> BadValue = {"--hot-reload-poll-ms", "-5"};
+    REQUIRE_FALSE(plana::cli::ParseArgs(BadValue).Ok);
+    const std::array<std::string_view, 1> MissingValue = {"--hot-reload-poll-ms"};
+    REQUIRE_FALSE(plana::cli::ParseArgs(MissingValue).Ok);
 }
