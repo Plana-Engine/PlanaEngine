@@ -679,7 +679,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
 }
 
 TEST_CASE(
-    "Static audit of all declarative content/scenes and content/config JSON files",
+    "Static audit of all declarative scene and config JSON files (engine and game content roots)",
     "[world][scene][tuning][guardrails]"
 ) {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
@@ -703,75 +703,98 @@ TEST_CASE(
 
     const plana::platform::VirtualFileSystem& Vfs = Engine.GetVfs();
 
-    // 1. Validate every .scene.json under content/scenes/ against registered component schemas.
-    plana::u32 CheckedScenes = 0;
-    for (const auto& Entry : std::filesystem::directory_iterator(ContentRoot / "scenes")) {
-        if (!Entry.is_regular_file()) {
-            continue;
+    // Content roots to audit: the engine's root content/ (engine://) and every game project's own
+    // games/<name>/content/ (read through physical paths, since only one game:// root is mounted at a time).
+    std::vector<std::pair<std::filesystem::path, std::string>> Roots{{ContentRoot, "engine://"}};
+    for (const auto& Game : std::filesystem::directory_iterator(ContentRoot.parent_path() / "games")) {
+        if (std::filesystem::is_directory(Game.path() / "content")) {
+            Roots.emplace_back(Game.path() / "content", (Game.path() / "content").generic_string() + "/");
         }
-        const std::string FileName = Entry.path().filename().generic_string();
-        if (!FileName.ends_with(".scene.json")) {
-            continue;
-        }
-        const std::string LogicalPath = "scenes/" + FileName;
-        INFO("Validating scene file: " << LogicalPath);
+    }
 
-        plana::world::World Staging(0x5CE4EULL);
-        Engine.GetWorld().CloneRegisteredComponentsTo(Staging);
-        std::string LoadErr;
-        CHECK(plana::world::SceneSerializer::LoadSceneFile(Staging, Vfs, LogicalPath, LoadErr));
-        CHECK(LoadErr.empty());
-        ++CheckedScenes;
+    // 1. Validate every .scene.json under <root>/scenes/ against registered component schemas.
+    plana::u32 CheckedScenes = 0;
+    for (const auto& [Root, Prefix] : Roots) {
+        if (!std::filesystem::is_directory(Root / "scenes")) {
+            continue;
+        }
+        for (const auto& Entry : std::filesystem::directory_iterator(Root / "scenes")) {
+            if (!Entry.is_regular_file()) {
+                continue;
+            }
+            const std::string FileName = Entry.path().filename().generic_string();
+            if (!FileName.ends_with(".scene.json")) {
+                continue;
+            }
+            std::string LogicalPath = Prefix;
+            LogicalPath += "scenes/";
+            LogicalPath += FileName;
+            INFO("Validating scene file: " << LogicalPath);
+
+            plana::world::World Staging(0x5CE4EULL);
+            Engine.GetWorld().CloneRegisteredComponentsTo(Staging);
+            std::string LoadErr;
+            CHECK(plana::world::SceneSerializer::LoadSceneFile(Staging, Vfs, LogicalPath, LoadErr));
+            CHECK(LoadErr.empty());
+            ++CheckedScenes;
+        }
     }
     CHECK(CheckedScenes >= 4u);
 
-    // 2. Validate every declarative .json under content/config/ against its typed store loader.
+    // 2. Validate every declarative .json under <root>/config/ against its typed store loader.
     plana::u32 CheckedConfigs = 0;
-    for (const auto& Entry : std::filesystem::directory_iterator(ContentRoot / "config")) {
-        if (!Entry.is_regular_file() || Entry.path().extension() != ".json") {
+    for (const auto& [Root, Prefix] : Roots) {
+        if (!std::filesystem::is_directory(Root / "config")) {
             continue;
         }
-        const std::string FileName = Entry.path().filename().generic_string();
-        const std::string LogicalPath = "config/" + FileName;
-        INFO("Validating config file: " << LogicalPath);
+        for (const auto& Entry : std::filesystem::directory_iterator(Root / "config")) {
+            if (!Entry.is_regular_file() || Entry.path().extension() != ".json") {
+                continue;
+            }
+            const std::string FileName = Entry.path().filename().generic_string();
+            std::string LogicalPath = Prefix;
+            LogicalPath += "config/";
+            LogicalPath += FileName;
+            INFO("Validating config file: " << LogicalPath);
 
-        std::string RawText;
-        REQUIRE(Vfs.ReadText(LogicalPath, RawText));
-        const nlohmann::json Parsed = nlohmann::json::parse(RawText, nullptr, false);
-        REQUIRE_FALSE(Parsed.is_discarded());
-        REQUIRE(Parsed.is_object());
+            std::string RawText;
+            REQUIRE(Vfs.ReadText(LogicalPath, RawText));
+            const nlohmann::json Parsed = nlohmann::json::parse(RawText, nullptr, false);
+            REQUIRE_FALSE(Parsed.is_discarded());
+            REQUIRE(Parsed.is_object());
 
-        std::string Err;
-        if (FileName == "engine_tuning.json") {
-            plana::world::TuningStore Store;
-            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
-        } else if (FileName == "vehicle_tuning.json") {
-            plana::physics::VehicleTuningStore Store;
-            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
-        } else if (FileName == "character_tuning.json") {
-            plana::physics::CharacterTuningStore Store;
-            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
-        } else if (FileName == "camera_tuning.json") {
-            plana::runtime::CameraTuningStore Store;
-            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
-        } else if (FileName == "physics_surfaces.json") {
-            plana::physics::SurfaceMaterialTable Store;
-            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
-        } else if (FileName == "input_bindings.json") {
-            plana::platform::InputActionMap Store;
-            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
-        } else if (FileName == "vehicle_gameplay_tuning.json") {
-            plana::games::vehicle_sandbox::VehicleGameplayTuningStore Store;
-            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
-        } else if (FileName.ends_with(".ragdoll.json")) {
-            plana::physics::RagdollTuningStore Store;
-            CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
-        } else if (FileName.ends_with(".animgraph.json")) {
-            plana::anim::AnimGraphStore Store;
-            CHECK(Store.LoadFromFile(Vfs, LogicalPath));
+            std::string Err;
+            if (FileName == "engine_tuning.json") {
+                plana::world::TuningStore Store;
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+            } else if (FileName == "vehicle_tuning.json") {
+                plana::physics::VehicleTuningStore Store;
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+            } else if (FileName == "character_tuning.json") {
+                plana::physics::CharacterTuningStore Store;
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+            } else if (FileName == "camera_tuning.json") {
+                plana::runtime::CameraTuningStore Store;
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+            } else if (FileName == "physics_surfaces.json") {
+                plana::physics::SurfaceMaterialTable Store;
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+            } else if (FileName == "input_bindings.json") {
+                plana::platform::InputActionMap Store;
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+            } else if (FileName == "vehicle_gameplay_tuning.json") {
+                plana::games::vehicle_sandbox::VehicleGameplayTuningStore Store;
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+            } else if (FileName.ends_with(".ragdoll.json")) {
+                plana::physics::RagdollTuningStore Store;
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+            } else if (FileName.ends_with(".animgraph.json")) {
+                plana::anim::AnimGraphStore Store;
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
+            }
+            CHECK(Err.empty());
+            ++CheckedConfigs;
         }
-        CHECK(Err.empty());
-        ++CheckedConfigs;
     }
     CHECK(CheckedConfigs >= 8u);
 

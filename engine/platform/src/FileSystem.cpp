@@ -249,8 +249,19 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         Impl->MountUnlocked("content", PathToUtf8(Root), Priority, true);
     };
 
+    // The active game project's own content root ('game://'); 'local' and 'cooked' stay inside it.
+    const std::filesystem::path GameRel = Config.GameProjectName.empty()
+        ? std::filesystem::path{}
+        : std::filesystem::path("games") / Utf8ToPath(Config.GameProjectName) / "content";
+    const auto MountGameContent = [this, &GameRel, &Ec](const std::filesystem::path& Base, i32 Priority) {
+        if (!GameRel.empty() && std::filesystem::is_directory(Base / GameRel, Ec)) {
+            Impl->MountUnlocked("game", PathToUtf8(Base / GameRel), Priority, true);
+        }
+    };
+
     // 1. Staged runtime directories adjacent to executable binary.
     MountEngineContent(Impl->ExecutableDir / "content", 50);
+    MountGameContent(Impl->ExecutableDir, 50);
     Impl->MountUnlocked("cooked", PathToUtf8(Impl->ExecutableDir / "content" / "cooked"), 50, true);
     Impl->MountUnlocked("shaders", PathToUtf8(Impl->ExecutableDir / "shaders"), 50, false);
 
@@ -265,6 +276,7 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         const i32 DevPriority = IsSourceRepoRoot ? 60 : 20;
         if (std::filesystem::exists(Probe / "content", Ec)) {
             MountEngineContent(Probe / "content", DevPriority);
+            MountGameContent(Probe, DevPriority);
             Impl->MountUnlocked("cooked", PathToUtf8(Probe / "content" / "cooked"), DevPriority, true);
         }
         if (std::filesystem::exists(Probe / "engine" / "render" / "shaders", Ec)) {
@@ -282,6 +294,9 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         MountEngineContent(Utf8ToPath(Config.CustomContentRoot), 100);
         const std::filesystem::path CustomCooked = Utf8ToPath(Config.CustomContentRoot) / "cooked";
         Impl->MountUnlocked("cooked", PathToUtf8(CustomCooked), 100, true);
+    }
+    if (!Config.GameContentRoot.empty()) {
+        Impl->MountUnlocked("game", Config.GameContentRoot, 100, true);
     }
 
     // 4. Writable screenshot output, kept out of 'content' so captures never land next to source data.

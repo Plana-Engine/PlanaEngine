@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "plana/core/Types.h"
+#include "plana/devtools/SceneHandoff.h"
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
@@ -48,9 +49,12 @@ public:
     [[nodiscard]] std::string GetScenePath() const;
     void InjectSaveShortcutInput() noexcept;
 
-    // Scene files offered by the "Scene > Load Scene" menu: every `*.scene.json` under VFS `scenes/` (subdirectories
-    // included), committed scenes first, then the gitignored local-only `local/scenes/...`; each group sorted.
+    // Scene files offered by the "Scene > Load Scene" menu: every `*.scene.json` under `engine://scenes/` and (when
+    // a game content root is mounted) `game://scenes/` (subdirectories included), committed scenes first, then the
+    // gitignored local-only `engine://local/scenes/...` and `game://local/scenes/...`; each group sorted.
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;
+    // Scenes of other registered game projects (project registry `content_dir`), offered for handoff.
+    [[nodiscard]] std::vector<GameProjectScene> ListOtherProjectScenes() const;
     // Loads a scene exactly like picking it from the "Load Scene" menu: on success the save path follows the
     // loaded file and the selection resets; on failure the current scene and save path are kept.
     bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
@@ -59,6 +63,8 @@ public:
     // registered project executable providing it, records the launch request and asks the runtime to quit.
     // The executable's entry point launches TakePendingHandoff() after a full shutdown (agent port and GPU freed).
     bool RequestSceneHandoff(std::string_view ScenePath, std::string& OutError);
+    // Same, for a scene known to need GameModule (another project's game:// scene this process cannot read).
+    bool RequestSceneHandoff(std::string_view ScenePath, std::string_view GameModule, std::string& OutError);
     [[nodiscard]] std::optional<platform::ProcessLaunchRequest> TakePendingHandoff();
 
     [[nodiscard]] u64 GetBuiltFrames() const noexcept;

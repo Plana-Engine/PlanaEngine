@@ -45,6 +45,11 @@ namespace {
 #endif
 }
 
+// The vehicle sandbox project's own content root (game://), for runtimes started without its game module.
+[[nodiscard]] std::string GetVehicleSandboxContentDir() {
+    return (GetContentDir().parent_path() / "games" / "vehicle_sandbox" / "content").string();
+}
+
 [[nodiscard]] std::vector<plana::platform::InputFrame> BuildDeterministic1000FrameScript() {
     using namespace plana;
 
@@ -114,7 +119,7 @@ TEST_CASE(
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m4_vehicle_sandbox.scene.json";
+    Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.DeterministicClock = true;
     Cfg.WorkerThreads = 2;
@@ -329,7 +334,7 @@ TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsy
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m4_vehicle_sandbox.scene.json";
+    Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
     Cfg.DeterministicClock = true;
     Cfg.WorkerThreads = 2;
     Cfg.GameModule = &VehicleModule;
@@ -430,7 +435,7 @@ TEST_CASE(
             Cfg.Graphics = runtime::GraphicsMode::Disabled;
             Cfg.DemoScene = render::DemoSceneKind::WorldScene;
             Cfg.ContentRootDir = GetContentDir().string();
-            Cfg.InitialScenePath = "scenes/m4_vehicle_sandbox.scene.json";
+            Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
             Cfg.FixedTimestepSeconds = 1.0 / 60.0;
             Cfg.RandomSeed = 0x504C414E415F4D34ULL;
             Cfg.DeterministicClock = true;
@@ -539,7 +544,8 @@ TEST_CASE("M4 Vehicle & Character Sandbox GPU Skinning + PBR + CSM Golden Image 
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m4_vehicle_sandbox.scene.json";
+    Cfg.GameContentRootDir = GetVehicleSandboxContentDir();
+    Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
     Cfg.Window.Width = 320;
     Cfg.Window.Height = 240;
 
@@ -751,7 +757,7 @@ TEST_CASE(
         ModCfg.Graphics = runtime::GraphicsMode::Disabled;
         ModCfg.DemoScene = render::DemoSceneKind::WorldScene;
         ModCfg.ContentRootDir = GetContentDir().string();
-        ModCfg.InitialScenePath = "scenes/m4_vehicle_sandbox.scene.json";
+        ModCfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
         ModCfg.DeterministicClock = true;
         ModCfg.WorkerThreads = 2;
         ModCfg.GameModule = &Mod;
@@ -826,7 +832,8 @@ TEST_CASE(
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m4_vehicle_sandbox.scene.json";
+    Cfg.GameContentRootDir = GetVehicleSandboxContentDir();
+    Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
     Cfg.DeterministicClock = true;
     Cfg.WorkerThreads = 2;
     Cfg.GameModule = nullptr;
@@ -876,6 +883,7 @@ TEST_CASE(
         Cfg.Graphics = runtime::GraphicsMode::Disabled;
         Cfg.DemoScene = render::DemoSceneKind::WorldScene;
         Cfg.ContentRootDir = GetContentDir().string();
+        Cfg.GameContentRootDir = GetVehicleSandboxContentDir();
         Cfg.InitialScenePath = std::string(ScenePath);
         Cfg.FixedTimestepSeconds = 1.0 / 60.0;
         Cfg.DeterministicClock = true;
@@ -912,8 +920,8 @@ TEST_CASE(
         Engine.Shutdown();
     };
 
-    VerifyParkedSceneVehicle("scenes/m4_vehicle_sandbox.scene.json", "SportsCoupe");
-    VerifyParkedSceneVehicle("scenes/m5_humanoid_showcase.scene.json", "TestCoupe");
+    VerifyParkedSceneVehicle("game://scenes/m4_vehicle_sandbox.scene.json", "SportsCoupe");
+    VerifyParkedSceneVehicle("engine://scenes/m5_humanoid_showcase.scene.json", "TestCoupe");
 
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
@@ -980,7 +988,8 @@ TEST_CASE(
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = PLANA_TEST_CONTENT_DIR;
-    Cfg.InitialScenePath = "scenes/m4_vehicle_sandbox.scene.json";
+    Cfg.GameContentRootDir = GetVehicleSandboxContentDir();
+    Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
     Cfg.GameModule = &Module;
 
     runtime::Runtime Engine;

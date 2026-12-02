@@ -46,6 +46,20 @@ function(plana_add_game_projects)
     endforeach()
 endfunction()
 
+# Mirrors SRC_DIR into DST_DIR at configure time (cooked/ excluded: the cooker writes there directly): copies
+# everything and removes staged files whose source is gone, so moved scenes never linger in the staged copy.
+function(_plana_mirror_game_content SRC_DIR DST_DIR)
+    if(EXISTS "${DST_DIR}")
+        file(GLOB_RECURSE _staged RELATIVE "${DST_DIR}" "${DST_DIR}/*")
+        foreach(_rel IN LISTS _staged)
+            if(NOT _rel MATCHES "^cooked/" AND NOT EXISTS "${SRC_DIR}/${_rel}")
+                file(REMOVE "${DST_DIR}/${_rel}")
+            endif()
+        endforeach()
+    endif()
+    file(COPY "${SRC_DIR}/" DESTINATION "${DST_DIR}" PATTERN "cooked" EXCLUDE)
+endfunction()
+
 # Fails configuration when PROJECT_DIR holds an entry outside the standard games/<name>/ layout.
 function(_plana_check_game_project_layout PROJECT_DIR DESCRIPTOR_REL)
     set(_errors "")
@@ -114,11 +128,15 @@ function(plana_add_game_project)
             "${_descriptor_rel}: module_target '${_module_target}' is not defined; define the IGameModule "
             "library before calling plana_add_game_project()")
     endif()
-    # default_scene is a VFS path with an explicit content-root prefix (engine:// = root content/).
+    # default_scene is a VFS path with an explicit content-root prefix: engine:// (root content/) or game://
+    # (this project's own content/ folder).
     if(_default_scene MATCHES "^engine://(.+)$")
         set(_default_scene_file "${CMAKE_SOURCE_DIR}/content/${CMAKE_MATCH_1}")
+    elseif(_default_scene MATCHES "^game://(.+)$")
+        set(_default_scene_file "${CMAKE_CURRENT_SOURCE_DIR}/content/${CMAKE_MATCH_1}")
     else()
-        message(FATAL_ERROR "${_descriptor_rel}: default_scene '${_default_scene}' must start with engine://")
+        message(FATAL_ERROR
+            "${_descriptor_rel}: default_scene '${_default_scene}' must start with engine:// or game://")
     endif()
     if(NOT EXISTS "${_default_scene_file}")
         message(FATAL_ERROR "${_descriptor_rel}: default_scene '${_default_scene}' does not exist (${_default_scene_file})")
@@ -139,8 +157,16 @@ function(plana_add_game_project)
             plana::cli_lib
     )
 
+    # The project's own content root (game:// at runtime): staged next to the executable like the root content/,
+    # and recorded in the registry so engine-only DevTools can list its scenes for handoff.
+    set(_content_dir "")
+    if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/content")
+        set(_content_dir "${CMAKE_CURRENT_SOURCE_DIR}/content")
+        _plana_mirror_game_content("${_content_dir}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${_name}/content")
+    endif()
+
     set_property(GLOBAL APPEND PROPERTY PLANA_GAME_PROJECTS "${_name}")
-    foreach(_key IN ITEMS display_name description kind executable game_module module_target default_scene)
+    foreach(_key IN ITEMS display_name description kind executable game_module module_target default_scene content_dir)
         set_property(GLOBAL PROPERTY PLANA_GAME_PROJECT_${_name}_${_key} "${_${_key}}")
     endforeach()
     set_property(GLOBAL PROPERTY PLANA_GAME_PROJECT_${_name}_descriptor "${_descriptor_rel}")
@@ -157,7 +183,7 @@ function(plana_write_game_project_registry)
         set(_entry "{}")
         _plana_json_quote(_quoted "${_name}")
         string(JSON _entry SET "${_entry}" name "${_quoted}")
-        foreach(_key IN ITEMS display_name description kind game_module default_scene descriptor)
+        foreach(_key IN ITEMS display_name description kind game_module default_scene content_dir descriptor)
             get_property(_value GLOBAL PROPERTY PLANA_GAME_PROJECT_${_name}_${_key})
             _plana_json_quote(_quoted "${_value}")
             string(JSON _entry SET "${_entry}" ${_key} "${_quoted}")

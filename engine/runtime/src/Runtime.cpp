@@ -292,6 +292,10 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     platform::VfsConfig VfsCfg{};
     VfsCfg.CustomContentRoot = Self->Config.ContentRootDir;
     VfsCfg.CaptureDir = Self->Config.CaptureDir;
+    // The game module's own content folder (games/<project>/content) becomes 'game://'.
+    VfsCfg.GameProjectName =
+        (Self->Config.GameModule != nullptr) ? std::string(Self->Config.GameModule->GetProjectName()) : std::string{};
+    VfsCfg.GameContentRoot = Self->Config.GameContentRootDir;
     VfsCfg.AllowPhysicalPathFallback = Self->Config.AllowPhysicalPaths;
     // Every failure below unwinds through this one rollback, which tears down exactly the stages
     // that came up (in reverse order), so a failed Initialize leaves the Runtime re-initializable.

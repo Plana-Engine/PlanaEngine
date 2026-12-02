@@ -40,7 +40,7 @@ constexpr u64 FrameCount = 120;
 constexpr u64 CaptureEvery = 7;
 
 struct CaptureCase {
-    std::string_view SceneName;
+    std::string_view ScenePath;
     bool WithVehicleSandbox = false;
 };
 
@@ -87,14 +87,14 @@ struct CaptureCase {
     return Entities.dump();
 }
 
-[[nodiscard]] runtime::RuntimeConfig MakeConfig(std::string_view SceneName, gameplay::IGameModule* Module) {
+[[nodiscard]] runtime::RuntimeConfig MakeConfig(std::string_view ScenePath, gameplay::IGameModule* Module) {
     runtime::RuntimeConfig Cfg{};
     Cfg.InstanceName = "plana-capture-determinism";
     Cfg.Mode = runtime::RuntimeMode::Headless;
     Cfg.Graphics = runtime::GraphicsMode::Enabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/" + std::string(SceneName) + ".scene.json";
+    Cfg.InitialScenePath = std::string(ScenePath);
     Cfg.Window.Width = 160;
     Cfg.Window.Height = 120;
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
@@ -116,13 +116,13 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(false);
 
     static constexpr std::array<CaptureCase, 3> Cases = {{
-        {.SceneName = "m4_vehicle_sandbox", .WithVehicleSandbox = true},
-        {.SceneName = "m5_humanoid_showcase", .WithVehicleSandbox = true},
-        {.SceneName = "m6_character_sidelight"},
+        {.ScenePath = "game://scenes/m4_vehicle_sandbox.scene.json", .WithVehicleSandbox = true},
+        {.ScenePath = "engine://scenes/m5_humanoid_showcase.scene.json", .WithVehicleSandbox = true},
+        {.ScenePath = "engine://scenes/m6_character_sidelight.scene.json"},
     }};
 
     for (const CaptureCase& Case : Cases) {
-        DYNAMIC_SECTION("Scene " << Case.SceneName) {
+        DYNAMIC_SECTION("Scene " << Case.ScenePath) {
             const std::vector<platform::InputFrame> Script = BuildInputScript();
 
             // Runs the scripted frames; with Capture set, also captures after every CaptureEvery-th frame.
@@ -132,7 +132,7 @@ TEST_CASE(
                     Module = std::make_unique<games::vehicle_sandbox::VehicleSandboxModule>();
                 }
                 runtime::Runtime Engine;
-                if (!Engine.Initialize(MakeConfig(Case.SceneName, Module.get()))) {
+                if (!Engine.Initialize(MakeConfig(Case.ScenePath, Module.get()))) {
                     return false;
                 }
                 for (const platform::InputFrame& Frame : Script) {
