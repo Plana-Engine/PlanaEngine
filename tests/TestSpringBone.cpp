@@ -20,11 +20,14 @@
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/World.h"
 
 #if defined(PLANA_HAS_COOKER)
 #include "plana/cooker/SpringBoneCooker.h"

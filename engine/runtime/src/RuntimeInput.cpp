@@ -1,10 +1,11 @@
-// Input latching between rendered frames and fixed simulation ticks (Runtime::InputLatch).
+// Input latching between rendered frames and fixed simulation ticks (Runtime::Impl::InputLatch).
 
+#include "RuntimeImpl.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::runtime {
 
-void Runtime::InputLatch::Reset() noexcept {
+void Runtime::Impl::InputLatch::Reset() noexcept {
     PressedMask = 0;
     ReleasedMask = 0;
     KeysPressedMask = {};
@@ -13,7 +14,7 @@ void Runtime::InputLatch::Reset() noexcept {
     RigLookDelta = core::Vec2{0.0f, 0.0f};
 }
 
-void Runtime::InputLatch::Accumulate(const platform::InputFrame& Input, bool LatchRigLook) noexcept {
+void Runtime::Impl::InputLatch::Accumulate(const platform::InputFrame& Input, bool LatchRigLook) noexcept {
     PressedMask |= Input.PressedMask;
     ReleasedMask |= Input.ReleasedMask;
     for (usize Word = 0; Word < platform::KeyBitWordCount; ++Word) {
@@ -26,7 +27,7 @@ void Runtime::InputLatch::Accumulate(const platform::InputFrame& Input, bool Lat
     }
 }
 
-core::Vec2 Runtime::InputLatch::ConsumeInto(platform::InputFrame& TickInput) noexcept {
+core::Vec2 Runtime::Impl::InputLatch::ConsumeInto(platform::InputFrame& TickInput) noexcept {
     TickInput.PressedMask = PressedMask;
     TickInput.ReleasedMask = ReleasedMask;
     TickInput.KeysPressedMask = KeysPressedMask;

@@ -20,6 +20,8 @@
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/World.h"
 
 namespace {
 
@@ -176,7 +178,7 @@ TEST_CASE(
     CHECK(Engine.GetToonLook().HasProfile("backlight"));
     CHECK(Engine.GetPostProcessLook().HasProfile("character_closeup"));
 
-    render::RenderScene Scene = Engine.BuildWorldRenderScene(false, true);
+    render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(Scene.PostProcess.DepthOfField.Enabled);
     CHECK(Scene.PostProcess.Bloom.Enabled);
     CHECK(Scene.PostProcess.ColorGrading.Enabled);
@@ -257,7 +259,7 @@ TEST_CASE(
 
     // 1. The shipped close-up scene tracks the heroine: focus sits on her face, not at a fixed value.
     REQUIRE(Cam->FocusMode == world::CameraFocusMode::TrackTarget);
-    const f32 Focus0 = Engine.BuildWorldRenderScene(false, true).PostProcess.DepthOfField.FocusDistanceM;
+    const f32 Focus0 = Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM;
     CHECK(Focus0 > 0.55f);
     CHECK(Focus0 < 0.95f);
     CHECK(Cam->CurrentFocusDistanceM == Catch::Approx(Focus0));
@@ -270,7 +272,7 @@ TEST_CASE(
     CamTrans->Position.Z += static_cast<f64>(Nudge.z);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(
-        Engine.BuildWorldRenderScene(false, true).PostProcess.DepthOfField.FocusDistanceM ==
+        Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM ==
         Catch::Approx(Focus0 + 0.25f).margin(0.01f)
     );
     CamTrans->Position.X -= static_cast<f64>(Nudge.x);
@@ -285,17 +287,18 @@ TEST_CASE(
     CamTrans->Position.Y += static_cast<f64>(Back.y);
     CamTrans->Position.Z += static_cast<f64>(Back.z);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    const f32 FocusMid = Engine.BuildWorldRenderScene(false, true).PostProcess.DepthOfField.FocusDistanceM;
+    const f32 FocusMid = Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM;
     CHECK(FocusMid > Focus0 + 0.01f);
     CHECK(FocusMid < Focus0 + 0.90f);
     REQUIRE(Engine.StepFrames(120) == 120ULL);
-    const f32 FocusSettled = Engine.BuildWorldRenderScene(false, true).PostProcess.DepthOfField.FocusDistanceM;
+    const f32 FocusSettled =
+        Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM;
     CHECK(FocusSettled == Catch::Approx(Focus0 + 1.0f).margin(0.03f));
 
     // 3. Lens values come from the camera component.
     Cam->ApertureFStop = 4.0f;
     Cam->SensorHeightMm = 36.0f;
-    const render::RenderScene LensScene = Engine.BuildWorldRenderScene(false, true);
+    const render::RenderScene LensScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(LensScene.PostProcess.DepthOfField.ApertureFStop == Catch::Approx(4.0f));
     CHECK(LensScene.PostProcess.DepthOfField.SensorHeightMm == Catch::Approx(36.0f));
 
@@ -304,10 +307,16 @@ TEST_CASE(
     Cam->FocusDistanceM = 3.0f;
     Cam->FocusSmoothingSpeed = 0.0f;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(Engine.BuildWorldRenderScene(false, true).PostProcess.DepthOfField.FocusDistanceM == Catch::Approx(3.0f));
+    CHECK(
+        Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM ==
+        Catch::Approx(3.0f)
+    );
     Cam->FocusMode = world::CameraFocusMode::Manual;
     Cam->FocusDistanceM = 1.25f;
-    CHECK(Engine.BuildWorldRenderScene(false, true).PostProcess.DepthOfField.FocusDistanceM == Catch::Approx(1.25f));
+    CHECK(
+        Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM ==
+        Catch::Approx(1.25f)
+    );
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);

@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "HumanoidRuntimeBridge.h"
+#include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -26,26 +27,26 @@ bool Runtime::ComputeCameraFocusTargetDistance(
     if (!Camera.FocusTargetUuid.IsValid()) {
         return false;
     }
-    const world::EntityId Target = ActiveWorld.FindEntityByUuid(Camera.FocusTargetUuid);
-    if (!ActiveWorld.IsAlive(Target)) {
+    const world::EntityId Target = Self->ActiveWorld.FindEntityByUuid(Camera.FocusTargetUuid);
+    if (!Self->ActiveWorld.IsAlive(Target)) {
         return false;
     }
-    const auto* TargetTransform = ActiveWorld.TryGet<world::TransformComponent>(Target);
+    const auto* TargetTransform = Self->ActiveWorld.TryGet<world::TransformComponent>(Target);
     if (TargetTransform == nullptr) {
         return false;
     }
 
     core::WorldPos64 FocusPoint = TargetTransform->Position;
     // Humanoids focus on the face center (head joint lifted by the Toon face-center height).
-    if (const asset::HumanoidAvatarData* Avatar = Anim.FindEntityAvatar(Target); Avatar != nullptr) {
-        const auto ModelMats = Anim.FindModelSpaceMatrices(Target);
+    if (const asset::HumanoidAvatarData* Avatar = Self->Anim.FindEntityAvatar(Target); Avatar != nullptr) {
+        const auto ModelMats = Self->Anim.FindModelSpaceMatrices(Target);
         const i32 HeadJoint = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].JointIndex;
         if (HeadJoint >= 0 && std::cmp_less(HeadJoint, ModelMats.size())) {
             const core::Mat4 EntityMat =
                 glm::mat4_cast(TargetTransform->Rotation) * glm::scale(core::Mat4{1.0f}, TargetTransform->Scale);
             const core::Vec3 HeadOffset = core::Vec3{EntityMat * ModelMats[static_cast<usize>(HeadJoint)][3]};
             const core::Vec3 Up = glm::mat3_cast(TargetTransform->Rotation) * core::Vec3{0.0f, 1.0f, 0.0f};
-            const f32 FaceLift = ToonLook.GetProfile({}).FaceCenterHeightM * std::abs(TargetTransform->Scale.y);
+            const f32 FaceLift = Self->ToonLook.GetProfile({}).FaceCenterHeightM * std::abs(TargetTransform->Scale.y);
             const core::Vec3 Offset = HeadOffset + Up * FaceLift;
             FocusPoint.X += static_cast<f64>(Offset.x);
             FocusPoint.Y += static_cast<f64>(Offset.y);
@@ -64,7 +65,7 @@ bool Runtime::ComputeCameraFocusTargetDistance(
 }
 
 void Runtime::UpdateCameraFocus(f32 DeltaSeconds) {
-    ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
+    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
         [&](world::EntityId /*Entity*/, const world::TransformComponent& Trans, world::CameraComponent& Cam) {
             f32 Desired = std::max(0.05f, Cam.FocusDistanceM);
             if (Cam.FocusMode == world::CameraFocusMode::TrackTarget) {
@@ -83,28 +84,28 @@ void Runtime::UpdateCameraFocus(f32 DeltaSeconds) {
 }
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSeconds) {
-    if (Config.DemoScene != render::DemoSceneKind::WorldScene) {
+    if (Self->Config.DemoScene != render::DemoSceneKind::WorldScene) {
         return;
     }
 
     // Unreal-style viewport fly: vertical movement only while RMB is held. Keys come from the data-driven
     // "FreeCam" input context (content/config/input_bindings.json: fly_up / fly_down, Hot Reload).
     const bool RightMouseHeld = Input.IsDown(platform::InputButton::SecondaryAction);
-    const bool AscendHeld = RightMouseHeld && InputActions.IsContextActionDown("FreeCam", "fly_up", Input);
-    const bool DescendHeld = RightMouseHeld && InputActions.IsContextActionDown("FreeCam", "fly_down", Input);
+    const bool AscendHeld = RightMouseHeld && Self->InputActions.IsContextActionDown("FreeCam", "fly_up", Input);
+    const bool DescendHeld = RightMouseHeld && Self->InputActions.IsContextActionDown("FreeCam", "fly_down", Input);
     const bool HasMove = glm::dot(Input.MoveAxis, Input.MoveAxis) > 1e-6f || AscendHeld || DescendHeld;
     const bool HasLook = RightMouseHeld && glm::dot(Input.LookDelta, Input.LookDelta) > 1e-6f;
     if (!HasMove && !HasLook) {
         return;
     }
 
-    const world::EngineTuningParams& Params = Tuning.GetEngineParams();
+    const world::EngineTuningParams& Params = Self->Tuning.GetEngineParams();
     f32 Speed = Params.CameraMoveSpeed;
     if (Input.IsDown(platform::InputButton::Sprint)) {
         Speed *= Params.CameraSprintMultiplier;
     }
 
-    ActiveWorld.EachDeterministic<world::NameComponent, world::TransformComponent, world::CameraComponent>(
+    Self->ActiveWorld.EachDeterministic<world::NameComponent, world::TransformComponent, world::CameraComponent>(
         [&](world::EntityId /*Entity*/,
             const world::NameComponent& NameComp,
             world::TransformComponent& Trans,

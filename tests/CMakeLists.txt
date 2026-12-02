@@ -16,6 +16,7 @@ add_executable(plana_tests
     TestHumanoidRenderM5.cpp
     TestInputActionAndAnim.cpp
     TestJobSystem.cpp
+    TestMotionHistory.cpp
     TestPbrAndRenderM3.cpp
     TestPhysicsJolt.cpp
     TestProfileTuningStore.cpp

@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "HumanoidRuntimeBridge.h"
+#include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -19,58 +20,57 @@
 namespace plana::runtime {
 
 bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!world::SceneSerializer::LoadSceneFile(ActiveWorld, Vfs, LogicalOrPhysicalPath, OutError)) {
+    if (!world::SceneSerializer::LoadSceneFile(Self->ActiveWorld, Self->Vfs, LogicalOrPhysicalPath, OutError)) {
         return false;
     }
 
-    Physics.ResetSimulationState();
-    Anim.ResetState();
-    InputActions.SetActiveContext("Default");
+    Self->Physics.ResetSimulationState();
+    Self->Anim.ResetState();
+    Self->InputActions.SetActiveContext("Default");
     SetSceneMode(render::DemoSceneKind::WorldScene);
-    PrevObjectTransforms.clear();
-    PrevEntityBonePalettes.clear();
-    PrevEntityMorphWeights.clear();
-    Latch.Reset();
-    Stepper.Reset();
-    if (!WatchedSceneLogicalPath.empty() && WatchedSceneLogicalPath != LogicalOrPhysicalPath) {
-        Watcher.UnwatchFile(WatchedSceneLogicalPath);
+    Self->MotionHistory.Clear();
+    Self->Latch.Reset();
+    Self->Stepper.Reset();
+    if (!Self->WatchedSceneLogicalPath.empty() && Self->WatchedSceneLogicalPath != LogicalOrPhysicalPath) {
+        Self->Watcher.UnwatchFile(Self->WatchedSceneLogicalPath);
     }
-    WatchedSceneLogicalPath = std::string(LogicalOrPhysicalPath);
-    (void)Vfs.ReadText(LogicalOrPhysicalPath, LastLoadedSceneText);
-    if (Config.EnableHotReload) {
-        const std::string Physical = Vfs.ResolveReadPath(LogicalOrPhysicalPath);
+    Self->WatchedSceneLogicalPath = std::string(LogicalOrPhysicalPath);
+    (void)Self->Vfs.ReadText(LogicalOrPhysicalPath, Self->LastLoadedSceneText);
+    if (Self->Config.EnableHotReload) {
+        const std::string Physical = Self->Vfs.ResolveReadPath(LogicalOrPhysicalPath);
         if (!Physical.empty()) {
-            (void)Watcher.WatchFile(WatchedSceneLogicalPath, Physical);
+            (void)Self->Watcher.WatchFile(Self->WatchedSceneLogicalPath, Physical);
         }
     }
-    if (Config.GameModule != nullptr) {
+    if (Self->Config.GameModule != nullptr) {
         gameplay::GameModuleContext GameCtx = MakeGameContext();
-        Config.GameModule->OnSceneLoaded(GameCtx);
+        Self->Config.GameModule->OnSceneLoaded(GameCtx);
     }
     CheckSceneGameModuleRequirement();
     return true;
 }
 
 void Runtime::CheckSceneGameModuleRequirement() {
-    const std::string& Required = ActiveWorld.GetRequiredGameModule();
-    const std::string_view Active = (Config.GameModule != nullptr) ? Config.GameModule->GetName() : std::string_view{};
+    const std::string& Required = Self->ActiveWorld.GetRequiredGameModule();
+    const std::string_view Active =
+        (Self->Config.GameModule != nullptr) ? Self->Config.GameModule->GetName() : std::string_view{};
     const bool Mismatch = !Required.empty() && Required != Active;
-    if (Mismatch && !SceneGameModuleMismatch) {
+    if (Mismatch && !Self->SceneGameModuleMismatch) {
         PLANA_LOG_WARN(
             "Runtime",
             "Scene '{}' requires game module '{}' but {}; its game-rule interactions are inactive. "
             "Launch the game executable that provides '{}' (see its plana_project.json).",
-            ActiveWorld.GetSceneName(),
+            Self->ActiveWorld.GetSceneName(),
             Required,
             Active.empty() ? std::string("no game module is attached") : std::format("'{}' is attached", Active),
             Required
         );
     }
-    SceneGameModuleMismatch = Mismatch;
+    Self->SceneGameModuleMismatch = Mismatch;
 }
 
 bool Runtime::SaveScene(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!world::SceneSerializer::SaveSceneFile(ActiveWorld, Vfs, LogicalOrPhysicalPath, OutError)) {
+    if (!world::SceneSerializer::SaveSceneFile(Self->ActiveWorld, Self->Vfs, LogicalOrPhysicalPath, OutError)) {
         return false;
     }
     RefreshWatchedSceneAfterWrite(LogicalOrPhysicalPath);
@@ -82,7 +82,7 @@ bool Runtime::PatchScene(
     std::span<const world::SceneFieldEdit> Edits,
     std::string& OutError
 ) {
-    if (!world::SceneSerializer::PatchSceneFile(ActiveWorld, Vfs, LogicalOrPhysicalPath, Edits, OutError)) {
+    if (!world::SceneSerializer::PatchSceneFile(Self->ActiveWorld, Self->Vfs, LogicalOrPhysicalPath, Edits, OutError)) {
         return false;
     }
     RefreshWatchedSceneAfterWrite(LogicalOrPhysicalPath);
@@ -90,80 +90,80 @@ bool Runtime::PatchScene(
 }
 
 void Runtime::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath) {
-    const bool MatchesWatched = !WatchedSceneLogicalPath.empty() &&
-        (WatchedSceneLogicalPath == LogicalOrPhysicalPath ||
-         Vfs.ResolveWritePath(WatchedSceneLogicalPath) == Vfs.ResolveWritePath(LogicalOrPhysicalPath));
-    if (Config.EnableHotReload && MatchesWatched) {
-        (void)Vfs.ReadText(LogicalOrPhysicalPath, LastLoadedSceneText);
-        const std::string Physical = Vfs.ResolveReadPath(LogicalOrPhysicalPath);
+    const bool MatchesWatched = !Self->WatchedSceneLogicalPath.empty() &&
+        (Self->WatchedSceneLogicalPath == LogicalOrPhysicalPath ||
+         Self->Vfs.ResolveWritePath(Self->WatchedSceneLogicalPath) ==
+             Self->Vfs.ResolveWritePath(LogicalOrPhysicalPath));
+    if (Self->Config.EnableHotReload && MatchesWatched) {
+        (void)Self->Vfs.ReadText(LogicalOrPhysicalPath, Self->LastLoadedSceneText);
+        const std::string Physical = Self->Vfs.ResolveReadPath(LogicalOrPhysicalPath);
         if (!Physical.empty()) {
-            (void)Watcher.WatchFile(WatchedSceneLogicalPath, Physical);
+            (void)Self->Watcher.WatchFile(Self->WatchedSceneLogicalPath, Physical);
         }
     }
 }
 
 void Runtime::ClearWorldScene(std::string_view NewSceneName) {
-    if (!WatchedSceneLogicalPath.empty()) {
-        Watcher.UnwatchFile(WatchedSceneLogicalPath);
-        WatchedSceneLogicalPath.clear();
+    if (!Self->WatchedSceneLogicalPath.empty()) {
+        Self->Watcher.UnwatchFile(Self->WatchedSceneLogicalPath);
+        Self->WatchedSceneLogicalPath.clear();
     }
-    LastLoadedSceneText.clear();
-    PrevObjectTransforms.clear();
-    PrevEntityBonePalettes.clear();
-    PrevEntityMorphWeights.clear();
-    Latch.Reset();
-    Stepper.Reset();
-    ActiveWorld.Clear();
-    Physics.ResetSimulationState();
-    Anim.ResetState();
-    InputActions.SetActiveContext("Default");
-    ActiveWorld.SetSceneName(NewSceneName);
-    ActiveWorld.SetRequiredGameModule({});
-    SceneGameModuleMismatch = false;
+    Self->LastLoadedSceneText.clear();
+    Self->MotionHistory.Clear();
+    Self->Latch.Reset();
+    Self->Stepper.Reset();
+    Self->ActiveWorld.Clear();
+    Self->Physics.ResetSimulationState();
+    Self->Anim.ResetState();
+    Self->InputActions.SetActiveContext("Default");
+    Self->ActiveWorld.SetSceneName(NewSceneName);
+    Self->ActiveWorld.SetRequiredGameModule({});
+    Self->SceneGameModuleMismatch = false;
     SetSceneMode(render::DemoSceneKind::WorldScene);
 }
 
 bool Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!Tuning.LoadFromFile(Vfs, LogicalOrPhysicalPath, OutError)) {
+    if (!Self->Tuning.LoadFromFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
         return false;
     }
 
-    if (!WatchedTuningLogicalPath.empty() && WatchedTuningLogicalPath != LogicalOrPhysicalPath) {
-        Watcher.UnwatchFile(WatchedTuningLogicalPath);
+    if (!Self->WatchedTuningLogicalPath.empty() && Self->WatchedTuningLogicalPath != LogicalOrPhysicalPath) {
+        Self->Watcher.UnwatchFile(Self->WatchedTuningLogicalPath);
     }
-    WatchedTuningLogicalPath = std::string(LogicalOrPhysicalPath);
-    if (Config.EnableHotReload) {
-        const std::string Physical = Vfs.ResolveReadPath(LogicalOrPhysicalPath);
+    Self->WatchedTuningLogicalPath = std::string(LogicalOrPhysicalPath);
+    if (Self->Config.EnableHotReload) {
+        const std::string Physical = Self->Vfs.ResolveReadPath(LogicalOrPhysicalPath);
         if (!Physical.empty()) {
-            (void)Watcher.WatchFile(WatchedTuningLogicalPath, Physical);
+            (void)Self->Watcher.WatchFile(Self->WatchedTuningLogicalPath, Physical);
         }
     }
     return true;
 }
 
 bool Runtime::SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!Tuning.SaveToFile(Vfs, LogicalOrPhysicalPath, OutError)) {
+    if (!Self->Tuning.SaveToFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
         return false;
     }
-    const bool MatchesWatched = !WatchedTuningLogicalPath.empty() &&
-        (WatchedTuningLogicalPath == LogicalOrPhysicalPath ||
-         Vfs.ResolveWritePath(WatchedTuningLogicalPath) == Vfs.ResolveWritePath(LogicalOrPhysicalPath));
-    if (Config.EnableHotReload && MatchesWatched) {
-        const std::string Physical = Vfs.ResolveReadPath(LogicalOrPhysicalPath);
+    const bool MatchesWatched = !Self->WatchedTuningLogicalPath.empty() &&
+        (Self->WatchedTuningLogicalPath == LogicalOrPhysicalPath ||
+         Self->Vfs.ResolveWritePath(Self->WatchedTuningLogicalPath) ==
+             Self->Vfs.ResolveWritePath(LogicalOrPhysicalPath));
+    if (Self->Config.EnableHotReload && MatchesWatched) {
+        const std::string Physical = Self->Vfs.ResolveReadPath(LogicalOrPhysicalPath);
         if (!Physical.empty()) {
-            (void)Watcher.WatchFile(WatchedTuningLogicalPath, Physical);
+            (void)Self->Watcher.WatchFile(Self->WatchedTuningLogicalPath, Physical);
         }
     }
     return true;
 }
 
 u32 Runtime::PollHotReload() {
-    if (!Config.EnableHotReload) {
+    if (!Self->Config.EnableHotReload) {
         return 0;
     }
 
-    const bool ForceHash = (Config.Mode == RuntimeMode::Headless);
-    const std::vector<platform::WatchedFileEvent> Events = Watcher.PollChanges(ForceHash);
+    const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless);
+    const std::vector<platform::WatchedFileEvent> Events = Self->Watcher.PollChanges(ForceHash);
     u32 Reloaded = 0;
     for (const platform::WatchedFileEvent& Event : Events) {
         const nlohmann::json Parsed = nlohmann::json::parse(Event.Content, nullptr, false, true);
@@ -173,46 +173,46 @@ u32 Runtime::PollHotReload() {
         }
 
         std::string Error;
-        if (!WatchedSceneLogicalPath.empty() && Event.LogicalPath == WatchedSceneLogicalPath) {
+        if (!Self->WatchedSceneLogicalPath.empty() && Event.LogicalPath == Self->WatchedSceneLogicalPath) {
             nlohmann::json PrevSceneJson;
             const nlohmann::json* PrevPtr = nullptr;
-            if (!LastLoadedSceneText.empty()) {
-                PrevSceneJson = nlohmann::json::parse(LastLoadedSceneText, nullptr, false, true);
+            if (!Self->LastLoadedSceneText.empty()) {
+                PrevSceneJson = nlohmann::json::parse(Self->LastLoadedSceneText, nullptr, false, true);
                 if (!PrevSceneJson.is_discarded()) {
                     PrevPtr = &PrevSceneJson;
                 }
             }
 
-            if (world::SceneSerializer::HotReloadFromJson(ActiveWorld, Parsed, Error, PrevPtr)) {
-                LastLoadedSceneText = Event.Content;
+            if (world::SceneSerializer::HotReloadFromJson(Self->ActiveWorld, Parsed, Error, PrevPtr)) {
+                Self->LastLoadedSceneText = Event.Content;
                 ++Reloaded;
-                ++Stats.HotReloadEventsApplied;
+                ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO("HotReload", "Live-reloaded scene '{}' (rev={})", Event.LogicalPath, Event.Revision);
                 CheckSceneGameModuleRequirement();
             } else {
                 PLANA_LOG_WARN("HotReload", "Scene reload validation failed for '{}': {}", Event.LogicalPath, Error);
             }
-        } else if (!WatchedTuningLogicalPath.empty() && Event.LogicalPath == WatchedTuningLogicalPath) {
-            if (Tuning.LoadFromJson(Parsed, Error)) {
+        } else if (!Self->WatchedTuningLogicalPath.empty() && Event.LogicalPath == Self->WatchedTuningLogicalPath) {
+            if (Self->Tuning.LoadFromJson(Parsed, Error)) {
                 ++Reloaded;
-                ++Stats.HotReloadEventsApplied;
+                ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO("HotReload", "Live-reloaded tuning '{}' (rev={})", Event.LogicalPath, Event.Revision);
             } else {
                 PLANA_LOG_WARN("HotReload", "Tuning reload validation failed for '{}': {}", Event.LogicalPath, Error);
             }
-        } else if (!WatchedManifestLogicalPath.empty() && Event.LogicalPath == WatchedManifestLogicalPath) {
-            if (Assets.ReloadManifest(WatchedManifestLogicalPath)) {
+        } else if (!Self->WatchedManifestLogicalPath.empty() && Event.LogicalPath == Self->WatchedManifestLogicalPath) {
+            if (Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath)) {
                 ++Reloaded;
-                ++Stats.HotReloadEventsApplied;
+                ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO("HotReload", "Live-reloaded cooked asset manifest '{}'", Event.LogicalPath);
             }
         } else if (
-            const world::TuningDomainEntry* Domain = TuningRegistry.FindByConfigPath(Event.LogicalPath);
+            const world::TuningDomainEntry* Domain = Self->TuningRegistry.FindByConfigPath(Event.LogicalPath);
             Domain != nullptr && Domain->LoadFromJsonFn
         ) {
             if (Domain->LoadFromJsonFn(Parsed, Error)) {
                 ++Reloaded;
-                ++Stats.HotReloadEventsApplied;
+                ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO("HotReload", "Live-reloaded '{}' tuning '{}'", Domain->Name, Event.LogicalPath);
             } else {
                 PLANA_LOG_WARN("HotReload", "Tuning '{}' reload failed: {}", Domain->Name, Error);

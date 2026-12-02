@@ -13,6 +13,7 @@
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/VehicleComponents.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -22,6 +23,9 @@
 #include "plana/samples/vehicle_sandbox/VehicleGameplayComponents.h"
 #include "plana/samples/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/world/Components.h"
+#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningStore.h"
+#include "plana/world/World.h"
 
 namespace {
 
