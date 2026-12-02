@@ -427,13 +427,25 @@ private:
         core::Vec3 Scale{1.0f, 1.0f, 1.0f};
     };
 
+    // Edge-triggered input (presses, releases, scroll, rig look) gathered over rendered frames until the next
+    // fixed tick consumes it, so an edge that lands on a frame without a tick is never lost (RuntimeInput.cpp).
+    struct InputLatch {
+        u64 PressedMask = 0;
+        u64 ReleasedMask = 0;
+        std::array<u64, platform::KeyBitWordCount> KeysPressedMask{};
+        std::array<u64, platform::KeyBitWordCount> KeysReleasedMask{};
+        f32 ScrollDelta = 0.0f;
+        core::Vec2 RigLookDelta{0.0f, 0.0f};
+
+        void Reset() noexcept;
+        // ORs this frame's edges in; LatchRigLook also accumulates the frame's look delta for the camera rig.
+        void Accumulate(const platform::InputFrame& Input, bool LatchRigLook) noexcept;
+        // Writes the latched edges into the first fixed tick's input, returns the rig look delta, and resets.
+        [[nodiscard]] core::Vec2 ConsumeInto(platform::InputFrame& TickInput) noexcept;
+    };
+
     core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
-    core::Vec2 LatchedRigLookDelta{0.0f, 0.0f};
-    u64 LatchedPressedMask = 0;
-    u64 LatchedReleasedMask = 0;
-    std::array<u64, platform::KeyBitWordCount> LatchedKeysPressedMask{};
-    std::array<u64, platform::KeyBitWordCount> LatchedKeysReleasedMask{};
-    f32 LatchedScrollDelta = 0.0f;
+    InputLatch Latch;
     bool RightMouseLooking = false;
     bool FreeCameraEnabled = true;
     bool SimulationInputSuppressed = false;
