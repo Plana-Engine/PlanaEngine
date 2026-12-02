@@ -136,6 +136,12 @@ bool WriteBufferAtomicToPath(const std::string& Physical, std::span<const u8> By
     return true;
 }
 
+// Content roots ('engine', 'game') are addressed only as 'engine://x' / 'game://x', never as 'engine/x' or
+// '/engine/x', so one content file has exactly one spelling.
+[[nodiscard]] bool IsContentRootAlias(std::string_view Alias) noexcept {
+    return Alias == "engine" || Alias == "game";
+}
+
 }  // namespace
 
 struct VirtualFileSystem::ImplState {
@@ -148,6 +154,58 @@ struct VirtualFileSystem::ImplState {
     mutable std::atomic<u64> RangeBytesRead{0};
     std::atomic<u64> WriteCount{0};
     bool Initialized = false;
+    mutable std::mutex WarnMutex;
+    mutable std::unordered_set<std::string> WarnedBarePaths;
+
+    // A relative path that names no mount: neither 'alias://x' nor a leading non-content mount ('cooked/x').
+    [[nodiscard]] bool IsBareRelativePath(std::string_view RawPath) const {
+        const std::string Clean = NormalizeSlashes(RawPath);
+        std::string Alias;
+        std::string Subpath;
+        if (Clean.empty() || TrySplitExplicitScheme(Clean, Alias, Subpath) || Clean.front() == '/') {
+            return false;
+        }
+        const std::filesystem::path Direct = Utf8ToPath(Clean);
+        if (Direct.is_absolute() || Direct.has_root_name() || Direct.has_root_directory()) {
+            return false;
+        }
+        const usize FirstSlash = Clean.find('/');
+        if (FirstSlash == std::string::npos) {
+            return true;
+        }
+        const std::string_view Leading(Clean.data(), FirstSlash);
+        std::shared_lock Lock(MountMutex);
+        return IsContentRootAlias(Leading) || !HasMountAliasUnlocked(Leading);
+    }
+
+    // Logs once per path when a read or write used a relative path without a content root prefix: reads fail
+    // (no prefix-less fallback into a content root), writes go to the working directory.
+    void WarnIfBarePath(std::string_view Path, bool UsedWorkingDirectory) const {
+        if (!IsBareRelativePath(Path)) {
+            return;
+        }
+        {
+            std::scoped_lock WarnLock(WarnMutex);
+            if (!WarnedBarePaths.emplace(Path).second) {
+                return;
+            }
+        }
+        if (UsedWorkingDirectory) {
+            PLANA_LOG_WARN(
+                "VFS",
+                "'{}' has no 'engine://' or 'game://' prefix and is treated as a path relative to the working "
+                "directory",
+                Path
+            );
+        } else {
+            PLANA_LOG_ERROR(
+                "VFS",
+                "'{}' has no 'engine://' or 'game://' prefix; content paths must name their root (e.g. 'engine://{}')",
+                Path,
+                Path
+            );
+        }
+    }
 
     [[nodiscard]] bool HasMountAliasUnlocked(std::string_view Alias) const noexcept {
         for (const MountEntry& Entry : Mounts) {
@@ -242,11 +300,10 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         Impl->ExecutableDir = std::filesystem::current_path(Ec);
     }
 
-    // Every content root is mounted twice: as 'engine' (the explicit 'engine://' prefix for shared engine content)
-    // and as 'content' (prefix-less legacy paths, kept while data and code move to explicit prefixes).
+    // Every engine content root is the 'engine' alias. Content files are only reachable through an explicit
+    // 'engine://' or 'game://' prefix; there is no prefix-less fallback into a content root.
     const auto MountEngineContent = [this](const std::filesystem::path& Root, i32 Priority) {
         Impl->MountUnlocked("engine", PathToUtf8(Root), Priority, true);
-        Impl->MountUnlocked("content", PathToUtf8(Root), Priority, true);
     };
 
     // The active game project's own content root ('game://'); 'local' and 'cooked' stay inside it.
@@ -386,7 +443,7 @@ std::string VirtualFileSystem::ResolveReadPathImpl(std::string_view LogicalOrPhy
             const std::string_view Leading = Trimmed.substr(0, SlashPos);
             const std::string_view Remainder = Trimmed.substr(SlashPos + 1);
             if (Impl->HasMountAliasUnlocked(Leading)) {
-                if (IsUnsafeMountSubpath(Remainder)) {
+                if (IsContentRootAlias(Leading) || IsUnsafeMountSubpath(Remainder)) {
                     return {};
                 }
                 const std::filesystem::path RelRemainder = Utf8ToPath(Remainder);
@@ -412,13 +469,13 @@ std::string VirtualFileSystem::ResolveReadPathImpl(std::string_view LogicalOrPhy
         return {};
     }
 
-    // 4. Relative path: check mounted aliases in priority order first, then default 'content'.
+    // 4. Relative 'alias/sub' path into a non-content mount ('cooked/x', 'shaders/x').
     if (!IsUnsafeMountSubpath(Clean)) {
         const usize FirstSlash = Clean.find('/');
         if (FirstSlash != std::string::npos) {
             const std::string_view Leading(Clean.data(), FirstSlash);
             const std::string_view Remainder(Clean.data() + FirstSlash + 1, Clean.size() - FirstSlash - 1);
-            if (!IsUnsafeMountSubpath(Remainder)) {
+            if (!IsContentRootAlias(Leading) && !IsUnsafeMountSubpath(Remainder)) {
                 const std::filesystem::path RelRemainder = Utf8ToPath(Remainder);
                 for (const MountEntry& Entry : Impl->Mounts) {
                     if (Entry.Alias == Leading) {
@@ -428,21 +485,15 @@ std::string VirtualFileSystem::ResolveReadPathImpl(std::string_view LogicalOrPhy
                         }
                     }
                 }
-            }
-        }
-
-        const std::filesystem::path RelClean = Utf8ToPath(Clean);
-        for (const MountEntry& Entry : Impl->Mounts) {
-            if (Entry.Alias == "content") {
-                const std::filesystem::path Candidate = Entry.PhysicalRoot / RelClean;
-                if (std::filesystem::exists(Candidate, Ec) && !std::filesystem::is_directory(Candidate, Ec)) {
-                    return PathToUtf8(Candidate);
+                if (Impl->HasMountAliasUnlocked(Leading)) {
+                    return {};
                 }
             }
         }
     }
 
-    // 5. Optional physical CWD fallback for relative paths.
+    // 5. Optional physical CWD fallback for relative paths. A relative path never falls back into a content
+    //    root: content files need 'engine://' or 'game://'.
     if (AllowPhysical && std::filesystem::exists(Direct, Ec) && !std::filesystem::is_directory(Direct, Ec)) {
         return PathToUtf8(Direct);
     }
@@ -490,7 +541,7 @@ std::string VirtualFileSystem::ResolveWritePathImpl(std::string_view LogicalOrPh
             const std::string_view Leading = Trimmed.substr(0, SlashPos);
             const std::string_view Remainder = Trimmed.substr(SlashPos + 1);
             if (Impl->HasMountAliasUnlocked(Leading)) {
-                if (IsUnsafeMountSubpath(Remainder)) {
+                if (IsContentRootAlias(Leading) || IsUnsafeMountSubpath(Remainder)) {
                     return {};
                 }
                 const std::filesystem::path RelRemainder = Utf8ToPath(Remainder);
@@ -513,32 +564,28 @@ std::string VirtualFileSystem::ResolveWritePathImpl(std::string_view LogicalOrPh
         return {};
     }
 
-    // 4. Relative path: prioritize writable mounted aliases in priority order (matching
-    // ResolveReadPath) so CustomContentRoot is never bypassed by CWD folders.
+    // 4. Relative 'alias/sub' path into a writable non-content mount ('cooked/x', 'captures/x'), matching
+    // ResolveReadPath so mounts are never bypassed by CWD folders.
     if (!IsUnsafeMountSubpath(Clean)) {
         const usize FirstSlash = Clean.find('/');
         if (FirstSlash != std::string::npos) {
             const std::string_view Leading(Clean.data(), FirstSlash);
             const std::string_view Remainder(Clean.data() + FirstSlash + 1, Clean.size() - FirstSlash - 1);
-            if (!IsUnsafeMountSubpath(Remainder)) {
+            if (!IsContentRootAlias(Leading) && !IsUnsafeMountSubpath(Remainder)) {
                 const std::filesystem::path RelRemainder = Utf8ToPath(Remainder);
                 for (const MountEntry& Entry : Impl->Mounts) {
                     if (Entry.Alias == Leading && Entry.Writable) {
                         return PathToUtf8(Entry.PhysicalRoot / RelRemainder);
                     }
                 }
-            }
-        }
-
-        const std::filesystem::path RelClean = Utf8ToPath(Clean);
-        for (const MountEntry& Entry : Impl->Mounts) {
-            if (Entry.Alias == "content" && Entry.Writable) {
-                return PathToUtf8(Entry.PhysicalRoot / RelClean);
+                if (Impl->HasMountAliasUnlocked(Leading)) {
+                    return {};
+                }
             }
         }
     }
 
-    // 5. Optional physical CWD fallback when no writable mount matched.
+    // 5. Optional physical CWD fallback when no writable mount matched (never into a content root).
     if (AllowPhysical) {
         return PathToUtf8(RawPath);
     }
@@ -575,25 +622,18 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
         return Results;
     }
 
-    std::shared_lock Lock(Impl->MountMutex);
+    // Only an explicit 'alias://dir' query lists files; results keep that form ('alias://dir/x') so callers can
+    // pass them straight back to the VFS.
     const std::string Clean = NormalizeSlashes(LogicalDir);
-    std::string Alias = "content";
-    std::string SubDir = Clean;
-    std::string SchemeAlias;
-    std::string SchemeSubDir;
-    // An explicit 'alias://dir' query returns paths in the same form ('alias://dir/x'), so callers can pass
-    // them straight back to the VFS; a prefix-less query keeps returning prefix-less paths.
-    std::string ResultPrefix;
-    if (TrySplitExplicitScheme(Clean, SchemeAlias, SchemeSubDir)) {
-        if (SchemeAlias.empty()) {
-            return Results;
-        }
-        ResultPrefix = SchemeAlias + "://";
-        Alias = std::move(SchemeAlias);
-        SubDir = std::move(SchemeSubDir);
-    } else if (!SubDir.empty() && SubDir.front() == '/') {
-        SubDir.erase(SubDir.begin());
+    std::string Alias;
+    std::string SubDir;
+    if (!TrySplitExplicitScheme(Clean, Alias, SubDir) || Alias.empty()) {
+        PLANA_LOG_ERROR("VFS", "ListFiles('{}') needs an 'alias://' prefix such as 'engine://' or 'game://'", Clean);
+        return Results;
     }
+    const std::string ResultPrefix = Alias + "://";
+
+    std::shared_lock Lock(Impl->MountMutex);
     while (!SubDir.empty() && SubDir.back() == '/') {
         SubDir.pop_back();
     }
@@ -663,6 +703,7 @@ bool VirtualFileSystem::ReadText(std::string_view LogicalOrPhysicalPath, std::st
     OutText.clear();
     const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
     if (Physical.empty()) {
+        Impl->WarnIfBarePath(LogicalOrPhysicalPath, false);
         return false;
     }
 
@@ -689,6 +730,7 @@ bool VirtualFileSystem::ReadBytes(std::string_view LogicalOrPhysicalPath, std::v
     OutBytes.clear();
     const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
     if (Physical.empty()) {
+        Impl->WarnIfBarePath(LogicalOrPhysicalPath, false);
         return false;
     }
 
@@ -728,6 +770,7 @@ bool VirtualFileSystem::ReadRange(
 
     const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
     if (Physical.empty()) {
+        Impl->WarnIfBarePath(LogicalOrPhysicalPath, false);
         return false;
     }
 
@@ -775,6 +818,7 @@ bool VirtualFileSystem::WriteTextAtomic(std::string_view LogicalOrPhysicalPath, 
 
 bool VirtualFileSystem::WriteBytesAtomic(std::string_view LogicalOrPhysicalPath, std::span<const u8> Bytes) {
     const std::string Physical = ResolveWritePath(LogicalOrPhysicalPath);
+    Impl->WarnIfBarePath(LogicalOrPhysicalPath, !Physical.empty());
     if (!WriteBufferAtomicToPath(Physical, Bytes)) {
         return false;
     }

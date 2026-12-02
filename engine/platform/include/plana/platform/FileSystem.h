@@ -27,9 +27,10 @@ struct VfsConfig {
 };
 
 // Instance-owned Virtual FileSystem isolating logical content/shader/cooked paths from CWD and
-// preparing for transparent .pak archive mounting in PLANA_SHIPPING builds. Content file paths name their
-// root explicitly: 'engine://' is the root content/ folder (also mounted as the legacy prefix-less 'content'
-// alias while paths migrate) and 'game://' the active game project's games/<name>/content/ folder.
+// preparing for transparent .pak archive mounting in PLANA_SHIPPING builds. Content file paths always name
+// their root: 'engine://' is the root content/ folder and 'game://' the active game project's
+// games/<name>/content/ folder. A relative path without a prefix never reaches a content root (it is only a
+// working-directory path when AllowPhysicalPathFallback is on), and reads/writes that use one log it once.
 // Read operations (Exists, GetFileSize, ReadText, ReadBytes, ReadRange) are thread-safe for
 // concurrent JobSystem async asset streaming.
 class VirtualFileSystem {
@@ -53,7 +54,7 @@ public:
     [[nodiscard]] std::string ResolveWritePath(std::string_view LogicalOrPhysicalPath) const;
 
     // Strict variants for untrusted callers (agent RPC): only paths inside a mounted alias resolve
-    // ('alias://sub', '/alias/sub', 'alias/sub', or a path under 'content'). Absolute, drive, UNC and
+    // ('alias://sub'; '/alias/sub' and 'alias/sub' for non-content mounts such as 'cooked'). Absolute, drive, UNC and
     // CWD-relative physical paths and '..' escapes return an empty string regardless of
     // VfsConfig::AllowPhysicalPathFallback.
     [[nodiscard]] std::string ResolveMountedReadPath(std::string_view LogicalPath) const;
@@ -64,8 +65,8 @@ public:
 
     // Enumerates sorted, deduplicated logical file paths under a mounted directory (e.g. "engine://scenes"),
     // optionally filtered by filename suffix (e.g. ".scene.json"). Recursive also walks subdirectories
-    // (symlinked directories are not followed). Results keep the query's form: "engine://scenes" yields
-    // "engine://scenes/<subdir>/x.scene.json", a prefix-less "scenes" yields "scenes/<subdir>/x.scene.json".
+    // (symlinked directories are not followed). The directory needs an 'alias://' prefix and results keep it:
+    // "engine://scenes" yields "engine://scenes/<subdir>/x.scene.json". A prefix-less directory lists nothing.
     [[nodiscard]] std::vector<std::string> ListFiles(
         std::string_view LogicalDir,
         std::string_view SuffixFilter = {},

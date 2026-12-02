@@ -79,7 +79,7 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m5_humanoid_showcase.scene.json";
+    Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.DeterministicClock = true;
     Cfg.WorkerThreads = 2;
@@ -264,7 +264,7 @@ TEST_CASE(
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m5_humanoid_showcase.scene.json";
+    Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.DeterministicClock = true;
     Cfg.WorkerThreads = 2;
@@ -428,7 +428,7 @@ TEST_CASE(
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m5_humanoid_showcase.scene.json";
+    Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.DeterministicClock = true;
     Cfg.WorkerThreads = 2;
@@ -619,7 +619,7 @@ TEST_CASE(
         Cfg.Graphics = runtime::GraphicsMode::Disabled;
         Cfg.DemoScene = render::DemoSceneKind::WorldScene;
         Cfg.ContentRootDir = GetContentDir().string();
-        Cfg.InitialScenePath = "scenes/m5_humanoid_showcase.scene.json";
+        Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
         Cfg.FixedTimestepSeconds = 1.0 / 60.0;
         Cfg.RandomSeed = 0x504C414E415F4D35ULL;
         Cfg.DeterministicClock = true;

@@ -184,10 +184,10 @@ flowchart TB
     - **`CharacterOutlinePass`**: 쿠커가 위치 용접·각도 가중으로 계산한 스무딩 법선(`ExtraMeshVertex::CustomFlags` 옥타헤드럴 인코딩) Inverted Hull, `COLOR_0` 알파 두께 제어, FOV/거리 보정 픽셀 폭 + 월드 최대 폭 클램프, 알베도 다크 틴트, GPU-Driven 단일 Indirect 드로우 및 TAA 속도 기록
   - [x] **머리카락·의상·장신구 2차 물리 (`SpringBone` 솔버)**:
     - `tools/cooker`: VRM 1.0 `VRMC_springBone` 및 VRM 0.x `secondaryAnimation`을 단일 정규화 표현으로 변환하여 `.avatar.json` `spring_bones`(구/캡슐 콜라이더·콜라이더 그룹·체인)로 쿠킹
-    - `plana::anim`: 고정 타임스텝/서브스텝 결정적 Verlet **SpringBone 솔버**(본 길이 보존, 구/캡슐 관통 해소, 급기동 관성 클램프·텔레포트/래그돌 리셋, 시뮬레이션 시간 기반 결정적 바람 필드, 애니메이션 LOD 쓰로틀 캐치업), 옵트인 `SpringBoneComponent`, `config/humanoid_springbone.springbone.json` `Tuning` + `Hot Reload` 및 `"springbone"` 도메인
+    - `plana::anim`: 고정 타임스텝/서브스텝 결정적 Verlet **SpringBone 솔버**(본 길이 보존, 구/캡슐 관통 해소, 급기동 관성 클램프·텔레포트/래그돌 리셋, 시뮬레이션 시간 기반 결정적 바람 필드, 애니메이션 LOD 쓰로틀 캐치업), 옵트인 `SpringBoneComponent`, `engine://config/humanoid_springbone.springbone.json` `Tuning` + `Hot Reload` 및 `"springbone"` 도메인
   - [x] **시네마틱 포스트 프로세싱 (`plana::render`, `plana::runtime`)**:
     - 얇은 렌즈 CoC 기반 **Bokeh DoF**(렌즈 상태는 `CameraComponent` 소유: 수동 초점 거리 또는 `TrackTarget` 추적 초점 — 휴머노이드는 얼굴 중심, 지수 보간 포커스 풀 — 과 F-Stop·센서 높이), 다단계 **Mip-chain Dual-Kawase Bloom**(소프트 니 프리필터), `GT` 톤맵 추가, Shadow/Midtone/Highlight 틴트·채도·대비 및 Adobe `.cube` **3D LUT**(언랩 스트립) 색보정
-    - 씬별 룩 프로필: `"toon"`(`config/character_toon.toon.json`)·`"postprocess"`(`config/post_process.postprocess.json`) `Tuning` 도메인 + `Hot Reload`, `EnvironmentComponent::ToonProfile`/`PostProcessProfile`로 선택
+    - 씬별 룩 프로필: `"toon"`(`engine://config/character_toon.toon.json`)·`"postprocess"`(`engine://config/post_process.postprocess.json`) `Tuning` 도메인 + `Hot Reload`, `EnvironmentComponent::ToonProfile`/`PostProcessProfile`로 선택
   - [x] **레퍼런스 에셋 & 자동 검증 (`content/`, `scripts/`, `tests/`)**:
     - 완전 절차적 CC0 Toon 테스트 킷(`scripts/build_m6_toon_kit.py`: FaceSdf·Ramp·MatCap·홍채 텍스처, `COLOR_0` 외곽선 두께, `.cook.json` 사이드카, `anime_soft.cube` LUT) 및 측광·역광·클로즈업 쇼케이스 씬 3종(`scripts/build_m6_showcase_scenes.py`)
     - `TestCharacterRenderM6`(골든 3종·패스 스케줄·VVL 0건·튜닝 핫패치·쿠커 역할/스무딩 법선·`.cube` 파서·스텐실 포맷·1080p 예산), `TestSpringBone`(쿠커 정규화·솔버·결정성), `scripts/benchmark_m6.ps1`
@@ -208,7 +208,7 @@ flowchart TB
   - [x] **Slang 셰이더 `Hot Reload` (무대 광원 셰이더 작업 전 선행)**: `FileWatcher`에 셰이더 디렉터리를 등록하고, 변경 시 영향받는 파이프라인(초기에는 전체)을 런타임 `ShaderCompiler`로 재컴파일·교체하며 이전 파이프라인은 M3 지연 삭제 큐로 회수합니다. 컴파일 실패 시 이전 파이프라인을 유지하고 에러를 로그 및 렌더러 `Inspect()` JSON으로 노출해 AI 에이전트가 MCP로 확인할 수 있게 합니다(`PLANA_HEADLESS_ONLY` 오프스크린 재컴파일·교체 회귀 테스트 포함).
   - [x] **무대 다중 광원 (Clustered Forward Point & Spot Light)**: 무대 스포트·무빙 라이트·LED 패널용 수백 개 동적 광원을 화면 타일 × 지수 깊이 슬라이스 클러스터로 분류(CPU, 결정적, 클러스터 통계를 `Inspect()`로 노출), Toon은 키 광원 하나만 Ramp·얼굴 SDF에 쓰고 나머지는 색 추가광 + 림으로 더함. 광원 색·강도는 타임라인 키로 구동할 수 있게 `PointLightComponent`·`SpotLightComponent` 필드로 노출
   - [x] **스포트 그림자 아틀라스**: 우선순위로 고른 스포트를 하나의 깊이 아틀라스에 타일로 배치(`local_shadow_max_lights`·`local_shadow_atlas_resolution` 튜닝), 타일마다 GPU 컬링 슬롯·뷰포트, 법선 오프셋 PCF
-  - [x] **볼류메트릭 산란 + 높이 안개**: 프록셀 산란(태양·클러스터 광원·그림자 반영, 시간 재투영) + 우선순위 상위 스포트의 원뿔 레이마치 빔 혼합, `"environment"` `Tuning` 도메인(`config/atmosphere.environment.json`) + `Hot Reload`, `EnvironmentComponent::FogProfile`로 선택. 프록셀만 쓰는 프로필과 혼합 프로필을 같은 씬에서 비교 가능. 기준 PC 비교(1080p 무대 쇼케이스) 결과 원거리 무대 컷에서는 빔 16개 × 24스텝이 GPU 약 3.6ms를 더하면서 화면 차이는 거의 없어(평균 1.5/255), 무대 기본 프로필(`stage_show`)은 프록셀만 쓰고 빔 레이마치는 가까이 잡는 연출용 프로필(`stage_haze_beams`, `m7_volumetric_beams`)로 남김
+  - [x] **볼류메트릭 산란 + 높이 안개**: 프록셀 산란(태양·클러스터 광원·그림자 반영, 시간 재투영) + 우선순위 상위 스포트의 원뿔 레이마치 빔 혼합, `"environment"` `Tuning` 도메인(`engine://config/atmosphere.environment.json`) + `Hot Reload`, `EnvironmentComponent::FogProfile`로 선택. 프록셀만 쓰는 프로필과 혼합 프로필을 같은 씬에서 비교 가능. 기준 PC 비교(1080p 무대 쇼케이스) 결과 원거리 무대 컷에서는 빔 16개 × 24스텝이 GPU 약 3.6ms를 더하면서 화면 차이는 거의 없어(평균 1.5/255), 무대 기본 프로필(`stage_show`)은 프록셀만 쓰고 빔 레이마치는 가까이 잡는 연출용 프로필(`stage_haze_beams`, `m7_volumetric_beams`)로 남김
   - [x] **무대 쇼케이스 & 자동 검증**: `scripts/build_m7_stage_scene.py`(절차적 무대 + VRoid 샘플 + 100개 이상의 스포트·점광원 + 프록셀 안개 + Bloom/DoF), `scripts/benchmark_m7.ps1`, `TestLightClusters`·`TestLocalLightsM7`·`TestLocalShadowsM7`·`TestVolumetricsM7`·`TestStageLightingM7`
   - *(선택, 보류)* 다중 광원 클로즈업에서 4-CSM + 얼굴 SDF 조합의 품질이 부족할 때만 캐릭터 전용 Per-Object Shadow Map 도입
 - **완료 조건 (Exit Criteria)**
@@ -262,6 +262,11 @@ flowchart TB
     - 변경 세트는 항목별 저장·폐기를 지원하고, 저장하지 않고 씬을 다시 불러오면 모두 사라집니다. 씬 전환·종료 시 미저장 변경 개수를 경고합니다.
     - 엔진이 직접 쓴 파일 변경은 파일 감시가 전체 씬 `Hot Reload`로 처리하지 않습니다(자기 쓰기 무시 또는 바뀐 필드만 적용). 플레이가 끊기지 않아야 합니다.
   - **에이전트 월드 편집 명령 완비 (`plana::agent`, 기즈모보다 먼저)**: DevTools는 엔티티·컴포넌트 생성/삭제 UI를 두지 않고 월드 편집을 에이전트가 맡으므로, 현재 `entity.spawn`/`entity.patch`만 있는 명령 세트를 `entity.destroy`, `component.add`, `component.remove`, `prefab.spawn`, `prefab.apply`(인스턴스 오버라이드 반영)까지 확장하고 MCP 도구로 1:1 노출합니다. 또한 `render.capture`에 카메라 위치·방향(또는 카메라 엔티티 UUID) 지정을 추가해, 에이전트가 배치 → 지정 시점 캡처로 결과 확인 → 수정 루프를 스스로 닫을 수 있게 합니다. 모든 명령은 기존 변경 RPC와 같은 선검증 + 트랜잭션 규약을 따릅니다.
+  - [x] **AI 직접 플레이 경로 (`plana::agent`, `plana::gameplay`, `plana::platform`, M8 전에 선행 완료)**: 에이전트가 MCP로 "보고 → 입력 → 진행"을 반복하며 게임을 직접 플레이하고, M10 미니게임·적 AI를 스스로 플레이테스트할 수 있게 합니다.
+    - **게임 규칙 상태 보기**: `IGameModule::Inspect()`가 컴포넌트만으로는 알 수 없는 게임 상태(운전 중인지, 점수, 미션 단계 등)를 JSON으로 돌려주고, `subsystem.inspect`의 `game` 대상과 `Runtime::Inspect()["game_module"]["state"]`로 노출합니다(`vehicle_sandbox`가 먼저 구현: 플레이어 상태·차량 속도/운전자·넘어진 보행자 수).
+    - **액션 이름 입력**: `sim.step`의 `inputs[]`에 `actions: ["jump"]`, `axes: {"throttle": 1.0}`를 받아 입력 바인딩으로 바꿔 넣습니다. 현재 컨텍스트 → `Default` → 나머지 컨텍스트 순으로 찾으므로, 차에 타기 전에 미리 넣은 `throttle`도 `Vehicle` 컨텍스트 바인딩으로 들어갑니다. 결과의 `resolved_inputs`에 이름별로 쓰인 컨텍스트를 돌려주고, 없는 이름은 쓸 수 있는 이름 목록과 함께 프레임 진행 전에 오류로 거부합니다.
+    - **진행 + 관찰 한 번에**: `sim.step`에 `observe: {entities, subsystems, game, input, capture}`를 주면 진행 직후 상태(엔티티별 상세, 서브시스템, 게임 상태, 마지막 해석 입력, 선택적 캡처)를 같은 응답으로 돌려줍니다. `observe` 형식 오류는 진행 전에 거부하고, 진행 뒤 개별 항목 실패(없는 엔티티 등)는 항목별 `error`로 돌려줍니다.
+    - **평소 성능 영향 없음**: 세 기능 모두 에이전트 요청을 처리할 때만 실행되고 매 프레임 비용을 추가하지 않습니다.
   - **DevTools 플레이 / 편집 두 모드 (`plana::devtools`)**: 레이아웃·카메라·시뮬레이션 상태를 두 모드로 묶습니다.
     - **플레이 모드(Play)**: 일반 창 실행(`--window`) 중 `F1`로 토글하는 인게임 오버레이. 게임이 계속 돌고 게임 카메라를 유지하며 Inspector·`Tuning` 슬라이더·Diagnostics로 실시간 조정합니다. 기즈모는 쓰지 않습니다.
     - **편집 모드(Edit)**: 도킹 레이아웃(Hierarchy·Inspector 확대), 시뮬레이션 일시정지 + 한 프레임 진행, 자유 카메라, 뷰포트 클릭 피킹 + 3D 이동/회전/스케일 트랜스폼 기즈모. 단축키 하나로 전환하며, 편집 모드에서 나오면 멈춘 지점에서 이어서 플레이합니다(저장된 배치로 리셋하지 않음).
@@ -271,6 +276,7 @@ flowchart TB
   - **Blender 에셋 경로 (`tools/cooker`, `scripts`)**: Blender는 **에셋만** 만듭니다. 모델·모듈형 건물 키트·지형(하이트맵/메시)·도로/보도 커브 같은 형상 데이터를 glTF(커스텀 프로퍼티 `extras` 포함)로 내보내고 `tools/cooker`가 에셋으로 쿠킹합니다. Blender 경로는 `.scene.json`/`.prefab.json`을 만들거나 덮어쓰지 않으며, 씬은 그 에셋을 참조하는 엔티티와 Transform만 가집니다. 따라서 씬 파일을 쓰는 주체는 에이전트와 DevTools뿐이고 둘 다 필드 단위로 저장해, 에셋을 다시 내보내도 배치·튜닝이 덮이지 않습니다. 에이전트는 필요하면 Blender CLI 헤드리스 내보내기로 같은 경로를 실행할 수 있지만, CI는 Blender 없이 저장소에 커밋된 내보내기 결과(glTF)만으로 검증합니다.
   - **ECS 규모 회귀 벤치마크 (프리팹 착수 전 선행, `plana::world`)**: 1천·1만·10만 엔티티(25% 계층) 기준 `EachDeterministic`·`SyncTransforms`·대량 스폰 시간을 측정하는 Catch2 벤치마크를 추가해 기준선을 확보하고, 프리팹 도입으로 생기는 성능 회귀를 감지합니다. 2026-12-01 Release 실측 기준선(10만 엔티티): `EachDeterministic<Transform>` 1.13ms(삭제·재생성으로 dense 순서가 섞인 뒤 2.50ms), 25% 계층 `SyncTransforms` 2.19ms(틱당 2회 + 렌더 씬 구성 1회로 프레임당 3~4회 호출), 빈 슬롯 5만 개 상태에서 2만 개 재생성 65ms.
 - **완료 조건 (Exit Criteria)**
+  - [x] 에이전트가 액션 이름 입력만으로 차량 샌드박스에서 차에 타고 달린 뒤, 같은 `sim.step` 응답의 `observe`로 게임 상태("Driving")·차량 속도를 확인하는 Headless 회귀 테스트 통과
   - 에이전트 명령만으로 엔티티·컴포넌트·프리팹 인스턴스를 만들고 지우고, 카메라를 지정한 `render.capture`로 결과를 확인하는 MCP E2E 시나리오 통과
   - 에이전트로 배치 → 시뮬레이션 진행 → 일부 필드 수정 후 저장했을 때, 디스크 파일의 변경이 수정한 필드뿐이고(정규 JSON 기준 해당 줄만 diff) 시뮬레이션이 움직인 값은 포함되지 않는 회귀 테스트 통과(변경 세트 API로 Headless 검증)
   - 저장하지 않은 변경이 씬 재로드로 폐기되고, 항목별 저장·폐기가 동작하며, 엔진 자신의 저장이 전체 씬 `Hot Reload`를 일으키지 않음
@@ -382,7 +388,7 @@ flowchart TB
 - **핵심 산출물**
   - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자/동행 NPC 군중(Crowd, M5 모듈형 파츠·스키닝 LOD 및 M6 서브컬처 셰이딩 연동) 시뮬레이션
   - **날씨 & 물리 연동 VFX/파티클·데칼 (`plana::render`)**: 비·눈·꽃잎 등 환경/이펙트 GPU/CPU 파티클, `SurfaceType` 연동 타이어 스키드마크·발자국·충돌 데칼 파이프라인
-  - `plana::gameplay` 고도화(M10 `IGameModule` 기반 위에 선언적 JSON 이벤트/트리거 `Hot Reload` 및 델타 상태 세이브/로드·스키마 버전 관리 확장 — Stage 2 세이브 요구사항 반영) 및 검증용 도시 슬라이스(`games/mini_city`) 조립 + AI 에이전트 자동 플레이테스트 워크플로
+  - `plana::gameplay` 고도화(M10 `IGameModule` 기반 위에 선언적 JSON 이벤트/트리거 `Hot Reload` 및 델타 상태 세이브/로드·스키마 버전 관리 확장 — Stage 2 세이브 요구사항 반영) 및 검증용 도시 슬라이스(`games/mini_city`) 조립 + AI 에이전트 자동 플레이테스트 워크플로(M9 AI 직접 플레이 경로 위에 시나리오·리포트 자동화)
   - 자동화 장시간 부하 테스트(Soak Test), 크래시 직전 `InputFrame` 시퀀스 자동 리플레이 덤프 및 16.6ms(60 FPS) 프레임 예산 대시보드
 - **완료 조건 (Exit Criteria)**
   - 보행자 군중·교통·차량 주행·주/야간 다중 광원·날씨 VFX·공간 음향·런타임 UI가 통합된 오픈월드 도시 구역에서 60 FPS 유지

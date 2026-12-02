@@ -128,34 +128,38 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
     Cfg.CustomContentRoot = TempDir.generic_string();
     REQUIRE(Vfs.Initialize(Cfg));
 
-    REQUIRE(Vfs.WriteTextAtomic("vfs_list_test/source_b/asset/b.scene.json", "{}"));
-    REQUIRE(Vfs.WriteTextAtomic("vfs_list_test/source_a/a.scene.json", "{}"));
-    REQUIRE(Vfs.WriteTextAtomic("vfs_list_test/top.scene.json", "{}"));
-    REQUIRE(Vfs.WriteTextAtomic("vfs_list_test/source_a/readme.txt", "x"));
+    REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/source_b/asset/b.scene.json", "{}"));
+    REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/source_a/a.scene.json", "{}"));
+    REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/top.scene.json", "{}"));
+    REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/source_a/readme.txt", "x"));
+    REQUIRE(std::filesystem::exists(TempDir / "vfs_list_test" / "top.scene.json"));
 
-    const std::vector<std::string> Flat = Vfs.ListFiles("vfs_list_test", ".scene.json");
-    REQUIRE(Flat == std::vector<std::string>{"vfs_list_test/top.scene.json"});
+    // Results keep the query's engine:// prefix and read back the same files.
+    const std::vector<std::string> Flat = Vfs.ListFiles("engine://vfs_list_test", ".scene.json");
+    REQUIRE(Flat == std::vector<std::string>{"engine://vfs_list_test/top.scene.json"});
+    std::string FlatText;
+    REQUIRE(Vfs.ReadText(Flat.front(), FlatText));
+    REQUIRE(FlatText == "{}");
 
-    const std::vector<std::string> Deep = Vfs.ListFiles("vfs_list_test", ".scene.json", true);
+    const std::vector<std::string> Deep = Vfs.ListFiles("engine://vfs_list_test", ".scene.json", true);
     REQUIRE(
         Deep ==
         std::vector<std::string>{
-            "vfs_list_test/source_a/a.scene.json",
-            "vfs_list_test/source_b/asset/b.scene.json",
-            "vfs_list_test/top.scene.json",
+            "engine://vfs_list_test/source_a/a.scene.json",
+            "engine://vfs_list_test/source_b/asset/b.scene.json",
+            "engine://vfs_list_test/top.scene.json",
         }
     );
-    REQUIRE(Vfs.ListFiles("missing_dir", ".scene.json", true).empty());
+    REQUIRE(Vfs.ListFiles("engine://missing_dir", ".scene.json", true).empty());
 
-    // Every content root is also the 'engine' alias: an explicit engine:// query lists engine:// paths that read
-    // back the same files, and writes through engine:// land in the same content root.
-    const std::vector<std::string> Prefixed = Vfs.ListFiles("engine://vfs_list_test", ".scene.json");
-    REQUIRE(Prefixed == std::vector<std::string>{"engine://vfs_list_test/top.scene.json"});
-    std::string PrefixedText;
-    REQUIRE(Vfs.ReadText(Prefixed.front(), PrefixedText));
-    REQUIRE(PrefixedText == "{}");
-    REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/engine_written.scene.json", "{}"));
-    REQUIRE(Vfs.Exists("vfs_list_test/engine_written.scene.json"));
+    // Content files have no prefix-less spelling: a bare directory lists nothing, a bare file does not resolve
+    // into the content root, and 'engine/x' / '/engine/x' are not aliases for 'engine://x'.
+    REQUIRE(Vfs.ListFiles("vfs_list_test", ".scene.json").empty());
+    REQUIRE(Vfs.ResolveMountedReadPath("vfs_list_test/top.scene.json").empty());
+    REQUIRE(Vfs.ResolveMountedReadPath("engine/vfs_list_test/top.scene.json").empty());
+    REQUIRE(Vfs.ResolveMountedReadPath("/engine/vfs_list_test/top.scene.json").empty());
+    REQUIRE(Vfs.ResolveMountedWritePath("vfs_list_test/new.scene.json").empty());
+    REQUIRE_FALSE(Vfs.ResolveMountedReadPath("engine://vfs_list_test/top.scene.json").empty());
 
     std::filesystem::remove_all(TempDir, Ec);
 }
@@ -171,25 +175,25 @@ TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher dete
     Cfg.CustomContentRoot = TempDir.generic_string();
     REQUIRE(Vfs.Initialize(Cfg));
 
-    REQUIRE(Vfs.WriteTextAtomic("content://config/test_live.json", R"({"speed": 10})"));
-    REQUIRE(Vfs.Exists("config/test_live.json"));
+    REQUIRE(Vfs.WriteTextAtomic("engine://config/test_live.json", R"({"speed": 10})"));
+    REQUIRE(Vfs.Exists("engine://config/test_live.json"));
 
     std::string ReadBack;
-    REQUIRE(Vfs.ReadText("config/test_live.json", ReadBack));
+    REQUIRE(Vfs.ReadText("engine://config/test_live.json", ReadBack));
     REQUIRE(ReadBack == R"({"speed": 10})");
 
-    const std::string PhysicalPath = Vfs.ResolveReadPath("config/test_live.json");
+    const std::string PhysicalPath = Vfs.ResolveReadPath("engine://config/test_live.json");
     REQUIRE_FALSE(PhysicalPath.empty());
 
     plana::platform::FileWatcher Watcher;
-    REQUIRE(Watcher.WatchFile("config/test_live.json", PhysicalPath));
+    REQUIRE(Watcher.WatchFile("engine://config/test_live.json", PhysicalPath));
     REQUIRE(Watcher.PollChanges().empty());
 
     // Modify file atomically -> FileWatcher emits exactly one revision event.
-    REQUIRE(Vfs.WriteTextAtomic("config/test_live.json", R"({"speed": 25})"));
+    REQUIRE(Vfs.WriteTextAtomic("engine://config/test_live.json", R"({"speed": 25})"));
     const auto Events = Watcher.PollChanges(true);
     REQUIRE(Events.size() == 1);
-    REQUIRE(Events[0].LogicalPath == "config/test_live.json");
+    REQUIRE(Events[0].LogicalPath == "engine://config/test_live.json");
     REQUIRE(Events[0].Revision == 1);
     REQUIRE(Events[0].Content == R"({"speed": 25})");
 
@@ -199,25 +203,25 @@ TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher dete
     // Re-mounting an already-mounted root at a higher priority upgrades its precedence.
     const std::filesystem::path AltDir = TempDir / "alt_override";
     std::filesystem::create_directories(AltDir / "config", Ec);
-    REQUIRE(Vfs.MountDirectory("content", AltDir.generic_string(), 10, true));
+    REQUIRE(Vfs.MountDirectory("engine", AltDir.generic_string(), 10, true));
     REQUIRE(Vfs.WriteTextAtomic((AltDir / "config/test_live.json").generic_string(), R"({"speed": 999})"));
-    REQUIRE(Vfs.ReadText("config/test_live.json", ReadBack));
+    REQUIRE(Vfs.ReadText("engine://config/test_live.json", ReadBack));
     REQUIRE(ReadBack == R"({"speed": 25})");
-    REQUIRE(Vfs.MountDirectory("content", AltDir.generic_string(), 200, true));
-    REQUIRE(Vfs.ReadText("config/test_live.json", ReadBack));
+    REQUIRE(Vfs.MountDirectory("engine", AltDir.generic_string(), 200, true));
+    REQUIRE(Vfs.ReadText("engine://config/test_live.json", ReadBack));
     REQUIRE(ReadBack == R"({"speed": 999})");
 
     // Sandbox escape attempts via drive roots or parent traversal must be rejected.
-    REQUIRE(Vfs.ResolveReadPath("content://C:/Windows/win.ini").empty());
-    REQUIRE(Vfs.ResolveWritePath("content://C:/Windows/win.ini").empty());
-    REQUIRE(Vfs.ResolveReadPath("content://../outside.json").empty());
-    REQUIRE(Vfs.ResolveWritePath("content://../outside.json").empty());
+    REQUIRE(Vfs.ResolveReadPath("engine://C:/Windows/win.ini").empty());
+    REQUIRE(Vfs.ResolveWritePath("engine://C:/Windows/win.ini").empty());
+    REQUIRE(Vfs.ResolveReadPath("engine://../outside.json").empty());
+    REQUIRE(Vfs.ResolveWritePath("engine://../outside.json").empty());
     // ':' never forms a logical path on any platform (Windows drives / NTFS alternate data streams).
-    REQUIRE(Vfs.ResolveWritePath("content://config/test_live.json:stream").empty());
-    REQUIRE(Vfs.ResolveWritePath("/content/C:/Windows/win.ini").empty());
+    REQUIRE(Vfs.ResolveWritePath("engine://config/test_live.json:stream").empty());
+    REQUIRE(Vfs.ResolveWritePath("/engine/C:/Windows/win.ini").empty());
 
     // UTF-8 non-ASCII (Korean) logical paths round-trip cleanly on Windows & Linux.
-    const std::string Utf8Logical = "scenes/한글_유니코드_테스트.json";
+    const std::string Utf8Logical = "engine://scenes/한글_유니코드_테스트.json";
     REQUIRE(Vfs.WriteTextAtomic(Utf8Logical, R"({"utf8_ok": true})"));
     std::string Utf8Read;
     REQUIRE(Vfs.ReadText(Utf8Logical, Utf8Read));

@@ -215,8 +215,8 @@ TEST_CASE(
     Phys.BindWorldLifecycle(SimWorld);
 
     std::string Error;
-    REQUIRE(Phys.GetSurfaces().LoadFromFile(Vfs, "config/physics_surfaces.json", Error));
-    REQUIRE(Phys.GetVehicleTuning().LoadFromFile(Vfs, "config/vehicle_tuning.json", Error));
+    REQUIRE(Phys.GetSurfaces().LoadFromFile(Vfs, "engine://config/physics_surfaces.json", Error));
+    REQUIRE(Phys.GetVehicleTuning().LoadFromFile(Vfs, "engine://config/vehicle_tuning.json", Error));
 
     // Wide asphalt test pad.
     const world::EntityId Track = SimWorld.CreateEntity("AsphaltTrack");

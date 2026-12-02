@@ -31,7 +31,7 @@ try {
 
     $Scenes = @("m6_character_sidelight", "m6_character_backlight", "m6_character_closeup")
     foreach ($SceneName in $Scenes) {
-        $ScenePath = "scenes/$SceneName.scene.json"
+        $ScenePath = "engine://scenes/$SceneName.scene.json"
         Write-Host "[benchmark_m6] Running ${Width}x${Height} Toon + PostFX benchmark ($Frames measured + $WarmupFrames warm-up frames) on '$ScenePath'..." -ForegroundColor Cyan
         $RawJson = & $PlanaExe --headless --render --no-validation --no-hot-reload --content-root content --scene $ScenePath --width $Width --height $Height --frames $Frames --warmup-frames $WarmupFrames --inspect
         if ($LASTEXITCODE -ne 0) {

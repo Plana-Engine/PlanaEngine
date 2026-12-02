@@ -444,7 +444,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     Self->Initialized = true;
 
-    // Load optional declarative tuning config (or default config/engine_tuning.json if present).
+    // Load optional declarative tuning config (or default engine://config/engine_tuning.json if present).
     if (!Self->Config.TuningConfigPath.empty()) {
         std::string TuningErr;
         if (!LoadTuning(Self->Config.TuningConfigPath, TuningErr)) {
@@ -1108,17 +1108,33 @@ nlohmann::json Runtime::Inspect() const {
         {"tuning", Self->Tuning.Inspect()},
         {"world", Self->ActiveWorld.Inspect()},
         {"systems", Self->Systems.Inspect()},
-        {"game_module",
-         {
-             {"active",
-              Self->Config.GameModule != nullptr ? std::string(Self->Config.GameModule->GetName()) : std::string{}},
-             {"scene_required", Self->ActiveWorld.GetRequiredGameModule()},
-             {"scene_mismatch", Self->SceneGameModuleMismatch},
-         }},
+        {"game_module", InspectGameModule()},
     };
 
     if (Self->RendererLayer != nullptr) {
         Json["renderer"] = Self->RendererLayer->Inspect();
+    }
+    return Json;
+}
+
+nlohmann::json Runtime::InspectGameModule() const {
+    gameplay::IGameModule* const Module = Self->Config.GameModule;
+    nlohmann::json Json{
+        {"active", Module != nullptr ? std::string(Module->GetName()) : std::string{}},
+        {"project", Module != nullptr ? std::string(Module->GetProjectName()) : std::string{}},
+        {"scene_required", Self->ActiveWorld.GetRequiredGameModule()},
+        {"scene_mismatch", Self->SceneGameModuleMismatch},
+        {"state", nlohmann::json::object()},
+    };
+    if (Module != nullptr && Self->Initialized) {
+        const gameplay::GameModuleContext Context{
+            .ActiveWorld = &Self->ActiveWorld,
+            .Physics = &Self->Physics,
+            .InputActions = &Self->InputActions,
+            .Vfs = &Self->Vfs,
+            .TuningRegistry = &Self->TuningRegistry,
+        };
+        Json["state"] = Module->Inspect(Context);
     }
     return Json;
 }

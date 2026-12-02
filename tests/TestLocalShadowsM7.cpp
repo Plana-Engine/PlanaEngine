@@ -47,7 +47,7 @@ using namespace plana;
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m7_spot_shadow.scene.json";
+    Cfg.InitialScenePath = "engine://scenes/m7_spot_shadow.scene.json";
     Cfg.Window.Width = 320;
     Cfg.Window.Height = 240;
     return Cfg;

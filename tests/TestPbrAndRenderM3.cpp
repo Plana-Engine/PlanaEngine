@@ -43,7 +43,7 @@ TEST_CASE(
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "scenes/m3_pbr_showcase.scene.json";
+    Cfg.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
     Cfg.Window.Width = 320;
     Cfg.Window.Height = 240;
 

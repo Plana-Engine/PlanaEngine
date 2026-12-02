@@ -203,9 +203,36 @@ public:
         std::string& OutError
     ) const;
 
+    // Synthetic input by action/axis name (agent sim.step "actions"/"axes", tests): writes into Frame the
+    // binding that makes the named action report down, or the named axis report Value. Lookup order is the
+    // active context, then "Default", then the remaining contexts by name, so a frame staged before a
+    // context switch (e.g. "throttle" queued while still on foot) still targets the context that defines it.
+    // OutContext receives the context whose binding was used. Runs only when called; Evaluate() is unchanged.
+    [[nodiscard]] bool ApplyActionToFrame(
+        std::string_view ActionName,
+        InputFrame& Frame,
+        std::string& OutContext,
+        std::string& OutError
+    ) const;
+    [[nodiscard]] bool ApplyAxisToFrame(
+        std::string_view AxisName,
+        f32 Value,
+        InputFrame& Frame,
+        std::string& OutContext,
+        std::string& OutError
+    ) const;
+
+    // Result of the last Evaluate(): active context, held/pressed actions and axis values.
+    [[nodiscard]] nlohmann::json InspectLastResolved() const;
+
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
+    [[nodiscard]] std::vector<const InputContextBindings*> ContextsInLookupOrder(
+        std::vector<std::string>& OutNames
+    ) const;
+    [[nodiscard]] std::string ListNamesForError(bool Axes) const;
+
     std::string ActiveContext = "Default";
     bool UiOverlayActive = false;
     GamepadCurveSettings GamepadSettings{};

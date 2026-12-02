@@ -73,6 +73,10 @@ private:
     bool HandleTuningPatch(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     bool HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
 
+    // sim.step "observe": validated before stepping, built after the frames ran.
+    [[nodiscard]] static bool ValidateObserveSpec(const nlohmann::json& Spec, std::string& OutError);
+    [[nodiscard]] nlohmann::json BuildObservation(const nlohmann::json& Spec);
+
     runtime::Runtime& TargetRuntime;
     u64 RequestsHandled = 0;
     u64 ErrorsReturned = 0;
