@@ -7,6 +7,7 @@
 
 #include "plana/anim/AnimComponents.h"
 #include "plana/anim/AnimGraph.h"
+#include "plana/anim/AnimRuntimeComponent.h"
 #include "plana/anim/AnimTypes.h"
 #include "plana/anim/HumanoidRetargeter.h"
 #include "plana/anim/SpringBoneSolver.h"
@@ -52,6 +53,10 @@ public:
     static void RegisterComponents(world::World& TargetWorld);
 
     void BindWorldLifecycle(world::World& TargetWorld);
+    // Drops the per-entity caches (asset leases, rigs, skinning matrices). Everything the next evaluation
+    // reads back lives in AnimRuntimeComponent, so this never changes the animation result.
+    void ResetCaches();
+    // ResetCaches() plus the scene clock (SpringBone wind time). Call when the world itself is replaced.
     void ResetState();
 
     [[nodiscard]] AnimGraphStore& GetGraphStore() noexcept;
@@ -91,8 +96,11 @@ public:
     [[nodiscard]] std::span<const ActiveMorphWeightEntry> FindActiveMorphWeights(world::EntityId Entity) const noexcept;
     [[nodiscard]] std::span<const ActiveMorphWeightEntry> FindPrevMorphWeights(world::EntityId Entity) const noexcept;
 
-    // Consumes and clears the latest extracted Root Motion delta for an entity.
-    [[nodiscard]] RootMotionDelta ConsumeRootMotionDelta(world::EntityId Entity) noexcept;
+    // Consumes and clears the latest extracted Root Motion delta for an entity (AnimRuntimeComponent).
+    [[nodiscard]] static RootMotionDelta ConsumeRootMotionDelta(
+        world::World& TargetWorld,
+        world::EntityId Entity
+    ) noexcept;
 
     // Drains deterministically ordered animation notify events (e.g. FootstepLeft/Right).
     void DrainNotifyEvents(std::vector<AnimNotifyEvent>& OutEvents);

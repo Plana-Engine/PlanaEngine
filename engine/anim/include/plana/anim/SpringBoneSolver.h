@@ -112,21 +112,25 @@ struct SpringBoneModelCollider {
     bool IsCapsule = false;
 };
 
-// Per-entity SpringBone rig + Verlet state (instance-owned, lives in the AnimationSystem private
-// per-entity table). All buffers are sized by BuildSpringBoneRig, so StepSpringBones never allocates.
-struct SpringBoneRuntimeState {
-    // Rig (immutable until the avatar / skeleton / joint budget changes).
+// Per-entity SpringBone rig: a cache rebuilt from the cooked avatar description (immutable until the avatar /
+// skeleton / joint budget changes). Lives in the AnimationSystem private per-entity table.
+struct SpringBoneRig {
     bool RigBuilt = false;
     u32 ChainCount = 0;
     std::vector<SpringBoneRigNode> Nodes;  // parent-before-child order
     std::vector<SpringBoneSimJoint> SimJoints;
     std::vector<SpringBoneRigCollider> Colliders;
     std::vector<u32> ColliderRefs;
+};
 
-    // Simulation state (character model space).
+// Per-entity Verlet state (character model space): carried from tick to tick, so it lives in the entity's
+// AnimRuntimeComponent. PrepareSpringBoneSimulation sizes its buffers for a rig, so StepSpringBones never
+// allocates.
+struct SpringBoneSimState {
     bool SimInitialized = false;
     std::vector<core::Vec3> CurrentTails;
     std::vector<core::Vec3> PrevTails;
+    // Per-step scratch (colliders posed in model space), sized with the tails.
     std::vector<SpringBoneModelCollider> ModelColliders;
     core::WorldPos64 PrevEntityWorldPos{0.0, 0.0, 0.0};
     core::Quat PrevEntityWorldRot{1.0f, 0.0f, 0.0f, 0.0f};
@@ -166,15 +170,19 @@ void BuildSpringBoneRig(
     const asset::SkeletonAssetData& Skeleton,
     const asset::SpringBoneSetDesc& Desc,
     u32 MaxJoints,
-    SpringBoneRuntimeState& OutState
+    SpringBoneRig& OutRig
 );
 
+// Sizes the simulation buffers for Rig. A state that already matches the rig is kept as is (a rebuilt rig
+// cache resumes the same swing); a mismatch restarts the simulation from the animated rest pose.
+void PrepareSpringBoneSimulation(const SpringBoneRig& Rig, SpringBoneSimState& Sim);
+
 // Forgets the Verlet state so the next step restarts from the animated rest pose.
-void ResetSpringBoneSimulation(SpringBoneRuntimeState& State) noexcept;
+void ResetSpringBoneSimulation(SpringBoneSimState& Sim) noexcept;
 
 // Runs the fixed-substep Verlet solver on top of an already evaluated pose: LocalPoses stay untouched
 // (they remain the animated rest reference); ModelSpaceMatrices / SkinningMatrices of spring joints and
-// their descendants are overwritten. Deterministic and allocation-free.
+// their descendants are overwritten. Deterministic and allocation-free (call PrepareSpringBoneSimulation first).
 void StepSpringBones(
     const asset::SkeletonAssetData& Skeleton,
     const SpringBoneTuningParams& Tuning,
@@ -182,7 +190,8 @@ void StepSpringBones(
     std::span<const JointLocalTransform> LocalPoses,
     std::span<core::Mat4> ModelSpaceMatrices,
     std::span<core::Mat4> SkinningMatrices,
-    SpringBoneRuntimeState& State
+    const SpringBoneRig& Rig,
+    SpringBoneSimState& Sim
 ) noexcept;
 
 }  // namespace plana::anim

@@ -18,7 +18,7 @@ namespace plana::runtime {
 );
 
 // FrameStage::PrePhysics: Transfers extracted Root Motion translation & yaw deltas into Physics/ECS.
-void HandOffRootMotionToPhysics(world::World& ActiveWorld, anim::AnimationSystem& Anim);
+void HandOffRootMotionToPhysics(world::World& ActiveWorld);
 
 // FrameStage::PrePhysics: Activates 11-limb Jolt Ragdolls whose RagdollComponent::TriggerRequested is set
 // (by game systems, DevTools or agent RPC), applying RagdollComponent::PendingImpulseNs. Deciding when a hit

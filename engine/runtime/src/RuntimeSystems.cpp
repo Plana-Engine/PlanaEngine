@@ -72,7 +72,7 @@ bool Runtime::RegisterEngineSystems() {
         .Writes = {"CharacterControllerComponent"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
-                HandOffRootMotionToPhysics(Self->ActiveWorld, Self->Anim);
+                HandOffRootMotionToPhysics(Self->ActiveWorld);
             }
         },
     });

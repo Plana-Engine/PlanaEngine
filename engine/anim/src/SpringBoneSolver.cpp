@@ -445,10 +445,10 @@ void BuildSpringBoneRig(
     const asset::SkeletonAssetData& Skeleton,
     const asset::SpringBoneSetDesc& Desc,
     u32 MaxJoints,
-    SpringBoneRuntimeState& OutState
+    SpringBoneRig& OutRig
 ) {
-    OutState = SpringBoneRuntimeState{};
-    OutState.RigBuilt = true;
+    OutRig = SpringBoneRig{};
+    OutRig.RigBuilt = true;
     const usize JointCount = Skeleton.Joints.size();
     if (JointCount == 0 || Desc.Springs.empty()) {
         return;
@@ -476,14 +476,14 @@ void BuildSpringBoneRig(
         Dst.Offset = Src.Offset;
         Dst.Tail = Dst.IsCapsule ? Src.Tail : Src.Offset;
         Dst.Radius = std::max(0.0f, Src.Radius);
-        ColliderRemap[Idx] = static_cast<i32>(OutState.Colliders.size());
-        OutState.Colliders.push_back(Dst);
+        ColliderRemap[Idx] = static_cast<i32>(OutRig.Colliders.size());
+        OutRig.Colliders.push_back(Dst);
     }
 
     std::vector<i32> SimIndexOfJoint(JointCount, -1);
     for (const asset::SpringBoneSpringDesc& Spring : Desc.Springs) {
         // Flatten this spring's collider groups into one de-duplicated reference range.
-        const auto RefBegin = static_cast<u32>(OutState.ColliderRefs.size());
+        const auto RefBegin = static_cast<u32>(OutRig.ColliderRefs.size());
         for (const u32 GroupIdx : Spring.ColliderGroupIndices) {
             if (GroupIdx >= Desc.ColliderGroups.size()) {
                 continue;
@@ -493,13 +493,13 @@ void BuildSpringBoneRig(
                     continue;
                 }
                 const auto Mapped = static_cast<u32>(ColliderRemap[RawCollider]);
-                const auto RangeBegin = OutState.ColliderRefs.begin() + static_cast<std::ptrdiff_t>(RefBegin);
-                if (std::find(RangeBegin, OutState.ColliderRefs.end(), Mapped) == OutState.ColliderRefs.end()) {
-                    OutState.ColliderRefs.push_back(Mapped);
+                const auto RangeBegin = OutRig.ColliderRefs.begin() + static_cast<std::ptrdiff_t>(RefBegin);
+                if (std::find(RangeBegin, OutRig.ColliderRefs.end(), Mapped) == OutRig.ColliderRefs.end()) {
+                    OutRig.ColliderRefs.push_back(Mapped);
                 }
             }
         }
-        const u32 RefCount = static_cast<u32>(OutState.ColliderRefs.size()) - RefBegin;
+        const u32 RefCount = static_cast<u32>(OutRig.ColliderRefs.size()) - RefBegin;
 
         const bool HasVirtualTail = IsFiniteVec3(Spring.EndTailLocalOffset) &&
             glm::dot(Spring.EndTailLocalOffset, Spring.EndTailLocalOffset) > MinBoneLength * MinBoneLength;
@@ -510,7 +510,7 @@ void BuildSpringBoneRig(
             if (IsLast && !HasVirtualTail) {
                 break;
             }
-            if (OutState.SimJoints.size() >= MaxJoints) {
+            if (OutRig.SimJoints.size() >= MaxJoints) {
                 break;
             }
             const i32 JointIdx = ResolveJoint(Src.JointName, Src.JointIndex);
@@ -540,18 +540,18 @@ void BuildSpringBoneRig(
             Dst.DragForce = std::isfinite(Src.DragForce) ? std::clamp(Src.DragForce, 0.0f, 1.0f) : 0.5f;
             Dst.ColliderRefBegin = RefBegin;
             Dst.ColliderRefCount = RefCount;
-            SimIndexOfJoint[static_cast<usize>(JointIdx)] = static_cast<i32>(OutState.SimJoints.size());
-            OutState.SimJoints.push_back(Dst);
+            SimIndexOfJoint[static_cast<usize>(JointIdx)] = static_cast<i32>(OutRig.SimJoints.size());
+            OutRig.SimJoints.push_back(Dst);
             AnySimulated = true;
         }
         if (AnySimulated) {
-            ++OutState.ChainCount;
+            ++OutRig.ChainCount;
         }
     }
 
-    if (OutState.SimJoints.empty()) {
-        OutState.Colliders.clear();
-        OutState.ColliderRefs.clear();
+    if (OutRig.SimJoints.empty()) {
+        OutRig.Colliders.clear();
+        OutRig.ColliderRefs.clear();
         return;
     }
 
@@ -580,21 +580,28 @@ void BuildSpringBoneRig(
             Parent >= 0 && std::cmp_less(Parent, JointCount) && Affected[static_cast<usize>(Parent)] != 0u;
         if (SimIndexOfJoint[JIdx] >= 0 || ParentAffected) {
             Affected[JIdx] = 1u;
-            OutState.Nodes.push_back(SpringBoneRigNode{.JointIndex = JIdx, .SimJointIndex = SimIndexOfJoint[JIdx]});
+            OutRig.Nodes.push_back(SpringBoneRigNode{.JointIndex = JIdx, .SimJointIndex = SimIndexOfJoint[JIdx]});
         }
     }
-
-    OutState.CurrentTails.assign(OutState.SimJoints.size(), core::Vec3{0.0f, 0.0f, 0.0f});
-    OutState.PrevTails.assign(OutState.SimJoints.size(), core::Vec3{0.0f, 0.0f, 0.0f});
-    OutState.ModelColliders.assign(OutState.Colliders.size(), SpringBoneModelCollider{});
 }
 
-void ResetSpringBoneSimulation(SpringBoneRuntimeState& State) noexcept {
-    if (State.SimInitialized) {
-        ++State.ResetCount;
+void PrepareSpringBoneSimulation(const SpringBoneRig& Rig, SpringBoneSimState& Sim) {
+    if (Sim.CurrentTails.size() == Rig.SimJoints.size() && Sim.PrevTails.size() == Rig.SimJoints.size() &&
+        Sim.ModelColliders.size() == Rig.Colliders.size()) {
+        return;
     }
-    State.SimInitialized = false;
-    State.LastSubsteps = 0;
+    ResetSpringBoneSimulation(Sim);
+    Sim.CurrentTails.assign(Rig.SimJoints.size(), core::Vec3{0.0f, 0.0f, 0.0f});
+    Sim.PrevTails.assign(Rig.SimJoints.size(), core::Vec3{0.0f, 0.0f, 0.0f});
+    Sim.ModelColliders.assign(Rig.Colliders.size(), SpringBoneModelCollider{});
+}
+
+void ResetSpringBoneSimulation(SpringBoneSimState& Sim) noexcept {
+    if (Sim.SimInitialized) {
+        ++Sim.ResetCount;
+    }
+    Sim.SimInitialized = false;
+    Sim.LastSubsteps = 0;
 }
 
 void StepSpringBones(
@@ -604,13 +611,14 @@ void StepSpringBones(
     std::span<const JointLocalTransform> LocalPoses,
     std::span<core::Mat4> ModelSpaceMatrices,
     std::span<core::Mat4> SkinningMatrices,
-    SpringBoneRuntimeState& State
+    const SpringBoneRig& Rig,
+    SpringBoneSimState& Sim
 ) noexcept {
     const usize JointCount = Skeleton.Joints.size();
-    if (!State.RigBuilt || State.SimJoints.empty() || LocalPoses.size() != JointCount ||
+    if (!Rig.RigBuilt || Rig.SimJoints.empty() || LocalPoses.size() != JointCount ||
         ModelSpaceMatrices.size() != JointCount || SkinningMatrices.size() != JointCount ||
-        State.CurrentTails.size() != State.SimJoints.size() || State.PrevTails.size() != State.SimJoints.size() ||
-        State.ModelColliders.size() != State.Colliders.size()) {
+        Sim.CurrentTails.size() != Rig.SimJoints.size() || Sim.PrevTails.size() != Rig.SimJoints.size() ||
+        Sim.ModelColliders.size() != Rig.Colliders.size()) {
         return;
     }
 
@@ -634,12 +642,12 @@ void StepSpringBones(
     const core::Quat InvEntityRot = glm::conjugate(EntityRot);
 
     // ---- Inertia clamp: keep tails in world space while the character moves, up to a limit ---------
-    if (State.SimInitialized && StepCount > 0u) {
-        const core::DVec3 RootDelta = Input.EntityWorldPos.OffsetFrom(State.PrevEntityWorldPos);
+    if (Sim.SimInitialized && StepCount > 0u) {
+        const core::DVec3 RootDelta = Input.EntityWorldPos.OffsetFrom(Sim.PrevEntityWorldPos);
         const f64 RootDist = std::sqrt(glm::dot(RootDelta, RootDelta));
         if (!std::isfinite(RootDist) ||
             RootDist > static_cast<f64>(Tuning.TeleportResetDistanceM) * static_cast<f64>(TickCountF)) {
-            ResetSpringBoneSimulation(State);
+            ResetSpringBoneSimulation(Sim);
         } else {
             core::Vec3 WorldShift{
                 static_cast<f32>(-RootDelta.x),
@@ -654,7 +662,7 @@ void StepSpringBones(
             const core::Vec3 ModelShift = (InvEntityRot * WorldShift) * InvScale;
 
             core::Quat RelRot{1.0f, 0.0f, 0.0f, 0.0f};
-            const core::Quat& PrevRot = State.PrevEntityWorldRot;
+            const core::Quat& PrevRot = Sim.PrevEntityWorldRot;
             const bool RotChanged = PrevRot.w != EntityRot.w || PrevRot.x != EntityRot.x || PrevRot.y != EntityRot.y ||
                 PrevRot.z != EntityRot.z;
             if (RotChanged) {
@@ -676,9 +684,9 @@ void StepSpringBones(
             }
             const bool HasShift = ModelShift.x != 0.0f || ModelShift.y != 0.0f || ModelShift.z != 0.0f;
             if (RotChanged || HasShift) {
-                for (usize Idx = 0; Idx < State.CurrentTails.size(); ++Idx) {
-                    State.CurrentTails[Idx] = RelRot * State.CurrentTails[Idx] + ModelShift;
-                    State.PrevTails[Idx] = RelRot * State.PrevTails[Idx] + ModelShift;
+                for (usize Idx = 0; Idx < Sim.CurrentTails.size(); ++Idx) {
+                    Sim.CurrentTails[Idx] = RelRot * Sim.CurrentTails[Idx] + ModelShift;
+                    Sim.PrevTails[Idx] = RelRot * Sim.PrevTails[Idx] + ModelShift;
                 }
             }
         }
@@ -687,15 +695,15 @@ void StepSpringBones(
     // the held tails but never commits simulation state, so extra evaluations cannot change later ticks.
     const bool CommitState = StepCount > 0u;
     if (CommitState) {
-        State.PrevEntityWorldPos = Input.EntityWorldPos;
-        State.PrevEntityWorldRot = EntityRot;
+        Sim.PrevEntityWorldPos = Input.EntityWorldPos;
+        Sim.PrevEntityWorldRot = EntityRot;
     }
 
     // ---- Colliders follow their animated bones ------------------------------------------------------
-    for (usize Idx = 0; Idx < State.Colliders.size(); ++Idx) {
-        const SpringBoneRigCollider& Src = State.Colliders[Idx];
+    for (usize Idx = 0; Idx < Rig.Colliders.size(); ++Idx) {
+        const SpringBoneRigCollider& Src = Rig.Colliders[Idx];
         const core::Mat4& BoneMat = ModelSpaceMatrices[Src.JointIndex];
-        SpringBoneModelCollider& Dst = State.ModelColliders[Idx];
+        SpringBoneModelCollider& Dst = Sim.ModelColliders[Idx];
         Dst.PointA = TransformPoint(BoneMat, Src.Offset);
         Dst.PointB = Src.IsCapsule ? TransformPoint(BoneMat, Src.Tail) : Dst.PointA;
         Dst.Radius = Src.Radius * glm::length(core::Vec3{BoneMat[0]});
@@ -713,10 +721,10 @@ void StepSpringBones(
     const f32 WindMul = Input.WindScale;
     const bool WindActive = WindMul != 0.0f && (Tuning.Wind.Strength != 0.0f || Tuning.Wind.GustAmplitude != 0.0f);
     const core::DVec3 EntityPosD = Input.EntityWorldPos.ToDVec3();
-    const bool WasInitialized = State.SimInitialized;
+    const bool WasInitialized = Sim.SimInitialized;
 
     // ---- Single parent-before-child pass: simulate spring joints, re-run FK on their descendants ---
-    for (const SpringBoneRigNode& Node : State.Nodes) {
+    for (const SpringBoneRigNode& Node : Rig.Nodes) {
         const usize JIdx = Node.JointIndex;
         const i32 Parent = Skeleton.Joints[JIdx].ParentIndex;
         const core::Mat4 LocalMat = LocalPoses[JIdx].ToMatrix();
@@ -731,7 +739,7 @@ void StepSpringBones(
         }
 
         const auto SimIdx = static_cast<usize>(Node.SimJointIndex);
-        const SpringBoneSimJoint& Joint = State.SimJoints[SimIdx];
+        const SpringBoneSimJoint& Joint = Rig.SimJoints[SimIdx];
         const core::Vec3 JointPos{RestMat[3]};
         const core::Vec3 TailLocal = (Joint.TailJointIndex >= 0)
             ? LocalPoses[static_cast<usize>(Joint.TailJointIndex)].Translation
@@ -741,8 +749,8 @@ void StepSpringBones(
         const f32 Length = glm::length(RestVec);
         if (!std::isfinite(Length) || Length <= MinBoneLength) {
             if (CommitState) {
-                State.CurrentTails[SimIdx] = JointPos;
-                State.PrevTails[SimIdx] = JointPos;
+                Sim.CurrentTails[SimIdx] = JointPos;
+                Sim.PrevTails[SimIdx] = JointPos;
             }
             ModelSpaceMatrices[JIdx] = RestMat;
             SkinningMatrices[JIdx] = RestMat * Skeleton.Joints[JIdx].InverseBindMatrix;
@@ -750,8 +758,8 @@ void StepSpringBones(
         }
         const core::Vec3 RestDir = RestVec / Length;
 
-        core::Vec3 Current = State.CurrentTails[SimIdx];
-        core::Vec3 Prev = State.PrevTails[SimIdx];
+        core::Vec3 Current = Sim.CurrentTails[SimIdx];
+        core::Vec3 Prev = Sim.PrevTails[SimIdx];
         if (!WasInitialized || !IsFiniteVec3(Current) || !IsFiniteVec3(Prev)) {
             Current = RestTail;
             Prev = RestTail;
@@ -784,9 +792,9 @@ void StepSpringBones(
                 if (Joint.ColliderRefCount > 0u) {
                     for (u32 Iter = 0; Iter < Tuning.CollisionIterations; ++Iter) {
                         for (u32 Ref = 0; Ref < Joint.ColliderRefCount; ++Ref) {
-                            const u32 ColliderIdx = State.ColliderRefs[Joint.ColliderRefBegin + Ref];
+                            const u32 ColliderIdx = Rig.ColliderRefs[Joint.ColliderRefBegin + Ref];
                             ResolveColliderOnBoneSphere(
-                                State.ModelColliders[ColliderIdx],
+                                Sim.ModelColliders[ColliderIdx],
                                 HitRadius,
                                 JointPos,
                                 Length,
@@ -814,8 +822,8 @@ void StepSpringBones(
             Prev = RestTail;
         }
         if (CommitState) {
-            State.CurrentTails[SimIdx] = Current;
-            State.PrevTails[SimIdx] = Prev;
+            Sim.CurrentTails[SimIdx] = Current;
+            Sim.PrevTails[SimIdx] = Prev;
         }
 
         const core::Vec3 SwingDir = (Current - JointPos) / Length;
@@ -829,9 +837,9 @@ void StepSpringBones(
     }
 
     if (CommitState) {
-        State.SimInitialized = true;
+        Sim.SimInitialized = true;
     }
-    State.LastSubsteps = StepCount;
+    Sim.LastSubsteps = StepCount;
 }
 
 }  // namespace plana::anim

@@ -1,6 +1,9 @@
 #include "plana/anim/AnimComponents.h"
 
 #include <array>
+#include <span>
+
+#include "plana/anim/AnimRuntimeComponent.h"
 
 namespace plana::anim {
 
@@ -78,13 +81,9 @@ const core::TypeDescriptor& SkeletalMeshComponent::DescribeType() {
     return Desc;
 }
 
-const core::TypeDescriptor& AnimatorComponent::DescribeType() {
-    static const std::array<core::EnumEntry, 3> ModeOptions = {{
-        {.Name = "SingleClip", .Value = static_cast<i64>(AnimPlaybackMode::SingleClip)},
-        {.Name = "LocomotionBlend", .Value = static_cast<i64>(AnimPlaybackMode::LocomotionBlend)},
-        {.Name = "AnimGraph", .Value = static_cast<i64>(AnimPlaybackMode::AnimGraph)},
-    }};
+namespace {
 
+[[nodiscard]] std::span<const core::EnumEntry> GetLocomotionStateEnumEntries() {
     static const std::array<core::EnumEntry, 6> StateOptions = {{
         {.Name = "Grounded", .Value = static_cast<i64>(LocomotionAnimState::Grounded)},
         {.Name = "Jumping", .Value = static_cast<i64>(LocomotionAnimState::Jumping)},
@@ -93,6 +92,19 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
         {.Name = "GetUpFront", .Value = static_cast<i64>(LocomotionAnimState::GetUpFront)},
         {.Name = "GetUpBack", .Value = static_cast<i64>(LocomotionAnimState::GetUpBack)},
     }};
+    return StateOptions;
+}
+
+}  // namespace
+
+const core::TypeDescriptor& AnimatorComponent::DescribeType() {
+    static const std::array<core::EnumEntry, 3> ModeOptions = {{
+        {.Name = "SingleClip", .Value = static_cast<i64>(AnimPlaybackMode::SingleClip)},
+        {.Name = "LocomotionBlend", .Value = static_cast<i64>(AnimPlaybackMode::LocomotionBlend)},
+        {.Name = "AnimGraph", .Value = static_cast<i64>(AnimPlaybackMode::AnimGraph)},
+    }};
+
+    const std::span<const core::EnumEntry> StateOptions = GetLocomotionStateEnumEntries();
 
     constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
     constexpr core::FieldFlags RuntimeTunable = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
@@ -748,6 +760,58 @@ const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
                 &SpringBoneComponent::DragScale,
                 core::FieldFlags::Default,
                 "Multiplier on per-joint drag force"
+            )
+            .Build();
+    return Desc;
+}
+
+const core::TypeDescriptor& AnimRuntimeComponent::DescribeType() {
+    constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Desc =
+        core::TypeBuilder<AnimRuntimeComponent>(
+            "AnimRuntime",
+            "Carried animation state (runtime only, added by anim.step): state machine, crossfade pose, root motion, "
+            "SpringBone swing"
+        )
+            .MarkRuntimeOnly()
+            .Field("state_initialized", "StateInitialized", &AnimRuntimeComponent::StateInitialized, TelemetryFlags)
+            .EnumField(
+                "active_state",
+                "ActiveState",
+                &AnimRuntimeComponent::ActiveState,
+                GetLocomotionStateEnumEntries(),
+                TelemetryFlags
+            )
+            .Field(
+                "active_custom_state_name",
+                "ActiveCustomStateName",
+                &AnimRuntimeComponent::ActiveCustomStateName,
+                TelemetryFlags
+            )
+            .Field(
+                "state_transition_elapsed",
+                "StateTransitionElapsed",
+                &AnimRuntimeComponent::StateTransitionElapsed,
+                TelemetryFlags
+            )
+            .Field(
+                "state_local_time_seconds",
+                "StateLocalTimeSeconds",
+                &AnimRuntimeComponent::StateLocalTimeSeconds,
+                TelemetryFlags
+            )
+            .Field(
+                "active_upper_body_action",
+                "ActiveUpperBodyAction",
+                &AnimRuntimeComponent::ActiveUpperBodyAction,
+                TelemetryFlags
+            )
+            .Field("ragdoll_driven", "RagdollDriven", &AnimRuntimeComponent::RagdollDriven, TelemetryFlags)
+            .Field(
+                "accumulated_throttle_dt",
+                "AccumulatedThrottleDt",
+                &AnimRuntimeComponent::AccumulatedThrottleDt,
+                TelemetryFlags
             )
             .Build();
     return Desc;

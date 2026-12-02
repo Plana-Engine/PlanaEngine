@@ -69,10 +69,10 @@ bool IsPartMeshCompatibleWithSkeleton(
     return PartSkelCooked == OwnerSkelCooked;
 }
 
-void HandOffRootMotionToPhysics(world::World& ActiveWorld, anim::AnimationSystem& Anim) {
+void HandOffRootMotionToPhysics(world::World& ActiveWorld) {
     ActiveWorld.EachDeterministic<world::TransformComponent, anim::AnimatorComponent>(
         [&](world::EntityId Ent, world::TransformComponent& Trans, const anim::AnimatorComponent& /*Animator*/) {
-            const anim::RootMotionDelta RootDelta = Anim.ConsumeRootMotionDelta(Ent);
+            const anim::RootMotionDelta RootDelta = anim::AnimationSystem::ConsumeRootMotionDelta(ActiveWorld, Ent);
             if (!RootDelta.Active) {
                 return;
             }

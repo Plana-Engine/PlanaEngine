@@ -430,6 +430,9 @@ public:
     std::string Description;
     u64 TypeHash = 0;
     usize SizeBytes = 0;
+    // Runtime-only component (carried simulation state): never written to scene files and kept when a scene
+    // hot reload omits it; still visible to Inspect / agents through its Inspectable fields.
+    bool RuntimeOnly = false;
     std::vector<FieldDescriptor> Fields;
     std::function<bool(void*, const std::function<bool(void*)>&)> RunTransactional;
 
@@ -471,6 +474,11 @@ public:
                 return true;
             };
         }
+    }
+
+    TypeBuilder& MarkRuntimeOnly() {
+        Descriptor.RuntimeOnly = true;
+        return *this;
     }
 
     template <typename MemberType>

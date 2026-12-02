@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -10,6 +11,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimComponents.h"
 #include "plana/anim/AnimGraph.h"
+#include "plana/anim/AnimRuntimeComponent.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
@@ -693,5 +695,96 @@ TEST_CASE(
     );
 
     Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE(
+    "Animation carried state lives in AnimRuntimeComponent: dropping the system caches keeps the pose",
+    "[anim][ecs]"
+) {
+    using namespace plana;
+
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    const auto MakeConfig = [](const char* Name) {
+        runtime::RuntimeConfig Cfg{};
+        Cfg.InstanceName = Name;
+        Cfg.Mode = runtime::RuntimeMode::Headless;
+        Cfg.Graphics = runtime::GraphicsMode::Disabled;
+        Cfg.DemoScene = render::DemoSceneKind::WorldScene;
+        Cfg.ContentRootDir = GetContentDir().string();
+        Cfg.InitialScenePath = "scenes/m5_humanoid_showcase.scene.json";
+        Cfg.FixedTimestepSeconds = 1.0 / 60.0;
+        Cfg.DeterministicClock = true;
+        Cfg.WorkerThreads = 1;
+        return Cfg;
+    };
+
+    runtime::Runtime Reference;
+    runtime::Runtime Rebuilt;
+    REQUIRE(Reference.Initialize(MakeConfig("plana-anim-carried-reference")));
+    REQUIRE(Rebuilt.Initialize(MakeConfig("plana-anim-carried-rebuilt")));
+
+    const auto StartRoll = [](runtime::Runtime& Engine) {
+        world::World& WorldRef = Engine.GetWorld();
+        const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
+        REQUIRE(Hero.IsValid());
+        auto* HeroAnim = WorldRef.TryGet<anim::AnimatorComponent>(Hero);
+        REQUIRE(HeroAnim != nullptr);
+        HeroAnim->LocomotionState = anim::LocomotionAnimState::CustomState;
+        HeroAnim->CustomStateName = "Rolling";
+        HeroAnim->CurrentTimeSeconds = 0.0f;
+    };
+
+    REQUIRE(Reference.StepFrames(12) == 12ULL);
+    REQUIRE(Rebuilt.StepFrames(12) == 12ULL);
+    StartRoll(Reference);
+    StartRoll(Rebuilt);
+    // Mid state transition: the cross-fade pose, state clock, and SpringBone tails are all carried state.
+    REQUIRE(Reference.StepFrames(5) == 5ULL);
+    REQUIRE(Rebuilt.StepFrames(5) == 5ULL);
+
+    world::World& RebuiltWorld = Rebuilt.GetWorld();
+    const world::EntityId RebuiltHero = RebuiltWorld.FindEntityByName("VrmHeroine");
+    const auto* Carried = RebuiltWorld.TryGet<anim::AnimRuntimeComponent>(RebuiltHero);
+    REQUIRE(Carried != nullptr);
+    CHECK(Carried->StateInitialized);
+    CHECK_FALSE(Carried->LocalPoses.empty());
+
+    // The runtime component is visible to inspection but never written to a scene file.
+    CHECK(
+        RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFlags::Inspectable)["components"].contains("AnimRuntime")
+    );
+    CHECK_FALSE(
+        RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFlags::Serializable)["components"].contains("AnimRuntime")
+    );
+
+    Rebuilt.GetAnimation().ResetCaches();
+
+    REQUIRE(Reference.StepFrames(20) == 20ULL);
+    REQUIRE(Rebuilt.StepFrames(20) == 20ULL);
+
+    const world::EntityId ReferenceHero = Reference.GetWorld().FindEntityByName("VrmHeroine");
+    const auto ReferenceMats = Reference.GetAnimation().FindModelSpaceMatrices(ReferenceHero);
+    const auto RebuiltMats = Rebuilt.GetAnimation().FindModelSpaceMatrices(RebuiltHero);
+    REQUIRE_FALSE(ReferenceMats.empty());
+    REQUIRE(ReferenceMats.size() == RebuiltMats.size());
+    f32 MaxDiff = 0.0f;
+    for (usize Joint = 0; Joint < ReferenceMats.size(); ++Joint) {
+        for (int Col = 0; Col < 4; ++Col) {
+            for (int Row = 0; Row < 4; ++Row) {
+                MaxDiff = std::max(MaxDiff, std::abs(ReferenceMats[Joint][Col][Row] - RebuiltMats[Joint][Col][Row]));
+            }
+        }
+    }
+    CHECK(MaxDiff < 1.0e-4f);
+    CHECK(
+        Reference.GetWorld().TryGet<world::TransformComponent>(ReferenceHero)->Position.Z ==
+        Catch::Approx(RebuiltWorld.TryGet<world::TransformComponent>(RebuiltHero)->Position.Z).margin(1.0e-6)
+    );
+
+    Rebuilt.Shutdown();
+    Reference.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
