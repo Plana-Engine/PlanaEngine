@@ -275,8 +275,10 @@ TEST_CASE(
         (void)ReadOnly.TryGet<PointLightComponent>(plana::world::EntityId{});
         (void)ReadOnly.TryGet<CameraComponent>(plana::world::EntityId{});
     };
-    REQUIRE(Scheduler.AddSystem(std::move(Sloppy), Error));
-    REQUIRE(Scheduler.AddSystem(std::move(Tidy), Error));
+    const bool SloppyAdded = Scheduler.AddSystem(std::move(Sloppy), Error);
+    const bool TidyAdded = Scheduler.AddSystem(std::move(Tidy), Error);
+    REQUIRE(SloppyAdded);
+    REQUIRE(TidyAdded);
 
     SystemContext Context{};
     Context.TargetWorld = &TargetWorld;
