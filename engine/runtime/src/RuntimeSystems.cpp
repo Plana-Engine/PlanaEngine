@@ -109,7 +109,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "physics.sync_from_world",
         .Stage = world::SystemStage::PrePhysics,
         .After = {"world.kinematic_motion"},
-        .Reads = {"Transform", "RigidBody", "CharacterController", "Vehicle"},
+        .Reads = {"Transform", "RigidBody", "Collider", "CharacterController", "Vehicle"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
                 Self->Physics.SyncFromWorld(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDt);

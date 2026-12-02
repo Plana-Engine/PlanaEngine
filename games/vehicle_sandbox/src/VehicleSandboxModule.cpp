@@ -268,12 +268,16 @@ bool VehicleSandboxModule::OnRegisterSystems(world::SystemScheduler& Systems, st
                          world::SystemStage Stage,
                          std::vector<std::string> After,
                          std::vector<std::string> Before,
+                         std::vector<std::string> Reads,
+                         std::vector<std::string> Writes,
                          HandlerFn Handler) {
         world::SystemDesc Desc{};
         Desc.Name = std::move(Name);
         Desc.Stage = Stage;
         Desc.After = std::move(After);
         Desc.Before = std::move(Before);
+        Desc.Reads = std::move(Reads);
+        Desc.Writes = std::move(Writes);
         Desc.Run = gameplay::MakeGameSystemRun(
             [this, Handler](gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step) {
                 (this->*Handler)(Context, Step);
@@ -289,26 +293,36 @@ bool VehicleSandboxModule::OnRegisterSystems(world::SystemScheduler& Systems, st
                world::SystemStage::Input,
                {"runtime.player_character_input"},
                {},
+               {"CharacterController", "Vehicle"},
+               {"VehicleOccupant", "VehicleGameplay"},
                &VehicleSandboxModule::HandleInputStage) &&
         Add("vehicle_sandbox.pre_physics",
             world::SystemStage::PrePhysics,
             {"runtime.root_motion_handoff"},
             {"runtime.ragdoll_activation"},
+            {"Ragdoll", "RigidBody"},
+            {"Transform", "CharacterController", "Vehicle", "VehicleGameplay", "VehicleOccupant"},
             &VehicleSandboxModule::HandlePrePhysicsStage) &&
         Add("vehicle_sandbox.ragdoll_impact",
             world::SystemStage::PrePhysics,
             {"vehicle_sandbox.pre_physics"},
             {"runtime.ragdoll_activation"},
+            {"Transform", "CharacterController", "Vehicle", "VehicleOccupant"},
+            {"Ragdoll", "PedestrianImpact"},
             &VehicleSandboxModule::HandleRagdollImpactStage) &&
         Add("vehicle_sandbox.post_physics",
             world::SystemStage::PostPhysics,
             {},
             {"runtime.humanoid_post_physics"},
+            {"RigidBody", "Vehicle", "VehicleOccupant"},
+            {"Transform", "CharacterController", "ThirdPersonCamera"},
             &VehicleSandboxModule::HandlePostPhysicsStage) &&
         Add("vehicle_sandbox.pre_anim",
             world::SystemStage::PostPhysics,
             {"runtime.humanoid_post_physics"},
             {"runtime.camera_rig"},
+            {"Vehicle", "VehicleOccupant"},
+            {"Animator", "HumanoidIk"},
             &VehicleSandboxModule::HandlePreAnimStage);
 }
 
