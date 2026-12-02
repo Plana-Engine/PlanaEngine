@@ -320,7 +320,11 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
             CookedMeshObjects.push_back(std::move(Obj));
         }
     );
-    std::move(CookedMeshObjects.begin(), CookedMeshObjects.end(), std::back_inserter(Scene.Objects));
+    Scene.Objects.insert(
+        Scene.Objects.end(),
+        std::make_move_iterator(CookedMeshObjects.begin()),
+        std::make_move_iterator(CookedMeshObjects.end())
+    );
 
     struct SharedBonePaletteSlice {
         bool HasPalette = false;
