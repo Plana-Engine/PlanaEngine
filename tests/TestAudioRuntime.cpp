@@ -39,7 +39,7 @@ using namespace plana;
 }
 
 [[nodiscard]] u64 ClockFrames(runtime::Runtime& Engine) {
-    const world::AudioClock* const Clock = Engine.GetWorld().TryGetResource<world::AudioClock>();
+    const auto* const Clock = Engine.GetWorld().TryGetResource<world::AudioClock>();
     REQUIRE(Clock != nullptr);
     return Clock->Frames;
 }
@@ -54,7 +54,7 @@ TEST_CASE("Audio clock covers whole ticks and carries fractions", "[audio][m8]")
         REQUIRE(Frames == 800u);
         Total += Frames;
     }
-    CHECK(Total == 48000u * 240u);
+    CHECK(Total == 48000ULL * 240ULL);
 
     // 1/144 s is 333.33 frames: ticks take 333 or 334 and never drift.
     world::AudioClock Odd{};
@@ -99,7 +99,7 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     // A playing stream advances with the clock.
     std::string Error;
     const audio::AudioStreamHandle Music =
-        Engine.GetAudio().OpenStreamFromPcm(std::vector<f32>(48000u * 2u, 0.25f), 2u, "tone", Error);
+        Engine.GetAudio().OpenStreamFromPcm(std::vector<f32>(48000ULL * 2ULL, 0.25f), 2u, "tone", Error);
     REQUIRE(Music.IsValid());
     REQUIRE(Engine.GetAudio().Play(Music));
     REQUIRE(Engine.StepFrames(6) == 6ULL);
@@ -134,7 +134,7 @@ TEST_CASE("Two identical runs end on the same audio clock and stream position", 
         REQUIRE(Engine.Initialize(MakeConfig()));
         std::string Error;
         const audio::AudioStreamHandle Music =
-            Engine.GetAudio().OpenStreamFromPcm(std::vector<f32>(48000u * 4u, 0.1f), 2u, "tone", Error);
+            Engine.GetAudio().OpenStreamFromPcm(std::vector<f32>(48000ULL * 4ULL, 0.1f), 2u, "tone", Error);
         REQUIRE(Music.IsValid());
         REQUIRE(Engine.StepFrames(7) == 7ULL);
         REQUIRE(Engine.GetAudio().Play(Music));
@@ -151,7 +151,7 @@ TEST_CASE("Two identical runs end on the same audio clock and stream position", 
     u64 CursorB = 0;
     Run(ClockA, CursorA);
     Run(ClockB, CursorB);
-    CHECK(ClockA == 48u * 800u);
+    CHECK(ClockA == 48ULL * 800ULL);
     CHECK(ClockA == ClockB);
     CHECK(CursorA == 12345u + (11u * 800u));
     CHECK(CursorA == CursorB);

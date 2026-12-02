@@ -49,7 +49,7 @@ bool Runtime::RegisterEngineSystems() {
         .Before = {"runtime.player_character_input"},
         .Writes = {"AudioClock"},
         .Run = [this](world::SystemContext& /*Ctx*/) {
-            world::AudioClock* const Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>();
+            auto* const Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>();
             if (Clock == nullptr || !Self->Audio.IsInitialized()) {
                 return;
             }

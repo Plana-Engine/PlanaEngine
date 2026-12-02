@@ -1168,7 +1168,7 @@ nlohmann::json Runtime::Inspect() const {
 
 nlohmann::json Runtime::InspectAudio() const {
     nlohmann::json Json = Self->Audio.Inspect();
-    if (const world::AudioClock* Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>()) {
+    if (const auto* Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>()) {
         Json["clock"] = {
             {"frames", Clock->Frames},
             {"sample_rate", Clock->SampleRate},

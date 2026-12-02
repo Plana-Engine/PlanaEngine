@@ -20,6 +20,7 @@ using namespace plana;
 constexpr u32 SampleRate = audio::DefaultSampleRate;
 constexpr u32 Channels = audio::DefaultChannels;
 constexpr u32 TickFrames = 800;  // One 60 Hz tick at 48 kHz.
+constexpr u64 TickFrames64 = TickFrames;
 
 // A stereo test signal whose every frame is distinct: a 440 Hz sine on the left, a 3 kHz sine on the right,
 // both with a slow ramp so no two frames repeat.
@@ -103,13 +104,13 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     const std::vector<f32> Signal = MakeSignal(TickFrames * 20u);
     const audio::AudioStreamHandle Music = Engine.OpenStreamFromPcm(Signal, Channels, "signal", Error);
     REQUIRE(Music.IsValid());
-    CHECK(Engine.GetStreamLengthFrames(Music) == TickFrames * 20u);
+    CHECK(Engine.GetStreamLengthFrames(Music) == TickFrames64 * 20u);
     CHECK_FALSE(Engine.IsPlaying(Music));
 
     // Paused streams are silent but the clock still advances.
     const std::vector<f32> Silent = ReadTicks(Engine, 2u);
     CHECK(MaxAbsDiff(Silent, std::vector<f32>(Silent.size(), 0.0f)) == 0.0f);
-    CHECK(Engine.GetClockFrames() == TickFrames * 2u);
+    CHECK(Engine.GetClockFrames() == TickFrames64 * 2u);
     CHECK(Engine.GetStreamCursorFrames(Music) == 0u);
 
     REQUIRE(Engine.Play(Music));
@@ -117,13 +118,13 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     const std::vector<f32> Played = ReadTicks(Engine, 5u);
     INFO("first samples " << Played[0] << ", " << Played[2] << " vs " << Signal[0] << ", " << Signal[2]);
     CHECK(MaxAbsDiff(Played, std::span(Signal).first(Played.size())) <= 1.0e-6f);
-    CHECK(Engine.GetStreamCursorFrames(Music) == TickFrames * 5u);
-    CHECK(Engine.GetClockFrames() == TickFrames * 7u);
+    CHECK(Engine.GetStreamCursorFrames(Music) == TickFrames64 * 5u);
+    CHECK(Engine.GetClockFrames() == TickFrames64 * 7u);
 
     REQUIRE(Engine.Pause(Music));
     (void)ReadTicks(Engine, 1u);
-    CHECK(Engine.GetStreamCursorFrames(Music) == TickFrames * 5u);
-    CHECK(Engine.GetClockFrames() == TickFrames * 8u);
+    CHECK(Engine.GetStreamCursorFrames(Music) == TickFrames64 * 5u);
+    CHECK(Engine.GetClockFrames() == TickFrames64 * 8u);
 
     const nlohmann::json Json = Engine.Inspect();
     CHECK(Json["initialized"].get<bool>());
@@ -131,7 +132,7 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     CHECK(Json["output"] == "offline");
     CHECK(Json["sample_rate"] == SampleRate);
     REQUIRE(Json["streams"].size() == 1u);
-    CHECK(Json["streams"][0]["cursor_frames"] == TickFrames * 5u);
+    CHECK(Json["streams"][0]["cursor_frames"] == TickFrames64 * 5u);
     CHECK(Json["codec"].get<std::string>().find("libopus") != std::string::npos);
 
     Engine.CloseStream(Music);
@@ -142,7 +143,7 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
 
 TEST_CASE("Audio seeks give the same samples whatever the previous position", "[audio][m8]") {
     const std::vector<f32> Signal = MakeSignal(TickFrames * 30u);
-    constexpr u64 Target = (TickFrames * 12u) + 123u;
+    constexpr u64 Target = (TickFrames64 * 12u) + 123u;
 
     // Seeks to Target after first playing PlayFirstTicks ticks from StartFrame, then reads 3 ticks.
     const auto ReadAfterSeek = [&](u64 StartFrame, u32 PlayFirstTicks) {
@@ -160,7 +161,7 @@ TEST_CASE("Audio seeks give the same samples whatever the previous position", "[
     };
 
     const std::vector<f32> FromStart = ReadAfterSeek(0u, 1u);
-    const std::vector<f32> FromLater = ReadAfterSeek(TickFrames * 20u, 4u);
+    const std::vector<f32> FromLater = ReadAfterSeek(TickFrames64 * 20u, 4u);
     const std::vector<f32> FromEarlier = ReadAfterSeek(5u, 0u);
     CHECK(FromStart == FromLater);
     CHECK(FromStart == FromEarlier);
@@ -180,7 +181,7 @@ TEST_CASE("Audio engine decodes an in-memory WAV stream deterministically", "[au
         const audio::AudioStreamHandle Music = Engine.OpenStreamFromMemory(Wav, "signal.wav", Error);
         INFO(Error);
         REQUIRE(Music.IsValid());
-        CHECK(Engine.GetStreamLengthFrames(Music) == TickFrames * 6u);
+        CHECK(Engine.GetStreamLengthFrames(Music) == TickFrames64 * 6u);
         REQUIRE(Engine.Play(Music));
         std::vector<f32> Out = ReadTicks(Engine, 6u);
         // Past the end the mix is silent and the stream stops.
