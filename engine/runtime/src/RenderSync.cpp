@@ -152,6 +152,56 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
         }
     );
 
+    // M7 local lights (deterministic entity order; disabled or zero-range lights are skipped).
+    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::PointLightComponent>(
+        [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::PointLightComponent& Light) {
+            if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.Intensity > 0.0f)) {
+                return;
+            }
+            Scene.LocalLights.push_back(
+                render::RenderLocalLight{
+                    .Type = render::RenderLocalLightType::Point,
+                    .WorldPosition = Trans.Position,
+                    .Direction = Trans.GetForward(),
+                    .Color = Light.Color,
+                    .Intensity = Light.Intensity,
+                    .RangeM = Light.RangeM,
+                    .InnerConeRadians = 0.0f,
+                    .OuterConeRadians = 0.0f,
+                    .CastShadows = Light.CastShadows,
+                    .VolumetricScale = Light.VolumetricScale,
+                    .ToonKeyLight = false,
+                    .EntityId = Entity.Pack64(),
+                }
+            );
+        }
+    );
+    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::SpotLightComponent>(
+        [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::SpotLightComponent& Light) {
+            if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.Intensity > 0.0f)) {
+                return;
+            }
+            const f32 Outer = glm::radians(std::clamp(Light.OuterConeDeg, 0.5f, 89.0f));
+            const f32 Inner = std::min(glm::radians(std::max(Light.InnerConeDeg, 0.0f)), Outer);
+            Scene.LocalLights.push_back(
+                render::RenderLocalLight{
+                    .Type = render::RenderLocalLightType::Spot,
+                    .WorldPosition = Trans.Position,
+                    .Direction = Trans.GetForward(),
+                    .Color = Light.Color,
+                    .Intensity = Light.Intensity,
+                    .RangeM = Light.RangeM,
+                    .InnerConeRadians = Inner,
+                    .OuterConeRadians = Outer,
+                    .CastShadows = Light.CastShadows,
+                    .VolumetricScale = Light.VolumetricScale,
+                    .ToonKeyLight = Light.ToonKeyLight,
+                    .EntityId = Entity.Pack64(),
+                }
+            );
+        }
+    );
+
     bool FoundEnvironment = false;
     std::string ToonProfileName;
     std::string PostProcessProfileName;

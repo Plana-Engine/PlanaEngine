@@ -17,6 +17,7 @@
 #include "plana/core/Profiler.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Platform.h"
+#include "plana/render/LightClusters.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
 #include "plana/rhi/ShaderCompiler.h"
@@ -234,6 +235,76 @@ std::filesystem::path ResolveShaderDir(const std::string& ConfiguredDir) {
     return {};
 }
 
+// CPU-written storage buffer per frame-ring slot, registered as a Bindless StorageBuffer. Grows (with WaitIdle)
+// when a frame needs more bytes.
+template <u32 SlotCount>
+struct RingStorageBuffer {
+    std::array<rhi::BufferHandle, SlotCount> Buffers{};
+    std::array<u32, SlotCount> Bindless{};
+    usize CapacityBytes = 0;
+
+    RingStorageBuffer() {
+        Bindless.fill(rhi::Device::InvalidBindlessIndex);
+    }
+
+    bool Ensure(rhi::Device& Device, usize NeededBytes, const char* DebugName) {
+        const usize Required = std::max<usize>(NeededBytes, 256u);
+        if (Required <= CapacityBytes && Buffers[0].IsValid()) {
+            return true;
+        }
+        if (Buffers[0].IsValid()) {
+            Device.WaitIdle();
+        }
+        Release(Device);
+        const usize NewCap = std::max<usize>(Required * 2u, 4096u);
+        for (u32 Slot = 0; Slot < SlotCount; ++Slot) {
+            Buffers[Slot] = Device.CreateBuffer(
+                rhi::BufferDesc{
+                    .SizeBytes = NewCap,
+                    .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+                    .Memory = rhi::MemoryUsage::CpuToGpu,
+                    .DebugName = DebugName,
+                }
+            );
+            if (!Buffers[Slot].IsValid()) {
+                return false;
+            }
+            Bindless[Slot] = Device.RegisterBindlessStorageBuffer(Buffers[Slot]);
+        }
+        CapacityBytes = NewCap;
+        return true;
+    }
+
+    void Upload(rhi::Device& Device, u32 Slot, const void* Data, usize Bytes) {
+        if (Bytes == 0u || !Buffers[Slot].IsValid()) {
+            return;
+        }
+        if (void* Mapped = Device.MapBuffer(Buffers[Slot]); Mapped != nullptr) {
+            std::memcpy(Mapped, Data, Bytes);
+            Device.UnmapBuffer(Buffers[Slot]);
+        }
+    }
+
+    void Release(rhi::Device& Device) {
+        for (u32 Slot = 0; Slot < SlotCount; ++Slot) {
+            if (Bindless[Slot] != rhi::Device::InvalidBindlessIndex) {
+                Device.UnregisterBindlessStorageBuffer(Bindless[Slot]);
+            }
+            if (Buffers[Slot].IsValid()) {
+                Device.DestroyBuffer(Buffers[Slot]);
+            }
+        }
+        Reset();
+    }
+
+    // Forgets the handles without destroying them (after the device itself shut down).
+    void Reset() {
+        Buffers = {};
+        Bindless.fill(rhi::Device::InvalidBindlessIndex);
+        CapacityBytes = 0;
+    }
+};
+
 }  // namespace
 
 // The shadow cascades fill the indirect view slots below the main-view slots.
@@ -447,6 +518,17 @@ struct Renderer::ImplState {
     usize InstanceCapacity = 0;
     usize BonePaletteCapacity = 0;
     usize ActiveMorphCapacity = 0;
+
+    // M7 clustered local lights (LightClusters.h): per-frame light list, cluster grid and light index buffers.
+    LightClusterGrid ClusterGrid{};
+    LightClusterResult ClusterScratch{};
+    std::vector<GpuLocalLight> CpuLocalLights;
+    std::vector<LightClusterSphere> CpuLightSpheres;
+    RingStorageBuffer<FrameRingSlots> LocalLightRing;
+    RingStorageBuffer<FrameRingSlots> ClusterGridRing;
+    RingStorageBuffer<FrameRingSlots> ClusterIndexRing;
+    LightClusterStats LastClusterStats{};
+    u32 LastToonKeyLightIndex = 0xFFFFFFFFu;
 
     rhi::BufferHandle LuminanceHistogramBuffer{};
     rhi::BufferHandle ExposureStateBuffer{};
@@ -831,6 +913,89 @@ struct Renderer::ImplState {
             ActiveMorphBindless[Slot] = RhiDevice.RegisterBindlessStorageBuffer(ActiveMorphBuffers[Slot]);
         }
         ActiveMorphCapacity = NewCap;
+        return true;
+    }
+
+    // Builds the camera-relative light list and its clusters for this frame and fills the Globals light block.
+    // No local lights: LocalLightCount stays 0 and nothing is uploaded.
+    bool PrepareLocalLights(const CameraData& Cam, u32 RingSlot, GpuSceneGlobals& Globals) {
+        const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
+        LastToonKeyLightIndex = 0xFFFFFFFFu;
+        CpuLocalLights.clear();
+        CpuLightSpheres.clear();
+        const core::Mat4 View = Cam.ComputeCameraRelativeView();
+        for (const RenderLocalLight& Light : Lights) {
+            const core::Vec3 Pos = Light.WorldPosition.ToCameraRelative(Cam.WorldOrigin);
+            const f32 Range = std::max(Light.RangeM, 0.01f);
+            const f32 LenSq = glm::dot(Light.Direction, Light.Direction);
+            const core::Vec3 Dir =
+                (LenSq > 1e-8f) ? (Light.Direction / std::sqrt(LenSq)) : core::Vec3{0.0f, 0.0f, 1.0f};
+            const bool IsSpot = Light.Type == RenderLocalLightType::Spot;
+            const f32 CosOuter = IsSpot ? std::cos(Light.OuterConeRadians) : -1.0f;
+            const f32 CosInner = IsSpot ? std::cos(Light.InnerConeRadians) : 1.0f;
+            if (IsSpot && Light.ToonKeyLight && LastToonKeyLightIndex == 0xFFFFFFFFu) {
+                LastToonKeyLightIndex = static_cast<u32>(CpuLocalLights.size());
+            }
+            CpuLocalLights.push_back(
+                GpuLocalLight{
+                    .PositionAndRange = core::Vec4{Pos, Range},
+                    .RadianceAndType = core::Vec4{Light.Color * std::max(Light.Intensity, 0.0f), IsSpot ? 1.0f : 0.0f},
+                    .DirectionAndCosOuter = core::Vec4{Dir, CosOuter},
+                    .SpotParams = core::Vec4{
+                        CosInner,
+                        1.0f / std::max(CosInner - CosOuter, 1.0e-4f),
+                        Light.VolumetricScale,
+                        Light.CastShadows ? 1.0f : 0.0f,
+                    },
+                }
+            );
+            LightClusterSphere Sphere{.ViewCenter = Pos, .Radius = Range};
+            if (IsSpot) {
+                Sphere = ComputeSpotBoundingSphere(Pos, Dir, Range, Light.OuterConeRadians);
+            }
+            Sphere.ViewCenter = core::Vec3(View * core::Vec4{Sphere.ViewCenter, 1.0f});
+            CpuLightSpheres.push_back(Sphere);
+        }
+
+        const LightClusterView ClusterView{
+            .TanHalfFovY = std::tan(Cam.FovYRadians * 0.5f),
+            .AspectRatio = Cam.AspectRatio,
+            .NearPlane = Cam.NearPlane,
+            .FarPlane = Cam.FarPlane,
+        };
+        BuildLightClusters(ClusterGrid, ClusterView, CpuLightSpheres, ClusterScratch);
+        LastClusterStats = ClusterScratch.Stats;
+
+        Globals.ClusterTilesX = ClusterGrid.TilesX;
+        Globals.ClusterTilesY = ClusterGrid.TilesY;
+        Globals.ClusterSlices = ClusterGrid.Slices;
+        Globals.ClusterZParams = core::Vec4{ClusterScratch.ZScale, ClusterScratch.ZBias, 0.0f, 0.0f};
+        if (CpuLocalLights.empty()) {
+            return true;
+        }
+
+        const usize LightBytes = CpuLocalLights.size() * sizeof(GpuLocalLight);
+        const usize GridBytes = ClusterScratch.ClusterOffsetCount.size() * sizeof(u32);
+        const usize IndexBytes = std::max<usize>(ClusterScratch.LightIndices.size(), 1u) * sizeof(u32);
+        if (!LocalLightRing.Ensure(RhiDevice, LightBytes, "LocalLightBuffer") ||
+            !ClusterGridRing.Ensure(RhiDevice, GridBytes, "LightClusterGrid") ||
+            !ClusterIndexRing.Ensure(RhiDevice, IndexBytes, "LightClusterIndices")) {
+            return false;
+        }
+        LocalLightRing.Upload(RhiDevice, RingSlot, CpuLocalLights.data(), LightBytes);
+        ClusterGridRing.Upload(RhiDevice, RingSlot, ClusterScratch.ClusterOffsetCount.data(), GridBytes);
+        ClusterIndexRing.Upload(
+            RhiDevice,
+            RingSlot,
+            ClusterScratch.LightIndices.data(),
+            ClusterScratch.LightIndices.size() * sizeof(u32)
+        );
+
+        Globals.LocalLightBufferBindless = LocalLightRing.Bindless[RingSlot];
+        Globals.ClusterGridBindless = ClusterGridRing.Bindless[RingSlot];
+        Globals.ClusterLightIndexBindless = ClusterIndexRing.Bindless[RingSlot];
+        Globals.LocalLightCount = static_cast<u32>(CpuLocalLights.size());
+        Globals.ToonKeyLightIndex = LastToonKeyLightIndex;
         return true;
     }
 
@@ -1757,6 +1922,9 @@ void Renderer::Shutdown() {
     Impl->InstanceCapacity = 0;
     Impl->BonePaletteCapacity = 0;
     Impl->ActiveMorphCapacity = 0;
+    Impl->LocalLightRing.Reset();
+    Impl->ClusterGridRing.Reset();
+    Impl->ClusterIndexRing.Reset();
     Impl->OverlayVertexCapacity = 0;
     Impl->OverlayIndexCapacity = 0;
     Impl->Initialized = false;
@@ -2654,6 +2822,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Globals.ToonRampAtlasBindless = Impl->ToonRampAtlasBindless;
         Globals.ToonMatCapBindless = Impl->ToonMatCapBindless;
         Globals.PrepassDepthBindless = RunDepthPrepass ? Impl->PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
+        if (!Impl->PrepareLocalLights(Cam, RingSlot, Globals)) {
+            return false;
+        }
 
         if (void* MappedGlobals = Impl->RhiDevice.MapBuffer(Impl->GlobalsBuffers[RingSlot]); MappedGlobals != nullptr) {
             std::memcpy(MappedGlobals, &Globals, sizeof(GpuSceneGlobals));
@@ -2662,6 +2833,12 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     }
 
     Impl->LastStats = RenderFrameStats{};
+    if (UsePbr) {
+        Impl->LastStats.LocalLights = Impl->LastClusterStats.LightCount;
+        Impl->LastStats.LightClustersNonEmpty = Impl->LastClusterStats.NonEmptyClusters;
+        Impl->LastStats.MaxLightsPerCluster = Impl->LastClusterStats.MaxLightsPerCluster;
+        Impl->LastStats.AvgLightsPerCluster = Impl->LastClusterStats.AvgLightsPerNonEmptyCluster;
+    }
     Impl->Graph.Reset();
 
     const RgTextureHandle RgSceneColor =
@@ -4047,6 +4224,17 @@ nlohmann::json Renderer::Inspect() const {
         {"csm_splits_view_z", Impl->LastCascadeSplits},
         {"shadow_map_resolution", Impl->ShadowMapResolution},
         {"ibl_baked", !Impl->IblDirty && Impl->BrdfLutBaked},
+        {"local_lights",
+         {
+             {"light_count", Impl->LastStats.LocalLights},
+             {"toon_key_light_index",
+              Impl->LastToonKeyLightIndex == 0xFFFFFFFFu ? -1 : static_cast<i64>(Impl->LastToonKeyLightIndex)},
+             {"cluster_grid", {Impl->ClusterGrid.TilesX, Impl->ClusterGrid.TilesY, Impl->ClusterGrid.Slices}},
+             {"non_empty_clusters", Impl->LastStats.LightClustersNonEmpty},
+             {"max_lights_per_cluster", Impl->LastStats.MaxLightsPerCluster},
+             {"avg_lights_per_non_empty_cluster", Impl->LastStats.AvgLightsPerCluster},
+             {"dropped_cluster_entries", Impl->LastClusterStats.DroppedIndices},
+         }},
         {"shader_hot_reload",
          {
              {"shader_dir", Impl->ShaderEnv.ShaderDir.generic_string()},

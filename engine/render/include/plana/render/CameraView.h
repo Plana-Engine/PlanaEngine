@@ -285,6 +285,28 @@ struct DebugLineSegment {
     bool DepthTest = true;
 };
 
+enum class RenderLocalLightType : u8 {
+    Point = 0,
+    Spot = 1,
+};
+
+// M7 point / spot light extracted from PointLightComponent / SpotLightComponent (enabled lights only).
+struct RenderLocalLight {
+    RenderLocalLightType Type = RenderLocalLightType::Point;
+    core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
+    // Unit world-space direction the spot light shines toward (entity local +Z).
+    core::Vec3 Direction{0.0f, 0.0f, 1.0f};
+    core::Vec3 Color{1.0f, 1.0f, 1.0f};
+    f32 Intensity = 1.0f;
+    f32 RangeM = 8.0f;
+    f32 InnerConeRadians = 0.0f;
+    f32 OuterConeRadians = 0.0f;
+    bool CastShadows = false;
+    f32 VolumetricScale = 1.0f;
+    bool ToonKeyLight = false;
+    u64 EntityId = 0;
+};
+
 // Immutable per-frame snapshot extracted during FrameStage::RenderSync.
 struct RenderScene {
     u64 FrameIndex = 0;
@@ -297,6 +319,7 @@ struct RenderScene {
     RenderPostProcessSettings PostProcess{};
     RenderToonSettings Toon{};
     std::vector<RenderObject> Objects;
+    std::vector<RenderLocalLight> LocalLights;
     std::vector<core::Mat4> BoneMatrices;
     std::vector<core::Mat4> PrevBoneMatrices;
     std::vector<RenderMorphWeight> MorphChannels;

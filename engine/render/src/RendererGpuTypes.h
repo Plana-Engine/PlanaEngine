@@ -88,7 +88,7 @@ static_assert((asset::MeshVertexFlags::HasTexCoord1 << interop::InstanceVertexFl
 // Stencil reference written by the prepass on pixels where hair is the front-most opaque surface.
 constexpr u8 StencilRefHair = 1u;
 
-// Matches `GpuSceneGlobals` in `PbrCommon.slang` (976 bytes).
+// Matches `GpuSceneGlobals` in `PbrCommon.slang` (1024 bytes).
 struct GpuSceneGlobals {
     core::Mat4 CameraRelativeViewProj{1.0f};
     core::Mat4 UnjitteredViewProj{1.0f};
@@ -143,8 +143,31 @@ struct GpuSceneGlobals {
     u32 ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
     u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
     u32 ToonReserved = 0;
+
+    // M7 clustered local lights block (48 bytes). LocalLightCount == 0 skips every local light code path.
+    u32 LocalLightBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 ClusterGridBindless = rhi::Device::InvalidBindlessIndex;
+    u32 ClusterLightIndexBindless = rhi::Device::InvalidBindlessIndex;
+    u32 LocalLightCount = 0;
+    u32 ClusterTilesX = 1;
+    u32 ClusterTilesY = 1;
+    u32 ClusterSlices = 1;
+    u32 ToonKeyLightIndex = 0xFFFFFFFFu;
+    core::Vec4 ClusterZParams{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuSceneGlobals) == 976, "GpuSceneGlobals must be 976 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1024, "GpuSceneGlobals must be 1024 bytes");
+
+// Matches `GpuLocalLight` in `PbrCommon.slang` (64 bytes). Positions are camera-relative.
+struct GpuLocalLight {
+    core::Vec4 PositionAndRange{0.0f, 0.0f, 0.0f, 1.0f};
+    // rgb = Color * Intensity, w = type (0 point, 1 spot).
+    core::Vec4 RadianceAndType{0.0f, 0.0f, 0.0f, 0.0f};
+    // xyz = unit spot direction, w = cos(outer half-angle).
+    core::Vec4 DirectionAndCosOuter{0.0f, 0.0f, 1.0f, -1.0f};
+    // x = cos(inner half-angle), y = 1 / (cosInner - cosOuter), z = VolumetricScale, w = 1 when CastShadows.
+    core::Vec4 SpotParams{1.0f, 1.0f, 1.0f, 0.0f};
+};
+static_assert(sizeof(GpuLocalLight) == 64, "GpuLocalLight must be 64 bytes");
 
 struct CullPushConstants {
     std::array<core::Vec4, 6> FrustumPlanes{};

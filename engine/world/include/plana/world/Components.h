@@ -168,6 +168,38 @@ struct DirectionalLightComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// M7 local lights. Positions come from the entity's TransformComponent; a spot light shines along the entity's
+// local +Z (AGENTS.md rule 16). Intensity is the radiance scale at 1 m (inverse-square falloff, windowed to zero
+// at RangeM), in the same units as DirectionalLightComponent::Intensity.
+struct PointLightComponent {
+    bool Enabled = true;
+    core::Vec3 Color{1.0f, 1.0f, 1.0f};
+    f32 Intensity = 10.0f;
+    f32 RangeM = 8.0f;
+    // Reserved for later M7 work: point light shadows are out of scope, VolumetricScale feeds the volumetric pass.
+    bool CastShadows = false;
+    f32 VolumetricScale = 1.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SpotLightComponent {
+    bool Enabled = true;
+    core::Vec3 Color{1.0f, 1.0f, 1.0f};
+    f32 Intensity = 20.0f;
+    f32 RangeM = 12.0f;
+    // Full intensity inside the inner half-angle, fading to zero at the outer half-angle.
+    f32 InnerConeDeg = 18.0f;
+    f32 OuterConeDeg = 26.0f;
+    bool CastShadows = false;
+    f32 VolumetricScale = 1.0f;
+    // Toon characters take their ramp / face shadow direction from this light instead of the sun (first enabled
+    // one in entity order).
+    bool ToonKeyLight = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct KinematicMotionComponent {
     core::Vec3 LinearVelocity{0.0f, 0.0f, 0.0f};
     core::Vec3 AngularVelocityRad{0.0f, 0.0f, 0.0f};
