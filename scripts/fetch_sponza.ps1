@@ -2,7 +2,7 @@ param(
     [string]$CookerExe = "build/windows-release/bin/plana_cooker.exe",
     # Downloaded model (gitignored) and its benchmark scene (gitignored local-only scene).
     [string]$OutputModelDir = "content/models/sponza",
-    [string]$OutputScenePath = "content/scenes/local/sponza/sponza_benchmark.scene.json",
+    [string]$OutputScenePath = "content/local/scenes/sponza/sponza_benchmark.scene.json",
     [string]$CookedOutDir = "content/cooked"
 )
 

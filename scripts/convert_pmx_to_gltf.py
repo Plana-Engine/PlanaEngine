@@ -2,7 +2,7 @@
 """Converts a MikuMikuDance .pmx model into an engine-ready glTF 2.0 + `.cook.json` sidecar.
 
 LOCAL-ONLY TOOL: most MMD models forbid redistribution. Point --output at an
-ignored path (`content/models/local/<asset>/converted/`) and never commit the results.
+ignored path (`content/local/models/<asset>/converted/`) and never commit the results.
 
 What it produces:
   <name>.gltf / <name>.bin   skinned mesh (one primitive per PMX material), vertex morph targets
@@ -453,7 +453,7 @@ def convert(input_path, output_dir, name, skip_materials):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--input", required=True, help="Source .pmx file")
-    parser.add_argument("--output", required=True, help="Output directory (use an ignored content/models/local path)")
+    parser.add_argument("--output", required=True, help="Output directory (use an ignored content/local/models path)")
     parser.add_argument("--name", required=True, help="ASCII base name for the generated files")
     parser.add_argument("--skip-material", action="append", default=[], help="PMX material name to drop (repeatable)")
     args = parser.parse_args()
