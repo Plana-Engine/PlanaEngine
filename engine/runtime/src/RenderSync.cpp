@@ -25,6 +25,14 @@ namespace plana::runtime {
 
 namespace {
 
+// Distinct per (camera entity, cut serial) and never 0 while a camera exists, so switching the active camera is a
+// cut too.
+u64 MakeCameraCutKey(world::EntityId Entity, u32 CutSerial) noexcept {
+    const u64 EntityBits = (static_cast<u64>(Entity.Index) << 32u) | static_cast<u64>(Entity.Generation);
+    const u64 Key = (EntityBits * 0x9E3779B97F4A7C15ULL) + static_cast<u64>(CutSerial) + 1ULL;
+    return Key != 0ULL ? Key : 1ULL;
+}
+
 render::RenderShadingOverride ToRenderShadingOverride(world::ShadingModelOverride Override) noexcept {
     switch (Override) {
         case world::ShadingModelOverride::LitPbr:
@@ -99,11 +107,12 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     bool FoundPrimaryCamera = false;
     bool FoundAnyCamera = false;
     Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId /*Entity*/, const world::TransformComponent& Trans, const world::CameraComponent& Cam) {
+        [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::CameraComponent& Cam) {
             if (FoundPrimaryCamera) {
                 return;
             }
             if (Cam.Primary || !FoundAnyCamera) {
+                Scene.CameraCutKey = MakeCameraCutKey(Entity, Cam.CutSerial);
                 Scene.Camera.WorldOrigin = Trans.Position;
                 Scene.Camera.Forward = Trans.GetForward();
                 Scene.Camera.Up = Trans.GetUp();

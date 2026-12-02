@@ -138,6 +138,15 @@ struct CameraComponent {
     f32 FocusSmoothingSpeed = 0.0f;
     // Telemetry: smoothed focus distance currently fed to the renderer (0 = not evaluated yet).
     f32 CurrentFocusDistanceM = 0.0f;
+    // Command input: bumped by MarkCut() whenever the view jumps instead of moving (timeline camera cut,
+    // teleport). The renderer drops its temporal history for the new view (render::RenderScene::CameraCutKey).
+    u32 CutSerial = 0;
+
+    // Marks a hard cut: renderer history resets on the next rendered frame and focus smoothing snaps.
+    void MarkCut() noexcept {
+        ++CutSerial;
+        CurrentFocusDistanceM = 0.0f;
+    }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

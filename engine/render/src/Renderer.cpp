@@ -580,6 +580,31 @@ struct Renderer::ImplState {
     core::WorldPos64 PrevCameraOrigin{0.0, 1.6, 3.6};
     core::Mat4 PrevUnjitteredViewProj{1.0f};
     bool HasPrevCamera = false;
+    u64 LastCameraCutKey = 0;
+    // RenderedFrames at the last camera cut: jitter and noise sequences count from here, so a cut restarts them.
+    u64 TemporalSequenceStart = 0;
+    u64 CameraCuts = 0;
+
+    [[nodiscard]] u64 TemporalFrame() const noexcept {
+        return RenderedFrames - TemporalSequenceStart;
+    }
+
+    // Drops every history that would blend the old view into the new one (RenderScene::CameraCutKey).
+    void ApplyCameraCutIfNeeded() {
+        const u64 Key = ActiveScene.CameraCutKey;
+        if (Key == LastCameraCutKey) {
+            return;
+        }
+        LastCameraCutKey = Key;
+        if (RenderedFrames > 0) {
+            ++CameraCuts;
+        }
+        HasPrevCamera = false;
+        TaaHistoryValid = false;
+        FogHistoryValid = false;
+        ExposureInitialized = false;
+        TemporalSequenceStart = RenderedFrames;
+    }
 
     OverlayDrawList PendingOverlay{};
     std::vector<OverlayDrawCmd> ActiveOverlayCommands;
@@ -1118,7 +1143,7 @@ struct Renderer::ImplState {
             Cam.WorldOrigin.Y - PrevCameraOrigin.Y,
             Cam.WorldOrigin.Z - PrevCameraOrigin.Z
         );
-        const u32 JitterIdx = static_cast<u32>((RenderedFrames % 16ULL) + 1ULL);
+        const u32 JitterIdx = static_cast<u32>((TemporalFrame() % 16ULL) + 1ULL);
         CpuFogParams.ViewToCameraRelative = glm::inverse(Cam.ComputeCameraRelativeView());
         CpuFogParams.PrevViewProjFromCurrent =
             PrevUnjitteredViewProj * glm::translate(core::Mat4{1.0f}, core::Vec3(OriginDelta));
@@ -1143,7 +1168,7 @@ struct Renderer::ImplState {
         CpuFogParams.AmbientAndJitter =
             core::Vec4{Fog.AmbientRadiance, (Fog.TemporalBlend > 0.0f) ? HaltonSequence(JitterIdx, 2u) : 0.5f};
         CpuFogParams.BeamSteps = std::clamp(Fog.BeamSteps, 4u, 128u);
-        CpuFogParams.FrameIndex = static_cast<u32>(RenderedFrames & 0xFFFFFFFFULL);
+        CpuFogParams.FrameIndex = static_cast<u32>(TemporalFrame() & 0xFFFFFFFFULL);
         if (!FogParamsRing.Ensure(RhiDevice, sizeof(GpuFogParams), "FogParams")) {
             return false;
         }
@@ -1826,6 +1851,8 @@ bool Renderer::Initialize(const RendererConfig& Config) {
     Impl->Assets = Config.Assets;
     Impl->LastStats = RenderFrameStats{};
     Impl->RenderedFrames = 0;
+    Impl->TemporalSequenceStart = 0;
+    Impl->CameraCuts = 0;
     Impl->LastFrameCaptured = false;
     Impl->BrdfLutBaked = false;
     Impl->IblDirty = true;
@@ -2440,6 +2467,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     } else if (Impl->ViewportWidth != Impl->TargetWidth || Impl->ViewportHeight != Impl->TargetHeight) {
         Impl->RecreateViewportTargets(Impl->TargetWidth, Impl->TargetHeight);
     }
+    Impl->ApplyCameraCutIfNeeded();
 
     // 2. Prepare Debug Line CPU staging data and ensure capacity BEFORE BeginFrame
     u32 DepthLineVertexCount = 0;
@@ -3050,7 +3078,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
 
         core::Mat4 JitteredProj = Cam.ComputeProjection();
         if (Impl->ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa) {
-            const u32 SampleIdx = static_cast<u32>((Impl->RenderedFrames % 8ULL) + 1ULL);
+            const u32 SampleIdx = static_cast<u32>((Impl->TemporalFrame() % 8ULL) + 1ULL);
             const f32 JitterX = (HaltonSequence(SampleIdx, 2u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewW));
             const f32 JitterY = (HaltonSequence(SampleIdx, 3u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewH));
             JitteredProj[2][0] += JitterX;
@@ -4741,6 +4769,7 @@ nlohmann::json Renderer::Inspect() const {
         {"viewport_composition_mode", Impl->ViewportCompositionMode},
         {"use_pbr_pipeline", Impl->ActiveScene.UsePbrPipeline},
         {"rendered_frames", Impl->RenderedFrames},
+        {"camera_cuts", Impl->CameraCuts},
         {"demo_scene",
          Impl->Config.DemoScene == DemoSceneKind::Triangle
              ? "Triangle"

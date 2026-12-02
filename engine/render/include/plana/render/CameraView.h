@@ -352,6 +352,11 @@ struct RenderScene {
     f32 DeltaSeconds = 1.0f / 60.0f;
     bool UsePbrPipeline = false;
     CameraData Camera{};
+    // Changes whenever the view jumps instead of moving (a camera cut, a teleport, or another camera becoming
+    // active). On a change the renderer drops TAA / fog / auto-exposure history, uses the current camera as the
+    // previous one for motion vectors, and restarts its jitter sequences, so the frame after a cut matches a run
+    // that started at the new view.
+    u64 CameraCutKey = 0;
     core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
     RenderEnvironmentSettings Environment{};
     RenderPostProcessSettings PostProcess{};
