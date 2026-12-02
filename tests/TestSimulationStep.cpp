@@ -41,17 +41,16 @@ struct SimFingerprint {
 
 [[nodiscard]] SimFingerprint Capture(plana::world::World& TargetWorld) {
     SimFingerprint Out;
-    TargetWorld.EachDeterministic<plana::world::TransformComponent>(
-        [&](plana::world::EntityId /*Entity*/, const plana::world::TransformComponent& Trans) {
-            Out.Values.push_back(Trans.Position.X);
-            Out.Values.push_back(Trans.Position.Y);
-            Out.Values.push_back(Trans.Position.Z);
-            Out.Values.push_back(Trans.Rotation.w);
-            Out.Values.push_back(Trans.Rotation.x);
-            Out.Values.push_back(Trans.Rotation.y);
-            Out.Values.push_back(Trans.Rotation.z);
-        }
-    );
+    TargetWorld.EachDeterministic<plana::world::TransformComponent>([&](plana::world::EntityId /*Entity*/,
+                                                                        const plana::world::TransformComponent& Trans) {
+        Out.Values.push_back(Trans.Position.X);
+        Out.Values.push_back(Trans.Position.Y);
+        Out.Values.push_back(Trans.Position.Z);
+        Out.Values.push_back(Trans.Rotation.w);
+        Out.Values.push_back(Trans.Rotation.x);
+        Out.Values.push_back(Trans.Rotation.y);
+        Out.Values.push_back(Trans.Rotation.z);
+    });
     TargetWorld.EachDeterministic<plana::anim::AnimRuntimeComponent>(
         [&](plana::world::EntityId /*Entity*/, const plana::anim::AnimRuntimeComponent& AnimState) {
             for (const plana::core::Mat4& Mat : AnimState.ModelSpaceMatrices) {
