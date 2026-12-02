@@ -1,4 +1,5 @@
-# Enforces PlanaEngine file naming (.h/.cpp PascalCase) and clang-format compliance.
+# Enforces PlanaEngine file naming (.h/.cpp PascalCase), header isolation, interface-only inheritance, and
+# clang-format compliance.
 cmake_minimum_required(VERSION 3.25)
 
 if(NOT DEFINED SOURCE_ROOT)
@@ -83,6 +84,69 @@ if(PREFIX_ERRORS)
     string(JOIN "\n" PREFIX_TEXT ${PREFIX_ERRORS})
     message(FATAL_ERROR
         "Forbidden Plana*/plana_* type prefix detected (AGENTS.md §3.1 No-Prefix rule):\n${PREFIX_TEXT}")
+endif()
+
+# Enforce AGENTS.md §3.17 Interface-Only Inheritance: a type may derive only from interfaces (`I[A-Z]*`), every
+# derived type is `final` (no chains), no virtual inheritance, and third-party bases (Jolt, Catch2) only in
+# `src/`/`tests/` adapters. Base clauses must stay on the declaration line so this check sees them.
+set(INHERITANCE_ERRORS "")
+set(DERIVED_DECL_REGEX
+    "^[ \t]*(class|struct)[ \t]+[A-Za-z_][A-Za-z0-9_]*(<[^>]*>)?([ \t]+final)?[ \t]*:([^:]|$)"
+)
+set(DETACHED_BASE_REGEX "^[ \t]*:[ \t]*(public|protected|private|virtual)[ \t]")
+set(THIRD_PARTY_BASE_REGEX "^(::)?(JPH|Catch)::")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(STRINGS "${FILE_PATH}" DERIVED_LINES REGEX "${DERIVED_DECL_REGEX}")
+    file(STRINGS "${FILE_PATH}" DETACHED_LINES REGEX "${DETACHED_BASE_REGEX}")
+    foreach(BAD_LINE IN LISTS DETACHED_LINES)
+        list(APPEND INHERITANCE_ERRORS "  - ${FILE_PATH}: ${BAD_LINE} (keep the base clause on the declaration line)")
+    endforeach()
+
+    set(IS_ADAPTER_LOCATION FALSE)
+    if(FILE_PATH MATCHES "/(src|tests)/")
+        set(IS_ADAPTER_LOCATION TRUE)
+    endif()
+
+    foreach(DECL_LINE IN LISTS DERIVED_LINES)
+        if(NOT DECL_LINE MATCHES "^[ \t]*(class|struct)[ \t]+[A-Za-z_][A-Za-z0-9_]*(<[^>]*>)?[ \t]+final[ \t]*:")
+            list(APPEND INHERITANCE_ERRORS "  - ${FILE_PATH}: ${DECL_LINE} (derived type must be final)")
+        endif()
+
+        # string(REGEX REPLACE) re-applies `^` after each match, so cut at the first ':' with FIND instead.
+        string(FIND "${DECL_LINE}" ":" BASE_COLON)
+        math(EXPR BASE_START "${BASE_COLON} + 1")
+        string(SUBSTRING "${DECL_LINE}" ${BASE_START} -1 BASE_CLAUSE)
+        string(REGEX REPLACE "[ \t]*\\{.*$" "" BASE_CLAUSE "${BASE_CLAUSE}")
+        set(PREVIOUS_CLAUSE "")
+        while(NOT BASE_CLAUSE STREQUAL PREVIOUS_CLAUSE)
+            set(PREVIOUS_CLAUSE "${BASE_CLAUSE}")
+            string(REGEX REPLACE "<[^<>]*>" "" BASE_CLAUSE "${BASE_CLAUSE}")
+        endwhile()
+        string(REPLACE "," ";" BASE_LIST "${BASE_CLAUSE}")
+
+        foreach(BASE IN LISTS BASE_LIST)
+            if(BASE MATCHES "(^|[ \t])virtual([ \t]|$)")
+                list(APPEND INHERITANCE_ERRORS "  - ${FILE_PATH}: ${DECL_LINE} (virtual inheritance is not allowed)")
+            endif()
+            string(REGEX REPLACE "(^|[ \t])(public|protected|private|virtual)([ \t]|$)" " " BASE "${BASE}")
+            string(STRIP "${BASE}" BASE)
+            string(REGEX REPLACE "^.*::" "" BASE_NAME "${BASE}")
+            if(BASE_NAME MATCHES "^I[A-Z][A-Za-z0-9]*$")
+                continue()
+            endif()
+            if(IS_ADAPTER_LOCATION AND BASE MATCHES "${THIRD_PARTY_BASE_REGEX}")
+                continue()
+            endif()
+            list(APPEND INHERITANCE_ERRORS
+                "  - ${FILE_PATH}: ${DECL_LINE} (base '${BASE}' is not an I* interface or an allowed third-party adapter base)")
+        endforeach()
+    endforeach()
+endforeach()
+
+if(INHERITANCE_ERRORS)
+    string(JOIN "\n" INHERITANCE_TEXT ${INHERITANCE_ERRORS})
+    message(FATAL_ERROR
+        "Inheritance rule violation(s) detected (AGENTS.md §3.17 Interface-Only Inheritance):\n${INHERITANCE_TEXT}")
 endif()
 
 if(DEFINED CLANG_FORMAT_EXE AND EXISTS "${CLANG_FORMAT_EXE}" AND ALL_CODE_FILES AND CLANG_FORMAT_REQUIRED_MAJOR)
