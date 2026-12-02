@@ -32,6 +32,7 @@
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/world/Components.h"
+#include "plana/world/SceneSerializer.h"
 
 namespace plana::devtools {
 
@@ -289,6 +290,9 @@ struct DevToolsSession::ImplState {
     bool PendingInjectedSaveKeyRelease = false;
 
     std::unordered_set<std::string> DirtyTuningDomains;
+    std::vector<world::SceneFieldEdit> PendingSceneEdits;
+    std::unordered_set<std::string> PendingSceneEditKeys;
+    std::string PendingEditsScenePath;
     // Scene list shown by "Scene > Load Scene"; refreshed each time the submenu opens instead of every frame.
     std::vector<std::string> LoadableScenes;
     // Scene picked while it needs another game module: shown in the "Open in its game" confirmation popup.
@@ -486,12 +490,72 @@ struct DevToolsSession::ImplState {
         return true;
     }
 
+    // Remembers which reflected fields the user changed so Save writes only those (Patch-Back), not the
+    // whole live world.
+    void RecordSceneFieldEdits(
+        const core::Uuid& EntityUuid,
+        const std::string& ComponentName,
+        const nlohmann::json& Before,
+        const nlohmann::json& After
+    ) {
+        if (RuntimePtr == nullptr || !After.is_object()) {
+            return;
+        }
+        const std::string& LoadedPath = RuntimePtr->GetLoadedScenePath();
+        if (PendingEditsScenePath != LoadedPath) {
+            PendingSceneEdits.clear();
+            PendingSceneEditKeys.clear();
+            PendingEditsScenePath = LoadedPath;
+        }
+        for (const auto& [FieldName, Value] : After.items()) {
+            if (Before.is_object() && Before.contains(FieldName) && Before[FieldName] == Value) {
+                continue;
+            }
+            const std::string Key = std::format("{}/{}/{}", EntityUuid.ToString(), ComponentName, FieldName);
+            if (PendingSceneEditKeys.insert(Key).second) {
+                PendingSceneEdits.push_back(
+                    world::SceneFieldEdit{
+                        .EntityUuid = EntityUuid,
+                        .Component = ComponentName,
+                        .Field = FieldName,
+                    }
+                );
+            }
+        }
+    }
+
+    // Saves the scene the cheapest mergeable way: when the target is the loaded scene file, only the
+    // fields edited in the Inspector are patched into it (nothing is written if there are none);
+    // otherwise (new scene, Save As to another path) the whole world is written.
+    bool SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutError) {
+        OutSceneWritten = false;
+        const std::string Path(ScenePathBuffer.data());
+        const std::string& LoadedPath = RuntimePtr->GetLoadedScenePath();
+        const bool PatchLoadedFile = !Path.empty() && Path == LoadedPath && RuntimePtr->GetVfs().Exists(Path);
+        if (PatchLoadedFile) {
+            const bool HasEdits = PendingEditsScenePath == LoadedPath && !PendingSceneEdits.empty();
+            if (HasEdits && !RuntimePtr->PatchScene(Path, PendingSceneEdits, OutError)) {
+                return false;
+            }
+            OutSceneWritten = HasEdits;
+        } else {
+            if (!RuntimePtr->SaveScene(Path, OutError)) {
+                return false;
+            }
+            OutSceneWritten = true;
+        }
+        PendingSceneEdits.clear();
+        PendingSceneEditKeys.clear();
+        return true;
+    }
+
     bool SaveSceneAndModifiedTuning() {
         if (RuntimePtr == nullptr) {
             return false;
         }
         std::string Err;
-        if (!RuntimePtr->SaveScene(ScenePathBuffer.data(), Err)) {
+        bool SceneWritten = false;
+        if (!SaveSceneOrEdits(SceneWritten, Err)) {
             StatusBanner = std::format("Save failed: {}", Err);
             return false;
         }
@@ -517,12 +581,14 @@ struct DevToolsSession::ImplState {
         }
 
         ++SavedOperationsCount;
+        const std::string SceneText = SceneWritten ? std::format("Saved '{}'", ScenePathBuffer.data())
+                                                   : std::format("Scene '{}' unchanged", ScenePathBuffer.data());
         if (!Err.empty()) {
-            StatusBanner = std::format("Saved '{}' (tuning warning: {})", ScenePathBuffer.data(), Err);
+            StatusBanner = std::format("{} (tuning warning: {})", SceneText, Err);
         } else if (SavedTuningCount > 0) {
-            StatusBanner = std::format("Saved '{}' + {} tuning file(s)", ScenePathBuffer.data(), SavedTuningCount);
+            StatusBanner = std::format("{} + {} tuning file(s)", SceneText, SavedTuningCount);
         } else {
-            StatusBanner = std::format("Saved '{}'", ScenePathBuffer.data());
+            StatusBanner = SceneText;
         }
         return true;
     }
@@ -925,7 +991,14 @@ struct DevToolsSession::ImplState {
                 if (ImGui::CollapsingHeader(CompDesc->Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
                     void* RawComp = Pool->GetRaw(SelectedEntity);
                     if (RawComp != nullptr) {
-                        (void)DrawReflectedStructFields(*CompDesc, RawComp);
+                        nlohmann::json Before;
+                        const bool HasBefore = Pool->SerializeEntityJson(SelectedEntity, Before);
+                        if (DrawReflectedStructFields(*CompDesc, RawComp) && HasBefore) {
+                            nlohmann::json After;
+                            if (Pool->SerializeEntityJson(SelectedEntity, After)) {
+                                RecordSceneFieldEdits(EntUuid, CompDesc->Name, Before, After);
+                            }
+                        }
                     }
                 }
                 ImGui::PopID();
@@ -1200,6 +1273,9 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     Impl->SavedOperationsCount = 0;
     Impl->PendingInjectedSaveKeyRelease = false;
     Impl->DirtyTuningDomains.clear();
+    Impl->PendingSceneEdits.clear();
+    Impl->PendingSceneEditKeys.clear();
+    Impl->PendingEditsScenePath.clear();
     Impl->DockLayoutBuilt = false;
 
     const std::string DefaultPath = TargetRuntime.GetConfig().InitialScenePath.empty()

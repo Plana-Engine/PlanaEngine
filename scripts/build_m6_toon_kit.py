@@ -22,6 +22,8 @@ import os
 import struct
 import zlib
 
+from format_json import write_canonical
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_DIR = os.path.join(ROOT, "content", "models", "toon_test_kit")
 LUT_DIR = os.path.join(ROOT, "content", "config", "luts")
@@ -442,9 +444,7 @@ def main():
     write_png(os.path.join(MODEL_DIR, "matcap_gold.png"), *build_matcap_gold())
     write_png(os.path.join(MODEL_DIR, "iris.png"), *build_iris())
     write_gltf(build_parts())
-    with open(os.path.join(MODEL_DIR, "toon_test_kit.cook.json"), "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(COOK_SIDECAR, handle, indent=2)
-        handle.write("\n")
+    write_canonical(os.path.join(MODEL_DIR, "toon_test_kit.cook.json"), COOK_SIDECAR)
     write_cube_lut(os.path.join(LUT_DIR, "anime_soft.cube"))
     print(f"[build_m6_toon_kit] wrote {MODEL_DIR} and {os.path.join(LUT_DIR, 'anime_soft.cube')}")
 

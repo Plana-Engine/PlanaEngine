@@ -744,7 +744,23 @@ bool Runtime::SaveScene(std::string_view LogicalOrPhysicalPath, std::string& Out
     if (!world::SceneSerializer::SaveSceneFile(ActiveWorld, Vfs, LogicalOrPhysicalPath, OutError)) {
         return false;
     }
+    RefreshWatchedSceneAfterWrite(LogicalOrPhysicalPath);
+    return true;
+}
 
+bool Runtime::PatchScene(
+    std::string_view LogicalOrPhysicalPath,
+    std::span<const world::SceneFieldEdit> Edits,
+    std::string& OutError
+) {
+    if (!world::SceneSerializer::PatchSceneFile(ActiveWorld, Vfs, LogicalOrPhysicalPath, Edits, OutError)) {
+        return false;
+    }
+    RefreshWatchedSceneAfterWrite(LogicalOrPhysicalPath);
+    return true;
+}
+
+void Runtime::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath) {
     const bool MatchesWatched = !WatchedSceneLogicalPath.empty() &&
         (WatchedSceneLogicalPath == LogicalOrPhysicalPath ||
          Vfs.ResolveWritePath(WatchedSceneLogicalPath) == Vfs.ResolveWritePath(LogicalOrPhysicalPath));
@@ -755,7 +771,6 @@ bool Runtime::SaveScene(std::string_view LogicalOrPhysicalPath, std::string& Out
             (void)Watcher.WatchFile(WatchedSceneLogicalPath, Physical);
         }
     }
-    return true;
 }
 
 void Runtime::ClearWorldScene(std::string_view NewSceneName) {

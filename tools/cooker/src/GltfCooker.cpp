@@ -43,6 +43,7 @@
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/cooker/SpringBoneCooker.h"
 #include "plana/cooker/TextureCooker.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 
@@ -2964,7 +2965,7 @@ GltfCookSummary CookGltfFile(
     }
     ManifestJson["models"][Prefix] = std::move(ModelEntryJson);
 
-    const std::string ManifestDump = ManifestJson.dump(2) + "\n";
+    const std::string ManifestDump = core::ToCanonicalJsonText(ManifestJson);
     const std::span<const u8> ManifestBytes(reinterpret_cast<const u8*>(ManifestDump.data()), ManifestDump.size());
     if (!WriteBinaryFileAtomic(ManifestFile, ManifestBytes)) {
         Summary.ErrorMessage = "Failed writing asset_manifest.json";

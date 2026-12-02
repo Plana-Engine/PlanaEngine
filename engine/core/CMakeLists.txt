@@ -1,5 +1,6 @@
 add_library(plana_core STATIC
     src/Assert.cpp
+    src/CanonicalJson.cpp
     src/JobSystem.cpp
     src/Log.cpp
     src/Memory.cpp

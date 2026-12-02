@@ -1,27 +1,27 @@
 {
-  "schema_version": 1,
   "default_profile": "default",
+  "schema_version": 1,
   "profiles": {
     "default": {
+      "AirControlAccelerationMps2": 10.0,
       "CapsuleRadiusM": 0.35,
-      "StandingCapsuleHalfHeightM": 0.55,
-      "CrouchCapsuleHalfHeightM": 0.25,
       "CharacterMassKg": 75.0,
-      "MaxPushStrengthN": 950.0,
-      "WalkSpeedMps": 2.6,
-      "SprintSpeedMps": 6.2,
+      "CoyoteTimeSec": 0.12,
+      "CrouchCapsuleHalfHeightM": 0.25,
       "CrouchSpeedMps": 1.6,
+      "GravityScale": 1.25,
       "GroundAccelerationMps2": 34.0,
       "GroundDecelerationMps2": 28.0,
-      "AirControlAccelerationMps2": 10.0,
-      "JumpVelocityMps": 5.4,
-      "CoyoteTimeSec": 0.12,
       "JumpBufferTimeSec": 0.12,
-      "GravityScale": 1.25,
+      "JumpVelocityMps": 5.4,
+      "MaxPushStrengthN": 950.0,
       "MaxSlopeAngleDeg": 46.0,
       "MaxStepHeightM": 0.42,
+      "SprintSpeedMps": 6.2,
+      "StandingCapsuleHalfHeightM": 0.55,
       "StickToFloorStepDownM": 0.45,
-      "TurnSpeedDegPerSec": 540.0
+      "TurnSpeedDegPerSec": 540.0,
+      "WalkSpeedMps": 2.6
     }
   }
 }

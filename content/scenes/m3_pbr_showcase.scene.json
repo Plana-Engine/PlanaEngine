@@ -1,11 +1,11 @@
 {
-  "schema_version": 2,
   "scene_name": "m3_pbr_showcase",
+  "schema_version": 2,
   "entities": [
     {
-      "uuid": "00000000-0000-4000-8000-000000000301",
       "name": "ShowcaseCamera",
       "tag": "FreeCamera",
+      "uuid": "00000000-0000-4000-8000-000000000301",
       "components": {
         "Camera": {
           "far_plane": 500.0,
@@ -24,9 +24,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000302",
       "name": "SunAndIblSky",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000302",
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.96, 0.89],
@@ -46,9 +46,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000303",
       "name": "PlazaGround",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000303",
       "components": {
         "ProceduralMesh": {
           "shape": "Plane",
@@ -69,9 +69,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000304",
       "name": "CenterGltfMonument",
       "tag": "HeroPbr",
+      "uuid": "00000000-0000-4000-8000-000000000304",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -93,9 +93,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000305",
       "name": "LeftToonSphere",
       "tag": "Stylized",
+      "uuid": "00000000-0000-4000-8000-000000000305",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -117,9 +117,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000306",
       "name": "RightMetallicSphere",
       "tag": "Pbr",
+      "uuid": "00000000-0000-4000-8000-000000000306",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -141,9 +141,9 @@
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000307",
       "name": "BehindCameraCulledMesh",
       "tag": "CullingTest",
+      "uuid": "00000000-0000-4000-8000-000000000307",
       "components": {
         "StaticMesh": {
           "cast_shadows": false,

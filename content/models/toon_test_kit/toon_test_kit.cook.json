@@ -6,9 +6,9 @@
       "shading_model": "Toon"
     },
     {
+      "face_sdf": "face_sdf.png",
       "match": "Kit_Face_SKIN",
-      "role": "Face",
-      "face_sdf": "face_sdf.png"
+      "role": "Face"
     },
     {
       "match": "Kit_Body_SKIN",
@@ -19,9 +19,9 @@
       "role": "Hair"
     },
     {
+      "eye_parallax": true,
       "match": "Kit_EyeIris_EYE",
-      "role": "Eye",
-      "eye_parallax": true
+      "role": "Eye"
     },
     {
       "match": "Kit_FaceBrow_FACE",
@@ -29,25 +29,15 @@
     },
     {
       "match": "Kit_Tops_CLOTH",
-      "role": "Cloth",
+      "outline_color": [0.2, 0.22, 0.45, 1.0],
       "ramp": "ramp_cloth.png",
-      "outline_color": [
-        0.2,
-        0.22,
-        0.45,
-        1.0
-      ]
+      "role": "Cloth"
     },
     {
+      "matcap": "matcap_gold.png",
       "match": "Kit_Buckle_METAL",
       "role": "Metal",
-      "matcap": "matcap_gold.png",
-      "toon_params": [
-        0.6,
-        1.0,
-        1.0,
-        1.0
-      ]
+      "toon_params": [0.6, 1.0, 1.0, 1.0]
     }
   ]
 }

@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <vector>
 
+#include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileSystem.h"
 
 namespace plana::platform {
@@ -774,7 +775,7 @@ bool InputActionMap::SaveToFile(
     std::string_view LogicalOrPhysicalPath,
     std::string& OutError
 ) const {
-    if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, ToJson().dump(2) + "\n")) {
+    if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(ToJson()))) {
         OutError = std::format("failed writing '{}'", LogicalOrPhysicalPath);
         return false;
     }

@@ -1,0 +1,185 @@
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Log.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/world/Components.h"
+#include "plana/world/SceneSerializer.h"
+#include "plana/world/World.h"
+
+namespace {
+
+[[nodiscard]] std::string ReadWholeFile(const std::filesystem::path& Path) {
+    std::ifstream Stream(Path, std::ios::binary);
+    std::ostringstream Buffer;
+    Buffer << Stream.rdbuf();
+    return Buffer.str();
+}
+
+}  // namespace
+
+TEST_CASE("Canonical JSON text is stable and line-local", "[core][json]") {
+    using plana::core::ToCanonicalJsonText;
+
+    const nlohmann::json Value{
+        {"zeta", 1},
+        {"components", {{"Transform", {{"scale", {1.0f, 1.0f, 1.0f}}, {"position", {0.1f, 2.0, -3.5}}}}}},
+        {"alpha", "가나다 \"quoted\""},
+        {"empty_object", nlohmann::json::object()},
+        {"flag", true},
+        {"nothing", nullptr},
+        {"tiny", 2.5e-7},
+        {"big", 1.0e20},
+        {"double_only", 0.1},
+        {"list", nlohmann::json::array({nlohmann::json{{"b", 2}, {"a", 1}}})},
+    };
+
+    // One-line values first (sorted), then multi-line values (sorted); f32 values print without float noise.
+    const std::string Expected =
+        "{\n"
+        "  \"alpha\": \"가나다 \\\"quoted\\\"\",\n"
+        "  \"big\": 1.0e20,\n"
+        "  \"double_only\": 0.1,\n"
+        "  \"empty_object\": {},\n"
+        "  \"flag\": true,\n"
+        "  \"nothing\": null,\n"
+        "  \"tiny\": 2.5e-7,\n"
+        "  \"zeta\": 1,\n"
+        "  \"components\": {\n"
+        "    \"Transform\": {\n"
+        "      \"position\": [0.1, 2.0, -3.5],\n"
+        "      \"scale\": [1.0, 1.0, 1.0]\n"
+        "    }\n"
+        "  },\n"
+        "  \"list\": [\n"
+        "    {\n"
+        "      \"a\": 1,\n"
+        "      \"b\": 2\n"
+        "    }\n"
+        "  ]\n"
+        "}\n";
+    CHECK(ToCanonicalJsonText(Value) == Expected);
+
+    // Parse -> write is a fixed point, and f32 values survive the text round trip exactly.
+    const nlohmann::json Reparsed = nlohmann::json::parse(Expected);
+    CHECK(ToCanonicalJsonText(Reparsed) == Expected);
+    CHECK(Reparsed["components"]["Transform"]["position"][0].get<float>() == 0.1f);
+}
+
+TEST_CASE("Committed content JSON files are in canonical form", "[core][json][content]") {
+    // scripts/format_json.py --check enforces this in CI; this test also proves the C++ writer and the
+    // Python formatter agree byte for byte on real data.
+    const std::filesystem::path ContentDir(PLANA_TEST_CONTENT_DIR);
+    std::vector<std::string> NotCanonical;
+    for (const auto& DirEntry : std::filesystem::recursive_directory_iterator(ContentDir)) {
+        if (!DirEntry.is_regular_file() || DirEntry.path().extension() != ".json") {
+            continue;
+        }
+        const std::string Relative = std::filesystem::relative(DirEntry.path(), ContentDir).generic_string();
+        if (Relative.starts_with("local/") || Relative.starts_with("external/")) {
+            continue;
+        }
+        const std::string Text = ReadWholeFile(DirEntry.path());
+        const nlohmann::json Parsed = nlohmann::json::parse(Text, nullptr, false);
+        if (Parsed.is_discarded() || plana::core::ToCanonicalJsonText(Parsed) != Text) {
+            NotCanonical.push_back(Relative);
+        }
+    }
+    CHECK(NotCanonical.empty());
+    for (const std::string& Path : NotCanonical) {
+        UNSCOPED_INFO("not canonical: " << Path);
+    }
+}
+
+TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on disk", "[world][scene][json]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_scene_patch_back_test";
+    std::error_code Ec;
+    std::filesystem::remove_all(TempDir, Ec);
+    std::filesystem::create_directories(TempDir / "scenes", Ec);
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsCfg{};
+    VfsCfg.CustomContentRoot = TempDir.generic_string();
+    REQUIRE(Vfs.Initialize(VfsCfg));
+
+    plana::world::World LiveWorld(0x5EEDULL);
+    LiveWorld.SetSceneName("patch_back");
+    const auto Crate = LiveWorld.CreateEntity("Crate");
+    LiveWorld.AddOrReplace<plana::world::TransformComponent>(Crate);
+    const auto Lamp = LiveWorld.CreateEntity("Lamp");
+    LiveWorld.AddOrReplace<plana::world::TransformComponent>(Lamp);
+
+    std::string Error;
+    const std::string Path = "scenes/patch_back.scene.json";
+    REQUIRE(plana::world::SceneSerializer::SaveSceneFile(LiveWorld, Vfs, Path, Error));
+
+    std::string SavedText;
+    REQUIRE(Vfs.ReadText(Path, SavedText));
+    CHECK(plana::core::ToCanonicalJsonText(nlohmann::json::parse(SavedText)) == SavedText);
+
+    // Another designer moved the Lamp in the file (e.g. merged from git) after this session loaded it.
+    nlohmann::json OnDisk = nlohmann::json::parse(SavedText);
+    const std::string LampUuid = LiveWorld.GetUuid(Lamp).ToString();
+    for (nlohmann::json& Entry : OnDisk["entities"]) {
+        if (Entry["uuid"] == LampUuid) {
+            Entry["components"]["Transform"]["position"] = {7.0, 0.0, 0.0};
+        }
+    }
+    REQUIRE(Vfs.WriteTextAtomic(Path, plana::core::ToCanonicalJsonText(OnDisk)));
+
+    // In this session the user scaled the Crate in the Inspector; the simulation also moved it (not an edit).
+    auto* CrateTransform = LiveWorld.TryGet<plana::world::TransformComponent>(Crate);
+    REQUIRE(CrateTransform != nullptr);
+    CrateTransform->Scale = plana::core::Vec3{2.0f, 2.0f, 2.0f};
+    CrateTransform->Position = plana::core::WorldPos64{99.0, 0.0, 0.0};
+    const std::vector<plana::world::SceneFieldEdit> Edits{
+        plana::world::SceneFieldEdit{
+            .EntityUuid = LiveWorld.GetUuid(Crate),
+            .Component = "Transform",
+            .Field = "scale",
+        },
+    };
+    REQUIRE(plana::world::SceneSerializer::PatchSceneFile(LiveWorld, Vfs, Path, Edits, Error));
+
+    std::string PatchedText;
+    REQUIRE(Vfs.ReadText(Path, PatchedText));
+    const nlohmann::json Patched = nlohmann::json::parse(PatchedText);
+    const std::string CrateUuid = LiveWorld.GetUuid(Crate).ToString();
+    for (const nlohmann::json& Entry : Patched["entities"]) {
+        const nlohmann::json& Transform = Entry["components"]["Transform"];
+        if (Entry["uuid"] == CrateUuid) {
+            CHECK(Transform["scale"] == nlohmann::json({2.0, 2.0, 2.0}));
+            CHECK(Transform["position"] == nlohmann::json({0.0, 0.0, 0.0}));
+        } else {
+            CHECK(Transform["position"] == nlohmann::json({7.0, 0.0, 0.0}));
+        }
+    }
+
+    // Exactly one line differs from the file on disk before the save.
+    std::istringstream BeforeLines(plana::core::ToCanonicalJsonText(OnDisk));
+    std::istringstream AfterLines(PatchedText);
+    std::string BeforeLine;
+    std::string AfterLine;
+    int ChangedLines = 0;
+    while (std::getline(BeforeLines, BeforeLine) && std::getline(AfterLines, AfterLine)) {
+        ChangedLines += BeforeLine != AfterLine ? 1 : 0;
+    }
+    CHECK(ChangedLines == 1);
+
+    // A missing file is reported, not silently created.
+    CHECK_FALSE(
+        plana::world::SceneSerializer::PatchSceneFile(LiveWorld, Vfs, "scenes/missing.scene.json", Edits, Error)
+    );
+
+    std::filesystem::remove_all(TempDir, Ec);
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}

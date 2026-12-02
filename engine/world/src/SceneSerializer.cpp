@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/World.h"
 
@@ -126,6 +127,16 @@ bool ParseEntityEntry(
     return true;
 }
 
+[[nodiscard]] nlohmann::json MakeSceneEntry(const World& SourceWorld, EntityId Entity, const std::string& UuidText) {
+    nlohmann::json Full = SourceWorld.SerializeEntity(Entity);
+    return nlohmann::json{
+        {"uuid", UuidText},
+        {"name", Full.value("name", std::string{})},
+        {"tag", Full.value("tag", std::string{})},
+        {"components", Full["components"]},
+    };
+}
+
 }  // namespace
 
 nlohmann::json SceneSerializer::SaveToJson(const World& SourceWorld) {
@@ -152,14 +163,7 @@ nlohmann::json SceneSerializer::SaveToJson(const World& SourceWorld) {
 
     nlohmann::json EntitiesArray = nlohmann::json::array();
     for (const SortedEntityRecord& Rec : Sorted) {
-        nlohmann::json Full = SourceWorld.SerializeEntity(Rec.Id);
-        nlohmann::json CleanEntry{
-            {"uuid", Rec.UuidText},
-            {"name", Full.value("name", std::string{})},
-            {"tag", Full.value("tag", std::string{})},
-            {"components", Full["components"]},
-        };
-        EntitiesArray.push_back(std::move(CleanEntry));
+        EntitiesArray.push_back(MakeSceneEntry(SourceWorld, Rec.Id, Rec.UuidText));
     }
 
     nlohmann::json Root{
@@ -401,8 +405,80 @@ bool SceneSerializer::SaveSceneFile(
     std::string& OutError
 ) {
     const nlohmann::json Json = SaveToJson(SourceWorld);
-    const std::string Formatted = Json.dump(2) + "\n";
+    const std::string Formatted = core::ToCanonicalJsonText(Json);
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Formatted)) {
+        OutError = std::format("failed to write scene file '{}'", LogicalOrPhysicalPath);
+        return false;
+    }
+    return true;
+}
+
+bool SceneSerializer::PatchSceneFile(
+    const World& SourceWorld,
+    platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalOrPhysicalPath,
+    std::span<const SceneFieldEdit> Edits,
+    std::string& OutError
+) {
+    std::string RawText;
+    if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
+        OutError = std::format("scene file not found: '{}'", LogicalOrPhysicalPath);
+        return false;
+    }
+    nlohmann::json Root = nlohmann::json::parse(RawText, nullptr, false);
+    if (Root.is_discarded() || !Root.is_object() || !Root.contains("entities") || !Root["entities"].is_array()) {
+        OutError = std::format("'{}' is not a valid scene file", LogicalOrPhysicalPath);
+        return false;
+    }
+
+    nlohmann::json& Entities = Root["entities"];
+    std::unordered_map<core::Uuid, usize, core::UuidHasher> EntryIndexByUuid;
+    for (usize Index = 0; Index < Entities.size(); ++Index) {
+        const nlohmann::json& Entry = Entities[Index];
+        core::Uuid Id{};
+        if (Entry.is_object() && Entry.contains("uuid") && Entry["uuid"].is_string() &&
+            core::Uuid::TryParse(Entry["uuid"].get_ref<const std::string&>(), Id) && Id.IsValid()) {
+            EntryIndexByUuid.emplace(Id, Index);
+        }
+    }
+
+    for (const SceneFieldEdit& Edit : Edits) {
+        const EntityId Entity = SourceWorld.FindEntityByUuid(Edit.EntityUuid);
+        if (!Entity.IsValid() || !SourceWorld.IsAlive(Entity)) {
+            continue;
+        }
+        const auto FoundEntry = EntryIndexByUuid.find(Edit.EntityUuid);
+        if (FoundEntry == EntryIndexByUuid.end()) {
+            EntryIndexByUuid.emplace(Edit.EntityUuid, Entities.size());
+            Entities.push_back(MakeSceneEntry(SourceWorld, Entity, Edit.EntityUuid.ToString()));
+            continue;
+        }
+
+        nlohmann::json& Entry = Entities[FoundEntry->second];
+        if (Edit.Component == "Name") {
+            // Name/Tag live in the entry header, not under "components".
+            const nlohmann::json Live = MakeSceneEntry(SourceWorld, Entity, Edit.EntityUuid.ToString());
+            Entry["name"] = Live["name"];
+            Entry["tag"] = Live["tag"];
+            continue;
+        }
+        const IComponentPool* Pool = SourceWorld.FindPoolByName(Edit.Component);
+        nlohmann::json LiveComponent;
+        if (Pool == nullptr || !Pool->SerializeEntityJson(Entity, LiveComponent) || !LiveComponent.is_object()) {
+            continue;
+        }
+        if (!Entry.contains("components") || !Entry["components"].is_object()) {
+            Entry["components"] = nlohmann::json::object();
+        }
+        nlohmann::json& StoredComponents = Entry["components"];
+        if (!StoredComponents.contains(Edit.Component) || !StoredComponents[Edit.Component].is_object()) {
+            StoredComponents[Edit.Component] = std::move(LiveComponent);
+        } else if (LiveComponent.contains(Edit.Field)) {
+            StoredComponents[Edit.Component][Edit.Field] = LiveComponent[Edit.Field];
+        }
+    }
+
+    if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(Root))) {
         OutError = std::format("failed to write scene file '{}'", LogicalOrPhysicalPath);
         return false;
     }
