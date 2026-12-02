@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "scene_name": "m6_character_backlight",
   "entities": [
     {
@@ -38,10 +38,10 @@
             1.75
           ],
           "rotation": [
+            -0.0652923,
+            -0.0003699,
             0.9978501,
-            -0.0056532,
-            0.0652923,
-            0.0003699
+            -0.0056532
           ],
           "scale": [
             1.0,

@@ -33,7 +33,7 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, SceneHeader& OutHeader,
         }
         Version = RootJson["schema_version"].get<int>();
     }
-    if (Version != SceneSerializer::CurrentSchemaVersion) {
+    if (Version < SceneSerializer::MinCameraFreeSchemaVersion || Version > SceneSerializer::CurrentSchemaVersion) {
         OutError = std::format(
             "unsupported scene schema_version {} (expected {})",
             Version,
@@ -58,6 +58,24 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, SceneHeader& OutHeader,
     if (!RootJson.contains("entities") || !RootJson["entities"].is_array()) {
         OutError = "scene must contain an 'entities' array";
         return false;
+    }
+
+    // Schema v1 stored camera rotations with a -Z forward; v2 cameras face +Z like every entity. Loading a v1
+    // camera as-is would silently look backwards, so require the one-shot migration instead.
+    if (Version < 2) {
+        for (const nlohmann::json& EntryJson : RootJson["entities"]) {
+            if (EntryJson.is_object() && EntryJson.contains("components") && EntryJson["components"].is_object() &&
+                EntryJson["components"].contains("Camera")) {
+                OutError = std::format(
+                    "scene schema_version {} stores cameras facing -Z; run 'python "
+                    "scripts/migrate_scene_camera_forward.py <scene.json>' to upgrade it to schema_version {} "
+                    "(cameras face +Z)",
+                    Version,
+                    SceneSerializer::CurrentSchemaVersion
+                );
+                return false;
+            }
+        }
     }
     return true;
 }

@@ -39,7 +39,7 @@ try {
                 Camera = @{ fov_y_degrees = 60.0; near_plane = 0.1; far_plane = 1000.0; primary = $true }
                 Transform = @{
                     position = @(0.0, 7.5, 22.0)
-                    rotation = @(0.9807853, -0.1950903, 0.0, 0.0)
+                    rotation = @(0.0, 0.0, 0.9807853, -0.1950903)
                     scale = @(1.0, 1.0, 1.0)
                 }
             }
@@ -101,7 +101,7 @@ try {
         }
 
         $RootObj = @{
-            schema_version = 1
+            schema_version = 2
             scene_name = "m3_colonnade_stress"
             entities = $Entities
         }

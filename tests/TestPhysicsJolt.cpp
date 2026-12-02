@@ -6,6 +6,8 @@
 
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/SurfaceType.h"
@@ -319,6 +321,78 @@ TEST_CASE(
     }
     CHECK(Veh.CurrentGear == -1);
     CHECK(Veh.ForwardSpeedMps < -2.0f);
+
+    Phys.Shutdown();
+    Jobs.Shutdown();
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward convention)", "[physics][convention]") {
+    using namespace plana;
+
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+
+    physics::PhysicsWorld Phys;
+    REQUIRE(Phys.Initialize(Jobs));
+    Phys.BindWorldLifecycle(SimWorld);
+
+    const world::EntityId Floor = SimWorld.CreateEntity("Floor");
+    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPos64{0.0, -0.5, 0.0};
+    auto& FloorCol = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
+    FloorCol.Shape = physics::ColliderShapeKind::Box;
+    FloorCol.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
+
+    const world::EntityId Walker = SimWorld.CreateEntity("Walker");
+    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPos64{0.0, 0.95, 0.0};
+    SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+
+    constexpr f64 Dt = 1.0 / 60.0;
+    const auto StepTicks = [&](int Ticks) {
+        for (int Tick = 0; Tick < Ticks; ++Tick) {
+            Phys.SyncFromWorld(SimWorld, Dt);
+            Phys.Step(SimWorld, Dt);
+            Phys.SyncToWorld(SimWorld);
+        }
+    };
+    StepTicks(30);
+
+    // Reference yaw 0 is +Z; +60 deg turns toward +X. Forward input must walk along that heading, the body must turn
+    // to face it, and GetForward() must report the same direction (no -Z camera convention leaking into entities).
+    const f32 Yaw = glm::radians(60.0f);
+    const core::Vec3 ExpectedFwd{std::sin(Yaw), 0.0f, std::cos(Yaw)};
+    auto* Char = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
+    REQUIRE(Char != nullptr);
+    Char->ReferenceYawRad = Yaw;
+    Char->MoveInput = core::Vec2{0.0f, 1.0f};
+    StepTicks(120);
+
+    const core::Vec3 Vel = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->Velocity;
+    const core::Vec3 HorizVel{Vel.x, 0.0f, Vel.z};
+    REQUIRE(glm::length(HorizVel) > 0.5f);
+    CHECK(glm::dot(glm::normalize(HorizVel), ExpectedFwd) > 0.99f);
+
+    const auto* Trans = SimWorld.TryGet<world::TransformComponent>(Walker);
+    REQUIRE(Trans != nullptr);
+    CHECK(glm::dot(Trans->GetForward(), ExpectedFwd) > 0.99f);
+
+    // MoveInput.x = +1 walks to the character's right (-X at yaw 0), which is TransformComponent::GetRight().
+    const core::Vec3 ExpectedRight{-std::cos(Yaw), 0.0f, std::sin(Yaw)};
+    CHECK(glm::dot(Trans->GetRight(), ExpectedRight) > 0.99f);
+    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 0.0f};
+    StepTicks(90);
+    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
+    StepTicks(6);
+    const core::Vec3 StrafeVel = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->Velocity;
+    const core::Vec3 StrafeHoriz{StrafeVel.x, 0.0f, StrafeVel.z};
+    REQUIRE(glm::length(StrafeHoriz) > 0.1f);
+    CHECK(glm::dot(glm::normalize(StrafeHoriz), ExpectedRight) > 0.95f);
 
     Phys.Shutdown();
     Jobs.Shutdown();

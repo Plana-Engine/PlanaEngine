@@ -28,10 +28,12 @@ struct TransformComponent {
     core::Vec3 LocalOffset{0.0f, 0.0f, 0.0f};
     core::Quat LocalRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
+    // Engine-wide convention (AGENTS.md): right-handed, +Y up, every entity (cameras included) faces local +Z,
+    // local -X is its right, units are meters. Only the renderer's view matrix flips to the -Z view space.
     [[nodiscard]] core::Vec3 GetForward() const noexcept {
-        const core::Vec3 Raw = Rotation * core::Vec3{0.0f, 0.0f, -1.0f};
+        const core::Vec3 Raw = Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
         const f32 LenSq = glm::dot(Raw, Raw);
-        return (LenSq > 1e-8f) ? (Raw / std::sqrt(LenSq)) : core::Vec3{0.0f, 0.0f, -1.0f};
+        return (LenSq > 1e-8f) ? (Raw / std::sqrt(LenSq)) : core::Vec3{0.0f, 0.0f, 1.0f};
     }
 
     [[nodiscard]] core::Vec3 GetUp() const noexcept {
@@ -41,9 +43,9 @@ struct TransformComponent {
     }
 
     [[nodiscard]] core::Vec3 GetRight() const noexcept {
-        const core::Vec3 Raw = Rotation * core::Vec3{1.0f, 0.0f, 0.0f};
+        const core::Vec3 Raw = Rotation * core::Vec3{-1.0f, 0.0f, 0.0f};
         const f32 LenSq = glm::dot(Raw, Raw);
-        return (LenSq > 1e-8f) ? (Raw / std::sqrt(LenSq)) : core::Vec3{1.0f, 0.0f, 0.0f};
+        return (LenSq > 1e-8f) ? (Raw / std::sqrt(LenSq)) : core::Vec3{-1.0f, 0.0f, 0.0f};
     }
 
     void SetLookAt(const core::WorldPos64& Target, const core::Vec3& WorldUp = core::Vec3{0.0f, 1.0f, 0.0f}) noexcept {
@@ -63,7 +65,10 @@ struct TransformComponent {
         if (std::abs(glm::dot(Fwd, SafeUp)) > 0.9995f) {
             SafeUp = (std::abs(Fwd.z) < 0.99f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
         }
-        Rotation = glm::normalize(glm::quatLookAtRH(Fwd, SafeUp));
+        // Columns: local +X = left = cross(up, forward), local +Y = up, local +Z = forward.
+        const core::Vec3 Left = glm::normalize(glm::cross(SafeUp, Fwd));
+        const core::Vec3 Up = glm::cross(Fwd, Left);
+        Rotation = glm::normalize(glm::quat_cast(core::Mat3{Left, Up, Fwd}));
         if (ParentUuid.IsValid()) {
             LocalRotation = Rotation;
         }

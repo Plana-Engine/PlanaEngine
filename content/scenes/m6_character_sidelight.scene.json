@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "scene_name": "m6_character_sidelight",
   "entities": [
     {
@@ -38,10 +38,10 @@
             1.55
           ],
           "rotation": [
+            0.0,
+            0.0,
             0.9998129,
-            -0.019344,
-            -0.0,
-            0.0
+            -0.019344
           ],
           "scale": [
             1.0,

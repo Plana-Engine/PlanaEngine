@@ -1415,7 +1415,9 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "entity_spawn",
             .RpcMethod = "entity.spawn",
-            .Description = "Spawn an ECS entity in WorldPos64 coordinates with declarative components",
+            .Description = "Spawn an ECS entity in WorldPos64 coordinates with declarative components. Axes: "
+                           "right-handed, +Y up, meters; every entity (cameras too) faces local +Z, right is local "
+                           "-X. look_at turns local +Z toward the point",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -1435,7 +1437,8 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
             .McpName = "entity_patch",
             .RpcMethod = "entity.patch",
             .Description = "Modify or destroy an existing entity by uuid, entity_id, or name (partial field "
-                           "patch)",
+                           "patch). Axes: right-handed, +Y up, meters; every entity (cameras too) faces local +Z, "
+                           "right is local -X. look_at turns local +Z toward the point",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
