@@ -4,9 +4,12 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <string>
 #include <thread>
+#include <vector>
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
@@ -155,6 +158,57 @@ bool Runtime::SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& Ou
         }
     }
     return true;
+}
+
+void Runtime::WatchShaderSources() {
+    Self->ShaderWatcher.Clear();
+    const bool Enabled = Self->Config.EnableHotReload &&
+        Self->Config.EnableShaderHotReload.value_or(Self->Config.Mode != RuntimeMode::Headless);
+    if (!Enabled || !Self->RendererLayer) {
+        return;
+    }
+    const std::filesystem::path ShaderDir(Self->RendererLayer->GetShaderDirectory());
+    std::error_code Ec;
+    if (ShaderDir.empty() || !std::filesystem::is_directory(ShaderDir, Ec)) {
+        return;
+    }
+    std::vector<std::filesystem::path> Sources;
+    for (const auto& Entry : std::filesystem::recursive_directory_iterator(ShaderDir, Ec)) {
+        if (Entry.is_regular_file(Ec) && Entry.path().extension() == ".slang") {
+            Sources.push_back(Entry.path());
+        }
+    }
+    std::ranges::sort(Sources);
+    for (const std::filesystem::path& Source : Sources) {
+        const std::string Logical = "shaders/" + std::filesystem::relative(Source, ShaderDir, Ec).generic_string();
+        (void)Self->ShaderWatcher.WatchFile(Logical, Source.string());
+    }
+    PLANA_LOG_INFO("HotReload", "Watching {} shader sources in '{}'", Sources.size(), ShaderDir.generic_string());
+}
+
+u32 Runtime::PollShaderHotReload() {
+    if (Self->ShaderWatcher.GetWatchedCount() == 0u || !Self->RendererLayer) {
+        return 0;
+    }
+    const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless);
+    const std::vector<platform::WatchedFileEvent> Events = Self->ShaderWatcher.PollChanges(ForceHash);
+    if (Events.empty()) {
+        return 0;
+    }
+    // Any change recompiles the whole set: modules import each other, so one file can affect every pipeline.
+    const render::ShaderReloadResult Result = Self->RendererLayer->ReloadShaders();
+    if (!Result.Success) {
+        PLANA_LOG_WARN(
+            "HotReload",
+            "Shader reload after '{}' failed; previous shaders kept:\n{}",
+            Events.front().LogicalPath,
+            Result.Diagnostics
+        );
+        return 0;
+    }
+    ++Self->Stats.ShaderHotReloadsApplied;
+    PLANA_LOG_INFO("HotReload", "Live-reloaded shaders after '{}' changed", Events.front().LogicalPath);
+    return 1;
 }
 
 u32 Runtime::PollHotReload() {

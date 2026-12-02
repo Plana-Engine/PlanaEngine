@@ -54,6 +54,13 @@ struct RenderFrameStats {
     bool ColorGradingApplied = false;
 };
 
+// Outcome of Renderer::ReloadShaders() (shader Hot Reload).
+struct ShaderReloadResult {
+    bool Success = false;
+    // Compiler / pipeline diagnostics of a failed reload; empty on success.
+    std::string Diagnostics{};
+};
+
 struct RendererConfig {
     u32 Width = 1280;
     u32 Height = 720;
@@ -124,6 +131,13 @@ public:
     [[nodiscard]] rhi::Device& GetDevice() noexcept;
     [[nodiscard]] const rhi::Device& GetDevice() const noexcept;
     [[nodiscard]] const RenderGraph& GetLastRenderGraph() const noexcept;
+
+    // Shader Hot Reload: directory the renderer compiles its .slang sources from (empty before Initialize).
+    [[nodiscard]] std::string GetShaderDirectory() const;
+    // Recompiles every shader and rebuilds every pipeline. Swaps the whole set in only when everything succeeded
+    // (the old handles go to the device's deferred deletion queue); on any failure nothing changes and the
+    // diagnostics are kept for Inspect()["shader_hot_reload"].
+    ShaderReloadResult ReloadShaders();
 
     [[nodiscard]] nlohmann::json Inspect() const;
 

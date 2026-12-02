@@ -24,6 +24,7 @@ add_executable(plana_tests
     TestRhiAndRender.cpp
     TestRhiM3Features.cpp
     TestRuntimeAndCli.cpp
+    TestShaderHotReload.cpp
     TestShaderInterop.cpp
     TestSpringBone.cpp
     TestSystemScheduler.cpp

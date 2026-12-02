@@ -139,20 +139,29 @@ public:
     }
     [[nodiscard]] const PipelineRecipe* FindPipeline(std::string_view Name) const noexcept;
 
-    // Compiles every shader recipe into OutShaders. Logs each failure and returns false if any stage failed.
+    // Compiles every shader recipe into OutShaders. Logs each failure (and appends it to OutDiagnostics when
+    // given) and returns false if any stage failed.
     [[nodiscard]] bool CompileShaders(
         rhi::Device& Device,
         rhi::ShaderCompiler& Compiler,
         const ShaderCompileEnv& Env,
-        RendererShaders& OutShaders
+        RendererShaders& OutShaders,
+        std::string* OutDiagnostics = nullptr
     ) const;
 
-    // Creates every pipeline recipe. Returns false if a RequiredForInit pipeline could not be created.
+    // Creates every pipeline recipe. Returns false if a RequiredForInit pipeline could not be created, or, when
+    // MustCover is given, a pipeline that is valid in MustCover (a shader Hot Reload must not lose one).
     [[nodiscard]] bool CreatePipelines(
         rhi::Device& Device,
         const RendererShaders& Shaders,
-        RendererPipelines& OutPipelines
+        RendererPipelines& OutPipelines,
+        const RendererPipelines* MustCover = nullptr,
+        std::string* OutDiagnostics = nullptr
     ) const;
+
+    // Queues every valid handle of the set for deferred deletion and resets the slots.
+    void DestroyShaders(rhi::Device& Device, RendererShaders& InOutShaders) const;
+    void DestroyPipelines(rhi::Device& Device, RendererPipelines& InOutPipelines) const;
 
     // Runs one pipeline recipe again from the current shaders and swaps it into InOutPipelines. The previous
     // handle is appended to OutRetired. Returns false (and changes nothing) for an unknown name or a failure.

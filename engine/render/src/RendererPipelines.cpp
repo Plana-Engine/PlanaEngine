@@ -1,6 +1,7 @@
 #include "RendererPipelines.h"
 
 #include <algorithm>
+#include <format>
 #include <utility>
 
 #include "RendererGpuTypes.h"
@@ -680,7 +681,8 @@ bool PipelineRegistry::CompileShaders(
     rhi::Device& Device,
     rhi::ShaderCompiler& Compiler,
     const ShaderCompileEnv& Env,
-    RendererShaders& OutShaders
+    RendererShaders& OutShaders,
+    std::string* OutDiagnostics
 ) const {
     bool AllCompiled = true;
     for (const ShaderRecipe& Recipe : Shaders) {
@@ -701,6 +703,9 @@ bool PipelineRegistry::CompileShaders(
                 Recipe.EntryPoint,
                 Blob.Diagnostics
             );
+            if (OutDiagnostics != nullptr) {
+                *OutDiagnostics += std::format("{}:{}: {}\n", Recipe.FileName, Recipe.EntryPoint, Blob.Diagnostics);
+            }
             OutShaders.*Recipe.Slot = {};
             AllCompiled = false;
             continue;
@@ -718,7 +723,9 @@ bool PipelineRegistry::CompileShaders(
 bool PipelineRegistry::CreatePipelines(
     rhi::Device& Device,
     const RendererShaders& ShaderSet,
-    RendererPipelines& OutPipelines
+    RendererPipelines& OutPipelines,
+    const RendererPipelines* MustCover,
+    std::string* OutDiagnostics
 ) const {
     bool RequiredOk = true;
     for (const PipelineRecipe& Recipe : Pipelines) {
@@ -730,12 +737,49 @@ bool PipelineRegistry::CreatePipelines(
             OutPipelines.*Recipe.ComputeSlot = Device.CreateComputePipeline(Recipe.MakeComputeDesc(ShaderSet));
             Created = (OutPipelines.*Recipe.ComputeSlot).IsValid();
         }
-        if (!Created && Recipe.RequiredForInit) {
+        bool Required = Recipe.RequiredForInit;
+        if (MustCover != nullptr) {
+            Required = Required ||
+                ((Recipe.GraphicsSlot != nullptr) ? (MustCover->*Recipe.GraphicsSlot).IsValid()
+                                                  : (MustCover->*Recipe.ComputeSlot).IsValid());
+        }
+        if (!Created && Required) {
             PLANA_LOG_ERROR("Renderer", "Pipeline creation failed: {}", Recipe.Name);
+            if (OutDiagnostics != nullptr) {
+                *OutDiagnostics += std::format("pipeline creation failed: {}\n", Recipe.Name);
+            }
             RequiredOk = false;
         }
     }
     return RequiredOk;
+}
+
+void PipelineRegistry::DestroyShaders(rhi::Device& Device, RendererShaders& InOutShaders) const {
+    for (const ShaderRecipe& Recipe : Shaders) {
+        rhi::ShaderHandle& Slot = InOutShaders.*Recipe.Slot;
+        if (Slot.IsValid()) {
+            Device.DestroyShader(Slot);
+        }
+        Slot = {};
+    }
+}
+
+void PipelineRegistry::DestroyPipelines(rhi::Device& Device, RendererPipelines& InOutPipelines) const {
+    for (const PipelineRecipe& Recipe : Pipelines) {
+        if (Recipe.GraphicsSlot != nullptr) {
+            rhi::GraphicsPipelineHandle& Slot = InOutPipelines.*Recipe.GraphicsSlot;
+            if (Slot.IsValid()) {
+                Device.DestroyGraphicsPipeline(Slot);
+            }
+            Slot = {};
+        } else if (Recipe.ComputeSlot != nullptr) {
+            rhi::ComputePipelineHandle& Slot = InOutPipelines.*Recipe.ComputeSlot;
+            if (Slot.IsValid()) {
+                Device.DestroyComputePipeline(Slot);
+            }
+            Slot = {};
+        }
+    }
 }
 
 bool PipelineRegistry::RebuildPipeline(

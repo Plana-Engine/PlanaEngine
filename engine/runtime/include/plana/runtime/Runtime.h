@@ -116,6 +116,12 @@ struct RuntimeConfig {
     // immediate reloads) and windowed modes every 100 ms. Benchmarks disable Hot Reload instead, since each
     // Headless poll reads and hashes every watched file.
     std::optional<u32> HotReloadPollIntervalMs;
+    // Shader Hot Reload: watch every .slang file of the renderer's shader directory and rebuild all pipelines when
+    // one changes (on the same poll interval). Unset: on for windowed modes, off for Headless, because each
+    // Headless poll reads and hashes every watched shader. Also needs EnableHotReload.
+    std::optional<bool> EnableShaderHotReload{};
+    // Slang shader source directory; empty finds the engine's own (Renderer ResolveShaderDir).
+    std::string ShaderSearchDir{};
     bool EnableAgentIpc = false;
     u16 AgentIpcPort = 0;
 
@@ -154,6 +160,7 @@ struct RuntimeStats {
     usize LastFrameArenaBytes = 0;
     usize PeakFrameArenaBytes = 0;
     u64 HotReloadEventsApplied = 0;
+    u64 ShaderHotReloadsApplied = 0;
     std::array<StageTimingStats, static_cast<usize>(FrameStage::Count)> StageTimings{};
 };
 
@@ -207,6 +214,9 @@ public:
     bool LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     bool SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     u32 PollHotReload();
+    // Rebuilds the renderer's shaders when a watched .slang file changed (separate from the JSON Hot Reload queue).
+    // Returns 1 when a reload was applied.
+    u32 PollShaderHotReload();
 
     // Extracts an immutable RenderScene snapshot from ActiveWorld (WorldPos64 -> Camera-Relative).
     [[nodiscard]] render::RenderScene BuildWorldRenderScene(const RenderExtractOptions& Options = {});
@@ -299,6 +309,8 @@ private:
     [[nodiscard]] bool RegisterEngineSystems();
     void CheckSceneGameModuleRequirement();
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
+    // Registers the renderer's .slang sources with ShaderWatcher when shader Hot Reload is enabled.
+    void WatchShaderSources();
     [[nodiscard]] gameplay::GameModuleContext MakeGameContext() noexcept;
     void InvokeStage(FrameStage Stage, const FrameContext& Context);
     void RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
