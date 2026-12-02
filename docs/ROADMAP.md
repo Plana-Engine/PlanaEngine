@@ -295,6 +295,7 @@ flowchart TB
     - **정적 NavMesh**: Recast/Detour(`vcpkg` `recastnavigation`, `.cpp` PIMPL 격리)로 씬의 정적 콜라이더에서 NavMesh를 오프라인 베이킹(`tools/cooker`, 씬 파일은 쓰지 않음)하고, 경로 탐색·경로 추종을 `CharacterControllerComponent` 이동 입력으로 연결합니다. 셀 단위 타일·스트리밍은 M14에서 확장합니다.
     - **감지**: 시야각·거리 + 물리 레이캐스트 시야 차단으로 플레이어를 감지합니다(소리 감지는 Stage 2 기획에서 필요해지면 M11 사운드 이벤트와 연결해 추가).
     - **행동**: 장르 중립 선언적 상태 머신/행동 트리(`.behavior.json` `Tuning` + `Hot Reload`, 순찰·추적·공격·후퇴 같은 상태 이름과 전이 조건은 데이터로 정의). 피해·체력·공격 판정 같은 전투 규칙은 엔진이 아닌 `games/<title>/`의 `IGameModule` 시스템에 둡니다.
+    - **조종 관계 통일 (`plana::world`, `plana::physics`, `plana::runtime`, 적 NPC가 `CharacterControllerComponent`를 함께 쓰기 전에 선행)**: 지금 "누가 무엇을 조종하는가"는 `CharacterControllerComponent::PlayerControlled` bool, 게임 모듈의 `VehicleOccupantComponent::OccupiedVehicle`↔`VehicleGameplayComponent::Driver` 양방향 링크, 3인칭 카메라 리그의 `TargetEntityUuid`/`TargetEntityName`/`TargetEntity`에 흩어져 있습니다. 이를 컨트롤러(플레이어 또는 AI) → 조종 대상 하나의 `world::EntityRef` 관계로 통일해, 입력 라우팅(플레이어 `InputFrame` / `ai.*` 시스템)·카메라 추적·승하차가 같은 원본을 읽게 합니다. 반대 방향(차량의 운전자)은 저장하지 않고 이 관계에서 구하며, 기존 씬은 마이그레이션 스크립트로 변환합니다.
     - **실행 방식**: 감지·행동·경로 추종은 `ai.*` 이름의 스케줄된 시스템(AGENTS.md 규칙 18)으로 고정 틱 결정적으로 실행하고, 에이전트가 MCP로 NPC 상태(현재 상태·목표·경로)를 `Inspect()`로 볼 수 있게 합니다.
   - **Headless/CI 자동 검증**: `SaveState`/`LoadState` 왕복·Fast Restart 회귀 테스트, NPC 상태·경로 `Inspect()` 어설션
 - **완료 조건 (Exit Criteria)**
