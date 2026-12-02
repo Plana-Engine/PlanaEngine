@@ -1,6 +1,6 @@
 # Bevy vs PlanaEngine 심층 비교
 
-> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](ARCHITECTURE.md)·[ROADMAP.md](ROADMAP.md)가 원본입니다.
+> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > 여러 엔진 비교는 [GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md), Unreal Mass/UE6는 [UNREAL_ECS_COMPARISON.md](UNREAL_ECS_COMPARISON.md), Unity Entities는 [UNITY_ECS_COMPARISON.md](UNITY_ECS_COMPARISON.md)에 있습니다. 그 문서들의 결론(Sparse-Set 유지, M14 조합 쿼리 개선, 읽기 전용 API와 읽기/쓰기 구분, 리소스 접근 기록, 지연 명령 확장과 정렬 키, 프리팹 Uuid 규칙과 월드 밖 템플릿, 블록 단위 쓰기 버전, 파이프라인 렌더링, 쿠킹 해시)은 반복하지 않습니다. 여기서는 Bevy가 **다르게 풀었거나 최근(0.18~0.20)에 바꾼 부분**만 깊게 봅니다.
 
 ## 0. 범위와 출처 표기

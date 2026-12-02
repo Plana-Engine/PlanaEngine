@@ -1,6 +1,6 @@
 # M8 오디오 라이브러리 비교 (miniaudio · FMOD · Wwise · SoLoud · OpenAL Soft)
 
-> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](ARCHITECTURE.md)·[ROADMAP.md](ROADMAP.md)가 원본입니다.
+> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > ROADMAP M8은 이미 `miniaudio`(+ `libopus` 쿠킹)를 백엔드로 정해 두었습니다. 이 문서는 그 선택을 라이선스·결정성·일시정지/틱 스텝/리와인드 관점에서 다시 검증하고, M8 구현 때 지켜야 할 조건을 정리합니다.
 
 ## 0. 범위와 출처 표기

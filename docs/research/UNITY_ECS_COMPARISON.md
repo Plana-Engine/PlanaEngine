@@ -1,6 +1,6 @@
 # Unity ECS(Entities) vs PlanaEngine ECS 심층 비교
 
-> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](ARCHITECTURE.md)·[ROADMAP.md](ROADMAP.md)가 원본입니다.
+> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > 여러 엔진을 넓게 본 비교는 [GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md), Unreal Mass/UE6는 [UNREAL_ECS_COMPARISON.md](UNREAL_ECS_COMPARISON.md)에 있습니다. 두 문서에서 이미 다룬 결론(Sparse-Set 유지, 조합 쿼리 개선, 청크 단위 `ParallelEach`, 관찰자 일괄화, 프리팹 오버라이드 형식, 씬 쿠킹은 M14 측정 후)은 반복하지 않고, 여기서는 Unity Entities를 기준으로 **M9 설계에 직접 걸리는 부분**만 깊게 봅니다.
 
 ## 0. 범위와 출처 표기

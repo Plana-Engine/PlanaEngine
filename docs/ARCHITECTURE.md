@@ -272,7 +272,8 @@ flowchart TD
 PlanaEngine/
 ├── cmake/                 # CMake 스타일 검증 및 빌드 헬퍼 모듈
 ├── content/               # 선언적 텍스트 원본 콘텐츠 (.scene.json, Tuning .json 등 VFS 루트)
-├── docs/                  # 아키텍처 설계서(ARCHITECTURE.md) 및 로드맵(ROADMAP.md)
+├── docs/                  # 따라야 할 문서: 아키텍처 설계서(ARCHITECTURE.md) 및 로드맵(ROADMAP.md)
+│   └── research/          # 참고용 조사·엔진 비교 문서 (결정의 원본은 ARCHITECTURE/ROADMAP)
 ├── engine/                # 엔진 코어 라이브러리 (엄격한 단방향 의존성)
 │   ├── core/              # plana::core
 │   ├── platform/          # plana::platform

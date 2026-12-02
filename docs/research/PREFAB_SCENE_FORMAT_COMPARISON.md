@@ -1,6 +1,6 @@
 # 프리팹·씬 형식 비교: Godot · Unity · Bevy BSN · O3DE · Stride · USD
 
-> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](ARCHITECTURE.md)·[ROADMAP.md](ROADMAP.md)가 원본입니다.
+> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > 이미 다른 문서에서 정한 결론은 반복하지 않습니다: 오버라이드 단위 "엔티티 UUID + 필드 경로"와 공유 후 쓰기 시 복사 안 함([GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md) 2.7), 템플릿은 월드 밖·인스턴스 `Uuid = Hash(루트, 로컬)`·내부 참조 재매핑·인스턴스 단위 파괴·중첩 평탄화([UNITY_ECS_COMPARISON.md](UNITY_ECS_COMPARISON.md) 2.6), BSN 패치 합성·해석 결과 캐시·준비 완료 콜백·부모 삭제 시 하위 트리 삭제([BEVY_ECS_COMPARISON.md](BEVY_ECS_COMPARISON.md) 2.8, ROADMAP M9에 반영됨).
 > 여기서는 그 결론들이 **아직 정하지 않은 다섯 가지**만 봅니다: (1) 오버라이드가 "명시적 기록"인지 "값 차이"인지, (2) 엔티티 추가·삭제 같은 구조 오버라이드, (3) 중첩·변형(Variant)에서 누가 이기는지, (4) 원본이 바뀌어 대상이 사라진 오버라이드 처리, (5) 배열 필드.
 
