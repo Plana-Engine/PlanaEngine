@@ -14,7 +14,8 @@
 #include "plana/world/World.h"
 
 // M7 Exit Gate: the stage lighting showcase (scripts/build_m7_stage_scene.py) with 100+ local lights, spot shadow
-// atlas, volumetric haze with beams, the Toon heroine and Bloom + DoF.
+// atlas, froxel-only volumetric haze (spot beam ray marching is reserved for close-up shots, see
+// m7_volumetric_beams), the Toon heroine and Bloom + DoF.
 
 namespace {
 
@@ -66,7 +67,7 @@ using namespace plana;
 
 }  // namespace
 
-TEST_CASE("M7 stage showcase lights 100+ local lights with shadows, haze and beams", "[render][stage][m7]") {
+TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel haze", "[render][stage][m7]") {
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
@@ -84,7 +85,7 @@ TEST_CASE("M7 stage showcase lights 100+ local lights with shadows, haze and bea
     CHECK(Stats.LocalLights >= 100u);
     CHECK(Stats.LocalShadowTiles >= 1u);
     CHECK(Stats.VolumetricFroxels > 0u);
-    CHECK(Stats.VolumetricBeams >= 1u);
+    CHECK(Stats.VolumetricBeams == 0u);
     CHECK(Stats.ToonInstances >= 1u);
     const nlohmann::json Inspect = Ren->Inspect();
     CHECK(Inspect["local_lights"]["light_count"].get<u32>() >= 100u);
@@ -102,7 +103,7 @@ TEST_CASE("M7 stage showcase lights 100+ local lights with shadows, haze and bea
     render::ImageRgba8 Clear{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
 
-    // The air above the stage deck is lit by the beams and the haze.
+    // The air above the stage deck is lit by the spot lights scattering in the haze.
     const double HazyAir = MeanLuma(Hazy, 0, 8, 320, 60);
     const double ClearAir = MeanLuma(Clear, 0, 8, 320, 60);
     INFO("air luma hazy=" << HazyAir << " clear=" << ClearAir);
