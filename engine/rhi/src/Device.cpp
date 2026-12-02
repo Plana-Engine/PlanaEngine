@@ -2419,6 +2419,14 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
             BlendAtt.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
             BlendAtt.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
             BlendAtt.alphaBlendOp = VK_BLEND_OP_ADD;
+        } else if (Desc.TransmittanceBlendEnable) {
+            BlendAtt.blendEnable = VK_TRUE;
+            BlendAtt.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+            BlendAtt.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+            BlendAtt.colorBlendOp = VK_BLEND_OP_ADD;
+            BlendAtt.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+            BlendAtt.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+            BlendAtt.alphaBlendOp = VK_BLEND_OP_ADD;
         } else {
             BlendAtt.blendEnable = VK_FALSE;
         }

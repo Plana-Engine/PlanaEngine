@@ -124,10 +124,11 @@ struct EnvironmentComponent {
     f32 ShadowNormalBias = 0.025f;
     u32 ShadowCascadeCount = 4;
     u32 ShadowMapResolution = 1024;
-    // Named look profiles resolved by the runtime "toon" / "postprocess" tuning domains
+    // Named look profiles resolved by the runtime "toon" / "postprocess" / "environment" tuning domains
     // (empty = each domain's default profile).
     std::string ToonProfile;
     std::string PostProcessProfile;
+    std::string FogProfile;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

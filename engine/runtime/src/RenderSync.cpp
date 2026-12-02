@@ -208,11 +208,13 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     bool FoundEnvironment = false;
     std::string ToonProfileName;
     std::string PostProcessProfileName;
+    std::string FogProfileName;
     Self->ActiveWorld.EachDeterministic<world::EnvironmentComponent>([&](world::EntityId /*Entity*/,
                                                                          const world::EnvironmentComponent& Env) {
         if (!FoundEnvironment) {
             ToonProfileName = Env.ToonProfile;
             PostProcessProfileName = Env.PostProcessProfile;
+            FogProfileName = Env.FogProfile;
             Scene.Environment.SkyZenithColor = Env.SkyZenithColor;
             Scene.Environment.SkyHorizonColor = Env.SkyHorizonColor;
             Scene.Environment.GroundColor = Env.GroundColor;
@@ -234,6 +236,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     PostParams.ApplyTo(Scene.PostProcess);
     Self->LookLutCache
         .Resolve(Self->Vfs, PostParams, Self->PostProcessLook.GetRevision(), Scene.PostProcess.ColorGrading);
+    // M7 volumetric fog ("environment" tuning domain).
+    Self->EnvironmentLook.GetProfile(FogProfileName).ApplyTo(Scene.Volumetrics);
 
     render::MotionHistoryCache& Motion = Self->MotionHistory;
     Motion.BeginExtraction();

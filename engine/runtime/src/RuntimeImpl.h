@@ -59,6 +59,7 @@ struct Runtime::Impl {
     SimTickState CurrentTick{};
     ToonLookStore ToonLook;
     PostProcessLookStore PostProcessLook;
+    EnvironmentLookStore EnvironmentLook;
     RenderLookLutCache LookLutCache;
     std::string WatchedSceneLogicalPath;
     std::string WatchedTuningLogicalPath;

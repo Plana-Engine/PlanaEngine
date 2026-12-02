@@ -314,6 +314,37 @@ struct RenderLocalLightSettings {
     u32 ShadowAtlasResolution = 2048;
 };
 
+// M7 volumetric fog and light scattering ("environment" tuning domain, picked by
+// world::EnvironmentComponent::FogProfile). Disabled = no volumetric passes run.
+struct RenderVolumetricSettings {
+    bool Enabled = false;
+    // Uniform extinction per meter plus an exponential height layer: HeightDensity * exp(-(y - HeightBaseY) *
+    // HeightFalloff) (world meters).
+    f32 Density = 0.0f;
+    f32 HeightDensity = 0.0f;
+    f64 HeightBaseY = 0.0;
+    f32 HeightFalloff = 0.5f;
+    // Single-scattering albedo (scattering = extinction * albedo).
+    core::Vec3 Albedo{1.0f, 1.0f, 1.0f};
+    // Henyey-Greenstein phase anisotropy (0 = isotropic, > 0 = forward scattering toward the viewer).
+    f32 Anisotropy = 0.3f;
+    f32 SunScatterScale = 1.0f;
+    f32 LocalLightScatterScale = 1.0f;
+    // Constant ambient in-scatter (sky fill) so fog without lights is not black.
+    core::Vec3 AmbientRadiance{0.0f, 0.0f, 0.0f};
+    // Froxel grid: screen tiles of FroxelTileSizePixels, FroxelSlices exponential depth slices up to MaxDistanceM.
+    f32 MaxDistanceM = 64.0f;
+    u32 FroxelTileSizePixels = 8;
+    u32 FroxelSlices = 64;
+    // Weight of the reprojected previous frame (0 = no temporal reuse).
+    f32 TemporalBlend = 0.85f;
+    // Spot lights with VolumetricScale > 0 drawn as per-pixel ray-marched beams (shadow atlas aware) instead of
+    // froxel in-scatter, up to BeamMaxLights by priority; the rest stay in the froxels.
+    bool SpotBeamRaymarch = false;
+    u32 BeamMaxLights = 16;
+    u32 BeamSteps = 24;
+};
+
 // Immutable per-frame snapshot extracted during FrameStage::RenderSync.
 struct RenderScene {
     u64 FrameIndex = 0;
@@ -328,6 +359,7 @@ struct RenderScene {
     std::vector<RenderObject> Objects;
     std::vector<RenderLocalLight> LocalLights;
     RenderLocalLightSettings LocalLightSettings{};
+    RenderVolumetricSettings Volumetrics{};
     std::vector<core::Mat4> BoneMatrices;
     std::vector<core::Mat4> PrevBoneMatrices;
     std::vector<RenderMorphWeight> MorphChannels;

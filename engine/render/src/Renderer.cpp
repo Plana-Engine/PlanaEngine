@@ -548,6 +548,23 @@ struct Renderer::ImplState {
     std::vector<GpuLocalShadow> CpuLocalShadows;
     std::vector<LocalShadowView> LocalShadowViews;
 
+    // M7 volumetric fog: froxel in-scatter (ping-pong history) + integrated volume, per-frame params ring.
+    std::array<rhi::BufferHandle, 2> FogScatter{};
+    std::array<u32, 2> FogScatterBindless{rhi::Device::InvalidBindlessIndex, rhi::Device::InvalidBindlessIndex};
+    std::array<rhi::ResourceState, 2> FogScatterStates{rhi::ResourceState::Undefined, rhi::ResourceState::Undefined};
+    rhi::BufferHandle FogIntegrated{};
+    u32 FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
+    rhi::ResourceState FogIntegratedState = rhi::ResourceState::Undefined;
+    usize FogVolumeCells = 0;
+    RingStorageBuffer<FrameRingSlots> FogParamsRing;
+    GpuFogParams CpuFogParams{};
+    std::vector<LocalShadowCandidate> BeamCandidates;
+    u32 FogCurrIdx = 0;
+    bool FogActive = false;
+    bool FogHistoryValid = false;
+    core::Vec4 FogHistoryDepthParams{0.0f, 0.0f, 0.0f, 0.0f};
+    std::array<u32, 3> FogHistoryGrid{0u, 0u, 0u};
+
     rhi::BufferHandle LuminanceHistogramBuffer{};
     rhi::BufferHandle ExposureStateBuffer{};
     u32 HistogramBindless = rhi::Device::InvalidBindlessIndex;
@@ -972,6 +989,173 @@ struct Renderer::ImplState {
         return LocalShadowAtlasBindless != rhi::Device::InvalidBindlessIndex;
     }
 
+    // True when light Index's bounding sphere (CpuLightSpheres, view space) can reach the view frustum.
+    [[nodiscard]] bool IsLightSphereInFrustum(u32 Index, const CameraData& Cam) const {
+        const f32 TanY = std::tan(Cam.FovYRadians * 0.5f);
+        const f32 TanX = TanY * ((Cam.AspectRatio > 1.0e-4f) ? Cam.AspectRatio : 1.0f);
+        const f32 SecX = std::sqrt(1.0f + (TanX * TanX));
+        const f32 SecY = std::sqrt(1.0f + (TanY * TanY));
+        const LightClusterSphere& Sphere = CpuLightSpheres[Index];
+        const f32 Depth = -Sphere.ViewCenter.z;
+        return !(
+            Depth + Sphere.Radius < Cam.NearPlane || Depth - Sphere.Radius > Cam.FarPlane ||
+            std::abs(Sphere.ViewCenter.x) - (TanX * Depth) > Sphere.Radius * SecX ||
+            std::abs(Sphere.ViewCenter.y) - (TanY * Depth) > Sphere.Radius * SecY
+        );
+    }
+
+    // Beam mode: picks the visible spot lights with VolumetricScale > 0 that get a ray-marched beam this frame
+    // (by range / distance, up to BeamMaxLights), marks them as type 2 so the froxels skip them, and lists them in
+    // CpuFogParams.
+    void MarkBeamLights(const CameraData& Cam) {
+        CpuFogParams.BeamCount = 0;
+        const RenderVolumetricSettings& Fog = ActiveScene.Volumetrics;
+        if (!Fog.Enabled || !Fog.SpotBeamRaymarch || Fog.BeamMaxLights == 0u) {
+            return;
+        }
+        const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
+        BeamCandidates.clear();
+        for (u32 Index = 0; Index < static_cast<u32>(Lights.size()); ++Index) {
+            const RenderLocalLight& Light = Lights[Index];
+            if (Light.Type != RenderLocalLightType::Spot || Light.VolumetricScale <= 0.0f ||
+                !IsLightSphereInFrustum(Index, Cam)) {
+                continue;
+            }
+            const f32 Distance = std::max(glm::length(core::Vec3(CpuLocalLights[Index].PositionAndRange)), 0.5f);
+            BeamCandidates.push_back(
+                LocalShadowCandidate{.LightIndex = Index, .Priority = std::max(Light.RangeM, 0.01f) / Distance}
+            );
+        }
+        std::ranges::stable_sort(BeamCandidates, [](const LocalShadowCandidate& Lhs, const LocalShadowCandidate& Rhs) {
+            return Lhs.Priority > Rhs.Priority;
+        });
+        const u32 MaxBeams = std::min<u32>(Fog.BeamMaxLights, static_cast<u32>(CpuFogParams.BeamLightIndices.size()));
+        for (const LocalShadowCandidate& Candidate : BeamCandidates) {
+            if (CpuFogParams.BeamCount >= MaxBeams) {
+                break;
+            }
+            CpuLocalLights[Candidate.LightIndex].RadianceAndType.w = 2.0f;
+            CpuFogParams.BeamLightIndices[CpuFogParams.BeamCount++] = Candidate.LightIndex;
+        }
+    }
+
+    bool EnsureFogVolume(usize Cells) {
+        if (Cells <= FogVolumeCells && FogIntegrated.IsValid()) {
+            return true;
+        }
+        PLANA_PROFILE_SCOPE("Renderer::EnsureFogVolume");
+        if (FogIntegrated.IsValid()) {
+            RhiDevice.WaitIdle();
+        }
+        const auto ReleaseBuffer = [this](rhi::BufferHandle& Buffer, u32& Bindless) {
+            if (Bindless != rhi::Device::InvalidBindlessIndex) {
+                RhiDevice.UnregisterBindlessStorageBuffer(Bindless);
+                Bindless = rhi::Device::InvalidBindlessIndex;
+            }
+            if (Buffer.IsValid()) {
+                RhiDevice.DestroyBuffer(Buffer);
+                Buffer = {};
+            }
+        };
+        const auto CreateBuffer = [this, Cells](rhi::BufferHandle& Buffer, u32& Bindless, const char* Name) {
+            Buffer = RhiDevice.CreateBuffer(
+                rhi::BufferDesc{
+                    .SizeBytes = Cells * sizeof(core::Vec4),
+                    .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+                    .Memory = rhi::MemoryUsage::GpuOnly,
+                    .DebugName = Name,
+                }
+            );
+            if (!Buffer.IsValid()) {
+                return false;
+            }
+            Bindless = RhiDevice.RegisterBindlessStorageBuffer(Buffer);
+            return Bindless != rhi::Device::InvalidBindlessIndex;
+        };
+        for (u32 Idx = 0; Idx < 2u; ++Idx) {
+            ReleaseBuffer(FogScatter[Idx], FogScatterBindless[Idx]);
+        }
+        ReleaseBuffer(FogIntegrated, FogIntegratedBindless);
+        FogVolumeCells = 0;
+        FogHistoryValid = false;
+        if (!CreateBuffer(FogScatter[0], FogScatterBindless[0], "FogScatter0") ||
+            !CreateBuffer(FogScatter[1], FogScatterBindless[1], "FogScatter1") ||
+            !CreateBuffer(FogIntegrated, FogIntegratedBindless, "FogIntegrated")) {
+            return false;
+        }
+        FogScatterStates = {rhi::ResourceState::Undefined, rhi::ResourceState::Undefined};
+        FogIntegratedState = rhi::ResourceState::Undefined;
+        FogVolumeCells = Cells;
+        return true;
+    }
+
+    // Fills CpuFogParams (grid, medium, temporal reprojection) and uploads it. FogActive stays false when the scene
+    // has no volumetric fog.
+    bool PrepareVolumetrics(const CameraData& Cam, u32 RingSlot, u32 ViewW, u32 ViewH) {
+        FogActive = false;
+        const RenderVolumetricSettings& Fog = ActiveScene.Volumetrics;
+        if (!Fog.Enabled) {
+            FogHistoryValid = false;
+            return true;
+        }
+        const u32 Tile = std::clamp(Fog.FroxelTileSizePixels, 4u, 32u);
+        const u32 GridX = (std::max(ViewW, 1u) + Tile - 1u) / Tile;
+        const u32 GridY = (std::max(ViewH, 1u) + Tile - 1u) / Tile;
+        const u32 GridZ = std::clamp(Fog.FroxelSlices, 8u, 256u);
+        if (!EnsureFogVolume(static_cast<usize>(GridX) * GridY * GridZ)) {
+            return false;
+        }
+        const f32 Near = std::max(Cam.NearPlane, 0.05f);
+        const f32 Far = std::max(std::min(Fog.MaxDistanceM, Cam.FarPlane), Near * 2.0f);
+        const f32 LogRatio = std::log(Far / Near);
+        const core::Vec4 DepthParams{Near, Far, LogRatio, 1.0f / LogRatio};
+        const bool SameLayout =
+            FogHistoryGrid == std::array<u32, 3>{GridX, GridY, GridZ} && FogHistoryDepthParams == DepthParams;
+        const bool HistoryValid = FogHistoryValid && SameLayout && HasPrevCamera && Fog.TemporalBlend > 0.0f;
+
+        const glm::dvec3 OriginDelta(
+            Cam.WorldOrigin.X - PrevCameraOrigin.X,
+            Cam.WorldOrigin.Y - PrevCameraOrigin.Y,
+            Cam.WorldOrigin.Z - PrevCameraOrigin.Z
+        );
+        const u32 JitterIdx = static_cast<u32>((RenderedFrames % 16ULL) + 1ULL);
+        CpuFogParams.ViewToCameraRelative = glm::inverse(Cam.ComputeCameraRelativeView());
+        CpuFogParams.PrevViewProjFromCurrent =
+            PrevUnjitteredViewProj * glm::translate(core::Mat4{1.0f}, core::Vec3(OriginDelta));
+        CpuFogParams.GridX = GridX;
+        CpuFogParams.GridY = GridY;
+        CpuFogParams.GridZ = GridZ;
+        CpuFogParams.TilePixels = Tile;
+        CpuFogParams.DepthParams = DepthParams;
+        CpuFogParams.AlbedoAndDensity = core::Vec4{Fog.Albedo, Fog.Density};
+        CpuFogParams.HeightFog = core::Vec4{
+            Fog.HeightDensity,
+            static_cast<f32>(Fog.HeightBaseY - Cam.WorldOrigin.Y),
+            Fog.HeightFalloff,
+            std::clamp(Fog.Anisotropy, -0.95f, 0.95f),
+        };
+        CpuFogParams.LightScales = core::Vec4{
+            Fog.SunScatterScale,
+            Fog.LocalLightScatterScale,
+            HistoryValid ? std::clamp(Fog.TemporalBlend, 0.0f, 0.98f) : 0.0f,
+            HistoryValid ? 1.0f : 0.0f,
+        };
+        CpuFogParams.AmbientAndJitter =
+            core::Vec4{Fog.AmbientRadiance, (Fog.TemporalBlend > 0.0f) ? HaltonSequence(JitterIdx, 2u) : 0.5f};
+        CpuFogParams.BeamSteps = std::clamp(Fog.BeamSteps, 4u, 128u);
+        CpuFogParams.FrameIndex = static_cast<u32>(RenderedFrames & 0xFFFFFFFFULL);
+        if (!FogParamsRing.Ensure(RhiDevice, sizeof(GpuFogParams), "FogParams")) {
+            return false;
+        }
+        FogParamsRing.Upload(RhiDevice, RingSlot, &CpuFogParams, sizeof(GpuFogParams));
+
+        FogCurrIdx = static_cast<u32>(RenderedFrames % 2ULL);
+        FogHistoryGrid = {GridX, GridY, GridZ};
+        FogHistoryDepthParams = DepthParams;
+        FogActive = true;
+        return true;
+    }
+
     // Picks the CastShadows spot lights that get an atlas tile this frame and builds their view-projections.
     // Fills LocalShadowViews / CpuLocalShadows and writes each light's tile index into SpotParams.w.
     bool PrepareLocalShadows(const CameraData& Cam) {
@@ -983,22 +1167,11 @@ struct Renderer::ImplState {
         if (MaxTiles == 0u) {
             return true;
         }
-        const f32 TanY = std::tan(Cam.FovYRadians * 0.5f);
-        const f32 TanX = TanY * ((Cam.AspectRatio > 1.0e-4f) ? Cam.AspectRatio : 1.0f);
-        const f32 SecX = std::sqrt(1.0f + (TanX * TanX));
-        const f32 SecY = std::sqrt(1.0f + (TanY * TanY));
         const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
         for (u32 Index = 0; Index < static_cast<u32>(Lights.size()); ++Index) {
             const RenderLocalLight& Light = Lights[Index];
-            if (Light.Type != RenderLocalLightType::Spot || !Light.CastShadows) {
-                continue;
-            }
             // Skip lights whose cone cannot reach the view frustum.
-            const LightClusterSphere& Sphere = CpuLightSpheres[Index];
-            const f32 Depth = -Sphere.ViewCenter.z;
-            if (Depth + Sphere.Radius < Cam.NearPlane || Depth - Sphere.Radius > Cam.FarPlane ||
-                std::abs(Sphere.ViewCenter.x) - (TanX * Depth) > Sphere.Radius * SecX ||
-                std::abs(Sphere.ViewCenter.y) - (TanY * Depth) > Sphere.Radius * SecY) {
+            if (Light.Type != RenderLocalLightType::Spot || !Light.CastShadows || !IsLightSphereInFrustum(Index, Cam)) {
                 continue;
             }
             const core::Vec3 Pos = core::Vec3(CpuLocalLights[Index].PositionAndRange);
@@ -1051,6 +1224,7 @@ struct Renderer::ImplState {
     bool PrepareLocalLights(const CameraData& Cam, u32 RingSlot, GpuSceneGlobals& Globals) {
         const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
         LastToonKeyLightIndex = 0xFFFFFFFFu;
+        CpuFogParams.BeamCount = 0;
         CpuLocalLights.clear();
         CpuLightSpheres.clear();
         const core::Mat4 View = Cam.ComputeCameraRelativeView();
@@ -1119,6 +1293,7 @@ struct Renderer::ImplState {
             Globals.LocalShadowAtlasTexel = 1.0f / static_cast<f32>(LocalShadowAtlasResolution);
         }
 
+        MarkBeamLights(Cam);
         const usize LightBytes = CpuLocalLights.size() * sizeof(GpuLocalLight);
         const usize GridBytes = ClusterScratch.ClusterOffsetCount.size() * sizeof(u32);
         const usize IndexBytes = std::max<usize>(ClusterScratch.LightIndices.size(), 1u) * sizeof(u32);
@@ -2076,6 +2251,14 @@ void Renderer::Shutdown() {
     Impl->LocalShadowViews.clear();
     Impl->ClusterGridRing.Reset();
     Impl->ClusterIndexRing.Reset();
+    Impl->FogParamsRing.Reset();
+    Impl->FogScatter = {};
+    Impl->FogScatterBindless = {rhi::Device::InvalidBindlessIndex, rhi::Device::InvalidBindlessIndex};
+    Impl->FogIntegrated = {};
+    Impl->FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->FogVolumeCells = 0;
+    Impl->FogActive = false;
+    Impl->FogHistoryValid = false;
     Impl->OverlayVertexCapacity = 0;
     Impl->OverlayIndexCapacity = 0;
     Impl->Initialized = false;
@@ -2973,7 +3156,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Globals.ToonRampAtlasBindless = Impl->ToonRampAtlasBindless;
         Globals.ToonMatCapBindless = Impl->ToonMatCapBindless;
         Globals.PrepassDepthBindless = RunDepthPrepass ? Impl->PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
-        if (!Impl->PrepareLocalLights(Cam, RingSlot, Globals)) {
+        if (!Impl->PrepareLocalLights(Cam, RingSlot, Globals) ||
+            !Impl->PrepareVolumetrics(Cam, RingSlot, ViewW, ViewH)) {
             return false;
         }
 
@@ -3706,6 +3890,98 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     }
                 }
             );
+        }
+
+        // Pass 7d (Optional, M7): volumetric fog. Froxel in-scatter -> front-to-back integration -> blended over the
+        // HDR color with ray-marched spot beams. Runs before TAA so the temporal resolve also smooths the march noise.
+        const u32 FogDepthBindless =
+            Impl->ViewportCompositionMode ? Impl->ViewportDepthBindless : Impl->SceneDepthBindless;
+        if (Impl->FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
+            const u32 CurrIdx = Impl->FogCurrIdx;
+            const u32 PrevIdx = 1u - CurrIdx;
+            const RgBufferHandle RgFogCurr =
+                Impl->Graph.ImportBuffer("FogScatterCurr", Impl->FogScatter[CurrIdx], Impl->FogScatterStates[CurrIdx]);
+            const RgBufferHandle RgFogPrev =
+                Impl->Graph.ImportBuffer("FogScatterPrev", Impl->FogScatter[PrevIdx], Impl->FogScatterStates[PrevIdx]);
+            const RgBufferHandle RgFogIntegrated =
+                Impl->Graph.ImportBuffer("FogIntegrated", Impl->FogIntegrated, Impl->FogIntegratedState);
+            const RgBufferHandle RgFogParams = Impl->Graph.ImportBuffer(
+                "FogParams",
+                Impl->FogParamsRing.Buffers[RingSlot],
+                rhi::ResourceState::ShaderRead
+            );
+            const GpuFogParams& FogParams = Impl->CpuFogParams;
+            VolumetricPushConstants FogPush{};
+            FogPush.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
+            FogPush.FogParamsBindless = Impl->FogParamsRing.Bindless[RingSlot];
+            FogPush.ScatterCurrBindless = Impl->FogScatterBindless[CurrIdx];
+            FogPush.ScatterPrevBindless = Impl->FogScatterBindless[PrevIdx];
+            FogPush.IntegratedBindless = Impl->FogIntegratedBindless;
+            FogPush.DepthTextureBindless = FogDepthBindless;
+            const u32 GridX = FogParams.GridX;
+            const u32 GridY = FogParams.GridY;
+            const u32 GridZ = FogParams.GridZ;
+
+            Impl->Graph.AddPass(
+                "FogInjectPass",
+                [&](RenderGraph::PassBuilder& Builder) {
+                    Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
+                    Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
+                    Builder.ReadBuffer(RgFogPrev, rhi::ResourceState::ShaderRead);
+                    Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
+                    if (RgLocalShadowAtlas.IsValid()) {
+                        Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+                    }
+                    Builder.WriteBuffer(RgFogCurr, rhi::ResourceState::StorageReadWrite);
+                },
+                [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCmd) {
+                    PassCmd.BindComputePipeline(Impl->Pipelines.FogInjectPipeline);
+                    PassCmd.PushComputeConstants(Impl->Pipelines.FogInjectPipeline, &FogPush, sizeof(FogPush), 0);
+                    PassCmd.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
+                }
+            );
+            Impl->Graph.AddPass(
+                "FogIntegratePass",
+                [&](RenderGraph::PassBuilder& Builder) {
+                    Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
+                    Builder.ReadBuffer(RgFogCurr, rhi::ResourceState::ShaderRead);
+                    Builder.WriteBuffer(RgFogIntegrated, rhi::ResourceState::StorageReadWrite);
+                },
+                [this, FogPush, GridX, GridY](rhi::CommandList& PassCmd) {
+                    PassCmd.BindComputePipeline(Impl->Pipelines.FogIntegratePipeline);
+                    PassCmd.PushComputeConstants(Impl->Pipelines.FogIntegratePipeline, &FogPush, sizeof(FogPush), 0);
+                    PassCmd.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, 1u);
+                }
+            );
+            Impl->Graph.AddPass(
+                "FogApplyPass",
+                [&](RenderGraph::PassBuilder& Builder) {
+                    Builder.WriteColor(RgHdrColor, false);
+                    Builder.ReadTexture(RgViewportDepth, rhi::ResourceState::ShaderRead);
+                    Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
+                    if (RgLocalShadowAtlas.IsValid()) {
+                        Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+                    }
+                    Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
+                    Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
+                    Builder.ReadBuffer(RgFogIntegrated, rhi::ResourceState::ShaderRead);
+                },
+                [this, FogPush, ViewW, ViewH](rhi::CommandList& PassCmd) {
+                    PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
+                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.FogApplyPipeline);
+                    PassCmd.PushConstants(Impl->Pipelines.FogApplyPipeline, &FogPush, sizeof(FogPush), 0);
+                    PassCmd.Draw(3, 1, 0, 0);
+                    ++Impl->LastStats.DrawCalls;
+                }
+            );
+            Impl->FogScatterStates[CurrIdx] = rhi::ResourceState::ShaderRead;
+            Impl->FogScatterStates[PrevIdx] = rhi::ResourceState::ShaderRead;
+            Impl->FogIntegratedState = rhi::ResourceState::ShaderRead;
+            Impl->FogHistoryValid = true;
+            Impl->LastStats.VolumetricFroxels = GridX * GridY * GridZ;
+            Impl->LastStats.VolumetricBeams = FogParams.BeamCount;
+        } else {
+            Impl->FogHistoryValid = false;
         }
 
         // Pass 8 (Optional): Temporal Anti-Aliasing (TAA) Resolve Pass
@@ -4492,6 +4768,16 @@ nlohmann::json Renderer::Inspect() const {
                   }
                   return Sizes;
               }()},
+         }},
+        {"volumetrics",
+         {
+             {"enabled", Impl->FogActive},
+             {"froxel_grid", {Impl->CpuFogParams.GridX, Impl->CpuFogParams.GridY, Impl->CpuFogParams.GridZ}},
+             {"froxels", Impl->LastStats.VolumetricFroxels},
+             {"beams", Impl->LastStats.VolumetricBeams},
+             {"spot_beam_raymarch", Impl->ActiveScene.Volumetrics.SpotBeamRaymarch},
+             {"temporal_history", Impl->CpuFogParams.LightScales.w > 0.5f},
+             {"max_distance_m", Impl->CpuFogParams.DepthParams.y},
          }},
         {"shader_hot_reload",
          {

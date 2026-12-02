@@ -57,6 +57,10 @@ struct RendererShaders {
     rhi::ShaderHandle SelectionMaskFs{};
     rhi::ShaderHandle SelectionOutlineVs{};
     rhi::ShaderHandle SelectionOutlineFs{};
+    rhi::ShaderHandle FogInjectCs{};
+    rhi::ShaderHandle FogIntegrateCs{};
+    rhi::ShaderHandle FogApplyVs{};
+    rhi::ShaderHandle FogApplyFs{};
 };
 
 // Pipelines built from RendererShaders.
@@ -90,6 +94,9 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle OverlayPipeline{};
     rhi::GraphicsPipelineHandle SelectionMaskPipeline{};
     rhi::GraphicsPipelineHandle SelectionOutlinePipeline{};
+    rhi::ComputePipelineHandle FogInjectPipeline{};
+    rhi::ComputePipelineHandle FogIntegratePipeline{};
+    rhi::GraphicsPipelineHandle FogApplyPipeline{};
 };
 
 // One shader stage: Slang module/file/entry point compiled into a RendererShaders slot.

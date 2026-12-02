@@ -229,6 +229,14 @@ const PostProcessLookStore& Runtime::GetPostProcessLook() const noexcept {
     return Self->PostProcessLook;
 }
 
+EnvironmentLookStore& Runtime::GetEnvironmentLook() noexcept {
+    return Self->EnvironmentLook;
+}
+
+const EnvironmentLookStore& Runtime::GetEnvironmentLook() const noexcept {
+    return Self->EnvironmentLook;
+}
+
 const CameraRigSystem& Runtime::GetCameraRig() const noexcept {
     return Self->CameraRig;
 }
@@ -328,6 +336,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->CameraRig.GetTuning().ResetDefaults();
     Self->ToonLook.ResetDefaults();
     Self->PostProcessLook.ResetDefaults();
+    Self->EnvironmentLook.ResetDefaults();
     RegisterCoreTuningDomains();
 
     auto LoadRegisteredDomainsFrom = [&](usize StartIdx) {
@@ -1090,6 +1099,7 @@ nlohmann::json Runtime::Inspect() const {
         {"camera_rig", Self->CameraRig.Inspect()},
         {"toon_look", Self->ToonLook.Inspect()},
         {"post_process_look", Self->PostProcessLook.Inspect()},
+        {"environment_look", Self->EnvironmentLook.Inspect()},
         {"color_lut", Self->LookLutCache.Inspect()},
         {"tuning", Self->Tuning.Inspect()},
         {"world", Self->ActiveWorld.Inspect()},
