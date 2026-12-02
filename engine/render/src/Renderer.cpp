@@ -4808,6 +4808,10 @@ nlohmann::json Renderer::Inspect() const {
              {"depth_prepass_rendered", Impl->LastStats.DepthPrepassRendered},
              {"depth_of_field_rendered", Impl->LastStats.DepthOfFieldRendered},
              {"color_grading_applied", Impl->LastStats.ColorGradingApplied},
+             {"local_lights", Impl->LastStats.LocalLights},
+             {"local_shadow_tiles", Impl->LastStats.LocalShadowTiles},
+             {"volumetric_froxels", Impl->LastStats.VolumetricFroxels},
+             {"volumetric_beams", Impl->LastStats.VolumetricBeams},
          }},
         {"toon",
          {

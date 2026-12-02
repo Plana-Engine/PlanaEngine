@@ -201,17 +201,21 @@ flowchart TB
 **목표**: M8 오디오·타임라인을 얹기 전에 **엔진 정비(Runtime 분리·Agent IPC 보안)와 Slang 셰이더 `Hot Reload`**를 끝내고, Stage 1 무대에 필요한 **다중 광원·볼류메트릭 빔**을 완성
 
 - **핵심 산출물**
-  - **엔진 정비 (`plana::runtime`, `plana::agent`)**:
+  - [x] **엔진 정비 (`plana::runtime`, `plana::agent`)**:
     - **`Runtime.cpp` 책임 분리**: M8이 오디오 클럭·타임라인을 `plana::runtime`에 더하기 전에, 공개 API(`GetWorld`·`GetRenderer`·`RenderAndCaptureOffscreen` 등)는 그대로 둔 채 내부를 분리합니다. Tuning 도메인 등록, 엔진 시스템 등록(`SystemScheduler`에 올리는 `runtime.*`·`physics.*`·`anim.*` 등 `SystemDesc`, AGENTS.md 규칙 18), `RenderSync` 추출(`BuildWorldRenderScene`), 입력 래칭, 자유 카메라를 별도 파일로 옮기고, 비공개 상태는 PIMPL로 감춰 `Runtime.h` 포함 범위의 재빌드를 줄입니다. TAA 모션 이력은 렌더 쪽 소유로 옮기고 `AgeDebugPrimitives` 플래그의 이중 의미를 나눕니다. `RenderSync`와 오프스크린 캡처(`render.capture`)가 월드 상태를 바꾸지 않음을 캡처 전후 결정성 비교 테스트로 고정합니다.
     - **충돌→래그돌 정책 이전**: 차량·보행자 고속 충돌 시 래그돌 전환 판정(현재 엔진 시스템 `runtime.ragdoll_impact_triggers`, `HumanoidRuntimeBridge`)은 장르 규칙이므로, 엔진에는 "래그돌 전환" 수단만 남기고 판정은 `IGameModule::OnRegisterSystems`로 등록하는 게임 시스템(`games/vehicle_sandbox`)으로 옮깁니다(M6 계획에서 이월, M4·M5 결정성 회귀 테스트 유지).
     - **Agent IPC 보안**: 로컬 IPC에 실행마다 생성하는 접속 토큰 인증을 추가하고, `scene.save` 등 파일 쓰기 RPC는 VFS 쓰기 마운트 안의 논리 경로만 허용합니다(`AllowPhysicalPathFallback` 고정값 제거, 절대·드라이브·UNC 경로 거부 회귀 테스트). `PLANA_SHIPPING`(M12)에서 agent를 제외하기 전까지 개발 빌드를 보호합니다.
-  - **Slang 셰이더 `Hot Reload` (무대 광원 셰이더 작업 전 선행)**: `FileWatcher`에 셰이더 디렉터리를 등록하고, 변경 시 영향받는 파이프라인(초기에는 전체)을 런타임 `ShaderCompiler`로 재컴파일·교체하며 이전 파이프라인은 M3 지연 삭제 큐로 회수합니다. 컴파일 실패 시 이전 파이프라인을 유지하고 에러를 로그 및 렌더러 `Inspect()` JSON으로 노출해 AI 에이전트가 MCP로 확인할 수 있게 합니다(`PLANA_HEADLESS_ONLY` 오프스크린 재컴파일·교체 회귀 테스트 포함).
-  - **무대 다중 광원 (Clustered / Forward+ Point & Spot Light)**: 무대 스포트·무빙 라이트·LED 패널용 수백 개 동적 광원 컬링(Compute), 선택적 로컬 그림자 아틀라스, 스포트 광원 빔이 보이는 로컬 볼류메트릭 산란(높이 안개 포함, `.environment.json` `Tuning` + `Hot Reload`). 광원 색·강도는 타임라인 키로 구동할 수 있게 ECS 컴포넌트 필드로 노출합니다. *(선택)* 다중 광원 클로즈업에서 4-CSM + 얼굴 SDF 조합의 품질이 부족할 때만 캐릭터 전용 Per-Object Shadow Map 도입
+  - [x] **Slang 셰이더 `Hot Reload` (무대 광원 셰이더 작업 전 선행)**: `FileWatcher`에 셰이더 디렉터리를 등록하고, 변경 시 영향받는 파이프라인(초기에는 전체)을 런타임 `ShaderCompiler`로 재컴파일·교체하며 이전 파이프라인은 M3 지연 삭제 큐로 회수합니다. 컴파일 실패 시 이전 파이프라인을 유지하고 에러를 로그 및 렌더러 `Inspect()` JSON으로 노출해 AI 에이전트가 MCP로 확인할 수 있게 합니다(`PLANA_HEADLESS_ONLY` 오프스크린 재컴파일·교체 회귀 테스트 포함).
+  - [x] **무대 다중 광원 (Clustered Forward Point & Spot Light)**: 무대 스포트·무빙 라이트·LED 패널용 수백 개 동적 광원을 화면 타일 × 지수 깊이 슬라이스 클러스터로 분류(CPU, 결정적, 클러스터 통계를 `Inspect()`로 노출), Toon은 키 광원 하나만 Ramp·얼굴 SDF에 쓰고 나머지는 색 추가광 + 림으로 더함. 광원 색·강도는 타임라인 키로 구동할 수 있게 `PointLightComponent`·`SpotLightComponent` 필드로 노출
+  - [x] **스포트 그림자 아틀라스**: 우선순위로 고른 스포트를 하나의 깊이 아틀라스에 타일로 배치(`local_shadow_max_lights`·`local_shadow_atlas_resolution` 튜닝), 타일마다 GPU 컬링 슬롯·뷰포트, 법선 오프셋 PCF
+  - [x] **볼류메트릭 산란 + 높이 안개**: 프록셀 산란(태양·클러스터 광원·그림자 반영, 시간 재투영) + 우선순위 상위 스포트의 원뿔 레이마치 빔 혼합, `"environment"` `Tuning` 도메인(`config/atmosphere.environment.json`) + `Hot Reload`, `EnvironmentComponent::FogProfile`로 선택. 프록셀만 쓰는 프로필과 혼합 프로필을 같은 씬에서 비교 가능
+  - [x] **무대 쇼케이스 & 자동 검증**: `scripts/build_m7_stage_scene.py`(절차적 무대 + VRoid 샘플 + 100개 이상의 스포트·점광원 + 빔 + Bloom/DoF), `scripts/benchmark_m7.ps1`, `TestLightClusters`·`TestLocalLightsM7`·`TestLocalShadowsM7`·`TestVolumetricsM7`·`TestStageLightingM7`
+  - *(선택, 보류)* 다중 광원 클로즈업에서 4-CSM + 얼굴 SDF 조합의 품질이 부족할 때만 캐릭터 전용 Per-Object Shadow Map 도입
 - **완료 조건 (Exit Criteria)**
-  - 100+ 무대 광원 + 볼류메트릭 빔 + Bloom/DoF 클로즈업 씬이 Headless Golden Image Diff 통과, 1080p 60 FPS 유지, Vulkan Validation Layers 에러/경고 0건
-  - 셰이더 `Hot Reload` 회귀 테스트 통과(컴파일 실패 시 이전 파이프라인 유지 포함)
-  - 인증 토큰 없는 IPC 연결과 VFS 쓰기 마운트 밖 경로로의 `scene.save`가 거부되고, `render.capture` 전후 시뮬레이션 결과가 캡처하지 않은 실행과 비트 단위로 같음
-  - 충돌→래그돌 판정을 게임 시스템으로 옮긴 뒤에도 M4·M5 결정성·래그돌 회귀 테스트 통과
+  - [ ] 100+ 무대 광원 + 볼류메트릭 빔 + Bloom/DoF 클로즈업 씬이 Headless Golden Image Diff 통과, 1080p 60 FPS 유지, Vulkan Validation Layers 에러/경고 0건 — 수치 단언·VVL은 CI(`TestStageLightingM7`), 골든은 기준 PC 촬영 후, 1080p 60 FPS는 기준 PC의 `scripts/benchmark_m7.ps1`로 판정
+  - [x] 셰이더 `Hot Reload` 회귀 테스트 통과(컴파일 실패 시 이전 파이프라인 유지 포함, `TestShaderHotReload`)
+  - [x] 인증 토큰 없는 IPC 연결과 VFS 쓰기 마운트 밖 경로로의 `scene.save`가 거부되고, `render.capture` 전후 시뮬레이션 결과가 캡처하지 않은 실행과 비트 단위로 같음
+  - [x] 충돌→래그돌 판정을 게임 시스템으로 옮긴 뒤에도 M4·M5 결정성·래그돌 회귀 테스트 통과
 
 ---
 
@@ -416,4 +420,4 @@ flowchart TB
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **M7 착수**: 엔진 정비(`Runtime.cpp`·엔진 시스템 등록 분리, 충돌→래그돌 판정의 게임 시스템 이전, Agent IPC 토큰 인증·쓰기 경로 제한)와 Slang 셰이더 `Hot Reload` 선행 구축 후 Clustered Forward+ 무대 다중 광원·볼류메트릭 빔 → **M8**: `plana::audio` 코어(음악 스트리밍·오디오 클럭), VMD 쿠킹·MMD IK/부여 본·강체→SpringBone 근사, 오디오 클럭 동기 타임라인 재생 → Stage 1 MMD 공연 (DevTools 플레이/편집 모드·기즈모·통일 편집 모델은 Stage 1 이후 M9에서 진행)
+- **M7 마무리**: 기준 PC에서 M7 골든(로컬 광원·스포트 그림자·볼류메트릭 빔·무대 쇼케이스) 촬영과 `scripts/benchmark_m7.ps1` 측정, 볼류메트릭 방식(프록셀만 / 프록셀 + 원뿔 레이마치 빔) 확정 → **M8**: `plana::audio` 코어(음악 스트리밍·오디오 클럭), VMD 쿠킹·MMD IK/부여 본·강체→SpringBone 근사, 오디오 클럭 동기 타임라인 재생 → Stage 1 MMD 공연 (DevTools 플레이/편집 모드·기즈모·통일 편집 모델은 Stage 1 이후 M9에서 진행)
