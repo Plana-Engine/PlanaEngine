@@ -129,6 +129,12 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
     set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};${_plana_tidy_args}")
     unset(_plana_tidy_args)
 endif()
+if(PLANA_ENFORCE_STYLE AND NOT PLANA_CLANG_TIDY_EXE)
+    message(WARNING
+        "clang-tidy not found; identifier naming (AGENTS.md 3.1), C-style cast (3.14), and auto (3.15) checks are "
+        "skipped in this build. Install clang-tidy 22 (Visual Studio \"C++ Clang tools\" or pip install clang-tidy) "
+        "and reconfigure.")
+endif()
 
 # Unified output directories for fast binary & DLL co-location on Windows
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")

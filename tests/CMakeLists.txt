@@ -86,3 +86,10 @@ if(PLANA_ENFORCE_STYLE)
             -P "${CMAKE_SOURCE_DIR}/cmake/CheckStyle.cmake"
     )
 endif()
+
+# Architecture rules (AGENTS.md §3.1 prefixes, §3.2 header isolation, §3.17 inheritance), independent of
+# PLANA_ENFORCE_STYLE.
+add_test(
+    NAME plana_architecture_check
+    COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckArchitecture.cmake"
+)
