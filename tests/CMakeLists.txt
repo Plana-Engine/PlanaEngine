@@ -24,6 +24,7 @@ add_executable(plana_tests
     TestRuntimeAndCli.cpp
     TestShaderInterop.cpp
     TestSpringBone.cpp
+    TestSystemScheduler.cpp
     TestCharacterRenderM6.cpp
     TestVehicleCharacterSandbox.cpp
     TestWorldEcsAndScene.cpp

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <concepts>
 #include <functional>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
@@ -204,6 +205,50 @@ public:
         return Pool != nullptr && Pool->Remove(Entity);
     }
 
+    // --- Resources ---
+    // One value per C++ type per World for world-wide data that is not per-entity (time/step info,
+    // input snapshot, non-owning service views). Resources survive Clear() and scene loads; setting an
+    // existing resource assigns in place so earlier references stay valid.
+    template <std::movable ResourceType>
+    ResourceType& SetResource(ResourceType Value) {
+        const std::type_index Key(typeid(ResourceType));
+        if (const auto Found = Resources.find(Key); Found != Resources.end()) {
+            auto* Existing = static_cast<ResourceType*>(Found->second.get());
+            *Existing = std::move(Value);
+            return *Existing;
+        }
+        auto Holder = std::make_shared<ResourceType>(std::move(Value));
+        ResourceType& Stored = *Holder;
+        Resources.emplace(Key, std::move(Holder));
+        return Stored;
+    }
+
+    template <typename ResourceType>
+    [[nodiscard]] ResourceType* TryGetResource() noexcept {
+        const auto Found = Resources.find(std::type_index(typeid(ResourceType)));
+        return Found == Resources.end() ? nullptr : static_cast<ResourceType*>(Found->second.get());
+    }
+
+    template <typename ResourceType>
+    [[nodiscard]] const ResourceType* TryGetResource() const noexcept {
+        const auto Found = Resources.find(std::type_index(typeid(ResourceType)));
+        return Found == Resources.end() ? nullptr : static_cast<const ResourceType*>(Found->second.get());
+    }
+
+    template <typename ResourceType>
+    [[nodiscard]] bool HasResource() const noexcept {
+        return Resources.contains(std::type_index(typeid(ResourceType)));
+    }
+
+    template <typename ResourceType>
+    bool RemoveResource() {
+        return Resources.erase(std::type_index(typeid(ResourceType))) > 0;
+    }
+
+    [[nodiscard]] usize GetResourceCount() const noexcept {
+        return Resources.size();
+    }
+
     [[nodiscard]] bool IsIterating() const noexcept {
         return IterationLockDepth > 0;
     }
@@ -362,6 +407,8 @@ private:
     std::vector<std::unique_ptr<IComponentPool>> Pools;
     std::unordered_map<std::type_index, usize> PoolsByType;
     std::unordered_map<std::string, usize> PoolsByName;
+    // Type-erased owners (shared_ptr<void> keeps the typed deleter); see SetResource.
+    std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
 
     struct LifecycleHookEntry {
         LifecycleHookId Id = 0;
