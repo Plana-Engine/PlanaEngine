@@ -65,7 +65,10 @@ if(TARGET plana_cook_default_assets)
     add_dependencies(plana_tests plana_cook_default_assets)
 endif()
 
-catch_discover_tests(plana_tests)
+# CTest may run tests in parallel (CI sets CTEST_PARALLEL_LEVEL). Wall-clock timing tests, tagged [perf], run alone
+# so other processes cannot stall their measured frames.
+catch_discover_tests(plana_tests TEST_SPEC "~[perf]")
+catch_discover_tests(plana_tests TEST_SPEC "[perf]" PROPERTIES RUN_SERIAL TRUE)
 
 add_test(
     NAME plana_cli_headless_10_frames

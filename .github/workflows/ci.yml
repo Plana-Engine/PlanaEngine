@@ -81,12 +81,16 @@ jobs:
     # Run even if `changes` failed: its output is then empty and the steps below fall back to a full build.
     if: ${{ !cancelled() }}
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: write # main pushes delete the build cache entries they replace
     strategy:
       fail-fast: false
       matrix:
         preset: [headless-debug, windows-debug, windows-release]
     env:
       RUN_BUILD: ${{ needs.changes.outputs.code != 'false' }}
+      CTEST_PARALLEL_LEVEL: '4'
     steps:
       - name: Skip build (docs-only change)
         if: env.RUN_BUILD != 'true'
@@ -135,10 +139,58 @@ jobs:
             echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
           }
 
+      - name: Install sccache
+        if: env.RUN_BUILD == 'true'
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Configure build caches
+        if: env.RUN_BUILD == 'true'
+        shell: bash
+        run: bash scripts/ci/configure_build_cache.sh
+
+      # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs, merge-queue, and dispatched runs start
+      # from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked again.
+      # Main pushes start empty: every file is compiled and checked from scratch (this also covers any input the
+      # clang-tidy cache key cannot see), and the result replaces the previous main entry.
+      - name: Restore build cache
+        if: env.RUN_BUILD == 'true' && github.event_name != 'push'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.SCCACHE_DIR }}
+            ${{ env.PLANA_CLANG_TIDY_CACHE_DIR }}
+          key: build-cache-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
+          restore-keys: |
+            build-cache-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-
+            build-cache-win-${{ matrix.preset }}-
+
       - name: Configure, Build, and Test
         if: env.RUN_BUILD == 'true'
         shell: pwsh
         run: cmake --workflow --preset ${{ matrix.preset }}
+
+      - name: Build cache statistics
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' }}
+        shell: bash
+        run: bash scripts/ci/build_cache_stats.sh
+
+      - name: Save build cache
+        if: ${{ success() && env.RUN_BUILD == 'true' && github.event_name == 'push' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.SCCACHE_DIR }}
+            ${{ env.PLANA_CLANG_TIDY_CACHE_DIR }}
+          key: build-cache-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
+
+      - name: Delete replaced build caches
+        if: ${{ success() && env.RUN_BUILD == 'true' && github.event_name == 'push' }}
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/ci/delete_old_build_caches.sh "build-cache-win-${{ matrix.preset }}-" "build-cache-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}"
 
       # Saved even when tests fail: the vcpkg archives are produced at configure time and stay valid.
       - name: Save vcpkg binary archives
@@ -154,6 +206,9 @@ jobs:
     # Run even if `changes` failed: its output is then empty and the steps below fall back to a full build.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # main pushes delete the build cache entries they replace
     strategy:
       fail-fast: false
       matrix:
@@ -163,6 +218,8 @@ jobs:
       # Lavapipe (mesa-vulkan-drivers) provides a software Vulkan 1.3 ICD, so GPU tests must run here: a GPU
       # test that cannot initialize fails instead of being skipped (tests/TestGpu.h).
       PLANA_REQUIRE_GPU: '1'
+      # Tests tagged [perf] still run alone (tests/CMakeLists.txt).
+      CTEST_PARALLEL_LEVEL: '4'
     steps:
       - name: Skip build (docs-only change)
         if: env.RUN_BUILD != 'true'
@@ -175,11 +232,13 @@ jobs:
       - name: Install Ninja, Vulkan Lavapipe, and build essentials
         if: env.RUN_BUILD == 'true'
         run: |
+          # Skip rebuilding the man page index after each install (tens of seconds on some runs).
+          sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get update
-          sudo apt-get install -y ninja-build pkg-config curl zip unzip tar libvulkan1 mesa-vulkan-drivers
           # vcpkg builds vulkan-validationlayers from source on Linux; its CMakeLists enables all WSI
           # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
-          sudo apt-get install -y libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config curl zip unzip tar libvulkan1 \
+            mesa-vulkan-drivers libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
 
       - name: Set up Python
         if: env.RUN_BUILD == 'true'
@@ -227,9 +286,54 @@ jobs:
             echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
           fi
 
+      - name: Install sccache
+        if: env.RUN_BUILD == 'true'
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Configure build caches
+        if: env.RUN_BUILD == 'true'
+        run: bash scripts/ci/configure_build_cache.sh
+
+      # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs, merge-queue, and dispatched runs start
+      # from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked again.
+      # Main pushes start empty: every file is compiled and checked from scratch (this also covers any input the
+      # clang-tidy cache key cannot see), and the result replaces the previous main entry.
+      - name: Restore build cache
+        if: env.RUN_BUILD == 'true' && github.event_name != 'push'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.SCCACHE_DIR }}
+            ${{ env.PLANA_CLANG_TIDY_CACHE_DIR }}
+          key: build-cache-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
+          restore-keys: |
+            build-cache-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-
+            build-cache-linux-${{ matrix.preset }}-
+
       - name: Configure, Build, and Test
         if: env.RUN_BUILD == 'true'
         run: cmake --workflow --preset ${{ matrix.preset }}
+
+      - name: Build cache statistics
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' }}
+        run: bash scripts/ci/build_cache_stats.sh
+
+      - name: Save build cache
+        if: ${{ success() && env.RUN_BUILD == 'true' && github.event_name == 'push' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.SCCACHE_DIR }}
+            ${{ env.PLANA_CLANG_TIDY_CACHE_DIR }}
+          key: build-cache-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
+
+      - name: Delete replaced build caches
+        if: ${{ success() && env.RUN_BUILD == 'true' && github.event_name == 'push' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/ci/delete_old_build_caches.sh "build-cache-linux-${{ matrix.preset }}-" "build-cache-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}"
 
       - name: Save vcpkg binary archives
         if: ${{ !cancelled() && env.RUN_BUILD == 'true' && github.event_name == 'push' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
