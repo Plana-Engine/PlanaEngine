@@ -5,6 +5,7 @@ add_executable(plana_tests
     TestAnimRetargetAndGraph.cpp
     TestAssetAndCooker.cpp
     TestAudioEngine.cpp
+    TestAudioPacing.cpp
     TestAudioRuntime.cpp
     TestPaudio.cpp
     TestCanonicalJson.cpp

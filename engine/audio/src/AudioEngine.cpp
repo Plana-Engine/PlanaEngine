@@ -4,12 +4,15 @@
 #include <opus.h>
 
 #include <algorithm>
+#include <atomic>
 #include <format>
 #include <map>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <utility>
 
+#include "OutputRing.h"
 #include "PaudioSource.h"
 
 namespace plana::audio {
@@ -85,6 +88,18 @@ struct AudioEngine::Impl {
     std::map<u32, std::unique_ptr<StreamState>> Streams;
     std::vector<f32> DiscardBuffer;
 
+    // Output ring (M8 A3). The counters other than OverflowFrames are written by the consumer thread.
+    OutputRing Ring;
+    bool RingEnabled = false;
+    std::atomic<u64> PlayedFrames{0};
+    std::atomic<u64> UnderrunFrames{0};
+    u64 OverflowFrames = 0;
+#if !defined(MA_NO_DEVICE_IO)
+    // ma_device_init fills it; allocated only while a device is open.
+    std::unique_ptr<ma_device> Device;
+#endif
+    bool DeviceRunning = false;
+
     [[nodiscard]] StreamState* Find(AudioStreamHandle Handle) const {
         const auto Found = Streams.find(Handle.Value);
         return (Found != Streams.end()) ? Found->second.get() : nullptr;
@@ -152,6 +167,8 @@ void AudioEngine::Shutdown() {
     if (!Self->Initialized) {
         return;
     }
+    StopDevice();
+    DisableOutputRing();
     Self->Streams.clear();
     ma_engine_uninit(&Self->Engine);
     Self->DiscardBuffer.clear();
@@ -337,7 +354,132 @@ u64 AudioEngine::ReadFrames(u32 FrameCount, std::span<f32> Out) {
     for (auto& [Id, Entry] : Self->Streams) {
         Entry->PendingSeek.reset();
     }
+    if (Self->RingEnabled) {
+        const u64 Queued = Self->Ring.Write(std::span<const f32>(Target, Samples), FrameCount);
+        Self->OverflowFrames += FrameCount - Queued;
+    }
     return FrameCount;
+}
+
+void AudioEngine::EnableOutputRing(u32 CapacityFrames) {
+    if (Self->DeviceRunning) {
+        return;  // The callback is reading the ring; StopDevice first.
+    }
+    Self->Ring.Reset(CapacityFrames, Self->Config.Channels);
+    Self->RingEnabled = true;
+    Self->PlayedFrames.store(0, std::memory_order_relaxed);
+    Self->UnderrunFrames.store(0, std::memory_order_relaxed);
+    Self->OverflowFrames = 0;
+}
+
+void AudioEngine::DisableOutputRing() {
+    StopDevice();
+    Self->RingEnabled = false;
+}
+
+bool AudioEngine::IsOutputRingEnabled() const noexcept {
+    return Self->RingEnabled;
+}
+
+u64 AudioEngine::PullOutputFrames(u32 FrameCount, std::span<f32> Out) {
+    const u32 Channels = std::max(1u, Self->Config.Channels);
+    const u64 Fit = std::min(static_cast<u64>(FrameCount), static_cast<u64>(Out.size() / Channels));
+    const u64 Got = Self->RingEnabled ? Self->Ring.Read(Out, Fit) : 0u;
+    std::fill(
+        Out.begin() + static_cast<std::ptrdiff_t>(Got * Channels),
+        Out.begin() + static_cast<std::ptrdiff_t>(Fit * Channels),
+        0.0f
+    );
+    Self->PlayedFrames.fetch_add(Fit, std::memory_order_relaxed);
+    Self->UnderrunFrames.fetch_add(Fit - Got, std::memory_order_relaxed);
+    return Got;
+}
+
+u64 AudioEngine::GetOutputBufferedFrames() const noexcept {
+    return Self->RingEnabled ? Self->Ring.GetBufferedFrames() : 0u;
+}
+
+u64 AudioEngine::GetOutputPlayedFrames() const noexcept {
+    return Self->PlayedFrames.load(std::memory_order_relaxed);
+}
+
+u64 AudioEngine::GetOutputUnderrunFrames() const noexcept {
+    return Self->UnderrunFrames.load(std::memory_order_relaxed);
+}
+
+u64 AudioEngine::GetOutputOverflowFrames() const noexcept {
+    return Self->OverflowFrames;
+}
+
+#if !defined(MA_NO_DEVICE_IO)
+namespace {
+
+void DeviceDataCallback(ma_device* Device, void* Output, const void* /*Input*/, ma_uint32 FrameCount) {
+    auto* const Engine = static_cast<AudioEngine*>(Device->pUserData);
+    const usize Samples = static_cast<usize>(FrameCount) * Device->playback.channels;
+    (void)Engine->PullOutputFrames(FrameCount, std::span<f32>(static_cast<f32*>(Output), Samples));
+}
+
+}  // namespace
+#endif
+
+bool AudioEngine::StartDevice(u32 RingFrames, u32 PrefillFrames, std::string& OutError) {
+#if defined(MA_NO_DEVICE_IO)
+    (void)RingFrames;
+    (void)PrefillFrames;
+    OutError = "audio device output is not compiled into PLANA_HEADLESS_ONLY builds";
+    return false;
+#else
+    if (!Self->Initialized) {
+        OutError = "audio engine is not initialized";
+        return false;
+    }
+    if (Self->DeviceRunning) {
+        return true;
+    }
+    EnableOutputRing(RingFrames);
+    const std::vector<f32> Silence(
+        static_cast<usize>(std::min(PrefillFrames, RingFrames)) * Self->Config.Channels,
+        0.0f
+    );
+    (void)Self->Ring.Write(Silence, PrefillFrames);
+    ma_device_config DeviceConfig = ma_device_config_init(ma_device_type_playback);
+    DeviceConfig.playback.format = ma_format_f32;
+    DeviceConfig.playback.channels = Self->Config.Channels;
+    DeviceConfig.sampleRate = Self->Config.SampleRate;
+    DeviceConfig.dataCallback = DeviceDataCallback;
+    DeviceConfig.pUserData = this;
+    Self->Device = std::make_unique_for_overwrite<ma_device>();
+    ma_result Result = ma_device_init(nullptr, &DeviceConfig, Self->Device.get());
+    if (Result != MA_SUCCESS) {
+        Self->Device.reset();
+        OutError = std::format("ma_device_init failed: {}", ResultText(Result));
+        return false;
+    }
+    Result = ma_device_start(Self->Device.get());
+    if (Result != MA_SUCCESS) {
+        ma_device_uninit(Self->Device.get());
+        Self->Device.reset();
+        OutError = std::format("ma_device_start failed: {}", ResultText(Result));
+        return false;
+    }
+    Self->DeviceRunning = true;
+    return true;
+#endif
+}
+
+void AudioEngine::StopDevice() {
+#if !defined(MA_NO_DEVICE_IO)
+    if (Self->DeviceRunning) {
+        ma_device_uninit(Self->Device.get());
+        Self->Device.reset();
+    }
+#endif
+    Self->DeviceRunning = false;
+}
+
+bool AudioEngine::IsDeviceRunning() const noexcept {
+    return Self->DeviceRunning;
 }
 
 u64 AudioEngine::GetClockFrames() const noexcept {
@@ -364,8 +506,17 @@ nlohmann::json AudioEngine::Inspect() const {
         {"initialized", Self->Initialized},
         {"backend", std::format("miniaudio {}", MA_VERSION_STRING)},
         {"codec", opus_get_version_string()},
-        {"output", "offline"},
-        {"device_open", false},
+        {"output", Self->DeviceRunning ? "device" : (Self->RingEnabled ? "ring" : "offline")},
+        {"device_open", Self->DeviceRunning},
+        {"output_ring",
+         {
+             {"enabled", Self->RingEnabled},
+             {"capacity_frames", Self->RingEnabled ? Self->Ring.GetCapacityFrames() : 0u},
+             {"buffered_frames", GetOutputBufferedFrames()},
+             {"played_frames", GetOutputPlayedFrames()},
+             {"underrun_frames", GetOutputUnderrunFrames()},
+             {"overflow_frames", GetOutputOverflowFrames()},
+         }},
         {"sample_rate", Self->Config.SampleRate},
         {"channels", Self->Config.Channels},
         {"clock_frames", GetClockFrames()},

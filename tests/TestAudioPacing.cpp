@@ -1,0 +1,174 @@
+#include <algorithm>
+#include <array>
+#include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
+
+#include "plana/audio/AudioEngine.h"
+#include "plana/audio/AudioPacer.h"
+#include "plana/core/Timer.h"
+
+// M8 A3: realtime output. The sound card only drains an output ring that ReadFrames fills, and the ring level paces
+// the fixed ticks. CI has no sound card, so a fake device (PullOutputFrames on a simulated clock) stands in for the
+// callback; the manual check on a real card is the same measurement in Window mode.
+
+namespace {
+
+using namespace plana;
+
+constexpr u32 TickFrames = 800;  // One 60 Hz tick at 48 kHz.
+constexpr u32 DevicePeriodFrames = 480;  // A typical 10 ms device period.
+
+[[nodiscard]] std::vector<f32> MakeRamp(u32 Frames) {
+    std::vector<f32> Samples(static_cast<usize>(Frames) * 2u);
+    for (usize Idx = 0; Idx < Samples.size(); ++Idx) {
+        Samples[Idx] = static_cast<f32>(Idx % 997u) / 997.0f;
+    }
+    return Samples;
+}
+
+struct PacingRun {
+    u64 UnderrunFrames = 0;
+    // Extremes of the per-second mean ring level after settling. The raw level also swings by the tick and device
+    // period sizes within a second; the mean is the latency the listener hears drift (or not).
+    f64 MinMeanBuffered = 1e30;
+    f64 MaxMeanBuffered = 0.0;
+};
+
+// Simulates Window mode for Seconds of wall time: frames of ~1/60 s (with jitter) feed the fixed stepper, each tick
+// mixes TickFrames into the ring, and a device whose clock runs DeviceDrift fast drains it in periods. The ring
+// level is sampled after every device period and averaged per wall second; extremes count after SettleSeconds.
+[[nodiscard]] PacingRun SimulateWindowMode(f64 DeviceDrift, bool Paced, f64 Seconds, f64 SettleSeconds) {
+    audio::AudioEngine Engine;
+    std::string Error;
+    REQUIRE(Engine.Initialize({}, Error));
+    const audio::AudioPacerConfig Pacer{};
+    Engine.EnableOutputRing(9600);
+    // Same prefill StartDevice queues.
+    // StartDevice's prefill, reproduced through the public API: with no stream playing, a read mixes silence.
+    std::vector<f32> Silence(static_cast<usize>(Pacer.TargetBufferedFrames) * 2u, 0.0f);
+    (void)Engine.ReadFrames(Pacer.TargetBufferedFrames, Silence);
+    std::vector<f32> Device(static_cast<usize>(DevicePeriodFrames) * 2u);
+
+    core::FixedTimestepStepper Stepper(1.0 / 60.0);
+    PacingRun Run{};
+    f64 WallSeconds = 0.0;
+    f64 DeviceFramesOwed = 0.0;
+    f64 SecondSum = 0.0;
+    u64 SecondSamples = 0;
+    f64 NextSecond = 1.0;
+    u32 Lcg = 12345u;
+    while (WallSeconds < Seconds) {
+        // Frame time jitters by up to +-2 ms around 60 Hz (vsync misses and scheduler noise).
+        Lcg = (Lcg * 1664525u) + 1013904223u;
+        const f64 FrameSeconds = (1.0 / 60.0) + ((static_cast<f64>(Lcg >> 8u) / 16777216.0) - 0.5) * 0.004;
+        const f64 Scale = Paced ? audio::ComputeAudioPaceScale(Engine.GetOutputBufferedFrames(), Pacer) : 1.0;
+        const core::FixedStepResult Step = Stepper.Advance(FrameSeconds * Scale);
+        for (u32 Tick = 0; Tick < Step.Ticks; ++Tick) {
+            (void)Engine.ReadFrames(TickFrames, {});
+        }
+        DeviceFramesOwed += FrameSeconds * 48000.0 * (1.0 + DeviceDrift);
+        while (DeviceFramesOwed >= DevicePeriodFrames) {
+            DeviceFramesOwed -= DevicePeriodFrames;
+            (void)Engine.PullOutputFrames(DevicePeriodFrames, Device);
+            SecondSum += static_cast<f64>(Engine.GetOutputBufferedFrames());
+            ++SecondSamples;
+        }
+        WallSeconds += FrameSeconds;
+        if (WallSeconds >= NextSecond) {
+            const f64 Mean = SecondSum / static_cast<f64>(std::max<u64>(SecondSamples, 1u));
+            if (WallSeconds >= SettleSeconds) {
+                Run.MinMeanBuffered = std::min(Run.MinMeanBuffered, Mean);
+                Run.MaxMeanBuffered = std::max(Run.MaxMeanBuffered, Mean);
+            }
+            SecondSum = 0.0;
+            SecondSamples = 0;
+            NextSecond += 1.0;
+        }
+    }
+    Run.UnderrunFrames = Engine.GetOutputUnderrunFrames();
+    CHECK(Engine.GetOutputOverflowFrames() == 0u);
+    if (Run.UnderrunFrames == 0u) {
+        // Tick clock minus device clock is exactly what sits in the ring.
+        CHECK(Engine.GetClockFrames() - Engine.GetOutputPlayedFrames() == Engine.GetOutputBufferedFrames());
+    }
+    return Run;
+}
+
+}  // namespace
+
+TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio][m8]") {
+    audio::AudioEngine Engine;
+    std::string Error;
+    REQUIRE(Engine.Initialize({}, Error));
+    CHECK_FALSE(Engine.IsDeviceRunning());
+    const std::vector<f32> Signal = MakeRamp(4000);
+    const audio::AudioStreamHandle Stream = Engine.OpenStreamFromPcm(Signal, 2, "ramp", Error);
+    REQUIRE(Stream.IsValid());
+    REQUIRE(Engine.Play(Stream));
+    Engine.EnableOutputRing(2000);
+
+    std::vector<f32> Mixed(static_cast<usize>(TickFrames) * 2u);
+    std::vector<f32> Expected;
+    for (u32 Tick = 0; Tick < 2u; ++Tick) {
+        CHECK(Engine.ReadFrames(TickFrames, Mixed) == TickFrames);
+        Expected.insert(Expected.end(), Mixed.begin(), Mixed.end());
+    }
+    CHECK(Engine.GetOutputBufferedFrames() == 1600u);
+    // A third tick only partly fits: the newest frames are dropped and counted.
+    CHECK(Engine.ReadFrames(TickFrames, Mixed) == TickFrames);
+    Expected.insert(Expected.end(), Mixed.begin(), Mixed.begin() + 800);
+    CHECK(Engine.GetOutputBufferedFrames() == 2000u);
+    CHECK(Engine.GetOutputOverflowFrames() == 400u);
+
+    // The device gets exactly the mixed samples, then silence once the ring runs dry.
+    std::vector<f32> Played(4800u, 1.0f);
+    CHECK(Engine.PullOutputFrames(2400, Played) == 2000u);
+    CHECK(std::equal(Expected.begin(), Expected.end(), Played.begin()));
+    CHECK(std::all_of(Played.begin() + 4000, Played.end(), [](f32 Sample) {
+        return Sample == 0.0f;
+    }));
+    CHECK(Engine.GetOutputPlayedFrames() == 2400u);
+    CHECK(Engine.GetOutputUnderrunFrames() == 400u);
+    CHECK(Engine.GetClockFrames() == 2400u);
+
+    const nlohmann::json Json = Engine.Inspect();
+    CHECK(Json["output"] == "ring");
+    CHECK(Json["output_ring"]["underrun_frames"] == 400u);
+    CHECK(Json["output_ring"]["overflow_frames"] == 400u);
+
+    Engine.DisableOutputRing();
+    CHECK(Engine.ReadFrames(TickFrames, Mixed) == TickFrames);
+    CHECK(Engine.GetOutputBufferedFrames() == 0u);
+}
+
+TEST_CASE("Audio pace scale steers the ring toward its target level", "[audio][m8]") {
+    const audio::AudioPacerConfig Config{};
+    CHECK(audio::ComputeAudioPaceScale(Config.TargetBufferedFrames, Config) == 1.0);
+    CHECK(audio::ComputeAudioPaceScale(0, Config) > 1.0);  // Ring draining: run ticks faster.
+    CHECK(audio::ComputeAudioPaceScale(Config.TargetBufferedFrames * 4ULL, Config) < 1.0);
+    CHECK(audio::ComputeAudioPaceScale(0, Config) <= 1.0 + Config.MaxAdjust);
+    CHECK(audio::ComputeAudioPaceScale(1000000, Config) >= 1.0 - Config.MaxAdjust);
+}
+
+TEST_CASE("Device clock paces ticks: 4 minutes stay within one tick of the target latency", "[audio][m8]") {
+    // Sound cards run up to a few tenths of a percent off the OS clock in either direction.
+    static constexpr std::array<f64, 3> Drifts = {-0.005, 0.0, 0.005};
+    const audio::AudioPacerConfig Pacer{};
+    for (const f64 Drift : Drifts) {
+        const PacingRun Run = SimulateWindowMode(Drift, true, 240.0, 10.0);
+        INFO(
+            "drift " << Drift << ": per-second mean buffered " << Run.MinMeanBuffered << ".." << Run.MaxMeanBuffered
+                     << ", underrun " << Run.UnderrunFrames
+        );
+        CHECK(Run.UnderrunFrames == 0u);
+        // The device position never strays more than one tick (800 frames = 16.7 ms) from the paced latency.
+        CHECK(Run.MinMeanBuffered >= static_cast<f64>(Pacer.TargetBufferedFrames - TickFrames));
+        CHECK(Run.MaxMeanBuffered <= static_cast<f64>(Pacer.TargetBufferedFrames + TickFrames));
+    }
+
+    // Control: without pacing, a 0.5% fast card drains the ring within the same 4 minutes.
+    const PacingRun Unpaced = SimulateWindowMode(0.005, false, 240.0, 10.0);
+    CHECK(Unpaced.UnderrunFrames > 0u);
+}
