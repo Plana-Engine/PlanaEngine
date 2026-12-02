@@ -3,8 +3,8 @@
 
 A procedural night stage (CC0: only engine primitives) with the VRoid sample heroine at center stage, lit by
 more than 100 local lights: a truss of colored spot lights (the front ones cast shadows, all of them scatter
-in the haze as beams or froxel light), a row of footlights and two rows of bulb point lights. The heroine
-gets the Toon key light from one front spot. Volumetric haze uses the "stage_show" environment profile and the
+in the froxel haze), a row of footlights and two rows of bulb point lights. The heroine
+gets the Toon key light from one front spot. Volumetric haze uses the froxel-only "stage_show" environment profile and the
 camera keeps the heroine's face in focus for the Bloom + DoF close look ("stage_show" post-process profile).
 
 Usage: python scripts/build_m7_stage_scene.py

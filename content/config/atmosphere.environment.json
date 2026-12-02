@@ -40,18 +40,16 @@
     "stage_show": {
       "AmbientRadiance": [0.008, 0.01, 0.016],
       "Anisotropy": 0.4,
-      "BeamMaxLights": 16,
-      "BeamSteps": 24,
       "FogDensity": 0.035,
       "FogEnabled": true,
-      "FroxelSlices": 64,
-      "FroxelTileSizePixels": 16,
+      "FroxelSlices": 96,
+      "FroxelTileSizePixels": 8,
       "HeightFogBaseY": 0.0,
       "HeightFogDensity": 0.04,
       "HeightFogFalloff": 0.35,
       "LocalLightScatterScale": 2.0,
       "MaxDistanceM": 40.0,
-      "SpotBeamRaymarch": true,
+      "SpotBeamRaymarch": false,
       "SunScatterScale": 1.0,
       "TemporalBlend": 0.85
     }

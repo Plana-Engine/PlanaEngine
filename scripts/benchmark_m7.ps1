@@ -12,7 +12,7 @@ param(
 )
 
 # M7 Exit Criterion benchmark: the stage lighting showcase (100+ clustered point / spot lights, spot
-# shadow atlas, volumetric haze with ray-marched beams, Toon heroine, Bloom + DoF) must hold >= 60 FPS
+# shadow atlas, froxel volumetric haze, Toon heroine, Bloom + DoF) must hold >= 60 FPS
 # at 1080p within the min-spec GPU budget.
 
 $ErrorActionPreference = "Stop"
