@@ -6,6 +6,7 @@
 
 #include "plana/core/Log.h"
 #include "plana/core/Timer.h"
+#include "plana/world/World.h"
 
 namespace plana::world {
 
@@ -284,15 +285,61 @@ bool SystemScheduler::RunStage(SystemStage Stage, SystemContext& Context) {
         if (!Entry.Enabled) {
             continue;
         }
+        World* const CheckedWorld = AccessCheckEnabled ? Context.TargetWorld : nullptr;
+        WorldAccessRecorder Recorder;
+        WorldAccessRecorder* PreviousRecorder = nullptr;
+        if (CheckedWorld != nullptr) {
+            PreviousRecorder = CheckedWorld->GetAccessRecorder();
+            CheckedWorld->SetAccessRecorder(&Recorder);
+        }
         SystemTimer.Reset();
         Entry.Desc.Run(Context);
         const f64 ElapsedMs = SystemTimer.ElapsedMillis();
+        if (CheckedWorld != nullptr) {
+            CheckedWorld->SetAccessRecorder(PreviousRecorder);
+            RecordUndeclaredAccess(Entry, Recorder);
+        }
         ++Entry.RunCount;
         Entry.LastMs = ElapsedMs;
         Entry.TotalMs += ElapsedMs;
         Entry.MaxMs = std::max(Entry.MaxMs, ElapsedMs);
     }
     return true;
+}
+
+void SystemScheduler::RecordUndeclaredAccess(SystemEntry& Entry, const WorldAccessRecorder& Recorder) {
+    const auto IsDeclared = [&Entry](const std::string& Name) {
+        return std::ranges::find(Entry.Desc.Reads, Name) != Entry.Desc.Reads.end() ||
+            std::ranges::find(Entry.Desc.Writes, Name) != Entry.Desc.Writes.end();
+    };
+    for (std::string& Name : Recorder.GetTouchedNames()) {
+        if (IsDeclared(Name) || std::ranges::binary_search(Entry.UndeclaredAccess, Name)) {
+            continue;
+        }
+        PLANA_LOG_WARN(
+            "World",
+            "System '{}' touched component '{}' without declaring it in Reads/Writes",
+            Entry.Desc.Name,
+            Name
+        );
+        Entry.UndeclaredAccess.insert(std::ranges::upper_bound(Entry.UndeclaredAccess, Name), std::move(Name));
+    }
+}
+
+std::vector<SystemScheduler::AccessViolation> SystemScheduler::GetAccessViolations() const {
+    std::vector<AccessViolation> Violations;
+    for (const SystemEntry& Entry : Systems) {
+        if (!Entry.UndeclaredAccess.empty()) {
+            Violations.push_back(AccessViolation{.System = Entry.Desc.Name, .Components = Entry.UndeclaredAccess});
+        }
+    }
+    return Violations;
+}
+
+void SystemScheduler::ClearAccessViolations() noexcept {
+    for (SystemEntry& Entry : Systems) {
+        Entry.UndeclaredAccess.clear();
+    }
 }
 
 std::vector<std::string> SystemScheduler::GetStageOrder(SystemStage Stage) const {
@@ -333,6 +380,7 @@ nlohmann::json SystemScheduler::Inspect() const {
                     {"before", ToJsonArray(Entry.Desc.Before)},
                     {"reads", ToJsonArray(Entry.Desc.Reads)},
                     {"writes", ToJsonArray(Entry.Desc.Writes)},
+                    {"undeclared_access", ToJsonArray(Entry.UndeclaredAccess)},
                     {"run_count", Entry.RunCount},
                     {"last_ms", Entry.LastMs},
                     {"avg_ms", Entry.RunCount > 0 ? Entry.TotalMs / static_cast<f64>(Entry.RunCount) : 0.0},
@@ -348,6 +396,7 @@ nlohmann::json SystemScheduler::Inspect() const {
         {"built", !Dirty},
         {"build_error", LastBuildError},
         {"system_count", Systems.size()},
+        {"access_check", AccessCheckEnabled},
         {"stages", std::move(Stages)},
     };
 }

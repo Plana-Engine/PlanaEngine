@@ -235,3 +235,69 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     CHECK_FALSE(TargetWorld.HasResource<StepClock>());
     CHECK(TargetWorld.TryGetResource<StepClock>() == nullptr);
 }
+
+TEST_CASE("SystemScheduler access check reports components touched without a Reads/Writes entry", "[world][ecs][scheduler]") {
+    using plana::world::CameraComponent;
+    using plana::world::PointLightComponent;
+    using plana::world::TransformComponent;
+
+    plana::world::World TargetWorld;
+    const plana::world::EntityId Lamp = TargetWorld.CreateEntity("Lamp");
+    TargetWorld.AddOrReplace<TransformComponent>(Lamp);
+    TargetWorld.AddOrReplace<PointLightComponent>(Lamp);
+
+    SystemScheduler Scheduler;
+    std::string Error;
+
+    // Declares only Transform, but also reads PointLight through a query and Camera by name.
+    SystemDesc Sloppy{};
+    Sloppy.Name = "game.sloppy";
+    Sloppy.Stage = SystemStage::PrePhysics;
+    Sloppy.Writes = {"Transform"};
+    Sloppy.Run = [](SystemContext& Context) {
+        Context.TargetWorld->EachDeterministic<TransformComponent, PointLightComponent>(
+            [](plana::world::EntityId, TransformComponent& Transform, PointLightComponent&) {
+                Transform.Position.X += 1.0;
+            }
+        );
+        (void)Context.TargetWorld->FindPoolByName("Camera");
+    };
+    // Declares everything it touches, including a component whose pool does not exist yet.
+    SystemDesc Tidy{};
+    Tidy.Name = "game.tidy";
+    Tidy.Stage = SystemStage::PrePhysics;
+    Tidy.Reads = {"PointLight", "Camera"};
+    Tidy.Run = [](SystemContext& Context) {
+        const plana::world::World& ReadOnly = *Context.TargetWorld;
+        (void)ReadOnly.TryGet<PointLightComponent>(plana::world::EntityId{});
+        (void)ReadOnly.TryGet<CameraComponent>(plana::world::EntityId{});
+    };
+    REQUIRE(Scheduler.AddSystem(std::move(Sloppy), Error));
+    REQUIRE(Scheduler.AddSystem(std::move(Tidy), Error));
+
+    SystemContext Context{};
+    Context.TargetWorld = &TargetWorld;
+
+    // Off by default: nothing is recorded.
+    CHECK_FALSE(Scheduler.IsAccessCheckEnabled());
+    REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
+    CHECK(Scheduler.GetAccessViolations().empty());
+
+    Scheduler.SetAccessCheckEnabled(true);
+    REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
+    REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
+    const auto Violations = Scheduler.GetAccessViolations();
+    REQUIRE(Violations.size() == 1);
+    CHECK(Violations[0].System == "game.sloppy");
+    CHECK(Violations[0].Components == std::vector<std::string>{"Camera", "PointLight"});
+    // The recorder is detached after each system, so access outside systems is never recorded.
+    CHECK(TargetWorld.GetAccessRecorder() == nullptr);
+
+    const nlohmann::json Inspect = Scheduler.Inspect();
+    CHECK(Inspect["access_check"] == true);
+    CHECK(Inspect["stages"]["PrePhysics"][0]["undeclared_access"] == nlohmann::json::array({"Camera", "PointLight"}));
+    CHECK(Inspect["stages"]["PrePhysics"][1]["undeclared_access"].empty());
+
+    Scheduler.ClearAccessViolations();
+    CHECK(Scheduler.GetAccessViolations().empty());
+}
