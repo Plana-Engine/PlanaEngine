@@ -28,7 +28,8 @@ constexpr u32 TickFrames = 800;  // One 60 Hz tick at 48 kHz.
     for (u32 Frame = 0; Frame < Frames; ++Frame) {
         const f64 Time = static_cast<f64>(Frame) / SampleRate;
         const f64 Ramp = 0.25 + (0.5 * static_cast<f64>(Frame) / Frames);
-        Samples[static_cast<usize>(Frame) * 2u] = static_cast<f32>(Ramp * std::sin(2.0 * std::numbers::pi * 440.0 * Time));
+        Samples[static_cast<usize>(Frame) * 2u] =
+            static_cast<f32>(Ramp * std::sin(2.0 * std::numbers::pi * 440.0 * Time));
         Samples[(static_cast<usize>(Frame) * 2u) + 1u] =
             static_cast<f32>(Ramp * std::sin(2.0 * std::numbers::pi * 3000.0 * Time));
     }

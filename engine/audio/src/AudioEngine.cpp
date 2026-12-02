@@ -91,9 +91,11 @@ struct AudioEngine::Impl {
             &NewStream->Sound
         );
         if (Result != MA_SUCCESS) {
-            OutError = std::format("audio stream '{}': ma_sound_init_from_data_source failed: {}",
-                                   NewStream->Name,
-                                   ResultText(Result));
+            OutError = std::format(
+                "audio stream '{}': ma_sound_init_from_data_source failed: {}",
+                NewStream->Name,
+                ResultText(Result)
+            );
             return {};
         }
         NewStream->SoundReady = true;
@@ -103,7 +105,8 @@ struct AudioEngine::Impl {
     }
 };
 
-AudioEngine::AudioEngine() : Self(std::make_unique<Impl>()) {}
+AudioEngine::AudioEngine()
+    : Self(std::make_unique<Impl>()) {}
 
 AudioEngine::~AudioEngine() {
     Shutdown();
