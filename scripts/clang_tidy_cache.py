@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""result cache for the clang-tidy run CMake attaches to every compile (CMAKE_CXX_CLANG_TIDY).
+"""Result cache for the clang-tidy run CMake attaches to every compile (CMAKE_CXX_CLANG_TIDY).
 
 CMake calls clang-tidy as `<clang-tidy> <args...> <source> -- <compiler> <compile args...>`. When the
-PLANA_CLANG_TIDY_CACHE_DIR environment variable is set, CMakeLists.txt puts this script in front of that command.
-The script hashes everything the result depends on and skips clang-tidy when an earlier run with the same hash
-passed:
-  - the clang-tidy version, its arguments, and the contents of every config file it reads (--config-file and each
-    .clang-tidy from the source directory up to the filesystem root);
-  - the full compile command;
-  - the contents of every file the translation unit includes (system and vcpkg headers too), as listed by the
-    compiler (`-M` for GCC/Clang, `/showIncludes` for MSVC).
-Only passing runs are stored, together with their output, so a cached result replays exactly what clang-tidy
-printed. Failing runs always run again. Any error while computing the hash falls back to running clang-tidy.
+PLANA_CLANG_TIDY_CACHE_DIR environment variable is set, CMakeLists.txt puts this script in front of that command,
+and it skips clang-tidy when an earlier passing run had exactly the same inputs:
+  - the command: clang-tidy version and arguments, the contents of every config file it reads (--config-file and
+    each .clang-tidy from the source directory up to the filesystem root), and the full compile command;
+  - the contents of every file the translation unit includes (system and vcpkg headers too).
+Like ccache's direct mode, a passing run stores, per command, the list of included files with their content hashes
+and clang-tidy's output. A later run with the same command is a hit when every listed file still has the same
+content, so hits never run the preprocessor. Misses run clang-tidy, then list the includes with the real compiler
+(`-M` for GCC/Clang, `/showIncludes` for MSVC). Failing runs are never stored. Any error falls back to running
+clang-tidy uncached.
 
-Known gap: the include list comes from the real compiler, so a header that only clang-tidy's parser includes
-(e.g. under `#if defined(__clang__)` with GCC) is not hashed. CI therefore runs main pushes with an empty cache,
-which checks every file with clang-tidy again.
+Known gaps: a header that only clang-tidy's parser includes (e.g. under `#if defined(__clang__)` with GCC), or a
+new header that would now shadow a listed one earlier on the include path, is not seen. CI therefore runs main
+pushes with an empty cache, which checks every file with clang-tidy again.
+
+Optional CI diagnostics: PLANA_CLANG_TIDY_CACHE_STATS gets one 'h' (hit) or 'm' (miss) per call, and
+PLANA_CLANG_TIDY_CACHE_LOG one line per miss saying why.
 """
 
 from __future__ import annotations
@@ -30,38 +33,45 @@ import sys
 import tempfile
 from pathlib import Path
 
-CACHE_FORMAT = "plana-clang-tidy-cache-v1"
+CACHE_FORMAT = "plana-clang-tidy-cache-v2"
 MSVC_DRIVERS = {"cl", "cl.exe", "clang-cl", "clang-cl.exe"}
 # English and localized `/showIncludes` lines look like "<word>: <words>: <path>".
 SHOW_INCLUDES_LINE = re.compile(r"^[^:]+:[^:]+:\s+(.*\S)\s*$")
 
 
-def record(outcome: str) -> None:
-    """Appends 'h' (hit) or 'm' (miss) to PLANA_CLANG_TIDY_CACHE_STATS when CI asks for hit counts."""
-    stats_path = os.environ.get("PLANA_CLANG_TIDY_CACHE_STATS", "")
-    if stats_path:
+def append_env_file(variable: str, text: str) -> None:
+    path = os.environ.get(variable, "")
+    if path:
         try:
-            with open(stats_path, "a", encoding="ascii") as stats:
-                stats.write(outcome)
+            with open(path, "a", encoding="utf-8") as file:
+                file.write(text)
         except OSError:
             pass
+
+
+def record_hit() -> None:
+    append_env_file("PLANA_CLANG_TIDY_CACHE_STATS", "h")
+
+
+def record_miss(source: str, reason: str) -> None:
+    append_env_file("PLANA_CLANG_TIDY_CACHE_STATS", "m")
+    append_env_file("PLANA_CLANG_TIDY_CACHE_LOG", f"miss {source}: {reason}\n")
 
 
 def run_tidy(tidy_cmd: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(tidy_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
 
 
-def forward(result: subprocess.CompletedProcess | dict) -> None:
-    if isinstance(result, dict):
-        stdout = base64.b64decode(result["stdout"])
-        stderr = base64.b64decode(result["stderr"])
-    else:
-        stdout = result.stdout
-        stderr = result.stderr
+def forward(stdout: bytes, stderr: bytes) -> None:
     sys.stdout.buffer.write(stdout)
     sys.stdout.buffer.flush()
     sys.stderr.buffer.write(stderr)
     sys.stderr.buffer.flush()
+
+
+def file_digest(path: str) -> str:
+    with open(path, "rb") as file:
+        return hashlib.sha256(file.read()).hexdigest()
 
 
 def gcc_dependencies(compile_cmd: list[str]) -> list[str]:
@@ -83,11 +93,10 @@ def gcc_dependencies(compile_cmd: list[str]) -> list[str]:
         dep_file = os.path.join(temp_dir, "deps.d")
         subprocess.run(cmd + ["-M", "-MF", dep_file], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         text = Path(dep_file).read_text(encoding="utf-8", errors="surrogateescape")
-    text = text.replace("\\\n", " ").replace("\\\r\n", " ")
+    text = text.replace("\\\r\n", " ").replace("\\\n", " ")
     _, _, rule = text.partition(": ")
     # Make-style escaping: "\ " is a space inside a path.
-    paths = [token.replace("\0", " ") for token in rule.replace("\\ ", "\0").split()]
-    return paths
+    return [token.replace("\0", " ") for token in rule.replace("\\ ", "\0").split()]
 
 
 def msvc_dependencies(compile_cmd: list[str]) -> list[str]:
@@ -110,39 +119,53 @@ def msvc_dependencies(compile_cmd: list[str]) -> list[str]:
     return paths
 
 
-def hash_file(hasher, path_text: str) -> None:
-    hasher.update(b"\0file\0" + os.path.abspath(path_text).encode("utf-8", errors="surrogateescape") + b"\0")
-    with open(path_text, "rb") as file:
-        hasher.update(hashlib.sha256(file.read()).digest())
-
-
-def compute_key(tidy_cmd: list[str], compile_cmd: list[str]) -> str:
+def command_key(tidy_cmd: list[str], compile_cmd: list[str]) -> str:
     hasher = hashlib.sha256()
     hasher.update(CACHE_FORMAT.encode())
     version = subprocess.run([tidy_cmd[0], "--version"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True)
     hasher.update(b"\0version\0" + version.stdout)
     hasher.update(b"\0tidy\0" + json.dumps(tidy_cmd).encode("utf-8", errors="surrogateescape"))
     hasher.update(b"\0compile\0" + json.dumps(compile_cmd).encode("utf-8", errors="surrogateescape"))
-
-    source = tidy_cmd[-1]
-    for arg in tidy_cmd[1:]:
-        if arg.startswith("--config-file="):
-            hash_file(hasher, arg.split("=", 1)[1])
-    directory = Path(source).resolve().parent
+    config_files = [arg.split("=", 1)[1] for arg in tidy_cmd[1:] if arg.startswith("--config-file=")]
+    directory = Path(tidy_cmd[-1]).resolve().parent
     while True:
         candidate = directory / ".clang-tidy"
         if candidate.is_file():
-            hash_file(hasher, str(candidate))
+            config_files.append(str(candidate))
         if directory.parent == directory:
             break
         directory = directory.parent
-
-    driver = os.path.basename(compile_cmd[0]).lower()
-    dependencies = msvc_dependencies(compile_cmd) if driver in MSVC_DRIVERS else gcc_dependencies(compile_cmd)
-    dependencies.append(source)
-    for dependency in sorted({os.path.abspath(item) for item in dependencies}):
-        hash_file(hasher, dependency)
+    for config in config_files:
+        hasher.update(b"\0config\0" + os.path.abspath(config).encode("utf-8", errors="surrogateescape"))
+        hasher.update(file_digest(config).encode())
     return hasher.hexdigest()
+
+
+def first_changed_input(dependencies: dict[str, str]) -> str:
+    """Returns the first listed include whose content changed, or "" when all match."""
+    for path, digest in dependencies.items():
+        try:
+            if file_digest(path) != digest:
+                return path
+        except OSError:
+            return path
+    return ""
+
+
+def store(entry: Path, tidy_cmd: list[str], compile_cmd: list[str], result: subprocess.CompletedProcess) -> None:
+    driver = os.path.basename(compile_cmd[0]).lower()
+    listed = msvc_dependencies(compile_cmd) if driver in MSVC_DRIVERS else gcc_dependencies(compile_cmd)
+    listed.append(tidy_cmd[-1])
+    dependencies = {path: file_digest(path) for path in sorted({os.path.abspath(item) for item in listed})}
+    payload = {
+        "dependencies": dependencies,
+        "stdout": base64.b64encode(result.stdout).decode("ascii"),
+        "stderr": base64.b64encode(result.stderr).decode("ascii"),
+    }
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=entry.parent, delete=False, encoding="utf-8") as temp:
+        json.dump(payload, temp)
+    os.replace(temp.name, entry)
 
 
 def main() -> int:
@@ -153,42 +176,40 @@ def main() -> int:
         return 2
     if not cache_dir or "--" not in args:
         result = run_tidy(args)
-        forward(result)
+        forward(result.stdout, result.stderr)
         return result.returncode
 
     separator = args.index("--")
     tidy_cmd = args[:separator]
     compile_cmd = args[separator + 1 :]
+    source = tidy_cmd[-1]
+
+    entry: Path | None = None
+    reason = ""
     try:
-        key = compute_key(tidy_cmd, compile_cmd)
-    except (OSError, subprocess.CalledProcessError, ValueError) as error:
-        print(f"clang_tidy_cache: hashing failed ({error}); running clang-tidy uncached", file=sys.stderr)
-        key = ""
+        key = command_key(tidy_cmd, compile_cmd)
+        entry = Path(cache_dir) / key[:2] / f"{key}.json"
+        if not entry.is_file():
+            reason = "no entry for this command"
+        else:
+            cached = json.loads(entry.read_text(encoding="utf-8"))
+            changed = first_changed_input(cached["dependencies"])
+            if not changed:
+                forward(base64.b64decode(cached["stdout"]), base64.b64decode(cached["stderr"]))
+                record_hit()
+                return 0
+            reason = f"changed {changed}"
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
+        reason = f"lookup failed ({error})"
 
-    entry = Path(cache_dir) / key[:2] / f"{key}.json" if key else None
-    if entry is not None and entry.is_file():
-        try:
-            forward(json.loads(entry.read_text(encoding="utf-8")))
-            record("h")
-            return 0
-        except (OSError, ValueError, KeyError):
-            pass
-
-    record("m")
+    record_miss(source, reason)
     result = run_tidy(args)
-    forward(result)
+    forward(result.stdout, result.stderr)
     if entry is not None and result.returncode == 0:
         try:
-            entry.parent.mkdir(parents=True, exist_ok=True)
-            payload = {
-                "stdout": base64.b64encode(result.stdout).decode("ascii"),
-                "stderr": base64.b64encode(result.stderr).decode("ascii"),
-            }
-            with tempfile.NamedTemporaryFile("w", dir=entry.parent, delete=False, encoding="utf-8") as temp:
-                json.dump(payload, temp)
-            os.replace(temp.name, entry)
-        except OSError as error:
-            print(f"clang_tidy_cache: could not store result ({error})", file=sys.stderr)
+            store(entry, tidy_cmd, compile_cmd, result)
+        except (OSError, subprocess.CalledProcessError, ValueError) as error:
+            append_env_file("PLANA_CLANG_TIDY_CACHE_LOG", f"store {source}: failed ({error})\n")
     return result.returncode
 
 
