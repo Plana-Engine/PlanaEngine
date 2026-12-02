@@ -58,7 +58,9 @@ constexpr u32 DecodeBindlessTexId(ImTextureID TexId) noexcept {
 }
 
 // Gitignored folder for local-only scenes that use non-redistributable assets.
-constexpr std::string_view LocalScenePrefix = "local/scenes/";
+constexpr std::string_view LocalScenePrefix = "engine://local/scenes/";
+// Committed engine scenes; menu labels drop this prefix.
+constexpr std::string_view EngineScenePrefix = "engine://scenes/";
 
 struct ManagedImGuiTexture {
     rhi::TextureHandle GpuTexture{};
@@ -456,11 +458,11 @@ struct DevToolsSession::ImplState {
         if (RuntimePtr == nullptr) {
             return {};
         }
-        // Every committed scene under scenes/ (sorted, subdirectories included), followed by the gitignored
-        // local-only scenes under local/scenes/<asset>/ (sorted).
+        // Every committed scene under engine://scenes/ (sorted, subdirectories included), followed by the
+        // gitignored local-only scenes under engine://local/scenes/<asset>/ (sorted).
         const platform::VirtualFileSystem& Vfs = RuntimePtr->GetVfs();
-        std::vector<std::string> Scenes = Vfs.ListFiles("scenes", ".scene.json", true);
-        for (std::string& LocalScene : Vfs.ListFiles("local/scenes", ".scene.json", true)) {
+        std::vector<std::string> Scenes = Vfs.ListFiles("engine://scenes", ".scene.json", true);
+        for (std::string& LocalScene : Vfs.ListFiles("engine://local/scenes", ".scene.json", true)) {
             Scenes.push_back(std::move(LocalScene));
         }
         return Scenes;
@@ -770,7 +772,7 @@ struct DevToolsSession::ImplState {
             LoadableScenes = ListLoadableScenes();
         }
 
-        // ListLoadableScenes() returns committed scenes first, then local-only ones under local/scenes/.
+        // ListLoadableScenes() returns committed scenes first, then local-only ones under engine://local/scenes/.
         const auto LocalBegin = std::ranges::find_if(LoadableScenes, [](const std::string& Path) {
             return Path.starts_with(LocalScenePrefix);
         });
@@ -796,9 +798,9 @@ struct DevToolsSession::ImplState {
 
         ImGui::SeparatorText("Project scenes");
         if (ProjectScenes.empty()) {
-            ImGui::MenuItem("(No .scene.json files under scenes/)", nullptr, false, false);
+            ImGui::MenuItem("(No .scene.json files under engine://scenes/)", nullptr, false, false);
         } else {
-            DrawSceneItems(ProjectScenes, std::string_view{});
+            DrawSceneItems(ProjectScenes, EngineScenePrefix);
         }
 
         // Shown only when local-only scenes exist (content/local/ is gitignored, so fresh clones have none).
@@ -811,7 +813,7 @@ struct DevToolsSession::ImplState {
         ImGui::SetNextItemWidth(320.0f);
         const bool EnterPressed = ImGui::InputTextWithHint(
             "##LoadScenePath",
-            "Other path (e.g. scenes/foo.scene.json)",
+            "Other path (e.g. engine://scenes/foo.scene.json)",
             LoadPathBuffer.data(),
             LoadPathBuffer.size(),
             ImGuiInputTextFlags_EnterReturnsTrue
@@ -832,7 +834,7 @@ struct DevToolsSession::ImplState {
         if (ImGui::BeginMenu("Scene")) {
             if (ImGui::MenuItem("New Empty Scene")) {
                 RuntimePtr->ClearWorldScene("empty");
-                SetScenePathText("scenes/untitled.scene.json");
+                SetScenePathText("engine://scenes/untitled.scene.json");
                 StatusBanner = "Created new empty scene";
                 SelectedEntity = {};
                 InitialSelectionDone = false;
@@ -1284,7 +1286,7 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     Impl->DockLayoutBuilt = false;
 
     const std::string DefaultPath = TargetRuntime.GetConfig().InitialScenePath.empty()
-        ? "scenes/untitled.scene.json"
+        ? "engine://scenes/untitled.scene.json"
         : TargetRuntime.GetConfig().InitialScenePath;
     Impl->SetScenePathText(DefaultPath);
 
@@ -1502,7 +1504,7 @@ int RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGam
         } else if (Arg == "--scene" && Idx + 1 < Args.size()) {
             const std::string_view Val = Args[++Idx];
             if (Val == "sandbox") {
-                Config.InitialScenePath = "scenes/default_sandbox.scene.json";
+                Config.InitialScenePath = "engine://scenes/default_sandbox.scene.json";
             } else if (Val == "empty") {
                 Config.InitialScenePath.clear();
             } else {

@@ -242,8 +242,15 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         Impl->ExecutableDir = std::filesystem::current_path(Ec);
     }
 
+    // Every content root is mounted twice: as 'engine' (the explicit 'engine://' prefix for shared engine content)
+    // and as 'content' (prefix-less legacy paths, kept while data and code move to explicit prefixes).
+    const auto MountEngineContent = [this](const std::filesystem::path& Root, i32 Priority) {
+        Impl->MountUnlocked("engine", PathToUtf8(Root), Priority, true);
+        Impl->MountUnlocked("content", PathToUtf8(Root), Priority, true);
+    };
+
     // 1. Staged runtime directories adjacent to executable binary.
-    Impl->MountUnlocked("content", PathToUtf8(Impl->ExecutableDir / "content"), 50, true);
+    MountEngineContent(Impl->ExecutableDir / "content", 50);
     Impl->MountUnlocked("cooked", PathToUtf8(Impl->ExecutableDir / "content" / "cooked"), 50, true);
     Impl->MountUnlocked("shaders", PathToUtf8(Impl->ExecutableDir / "shaders"), 50, false);
 
@@ -257,7 +264,7 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         }
         const i32 DevPriority = IsSourceRepoRoot ? 60 : 20;
         if (std::filesystem::exists(Probe / "content", Ec)) {
-            Impl->MountUnlocked("content", PathToUtf8(Probe / "content"), DevPriority, true);
+            MountEngineContent(Probe / "content", DevPriority);
             Impl->MountUnlocked("cooked", PathToUtf8(Probe / "content" / "cooked"), DevPriority, true);
         }
         if (std::filesystem::exists(Probe / "engine" / "render" / "shaders", Ec)) {
@@ -272,7 +279,7 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
 
     // 3. Explicit custom content root takes highest priority when injected via RuntimeConfig.
     if (!Config.CustomContentRoot.empty()) {
-        Impl->MountUnlocked("content", Config.CustomContentRoot, 100, true);
+        MountEngineContent(Utf8ToPath(Config.CustomContentRoot), 100);
         const std::filesystem::path CustomCooked = Utf8ToPath(Config.CustomContentRoot) / "cooked";
         Impl->MountUnlocked("cooked", PathToUtf8(CustomCooked), 100, true);
     }
@@ -559,10 +566,14 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
     std::string SubDir = Clean;
     std::string SchemeAlias;
     std::string SchemeSubDir;
+    // An explicit 'alias://dir' query returns paths in the same form ('alias://dir/x'), so callers can pass
+    // them straight back to the VFS; a prefix-less query keeps returning prefix-less paths.
+    std::string ResultPrefix;
     if (TrySplitExplicitScheme(Clean, SchemeAlias, SchemeSubDir)) {
         if (SchemeAlias.empty()) {
             return Results;
         }
+        ResultPrefix = SchemeAlias + "://";
         Alias = std::move(SchemeAlias);
         SubDir = std::move(SchemeSubDir);
     } else if (!SubDir.empty() && SubDir.front() == '/') {
@@ -595,11 +606,11 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
                 return;
             }
             const std::string RelPath = PathToUtf8(DirEntry.path().lexically_relative(DirPath));
-            std::string LogicalPath;
+            std::string LogicalPath = ResultPrefix;
             if (SubDir.empty()) {
-                LogicalPath = RelPath;
+                LogicalPath.append(RelPath);
             } else {
-                LogicalPath.reserve(SubDir.size() + 1u + RelPath.size());
+                LogicalPath.reserve(ResultPrefix.size() + SubDir.size() + 1u + RelPath.size());
                 LogicalPath.append(SubDir);
                 LogicalPath.push_back('/');
                 LogicalPath.append(RelPath);

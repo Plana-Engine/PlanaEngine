@@ -10,6 +10,13 @@
 # `plana_add_game_projects()`, so adding a game never requires editing engine or launcher files.
 
 set(PLANA_GAME_PROJECT_SCHEMA_VERSION 1)
+
+# Standard games/<name>/ layout (AGENTS.md rule 13). A project folder may only hold these top-level entries, and
+# its content/ folder (the game's own content root) only these folders, which share their names with the root
+# content/ folder. local/ and cooked/ are gitignored (local-only assets, cooker output). Add a new kind of
+# content here first, so every game and every agent uses the same name for it.
+set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src tests content)
+set(PLANA_GAME_CONTENT_FOLDERS config models motions music prefabs scenes ui local cooked)
 set(_PLANA_GAME_MAIN_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameMain.cpp.in")
 
 function(_plana_game_project_get OUT_VAR JSON_TEXT DESCRIPTOR KEY)
@@ -39,6 +46,36 @@ function(plana_add_game_projects)
     endforeach()
 endfunction()
 
+# Fails configuration when PROJECT_DIR holds an entry outside the standard games/<name>/ layout.
+function(_plana_check_game_project_layout PROJECT_DIR DESCRIPTOR_REL)
+    set(_errors "")
+    string(JOIN ", " _allowed_entries ${PLANA_GAME_PROJECT_ENTRIES})
+    string(JOIN ", " _allowed_folders ${PLANA_GAME_CONTENT_FOLDERS})
+    file(GLOB _entries RELATIVE "${PROJECT_DIR}" "${PROJECT_DIR}/*")
+    list(FILTER _entries EXCLUDE REGEX "^\\.")  # editor/OS dotfiles
+    foreach(_entry IN LISTS _entries)
+        if(NOT _entry IN_LIST PLANA_GAME_PROJECT_ENTRIES)
+            list(APPEND _errors "  - ${_entry} (allowed: ${_allowed_entries})")
+        endif()
+    endforeach()
+    if(EXISTS "${PROJECT_DIR}/content")
+        file(GLOB _content_entries RELATIVE "${PROJECT_DIR}/content" "${PROJECT_DIR}/content/*")
+        list(FILTER _content_entries EXCLUDE REGEX "^\\.")
+        foreach(_entry IN LISTS _content_entries)
+            if(NOT IS_DIRECTORY "${PROJECT_DIR}/content/${_entry}" OR NOT _entry IN_LIST PLANA_GAME_CONTENT_FOLDERS)
+                list(APPEND _errors "  - content/${_entry} (allowed folders: ${_allowed_folders})")
+            endif()
+        endforeach()
+    endif()
+    if(_errors)
+        string(JOIN "\n" _error_text ${_errors})
+        message(FATAL_ERROR
+            "${DESCRIPTOR_REL}: game project folder does not follow the standard layout "
+            "(AGENTS.md rule 13, PLANA_GAME_PROJECT_ENTRIES / PLANA_GAME_CONTENT_FOLDERS in "
+            "cmake/PlanaGameProject.cmake):\n${_error_text}")
+    endif()
+endfunction()
+
 # Reads ./plana_project.json, generates main() and adds the project's game executable.
 function(plana_add_game_project)
     set(_descriptor "${CMAKE_CURRENT_SOURCE_DIR}/plana_project.json")
@@ -47,6 +84,7 @@ function(plana_add_game_project)
     endif()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_descriptor}")
     file(RELATIVE_PATH _descriptor_rel "${CMAKE_SOURCE_DIR}" "${_descriptor}")
+    _plana_check_game_project_layout("${CMAKE_CURRENT_SOURCE_DIR}" "${_descriptor_rel}")
     file(READ "${_descriptor}" _json)
 
     _plana_game_project_get(_schema "${_json}" "${_descriptor_rel}" schema_version)
@@ -76,8 +114,14 @@ function(plana_add_game_project)
             "${_descriptor_rel}: module_target '${_module_target}' is not defined; define the IGameModule "
             "library before calling plana_add_game_project()")
     endif()
-    if(NOT EXISTS "${CMAKE_SOURCE_DIR}/content/${_default_scene}")
-        message(FATAL_ERROR "${_descriptor_rel}: default_scene 'content/${_default_scene}' does not exist")
+    # default_scene is a VFS path with an explicit content-root prefix (engine:// = root content/).
+    if(_default_scene MATCHES "^engine://(.+)$")
+        set(_default_scene_file "${CMAKE_SOURCE_DIR}/content/${CMAKE_MATCH_1}")
+    else()
+        message(FATAL_ERROR "${_descriptor_rel}: default_scene '${_default_scene}' must start with engine://")
+    endif()
+    if(NOT EXISTS "${_default_scene_file}")
+        message(FATAL_ERROR "${_descriptor_rel}: default_scene '${_default_scene}' does not exist (${_default_scene_file})")
     endif()
 
     set(PLANA_GP_DESCRIPTOR_REL "${_descriptor_rel}")
