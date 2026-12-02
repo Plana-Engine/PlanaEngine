@@ -8,7 +8,10 @@ What it produces:
   <name>.gltf / <name>.bin   skinned mesh (one primitive per PMX material), vertex morph targets
                              (sparse), COLOR_0 alpha = PMX per-vertex edge scale (outline width),
                              humanoid joints renamed to VRM-style names for HumanoidAutoMapper,
-                             and a `VRMC_springBone` extension built from hair / skirt bone chains
+                             and a `VRMC_springBone` extension built from the MMD rigid bodies
+                             (dynamic bodies -> spring chains with `extras.plana.maxAngle` from the
+                             joint limits, kinematic bodies -> colliders per collision group), or from
+                             hair / skirt bone name prefixes when the model has no dynamic bodies
   tex_<n>.<ext>              textures copied under ASCII names
   <name>.cook.json           Toon shading + part roles + outline options per material, plus an
                              `mmd` summary (table sizes) of the rig data below
@@ -34,6 +37,7 @@ Usage:
 
 import argparse
 import json
+import math
 import os
 import shutil
 import struct
@@ -296,7 +300,193 @@ class BinaryBuilder:
         return len(self.accessors) - 1
 
 
+# Rigid body -> SpringBone mapping heuristics (tune on real models; MMD units are not physical).
+RIGID_SPRING_GRAVITY = 0.25
+RIGID_SPRING_MIN_STIFFNESS = 0.5
+RIGID_SPRING_MAX_STIFFNESS = 4.0
+RIGID_SPRING_STIFFNESS_PER_UNIT = 0.01  # per unit of mean |spring_rotation|
+RIGID_SPRING_LOCKED_ANGLE = 0.01  # radians, for joints whose rotation range is (almost) zero
+
+
+def euler_yxz_rotate(rotation, vector):
+    """Rotates vector by MMD's rigid body Euler angles (R = Ry * Rx * Rz), in the PMX frame."""
+    rx, ry, rz = rotation
+    x, y, z = vector
+    x, y = x * math.cos(rz) - y * math.sin(rz), x * math.sin(rz) + y * math.cos(rz)
+    y, z = y * math.cos(rx) - z * math.sin(rx), y * math.sin(rx) + z * math.cos(rx)
+    x, z = x * math.cos(ry) + z * math.sin(ry), -x * math.sin(ry) + z * math.cos(ry)
+    return (x, y, z)
+
+
+def rigid_hit_radius(body):
+    shape = RIGID_SHAPES[body.shape] if 0 <= body.shape < len(RIGID_SHAPES) else "sphere"
+    radius = min(body.size) if shape == "box" else body.size[0]
+    return round(max(0.0, radius) * MMD_UNIT_TO_METERS, 6)
+
+
+def rigid_collider_segment(body):
+    """Kinematic rigid body as a (head, tail, radius) sphere-swept segment in PMX model space."""
+    shape = RIGID_SHAPES[body.shape] if 0 <= body.shape < len(RIGID_SHAPES) else "sphere"
+    center = tuple(body.position)
+    if shape == "sphere":
+        return center, center, body.size[0]
+    if shape == "capsule":
+        radius, half = body.size[0], body.size[1] * 0.5
+        axis = euler_yxz_rotate(body.rotation, (0.0, 1.0, 0.0))
+    else:
+        # Box -> capsule along its longest half extent, as thick as the second longest one.
+        order = sorted(range(3), key=lambda i: body.size[i], reverse=True)
+        radius = body.size[order[1]]
+        half = max(0.0, body.size[order[0]] - radius)
+        local = [0.0, 0.0, 0.0]
+        local[order[0]] = 1.0
+        axis = euler_yxz_rotate(body.rotation, tuple(local))
+    head = tuple(center[i] - axis[i] * half for i in range(3))
+    tail = tuple(center[i] + axis[i] * half for i in range(3))
+    return head, tail, radius
+
+
+def segment_distance(point, head, tail):
+    seg = tuple(tail[i] - head[i] for i in range(3))
+    length_sq = sum(v * v for v in seg)
+    param = 0.0
+    if length_sq > 1e-12:
+        param = min(1.0, max(0.0, sum((point[i] - head[i]) * seg[i] for i in range(3)) / length_sq))
+    return math.dist(point, tuple(head[i] + seg[i] * param for i in range(3)))
+
+
+def rigid_collider_shape(segment, bone_position):
+    """VRMC_springBone collider shape for a collider segment, offsets in the bone node's space."""
+    head, tail, radius = segment
+
+    def local(point):
+        return [round(v, 6) for v in to_gltf_vec(tuple(point[i] - bone_position[i] for i in range(3)))]
+
+    if head == tail:
+        return {"sphere": {"offset": local(head), "radius": round(radius * MMD_UNIT_TO_METERS, 6)}}
+    return {"capsule": {"offset": local(head), "radius": round(radius * MMD_UNIT_TO_METERS, 6), "tail": local(tail)}}
+
+
+def rigid_joint_params(body, joint):
+    """SpringBone joint parameters for one dynamic rigid body and the PMX joint that holds it."""
+    stiffness = RIGID_SPRING_MIN_STIFFNESS
+    max_angle = 0.0
+    if joint is not None:
+        spring = sum(abs(v) for v in joint.spring_rotation) / 3.0
+        stiffness = min(RIGID_SPRING_MAX_STIFFNESS, RIGID_SPRING_MIN_STIFFNESS + spring * RIGID_SPRING_STIFFNESS_PER_UNIT)
+        reach = max(abs(v) for v in tuple(joint.rotation_min) + tuple(joint.rotation_max))
+        if reach < math.pi:
+            max_angle = max(reach, RIGID_SPRING_LOCKED_ANGLE)
+    params = {
+        "hitRadius": rigid_hit_radius(body),
+        "stiffness": round(stiffness, 6),
+        "gravityPower": RIGID_SPRING_GRAVITY,
+        "gravityDir": [0.0, -1.0, 0.0],
+        # Bullet's per-second damping in [0, 1) -> SpringBone drag; MMD hair (~0.99) lands near 0.7.
+        "dragForce": round(min(0.95, max(0.05, 0.2 + 0.5 * body.angular_damping)), 6),
+    }
+    if max_angle > 0.0:
+        params["extras"] = {"plana": {"maxAngle": round(max_angle, 6)}}
+    return params
+
+
+def build_rigid_spring_extension(model, node_of_bone, joint_names):
+    """Builds VRMC_springBone chains from the model's MMD physics: bones carried by dynamic rigid bodies
+    become spring chains (radius, stiffness, drag, and swing limit from the body and its joint), and
+    bone-following (kinematic) bodies become colliders grouped by MMD collision group."""
+    bone_count = len(model.bones)
+    dynamic_body_of_bone = {}
+    for index, body in enumerate(model.rigid_bodies):
+        if body.mode in (1, 2) and 0 <= body.bone < bone_count:
+            dynamic_body_of_bone.setdefault(body.bone, index)
+    if not dynamic_body_of_bone:
+        return None
+    joint_of_body = {}
+    for joint in model.joints:
+        for body_index in (joint.rigid_b, joint.rigid_a):
+            if 0 <= body_index < len(model.rigid_bodies) and body_index not in joint_of_body:
+                joint_of_body[body_index] = joint
+                break
+
+    colliders = []
+    segments = []
+    group_colliders = {}
+    for body in model.rigid_bodies:
+        if body.mode != 0 or not 0 <= body.bone < bone_count:
+            continue
+        segment = rigid_collider_segment(body)
+        colliders.append({"node": node_of_bone[body.bone],
+                          "shape": rigid_collider_shape(segment, model.bones[body.bone].position)})
+        segments.append(segment)
+        group_colliders.setdefault(body.group, []).append(len(colliders) - 1)
+    group_order = sorted(group_colliders)
+    collider_groups = [{"name": f"mmd_group_{group}", "colliders": group_colliders[group]} for group in group_order]
+
+    children = {}
+    for index, bone in enumerate(model.bones):
+        children.setdefault(bone.parent, []).append(index)
+
+    chains = []
+
+    def walk(chain, index):
+        chain = chain + [index]
+        nexts = [child for child in children.get(index, []) if child in dynamic_body_of_bone]
+        if not nexts:
+            # The first child (MMD's "先" end bone) becomes the swinging tail of the last dynamic bone.
+            tails = children.get(index, [])
+            chains.append(chain + tails[:1])
+            return
+        walk(chain, nexts[0])
+        for branch in nexts[1:]:
+            walk([], branch)
+
+    for bone_index in sorted(dynamic_body_of_bone):
+        if model.bones[bone_index].parent not in dynamic_body_of_bone:
+            walk([], bone_index)
+
+    springs = []
+    for chain in chains:
+        if len(chain) < 2:
+            continue
+        joints = []
+        for bone_index in chain:
+            body_index = dynamic_body_of_bone.get(bone_index)
+            if body_index is None:
+                entry = {key: value for key, value in joints[-1].items() if key not in ("node", "extras")}
+            else:
+                entry = rigid_joint_params(model.rigid_bodies[body_index], joint_of_body.get(body_index))
+            joints.append({"node": node_of_bone[bone_index], **entry})
+        root_body = model.rigid_bodies[dynamic_body_of_bone[chain[0]]]
+        rest_tails = [model.bones[bone_index].position for bone_index in chain[1:]]
+
+        def starts_inside(group):
+            # A collider that already contains a rest-pose tail would flip the chain on the first tick
+            # (MMD anchors chains with bodies that overlap their roots), so such groups are skipped.
+            return any(segment_distance(point, segments[collider][0], segments[collider][1]) < segments[collider][2]
+                       for collider in group_colliders[group] for point in rest_tails)
+
+        groups = [order for order, group in enumerate(group_order)
+                  if not root_body.no_collision_mask & (1 << group) and not starts_inside(group)]
+        spring = {"name": joint_names[chain[0]], "joints": joints}
+        if groups:
+            spring["colliderGroups"] = groups
+        springs.append(spring)
+
+    if not springs:
+        return None
+    return {"specVersion": "1.0", "colliders": colliders, "colliderGroups": collider_groups, "springs": springs}
+
+
 def build_spring_extension(model, node_of_bone, joint_names):
+    """MMD physics first (see build_rigid_spring_extension); models without dynamic rigid bodies fall back to
+    hair / skirt style bone name prefixes."""
+    rigid = build_rigid_spring_extension(model, node_of_bone, joint_names)
+    if rigid is not None:
+        return rigid
+    return build_prefix_spring_extension(model, node_of_bone, joint_names)
+
+
+def build_prefix_spring_extension(model, node_of_bone, joint_names):
     """Builds VRMC_springBone chains from hair / skirt style bone name prefixes."""
     children = {}
     for index, bone in enumerate(model.bones):

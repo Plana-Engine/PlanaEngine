@@ -2631,6 +2631,9 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
             {"simulating", SpringSim.SimInitialized},
             {"last_substeps", SpringSim.LastSubsteps},
             {"reset_count", SpringSim.ResetCount},
+            {"last_penetrations", SpringSim.LastPenetrations},
+            {"last_angle_clamps", SpringSim.LastAngleClamps},
+            {"last_max_angular_speed_rad_per_s", SpringSim.LastMaxAngularSpeedRadPerSec},
             {"tuning_revision", Impl->SpringTuning.GetRevision()},
         };
     }

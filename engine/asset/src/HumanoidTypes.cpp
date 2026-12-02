@@ -1128,7 +1128,7 @@ nlohmann::json SerializeSpringBonesToJson(const SpringBoneSetDesc& Set) {
     for (const SpringBoneSpringDesc& Spring : Set.Springs) {
         nlohmann::json JointsArr = nlohmann::json::array();
         for (const SpringBoneJointDesc& Joint : Spring.Joints) {
-            JointsArr.push_back({
+            nlohmann::json JointJson{
                 {"joint_name", Joint.JointName},
                 {"joint_index", Joint.JointIndex},
                 {"hit_radius", Joint.HitRadius},
@@ -1136,7 +1136,11 @@ nlohmann::json SerializeSpringBonesToJson(const SpringBoneSetDesc& Set) {
                 {"gravity_power", Joint.GravityPower},
                 {"gravity_dir", Vec3Json(Joint.GravityDir)},
                 {"drag_force", Joint.DragForce},
-            });
+            };
+            if (Joint.MaxAngleRad > 0.0f) {
+                JointJson["max_angle_rad"] = Joint.MaxAngleRad;
+            }
+            JointsArr.push_back(std::move(JointJson));
         }
         SpringsArr.push_back({
             {"name", Spring.Name},
@@ -1270,6 +1274,7 @@ void ParseSpringBonesFromJson(const nlohmann::json& Obj, SpringBoneSetDesc& OutS
                     ParseVec3Json(JointJson["gravity_dir"], Joint.GravityDir);
                 }
                 Joint.DragForce = std::clamp(JsonFloatOr(JointJson, "drag_force", 0.5f), 0.0f, 1.0f);
+                Joint.MaxAngleRad = SafeNonNegative(JsonFloatOr(JointJson, "max_angle_rad", 0.0f), 0.0f);
                 Spring.Joints.push_back(std::move(Joint));
             }
             if (!Spring.Joints.empty()) {

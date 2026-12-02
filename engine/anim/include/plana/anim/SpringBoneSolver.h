@@ -88,6 +88,8 @@ struct SpringBoneSimJoint {
     f32 GravityPower = 0.0f;
     core::Vec3 GravityDir{0.0f, -1.0f, 0.0f};
     f32 DragForce = 0.5f;
+    // Largest swing away from the animated rest direction (radians); 0 = unlimited.
+    f32 MaxAngleRad = 0.0f;
     u32 ColliderRefBegin = 0;
     u32 ColliderRefCount = 0;
 };
@@ -138,6 +140,11 @@ struct SpringBoneSimState {
     // Telemetry.
     u32 LastSubsteps = 0;
     u32 ResetCount = 0;
+    // Quality counters of the last committed evaluation (all substeps, all joints): tails pushed out of a
+    // collider, tails clamped back to their MaxAngleRad cone, and the fastest tail swing seen.
+    u32 LastPenetrations = 0;
+    u32 LastAngleClamps = 0;
+    f32 LastMaxAngularSpeedRadPerSec = 0.0f;
 };
 
 struct SpringBoneStepInput {
