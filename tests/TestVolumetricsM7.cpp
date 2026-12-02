@@ -145,6 +145,10 @@ TEST_CASE("Environment look profiles validate fog parameters", "[runtime][volume
     Params.FogDensity = 0.05f;
     Params.ApplyTo(Settings);
     CHECK(Settings.Enabled);
+    CHECK(Settings.BeamMethod == render::SpotBeamMethod::Raymarch);
+    Params.BeamMethod = render::SpotBeamMethod::Mesh;
+    Params.ApplyTo(Settings);
+    CHECK(Settings.BeamMethod == render::SpotBeamMethod::Mesh);
 
     runtime::EnvironmentLookParams Bad = Params;
     Bad.FroxelSlices = 4u;
@@ -394,5 +398,69 @@ TEST_CASE(
     CHECK(LagDiff > 0.002);
     CHECK(LagDiff > CutDiff * 4.0);
 
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("M8 beam methods all draw the spot beam", "[render][volumetrics][m8]") {
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeConfig())) {
+        core::Logger::SetConsoleEnabled(PrevConsole);
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 beam method test");
+    }
+    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    render::Renderer* Ren = Engine.GetRenderer();
+    REQUIRE(Ren != nullptr);
+
+    SetFogProfile(Engine, "");
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    render::ImageRgba8 Clear{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
+    const double ClearBeam = Measure(Clear).Beam;
+
+    struct MethodCase {
+        const char* Profile = "";
+        const char* Method = "";
+    };
+    static constexpr std::array<MethodCase, 4> Cases = {{
+        {.Profile = "stage_haze_beams", .Method = "raymarch"},
+        {.Profile = "stage_haze_beams_half", .Method = "raymarch_half"},
+        {.Profile = "stage_haze_beams_mesh", .Method = "mesh"},
+        {.Profile = "stage_haze_beams_analytic", .Method = "analytic"},
+    }};
+    double RaymarchGain = 0.0;
+    for (const MethodCase& Case : Cases) {
+        REQUIRE(Engine.GetEnvironmentLook().HasProfile(Case.Profile));
+        SetFogProfile(Engine, Case.Profile);
+        REQUIRE(Engine.StepFrames(8) == 8ULL);
+        const nlohmann::json VolJson = Ren->Inspect()["volumetrics"];
+        CHECK(VolJson["beam_method"].get<std::string>() == Case.Method);
+        CHECK(Ren->GetLastFrameStats().VolumetricBeams == 1u);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        const Regions Luma = Measure(Image);
+        const double Gain = Luma.Beam - ClearBeam;
+        if (RaymarchGain == 0.0) {
+            RaymarchGain = Gain;
+        }
+        INFO(
+            Case.Method << ": beam " << Luma.Beam << " outside " << Luma.Outside << " clear " << ClearBeam
+                        << " gain vs raymarch " << (Gain / std::max(RaymarchGain, 1e-6))
+        );
+        CHECK(Luma.Beam > ClearBeam + 0.05);
+        CHECK(Luma.Outside < Luma.Beam * 0.6);
+        // Same light, same medium: every method lands in the ray march's ballpark (the analytic one has no shadow
+        // and the others approximate differently, so only gross errors fail).
+        CHECK(Gain > RaymarchGain * 0.4);
+        CHECK(Gain < RaymarchGain * 2.5);
+    }
+
+    const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
+    CHECK(Val.ErrorCount == 0u);
+    CHECK(Val.WarningCount == 0u);
+
+    Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);
 }

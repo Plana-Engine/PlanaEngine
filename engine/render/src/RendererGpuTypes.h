@@ -275,6 +275,7 @@ struct GpuFogParams {
     u32 BeamCount = 0;
     u32 BeamSteps = 24;
     u32 FrameIndex = 0;
+    // Bits 0..1: render::SpotBeamMethod of the beams.
     u32 Flags = 0;
     std::array<u32, 64> BeamLightIndices{};
 };
@@ -287,7 +288,8 @@ struct VolumetricPushConstants {
     u32 ScatterPrevBindless = 0;
     u32 IntegratedBindless = 0;
     u32 DepthTextureBindless = 0;
-    u32 Reserved0 = 0;
+    // Half-resolution beam buffer (RaymarchHalf): float4(in-scatter, view depth) per half-resolution pixel.
+    u32 BeamHalfBindless = 0;
     u32 Reserved1 = 0;
 };
 

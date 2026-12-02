@@ -27,6 +27,25 @@ namespace plana::render {
 
 namespace {
 
+// Mesh beams (M8 R1): a cone of BeamMeshSegments side triangles plus a cap fan, generated in Volumetrics.slang
+// BeamMeshVertex from the vertex index. Keep in sync with BeamMeshSegments there.
+constexpr u32 BeamMeshSegments = 24;
+constexpr u32 BeamMeshVertexCount = BeamMeshSegments * 6u;
+
+[[nodiscard]] const char* SpotBeamMethodName(SpotBeamMethod Method) noexcept {
+    switch (Method) {
+        case SpotBeamMethod::RaymarchHalf:
+            return "raymarch_half";
+        case SpotBeamMethod::Mesh:
+            return "mesh";
+        case SpotBeamMethod::Analytic:
+            return "analytic";
+        case SpotBeamMethod::Raymarch:
+            break;
+    }
+    return "raymarch";
+}
+
 struct SelectedOutlineDrawItem {
     core::Mat4 CamRelModel{1.0f};
     u32 FirstIndex = 0;
@@ -556,6 +575,11 @@ struct Renderer::ImplState {
     u32 FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
     rhi::ResourceState FogIntegratedState = rhi::ResourceState::Undefined;
     usize FogVolumeCells = 0;
+    // M8 R1 RaymarchHalf beams: one float4 per half-resolution pixel.
+    rhi::BufferHandle FogBeamHalf{};
+    u32 FogBeamHalfBindless = rhi::Device::InvalidBindlessIndex;
+    rhi::ResourceState FogBeamHalfState = rhi::ResourceState::Undefined;
+    usize FogBeamHalfCells = 0;
     RingStorageBuffer<FrameRingSlots> FogParamsRing;
     GpuFogParams CpuFogParams{};
     std::vector<LocalShadowCandidate> BeamCandidates;
@@ -1114,6 +1138,41 @@ struct Renderer::ImplState {
         return true;
     }
 
+    bool EnsureBeamHalfBuffer(usize Cells) {
+        if (Cells <= FogBeamHalfCells && FogBeamHalf.IsValid()) {
+            return true;
+        }
+        PLANA_PROFILE_SCOPE("Renderer::EnsureBeamHalfBuffer");
+        if (FogBeamHalf.IsValid()) {
+            RhiDevice.WaitIdle();
+            if (FogBeamHalfBindless != rhi::Device::InvalidBindlessIndex) {
+                RhiDevice.UnregisterBindlessStorageBuffer(FogBeamHalfBindless);
+                FogBeamHalfBindless = rhi::Device::InvalidBindlessIndex;
+            }
+            RhiDevice.DestroyBuffer(FogBeamHalf);
+            FogBeamHalf = {};
+        }
+        FogBeamHalfCells = 0;
+        FogBeamHalf = RhiDevice.CreateBuffer(
+            rhi::BufferDesc{
+                .SizeBytes = Cells * sizeof(core::Vec4),
+                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+                .Memory = rhi::MemoryUsage::GpuOnly,
+                .DebugName = "FogBeamHalf",
+            }
+        );
+        if (!FogBeamHalf.IsValid()) {
+            return false;
+        }
+        FogBeamHalfBindless = RhiDevice.RegisterBindlessStorageBuffer(FogBeamHalf);
+        if (FogBeamHalfBindless == rhi::Device::InvalidBindlessIndex) {
+            return false;
+        }
+        FogBeamHalfState = rhi::ResourceState::Undefined;
+        FogBeamHalfCells = Cells;
+        return true;
+    }
+
     // Fills CpuFogParams (grid, medium, temporal reprojection) and uploads it. FogActive stays false when the scene
     // has no volumetric fog.
     bool PrepareVolumetrics(const CameraData& Cam, u32 RingSlot, u32 ViewW, u32 ViewH) {
@@ -1168,6 +1227,11 @@ struct Renderer::ImplState {
         CpuFogParams.AmbientAndJitter =
             core::Vec4{Fog.AmbientRadiance, (Fog.TemporalBlend > 0.0f) ? HaltonSequence(JitterIdx, 2u) : 0.5f};
         CpuFogParams.BeamSteps = std::clamp(Fog.BeamSteps, 4u, 128u);
+        CpuFogParams.Flags = static_cast<u32>(Fog.BeamMethod) & 3u;
+        if (Fog.SpotBeamRaymarch && Fog.BeamMethod == SpotBeamMethod::RaymarchHalf &&
+            !EnsureBeamHalfBuffer(static_cast<usize>((ViewW + 1u) / 2u) * ((ViewH + 1u) / 2u))) {
+            return false;
+        }
         CpuFogParams.FrameIndex = static_cast<u32>(TemporalFrame() & 0xFFFFFFFFULL);
         if (!FogParamsRing.Ensure(RhiDevice, sizeof(GpuFogParams), "FogParams")) {
             return false;
@@ -2284,6 +2348,9 @@ void Renderer::Shutdown() {
     Impl->FogIntegrated = {};
     Impl->FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
     Impl->FogVolumeCells = 0;
+    Impl->FogBeamHalf = {};
+    Impl->FogBeamHalfBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->FogBeamHalfCells = 0;
     Impl->FogActive = false;
     Impl->FogHistoryValid = false;
     Impl->OverlayVertexCapacity = 0;
@@ -3946,6 +4013,11 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             FogPush.ScatterPrevBindless = Impl->FogScatterBindless[PrevIdx];
             FogPush.IntegratedBindless = Impl->FogIntegratedBindless;
             FogPush.DepthTextureBindless = FogDepthBindless;
+            const SpotBeamMethod BeamMethod = Impl->ActiveScene.Volumetrics.BeamMethod;
+            const bool HalfBeams =
+                FogParams.BeamCount > 0u && BeamMethod == SpotBeamMethod::RaymarchHalf && Impl->FogBeamHalf.IsValid();
+            const bool MeshBeams = FogParams.BeamCount > 0u && BeamMethod == SpotBeamMethod::Mesh;
+            FogPush.BeamHalfBindless = HalfBeams ? Impl->FogBeamHalfBindless : rhi::Device::InvalidBindlessIndex;
             const u32 GridX = FogParams.GridX;
             const u32 GridY = FogParams.GridY;
             const u32 GridZ = FogParams.GridZ;
@@ -3981,6 +4053,30 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     PassCmd.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, 1u);
                 }
             );
+            RgBufferHandle RgFogBeamHalf{};
+            if (HalfBeams) {
+                RgFogBeamHalf = Impl->Graph.ImportBuffer("FogBeamHalf", Impl->FogBeamHalf, Impl->FogBeamHalfState);
+                const u32 HalfW = (ViewW + 1u) / 2u;
+                const u32 HalfH = (ViewH + 1u) / 2u;
+                Impl->Graph.AddPass(
+                    "FogBeamHalfPass",
+                    [&](RenderGraph::PassBuilder& Builder) {
+                        Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
+                        Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
+                        Builder.ReadTexture(RgViewportDepth, rhi::ResourceState::ShaderRead);
+                        if (RgLocalShadowAtlas.IsValid()) {
+                            Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+                        }
+                        Builder.WriteBuffer(RgFogBeamHalf, rhi::ResourceState::StorageReadWrite);
+                    },
+                    [this, FogPush, HalfW, HalfH](rhi::CommandList& PassCmd) {
+                        PassCmd.BindComputePipeline(Impl->Pipelines.FogBeamHalfPipeline);
+                        PassCmd.PushComputeConstants(Impl->Pipelines.FogBeamHalfPipeline, &FogPush, sizeof(FogPush), 0);
+                        PassCmd.Dispatch((HalfW + 7u) / 8u, (HalfH + 7u) / 8u, 1u);
+                    }
+                );
+                Impl->FogBeamHalfState = rhi::ResourceState::ShaderRead;
+            }
             Impl->Graph.AddPass(
                 "FogApplyPass",
                 [&](RenderGraph::PassBuilder& Builder) {
@@ -3993,6 +4089,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
                     Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
                     Builder.ReadBuffer(RgFogIntegrated, rhi::ResourceState::ShaderRead);
+                    if (RgFogBeamHalf.IsValid()) {
+                        Builder.ReadBuffer(RgFogBeamHalf, rhi::ResourceState::ShaderRead);
+                    }
                 },
                 [this, FogPush, ViewW, ViewH](rhi::CommandList& PassCmd) {
                     PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
@@ -4002,6 +4101,29 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     ++Impl->LastStats.DrawCalls;
                 }
             );
+            // Mesh beams: one cone (BeamMeshVertexCount vertices) per beam, added over the fogged HDR color.
+            if (MeshBeams) {
+                const u32 BeamCount = FogParams.BeamCount;
+                Impl->Graph.AddPass(
+                    "FogBeamMeshPass",
+                    [&](RenderGraph::PassBuilder& Builder) {
+                        Builder.WriteColor(RgHdrColor, false);
+                        Builder.ReadTexture(RgViewportDepth, rhi::ResourceState::ShaderRead);
+                        if (RgLocalShadowAtlas.IsValid()) {
+                            Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+                        }
+                        Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
+                        Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
+                    },
+                    [this, FogPush, ViewW, ViewH, BeamCount](rhi::CommandList& PassCmd) {
+                        PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
+                        PassCmd.BindGraphicsPipeline(Impl->Pipelines.FogBeamMeshPipeline);
+                        PassCmd.PushConstants(Impl->Pipelines.FogBeamMeshPipeline, &FogPush, sizeof(FogPush), 0);
+                        PassCmd.Draw(BeamMeshVertexCount, BeamCount, 0, 0);
+                        ++Impl->LastStats.DrawCalls;
+                    }
+                );
+            }
             Impl->FogScatterStates[CurrIdx] = rhi::ResourceState::ShaderRead;
             Impl->FogScatterStates[PrevIdx] = rhi::ResourceState::ShaderRead;
             Impl->FogIntegratedState = rhi::ResourceState::ShaderRead;
@@ -4805,6 +4927,7 @@ nlohmann::json Renderer::Inspect() const {
              {"froxels", Impl->LastStats.VolumetricFroxels},
              {"beams", Impl->LastStats.VolumetricBeams},
              {"spot_beam_raymarch", Impl->ActiveScene.Volumetrics.SpotBeamRaymarch},
+             {"beam_method", SpotBeamMethodName(Impl->ActiveScene.Volumetrics.BeamMethod)},
              {"temporal_history", Impl->CpuFogParams.LightScales.w > 0.5f},
              {"max_distance_m", Impl->CpuFogParams.DepthParams.y},
          }},

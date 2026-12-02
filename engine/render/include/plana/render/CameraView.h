@@ -316,6 +316,20 @@ struct RenderLocalLightSettings {
 
 // M7 volumetric fog and light scattering ("environment" tuning domain, picked by
 // world::EnvironmentComponent::FogProfile). Disabled = no volumetric passes run.
+// How spot beams (spot lights with VolumetricScale > 0 picked for beams) are drawn. M8 R1 compares these; the
+// winner becomes the stage default.
+enum class SpotBeamMethod : u8 {
+    // Full-resolution ray march of each beam cone with the shadow atlas (M7).
+    Raymarch = 0,
+    // The same march at half resolution with half the steps, upsampled by depth in the fog apply pass.
+    RaymarchHalf = 1,
+    // A cone mesh per beam drawn over the HDR color: closed-form in-scatter along the pixel's chord through the cone
+    // with a few shadow atlas taps, only on the pixels the cone covers.
+    Mesh = 2,
+    // Closed-form in-scatter per pixel and beam in the fog apply pass, without shadows.
+    Analytic = 3,
+};
+
 struct RenderVolumetricSettings {
     bool Enabled = false;
     // Uniform extinction per meter plus an exponential height layer: HeightDensity * exp(-(y - HeightBaseY) *
@@ -338,11 +352,12 @@ struct RenderVolumetricSettings {
     u32 FroxelSlices = 64;
     // Weight of the reprojected previous frame (0 = no temporal reuse).
     f32 TemporalBlend = 0.85f;
-    // Spot lights with VolumetricScale > 0 drawn as per-pixel ray-marched beams (shadow atlas aware) instead of
-    // froxel in-scatter, up to BeamMaxLights by priority; the rest stay in the froxels.
+    // Spot lights with VolumetricScale > 0 drawn as beams (BeamMethod) instead of froxel in-scatter, up to
+    // BeamMaxLights by priority; the rest stay in the froxels. BeamSteps is the full-resolution march step count.
     bool SpotBeamRaymarch = false;
     u32 BeamMaxLights = 16;
     u32 BeamSteps = 24;
+    SpotBeamMethod BeamMethod = SpotBeamMethod::Raymarch;
 };
 
 // Immutable per-frame snapshot extracted during FrameStage::RenderSync.
