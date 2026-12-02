@@ -99,16 +99,12 @@ struct StaticMeshComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// M3 Split-Sum IBL sky & Cascaded Shadow Map environment component.
+// M3 Split-Sum IBL sky environment and look profiles (sun shadow settings live on DirectionalLightComponent).
 struct EnvironmentComponent {
     core::Vec3 SkyZenithColor{0.10f, 0.27f, 0.68f};
     core::Vec3 SkyHorizonColor{0.58f, 0.74f, 0.94f};
     core::Vec3 GroundColor{0.14f, 0.13f, 0.12f};
     f32 IblIntensity = 1.0f;
-    f32 ShadowMaxDistance = 85.0f;
-    f32 ShadowNormalBias = 0.025f;
-    u32 ShadowCascadeCount = 4;
-    u32 ShadowMapResolution = 1024;
     // Named look profiles resolved by the runtime "toon" / "postprocess" / "environment" tuning domains
     // (empty = each domain's default profile).
     std::string ToonProfile;
@@ -150,6 +146,11 @@ struct DirectionalLightComponent {
     core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
     core::Vec3 Color{1.0f, 0.97f, 0.92f};
     f32 Intensity = 1.0f;
+    // Cascaded shadow map settings of this sun (the first sun in entity order drives the CSM).
+    f32 ShadowMaxDistance = 85.0f;
+    f32 ShadowNormalBias = 0.025f;
+    u32 ShadowCascadeCount = 4;
+    u32 ShadowMapResolution = 1024;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

@@ -97,11 +97,11 @@ def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_intensi
             "uuid": uuid(2), "name": "SunAndIblSky", "tag": "Environment",
             "components": {
                 "DirectionalLight": {"color": [1.0, 0.96, 0.90], "intensity": sun_intensity,
+                                     "shadow_cascade_count": 4, "shadow_map_resolution": 2048,
+                                     "shadow_max_distance": 40.0, "shadow_normal_bias": 0.012,
                                      "sun_direction": normalize(sun_direction)},
                 "Environment": {
                     "ground_color": [0.20, 0.18, 0.17], "ibl_intensity": 1.0,
-                    "shadow_cascade_count": 4, "shadow_map_resolution": 2048,
-                    "shadow_max_distance": 40.0, "shadow_normal_bias": 0.012,
                     "sky_horizon_color": [0.62, 0.76, 0.94], "sky_zenith_color": [0.12, 0.30, 0.70],
                     "toon_profile": toon_profile, "post_process_profile": post_profile,
                 },

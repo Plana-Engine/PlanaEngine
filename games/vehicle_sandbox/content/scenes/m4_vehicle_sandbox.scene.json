@@ -39,15 +39,15 @@
         "DirectionalLight": {
           "color": [1.0, 0.96, 0.9],
           "intensity": 3.5,
+          "shadow_cascade_count": 4,
+          "shadow_map_resolution": 1024,
+          "shadow_max_distance": 95.0,
+          "shadow_normal_bias": 0.025,
           "sun_direction": [0.52, 0.76, -0.39]
         },
         "Environment": {
           "ground_color": [0.16, 0.15, 0.14],
           "ibl_intensity": 1.0,
-          "shadow_cascade_count": 4,
-          "shadow_map_resolution": 1024,
-          "shadow_max_distance": 95.0,
-          "shadow_normal_bias": 0.025,
           "sky_horizon_color": [0.6, 0.76, 0.95],
           "sky_zenith_color": [0.1, 0.28, 0.7]
         }

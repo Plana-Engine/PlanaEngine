@@ -88,11 +88,12 @@ def build():
     })
     scene.add("NightSky", "Environment", {
         "DirectionalLight": {"color": [0.5, 0.58, 0.85], "intensity": 0.04,
+                             "shadow_cascade_count": 2, "shadow_map_resolution": 1024,
+                             "shadow_max_distance": 30.0, "shadow_normal_bias": 0.02,
                              "sun_direction": normalize([0.3, 0.85, 0.4])},
         "Environment": {
             "fog_profile": "stage_show", "ground_color": [0.02, 0.02, 0.025], "ibl_intensity": 0.08,
-            "post_process_profile": "stage_show", "shadow_cascade_count": 2, "shadow_map_resolution": 1024,
-            "shadow_max_distance": 30.0, "shadow_normal_bias": 0.02,
+            "post_process_profile": "stage_show",
             "sky_horizon_color": [0.03, 0.035, 0.06], "sky_zenith_color": [0.005, 0.008, 0.02],
             "toon_profile": "default",
         },

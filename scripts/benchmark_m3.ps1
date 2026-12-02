@@ -48,16 +48,20 @@ try {
             uuid = "00000000-0000-4000-8000-000000009002"
             components = @{
                 Name = @{ name = "BenchSunAndSky"; tag = "Environment" }
-                DirectionalLight = @{ color = @(1.0, 0.96, 0.89); intensity = 3.6; sun_direction = @(0.52, 0.78, 0.34) }
+                DirectionalLight = @{
+                    color = @(1.0, 0.96, 0.89)
+                    intensity = 3.6
+                    sun_direction = @(0.52, 0.78, 0.34)
+                    shadow_cascade_count = 4
+                    shadow_map_resolution = 1024
+                    shadow_max_distance = 85.0
+                    shadow_normal_bias = 0.025
+                }
                 Environment = @{
                     sky_zenith_color = @(0.09, 0.26, 0.68)
                     sky_horizon_color = @(0.58, 0.75, 0.95)
                     ground_color = @(0.15, 0.14, 0.13)
                     ibl_intensity = 1.0
-                    shadow_cascade_count = 4
-                    shadow_map_resolution = 1024
-                    shadow_max_distance = 85.0
-                    shadow_normal_bias = 0.025
                 }
             }
         })
