@@ -235,6 +235,11 @@ void SyncPostPhysicsHumanoidState(
             if (Animator == nullptr) {
                 return;
             }
+            // Zero dt (paused tick): keep last tick's foot targets. Re-probing from the already IK-adjusted pose
+            // would move the targets and the legs on every paused frame.
+            if (!(StepDtSeconds > 0.0f)) {
+                return;
+            }
             const auto* Char = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Ent);
             const auto* Rag = ActiveWorld.TryGet<physics::RagdollComponent>(Ent);
             const bool InRagdoll = (Rag != nullptr && (Rag->IsPhysicsActive() || Rag->IsRecovering())) ||
