@@ -65,7 +65,7 @@ try {
             uuid = "00000000-0000-4000-8000-000000009003"
             components = @{
                 Name = @{ name = "BenchFloor"; tag = "Environment" }
-                ProceduralMesh = @{ shape = "Plane"; tint_color = @(0.82, 0.84, 0.86, 1.0); use_checker_texture = $true; uv_scale = @(24.0, 24.0); visible = $true; wireframe_debug = $false }
+                StaticMesh = @{ mesh_asset_path = "engine://primitives/plane"; material_override_path = "engine://materials/checker"; tint_color = @(0.82, 0.84, 0.86, 1.0); uv_scale = @(24.0, 24.0); visible = $true; wireframe_debug = $false }
                 Transform = @{ position = @(0.0, 0.0, 0.0); rotation = @(1.0, 0.0, 0.0, 0.0); scale = @(80.0, 1.0, 80.0) }
             }
         })

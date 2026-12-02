@@ -263,4 +263,17 @@ ProceduralGeometryAtlas BuildProceduralGeometryAtlas() {
     return Atlas;
 }
 
+std::optional<RenderMeshKind> FindBuiltinMesh(std::string_view MeshAssetPath) noexcept {
+    if (MeshAssetPath == BuiltinBoxMeshPath) {
+        return RenderMeshKind::Box;
+    }
+    if (MeshAssetPath == BuiltinSphereMeshPath) {
+        return RenderMeshKind::Sphere;
+    }
+    if (MeshAssetPath == BuiltinPlaneMeshPath) {
+        return RenderMeshKind::Plane;
+    }
+    return std::nullopt;
+}
+
 }  // namespace plana::render

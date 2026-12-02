@@ -26,7 +26,6 @@ World::World(u64 InDeterministicSeed)
     // Reserve built-in engine components in deterministic registration order.
     RegisterComponent<NameComponent>();
     RegisterComponent<TransformComponent>();
-    RegisterComponent<ProceduralMeshComponent>();
     RegisterComponent<StaticMeshComponent>();
     RegisterComponent<EnvironmentComponent>();
     RegisterComponent<CameraComponent>();

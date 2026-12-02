@@ -5,14 +5,18 @@
 #include <cmath>
 #include <cstdio>
 #include <format>
+#include <iterator>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <thread>
+#include <vector>
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/render/ProceduralGeometry.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
@@ -20,18 +24,6 @@
 namespace plana::runtime {
 
 namespace {
-
-render::RenderMeshKind ToRenderMeshKind(world::PrimitiveShape Shape) noexcept {
-    switch (Shape) {
-        case world::PrimitiveShape::Sphere:
-            return render::RenderMeshKind::Sphere;
-        case world::PrimitiveShape::Plane:
-            return render::RenderMeshKind::Plane;
-        case world::PrimitiveShape::Box:
-        default:
-            return render::RenderMeshKind::Box;
-    }
-}
 
 render::RenderShadingOverride ToRenderShadingOverride(world::ShadingModelOverride Override) noexcept {
     switch (Override) {
@@ -245,25 +237,14 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
         Motion.TrackObject(Obj, SubNodeIndex);
     };
 
-    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::ProceduralMeshComponent>(
-        [&](world::EntityId Entity,
-            const world::TransformComponent& Trans,
-            const world::ProceduralMeshComponent& Mesh) {
-            if (!Mesh.Visible) {
+    // Built-in primitives are emitted ahead of cooked meshes (the order the scene objects had before
+    // primitives became StaticMesh keys) and, unlike cooked meshes, never force the PBR pipeline on.
+    std::vector<render::RenderObject> CookedMeshObjects;
+    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::StaticMeshComponent>(
+        [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::StaticMeshComponent& Mesh) {
+            if (!Mesh.Visible || Mesh.MeshAssetPath.empty()) {
                 return;
             }
-
-            render::RenderObject Obj{};
-            Obj.EntityId = Entity.Pack64();
-            Obj.MeshKind = ToRenderMeshKind(Mesh.Shape);
-            Obj.WorldPosition = Trans.Position;
-            Obj.Rotation = Trans.Rotation;
-            Obj.Scale = Trans.Scale;
-            Obj.TintColor = Mesh.TintColor;
-            Obj.UvScale = Mesh.UvScale;
-            Obj.UseBindlessChecker = Mesh.UseCheckerTexture;
-            PopulatePrevTransform(Obj, 0u);
-            Scene.Objects.push_back(std::move(Obj));
 
             if (Mesh.WireframeDebug) {
                 world::DebugDrawBuffer TempWire;
@@ -286,15 +267,35 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                     );
                 }
             }
-        }
-    );
 
-    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::StaticMeshComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::StaticMeshComponent& Mesh) {
-            if (!Mesh.Visible || Mesh.MeshAssetPath.empty()) {
+            render::RenderObject Obj{};
+            Obj.EntityId = Entity.Pack64();
+            Obj.WorldPosition = Trans.Position;
+            Obj.Rotation = Trans.Rotation;
+            Obj.Scale = Trans.Scale;
+            Obj.TintColor = Mesh.TintColor;
+            Obj.UvScale = Mesh.UvScale;
+            Obj.CastShadows = Mesh.CastShadows;
+            Obj.ShadingOverride = ToRenderShadingOverride(Mesh.ShadingOverride);
+
+            if (const std::optional<render::RenderMeshKind> Primitive = render::FindBuiltinMesh(Mesh.MeshAssetPath)) {
+                Obj.MeshKind = *Primitive;
+                const bool Checker = (Mesh.MaterialOverridePath == render::BuiltinCheckerMaterialPath);
+                Obj.UseBindlessChecker = Checker;
+                if (!Checker) {
+                    Obj.MaterialOverridePath = Mesh.MaterialOverridePath;
+                    Obj.WaitForAssetLoad = WaitForAssets;
+                }
+                PopulatePrevTransform(Obj, 0u);
+                Scene.Objects.push_back(std::move(Obj));
                 return;
             }
+
             Scene.UsePbrPipeline = true;
+            Obj.MaterialOverridePath = Mesh.MaterialOverridePath;
+            Obj.WaitForAssetLoad = WaitForAssets;
+            Obj.LodBias = EngineParams.MeshLodBias;
+            Obj.ForcedLodLevel = EngineParams.ForceMeshLod;
 
             const asset::CookedModelEntry* Prefab = Self->Assets.FindModelPrefab(Mesh.MeshAssetPath);
             if (Prefab != nullptr && !Prefab->Nodes.empty()) {
@@ -304,46 +305,22 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                         ++SubNodeIdx;
                         continue;
                     }
-                    render::RenderObject Obj{};
-                    Obj.EntityId = Entity.Pack64();
-                    Obj.CookedMeshPath = Node.MeshLogicalPath;
-                    Obj.MaterialOverridePath = Mesh.MaterialOverridePath;
-                    Obj.WorldPosition = Trans.Position;
-                    Obj.Rotation = Trans.Rotation;
-                    Obj.Scale = Trans.Scale;
-                    Obj.HasLocalMatrix = true;
-                    Obj.LocalMatrix = Node.LocalToModel;
-                    Obj.TintColor = Mesh.TintColor;
-                    Obj.UvScale = Mesh.UvScale;
-                    Obj.CastShadows = Mesh.CastShadows;
-                    Obj.WaitForAssetLoad = WaitForAssets;
-                    Obj.LodBias = EngineParams.MeshLodBias;
-                    Obj.ForcedLodLevel = EngineParams.ForceMeshLod;
-                    Obj.ShadingOverride = ToRenderShadingOverride(Mesh.ShadingOverride);
-                    PopulatePrevTransform(Obj, SubNodeIdx++);
-                    Scene.Objects.push_back(std::move(Obj));
+                    render::RenderObject NodeObj = Obj;
+                    NodeObj.CookedMeshPath = Node.MeshLogicalPath;
+                    NodeObj.HasLocalMatrix = true;
+                    NodeObj.LocalMatrix = Node.LocalToModel;
+                    PopulatePrevTransform(NodeObj, SubNodeIdx++);
+                    CookedMeshObjects.push_back(std::move(NodeObj));
                 }
                 return;
             }
 
-            render::RenderObject Obj{};
-            Obj.EntityId = Entity.Pack64();
             Obj.CookedMeshPath = Mesh.MeshAssetPath;
-            Obj.MaterialOverridePath = Mesh.MaterialOverridePath;
-            Obj.WorldPosition = Trans.Position;
-            Obj.Rotation = Trans.Rotation;
-            Obj.Scale = Trans.Scale;
-            Obj.TintColor = Mesh.TintColor;
-            Obj.UvScale = Mesh.UvScale;
-            Obj.CastShadows = Mesh.CastShadows;
-            Obj.WaitForAssetLoad = WaitForAssets;
-            Obj.LodBias = EngineParams.MeshLodBias;
-            Obj.ForcedLodLevel = EngineParams.ForceMeshLod;
-            Obj.ShadingOverride = ToRenderShadingOverride(Mesh.ShadingOverride);
             PopulatePrevTransform(Obj, 0u);
-            Scene.Objects.push_back(std::move(Obj));
+            CookedMeshObjects.push_back(std::move(Obj));
         }
     );
+    std::move(CookedMeshObjects.begin(), CookedMeshObjects.end(), std::back_inserter(Scene.Objects));
 
     struct SharedBonePaletteSlice {
         bool HasPalette = false;
