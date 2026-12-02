@@ -10,5 +10,10 @@ if [ -n "$stats" ] && [ -f "$stats" ]; then
     misses=$(tr -cd 'm' < "$stats" | wc -c)
     echo "clang-tidy cache: $hits hits, $misses misses"
 fi
+log="${PLANA_CLANG_TIDY_CACHE_LOG:-}"
+if [ -n "$log" ] && [ -f "$log" ]; then
+    echo "clang-tidy cache misses (first 40):"
+    head -n 40 "$log"
+fi
 sccache --stop-server > /dev/null 2>&1 || true
 exit 0
