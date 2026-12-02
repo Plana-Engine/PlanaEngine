@@ -44,17 +44,17 @@ using SystemFunction = std::function<void(SystemContext&)>;
 // other systems); ties keep registration order, so the schedule is deterministic.
 struct SystemDesc {
     // Unique "<module>.<system>" name, e.g. "physics.step" or "vehicle_sandbox.enter_exit".
-    std::string Name;
+    std::string Name{};
     SystemStage Stage = SystemStage::PrePhysics;
     // Systems that must run earlier. A name in an earlier stage is already satisfied; a later stage is an error.
-    std::vector<std::string> After;
+    std::vector<std::string> After{};
     // Systems that must run later. A name in a later stage is already satisfied; an earlier stage is an error.
-    std::vector<std::string> Before;
+    std::vector<std::string> Before{};
     // Component / resource names the system reads or writes (reported by Inspect(); reserved for
     // conflict checks and parallel execution).
-    std::vector<std::string> Reads;
-    std::vector<std::string> Writes;
-    SystemFunction Run;
+    std::vector<std::string> Reads{};
+    std::vector<std::string> Writes{};
+    SystemFunction Run{};
 };
 
 // Ordered registry of engine and game systems. Instance-owned (one per Runtime), independent of any

@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <nlohmann/json.hpp>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -302,6 +303,112 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
         CHECK(Accepting.ShutdownCalls == 1);
     }
 #endif
+
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+namespace {
+
+// Records the GameStage order the runtime's scheduled game module adapters call.
+class StageOrderProbeModule final : public plana::gameplay::IGameModule {
+public:
+    [[nodiscard]] std::string_view GetName() const noexcept override {
+        return "stage_order_probe";
+    }
+
+    void OnStage(
+        plana::gameplay::GameStage Stage,
+        plana::gameplay::GameModuleContext& Context,
+        const plana::gameplay::GameStepInfo& Step
+    ) override {
+        (void)Context;
+        (void)Step;
+        Stages.push_back(Stage);
+    }
+
+    std::vector<plana::gameplay::GameStage> Stages;
+};
+
+}  // namespace
+
+TEST_CASE("Runtime runs engine systems and game module stages through the SystemScheduler", "[runtime][scheduler]") {
+    using plana::world::SystemStage;
+    using Names = std::vector<std::string>;
+
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Config.WorkerThreads = 2;
+    Config.DeterministicClock = true;
+
+    StageOrderProbeModule Probe;
+    Config.GameModule = &Probe;
+    REQUIRE(EngineRuntime.Initialize(Config));
+
+    const plana::world::SystemScheduler& Systems = EngineRuntime.GetSystems();
+    CHECK(Systems.IsBuilt());
+    CHECK(Systems.GetStageOrder(SystemStage::Input) == Names{"runtime.player_character_input", "game.module_input"});
+    CHECK(
+        Systems.GetStageOrder(SystemStage::PrePhysics) ==
+        Names{
+            "runtime.root_motion_handoff",
+            "game.module_pre_physics",
+            "runtime.ragdoll_impact_triggers",
+            "physics.sync_from_world",
+        }
+    );
+    CHECK(Systems.GetStageOrder(SystemStage::Physics) == Names{"world.step_simulation", "physics.step"});
+    CHECK(Systems.GetStageOrder(SystemStage::TransformSync) == Names{"physics.sync_to_world", "world.sync_transforms"});
+    CHECK(
+        Systems.GetStageOrder(SystemStage::PostPhysics) ==
+        Names{
+            "game.module_post_physics",
+            "runtime.humanoid_post_physics",
+            "game.module_pre_anim",
+            "runtime.camera_rig",
+        }
+    );
+    CHECK(Systems.GetStageOrder(SystemStage::Anim) == Names{"anim.step"});
+    CHECK(Systems.GetStageOrder(SystemStage::RenderSync) == Names{"runtime.camera_focus", "runtime.render_extract"});
+    CHECK(Systems.GetStageOrder(SystemStage::Render).empty());
+
+    REQUIRE(EngineRuntime.StepFrame());
+    REQUIRE(Probe.Stages.size() >= 4);
+    const std::vector<plana::gameplay::GameStage> FirstTick(Probe.Stages.begin(), Probe.Stages.begin() + 4);
+    CHECK(
+        FirstTick ==
+        std::vector<plana::gameplay::GameStage>{
+            plana::gameplay::GameStage::Input,
+            plana::gameplay::GameStage::PrePhysics,
+            plana::gameplay::GameStage::PostPhysics,
+            plana::gameplay::GameStage::PreAnim,
+        }
+    );
+
+    const nlohmann::json SystemsJson = EngineRuntime.Inspect()["systems"];
+    CHECK(SystemsJson["built"].get<bool>());
+    CHECK(SystemsJson["stages"]["Anim"][0]["name"] == "anim.step");
+    CHECK(SystemsJson["stages"]["Anim"][0]["run_count"].get<plana::u64>() >= 1);
+    CHECK(SystemsJson["stages"]["RenderSync"][1]["run_count"].get<plana::u64>() == 1);
+
+    EngineRuntime.Shutdown();
+    CHECK(EngineRuntime.GetSystems().GetSystemCount() == 0);
+
+    // Without a game module the adapters are absent and the engine order is unchanged.
+    Config.GameModule = nullptr;
+    REQUIRE(EngineRuntime.Initialize(Config));
+    CHECK(EngineRuntime.GetSystems().GetStageOrder(SystemStage::Input) == Names{"runtime.player_character_input"});
+    CHECK(
+        EngineRuntime.GetSystems().GetStageOrder(SystemStage::PostPhysics) ==
+        Names{"runtime.humanoid_post_physics", "runtime.camera_rig"}
+    );
+    CHECK(EngineRuntime.StepFrame());
+    EngineRuntime.Shutdown();
 
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
