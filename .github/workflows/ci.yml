@@ -181,10 +181,22 @@ jobs:
         if: env.RUN_BUILD == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build pkg-config curl zip unzip tar clang-format clang-tidy libvulkan1 mesa-vulkan-drivers
+          sudo apt-get install -y ninja-build pkg-config curl zip unzip tar libvulkan1 mesa-vulkan-drivers
           # vcpkg builds vulkan-validationlayers from source on Linux; its CMakeLists enables all WSI
           # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
           sudo apt-get install -y libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
+
+      - name: Set up Python
+        if: env.RUN_BUILD == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Pinned to major 22 like clang-format: Ubuntu's apt clang-tidy is too old for --experimental-custom-checks,
+      # so the AGENTS.md auto rule (cmake/ClangTidyCustomChecks.yaml) would be skipped. 22.1.3 is not on PyPI.
+      - name: Install clang-tidy 22 and clang-format 22.1.3
+        if: env.RUN_BUILD == 'true'
+        run: python3 -m pip install clang-tidy==22.1.8 clang-format==22.1.3
 
       # vcpkg rebuilds ports when the runner image's compiler changes, but an exact cache-key hit is never saved
       # again, so a key without the image version would keep every later run rebuilding them. Keying on the image
