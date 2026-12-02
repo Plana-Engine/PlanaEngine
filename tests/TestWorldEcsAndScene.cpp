@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "TestTempPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimGraph.h"
 #include "plana/core/Log.h"
@@ -68,7 +69,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
-    const std::filesystem::path TempContent = std::filesystem::temp_directory_path() / "plana_m2_hotreload_test";
+    const std::filesystem::path TempContent = plana::test::MakeUniqueTempPath("plana_m2_hotreload_test");
     std::error_code Ec;
     std::filesystem::remove_all(TempContent, Ec);
     std::filesystem::create_directories(TempContent / "scenes", Ec);

@@ -6,6 +6,8 @@
 
 #if !defined(PLANA_HEADLESS_ONLY)
 
+#include "TestGpu.h"
+#include "TestTempPath.h"
 #include "plana/devtools/DevToolsApp.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -39,8 +41,7 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Cfg)) {
-        SUCCEED("No Vulkan 1.3 GPU/ICD available; skipping DevTools composition test");
-        return;
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools composition test");
     }
 
     plana::devtools::DevToolsSession Session;
@@ -126,7 +127,7 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
 
     // Verify Ctrl+S shortcut saves the active scene JSON atomically into VFS content root
     {
-        const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_devtools_ctrl_s_test";
+        const std::filesystem::path TempDir = plana::test::MakeUniqueTempPath("plana_devtools_ctrl_s_test");
         std::error_code FsErr;
         std::filesystem::remove_all(TempDir, FsErr);
         std::filesystem::create_directories(TempDir / "scenes", FsErr);
@@ -177,8 +178,7 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Cfg)) {
-        SUCCEED("No Vulkan 1.3 GPU/ICD available; skipping DevTools Load Scene test");
-        return;
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools Load Scene test");
     }
     Engine.ClearWorldScene("empty");
 

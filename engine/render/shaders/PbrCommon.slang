@@ -18,12 +18,16 @@ public static const uint ToonFlagHasShadeColor = 2u;
 public static const uint ToonFlagDisableSeeThrough = 4u;
 public static const uint ToonFlagEyeParallax = 8u;
 
+// The flag constants below mirror plana/render/ShaderInterop.h (checked by the [render][guardrails] test).
 // GpuInstanceData::Flags bits shared by PbrLit / CullInstances / ShadowDepth / SelectionOutline.
 public static const uint InstanceFlagCastShadow = 1u;
 public static const uint InstanceFlagHasExtra = 2u;
 public static const uint InstanceFlagColor0 = 4u;
 public static const uint InstanceFlagUv1 = 8u;
 public static const uint InstanceFlagOverrideShading = 16u;
+// With InstanceFlagOverrideShading set, the shading model is (Flags >> Shift) & Mask.
+public static const uint InstanceOverrideModelShift = 5u;
+public static const uint InstanceOverrideModelMask = 3u;
 public static const uint InstanceFlagDoubleSided = 128u;
 public static const uint InstanceFlagHasSkinning = 256u;
 public static const uint InstanceFlagHasMorph = 512u;
@@ -31,6 +35,11 @@ public static const uint InstanceFlagAlphaBlend = 1024u;
 public static const uint InstanceFlagHairStencil = 2048u;
 public static const uint InstanceFlagOutline = 8192u;
 public static const uint InstanceFlagOutlineNormal = 16384u;
+
+// GpuMaterialData::MaterialFlags bits.
+public static const uint MaterialFlagAlphaMask = 1u;
+public static const uint MaterialFlagDoubleSided = 2u;
+public static const uint MaterialFlagAlphaBlend = 4u;
 
 // Matches GpuMaterialData in GpuAssetCache.h (160 bytes = 10 * 16B).
 public struct GpuMaterialData {
@@ -43,7 +52,7 @@ public struct GpuMaterialData {
     public uint EmissiveBindlessIndex;
     public uint CustomBindlessIndex; // Toon: MToon shade-multiply texture
     public uint ShadingModel;        // 0=LitPBR, 1=Unlit, 2=Toon
-    public uint MaterialFlags;       // bit0=AlphaMask, bit1=DoubleSided, bit2=AlphaBlend
+    public uint MaterialFlags;       // MaterialFlag* bits
     public uint PartRole;            // PartRole* (Toon sub-profile)
     public float4 CustomParams;      // Toon: x=ShadingShift, y=ShadingToony, z=ShadeLuminance
     public float4 ToonParams;        // x=OutlineWidthScale, y=RimScale, z=SpecularScale, w=ShadowScale

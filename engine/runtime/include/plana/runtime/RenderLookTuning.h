@@ -11,6 +11,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/render/CameraView.h"
+#include "plana/world/ProfileTuningStore.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -139,47 +140,34 @@ struct PostProcessLookParams {
     void ApplyTo(render::RenderPostProcessSettings& Settings) const;
 };
 
-// Named-profile tuning store (same contract as CameraTuningStore) shared by the Toon and
-// PostProcess look domains. Instantiated for ToonLookParams and PostProcessLookParams only.
+// Traits binding a look parameter struct (ToonLookParams / PostProcessLookParams) to the shared
+// world::ProfileTuningStore. Look files may omit fields and profiles: missing fields fall back to
+// the struct defaults on every load.
 template <typename ParamsType>
-class ProfiledLookStore {
-public:
-    ProfiledLookStore();
-
-    void ResetDefaults();
-
-    [[nodiscard]] const ParamsType& GetProfile(std::string_view ProfileName) const;
-    [[nodiscard]] bool HasProfile(std::string_view ProfileName) const;
-    [[nodiscard]] const std::string& GetDefaultProfileName() const noexcept {
-        return DefaultProfileName;
+struct ProfiledLookTraits {
+    using Params = ParamsType;
+    static constexpr world::ProfileTuningPolicy Policy{
+        .StrictSchemaVersion = false,
+        .RequireProfileOnLoad = false,
+        .ResetFallbackOnLoad = true,
+    };
+    [[nodiscard]] static std::string_view DomainKey() noexcept {
+        return ParamsType::DomainLabel();
     }
-    void SetProfile(std::string ProfileName, const ParamsType& Params);
-
-    [[nodiscard]] u64 GetRevision() const noexcept {
-        return Revision;
+    static void BuildDefaults(
+        std::string& OutDefaultProfileName,
+        std::unordered_map<std::string, Params>& OutProfiles
+    ) {
+        OutDefaultProfileName = "default";
+        OutProfiles.emplace("default", Params{});
     }
-
-    [[nodiscard]] nlohmann::json ToJson() const;
-    [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
-    [[nodiscard]] bool LoadFromFile(
-        const platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    );
-    [[nodiscard]] bool SaveToFile(
-        platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    ) const;
-    [[nodiscard]] nlohmann::json Inspect() const;
-
-private:
-    std::string DefaultProfileName = "default";
-    std::unordered_map<std::string, ParamsType> Profiles;
-    ParamsType FallbackProfile{};
-    u64 Revision = 1;
+    [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError) {
+        return ParamsType::Validate(Candidate, OutError);
+    }
 };
+
+template <typename ParamsType>
+using ProfiledLookStore = world::ProfileTuningStore<ProfiledLookTraits<ParamsType>>;
 
 using ToonLookStore = ProfiledLookStore<ToonLookParams>;
 using PostProcessLookStore = ProfiledLookStore<PostProcessLookParams>;

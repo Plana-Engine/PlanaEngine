@@ -323,6 +323,16 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
+    // Which Initialize() stages came up, so a failure tears down exactly those (see RollBackInitialize).
+    struct InitRollback {
+        bool VfsUp = false;
+        bool JobsUp = false;
+        bool AssetsUp = false;
+        bool PhysicsUp = false;
+        bool GameModuleUp = false;
+        bool PlatformUp = false;
+    };
+    void RollBackInitialize(const InitRollback& Rollback);
     void RegisterCoreTuningDomains();
     void CheckSceneGameModuleRequirement();
     [[nodiscard]] gameplay::GameModuleContext MakeGameContext() noexcept;

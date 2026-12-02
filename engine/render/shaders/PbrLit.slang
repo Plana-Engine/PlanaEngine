@@ -68,7 +68,7 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     float3 PrevBasePos = Input.Position;
     float3 BaseNormal = Input.Normal;
 
-    if ((Inst.Flags & 512u) != 0u && Inst.ActiveMorphCount > 0u &&
+    if ((Inst.Flags & InstanceFlagHasMorph) != 0u && Inst.ActiveMorphCount > 0u &&
         Globals.MorphDeltaBufferBindless != 0xFFFFFFFFu &&
         Globals.ActiveMorphBufferBindless != 0xFFFFFFFFu) {
         for (uint MIdx = 0u; MIdx < Inst.ActiveMorphCount; ++MIdx) {
@@ -94,7 +94,7 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     float3 SkinCol1 = float3(0.0, 1.0, 0.0);
     float3 SkinCol2 = float3(0.0, 0.0, 1.0);
 
-    if ((Inst.Flags & 256u) != 0u && Inst.BoneCount > 0u &&
+    if ((Inst.Flags & InstanceFlagHasSkinning) != 0u && Inst.BoneCount > 0u &&
         Globals.SkinVertexBufferBindless != 0xFFFFFFFFu &&
         Globals.BonePaletteBufferBindless != 0xFFFFFFFFu) {
         GpuSkinVertex SkinVtx =
@@ -164,17 +164,17 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     float4 VColor = float4(1.0, 1.0, 1.0, 1.0);
     float2 Uv1 = Input.Uv0;
     float3 OutlineLocalN = BaseNormal;
-    if ((Inst.Flags & 2u) != 0u && Globals.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
+    if ((Inst.Flags & InstanceFlagHasExtra) != 0u && Globals.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
         // Slang SV_VertexID is 0-based relative to BaseVertex; Inst.ExtraVertexBase already
         // includes Submesh.BaseVertex.
         uint LocalVertIdx = VertexId;
         GpuExtraVertex Extra =
             ExtraVertexBuffers[NonUniformResourceIndex(Globals.ExtraVertexBufferBindless)]
                               [Inst.ExtraVertexBase + LocalVertIdx];
-        if ((Inst.Flags & 4u) != 0u) {
+        if ((Inst.Flags & InstanceFlagColor0) != 0u) {
             VColor = UnpackRgba8Unorm(Extra.Color0Rgba8);
         }
-        if ((Inst.Flags & 8u) != 0u) {
+        if ((Inst.Flags & InstanceFlagUv1) != 0u) {
             Uv1 = Extra.Uv1;
         }
         if ((Inst.Flags & InstanceFlagOutlineNormal) != 0u) {
@@ -196,7 +196,7 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
         float PixelWorld =
             2.0 * Globals.CameraParams.z * OutlineViewDepth / max(Globals.ViewportSizeAndInv.y, 1.0);
         float WidthScale = max(OutlineMat.ToonParams.x, 0.0);
-        if ((Inst.Flags & 4u) != 0u) {
+        if ((Inst.Flags & InstanceFlagColor0) != 0u) {
             // COLOR_0 alpha paints per-vertex outline thickness (0 = hide the line).
             WidthScale *= VColor.a;
         }
@@ -326,7 +326,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
 
     float3 GeomN = normalize(Input.WorldNormal);
     float FaceSign = 1.0;
-    if (!IsFrontFace && (Mat.MaterialFlags & 2u) != 0u) {
+    if (!IsFrontFace && (Mat.MaterialFlags & MaterialFlagDoubleSided) != 0u) {
         GeomN = -GeomN;
         FaceSign = -1.0;
     }
@@ -348,7 +348,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         BindlessTextures[NonUniformResourceIndex(Mat.AlbedoBindlessIndex)].Sample(AlbedoUv);
     float4 BaseColor = AlbedoSample * Mat.BaseColorFactor * Input.VertexColor;
 
-    if ((Mat.MaterialFlags & 1u) != 0u && BaseColor.a < Mat.PbrFactors.w) {
+    if ((Mat.MaterialFlags & MaterialFlagAlphaMask) != 0u && BaseColor.a < Mat.PbrFactors.w) {
         discard;
     }
 
@@ -370,8 +370,8 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         Mat.EmissiveAndNormalScale.xyz;
 
     uint ShadingModel = Mat.ShadingModel;
-    if ((Inst.Flags & 16u) != 0u) {
-        ShadingModel = (Inst.Flags >> 5u) & 3u;
+    if ((Inst.Flags & InstanceFlagOverrideShading) != 0u) {
+        ShadingModel = (Inst.Flags >> InstanceOverrideModelShift) & InstanceOverrideModelMask;
     }
 
     float3 V = normalize(-Input.CameraRelativePos);
@@ -537,7 +537,7 @@ void FragmentMainDepthOnly(PbrVertexOutput Input) {
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
     GpuMaterialData Mat =
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Inst.MaterialIndex];
-    if ((Mat.MaterialFlags & 1u) != 0u) {
+    if ((Mat.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
         float Alpha =
             BindlessTextures[NonUniformResourceIndex(Mat.AlbedoBindlessIndex)].Sample(Input.Uv0).a *
             Mat.BaseColorFactor.a * Input.VertexColor.a;
@@ -562,7 +562,7 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
         BindlessTextures[NonUniformResourceIndex(Mat.AlbedoBindlessIndex)].Sample(Input.Uv0);
     // COLOR_0 alpha drives outline width in the vertex stage, so it is excluded from coverage.
     float4 BaseColor = AlbedoSample * Mat.BaseColorFactor * float4(Input.VertexColor.rgb, 1.0);
-    if ((Mat.MaterialFlags & 1u) != 0u && BaseColor.a < Mat.PbrFactors.w) {
+    if ((Mat.MaterialFlags & MaterialFlagAlphaMask) != 0u && BaseColor.a < Mat.PbrFactors.w) {
         discard;
     }
 
