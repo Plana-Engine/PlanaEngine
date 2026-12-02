@@ -989,14 +989,14 @@ function Invoke-LiveIpcSpawnDemo {
     $RandX = [Math]::Round((Get-Random -Minimum -25 -Maximum 26) / 10.0, 2)
     $RandY = [Math]::Round((Get-Random -Minimum 8 -Maximum 28) / 10.0, 2)
     $RandZ = [Math]::Round((Get-Random -Minimum -20 -Maximum 21) / 10.0, 2)
-    $Shape = @("Sphere", "Box")[(Get-Random -Minimum 0 -Maximum 2)]
+    $Shape = @("sphere", "box")[(Get-Random -Minimum 0 -Maximum 2)]
     $EntityName = "Live" + $Shape + "_" + (Get-Random -Minimum 100 -Maximum 999)
 
     $TmpScript = Join-Path $RepoRoot "build\launcher_ipc_spawn.jsonl"
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $TmpScript) | Out-Null
 
     $Lines = @(
-        ('{"jsonrpc":"2.0","id":1,"method":"entity.spawn","params":{"name":"' + $EntityName + '","components":{"Transform":{"position":[' + $RandX + ',' + $RandY + ',' + $RandZ + '],"scale":[0.9,0.9,0.9]},"ProceduralMesh":{"shape":"' + $Shape + '","tint_color":[1.0,0.82,0.22,1.0],"wireframe_debug":true},"KinematicMotion":{"angular_velocity_rad":[0.4,1.3,0.2],"enabled":true}}}}'),
+        ('{"jsonrpc":"2.0","id":1,"method":"entity.spawn","params":{"name":"' + $EntityName + '","components":{"Transform":{"position":[' + $RandX + ',' + $RandY + ',' + $RandZ + '],"scale":[0.9,0.9,0.9]},"StaticMesh":{"mesh_asset_path":"engine://primitives/' + $Shape + '","material_override_path":"engine://materials/checker","tint_color":[1.0,0.82,0.22,1.0],"wireframe_debug":true},"KinematicMotion":{"angular_velocity_rad":[0.4,1.3,0.2],"enabled":true}}}}'),
         '{"jsonrpc":"2.0","id":2,"method":"debug.draw","params":{"kind":"axes","origin":[0.0,0.05,0.0],"length":2.0,"duration_frames":0}}',
         '{"jsonrpc":"2.0","id":3,"method":"perf.snapshot","params":{}}'
     )

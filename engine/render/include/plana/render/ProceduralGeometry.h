@@ -1,6 +1,8 @@
 #pragma once
 
 #include <array>
+#include <optional>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Math.h"
@@ -34,5 +36,16 @@ struct ProceduralGeometryAtlas {
 };
 
 [[nodiscard]] ProceduralGeometryAtlas BuildProceduralGeometryAtlas();
+
+// Built-in engine assets. They are keys, not files: StaticMeshComponent::MeshAssetPath names a primitive
+// drawn from the procedural geometry atlas, and the checker key names the renderer's default checkerboard
+// material. A primitive with no material override uses the default solid material.
+inline constexpr std::string_view BuiltinBoxMeshPath = "engine://primitives/box";
+inline constexpr std::string_view BuiltinSphereMeshPath = "engine://primitives/sphere";
+inline constexpr std::string_view BuiltinPlaneMeshPath = "engine://primitives/plane";
+inline constexpr std::string_view BuiltinCheckerMaterialPath = "engine://materials/checker";
+
+// Primitive kind for a built-in mesh key; nullopt for any other mesh path.
+[[nodiscard]] std::optional<RenderMeshKind> FindBuiltinMesh(std::string_view MeshAssetPath) noexcept;
 
 }  // namespace plana::render

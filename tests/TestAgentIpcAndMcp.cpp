@@ -304,34 +304,34 @@ TEST_CASE(
                           {"components",
                            {
                                {"Transform", {{"position", {0.0, 0.0, 0.0}}, {"scale", {16.0, 1.0, 16.0}}}},
-                               {"ProceduralMesh",
-                                {{"shape", "Plane"},
+                               {"StaticMesh",
+                                {{"mesh_asset_path", "engine://primitives/plane"},
+                                 {"material_override_path", "engine://materials/checker"},
                                  {"tint_color", {0.72, 0.78, 0.86, 1.0}},
-                                 {"uv_scale", {8.0, 8.0}},
-                                 {"use_checker_texture", true}}},
+                                 {"uv_scale", {8.0, 8.0}}}},
                            }},
                       }
     )
                       .value("isError", true));
 
-    REQUIRE_FALSE(
-        CallMcpTool(
-            Mcp,
-            4,
-            "entity_spawn",
-            {
-                {"name", "RedBox"},
-                {"components",
-                 {
-                     {"Transform", {{"position", {-1.25, 0.65, 0.0}}, {"scale", {1.3, 1.3, 1.3}}}},
-                     {"ProceduralMesh",
-                      {{"shape", "Box"}, {"tint_color", {0.95, 0.35, 0.30, 1.0}}, {"use_checker_texture", true}}},
-                     {"KinematicMotion", {{"angular_velocity_rad", {0.0, 1.2, 0.0}}, {"enabled", true}}},
-                 }},
-            }
-        )
-            .value("isError", true)
-    );
+    REQUIRE_FALSE(CallMcpTool(
+                      Mcp,
+                      4,
+                      "entity_spawn",
+                      {
+                          {"name", "RedBox"},
+                          {"components",
+                           {
+                               {"Transform", {{"position", {-1.25, 0.65, 0.0}}, {"scale", {1.3, 1.3, 1.3}}}},
+                               {"StaticMesh",
+                                {{"mesh_asset_path", "engine://primitives/box"},
+                                 {"material_override_path", "engine://materials/checker"},
+                                 {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
+                               {"KinematicMotion", {{"angular_velocity_rad", {0.0, 1.2, 0.0}}, {"enabled", true}}},
+                           }},
+                      }
+    )
+                      .value("isError", true));
 
     REQUIRE_FALSE(CallMcpTool(
                       Mcp,
@@ -342,11 +342,11 @@ TEST_CASE(
                           {"components",
                            {
                                {"Transform", {{"position", {1.25, 0.75, 0.0}}, {"scale", {1.5, 1.5, 1.5}}}},
-                               {"ProceduralMesh",
-                                {{"shape", "Sphere"},
+                               {"StaticMesh",
+                                {{"mesh_asset_path", "engine://primitives/sphere"},
+                                 {"material_override_path", "engine://materials/checker"},
                                  {"tint_color", {0.25, 0.78, 0.96, 1.0}},
-                                 {"uv_scale", {2.0, 1.0}},
-                                 {"use_checker_texture", true}}},
+                                 {"uv_scale", {2.0, 1.0}}}},
                            }},
                       }
     )
@@ -462,10 +462,10 @@ TEST_CASE(
         Mcp,
         13,
         "world_query",
-        {{"with_components", {"Transform", "ProceduralMesh"}}, {"include_schemas", true}}
+        {{"with_components", {"Transform", "StaticMesh"}}, {"include_schemas", true}}
     );
     REQUIRE(QueryRes["structuredContent"]["matched_count"] == 3);
-    REQUIRE(QueryRes["structuredContent"]["component_schemas"].contains("ProceduralMesh"));
+    REQUIRE(QueryRes["structuredContent"]["component_schemas"].contains("StaticMesh"));
 
     const auto PerfRes = CallMcpTool(Mcp, 14, "perf_snapshot", nlohmann::json::object());
     REQUIRE_FALSE(PerfRes.value("isError", true));
@@ -485,7 +485,7 @@ TEST_CASE(
 
     // 6. Verify CLI --rpc batch execution end-to-end
     const std::string RpcSpawn =
-        R"({"jsonrpc":"2.0","id":1,"method":"entity.spawn","params":{"name":"CliBox","components":{"Transform":{"position":[0,1,0]},"ProceduralMesh":{"shape":"Box"}}}})";
+        R"({"jsonrpc":"2.0","id":1,"method":"entity.spawn","params":{"name":"CliBox","components":{"Transform":{"position":[0,1,0]},"StaticMesh":{"mesh_asset_path":"engine://primitives/box"}}}})";
     const std::string RpcQuery = R"({"jsonrpc":"2.0","id":2,"method":"world.query","params":{"name":"CliBox"}})";
     const std::array<std::string_view, 8> CliRpcArgs = {
         "--headless",

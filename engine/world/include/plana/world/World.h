@@ -19,6 +19,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/Entity.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::world {
 
@@ -151,6 +152,13 @@ public:
     [[nodiscard]] core::Uuid GetUuid(EntityId Entity) const noexcept;
     [[nodiscard]] EntityId FindEntityByUuid(const core::Uuid& Id) const noexcept;
     [[nodiscard]] EntityId FindEntityByName(std::string_view Name) const noexcept;
+
+    // EntityRef links (see EntityRef.h): MakeRef captures an entity's Uuid; Resolve returns the linked alive entity
+    // (invalid when unset or gone), using the cache when it still matches. The non-const overload also refreshes
+    // the cache.
+    [[nodiscard]] EntityRef MakeRef(EntityId Entity) const noexcept;
+    [[nodiscard]] EntityId Resolve(const EntityRef& Ref) const noexcept;
+    EntityId Resolve(EntityRef& Ref) const noexcept;
 
     // Returns all alive entities sorted in ascending EntityId order for deterministic processing.
     [[nodiscard]] std::vector<EntityId> GetAliveEntitiesSorted() const;
@@ -421,7 +429,8 @@ public:
     );
 
     // --- Deterministic Simulation Stages ---
-    void StepSimulation(f64 FixedDeltaSeconds, f64 SpeedScale = 1.0);
+    // Integrates KinematicMotionComponent velocities into transforms (system world.kinematic_motion).
+    void StepKinematicMotion(f64 FixedDeltaSeconds, f64 SpeedScale = 1.0);
     void SyncTransforms();
 
     [[nodiscard]] DebugDrawBuffer& GetDebugDraw() noexcept {

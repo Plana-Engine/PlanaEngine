@@ -60,11 +60,14 @@ def transform(position, rotation=(1.0, 0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0)):
     }
 
 
-def procedural(shape, tint, uv_scale=(1.0, 1.0), checker=False):
+def primitive(shape, tint, uv_scale=(1.0, 1.0), checker=False):
+    """StaticMesh of a built-in engine primitive (shape: "box" | "sphere" | "plane")."""
     return {
-        "shape": shape,
+        "cast_shadows": True,
+        "material_override_path": "engine://materials/checker" if checker else "",
+        "mesh_asset_path": f"engine://primitives/{shape}",
+        "shading_override": "FromMaterial",
         "tint_color": list(tint),
-        "use_checker_texture": checker,
         "uv_scale": list(uv_scale),
         "visible": True,
         "wireframe_debug": False,
@@ -105,21 +108,21 @@ def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_intensi
         {
             "uuid": uuid(3), "name": "StudioFloor", "tag": "",
             "components": {
-                "ProceduralMesh": procedural("Plane", [0.62, 0.62, 0.66, 1.0], (24.0, 24.0), True),
+                "StaticMesh": primitive("plane", [0.62, 0.62, 0.66, 1.0], (24.0, 24.0), True),
                 "Transform": transform([0.0, 0.0, 0.0], scale=[24.0, 1.0, 24.0]),
             },
         },
         {
             "uuid": uuid(4), "name": "BackdropWall", "tag": "",
             "components": {
-                "ProceduralMesh": procedural("Box", [0.78, 0.72, 0.80, 1.0]),
+                "StaticMesh": primitive("box", [0.78, 0.72, 0.80, 1.0]),
                 "Transform": transform([0.0, 1.5, -1.6], scale=[6.0, 3.0, 0.12]),
             },
         },
         {
             "uuid": uuid(5), "name": "BustPedestal", "tag": "",
             "components": {
-                "ProceduralMesh": procedural("Box", [0.30, 0.30, 0.36, 1.0]),
+                "StaticMesh": primitive("box", [0.30, 0.30, 0.36, 1.0]),
                 "Transform": transform([0.42, 0.48, 0.0], scale=[0.30, 0.96, 0.30]),
             },
         },

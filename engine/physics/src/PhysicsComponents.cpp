@@ -110,14 +110,18 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
                 "LinearVelocity",
                 &RigidBodyComponent::LinearVelocity,
                 ReplicatedDefault,
-                "World-space linear velocity [vx, vy, vz] in m/s"
+                "World-space linear velocity [vx, vy, vz] in m/s. Dynamic: initial/commanded velocity. Kinematic: read "
+                "back "
+                "from Jolt only (move a kinematic body with KinematicMotion or its Transform)"
             )
             .Field(
                 "angular_velocity_rad",
                 "AngularVelocityRad",
                 &RigidBodyComponent::AngularVelocityRad,
                 ReplicatedDefault,
-                "World-space angular velocity [wx, wy, wz] in rad/s"
+                "World-space angular velocity [wx, wy, wz] in rad/s. Dynamic: initial/commanded velocity. Kinematic: "
+                "read "
+                "back from Jolt only (rotate a kinematic body with KinematicMotion or its Transform)"
             )
             .Field(
                 "enabled",

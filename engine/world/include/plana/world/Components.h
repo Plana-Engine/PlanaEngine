@@ -77,23 +77,6 @@ struct TransformComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-enum class PrimitiveShape : u8 {
-    Box = 0,
-    Sphere = 1,
-    Plane = 2,
-};
-
-struct ProceduralMeshComponent {
-    PrimitiveShape Shape = PrimitiveShape::Box;
-    core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
-    core::Vec2 UvScale{1.0f, 1.0f};
-    bool UseCheckerTexture = true;
-    bool WireframeDebug = false;
-    bool Visible = true;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
 enum class ShadingModelOverride : u8 {
     FromMaterial = 0,
     LitPbr = 1,
@@ -101,7 +84,8 @@ enum class ShadingModelOverride : u8 {
     Toon = 3,
 };
 
-// M3 cooked static mesh / glTF model prefab renderer component.
+// Static mesh renderer: a cooked mesh / glTF model prefab key, or a built-in engine primitive
+// (engine://primitives/box, sphere, plane; see plana/render/ProceduralGeometry.h).
 struct StaticMeshComponent {
     std::string MeshAssetPath;
     std::string MaterialOverridePath;
@@ -109,6 +93,7 @@ struct StaticMeshComponent {
     core::Vec2 UvScale{1.0f, 1.0f};
     ShadingModelOverride ShadingOverride = ShadingModelOverride::FromMaterial;
     bool CastShadows = true;
+    bool WireframeDebug = false;
     bool Visible = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

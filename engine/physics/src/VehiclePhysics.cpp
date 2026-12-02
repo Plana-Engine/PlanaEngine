@@ -277,18 +277,11 @@ const core::TypeDescriptor& VehicleWheelVisualComponent::DescribeType() {
             "Synchronizes a visual wheel mesh entity with a simulated Jolt wheel."
         )
             .Field(
-                "vehicle_entity_uuid",
-                "VehicleEntityUuid",
-                &VehicleWheelVisualComponent::VehicleEntityUuid,
+                "vehicle",
+                "Vehicle",
+                &VehicleWheelVisualComponent::Vehicle,
                 core::FieldFlags::Default,
-                "UUID of the parent Vehicle entity (takes precedence over vehicle_entity_name)"
-            )
-            .Field(
-                "vehicle_entity_name",
-                "VehicleEntityName",
-                &VehicleWheelVisualComponent::VehicleEntityName,
-                core::FieldFlags::Default,
-                "Fallback name of the parent Vehicle entity if UUID is unset"
+                "UUID of the Vehicle entity whose wheel this entity shows"
             )
             .Field("wheel_index", "WheelIndex", &VehicleWheelVisualComponent::WheelIndex)
             .Field("model_right_axis", "ModelRightAxis", &VehicleWheelVisualComponent::ModelRightAxis)
@@ -701,17 +694,26 @@ void SyncVehiclesFromWorld(
                 NewRec->LastRotation = SafeNormalizeQuat(Trans.Rotation);
                 NewRec->LastScale = Trans.Scale;
 
-                const std::array<f32, 4> ZeroAngles{0.0f, 0.0f, 0.0f, 0.0f};
+                // A rebuilt record resumes the drivetrain and wheels from the carried component state (a fresh scene
+                // starts with the defaults: idle RPM, neutral, wheels at rest).
+                std::array<f32, 4> CarriedAngles{0.0f, 0.0f, 0.0f, 0.0f};
+                std::array<f32, 4> CarriedAngVel{0.0f, 0.0f, 0.0f, 0.0f};
+                for (usize Idx = 0; Idx < 4u; ++Idx) {
+                    CarriedAngles[Idx] = Veh.Wheels[Idx].SpinAngleRad;
+                    CarriedAngVel[Idx] = Veh.Wheels[Idx].AngularVelocityRad;
+                }
+                const f32 CarriedRpm =
+                    std::clamp(Veh.EngineRpm, Tuning.MinEngineRpm, std::max(Tuning.MinEngineRpm, Tuning.MaxEngineRpm));
                 if (!ConfigureVehicleConstraintOnBody(
                         State,
                         Sim,
                         *NewRec,
                         Tuning,
                         Trans.Scale,
-                        Tuning.MinEngineRpm,
-                        0,
-                        ZeroAngles,
-                        ZeroAngles
+                        CarriedRpm,
+                        Veh.CurrentGear,
+                        CarriedAngles,
+                        CarriedAngVel
                     )) {
                     BodyIface.RemoveBody(ChassisId);
                     BodyIface.DestroyBody(ChassisId);
@@ -845,13 +847,14 @@ void StepVehiclesPreUpdate(
         Veh->EffectiveSteerScale = EffectiveSteerScale;
         const f32 DesiredSteer = std::clamp(Veh->SteerInput, -1.0f, 1.0f) * EffectiveSteerScale;
         const bool IsReturningOrCounterSteering =
-            (std::abs(DesiredSteer) < 0.02f) || (DesiredSteer * Record.SmoothedSteerInput < 0.0f);
+            (std::abs(DesiredSteer) < 0.02f) || (DesiredSteer * Veh->CurrentSteerInput < 0.0f);
         const f32 EffectiveRateDegPerSec = IsReturningOrCounterSteering
             ? std::max(Tuning.SteerRateDegPerSec, Tuning.SteerReturnRateDegPerSec)
             : Tuning.SteerRateDegPerSec;
         const f32 MaxSteerStep = (EffectiveRateDegPerSec / std::max(1.0f, Tuning.MaxSteerAngleDeg)) * Dt;
-        const f32 SteerDelta = std::clamp(DesiredSteer - Record.SmoothedSteerInput, -MaxSteerStep, MaxSteerStep);
-        Record.SmoothedSteerInput = std::clamp(Record.SmoothedSteerInput + SteerDelta, -1.0f, 1.0f);
+        // CurrentSteerInput is the carried smoothing state (runtime only), not just telemetry.
+        const f32 SteerDelta = std::clamp(DesiredSteer - Veh->CurrentSteerInput, -MaxSteerStep, MaxSteerStep);
+        Veh->CurrentSteerInput = std::clamp(Veh->CurrentSteerInput + SteerDelta, -1.0f, 1.0f);
 
         const f32 RawThrottle = std::clamp(Veh->ThrottleInput, 0.0f, 1.0f);
         const f32 RawBrake = std::clamp(Veh->BrakeInput, 0.0f, 1.0f);
@@ -893,7 +896,7 @@ void StepVehiclesPreUpdate(
         }
 
         Record.HandbrakeActive = Veh->HandbrakeInput;
-        Record.Controller->SetDriverInput(ForwardCmd, Record.SmoothedSteerInput, BrakeCmd, HandbrakeCmd);
+        Record.Controller->SetDriverInput(ForwardCmd, Veh->CurrentSteerInput, BrakeCmd, HandbrakeCmd);
 
         const bool HasActiveDriverInput =
             RawThrottle > 0.005f || RawBrake > 0.005f || Veh->HandbrakeInput || std::abs(Veh->SteerInput) > 0.005f;
@@ -963,7 +966,6 @@ void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState
             const core::Vec3 WorldForward = NewRot * core::Vec3{0.0f, 0.0f, 1.0f};
             Veh->ForwardSpeedMps = glm::dot(LinVel, WorldForward);
             Veh->SpeedKmh = glm::length(LinVel) * 3.6f;
-            Veh->CurrentSteerInput = Record.SmoothedSteerInput;
 
             if (Record.Controller != nullptr) {
                 Veh->EngineRpm = Record.Controller->GetEngine().GetCurrentRPM();
@@ -1016,31 +1018,11 @@ void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState
         [&](world::EntityId /*WheelEnt*/,
             world::TransformComponent& WheelTrans,
             VehicleWheelVisualComponent& WheelVis) {
-            bool NeedsResolve = !WheelVis.VehicleEntity.IsValid() || !TargetWorld.IsAlive(WheelVis.VehicleEntity) ||
-                !Sim.VehiclesByEntity.contains(WheelVis.VehicleEntity.Pack64());
-            if (!NeedsResolve && WheelVis.VehicleEntityUuid.IsValid()) {
-                if (TargetWorld.GetUuid(WheelVis.VehicleEntity) != WheelVis.VehicleEntityUuid) {
-                    NeedsResolve = true;
-                }
-            } else if (!NeedsResolve && !WheelVis.VehicleEntityName.empty()) {
-                const auto* NameComp = TargetWorld.TryGet<world::NameComponent>(WheelVis.VehicleEntity);
-                if (NameComp == nullptr || NameComp->Name != WheelVis.VehicleEntityName) {
-                    NeedsResolve = true;
-                }
-            }
-            if (NeedsResolve) {
-                WheelVis.VehicleEntity = world::EntityId{};
-                if (WheelVis.VehicleEntityUuid.IsValid()) {
-                    WheelVis.VehicleEntity = TargetWorld.FindEntityByUuid(WheelVis.VehicleEntityUuid);
-                }
-                if (!WheelVis.VehicleEntity.IsValid() && !WheelVis.VehicleEntityName.empty()) {
-                    WheelVis.VehicleEntity = TargetWorld.FindEntityByName(WheelVis.VehicleEntityName);
-                }
-            }
-            if (!WheelVis.VehicleEntity.IsValid() || WheelVis.WheelIndex >= 4u) {
+            const world::EntityId VehicleEnt = TargetWorld.Resolve(WheelVis.Vehicle);
+            if (!VehicleEnt.IsValid() || WheelVis.WheelIndex >= 4u) {
                 return;
             }
-            const auto RecIt = Sim.VehiclesByEntity.find(WheelVis.VehicleEntity.Pack64());
+            const auto RecIt = Sim.VehiclesByEntity.find(VehicleEnt.Pack64());
             if (RecIt == Sim.VehiclesByEntity.end() || RecIt->second->Constraint == nullptr) {
                 return;
             }

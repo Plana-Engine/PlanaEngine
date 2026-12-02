@@ -58,10 +58,12 @@
       "tag": "",
       "uuid": "00000000-0000-4000-8000-000000000603",
       "components": {
-        "ProceduralMesh": {
-          "shape": "Plane",
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "engine://materials/checker",
+          "mesh_asset_path": "engine://primitives/plane",
+          "shading_override": "FromMaterial",
           "tint_color": [0.62, 0.62, 0.66, 1.0],
-          "use_checker_texture": true,
           "uv_scale": [24.0, 24.0],
           "visible": true,
           "wireframe_debug": false
@@ -81,10 +83,12 @@
       "tag": "",
       "uuid": "00000000-0000-4000-8000-000000000604",
       "components": {
-        "ProceduralMesh": {
-          "shape": "Box",
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
           "tint_color": [0.78, 0.72, 0.8, 1.0],
-          "use_checker_texture": false,
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
@@ -104,10 +108,12 @@
       "tag": "",
       "uuid": "00000000-0000-4000-8000-000000000605",
       "components": {
-        "ProceduralMesh": {
-          "shape": "Box",
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
           "tint_color": [0.3, 0.3, 0.36, 1.0],
-          "use_checker_texture": false,
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false

@@ -103,6 +103,12 @@ struct CharacterControllerComponent {
     SurfaceType GroundSurface = SurfaceType::Default;
     f32 StateTimerSec = 0.0f;
 
+    // Carried simulation state (runtime only, never saved): the next fixed tick reads these back, so the Jolt
+    // CharacterVirtual can be rebuilt from the world at any time without losing a buffered jump or a crouch.
+    f32 CoyoteTimerSec = 0.0f;
+    f32 JumpBufferTimerSec = 0.0f;
+    bool UsingCrouchShape = false;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

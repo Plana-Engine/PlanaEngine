@@ -72,64 +72,6 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
     return Desc;
 }
 
-const core::TypeDescriptor& ProceduralMeshComponent::DescribeType() {
-    static const std::array<core::EnumEntry, 3> ShapeOptions = {{
-        {.Name = "Box", .Value = static_cast<i64>(PrimitiveShape::Box)},
-        {.Name = "Sphere", .Value = static_cast<i64>(PrimitiveShape::Sphere)},
-        {.Name = "Plane", .Value = static_cast<i64>(PrimitiveShape::Plane)},
-    }};
-
-    static const core::TypeDescriptor Desc = core::TypeBuilder<ProceduralMeshComponent>(
-                                                 "ProceduralMesh",
-                                                 "Procedural primitive mesh renderer (Box, Sphere, Plane)"
-    )
-                                                 .EnumField(
-                                                     "shape",
-                                                     "Shape",
-                                                     &ProceduralMeshComponent::Shape,
-                                                     ShapeOptions,
-                                                     core::FieldFlags::Default | core::FieldFlags::Replicated,
-                                                     "Primitive geometry kind"
-                                                 )
-                                                 .Field(
-                                                     "tint_color",
-                                                     "TintColor",
-                                                     &ProceduralMeshComponent::TintColor,
-                                                     core::FieldFlags::Default,
-                                                     "Linear RGBA albedo tint [r, g, b, a]"
-                                                 )
-                                                 .Field(
-                                                     "uv_scale",
-                                                     "UvScale",
-                                                     &ProceduralMeshComponent::UvScale,
-                                                     core::FieldFlags::Default,
-                                                     "Texture UV tiling factor [u, v]"
-                                                 )
-                                                 .Field(
-                                                     "use_checker_texture",
-                                                     "UseCheckerTexture",
-                                                     &ProceduralMeshComponent::UseCheckerTexture,
-                                                     core::FieldFlags::Default,
-                                                     "Sample bindless checkerboard pattern"
-                                                 )
-                                                 .Field(
-                                                     "wireframe_debug",
-                                                     "WireframeDebug",
-                                                     &ProceduralMeshComponent::WireframeDebug,
-                                                     core::FieldFlags::Default,
-                                                     "Emit bounding wireframe lines into DebugDrawBuffer"
-                                                 )
-                                                 .Field(
-                                                     "visible",
-                                                     "Visible",
-                                                     &ProceduralMeshComponent::Visible,
-                                                     core::FieldFlags::Default | core::FieldFlags::Replicated,
-                                                     "Whether this mesh is extracted into RenderScene"
-                                                 )
-                                                 .Build();
-    return Desc;
-}
-
 const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
     static const std::array<core::EnumEntry, 4> ShadingOptions = {{
         {.Name = "FromMaterial", .Value = static_cast<i64>(ShadingModelOverride::FromMaterial)},
@@ -139,20 +81,24 @@ const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
     }};
 
     static const core::TypeDescriptor Desc =
-        core::TypeBuilder<StaticMeshComponent>("StaticMesh", "Cooked static mesh or glTF model prefab renderer")
+        core::TypeBuilder<StaticMeshComponent>(
+            "StaticMesh",
+            "Static mesh renderer (cooked mesh / glTF prefab key or engine://primitives/box|sphere|plane)"
+        )
             .Field(
                 "mesh_asset_path",
                 "MeshAssetPath",
                 &StaticMeshComponent::MeshAssetPath,
                 core::FieldFlags::Default | core::FieldFlags::Replicated,
-                "Logical cooked mesh/model key or .passet path"
+                "Cooked mesh/model key, .passet path, or built-in engine://primitives/box|sphere|plane"
             )
             .Field(
                 "material_override_path",
                 "MaterialOverridePath",
                 &StaticMeshComponent::MaterialOverridePath,
                 core::FieldFlags::Default,
-                "Optional cooked material key or .passet override"
+                "Optional cooked material key, .passet override, or built-in engine://materials/checker (empty = mesh "
+                "material; solid for primitives)"
             )
             .Field(
                 "tint_color",
@@ -182,6 +128,13 @@ const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
                 &StaticMeshComponent::CastShadows,
                 core::FieldFlags::Default,
                 "Include mesh in Cascaded Shadow Map depth passes"
+            )
+            .Field(
+                "wireframe_debug",
+                "WireframeDebug",
+                &StaticMeshComponent::WireframeDebug,
+                core::FieldFlags::Default,
+                "Draw a debug wire box of the unit cube scaled by the transform"
             )
             .Field(
                 "visible",
