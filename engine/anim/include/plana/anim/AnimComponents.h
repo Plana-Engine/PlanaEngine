@@ -29,6 +29,8 @@ struct SkeletalMeshComponent {
     std::string SkeletonAssetPath;
     std::string AvatarAssetPath;
     std::string MaterialOverridePath;
+    // Modular characters: each outfit part is its own SkeletalMesh entity whose MasterPoseEntityUuid names the body
+    // entity; the part reuses the master's evaluated bone palette (zero copy) instead of animating itself.
     core::Uuid MasterPoseEntityUuid{};
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec2 UvScale{1.0f, 1.0f};
@@ -71,47 +73,62 @@ struct AnimatorComponent {
     // Root Motion extraction toggle (auto-enabled on root-motion graph states).
     bool EnableRootMotion = false;
 
-    bool EnableFootIk = false;
-    core::Vec3 LeftFootTargetModel{0.0f, 0.0f, 0.0f};
-    core::Vec3 RightFootTargetModel{0.0f, 0.0f, 0.0f};
-    core::Vec3 LeftFootNormalModel{0.0f, 1.0f, 0.0f};
-    core::Vec3 RightFootNormalModel{0.0f, 1.0f, 0.0f};
-    f32 PelvisHeightOffsetM = 0.0f;
-    f32 FootIkWeight = 0.0f;
-
     bool Playing = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Practical Humanoid IK configuration & runtime targets (Foot Placement, Look-At, Hand IK).
-struct HumanoidIkComponent {
-    bool EnableFootPlacement = true;
-    f32 FootRayUpMarginM = 0.48f;
-    f32 FootRayDownMarginM = 0.55f;
-    f32 FootSoleHeightM = 0.045f;
+// Humanoid IK features. Each is its own component: attach it to turn the feature on (Enabled pauses it without
+// losing its settings). The solvers run inside anim.step after the base pose; see docs/ARCHITECTURE.md.
+
+// Physics-raycast foot placement with pelvis height compensation. runtime.humanoid_post_physics probes the ground
+// and writes the telemetry block every tick; anim.step reads it. Telemetry fields are Inspectable only (not saved).
+struct FootPlacementComponent {
+    bool Enabled = true;
+    f32 RayUpMarginM = 0.48f;
+    f32 RayDownMarginM = 0.55f;
+    f32 SoleHeightM = 0.045f;
     f32 MaxPelvisDropM = 0.38f;
     f32 MaxPelvisRaiseM = 0.25f;
     f32 PelvisInterpSpeed = 14.0f;
     f32 KneeSwivelAngleDeg = 4.0f;
-    f32 FootIkMaxSpeedMps = 7.5f;
-    f32 FootIkStrideStartSpeedMps = 0.15f;
-    f32 FootIkStrideSpeedRangeMps = 3.0f;
-    f32 FootIkStrideWeightDrop = 0.35f;
-    f32 FootIkBlendOutSpeed = 10.0f;
+    f32 MaxSpeedMps = 7.5f;
+    f32 StrideStartSpeedMps = 0.15f;
+    f32 StrideSpeedRangeMps = 3.0f;
+    f32 StrideWeightDrop = 0.35f;
+    f32 BlendOutSpeed = 10.0f;
 
-    bool EnableLookAt = false;
-    core::WorldPos64 LookAtTargetWorld{0.0, 1.6, 5.0};
-    f32 LookAtWeight = 0.0f;
-    f32 LookAtMaxYawDeg = 75.0f;
-    f32 LookAtMaxPitchDeg = 50.0f;
+    // Telemetry: solved targets in character model space, carried to the next tick for smoothing.
+    bool Active = false;
+    f32 Weight = 0.0f;
+    f32 PelvisHeightOffsetM = 0.0f;
+    core::Vec3 LeftFootTargetModel{0.0f, 0.0f, 0.0f};
+    core::Vec3 RightFootTargetModel{0.0f, 0.0f, 0.0f};
+    core::Vec3 LeftFootNormalModel{0.0f, 1.0f, 0.0f};
+    core::Vec3 RightFootNormalModel{0.0f, 1.0f, 0.0f};
 
-    bool EnableHandIk = true;
-    core::Vec3 LeftHandTargetModel{0.18f, 1.02f, 0.42f};
-    core::Vec3 RightHandTargetModel{-0.18f, 1.02f, 0.42f};
-    core::Vec3 LeftHandPoleModel{0.45f, -0.80f, -0.38f};
-    core::Vec3 RightHandPoleModel{-0.45f, -0.80f, -0.38f};
-    f32 HandIkWeight = 0.0f;
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Head / neck / chest look-at toward a world point, clamped to a yaw / pitch cone.
+struct LookAtIkComponent {
+    bool Enabled = true;
+    core::WorldPos64 TargetWorld{0.0, 1.6, 5.0};
+    f32 Weight = 0.0f;
+    f32 MaxYawDeg = 75.0f;
+    f32 MaxPitchDeg = 50.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Two-bone left / right hand IK toward model-space targets (e.g. a steering wheel set by gameplay).
+struct HandIkComponent {
+    bool Enabled = true;
+    core::Vec3 LeftTargetModel{0.18f, 1.02f, 0.42f};
+    core::Vec3 RightTargetModel{-0.18f, 1.02f, 0.42f};
+    core::Vec3 LeftPoleModel{0.45f, -0.80f, -0.38f};
+    core::Vec3 RightPoleModel{-0.45f, -0.80f, -0.38f};
+    f32 Weight = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -135,19 +152,6 @@ struct ExpressionComponent {
     f32 BlinkIntervalSec = 3.8f;
     f32 BlinkDurationSec = 0.14f;
     f32 BlinkTimerSec = 0.0f;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// Zero-Copy MasterPose modular character outfit slots sharing the entity's evaluated bone palette.
-struct ModularCharacterComponent {
-    bool Enabled = true;
-    std::string HeadMeshPath;
-    std::string HairMeshPath;
-    std::string TopMeshPath;
-    std::string BottomMeshPath;
-    std::string ShoesMeshPath;
-    std::string AccessoryMeshPath;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

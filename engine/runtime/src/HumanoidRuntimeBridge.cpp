@@ -223,15 +223,15 @@ void SyncPostPhysicsHumanoidState(
         );
     });
 
-    // 3) Solve Physics-Raycast Foot Placement IK using data-driven HumanoidIkComponent parameters.
+    // 3) Solve physics-raycast foot placement: FootPlacementComponent settings in, its telemetry block out.
     const u32 IkGroundMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld) |
         physics::LayerBit(physics::PhysicsLayer::DynamicProp) |
         physics::LayerBit(physics::PhysicsLayer::VehicleChassis);
     world::DebugDrawBuffer& Dbg = ActiveWorld.GetDebugDraw();
 
-    ActiveWorld.EachDeterministic<world::TransformComponent, anim::HumanoidIkComponent>(
-        [&](world::EntityId Ent, const world::TransformComponent& Trans, anim::HumanoidIkComponent& Ik) {
-            auto* Animator = ActiveWorld.TryGet<anim::AnimatorComponent>(Ent);
+    ActiveWorld.EachDeterministic<world::TransformComponent, anim::FootPlacementComponent>(
+        [&](world::EntityId Ent, const world::TransformComponent& Trans, anim::FootPlacementComponent& Foot) {
+            const auto* Animator = ActiveWorld.TryGet<anim::AnimatorComponent>(Ent);
             if (Animator == nullptr) {
                 return;
             }
@@ -249,8 +249,8 @@ void SyncPostPhysicsHumanoidState(
 
             const bool ExternallyControlled = (Char != nullptr) &&
                 (Char->ExternalControlActive || Char->State == physics::CharacterMovementState::ExternalControl);
-            const f32 MaxIkSpeed = std::max(0.5f, Ik.FootIkMaxSpeedMps);
-            const bool GroundedEligible = Ik.EnableFootPlacement && !InRagdoll &&
+            const f32 MaxIkSpeed = std::max(0.5f, Foot.MaxSpeedMps);
+            const bool GroundedEligible = Foot.Enabled && !InRagdoll &&
                 ((Char != nullptr) ? (Char->IsGrounded && !ExternallyControlled)
                                    : (Animator->LocomotionState == anim::LocomotionAnimState::Grounded)) &&
                 Animator->LocomotionSpeedMps < MaxIkSpeed;
@@ -274,8 +274,8 @@ void SyncPostPhysicsHumanoidState(
                 }
 
                 const f32 ScaleY = std::max(0.01f, std::abs(Trans.Scale.y));
-                const f32 UpMargin = std::max(0.10f, Ik.FootRayUpMarginM);
-                const f32 DownMargin = std::max(0.10f, Ik.FootRayDownMarginM);
+                const f32 UpMargin = std::max(0.10f, Foot.RayUpMarginM);
+                const f32 DownMargin = std::max(0.10f, Foot.RayDownMarginM);
 
                 const auto ProbeFoot =
                     [&](const core::Vec3& FootModelXz, f32& OutDeltaY, core::Vec3& OutModelNormal) -> bool {
@@ -318,47 +318,42 @@ void SyncPostPhysicsHumanoidState(
                 if (HitL || HitR) {
                     const f32 LowestFootDelta = std::min({0.0f, HitL ? LeftDeltaY : 0.0f, HitR ? RightDeltaY : 0.0f});
                     const f32 TargetPelvisOffset =
-                        std::clamp(LowestFootDelta / ScaleY, -std::max(0.0f, Ik.MaxPelvisDropM), 0.0f);
+                        std::clamp(LowestFootDelta / ScaleY, -std::max(0.0f, Foot.MaxPelvisDropM), 0.0f);
                     const f32 InterpAlpha = (StepDtSeconds > 0.0f)
-                        ? (1.0f - std::exp(-std::max(1.0f, Ik.PelvisInterpSpeed) * StepDtSeconds))
+                        ? (1.0f - std::exp(-std::max(1.0f, Foot.PelvisInterpSpeed) * StepDtSeconds))
                         : 0.0f;  // Zero dt (paused tick): hold, never snap to the target.
-                    Animator->PelvisHeightOffsetM =
-                        glm::mix(Animator->PelvisHeightOffsetM, TargetPelvisOffset, InterpAlpha);
+                    Foot.PelvisHeightOffsetM = glm::mix(Foot.PelvisHeightOffsetM, TargetPelvisOffset, InterpAlpha);
 
-                    const f32 StrideSpan = std::max(0.10f, Ik.FootIkStrideSpeedRangeMps);
-                    const f32 StrideSpeedFactor = std::clamp(
-                        (Animator->LocomotionSpeedMps - Ik.FootIkStrideStartSpeedMps) / StrideSpan,
-                        0.0f,
-                        1.0f
-                    );
-                    const f32 WeightDrop = std::clamp(Ik.FootIkStrideWeightDrop, 0.0f, 1.0f);
+                    const f32 StrideSpan = std::max(0.10f, Foot.StrideSpeedRangeMps);
+                    const f32 StrideSpeedFactor =
+                        std::clamp((Animator->LocomotionSpeedMps - Foot.StrideStartSpeedMps) / StrideSpan, 0.0f, 1.0f);
+                    const f32 WeightDrop = std::clamp(Foot.StrideWeightDrop, 0.0f, 1.0f);
 
-                    Animator->LeftFootTargetModel = core::Vec3{
+                    Foot.LeftFootTargetModel = core::Vec3{
                         LeftFootXz.x,
-                        ((HitL ? LeftDeltaY : 0.0f) / ScaleY) + Ik.FootSoleHeightM,
+                        ((HitL ? LeftDeltaY : 0.0f) / ScaleY) + Foot.SoleHeightM,
                         LeftFootXz.z,
                     };
-                    Animator->RightFootTargetModel = core::Vec3{
+                    Foot.RightFootTargetModel = core::Vec3{
                         RightFootXz.x,
-                        ((HitR ? RightDeltaY : 0.0f) / ScaleY) + Ik.FootSoleHeightM,
+                        ((HitR ? RightDeltaY : 0.0f) / ScaleY) + Foot.SoleHeightM,
                         RightFootXz.z,
                     };
-                    Animator->LeftFootNormalModel = LeftNorm;
-                    Animator->RightFootNormalModel = RightNorm;
-                    Animator->EnableFootIk = true;
-                    Animator->FootIkWeight =
-                        glm::mix(Animator->FootIkWeight, 1.0f - WeightDrop * StrideSpeedFactor, InterpAlpha);
+                    Foot.LeftFootNormalModel = LeftNorm;
+                    Foot.RightFootNormalModel = RightNorm;
+                    Foot.Active = true;
+                    Foot.Weight = glm::mix(Foot.Weight, 1.0f - WeightDrop * StrideSpeedFactor, InterpAlpha);
                 } else {
-                    Animator->FootIkWeight = 0.0f;
-                    Animator->PelvisHeightOffsetM = 0.0f;
+                    Foot.Weight = 0.0f;
+                    Foot.PelvisHeightOffsetM = 0.0f;
                 }
             } else {
-                const f32 BlendOutRate = std::max(0.5f, Ik.FootIkBlendOutSpeed);
+                const f32 BlendOutRate = std::max(0.5f, Foot.BlendOutSpeed);
                 const f32 DecayAlpha = (StepDtSeconds > 0.0f) ? std::min(1.0f, StepDtSeconds * BlendOutRate) : 0.0f;
-                Animator->FootIkWeight = glm::mix(Animator->FootIkWeight, 0.0f, DecayAlpha);
-                Animator->PelvisHeightOffsetM = glm::mix(Animator->PelvisHeightOffsetM, 0.0f, DecayAlpha);
-                if (Animator->FootIkWeight < 1e-3f) {
-                    Animator->EnableFootIk = false;
+                Foot.Weight = glm::mix(Foot.Weight, 0.0f, DecayAlpha);
+                Foot.PelvisHeightOffsetM = glm::mix(Foot.PelvisHeightOffsetM, 0.0f, DecayAlpha);
+                if (Foot.Weight < 1e-3f) {
+                    Foot.Active = false;
                 }
             }
         }
@@ -419,8 +414,8 @@ void EmitHumanoidSkeletonDebugDraw(
             }
 
             // Also visualize active Foot Placement IK targets & ground normals!
-            if (const auto* AnimComp = ActiveWorld.TryGet<anim::AnimatorComponent>(Ent);
-                AnimComp != nullptr && AnimComp->EnableFootIk && AnimComp->FootIkWeight > 1e-3f) {
+            if (const auto* FootComp = ActiveWorld.TryGet<anim::FootPlacementComponent>(Ent);
+                FootComp != nullptr && FootComp->Active && FootComp->Weight > 1e-3f) {
                 const auto DrawFootTarget = [&](const core::Vec3& TargetModel, const core::Vec3& NormalModel) {
                     const core::WorldPos64 TargetWorld =
                         Trans.Position.Translated(Trans.Rotation * (TargetModel * Trans.Scale));
@@ -434,8 +429,8 @@ void EmitHumanoidSkeletonDebugDraw(
                         1
                     );
                 };
-                DrawFootTarget(AnimComp->LeftFootTargetModel, AnimComp->LeftFootNormalModel);
-                DrawFootTarget(AnimComp->RightFootTargetModel, AnimComp->RightFootNormalModel);
+                DrawFootTarget(FootComp->LeftFootTargetModel, FootComp->LeftFootNormalModel);
+                DrawFootTarget(FootComp->RightFootTargetModel, FootComp->RightFootNormalModel);
             }
         }
     );

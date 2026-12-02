@@ -1,10 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimRuntimeComponent.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/asset/HumanoidTypes.h"
@@ -224,5 +226,41 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
         Engine.Shutdown();
     }
 
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Agent sim.step advances ticks while the simulation is paused", "[runtime][sim_step][agent]") {
+    using namespace plana;
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    SimFingerprint Continuous;
+    {
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
+        REQUIRE(Engine.StepFrames(WarmupFrames + SteppedTicks) == WarmupFrames + SteppedTicks);
+        Continuous = Capture(Engine);
+        Engine.Shutdown();
+    }
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
+    REQUIRE(Engine.StepFrames(WarmupFrames) == WarmupFrames);
+    Engine.SetSimulationPaused(true);
+    agent::AgentDispatcher Dispatcher(Engine);
+
+    nlohmann::json Result;
+    int ErrorCode = 0;
+    std::string Error;
+    REQUIRE(Dispatcher.InvokeMethod("sim.step", nlohmann::json{{"frames", SteppedTicks}}, Result, ErrorCode, Error));
+    CHECK(Error.empty());
+    CHECK(Result["simulation_paused"] == true);
+    CHECK(Result["paused_ticks_stepped"] == SteppedTicks);
+    CHECK(Result["frames_executed"] == SteppedTicks);
+    CHECK(Engine.IsSimulationPaused());
+    CHECK(Engine.GetPendingSimulationSteps() == 0u);
+    CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");
+
+    Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);
 }

@@ -26,6 +26,7 @@ import shutil
 import struct
 import sys
 
+sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pmx_reader import read_pmx  # noqa: E402
 

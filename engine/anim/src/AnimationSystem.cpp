@@ -340,7 +340,9 @@ struct EvalWorkItem {
     f32 EffectiveDeltaSeconds = 0.0f;
     SkeletalMeshComponent* SkelMesh = nullptr;
     AnimatorComponent* Animator = nullptr;
-    HumanoidIkComponent* IkComp = nullptr;
+    FootPlacementComponent* FootComp = nullptr;
+    LookAtIkComponent* LookAtComp = nullptr;
+    HandIkComponent* HandComp = nullptr;
     ExpressionComponent* ExprComp = nullptr;
     core::WorldPos64 EntityWorldPos{0.0, 0.0, 0.0};
     core::Quat EntityWorldRot{1.0f, 0.0f, 0.0f, 0.0f};
@@ -1115,15 +1117,17 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
 
             // Apply vertical Pelvis height compensation in model space (accounting for parent rot/scale)
             // before forward kinematics & Foot IK!
+            // Foot placement targets come from FootPlacementComponent telemetry, written by the runtime ground probe
+            // (which also fades them out when the component is disabled, so they are applied regardless of Enabled).
+            const FootPlacementComponent* Foot = Item.FootComp;
             f32 AppliedPelvisOffset = 0.0f;
-            if (std::isfinite(Anim.PelvisHeightOffsetM) && std::abs(Anim.PelvisHeightOffsetM) > 1e-4f) {
+            if (Foot != nullptr && std::isfinite(Foot->PelvisHeightOffsetM) &&
+                std::abs(Foot->PelvisHeightOffsetM) > 1e-4f) {
                 const i32 HipsIdx = State.Joints.Hips;
                 if (HipsIdx >= 0 && std::cmp_less(HipsIdx, Run.LocalPoses.size())) {
-                    const f32 MaxDrop =
-                        (Item.IkComp != nullptr) ? std::max(0.0f, Item.IkComp->MaxPelvisDropM + 0.17f) : 0.55f;
-                    const f32 MaxRaise =
-                        (Item.IkComp != nullptr) ? std::max(0.0f, Item.IkComp->MaxPelvisRaiseM) : 0.25f;
-                    AppliedPelvisOffset = std::clamp(Anim.PelvisHeightOffsetM, -MaxDrop, MaxRaise);
+                    const f32 MaxDrop = std::max(0.0f, Foot->MaxPelvisDropM + 0.17f);
+                    const f32 MaxRaise = std::max(0.0f, Foot->MaxPelvisRaiseM);
+                    AppliedPelvisOffset = std::clamp(Foot->PelvisHeightOffsetM, -MaxDrop, MaxRaise);
                     const auto HipsU = static_cast<usize>(HipsIdx);
                     Run.LocalPoses[HipsU].Translation += ModelDeltaToJointLocalDelta(
                         Skel,
@@ -1144,15 +1148,15 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
 
             // Foot Placement IK (with outward knee pole swivel + ankle ground normal alignment,
             // preserving authored clip swing-foot lift above sole height during locomotion).
-            if (Anim.EnableFootIk && Anim.FootIkWeight > 1e-3f) {
-                const f32 SwivelRad = glm::radians((Item.IkComp != nullptr) ? Item.IkComp->KneeSwivelAngleDeg : 4.0f);
+            if (Foot != nullptr && Foot->Active && Foot->Weight > 1e-3f) {
+                const f32 SwivelRad = glm::radians(Foot->KneeSwivelAngleDeg);
                 const f32 SinSwivel = std::sin(SwivelRad);
                 const f32 CosSwivel = std::cos(SwivelRad);
-                const f32 SoleH = (Item.IkComp != nullptr) ? std::max(0.0f, Item.IkComp->FootSoleHeightM) : 0.0f;
+                const f32 SoleH = std::max(0.0f, Foot->SoleHeightM);
 
                 if (State.Joints.LeftThigh >= 0 && State.Joints.LeftCalf >= 0 && State.Joints.LeftFoot >= 0) {
-                    core::Vec3 LeftTargetPos = Anim.LeftFootTargetModel;
-                    if (Item.IkComp != nullptr && std::cmp_less(State.Joints.LeftFoot, Run.ModelSpaceMatrices.size())) {
+                    core::Vec3 LeftTargetPos = Foot->LeftFootTargetModel;
+                    if (std::cmp_less(State.Joints.LeftFoot, Run.ModelSpaceMatrices.size())) {
                         const f32 AnimFootY = Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.LeftFoot)][3].y -
                             AppliedPelvisOffset;
                         const f32 ClipSwingLift = std::max(0.0f, AnimFootY - SoleH);
@@ -1170,17 +1174,16 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                             .EndJointIndex = State.Joints.LeftFoot,
                             .TargetModelPos = LeftTargetPos,
                             .PoleVectorModelDir = core::Vec3{SinSwivel, 0.0f, CosSwivel},
-                            .Weight = Anim.FootIkWeight,
+                            .Weight = Foot->Weight,
                             .AlignEndNormal = true,
-                            .TargetEndModelNormal = Anim.LeftFootNormalModel,
+                            .TargetEndModelNormal = Foot->LeftFootNormalModel,
                         },
                         &Scratch.VisitState
                     );
                 }
                 if (State.Joints.RightThigh >= 0 && State.Joints.RightCalf >= 0 && State.Joints.RightFoot >= 0) {
-                    core::Vec3 RightTargetPos = Anim.RightFootTargetModel;
-                    if (Item.IkComp != nullptr &&
-                        std::cmp_less(State.Joints.RightFoot, Run.ModelSpaceMatrices.size())) {
+                    core::Vec3 RightTargetPos = Foot->RightFootTargetModel;
+                    if (std::cmp_less(State.Joints.RightFoot, Run.ModelSpaceMatrices.size())) {
                         const f32 AnimFootY = Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.RightFoot)][3].y -
                             AppliedPelvisOffset;
                         const f32 ClipSwingLift = std::max(0.0f, AnimFootY - SoleH);
@@ -1198,102 +1201,97 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                             .EndJointIndex = State.Joints.RightFoot,
                             .TargetModelPos = RightTargetPos,
                             .PoleVectorModelDir = core::Vec3{-SinSwivel, 0.0f, CosSwivel},
-                            .Weight = Anim.FootIkWeight,
+                            .Weight = Foot->Weight,
                             .AlignEndNormal = true,
-                            .TargetEndModelNormal = Anim.RightFootNormalModel,
+                            .TargetEndModelNormal = Foot->RightFootNormalModel,
                         },
                         &Scratch.VisitState
                     );
                 }
             }
 
-            // Look-At IK & generic 2-Bone Hand IK when HumanoidIkComponent is attached.
-            if (Item.IkComp != nullptr) {
-                const HumanoidIkComponent& Ik = *Item.IkComp;
-                if (Ik.EnableLookAt && Ik.LookAtWeight > 1e-3f && State.Joints.Head >= 0) {
-                    const core::DVec3 WorldDelta = Ik.LookAtTargetWorld.OffsetFrom(Item.EntityWorldPos);
-                    const core::Vec3 RelWorld{
-                        static_cast<f32>(WorldDelta.x),
-                        static_cast<f32>(WorldDelta.y),
-                        static_cast<f32>(WorldDelta.z)
-                    };
-                    const core::Vec3 InvScale{
-                        (std::abs(Item.EntityWorldScale.x) > 1e-4f) ? (1.0f / Item.EntityWorldScale.x) : 1.0f,
-                        (std::abs(Item.EntityWorldScale.y) > 1e-4f) ? (1.0f / Item.EntityWorldScale.y) : 1.0f,
-                        (std::abs(Item.EntityWorldScale.z) > 1e-4f) ? (1.0f / Item.EntityWorldScale.z) : 1.0f,
-                    };
-                    const core::Vec3 TargetModel = (glm::inverse(Item.EntityWorldRot) * RelWorld) * InvScale;
+            // Look-At IK (LookAtIkComponent) and generic 2-Bone Hand IK (HandIkComponent).
+            if (const LookAtIkComponent* LookAt = Item.LookAtComp;
+                LookAt != nullptr && LookAt->Enabled && LookAt->Weight > 1e-3f && State.Joints.Head >= 0) {
+                const core::DVec3 WorldDelta = LookAt->TargetWorld.OffsetFrom(Item.EntityWorldPos);
+                const core::Vec3 RelWorld{
+                    static_cast<f32>(WorldDelta.x),
+                    static_cast<f32>(WorldDelta.y),
+                    static_cast<f32>(WorldDelta.z)
+                };
+                const core::Vec3 InvScale{
+                    (std::abs(Item.EntityWorldScale.x) > 1e-4f) ? (1.0f / Item.EntityWorldScale.x) : 1.0f,
+                    (std::abs(Item.EntityWorldScale.y) > 1e-4f) ? (1.0f / Item.EntityWorldScale.y) : 1.0f,
+                    (std::abs(Item.EntityWorldScale.z) > 1e-4f) ? (1.0f / Item.EntityWorldScale.z) : 1.0f,
+                };
+                const core::Vec3 TargetModel = (glm::inverse(Item.EntityWorldRot) * RelWorld) * InvScale;
 
-                    SolveLookAtIk(
+                SolveLookAtIk(
+                    Skel,
+                    Run.LocalPoses,
+                    Run.ModelSpaceMatrices,
+                    State.SkinningMatrices,
+                    LookAtIkTarget{
+                        .Enabled = true,
+                        .UpperChestJointIndex = State.Joints.UpperChest,
+                        .NeckJointIndex = State.Joints.Neck,
+                        .HeadJointIndex = State.Joints.Head,
+                        .LeftEyeJointIndex = State.Joints.LeftEye,
+                        .RightEyeJointIndex = State.Joints.RightEye,
+                        .TargetModelPos = TargetModel,
+                        .Weight = LookAt->Weight,
+                        .MaxYawRad = glm::radians(LookAt->MaxYawDeg),
+                        .MaxPitchRad = glm::radians(LookAt->MaxPitchDeg),
+                        .HasHeadTPoseModelRotation = State.Joints.HasHeadTPose,
+                        .HeadTPoseModelRotation = State.Joints.HeadTPoseModelRot,
+                    },
+                    &Scratch.VisitState
+                );
+            }
+
+            if (const HandIkComponent* Hand = Item.HandComp; Hand != nullptr && Hand->Enabled && Hand->Weight > 1e-3f) {
+                const f32 LPoleLen = glm::length(Hand->LeftPoleModel);
+                const core::Vec3 LPoleUnit = (LPoleLen > 1e-4f) ? (Hand->LeftPoleModel / LPoleLen)
+                                                                : glm::normalize(core::Vec3{0.45f, -0.80f, -0.38f});
+                const f32 RPoleLen = glm::length(Hand->RightPoleModel);
+                const core::Vec3 RPoleUnit = (RPoleLen > 1e-4f) ? (Hand->RightPoleModel / RPoleLen)
+                                                                : glm::normalize(core::Vec3{-0.45f, -0.80f, -0.38f});
+
+                if (State.Joints.LeftUpperArm >= 0 && State.Joints.LeftLowerArm >= 0 && State.Joints.LeftHand >= 0) {
+                    SolveTwoBoneIk(
                         Skel,
                         Run.LocalPoses,
                         Run.ModelSpaceMatrices,
                         State.SkinningMatrices,
-                        LookAtIkTarget{
+                        TwoBoneIkTarget{
                             .Enabled = true,
-                            .UpperChestJointIndex = State.Joints.UpperChest,
-                            .NeckJointIndex = State.Joints.Neck,
-                            .HeadJointIndex = State.Joints.Head,
-                            .LeftEyeJointIndex = State.Joints.LeftEye,
-                            .RightEyeJointIndex = State.Joints.RightEye,
-                            .TargetModelPos = TargetModel,
-                            .Weight = Ik.LookAtWeight,
-                            .MaxYawRad = glm::radians(Ik.LookAtMaxYawDeg),
-                            .MaxPitchRad = glm::radians(Ik.LookAtMaxPitchDeg),
-                            .HasHeadTPoseModelRotation = State.Joints.HasHeadTPose,
-                            .HeadTPoseModelRotation = State.Joints.HeadTPoseModelRot,
+                            .RootJointIndex = State.Joints.LeftUpperArm,
+                            .MidJointIndex = State.Joints.LeftLowerArm,
+                            .EndJointIndex = State.Joints.LeftHand,
+                            .TargetModelPos = Hand->LeftTargetModel,
+                            .PoleVectorModelDir = LPoleUnit,
+                            .Weight = Hand->Weight,
                         },
                         &Scratch.VisitState
                     );
                 }
-
-                if (Ik.EnableHandIk && Ik.HandIkWeight > 1e-3f) {
-                    const f32 LPoleLen = glm::length(Ik.LeftHandPoleModel);
-                    const core::Vec3 LPoleUnit = (LPoleLen > 1e-4f) ? (Ik.LeftHandPoleModel / LPoleLen)
-                                                                    : glm::normalize(core::Vec3{0.45f, -0.80f, -0.38f});
-                    const f32 RPoleLen = glm::length(Ik.RightHandPoleModel);
-                    const core::Vec3 RPoleUnit = (RPoleLen > 1e-4f)
-                        ? (Ik.RightHandPoleModel / RPoleLen)
-                        : glm::normalize(core::Vec3{-0.45f, -0.80f, -0.38f});
-
-                    if (State.Joints.LeftUpperArm >= 0 && State.Joints.LeftLowerArm >= 0 &&
-                        State.Joints.LeftHand >= 0) {
-                        SolveTwoBoneIk(
-                            Skel,
-                            Run.LocalPoses,
-                            Run.ModelSpaceMatrices,
-                            State.SkinningMatrices,
-                            TwoBoneIkTarget{
-                                .Enabled = true,
-                                .RootJointIndex = State.Joints.LeftUpperArm,
-                                .MidJointIndex = State.Joints.LeftLowerArm,
-                                .EndJointIndex = State.Joints.LeftHand,
-                                .TargetModelPos = Ik.LeftHandTargetModel,
-                                .PoleVectorModelDir = LPoleUnit,
-                                .Weight = Ik.HandIkWeight,
-                            },
-                            &Scratch.VisitState
-                        );
-                    }
-                    if (State.Joints.RightUpperArm >= 0 && State.Joints.RightLowerArm >= 0 &&
-                        State.Joints.RightHand >= 0) {
-                        SolveTwoBoneIk(
-                            Skel,
-                            Run.LocalPoses,
-                            Run.ModelSpaceMatrices,
-                            State.SkinningMatrices,
-                            TwoBoneIkTarget{
-                                .Enabled = true,
-                                .RootJointIndex = State.Joints.RightUpperArm,
-                                .MidJointIndex = State.Joints.RightLowerArm,
-                                .EndJointIndex = State.Joints.RightHand,
-                                .TargetModelPos = Ik.RightHandTargetModel,
-                                .PoleVectorModelDir = RPoleUnit,
-                                .Weight = Ik.HandIkWeight,
-                            },
-                            &Scratch.VisitState
-                        );
-                    }
+                if (State.Joints.RightUpperArm >= 0 && State.Joints.RightLowerArm >= 0 && State.Joints.RightHand >= 0) {
+                    SolveTwoBoneIk(
+                        Skel,
+                        Run.LocalPoses,
+                        Run.ModelSpaceMatrices,
+                        State.SkinningMatrices,
+                        TwoBoneIkTarget{
+                            .Enabled = true,
+                            .RootJointIndex = State.Joints.RightUpperArm,
+                            .MidJointIndex = State.Joints.RightLowerArm,
+                            .EndJointIndex = State.Joints.RightHand,
+                            .TargetModelPos = Hand->RightTargetModel,
+                            .PoleVectorModelDir = RPoleUnit,
+                            .Weight = Hand->Weight,
+                        },
+                        &Scratch.VisitState
+                    );
                 }
             }
         }
@@ -1650,9 +1648,10 @@ AnimationSystem::~AnimationSystem() {
 void AnimationSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<SkeletalMeshComponent>();
     TargetWorld.RegisterComponent<AnimatorComponent>();
-    TargetWorld.RegisterComponent<HumanoidIkComponent>();
+    TargetWorld.RegisterComponent<FootPlacementComponent>();
+    TargetWorld.RegisterComponent<LookAtIkComponent>();
+    TargetWorld.RegisterComponent<HandIkComponent>();
     TargetWorld.RegisterComponent<ExpressionComponent>();
-    TargetWorld.RegisterComponent<ModularCharacterComponent>();
     TargetWorld.RegisterComponent<SocketAttachmentComponent>();
     TargetWorld.RegisterComponent<SpringBoneComponent>();
     TargetWorld.RegisterComponent<AnimRuntimeComponent>();
@@ -1816,10 +1815,8 @@ void AnimationSystem::Step(
         }
         State.MasterPoseEntity = {};
 
-        const auto* ModComp = TargetWorld.TryGet<ModularCharacterComponent>(Entity);
-        const bool HasActiveModular = (ModComp != nullptr && ModComp->Enabled);
         const bool RequiredByFollower = std::ranges::binary_search(Impl->RequiredPoseEntities, Entity.Pack64());
-        if ((!SkelMesh.Visible && !HasActiveModular && !RequiredByFollower) || SkelMesh.SkeletonAssetPath.empty()) {
+        if ((!SkelMesh.Visible && !RequiredByFollower) || SkelMesh.SkeletonAssetPath.empty()) {
             return;
         }
 
@@ -1933,7 +1930,9 @@ void AnimationSystem::Step(
         Item.EffectiveDeltaSeconds = EffectiveDt;
         Item.SkelMesh = &SkelMesh;
         Item.Animator = AnimComp;
-        Item.IkComp = TargetWorld.TryGet<HumanoidIkComponent>(Entity);
+        Item.FootComp = TargetWorld.TryGet<FootPlacementComponent>(Entity);
+        Item.LookAtComp = TargetWorld.TryGet<LookAtIkComponent>(Entity);
+        Item.HandComp = TargetWorld.TryGet<HandIkComponent>(Entity);
         Item.ExprComp = TargetWorld.TryGet<ExpressionComponent>(Entity);
         if (TransComp != nullptr) {
             Item.EntityWorldPos = TransComp->Position;
@@ -2509,7 +2508,9 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
     }
 
     const auto* AnimComp = TargetWorld.TryGet<AnimatorComponent>(Entity);
-    const auto* IkComp = TargetWorld.TryGet<HumanoidIkComponent>(Entity);
+    const auto* FootComp = TargetWorld.TryGet<FootPlacementComponent>(Entity);
+    const auto* LookAtComp = TargetWorld.TryGet<LookAtIkComponent>(Entity);
+    const auto* HandComp = TargetWorld.TryGet<HandIkComponent>(Entity);
 
     if (EffectiveState != nullptr && Run != nullptr) {
         const f32 BlendDur = (AnimComp != nullptr) ? std::max(0.0f, AnimComp->StateBlendDuration) : 0.0f;
@@ -2609,20 +2610,18 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
             {"weight", AnimComp->UpperBodyWeight},
             {"time_sec", AnimComp->UpperBodyTimeSeconds},
         };
-        Out["ik_state"] = {
-            {"foot_ik_enabled", AnimComp->EnableFootIk},
-            {"foot_ik_weight", AnimComp->FootIkWeight},
-            {"pelvis_height_offset_m", AnimComp->PelvisHeightOffsetM},
-            {"left_foot_target_model",
-             {AnimComp->LeftFootTargetModel.x, AnimComp->LeftFootTargetModel.y, AnimComp->LeftFootTargetModel.z}},
-            {"right_foot_target_model",
-             {AnimComp->RightFootTargetModel.x, AnimComp->RightFootTargetModel.y, AnimComp->RightFootTargetModel.z}},
-            {"look_at_enabled", IkComp != nullptr && IkComp->EnableLookAt},
-            {"look_at_weight", (IkComp != nullptr) ? IkComp->LookAtWeight : 0.0f},
-            {"hand_ik_enabled", IkComp != nullptr && IkComp->EnableHandIk},
-            {"hand_ik_weight", (IkComp != nullptr) ? IkComp->HandIkWeight : 0.0f},
-        };
     }
+
+    const bool FootActive = FootComp != nullptr && FootComp->Enabled && FootComp->Active;
+    Out["ik_state"] = {
+        {"foot_placement_active", FootActive},
+        {"foot_ik_weight", FootActive ? FootComp->Weight : 0.0f},
+        {"pelvis_height_offset_m", (FootComp != nullptr) ? FootComp->PelvisHeightOffsetM : 0.0f},
+        {"look_at_enabled", LookAtComp != nullptr && LookAtComp->Enabled},
+        {"look_at_weight", (LookAtComp != nullptr) ? LookAtComp->Weight : 0.0f},
+        {"hand_ik_enabled", HandComp != nullptr && HandComp->Enabled},
+        {"hand_ik_weight", (HandComp != nullptr) ? HandComp->Weight : 0.0f},
+    };
 
     return Out;
 }

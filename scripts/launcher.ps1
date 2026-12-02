@@ -845,7 +845,8 @@ function Start-EngineWindow {
         $ModeFlag,
         "--scene", $SceneArg,
         "--content-root", $ContentDir,
-        "--agent-port", "$PortToUse"
+        "--agent-port", "$PortToUse",
+        "--maximized"
     )
 
     $Proc = Start-Process -FilePath $Exe `

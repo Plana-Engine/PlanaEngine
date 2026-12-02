@@ -1107,14 +1107,35 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
         TargetRuntime.GetPlatform().InjectInput(Frame);
     }
 
-    const u64 Executed = TargetRuntime.StepFrames(Frames);
+    // While the simulation is paused (DevTools F9), each requested frame advances one fixed tick at normal speed,
+    // the same as DevTools F10, instead of running zero-dt ticks that change nothing.
+    const bool Paused = TargetRuntime.IsSimulationPaused();
+    if (Paused) {
+        TargetRuntime.RequestSimulationStep(static_cast<u32>(Frames));
+    }
+    u64 Executed = TargetRuntime.StepFrames(Frames);
+    if (Paused) {
+        // A windowed runtime measures real time, so a frame can run no tick: keep stepping (bounded) until every
+        // queued tick has run. Headless deterministic runs one tick per frame and never enters this loop.
+        const u64 MaxExtraFrames = (Frames * 64ULL) + 64ULL;
+        for (u64 Extra = 0; Extra < MaxExtraFrames && TargetRuntime.GetPendingSimulationSteps() > 0u; ++Extra) {
+            if (!TargetRuntime.StepFrame()) {
+                break;
+            }
+            ++Executed;
+        }
+    }
     const runtime::RuntimeStats& RStats = TargetRuntime.GetStats();
     OutResult = nlohmann::json{
         {"frames_requested", Frames},
         {"frames_executed", Executed},
         {"total_frames", RStats.FramesExecuted},
         {"sim_ticks", RStats.SimTicksExecuted},
+        {"simulation_paused", Paused},
     };
+    if (Paused) {
+        OutResult["paused_ticks_stepped"] = Frames - TargetRuntime.GetPendingSimulationSteps();
+    }
     if (!ActionContexts.empty() || !AxisContexts.empty()) {
         // Which input context's binding each name resolved to (lets the agent spot a wrong-context guess).
         OutResult["resolved_inputs"] = {{"actions", std::move(ActionContexts)}, {"axes", std::move(AxisContexts)}};
@@ -1664,7 +1685,8 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
                 "(repeat=N for N frames): raw fields (move_axis, look_delta, triggers, buttons, keys) and/or "
                 "input action names (actions: [\"jump\"], axes: {\"throttle\": 1.0}), resolved against the "
                 "active input context, then Default, then other contexts. observe: {entities, subsystems, "
-                "game, input, capture}",
+                "game, input, capture}. While the simulation is paused (DevTools), each frame advances one tick "
+                "and the simulation stays paused.",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
