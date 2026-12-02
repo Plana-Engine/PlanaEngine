@@ -82,7 +82,10 @@ TEST_CASE("Committed content JSON files are in canonical form", "[core][json][co
             continue;
         }
         const std::string Relative = std::filesystem::relative(DirEntry.path(), ContentDir).generic_string();
-        if (Relative.starts_with("local/") || Relative.starts_with("external/")) {
+        // Skip the git-ignored trees (.gitignore): local-only content, the cooker's output cache (a stale
+        // cook from an older writer is not a committed file), and downloaded third-party source data.
+        if (Relative.starts_with("local/") || Relative.starts_with("external/") || Relative.starts_with("cooked/") ||
+            Relative.starts_with("models/mpfb2_human/source/") || Relative.starts_with("models/sponza/")) {
             continue;
         }
         const std::string Text = ReadWholeFile(DirEntry.path());
@@ -91,10 +94,10 @@ TEST_CASE("Committed content JSON files are in canonical form", "[core][json][co
             NotCanonical.push_back(Relative);
         }
     }
-    CHECK(NotCanonical.empty());
     for (const std::string& Path : NotCanonical) {
         UNSCOPED_INFO("not canonical: " << Path);
     }
+    CHECK(NotCanonical.empty());
 }
 
 TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on disk", "[world][scene][json]") {
