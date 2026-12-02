@@ -362,20 +362,13 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                 return;
             }
             PLANA_PROFILE_SCOPE("Runtime::BuildSkeletalRenderObjects");
-            const auto* Modular = Self->ActiveWorld.TryGet<anim::ModularCharacterComponent>(Entity);
-            const bool HasModularSlots =
-                (Modular != nullptr && Modular->Enabled &&
-                 (!Modular->HeadMeshPath.empty() || !Modular->HairMeshPath.empty() || !Modular->TopMeshPath.empty() ||
-                  !Modular->BottomMeshPath.empty() || !Modular->ShoesMeshPath.empty() ||
-                  !Modular->AccessoryMeshPath.empty()));
-            if (SkelMesh.MeshAssetPath.empty() && !HasModularSlots) {
+            if (SkelMesh.MeshAssetPath.empty()) {
                 return;
             }
             Scene.UsePbrPipeline = true;
 
             world::EntityId PoseOwner = Entity;
             const world::TransformComponent* EffectiveTrans = &Trans;
-            std::string_view OwnerSkeletonPath = SkelMesh.SkeletonAssetPath;
             if (SkelMesh.MasterPoseEntityUuid.IsValid()) {
                 const world::EntityId MasterEnt = Self->ActiveWorld.FindEntityByUuid(SkelMesh.MasterPoseEntityUuid);
                 if (Self->ActiveWorld.IsAlive(MasterEnt) && MasterEnt != Entity) {
@@ -393,7 +386,6 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                     }
                     if (CompatibleMaster) {
                         PoseOwner = MasterEnt;
-                        OwnerSkeletonPath = MasterSkelPath;
                         if (const auto* MasterTrans = Self->ActiveWorld.TryGet<world::TransformComponent>(MasterEnt)) {
                             EffectiveTrans = MasterTrans;
                         }
@@ -487,20 +479,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
             }
 
             u32 PartSubIdx = 0u;
-            const auto EmitSkinnedPart = [&](std::string_view MeshPath, bool CheckModularCompat) {
+            const auto EmitSkinnedPart = [&](std::string_view MeshPath) {
                 if (MeshPath.empty()) {
-                    return;
-                }
-                if (CheckModularCompat && !OwnerSkeletonPath.empty() &&
-                    !IsPartMeshCompatibleWithSkeleton(Self->Assets, MeshPath, OwnerSkeletonPath)) {
-                    const auto* NameComp = Self->ActiveWorld.TryGet<world::NameComponent>(Entity);
-                    PLANA_LOG_WARN(
-                        "Runtime",
-                        "Rejected modular part mesh '{}' on entity '{}': skeleton incompatible with '{}'",
-                        MeshPath,
-                        (NameComp != nullptr) ? NameComp->Name : std::string{},
-                        OwnerSkeletonPath
-                    );
                     return;
                 }
                 render::RenderObject Obj{};
@@ -610,20 +590,11 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                             continue;
                         }
                         EmittedPaths.push_back(Node.MeshLogicalPath);
-                        EmitSkinnedPart(Node.MeshLogicalPath, false);
+                        EmitSkinnedPart(Node.MeshLogicalPath);
                     }
                 } else {
-                    EmitSkinnedPart(SkelMesh.MeshAssetPath, false);
+                    EmitSkinnedPart(SkelMesh.MeshAssetPath);
                 }
-            }
-
-            if (HasModularSlots) {
-                EmitSkinnedPart(Modular->HeadMeshPath, true);
-                EmitSkinnedPart(Modular->HairMeshPath, true);
-                EmitSkinnedPart(Modular->TopMeshPath, true);
-                EmitSkinnedPart(Modular->BottomMeshPath, true);
-                EmitSkinnedPart(Modular->ShoesMeshPath, true);
-                EmitSkinnedPart(Modular->AccessoryMeshPath, true);
             }
         }
     );

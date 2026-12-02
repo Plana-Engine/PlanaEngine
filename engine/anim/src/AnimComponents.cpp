@@ -113,7 +113,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
     static const core::TypeDescriptor Desc =
         core::TypeBuilder<AnimatorComponent>(
             "Animator",
-            "Skeletal clip playback, 2D blend space, upper-body layers, root motion, and IK state"
+            "Skeletal clip playback, 2D blend space, upper-body layers, and root motion"
         )
             .EnumField(
                 "mode",
@@ -279,55 +279,6 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "Extract horizontal root displacement from clip"
             )
             .Field(
-                "enable_foot_ik",
-                "EnableFootIk",
-                &AnimatorComponent::EnableFootIk,
-                core::FieldFlags::Inspectable,
-                "Enable analytic 2-bone foot IK"
-            )
-            .Field(
-                "left_foot_target_model",
-                "LeftFootTargetModel",
-                &AnimatorComponent::LeftFootTargetModel,
-                core::FieldFlags::Inspectable,
-                "Left foot IK target in character model space"
-            )
-            .Field(
-                "right_foot_target_model",
-                "RightFootTargetModel",
-                &AnimatorComponent::RightFootTargetModel,
-                core::FieldFlags::Inspectable,
-                "Right foot IK target in character model space"
-            )
-            .Field(
-                "left_foot_normal_model",
-                "LeftFootNormalModel",
-                &AnimatorComponent::LeftFootNormalModel,
-                core::FieldFlags::Inspectable,
-                "Raycast left foot ground normal in model space"
-            )
-            .Field(
-                "right_foot_normal_model",
-                "RightFootNormalModel",
-                &AnimatorComponent::RightFootNormalModel,
-                core::FieldFlags::Inspectable,
-                "Raycast right foot ground normal in model space"
-            )
-            .Field(
-                "pelvis_height_offset_m",
-                "PelvisHeightOffsetM",
-                &AnimatorComponent::PelvisHeightOffsetM,
-                core::FieldFlags::Inspectable,
-                "Vertical pelvis drop offset in meters for stair/slope foot reach"
-            )
-            .Field(
-                "foot_ik_weight",
-                "FootIkWeight",
-                &AnimatorComponent::FootIkWeight,
-                core::FieldFlags::Inspectable,
-                "2-bone foot IK blend weight [0..1]"
-            )
-            .Field(
                 "playing",
                 "Playing",
                 &AnimatorComponent::Playing,
@@ -338,182 +289,239 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
     return Desc;
 }
 
-const core::TypeDescriptor& HumanoidIkComponent::DescribeType() {
-    constexpr core::FieldFlags RuntimeTunable = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
-
+const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
     static const core::TypeDescriptor Desc =
-        core::TypeBuilder<HumanoidIkComponent>(
-            "HumanoidIk",
-            "Physics-raycast Foot Placement, Look-At, and generic 2-Bone Hand IK"
+        core::TypeBuilder<FootPlacementComponent>(
+            "FootPlacement",
+            "Physics-raycast foot placement IK with pelvis height compensation"
         )
             .Field(
-                "enable_foot_placement",
-                "EnableFootPlacement",
-                &HumanoidIkComponent::EnableFootPlacement,
+                "enabled",
+                "Enabled",
+                &FootPlacementComponent::Enabled,
                 core::FieldFlags::Default,
-                "Automatically raycast stairs/slopes for foot placement & pelvis offset"
+                "Probe the ground and apply foot placement / pelvis compensation"
             )
             .Field(
-                "foot_ray_up_margin_m",
-                "FootRayUpMarginM",
-                &HumanoidIkComponent::FootRayUpMarginM,
+                "ray_up_margin_m",
+                "RayUpMarginM",
+                &FootPlacementComponent::RayUpMarginM,
                 core::FieldFlags::Default,
                 "Upward raycast start margin above animated ankle (meters)"
             )
             .Field(
-                "foot_ray_down_margin_m",
-                "FootRayDownMarginM",
-                &HumanoidIkComponent::FootRayDownMarginM,
+                "ray_down_margin_m",
+                "RayDownMarginM",
+                &FootPlacementComponent::RayDownMarginM,
                 core::FieldFlags::Default,
                 "Downward raycast reach below character root (meters)"
             )
             .Field(
-                "foot_sole_height_m",
-                "FootSoleHeightM",
-                &HumanoidIkComponent::FootSoleHeightM,
+                "sole_height_m",
+                "SoleHeightM",
+                &FootPlacementComponent::SoleHeightM,
                 core::FieldFlags::Default,
                 "Vertical ankle-to-sole thickness (meters)"
             )
             .Field(
                 "max_pelvis_drop_m",
                 "MaxPelvisDropM",
-                &HumanoidIkComponent::MaxPelvisDropM,
+                &FootPlacementComponent::MaxPelvisDropM,
                 core::FieldFlags::Default,
                 "Maximum downward pelvis compensation (meters)"
             )
             .Field(
                 "max_pelvis_raise_m",
                 "MaxPelvisRaiseM",
-                &HumanoidIkComponent::MaxPelvisRaiseM,
+                &FootPlacementComponent::MaxPelvisRaiseM,
                 core::FieldFlags::Default,
                 "Maximum upward pelvis compensation clamp (meters)"
             )
             .Field(
                 "pelvis_interp_speed",
                 "PelvisInterpSpeed",
-                &HumanoidIkComponent::PelvisInterpSpeed,
+                &FootPlacementComponent::PelvisInterpSpeed,
                 core::FieldFlags::Default,
                 "Exponential smoothing rate for pelvis height offset"
             )
             .Field(
                 "knee_swivel_angle_deg",
                 "KneeSwivelAngleDeg",
-                &HumanoidIkComponent::KneeSwivelAngleDeg,
+                &FootPlacementComponent::KneeSwivelAngleDeg,
                 core::FieldFlags::Default,
                 "Outward knee pole-vector swivel bias (degrees)"
             )
             .Field(
-                "foot_ik_max_speed_mps",
-                "FootIkMaxSpeedMps",
-                &HumanoidIkComponent::FootIkMaxSpeedMps,
+                "max_speed_mps",
+                "MaxSpeedMps",
+                &FootPlacementComponent::MaxSpeedMps,
                 core::FieldFlags::Default,
-                "Planar speed cutoff above which Foot Placement IK blends out (m/s)"
+                "Planar speed cutoff above which foot placement blends out (m/s)"
             )
             .Field(
-                "foot_ik_stride_start_speed_mps",
-                "FootIkStrideStartSpeedMps",
-                &HumanoidIkComponent::FootIkStrideStartSpeedMps,
+                "stride_start_speed_mps",
+                "StrideStartSpeedMps",
+                &FootPlacementComponent::StrideStartSpeedMps,
                 core::FieldFlags::Default,
                 "Planar speed where stride IK weight reduction begins (m/s)"
             )
             .Field(
-                "foot_ik_stride_speed_range_mps",
-                "FootIkStrideSpeedRangeMps",
-                &HumanoidIkComponent::FootIkStrideSpeedRangeMps,
+                "stride_speed_range_mps",
+                "StrideSpeedRangeMps",
+                &FootPlacementComponent::StrideSpeedRangeMps,
                 core::FieldFlags::Default,
                 "Speed span over which stride IK weight reduction ramps to 1.0 (m/s)"
             )
             .Field(
-                "foot_ik_stride_weight_drop",
-                "FootIkStrideWeightDrop",
-                &HumanoidIkComponent::FootIkStrideWeightDrop,
+                "stride_weight_drop",
+                "StrideWeightDrop",
+                &FootPlacementComponent::StrideWeightDrop,
                 core::FieldFlags::Default,
-                "Amount of Foot IK weight attenuated at full stride speed [0..1]"
+                "Amount of foot IK weight attenuated at full stride speed [0..1]"
             )
             .Field(
-                "foot_ik_blend_out_speed",
-                "FootIkBlendOutSpeed",
-                &HumanoidIkComponent::FootIkBlendOutSpeed,
+                "blend_out_speed",
+                "BlendOutSpeed",
+                &FootPlacementComponent::BlendOutSpeed,
                 core::FieldFlags::Default,
-                "Blend-out rate when airborne or above max Foot IK speed (1/s)"
+                "Blend-out rate when airborne or above max speed (1/s)"
             )
             .Field(
-                "enable_look_at",
-                "EnableLookAt",
-                &HumanoidIkComponent::EnableLookAt,
-                core::FieldFlags::Default,
-                "Enable head/neck/chest Look-At IK"
+                "active",
+                "Active",
+                &FootPlacementComponent::Active,
+                core::FieldFlags::Inspectable,
+                "Telemetry: foot IK targets are valid this tick"
             )
             .Field(
-                "look_at_target_world",
-                "LookAtTargetWorld",
-                &HumanoidIkComponent::LookAtTargetWorld,
-                core::FieldFlags::Default,
-                "WorldPos64 target point for Look-At IK"
+                "weight",
+                "Weight",
+                &FootPlacementComponent::Weight,
+                core::FieldFlags::Inspectable,
+                "Telemetry: 2-bone foot IK blend weight [0..1]"
             )
             .Field(
-                "look_at_weight",
-                "LookAtWeight",
-                &HumanoidIkComponent::LookAtWeight,
-                core::FieldFlags::Default,
-                "Look-At IK blend weight [0..1]"
+                "pelvis_height_offset_m",
+                "PelvisHeightOffsetM",
+                &FootPlacementComponent::PelvisHeightOffsetM,
+                core::FieldFlags::Inspectable,
+                "Telemetry: vertical pelvis offset in meters for stair/slope foot reach"
             )
             .Field(
-                "look_at_max_yaw_deg",
-                "LookAtMaxYawDeg",
-                &HumanoidIkComponent::LookAtMaxYawDeg,
-                core::FieldFlags::Default,
-                "Maximum horizontal head Look-At cone angle (deg)"
+                "left_foot_target_model",
+                "LeftFootTargetModel",
+                &FootPlacementComponent::LeftFootTargetModel,
+                core::FieldFlags::Inspectable,
+                "Telemetry: left foot IK target in character model space"
             )
             .Field(
-                "look_at_max_pitch_deg",
-                "LookAtMaxPitchDeg",
-                &HumanoidIkComponent::LookAtMaxPitchDeg,
-                core::FieldFlags::Default,
-                "Maximum vertical head Look-At cone angle (deg)"
+                "right_foot_target_model",
+                "RightFootTargetModel",
+                &FootPlacementComponent::RightFootTargetModel,
+                core::FieldFlags::Inspectable,
+                "Telemetry: right foot IK target in character model space"
             )
             .Field(
-                "enable_hand_ik",
-                "EnableHandIk",
-                &HumanoidIkComponent::EnableHandIk,
-                core::FieldFlags::Default,
-                "Enable 2-bone left/right hand IK toward LeftHandTargetModel / RightHandTargetModel"
+                "left_foot_normal_model",
+                "LeftFootNormalModel",
+                &FootPlacementComponent::LeftFootNormalModel,
+                core::FieldFlags::Inspectable,
+                "Telemetry: raycast left foot ground normal in model space"
             )
             .Field(
-                "left_hand_target_model",
-                "LeftHandTargetModel",
-                &HumanoidIkComponent::LeftHandTargetModel,
+                "right_foot_normal_model",
+                "RightFootNormalModel",
+                &FootPlacementComponent::RightFootNormalModel,
+                core::FieldFlags::Inspectable,
+                "Telemetry: raycast right foot ground normal in model space"
+            )
+            .Build();
+    return Desc;
+}
+
+const core::TypeDescriptor& LookAtIkComponent::DescribeType() {
+    static const core::TypeDescriptor Desc =
+        core::TypeBuilder<LookAtIkComponent>("LookAtIk", "Head / neck / chest look-at IK toward a world point")
+            .Field(
+                "enabled",
+                "Enabled",
+                &LookAtIkComponent::Enabled,
+                core::FieldFlags::Default,
+                "Apply head/neck/chest look-at IK"
+            )
+            .Field(
+                "target_world",
+                "TargetWorld",
+                &LookAtIkComponent::TargetWorld,
+                core::FieldFlags::Default,
+                "WorldPos64 target point"
+            )
+            .Field(
+                "weight",
+                "Weight",
+                &LookAtIkComponent::Weight,
+                core::FieldFlags::Default,
+                "Look-at IK blend weight [0..1]"
+            )
+            .Field(
+                "max_yaw_deg",
+                "MaxYawDeg",
+                &LookAtIkComponent::MaxYawDeg,
+                core::FieldFlags::Default,
+                "Maximum horizontal head look-at cone angle (deg)"
+            )
+            .Field(
+                "max_pitch_deg",
+                "MaxPitchDeg",
+                &LookAtIkComponent::MaxPitchDeg,
+                core::FieldFlags::Default,
+                "Maximum vertical head look-at cone angle (deg)"
+            )
+            .Build();
+    return Desc;
+}
+
+const core::TypeDescriptor& HandIkComponent::DescribeType() {
+    constexpr core::FieldFlags RuntimeTunable = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
+
+    static const core::TypeDescriptor Desc =
+        core::TypeBuilder<HandIkComponent>("HandIk", "Two-bone left / right hand IK toward model-space targets")
+            .Field(
+                "enabled",
+                "Enabled",
+                &HandIkComponent::Enabled,
+                core::FieldFlags::Default,
+                "Apply 2-bone left/right hand IK"
+            )
+            .Field(
+                "left_target_model",
+                "LeftTargetModel",
+                &HandIkComponent::LeftTargetModel,
                 RuntimeTunable,
                 "Left hand 2-bone IK target in model space"
             )
             .Field(
-                "right_hand_target_model",
-                "RightHandTargetModel",
-                &HumanoidIkComponent::RightHandTargetModel,
+                "right_target_model",
+                "RightTargetModel",
+                &HandIkComponent::RightTargetModel,
                 RuntimeTunable,
                 "Right hand 2-bone IK target in model space"
             )
             .Field(
-                "left_hand_pole_model",
-                "LeftHandPoleModel",
-                &HumanoidIkComponent::LeftHandPoleModel,
+                "left_pole_model",
+                "LeftPoleModel",
+                &HandIkComponent::LeftPoleModel,
                 core::FieldFlags::Default,
                 "Left elbow pole-vector hint direction in model space"
             )
             .Field(
-                "right_hand_pole_model",
-                "RightHandPoleModel",
-                &HumanoidIkComponent::RightHandPoleModel,
+                "right_pole_model",
+                "RightPoleModel",
+                &HandIkComponent::RightPoleModel,
                 core::FieldFlags::Default,
                 "Right elbow pole-vector hint direction in model space"
             )
-            .Field(
-                "hand_ik_weight",
-                "HandIkWeight",
-                &HumanoidIkComponent::HandIkWeight,
-                RuntimeTunable,
-                "Hand 2-bone IK blend weight [0..1]"
-            )
+            .Field("weight", "Weight", &HandIkComponent::Weight, RuntimeTunable, "Hand 2-bone IK blend weight [0..1]")
             .Build();
     return Desc;
 }
@@ -600,64 +608,6 @@ const core::TypeDescriptor& ExpressionComponent::DescribeType() {
                 "Current deterministic auto-blink phase (seconds)"
             )
             .Build();
-    return Desc;
-}
-
-const core::TypeDescriptor& ModularCharacterComponent::DescribeType() {
-    static const core::TypeDescriptor Desc = core::TypeBuilder<ModularCharacterComponent>(
-                                                 "ModularCharacter",
-                                                 "Zero-Copy MasterPose modular character outfit part mesh slots"
-    )
-                                                 .Field(
-                                                     "enabled",
-                                                     "Enabled",
-                                                     &ModularCharacterComponent::Enabled,
-                                                     core::FieldFlags::Default,
-                                                     "Render modular character part slots"
-                                                 )
-                                                 .Field(
-                                                     "head_mesh_path",
-                                                     "HeadMeshPath",
-                                                     &ModularCharacterComponent::HeadMeshPath,
-                                                     core::FieldFlags::Default,
-                                                     "Cooked skinned mesh path for Head/Face slot"
-                                                 )
-                                                 .Field(
-                                                     "hair_mesh_path",
-                                                     "HairMeshPath",
-                                                     &ModularCharacterComponent::HairMeshPath,
-                                                     core::FieldFlags::Default,
-                                                     "Cooked skinned mesh path for Hair/Headgear slot"
-                                                 )
-                                                 .Field(
-                                                     "top_mesh_path",
-                                                     "TopMeshPath",
-                                                     &ModularCharacterComponent::TopMeshPath,
-                                                     core::FieldFlags::Default,
-                                                     "Cooked skinned mesh path for Upper-body/Jacket slot"
-                                                 )
-                                                 .Field(
-                                                     "bottom_mesh_path",
-                                                     "BottomMeshPath",
-                                                     &ModularCharacterComponent::BottomMeshPath,
-                                                     core::FieldFlags::Default,
-                                                     "Cooked skinned mesh path for Lower-body/Pants slot"
-                                                 )
-                                                 .Field(
-                                                     "shoes_mesh_path",
-                                                     "ShoesMeshPath",
-                                                     &ModularCharacterComponent::ShoesMeshPath,
-                                                     core::FieldFlags::Default,
-                                                     "Cooked skinned mesh path for Footwear slot"
-                                                 )
-                                                 .Field(
-                                                     "accessory_mesh_path",
-                                                     "AccessoryMeshPath",
-                                                     &ModularCharacterComponent::AccessoryMeshPath,
-                                                     core::FieldFlags::Default,
-                                                     "Cooked skinned mesh path for Accessory/Backpack slot"
-                                                 )
-                                                 .Build();
     return Desc;
 }
 
