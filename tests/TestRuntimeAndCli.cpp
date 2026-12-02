@@ -54,7 +54,7 @@ TEST_CASE("Platform Headless synthetic InputFrame injection and button transitio
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
-TEST_CASE("Free camera ascends/descends with RMB + E/Q, Numpad9/7, PageUp/PageDown", "[runtime][input]") {
+TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]") {
     using namespace plana;
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
@@ -92,17 +92,19 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q, Numpad9/7, PageUp/PageDo
         return RuntimeWorld.TryGet<world::TransformComponent>(Cam)->Position.Y - Before;
     };
 
+    CHECK(StepWithKeys(true, {platform::KeyCode::KeyE}) > 1e-4);
+    CHECK(StepWithKeys(false, {platform::KeyCode::KeyE}) == Catch::Approx(0.0));
+    CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ}) < -1e-4);
+    CHECK(StepWithKeys(false, {platform::KeyCode::KeyQ}) == Catch::Approx(0.0));
+
+    // Numpad 9/7 and Page Up/Down are not bound by default.
     for (const platform::KeyCode Key :
-         {platform::KeyCode::KeyE, platform::KeyCode::Numpad9, platform::KeyCode::PageUp}) {
-        INFO("Ascend key: " << platform::KeyCodeToString(Key));
-        CHECK(StepWithKeys(true, {Key}) > 1e-4);
-        CHECK(StepWithKeys(false, {Key}) == Catch::Approx(0.0));
-    }
-    for (const platform::KeyCode Key :
-         {platform::KeyCode::KeyQ, platform::KeyCode::Numpad7, platform::KeyCode::PageDown}) {
-        INFO("Descend key: " << platform::KeyCodeToString(Key));
-        CHECK(StepWithKeys(true, {Key}) < -1e-4);
-        CHECK(StepWithKeys(false, {Key}) == Catch::Approx(0.0));
+         {platform::KeyCode::Numpad9,
+          platform::KeyCode::PageUp,
+          platform::KeyCode::Numpad7,
+          platform::KeyCode::PageDown}) {
+        INFO("Unbound key: " << platform::KeyCodeToString(Key));
+        CHECK(StepWithKeys(true, {Key}) == Catch::Approx(0.0));
     }
 
     // Legacy Space / Left Ctrl bindings no longer move the viewport camera vertically.
