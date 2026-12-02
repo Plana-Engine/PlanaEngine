@@ -19,7 +19,7 @@ namespace plana::asset {
 // Shared Content-Addressed binary asset container format between `plana::asset` (CPU runtime
 // async loader) and `tools/cooker` (offline glTF 2.0 / texture / audio cooker).
 // Zero GPU/RHI headers are included here so Dedicated Servers and headless tools share 1:1 binary
-// schemas across M3 (Mesh/Texture/Material/Env), M4 (Skeleton/Animation), and M7 (.paudio).
+// schemas across M3 (Mesh/Texture/Material/Env), M4 (Skeleton/Animation), and M8 (.paudio).
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;  // 'P','A','S','T' (little-endian)
 inline constexpr u32 AssetSchemaVersion = 1u;
@@ -47,7 +47,7 @@ inline constexpr u32 ChunkTextureMip = MakeFourCC('M', 'I', 'P', 'S');
 inline constexpr u32 ChunkMaterialHeader = MakeFourCC('M', 'T', 'H', 'D');
 inline constexpr u32 ChunkJsonMetadata = MakeFourCC('M', 'E', 'T', 'A');
 
-// M4/M5 Skeletal Animation and M7 (.paudio Spatial Audio) chunk IDs.
+// M4/M5 Skeletal Animation and M8 (.paudio Spatial Audio) chunk IDs.
 inline constexpr u32 ChunkSkeletonHeader = MakeFourCC('S', 'K', 'H', 'D');
 inline constexpr u32 ChunkSkeletonJoints = MakeFourCC('S', 'K', 'J', 'T');
 inline constexpr u32 ChunkSkeletonNames = MakeFourCC('S', 'K', 'N', 'M');
@@ -69,7 +69,7 @@ enum class AssetKind : u8 {
     Environment = 4,
     Skeleton = 5,  // Reserved for M4 plana::anim
     Animation = 6,  // Reserved for M4 plana::anim
-    Audio = 7,  // Reserved for M7 plana::audio (.paudio)
+    Audio = 7,  // Reserved for M8 plana::audio (.paudio)
 };
 
 enum class CookedPixelFormat : u8 {
@@ -286,7 +286,7 @@ struct MaterialBinaryDesc {
 };
 static_assert(sizeof(MaterialBinaryDesc) == 248, "MaterialBinaryDesc must be 248 bytes");
 
-// M4 Skeletal & M7 .paudio shared header extension contracts.
+// M4 Skeletal & M8 .paudio shared header extension contracts.
 struct SkeletonHeaderBinaryDesc {
     u32 JointCount = 0;
     u32 RootJointIndex = 0;
