@@ -23,6 +23,8 @@
     "exposure_adaptation_speed": 3.0,
     "force_mesh_lod": -1,
     "gpu_culling_enabled": true,
+    "local_shadow_atlas_resolution": 2048,
+    "local_shadow_max_lights": 8,
     "manual_exposure_ev": 0.0,
     "mesh_lod_bias": 1.0,
     "render_debug_view": "Lit",

@@ -153,6 +153,9 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     );
 
     // M7 local lights (deterministic entity order; disabled or zero-range lights are skipped).
+    Scene.LocalLightSettings.MaxShadowedLights = static_cast<u32>(std::clamp(EngineParams.LocalShadowMaxLights, 0, 8));
+    Scene.LocalLightSettings.ShadowAtlasResolution =
+        static_cast<u32>(std::clamp(EngineParams.LocalShadowAtlasResolution, 512, 8192));
     Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::PointLightComponent>(
         [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::PointLightComponent& Light) {
             if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.Intensity > 0.0f)) {

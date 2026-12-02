@@ -45,6 +45,53 @@ bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out floa
     return Atten > 0.0;
 }
 
+// Spot light shadow from its atlas tile (3x3 PCF, normal offset of ~1.5 tile texels at the receiver distance).
+// 1 = lit; lights without a tile this frame are always lit.
+float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 GeomN) {
+    float TileF = Light.SpotParams.w;
+    if (TileF < 0.0 || Globals.LocalShadowCount == 0u) {
+        return 1.0;
+    }
+    uint Tile = uint(TileF + 0.5);
+    if (Tile >= Globals.LocalShadowCount) {
+        return 1.0;
+    }
+    GpuLocalShadow Shadow = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][Tile];
+    float Texel = Globals.LocalShadowAtlasTexel;
+    float TileTexels = max(Shadow.AtlasRect.z / max(Texel, 1e-8), 1.0);
+    float CosOuter = clamp(Light.DirectionAndCosOuter.w, 0.05, 1.0);
+    float TanOuter = sqrt(max(1.0 - CosOuter * CosOuter, 0.0)) / CosOuter;
+    float Dist = length(Light.PositionAndRange.xyz - P);
+    float TexelWorld = Dist * (2.0 * TanOuter) / TileTexels;
+    float3 Biased = P + GeomN * (TexelWorld * 1.5);
+
+    float4 Clip = mul(Shadow.CameraRelativeViewProj, float4(Biased, 1.0));
+    if (Clip.w <= 1e-5) {
+        return 1.0;
+    }
+    float3 Ndc = Clip.xyz / Clip.w;
+    float2 Uv = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
+    if (Uv.x <= 0.0 || Uv.x >= 1.0 || Uv.y <= 0.0 || Uv.y >= 1.0 || Ndc.z <= 0.0 || Ndc.z >= 1.0) {
+        return 1.0;
+    }
+    float2 AtlasUv = Shadow.AtlasRect.xy + Uv * Shadow.AtlasRect.zw;
+    float2 TileMin = Shadow.AtlasRect.xy + Texel * 1.5;
+    float2 TileMax = Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel * 1.5;
+    float RefDepth = saturate(Ndc.z - 0.00005);
+
+    float Sum = 0.0;
+    [unroll]
+    for (int Dy = -1; Dy <= 1; ++Dy) {
+        [unroll]
+        for (int Dx = -1; Dx <= 1; ++Dx) {
+            float2 SampleUv = clamp(AtlasUv + float2(float(Dx), float(Dy)) * Texel, TileMin, TileMax);
+            Sum += BindlessShadowArrays[NonUniformResourceIndex(Globals.LocalShadowAtlasBindless)]
+                       .SampleCmpLevelZero(float3(SampleUv, 0.0), RefDepth);
+        }
+    }
+    return Sum / 9.0;
+}
+
 // Offset and count of the pixel's cluster in ClusterLightIndexBindless.
 uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragCoord, float3 CameraRelativePos) {
     float ViewDepth = -mul(Globals.CameraRelativeView, float4(CameraRelativePos, 1.0)).z;
@@ -59,8 +106,8 @@ uint LoadClusterLightIndex(GpuSceneGlobals Globals, uint Slot) {
 }
 
 // Cook-Torrance GGX from every local light of the pixel's cluster (same BRDF as the sun term).
-float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragCoord, float3 P, float3 N, float3 V,
-                              float3 DiffuseAlbedo, float3 F0, float Roughness) {
+float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragCoord, float3 P, float3 N, float3 GeomN,
+                              float3 V, float3 DiffuseAlbedo, float3 F0, float Roughness) {
     float3 Sum = float3(0.0, 0.0, 0.0);
     float NdotV = max(dot(N, V), 1e-4);
     uint2 OffsetCount = LoadLocalLightCluster(Globals, FragCoord, P);
@@ -75,6 +122,7 @@ float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragCoord, float3 
         if (NdotL <= 0.0) {
             continue;
         }
+        Radiance *= EvaluateLocalShadow(Globals, Light, P, GeomN);
         float3 H = normalize(V + L);
         float NdotH = saturate(dot(N, H));
         float VdotH = saturate(dot(V, H));
@@ -89,8 +137,8 @@ float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragCoord, float3 
 
 // Toon fill / color lights: every local light except the Toon key light adds a ramp-banded soft color term plus a
 // back-light rim, so stage colors show on characters while the key light alone shapes the face shadow.
-float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragCoord, float3 P, float3 N, float3 V,
-                               float3 BaseColor, uint SkipLightIndex) {
+float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragCoord, float3 P, float3 N, float3 GeomN,
+                               float3 V, float3 BaseColor, uint SkipLightIndex) {
     float3 Sum = float3(0.0, 0.0, 0.0);
     float NdotV = saturate(dot(N, V));
     float RimShape = pow(1.0 - NdotV, 4.0);
@@ -101,11 +149,13 @@ float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragCoord, float3
         if (LightIndex == SkipLightIndex) {
             continue;
         }
+        GpuLocalLight Light = LoadLocalLight(Globals, LightIndex);
         float3 L;
         float3 Radiance;
-        if (!EvaluateLocalLight(LoadLocalLight(Globals, LightIndex), P, L, Radiance)) {
+        if (!EvaluateLocalLight(Light, P, L, Radiance)) {
             continue;
         }
+        Radiance *= EvaluateLocalShadow(Globals, Light, P, GeomN);
         float HalfLambert = dot(N, L) * 0.5 + 0.5;
         float Band = smoothstep(0.45, 0.65, HalfLambert);
         float Wrap = lerp(0.15, 1.0, Band) * saturate(HalfLambert * 2.0);

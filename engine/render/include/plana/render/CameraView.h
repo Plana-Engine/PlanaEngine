@@ -307,6 +307,13 @@ struct RenderLocalLight {
     u64 EntityId = 0;
 };
 
+// M7 local light settings (engine tuning).
+struct RenderLocalLightSettings {
+    // CastShadows spot lights that get a shadow atlas tile, by priority (0 = no local shadows).
+    u32 MaxShadowedLights = 8;
+    u32 ShadowAtlasResolution = 2048;
+};
+
 // Immutable per-frame snapshot extracted during FrameStage::RenderSync.
 struct RenderScene {
     u64 FrameIndex = 0;
@@ -320,6 +327,7 @@ struct RenderScene {
     RenderToonSettings Toon{};
     std::vector<RenderObject> Objects;
     std::vector<RenderLocalLight> LocalLights;
+    RenderLocalLightSettings LocalLightSettings{};
     std::vector<core::Mat4> BoneMatrices;
     std::vector<core::Mat4> PrevBoneMatrices;
     std::vector<RenderMorphWeight> MorphChannels;

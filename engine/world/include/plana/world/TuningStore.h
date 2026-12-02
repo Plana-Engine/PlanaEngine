@@ -67,6 +67,10 @@ struct EngineTuningParams {
     f32 AnimLodQuarterRateDistanceM = 55.0f;
     bool DrawHumanoidSkeleton = false;
 
+    // M7 local light shadows: at most this many CastShadows spot lights get a tile (0..8), in a square depth atlas.
+    i32 LocalShadowMaxLights = 8;
+    i32 LocalShadowAtlasResolution = 2048;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

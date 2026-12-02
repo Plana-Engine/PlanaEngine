@@ -244,6 +244,31 @@ void CommandList::SetViewportAndScissor(u32 Width, u32 Height, bool FlipViewport
     vkCmdSetScissor(Cmd, 0, 1, &Scissor);
 }
 
+void CommandList::SetViewportRect(i32 OffsetX, i32 OffsetY, u32 Width, u32 Height, bool FlipViewportY) {
+    PLANA_ASSERT(IsValid(), "CommandList is not valid");
+    auto* Cmd = static_cast<VkCommandBuffer>(NativeCmd);
+
+    VkViewport Viewport{};
+    Viewport.x = static_cast<f32>(OffsetX);
+    Viewport.width = static_cast<f32>(Width);
+    if (FlipViewportY) {
+        Viewport.y = static_cast<f32>(OffsetY) + static_cast<f32>(Height);
+        Viewport.height = -static_cast<f32>(Height);
+    } else {
+        Viewport.y = static_cast<f32>(OffsetY);
+        Viewport.height = static_cast<f32>(Height);
+    }
+    Viewport.minDepth = 0.0f;
+    Viewport.maxDepth = 1.0f;
+
+    VkRect2D Scissor{};
+    Scissor.offset = {.x = OffsetX, .y = OffsetY};
+    Scissor.extent = {.width = Width, .height = Height};
+
+    vkCmdSetViewport(Cmd, 0, 1, &Viewport);
+    vkCmdSetScissor(Cmd, 0, 1, &Scissor);
+}
+
 void CommandList::SetScissorRect(i32 OffsetX, i32 OffsetY, u32 Width, u32 Height) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Cmd = static_cast<VkCommandBuffer>(NativeCmd);

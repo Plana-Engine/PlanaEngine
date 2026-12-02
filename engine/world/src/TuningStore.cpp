@@ -203,6 +203,20 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
                 core::FieldFlags::Default,
                 "Emit humanoid skeleton joints and bone sockets as debug wireframes"
             )
+            .Field(
+                "local_shadow_max_lights",
+                "LocalShadowMaxLights",
+                &EngineTuningParams::LocalShadowMaxLights,
+                core::FieldFlags::Default,
+                "Most CastShadows spot lights that get a shadow atlas tile per frame (0..8)"
+            )
+            .Field(
+                "local_shadow_atlas_resolution",
+                "LocalShadowAtlasResolution",
+                &EngineTuningParams::LocalShadowAtlasResolution,
+                core::FieldFlags::Default,
+                "Square spot light shadow atlas size in texels (512..8192)"
+            )
             .Build();
     return Desc;
 }
