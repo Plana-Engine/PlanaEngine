@@ -57,8 +57,9 @@ using GameSystemFunction = std::function<void(GameModuleContext&, const GameStep
 
 // Engine systems game systems order against (After/Before), per stage, in their default order:
 //   Input:         runtime.player_character_input
-//   PrePhysics:    runtime.root_motion_handoff -> runtime.ragdoll_activation -> physics.sync_from_world
-//   Physics:       world.step_simulation -> physics.step
+//   PrePhysics:    runtime.root_motion_handoff -> runtime.ragdoll_activation -> world.kinematic_motion
+//                  -> physics.sync_from_world
+//   Physics:       physics.step
 //   TransformSync: physics.sync_to_world -> world.sync_transforms
 //   PostPhysics:   runtime.humanoid_post_physics -> runtime.camera_rig
 //   Anim:          anim.step

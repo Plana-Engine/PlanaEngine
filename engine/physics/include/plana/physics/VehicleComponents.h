@@ -12,7 +12,7 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/physics/SurfaceType.h"
-#include "plana/world/Entity.h"
+#include "plana/world/EntityRef.h"
 #include "plana/world/ProfileTuningStore.h"
 
 namespace plana::platform {
@@ -159,9 +159,7 @@ struct VehicleComponent {
 // Attaches a visual wheel entity to one of the 4 simulated wheels (0=FL, 1=FR, 2=RL, 3=RR) of a
 // VehicleComponent entity, updating its 64-bit TransformComponent every SyncToWorld.
 struct VehicleWheelVisualComponent {
-    core::Uuid VehicleEntityUuid{};
-    std::string VehicleEntityName;
-    world::EntityId VehicleEntity{};
+    world::EntityRef Vehicle{};
     u32 WheelIndex = 0;
     core::Vec3 ModelRightAxis{1.0f, 0.0f, 0.0f};
     core::Vec3 ModelUpAxis{0.0f, 1.0f, 0.0f};

@@ -161,6 +161,19 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
                 GetSurfaceTypeEnumEntries(),
                 TelemetryFlags
             )
+            .Field("coyote_timer_sec", "CoyoteTimerSec", &CharacterControllerComponent::CoyoteTimerSec, TelemetryFlags)
+            .Field(
+                "jump_buffer_timer_sec",
+                "JumpBufferTimerSec",
+                &CharacterControllerComponent::JumpBufferTimerSec,
+                TelemetryFlags
+            )
+            .Field(
+                "using_crouch_shape",
+                "UsingCrouchShape",
+                &CharacterControllerComponent::UsingCrouchShape,
+                TelemetryFlags
+            )
             .Field(
                 "external_control_active",
                 "ExternalControlActive",
@@ -216,7 +229,7 @@ void SyncCharacterPresence(JoltSimulationState& Sim, TrackedCharacterRecord& Rec
         Record.RegisteredInVsCharacter = true;
     }
     const JPH::Shape* TargetShape =
-        Record.UsingCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
+        Record.AppliedCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
     if (Record.Character->GetShape() != TargetShape ||
         (!InnerId.IsInvalid() && BodyIface.GetShape(InnerId) != TargetShape)) {
         Record.Character->SetInnerBodyShape(TargetShape);
@@ -338,13 +351,18 @@ void SyncCharactersFromWorld(
                 Rec->CachedState = Char.State;
                 Rec->CachedGrounded = Char.IsGrounded;
 
+                // A rebuilt record resumes from the carried component state (stance, velocity).
+                Rec->AppliedCrouchShape = Char.UsingCrouchShape;
+                const JPH::RefConst<JPH::Shape> InitialShape =
+                    Rec->AppliedCrouchShape ? Rec->CrouchingShape : Rec->StandingShape;
+
                 JPH::CharacterVirtualSettings CharSettings;
                 CharSettings.mID = JPH::CharacterID(Sim.NextCharacterId++);
-                CharSettings.mShape = Rec->StandingShape;
+                CharSettings.mShape = InitialShape;
                 const bool InitiallyActive = !Char.ExternalControlActive &&
                     (Char.State != CharacterMovementState::ExternalControl) &&
                     (Char.State != CharacterMovementState::Ragdoll);
-                CharSettings.mInnerBodyShape = InitiallyActive ? Rec->StandingShape : Sim.EmptyCharacterShape;
+                CharSettings.mInnerBodyShape = InitiallyActive ? InitialShape : Sim.EmptyCharacterShape;
                 CharSettings.mInnerBodyLayer = ToObjectLayer(PhysicsLayer::Character);
                 CharSettings.mMass = std::max(5.0f, Tuning.CharacterMassKg);
                 CharSettings.mMaxStrength = std::max(10.0f, Tuning.MaxPushStrengthN);
@@ -359,6 +377,9 @@ void SyncCharactersFromWorld(
                     Key,
                     &Sim.JoltSystem
                 );
+                if (InitiallyActive) {
+                    Rec->Character->SetLinearVelocity(ToJoltVec3(Char.Velocity));
+                }
                 Rec->Character->SetListener(&Sim.CharacterContactCollector);
                 Rec->Character->SetCharacterVsCharacterCollision(&Sim.CharacterVsCharacter);
 
@@ -418,7 +439,7 @@ void SyncCharactersFromWorld(
                     );
                     Record.Character->SetSupportingVolume(JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM));
                     const JPH::Shape* TargetShape =
-                        Record.UsingCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
+                        Record.AppliedCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
                     const QueryBodyExclusionFilter BodyFilter(
                         Record.Character->GetInnerBodyID(),
                         JPH::BodyID{},
@@ -573,21 +594,21 @@ void StepCharacters(
         SurfaceType GroundSurf = SurfaceType::Default;
         if (OnSupportedGround) {
             GroundSurf = ExtractMaterialSurface(Record.Character->GetGroundMaterial());
-            Record.CoyoteTimerSec = Tuning.CoyoteTimeSec;
+            Char->CoyoteTimerSec = Tuning.CoyoteTimeSec;
         } else {
-            Record.CoyoteTimerSec = std::max(0.0f, Record.CoyoteTimerSec - Dt);
+            Char->CoyoteTimerSec = std::max(0.0f, Char->CoyoteTimerSec - Dt);
         }
 
         if (Char->JumpRequested) {
-            Record.JumpBufferTimerSec = Tuning.JumpBufferTimeSec;
+            Char->JumpBufferTimerSec = Tuning.JumpBufferTimeSec;
             Char->JumpRequested = false;
         } else {
-            Record.JumpBufferTimerSec = std::max(0.0f, Record.JumpBufferTimerSec - Dt);
+            Char->JumpBufferTimerSec = std::max(0.0f, Char->JumpBufferTimerSec - Dt);
         }
 
         // Stance shape switch (Standing <-> Crouching) with overhead clearance check on stand-up.
         const bool WantsCrouch = Char->CrouchHeld && OnSupportedGround;
-        if (WantsCrouch != Record.UsingCrouchShape) {
+        if (WantsCrouch != Char->UsingCrouchShape) {
             const JPH::Shape* DesiredShape =
                 WantsCrouch ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
             if (Record.Character->SetShape(
@@ -599,7 +620,8 @@ void StepCharacters(
                     JPH::ShapeFilter{},
                     *Sim.TempAllocator
                 )) {
-                Record.UsingCrouchShape = WantsCrouch;
+                Record.AppliedCrouchShape = WantsCrouch;
+                Char->UsingCrouchShape = WantsCrouch;
                 SyncCharacterPresence(Sim, Record, true);
             }
         }
@@ -618,7 +640,7 @@ void StepCharacters(
         }
 
         f32 TargetSpeed = Tuning.WalkSpeedMps;
-        if (Record.UsingCrouchShape) {
+        if (Char->UsingCrouchShape) {
             TargetSpeed = Tuning.CrouchSpeedMps;
         } else if (Char->SprintHeld) {
             TargetSpeed = Tuning.SprintSpeedMps;
@@ -673,10 +695,10 @@ void StepCharacters(
         f32 NextVerticalVel = OnSupportedGround ? GroundVel.y : PrevVel.y;
 
         bool DidJump = false;
-        if (Record.JumpBufferTimerSec > 0.0f && Record.CoyoteTimerSec > 0.0f && !Record.UsingCrouchShape) {
+        if (Char->JumpBufferTimerSec > 0.0f && Char->CoyoteTimerSec > 0.0f && !Char->UsingCrouchShape) {
             NextVerticalVel = GroundVel.y + Tuning.JumpVelocityMps;
-            Record.JumpBufferTimerSec = 0.0f;
-            Record.CoyoteTimerSec = 0.0f;
+            Char->JumpBufferTimerSec = 0.0f;
+            Char->CoyoteTimerSec = 0.0f;
             DidJump = true;
         } else {
             NextVerticalVel += EffectiveGravity.y * Dt;
@@ -730,7 +752,7 @@ void StepCharacters(
                 Char->State = CharacterMovementState::Jumping;
             } else if (!PostGrounded) {
                 Char->State = CharacterMovementState::Falling;
-            } else if (Record.UsingCrouchShape) {
+            } else if (Char->UsingCrouchShape) {
                 Char->State = CharacterMovementState::Crouching;
             } else {
                 Char->State = CharacterMovementState::Grounded;
@@ -805,8 +827,8 @@ void EmitCharacterDebugDraw(
             continue;
         }
         const f32 Rad = Rec.ActiveTuning.CapsuleRadiusM;
-        const f32 HalfH = Rec.UsingCrouchShape ? Rec.ActiveTuning.CrouchCapsuleHalfHeightM
-                                               : Rec.ActiveTuning.StandingCapsuleHalfHeightM;
+        const f32 HalfH = Rec.AppliedCrouchShape ? Rec.ActiveTuning.CrouchCapsuleHalfHeightM
+                                                 : Rec.ActiveTuning.StandingCapsuleHalfHeightM;
         const core::WorldPos64 Bot = Rec.LastPosition.Translated(core::Vec3{0.0f, Rad, 0.0f});
         const core::WorldPos64 Top = Rec.LastPosition.Translated(core::Vec3{0.0f, Rad + 2.0f * HalfH, 0.0f});
 

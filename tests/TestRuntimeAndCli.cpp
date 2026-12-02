@@ -16,6 +16,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Memory.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
@@ -391,10 +392,11 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.root_motion_handoff",
             "stage_order_probe.pre_physics",
             "runtime.ragdoll_activation",
+            "world.kinematic_motion",
             "physics.sync_from_world",
         }
     );
-    CHECK(Systems.GetStageOrder(SystemStage::Physics) == Names{"world.step_simulation", "physics.step"});
+    CHECK(Systems.GetStageOrder(SystemStage::Physics) == Names{"physics.step"});
     CHECK(Systems.GetStageOrder(SystemStage::TransformSync) == Names{"physics.sync_to_world", "world.sync_transforms"});
     CHECK(
         Systems.GetStageOrder(SystemStage::PostPhysics) ==
@@ -440,6 +442,55 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(EngineRuntime.StepFrame());
     EngineRuntime.Shutdown();
 
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE(
+    "KinematicMotion drives a Kinematic RigidBody through the scheduled systems",
+    "[runtime][physics][scheduler]"
+) {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Config.WorkerThreads = 2;
+    Config.DeterministicClock = true;
+    REQUIRE(EngineRuntime.Initialize(Config));
+
+    // KinematicMotion is the one way to move a kinematic body: world.kinematic_motion integrates it before
+    // physics.sync_from_world, so physics.sync_to_world reads back the moved body instead of snapping it back.
+    plana::world::World& WorldRef = EngineRuntime.GetWorld();
+    const plana::world::EntityId Platform = WorldRef.CreateEntity("MovingPlatform");
+    WorldRef.AddOrReplace<plana::world::TransformComponent>(Platform).Position = plana::core::WorldPos64{0.0, 1.0, 0.0};
+    WorldRef.AddOrReplace<plana::physics::RigidBodyComponent>(Platform).MotionKind =
+        plana::physics::BodyMotionKind::Kinematic;
+    WorldRef.AddOrReplace<plana::physics::ColliderComponent>(Platform);
+    WorldRef.AddOrReplace<plana::world::KinematicMotionComponent>(Platform).LinearVelocity =
+        plana::core::Vec3{2.0f, 0.0f, 0.0f};
+
+    const plana::f64 FixedDt = Config.FixedTimestepSeconds;
+    const plana::u64 TicksBefore = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].get<plana::u64>();
+    for (int Frame = 0; Frame < 30; ++Frame) {
+        REQUIRE(EngineRuntime.StepFrame());
+    }
+    const plana::u64 Ticks = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].get<plana::u64>() - TicksBefore;
+    REQUIRE(Ticks > 0u);
+
+    const auto* Trans = WorldRef.TryGet<plana::world::TransformComponent>(Platform);
+    REQUIRE(Trans != nullptr);
+    CHECK(Trans->Position.X == Catch::Approx(2.0 * FixedDt * static_cast<double>(Ticks)).epsilon(0.02));
+    CHECK(Trans->Position.Y == Catch::Approx(1.0));
+    // The RigidBody velocity of a kinematic body is the Jolt read-back of that motion.
+    CHECK(
+        WorldRef.TryGet<plana::physics::RigidBodyComponent>(Platform)->LinearVelocity.x ==
+        Catch::Approx(2.0f).epsilon(0.02)
+    );
+
+    EngineRuntime.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
 

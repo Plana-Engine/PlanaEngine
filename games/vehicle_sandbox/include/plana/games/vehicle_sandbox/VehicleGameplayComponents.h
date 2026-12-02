@@ -8,7 +8,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
-#include "plana/world/Entity.h"
+#include "plana/world/EntityRef.h"
 #include "plana/world/ProfileTuningStore.h"
 
 namespace plana::platform {
@@ -108,23 +108,16 @@ struct PedestrianImpactComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Content-layer ECS component attached to characters capable of entering/driving vehicles.
+// Content-layer ECS component attached to characters capable of entering/driving vehicles. Interaction comes from
+// CharacterControllerComponent::InteractRequested; while driving, vehicle_sandbox.input writes the driving commands
+// straight into the occupied vehicle's VehicleComponent. Enter radius and transition timing come from the vehicle's
+// VehicleGameplayComponent profile.
 struct VehicleOccupantComponent {
     bool Enabled = true;
-    std::string GameplayTuningProfile = "sports_coupe";
 
-    // Transient driving command inputs (routed by the vehicle_sandbox.input system)
-    f32 ThrottleInput = 0.0f;
-    f32 BrakeInput = 0.0f;
-    f32 SteerInput = 0.0f;
-    bool HandbrakeInput = false;
-    bool HornInput = false;
-    bool InteractRequested = false;
-
-    // Live enter/exit state machine telemetry
+    // Live enter/exit state machine telemetry. OccupiedVehicle stays set while Exiting (the vehicle being left).
     VehicleOccupantState State = VehicleOccupantState::OnFoot;
-    world::EntityId OccupiedVehicle{};
-    std::string OccupiedVehicleName;
+    world::EntityRef OccupiedVehicle{};
     f32 StateTimerSec = 0.0f;
 
     // Transient interpolation anchors
@@ -144,7 +137,7 @@ struct VehicleGameplayComponent {
     std::string GameplayTuningProfile = "sports_coupe";
     bool EnableArcadeAssist = true;
     bool HornActive = false;
-    world::EntityId DriverEntity{};
+    world::EntityRef Driver{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

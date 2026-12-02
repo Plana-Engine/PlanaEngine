@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
@@ -321,26 +322,23 @@ void VehicleSandboxModule::HandleInputStage(gameplay::GameModuleContext& Context
     // Ensure Vehicle context exists even if input_bindings.json was hot-reloaded without it.
     RegisterVehicleInputContext(*Context.InputActions);
 
+    // Driving commands go straight into the occupied vehicle (interaction arrives on CharacterController).
     WorldRef.EachDeterministic<physics::CharacterControllerComponent, VehicleOccupantComponent>(
         [&](world::EntityId /*Ent*/, const physics::CharacterControllerComponent& Char, VehicleOccupantComponent& Occ) {
-            if (!Char.Enabled || !Char.PlayerControlled || !Occ.Enabled) {
+            if (!Char.Enabled || !Char.PlayerControlled || !Occ.Enabled || !Occ.IsInVehicle()) {
                 return;
             }
-            if (Resolved.InteractPressed) {
-                Occ.InteractRequested = true;
+            const world::EntityId VehEnt = WorldRef.Resolve(Occ.OccupiedVehicle);
+            auto* Veh = VehEnt.IsValid() ? WorldRef.TryGet<physics::VehicleComponent>(VehEnt) : nullptr;
+            if (Veh == nullptr) {
+                return;
             }
-            if (Occ.IsInVehicle()) {
-                Occ.ThrottleInput = Resolved.GetAxis("throttle");
-                Occ.BrakeInput = Resolved.GetAxis("brake");
-                Occ.SteerInput = Resolved.GetAxis("steer");
-                Occ.HandbrakeInput = Resolved.IsActionDown("handbrake");
-                Occ.HornInput = Resolved.IsActionDown("horn");
-            } else {
-                Occ.ThrottleInput = 0.0f;
-                Occ.BrakeInput = 0.0f;
-                Occ.SteerInput = 0.0f;
-                Occ.HandbrakeInput = false;
-                Occ.HornInput = false;
+            Veh->ThrottleInput = Resolved.GetAxis("throttle");
+            Veh->BrakeInput = Resolved.GetAxis("brake");
+            Veh->SteerInput = Resolved.GetAxis("steer");
+            Veh->HandbrakeInput = Resolved.IsActionDown("handbrake");
+            if (auto* VehGame = WorldRef.TryGet<VehicleGameplayComponent>(VehEnt)) {
+                VehGame->HornActive = Resolved.IsActionDown("horn");
             }
         }
     );
@@ -360,20 +358,18 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
     // 1. Clean up stale vehicle occupancy if driver died or entered Ragdoll.
     WorldRef.EachDeterministic<physics::VehicleComponent, VehicleGameplayComponent>(
         [&](world::EntityId VehEnt, physics::VehicleComponent& Veh, VehicleGameplayComponent& VehGame) {
-            if (!VehGame.DriverEntity.IsValid()) {
+            if (!VehGame.Driver.IsSet()) {
                 return;
             }
-            const auto* Occ = WorldRef.IsAlive(VehGame.DriverEntity)
-                ? WorldRef.TryGet<VehicleOccupantComponent>(VehGame.DriverEntity)
-                : nullptr;
-            const auto* DriverChar = WorldRef.IsAlive(VehGame.DriverEntity)
-                ? WorldRef.TryGet<physics::CharacterControllerComponent>(VehGame.DriverEntity)
-                : nullptr;
+            const world::EntityId DriverEnt = WorldRef.Resolve(VehGame.Driver);
+            const auto* Occ = DriverEnt.IsValid() ? WorldRef.TryGet<VehicleOccupantComponent>(DriverEnt) : nullptr;
+            const auto* DriverChar =
+                DriverEnt.IsValid() ? WorldRef.TryGet<physics::CharacterControllerComponent>(DriverEnt) : nullptr;
             const bool DriverRagdolled =
                 (DriverChar != nullptr && DriverChar->State == physics::CharacterMovementState::Ragdoll);
-            if (Occ == nullptr || !Occ->Enabled || !Occ->IsInVehicle() || Occ->OccupiedVehicle != VehEnt ||
-                DriverRagdolled) {
-                VehGame.DriverEntity = world::EntityId{};
+            if (Occ == nullptr || !Occ->Enabled || !Occ->IsInVehicle() ||
+                WorldRef.Resolve(Occ->OccupiedVehicle) != VehEnt || DriverRagdolled) {
+                VehGame.Driver.Reset();
                 VehGame.HornActive = false;
                 Veh.ThrottleInput = 0.0f;
                 Veh.BrakeInput = 0.0f;
@@ -399,26 +395,25 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                 const auto* Rag = WorldRef.TryGet<physics::RagdollComponent>(Ent);
                 if (Char.State == physics::CharacterMovementState::Ragdoll ||
                     (Rag != nullptr && Rag->IsPhysicsActive())) {
-                    if (Occ.OccupiedVehicle.IsValid() && WorldRef.IsAlive(Occ.OccupiedVehicle)) {
-                        if (auto* Veh = WorldRef.TryGet<physics::VehicleComponent>(Occ.OccupiedVehicle)) {
+                    if (const world::EntityId LeftVeh = WorldRef.Resolve(Occ.OccupiedVehicle); LeftVeh.IsValid()) {
+                        if (auto* Veh = WorldRef.TryGet<physics::VehicleComponent>(LeftVeh)) {
                             Veh->ThrottleInput = 0.0f;
                             Veh->BrakeInput = 0.0f;
                             Veh->SteerInput = 0.0f;
                             Veh->HandbrakeInput = true;
                             Veh->ParkingBrakeEngaged = true;
                         }
-                        if (auto* VehGame = WorldRef.TryGet<VehicleGameplayComponent>(Occ.OccupiedVehicle)) {
-                            if (VehGame->DriverEntity == Ent) {
-                                VehGame->DriverEntity = world::EntityId{};
+                        if (auto* VehGame = WorldRef.TryGet<VehicleGameplayComponent>(LeftVeh)) {
+                            if (WorldRef.Resolve(VehGame->Driver) == Ent) {
+                                VehGame->Driver.Reset();
                                 VehGame->HornActive = false;
                             }
                         }
                     }
-                    Occ.OccupiedVehicle = world::EntityId{};
-                    Occ.OccupiedVehicleName.clear();
+                    Occ.OccupiedVehicle.Reset();
                     Occ.State = VehicleOccupantState::OnFoot;
                     Occ.StateTimerSec = 0.0f;
-                    Occ.InteractRequested = false;
+                    Char.InteractRequested = false;
                     Char.ExternalControlActive = false;
                     return;
                 }
@@ -428,12 +423,10 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
 
                 // 2a. Entering / Driving active vehicle occupancy.
                 if (Occ.IsInVehicle()) {
-                    auto* Veh = WorldRef.IsAlive(Occ.OccupiedVehicle)
-                        ? WorldRef.TryGet<physics::VehicleComponent>(Occ.OccupiedVehicle)
-                        : nullptr;
-                    const auto* VehTrans = WorldRef.IsAlive(Occ.OccupiedVehicle)
-                        ? WorldRef.TryGet<world::TransformComponent>(Occ.OccupiedVehicle)
-                        : nullptr;
+                    const world::EntityId VehEnt = WorldRef.Resolve(Occ.OccupiedVehicle);
+                    auto* Veh = VehEnt.IsValid() ? WorldRef.TryGet<physics::VehicleComponent>(VehEnt) : nullptr;
+                    const auto* VehTrans =
+                        VehEnt.IsValid() ? WorldRef.TryGet<world::TransformComponent>(VehEnt) : nullptr;
                     if (Veh == nullptr || !Veh->Enabled || VehTrans == nullptr) {
                         const core::Vec3 PrevFwd = SafeNormalizeQuat(Trans.Rotation) * core::Vec3{0.0f, 0.0f, 1.0f};
                         const f32 UprightYaw = (PrevFwd.x * PrevFwd.x + PrevFwd.z * PrevFwd.z > 1e-6f)
@@ -441,11 +434,10 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                             : 0.0f;
                         const core::Quat UprightRot = glm::angleAxis(UprightYaw, core::Vec3{0.0f, 1.0f, 0.0f});
                         Trans.Rotation = UprightRot;
-                        Occ.OccupiedVehicle = world::EntityId{};
-                        Occ.OccupiedVehicleName.clear();
+                        Occ.OccupiedVehicle.Reset();
                         Occ.State = VehicleOccupantState::OnFoot;
                         Occ.StateTimerSec = 0.0f;
-                        Occ.InteractRequested = false;
+                        Char.InteractRequested = false;
                         Char.ExternalControlActive = false;
                         Char.Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
                         Char.HorizontalSpeedMps = 0.0f;
@@ -455,21 +447,16 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                     }
 
                     const VehicleGameplayTuningParams& VehGameTuning =
-                        GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, Occ.OccupiedVehicle, *Veh));
+                        GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, VehEnt, *Veh));
                     const core::WorldPos64 SeatWorldPos =
                         VehTrans->Position.Translated(VehTrans->Rotation * VehGameTuning.DriverSeatLocalOffset);
                     const core::Quat SeatWorldRot = SafeNormalizeQuat(VehTrans->Rotation);
 
-                    if (auto* VehGame = WorldRef.TryGet<VehicleGameplayComponent>(Occ.OccupiedVehicle)) {
-                        VehGame->DriverEntity = Ent;
-                        VehGame->HornActive = Occ.HornInput;
+                    if (auto* VehGame = WorldRef.TryGet<VehicleGameplayComponent>(VehEnt)) {
+                        VehGame->Driver = WorldRef.MakeRef(Ent);
                     }
-                    Veh->ThrottleInput = Occ.ThrottleInput;
-                    Veh->BrakeInput = Occ.BrakeInput;
-                    Veh->SteerInput = Occ.SteerInput;
-                    Veh->HandbrakeInput = Occ.HandbrakeInput;
                     Veh->ParkingBrakeEngaged = false;
-                    PhysWorld.ActivateBody(Occ.OccupiedVehicle);
+                    PhysWorld.ActivateBody(VehEnt);
 
                     Char.ExternalControlActive = true;
                     Char.State = physics::CharacterMovementState::ExternalControl;
@@ -477,7 +464,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                     Char.HorizontalSpeedMps = 0.0f;
 
                     if (Occ.State == VehicleOccupantState::Entering) {
-                        Occ.InteractRequested = false;
+                        Char.InteractRequested = false;
                         Occ.StateTimerSec += Dt;
                         const f32 Duration = std::max(0.01f, VehGameTuning.EnterTransitionDurationSec);
                         const f32 Alpha = std::clamp(Occ.StateTimerSec / Duration, 0.0f, 1.0f);
@@ -493,12 +480,12 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                         Trans.Position = SeatWorldPos;
                         Trans.Rotation = SeatWorldRot;
 
-                        if (Occ.InteractRequested && Veh->SpeedKmh <= VehGameTuning.MaxSafeExitVehicleSpeedKmh) {
-                            Occ.InteractRequested = false;
+                        if (Char.InteractRequested && Veh->SpeedKmh <= VehGameTuning.MaxSafeExitVehicleSpeedKmh) {
+                            Char.InteractRequested = false;
                             const core::WorldPos64 SafeExitPos = FindSafeVehicleExitPosition(
                                 PhysWorld,
                                 Ent,
-                                Occ.OccupiedVehicle,
+                                VehEnt,
                                 VehTrans->Position,
                                 VehTrans->Rotation,
                                 VehGameTuning,
@@ -508,8 +495,8 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                             const f32 ExitYaw = std::atan2(VehFwd.x, VehFwd.z);
                             const core::Quat UprightRot = glm::angleAxis(ExitYaw, core::Vec3{0.0f, 1.0f, 0.0f});
 
-                            if (auto* VehGame = WorldRef.TryGet<VehicleGameplayComponent>(Occ.OccupiedVehicle)) {
-                                VehGame->DriverEntity = world::EntityId{};
+                            if (auto* VehGame = WorldRef.TryGet<VehicleGameplayComponent>(VehEnt)) {
+                                VehGame->Driver.Reset();
                                 VehGame->HornActive = false;
                             }
                             Veh->ThrottleInput = 0.0f;
@@ -522,8 +509,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                             Trans.Rotation = UprightRot;
                             PhysWorld.TeleportCharacter(Ent, SafeExitPos, UprightRot, true);
 
-                            Occ.OccupiedVehicle = world::EntityId{};
-                            Occ.OccupiedVehicleName.clear();
+                            // OccupiedVehicle stays set while Exiting: the exit timing comes from its profile.
                             Occ.State = VehicleOccupantState::Exiting;
                             Occ.StateTimerSec = 0.0f;
                             Char.ExternalControlActive = false;
@@ -532,9 +518,9 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                             Char.HorizontalSpeedMps = 0.0f;
                             return;
                         }
-                        Occ.InteractRequested = false;
+                        Char.InteractRequested = false;
                     }
-                    if (const auto* VehRb = WorldRef.TryGet<physics::RigidBodyComponent>(Occ.OccupiedVehicle)) {
+                    if (const auto* VehRb = WorldRef.TryGet<physics::RigidBodyComponent>(VehEnt)) {
                         Char.Velocity = VehRb->LinearVelocity;
                     }
                     return;
@@ -542,29 +528,29 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
 
                 // 2b. Complete Exiting transition timer.
                 if (Occ.State == VehicleOccupantState::Exiting) {
-                    Occ.InteractRequested = false;
+                    Char.InteractRequested = false;
                     Occ.StateTimerSec += Dt;
-                    const VehicleGameplayTuningParams& DefaultGameTuning =
-                        GameplayTuning.GetProfile(Occ.GameplayTuningProfile);
-                    const f32 Duration = std::max(0.01f, DefaultGameTuning.ExitTransitionDurationSec);
+                    const world::EntityId LeftVeh = WorldRef.Resolve(Occ.OccupiedVehicle);
+                    const auto* LeftVehComp =
+                        LeftVeh.IsValid() ? WorldRef.TryGet<physics::VehicleComponent>(LeftVeh) : nullptr;
+                    const VehicleGameplayTuningParams& ExitTuning = (LeftVehComp != nullptr)
+                        ? GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, LeftVeh, *LeftVehComp))
+                        : GameplayTuning.GetProfile(GameplayTuning.GetDefaultProfileName());
+                    const f32 Duration = std::max(0.01f, ExitTuning.ExitTransitionDurationSec);
                     if (Occ.StateTimerSec >= Duration) {
                         Occ.State = VehicleOccupantState::OnFoot;
                         Occ.StateTimerSec = 0.0f;
+                        Occ.OccupiedVehicle.Reset();
                     }
                     return;
                 }
 
                 // 2c. On-Foot InteractRequested -> Enter closest unoccupied vehicle within radius.
-                const bool WantsInteract = Occ.InteractRequested || Char.InteractRequested;
-                if (WantsInteract) {
-                    Occ.InteractRequested = false;
+                if (Char.InteractRequested) {
                     Char.InteractRequested = false;
 
-                    const VehicleGameplayTuningParams& CharGameTuning =
-                        GameplayTuning.GetProfile(Occ.GameplayTuningProfile);
-                    const f64 MaxRadSq = static_cast<f64>(CharGameTuning.EnterVehicleMaxRadiusM) *
-                        static_cast<f64>(CharGameTuning.EnterVehicleMaxRadiusM);
-                    f64 BestDistSq = MaxRadSq;
+                    // Each vehicle's own gameplay profile sets how close the character must be to enter it.
+                    f64 BestDistSq = std::numeric_limits<f64>::max();
                     world::EntityId BestVeh{};
 
                     WorldRef.EachDeterministic<world::TransformComponent, physics::VehicleComponent>(
@@ -574,18 +560,22 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                             if (!CandidateVeh.Enabled) {
                                 return;
                             }
-                            if (const auto* VehGame = WorldRef.TryGet<VehicleGameplayComponent>(VehEnt);
-                                VehGame != nullptr && VehGame->DriverEntity.IsValid() &&
-                                WorldRef.IsAlive(VehGame->DriverEntity)) {
-                                if (const auto* ExistingOcc =
-                                        WorldRef.TryGet<VehicleOccupantComponent>(VehGame->DriverEntity);
-                                    ExistingOcc != nullptr && ExistingOcc->Enabled && ExistingOcc->IsInVehicle() &&
-                                    ExistingOcc->OccupiedVehicle == VehEnt) {
-                                    return;
+                            if (const auto* VehGame = WorldRef.TryGet<VehicleGameplayComponent>(VehEnt)) {
+                                if (const world::EntityId DriverEnt = WorldRef.Resolve(VehGame->Driver);
+                                    DriverEnt.IsValid()) {
+                                    if (const auto* ExistingOcc = WorldRef.TryGet<VehicleOccupantComponent>(DriverEnt);
+                                        ExistingOcc != nullptr && ExistingOcc->Enabled && ExistingOcc->IsInVehicle() &&
+                                        WorldRef.Resolve(ExistingOcc->OccupiedVehicle) == VehEnt) {
+                                        return;
+                                    }
                                 }
                             }
+                            const f64 EnterRadius = static_cast<f64>(
+                                GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, VehEnt, CandidateVeh))
+                                    .EnterVehicleMaxRadiusM
+                            );
                             const f64 DistSq = VehTrans.Position.DistanceSquaredTo(Trans.Position);
-                            if (DistSq <= BestDistSq) {
+                            if (DistSq <= EnterRadius * EnterRadius && DistSq <= BestDistSq) {
                                 BestDistSq = DistSq;
                                 BestVeh = VehEnt;
                             }
@@ -598,14 +588,9 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                             ClaimedVeh->HandbrakeInput = false;
                         }
                         if (auto* ClaimedGame = WorldRef.TryGet<VehicleGameplayComponent>(BestVeh)) {
-                            ClaimedGame->DriverEntity = Ent;
+                            ClaimedGame->Driver = WorldRef.MakeRef(Ent);
                         }
-                        Occ.OccupiedVehicle = BestVeh;
-                        if (const auto* NameComp = WorldRef.TryGet<world::NameComponent>(BestVeh)) {
-                            Occ.OccupiedVehicleName = NameComp->Name;
-                        } else {
-                            Occ.OccupiedVehicleName.clear();
-                        }
+                        Occ.OccupiedVehicle = WorldRef.MakeRef(BestVeh);
                         Occ.TransitionStartPos = Trans.Position;
                         Occ.TransitionStartRot = SafeNormalizeQuat(Trans.Rotation);
                         Occ.State = VehicleOccupantState::Entering;
@@ -896,21 +881,24 @@ void VehicleSandboxModule::HandlePostPhysicsStage(
                 world::TransformComponent& Trans,
                 physics::CharacterControllerComponent& Char,
                 const VehicleOccupantComponent& Occ) {
-                if (!Char.Enabled || !Occ.Enabled || Occ.State != VehicleOccupantState::Driving ||
-                    !WorldRef.IsAlive(Occ.OccupiedVehicle)) {
+                if (!Char.Enabled || !Occ.Enabled || Occ.State != VehicleOccupantState::Driving) {
                     return;
                 }
-                const auto* VehTrans = WorldRef.TryGet<world::TransformComponent>(Occ.OccupiedVehicle);
-                const auto* Veh = WorldRef.TryGet<physics::VehicleComponent>(Occ.OccupiedVehicle);
+                const world::EntityId VehEnt = WorldRef.Resolve(Occ.OccupiedVehicle);
+                if (!VehEnt.IsValid()) {
+                    return;
+                }
+                const auto* VehTrans = WorldRef.TryGet<world::TransformComponent>(VehEnt);
+                const auto* Veh = WorldRef.TryGet<physics::VehicleComponent>(VehEnt);
                 if (VehTrans == nullptr || Veh == nullptr) {
                     return;
                 }
                 const VehicleGameplayTuningParams& VehGameTuning =
-                    GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, Occ.OccupiedVehicle, *Veh));
+                    GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, VehEnt, *Veh));
                 Trans.Position =
                     VehTrans->Position.Translated(VehTrans->Rotation * VehGameTuning.DriverSeatLocalOffset);
                 Trans.Rotation = SafeNormalizeQuat(VehTrans->Rotation);
-                if (const auto* VehRb = WorldRef.TryGet<physics::RigidBodyComponent>(Occ.OccupiedVehicle)) {
+                if (const auto* VehRb = WorldRef.TryGet<physics::RigidBodyComponent>(VehEnt)) {
                     Char.Velocity = VehRb->LinearVelocity;
                 }
             }
@@ -934,9 +922,12 @@ void VehicleSandboxModule::HandlePostPhysicsStage(
         if (!Target.IsValid()) {
             return;
         }
-        if (const auto* Occ = WorldRef.TryGet<VehicleOccupantComponent>(Target);
-            Occ != nullptr && Occ->Enabled && Occ->IsInVehicle() && WorldRef.IsAlive(Occ->OccupiedVehicle)) {
-            Rig.FocusEntity = Occ->OccupiedVehicle;
+        const auto* Occ = WorldRef.TryGet<VehicleOccupantComponent>(Target);
+        const world::EntityId OccupiedVeh = (Occ != nullptr && Occ->Enabled && Occ->IsInVehicle())
+            ? WorldRef.Resolve(Occ->OccupiedVehicle)
+            : world::EntityId{};
+        if (OccupiedVeh.IsValid()) {
+            Rig.FocusEntity = OccupiedVeh;
             Rig.TuningProfile = "vehicle";
         } else if (WorldRef.TryGet<physics::VehicleComponent>(Target) != nullptr) {
             Rig.FocusEntity = Target;
@@ -975,14 +966,14 @@ void VehicleSandboxModule::HandlePreAnimStage(
                 Animator->CustomStateName = "SitDriving";
             }
             if (Ik != nullptr && Ik->EnableHandIk) {
-                if (Occ.State == VehicleOccupantState::Driving && WorldRef.IsAlive(Occ.OccupiedVehicle)) {
-                    f32 SteerInput = Occ.SteerInput;
-                    std::string_view ProfileName = Occ.GameplayTuningProfile;
-                    if (const auto* Veh = WorldRef.TryGet<physics::VehicleComponent>(Occ.OccupiedVehicle)) {
-                        SteerInput = Veh->CurrentSteerInput;
-                        ProfileName = ResolveVehicleGameplayProfile(WorldRef, Occ.OccupiedVehicle, *Veh);
-                    }
-                    const VehicleGameplayTuningParams& VehGameTuning = GameplayTuning.GetProfile(ProfileName);
+                const world::EntityId VehEnt = (Occ.State == VehicleOccupantState::Driving)
+                    ? WorldRef.Resolve(Occ.OccupiedVehicle)
+                    : world::EntityId{};
+                const auto* Veh = VehEnt.IsValid() ? WorldRef.TryGet<physics::VehicleComponent>(VehEnt) : nullptr;
+                if (Veh != nullptr) {
+                    const f32 SteerInput = Veh->CurrentSteerInput;
+                    const VehicleGameplayTuningParams& VehGameTuning =
+                        GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, VehEnt, *Veh));
                     const core::Vec3 WheelCenterModel = VehGameTuning.SteeringWheelLocalCenter;
                     const f32 WheelRadius = VehGameTuning.SteeringWheelRadiusM;
                     const f32 WheelAngle = -SteerInput * glm::radians(VehGameTuning.SteeringWheelMaxSpinDeg);
@@ -1033,7 +1024,7 @@ nlohmann::json VehicleSandboxModule::Inspect(const gameplay::GameModuleContext& 
                 {"name", NameOf(Ent)},
                 {"state", VehicleOccupantStateToString(Occ.State)},
                 {"in_vehicle", Occ.IsInVehicle()},
-                {"vehicle", Occ.OccupiedVehicleName},
+                {"vehicle", NameOf(WorldRef.Resolve(Occ.OccupiedVehicle))},
                 {"state_timer_sec", Occ.StateTimerSec},
             };
         }
@@ -1045,7 +1036,7 @@ nlohmann::json VehicleSandboxModule::Inspect(const gameplay::GameModuleContext& 
             Vehicles.push_back({
                 {"name", NameOf(Ent)},
                 {"speed_kmh", Veh.SpeedKmh},
-                {"driver", NameOf(Gameplay.DriverEntity)},
+                {"driver", NameOf(WorldRef.Resolve(Gameplay.Driver))},
                 {"horn_active", Gameplay.HornActive},
             });
         }

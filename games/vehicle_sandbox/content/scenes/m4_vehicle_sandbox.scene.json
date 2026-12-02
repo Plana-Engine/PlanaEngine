@@ -487,7 +487,7 @@
         "VehicleWheelVisual": {
           "model_right_axis": [0.0, 1.0, 0.0],
           "model_up_axis": [0.0, 0.0, 1.0],
-          "vehicle_entity_name": "SportsCoupe",
+          "vehicle": "00000000-0000-4000-8000-000000000411",
           "wheel_index": 0
         }
       }
@@ -518,7 +518,7 @@
         "VehicleWheelVisual": {
           "model_right_axis": [0.0, 1.0, 0.0],
           "model_up_axis": [0.0, 0.0, 1.0],
-          "vehicle_entity_name": "SportsCoupe",
+          "vehicle": "00000000-0000-4000-8000-000000000411",
           "wheel_index": 1
         }
       }
@@ -549,7 +549,7 @@
         "VehicleWheelVisual": {
           "model_right_axis": [0.0, 1.0, 0.0],
           "model_up_axis": [0.0, 0.0, 1.0],
-          "vehicle_entity_name": "SportsCoupe",
+          "vehicle": "00000000-0000-4000-8000-000000000411",
           "wheel_index": 2
         }
       }
@@ -580,7 +580,7 @@
         "VehicleWheelVisual": {
           "model_right_axis": [0.0, 1.0, 0.0],
           "model_up_axis": [0.0, 0.0, 1.0],
-          "vehicle_entity_name": "SportsCoupe",
+          "vehicle": "00000000-0000-4000-8000-000000000411",
           "wheel_index": 3
         }
       }
@@ -611,7 +611,7 @@
         "VehicleWheelVisual": {
           "model_right_axis": [0.0, 1.0, 0.0],
           "model_up_axis": [0.0, 0.0, 1.0],
-          "vehicle_entity_name": "SportsCoupe",
+          "vehicle": "00000000-0000-4000-8000-000000000411",
           "wheel_index": 0
         }
       }
@@ -642,7 +642,7 @@
         "VehicleWheelVisual": {
           "model_right_axis": [0.0, 1.0, 0.0],
           "model_up_axis": [0.0, 0.0, 1.0],
-          "vehicle_entity_name": "SportsCoupe",
+          "vehicle": "00000000-0000-4000-8000-000000000411",
           "wheel_index": 1
         }
       }
@@ -673,7 +673,7 @@
         "VehicleWheelVisual": {
           "model_right_axis": [0.0, 1.0, 0.0],
           "model_up_axis": [0.0, 0.0, 1.0],
-          "vehicle_entity_name": "SportsCoupe",
+          "vehicle": "00000000-0000-4000-8000-000000000411",
           "wheel_index": 2
         }
       }
@@ -704,7 +704,7 @@
         "VehicleWheelVisual": {
           "model_right_axis": [0.0, 1.0, 0.0],
           "model_up_axis": [0.0, 0.0, 1.0],
-          "vehicle_entity_name": "SportsCoupe",
+          "vehicle": "00000000-0000-4000-8000-000000000411",
           "wheel_index": 3
         }
       }
