@@ -87,7 +87,7 @@ if(PLANA_ENFORCE_STYLE)
     )
 endif()
 
-# Architecture rules (AGENTS.md §3.1 prefixes, §3.2 header isolation, §3.17 inheritance), independent of
+# Architecture rules (AGENTS.md rule 1 prefixes, rule 2 header isolation, rule 17 inheritance), independent of
 # PLANA_ENFORCE_STYLE.
 add_test(
     NAME plana_architecture_check
