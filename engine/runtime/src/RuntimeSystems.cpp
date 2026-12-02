@@ -198,7 +198,7 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::Anim,
         .Reads =
             {"Transform", "Camera", "SkeletalMesh", "ModularCharacter", "SocketAttachment", "HumanoidIk", "Expression"},
-        .Writes = {"Animator"},
+        .Writes = {"Animator", "SpringBone"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (!IsWorldScene()) {
                 return;
@@ -255,7 +255,17 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.render_extract",
         .Stage = world::SystemStage::RenderSync,
         .After = {"runtime.camera_focus"},
-        .Reads = {"Transform", "Camera", "StaticMesh", "SkeletalMesh"},
+        .Reads =
+            {"Transform",
+             "Camera",
+             "StaticMesh",
+             "SkeletalMesh",
+             "DirectionalLight",
+             "Environment",
+             "ModularCharacter",
+             "PointLight",
+             "SpotLight",
+             "Ragdoll"},
         .Run = [this, IsWorldScene](world::SystemContext& Ctx) {
             if (IsGraphicsActive()) {
                 if (IsWorldScene()) {
