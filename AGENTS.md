@@ -25,6 +25,9 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark_m6.ps1
 # Launcher (AI agents: pass -NonInteractive) and opening a registered game/sample project in a window
 .\run_plana.bat -NonInteractive
 powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:vehicle_sandbox
+
+# Headless-load every gitignored content/local scene (CI never sees them; -All adds committed scenes, -Render uses the GPU)
+powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 ```
 
 ### CMake Workflow (Inside Developer Shell / Linux)
