@@ -34,15 +34,17 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
             Frame.SetKeyDown(Key, true);
             return Frame;
         };
+        CHECK(ActionMap.IsContextActionDown("FreeCam", "fly_up", KeyFrame(platform::KeyCode::KeyE)));
+        CHECK_FALSE(ActionMap.IsContextActionDown("FreeCam", "fly_down", KeyFrame(platform::KeyCode::KeyE)));
+        CHECK(ActionMap.IsContextActionDown("FreeCam", "fly_down", KeyFrame(platform::KeyCode::KeyQ)));
+        CHECK_FALSE(ActionMap.IsContextActionDown("FreeCam", "fly_up", KeyFrame(platform::KeyCode::KeyQ)));
         for (const platform::KeyCode Key :
-             {platform::KeyCode::KeyE, platform::KeyCode::Numpad9, platform::KeyCode::PageUp}) {
-            CHECK(ActionMap.IsContextActionDown("FreeCam", "fly_up", KeyFrame(Key)));
-            CHECK_FALSE(ActionMap.IsContextActionDown("FreeCam", "fly_down", KeyFrame(Key)));
-        }
-        for (const platform::KeyCode Key :
-             {platform::KeyCode::KeyQ, platform::KeyCode::Numpad7, platform::KeyCode::PageDown}) {
-            CHECK(ActionMap.IsContextActionDown("FreeCam", "fly_down", KeyFrame(Key)));
+             {platform::KeyCode::Numpad9,
+              platform::KeyCode::PageUp,
+              platform::KeyCode::Numpad7,
+              platform::KeyCode::PageDown}) {
             CHECK_FALSE(ActionMap.IsContextActionDown("FreeCam", "fly_up", KeyFrame(Key)));
+            CHECK_FALSE(ActionMap.IsContextActionDown("FreeCam", "fly_down", KeyFrame(Key)));
         }
         CHECK_FALSE(ActionMap.IsContextActionDown("FreeCam", "fly_up", KeyFrame(platform::KeyCode::Space)));
         CHECK_FALSE(ActionMap.IsContextActionDown("MissingContext", "fly_up", KeyFrame(platform::KeyCode::KeyE)));

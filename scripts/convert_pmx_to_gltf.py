@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Converts a MikuMikuDance .pmx model into an engine-ready glTF 2.0 + `.cook.json` sidecar.
 
-LOCAL-ONLY TOOL (AGENTS.md rule 12): most MMD models forbid redistribution. Point --output at an
+LOCAL-ONLY TOOL: most MMD models forbid redistribution. Point --output at an
 ignored path (`content/models/local/<asset>/converted/`) and never commit the results.
 
 What it produces:

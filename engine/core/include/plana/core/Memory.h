@@ -155,7 +155,7 @@ public:
         for (usize WordIdx = 0; WordIdx < OccupancyBits.size(); ++WordIdx) {
             u64 Bits = OccupancyBits[WordIdx];
             while (Bits != 0) {
-                const usize BitIdx = static_cast<usize>(std::countr_zero(Bits));
+                const auto BitIdx = static_cast<usize>(std::countr_zero(Bits));
                 const usize SlotIdx = WordIdx * 64 + BitIdx;
                 if (SlotIdx < Capacity) {
                     Callback(Buffer + SlotIdx * Stride);
