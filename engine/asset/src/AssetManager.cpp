@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "AssetTable.h"
+#include "plana/asset/MmdRig.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 
@@ -565,6 +566,23 @@ bool ParseSkeletonContainerFromVfs(
         OutSkel.Joints[Idx] = std::move(Dst);
     }
 
+    if (const AssetChunkEntry* RigChunk = FindChunkEntry(Chunks, ChunkSkeletonMmdRig);
+        RigChunk != nullptr && RigChunk->SizeBytes > 0) {
+        std::vector<u8> RigBytes;
+        if (!ReadSingleChunkRange(Vfs, CookedPath, *RigChunk, RigBytes)) {
+            return false;
+        }
+        std::string RigError;
+        if (!ParseMmdRigJson(
+                std::string_view(reinterpret_cast<const char*>(RigBytes.data()), RigBytes.size()),
+                SkelHdr.JointCount,
+                OutSkel.MmdRig,
+                RigError
+            )) {
+            PLANA_LOG_ERROR("Asset", "Skeleton '{}': {}", LogicalKey, RigError);
+            return false;
+        }
+    }
     return true;
 }
 

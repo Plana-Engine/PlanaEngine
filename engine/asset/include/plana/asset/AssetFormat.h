@@ -51,6 +51,8 @@ inline constexpr u32 ChunkJsonMetadata = MakeFourCC('M', 'E', 'T', 'A');
 inline constexpr u32 ChunkSkeletonHeader = MakeFourCC('S', 'K', 'H', 'D');
 inline constexpr u32 ChunkSkeletonJoints = MakeFourCC('S', 'K', 'J', 'T');
 inline constexpr u32 ChunkSkeletonNames = MakeFourCC('S', 'K', 'N', 'M');
+// MMD rig (MmdRigData) as canonical JSON, see plana/asset/MmdRig.h.
+inline constexpr u32 ChunkSkeletonMmdRig = MakeFourCC('S', 'K', 'M', 'R');
 inline constexpr u32 ChunkAnimationHeader = MakeFourCC('A', 'N', 'H', 'D');
 inline constexpr u32 ChunkAnimationChannels = MakeFourCC('A', 'N', 'C', 'H');
 inline constexpr u32 ChunkAnimationTimes = MakeFourCC('A', 'N', 'T', 'M');

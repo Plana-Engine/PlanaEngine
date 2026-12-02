@@ -7,6 +7,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "plana/anim/MmdRigSolver.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Timer.h"
 
@@ -325,6 +326,9 @@ struct EntityAnimRuntimeState {
     asset::HumanoidAvatarPtr SpringRigAvatar;
     asset::SkeletonAssetPtr SpringRigSkeleton;
     u32 SpringRigMaxJoints = 0;
+
+    // M8 M3: last MMD rig evaluation (append bones + IK) of a PMX-converted skeleton.
+    MmdSolveStats MmdStats{};
 };
 
 namespace {
@@ -381,6 +385,9 @@ struct EvalWorkItem {
 };
 
 thread_local AnimWorkerScratch WorkerScratch;
+thread_local MmdSolveScratch MmdWorkerScratch;
+// Per-chain IK on / off of the evaluated clip (empty = every chain on).
+thread_local std::vector<u8> MmdIkEnabledScratch;
 
 void SampleResolvedClip(
     const asset::SkeletonAssetData& TargetSkeleton,
@@ -643,7 +650,20 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
             State.LastBlendClips2D.clear();
             State.LastActiveClipPath.clear();
 
+            MmdIkEnabledScratch.clear();
             if (Anim.Mode == AnimPlaybackMode::SingleClip) {
+                // VMD IK on / off keys of a clip cooked for this skeleton (not retargeted).
+                if (!Skel.MmdRig.IkChains.empty() && Item.SingleClip.Clip && !Item.SingleClip.RigPair) {
+                    const asset::AnimationAssetData& Clip = *Item.SingleClip.Clip;
+                    f32 IkTime = Anim.CurrentTimeSeconds;
+                    if (Anim.Looping && Clip.DurationSeconds > 1e-4f) {
+                        IkTime = std::fmod(IkTime, Clip.DurationSeconds);
+                        if (IkTime < 0.0f) {
+                            IkTime += Clip.DurationSeconds;
+                        }
+                    }
+                    SampleMmdIkEnabled(Skel.MmdRig, Clip, IkTime, MmdIkEnabledScratch);
+                }
                 SampleResolvedClip(
                     Skel,
                     Item.SingleClip,
@@ -1113,6 +1133,11 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                     Anim.UpperBodyTimeSeconds = 0.0f;
                     Run.ActiveUpperBodyAction.clear();
                 }
+            }
+
+            // M8 M3: MMD append bones and IK (PMX-converted skeletons only), in the rig's deform order.
+            if (!Skel.MmdRig.IsEmpty()) {
+                SolveMmdRig(Skel, MmdIkEnabledScratch, Run.LocalPoses, MmdWorkerScratch, &State.MmdStats);
             }
 
             // Apply vertical Pelvis height compensation in model space (accounting for parent rot/scale)
@@ -2527,6 +2552,12 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         Out["skeleton_path"] = EffectiveState->CachedSkeletonPath;
         Out["avatar_path"] = EffectiveState->CachedAvatarPath;
         Out["evaluated_joint_count"] = EffectiveState->SkinningMatrices.size();
+        Out["mmd_rig"] = {
+            {"ik_chains_solved", EffectiveState->MmdStats.IkChainsSolved},
+            {"ik_chains_disabled", EffectiveState->MmdStats.IkChainsDisabled},
+            {"appends_applied", EffectiveState->MmdStats.AppendsApplied},
+            {"max_ik_error_m", EffectiveState->MmdStats.MaxIkErrorM},
+        };
 
         nlohmann::json BlendArr = nlohmann::json::array();
         const usize BlendCount =
