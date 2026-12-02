@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "TestGpu.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimComponents.h"
 #include "plana/core/Log.h"
@@ -540,8 +541,7 @@ TEST_CASE("M4 Vehicle & Character Sandbox GPU Skinning + PBR + CSM Golden Image 
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(Cfg)) {
-        SUCCEED("No Vulkan 1.3 GPU/ICD available; skipping headless M4 golden test");
-        return;
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M4 golden test");
     }
 
     REQUIRE(Engine.StepFrames(4) == 4ULL);
@@ -565,7 +565,9 @@ TEST_CASE("M4 Vehicle & Character Sandbox GPU Skinning + PBR + CSM Golden Image 
 
     render::GoldenDiffThresholds Thresholds{};
     Thresholds.MaxRmse = 0.02;
-    Thresholds.MinSsim = 0.985;
+    // Software rasterizers (Lavapipe on Linux CI) shade edges and shadow texels slightly differently from the
+    // hardware GPUs the golden image was captured on: overall color still matches (RMSE), structure less so.
+    Thresholds.MinSsim = Ren->GetDevice().GetProperties().IsSoftwareRasterizer ? 0.94 : 0.985;
     const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
     INFO("M4 Sandbox Golden RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
     REQUIRE(Diff.Passed);

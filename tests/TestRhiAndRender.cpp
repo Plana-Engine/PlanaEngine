@@ -6,6 +6,8 @@
 #include <string>
 #include <string_view>
 
+#include "TestGpu.h"
+#include "TestTempPath.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
 #include "plana/render/CameraView.h"
@@ -253,7 +255,7 @@ TEST_CASE("GoldenImage PNG round-trip and SSIM/RMSE threshold comparison", "[ren
     REQUIRE_FALSE(MajorDiff.Passed);
     REQUIRE(Heatmap.IsValid());
 
-    const std::filesystem::path TempPng = std::filesystem::temp_directory_path() / "plana_golden_roundtrip_test.png";
+    const std::filesystem::path TempPng = plana::test::MakeUniqueTempPath("plana_golden_roundtrip_test", ".png");
     REQUIRE(plana::render::SavePng(TempPng, BaseImg));
 
     plana::render::ImageRgba8 Loaded{};
@@ -282,8 +284,7 @@ TEST_CASE(
 
     if (!OffscreenRenderer.Initialize(Config)) {
         plana::core::Logger::SetConsoleEnabled(PrevConsole);
-        WARN("No Vulkan 1.3 physical device available on host; skipping GPU visual test");
-        return;
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 physical device available on host; skipping GPU visual test");
     }
 
     auto& RhiDev = OffscreenRenderer.GetDevice();
@@ -383,7 +384,7 @@ TEST_CASE(
     OffscreenRenderer.Shutdown();
 
     // 4. End-to-End CLI Headless Offscreen Render + Golden Image Verification
-    const std::filesystem::path CliOutPng = std::filesystem::temp_directory_path() / "plana_cli_m1_capture.png";
+    const std::filesystem::path CliOutPng = plana::test::MakeUniqueTempPath("plana_cli_m1_capture", ".png");
     const std::string GoldenArg = CubeGoldenPath.string();
     const std::string CaptureArg = CliOutPng.string();
     const std::array<std::string_view, 13> CliArgs = {

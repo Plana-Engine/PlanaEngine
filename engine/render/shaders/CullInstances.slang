@@ -8,9 +8,17 @@ struct CullPushConstants {
     uint CountBufferBindless;
     uint CountElementIndex;
     uint IndirectBaseOffset;
-    uint FilterFlags; // bit0=ShadowCaster, bit1=SingleSided, bit2=DoubleSided, bit3=Outline, bit4=HairStencil
+    uint FilterFlags; // CullFilter* bits
     uint CullingEnabled;
 };
+
+// CullPushConstants::FilterFlags bits (mirror plana/render/ShaderInterop.h): which instances this
+// dispatch keeps.
+static const uint CullFilterShadowCasters = 1u;
+static const uint CullFilterSingleSided = 2u;
+static const uint CullFilterDoubleSided = 4u;
+static const uint CullFilterOutline = 8u;
+static const uint CullFilterHairStencil = 16u;
 
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuIndirectDrawCmd> OutIndirectBuffers[];
@@ -45,27 +53,27 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
 
     // AlphaMode::Blend instances are rendered in back-to-front sorted HdrTransparentPbrPass.
-    if ((Inst.Flags & 1024u) != 0u) {
+    if ((Inst.Flags & InstanceFlagAlphaBlend) != 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & 1u) != 0u && (Inst.Flags & InstanceFlagCastShadow) == 0u) {
+    if ((Push.FilterFlags & CullFilterShadowCasters) != 0u && (Inst.Flags & InstanceFlagCastShadow) == 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & 2u) != 0u && (Inst.Flags & InstanceFlagDoubleSided) != 0u) {
+    if ((Push.FilterFlags & CullFilterSingleSided) != 0u && (Inst.Flags & InstanceFlagDoubleSided) != 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & 4u) != 0u && (Inst.Flags & InstanceFlagDoubleSided) == 0u) {
+    if ((Push.FilterFlags & CullFilterDoubleSided) != 0u && (Inst.Flags & InstanceFlagDoubleSided) == 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & 8u) != 0u && (Inst.Flags & InstanceFlagOutline) == 0u) {
+    if ((Push.FilterFlags & CullFilterOutline) != 0u && (Inst.Flags & InstanceFlagOutline) == 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & 16u) != 0u && (Inst.Flags & InstanceFlagHairStencil) == 0u) {
+    if ((Push.FilterFlags & CullFilterHairStencil) != 0u && (Inst.Flags & InstanceFlagHairStencil) == 0u) {
         return;
     }
 

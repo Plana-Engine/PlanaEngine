@@ -12,6 +12,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/world/Entity.h"
+#include "plana/world/ProfileTuningStore.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -84,47 +85,18 @@ struct RagdollTuningParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-class RagdollTuningStore {
-public:
-    RagdollTuningStore();
-
-    void ResetDefaults();
-
-    [[nodiscard]] const RagdollTuningParams& GetProfile(std::string_view ProfileName) const;
-    [[nodiscard]] bool HasProfile(std::string_view ProfileName) const;
-    [[nodiscard]] const std::string& GetDefaultProfileName() const noexcept {
-        return DefaultProfileName;
+struct RagdollTuningTraits {
+    using Params = RagdollTuningParams;
+    static constexpr world::ProfileTuningPolicy Policy{};
+    [[nodiscard]] static std::string_view DomainKey() noexcept {
+        return "ragdoll_tuning";
     }
-
-    void SetProfile(std::string ProfileName, const RagdollTuningParams& Params);
-
-    [[nodiscard]] u64 GetRevision() const noexcept {
-        return Revision;
-    }
-
-    [[nodiscard]] nlohmann::json ToJson() const;
-    [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
-
-    [[nodiscard]] bool LoadFromFile(
-        const platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    );
-    [[nodiscard]] bool SaveToFile(
-        platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    ) const;
-
-    [[nodiscard]] nlohmann::json Inspect() const;
-
-private:
-    std::string DefaultProfileName = "default";
-    std::unordered_map<std::string, RagdollTuningParams> Profiles;
-    RagdollTuningParams FallbackProfile{};
-    u64 Revision = 1;
+    static void BuildDefaults(std::string& OutDefaultProfileName, std::unordered_map<std::string, Params>& OutProfiles);
+    [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
 };
+
+// Named-profile `Tuning` store for RagdollTuningParams (see world::ProfileTuningStore).
+using RagdollTuningStore = world::ProfileTuningStore<RagdollTuningTraits>;
 
 struct RagdollComponent {
     bool Enabled = true;

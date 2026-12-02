@@ -12,6 +12,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
+#include "plana/world/ProfileTuningStoreImpl.h"
 
 namespace plana::physics {
 
@@ -430,192 +431,22 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
     return Descriptor;
 }
 
-RagdollTuningStore::RagdollTuningStore() {
-    ResetDefaults();
-}
-
-void RagdollTuningStore::ResetDefaults() {
-    DefaultProfileName = "default";
-    Profiles.clear();
-    FallbackProfile = RagdollTuningParams{};
-    Profiles.emplace("default", FallbackProfile);
-    ++Revision;
-}
-
-const RagdollTuningParams& RagdollTuningStore::GetProfile(std::string_view ProfileName) const {
-    if (!ProfileName.empty()) {
-        const auto Found = Profiles.find(std::string(ProfileName));
-        if (Found != Profiles.end()) {
-            return Found->second;
-        }
-    }
-    const auto DefIt = Profiles.find(DefaultProfileName);
-    if (DefIt != Profiles.end()) {
-        return DefIt->second;
-    }
-    return FallbackProfile;
-}
-
-bool RagdollTuningStore::HasProfile(std::string_view ProfileName) const {
-    return Profiles.find(std::string(ProfileName)) != Profiles.end();
-}
-
-void RagdollTuningStore::SetProfile(std::string ProfileName, const RagdollTuningParams& Params) {
-    Profiles[std::move(ProfileName)] = Params;
-    ++Revision;
-}
-
-nlohmann::json RagdollTuningStore::ToJson() const {
-    std::vector<std::string> SortedNames;
-    SortedNames.reserve(Profiles.size());
-    for (const auto& [Name, _] : Profiles) {
-        SortedNames.push_back(Name);
-    }
-    std::ranges::sort(SortedNames);
-
-    nlohmann::json ProfilesJson = nlohmann::json::object();
-    for (const std::string& Name : SortedNames) {
-        ProfilesJson[Name] = RagdollTuningParams::DescribeType().SerializeToJson(&Profiles.at(Name));
-    }
-    return nlohmann::json{
-        {"schema_version", 1},
-        {"default_profile", DefaultProfileName},
-        {"profiles", std::move(ProfilesJson)},
-    };
-}
-
-bool RagdollTuningStore::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
-    if (!RootJson.is_object()) {
-        OutError = "ragdoll_tuning root must be a JSON object";
-        return false;
-    }
-    RagdollTuningStore Staged = *this;
-    Staged.Profiles.clear();
-    if (!Staged.PatchFromJson(RootJson, OutError)) {
-        return false;
-    }
-    if (Staged.Profiles.empty()) {
-        OutError = "ragdoll_tuning must contain at least one profile";
-        return false;
-    }
-    *this = std::move(Staged);
-    ++Revision;
-    return true;
-}
-
-bool RagdollTuningStore::PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError) {
-    if (!PatchJson.is_object()) {
-        OutError = "ragdoll_tuning patch must be a JSON object";
-        return false;
-    }
-
-    std::string NextDefault = DefaultProfileName;
-    auto NextProfiles = Profiles;
-
-    const bool HasEnvelope =
-        PatchJson.contains("profiles") || PatchJson.contains("default_profile") || PatchJson.contains("schema_version");
-
-    const auto ValidateParams = [&](const RagdollTuningParams& P) -> bool {
-        if (P.TotalMassKg < 10.0f || P.PelvisRadiusM < 0.03f || P.TorsoRadiusM < 0.03f || P.HeadRadiusM < 0.03f ||
-            P.UpperArmRadiusM < 0.02f || P.LowerArmRadiusM < 0.02f || P.UpperLegRadiusM < 0.02f ||
-            P.LowerLegRadiusM < 0.02f || P.SettleLinearSpeedMps <= 0.0f || P.GetUpDurationSec <= 0.0f) {
-            OutError = "ragdoll_tuning constraints violated";
-            return false;
-        }
-        return true;
-    };
-
-    if (HasEnvelope) {
-        for (const auto& [Key, Val] : PatchJson.items()) {
-            if (Key == "schema_version") {
-                if (!Val.is_number_integer() || Val.get<i32>() != 1) {
-                    OutError = "unsupported ragdoll_tuning schema_version";
-                    return false;
-                }
-            } else if (Key == "default_profile") {
-                if (!Val.is_string() || Val.get_ref<const std::string&>().empty()) {
-                    OutError = "default_profile must be a non-empty string";
-                    return false;
-                }
-                NextDefault = Val.get<std::string>();
-            } else if (Key == "profiles") {
-                if (!Val.is_object()) {
-                    OutError = "'profiles' must be a JSON object";
-                    return false;
-                }
-                for (const auto& [ProfName, ProfPatch] : Val.items()) {
-                    RagdollTuningParams Base = FallbackProfile;
-                    if (const auto Existing = NextProfiles.find(ProfName); Existing != NextProfiles.end()) {
-                        Base = Existing->second;
-                    }
-                    if (!RagdollTuningParams::DescribeType().PatchFromJson(&Base, ProfPatch, OutError) ||
-                        !ValidateParams(Base)) {
-                        return false;
-                    }
-                    NextProfiles[ProfName] = Base;
-                }
-            } else {
-                OutError = std::format("unknown ragdoll_tuning key '{}'", Key);
-                return false;
-            }
-        }
-    } else {
-        RagdollTuningParams Base = GetProfile(NextDefault);
-        if (!RagdollTuningParams::DescribeType().PatchFromJson(&Base, PatchJson, OutError) || !ValidateParams(Base)) {
-            return false;
-        }
-        NextProfiles[NextDefault] = Base;
-    }
-
-    DefaultProfileName = std::move(NextDefault);
-    Profiles = std::move(NextProfiles);
-    if (const auto DefIt = Profiles.find(DefaultProfileName); DefIt != Profiles.end()) {
-        FallbackProfile = DefIt->second;
-    }
-    ++Revision;
-    return true;
-}
-
-bool RagdollTuningStore::LoadFromFile(
-    const platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
+void RagdollTuningTraits::BuildDefaults(
+    std::string& OutDefaultProfileName,
+    std::unordered_map<std::string, Params>& OutProfiles
 ) {
-    std::string RawText;
-    if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
-        OutError = std::format("failed reading '{}'", LogicalOrPhysicalPath);
-        return false;
-    }
-    nlohmann::json Parsed;
-    try {
-        Parsed = nlohmann::json::parse(RawText);
-    } catch (const std::exception& Ex) {
-        OutError = std::format("JSON parse error in '{}': {}", LogicalOrPhysicalPath, Ex.what());
-        return false;
-    }
-    return LoadFromJson(Parsed, OutError);
+    OutDefaultProfileName = "default";
+    OutProfiles.emplace("default", Params{});
 }
 
-bool RagdollTuningStore::SaveToFile(
-    platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
-) const {
-    const std::string Dump = ToJson().dump(2) + "\n";
-    if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Dump)) {
-        OutError = std::format("failed writing '{}'", LogicalOrPhysicalPath);
+bool RagdollTuningTraits::Validate(const Params& P, std::string& OutError) {
+    if (P.TotalMassKg < 10.0f || P.PelvisRadiusM < 0.03f || P.TorsoRadiusM < 0.03f || P.HeadRadiusM < 0.03f ||
+        P.UpperArmRadiusM < 0.02f || P.LowerArmRadiusM < 0.02f || P.UpperLegRadiusM < 0.02f ||
+        P.LowerLegRadiusM < 0.02f || P.SettleLinearSpeedMps <= 0.0f || P.GetUpDurationSec <= 0.0f) {
+        OutError = "ragdoll_tuning constraints violated";
         return false;
     }
     return true;
-}
-
-nlohmann::json RagdollTuningStore::Inspect() const {
-    return nlohmann::json{
-        {"revision", Revision},
-        {"default_profile", DefaultProfileName},
-        {"profile_count", Profiles.size()},
-        {"config", ToJson()},
-    };
 }
 
 void DestroyTrackedRagdoll(JoltSimulationState& Sim, world::EntityId Entity) {
@@ -1370,3 +1201,5 @@ nlohmann::json InspectRagdolls(const JoltSimulationState& Sim, const world::Worl
 }
 
 }  // namespace plana::physics
+
+template class plana::world::ProfileTuningStore<plana::physics::RagdollTuningTraits>;

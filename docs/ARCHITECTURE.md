@@ -155,6 +155,7 @@ flowchart TD
   - 과도한 멀티 백엔드 추상화를 피하고 **Vulkan 1.3 단일 백엔드**(Dynamic Rendering, Synchronization2, Bindless Descriptor Indexing, Buffer Device Address, Graphics/Compute Pipeline, Indirect Draw)에 집중합니다.
   - 단, `plana::render` 등 상위 모듈로 `Vk*` 타입이 직접 새어나가지 않도록 얇은 핸들/인터페이스 경계만 유지하며(HDR 포맷, `D32FloatS8Uint` 깊이/스텐실 포맷(샘플링용 깊이 전용 뷰 포함) 및 파이프라인 정적 `StencilState`, Cubemap/2D Array/Mipmap, PCF 비교 샘플러, `ResourceState::IndirectArgument` 배리어 포함), 멀티스레드 드로우 기록 확장 시 워커 스레드별 `CommandPool` 분리를 통해 무잠금(Lock-Free) 병렬 커맨드 기록을 지원합니다. 비동기 에셋 스트리밍·언로드(M3+)를 위해 GPU 리소스 및 Bindless 슬롯 해제는 Timeline Semaphore 완료 시점에 맞춘 **지연 삭제 큐(Deferred Deletion) + Free-List 회수**로 관리합니다.
   - **Headless Swapchain-less 모드**를 지원하여 Windows 로컬 GPU는 물론 Linux CI / Lavapipe 소프트웨어 래스터라이저에서도 자동 시각 회귀 테스트를 실행할 수 있게 합니다.
+  - **셰이더 ABI 상수 단일 정의**: C++ 렌더러와 Slang 셰이더가 함께 쓰는 비트·슬롯 상수(인스턴스/머티리얼/패스/컬링 필터 플래그, 간접 드로우 뷰 슬롯)는 `plana/render/ShaderInterop.h`에 이름으로 정의하고 Slang 쪽은 같은 이름의 상수를 선언합니다. `[render][guardrails]` 테스트가 `.slang` 소스를 파싱해 이름·값 불일치와 리터럴 마스크 사용을 실패로 처리합니다.
   - 셰이더는 **Slang (→ SPIR-V)**을 단일 표준으로 채택합니다. 모듈 시스템(`import`)과 내장 리플렉션 API로 선언적 머티리얼·Render Graph 자동화를 지원하며, 향후 콘솔이나 타 API(DXIL/Metal/WGSL) 지원이 필요해지더라도 셰이더 자산을 그대로 재활용할 수 있게 합니다.
 - **렌더러 (`plana::render`)**:
   - **Render Extraction 격리** `[완료 M2]`: `plana::render`는 `plana::world`를 직접 참조하지 않습니다. `plana::runtime`의 `Render Sync` 단계가 이번 프레임에 그릴 읽기 전용 스냅샷(`RenderScene` / `RenderProxy`)만 추출해 전달함으로써, 향후 시뮬레이션과 렌더링의 멀티스레드 파이프라이닝(Frame N+1 시뮬레이션 ↔ Frame N 렌더링 병렬 실행) 시 데이터 레이스를 원천 차단합니다.
@@ -177,6 +178,7 @@ flowchart TD
   - **단일 원본 & 자동 수명 동기화**: 세대형 `EntityId`는 씬 초기화(`World::Clear()`) 이후에도 슬롯 세대(Generation)를 보존하여 외부 핸들의 ABA 에일리어싱을 원천 차단하며, 양방향 파괴 순서에 안전한 RAII `WorldLifecycleSubscription`을 통해 외부 서브시스템이 댕글링 콜백 없이 엔티티 파괴를 구독합니다. 모든 컴포넌트는 C++20 `ReflectableComponent` 값 타입 계약을 따르며, 컨텍스트별 `FieldFlags` 분리(`Serializable` / `Inspectable` / `LiveTunable`) 및 **2단계 트랜잭션 검증(선검증 → 원자적 적용, 삭제된 필드 기본값 복원 포함)**으로 오류 발생 시 기존 월드 상태를 100% 보존합니다.
   - **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `Render Sync` 단계에서 `RenderScene`과 함께 추출합니다.
   - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
+  - **프로필 `Tuning` 스토어 단일 구현 (`ProfileTuningStore<Traits>`)**: 이름 있는 프로필 맵 + 기본 프로필 + 트랜잭션 JSON 로드/패치 + VFS 저장 + `Inspect()`로 이루어진 프로필형 `Tuning` 도메인(차량·캐릭터·래그돌·카메라·Toon/PostProcess 룩·게임 모듈 도메인)은 모두 `plana::world`의 `ProfileTuningStore` 템플릿 하나를 인스턴스화합니다. 도메인은 `Traits`로 파라미터 구조체·기본 프로필·검증 규칙·스키마 정책(`ProfileTuningPolicy`)만 선언하며, 새 프로필형 도메인은 스토어 로직을 복제하지 않고 `Traits`만 추가합니다.
 - **대규모 좌표계 (Large World Coordinates)** `[부분: WorldPos64·JPH_DOUBLE_PRECISION·Camera-Relative 렌더링 완료 / Listener-Relative 오디오 M8 · 수십 km 정밀도 검증 M11 예정]`: GTA급 맵에서 부동소수점 정밀도 저하(Jitter)를 막기 위해 월드 공간과 물리(`JPH_DOUBLE_PRECISION`)는 `double` 좌표(`WorldPos64`)로 유지하고, 렌더링·오디오 직전에만 카메라/리스너 기준 상대 좌표(Camera/Listener-Relative) `float`로 변환합니다.
 - **월드 파티션 & 스트리밍** `[예정 M11]`: 공간을 2D/3D 그리드 셀(Cell) 단위로 분할하여 플레이어/카메라 이동에 따라 비동기 로드·언로드 및 HLOD(Hierarchical LOD) 전환을 수행합니다.
 - **비동기 런타임 에셋 로더 (`plana::asset`) — CPU 전용 경계** `[완료 M3]`:
