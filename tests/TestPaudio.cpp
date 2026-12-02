@@ -248,14 +248,18 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     CHECK(Summary.TotalFrames <= 48010u);
     CHECK(std::filesystem::exists(Cooked / (Summary.ContentHash.ToString() + ".passet")));
 
-    std::ifstream ManifestIn(Cooked / "asset_manifest.json");
-    const nlohmann::json Manifest = nlohmann::json::parse(ManifestIn);
+    // Closed before cooking again: Windows cannot replace a file that is still open.
+    const nlohmann::json Manifest = [&] {
+        std::ifstream ManifestIn(Cooked / "asset_manifest.json");
+        return nlohmann::json::parse(ManifestIn);
+    }();
     REQUIRE(Manifest["assets"].contains("music/tone"));
     CHECK(Manifest["assets"]["music/tone"]["kind"] == "Audio");
     CHECK(Manifest["assets"]["music/tone"]["cooked_path"] == Summary.CookedRelativePath);
 
     // Cooking again is a no-op.
     const cooker::AudioCookSummary Again = cooker::CookAudioFile(Wav.string(), Cooked.string());
+    INFO(Again.ErrorMessage);
     REQUIRE(Again.Success);
     CHECK(Again.SkippedUpToDate);
     CHECK(Again.ContentHash == Summary.ContentHash);
