@@ -440,6 +440,25 @@ function Wait-ForContinue {
     }
 }
 
+# Console display width of one character: Hangul / CJK / full-width forms take 2 columns.
+function Get-CharColumns {
+    param([char]$Ch)
+    $Code = [int]$Ch
+    if (($Code -ge 0x1100 -and $Code -le 0x11FF) -or
+        ($Code -ge 0x2E80 -and $Code -le 0x9FFF) -or
+        ($Code -ge 0xAC00 -and $Code -le 0xD7AF) -or
+        ($Code -ge 0xF900 -and $Code -le 0xFAFF) -or
+        ($Code -ge 0xFF01 -and $Code -le 0xFF60)) { return 2 }
+    return 1
+}
+
+function Get-DisplayColumns {
+    param([string]$Text)
+    $Cols = 0
+    foreach ($Ch in $Text.ToCharArray()) { $Cols += Get-CharColumns $Ch }
+    return $Cols
+}
+
 function Format-FixedColumn {
     param(
         [string]$Text,
@@ -448,12 +467,7 @@ function Format-FixedColumn {
     $Cols = 0
     $Builder = New-Object System.Text.StringBuilder
     foreach ($Ch in $Text.ToCharArray()) {
-        $Code = [int][char]$Ch
-        $Width = if (($Code -ge 0x1100 -and $Code -le 0x11FF) -or
-                     ($Code -ge 0x2E80 -and $Code -le 0x9FFF) -or
-                     ($Code -ge 0xAC00 -and $Code -le 0xD7AF) -or
-                     ($Code -ge 0xF900 -and $Code -le 0xFAFF) -or
-                     ($Code -ge 0xFF01 -and $Code -le 0xFF60)) { 2 } else { 1 }
+        $Width = Get-CharColumns $Ch
         if (($Cols + $Width) -gt $TargetColumns) {
             break
         }
@@ -464,6 +478,36 @@ function Format-FixedColumn {
         $null = $Builder.Append(" " * ($TargetColumns - $Cols))
     }
     return $Builder.ToString()
+}
+
+# Word-wraps $Prefix + $Text into exactly $LineCount rows of $TargetColumns display columns (Hangul = 2).
+# Continuation rows start with $Indent. A fixed row count keeps in-place redraws from leaving stale rows;
+# overflow past the last row is cut.
+function Split-FixedColumns {
+    param(
+        [string]$Text,
+        [string]$Prefix = "",
+        [string]$Indent = "",
+        [int]$TargetColumns = 76,
+        [int]$LineCount = 2
+    )
+    $Lines = @()
+    $Current = $Prefix
+    $RowHasWord = $false
+    foreach ($Word in ($Text -split ' ')) {
+        if ($Word.Length -eq 0) { continue }
+        $Candidate = if ($RowHasWord) { $Current + " " + $Word } else { $Current + $Word }
+        if ($RowHasWord -and (Get-DisplayColumns $Candidate) -gt $TargetColumns) {
+            $Lines += $Current
+            $Current = $Indent + $Word
+        } else {
+            $Current = $Candidate
+        }
+        $RowHasWord = $true
+    }
+    $Lines += $Current
+    while ($Lines.Count -lt $LineCount) { $Lines += "" }
+    return @($Lines[0..($LineCount - 1)] | ForEach-Object { Format-FixedColumn -Text $_ -TargetColumns $TargetColumns })
 }
 
 function Select-InteractiveMenu {
@@ -564,7 +608,9 @@ function Select-InteractiveMenu {
                 $ActiveEnabled = Test-ItemEnabled $ActiveItem
                 $ActiveDesc = if ($ActiveItem.Desc) { $ActiveItem.Desc } else { "" }
                 $DescColor = if ($ActiveEnabled) { "Yellow" } else { "DarkGray" }
-                Write-Host (Format-FixedColumn -Text ("  설명 : " + $ActiveDesc) -TargetColumns $BarCols) -ForegroundColor $DescColor
+                foreach ($DescLine in (Split-FixedColumns -Text $ActiveDesc -Prefix "  설명 : " -Indent "         " -TargetColumns $BarCols -LineCount 2)) {
+                    Write-Host $DescLine -ForegroundColor $DescColor
+                }
                 Write-Host ("=" * $BarCols) -ForegroundColor DarkCyan
                 Write-Host (Format-FixedColumn -Text $Hint -TargetColumns $BarCols) -ForegroundColor DarkGray
                 if ($null -ne $RenderFooter) {
@@ -1157,18 +1203,11 @@ $MainMenuHint = "  조작 : 마우스 클릭/휠 | 방향키 위/아래 + Enter 
 
 $RenderSandboxControls = {
     param([int]$Cols = 76)
-    $WinH = 30
-    try { $WinH = [Console]::WindowHeight } catch { $WinH = 30 }
+    # Engine-wide viewport controls only; game-specific controls belong to each game's own docs / in-game UI.
     Write-Host ("-" * $Cols) -ForegroundColor DarkCyan
-    Write-Host (Format-FixedColumn -Text "  [조작법 — 차량 승하차·주행은 [1] 씬 열기 > m4_vehicle_sandbox 씬에서]" -TargetColumns $Cols) -ForegroundColor Cyan
-    if ($WinH -ge 25) {
-        Write-Host (Format-FixedColumn -Text "   마우스 우클릭 누른 채 드래그 (또는 우스틱): 3인칭 카메라 회전" -TargetColumns $Cols) -ForegroundColor Gray
-        Write-Host (Format-FixedColumn -Text "   보행 중: W/A/S/D 이동 | Left Shift 질주 | Space 점프 | C 앉기 | E/F 차량 탑승" -TargetColumns $Cols) -ForegroundColor Gray
-        Write-Host (Format-FixedColumn -Text "   운전 중: W 가속 | S 제동·후진 | A/D 조향 | Space/B 핸드브레이크 드리프트 | E/F 하차" -TargetColumns $Cols) -ForegroundColor Gray
-    } else {
-        Write-Host (Format-FixedColumn -Text "   우클릭 드래그: 시점 회전 | E 또는 F: 차량 탑승 / 정차 후 하차" -TargetColumns $Cols) -ForegroundColor Gray
-        Write-Host (Format-FixedColumn -Text "   W/A/S/D: 이동·주행 | Shift: 질주 | Space: 점프 / 핸드브레이크 드리프트" -TargetColumns $Cols) -ForegroundColor Gray
-    }
+    Write-Host (Format-FixedColumn -Text "  [3D 창 기본 조작]" -TargetColumns $Cols) -ForegroundColor Cyan
+    Write-Host (Format-FixedColumn -Text "   우클릭 드래그: 시점 회전 | W/A/S/D: 이동 | Shift: 빠르게 이동" -TargetColumns $Cols) -ForegroundColor Gray
+    Write-Host (Format-FixedColumn -Text "   우클릭 누른 채 E / Q: 위 / 아래로 이동" -TargetColumns $Cols) -ForegroundColor Gray
 }
 
 function Get-MainMenuItems {
