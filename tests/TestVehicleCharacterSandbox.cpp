@@ -988,6 +988,7 @@ TEST_CASE(
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = PLANA_TEST_CONTENT_DIR;
+    Cfg.GameContentRootDir = GetVehicleSandboxContentDir();
     Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
     Cfg.GameModule = &Module;
 
