@@ -1,7 +1,11 @@
+#include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <vector>
 
 #include "TestGpu.h"
 #include "plana/core/Log.h"
@@ -82,6 +86,48 @@ struct Regions {
         .Beam = MeanLuma(Image, 152, 35, 168, 80),
         .Outside = MeanLuma(Image, 40, 35, 80, 80),
     };
+}
+
+// M8 W0: light step harness. Holds the camera still, lets the fog history settle, multiplies every spot light's
+// intensity by IntensityScale between two rendered frames, and records the beam-region luma of each rendered frame
+// after the step. R2 (fog history rejection) asserts on FramesTo95Percent; until then it is only recorded.
+struct LightStepResponse {
+    double Before = 0.0;
+    double After = 0.0;
+    std::vector<double> Series;
+    // First frame after the step whose luma covers 95% of the Before -> After change (Series.size() if never).
+    usize FramesTo95Percent = 0;
+};
+
+[[nodiscard]] LightStepResponse MeasureLightStep(
+    runtime::Runtime& Engine,
+    f32 IntensityScale,
+    u32 SettleFrames,
+    u32 ResponseFrames
+) {
+    // Each offscreen capture renders one frame without stepping the simulation, so the fog history advances one
+    // frame per capture while every other input stays fixed.
+    render::ImageRgba8 Image{};
+    for (u32 Frame = 0; Frame < SettleFrames; ++Frame) {
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+    }
+    LightStepResponse Response{};
+    Response.Before = Measure(Image).Beam;
+    Engine.GetWorld().EachDeterministic<world::SpotLightComponent>([&](world::EntityId,
+                                                                       world::SpotLightComponent& Spot) {
+        Spot.Intensity *= IntensityScale;
+    });
+    for (u32 Frame = 0; Frame < ResponseFrames; ++Frame) {
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        Response.Series.push_back(Measure(Image).Beam);
+    }
+    Response.After = Response.Series.back();
+    const double Target = 0.95 * std::abs(Response.After - Response.Before);
+    const auto Reached = std::ranges::find_if(Response.Series, [&](double Luma) {
+        return std::abs(Luma - Response.Before) >= Target;
+    });
+    Response.FramesTo95Percent = static_cast<usize>(Reached - Response.Series.begin()) + 1u;
+    return Response;
 }
 
 }  // namespace
@@ -199,5 +245,52 @@ TEST_CASE("M7 volumetric beam golden image", "[render][volumetrics][golden][m7]"
     CHECK(Diff.Passed);
 
     Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("M8 volumetrics: light step response of the fog history is recorded", "[render][volumetrics][m8]") {
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    struct StepCase {
+        const char* Profile = "";
+        f32 Scale = 1.0f;
+    };
+    // Froxels only isolate the temporal history; the hybrid profile adds the per-frame beam ray march on top.
+    // Raising and lowering the light both show up, since history lag hurts a blackout as much as a flash.
+    static constexpr std::array<StepCase, 3> Cases = {{
+        {.Profile = "stage_haze", .Scale = 3.0f},
+        {.Profile = "stage_haze", .Scale = 1.0f / 3.0f},
+        {.Profile = "stage_haze_beams", .Scale = 3.0f},
+    }};
+    for (const StepCase& Case : Cases) {
+        DYNAMIC_SECTION("Profile " << Case.Profile << " x" << Case.Scale) {
+            runtime::Runtime Engine;
+            if (!Engine.Initialize(MakeConfig())) {
+                core::Logger::SetConsoleEnabled(PrevConsole);
+                PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 light step harness");
+            }
+            Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+            SetFogProfile(Engine, Case.Profile);
+            REQUIRE(Engine.StepFrames(2) == 2ULL);
+
+            const LightStepResponse Response = MeasureLightStep(Engine, Case.Scale, 40u, 60u);
+            std::string SeriesText;
+            for (const double Luma : Response.Series) {
+                SeriesText += std::to_string(Luma).substr(0, 6) + " ";
+            }
+            // Recorded, not asserted yet: R2 turns this into "95% within 2 frames".
+            WARN(
+                "Light step " << Case.Profile << " x" << Case.Scale << ": beam luma " << Response.Before << " -> "
+                              << Response.After << ", 95% after " << Response.FramesTo95Percent
+                              << " frames. Series: " << SeriesText
+            );
+            // The step is visible and the history settles within the recorded window.
+            CHECK(std::abs(Response.After - Response.Before) > 0.01);
+            CHECK(Response.FramesTo95Percent < Response.Series.size());
+
+            Engine.Shutdown();
+        }
+    }
     core::Logger::SetConsoleEnabled(PrevConsole);
 }

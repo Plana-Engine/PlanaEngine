@@ -58,6 +58,19 @@ struct LightClusterResult {
     f32 ZScale = 0.0f;
     f32 ZBias = 0.0f;
     LightClusterStats Stats{};
+
+    // Working storage BuildLightClusters keeps between calls so a frame with the same grid and a similar light
+    // count allocates nothing. Contents are meaningless outside the call.
+    struct ScratchBuffers {
+        // View depth of each slice boundary (Slices + 1 entries).
+        std::vector<f32> SliceDepths;
+        // Per slice: view-space X interval of each tile column, Y interval of each tile row (Min, Max pairs).
+        std::vector<f32> ColumnX;
+        std::vector<f32> RowY;
+        std::vector<u32> PairCluster;
+        std::vector<u32> PairLight;
+        std::vector<u32> Counts;
+    } Scratch;
 };
 
 // Bounding sphere of a spot cone (apex Position, unit Direction, length Range, half-angle OuterAngleRadians).
@@ -68,7 +81,8 @@ struct LightClusterResult {
     f32 OuterAngleRadians
 ) noexcept;
 
-// Bins the lights into Grid's clusters for View. Reuses Out's storage.
+// Bins the lights into Grid's clusters for View. Reuses Out's storage (results and Out.Scratch). Each light only
+// tests the tiles its sphere's X and Y extents reach in each slice it spans.
 void BuildLightClusters(
     const LightClusterGrid& Grid,
     const LightClusterView& View,

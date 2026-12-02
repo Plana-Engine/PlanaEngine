@@ -86,39 +86,39 @@ void BuildLightClusters(
         return;
     }
 
-    // View-space bounds of every cluster.
-    std::vector<ClusterBounds> Bounds(ClusterCount);
+    // View-space bounds of every cluster are separable: X depends on (slice, column), Y on (slice, row), Z on the
+    // slice. Keep the per-slice column and row intervals; a cluster box is their product.
+    LightClusterResult::ScratchBuffers& Scratch = Out.Scratch;
+    Scratch.ColumnX.resize(static_cast<usize>(Grid.Slices) * Grid.TilesX * 2u);
+    Scratch.RowY.resize(static_cast<usize>(Grid.Slices) * Grid.TilesY * 2u);
+    Scratch.SliceDepths.resize(static_cast<usize>(Grid.Slices) + 1u);
+    for (u32 Slice = 0; Slice <= Grid.Slices; ++Slice) {
+        Scratch.SliceDepths[Slice] = SliceDepth(SafeView, Slice, Grid.Slices);
+    }
     const f32 TanX = SafeView.TanHalfFovY * SafeView.AspectRatio;
     const f32 TanY = SafeView.TanHalfFovY;
     for (u32 Slice = 0; Slice < Grid.Slices; ++Slice) {
-        const f32 SliceNear = SliceDepth(SafeView, Slice, Grid.Slices);
-        const f32 SliceFar = SliceDepth(SafeView, Slice + 1u, Grid.Slices);
+        const f32 SliceNear = Scratch.SliceDepths[Slice];
+        const f32 SliceFar = Scratch.SliceDepths[Slice + 1u];
         for (u32 TileY = 0; TileY < Grid.TilesY; ++TileY) {
             // Tile row 0 is the top of the screen (view +Y).
             const f32 NdcTop = 1.0f - (2.0f * static_cast<f32>(TileY) / static_cast<f32>(Grid.TilesY));
             const f32 NdcBottom = 1.0f - (2.0f * static_cast<f32>(TileY + 1u) / static_cast<f32>(Grid.TilesY));
-            f32 MinY = 0.0f;
-            f32 MaxY = 0.0f;
-            SpanRange(NdcBottom, NdcTop, SliceNear, SliceFar, TanY, MinY, MaxY);
-            for (u32 TileX = 0; TileX < Grid.TilesX; ++TileX) {
-                const f32 NdcLeft = -1.0f + (2.0f * static_cast<f32>(TileX) / static_cast<f32>(Grid.TilesX));
-                const f32 NdcRight = -1.0f + (2.0f * static_cast<f32>(TileX + 1u) / static_cast<f32>(Grid.TilesX));
-                f32 MinX = 0.0f;
-                f32 MaxX = 0.0f;
-                SpanRange(NdcLeft, NdcRight, SliceNear, SliceFar, TanX, MinX, MaxX);
-                const u32 Index = (((Slice * Grid.TilesY) + TileY) * Grid.TilesX) + TileX;
-                Bounds[Index] = ClusterBounds{
-                    .Min = core::Vec3{MinX, MinY, -SliceFar},
-                    .Max = core::Vec3{MaxX, MaxY, -SliceNear},
-                };
-            }
+            const usize Slot = ((static_cast<usize>(Slice) * Grid.TilesY) + TileY) * 2u;
+            SpanRange(NdcBottom, NdcTop, SliceNear, SliceFar, TanY, Scratch.RowY[Slot], Scratch.RowY[Slot + 1u]);
+        }
+        for (u32 TileX = 0; TileX < Grid.TilesX; ++TileX) {
+            const f32 NdcLeft = -1.0f + (2.0f * static_cast<f32>(TileX) / static_cast<f32>(Grid.TilesX));
+            const f32 NdcRight = -1.0f + (2.0f * static_cast<f32>(TileX + 1u) / static_cast<f32>(Grid.TilesX));
+            const usize Slot = ((static_cast<usize>(Slice) * Grid.TilesX) + TileX) * 2u;
+            SpanRange(NdcLeft, NdcRight, SliceNear, SliceFar, TanX, Scratch.ColumnX[Slot], Scratch.ColumnX[Slot + 1u]);
         }
     }
 
     // Pass 1: (cluster, light) pairs in light order; pass 2: counting sort by cluster keeps lights ascending.
-    std::vector<u32> PairCluster;
-    std::vector<u32> PairLight;
-    std::vector<u32> Counts(ClusterCount, 0u);
+    Scratch.PairCluster.clear();
+    Scratch.PairLight.clear();
+    Scratch.Counts.assign(ClusterCount, 0u);
     for (u32 LightIndex = 0; LightIndex < static_cast<u32>(Lights.size()); ++LightIndex) {
         const LightClusterSphere& Sphere = Lights[LightIndex];
         if (!(Sphere.Radius > 0.0f)) {
@@ -128,22 +128,48 @@ void BuildLightClusters(
         if (Depth + Sphere.Radius < Near || Depth - Sphere.Radius > Far) {
             continue;
         }
+        // Per-axis prefilter: a sphere that touches a box overlaps it on every axis. The slack keeps the prefilter
+        // conservative against rounding; SphereTouchesBox below decides exactly as a full scan would.
+        const f32 Reach = (Sphere.Radius * 1.0001f) + 1.0e-5f;
+        const f32 LoX = Sphere.ViewCenter.x - Reach;
+        const f32 HiX = Sphere.ViewCenter.x + Reach;
+        const f32 LoY = Sphere.ViewCenter.y - Reach;
+        const f32 HiY = Sphere.ViewCenter.y + Reach;
         const u32 FirstSlice = DepthToSlice(Out, Grid.Slices, Depth - Sphere.Radius);
         const u32 LastSlice = DepthToSlice(Out, Grid.Slices, Depth + Sphere.Radius);
         for (u32 Slice = FirstSlice; Slice <= LastSlice; ++Slice) {
-            const u32 SliceBase = Slice * Grid.TilesY * Grid.TilesX;
-            for (u32 Tile = 0; Tile < Grid.TilesY * Grid.TilesX; ++Tile) {
-                const u32 Cluster = SliceBase + Tile;
-                if (!SphereTouchesBox(Sphere, Bounds[Cluster])) {
+            const f32 SliceNear = Scratch.SliceDepths[Slice];
+            const f32 SliceFar = Scratch.SliceDepths[Slice + 1u];
+            const usize RowBase = static_cast<usize>(Slice) * Grid.TilesY * 2u;
+            const usize ColumnBase = static_cast<usize>(Slice) * Grid.TilesX * 2u;
+            for (u32 TileY = 0; TileY < Grid.TilesY; ++TileY) {
+                const f32 MinY = Scratch.RowY[RowBase + (static_cast<usize>(TileY) * 2u)];
+                const f32 MaxY = Scratch.RowY[RowBase + (static_cast<usize>(TileY) * 2u) + 1u];
+                if (HiY < MinY || LoY > MaxY) {
                     continue;
                 }
-                if (Counts[Cluster] >= Grid.MaxLightsPerCluster) {
-                    ++Out.Stats.DroppedIndices;
-                    continue;
+                for (u32 TileX = 0; TileX < Grid.TilesX; ++TileX) {
+                    const f32 MinX = Scratch.ColumnX[ColumnBase + (static_cast<usize>(TileX) * 2u)];
+                    const f32 MaxX = Scratch.ColumnX[ColumnBase + (static_cast<usize>(TileX) * 2u) + 1u];
+                    if (HiX < MinX || LoX > MaxX) {
+                        continue;
+                    }
+                    const ClusterBounds Box{
+                        .Min = core::Vec3{MinX, MinY, -SliceFar},
+                        .Max = core::Vec3{MaxX, MaxY, -SliceNear},
+                    };
+                    if (!SphereTouchesBox(Sphere, Box)) {
+                        continue;
+                    }
+                    const u32 Cluster = (((Slice * Grid.TilesY) + TileY) * Grid.TilesX) + TileX;
+                    if (Scratch.Counts[Cluster] >= Grid.MaxLightsPerCluster) {
+                        ++Out.Stats.DroppedIndices;
+                        continue;
+                    }
+                    ++Scratch.Counts[Cluster];
+                    Scratch.PairCluster.push_back(Cluster);
+                    Scratch.PairLight.push_back(LightIndex);
                 }
-                ++Counts[Cluster];
-                PairCluster.push_back(Cluster);
-                PairLight.push_back(LightIndex);
             }
         }
     }
@@ -151,16 +177,16 @@ void BuildLightClusters(
     u32 Running = 0;
     for (u32 Cluster = 0; Cluster < ClusterCount; ++Cluster) {
         Out.ClusterOffsetCount[static_cast<usize>(Cluster) * 2u] = Running;
-        Running += Counts[Cluster];
-        if (Counts[Cluster] > 0u) {
+        Running += Scratch.Counts[Cluster];
+        if (Scratch.Counts[Cluster] > 0u) {
             ++Out.Stats.NonEmptyClusters;
-            Out.Stats.MaxLightsPerCluster = std::max(Out.Stats.MaxLightsPerCluster, Counts[Cluster]);
+            Out.Stats.MaxLightsPerCluster = std::max(Out.Stats.MaxLightsPerCluster, Scratch.Counts[Cluster]);
         }
     }
     Out.LightIndices.assign(Running, 0u);
-    for (usize Pair = 0; Pair < PairCluster.size(); ++Pair) {
-        const usize Slot = static_cast<usize>(PairCluster[Pair]) * 2u;
-        Out.LightIndices[Out.ClusterOffsetCount[Slot] + Out.ClusterOffsetCount[Slot + 1u]] = PairLight[Pair];
+    for (usize Pair = 0; Pair < Scratch.PairCluster.size(); ++Pair) {
+        const usize Slot = static_cast<usize>(Scratch.PairCluster[Pair]) * 2u;
+        Out.LightIndices[Out.ClusterOffsetCount[Slot] + Out.ClusterOffsetCount[Slot + 1u]] = Scratch.PairLight[Pair];
         ++Out.ClusterOffsetCount[Slot + 1u];
     }
     Out.Stats.TotalIndices = Running;
