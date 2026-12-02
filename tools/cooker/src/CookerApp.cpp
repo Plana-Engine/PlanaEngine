@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 #include <vector>
 
+#include "plana/cooker/AudioCooker.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/core/Log.h"
 
@@ -30,12 +31,13 @@ std::string PathToUtf8(const std::filesystem::path& Path) {
 std::string GetCookerUsageText() {
     return "Usage: plana_cooker [options]\n"
            "\n"
-           "Offline glTF 2.0, VRM & Texture Asset Cooker:\n"
+           "Offline glTF 2.0, VRM, Texture & Audio Asset Cooker:\n"
            "  --input <FILE|DIR>         Source .gltf/.glb/.vrm file or directory to scan "
-           "recursively\n"
+           "recursively,\n"
+           "                             or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
-           "  --prefix <LOGICAL_PREFIX>  Logical VFS prefix (default: models/<stem>)\n"
+           "  --prefix <LOGICAL_PREFIX>  Logical VFS prefix (default: models/<stem>, music/<stem> for audio)\n"
            "  --no-lods                  Disable automatic meshoptimizer LOD1..LOD3 generation\n"
            "  --no-mips                  Disable offline mipmap chain generation\n"
            "  --force                    Force recooking even if Content-Addressed file exists\n"
@@ -130,6 +132,41 @@ int RunCookerCli(std::span<const std::string_view> Args) {
     }
 
     const bool IsInputDirectory = std::filesystem::is_directory(InPath, Ec);
+
+    // M8: a single audio source becomes a .paudio stream keyed by --prefix (default music/<stem>).
+    if (!IsInputDirectory && IsAudioSourceExtension(PathToUtf8(InPath.extension()))) {
+        AudioCookOptions AudioOpts{};
+        AudioOpts.ForceRecook = Parsed.Options.ForceRecook;
+        AudioOpts.LogicalKey = Parsed.Options.LogicalPrefix;
+        const AudioCookSummary Audio = CookAudioFile(PathToUtf8(InPath), Parsed.Options.OutputCookedDir, AudioOpts);
+        if (!Audio.Success) {
+            std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Audio.ErrorMessage << "\n";
+            return 1;
+        }
+        if (Parsed.Options.PrintJson) {
+            const nlohmann::json Report{
+                {"ok", true},
+                {"audio_key", Audio.LogicalKey},
+                {"cooked_path", Audio.CookedRelativePath},
+                {"total_frames", Audio.TotalFrames},
+                {"channels", Audio.Channels},
+                {"skipped_up_to_date", Audio.SkippedUpToDate},
+                {"manifest_path", Audio.ManifestPath},
+            };
+            std::cout << Report.dump(2) << "\n";
+        } else {
+            PLANA_LOG_INFO(
+                "Cooker",
+                "Cooked audio '{}' -> {} ({} frames, {} ch{})",
+                Audio.LogicalKey,
+                Audio.CookedRelativePath,
+                Audio.TotalFrames,
+                Audio.Channels,
+                Audio.SkippedUpToDate ? ", cached" : ""
+            );
+        }
+        return 0;
+    }
     std::vector<std::filesystem::path> GltfFiles;
     if (IsInputDirectory) {
         for (const auto& Entry : std::filesystem::recursive_directory_iterator(InPath, Ec)) {

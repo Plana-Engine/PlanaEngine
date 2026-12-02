@@ -1,0 +1,291 @@
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <numbers>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "TestTempPath.h"
+#include "plana/asset/AssetFormat.h"
+#include "plana/audio/AudioEngine.h"
+
+#if defined(PLANA_HAS_COOKER)
+#include "plana/cooker/AudioCooker.h"
+#endif
+
+// M8 A2: .paudio (Raw Opus) cooking and runtime playback. The test music is generated here: a quiet pad plus a
+// sharp click every half second, so click positions can be measured after the lossy round trip.
+
+#if defined(PLANA_HAS_COOKER)
+
+namespace {
+
+using namespace plana;
+
+constexpr u32 SampleRate = 48000;
+constexpr u64 SampleRate64 = SampleRate;
+constexpr u64 TwelveSeconds = 12u * SampleRate64;
+constexpr u32 TickFrames = 800;
+constexpr u32 ClickSpacing = SampleRate / 2u;
+// First click a little after the start so the encoder lookahead is exercised.
+constexpr u32 FirstClick = 1000u;
+
+[[nodiscard]] cooker::DecodedAudio MakeClickTrack(u32 Seconds) {
+    cooker::DecodedAudio Audio{};
+    Audio.Channels = 2;
+    const u64 Frames = static_cast<u64>(Seconds) * SampleRate;
+    Audio.Samples.resize(static_cast<usize>(Frames) * 2u);
+    for (u64 Frame = 0; Frame < Frames; ++Frame) {
+        const f64 Time = static_cast<f64>(Frame) / SampleRate;
+        f64 Value = 0.05 * std::sin(2.0 * std::numbers::pi * 220.0 * Time);
+        if (Frame >= FirstClick) {
+            const u64 SinceClick = (Frame - FirstClick) % ClickSpacing;
+            if (SinceClick < 96u) {
+                Value += 0.8 * std::sin(2.0 * std::numbers::pi * 3000.0 * static_cast<f64>(SinceClick) / SampleRate);
+            }
+        }
+        Audio.Samples[static_cast<usize>(Frame) * 2u] = static_cast<f32>(Value);
+        Audio.Samples[(static_cast<usize>(Frame) * 2u) + 1u] = static_cast<f32>(Value);
+    }
+    return Audio;
+}
+
+[[nodiscard]] std::vector<f32> ReadTicks(audio::AudioEngine& Engine, u32 Ticks) {
+    std::vector<f32> All;
+    std::vector<f32> Tick(static_cast<usize>(TickFrames) * 2u);
+    for (u32 Idx = 0; Idx < Ticks; ++Idx) {
+        REQUIRE(Engine.ReadFrames(TickFrames, Tick) == TickFrames);
+        All.insert(All.end(), Tick.begin(), Tick.end());
+    }
+    return All;
+}
+
+// Frame where each click starts: the first left sample above Threshold after each expected click window opens.
+[[nodiscard]] std::vector<i64> FindClicks(std::span<const f32> Interleaved, u64 Clicks) {
+    std::vector<i64> Onsets;
+    for (u64 Click = 0; Click < Clicks; ++Click) {
+        const u64 Expected = FirstClick + (Click * ClickSpacing);
+        const u64 Begin = Expected - std::min<u64>(Expected, 200u);
+        i64 Found = -1;
+        for (u64 Frame = Begin; Frame < Expected + 200u && (Frame * 2u) < Interleaved.size(); ++Frame) {
+            if (std::abs(Interleaved[Frame * 2u]) > 0.3f) {
+                Found = static_cast<i64>(Frame);
+                break;
+            }
+        }
+        Onsets.push_back(Found);
+    }
+    return Onsets;
+}
+
+struct CookedTrack {
+    cooker::DecodedAudio Source;
+    cooker::AudioCookResult Cooked;
+};
+
+[[nodiscard]] const CookedTrack& GetTrack() {
+    static const CookedTrack Track = [] {
+        CookedTrack Result{.Source = MakeClickTrack(12u), .Cooked = {}};
+        Result.Cooked = cooker::CookAudioData(Result.Source, core::Uuid{});
+        return Result;
+    }();
+    return Track;
+}
+
+[[nodiscard]] audio::AudioStreamHandle OpenTrack(audio::AudioEngine& Engine) {
+    std::string Error;
+    REQUIRE(Engine.Initialize({}, Error));
+    const audio::AudioStreamHandle Music =
+        Engine.OpenStreamFromMemory(GetTrack().Cooked.ContainerBytes, "clicks", Error);
+    INFO(Error);
+    REQUIRE(Music.IsValid());
+    return Music;
+}
+
+}  // namespace
+
+TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][cooker][m8]") {
+    const CookedTrack& Track = GetTrack();
+    INFO(Track.Cooked.ErrorMessage);
+    REQUIRE(Track.Cooked.Success);
+    CHECK(Track.Cooked.TotalFrames == TwelveSeconds);
+    CHECK(Track.Cooked.PreSkipSamples > 0u);
+    CHECK(static_cast<u64>(Track.Cooked.PacketCount) * asset::PaudioOpusFramesPerPacket >= Track.Cooked.TotalFrames);
+    // 160 kbps stereo: about 20 KB per second.
+    CHECK(Track.Cooked.ContainerBytes.size() < 12ULL * 25000ULL);
+
+    audio::AudioEngine Engine;
+    const audio::AudioStreamHandle Music = OpenTrack(Engine);
+    CHECK(Engine.GetStreamLengthFrames(Music) == Track.Cooked.TotalFrames);
+    CHECK(Engine.Inspect()["streams"][0]["source"] == "paudio");
+    REQUIRE(Engine.Play(Music));
+    const std::vector<f32> Played = ReadTicks(Engine, static_cast<u32>(TwelveSeconds / TickFrames));
+    CHECK(Engine.GetStreamCursorFrames(Music) == Track.Cooked.TotalFrames);
+
+    // Click onsets survive the Opus round trip on the exact frame.
+    const u64 Clicks = (TwelveSeconds - FirstClick) / ClickSpacing;
+    const std::vector<i64> Expected = FindClicks(Track.Source.Samples, Clicks);
+    const std::vector<i64> Got = FindClicks(Played, Clicks);
+    REQUIRE(Got.size() == Expected.size());
+    for (usize Click = 0; Click < Got.size(); ++Click) {
+        INFO("click " << Click << " expected " << Expected[Click] << " got " << Got[Click]);
+        CHECK(Got[Click] == Expected[Click]);
+    }
+
+    // Overall fidelity.
+    f64 Signal = 0.0;
+    f64 Noise = 0.0;
+    for (usize Idx = 0; Idx < Played.size(); ++Idx) {
+        Signal += static_cast<f64>(Track.Source.Samples[Idx]) * Track.Source.Samples[Idx];
+        const f64 Diff = static_cast<f64>(Played[Idx]) - Track.Source.Samples[Idx];
+        Noise += Diff * Diff;
+    }
+    const f64 SnrDb = 10.0 * std::log10(Signal / std::max(Noise, 1.0e-12));
+    INFO("SNR " << SnrDb << " dB");
+    CHECK(SnrDb > 20.0);
+
+    // Past the end: silence and the stream stops.
+    const std::vector<f32> After = ReadTicks(Engine, 2u);
+    CHECK(std::ranges::all_of(After, [](f32 Sample) {
+        return Sample == 0.0f;
+    }));
+    CHECK_FALSE(Engine.IsPlaying(Music));
+}
+
+TEST_CASE("A .paudio seek gives the same samples whatever the previous position", "[audio][cooker][m8]") {
+    REQUIRE(GetTrack().Cooked.Success);
+    constexpr u64 Target = (5u * SampleRate64) + 777u;
+
+    const auto ReadAfterSeek = [&](u64 StartFrame, u32 PlayTicks) {
+        audio::AudioEngine Engine;
+        const audio::AudioStreamHandle Music = OpenTrack(Engine);
+        REQUIRE(Engine.SeekToFrame(Music, StartFrame));
+        REQUIRE(Engine.Play(Music));
+        (void)ReadTicks(Engine, PlayTicks);
+        REQUIRE(Engine.SeekToFrame(Music, Target));
+        std::vector<f32> Out = ReadTicks(Engine, 30u);
+        CHECK(Engine.GetStreamCursorFrames(Music) == Target + (30ULL * TickFrames));
+        return Out;
+    };
+    const std::vector<f32> FromStart = ReadAfterSeek(0u, 3u);
+    const std::vector<f32> FromLater = ReadAfterSeek(9u * SampleRate64, 10u);
+    const std::vector<f32> FromJustBefore = ReadAfterSeek(Target - 100u, 1u);
+    CHECK(FromStart == FromLater);
+    CHECK(FromStart == FromJustBefore);
+
+    // A seek lands where continuous playback would be, up to the codec's convergence after the pre-roll.
+    audio::AudioEngine Engine;
+    const audio::AudioStreamHandle Music = OpenTrack(Engine);
+    REQUIRE(Engine.Play(Music));
+    const std::vector<f32> Continuous = ReadTicks(Engine, static_cast<u32>((Target / TickFrames) + 31u));
+    const usize Base = static_cast<usize>(Target) * 2u;
+    f32 MaxDiff = 0.0f;
+    for (usize Idx = 0; Idx < FromStart.size(); ++Idx) {
+        MaxDiff = std::max(MaxDiff, std::abs(FromStart[Idx] - Continuous[Base + Idx]));
+    }
+    INFO("max diff after seek " << MaxDiff);
+    CHECK(MaxDiff < 0.05f);
+
+    // Decoding is deterministic.
+    audio::AudioEngine Again;
+    const audio::AudioStreamHandle MusicAgain = OpenTrack(Again);
+    REQUIRE(Again.Play(MusicAgain));
+    CHECK(ReadTicks(Again, static_cast<u32>((Target / TickFrames) + 31u)) == Continuous);
+}
+
+TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry", "[audio][cooker][m8]") {
+    // 1 second of 44.1 kHz mono WAV: resampled to 48 kHz, kept mono.
+    const std::filesystem::path Dir = test::MakeUniqueTempPath("plana_audio_cook");
+    std::filesystem::create_directories(Dir);
+    const std::filesystem::path Wav = Dir / "tone.wav";
+    {
+        std::vector<u8> Bytes;
+        const auto Put32 = [&](u32 Value) {
+            for (u32 Shift = 0; Shift < 32u; Shift += 8u) {
+                Bytes.push_back(static_cast<u8>((Value >> Shift) & 0xFFu));
+            }
+        };
+        const auto Put16 = [&](u32 Value) {
+            Bytes.push_back(static_cast<u8>(Value & 0xFFu));
+            Bytes.push_back(static_cast<u8>((Value >> 8u) & 0xFFu));
+        };
+        const auto PutTag = [&](const char* Tag) {
+            Bytes.insert(Bytes.end(), Tag, Tag + 4);
+        };
+        constexpr u32 Frames = 44100;
+        PutTag("RIFF");
+        Put32(36u + (Frames * 2u));
+        PutTag("WAVE");
+        PutTag("fmt ");
+        Put32(16u);
+        Put16(1u);
+        Put16(1u);
+        Put32(44100u);
+        Put32(44100u * 2u);
+        Put16(2u);
+        Put16(16u);
+        PutTag("data");
+        Put32(Frames * 2u);
+        for (u32 Frame = 0; Frame < Frames; ++Frame) {
+            const f64 Value = 0.5 * std::sin(2.0 * std::numbers::pi * 440.0 * Frame / 44100.0);
+            Put16(static_cast<u16>(static_cast<i16>(std::lround(Value * 32767.0))));
+        }
+        std::ofstream Out(Wav, std::ios::binary);
+        Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
+    }
+
+    const std::filesystem::path Cooked = Dir / "cooked";
+    const cooker::AudioCookSummary Summary = cooker::CookAudioFile(Wav.string(), Cooked.string());
+    INFO(Summary.ErrorMessage);
+    REQUIRE(Summary.Success);
+    CHECK(Summary.LogicalKey == "music/tone");
+    CHECK(Summary.Channels == 1u);
+    CHECK(Summary.TotalFrames >= 47990u);
+    CHECK(Summary.TotalFrames <= 48010u);
+    CHECK(std::filesystem::exists(Cooked / (Summary.ContentHash.ToString() + ".passet")));
+
+    std::ifstream ManifestIn(Cooked / "asset_manifest.json");
+    const nlohmann::json Manifest = nlohmann::json::parse(ManifestIn);
+    REQUIRE(Manifest["assets"].contains("music/tone"));
+    CHECK(Manifest["assets"]["music/tone"]["kind"] == "Audio");
+    CHECK(Manifest["assets"]["music/tone"]["cooked_path"] == Summary.CookedRelativePath);
+
+    // Cooking again is a no-op.
+    const cooker::AudioCookSummary Again = cooker::CookAudioFile(Wav.string(), Cooked.string());
+    REQUIRE(Again.Success);
+    CHECK(Again.SkippedUpToDate);
+    CHECK(Again.ContentHash == Summary.ContentHash);
+
+    // The mono stream plays in the stereo engine.
+    std::ifstream PassetIn(Cooked / (Summary.ContentHash.ToString() + ".passet"), std::ios::binary);
+    std::vector<u8> Passet((std::istreambuf_iterator<char>(PassetIn)), std::istreambuf_iterator<char>());
+    audio::AudioEngine Engine;
+    std::string Error;
+    REQUIRE(Engine.Initialize({}, Error));
+    const audio::AudioStreamHandle Music = Engine.OpenStreamFromMemory(std::move(Passet), "tone", Error);
+    INFO(Error);
+    REQUIRE(Music.IsValid());
+    REQUIRE(Engine.Play(Music));
+    const std::vector<f32> Out = ReadTicks(Engine, 20u);
+    f32 Peak = 0.0f;
+    for (usize Frame = 0; Frame < Out.size() / 2u; ++Frame) {
+        CHECK(Out[Frame * 2u] == Out[(Frame * 2u) + 1u]);
+        Peak = std::max(Peak, std::abs(Out[Frame * 2u]));
+    }
+    CHECK(Peak > 0.4f);
+
+    // A truncated container is rejected.
+    std::vector<u8> Broken = GetTrack().Cooked.ContainerBytes;
+    Broken.resize(Broken.size() / 2u);
+    const audio::AudioStreamHandle BrokenStream = Engine.OpenStreamFromMemory(std::move(Broken), "broken", Error);
+    CHECK_FALSE(BrokenStream.IsValid());
+
+    std::error_code Ec;
+    std::filesystem::remove_all(Dir, Ec);
+}
+
+#endif

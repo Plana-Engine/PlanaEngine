@@ -1,4 +1,23 @@
+# stb_vorbis (OGG input) compiles in its own target without the engine's warning flags and clang-tidy.
+add_library(stb_vorbis_backend STATIC
+    src/StbVorbisBackend.cpp
+)
+target_include_directories(stb_vorbis_backend
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../engine/core/include"
+    PRIVATE
+        "${Stb_INCLUDE_DIR}"
+)
+target_compile_features(stb_vorbis_backend PUBLIC cxx_std_20)
+set_target_properties(stb_vorbis_backend PROPERTIES CXX_CLANG_TIDY "")
+if(MSVC)
+    target_compile_options(stb_vorbis_backend PRIVATE /W0 /utf-8)
+else()
+    target_compile_options(stb_vorbis_backend PRIVATE -w)
+endif()
+
 add_library(plana_cooker_lib STATIC
+    src/AudioCooker.cpp
     src/CookerApp.cpp
     src/GltfCooker.cpp
     src/HumanoidAutoMapper.cpp
@@ -22,6 +41,9 @@ target_link_libraries(plana_cooker_lib
     PRIVATE
         fastgltf::fastgltf
         meshoptimizer::meshoptimizer
+        miniaudio_backend
+        stb_vorbis_backend
+        Opus::opus
 )
 
 add_executable(plana_cooker

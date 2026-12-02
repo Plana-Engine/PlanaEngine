@@ -85,7 +85,7 @@ Allowed engine module dependencies are statically enforced at CMake configure ti
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics` *(+ `ai` once M10 lands)* | `IGameModule` boundary for `games/*` |
 | `plana::runtime` | `engine/runtime` | every engine module above except `rhi` *(+ `ui`, `ai`, `net` once they land)* | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::agent` | `engine/agent` | `runtime` | JSON-RPC, TCP IPC, MCP bridge |
-| `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json` |
+| `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |
 | `plana::devtools` | `tools/devtools` | `runtime`, `render`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
 | `plana::cli_lib` | `tools/cli` | `runtime`, `agent`, `[devtools]` | `plana` CLI, headless runner, MCP host |
 | `plana::games::vehicle_sandbox` | `games/vehicle_sandbox` | `runtime`, `gameplay`, `cli_lib` | Vehicle sample (`VehicleSandboxModule`); executable from `plana_project.json` |
