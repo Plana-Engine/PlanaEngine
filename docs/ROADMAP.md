@@ -18,7 +18,7 @@ flowchart TB
     end
     subgraph Stage1["Stage 1 트랙"]
         direction LR
-        M7["M7<br/>Lighting, Music & Timeline"] --> S1(["Stage 1<br/>MMD 공연"])
+        M7a["M7a<br/>Engine Prep & Stage Lighting"] --> M7b["M7b<br/>Music & Motion Timeline"] --> S1(["Stage 1<br/>MMD 공연"])
     end
     subgraph Stage2["Stage 2 트랙"]
         direction LR
@@ -50,8 +50,8 @@ flowchart TB
 - **각 마일스톤 완료 조건의 "1080p 60 FPS"는 다음 두 게이트를 모두 통과해야 합니다**:
   1. **최소 사양 근사 GPU 예산**: 프레임 전체를 감싸는 GPU 타임스탬프(`renderer.last_frame_stats.gpu_frame_time_ms`)가 **6.0ms 이하**(`-MaxGpuFrameMs`, 기본 6.0)
   2. **기준 PC 실시간 하한**: 평균 프레임 벽시계 시간(`stats.avg_frame_time_ms`, CPU 시뮬레이션 + 렌더 제출 + 대기 포함) 기준 **60 FPS 이상**(`-TargetMinFps`)
-- **워밍업 제외**: 벤치마크는 `--frames 180 --warmup-frames 30`으로 실행합니다. 앞 30프레임(셰이더 컴파일·파이프라인 생성·첫 업로드 등 시작 비용, 첫 프레임 약 150ms)은 정상 실행되지만 벽시계·CPU 스테이지 집계(`total`/`avg`/`max`)에서 제외되며(`RuntimeConfig::TimingWarmupFrames`, `stats.timed_frames`), 평균이 측정 프레임 수에 따라 흔들리지 않습니다. 플레이 중 파이프라인 컴파일 히치는 이 게이트가 아닌 M7 셰이더 `Hot Reload`·M12 스트리밍 히치 검증에서 다룹니다.
-- **M6 완료 시점 실측(2026-12-01, 워밍업 30프레임 제외)**: GPU 0.16~0.88ms(M3 PBR 쇼케이스 0.16 · M3 콜로네이드 스트레스 0.22 · M5 휴머노이드 0.23 · M6 측광/역광 0.39 · M6 클로즈업 DoF 0.88), 평균 벽시계 1.4~2.7ms(M3 쇼케이스 1.36 · M6 3종 약 1.5 · M5 1.71 · M3 콜로네이드 2.68). 현재 테스트 씬은 예산 대비 여유가 매우 크므로, 이 게이트는 M7(100+ 무대 광원·볼류메트릭 빔) 이후 실질적인 회귀 감지 수단이 됩니다. CPU 전용 예산 게이트는 CPU 부하가 커지는 M9(공간 음향·UI)·M13(군중·교통) 시점에 도입합니다.
+- **워밍업 제외**: 벤치마크는 `--frames 180 --warmup-frames 30`으로 실행합니다. 앞 30프레임(셰이더 컴파일·파이프라인 생성·첫 업로드 등 시작 비용, 첫 프레임 약 150ms)은 정상 실행되지만 벽시계·CPU 스테이지 집계(`total`/`avg`/`max`)에서 제외되며(`RuntimeConfig::TimingWarmupFrames`, `stats.timed_frames`), 평균이 측정 프레임 수에 따라 흔들리지 않습니다. 플레이 중 파이프라인 컴파일 히치는 이 게이트가 아닌 M7a 셰이더 `Hot Reload`·M12 스트리밍 히치 검증에서 다룹니다.
+- **M6 완료 시점 실측(2026-12-01, 워밍업 30프레임 제외)**: GPU 0.16~0.88ms(M3 PBR 쇼케이스 0.16 · M3 콜로네이드 스트레스 0.22 · M5 휴머노이드 0.23 · M6 측광/역광 0.39 · M6 클로즈업 DoF 0.88), 평균 벽시계 1.4~2.7ms(M3 쇼케이스 1.36 · M6 3종 약 1.5 · M5 1.71 · M3 콜로네이드 2.68). 현재 테스트 씬은 예산 대비 여유가 매우 크므로, 이 게이트는 M7a(100+ 무대 광원·볼류메트릭 빔) 이후 실질적인 회귀 감지 수단이 됩니다. CPU 전용 예산 게이트는 CPU 부하가 커지는 M9(공간 음향·UI)·M13(군중·교통) 시점에 도입합니다.
 - **알려진 측정 편향 (Headless Hot Reload 폴링)**: Headless 모드는 `Runtime::PollHotReload()`를 100ms 간격 제한 없이 매 프레임 호출하고 `FileWatcher::PollChanges(ForceContentRead=true)`로 감시 파일 전체를 읽어 해시하므로, Input 스테이지에 프레임당 약 1.3~2.2ms(2026-12-01 Tracy 빌드, `stats.cpu_stages_ms` 실측)가 더해집니다. 위 벽시계 실측(특히 M3 콜로네이드 2.68ms)의 대부분이 이 비용이며 실제 엔진 프레임 비용은 약 0.5ms입니다. 창 모드 플레이에는 영향이 없습니다. Headless 즉시 재로드에 의존하는 테스트(`TestWorldEcsAndScene`, `TestSpringBone`)를 유지한 채 벤치마크 전용 폴링 간격/비활성 옵션을 추가하고, CPU 전용 예산 게이트 도입 전에 해소합니다.
 - CI(GitHub Actions)·Lavapipe 환경은 성능 게이트가 아닌 기능·시각 회귀(Golden Image Diff)만 판정하며, Catch2 하드웨어 GPU 예산 테스트(예: `TestCharacterRenderM6`)는 16.67ms 하한만 확인합니다.
 - 기준 하드웨어나 최소 사양 목표가 바뀌면 이 절과 스크립트 기본값을 함께 갱신하고, 이전 마일스톤 벤치마크를 다시 측정합니다.
@@ -197,31 +197,44 @@ flowchart TB
 
 ---
 
-## M7: Stage Lighting, Music & Motion Timeline (`plana::render`, `plana::audio`, `plana::anim`, `tools/cooker`)
-**목표**: Stage 1 MMD 공연에 필요한 **무대 다중 광원, 음악 재생·오디오 클럭, MMD 모션·카메라 타임라인 재생**을 완성
+## M7a: Engine Prep & Stage Lighting (`plana::runtime`, `plana::agent`, `plana::render`)
+**목표**: M7b 오디오·타임라인을 얹기 전에 **엔진 정비(Runtime 분리·Agent IPC 보안)와 Slang 셰이더 `Hot Reload`**를 끝내고, Stage 1 무대에 필요한 **다중 광원·볼류메트릭 빔**을 완성
 
 - **핵심 산출물**
-  - **Slang 셰이더 `Hot Reload` (M7 셰이더 작업 전 선행)**: `FileWatcher`에 셰이더 디렉터리를 등록하고, 변경 시 영향받는 파이프라인(초기에는 전체)을 런타임 `ShaderCompiler`로 재컴파일·교체하며 이전 파이프라인은 M3 지연 삭제 큐로 회수합니다. 컴파일 실패 시 이전 파이프라인을 유지하고 에러를 로그 및 렌더러 `Inspect()` JSON으로 노출해 AI 에이전트가 MCP로 확인할 수 있게 합니다(`PLANA_HEADLESS_ONLY` 오프스크린 재컴파일·교체 회귀 테스트 포함).
-  - **엔진 정비 (오디오·타임라인 추가 전 선행, `plana::runtime`, `plana::agent`)**:
-    - **`Runtime.cpp` 책임 분리**: M7이 오디오 클럭·타임라인을 `plana::runtime`에 더하기 전에, 공개 API(`GetWorld`·`GetRenderer`·`RenderAndCaptureOffscreen` 등)는 그대로 둔 채 내부를 분리합니다. Tuning 도메인 등록, `RenderSync` 추출(`BuildWorldRenderScene`), 입력 래칭, 자유 카메라를 별도 파일로 옮기고, 비공개 상태는 PIMPL로 감춰 `Runtime.h` 포함 범위(현재 19개 파일)의 재빌드를 줄입니다. TAA 모션 이력은 렌더 쪽 소유로 옮기고 `AgeDebugPrimitives` 플래그의 이중 의미를 나눕니다. `RenderSync`와 오프스크린 캡처(`render.capture`)가 월드 상태를 바꾸지 않음을 캡처 전후 결정성 비교 테스트로 고정합니다.
+  - **엔진 정비 (`plana::runtime`, `plana::agent`)**:
+    - **`Runtime.cpp` 책임 분리**: M7b가 오디오 클럭·타임라인을 `plana::runtime`에 더하기 전에, 공개 API(`GetWorld`·`GetRenderer`·`RenderAndCaptureOffscreen` 등)는 그대로 둔 채 내부를 분리합니다. Tuning 도메인 등록, 엔진 시스템 등록(`SystemScheduler`에 올리는 `runtime.*`·`physics.*`·`anim.*` 등 `SystemDesc`, AGENTS.md 규칙 18), `RenderSync` 추출(`BuildWorldRenderScene`), 입력 래칭, 자유 카메라를 별도 파일로 옮기고, 비공개 상태는 PIMPL로 감춰 `Runtime.h` 포함 범위(현재 19개 파일)의 재빌드를 줄입니다. TAA 모션 이력은 렌더 쪽 소유로 옮기고 `AgeDebugPrimitives` 플래그의 이중 의미를 나눕니다. `RenderSync`와 오프스크린 캡처(`render.capture`)가 월드 상태를 바꾸지 않음을 캡처 전후 결정성 비교 테스트로 고정합니다.
+    - **충돌→래그돌 정책 이전**: 차량·보행자 고속 충돌 시 래그돌 전환 판정(현재 엔진 시스템 `runtime.ragdoll_impact_triggers`, `HumanoidRuntimeBridge`)은 장르 규칙이므로, 엔진에는 "래그돌 전환" 수단만 남기고 판정은 `IGameModule::OnRegisterSystems`로 등록하는 게임 시스템(`samples/vehicle_sandbox`)으로 옮깁니다(M6 계획에서 이월, M4·M5 결정성 회귀 테스트 유지).
     - **Agent IPC 보안**: 로컬 IPC에 실행마다 생성하는 접속 토큰 인증을 추가하고, `scene.save` 등 파일 쓰기 RPC는 VFS 쓰기 마운트 안의 논리 경로만 허용합니다(`AllowPhysicalPathFallback` 고정값 제거, 절대·드라이브·UNC 경로 거부 회귀 테스트). `PLANA_SHIPPING`(M10)에서 agent를 제외하기 전까지 개발 빌드를 보호합니다.
+  - **Slang 셰이더 `Hot Reload` (무대 광원 셰이더 작업 전 선행)**: `FileWatcher`에 셰이더 디렉터리를 등록하고, 변경 시 영향받는 파이프라인(초기에는 전체)을 런타임 `ShaderCompiler`로 재컴파일·교체하며 이전 파이프라인은 M3 지연 삭제 큐로 회수합니다. 컴파일 실패 시 이전 파이프라인을 유지하고 에러를 로그 및 렌더러 `Inspect()` JSON으로 노출해 AI 에이전트가 MCP로 확인할 수 있게 합니다(`PLANA_HEADLESS_ONLY` 오프스크린 재컴파일·교체 회귀 테스트 포함).
   - **무대 다중 광원 (Clustered / Forward+ Point & Spot Light)**: 무대 스포트·무빙 라이트·LED 패널용 수백 개 동적 광원 컬링(Compute), 선택적 로컬 그림자 아틀라스, 스포트 광원 빔이 보이는 로컬 볼류메트릭 산란(높이 안개 포함, `.environment.json` `Tuning` + `Hot Reload`). 광원 색·강도는 타임라인 키로 구동할 수 있게 ECS 컴포넌트 필드로 노출합니다. *(선택)* 다중 광원 클로즈업에서 4-CSM + 얼굴 SDF 조합의 품질이 부족할 때만 캐릭터 전용 Per-Object Shadow Map 도입
+- **완료 조건 (Exit Criteria)**
+  - 100+ 무대 광원 + 볼류메트릭 빔 + Bloom/DoF 클로즈업 씬이 Headless Golden Image Diff 통과, 1080p 60 FPS 유지, Vulkan Validation Layers 에러/경고 0건
+  - 셰이더 `Hot Reload` 회귀 테스트 통과(컴파일 실패 시 이전 파이프라인 유지 포함)
+  - 인증 토큰 없는 IPC 연결과 VFS 쓰기 마운트 밖 경로로의 `scene.save`가 거부되고, `render.capture` 전후 시뮬레이션 결과가 캡처하지 않은 실행과 비트 단위로 같음
+  - 충돌→래그돌 판정을 게임 시스템으로 옮긴 뒤에도 M4·M5 결정성·래그돌 회귀 테스트 통과
+
+---
+
+## M7b: Music & Motion Timeline (`plana::audio`, `plana::anim`, `tools/cooker`, `plana::runtime`)
+**목표**: Stage 1 MMD 공연에 필요한 **음악 재생·오디오 클럭, MMD 모션·카메라 타임라인 재생**을 M7a 무대 광원 위에 완성
+
+- **핵심 산출물**
   - **`plana::audio` 코어**: `miniaudio` 백엔드(`.cpp` PIMPL 격리, `ma_node_graph` 커스텀 DSP 경계), `tools/cooker` `.paudio` 쿠킹(48kHz 통일, Raw `Opus` 패킷·`SeekTable`·Preload Head 스트리밍), 음악 스트림 재생·일시정지·탐색, 그리고 **샘플 단위 오디오 클럭**(재생 위치를 시뮬레이션 시간의 기준으로 노출). `miniaudio` Null 백엔드 고정 타임스텝 오프라인 펌핑(`StepOffline`)으로 Headless/CI 결정성 확보. 공간 음향·사운드 큐·립싱크는 M9에서 확장
   - **MMD 모션 파이프라인 (`tools/cooker`, `plana::anim`)**:
     - `tools/cooker`: `.vmd` 본·모프·카메라·조명 키프레임을 `.passet` 애니메이션 클립으로 쿠킹(일본어 본/모프 이름 → PMX 변환 스켈레톤 매핑, VMD 베지어 보간 곡선 보존). PMX 모델은 기존 `scripts/convert_pmx_to_gltf.py` 경로를 유지하되, MMD IK 체인·부여(付与) 회전/이동 본·강체/조인트 정보를 glTF `extras` + `.cook.json`으로 함께 내보내도록 확장
     - `plana::anim`: MMD 다리·발끝 IK(CCD, 각도 제한) 및 부여 본 평가 순서를 지원하는 MMD 호환 포즈 평가, MMD 강체·조인트를 SpringBone 체인으로 근사 변환(물리 연산 결과는 결정적 유지). 치마·긴 머리처럼 강체 간 조인트·충돌이 중요한 부위에서 근사 품질이 부족하면 Stage 1에서 Jolt 강체·조인트 시뮬레이션으로 전환할지 판단합니다(`plana::anim`은 `plana::physics`에 의존할 수 없으므로 이 경우 `plana::runtime`이 둘을 연결)
-  - **타임라인 재생 (`plana::runtime`)**: 본 모션·표정 모프·카메라(FOV 포함)·광원 키를 하나의 오디오 클럭에 묶어 재생하는 범용 타임라인 컴포넌트(장르 중립, 시퀀서 UI 없음 — 타임라인 데이터는 쿠킹된 클립과 `.scene.json`으로만 정의). 오디오 클럭이 없을 때는 시뮬레이션 시간으로 폴백
+  - **타임라인 재생 (`plana::runtime`)**: 본 모션·표정 모프·카메라(FOV 포함)·광원 키(M7a 광원 컴포넌트 필드)를 하나의 오디오 클럭에 묶어 재생하는 범용 타임라인 컴포넌트(장르 중립, 시퀀서 UI 없음 — 타임라인 데이터는 쿠킹된 클립과 `.scene.json`으로만 정의). 오디오 클럭이 없을 때는 시뮬레이션 시간으로 폴백
+  - **실행 방식 (AGENTS.md 규칙 18)**: 오디오 갱신과 타임라인 평가는 `Runtime::StepFrame` 직접 호출이 아니라 `audio.*`·`runtime.timeline` 이름의 스케줄된 시스템으로 등록하고(타임라인은 `anim.*` 포즈 평가보다 앞, `Reads`/`Writes` 선언), 샘플 단위 오디오 클럭은 매 틱 World 리소스(`World::SetResource`)로 노출해 타임라인·게임 모듈이 같은 값을 읽게 합니다.
 - **완료 조건 (Exit Criteria)**
   - 재배포 가능한 대체 에셋(VRoid 샘플 + 저장소에서 절차적으로 생성한 테스트 VMD·테스트 톤 음원)으로 구성한 무대 씬이 Headless 오프라인 오디오 클럭 기준 고정 시각들에서 Golden Image Diff 통과, Vulkan Validation Layers 에러/경고 0건
   - 4분 길이 재생에서 오디오 클럭 대비 모션·카메라 누적 어긋남 1프레임 미만, 동일 입력 재생 결정성 오차 `0.0`(MMD IK·부여 본·SpringBone 근사 포함)
-  - 100+ 무대 광원 + 볼류메트릭 빔 + Bloom/DoF 클로즈업 씬이 1080p 60 FPS 유지, 셰이더 `Hot Reload` 회귀 테스트 통과
   - 사운드 카드 없는 Headless 실행과 `PLANA_HEADLESS_ONLY` 빌드에서 `plana::audio`가 실제 오디오 장치를 열지 않고 Null 백엔드로만 동작
-  - 인증 토큰 없는 IPC 연결과 VFS 쓰기 마운트 밖 경로로의 `scene.save`가 거부되고, `render.capture` 전후 시뮬레이션 결과가 캡처하지 않은 실행과 비트 단위로 같음
+  - `Runtime::Inspect()`의 `systems`에 오디오·타임라인 시스템이 이름·순서대로 나타남
 
 ---
 
 ## Stage 1: MMD 공연 (내부 검증, 로컬 전용)
-**목표**: M6 서브컬처 캐릭터 렌더링과 M7 무대 광원·음악·모션 타임라인 위에서, **PMX 모델 + VMD 댄스 모션·카메라 + 음악을 재생하는 MMD 공연**을 `games/*` 프로젝트로 만들어 캐릭터 품질과 시청각 동기화를 실전 검증
+**목표**: M6 서브컬처 캐릭터 렌더링과 M7a 무대 광원·M7b 음악·모션 타임라인 위에서, **PMX 모델 + VMD 댄스 모션·카메라 + 음악을 재생하는 MMD 공연**을 `games/*` 프로젝트로 만들어 캐릭터 품질과 시청각 동기화를 실전 검증
 
 - **성격: 내부 검증 (외부 배포 없음)**
   - 주 모델은 로컬 전용 MMD 모델이며 MMD 모델·모션·음원 대부분이 재배포를 금지하므로, 모델·모션·음원·씬·캡처 등 파생물은 모두 AGENTS.md 규칙 12의 무시 경로(`content/local/<종류>/`)에만 둡니다. 저장소에 커밋되는 게임 프로젝트(`games/<title>/`)와 테스트는 재배포 가능한 대체 에셋(VRoid 샘플, 절차적 테스트 모션·음원)만 참조하고, 로컬 에셋이 없으면 건너뜁니다.
@@ -385,4 +398,4 @@ flowchart TB
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **M7 착수**: 엔진 정비(`Runtime.cpp` 책임 분리, Agent IPC 토큰 인증·쓰기 경로 제한)와 Slang 셰이더 `Hot Reload` 선행 구축 후, Clustered Forward+ 무대 다중 광원·볼류메트릭 빔, `plana::audio` 코어(음악 스트리밍·오디오 클럭), VMD 쿠킹·MMD IK/부여 본·강체→SpringBone 근사, 오디오 클럭 동기 타임라인 재생 → Stage 1 MMD 공연 (DevTools 플레이/편집 모드·기즈모·통일 편집 모델은 Stage 1 이후 M8에서 진행)
+- **M7a 착수**: 엔진 정비(`Runtime.cpp`·엔진 시스템 등록 분리, 충돌→래그돌 판정의 게임 시스템 이전, Agent IPC 토큰 인증·쓰기 경로 제한)와 Slang 셰이더 `Hot Reload` 선행 구축 후 Clustered Forward+ 무대 다중 광원·볼류메트릭 빔 → **M7b**: `plana::audio` 코어(음악 스트리밍·오디오 클럭), VMD 쿠킹·MMD IK/부여 본·강체→SpringBone 근사, 오디오 클럭 동기 타임라인 재생 → Stage 1 MMD 공연 (DevTools 플레이/편집 모드·기즈모·통일 편집 모델은 Stage 1 이후 M8에서 진행)
