@@ -1,0 +1,172 @@
+#pragma once
+
+// Shader + pipeline recipes of the Renderer. Every shader stage and pipeline the renderer uses is one
+// named recipe (module, entry point, stage, pipeline state), so the whole set can be compiled at startup and
+// any single recipe can be run again later (shader Hot Reload) without duplicating the creation code.
+
+#include <filesystem>
+#include <functional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "plana/rhi/Device.h"
+#include "plana/rhi/ShaderCompiler.h"
+
+namespace plana::render {
+
+// Compiled shader modules used by the renderer's pipelines.
+struct RendererShaders {
+    rhi::ShaderHandle TriangleVs{};
+    rhi::ShaderHandle TriangleFs{};
+    rhi::ShaderHandle CubeVs{};
+    rhi::ShaderHandle CubeFs{};
+    rhi::ShaderReflection CubeVsReflection{};
+    rhi::ShaderReflection CubeFsReflection{};
+    rhi::ShaderHandle DebugLineVs{};
+    rhi::ShaderHandle DebugLineFs{};
+    rhi::ShaderHandle CullCs{};
+    rhi::ShaderHandle ShadowVs{};
+    rhi::ShaderHandle ShadowFs{};
+    rhi::ShaderHandle IblBakeVs{};
+    rhi::ShaderHandle IblBakeFs{};
+    rhi::ShaderHandle PbrVs{};
+    rhi::ShaderHandle PbrFs{};
+    rhi::ShaderHandle PbrTransparentFs{};
+    rhi::ShaderHandle PbrDepthOnlyFs{};
+    rhi::ShaderHandle OutlineVs{};
+    rhi::ShaderHandle OutlineFs{};
+    rhi::ShaderHandle DofVs{};
+    rhi::ShaderHandle DofFs{};
+    rhi::ShaderHandle BloomVs{};
+    rhi::ShaderHandle BloomFs{};
+    rhi::ShaderHandle SkyboxVs{};
+    rhi::ShaderHandle SkyboxFs{};
+    rhi::ShaderHandle HistogramBuildCs{};
+    rhi::ShaderHandle ExposureAdaptCs{};
+    rhi::ShaderHandle TaaVs{};
+    rhi::ShaderHandle TaaFs{};
+    rhi::ShaderHandle ToneMapVs{};
+    rhi::ShaderHandle ToneMapFs{};
+    rhi::ShaderHandle FxaaVs{};
+    rhi::ShaderHandle FxaaFs{};
+    rhi::ShaderHandle OverlayVs{};
+    rhi::ShaderHandle OverlayFs{};
+    rhi::ShaderHandle SelectionMaskVs{};
+    rhi::ShaderHandle SelectionMaskFs{};
+    rhi::ShaderHandle SelectionOutlineVs{};
+    rhi::ShaderHandle SelectionOutlineFs{};
+};
+
+// Pipelines built from RendererShaders.
+struct RendererPipelines {
+    rhi::GraphicsPipelineHandle TrianglePipeline{};
+    rhi::GraphicsPipelineHandle CubePipeline{};
+    rhi::GraphicsPipelineHandle DebugLineDepthPipeline{};
+    rhi::GraphicsPipelineHandle DebugLineOverlayPipeline{};
+    rhi::ComputePipelineHandle CullPipeline{};
+    rhi::ComputePipelineHandle HistogramBuildPipeline{};
+    rhi::ComputePipelineHandle ExposureAdaptPipeline{};
+    rhi::GraphicsPipelineHandle ShadowPipeline{};
+    rhi::GraphicsPipelineHandle IblCubeBakePipeline{};
+    rhi::GraphicsPipelineHandle IblBrdfLutPipeline{};
+    rhi::GraphicsPipelineHandle PbrSingleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PbrDoubleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PbrTransparentSingleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PbrTransparentDoubleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PrepassSingleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PrepassDoubleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PrepassHairStencilPipeline{};
+    rhi::GraphicsPipelineHandle CharacterOutlinePipeline{};
+    rhi::GraphicsPipelineHandle SeeThroughSingleSidedPipeline{};
+    rhi::GraphicsPipelineHandle SeeThroughDoubleSidedPipeline{};
+    rhi::GraphicsPipelineHandle DofPipeline{};
+    rhi::GraphicsPipelineHandle BloomPipeline{};
+    rhi::GraphicsPipelineHandle SkyboxPipeline{};
+    rhi::GraphicsPipelineHandle TaaPipeline{};
+    rhi::GraphicsPipelineHandle ToneMapPipeline{};
+    rhi::GraphicsPipelineHandle FxaaPipeline{};
+    rhi::GraphicsPipelineHandle OverlayPipeline{};
+    rhi::GraphicsPipelineHandle SelectionMaskPipeline{};
+    rhi::GraphicsPipelineHandle SelectionOutlinePipeline{};
+};
+
+// One shader stage: Slang module/file/entry point compiled into a RendererShaders slot.
+struct ShaderRecipe {
+    std::string_view ModuleName;
+    std::string_view FileName;
+    std::string_view EntryPoint;
+    rhi::ShaderStage Stage = rhi::ShaderStage::Vertex;
+    std::string_view DebugName;
+    rhi::ShaderHandle RendererShaders::* Slot = nullptr;
+    // Optional: also keep the stage's reflection (push constant sizing, Inspect()).
+    rhi::ShaderReflection RendererShaders::* ReflectionSlot = nullptr;
+};
+
+// One pipeline: builds its desc from the compiled shaders and fills a RendererPipelines slot.
+struct PipelineRecipe {
+    std::string_view Name;
+    // Exactly one of the graphics or compute pair is set.
+    std::function<rhi::GraphicsPipelineDesc(const RendererShaders&)> MakeGraphicsDesc{};
+    rhi::GraphicsPipelineHandle RendererPipelines::* GraphicsSlot = nullptr;
+    std::function<rhi::ComputePipelineDesc(const RendererShaders&)> MakeComputeDesc{};
+    rhi::ComputePipelineHandle RendererPipelines::* ComputeSlot = nullptr;
+    // Renderer initialization fails when a required pipeline cannot be created.
+    bool RequiredForInit = true;
+};
+
+struct ShaderCompileEnv {
+    std::filesystem::path ShaderDir;
+    std::vector<std::string> SearchPaths;
+};
+
+// A pipeline handle replaced by RebuildPipeline(); the caller destroys it once no frame uses it.
+struct RetiredPipeline {
+    rhi::GraphicsPipelineHandle Graphics{};
+    rhi::ComputePipelineHandle Compute{};
+};
+
+class PipelineRegistry {
+public:
+    PipelineRegistry();
+
+    [[nodiscard]] std::span<const ShaderRecipe> GetShaderRecipes() const noexcept {
+        return Shaders;
+    }
+    [[nodiscard]] std::span<const PipelineRecipe> GetPipelineRecipes() const noexcept {
+        return Pipelines;
+    }
+    [[nodiscard]] const PipelineRecipe* FindPipeline(std::string_view Name) const noexcept;
+
+    // Compiles every shader recipe into OutShaders. Logs each failure and returns false if any stage failed.
+    [[nodiscard]] bool CompileShaders(
+        rhi::Device& Device,
+        rhi::ShaderCompiler& Compiler,
+        const ShaderCompileEnv& Env,
+        RendererShaders& OutShaders
+    ) const;
+
+    // Creates every pipeline recipe. Returns false if a RequiredForInit pipeline could not be created.
+    [[nodiscard]] bool CreatePipelines(
+        rhi::Device& Device,
+        const RendererShaders& Shaders,
+        RendererPipelines& OutPipelines
+    ) const;
+
+    // Runs one pipeline recipe again from the current shaders and swaps it into InOutPipelines. The previous
+    // handle is appended to OutRetired. Returns false (and changes nothing) for an unknown name or a failure.
+    [[nodiscard]] bool RebuildPipeline(
+        std::string_view Name,
+        rhi::Device& Device,
+        const RendererShaders& Shaders,
+        RendererPipelines& InOutPipelines,
+        std::vector<RetiredPipeline>& OutRetired
+    ) const;
+
+private:
+    std::vector<ShaderRecipe> Shaders;
+    std::vector<PipelineRecipe> Pipelines;
+};
+
+}  // namespace plana::render

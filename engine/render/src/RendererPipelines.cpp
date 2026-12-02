@@ -1,0 +1,773 @@
+#include "RendererPipelines.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "RendererGpuTypes.h"
+#include "plana/asset/AssetFormat.h"
+#include "plana/core/Log.h"
+#include "plana/render/OverlayTypes.h"
+#include "plana/render/ProceduralGeometry.h"
+
+namespace plana::render {
+
+namespace {
+
+using Shaders = RendererShaders;
+using Pipes = RendererPipelines;
+using rhi::ShaderStage;
+
+[[nodiscard]] ShaderRecipe Stage(
+    std::string_view ModuleName,
+    std::string_view FileName,
+    std::string_view EntryPoint,
+    ShaderStage StageKind,
+    std::string_view DebugName,
+    rhi::ShaderHandle Shaders::* Slot,
+    rhi::ShaderReflection Shaders::* ReflectionSlot = nullptr
+) {
+    return ShaderRecipe{
+        .ModuleName = ModuleName,
+        .FileName = FileName,
+        .EntryPoint = EntryPoint,
+        .Stage = StageKind,
+        .DebugName = DebugName,
+        .Slot = Slot,
+        .ReflectionSlot = ReflectionSlot,
+    };
+}
+
+[[nodiscard]] std::vector<ShaderRecipe> BuildShaderRecipes() {
+    // Kept in the original startup order.
+    return {
+        Stage("Triangle", "Triangle.slang", "VertexMain", ShaderStage::Vertex, "TriangleVS", &Shaders::TriangleVs),
+        Stage("Triangle", "Triangle.slang", "FragmentMain", ShaderStage::Fragment, "TriangleFS", &Shaders::TriangleFs),
+        Stage(
+            "LitCube",
+            "LitCube.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "LitCubeVS",
+            &Shaders::CubeVs,
+            &Shaders::CubeVsReflection
+        ),
+        Stage(
+            "LitCube",
+            "LitCube.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "LitCubeFS",
+            &Shaders::CubeFs,
+            &Shaders::CubeFsReflection
+        ),
+        Stage("DebugLine", "DebugLine.slang", "VertexMain", ShaderStage::Vertex, "DebugLineVS", &Shaders::DebugLineVs),
+        Stage(
+            "DebugLine",
+            "DebugLine.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "DebugLineFS",
+            &Shaders::DebugLineFs
+        ),
+        Stage(
+            "CullInstances",
+            "CullInstances.slang",
+            "ComputeMain",
+            ShaderStage::Compute,
+            "CullInstancesCS",
+            &Shaders::CullCs
+        ),
+        Stage(
+            "ShadowDepth",
+            "ShadowDepth.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "ShadowDepthVS",
+            &Shaders::ShadowVs
+        ),
+        Stage(
+            "ShadowDepth",
+            "ShadowDepth.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "ShadowDepthFS",
+            &Shaders::ShadowFs
+        ),
+        Stage("IblBake", "IblBake.slang", "VertexMain", ShaderStage::Vertex, "IblBakeVS", &Shaders::IblBakeVs),
+        Stage("IblBake", "IblBake.slang", "FragmentMain", ShaderStage::Fragment, "IblBakeFS", &Shaders::IblBakeFs),
+        Stage("PbrLit", "PbrLit.slang", "VertexMain", ShaderStage::Vertex, "PbrLitVS", &Shaders::PbrVs),
+        Stage("PbrLit", "PbrLit.slang", "FragmentMain", ShaderStage::Fragment, "PbrLitFS", &Shaders::PbrFs),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
+            "FragmentMainTransparent",
+            ShaderStage::Fragment,
+            "PbrTransparentFS",
+            &Shaders::PbrTransparentFs
+        ),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
+            "FragmentMainDepthOnly",
+            ShaderStage::Fragment,
+            "PbrDepthOnlyFS",
+            &Shaders::PbrDepthOnlyFs
+        ),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
+            "OutlineVertexMain",
+            ShaderStage::Vertex,
+            "CharacterOutlineVS",
+            &Shaders::OutlineVs
+        ),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
+            "OutlineFragmentMain",
+            ShaderStage::Fragment,
+            "CharacterOutlineFS",
+            &Shaders::OutlineFs
+        ),
+        Stage("DepthOfField", "DepthOfField.slang", "VertexMain", ShaderStage::Vertex, "BokehDofVS", &Shaders::DofVs),
+        Stage(
+            "DepthOfField",
+            "DepthOfField.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "BokehDofFS",
+            &Shaders::DofFs
+        ),
+        Stage("Bloom", "Bloom.slang", "VertexMain", ShaderStage::Vertex, "BloomVS", &Shaders::BloomVs),
+        Stage("Bloom", "Bloom.slang", "FragmentMain", ShaderStage::Fragment, "BloomFS", &Shaders::BloomFs),
+        Stage("Skybox", "Skybox.slang", "VertexMain", ShaderStage::Vertex, "SkyboxVS", &Shaders::SkyboxVs),
+        Stage("Skybox", "Skybox.slang", "FragmentMain", ShaderStage::Fragment, "SkyboxFS", &Shaders::SkyboxFs),
+        Stage(
+            "LuminanceHistogram",
+            "LuminanceHistogram.slang",
+            "BuildHistogram",
+            ShaderStage::Compute,
+            "LuminanceHistogramCS",
+            &Shaders::HistogramBuildCs
+        ),
+        Stage(
+            "LuminanceHistogram",
+            "LuminanceHistogram.slang",
+            "AdaptExposure",
+            ShaderStage::Compute,
+            "AdaptExposureCS",
+            &Shaders::ExposureAdaptCs
+        ),
+        Stage("TaaResolve", "TaaResolve.slang", "VertexMain", ShaderStage::Vertex, "TaaResolveVS", &Shaders::TaaVs),
+        Stage("TaaResolve", "TaaResolve.slang", "FragmentMain", ShaderStage::Fragment, "TaaResolveFS", &Shaders::TaaFs),
+        Stage("ToneMap", "ToneMap.slang", "VertexMain", ShaderStage::Vertex, "ToneMapVS", &Shaders::ToneMapVs),
+        Stage("ToneMap", "ToneMap.slang", "FragmentMain", ShaderStage::Fragment, "ToneMapFS", &Shaders::ToneMapFs),
+        Stage("Fxaa", "Fxaa.slang", "VertexMain", ShaderStage::Vertex, "FxaaVS", &Shaders::FxaaVs),
+        Stage("Fxaa", "Fxaa.slang", "FragmentMain", ShaderStage::Fragment, "FxaaFS", &Shaders::FxaaFs),
+        Stage("Overlay2D", "Overlay2D.slang", "VertexMain", ShaderStage::Vertex, "Overlay2DVS", &Shaders::OverlayVs),
+        Stage(
+            "Overlay2D",
+            "Overlay2D.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "Overlay2DFS",
+            &Shaders::OverlayFs
+        ),
+        Stage(
+            "SelectionOutline",
+            "SelectionOutline.slang",
+            "MaskVertexMain",
+            ShaderStage::Vertex,
+            "SelectionMaskVS",
+            &Shaders::SelectionMaskVs
+        ),
+        Stage(
+            "SelectionOutline",
+            "SelectionOutline.slang",
+            "MaskFragmentMain",
+            ShaderStage::Fragment,
+            "SelectionMaskFS",
+            &Shaders::SelectionMaskFs
+        ),
+        Stage(
+            "SelectionOutline",
+            "SelectionOutline.slang",
+            "OutlineVertexMain",
+            ShaderStage::Vertex,
+            "SelectionOutlineVS",
+            &Shaders::SelectionOutlineVs
+        ),
+        Stage(
+            "SelectionOutline",
+            "SelectionOutline.slang",
+            "OutlineFragmentMain",
+            ShaderStage::Fragment,
+            "SelectionOutlineFS",
+            &Shaders::SelectionOutlineFs
+        ),
+    };
+}
+
+[[nodiscard]] std::vector<rhi::VertexAttribute> ShadowVertexAttrs() {
+    return {
+        {.Location = 0, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 0},
+        {.Location = 1, .AttributeFormat = rhi::Format::RG32Float, .OffsetBytes = 40},
+    };
+}
+
+[[nodiscard]] std::vector<rhi::VertexAttribute> PbrVertexAttrs() {
+    return {
+        {.Location = 0, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 0},
+        {.Location = 1, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 12},
+        {.Location = 2, .AttributeFormat = rhi::Format::RGBA32Float, .OffsetBytes = 24},
+        {.Location = 3, .AttributeFormat = rhi::Format::RG32Float, .OffsetBytes = 40},
+    };
+}
+
+[[nodiscard]] rhi::GraphicsPipelineDesc DebugLineDesc(const Shaders& S, bool DepthTest, std::string_view Name) {
+    return rhi::GraphicsPipelineDesc{
+        .VertexShader = S.DebugLineVs,
+        .FragmentShader = S.DebugLineFs,
+        .VertexAttributes =
+            {
+                {.Location = 0, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 0},
+                {.Location = 1, .AttributeFormat = rhi::Format::RGBA32Float, .OffsetBytes = 12},
+            },
+        .VertexStrideBytes = sizeof(DebugLineGpuVertex),
+        .ColorAttachmentFormats = {rhi::Format::RGBA8Unorm},
+        .DepthAttachmentFormat = rhi::Format::D32Float,
+        .DepthTestEnable = DepthTest,
+        .DepthWriteEnable = false,
+        .DepthCompare = rhi::CompareOp::LessOrEqual,
+        .Cull = rhi::CullMode::None,
+        .Topology = rhi::PrimitiveTopology::LineList,
+        .PushConstantBytes = sizeof(GpuLinePushConstants),
+        .DebugName = std::string(Name),
+    };
+}
+
+[[nodiscard]] rhi::GraphicsPipelineDesc PbrOpaqueDesc(const Shaders& S, rhi::CullMode Cull, std::string_view Name) {
+    return rhi::GraphicsPipelineDesc{
+        .VertexShader = S.PbrVs,
+        .FragmentShader = S.PbrFs,
+        .VertexAttributes = PbrVertexAttrs(),
+        .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
+        .ColorAttachmentFormats = {rhi::Format::RGBA16Float, rhi::Format::RG16Float},
+        .DepthAttachmentFormat = rhi::Format::D32Float,
+        .DepthTestEnable = true,
+        .DepthWriteEnable = true,
+        .DepthCompare = rhi::CompareOp::LessOrEqual,
+        .Cull = Cull,
+        .PushConstantBytes = sizeof(PbrPushConstants),
+        .DebugName = std::string(Name),
+    };
+}
+
+[[nodiscard]] rhi::GraphicsPipelineDesc PbrTransparentDesc(
+    const Shaders& S,
+    rhi::CullMode Cull,
+    std::string_view Name
+) {
+    return rhi::GraphicsPipelineDesc{
+        .VertexShader = S.PbrVs,
+        .FragmentShader = S.PbrTransparentFs,
+        .VertexAttributes = PbrVertexAttrs(),
+        .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
+        .ColorAttachmentFormats = {rhi::Format::RGBA16Float},
+        .DepthAttachmentFormat = rhi::Format::D32Float,
+        .DepthTestEnable = true,
+        .DepthWriteEnable = false,
+        .DepthCompare = rhi::CompareOp::LessOrEqual,
+        .Cull = Cull,
+        .AlphaBlendEnable = true,
+        .PushConstantBytes = sizeof(PbrPushConstants),
+        .DebugName = std::string(Name),
+    };
+}
+
+// M6 depth/stencil prepass: depth for Toon rim light / bangs shadow, stencil marks pixels whose front-most
+// opaque surface is hair so eyes & eyebrows can be blended through bangs afterwards.
+[[nodiscard]] rhi::GraphicsPipelineDesc PrepassDesc(
+    const Shaders& S,
+    rhi::CullMode Cull,
+    bool WriteHairStencil,
+    std::string_view Name
+) {
+    rhi::GraphicsPipelineDesc Desc{
+        .VertexShader = S.PbrVs,
+        .FragmentShader = S.PbrDepthOnlyFs,
+        .VertexAttributes = PbrVertexAttrs(),
+        .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
+        .ColorAttachmentFormats = {},
+        .DepthAttachmentFormat = rhi::Format::D32FloatS8Uint,
+        .DepthTestEnable = true,
+        .DepthWriteEnable = true,
+        .DepthCompare = rhi::CompareOp::LessOrEqual,
+        .Cull = Cull,
+        .PushConstantBytes = sizeof(PbrPushConstants),
+        .DebugName = std::string(Name),
+    };
+    if (WriteHairStencil) {
+        Desc.Stencil = rhi::StencilState{
+            .Enable = true,
+            .Compare = rhi::CompareOp::Always,
+            .PassOp = rhi::StencilOp::Replace,
+            .Reference = StencilRefHair,
+        };
+    }
+    return Desc;
+}
+
+// M6 eye / eyebrow see-through: alpha blended over bangs wherever the hair stencil is set.
+[[nodiscard]] rhi::GraphicsPipelineDesc SeeThroughDesc(const Shaders& S, rhi::CullMode Cull, std::string_view Name) {
+    rhi::GraphicsPipelineDesc Desc = PbrTransparentDesc(S, Cull, Name);
+    Desc.DepthAttachmentFormat = rhi::Format::D32FloatS8Uint;
+    Desc.DepthTestEnable = false;
+    Desc.DepthWriteEnable = false;
+    Desc.Stencil = rhi::StencilState{
+        .Enable = true,
+        .Compare = rhi::CompareOp::Equal,
+        .WriteMask = 0u,
+        .Reference = StencilRefHair,
+    };
+    return Desc;
+}
+
+// Full-screen pass: no vertex input, one color target, no depth.
+[[nodiscard]] rhi::GraphicsPipelineDesc FullscreenDesc(
+    rhi::ShaderHandle Vs,
+    rhi::ShaderHandle Fs,
+    rhi::Format Target,
+    u32 PushBytes,
+    std::string_view Name
+) {
+    return rhi::GraphicsPipelineDesc{
+        .VertexShader = Vs,
+        .FragmentShader = Fs,
+        .ColorAttachmentFormats = {Target},
+        .Cull = rhi::CullMode::None,
+        .PushConstantBytes = PushBytes,
+        .DebugName = std::string(Name),
+    };
+}
+
+[[nodiscard]] PipelineRecipe Graphics(
+    std::string_view Name,
+    rhi::GraphicsPipelineHandle Pipes::* Slot,
+    std::function<rhi::GraphicsPipelineDesc(const Shaders&)> Make,
+    bool RequiredForInit = true
+) {
+    return PipelineRecipe{
+        .Name = Name,
+        .MakeGraphicsDesc = std::move(Make),
+        .GraphicsSlot = Slot,
+        .RequiredForInit = RequiredForInit,
+    };
+}
+
+[[nodiscard]] PipelineRecipe Compute(
+    std::string_view Name,
+    rhi::ComputePipelineHandle Pipes::* Slot,
+    std::function<rhi::ComputePipelineDesc(const Shaders&)> Make
+) {
+    return PipelineRecipe{
+        .Name = Name,
+        .MakeComputeDesc = std::move(Make),
+        .ComputeSlot = Slot,
+    };
+}
+
+[[nodiscard]] std::vector<PipelineRecipe> BuildPipelineRecipes() {
+    using rhi::CullMode;
+    std::vector<PipelineRecipe> Out;
+    Out.reserve(32);
+
+    Out.push_back(Graphics("TrianglePipeline", &Pipes::TrianglePipeline, [](const Shaders& S) {
+        return rhi::GraphicsPipelineDesc{
+            .VertexShader = S.TriangleVs,
+            .FragmentShader = S.TriangleFs,
+            .VertexAttributes =
+                {
+                    {.Location = 0, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 0},
+                    {.Location = 1, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = sizeof(core::Vec3)},
+                },
+            .VertexStrideBytes = sizeof(TriangleVertex),
+            .ColorAttachmentFormats = {rhi::Format::RGBA8Unorm},
+            .DepthAttachmentFormat = rhi::Format::D32Float,
+            .DepthTestEnable = false,
+            .DepthWriteEnable = false,
+            .Cull = CullMode::None,
+            .PushConstantBytes = 0,
+            .DebugName = "TrianglePipeline",
+        };
+    }));
+    Out.push_back(Graphics("LitProceduralPipeline", &Pipes::CubePipeline, [](const Shaders& S) {
+        const u32 ReflectedPushSize = std::max<u32>(
+            {static_cast<u32>(sizeof(GpuDrawPushConstants)),
+             S.CubeVsReflection.PushConstantBytes,
+             S.CubeFsReflection.PushConstantBytes}
+        );
+        return rhi::GraphicsPipelineDesc{
+            .VertexShader = S.CubeVs,
+            .FragmentShader = S.CubeFs,
+            .VertexAttributes =
+                {
+                    {.Location = 0, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 0},
+                    {.Location = 1, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 12},
+                    {.Location = 2, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 24},
+                    {.Location = 3, .AttributeFormat = rhi::Format::RG32Float, .OffsetBytes = 36},
+                },
+            .VertexStrideBytes = sizeof(StaticMeshVertex),
+            .ColorAttachmentFormats = {rhi::Format::RGBA8Unorm},
+            .DepthAttachmentFormat = rhi::Format::D32Float,
+            .DepthTestEnable = true,
+            .DepthWriteEnable = true,
+            .DepthCompare = rhi::CompareOp::LessOrEqual,
+            .Cull = CullMode::Back,
+            .PushConstantBytes = ReflectedPushSize,
+            .DebugName = "LitProceduralPipeline",
+        };
+    }));
+    Out.push_back(Graphics("DebugLineDepthPipeline", &Pipes::DebugLineDepthPipeline, [](const Shaders& S) {
+        return DebugLineDesc(S, true, "DebugLineDepthPipeline");
+    }));
+    Out.push_back(Graphics("DebugLineOverlayPipeline", &Pipes::DebugLineOverlayPipeline, [](const Shaders& S) {
+        return DebugLineDesc(S, false, "DebugLineOverlayPipeline");
+    }));
+
+    Out.push_back(Compute("GpuCullInstancesPipeline", &Pipes::CullPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDesc{
+            .ComputeShader = S.CullCs,
+            .PushConstantBytes = sizeof(CullPushConstants),
+            .DebugName = "GpuCullInstancesPipeline",
+        };
+    }));
+    Out.push_back(Compute("LuminanceHistogramPipeline", &Pipes::HistogramBuildPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDesc{
+            .ComputeShader = S.HistogramBuildCs,
+            .PushConstantBytes = sizeof(ExposurePushConstants),
+            .DebugName = "LuminanceHistogramPipeline",
+        };
+    }));
+    Out.push_back(Compute("ExposureAdaptPipeline", &Pipes::ExposureAdaptPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDesc{
+            .ComputeShader = S.ExposureAdaptCs,
+            .PushConstantBytes = sizeof(ExposurePushConstants),
+            .DebugName = "ExposureAdaptPipeline",
+        };
+    }));
+
+    Out.push_back(Graphics("CsmShadowDepthPipeline", &Pipes::ShadowPipeline, [](const Shaders& S) {
+        return rhi::GraphicsPipelineDesc{
+            .VertexShader = S.ShadowVs,
+            .FragmentShader = S.ShadowFs,
+            .VertexAttributes = ShadowVertexAttrs(),
+            .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
+            .ColorAttachmentFormats = {},
+            .DepthAttachmentFormat = rhi::Format::D32Float,
+            .DepthTestEnable = true,
+            .DepthWriteEnable = true,
+            .DepthCompare = rhi::CompareOp::LessOrEqual,
+            .Cull = CullMode::None,
+            .DepthClampEnable = true,
+            .DepthBiasEnable = true,
+            .DepthBiasConstantFactor = 1.25f,
+            .DepthBiasSlopeFactor = 1.75f,
+            .PushConstantBytes = sizeof(ShadowPushConstants),
+            .DebugName = "CsmShadowDepthPipeline",
+        };
+    }));
+    Out.push_back(Graphics("IblCubeBakePipeline", &Pipes::IblCubeBakePipeline, [](const Shaders& S) {
+        return FullscreenDesc(
+            S.IblBakeVs,
+            S.IblBakeFs,
+            rhi::Format::RGBA16Float,
+            sizeof(IblBakePushConstants),
+            "IblCubeBakePipeline"
+        );
+    }));
+    Out.push_back(Graphics("IblBrdfLutPipeline", &Pipes::IblBrdfLutPipeline, [](const Shaders& S) {
+        return FullscreenDesc(
+            S.IblBakeVs,
+            S.IblBakeFs,
+            rhi::Format::RG16Float,
+            sizeof(IblBakePushConstants),
+            "IblBrdfLutPipeline"
+        );
+    }));
+
+    Out.push_back(Graphics("PbrSingleSidedPipeline", &Pipes::PbrSingleSidedPipeline, [](const Shaders& S) {
+        return PbrOpaqueDesc(S, CullMode::Back, "PbrSingleSidedPipeline");
+    }));
+    Out.push_back(Graphics("PbrDoubleSidedPipeline", &Pipes::PbrDoubleSidedPipeline, [](const Shaders& S) {
+        return PbrOpaqueDesc(S, CullMode::None, "PbrDoubleSidedPipeline");
+    }));
+    Out.push_back(
+        Graphics("PbrTransparentSingleSidedPipeline", &Pipes::PbrTransparentSingleSidedPipeline, [](const Shaders& S) {
+            return PbrTransparentDesc(S, CullMode::Back, "PbrTransparentSingleSidedPipeline");
+        })
+    );
+    Out.push_back(
+        Graphics("PbrTransparentDoubleSidedPipeline", &Pipes::PbrTransparentDoubleSidedPipeline, [](const Shaders& S) {
+            return PbrTransparentDesc(S, CullMode::None, "PbrTransparentDoubleSidedPipeline");
+        })
+    );
+
+    Out.push_back(Graphics(
+        "PrepassSingleSidedPipeline",
+        &Pipes::PrepassSingleSidedPipeline,
+        [](const Shaders& S) {
+            return PrepassDesc(S, CullMode::Back, false, "PrepassSingleSidedPipeline");
+        },
+        false
+    ));
+    Out.push_back(Graphics(
+        "PrepassDoubleSidedPipeline",
+        &Pipes::PrepassDoubleSidedPipeline,
+        [](const Shaders& S) {
+            return PrepassDesc(S, CullMode::None, false, "PrepassDoubleSidedPipeline");
+        },
+        false
+    ));
+    Out.push_back(Graphics(
+        "PrepassHairStencilPipeline",
+        &Pipes::PrepassHairStencilPipeline,
+        [](const Shaders& S) {
+            return PrepassDesc(S, CullMode::None, true, "PrepassHairStencilPipeline");
+        },
+        false
+    ));
+
+    // M6 CharacterOutlinePass: inverted hull (front-face culled) extruded along smoothed normals.
+    Out.push_back(Graphics("CharacterOutlinePipeline", &Pipes::CharacterOutlinePipeline, [](const Shaders& S) {
+        rhi::GraphicsPipelineDesc Desc = PbrOpaqueDesc(S, CullMode::Front, "CharacterOutlinePipeline");
+        Desc.VertexShader = S.OutlineVs;
+        Desc.FragmentShader = S.OutlineFs;
+        return Desc;
+    }));
+    Out.push_back(Graphics(
+        "ToonSeeThroughSingleSidedPipeline",
+        &Pipes::SeeThroughSingleSidedPipeline,
+        [](const Shaders& S) {
+            return SeeThroughDesc(S, CullMode::Back, "ToonSeeThroughSingleSidedPipeline");
+        },
+        false
+    ));
+    Out.push_back(Graphics(
+        "ToonSeeThroughDoubleSidedPipeline",
+        &Pipes::SeeThroughDoubleSidedPipeline,
+        [](const Shaders& S) {
+            return SeeThroughDesc(S, CullMode::None, "ToonSeeThroughDoubleSidedPipeline");
+        },
+        false
+    ));
+
+    Out.push_back(Graphics("BokehDepthOfFieldPipeline", &Pipes::DofPipeline, [](const Shaders& S) {
+        return FullscreenDesc(
+            S.DofVs,
+            S.DofFs,
+            rhi::Format::RGBA16Float,
+            sizeof(DofPushConstants),
+            "BokehDepthOfFieldPipeline"
+        );
+    }));
+    Out.push_back(Graphics("DualKawaseBloomPipeline", &Pipes::BloomPipeline, [](const Shaders& S) {
+        return FullscreenDesc(
+            S.BloomVs,
+            S.BloomFs,
+            rhi::Format::RGBA16Float,
+            sizeof(BloomPushConstants),
+            "DualKawaseBloomPipeline"
+        );
+    }));
+    Out.push_back(Graphics("HdrSkyboxPipeline", &Pipes::SkyboxPipeline, [](const Shaders& S) {
+        return rhi::GraphicsPipelineDesc{
+            .VertexShader = S.SkyboxVs,
+            .FragmentShader = S.SkyboxFs,
+            .ColorAttachmentFormats = {rhi::Format::RGBA16Float, rhi::Format::RG16Float},
+            .DepthAttachmentFormat = rhi::Format::D32Float,
+            .DepthTestEnable = true,
+            .DepthWriteEnable = false,
+            .DepthCompare = rhi::CompareOp::LessOrEqual,
+            .Cull = CullMode::None,
+            .PushConstantBytes = sizeof(SkyboxPushConstants),
+            .DebugName = "HdrSkyboxPipeline",
+        };
+    }));
+    Out.push_back(Graphics("TaaResolvePipeline", &Pipes::TaaPipeline, [](const Shaders& S) {
+        return FullscreenDesc(
+            S.TaaVs,
+            S.TaaFs,
+            rhi::Format::RGBA16Float,
+            sizeof(TaaPushConstants),
+            "TaaResolvePipeline"
+        );
+    }));
+    Out.push_back(Graphics("ToneMapPipeline", &Pipes::ToneMapPipeline, [](const Shaders& S) {
+        return FullscreenDesc(
+            S.ToneMapVs,
+            S.ToneMapFs,
+            rhi::Format::RGBA8Unorm,
+            sizeof(ToneMapPushConstants),
+            "ToneMapPipeline"
+        );
+    }));
+    Out.push_back(Graphics("FxaaPipeline", &Pipes::FxaaPipeline, [](const Shaders& S) {
+        return FullscreenDesc(S.FxaaVs, S.FxaaFs, rhi::Format::RGBA8Unorm, sizeof(FxaaPushConstants), "FxaaPipeline");
+    }));
+    Out.push_back(Graphics("Overlay2DPipeline", &Pipes::OverlayPipeline, [](const Shaders& S) {
+        return rhi::GraphicsPipelineDesc{
+            .VertexShader = S.OverlayVs,
+            .FragmentShader = S.OverlayFs,
+            .VertexAttributes =
+                {
+                    {.Location = 0, .AttributeFormat = rhi::Format::RG32Float, .OffsetBytes = 0},
+                    {.Location = 1, .AttributeFormat = rhi::Format::RG32Float, .OffsetBytes = 8},
+                    {.Location = 2, .AttributeFormat = rhi::Format::RGBA8Unorm, .OffsetBytes = 16},
+                },
+            .VertexStrideBytes = sizeof(OverlayVertex),
+            .ColorAttachmentFormats = {rhi::Format::RGBA8Unorm},
+            .DepthTestEnable = false,
+            .DepthWriteEnable = false,
+            .Cull = CullMode::None,
+            .AlphaBlendEnable = true,
+            .PushConstantBytes = sizeof(OverlayPushConstants),
+            .DebugName = "Overlay2DPipeline",
+        };
+    }));
+    Out.push_back(Graphics("SelectionMaskPipeline", &Pipes::SelectionMaskPipeline, [](const Shaders& S) {
+        return rhi::GraphicsPipelineDesc{
+            .VertexShader = S.SelectionMaskVs,
+            .FragmentShader = S.SelectionMaskFs,
+            .VertexAttributes = ShadowVertexAttrs(),
+            .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
+            .ColorAttachmentFormats = {rhi::Format::R8Unorm},
+            .DepthTestEnable = false,
+            .DepthWriteEnable = false,
+            .Cull = CullMode::None,
+            .PushConstantBytes = sizeof(SelectionOutlinePushConstants),
+            .DebugName = "SelectionMaskPipeline",
+        };
+    }));
+    Out.push_back(Graphics("SelectionOutlinePipeline", &Pipes::SelectionOutlinePipeline, [](const Shaders& S) {
+        return rhi::GraphicsPipelineDesc{
+            .VertexShader = S.SelectionOutlineVs,
+            .FragmentShader = S.SelectionOutlineFs,
+            .ColorAttachmentFormats = {rhi::Format::RGBA8Unorm},
+            .DepthTestEnable = false,
+            .DepthWriteEnable = false,
+            .Cull = CullMode::None,
+            .AlphaBlendEnable = true,
+            .PushConstantBytes = sizeof(SelectionOutlinePushConstants),
+            .DebugName = "SelectionOutlinePipeline",
+        };
+    }));
+    return Out;
+}
+
+}  // namespace
+
+PipelineRegistry::PipelineRegistry()
+    : Shaders(BuildShaderRecipes())
+    , Pipelines(BuildPipelineRecipes()) {}
+
+const PipelineRecipe* PipelineRegistry::FindPipeline(std::string_view Name) const noexcept {
+    const auto Found = std::ranges::find(Pipelines, Name, &PipelineRecipe::Name);
+    return (Found != Pipelines.end()) ? &*Found : nullptr;
+}
+
+bool PipelineRegistry::CompileShaders(
+    rhi::Device& Device,
+    rhi::ShaderCompiler& Compiler,
+    const ShaderCompileEnv& Env,
+    RendererShaders& OutShaders
+) const {
+    bool AllCompiled = true;
+    for (const ShaderRecipe& Recipe : Shaders) {
+        const auto Blob = Compiler.Compile(
+            rhi::ShaderCompileRequest{
+                .ModuleName = std::string(Recipe.ModuleName),
+                .SourcePath = (Env.ShaderDir / Recipe.FileName).string(),
+                .EntryPoint = std::string(Recipe.EntryPoint),
+                .Stage = Recipe.Stage,
+                .SearchPaths = Env.SearchPaths,
+            }
+        );
+        if (!Blob.Success) {
+            PLANA_LOG_ERROR(
+                "Renderer",
+                "Shader compile failed ({}:{}): {}",
+                Recipe.FileName,
+                Recipe.EntryPoint,
+                Blob.Diagnostics
+            );
+            OutShaders.*Recipe.Slot = {};
+            AllCompiled = false;
+            continue;
+        }
+        if (Recipe.ReflectionSlot != nullptr) {
+            OutShaders.*Recipe.ReflectionSlot = Blob.Reflection;
+        }
+        OutShaders.*Recipe.Slot =
+            Device.CreateShader(Blob.SpirvWords, Recipe.Stage, Blob.Reflection.SpirvEntryPoint, Recipe.DebugName);
+        AllCompiled = AllCompiled && (OutShaders.*Recipe.Slot).IsValid();
+    }
+    return AllCompiled;
+}
+
+bool PipelineRegistry::CreatePipelines(
+    rhi::Device& Device,
+    const RendererShaders& ShaderSet,
+    RendererPipelines& OutPipelines
+) const {
+    bool RequiredOk = true;
+    for (const PipelineRecipe& Recipe : Pipelines) {
+        bool Created = false;
+        if (Recipe.GraphicsSlot != nullptr) {
+            OutPipelines.*Recipe.GraphicsSlot = Device.CreateGraphicsPipeline(Recipe.MakeGraphicsDesc(ShaderSet));
+            Created = (OutPipelines.*Recipe.GraphicsSlot).IsValid();
+        } else if (Recipe.ComputeSlot != nullptr) {
+            OutPipelines.*Recipe.ComputeSlot = Device.CreateComputePipeline(Recipe.MakeComputeDesc(ShaderSet));
+            Created = (OutPipelines.*Recipe.ComputeSlot).IsValid();
+        }
+        if (!Created && Recipe.RequiredForInit) {
+            PLANA_LOG_ERROR("Renderer", "Pipeline creation failed: {}", Recipe.Name);
+            RequiredOk = false;
+        }
+    }
+    return RequiredOk;
+}
+
+bool PipelineRegistry::RebuildPipeline(
+    std::string_view Name,
+    rhi::Device& Device,
+    const RendererShaders& ShaderSet,
+    RendererPipelines& InOutPipelines,
+    std::vector<RetiredPipeline>& OutRetired
+) const {
+    const PipelineRecipe* Recipe = FindPipeline(Name);
+    if (Recipe == nullptr) {
+        return false;
+    }
+    if (Recipe->GraphicsSlot != nullptr) {
+        const rhi::GraphicsPipelineHandle Fresh = Device.CreateGraphicsPipeline(Recipe->MakeGraphicsDesc(ShaderSet));
+        if (!Fresh.IsValid()) {
+            return false;
+        }
+        OutRetired.push_back(RetiredPipeline{.Graphics = InOutPipelines.*Recipe->GraphicsSlot});
+        InOutPipelines.*Recipe->GraphicsSlot = Fresh;
+        return true;
+    }
+    if (Recipe->ComputeSlot != nullptr) {
+        const rhi::ComputePipelineHandle Fresh = Device.CreateComputePipeline(Recipe->MakeComputeDesc(ShaderSet));
+        if (!Fresh.IsValid()) {
+            return false;
+        }
+        OutRetired.push_back(RetiredPipeline{.Compute = InOutPipelines.*Recipe->ComputeSlot});
+        InOutPipelines.*Recipe->ComputeSlot = Fresh;
+        return true;
+    }
+    return false;
+}
+
+}  // namespace plana::render

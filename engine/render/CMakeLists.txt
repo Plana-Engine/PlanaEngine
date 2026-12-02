@@ -5,6 +5,7 @@ add_library(plana_render STATIC
     src/ProceduralGeometry.cpp
     src/RenderGraph.cpp
     src/Renderer.cpp
+    src/RendererPipelines.cpp
 )
 add_library(plana::render ALIAS plana_render)
 

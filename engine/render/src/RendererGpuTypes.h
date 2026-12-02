@@ -1,0 +1,318 @@
+#pragma once
+
+// GPU-side structs shared by the Renderer and its pipeline recipes (RendererPipelines.cpp). Each mirrors a
+// Slang struct byte for byte; the static_asserts pin the sizes the shaders expect.
+
+#include <array>
+
+#include "plana/asset/AssetFormat.h"
+#include "plana/core/Math.h"
+#include "plana/core/Types.h"
+#include "plana/render/ShaderInterop.h"
+#include "plana/rhi/Device.h"
+
+namespace plana::render {
+
+struct TriangleVertex {
+    core::Vec3 Position{};
+    core::Vec3 Color{};
+};
+
+struct DebugLineGpuVertex {
+    core::Vec3 Position{};
+    core::Vec4 Color{};
+};
+
+// Legacy M1/M2 push constants (`Common.slang`, exact 128 bytes).
+struct GpuDrawPushConstants {
+    core::Mat4 CameraRelativeMvp{1.0f};
+    core::Vec4 NormalCol0AndLightX{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 NormalCol1AndLightY{0.0f, 1.0f, 0.0f, 1.0f};
+    core::Vec4 NormalCol2AndLightZ{0.0f, 0.0f, 1.0f, 0.0f};
+    u32 BindlessTextureIndex = 0;
+    u32 BindlessBufferIndex = 0;
+    u32 TintRgba8 = 0xFFFFFFFFu;
+    u32 Flags = 0;
+};
+static_assert(
+    sizeof(GpuDrawPushConstants) == 128,
+    "GpuDrawPushConstants must fit within Vulkan universal 128-byte push constant limit"
+);
+
+struct GpuLinePushConstants {
+    core::Mat4 CameraRelativeViewProj{1.0f};
+};
+
+struct GpuActiveMorphChannel {
+    u32 TargetIndex = 0;
+    f32 Weight = 0.0f;
+    f32 PrevWeight = 0.0f;
+    u32 Reserved = 0;
+};
+static_assert(sizeof(GpuActiveMorphChannel) == 16, "GpuActiveMorphChannel must be 16 bytes");
+
+// Matches `GpuInstanceData` in `PbrCommon.slang` (272 bytes).
+struct GpuInstanceData {
+    core::Mat4 CameraRelativeModel{1.0f};
+    core::Mat4 PrevCameraRelativeModel{1.0f};
+    core::Vec4 BoundingSphere{0.0f, 0.0f, 0.0f, 1.0f};
+    core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
+    u32 FirstIndex = 0;
+    u32 IndexCount = 0;
+    i32 BaseVertex = 0;
+    u32 MaterialIndex = 0;
+    core::Vec2 UvScale{1.0f, 1.0f};
+    u32 Flags = 0;
+    u32 ExtraVertexBase = 0;
+    u32 SkinVertexBase = 0;
+    u32 BonePaletteOffset = 0;
+    u32 PrevBonePaletteOffset = 0;
+    u32 BoneCount = 0;
+    u32 MorphDeltaBase = 0;
+    u32 MorphVertexStride = 0;
+    u32 ActiveMorphOffset = 0;
+    u32 ActiveMorphCount = 0;
+    core::Vec4 FaceCenterAndRadius{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 FaceForward{0.0f, 0.0f, 1.0f, 0.0f};
+    core::Vec4 FaceRight{1.0f, 0.0f, 0.0f, 0.0f};
+};
+static_assert(sizeof(GpuInstanceData) == 272, "GpuInstanceData must be 272 bytes");
+
+// Instance bits 1..3 are asset::MeshVertexFlags bits 0..2 shifted up (see ShaderInterop.h).
+static_assert(
+    (asset::MeshVertexFlags::HasExtraStream << interop::InstanceVertexFlagsShift) == interop::InstanceFlagHasExtra
+);
+static_assert((asset::MeshVertexFlags::HasColor0 << interop::InstanceVertexFlagsShift) == interop::InstanceFlagColor0);
+static_assert((asset::MeshVertexFlags::HasTexCoord1 << interop::InstanceVertexFlagsShift) == interop::InstanceFlagUv1);
+
+// Stencil reference written by the prepass on pixels where hair is the front-most opaque surface.
+constexpr u8 StencilRefHair = 1u;
+
+// Matches `GpuSceneGlobals` in `PbrCommon.slang` (976 bytes).
+struct GpuSceneGlobals {
+    core::Mat4 CameraRelativeViewProj{1.0f};
+    core::Mat4 UnjitteredViewProj{1.0f};
+    core::Mat4 PrevUnjitteredViewProj{1.0f};
+    core::Mat4 InvViewProj{1.0f};
+    std::array<core::Mat4, 4> CascadeViewProj{
+        core::Mat4{1.0f},
+        core::Mat4{1.0f},
+        core::Mat4{1.0f},
+        core::Mat4{1.0f},
+    };
+    core::Vec4 CascadeSplitsViewZ{12.0f, 28.0f, 55.0f, 85.0f};
+    core::Vec4 SunDirectionAndIntensity{0.55f, 0.80f, 0.65f, 3.2f};
+    core::Vec4 SunColorAndIblIntensity{1.0f, 0.96f, 0.90f, 1.0f};
+    core::Vec4 SkyHorizonColor{0.58f, 0.74f, 0.94f, 1.0f};
+    core::Vec4 SkyZenithColor{0.10f, 0.27f, 0.68f, 1.0f};
+    core::Vec4 GroundAlbedoColor{0.14f, 0.13f, 0.12f, 1.0f};
+    u32 IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
+    u32 PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
+    u32 SkyCubeBindless = rhi::Device::InvalidBindlessIndex;
+    u32 BrdfLutBindless = rhi::Device::InvalidBindlessIndex;
+    u32 ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
+    u32 CascadeCount = 4;
+    u32 ExtraVertexBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 MaterialBufferBindless = rhi::Device::InvalidBindlessIndex;
+    f32 ShadowNormalBias = 0.025f;
+    f32 ShadowPcfRadius = 1.0f / 1024.0f;
+    u32 DebugViewMode = 0;
+    u32 SkinVertexBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 BonePaletteBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 MorphDeltaBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 ActiveMorphBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 Reserved3 = 0;
+
+    // M6 camera + subculture Toon look block (304 bytes).
+    core::Mat4 CameraRelativeView{1.0f};
+    core::Vec4 ViewportSizeAndInv{1280.0f, 720.0f, 1.0f / 1280.0f, 1.0f / 720.0f};
+    core::Vec4 CameraParams{0.1f, 1000.0f, 0.52f, 16.0f / 9.0f};
+    core::Vec4 ToonLightParams{1.0f, 1.0f, 0.75f, 0.0f};
+    core::Vec4 ToonSssTintAndStrength{1.0f, 0.42f, 0.30f, 0.22f};
+    core::Vec4 ToonRimColorAndStrength{1.0f, 1.0f, 1.0f, 0.0f};
+    core::Vec4 ToonRimParams{0.0f, 0.06f, 0.35f, 0.0f};
+    core::Vec4 ToonFaceParams{0.04f, 0.8f, 0.0f, 0.0f};
+    core::Vec4 ToonHairShadowParams{0.0f, 0.0f, 0.12f, 0.0f};
+    core::Vec4 ToonHairSpecParams{0.20f, 220.0f, 0.12f, 0.0f};
+    core::Vec4 ToonHairSpecParams2{0.06f, 40.0f, -0.18f, 0.0f};
+    core::Vec4 ToonEyeParams{0.035f, 1.4f, 180.0f, 0.55f};
+    core::Vec4 ToonSpecParams{0.85f, 0.65f, 0.0f, 0.0f};
+    core::Vec4 ToonOutlineParams{1.6f, 0.004f, 14.0f, 38.0f};
+    core::Vec4 ToonOutlineColorAndBias{0.28f, 0.22f, 0.26f, 0.0006f};
+    u32 ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
+    u32 ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
+    u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
+    u32 ToonReserved = 0;
+};
+static_assert(sizeof(GpuSceneGlobals) == 976, "GpuSceneGlobals must be 976 bytes");
+
+struct CullPushConstants {
+    std::array<core::Vec4, 6> FrustumPlanes{};
+    u32 InstanceCount = 0;
+    u32 InstanceBufferBindless = 0;
+    u32 IndirectBufferBindless = 0;
+    u32 CountBufferBindless = 0;
+    u32 CountElementIndex = 0;
+    u32 IndirectBaseOffset = 0;
+    u32 FilterFlags = 0;
+    u32 CullingEnabled = 1;
+};
+static_assert(sizeof(CullPushConstants) == 128, "CullPushConstants must be 128 bytes");
+
+struct ShadowPushConstants {
+    core::Mat4 LightViewProj{1.0f};
+    u32 InstanceBufferBindless = 0;
+    u32 MaterialBufferBindless = 0;
+    u32 ExtraVertexBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 SkinVertexBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 BonePaletteBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 MorphDeltaBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 ActiveMorphBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 Reserved2 = 0;
+};
+static_assert(sizeof(ShadowPushConstants) == 96, "ShadowPushConstants must be 96 bytes");
+
+struct IblBakePushConstants {
+    core::Vec4 SunDirAndRoughness{0.55f, 0.80f, 0.65f, 0.0f};
+    core::Vec4 ZenithColor{0.10f, 0.27f, 0.68f, 1.0f};
+    core::Vec4 HorizonColor{0.58f, 0.74f, 0.94f, 1.0f};
+    core::Vec4 GroundColor{0.14f, 0.13f, 0.12f, 1.0f};
+    u32 Mode = 0;
+    u32 FaceIndex = 0;
+    u32 SourceCubeBindless = rhi::Device::InvalidBindlessIndex;
+    u32 SampleCount = 64;
+};
+static_assert(sizeof(IblBakePushConstants) == 80, "IblBakePushConstants must be 80 bytes");
+
+struct SkyboxPushConstants {
+    u32 GlobalsBufferBindless = 0;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
+};
+
+struct PbrPushConstants {
+    u32 GlobalsBufferBindless = 0;
+    u32 InstanceBufferBindless = 0;
+    u32 ExplicitInstanceIndex = 0;
+    u32 UseExplicitInstance = 0;
+    u32 PassFlags = 0;
+    f32 PassAlphaScale = 1.0f;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+};
+static_assert(sizeof(PbrPushConstants) == 32, "PbrPushConstants must be 32 bytes");
+
+struct ExposurePushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 HistogramBufferBindless = 0;
+    u32 ExposureBufferBindless = 0;
+    u32 Width = 1;
+    u32 Height = 1;
+    f32 MinLogLum = -8.0f;
+    f32 InvLogLumRange = 1.0f / 14.0f;
+    f32 LogLumRange = 14.0f;
+    f32 DeltaSeconds = 1.0f / 60.0f;
+    f32 AdaptationSpeed = 3.0f;
+    f32 TargetExposureScale = 1.0f;
+    u32 AutoExposureEnabled = 1;
+    f32 ManualExposureLinear = 1.0f;
+    u32 ForceInstantAdapt = 0;
+};
+
+struct TaaPushConstants {
+    u32 CurrHdrBindless = 0;
+    u32 PrevHistoryBindless = 0;
+    u32 VelocityBindless = 0;
+    u32 ResetHistory = 0;
+    core::Vec2 InvResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 BlendFactor = 0.10f;
+    f32 Reserved0 = 0.0f;
+};
+
+struct ToneMapPushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 ExposureBufferBindless = 0;
+    u32 ToneMapOperator = 0;
+    u32 UseExposureBuffer = 1;
+    f32 ManualExposureScale = 1.0f;
+    f32 BloomIntensity = 0.0f;
+    u32 BloomTextureBindless = rhi::Device::InvalidBindlessIndex;
+    u32 LutTextureBindless = rhi::Device::InvalidBindlessIndex;
+    core::Vec4 ShadowTintAndPivot{1.0f, 1.0f, 1.0f, 0.25f};
+    core::Vec4 MidtoneTintAndPivot{1.0f, 1.0f, 1.0f, 0.65f};
+    core::Vec4 HighlightTintAndSaturation{1.0f, 1.0f, 1.0f, 1.0f};
+    f32 Contrast = 1.0f;
+    f32 LutStrength = 1.0f;
+    f32 LutSize = 0.0f;
+    u32 ColorGradingEnabled = 0;
+};
+static_assert(sizeof(ToneMapPushConstants) == 96, "ToneMapPushConstants must be 96 bytes");
+
+// Matches `DofPushConstants` in `DepthOfField.slang`.
+struct DofPushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 DepthTextureBindless = 0;
+    core::Vec2 InvResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 FocusDistance = 2.0f;
+    f32 CocPixelScale = 0.0f;
+    f32 MaxCocRadiusPixels = 12.0f;
+    f32 RadiusStepScale = 1.0f;
+    f32 Reserved0 = 0.0f;
+    f32 Reserved1 = 0.0f;
+};
+static_assert(sizeof(DofPushConstants) == 48, "DofPushConstants must be 48 bytes");
+
+// Matches `BloomPushConstants` in `Bloom.slang`.
+struct BloomPushConstants {
+    u32 SourceTextureBindless = 0;
+    u32 AddTextureBindless = rhi::Device::InvalidBindlessIndex;
+    u32 ExposureBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 Mode = 0;
+    core::Vec2 SourceTexelSize{1.0f / 640.0f, 1.0f / 360.0f};
+    f32 Threshold = 1.0f;
+    f32 SoftKnee = 0.5f;
+    f32 Scatter = 0.7f;
+    f32 Reserved0 = 0.0f;
+    f32 Reserved1 = 0.0f;
+    f32 Reserved2 = 0.0f;
+};
+static_assert(sizeof(BloomPushConstants) == 48, "BloomPushConstants must be 48 bytes");
+
+struct FxaaPushConstants {
+    u32 SourceTextureBindless = 0;
+    u32 Enabled = 1;
+    core::Vec2 InvResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+};
+
+struct OverlayPushConstants {
+    core::Vec2 Scale{1.0f, 1.0f};
+    core::Vec2 Translate{-1.0f, -1.0f};
+    u32 BindlessTextureIndex = rhi::Device::InvalidBindlessIndex;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
+};
+
+struct SelectionOutlinePushConstants {
+    core::Mat4 Mvp{1.0f};
+    core::Vec4 OutlineColor{1.0f, 0.58f, 0.10f, 0.95f};
+    core::Vec2 InvResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+    core::Vec2 UvScale{1.0f, 1.0f};
+    u32 MaskTextureBindless = rhi::Device::InvalidBindlessIndex;
+    u32 MaterialBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 MaterialIndex = 0;
+    f32 ThicknessPixels = 2.25f;
+    u32 GlobalsBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 InstanceBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 InstanceIndex = 0;
+    u32 Reserved0 = 0;
+};
+static_assert(
+    sizeof(SelectionOutlinePushConstants) == 128,
+    "SelectionOutlinePushConstants must fit within 128-byte push constant limit"
+);
+
+}  // namespace plana::render
