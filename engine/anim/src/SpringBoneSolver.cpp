@@ -683,7 +683,10 @@ void StepSpringBones(
             }
         }
     }
-    if (StepCount > 0u || !State.SimInitialized) {
+    // A zero-dt evaluation (paused frame, offscreen capture) is read-only: it poses the joints from
+    // the held tails but never commits simulation state, so extra evaluations cannot change later ticks.
+    const bool CommitState = StepCount > 0u;
+    if (CommitState) {
         State.PrevEntityWorldPos = Input.EntityWorldPos;
         State.PrevEntityWorldRot = EntityRot;
     }
@@ -737,8 +740,10 @@ void StepSpringBones(
         const core::Vec3 RestVec = RestTail - JointPos;
         const f32 Length = glm::length(RestVec);
         if (!std::isfinite(Length) || Length <= MinBoneLength) {
-            State.CurrentTails[SimIdx] = JointPos;
-            State.PrevTails[SimIdx] = JointPos;
+            if (CommitState) {
+                State.CurrentTails[SimIdx] = JointPos;
+                State.PrevTails[SimIdx] = JointPos;
+            }
             ModelSpaceMatrices[JIdx] = RestMat;
             SkinningMatrices[JIdx] = RestMat * Skeleton.Joints[JIdx].InverseBindMatrix;
             continue;
@@ -795,16 +800,23 @@ void StepSpringBones(
                 Current = Next;
             }
         } else {
-            // Paused / zero-dt evaluation: hold the current swing on top of the refreshed pose.
-            Current = ConstrainLength(Current, JointPos, Length, RestDir);
+            // Paused / zero-dt evaluation: hold the current swing on top of the refreshed pose. Tails that
+            // already sit on the bone are used as is (re-normalizing is not bit-idempotent), so evaluating
+            // an unchanged pose again reproduces the last tick's matrices exactly.
+            const f32 HeldLength = glm::length(Current - JointPos);
+            if (!(std::abs(HeldLength - Length) <= Length * 1.0e-4f)) {
+                Current = ConstrainLength(Current, JointPos, Length, RestDir);
+            }
         }
 
         if (!IsFiniteVec3(Current)) {
             Current = RestTail;
             Prev = RestTail;
         }
-        State.CurrentTails[SimIdx] = Current;
-        State.PrevTails[SimIdx] = Prev;
+        if (CommitState) {
+            State.CurrentTails[SimIdx] = Current;
+            State.PrevTails[SimIdx] = Prev;
+        }
 
         const core::Vec3 SwingDir = (Current - JointPos) / Length;
         const core::Quat Swing = RotationBetween(RestDir, glm::normalize(SwingDir));
@@ -816,7 +828,9 @@ void StepSpringBones(
         SkinningMatrices[JIdx] = NewMat * Skeleton.Joints[JIdx].InverseBindMatrix;
     }
 
-    State.SimInitialized = true;
+    if (CommitState) {
+        State.SimInitialized = true;
+    }
     State.LastSubsteps = StepCount;
 }
 

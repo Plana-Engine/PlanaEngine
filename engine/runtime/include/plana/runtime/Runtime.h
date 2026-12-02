@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -85,6 +86,10 @@ struct RuntimeConfig {
     std::string InitialScenePath;
     std::string TuningConfigPath;
     bool EnableHotReload = true;
+    // Minimum wall-clock interval between Hot Reload polls. Unset: Headless polls every frame (tests rely on
+    // immediate reloads) and windowed modes every 100 ms. Benchmarks disable Hot Reload instead, since each
+    // Headless poll reads and hashes every watched file.
+    std::optional<u32> HotReloadPollIntervalMs;
     bool EnableAgentIpc = false;
     u16 AgentIpcPort = 0;
 

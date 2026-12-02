@@ -140,6 +140,9 @@ std::string GetUsageText() {
            ".scene.json\n"
            "  --content-root <DIR>       Override VFS logical content root directory\n"
            "  --tuning <PATH>            Load declarative Tuning JSON file (Hot Reload supported)\n"
+           "  --no-hot-reload            Do not watch scene/Tuning files (benchmarks)\n"
+           "  --hot-reload-poll-ms <MS>  Minimum interval between Hot Reload polls\n"
+           "                             (default: every frame headless, 100 window)\n"
            "  --instance <ID>            Instance tag for multi-instance logging & inspection\n"
            "  --capture <PNG>            Save final rendered frame to PNG (implies --render)\n"
            "  --golden <PNG>             Compare rendered frame against Golden PNG (SSIM/RMSE)\n"
@@ -202,6 +205,20 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             Result.Options.Graphics = runtime::GraphicsMode::Disabled;
         } else if (Arg == "--no-validation") {
             Result.Options.EnableValidation = false;
+        } else if (Arg == "--no-hot-reload") {
+            Result.Options.EnableHotReload = false;
+        } else if (Arg == "--hot-reload-poll-ms") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            u32 IntervalMs = 0;
+            if (!ParseUnsigned(Val, IntervalMs)) {
+                Result.Ok = false;
+                Result.ErrorMessage = std::format("Invalid integer for --hot-reload-poll-ms: '{}'", Val);
+                return Result;
+            }
+            Result.Options.HotReloadPollIntervalMs = IntervalMs;
         } else if (Arg == "--instance") {
             const auto Val = RequireValue(Arg);
             if (!Result.Ok) {
@@ -571,6 +588,8 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     Config.ContentRootDir = Parsed.Options.ContentRootDir;
     Config.InitialScenePath = Parsed.Options.SceneFilePath;
     Config.TuningConfigPath = Parsed.Options.TuningConfigPath;
+    Config.EnableHotReload = Parsed.Options.EnableHotReload;
+    Config.HotReloadPollIntervalMs = Parsed.Options.HotReloadPollIntervalMs;
     Config.EnableAgentIpc = Parsed.Options.EnableAgentIpc;
     Config.AgentIpcPort = Parsed.Options.AgentPort;
     Config.Window.Width = Parsed.Options.Width;

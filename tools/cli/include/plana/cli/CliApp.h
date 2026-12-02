@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,6 +25,8 @@ struct CliOptions {
     std::string SceneFilePath;
     std::string ContentRootDir;
     std::string TuningConfigPath;
+    bool EnableHotReload = true;
+    std::optional<u32> HotReloadPollIntervalMs;
 
     u64 Frames = 1;
     bool FramesExplicit = false;
