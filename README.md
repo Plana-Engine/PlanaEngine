@@ -18,11 +18,9 @@
 | --- | --- |
 | 마우스 우클릭 누른 채 이동 | 시점 회전 |
 | `W` / `A` / `S` / `D` | 전후좌우 이동 |
-| 마우스 우클릭 + `E` / 숫자패드 `9` / `Page Up` | 상승 |
-| 마우스 우클릭 + `Q` / 숫자패드 `7` / `Page Down` | 하강 |
+| 마우스 우클릭 + `E` | 상승 |
+| 마우스 우클릭 + `Q` | 하강 |
 | `Left Shift` | 고속 이동 |
-
-> 상승/하강 키는 `content/config/input_bindings.json`의 `FreeCam` 컨텍스트 `fly_up` / `fly_down`에서 바꿀 수 있으며, 재시작 없이 반영됩니다.
 
 ### 실시간 수정(Live Hot-Reload)
 
