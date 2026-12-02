@@ -1,0 +1,100 @@
+#pragma once
+
+#include <nlohmann/json_fwd.hpp>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+
+#include "plana/core/Types.h"
+
+namespace plana::platform {
+class VirtualFileSystem;
+}
+
+namespace plana::world {
+
+// Per-domain knobs of a ProfileTuningStore. The defaults are the strict contract (one schema
+// version, a load must define at least one profile).
+struct ProfileTuningPolicy {
+    // Written as "schema_version" by ToJson().
+    i32 SchemaVersion = 1;
+    // true: only SchemaVersion is accepted. false: any positive integer is accepted.
+    bool StrictSchemaVersion = true;
+    // true: LoadFromJson rejects a document without profiles. false: it falls back to one
+    // default-named profile holding the fallback parameters.
+    bool RequireProfileOnLoad = true;
+    // true: LoadFromJson patches each profile on top of default-constructed parameters, so a field
+    // removed from the file returns to its default. false: it patches on top of the previously
+    // loaded default profile.
+    bool ResetFallbackOnLoad = false;
+};
+
+// Named-profile `Tuning` store: a default profile name plus a map of reflected parameter structs,
+// with transactional JSON load/patch, VFS file IO and Inspect(). Every profiled tuning domain
+// (vehicle, character, ragdoll, camera, toon/postprocess look, game modules) is one instantiation.
+//
+// `Traits` supplies what differs per domain:
+//   using Params = <reflected struct with static DescribeType()>;
+//   static constexpr ProfileTuningPolicy Policy{...};
+//   static std::string_view DomainKey();           // label used in error messages
+//   static void BuildDefaults(std::string& OutDefaultProfileName,
+//                             std::unordered_map<std::string, Params>& OutProfiles);
+//   static bool Validate(const Params& Candidate, std::string& OutError);
+// and optionally, for fields reflection cannot express:
+//   static nlohmann::json SerializeProfile(const Params& Profile);
+//   static bool PatchProfile(Params& InOutProfile, const nlohmann::json& Patch, std::string& OutError);
+//
+// Member definitions live in ProfileTuningStoreImpl.h; the .cpp that defines the Traits functions
+// includes it and explicitly instantiates the store (`template class ProfileTuningStore<Traits>;`),
+// so headers that only name the store keep depending on <nlohmann/json_fwd.hpp>.
+template <typename Traits>
+class ProfileTuningStore {
+public:
+    using ParamsType = typename Traits::Params;
+
+    ProfileTuningStore();
+
+    void ResetDefaults();
+
+    // Returns the named profile, else the default profile, else the fallback parameters.
+    [[nodiscard]] const ParamsType& GetProfile(std::string_view ProfileName) const;
+    [[nodiscard]] bool HasProfile(std::string_view ProfileName) const;
+    [[nodiscard]] const std::string& GetDefaultProfileName() const noexcept {
+        return DefaultProfileName;
+    }
+
+    void SetProfile(std::string ProfileName, const ParamsType& Params);
+
+    // Bumped by every successful mutation; consumers cache derived state against it.
+    [[nodiscard]] u64 GetRevision() const noexcept {
+        return Revision;
+    }
+
+    [[nodiscard]] nlohmann::json ToJson() const;
+    // Replaces every profile. On failure the store is left untouched.
+    [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
+    // Accepts either the full envelope (`schema_version` / `default_profile` / `profiles`) or a bare
+    // field patch applied to the default profile. On failure the store is left untouched.
+    [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
+
+    [[nodiscard]] bool LoadFromFile(
+        const platform::VirtualFileSystem& Vfs,
+        std::string_view LogicalOrPhysicalPath,
+        std::string& OutError
+    );
+    [[nodiscard]] bool SaveToFile(
+        platform::VirtualFileSystem& Vfs,
+        std::string_view LogicalOrPhysicalPath,
+        std::string& OutError
+    ) const;
+
+    [[nodiscard]] nlohmann::json Inspect() const;
+
+private:
+    std::string DefaultProfileName;
+    std::unordered_map<std::string, ParamsType> Profiles;
+    ParamsType FallbackProfile{};
+    u64 Revision = 1;
+};
+
+}  // namespace plana::world

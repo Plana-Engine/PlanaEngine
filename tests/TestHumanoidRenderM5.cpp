@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "TestGpu.h"
 #include "plana/anim/AnimComponents.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -56,8 +57,7 @@ TEST_CASE(
     runtime::Runtime Engine;
     if (!Engine.Initialize(Cfg)) {
         core::Logger::SetConsoleEnabled(PrevConsole);
-        SUCCEED("No Vulkan 1.3 GPU/ICD available; skipping headless M5 golden test");
-        return;
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M5 golden test");
     }
 
     REQUIRE(Engine.StepFrames(4) == 4ULL);
@@ -91,7 +91,9 @@ TEST_CASE(
 
     render::GoldenDiffThresholds Thresholds{};
     Thresholds.MaxRmse = 0.02;
-    Thresholds.MinSsim = 0.985;
+    // Software rasterizers (Lavapipe on Linux CI) shade edges and shadow texels slightly differently from the
+    // hardware GPUs the golden image was captured on: overall color still matches (RMSE), structure less so.
+    Thresholds.MinSsim = Ren->GetDevice().GetProperties().IsSoftwareRasterizer ? 0.94 : 0.985;
     const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
     INFO("M5 Humanoid Showcase Golden RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
     REQUIRE(Diff.Passed);
@@ -220,7 +222,6 @@ TEST_CASE(
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.ContentRootDir = GetContentDir().string();
-    Cfg.InitialScenePath = "empty";
     Cfg.Window.Width = 1920;
     Cfg.Window.Height = 1080;
     Cfg.WorkerThreads = 4;
@@ -228,9 +229,9 @@ TEST_CASE(
     runtime::Runtime Engine;
     if (!Engine.Initialize(Cfg)) {
         core::Logger::SetConsoleEnabled(PrevConsole);
-        SUCCEED("No Vulkan 1.3 GPU/ICD available; skipping M5 56-humanoid crowd test");
-        return;
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M5 56-humanoid crowd test");
     }
+    Engine.ClearWorldScene("empty");
 
     world::World& WorldRef = Engine.GetWorld();
 
@@ -310,8 +311,10 @@ TEST_CASE(
     CHECK(LodTriangles < ForcedLod0Triangles);
 
 #if defined(NDEBUG)
-    // M5 Exit Criterion: 50+ simultaneous humanoid skinning + LOD maintains 60 FPS (< 16.67 ms).
-    CHECK(AvgGpuMs < 16.67);
+    if (!Ren->GetDevice().GetProperties().IsSoftwareRasterizer) {
+        // M5 Exit Criterion: 50+ simultaneous humanoid skinning + LOD maintains 60 FPS (< 16.67 ms) on hardware GPUs.
+        CHECK(AvgGpuMs < 16.67);
+    }
 #endif
 
     const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
