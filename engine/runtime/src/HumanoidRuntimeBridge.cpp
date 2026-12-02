@@ -316,7 +316,7 @@ void SyncPostPhysicsHumanoidState(
                         std::clamp(LowestFootDelta / ScaleY, -std::max(0.0f, Ik.MaxPelvisDropM), 0.0f);
                     const f32 InterpAlpha = (StepDtSeconds > 0.0f)
                         ? (1.0f - std::exp(-std::max(1.0f, Ik.PelvisInterpSpeed) * StepDtSeconds))
-                        : 1.0f;
+                        : 0.0f;  // Zero dt (paused tick): hold, never snap to the target.
                     Animator->PelvisHeightOffsetM =
                         glm::mix(Animator->PelvisHeightOffsetM, TargetPelvisOffset, InterpAlpha);
 
@@ -349,7 +349,7 @@ void SyncPostPhysicsHumanoidState(
                 }
             } else {
                 const f32 BlendOutRate = std::max(0.5f, Ik.FootIkBlendOutSpeed);
-                const f32 DecayAlpha = (StepDtSeconds > 0.0f) ? std::min(1.0f, StepDtSeconds * BlendOutRate) : 1.0f;
+                const f32 DecayAlpha = (StepDtSeconds > 0.0f) ? std::min(1.0f, StepDtSeconds * BlendOutRate) : 0.0f;
                 Animator->FootIkWeight = glm::mix(Animator->FootIkWeight, 0.0f, DecayAlpha);
                 Animator->PelvisHeightOffsetM = glm::mix(Animator->PelvisHeightOffsetM, 0.0f, DecayAlpha);
                 if (Animator->FootIkWeight < 1e-3f) {

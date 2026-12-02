@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -34,35 +35,80 @@ namespace {
     return Cfg;
 }
 
-// Exact simulation fingerprint: every Transform plus every evaluated pose, in EntityId order.
+// Exact simulation fingerprint: every Transform plus every evaluated pose, in EntityId order. Each value carries
+// a label (entity name + field) so a mismatch names what moved.
 struct SimFingerprint {
     std::vector<plana::f64> Values;
+    std::vector<std::string> Labels;
+
+    void Add(const std::string& Label, plana::f64 Value) {
+        Values.push_back(Value);
+        Labels.push_back(Label);
+    }
 };
+
+[[nodiscard]] std::string EntityLabel(plana::world::World& TargetWorld, plana::world::EntityId Entity) {
+    const plana::world::NameComponent* Name = TargetWorld.TryGet<plana::world::NameComponent>(Entity);
+    return (Name != nullptr && !Name->Name.empty()) ? Name->Name : std::to_string(Entity.Index);
+}
 
 [[nodiscard]] SimFingerprint Capture(plana::world::World& TargetWorld) {
     SimFingerprint Out;
-    TargetWorld.EachDeterministic<plana::world::TransformComponent>([&](plana::world::EntityId /*Entity*/,
+    TargetWorld.EachDeterministic<plana::world::TransformComponent>([&](plana::world::EntityId Entity,
                                                                         const plana::world::TransformComponent& Trans) {
-        Out.Values.push_back(Trans.Position.X);
-        Out.Values.push_back(Trans.Position.Y);
-        Out.Values.push_back(Trans.Position.Z);
-        Out.Values.push_back(Trans.Rotation.w);
-        Out.Values.push_back(Trans.Rotation.x);
-        Out.Values.push_back(Trans.Rotation.y);
-        Out.Values.push_back(Trans.Rotation.z);
+        const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".Transform.";
+        Out.Add(Prefix + "Position.X", Trans.Position.X);
+        Out.Add(Prefix + "Position.Y", Trans.Position.Y);
+        Out.Add(Prefix + "Position.Z", Trans.Position.Z);
+        Out.Add(Prefix + "Rotation.W", Trans.Rotation.w);
+        Out.Add(Prefix + "Rotation.X", Trans.Rotation.x);
+        Out.Add(Prefix + "Rotation.Y", Trans.Rotation.y);
+        Out.Add(Prefix + "Rotation.Z", Trans.Rotation.z);
     });
     TargetWorld.EachDeterministic<plana::anim::AnimRuntimeComponent>(
-        [&](plana::world::EntityId /*Entity*/, const plana::anim::AnimRuntimeComponent& AnimState) {
-            for (const plana::core::Mat4& Mat : AnimState.ModelSpaceMatrices) {
+        [&](plana::world::EntityId Entity, const plana::anim::AnimRuntimeComponent& AnimState) {
+            const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".AnimRuntime.ModelSpaceMatrices[";
+            for (plana::usize Joint = 0; Joint < AnimState.ModelSpaceMatrices.size(); ++Joint) {
+                const plana::core::Mat4& Mat = AnimState.ModelSpaceMatrices[Joint];
                 for (plana::i32 Col = 0; Col < 4; ++Col) {
                     for (plana::i32 Row = 0; Row < 4; ++Row) {
-                        Out.Values.push_back(static_cast<plana::f64>(Mat[Col][Row]));
+                        Out.Add(
+                            Prefix + std::to_string(Joint) + "][" + std::to_string(Col) + "][" + std::to_string(Row) +
+                                "]",
+                            static_cast<plana::f64>(Mat[Col][Row])
+                        );
                     }
                 }
             }
         }
     );
     return Out;
+}
+
+// Empty when equal; otherwise the first few differing values with their labels.
+[[nodiscard]] std::string DescribeDiff(const SimFingerprint& Expected, const SimFingerprint& Actual) {
+    if (Expected.Labels != Actual.Labels) {
+        return "Entity/field layout differs (" + std::to_string(Expected.Labels.size()) + " vs " +
+            std::to_string(Actual.Labels.size()) + " values)";
+    }
+    std::ostringstream Report;
+    plana::usize Shown = 0;
+    plana::usize Total = 0;
+    for (plana::usize Idx = 0; Idx < Expected.Values.size(); ++Idx) {
+        if (Expected.Values[Idx] == Actual.Values[Idx]) {
+            continue;
+        }
+        ++Total;
+        if (Shown < 12) {
+            Report << Expected.Labels[Idx] << ": " << Expected.Values[Idx] << " -> " << Actual.Values[Idx] << "\n";
+            ++Shown;
+        }
+    }
+    if (Total == 0) {
+        return {};
+    }
+    Report << Total << " differing values";
+    return Report.str();
 }
 
 constexpr plana::u64 WarmupFrames = 4;
@@ -121,7 +167,7 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
             REQUIRE(Engine.StepFrame());
         }
         CHECK(Engine.GetPendingSimulationSteps() == 0u);
-        CHECK(Capture(Engine.GetWorld()).Values == Continuous.Values);
+        CHECK(DescribeDiff(Continuous, Capture(Engine.GetWorld())) == "");
         Engine.Shutdown();
     }
 
@@ -136,9 +182,9 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
             const SimFingerprint AfterStep = Capture(Engine.GetWorld());
             REQUIRE(Engine.StepFrames(2) == 2u);
             INFO("Paused frames after stepped tick " << Tick);
-            REQUIRE(Capture(Engine.GetWorld()).Values == AfterStep.Values);
+            REQUIRE(DescribeDiff(AfterStep, Capture(Engine.GetWorld())) == "");
         }
-        CHECK(Capture(Engine.GetWorld()).Values == Continuous.Values);
+        CHECK(DescribeDiff(Continuous, Capture(Engine.GetWorld())) == "");
         Engine.Shutdown();
     }
 

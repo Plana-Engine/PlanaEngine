@@ -2222,7 +2222,11 @@ void AnimationSystem::Step(
     Impl->LastSpringEntities = SpringEntityCount;
     Impl->LastSpringJoints = SpringJointCount;
     Impl->LastStepDurationMs = StepTimer.ElapsedMillis();
-    ++Impl->StepsExecuted;
+    // Only advancing steps move the throttle phase, so zero-dt refreshes (paused ticks, frames without a tick)
+    // never change which entities a later tick evaluates.
+    if (std::isfinite(DeltaSeconds) && DeltaSeconds > 0.0f) {
+        ++Impl->StepsExecuted;
+    }
 }
 
 void AnimationSystem::ApplyRagdollWorldPoses(

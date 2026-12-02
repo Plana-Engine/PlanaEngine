@@ -317,7 +317,8 @@ bool CameraRigSystem::Step(
                 ? std::clamp(FocusSpeedKmh / std::max(1.0f, Params.FovReferenceSpeedKmh), 0.0f, 1.0f)
                 : 0.0f;
             const f32 TargetFovDeg = glm::mix(Params.BaseFovDeg, Params.MaxSpeedFovDeg, SpeedRatio);
-            const f32 FovAlpha = (SafeDt > 0.0f) ? (1.0f - std::exp(-Params.FovBlendRate * SafeDt)) : 1.0f;
+            // Zero dt (paused tick) keeps the current FOV instead of snapping to the target.
+            const f32 FovAlpha = (SafeDt > 0.0f) ? (1.0f - std::exp(-Params.FovBlendRate * SafeDt)) : 0.0f;
             Cam.FovYDegrees = glm::mix(Cam.FovYDegrees, TargetFovDeg, FovAlpha);
 
             CamTrans.Position = PivotWorld.Translated(-LookDir * Rig.CurrentArmLengthM);

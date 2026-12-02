@@ -197,7 +197,8 @@ public:
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
     [[nodiscard]] bool IsSimulationInputSuppressed() const noexcept;
 
-    // Resuming drops any pending single steps.
+    // A paused tick still runs every system with zero dt, which must leave the world unchanged (no smoothing
+    // that snaps to its target at dt 0; tests/TestSimulationStep.cpp). Resuming drops any pending single steps.
     void SetSimulationPaused(bool Paused) noexcept;
     [[nodiscard]] bool IsSimulationPaused() const noexcept;
     // While paused, runs the next `Ticks` fixed ticks at normal speed and then stays paused (DevTools
