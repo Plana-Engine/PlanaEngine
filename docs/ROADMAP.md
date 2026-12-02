@@ -213,7 +213,7 @@ flowchart TB
   - [x] **무대 쇼케이스 & 자동 검증**: `scripts/build_m7_stage_scene.py`(절차적 무대 + VRoid 샘플 + 100개 이상의 스포트·점광원 + 프록셀 안개 + Bloom/DoF), `scripts/benchmark_m7.ps1`, `TestLightClusters`·`TestLocalLightsM7`·`TestLocalShadowsM7`·`TestVolumetricsM7`·`TestStageLightingM7`
   - *(선택, 보류)* 다중 광원 클로즈업에서 4-CSM + 얼굴 SDF 조합의 품질이 부족할 때만 캐릭터 전용 Per-Object Shadow Map 도입
 - **완료 조건 (Exit Criteria)**
-  - [x] 100+ 무대 광원 + 볼류메트릭 안개 + Bloom/DoF 클로즈업 씬이 Headless Golden Image Diff 통과, 1080p 60 FPS 유지, Vulkan Validation Layers 에러/경고 0건 — 수치 단언·VVL·골든은 CI(`TestStageLightingM7`), 1080p는 기준 PC `scripts/benchmark_m7.ps1` 실측(2026-12-02, 워밍업 30프레임 제외): GPU 약 1.7ms, 평균 벽시계 약 1.95ms(약 510 FPS)
+  - [x] 100+ 무대 광원 + 볼류메트릭 안개 + Bloom/DoF 무대 전경 씬(캐릭터와 무대 전체를 담는 중거리 컷)이 Headless Golden Image Diff 통과, 1080p 60 FPS 유지, Vulkan Validation Layers 에러/경고 0건 — 수치 단언·VVL·골든은 CI(`TestStageLightingM7`), 1080p는 기준 PC `scripts/benchmark_m7.ps1` 실측(2026-12-02, 워밍업 30프레임 제외): GPU 약 1.7ms, 평균 벽시계 약 1.95ms(약 510 FPS)
   - [x] 셰이더 `Hot Reload` 회귀 테스트 통과(컴파일 실패 시 이전 파이프라인 유지 포함, `TestShaderHotReload`)
   - [x] 인증 토큰 없는 IPC 연결과 VFS 쓰기 마운트 밖 경로로의 `scene.save`가 거부되고, `render.capture` 전후 시뮬레이션 결과가 캡처하지 않은 실행과 비트 단위로 같음
   - [x] 충돌→래그돌 판정을 게임 시스템으로 옮긴 뒤에도 M4·M5 결정성·래그돌 회귀 테스트 통과
@@ -224,6 +224,10 @@ flowchart TB
 **목표**: Stage 1 MMD 공연에 필요한 **음악 재생·오디오 클럭, MMD 모션·카메라 타임라인 재생**을 M7 무대 광원 위에 완성
 
 - **핵심 산출물**
+  - **첫 단계: 무대 빔 방식 결정 + M7 안개 후속 수정 (`plana::render`)**: M8 타임라인이 광원을 움직이기 전에 끝냅니다.
+    - **빔 방식 비교**: M7 무대 쇼케이스와 같은 컷에서 더 싼 원뿔 레이마치(절반 해상도·스텝 축소)와 메시 빔(원뿔 메시 + 부드러운 가장자리 셰이더, 아트 조정 쉬움)을 비교하고(해석적 닫힌 식은 선택 후보), 하나를 무대 기본값으로 켭니다. M7 레이마치는 빔 16개에 GPU 약 3.6ms라 기본에서 꺼 두었고, 프록셀만으로는 얇은 스포트 원뿔이 색 띠로 번집니다.
+    - **프록셀 안개 시간 이력 거부**: 지금은 이력 거부가 없어 광원 색·강도가 바뀌면 안개가 6~7프레임 늦게 따라옵니다. 광원 키 변화에 맞춰 이력을 버리거나 약하게 섞도록 고칩니다.
+    - **프록셀 격자 무늬**: 8px 타일 경계가 보이는 문제를 XY 지터 + 블러로 없앱니다.
   - **`plana::audio` 코어**: `miniaudio` 백엔드(`.cpp` PIMPL 격리, `ma_node_graph` 커스텀 DSP 경계), `tools/cooker` `.paudio` 쿠킹(48kHz 통일, Raw `Opus` 패킷·`SeekTable`·Preload Head 스트리밍), 음악 스트림 재생·일시정지·탐색, 그리고 **샘플 단위 오디오 클럭**(재생 위치를 시뮬레이션 시간의 기준으로 노출). `miniaudio` Null 백엔드 고정 타임스텝 오프라인 펌핑(`StepOffline`)으로 Headless/CI 결정성 확보. 공간 음향·사운드 큐·립싱크는 M11에서 확장
   - **MMD 모션 파이프라인 (`tools/cooker`, `plana::anim`)**:
     - `tools/cooker`: `.vmd` 본·모프·카메라·조명 키프레임을 `.passet` 애니메이션 클립으로 쿠킹(일본어 본/모프 이름 → PMX 변환 스켈레톤 매핑, VMD 베지어 보간 곡선 보존). PMX 모델은 기존 `scripts/convert_pmx_to_gltf.py` 경로를 유지하되, MMD IK 체인·부여(付与) 회전/이동 본·강체/조인트 정보를 glTF `extras` + `.cook.json`으로 함께 내보내도록 확장
@@ -465,4 +469,4 @@ flowchart TB
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **M8**: `plana::audio` 코어(음악 스트리밍·오디오 클럭), VMD 쿠킹·MMD IK/부여 본·강체→SpringBone 근사, 오디오 클럭 동기 타임라인 재생 → Stage 1 MMD 공연 (DevTools 플레이/편집 모드·기즈모·통일 편집 모델은 Stage 1 이후 M9에서 진행)
+- **M8**: 무대 빔 방식 비교·결정과 프록셀 안개 이력 거부·격자 무늬 수정(첫 단계) → `plana::audio` 코어(음악 스트리밍·오디오 클럭), VMD 쿠킹·MMD IK/부여 본·강체→SpringBone 근사, 오디오 클럭 동기 타임라인 재생 → Stage 1 MMD 공연 (DevTools 플레이/편집 모드·기즈모·통일 편집 모델은 Stage 1 이후 M9에서 진행)
