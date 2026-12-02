@@ -4,6 +4,8 @@ add_executable(plana_tests
     TestAgentIpcAndMcp.cpp
     TestAnimRetargetAndGraph.cpp
     TestAssetAndCooker.cpp
+    TestAudioEngine.cpp
+    TestAudioRuntime.cpp
     TestCanonicalJson.cpp
     TestCaptureDeterminism.cpp
     TestCoreFoundation.cpp
@@ -59,6 +61,7 @@ target_link_libraries(plana_tests
         plana::world
         plana::physics
         plana::anim
+        plana::audio
         plana::gameplay
         plana::runtime
         plana::agent

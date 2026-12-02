@@ -217,6 +217,14 @@ const anim::AnimationSystem& Runtime::GetAnimation() const noexcept {
     return Self->Anim;
 }
 
+audio::AudioEngine& Runtime::GetAudio() noexcept {
+    return Self->Audio;
+}
+
+const audio::AudioEngine& Runtime::GetAudio() const noexcept {
+    return Self->Audio;
+}
+
 world::SystemScheduler& Runtime::GetSystems() noexcept {
     return Self->Systems;
 }
@@ -348,6 +356,18 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         return AbortInitialize();
     }
     Rollback.PhysicsUp = true;
+
+    // Offline audio (miniaudio noDevice): no sound card is opened in any mode yet, so this cannot depend on the
+    // machine. The clock resource starts at frame 0 with the engine.
+    {
+        std::string AudioError;
+        if (!Self->Audio.Initialize(audio::AudioEngineConfig{}, AudioError)) {
+            PLANA_LOG_ERROR("Runtime", "Audio engine failed to initialize: {}", AudioError);
+            return AbortInitialize();
+        }
+        Rollback.AudioUp = true;
+        Self->ActiveWorld.SetResource(world::AudioClock{.SampleRate = Self->Audio.GetSampleRate()});
+    }
     Self->Anim.ResetState();
     Self->Anim.GetGraphStore() = anim::AnimGraphStore{};
     Self->Anim.GetSpringBoneTuning().ResetDefaults();
@@ -520,6 +540,10 @@ void Runtime::RollBackInitialize(const InitRollback& Rollback) {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
+    (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
+    if (Rollback.AudioUp) {
+        Self->Audio.Shutdown();
+    }
 
     if (Rollback.AssetsUp) {
         Self->Assets.Shutdown();
@@ -563,6 +587,8 @@ void Runtime::Shutdown() {
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
     Self->Anim.ResetState();
+    (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
+    Self->Audio.Shutdown();
     Self->Physics.Shutdown();
     Self->Jobs.Shutdown();
     Self->ActiveWorld.Clear();
@@ -1122,6 +1148,7 @@ nlohmann::json Runtime::Inspect() const {
         {"input_actions", Self->InputActions.Inspect()},
         {"physics", Self->Physics.Inspect()},
         {"animation", Self->Anim.Inspect()},
+        {"audio", InspectAudio()},
         {"camera_rig", Self->CameraRig.Inspect()},
         {"toon_look", Self->ToonLook.Inspect()},
         {"post_process_look", Self->PostProcessLook.Inspect()},
@@ -1135,6 +1162,18 @@ nlohmann::json Runtime::Inspect() const {
 
     if (Self->RendererLayer != nullptr) {
         Json["renderer"] = Self->RendererLayer->Inspect();
+    }
+    return Json;
+}
+
+nlohmann::json Runtime::InspectAudio() const {
+    nlohmann::json Json = Self->Audio.Inspect();
+    if (const world::AudioClock* Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>()) {
+        Json["clock"] = {
+            {"frames", Clock->Frames},
+            {"sample_rate", Clock->SampleRate},
+            {"seconds", Clock->GetSeconds()},
+        };
     }
     return Json;
 }

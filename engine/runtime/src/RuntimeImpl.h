@@ -10,6 +10,7 @@
 
 #include "plana/anim/AnimationSystem.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/audio/AudioEngine.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Memory.h"
 #include "plana/core/Timer.h"
@@ -23,6 +24,7 @@
 #include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/AudioClock.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/TuningStore.h"
@@ -47,6 +49,7 @@ struct Runtime::Impl {
     platform::InputActionMap InputActions;
     physics::PhysicsWorld Physics;
     anim::AnimationSystem Anim;
+    audio::AudioEngine Audio;
     CameraRigSystem CameraRig;
     world::SystemScheduler Systems;
     // Per fixed tick inputs shared by the engine systems (filled in StepFrame before the stages run).

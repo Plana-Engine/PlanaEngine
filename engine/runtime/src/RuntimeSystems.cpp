@@ -41,6 +41,27 @@ bool Runtime::RegisterEngineSystems() {
     gameplay::IGameModule* const Module = Self->Config.GameModule;
 
     // --- Input (per fixed tick) ---
+    // Audio first: the tick's frames are mixed and the clock advanced before anything reads the time. A paused
+    // tick (EffectiveSimDt 0) mixes nothing; a single step while paused mixes exactly one tick.
+    Add(world::SystemDesc{
+        .Name = "audio.update",
+        .Stage = world::SystemStage::Input,
+        .Before = {"runtime.player_character_input"},
+        .Writes = {"AudioClock"},
+        .Run = [this](world::SystemContext& /*Ctx*/) {
+            world::AudioClock* const Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>();
+            if (Clock == nullptr || !Self->Audio.IsInitialized()) {
+                return;
+            }
+            u64 Frames = Clock->TakeTickFrames(Self->CurrentTick.EffectiveSimDt);
+            while (Frames > 0u) {
+                const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
+                (void)Self->Audio.ReadFrames(Chunk, {});
+                Clock->Frames += Chunk;
+                Frames -= Chunk;
+            }
+        },
+    });
     Add(world::SystemDesc{
         .Name = "runtime.player_character_input",
         .Stage = world::SystemStage::Input,

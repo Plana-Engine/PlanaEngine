@@ -44,7 +44,7 @@ file(GLOB_RECURSE PUBLIC_HEADERS
 set(HEADER_ISOLATION_ERRORS "")
 set(PREFIX_ERRORS "")
 set(FORBIDDEN_INCLUDE_REGEX
-    "^[ \t]*#[ \t]*include[ \t]*[<\"](Windows\\.h|windows\\.h|WinSock2\\.h|winsock2\\.h|WS2tcpip\\.h|sys/socket\\.h|SDL3/|vulkan/|vk_mem_alloc\\.h|Volk/|volk\\.h|slang\\.h|slang-com-ptr\\.h|Jolt/|imgui\\.h|imgui_internal\\.h|imgui_impl_|fastgltf/|stb_image|lodepng\\.h|tracy/)([^>\"]*)[>\"]"
+    "^[ \t]*#[ \t]*include[ \t]*[<\"](Windows\\.h|windows\\.h|WinSock2\\.h|winsock2\\.h|WS2tcpip\\.h|sys/socket\\.h|SDL3/|vulkan/|vk_mem_alloc\\.h|Volk/|volk\\.h|slang\\.h|slang-com-ptr\\.h|Jolt/|imgui\\.h|imgui_internal\\.h|imgui_impl_|fastgltf/|stb_image|lodepng\\.h|tracy/|miniaudio\\.h|opus\\.h|opus/)([^>\"]*)[>\"]"
 )
 set(FORBIDDEN_PREFIX_REGEX
     "(^|[^A-Za-z0-9_])(class|struct|enum)[ \t]+(class[ \t]+)?(Plana|plana_)[A-Za-z0-9_]+"
