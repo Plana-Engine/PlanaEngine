@@ -28,6 +28,16 @@
       "LutStrength": 0.8,
       "Saturation": 1.06,
       "ShadowTint": [0.95, 0.97, 1.06]
+    },
+    "stage_show": {
+      "BloomEnabled": true,
+      "BloomIntensity": 0.1,
+      "BloomThreshold": 1.0,
+      "ColorGradingEnabled": true,
+      "Contrast": 1.06,
+      "DofEnabled": true,
+      "DofMaxCocRadiusPixels": 10.0,
+      "Saturation": 1.1
     }
   }
 }
