@@ -2186,15 +2186,18 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
                 const core::Vec3 CurRight = Trans.GetRight();
                 const f32 CurPitch = std::asin(std::clamp(CurForward.y, -1.0f, 1.0f));
                 const f32 HorizLenSq = CurForward.x * CurForward.x + CurForward.z * CurForward.z;
-                const f32 CurYaw = (HorizLenSq > 1e-6f) ? std::atan2(CurForward.x, -CurForward.z)
-                                                        : std::atan2(-CurRight.z, CurRight.x);
+                // Yaw follows the engine +Z-forward convention (same as characters): 0 faces +Z, +90 deg faces
+                // +X (the entity's left), so turning right (mouse right) decreases yaw.
+                const f32 CurYaw =
+                    (HorizLenSq > 1e-6f) ? std::atan2(CurForward.x, CurForward.z) : std::atan2(CurRight.z, -CurRight.x);
 
                 constexpr f32 MaxPitch = glm::radians(89.0f);
                 const f32 NewPitch = std::clamp(CurPitch + PitchDelta, -MaxPitch, MaxPitch);
-                const f32 NewYaw = CurYaw + YawDelta;
+                const f32 NewYaw = CurYaw - YawDelta;
 
-                const core::Quat YawQuat = glm::angleAxis(-NewYaw, core::Vec3{0.0f, 1.0f, 0.0f});
-                const core::Quat PitchQuat = glm::angleAxis(NewPitch, core::Vec3{1.0f, 0.0f, 0.0f});
+                // Rotating +Z about +X by -pitch lifts it to +Y for positive pitch.
+                const core::Quat YawQuat = glm::angleAxis(NewYaw, core::Vec3{0.0f, 1.0f, 0.0f});
+                const core::Quat PitchQuat = glm::angleAxis(-NewPitch, core::Vec3{1.0f, 0.0f, 0.0f});
                 Trans.Rotation = glm::normalize(YawQuat * PitchQuat);
                 if (Trans.ParentUuid.IsValid()) {
                     Trans.LocalRotation = Trans.Rotation;

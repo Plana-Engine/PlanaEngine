@@ -14,6 +14,14 @@ namespace {
 
 constexpr const char* DefaultMcpProtocolVersion = "2024-11-05";
 
+// Sent once in the MCP initialize result so every agent places and orients entities with the same axes
+// (AGENTS.md rule 16).
+constexpr const char* AxisConventionText =
+    "PlanaEngine axis convention: right-handed, +Y up, units in meters. Every entity, cameras included, faces its "
+    "local +Z axis; its right is local -X and its up is local +Y. 'In front of X by 2 m' = X.position + 2 * "
+    "(X.rotation * (0, 0, 1)). Rotations are quaternions [w, x, y, z]; a yaw of +90 deg about +Y turns +Z toward +X. "
+    "look_at turns local +Z toward the target. Positions are WorldPos64 [x, y, z] in meters.";
+
 nlohmann::json MakeMcpResult(const nlohmann::json& Id, nlohmann::json Result) {
     return nlohmann::json{
         {"jsonrpc", "2.0"},
@@ -213,6 +221,7 @@ nlohmann::json McpServerBridge::HandleInitialize(const nlohmann::json& Id, const
                  {"name", "plana-engine"},
                  {"version", "0.2.0"},
              }},
+            {"instructions", std::string(AxisConventionText)},
         }
     );
 }

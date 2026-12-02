@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "scene_name": "m6_character_closeup",
   "entities": [
     {
@@ -38,10 +38,10 @@
             0.72
           ],
           "rotation": [
+            -0.1254382,
+            -0.0043336,
             0.9915004,
-            -0.0342541,
-            0.1254382,
-            0.0043336
+            -0.0342541
           ],
           "scale": [
             1.0,
