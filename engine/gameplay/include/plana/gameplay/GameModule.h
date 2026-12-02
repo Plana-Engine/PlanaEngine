@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
 
@@ -108,6 +109,11 @@ public:
         (void)OutError;
         return true;
     }
+
+    // Game-rule state for agents and tests (subsystem.inspect "game", sim.step observe): what the module
+    // knows that components alone do not say, e.g. "player is driving", score, mission step. Called only
+    // on request, never per frame. Must not change state. Default: an empty object.
+    [[nodiscard]] virtual nlohmann::json Inspect(const GameModuleContext& Context) const;
 
     // Called during Runtime::Shutdown before engine subsystems tear down.
     virtual void OnShutdown(GameModuleContext& Context) {

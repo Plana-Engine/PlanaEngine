@@ -296,6 +296,8 @@ public:
 
     [[nodiscard]] nlohmann::json CapturePerfSnapshot(bool ResetPeaks = false);
     [[nodiscard]] nlohmann::json Inspect() const;
+    // Attached IGameModule name, scene requirement and its Inspect() game-rule state (agent "game" target).
+    [[nodiscard]] nlohmann::json InspectGameModule() const;
 
 private:
     // Which Initialize() stages came up, so a failure tears down exactly those (see RollBackInitialize).

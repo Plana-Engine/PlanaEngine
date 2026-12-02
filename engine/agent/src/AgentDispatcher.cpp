@@ -14,6 +14,7 @@
 #include "plana/core/Types.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileWatcher.h"
+#include "plana/platform/InputActionMap.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/CameraRigSystem.h"
@@ -713,6 +714,10 @@ bool AgentDispatcher::HandleSubsystemInspect(
         OutResult = TargetRuntime.GetInputActions().Inspect();
         return true;
     }
+    if (Target == "game" || Target == "game_module") {
+        OutResult = TargetRuntime.InspectGameModule();
+        return true;
+    }
     if (Target == "camera_rig") {
         OutResult = TargetRuntime.GetCameraRig().Inspect();
         return true;
@@ -942,6 +947,19 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
         return false;
     }
 
+    // Validate 'observe' before stepping: the step itself cannot be rolled back.
+    const nlohmann::json* Observe = nullptr;
+    if (Params.contains("observe") && !Params["observe"].is_null()) {
+        if (!ValidateObserveSpec(Params["observe"], OutError)) {
+            return false;
+        }
+        Observe = &Params["observe"];
+    }
+
+    const platform::InputActionMap& Actions = TargetRuntime.GetInputActions();
+    nlohmann::json ActionContexts = nlohmann::json::object();
+    nlohmann::json AxisContexts = nlohmann::json::object();
+
     std::vector<platform::InputFrame> StagedInputs;
     if (Params.contains("inputs") && !Params["inputs"].is_null()) {
         if (!Params["inputs"].is_array()) {
@@ -1028,6 +1046,45 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                     Frame.SetKeyDown(Key, true);
                 }
             }
+            if (InObj.contains("actions") && !InObj["actions"].is_null()) {
+                if (!InObj["actions"].is_array()) {
+                    OutError = "'inputs.actions' must be an array of input action names";
+                    return false;
+                }
+                for (const auto& ActionName : InObj["actions"]) {
+                    if (!ActionName.is_string()) {
+                        OutError = "'inputs.actions' entries must be strings";
+                        return false;
+                    }
+                    const auto& NameRef = ActionName.get_ref<const std::string&>();
+                    std::string Context;
+                    if (!Actions.ApplyActionToFrame(NameRef, Frame, Context, OutError)) {
+                        OutError = std::format("inputs.actions: {}", OutError);
+                        return false;
+                    }
+                    ActionContexts[NameRef] = Context;
+                }
+            }
+            if (InObj.contains("axes") && !InObj["axes"].is_null()) {
+                if (!InObj["axes"].is_object()) {
+                    OutError = "'inputs.axes' must be an object of axis name -> number";
+                    return false;
+                }
+                for (const auto& AxisItem : InObj["axes"].items()) {
+                    const std::string& AxisName = AxisItem.key();
+                    const nlohmann::json& AxisValue = AxisItem.value();
+                    if (!AxisValue.is_number()) {
+                        OutError = std::format("inputs.axes.{} must be a number", AxisName);
+                        return false;
+                    }
+                    std::string Context;
+                    if (!Actions.ApplyAxisToFrame(AxisName, AxisValue.get<f32>(), Frame, Context, OutError)) {
+                        OutError = std::format("inputs.axes: {}", OutError);
+                        return false;
+                    }
+                    AxisContexts[AxisName] = Context;
+                }
+            }
             u32 RepeatCount = 1u;
             if (!ReadOptionalU32(InObj, "repeat", 1u, RepeatCount, OutError)) {
                 return false;
@@ -1058,7 +1115,108 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
         {"total_frames", RStats.FramesExecuted},
         {"sim_ticks", RStats.SimTicksExecuted},
     };
+    if (!ActionContexts.empty() || !AxisContexts.empty()) {
+        // Which input context's binding each name resolved to (lets the agent spot a wrong-context guess).
+        OutResult["resolved_inputs"] = {{"actions", std::move(ActionContexts)}, {"axes", std::move(AxisContexts)}};
+    }
+    if (Observe != nullptr) {
+        OutResult["observe"] = BuildObservation(*Observe);
+    }
     return true;
+}
+
+bool AgentDispatcher::ValidateObserveSpec(const nlohmann::json& Spec, std::string& OutError) {
+    if (!Spec.is_object()) {
+        OutError = "'observe' must be an object";
+        return false;
+    }
+    for (const auto& Item : Spec.items()) {
+        const std::string& Key = Item.key();
+        const nlohmann::json& Value = Item.value();
+        if (Key == "entities") {
+            if (!Value.is_array()) {
+                OutError = "'observe.entities' must be an array of names or {name|uuid|entity_id} objects";
+                return false;
+            }
+            for (const nlohmann::json& Entry : Value) {
+                if (!Entry.is_string() && !Entry.is_object()) {
+                    OutError = "'observe.entities' entries must be a name string or an object";
+                    return false;
+                }
+            }
+        } else if (Key == "subsystems") {
+            if (!Value.is_array() || !std::ranges::all_of(Value, [](const nlohmann::json& V) {
+                    return V.is_string();
+                })) {
+                OutError = "'observe.subsystems' must be an array of subsystem names";
+                return false;
+            }
+        } else if (Key == "game" || Key == "input") {
+            if (!Value.is_boolean()) {
+                OutError = std::format("'observe.{}' must be a boolean", Key);
+                return false;
+            }
+        } else if (Key == "capture") {
+            if (!Value.is_object() && !Value.is_boolean()) {
+                OutError = "'observe.capture' must be a boolean or a render.capture params object";
+                return false;
+            }
+        } else {
+            OutError = std::format("unknown 'observe.{}' (expected entities, subsystems, game, input, capture)", Key);
+            return false;
+        }
+    }
+    return true;
+}
+
+nlohmann::json AgentDispatcher::BuildObservation(const nlohmann::json& Spec) {
+    // Errors here are reported per item instead of failing the call, because the frames already ran.
+    nlohmann::json Out = nlohmann::json::object();
+    if (Spec.contains("entities")) {
+        nlohmann::json Entities = nlohmann::json::array();
+        for (const nlohmann::json& Item : Spec["entities"]) {
+            nlohmann::json Query = Item.is_string() ? nlohmann::json{{"name", Item}} : Item;
+            Query["subsystem"] = Query.value("subsystem", std::string{"all"});
+            nlohmann::json Result;
+            std::string Error;
+            if (HandleSubsystemInspect(Query, Result, Error)) {
+                Entities.push_back(std::move(Result));
+            } else {
+                Entities.push_back({{"query", Item}, {"error", Error}});
+            }
+        }
+        Out["entities"] = std::move(Entities);
+    }
+    if (Spec.contains("subsystems")) {
+        nlohmann::json Subsystems = nlohmann::json::object();
+        for (const nlohmann::json& Name : Spec["subsystems"]) {
+            nlohmann::json Result;
+            std::string Error;
+            if (HandleSubsystemInspect({{"subsystem", Name}}, Result, Error)) {
+                Subsystems[Name.get<std::string>()] = std::move(Result);
+            } else {
+                Subsystems[Name.get<std::string>()] = {{"error", Error}};
+            }
+        }
+        Out["subsystems"] = std::move(Subsystems);
+    }
+    if (Spec.value("game", false)) {
+        Out["game"] = TargetRuntime.InspectGameModule();
+    }
+    if (Spec.value("input", false)) {
+        Out["input"] = TargetRuntime.GetInputActions().InspectLastResolved();
+    }
+    if (Spec.contains("capture") && !(Spec["capture"].is_boolean() && !Spec["capture"].get<bool>())) {
+        const nlohmann::json CaptureParams = Spec["capture"].is_object() ? Spec["capture"] : nlohmann::json::object();
+        nlohmann::json Result;
+        std::string Error;
+        if (HandleRenderCapture(CaptureParams, Result, Error)) {
+            Out["capture"] = std::move(Result);
+        } else {
+            Out["capture"] = {{"error", Error}};
+        }
+    }
+    return Out;
 }
 
 bool AgentDispatcher::HandleRenderCapture(
@@ -1432,33 +1590,16 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
             .Description =
                 "Inspect live engine subsystem state as structured JSON, or inspect per-entity runtime state "
                 "(AnimGraph/2D BlendSpace/IK/Retarget/Morphs, Jolt Physics/Ragdoll) by specifying name, uuid, or "
-                "entity_id",
+                "entity_id. 'game' returns the game module's rule state (IGameModule::Inspect)",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
                  {
                      {"subsystem",
                       {{"type", "string"},
-                       {"enum",
-                        {"all",
-                         "runtime",
-                         "world",
-                         "render",
-                         "rhi",
-                         "platform",
-                         "jobs",
-                         "vfs",
-                         "watcher",
-                         "tuning",
-                         "asset",
-                         "assets",
-                         "asset_manager",
-                         "physics",
-                         "anim",
-                         "animation",
-                         "input",
-                         "camera_rig",
-                         "agent"}}}},
+                       {"enum", {"all",  "runtime",   "world",  "render",     "rhi",    "platform",      "jobs",
+                                 "vfs",  "watcher",   "tuning", "asset",      "assets", "asset_manager", "physics",
+                                 "anim", "animation", "input",  "camera_rig", "game",   "agent"}}}},
                      {"name", {{"type", "string"}}},
                      {"uuid", {{"type", "string"}}},
                      {"entity_id", {{"type", "integer"}, {"minimum", 0}}},
@@ -1517,13 +1658,40 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "sim_step",
             .RpcMethod = "sim.step",
-            .Description = "Advance deterministic fixed-timestep simulation by N frames",
+            .Description =
+                "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
+                "then optionally observe the result in the same call. Each inputs[] entry is one frame "
+                "(repeat=N for N frames): raw fields (move_axis, look_delta, triggers, buttons, keys) and/or "
+                "input action names (actions: [\"jump\"], axes: {\"throttle\": 1.0}), resolved against the "
+                "active input context, then Default, then other contexts. observe: {entities, subsystems, "
+                "game, input, capture}",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
                  {
                      {"frames", {{"type", "integer"}, {"minimum", 0}, {"maximum", 100000}}},
-                     {"inputs", {{"type", "array"}, {"items", {{"type", "object"}}}}},
+                     {"inputs",
+                      {{"type", "array"},
+                       {"items",
+                        {{"type", "object"},
+                         {"properties",
+                          {
+                              {"actions", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                              {"axes", {{"type", "object"}, {"additionalProperties", {{"type", "number"}}}}},
+                              {"buttons", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                              {"keys", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                              {"repeat", {{"type", "integer"}, {"minimum", 1}, {"maximum", 10000}}},
+                          }}}}}},
+                     {"observe",
+                      {{"type", "object"},
+                       {"properties",
+                        {
+                            {"entities", {{"type", "array"}}},
+                            {"subsystems", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                            {"game", {{"type", "boolean"}}},
+                            {"input", {{"type", "boolean"}}},
+                            {"capture", {{"type", {"boolean", "object"}}}},
+                        }}}},
                  }},
             },
         }
