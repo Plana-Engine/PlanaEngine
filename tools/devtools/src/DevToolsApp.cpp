@@ -53,7 +53,7 @@ constexpr u32 DecodeBindlessTexId(ImTextureID TexId) noexcept {
 }
 
 // Gitignored folder for local-only scenes that use non-redistributable assets.
-constexpr std::string_view LocalScenePrefix = "scenes/local/";
+constexpr std::string_view LocalScenePrefix = "local/scenes/";
 
 struct ManagedImGuiTexture {
     rhi::TextureHandle GpuTexture{};
@@ -451,12 +451,13 @@ struct DevToolsSession::ImplState {
         if (RuntimePtr == nullptr) {
             return {};
         }
-        // Every scene under scenes/ (sorted, subdirectories included), with the gitignored local-only scenes
-        // (scenes/local/<asset>/) moved after the committed ones.
-        std::vector<std::string> Scenes = RuntimePtr->GetVfs().ListFiles("scenes", ".scene.json", true);
-        (void)std::ranges::stable_partition(Scenes, [](const std::string& Path) {
-            return !Path.starts_with(LocalScenePrefix);
-        });
+        // Every committed scene under scenes/ (sorted, subdirectories included), followed by the gitignored
+        // local-only scenes under local/scenes/<asset>/ (sorted).
+        const platform::VirtualFileSystem& Vfs = RuntimePtr->GetVfs();
+        std::vector<std::string> Scenes = Vfs.ListFiles("scenes", ".scene.json", true);
+        for (std::string& LocalScene : Vfs.ListFiles("local/scenes", ".scene.json", true)) {
+            Scenes.push_back(std::move(LocalScene));
+        }
         return Scenes;
     }
 
@@ -764,7 +765,7 @@ struct DevToolsSession::ImplState {
             LoadableScenes = ListLoadableScenes();
         }
 
-        // ListLoadableScenes() returns committed scenes first, then local-only ones under scenes/local/.
+        // ListLoadableScenes() returns committed scenes first, then local-only ones under local/scenes/.
         const auto LocalBegin = std::ranges::find_if(LoadableScenes, [](const std::string& Path) {
             return Path.starts_with(LocalScenePrefix);
         });
@@ -795,7 +796,7 @@ struct DevToolsSession::ImplState {
             DrawSceneItems(ProjectScenes, std::string_view{});
         }
 
-        // Shown only when local-only scenes exist (scenes/local/ is gitignored, so fresh clones have none).
+        // Shown only when local-only scenes exist (content/local/ is gitignored, so fresh clones have none).
         if (!LocalScenes.empty()) {
             ImGui::SeparatorText("Local only (not committed)");
             DrawSceneItems(LocalScenes, LocalScenePrefix);

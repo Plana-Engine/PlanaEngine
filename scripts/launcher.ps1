@@ -843,16 +843,17 @@ function Invoke-ScenePicker {
         return
     }
     $ScenesDir = Join-Path $ContentDir "scenes"
-    $LocalScenesDir = Join-Path $ScenesDir "local"
+    $LocalScenesDir = Join-Path $ContentDir "local\scenes"
     $SceneFiles = @()
+    # Committed scenes (content/scenes/, any depth) first, then gitignored local-only scenes under
+    # content/local/scenes/<asset>/, matching the DevTools "Load Scene" grouping.
     if (Test-Path $ScenesDir) {
-        # Committed scenes first (any depth outside scenes/local/), then gitignored local-only scenes
-        # under scenes/local/<asset>/, matching the DevTools "Load Scene" grouping.
-        $AllScenes = @(Get-ChildItem -File -Recurse -Path $ScenesDir -Filter "*.scene.json" |
+        $SceneFiles += @(Get-ChildItem -File -Recurse -Path $ScenesDir -Filter "*.scene.json" |
             Where-Object { $_.Name -ne "default_sandbox.scene.json" } |
             Sort-Object FullName)
-        $SceneFiles = @($AllScenes | Where-Object { -not $_.FullName.StartsWith($LocalScenesDir + "\", [System.StringComparison]::OrdinalIgnoreCase) }) +
-            @($AllScenes | Where-Object { $_.FullName.StartsWith($LocalScenesDir + "\", [System.StringComparison]::OrdinalIgnoreCase) })
+    }
+    if (Test-Path $LocalScenesDir) {
+        $SceneFiles += @(Get-ChildItem -File -Recurse -Path $LocalScenesDir -Filter "*.scene.json" | Sort-Object FullName)
     }
 
     $SubItems = @(
@@ -865,13 +866,13 @@ function Invoke-ScenePicker {
     $SceneProjects = @{}
     $Idx = 5
     foreach ($File in $SceneFiles) {
-        # VFS logical path (scenes/...), the same form DevTools "Load Scene" uses.
-        $SceneId = "scenes/" + $File.FullName.Substring($ScenesDir.Length + 1).Replace("\", "/")
+        # VFS logical path (scenes/... or local/scenes/...), the same form DevTools "Load Scene" uses.
+        $SceneId = $File.FullName.Substring($ContentDir.Length + 1).Replace("\", "/")
         $IsLocal = $File.FullName.StartsWith($LocalScenesDir + "\", [System.StringComparison]::OrdinalIgnoreCase)
         if ($IsLocal) {
             $RelPath = $File.FullName.Substring($LocalScenesDir.Length + 1).Replace("\", "/")
             $Label = ("로컬 전용: {0}" -f $RelPath)
-            $Desc = "content\scenes\local 폴더의 로컬 전용 씬(커밋되지 않음)을 불러와 엽니다."
+            $Desc = "content\local\scenes 폴더의 로컬 전용 씬(커밋되지 않음)을 불러와 엽니다."
         } else {
             $RelPath = $File.FullName.Substring($ScenesDir.Length + 1).Replace("\", "/")
             $Label = ("씬 파일: {0}" -f $RelPath)
