@@ -104,20 +104,12 @@ const core::TypeDescriptor& VehicleGameplayTuningParams::DescribeType() {
 
 const core::TypeDescriptor& VehicleOccupantComponent::DescribeType() {
     constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
-    constexpr core::FieldFlags CommandFlags = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<VehicleOccupantComponent>(
             "VehicleOccupant",
             "Content-layer vehicle enter/drive/exit state machine for characters."
         )
             .Field("enabled", "Enabled", &VehicleOccupantComponent::Enabled)
-            .Field("gameplay_tuning_profile", "GameplayTuningProfile", &VehicleOccupantComponent::GameplayTuningProfile)
-            .Field(
-                "interact_requested",
-                "InteractRequested",
-                &VehicleOccupantComponent::InteractRequested,
-                CommandFlags
-            )
             .EnumField(
                 "state",
                 "State",
@@ -125,12 +117,8 @@ const core::TypeDescriptor& VehicleOccupantComponent::DescribeType() {
                 GetVehicleOccupantStateEnumEntries(),
                 TelemetryFlags
             )
-            .Field(
-                "occupied_vehicle_name",
-                "OccupiedVehicleName",
-                &VehicleOccupantComponent::OccupiedVehicleName,
-                TelemetryFlags
-            )
+            .Field("occupied_vehicle", "OccupiedVehicle", &VehicleOccupantComponent::OccupiedVehicle, TelemetryFlags)
+            .Field("state_timer_sec", "StateTimerSec", &VehicleOccupantComponent::StateTimerSec, TelemetryFlags)
             .Build();
     return Descriptor;
 }
@@ -146,6 +134,7 @@ const core::TypeDescriptor& VehicleGameplayComponent::DescribeType() {
             .Field("gameplay_tuning_profile", "GameplayTuningProfile", &VehicleGameplayComponent::GameplayTuningProfile)
             .Field("enable_arcade_assist", "EnableArcadeAssist", &VehicleGameplayComponent::EnableArcadeAssist)
             .Field("horn_active", "HornActive", &VehicleGameplayComponent::HornActive, TelemetryFlags)
+            .Field("driver", "Driver", &VehicleGameplayComponent::Driver, TelemetryFlags)
             .Build();
     return Descriptor;
 }

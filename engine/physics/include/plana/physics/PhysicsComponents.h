@@ -21,6 +21,8 @@ struct RigidBodyComponent {
     bool LockRotationX = false;
     bool LockRotationY = false;
     bool LockRotationZ = false;
+    // Dynamic: initial / commanded velocity. Kinematic: Jolt read-back only; KinematicMotionComponent (or a
+    // Transform write) is the single way to move a kinematic body.
     core::Vec3 LinearVelocity{0.0f, 0.0f, 0.0f};
     core::Vec3 AngularVelocityRad{0.0f, 0.0f, 0.0f};
     bool Enabled = true;

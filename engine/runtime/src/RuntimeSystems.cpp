@@ -87,10 +87,22 @@ bool Runtime::RegisterEngineSystems() {
             }
         },
     });
+    // KinematicMotion moves transforms before physics reads them, so a Kinematic RigidBody it drives reaches Jolt
+    // (MoveKinematic) in the same tick instead of being snapped back by physics.sync_to_world.
+    Add(world::SystemDesc{
+        .Name = "world.kinematic_motion",
+        .Stage = world::SystemStage::PrePhysics,
+        .After = {"runtime.ragdoll_activation"},
+        .Reads = {"KinematicMotionComponent"},
+        .Writes = {"TransformComponent"},
+        .Run = [this](world::SystemContext& /*Ctx*/) {
+            Self->ActiveWorld.StepKinematicMotion(Self->Config.FixedTimestepSeconds, Self->CurrentTick.SimSpeed);
+        },
+    });
     Add(world::SystemDesc{
         .Name = "physics.sync_from_world",
         .Stage = world::SystemStage::PrePhysics,
-        .After = {"runtime.ragdoll_activation"},
+        .After = {"world.kinematic_motion"},
         .Reads = {"TransformComponent", "RigidBodyComponent", "CharacterControllerComponent", "VehicleComponent"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
@@ -101,18 +113,8 @@ bool Runtime::RegisterEngineSystems() {
 
     // --- Physics ---
     Add(world::SystemDesc{
-        .Name = "world.step_simulation",
-        .Stage = world::SystemStage::Physics,
-        .Reads = {"KinematicMotionComponent"},
-        .Writes = {"TransformComponent"},
-        .Run = [this](world::SystemContext& /*Ctx*/) {
-            Self->ActiveWorld.StepSimulation(Self->Config.FixedTimestepSeconds, Self->CurrentTick.SimSpeed);
-        },
-    });
-    Add(world::SystemDesc{
         .Name = "physics.step",
         .Stage = world::SystemStage::Physics,
-        .After = {"world.step_simulation"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene() && Self->CurrentTick.EffectiveSimDt > 0.0) {
                 Self->Physics.Step(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDt);

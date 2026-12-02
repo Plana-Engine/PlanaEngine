@@ -304,7 +304,6 @@ struct TrackedVehicleRecord {
     core::WorldPos64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
-    f32 SmoothedSteerInput = 0.0f;
     bool HandbrakeActive = false;
     std::array<bool, 4> CachedWheelGrounded{false, false, false, false};
     std::array<SurfaceType, 4> WheelSurfaces{
@@ -349,9 +348,9 @@ struct TrackedCharacterRecord {
     core::WorldPos64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
-    f32 CoyoteTimerSec = 0.0f;
-    f32 JumpBufferTimerSec = 0.0f;
-    bool UsingCrouchShape = false;
+    // Which capsule the CharacterVirtual currently holds (mirror of CharacterControllerComponent::UsingCrouchShape,
+    // which is the carried state; coyote / jump buffer timers live only on the component).
+    bool AppliedCrouchShape = false;
     bool RegisteredInVsCharacter = false;
     CharacterMovementState CachedState = CharacterMovementState::Grounded;
     bool CachedGrounded = false;

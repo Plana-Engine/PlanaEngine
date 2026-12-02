@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "TestTempPath.h"
@@ -13,6 +14,7 @@
 #include "plana/core/Log.h"
 #include "plana/games/vehicle_sandbox/VehicleGameplayComponents.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/physics/VehicleComponents.h"
@@ -59,7 +61,7 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     REQUIRE(WorldA.IsAlive(Recycled));
 
     // Step deterministic kinematic motion and verify positions.
-    WorldA.StepSimulation(0.5, 1.0);
+    WorldA.StepKinematicMotion(0.5, 1.0);
     const auto* Moved0 = WorldA.TryGet<plana::world::TransformComponent>(Handles[0]);
     REQUIRE(Moved0 != nullptr);
     REQUIRE(Moved0->Position.X == Catch::Approx(0.5));
@@ -800,4 +802,55 @@ TEST_CASE(
 
     Engine.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache", "[world][ecs]") {
+    using namespace plana;
+
+    world::World TestWorld;
+    physics::PhysicsWorld::RegisterComponents(TestWorld);
+
+    const core::Uuid CarId = core::Uuid::FromSeed(77u, 1u);
+    const world::EntityId Car = TestWorld.CreateEntity("Car", CarId);
+    const world::EntityId Wheel = TestWorld.CreateEntity("Wheel");
+
+    world::EntityRef Ref = TestWorld.MakeRef(Car);
+    CHECK(Ref.Id == CarId);
+    CHECK(Ref.Entity == Car);
+    CHECK(TestWorld.Resolve(Ref) == Car);
+    CHECK_FALSE(TestWorld.Resolve(world::EntityRef{}).IsValid());
+
+    // The linked entity goes away: the cache must not hand out the dead handle.
+    REQUIRE(TestWorld.DestroyEntity(Car));
+    CHECK_FALSE(TestWorld.Resolve(std::as_const(Ref)).IsValid());
+
+    // The same Uuid comes back in a new slot (scene reload): the non-const Resolve refreshes the cache.
+    const world::EntityId Reloaded = TestWorld.CreateEntity("Car", CarId);
+    CHECK(TestWorld.Resolve(Ref) == Reloaded);
+    CHECK(Ref.Entity == Reloaded);
+
+    // Scenes and agents see only the Uuid; writing a different Uuid drops the cache.
+    auto& WheelVis = TestWorld.AddOrReplace<physics::VehicleWheelVisualComponent>(Wheel);
+    WheelVis.Vehicle = Ref;
+    const nlohmann::json Saved = TestWorld.SerializeEntity(Wheel);
+    REQUIRE(Saved["components"]["VehicleWheelVisual"]["vehicle"] == CarId.ToString());
+
+    std::string Error;
+    const core::Uuid OtherId = core::Uuid::FromSeed(77u, 2u);
+    REQUIRE(TestWorld.ApplyEntityComponentsJson(
+        Wheel,
+        nlohmann::json{{"VehicleWheelVisual", {{"vehicle", OtherId.ToString()}}}},
+        Error
+    ));
+    const auto* Patched = TestWorld.TryGet<physics::VehicleWheelVisualComponent>(Wheel);
+    REQUIRE(Patched != nullptr);
+    CHECK(Patched->Vehicle.Id == OtherId);
+    CHECK_FALSE(Patched->Vehicle.Entity.IsValid());
+
+    // The old name / uuid keys are gone (scripts/migrate_scene_entity_refs.py converts scenes).
+    CHECK_FALSE(TestWorld.ApplyEntityComponentsJson(
+        Wheel,
+        nlohmann::json{{"VehicleWheelVisual", {{"vehicle_entity_name", "Car"}}}},
+        Error
+    ));
 }

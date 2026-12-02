@@ -1655,9 +1655,7 @@ nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, worl
             {"profile", CharRec.ProfileName},
             {"state", CharacterMovementStateToString(CharRec.CachedState)},
             {"grounded", CharRec.CachedGrounded},
-            {"using_crouch_shape", CharRec.UsingCrouchShape},
-            {"coyote_timer_sec", CharRec.CoyoteTimerSec},
-            {"jump_buffer_timer_sec", CharRec.JumpBufferTimerSec},
+            {"applied_crouch_shape", CharRec.AppliedCrouchShape},
         };
     }
 

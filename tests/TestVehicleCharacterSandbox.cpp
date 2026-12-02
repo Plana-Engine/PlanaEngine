@@ -748,7 +748,7 @@ TEST_CASE(
     CHECK(Phys.GetTotalBodyCount() == 2u);
 
     // 4. Destroying the active driver entity mid-drive via VehicleSandboxModule must immediately
-    // clear DriverEntity, zero throttle, and engage ParkingBrakeEngaged!
+    // clear the Driver link, zero throttle, and engage ParkingBrakeEngaged!
     {
         games::vehicle_sandbox::VehicleSandboxModule Mod;
         runtime::RuntimeConfig ModCfg{};
@@ -785,7 +785,7 @@ TEST_CASE(
         const auto* DeadDriverGame = ModWorld.TryGet<games::vehicle_sandbox::VehicleGameplayComponent>(C);
         REQUIRE(DeadDriverCar != nullptr);
         REQUIRE(DeadDriverGame != nullptr);
-        CHECK_FALSE(DeadDriverGame->DriverEntity.IsValid());
+        CHECK_FALSE(DeadDriverGame->Driver.IsSet());
         CHECK(DeadDriverCar->ThrottleInput == 0.0f);
         CHECK(DeadDriverCar->ParkingBrakeEngaged);
         ModEngine.Shutdown();

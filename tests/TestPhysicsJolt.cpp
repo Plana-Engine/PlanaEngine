@@ -238,7 +238,7 @@ TEST_CASE(
     const world::EntityId WheelFl = SimWorld.CreateEntity("WheelFL");
     SimWorld.AddOrReplace<world::TransformComponent>(WheelFl);
     auto& WheelVis = SimWorld.AddOrReplace<physics::VehicleWheelVisualComponent>(WheelFl);
-    WheelVis.VehicleEntityName = "SportsCoupe";
+    WheelVis.Vehicle = world::EntityRef{.Id = SimWorld.GetUuid(Coupe)};
     WheelVis.WheelIndex = 0u;
 
     constexpr f64 Dt = 1.0 / 60.0;
@@ -251,7 +251,7 @@ TEST_CASE(
     }
     CHECK(Veh.GroundedWheelCount == 4u);
     CHECK(Veh.DominantSurface == physics::SurfaceType::Asphalt);
-    CHECK(WheelVis.VehicleEntity == Coupe);
+    CHECK(WheelVis.Vehicle.Entity == Coupe);  // cache resolved from the saved Uuid
 
     // 2. Accelerate straight at full throttle -> verify zero-delay gear 1 launch!
     Veh.ThrottleInput = 1.0f;
@@ -393,6 +393,90 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     const core::Vec3 StrafeHoriz{StrafeVel.x, 0.0f, StrafeVel.z};
     REQUIRE(glm::length(StrafeHoriz) > 0.1f);
     CHECK(glm::dot(glm::normalize(StrafeHoriz), ExpectedRight) > 0.95f);
+
+    Phys.Shutdown();
+    Jobs.Shutdown();
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE(
+    "Physics carried state lives in components and survives a rebuild of the Jolt tracking tables",
+    "[physics][ecs][state]"
+) {
+    using namespace plana;
+
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+
+    physics::PhysicsWorld Phys;
+    REQUIRE(Phys.Initialize(Jobs));
+    Phys.BindWorldLifecycle(SimWorld);
+
+    const world::EntityId Floor = SimWorld.CreateEntity("Floor");
+    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPos64{0.0, -0.5, 0.0};
+    auto& FloorCol = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
+    FloorCol.Shape = physics::ColliderShapeKind::Box;
+    FloorCol.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
+    FloorCol.Surface = physics::SurfaceType::Asphalt;
+
+    const world::EntityId Walker = SimWorld.CreateEntity("Walker");
+    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPos64{0.0, 0.95, 0.0};
+    SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+
+    const world::EntityId Coupe = SimWorld.CreateEntity("Coupe");
+    SimWorld.AddOrReplace<world::TransformComponent>(Coupe).Position = core::WorldPos64{40.0, 0.70, 0.0};
+    SimWorld.AddOrReplace<physics::RigidBodyComponent>(Coupe).MotionKind = physics::BodyMotionKind::Dynamic;
+    SimWorld.AddOrReplace<physics::VehicleComponent>(Coupe);
+
+    constexpr f64 Dt = 1.0 / 60.0;
+    const auto StepTicks = [&](int Ticks) {
+        for (int Tick = 0; Tick < Ticks; ++Tick) {
+            Phys.SyncFromWorld(SimWorld, Dt);
+            Phys.Step(SimWorld, Dt);
+            Phys.SyncToWorld(SimWorld);
+        }
+    };
+    const auto CharOf = [&]() -> physics::CharacterControllerComponent& {
+        return *SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
+    };
+    const auto VehOf = [&]() -> physics::VehicleComponent& {
+        return *SimWorld.TryGet<physics::VehicleComponent>(Coupe);
+    };
+    StepTicks(45);
+    REQUIRE(CharOf().IsGrounded);
+    REQUIRE(VehOf().GroundedWheelCount == 4u);
+
+    // Crouching blocks a jump, so the jump press stays buffered in the component; the steering wheel is mid-turn.
+    CharOf().CrouchHeld = true;
+    VehOf().SteerInput = 1.0f;
+    StepTicks(3);
+    REQUIRE(CharOf().UsingCrouchShape);
+    CharOf().JumpRequested = true;
+    StepTicks(1);
+    CHECK(CharOf().JumpBufferTimerSec > 0.0f);
+    CHECK(CharOf().CoyoteTimerSec > 0.0f);
+    CHECK(CharOf().Velocity.y < 1.0f);
+    const f32 SteerBeforeRebuild = VehOf().CurrentSteerInput;
+    REQUIRE(SteerBeforeRebuild > 0.2f);
+    REQUIRE(SteerBeforeRebuild < 0.95f);
+
+    // Drop every Jolt record (as a scene reload or Fast Restart would) and rebuild from the world alone: standing up
+    // on the next tick must fire the buffered jump, and steering must continue from where it was, not from zero.
+    Phys.ResetSimulationState();
+    CHECK(Phys.Inspect()["tracked_characters"].get<u64>() == 0u);
+    CHECK(Phys.Inspect()["tracked_vehicles"].get<u64>() == 0u);
+    CharOf().CrouchHeld = false;
+    StepTicks(1);
+    CHECK_FALSE(CharOf().UsingCrouchShape);
+    CHECK(CharOf().Velocity.y > 2.0f);
+    CHECK(CharOf().JumpBufferTimerSec == 0.0f);
+    CHECK(VehOf().CurrentSteerInput > SteerBeforeRebuild);
 
     Phys.Shutdown();
     Jobs.Shutdown();

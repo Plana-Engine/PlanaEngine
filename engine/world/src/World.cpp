@@ -3,6 +3,7 @@
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <utility>
 
 #include "plana/core/Profiler.h"
 
@@ -207,6 +208,28 @@ EntityId World::FindEntityByUuid(const core::Uuid& Id) const noexcept {
         return EntityId{};
     }
     return Found->second;
+}
+
+EntityRef World::MakeRef(EntityId Entity) const noexcept {
+    if (!IsAlive(Entity)) {
+        return EntityRef{};
+    }
+    return EntityRef{.Id = Slots[Entity.Index].Id, .Entity = Entity};
+}
+
+EntityId World::Resolve(const EntityRef& Ref) const noexcept {
+    if (!Ref.Id.IsValid()) {
+        return EntityId{};
+    }
+    if (IsAlive(Ref.Entity) && Slots[Ref.Entity.Index].Id == Ref.Id) {
+        return Ref.Entity;
+    }
+    return FindEntityByUuid(Ref.Id);
+}
+
+EntityId World::Resolve(EntityRef& Ref) const noexcept {
+    Ref.Entity = Resolve(std::as_const(Ref));
+    return Ref.Entity;
 }
 
 EntityId World::FindEntityByName(std::string_view Name) const noexcept {
@@ -502,7 +525,7 @@ bool World::RemoveEntityComponentsByName(
     return true;
 }
 
-void World::StepSimulation(f64 FixedDeltaSeconds, f64 SpeedScale) {
+void World::StepKinematicMotion(f64 FixedDeltaSeconds, f64 SpeedScale) {
     const f64 EffectiveDt = FixedDeltaSeconds * SpeedScale;
     if (EffectiveDt == 0.0) {
         return;
