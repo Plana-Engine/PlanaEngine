@@ -290,6 +290,13 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 core::FieldFlags::Inspectable,
                 "Smoothed focus distance currently fed to the renderer"
             )
+            .Field(
+                "cut_serial",
+                "CutSerial",
+                &CameraComponent::CutSerial,
+                core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable,
+                "Bump to mark a camera cut: renderer TAA / fog / exposure history resets for the new view"
+            )
             .Build();
     return Desc;
 }

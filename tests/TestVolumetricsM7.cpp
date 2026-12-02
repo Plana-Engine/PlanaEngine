@@ -2,6 +2,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -292,5 +293,106 @@ TEST_CASE("M8 volumetrics: light step response of the fog history is recorded", 
             Engine.Shutdown();
         }
     }
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+namespace {
+
+// Moves the primary camera; with Cut set, marks the move as a hard cut (CameraComponent::MarkCut).
+void PlaceCamera(runtime::Runtime& Engine, const core::WorldPos64& Position, bool Cut) {
+    Engine.GetWorld().EachDeterministic<world::TransformComponent, world::CameraComponent>(
+        [&](world::EntityId, world::TransformComponent& Trans, world::CameraComponent& Cam) {
+            Trans.Position = Position;
+            if (Cut) {
+                Cam.MarkCut();
+            }
+        }
+    );
+}
+
+[[nodiscard]] double MeanAbsDiff(const render::ImageRgba8& A, const render::ImageRgba8& B, u32& OutMaxDiff) {
+    OutMaxDiff = 0u;
+    if (A.Pixels.size() != B.Pixels.size() || A.Pixels.empty()) {
+        OutMaxDiff = 255u;
+        return 1.0;
+    }
+    u64 Sum = 0;
+    u64 Channels = 0;
+    for (usize Idx = 0; Idx < A.Pixels.size(); ++Idx) {
+        if ((Idx % 4u) == 3u) {
+            continue;
+        }
+        const u32 Diff = static_cast<u32>(std::abs(static_cast<i32>(A.Pixels[Idx]) - static_cast<i32>(B.Pixels[Idx])));
+        Sum += Diff;
+        ++Channels;
+        OutMaxDiff = std::max(OutMaxDiff, Diff);
+    }
+    return static_cast<double>(Sum) / (255.0 * static_cast<double>(Channels));
+}
+
+}  // namespace
+
+TEST_CASE(
+    "M8 camera cut: the frame after a cut does not depend on the view before it",
+    "[render][volumetrics][camera][m8]"
+) {
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    const core::WorldPos64 StartView{0.0, 2.6, 7.2};
+    const core::WorldPos64 CutView{2.4, 1.7, 5.2};
+
+    // Renders HistoryFrames frames from HistoryView (TAA, froxel fog history and auto exposure all accumulate),
+    // moves to CutView (a hard cut when Cut is set) and captures the next frame.
+    const auto RenderAfter =
+        [&](const core::WorldPos64& HistoryView, bool Cut, render::ImageRgba8& OutImage, u64& OutCuts) {
+            runtime::Runtime Engine;
+            if (!Engine.Initialize(MakeConfig())) {
+                return false;
+            }
+            world::EngineTuningParams& Params = Engine.GetTuning().GetEngineParamsMutable();
+            Params.AntiAliasing = world::TuningAntiAliasing::Taa;
+            Params.AutoExposureEnabled = true;
+            SetFogProfile(Engine, "stage_haze");
+            PlaceCamera(Engine, HistoryView, false);
+            REQUIRE(Engine.StepFrames(2) == 2ULL);
+            render::ImageRgba8 Image{};
+            for (u32 Frame = 0; Frame < 20u; ++Frame) {
+                REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+            }
+            PlaceCamera(Engine, CutView, Cut);
+            REQUIRE(Engine.RenderAndCaptureOffscreen(OutImage, true));
+            const render::Renderer* Ren = Engine.GetRenderer();
+            REQUIRE(Ren != nullptr);
+            OutCuts = Ren->Inspect().value("camera_cuts", u64{0});
+            Engine.Shutdown();
+            return true;
+        };
+
+    render::ImageRgba8 CutFromElsewhere{};
+    u64 Cuts = 0;
+    if (!RenderAfter(StartView, true, CutFromElsewhere, Cuts)) {
+        core::Logger::SetConsoleEnabled(PrevConsole);
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 camera cut test");
+    }
+    CHECK(Cuts == 1u);
+
+    // Reference: the same cut taken while already standing at CutView, so no other view is in any history.
+    render::ImageRgba8 CutInPlace{};
+    REQUIRE(RenderAfter(CutView, true, CutInPlace, Cuts));
+    // Control: the same move without a cut blends the old view in through TAA / fog history / exposure.
+    render::ImageRgba8 MovedWithoutCut{};
+    REQUIRE(RenderAfter(StartView, false, MovedWithoutCut, Cuts));
+    CHECK(Cuts == 0u);
+
+    u32 CutMaxDiff = 0u;
+    u32 LagMaxDiff = 0u;
+    const double CutDiff = MeanAbsDiff(CutFromElsewhere, CutInPlace, CutMaxDiff);
+    const double LagDiff = MeanAbsDiff(MovedWithoutCut, CutInPlace, LagMaxDiff);
+    INFO("cut: mean " << CutDiff << " max " << CutMaxDiff << "; no cut: mean " << LagDiff << " max " << LagMaxDiff);
+    CHECK(CutMaxDiff <= 2u);
+    CHECK(LagDiff > 0.002);
+    CHECK(LagDiff > CutDiff * 4.0);
+
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
