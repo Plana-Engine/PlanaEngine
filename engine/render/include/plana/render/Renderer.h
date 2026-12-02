@@ -52,6 +52,12 @@ struct RenderFrameStats {
     bool DepthPrepassRendered = false;
     bool DepthOfFieldRendered = false;
     bool ColorGradingApplied = false;
+
+    // M7 clustered local lights
+    u32 LocalLights = 0;
+    u32 LightClustersNonEmpty = 0;
+    u32 MaxLightsPerCluster = 0;
+    f32 AvgLightsPerCluster = 0.0f;
 };
 
 // Outcome of Renderer::ReloadShaders() (shader Hot Reload).

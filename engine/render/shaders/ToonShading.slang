@@ -19,6 +19,7 @@ struct ToonSurface {
     float3 B;
     float3 V;
     float3 L;
+    float3 KeyRadiance;   // Radiance of the key light along L (sun, or the ToonKeyLight spot)
     float3 CameraRelativePos;
     float2 Uv0;
     float2 FragCoord;
@@ -53,7 +54,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
     const bool HasFaceFrame = Inst.FaceCenterAndRadius.w > 0.0;
     const bool IsFaceLike = (Role == PartRoleFace || Role == PartRoleBrow || Role == PartRoleEye);
 
-    float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
+    float3 SunRadiance = S.KeyRadiance;
     float IblIntensity = Globals.SunColorAndIblIntensity.w;
 
     // --- 1. Spherical normal correction: face parts shade like a smooth sphere around the head ---

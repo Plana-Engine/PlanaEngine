@@ -1,0 +1,164 @@
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <random>
+#include <span>
+#include <vector>
+
+#include "plana/core/Math.h"
+#include "plana/render/LightClusters.h"
+
+// M7 W5: CPU clustered light binning. The fragment shaders pick their cluster with the same formula as
+// render::ComputeLightClusterIndex, so every point a light reaches must find that light in its cluster.
+
+namespace {
+
+using namespace plana;
+
+[[nodiscard]] bool ClusterHasLight(const render::LightClusterResult& Result, u32 Cluster, u32 Light) {
+    const u32 Offset = Result.ClusterOffsetCount[static_cast<usize>(Cluster) * 2u];
+    const u32 Count = Result.ClusterOffsetCount[(static_cast<usize>(Cluster) * 2u) + 1u];
+    for (u32 Item = 0; Item < Count; ++Item) {
+        if (Result.LightIndices[Offset + Item] == Light) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Cluster of a view-space point, or false when the point is outside the view frustum.
+[[nodiscard]] bool ClusterOfViewPoint(
+    const render::LightClusterGrid& Grid,
+    const render::LightClusterView& View,
+    const render::LightClusterResult& Result,
+    const core::Vec3& Point,
+    u32& OutCluster
+) {
+    const f32 Depth = -Point.z;
+    if (Depth < View.NearPlane || Depth > View.FarPlane) {
+        return false;
+    }
+    const f32 NdcX = Point.x / (Depth * View.TanHalfFovY * View.AspectRatio);
+    const f32 NdcY = Point.y / (Depth * View.TanHalfFovY);
+    if (std::abs(NdcX) >= 1.0f || std::abs(NdcY) >= 1.0f) {
+        return false;
+    }
+    OutCluster = render::ComputeLightClusterIndex(Grid, Result, (NdcX * 0.5f) + 0.5f, 0.5f - (NdcY * 0.5f), Depth);
+    return true;
+}
+
+}  // namespace
+
+TEST_CASE("Light clusters bin a point light only where it reaches", "[render][lights][m7]") {
+    const render::LightClusterGrid Grid{};
+    const render::LightClusterView View{
+        .TanHalfFovY = 0.5f,
+        .AspectRatio = 16.0f / 9.0f,
+        .NearPlane = 0.1f,
+        .FarPlane = 200.0f
+    };
+    render::LightClusterResult Result;
+
+    render::BuildLightClusters(Grid, View, {}, Result);
+    REQUIRE(Result.ClusterOffsetCount.size() == static_cast<usize>(Grid.GetClusterCount()) * 2u);
+    CHECK(Result.LightIndices.empty());
+    CHECK(Result.Stats.NonEmptyClusters == 0u);
+
+    const std::vector<render::LightClusterSphere> Lights = {
+        {.ViewCenter = core::Vec3{0.0f, 0.0f, -5.0f}, .Radius = 1.0f},
+        // Behind the camera: never binned.
+        {.ViewCenter = core::Vec3{0.0f, 0.0f, 5.0f}, .Radius = 1.0f},
+    };
+    render::BuildLightClusters(Grid, View, Lights, Result);
+    CHECK(Result.Stats.LightCount == 2u);
+    CHECK(Result.Stats.NonEmptyClusters > 0u);
+    CHECK(Result.Stats.MaxLightsPerCluster == 1u);
+    CHECK(Result.Stats.DroppedIndices == 0u);
+    CHECK(std::ranges::find(Result.LightIndices, 1u) == Result.LightIndices.end());
+
+    const u32 Center = render::ComputeLightClusterIndex(Grid, Result, 0.5f, 0.5f, 5.0f);
+    CHECK(ClusterHasLight(Result, Center, 0u));
+    const u32 FarCenter = render::ComputeLightClusterIndex(Grid, Result, 0.5f, 0.5f, 60.0f);
+    CHECK_FALSE(ClusterHasLight(Result, FarCenter, 0u));
+    const u32 Corner = render::ComputeLightClusterIndex(Grid, Result, 0.02f, 0.02f, 5.0f);
+    CHECK_FALSE(ClusterHasLight(Result, Corner, 0u));
+}
+
+TEST_CASE("Light clusters cap the lights per cluster and keep them in input order", "[render][lights][m7]") {
+    render::LightClusterGrid Grid{};
+    Grid.MaxLightsPerCluster = 3;
+    const render::LightClusterView View{};
+    std::vector<render::LightClusterSphere> Lights(5, {.ViewCenter = core::Vec3{0.0f, 0.0f, -4.0f}, .Radius = 0.5f});
+    render::LightClusterResult Result;
+    render::BuildLightClusters(Grid, View, Lights, Result);
+    CHECK(Result.Stats.MaxLightsPerCluster == 3u);
+    CHECK(Result.Stats.DroppedIndices > 0u);
+    const u32 Center = render::ComputeLightClusterIndex(Grid, Result, 0.5f, 0.5f, 4.0f);
+    const u32 Offset = Result.ClusterOffsetCount[static_cast<usize>(Center) * 2u];
+    REQUIRE(Result.ClusterOffsetCount[(static_cast<usize>(Center) * 2u) + 1u] == 3u);
+    CHECK(Result.LightIndices[Offset] == 0u);
+    CHECK(Result.LightIndices[Offset + 1u] == 1u);
+    CHECK(Result.LightIndices[Offset + 2u] == 2u);
+}
+
+TEST_CASE("Spot bounding spheres contain the cone", "[render][lights][m7]") {
+    const core::Vec3 Apex{1.0f, 2.0f, -3.0f};
+    const core::Vec3 Dir = glm::normalize(core::Vec3{0.3f, -1.0f, 0.2f});
+    for (const f32 AngleDeg : {5.0f, 25.0f, 44.0f, 60.0f, 85.0f}) {
+        const f32 Angle = glm::radians(AngleDeg);
+        const render::LightClusterSphere Sphere = render::ComputeSpotBoundingSphere(Apex, Dir, 6.0f, Angle);
+        const core::Vec3 Side = glm::normalize(glm::cross(Dir, core::Vec3{1.0f, 0.0f, 0.0f}));
+        const core::Vec3 Rim = Apex + (glm::normalize((Dir * std::cos(Angle)) + (Side * std::sin(Angle))) * 6.0f);
+        INFO("angle " << AngleDeg);
+        CHECK(glm::length(Apex - Sphere.ViewCenter) <= Sphere.Radius * 1.0001f + 1e-4f);
+        CHECK(glm::length(Rim - Sphere.ViewCenter) <= Sphere.Radius * 1.0001f + 1e-4f);
+        CHECK(glm::length((Apex + Dir * 6.0f) - Sphere.ViewCenter) <= Sphere.Radius * 1.0001f + 1e-4f);
+        CHECK(Sphere.Radius <= 6.0f * 1.0001f);
+    }
+}
+
+TEST_CASE("Every point inside a light's sphere finds the light in its cluster", "[render][lights][m7]") {
+    const render::LightClusterGrid Grid{};
+    const render::LightClusterView View{
+        .TanHalfFovY = 0.47f,
+        .AspectRatio = 4.0f / 3.0f,
+        .NearPlane = 0.1f,
+        .FarPlane = 300.0f
+    };
+    // Fixed seed on purpose: the sample set must be the same on every run.
+    std::mt19937 Rng(0x4D37u);  // NOLINT(bugprone-random-generator-seed)
+    std::uniform_real_distribution<f32> Unit(-1.0f, 1.0f);
+    std::vector<render::LightClusterSphere> Lights;
+    for (u32 Index = 0; Index < 120u; ++Index) {
+        const f32 Depth = 0.5f + ((Unit(Rng) + 1.0f) * 30.0f);
+        Lights.push_back(
+            render::LightClusterSphere{
+                .ViewCenter = core::Vec3{Unit(Rng) * Depth * 0.6f, Unit(Rng) * Depth * 0.45f, -Depth},
+                .Radius = 0.3f + ((Unit(Rng) + 1.0f) * 3.0f),
+            }
+        );
+    }
+    render::LightClusterResult Result;
+    render::BuildLightClusters(Grid, View, Lights, Result);
+    REQUIRE(Result.Stats.DroppedIndices == 0u);
+
+    u32 Checked = 0;
+    for (u32 Light = 0; Light < static_cast<u32>(Lights.size()); ++Light) {
+        for (u32 Sample = 0; Sample < 64u; ++Sample) {
+            core::Vec3 Offset{Unit(Rng), Unit(Rng), Unit(Rng)};
+            if (glm::dot(Offset, Offset) > 1.0f) {
+                continue;
+            }
+            const core::Vec3 Point = Lights[Light].ViewCenter + (Offset * (Lights[Light].Radius * 0.999f));
+            u32 Cluster = 0;
+            if (!ClusterOfViewPoint(Grid, View, Result, Point, Cluster)) {
+                continue;
+            }
+            ++Checked;
+            INFO("light " << Light << " point " << Point.x << "," << Point.y << "," << Point.z);
+            REQUIRE(ClusterHasLight(Result, Cluster, Light));
+        }
+    }
+    CHECK(Checked > 1000u);
+    CHECK(Result.Stats.AvgLightsPerNonEmptyCluster >= 1.0f);
+}

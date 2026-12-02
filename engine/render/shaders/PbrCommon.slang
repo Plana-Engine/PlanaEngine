@@ -128,7 +128,7 @@ public struct GpuIndirectDrawCmd {
     public uint FirstInstance;
 };
 
-// Scene-wide PBR / CSM / IBL uniform data stored in a Bindless StorageBuffer.
+// Scene-wide PBR / CSM / IBL uniform data stored in a Bindless StorageBuffer (1024 bytes).
 public struct GpuSceneGlobals {
     public float4x4 CameraRelativeViewProj;
     public float4x4 UnjitteredViewProj;
@@ -178,6 +178,25 @@ public struct GpuSceneGlobals {
     public uint ToonMatCapBindless;
     public uint PrepassDepthBindless;
     public uint ToonReserved;
+
+    // M7 clustered local lights block (48 bytes).
+    public uint LocalLightBufferBindless;
+    public uint ClusterGridBindless;       // uint pairs per cluster: offset, count
+    public uint ClusterLightIndexBindless; // uint light indices
+    public uint LocalLightCount;
+    public uint ClusterTilesX;
+    public uint ClusterTilesY;
+    public uint ClusterSlices;
+    public uint ToonKeyLightIndex;         // 0xFFFFFFFF = Toon key light is the sun
+    public float4 ClusterZParams;          // slice = floor(log(viewDepth) * x + y)
+};
+
+// Matches GpuLocalLight in RendererGpuTypes.h (64 bytes). Positions are camera-relative.
+public struct GpuLocalLight {
+    public float4 PositionAndRange;
+    public float4 RadianceAndType;      // rgb = Color * Intensity, w = 0 point / 1 spot
+    public float4 DirectionAndCosOuter; // xyz = spot direction, w = cos(outer half-angle)
+    public float4 SpotParams;           // x = cos inner, y = 1 / (cosInner - cosOuter), z = volumetric, w = shadows
 };
 
 // Decodes the 2x unorm16 octahedral smoothed outline normal stored in GpuExtraVertex.CustomFlags.

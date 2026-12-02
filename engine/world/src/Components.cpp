@@ -386,6 +386,101 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
     return Desc;
 }
 
+const core::TypeDescriptor& PointLightComponent::DescribeType() {
+    static const core::TypeDescriptor Desc =
+        core::TypeBuilder<PointLightComponent>("PointLight", "Omnidirectional local light at the entity position")
+            .Field("enabled", "Enabled", &PointLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
+            .Field("color", "Color", &PointLightComponent::Color, core::FieldFlags::Default, "RGB light color")
+            .Field(
+                "intensity",
+                "Intensity",
+                &PointLightComponent::Intensity,
+                core::FieldFlags::Default,
+                "Radiance scale at 1 m (inverse-square falloff)"
+            )
+            .Field(
+                "range_m",
+                "RangeM",
+                &PointLightComponent::RangeM,
+                core::FieldFlags::Default,
+                "Distance in meters where the light fades to zero"
+            )
+            .Field(
+                "cast_shadows",
+                "CastShadows",
+                &PointLightComponent::CastShadows,
+                core::FieldFlags::Default,
+                "Reserved: point light shadows are not rendered yet"
+            )
+            .Field(
+                "volumetric_scale",
+                "VolumetricScale",
+                &PointLightComponent::VolumetricScale,
+                core::FieldFlags::Default,
+                "Multiplier for volumetric scattering (0 = no beam)"
+            )
+            .Build();
+    return Desc;
+}
+
+const core::TypeDescriptor& SpotLightComponent::DescribeType() {
+    static const core::TypeDescriptor Desc =
+        core::TypeBuilder<SpotLightComponent>("SpotLight", "Cone light shining along the entity's local +Z")
+            .Field("enabled", "Enabled", &SpotLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
+            .Field("color", "Color", &SpotLightComponent::Color, core::FieldFlags::Default, "RGB light color")
+            .Field(
+                "intensity",
+                "Intensity",
+                &SpotLightComponent::Intensity,
+                core::FieldFlags::Default,
+                "Radiance scale at 1 m (inverse-square falloff)"
+            )
+            .Field(
+                "range_m",
+                "RangeM",
+                &SpotLightComponent::RangeM,
+                core::FieldFlags::Default,
+                "Distance in meters where the light fades to zero"
+            )
+            .Field(
+                "inner_cone_deg",
+                "InnerConeDeg",
+                &SpotLightComponent::InnerConeDeg,
+                core::FieldFlags::Default,
+                "Half-angle in degrees with full intensity"
+            )
+            .Field(
+                "outer_cone_deg",
+                "OuterConeDeg",
+                &SpotLightComponent::OuterConeDeg,
+                core::FieldFlags::Default,
+                "Half-angle in degrees where the cone fades to zero"
+            )
+            .Field(
+                "cast_shadows",
+                "CastShadows",
+                &SpotLightComponent::CastShadows,
+                core::FieldFlags::Default,
+                "Render a shadow map tile for this light"
+            )
+            .Field(
+                "volumetric_scale",
+                "VolumetricScale",
+                &SpotLightComponent::VolumetricScale,
+                core::FieldFlags::Default,
+                "Multiplier for volumetric scattering (0 = no beam)"
+            )
+            .Field(
+                "toon_key_light",
+                "ToonKeyLight",
+                &SpotLightComponent::ToonKeyLight,
+                core::FieldFlags::Default,
+                "Toon characters use this light instead of the sun as their key light"
+            )
+            .Build();
+    return Desc;
+}
+
 const core::TypeDescriptor& KinematicMotionComponent::DescribeType() {
     static const core::TypeDescriptor Desc = core::TypeBuilder<KinematicMotionComponent>(
                                                  "KinematicMotion",

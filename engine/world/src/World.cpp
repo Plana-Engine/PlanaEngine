@@ -32,6 +32,8 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<CameraComponent>();
     RegisterComponent<DirectionalLightComponent>();
     RegisterComponent<KinematicMotionComponent>();
+    RegisterComponent<PointLightComponent>();
+    RegisterComponent<SpotLightComponent>();
 }
 
 World::~World() noexcept {

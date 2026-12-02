@@ -20,7 +20,8 @@ constexpr const char* AxisConventionText =
     "PlanaEngine axis convention: right-handed, +Y up, units in meters. Every entity, cameras included, faces its "
     "local +Z axis; its right is local -X and its up is local +Y. 'In front of X by 2 m' = X.position + 2 * "
     "(X.rotation * (0, 0, 1)). Rotations are quaternions [w, x, y, z]; a yaw of +90 deg about +Y turns +Z toward +X. "
-    "look_at turns local +Z toward the target. Positions are WorldPos64 [x, y, z] in meters.";
+    "look_at turns local +Z toward the target. Positions are WorldPos64 [x, y, z] in meters. A SpotLight shines "
+    "along its entity's local +Z (aim it with look_at); a PointLight lights every direction within range_m.";
 
 nlohmann::json MakeMcpResult(const nlohmann::json& Id, nlohmann::json Result) {
     return nlohmann::json{

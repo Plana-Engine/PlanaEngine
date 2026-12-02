@@ -23,11 +23,14 @@ static const uint PassFlagNoSceneDepth = 2u;
 [[vk::binding(1, 0)]] StructuredBuffer<float4x4> BonePaletteBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuMorphDeltaVertex> MorphDeltaBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuActiveMorphChannel> ActiveMorphBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
 [[vk::push_constant]] ConstantBuffer<PbrPushConstants> Push;
 
+#include "LocalLighting.slang"
 #include "ToonShading.slang"
 
 struct PbrVertexInput {
@@ -405,8 +408,29 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         Surface.Metallic = Metallic;
         Surface.Ao = Ao;
         Surface.AllowSceneDepth = (Push.PassFlags & PassFlagNoSceneDepth) == 0u;
-        float Shadow = EvaluateDirectionalShadow(Globals, Input.CameraRelativePos, GeomN, L);
+        Surface.KeyRadiance = SunRadiance;
+        uint KeyLightIndex = 0xFFFFFFFFu;
+        float Shadow = 1.0;
+        if (Globals.LocalLightCount > 0u && Globals.ToonKeyLightIndex < Globals.LocalLightCount) {
+            // A ToonKeyLight spot replaces the sun as the ramp / face SDF light (no sun cascades for it).
+            KeyLightIndex = Globals.ToonKeyLightIndex;
+            GpuLocalLight KeyLight = LoadLocalLight(Globals, KeyLightIndex);
+            float3 KeyL;
+            float3 KeyRadiance;
+            if (!EvaluateLocalLight(KeyLight, Input.CameraRelativePos, KeyL, KeyRadiance)) {
+                KeyRadiance = float3(0.0, 0.0, 0.0);
+            }
+            float3 ToKey = KeyLight.PositionAndRange.xyz - Input.CameraRelativePos;
+            Surface.L = (dot(ToKey, ToKey) > 1e-8) ? normalize(ToKey) : L;
+            Surface.KeyRadiance = KeyRadiance;
+        } else {
+            Shadow = EvaluateDirectionalShadow(Globals, Input.CameraRelativePos, GeomN, L);
+        }
         FinalHdr = EvaluateToonShading(Globals, Inst, Mat, Surface, Shadow);
+        if (Globals.LocalLightCount > 0u) {
+            FinalHdr += EvaluateLocalLightsToon(Globals, Input.Position.xy, Input.CameraRelativePos, N, V,
+                                                BaseColor.rgb, KeyLightIndex);
+        }
     } else {
         // Standard Metallic-Roughness LitPBR (Cook-Torrance GGX + Split-Sum IBL + 4-Cascade CSM)
         float NdotV = max(dot(N, V), 1e-4);
@@ -468,6 +492,10 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         float3 Ambient = (AmbientDiffuse + AmbientSpecular) * Ao * IblIntensity;
 
         FinalHdr = DirectLighting + Ambient + Emissive;
+        if (Globals.LocalLightCount > 0u) {
+            FinalHdr += EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePos, N, V,
+                                               DiffuseAlbedo, F0, Roughness);
+        }
     }
 
     if (Globals.DebugViewMode == 1u) {
