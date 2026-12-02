@@ -164,11 +164,56 @@ struct SkeletonJointDesc {
     core::Mat4 InverseBindMatrix{1.0f};
 };
 
+// MMD rig of a skeleton converted from PMX (scripts/convert_pmx_to_gltf.py `extras.mmd`, cooked into
+// ChunkSkeletonMmdRig). Joint indices refer to SkeletonAssetData::Joints; angles are radians in the engine frame.
+struct MmdIkLinkDesc {
+    u32 Joint = 0;
+    bool HasLimit = false;
+    // Euler XYZ (R = Rx * Ry * Rz) bounds of the link's local rotation.
+    core::Vec3 LimitMin{0.0f, 0.0f, 0.0f};
+    core::Vec3 LimitMax{0.0f, 0.0f, 0.0f};
+};
+
+struct MmdIkChainDesc {
+    // The IK bone (its position is the goal) and the bone that must reach it.
+    u32 IkJoint = 0;
+    u32 EffectorJoint = 0;
+    u32 LoopCount = 40;
+    // Largest rotation per link and iteration (radians).
+    f32 LimitAngle = 2.0f;
+    // Effector side first (PMX order).
+    std::vector<MmdIkLinkDesc> Links;
+};
+
+// Append ("付与") bone: Joint also gets Ratio x the Source joint's rotation and / or translation.
+struct MmdAppendDesc {
+    u32 Joint = 0;
+    u32 Source = 0;
+    f32 Ratio = 1.0f;
+    bool Rotation = false;
+    bool Translation = false;
+    // Take the source's own local motion instead of its append-accumulated one.
+    bool Local = false;
+};
+
+struct MmdRigData {
+    // Rig joints in MMD deform order (after-physics flag, deform layer, PMX index): appends and IK solve in it.
+    std::vector<u32> EvalOrder;
+    std::vector<MmdIkChainDesc> IkChains;
+    std::vector<MmdAppendDesc> Appends;
+
+    [[nodiscard]] bool IsEmpty() const noexcept {
+        return EvalOrder.empty();
+    }
+};
+
 struct SkeletonAssetData {
     std::string LogicalPath;
     core::Uuid ContentHash{};
     u32 RootJointIndex = 0;
     std::vector<SkeletonJointDesc> Joints;
+    // Empty unless the skeleton came from a PMX conversion.
+    MmdRigData MmdRig;
 
     [[nodiscard]] i32 FindJointIndexByName(std::string_view JointName) const noexcept {
         for (usize Idx = 0; Idx < Joints.size(); ++Idx) {

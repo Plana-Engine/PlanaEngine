@@ -26,6 +26,7 @@ add_executable(plana_tests
     TestLocalShadowsM7.cpp
     TestVolumetricsM7.cpp
     TestStageLightingM7.cpp
+    TestMmdRig.cpp
     TestMotionHistory.cpp
     TestPbrAndRenderM3.cpp
     TestPhysicsJolt.cpp

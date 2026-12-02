@@ -40,7 +40,9 @@
 #include <nlohmann/json.hpp>
 #include <unordered_map>
 
+#include "plana/asset/MmdRig.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
+#include "plana/cooker/MmdRigCooker.h"
 #include "plana/cooker/SpringBoneCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/core/CanonicalJson.h"
@@ -1228,6 +1230,15 @@ SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton, co
             asset::AssetChunkWriteInput{
                 .ChunkId = asset::ChunkSkeletonNames,
                 .Payload = std::span<const u8>(reinterpret_cast<const u8*>(NameBlob.data()), NameBlob.size()),
+            }
+        );
+    }
+    const std::string RigText = Skeleton.MmdRig.IsEmpty() ? std::string{} : asset::SerializeMmdRigJson(Skeleton.MmdRig);
+    if (!RigText.empty()) {
+        Chunks.push_back(
+            asset::AssetChunkWriteInput{
+                .ChunkId = asset::ChunkSkeletonMmdRig,
+                .Payload = std::span<const u8>(reinterpret_cast<const u8*>(RigText.data()), RigText.size()),
             }
         );
     }
@@ -2542,6 +2553,12 @@ GltfCookSummary CookGltfFile(
             }
         }
 
+        // PMX conversions (scripts/convert_pmx_to_gltf.py) carry the MMD rig in the root extras.mmd.
+        if (std::string RigError;
+            !BuildMmdRigFromGltfExtras(RawGltfJson, UnifiedNodeToJointIndex, SkelData.MmdRig, RigError)) {
+            Summary.ErrorMessage = std::format("{}: {}", PathToUtf8(GltfPath), RigError);
+            return Summary;
+        }
         const SkeletonCookResult SkelRes = CookSkeletonData(SkelData, core::Uuid::FromName(SkelData.LogicalPath));
         if (!SkelRes.Success) {
             Summary.ErrorMessage = SkelRes.ErrorMessage;

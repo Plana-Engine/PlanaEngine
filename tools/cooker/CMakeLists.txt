@@ -19,6 +19,7 @@ endif()
 add_library(plana_cooker_lib STATIC
     src/AudioCooker.cpp
     src/CookerFiles.cpp
+    src/MmdRigCooker.cpp
     src/CookerApp.cpp
     src/GltfCooker.cpp
     src/HumanoidAutoMapper.cpp
