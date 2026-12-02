@@ -236,7 +236,10 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     CHECK(TargetWorld.TryGetResource<StepClock>() == nullptr);
 }
 
-TEST_CASE("SystemScheduler access check reports components touched without a Reads/Writes entry", "[world][ecs][scheduler]") {
+TEST_CASE(
+    "SystemScheduler access check reports components touched without a Reads/Writes entry",
+    "[world][ecs][scheduler]"
+) {
     using plana::world::CameraComponent;
     using plana::world::PointLightComponent;
     using plana::world::TransformComponent;

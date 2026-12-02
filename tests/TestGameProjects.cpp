@@ -425,7 +425,10 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
 }
 #endif
 
-TEST_CASE("Every system declares the components it touches in every shipped scene", "[runtime][ecs][scheduler][guardrails]") {
+TEST_CASE(
+    "Every system declares the components it touches in every shipped scene",
+    "[runtime][ecs][scheduler][guardrails]"
+) {
     using namespace plana;
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);

@@ -44,7 +44,7 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDesc{
         .Name = "runtime.player_character_input",
         .Stage = world::SystemStage::Input,
-        .Writes = {"CharacterControllerComponent"},
+        .Writes = {"CharacterController"},
         .Run = [this, Module, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (!IsWorldScene() || (Module != nullptr && Module->HandlesCharacterInput())) {
                 return;
@@ -74,8 +74,8 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDesc{
         .Name = "runtime.root_motion_handoff",
         .Stage = world::SystemStage::PrePhysics,
-        .Reads = {"AnimatorComponent"},
-        .Writes = {"CharacterControllerComponent"},
+        .Reads = {"Animator"},
+        .Writes = {"CharacterController"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
                 HandOffRootMotionToPhysics(Self->ActiveWorld, Self->Anim);
@@ -86,7 +86,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.ragdoll_activation",
         .Stage = world::SystemStage::PrePhysics,
         .After = {"runtime.root_motion_handoff"},
-        .Writes = {"RagdollComponent"},
+        .Writes = {"Ragdoll"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
                 ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics, Self->Anim);
@@ -99,8 +99,8 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "world.kinematic_motion",
         .Stage = world::SystemStage::PrePhysics,
         .After = {"runtime.ragdoll_activation"},
-        .Reads = {"KinematicMotionComponent"},
-        .Writes = {"TransformComponent"},
+        .Reads = {"KinematicMotion"},
+        .Writes = {"Transform"},
         .Run = [this](world::SystemContext& /*Ctx*/) {
             Self->ActiveWorld.StepKinematicMotion(Self->Config.FixedTimestepSeconds, Self->CurrentTick.SimSpeed);
         },
@@ -109,7 +109,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "physics.sync_from_world",
         .Stage = world::SystemStage::PrePhysics,
         .After = {"world.kinematic_motion"},
-        .Reads = {"TransformComponent", "RigidBodyComponent", "CharacterControllerComponent", "VehicleComponent"},
+        .Reads = {"Transform", "RigidBody", "CharacterController", "Vehicle"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
                 Self->Physics.SyncFromWorld(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDt);
@@ -132,7 +132,7 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDesc{
         .Name = "physics.sync_to_world",
         .Stage = world::SystemStage::TransformSync,
-        .Writes = {"TransformComponent", "CharacterControllerComponent", "VehicleComponent"},
+        .Writes = {"Transform", "CharacterController", "Vehicle"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
                 Self->Physics.SyncToWorld(Self->ActiveWorld);
@@ -143,7 +143,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "world.sync_transforms",
         .Stage = world::SystemStage::TransformSync,
         .After = {"physics.sync_to_world"},
-        .Writes = {"TransformComponent"},
+        .Writes = {"Transform"},
         .Run = [this](world::SystemContext& /*Ctx*/) {
             Self->ActiveWorld.SyncTransforms();
         },
@@ -153,7 +153,7 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDesc{
         .Name = "runtime.humanoid_post_physics",
         .Stage = world::SystemStage::PostPhysics,
-        .Writes = {"TransformComponent", "AnimatorComponent"},
+        .Writes = {"Transform", "Animator"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (!IsWorldScene()) {
                 return;
@@ -173,8 +173,8 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.camera_rig",
         .Stage = world::SystemStage::PostPhysics,
         .After = {"runtime.humanoid_post_physics"},
-        .Reads = {"ThirdPersonCameraComponent"},
-        .Writes = {"TransformComponent", "CameraComponent"},
+        .Reads = {"ThirdPersonCamera"},
+        .Writes = {"Transform", "Camera"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (!IsWorldScene()) {
                 return;
@@ -193,8 +193,8 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDesc{
         .Name = "anim.step",
         .Stage = world::SystemStage::Anim,
-        .Reads = {"TransformComponent", "CameraComponent"},
-        .Writes = {"AnimatorComponent"},
+        .Reads = {"Transform", "Camera"},
+        .Writes = {"Animator"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (!IsWorldScene()) {
                 return;
@@ -239,7 +239,7 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDesc{
         .Name = "runtime.camera_focus",
         .Stage = world::SystemStage::RenderSync,
-        .Writes = {"CameraComponent"},
+        .Writes = {"Camera"},
         .Run = [this, IsWorldScene](world::SystemContext& Ctx) {
             if (IsWorldScene()) {
                 UpdateCameraFocus(static_cast<f32>(Ctx.DeltaSeconds));
@@ -250,7 +250,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.render_extract",
         .Stage = world::SystemStage::RenderSync,
         .After = {"runtime.camera_focus"},
-        .Reads = {"TransformComponent", "CameraComponent", "StaticMeshComponent", "SkeletalMeshComponent"},
+        .Reads = {"Transform", "Camera", "StaticMesh", "SkeletalMesh"},
         .Run = [this, IsWorldScene](world::SystemContext& Ctx) {
             if (IsGraphicsActive()) {
                 if (IsWorldScene()) {
