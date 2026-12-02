@@ -167,7 +167,8 @@ TEST_CASE(
     const world::EntityId CamEnt = WorldRef.FindEntityByName("ShowcaseCamera");
     REQUIRE(CamEnt.IsValid());
     WorldRef.TryGet<world::TransformComponent>(CamEnt)->Position = core::WorldPos64{0.80, 1.82, 0.72};
-    WorldRef.TryGet<world::TransformComponent>(CamEnt)->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    // Look down world -Z at the face: cameras face local +Z, so turn 180 deg about +Y.
+    WorldRef.TryGet<world::TransformComponent>(CamEnt)->Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
     WorldRef.TryGet<anim::HumanoidIkComponent>(MpfbEnt)->EnableLookAt = false;
     WorldRef.TryGet<anim::AnimatorComponent>(MpfbEnt)->Playing = false;
 
@@ -235,11 +236,13 @@ TEST_CASE(
 
     world::World& WorldRef = Engine.GetWorld();
 
-    // Camera looking down -Z across a 56-character (8 cols x 7 rows) formation spanning 5m..65m.
+    // Camera looking toward world -Z (camera turned 180 deg about +Y, since entities face local +Z) and pitched
+    // 8 deg down, across a 56-character (8 cols x 7 rows) formation spanning 5m..65m.
     const world::EntityId CamEnt = WorldRef.CreateEntity("CrowdCamera");
     auto& CamTrans = WorldRef.AddOrReplace<world::TransformComponent>(CamEnt);
     CamTrans.Position = core::WorldPos64{0.0, 3.2, 6.0};
-    CamTrans.Rotation = glm::angleAxis(glm::radians(-8.0f), core::Vec3{1.0f, 0.0f, 0.0f});
+    CamTrans.Rotation = glm::angleAxis(glm::pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}) *
+        glm::angleAxis(glm::radians(8.0f), core::Vec3{1.0f, 0.0f, 0.0f});
     WorldRef.AddOrReplace<world::CameraComponent>(CamEnt).Primary = true;
 
     const world::EntityId EnvEnt = WorldRef.CreateEntity("CrowdSun");
