@@ -22,7 +22,7 @@ flowchart TB
     end
     subgraph Stage2["Stage 2 트랙"]
         direction LR
-        M9["M9<br/>DevTools & Editing Workflow"] --> M10["M10<br/>Game Services<br/>& Runtime UI"] --> M11["M11<br/>Enemy AI<br/>& Spatial Audio"] --> M12["M12<br/>Packaging & Shipping"] --> S2(["Stage 2<br/>미니 게임 & 배포"])
+        M9["M9<br/>DevTools & Editing Workflow"] --> M10["M10<br/>Game Services<br/>& Enemy AI"] --> M11["M11<br/>Runtime UI<br/>& Spatial Audio"] --> M12["M12<br/>Packaging & Shipping"] --> S2(["Stage 2<br/>미니 게임 & 배포"])
     end
     subgraph Stage3["Stage 3 트랙"]
         direction LR
@@ -51,7 +51,7 @@ flowchart TB
   1. **최소 사양 근사 GPU 예산**: 프레임 전체를 감싸는 GPU 타임스탬프(`renderer.last_frame_stats.gpu_frame_time_ms`)가 **6.0ms 이하**(`-MaxGpuFrameMs`, 기본 6.0)
   2. **기준 PC 실시간 하한**: 평균 프레임 벽시계 시간(`stats.avg_frame_time_ms`, CPU 시뮬레이션 + 렌더 제출 + 대기 포함) 기준 **60 FPS 이상**(`-TargetMinFps`)
 - **워밍업 제외**: 벤치마크는 `--frames 180 --warmup-frames 30`으로 실행합니다. 앞 30프레임(셰이더 컴파일·파이프라인 생성·첫 업로드 등 시작 비용, 첫 프레임 약 150ms)은 정상 실행되지만 벽시계·CPU 스테이지 집계(`total`/`avg`/`max`)에서 제외되며(`RuntimeConfig::TimingWarmupFrames`, `stats.timed_frames`), 평균이 측정 프레임 수에 따라 흔들리지 않습니다. 플레이 중 파이프라인 컴파일 히치는 이 게이트가 아닌 M7 셰이더 `Hot Reload`·M14 스트리밍 히치 검증에서 다룹니다.
-- **M6 완료 시점 실측(2026-12-01, 워밍업 30프레임 제외)**: GPU 0.16~0.88ms(M3 PBR 쇼케이스 0.16 · M3 콜로네이드 스트레스 0.22 · M5 휴머노이드 0.23 · M6 측광/역광 0.39 · M6 클로즈업 DoF 0.88), 평균 벽시계 1.4~2.7ms(M3 쇼케이스 1.36 · M6 3종 약 1.5 · M5 1.71 · M3 콜로네이드 2.68). 현재 테스트 씬은 예산 대비 여유가 매우 크므로, 이 게이트는 M7(100+ 무대 광원·볼류메트릭 빔) 이후 실질적인 회귀 감지 수단이 됩니다. CPU 전용 예산 게이트는 CPU 부하가 커지는 M10(UI)·M11(공간 음향)·M15(군중·교통) 시점에 도입합니다.
+- **M6 완료 시점 실측(2026-12-01, 워밍업 30프레임 제외)**: GPU 0.16~0.88ms(M3 PBR 쇼케이스 0.16 · M3 콜로네이드 스트레스 0.22 · M5 휴머노이드 0.23 · M6 측광/역광 0.39 · M6 클로즈업 DoF 0.88), 평균 벽시계 1.4~2.7ms(M3 쇼케이스 1.36 · M6 3종 약 1.5 · M5 1.71 · M3 콜로네이드 2.68). 현재 테스트 씬은 예산 대비 여유가 매우 크므로, 이 게이트는 M7(100+ 무대 광원·볼류메트릭 빔) 이후 실질적인 회귀 감지 수단이 됩니다. CPU 전용 예산 게이트는 CPU 부하가 커지는 M11(UI·공간 음향)·M15(군중·교통) 시점에 도입합니다.
 - **알려진 측정 편향 (Headless Hot Reload 폴링)**: Headless 모드는 `Runtime::PollHotReload()`를 100ms 간격 제한 없이 매 프레임 호출하고 `FileWatcher::PollChanges(ForceContentRead=true)`로 감시 파일 전체를 읽어 해시하므로, Input 스테이지에 프레임당 약 1.3~2.2ms(2026-12-01 Tracy 빌드, `stats.cpu_stages_ms` 실측)가 더해집니다. 위 벽시계 실측(특히 M3 콜로네이드 2.68ms)의 대부분이 이 비용이며 실제 엔진 프레임 비용은 약 0.5ms입니다. 창 모드 플레이에는 영향이 없습니다. Headless 즉시 재로드에 의존하는 테스트(`TestWorldEcsAndScene`, `TestSpringBone`)를 유지한 채 벤치마크 전용 폴링 간격/비활성 옵션을 추가하고, CPU 전용 예산 게이트 도입 전에 해소합니다.
 - CI(GitHub Actions)·Lavapipe 환경은 성능 게이트가 아닌 기능·시각 회귀(Golden Image Diff)만 판정하며, Catch2 하드웨어 GPU 예산 테스트(예: `TestCharacterRenderM6`)는 16.67ms 하한만 확인합니다.
 - 기준 하드웨어나 최소 사양 목표가 바뀌면 이 절과 스크립트 기본값을 함께 갱신하고, 이전 마일스톤 벤치마크를 다시 측정합니다.
@@ -244,7 +244,7 @@ flowchart TB
   - 모션 재현: 원본 MMD 재생과 비교한 IK·부여 본·손가락·표정 모프 정확도, 빠른 안무에서 SpringBone 근사 안정성(관성 클램프, 관통)과 이를 위한 SpringBone `center` 공간 시뮬레이션·`VRMC_springBone_extended_collider` 지원 필요 여부
   - 동기화·연출: 음악 대비 모션·카메라 컷·광원 키 동기, DoF·Bloom·색보정 룩 튜닝을 DevTools + `Tuning` `Hot Reload`만으로 반복할 수 있는지(시퀀서 UI 없이 버틸 수 있는지)
   - 성능: 1080p 60 FPS(캐릭터 1~3인 + 무대 광원)
-- **산출물**: 공연 재생 게임 프로젝트(`games/<title>/`, 곡은 씬 단위로 선택하고 재생·일시정지·탐색은 입력 액션으로 제어하는 최소 규칙만 `IGameModule`로 구현 — 런타임 UI는 M10 `RmlUi` 이후), 발견된 엔진 결함·누락 목록과 Stage 2 트랙(M9~M12) 반영 계획
+- **산출물**: 공연 재생 게임 프로젝트(`games/<title>/`, 곡은 씬 단위로 선택하고 재생·일시정지·탐색은 입력 액션으로 제어하는 최소 규칙만 `IGameModule`로 구현 — 런타임 UI는 M11 `RmlUi` 이후), 발견된 엔진 결함·누락 목록과 Stage 2 트랙(M9~M12) 반영 계획
 - **완료 기준**: 로컬 모델로 곡 1개를 처음부터 끝까지 음악·모션·카메라·광원이 동기된 상태로 재생하고, 위 검증 항목별 결과와 Stage 2 트랙(M9~M12) 반영 목록을 정리
 
 ---
@@ -275,36 +275,36 @@ flowchart TB
 
 ---
 
-## M10: Game Services & Runtime UI (`plana::gameplay`, `plana::ui`)
-**목표**: Stage 2 미니 게임의 뼈대인 **게임 서비스(이벤트·세이브·Fast Restart)와 `RmlUi` 런타임 UI(메뉴·HUD·설정)**를 완성(선언적 프리팹은 M9)
+## M10: Game Services & Enemy AI (`plana::gameplay`, `plana::ai`)
+**목표**: Stage 2 미니 게임의 규칙 쪽 기반인 **게임 서비스(이벤트·세이브·Fast Restart)와 적 NPC AI 기초(정적 NavMesh·시야 감지·행동)**를 완성(선언적 프리팹은 M9)
 
 - **핵심 산출물**
-  - `plana::ui`: `RmlUi`(MIT, `vcpkg` `rmlui` + `freetype`/`svg`) `.cpp` PIMPL 격리, `.rml`/`.rcss` 선언적 레이아웃·스타일 핫리로드, 다국어 폰트 아틀라스, C++ Data Binding(MVVM), `UiSync → UiDrawList` 추출 및 `RenderGraph` 최종 `UiOverlayPass` Bindless 합성, `InputFrame` 기반 키보드·마우스·게임패드 포커스 내비게이션(`nav-*`)
   - **`plana::gameplay` 확장 (`IGameModule` 경계는 선제 도입 완료)**: 장르 중립적 이벤트 버스 및 월드 스냅샷 보존 고속 재시작(Fast Restart)
     - **게임 상태 내보내기/복원 훅**: `IGameModule::SaveState()` / `LoadState()` JSON 훅(타이틀 상태 + 현재 씬 ID)과 VFS 쓰기 마운트 기반 세이브 슬롯 경로 규약을 도입하고, Fast Restart와 Stage 2 타이틀 세이브/로드가 동일 훅을 공유(물리·애니메이션 등 런타임 상태 직렬화와 델타 저장·스키마 버전 관리는 M15 범용화로 유지)
-  - **Headless/CI 자동 검증**: `RmlUi` DOM 트리 `Inspect()` 어설션 및 HUD 포함 오프스크린 Golden Image Diff 회귀 테스트, `SaveState`/`LoadState` 왕복·Fast Restart 회귀 테스트
+  - **적 NPC AI 기초 (`plana::ai`, 원래 오픈월드 스트리밍 단계에서 앞당김)**: Stage 2 미니 게임의 적 NPC를 위해 한 장소 규모의 AI를 먼저 만듭니다.
+    - **정적 NavMesh**: Recast/Detour(`vcpkg` `recastnavigation`, `.cpp` PIMPL 격리)로 씬의 정적 콜라이더에서 NavMesh를 오프라인 베이킹(`tools/cooker`, 씬 파일은 쓰지 않음)하고, 경로 탐색·경로 추종을 `CharacterControllerComponent` 이동 입력으로 연결합니다. 셀 단위 타일·스트리밍은 M14에서 확장합니다.
+    - **감지**: 시야각·거리 + 물리 레이캐스트 시야 차단으로 플레이어를 감지합니다(소리 감지는 Stage 2 기획에서 필요해지면 M11 사운드 이벤트와 연결해 추가).
+    - **행동**: 장르 중립 선언적 상태 머신/행동 트리(`.behavior.json` `Tuning` + `Hot Reload`, 순찰·추적·공격·후퇴 같은 상태 이름과 전이 조건은 데이터로 정의). 피해·체력·공격 판정 같은 전투 규칙은 엔진이 아닌 `games/<title>/`의 `IGameModule` 시스템에 둡니다.
+    - **실행 방식**: 감지·행동·경로 추종은 `ai.*` 이름의 스케줄된 시스템(AGENTS.md 규칙 18)으로 고정 틱 결정적으로 실행하고, 에이전트가 MCP로 NPC 상태(현재 상태·목표·경로)를 `Inspect()`로 볼 수 있게 합니다.
+  - **Headless/CI 자동 검증**: `SaveState`/`LoadState` 왕복·Fast Restart 회귀 테스트, NPC 상태·경로 `Inspect()` 어설션
 - **완료 조건 (Exit Criteria)**
-  - 윈도우 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 선언적 `.rml`/`.rcss` UI Golden Diff·포커스 이동 자동 테스트 통과
-  - Headless 실행과 `PLANA_HEADLESS_ONLY` 빌드에서 `plana::ui` 초기화 생략 확인 및 실시간 씬 60 FPS 유지
   - 세이브 슬롯 저장 → 재시작 → 로드, Fast Restart 후 타이틀 상태·현재 씬이 그대로 복원되는 회귀 테스트 통과
+  - 테스트 장소에서 적 NPC 여러 명이 순찰 → 플레이어 감지 → 추적 → 공격 → 놓침 후 복귀를 거치는 Headless 시나리오가 통과하고, 같은 입력으로 1,000프레임 재현 시 NPC 위치·상태 오차 `0.0`(멀티스레드 포함), NavMesh 베이킹·경로 탐색 회귀 테스트 통과
+  - 적 NPC 여러 명이 있는 테스트 장소에서 1080p 60 FPS 유지
 
 ---
 
-## M11: Enemy AI & Spatial Audio (`plana::ai`, `plana::audio`)
-**목표**: Stage 2 미니 게임에 필요한 **적 NPC AI 기초(정적 NavMesh·감지·행동)와 공간 음향·사운드 큐·립싱크**를 완성. 적의 청각 감지가 사운드 이벤트를 쓰므로 둘을 함께 진행
+## M11: Runtime UI & Spatial Audio (`plana::ui`, `plana::audio`)
+**목표**: Stage 2 미니 게임의 시청각 쪽인 **`RmlUi` 런타임 UI(메뉴·HUD·설정)와 공간 음향·사운드 큐·립싱크**를 완성
 
 - **핵심 산출물**
-  - **적 NPC AI 기초 (`plana::ai`, 원래 오픈월드 스트리밍 단계에서 앞당김)**: Stage 2 미니 게임의 적 NPC를 위해 한 장소 규모의 AI를 먼저 만듭니다.
-    - **정적 NavMesh**: Recast/Detour(`vcpkg` `recastnavigation`, `.cpp` PIMPL 격리)로 씬의 정적 콜라이더에서 NavMesh를 오프라인 베이킹(`tools/cooker`, 씬 파일은 쓰지 않음)하고, 경로 탐색·경로 추종을 `CharacterControllerComponent` 이동 입력으로 연결합니다. 셀 단위 타일·스트리밍은 M14에서 확장합니다.
-    - **감지**: 시야각·거리 + 물리 레이캐스트 시야 차단, 소리 이벤트(아래 사운드 큐 연동) 기반 청각 감지.
-    - **행동**: 장르 중립 선언적 상태 머신/행동 트리(`.behavior.json` `Tuning` + `Hot Reload`, 순찰·추적·공격·후퇴 같은 상태 이름과 전이 조건은 데이터로 정의). 피해·체력·공격 판정 같은 전투 규칙은 엔진이 아닌 `games/<title>/`의 `IGameModule` 시스템에 둡니다.
-    - **실행 방식**: 감지·행동·경로 추종은 `ai.*` 이름의 스케줄된 시스템(AGENTS.md 규칙 18)으로 고정 틱 결정적으로 실행하고, 에이전트가 MCP로 NPC 상태(현재 상태·목표·경로)를 `Inspect()`로 볼 수 있게 합니다.
+  - `plana::ui`: `RmlUi`(MIT, `vcpkg` `rmlui` + `freetype`/`svg`) `.cpp` PIMPL 격리, `.rml`/`.rcss` 선언적 레이아웃·스타일 핫리로드, 다국어 폰트 아틀라스, C++ Data Binding(MVVM), `UiSync → UiDrawList` 추출 및 `RenderGraph` 최종 `UiOverlayPass` Bindless 합성, `InputFrame` 기반 키보드·마우스·게임패드 포커스 내비게이션(`nav-*`)
   - **공간 음향·사운드 큐·보이스 립싱크 (`plana::audio` 확장)**: `AudioSync → AudioFrame` 읽기 전용 스냅샷 추출(Listener-Relative `float32` 좌표/도플러, `World`/`Physics` 비의존), `PCM16`/`ADPCM` Resident 로드, 논리/물리 보이스 분리 가상화, 선언적 `.soundcue.json` `Tuning` + `Hot Reload`(범용 RTPC 파라미터 기반 엔진음/슬립·M5 발소리 `AnimNotifyEvent`·환경음), 시분할 물리 레이캐스트 차폐(Occlusion LPF) 및 Reverb Zone, 보이스 오디오 엔벨로프/대역 분석 → 휴머노이드 구형 모프 타깃(`A/I/U/E/O` `MorphWeights`) 실시간 가중치 매핑
-  - **Headless/CI 자동 검증**: 오디오/립싱크 `Inspect()` JSON 및 PCM 이상 검출, NPC 상태·경로 `Inspect()` 어설션
+  - **Headless/CI 자동 검증**: `RmlUi` DOM 트리 `Inspect()` 어설션 및 HUD 포함 오프스크린 Golden Image Diff 회귀 테스트, 오디오/립싱크 `Inspect()` JSON 및 PCM 이상 검출
 - **완료 조건 (Exit Criteria)**
-  - 테스트 장소에서 적 NPC 여러 명이 순찰 → 플레이어 감지 → 추적 → 공격 → 놓침 후 복귀를 거치는 Headless 시나리오가 통과하고, 같은 입력으로 1,000프레임 재현 시 NPC 위치·상태 오차 `0.0`(멀티스레드 포함), NavMesh 베이킹·경로 탐색 회귀 테스트 통과
+  - 윈도우 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 선언적 `.rml`/`.rcss` UI Golden Diff·포커스 이동 자동 테스트 통과
   - 사운드 카드 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 오프라인 결정적 오디오·보이스 립싱크 가중치 회귀 테스트 통과
-  - 적 NPC 다수 + 공간 음향이 있는 테스트 장소에서 1080p 60 FPS 유지
+  - Headless 실행과 `PLANA_HEADLESS_ONLY` 빌드에서 `plana::ui` 초기화 생략 확인 및 실시간 씬 60 FPS 유지
 
 ---
 
@@ -364,7 +364,7 @@ flowchart TB
   - **텍스처 블록 압축(`BC1`~`BC7`) 쿠킹 및 VRAM 스트리밍 예산 관리**(밉맵 단계적 로드/해제 + `GpuAssetCache` 예산 제어)
   - HLOD(Hierarchical LOD v1: 셀 단위 병합 프록시 메시 및 거리 전환, 필요 시 원거리 임포스터 확장)
   - 지형(Terrain) 및 도로·보도 스플라인(Road/Sidewalk Spline) 기반 도시 블록 생성 파이프라인(대량 배치는 AI 절차적 생성·MCP, 정밀 지형·커브 형상은 M9 Blender 에셋 경로(glTF 커스텀 프로퍼티 `extras` → `tools/cooker` 에셋 쿠킹, 씬 파일은 쓰지 않음)를 확장해 에셋으로 만들고 배치는 에이전트·DevTools가 맡으며 C++ 에디터 저작 UI 미구축; 런타임 시각화는 `world::DebugDrawBuffer` 기반 셀 스트리밍·스플라인 디버그 드로우 토글로 제공)
-  - `plana::ai` 확장: M11 정적 NavMesh를 셀 단위 타일 기반 스트리밍 NavMesh로 확장
+  - `plana::ai` 확장: M10 정적 NavMesh를 셀 단위 타일 기반 스트리밍 NavMesh로 확장
 - **완료 조건 (Exit Criteria)**
   - 최소 4km × 4km 테스트 월드에서 고속 이동·차량 주행 시 메모리·VRAM 누수 및 스트리밍 히치(Hitch) 없이 60 FPS 유지
   - 스트리밍 셀 로드/언로드, `BC1`~`BC7` 텍스처 스트리밍 및 대규모 프리팹 스폰 Headless 자동 스트레스 테스트 통과

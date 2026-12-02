@@ -77,7 +77,7 @@ Allowed engine module dependencies are statically enforced at CMake configure ti
 | `plana::world` | `engine/world` | `core`, `platform` | ECS `World` + resources, `SystemScheduler`, scenes, `Tuning` |
 | `plana::physics` | `engine/physics` | `core`, `asset`, `world` | Jolt, double precision |
 | `plana::anim` | `engine/anim` | `core`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
-| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics` *(+ `ai` once M11 lands)* | `IGameModule` boundary for `games/*`, `samples/*` |
+| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics` *(+ `ai` once M10 lands)* | `IGameModule` boundary for `games/*`, `samples/*` |
 | `plana::runtime` | `engine/runtime` | every engine module above except `rhi` *(+ `audio`, `ui`, `ai`, `net` once they land)* | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::agent` | `engine/agent` | `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json` |
