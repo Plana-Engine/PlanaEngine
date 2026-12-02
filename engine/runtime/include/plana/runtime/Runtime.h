@@ -85,6 +85,11 @@ struct RuntimeConfig {
     std::string AssetManifestPath = "cooked/asset_manifest.json";
     std::string InitialScenePath;
     std::string TuningConfigPath;
+    // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/build/captures' (VfsConfig::CaptureDir).
+    std::string CaptureDir;
+    // Lets trusted callers (CLI arguments, tests, DevTools) pass physical paths to LoadScene/SaveScene/LoadTuning.
+    // Agent RPCs never get this: they resolve through VirtualFileSystem::ResolveMounted*Path.
+    bool AllowPhysicalPaths = true;
     bool EnableHotReload = true;
     // Minimum wall-clock interval between Hot Reload polls. Unset: Headless polls every frame (tests rely on
     // immediate reloads) and windowed modes every 100 ms. Benchmarks disable Hot Reload instead, since each

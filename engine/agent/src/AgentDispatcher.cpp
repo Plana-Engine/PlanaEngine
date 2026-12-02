@@ -5,6 +5,8 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Log.h"
@@ -272,6 +274,32 @@ bool ResolveTargetEntity(
 
     OutError = "must specify target entity via 'uuid', 'entity_id', or 'name'";
     return false;
+}
+
+// Agent RPC file paths are untrusted: only logical paths inside a VFS mount resolve, never absolute,
+// drive, UNC or CWD-relative physical paths (VirtualFileSystem::ResolveMounted*Path).
+std::string ResolveAgentReadPath(const runtime::Runtime& Rt, std::string_view LogicalPath, std::string& OutError) {
+    std::string Physical = Rt.GetVfs().ResolveMountedReadPath(LogicalPath);
+    if (Physical.empty()) {
+        OutError = std::format(
+            "'{}' is not an existing file inside a VFS mount; pass a logical path such as "
+            "'scenes/<name>.scene.json' (absolute and '..' paths are rejected)",
+            LogicalPath
+        );
+    }
+    return Physical;
+}
+
+std::string ResolveAgentWritePath(const runtime::Runtime& Rt, std::string_view LogicalPath, std::string& OutError) {
+    std::string Physical = Rt.GetVfs().ResolveMountedWritePath(LogicalPath);
+    if (Physical.empty()) {
+        OutError = std::format(
+            "'{}' is not inside a writable VFS mount; pass a logical path such as 'captures/<name>.png' or "
+            "'scenes/<name>.scene.json' (absolute and '..' paths are rejected)",
+            LogicalPath
+        );
+    }
+    return Physical;
 }
 
 }  // namespace
@@ -1072,8 +1100,11 @@ bool AgentDispatcher::HandleRenderCapture(
     if (Params.contains("output_path") && Params["output_path"].is_string() &&
         !Params["output_path"].get_ref<const std::string&>().empty()) {
         ResolvedOutputPath =
-            TargetRuntime.GetVfs().ResolveWritePath(Params["output_path"].get_ref<const std::string&>());
-        if (ResolvedOutputPath.empty() || !render::SavePng(ResolvedOutputPath, Captured)) {
+            ResolveAgentWritePath(TargetRuntime, Params["output_path"].get_ref<const std::string&>(), OutError);
+        if (ResolvedOutputPath.empty()) {
+            return false;
+        }
+        if (!render::SavePng(ResolvedOutputPath, Captured)) {
             OutError = std::format("Failed to save PNG to '{}'", Params["output_path"].get<std::string>());
             return false;
         }
@@ -1091,8 +1122,10 @@ bool AgentDispatcher::HandleRenderCapture(
     if (Params.contains("golden_path") && Params["golden_path"].is_string() &&
         !Params["golden_path"].get_ref<const std::string&>().empty()) {
         const std::string RawGolden = Params["golden_path"].get<std::string>();
-        const std::string ResolvedGolden = TargetRuntime.GetVfs().ResolveReadPath(RawGolden);
-        const std::string GoldenToLoad = ResolvedGolden.empty() ? RawGolden : ResolvedGolden;
+        const std::string GoldenToLoad = ResolveAgentReadPath(TargetRuntime, RawGolden, OutError);
+        if (GoldenToLoad.empty()) {
+            return false;
+        }
 
         render::ImageRgba8 GoldenImg{};
         if (!render::LoadPng(GoldenToLoad, GoldenImg)) {
@@ -1109,16 +1142,23 @@ bool AgentDispatcher::HandleRenderCapture(
         render::ImageRgba8 Heatmap{};
         const bool WantDiffImg = Params.contains("diff_output_path") && Params["diff_output_path"].is_string() &&
             !Params["diff_output_path"].get_ref<const std::string&>().empty();
+        std::string DiffPath;
+        if (WantDiffImg) {
+            DiffPath = ResolveAgentWritePath(
+                TargetRuntime,
+                Params["diff_output_path"].get_ref<const std::string&>(),
+                OutError
+            );
+            if (DiffPath.empty()) {
+                return false;
+            }
+        }
         const render::ImageDiffResult Diff =
             render::CompareGoldenImage(Captured, GoldenImg, Thresholds, WantDiffImg ? &Heatmap : nullptr);
 
         if (WantDiffImg && Heatmap.IsValid()) {
-            const std::string DiffPath =
-                TargetRuntime.GetVfs().ResolveWritePath(Params["diff_output_path"].get_ref<const std::string&>());
-            if (!DiffPath.empty()) {
-                (void)render::SavePng(DiffPath, Heatmap);
-                OutResult["diff_output_path"] = DiffPath;
-            }
+            (void)render::SavePng(DiffPath, Heatmap);
+            OutResult["diff_output_path"] = DiffPath;
         }
         OutResult["golden_diff"] = Diff.ToJson();
     }
@@ -1130,7 +1170,7 @@ bool AgentDispatcher::HandleRenderCapture(
     if (IncludeBase64) {
         // Encode via temporary memory or saved file bytes; reuse VFS or encode RGBA via temp file.
         const std::string TempPath = ResolvedOutputPath.empty()
-            ? TargetRuntime.GetVfs().ResolveWritePath("captures/_mcp_capture_tmp.png")
+            ? TargetRuntime.GetVfs().ResolveMountedWritePath("captures/_mcp_capture_tmp.png")
             : ResolvedOutputPath;
         if (!TempPath.empty() && (!ResolvedOutputPath.empty() || render::SavePng(TempPath, Captured))) {
             std::vector<u8> PngBytes;
@@ -1162,6 +1202,9 @@ bool AgentDispatcher::HandleSceneLoad(const nlohmann::json& Params, nlohmann::js
         return false;
     }
     const auto& Path = Params["path"].get_ref<const std::string&>();
+    if (ResolveAgentReadPath(TargetRuntime, Path, OutError).empty()) {
+        return false;
+    }
     if (!TargetRuntime.LoadScene(Path, OutError)) {
         return false;
     }
@@ -1181,12 +1224,16 @@ bool AgentDispatcher::HandleSceneSave(const nlohmann::json& Params, nlohmann::js
         return false;
     }
     const auto& Path = Params["path"].get_ref<const std::string&>();
+    const std::string PhysicalPath = ResolveAgentWritePath(TargetRuntime, Path, OutError);
+    if (PhysicalPath.empty()) {
+        return false;
+    }
     if (!TargetRuntime.SaveScene(Path, OutError)) {
         return false;
     }
     OutResult = nlohmann::json{
         {"saved", true},
-        {"path", TargetRuntime.GetVfs().ResolveWritePath(Path)},
+        {"path", PhysicalPath},
         {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
     };
     return true;
@@ -1478,7 +1525,8 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
             .McpName = "render_capture",
             .RpcMethod = "render.capture",
             .Description = "Render current WorldScene offscreen, save PNG, and optionally run Golden Image "
-                           "SSIM/RMSE verification",
+                           "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
+                           "'captures/<name>.png' (absolute and '..' paths are rejected)",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -1514,7 +1562,8 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "scene_load",
             .RpcMethod = "scene.load",
-            .Description = "Load a declarative .scene.json file via VFS and watch for hot-reload",
+            .Description = "Load a declarative .scene.json file via VFS and watch for hot-reload. 'path' is a "
+                           "logical VFS path such as 'scenes/<name>.scene.json'",
             .InputSchema = {
                 {"type", "object"},
                 {"required", {"path"}},
@@ -1527,7 +1576,8 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "scene_save",
             .RpcMethod = "scene.save",
-            .Description = "Save current ECS World into a diff-friendly .scene.json file",
+            .Description = "Save current ECS World into a diff-friendly .scene.json file. 'path' is a logical "
+                           "VFS path inside a writable mount such as 'scenes/<name>.scene.json'",
             .InputSchema = {
                 {"type", "object"},
                 {"required", {"path"}},

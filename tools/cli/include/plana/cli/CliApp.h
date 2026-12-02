@@ -25,6 +25,7 @@ struct CliOptions {
     std::string SceneFilePath;
     std::string ContentRootDir;
     std::string TuningConfigPath;
+    std::string CaptureDir;
     bool EnableHotReload = true;
     std::optional<u32> HotReloadPollIntervalMs;
 
@@ -47,6 +48,7 @@ struct CliOptions {
     u16 AgentPort = 0;
     bool AgentServeBlocking = false;
     u16 ConnectPort = 0;
+    std::string AgentToken;
     bool RunMcpStdio = false;
     std::vector<std::string> InlineRpcCommands;
     std::string RpcScriptPath;

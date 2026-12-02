@@ -13,6 +13,10 @@ namespace plana::platform {
 
 struct VfsConfig {
     std::string CustomContentRoot;
+    // Writable 'captures' mount for screenshots (agent render.capture). Empty: '<repo>/build/captures'
+    // when a source checkout is found above the executable, else '<executable dir>/captures'. A source
+    // checkout also gets a read-only 'golden' mount on '<repo>/tests/golden'.
+    std::string CaptureDir{};
     bool AllowPhysicalPathFallback = true;
 };
 
@@ -39,6 +43,13 @@ public:
 
     [[nodiscard]] std::string ResolveReadPath(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] std::string ResolveWritePath(std::string_view LogicalOrPhysicalPath) const;
+
+    // Strict variants for untrusted callers (agent RPC): only paths inside a mounted alias resolve
+    // ('alias://sub', '/alias/sub', 'alias/sub', or a path under 'content'). Absolute, drive, UNC and
+    // CWD-relative physical paths and '..' escapes return an empty string regardless of
+    // VfsConfig::AllowPhysicalPathFallback.
+    [[nodiscard]] std::string ResolveMountedReadPath(std::string_view LogicalPath) const;
+    [[nodiscard]] std::string ResolveMountedWritePath(std::string_view LogicalPath) const;
 
     [[nodiscard]] bool Exists(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] bool GetFileSize(std::string_view LogicalOrPhysicalPath, u64& OutSizeBytes) const;
@@ -70,6 +81,9 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
+    [[nodiscard]] std::string ResolveReadPathImpl(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const;
+    [[nodiscard]] std::string ResolveWritePathImpl(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const;
+
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };
