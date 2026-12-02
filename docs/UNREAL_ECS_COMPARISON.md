@@ -51,7 +51,7 @@
 ## 3. Plana에 가져올 점
 
 1. **조합 쿼리 개선(M9 초 ECS 벤치마크 직후, 이미 제안된 항목)**: 쿼리 결과 캐시, 가장 작은 풀을 기준으로 순회, 매 호출 할당·정렬 제거, 자주 쓰는 조합은 EnTT식 그룹. Archetype 전환은 벤치마크가 계속 나쁠 때만 검토합니다.
-2. **`Reads`/`Writes` 자동 검사(병렬 실행보다 먼저)**: Mass는 쿼리가 곧 접근 선언입니다. Plana는 디버그 빌드에서 시스템 실행 중 실제로 건드린 풀을 기록해 선언과 비교하고, 어긋나면 CI에서 실패시키면 됩니다. 이게 맞아야 나중에 같은 단계 안 시스템을 안전하게 병렬로 돌릴 수 있습니다.
+2. **`Reads`/`Writes` 자동 검사(병렬 실행보다 먼저, 완료: PR #64)**: Mass는 쿼리가 곧 접근 선언입니다. Plana는 디버그 빌드에서 시스템 실행 중 실제로 건드린 풀을 기록해 선언과 비교하고, 어긋나면 CI에서 실패시키면 됩니다. 이게 맞아야 나중에 같은 단계 안 시스템을 안전하게 병렬로 돌릴 수 있습니다.
 3. **청크 단위 병렬 순회**: Mass처럼 한 시스템 안에서 엔티티를 덩어리로 나눠 `JobSystem`에 넘기는 `ParallelEach` 계열을 추가합니다. 결정성은 "덩어리 안 처리는 독립, 결과 반영은 EntityId 순서"로 지킵니다. M14·M15 대량 엔티티 전에 필요합니다.
 4. **공유 데이터 = 프로필**: Mass의 Const Shared Fragment는 Plana의 `ProfileTuningStore` 프로필 참조와 같은 개념입니다. 새 도메인도 "엔티티마다 복사" 대신 프로필 이름 참조를 기본으로 유지합니다.
 5. **관찰자(Observer)를 지연·일괄 방식으로**: 지금의 `OnConstruct`/`OnRemove`는 즉시 콜백이라 순서가 구조 변경 위치에 따라 달라질 수 있습니다. Mass처럼 명령 버퍼 반영 직후 한 번에 실행하고, 그 목록을 `Inspect()`에 노출하는 방향을 검토합니다.
@@ -59,23 +59,47 @@
 7. **처리 LOD(M15 살아있는 오픈월드)**: Mass LOD처럼 먼 NPC·차량은 업데이트 빈도를 낮추고 표현을 단순화하는 "처리 LOD" 컴포넌트와 시스템을 둡니다. 저장 방식 변경 없이 순회 대상만 줄입니다.
 8. **태그는 빈 컴포넌트로 충분**: Sparse-Set에서는 태그도 풀 하나라 Mass처럼 Archetype 이동 비용이 없습니다. 별도 태그 개념은 만들지 않습니다.
 
-## 4. UE6 관련 사실 확인
+## 4. UE6(Scene Graph)와 Plana 비교
 
-Epic 1차 출처: [The Road to Unreal Engine 6](https://www.unrealengine.com/news/the-road-to-ue-6) (Marcus Wassmer).
+> 갱신: 2026-12-03. UE6는 아직 출시 전이므로, 엔티티·컴포넌트 모델은 Epic이 "UE6 게임플레이의 기반"이라고 밝힌 Scene Graph의 현재 UEFN 공식 문서(Beta)를 기준으로 합니다. UE6에서 세부가 바뀔 수 있습니다.
 
-**확인됨(Epic 블로그 원문)**
-- UE6에는 Verse 위에 새로 만든 게임플레이 프레임워크 "Scene Graph"가 들어갑니다.
-- "Actors and Blueprints will be in early versions of UE6"이며, 새 프레임워크가 충분히 성숙하면 deprecated 될 예정입니다.
-- Verse 함수는 원자적 트랜잭션으로 실행되어 롤백·재시뮬레이션할 수 있고, Verse에서 부르는 C++도 트랜잭션 의미가 적용됩니다. 현재 Verse는 단일 스레드로 돌며, 트랜잭션을 여러 스레드에서 자동 병렬 실행하는 것은 앞으로 할 일이라고 밝혔습니다.
-- Early Access는 2027년 말 목표, 정식 출시는 그 뒤 12~18개월입니다.
+### 4.1 Epic 공식 출처로 확인된 것
+- **방향**: "UE6 will include an entirely new gameplay framework known collectively as Scene Graph, built from scratch on Verse." ([The Road to UE6](https://www.unrealengine.com/news/the-road-to-ue-6))
+- **Actor·Blueprint 제외(11월 갱신)**: "UE6, including UE6 Early Access, won't include Blueprints or the Actor Gameplay Framework." "Gameplay will be built in Verse and on the new Scene Graph framework." 6월에는 공존한다고 했던 것을 바꾼 것입니다. 같은 글에서 Fortnite 배틀로얄의 Blueprint 2만여 개를 AI로 Verse 약 300만 줄로 옮긴 실험을 밝혔고, 성능·메모리·구조는 아직 검증 중이라고 했습니다. UE5 프로젝트 전환은 AI가 크게 돕거나 자동화할 것으로 "예상"한다는 수준입니다. ([An update on Blueprints and the path to UE6](https://www.unrealengine.com/news/an-update-on-blueprints-and-the-path-to-ue6))
+- **실행 모델**: Verse 함수는 원자적 트랜잭션으로 실행되어 롤백·재시뮬레이션이 가능하고, Verse에서 부르는 C++에도 트랜잭션 의미가 적용됩니다. 현재 Verse는 단일 스레드이며, 트랜잭션을 여러 스레드에서 자동 병렬 실행하는 것은 앞으로의 과제라고 했습니다. Early Access는 2027년 말 목표입니다. (The Road to UE6)
+- **엔티티**: "Entities are hierarchical." 부모가 자식 엔티티·컴포넌트의 수명을 관리하고, 모든 엔티티는 기본으로 transform 컴포넌트를 가집니다. `entity`를 상속한 클래스가 프리팹이며, Epic은 엔티티 클래스에 코드를 넣지 말고 로직은 컴포넌트에 두라고 권합니다. ([entity API](https://dev.epicgames.com/documentation/uefn/verse-api/versedotorg/scenegraph/entity), [Components](https://dev.epicgames.com/documentation/en-us/uefn/components-in-unreal-editor-for-fortnite))
+- **컴포넌트**: 데이터와 동작을 함께 가진 Verse 클래스입니다. 같은 클래스(또는 하위 클래스)는 엔티티당 하나만 붙일 수 있습니다. 생명주기는 `OnAddedToScene` → `OnBeginSimulation` → `OnSimulate`(suspends, 비동기) → `OnEndSimulation` → `OnRemovingFromScene`이고, 매 프레임 실행되는 pre-physics/post-physics 틱 이벤트가 있습니다. 컴포넌트 로직은 편집 모드에서도 실행됩니다. ([Creating Your Own Component](https://dev.epicgames.com/documentation/fortnite/creating-your-own-component-using-verse-in-unreal-editor-for-fortnite))
+- **조회·통신**: `FindDescendantEntitiesWithComponent` 같은 계층 탐색 쿼리(`<transacts>`)와, 계층을 따라 위·아래로 전파되는 Scene Events(`SendUp`/`SendDown`, `OnReceive`에서 소비하면 전파 중단)를 씁니다. Epic은 플레이 중 넓은 계층 탐색을 피하고 초기화 때 참조를 캐시하라고 권합니다. ([Scene Events](https://dev.epicgames.com/documentation/fortnite/scene-events-in-unreal-editor-for-fortnite), [Best Practices](https://dev.epicgames.com/documentation/uefn/scene-graph-best-practices-in-fortnite))
+- **프리팹**: 엔티티·컴포넌트 계층을 담는 에셋이고, 수정하면 모든 인스턴스에 반영됩니다. 인스턴스 오버라이드는 컴포넌트 단위입니다. ([Prefabs](https://dev.epicgames.com/documentation/uefn/prefabs-and-prefab-instances-in-unreal-editor-for-fortnite))
 
-**UEFN 문서로 확인되는 것**: 현재 UEFN의 Scene Graph는 엔티티·컴포넌트·프리팹으로 구성됩니다([Scene Graph in UEFN](https://dev.epicgames.com/documentation/en-us/uefn/scene-graph-in-unreal-editor-for-fortnite), [Prefabs](https://dev.epicgames.com/documentation/uefn/prefabs-and-prefab-instances-in-unreal-editor-for-fortnite)).
+### 4.2 확인되지 않은 것(추정·제3자 주장)
+- **"UE6는 ECS다"**: 읽은 Epic 문서 어디에도 Scene Graph를 ECS라고 부르거나, Archetype·Chunk 같은 데이터 지향 저장 방식을 언급한 곳이 없습니다. 일부 매체의 해석입니다.
+- **Mass Entity와의 관계**: Epic 문서에 언급이 없습니다. 제3자 글(Keywords Studios, 2026-11-30)이 Mass를 "현재의 대규모 ECS"로 Scene Graph와 나란히 다룰 뿐, 둘의 관계는 공식 미확인입니다.
+- **C++의 역할**: "C++는 하위 계층에 남는다"는 보도가 있지만, 11월 Epic 글에는 C++ 언급이 없습니다. 6월 글의 "Verse가 C++를 트랜잭션화한다"는 문장만 확인됩니다.
+- **저장·직렬화 방식, 멀티스레드 시점**: 공식 정보가 없습니다.
 
-**미확인**
-- 2026년 11월 보도(Unreal Fest Tokyo 기조연설, GamesIndustry.biz 인용)의 "UE6 Early Access부터 Blueprint와 Actor 게임플레이 프레임워크 제외": Epic 원문을 확인하지 못했습니다. 6월 블로그의 "초기 버전에는 포함"과 다릅니다.
-- Scene Graph의 내부 저장 방식(Archetype인지 등)과 Mass Entity와의 관계: Epic 1차 출처에서 언급을 찾지 못했습니다. "UE6 = ECS"라는 표현은 일부 매체의 해석입니다.
+### 4.3 비교
 
-**Plana에 주는 시사점**: 확인된 범위에서 UE6의 방향(상속형 Actor에서 엔티티·컴포넌트 조합으로, 트랜잭션·롤백 가능한 게임플레이 상태)은 Plana가 이미 택한 방향(값 타입 컴포넌트, 숨은 상태를 컴포넌트로 이전, 트랜잭션 패치·롤백)과 같습니다. 방향을 바꿀 이유는 없고, Plana의 과제는 2장 성능·병렬 부분입니다.
+| 구분 | UE6 Scene Graph(UEFN 문서 기준) | PlanaEngine |
+| --- | --- | --- |
+| 엔티티 구조 | 계층 트리가 기본, 부모가 자식 수명 관리 | 평평한 엔티티 + `TransformComponent::ParentUuid`로 선택적 계층 |
+| 로직 위치 | 컴포넌트 안(Verse 클래스, 생명주기·틱 메서드) | 컴포넌트는 값 타입 데이터만, 로직은 시스템(`SystemDesc`) |
+| 실행 순서 | 컴포넌트별 틱 이벤트 + 비동기 `OnSimulate`, 컴포넌트 간 순서 규칙은 문서에 없음 | 고정 8단계 + After/Before, 결정적 순서 |
+| 조회 | 계층 탐색 쿼리, 비용 때문에 캐시 권장 | 컴포넌트 조합 쿼리(`EachDeterministic`), 계층과 무관 |
+| 통신 | Scene Events(계층을 따라 위·아래 전파) | 컴포넌트 필드 + World 리소스, 엔티티 참조는 `EntityRef`(Uuid) |
+| 상태 안전성 | Verse 트랜잭션: 실패 시 자동 롤백 | 에이전트·편집 패치의 선검증 + 원자적 적용, 시뮬레이션 자체는 롤백 없음 |
+| 동시성 | 현재 단일 스레드, 자동 병렬화는 계획 | 현재 순차, 병렬화 전제인 접근 선언 검사 완료(PR #64) |
+| 프리팹 | 계층 에셋 + 컴포넌트 단위 오버라이드 | M9 예정(컴포넌트 JSON 묶음 + 필드 단위 저장) |
+| 편집 중 실행 | 컴포넌트 로직이 편집 모드에서도 실행 | M9 DevTools 편집 모드 예정 |
+
+**핵심 차이**: 확인된 범위에서 UE6 Scene Graph는 Actor를 대체하는 "계층형 엔티티 + 로직을 가진 컴포넌트" 모델입니다. 데이터와 로직을 분리하는 ECS라기보다, Unity의 GameObject/MonoBehaviour나 UE5의 Actor Component에 가깝고, 그 위에 Verse 트랜잭션을 더한 형태입니다. Plana는 데이터(컴포넌트)와 로직(시스템)을 분리한 ECS입니다. 대량 처리 방식(Mass 같은 것)이 UE6에서 어떻게 될지는 공식 정보가 없습니다.
+
+### 4.4 Plana에 주는 시사점
+1. **방향은 유지**: UE6도 상속형 Actor를 버리고 조합형 엔티티·컴포넌트로 갑니다. Plana가 상속을 인터페이스로 제한하고(AGENTS 규칙 17) 숨은 상태를 컴포넌트로 옮긴 방향과 같습니다.
+2. **로직을 컴포넌트에 넣지 않는 것은 유지**: Scene Graph는 컴포넌트마다 틱과 비동기 로직을 가지는데, Epic 스스로 계층 탐색과 이벤트 전파 비용을 경고하고 있고, 컴포넌트 간 실행 순서도 문서화돼 있지 않습니다. Plana의 시스템 + 명시적 순서 방식은 결정성, 대량 처리, AI가 `Inspect()`로 한눈에 읽는 데 유리하므로 바꿀 이유가 없습니다.
+3. **트랜잭션 실행은 참고할 만함**: Verse는 실패한 게임플레이 코드가 상태를 절반만 바꾸고 남는 일을 언어 차원에서 막습니다. Plana는 에이전트 패치에만 이 보장이 있습니다. 시스템 단위로 같은 보장을 하려면 실행 전 스냅샷이 필요해 비용이 크므로 지금 도입할 일은 아닙니다. 다만 M16 멀티플레이 롤백이나 Fast Restart를 설계할 때 "틱 단위 스냅샷·복원"을 같은 문제로 묶어 검토할 가치가 있습니다.
+4. **계층 이벤트는 필요할 때만**: Scene Events 같은 계층 전파는 UI·상호작용처럼 트리 구조가 자연스러운 곳에서 편합니다. Plana에서는 M11 런타임 UI(RmlUi 자체 이벤트)와 M10 상호작용 설계 때 필요성을 보고, 월드 전체에는 도입하지 않습니다.
+5. **프리팹 오버라이드 단위**: Scene Graph는 컴포넌트 단위로 오버라이드합니다. Plana M9 프리팹은 이미 계획대로 필드 단위가 더 세밀하고, 변경 세트 저장과도 맞습니다.
 
 ## 참고(UE5 공개 문서)
 - [Mass Entity 개요](https://dev.epicgames.com/documentation/unreal-engine/overview-of-mass-entity-in-unreal-engine)
