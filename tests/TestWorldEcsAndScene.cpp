@@ -83,8 +83,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const auto ParentUuid = SourceWorld.GetUuid(Parent);
     auto& ParentTrans = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Parent);
     ParentTrans.Position = plana::core::WorldPos64{250000.0, 120.0, -180000.0};
-    auto& ParentMesh = SourceWorld.AddOrReplace<plana::world::ProceduralMeshComponent>(Parent);
-    ParentMesh.Shape = plana::world::PrimitiveShape::Box;
+    auto& ParentMesh = SourceWorld.AddOrReplace<plana::world::StaticMeshComponent>(Parent);
+    ParentMesh.MeshAssetPath = "engine://primitives/box";
     ParentMesh.TintColor = plana::core::Vec4{0.9f, 0.2f, 0.2f, 1.0f};
 
     const auto Child = SourceWorld.CreateEntity("RoofBeacon");
@@ -131,7 +131,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     nlohmann::json EditedScene = FirstSave;
     for (nlohmann::json& EntJson : EditedScene["entities"]) {
         if (EntJson["name"] == "ConvoyLead") {
-            EntJson["components"]["ProceduralMesh"]["tint_color"] = {0.1, 0.9, 0.3, 1.0};
+            EntJson["components"]["StaticMesh"]["tint_color"] = {0.1, 0.9, 0.3, 1.0};
         }
     }
     EditedScene["entities"].push_back({
@@ -140,10 +140,10 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
         {"tag", "Dynamic"},
         {"components",
          {
-             {"ProceduralMesh",
-              {{"shape", "Sphere"},
+             {"StaticMesh",
+              {{"mesh_asset_path", "engine://primitives/sphere"},
+               {"material_override_path", "engine://materials/checker"},
                {"tint_color", {0.2, 0.6, 1.0, 1.0}},
-               {"use_checker_texture", true},
                {"uv_scale", {1.0, 1.0}},
                {"visible", true},
                {"wireframe_debug", false}}},
@@ -176,6 +176,16 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
 
     const plana::render::RenderScene Extracted = EngineRuntime.BuildWorldRenderScene();
     REQUIRE(Extracted.Objects.size() == 2);
+    // Built-in primitives: the procedural atlas draws them, the checker key picks the default checker material,
+    // and an empty material is the default solid one.
+    for (const plana::render::RenderObject& Obj : Extracted.Objects) {
+        REQUIRE(Obj.CookedMeshPath.empty());
+        REQUIRE(Obj.MaterialOverridePath.empty());
+        const bool IsSphere = (Obj.MeshKind == plana::render::RenderMeshKind::Sphere);
+        REQUIRE((IsSphere || Obj.MeshKind == plana::render::RenderMeshKind::Box));
+        REQUIRE(Obj.UseBindlessChecker == IsSphere);
+    }
+    REQUIRE_FALSE(Extracted.UsePbrPipeline);
     const plana::core::Mat4 RelModel =
         Extracted.Objects[0].BuildCameraRelativeModelMatrix(Extracted.Camera.WorldOrigin);
     REQUIRE(std::abs(RelModel[3][0]) < 10.0f);

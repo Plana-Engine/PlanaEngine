@@ -47,8 +47,8 @@ TEST_CASE("Uuid deterministic seed generation, name hashing, and string round-tr
 }
 
 TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSON Schema", "[core][reflection]") {
-    using plana::world::PrimitiveShape;
-    using plana::world::ProceduralMeshComponent;
+    using plana::world::ShadingModelOverride;
+    using plana::world::StaticMeshComponent;
     using plana::world::TransformComponent;
 
     TransformComponent Trans{};
@@ -77,28 +77,28 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE_FALSE(Err.empty());
 
     // Enum reflection & JSON Schema generation.
-    ProceduralMeshComponent Mesh{};
-    const auto& MeshDesc = ProceduralMeshComponent::DescribeType();
-    REQUIRE(MeshDesc.PatchFromJson(&Mesh, {{"shape", "Sphere"}, {"visible", false}}, Err));
-    REQUIRE(Mesh.Shape == PrimitiveShape::Sphere);
+    StaticMeshComponent Mesh{};
+    const auto& MeshDesc = StaticMeshComponent::DescribeType();
+    REQUIRE(MeshDesc.PatchFromJson(&Mesh, {{"shading_override", "Toon"}, {"visible", false}}, Err));
+    REQUIRE(Mesh.ShadingOverride == ShadingModelOverride::Toon);
     REQUIRE_FALSE(Mesh.Visible);
 
     const nlohmann::json Schema = MeshDesc.BuildJsonSchema();
     REQUIRE(Schema["type"] == "object");
-    REQUIRE(Schema["properties"]["shape"]["enum"].size() == 3);
+    REQUIRE(Schema["properties"]["shading_override"]["enum"].size() == 4);
 
     // Transactional rollback: if any field in a multi-field patch fails validation (e.g. out-of-
     // range integer, unknown enum, or non-finite Vec4), earlier fields must NOT be mutated!
-    Mesh.Shape = PrimitiveShape::Box;
+    Mesh.ShadingOverride = ShadingModelOverride::FromMaterial;
     Mesh.TintColor = plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f};
     Mesh.Visible = true;
     const nlohmann::json AtomicBadEnumPatch = {
         {"visible", false},
-        {"shape", "InvalidNonExistentShape"},
+        {"shading_override", "InvalidNonExistentShading"},
     };
     REQUIRE_FALSE(MeshDesc.PatchFromJson(&Mesh, AtomicBadEnumPatch, Err));
     REQUIRE(Mesh.Visible == true);
-    REQUIRE(Mesh.Shape == PrimitiveShape::Box);
+    REQUIRE(Mesh.ShadingOverride == ShadingModelOverride::FromMaterial);
 
     const nlohmann::json AtomicOverflowVecPatch = {
         {"visible", false},

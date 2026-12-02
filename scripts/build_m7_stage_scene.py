@@ -13,7 +13,7 @@ Usage: python scripts/build_m7_stage_scene.py
 import math
 import os
 
-from build_m6_showcase_scenes import look_at_quat, normalize, procedural, transform
+from build_m6_showcase_scenes import look_at_quat, normalize, primitive, transform
 from format_json import write_canonical
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -46,7 +46,7 @@ class SceneBuilder:
 
     def box(self, name, position, scale, tint):
         self.add(name, "Stage", {
-            "ProceduralMesh": procedural("Box", tint),
+            "StaticMesh": primitive("box", tint),
             "Transform": transform(position, scale=scale),
         })
 
@@ -96,7 +96,7 @@ def build():
         },
     })
     scene.add("Ground", "Environment", {
-        "ProceduralMesh": procedural("Plane", [0.18, 0.18, 0.2, 1.0], (30.0, 30.0), True),
+        "StaticMesh": primitive("plane", [0.18, 0.18, 0.2, 1.0], (30.0, 30.0), True),
         "Transform": transform([0.0, 0.0, 0.0], scale=[60.0, 1.0, 60.0]),
     })
     assert scene.add("VrmHeroine", "", {

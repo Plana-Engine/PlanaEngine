@@ -65,10 +65,12 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "ProceduralMesh": {
-          "shape": "Plane",
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "engine://materials/checker",
+          "mesh_asset_path": "engine://primitives/plane",
+          "shading_override": "FromMaterial",
           "tint_color": [0.72, 0.75, 0.8, 1.0],
-          "use_checker_texture": true,
           "uv_scale": [30.0, 30.0],
           "visible": true,
           "wireframe_debug": false
@@ -102,10 +104,12 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "ProceduralMesh": {
-          "shape": "Box",
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
           "tint_color": [0.84, 0.68, 0.34, 1.0],
-          "use_checker_texture": false,
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
@@ -139,10 +143,12 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "ProceduralMesh": {
-          "shape": "Box",
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "engine://materials/checker",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
           "tint_color": [0.56, 0.64, 0.74, 1.0],
-          "use_checker_texture": true,
           "uv_scale": [2.0, 3.0],
           "visible": true,
           "wireframe_debug": false
@@ -162,10 +168,12 @@
       "tag": "Prop",
       "uuid": "00000000-0000-4000-8000-000000000506",
       "components": {
-        "ProceduralMesh": {
-          "shape": "Sphere",
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/sphere",
+          "shading_override": "FromMaterial",
           "tint_color": [0.98, 0.78, 0.2, 1.0],
-          "use_checker_texture": false,
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false

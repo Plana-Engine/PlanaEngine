@@ -475,6 +475,9 @@ struct GpuAssetCache::ImplState {
         if (MaterialPath.empty()) {
             return DefaultSolidMaterialIdx;
         }
+        if (MaterialPath == BuiltinCheckerMaterialPath) {
+            return DefaultCheckerMaterialIdx;
+        }
 
         const std::string Key(MaterialPath);
         auto It = MaterialsByPath.find(Key);

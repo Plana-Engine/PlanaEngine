@@ -51,10 +51,12 @@
       "tag": "Environment",
       "uuid": "018f3a72-0000-4000-8000-000000000003",
       "components": {
-        "ProceduralMesh": {
-          "shape": "Plane",
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "engine://materials/checker",
+          "mesh_asset_path": "engine://primitives/plane",
+          "shading_override": "FromMaterial",
           "tint_color": [0.75, 0.75, 0.78, 1.0],
-          "use_checker_texture": true,
           "uv_scale": [10.0, 10.0],
           "visible": true,
           "wireframe_debug": false

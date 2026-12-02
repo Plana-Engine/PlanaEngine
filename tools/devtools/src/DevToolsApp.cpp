@@ -1284,7 +1284,6 @@ struct DevToolsSession::ImplState {
             return;
         }
         const bool HasRenderableMesh = (WorldRef.TryGet<world::StaticMeshComponent>(SelectedEntity) != nullptr) ||
-            (WorldRef.TryGet<world::ProceduralMeshComponent>(SelectedEntity) != nullptr) ||
             (WorldRef.TryGet<anim::SkeletalMeshComponent>(SelectedEntity) != nullptr);
         if (!HasRenderableMesh) {
             if (const auto* Trans = WorldRef.TryGet<world::TransformComponent>(SelectedEntity); Trans != nullptr) {
