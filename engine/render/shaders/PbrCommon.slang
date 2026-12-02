@@ -128,7 +128,7 @@ public struct GpuIndirectDrawCmd {
     public uint FirstInstance;
 };
 
-// Scene-wide PBR / CSM / IBL uniform data stored in a Bindless StorageBuffer (1024 bytes).
+// Scene-wide PBR / CSM / IBL uniform data stored in a Bindless StorageBuffer (1040 bytes).
 public struct GpuSceneGlobals {
     public float4x4 CameraRelativeViewProj;
     public float4x4 UnjitteredViewProj;
@@ -189,6 +189,12 @@ public struct GpuSceneGlobals {
     public uint ClusterSlices;
     public uint ToonKeyLightIndex;         // 0xFFFFFFFF = Toon key light is the sun
     public float4 ClusterZParams;          // slice = floor(log(viewDepth) * x + y)
+
+    // M7 spot light shadow atlas block (16 bytes).
+    public uint LocalShadowBufferBindless;
+    public uint LocalShadowAtlasBindless;  // Sampler2DArrayShadow, layer 0
+    public uint LocalShadowCount;
+    public float LocalShadowAtlasTexel;    // 1 / atlas resolution
 };
 
 // Matches GpuLocalLight in RendererGpuTypes.h (64 bytes). Positions are camera-relative.
@@ -196,7 +202,13 @@ public struct GpuLocalLight {
     public float4 PositionAndRange;
     public float4 RadianceAndType;      // rgb = Color * Intensity, w = 0 point / 1 spot
     public float4 DirectionAndCosOuter; // xyz = spot direction, w = cos(outer half-angle)
-    public float4 SpotParams;           // x = cos inner, y = 1 / (cosInner - cosOuter), z = volumetric, w = shadows
+    public float4 SpotParams;           // x = cos inner, y = 1 / (cosInner - cosOuter), z = volumetric, w = shadow tile (-1 none)
+};
+
+// Matches GpuLocalShadow in RendererGpuTypes.h (80 bytes).
+public struct GpuLocalShadow {
+    public float4x4 CameraRelativeViewProj;
+    public float4 AtlasRect; // xy = tile origin, zw = tile size (atlas UV)
 };
 
 // Decodes the 2x unorm16 octahedral smoothed outline normal stored in GpuExtraVertex.CustomFlags.

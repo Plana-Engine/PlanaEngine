@@ -33,6 +33,8 @@ public:
 
     void SetViewportAndScissor(u32 Width, u32 Height, bool FlipViewportY = true);
     void SetScissorRect(i32 OffsetX, i32 OffsetY, u32 Width, u32 Height);
+    // Viewport + scissor covering one rectangle of the render target (shadow atlas tiles).
+    void SetViewportRect(i32 OffsetX, i32 OffsetY, u32 Width, u32 Height, bool FlipViewportY = true);
 
     void BindGraphicsPipeline(GraphicsPipelineHandle Pipeline);
     void BindComputePipeline(ComputePipelineHandle Pipeline);

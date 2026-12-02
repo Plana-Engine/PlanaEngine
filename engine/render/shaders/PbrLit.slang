@@ -25,6 +25,7 @@ static const uint PassFlagNoSceneDepth = 2u;
 [[vk::binding(1, 0)]] StructuredBuffer<GpuActiveMorphChannel> ActiveMorphBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
@@ -423,12 +424,13 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
             float3 ToKey = KeyLight.PositionAndRange.xyz - Input.CameraRelativePos;
             Surface.L = (dot(ToKey, ToKey) > 1e-8) ? normalize(ToKey) : L;
             Surface.KeyRadiance = KeyRadiance;
+            Shadow = EvaluateLocalShadow(Globals, KeyLight, Input.CameraRelativePos, GeomN);
         } else {
             Shadow = EvaluateDirectionalShadow(Globals, Input.CameraRelativePos, GeomN, L);
         }
         FinalHdr = EvaluateToonShading(Globals, Inst, Mat, Surface, Shadow);
         if (Globals.LocalLightCount > 0u) {
-            FinalHdr += EvaluateLocalLightsToon(Globals, Input.Position.xy, Input.CameraRelativePos, N, V,
+            FinalHdr += EvaluateLocalLightsToon(Globals, Input.Position.xy, Input.CameraRelativePos, N, GeomN, V,
                                                 BaseColor.rgb, KeyLightIndex);
         }
     } else {
@@ -493,7 +495,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
 
         FinalHdr = DirectLighting + Ambient + Emissive;
         if (Globals.LocalLightCount > 0u) {
-            FinalHdr += EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePos, N, V,
+            FinalHdr += EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePos, N, GeomN, V,
                                                DiffuseAlbedo, F0, Roughness);
         }
     }

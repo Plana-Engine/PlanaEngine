@@ -18,6 +18,7 @@ add_executable(plana_tests
     TestJobSystem.cpp
     TestLightClusters.cpp
     TestLocalLightsM7.cpp
+    TestLocalShadowsM7.cpp
     TestMotionHistory.cpp
     TestPbrAndRenderM3.cpp
     TestPhysicsJolt.cpp

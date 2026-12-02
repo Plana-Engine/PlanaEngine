@@ -88,7 +88,7 @@ static_assert((asset::MeshVertexFlags::HasTexCoord1 << interop::InstanceVertexFl
 // Stencil reference written by the prepass on pixels where hair is the front-most opaque surface.
 constexpr u8 StencilRefHair = 1u;
 
-// Matches `GpuSceneGlobals` in `PbrCommon.slang` (1024 bytes).
+// Matches `GpuSceneGlobals` in `PbrCommon.slang` (1040 bytes).
 struct GpuSceneGlobals {
     core::Mat4 CameraRelativeViewProj{1.0f};
     core::Mat4 UnjitteredViewProj{1.0f};
@@ -154,8 +154,14 @@ struct GpuSceneGlobals {
     u32 ClusterSlices = 1;
     u32 ToonKeyLightIndex = 0xFFFFFFFFu;
     core::Vec4 ClusterZParams{0.0f, 0.0f, 0.0f, 0.0f};
+
+    // M7 spot light shadow atlas block (16 bytes).
+    u32 LocalShadowBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
+    u32 LocalShadowCount = 0;
+    f32 LocalShadowAtlasTexel = 0.0f;
 };
-static_assert(sizeof(GpuSceneGlobals) == 1024, "GpuSceneGlobals must be 1024 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1040, "GpuSceneGlobals must be 1040 bytes");
 
 // Matches `GpuLocalLight` in `PbrCommon.slang` (64 bytes). Positions are camera-relative.
 struct GpuLocalLight {
@@ -164,10 +170,19 @@ struct GpuLocalLight {
     core::Vec4 RadianceAndType{0.0f, 0.0f, 0.0f, 0.0f};
     // xyz = unit spot direction, w = cos(outer half-angle).
     core::Vec4 DirectionAndCosOuter{0.0f, 0.0f, 1.0f, -1.0f};
-    // x = cos(inner half-angle), y = 1 / (cosInner - cosOuter), z = VolumetricScale, w = 1 when CastShadows.
-    core::Vec4 SpotParams{1.0f, 1.0f, 1.0f, 0.0f};
+    // x = cos(inner half-angle), y = 1 / (cosInner - cosOuter), z = VolumetricScale,
+    // w = shadow atlas tile index (GpuLocalShadow), -1 when the light has no tile this frame.
+    core::Vec4 SpotParams{1.0f, 1.0f, 1.0f, -1.0f};
 };
 static_assert(sizeof(GpuLocalLight) == 64, "GpuLocalLight must be 64 bytes");
+
+// Matches `GpuLocalShadow` in `PbrCommon.slang` (80 bytes): one spot light shadow atlas tile.
+struct GpuLocalShadow {
+    core::Mat4 CameraRelativeViewProj{1.0f};
+    // xy = tile origin, zw = tile size, in atlas UV.
+    core::Vec4 AtlasRect{0.0f, 0.0f, 1.0f, 1.0f};
+};
+static_assert(sizeof(GpuLocalShadow) == 80, "GpuLocalShadow must be 80 bytes");
 
 struct CullPushConstants {
     std::array<core::Vec4, 6> FrustumPlanes{};
