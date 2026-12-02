@@ -3,6 +3,7 @@
 > 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](ARCHITECTURE.md)·[ROADMAP.md](ROADMAP.md)가 원본입니다.
 > Unreal Actor/Mass/UE6는 [UNREAL_ECS_COMPARISON.md](UNREAL_ECS_COMPARISON.md)에서 다루므로 여기서는 반복하지 않습니다.
 > Unity Entities(DOTS)의 메모리 레이아웃·커맨드 버퍼·잡 의존성·변경 필터·Baking·프리팹 심층 비교는 [UNITY_ECS_COMPARISON.md](UNITY_ECS_COMPARISON.md)에 있습니다.
+> Bevy 0.20의 저장·스케줄·변경 감지·필요 컴포넌트·훅/옵저버·관계·BSN 씬·렌더 구조 심층 비교는 [BEVY_ECS_COMPARISON.md](BEVY_ECS_COMPARISON.md)에 있습니다(아래 5장의 Bevy BSN 미확인 항목을 채움).
 
 ## 0. 범위와 출처 표기
 
