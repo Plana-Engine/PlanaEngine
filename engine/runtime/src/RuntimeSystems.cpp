@@ -75,7 +75,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.root_motion_handoff",
         .Stage = world::SystemStage::PrePhysics,
         .Reads = {"Animator"},
-        .Writes = {"Transform", "CharacterController"},
+        .Writes = {"Transform", "CharacterController", "AnimRuntime"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
                 HandOffRootMotionToPhysics(Self->ActiveWorld);
@@ -155,8 +155,8 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDesc{
         .Name = "runtime.humanoid_post_physics",
         .Stage = world::SystemStage::PostPhysics,
-        .Reads = {"CharacterController", "Ragdoll"},
-        .Writes = {"Transform", "Animator", "HumanoidIk"},
+        .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh"},
+        .Writes = {"Transform", "Animator", "AnimRuntime", "HumanoidIk"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (!IsWorldScene()) {
                 return;
@@ -198,7 +198,7 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::Anim,
         .Reads =
             {"Transform", "Camera", "SkeletalMesh", "ModularCharacter", "SocketAttachment", "HumanoidIk", "Expression"},
-        .Writes = {"Animator", "SpringBone"},
+        .Writes = {"Animator", "AnimRuntime", "SpringBone"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (!IsWorldScene()) {
                 return;
@@ -243,7 +243,7 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDesc{
         .Name = "runtime.camera_focus",
         .Stage = world::SystemStage::RenderSync,
-        .Reads = {"Transform"},
+        .Reads = {"Transform", "AnimRuntime"},
         .Writes = {"Camera"},
         .Run = [this, IsWorldScene](world::SystemContext& Ctx) {
             if (IsWorldScene()) {

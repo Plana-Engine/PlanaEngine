@@ -721,32 +721,67 @@ function Stop-RunningEngine {
     $Script:EngineSceneRaw = ""
 }
 
-function Ensure-EngineBuilt {
-    param([string]$Preset = "windows-debug")
-    $Exe = Get-PlanaExe -Preset $Preset
-    if (-not (Test-Path $Exe)) {
-        Write-Host "`n[빌드] '$Preset' 실행 파일이 없어 자동 빌드를 시작합니다..." -ForegroundColor Yellow
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset $Preset -SkipTests
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "[오류] 빌드에 실패했습니다." -ForegroundColor Red
-            return $false
-        }
+# Newest write time of any file the executables are built from (C++/Slang sources, CMake files,
+# vcpkg manifest, game descriptors). A `git pull` stamps every changed file with the pull time,
+# so an executable older than this was built before the pulled changes and must be rebuilt;
+# launching it anyway runs old code against new content (e.g. scene paths it cannot resolve).
+$Script:SourceExtensions = @(".cpp", ".h", ".hpp", ".inl", ".slang", ".cmake", ".txt", ".json")
+function Get-NewestSourceTime {
+    $Newest = [datetime]::MinValue
+    $Files = @(Get-ChildItem -File -Path $RepoRoot -Filter "*.json" |
+        Where-Object { $_.Name -in @("CMakePresets.json", "vcpkg.json") })
+    $Files += @(Get-ChildItem -File -Path $RepoRoot -Filter "CMakeLists.txt")
+    foreach ($Dir in @("engine", "tools", "games", "cmake")) {
+        $Path = Join-Path $RepoRoot $Dir
+        if (-not (Test-Path $Path)) { continue }
+        $Files += @(Get-ChildItem -File -Recurse -Path $Path |
+            Where-Object {
+                $Script:SourceExtensions -contains $_.Extension -and
+                ($_.Extension -ne ".json" -or $_.Name -eq "plana_project.json") -and
+                ($_.Extension -ne ".txt" -or $_.Name -eq "CMakeLists.txt") -and
+                # Game content (scenes, tuning) is data, read at run time; never a reason to rebuild.
+                $_.FullName -notmatch '\\games\\[^\\]+\\content\\'
+            })
+    }
+    foreach ($File in $Files) {
+        if ($File.LastWriteTime -gt $Newest) { $Newest = $File.LastWriteTime }
+    }
+    return $Newest
+}
+
+function Test-ExeStale {
+    param([string]$Exe)
+    if (-not (Test-Path $Exe)) { return $true }
+    return (Get-Item $Exe).LastWriteTime -lt (Get-NewestSourceTime)
+}
+
+# Builds $Preset when $Exe is missing or older than the sources. A running engine holds the
+# executable open, so it is closed first.
+function Invoke-BuildIfStale {
+    param([string]$Exe, [string]$Preset, [string]$What)
+    if (-not (Test-ExeStale -Exe $Exe)) { return $true }
+    if (Test-Path $Exe) {
+        Write-Host "`n[빌드] '$What' 실행 파일이 소스보다 오래되어 증분 빌드를 시작합니다..." -ForegroundColor Yellow
+        if (Test-EngineAlive) { Stop-RunningEngine }
+    } else {
+        Write-Host "`n[빌드] '$What' 실행 파일이 없어 자동 빌드를 시작합니다..." -ForegroundColor Yellow
+    }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset $Preset -SkipTests
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Exe)) {
+        Write-Host "[오류] 빌드에 실패했습니다." -ForegroundColor Red
+        return $false
     }
     return $true
 }
 
+function Ensure-EngineBuilt {
+    param([string]$Preset = "windows-debug")
+    return Invoke-BuildIfStale -Exe (Get-PlanaExe -Preset $Preset) -Preset $Preset -What "$Preset plana"
+}
+
 function Ensure-ProjectBuilt {
     param($Project, [string]$Preset = "windows-debug")
-    $Exe = Get-ProjectExe -Project $Project -Preset $Preset
-    if (-not (Test-Path $Exe)) {
-        Write-Host ("`n[빌드] '{0}' 실행 파일이 없어 자동 빌드를 시작합니다..." -f $Project.Executable) -ForegroundColor Yellow
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset $Preset -SkipTests
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Exe)) {
-            Write-Host "[오류] 빌드에 실패했습니다." -ForegroundColor Red
-            return $false
-        }
-    }
-    return $true
+    return Invoke-BuildIfStale -Exe (Get-ProjectExe -Project $Project -Preset $Preset) -Preset $Preset -What $Project.Executable
 }
 
 function Start-EngineWindow {
@@ -1040,6 +1075,7 @@ function Invoke-TestMenu {
         @{ Id = "agent"; Key = "4"; Label = "외부 제어 / AI 연동 테스트"; Desc = "실행 중인 엔진 원격 제어(IPC)와 AI 연동(MCP) 기능만 검증합니다."; Color = "White"; Enabled = $true },
         @{ Id = "world"; Key = "5"; Label = "월드 / 실시간 반영 테스트"; Desc = "오브젝트 관리(ECS), 씬 저장/불러오기, 실시간 수정 반영을 검증합니다."; Color = "White"; Enabled = $true },
         @{ Id = "render"; Key = "6"; Label = "그래픽 렌더링 테스트"; Desc = "그래픽 장치 동작과 렌더링 결과가 기준 이미지와 일치하는지 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "smoke"; Key = "7"; Label = "로컬 씬 로드 점검"; Desc = "content\local\scenes의 로컬 전용 씬(CI가 보지 못함)을 모두 헤드리스로 열어 봅니다."; Color = "White"; Enabled = $true },
         @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "테스트를 실행하지 않고 메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
     )
 
@@ -1062,6 +1098,7 @@ function Invoke-TestMenu {
             "agent" { & $TestsExe "[agent]" }
             "world" { & $TestsExe "[world]" }
             "render" { & $TestsExe "[render],[rhi]" }
+            "smoke" { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "smoke_scenes.ps1") -Preset windows-debug }
             default { & $TestsExe }
         }
     } finally {
@@ -1168,8 +1205,13 @@ if (-not [string]::IsNullOrWhiteSpace($Action)) {
         "capture" { Invoke-HeadlessCapturePreview; exit $LASTEXITCODE }
         "spawn" { Invoke-LiveIpcSpawnDemo; exit $LASTEXITCODE }
         "test" { & (Get-TestsExe -Preset "windows-debug"); exit $LASTEXITCODE }
+        "smoke-scenes" {
+            if (-not (Ensure-EngineBuilt -Preset "windows-debug")) { exit 1 }
+            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "smoke_scenes.ps1") -Preset windows-debug
+            exit $LASTEXITCODE
+        }
         default {
-            Write-Host "지원되는 -Action 값: sandbox | build-run | capture | spawn | test"
+            Write-Host "지원되는 -Action 값: sandbox | build-run | capture | spawn | test | smoke-scenes"
             exit 2
         }
     }
