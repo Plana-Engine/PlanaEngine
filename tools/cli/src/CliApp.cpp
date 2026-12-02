@@ -128,6 +128,9 @@ bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
 std::string GetUsageText() {
     return "Usage: plana [options]\n"
            "\n"
+           "With no options at all (e.g. double-clicking plana.exe) an empty scene opens in a\n"
+           "maximized window; same as: --window --maximized --scene empty\n"
+           "\n"
            "Execution & Rendering Options:\n"
            "  --headless                 Run in headless mode (default)\n"
            "  --window                   Run with an SDL3 + Vulkan 1.3 window\n"
@@ -461,6 +464,13 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
     }
 
     return Result;
+}
+
+std::vector<std::string> BuildEngineCliArgs(std::span<const std::string_view> Args, bool BareRunOpensWindow) {
+    if (Args.empty() && BareRunOpensWindow) {
+        return {"--window", "--maximized", "--scene", "empty"};
+    }
+    return {Args.begin(), Args.end()};
 }
 
 std::vector<std::string> BuildGameCliArgs(

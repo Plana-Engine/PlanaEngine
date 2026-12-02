@@ -48,6 +48,7 @@ scripts/build.sh [preset]            # Linux shortcut; defaults to headless-debu
 .\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
 .\build\windows-debug\bin\plana.exe --devtools --scene engine://scenes/m5_humanoid_showcase.scene.json --agent-port 19777
 ```
+`plana.exe` with no arguments at all (double-click) opens an empty scene in a maximized window (`--window --maximized --scene empty`); with any argument it keeps the headless single-frame default, so scripts must pass their flags explicitly.
 Regenerate a golden with `--capture tests/golden/<name>.png` (same flags, no `--golden`) only when the visual change is intended, and say why in the commit. All flags: `plana.exe --help`.
 
 ### Formatting (clang-format 22.1.3, enforced in CI and by CTest `plana_coding_style_check`)
