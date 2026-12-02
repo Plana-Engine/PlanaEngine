@@ -2,9 +2,12 @@
 #include <filesystem>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "plana/anim/AnimRuntimeComponent.h"
+#include "plana/anim/AnimationSystem.h"
+#include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -52,7 +55,26 @@ struct SimFingerprint {
     return (Name != nullptr && !Name->Name.empty()) ? Name->Name : std::to_string(Entity.Index);
 }
 
-[[nodiscard]] SimFingerprint Capture(plana::world::World& TargetWorld) {
+// Humanoid bone or SpringBone joint name for a skeleton joint index, else the index.
+[[nodiscard]] std::string JointLabel(const plana::asset::HumanoidAvatarData* Avatar, plana::usize Joint) {
+    if (Avatar != nullptr) {
+        const plana::asset::HumanoidBoneId Bone = Avatar->FindBoneByJointIndex(static_cast<plana::u32>(Joint));
+        if (Bone != plana::asset::HumanoidBoneId::Invalid) {
+            return plana::asset::HumanoidBoneIdToPascalName(Bone);
+        }
+        for (const plana::asset::SpringBoneSpringDesc& Spring : Avatar->SpringBones.Springs) {
+            for (const plana::asset::SpringBoneJointDesc& SpringJoint : Spring.Joints) {
+                if (std::cmp_equal(SpringJoint.JointIndex, Joint)) {
+                    return "spring:" + SpringJoint.JointName;
+                }
+            }
+        }
+    }
+    return std::to_string(Joint);
+}
+
+[[nodiscard]] SimFingerprint Capture(plana::runtime::Runtime& Engine) {
+    plana::world::World& TargetWorld = Engine.GetWorld();
     SimFingerprint Out;
     TargetWorld.EachDeterministic<plana::world::TransformComponent>([&](plana::world::EntityId Entity,
                                                                         const plana::world::TransformComponent& Trans) {
@@ -67,14 +89,23 @@ struct SimFingerprint {
     });
     TargetWorld.EachDeterministic<plana::anim::AnimRuntimeComponent>(
         [&](plana::world::EntityId Entity, const plana::anim::AnimRuntimeComponent& AnimState) {
-            const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".AnimRuntime.ModelSpaceMatrices[";
+            const plana::asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Entity);
+            const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".AnimRuntime.";
+            for (plana::usize Joint = 0; Joint < AnimState.LocalPoses.size(); ++Joint) {
+                const plana::core::Quat& Rot = AnimState.LocalPoses[Joint].Rotation;
+                const std::string Label = Prefix + "LocalPoses[" + JointLabel(Avatar, Joint) + "].Rotation.";
+                Out.Add(Label + "W", Rot.w);
+                Out.Add(Label + "X", Rot.x);
+                Out.Add(Label + "Y", Rot.y);
+                Out.Add(Label + "Z", Rot.z);
+            }
             for (plana::usize Joint = 0; Joint < AnimState.ModelSpaceMatrices.size(); ++Joint) {
                 const plana::core::Mat4& Mat = AnimState.ModelSpaceMatrices[Joint];
+                const std::string Label = Prefix + "ModelSpaceMatrices[" + JointLabel(Avatar, Joint) + "][";
                 for (plana::i32 Col = 0; Col < 4; ++Col) {
                     for (plana::i32 Row = 0; Row < 4; ++Row) {
                         Out.Add(
-                            Prefix + std::to_string(Joint) + "][" + std::to_string(Col) + "][" + std::to_string(Row) +
-                                "]",
+                            Label + std::to_string(Col) + "][" + std::to_string(Row) + "]",
                             static_cast<plana::f64>(Mat[Col][Row])
                         );
                     }
@@ -94,14 +125,19 @@ struct SimFingerprint {
     std::ostringstream Report;
     plana::usize Shown = 0;
     plana::usize Total = 0;
+    std::string LastGroup;
     for (plana::usize Idx = 0; Idx < Expected.Values.size(); ++Idx) {
         if (Expected.Values[Idx] == Actual.Values[Idx]) {
             continue;
         }
         ++Total;
-        if (Shown < 12) {
-            Report << Expected.Labels[Idx] << ": " << Expected.Values[Idx] << " -> " << Actual.Values[Idx] << "\n";
+        // One line per differing joint/field group (label up to its last component), so every moved joint shows.
+        const std::string& Label = Expected.Labels[Idx];
+        std::string Group = Label.substr(0, Label.find_last_of(".["));
+        if (Shown < 24 && Group != LastGroup) {
+            Report << Label << ": " << Expected.Values[Idx] << " -> " << Actual.Values[Idx] << "\n";
             ++Shown;
+            LastGroup = std::move(Group);
         }
     }
     if (Total == 0) {
@@ -152,7 +188,7 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
         REQUIRE(Engine.StepFrames(WarmupFrames + SteppedTicks) == WarmupFrames + SteppedTicks);
-        Continuous = Capture(Engine.GetWorld());
+        Continuous = Capture(Engine);
         Engine.Shutdown();
     }
     REQUIRE(!Continuous.Values.empty());
@@ -167,7 +203,7 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
             REQUIRE(Engine.StepFrame());
         }
         CHECK(Engine.GetPendingSimulationSteps() == 0u);
-        CHECK(DescribeDiff(Continuous, Capture(Engine.GetWorld())) == "");
+        CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");
         Engine.Shutdown();
     }
 
@@ -179,12 +215,12 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
         for (u32 Tick = 0; Tick < SteppedTicks; ++Tick) {
             Engine.RequestSimulationStep(1);
             REQUIRE(Engine.StepFrame());
-            const SimFingerprint AfterStep = Capture(Engine.GetWorld());
+            const SimFingerprint AfterStep = Capture(Engine);
             REQUIRE(Engine.StepFrames(2) == 2u);
             INFO("Paused frames after stepped tick " << Tick);
-            REQUIRE(DescribeDiff(AfterStep, Capture(Engine.GetWorld())) == "");
+            REQUIRE(DescribeDiff(AfterStep, Capture(Engine)) == "");
         }
-        CHECK(DescribeDiff(Continuous, Capture(Engine.GetWorld())) == "");
+        CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");
         Engine.Shutdown();
     }
 
