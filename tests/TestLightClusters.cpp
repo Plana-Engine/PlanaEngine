@@ -47,6 +47,86 @@ using namespace plana;
     return true;
 }
 
+// The M7 full scan: every light tests every tile of each slice it spans against the cluster's view-space box.
+// BuildLightClusters must produce exactly this result while testing far fewer tiles.
+[[nodiscard]] std::vector<std::vector<u32>> ReferenceBin(
+    const render::LightClusterGrid& Grid,
+    const render::LightClusterView& View,
+    const render::LightClusterResult& Built,
+    std::span<const render::LightClusterSphere> Lights
+) {
+    std::vector<std::vector<u32>> Clusters(Grid.GetClusterCount());
+    const auto SliceDepth = [&](u32 Slice) {
+        const f32 T = static_cast<f32>(Slice) / static_cast<f32>(Grid.Slices);
+        return View.NearPlane * std::pow(View.FarPlane / View.NearPlane, T);
+    };
+    const auto Span = [](f32 Ndc0, f32 Ndc1, f32 Near, f32 Far, f32 Scale, f32& OutMin, f32& OutMax) {
+        OutMin = std::min({Ndc0 * Near, Ndc0 * Far, Ndc1 * Near, Ndc1 * Far}) * Scale;
+        OutMax = std::max({Ndc0 * Near, Ndc0 * Far, Ndc1 * Near, Ndc1 * Far}) * Scale;
+    };
+    const auto ToSlice = [&](f32 Depth) {
+        const f32 SliceF = (std::log(std::max(Depth, 1.0e-4f)) * Built.ZScale) + Built.ZBias;
+        return static_cast<u32>(std::clamp(SliceF, 0.0f, static_cast<f32>(Grid.Slices - 1u)));
+    };
+    for (u32 Light = 0; Light < static_cast<u32>(Lights.size()); ++Light) {
+        const render::LightClusterSphere& Sphere = Lights[Light];
+        const f32 Depth = -Sphere.ViewCenter.z;
+        if (!(Sphere.Radius > 0.0f) || Depth + Sphere.Radius < View.NearPlane ||
+            Depth - Sphere.Radius > View.FarPlane) {
+            continue;
+        }
+        for (u32 Slice = ToSlice(Depth - Sphere.Radius); Slice <= ToSlice(Depth + Sphere.Radius); ++Slice) {
+            const f32 Near = SliceDepth(Slice);
+            const f32 Far = SliceDepth(Slice + 1u);
+            for (u32 TileY = 0; TileY < Grid.TilesY; ++TileY) {
+                for (u32 TileX = 0; TileX < Grid.TilesX; ++TileX) {
+                    core::Vec3 Min{0.0f, 0.0f, -Far};
+                    core::Vec3 Max{0.0f, 0.0f, -Near};
+                    Span(
+                        1.0f - (2.0f * static_cast<f32>(TileY + 1u) / static_cast<f32>(Grid.TilesY)),
+                        1.0f - (2.0f * static_cast<f32>(TileY) / static_cast<f32>(Grid.TilesY)),
+                        Near,
+                        Far,
+                        View.TanHalfFovY,
+                        Min.y,
+                        Max.y
+                    );
+                    Span(
+                        -1.0f + (2.0f * static_cast<f32>(TileX) / static_cast<f32>(Grid.TilesX)),
+                        -1.0f + (2.0f * static_cast<f32>(TileX + 1u) / static_cast<f32>(Grid.TilesX)),
+                        Near,
+                        Far,
+                        View.TanHalfFovY * View.AspectRatio,
+                        Min.x,
+                        Max.x
+                    );
+                    const core::Vec3 Delta = Sphere.ViewCenter - glm::clamp(Sphere.ViewCenter, Min, Max);
+                    if (glm::dot(Delta, Delta) <= Sphere.Radius * Sphere.Radius) {
+                        Clusters[(((Slice * Grid.TilesY) + TileY) * Grid.TilesX) + TileX].push_back(Light);
+                    }
+                }
+            }
+        }
+    }
+    return Clusters;
+}
+
+[[nodiscard]] std::vector<render::LightClusterSphere> MakeRandomLights(u32 Count, u32 Seed) {
+    std::mt19937 Rng(Seed);  // NOLINT(bugprone-random-generator-seed)
+    std::uniform_real_distribution<f32> Unit(-1.0f, 1.0f);
+    std::vector<render::LightClusterSphere> Lights;
+    for (u32 Index = 0; Index < Count; ++Index) {
+        const f32 Depth = -2.0f + ((Unit(Rng) + 1.0f) * 40.0f);
+        Lights.push_back(
+            render::LightClusterSphere{
+                .ViewCenter = core::Vec3{Unit(Rng) * 40.0f, Unit(Rng) * 25.0f, -Depth},
+                .Radius = 0.05f + ((Unit(Rng) + 1.0f) * 6.0f),
+            }
+        );
+    }
+    return Lights;
+}
+
 }  // namespace
 
 TEST_CASE("Light clusters bin a point light only where it reaches", "[render][lights][m7]") {
@@ -161,4 +241,40 @@ TEST_CASE("Every point inside a light's sphere finds the light in its cluster", 
     }
     CHECK(Checked > 1000u);
     CHECK(Result.Stats.AvgLightsPerNonEmptyCluster >= 1.0f);
+}
+
+TEST_CASE("Light clusters match a full tile scan exactly and reuse their storage", "[render][lights][m8]") {
+    const render::LightClusterGrid Grid{};
+    const render::LightClusterView View{
+        .TanHalfFovY = 0.55f,
+        .AspectRatio = 16.0f / 9.0f,
+        .NearPlane = 0.1f,
+        .FarPlane = 250.0f
+    };
+    render::LightClusterResult Result;
+    const std::vector<render::LightClusterSphere> First = MakeRandomLights(200u, 0x4D38u);
+    render::BuildLightClusters(Grid, View, First, Result);
+    REQUIRE(Result.Stats.DroppedIndices == 0u);
+    const std::vector<std::vector<u32>> Expected = ReferenceBin(Grid, View, Result, First);
+    for (u32 Cluster = 0; Cluster < Grid.GetClusterCount(); ++Cluster) {
+        const u32 Offset = Result.ClusterOffsetCount[static_cast<usize>(Cluster) * 2u];
+        const u32 Count = Result.ClusterOffsetCount[(static_cast<usize>(Cluster) * 2u) + 1u];
+        const std::vector<u32> Got(Result.LightIndices.begin() + Offset, Result.LightIndices.begin() + Offset + Count);
+        INFO("cluster " << Cluster);
+        REQUIRE(Got == Expected[Cluster]);
+    }
+
+    // A later frame with the same grid and no more lights or pairs reuses every buffer.
+    const u32* const Pairs = Result.Scratch.PairCluster.data();
+    const u32* const Counts = Result.Scratch.Counts.data();
+    const f32* const Columns = Result.Scratch.ColumnX.data();
+    const u32* const Indices = Result.LightIndices.data();
+    const std::vector<render::LightClusterSphere> Second = MakeRandomLights(150u, 0x4D39u);
+    const render::LightClusterResult Before = Result;
+    render::BuildLightClusters(Grid, View, std::span(Second).first(100u), Result);
+    CHECK(Result.Stats.TotalIndices <= Before.Stats.TotalIndices);
+    CHECK(Result.Scratch.PairCluster.data() == Pairs);
+    CHECK(Result.Scratch.Counts.data() == Counts);
+    CHECK(Result.Scratch.ColumnX.data() == Columns);
+    CHECK(Result.LightIndices.data() == Indices);
 }
