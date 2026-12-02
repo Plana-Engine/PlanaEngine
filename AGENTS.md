@@ -77,7 +77,7 @@ Allowed engine module dependencies are statically enforced at CMake configure ti
 | `plana::world` | `engine/world` | `core`, `platform` | ECS `World` + resources, `SystemScheduler`, scenes, `Tuning` |
 | `plana::physics` | `engine/physics` | `core`, `asset`, `world` | Jolt, double precision |
 | `plana::anim` | `engine/anim` | `core`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
-| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics` *(+ `ai` once M9 lands)* | `IGameModule` boundary for `games/*`, `samples/*` |
+| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics` *(+ `ai` once M10 lands)* | `IGameModule` boundary for `games/*`, `samples/*` |
 | `plana::runtime` | `engine/runtime` | every engine module above except `rhi` *(+ `audio`, `ui`, `ai`, `net` once they land)* | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::agent` | `engine/agent` | `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json` |
@@ -85,7 +85,7 @@ Allowed engine module dependencies are statically enforced at CMake configure ti
 | `plana::cli_lib` | `tools/cli` | `runtime`, `agent`, `[devtools]` | `plana` CLI, headless runner, MCP host |
 | `plana::samples::vehicle_sandbox` | `samples/vehicle_sandbox` | `runtime`, `gameplay`, `cli_lib` | Vehicle sample (`VehicleSandboxModule`); executable from `plana_project.json` |
 
-*Content-layer projects (`samples/*`, `games/*`) are discovered from their `plana_project.json` and DAG-checked automatically ([cmake/PlanaGameProject.cmake](cmake/PlanaGameProject.cmake)). Scheduled M7–M14 targets (`plana::audio`, `plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](cmake/VerifyModuleDag.cmake).*
+*Content-layer projects (`samples/*`, `games/*`) are discovered from their `plana_project.json` and DAG-checked automatically ([cmake/PlanaGameProject.cmake](cmake/PlanaGameProject.cmake)). Scheduled M7–M16 targets (`plana::audio`, `plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](cmake/VerifyModuleDag.cmake).*
 
 ---
 
@@ -106,7 +106,7 @@ Allowed engine module dependencies are statically enforced at CMake configure ti
 6. **Instance-Owned Subsystems (No Singletons for Simulation/Runtime)**:
    - Keep `Runtime`, `World`, `AssetManager`, `Physics`, `Net`, `DevToolsSession`, and `Agent` instance-owned (no global singletons) and inject instance ports/IDs via `RuntimeConfig` so single-PC multi-instance multiplayer debugging and deterministic tests work cleanly. Process-global infrastructure (`Logger`, `Assert`, `volk`, ref-counted `SDL_Init`) is an explicit exception.
 7. **Closed-Loop Verification**: Every new feature or bugfix must include automated Catch2 tests in `tests/`. The build enforces warnings-as-errors and clang-tidy (skipped with a warning when clang-tidy 22 is missing); CTest and CI check clang-format and the `cmake/Check*.cmake` rules. Linux CI always runs clang-tidy 22, so a green CI run is the reference result. A test that cannot start the GPU/`Runtime` it needs calls `PLANA_TEST_GPU_UNAVAILABLE(Reason)` ([tests/TestGpu.h](tests/TestGpu.h)), never `SUCCEED`/`WARN` + `return`: it is reported as skipped locally and fails on CI runners that set `PLANA_REQUIRE_GPU=1` (Linux Lavapipe).
-8. **DevTools Is a Debug Tool, Not an Authoring UI**: DevTools (`plana::devtools`) only views and tweaks live state (reflection/`Tuning` sliders, M8 Play/Edit modes); never add authoring UI. World edits go through AI agents (`plana::agent`/MCP), and Blender authors assets only, never scene files. Saving patches only edited fields (`SceneSerializer::PatchSceneFile`), never simulated state; agents save only when asked or at the end of a headless batch job. Scope: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) DevTools Scope Cap.
+8. **DevTools Is a Debug Tool, Not an Authoring UI**: DevTools (`plana::devtools`) only views and tweaks live state (reflection/`Tuning` sliders, M9 Play/Edit modes); never add authoring UI. World edits go through AI agents (`plana::agent`/MCP), and Blender authors assets only, never scene files. Saving patches only edited fields (`SceneSerializer::PatchSceneFile`), never simulated state; agents save only when asked or at the end of a headless batch job. Scope: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) DevTools Scope Cap.
 9. **ECS State Placement & FieldFlags**:
    - **3-Tier Placement**: Per-entity persistent/replicated data -> **ECS Component** (pure value struct); shared balance constants -> **`TuningStore` JSON**; runtime SDK handles/caches (`JPH::BodyID`, `VkBuffer`, poses) -> **Private subsystem tables** keyed by `EntityId` + `WorldLifecycleSubscription`.
    - **Links, Flags & Iteration**: Persist cross-entity links via `core::Uuid` (never `EntityId`); tag persistent fields `FieldFlags::Default`, command inputs `Inspectable | LiveTunable` (`LiveTunable` = runtime-editable by DevTools/agent), and derived telemetry `Inspectable`; use `QueueDestroyEntity` (never structural mutation) inside `EachDeterministic`.
