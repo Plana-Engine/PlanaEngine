@@ -414,6 +414,108 @@ TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsy
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
+TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect, step + observe", "[agent][m9]") {
+    using namespace plana;
+
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
+    runtime::RuntimeConfig Cfg{};
+    Cfg.InstanceName = "plana-m9-agent-play";
+    Cfg.Mode = runtime::RuntimeMode::Headless;
+    Cfg.Graphics = runtime::GraphicsMode::Disabled;
+    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
+    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
+    Cfg.DeterministicClock = true;
+    Cfg.WorkerThreads = 2;
+    Cfg.GameModule = &VehicleModule;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Cfg));
+    agent::AgentDispatcher Dispatcher(Engine);
+
+    const auto Call = [&Dispatcher](const char* Method, nlohmann::json Params) {
+        return Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 1},
+            {"method", Method},
+            {"params", std::move(Params)},
+        });
+    };
+
+    // Game-rule state is visible before playing.
+    const nlohmann::json Game = Call("subsystem.inspect", {{"subsystem", "game"}});
+    REQUIRE(Game.contains("result"));
+    CHECK(Game["result"]["active"] == "VehicleSandbox");
+    REQUIRE(Game["result"]["state"]["player"].is_object());
+    CHECK(Game["result"]["state"]["player"]["state"] == "OnFoot");
+    CHECK(Game["result"]["state"]["vehicles"].size() >= 1u);
+    CHECK(Engine.Inspect()["game_module"]["state"]["player"]["state"] == "OnFoot");
+
+    const u64 FramesBefore = Engine.GetStats().FramesExecuted;
+
+    // Bad requests fail before any frame runs.
+    const nlohmann::json UnknownAction =
+        Call("sim.step", {{"frames", 10}, {"inputs", nlohmann::json::array({{{"actions", {"teleport"}}}})}});
+    REQUIRE(UnknownAction.contains("error"));
+    CHECK(UnknownAction["error"]["message"].get<std::string>().find("interact") != std::string::npos);
+    const nlohmann::json BadObserve = Call("sim.step", {{"frames", 10}, {"observe", {{"score", true}}}});
+    CHECK(BadObserve.contains("error"));
+    CHECK(Engine.GetStats().FramesExecuted == FramesBefore);
+
+    // Enter the car and drive by action names, observing the result in the same call.
+    const nlohmann::json Step = Call(
+        "sim.step",
+        {
+            {"frames", 120},
+            {"inputs",
+             nlohmann::json::array({
+                 {{"repeat", 5}},
+                 {{"actions", {"interact"}}},
+                 {{"repeat", 24}},
+                 {{"axes", {{"throttle", 1.0f}, {"steer", 0.2f}}}, {"repeat", 90}},
+             })},
+            {"observe",
+             {
+                 {"game", true},
+                 {"input", true},
+                 {"entities", {"SportsCoupe", "NoSuchEntity"}},
+                 {"subsystems", {"physics"}},
+             }},
+        }
+    );
+    REQUIRE(Step.contains("result"));
+    const nlohmann::json& Result = Step["result"];
+    CHECK(Result["frames_executed"].get<u64>() == 120ULL);
+    CHECK(Result["resolved_inputs"]["actions"]["interact"] == "Default");
+    CHECK(Result["resolved_inputs"]["axes"]["throttle"] == "Vehicle");
+
+    const nlohmann::json& Observed = Result["observe"];
+    CHECK(Observed["game"]["state"]["player"]["state"] == "Driving");
+    CHECK(Observed["game"]["state"]["player"]["vehicle"] == "SportsCoupe");
+    CHECK(Observed["input"]["active_context"] == "Vehicle");
+    CHECK(Observed["input"]["axes"]["throttle"].get<float>() == Catch::Approx(1.0f));
+    REQUIRE(Observed["entities"].size() == 2u);
+    CHECK(Observed["entities"][0]["name"] == "SportsCoupe");
+    CHECK(Observed["entities"][0].contains("world"));
+    CHECK(Observed["entities"][1].contains("error"));
+    CHECK(Observed["subsystems"].contains("physics"));
+
+    bool CoupeFast = false;
+    for (const nlohmann::json& Veh : Observed["game"]["state"]["vehicles"]) {
+        if (Veh["name"] == "SportsCoupe") {
+            CHECK(Veh["driver"].get<std::string>().empty() == false);
+            CoupeFast = Veh["speed_kmh"].get<float>() > 25.0f;
+        }
+    }
+    CHECK(CoupeFast);
+
+    Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
 TEST_CASE(
     "M4 Exit Gate: 1000-frame headless deterministic character + vehicle + collision replay (0.0 "
     "error)",

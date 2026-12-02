@@ -782,12 +782,193 @@ bool InputActionMap::SaveToFile(
     return true;
 }
 
+std::vector<const InputContextBindings*> InputActionMap::ContextsInLookupOrder(
+    std::vector<std::string>& OutNames
+) const {
+    OutNames.clear();
+    OutNames.push_back(ActiveContext);
+    if (ActiveContext != "Default") {
+        OutNames.emplace_back("Default");
+    }
+    std::vector<std::string> Others;
+    for (const auto& [Name, _] : Contexts) {
+        if (Name != ActiveContext && Name != "Default") {
+            Others.push_back(Name);
+        }
+    }
+    std::ranges::sort(Others);
+    OutNames.insert(OutNames.end(), Others.begin(), Others.end());
+
+    std::vector<const InputContextBindings*> Out;
+    Out.reserve(OutNames.size());
+    for (const std::string& Name : OutNames) {
+        Out.push_back(FindContext(Name));
+    }
+    return Out;
+}
+
+std::string InputActionMap::ListNamesForError(bool Axes) const {
+    std::vector<std::string> Names;
+    for (const auto& [CtxName, Ctx] : Contexts) {
+        if (Axes) {
+            for (const auto& [Name, _] : Ctx.Axes) {
+                Names.push_back(std::format("{}:{}", CtxName, Name));
+            }
+        } else {
+            for (const auto& [Name, _] : Ctx.Actions) {
+                Names.push_back(std::format("{}:{}", CtxName, Name));
+            }
+        }
+    }
+    std::ranges::sort(Names);
+    std::string Joined;
+    for (const std::string& Name : Names) {
+        if (!Joined.empty()) {
+            Joined += ", ";
+        }
+        Joined += Name;
+    }
+    return Joined;
+}
+
+bool InputActionMap::ApplyActionToFrame(
+    std::string_view ActionName,
+    InputFrame& Frame,
+    std::string& OutContext,
+    std::string& OutError
+) const {
+    std::vector<std::string> Names;
+    const std::vector<const InputContextBindings*> Ordered = ContextsInLookupOrder(Names);
+    for (usize Index = 0; Index < Ordered.size(); ++Index) {
+        const InputContextBindings* Ctx = Ordered[Index];
+        if (Ctx == nullptr) {
+            continue;
+        }
+        const auto It = Ctx->Actions.find(std::string(ActionName));
+        if (It == Ctx->Actions.end()) {
+            continue;
+        }
+        const auto Valid = std::ranges::find_if(It->second, [](const InputBinding& B) {
+            return B.IsValid();
+        });
+        if (Valid == It->second.end()) {
+            continue;
+        }
+        if (Valid->Button != InputButton::Count) {
+            Frame.SetButtonDown(Valid->Button, true);
+        } else {
+            Frame.SetKeyDown(Valid->Key, true);
+        }
+        OutContext = Names[Index];
+        return true;
+    }
+    OutError = std::format("unknown input action '{}' (available: {})", ActionName, ListNamesForError(false));
+    return false;
+}
+
+bool InputActionMap::ApplyAxisToFrame(
+    std::string_view AxisName,
+    f32 Value,
+    InputFrame& Frame,
+    std::string& OutContext,
+    std::string& OutError
+) const {
+    if (!std::isfinite(Value)) {
+        OutError = std::format("axis '{}' value must be finite", AxisName);
+        return false;
+    }
+    std::vector<std::string> Names;
+    const std::vector<const InputContextBindings*> Ordered = ContextsInLookupOrder(Names);
+    for (usize Index = 0; Index < Ordered.size(); ++Index) {
+        const InputContextBindings* Ctx = Ordered[Index];
+        if (Ctx == nullptr) {
+            continue;
+        }
+        const auto It = Ctx->Axes.find(std::string(AxisName));
+        if (It == Ctx->Axes.end()) {
+            continue;
+        }
+        const InputAxisBinding& Axis = It->second;
+        const f32 Clamped = std::clamp(Value, Axis.MinValue, Axis.MaxValue);
+        OutContext = Names[Index];
+        if (std::abs(Clamped) < 1e-6f) {
+            return true;
+        }
+        // Prefer an analog channel so fractional values survive; fall back to the digital buttons.
+        if (Clamped > 0.0f && Axis.UseRightTrigger) {
+            Frame.RightTrigger = Clamped;
+            return true;
+        }
+        if (Clamped > 0.0f && Axis.UseLeftTrigger) {
+            Frame.LeftTrigger = Clamped;
+            return true;
+        }
+        if (Axis.UseMoveAxisX) {
+            Frame.MoveAxis.x = Clamped;
+            return true;
+        }
+        if (Axis.UseMoveAxisY) {
+            Frame.MoveAxis.y = Clamped;
+            return true;
+        }
+        const InputBinding& Digital = (Clamped > 0.0f) ? Axis.PositiveButton : Axis.NegativeButton;
+        if (!Digital.IsValid()) {
+            OutError = std::format(
+                "axis '{}' in context '{}' has no binding that can produce {}",
+                AxisName,
+                OutContext,
+                Clamped
+            );
+            return false;
+        }
+        if (Digital.Button != InputButton::Count) {
+            Frame.SetButtonDown(Digital.Button, true);
+        } else {
+            Frame.SetKeyDown(Digital.Key, true);
+        }
+        return true;
+    }
+    OutError = std::format("unknown input axis '{}' (available: {})", AxisName, ListNamesForError(true));
+    return false;
+}
+
+nlohmann::json InputActionMap::InspectLastResolved() const {
+    std::vector<std::string> Down;
+    std::vector<std::string> Pressed;
+    for (const auto& [Name, IsDown] : LastResolved.ActionDown) {
+        if (IsDown) {
+            Down.push_back(Name);
+        }
+    }
+    for (const auto& [Name, WasPressed] : LastResolved.ActionPressed) {
+        if (WasPressed) {
+            Pressed.push_back(Name);
+        }
+    }
+    std::ranges::sort(Down);
+    std::ranges::sort(Pressed);
+    nlohmann::json AxesJson = nlohmann::json::object();
+    for (const auto& [Name, AxisValue] : LastResolved.Axes) {
+        AxesJson[Name] = AxisValue;
+    }
+    return nlohmann::json{
+        {"active_context", LastResolved.ActiveContext},
+        {"ui_overlay_active", LastResolved.UiOverlayActive},
+        {"move_vector", {LastResolved.MoveVector.x, LastResolved.MoveVector.y}},
+        {"look_delta", {LastResolved.LookDelta.x, LastResolved.LookDelta.y}},
+        {"actions_down", Down},
+        {"actions_pressed", Pressed},
+        {"axes", std::move(AxesJson)},
+    };
+}
+
 nlohmann::json InputActionMap::Inspect() const {
     nlohmann::json Json = ToJson();
     Json["subsystem"] = "plana::platform::InputActionMap";
     Json["revision"] = Revision;
     Json["active_context"] = ActiveContext;
     Json["ui_overlay_active"] = UiOverlayActive;
+    Json["last_resolved"] = InspectLastResolved();
     return Json;
 }
 
