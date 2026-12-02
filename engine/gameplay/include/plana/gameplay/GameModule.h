@@ -1,10 +1,13 @@
 #pragma once
 
+#include <functional>
+#include <string>
 #include <string_view>
 
 #include "plana/core/Types.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
+#include "plana/world/SystemScheduler.h"
 
 namespace plana::physics {
 class PhysicsWorld;
@@ -20,16 +23,6 @@ class World;
 }  // namespace plana::world
 
 namespace plana::gameplay {
-
-enum class GameStage : u8 {
-    Input = 0,
-    PrePhysics = 1,
-    PostPhysics = 2,
-    PreAnim = 3,
-    Count = 4,
-};
-
-[[nodiscard]] const char* GameStageToString(GameStage Stage) noexcept;
 
 struct GameStepInfo {
     u64 FrameIndex = 0;
@@ -53,6 +46,24 @@ struct GameModuleContext {
     world::TuningDomainRegistry* TuningRegistry = nullptr;
 };
 
+// Body of a game system: the module's engine service view and the current fixed tick.
+using GameSystemFunction = std::function<void(GameModuleContext&, const GameStepInfo&)>;
+
+// Adapts a game system body to world::SystemDesc::Run. The runtime publishes GameModuleContext and
+// GameStepInfo as World resources for every fixed tick of a world scene; the body is skipped when
+// either is missing (demo scenes) or the context has no world/physics.
+[[nodiscard]] world::SystemFunction MakeGameSystemRun(GameSystemFunction Body);
+
+// Engine systems game systems order against (After/Before), per stage, in their default order:
+//   Input:         runtime.player_character_input
+//   PrePhysics:    runtime.root_motion_handoff -> runtime.ragdoll_impact_triggers -> physics.sync_from_world
+//   Physics:       world.step_simulation -> physics.step
+//   TransformSync: physics.sync_to_world -> world.sync_transforms
+//   PostPhysics:   runtime.humanoid_post_physics -> runtime.camera_rig
+//   Anim:          anim.step
+//   RenderSync:    runtime.camera_focus -> runtime.render_extract
+// A game system without constraints runs after the stage's engine systems.
+
 // Genre-agnostic title/sample gameplay module boundary statically linked by games/* or samples/*
 // and injected into plana::runtime::Runtime via RuntimeConfig::GameModule.
 class IGameModule {
@@ -62,7 +73,7 @@ public:
     [[nodiscard]] virtual std::string_view GetName() const noexcept = 0;
 
     // When true, Runtime skips its built-in PlayerControlled CharacterController input bridge so
-    // the game module owns 100% of character input routing during GameStage::Input.
+    // the game module owns 100% of character input routing in its Input-stage systems.
     [[nodiscard]] virtual bool HandlesCharacterInput() const noexcept {
         return false;
     }
@@ -83,11 +94,13 @@ public:
         (void)Context;
     }
 
-    // Called deterministically during Runtime::StepFrame on each GameStage.
-    virtual void OnStage(GameStage Stage, GameModuleContext& Context, const GameStepInfo& Step) {
-        (void)Stage;
-        (void)Context;
-        (void)Step;
+    // Called once during Runtime::Initialize, after the engine systems are registered, to add the
+    // module's systems (named "<project_name>.<system>", bodies via MakeGameSystemRun). Returning
+    // false or an invalid schedule (unknown After/Before names, cycles) fails Initialize.
+    virtual bool OnRegisterSystems(world::SystemScheduler& Systems, std::string& OutError) {
+        (void)Systems;
+        (void)OutError;
+        return true;
     }
 
     // Called during Runtime::Shutdown before engine subsystems tear down.

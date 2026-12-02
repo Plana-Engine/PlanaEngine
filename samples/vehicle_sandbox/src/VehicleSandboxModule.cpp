@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "plana/anim/AnimComponents.h"
 #include "plana/physics/CharacterComponents.h"
@@ -237,31 +240,49 @@ void VehicleSandboxModule::SyncInputContextForPlayer(
     }
 }
 
-void VehicleSandboxModule::OnStage(
-    gameplay::GameStage Stage,
-    gameplay::GameModuleContext& Context,
-    const gameplay::GameStepInfo& Step
-) {
-    if (Context.ActiveWorld == nullptr || Context.Physics == nullptr) {
-        return;
-    }
-    switch (Stage) {
-        case gameplay::GameStage::Input:
-            HandleInputStage(Context, Step);
-            break;
-        case gameplay::GameStage::PrePhysics:
-            HandlePrePhysicsStage(Context, Step);
-            break;
-        case gameplay::GameStage::PostPhysics:
-            HandlePostPhysicsStage(Context, Step);
-            break;
-        case gameplay::GameStage::PreAnim:
-            HandlePreAnimStage(Context, Step);
-            break;
-        case gameplay::GameStage::Count:
-        default:
-            break;
-    }
+bool VehicleSandboxModule::OnRegisterSystems(world::SystemScheduler& Systems, std::string& OutError) {
+    using HandlerFn = void (VehicleSandboxModule::*)(gameplay::GameModuleContext&, const gameplay::GameStepInfo&);
+    const auto Add = [&](std::string Name,
+                         world::SystemStage Stage,
+                         std::vector<std::string> After,
+                         std::vector<std::string> Before,
+                         HandlerFn Handler) {
+        world::SystemDesc Desc{};
+        Desc.Name = std::move(Name);
+        Desc.Stage = Stage;
+        Desc.After = std::move(After);
+        Desc.Before = std::move(Before);
+        Desc.Run = gameplay::MakeGameSystemRun(
+            [this, Handler](gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step) {
+                (this->*Handler)(Context, Step);
+            }
+        );
+        return Systems.AddSystem(std::move(Desc), OutError);
+    };
+
+    // Input routing runs after the engine's player bridge; vehicle commands before ragdoll triggers and
+    // physics sync; occupant sync before, and the seated pose / steering Hand IK after, the humanoid
+    // post-physics sync, ahead of the camera rig.
+    return Add("vehicle_sandbox.input",
+               world::SystemStage::Input,
+               {"runtime.player_character_input"},
+               {},
+               &VehicleSandboxModule::HandleInputStage) &&
+        Add("vehicle_sandbox.pre_physics",
+            world::SystemStage::PrePhysics,
+            {"runtime.root_motion_handoff"},
+            {"runtime.ragdoll_impact_triggers"},
+            &VehicleSandboxModule::HandlePrePhysicsStage) &&
+        Add("vehicle_sandbox.post_physics",
+            world::SystemStage::PostPhysics,
+            {},
+            {"runtime.humanoid_post_physics"},
+            &VehicleSandboxModule::HandlePostPhysicsStage) &&
+        Add("vehicle_sandbox.pre_anim",
+            world::SystemStage::PostPhysics,
+            {"runtime.humanoid_post_physics"},
+            {"runtime.camera_rig"},
+            &VehicleSandboxModule::HandlePreAnimStage);
 }
 
 void VehicleSandboxModule::HandleInputStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step) {
