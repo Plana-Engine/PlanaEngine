@@ -22,7 +22,7 @@ flowchart TB
     end
     subgraph Stage2["Stage 2 트랙"]
         direction LR
-        M8["M8<br/>DevTools & Editing Workflow"] --> M9["M9<br/>Game Services, UI<br/>& Spatial Audio"] --> M10["M10<br/>Packaging & Shipping"] --> S2(["Stage 2<br/>미니 게임 & 배포"])
+        M8["M8<br/>DevTools & Editing Workflow"] --> M9["M9<br/>Game Services, UI,<br/>Spatial Audio & Enemy AI"] --> M10["M10<br/>Packaging & Shipping"] --> S2(["Stage 2<br/>미니 게임 & 배포"])
     end
     subgraph Stage3["Stage 3 트랙"]
         direction LR
@@ -202,7 +202,7 @@ flowchart TB
 
 - **핵심 산출물**
   - **엔진 정비 (`plana::runtime`, `plana::agent`)**:
-    - **`Runtime.cpp` 책임 분리**: M7b가 오디오 클럭·타임라인을 `plana::runtime`에 더하기 전에, 공개 API(`GetWorld`·`GetRenderer`·`RenderAndCaptureOffscreen` 등)는 그대로 둔 채 내부를 분리합니다. Tuning 도메인 등록, 엔진 시스템 등록(`SystemScheduler`에 올리는 `runtime.*`·`physics.*`·`anim.*` 등 `SystemDesc`, AGENTS.md 규칙 18), `RenderSync` 추출(`BuildWorldRenderScene`), 입력 래칭, 자유 카메라를 별도 파일로 옮기고, 비공개 상태는 PIMPL로 감춰 `Runtime.h` 포함 범위(현재 19개 파일)의 재빌드를 줄입니다. TAA 모션 이력은 렌더 쪽 소유로 옮기고 `AgeDebugPrimitives` 플래그의 이중 의미를 나눕니다. `RenderSync`와 오프스크린 캡처(`render.capture`)가 월드 상태를 바꾸지 않음을 캡처 전후 결정성 비교 테스트로 고정합니다.
+    - **`Runtime.cpp` 책임 분리**: M7b가 오디오 클럭·타임라인을 `plana::runtime`에 더하기 전에, 공개 API(`GetWorld`·`GetRenderer`·`RenderAndCaptureOffscreen` 등)는 그대로 둔 채 내부를 분리합니다. Tuning 도메인 등록, 엔진 시스템 등록(`SystemScheduler`에 올리는 `runtime.*`·`physics.*`·`anim.*` 등 `SystemDesc`, AGENTS.md 규칙 18), `RenderSync` 추출(`BuildWorldRenderScene`), 입력 래칭, 자유 카메라를 별도 파일로 옮기고, 비공개 상태는 PIMPL로 감춰 `Runtime.h` 포함 범위의 재빌드를 줄입니다. TAA 모션 이력은 렌더 쪽 소유로 옮기고 `AgeDebugPrimitives` 플래그의 이중 의미를 나눕니다. `RenderSync`와 오프스크린 캡처(`render.capture`)가 월드 상태를 바꾸지 않음을 캡처 전후 결정성 비교 테스트로 고정합니다.
     - **충돌→래그돌 정책 이전**: 차량·보행자 고속 충돌 시 래그돌 전환 판정(현재 엔진 시스템 `runtime.ragdoll_impact_triggers`, `HumanoidRuntimeBridge`)은 장르 규칙이므로, 엔진에는 "래그돌 전환" 수단만 남기고 판정은 `IGameModule::OnRegisterSystems`로 등록하는 게임 시스템(`samples/vehicle_sandbox`)으로 옮깁니다(M6 계획에서 이월, M4·M5 결정성 회귀 테스트 유지).
     - **Agent IPC 보안**: 로컬 IPC에 실행마다 생성하는 접속 토큰 인증을 추가하고, `scene.save` 등 파일 쓰기 RPC는 VFS 쓰기 마운트 안의 논리 경로만 허용합니다(`AllowPhysicalPathFallback` 고정값 제거, 절대·드라이브·UNC 경로 거부 회귀 테스트). `PLANA_SHIPPING`(M10)에서 agent를 제외하기 전까지 개발 빌드를 보호합니다.
   - **Slang 셰이더 `Hot Reload` (무대 광원 셰이더 작업 전 선행)**: `FileWatcher`에 셰이더 디렉터리를 등록하고, 변경 시 영향받는 파이프라인(초기에는 전체)을 런타임 `ShaderCompiler`로 재컴파일·교체하며 이전 파이프라인은 M3 지연 삭제 큐로 회수합니다. 컴파일 실패 시 이전 파이프라인을 유지하고 에러를 로그 및 렌더러 `Inspect()` JSON으로 노출해 AI 에이전트가 MCP로 확인할 수 있게 합니다(`PLANA_HEADLESS_ONLY` 오프스크린 재컴파일·교체 회귀 테스트 포함).
@@ -275,18 +275,24 @@ flowchart TB
 
 ---
 
-## M9: Game Services, Runtime UI & Spatial Audio (`plana::gameplay`, `plana::ui`, `plana::audio`)
-**목표**: Stage 2 미니 게임에 필요한 **게임 서비스(이벤트·세이브·Fast Restart), `RmlUi` 런타임 UI, 공간 음향·립싱크**를 완성(선언적 프리팹은 M8)
+## M9: Game Services, Runtime UI, Spatial Audio & Enemy AI (`plana::gameplay`, `plana::ui`, `plana::audio`, `plana::ai`)
+**목표**: Stage 2 미니 게임에 필요한 **게임 서비스(이벤트·세이브·Fast Restart), `RmlUi` 런타임 UI, 공간 음향·립싱크, 적 NPC AI 기초(정적 NavMesh·감지·행동)**를 완성(선언적 프리팹은 M8)
 
 - **핵심 산출물**
   - **공간 음향·사운드 큐·보이스 립싱크 (`plana::audio` 확장)**: `AudioSync → AudioFrame` 읽기 전용 스냅샷 추출(Listener-Relative `float32` 좌표/도플러, `World`/`Physics` 비의존), `PCM16`/`ADPCM` Resident 로드, 논리/물리 보이스 분리 가상화, 선언적 `.soundcue.json` `Tuning` + `Hot Reload`(범용 RTPC 파라미터 기반 엔진음/슬립·M5 발소리 `AnimNotifyEvent`·환경음), 시분할 물리 레이캐스트 차폐(Occlusion LPF) 및 Reverb Zone, 보이스 오디오 엔벨로프/대역 분석 → 휴머노이드 구형 모프 타깃(`A/I/U/E/O` `MorphWeights`) 실시간 가중치 매핑
   - `plana::ui`: `RmlUi`(MIT, `vcpkg` `rmlui` + `freetype`/`svg`) `.cpp` PIMPL 격리, `.rml`/`.rcss` 선언적 레이아웃·스타일 핫리로드, 다국어 폰트 아틀라스, C++ Data Binding(MVVM), `UiSync → UiDrawList` 추출 및 `RenderGraph` 최종 `UiOverlayPass` Bindless 합성, `InputFrame` 기반 키보드·마우스·게임패드 포커스 내비게이션(`nav-*`)
   - **`plana::gameplay` 확장 (`IGameModule` 경계는 선제 도입 완료)**: 장르 중립적 이벤트 버스 및 월드 스냅샷 보존 고속 재시작(Fast Restart)
     - **게임 상태 내보내기/복원 훅**: `IGameModule::SaveState()` / `LoadState()` JSON 훅(타이틀 상태 + 현재 씬 ID)과 VFS 쓰기 마운트 기반 세이브 슬롯 경로 규약을 도입하고, Fast Restart와 Stage 2 타이틀 세이브/로드가 동일 훅을 공유(물리·애니메이션 등 런타임 상태 직렬화와 델타 저장·스키마 버전 관리는 M13 범용화로 유지)
+  - **적 NPC AI 기초 (`plana::ai`, M12에서 앞당김)**: Stage 2 미니 게임의 적 NPC를 위해 한 장소 규모의 AI를 먼저 만듭니다.
+    - **정적 NavMesh**: Recast/Detour(`vcpkg` `recastnavigation`, `.cpp` PIMPL 격리)로 씬의 정적 콜라이더에서 NavMesh를 오프라인 베이킹(`tools/cooker`, 씬 파일은 쓰지 않음)하고, 경로 탐색·경로 추종을 `CharacterControllerComponent` 이동 입력으로 연결합니다. 셀 단위 타일·스트리밍은 M12에서 확장합니다.
+    - **감지**: 시야각·거리 + 물리 레이캐스트 시야 차단, 소리 이벤트(M9 사운드 큐 연동) 기반 청각 감지.
+    - **행동**: 장르 중립 선언적 상태 머신/행동 트리(`.behavior.json` `Tuning` + `Hot Reload`, 순찰·추적·공격·후퇴 같은 상태 이름과 전이 조건은 데이터로 정의). 피해·체력·공격 판정 같은 전투 규칙은 엔진이 아닌 `games/<title>/`의 `IGameModule` 시스템에 둡니다.
+    - **실행 방식**: 감지·행동·경로 추종은 `ai.*` 이름의 스케줄된 시스템(AGENTS.md 규칙 18)으로 고정 틱 결정적으로 실행하고, 에이전트가 MCP로 NPC 상태(현재 상태·목표·경로)를 `Inspect()`로 볼 수 있게 합니다.
   - **Headless/CI 자동 검증**: 오디오/립싱크 `Inspect()` JSON 및 PCM 이상 검출, `RmlUi` DOM 트리 `Inspect()` 어설션 및 HUD 포함 오프스크린 Golden Image Diff 회귀 테스트
 - **완료 조건 (Exit Criteria)**
   - 사운드 카드·윈도우 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 오프라인 결정적 오디오·보이스 립싱크 가중치 회귀 테스트 및 선언적 `.rml`/`.rcss` UI Golden Diff·포커스 이동 자동 테스트 통과
   - Headless 실행과 `PLANA_HEADLESS_ONLY` 빌드에서 `plana::ui` 초기화 생략 확인 및 실시간 씬 60 FPS 유지
+  - 테스트 장소에서 적 NPC 여러 명이 순찰 → 플레이어 감지 → 추적 → 공격 → 놓침 후 복귀를 거치는 Headless 시나리오가 통과하고, 같은 입력으로 1,000프레임 재현 시 NPC 위치·상태 오차 `0.0`(멀티스레드 포함), NavMesh 베이킹·경로 탐색 회귀 테스트 통과
 
 ---
 
@@ -312,7 +318,7 @@ flowchart TB
   - 장르·규모는 Stage 1 종료 시점에 정합니다(한 장소, 10~30분 플레이, 시작 화면 → 플레이 → 결과/엔딩 → 세이브/로드까지 갖춘 루프). 타이틀 고유 규칙은 `games/<title>/`의 `IGameModule`에만 둡니다.
   - 배포 패키지에 들어가는 모든 에셋은 재배포 가능해야 하므로 Stage 1의 로컬 전용 모델·모션·음원은 사용하지 않습니다(필요하면 자체 제작·CC0·VRoid 등 라이선스가 허용하는 에셋으로 대체). 외부 공개 여부는 패키지 완성 후 별도로 결정합니다.
 - **검증 항목**
-  - 게임 루프: `RmlUi` 메뉴·HUD·설정(해상도·음량·키 바인딩), 사운드 큐·공간 음향, 세이브/로드(`SaveState`/`LoadState`), 프리팹 기반 레벨 조립
+  - 게임 루프: `RmlUi` 메뉴·HUD·설정(해상도·음량·키 바인딩), 사운드 큐·공간 음향, 세이브/로드(`SaveState`/`LoadState`), 프리팹 기반 레벨 조립, 적 NPC(감지·추적·전투)
   - 패키징: `PLANA_SHIPPING` + `.pak` 단독 실행, 깨끗한 Windows PC(개발 도구 미설치)에서 설치·실행·세이브 경로 확인, RTX 4060급 실기기 1080p 60 FPS 1회 측정
   - 반복 속도: Fast Restart·`Hot Reload`로 콘텐츠를 다듬는 실제 제작 흐름에서 엔진 사용성 결함 수집
 - **산출물**: 미니 게임 프로젝트(`games/<title>/`)와 배포 패키지, 드러난 요구사항(세이브 스키마, 패키징 자동화, UI 위젯 부족분)을 M11~M13 계획에 반영
@@ -339,14 +345,14 @@ flowchart TB
 - **핵심 산출물**
   - **ECS 규모 대응 (스트리밍 착수 전 선행, `plana::world`)**: 스트리밍이 셀 단위 대량 스폰·해제를 반복하므로, M8 ECS 규모 벤치마크 기준선을 바탕으로 다음 순서로 확장성 병목을 해소합니다(모두 결정적 순회 순서 유지, `[determinism]`·`[world]` 테스트로 검증).
     1. **`World::CreateEntity` 빈 슬롯 재사용 O(log F)**: `FreeIndices`의 `min_element` + `erase`(O(F))를 min-heap으로 교체해 최소 인덱스 우선 재사용(결정성)을 유지하면서 대량 스폰 히치를 제거합니다.
-    2. **`EachDeterministic` 고정 비용 축소**: 첫 번째 템플릿 타입 대신 가장 작은 풀을 순회 기준으로 자동 선택하고(현재 41개 호출 중 21개가 `Transform` 기준이라 카메라 1개 조회도 전체 Transform을 순회), 풀별 정렬 상태 캐시로 매 호출 정렬을 생략하며, 후보 버퍼를 재사용하고 엔티티당 중복 sparse 조회를 제거합니다.
+    2. **`EachDeterministic` 고정 비용 축소**: 첫 번째 템플릿 타입 대신 가장 작은 풀을 순회 기준으로 자동 선택하고(`Transform`을 첫 타입으로 두면 카메라 1개 조회도 전체 Transform을 순회), 풀별 정렬 상태 캐시로 매 호출 정렬을 생략하며, 후보 버퍼를 재사용하고 엔티티당 중복 sparse 조회를 제거합니다.
     3. **`SyncTransforms` 증분화**: 매 호출 살아있는 전체 엔티티를 순회하는 대신 부모가 있는 엔티티 목록과 변경(dirty) 플래그를 `World` 내부 캐시로 유지해 해당 엔티티만 처리합니다(계층 표현은 기존 `TransformComponent::ParentUuid` 그대로이며 씬·프리팹 형식은 바뀌지 않음).
   - 대규모 월드 좌표 정밀도 검증(수십 km 영역 Camera-Relative Rendering 및 `JPH_DOUBLE_PRECISION` 물리 무결성 검증)
   - 월드 파티션(Grid Cell) 기반 비동기 스트리밍 로더 & 언로더(M8 `.prefab.json` 대량 배치·스트리밍 연동, `.pak` 청크 단위 스트리밍)
   - **텍스처 블록 압축(`BC1`~`BC7`) 쿠킹 및 VRAM 스트리밍 예산 관리**(밉맵 단계적 로드/해제 + `GpuAssetCache` 예산 제어)
   - HLOD(Hierarchical LOD v1: 셀 단위 병합 프록시 메시 및 거리 전환, 필요 시 원거리 임포스터 확장)
   - 지형(Terrain) 및 도로·보도 스플라인(Road/Sidewalk Spline) 기반 도시 블록 생성 파이프라인(대량 배치는 AI 절차적 생성·MCP, 정밀 지형·커브 형상은 M8 Blender 에셋 경로(glTF 커스텀 프로퍼티 `extras` → `tools/cooker` 에셋 쿠킹, 씬 파일은 쓰지 않음)를 확장해 에셋으로 만들고 배치는 에이전트·DevTools가 맡으며 C++ 에디터 저작 UI 미구축; 런타임 시각화는 `world::DebugDrawBuffer` 기반 셀 스트리밍·스플라인 디버그 드로우 토글로 제공)
-  - `plana::ai` 기초: 타일 기반 스트리밍 NavMesh
+  - `plana::ai` 확장: M9 정적 NavMesh를 셀 단위 타일 기반 스트리밍 NavMesh로 확장
 - **완료 조건 (Exit Criteria)**
   - 최소 4km × 4km 테스트 월드에서 고속 이동·차량 주행 시 메모리·VRAM 누수 및 스트리밍 히치(Hitch) 없이 60 FPS 유지
   - 스트리밍 셀 로드/언로드, `BC1`~`BC7` 텍스처 스트리밍 및 대규모 프리팹 스폰 Headless 자동 스트레스 테스트 통과
