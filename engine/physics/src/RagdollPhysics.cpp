@@ -364,25 +364,8 @@ const core::TypeDescriptor& RagdollTuningParams::DescribeType() {
             .Field("KneeMaxBendDeg", "KneeMaxBendDeg", &RagdollTuningParams::KneeMaxBendDeg)
             .Field("HingeMinAngleDeg", "HingeMinAngleDeg", &RagdollTuningParams::HingeMinAngleDeg)
             .Field("HingeFrictionScale", "HingeFrictionScale", &RagdollTuningParams::HingeFrictionScale)
-            .Field(
-                "DefaultImpactSpeedThresholdMps",
-                "DefaultImpactSpeedThresholdMps",
-                &RagdollTuningParams::DefaultImpactSpeedThresholdMps
-            )
-            .Field(
-                "DefaultImpactImpulseThresholdNs",
-                "DefaultImpactImpulseThresholdNs",
-                &RagdollTuningParams::DefaultImpactImpulseThresholdNs
-            )
-            .Field(
-                "ImpactUpwardPopImpulseNs",
-                "ImpactUpwardPopImpulseNs",
-                &RagdollTuningParams::ImpactUpwardPopImpulseNs
-            )
             .Field("TorsoImpulseFraction", "TorsoImpulseFraction", &RagdollTuningParams::TorsoImpulseFraction)
             .Field("FallbackGroundOffsetM", "FallbackGroundOffsetM", &RagdollTuningParams::FallbackGroundOffsetM)
-            .Field("HighImpactLaunchScale", "HighImpactLaunchScale", &RagdollTuningParams::HighImpactLaunchScale)
-            .Field("HighImpactUpwardScale", "HighImpactUpwardScale", &RagdollTuningParams::HighImpactUpwardScale)
             .Field("MinActiveDurationSec", "MinActiveDurationSec", &RagdollTuningParams::MinActiveDurationSec)
             .Field("SettleLinearSpeedMps", "SettleLinearSpeedMps", &RagdollTuningParams::SettleLinearSpeedMps)
             .Field("SettleAngularSpeedRad", "SettleAngularSpeedRad", &RagdollTuningParams::SettleAngularSpeedRad)
@@ -402,11 +385,10 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RagdollComponent>(
             "Ragdoll",
-            "Humanoid Jolt Ragdoll physical simulation, impact auto-trigger, and get-up recovery."
+            "Humanoid Jolt Ragdoll physical simulation, requested activation, and get-up recovery."
         )
             .Field("enabled", "Enabled", &RagdollComponent::Enabled)
             .Field("tuning_profile", "TuningProfile", &RagdollComponent::TuningProfile)
-            .Field("auto_trigger_on_high_impact", "AutoTriggerOnHighImpact", &RagdollComponent::AutoTriggerOnHighImpact)
             .Field("auto_recover_when_settled", "AutoRecoverWhenSettled", &RagdollComponent::AutoRecoverWhenSettled)
             .Field("trigger_requested", "TriggerRequested", &RagdollComponent::TriggerRequested, CommandFlags)
             .Field("recover_requested", "RecoverRequested", &RagdollComponent::RecoverRequested, CommandFlags)

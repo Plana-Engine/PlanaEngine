@@ -69,13 +69,8 @@ struct RagdollTuningParams {
     f32 HingeMinAngleDeg = -3.0f;
     f32 HingeFrictionScale = 0.65f;
 
-    f32 DefaultImpactSpeedThresholdMps = 7.5f;
-    f32 DefaultImpactImpulseThresholdNs = 420.0f;
-    f32 ImpactUpwardPopImpulseNs = 180.0f;
     f32 TorsoImpulseFraction = 0.55f;
     f32 FallbackGroundOffsetM = 0.12f;
-    f32 HighImpactLaunchScale = 0.95f;
-    f32 HighImpactUpwardScale = 0.38f;
     f32 MinActiveDurationSec = 0.60f;
     f32 SettleLinearSpeedMps = 0.30f;
     f32 SettleAngularSpeedRad = 0.55f;
@@ -101,7 +96,6 @@ using RagdollTuningStore = world::ProfileTuningStore<RagdollTuningTraits>;
 struct RagdollComponent {
     bool Enabled = true;
     std::string TuningProfile = "default";
-    bool AutoTriggerOnHighImpact = true;
     bool AutoRecoverWhenSettled = true;
 
     // Live command triggers (settable via Gameplay, DevTools, or Agent JSON-RPC)
