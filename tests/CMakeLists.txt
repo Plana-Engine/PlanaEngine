@@ -70,6 +70,12 @@ add_test(
     COMMAND plana_cli --headless --frames 10 --inspect
 )
 
+# License guard (AGENTS.md rule 12), independent of PLANA_ENFORCE_STYLE.
+add_test(
+    NAME plana_local_content_check
+    COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckLocalContentRefs.cmake"
+)
+
 if(PLANA_ENFORCE_STYLE)
     add_test(
         NAME plana_coding_style_check
