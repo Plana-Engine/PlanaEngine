@@ -910,11 +910,11 @@ function Invoke-ScenePicker {
         $IsLocal = $File.FullName.StartsWith($LocalScenesDir + "\", [System.StringComparison]::OrdinalIgnoreCase)
         if ($IsLocal) {
             $RelPath = $File.FullName.Substring($LocalScenesDir.Length + 1).Replace("\", "/")
-            $Label = ("로컬 전용: {0}" -f $RelPath)
+            $Label = ("{0}  (로컬)" -f ($RelPath -replace "\.scene\.json$", ""))
             $Desc = "content\local\scenes 폴더의 로컬 전용 씬(커밋되지 않음)을 불러와 엽니다."
         } else {
             $RelPath = $File.FullName.Substring($ScenesDir.Length + 1).Replace("\", "/")
-            $Label = ("씬 파일: {0}" -f $RelPath)
+            $Label = ($RelPath -replace "\.scene\.json$", "")
             $Desc = "content\scenes 폴더에 저장된 씬 파일을 불러와 엽니다."
         }
         $SceneArgById[$SceneId] = $SceneId
@@ -951,7 +951,7 @@ function Invoke-ScenePicker {
             $SubItems += @{
                 Id = $SceneId
                 Key = "$Idx"
-                Label = ("게임 씬: {0}  ({1})" -f $RelPath, $Project.DisplayName)
+                Label = ("{0}  ({1})" -f ($RelPath -replace "\.scene\.json$", ""), $Project.DisplayName)
                 Desc = ("{0} 프로젝트의 씬이라 {1}.exe로 엽니다." -f $Project.DisplayName, $Project.Executable)
                 Color = "White"
                 Enabled = $true
