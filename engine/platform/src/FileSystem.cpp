@@ -249,8 +249,12 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
 
     // 2. Repository source directories take precedence over configure-time build copies during dev.
     std::filesystem::path Probe = Impl->ExecutableDir;
+    std::filesystem::path SourceRepoRoot;
     for (int Depth = 0; Depth < 4 && !Probe.empty(); ++Depth) {
         const bool IsSourceRepoRoot = std::filesystem::exists(Probe / "CMakeLists.txt", Ec);
+        if (IsSourceRepoRoot && SourceRepoRoot.empty() && std::filesystem::exists(Probe / "content", Ec)) {
+            SourceRepoRoot = Probe;
+        }
         const i32 DevPriority = IsSourceRepoRoot ? 60 : 20;
         if (std::filesystem::exists(Probe / "content", Ec)) {
             Impl->MountUnlocked("content", PathToUtf8(Probe / "content"), DevPriority, true);
@@ -271,6 +275,17 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         Impl->MountUnlocked("content", Config.CustomContentRoot, 100, true);
         const std::filesystem::path CustomCooked = Utf8ToPath(Config.CustomContentRoot) / "cooked";
         Impl->MountUnlocked("cooked", PathToUtf8(CustomCooked), 100, true);
+    }
+
+    // 4. Writable screenshot output, kept out of 'content' so captures never land next to source data.
+    std::filesystem::path CaptureRoot = Utf8ToPath(Config.CaptureDir);
+    if (CaptureRoot.empty()) {
+        CaptureRoot = SourceRepoRoot.empty() ? Impl->ExecutableDir / "captures" : SourceRepoRoot / "build" / "captures";
+    }
+    Impl->MountUnlocked("captures", PathToUtf8(CaptureRoot), 100, true);
+    // Read-only golden references so agents can verify captures with logical 'golden/<name>.png' paths.
+    if (!SourceRepoRoot.empty()) {
+        Impl->MountUnlocked("golden", PathToUtf8(SourceRepoRoot / "tests" / "golden"), 60, false);
     }
 
     Impl->Initialized = true;
@@ -305,6 +320,14 @@ bool VirtualFileSystem::MountDirectory(
 }
 
 std::string VirtualFileSystem::ResolveReadPath(std::string_view LogicalOrPhysicalPath) const {
+    return ResolveReadPathImpl(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
+}
+
+std::string VirtualFileSystem::ResolveMountedReadPath(std::string_view LogicalPath) const {
+    return ResolveReadPathImpl(LogicalPath, false);
+}
+
+std::string VirtualFileSystem::ResolveReadPathImpl(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const {
     if (LogicalOrPhysicalPath.empty()) {
         return {};
     }
@@ -361,8 +384,7 @@ std::string VirtualFileSystem::ResolveReadPath(std::string_view LogicalOrPhysica
     // 3. Explicit physical absolute / drive / UNC path.
     const std::filesystem::path Direct = Utf8ToPath(LogicalOrPhysicalPath);
     if (Direct.is_absolute() || Direct.has_root_name() || Direct.has_root_directory()) {
-        if (Impl->Config.AllowPhysicalPathFallback && std::filesystem::exists(Direct, Ec) &&
-            !std::filesystem::is_directory(Direct, Ec)) {
+        if (AllowPhysical && std::filesystem::exists(Direct, Ec) && !std::filesystem::is_directory(Direct, Ec)) {
             return PathToUtf8(Direct);
         }
         return {};
@@ -399,8 +421,7 @@ std::string VirtualFileSystem::ResolveReadPath(std::string_view LogicalOrPhysica
     }
 
     // 5. Optional physical CWD fallback for relative paths.
-    if (Impl->Config.AllowPhysicalPathFallback && std::filesystem::exists(Direct, Ec) &&
-        !std::filesystem::is_directory(Direct, Ec)) {
+    if (AllowPhysical && std::filesystem::exists(Direct, Ec) && !std::filesystem::is_directory(Direct, Ec)) {
         return PathToUtf8(Direct);
     }
 
@@ -408,6 +429,14 @@ std::string VirtualFileSystem::ResolveReadPath(std::string_view LogicalOrPhysica
 }
 
 std::string VirtualFileSystem::ResolveWritePath(std::string_view LogicalOrPhysicalPath) const {
+    return ResolveWritePathImpl(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
+}
+
+std::string VirtualFileSystem::ResolveMountedWritePath(std::string_view LogicalPath) const {
+    return ResolveWritePathImpl(LogicalPath, false);
+}
+
+std::string VirtualFileSystem::ResolveWritePathImpl(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const {
     if (LogicalOrPhysicalPath.empty()) {
         return {};
     }
@@ -456,7 +485,7 @@ std::string VirtualFileSystem::ResolveWritePath(std::string_view LogicalOrPhysic
     // 3. Explicit physical absolute / drive / UNC path.
     const std::filesystem::path RawPath = Utf8ToPath(LogicalOrPhysicalPath);
     if (RawPath.is_absolute() || RawPath.has_root_name() || RawPath.has_root_directory()) {
-        if (Impl->Config.AllowPhysicalPathFallback) {
+        if (AllowPhysical) {
             return PathToUtf8(RawPath);
         }
         return {};
@@ -488,7 +517,7 @@ std::string VirtualFileSystem::ResolveWritePath(std::string_view LogicalOrPhysic
     }
 
     // 5. Optional physical CWD fallback when no writable mount matched.
-    if (Impl->Config.AllowPhysicalPathFallback) {
+    if (AllowPhysical) {
         return PathToUtf8(RawPath);
     }
     return {};

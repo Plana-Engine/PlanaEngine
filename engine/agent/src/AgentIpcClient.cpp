@@ -1,9 +1,12 @@
 #include "plana/agent/AgentIpcClient.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <format>
 #include <mutex>
 #include <vector>
+
+#include "plana/agent/AgentAuth.h"
 
 #if defined(_WIN32)
 #include <WS2tcpip.h>
@@ -76,6 +79,9 @@ struct AgentIpcClient::ImplState {
     std::string RecvBuffer;
     u64 NextRequestId = 1;
     bool WsaAcquired = false;
+    std::string ExplicitToken;
+    std::string TokenDirectory;
+    std::string LastError;
 };
 
 AgentIpcClient::AgentIpcClient()
@@ -89,9 +95,56 @@ AgentIpcClient::~AgentIpcClient() {
     }
 }
 
+void AgentIpcClient::SetAuthToken(std::string Token) {
+    Impl->ExplicitToken = std::move(Token);
+}
+
+void AgentIpcClient::SetTokenDirectory(std::string Directory) {
+    Impl->TokenDirectory = std::move(Directory);
+}
+
+const std::string& AgentIpcClient::GetLastError() const noexcept {
+    return Impl->LastError;
+}
+
 bool AgentIpcClient::Connect(u16 Port, std::string_view Host) {
+    if (!ConnectUnauthenticated(Port, Host)) {
+        return false;
+    }
+    const std::string Token = ResolveClientAgentToken(Impl->ExplicitToken, Impl->TokenDirectory, Port);
+    if (Token.empty()) {
+        Disconnect();
+        Impl->LastError = std::format(
+            "no agent token for port {}: pass --agent-token, set {}, or run on the machine and account that "
+            "started the engine (token file in {})",
+            Port,
+            AgentTokenEnvVar,
+            (Impl->TokenDirectory.empty() ? GetDefaultAgentTokenDirectory()
+                                          : std::filesystem::path(Impl->TokenDirectory))
+                .string()
+        );
+        return false;
+    }
+    nlohmann::json Response;
+    std::string Error;
+    const bool Sent = Call(AgentAuthMethod, nlohmann::json{{"token", Token}}, Response, Error);
+    const bool Accepted = Sent && Response.is_object() && Response.contains("result") &&
+        Response["result"].is_object() && Response["result"].value("authenticated", false);
+    if (!Accepted) {
+        Disconnect();
+        Impl->LastError = Sent && Response.contains("error")
+            ? std::format("agent authentication rejected: {}", Response["error"].dump())
+            : std::format("agent authentication failed: {}", Error);
+        return false;
+    }
+    return true;
+}
+
+bool AgentIpcClient::ConnectUnauthenticated(u16 Port, std::string_view Host) {
     Disconnect();
+    Impl->LastError.clear();
     if (Port == 0) {
+        Impl->LastError = "port 0 is not a valid agent port";
         return false;
     }
 
@@ -117,6 +170,7 @@ bool AgentIpcClient::Connect(u16 Port, std::string_view Host) {
 
     if (connect(Impl->Sock, reinterpret_cast<const sockaddr*>(&ServerAddr), sizeof(ServerAddr)) != 0) {
         Disconnect();
+        Impl->LastError = std::format("could not connect to {}:{}", Host, Port);
         return false;
     }
 

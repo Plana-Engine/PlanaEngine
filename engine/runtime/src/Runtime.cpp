@@ -626,7 +626,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     platform::VfsConfig VfsCfg{};
     VfsCfg.CustomContentRoot = Config.ContentRootDir;
-    VfsCfg.AllowPhysicalPathFallback = true;
+    VfsCfg.CaptureDir = Config.CaptureDir;
+    VfsCfg.AllowPhysicalPathFallback = Config.AllowPhysicalPaths;
     // Every failure below unwinds through this one rollback, which tears down exactly the stages
     // that came up (in reverse order), so a failed Initialize leaves the Runtime re-initializable.
     InitRollback Rollback{};

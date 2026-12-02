@@ -139,6 +139,8 @@ std::string GetUsageText() {
            "  --scene <NAME|PATH>        'cube' (default), 'triangle', 'empty', 'sandbox', or "
            ".scene.json\n"
            "  --content-root <DIR>       Override VFS logical content root directory\n"
+           "  --capture-dir <DIR>        Directory behind the writable 'captures' VFS mount\n"
+           "                             (agent render.capture output; default <repo>/build/captures)\n"
            "  --tuning <PATH>            Load declarative Tuning JSON file (Hot Reload supported)\n"
            "  --no-hot-reload            Do not watch scene/Tuning files (benchmarks)\n"
            "  --hot-reload-poll-ms <MS>  Minimum interval between Hot Reload polls\n"
@@ -163,6 +165,8 @@ std::string GetUsageText() {
            "(0=auto)\n"
            "  --agent-serve              Block and serve IPC requests until agent.shutdown\n"
            "  --connect-port <PORT>      Attach CLI/MCP client to running instance on <PORT>\n"
+           "  --agent-token <TOKEN>      Token for --connect-port (default: PLANA_AGENT_TOKEN or the\n"
+           "                             instance's token file, written when its IPC server starts)\n"
            "  --rpc <JSON>               Execute inline JSON-RPC command (repeatable)\n"
            "  --script <FILE.jsonl>      Execute newline-delimited JSON-RPC scenario script\n"
            "  --mcp                      Run Model Context Protocol (MCP) server over stdio\n"
@@ -225,6 +229,18 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
                 return Result;
             }
             Result.Options.InstanceName = std::string(Val);
+        } else if (Arg == "--agent-token") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.AgentToken = std::string(Val);
+        } else if (Arg == "--capture-dir") {
+            const auto Val = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.CaptureDir = std::string(Val);
         } else if (Arg == "--content-root") {
             const auto Val = RequireValue(Arg);
             if (!Result.Ok) {
@@ -531,9 +547,10 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     // local Runtime.
     if (Parsed.Options.ConnectPort != 0) {
         agent::AgentIpcClient Client;
+        Client.SetAuthToken(Parsed.Options.AgentToken);
         if (!Client.Connect(Parsed.Options.ConnectPort)) {
             std::cerr << "Failed to connect to PlanaEngine IPC server on 127.0.0.1:" << Parsed.Options.ConnectPort
-                      << '\n';
+                      << ": " << Client.GetLastError() << '\n';
             return 1;
         }
 
@@ -588,6 +605,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     Config.ContentRootDir = Parsed.Options.ContentRootDir;
     Config.InitialScenePath = Parsed.Options.SceneFilePath;
     Config.TuningConfigPath = Parsed.Options.TuningConfigPath;
+    Config.CaptureDir = Parsed.Options.CaptureDir;
     Config.EnableHotReload = Parsed.Options.EnableHotReload;
     Config.HotReloadPollIntervalMs = Parsed.Options.HotReloadPollIntervalMs;
     Config.EnableAgentIpc = Parsed.Options.EnableAgentIpc;

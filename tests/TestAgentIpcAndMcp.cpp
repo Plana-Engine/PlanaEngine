@@ -1,13 +1,16 @@
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <thread>
 
 #include "TestGpu.h"
 #include "TestTempPath.h"
+#include "plana/agent/AgentAuth.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcClient.h"
 #include "plana/agent/AgentIpcServer.h"
@@ -71,8 +74,11 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
 
     plana::agent::AgentIpcServer ServerA(RuntimeA);
     plana::agent::AgentIpcServer ServerB(RuntimeB);
-    REQUIRE(ServerA.Start({.Port = 0}));
-    REQUIRE(ServerB.Start({.Port = 0}));
+    // Token files go to a test-local directory; the clients find them there by port, as `--connect-port` does.
+    const std::filesystem::path TokenDir = plana::test::MakeUniqueTempPath("plana_agent_tokens_multi");
+    REQUIRE(ServerA.Start({.Port = 0, .TokenDirectory = TokenDir.string()}));
+    REQUIRE(ServerB.Start({.Port = 0, .TokenDirectory = TokenDir.string()}));
+    REQUIRE(ServerA.GetAuthToken() != ServerB.GetAuthToken());
 
     const plana::u16 PortA = ServerA.GetBoundPort();
     const plana::u16 PortB = ServerB.GetBoundPort();
@@ -90,6 +96,8 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
 
     plana::agent::AgentIpcClient ClientA;
     plana::agent::AgentIpcClient ClientB;
+    ClientA.SetTokenDirectory(TokenDir.string());
+    ClientB.SetTokenDirectory(TokenDir.string());
     REQUIRE(ClientA.Connect(PortA));
     REQUIRE(ClientB.Connect(PortB));
 
@@ -129,6 +137,8 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     ServerB.Stop();
     RuntimeA.Shutdown();
     RuntimeB.Shutdown();
+    std::error_code Ec;
+    std::filesystem::remove_all(TokenDir, Ec);
 
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
@@ -227,6 +237,9 @@ TEST_CASE(
     Config.Window.Height = 240;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
+    // Agent captures may only be written inside VFS mounts; this test's 'captures' mount is a temp folder.
+    const std::filesystem::path CaptureDir = plana::test::MakeUniqueTempPath("plana_m2_agent_captures");
+    Config.CaptureDir = CaptureDir.string();
 
     if (!EngineRuntime.Initialize(Config)) {
         plana::core::Logger::SetConsoleEnabled(PrevConsole);
@@ -362,9 +375,19 @@ TEST_CASE(
     REQUIRE(StepRes["structuredContent"]["sim_ticks"] == 10);
 
     // Capture initial viewpoint PNG before moving camera.
-    const std::filesystem::path BeforeCamPng = plana::test::MakeUniqueTempPath("plana_m2_before_cam_move", ".png");
-    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", BeforeCamPng.generic_string()}});
+    const std::filesystem::path BeforeCamPng = CaptureDir / "before_cam_move.png";
+    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", "captures/before_cam_move.png"}});
     REQUIRE_FALSE(CapBefore.value("isError", true));
+    REQUIRE(std::filesystem::exists(BeforeCamPng));
+
+    // Physical and escaping output paths are rejected before anything is written.
+    const std::filesystem::path OutsidePng = plana::test::MakeUniqueTempPath("plana_m2_outside_capture", ".png");
+    for (const std::string& BadPath : {OutsidePng.generic_string(), std::string("captures/../../escape.png")}) {
+        const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"output_path", BadPath}});
+        INFO("output_path " << BadPath);
+        REQUIRE(Rejected.value("isError", false));
+    }
+    REQUIRE_FALSE(std::filesystem::exists(OutsidePng));
     REQUIRE(CapBefore["structuredContent"]["non_background_pixels"].get<plana::u64>() > 5000);
 
     // 4. Move camera via MCP entity_patch + add persistent debug world axes, then capture & verify!
@@ -396,14 +419,14 @@ TEST_CASE(
     )
                       .value("isError", true));
 
-    const std::filesystem::path MovedCamPng = plana::test::MakeUniqueTempPath("plana_m2_after_cam_move", ".png");
+    const std::filesystem::path MovedCamPng = CaptureDir / "after_cam_move.png";
     const std::filesystem::path M2GoldenPath = GetM2GoldenDir() / "m2_agent_scene_320x240.png";
 
     const auto CapAfterFirst = CallMcpTool(
         Mcp,
         11,
         "render_capture",
-        {{"output_path", MovedCamPng.generic_string()}, {"include_base64", true}}
+        {{"output_path", "captures/after_cam_move.png"}, {"include_base64", true}}
     );
     REQUIRE_FALSE(CapAfterFirst.value("isError", true));
     REQUIRE(CapAfterFirst["structuredContent"]["png_base64"].get<std::string>().size() > 256);
@@ -426,7 +449,7 @@ TEST_CASE(
         12,
         "render_capture",
         {
-            {"golden_path", M2GoldenPath.generic_string()},
+            {"golden_path", "golden/m2_agent_scene_320x240.png"},
         }
     );
     INFO("M2 MCP Golden Result: " << GoldenVerify.dump());
@@ -476,8 +499,7 @@ TEST_CASE(
     REQUIRE(plana::cli::RunCli(CliRpcArgs) == 0);
 
     std::error_code Ec;
-    std::filesystem::remove(BeforeCamPng, Ec);
-    std::filesystem::remove(MovedCamPng, Ec);
+    std::filesystem::remove_all(CaptureDir, Ec);
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
@@ -580,5 +602,168 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     REQUIRE(EntJson["components"]["Transform"]["position"][0].get<double>() == Catch::Approx(1.0));
 
     EngineRuntime.Shutdown();
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[agent][ipc][security][m7]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Cfg{};
+    Cfg.InstanceName = "ipc-auth";
+    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
+    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Cfg));
+
+    const std::filesystem::path TokenDir = plana::test::MakeUniqueTempPath("plana_agent_tokens_auth");
+    plana::agent::AgentIpcServer Server(Engine);
+    REQUIRE(Server.Start({.Port = 0, .TokenDirectory = TokenDir.string()}));
+    const plana::u16 Port = Server.GetBoundPort();
+    std::thread OwnerPump([&]() {
+        Server.ServeUntilShutdown();
+    });
+
+    // 1. The token file holds this run's random token.
+    const std::string& Token = Server.GetAuthToken();
+    REQUIRE(Token.size() == 64u);
+    REQUIRE(Server.GetTokenFilePath() == plana::agent::GetAgentTokenFilePath(TokenDir, Port).string());
+    REQUIRE(plana::agent::ReadAgentTokenFile(Server.GetTokenFilePath()) == Token);
+    REQUIRE(plana::agent::AgentTokensEqual(Token, Token));
+    REQUIRE_FALSE(plana::agent::AgentTokensEqual(Token, std::string(64, '0')));
+    REQUIRE_FALSE(plana::agent::AgentTokensEqual(Token, ""));
+
+    const std::string SpawnEvil = R"({"jsonrpc":"2.0","id":7,"method":"entity.spawn","params":{"name":"EvilBox"}})";
+    std::string Raw;
+    std::string Err;
+
+    // 2. A wrong token is rejected.
+    {
+        plana::agent::AgentIpcClient Wrong;
+        Wrong.SetAuthToken(std::string(64, 'f'));
+        REQUIRE_FALSE(Wrong.Connect(Port));
+        REQUIRE(Wrong.GetLastError().find("rejected") != std::string::npos);
+    }
+
+    // 3. An RPC sent before agent.auth is answered with an auth error and the connection is closed.
+    {
+        plana::agent::AgentIpcClient Unauthenticated;
+        REQUIRE(Unauthenticated.ConnectUnauthenticated(Port));
+        REQUIRE(Unauthenticated.SendRawRequest(SpawnEvil, Raw, Err));
+        const nlohmann::json Resp = nlohmann::json::parse(Raw);
+        REQUIRE(Resp["error"]["code"] == -32001);
+        REQUIRE(Resp["id"] == 7);
+        REQUIRE_FALSE(Unauthenticated.SendRawRequest(SpawnEvil, Raw, Err));
+    }
+
+    // 4. A browser-style POST whose body is a valid JSON-RPC line never runs: the connection drops at the request
+    //    line (also when it arrives after leading blank lines).
+    for (const std::string_view Prefix : {std::string_view{}, std::string_view{"\r\n"}}) {
+        plana::agent::AgentIpcClient Browser;
+        REQUIRE(Browser.ConnectUnauthenticated(Port));
+        const std::string HttpRequest = std::string(Prefix) +
+            "POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://example.invalid\r\nContent-Type: "
+            "text/plain\r\n\r\n" +
+            SpawnEvil;
+        REQUIRE_FALSE(Browser.SendRawRequest(HttpRequest, Raw, Err));
+    }
+    REQUIRE(plana::agent::LooksLikeHttpRequest("GET / HTTP/1.1\r\n"));
+    REQUIRE(plana::agent::LooksLikeHttpRequest("\r\nOPTIONS * HTTP/1.1\r\n"));
+    REQUIRE_FALSE(plana::agent::LooksLikeHttpRequest(R"({"jsonrpc":"2.0"})"));
+
+    // 5. The legitimate client finds the token file by port, and nothing from the rejected connections ran.
+    plana::agent::AgentIpcClient Client;
+    Client.SetTokenDirectory(TokenDir.string());
+    REQUIRE(Client.Connect(Port));
+    nlohmann::json Resp;
+    REQUIRE(Client.Call("world.query", {{"name", "EvilBox"}}, Resp, Err));
+    REQUIRE(Resp["result"]["total_alive"] == 0);
+
+    const nlohmann::json ServerInspect = Server.Inspect();
+    REQUIRE(ServerInspect["auth_required"] == true);
+    REQUIRE(ServerInspect["rejected_connections"].get<plana::u64>() >= 4u);
+
+    REQUIRE(Client.Call("agent.shutdown", nlohmann::json::object(), Resp, Err));
+    OwnerPump.join();
+    Client.Disconnect();
+    const std::string TokenFile = Server.GetTokenFilePath();
+    Server.Stop();
+    REQUIRE_FALSE(std::filesystem::exists(TokenFile));
+    Engine.Shutdown();
+
+    std::error_code Ec;
+    std::filesystem::remove_all(TokenDir, Ec);
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][security][m7]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    const std::filesystem::path TempContent = plana::test::MakeUniqueTempPath("plana_agent_vfs_paths");
+    const std::filesystem::path Outside = plana::test::MakeUniqueTempPath("plana_agent_vfs_outside");
+    std::error_code Ec;
+    std::filesystem::remove_all(TempContent, Ec);
+    std::filesystem::remove_all(Outside, Ec);
+    std::filesystem::create_directories(TempContent / "scenes", Ec);
+    std::filesystem::create_directories(Outside, Ec);
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Cfg{};
+    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
+    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Cfg.ContentRootDir = TempContent.generic_string();
+    REQUIRE(Engine.Initialize(Cfg));
+    Engine.ClearWorldScene("vfs_paths");
+
+    plana::agent::AgentDispatcher Dispatcher(Engine);
+    const auto Call = [&](const char* Method, const std::string& Path) {
+        return Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 1},
+            {"method", Method},
+            {"params", {{"path", Path}}},
+        });
+    };
+
+    // A logical path inside the writable content mount works for save and load.
+    const nlohmann::json Saved = Call("scene.save", "scenes/agent_ok.scene.json");
+    INFO(Saved.dump());
+    REQUIRE(Saved.contains("result"));
+    REQUIRE(std::filesystem::exists(TempContent / "scenes" / "agent_ok.scene.json"));
+    REQUIRE(Call("scene.load", "scenes/agent_ok.scene.json").contains("result"));
+
+    // Absolute, drive, UNC, '..' and CWD-relative physical paths are rejected for writes...
+    const std::filesystem::path OutsideScene = Outside / "outside.scene.json";
+    const std::array<std::string, 5> BadWrites = {
+        OutsideScene.generic_string(),
+        "scenes/../../outside.scene.json",
+        R"(C:\Windows\Temp\outside.scene.json)",
+        "//server/share/outside.scene.json",
+        "file://outside.scene.json",
+    };
+    for (const std::string& BadPath : BadWrites) {
+        const nlohmann::json Resp = Call("scene.save", BadPath);
+        INFO("scene.save " << BadPath << " -> " << Resp.dump());
+        REQUIRE(Resp.contains("error"));
+    }
+    REQUIRE_FALSE(std::filesystem::exists(OutsideScene));
+
+    // ...and for reads, even when the physical file exists.
+    std::filesystem::copy_file(TempContent / "scenes" / "agent_ok.scene.json", OutsideScene, Ec);
+    REQUIRE(std::filesystem::exists(OutsideScene));
+    const nlohmann::json LoadOutside = Call("scene.load", OutsideScene.generic_string());
+    INFO(LoadOutside.dump());
+    REQUIRE(LoadOutside.contains("error"));
+
+    // The VFS keeps accepting physical paths from trusted callers (CLI arguments, tests).
+    std::string Error;
+    REQUIRE(Engine.LoadScene(OutsideScene.generic_string(), Error));
+    REQUIRE(Engine.GetVfs().ResolveMountedWritePath(OutsideScene.generic_string()).empty());
+    REQUIRE_FALSE(Engine.GetVfs().ResolveMountedWritePath("captures/shot.png").empty());
+
+    Engine.Shutdown();
+    std::filesystem::remove_all(TempContent, Ec);
+    std::filesystem::remove_all(Outside, Ec);
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }

@@ -1,4 +1,5 @@
 add_library(plana_agent STATIC
+    src/AgentAuth.cpp
     src/AgentDispatcher.cpp
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp

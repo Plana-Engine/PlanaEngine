@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <future>
 #include <mutex>
 #include <nlohmann/json.hpp>
@@ -14,6 +15,7 @@
 #include <thread>
 #include <vector>
 
+#include "plana/agent/AgentAuth.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
@@ -167,6 +169,60 @@ bool ExtractNextFramedMessage(std::string& Buffer, std::string& OutPayload, bool
     return !OutPayload.empty();
 }
 
+constexpr int RpcAuthError = -32001;
+
+std::string MakeAuthErrorResponse(const nlohmann::json& Id, std::string_view Message) {
+    return nlohmann::json{
+        {"jsonrpc", "2.0"},
+        {"id", Id},
+        {"error", {{"code", RpcAuthError}, {"message", Message}}},
+    }
+        .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
+enum class AuthOutcome : u8 {
+    Accepted,
+    Rejected,
+};
+
+// Checks the first message of a connection: it must be a JSON-RPC `agent.auth` request carrying the token.
+// Fills OutResponse with the reply to send (also on rejection, when the request was valid JSON-RPC).
+AuthOutcome CheckAuthRequest(std::string_view Payload, std::string_view ExpectedToken, std::string& OutResponse) {
+    const nlohmann::json Request = nlohmann::json::parse(Payload, nullptr, false);
+    if (Request.is_discarded() || !Request.is_object()) {
+        OutResponse.clear();
+        return AuthOutcome::Rejected;
+    }
+    const nlohmann::json Id = Request.contains("id") ? Request["id"] : nlohmann::json(nullptr);
+    const bool IsAuthCall =
+        Request.contains("method") && Request["method"].is_string() && Request["method"] == AgentAuthMethod;
+    if (!IsAuthCall) {
+        OutResponse = MakeAuthErrorResponse(Id, "authentication required: send agent.auth with the token first");
+        return AuthOutcome::Rejected;
+    }
+    const nlohmann::json* Params = Request.contains("params") ? &Request["params"] : nullptr;
+    if (Params == nullptr || !Params->is_object() || !Params->contains("token") || !(*Params)["token"].is_string() ||
+        !AgentTokensEqual(ExpectedToken, (*Params)["token"].get_ref<const std::string&>())) {
+        OutResponse = MakeAuthErrorResponse(Id, "invalid agent token");
+        return AuthOutcome::Rejected;
+    }
+    OutResponse =
+        nlohmann::json{
+            {"jsonrpc", "2.0"},
+            {"id", Id},
+            {"result", {{"authenticated", true}}},
+        }
+            .dump();
+    return AuthOutcome::Accepted;
+}
+
+std::string FrameResponse(std::string_view Body, bool UsedHeaders) {
+    if (UsedHeaders) {
+        return "Content-Length: " + std::to_string(Body.size()) + "\r\n\r\n" + std::string(Body);
+    }
+    return std::string(Body) + "\n";
+}
+
 struct QueuedRpcItem {
     std::string RequestText;
     std::promise<std::string> ResponsePromise;
@@ -181,6 +237,8 @@ struct AgentIpcServer::ImplState {
 
     std::atomic<bool> Running{false};
     u16 BoundPort = 0;
+    std::string AuthToken;
+    std::filesystem::path TokenFilePath;
     bool SocketSubsystemAcquired = false;
     u64 FrameHookId = 0;
 
@@ -200,6 +258,7 @@ struct AgentIpcServer::ImplState {
     std::condition_variable QueueCv;
     std::deque<std::shared_ptr<QueuedRpcItem>> PendingQueue;
     std::atomic<u64> TotalConnectionsAccepted{0};
+    std::atomic<u64> RejectedConnections{0};
 
     explicit ImplState(runtime::Runtime& InRuntime)
         : OwnerRuntime(InRuntime)
@@ -209,6 +268,7 @@ struct AgentIpcServer::ImplState {
         std::string RecvBuffer;
         RecvBuffer.reserve(4096);
         std::vector<char> Chunk(4096);
+        bool Authenticated = false;
 
         while (Running.load(std::memory_order_acquire)) {
 #if defined(_WIN32)
@@ -225,9 +285,35 @@ struct AgentIpcServer::ImplState {
             }
             RecvBuffer.append(Chunk.data(), static_cast<usize>(BytesRead));
 
+            // A web page can POST to 127.0.0.1; drop HTTP before any line of it reaches the parser.
+            if (!Authenticated && LooksLikeHttpRequest(RecvBuffer)) {
+                RejectedConnections.fetch_add(1, std::memory_order_relaxed);
+                break;
+            }
+
             std::string Payload;
             bool UsedHeaders = false;
+            bool CloseConnection = false;
             while (ExtractNextFramedMessage(RecvBuffer, Payload, UsedHeaders)) {
+                if (!Authenticated) {
+                    std::string AuthResponse;
+                    const AuthOutcome Outcome = CheckAuthRequest(Payload, AuthToken, AuthResponse);
+                    if (!AuthResponse.empty()) {
+                        const std::string WireFrame = FrameResponse(AuthResponse, UsedHeaders);
+                        if (!SendAllBytes(ClientSock, WireFrame.data(), WireFrame.size())) {
+                            CloseConnection = true;
+                            break;
+                        }
+                    }
+                    if (Outcome != AuthOutcome::Accepted) {
+                        RejectedConnections.fetch_add(1, std::memory_order_relaxed);
+                        CloseConnection = true;
+                        break;
+                    }
+                    Authenticated = true;
+                    continue;
+                }
+
                 auto Item = std::make_shared<QueuedRpcItem>();
                 Item->RequestText = std::move(Payload);
                 std::future<std::string> RespFuture = Item->ResponsePromise.get_future();
@@ -243,17 +329,15 @@ struct AgentIpcServer::ImplState {
 
                 const std::string ResponseBody = RespFuture.get();
                 if (!ResponseBody.empty()) {
-                    std::string WireFrame;
-                    if (UsedHeaders) {
-                        WireFrame =
-                            "Content-Length: " + std::to_string(ResponseBody.size()) + "\r\n\r\n" + ResponseBody;
-                    } else {
-                        WireFrame = ResponseBody + "\n";
-                    }
+                    const std::string WireFrame = FrameResponse(ResponseBody, UsedHeaders);
                     if (!SendAllBytes(ClientSock, WireFrame.data(), WireFrame.size())) {
+                        CloseConnection = true;
                         break;
                     }
                 }
+            }
+            if (CloseConnection) {
+                break;
             }
         }
 
@@ -385,6 +469,23 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     }
     Impl->BoundPort = ntohs(ActualAddr.sin_port);
 
+    Impl->AuthToken = Config.AuthToken.empty() ? GenerateAgentAuthToken() : Config.AuthToken;
+    Impl->TokenFilePath.clear();
+    if (Config.WriteTokenFile) {
+        const std::filesystem::path TokenDir = Config.TokenDirectory.empty()
+            ? GetDefaultAgentTokenDirectory()
+            : std::filesystem::path(Config.TokenDirectory);
+        const std::filesystem::path TokenPath = GetAgentTokenFilePath(TokenDir, Impl->BoundPort);
+        if (!WriteAgentTokenFile(TokenPath, Impl->AuthToken)) {
+            ShutdownAndCloseSocket(Impl->ListenSocket);
+            ReleaseSocketSubsystem();
+            Impl->SocketSubsystemAcquired = false;
+            PLANA_LOG_ERROR("AgentIPC", "Failed to write agent token file '{}'", TokenPath.string());
+            return false;
+        }
+        Impl->TokenFilePath = TokenPath;
+    }
+
     if (listen(Impl->ListenSocket, 16) != 0) {
         ShutdownAndCloseSocket(Impl->ListenSocket);
         ReleaseSocketSubsystem();
@@ -464,6 +565,14 @@ void AgentIpcServer::Stop() {
         }
     }
 
+    if (!Impl->TokenFilePath.empty()) {
+        // Only remove the file if it still holds this server's token (another instance may own the port now).
+        if (ReadAgentTokenFile(Impl->TokenFilePath) == Impl->AuthToken) {
+            std::error_code Ec;
+            std::filesystem::remove(Impl->TokenFilePath, Ec);
+        }
+        Impl->TokenFilePath.clear();
+    }
     Impl->BoundPort = 0;
     if (Impl->SocketSubsystemAcquired) {
         ReleaseSocketSubsystem();
@@ -477,6 +586,14 @@ bool AgentIpcServer::IsRunning() const noexcept {
 
 u16 AgentIpcServer::GetBoundPort() const noexcept {
     return Impl ? Impl->BoundPort : 0;
+}
+
+const std::string& AgentIpcServer::GetAuthToken() const noexcept {
+    return Impl->AuthToken;
+}
+
+std::string AgentIpcServer::GetTokenFilePath() const {
+    return Impl->TokenFilePath.empty() ? std::string{} : Impl->TokenFilePath.string();
 }
 
 u32 AgentIpcServer::ProcessPendingRequests() {
@@ -550,6 +667,9 @@ nlohmann::json AgentIpcServer::Inspect() const {
         {"bound_port", Impl->BoundPort},
         {"pending_requests", PendingCount},
         {"total_connections_accepted", Impl->TotalConnectionsAccepted.load(std::memory_order_relaxed)},
+        {"rejected_connections", Impl->RejectedConnections.load(std::memory_order_relaxed)},
+        {"auth_required", true},
+        {"token_file", GetTokenFilePath()},
         {"dispatcher", Impl->Dispatcher.Inspect()},
     };
 }
