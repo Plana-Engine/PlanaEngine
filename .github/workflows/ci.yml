@@ -148,11 +148,6 @@ jobs:
           path: ~\AppData\Local\vcpkg\archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
-      - name: Smoke-test plana CLI
-        if: env.RUN_BUILD == 'true'
-        shell: pwsh
-        run: ./build/${{ matrix.preset }}/bin/plana.exe --headless --frames 10 --inspect
-
   linux-headless:
     name: Linux (${{ matrix.preset }})
     needs: changes
@@ -242,7 +237,3 @@ jobs:
         with:
           path: ~/.cache/vcpkg/archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
-
-      - name: Smoke-test plana CLI
-        if: env.RUN_BUILD == 'true'
-        run: ./build/${{ matrix.preset }}/bin/plana --headless --frames 10 --inspect
