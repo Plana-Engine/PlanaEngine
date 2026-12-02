@@ -118,6 +118,20 @@ struct Runtime::Impl {
     std::vector<BoundaryHookEntry> BoundaryHooks;
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;
+
+    // Per timeline entity (EntityId bits): loaded clips and the open music stream. A cache: dropping it only
+    // reloads the assets and reopens the stream at the timeline's current time.
+    struct TimelineCacheEntry {
+        std::string ClipPath;
+        std::string CameraClipPath;
+        std::string AudioPath;
+        asset::AnimationLease Clip;
+        asset::AnimationLease CameraClip;
+        audio::AudioStreamHandle Stream{};
+        bool AudioFailed = false;
+        bool StreamPlaying = false;
+    };
+    std::unordered_map<u64, TimelineCacheEntry> Timelines;
     bool Initialized = false;
 };
 

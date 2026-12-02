@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "plana/core/Profiler.h"
+#include "plana/world/TimelineComponent.h"
 
 namespace plana::world {
 
@@ -35,6 +36,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<KinematicMotionComponent>();
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
+    RegisterComponent<TimelineComponent>();
 }
 
 World::~World() noexcept {

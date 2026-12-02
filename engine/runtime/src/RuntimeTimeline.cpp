@@ -1,0 +1,261 @@
+// M8 T1: timeline playback (`runtime.timeline`, registered in RuntimeSystems.cpp before anim.step).
+//
+// Time is never accumulated: while playing, TimeSeconds = anchor time + (AudioClock.Frames - anchor frames) / rate,
+// where the anchor is taken at play / seek. The audio.update system has already mixed this tick's frames, so the
+// clock (and TimeSeconds) is the end of the current tick, which is the instant the pose / camera are evaluated for.
+// A seek re-anchors, moves the music stream, resets the performer's SpringBone state and marks a camera cut, so the
+// result at a time never depends on where playback was before.
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <glm/gtc/quaternion.hpp>
+#include <numbers>
+#include <unordered_set>
+
+#include "RuntimeImpl.h"
+#include "plana/anim/AnimComponents.h"
+#include "plana/anim/AnimRuntimeComponent.h"
+#include "plana/anim/ClipChannels.h"
+#include "plana/anim/SpringBoneSolver.h"
+#include "plana/core/Log.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
+#include "plana/world/TimelineComponent.h"
+
+namespace plana::runtime {
+
+namespace {
+
+[[nodiscard]] u64 EntityKey(world::EntityId Entity) noexcept {
+    return (static_cast<u64>(Entity.Generation) << 32u) | static_cast<u64>(Entity.Index);
+}
+
+// MMD camera Euler angles (already mirrored into the engine frame by the cooker) as a rotation: R = Ry * Rx * Rz.
+[[nodiscard]] core::Quat CameraOrbitRotation(const core::Vec3& Euler) noexcept {
+    const core::Quat Ry = glm::angleAxis(Euler.y, core::Vec3{0.0f, 1.0f, 0.0f});
+    const core::Quat Rx = glm::angleAxis(Euler.x, core::Vec3{1.0f, 0.0f, 0.0f});
+    const core::Quat Rz = glm::angleAxis(Euler.z, core::Vec3{0.0f, 0.0f, 1.0f});
+    return Ry * Rx * Rz;
+}
+
+}  // namespace
+
+void Runtime::ReleaseTimelines() {
+    for (auto& [Key, Entry] : Self->Timelines) {
+        if (Entry.Stream.IsValid() && Self->Audio.IsInitialized()) {
+            Self->Audio.CloseStream(Entry.Stream);
+        }
+    }
+    Self->Timelines.clear();
+}
+
+void Runtime::StepTimelines() {
+    world::World& World = Self->ActiveWorld;
+    const world::AudioClock* const Clock = World.TryGetResource<world::AudioClock>();
+    const bool SyncAssets = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
+    std::unordered_set<u64> Alive;
+
+    const auto LoadClip = [&](const std::string& Path, asset::AnimationLease& Lease) -> asset::AnimationAssetPtr {
+        if (Path.empty()) {
+            return nullptr;
+        }
+        if (!Lease.IsValid()) {
+            Lease = Self->Assets.AdoptLease(
+                SyncAssets ? Self->Assets.LoadAnimationSync(Path) : Self->Assets.RequestAnimationAsync(Path)
+            );
+        }
+        if (Self->Assets.GetAnimationState(Lease) != asset::AssetLoadState::Ready) {
+            return nullptr;
+        }
+        return Self->Assets.GetAnimation(Lease);
+    };
+
+    World.EachDeterministic<world::TimelineComponent>([&](world::EntityId Entity, world::TimelineComponent& Timeline) {
+        const u64 Key = EntityKey(Entity);
+        Alive.insert(Key);
+        Runtime::Impl::TimelineCacheEntry& Cache = Self->Timelines[Key];
+        if (Cache.ClipPath != Timeline.ClipPath) {
+            Cache.ClipPath = Timeline.ClipPath;
+            Cache.Clip.Reset();
+        }
+        if (Cache.CameraClipPath != Timeline.CameraClipPath) {
+            Cache.CameraClipPath = Timeline.CameraClipPath;
+            Cache.CameraClip.Reset();
+        }
+        if (Cache.AudioPath != Timeline.AudioPath) {
+            if (Cache.Stream.IsValid()) {
+                Self->Audio.CloseStream(Cache.Stream);
+            }
+            Cache.Stream = {};
+            Cache.StreamPlaying = false;
+            Cache.AudioFailed = false;
+            Cache.AudioPath = Timeline.AudioPath;
+        }
+
+        const asset::AnimationAssetPtr Clip = LoadClip(Timeline.ClipPath, Cache.Clip);
+        const asset::AnimationAssetPtr CameraClip =
+            Timeline.CameraClipPath.empty() ? Clip : LoadClip(Timeline.CameraClipPath, Cache.CameraClip);
+        Timeline.ClipReady = Clip != nullptr;
+        Timeline.DurationSeconds = std::max(
+            Clip ? Clip->DurationSeconds : 0.0f,
+            (CameraClip && CameraClip != Clip) ? CameraClip->DurationSeconds : 0.0f
+        );
+
+        // Music stream (opened once; reopened only when the path changes).
+        if (!Timeline.AudioPath.empty() && !Cache.Stream.IsValid() && !Cache.AudioFailed &&
+            Self->Audio.IsInitialized()) {
+            std::vector<u8> Bytes;
+            std::string Error;
+            if (Self->Vfs.ReadBytes(Timeline.AudioPath, Bytes)) {
+                Cache.Stream = Self->Audio.OpenStreamFromMemory(std::move(Bytes), Timeline.AudioPath, Error);
+            } else {
+                Error = "file not found";
+            }
+            if (!Cache.Stream.IsValid()) {
+                Cache.AudioFailed = true;
+                PLANA_LOG_WARN("Runtime", "Timeline audio '{}' failed to open: {}", Timeline.AudioPath, Error);
+            }
+            Timeline.Anchored = false;  // Re-anchor so the new stream is positioned at the current time.
+        }
+        Timeline.AudioReady = Cache.Stream.IsValid();
+
+        // Time from the audio clock.
+        const u64 ClockFrames = (Clock != nullptr) ? Clock->Frames : 0u;
+        const u32 SampleRate = (Clock != nullptr && Clock->SampleRate > 0u) ? Clock->SampleRate : 48000u;
+        const f32 PrevTime = Timeline.TimeSeconds;
+        bool Discontinuity = false;
+        if (Timeline.SeekRequestSeconds >= 0.0f && std::isfinite(Timeline.SeekRequestSeconds)) {
+            Timeline.AnchorTimeSeconds = static_cast<f64>(Timeline.SeekRequestSeconds);
+            Timeline.AnchorClockFrames = ClockFrames;
+            Timeline.Anchored = true;
+            Timeline.SeekRequestSeconds = -1.0f;
+            ++Timeline.SeekCount;
+            Discontinuity = true;
+            Cache.StreamPlaying = false;  // Forces a stream seek below.
+        } else if (!Timeline.Anchored || !Timeline.Playing) {
+            // Paused (or first tick): hold the current time and keep re-anchoring to the clock.
+            Timeline.AnchorTimeSeconds = static_cast<f64>(Timeline.TimeSeconds);
+            Timeline.AnchorClockFrames = ClockFrames;
+            Timeline.Anchored = true;
+        }
+        if (Timeline.Playing && ClockFrames >= Timeline.AnchorClockFrames) {
+            Timeline.TimeSeconds = static_cast<f32>(
+                Timeline.AnchorTimeSeconds +
+                (static_cast<f64>(ClockFrames - Timeline.AnchorClockFrames) / static_cast<f64>(SampleRate))
+            );
+        } else {
+            Timeline.TimeSeconds = static_cast<f32>(Timeline.AnchorTimeSeconds);
+        }
+        const f32 Time = Timeline.TimeSeconds;
+
+        // Music follows: playing streams start at the anchor so the next mixed frame is the next timeline instant.
+        if (Cache.Stream.IsValid()) {
+            if (Timeline.Playing && !Cache.StreamPlaying) {
+                const f64 AudioTime = static_cast<f64>(Time) + static_cast<f64>(Timeline.AudioOffsetSeconds);
+                const u64 Frame = (AudioTime > 0.0) ? static_cast<u64>(std::llround(AudioTime * SampleRate)) : 0u;
+                (void)Self->Audio.SeekToFrame(Cache.Stream, Frame);
+                (void)Self->Audio.Play(Cache.Stream);
+                Cache.StreamPlaying = true;
+            } else if (!Timeline.Playing && Cache.StreamPlaying) {
+                (void)Self->Audio.Pause(Cache.Stream);
+                Cache.StreamPlaying = false;
+            }
+        }
+
+        // Performer: the clip at the timeline time (clock-driven, so the animator does not advance it).
+        if (const world::EntityId Performer = World.Resolve(Timeline.Performer); Performer.IsValid()) {
+            if (auto* Animator = World.TryGet<anim::AnimatorComponent>(Performer)) {
+                Animator->Mode = anim::AnimPlaybackMode::SingleClip;
+                Animator->ClipAssetPath = Timeline.ClipPath;
+                Animator->Looping = false;
+                Animator->Playing = false;
+                Animator->CurrentTimeSeconds = Time;
+            }
+            if (auto* Expression = World.TryGet<anim::ExpressionComponent>(Performer)) {
+                // The clip's morph keys own the face while the timeline drives it.
+                Expression->AutoBlinkEnabled = false;
+            }
+            if (Discontinuity) {
+                if (auto* Runtime = World.TryGet<anim::AnimRuntimeComponent>(Performer)) {
+                    anim::ResetSpringBoneSimulation(Runtime->SpringSim);
+                }
+            }
+        }
+
+        // Camera.
+        if (CameraClip) {
+            const world::EntityId CameraEntity = World.Resolve(Timeline.Camera);
+            auto* CamTrans = CameraEntity.IsValid() ? World.TryGet<world::TransformComponent>(CameraEntity) : nullptr;
+            auto* Cam = CameraEntity.IsValid() ? World.TryGet<world::CameraComponent>(CameraEntity) : nullptr;
+            const std::optional<usize> Orbit =
+                anim::FindClipChannel(*CameraClip, asset::AnimationTargetProperty::CameraOrbit);
+            std::array<f32, asset::AnimationCameraOrbitArity> Values{};
+            if (CamTrans != nullptr && Cam != nullptr && Orbit &&
+                anim::SampleClipChannel(*CameraClip, *Orbit, Time, Values)) {
+                const core::Vec3 Target{Values[0], Values[1], Values[2]};
+                const core::Quat Orientation = CameraOrbitRotation(core::Vec3{Values[3], Values[4], Values[5]});
+                const core::Vec3 Position = Target + (Orientation * core::Vec3{0.0f, 0.0f, Values[6]});
+                CamTrans->Position = core::WorldPos64{
+                    static_cast<f64>(Position.x),
+                    static_cast<f64>(Position.y),
+                    static_cast<f64>(Position.z),
+                };
+                // Looks back at the target: the camera's +Z forward is the orbit frame's -Z.
+                CamTrans->Rotation =
+                    glm::normalize(Orientation * glm::angleAxis(std::numbers::pi_v<f32>, core::Vec3{0.0f, 1.0f, 0.0f}));
+                if (std::isfinite(Values[7]) && Values[7] > 0.0f) {
+                    Cam->FovYDegrees = Values[7];
+                }
+                const u32 Crossed = (Timeline.Playing && !Discontinuity && Time > PrevTime)
+                    ? anim::CountClipCutsCrossed(*CameraClip, PrevTime, Time)
+                    : 0u;
+                if (Discontinuity || Crossed > 0u) {
+                    Cam->MarkCut();
+                    Timeline.CutCount += std::max(Crossed, 1u);
+                }
+            }
+        }
+
+        // Sun.
+        const world::EntityId LightEntity = World.Resolve(Timeline.Light);
+        auto* Sun = LightEntity.IsValid() ? World.TryGet<world::DirectionalLightComponent>(LightEntity) : nullptr;
+        const asset::AnimationAssetPtr LightClip = CameraClip ? CameraClip : Clip;
+        if (Sun != nullptr && LightClip) {
+            std::array<f32, 3> Values{};
+            if (const auto Color = anim::FindClipChannel(
+                    *LightClip,
+                    asset::AnimationTargetProperty::EntityField,
+                    "DirectionalLight.color"
+                );
+                Color && anim::SampleClipChannel(*LightClip, *Color, Time, Values)) {
+                Sun->Color = core::Vec3{Values[0], Values[1], Values[2]};
+            }
+            if (const auto Direction = anim::FindClipChannel(
+                    *LightClip,
+                    asset::AnimationTargetProperty::EntityField,
+                    "DirectionalLight.sun_direction"
+                );
+                Direction && anim::SampleClipChannel(*LightClip, *Direction, Time, Values)) {
+                const core::Vec3 Dir{Values[0], Values[1], Values[2]};
+                if (glm::dot(Dir, Dir) > 1e-8f) {
+                    Sun->SunDirection = glm::normalize(Dir);
+                }
+            }
+        }
+    });
+
+    // Timelines removed from the world (or a cleared scene) release their clips and streams.
+    for (auto It = Self->Timelines.begin(); It != Self->Timelines.end();) {
+        if (Alive.contains(It->first)) {
+            ++It;
+            continue;
+        }
+        if (It->second.Stream.IsValid() && Self->Audio.IsInitialized()) {
+            Self->Audio.CloseStream(It->second.Stream);
+        }
+        It = Self->Timelines.erase(It);
+    }
+}
+
+}  // namespace plana::runtime

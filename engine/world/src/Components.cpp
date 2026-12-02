@@ -2,6 +2,8 @@
 
 #include <array>
 
+#include "plana/world/TimelineComponent.h"
+
 namespace plana::world {
 
 const core::TypeDescriptor& NameComponent::DescribeType() {
@@ -473,6 +475,47 @@ const core::TypeDescriptor& KinematicMotionComponent::DescribeType() {
                                                      "Enable motion integration during fixed ticks"
                                                  )
                                                  .Build();
+    return Desc;
+}
+
+const core::TypeDescriptor& TimelineComponent::DescribeType() {
+    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Desc =
+        core::TypeBuilder<TimelineComponent>(
+            "Timeline",
+            "Plays cooked clips on bound performer / camera / light entities against the audio clock (M8)."
+        )
+            .Field("clip", "ClipPath", &TimelineComponent::ClipPath)
+            .Field(
+                "camera_clip",
+                "CameraClipPath",
+                &TimelineComponent::CameraClipPath,
+                core::FieldFlags::Default,
+                "Clip with the camera / light channels; empty = use clip"
+            )
+            .Field("audio", "AudioPath", &TimelineComponent::AudioPath)
+            .Field("audio_offset_seconds", "AudioOffsetSeconds", &TimelineComponent::AudioOffsetSeconds)
+            .Field("performer", "Performer", &TimelineComponent::Performer)
+            .Field("camera", "Camera", &TimelineComponent::Camera)
+            .Field("light", "Light", &TimelineComponent::Light)
+            .Field("playing", "Playing", &TimelineComponent::Playing)
+            .Field(
+                "seek_request_seconds",
+                "SeekRequestSeconds",
+                &TimelineComponent::SeekRequestSeconds,
+                core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable,
+                "Set >= 0 to seek on the next tick"
+            )
+            .Field("time_seconds", "TimeSeconds", &TimelineComponent::TimeSeconds, Telemetry)
+            .Field("duration_seconds", "DurationSeconds", &TimelineComponent::DurationSeconds, Telemetry)
+            .Field("anchor_time_seconds", "AnchorTimeSeconds", &TimelineComponent::AnchorTimeSeconds, Telemetry)
+            .Field("anchor_clock_frames", "AnchorClockFrames", &TimelineComponent::AnchorClockFrames, Telemetry)
+            .Field("anchored", "Anchored", &TimelineComponent::Anchored, Telemetry)
+            .Field("cut_count", "CutCount", &TimelineComponent::CutCount, Telemetry)
+            .Field("seek_count", "SeekCount", &TimelineComponent::SeekCount, Telemetry)
+            .Field("clip_ready", "ClipReady", &TimelineComponent::ClipReady, Telemetry)
+            .Field("audio_ready", "AudioReady", &TimelineComponent::AudioReady, Telemetry)
+            .Build();
     return Desc;
 }
 

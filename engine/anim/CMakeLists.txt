@@ -2,6 +2,7 @@ add_library(plana_anim STATIC
     src/AnimComponents.cpp
     src/AnimGraph.cpp
     src/AnimationSystem.cpp
+    src/ClipChannels.cpp
     src/HumanoidRetargeter.cpp
     src/MmdRigSolver.cpp
     src/SpringBoneSolver.cpp

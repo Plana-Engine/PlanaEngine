@@ -549,6 +549,7 @@ void Runtime::RollBackInitialize(const InitRollback& Rollback) {
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
+    ReleaseTimelines();
     if (Rollback.AudioUp) {
         Self->Audio.Shutdown();
     }
@@ -596,6 +597,7 @@ void Runtime::Shutdown() {
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
     Self->Anim.ResetState();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
+    ReleaseTimelines();
     Self->Audio.Shutdown();
     Self->Physics.Shutdown();
     Self->Jobs.Shutdown();

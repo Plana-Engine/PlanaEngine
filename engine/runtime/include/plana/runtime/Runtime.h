@@ -352,6 +352,10 @@ private:
     ) const;
     // Advances every camera's smoothed CurrentFocusDistanceM once per frame before RenderSync.
     void UpdateCameraFocus(f32 DeltaSeconds);
+    // M8 T1 `runtime.timeline`: drives every TimelineComponent's bound entities from the audio clock
+    // (RuntimeTimeline.cpp). ReleaseTimelines drops the cached clips and music streams.
+    void StepTimelines();
+    void ReleaseTimelines();
 
     // All runtime state lives in Impl (RuntimeImpl.h) so this header does not pull in every subsystem.
     struct Impl;

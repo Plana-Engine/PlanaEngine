@@ -8,6 +8,7 @@ add_library(plana_runtime STATIC
     src/RuntimeInput.cpp
     src/RuntimeScene.cpp
     src/RuntimeSystems.cpp
+    src/RuntimeTimeline.cpp
     src/RuntimeTuning.cpp
 )
 add_library(plana::runtime ALIAS plana_runtime)
