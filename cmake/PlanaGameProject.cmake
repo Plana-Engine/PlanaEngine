@@ -1,4 +1,4 @@
-# Content-layer game / sample projects (samples/*, games/*).
+# Content-layer game projects (games/*); `kind` in plana_project.json marks a demo ("sample") or a title ("game").
 #
 # Every project directory holds a `plana_project.json` descriptor, the single source of truth for:
 #   - the executable CMake builds for it (main() is generated from cmake/templates/GameMain.cpp.in),
@@ -27,10 +27,9 @@ function(_plana_json_quote OUT_VAR VALUE)
     set(${OUT_VAR} "\"${_escaped}\"" PARENT_SCOPE)
 endfunction()
 
-# Discovers and adds every samples/*/plana_project.json and games/*/plana_project.json directory.
+# Discovers and adds every games/*/plana_project.json directory.
 function(plana_add_game_projects)
     file(GLOB _descriptors CONFIGURE_DEPENDS
-        "${CMAKE_SOURCE_DIR}/samples/*/plana_project.json"
         "${CMAKE_SOURCE_DIR}/games/*/plana_project.json"
     )
     list(SORT _descriptors)

@@ -56,7 +56,7 @@ target_link_libraries(plana_tests
         plana::runtime
         plana::agent
         plana::cli_lib
-        plana::samples::vehicle_sandbox
+        plana::games::vehicle_sandbox
         $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
         $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>
 )

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Formats (or checks) all tracked C++ sources with the repository .clang-format, then the repository
-# JSON data files (content/, samples/, games/) with scripts/format_json.py (canonical layout).
+# JSON data files (content/, games/) with scripts/format_json.py (canonical layout).
 #
 #   scripts/format.sh            # rewrite files in place
 #   scripts/format.sh --check    # exit 1 if any file is not formatted (used by CI)

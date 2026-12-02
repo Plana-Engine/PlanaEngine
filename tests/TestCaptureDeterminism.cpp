@@ -13,11 +13,11 @@
 #include "plana/anim/AnimationSystem.h"
 #include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
+#include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/samples/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/world/World.h"
 
 // M7 Exit criterion: an offscreen capture (`render.capture` -> Runtime::RenderAndCaptureOffscreen) and render
@@ -127,9 +127,9 @@ TEST_CASE(
 
             // Runs the scripted frames; with Capture set, also captures after every CaptureEvery-th frame.
             const auto Run = [&](bool Capture, std::string& OutFingerprint) {
-                std::unique_ptr<samples::vehicle_sandbox::VehicleSandboxModule> Module;
+                std::unique_ptr<games::vehicle_sandbox::VehicleSandboxModule> Module;
                 if (Case.WithVehicleSandbox) {
-                    Module = std::make_unique<samples::vehicle_sandbox::VehicleSandboxModule>();
+                    Module = std::make_unique<games::vehicle_sandbox::VehicleSandboxModule>();
                 }
                 runtime::Runtime Engine;
                 if (!Engine.Initialize(MakeConfig(Case.SceneName, Module.get()))) {

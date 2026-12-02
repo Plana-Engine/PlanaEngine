@@ -14,7 +14,6 @@ file(GLOB_RECURSE LOCAL_REF_DATA_FILES
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/content/*.json"
     "${SOURCE_ROOT}/content/*.gltf"
-    "${SOURCE_ROOT}/samples/*.json"
     "${SOURCE_ROOT}/games/*.json"
     "${SOURCE_ROOT}/tests/*.json"
 )

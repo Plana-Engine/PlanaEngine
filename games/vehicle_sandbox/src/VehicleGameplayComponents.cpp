@@ -1,4 +1,4 @@
-#include "plana/samples/vehicle_sandbox/VehicleGameplayComponents.h"
+#include "plana/games/vehicle_sandbox/VehicleGameplayComponents.h"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +9,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/world/ProfileTuningStoreImpl.h"
 
-namespace plana::samples::vehicle_sandbox {
+namespace plana::games::vehicle_sandbox {
 
 namespace {
 
@@ -240,7 +240,7 @@ bool VehicleGameplayTuningTraits::Validate(const Params& P, std::string& OutErro
     return true;
 }
 
-}  // namespace plana::samples::vehicle_sandbox
+}  // namespace plana::games::vehicle_sandbox
 
-template class plana::world::ProfileTuningStore<plana::samples::vehicle_sandbox::VehicleGameplayTuningTraits>;
-template class plana::world::ProfileTuningStore<plana::samples::vehicle_sandbox::PedestrianImpactTuningTraits>;
+template class plana::world::ProfileTuningStore<plana::games::vehicle_sandbox::VehicleGameplayTuningTraits>;
+template class plana::world::ProfileTuningStore<plana::games::vehicle_sandbox::PedestrianImpactTuningTraits>;

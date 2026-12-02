@@ -32,7 +32,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Data files owned by the engine and its tools. content/local (not committed) and content/external
 # (downloaded third-party data) are excluded.
-INCLUDE_PREFIXES = ("content/", "samples/", "games/")
+INCLUDE_PREFIXES = ("content/", "games/")
 EXCLUDE_PREFIXES = ("content/local/", "content/external/")
 
 MIN_FIXED_EXPONENT = -5

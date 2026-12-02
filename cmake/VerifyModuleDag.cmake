@@ -1,6 +1,6 @@
 # Enforces PlanaEngine's strict one-way module dependency DAG at CMake configure time.
 # Matches docs/ARCHITECTURE.md §2 across both active (M0-M6) and scheduled (M7-M16) modules,
-# plus content-layer targets (samples/*, later games/*) that must only reach the engine through
+# plus content-layer targets (games/*) that must only reach the engine through
 # runtime/gameplay/cli_lib.
 
 function(_plana_assert_allowed_deps TARGET_NAME)
@@ -62,7 +62,7 @@ _plana_assert_allowed_deps(plana_cooker_lib plana::core plana::platform plana::a
 _plana_assert_allowed_deps(plana_devtools_lib plana::runtime plana::render plana::agent)
 _plana_assert_allowed_deps(plana_cli_lib    plana::runtime plana::agent plana::devtools)
 
-# Content layer (samples/*, games/*): game rules live here and reach the engine only through
+# Content layer (games/*): game rules live here and reach the engine only through
 # runtime + gameplay (+ cli_lib for the executable entry point). Every project registered by
 # plana_add_game_project() (cmake/PlanaGameProject.cmake) is checked automatically: its IGameModule
 # library may use runtime/gameplay/cli_lib, and its generated executable only that library + cli_lib.

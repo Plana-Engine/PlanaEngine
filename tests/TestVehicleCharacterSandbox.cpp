@@ -11,6 +11,8 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimComponents.h"
 #include "plana/core/Log.h"
+#include "plana/games/vehicle_sandbox/VehicleGameplayComponents.h"
+#include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -20,8 +22,6 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/samples/vehicle_sandbox/VehicleGameplayComponents.h"
-#include "plana/samples/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/world/Components.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/TuningStore.h"
@@ -107,7 +107,7 @@ TEST_CASE(
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    samples::vehicle_sandbox::VehicleSandboxModule VehicleModule;
+    games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
     runtime::RuntimeConfig Cfg{};
     Cfg.InstanceName = "plana-m4-gameplay";
     Cfg.Mode = runtime::RuntimeMode::Headless;
@@ -162,14 +162,14 @@ TEST_CASE(
         REQUIRE(Engine.StepFrame());
     }
     CHECK(
-        WorldRef.TryGet<samples::vehicle_sandbox::VehicleOccupantComponent>(Player)->State ==
-        samples::vehicle_sandbox::VehicleOccupantState::Entering
+        WorldRef.TryGet<games::vehicle_sandbox::VehicleOccupantComponent>(Player)->State ==
+        games::vehicle_sandbox::VehicleOccupantState::Entering
     );
 
     REQUIRE(Engine.StepFrames(25) == 25);
     CHECK(
-        WorldRef.TryGet<samples::vehicle_sandbox::VehicleOccupantComponent>(Player)->State ==
-        samples::vehicle_sandbox::VehicleOccupantState::Driving
+        WorldRef.TryGet<games::vehicle_sandbox::VehicleOccupantComponent>(Player)->State ==
+        games::vehicle_sandbox::VehicleOccupantState::Driving
     );
     CHECK(Engine.GetInputActions().GetActiveContext() == "Vehicle");
     CHECK(WorldRef.TryGet<anim::AnimatorComponent>(Player)->LocomotionState == anim::LocomotionAnimState::CustomState);
@@ -225,7 +225,7 @@ TEST_CASE(
     }
     REQUIRE(Engine.StepFrames(15) == 15);
 
-    CHECK_FALSE(WorldRef.TryGet<samples::vehicle_sandbox::VehicleOccupantComponent>(Player)->IsInVehicle());
+    CHECK_FALSE(WorldRef.TryGet<games::vehicle_sandbox::VehicleOccupantComponent>(Player)->IsInVehicle());
     CHECK(Engine.GetInputActions().GetActiveContext() == "Default");
     CHECK(WorldRef.TryGet<physics::VehicleComponent>(Coupe)->ParkingBrakeEngaged);
 
@@ -322,7 +322,7 @@ TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsy
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    samples::vehicle_sandbox::VehicleSandboxModule VehicleModule;
+    games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
     runtime::RuntimeConfig Cfg{};
     Cfg.InstanceName = "plana-m4-agent";
     Cfg.Mode = runtime::RuntimeMode::Headless;
@@ -423,7 +423,7 @@ TEST_CASE(
     REQUIRE(Script.size() == 1000u);
 
     const auto RunInstance =
-        [&](const char* Name, samples::vehicle_sandbox::VehicleSandboxModule& Mod, runtime::Runtime& OutEngine) {
+        [&](const char* Name, games::vehicle_sandbox::VehicleSandboxModule& Mod, runtime::Runtime& OutEngine) {
             runtime::RuntimeConfig Cfg{};
             Cfg.InstanceName = Name;
             Cfg.Mode = runtime::RuntimeMode::Headless;
@@ -444,8 +444,8 @@ TEST_CASE(
             REQUIRE(OutEngine.StepFrames(1000) == 1000ULL);
         };
 
-    samples::vehicle_sandbox::VehicleSandboxModule ModA;
-    samples::vehicle_sandbox::VehicleSandboxModule ModB;
+    games::vehicle_sandbox::VehicleSandboxModule ModA;
+    games::vehicle_sandbox::VehicleSandboxModule ModB;
     runtime::Runtime EngineA;
     runtime::Runtime EngineB;
     RunInstance("plana-det-A", ModA, EngineA);
@@ -467,7 +467,7 @@ TEST_CASE(
         WorldA.TryGet<world::TransformComponent>(CoupeA)->Position.DistanceSquaredTo(core::WorldPos64{0.0, 0.66, 0.0}) >
         400.0
     );
-    CHECK_FALSE(WorldA.TryGet<samples::vehicle_sandbox::VehicleOccupantComponent>(PlayerA)->IsInVehicle());
+    CHECK_FALSE(WorldA.TryGet<games::vehicle_sandbox::VehicleOccupantComponent>(PlayerA)->IsInVehicle());
 
     f64 MaxPosError = 0.0;
     f32 MaxRotError = 0.0f;
@@ -744,7 +744,7 @@ TEST_CASE(
     // 4. Destroying the active driver entity mid-drive via VehicleSandboxModule must immediately
     // clear DriverEntity, zero throttle, and engage ParkingBrakeEngaged!
     {
-        samples::vehicle_sandbox::VehicleSandboxModule Mod;
+        games::vehicle_sandbox::VehicleSandboxModule Mod;
         runtime::RuntimeConfig ModCfg{};
         ModCfg.InstanceName = "plana-m4-driver-death";
         ModCfg.Mode = runtime::RuntimeMode::Headless;
@@ -770,13 +770,13 @@ TEST_CASE(
         ModEngine.GetPlatform().InjectInput(EnterF);
         REQUIRE(ModEngine.StepFrames(26) == 26ULL);
         REQUIRE(
-            ModWorld.TryGet<samples::vehicle_sandbox::VehicleOccupantComponent>(P)->State ==
-            samples::vehicle_sandbox::VehicleOccupantState::Driving
+            ModWorld.TryGet<games::vehicle_sandbox::VehicleOccupantComponent>(P)->State ==
+            games::vehicle_sandbox::VehicleOccupantState::Driving
         );
         REQUIRE(ModWorld.DestroyEntity(P));
         REQUIRE(ModEngine.StepFrames(2) == 2ULL);
         const auto* DeadDriverCar = ModWorld.TryGet<physics::VehicleComponent>(C);
-        const auto* DeadDriverGame = ModWorld.TryGet<samples::vehicle_sandbox::VehicleGameplayComponent>(C);
+        const auto* DeadDriverGame = ModWorld.TryGet<games::vehicle_sandbox::VehicleGameplayComponent>(C);
         REQUIRE(DeadDriverCar != nullptr);
         REQUIRE(DeadDriverGame != nullptr);
         CHECK_FALSE(DeadDriverGame->DriverEntity.IsValid());

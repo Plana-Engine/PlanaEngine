@@ -10,7 +10,7 @@ Checks: >
   readability-identifier-naming
 WarningsAsErrors: '*'
 # Matched against the path the compiler reports, which is absolute (with backslashes on Windows).
-HeaderFilterRegex: '[/\\](engine|tools|tests|samples)[/\\]'
+HeaderFilterRegex: '[/\\](engine|tools|tests|games)[/\\]'
 ExcludeHeaderFilterRegex: '[/\\](build|vcpkg_installed)[/\\]'
 FormatStyle: file
 CheckOptions:

@@ -15,9 +15,9 @@
 #include "plana/devtools/DevToolsApp.h"
 #include "plana/devtools/SceneHandoff.h"
 #endif
+#include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/samples/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
 
@@ -39,7 +39,7 @@ namespace {
 
 [[nodiscard]] std::vector<std::filesystem::path> FindProjectDescriptors() {
     std::vector<std::filesystem::path> Out;
-    for (const char* Root : {"samples", "games"}) {
+    for (const char* Root : {"games"}) {
         const std::filesystem::path RootDir = GetSourceRoot() / Root;
         if (!std::filesystem::is_directory(RootDir)) {
             continue;
@@ -156,7 +156,7 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
         Engine.Shutdown();
     }
     SECTION("the providing game module satisfies the requirement") {
-        samples::vehicle_sandbox::VehicleSandboxModule Module;
+        games::vehicle_sandbox::VehicleSandboxModule Module;
         runtime::RuntimeConfig Cfg = MakeHeadlessSceneConfig("plana-game-module-match");
         Cfg.GameModule = &Module;
         runtime::Runtime Engine;
@@ -208,10 +208,10 @@ TEST_CASE("Game project descriptors are complete and consistent with their conte
     }
 
     // The vehicle sandbox descriptor names the module its generated main() instantiates.
-    const nlohmann::json Vehicle = ReadJsonFile(GetSourceRoot() / "samples/vehicle_sandbox/plana_project.json");
-    const plana::samples::vehicle_sandbox::VehicleSandboxModule Module;
+    const nlohmann::json Vehicle = ReadJsonFile(GetSourceRoot() / "games/vehicle_sandbox/plana_project.json");
+    const plana::games::vehicle_sandbox::VehicleSandboxModule Module;
     CHECK(Vehicle["game_module"] == std::string(Module.GetName()));
-    CHECK(Vehicle["module_class"] == "plana::samples::vehicle_sandbox::VehicleSandboxModule");
+    CHECK(Vehicle["module_class"] == "plana::games::vehicle_sandbox::VehicleSandboxModule");
 }
 
 TEST_CASE("Detached process command lines round-trip Windows argument quoting", "[platform][process][game_project]") {

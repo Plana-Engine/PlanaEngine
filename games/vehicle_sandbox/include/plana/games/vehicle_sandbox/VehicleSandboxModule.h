@@ -4,9 +4,9 @@
 #include <string_view>
 
 #include "plana/gameplay/GameModule.h"
-#include "plana/samples/vehicle_sandbox/VehicleGameplayComponents.h"
+#include "plana/games/vehicle_sandbox/VehicleGameplayComponents.h"
 
-namespace plana::samples::vehicle_sandbox {
+namespace plana::games::vehicle_sandbox {
 
 // Content-layer gameplay module encapsulating all vehicle gameplay rules:
 // - Character enter/drive/exit state machine & capsule-sweep safe door exit
@@ -52,4 +52,4 @@ private:
     PedestrianImpactTuningStore ImpactTuning;
 };
 
-}  // namespace plana::samples::vehicle_sandbox
+}  // namespace plana::games::vehicle_sandbox
