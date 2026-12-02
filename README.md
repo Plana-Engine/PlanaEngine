@@ -24,7 +24,7 @@
 
 ### 실시간 수정(Live Hot-Reload)
 
-창이나 DevTools가 켜진 상태에서 `content/scenes/*.scene.json`(씬)이나 `content/config/*.json`(Live Tuning)을 저장하면 재시작 없이 바로 반영됩니다.
+창이나 DevTools가 켜진 상태에서 `content/scenes/*.scene.json`(씬)이나 `content/config/*.json`(Live Tuning), 게임 전용이면 `games/<이름>/content/` 아래 같은 파일을 저장하면 재시작 없이 바로 반영됩니다.
 
 ### 빌드 · 실행 명령
 
