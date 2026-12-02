@@ -105,6 +105,8 @@ struct Runtime::Impl {
     bool FreeCameraEnabled = true;
     bool SimulationInputSuppressed = false;
     bool SimulationPaused = false;
+    // Fixed ticks still to run at normal speed while paused (RequestSimulationStep).
+    u32 PendingSimulationSteps = 0;
     bool InRenderSync = false;
 
     // Previous presented frame's transforms / palettes / morph weights for TAA motion vectors.
