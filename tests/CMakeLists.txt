@@ -18,6 +18,7 @@ add_executable(plana_tests
     TestDevToolsOverlay.cpp
     TestGameProjects.cpp
     TestGpu.cpp
+    TestGpuStructLayout.cpp
     TestHumanoidAndVrmCooker.cpp
     TestVmdCooker.cpp
     TestHumanoidRenderM5.cpp
@@ -27,6 +28,7 @@ add_executable(plana_tests
     TestLightUnits.cpp
     TestLocalLightsM7.cpp
     TestLocalShadowsM7.cpp
+    TestLookDevScenes.cpp
     TestVolumetricsM7.cpp
     TestStageLightingM7.cpp
     TestMmdRig.cpp
@@ -49,6 +51,9 @@ add_executable(plana_tests
     TestWorldEcsAndScene.cpp
 )
 plana_use_utf8_code_page(plana_tests)
+
+# TestGpuStructLayout.cpp reads the renderer's private GPU struct mirrors (RendererGpuTypes.h).
+target_include_directories(plana_tests PRIVATE "${CMAKE_SOURCE_DIR}/engine/render/src")
 
 target_compile_definitions(plana_tests
     PRIVATE
@@ -103,11 +108,15 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_pmx_converter.py"
     )
     add_test(
+        NAME plana_lookdev_scripts_test
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_lookdev_scripts.py"
+    )
+    add_test(
         NAME plana_x_converter_test
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_x_converter.py"
     )
 else()
-    message(WARNING "Python 3 not found; plana_pmx_converter_test and plana_x_converter_test are not registered.")
+    message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test and plana_x_converter_test are not registered.")
 endif()
 
 # License guard (AGENTS.md rule `local-only-content`), independent of PLANA_ENFORCE_STYLE.

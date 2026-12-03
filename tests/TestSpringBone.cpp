@@ -904,6 +904,123 @@ TEST_CASE("M8 SpringBone substeps follow the animated pose through the tick", "[
     CHECK(SpeedFour < 1.25f * SpeedOne);
 }
 
+TEST_CASE("M8 SpringBone chains ride their anchor bone by the anchor inertia share", "[anim][springbone][m8]") {
+    // The head shakes with a hair chain hanging from it (no gravity, so only the head motion swings it). With
+    // anchor inertia 0 the chain rides the head rigidly; at 0.2 only a fifth of the head motion is left behind.
+    asset::SpringBoneSetDesc Desc{};
+    Desc.Springs.push_back(MakeHairSpring(0.2f, 0.0f, 0.4f));
+    const auto PeakLag = [&Desc](f32 TuningScale, f32 EntityScale) {
+        SolverHarness Harness(Desc);
+        REQUIRE(Harness.Rig.AnchorJoints.size() == 1u);
+        CHECK(Harness.Rig.AnchorJoints[0] == HeadJoint);
+        for (const anim::SpringBoneSimJoint& Joint : Harness.Rig.SimJoints) {
+            CHECK(Joint.AnchorIndex == 0);
+        }
+        Harness.Tuning.AnchorInertiaScale = TuningScale;
+        Harness.Input.AnchorInertiaScale = EntityScale;
+        f32 Peak = 0.0f;
+        for (int Tick = 0; Tick < 90; ++Tick) {
+            const f32 Yaw = 0.7f * std::sin(static_cast<f32>(Tick) * (4.0f * std::numbers::pi_v<f32> / 60.0f));
+            Harness.LocalPoses[HeadJoint].Rotation = glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f}) *
+                glm::angleAxis(0.4f * Yaw, core::Vec3{1.0f, 0.0f, 0.0f});
+            Harness.LocalPoses[HeadJoint].Translation.x = 0.05f * Yaw;
+            Harness.Tick();
+            REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
+            Peak = std::max(Peak, Harness.MaxDeviationFromRest());
+        }
+        return Peak;
+    };
+    const f32 Full = PeakLag(1.0f, 1.0f);
+    const f32 Fifth = PeakLag(0.2f, 1.0f);
+    const f32 Riding = PeakLag(0.0f, 1.0f);
+    INFO("peak lag at anchor inertia 1 / 0.2 / 0: " << Full << " / " << Fifth << " / " << Riding);
+    CHECK(Full > 0.05f);
+    CHECK(Fifth < 0.35f * Full);
+    CHECK(Fifth > 0.05f * Full);
+    CHECK(Riding < 1.0e-3f);
+    // The entity multiplier scales the tuning share.
+    CHECK(PeakLag(0.4f, 0.5f) == Catch::Approx(Fifth).epsilon(1.0e-4));
+
+    anim::SpringBoneTuningStore Store;
+    REQUIRE(Store.LoadFromJsonString(R"({"inertia": {"anchor_inertia_scale": 0.25}})"));
+    CHECK(Store.GetParams().AnchorInertiaScale == Catch::Approx(0.25f));
+    REQUIRE(Store.LoadFromJsonString(R"({"inertia": {"anchor_inertia_scale": 3.0}})"));
+    CHECK(Store.GetParams().AnchorInertiaScale == Catch::Approx(1.0f));
+}
+
+TEST_CASE("M8 SpringBone colliders only push out penetration beyond the bind-pose overlap", "[anim][springbone][m8]") {
+    // A body sphere already holds the hanging hair's tip in the bind pose (an MMD thigh body around a skirt). The
+    // chain must not flip away from it on the first tick, yet the sphere must still push the hair once the body
+    // moves further into it.
+    asset::SpringBoneSetDesc Desc{};
+    asset::SpringBoneColliderDesc Body{};
+    Body.JointName = "RibA";  // not simulated here, so its animated pose moves the sphere
+    Body.Radius = 0.1f;
+    // Sphere center at (0, 1.1, -0.04); the hair tip rests at (0, 1.15, -0.1), 0.078 m from it.
+    Body.Offset = core::Vec3{-0.1f, -0.4f, -0.04f};
+    Body.Tail = Body.Offset;
+    Desc.Colliders.push_back(Body);
+    Desc.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Body", .ColliderIndices = {0u}});
+    Desc.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.5f));
+    Desc.Springs[0].ColliderGroupIndices.push_back(0u);
+
+    SolverHarness Harness(Desc);
+    const anim::SpringBoneSimJoint& Last = Harness.Rig.SimJoints.back();
+    REQUIRE(Last.ColliderRefCount == 1u);
+    CHECK(Harness.Rig.ColliderAllowances[Last.ColliderAllowanceBegin] == Catch::Approx(0.1f - 0.0781f).margin(1e-3));
+    for (int Tick = 0; Tick < 30; ++Tick) {
+        Harness.Tick();
+    }
+    CHECK(Harness.MaxDeviationFromRest() < 1e-4f);
+
+    // The body moves 5 cm toward the hair: the tip is pushed out again, without flipping the chain.
+    Harness.LocalPoses[RibAJoint].Translation.z -= 0.05f;
+    for (int Tick = 0; Tick < 30; ++Tick) {
+        Harness.Tick();
+        REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
+    }
+    const f32 Pushed = Harness.MaxDeviationFromRest();
+    CHECK(Pushed > 0.01f);
+    CHECK(Pushed < 0.1f);
+}
+
+TEST_CASE("M8 SpringBone locked rigid chains only move for colliders", "[anim][springbone][m8]") {
+    // An all-rigid hair chain (an MMD skirt strip on locked joints) with a body sphere: it becomes one locked rod
+    // that holds its animated pose, gets pushed aside when the sphere moves into its tip, and snaps back after.
+    asset::SpringBoneSetDesc Desc{};
+    asset::SpringBoneColliderDesc Body{};
+    Body.JointName = "RibA";
+    Body.Radius = 0.05f;
+    Body.Offset = core::Vec3{-0.1f, -0.35f, -0.25f};  // (0, 1.15, -0.25): 0.15 m behind the hair tip
+    Body.Tail = Body.Offset;
+    Desc.Colliders.push_back(Body);
+    Desc.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Body", .ColliderIndices = {0u}});
+    Desc.Springs.push_back(MakeHairSpring(1.0f, 1.0f, 0.5f));
+    Desc.Springs[0].ColliderGroupIndices.push_back(0u);
+    for (asset::SpringBoneJointDesc& Joint : Desc.Springs[0].Joints) {
+        Joint.Rigid = true;
+    }
+    SolverHarness Harness(Desc);
+    REQUIRE(Harness.Rig.SimJoints.size() == 1u);
+    CHECK(Harness.Rig.SimJoints[0].Locked);
+    CHECK(Harness.Rig.SimJoints[0].TailPathCount == 3u);
+    for (int Tick = 0; Tick < 20; ++Tick) {
+        Harness.Tick();
+    }
+    CHECK(Harness.MaxDeviationFromRest() < 1e-5f);  // gravity does not move a locked rod
+
+    Harness.LocalPoses[RibAJoint].Translation.z += 0.14f;  // the sphere now holds the tip
+    Harness.Tick();
+    const core::Vec3 Sphere = Harness.JointPos(RibAJoint) + core::Vec3{-0.1f, -0.35f, -0.25f};
+    CHECK(glm::length(Harness.JointPos(HairDJoint) - Sphere) > 0.05f - 1e-4f);
+    CHECK(Harness.MaxDeviationFromRest() > 0.02f);
+    REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
+
+    Harness.LocalPoses[RibAJoint].Translation.z -= 0.14f;
+    Harness.Tick();
+    CHECK(Harness.MaxDeviationFromRest() < 1e-5f);
+}
+
 TEST_CASE("M8 SpringBone rigid joints swing with the joint above them", "[anim][springbone][m8]") {
     // HairB and HairC are rigid (MMD joints with no rotation range): HairA aims at HairD, and the three
     // bones stay a straight rod while sideways gravity swings it.

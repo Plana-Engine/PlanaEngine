@@ -68,7 +68,7 @@ float SampleToonSceneViewDepth(GpuSceneGlobals Globals, float2 Uv) {
 // Parallax iris UV offset in tangent space (procedural fallback: uniform inset of the iris island).
 float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Mat, float3 V, float3 T,
                                 float3 B, float3 N) {
-    if (Mat.ShadingModel != 2u || Mat.PartRole != PartRoleEye ||
+    if (Mat.ShadingModel != ShadingModelToon || Mat.PartRole != PartRoleEye ||
         (Mat.ToonFlags & ToonFlagEyeParallax) == 0u) {
         return float2(0.0, 0.0);
     }
@@ -293,8 +293,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
     if (Role == PartRoleFace || Role == PartRoleSkin) {
         IrradianceHsv.y *= Globals.ToonIndirectParams.w;
     }
-    IrradianceHsv.z = clamp(IrradianceHsv.z, RefValue * Globals.ToonIndirectRange.x,
-                            RefValue * Globals.ToonIndirectRange.y);
+    IrradianceHsv.z = clamp(IrradianceHsv.z, RefValue * Globals.ToonIndirectRangeAndSelfShadow.x,
+                            RefValue * Globals.ToonIndirectRangeAndSelfShadow.y);
     Irradiance = ToonHsvToRgb(IrradianceHsv);
 
     float3 AmbientLight = Irradiance * (IblIntensity * Globals.ToonLightParams.y);

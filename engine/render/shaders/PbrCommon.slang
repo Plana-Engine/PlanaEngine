@@ -2,6 +2,18 @@ module PbrCommon;
 
 public static const float Pi = 3.14159265359;
 
+// GpuMaterialData::ShadingModel (asset::ShadingModelId).
+public static const uint ShadingModelLitPbr = 0u;
+public static const uint ShadingModelUnlit = 1u;
+public static const uint ShadingModelToon = 2u;
+
+// GpuSceneGlobals::DebugViewMode (plana::render::interop::DebugView*).
+public static const uint DebugViewLit = 0u;
+public static const uint DebugViewWorldNormal = 1u;
+public static const uint DebugViewOrmMaterial = 2u;
+public static const uint DebugViewCsmCascades = 3u;
+public static const uint DebugViewScreenOcclusion = 4u;
+
 // Toon character part roles (asset::MaterialPartRole) selecting the Toon sub-profile.
 public static const uint PartRoleNone = 0u;
 public static const uint PartRoleFace = 1u;
@@ -51,7 +63,7 @@ public struct GpuMaterialData {
     public uint OrmBindlessIndex;
     public uint EmissiveBindlessIndex;
     public uint CustomBindlessIndex; // Toon: MToon shade-multiply texture
-    public uint ShadingModel;        // 0=LitPBR, 1=Unlit, 2=Toon
+    public uint ShadingModel;        // ShadingModel*
     public uint MaterialFlags;       // MaterialFlag* bits
     public uint PartRole;            // PartRole* (Toon sub-profile)
     public float4 CustomParams;      // Toon: x=ShadingShift, y=ShadingToony, z=ShadeLuminance
@@ -151,7 +163,7 @@ public struct GpuSceneGlobals {
     public uint MaterialBufferBindless;
     public float ShadowNormalBias;
     public float ShadowPcfRadius;
-    public uint DebugViewMode;
+    public uint DebugViewMode; // DebugView*
     public uint SkinVertexBufferBindless;
     public uint BonePaletteBufferBindless;
     public uint MorphDeltaBufferBindless;
@@ -196,9 +208,10 @@ public struct GpuSceneGlobals {
     public uint LocalShadowCount;
     public float LocalShadowAtlasTexel;    // 1 / atlas resolution
 
-    // Toon character indirect-light block (32 bytes).
+    // Toon character indirect-light + self-shadow block (32 bytes).
     public float4 ToonIndirectParams;      // x=CameraPull, y=HeadSpherical, z=MaxSaturation, w=SkinSaturation
-    public float4 ToonIndirectRange;       // x=MinValueRatio, y=MaxValueRatio (relative to the sky's up/down average)
+    // x=MinValueRatio, y=MaxValueRatio (indirect value relative to the sky's up/down average), z=SelfShadowSkipM
+    public float4 ToonIndirectRangeAndSelfShadow;
 };
 
 // Matches GpuLocalLight in RendererGpuTypes.h (64 bytes). Positions are camera-relative.
