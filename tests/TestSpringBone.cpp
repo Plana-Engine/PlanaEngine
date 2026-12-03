@@ -904,6 +904,50 @@ TEST_CASE("M8 SpringBone substeps follow the animated pose through the tick", "[
     CHECK(SpeedFour < 1.25f * SpeedOne);
 }
 
+TEST_CASE("M8 SpringBone chains ride their anchor bone by the anchor inertia share", "[anim][springbone][m8]") {
+    // The head shakes with a hair chain hanging from it (no gravity, so only the head motion swings it). With
+    // anchor inertia 0 the chain rides the head rigidly; at 0.2 only a fifth of the head motion is left behind.
+    asset::SpringBoneSetDesc Desc{};
+    Desc.Springs.push_back(MakeHairSpring(0.2f, 0.0f, 0.4f));
+    const auto PeakLag = [&Desc](f32 TuningScale, f32 EntityScale) {
+        SolverHarness Harness(Desc);
+        REQUIRE(Harness.Rig.AnchorJoints.size() == 1u);
+        CHECK(Harness.Rig.AnchorJoints[0] == HeadJoint);
+        for (const anim::SpringBoneSimJoint& Joint : Harness.Rig.SimJoints) {
+            CHECK(Joint.AnchorIndex == 0);
+        }
+        Harness.Tuning.AnchorInertiaScale = TuningScale;
+        Harness.Input.AnchorInertiaScale = EntityScale;
+        f32 Peak = 0.0f;
+        for (int Tick = 0; Tick < 90; ++Tick) {
+            const f32 Yaw = 0.7f * std::sin(static_cast<f32>(Tick) * (4.0f * std::numbers::pi_v<f32> / 60.0f));
+            Harness.LocalPoses[HeadJoint].Rotation = glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f}) *
+                glm::angleAxis(0.4f * Yaw, core::Vec3{1.0f, 0.0f, 0.0f});
+            Harness.LocalPoses[HeadJoint].Translation.x = 0.05f * Yaw;
+            Harness.Tick();
+            REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
+            Peak = std::max(Peak, Harness.MaxDeviationFromRest());
+        }
+        return Peak;
+    };
+    const f32 Full = PeakLag(1.0f, 1.0f);
+    const f32 Fifth = PeakLag(0.2f, 1.0f);
+    const f32 Riding = PeakLag(0.0f, 1.0f);
+    INFO("peak lag at anchor inertia 1 / 0.2 / 0: " << Full << " / " << Fifth << " / " << Riding);
+    CHECK(Full > 0.05f);
+    CHECK(Fifth < 0.35f * Full);
+    CHECK(Fifth > 0.05f * Full);
+    CHECK(Riding < 1.0e-3f);
+    // The entity multiplier scales the tuning share.
+    CHECK(PeakLag(0.4f, 0.5f) == Catch::Approx(Fifth).epsilon(1.0e-4));
+
+    anim::SpringBoneTuningStore Store;
+    REQUIRE(Store.LoadFromJsonString(R"({"inertia": {"anchor_inertia_scale": 0.25}})"));
+    CHECK(Store.GetParams().AnchorInertiaScale == Catch::Approx(0.25f));
+    REQUIRE(Store.LoadFromJsonString(R"({"inertia": {"anchor_inertia_scale": 3.0}})"));
+    CHECK(Store.GetParams().AnchorInertiaScale == Catch::Approx(1.0f));
+}
+
 TEST_CASE("M8 SpringBone rigid joints swing with the joint above them", "[anim][springbone][m8]") {
     // HairB and HairC are rigid (MMD joints with no rotation range): HairA aims at HairD, and the three
     // bones stay a straight rod while sideways gravity swings it.

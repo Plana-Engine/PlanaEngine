@@ -177,6 +177,7 @@ struct SpringBoneComponent {
     f32 StiffnessScale = 1.0f;
     f32 GravityScale = 1.0f;
     f32 DragScale = 1.0f;
+    f32 AnchorInertiaScale = 1.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

@@ -39,6 +39,7 @@ nlohmann::json SerializeParamsToJson(const SpringBoneTuningParams& Params) {
              {"clamp_angle_deg", Params.InertiaClampAngleDeg},
              {"teleport_reset_distance_m", Params.TeleportResetDistanceM},
              {"max_tail_speed_mps", Params.MaxTailSpeedMps},
+             {"anchor_inertia_scale", Params.AnchorInertiaScale},
          }},
         {"wind",
          {
@@ -180,13 +181,14 @@ bool ParseParamsFromJson(const nlohmann::json& Root, SpringBoneTuningParams& Out
              Parsed.TeleportResetDistanceM,
              OutError
          ) ||
+         !ReadFloatField(*Section, "inertia", "max_tail_speed_mps", 0.01f, 1000.0f, Parsed.MaxTailSpeedMps, OutError) ||
          !ReadFloatField(
              *Section,
              "inertia",
-             "max_tail_speed_mps",
-             0.01f,
-             1000.0f,
-             Parsed.MaxTailSpeedMps,
+             "anchor_inertia_scale",
+             0.0f,
+             1.0f,
+             Parsed.AnchorInertiaScale,
              OutError
          ))) {
         return false;
@@ -269,6 +271,16 @@ constexpr f32 MinBoneLength = 1.0e-6f;
     }
     const core::Vec3 Axis = glm::cross(From, To);
     return glm::normalize(core::Quat{1.0f + CosAngle, Axis.x, Axis.y, Axis.z});
+}
+
+// Rotation part of a model-space joint matrix (columns normalized, so joint scale does not leak in).
+[[nodiscard]] core::Quat MatrixRotation(const core::Mat4& Mat) noexcept {
+    const core::Mat3 Basis{
+        glm::normalize(core::Vec3{Mat[0]}),
+        glm::normalize(core::Vec3{Mat[1]}),
+        glm::normalize(core::Vec3{Mat[2]}),
+    };
+    return glm::normalize(glm::quat_cast(Basis));
 }
 
 // Projects Tail back onto the bone-length sphere around JointPos.
@@ -641,13 +653,35 @@ void BuildSpringBoneRig(
             OutRig.Nodes.push_back(SpringBoneRigNode{.JointIndex = JIdx, .SimJointIndex = SimIndexOfJoint[JIdx]});
         }
     }
+
+    // Chain anchors: the nearest ancestor the solver never touches, so its matrix is the animated body pose.
+    std::vector<i32> AnchorOfJoint(JointCount, -1);
+    for (SpringBoneSimJoint& Joint : OutRig.SimJoints) {
+        i32 Cursor = Skeleton.Joints[Joint.JointIndex].ParentIndex;
+        for (usize Hops = 0; Hops < JointCount && Cursor >= 0 && std::cmp_less(Cursor, JointCount) &&
+             Affected[static_cast<usize>(Cursor)] != 0u;
+             ++Hops) {
+            Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex;
+        }
+        if (Cursor < 0 || !std::cmp_less(Cursor, JointCount)) {
+            continue;
+        }
+        i32& Anchor = AnchorOfJoint[static_cast<usize>(Cursor)];
+        if (Anchor < 0) {
+            Anchor = static_cast<i32>(OutRig.AnchorJoints.size());
+            OutRig.AnchorJoints.push_back(static_cast<u32>(Cursor));
+        }
+        Joint.AnchorIndex = Anchor;
+    }
 }
 
 void PrepareSpringBoneSimulation(const SpringBoneRig& Rig, SpringBoneSimState& Sim) {
     const usize JointCount = Rig.SimJoints.size();
     if (Sim.CurrentTails.size() == JointCount && Sim.PrevTails.size() == JointCount &&
         Sim.PrevJointHeads.size() == JointCount && Sim.PrevRestTails.size() == JointCount &&
-        Sim.ModelColliders.size() == Rig.Colliders.size() && Sim.PrevModelColliders.size() == Rig.Colliders.size()) {
+        Sim.ModelColliders.size() == Rig.Colliders.size() && Sim.PrevModelColliders.size() == Rig.Colliders.size() &&
+        Sim.PrevAnchorPositions.size() == Rig.AnchorJoints.size() &&
+        Sim.PrevAnchorRotations.size() == Rig.AnchorJoints.size()) {
         return;
     }
     ResetSpringBoneSimulation(Sim);
@@ -657,6 +691,8 @@ void PrepareSpringBoneSimulation(const SpringBoneRig& Rig, SpringBoneSimState& S
     Sim.PrevRestTails.assign(JointCount, core::Vec3{0.0f, 0.0f, 0.0f});
     Sim.ModelColliders.assign(Rig.Colliders.size(), SpringBoneModelCollider{});
     Sim.PrevModelColliders.assign(Rig.Colliders.size(), SpringBoneModelCollider{});
+    Sim.PrevAnchorPositions.assign(Rig.AnchorJoints.size(), core::Vec3{0.0f, 0.0f, 0.0f});
+    Sim.PrevAnchorRotations.assign(Rig.AnchorJoints.size(), core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
 }
 
 void ResetSpringBoneSimulation(SpringBoneSimState& Sim) noexcept {
@@ -682,7 +718,9 @@ void StepSpringBones(
         ModelSpaceMatrices.size() != JointCount || SkinningMatrices.size() != JointCount ||
         Sim.CurrentTails.size() != Rig.SimJoints.size() || Sim.PrevTails.size() != Rig.SimJoints.size() ||
         Sim.PrevJointHeads.size() != Rig.SimJoints.size() || Sim.PrevRestTails.size() != Rig.SimJoints.size() ||
-        Sim.ModelColliders.size() != Rig.Colliders.size() || Sim.PrevModelColliders.size() != Rig.Colliders.size()) {
+        Sim.ModelColliders.size() != Rig.Colliders.size() || Sim.PrevModelColliders.size() != Rig.Colliders.size() ||
+        Sim.PrevAnchorPositions.size() != Rig.AnchorJoints.size() ||
+        Sim.PrevAnchorRotations.size() != Rig.AnchorJoints.size()) {
         return;
     }
 
@@ -801,6 +839,9 @@ void StepSpringBones(
     u32 AngleClamps = 0;
     f32 MaxAngularSpeed = 0.0f;
     const f32 InvSubDt = (SubDt > 0.0f) ? (1.0f / SubDt) : 0.0f;
+    // Share of each anchor's animated motion that carries its chains along instead of becoming swing.
+    const f32 AnchorCarry = 1.0f - std::clamp(Tuning.AnchorInertiaScale * Input.AnchorInertiaScale, 0.0f, 1.0f);
+    const bool AnchorCarryActive = WasInitialized && StepCount > 0u && AnchorCarry > 0.0f;
 
     // ---- Single parent-before-child pass: simulate spring joints, re-run FK on their descendants ---
     for (const SpringBoneRigNode& Node : Rig.Nodes) {
@@ -876,6 +917,26 @@ void StepSpringBones(
             const bool HasAngleLimit = Joint.MaxAngleRad > 0.0f;
             const f32 CosMaxAngle = HasAngleLimit ? std::cos(Joint.MaxAngleRad) : -1.0f;
 
+            // The anchor's motion over this tick, interpolated like the joint heads below.
+            bool CarryThisJoint = AnchorCarryActive && Joint.AnchorIndex >= 0;
+            core::Vec3 AnchorPosStart{0.0f};
+            core::Vec3 AnchorPosEnd{0.0f};
+            core::Quat AnchorRotStart{1.0f, 0.0f, 0.0f, 0.0f};
+            core::Quat AnchorRotEnd{1.0f, 0.0f, 0.0f, 0.0f};
+            if (CarryThisJoint) {
+                const auto AnchorIdx = static_cast<usize>(Joint.AnchorIndex);
+                const core::Mat4& AnchorMat = ModelSpaceMatrices[Rig.AnchorJoints[AnchorIdx]];
+                AnchorPosStart = Sim.PrevAnchorPositions[AnchorIdx];
+                AnchorRotStart = Sim.PrevAnchorRotations[AnchorIdx];
+                AnchorPosEnd = core::Vec3{AnchorMat[3]};
+                AnchorRotEnd = MatrixRotation(AnchorMat);
+                if (glm::dot(AnchorRotStart, AnchorRotEnd) < 0.0f) {
+                    AnchorRotEnd = -AnchorRotEnd;
+                }
+                CarryThisJoint = IsFiniteVec3(AnchorPosStart) && IsFiniteVec3(AnchorPosEnd) &&
+                    (AnchorPosStart != AnchorPosEnd || AnchorRotStart != AnchorRotEnd);
+            }
+
             for (u32 Step = 0; Step < StepCount; ++Step) {
                 // The animated joint and colliders move linearly from the last tick's pose to this one across
                 // the substeps (the last substep lands exactly on this tick's pose).
@@ -889,6 +950,22 @@ void StepSpringBones(
                     if (std::isfinite(StepRestLenSq) && StepRestLenSq > MinBoneLength * MinBoneLength) {
                         StepRestDir = StepRestVec / std::sqrt(StepRestLenSq);
                     }
+                }
+                if (CarryThisJoint) {
+                    // Move both tails by AnchorCarry of the anchor's step motion: that much of the body motion
+                    // carries the chain rigidly (velocity rotates along), only the rest is left behind as swing.
+                    const f32 StartAlpha = static_cast<f32>(Step) * InvStepCount;
+                    const core::Vec3 PivotStart = glm::mix(AnchorPosStart, AnchorPosEnd, StartAlpha);
+                    const core::Vec3 PivotEnd = glm::mix(AnchorPosStart, AnchorPosEnd, Alpha);
+                    const core::Quat StepRot = glm::normalize(
+                        glm::slerp(AnchorRotStart, AnchorRotEnd, Alpha) *
+                        glm::conjugate(glm::slerp(AnchorRotStart, AnchorRotEnd, StartAlpha))
+                    );
+                    const core::Quat CarryRot =
+                        glm::normalize(glm::slerp(core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, StepRot, AnchorCarry));
+                    const core::Vec3 CarryShift = (PivotEnd - PivotStart) * AnchorCarry;
+                    Current = PivotStart + CarryRot * (Current - PivotStart) + CarryShift;
+                    Prev = PivotStart + CarryRot * (Prev - PivotStart) + CarryShift;
                 }
                 core::Vec3 Inertia = (Current - Prev) * Retention;
                 const f32 InertiaLen = glm::length(Inertia);
@@ -964,6 +1041,11 @@ void StepSpringBones(
 
     if (CommitState) {
         std::ranges::copy(Sim.ModelColliders, Sim.PrevModelColliders.begin());
+        for (usize AnchorIdx = 0; AnchorIdx < Rig.AnchorJoints.size(); ++AnchorIdx) {
+            const core::Mat4& AnchorMat = ModelSpaceMatrices[Rig.AnchorJoints[AnchorIdx]];
+            Sim.PrevAnchorPositions[AnchorIdx] = core::Vec3{AnchorMat[3]};
+            Sim.PrevAnchorRotations[AnchorIdx] = MatrixRotation(AnchorMat);
+        }
         Sim.SimInitialized = true;
         Sim.LastPenetrations = Penetrations;
         Sim.LastAngleClamps = AngleClamps;
