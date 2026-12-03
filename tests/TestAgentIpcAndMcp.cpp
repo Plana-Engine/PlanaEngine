@@ -2,6 +2,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <fstream>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
@@ -768,5 +769,135 @@ TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][sec
     Engine.Shutdown();
     std::filesystem::remove_all(TempContent, Ec);
     std::filesystem::remove_all(Outside, Ec);
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[agent][scene][guardrails]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    const std::filesystem::path TempContent = plana::test::MakeUniqueTempPath("plana_agent_scene_edits");
+    std::error_code Ec;
+    std::filesystem::remove_all(TempContent, Ec);
+    std::filesystem::create_directories(TempContent / "scenes", Ec);
+
+    // "Mover" drifts +X under KinematicMotion; "Post" stands still; "Crate" will lose a component.
+    const nlohmann::json SceneJson = {
+        {"schema_version", 3},
+        {"scene_name", "agent_edits"},
+        {"entities",
+         {
+             {{"uuid", "018f3a10-0000-4000-8000-000000000001"},
+              {"name", "Mover"},
+              {"tag", ""},
+              {"components",
+               {{"Transform", {{"position", {0.0, 0.0, 0.0}}}},
+                {"KinematicMotion", {{"linear_velocity", {1.0, 0.0, 0.0}}}}}}},
+             {{"uuid", "018f3a10-0000-4000-8000-000000000002"},
+              {"name", "Post"},
+              {"tag", ""},
+              {"components", {{"Transform", {{"position", {0.0, 0.0, 5.0}}}}}}},
+             {{"uuid", "018f3a10-0000-4000-8000-000000000003"},
+              {"name", "Crate"},
+              {"tag", ""},
+              {"components",
+               {{"Transform", {{"position", {0.0, 0.0, 9.0}}}},
+                {"KinematicMotion", {{"linear_velocity", {0.0, 0.0, 0.0}}}}}}},
+         }},
+    };
+    {
+        std::ofstream Out(TempContent / "scenes" / "edits.scene.json");
+        Out << SceneJson.dump(2);
+    }
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Cfg{};
+    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
+    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Cfg.ContentRootDir = TempContent.generic_string();
+    Cfg.InitialScenePath = "engine://scenes/edits.scene.json";
+    Cfg.FixedTimestepSeconds = 1.0 / 60.0;
+    Cfg.DeterministicClock = true;
+    REQUIRE(Engine.Initialize(Cfg));
+
+    plana::agent::AgentDispatcher Dispatcher(Engine);
+    const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params) {
+        nlohmann::json Result;
+        int ErrorCode = 0;
+        std::string Error;
+        INFO(Method << " " << Params.dump());
+        REQUIRE(Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error));
+        return Result;
+    };
+    const auto ReadSaved = [&TempContent](const char* FileName) {
+        std::ifstream In(TempContent / "scenes" / FileName);
+        return nlohmann::json::parse(In);
+    };
+    const auto FindSaved = [](const nlohmann::json& Root, std::string_view Name) -> const nlohmann::json* {
+        for (const nlohmann::json& Entry : Root["entities"]) {
+            if (Entry.value("name", std::string{}) == Name) {
+                return &Entry;
+            }
+        }
+        return nullptr;
+    };
+
+    // A spawned entity that also drifts, an authored move of "Post", a component removal on "Crate".
+    (void)Invoke(
+        "entity.spawn",
+        {{"name", "Lamp"},
+         {"uuid", "018f3a10-0000-4000-8000-000000000004"},
+         {"components",
+          {{"Transform", {{"position", {3.0, 0.0, 0.0}}}},
+           {"KinematicMotion", {{"linear_velocity", {0.0, 2.0, 0.0}}}}}}}
+    );
+    (void)Invoke("entity.patch", {{"name", "Post"}, {"components", {{"Transform", {{"position", {2.0, 0.0, 5.0}}}}}}});
+    (void)Invoke("entity.patch", {{"name", "Crate"}, {"remove_components", {"KinematicMotion"}}});
+    (void)Invoke("sim.step", {{"frames", 30}});
+
+    // The simulation really moved Mover and Lamp...
+    plana::world::World& LiveWorld = Engine.GetWorld();
+    const auto* MoverTrans = LiveWorld.TryGet<plana::world::TransformComponent>(LiveWorld.FindEntityByName("Mover"));
+    REQUIRE(MoverTrans != nullptr);
+    REQUIRE(MoverTrans->Position.X > 0.1);
+
+    // ...but the save keeps their authored positions and only the requested changes.
+    const nlohmann::json SaveRes = Invoke("scene.save", {{"path", "engine://scenes/edits.scene.json"}});
+    CHECK(SaveRes["skipped_uuids"].empty());
+    CHECK(Engine.GetSceneEdits().IsEmpty());
+    const nlohmann::json Saved = ReadSaved("edits.scene.json");
+    REQUIRE(Saved["entities"].size() == 4u);
+    const nlohmann::json* Mover = FindSaved(Saved, "Mover");
+    const nlohmann::json* Post = FindSaved(Saved, "Post");
+    const nlohmann::json* Crate = FindSaved(Saved, "Crate");
+    const nlohmann::json* Lamp = FindSaved(Saved, "Lamp");
+    REQUIRE((Mover != nullptr && Post != nullptr && Crate != nullptr && Lamp != nullptr));
+    CHECK((*Mover)["components"]["Transform"]["position"] == nlohmann::json{0.0, 0.0, 0.0});
+    CHECK((*Post)["components"]["Transform"]["position"] == nlohmann::json{2.0, 0.0, 5.0});
+    CHECK_FALSE((*Crate)["components"].contains("KinematicMotion"));
+    CHECK((*Lamp)["components"]["Transform"]["position"] == nlohmann::json{3.0, 0.0, 0.0});
+
+    // Destroying a saved entity removes it on the next save; a copy elsewhere keeps the change set.
+    (void)Invoke("entity.patch", {{"name", "Lamp"}, {"destroy", true}});
+    (void)Invoke("scene.save", {{"path", "engine://scenes/edits_copy.scene.json"}});
+    CHECK_FALSE(Engine.GetSceneEdits().IsEmpty());
+    CHECK(FindSaved(ReadSaved("edits_copy.scene.json"), "Lamp") == nullptr);
+    CHECK(FindSaved(ReadSaved("edits.scene.json"), "Lamp") != nullptr);
+
+    // An entity created outside the change set (e.g. by a game system) is never saved by accident.
+    const plana::world::EntityId Unrecorded = LiveWorld.CreateEntity("SpawnedByGame");
+    (void)LiveWorld.AddOrReplace<plana::world::TransformComponent>(Unrecorded);
+    (void)Invoke(
+        "entity.patch",
+        {{"name", "SpawnedByGame"}, {"components", {{"Transform", {{"position", {1.0, 1.0, 1.0}}}}}}}
+    );
+    const nlohmann::json SkipRes = Invoke("scene.save", {{"path", "engine://scenes/edits.scene.json"}});
+    CHECK(SkipRes["skipped_uuids"].size() == 1u);
+    CHECK(FindSaved(ReadSaved("edits.scene.json"), "SpawnedByGame") == nullptr);
+    CHECK(FindSaved(ReadSaved("edits.scene.json"), "Lamp") == nullptr);
+
+    Engine.Shutdown();
+    std::filesystem::remove_all(TempContent, Ec);
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
