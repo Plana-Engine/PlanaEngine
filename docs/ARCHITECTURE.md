@@ -322,6 +322,7 @@ PlanaEngine/
 ### 6.7 테스트와 CI 검사 (규칙 7)
 - 빌드는 경고를 오류로 다루고 clang-tidy를 돌립니다. 로컬에 clang-tidy 22가 없으면 경고만 남기고 건너뛰며, `custom-explicit-numeric-type` 같은 사용자 정의 검사(`cmake/ClangTidyCustomChecks.yaml`)는 그 기능을 지원하는 clang-tidy에서만 돕니다. clang-format이 22.1.3과 다른 메이저 버전이면 CTest 검사는 포맷 부분을 경고와 함께 건너뜁니다.
 - Linux CI는 항상 clang-tidy 22를 돌립니다. PR 실행은 입력이 바뀌지 않은 파일의 캐시 결과를 재사용하고 main 푸시는 모든 파일을 검사하므로, 초록 CI가 기준 결과입니다.
+- CI의 "Duplicate code report" 작업은 jscpd로 복사된 코드 블록을 작업 요약에 보고만 하고 실패하지 않습니다(`scripts/ci/duplicate_report.py`, 로컬에서도 같은 명령). 목록은 힌트입니다. 두 사본이 항상 같아야 하는 규칙일 때만 한 소유 함수로 합치고, 지금 모양만 비슷한 코드를 억지로 추상화하지 않습니다.
 - GPU나 필요한 `Runtime`을 띄우지 못한 테스트는 `PLANA_TEST_GPU_UNAVAILABLE(Reason)`([tests/TestGpu.h](../tests/TestGpu.h))을 부릅니다. 로컬에서는 건너뜀으로 보고되고, `PLANA_REQUIRE_GPU=1`을 켠 CI 러너(Linux Lavapipe)에서는 실패합니다. `SUCCEED`/`WARN` 뒤 `return`은 GPU가 없을 때 통과로 보여 회귀를 숨기므로 쓰지 않습니다.
 
 ### 6.9 ECS 상태 배치 (규칙 9)
