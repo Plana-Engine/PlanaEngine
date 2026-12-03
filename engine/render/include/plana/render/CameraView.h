@@ -110,8 +110,8 @@ struct RenderPostProcessSettings {
     RenderColorGradingSettings ColorGrading{};
 };
 
-// One row of the multi-layer Toon ramp LUT atlas (indexed by asset::MaterialPartRole). Defaults match the "default"
-// row of runtime::ToonLookParams (RampDefault*), which is what every scene gets without a toon file.
+// One row of the multi-layer Toon ramp LUT atlas (indexed by asset::MaterialPartRole). The defaults are the
+// "default" row of runtime::ToonLookParams (RampDefault), which holds this struct.
 struct RenderToonRampRow {
     f32 ShadowThreshold = 0.50f;
     f32 ShadowSoftness = 0.045f;

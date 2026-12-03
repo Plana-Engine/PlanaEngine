@@ -85,14 +85,14 @@ TEST_CASE("ProfileTuningStore lenient policy: optional profiles and forward sche
 
 TEST_CASE("ProfileTuningStore ResetFallbackOnLoad restores fields removed from the file", "[world][tuning]") {
     plana::runtime::ToonLookStore Store;
-    const float DefaultThreshold = Store.GetProfile("").RampDefaultShadowThreshold;
+    const float DefaultThreshold = Store.GetProfile("").RampDefault.ShadowThreshold;
     std::string Error;
 
     REQUIRE(Store.LoadFromJson(json{{"profiles", {{"default", {{"RampDefaultShadowThreshold", 0.25}}}}}}, Error));
-    CHECK(Store.GetProfile("").RampDefaultShadowThreshold == Approx(0.25f));
+    CHECK(Store.GetProfile("").RampDefault.ShadowThreshold == Approx(0.25f));
 
     REQUIRE(Store.LoadFromJson(json{{"profiles", {{"default", json::object()}}}}, Error));
-    CHECK(Store.GetProfile("").RampDefaultShadowThreshold == Approx(DefaultThreshold));
+    CHECK(Store.GetProfile("").RampDefault.ShadowThreshold == Approx(DefaultThreshold));
 }
 
 TEST_CASE("ProfileTuningStore custom profile hooks carry non-reflected fields", "[world][tuning]") {

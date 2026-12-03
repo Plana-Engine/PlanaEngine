@@ -74,24 +74,94 @@ const core::TypeDescriptor& ToonLookParams::DescribeType() {
             "ToonLookParams",
             "Subculture NPR/PBR hybrid character shading look (ramp LUT, SSS, rim, face, hair, eye, outline)."
         )
-            .Field("RampDefaultShadowThreshold", "RampDefaultShadowThreshold", &Self::RampDefaultShadowThreshold)
-            .Field("RampDefaultShadowSoftness", "RampDefaultShadowSoftness", &Self::RampDefaultShadowSoftness)
-            .Field("RampDefaultDeepThreshold", "RampDefaultDeepThreshold", &Self::RampDefaultDeepThreshold)
-            .Field("RampDefaultDeepSoftness", "RampDefaultDeepSoftness", &Self::RampDefaultDeepSoftness)
-            .Field("RampDefaultShadowTint", "RampDefaultShadowTint", &Self::RampDefaultShadowTint)
-            .Field("RampDefaultDeepTint", "RampDefaultDeepTint", &Self::RampDefaultDeepTint)
-            .Field("RampSkinShadowThreshold", "RampSkinShadowThreshold", &Self::RampSkinShadowThreshold)
-            .Field("RampSkinShadowSoftness", "RampSkinShadowSoftness", &Self::RampSkinShadowSoftness)
-            .Field("RampSkinDeepThreshold", "RampSkinDeepThreshold", &Self::RampSkinDeepThreshold)
-            .Field("RampSkinDeepSoftness", "RampSkinDeepSoftness", &Self::RampSkinDeepSoftness)
-            .Field("RampSkinShadowTint", "RampSkinShadowTint", &Self::RampSkinShadowTint)
-            .Field("RampSkinDeepTint", "RampSkinDeepTint", &Self::RampSkinDeepTint)
-            .Field("RampHairShadowThreshold", "RampHairShadowThreshold", &Self::RampHairShadowThreshold)
-            .Field("RampHairShadowSoftness", "RampHairShadowSoftness", &Self::RampHairShadowSoftness)
-            .Field("RampHairDeepThreshold", "RampHairDeepThreshold", &Self::RampHairDeepThreshold)
-            .Field("RampHairDeepSoftness", "RampHairDeepSoftness", &Self::RampHairDeepSoftness)
-            .Field("RampHairShadowTint", "RampHairShadowTint", &Self::RampHairShadowTint)
-            .Field("RampHairDeepTint", "RampHairDeepTint", &Self::RampHairDeepTint)
+            .Field(
+                "RampDefaultShadowThreshold",
+                "RampDefaultShadowThreshold",
+                &Self::RampDefault,
+                &render::RenderToonRampRow::ShadowThreshold
+            )
+            .Field(
+                "RampDefaultShadowSoftness",
+                "RampDefaultShadowSoftness",
+                &Self::RampDefault,
+                &render::RenderToonRampRow::ShadowSoftness
+            )
+            .Field(
+                "RampDefaultDeepThreshold",
+                "RampDefaultDeepThreshold",
+                &Self::RampDefault,
+                &render::RenderToonRampRow::DeepShadowThreshold
+            )
+            .Field(
+                "RampDefaultDeepSoftness",
+                "RampDefaultDeepSoftness",
+                &Self::RampDefault,
+                &render::RenderToonRampRow::DeepShadowSoftness
+            )
+            .Field(
+                "RampDefaultShadowTint",
+                "RampDefaultShadowTint",
+                &Self::RampDefault,
+                &render::RenderToonRampRow::ShadowTint
+            )
+            .Field(
+                "RampDefaultDeepTint",
+                "RampDefaultDeepTint",
+                &Self::RampDefault,
+                &render::RenderToonRampRow::DeepShadowTint
+            )
+            .Field(
+                "RampSkinShadowThreshold",
+                "RampSkinShadowThreshold",
+                &Self::RampSkin,
+                &render::RenderToonRampRow::ShadowThreshold
+            )
+            .Field(
+                "RampSkinShadowSoftness",
+                "RampSkinShadowSoftness",
+                &Self::RampSkin,
+                &render::RenderToonRampRow::ShadowSoftness
+            )
+            .Field(
+                "RampSkinDeepThreshold",
+                "RampSkinDeepThreshold",
+                &Self::RampSkin,
+                &render::RenderToonRampRow::DeepShadowThreshold
+            )
+            .Field(
+                "RampSkinDeepSoftness",
+                "RampSkinDeepSoftness",
+                &Self::RampSkin,
+                &render::RenderToonRampRow::DeepShadowSoftness
+            )
+            .Field("RampSkinShadowTint", "RampSkinShadowTint", &Self::RampSkin, &render::RenderToonRampRow::ShadowTint)
+            .Field("RampSkinDeepTint", "RampSkinDeepTint", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowTint)
+            .Field(
+                "RampHairShadowThreshold",
+                "RampHairShadowThreshold",
+                &Self::RampHair,
+                &render::RenderToonRampRow::ShadowThreshold
+            )
+            .Field(
+                "RampHairShadowSoftness",
+                "RampHairShadowSoftness",
+                &Self::RampHair,
+                &render::RenderToonRampRow::ShadowSoftness
+            )
+            .Field(
+                "RampHairDeepThreshold",
+                "RampHairDeepThreshold",
+                &Self::RampHair,
+                &render::RenderToonRampRow::DeepShadowThreshold
+            )
+            .Field(
+                "RampHairDeepSoftness",
+                "RampHairDeepSoftness",
+                &Self::RampHair,
+                &render::RenderToonRampRow::DeepShadowSoftness
+            )
+            .Field("RampHairShadowTint", "RampHairShadowTint", &Self::RampHair, &render::RenderToonRampRow::ShadowTint)
+            .Field("RampHairDeepTint", "RampHairDeepTint", &Self::RampHair, &render::RenderToonRampRow::DeepShadowTint)
             .Field("DirectLightScale", "DirectLightScale", &Self::Shading, &render::ToonShadingParams::DirectLightScale)
             .Field("AmbientScale", "AmbientScale", &Self::Shading, &render::ToonShadingParams::AmbientScale)
             .Field("IblFlatten", "IblFlatten", &Self::Shading, &render::ToonShadingParams::IblFlatten)
@@ -238,17 +308,13 @@ const core::TypeDescriptor& ToonLookParams::DescribeType() {
 
 bool ToonLookParams::Validate(const ToonLookParams& Params, std::string& OutError) {
     const render::ToonShadingParams& Shade = Params.Shading;
-    const bool RampOk = IsUnitRange(Params.RampDefaultShadowThreshold) &&
-        IsUnitRange(Params.RampDefaultDeepThreshold) && IsUnitRange(Params.RampSkinShadowThreshold) &&
-        IsUnitRange(Params.RampSkinDeepThreshold) && IsUnitRange(Params.RampHairShadowThreshold) &&
-        IsUnitRange(Params.RampHairDeepThreshold) && IsUnitRange(Params.RampDefaultShadowSoftness) &&
-        IsUnitRange(Params.RampDefaultDeepSoftness) && IsUnitRange(Params.RampSkinShadowSoftness) &&
-        IsUnitRange(Params.RampSkinDeepSoftness) && IsUnitRange(Params.RampHairShadowSoftness) &&
-        IsUnitRange(Params.RampHairDeepSoftness);
-    const bool TintOk = IsFiniteVec(Params.RampDefaultShadowTint) && IsFiniteVec(Params.RampDefaultDeepTint) &&
-        IsFiniteVec(Params.RampSkinShadowTint) && IsFiniteVec(Params.RampSkinDeepTint) &&
-        IsFiniteVec(Params.RampHairShadowTint) && IsFiniteVec(Params.RampHairDeepTint) && IsFiniteVec(Shade.SssTint) &&
-        IsFiniteVec(Shade.RimColor) && IsFiniteVec(Shade.OutlineDarkTint);
+    bool RampOk = true;
+    for (const render::RenderToonRampRow* Row : {&Params.RampDefault, &Params.RampSkin, &Params.RampHair}) {
+        RampOk = RampOk && IsUnitRange(Row->ShadowThreshold) && IsUnitRange(Row->DeepShadowThreshold) &&
+            IsUnitRange(Row->ShadowSoftness) && IsUnitRange(Row->DeepShadowSoftness) && IsFiniteVec(Row->ShadowTint) &&
+            IsFiniteVec(Row->DeepShadowTint);
+    }
+    const bool TintOk = IsFiniteVec(Shade.SssTint) && IsFiniteVec(Shade.RimColor) && IsFiniteVec(Shade.OutlineDarkTint);
     if (!RampOk || !TintOk) {
         OutError = "character_toon ramp thresholds/softness must be within [0, 1] and tints finite";
         return false;
@@ -291,32 +357,7 @@ bool ToonLookParams::Validate(const ToonLookParams& Params, std::string& OutErro
 render::RenderToonSettings ToonLookParams::ToRenderSettings(u64 Revision) const {
     render::RenderToonSettings Out{};
 
-    const render::RenderToonRampRow DefaultRow{
-        .ShadowThreshold = RampDefaultShadowThreshold,
-        .ShadowSoftness = RampDefaultShadowSoftness,
-        .DeepShadowThreshold = RampDefaultDeepThreshold,
-        .DeepShadowSoftness = RampDefaultDeepSoftness,
-        .ShadowTint = RampDefaultShadowTint,
-        .DeepShadowTint = RampDefaultDeepTint,
-    };
-    const render::RenderToonRampRow SkinRow{
-        .ShadowThreshold = RampSkinShadowThreshold,
-        .ShadowSoftness = RampSkinShadowSoftness,
-        .DeepShadowThreshold = RampSkinDeepThreshold,
-        .DeepShadowSoftness = RampSkinDeepSoftness,
-        .ShadowTint = RampSkinShadowTint,
-        .DeepShadowTint = RampSkinDeepTint,
-    };
-    const render::RenderToonRampRow HairRow{
-        .ShadowThreshold = RampHairShadowThreshold,
-        .ShadowSoftness = RampHairShadowSoftness,
-        .DeepShadowThreshold = RampHairDeepThreshold,
-        .DeepShadowSoftness = RampHairDeepSoftness,
-        .ShadowTint = RampHairShadowTint,
-        .DeepShadowTint = RampHairDeepTint,
-    };
-    // Atlas rows are indexed by asset::MaterialPartRole (None, Face, Skin, Hair, Eye, Brow, Cloth, Metal).
-    Out.RampRows = {DefaultRow, SkinRow, SkinRow, HairRow, DefaultRow, HairRow, DefaultRow, DefaultRow};
+    Out.RampRows = {RampDefault, RampSkin, RampSkin, RampHair, RampDefault, RampHair, RampDefault, RampDefault};
     Out.RampRevision = Revision;
 
     Out.Shading = Shading;

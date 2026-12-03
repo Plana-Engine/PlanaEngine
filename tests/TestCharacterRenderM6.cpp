@@ -486,11 +486,11 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
     CHECK(Settings.RampRevision == Toon.GetRevision());
     CHECK(
         Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Face)].ShadowTint.x ==
-        Catch::Approx(Toon.GetProfile("").RampSkinShadowTint.x)
+        Catch::Approx(Toon.GetProfile("").RampSkin.ShadowTint.x)
     );
     CHECK(
         Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Hair)].ShadowThreshold ==
-        Catch::Approx(Toon.GetProfile("").RampHairShadowThreshold)
+        Catch::Approx(Toon.GetProfile("").RampHair.ShadowThreshold)
     );
 
     // JSON round trip preserves every profile.

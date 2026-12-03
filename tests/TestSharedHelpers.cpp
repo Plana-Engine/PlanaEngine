@@ -137,22 +137,22 @@ TEST_CASE("Toon look profile and render settings share one set of shading defaul
     CHECK(Settings.Shading.EyeParallaxDepth == Approx(Look.Shading.EyeParallaxDepth));
     CHECK(Settings.RampRevision == 7u);
 
-    // A renderer used without a look profile starts from the same default ramp row.
-    const render::RenderToonRampRow DefaultRow{};
-    CHECK(DefaultRow.ShadowThreshold == Approx(Look.RampDefaultShadowThreshold));
-    CHECK(DefaultRow.ShadowSoftness == Approx(Look.RampDefaultShadowSoftness));
-    CHECK(DefaultRow.DeepShadowThreshold == Approx(Look.RampDefaultDeepThreshold));
-    CHECK(DefaultRow.DeepShadowSoftness == Approx(Look.RampDefaultDeepSoftness));
-    CHECK(DefaultRow.ShadowTint == Look.RampDefaultShadowTint);
-    CHECK(DefaultRow.DeepShadowTint == Look.RampDefaultDeepTint);
+    // A renderer used without a look profile starts from the profile's default ramp row.
+    const render::RenderToonSettings Fallback{};
+    CHECK(Fallback.RampRows[0].ShadowSoftness == Approx(Look.RampDefault.ShadowSoftness));
+    CHECK(Fallback.RampRows[0].DeepShadowTint == Look.RampDefault.DeepShadowTint);
 
     // The look file keeps flat keys for the shared fields.
     runtime::ToonLookStore Store;
     std::string Err;
     REQUIRE(Store.PatchFromJson(nlohmann::json{{"AmbientScale", 0.5}, {"RampSkinShadowThreshold", 0.4}}, Err));
     CHECK(Store.GetProfile("").Shading.AmbientScale == Approx(0.5f));
+    CHECK(Store.GetProfile("").RampSkin.ShadowThreshold == Approx(0.4f));
     const nlohmann::json Saved = Store.ToJson();
     const nlohmann::json& Profile = Saved["profiles"]["default"];
     CHECK(Profile["AmbientScale"].get<f32>() == Approx(0.5f));
+    CHECK(Profile["RampSkinShadowThreshold"].get<f32>() == Approx(0.4f));
+    CHECK(Profile.contains("RampHairDeepTint"));
     CHECK_FALSE(Profile.contains("Shading"));
+    CHECK_FALSE(Profile.contains("RampSkin"));
 }

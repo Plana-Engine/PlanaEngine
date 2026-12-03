@@ -23,27 +23,26 @@ namespace plana::runtime {
 // `content/config/character_toon.toon.json`). Scenes pick a profile through
 // world::EnvironmentComponent::ToonProfile; edits hot-reload with zero restart.
 struct ToonLookParams {
-    // Multi-layer Ramp LUT rows (baked by the renderer into one atlas row per material part role).
-    f32 RampDefaultShadowThreshold = 0.50f;
-    f32 RampDefaultShadowSoftness = 0.045f;
-    f32 RampDefaultDeepThreshold = 0.18f;
-    f32 RampDefaultDeepSoftness = 0.10f;
-    core::Vec3 RampDefaultShadowTint{0.60f, 0.58f, 0.72f};
-    core::Vec3 RampDefaultDeepTint{0.40f, 0.38f, 0.55f};
-
-    f32 RampSkinShadowThreshold = 0.50f;
-    f32 RampSkinShadowSoftness = 0.035f;
-    f32 RampSkinDeepThreshold = 0.14f;
-    f32 RampSkinDeepSoftness = 0.10f;
-    core::Vec3 RampSkinShadowTint{0.88f, 0.66f, 0.66f};
-    core::Vec3 RampSkinDeepTint{0.70f, 0.50f, 0.56f};
-
-    f32 RampHairShadowThreshold = 0.48f;
-    f32 RampHairShadowSoftness = 0.06f;
-    f32 RampHairDeepThreshold = 0.16f;
-    f32 RampHairDeepSoftness = 0.12f;
-    core::Vec3 RampHairShadowTint{0.62f, 0.56f, 0.70f};
-    core::Vec3 RampHairDeepTint{0.42f, 0.38f, 0.54f};
+    // Multi-layer Ramp LUT rows (baked by the renderer into one atlas row per material part role). The look file
+    // lists them flat: "RampSkinShadowThreshold" is RampSkin.ShadowThreshold, "RampSkinDeepThreshold" is
+    // RampSkin.DeepShadowThreshold, "RampSkinDeepTint" is RampSkin.DeepShadowTint.
+    render::RenderToonRampRow RampDefault{};
+    render::RenderToonRampRow RampSkin{
+        .ShadowThreshold = 0.50f,
+        .ShadowSoftness = 0.035f,
+        .DeepShadowThreshold = 0.14f,
+        .DeepShadowSoftness = 0.10f,
+        .ShadowTint = {0.88f, 0.66f, 0.66f},
+        .DeepShadowTint = {0.70f, 0.50f, 0.56f},
+    };
+    render::RenderToonRampRow RampHair{
+        .ShadowThreshold = 0.48f,
+        .ShadowSoftness = 0.06f,
+        .DeepShadowThreshold = 0.16f,
+        .DeepShadowSoftness = 0.12f,
+        .ShadowTint = {0.62f, 0.56f, 0.70f},
+        .DeepShadowTint = {0.42f, 0.38f, 0.54f},
+    };
 
     // Shading values (and their defaults) shared with render::RenderToonSettings. The look file lists them flat,
     // next to the ramp fields ("AmbientScale", not "Shading.AmbientScale").
