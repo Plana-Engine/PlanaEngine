@@ -15,6 +15,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/gameplay/GameModule.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"

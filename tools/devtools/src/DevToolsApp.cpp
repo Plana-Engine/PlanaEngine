@@ -29,6 +29,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/devtools/SceneHandoff.h"
+#include "plana/gameplay/GameModule.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
@@ -36,6 +37,7 @@
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/world/Components.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/TuningDomainRegistry.h"
 

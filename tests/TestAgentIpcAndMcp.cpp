@@ -25,6 +25,7 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
 namespace {

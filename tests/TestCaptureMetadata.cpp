@@ -17,6 +17,7 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
