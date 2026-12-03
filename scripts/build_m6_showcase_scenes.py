@@ -85,7 +85,7 @@ def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_lux, to
                 "Camera": {
                     "far_plane": 300.0, "fov_y_degrees": fov, "near_plane": 0.05, "primary": True,
                     # Lens: the close-up keeps the heroine's face in focus wherever the camera moves.
-                    "exposure_ev100": 14.5,  # sunny day (physical light units, AGENTS.md rule 20)
+                    "exposure_ev100": 14.5,  # sunny day (physical light units, ARCHITECTURE 3.3)
                     "focus_mode": "TrackTarget" if track_heroine_focus else "Manual",
                     "focus_target_uuid": uuid(7) if track_heroine_focus else ZERO_UUID,
                     "focus_distance_m": 0.75 if track_heroine_focus else 2.0,

@@ -80,7 +80,7 @@ def build():
     camera_target = [0.0, 1.45, 0.0]
     scene.add("StageCamera", "FreeCamera", {
         "Camera": {
-            # Night stage exposure (physical light units, AGENTS.md rule 20).
+            # Night stage exposure (physical light units, ARCHITECTURE 3.3).
             "exposure_ev100": 5.0, "far_plane": 300.0, "fov_y_degrees": 38.0, "near_plane": 0.05, "primary": True,
             "focus_mode": "TrackTarget", "focus_target_uuid": heroine_uuid, "focus_distance_m": 6.8,
             "aperture_f_stop": 2.8, "sensor_height_mm": 24.0, "focus_smoothing_speed": 0.0,

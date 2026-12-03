@@ -148,7 +148,7 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
 endif()
 if(PLANA_ENFORCE_STYLE AND NOT PLANA_CLANG_TIDY_EXE)
     message(WARNING
-        "clang-tidy not found; identifier naming (AGENTS.md rule 1), C-style cast (rule 14), and auto (rule 15) checks are "
+        "clang-tidy not found; identifier naming (AGENTS.md rule 1), C-style cast (google-readability-casting), and auto (rule 15) checks are "
         "skipped in this build. Install clang-tidy 22 (Visual Studio \"C++ Clang tools\" or pip install clang-tidy) "
         "and reconfigure.")
 endif()

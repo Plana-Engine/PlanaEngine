@@ -1,4 +1,4 @@
-// Physical light units (AGENTS.md rule 20): lux / lumens / nits pre-exposed by the camera's EV100.
+// Physical light units (ARCHITECTURE 3.3): lux / lumens / nits pre-exposed by the camera's EV100.
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
