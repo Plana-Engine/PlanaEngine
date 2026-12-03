@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -536,9 +537,27 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
 
     plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
 
-    // 1. Verify MCP tool catalog exposes all 22 MCP tools including tuning_get, asset_manager and material_*
+    // 1. Verify the MCP tool catalog: every tool names a dispatcher method (MCP name = RPC method with '_'), no
+    // duplicates, and it includes tuning_get & asset_manager. No fixed tool count, so adding a tool needs no edit here.
     const auto Tools = Dispatcher.BuildToolCatalog();
-    REQUIRE(Tools.size() == 22u);
+    REQUIRE_FALSE(Tools.empty());
+    std::vector<std::string> SeenNames;
+    for (const auto& Spec : Tools) {
+        INFO("MCP tool " << Spec.McpName << " -> " << Spec.RpcMethod);
+        std::string Expected = Spec.RpcMethod;
+        std::ranges::replace(Expected, '.', '_');
+        CHECK(Spec.McpName == Expected);
+        CHECK(std::ranges::find(SeenNames, Spec.McpName) == SeenNames.end());
+        SeenNames.push_back(Spec.McpName);
+        nlohmann::json ProbeResult;
+        int ProbeCode = 0;
+        std::string ProbeError;
+        if (Spec.RpcMethod != "engine.quit" && Spec.RpcMethod != "scene.clear") {
+            // Empty params: the call may be refused for missing arguments, but never as an unknown method.
+            (void)Dispatcher.InvokeMethod(Spec.RpcMethod, nlohmann::json::object(), ProbeResult, ProbeCode, ProbeError);
+            CHECK(ProbeCode != -32601);
+        }
+    }
     bool FoundTuningGet = false;
     bool FoundAssetInspectEnum = false;
     for (const auto& Spec : Tools) {

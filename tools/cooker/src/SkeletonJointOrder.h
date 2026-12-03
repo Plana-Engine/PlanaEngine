@@ -5,6 +5,7 @@
 // in either cooker would let their indices disagree.
 
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -32,8 +33,12 @@ struct SkeletonJointOrder {
     std::vector<u8> IsJointNode;
 };
 
-// Single skin covering every joint: skins[0] order. Otherwise parents before children across all skins. At most
-// MaxSkeletonJoints joints.
+// Single skin covering every joint: skins[0] order. Otherwise parents before children across all skins. Never
+// truncated: a caller that gets more than MaxSkeletonJoints joints must fail the cook (SkeletonJointLimitError).
 [[nodiscard]] SkeletonJointOrder BuildSkeletonJointOrder(const SkeletonJointOrderInput& Input);
+
+// Empty when Order fits the cooked skeleton limit, otherwise the cook error to report. Dropping joints instead would
+// leave skinned vertices bound to the wrong joints with no message.
+[[nodiscard]] std::string SkeletonJointLimitError(const SkeletonJointOrder& Order);
 
 }  // namespace plana::cooker

@@ -1,5 +1,6 @@
 #include "SkeletonJointOrder.h"
 
+#include <format>
 #include <utility>
 
 namespace plana::cooker {
@@ -60,7 +61,7 @@ SkeletonJointOrder BuildSkeletonJointOrder(const SkeletonJointOrderInput& Input)
     }
     if (KeepSkin0Order) {
         for (const usize Node : Input.SkinJoints[0]) {
-            if (Node < NodeCount && !Order.JointOfNode.contains(Node) && Order.JointNodes.size() < MaxSkeletonJoints) {
+            if (Node < NodeCount && !Order.JointOfNode.contains(Node)) {
                 Emit(Node);
             }
         }
@@ -68,7 +69,7 @@ SkeletonJointOrder BuildSkeletonJointOrder(const SkeletonJointOrderInput& Input)
     }
     std::vector<u8> Visited(NodeCount, 0u);
     const auto EmitWithJointAncestors = [&](auto&& Self, usize Node) -> void {
-        if (Node >= NodeCount || Visited[Node] != 0u || Order.JointNodes.size() >= MaxSkeletonJoints) {
+        if (Node >= NodeCount || Visited[Node] != 0u) {
             return;
         }
         Visited[Node] = 1u;
@@ -76,7 +77,7 @@ SkeletonJointOrder BuildSkeletonJointOrder(const SkeletonJointOrderInput& Input)
         if (Parent >= 0 && std::cmp_less(Parent, NodeCount)) {
             Self(Self, static_cast<usize>(Parent));
         }
-        if (IsJoint[Node] != 0u && Order.JointNodes.size() < MaxSkeletonJoints) {
+        if (IsJoint[Node] != 0u) {
             Emit(Node);
         }
     };
@@ -86,6 +87,17 @@ SkeletonJointOrder BuildSkeletonJointOrder(const SkeletonJointOrderInput& Input)
         }
     }
     return Order;
+}
+
+std::string SkeletonJointLimitError(const SkeletonJointOrder& Order) {
+    if (Order.JointNodes.size() <= MaxSkeletonJoints) {
+        return {};
+    }
+    return std::format(
+        "skeleton has {} joints, more than the cooked limit of {} (asset::MaxSkeletonJoints)",
+        Order.JointNodes.size(),
+        MaxSkeletonJoints
+    );
 }
 
 }  // namespace plana::cooker

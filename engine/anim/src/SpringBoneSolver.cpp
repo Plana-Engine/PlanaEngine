@@ -621,7 +621,8 @@ void BuildSpringBoneRig(
                 continue;
             }
             if (OutRig.SimJoints.size() >= MaxJoints) {
-                break;
+                ++OutRig.JointsOverBudget;
+                continue;
             }
             SpringBoneSimJoint Dst{};
             Dst.JointIndex = Chain[Idx];
