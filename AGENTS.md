@@ -51,7 +51,7 @@ scripts/build.sh [preset]            # Linux shortcut; defaults to headless-debu
 
 # Headless inspect, golden diff (CTest already runs every golden via Catch2 "[golden]"), MCP stdio, DevTools
 .\build\windows-debug\bin\plana.exe --headless --frames 10 --inspect
-.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/m3_pbr_showcase.scene.json --frames 4 --width 320 --height 240 --golden tests/golden/m3_gltf_pbr_csm_320x240.png --diff-out build/diff.png
+.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --golden tests/golden/lookdev_day_full_320x240.png --diff-out build/diff.png
 .\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
 .\build\windows-debug\bin\plana.exe --devtools --scene engine://scenes/m5_humanoid_showcase.scene.json --agent-port 19777
 ```
