@@ -8,6 +8,7 @@
 
 namespace plana::world {
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 const core::TypeDescriptor& EngineTuningParams::DescribeType() {
     static const std::array<core::EnumEntry, 7> ToneMapOptions = {{
         {.Name = "Aces", .Value = static_cast<i64>(TuningToneMapper::Aces)},

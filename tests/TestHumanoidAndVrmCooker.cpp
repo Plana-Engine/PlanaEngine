@@ -70,6 +70,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
 // - 17 humanoid bones authored facing -Z (VRM 0.x convention: LeftUpperArm on -X, nose -Z)
 // - VRM/MToon materialProperties
 // - blendShapeMaster with "Joy" preset bound to morph target 0 (sparse morph stream)
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 [[nodiscard]] std::vector<plana::u8> BuildSyntheticVrm0Glb() {
     using namespace plana;
 

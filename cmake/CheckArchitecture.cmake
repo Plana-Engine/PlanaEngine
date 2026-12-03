@@ -270,3 +270,30 @@ if(VULKAN_CONTAINMENT_ERRORS)
         "Vulkan used outside engine/rhi/src (AGENTS.md rule `vulkan-in-rhi`; add an rhi:: type or call instead):\n"
         "${VULKAN_CONTAINMENT_TEXT}")
 endif()
+
+# AGENTS.md rule `function-size`: clang-tidy caps functions at 200 lines. Older functions carry a
+# NOLINTNEXTLINE(readability-function-size) marker. The marker count may only go down: a new marker means a new
+# long function, so split it instead. After splitting an old one, remove its marker and lower the number below.
+set(FUNCTION_SIZE_MARKER_MAX 41)
+set(FUNCTION_SIZE_MARKER_COUNT 0)
+set(FUNCTION_SIZE_MARKER_FILES "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(STRINGS "${FILE_PATH}" MARKER_LINES REGEX "NOLINTNEXTLINE\\(readability-function-size\\)")
+    list(LENGTH MARKER_LINES MARKER_LINE_COUNT)
+    if(MARKER_LINE_COUNT GREATER 0)
+        math(EXPR FUNCTION_SIZE_MARKER_COUNT "${FUNCTION_SIZE_MARKER_COUNT} + ${MARKER_LINE_COUNT}")
+        list(APPEND FUNCTION_SIZE_MARKER_FILES "  - ${FILE_PATH}: ${MARKER_LINE_COUNT}")
+    endif()
+endforeach()
+if(FUNCTION_SIZE_MARKER_COUNT GREATER FUNCTION_SIZE_MARKER_MAX)
+    string(JOIN "\n" FUNCTION_SIZE_MARKER_TEXT ${FUNCTION_SIZE_MARKER_FILES})
+    message(FATAL_ERROR
+        "Found ${FUNCTION_SIZE_MARKER_COUNT} NOLINTNEXTLINE(readability-function-size) markers, the allowed maximum is "
+        "${FUNCTION_SIZE_MARKER_MAX} (AGENTS.md rule `function-size`). Split the long function into named steps "
+        "instead of adding a marker:\n${FUNCTION_SIZE_MARKER_TEXT}")
+elseif(FUNCTION_SIZE_MARKER_COUNT LESS FUNCTION_SIZE_MARKER_MAX)
+    message(FATAL_ERROR
+        "Found ${FUNCTION_SIZE_MARKER_COUNT} NOLINTNEXTLINE(readability-function-size) markers but "
+        "FUNCTION_SIZE_MARKER_MAX is ${FUNCTION_SIZE_MARKER_MAX}. Lower FUNCTION_SIZE_MARKER_MAX in "
+        "cmake/CheckArchitecture.cmake to ${FUNCTION_SIZE_MARKER_COUNT} so the limit keeps ratcheting down.")
+endif()

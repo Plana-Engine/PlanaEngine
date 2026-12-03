@@ -527,6 +527,7 @@ core::Vec3 EvaluateSpringBoneWind(
     return Dir * (Wind.Strength + Wind.GustAmplitude * Gust);
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void BuildSpringBoneRig(
     const asset::SkeletonAssetData& Skeleton,
     const asset::SpringBoneSetDesc& Desc,
@@ -868,6 +869,7 @@ void ResetSpringBoneSimulation(SpringBoneSimState& Sim) noexcept {
     Sim.LastSubsteps = 0;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void StepSpringBones(
     const asset::SkeletonAssetData& Skeleton,
     const SpringBoneTuningParams& Tuning,

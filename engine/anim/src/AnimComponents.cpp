@@ -98,6 +98,7 @@ namespace {
 
 }  // namespace
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 const core::TypeDescriptor& AnimatorComponent::DescribeType() {
     static const std::array<core::EnumEntry, 3> ModeOptions = {{
         {.Name = "SingleClip", .Value = static_cast<i64>(AnimPlaybackMode::SingleClip)},

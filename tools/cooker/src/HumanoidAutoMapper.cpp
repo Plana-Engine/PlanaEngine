@@ -114,6 +114,7 @@ bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, nlohmann:
     return OutJson.is_object();
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJson) {
     VrmExtractedMetadata Meta{};
     if (!RawGltfJson.is_object()) {

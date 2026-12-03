@@ -337,6 +337,7 @@ bool VehicleTuningTraits::PatchProfile(Params& InOutProfile, const nlohmann::jso
 
 namespace {
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool ConfigureVehicleConstraintOnBody(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,

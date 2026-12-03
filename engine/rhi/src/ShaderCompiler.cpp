@@ -311,6 +311,7 @@ bool ShaderCompiler::IsInitialized() const noexcept {
     return Impl && Impl->Initialized;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) {
     CompiledShaderBlob Result{};
     Result.Reflection.EntryPoint = Request.EntryPoint;

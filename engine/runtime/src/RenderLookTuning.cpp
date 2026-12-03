@@ -67,6 +67,7 @@ namespace {
 // ToonLookParams
 // ------------------------------------------------------------------------------------------------
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 const core::TypeDescriptor& ToonLookParams::DescribeType() {
     using Self = ToonLookParams;
     static const core::TypeDescriptor Descriptor =

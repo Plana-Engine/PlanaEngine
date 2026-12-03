@@ -46,6 +46,7 @@ void Runtime::ReleaseTimelines() {
     Self->Timelines.clear();
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void Runtime::StepTimelines() {
     world::World& World = Self->ActiveWorld;
     const world::AudioClock* const Clock = World.TryGetResource<world::AudioClock>();

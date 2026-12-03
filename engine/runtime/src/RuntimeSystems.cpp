@@ -22,6 +22,7 @@
 
 namespace plana::runtime {
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Runtime::RegisterEngineSystems() {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)

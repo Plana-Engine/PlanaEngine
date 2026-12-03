@@ -466,6 +466,7 @@ void SyncCharactersFromWorld(
     );
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void StepCharacters(
     PhysicsWorld& /*PhysWorld*/,
     PhysicsWorld::ImplState& State,

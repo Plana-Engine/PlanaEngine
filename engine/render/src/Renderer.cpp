@@ -1528,6 +1528,7 @@ struct Renderer::ImplState {
         return ShadowArrayBindless != rhi::Device::InvalidBindlessIndex;
     }
 
+    // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
     bool RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
         NewViewW = std::max(1u, NewViewW);
         NewViewH = std::max(1u, NewViewH);
@@ -1994,6 +1995,135 @@ struct Renderer::ImplState {
         BakedGround = Env.GroundColor;
         IblDirty = false;
     }
+    // Per-frame values RenderFrame's stages share (one instance per RenderFrame call).
+    struct FrameState {
+        bool DoCapture{false};
+        DemoSceneKind Mode{};
+        bool UsePbr{false};
+        u32 DepthLineVertexCount{0};
+        u32 OverlayLineVertexCount{0};
+        std::vector<DebugLineGpuVertex> DepthVerts{};
+        std::vector<DebugLineGpuVertex> OverlayVerts{};
+        bool HasDebugLines{false};
+        bool HasOverlay{false};
+        core::Vec3 SafeSun{0.0f, 1.0f, 0.0f};
+        u32 PbrInstanceCount{0};
+        u32 TotalPbrTriangles{0};
+        bool HasDoubleSidedInstances{false};
+        std::vector<GpuInstanceData> CpuInstances{};
+        std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
+        std::vector<TransparentDrawItem> TransparentDraws{};
+        std::vector<TransparentDrawItem> SeeThroughDraws{};
+        std::vector<SelectedOutlineDrawItem> SelectedDraws{};
+        u32 ToonInstanceCount{0};
+        u32 OutlineInstanceCount{0};
+        u32 HairStencilInstanceCount{0};
+        bool RunDepthPrepass{false};
+        bool RunSeeThrough{false};
+        bool RunScreenOcclusion{false};
+        core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
+        RenderToonSettings ToonCfg{};
+        u32 RingSlot{0};
+        u32 ViewW{0};
+        u32 ViewH{0};
+        CameraData Cam{};
+        rhi::BufferHandle ActiveLineBuffer{};
+        rhi::BufferHandle ActiveOverlayVb{};
+        rhi::BufferHandle ActiveOverlayIb{};
+        u32 ActiveCascadeCount{0};
+        std::array<core::Mat4, 4> CascadeMatrices{};
+        core::Mat4 UnjitteredViewProj{1.0f};
+        RgTextureHandle RgSceneColor{};
+        RgTextureHandle RgSceneDepth{};
+        RgBufferHandle RgReadback{};
+        RgTextureHandle RgViewportColor{};
+        RgTextureHandle RgViewportDepth{};
+        bool HasSelectionOutline{false};
+        RgBufferHandle RgGlobals{};
+        RgBufferHandle RgInstances{};
+        RgBufferHandle RgMaterials{};
+        RgBufferHandle RgSkinVtx{};
+        RgBufferHandle RgBones{};
+        RgBufferHandle RgMorphDeltas{};
+        RgBufferHandle RgActiveMorphs{};
+        RgTextureHandle RgHdrColor{};
+        RgTextureHandle RgVelocity{};
+        RgTextureHandle RgShadowArray{};
+        RgTextureHandle RgLocalShadowAtlas{};
+        RgTextureHandle RgLdrTemp{};
+        RgTextureHandle RgSelectionMask{};
+        RgTextureHandle RgPrepassDepth{};
+        std::array<RgTextureHandle, 2> RgScreenOcclusion{};
+        RgTextureHandle RgDofColor{};
+        std::array<RgTextureHandle, MaxBloomMips> RgBloomDown{};
+        std::array<RgTextureHandle, MaxBloomMips> RgBloomUp{};
+        u32 BloomLevelsUsed{0};
+        RgBufferHandle RgIndirect{};
+        RgBufferHandle RgCounts{};
+        RgBufferHandle RgExtraVtx{};
+        RgBufferHandle RgHistogram{};
+        RgBufferHandle RgExposure{};
+        u32 IndirectSliceCapacity{0};
+        std::vector<LocalShadowView> FrameLocalShadowViews{};
+        bool GpuCullOn{false};
+        RgTextureHandle RgResolvedHdr{};
+        u32 ResolvedHdrBindless{0};
+        AntiAliasingMode AaMode{};
+        RenderPostProcessSettings PostCfg{};
+        bool RawDebugView{false};
+        RgTextureHandle RgBloomResult{};
+        u32 BloomResultBindless{rhi::Device::InvalidBindlessIndex};
+    };
+
+    // Resolves one RenderObject's submeshes and appends its GPU instances, active morph slice, transparent /
+    // // see-through / selection draws and Toon counters; objects whose cooked mesh is still loading are skipped.
+    void AppendObjectInstances(
+        FrameState& F,
+        usize ObjIdx,
+        const core::WorldPos64& PrevCamOrigin,
+        const std::array<core::Vec4, 6>& PrepFrustumPlanes,
+        std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
+    );
+    // Uploads assets / IBL / LUTs and builds the CPU instance list, sorted transparent draws and the prepass /
+    // // screen-occlusion decisions (uses ImmediateSubmit, so it runs before BeginFrame).
+    bool PreparePbrFrame(FrameState& F);
+    // Debug line CPU staging and 2D overlay buffer capacity, before BeginFrame.
+    bool PrepareDebugLinesAndOverlay(FrameState& F);
+    // Copies the debug line and overlay vertices into this frame's ring buffers (after the InFlightFence wait).
+    void UploadDebugLinesAndOverlay(FrameState& F);
+    // Uploads instances, bone palettes, active morphs and the scene globals (cascades, TAA jitter, Toon look,
+    // // local lights) into this frame's ring buffers.
+    bool UploadPbrFrameData(FrameState& F);
+    // Triangle / LitCube scene without the PBR pipeline (bit-exact with the Triangle and LitCube goldens).
+    void AddLegacyScenePasses(FrameState& F);
+    // Imports the PBR frame resources into the render graph and records the frame stats.
+    void ImportPbrResources(FrameState& F);
+    // Pass 1-2: reset the indirect draw counts, then GPU frustum culling (CSM cascades, main view, spot shadow tiles).
+    void AddCullPasses(FrameState& F);
+    // Pass 3-6a: directional cascaded shadow maps, then the spot light shadow atlas (one tile per shadowed spot).
+    void AddShadowPasses(FrameState& F);
+    // Pass 6b-6c (optional): Toon depth / stencil prepass, then screen-space AO + sun contact shadows.
+    void AddPrepassAndOcclusionPasses(FrameState& F);
+    // Pass 7: HDR opaque PBR + skybox (MRT: HdrSceneColor + VelocityBuffer + depth).
+    void AddOpaquePass(FrameState& F);
+    // Pass 7a-7c (optional): Toon outline, sorted transparent PBR, eye / eyebrow see-through over bangs.
+    void AddOutlineTransparentAndSeeThroughPasses(FrameState& F);
+    // Pass 7d (optional): volumetric fog and ray-marched spot beams, before TAA.
+    void AddVolumetricFogPasses(FrameState& F);
+    // Pass 8-8b: TAA resolve, debug-view post settings, then Bokeh depth of field.
+    void AddTaaAndDofPasses(FrameState& F);
+    // Pass 9-10b: auto-exposure histogram + adaptation, then the Dual-Kawase bloom chain.
+    void AddExposureAndBloomPasses(FrameState& F);
+    // Pass 11-12: tone mapping + bloom composite + color grading, optional FXAA; remembers the camera for next frame.
+    void AddToneMapPasses(FrameState& F);
+    // Selected entity silhouette outline (mask + smooth edge composite onto ViewportColor).
+    void AddSelectionOutlinePass(FrameState& F);
+    // Debug lines drawn onto ViewportColor.
+    void AddDebugLinePass(FrameState& F);
+    // 2D overlay / Dear ImGui composition pass.
+    void AddOverlayCompositionPass(FrameState& F);
+    // Buffers every PBR geometry pass reads.
+    void DeclarePbrGeometryReads(const FrameState& F, RenderGraph::PassBuilder& Builder) const;
 };
 
 Renderer::Renderer()
@@ -2007,6 +2137,7 @@ Renderer::~Renderer() {
     }
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Renderer::Initialize(const RendererConfig& Config) {
     if (Impl->Initialized) {
         return true;
@@ -2611,15 +2742,2419 @@ u64 Renderer::GetSelectedEntityId() const noexcept {
     return Impl ? Impl->SelectedEntityId : 0ULL;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
+void Renderer::ImplState::AppendObjectInstances(
+    FrameState& F,
+    usize ObjIdx,
+    const core::WorldPos64& PrevCamOrigin,
+    const std::array<core::Vec4, 6>& PrepFrustumPlanes,
+    std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
+) {
+    u32& TotalPbrTriangles = F.TotalPbrTriangles;
+    bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
+    std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
+    std::vector<GpuActiveMorphChannel>& CpuActiveMorphs = F.CpuActiveMorphs;
+    std::vector<TransparentDrawItem>& TransparentDraws = F.TransparentDraws;
+    std::vector<TransparentDrawItem>& SeeThroughDraws = F.SeeThroughDraws;
+    std::vector<SelectedOutlineDrawItem>& SelectedDraws = F.SelectedDraws;
+    u32& ToonInstanceCount = F.ToonInstanceCount;
+    u32& OutlineInstanceCount = F.OutlineInstanceCount;
+    u32& HairStencilInstanceCount = F.HairStencilInstanceCount;
+    RenderToonSettings& ToonCfg = F.ToonCfg;
+
+    const RenderObject& Obj = ActiveScene.Objects[ObjIdx];
+    SubmeshSlices.clear();
+    if (!Obj.CookedMeshPath.empty() && Assets != nullptr) {
+        const bool Ready = AssetCache.ResolveCookedMesh(
+            *Assets,
+            Obj.CookedMeshPath,
+            Obj.MaterialOverridePath,
+            Obj.WaitForAssetLoad,
+            SubmeshSlices
+        );
+        if (!Ready) {
+            return;
+        }
+    } else {
+        GpuSubmeshDrawSlice ProcSlice = AssetCache.GetProceduralSlice(Obj.MeshKind, Obj.UseBindlessChecker);
+        if (!Obj.MaterialOverridePath.empty() && Assets != nullptr) {
+            ProcSlice.MaterialIndex =
+                AssetCache.ResolveMaterial(*Assets, Obj.MaterialOverridePath, Obj.WaitForAssetLoad);
+            ProcSlice.DoubleSided = AssetCache.IsMaterialDoubleSided(ProcSlice.MaterialIndex);
+            ProcSlice.AlphaBlend = AssetCache.IsMaterialAlphaBlend(ProcSlice.MaterialIndex);
+        }
+        SubmeshSlices.push_back(ProcSlice);
+    }
+
+    const core::Mat4 CamRelModel = Obj.BuildCameraRelativeModelMatrix(ActiveScene.Camera.WorldOrigin);
+    const core::Mat4 PrevCamRelModel = Obj.BuildPrevCameraRelativeModelMatrix(PrevCamOrigin);
+    const core::Vec3 ObjectRootCamRel{CamRelModel[3]};
+    const f32 ScaleX = glm::length(core::Vec3{CamRelModel[0]});
+    const f32 ScaleY = glm::length(core::Vec3{CamRelModel[1]});
+    const f32 ScaleZ = glm::length(core::Vec3{CamRelModel[2]});
+    const f32 MaxScale = std::max({ScaleX, ScaleY, ScaleZ, 0.001f});
+
+    // Resolve sparse active morph channels once per RenderObject (including glTF default
+    // morph weights and deduplicating repeated target indices).
+    u32 ObjActiveMorphOffset = 0;
+    u32 ObjActiveMorphCount = 0;
+    bool ResolvedObjMorphs = false;
+    const auto ResolveObjMorphSlice = [&](u32 MeshMorphTargetCount) {
+        if (ResolvedObjMorphs) {
+            return;
+        }
+        ResolvedObjMorphs = true;
+        if (MeshMorphTargetCount == 0u) {
+            return;
+        }
+        const auto DefaultWeights = AssetCache.FindMeshDefaultMorphWeights(Obj.CookedMeshPath);
+        const bool HasSceneMorphs = Obj.MorphChannelCount > 0u &&
+            (static_cast<usize>(Obj.MorphChannelOffset) + Obj.MorphChannelCount <= ActiveScene.MorphChannels.size());
+        if (DefaultWeights.empty() && !HasSceneMorphs) {
+            return;
+        }
+
+        const auto MorphNames = AssetCache.FindMeshMorphTargetNames(Obj.CookedMeshPath);
+        std::vector<GpuActiveMorphChannel> Deduped;
+        Deduped.reserve(std::min<usize>(MeshMorphTargetCount, DefaultWeights.size() + Obj.MorphChannelCount));
+
+        const usize DefaultCount = std::min<usize>(DefaultWeights.size(), MeshMorphTargetCount);
+        for (usize DefIdx = 0; DefIdx < DefaultCount; ++DefIdx) {
+            const f32 DefW = DefaultWeights[DefIdx];
+            if (std::isfinite(DefW) && std::abs(DefW) > 1e-4f) {
+                Deduped.push_back(
+                    GpuActiveMorphChannel{
+                        .TargetIndex = static_cast<u32>(DefIdx),
+                        .Weight = DefW,
+                        .PrevWeight = DefW,
+                    }
+                );
+            }
+        }
+
+        if (HasSceneMorphs) {
+            for (u32 ChOffset = 0; ChOffset < Obj.MorphChannelCount; ++ChOffset) {
+                const RenderMorphWeight& Src = ActiveScene.MorphChannels[Obj.MorphChannelOffset + ChOffset];
+                if (!std::isfinite(Src.Weight) || !std::isfinite(Src.PrevWeight)) {
+                    continue;
+                }
+                i32 ResolvedTarget = -1;
+                if (!Src.TargetName.empty()) {
+                    for (usize NameIdx = 0; NameIdx < MorphNames.size(); ++NameIdx) {
+                        if (MorphNames[NameIdx] == Src.TargetName) {
+                            ResolvedTarget = static_cast<i32>(NameIdx);
+                            break;
+                        }
+                    }
+                }
+                if (ResolvedTarget < 0 && Src.TargetIndex >= 0 &&
+                    std::cmp_less(Src.TargetIndex, MeshMorphTargetCount)) {
+                    ResolvedTarget = Src.TargetIndex;
+                }
+                if (ResolvedTarget < 0 || std::cmp_greater_equal(ResolvedTarget, MeshMorphTargetCount)) {
+                    continue;
+                }
+                const auto TargetIdxU32 = static_cast<u32>(ResolvedTarget);
+                bool MergedExisting = false;
+                for (GpuActiveMorphChannel& Existing : Deduped) {
+                    if (Existing.TargetIndex == TargetIdxU32) {
+                        Existing.Weight = std::clamp(Src.Weight, -2.0f, 2.0f);
+                        Existing.PrevWeight = std::clamp(Src.PrevWeight, -2.0f, 2.0f);
+                        MergedExisting = true;
+                        break;
+                    }
+                }
+                if (!MergedExisting && (std::abs(Src.Weight) > 1e-4f || std::abs(Src.PrevWeight) > 1e-4f)) {
+                    Deduped.push_back(
+                        GpuActiveMorphChannel{
+                            .TargetIndex = TargetIdxU32,
+                            .Weight = std::clamp(Src.Weight, -2.0f, 2.0f),
+                            .PrevWeight = std::clamp(Src.PrevWeight, -2.0f, 2.0f),
+                        }
+                    );
+                }
+            }
+        }
+
+        ObjActiveMorphOffset = static_cast<u32>(CpuActiveMorphs.size());
+        for (const GpuActiveMorphChannel& Entry : Deduped) {
+            if (std::abs(Entry.Weight) > 1e-4f || std::abs(Entry.PrevWeight) > 1e-4f) {
+                CpuActiveMorphs.push_back(Entry);
+                ++ObjActiveMorphCount;
+            }
+        }
+    };
+
+    for (usize SubIdx = 0; SubIdx < SubmeshSlices.size(); ++SubIdx) {
+        const GpuSubmeshDrawSlice& Slice = SubmeshSlices[SubIdx];
+        if (Slice.IndexCount == 0u) {
+            continue;
+        }
+        const core::Vec3 RestWorldCenter = core::Vec3{CamRelModel * core::Vec4{Slice.LocalSphereCenter, 1.0f}};
+        const f32 RestWorldRadius = Slice.LocalSphereRadius * MaxScale;
+        core::Vec3 WorldCenter = RestWorldCenter;
+        f32 WorldRadius = RestWorldRadius;
+        if (Obj.BoundsRadiusOverride > 0.0f) {
+            WorldCenter = ObjectRootCamRel;
+            WorldRadius = std::max(
+                Obj.BoundsRadiusOverride * MaxScale,
+                glm::length(RestWorldCenter - ObjectRootCamRel) + RestWorldRadius
+            );
+        } else if (Obj.HasSkinning) {
+            WorldRadius =
+                std::max(RestWorldRadius * 1.25f, glm::length(RestWorldCenter - ObjectRootCamRel) + 0.55f * MaxScale);
+        }
+
+        // Select mesh LOD [0..LodCount-1] from camera distance and LodBias (using character
+        // root distance on skinned/modular parts so all outfit slots transition in
+        // lockstep; other submeshes use the distance to their bounds, see MeshLodDistance).
+        u32 ChosenLod = 0u;
+        if (Obj.ForcedLodLevel >= 0) {
+            ChosenLod = std::min(static_cast<u32>(Obj.ForcedLodLevel), std::max(1u, Slice.LodCount) - 1u);
+        } else if (Slice.LodCount > 1u) {
+            const f32 LodDistance =
+                Obj.HasSkinning ? glm::length(ObjectRootCamRel) : MeshLodDistance(WorldCenter, WorldRadius);
+            ChosenLod = SelectMeshLod(LodDistance, Obj.LodBias, Slice.LodCount);
+        }
+        const u32 LodFirstIndex = Slice.Lods[ChosenLod].FirstIndex;
+        const u32 LodIndexCount = Slice.Lods[ChosenLod].IndexCount;
+        if (LodIndexCount == 0u) {
+            continue;
+        }
+
+        u32 InstFlags = (Obj.CastShadows && !Slice.AlphaBlend) ? interop::InstanceFlagCastShadow : 0u;
+        InstFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
+        if (Obj.ShadingOverride != RenderShadingOverride::FromMaterial) {
+            const u32 OverrideModel = static_cast<u32>(Obj.ShadingOverride) - 1u;
+            InstFlags |= interop::InstanceFlagOverrideShading |
+                ((OverrideModel & interop::InstanceOverrideModelMask) << interop::InstanceOverrideModelShift);
+        }
+        if (Slice.DoubleSided) {
+            InstFlags |= interop::InstanceFlagDoubleSided;
+            if (!Slice.AlphaBlend) {
+                HasDoubleSidedInstances = true;
+            }
+        }
+        if (Slice.AlphaBlend) {
+            InstFlags |= interop::InstanceFlagAlphaBlend;
+        }
+
+        // M6 Toon sub-profile routing (outline hull, hair stencil, eye / brow see-through).
+        const GpuMaterialData* MatData = AssetCache.FindMaterialData(Slice.MaterialIndex);
+        u32 EffectiveShadingModel = (MatData != nullptr) ? MatData->ShadingModel : 0u;
+        if (Obj.ShadingOverride != RenderShadingOverride::FromMaterial) {
+            EffectiveShadingModel = static_cast<u32>(Obj.ShadingOverride) - 1u;
+        }
+        const bool IsToon = EffectiveShadingModel == static_cast<u32>(asset::ShadingModelId::Toon);
+        const auto PartRole = (MatData != nullptr) ? static_cast<asset::MaterialPartRole>(MatData->PartRole)
+                                                   : asset::MaterialPartRole::None;
+        const u32 MatToonFlags = (MatData != nullptr) ? MatData->ToonFlags : 0u;
+        const bool IsEyeOrBrow = PartRole == asset::MaterialPartRole::Eye || PartRole == asset::MaterialPartRole::Brow;
+        if ((Slice.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u) {
+            InstFlags |= interop::InstanceFlagOutlineNormal;
+        }
+        if (IsToon) {
+            ++ToonInstanceCount;
+            if (ToonCfg.Shading.OutlineEnabled && !Slice.AlphaBlend && !IsEyeOrBrow &&
+                (MatToonFlags & asset::MaterialToonFlags::DisableOutline) == 0u) {
+                InstFlags |= interop::InstanceFlagOutline;
+                ++OutlineInstanceCount;
+            }
+            if (PartRole == asset::MaterialPartRole::Hair && !Slice.AlphaBlend) {
+                InstFlags |= interop::InstanceFlagHairStencil;
+                ++HairStencilInstanceCount;
+            }
+        }
+
+        const bool HasValidCurrPalette = Obj.HasSkinning && Obj.BoneCount > 0u &&
+            (static_cast<usize>(Obj.BonePaletteOffset) + Obj.BoneCount <= ActiveScene.BoneMatrices.size());
+        const bool UseMeshSkinning =
+            HasValidCurrPalette && (Slice.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u;
+        if (UseMeshSkinning) {
+            InstFlags |= interop::InstanceFlagHasSkinning;
+        }
+        const auto PrevPaletteBase = static_cast<u32>(ActiveScene.BoneMatrices.size());
+        const bool HasValidPrevPalette = UseMeshSkinning &&
+            (static_cast<usize>(Obj.PrevBonePaletteOffset) + Obj.BoneCount <= ActiveScene.PrevBoneMatrices.size());
+        const u32 EffectivePrevOffset =
+            HasValidPrevPalette ? (PrevPaletteBase + Obj.PrevBonePaletteOffset) : Obj.BonePaletteOffset;
+
+        // Skip morph vertex accumulation on distant LOD2/LOD3 characters (>= 26m).
+        u32 SubActiveMorphOffset = 0u;
+        u32 SubActiveMorphCount = 0u;
+        if (Slice.MorphTargetCount > 0u && ChosenLod < 2u) {
+            ResolveObjMorphSlice(Slice.MorphTargetCount);
+            SubActiveMorphOffset = ObjActiveMorphOffset;
+            SubActiveMorphCount = ObjActiveMorphCount;
+            if (SubActiveMorphCount > 0u) {
+                InstFlags |= interop::InstanceFlagHasMorph;
+            }
+        }
+
+        const auto CurrentInstIdx = static_cast<u32>(CpuInstances.size());
+        GpuInstanceData Inst{};
+        Inst.CameraRelativeModel = CamRelModel;
+        Inst.PrevCameraRelativeModel = PrevCamRelModel;
+        Inst.BoundingSphere = core::Vec4{WorldCenter, WorldRadius};
+        Inst.TintColor = Obj.TintColor;
+        Inst.FirstIndex = LodFirstIndex;
+        Inst.IndexCount = LodIndexCount;
+        Inst.BaseVertex = Slice.BaseVertex;
+        Inst.MaterialIndex = Slice.MaterialIndex;
+        Inst.UvScale = Obj.UvScale;
+        Inst.Flags = InstFlags;
+        Inst.ExtraVertexBase = Slice.ExtraVertexBase;
+        Inst.SkinVertexBase = Slice.SkinVertexBase;
+        Inst.BonePaletteOffset = Obj.BonePaletteOffset;
+        Inst.PrevBonePaletteOffset = EffectivePrevOffset;
+        Inst.BoneCount = UseMeshSkinning ? Obj.BoneCount : 0u;
+        Inst.MorphDeltaBase = Slice.MorphDeltaBase;
+        Inst.MorphVertexStride = Slice.MorphVertexStride;
+        Inst.ActiveMorphOffset = SubActiveMorphOffset;
+        Inst.ActiveMorphCount = SubActiveMorphCount;
+        if (IsToon) {
+            // Head frame: explicit (humanoid head bone) or derived from the object transform
+            // (+Z = face forward, +X = face right, origin = head center).
+            core::Vec3 FaceCenter = ObjectRootCamRel;
+            core::Vec3 FaceForward = core::Vec3{CamRelModel[2]};
+            core::Vec3 FaceRight = core::Vec3{CamRelModel[0]};
+            f32 FaceRadius = std::max(RestWorldRadius, 0.05f);
+            if (Obj.HasFaceFrame) {
+                FaceCenter = Obj.FaceCenterWorld.ToCameraRelative(ActiveScene.Camera.WorldOrigin);
+                FaceForward = Obj.FaceForward;
+                FaceRight = Obj.FaceRight;
+                FaceRadius = std::max(Obj.FaceRadius, 0.01f);
+            }
+            const auto SafeNormalize = [](const core::Vec3& Dir, const core::Vec3& Fallback) {
+                const f32 LenSq = glm::dot(Dir, Dir);
+                return (LenSq > 1e-10f && std::isfinite(LenSq)) ? (Dir / std::sqrt(LenSq)) : Fallback;
+            };
+            Inst.FaceCenterAndRadius = core::Vec4{FaceCenter, FaceRadius};
+            Inst.FaceForward = core::Vec4{SafeNormalize(FaceForward, core::Vec3{0.0f, 0.0f, 1.0f}), 0.0f};
+            Inst.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Vec3{1.0f, 0.0f, 0.0f}), 0.0f};
+        }
+        CpuInstances.push_back(Inst);
+        TotalPbrTriangles += LodIndexCount / 3u;
+
+        if (Slice.AlphaBlend) {
+            if (!ActiveScene.PostProcess.GpuCullingEnabled ||
+                IsSphereInCpuFrustum(PrepFrustumPlanes, Inst.BoundingSphere)) {
+                TransparentDraws.push_back(
+                    TransparentDrawItem{
+                        .InstanceIndex = CurrentInstIdx,
+                        .FirstIndex = LodFirstIndex,
+                        .IndexCount = LodIndexCount,
+                        .BaseVertex = Slice.BaseVertex,
+                        .DoubleSided = Slice.DoubleSided,
+                        .CameraDepthSq = glm::dot(WorldCenter, WorldCenter),
+                        .TieKey = (static_cast<u64>(ObjIdx) << 16u) | (static_cast<u64>(SubIdx) & 0xFFFFULL),
+                    }
+                );
+            }
+        }
+
+        if (IsToon && IsEyeOrBrow && ToonCfg.Shading.SeeThroughEnabled &&
+            (MatToonFlags & asset::MaterialToonFlags::DisableSeeThrough) == 0u &&
+            (!ActiveScene.PostProcess.GpuCullingEnabled ||
+             IsSphereInCpuFrustum(PrepFrustumPlanes, Inst.BoundingSphere))) {
+            SeeThroughDraws.push_back(
+                TransparentDrawItem{
+                    .InstanceIndex = CurrentInstIdx,
+                    .FirstIndex = LodFirstIndex,
+                    .IndexCount = LodIndexCount,
+                    .BaseVertex = Slice.BaseVertex,
+                    .DoubleSided = Slice.DoubleSided,
+                    .CameraDepthSq = glm::dot(WorldCenter, WorldCenter),
+                    .TieKey = (static_cast<u64>(ObjIdx) << 16u) | (static_cast<u64>(SubIdx) & 0xFFFFULL),
+                }
+            );
+        }
+
+        if (SelectedEntityId != 0ULL && Obj.EntityId == SelectedEntityId) {
+            SelectedDraws.push_back(
+                SelectedOutlineDrawItem{
+                    .CamRelModel = CamRelModel,
+                    .FirstIndex = LodFirstIndex,
+                    .IndexCount = LodIndexCount,
+                    .BaseVertex = Slice.BaseVertex,
+                    .MaterialIndex = Slice.MaterialIndex,
+                    .UvScale = Obj.UvScale,
+                    .TintAlpha = Obj.TintColor.w,
+                    .InstanceIndex = CurrentInstIdx,
+                    .UsePbrInstance = true,
+                    .UseMaterialAlphaMask = true,
+                }
+            );
+        }
+    }
+}
+
+bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
+    core::Vec3& SafeSun = F.SafeSun;
+    u32& PbrInstanceCount = F.PbrInstanceCount;
+    std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
+    std::vector<GpuActiveMorphChannel>& CpuActiveMorphs = F.CpuActiveMorphs;
+    std::vector<TransparentDrawItem>& TransparentDraws = F.TransparentDraws;
+    std::vector<TransparentDrawItem>& SeeThroughDraws = F.SeeThroughDraws;
+    u32& ToonInstanceCount = F.ToonInstanceCount;
+    u32& HairStencilInstanceCount = F.HairStencilInstanceCount;
+    bool& RunDepthPrepass = F.RunDepthPrepass;
+    bool& RunSeeThrough = F.RunSeeThrough;
+    bool& RunScreenOcclusion = F.RunScreenOcclusion;
+    RenderToonSettings& ToonCfg = F.ToonCfg;
+
+    PLANA_PROFILE_SCOPE("Renderer::PreparePbrFrame");
+    AssetCache.BeginFrameUploads();
+    AssetCache.SetMaterialOverrides(ActiveScene.MaterialOverrides);
+    if (Assets != nullptr) {
+        (void)AssetCache.EvictUnreferenced(*Assets);
+    }
+
+    if (!EnsureShadowMapArray(ActiveScene.Environment.ShadowMapResolution)) {
+        return false;
+    }
+    BakeIblEnvironmentIfNeeded(SafeSun, ActiveScene.Environment);
+    UpdateToonRampAtlas(ToonCfg);
+    EnsureToonMatCap();
+    UpdateColorLut(ActiveScene.PostProcess.ColorGrading);
+    if (ActiveScene.PostProcess.ToneMapper == ToneMapOperator::TonyMcMapface) {
+        EnsureTonyLut();
+    }
+
+    const core::WorldPos64 PrevCamOrigin = HasPrevCamera ? PrevCameraOrigin : ActiveScene.Camera.WorldOrigin;
+    CameraData PrepCam = ActiveScene.Camera;
+    const u32 PrepW = ViewportCompositionMode ? ViewportWidth : TargetWidth;
+    const u32 PrepH = ViewportCompositionMode ? ViewportHeight : TargetHeight;
+    if (PrepH > 0) {
+        PrepCam.AspectRatio = static_cast<f32>(PrepW) / static_cast<f32>(PrepH);
+    }
+    const std::array<core::Vec4, 6> PrepFrustumPlanes = ExtractFrustumPlanesZo(PrepCam.ComputeCameraRelativeViewProj());
+
+    CpuInstances.reserve(ActiveScene.Objects.size() * 2u + 1u);
+    std::vector<GpuSubmeshDrawSlice> SubmeshSlices;
+
+    for (usize ObjIdx = 0; ObjIdx < ActiveScene.Objects.size(); ++ObjIdx) {
+        AppendObjectInstances(F, ObjIdx, PrevCamOrigin, PrepFrustumPlanes, SubmeshSlices);
+    }
+
+    PLANA_PROFILE_SCOPE("Renderer::FinalizePbrInstances");
+    const auto BackToFront = [](const TransparentDrawItem& Lhs, const TransparentDrawItem& Rhs) {
+        const f32 DepthL = std::isfinite(Lhs.CameraDepthSq) ? Lhs.CameraDepthSq : 0.0f;
+        const f32 DepthR = std::isfinite(Rhs.CameraDepthSq) ? Rhs.CameraDepthSq : 0.0f;
+        if (DepthL != DepthR) {
+            return DepthL > DepthR;
+        }
+        return Lhs.TieKey < Rhs.TieKey;
+    };
+    std::ranges::sort(TransparentDraws, BackToFront);
+    std::ranges::sort(SeeThroughDraws, BackToFront);
+
+    const bool WantsSeeThrough = ToonCfg.Shading.SeeThroughEnabled && HairStencilInstanceCount > 0u &&
+        !SeeThroughDraws.empty() && Pipelines.PrepassHairStencilPipeline.IsValid() &&
+        Pipelines.SeeThroughSingleSidedPipeline.IsValid() && Pipelines.SeeThroughDoubleSidedPipeline.IsValid();
+    const bool PrepassAvailable = PrepassDepth.IsValid() && PrepassDepthBindless != rhi::Device::InvalidBindlessIndex &&
+        Pipelines.PrepassSingleSidedPipeline.IsValid() && Pipelines.PrepassDoubleSidedPipeline.IsValid();
+    const bool WantsScreenOcclusion = !CpuInstances.empty() &&
+        (ActiveScene.PostProcess.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f) &&
+        Pipelines.ScreenOcclusionPipeline.IsValid() && Pipelines.ScreenOcclusionDenoisePipeline.IsValid() &&
+        ScreenOcclusionBindless[0] != rhi::Device::InvalidBindlessIndex &&
+        ScreenOcclusionBindless[1] != rhi::Device::InvalidBindlessIndex;
+    RunDepthPrepass = PrepassAvailable &&
+        ((ToonInstanceCount > 0u &&
+          (ToonCfg.Shading.RimEnabled || ToonCfg.Shading.HairShadowEnabled || WantsSeeThrough)) ||
+         WantsScreenOcclusion);
+    RunScreenOcclusion = RunDepthPrepass && WantsScreenOcclusion;
+    RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
+
+    AssetCache.SyncMaterialBuffer();
+    PbrInstanceCount = static_cast<u32>(CpuInstances.size());
+    const usize TotalBoneMatrices = ActiveScene.BoneMatrices.size() + ActiveScene.PrevBoneMatrices.size();
+    if (!EnsureInstanceAndIndirectCapacity(PbrInstanceCount) || !EnsureBonePaletteCapacity(TotalBoneMatrices) ||
+        !EnsureActiveMorphCapacity(CpuActiveMorphs.size())) {
+        return false;
+    }
+    return true;
+}
+
+bool Renderer::ImplState::PrepareDebugLinesAndOverlay(FrameState& F) {
+    DemoSceneKind& Mode = F.Mode;
+    u32& DepthLineVertexCount = F.DepthLineVertexCount;
+    u32& OverlayLineVertexCount = F.OverlayLineVertexCount;
+    std::vector<DebugLineGpuVertex>& DepthVerts = F.DepthVerts;
+    std::vector<DebugLineGpuVertex>& OverlayVerts = F.OverlayVerts;
+    bool& HasDebugLines = F.HasDebugLines;
+    bool& HasOverlay = F.HasOverlay;
+
+    DepthLineVertexCount = 0;
+    OverlayLineVertexCount = 0;
+    HasDebugLines = (Mode != DemoSceneKind::Triangle) && !ActiveScene.DebugLines.empty();
+
+    if (HasDebugLines) {
+        const usize TotalVerts = ActiveScene.DebugLines.size() * 2ULL;
+        if (!EnsureDebugLineBufferCapacity(TotalVerts)) {
+            return false;
+        }
+
+        DepthVerts.reserve(TotalVerts);
+        for (const DebugLineSegment& Seg : ActiveScene.DebugLines) {
+            auto& Dest = Seg.DepthTest ? DepthVerts : OverlayVerts;
+            Dest.push_back(DebugLineGpuVertex{.Position = Seg.CameraRelativeStart, .Color = Seg.Color});
+            Dest.push_back(DebugLineGpuVertex{.Position = Seg.CameraRelativeEnd, .Color = Seg.Color});
+        }
+
+        DepthLineVertexCount = static_cast<u32>(DepthVerts.size());
+        OverlayLineVertexCount = static_cast<u32>(OverlayVerts.size());
+    }
+
+    // 3. Ensure 2D Overlay dynamic buffer capacity BEFORE BeginFrame
+    HasOverlay = !PendingOverlay.IsEmpty();
+    if (HasOverlay) {
+        if (!EnsureOverlayBufferCapacity(PendingOverlay.Vertices.size(), PendingOverlay.Indices.size())) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void Renderer::ImplState::UploadDebugLinesAndOverlay(FrameState& F) {
+    std::vector<DebugLineGpuVertex>& DepthVerts = F.DepthVerts;
+    std::vector<DebugLineGpuVertex>& OverlayVerts = F.OverlayVerts;
+    bool& HasDebugLines = F.HasDebugLines;
+    bool& HasOverlay = F.HasOverlay;
+    u32& RingSlot = F.RingSlot;
+    rhi::BufferHandle& ActiveLineBuffer = F.ActiveLineBuffer;
+    rhi::BufferHandle& ActiveOverlayVb = F.ActiveOverlayVb;
+    rhi::BufferHandle& ActiveOverlayIb = F.ActiveOverlayIb;
+
+    if (HasDebugLines) {
+        ActiveLineBuffer = DebugLineBuffers[RingSlot];
+        if (void* Mapped = RhiDevice.MapBuffer(ActiveLineBuffer); Mapped != nullptr) {
+            auto* OutBytes = static_cast<u8*>(Mapped);
+            if (!DepthVerts.empty()) {
+                std::memcpy(OutBytes, DepthVerts.data(), DepthVerts.size() * sizeof(DebugLineGpuVertex));
+            }
+            if (!OverlayVerts.empty()) {
+                std::memcpy(
+                    OutBytes + DepthVerts.size() * sizeof(DebugLineGpuVertex),
+                    OverlayVerts.data(),
+                    OverlayVerts.size() * sizeof(DebugLineGpuVertex)
+                );
+            }
+            RhiDevice.UnmapBuffer(ActiveLineBuffer);
+        }
+    }
+
+    if (HasOverlay) {
+        ActiveOverlayVb = OverlayVertexBuffers[RingSlot];
+        ActiveOverlayIb = OverlayIndexBuffers[RingSlot];
+        if (void* MappedVb = RhiDevice.MapBuffer(ActiveOverlayVb); MappedVb != nullptr) {
+            std::memcpy(
+                MappedVb,
+                PendingOverlay.Vertices.data(),
+                PendingOverlay.Vertices.size() * sizeof(OverlayVertex)
+            );
+            RhiDevice.UnmapBuffer(ActiveOverlayVb);
+        }
+        if (void* MappedIb = RhiDevice.MapBuffer(ActiveOverlayIb); MappedIb != nullptr) {
+            std::memcpy(MappedIb, PendingOverlay.Indices.data(), PendingOverlay.Indices.size() * sizeof(u32));
+            RhiDevice.UnmapBuffer(ActiveOverlayIb);
+        }
+    }
+}
+
+bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
+    core::Vec3& SafeSun = F.SafeSun;
+    std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
+    std::vector<GpuActiveMorphChannel>& CpuActiveMorphs = F.CpuActiveMorphs;
+    bool& RunDepthPrepass = F.RunDepthPrepass;
+    bool& RunScreenOcclusion = F.RunScreenOcclusion;
+    core::Vec2& ScreenJitterNdc = F.ScreenJitterNdc;
+    RenderToonSettings& ToonCfg = F.ToonCfg;
+    u32& RingSlot = F.RingSlot;
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    CameraData& Cam = F.Cam;
+    u32& ActiveCascadeCount = F.ActiveCascadeCount;
+    std::array<core::Mat4, 4>& CascadeMatrices = F.CascadeMatrices;
+    core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
+
+    if (!CpuInstances.empty()) {
+        if (void* MappedInst = RhiDevice.MapBuffer(InstanceBuffers[RingSlot]); MappedInst != nullptr) {
+            std::memcpy(MappedInst, CpuInstances.data(), CpuInstances.size() * sizeof(GpuInstanceData));
+            RhiDevice.UnmapBuffer(InstanceBuffers[RingSlot]);
+        }
+    }
+    const usize CurrBoneCount = ActiveScene.BoneMatrices.size();
+    const usize PrevBoneCount = ActiveScene.PrevBoneMatrices.size();
+    if (CurrBoneCount + PrevBoneCount > 0u) {
+        if (void* MappedBones = RhiDevice.MapBuffer(BonePaletteBuffers[RingSlot]); MappedBones != nullptr) {
+            auto* DstMats = static_cast<core::Mat4*>(MappedBones);
+            if (CurrBoneCount > 0u) {
+                std::memcpy(DstMats, ActiveScene.BoneMatrices.data(), CurrBoneCount * sizeof(core::Mat4));
+            }
+            if (PrevBoneCount > 0u) {
+                std::memcpy(
+                    DstMats + CurrBoneCount,
+                    ActiveScene.PrevBoneMatrices.data(),
+                    PrevBoneCount * sizeof(core::Mat4)
+                );
+            }
+            RhiDevice.UnmapBuffer(BonePaletteBuffers[RingSlot]);
+        }
+    }
+    if (!CpuActiveMorphs.empty()) {
+        if (void* MappedMorphs = RhiDevice.MapBuffer(ActiveMorphBuffers[RingSlot]); MappedMorphs != nullptr) {
+            std::memcpy(MappedMorphs, CpuActiveMorphs.data(), CpuActiveMorphs.size() * sizeof(GpuActiveMorphChannel));
+            RhiDevice.UnmapBuffer(ActiveMorphBuffers[RingSlot]);
+        }
+    }
+
+    core::Vec4 CascadeSplits{};
+    ComputeCascadedShadowMatrices(
+        Cam,
+        SafeSun,
+        ActiveScene.Environment,
+        ShadowMapResolution,
+        ActiveCascadeCount,
+        CascadeSplits,
+        CascadeMatrices
+    );
+    LastCascadeSplits = {CascadeSplits.x, CascadeSplits.y, CascadeSplits.z, CascadeSplits.w};
+
+    core::Mat4 JitteredProj = Cam.ComputeProjection();
+    if (ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa) {
+        const u32 SampleIdx = static_cast<u32>((TemporalFrame() % 8ULL) + 1ULL);
+        const f32 JitterX = (HaltonSequence(SampleIdx, 2u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewW));
+        const f32 JitterY = (HaltonSequence(SampleIdx, 3u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewH));
+        JitteredProj[2][0] += JitterX;
+        JitteredProj[2][1] += JitterY;
+        // Clip x/y gain Jitter * viewZ while clip w = -viewZ, so NDC moves by -Jitter.
+        ScreenJitterNdc = core::Vec2{-JitterX, -JitterY};
+    }
+    const core::Mat4 JitteredViewProj = JitteredProj * Cam.ComputeCameraRelativeView();
+
+    // PrevCameraRelativeModel in GpuInstanceData already subtracts PrevCameraOrigin, and
+    // CameraData::ComputeCameraRelativeView() is pure rotation around (0,0,0), so
+    // PrevUnjitteredViewProj requires no extra camera-origin translation!
+    const core::Mat4 PrevAdjustedViewProj = HasPrevCamera ? this->PrevUnjitteredViewProj : UnjitteredViewProj;
+
+    GpuSceneGlobals Globals{};
+    Globals.CameraRelativeViewProj = JitteredViewProj;
+    Globals.UnjitteredViewProj = UnjitteredViewProj;
+    Globals.PrevUnjitteredViewProj = PrevAdjustedViewProj;
+    Globals.InvViewProj = glm::inverse(UnjitteredViewProj);
+    Globals.CascadeViewProj = CascadeMatrices;
+    Globals.CascadeSplitsViewZ = CascadeSplits;
+    Globals.SunDirectionAndIntensity = core::Vec4{SafeSun, ActiveScene.Environment.SunIntensity};
+    Globals.SunColorAndIblIntensity = core::Vec4{
+        ActiveScene.Environment.SunColor,
+        ActiveScene.Environment.IblIntensity,
+    };
+    Globals.SkyHorizonColor = core::Vec4{ActiveScene.Environment.SkyHorizonColor, 1.0f};
+    Globals.SkyZenithColor = core::Vec4{ActiveScene.Environment.SkyZenithColor, 1.0f};
+    Globals.GroundAlbedoColor = core::Vec4{ActiveScene.Environment.GroundColor, 1.0f};
+    Globals.IrradianceCubeBindless = IrradianceCubeBindless;
+    Globals.PrefilteredCubeBindless = PrefilteredCubeBindless;
+    Globals.SkyCubeBindless = SkyCubeBindless;
+    Globals.BrdfLutBindless = BrdfLutBindless;
+    Globals.ShadowArrayBindless = ShadowArrayBindless;
+    Globals.CascadeCount = ActiveCascadeCount;
+    Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
+    Globals.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
+    Globals.ShadowNormalBias = ActiveScene.Environment.ShadowNormalBias;
+    Globals.ShadowPcfRadius = 1.25f / static_cast<f32>(std::max(1u, ShadowMapResolution));
+    Globals.DebugViewMode = ActiveScene.PostProcess.DebugViewMode;
+    Globals.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
+    Globals.BonePaletteBufferBindless = BonePaletteBindless[RingSlot];
+    Globals.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
+    Globals.ActiveMorphBufferBindless = ActiveMorphBindless[RingSlot];
+
+    // M6 camera + Toon look block. Pixel-authored widths scale with the viewport height.
+    const f32 ViewWf = static_cast<f32>(std::max(1u, ViewW));
+    const f32 ViewHf = static_cast<f32>(std::max(1u, ViewH));
+    const f32 PixelScale = ViewHf / std::max(1.0f, ToonCfg.OutlineReferenceHeightPixels);
+    Globals.CameraRelativeView = Cam.ComputeCameraRelativeView();
+    Globals.ViewportSizeAndInv = core::Vec4{ViewWf, ViewHf, 1.0f / ViewWf, 1.0f / ViewHf};
+    Globals.CameraParams = core::Vec4{
+        Cam.NearPlane,
+        Cam.FarPlane,
+        std::tan(Cam.FovYRadians * 0.5f),
+        Cam.AspectRatio,
+    };
+    Globals.ToonLightParams = core::Vec4{
+        ToonCfg.Shading.DirectLightScale,
+        ToonCfg.Shading.AmbientScale,
+        ToonCfg.Shading.IblFlatten,
+        ToonCfg.Shading.MinShadowLight,
+    };
+    Globals.ToonIndirectParams = core::Vec4{
+        ToonCfg.Shading.IndirectCameraPull,
+        ToonCfg.Shading.IndirectHeadSpherical,
+        ToonCfg.Shading.IndirectMaxSaturation,
+        ToonCfg.Shading.IndirectSkinSaturation,
+    };
+    Globals.ToonIndirectRangeAndSelfShadow = core::Vec4{
+        ToonCfg.Shading.IndirectMinValueRatio,
+        ToonCfg.Shading.IndirectMaxValueRatio,
+        ToonCfg.Shading.SelfShadowSkipM,
+        0.0f,
+    };
+    Globals.ToonLightLimitParams = core::Vec4{ToonCfg.Shading.LightMax, ToonCfg.Shading.RimLightFacing, 0.0f, 0.0f};
+    Globals.ToonSssTintAndStrength = core::Vec4{ToonCfg.Shading.SssTint, ToonCfg.Shading.SssStrength};
+    Globals.ToonRimColorAndStrength = core::Vec4{ToonCfg.Shading.RimColor, ToonCfg.Shading.RimStrength};
+    Globals.ToonRimParams = core::Vec4{
+        ToonCfg.Shading.RimWidthPixels * PixelScale,
+        ToonCfg.Shading.RimDepthThresholdM,
+        ToonCfg.Shading.RimShadowSideScale,
+        ToonCfg.Shading.RimEnabled ? 1.0f : 0.0f,
+    };
+    Globals.ToonFaceParams =
+        core::Vec4{ToonCfg.Shading.FaceSdfSoftness, ToonCfg.Shading.FaceSphericalNormalBlend, 0.0f, 0.0f};
+    Globals.ToonHairShadowParams = core::Vec4{
+        ToonCfg.Shading.HairShadowOffsetPixels * PixelScale,
+        ToonCfg.Shading.HairShadowStrength,
+        ToonCfg.Shading.HairShadowMaxDepthM,
+        ToonCfg.Shading.HairShadowEnabled ? 1.0f : 0.0f,
+    };
+    Globals.ToonHairSpecParams = core::Vec4{
+        ToonCfg.Shading.HairSpecularStrength,
+        ToonCfg.Shading.HairSpecularExponent,
+        ToonCfg.Shading.HairSpecularShift,
+        0.0f,
+    };
+    Globals.ToonHairSpecParams2 = core::Vec4{
+        ToonCfg.Shading.HairSecondaryStrength,
+        ToonCfg.Shading.HairSecondaryExponent,
+        ToonCfg.Shading.HairSecondaryShift,
+        0.0f,
+    };
+    Globals.ToonEyeParams = core::Vec4{
+        ToonCfg.Shading.EyeParallaxDepth,
+        ToonCfg.Shading.EyeHighlightStrength,
+        ToonCfg.Shading.EyeHighlightExponent,
+        ToonCfg.Shading.SeeThroughOpacity,
+    };
+    Globals.ToonSpecParams = core::Vec4{ToonCfg.Shading.SpecularStrength, ToonCfg.Shading.MatCapStrength, 0.0f, 0.0f};
+    Globals.ToonOutlineParams = core::Vec4{
+        ToonCfg.Shading.OutlineWidthPixels * PixelScale,
+        ToonCfg.Shading.OutlineMaxWidthM,
+        ToonCfg.Shading.OutlineFadeStartM,
+        ToonCfg.Shading.OutlineFadeEndM,
+    };
+    Globals.ToonOutlineColorAndBias = core::Vec4{ToonCfg.Shading.OutlineDarkTint, ToonCfg.Shading.OutlineDepthBias};
+    Globals.ToonRampAtlasBindless = ToonRampAtlasBindless;
+    Globals.ToonMatCapBindless = ToonMatCapBindless;
+    Globals.PrepassDepthBindless = RunDepthPrepass ? PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
+    Globals.ScreenOcclusionBindless =
+        RunScreenOcclusion ? ScreenOcclusionBindless[1] : rhi::Device::InvalidBindlessIndex;
+    Globals.ToonScreenAoStrength = ToonCfg.Shading.ScreenAoStrength;
+    if (!PrepareLocalLights(Cam, RingSlot, Globals) || !PrepareVolumetrics(Cam, RingSlot, ViewW, ViewH)) {
+        return false;
+    }
+
+    if (void* MappedGlobals = RhiDevice.MapBuffer(GlobalsBuffers[RingSlot]); MappedGlobals != nullptr) {
+        std::memcpy(MappedGlobals, &Globals, sizeof(GpuSceneGlobals));
+        RhiDevice.UnmapBuffer(GlobalsBuffers[RingSlot]);
+    }
+    return true;
+}
+
+void Renderer::ImplState::AddLegacyScenePasses(FrameState& F) {
+    bool& DoCapture = F.DoCapture;
+    DemoSceneKind& Mode = F.Mode;
+    bool& HasDebugLines = F.HasDebugLines;
+    bool& HasOverlay = F.HasOverlay;
+    core::Vec3& SafeSun = F.SafeSun;
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    CameraData& Cam = F.Cam;
+    RgTextureHandle& RgViewportColor = F.RgViewportColor;
+    RgTextureHandle& RgViewportDepth = F.RgViewportDepth;
+    bool& HasSelectionOutline = F.HasSelectionOutline;
+
+    const RgTextureHandle RgChecker =
+        Graph.ImportTexture("BindlessChecker", CheckerTexture, rhi::ResourceState::ShaderRead);
+    const RgBufferHandle RgPalette =
+        Graph.ImportBuffer("BindlessPalette", PaletteStorageBuffer, rhi::ResourceState::ShaderRead);
+
+    Graph.AddPass(
+        "OpaqueGeometryPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteColor(RgViewportColor, true, core::Vec4{0.05f, 0.07f, 0.11f, 1.0f});
+            Builder.WriteDepth(RgViewportDepth, true, 1.0f);
+            if (Mode != DemoSceneKind::Triangle) {
+                Builder.ReadTexture(RgChecker, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgPalette, rhi::ResourceState::ShaderRead);
+            }
+            if (!HasSelectionOutline && !HasDebugLines && !HasOverlay && !ViewportCompositionMode && !DoCapture &&
+                !RhiDevice.HasSwapchain()) {
+                Builder.MarkSideEffect();
+            }
+        },
+        [this, Mode, ViewW, ViewH, Cam, SafeSun](rhi::CommandList& PassCmd) {
+            PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
+
+            if (Mode == DemoSceneKind::Triangle) {
+                PassCmd.BindGraphicsPipeline(Pipelines.TrianglePipeline);
+                PassCmd.BindVertexBuffer(TriangleVertexBuffer);
+                PassCmd.Draw(3, 1, 0, 0);
+                ++LastStats.DrawCalls;
+                LastStats.TrianglesSubmitted += 1;
+                return;
+            }
+
+            if (ActiveScene.Objects.empty()) {
+                return;
+            }
+
+            PassCmd.BindGraphicsPipeline(Pipelines.CubePipeline);
+            PassCmd.BindVertexBuffer(MeshVertexBuffer);
+            PassCmd.BindIndexBufferU32(MeshIndexBuffer);
+
+            const core::Mat4 ViewProj = Cam.ComputeCameraRelativeViewProj();
+            for (const RenderObject& Obj : ActiveScene.Objects) {
+                const MeshSlice& Slice = GeometryAtlas.GetSlice(Obj.MeshKind);
+                const core::Mat4 CameraRelModel = Obj.BuildCameraRelativeModelMatrix(Cam.WorldOrigin);
+                const core::Mat3 NormalMat = Obj.BuildNormalMatrix();
+
+                GpuDrawPushConstants Push{};
+                Push.CameraRelativeMvp = ViewProj * CameraRelModel;
+                Push.NormalCol0AndLightX = core::Vec4{NormalMat[0].x, NormalMat[0].y, NormalMat[0].z, SafeSun.x};
+                Push.NormalCol1AndLightY = core::Vec4{NormalMat[1].x, NormalMat[1].y, NormalMat[1].z, SafeSun.y};
+                Push.NormalCol2AndLightZ = core::Vec4{NormalMat[2].x, NormalMat[2].y, NormalMat[2].z, SafeSun.z};
+                Push.BindlessTextureIndex = CheckerBindlessIndex;
+                Push.BindlessBufferIndex = PaletteBindlessIndex;
+                Push.TintRgba8 = PackColorRgba8(Obj.TintColor);
+                Push.Flags = PackDrawFlags(Obj.UseBindlessChecker, Obj.UvScale);
+
+                PassCmd.PushConstants(Pipelines.CubePipeline, &Push, sizeof(Push), 0);
+                PassCmd.DrawIndexed(Slice.IndexCount, 1, Slice.FirstIndex, Slice.VertexOffset, 0);
+                ++LastStats.DrawCalls;
+                ++LastStats.InstancesSubmitted;
+                LastStats.TrianglesSubmitted += Slice.IndexCount / 3u;
+            }
+        }
+    );
+}
+
+void Renderer::ImplState::ImportPbrResources(FrameState& F) {
+    u32& PbrInstanceCount = F.PbrInstanceCount;
+    u32& TotalPbrTriangles = F.TotalPbrTriangles;
+    u32& ToonInstanceCount = F.ToonInstanceCount;
+    u32& HairStencilInstanceCount = F.HairStencilInstanceCount;
+    u32& RingSlot = F.RingSlot;
+    u32& ActiveCascadeCount = F.ActiveCascadeCount;
+    RgBufferHandle& RgGlobals = F.RgGlobals;
+    RgBufferHandle& RgInstances = F.RgInstances;
+    RgBufferHandle& RgMaterials = F.RgMaterials;
+    RgBufferHandle& RgSkinVtx = F.RgSkinVtx;
+    RgBufferHandle& RgBones = F.RgBones;
+    RgBufferHandle& RgMorphDeltas = F.RgMorphDeltas;
+    RgBufferHandle& RgActiveMorphs = F.RgActiveMorphs;
+    RgTextureHandle& RgHdrColor = F.RgHdrColor;
+    RgTextureHandle& RgVelocity = F.RgVelocity;
+    RgTextureHandle& RgShadowArray = F.RgShadowArray;
+    RgBufferHandle& RgIndirect = F.RgIndirect;
+    RgBufferHandle& RgCounts = F.RgCounts;
+    RgBufferHandle& RgExtraVtx = F.RgExtraVtx;
+    RgBufferHandle& RgHistogram = F.RgHistogram;
+    RgBufferHandle& RgExposure = F.RgExposure;
+
+    RgHdrColor = Graph.ImportTexture("HdrSceneColor", this->HdrSceneColor, HdrColorState);
+    RgVelocity = Graph.ImportTexture("VelocityBuffer", VelocityTexture, VelocityState);
+    RgShadowArray =
+        Graph.ImportTexture("CsmShadowArray", ShadowArrayTex, ShadowArrayState, 1u, ImplState::MaxShadowCascades);
+    RgGlobals = Graph.ImportBuffer("PbrGlobals", GlobalsBuffers[RingSlot], rhi::ResourceState::ShaderRead);
+    RgInstances = Graph.ImportBuffer("PbrInstances", InstanceBuffers[RingSlot], rhi::ResourceState::ShaderRead);
+    RgIndirect = Graph.ImportBuffer("PbrIndirectCmds", IndirectBuffers[RingSlot], rhi::ResourceState::Undefined);
+    RgCounts = Graph.ImportBuffer("PbrDrawCounts", DrawCountBuffers[RingSlot], rhi::ResourceState::Undefined);
+    RgMaterials =
+        Graph.ImportBuffer("GlobalMaterialTable", AssetCache.GetMaterialBuffer(), rhi::ResourceState::ShaderRead);
+    RgExtraVtx =
+        Graph.ImportBuffer("GlobalExtraVertexArena", AssetCache.GetExtraVertexBuffer(), rhi::ResourceState::ShaderRead);
+    RgSkinVtx =
+        Graph.ImportBuffer("GlobalSkinVertexArena", AssetCache.GetSkinVertexBuffer(), rhi::ResourceState::ShaderRead);
+    RgBones = Graph.ImportBuffer("PbrBonePalettes", BonePaletteBuffers[RingSlot], rhi::ResourceState::ShaderRead);
+    RgMorphDeltas =
+        Graph.ImportBuffer("GlobalMorphDeltaArena", AssetCache.GetMorphDeltaBuffer(), rhi::ResourceState::ShaderRead);
+    RgActiveMorphs =
+        Graph.ImportBuffer("PbrActiveMorphs", ActiveMorphBuffers[RingSlot], rhi::ResourceState::ShaderRead);
+    RgHistogram =
+        Graph.ImportBuffer("LuminanceHistogram", LuminanceHistogramBuffer, rhi::ResourceState::StorageReadWrite);
+    RgExposure = Graph.ImportBuffer("ExposureState", ExposureStateBuffer, rhi::ResourceState::ShaderRead);
+
+    LastStats.InstancesSubmitted = PbrInstanceCount;
+    LastStats.TrianglesSubmitted = TotalPbrTriangles;
+    LastStats.ShadowCascadesRendered = ActiveCascadeCount;
+    LastStats.UploadedAssetBytes = AssetCache.GetLastFrameUploadedBytes();
+    LastStats.ToonInstances = ToonInstanceCount;
+    LastStats.HairStencilInstances = HairStencilInstanceCount;
+}
+
+void Renderer::ImplState::AddCullPasses(FrameState& F) {
+    u32& PbrInstanceCount = F.PbrInstanceCount;
+    bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
+    u32& OutlineInstanceCount = F.OutlineInstanceCount;
+    bool& RunSeeThrough = F.RunSeeThrough;
+    u32& RingSlot = F.RingSlot;
+    u32& ActiveCascadeCount = F.ActiveCascadeCount;
+    std::array<core::Mat4, 4>& CascadeMatrices = F.CascadeMatrices;
+    core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
+    RgBufferHandle& RgInstances = F.RgInstances;
+    RgBufferHandle& RgIndirect = F.RgIndirect;
+    RgBufferHandle& RgCounts = F.RgCounts;
+    u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
+    std::vector<LocalShadowView>& FrameLocalShadowViews = F.FrameLocalShadowViews;
+    bool& GpuCullOn = F.GpuCullOn;
+
+    // Pass 1: Clear GPU indirect draw count buffer (and indirect commands if fallback path)
+    const bool NeedsZeroIndirect = !RhiDevice.GetProperties().SupportsDrawIndirectCount;
+    Graph.AddPass(
+        "ResetIndirectCountsPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteBuffer(RgCounts, rhi::ResourceState::TransferDst);
+            if (NeedsZeroIndirect) {
+                Builder.WriteBuffer(RgIndirect, rhi::ResourceState::TransferDst);
+            }
+        },
+        [this, RingSlot, NeedsZeroIndirect, PbrInstanceCount](rhi::CommandList& PassCmd) {
+            PassCmd.FillBufferU32(DrawCountBuffers[RingSlot], 0, interop::IndirectViewCount * sizeof(u32), 0u);
+            if (NeedsZeroIndirect && PbrInstanceCount > 0u) {
+                const u64 IndBytes = static_cast<u64>(PbrInstanceCount) * interop::IndirectViewCount *
+                    sizeof(rhi::DrawIndexedIndirectCommand);
+                PassCmd.FillBufferU32(IndirectBuffers[RingSlot], 0, IndBytes, 0u);
+            }
+        }
+    );
+
+    // Pass 2: GPU Frustum Culling Compute Pass (CSM Cascades + Main Camera Views + spot shadow tiles)
+    IndirectSliceCapacity = std::max(1u, PbrInstanceCount);
+    FrameLocalShadowViews = LocalShadowViews;
+    GpuCullOn = ActiveScene.PostProcess.GpuCullingEnabled;
+
+    Graph.AddPass(
+        "GpuCullInstancesPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
+            Builder.WriteBuffer(RgIndirect, rhi::ResourceState::StorageReadWrite);
+            Builder.WriteBuffer(RgCounts, rhi::ResourceState::StorageReadWrite);
+        },
+        [this,
+         RingSlot,
+         PbrInstanceCount,
+         IndirectSliceCapacity,
+         ActiveCascadeCount,
+         CascadeMatrices,
+         UnjitteredViewProj,
+         GpuCullOn,
+         HasDoubleSidedInstances,
+         OutlineInstanceCount,
+         RunSeeThrough,
+         FrameLocalShadowViews](rhi::CommandList& PassCmd) {
+            if (PbrInstanceCount == 0u) {
+                return;
+            }
+            PassCmd.BindComputePipeline(Pipelines.CullPipeline);
+            const u32 GroupCountX = (PbrInstanceCount + 63u) / 64u;
+
+            for (u32 CascadeIdx = 0; CascadeIdx < ActiveCascadeCount; ++CascadeIdx) {
+                CullPushConstants Push{};
+                Push.FrustumPlanes = ExtractFrustumPlanesZo(CascadeMatrices[CascadeIdx]);
+                // Disable ortho near plane because ShadowPipeline uses DepthClampEnable=true
+                // to clamp tall/distant sunward shadow casters to z=0.0.
+                Push.FrustumPlanes[4] = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
+                Push.InstanceCount = PbrInstanceCount;
+                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+                Push.IndirectBufferBindless = IndirectBindless[RingSlot];
+                Push.CountBufferBindless = DrawCountBindless[RingSlot];
+                Push.CountElementIndex = CascadeIdx;
+                Push.IndirectBaseOffset = CascadeIdx * IndirectSliceCapacity;
+                Push.FilterFlags = interop::CullFilterShadowCasters;
+                Push.CullingEnabled = GpuCullOn ? 1u : 0u;
+                PassCmd.PushComputeConstants(Pipelines.CullPipeline, &Push, sizeof(Push), 0);
+                PassCmd.Dispatch(GroupCountX, 1, 1);
+            }
+
+            // Spot shadow tiles: slots IndirectViewLocalShadow0 + tile index (shadow casters only).
+            for (u32 TileIdx = 0; TileIdx < static_cast<u32>(FrameLocalShadowViews.size()); ++TileIdx) {
+                const u32 Slot = interop::IndirectViewLocalShadow0 + TileIdx;
+                CullPushConstants Push{};
+                Push.FrustumPlanes = ExtractFrustumPlanesZo(FrameLocalShadowViews[TileIdx].ViewProj);
+                Push.InstanceCount = PbrInstanceCount;
+                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+                Push.IndirectBufferBindless = IndirectBindless[RingSlot];
+                Push.CountBufferBindless = DrawCountBindless[RingSlot];
+                Push.CountElementIndex = Slot;
+                Push.IndirectBaseOffset = Slot * IndirectSliceCapacity;
+                Push.FilterFlags = interop::CullFilterShadowCasters;
+                Push.CullingEnabled = GpuCullOn ? 1u : 0u;
+                PassCmd.PushComputeConstants(Pipelines.CullPipeline, &Push, sizeof(Push), 0);
+                PassCmd.Dispatch(GroupCountX, 1, 1);
+            }
+
+            // Main View Slot 4: Single-Sided (or all if no double-sided instances exist)
+            CullPushConstants MainPush{};
+            MainPush.FrustumPlanes = ExtractFrustumPlanesZo(UnjitteredViewProj);
+            MainPush.InstanceCount = PbrInstanceCount;
+            MainPush.InstanceBufferBindless = InstanceBindless[RingSlot];
+            MainPush.IndirectBufferBindless = IndirectBindless[RingSlot];
+            MainPush.CountBufferBindless = DrawCountBindless[RingSlot];
+            MainPush.CountElementIndex = interop::IndirectViewMainSingleSided;
+            MainPush.IndirectBaseOffset = interop::IndirectViewMainSingleSided * IndirectSliceCapacity;
+            MainPush.FilterFlags = HasDoubleSidedInstances ? interop::CullFilterSingleSided : 0u;
+            MainPush.CullingEnabled = GpuCullOn ? 1u : 0u;
+            PassCmd.PushComputeConstants(Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
+            PassCmd.Dispatch(GroupCountX, 1, 1);
+
+            // Main View Slot 5: Double-Sided instances
+            if (HasDoubleSidedInstances) {
+                MainPush.CountElementIndex = interop::IndirectViewMainDoubleSided;
+                MainPush.IndirectBaseOffset = interop::IndirectViewMainDoubleSided * IndirectSliceCapacity;
+                MainPush.FilterFlags = interop::CullFilterDoubleSided;
+                PassCmd.PushComputeConstants(Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
+                PassCmd.Dispatch(GroupCountX, 1, 1);
+            }
+
+            // Main View Slot 6: Toon instances drawn again as inverted-hull outlines
+            if (OutlineInstanceCount > 0u) {
+                MainPush.CountElementIndex = interop::IndirectViewOutline;
+                MainPush.IndirectBaseOffset = interop::IndirectViewOutline * IndirectSliceCapacity;
+                MainPush.FilterFlags = interop::CullFilterOutline;
+                PassCmd.PushComputeConstants(Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
+                PassCmd.Dispatch(GroupCountX, 1, 1);
+            }
+
+            // Main View Slot 7: Toon hair instances re-drawn to tag the prepass stencil
+            if (RunSeeThrough) {
+                MainPush.CountElementIndex = interop::IndirectViewHairStencil;
+                MainPush.IndirectBaseOffset = interop::IndirectViewHairStencil * IndirectSliceCapacity;
+                MainPush.FilterFlags = interop::CullFilterHairStencil;
+                PassCmd.PushComputeConstants(Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
+                PassCmd.Dispatch(GroupCountX, 1, 1);
+            }
+        }
+    );
+}
+
+void Renderer::ImplState::AddShadowPasses(FrameState& F) {
+    u32& PbrInstanceCount = F.PbrInstanceCount;
+    u32& RingSlot = F.RingSlot;
+    u32& ActiveCascadeCount = F.ActiveCascadeCount;
+    std::array<core::Mat4, 4>& CascadeMatrices = F.CascadeMatrices;
+    RgBufferHandle& RgInstances = F.RgInstances;
+    RgBufferHandle& RgMaterials = F.RgMaterials;
+    RgBufferHandle& RgSkinVtx = F.RgSkinVtx;
+    RgBufferHandle& RgBones = F.RgBones;
+    RgBufferHandle& RgMorphDeltas = F.RgMorphDeltas;
+    RgBufferHandle& RgActiveMorphs = F.RgActiveMorphs;
+    RgTextureHandle& RgShadowArray = F.RgShadowArray;
+    RgTextureHandle& RgLocalShadowAtlas = F.RgLocalShadowAtlas;
+    RgBufferHandle& RgIndirect = F.RgIndirect;
+    RgBufferHandle& RgCounts = F.RgCounts;
+    RgBufferHandle& RgExtraVtx = F.RgExtraVtx;
+    u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
+    std::vector<LocalShadowView>& FrameLocalShadowViews = F.FrameLocalShadowViews;
+
+    // Pass 3..6: Directional Cascaded Shadow Map Depth Passes
+    const u32 ShadowRes = ShadowMapResolution;
+    for (u32 CascadeIdx = 0; CascadeIdx < ActiveCascadeCount; ++CascadeIdx) {
+        const core::Mat4 CascadeMat = CascadeMatrices[CascadeIdx];
+        Graph.AddPass(
+            "CsmShadowPass_" + std::to_string(CascadeIdx),
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.WriteDepthSubresource(RgShadowArray, 0, CascadeIdx, true, 1.0f);
+                Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgExtraVtx, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgMorphDeltas, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgActiveMorphs, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
+                Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
+            },
+            [this, RingSlot, CascadeIdx, CascadeMat, ShadowRes, PbrInstanceCount, IndirectSliceCapacity](
+                rhi::CommandList& PassCmd
+            ) {
+                if (PbrInstanceCount == 0u) {
+                    return;
+                }
+                PassCmd.SetViewportAndScissor(ShadowRes, ShadowRes, true);
+                PassCmd.BindGraphicsPipeline(Pipelines.ShadowPipeline);
+                PassCmd.BindVertexBuffer(AssetCache.GetVertexBuffer());
+                PassCmd.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+
+                ShadowPushConstants Push{};
+                Push.LightViewProj = CascadeMat;
+                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+                Push.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
+                Push.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
+                Push.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
+                Push.BonePaletteBufferBindless = BonePaletteBindless[RingSlot];
+                Push.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
+                Push.ActiveMorphBufferBindless = ActiveMorphBindless[RingSlot];
+                PassCmd.PushConstants(Pipelines.ShadowPipeline, &Push, sizeof(Push), 0);
+
+                const u64 CmdOffset =
+                    static_cast<u64>(CascadeIdx) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
+                PassCmd.DrawIndexedIndirectCount(
+                    IndirectBuffers[RingSlot],
+                    CmdOffset,
+                    DrawCountBuffers[RingSlot],
+                    CascadeIdx * sizeof(u32),
+                    PbrInstanceCount
+                );
+                ++LastStats.DrawCalls;
+                LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+            }
+        );
+    }
+
+    // Pass 6a (M7): spot light shadow atlas, one viewport tile per shadowed spot.
+    if (!FrameLocalShadowViews.empty()) {
+        RgLocalShadowAtlas =
+            Graph.ImportTexture("LocalShadowAtlas", LocalShadowAtlasTex, LocalShadowAtlasState, 1u, 1u);
+        LastStats.LocalShadowTiles = static_cast<u32>(FrameLocalShadowViews.size());
+        Graph.AddPass(
+            "LocalShadowAtlasPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.WriteDepthSubresource(RgLocalShadowAtlas, 0, 0, true, 1.0f);
+                Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgExtraVtx, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgMorphDeltas, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgActiveMorphs, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
+                Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
+            },
+            [this, RingSlot, PbrInstanceCount, IndirectSliceCapacity, FrameLocalShadowViews](
+                rhi::CommandList& PassCmd
+            ) {
+                if (PbrInstanceCount == 0u) {
+                    return;
+                }
+                PassCmd.BindGraphicsPipeline(Pipelines.ShadowPipeline);
+                PassCmd.BindVertexBuffer(AssetCache.GetVertexBuffer());
+                PassCmd.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+                for (u32 TileIdx = 0; TileIdx < static_cast<u32>(FrameLocalShadowViews.size()); ++TileIdx) {
+                    const ImplState::LocalShadowView& View = FrameLocalShadowViews[TileIdx];
+                    PassCmd.SetViewportRect(
+                        static_cast<i32>(View.X),
+                        static_cast<i32>(View.Y),
+                        View.Size,
+                        View.Size,
+                        true
+                    );
+                    ShadowPushConstants Push{};
+                    Push.LightViewProj = View.ViewProj;
+                    Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+                    Push.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
+                    Push.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
+                    Push.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
+                    Push.BonePaletteBufferBindless = BonePaletteBindless[RingSlot];
+                    Push.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
+                    Push.ActiveMorphBufferBindless = ActiveMorphBindless[RingSlot];
+                    PassCmd.PushConstants(Pipelines.ShadowPipeline, &Push, sizeof(Push), 0);
+
+                    const u32 Slot = interop::IndirectViewLocalShadow0 + TileIdx;
+                    const u64 CmdOffset =
+                        static_cast<u64>(Slot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
+                    PassCmd.DrawIndexedIndirectCount(
+                        IndirectBuffers[RingSlot],
+                        CmdOffset,
+                        DrawCountBuffers[RingSlot],
+                        Slot * sizeof(u32),
+                        PbrInstanceCount
+                    );
+                    ++LastStats.DrawCalls;
+                    LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+                }
+            }
+        );
+    }
+}
+
+void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
+    core::Vec3& SafeSun = F.SafeSun;
+    u32& PbrInstanceCount = F.PbrInstanceCount;
+    bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
+    bool& RunDepthPrepass = F.RunDepthPrepass;
+    bool& RunSeeThrough = F.RunSeeThrough;
+    bool& RunScreenOcclusion = F.RunScreenOcclusion;
+    core::Vec2& ScreenJitterNdc = F.ScreenJitterNdc;
+    u32& RingSlot = F.RingSlot;
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    CameraData& Cam = F.Cam;
+    RgTextureHandle& RgPrepassDepth = F.RgPrepassDepth;
+    std::array<RgTextureHandle, 2>& RgScreenOcclusion = F.RgScreenOcclusion;
+    RgBufferHandle& RgIndirect = F.RgIndirect;
+    RgBufferHandle& RgCounts = F.RgCounts;
+    u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
+
+    // Pass 6b (Optional): Depth / Stencil Prepass for Toon screen-space effects. Rendered into
+    // a dedicated D32FloatS8Uint target (the forward pass keeps its own depth buffer) with the
+    // same jittered view-projection, so rim-light / bangs-shadow lookups align per pixel.
+    if (RunDepthPrepass) {
+        RgPrepassDepth = Graph.ImportTexture("DepthStencilPrepass", PrepassDepth, PrepassDepthState);
+        LastStats.DepthPrepassRendered = true;
+        Graph.AddPass(
+            "DepthStencilPrepass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.WriteDepth(RgPrepassDepth, true, 1.0f);
+                DeclarePbrGeometryReads(F, Builder);
+                Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
+                Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
+            },
+            [this,
+             RingSlot,
+             ViewW,
+             ViewH,
+             PbrInstanceCount,
+             IndirectSliceCapacity,
+             HasDoubleSidedInstances,
+             RunSeeThrough](rhi::CommandList& PassCmd) {
+                if (PbrInstanceCount == 0u) {
+                    return;
+                }
+                PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
+                PassCmd.BindVertexBuffer(AssetCache.GetVertexBuffer());
+                PassCmd.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+
+                PbrPushConstants Push{};
+                Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+                Push.PassFlags = interop::PassFlagNoSceneDepth;
+
+                const auto DrawView = [&](rhi::GraphicsPipelineHandle Pipeline, u32 ViewSlot) {
+                    PassCmd.BindGraphicsPipeline(Pipeline);
+                    PassCmd.PushConstants(Pipeline, &Push, sizeof(Push), 0);
+                    PassCmd.DrawIndexedIndirectCount(
+                        IndirectBuffers[RingSlot],
+                        static_cast<u64>(ViewSlot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
+                        DrawCountBuffers[RingSlot],
+                        ViewSlot * sizeof(u32),
+                        PbrInstanceCount
+                    );
+                    ++LastStats.DrawCalls;
+                    LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+                };
+                DrawView(Pipelines.PrepassSingleSidedPipeline, interop::IndirectViewMainSingleSided);
+                if (HasDoubleSidedInstances) {
+                    DrawView(Pipelines.PrepassDoubleSidedPipeline, interop::IndirectViewMainDoubleSided);
+                }
+                if (RunSeeThrough) {
+                    // Hair re-drawn at equal depth: stencil = StencilRefHair where bangs are front-most.
+                    DrawView(Pipelines.PrepassHairStencilPipeline, interop::IndirectViewHairStencil);
+                }
+            }
+        );
+    }
+
+    // Pass 6c (Optional): screen-space AO + sun contact shadows from the prepass depth (ScreenOcclusion.slang),
+    // then a depth-aware 4x4 denoise. The forward passes read the result at each pixel's own position.
+    if (RunScreenOcclusion) {
+        const RenderAmbientOcclusionSettings& AoCfg = ActiveScene.PostProcess.AmbientOcclusion;
+        const f32 ContactLengthM = ActiveScene.Environment.ContactShadowLengthM;
+        for (u32 Idx = 0; Idx < 2u; ++Idx) {
+            RgScreenOcclusion[Idx] = Graph.ImportTexture(
+                (Idx == 0u) ? "ScreenOcclusionRaw" : "ScreenOcclusion",
+                this->ScreenOcclusion[Idx],
+                ScreenOcclusionStates[Idx]
+            );
+        }
+        LastStats.ScreenOcclusionRendered = true;
+
+        ScreenOcclusionPushConstants OccPush{};
+        OccPush.DepthBindless = PrepassDepthBindless;
+        OccPush.SourceBindless = ScreenOcclusionBindless[0];
+        OccPush.Flags =
+            (AoCfg.Enabled ? ScreenOcclusionFlagAo : 0u) | (ContactLengthM > 0.0f ? ScreenOcclusionFlagContact : 0u);
+        // A moving sample pattern only helps when TAA averages frames; otherwise it would flicker.
+        OccPush.NoiseFrame = (ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa)
+            ? static_cast<u32>(TemporalFrame() % 64ULL)
+            : 0u;
+        OccPush.InvResolution =
+            core::Vec2{1.0f / static_cast<f32>(std::max(1u, ViewW)), 1.0f / static_cast<f32>(std::max(1u, ViewH))};
+        OccPush.NearPlane = Cam.NearPlane;
+        OccPush.FarPlane = Cam.FarPlane;
+        OccPush.TanHalfFovY = std::tan(Cam.FovYRadians * 0.5f);
+        OccPush.TanHalfFovX = OccPush.TanHalfFovY * Cam.AspectRatio;
+        OccPush.AoRadiusM = AoCfg.RadiusM;
+        OccPush.AoFalloffRange = AoCfg.FalloffRange;
+        OccPush.AoPower = AoCfg.Power;
+        OccPush.AoSliceCount = std::clamp(AoCfg.SliceCount, 1u, 4u);
+        OccPush.AoStepsPerSlice = std::clamp(AoCfg.StepsPerSlice, 1u, 8u);
+        OccPush.ContactLengthM = ContactLengthM;
+        // The shader's view space looks down +Z (engine view space negated along z).
+        const core::Vec3 SunView = core::Vec3{Cam.ComputeCameraRelativeView() * core::Vec4{SafeSun, 0.0f}};
+        OccPush.SunDirView = core::Vec4{glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z}), 0.0f};
+        OccPush.JitterNdc = ScreenJitterNdc;
+
+        const RgTextureHandle RgOccRaw = RgScreenOcclusion[0];
+        const RgTextureHandle RgOcc = RgScreenOcclusion[1];
+        Graph.AddPass(
+            "ScreenOcclusionPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadTexture(RgPrepassDepth, rhi::ResourceState::ShaderRead);
+                Builder.WriteColor(RgOccRaw, false);
+            },
+            [this, ViewW, ViewH, OccPush](rhi::CommandList& PassCmd) {
+                PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCmd.BindGraphicsPipeline(Pipelines.ScreenOcclusionPipeline);
+                PassCmd.PushConstants(Pipelines.ScreenOcclusionPipeline, &OccPush, sizeof(OccPush), 0);
+                PassCmd.Draw(3, 1, 0, 0);
+                ++LastStats.DrawCalls;
+            }
+        );
+        Graph.AddPass(
+            "ScreenOcclusionDenoisePass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadTexture(RgPrepassDepth, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(RgOccRaw, rhi::ResourceState::ShaderRead);
+                Builder.WriteColor(RgOcc, false);
+            },
+            [this, ViewW, ViewH, OccPush](rhi::CommandList& PassCmd) {
+                PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCmd.BindGraphicsPipeline(Pipelines.ScreenOcclusionDenoisePipeline);
+                PassCmd.PushConstants(Pipelines.ScreenOcclusionDenoisePipeline, &OccPush, sizeof(OccPush), 0);
+                PassCmd.Draw(3, 1, 0, 0);
+                ++LastStats.DrawCalls;
+            }
+        );
+    }
+}
+
+void Renderer::ImplState::AddOpaquePass(FrameState& F) {
+    u32& PbrInstanceCount = F.PbrInstanceCount;
+    bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
+    u32& RingSlot = F.RingSlot;
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    RgTextureHandle& RgViewportDepth = F.RgViewportDepth;
+    RgBufferHandle& RgGlobals = F.RgGlobals;
+    RgBufferHandle& RgInstances = F.RgInstances;
+    RgBufferHandle& RgMaterials = F.RgMaterials;
+    RgBufferHandle& RgSkinVtx = F.RgSkinVtx;
+    RgBufferHandle& RgBones = F.RgBones;
+    RgBufferHandle& RgMorphDeltas = F.RgMorphDeltas;
+    RgBufferHandle& RgActiveMorphs = F.RgActiveMorphs;
+    RgTextureHandle& RgHdrColor = F.RgHdrColor;
+    RgTextureHandle& RgVelocity = F.RgVelocity;
+    RgTextureHandle& RgShadowArray = F.RgShadowArray;
+    RgTextureHandle& RgLocalShadowAtlas = F.RgLocalShadowAtlas;
+    RgTextureHandle& RgPrepassDepth = F.RgPrepassDepth;
+    std::array<RgTextureHandle, 2>& RgScreenOcclusion = F.RgScreenOcclusion;
+    RgBufferHandle& RgIndirect = F.RgIndirect;
+    RgBufferHandle& RgCounts = F.RgCounts;
+    RgBufferHandle& RgExtraVtx = F.RgExtraVtx;
+    u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
+
+    // Pass 7: HDR Opaque PBR + Skybox Pass (MRT: HdrSceneColor + VelocityBuffer + Depth)
+    Graph.AddPass(
+        "HdrPbrAndSkyboxPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteColor(RgHdrColor, true, core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
+            Builder.WriteColor(RgVelocity, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            Builder.WriteDepth(RgViewportDepth, true, 1.0f);
+            if (RgPrepassDepth.IsValid()) {
+                Builder.ReadTexture(RgPrepassDepth, rhi::ResourceState::ShaderRead);
+            }
+            if (RgScreenOcclusion[1].IsValid()) {
+                Builder.ReadTexture(RgScreenOcclusion[1], rhi::ResourceState::ShaderRead);
+            }
+            Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
+            if (RgLocalShadowAtlas.IsValid()) {
+                Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+            }
+            Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(RgExtraVtx, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(RgMorphDeltas, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(RgActiveMorphs, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
+            Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
+        },
+        [this, RingSlot, ViewW, ViewH, PbrInstanceCount, IndirectSliceCapacity, HasDoubleSidedInstances](
+            rhi::CommandList& PassCmd
+        ) {
+            PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
+
+            if (PbrInstanceCount > 0u) {
+                PassCmd.BindVertexBuffer(AssetCache.GetVertexBuffer());
+                PassCmd.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+
+                PbrPushConstants PbrPush{};
+                PbrPush.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+                PbrPush.InstanceBufferBindless = InstanceBindless[RingSlot];
+                PbrPush.ExplicitInstanceIndex = 0;
+                PbrPush.UseExplicitInstance = 0;
+
+                PassCmd.BindGraphicsPipeline(Pipelines.PbrSingleSidedPipeline);
+                PassCmd.PushConstants(Pipelines.PbrSingleSidedPipeline, &PbrPush, sizeof(PbrPush), 0);
+                const u64 SingleOffset = static_cast<u64>(interop::IndirectViewMainSingleSided) *
+                    IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
+                PassCmd.DrawIndexedIndirectCount(
+                    IndirectBuffers[RingSlot],
+                    SingleOffset,
+                    DrawCountBuffers[RingSlot],
+                    interop::IndirectViewMainSingleSided * sizeof(u32),
+                    PbrInstanceCount
+                );
+                ++LastStats.DrawCalls;
+                LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+
+                if (HasDoubleSidedInstances) {
+                    PassCmd.BindGraphicsPipeline(Pipelines.PbrDoubleSidedPipeline);
+                    PassCmd.PushConstants(Pipelines.PbrDoubleSidedPipeline, &PbrPush, sizeof(PbrPush), 0);
+                    const u64 DoubleOffset = static_cast<u64>(interop::IndirectViewMainDoubleSided) *
+                        IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
+                    PassCmd.DrawIndexedIndirectCount(
+                        IndirectBuffers[RingSlot],
+                        DoubleOffset,
+                        DrawCountBuffers[RingSlot],
+                        interop::IndirectViewMainDoubleSided * sizeof(u32),
+                        PbrInstanceCount
+                    );
+                    ++LastStats.DrawCalls;
+                    LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+                }
+            }
+
+            // Skybox background at depth == 1.0 (unflipped fullscreen triangle)
+            PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
+            PassCmd.BindGraphicsPipeline(Pipelines.SkyboxPipeline);
+            SkyboxPushConstants SkyPush{};
+            SkyPush.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+            PassCmd.PushConstants(Pipelines.SkyboxPipeline, &SkyPush, sizeof(SkyPush), 0);
+            PassCmd.Draw(3, 1, 0, 0);
+            ++LastStats.DrawCalls;
+        }
+    );
+}
+
+void Renderer::ImplState::AddOutlineTransparentAndSeeThroughPasses(FrameState& F) {
+    u32& PbrInstanceCount = F.PbrInstanceCount;
+    std::vector<TransparentDrawItem>& TransparentDraws = F.TransparentDraws;
+    std::vector<TransparentDrawItem>& SeeThroughDraws = F.SeeThroughDraws;
+    u32& OutlineInstanceCount = F.OutlineInstanceCount;
+    bool& RunSeeThrough = F.RunSeeThrough;
+    RenderToonSettings& ToonCfg = F.ToonCfg;
+    u32& RingSlot = F.RingSlot;
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    RgTextureHandle& RgViewportDepth = F.RgViewportDepth;
+    RgBufferHandle& RgGlobals = F.RgGlobals;
+    RgBufferHandle& RgInstances = F.RgInstances;
+    RgBufferHandle& RgMaterials = F.RgMaterials;
+    RgBufferHandle& RgSkinVtx = F.RgSkinVtx;
+    RgBufferHandle& RgBones = F.RgBones;
+    RgBufferHandle& RgMorphDeltas = F.RgMorphDeltas;
+    RgBufferHandle& RgActiveMorphs = F.RgActiveMorphs;
+    RgTextureHandle& RgHdrColor = F.RgHdrColor;
+    RgTextureHandle& RgVelocity = F.RgVelocity;
+    RgTextureHandle& RgShadowArray = F.RgShadowArray;
+    RgTextureHandle& RgLocalShadowAtlas = F.RgLocalShadowAtlas;
+    RgTextureHandle& RgPrepassDepth = F.RgPrepassDepth;
+    RgBufferHandle& RgIndirect = F.RgIndirect;
+    RgBufferHandle& RgCounts = F.RgCounts;
+    RgBufferHandle& RgExtraVtx = F.RgExtraVtx;
+    u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
+
+    // Pass 7a (Optional): CharacterOutlinePass (inverted hull over the opaque Toon surfaces)
+    if (OutlineInstanceCount > 0u) {
+        LastStats.OutlineInstances = OutlineInstanceCount;
+        Graph.AddPass(
+            "CharacterOutlinePass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.WriteColor(RgHdrColor, false);
+                Builder.WriteColor(RgVelocity, false);
+                Builder.WriteDepth(RgViewportDepth, false);
+                DeclarePbrGeometryReads(F, Builder);
+                Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
+                Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
+            },
+            [this, RingSlot, ViewW, ViewH, PbrInstanceCount, IndirectSliceCapacity](rhi::CommandList& PassCmd) {
+                if (PbrInstanceCount == 0u) {
+                    return;
+                }
+                PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
+                PassCmd.BindVertexBuffer(AssetCache.GetVertexBuffer());
+                PassCmd.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+
+                PbrPushConstants Push{};
+                Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+                Push.PassFlags = interop::PassFlagNoSceneDepth;
+                PassCmd.BindGraphicsPipeline(Pipelines.CharacterOutlinePipeline);
+                PassCmd.PushConstants(Pipelines.CharacterOutlinePipeline, &Push, sizeof(Push), 0);
+                PassCmd.DrawIndexedIndirectCount(
+                    IndirectBuffers[RingSlot],
+                    static_cast<u64>(interop::IndirectViewOutline) * IndirectSliceCapacity *
+                        sizeof(rhi::DrawIndexedIndirectCommand),
+                    DrawCountBuffers[RingSlot],
+                    interop::IndirectViewOutline * sizeof(u32),
+                    PbrInstanceCount
+                );
+                ++LastStats.DrawCalls;
+                LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+            }
+        );
+    }
+
+    // Pass 7b (Optional): Sorted Back-to-Front AlphaMode::Blend Transparent PBR Pass
+    // Binds single color attachment (HdrSceneColor) + DepthRead (DepthWrite=false) so velocity
+    // MRT buffer is untouched and translucent visors/eye-highlights blend cleanly over sky &
+    // opaque geometry.
+    if (!TransparentDraws.empty()) {
+        Graph.AddPass(
+            "HdrTransparentPbrPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.WriteColor(RgHdrColor, false);
+                Builder.WriteDepth(RgViewportDepth, false);
+                if (RgPrepassDepth.IsValid()) {
+                    Builder.ReadTexture(RgPrepassDepth, rhi::ResourceState::ShaderRead);
+                }
+                Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
+                if (RgLocalShadowAtlas.IsValid()) {
+                    Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+                }
+                Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgExtraVtx, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgMorphDeltas, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgActiveMorphs, rhi::ResourceState::ShaderRead);
+            },
+            [this, RingSlot, ViewW, ViewH, TransparentDraws](rhi::CommandList& PassCmd) {
+                PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
+                PassCmd.BindVertexBuffer(AssetCache.GetVertexBuffer());
+                PassCmd.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+
+                bool BoundDoubleSided = false;
+                bool HasBoundPipeline = false;
+
+                PbrPushConstants PbrPush{};
+                PbrPush.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+                PbrPush.InstanceBufferBindless = InstanceBindless[RingSlot];
+                PbrPush.UseExplicitInstance = 1u;
+                PbrPush.PassFlags = interop::PassFlagNoScreenOcclusion;
+
+                for (const TransparentDrawItem& Item : TransparentDraws) {
+                    const rhi::GraphicsPipelineHandle DesiredPipe = Item.DoubleSided
+                        ? Pipelines.PbrTransparentDoubleSidedPipeline
+                        : Pipelines.PbrTransparentSingleSidedPipeline;
+                    if (!HasBoundPipeline || BoundDoubleSided != Item.DoubleSided) {
+                        PassCmd.BindGraphicsPipeline(DesiredPipe);
+                        HasBoundPipeline = true;
+                        BoundDoubleSided = Item.DoubleSided;
+                    }
+                    PbrPush.ExplicitInstanceIndex = Item.InstanceIndex;
+                    PassCmd.PushConstants(DesiredPipe, &PbrPush, sizeof(PbrPush), 0);
+                    PassCmd.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
+                    ++LastStats.DrawCalls;
+                }
+            }
+        );
+    }
+
+    // Pass 7c (Optional): Toon eye / eyebrow see-through over bangs. The prepass target is bound
+    // as the (read-only in practice) depth/stencil attachment: depth test off, stencil ==
+    // StencilRefHair, so only pixels whose front-most opaque surface is hair receive the blend.
+    if (RunSeeThrough) {
+        LastStats.SeeThroughDraws = static_cast<u32>(SeeThroughDraws.size());
+        const f32 SeeThroughOpacity = std::clamp(ToonCfg.Shading.SeeThroughOpacity, 0.0f, 1.0f);
+        Graph.AddPass(
+            "ToonSeeThroughPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.WriteColor(RgHdrColor, false);
+                Builder.WriteDepth(RgPrepassDepth, false);
+                Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
+                if (RgLocalShadowAtlas.IsValid()) {
+                    Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+                }
+                DeclarePbrGeometryReads(F, Builder);
+            },
+            [this, RingSlot, ViewW, ViewH, SeeThroughDraws, SeeThroughOpacity](rhi::CommandList& PassCmd) {
+                PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
+                PassCmd.BindVertexBuffer(AssetCache.GetVertexBuffer());
+                PassCmd.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+
+                PbrPushConstants Push{};
+                Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+                Push.UseExplicitInstance = 1u;
+                Push.PassFlags =
+                    interop::PassFlagSeeThrough | interop::PassFlagNoSceneDepth | interop::PassFlagNoScreenOcclusion;
+                Push.PassAlphaScale = SeeThroughOpacity;
+
+                bool BoundDoubleSided = false;
+                bool HasBoundPipeline = false;
+                for (const TransparentDrawItem& Item : SeeThroughDraws) {
+                    const rhi::GraphicsPipelineHandle DesiredPipe = Item.DoubleSided
+                        ? Pipelines.SeeThroughDoubleSidedPipeline
+                        : Pipelines.SeeThroughSingleSidedPipeline;
+                    if (!HasBoundPipeline || BoundDoubleSided != Item.DoubleSided) {
+                        PassCmd.BindGraphicsPipeline(DesiredPipe);
+                        HasBoundPipeline = true;
+                        BoundDoubleSided = Item.DoubleSided;
+                    }
+                    Push.ExplicitInstanceIndex = Item.InstanceIndex;
+                    PassCmd.PushConstants(DesiredPipe, &Push, sizeof(Push), 0);
+                    PassCmd.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
+                    ++LastStats.DrawCalls;
+                }
+            }
+        );
+    }
+}
+
+void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
+    u32& RingSlot = F.RingSlot;
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    RgTextureHandle& RgViewportDepth = F.RgViewportDepth;
+    RgBufferHandle& RgGlobals = F.RgGlobals;
+    RgTextureHandle& RgHdrColor = F.RgHdrColor;
+    RgTextureHandle& RgShadowArray = F.RgShadowArray;
+    RgTextureHandle& RgLocalShadowAtlas = F.RgLocalShadowAtlas;
+
+    // Pass 7d (Optional, M7): volumetric fog. Froxel in-scatter -> front-to-back integration -> blended over the
+    // HDR color with ray-marched spot beams. Runs before TAA so the temporal resolve also smooths the march noise.
+    const u32 FogDepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
+    if (FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
+        const u32 CurrIdx = FogCurrIdx;
+        const u32 PrevIdx = 1u - CurrIdx;
+        const RgBufferHandle RgFogCurr =
+            Graph.ImportBuffer("FogScatterCurr", FogScatter[CurrIdx], FogScatterStates[CurrIdx]);
+        const RgBufferHandle RgFogPrev =
+            Graph.ImportBuffer("FogScatterPrev", FogScatter[PrevIdx], FogScatterStates[PrevIdx]);
+        const RgBufferHandle RgFogIntegrated =
+            Graph.ImportBuffer("FogIntegrated", this->FogIntegrated, FogIntegratedState);
+        const RgBufferHandle RgFogParams =
+            Graph.ImportBuffer("FogParams", FogParamsRing.Buffers[RingSlot], rhi::ResourceState::ShaderRead);
+        const GpuFogParams& FogParams = CpuFogParams;
+        VolumetricPushConstants FogPush{};
+        FogPush.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+        FogPush.FogParamsBindless = FogParamsRing.Bindless[RingSlot];
+        FogPush.ScatterCurrBindless = FogScatterBindless[CurrIdx];
+        FogPush.ScatterPrevBindless = FogScatterBindless[PrevIdx];
+        FogPush.IntegratedBindless = FogIntegratedBindless;
+        FogPush.DepthTextureBindless = FogDepthBindless;
+        const bool StableFroxels = (FogParams.Flags & FogFlagStableFroxels) != 0u;
+        FogPush.RawBindless = StableFroxels ? FogRawBindless : rhi::Device::InvalidBindlessIndex;
+        const RgBufferHandle RgFogRaw =
+            StableFroxels ? Graph.ImportBuffer("FogRaw", this->FogRaw, FogRawState) : RgBufferHandle{};
+        const u32 GridX = FogParams.GridX;
+        const u32 GridY = FogParams.GridY;
+        const u32 GridZ = FogParams.GridZ;
+
+        Graph.AddPass(
+            "FogInjectPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
+                if (RgLocalShadowAtlas.IsValid()) {
+                    Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+                }
+                if (StableFroxels) {
+                    Builder.WriteBuffer(RgFogRaw, rhi::ResourceState::StorageReadWrite);
+                } else {
+                    Builder.ReadBuffer(RgFogPrev, rhi::ResourceState::ShaderRead);
+                    Builder.WriteBuffer(RgFogCurr, rhi::ResourceState::StorageReadWrite);
+                }
+            },
+            [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCmd) {
+                PassCmd.BindComputePipeline(Pipelines.FogInjectPipeline);
+                PassCmd.PushComputeConstants(Pipelines.FogInjectPipeline, &FogPush, sizeof(FogPush), 0);
+                PassCmd.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
+            }
+        );
+        // StableFroxels: blend the reprojected history, clamped to the raw neighborhood, into the current froxels.
+        if (StableFroxels) {
+            Graph.AddPass(
+                "FogTemporalPass",
+                [&](RenderGraph::PassBuilder& Builder) {
+                    Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
+                    Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
+                    Builder.ReadBuffer(RgFogRaw, rhi::ResourceState::ShaderRead);
+                    Builder.ReadBuffer(RgFogPrev, rhi::ResourceState::ShaderRead);
+                    Builder.WriteBuffer(RgFogCurr, rhi::ResourceState::StorageReadWrite);
+                },
+                [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCmd) {
+                    PassCmd.BindComputePipeline(Pipelines.FogTemporalPipeline);
+                    PassCmd.PushComputeConstants(Pipelines.FogTemporalPipeline, &FogPush, sizeof(FogPush), 0);
+                    PassCmd.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
+                }
+            );
+            FogRawState = rhi::ResourceState::ShaderRead;
+        }
+        Graph.AddPass(
+            "FogIntegratePass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgFogCurr, rhi::ResourceState::ShaderRead);
+                Builder.WriteBuffer(RgFogIntegrated, rhi::ResourceState::StorageReadWrite);
+            },
+            [this, FogPush, GridX, GridY](rhi::CommandList& PassCmd) {
+                PassCmd.BindComputePipeline(Pipelines.FogIntegratePipeline);
+                PassCmd.PushComputeConstants(Pipelines.FogIntegratePipeline, &FogPush, sizeof(FogPush), 0);
+                PassCmd.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, 1u);
+            }
+        );
+        Graph.AddPass(
+            "FogApplyPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.WriteColor(RgHdrColor, false);
+                Builder.ReadTexture(RgViewportDepth, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
+                if (RgLocalShadowAtlas.IsValid()) {
+                    Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+                }
+                Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RgFogIntegrated, rhi::ResourceState::ShaderRead);
+            },
+            [this, FogPush, ViewW, ViewH](rhi::CommandList& PassCmd) {
+                PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCmd.BindGraphicsPipeline(Pipelines.FogApplyPipeline);
+                PassCmd.PushConstants(Pipelines.FogApplyPipeline, &FogPush, sizeof(FogPush), 0);
+                PassCmd.Draw(3, 1, 0, 0);
+                ++LastStats.DrawCalls;
+            }
+        );
+        FogScatterStates[CurrIdx] = rhi::ResourceState::ShaderRead;
+        FogScatterStates[PrevIdx] = rhi::ResourceState::ShaderRead;
+        FogIntegratedState = rhi::ResourceState::ShaderRead;
+        FogHistoryValid = true;
+        LastStats.VolumetricFroxels = GridX * GridY * GridZ;
+        LastStats.VolumetricBeams = FogParams.BeamCount;
+    } else {
+        FogHistoryValid = false;
+    }
+}
+
+void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    CameraData& Cam = F.Cam;
+    RgTextureHandle& RgViewportDepth = F.RgViewportDepth;
+    RgTextureHandle& RgHdrColor = F.RgHdrColor;
+    RgTextureHandle& RgVelocity = F.RgVelocity;
+    RgTextureHandle& RgDofColor = F.RgDofColor;
+    RgTextureHandle& RgResolvedHdr = F.RgResolvedHdr;
+    u32& ResolvedHdrBindless = F.ResolvedHdrBindless;
+    AntiAliasingMode& AaMode = F.AaMode;
+    RenderPostProcessSettings& PostCfg = F.PostCfg;
+    bool& RawDebugView = F.RawDebugView;
+
+    // Pass 8 (Optional): Temporal Anti-Aliasing (TAA) Resolve Pass
+    RgResolvedHdr = RgHdrColor;
+    ResolvedHdrBindless = HdrSceneBindless;
+    AaMode = ActiveScene.PostProcess.AntiAliasing;
+
+    if (AaMode == AntiAliasingMode::Taa) {
+        const u32 CurrIdx = static_cast<u32>(RenderedFrames % 2ULL);
+        const u32 PrevIdx = 1u - CurrIdx;
+        const RgTextureHandle RgTaaCurr =
+            Graph.ImportTexture("TaaHistoryCurr", this->TaaHistory[CurrIdx], TaaHistoryStates[CurrIdx]);
+        const RgTextureHandle RgTaaPrev =
+            Graph.ImportTexture("TaaHistoryPrev", this->TaaHistory[PrevIdx], TaaHistoryStates[PrevIdx]);
+        const bool ResetHistory = !TaaHistoryValid;
+
+        Graph.AddPass(
+            "TaaResolvePass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadTexture(RgHdrColor, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(RgVelocity, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(RgTaaPrev, rhi::ResourceState::ShaderRead);
+                Builder.WriteColor(RgTaaCurr, false);
+            },
+            [this, ViewW, ViewH, PrevIdx, ResetHistory](rhi::CommandList& PassCmd) {
+                PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCmd.BindGraphicsPipeline(Pipelines.TaaPipeline);
+
+                TaaPushConstants Push{};
+                Push.CurrHdrBindless = HdrSceneBindless;
+                Push.PrevHistoryBindless = TaaHistoryBindless[PrevIdx];
+                Push.VelocityBindless = VelocityBindless;
+                Push.ResetHistory = ResetHistory ? 1u : 0u;
+                Push.InvResolution = core::Vec2{
+                    1.0f / static_cast<f32>(std::max(1u, ViewW)),
+                    1.0f / static_cast<f32>(std::max(1u, ViewH)),
+                };
+                Push.BlendFactor = 0.10f;
+                PassCmd.PushConstants(Pipelines.TaaPipeline, &Push, sizeof(Push), 0);
+                PassCmd.Draw(3, 1, 0, 0);
+                ++LastStats.DrawCalls;
+            }
+        );
+
+        TaaHistoryStates[PrevIdx] = rhi::ResourceState::ShaderRead;
+        // TaaHistory[CurrIdx] will be transitioned to ShaderRead by Histogram & ToneMap passes!
+        TaaHistoryStates[CurrIdx] = rhi::ResourceState::ShaderRead;
+        TaaHistoryValid = true;
+        RgResolvedHdr = RgTaaCurr;
+        ResolvedHdrBindless = TaaHistoryBindless[CurrIdx];
+    } else {
+        TaaHistoryValid = false;
+    }
+
+    // Data debug views (normals, material, occlusion, Toon terms) show raw shader values: no exposure, bloom,
+    // depth of field or color grading, and a near-identity tone curve. Lit and CsmCascades keep the full look.
+    PostCfg = ActiveScene.PostProcess;
+    RawDebugView = IsRawDebugView(PostCfg.DebugViewMode);
+    if (RawDebugView) {
+        PostCfg.DepthOfField.Enabled = false;
+        PostCfg.Bloom.Enabled = false;
+        PostCfg.ColorGrading.Enabled = false;
+        PostCfg.ToneMapper = ToneMapOperator::Neutral;
+    }
+
+    // Pass 8b (Optional): Physically based Bokeh Depth of Field (thin-lens CoC from scene depth)
+    const RenderDepthOfFieldSettings& DofCfg = PostCfg.DepthOfField;
+    const u32 DofDepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
+    if (DofCfg.Enabled && DofColor.IsValid() && DofDepthBindless != rhi::Device::InvalidBindlessIndex) {
+        RgDofColor = Graph.ImportTexture("BokehDofColor", DofColor, DofColorState);
+        LastStats.DepthOfFieldRendered = true;
+
+        const f32 ViewHf = static_cast<f32>(std::max(1u, ViewH));
+        const f32 SensorHeightM = std::max(DofCfg.SensorHeightMm, 1.0f) * 0.001f;
+        const f32 FocalLengthM = (SensorHeightM * 0.5f) / std::max(std::tan(Cam.FovYRadians * 0.5f), 1e-3f);
+        const f32 FocusDistanceM = std::max(DofCfg.FocusDistanceM, FocalLengthM + 0.01f);
+        const f32 ApertureDiameterM = FocalLengthM / std::max(DofCfg.ApertureFStop, 0.1f);
+        DofPushConstants DofPush{};
+        DofPush.HdrTextureBindless = ResolvedHdrBindless;
+        DofPush.DepthTextureBindless = DofDepthBindless;
+        DofPush.InvResolution = core::Vec2{1.0f / static_cast<f32>(std::max(1u, ViewW)), 1.0f / ViewHf};
+        DofPush.NearPlane = Cam.NearPlane;
+        DofPush.FarPlane = Cam.FarPlane;
+        DofPush.FocusDistance = FocusDistanceM;
+        DofPush.CocPixelScale =
+            (ApertureDiameterM * FocalLengthM / (FocusDistanceM - FocalLengthM)) / SensorHeightM * ViewHf;
+        DofPush.MaxCocRadiusPixels =
+            std::clamp(DofCfg.MaxCocRadiusPixels * ViewHf / std::max(1.0f, DofCfg.ReferenceHeightPixels), 1.0f, 32.0f);
+        DofPush.RadiusStepScale = std::max(1.0f, DofPush.MaxCocRadiusPixels / 12.0f);
+
+        const RgTextureHandle RgDofSource = RgResolvedHdr;
+        Graph.AddPass(
+            "BokehDepthOfFieldPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadTexture(RgDofSource, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(RgViewportDepth, rhi::ResourceState::ShaderRead);
+                Builder.WriteColor(RgDofColor, false);
+            },
+            [this, ViewW, ViewH, DofPush](rhi::CommandList& PassCmd) {
+                PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCmd.BindGraphicsPipeline(Pipelines.DofPipeline);
+                PassCmd.PushConstants(Pipelines.DofPipeline, &DofPush, sizeof(DofPush), 0);
+                PassCmd.Draw(3, 1, 0, 0);
+                ++LastStats.DrawCalls;
+            }
+        );
+        RgResolvedHdr = RgDofColor;
+        ResolvedHdrBindless = DofColorBindless;
+    }
+}
+
+void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    std::array<RgTextureHandle, MaxBloomMips>& RgBloomDown = F.RgBloomDown;
+    std::array<RgTextureHandle, MaxBloomMips>& RgBloomUp = F.RgBloomUp;
+    u32& BloomLevelsUsed = F.BloomLevelsUsed;
+    RgBufferHandle& RgHistogram = F.RgHistogram;
+    RgBufferHandle& RgExposure = F.RgExposure;
+    RgTextureHandle& RgResolvedHdr = F.RgResolvedHdr;
+    u32& ResolvedHdrBindless = F.ResolvedHdrBindless;
+    RenderPostProcessSettings& PostCfg = F.PostCfg;
+    RgTextureHandle& RgBloomResult = F.RgBloomResult;
+    u32& BloomResultBindless = F.BloomResultBindless;
+
+    // Pass 9 & 10: Auto-Exposure Luminance Histogram + Temporal Adaptation Compute Passes
+    const bool ForceInstant = !ExposureInitialized || PostCfg.ForceInstantExposure;
+    const f32 FrameDt = std::clamp(ActiveScene.DeltaSeconds, 1.0f / 240.0f, 0.25f);
+
+    Graph.AddPass(
+        "LuminanceHistogramPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.ReadTexture(RgResolvedHdr, rhi::ResourceState::ShaderRead);
+            Builder.WriteBuffer(RgHistogram, rhi::ResourceState::StorageReadWrite);
+        },
+        [this, ViewW, ViewH, ResolvedHdrBindless](rhi::CommandList& PassCmd) {
+            PassCmd.BindComputePipeline(Pipelines.HistogramBuildPipeline);
+            ExposurePushConstants Push{};
+            Push.HdrTextureBindless = ResolvedHdrBindless;
+            Push.HistogramBufferBindless = HistogramBindless;
+            Push.ExposureBufferBindless = ExposureBindless;
+            Push.Width = ViewW;
+            Push.Height = ViewH;
+            PassCmd.PushComputeConstants(Pipelines.HistogramBuildPipeline, &Push, sizeof(Push), 0);
+            PassCmd.Dispatch((ViewW + 15u) / 16u, (ViewH + 15u) / 16u, 1u);
+        }
+    );
+
+    Graph.AddPass(
+        "ExposureAdaptationPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteBuffer(RgHistogram, rhi::ResourceState::StorageReadWrite);
+            Builder.WriteBuffer(RgExposure, rhi::ResourceState::StorageReadWrite);
+        },
+        [this, ViewW, ViewH, PostCfg, FrameDt, ForceInstant](rhi::CommandList& PassCmd) {
+            PassCmd.BindComputePipeline(Pipelines.ExposureAdaptPipeline);
+            ExposurePushConstants Push{};
+            Push.HistogramBufferBindless = HistogramBindless;
+            Push.ExposureBufferBindless = ExposureBindless;
+            Push.Width = ViewW;
+            Push.Height = ViewH;
+            Push.DeltaSeconds = FrameDt;
+            Push.AdaptationSpeed = std::max(0.1f, PostCfg.AdaptationSpeed);
+            Push.TargetExposureScale = std::exp2(PostCfg.ExposureCompensationEv);
+            Push.AutoExposureEnabled = PostCfg.AutoExposureEnabled ? 1u : 0u;
+            Push.ManualExposureLinear = std::exp2(PostCfg.ExposureCompensationEv);
+            Push.MinExposureScale =
+                std::exp2(std::min(PostCfg.AutoExposureMinCompensationEv, PostCfg.AutoExposureMaxCompensationEv));
+            Push.MaxExposureScale = std::exp2(PostCfg.AutoExposureMaxCompensationEv);
+            Push.ForceInstantAdapt = ForceInstant ? 1u : 0u;
+            PassCmd.PushComputeConstants(Pipelines.ExposureAdaptPipeline, &Push, sizeof(Push), 0);
+            PassCmd.Dispatch(1u, 1u, 1u);
+        }
+    );
+    ExposureInitialized = true;
+
+    // Pass 10b (Optional): Mip-chain Dual-Kawase Bloom (prefilter -> downsample -> upsample)
+    const RenderBloomSettings& BloomCfg = PostCfg.Bloom;
+    BloomResultBindless = rhi::Device::InvalidBindlessIndex;
+    if (BloomCfg.Enabled && BloomCfg.Intensity > 0.0f && BloomMipCount > 0u) {
+        BloomLevelsUsed = std::clamp(BloomCfg.MipCount, 1u, BloomMipCount);
+        LastStats.BloomMipsRendered = BloomLevelsUsed;
+        for (u32 Level = 0; Level < BloomLevelsUsed; ++Level) {
+            RgBloomDown[Level] = Graph.ImportTexture(
+                "BloomDown" + std::to_string(Level),
+                this->BloomDown[Level],
+                BloomDownStates[Level]
+            );
+            RgBloomUp[Level] =
+                Graph.ImportTexture("BloomUp" + std::to_string(Level), this->BloomUp[Level], BloomUpStates[Level]);
+        }
+
+        const auto AddBloomPass = [&](const std::string& PassName,
+                                      RgTextureHandle Source,
+                                      RgTextureHandle AddSource,
+                                      RgTextureHandle Target,
+                                      u32 TargetLevel,
+                                      const BloomPushConstants& BloomPush) {
+            const u32 TargetW = static_cast<u32>(BloomMipSize[TargetLevel].x);
+            const u32 TargetH = static_cast<u32>(BloomMipSize[TargetLevel].y);
+            Graph.AddPass(
+                PassName,
+                [&, Source, AddSource, Target](RenderGraph::PassBuilder& Builder) {
+                    Builder.ReadTexture(Source, rhi::ResourceState::ShaderRead);
+                    if (AddSource.IsValid()) {
+                        Builder.ReadTexture(AddSource, rhi::ResourceState::ShaderRead);
+                    }
+                    if (BloomPush.Mode == 0u) {
+                        Builder.ReadBuffer(RgExposure, rhi::ResourceState::ShaderRead);
+                    }
+                    Builder.WriteColor(Target, false);
+                },
+                [this, TargetW, TargetH, BloomPush](rhi::CommandList& PassCmd) {
+                    PassCmd.SetViewportAndScissor(TargetW, TargetH, false);
+                    PassCmd.BindGraphicsPipeline(Pipelines.BloomPipeline);
+                    PassCmd.PushConstants(Pipelines.BloomPipeline, &BloomPush, sizeof(BloomPush), 0);
+                    PassCmd.Draw(3, 1, 0, 0);
+                    ++LastStats.DrawCalls;
+                }
+            );
+        };
+
+        BloomPushConstants Prefilter{};
+        Prefilter.SourceTextureBindless = ResolvedHdrBindless;
+        Prefilter.ExposureBufferBindless = ExposureBindless;
+        Prefilter.Mode = 0u;
+        Prefilter.SourceTexelSize = core::Vec2{
+            1.0f / static_cast<f32>(std::max(1u, ViewW)),
+            1.0f / static_cast<f32>(std::max(1u, ViewH)),
+        };
+        Prefilter.Threshold = std::max(BloomCfg.Threshold, 0.0f);
+        Prefilter.SoftKnee = std::clamp(BloomCfg.SoftKnee, 0.0f, 1.0f);
+        AddBloomPass("BloomPrefilterPass", RgResolvedHdr, RgTextureHandle{}, RgBloomDown[0], 0u, Prefilter);
+
+        for (u32 Level = 1; Level < BloomLevelsUsed; ++Level) {
+            BloomPushConstants Down{};
+            Down.SourceTextureBindless = BloomDownBindless[Level - 1u];
+            Down.Mode = 1u;
+            Down.SourceTexelSize = core::Vec2{1.0f, 1.0f} / BloomMipSize[Level - 1u];
+            AddBloomPass(
+                "BloomDownsamplePass_" + std::to_string(Level),
+                RgBloomDown[Level - 1u],
+                RgTextureHandle{},
+                RgBloomDown[Level],
+                Level,
+                Down
+            );
+        }
+
+        RgBloomResult = RgBloomDown[0];
+        BloomResultBindless = BloomDownBindless[0];
+        for (u32 Step = 1; Step < BloomLevelsUsed; ++Step) {
+            const u32 Level = BloomLevelsUsed - 1u - Step;
+            const bool SourceIsDeepestDown = (Step == 1u);
+            BloomPushConstants Up{};
+            Up.SourceTextureBindless =
+                SourceIsDeepestDown ? BloomDownBindless[Level + 1u] : BloomUpBindless[Level + 1u];
+            Up.AddTextureBindless = BloomDownBindless[Level];
+            Up.Mode = 2u;
+            Up.SourceTexelSize = core::Vec2{1.0f, 1.0f} / BloomMipSize[Level + 1u];
+            Up.Scatter = std::clamp(BloomCfg.Scatter, 0.0f, 1.0f);
+            AddBloomPass(
+                "BloomUpsamplePass_" + std::to_string(Level),
+                SourceIsDeepestDown ? RgBloomDown[Level + 1u] : RgBloomUp[Level + 1u],
+                RgBloomDown[Level],
+                RgBloomUp[Level],
+                Level,
+                Up
+            );
+            RgBloomResult = RgBloomUp[Level];
+            BloomResultBindless = BloomUpBindless[Level];
+        }
+    }
+}
+
+void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
+    bool& DoCapture = F.DoCapture;
+    bool& HasDebugLines = F.HasDebugLines;
+    bool& HasOverlay = F.HasOverlay;
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    CameraData& Cam = F.Cam;
+    core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
+    RgTextureHandle& RgViewportColor = F.RgViewportColor;
+    bool& HasSelectionOutline = F.HasSelectionOutline;
+    RgTextureHandle& RgLdrTemp = F.RgLdrTemp;
+    RgBufferHandle& RgExposure = F.RgExposure;
+    RgTextureHandle& RgResolvedHdr = F.RgResolvedHdr;
+    u32& ResolvedHdrBindless = F.ResolvedHdrBindless;
+    AntiAliasingMode& AaMode = F.AaMode;
+    RenderPostProcessSettings& PostCfg = F.PostCfg;
+    bool& RawDebugView = F.RawDebugView;
+    RgTextureHandle& RgBloomResult = F.RgBloomResult;
+    u32& BloomResultBindless = F.BloomResultBindless;
+
+    // Pass 11: Tone Mapping (ACES / AgX / Khronos Neutral / GT) + Bloom composite + Color Grading
+    const bool RunFxaa = (AaMode == AntiAliasingMode::Fxaa);
+    RgLdrTemp = RunFxaa ? Graph.ImportTexture("LdrToneMappedTemp", LdrPostTemp, LdrTempState) : RgViewportColor;
+    const bool FinalPassNeedsSideEffect = !RunFxaa && !HasSelectionOutline && !HasDebugLines && !HasOverlay &&
+        !ViewportCompositionMode && !DoCapture && !RhiDevice.HasSwapchain();
+
+    Graph.AddPass(
+        "ToneMapPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.ReadTexture(RgResolvedHdr, rhi::ResourceState::ShaderRead);
+            if (RgBloomResult.IsValid()) {
+                Builder.ReadTexture(RgBloomResult, rhi::ResourceState::ShaderRead);
+            }
+            Builder.ReadBuffer(RgExposure, rhi::ResourceState::ShaderRead);
+            Builder.WriteColor(RgLdrTemp, false);
+            if (FinalPassNeedsSideEffect) {
+                Builder.MarkSideEffect();
+            }
+        },
+        [this, ViewW, ViewH, ResolvedHdrBindless, BloomResultBindless, PostCfg, RawDebugView](
+            rhi::CommandList& PassCmd
+        ) {
+            PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
+            PassCmd.BindGraphicsPipeline(Pipelines.ToneMapPipeline);
+
+            ToneMapPushConstants Push{};
+            Push.HdrTextureBindless = ResolvedHdrBindless;
+            Push.ExposureBufferBindless = ExposureBindless;
+            Push.ToneMapOperator = static_cast<u32>(PostCfg.ToneMapper);
+            Push.TonyLutBindless = TonyLutBindless;
+            Push.UseExposureBuffer = RawDebugView ? 0u : 1u;
+            Push.ManualExposureScale = RawDebugView ? 1.0f : std::exp2(PostCfg.ExposureCompensationEv);
+            Push.BloomTextureBindless = BloomResultBindless;
+            Push.BloomIntensity = std::max(PostCfg.Bloom.Intensity, 0.0f);
+            const RenderColorGradingSettings& Grading = PostCfg.ColorGrading;
+            if (Grading.Enabled) {
+                Push.ColorGradingEnabled = 1u;
+                Push.ShadowTintAndPivot = core::Vec4{Grading.ShadowTint, Grading.ShadowMidPivot};
+                Push.MidtoneTintAndPivot = core::Vec4{Grading.MidtoneTint, Grading.MidHighlightPivot};
+                Push.HighlightTintAndSaturation = core::Vec4{Grading.HighlightTint, Grading.Saturation};
+                Push.Contrast = Grading.Contrast;
+                Push.LutStrength = Grading.LutStrength;
+                if (UploadedLutSize >= 2u && ColorLutBindless != rhi::Device::InvalidBindlessIndex) {
+                    Push.LutTextureBindless = ColorLutBindless;
+                    Push.LutSize = static_cast<f32>(UploadedLutSize);
+                }
+                LastStats.ColorGradingApplied = true;
+            }
+            PassCmd.PushConstants(Pipelines.ToneMapPipeline, &Push, sizeof(Push), 0);
+            PassCmd.Draw(3, 1, 0, 0);
+            ++LastStats.DrawCalls;
+        }
+    );
+
+    // Pass 12 (Optional): FXAA Anti-Aliasing Pass
+    if (RunFxaa) {
+        Graph.AddPass(
+            "FxaaPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadTexture(RgLdrTemp, rhi::ResourceState::ShaderRead);
+                Builder.WriteColor(RgViewportColor, false);
+                if (!HasSelectionOutline && !HasDebugLines && !HasOverlay && !ViewportCompositionMode && !DoCapture &&
+                    !RhiDevice.HasSwapchain()) {
+                    Builder.MarkSideEffect();
+                }
+            },
+            [this, ViewW, ViewH](rhi::CommandList& PassCmd) {
+                PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCmd.BindGraphicsPipeline(Pipelines.FxaaPipeline);
+
+                FxaaPushConstants Push{};
+                Push.SourceTextureBindless = LdrPostTempBindless;
+                Push.Enabled = 1u;
+                Push.InvResolution = core::Vec2{
+                    1.0f / static_cast<f32>(std::max(1u, ViewW)),
+                    1.0f / static_cast<f32>(std::max(1u, ViewH)),
+                };
+                PassCmd.PushConstants(Pipelines.FxaaPipeline, &Push, sizeof(Push), 0);
+                PassCmd.Draw(3, 1, 0, 0);
+                ++LastStats.DrawCalls;
+            }
+        );
+    }
+
+    PrevCameraOrigin = Cam.WorldOrigin;
+    PrevUnjitteredViewProj = UnjitteredViewProj;
+    HasPrevCamera = true;
+}
+
+void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
+    bool& DoCapture = F.DoCapture;
+    bool& HasDebugLines = F.HasDebugLines;
+    bool& HasOverlay = F.HasOverlay;
+    std::vector<SelectedOutlineDrawItem>& SelectedDraws = F.SelectedDraws;
+    u32& RingSlot = F.RingSlot;
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
+    RgTextureHandle& RgViewportColor = F.RgViewportColor;
+    RgBufferHandle& RgGlobals = F.RgGlobals;
+    RgBufferHandle& RgInstances = F.RgInstances;
+    RgBufferHandle& RgMaterials = F.RgMaterials;
+    RgBufferHandle& RgSkinVtx = F.RgSkinVtx;
+    RgBufferHandle& RgBones = F.RgBones;
+    RgBufferHandle& RgMorphDeltas = F.RgMorphDeltas;
+    RgBufferHandle& RgActiveMorphs = F.RgActiveMorphs;
+    RgTextureHandle& RgSelectionMask = F.RgSelectionMask;
+
+    RgSelectionMask = Graph.ImportTexture("SelectionMask", SelectionMaskTex, SelectionMaskState);
+
+    Graph.AddPass(
+        "SelectionMaskPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteColor(RgSelectionMask, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            if (RgGlobals.IsValid()) {
+                Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
+            }
+            if (RgInstances.IsValid()) {
+                Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
+            }
+            if (RgMaterials.IsValid()) {
+                Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
+            }
+            if (RgSkinVtx.IsValid()) {
+                Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
+            }
+            if (RgBones.IsValid()) {
+                Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
+            }
+            if (RgMorphDeltas.IsValid()) {
+                Builder.ReadBuffer(RgMorphDeltas, rhi::ResourceState::ShaderRead);
+            }
+            if (RgActiveMorphs.IsValid()) {
+                Builder.ReadBuffer(RgActiveMorphs, rhi::ResourceState::ShaderRead);
+            }
+        },
+        [this, RingSlot, ViewW, ViewH, UnjitteredViewProj, SelectedDraws](rhi::CommandList& PassCmd) {
+            PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCmd.BindGraphicsPipeline(Pipelines.SelectionMaskPipeline);
+            PassCmd.BindVertexBuffer(AssetCache.GetVertexBuffer());
+            PassCmd.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+
+            const u32 MatBufBindless = AssetCache.GetMaterialBindlessIndex();
+            const u32 GlobalsBufBindless = GlobalsBindless[RingSlot];
+            const u32 InstBufBindless = InstanceBindless[RingSlot];
+            for (const SelectedOutlineDrawItem& Item : SelectedDraws) {
+                SelectionOutlinePushConstants Push{};
+                Push.Mvp = UnjitteredViewProj * Item.CamRelModel;
+                Push.OutlineColor = core::Vec4{1.0f, 1.0f, 1.0f, Item.TintAlpha};
+                Push.UvScale = Item.UvScale;
+                Push.MaterialBufferBindless =
+                    Item.UseMaterialAlphaMask ? MatBufBindless : rhi::Device::InvalidBindlessIndex;
+                Push.MaterialIndex = Item.MaterialIndex;
+                if (Item.UsePbrInstance) {
+                    Push.GlobalsBufferBindless = GlobalsBufBindless;
+                    Push.InstanceBufferBindless = InstBufBindless;
+                    Push.InstanceIndex = Item.InstanceIndex;
+                }
+                PassCmd.PushConstants(Pipelines.SelectionMaskPipeline, &Push, sizeof(Push), 0);
+                PassCmd.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
+                ++LastStats.DrawCalls;
+            }
+        }
+    );
+
+    Graph.AddPass(
+        "SelectionOutlinePass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.ReadTexture(RgSelectionMask, rhi::ResourceState::ShaderRead);
+            Builder.WriteColor(RgViewportColor, false);
+            if (!HasDebugLines && !HasOverlay && !ViewportCompositionMode && !DoCapture && !RhiDevice.HasSwapchain()) {
+                Builder.MarkSideEffect();
+            }
+        },
+        [this, ViewW, ViewH](rhi::CommandList& PassCmd) {
+            PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
+            PassCmd.BindGraphicsPipeline(Pipelines.SelectionOutlinePipeline);
+
+            SelectionOutlinePushConstants Push{};
+            Push.OutlineColor = core::Vec4{1.0f, 0.58f, 0.10f, 0.95f};
+            Push.InvResolution = core::Vec2{
+                1.0f / static_cast<f32>(std::max(1u, ViewW)),
+                1.0f / static_cast<f32>(std::max(1u, ViewH)),
+            };
+            Push.MaskTextureBindless = SelectionMaskBindless;
+            Push.ThicknessPixels = 2.25f;
+            PassCmd.PushConstants(Pipelines.SelectionOutlinePipeline, &Push, sizeof(Push), 0);
+            PassCmd.Draw(3, 1, 0, 0);
+            ++LastStats.DrawCalls;
+        }
+    );
+}
+
+void Renderer::ImplState::AddDebugLinePass(FrameState& F) {
+    bool& DoCapture = F.DoCapture;
+    u32& DepthLineVertexCount = F.DepthLineVertexCount;
+    u32& OverlayLineVertexCount = F.OverlayLineVertexCount;
+    bool& HasOverlay = F.HasOverlay;
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    CameraData& Cam = F.Cam;
+    rhi::BufferHandle& ActiveLineBuffer = F.ActiveLineBuffer;
+    RgTextureHandle& RgViewportColor = F.RgViewportColor;
+    RgTextureHandle& RgViewportDepth = F.RgViewportDepth;
+
+    const RgBufferHandle RgDebugVb =
+        Graph.ImportBuffer("DebugLineVB", ActiveLineBuffer, rhi::ResourceState::VertexAndIndexBuffer);
+
+    Graph.AddPass(
+        "DebugLinePass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteColor(RgViewportColor, false);
+            Builder.WriteDepth(RgViewportDepth, false);
+            Builder.ReadBuffer(RgDebugVb, rhi::ResourceState::VertexAndIndexBuffer);
+            if (!HasOverlay && !ViewportCompositionMode && !DoCapture && !RhiDevice.HasSwapchain()) {
+                Builder.MarkSideEffect();
+            }
+        },
+        [this, ViewW, ViewH, Cam, ActiveLineBuffer, DepthLineVertexCount, OverlayLineVertexCount](
+            rhi::CommandList& PassCmd
+        ) {
+            PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
+
+            GpuLinePushConstants LinePush{};
+            LinePush.CameraRelativeViewProj = Cam.ComputeCameraRelativeViewProj();
+
+            PassCmd.BindVertexBuffer(ActiveLineBuffer);
+            if (DepthLineVertexCount > 0) {
+                PassCmd.BindGraphicsPipeline(Pipelines.DebugLineDepthPipeline);
+                PassCmd.PushConstants(Pipelines.DebugLineDepthPipeline, &LinePush, sizeof(LinePush), 0);
+                PassCmd.Draw(DepthLineVertexCount, 1, 0, 0);
+                ++LastStats.DrawCalls;
+            }
+            if (OverlayLineVertexCount > 0) {
+                PassCmd.BindGraphicsPipeline(Pipelines.DebugLineOverlayPipeline);
+                PassCmd.PushConstants(Pipelines.DebugLineOverlayPipeline, &LinePush, sizeof(LinePush), 0);
+                PassCmd.Draw(OverlayLineVertexCount, 1, DepthLineVertexCount, 0);
+                ++LastStats.DrawCalls;
+            }
+            LastStats.DebugLinesSubmitted = (DepthLineVertexCount + OverlayLineVertexCount) / 2u;
+        }
+    );
+}
+
+void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
+    bool& DoCapture = F.DoCapture;
+    bool& HasOverlay = F.HasOverlay;
+    rhi::BufferHandle& ActiveOverlayVb = F.ActiveOverlayVb;
+    rhi::BufferHandle& ActiveOverlayIb = F.ActiveOverlayIb;
+    RgTextureHandle& RgSceneColor = F.RgSceneColor;
+    RgTextureHandle& RgViewportColor = F.RgViewportColor;
+
+    const u32 OutW = TargetWidth;
+    const u32 OutH = TargetHeight;
+    const bool ClearBg = ViewportCompositionMode;
+    const u64 UploadedOverlayIndexCount = PendingOverlay.Indices.size();
+    ActiveOverlayDisplayW = PendingOverlay.DisplayWidth;
+    ActiveOverlayDisplayH = PendingOverlay.DisplayHeight;
+    ActiveOverlayCommands = std::move(PendingOverlay.Commands);
+    PendingOverlay.Clear();
+
+    RgBufferHandle RgOverlayVb{};
+    RgBufferHandle RgOverlayIb{};
+    if (HasOverlay) {
+        RgOverlayVb = Graph.ImportBuffer("OverlayVB", ActiveOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
+        RgOverlayIb = Graph.ImportBuffer("OverlayIB", ActiveOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
+    }
+
+    Graph.AddPass(
+        "Overlay2DPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            if (ViewportCompositionMode) {
+                Builder.ReadTexture(RgViewportColor, rhi::ResourceState::ShaderRead);
+            }
+            if (HasOverlay) {
+                Builder.ReadBuffer(RgOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
+                Builder.ReadBuffer(RgOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
+            }
+            Builder.WriteColor(RgSceneColor, ClearBg, core::Vec4{0.09f, 0.10f, 0.12f, 1.0f});
+            if (!DoCapture && !RhiDevice.HasSwapchain()) {
+                Builder.MarkSideEffect();
+            }
+        },
+        [this, OutW, OutH, HasOverlay, ActiveOverlayVb, ActiveOverlayIb, UploadedOverlayIndexCount](
+            rhi::CommandList& PassCmd
+        ) {
+            PassCmd.SetViewportAndScissor(OutW, OutH, false);
+            if (!HasOverlay) {
+                return;
+            }
+
+            PassCmd.BindGraphicsPipeline(Pipelines.OverlayPipeline);
+            PassCmd.BindVertexBuffer(ActiveOverlayVb);
+            PassCmd.BindIndexBufferU32(ActiveOverlayIb);
+
+            const f32 DispW = static_cast<f32>(std::max(1u, ActiveOverlayDisplayW > 0 ? ActiveOverlayDisplayW : OutW));
+            const f32 DispH = static_cast<f32>(std::max(1u, ActiveOverlayDisplayH > 0 ? ActiveOverlayDisplayH : OutH));
+
+            OverlayPushConstants Push{};
+            Push.Scale = core::Vec2{2.0f / DispW, 2.0f / DispH};
+            Push.Translate = core::Vec2{-1.0f, -1.0f};
+
+            for (const OverlayDrawCmd& CmdItem : ActiveOverlayCommands) {
+                if (CmdItem.IndexCount == 0 || CmdItem.ScissorWidth == 0 || CmdItem.ScissorHeight == 0) {
+                    continue;
+                }
+                if (static_cast<u64>(CmdItem.FirstIndex) + CmdItem.IndexCount > UploadedOverlayIndexCount) {
+                    continue;
+                }
+                const i64 X0 = std::clamp<i64>(CmdItem.ScissorX, 0, static_cast<i64>(OutW));
+                const i64 Y0 = std::clamp<i64>(CmdItem.ScissorY, 0, static_cast<i64>(OutH));
+                const i64 X1 = std::clamp<i64>(
+                    static_cast<i64>(CmdItem.ScissorX) + CmdItem.ScissorWidth,
+                    0,
+                    static_cast<i64>(OutW)
+                );
+                const i64 Y1 = std::clamp<i64>(
+                    static_cast<i64>(CmdItem.ScissorY) + CmdItem.ScissorHeight,
+                    0,
+                    static_cast<i64>(OutH)
+                );
+                if (X1 <= X0 || Y1 <= Y0) {
+                    continue;
+                }
+
+                PassCmd.SetScissorRect(
+                    static_cast<i32>(X0),
+                    static_cast<i32>(Y0),
+                    static_cast<u32>(X1 - X0),
+                    static_cast<u32>(Y1 - Y0)
+                );
+                Push.BindlessTextureIndex = (CmdItem.BindlessTextureIndex == rhi::Device::InvalidBindlessIndex)
+                    ? AssetCache.GetDefaultWhiteBindlessIndex()
+                    : CmdItem.BindlessTextureIndex;
+                PassCmd.PushConstants(Pipelines.OverlayPipeline, &Push, sizeof(Push), 0);
+                PassCmd.DrawIndexed(CmdItem.IndexCount, 1, CmdItem.FirstIndex, CmdItem.VertexOffset, 0);
+                ++LastStats.DrawCalls;
+                ++LastStats.OverlayDrawCalls;
+            }
+        }
+    );
+}
+
+void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGraph::PassBuilder& Builder) const {
+    Builder.ReadBuffer(F.RgGlobals, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RgInstances, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RgMaterials, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RgExtraVtx, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RgSkinVtx, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RgBones, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RgMorphDeltas, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RgActiveMorphs, rhi::ResourceState::ShaderRead);
+}
+
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Renderer::RenderFrame(bool CaptureFrame) {
     PLANA_PROFILE_SCOPE("Renderer::RenderFrame");
     if (!IsInitialized()) {
         return false;
     }
 
-    const bool DoCapture = CaptureFrame || Impl->Config.EnableReadback;
-    const DemoSceneKind Mode = Impl->Config.DemoScene;
-    const bool UsePbr = (Mode != DemoSceneKind::Triangle) && Impl->ActiveScene.UsePbrPipeline;
+    ImplState::FrameState F{};
+    bool& DoCapture = F.DoCapture;
+    DemoSceneKind& Mode = F.Mode;
+    bool& UsePbr = F.UsePbr;
+    bool& HasDebugLines = F.HasDebugLines;
+    bool& HasOverlay = F.HasOverlay;
+    core::Vec3& SafeSun = F.SafeSun;
+    u32& PbrInstanceCount = F.PbrInstanceCount;
+    u32& TotalPbrTriangles = F.TotalPbrTriangles;
+    bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
+    std::vector<SelectedOutlineDrawItem>& SelectedDraws = F.SelectedDraws;
+    u32& ToonInstanceCount = F.ToonInstanceCount;
+    u32& OutlineInstanceCount = F.OutlineInstanceCount;
+    u32& HairStencilInstanceCount = F.HairStencilInstanceCount;
+    bool& RunDepthPrepass = F.RunDepthPrepass;
+    bool& RunSeeThrough = F.RunSeeThrough;
+    bool& RunScreenOcclusion = F.RunScreenOcclusion;
+    RenderToonSettings& ToonCfg = F.ToonCfg;
+    u32& RingSlot = F.RingSlot;
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    CameraData& Cam = F.Cam;
+    u32& ActiveCascadeCount = F.ActiveCascadeCount;
+    core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
+    RgTextureHandle& RgSceneColor = F.RgSceneColor;
+    RgTextureHandle& RgSceneDepth = F.RgSceneDepth;
+    RgBufferHandle& RgReadback = F.RgReadback;
+    RgTextureHandle& RgViewportColor = F.RgViewportColor;
+    RgTextureHandle& RgViewportDepth = F.RgViewportDepth;
+    bool& HasSelectionOutline = F.HasSelectionOutline;
+    RgTextureHandle& RgHdrColor = F.RgHdrColor;
+    RgTextureHandle& RgVelocity = F.RgVelocity;
+    RgTextureHandle& RgShadowArray = F.RgShadowArray;
+    RgTextureHandle& RgLocalShadowAtlas = F.RgLocalShadowAtlas;
+    RgTextureHandle& RgLdrTemp = F.RgLdrTemp;
+    RgTextureHandle& RgSelectionMask = F.RgSelectionMask;
+    RgTextureHandle& RgPrepassDepth = F.RgPrepassDepth;
+    std::array<RgTextureHandle, 2>& RgScreenOcclusion = F.RgScreenOcclusion;
+    RgTextureHandle& RgDofColor = F.RgDofColor;
+    std::array<RgTextureHandle, ImplState::MaxBloomMips>& RgBloomDown = F.RgBloomDown;
+    std::array<RgTextureHandle, ImplState::MaxBloomMips>& RgBloomUp = F.RgBloomUp;
+    u32& BloomLevelsUsed = F.BloomLevelsUsed;
+    DoCapture = CaptureFrame || Impl->Config.EnableReadback;
+    Mode = Impl->Config.DemoScene;
+    UsePbr = (Mode != DemoSceneKind::Triangle) && Impl->ActiveScene.UsePbrPipeline;
 
     // 1. Handle swapchain or DevTools docked viewport resizing BEFORE BeginFrame.
     if (Impl->RhiDevice.HasSwapchain()) {
@@ -2641,475 +5176,29 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     }
     Impl->ApplyCameraCutIfNeeded();
 
-    // 2. Prepare Debug Line CPU staging data and ensure capacity BEFORE BeginFrame
-    u32 DepthLineVertexCount = 0;
-    u32 OverlayLineVertexCount = 0;
-    std::vector<DebugLineGpuVertex> DepthVerts;
-    std::vector<DebugLineGpuVertex> OverlayVerts;
-    const bool HasDebugLines = (Mode != DemoSceneKind::Triangle) && !Impl->ActiveScene.DebugLines.empty();
-
-    if (HasDebugLines) {
-        const usize TotalVerts = Impl->ActiveScene.DebugLines.size() * 2ULL;
-        if (!Impl->EnsureDebugLineBufferCapacity(TotalVerts)) {
-            return false;
-        }
-
-        DepthVerts.reserve(TotalVerts);
-        for (const DebugLineSegment& Seg : Impl->ActiveScene.DebugLines) {
-            auto& Dest = Seg.DepthTest ? DepthVerts : OverlayVerts;
-            Dest.push_back(DebugLineGpuVertex{.Position = Seg.CameraRelativeStart, .Color = Seg.Color});
-            Dest.push_back(DebugLineGpuVertex{.Position = Seg.CameraRelativeEnd, .Color = Seg.Color});
-        }
-
-        DepthLineVertexCount = static_cast<u32>(DepthVerts.size());
-        OverlayLineVertexCount = static_cast<u32>(OverlayVerts.size());
-    }
-
-    // 3. Ensure 2D Overlay dynamic buffer capacity BEFORE BeginFrame
-    const bool HasOverlay = !Impl->PendingOverlay.IsEmpty();
-    if (HasOverlay) {
-        if (!Impl->EnsureOverlayBufferCapacity(
-                Impl->PendingOverlay.Vertices.size(),
-                Impl->PendingOverlay.Indices.size()
-            )) {
-            return false;
-        }
+    if (!Impl->PrepareDebugLinesAndOverlay(F)) {
+        return false;
     }
 
     // 4. Prepare M3 PBR Assets, IBL, and CPU Instance list BEFORE BeginFrame (uses ImmediateSubmit)
-    const core::Vec3 SafeSun = (glm::dot(Impl->ActiveScene.SunDirection, Impl->ActiveScene.SunDirection) > 1e-8f)
+    SafeSun = (glm::dot(Impl->ActiveScene.SunDirection, Impl->ActiveScene.SunDirection) > 1e-8f)
         ? glm::normalize(Impl->ActiveScene.SunDirection)
         : core::Vec3{0.0f, 1.0f, 0.0f};
 
-    u32 PbrInstanceCount = 0;
-    u32 TotalPbrTriangles = 0;
-    bool HasDoubleSidedInstances = false;
-    std::vector<GpuInstanceData> CpuInstances;
-    std::vector<GpuActiveMorphChannel> CpuActiveMorphs;
-    std::vector<TransparentDrawItem> TransparentDraws;
-    std::vector<TransparentDrawItem> SeeThroughDraws;
-    std::vector<SelectedOutlineDrawItem> SelectedDraws;
-    u32 ToonInstanceCount = 0;
-    u32 OutlineInstanceCount = 0;
-    u32 HairStencilInstanceCount = 0;
-    bool RunDepthPrepass = false;
-    bool RunSeeThrough = false;
+    PbrInstanceCount = 0;
+    TotalPbrTriangles = 0;
+    HasDoubleSidedInstances = false;
+    ToonInstanceCount = 0;
+    OutlineInstanceCount = 0;
+    HairStencilInstanceCount = 0;
+    RunDepthPrepass = false;
+    RunSeeThrough = false;
     // Screen-space AO / sun contact shadows; both need the depth prepass.
-    bool RunScreenOcclusion = false;
-    core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
-    const RenderToonSettings ToonCfg = Impl->ActiveScene.Toon;
+    RunScreenOcclusion = false;
+    ToonCfg = Impl->ActiveScene.Toon;
 
     if (UsePbr) {
-        PLANA_PROFILE_SCOPE("Renderer::PreparePbrFrame");
-        Impl->AssetCache.BeginFrameUploads();
-        Impl->AssetCache.SetMaterialOverrides(Impl->ActiveScene.MaterialOverrides);
-        if (Impl->Assets != nullptr) {
-            (void)Impl->AssetCache.EvictUnreferenced(*Impl->Assets);
-        }
-
-        if (!Impl->EnsureShadowMapArray(Impl->ActiveScene.Environment.ShadowMapResolution)) {
-            return false;
-        }
-        Impl->BakeIblEnvironmentIfNeeded(SafeSun, Impl->ActiveScene.Environment);
-        Impl->UpdateToonRampAtlas(ToonCfg);
-        Impl->EnsureToonMatCap();
-        Impl->UpdateColorLut(Impl->ActiveScene.PostProcess.ColorGrading);
-        if (Impl->ActiveScene.PostProcess.ToneMapper == ToneMapOperator::TonyMcMapface) {
-            Impl->EnsureTonyLut();
-        }
-
-        const core::WorldPos64 PrevCamOrigin =
-            Impl->HasPrevCamera ? Impl->PrevCameraOrigin : Impl->ActiveScene.Camera.WorldOrigin;
-        CameraData PrepCam = Impl->ActiveScene.Camera;
-        const u32 PrepW = Impl->ViewportCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
-        const u32 PrepH = Impl->ViewportCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
-        if (PrepH > 0) {
-            PrepCam.AspectRatio = static_cast<f32>(PrepW) / static_cast<f32>(PrepH);
-        }
-        const std::array<core::Vec4, 6> PrepFrustumPlanes =
-            ExtractFrustumPlanesZo(PrepCam.ComputeCameraRelativeViewProj());
-
-        CpuInstances.reserve(Impl->ActiveScene.Objects.size() * 2u + 1u);
-        std::vector<GpuSubmeshDrawSlice> SubmeshSlices;
-
-        for (usize ObjIdx = 0; ObjIdx < Impl->ActiveScene.Objects.size(); ++ObjIdx) {
-            const RenderObject& Obj = Impl->ActiveScene.Objects[ObjIdx];
-            SubmeshSlices.clear();
-            if (!Obj.CookedMeshPath.empty() && Impl->Assets != nullptr) {
-                const bool Ready = Impl->AssetCache.ResolveCookedMesh(
-                    *Impl->Assets,
-                    Obj.CookedMeshPath,
-                    Obj.MaterialOverridePath,
-                    Obj.WaitForAssetLoad,
-                    SubmeshSlices
-                );
-                if (!Ready) {
-                    continue;
-                }
-            } else {
-                GpuSubmeshDrawSlice ProcSlice =
-                    Impl->AssetCache.GetProceduralSlice(Obj.MeshKind, Obj.UseBindlessChecker);
-                if (!Obj.MaterialOverridePath.empty() && Impl->Assets != nullptr) {
-                    ProcSlice.MaterialIndex =
-                        Impl->AssetCache.ResolveMaterial(*Impl->Assets, Obj.MaterialOverridePath, Obj.WaitForAssetLoad);
-                    ProcSlice.DoubleSided = Impl->AssetCache.IsMaterialDoubleSided(ProcSlice.MaterialIndex);
-                    ProcSlice.AlphaBlend = Impl->AssetCache.IsMaterialAlphaBlend(ProcSlice.MaterialIndex);
-                }
-                SubmeshSlices.push_back(ProcSlice);
-            }
-
-            const core::Mat4 CamRelModel = Obj.BuildCameraRelativeModelMatrix(Impl->ActiveScene.Camera.WorldOrigin);
-            const core::Mat4 PrevCamRelModel = Obj.BuildPrevCameraRelativeModelMatrix(PrevCamOrigin);
-            const core::Vec3 ObjectRootCamRel{CamRelModel[3]};
-            const f32 ScaleX = glm::length(core::Vec3{CamRelModel[0]});
-            const f32 ScaleY = glm::length(core::Vec3{CamRelModel[1]});
-            const f32 ScaleZ = glm::length(core::Vec3{CamRelModel[2]});
-            const f32 MaxScale = std::max({ScaleX, ScaleY, ScaleZ, 0.001f});
-
-            // Resolve sparse active morph channels once per RenderObject (including glTF default
-            // morph weights and deduplicating repeated target indices).
-            u32 ObjActiveMorphOffset = 0;
-            u32 ObjActiveMorphCount = 0;
-            bool ResolvedObjMorphs = false;
-            const auto ResolveObjMorphSlice = [&](u32 MeshMorphTargetCount) {
-                if (ResolvedObjMorphs) {
-                    return;
-                }
-                ResolvedObjMorphs = true;
-                if (MeshMorphTargetCount == 0u) {
-                    return;
-                }
-                const auto DefaultWeights = Impl->AssetCache.FindMeshDefaultMorphWeights(Obj.CookedMeshPath);
-                const bool HasSceneMorphs = Obj.MorphChannelCount > 0u &&
-                    (static_cast<usize>(Obj.MorphChannelOffset) + Obj.MorphChannelCount <=
-                     Impl->ActiveScene.MorphChannels.size());
-                if (DefaultWeights.empty() && !HasSceneMorphs) {
-                    return;
-                }
-
-                const auto MorphNames = Impl->AssetCache.FindMeshMorphTargetNames(Obj.CookedMeshPath);
-                std::vector<GpuActiveMorphChannel> Deduped;
-                Deduped.reserve(std::min<usize>(MeshMorphTargetCount, DefaultWeights.size() + Obj.MorphChannelCount));
-
-                const usize DefaultCount = std::min<usize>(DefaultWeights.size(), MeshMorphTargetCount);
-                for (usize DefIdx = 0; DefIdx < DefaultCount; ++DefIdx) {
-                    const f32 DefW = DefaultWeights[DefIdx];
-                    if (std::isfinite(DefW) && std::abs(DefW) > 1e-4f) {
-                        Deduped.push_back(
-                            GpuActiveMorphChannel{
-                                .TargetIndex = static_cast<u32>(DefIdx),
-                                .Weight = DefW,
-                                .PrevWeight = DefW,
-                            }
-                        );
-                    }
-                }
-
-                if (HasSceneMorphs) {
-                    for (u32 ChOffset = 0; ChOffset < Obj.MorphChannelCount; ++ChOffset) {
-                        const RenderMorphWeight& Src =
-                            Impl->ActiveScene.MorphChannels[Obj.MorphChannelOffset + ChOffset];
-                        if (!std::isfinite(Src.Weight) || !std::isfinite(Src.PrevWeight)) {
-                            continue;
-                        }
-                        i32 ResolvedTarget = -1;
-                        if (!Src.TargetName.empty()) {
-                            for (usize NameIdx = 0; NameIdx < MorphNames.size(); ++NameIdx) {
-                                if (MorphNames[NameIdx] == Src.TargetName) {
-                                    ResolvedTarget = static_cast<i32>(NameIdx);
-                                    break;
-                                }
-                            }
-                        }
-                        if (ResolvedTarget < 0 && Src.TargetIndex >= 0 &&
-                            std::cmp_less(Src.TargetIndex, MeshMorphTargetCount)) {
-                            ResolvedTarget = Src.TargetIndex;
-                        }
-                        if (ResolvedTarget < 0 || std::cmp_greater_equal(ResolvedTarget, MeshMorphTargetCount)) {
-                            continue;
-                        }
-                        const auto TargetIdxU32 = static_cast<u32>(ResolvedTarget);
-                        bool MergedExisting = false;
-                        for (GpuActiveMorphChannel& Existing : Deduped) {
-                            if (Existing.TargetIndex == TargetIdxU32) {
-                                Existing.Weight = std::clamp(Src.Weight, -2.0f, 2.0f);
-                                Existing.PrevWeight = std::clamp(Src.PrevWeight, -2.0f, 2.0f);
-                                MergedExisting = true;
-                                break;
-                            }
-                        }
-                        if (!MergedExisting && (std::abs(Src.Weight) > 1e-4f || std::abs(Src.PrevWeight) > 1e-4f)) {
-                            Deduped.push_back(
-                                GpuActiveMorphChannel{
-                                    .TargetIndex = TargetIdxU32,
-                                    .Weight = std::clamp(Src.Weight, -2.0f, 2.0f),
-                                    .PrevWeight = std::clamp(Src.PrevWeight, -2.0f, 2.0f),
-                                }
-                            );
-                        }
-                    }
-                }
-
-                ObjActiveMorphOffset = static_cast<u32>(CpuActiveMorphs.size());
-                for (const GpuActiveMorphChannel& Entry : Deduped) {
-                    if (std::abs(Entry.Weight) > 1e-4f || std::abs(Entry.PrevWeight) > 1e-4f) {
-                        CpuActiveMorphs.push_back(Entry);
-                        ++ObjActiveMorphCount;
-                    }
-                }
-            };
-
-            for (usize SubIdx = 0; SubIdx < SubmeshSlices.size(); ++SubIdx) {
-                const GpuSubmeshDrawSlice& Slice = SubmeshSlices[SubIdx];
-                if (Slice.IndexCount == 0u) {
-                    continue;
-                }
-                const core::Vec3 RestWorldCenter = core::Vec3{CamRelModel * core::Vec4{Slice.LocalSphereCenter, 1.0f}};
-                const f32 RestWorldRadius = Slice.LocalSphereRadius * MaxScale;
-                core::Vec3 WorldCenter = RestWorldCenter;
-                f32 WorldRadius = RestWorldRadius;
-                if (Obj.BoundsRadiusOverride > 0.0f) {
-                    WorldCenter = ObjectRootCamRel;
-                    WorldRadius = std::max(
-                        Obj.BoundsRadiusOverride * MaxScale,
-                        glm::length(RestWorldCenter - ObjectRootCamRel) + RestWorldRadius
-                    );
-                } else if (Obj.HasSkinning) {
-                    WorldRadius = std::max(
-                        RestWorldRadius * 1.25f,
-                        glm::length(RestWorldCenter - ObjectRootCamRel) + 0.55f * MaxScale
-                    );
-                }
-
-                // Select mesh LOD [0..LodCount-1] from camera distance and LodBias (using character
-                // root distance on skinned/modular parts so all outfit slots transition in
-                // lockstep; other submeshes use the distance to their bounds, see MeshLodDistance).
-                u32 ChosenLod = 0u;
-                if (Obj.ForcedLodLevel >= 0) {
-                    ChosenLod = std::min(static_cast<u32>(Obj.ForcedLodLevel), std::max(1u, Slice.LodCount) - 1u);
-                } else if (Slice.LodCount > 1u) {
-                    const f32 LodDistance =
-                        Obj.HasSkinning ? glm::length(ObjectRootCamRel) : MeshLodDistance(WorldCenter, WorldRadius);
-                    ChosenLod = SelectMeshLod(LodDistance, Obj.LodBias, Slice.LodCount);
-                }
-                const u32 LodFirstIndex = Slice.Lods[ChosenLod].FirstIndex;
-                const u32 LodIndexCount = Slice.Lods[ChosenLod].IndexCount;
-                if (LodIndexCount == 0u) {
-                    continue;
-                }
-
-                u32 InstFlags = (Obj.CastShadows && !Slice.AlphaBlend) ? interop::InstanceFlagCastShadow : 0u;
-                InstFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask)
-                    << interop::InstanceVertexFlagsShift;
-                if (Obj.ShadingOverride != RenderShadingOverride::FromMaterial) {
-                    const u32 OverrideModel = static_cast<u32>(Obj.ShadingOverride) - 1u;
-                    InstFlags |= interop::InstanceFlagOverrideShading |
-                        ((OverrideModel & interop::InstanceOverrideModelMask) << interop::InstanceOverrideModelShift);
-                }
-                if (Slice.DoubleSided) {
-                    InstFlags |= interop::InstanceFlagDoubleSided;
-                    if (!Slice.AlphaBlend) {
-                        HasDoubleSidedInstances = true;
-                    }
-                }
-                if (Slice.AlphaBlend) {
-                    InstFlags |= interop::InstanceFlagAlphaBlend;
-                }
-
-                // M6 Toon sub-profile routing (outline hull, hair stencil, eye / brow see-through).
-                const GpuMaterialData* MatData = Impl->AssetCache.FindMaterialData(Slice.MaterialIndex);
-                u32 EffectiveShadingModel = (MatData != nullptr) ? MatData->ShadingModel : 0u;
-                if (Obj.ShadingOverride != RenderShadingOverride::FromMaterial) {
-                    EffectiveShadingModel = static_cast<u32>(Obj.ShadingOverride) - 1u;
-                }
-                const bool IsToon = EffectiveShadingModel == static_cast<u32>(asset::ShadingModelId::Toon);
-                const auto PartRole = (MatData != nullptr) ? static_cast<asset::MaterialPartRole>(MatData->PartRole)
-                                                           : asset::MaterialPartRole::None;
-                const u32 MatToonFlags = (MatData != nullptr) ? MatData->ToonFlags : 0u;
-                const bool IsEyeOrBrow =
-                    PartRole == asset::MaterialPartRole::Eye || PartRole == asset::MaterialPartRole::Brow;
-                if ((Slice.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u) {
-                    InstFlags |= interop::InstanceFlagOutlineNormal;
-                }
-                if (IsToon) {
-                    ++ToonInstanceCount;
-                    if (ToonCfg.Shading.OutlineEnabled && !Slice.AlphaBlend && !IsEyeOrBrow &&
-                        (MatToonFlags & asset::MaterialToonFlags::DisableOutline) == 0u) {
-                        InstFlags |= interop::InstanceFlagOutline;
-                        ++OutlineInstanceCount;
-                    }
-                    if (PartRole == asset::MaterialPartRole::Hair && !Slice.AlphaBlend) {
-                        InstFlags |= interop::InstanceFlagHairStencil;
-                        ++HairStencilInstanceCount;
-                    }
-                }
-
-                const bool HasValidCurrPalette = Obj.HasSkinning && Obj.BoneCount > 0u &&
-                    (static_cast<usize>(Obj.BonePaletteOffset) + Obj.BoneCount <=
-                     Impl->ActiveScene.BoneMatrices.size());
-                const bool UseMeshSkinning =
-                    HasValidCurrPalette && (Slice.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u;
-                if (UseMeshSkinning) {
-                    InstFlags |= interop::InstanceFlagHasSkinning;
-                }
-                const auto PrevPaletteBase = static_cast<u32>(Impl->ActiveScene.BoneMatrices.size());
-                const bool HasValidPrevPalette = UseMeshSkinning &&
-                    (static_cast<usize>(Obj.PrevBonePaletteOffset) + Obj.BoneCount <=
-                     Impl->ActiveScene.PrevBoneMatrices.size());
-                const u32 EffectivePrevOffset =
-                    HasValidPrevPalette ? (PrevPaletteBase + Obj.PrevBonePaletteOffset) : Obj.BonePaletteOffset;
-
-                // Skip morph vertex accumulation on distant LOD2/LOD3 characters (>= 26m).
-                u32 SubActiveMorphOffset = 0u;
-                u32 SubActiveMorphCount = 0u;
-                if (Slice.MorphTargetCount > 0u && ChosenLod < 2u) {
-                    ResolveObjMorphSlice(Slice.MorphTargetCount);
-                    SubActiveMorphOffset = ObjActiveMorphOffset;
-                    SubActiveMorphCount = ObjActiveMorphCount;
-                    if (SubActiveMorphCount > 0u) {
-                        InstFlags |= interop::InstanceFlagHasMorph;
-                    }
-                }
-
-                const auto CurrentInstIdx = static_cast<u32>(CpuInstances.size());
-                GpuInstanceData Inst{};
-                Inst.CameraRelativeModel = CamRelModel;
-                Inst.PrevCameraRelativeModel = PrevCamRelModel;
-                Inst.BoundingSphere = core::Vec4{WorldCenter, WorldRadius};
-                Inst.TintColor = Obj.TintColor;
-                Inst.FirstIndex = LodFirstIndex;
-                Inst.IndexCount = LodIndexCount;
-                Inst.BaseVertex = Slice.BaseVertex;
-                Inst.MaterialIndex = Slice.MaterialIndex;
-                Inst.UvScale = Obj.UvScale;
-                Inst.Flags = InstFlags;
-                Inst.ExtraVertexBase = Slice.ExtraVertexBase;
-                Inst.SkinVertexBase = Slice.SkinVertexBase;
-                Inst.BonePaletteOffset = Obj.BonePaletteOffset;
-                Inst.PrevBonePaletteOffset = EffectivePrevOffset;
-                Inst.BoneCount = UseMeshSkinning ? Obj.BoneCount : 0u;
-                Inst.MorphDeltaBase = Slice.MorphDeltaBase;
-                Inst.MorphVertexStride = Slice.MorphVertexStride;
-                Inst.ActiveMorphOffset = SubActiveMorphOffset;
-                Inst.ActiveMorphCount = SubActiveMorphCount;
-                if (IsToon) {
-                    // Head frame: explicit (humanoid head bone) or derived from the object transform
-                    // (+Z = face forward, +X = face right, origin = head center).
-                    core::Vec3 FaceCenter = ObjectRootCamRel;
-                    core::Vec3 FaceForward = core::Vec3{CamRelModel[2]};
-                    core::Vec3 FaceRight = core::Vec3{CamRelModel[0]};
-                    f32 FaceRadius = std::max(RestWorldRadius, 0.05f);
-                    if (Obj.HasFaceFrame) {
-                        FaceCenter = Obj.FaceCenterWorld.ToCameraRelative(Impl->ActiveScene.Camera.WorldOrigin);
-                        FaceForward = Obj.FaceForward;
-                        FaceRight = Obj.FaceRight;
-                        FaceRadius = std::max(Obj.FaceRadius, 0.01f);
-                    }
-                    const auto SafeNormalize = [](const core::Vec3& Dir, const core::Vec3& Fallback) {
-                        const f32 LenSq = glm::dot(Dir, Dir);
-                        return (LenSq > 1e-10f && std::isfinite(LenSq)) ? (Dir / std::sqrt(LenSq)) : Fallback;
-                    };
-                    Inst.FaceCenterAndRadius = core::Vec4{FaceCenter, FaceRadius};
-                    Inst.FaceForward = core::Vec4{SafeNormalize(FaceForward, core::Vec3{0.0f, 0.0f, 1.0f}), 0.0f};
-                    Inst.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Vec3{1.0f, 0.0f, 0.0f}), 0.0f};
-                }
-                CpuInstances.push_back(Inst);
-                TotalPbrTriangles += LodIndexCount / 3u;
-
-                if (Slice.AlphaBlend) {
-                    if (!Impl->ActiveScene.PostProcess.GpuCullingEnabled ||
-                        IsSphereInCpuFrustum(PrepFrustumPlanes, Inst.BoundingSphere)) {
-                        TransparentDraws.push_back(
-                            TransparentDrawItem{
-                                .InstanceIndex = CurrentInstIdx,
-                                .FirstIndex = LodFirstIndex,
-                                .IndexCount = LodIndexCount,
-                                .BaseVertex = Slice.BaseVertex,
-                                .DoubleSided = Slice.DoubleSided,
-                                .CameraDepthSq = glm::dot(WorldCenter, WorldCenter),
-                                .TieKey = (static_cast<u64>(ObjIdx) << 16u) | (static_cast<u64>(SubIdx) & 0xFFFFULL),
-                            }
-                        );
-                    }
-                }
-
-                if (IsToon && IsEyeOrBrow && ToonCfg.Shading.SeeThroughEnabled &&
-                    (MatToonFlags & asset::MaterialToonFlags::DisableSeeThrough) == 0u &&
-                    (!Impl->ActiveScene.PostProcess.GpuCullingEnabled ||
-                     IsSphereInCpuFrustum(PrepFrustumPlanes, Inst.BoundingSphere))) {
-                    SeeThroughDraws.push_back(
-                        TransparentDrawItem{
-                            .InstanceIndex = CurrentInstIdx,
-                            .FirstIndex = LodFirstIndex,
-                            .IndexCount = LodIndexCount,
-                            .BaseVertex = Slice.BaseVertex,
-                            .DoubleSided = Slice.DoubleSided,
-                            .CameraDepthSq = glm::dot(WorldCenter, WorldCenter),
-                            .TieKey = (static_cast<u64>(ObjIdx) << 16u) | (static_cast<u64>(SubIdx) & 0xFFFFULL),
-                        }
-                    );
-                }
-
-                if (Impl->SelectedEntityId != 0ULL && Obj.EntityId == Impl->SelectedEntityId) {
-                    SelectedDraws.push_back(
-                        SelectedOutlineDrawItem{
-                            .CamRelModel = CamRelModel,
-                            .FirstIndex = LodFirstIndex,
-                            .IndexCount = LodIndexCount,
-                            .BaseVertex = Slice.BaseVertex,
-                            .MaterialIndex = Slice.MaterialIndex,
-                            .UvScale = Obj.UvScale,
-                            .TintAlpha = Obj.TintColor.w,
-                            .InstanceIndex = CurrentInstIdx,
-                            .UsePbrInstance = true,
-                            .UseMaterialAlphaMask = true,
-                        }
-                    );
-                }
-            }
-        }
-
-        PLANA_PROFILE_SCOPE("Renderer::FinalizePbrInstances");
-        const auto BackToFront = [](const TransparentDrawItem& Lhs, const TransparentDrawItem& Rhs) {
-            const f32 DepthL = std::isfinite(Lhs.CameraDepthSq) ? Lhs.CameraDepthSq : 0.0f;
-            const f32 DepthR = std::isfinite(Rhs.CameraDepthSq) ? Rhs.CameraDepthSq : 0.0f;
-            if (DepthL != DepthR) {
-                return DepthL > DepthR;
-            }
-            return Lhs.TieKey < Rhs.TieKey;
-        };
-        std::ranges::sort(TransparentDraws, BackToFront);
-        std::ranges::sort(SeeThroughDraws, BackToFront);
-
-        const bool WantsSeeThrough = ToonCfg.Shading.SeeThroughEnabled && HairStencilInstanceCount > 0u &&
-            !SeeThroughDraws.empty() && Impl->Pipelines.PrepassHairStencilPipeline.IsValid() &&
-            Impl->Pipelines.SeeThroughSingleSidedPipeline.IsValid() &&
-            Impl->Pipelines.SeeThroughDoubleSidedPipeline.IsValid();
-        const bool PrepassAvailable = Impl->PrepassDepth.IsValid() &&
-            Impl->PrepassDepthBindless != rhi::Device::InvalidBindlessIndex &&
-            Impl->Pipelines.PrepassSingleSidedPipeline.IsValid() &&
-            Impl->Pipelines.PrepassDoubleSidedPipeline.IsValid();
-        const bool WantsScreenOcclusion = !CpuInstances.empty() &&
-            (Impl->ActiveScene.PostProcess.AmbientOcclusion.Enabled ||
-             Impl->ActiveScene.Environment.ContactShadowLengthM > 0.0f) &&
-            Impl->Pipelines.ScreenOcclusionPipeline.IsValid() &&
-            Impl->Pipelines.ScreenOcclusionDenoisePipeline.IsValid() &&
-            Impl->ScreenOcclusionBindless[0] != rhi::Device::InvalidBindlessIndex &&
-            Impl->ScreenOcclusionBindless[1] != rhi::Device::InvalidBindlessIndex;
-        RunDepthPrepass = PrepassAvailable &&
-            ((ToonInstanceCount > 0u &&
-              (ToonCfg.Shading.RimEnabled || ToonCfg.Shading.HairShadowEnabled || WantsSeeThrough)) ||
-             WantsScreenOcclusion);
-        RunScreenOcclusion = RunDepthPrepass && WantsScreenOcclusion;
-        RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
-
-        Impl->AssetCache.SyncMaterialBuffer();
-        PbrInstanceCount = static_cast<u32>(CpuInstances.size());
-        const usize TotalBoneMatrices =
-            Impl->ActiveScene.BoneMatrices.size() + Impl->ActiveScene.PrevBoneMatrices.size();
-        if (!Impl->EnsureInstanceAndIndirectCapacity(PbrInstanceCount) ||
-            !Impl->EnsureBonePaletteCapacity(TotalBoneMatrices) ||
-            !Impl->EnsureActiveMorphCapacity(CpuActiveMorphs.size())) {
+        if (!Impl->PreparePbrFrame(F)) {
             return false;
         }
     } else if (Mode != DemoSceneKind::Triangle && Impl->SelectedEntityId != 0ULL) {
@@ -3153,249 +5242,22 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     }
 
     PLANA_PROFILE_SCOPE("Renderer::RecordFrame");
-    const u32 RingSlot = Impl->RhiDevice.GetCurrentFrameSlot() % ImplState::FrameRingSlots;
-    const u32 ViewW = Impl->ViewportCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
-    const u32 ViewH = Impl->ViewportCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
+    RingSlot = Impl->RhiDevice.GetCurrentFrameSlot() % ImplState::FrameRingSlots;
+    ViewW = Impl->ViewportCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
+    ViewH = Impl->ViewportCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
 
-    CameraData Cam = Impl->ActiveScene.Camera;
+    Cam = Impl->ActiveScene.Camera;
     if (ViewH > 0) {
         Cam.AspectRatio = static_cast<f32>(ViewW) / static_cast<f32>(ViewH);
     }
 
-    // 6. Upload per-frame CPU->GPU ring buffers AFTER InFlightFence wait for RingSlot
-    rhi::BufferHandle ActiveLineBuffer{};
-    if (HasDebugLines) {
-        ActiveLineBuffer = Impl->DebugLineBuffers[RingSlot];
-        if (void* Mapped = Impl->RhiDevice.MapBuffer(ActiveLineBuffer); Mapped != nullptr) {
-            auto* OutBytes = static_cast<u8*>(Mapped);
-            if (!DepthVerts.empty()) {
-                std::memcpy(OutBytes, DepthVerts.data(), DepthVerts.size() * sizeof(DebugLineGpuVertex));
-            }
-            if (!OverlayVerts.empty()) {
-                std::memcpy(
-                    OutBytes + DepthVerts.size() * sizeof(DebugLineGpuVertex),
-                    OverlayVerts.data(),
-                    OverlayVerts.size() * sizeof(DebugLineGpuVertex)
-                );
-            }
-            Impl->RhiDevice.UnmapBuffer(ActiveLineBuffer);
-        }
-    }
+    Impl->UploadDebugLinesAndOverlay(F);
 
-    rhi::BufferHandle ActiveOverlayVb{};
-    rhi::BufferHandle ActiveOverlayIb{};
-    if (HasOverlay) {
-        ActiveOverlayVb = Impl->OverlayVertexBuffers[RingSlot];
-        ActiveOverlayIb = Impl->OverlayIndexBuffers[RingSlot];
-        if (void* MappedVb = Impl->RhiDevice.MapBuffer(ActiveOverlayVb); MappedVb != nullptr) {
-            std::memcpy(
-                MappedVb,
-                Impl->PendingOverlay.Vertices.data(),
-                Impl->PendingOverlay.Vertices.size() * sizeof(OverlayVertex)
-            );
-            Impl->RhiDevice.UnmapBuffer(ActiveOverlayVb);
-        }
-        if (void* MappedIb = Impl->RhiDevice.MapBuffer(ActiveOverlayIb); MappedIb != nullptr) {
-            std::memcpy(
-                MappedIb,
-                Impl->PendingOverlay.Indices.data(),
-                Impl->PendingOverlay.Indices.size() * sizeof(u32)
-            );
-            Impl->RhiDevice.UnmapBuffer(ActiveOverlayIb);
-        }
-    }
+    ActiveCascadeCount = 0;
+    UnjitteredViewProj = Cam.ComputeCameraRelativeViewProj();
 
-    u32 ActiveCascadeCount = 0;
-    std::array<core::Mat4, 4> CascadeMatrices{};
-    const core::Mat4 UnjitteredViewProj = Cam.ComputeCameraRelativeViewProj();
-
-    if (UsePbr) {
-        if (!CpuInstances.empty()) {
-            if (void* MappedInst = Impl->RhiDevice.MapBuffer(Impl->InstanceBuffers[RingSlot]); MappedInst != nullptr) {
-                std::memcpy(MappedInst, CpuInstances.data(), CpuInstances.size() * sizeof(GpuInstanceData));
-                Impl->RhiDevice.UnmapBuffer(Impl->InstanceBuffers[RingSlot]);
-            }
-        }
-        const usize CurrBoneCount = Impl->ActiveScene.BoneMatrices.size();
-        const usize PrevBoneCount = Impl->ActiveScene.PrevBoneMatrices.size();
-        if (CurrBoneCount + PrevBoneCount > 0u) {
-            if (void* MappedBones = Impl->RhiDevice.MapBuffer(Impl->BonePaletteBuffers[RingSlot]);
-                MappedBones != nullptr) {
-                auto* DstMats = static_cast<core::Mat4*>(MappedBones);
-                if (CurrBoneCount > 0u) {
-                    std::memcpy(DstMats, Impl->ActiveScene.BoneMatrices.data(), CurrBoneCount * sizeof(core::Mat4));
-                }
-                if (PrevBoneCount > 0u) {
-                    std::memcpy(
-                        DstMats + CurrBoneCount,
-                        Impl->ActiveScene.PrevBoneMatrices.data(),
-                        PrevBoneCount * sizeof(core::Mat4)
-                    );
-                }
-                Impl->RhiDevice.UnmapBuffer(Impl->BonePaletteBuffers[RingSlot]);
-            }
-        }
-        if (!CpuActiveMorphs.empty()) {
-            if (void* MappedMorphs = Impl->RhiDevice.MapBuffer(Impl->ActiveMorphBuffers[RingSlot]);
-                MappedMorphs != nullptr) {
-                std::memcpy(
-                    MappedMorphs,
-                    CpuActiveMorphs.data(),
-                    CpuActiveMorphs.size() * sizeof(GpuActiveMorphChannel)
-                );
-                Impl->RhiDevice.UnmapBuffer(Impl->ActiveMorphBuffers[RingSlot]);
-            }
-        }
-
-        core::Vec4 CascadeSplits{};
-        ComputeCascadedShadowMatrices(
-            Cam,
-            SafeSun,
-            Impl->ActiveScene.Environment,
-            Impl->ShadowMapResolution,
-            ActiveCascadeCount,
-            CascadeSplits,
-            CascadeMatrices
-        );
-        Impl->LastCascadeSplits = {CascadeSplits.x, CascadeSplits.y, CascadeSplits.z, CascadeSplits.w};
-
-        core::Mat4 JitteredProj = Cam.ComputeProjection();
-        if (Impl->ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa) {
-            const u32 SampleIdx = static_cast<u32>((Impl->TemporalFrame() % 8ULL) + 1ULL);
-            const f32 JitterX = (HaltonSequence(SampleIdx, 2u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewW));
-            const f32 JitterY = (HaltonSequence(SampleIdx, 3u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewH));
-            JitteredProj[2][0] += JitterX;
-            JitteredProj[2][1] += JitterY;
-            // Clip x/y gain Jitter * viewZ while clip w = -viewZ, so NDC moves by -Jitter.
-            ScreenJitterNdc = core::Vec2{-JitterX, -JitterY};
-        }
-        const core::Mat4 JitteredViewProj = JitteredProj * Cam.ComputeCameraRelativeView();
-
-        // PrevCameraRelativeModel in GpuInstanceData already subtracts PrevCameraOrigin, and
-        // CameraData::ComputeCameraRelativeView() is pure rotation around (0,0,0), so
-        // PrevUnjitteredViewProj requires no extra camera-origin translation!
-        const core::Mat4 PrevAdjustedViewProj = Impl->HasPrevCamera ? Impl->PrevUnjitteredViewProj : UnjitteredViewProj;
-
-        GpuSceneGlobals Globals{};
-        Globals.CameraRelativeViewProj = JitteredViewProj;
-        Globals.UnjitteredViewProj = UnjitteredViewProj;
-        Globals.PrevUnjitteredViewProj = PrevAdjustedViewProj;
-        Globals.InvViewProj = glm::inverse(UnjitteredViewProj);
-        Globals.CascadeViewProj = CascadeMatrices;
-        Globals.CascadeSplitsViewZ = CascadeSplits;
-        Globals.SunDirectionAndIntensity = core::Vec4{SafeSun, Impl->ActiveScene.Environment.SunIntensity};
-        Globals.SunColorAndIblIntensity = core::Vec4{
-            Impl->ActiveScene.Environment.SunColor,
-            Impl->ActiveScene.Environment.IblIntensity,
-        };
-        Globals.SkyHorizonColor = core::Vec4{Impl->ActiveScene.Environment.SkyHorizonColor, 1.0f};
-        Globals.SkyZenithColor = core::Vec4{Impl->ActiveScene.Environment.SkyZenithColor, 1.0f};
-        Globals.GroundAlbedoColor = core::Vec4{Impl->ActiveScene.Environment.GroundColor, 1.0f};
-        Globals.IrradianceCubeBindless = Impl->IrradianceCubeBindless;
-        Globals.PrefilteredCubeBindless = Impl->PrefilteredCubeBindless;
-        Globals.SkyCubeBindless = Impl->SkyCubeBindless;
-        Globals.BrdfLutBindless = Impl->BrdfLutBindless;
-        Globals.ShadowArrayBindless = Impl->ShadowArrayBindless;
-        Globals.CascadeCount = ActiveCascadeCount;
-        Globals.ExtraVertexBufferBindless = Impl->AssetCache.GetExtraVertexBindlessIndex();
-        Globals.MaterialBufferBindless = Impl->AssetCache.GetMaterialBindlessIndex();
-        Globals.ShadowNormalBias = Impl->ActiveScene.Environment.ShadowNormalBias;
-        Globals.ShadowPcfRadius = 1.25f / static_cast<f32>(std::max(1u, Impl->ShadowMapResolution));
-        Globals.DebugViewMode = Impl->ActiveScene.PostProcess.DebugViewMode;
-        Globals.SkinVertexBufferBindless = Impl->AssetCache.GetSkinVertexBindlessIndex();
-        Globals.BonePaletteBufferBindless = Impl->BonePaletteBindless[RingSlot];
-        Globals.MorphDeltaBufferBindless = Impl->AssetCache.GetMorphDeltaBindlessIndex();
-        Globals.ActiveMorphBufferBindless = Impl->ActiveMorphBindless[RingSlot];
-
-        // M6 camera + Toon look block. Pixel-authored widths scale with the viewport height.
-        const f32 ViewWf = static_cast<f32>(std::max(1u, ViewW));
-        const f32 ViewHf = static_cast<f32>(std::max(1u, ViewH));
-        const f32 PixelScale = ViewHf / std::max(1.0f, ToonCfg.OutlineReferenceHeightPixels);
-        Globals.CameraRelativeView = Cam.ComputeCameraRelativeView();
-        Globals.ViewportSizeAndInv = core::Vec4{ViewWf, ViewHf, 1.0f / ViewWf, 1.0f / ViewHf};
-        Globals.CameraParams = core::Vec4{
-            Cam.NearPlane,
-            Cam.FarPlane,
-            std::tan(Cam.FovYRadians * 0.5f),
-            Cam.AspectRatio,
-        };
-        Globals.ToonLightParams = core::Vec4{
-            ToonCfg.Shading.DirectLightScale,
-            ToonCfg.Shading.AmbientScale,
-            ToonCfg.Shading.IblFlatten,
-            ToonCfg.Shading.MinShadowLight,
-        };
-        Globals.ToonIndirectParams = core::Vec4{
-            ToonCfg.Shading.IndirectCameraPull,
-            ToonCfg.Shading.IndirectHeadSpherical,
-            ToonCfg.Shading.IndirectMaxSaturation,
-            ToonCfg.Shading.IndirectSkinSaturation,
-        };
-        Globals.ToonIndirectRangeAndSelfShadow = core::Vec4{
-            ToonCfg.Shading.IndirectMinValueRatio,
-            ToonCfg.Shading.IndirectMaxValueRatio,
-            ToonCfg.Shading.SelfShadowSkipM,
-            0.0f,
-        };
-        Globals.ToonLightLimitParams = core::Vec4{ToonCfg.Shading.LightMax, ToonCfg.Shading.RimLightFacing, 0.0f, 0.0f};
-        Globals.ToonSssTintAndStrength = core::Vec4{ToonCfg.Shading.SssTint, ToonCfg.Shading.SssStrength};
-        Globals.ToonRimColorAndStrength = core::Vec4{ToonCfg.Shading.RimColor, ToonCfg.Shading.RimStrength};
-        Globals.ToonRimParams = core::Vec4{
-            ToonCfg.Shading.RimWidthPixels * PixelScale,
-            ToonCfg.Shading.RimDepthThresholdM,
-            ToonCfg.Shading.RimShadowSideScale,
-            ToonCfg.Shading.RimEnabled ? 1.0f : 0.0f,
-        };
-        Globals.ToonFaceParams =
-            core::Vec4{ToonCfg.Shading.FaceSdfSoftness, ToonCfg.Shading.FaceSphericalNormalBlend, 0.0f, 0.0f};
-        Globals.ToonHairShadowParams = core::Vec4{
-            ToonCfg.Shading.HairShadowOffsetPixels * PixelScale,
-            ToonCfg.Shading.HairShadowStrength,
-            ToonCfg.Shading.HairShadowMaxDepthM,
-            ToonCfg.Shading.HairShadowEnabled ? 1.0f : 0.0f,
-        };
-        Globals.ToonHairSpecParams = core::Vec4{
-            ToonCfg.Shading.HairSpecularStrength,
-            ToonCfg.Shading.HairSpecularExponent,
-            ToonCfg.Shading.HairSpecularShift,
-            0.0f,
-        };
-        Globals.ToonHairSpecParams2 = core::Vec4{
-            ToonCfg.Shading.HairSecondaryStrength,
-            ToonCfg.Shading.HairSecondaryExponent,
-            ToonCfg.Shading.HairSecondaryShift,
-            0.0f,
-        };
-        Globals.ToonEyeParams = core::Vec4{
-            ToonCfg.Shading.EyeParallaxDepth,
-            ToonCfg.Shading.EyeHighlightStrength,
-            ToonCfg.Shading.EyeHighlightExponent,
-            ToonCfg.Shading.SeeThroughOpacity,
-        };
-        Globals.ToonSpecParams =
-            core::Vec4{ToonCfg.Shading.SpecularStrength, ToonCfg.Shading.MatCapStrength, 0.0f, 0.0f};
-        Globals.ToonOutlineParams = core::Vec4{
-            ToonCfg.Shading.OutlineWidthPixels * PixelScale,
-            ToonCfg.Shading.OutlineMaxWidthM,
-            ToonCfg.Shading.OutlineFadeStartM,
-            ToonCfg.Shading.OutlineFadeEndM,
-        };
-        Globals.ToonOutlineColorAndBias = core::Vec4{ToonCfg.Shading.OutlineDarkTint, ToonCfg.Shading.OutlineDepthBias};
-        Globals.ToonRampAtlasBindless = Impl->ToonRampAtlasBindless;
-        Globals.ToonMatCapBindless = Impl->ToonMatCapBindless;
-        Globals.PrepassDepthBindless = RunDepthPrepass ? Impl->PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
-        Globals.ScreenOcclusionBindless =
-            RunScreenOcclusion ? Impl->ScreenOcclusionBindless[1] : rhi::Device::InvalidBindlessIndex;
-        Globals.ToonScreenAoStrength = ToonCfg.Shading.ScreenAoStrength;
-        if (!Impl->PrepareLocalLights(Cam, RingSlot, Globals) ||
-            !Impl->PrepareVolumetrics(Cam, RingSlot, ViewW, ViewH)) {
-            return false;
-        }
-
-        if (void* MappedGlobals = Impl->RhiDevice.MapBuffer(Impl->GlobalsBuffers[RingSlot]); MappedGlobals != nullptr) {
-            std::memcpy(MappedGlobals, &Globals, sizeof(GpuSceneGlobals));
-            Impl->RhiDevice.UnmapBuffer(Impl->GlobalsBuffers[RingSlot]);
-        }
+    if (UsePbr && !Impl->UploadPbrFrameData(F)) {
+        return false;
     }
 
     Impl->LastStats = RenderFrameStats{};
@@ -3407,1501 +5269,42 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     }
     Impl->Graph.Reset();
 
-    const RgTextureHandle RgSceneColor =
-        Impl->Graph.ImportTexture("SceneColor", Impl->SceneColor, Impl->SceneColorState);
-    const RgTextureHandle RgSceneDepth =
-        Impl->Graph.ImportTexture("SceneDepth", Impl->SceneDepth, Impl->SceneDepthState);
-    const RgBufferHandle RgReadback =
-        Impl->Graph.ImportBuffer("ReadbackStaging", Impl->ReadbackBuffer, rhi::ResourceState::Undefined);
+    RgSceneColor = Impl->Graph.ImportTexture("SceneColor", Impl->SceneColor, Impl->SceneColorState);
+    RgSceneDepth = Impl->Graph.ImportTexture("SceneDepth", Impl->SceneDepth, Impl->SceneDepthState);
+    RgReadback = Impl->Graph.ImportBuffer("ReadbackStaging", Impl->ReadbackBuffer, rhi::ResourceState::Undefined);
 
-    const RgTextureHandle RgViewportColor = Impl->ViewportCompositionMode
+    RgViewportColor = Impl->ViewportCompositionMode
         ? Impl->Graph.ImportTexture("ViewportColor", Impl->ViewportColor, Impl->ViewportColorState)
         : RgSceneColor;
-    const RgTextureHandle RgViewportDepth = Impl->ViewportCompositionMode
+    RgViewportDepth = Impl->ViewportCompositionMode
         ? Impl->Graph.ImportTexture("ViewportDepth", Impl->ViewportDepth, Impl->ViewportDepthState)
         : RgSceneDepth;
-    const bool HasSelectionOutline = !SelectedDraws.empty();
-    RgBufferHandle RgGlobals{};
-    RgBufferHandle RgInstances{};
-    RgBufferHandle RgMaterials{};
-    RgBufferHandle RgSkinVtx{};
-    RgBufferHandle RgBones{};
-    RgBufferHandle RgMorphDeltas{};
-    RgBufferHandle RgActiveMorphs{};
-    RgTextureHandle RgHdrColor{};
-    RgTextureHandle RgVelocity{};
-    RgTextureHandle RgShadowArray{};
-    RgTextureHandle RgLocalShadowAtlas{};
-    RgTextureHandle RgLdrTemp{};
-    RgTextureHandle RgSelectionMask{};
-    RgTextureHandle RgPrepassDepth{};
-    std::array<RgTextureHandle, 2> RgScreenOcclusion{};
-    RgTextureHandle RgDofColor{};
-    std::array<RgTextureHandle, ImplState::MaxBloomMips> RgBloomDown{};
-    std::array<RgTextureHandle, ImplState::MaxBloomMips> RgBloomUp{};
-    u32 BloomLevelsUsed = 0;
+    HasSelectionOutline = !SelectedDraws.empty();
+    BloomLevelsUsed = 0;
 
     if (!UsePbr) {
-        // =========================================================================================
-        // Legacy M1/M2 Pipeline Path (Bit-exact compatibility with Triangle & LitCube golden
-        // images)
-        // =========================================================================================
-        const RgTextureHandle RgChecker =
-            Impl->Graph.ImportTexture("BindlessChecker", Impl->CheckerTexture, rhi::ResourceState::ShaderRead);
-        const RgBufferHandle RgPalette =
-            Impl->Graph.ImportBuffer("BindlessPalette", Impl->PaletteStorageBuffer, rhi::ResourceState::ShaderRead);
-
-        Impl->Graph.AddPass(
-            "OpaqueGeometryPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteColor(RgViewportColor, true, core::Vec4{0.05f, 0.07f, 0.11f, 1.0f});
-                Builder.WriteDepth(RgViewportDepth, true, 1.0f);
-                if (Mode != DemoSceneKind::Triangle) {
-                    Builder.ReadTexture(RgChecker, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgPalette, rhi::ResourceState::ShaderRead);
-                }
-                if (!HasSelectionOutline && !HasDebugLines && !HasOverlay && !Impl->ViewportCompositionMode &&
-                    !DoCapture && !Impl->RhiDevice.HasSwapchain()) {
-                    Builder.MarkSideEffect();
-                }
-            },
-            [this, Mode, ViewW, ViewH, Cam, SafeSun](rhi::CommandList& PassCmd) {
-                PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
-
-                if (Mode == DemoSceneKind::Triangle) {
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.TrianglePipeline);
-                    PassCmd.BindVertexBuffer(Impl->TriangleVertexBuffer);
-                    PassCmd.Draw(3, 1, 0, 0);
-                    ++Impl->LastStats.DrawCalls;
-                    Impl->LastStats.TrianglesSubmitted += 1;
-                    return;
-                }
-
-                if (Impl->ActiveScene.Objects.empty()) {
-                    return;
-                }
-
-                PassCmd.BindGraphicsPipeline(Impl->Pipelines.CubePipeline);
-                PassCmd.BindVertexBuffer(Impl->MeshVertexBuffer);
-                PassCmd.BindIndexBufferU32(Impl->MeshIndexBuffer);
-
-                const core::Mat4 ViewProj = Cam.ComputeCameraRelativeViewProj();
-                for (const RenderObject& Obj : Impl->ActiveScene.Objects) {
-                    const MeshSlice& Slice = Impl->GeometryAtlas.GetSlice(Obj.MeshKind);
-                    const core::Mat4 CameraRelModel = Obj.BuildCameraRelativeModelMatrix(Cam.WorldOrigin);
-                    const core::Mat3 NormalMat = Obj.BuildNormalMatrix();
-
-                    GpuDrawPushConstants Push{};
-                    Push.CameraRelativeMvp = ViewProj * CameraRelModel;
-                    Push.NormalCol0AndLightX = core::Vec4{NormalMat[0].x, NormalMat[0].y, NormalMat[0].z, SafeSun.x};
-                    Push.NormalCol1AndLightY = core::Vec4{NormalMat[1].x, NormalMat[1].y, NormalMat[1].z, SafeSun.y};
-                    Push.NormalCol2AndLightZ = core::Vec4{NormalMat[2].x, NormalMat[2].y, NormalMat[2].z, SafeSun.z};
-                    Push.BindlessTextureIndex = Impl->CheckerBindlessIndex;
-                    Push.BindlessBufferIndex = Impl->PaletteBindlessIndex;
-                    Push.TintRgba8 = PackColorRgba8(Obj.TintColor);
-                    Push.Flags = PackDrawFlags(Obj.UseBindlessChecker, Obj.UvScale);
-
-                    PassCmd.PushConstants(Impl->Pipelines.CubePipeline, &Push, sizeof(Push), 0);
-                    PassCmd.DrawIndexed(Slice.IndexCount, 1, Slice.FirstIndex, Slice.VertexOffset, 0);
-                    ++Impl->LastStats.DrawCalls;
-                    ++Impl->LastStats.InstancesSubmitted;
-                    Impl->LastStats.TrianglesSubmitted += Slice.IndexCount / 3u;
-                }
-            }
-        );
+        Impl->AddLegacyScenePasses(F);
     } else {
-        // =========================================================================================
-        // M3 GPU-Driven HDR Bindless PBR + CSM + Split-Sum IBL + Post-Processing RenderGraph v2
-        // =========================================================================================
-        RgHdrColor = Impl->Graph.ImportTexture("HdrSceneColor", Impl->HdrSceneColor, Impl->HdrColorState);
-        RgVelocity = Impl->Graph.ImportTexture("VelocityBuffer", Impl->VelocityTexture, Impl->VelocityState);
-        RgShadowArray = Impl->Graph.ImportTexture(
-            "CsmShadowArray",
-            Impl->ShadowArrayTex,
-            Impl->ShadowArrayState,
-            1u,
-            ImplState::MaxShadowCascades
-        );
-        RgGlobals =
-            Impl->Graph.ImportBuffer("PbrGlobals", Impl->GlobalsBuffers[RingSlot], rhi::ResourceState::ShaderRead);
-        RgInstances =
-            Impl->Graph.ImportBuffer("PbrInstances", Impl->InstanceBuffers[RingSlot], rhi::ResourceState::ShaderRead);
-        const RgBufferHandle RgIndirect =
-            Impl->Graph.ImportBuffer("PbrIndirectCmds", Impl->IndirectBuffers[RingSlot], rhi::ResourceState::Undefined);
-        const RgBufferHandle RgCounts =
-            Impl->Graph.ImportBuffer("PbrDrawCounts", Impl->DrawCountBuffers[RingSlot], rhi::ResourceState::Undefined);
-        RgMaterials = Impl->Graph.ImportBuffer(
-            "GlobalMaterialTable",
-            Impl->AssetCache.GetMaterialBuffer(),
-            rhi::ResourceState::ShaderRead
-        );
-        const RgBufferHandle RgExtraVtx = Impl->Graph.ImportBuffer(
-            "GlobalExtraVertexArena",
-            Impl->AssetCache.GetExtraVertexBuffer(),
-            rhi::ResourceState::ShaderRead
-        );
-        RgSkinVtx = Impl->Graph.ImportBuffer(
-            "GlobalSkinVertexArena",
-            Impl->AssetCache.GetSkinVertexBuffer(),
-            rhi::ResourceState::ShaderRead
-        );
-        RgBones = Impl->Graph.ImportBuffer(
-            "PbrBonePalettes",
-            Impl->BonePaletteBuffers[RingSlot],
-            rhi::ResourceState::ShaderRead
-        );
-        RgMorphDeltas = Impl->Graph.ImportBuffer(
-            "GlobalMorphDeltaArena",
-            Impl->AssetCache.GetMorphDeltaBuffer(),
-            rhi::ResourceState::ShaderRead
-        );
-        RgActiveMorphs = Impl->Graph.ImportBuffer(
-            "PbrActiveMorphs",
-            Impl->ActiveMorphBuffers[RingSlot],
-            rhi::ResourceState::ShaderRead
-        );
-        const RgBufferHandle RgHistogram = Impl->Graph.ImportBuffer(
-            "LuminanceHistogram",
-            Impl->LuminanceHistogramBuffer,
-            rhi::ResourceState::StorageReadWrite
-        );
-        const RgBufferHandle RgExposure =
-            Impl->Graph.ImportBuffer("ExposureState", Impl->ExposureStateBuffer, rhi::ResourceState::ShaderRead);
-
-        Impl->LastStats.InstancesSubmitted = PbrInstanceCount;
-        Impl->LastStats.TrianglesSubmitted = TotalPbrTriangles;
-        Impl->LastStats.ShadowCascadesRendered = ActiveCascadeCount;
-        Impl->LastStats.UploadedAssetBytes = Impl->AssetCache.GetLastFrameUploadedBytes();
-        Impl->LastStats.ToonInstances = ToonInstanceCount;
-        Impl->LastStats.HairStencilInstances = HairStencilInstanceCount;
-
-        // Pass 1: Clear GPU indirect draw count buffer (and indirect commands if fallback path)
-        const bool NeedsZeroIndirect = !Impl->RhiDevice.GetProperties().SupportsDrawIndirectCount;
-        Impl->Graph.AddPass(
-            "ResetIndirectCountsPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteBuffer(RgCounts, rhi::ResourceState::TransferDst);
-                if (NeedsZeroIndirect) {
-                    Builder.WriteBuffer(RgIndirect, rhi::ResourceState::TransferDst);
-                }
-            },
-            [this, RingSlot, NeedsZeroIndirect, PbrInstanceCount](rhi::CommandList& PassCmd) {
-                PassCmd
-                    .FillBufferU32(Impl->DrawCountBuffers[RingSlot], 0, interop::IndirectViewCount * sizeof(u32), 0u);
-                if (NeedsZeroIndirect && PbrInstanceCount > 0u) {
-                    const u64 IndBytes = static_cast<u64>(PbrInstanceCount) * interop::IndirectViewCount *
-                        sizeof(rhi::DrawIndexedIndirectCommand);
-                    PassCmd.FillBufferU32(Impl->IndirectBuffers[RingSlot], 0, IndBytes, 0u);
-                }
-            }
-        );
-
-        // Pass 2: GPU Frustum Culling Compute Pass (CSM Cascades + Main Camera Views + spot shadow tiles)
-        const u32 IndirectSliceCapacity = std::max(1u, PbrInstanceCount);
-        std::vector<ImplState::LocalShadowView> LocalShadowViews = Impl->LocalShadowViews;
-        const bool GpuCullOn = Impl->ActiveScene.PostProcess.GpuCullingEnabled;
-
-        Impl->Graph.AddPass(
-            "GpuCullInstancesPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
-                Builder.WriteBuffer(RgIndirect, rhi::ResourceState::StorageReadWrite);
-                Builder.WriteBuffer(RgCounts, rhi::ResourceState::StorageReadWrite);
-            },
-            [this,
-             RingSlot,
-             PbrInstanceCount,
-             IndirectSliceCapacity,
-             ActiveCascadeCount,
-             CascadeMatrices,
-             UnjitteredViewProj,
-             GpuCullOn,
-             HasDoubleSidedInstances,
-             OutlineInstanceCount,
-             RunSeeThrough,
-             LocalShadowViews](rhi::CommandList& PassCmd) {
-                if (PbrInstanceCount == 0u) {
-                    return;
-                }
-                PassCmd.BindComputePipeline(Impl->Pipelines.CullPipeline);
-                const u32 GroupCountX = (PbrInstanceCount + 63u) / 64u;
-
-                for (u32 CascadeIdx = 0; CascadeIdx < ActiveCascadeCount; ++CascadeIdx) {
-                    CullPushConstants Push{};
-                    Push.FrustumPlanes = ExtractFrustumPlanesZo(CascadeMatrices[CascadeIdx]);
-                    // Disable ortho near plane because ShadowPipeline uses DepthClampEnable=true
-                    // to clamp tall/distant sunward shadow casters to z=0.0.
-                    Push.FrustumPlanes[4] = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
-                    Push.InstanceCount = PbrInstanceCount;
-                    Push.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
-                    Push.IndirectBufferBindless = Impl->IndirectBindless[RingSlot];
-                    Push.CountBufferBindless = Impl->DrawCountBindless[RingSlot];
-                    Push.CountElementIndex = CascadeIdx;
-                    Push.IndirectBaseOffset = CascadeIdx * IndirectSliceCapacity;
-                    Push.FilterFlags = interop::CullFilterShadowCasters;
-                    Push.CullingEnabled = GpuCullOn ? 1u : 0u;
-                    PassCmd.PushComputeConstants(Impl->Pipelines.CullPipeline, &Push, sizeof(Push), 0);
-                    PassCmd.Dispatch(GroupCountX, 1, 1);
-                }
-
-                // Spot shadow tiles: slots IndirectViewLocalShadow0 + tile index (shadow casters only).
-                for (u32 TileIdx = 0; TileIdx < static_cast<u32>(LocalShadowViews.size()); ++TileIdx) {
-                    const u32 Slot = interop::IndirectViewLocalShadow0 + TileIdx;
-                    CullPushConstants Push{};
-                    Push.FrustumPlanes = ExtractFrustumPlanesZo(LocalShadowViews[TileIdx].ViewProj);
-                    Push.InstanceCount = PbrInstanceCount;
-                    Push.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
-                    Push.IndirectBufferBindless = Impl->IndirectBindless[RingSlot];
-                    Push.CountBufferBindless = Impl->DrawCountBindless[RingSlot];
-                    Push.CountElementIndex = Slot;
-                    Push.IndirectBaseOffset = Slot * IndirectSliceCapacity;
-                    Push.FilterFlags = interop::CullFilterShadowCasters;
-                    Push.CullingEnabled = GpuCullOn ? 1u : 0u;
-                    PassCmd.PushComputeConstants(Impl->Pipelines.CullPipeline, &Push, sizeof(Push), 0);
-                    PassCmd.Dispatch(GroupCountX, 1, 1);
-                }
-
-                // Main View Slot 4: Single-Sided (or all if no double-sided instances exist)
-                CullPushConstants MainPush{};
-                MainPush.FrustumPlanes = ExtractFrustumPlanesZo(UnjitteredViewProj);
-                MainPush.InstanceCount = PbrInstanceCount;
-                MainPush.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
-                MainPush.IndirectBufferBindless = Impl->IndirectBindless[RingSlot];
-                MainPush.CountBufferBindless = Impl->DrawCountBindless[RingSlot];
-                MainPush.CountElementIndex = interop::IndirectViewMainSingleSided;
-                MainPush.IndirectBaseOffset = interop::IndirectViewMainSingleSided * IndirectSliceCapacity;
-                MainPush.FilterFlags = HasDoubleSidedInstances ? interop::CullFilterSingleSided : 0u;
-                MainPush.CullingEnabled = GpuCullOn ? 1u : 0u;
-                PassCmd.PushComputeConstants(Impl->Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
-                PassCmd.Dispatch(GroupCountX, 1, 1);
-
-                // Main View Slot 5: Double-Sided instances
-                if (HasDoubleSidedInstances) {
-                    MainPush.CountElementIndex = interop::IndirectViewMainDoubleSided;
-                    MainPush.IndirectBaseOffset = interop::IndirectViewMainDoubleSided * IndirectSliceCapacity;
-                    MainPush.FilterFlags = interop::CullFilterDoubleSided;
-                    PassCmd.PushComputeConstants(Impl->Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
-                    PassCmd.Dispatch(GroupCountX, 1, 1);
-                }
-
-                // Main View Slot 6: Toon instances drawn again as inverted-hull outlines
-                if (OutlineInstanceCount > 0u) {
-                    MainPush.CountElementIndex = interop::IndirectViewOutline;
-                    MainPush.IndirectBaseOffset = interop::IndirectViewOutline * IndirectSliceCapacity;
-                    MainPush.FilterFlags = interop::CullFilterOutline;
-                    PassCmd.PushComputeConstants(Impl->Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
-                    PassCmd.Dispatch(GroupCountX, 1, 1);
-                }
-
-                // Main View Slot 7: Toon hair instances re-drawn to tag the prepass stencil
-                if (RunSeeThrough) {
-                    MainPush.CountElementIndex = interop::IndirectViewHairStencil;
-                    MainPush.IndirectBaseOffset = interop::IndirectViewHairStencil * IndirectSliceCapacity;
-                    MainPush.FilterFlags = interop::CullFilterHairStencil;
-                    PassCmd.PushComputeConstants(Impl->Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
-                    PassCmd.Dispatch(GroupCountX, 1, 1);
-                }
-            }
-        );
-
-        // Pass 3..6: Directional Cascaded Shadow Map Depth Passes
-        const u32 ShadowRes = Impl->ShadowMapResolution;
-        for (u32 CascadeIdx = 0; CascadeIdx < ActiveCascadeCount; ++CascadeIdx) {
-            const core::Mat4 CascadeMat = CascadeMatrices[CascadeIdx];
-            Impl->Graph.AddPass(
-                "CsmShadowPass_" + std::to_string(CascadeIdx),
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.WriteDepthSubresource(RgShadowArray, 0, CascadeIdx, true, 1.0f);
-                    Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgExtraVtx, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgMorphDeltas, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgActiveMorphs, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
-                    Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
-                },
-                [this, RingSlot, CascadeIdx, CascadeMat, ShadowRes, PbrInstanceCount, IndirectSliceCapacity](
-                    rhi::CommandList& PassCmd
-                ) {
-                    if (PbrInstanceCount == 0u) {
-                        return;
-                    }
-                    PassCmd.SetViewportAndScissor(ShadowRes, ShadowRes, true);
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.ShadowPipeline);
-                    PassCmd.BindVertexBuffer(Impl->AssetCache.GetVertexBuffer());
-                    PassCmd.BindIndexBufferU32(Impl->AssetCache.GetIndexBuffer());
-
-                    ShadowPushConstants Push{};
-                    Push.LightViewProj = CascadeMat;
-                    Push.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
-                    Push.MaterialBufferBindless = Impl->AssetCache.GetMaterialBindlessIndex();
-                    Push.ExtraVertexBufferBindless = Impl->AssetCache.GetExtraVertexBindlessIndex();
-                    Push.SkinVertexBufferBindless = Impl->AssetCache.GetSkinVertexBindlessIndex();
-                    Push.BonePaletteBufferBindless = Impl->BonePaletteBindless[RingSlot];
-                    Push.MorphDeltaBufferBindless = Impl->AssetCache.GetMorphDeltaBindlessIndex();
-                    Push.ActiveMorphBufferBindless = Impl->ActiveMorphBindless[RingSlot];
-                    PassCmd.PushConstants(Impl->Pipelines.ShadowPipeline, &Push, sizeof(Push), 0);
-
-                    const u64 CmdOffset =
-                        static_cast<u64>(CascadeIdx) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
-                    PassCmd.DrawIndexedIndirectCount(
-                        Impl->IndirectBuffers[RingSlot],
-                        CmdOffset,
-                        Impl->DrawCountBuffers[RingSlot],
-                        CascadeIdx * sizeof(u32),
-                        PbrInstanceCount
-                    );
-                    ++Impl->LastStats.DrawCalls;
-                    Impl->LastStats.IndirectDrawMaxCount += PbrInstanceCount;
-                }
-            );
-        }
-
-        // Pass 6a (M7): spot light shadow atlas, one viewport tile per shadowed spot.
-        if (!LocalShadowViews.empty()) {
-            RgLocalShadowAtlas =
-                Impl->Graph
-                    .ImportTexture("LocalShadowAtlas", Impl->LocalShadowAtlasTex, Impl->LocalShadowAtlasState, 1u, 1u);
-            Impl->LastStats.LocalShadowTiles = static_cast<u32>(LocalShadowViews.size());
-            Impl->Graph.AddPass(
-                "LocalShadowAtlasPass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.WriteDepthSubresource(RgLocalShadowAtlas, 0, 0, true, 1.0f);
-                    Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgExtraVtx, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgMorphDeltas, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgActiveMorphs, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
-                    Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
-                },
-                [this, RingSlot, PbrInstanceCount, IndirectSliceCapacity, LocalShadowViews](rhi::CommandList& PassCmd) {
-                    if (PbrInstanceCount == 0u) {
-                        return;
-                    }
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.ShadowPipeline);
-                    PassCmd.BindVertexBuffer(Impl->AssetCache.GetVertexBuffer());
-                    PassCmd.BindIndexBufferU32(Impl->AssetCache.GetIndexBuffer());
-                    for (u32 TileIdx = 0; TileIdx < static_cast<u32>(LocalShadowViews.size()); ++TileIdx) {
-                        const ImplState::LocalShadowView& View = LocalShadowViews[TileIdx];
-                        PassCmd.SetViewportRect(
-                            static_cast<i32>(View.X),
-                            static_cast<i32>(View.Y),
-                            View.Size,
-                            View.Size,
-                            true
-                        );
-                        ShadowPushConstants Push{};
-                        Push.LightViewProj = View.ViewProj;
-                        Push.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
-                        Push.MaterialBufferBindless = Impl->AssetCache.GetMaterialBindlessIndex();
-                        Push.ExtraVertexBufferBindless = Impl->AssetCache.GetExtraVertexBindlessIndex();
-                        Push.SkinVertexBufferBindless = Impl->AssetCache.GetSkinVertexBindlessIndex();
-                        Push.BonePaletteBufferBindless = Impl->BonePaletteBindless[RingSlot];
-                        Push.MorphDeltaBufferBindless = Impl->AssetCache.GetMorphDeltaBindlessIndex();
-                        Push.ActiveMorphBufferBindless = Impl->ActiveMorphBindless[RingSlot];
-                        PassCmd.PushConstants(Impl->Pipelines.ShadowPipeline, &Push, sizeof(Push), 0);
-
-                        const u32 Slot = interop::IndirectViewLocalShadow0 + TileIdx;
-                        const u64 CmdOffset =
-                            static_cast<u64>(Slot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
-                        PassCmd.DrawIndexedIndirectCount(
-                            Impl->IndirectBuffers[RingSlot],
-                            CmdOffset,
-                            Impl->DrawCountBuffers[RingSlot],
-                            Slot * sizeof(u32),
-                            PbrInstanceCount
-                        );
-                        ++Impl->LastStats.DrawCalls;
-                        Impl->LastStats.IndirectDrawMaxCount += PbrInstanceCount;
-                    }
-                }
-            );
-        }
-
-        const auto DeclarePbrGeometryReads = [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RgExtraVtx, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RgMorphDeltas, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RgActiveMorphs, rhi::ResourceState::ShaderRead);
-        };
-
-        // Pass 6b (Optional): Depth / Stencil Prepass for Toon screen-space effects. Rendered into
-        // a dedicated D32FloatS8Uint target (the forward pass keeps its own depth buffer) with the
-        // same jittered view-projection, so rim-light / bangs-shadow lookups align per pixel.
-        if (RunDepthPrepass) {
-            RgPrepassDepth =
-                Impl->Graph.ImportTexture("DepthStencilPrepass", Impl->PrepassDepth, Impl->PrepassDepthState);
-            Impl->LastStats.DepthPrepassRendered = true;
-            Impl->Graph.AddPass(
-                "DepthStencilPrepass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.WriteDepth(RgPrepassDepth, true, 1.0f);
-                    DeclarePbrGeometryReads(Builder);
-                    Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
-                    Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
-                },
-                [this,
-                 RingSlot,
-                 ViewW,
-                 ViewH,
-                 PbrInstanceCount,
-                 IndirectSliceCapacity,
-                 HasDoubleSidedInstances,
-                 RunSeeThrough](rhi::CommandList& PassCmd) {
-                    if (PbrInstanceCount == 0u) {
-                        return;
-                    }
-                    PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
-                    PassCmd.BindVertexBuffer(Impl->AssetCache.GetVertexBuffer());
-                    PassCmd.BindIndexBufferU32(Impl->AssetCache.GetIndexBuffer());
-
-                    PbrPushConstants Push{};
-                    Push.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
-                    Push.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
-                    Push.PassFlags = interop::PassFlagNoSceneDepth;
-
-                    const auto DrawView = [&](rhi::GraphicsPipelineHandle Pipeline, u32 ViewSlot) {
-                        PassCmd.BindGraphicsPipeline(Pipeline);
-                        PassCmd.PushConstants(Pipeline, &Push, sizeof(Push), 0);
-                        PassCmd.DrawIndexedIndirectCount(
-                            Impl->IndirectBuffers[RingSlot],
-                            static_cast<u64>(ViewSlot) * IndirectSliceCapacity *
-                                sizeof(rhi::DrawIndexedIndirectCommand),
-                            Impl->DrawCountBuffers[RingSlot],
-                            ViewSlot * sizeof(u32),
-                            PbrInstanceCount
-                        );
-                        ++Impl->LastStats.DrawCalls;
-                        Impl->LastStats.IndirectDrawMaxCount += PbrInstanceCount;
-                    };
-                    DrawView(Impl->Pipelines.PrepassSingleSidedPipeline, interop::IndirectViewMainSingleSided);
-                    if (HasDoubleSidedInstances) {
-                        DrawView(Impl->Pipelines.PrepassDoubleSidedPipeline, interop::IndirectViewMainDoubleSided);
-                    }
-                    if (RunSeeThrough) {
-                        // Hair re-drawn at equal depth: stencil = StencilRefHair where bangs are front-most.
-                        DrawView(Impl->Pipelines.PrepassHairStencilPipeline, interop::IndirectViewHairStencil);
-                    }
-                }
-            );
-        }
-
-        // Pass 6c (Optional): screen-space AO + sun contact shadows from the prepass depth (ScreenOcclusion.slang),
-        // then a depth-aware 4x4 denoise. The forward passes read the result at each pixel's own position.
-        if (RunScreenOcclusion) {
-            const RenderAmbientOcclusionSettings& AoCfg = Impl->ActiveScene.PostProcess.AmbientOcclusion;
-            const f32 ContactLengthM = Impl->ActiveScene.Environment.ContactShadowLengthM;
-            for (u32 Idx = 0; Idx < 2u; ++Idx) {
-                RgScreenOcclusion[Idx] = Impl->Graph.ImportTexture(
-                    (Idx == 0u) ? "ScreenOcclusionRaw" : "ScreenOcclusion",
-                    Impl->ScreenOcclusion[Idx],
-                    Impl->ScreenOcclusionStates[Idx]
-                );
-            }
-            Impl->LastStats.ScreenOcclusionRendered = true;
-
-            ScreenOcclusionPushConstants OccPush{};
-            OccPush.DepthBindless = Impl->PrepassDepthBindless;
-            OccPush.SourceBindless = Impl->ScreenOcclusionBindless[0];
-            OccPush.Flags = (AoCfg.Enabled ? ScreenOcclusionFlagAo : 0u) |
-                (ContactLengthM > 0.0f ? ScreenOcclusionFlagContact : 0u);
-            // A moving sample pattern only helps when TAA averages frames; otherwise it would flicker.
-            OccPush.NoiseFrame = (Impl->ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa)
-                ? static_cast<u32>(Impl->TemporalFrame() % 64ULL)
-                : 0u;
-            OccPush.InvResolution =
-                core::Vec2{1.0f / static_cast<f32>(std::max(1u, ViewW)), 1.0f / static_cast<f32>(std::max(1u, ViewH))};
-            OccPush.NearPlane = Cam.NearPlane;
-            OccPush.FarPlane = Cam.FarPlane;
-            OccPush.TanHalfFovY = std::tan(Cam.FovYRadians * 0.5f);
-            OccPush.TanHalfFovX = OccPush.TanHalfFovY * Cam.AspectRatio;
-            OccPush.AoRadiusM = AoCfg.RadiusM;
-            OccPush.AoFalloffRange = AoCfg.FalloffRange;
-            OccPush.AoPower = AoCfg.Power;
-            OccPush.AoSliceCount = std::clamp(AoCfg.SliceCount, 1u, 4u);
-            OccPush.AoStepsPerSlice = std::clamp(AoCfg.StepsPerSlice, 1u, 8u);
-            OccPush.ContactLengthM = ContactLengthM;
-            // The shader's view space looks down +Z (engine view space negated along z).
-            const core::Vec3 SunView = core::Vec3{Cam.ComputeCameraRelativeView() * core::Vec4{SafeSun, 0.0f}};
-            OccPush.SunDirView = core::Vec4{glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z}), 0.0f};
-            OccPush.JitterNdc = ScreenJitterNdc;
-
-            const RgTextureHandle RgOccRaw = RgScreenOcclusion[0];
-            const RgTextureHandle RgOcc = RgScreenOcclusion[1];
-            Impl->Graph.AddPass(
-                "ScreenOcclusionPass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.ReadTexture(RgPrepassDepth, rhi::ResourceState::ShaderRead);
-                    Builder.WriteColor(RgOccRaw, false);
-                },
-                [this, ViewW, ViewH, OccPush](rhi::CommandList& PassCmd) {
-                    PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.ScreenOcclusionPipeline);
-                    PassCmd.PushConstants(Impl->Pipelines.ScreenOcclusionPipeline, &OccPush, sizeof(OccPush), 0);
-                    PassCmd.Draw(3, 1, 0, 0);
-                    ++Impl->LastStats.DrawCalls;
-                }
-            );
-            Impl->Graph.AddPass(
-                "ScreenOcclusionDenoisePass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.ReadTexture(RgPrepassDepth, rhi::ResourceState::ShaderRead);
-                    Builder.ReadTexture(RgOccRaw, rhi::ResourceState::ShaderRead);
-                    Builder.WriteColor(RgOcc, false);
-                },
-                [this, ViewW, ViewH, OccPush](rhi::CommandList& PassCmd) {
-                    PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.ScreenOcclusionDenoisePipeline);
-                    PassCmd.PushConstants(Impl->Pipelines.ScreenOcclusionDenoisePipeline, &OccPush, sizeof(OccPush), 0);
-                    PassCmd.Draw(3, 1, 0, 0);
-                    ++Impl->LastStats.DrawCalls;
-                }
-            );
-        }
-
-        // Pass 7: HDR Opaque PBR + Skybox Pass (MRT: HdrSceneColor + VelocityBuffer + Depth)
-        Impl->Graph.AddPass(
-            "HdrPbrAndSkyboxPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteColor(RgHdrColor, true, core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
-                Builder.WriteColor(RgVelocity, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-                Builder.WriteDepth(RgViewportDepth, true, 1.0f);
-                if (RgPrepassDepth.IsValid()) {
-                    Builder.ReadTexture(RgPrepassDepth, rhi::ResourceState::ShaderRead);
-                }
-                if (RgScreenOcclusion[1].IsValid()) {
-                    Builder.ReadTexture(RgScreenOcclusion[1], rhi::ResourceState::ShaderRead);
-                }
-                Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
-                if (RgLocalShadowAtlas.IsValid()) {
-                    Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
-                }
-                Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RgExtraVtx, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RgMorphDeltas, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RgActiveMorphs, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
-                Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
-            },
-            [this, RingSlot, ViewW, ViewH, PbrInstanceCount, IndirectSliceCapacity, HasDoubleSidedInstances](
-                rhi::CommandList& PassCmd
-            ) {
-                PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
-
-                if (PbrInstanceCount > 0u) {
-                    PassCmd.BindVertexBuffer(Impl->AssetCache.GetVertexBuffer());
-                    PassCmd.BindIndexBufferU32(Impl->AssetCache.GetIndexBuffer());
-
-                    PbrPushConstants PbrPush{};
-                    PbrPush.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
-                    PbrPush.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
-                    PbrPush.ExplicitInstanceIndex = 0;
-                    PbrPush.UseExplicitInstance = 0;
-
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.PbrSingleSidedPipeline);
-                    PassCmd.PushConstants(Impl->Pipelines.PbrSingleSidedPipeline, &PbrPush, sizeof(PbrPush), 0);
-                    const u64 SingleOffset = static_cast<u64>(interop::IndirectViewMainSingleSided) *
-                        IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
-                    PassCmd.DrawIndexedIndirectCount(
-                        Impl->IndirectBuffers[RingSlot],
-                        SingleOffset,
-                        Impl->DrawCountBuffers[RingSlot],
-                        interop::IndirectViewMainSingleSided * sizeof(u32),
-                        PbrInstanceCount
-                    );
-                    ++Impl->LastStats.DrawCalls;
-                    Impl->LastStats.IndirectDrawMaxCount += PbrInstanceCount;
-
-                    if (HasDoubleSidedInstances) {
-                        PassCmd.BindGraphicsPipeline(Impl->Pipelines.PbrDoubleSidedPipeline);
-                        PassCmd.PushConstants(Impl->Pipelines.PbrDoubleSidedPipeline, &PbrPush, sizeof(PbrPush), 0);
-                        const u64 DoubleOffset = static_cast<u64>(interop::IndirectViewMainDoubleSided) *
-                            IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
-                        PassCmd.DrawIndexedIndirectCount(
-                            Impl->IndirectBuffers[RingSlot],
-                            DoubleOffset,
-                            Impl->DrawCountBuffers[RingSlot],
-                            interop::IndirectViewMainDoubleSided * sizeof(u32),
-                            PbrInstanceCount
-                        );
-                        ++Impl->LastStats.DrawCalls;
-                        Impl->LastStats.IndirectDrawMaxCount += PbrInstanceCount;
-                    }
-                }
-
-                // Skybox background at depth == 1.0 (unflipped fullscreen triangle)
-                PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
-                PassCmd.BindGraphicsPipeline(Impl->Pipelines.SkyboxPipeline);
-                SkyboxPushConstants SkyPush{};
-                SkyPush.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
-                PassCmd.PushConstants(Impl->Pipelines.SkyboxPipeline, &SkyPush, sizeof(SkyPush), 0);
-                PassCmd.Draw(3, 1, 0, 0);
-                ++Impl->LastStats.DrawCalls;
-            }
-        );
-
-        // Pass 7a (Optional): CharacterOutlinePass (inverted hull over the opaque Toon surfaces)
-        if (OutlineInstanceCount > 0u) {
-            Impl->LastStats.OutlineInstances = OutlineInstanceCount;
-            Impl->Graph.AddPass(
-                "CharacterOutlinePass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.WriteColor(RgHdrColor, false);
-                    Builder.WriteColor(RgVelocity, false);
-                    Builder.WriteDepth(RgViewportDepth, false);
-                    DeclarePbrGeometryReads(Builder);
-                    Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
-                    Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
-                },
-                [this, RingSlot, ViewW, ViewH, PbrInstanceCount, IndirectSliceCapacity](rhi::CommandList& PassCmd) {
-                    if (PbrInstanceCount == 0u) {
-                        return;
-                    }
-                    PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
-                    PassCmd.BindVertexBuffer(Impl->AssetCache.GetVertexBuffer());
-                    PassCmd.BindIndexBufferU32(Impl->AssetCache.GetIndexBuffer());
-
-                    PbrPushConstants Push{};
-                    Push.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
-                    Push.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
-                    Push.PassFlags = interop::PassFlagNoSceneDepth;
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.CharacterOutlinePipeline);
-                    PassCmd.PushConstants(Impl->Pipelines.CharacterOutlinePipeline, &Push, sizeof(Push), 0);
-                    PassCmd.DrawIndexedIndirectCount(
-                        Impl->IndirectBuffers[RingSlot],
-                        static_cast<u64>(interop::IndirectViewOutline) * IndirectSliceCapacity *
-                            sizeof(rhi::DrawIndexedIndirectCommand),
-                        Impl->DrawCountBuffers[RingSlot],
-                        interop::IndirectViewOutline * sizeof(u32),
-                        PbrInstanceCount
-                    );
-                    ++Impl->LastStats.DrawCalls;
-                    Impl->LastStats.IndirectDrawMaxCount += PbrInstanceCount;
-                }
-            );
-        }
-
-        // Pass 7b (Optional): Sorted Back-to-Front AlphaMode::Blend Transparent PBR Pass
-        // Binds single color attachment (HdrSceneColor) + DepthRead (DepthWrite=false) so velocity
-        // MRT buffer is untouched and translucent visors/eye-highlights blend cleanly over sky &
-        // opaque geometry.
-        if (!TransparentDraws.empty()) {
-            Impl->Graph.AddPass(
-                "HdrTransparentPbrPass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.WriteColor(RgHdrColor, false);
-                    Builder.WriteDepth(RgViewportDepth, false);
-                    if (RgPrepassDepth.IsValid()) {
-                        Builder.ReadTexture(RgPrepassDepth, rhi::ResourceState::ShaderRead);
-                    }
-                    Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
-                    if (RgLocalShadowAtlas.IsValid()) {
-                        Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
-                    }
-                    Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgExtraVtx, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgMorphDeltas, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgActiveMorphs, rhi::ResourceState::ShaderRead);
-                },
-                [this, RingSlot, ViewW, ViewH, TransparentDraws](rhi::CommandList& PassCmd) {
-                    PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
-                    PassCmd.BindVertexBuffer(Impl->AssetCache.GetVertexBuffer());
-                    PassCmd.BindIndexBufferU32(Impl->AssetCache.GetIndexBuffer());
-
-                    bool BoundDoubleSided = false;
-                    bool HasBoundPipeline = false;
-
-                    PbrPushConstants PbrPush{};
-                    PbrPush.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
-                    PbrPush.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
-                    PbrPush.UseExplicitInstance = 1u;
-                    PbrPush.PassFlags = interop::PassFlagNoScreenOcclusion;
-
-                    for (const TransparentDrawItem& Item : TransparentDraws) {
-                        const rhi::GraphicsPipelineHandle DesiredPipe = Item.DoubleSided
-                            ? Impl->Pipelines.PbrTransparentDoubleSidedPipeline
-                            : Impl->Pipelines.PbrTransparentSingleSidedPipeline;
-                        if (!HasBoundPipeline || BoundDoubleSided != Item.DoubleSided) {
-                            PassCmd.BindGraphicsPipeline(DesiredPipe);
-                            HasBoundPipeline = true;
-                            BoundDoubleSided = Item.DoubleSided;
-                        }
-                        PbrPush.ExplicitInstanceIndex = Item.InstanceIndex;
-                        PassCmd.PushConstants(DesiredPipe, &PbrPush, sizeof(PbrPush), 0);
-                        PassCmd.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
-                        ++Impl->LastStats.DrawCalls;
-                    }
-                }
-            );
-        }
-
-        // Pass 7c (Optional): Toon eye / eyebrow see-through over bangs. The prepass target is bound
-        // as the (read-only in practice) depth/stencil attachment: depth test off, stencil ==
-        // StencilRefHair, so only pixels whose front-most opaque surface is hair receive the blend.
-        if (RunSeeThrough) {
-            Impl->LastStats.SeeThroughDraws = static_cast<u32>(SeeThroughDraws.size());
-            const f32 SeeThroughOpacity = std::clamp(ToonCfg.Shading.SeeThroughOpacity, 0.0f, 1.0f);
-            Impl->Graph.AddPass(
-                "ToonSeeThroughPass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.WriteColor(RgHdrColor, false);
-                    Builder.WriteDepth(RgPrepassDepth, false);
-                    Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
-                    if (RgLocalShadowAtlas.IsValid()) {
-                        Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
-                    }
-                    DeclarePbrGeometryReads(Builder);
-                },
-                [this, RingSlot, ViewW, ViewH, SeeThroughDraws, SeeThroughOpacity](rhi::CommandList& PassCmd) {
-                    PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
-                    PassCmd.BindVertexBuffer(Impl->AssetCache.GetVertexBuffer());
-                    PassCmd.BindIndexBufferU32(Impl->AssetCache.GetIndexBuffer());
-
-                    PbrPushConstants Push{};
-                    Push.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
-                    Push.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
-                    Push.UseExplicitInstance = 1u;
-                    Push.PassFlags = interop::PassFlagSeeThrough | interop::PassFlagNoSceneDepth |
-                        interop::PassFlagNoScreenOcclusion;
-                    Push.PassAlphaScale = SeeThroughOpacity;
-
-                    bool BoundDoubleSided = false;
-                    bool HasBoundPipeline = false;
-                    for (const TransparentDrawItem& Item : SeeThroughDraws) {
-                        const rhi::GraphicsPipelineHandle DesiredPipe = Item.DoubleSided
-                            ? Impl->Pipelines.SeeThroughDoubleSidedPipeline
-                            : Impl->Pipelines.SeeThroughSingleSidedPipeline;
-                        if (!HasBoundPipeline || BoundDoubleSided != Item.DoubleSided) {
-                            PassCmd.BindGraphicsPipeline(DesiredPipe);
-                            HasBoundPipeline = true;
-                            BoundDoubleSided = Item.DoubleSided;
-                        }
-                        Push.ExplicitInstanceIndex = Item.InstanceIndex;
-                        PassCmd.PushConstants(DesiredPipe, &Push, sizeof(Push), 0);
-                        PassCmd.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
-                        ++Impl->LastStats.DrawCalls;
-                    }
-                }
-            );
-        }
-
-        // Pass 7d (Optional, M7): volumetric fog. Froxel in-scatter -> front-to-back integration -> blended over the
-        // HDR color with ray-marched spot beams. Runs before TAA so the temporal resolve also smooths the march noise.
-        const u32 FogDepthBindless =
-            Impl->ViewportCompositionMode ? Impl->ViewportDepthBindless : Impl->SceneDepthBindless;
-        if (Impl->FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
-            const u32 CurrIdx = Impl->FogCurrIdx;
-            const u32 PrevIdx = 1u - CurrIdx;
-            const RgBufferHandle RgFogCurr =
-                Impl->Graph.ImportBuffer("FogScatterCurr", Impl->FogScatter[CurrIdx], Impl->FogScatterStates[CurrIdx]);
-            const RgBufferHandle RgFogPrev =
-                Impl->Graph.ImportBuffer("FogScatterPrev", Impl->FogScatter[PrevIdx], Impl->FogScatterStates[PrevIdx]);
-            const RgBufferHandle RgFogIntegrated =
-                Impl->Graph.ImportBuffer("FogIntegrated", Impl->FogIntegrated, Impl->FogIntegratedState);
-            const RgBufferHandle RgFogParams = Impl->Graph.ImportBuffer(
-                "FogParams",
-                Impl->FogParamsRing.Buffers[RingSlot],
-                rhi::ResourceState::ShaderRead
-            );
-            const GpuFogParams& FogParams = Impl->CpuFogParams;
-            VolumetricPushConstants FogPush{};
-            FogPush.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
-            FogPush.FogParamsBindless = Impl->FogParamsRing.Bindless[RingSlot];
-            FogPush.ScatterCurrBindless = Impl->FogScatterBindless[CurrIdx];
-            FogPush.ScatterPrevBindless = Impl->FogScatterBindless[PrevIdx];
-            FogPush.IntegratedBindless = Impl->FogIntegratedBindless;
-            FogPush.DepthTextureBindless = FogDepthBindless;
-            const bool StableFroxels = (FogParams.Flags & FogFlagStableFroxels) != 0u;
-            FogPush.RawBindless = StableFroxels ? Impl->FogRawBindless : rhi::Device::InvalidBindlessIndex;
-            const RgBufferHandle RgFogRaw =
-                StableFroxels ? Impl->Graph.ImportBuffer("FogRaw", Impl->FogRaw, Impl->FogRawState) : RgBufferHandle{};
-            const u32 GridX = FogParams.GridX;
-            const u32 GridY = FogParams.GridY;
-            const u32 GridZ = FogParams.GridZ;
-
-            Impl->Graph.AddPass(
-                "FogInjectPass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
-                    Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
-                    if (RgLocalShadowAtlas.IsValid()) {
-                        Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
-                    }
-                    if (StableFroxels) {
-                        Builder.WriteBuffer(RgFogRaw, rhi::ResourceState::StorageReadWrite);
-                    } else {
-                        Builder.ReadBuffer(RgFogPrev, rhi::ResourceState::ShaderRead);
-                        Builder.WriteBuffer(RgFogCurr, rhi::ResourceState::StorageReadWrite);
-                    }
-                },
-                [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCmd) {
-                    PassCmd.BindComputePipeline(Impl->Pipelines.FogInjectPipeline);
-                    PassCmd.PushComputeConstants(Impl->Pipelines.FogInjectPipeline, &FogPush, sizeof(FogPush), 0);
-                    PassCmd.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
-                }
-            );
-            // StableFroxels: blend the reprojected history, clamped to the raw neighborhood, into the current froxels.
-            if (StableFroxels) {
-                Impl->Graph.AddPass(
-                    "FogTemporalPass",
-                    [&](RenderGraph::PassBuilder& Builder) {
-                        Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
-                        Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
-                        Builder.ReadBuffer(RgFogRaw, rhi::ResourceState::ShaderRead);
-                        Builder.ReadBuffer(RgFogPrev, rhi::ResourceState::ShaderRead);
-                        Builder.WriteBuffer(RgFogCurr, rhi::ResourceState::StorageReadWrite);
-                    },
-                    [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCmd) {
-                        PassCmd.BindComputePipeline(Impl->Pipelines.FogTemporalPipeline);
-                        PassCmd.PushComputeConstants(Impl->Pipelines.FogTemporalPipeline, &FogPush, sizeof(FogPush), 0);
-                        PassCmd.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
-                    }
-                );
-                Impl->FogRawState = rhi::ResourceState::ShaderRead;
-            }
-            Impl->Graph.AddPass(
-                "FogIntegratePass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgFogCurr, rhi::ResourceState::ShaderRead);
-                    Builder.WriteBuffer(RgFogIntegrated, rhi::ResourceState::StorageReadWrite);
-                },
-                [this, FogPush, GridX, GridY](rhi::CommandList& PassCmd) {
-                    PassCmd.BindComputePipeline(Impl->Pipelines.FogIntegratePipeline);
-                    PassCmd.PushComputeConstants(Impl->Pipelines.FogIntegratePipeline, &FogPush, sizeof(FogPush), 0);
-                    PassCmd.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, 1u);
-                }
-            );
-            Impl->Graph.AddPass(
-                "FogApplyPass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.WriteColor(RgHdrColor, false);
-                    Builder.ReadTexture(RgViewportDepth, rhi::ResourceState::ShaderRead);
-                    Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
-                    if (RgLocalShadowAtlas.IsValid()) {
-                        Builder.ReadTexture(RgLocalShadowAtlas, rhi::ResourceState::ShaderRead);
-                    }
-                    Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgFogParams, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RgFogIntegrated, rhi::ResourceState::ShaderRead);
-                },
-                [this, FogPush, ViewW, ViewH](rhi::CommandList& PassCmd) {
-                    PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.FogApplyPipeline);
-                    PassCmd.PushConstants(Impl->Pipelines.FogApplyPipeline, &FogPush, sizeof(FogPush), 0);
-                    PassCmd.Draw(3, 1, 0, 0);
-                    ++Impl->LastStats.DrawCalls;
-                }
-            );
-            Impl->FogScatterStates[CurrIdx] = rhi::ResourceState::ShaderRead;
-            Impl->FogScatterStates[PrevIdx] = rhi::ResourceState::ShaderRead;
-            Impl->FogIntegratedState = rhi::ResourceState::ShaderRead;
-            Impl->FogHistoryValid = true;
-            Impl->LastStats.VolumetricFroxels = GridX * GridY * GridZ;
-            Impl->LastStats.VolumetricBeams = FogParams.BeamCount;
-        } else {
-            Impl->FogHistoryValid = false;
-        }
-
-        // Pass 8 (Optional): Temporal Anti-Aliasing (TAA) Resolve Pass
-        RgTextureHandle RgResolvedHdr = RgHdrColor;
-        u32 ResolvedHdrBindless = Impl->HdrSceneBindless;
-        const AntiAliasingMode AaMode = Impl->ActiveScene.PostProcess.AntiAliasing;
-
-        if (AaMode == AntiAliasingMode::Taa) {
-            const u32 CurrIdx = static_cast<u32>(Impl->RenderedFrames % 2ULL);
-            const u32 PrevIdx = 1u - CurrIdx;
-            const RgTextureHandle RgTaaCurr =
-                Impl->Graph.ImportTexture("TaaHistoryCurr", Impl->TaaHistory[CurrIdx], Impl->TaaHistoryStates[CurrIdx]);
-            const RgTextureHandle RgTaaPrev =
-                Impl->Graph.ImportTexture("TaaHistoryPrev", Impl->TaaHistory[PrevIdx], Impl->TaaHistoryStates[PrevIdx]);
-            const bool ResetHistory = !Impl->TaaHistoryValid;
-
-            Impl->Graph.AddPass(
-                "TaaResolvePass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.ReadTexture(RgHdrColor, rhi::ResourceState::ShaderRead);
-                    Builder.ReadTexture(RgVelocity, rhi::ResourceState::ShaderRead);
-                    Builder.ReadTexture(RgTaaPrev, rhi::ResourceState::ShaderRead);
-                    Builder.WriteColor(RgTaaCurr, false);
-                },
-                [this, ViewW, ViewH, PrevIdx, ResetHistory](rhi::CommandList& PassCmd) {
-                    PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.TaaPipeline);
-
-                    TaaPushConstants Push{};
-                    Push.CurrHdrBindless = Impl->HdrSceneBindless;
-                    Push.PrevHistoryBindless = Impl->TaaHistoryBindless[PrevIdx];
-                    Push.VelocityBindless = Impl->VelocityBindless;
-                    Push.ResetHistory = ResetHistory ? 1u : 0u;
-                    Push.InvResolution = core::Vec2{
-                        1.0f / static_cast<f32>(std::max(1u, ViewW)),
-                        1.0f / static_cast<f32>(std::max(1u, ViewH)),
-                    };
-                    Push.BlendFactor = 0.10f;
-                    PassCmd.PushConstants(Impl->Pipelines.TaaPipeline, &Push, sizeof(Push), 0);
-                    PassCmd.Draw(3, 1, 0, 0);
-                    ++Impl->LastStats.DrawCalls;
-                }
-            );
-
-            Impl->TaaHistoryStates[PrevIdx] = rhi::ResourceState::ShaderRead;
-            // TaaHistory[CurrIdx] will be transitioned to ShaderRead by Histogram & ToneMap passes!
-            Impl->TaaHistoryStates[CurrIdx] = rhi::ResourceState::ShaderRead;
-            Impl->TaaHistoryValid = true;
-            RgResolvedHdr = RgTaaCurr;
-            ResolvedHdrBindless = Impl->TaaHistoryBindless[CurrIdx];
-        } else {
-            Impl->TaaHistoryValid = false;
-        }
-
-        // Data debug views (normals, material, occlusion, Toon terms) show raw shader values: no exposure, bloom,
-        // depth of field or color grading, and a near-identity tone curve. Lit and CsmCascades keep the full look.
-        RenderPostProcessSettings PostCfg = Impl->ActiveScene.PostProcess;
-        const bool RawDebugView = IsRawDebugView(PostCfg.DebugViewMode);
-        if (RawDebugView) {
-            PostCfg.DepthOfField.Enabled = false;
-            PostCfg.Bloom.Enabled = false;
-            PostCfg.ColorGrading.Enabled = false;
-            PostCfg.ToneMapper = ToneMapOperator::Neutral;
-        }
-
-        // Pass 8b (Optional): Physically based Bokeh Depth of Field (thin-lens CoC from scene depth)
-        const RenderDepthOfFieldSettings& DofCfg = PostCfg.DepthOfField;
-        const u32 SceneDepthBindless =
-            Impl->ViewportCompositionMode ? Impl->ViewportDepthBindless : Impl->SceneDepthBindless;
-        if (DofCfg.Enabled && Impl->DofColor.IsValid() && SceneDepthBindless != rhi::Device::InvalidBindlessIndex) {
-            RgDofColor = Impl->Graph.ImportTexture("BokehDofColor", Impl->DofColor, Impl->DofColorState);
-            Impl->LastStats.DepthOfFieldRendered = true;
-
-            const f32 ViewHf = static_cast<f32>(std::max(1u, ViewH));
-            const f32 SensorHeightM = std::max(DofCfg.SensorHeightMm, 1.0f) * 0.001f;
-            const f32 FocalLengthM = (SensorHeightM * 0.5f) / std::max(std::tan(Cam.FovYRadians * 0.5f), 1e-3f);
-            const f32 FocusDistanceM = std::max(DofCfg.FocusDistanceM, FocalLengthM + 0.01f);
-            const f32 ApertureDiameterM = FocalLengthM / std::max(DofCfg.ApertureFStop, 0.1f);
-            DofPushConstants DofPush{};
-            DofPush.HdrTextureBindless = ResolvedHdrBindless;
-            DofPush.DepthTextureBindless = SceneDepthBindless;
-            DofPush.InvResolution = core::Vec2{1.0f / static_cast<f32>(std::max(1u, ViewW)), 1.0f / ViewHf};
-            DofPush.NearPlane = Cam.NearPlane;
-            DofPush.FarPlane = Cam.FarPlane;
-            DofPush.FocusDistance = FocusDistanceM;
-            DofPush.CocPixelScale =
-                (ApertureDiameterM * FocalLengthM / (FocusDistanceM - FocalLengthM)) / SensorHeightM * ViewHf;
-            DofPush.MaxCocRadiusPixels = std::clamp(
-                DofCfg.MaxCocRadiusPixels * ViewHf / std::max(1.0f, DofCfg.ReferenceHeightPixels),
-                1.0f,
-                32.0f
-            );
-            DofPush.RadiusStepScale = std::max(1.0f, DofPush.MaxCocRadiusPixels / 12.0f);
-
-            const RgTextureHandle RgDofSource = RgResolvedHdr;
-            Impl->Graph.AddPass(
-                "BokehDepthOfFieldPass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.ReadTexture(RgDofSource, rhi::ResourceState::ShaderRead);
-                    Builder.ReadTexture(RgViewportDepth, rhi::ResourceState::ShaderRead);
-                    Builder.WriteColor(RgDofColor, false);
-                },
-                [this, ViewW, ViewH, DofPush](rhi::CommandList& PassCmd) {
-                    PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.DofPipeline);
-                    PassCmd.PushConstants(Impl->Pipelines.DofPipeline, &DofPush, sizeof(DofPush), 0);
-                    PassCmd.Draw(3, 1, 0, 0);
-                    ++Impl->LastStats.DrawCalls;
-                }
-            );
-            RgResolvedHdr = RgDofColor;
-            ResolvedHdrBindless = Impl->DofColorBindless;
-        }
-
-        // Pass 9 & 10: Auto-Exposure Luminance Histogram + Temporal Adaptation Compute Passes
-        const bool ForceInstant = !Impl->ExposureInitialized || PostCfg.ForceInstantExposure;
-        const f32 FrameDt = std::clamp(Impl->ActiveScene.DeltaSeconds, 1.0f / 240.0f, 0.25f);
-
-        Impl->Graph.AddPass(
-            "LuminanceHistogramPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadTexture(RgResolvedHdr, rhi::ResourceState::ShaderRead);
-                Builder.WriteBuffer(RgHistogram, rhi::ResourceState::StorageReadWrite);
-            },
-            [this, ViewW, ViewH, ResolvedHdrBindless](rhi::CommandList& PassCmd) {
-                PassCmd.BindComputePipeline(Impl->Pipelines.HistogramBuildPipeline);
-                ExposurePushConstants Push{};
-                Push.HdrTextureBindless = ResolvedHdrBindless;
-                Push.HistogramBufferBindless = Impl->HistogramBindless;
-                Push.ExposureBufferBindless = Impl->ExposureBindless;
-                Push.Width = ViewW;
-                Push.Height = ViewH;
-                PassCmd.PushComputeConstants(Impl->Pipelines.HistogramBuildPipeline, &Push, sizeof(Push), 0);
-                PassCmd.Dispatch((ViewW + 15u) / 16u, (ViewH + 15u) / 16u, 1u);
-            }
-        );
-
-        Impl->Graph.AddPass(
-            "ExposureAdaptationPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteBuffer(RgHistogram, rhi::ResourceState::StorageReadWrite);
-                Builder.WriteBuffer(RgExposure, rhi::ResourceState::StorageReadWrite);
-            },
-            [this, ViewW, ViewH, PostCfg, FrameDt, ForceInstant](rhi::CommandList& PassCmd) {
-                PassCmd.BindComputePipeline(Impl->Pipelines.ExposureAdaptPipeline);
-                ExposurePushConstants Push{};
-                Push.HistogramBufferBindless = Impl->HistogramBindless;
-                Push.ExposureBufferBindless = Impl->ExposureBindless;
-                Push.Width = ViewW;
-                Push.Height = ViewH;
-                Push.DeltaSeconds = FrameDt;
-                Push.AdaptationSpeed = std::max(0.1f, PostCfg.AdaptationSpeed);
-                Push.TargetExposureScale = std::exp2(PostCfg.ExposureCompensationEv);
-                Push.AutoExposureEnabled = PostCfg.AutoExposureEnabled ? 1u : 0u;
-                Push.ManualExposureLinear = std::exp2(PostCfg.ExposureCompensationEv);
-                Push.MinExposureScale =
-                    std::exp2(std::min(PostCfg.AutoExposureMinCompensationEv, PostCfg.AutoExposureMaxCompensationEv));
-                Push.MaxExposureScale = std::exp2(PostCfg.AutoExposureMaxCompensationEv);
-                Push.ForceInstantAdapt = ForceInstant ? 1u : 0u;
-                PassCmd.PushComputeConstants(Impl->Pipelines.ExposureAdaptPipeline, &Push, sizeof(Push), 0);
-                PassCmd.Dispatch(1u, 1u, 1u);
-            }
-        );
-        Impl->ExposureInitialized = true;
-
-        // Pass 10b (Optional): Mip-chain Dual-Kawase Bloom (prefilter -> downsample -> upsample)
-        const RenderBloomSettings& BloomCfg = PostCfg.Bloom;
-        RgTextureHandle RgBloomResult{};
-        u32 BloomResultBindless = rhi::Device::InvalidBindlessIndex;
-        if (BloomCfg.Enabled && BloomCfg.Intensity > 0.0f && Impl->BloomMipCount > 0u) {
-            BloomLevelsUsed = std::clamp(BloomCfg.MipCount, 1u, Impl->BloomMipCount);
-            Impl->LastStats.BloomMipsRendered = BloomLevelsUsed;
-            for (u32 Level = 0; Level < BloomLevelsUsed; ++Level) {
-                RgBloomDown[Level] = Impl->Graph.ImportTexture(
-                    "BloomDown" + std::to_string(Level),
-                    Impl->BloomDown[Level],
-                    Impl->BloomDownStates[Level]
-                );
-                RgBloomUp[Level] = Impl->Graph.ImportTexture(
-                    "BloomUp" + std::to_string(Level),
-                    Impl->BloomUp[Level],
-                    Impl->BloomUpStates[Level]
-                );
-            }
-
-            const auto AddBloomPass = [&](const std::string& PassName,
-                                          RgTextureHandle Source,
-                                          RgTextureHandle AddSource,
-                                          RgTextureHandle Target,
-                                          u32 TargetLevel,
-                                          const BloomPushConstants& BloomPush) {
-                const u32 TargetW = static_cast<u32>(Impl->BloomMipSize[TargetLevel].x);
-                const u32 TargetH = static_cast<u32>(Impl->BloomMipSize[TargetLevel].y);
-                Impl->Graph.AddPass(
-                    PassName,
-                    [&, Source, AddSource, Target](RenderGraph::PassBuilder& Builder) {
-                        Builder.ReadTexture(Source, rhi::ResourceState::ShaderRead);
-                        if (AddSource.IsValid()) {
-                            Builder.ReadTexture(AddSource, rhi::ResourceState::ShaderRead);
-                        }
-                        if (BloomPush.Mode == 0u) {
-                            Builder.ReadBuffer(RgExposure, rhi::ResourceState::ShaderRead);
-                        }
-                        Builder.WriteColor(Target, false);
-                    },
-                    [this, TargetW, TargetH, BloomPush](rhi::CommandList& PassCmd) {
-                        PassCmd.SetViewportAndScissor(TargetW, TargetH, false);
-                        PassCmd.BindGraphicsPipeline(Impl->Pipelines.BloomPipeline);
-                        PassCmd.PushConstants(Impl->Pipelines.BloomPipeline, &BloomPush, sizeof(BloomPush), 0);
-                        PassCmd.Draw(3, 1, 0, 0);
-                        ++Impl->LastStats.DrawCalls;
-                    }
-                );
-            };
-
-            BloomPushConstants Prefilter{};
-            Prefilter.SourceTextureBindless = ResolvedHdrBindless;
-            Prefilter.ExposureBufferBindless = Impl->ExposureBindless;
-            Prefilter.Mode = 0u;
-            Prefilter.SourceTexelSize = core::Vec2{
-                1.0f / static_cast<f32>(std::max(1u, ViewW)),
-                1.0f / static_cast<f32>(std::max(1u, ViewH)),
-            };
-            Prefilter.Threshold = std::max(BloomCfg.Threshold, 0.0f);
-            Prefilter.SoftKnee = std::clamp(BloomCfg.SoftKnee, 0.0f, 1.0f);
-            AddBloomPass("BloomPrefilterPass", RgResolvedHdr, RgTextureHandle{}, RgBloomDown[0], 0u, Prefilter);
-
-            for (u32 Level = 1; Level < BloomLevelsUsed; ++Level) {
-                BloomPushConstants Down{};
-                Down.SourceTextureBindless = Impl->BloomDownBindless[Level - 1u];
-                Down.Mode = 1u;
-                Down.SourceTexelSize = core::Vec2{1.0f, 1.0f} / Impl->BloomMipSize[Level - 1u];
-                AddBloomPass(
-                    "BloomDownsamplePass_" + std::to_string(Level),
-                    RgBloomDown[Level - 1u],
-                    RgTextureHandle{},
-                    RgBloomDown[Level],
-                    Level,
-                    Down
-                );
-            }
-
-            RgBloomResult = RgBloomDown[0];
-            BloomResultBindless = Impl->BloomDownBindless[0];
-            for (u32 Step = 1; Step < BloomLevelsUsed; ++Step) {
-                const u32 Level = BloomLevelsUsed - 1u - Step;
-                const bool SourceIsDeepestDown = (Step == 1u);
-                BloomPushConstants Up{};
-                Up.SourceTextureBindless =
-                    SourceIsDeepestDown ? Impl->BloomDownBindless[Level + 1u] : Impl->BloomUpBindless[Level + 1u];
-                Up.AddTextureBindless = Impl->BloomDownBindless[Level];
-                Up.Mode = 2u;
-                Up.SourceTexelSize = core::Vec2{1.0f, 1.0f} / Impl->BloomMipSize[Level + 1u];
-                Up.Scatter = std::clamp(BloomCfg.Scatter, 0.0f, 1.0f);
-                AddBloomPass(
-                    "BloomUpsamplePass_" + std::to_string(Level),
-                    SourceIsDeepestDown ? RgBloomDown[Level + 1u] : RgBloomUp[Level + 1u],
-                    RgBloomDown[Level],
-                    RgBloomUp[Level],
-                    Level,
-                    Up
-                );
-                RgBloomResult = RgBloomUp[Level];
-                BloomResultBindless = Impl->BloomUpBindless[Level];
-            }
-        }
-
-        // Pass 11: Tone Mapping (ACES / AgX / Khronos Neutral / GT) + Bloom composite + Color Grading
-        const bool RunFxaa = (AaMode == AntiAliasingMode::Fxaa);
-        RgLdrTemp = RunFxaa ? Impl->Graph.ImportTexture("LdrToneMappedTemp", Impl->LdrPostTemp, Impl->LdrTempState)
-                            : RgViewportColor;
-        const bool FinalPassNeedsSideEffect = !RunFxaa && !HasSelectionOutline && !HasDebugLines && !HasOverlay &&
-            !Impl->ViewportCompositionMode && !DoCapture && !Impl->RhiDevice.HasSwapchain();
-
-        Impl->Graph.AddPass(
-            "ToneMapPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadTexture(RgResolvedHdr, rhi::ResourceState::ShaderRead);
-                if (RgBloomResult.IsValid()) {
-                    Builder.ReadTexture(RgBloomResult, rhi::ResourceState::ShaderRead);
-                }
-                Builder.ReadBuffer(RgExposure, rhi::ResourceState::ShaderRead);
-                Builder.WriteColor(RgLdrTemp, false);
-                if (FinalPassNeedsSideEffect) {
-                    Builder.MarkSideEffect();
-                }
-            },
-            [this, ViewW, ViewH, ResolvedHdrBindless, BloomResultBindless, PostCfg, RawDebugView](
-                rhi::CommandList& PassCmd
-            ) {
-                PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
-                PassCmd.BindGraphicsPipeline(Impl->Pipelines.ToneMapPipeline);
-
-                ToneMapPushConstants Push{};
-                Push.HdrTextureBindless = ResolvedHdrBindless;
-                Push.ExposureBufferBindless = Impl->ExposureBindless;
-                Push.ToneMapOperator = static_cast<u32>(PostCfg.ToneMapper);
-                Push.TonyLutBindless = Impl->TonyLutBindless;
-                Push.UseExposureBuffer = RawDebugView ? 0u : 1u;
-                Push.ManualExposureScale = RawDebugView ? 1.0f : std::exp2(PostCfg.ExposureCompensationEv);
-                Push.BloomTextureBindless = BloomResultBindless;
-                Push.BloomIntensity = std::max(PostCfg.Bloom.Intensity, 0.0f);
-                const RenderColorGradingSettings& Grading = PostCfg.ColorGrading;
-                if (Grading.Enabled) {
-                    Push.ColorGradingEnabled = 1u;
-                    Push.ShadowTintAndPivot = core::Vec4{Grading.ShadowTint, Grading.ShadowMidPivot};
-                    Push.MidtoneTintAndPivot = core::Vec4{Grading.MidtoneTint, Grading.MidHighlightPivot};
-                    Push.HighlightTintAndSaturation = core::Vec4{Grading.HighlightTint, Grading.Saturation};
-                    Push.Contrast = Grading.Contrast;
-                    Push.LutStrength = Grading.LutStrength;
-                    if (Impl->UploadedLutSize >= 2u && Impl->ColorLutBindless != rhi::Device::InvalidBindlessIndex) {
-                        Push.LutTextureBindless = Impl->ColorLutBindless;
-                        Push.LutSize = static_cast<f32>(Impl->UploadedLutSize);
-                    }
-                    Impl->LastStats.ColorGradingApplied = true;
-                }
-                PassCmd.PushConstants(Impl->Pipelines.ToneMapPipeline, &Push, sizeof(Push), 0);
-                PassCmd.Draw(3, 1, 0, 0);
-                ++Impl->LastStats.DrawCalls;
-            }
-        );
-
-        // Pass 12 (Optional): FXAA Anti-Aliasing Pass
-        if (RunFxaa) {
-            Impl->Graph.AddPass(
-                "FxaaPass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.ReadTexture(RgLdrTemp, rhi::ResourceState::ShaderRead);
-                    Builder.WriteColor(RgViewportColor, false);
-                    if (!HasSelectionOutline && !HasDebugLines && !HasOverlay && !Impl->ViewportCompositionMode &&
-                        !DoCapture && !Impl->RhiDevice.HasSwapchain()) {
-                        Builder.MarkSideEffect();
-                    }
-                },
-                [this, ViewW, ViewH](rhi::CommandList& PassCmd) {
-                    PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.FxaaPipeline);
-
-                    FxaaPushConstants Push{};
-                    Push.SourceTextureBindless = Impl->LdrPostTempBindless;
-                    Push.Enabled = 1u;
-                    Push.InvResolution = core::Vec2{
-                        1.0f / static_cast<f32>(std::max(1u, ViewW)),
-                        1.0f / static_cast<f32>(std::max(1u, ViewH)),
-                    };
-                    PassCmd.PushConstants(Impl->Pipelines.FxaaPipeline, &Push, sizeof(Push), 0);
-                    PassCmd.Draw(3, 1, 0, 0);
-                    ++Impl->LastStats.DrawCalls;
-                }
-            );
-        }
-
-        Impl->PrevCameraOrigin = Cam.WorldOrigin;
-        Impl->PrevUnjitteredViewProj = UnjitteredViewProj;
-        Impl->HasPrevCamera = true;
+        Impl->ImportPbrResources(F);
+        Impl->AddCullPasses(F);
+        Impl->AddShadowPasses(F);
+        Impl->AddPrepassAndOcclusionPasses(F);
+        Impl->AddOpaquePass(F);
+        Impl->AddOutlineTransparentAndSeeThroughPasses(F);
+        Impl->AddVolumetricFogPasses(F);
+        Impl->AddTaaAndDofPasses(F);
+        Impl->AddExposureAndBloomPasses(F);
+        Impl->AddToneMapPasses(F);
     }
 
-    // Selected Entity Silhouette Outline Pass (Mask + Smooth Edge Composite onto ViewportColor)
     if (HasSelectionOutline) {
-        RgSelectionMask = Impl->Graph.ImportTexture("SelectionMask", Impl->SelectionMaskTex, Impl->SelectionMaskState);
-
-        Impl->Graph.AddPass(
-            "SelectionMaskPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteColor(RgSelectionMask, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-                if (RgGlobals.IsValid()) {
-                    Builder.ReadBuffer(RgGlobals, rhi::ResourceState::ShaderRead);
-                }
-                if (RgInstances.IsValid()) {
-                    Builder.ReadBuffer(RgInstances, rhi::ResourceState::ShaderRead);
-                }
-                if (RgMaterials.IsValid()) {
-                    Builder.ReadBuffer(RgMaterials, rhi::ResourceState::ShaderRead);
-                }
-                if (RgSkinVtx.IsValid()) {
-                    Builder.ReadBuffer(RgSkinVtx, rhi::ResourceState::ShaderRead);
-                }
-                if (RgBones.IsValid()) {
-                    Builder.ReadBuffer(RgBones, rhi::ResourceState::ShaderRead);
-                }
-                if (RgMorphDeltas.IsValid()) {
-                    Builder.ReadBuffer(RgMorphDeltas, rhi::ResourceState::ShaderRead);
-                }
-                if (RgActiveMorphs.IsValid()) {
-                    Builder.ReadBuffer(RgActiveMorphs, rhi::ResourceState::ShaderRead);
-                }
-            },
-            [this, RingSlot, ViewW, ViewH, UnjitteredViewProj, SelectedDraws](rhi::CommandList& PassCmd) {
-                PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
-                PassCmd.BindGraphicsPipeline(Impl->Pipelines.SelectionMaskPipeline);
-                PassCmd.BindVertexBuffer(Impl->AssetCache.GetVertexBuffer());
-                PassCmd.BindIndexBufferU32(Impl->AssetCache.GetIndexBuffer());
-
-                const u32 MatBufBindless = Impl->AssetCache.GetMaterialBindlessIndex();
-                const u32 GlobalsBufBindless = Impl->GlobalsBindless[RingSlot];
-                const u32 InstBufBindless = Impl->InstanceBindless[RingSlot];
-                for (const SelectedOutlineDrawItem& Item : SelectedDraws) {
-                    SelectionOutlinePushConstants Push{};
-                    Push.Mvp = UnjitteredViewProj * Item.CamRelModel;
-                    Push.OutlineColor = core::Vec4{1.0f, 1.0f, 1.0f, Item.TintAlpha};
-                    Push.UvScale = Item.UvScale;
-                    Push.MaterialBufferBindless =
-                        Item.UseMaterialAlphaMask ? MatBufBindless : rhi::Device::InvalidBindlessIndex;
-                    Push.MaterialIndex = Item.MaterialIndex;
-                    if (Item.UsePbrInstance) {
-                        Push.GlobalsBufferBindless = GlobalsBufBindless;
-                        Push.InstanceBufferBindless = InstBufBindless;
-                        Push.InstanceIndex = Item.InstanceIndex;
-                    }
-                    PassCmd.PushConstants(Impl->Pipelines.SelectionMaskPipeline, &Push, sizeof(Push), 0);
-                    PassCmd.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
-                    ++Impl->LastStats.DrawCalls;
-                }
-            }
-        );
-
-        Impl->Graph.AddPass(
-            "SelectionOutlinePass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadTexture(RgSelectionMask, rhi::ResourceState::ShaderRead);
-                Builder.WriteColor(RgViewportColor, false);
-                if (!HasDebugLines && !HasOverlay && !Impl->ViewportCompositionMode && !DoCapture &&
-                    !Impl->RhiDevice.HasSwapchain()) {
-                    Builder.MarkSideEffect();
-                }
-            },
-            [this, ViewW, ViewH](rhi::CommandList& PassCmd) {
-                PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
-                PassCmd.BindGraphicsPipeline(Impl->Pipelines.SelectionOutlinePipeline);
-
-                SelectionOutlinePushConstants Push{};
-                Push.OutlineColor = core::Vec4{1.0f, 0.58f, 0.10f, 0.95f};
-                Push.InvResolution = core::Vec2{
-                    1.0f / static_cast<f32>(std::max(1u, ViewW)),
-                    1.0f / static_cast<f32>(std::max(1u, ViewH)),
-                };
-                Push.MaskTextureBindless = Impl->SelectionMaskBindless;
-                Push.ThicknessPixels = 2.25f;
-                PassCmd.PushConstants(Impl->Pipelines.SelectionOutlinePipeline, &Push, sizeof(Push), 0);
-                PassCmd.Draw(3, 1, 0, 0);
-                ++Impl->LastStats.DrawCalls;
-            }
-        );
+        Impl->AddSelectionOutlinePass(F);
     }
-
-    // Debug Line Pass (draws onto ViewportColor)
     if (HasDebugLines) {
-        const RgBufferHandle RgDebugVb =
-            Impl->Graph.ImportBuffer("DebugLineVB", ActiveLineBuffer, rhi::ResourceState::VertexAndIndexBuffer);
-
-        Impl->Graph.AddPass(
-            "DebugLinePass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteColor(RgViewportColor, false);
-                Builder.WriteDepth(RgViewportDepth, false);
-                Builder.ReadBuffer(RgDebugVb, rhi::ResourceState::VertexAndIndexBuffer);
-                if (!HasOverlay && !Impl->ViewportCompositionMode && !DoCapture && !Impl->RhiDevice.HasSwapchain()) {
-                    Builder.MarkSideEffect();
-                }
-            },
-            [this, ViewW, ViewH, Cam, ActiveLineBuffer, DepthLineVertexCount, OverlayLineVertexCount](
-                rhi::CommandList& PassCmd
-            ) {
-                PassCmd.SetViewportAndScissor(ViewW, ViewH, true);
-
-                GpuLinePushConstants LinePush{};
-                LinePush.CameraRelativeViewProj = Cam.ComputeCameraRelativeViewProj();
-
-                PassCmd.BindVertexBuffer(ActiveLineBuffer);
-                if (DepthLineVertexCount > 0) {
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.DebugLineDepthPipeline);
-                    PassCmd.PushConstants(Impl->Pipelines.DebugLineDepthPipeline, &LinePush, sizeof(LinePush), 0);
-                    PassCmd.Draw(DepthLineVertexCount, 1, 0, 0);
-                    ++Impl->LastStats.DrawCalls;
-                }
-                if (OverlayLineVertexCount > 0) {
-                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.DebugLineOverlayPipeline);
-                    PassCmd.PushConstants(Impl->Pipelines.DebugLineOverlayPipeline, &LinePush, sizeof(LinePush), 0);
-                    PassCmd.Draw(OverlayLineVertexCount, 1, DepthLineVertexCount, 0);
-                    ++Impl->LastStats.DrawCalls;
-                }
-                Impl->LastStats.DebugLinesSubmitted = (DepthLineVertexCount + OverlayLineVertexCount) / 2u;
-            }
-        );
+        Impl->AddDebugLinePass(F);
     }
-
-    // 2D Overlay / Dear ImGui Composition Pass
     if (Impl->ViewportCompositionMode || HasOverlay) {
-        const u32 OutW = Impl->TargetWidth;
-        const u32 OutH = Impl->TargetHeight;
-        const bool ClearBg = Impl->ViewportCompositionMode;
-        const u64 UploadedOverlayIndexCount = Impl->PendingOverlay.Indices.size();
-        Impl->ActiveOverlayDisplayW = Impl->PendingOverlay.DisplayWidth;
-        Impl->ActiveOverlayDisplayH = Impl->PendingOverlay.DisplayHeight;
-        Impl->ActiveOverlayCommands = std::move(Impl->PendingOverlay.Commands);
-        Impl->PendingOverlay.Clear();
-
-        RgBufferHandle RgOverlayVb{};
-        RgBufferHandle RgOverlayIb{};
-        if (HasOverlay) {
-            RgOverlayVb =
-                Impl->Graph.ImportBuffer("OverlayVB", ActiveOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
-            RgOverlayIb =
-                Impl->Graph.ImportBuffer("OverlayIB", ActiveOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
-        }
-
-        Impl->Graph.AddPass(
-            "Overlay2DPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                if (Impl->ViewportCompositionMode) {
-                    Builder.ReadTexture(RgViewportColor, rhi::ResourceState::ShaderRead);
-                }
-                if (HasOverlay) {
-                    Builder.ReadBuffer(RgOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
-                    Builder.ReadBuffer(RgOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
-                }
-                Builder.WriteColor(RgSceneColor, ClearBg, core::Vec4{0.09f, 0.10f, 0.12f, 1.0f});
-                if (!DoCapture && !Impl->RhiDevice.HasSwapchain()) {
-                    Builder.MarkSideEffect();
-                }
-            },
-            [this, OutW, OutH, HasOverlay, ActiveOverlayVb, ActiveOverlayIb, UploadedOverlayIndexCount](
-                rhi::CommandList& PassCmd
-            ) {
-                PassCmd.SetViewportAndScissor(OutW, OutH, false);
-                if (!HasOverlay) {
-                    return;
-                }
-
-                PassCmd.BindGraphicsPipeline(Impl->Pipelines.OverlayPipeline);
-                PassCmd.BindVertexBuffer(ActiveOverlayVb);
-                PassCmd.BindIndexBufferU32(ActiveOverlayIb);
-
-                const f32 DispW = static_cast<f32>(
-                    std::max(1u, Impl->ActiveOverlayDisplayW > 0 ? Impl->ActiveOverlayDisplayW : OutW)
-                );
-                const f32 DispH = static_cast<f32>(
-                    std::max(1u, Impl->ActiveOverlayDisplayH > 0 ? Impl->ActiveOverlayDisplayH : OutH)
-                );
-
-                OverlayPushConstants Push{};
-                Push.Scale = core::Vec2{2.0f / DispW, 2.0f / DispH};
-                Push.Translate = core::Vec2{-1.0f, -1.0f};
-
-                for (const OverlayDrawCmd& CmdItem : Impl->ActiveOverlayCommands) {
-                    if (CmdItem.IndexCount == 0 || CmdItem.ScissorWidth == 0 || CmdItem.ScissorHeight == 0) {
-                        continue;
-                    }
-                    if (static_cast<u64>(CmdItem.FirstIndex) + CmdItem.IndexCount > UploadedOverlayIndexCount) {
-                        continue;
-                    }
-                    const i64 X0 = std::clamp<i64>(CmdItem.ScissorX, 0, static_cast<i64>(OutW));
-                    const i64 Y0 = std::clamp<i64>(CmdItem.ScissorY, 0, static_cast<i64>(OutH));
-                    const i64 X1 = std::clamp<i64>(
-                        static_cast<i64>(CmdItem.ScissorX) + CmdItem.ScissorWidth,
-                        0,
-                        static_cast<i64>(OutW)
-                    );
-                    const i64 Y1 = std::clamp<i64>(
-                        static_cast<i64>(CmdItem.ScissorY) + CmdItem.ScissorHeight,
-                        0,
-                        static_cast<i64>(OutH)
-                    );
-                    if (X1 <= X0 || Y1 <= Y0) {
-                        continue;
-                    }
-
-                    PassCmd.SetScissorRect(
-                        static_cast<i32>(X0),
-                        static_cast<i32>(Y0),
-                        static_cast<u32>(X1 - X0),
-                        static_cast<u32>(Y1 - Y0)
-                    );
-                    Push.BindlessTextureIndex = (CmdItem.BindlessTextureIndex == rhi::Device::InvalidBindlessIndex)
-                        ? Impl->AssetCache.GetDefaultWhiteBindlessIndex()
-                        : CmdItem.BindlessTextureIndex;
-                    PassCmd.PushConstants(Impl->Pipelines.OverlayPipeline, &Push, sizeof(Push), 0);
-                    PassCmd.DrawIndexed(CmdItem.IndexCount, 1, CmdItem.FirstIndex, CmdItem.VertexOffset, 0);
-                    ++Impl->LastStats.DrawCalls;
-                    ++Impl->LastStats.OverlayDrawCalls;
-                }
-            }
-        );
+        Impl->AddOverlayCompositionPass(F);
     }
 
     if (DoCapture) {

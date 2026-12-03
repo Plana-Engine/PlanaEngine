@@ -286,6 +286,7 @@ const RuntimeStats& Runtime::GetStats() const noexcept {
     return Self->Stats;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     if (Self->Initialized) {
         return true;
@@ -727,6 +728,7 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
     return Self->RendererLayer->CaptureOffscreenImage(OutImage);
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Runtime::StepFrame() {
     PLANA_PROFILE_SCOPE("Runtime::StepFrame");
     if (!Self->Initialized || Self->PlatformLayer.ShouldQuit()) {

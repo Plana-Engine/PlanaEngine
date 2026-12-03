@@ -377,3 +377,10 @@ PlanaEngine/
 - **검사 범위**: `engine/`·`tools/`·`games/`·`tests/`의 C++ 파일에서 Vulkan/volk/VMA `#include`, `vk*`·`Vk*`·`VK_*`·`vma*`·`Vma*`·`volk*`·`SDL_Vulkan_*` 이름, 그리고 `engine/rhi/CMakeLists.txt` 밖의 `Vulkan::`·`volk::`·`VulkanMemoryAllocator` 링크를 막습니다. 문자열과 `//` 주석은 보지 않으므로 "VkDrawIndexedIndirectCommand와 같은 배치" 같은 설명은 괜찮습니다.
 - **검사하지 않는 Vulkan 흔적(백엔드 추가 시 손볼 곳)**: 공개 `rhi` API의 SPIR-V 전제(`CreateShader(SpirvWords)`, `ShaderCompiler`의 `SpirvWords`/`SpirvEntryPoint`), 창 생성 플래그 `WindowConfig::VulkanSurface`(SDL_WINDOW_VULKAN), DevTools의 `ImGui_ImplSDL3_InitForVulkan`(입력 연결만, 그리기는 `rhi`), Slang 셰이더의 `[[vk::binding]]`·`[[vk::push_constant]]` 속성과 한 바인딩에 여러 타입 배열을 겹치는 Bindless 배치, 로그·CLI 문구의 "Vulkan 1.3". 새로 만들지는 말고, 백엔드를 추가할 때 함께 중립 이름으로 바꿉니다.
 - **Vulkan 전용 기능이 필요할 때**: 렌더러에서 `Vk*`를 직접 쓰지 말고 `rhi`에 중립 타입·함수(`rhi::Format`, `ResourceState`, `CommandList` 메서드처럼)를 추가합니다. 다른 API에 대응물이 없는 기능은 `DeviceProperties`의 `Supports*` 플래그로 노출합니다(`SupportsBindless` 선례).
+
+### `function-size`: 함수는 200줄 이하
+- **목적**: 긴 함수는 AI가 맥락을 잃고 엉뚱한 곳을 고치는 대표 원인입니다. 단계마다 이름 있는 함수로 나누면 읽을 범위가 줄고, 단계 이름이 곧 목차가 됩니다.
+- **나누는 방법**: 동작을 바꾸지 않는 기계적 이동을 먼저 합니다. 여러 단계가 함께 쓰는 지역 상태는 작업 구조체(`GltfCookJob`, `RenderExtractContext`, `Renderer::ImplState::FrameState`)에 모으고, 각 단계 함수 첫머리에서 예전 이름으로 다시 묶어 옮긴 코드를 그대로 읽히게 합니다.
+- **기존 예외**: 한도를 넣을 때 200줄을 넘던 함수에는 `// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.`가 붙어 있습니다. 그 함수를 크게 고칠 때 함께 나누고 표시를 지웁니다.
+- **래칫**: `cmake/CheckArchitecture.cmake`의 `FUNCTION_SIZE_MARKER_MAX`가 표시 개수와 정확히 같아야 합니다. 표시를 지우면 이 숫자도 함께 낮춥니다. 숫자를 올리는 변경은 하지 않습니다.
+- **검사 범위**: CI의 clang-tidy 전체 설정이 줄 수를 봅니다(`scripts/quick_check.sh`는 `custom-*` 검사만 돌립니다).

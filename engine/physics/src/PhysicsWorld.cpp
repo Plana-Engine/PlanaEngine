@@ -657,6 +657,7 @@ const RagdollTuningStore& PhysicsWorld::GetRagdollTuning() const noexcept {
     return Impl->RagdollTuning;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSeconds) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::SyncFromWorld");
     if (!IsInitialized()) {
