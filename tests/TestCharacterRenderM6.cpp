@@ -1,4 +1,3 @@
-#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -13,7 +12,6 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/core/Log.h"
-#include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/rhi/RhiTypes.h"
@@ -27,14 +25,6 @@
 namespace {
 
 using namespace plana;
-
-[[nodiscard]] std::filesystem::path GetGoldenDir() {
-#if defined(PLANA_TEST_GOLDEN_DIR)
-    return {PLANA_TEST_GOLDEN_DIR};
-#else
-    return std::filesystem::current_path() / "tests" / "golden";
-#endif
-}
 
 [[nodiscard]] std::filesystem::path GetContentDir() {
 #if defined(PLANA_TEST_CONTENT_DIR)
@@ -71,94 +61,56 @@ using namespace plana;
     return false;
 }
 
-struct ShowcaseCase {
-    std::string_view SceneName;
-    std::string_view GoldenFile;
-    bool ExpectDepthOfField = false;
-};
-
 }  // namespace
 
-TEST_CASE(
-    "M6 Exit Gate: back light / close-up subculture character showcase Golden Diff & VVL=0",
-    "[render][toon][golden][m6]"
-) {
+TEST_CASE("M6 Exit Gate: close-up character schedules every Toon / post pass with VVL=0", "[render][toon][m6]") {
+    // Lighting / shading pixels are guarded by the look-dev goldens (TestLookDevScenes.cpp); this checks the passes.
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    static constexpr std::array<ShowcaseCase, 2> Cases = {{
-        {.SceneName = "m6_character_backlight", .GoldenFile = "m6_character_backlight_320x240.png"},
-        {.SceneName = "m6_character_closeup",
-         .GoldenFile = "m6_character_closeup_320x240.png",
-         .ExpectDepthOfField = true},
-    }};
-
-    for (const ShowcaseCase& Case : Cases) {
-        DYNAMIC_SECTION("Scene " << Case.SceneName) {
-            runtime::Runtime Engine;
-            if (!Engine.Initialize(MakeShowcaseConfig(Case.SceneName, 320, 240))) {
-                core::Logger::SetConsoleEnabled(PrevConsole);
-                PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M6 golden test");
-            }
-            REQUIRE(Engine.StepFrames(4) == 4ULL);
-
-            render::Renderer* Ren = Engine.GetRenderer();
-            REQUIRE(Ren != nullptr);
-
-            // 1. Every M6 character / post pass is scheduled by RenderGraph v2.
-            CHECK(GraphHasPass(*Ren, "DepthStencilPrepass"));
-            CHECK(GraphHasPass(*Ren, "CharacterOutlinePass"));
-            CHECK(GraphHasPass(*Ren, "ToonSeeThroughPass"));
-            CHECK(GraphHasPass(*Ren, "BloomPrefilterPass"));
-            CHECK(GraphHasPass(*Ren, "BloomUpsamplePass_0"));
-            CHECK(GraphHasPass(*Ren, "BokehDepthOfFieldPass") == Case.ExpectDepthOfField);
-            // character_showcase / character_closeup profiles turn screen-space AO on.
-            CHECK(GraphHasPass(*Ren, "ScreenOcclusionPass"));
-            CHECK(GraphHasPass(*Ren, "ScreenOcclusionDenoisePass"));
-
-            const render::RenderFrameStats& Stats = Ren->GetLastFrameStats();
-            CHECK(Stats.ToonInstances > 0u);
-            CHECK(Stats.OutlineInstances > 0u);
-            CHECK(Stats.HairStencilInstances > 0u);
-            CHECK(Stats.SeeThroughDraws > 0u);
-            CHECK(Stats.BloomMipsRendered >= 2u);
-            CHECK(Stats.DepthPrepassRendered);
-            CHECK(Stats.ScreenOcclusionRendered);
-            CHECK(Stats.DepthOfFieldRendered == Case.ExpectDepthOfField);
-            CHECK(Stats.ColorGradingApplied);
-
-            const nlohmann::json RenInspect = Ren->Inspect();
-            REQUIRE(RenInspect.contains("toon"));
-            CHECK(RenInspect["toon"]["prepass_target_valid"].get<bool>());
-            CHECK(RenInspect["toon"]["color_lut_size"].get<u32>() == 0u);  // character profiles grade without a LUT
-
-            // 2. Golden image diff.
-            render::ImageRgba8 Captured{};
-            REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
-            REQUIRE(Captured.Width == 320u);
-            REQUIRE(Captured.Height == 240u);
-
-            const std::filesystem::path GoldenPath = GetGoldenDir() / Case.GoldenFile;
-            REQUIRE(std::filesystem::exists(GoldenPath));
-            render::ImageRgba8 Expected{};
-            REQUIRE(render::LoadPng(GoldenPath.string(), Expected));
-
-            render::GoldenDiffThresholds Thresholds{};
-            Thresholds.MaxRmse = 0.025;
-            Thresholds.MinSsim = 0.975;
-            const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
-            INFO(Case.SceneName << " Golden RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
-            CHECK(Diff.Passed);
-
-            // 3. Vulkan Validation Layers: zero errors / warnings (stencil prepass, feedback-free reads).
-            const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
-            CHECK(Val.ErrorCount == 0u);
-            CHECK(Val.WarningCount == 0u);
-
-            Engine.Shutdown();
-        }
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeShowcaseConfig("m6_character_closeup", 320, 240))) {
+        core::Logger::SetConsoleEnabled(PrevConsole);
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M6 pass test");
     }
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
 
+    render::Renderer* Ren = Engine.GetRenderer();
+    REQUIRE(Ren != nullptr);
+
+    // 1. Every M6 character / post pass is scheduled by RenderGraph v2.
+    CHECK(GraphHasPass(*Ren, "DepthStencilPrepass"));
+    CHECK(GraphHasPass(*Ren, "CharacterOutlinePass"));
+    CHECK(GraphHasPass(*Ren, "ToonSeeThroughPass"));
+    CHECK(GraphHasPass(*Ren, "BloomPrefilterPass"));
+    CHECK(GraphHasPass(*Ren, "BloomUpsamplePass_0"));
+    CHECK(GraphHasPass(*Ren, "BokehDepthOfFieldPass"));
+    // The character_closeup profile turns screen-space AO on.
+    CHECK(GraphHasPass(*Ren, "ScreenOcclusionPass"));
+    CHECK(GraphHasPass(*Ren, "ScreenOcclusionDenoisePass"));
+
+    const render::RenderFrameStats& Stats = Ren->GetLastFrameStats();
+    CHECK(Stats.ToonInstances > 0u);
+    CHECK(Stats.OutlineInstances > 0u);
+    CHECK(Stats.HairStencilInstances > 0u);
+    CHECK(Stats.SeeThroughDraws > 0u);
+    CHECK(Stats.BloomMipsRendered >= 2u);
+    CHECK(Stats.DepthPrepassRendered);
+    CHECK(Stats.ScreenOcclusionRendered);
+    CHECK(Stats.DepthOfFieldRendered);
+    CHECK(Stats.ColorGradingApplied);
+
+    const nlohmann::json RenInspect = Ren->Inspect();
+    REQUIRE(RenInspect.contains("toon"));
+    CHECK(RenInspect["toon"]["prepass_target_valid"].get<bool>());
+    CHECK(RenInspect["toon"]["color_lut_size"].get<u32>() == 0u);  // character profiles grade without a LUT
+
+    // 2. Vulkan Validation Layers: zero errors / warnings (stencil prepass, feedback-free reads).
+    const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
+    CHECK(Val.ErrorCount == 0u);
+    CHECK(Val.WarningCount == 0u);
+
+    Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
@@ -275,7 +227,7 @@ TEST_CASE(
     // 1. Shipped config profiles were loaded and selected by EnvironmentComponent.
     CHECK(Engine.GetTuningRegistry().HasDomain("toon"));
     CHECK(Engine.GetTuningRegistry().HasDomain("postprocess"));
-    CHECK(Engine.GetToonLook().HasProfile("backlight"));
+    CHECK(Engine.GetToonLook().HasProfile("closeup"));
     CHECK(Engine.GetPostProcessLook().HasProfile("character_closeup"));
 
     render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
@@ -503,7 +455,7 @@ TEST_CASE("M6 cooked Toon materials carry part roles, LUT textures, and outline 
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    runtime::RuntimeConfig Cfg = MakeShowcaseConfig("m6_character_sidelight", 64, 64);
+    runtime::RuntimeConfig Cfg = MakeShowcaseConfig("m6_character_closeup", 64, 64);
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Cfg));

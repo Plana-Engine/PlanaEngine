@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Generates the three M6 subculture character showcase scenes (side light / back light / close-up).
-
-All three share the same cast (VRoid heroine with SpringBone hair + the procedural toon_test_kit
-bust) and differ only in camera, sun direction, and the Toon / PostProcess look profiles, so the
-Exit-Criteria golden images cover multiple lighting angles of identical content.
+"""Generates the M6 character close-up scene (VRoid heroine with SpringBone hair + the procedural toon_test_kit
+bust, TrackTarget focus with depth of field). General lighting comparisons use the look-dev scenes
+(scripts/build_lookdev_scenes.py); this scene covers the close-up lens and Toon pass features.
 
 Usage: python scripts/build_m6_showcase_scenes.py
 """
@@ -169,10 +167,6 @@ def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_lux, to
 
 
 def main():
-    build_scene("m6_character_sidelight", [0.02, 1.36, 1.55], [0.02, 1.30, 0.0], 34.0,
-                [0.90, 0.42, 0.30], 94500.0, "default", "character_showcase")
-    build_scene("m6_character_backlight", [0.25, 1.30, 1.75], [0.02, 1.28, 0.0], 34.0,
-                [-0.35, 0.50, -0.80], 106000.0, "backlight", "character_showcase")
     build_scene("m6_character_closeup", [-0.20, 1.38, 0.72], [-0.38, 1.33, 0.02], 30.0,
                 [0.55, 0.60, 0.58], 94500.0, "closeup", "character_closeup", track_heroine_focus=True)
 
