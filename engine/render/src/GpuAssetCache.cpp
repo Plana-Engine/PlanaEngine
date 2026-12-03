@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -35,6 +36,59 @@ rhi::Format ToRhiTextureFormat(asset::CookedPixelFormat Fmt) noexcept {
         default:
             return rhi::Format::RGBA8Unorm;
     }
+}
+
+constexpr u32 CheckerTextureDim = 512;
+constexpr u32 CheckerSquaresPerUv = 8;
+
+f32 SrgbToLinear(u8 Value) noexcept {
+    const f32 C = static_cast<f32>(Value) / 255.0f;
+    return C <= 0.04045f ? C / 12.92f : std::pow((C + 0.055f) / 1.055f, 2.4f);
+}
+
+u8 LinearToSrgb(f32 Linear) noexcept {
+    const f32 L = std::clamp(Linear, 0.0f, 1.0f);
+    const f32 C = L <= 0.0031308f ? L * 12.92f : 1.055f * std::pow(L, 1.0f / 2.4f) - 0.055f;
+    return static_cast<u8>(std::lround(C * 255.0f));
+}
+
+// Gray checker (sRGB 245 / 172) with every mip down to 1x1, box-filtered in linear space.
+std::vector<std::vector<u8>> BuildCheckerMipChain() {
+    constexpr u32 SquareTexels = CheckerTextureDim / CheckerSquaresPerUv;
+    std::vector<f32> Linear(static_cast<usize>(CheckerTextureDim) * CheckerTextureDim);
+    for (u32 Py = 0; Py < CheckerTextureDim; ++Py) {
+        for (u32 Px = 0; Px < CheckerTextureDim; ++Px) {
+            const bool Bright = (((Px / SquareTexels) + (Py / SquareTexels)) % 2u) == 0u;
+            Linear[static_cast<usize>(Py) * CheckerTextureDim + Px] = SrgbToLinear(Bright ? 245u : 172u);
+        }
+    }
+
+    std::vector<std::vector<u8>> Mips;
+    u32 Dim = CheckerTextureDim;
+    while (true) {
+        std::vector<u8>& Pixels = Mips.emplace_back(static_cast<usize>(Dim) * Dim * 4u, 255u);
+        for (usize Idx = 0; Idx < Linear.size(); ++Idx) {
+            const u8 Val = LinearToSrgb(Linear[Idx]);
+            Pixels[Idx * 4u + 0u] = Val;
+            Pixels[Idx * 4u + 1u] = Val;
+            Pixels[Idx * 4u + 2u] = Val;
+        }
+        if (Dim == 1u) {
+            break;
+        }
+        const u32 Half = Dim / 2u;
+        std::vector<f32> Next(static_cast<usize>(Half) * Half);
+        for (u32 Py = 0; Py < Half; ++Py) {
+            for (u32 Px = 0; Px < Half; ++Px) {
+                const usize Src = static_cast<usize>(Py) * 2u * Dim + static_cast<usize>(Px) * 2u;
+                Next[static_cast<usize>(Py) * Half + Px] =
+                    0.25f * (Linear[Src] + Linear[Src + 1u] + Linear[Src + Dim] + Linear[Src + Dim + 1u]);
+            }
+        }
+        Linear = std::move(Next);
+        Dim = Half;
+    }
+    return Mips;
 }
 
 struct RangeBlock {
@@ -735,35 +789,33 @@ bool GpuAssetCache::Initialize(
     Impl->DefaultOrmTex =
         Make1x1Texture({255, 255, 255, 255}, rhi::Format::RGBA8Unorm, "DefaultOrmTex", Impl->DefaultOrmBindless);
 
-    constexpr u32 CheckerDim = 64;
-    std::vector<u8> CheckerPixels(static_cast<usize>(CheckerDim) * CheckerDim * 4u, 255u);
-    for (u32 Py = 0; Py < CheckerDim; ++Py) {
-        for (u32 Px = 0; Px < CheckerDim; ++Px) {
-            const bool Bright = (((Px / 8u) + (Py / 8u)) % 2u) == 0u;
-            const u8 Val = Bright ? 245u : 172u;
-            const usize Base = (static_cast<usize>(Py) * CheckerDim + Px) * 4u;
-            CheckerPixels[Base + 0] = Val;
-            CheckerPixels[Base + 1] = Val;
-            CheckerPixels[Base + 2] = Val;
-            CheckerPixels[Base + 3] = 255u;
-        }
-    }
+    // Built-in checker: 8x8 squares per UV unit. It needs a full mip chain, or the anisotropic material
+    // sampler has nothing to filter with and distant floors/walls turn into moire. 64 texels per square
+    // keeps the square edges sharp up close (8 texels per square read as blurry when magnified).
+    const std::vector<std::vector<u8>> CheckerMips = BuildCheckerMipChain();
     Impl->CheckerTex = InDevice.CreateTexture(
         rhi::TextureDesc{
-            .Width = CheckerDim,
-            .Height = CheckerDim,
+            .Width = CheckerTextureDim,
+            .Height = CheckerTextureDim,
+            .MipLevels = static_cast<u32>(CheckerMips.size()),
             .PixelFormat = rhi::Format::RGBA8Srgb,
             .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDst,
             .DebugName = "PbrCheckerTexture",
         }
     );
+    std::vector<rhi::TextureUploadSlice> CheckerSlices;
+    CheckerSlices.reserve(CheckerMips.size());
+    for (usize Mip = 0; Mip < CheckerMips.size(); ++Mip) {
+        CheckerSlices.push_back(
+            rhi::TextureUploadSlice{
+                .MipLevel = static_cast<u32>(Mip),
+                .Pixels = CheckerMips[Mip].data(),
+                .SizeBytes = CheckerMips[Mip].size(),
+            }
+        );
+    }
     if (!Impl->CheckerTex.IsValid() ||
-        !InDevice.UploadTextureData(
-            Impl->CheckerTex,
-            CheckerPixels.data(),
-            CheckerPixels.size(),
-            rhi::ResourceState::ShaderRead
-        )) {
+        !InDevice.UploadTextureSubresources(Impl->CheckerTex, CheckerSlices, rhi::ResourceState::ShaderRead)) {
         Shutdown();
         return false;
     }
