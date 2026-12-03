@@ -163,9 +163,9 @@ struct GpuSceneGlobals {
     u32 LocalShadowCount = 0;
     f32 LocalShadowAtlasTexel = 0.0f;
 
-    // Toon character indirect-light block (32 bytes).
+    // Toon character indirect-light + self-shadow block (32 bytes).
     core::Vec4 ToonIndirectParams{0.35f, 1.0f, 0.45f, 0.6f};
-    core::Vec4 ToonIndirectRange{0.6f, 1.25f, 0.0f, 0.0f};
+    core::Vec4 ToonIndirectRangeAndSelfShadow{0.6f, 1.25f, 0.5f, 0.0f};
 };
 static_assert(sizeof(GpuSceneGlobals) == 1072, "GpuSceneGlobals must be 1072 bytes");
 

@@ -3262,10 +3262,10 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             ToonCfg.Shading.IndirectMaxSaturation,
             ToonCfg.Shading.IndirectSkinSaturation,
         };
-        Globals.ToonIndirectRange = core::Vec4{
+        Globals.ToonIndirectRangeAndSelfShadow = core::Vec4{
             ToonCfg.Shading.IndirectMinValueRatio,
             ToonCfg.Shading.IndirectMaxValueRatio,
-            0.0f,
+            ToonCfg.Shading.SelfShadowSkipM,
             0.0f,
         };
         Globals.ToonSssTintAndStrength = core::Vec4{ToonCfg.Shading.SssTint, ToonCfg.Shading.SssStrength};
