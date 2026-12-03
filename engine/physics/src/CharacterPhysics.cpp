@@ -176,14 +176,6 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
     return Descriptor;
 }
 
-void CharacterTuningTraits::BuildDefaults(
-    std::string& OutDefaultProfileName,
-    std::unordered_map<std::string, Params>& OutProfiles
-) {
-    OutDefaultProfileName = "default";
-    OutProfiles.emplace("default", Params{});
-}
-
 bool CharacterTuningTraits::Validate(const Params& P, std::string& OutError) {
     if (P.CapsuleRadiusM < 0.08f || P.StandingCapsuleHalfHeightM < 0.10f || P.CrouchCapsuleHalfHeightM < 0.05f ||
         P.CrouchCapsuleHalfHeightM > P.StandingCapsuleHalfHeightM || P.CharacterMassKg < 5.0f ||

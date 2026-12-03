@@ -185,38 +185,12 @@ const core::TypeDescriptor& PedestrianImpactComponent::DescribeType() {
     return Descriptor;
 }
 
-void PedestrianImpactTuningTraits::BuildDefaults(
-    std::string& OutDefaultProfileName,
-    std::unordered_map<std::string, Params>& OutProfiles
-) {
-    OutDefaultProfileName = "default";
-    OutProfiles.emplace("default", Params{});
-}
-
 bool PedestrianImpactTuningTraits::Validate(const Params& P, std::string& OutError) {
     if (!(P.ImpactSpeedThresholdMps >= 0.0f) || !(P.ImpactImpulseThresholdNs >= 0.0f)) {
         OutError = "pedestrian_impact_tuning thresholds must be non-negative";
         return false;
     }
     return true;
-}
-
-void VehicleGameplayTuningTraits::BuildDefaults(
-    std::string& OutDefaultProfileName,
-    std::unordered_map<std::string, Params>& OutProfiles
-) {
-    OutDefaultProfileName = "sports_coupe";
-
-    Params Coupe{};
-    OutProfiles.emplace("sports_coupe", Coupe);
-
-    Params Suv{};
-    Suv.TopSpeedKmh = 138.0f;
-    Suv.ReverseTopSpeedKmh = 42.0f;
-    Suv.ArcadeDriveAccelMps2 = 7.8f;
-    Suv.ArcadeBrakeDecelMps2 = 12.5f;
-    Suv.CoastDecelMps2 = 4.6f;
-    OutProfiles.emplace("offroad_suv", Suv);
 }
 
 bool VehicleGameplayTuningTraits::Validate(const Params& P, std::string& OutError) {

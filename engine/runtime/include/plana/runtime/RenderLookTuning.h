@@ -151,13 +151,6 @@ struct ProfiledLookTraits {
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return ParamsType::DomainLabel();
     }
-    static void BuildDefaults(
-        std::string& OutDefaultProfileName,
-        std::unordered_map<std::string, Params>& OutProfiles
-    ) {
-        OutDefaultProfileName = "default";
-        OutProfiles.emplace("default", Params{});
-    }
     [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError) {
         return ParamsType::Validate(Candidate, OutError);
     }

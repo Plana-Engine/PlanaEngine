@@ -290,36 +290,6 @@ const core::TypeDescriptor& VehicleWheelVisualComponent::DescribeType() {
     return Descriptor;
 }
 
-void VehicleTuningTraits::BuildDefaults(
-    std::string& OutDefaultProfileName,
-    std::unordered_map<std::string, Params>& OutProfiles
-) {
-    OutDefaultProfileName = "sports_coupe";
-
-    Params Coupe{};
-    OutProfiles.emplace("sports_coupe", Coupe);
-
-    Params Suv{};
-    Suv.DriveType = VehicleDriveType::AllWheelDrive;
-    Suv.ChassisMassKg = 2050.0f;
-    Suv.ChassisHalfExtents = core::Vec3{1.02f, 0.52f, 2.30f};
-    Suv.ChassisShapeLocalOffset = core::Vec3{0.0f, 0.62f, 0.0f};
-    Suv.CenterOfMassOffset = core::Vec3{0.0f, -0.34f, 0.02f};
-    Suv.MaxEngineTorqueNm = 880.0f;
-    Suv.MaxEngineRpm = 6200.0f;
-    Suv.ShiftUpRpm = 4900.0f;
-    Suv.ShiftDownRpm = 2000.0f;
-    Suv.AllWheelFrontTorqueSplit = 0.45f;
-    Suv.TrackHalfWidthX = 0.96f;
-    Suv.WheelRadiusM = 0.42f;
-    Suv.WheelWidthM = 0.30f;
-    Suv.WheelMountHeightY = 0.48f;
-    Suv.SuspensionMaxLengthM = 0.48f;
-    Suv.FrontSpringFrequencyHz = 1.72f;
-    Suv.RearSpringFrequencyHz = 1.66f;
-    OutProfiles.emplace("offroad_suv", Suv);
-}
-
 bool VehicleTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
     // Constraints are enforced by PatchProfile, which also owns the non-reflected fields.
     (void)Candidate;

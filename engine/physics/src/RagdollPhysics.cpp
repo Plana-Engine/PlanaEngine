@@ -413,14 +413,6 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
     return Descriptor;
 }
 
-void RagdollTuningTraits::BuildDefaults(
-    std::string& OutDefaultProfileName,
-    std::unordered_map<std::string, Params>& OutProfiles
-) {
-    OutDefaultProfileName = "default";
-    OutProfiles.emplace("default", Params{});
-}
-
 bool RagdollTuningTraits::Validate(const Params& P, std::string& OutError) {
     if (P.TotalMassKg < 10.0f || P.PelvisRadiusM < 0.03f || P.TorsoRadiusM < 0.03f || P.HeadRadiusM < 0.03f ||
         P.UpperArmRadiusM < 0.02f || P.LowerArmRadiusM < 0.02f || P.UpperLegRadiusM < 0.02f ||

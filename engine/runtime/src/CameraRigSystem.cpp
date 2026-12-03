@@ -124,14 +124,6 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
     return Descriptor;
 }
 
-void CameraTuningTraits::BuildDefaults(
-    std::string& OutDefaultProfileName,
-    std::unordered_map<std::string, Params>& OutProfiles
-) {
-    OutDefaultProfileName = "default";
-    OutProfiles.emplace("default", Params{});
-}
-
 bool CameraTuningTraits::Validate(const Params& P, std::string& OutError) {
     if (P.ArmLengthM <= 0.2f || P.ProbeSphereRadiusM <= 0.02f || P.MinWallClearanceDistM <= 0.05f ||
         P.PitchMinDeg >= P.PitchMaxDeg || P.BaseFovDeg < 20.0f || P.BaseFovDeg > 130.0f ||

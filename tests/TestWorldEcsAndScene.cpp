@@ -11,6 +11,7 @@
 #include "TestTempPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimGraph.h"
+#include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Log.h"
 #include "plana/games/vehicle_sandbox/VehicleGameplayComponents.h"
 #include "plana/physics/CharacterComponents.h"
@@ -20,6 +21,7 @@
 #include "plana/physics/VehicleComponents.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/CameraRigSystem.h"
+#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/TuningStore.h"
@@ -703,6 +705,47 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
+namespace {
+
+// AGENTS.md rule `tuning-single-source`: the code defines only the default profile (default-constructed
+// parameters); a tuning file's default profile must hold the same values, so a value never differs between the
+// two. Other profiles live only in the file.
+void CheckSameTuningValues(const nlohmann::json& CodeValues, const nlohmann::json& FileValues) {
+    for (const auto& [Key, CodeValue] : CodeValues.items()) {
+        const nlohmann::json FileValue = FileValues.value(Key, nlohmann::json());
+        if (CodeValue.is_object() && FileValue.is_object()) {
+            CheckSameTuningValues(CodeValue, FileValue);
+            continue;
+        }
+        INFO(
+            "Tuning field '" << Key << "' differs between the C++ default (" << CodeValue.dump() << ") and the file ("
+                             << FileValue.dump()
+                             << "). Change the struct default and the file together (AGENTS.md rule "
+                                "`tuning-single-source`)."
+        );
+        CHECK(FileValue == CodeValue);
+    }
+}
+
+template <typename StoreType>
+void CheckProfiledTuningFile(
+    const plana::platform::VirtualFileSystem& Vfs,
+    const std::string& LogicalPath,
+    std::string& OutErr
+) {
+    StoreType FileStore;
+    CHECK(FileStore.LoadFromFile(Vfs, LogicalPath, OutErr));
+    const StoreType CodeStore;
+    const nlohmann::json CodeJson = CodeStore.ToJson();
+    const nlohmann::json FileJson = FileStore.ToJson();
+    const std::string& DefaultName = CodeStore.GetDefaultProfileName();
+    CHECK(FileStore.GetDefaultProfileName() == DefaultName);
+    REQUIRE(FileJson.at("profiles").contains(DefaultName));
+    CheckSameTuningValues(CodeJson.at("profiles").at(DefaultName), FileJson.at("profiles").at(DefaultName));
+}
+
+}  // namespace
+
 TEST_CASE(
     "Static audit of all declarative scene and config JSON files (engine and game content roots)",
     "[world][scene][tuning][guardrails]"
@@ -792,30 +835,54 @@ TEST_CASE(
             if (FileName == "engine_tuning.json") {
                 plana::world::TuningStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+                CheckSameTuningValues(plana::world::TuningStore{}.ToJson().at("engine"), Store.ToJson().at("engine"));
             } else if (FileName == "vehicle_tuning.json") {
-                plana::physics::VehicleTuningStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+                CheckProfiledTuningFile<plana::physics::VehicleTuningStore>(Vfs, LogicalPath, Err);
             } else if (FileName == "character_tuning.json") {
-                plana::physics::CharacterTuningStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+                CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath, Err);
             } else if (FileName == "camera_tuning.json") {
-                plana::runtime::CameraTuningStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+                CheckProfiledTuningFile<plana::runtime::CameraTuningStore>(Vfs, LogicalPath, Err);
+            } else if (FileName.ends_with(".toon.json")) {
+                CheckProfiledTuningFile<plana::runtime::ToonLookStore>(Vfs, LogicalPath, Err);
+            } else if (FileName.ends_with(".postprocess.json")) {
+                CheckProfiledTuningFile<plana::runtime::PostProcessLookStore>(Vfs, LogicalPath, Err);
+            } else if (FileName.ends_with(".environment.json")) {
+                CheckProfiledTuningFile<plana::runtime::EnvironmentLookStore>(Vfs, LogicalPath, Err);
             } else if (FileName == "physics_surfaces.json") {
                 plana::physics::SurfaceMaterialTable Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+                CheckSameTuningValues(plana::physics::SurfaceMaterialTable{}.ToJson(), Store.ToJson());
             } else if (FileName == "input_bindings.json") {
                 plana::platform::InputActionMap Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+                CheckSameTuningValues(plana::platform::InputActionMap{}.ToJson(), Store.ToJson());
             } else if (FileName == "vehicle_gameplay_tuning.json") {
-                plana::games::vehicle_sandbox::VehicleGameplayTuningStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+                CheckProfiledTuningFile<plana::games::vehicle_sandbox::VehicleGameplayTuningStore>(
+                    Vfs,
+                    LogicalPath,
+                    Err
+                );
+            } else if (FileName == "pedestrian_impact_tuning.json") {
+                CheckProfiledTuningFile<plana::games::vehicle_sandbox::PedestrianImpactTuningStore>(
+                    Vfs,
+                    LogicalPath,
+                    Err
+                );
             } else if (FileName.ends_with(".ragdoll.json")) {
-                plana::physics::RagdollTuningStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Err));
+                CheckProfiledTuningFile<plana::physics::RagdollTuningStore>(Vfs, LogicalPath, Err);
+            } else if (FileName.ends_with(".springbone.json")) {
+                plana::anim::SpringBoneTuningStore Store;
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
+                nlohmann::json CodeValues = plana::anim::SpringBoneTuningStore{}.Inspect();
+                nlohmann::json FileValues = Store.Inspect();
+                CodeValues.erase("revision");
+                FileValues.erase("revision");
+                CheckSameTuningValues(CodeValues, FileValues);
             } else if (FileName.ends_with(".animgraph.json")) {
                 plana::anim::AnimGraphStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));
+            } else {
+                FAIL("No loader checks config file " << LogicalPath << "; add it to this audit.");
             }
             CHECK(Err.empty());
             ++CheckedConfigs;

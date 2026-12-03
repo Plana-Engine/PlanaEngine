@@ -86,7 +86,6 @@ struct RagdollTuningTraits {
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "ragdoll_tuning";
     }
-    static void BuildDefaults(std::string& OutDefaultProfileName, std::unordered_map<std::string, Params>& OutProfiles);
     [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
 };
 

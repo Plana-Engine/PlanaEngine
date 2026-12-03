@@ -52,7 +52,7 @@ struct SpringBoneTuningParams {
     // Fraction of a chain anchor's animated motion that turns into swing (KawaiiPhysics' 1 - WorldDamping). The
     // anchor is the nearest unsimulated ancestor of the chain (the head for hair, the hips for a skirt); the rest of
     // its motion carries the chain along rigidly. 1 = the chain lags behind all body motion, 0 = it rides along.
-    f32 AnchorInertiaScale = 1.0f;
+    f32 AnchorInertiaScale = 0.2f;
 
     SpringBoneWindParams Wind{};
 };
