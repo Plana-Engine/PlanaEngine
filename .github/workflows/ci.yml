@@ -5,7 +5,7 @@ on:
     branches: ["main", "master"]
   pull_request:
   merge_group:
-  # Started by auto-update.yml after it merges main into a PR branch (its GITHUB_TOKEN push starts no pull_request run).
+  # Manual re-run on a branch, e.g. when a push to an open PR started no pull_request run.
   workflow_dispatch:
 
 permissions:
