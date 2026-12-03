@@ -119,7 +119,7 @@ TEST_CASE(
     static constexpr std::array<CaptureCase, 4> Cases = {{
         {.ScenePath = "game://scenes/m4_vehicle_sandbox.scene.json", .WithVehicleSandbox = true},
         {.ScenePath = "engine://scenes/m5_humanoid_showcase.scene.json", .WithVehicleSandbox = true},
-        {.ScenePath = "engine://scenes/m6_character_sidelight.scene.json"},
+        {.ScenePath = "engine://scenes/lookdev_day.scene.json"},
         // M8 W0: the stage (105 local lights, volumetric fog, animated character) before timeline keys drive it.
         {.ScenePath = "engine://scenes/m7_stage_showcase.scene.json"},
     }};

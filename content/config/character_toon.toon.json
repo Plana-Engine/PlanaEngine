@@ -3,13 +3,6 @@
   "schema_version": 1,
   "profiles": {
     "default": {},
-    "backlight": {
-      "AmbientScale": 0.6,
-      "RimShadowSideScale": 0.8,
-      "RimStrength": 0.95,
-      "RimWidthPixels": 4.5,
-      "SssStrength": 0.32
-    },
     "closeup": {
       "HairShadowOffsetPixels": 9.0,
       "OutlineWidthPixels": 2.0,
