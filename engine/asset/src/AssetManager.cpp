@@ -437,6 +437,7 @@ bool ParseMaterialContainerFromVfs(
             const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()), MetaBytes.size());
             const nlohmann::json MetaJson = nlohmann::json::parse(MetaText, nullptr, false);
             if (MetaJson.is_object()) {
+                OutMat.SourceName = core::JsonStringOr(MetaJson, "source_name", OutMat.SourceName);
                 OutMat.AlbedoTexturePath = core::JsonStringOr(MetaJson, "albedo_path", OutMat.AlbedoTexturePath);
                 OutMat.NormalTexturePath = core::JsonStringOr(MetaJson, "normal_path", OutMat.NormalTexturePath);
                 OutMat.OrmTexturePath = core::JsonStringOr(MetaJson, "orm_path", OutMat.OrmTexturePath);

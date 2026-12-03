@@ -536,9 +536,9 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
 
     plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
 
-    // 1. Verify MCP tool catalog exposes all 19 MCP tools including tuning_get & asset_manager
+    // 1. Verify MCP tool catalog exposes all 22 MCP tools including tuning_get, asset_manager and material_*
     const auto Tools = Dispatcher.BuildToolCatalog();
-    REQUIRE(Tools.size() == 19u);
+    REQUIRE(Tools.size() == 22u);
     bool FoundTuningGet = false;
     bool FoundAssetInspectEnum = false;
     for (const auto& Spec : Tools) {

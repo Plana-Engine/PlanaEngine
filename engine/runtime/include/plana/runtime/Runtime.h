@@ -291,6 +291,20 @@ public:
     [[nodiscard]] world::TuningDomainRegistry& GetTuningRegistry() noexcept;
     [[nodiscard]] const world::TuningDomainRegistry& GetTuningRegistry() const noexcept;
 
+    // Live material look overrides (agent material.get / material.patch / material.reset). Fields use the
+    // `<model>.cook.json` rule vocabulary (plana/asset/MaterialRule.h). Live only: an override lasts until it is reset
+    // or the engine quits; to keep it, add the reported cook_json_rule to the model's `.cook.json` and recook.
+    // Target is a material logical path (`<model>/mat_<n>`) or a cooked model name (every material its meshes use).
+    [[nodiscard]] bool InspectMaterials(std::string_view Target, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool PatchMaterial(
+        std::string_view MaterialPath,
+        const nlohmann::json& Fields,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    // Drops the override of one material, or of every material when MaterialPath is empty; returns how many.
+    u32 ResetMaterialOverrides(std::string_view MaterialPath);
+
     [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept;
     // True when the loaded scene declares a `required_game_module` that differs from the attached
     // IGameModule (e.g. a vehicle sandbox scene opened in the engine-only `plana` runner): the scene
