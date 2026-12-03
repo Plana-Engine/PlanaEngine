@@ -3,6 +3,7 @@ add_library(plana_render STATIC
     src/GpuAssetCache.cpp
     src/LightClusters.cpp
     src/LocalShadowAtlas.cpp
+    src/MeshLod.cpp
     src/MotionHistory.cpp
     src/ProceduralGeometry.cpp
     src/RenderGraph.cpp

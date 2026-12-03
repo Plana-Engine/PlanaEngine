@@ -19,6 +19,7 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/LightClusters.h"
 #include "plana/render/LocalShadowAtlas.h"
+#include "plana/render/MeshLod.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
 #include "plana/rhi/ShaderCompiler.h"
@@ -2776,21 +2777,14 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
 
                 // Select mesh LOD [0..LodCount-1] from camera distance and LodBias (using character
                 // root distance on skinned/modular parts so all outfit slots transition in
-                // lockstep).
+                // lockstep; other submeshes use the distance to their bounds, see MeshLodDistance).
                 u32 ChosenLod = 0u;
                 if (Obj.ForcedLodLevel >= 0) {
                     ChosenLod = std::min(static_cast<u32>(Obj.ForcedLodLevel), std::max(1u, Slice.LodCount) - 1u);
                 } else if (Slice.LodCount > 1u) {
-                    const core::Vec3 LodAnchor = Obj.HasSkinning ? ObjectRootCamRel : WorldCenter;
-                    const f32 EffectiveDist = glm::length(LodAnchor) / std::max(0.1f, Obj.LodBias);
-                    if (EffectiveDist >= 48.0f) {
-                        ChosenLod = 3u;
-                    } else if (EffectiveDist >= 26.0f) {
-                        ChosenLod = 2u;
-                    } else if (EffectiveDist >= 13.0f) {
-                        ChosenLod = 1u;
-                    }
-                    ChosenLod = std::min(ChosenLod, Slice.LodCount - 1u);
+                    const f32 LodDistance =
+                        Obj.HasSkinning ? glm::length(ObjectRootCamRel) : MeshLodDistance(WorldCenter, WorldRadius);
+                    ChosenLod = SelectMeshLod(LodDistance, Obj.LodBias, Slice.LodCount);
                 }
                 const u32 LodFirstIndex = Slice.Lods[ChosenLod].FirstIndex;
                 const u32 LodIndexCount = Slice.Lods[ChosenLod].IndexCount;
