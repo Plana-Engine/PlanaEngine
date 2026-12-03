@@ -415,10 +415,17 @@ class RigidSpringTest(unittest.TestCase):
                                      spring_rotation=(0, 0, 0))
         ext = self.build(bones, bodies, [locked, free])
         joints = ext["springs"][0]["joints"]
-        # A joint with no rotation range is rigid: it swings with the joint above it instead of a tiny cone.
-        self.assertEqual(joints[0]["extras"]["plana"], {"rigid": True})
-        self.assertAlmostEqual(joints[0]["stiffness"], 4.0)
+        # A joint with no rotation range flexes a little like Bullet's soft constraint: small cone, no gravity.
+        self.assertAlmostEqual(joints[0]["extras"]["plana"]["maxAngle"], math.radians(6.0), places=5)
+        self.assertAlmostEqual(joints[0]["stiffness"], 1.0)
+        self.assertEqual(joints[0]["gravityPower"], 0.0)
         self.assertNotIn("extras", joints[1])
+        self.assertAlmostEqual(joints[1]["gravityPower"], 0.25)
+        # Welded on request: it swings with the joint above it instead.
+        model = types.SimpleNamespace(bones=bones, rigid_bodies=bodies, joints=[locked, free])
+        welded = convert_pmx_to_gltf.build_spring_extension(model, [1, 2, 3], ["a", "b", "c"], rigid_locked_joints=True)
+        self.assertEqual(welded["springs"][0]["joints"][0]["extras"]["plana"], {"rigid": True})
+        self.assertAlmostEqual(welded["springs"][0]["joints"][0]["stiffness"], 4.0)
 
     def test_locked_chain_bodies_collide_with_other_chains(self):
         # Hips, a coat flap locked by zero-range joints (group 4) and a free skirt strand (group 2) under it.
