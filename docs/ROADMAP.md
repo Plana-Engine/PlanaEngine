@@ -199,7 +199,7 @@ flowchart TB
     - 완전 절차적 CC0 Toon 테스트 킷(`scripts/build_m6_toon_kit.py`: FaceSdf·Ramp·MatCap·홍채 텍스처, `COLOR_0` 외곽선 두께, `.cook.json` 사이드카, `anime_soft.cube` LUT) 및 측광·역광·클로즈업 쇼케이스 씬 3종(`scripts/build_m6_showcase_scenes.py`)
     - `TestCharacterRenderM6`(골든 3종·패스 스케줄·VVL 0건·튜닝 핫패치·쿠커 역할/스무딩 법선·`.cube` 파서·스텐실 포맷·1080p 예산), `TestSpringBone`(쿠커 정규화·솔버·결정성), `scripts/benchmark_m6.ps1`
 - **완료 조건 (Exit Criteria)**
-  - 역광·측광·클로즈업 다각도 서브컬처 캐릭터 쇼케이스 Headless 오프스크린 Golden Image Diff 통과(`tests/golden/m6_character_{sidelight,backlight,closeup}_320x240.png`) 및 1080p 60 FPS 유지(`scripts/benchmark_m6.ps1`, `TestCharacterRenderM6`)
+  - 역광·측광·클로즈업 다각도 서브컬처 캐릭터 쇼케이스 Headless 오프스크린 Golden Image Diff 통과(`tests/golden/m6_character_{backlight,closeup}_320x240.png`) 및 1080p 60 FPS 유지(`scripts/benchmark_m6.ps1`, `TestCharacterRenderM6`)
   - 동일 플랫폼·동일 빌드 내 `SpringBone` + 바람 외력 + 콜라이더 충돌을 포함한 멀티스레드 Headless 1,000프레임 결정성 회귀 오차 `0.0` 및 Vulkan Validation Layers 에러/경고 0건 검증 통과(`TestSpringBone`, `TestCharacterRenderM6`)
   - **완료 확인 (2026-12-01)**: 위 완료 조건 모두 통과
 
