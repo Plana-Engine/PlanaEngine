@@ -189,7 +189,7 @@ class PmxRigidBody:
     name_en: str
     bone: int
     group: int
-    no_collision_mask: int  # bit i set = does NOT collide with group i
+    collision_mask: int  # bit i set = collides with group i (MMD's non-collision checkboxes are the cleared bits)
     shape: int  # 0 sphere, 1 box, 2 capsule
     size: tuple  # sphere (radius, -, -), box half extents, capsule (radius, height, -)
     position: tuple  # model space
