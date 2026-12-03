@@ -3337,6 +3337,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             ToonCfg.Shading.SelfShadowSkipM,
             0.0f,
         };
+        Globals.ToonLightLimitParams = core::Vec4{ToonCfg.Shading.LightMax, ToonCfg.Shading.RimLightFacing, 0.0f, 0.0f};
         Globals.ToonSssTintAndStrength = core::Vec4{ToonCfg.Shading.SssTint, ToonCfg.Shading.SssStrength};
         Globals.ToonRimColorAndStrength = core::Vec4{ToonCfg.Shading.RimColor, ToonCfg.Shading.RimStrength};
         Globals.ToonRimParams = core::Vec4{

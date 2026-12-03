@@ -228,6 +228,7 @@ TEST_CASE(
     CHECK(Engine.GetTuningRegistry().HasDomain("toon"));
     CHECK(Engine.GetTuningRegistry().HasDomain("postprocess"));
     CHECK(Engine.GetToonLook().HasProfile("closeup"));
+    CHECK(Engine.GetToonLook().HasProfile("daylight"));
     CHECK(Engine.GetPostProcessLook().HasProfile("character_closeup"));
 
     render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
@@ -610,6 +611,8 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
     CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"RampSkinShadowThreshold", 1.5}}, Err));
     CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"IndirectMaxSaturation", 1.5}}, Err));
     CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"SelfShadowSkipM", -0.1}}, Err));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"LightMax", 0.0}}, Err));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"RimLightFacing", 1.5}}, Err));
     CHECK_FALSE(
         Toon.PatchFromJson(nlohmann::json{{"IndirectMinValueRatio", 1.5}, {"IndirectMaxValueRatio", 1.0}}, Err)
     );
