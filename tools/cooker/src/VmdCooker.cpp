@@ -15,8 +15,10 @@
 #include <utility>
 
 #include "CookerFiles.h"
+#include "SkeletonJointOrder.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/cooker/GltfCooker.h"
+#include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/core/Math.h"
 
 namespace plana::cooker {
@@ -500,23 +502,39 @@ struct ModelBinding {
         return false;
     }
     const nlohmann::json& Nodes = Gltf.value("nodes", nlohmann::json::array());
-    std::unordered_map<i64, u32> JointOfNode;
-    if (Gltf.contains("skins") && Gltf["skins"].is_array() && !Gltf["skins"].empty()) {
-        const nlohmann::json& Joints = Gltf["skins"][0].value("joints", nlohmann::json::array());
-        for (usize Index = 0; Index < Joints.size(); ++Index) {
-            if (Joints[Index].is_number_integer()) {
-                JointOfNode.emplace(Joints[Index].get<i64>(), static_cast<u32>(Index));
+    // Joint indices must match the skeleton the glTF cooker writes for this model, so use its ordering rule.
+    std::vector<i32> NodeParents(Nodes.size(), -1);
+    for (usize NodeIndex = 0; NodeIndex < Nodes.size(); ++NodeIndex) {
+        const nlohmann::json& Children = Nodes[NodeIndex].value("children", nlohmann::json::array());
+        for (const nlohmann::json& Child : Children) {
+            if (Child.is_number_unsigned() && Child.get<u64>() < Nodes.size()) {
+                NodeParents[static_cast<usize>(Child.get<u64>())] = static_cast<i32>(NodeIndex);
             }
         }
     }
+    std::vector<std::vector<usize>> SkinJoints;
+    for (const nlohmann::json& Skin : Gltf.value("skins", nlohmann::json::array())) {
+        std::vector<usize>& Joints = SkinJoints.emplace_back();
+        for (const nlohmann::json& Joint : Skin.value("joints", nlohmann::json::array())) {
+            // Out-of-range entries keep their slot so skins[0] positions still line up.
+            Joints.push_back(Joint.is_number_unsigned() ? static_cast<usize>(Joint.get<u64>()) : Nodes.size());
+        }
+    }
+    const VrmExtractedMetadata VrmMeta = ExtractVrmAndMorphMetadata(Gltf);
+    const SkeletonJointOrder Order = BuildSkeletonJointOrder(
+        {.NodeParents = NodeParents, .SkinJoints = SkinJoints, .ExtraJointNodes = VrmMeta.ExplicitBoneNodeIndices}
+    );
 
     for (const nlohmann::json& Bone : (*Rig)["bones"]) {
         if (!Bone.is_object() || !Bone.contains("node") || !Bone["node"].is_number_integer()) {
             continue;
         }
         const i64 Node = Bone["node"].get<i64>();
-        const auto JointIt = JointOfNode.find(Node);
-        if (JointIt == JointOfNode.end() || Node < 0 || std::cmp_greater_equal(Node, Nodes.size())) {
+        if (Node < 0 || std::cmp_greater_equal(Node, Nodes.size())) {
+            continue;
+        }
+        const auto JointIt = Order.JointOfNode.find(static_cast<usize>(Node));
+        if (JointIt == Order.JointOfNode.end()) {
             continue;
         }
         const nlohmann::json& NodeJson = Nodes[static_cast<usize>(Node)];

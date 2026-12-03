@@ -286,6 +286,27 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Advance animation time on fixed ticks"
             )
+            .Field(
+                "external_drive_active",
+                "ExternalDriveActive",
+                &AnimatorComponent::ExternalDriveActive,
+                core::FieldFlags::Inspectable,
+                "Set by an external clock (timeline) for the next anim.step; consumed by it"
+            )
+            .Field(
+                "external_clip_path",
+                "ExternalClipPath",
+                &AnimatorComponent::ExternalClipPath,
+                core::FieldFlags::Inspectable,
+                "Clip the external clock plays (authored clip settings stay untouched)"
+            )
+            .Field(
+                "external_time_seconds",
+                "ExternalTimeSeconds",
+                &AnimatorComponent::ExternalTimeSeconds,
+                core::FieldFlags::Inspectable,
+                "Clip time the external clock sets"
+            )
             .Build();
     return Desc;
 }

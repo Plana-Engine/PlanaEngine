@@ -40,6 +40,7 @@
 #include <nlohmann/json.hpp>
 #include <unordered_map>
 
+#include "SkeletonJointOrder.h"
 #include "plana/asset/MmdRig.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/cooker/MmdRigCooker.h"
@@ -1520,8 +1521,10 @@ GltfCookSummary CookGltfFile(
     std::vector<std::vector<u16>> SkinJointRemap(Gltf.skins.size());
 
     if (!Gltf.skins.empty()) {
-        std::vector<u8> IsJointNode(Gltf.nodes.size(), 0u);
+        std::vector<std::vector<usize>> SkinJoints;
+        SkinJoints.reserve(Gltf.skins.size());
         for (const fastgltf::Skin& SrcSkin : Gltf.skins) {
+            SkinJoints.emplace_back(SrcSkin.joints.begin(), SrcSkin.joints.end());
             std::vector<core::Mat4> SkinIbms(SrcSkin.joints.size(), core::Mat4{1.0f});
             bool HasExplicitIbm = false;
             if (SrcSkin.inverseBindMatrices.has_value() && *SrcSkin.inverseBindMatrices < Gltf.accessors.size()) {
@@ -1535,91 +1538,27 @@ GltfCookSummary CookGltfFile(
             }
             for (usize JIdx = 0; JIdx < SrcSkin.joints.size(); ++JIdx) {
                 const usize NodeIdx = SrcSkin.joints[JIdx];
-                if (NodeIdx >= Gltf.nodes.size()) {
-                    continue;
-                }
-                IsJointNode[NodeIdx] = 1u;
-                if (!NodeRawInverseBind.contains(NodeIdx)) {
+                if (NodeIdx < Gltf.nodes.size() && !NodeRawInverseBind.contains(NodeIdx)) {
                     NodeRawInverseBind[NodeIdx] =
                         HasExplicitIbm ? SkinIbms[JIdx] : glm::inverse(NodeGlobalBindMats[NodeIdx]);
                 }
             }
         }
-        for (const i32 ExplicitNode : VrmMeta.ExplicitBoneNodeIndices) {
-            if (ExplicitNode >= 0 && std::cmp_less(ExplicitNode, Gltf.nodes.size())) {
-                const auto NodeU = static_cast<usize>(ExplicitNode);
-                IsJointNode[NodeU] = 1u;
-                if (!NodeRawInverseBind.contains(NodeU)) {
-                    NodeRawInverseBind[NodeU] = glm::inverse(NodeGlobalBindMats[NodeU]);
-                }
-            }
-        }
-        // Include any intermediate node situated between two joint nodes so hierarchy stays intact.
-        for (usize NodeIdx = 0; NodeIdx < Gltf.nodes.size(); ++NodeIdx) {
-            if (IsJointNode[NodeIdx] == 0u) {
-                continue;
-            }
-            std::vector<usize> Chain;
-            i32 Cursor = NodeParentIndices[NodeIdx];
-            usize Hops = 0;
-            while (Cursor >= 0 && Hops < Gltf.nodes.size()) {
-                const auto CursorU = static_cast<usize>(Cursor);
-                if (IsJointNode[CursorU] != 0u) {
-                    for (const usize MidNode : Chain) {
-                        IsJointNode[MidNode] = 1u;
-                        if (!NodeRawInverseBind.contains(MidNode)) {
-                            NodeRawInverseBind[MidNode] = glm::inverse(NodeGlobalBindMats[MidNode]);
-                        }
-                    }
-                    break;
-                }
-                Chain.push_back(CursorU);
-                Cursor = NodeParentIndices[CursorU];
-                ++Hops;
-            }
-        }
 
-        // Preserve single-skin joint ordering when all joints come from skins[0]; otherwise emit
-        // topological parent-before-child ordering across all merged skins.
-        bool CanPreserveSkin0Order = (Gltf.skins.size() == 1u);
-        if (CanPreserveSkin0Order) {
-            usize TotalMarked = 0;
-            for (const u8 Flag : IsJointNode) {
-                TotalMarked += (Flag != 0u) ? 1u : 0u;
-            }
-            CanPreserveSkin0Order = (TotalMarked == Gltf.skins[0].joints.size());
-        }
-
-        if (CanPreserveSkin0Order) {
-            for (const usize NodeIdx : Gltf.skins[0].joints) {
-                if (NodeIdx < Gltf.nodes.size() && !UnifiedNodeToJointIndex.contains(NodeIdx) &&
-                    UnifiedJointNodes.size() < 1024u) {
-                    UnifiedNodeToJointIndex[NodeIdx] = static_cast<u32>(UnifiedJointNodes.size());
-                    UnifiedJointNodes.push_back(NodeIdx);
-                }
-            }
-        } else {
-            std::vector<u8> Emitted(Gltf.nodes.size(), 0u);
-            auto EmitWithJointAncestors = [&](auto&& Self, usize NodeIdx) -> void {
-                if (NodeIdx >= Gltf.nodes.size() || Emitted[NodeIdx] != 0u || UnifiedJointNodes.size() >= 1024u) {
-                    return;
-                }
-                Emitted[NodeIdx] = 1u;
-                const i32 PIdx = NodeParentIndices[NodeIdx];
-                if (PIdx >= 0 && std::cmp_less(PIdx, Gltf.nodes.size())) {
-                    Self(Self, static_cast<usize>(PIdx));
-                }
-                if (IsJointNode[NodeIdx] != 0u && UnifiedJointNodes.size() < 1024u) {
-                    UnifiedNodeToJointIndex[NodeIdx] = static_cast<u32>(UnifiedJointNodes.size());
-                    UnifiedJointNodes.push_back(NodeIdx);
-                }
-            };
-            for (usize NodeIdx = 0; NodeIdx < Gltf.nodes.size(); ++NodeIdx) {
-                if (IsJointNode[NodeIdx] != 0u) {
-                    EmitWithJointAncestors(EmitWithJointAncestors, NodeIdx);
-                }
+        // Shared with the VMD cooker, which targets joints by index in this order.
+        SkeletonJointOrder Order = BuildSkeletonJointOrder(
+            {.NodeParents = NodeParentIndices,
+             .SkinJoints = SkinJoints,
+             .ExtraJointNodes = VrmMeta.ExplicitBoneNodeIndices}
+        );
+        // VRM humanoid bones and in-between nodes have no skin inverse bind; they invert their bind pose.
+        for (usize NodeIdx = 0; NodeIdx < Order.IsJointNode.size(); ++NodeIdx) {
+            if (Order.IsJointNode[NodeIdx] != 0u && !NodeRawInverseBind.contains(NodeIdx)) {
+                NodeRawInverseBind[NodeIdx] = glm::inverse(NodeGlobalBindMats[NodeIdx]);
             }
         }
+        UnifiedJointNodes = std::move(Order.JointNodes);
+        UnifiedNodeToJointIndex = std::move(Order.JointOfNode);
 
         for (usize SkinIdx = 0; SkinIdx < Gltf.skins.size(); ++SkinIdx) {
             const fastgltf::Skin& SrcSkin = Gltf.skins[SkinIdx];

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/anim/AnimComponents.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
@@ -20,6 +21,11 @@
 #include "plana/world/Components.h"
 #include "plana/world/TimelineComponent.h"
 #include "plana/world/World.h"
+
+#if defined(PLANA_HAS_COOKER)
+#include "TestTempPath.h"
+#include "plana/cooker/AudioCooker.h"
+#endif
 
 // M8 T1: timeline playback on the audio clock (camera orbit, cuts, sun fields, pause, seek). Headless, no GPU.
 
@@ -321,6 +327,42 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     Engine.Shutdown();
 }
 
+#if defined(PLANA_HAS_COOKER)
+TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[runtime][timeline][audio][cooker][m8]") {
+    // The cooker files music under "music/<stem>"; the timeline must find it through the manifest, not as a path.
+    const std::filesystem::path TempContent = test::MakeUniqueTempPath("plana_timeline_music");
+    std::error_code Ec;
+    std::filesystem::remove_all(TempContent, Ec);
+    std::filesystem::create_directories(TempContent / "cooked");
+    const cooker::AudioCookSummary Cooked = cooker::CookAudioFile(
+        (GetContentDir() / "audio" / "m8_stage_tone.wav").string(),
+        (TempContent / "cooked").string()
+    );
+    INFO(Cooked.ErrorMessage);
+    REQUIRE(Cooked.Success);
+    REQUIRE(Cooked.LogicalKey == "music/m8_stage_tone");
+
+    {
+        const Silence Quiet;
+        runtime::Runtime Engine;
+        runtime::RuntimeConfig Cfg = MakeConfig();
+        Cfg.ContentRootDir = TempContent.generic_string();
+        REQUIRE(Engine.Initialize(Cfg));
+        const Stage S = BuildStage(Engine);
+        GetTimeline(Engine, S).AudioPath = Cooked.LogicalKey;
+        GetTimeline(Engine, S).Playing = true;
+        REQUIRE(Engine.StepFrames(30) == 30ULL);
+        CHECK(GetTimeline(Engine, S).AudioReady);
+        const nlohmann::json Streams = Engine.GetAudio().Inspect()["streams"];
+        REQUIRE(Streams.size() == 1u);
+        CHECK(Streams[0]["source"] == "paudio");
+        CHECK(Streams[0]["playing"] == true);
+        Engine.Shutdown();
+    }
+    std::filesystem::remove_all(TempContent, Ec);
+}
+#endif
+
 TEST_CASE("Timeline pauses by itself at its end", "[runtime][timeline][m8]") {
     const Silence Quiet;
     runtime::Runtime Engine;
@@ -381,6 +423,45 @@ TEST_CASE("Timeline music with a negative offset starts that much later", "[runt
     CHECK(Cursor() == 0u);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Cursor() == 800u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Timeline drives its performer without overwriting the authored settings", "[runtime][timeline][m8]") {
+    const Silence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeConfig()));
+    const Stage S = BuildStage(Engine);
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Dancer = World.CreateEntity("Dancer");
+    World.AddOrReplace<world::TransformComponent>(Dancer);
+    World.AddOrReplace<anim::SkeletalMeshComponent>(Dancer);
+    auto& Authored = World.AddOrReplace<anim::AnimatorComponent>(Dancer);
+    Authored.Mode = anim::AnimPlaybackMode::LocomotionBlend;
+    Authored.ClipAssetPath = "test_timeline/idle";
+    Authored.Looping = true;
+    Authored.CurrentTimeSeconds = 0.25f;
+    World.AddOrReplace<anim::ExpressionComponent>(Dancer).AutoBlinkEnabled = true;
+    GetTimeline(Engine, S).Performer = World.MakeRef(Dancer);
+    GetTimeline(Engine, S).Playing = true;
+
+    REQUIRE(Engine.StepFrames(61) == 61ULL);
+    const auto* Animator = World.TryGet<anim::AnimatorComponent>(Dancer);
+    REQUIRE(Animator != nullptr);
+    // The drive carries the timeline clip and time, and anim.step consumed it this tick.
+    CHECK(Animator->ExternalClipPath == ClipPath);
+    CHECK(Animator->ExternalTimeSeconds == GetTimeline(Engine, S).TimeSeconds);
+    CHECK_FALSE(Animator->ExternalDriveActive);
+    // What the scene authored is untouched, so removing the timeline hands the dancer back as it was.
+    CHECK(Animator->Mode == anim::AnimPlaybackMode::LocomotionBlend);
+    CHECK(Animator->ClipAssetPath == "test_timeline/idle");
+    CHECK(Animator->Looping);
+    CHECK(World.TryGet<anim::ExpressionComponent>(Dancer)->AutoBlinkEnabled);
+
+    REQUIRE(World.Remove<world::TimelineComponent>(S.Timeline));
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK_FALSE(World.TryGet<anim::AnimatorComponent>(Dancer)->ExternalDriveActive);
+    CHECK(World.TryGet<anim::AnimatorComponent>(Dancer)->Mode == anim::AnimPlaybackMode::LocomotionBlend);
+
     Engine.Shutdown();
 }
 

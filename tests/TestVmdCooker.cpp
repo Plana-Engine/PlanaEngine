@@ -411,4 +411,23 @@ TEST_CASE("VMD cooker rejects a model without the converter's rig table", "[cook
     CHECK_FALSE(cooker::BakeVmdMotion(Truncated, MakeModelGltf()).Success);
 }
 
+TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", "[cooker][anim][m8]") {
+    // A node between the root and Center that no skin lists: the glTF cooker makes it a joint and switches to
+    // parent-before-child order (root, Gap, Center, mmd_2, mmd_3), so Center is joint 2, not its skins[0] slot 1.
+    nlohmann::json Gltf = nlohmann::json::parse(MakeModelGltf());
+    Gltf["nodes"][0]["children"] = {4, 3};
+    Gltf["nodes"].push_back({{"name", "Gap"}, {"children", {1}}});
+    const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(MakeVmd(), Gltf.dump());
+    INFO(Baked.ErrorMessage);
+    REQUIRE(Baked.Success);
+    const asset::AnimationChannelBinaryDesc* const Move =
+        FindChannel(Baked.Clip, asset::AnimationTargetProperty::Translation, "Center");
+    const asset::AnimationChannelBinaryDesc* const Long =
+        FindChannel(Baked.Clip, asset::AnimationTargetProperty::Rotation, "mmd_3");
+    REQUIRE(Move != nullptr);
+    REQUIRE(Long != nullptr);
+    CHECK(Move->TargetJointIndex == 2u);
+    CHECK(Long->TargetJointIndex == 4u);
+}
+
 #endif
