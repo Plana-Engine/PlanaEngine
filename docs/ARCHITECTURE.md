@@ -192,6 +192,7 @@ flowchart TD
 - **축 규칙 (Axis Convention)**: 오른손 좌표계·`+Y` 위·미터 단위이며, 카메라를 포함한 모든 엔티티의 정면은 로컬 `+Z`, 오른쪽은 로컬 `-X`입니다(`TransformComponent::GetForward()`/`GetRight()`/`SetLookAt`). `-Z` 시야 공간으로의 변환은 렌더러 뷰 행렬(`CameraData::ComputeCameraRelativeView`) 안에서만 일어납니다. 씬 `schema_version` 2부터 카메라 회전도 이 규칙으로 저장하며, 카메라가 있는 v1 씬은 더 이상 지원하지 않아 로드를 거부합니다. MCP `initialize` 응답의 `instructions`도 같은 규칙을 에이전트에게 알립니다.
 - **광원 물리 단위 (Physical Light Units)** `[완료 2026-12-03]`: Unreal·Bevy와 같은 규칙입니다. 방향광은 조도 lux(`illuminance_lux`), 점·스포트는 광속 루멘(`intensity_lm`, 광도 cd = lm / 4π라 스포트 콘 각도를 바꿔도 밝기가 그대로), 하늘·IBL은 휘도 cd/m²(`sky_luminance_nits`), 노출은 카메라의 EV100(`exposure_ev100`, 클수록 어두움)입니다. `RenderSync`가 활성 카메라의 노출 1 / (1.2 · 2^EV100)을 광원 값에 미리 곱해(pre-exposure) 렌더러에 넘기므로 렌더러·셰이더는 단위를 모르고, HDR 타깃 값은 늘 화면 기준 범위라 fp16 넘침이 없습니다. 그래서 Toon 램프·하한, 블룸 임계값, 안개 산란 배율, 재질 발광은 화면 기준 값으로 그대로 씁니다. 자동 노출은 카메라 EV100 위에서 `auto_exposure_min/max_compensation_ev` 범위 안의 추가 보정만 합니다. 대표값은 `plana/world/LightUnits.h`의 `light_units` 상수(아래 기준값 표)이고, 장비 사양 루멘(콘 안 광속)은 `SpotLumensFromFixtureLumens`로 바꿉니다. 씬 `schema_version` 3부터 이 단위로 저장하며, 광원이 있는 v2 씬은 더 이상 지원하지 않아 로드를 거부합니다. 조사·결정 경위: `docs/research/PHYSICAL_LIGHT_UNITS_REVIEW.md`. 단위 실수는 로더(옛 단위 씬 거부)와 단위가 붙은 필드 이름이 막으므로 AGENTS 규칙으로 두지 않습니다(옛 규칙 20).
   - **밝기를 고치는 순서**: 광원 값(실제 장비·환경 기준값) → 카메라 `exposure_ev100` → `exposure_compensation_ev` → Toon·후처리 프로필. 장면이 어둡거나 밝다고 Toon 램프·블룸·발광 같은 화면 기준 값부터 바꾸지 않습니다.
+  - **전후 비교**: 셰이더·조명·노출·후처리 변경은 룩뎁 씬(`lookdev_day/night/indoor`, 회색·크롬 구, 컬러 차트, 캐릭터, 고정 구도 4개)에서 `scripts/lookdev_capture.py`로 전후를 찍고 `scripts/lookdev_compare.py` 페이지로 비교합니다. 사용법: [LOOKDEV.md](LOOKDEV.md).
   - **기준값** (`light_units` 상수, 실제 세계의 대표값):
 
     | 대상 | 필드 | 기준값 |
@@ -327,7 +328,7 @@ PlanaEngine/
 
 ## 6. AI 에이전트 협업 규칙
 
-코드 작업 규칙은 [AGENTS.md](../AGENTS.md) 3절(규칙 1~21, 번호 고정)이 원본이며, 규칙마다 1~3줄과 검사 위치만 둡니다. 이유·예외·세부 절차는 위 설계 절이나 이 절의 6.N(규칙 N의 상세)에 두고 AGENTS가 가리킵니다. 같은 내용을 두 곳에 쓰지 않습니다. 여기 없는 번호는 AGENTS 본문으로 충분한 규칙입니다.
+코드 작업 규칙은 [AGENTS.md](../AGENTS.md) 3절(규칙 1~22, 번호 고정)이 원본이며, 규칙마다 1~3줄과 검사 위치만 둡니다. 이유·예외·세부 절차는 위 설계 절이나 이 절의 6.N(규칙 N의 상세)에 두고 AGENTS가 가리킵니다. 같은 내용을 두 곳에 쓰지 않습니다. 여기 없는 번호는 AGENTS 본문으로 충분한 규칙입니다.
 
 ### 6.7 테스트와 CI 검사 (규칙 7)
 - 빌드는 경고를 오류로 다루고 clang-tidy를 돌립니다. 로컬에 clang-tidy 22가 없으면 경고만 남기고 건너뛰며, `custom-explicit-numeric-type` 같은 사용자 정의 검사(`cmake/ClangTidyCustomChecks.yaml`)는 그 기능을 지원하는 clang-tidy에서만 돕니다. clang-format이 22.1.3과 다른 메이저 버전이면 CTest 검사는 포맷 부분을 경고와 함께 건너뜁니다.
@@ -362,3 +363,10 @@ PlanaEngine/
 ### 6.18 스케줄된 시스템 (규칙 18)
 - 게임 모듈은 `IGameModule::OnRegisterSystems`에서 받은 `gameplay::GameSystemRegistrar`로만 시스템을 추가합니다. 엔진 시스템 앵커(단계별 `After`/`Before` 기준 이름)는 [GameModule.h](../engine/gameplay/include/plana/gameplay/GameModule.h)에 있습니다.
 - 스케줄러 동작(선언 검사, 일시정지 틱 건너뛰기, RenderSync/Render의 구조 변경 금지, 월드 단위 데이터는 `World::SetResource`, 엔티티 단위는 컴포넌트)은 3.3 "시스템 스케줄러 & 리소스"가 원본입니다.
+
+### 6.22 Vulkan은 `engine/rhi/src` 안에만 (규칙 22)
+- **목적**: 지금은 PC Vulkan 단일 백엔드지만(3.2), 나중에 DX12·Metal·콘솔 백엔드를 붙일 때 `engine/rhi/src/` 옆에 새 구현을 추가하는 일로 끝나게 합니다. Vulkan 호출이 렌더러·런타임·툴로 퍼지면 그 파일을 모두 고쳐야 합니다.
+- **현재 상태(2026-12-03 확인)**: Vulkan API 호출은 `engine/rhi/src/`의 `Device.cpp`·`CommandList.cpp`·`DeviceInternal.h`·`VmaUsage.cpp`에만 있고, `plana_rhi`가 `Vulkan::Headers`·`volk`·VMA를 `PRIVATE`로 링크합니다. 나머지 모듈은 `rhi::` 핸들과 열거형만 씁니다.
+- **검사 범위**: `engine/`·`tools/`·`games/`·`tests/`의 C++ 파일에서 Vulkan/volk/VMA `#include`, `vk*`·`Vk*`·`VK_*`·`vma*`·`Vma*`·`volk*`·`SDL_Vulkan_*` 이름, 그리고 `engine/rhi/CMakeLists.txt` 밖의 `Vulkan::`·`volk::`·`VulkanMemoryAllocator` 링크를 막습니다. 문자열과 `//` 주석은 보지 않으므로 "VkDrawIndexedIndirectCommand와 같은 배치" 같은 설명은 괜찮습니다.
+- **검사하지 않는 Vulkan 흔적(백엔드 추가 시 손볼 곳)**: 공개 `rhi` API의 SPIR-V 전제(`CreateShader(SpirvWords)`, `ShaderCompiler`의 `SpirvWords`/`SpirvEntryPoint`), 창 생성 플래그 `WindowConfig::VulkanSurface`(SDL_WINDOW_VULKAN), DevTools의 `ImGui_ImplSDL3_InitForVulkan`(입력 연결만, 그리기는 `rhi`), Slang 셰이더의 `[[vk::binding]]`·`[[vk::push_constant]]` 속성과 한 바인딩에 여러 타입 배열을 겹치는 Bindless 배치, 로그·CLI 문구의 "Vulkan 1.3". 새로 만들지는 말고, 백엔드를 추가할 때 함께 중립 이름으로 바꿉니다.
+- **Vulkan 전용 기능이 필요할 때**: 렌더러에서 `Vk*`를 직접 쓰지 말고 `rhi`에 중립 타입·함수(`rhi::Format`, `ResourceState`, `CommandList` 메서드처럼)를 추가합니다. 다른 API에 대응물이 없는 기능은 `DeviceProperties`의 `Supports*` 플래그로 노출합니다(`SupportsBindless` 선례).

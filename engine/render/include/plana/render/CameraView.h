@@ -25,6 +25,9 @@ enum class ToneMapOperator : u8 {
     Agx = 1,
     Neutral = 2,
     Gt = 3,
+    AgxPunchy = 4,
+    Gt7 = 5,
+    TonyMcMapface = 6,
 };
 
 enum class AntiAliasingMode : u8 {
@@ -111,7 +114,7 @@ struct RenderAmbientOcclusionSettings {
 };
 
 struct RenderPostProcessSettings {
-    ToneMapOperator ToneMapper = ToneMapOperator::Aces;
+    ToneMapOperator ToneMapper = ToneMapOperator::Neutral;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Fxaa;
     bool AutoExposureEnabled = true;
     // Active camera EV100 the runtime already applied to every light value (reported by Inspect(), not used here).
@@ -159,6 +162,9 @@ struct ToonShadingParams {
     f32 IndirectSkinSaturation = 0.6f;
     f32 IndirectMinValueRatio = 0.6f;
     f32 IndirectMaxValueRatio = 1.25f;
+    // Characters ignore shadow-map occluders closer than this toward the key light (their own chin, bangs, arms);
+    // scene objects farther away still shadow them. 0 keeps every self-shadow.
+    f32 SelfShadowSkipM = 0.5f;
 
     core::Vec3 SssTint{1.0f, 0.42f, 0.30f};
     f32 SssStrength = 0.22f;

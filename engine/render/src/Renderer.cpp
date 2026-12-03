@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <nlohmann/json.hpp>
 #include <vector>
 
@@ -22,6 +24,7 @@
 #include "plana/render/MeshLod.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
+#include "plana/render/ToneMapLut.h"
 #include "plana/rhi/ShaderCompiler.h"
 
 namespace plana::render {
@@ -469,6 +472,10 @@ struct Renderer::ImplState {
     u64 UploadedToonRampRevision = 0;
     u64 UploadedLutRevision = 0;
     u32 UploadedLutSize = 0;
+    // Tony McMapface display-transform LUT (RGBA16F strip), loaded once from the shader directory.
+    rhi::TextureHandle TonyLutTex{};
+    u32 TonyLutBindless = rhi::Device::InvalidBindlessIndex;
+    bool TonyLutAttempted = false;
 
     // CSM Shadow Array
     u32 ShadowMapResolution = 1024;
@@ -787,6 +794,56 @@ struct Renderer::ImplState {
             ToonMatCapDim,
             Pixels,
             "ToonProceduralMatCap"
+        );
+    }
+
+    // Loads the Tony McMapface LUT on first use; a missing or bad file leaves the operator on its Neutral fallback.
+    void EnsureTonyLut() {
+        if (TonyLutAttempted) {
+            return;
+        }
+        TonyLutAttempted = true;
+        const std::filesystem::path LutPath = ShaderEnv.ShaderDir / TonyMcMapfaceLutFileName;
+        std::vector<u8> Bytes;
+        if (std::ifstream File(LutPath, std::ios::binary); File) {
+            Bytes.assign(std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>());
+        }
+        DecodedLut3D Lut;
+        std::string Error;
+        if (Bytes.empty()) {
+            Error = "file not found";
+        } else if (DecodeRgb9e5DdsLut(Bytes, Lut, Error)) {
+            const std::vector<u16> Strip = BuildLutStripRgba16F(Lut);
+            const rhi::TextureHandle NewTex = RhiDevice.CreateTexture(
+                rhi::TextureDesc{
+                    .Width = Lut.Size * Lut.Size,
+                    .Height = Lut.Size,
+                    .PixelFormat = rhi::Format::RGBA16Float,
+                    .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDst,
+                    .DebugName = "TonyMcMapfaceLutStrip",
+                }
+            );
+            if (NewTex.IsValid() &&
+                RhiDevice.UploadTextureData(
+                    NewTex,
+                    Strip.data(),
+                    Strip.size() * sizeof(u16),
+                    rhi::ResourceState::ShaderRead
+                )) {
+                TonyLutTex = NewTex;
+                TonyLutBindless = RhiDevice.RegisterBindlessTexture(NewTex, LinearClampSampler);
+                return;
+            }
+            if (NewTex.IsValid()) {
+                RhiDevice.DestroyTexture(NewTex);
+            }
+            Error = "GPU upload failed";
+        }
+        PLANA_LOG_WARN(
+            "Renderer",
+            "Tony McMapface LUT '{}' unavailable ({}); TonyMcMapface falls back to Neutral",
+            LutPath.generic_string(),
+            Error
         );
     }
 
@@ -2331,6 +2388,9 @@ void Renderer::Shutdown() {
     Impl->ToonRampAtlasTex = {};
     Impl->ToonMatCapTex = {};
     Impl->ColorLutTex = {};
+    Impl->TonyLutTex = {};
+    Impl->TonyLutBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->TonyLutAttempted = false;
     Impl->PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
     Impl->DofColorBindless = rhi::Device::InvalidBindlessIndex;
     Impl->SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
@@ -2654,6 +2714,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Impl->UpdateToonRampAtlas(ToonCfg);
         Impl->EnsureToonMatCap();
         Impl->UpdateColorLut(Impl->ActiveScene.PostProcess.ColorGrading);
+        if (Impl->ActiveScene.PostProcess.ToneMapper == ToneMapOperator::TonyMcMapface) {
+            Impl->EnsureTonyLut();
+        }
 
         const core::WorldPos64 PrevCamOrigin =
             Impl->HasPrevCamera ? Impl->PrevCameraOrigin : Impl->ActiveScene.Camera.WorldOrigin;
@@ -3268,10 +3331,10 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             ToonCfg.Shading.IndirectMaxSaturation,
             ToonCfg.Shading.IndirectSkinSaturation,
         };
-        Globals.ToonIndirectRange = core::Vec4{
+        Globals.ToonIndirectRangeAndSelfShadow = core::Vec4{
             ToonCfg.Shading.IndirectMinValueRatio,
             ToonCfg.Shading.IndirectMaxValueRatio,
-            0.0f,
+            ToonCfg.Shading.SelfShadowSkipM,
             0.0f,
         };
         Globals.ToonSssTintAndStrength = core::Vec4{ToonCfg.Shading.SssTint, ToonCfg.Shading.SssStrength};
@@ -4552,6 +4615,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 Push.HdrTextureBindless = ResolvedHdrBindless;
                 Push.ExposureBufferBindless = Impl->ExposureBindless;
                 Push.ToneMapOperator = static_cast<u32>(PostCfg.ToneMapper);
+                Push.TonyLutBindless = Impl->TonyLutBindless;
                 Push.UseExposureBuffer = RawDebugView ? 0u : 1u;
                 Push.ManualExposureScale = RawDebugView ? 1.0f : std::exp2(PostCfg.ExposureCompensationEv);
                 Push.BloomTextureBindless = BloomResultBindless;
@@ -5052,6 +5116,8 @@ nlohmann::json Renderer::Inspect() const {
              {"auto_max_compensation_ev", Impl->ActiveScene.PostProcess.AutoExposureMaxCompensationEv},
              {"sun_pre_exposed", Impl->ActiveScene.Environment.SunIntensity},
              {"sky_pre_exposed", Impl->ActiveScene.Environment.IblIntensity},
+             {"tone_mapper", static_cast<u32>(Impl->ActiveScene.PostProcess.ToneMapper)},
+             {"tony_lut_loaded", Impl->TonyLutBindless != rhi::Device::InvalidBindlessIndex},
          }},
         {"local_lights",
          {

@@ -328,7 +328,8 @@ unset(_plana_vcpkg_prefix)
 
 # Stage engine Slang shader sources & declarative content next to binaries for CWD-independent execution
 file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/shaders")
-file(GLOB _plana_engine_shaders "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.slang")
+file(GLOB _plana_engine_shaders "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.slang"
+     "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.dds")
 if(_plana_engine_shaders)
     file(COPY ${_plana_engine_shaders} DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/shaders")
 endif()
