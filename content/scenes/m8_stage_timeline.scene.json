@@ -47,9 +47,9 @@
         "Environment": {
           "fog_profile": "stage_show",
           "ground_color": [0.02, 0.02, 0.025],
-          "ibl_luminance_nits": 3.07,
           "post_process_profile": "stage_show",
           "sky_horizon_color": [0.03, 0.035, 0.06],
+          "sky_luminance_nits": 3.07,
           "sky_zenith_color": [0.005, 0.008, 0.02],
           "toon_profile": "default"
         }

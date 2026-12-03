@@ -41,8 +41,8 @@
         "Environment": {
           "fog_profile": "stage_haze_beams",
           "ground_color": [0.03, 0.03, 0.035],
-          "ibl_luminance_nits": 3.84,
           "sky_horizon_color": [0.05, 0.06, 0.09],
+          "sky_luminance_nits": 3.84,
           "sky_zenith_color": [0.01, 0.015, 0.04]
         }
       }

@@ -7,7 +7,7 @@ scene and scaling every light by K = 1.2 * 2^EV100 therefore keeps the rendered 
 
   DirectionalLight.intensity      -> illuminance_lux     = intensity * K
   PointLight/SpotLight.intensity  -> intensity_lm        = intensity * K * 4 pi   (cd = lm / 4 pi)
-  Environment.ibl_intensity       -> ibl_luminance_nits  = ibl_intensity * K
+  Environment.ibl_intensity       -> sky_luminance_nits  = ibl_intensity * K
   Camera                          -> exposure_ev100      = EV100
 
 EV100 per scene: --ev100 if given; otherwise 5 (night stage) when the scene has point/spot lights or a sun
@@ -92,7 +92,7 @@ def migrate_root(root, forced_ev100):
             lights += 1
         env = components.get("Environment")
         if env is not None:
-            env["ibl_luminance_nits"] = round_sig(float(env.pop("ibl_intensity", 1.0)) * scale)
+            env["sky_luminance_nits"] = round_sig(float(env.pop("ibl_intensity", 1.0)) * scale)
     root["schema_version"] = TARGET_VERSION
     return True, ev100, lights
 

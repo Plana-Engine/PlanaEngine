@@ -104,8 +104,9 @@ struct EnvironmentComponent {
     core::Vec3 SkyZenithColor{0.10f, 0.27f, 0.68f};
     core::Vec3 SkyHorizonColor{0.58f, 0.74f, 0.94f};
     core::Vec3 GroundColor{0.14f, 0.13f, 0.12f};
-    // Physical light units (AGENTS.md rule 20): cd/m2 scale of the sky / IBL, exposed by the camera's EV100.
-    f32 IblLuminanceNits = 28000.0f;
+    // Physical light units (AGENTS.md rule 20): brightness in cd/m2 of the visible sky and of the ambient (IBL)
+    // light it casts; exposed by the camera's EV100 like every light.
+    f32 SkyLuminanceNits = 28000.0f;
     // Named look profiles resolved by the runtime "toon" / "postprocess" / "environment" tuning domains
     // (empty = each domain's default profile).
     std::string ToonProfile;

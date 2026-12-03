@@ -61,7 +61,7 @@ try {
                     sky_zenith_color = @(0.09, 0.26, 0.68)
                     sky_horizon_color = @(0.58, 0.75, 0.95)
                     ground_color = @(0.15, 0.14, 0.13)
-                    ibl_luminance_nits = 27800.0
+                    sky_luminance_nits = 27800.0
                 }
             }
         })

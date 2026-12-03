@@ -86,7 +86,7 @@ try {
         },
         "Environment": {
           "ground_color": [0.16, 0.14, 0.12],
-          "ibl_luminance_nits": 27800.0,
+          "sky_luminance_nits": 27800.0,
           "sky_horizon_color": [0.62, 0.76, 0.95],
           "sky_zenith_color": [0.12, 0.30, 0.72]
         },

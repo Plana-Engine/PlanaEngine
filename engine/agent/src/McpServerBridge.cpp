@@ -24,7 +24,7 @@ constexpr const char* AgentConventionText =
     "along its entity's local +Z (aim it with look_at); a PointLight lights every direction within range_m. "
     "Light units are physical (lux / lumens / nits): DirectionalLight.illuminance_lux (direct sun ~ 100000, "
     "moonlight ~ 0.3), PointLight / SpotLight.intensity_lm (60 W bulb ~ 800, stage moving head ~ 30000; a spot's "
-    "cone never changes its brightness), Environment.ibl_luminance_nits. Overall image brightness is the camera's "
+    "cone never changes its brightness), Environment.sky_luminance_nits. Overall image brightness is the camera's "
     "Camera.exposure_ev100 (sunny day ~ 14.5, indoor ~ 8, night stage ~ 5; higher = darker): keep lights at "
     "real-world values and change the exposure, not the lights, to brighten or darken a shot.";
 

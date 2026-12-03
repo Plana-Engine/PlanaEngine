@@ -174,11 +174,12 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
                 "Lower hemisphere bounce albedo [r, g, b]"
             )
             .Field(
-                "ibl_luminance_nits",
-                "IblLuminanceNits",
-                &EnvironmentComponent::IblLuminanceNits,
+                "sky_luminance_nits",
+                "SkyLuminanceNits",
+                &EnvironmentComponent::SkyLuminanceNits,
                 core::FieldFlags::Default,
-                "Sky and IBL ambient luminance scale in cd/m2 (nits), exposed by the camera's EV100 "
+                "Sky luminance scale in cd/m2 (nits): brightness of the visible sky and of the ambient (IBL) light it "
+                "casts "
                 "(clear day sky ~ 28000 at EV100 14.5, night stage ~ 3 at EV100 5)"
             )
             .Field(

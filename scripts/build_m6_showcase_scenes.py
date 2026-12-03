@@ -102,7 +102,7 @@ def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_lux, to
                                      "shadow_max_distance": 40.0, "shadow_normal_bias": 0.012,
                                      "sun_direction": normalize(sun_direction)},
                 "Environment": {
-                    "ground_color": [0.20, 0.18, 0.17], "ibl_luminance_nits": 27800.0,
+                    "ground_color": [0.20, 0.18, 0.17], "sky_luminance_nits": 27800.0,
                     "sky_horizon_color": [0.62, 0.76, 0.94], "sky_zenith_color": [0.12, 0.30, 0.70],
                     "toon_profile": toon_profile, "post_process_profile": post_profile,
                 },

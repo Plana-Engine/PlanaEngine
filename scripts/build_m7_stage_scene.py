@@ -93,7 +93,7 @@ def build():
                              "shadow_max_distance": 30.0, "shadow_normal_bias": 0.02,
                              "sun_direction": normalize([0.3, 0.85, 0.4])},
         "Environment": {
-            "fog_profile": "stage_show", "ground_color": [0.02, 0.02, 0.025], "ibl_luminance_nits": 3.07,
+            "fog_profile": "stage_show", "ground_color": [0.02, 0.02, 0.025], "sky_luminance_nits": 3.07,
             "post_process_profile": "stage_show",
             "sky_horizon_color": [0.03, 0.035, 0.06], "sky_zenith_color": [0.005, 0.008, 0.02],
             "toon_profile": "default",

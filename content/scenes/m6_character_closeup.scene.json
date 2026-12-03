@@ -46,9 +46,9 @@
         },
         "Environment": {
           "ground_color": [0.2, 0.18, 0.17],
-          "ibl_luminance_nits": 27800.0,
           "post_process_profile": "character_closeup",
           "sky_horizon_color": [0.62, 0.76, 0.94],
+          "sky_luminance_nits": 27800.0,
           "sky_zenith_color": [0.12, 0.3, 0.7],
           "toon_profile": "closeup"
         }

@@ -217,7 +217,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     );
 
     Scene.Environment.IblIntensity =
-        world::EnvironmentComponent{}.IblLuminanceNits * Exposure * EngineParams.AmbientIntensity;
+        world::EnvironmentComponent{}.SkyLuminanceNits * Exposure * EngineParams.AmbientIntensity;
     bool FoundEnvironment = false;
     std::string ToonProfileName;
     std::string PostProcessProfileName;
@@ -231,7 +231,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
             Scene.Environment.SkyZenithColor = Env.SkyZenithColor;
             Scene.Environment.SkyHorizonColor = Env.SkyHorizonColor;
             Scene.Environment.GroundColor = Env.GroundColor;
-            Scene.Environment.IblIntensity = Env.IblLuminanceNits * Exposure * EngineParams.AmbientIntensity;
+            Scene.Environment.IblIntensity = Env.SkyLuminanceNits * Exposure * EngineParams.AmbientIntensity;
             Scene.UsePbrPipeline = true;
             FoundEnvironment = true;
         }

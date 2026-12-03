@@ -40,8 +40,8 @@
         },
         "Environment": {
           "ground_color": [0.16, 0.15, 0.14],
-          "ibl_luminance_nits": 29200.0,
           "sky_horizon_color": [0.6, 0.76, 0.95],
+          "sky_luminance_nits": 29200.0,
           "sky_zenith_color": [0.1, 0.28, 0.7]
         }
       }

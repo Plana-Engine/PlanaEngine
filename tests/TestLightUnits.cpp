@@ -80,7 +80,7 @@ TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[
 
     const world::EntityId SunEnt = WorldRef.CreateEntity("Sun");
     WorldRef.AddOrReplace<world::DirectionalLightComponent>(SunEnt).IlluminanceLux = 12288.0f;
-    WorldRef.AddOrReplace<world::EnvironmentComponent>(SunEnt).IblLuminanceNits = 2457.6f;
+    WorldRef.AddOrReplace<world::EnvironmentComponent>(SunEnt).SkyLuminanceNits = 2457.6f;
 
     const world::EntityId LampEnt = WorldRef.CreateEntity("Lamp");
     WorldRef.AddOrReplace<world::TransformComponent>(LampEnt);
