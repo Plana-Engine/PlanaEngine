@@ -13,6 +13,10 @@
 #include <string_view>
 #include <vector>
 
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
 #include "TestTempPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
@@ -20,6 +24,7 @@
 #include "plana/platform/FileSystem.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "plana/cooker/CookerApp.h"
 #include "plana/cooker/VmdCooker.h"
 #endif
 
@@ -400,6 +405,37 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim][m
     Jobs.Shutdown();
     std::error_code Ec;
     std::filesystem::remove_all(Dir, Ec);
+}
+
+TEST_CASE("Cooker CLI cooks a VMD whose path has Japanese characters", "[cooker][anim][m8]") {
+#if defined(_WIN32)
+    // The executable manifest (cmake/windows/utf8_code_page.manifest) makes narrow strings UTF-8.
+    CHECK(GetACP() == CP_UTF8);
+#endif
+    const std::filesystem::path Dir =
+        test::MakeUniqueTempPath("plana_vmd_utf8") / std::filesystem::path(u8"モーション");
+    std::filesystem::create_directories(Dir);
+    const std::filesystem::path VmdPath = Dir / std::filesystem::path(u8"ダンス.vmd");
+    const std::filesystem::path ModelPath = Dir / std::filesystem::path(u8"モデル.gltf");
+    {
+        const std::vector<u8> Vmd = MakeVmd();
+        std::ofstream(VmdPath, std::ios::binary)
+            .write(reinterpret_cast<const char*>(Vmd.data()), static_cast<std::streamsize>(Vmd.size()));
+        std::ofstream(ModelPath) << MakeModelGltf();
+    }
+    const auto Utf8 = [](const std::filesystem::path& Path) {
+        const std::u8string Text = Path.generic_u8string();
+        return std::string(reinterpret_cast<const char*>(Text.data()), Text.size());
+    };
+    const std::string Input = Utf8(VmdPath);
+    const std::string Model = Utf8(ModelPath);
+    const std::string Output = Utf8(Dir / "cooked");
+    const std::array<std::string_view, 8>
+        Args{"--input", Input, "--model", Model, "--output", Output, "--prefix", "motions/dance"};
+    CHECK(cooker::RunCookerCli(Args) == 0);
+    CHECK(std::filesystem::exists(Dir / "cooked" / "asset_manifest.json"));
+    std::error_code Ec;
+    std::filesystem::remove_all(Dir.parent_path(), Ec);
 }
 
 TEST_CASE("VMD cooker rejects a model without the converter's rig table", "[cooker][anim][m8]") {

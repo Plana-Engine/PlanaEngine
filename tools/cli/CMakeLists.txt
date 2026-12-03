@@ -21,6 +21,8 @@ add_executable(plana_cli
     src/Main.cpp
 )
 
+plana_use_utf8_code_page(plana_cli)
+
 set_target_properties(plana_cli PROPERTIES
     OUTPUT_NAME "plana"
 )

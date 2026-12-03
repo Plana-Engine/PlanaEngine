@@ -147,6 +147,7 @@ function(plana_add_game_project)
     configure_file("${_PLANA_GAME_MAIN_TEMPLATE}" "${_main}" @ONLY)
 
     add_executable(${_executable} "${_main}")
+    plana_use_utf8_code_page(${_executable})
     target_link_libraries(${_executable}
         PRIVATE
             plana::compiler_options
