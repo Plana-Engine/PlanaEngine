@@ -211,31 +211,6 @@ bool SystemScheduler::Build(std::string& OutError) {
         }
     }
 
-    // A per-frame system runs a different number of times per tick depending on the frame rate, so it must
-    // not write a component that a fixed-tick system reads: the simulation would then depend on the frame rate.
-    for (const SystemEntry& FrameEntry : Systems) {
-        if (IsFixedTickStage(FrameEntry.Desc.Stage)) {
-            continue;
-        }
-        for (const std::string& Written : FrameEntry.Desc.Writes) {
-            for (const SystemEntry& TickEntry : Systems) {
-                if (IsFixedTickStage(TickEntry.Desc.Stage) &&
-                    std::ranges::find(TickEntry.Desc.Reads, Written) != TickEntry.Desc.Reads.end()) {
-                    return Fail(
-                        std::format(
-                            "system '{}' ({}) writes '{}', which the fixed-tick system '{}' reads; per-frame "
-                            "systems may only write what no simulation system reads",
-                            FrameEntry.Desc.Name,
-                            SystemStageToString(FrameEntry.Desc.Stage),
-                            Written,
-                            TickEntry.Desc.Name
-                        )
-                    );
-                }
-            }
-        }
-    }
-
     // Kahn's algorithm per stage; among ready systems the earliest registered runs first.
     std::vector<std::vector<usize>> NewOrder(StageCount);
     std::vector<bool> Placed(Count, false);

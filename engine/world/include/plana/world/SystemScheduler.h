@@ -113,8 +113,7 @@ public:
     // (WorldAccessRecorder) and reports components missing from the system's Reads/Writes, components
     // added or removed without being in Writes ("Name (write)"), and any component added or removed or
     // entity created or destroyed in a per-frame stage. Off by default; Runtime turns it on in builds
-    // with asserts. Violations accumulate until cleared. Build() separately refuses a per-frame system
-    // whose Writes name a component that a fixed-tick system Reads.
+    // with asserts. Violations accumulate until cleared.
     struct AccessViolation {
         std::string System;
         // Sorted entries: undeclared component names, "Name (write)" for a component added or removed

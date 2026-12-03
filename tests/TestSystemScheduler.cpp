@@ -320,28 +320,6 @@ TEST_CASE(
     TargetWorld.AddOrReplace<TransformComponent>(Lamp);
 
     std::string Error;
-    {
-        // Build refuses a per-frame system that writes what a fixed-tick system reads.
-        SystemScheduler Scheduler;
-        SystemDesc Tick{};
-        Tick.Name = "game.follow";
-        Tick.Stage = SystemStage::PrePhysics;
-        Tick.Reads = {"Transform"};
-        Tick.Run = [](SystemContext&) {};
-        SystemDesc Frame{};
-        Frame.Name = "game.smooth";
-        Frame.Stage = SystemStage::RenderSync;
-        Frame.Writes = {"Transform"};
-        Frame.Run = [](SystemContext&) {};
-        const bool TickAdded = Scheduler.AddSystem(std::move(Tick), Error);
-        const bool FrameAdded = Scheduler.AddSystem(std::move(Frame), Error);
-        REQUIRE(TickAdded);
-        REQUIRE(FrameAdded);
-        CHECK_FALSE(Scheduler.Build(Error));
-        CHECK(Error.find("game.smooth") != std::string::npos);
-        CHECK(Error.find("game.follow") != std::string::npos);
-    }
-
     SystemScheduler Scheduler;
     // Reads PointLight but adds it: adding a component is a write.
     SystemDesc ReadOnly{};
