@@ -1808,13 +1808,23 @@ void AnimationSystem::Step(
     Impl->SpringTuningSnapshot = Impl->SpringTuning.GetParams();
     u32 SpringEntityCount = 0;
     u32 SpringJointCount = 0;
+    const bool Advancing = std::isfinite(DeltaSeconds) && DeltaSeconds > 0.0f;
 
     TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity, SkeletalMeshComponent& SkelMesh) {
         EntityAnimRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
         auto* AnimComp = TargetWorld.TryGet<AnimatorComponent>(Entity);
-        // External clock drive: consumed every step before any early out (the driver sets it again before each
-        // step), so a removed driver releases the Animator on the next step.
-        const bool ExternalDrive = AnimComp != nullptr && std::exchange(AnimComp->ExternalDriveActive, false);
+        // External clock drive: consumed by every advancing step before any early out (the driver sets it again
+        // before each tick), so a removed driver releases the Animator on the next tick. Zero-dt refreshes keep the
+        // last tick's drive instead of falling back to the authored clip for one frame.
+        bool ExternalDrive = false;
+        if (AnimComp != nullptr) {
+            if (Advancing) {
+                ExternalDrive = std::exchange(AnimComp->ExternalDriveActive, false);
+                AnimComp->ExternalDriveApplied = ExternalDrive;
+            } else {
+                ExternalDrive = AnimComp->ExternalDriveActive || AnimComp->ExternalDriveApplied;
+            }
+        }
         auto* const CarriedPtr = TargetWorld.TryGet<AnimRuntimeComponent>(Entity);
         if (CarriedPtr == nullptr) {
             return;

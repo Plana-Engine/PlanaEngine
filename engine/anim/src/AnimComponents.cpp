@@ -294,6 +294,13 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "Set by an external clock (timeline) for the next anim.step; consumed by it"
             )
             .Field(
+                "external_drive_applied",
+                "ExternalDriveApplied",
+                &AnimatorComponent::ExternalDriveApplied,
+                core::FieldFlags::Inspectable,
+                "The last advancing anim.step played the external drive (zero-dt refreshes keep it)"
+            )
+            .Field(
                 "external_clip_path",
                 "ExternalClipPath",
                 &AnimatorComponent::ExternalClipPath,
