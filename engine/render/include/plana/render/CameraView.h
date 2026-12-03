@@ -353,7 +353,7 @@ enum class RenderLocalLightType : u8 {
     Spot = 1,
 };
 
-// M7 point / spot light extracted from PointLightComponent / SpotLightComponent (enabled lights only).
+// Point / spot light extracted from PointLightComponent / SpotLightComponent (enabled lights only).
 struct RenderLocalLight {
     RenderLocalLightType Type = RenderLocalLightType::Point;
     core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
@@ -370,20 +370,20 @@ struct RenderLocalLight {
     u64 EntityId = 0;
 };
 
-// M7 local light settings (engine tuning).
+// Local light settings (engine tuning).
 struct RenderLocalLightSettings {
     // CastShadows spot lights that get a shadow atlas tile, by priority (0 = no local shadows).
     u32 MaxShadowedLights = 8;
     u32 ShadowAtlasResolution = 2048;
 };
 
-// M7 volumetric fog and light scattering ("environment" tuning domain, picked by
+// Volumetric fog and light scattering ("environment" tuning domain, picked by
 // world::EnvironmentComponent::FogProfile). Disabled = no volumetric passes run.
-// How spot beams (spot lights with VolumetricScale > 0 picked for beams) are drawn. M8 R1 compared four methods and
-// kept Analytic (the default) plus Raymarch as the quality reference; RaymarchHalf (upsample noise) and Mesh (costlier
-// and noisier than Analytic) were removed.
+// How spot beams (spot lights with VolumetricScale > 0 picked for beams) are drawn. A 2026-12 comparison of four
+// methods kept Analytic (the default) plus Raymarch as the quality reference; RaymarchHalf (upsample noise) and Mesh
+// (costlier and noisier than Analytic) were removed.
 enum class SpotBeamMethod : u8 {
-    // Full-resolution ray march of each beam cone with the shadow atlas (M7). Reference for Analytic.
+    // Full-resolution ray march of each beam cone with the shadow atlas. Reference for Analytic.
     Raymarch = 0,
     // Closed-form in-scatter per pixel and beam in the fog apply pass; spots with a shadow atlas tile add one
     // dithered shadow tap per chord segment (performer shadow shafts).
@@ -418,9 +418,9 @@ struct RenderVolumetricSettings {
     u32 BeamMaxLights = 8;
     u32 BeamSteps = 24;
     SpotBeamMethod BeamMethod = SpotBeamMethod::Analytic;
-    // M8 R2: per-frame XY sub-tile jitter of the froxel samples, reprojected history clamped to the current
+    // true: per-frame XY sub-tile jitter of the froxel samples, reprojected history clamped to the current
     // neighborhood (fast response to light changes), and a 4-tap blur when the volume is applied (no tile grid).
-    // false = the M7 path (centered XY, unclamped history, single tap), kept for comparisons.
+    // false: the older path (centered XY, unclamped history, single tap), kept for comparisons.
     bool StableFroxels = true;
 };
 

@@ -23,7 +23,7 @@ struct DebugLineGpuVertex {
     core::Vec4 Color{};
 };
 
-// Legacy M1/M2 push constants (`Common.slang`, exact 128 bytes).
+// Push constants of the procedural triangle / cube path (`Common.slang`, exact 128 bytes).
 struct GpuDrawPushConstants {
     core::Mat4 CameraRelativeMvp{1.0f};
     core::Vec4 NormalCol0AndLightX{1.0f, 0.0f, 0.0f, 0.0f};
@@ -125,7 +125,7 @@ struct GpuSceneGlobals {
     // sampled at the pixel's own screen position. Invalid = both off.
     u32 ScreenOcclusionBindless = rhi::Device::InvalidBindlessIndex;
 
-    // M6 camera + subculture Toon look block (304 bytes).
+    // Camera + Toon look block (304 bytes).
     core::Mat4 CameraRelativeView{1.0f};
     core::Vec4 ViewportSizeAndInv{1280.0f, 720.0f, 1.0f / 1280.0f, 1.0f / 720.0f};
     core::Vec4 CameraParams{0.1f, 1000.0f, 0.52f, 16.0f / 9.0f};
@@ -146,7 +146,7 @@ struct GpuSceneGlobals {
     u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
     f32 ToonScreenAoStrength = 0.5f;
 
-    // M7 clustered local lights block (48 bytes). LocalLightCount == 0 skips every local light code path.
+    // Clustered local lights block (48 bytes). LocalLightCount == 0 skips every local light code path.
     u32 LocalLightBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 ClusterGridBindless = rhi::Device::InvalidBindlessIndex;
     u32 ClusterLightIndexBindless = rhi::Device::InvalidBindlessIndex;
@@ -157,7 +157,7 @@ struct GpuSceneGlobals {
     u32 ToonKeyLightIndex = 0xFFFFFFFFu;
     core::Vec4 ClusterZParams{0.0f, 0.0f, 0.0f, 0.0f};
 
-    // M7 spot light shadow atlas block (16 bytes).
+    // Spot light shadow atlas block (16 bytes).
     u32 LocalShadowBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
     u32 LocalShadowCount = 0;

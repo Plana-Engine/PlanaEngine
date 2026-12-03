@@ -112,7 +112,7 @@ if(EXISTS "${_plana_default_gltf}")
             --input "${_plana_lookdev_kit_gltf}"
             --output "${_plana_cooked_dir}"
             --prefix lookdev_kit
-        # M8 stage timeline camera / light clip (scripts/build_m8_stage_scene.py) -> motions/m8_stage_camera.
+        # Stage timeline camera / light clip (scripts/build_m8_stage_scene.py) -> motions/m8_stage_camera.
         COMMAND $<TARGET_FILE:plana_cooker>
             --input "${_plana_m8_stage_vmd}"
             --model "${_plana_m8_stage_rig}"
@@ -132,7 +132,7 @@ if(EXISTS "${_plana_default_gltf}")
             "${_plana_m8_stage_vmd}"
             "${_plana_m8_stage_rig}"
             ${_plana_default_gltf_deps}
-        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, character_mannequin, mpfb2_human, vroid_sample_a, toon_test_kit, lookdev_kit) and the M8 stage clip into content/cooked"
+        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, character_mannequin, mpfb2_human, vroid_sample_a, toon_test_kit, lookdev_kit) and the stage timeline clip into content/cooked"
         VERBATIM
     )
     add_custom_target(plana_cook_default_assets ALL

@@ -432,7 +432,7 @@ const core::TypeDescriptor& TimelineComponent::DescribeType() {
     static const core::TypeDescriptor Desc =
         core::TypeBuilder<TimelineComponent>(
             "Timeline",
-            "Plays cooked clips on bound performer / camera / light entities against the audio clock (M8)."
+            "Plays cooked clips on bound performer / camera / light entities against the audio clock."
         )
             .Field("ClipPath", &TimelineComponent::ClipPath)
             .Field(

@@ -1,14 +1,14 @@
-// M7 volumetric fog and light scattering.
+// Volumetric fog and light scattering.
 //
 // 1. InjectFroxels (compute): per froxel (screen tile x exponential view-depth slice) density from uniform + height
 //    fog, in-scatter from the sun (cascade shadow), clustered local lights (spot atlas shadow) and an ambient term.
-//    StableFroxels (M8 R2, Flags bit 2): samples at a per-frame sub-tile XY + slice jitter and writes the raw value;
+//    StableFroxels (Flags bit 2): samples at a per-frame sub-tile XY + slice jitter and writes the raw value;
 //    TemporalFroxels (compute) then blends in the reprojected history clamped to the raw neighborhood's
 //    mean +/- sigma box (and its min / max), so a light change shows within a frame or two while the jitter still
-//    accumulates. Without it (M7 path) the injection blends the unclamped history itself.
+//    accumulates. Without it (older path) the injection blends the unclamped history itself.
 // 2. IntegrateFroxels (compute): front-to-back accumulation per froxel column -> (in-scatter, transmittance).
 // 3. ApplyFragment: samples the integrated volume at the pixel's depth and adds the spot lights picked as beams,
-//    by the beam method in GpuFogParams.Flags (M8 R1 kept two of four):
+//    by the beam method in GpuFogParams.Flags:
 //    - Analytic (stage default): closed-form in-scatter along the pixel's chord through each cone; shadow-casting
 //      spots add one dithered shadow tap per chord segment.
 //    - Raymarch: marches each beam cone here with the shadow atlas (quality reference).
@@ -282,7 +282,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
         return;
     }
 
-    // M7 path: unclamped reuse of the previous frame's value at the same world position.
+    // Older path (StableFroxels off): unclamped reuse of the previous frame's value at the same world position.
     float Blend = Fog.LightScales.z;
     float3 PrevCoord;
     if (Fog.LightScales.w > 0.5 && Blend > 0.0 && ReprojectFroxel(Globals, Fog, P, PrevCoord)) {

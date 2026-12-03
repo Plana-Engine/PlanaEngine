@@ -392,7 +392,7 @@ struct Renderer::ImplState {
     rhi::ResourceState SceneColorState = rhi::ResourceState::Undefined;
     rhi::ResourceState SceneDepthState = rhi::ResourceState::Undefined;
 
-    // Viewport-sized M3 HDR / TAA / LDR targets
+    // Viewport-sized HDR / TAA / LDR targets
     rhi::TextureHandle ViewportColor{};
     rhi::TextureHandle ViewportDepth{};
     rhi::TextureHandle HdrSceneColor{};
@@ -422,7 +422,7 @@ struct Renderer::ImplState {
     };
     bool TaaHistoryValid = false;
 
-    // M6: depth/stencil prepass (Toon rim / bangs shadow / eye see-through), Bokeh DoF, bloom chain
+    // Depth/stencil prepass (Toon rim / bangs shadow / eye see-through), Bokeh DoF, bloom chain
     rhi::TextureHandle PrepassDepth{};
     rhi::TextureHandle DofColor{};
     std::array<rhi::TextureHandle, MaxBloomMips> BloomDown{};
@@ -462,7 +462,7 @@ struct Renderer::ImplState {
     std::array<core::Vec2, MaxBloomMips> BloomMipSize{};
     u32 BloomMipCount = 0;
 
-    // M6: scene-wide Toon look textures (ramp LUT atlas, procedural MatCap) and color-grading LUT
+    // Scene-wide Toon look textures (ramp LUT atlas, procedural MatCap) and color-grading LUT
     rhi::TextureHandle ToonRampAtlasTex{};
     rhi::TextureHandle ToonMatCapTex{};
     rhi::TextureHandle ColorLutTex{};
@@ -505,7 +505,7 @@ struct Renderer::ImplState {
     rhi::SamplerHandle NearestClampSampler{};
     rhi::SamplerHandle ShadowCompareSampler{};
 
-    // Legacy M1/M2 resources (preserved bit-exact for existing golden tests)
+    // Procedural triangle / cube resources (kept bit-exact for the triangle and cube golden tests)
     rhi::BufferHandle TriangleVertexBuffer{};
 
     ProceduralGeometryAtlas GeometryAtlas{};
@@ -520,15 +520,15 @@ struct Renderer::ImplState {
     std::array<rhi::BufferHandle, FrameRingSlots> DebugLineBuffers{};
     usize DebugLineVertexCapacity = InitialMaxDebugLineVertices;
 
-    // M3 PBR / Compute / PostProcess / Overlay shaders & pipelines
+    // PBR / Compute / PostProcess / Overlay shaders & pipelines
 
-    // M6 character passes
+    // Character passes
 
-    // M6 cinematic post-processing
+    // Cinematic post-processing
 
     u64 SelectedEntityId = 0;
 
-    // M3 GPU Per-Frame Ring & Persistent Buffers
+    // GPU Per-Frame Ring & Persistent Buffers
     std::array<rhi::BufferHandle, FrameRingSlots> GlobalsBuffers{};
     std::array<u32, FrameRingSlots> GlobalsBindless{
         rhi::Device::InvalidBindlessIndex,
@@ -563,7 +563,7 @@ struct Renderer::ImplState {
     usize BonePaletteCapacity = 0;
     usize ActiveMorphCapacity = 0;
 
-    // M7 clustered local lights (LightClusters.h): per-frame light list, cluster grid and light index buffers.
+    // Clustered local lights (LightClusters.h): per-frame light list, cluster grid and light index buffers.
     LightClusterGrid ClusterGrid{};
     LightClusterResult ClusterScratch{};
     std::vector<GpuLocalLight> CpuLocalLights;
@@ -574,7 +574,7 @@ struct Renderer::ImplState {
     LightClusterStats LastClusterStats{};
     u32 LastToonKeyLightIndex = 0xFFFFFFFFu;
 
-    // M7 spot light shadow atlas (LocalShadowAtlas.h): one depth tile per shadowed spot, rendered every frame.
+    // Spot light shadow atlas (LocalShadowAtlas.h): one depth tile per shadowed spot, rendered every frame.
     struct LocalShadowView {
         core::Mat4 ViewProj{1.0f};
         u32 X = 0;
@@ -591,7 +591,7 @@ struct Renderer::ImplState {
     std::vector<GpuLocalShadow> CpuLocalShadows;
     std::vector<LocalShadowView> LocalShadowViews;
 
-    // M7 volumetric fog: froxel in-scatter (ping-pong history) + integrated volume, per-frame params ring.
+    // Volumetric fog: froxel in-scatter (ping-pong history) + integrated volume, per-frame params ring.
     std::array<rhi::BufferHandle, 2> FogScatter{};
     std::array<u32, 2> FogScatterBindless{rhi::Device::InvalidBindlessIndex, rhi::Device::InvalidBindlessIndex};
     std::array<rhi::ResourceState, 2> FogScatterStates{rhi::ResourceState::Undefined, rhi::ResourceState::Undefined};
@@ -1607,7 +1607,7 @@ struct Renderer::ImplState {
             RhiDevice.UpdateBindlessTexture(ViewportDepthBindless, ViewportDepth, NearestClampSampler);
         }
 
-        // M6 optional targets: failure only disables the dependent effect, never the renderer.
+        // Optional targets: failure only disables the dependent effect, never the renderer.
         PrepassDepth = RhiDevice.CreateTexture(
             rhi::TextureDesc{
                 .Width = NewViewW,
@@ -2479,7 +2479,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
     Impl->Initialized = true;
     PLANA_LOG_INFO(
         "Renderer",
-        "Initialized M3 Renderer ({}x{}, swapchain={}, scene={})",
+        "Initialized Renderer ({}x{}, swapchain={}, scene={})",
         Impl->TargetWidth,
         Impl->TargetHeight,
         Config.EnableSwapchain,
@@ -2939,7 +2939,7 @@ void Renderer::ImplState::AppendObjectInstances(
             InstFlags |= interop::InstanceFlagAlphaBlend;
         }
 
-        // M6 Toon sub-profile routing (outline hull, hair stencil, eye / brow see-through).
+        // Toon sub-profile routing (outline hull, hair stencil, eye / brow see-through).
         const GpuMaterialData* MatData = AssetCache.FindMaterialData(Slice.MaterialIndex);
         u32 EffectiveShadingModel = (MatData != nullptr) ? MatData->ShadingModel : 0u;
         if (Obj.ShadingOverride != RenderShadingOverride::FromMaterial) {
@@ -3369,7 +3369,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
     Globals.ActiveMorphBufferBindless = ActiveMorphBindless[RingSlot];
 
-    // M6 camera + Toon look block. Pixel-authored widths scale with the viewport height.
+    // Camera + Toon look block. Pixel-authored widths scale with the viewport height.
     const f32 ViewWf = static_cast<f32>(std::max(1u, ViewW));
     const f32 ViewHf = static_cast<f32>(std::max(1u, ViewH));
     const f32 PixelScale = ViewHf / std::max(1.0f, ToonCfg.OutlineReferenceHeightPixels);
@@ -3810,7 +3810,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
         );
     }
 
-    // Pass 6a (M7): spot light shadow atlas, one viewport tile per shadowed spot.
+    // Pass 6a: spot light shadow atlas, one viewport tile per shadowed spot.
     if (!FrameLocalShadowViews.empty()) {
         RgLocalShadowAtlas =
             Graph.ImportTexture("LocalShadowAtlas", LocalShadowAtlasTex, LocalShadowAtlasState, 1u, 1u);
@@ -4326,7 +4326,7 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
     RgTextureHandle& RgShadowArray = F.RgShadowArray;
     RgTextureHandle& RgLocalShadowAtlas = F.RgLocalShadowAtlas;
 
-    // Pass 7d (Optional, M7): volumetric fog. Froxel in-scatter -> front-to-back integration -> blended over the
+    // Pass 7d (Optional): volumetric fog. Froxel in-scatter -> front-to-back integration -> blended over the
     // HDR color with ray-marched spot beams. Runs before TAA so the temporal resolve also smooths the march noise.
     const u32 FogDepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
     if (FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
@@ -5180,7 +5180,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         return false;
     }
 
-    // 4. Prepare M3 PBR Assets, IBL, and CPU Instance list BEFORE BeginFrame (uses ImmediateSubmit)
+    // 4. Prepare PBR Assets, IBL, and CPU Instance list BEFORE BeginFrame (uses ImmediateSubmit)
     SafeSun = (glm::dot(Impl->ActiveScene.SunDirection, Impl->ActiveScene.SunDirection) > 1e-8f)
         ? glm::normalize(Impl->ActiveScene.SunDirection)
         : core::Vec3{0.0f, 1.0f, 0.0f};

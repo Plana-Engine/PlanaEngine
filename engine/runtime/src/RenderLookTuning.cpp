@@ -370,7 +370,7 @@ const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
                 "StableFroxels",
                 &Self::StableFroxels,
                 core::FieldFlags::Default,
-                "XY jitter + neighborhood-clamped history + apply blur (false = M7 froxel path)"
+                "XY jitter + neighborhood-clamped history + apply blur (false = older unclamped froxel path)"
             )
             .Build();
     return Descriptor;

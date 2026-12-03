@@ -96,7 +96,7 @@ private:
         nlohmann::json& OutResult,
         std::string& OutError
     );
-    // timeline.play / pause / seek / inspect (M8 T2); Action is the part after "timeline.".
+    // timeline.play / pause / seek / inspect; Action is the part after "timeline.".
     bool HandleTimeline(
         std::string_view Action,
         const nlohmann::json& Params,

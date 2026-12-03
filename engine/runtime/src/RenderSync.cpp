@@ -803,7 +803,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
         }
     });
 
-    // M6 look profiles: Toon character shading + cinematic post-processing ("toon" / "postprocess"
+    // Look profiles: Toon character shading + cinematic post-processing ("toon" / "postprocess"
     // tuning domains, zero-restart Hot Reload).
     const ToonLookParams& ToonParams = Self->ToonLook.GetProfile(ToonProfileName);
     Scene.Toon = ToonParams.ToRenderSettings(Self->ToonLook.GetRevision());
@@ -811,7 +811,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     PostParams.ApplyTo(Scene.PostProcess);
     Self->LookLutCache
         .Resolve(Self->Vfs, PostParams, Self->PostProcessLook.GetRevision(), Scene.PostProcess.ColorGrading);
-    // M7 volumetric fog ("environment" tuning domain).
+    // Volumetric fog ("environment" tuning domain).
     Self->EnvironmentLook.GetProfile(FogProfileName).ApplyTo(Scene.Volumetrics);
 
     render::MotionHistoryCache& Motion = Self->MotionHistory;

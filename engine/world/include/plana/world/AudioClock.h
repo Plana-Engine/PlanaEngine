@@ -1,6 +1,6 @@
 #pragma once
 
-// M8: the sample clock World resource (World::SetResource). The runtime's `audio.update` system advances it once
+// The sample clock World resource (World::SetResource). The runtime's `audio.update` system advances it once
 // per fixed tick by the audio frames that tick covers (800 at 48 kHz and 60 Hz) and mixes exactly those frames,
 // so the clock and the produced audio never drift apart. Timeline playback and game modules read time from here
 // instead of accumulating their own float seconds.

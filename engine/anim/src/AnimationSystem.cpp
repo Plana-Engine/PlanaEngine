@@ -278,7 +278,7 @@ struct EntityAnimRuntimeState {
     asset::SkeletonAssetPtr SpringRigSkeleton;
     u32 SpringRigMaxJoints = 0;
 
-    // M8 M3: last MMD rig evaluation (append bones + IK) of a PMX-converted skeleton.
+    // Last MMD rig evaluation (append bones + IK) of a PMX-converted skeleton.
     MmdSolveStats MmdStats{};
 };
 
@@ -1238,7 +1238,7 @@ void EvaluateAnimatedPose(EvalWorkItem& Item, f32 SafeDt, f32 PrevGlobalTime, f3
 
     ApplyUpperBodyLayer(Item, SafeDt);
 
-    // M8 M3: MMD append bones and IK (PMX-converted skeletons only), in the rig's deform order.
+    // MMD append bones and IK (PMX-converted skeletons only), in the rig's deform order.
     if (!Skel.MmdRig.IsEmpty()) {
         SolveMmdRig(Skel, MmdIkEnabledScratch, Run.LocalPoses, MmdWorkerScratch, &State.MmdStats);
     }
@@ -1526,7 +1526,7 @@ void CacheHumanoidJointIndices(
         Out.RightHand = Avatar->FindJointIndex(asset::HumanoidBoneId::RightHand);
     }
 
-    // Legacy M4 fallback names if any core limb was unmapped.
+    // Fall back to plain joint names ("Hips", ...) for any core limb the avatar left unmapped.
     if (Out.Hips < 0) {
         Out.Hips = Skel.FindJointIndexByName("Hips");
     }

@@ -1,4 +1,4 @@
-// M7 clustered local lights (point / spot) for the PBR and Toon shading paths.
+// Clustered local lights (point / spot) for the PBR and Toon shading paths.
 //
 // Textually included by PbrLit.slang after its Bindless resource declarations (LocalLightBuffers,
 // ClusterUintBuffers) and before ToonShading.slang. Every entry point checks Globals.LocalLightCount first, so a

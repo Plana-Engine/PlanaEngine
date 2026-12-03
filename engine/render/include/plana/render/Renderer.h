@@ -43,7 +43,7 @@ struct RenderFrameStats {
     usize UploadedAssetBytes = 0;
     f64 GpuFrameTimeMs = 0.0;
 
-    // M6 subculture character rendering & cinematic post-processing
+    // Toon character rendering & cinematic post-processing
     u32 ToonInstances = 0;
     u32 OutlineInstances = 0;
     u32 HairStencilInstances = 0;
@@ -55,13 +55,13 @@ struct RenderFrameStats {
     bool DepthOfFieldRendered = false;
     bool ColorGradingApplied = false;
 
-    // M7 clustered local lights
+    // Clustered local lights
     u32 LocalLights = 0;
     u32 LightClustersNonEmpty = 0;
     u32 MaxLightsPerCluster = 0;
     f32 AvgLightsPerCluster = 0.0f;
     u32 LocalShadowTiles = 0;
-    // M7 volumetric fog: froxel cells evaluated and spot beams ray-marched this frame (0 when fog is off).
+    // Volumetric fog: froxel cells evaluated and spot beams ray-marched this frame (0 when fog is off).
     u32 VolumetricFroxels = 0;
     u32 VolumetricBeams = 0;
 };

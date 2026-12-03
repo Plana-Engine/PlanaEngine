@@ -109,13 +109,13 @@ const core::TypeDescriptor& SurfaceMaterialParams::DescribeType() {
                                                      "AudioTag",
                                                      &SurfaceMaterialParams::AudioTag,
                                                      core::FieldFlags::Default,
-                                                     "SoundCue routing tag for M11 spatial audio"
+                                                     "SoundCue routing tag for spatial audio (planned)"
                                                  )
                                                  .Field(
                                                      "VfxTag",
                                                      &SurfaceMaterialParams::VfxTag,
                                                      core::FieldFlags::Default,
-                                                     "Particle and decal routing tag for M15 VFX"
+                                                     "Particle and decal routing tag for VFX (planned)"
                                                  )
                                                  .Build();
     return Desc;

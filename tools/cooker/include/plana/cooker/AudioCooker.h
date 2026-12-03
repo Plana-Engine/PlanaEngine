@@ -1,6 +1,6 @@
 #pragma once
 
-// M8 A2: audio cooker. Decodes WAV / FLAC / MP3 (miniaudio) and OGG Vorbis (stb_vorbis), resamples to 48 kHz,
+// Audio cooker. Decodes WAV / FLAC / MP3 (miniaudio) and OGG Vorbis (stb_vorbis), resamples to 48 kHz,
 // encodes Raw Opus packets with libopus and writes a .paudio container (AssetKind::Audio, layout documented
 // next to AudioSeekEntryBinaryDesc in plana/asset/AssetFormat.h).
 

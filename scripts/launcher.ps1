@@ -1211,7 +1211,7 @@ function Get-MainMenuItems {
     }
 
     return @(
-        @{ Id = "1"; Key = "1"; Label = "씬 열기"; Desc = "열 씬을 골라 3D 창으로 엽니다. 게임 규칙이 필요한 씬(예: M4 차량 샌드박스)은 해당 게임 실행 파일로 열립니다."; Color = "Green"; Enabled = $true },
+        @{ Id = "1"; Key = "1"; Label = "씬 열기"; Desc = "열 씬을 골라 3D 창으로 엽니다. 게임 규칙이 필요한 씬(예: 차량 샌드박스)은 해당 게임 실행 파일로 열립니다."; Color = "Green"; Enabled = $true },
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = $Desc2; Color = "White"; Enabled = $true },
         @{ Id = "3"; Key = "3"; Label = "자동 테스트 실행"; Desc = "M5 휴머노이드/래그돌/PBR 렌더링/인스펙터/월드/AI 제어 전체 자동 검증을 실행합니다."; Color = "White"; Enabled = $true },
         @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그/창 없는 모드/릴리스 중 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },

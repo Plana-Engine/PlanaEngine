@@ -88,7 +88,7 @@ struct AudioEngine::Impl {
     std::map<u32, std::unique_ptr<StreamState>> Streams;
     std::vector<f32> DiscardBuffer;
 
-    // Output ring (M8 A3). The counters other than OverflowFrames are written by the consumer thread.
+    // Output ring. The counters other than OverflowFrames are written by the consumer thread.
     OutputRing Ring;
     bool RingEnabled = false;
     std::atomic<u64> PlayedFrames{0};

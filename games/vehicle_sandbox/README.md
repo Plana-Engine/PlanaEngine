@@ -1,4 +1,4 @@
-# Vehicle Sandbox (M4)
+# Vehicle Sandbox
 
 캐릭터 승하차와 아케이드 차량 주행을 확인하는 게임 샘플입니다. 실행기에서 `[1] 씬 열기` > `m4_vehicle_sandbox`를 고르면 `plana_vehicle_sandbox.exe`로 열립니다.
 

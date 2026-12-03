@@ -110,12 +110,12 @@ struct RuntimeConfig {
     // costs such as shader compilation, pipeline creation, and first asset uploads.
     u64 TimingWarmupFrames = 0;
     bool DeterministicClock = true;
-    // M8 A3: Window mode plays the mixed audio on the default sound card, and the card's ring level paces fixed
+    // Window mode plays the mixed audio on the default sound card, and the card's ring level paces fixed
     // ticks (audio::ComputeAudioPaceScale). Headless never opens a device; no sound card just logs a warning.
     bool EnableAudioDevice = true;
     u32 AudioDeviceRingFrames = 9600;
 
-    // M2/M3: VFS, Async Asset Manifest, Declarative Scene, Tuning / Hot Reload, and Agent IPC.
+    // VFS, Async Asset Manifest, Declarative Scene, Tuning / Hot Reload, and Agent IPC.
     std::string ContentRootDir;
     // Explicit 'game://' root; empty finds games/<GameModule->GetProjectName()>/content (VfsConfig::GameProjectName).
     std::string GameContentRootDir;
@@ -224,7 +224,7 @@ public:
     void SetSimulationPaused(bool Paused) noexcept;
     [[nodiscard]] bool IsSimulationPaused() const noexcept;
     // While paused, runs the next `Ticks` fixed ticks at normal speed and then stays paused (DevTools
-    // Simulation > Step, F10). Requests add up; ignored when not paused. Step-back needs the M10 tick snapshots.
+    // Simulation > Step, F10). Requests add up; ignored when not paused. Step-back needs tick snapshots (planned).
     void RequestSimulationStep(u32 Ticks = 1) noexcept;
     [[nodiscard]] u32 GetPendingSimulationSteps() const noexcept;
 
@@ -328,8 +328,8 @@ public:
     [[nodiscard]] anim::AnimationSystem& GetAnimation() noexcept;
     [[nodiscard]] const anim::AnimationSystem& GetAnimation() const noexcept;
 
-    // M8 music streams and the sample clock. Always offline (no sound card) until device output lands; the
-    // `audio.update` system mixes one tick of frames per fixed tick and publishes world::AudioClock.
+    // Music streams and the sample clock. The `audio.update` system mixes one tick of frames per fixed tick and
+    // publishes world::AudioClock; in Window mode the sound card plays them (RuntimeConfig::EnableAudioDevice).
     [[nodiscard]] audio::AudioEngine& GetAudio() noexcept;
     [[nodiscard]] const audio::AudioEngine& GetAudio() const noexcept;
 
@@ -409,7 +409,7 @@ private:
     ) const;
     // Advances every camera's smoothed CurrentFocusDistanceM once per frame before RenderSync.
     void UpdateCameraFocus(f32 DeltaSeconds);
-    // M8 T1 `runtime.timeline`: drives every TimelineComponent's bound entities from the audio clock
+    // `runtime.timeline`: drives every TimelineComponent's bound entities from the audio clock
     // (RuntimeTimeline.cpp). ReleaseTimelines drops the cached clips and music streams.
     void StepTimelines();
     void ReleaseTimelines();

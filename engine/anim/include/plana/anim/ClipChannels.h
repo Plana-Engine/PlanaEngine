@@ -1,6 +1,6 @@
 #pragma once
 
-// M8 T1: reads the non-joint channels of a cooked clip (CameraOrbit, EntityField, MorphWeights, IkEnabled) for the
+// Reads the non-joint channels of a cooked clip (CameraOrbit, EntityField, MorphWeights, IkEnabled) for the
 // timeline. Same segment rules as the pose sampler: clamped to the clip, linear unless the channel is Step, and at a
 // cut (two samples at one time) the time itself reads the later sample.
 

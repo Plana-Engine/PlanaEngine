@@ -402,6 +402,16 @@ PlanaEngine/
 - **검사**: `cmake/CheckArchitecture.cmake`가 `tools/cooker`에서 이 파일 밖의 벡터 성분 단항 마이너스(`-V.z`, `-A[2]`), `CanonicalZero(-`, `conventions::` 없는 `MmdUnitToMeters`를 막습니다. 정답 테스트는 `tests/TestSourceConventions.cpp`(모델 정면 -Z → +Z, 45도 회전 부호, VMD 카메라 거리 -45 → 정면 3.6 m, 음수 X 각도면 카메라가 위에서 내려다봄, VMD 조명 방향 반전, Unity Z 미러, -Z 모델의 왼손이 +X로)와 `tests/scripts/test_pmx_converter.py`의 `SourceConventionTest`입니다.
 - **런타임 쪽 절반**: 카메라 궤도 값(`CameraOrbit` 채널)을 위치로 바꾸는 `Ry * Rx * Rz` 조합은 `RuntimeTimeline.cpp`의 `CameraOrbitRotation`에 있고, 정답 테스트가 같은 조합으로 결과를 확인합니다.
 
+### `no-milestone-labels`: 코드에 마일스톤 이름을 쓰지 않음
+- **목적**: `M7 path`, `M8 R2`, `Legacy M1/M2` 같은 주석은 코드가 지금 무엇을 하는지 대신 언제 들어왔는지를 말합니다. AI는 그 뜻을 알려고 ROADMAP과 기록을 뒤지게 되고, 시간이 지나면 이미 끝난 일을 앞으로 할 일처럼 말하는 주석이 남습니다(`Runtime::GetAudio` 주석은 소리 카드 출력이 들어온 뒤에도 "출력이 생길 때까지 항상 오프라인"이라고 했습니다).
+- **규칙**: `engine/`, `tools/`, `games/` 아래 주석과 문자열은 동작을 이름으로 말합니다("예전 경로(clamp 없는 히스토리)", "절차적 삼각형·큐브 경로"). 아직 없는 기능은 "planned"로 적고, 어느 단계에서 만들지는 ROADMAP에만 둡니다.
+- **검사 범위**: `cmake/CheckArchitecture.cmake`가 주석(`//`, `#`)·문자열·Markdown 제목 뒤의 `M` + 숫자를 찾습니다. 셰이더 지역 변수(`float3 M1`) 같은 코드는 보지 않습니다. 테스트 이름과 콘텐츠 파일 이름(`m7_stage_showcase`, `TestVolumetricsM7`)은 사용자가 필터와 런처에서 쓰므로 그대로 둡니다.
+
+### `doc-paths-exist`: 문서가 가리키는 경로는 존재
+- **목적**: 문서의 경로는 AI가 가장 먼저 따라가는 길입니다. 지워진 골든 이미지나 옮겨진 씬을 가리키면 없는 파일을 찾느라 시간을 쓰거나 같은 이름으로 새로 만들게 됩니다.
+- **규칙**: Markdown 문서(루트 `*.md`, `docs/`, `games/`)에 적은 저장소 경로는 실제로 있어야 합니다. 파일을 옮기거나 지우는 변경에서 그 파일을 가리키는 문서도 함께 고칩니다. `<이름>`, `*`, `{a,b}` 같은 자리표시자가 있으면 그 앞 폴더까지만 확인합니다.
+- **예외**: `cmake/CheckDocPaths.cmake`의 짧은 목록에만 둡니다. 빌드나 사용자가 만드는 폴더(`content/local`, `content/cooked`), 계획 중인 경로, 경로가 아닌 이름(MCP `tools/list`)입니다. 목록에는 이유를 함께 적습니다.
+
 ### `function-size`: 함수는 200줄 이하
 - **목적**: 긴 함수는 AI가 맥락을 잃고 엉뚱한 곳을 고치는 대표 원인입니다. 단계마다 이름 있는 함수로 나누면 읽을 범위가 줄고, 단계 이름이 곧 목차가 됩니다.
 - **나누는 방법**: 동작을 바꾸지 않는 기계적 이동을 먼저 합니다. 여러 단계가 함께 쓰는 지역 상태는 작업 구조체(`GltfCookJob`, `RenderExtractContext`, `Renderer::ImplState::FrameState`)에 모으고, 각 단계 함수 첫머리에서 예전 이름으로 다시 묶어 옮긴 코드를 그대로 읽히게 합니다.

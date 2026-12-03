@@ -174,7 +174,7 @@ public struct GpuSceneGlobals {
     public uint ActiveMorphBufferBindless;
     public uint ScreenOcclusionBindless;   // r = AO visibility, g = sun contact shadow (0xFFFFFFFF = off)
 
-    // M6 camera + subculture Toon look block (304 bytes).
+    // Camera + Toon look block (304 bytes).
     public float4x4 CameraRelativeView;
     public float4 ViewportSizeAndInv;      // x=Width, y=Height, z=1/Width, w=1/Height
     public float4 CameraParams;            // x=Near, y=Far, z=TanHalfFovY, w=Aspect
@@ -195,7 +195,7 @@ public struct GpuSceneGlobals {
     public uint PrepassDepthBindless;
     public float ToonScreenAoStrength;
 
-    // M7 clustered local lights block (48 bytes).
+    // Clustered local lights block (48 bytes).
     public uint LocalLightBufferBindless;
     public uint ClusterGridBindless;       // uint pairs per cluster: offset, count
     public uint ClusterLightIndexBindless; // uint light indices
@@ -206,7 +206,7 @@ public struct GpuSceneGlobals {
     public uint ToonKeyLightIndex;         // 0xFFFFFFFF = Toon key light is the sun
     public float4 ClusterZParams;          // slice = floor(log(viewDepth) * x + y)
 
-    // M7 spot light shadow atlas block (16 bytes).
+    // Spot light shadow atlas block (16 bytes).
     public uint LocalShadowBufferBindless;
     public uint LocalShadowAtlasBindless;  // Sampler2DArrayShadow, layer 0
     public uint LocalShadowCount;
