@@ -113,6 +113,16 @@ u32 GetCookedBytesPerPixel(CookedPixelFormat Fmt) noexcept {
     }
 }
 
+bool DecodeMaterialBinaryDesc(std::span<const u8> Payload, MaterialBinaryDesc& OutDesc) noexcept {
+    if (Payload.size() < MaterialBinaryDescMinBytes || Payload.size() > sizeof(MaterialBinaryDesc)) {
+        return false;
+    }
+    MaterialBinaryDesc Decoded{};
+    std::memcpy(&Decoded, Payload.data(), Payload.size());
+    OutDesc = Decoded;
+    return true;
+}
+
 bool SerializeAssetContainer(
     AssetKind Kind,
     const core::Uuid& SourceHash,

@@ -7,7 +7,7 @@
 //   ToonFace / skin           : FaceSdf shadow (or spherical-normal fallback) + SSS warm tint
 //   ToonHair                  : Kajiya-Kay anisotropic angel-ring highlight
 //   ToonEye                   : parallax iris + catchlight highlight
-// plus Depth-Offset screen-space rim light, bangs -> face depth-offset shadow, flattened IBL.
+// plus Depth-Offset screen-space rim light, bangs -> face depth-offset shadow, flattened + HSV-clamped character IBL.
 
 struct ToonSurface {
     float3 BaseColor;     // Albedo * BaseColorFactor * VertexColor
@@ -31,6 +31,32 @@ struct ToonSurface {
     bool AllowSceneDepth; // false while the prepass depth target is bound as an attachment
 };
 
+// RGB <-> HSV (hue in [0, 1)) for clamping the character's indirect light. Value is max(r, g, b) and is not
+// limited to 1, so HDR irradiance keeps its brightness.
+float3 ToonRgbToHsv(float3 C) {
+    float MaxC = max(C.r, max(C.g, C.b));
+    float MinC = min(C.r, min(C.g, C.b));
+    float Delta = MaxC - MinC;
+    float Hue = 0.0;
+    if (Delta > 1e-6) {
+        if (MaxC == C.r) {
+            Hue = (C.g - C.b) / Delta;
+        } else if (MaxC == C.g) {
+            Hue = 2.0 + (C.b - C.r) / Delta;
+        } else {
+            Hue = 4.0 + (C.r - C.g) / Delta;
+        }
+        Hue = frac(Hue / 6.0);
+    }
+    float Sat = MaxC > 1e-6 ? Delta / MaxC : 0.0;
+    return float3(Hue, Sat, MaxC);
+}
+
+float3 ToonHsvToRgb(float3 Hsv) {
+    float3 K = saturate(abs(frac(Hsv.x + float3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0);
+    return Hsv.z * lerp(float3(1.0, 1.0, 1.0), K, Hsv.y);
+}
+
 float SampleToonSceneViewDepth(GpuSceneGlobals Globals, float2 Uv) {
     float DeviceDepth =
         BindlessTextures[NonUniformResourceIndex(Globals.PrepassDepthBindless)]
@@ -42,7 +68,7 @@ float SampleToonSceneViewDepth(GpuSceneGlobals Globals, float2 Uv) {
 // Parallax iris UV offset in tangent space (procedural fallback: uniform inset of the iris island).
 float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Mat, float3 V, float3 T,
                                 float3 B, float3 N) {
-    if (Mat.ShadingModel != 2u || Mat.PartRole != PartRoleEye ||
+    if (Mat.ShadingModel != ShadingModelToon || Mat.PartRole != PartRoleEye ||
         (Mat.ToonFlags & ToonFlagEyeParallax) == 0u) {
         return float2(0.0, 0.0);
     }
@@ -237,15 +263,40 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
         }
     }
 
-    // --- 8. Flattened IBL ambient (soft, direction-agnostic fill typical of anime shading) ---
-    float3 FlatN = normalize(lerp(N, float3(0.0, 1.0, 0.0), saturate(Globals.ToonLightParams.z)));
-    float3 Irradiance = Globals.SkyHorizonColor.rgb * 0.5;
-    if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
-        Irradiance =
-            BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)]
-                .SampleLevel(FlatN, 0.0)
-                .rgb;
+    // --- 8. Character indirect light (Wuthering Waves UE Fest 2025 talk): head parts take the indirect
+    //        light on a sphere around the head, every part's normal leans toward the camera, then the
+    //        result is clamped in HSV against the sky's average so coloured skies cannot stain or crush
+    //        the character, and skin keeps even less of the surrounding hue. ---
+    float3 IndirectN = N;
+    if (HasFaceFrame && (IsFaceLike || Role == PartRoleHair)) {
+        float3 Sph = S.CameraRelativePos - Inst.FaceCenterAndRadius.xyz;
+        float SphLen = length(Sph);
+        if (SphLen > 1e-4) {
+            IndirectN = normalize(lerp(IndirectN, Sph / SphLen, saturate(Globals.ToonIndirectParams.y)));
+        }
     }
+    float3 PulledN = lerp(IndirectN, S.V, saturate(Globals.ToonIndirectParams.x));
+    IndirectN = dot(PulledN, PulledN) > 1e-6 ? normalize(PulledN) : S.V;
+    float3 FlatN = normalize(lerp(IndirectN, float3(0.0, 1.0, 0.0), saturate(Globals.ToonLightParams.z)));
+    float3 Irradiance = Globals.SkyHorizonColor.rgb * 0.5;
+    float3 IrradianceRef = Irradiance;
+    if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
+        const uint CubeIndex = Globals.IrradianceCubeBindless;
+        Irradiance = BindlessCubemaps[NonUniformResourceIndex(CubeIndex)].SampleLevel(FlatN, 0.0).rgb;
+        IrradianceRef =
+            0.5 * (BindlessCubemaps[NonUniformResourceIndex(CubeIndex)].SampleLevel(float3(0.0, 1.0, 0.0), 0.0).rgb +
+                   BindlessCubemaps[NonUniformResourceIndex(CubeIndex)].SampleLevel(float3(0.0, -1.0, 0.0), 0.0).rgb);
+    }
+    float3 IrradianceHsv = ToonRgbToHsv(Irradiance);
+    float RefValue = max(IrradianceRef.r, max(IrradianceRef.g, IrradianceRef.b));
+    IrradianceHsv.y = min(IrradianceHsv.y, Globals.ToonIndirectParams.z);
+    if (Role == PartRoleFace || Role == PartRoleSkin) {
+        IrradianceHsv.y *= Globals.ToonIndirectParams.w;
+    }
+    IrradianceHsv.z = clamp(IrradianceHsv.z, RefValue * Globals.ToonIndirectRange.x,
+                            RefValue * Globals.ToonIndirectRange.y);
+    Irradiance = ToonHsvToRgb(IrradianceHsv);
+
     float3 AmbientLight = Irradiance * (IblIntensity * Globals.ToonLightParams.y);
     float ScreenAo = IsFaceLike ? 1.0 : lerp(1.0, S.ScreenAo, saturate(Globals.ToonScreenAoStrength));
     float3 Ambient = S.BaseColor * AmbientLight * (lerp(1.0, S.Ao, 0.5) * ScreenAo);

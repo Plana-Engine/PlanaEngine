@@ -396,7 +396,8 @@ bool ParseMaterialContainerFromVfs(
     }
 
     const AssetChunkEntry* MatHdrChunk = FindChunkEntry(Chunks, ChunkMaterialHeader);
-    if (MatHdrChunk == nullptr || MatHdrChunk->SizeBytes != sizeof(MaterialBinaryDesc)) {
+    // Older, shorter layouts are accepted (DecodeMaterialBinaryDesc); skip reading a chunk too large to be one.
+    if (MatHdrChunk == nullptr || MatHdrChunk->SizeBytes > sizeof(MaterialBinaryDesc)) {
         return false;
     }
 
@@ -405,10 +406,15 @@ bool ParseMaterialContainerFromVfs(
         return false;
     }
 
+    MaterialBinaryDesc Desc{};
+    if (!DecodeMaterialBinaryDesc(HdrBytes, Desc)) {
+        return false;
+    }
+
     OutMat = MaterialAssetData{};
     OutMat.LogicalPath = std::string(LogicalKey);
     OutMat.ContentHash = core::Uuid{Header.ContentHashHigh, Header.ContentHashLow};
-    std::memcpy(&OutMat.Desc, HdrBytes.data(), sizeof(MaterialBinaryDesc));
+    OutMat.Desc = Desc;
 
     const auto HashToStringIfValid = [](const std::array<u64, 2>& RawHash) -> std::string {
         const core::Uuid Id{RawHash[0], RawHash[1]};

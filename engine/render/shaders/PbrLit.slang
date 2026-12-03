@@ -281,10 +281,20 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIdx, float3 Ca
         return 1.0;
     }
 
-    float SlopeBias = max(0.0008 * (1.0 - saturate(dot(GeomNormal, LightDir))), 0.00015) *
-                      CascadeScale;
-    float RefDepth = saturate(ShadowNdc.z - SlopeBias);
+    // Receiver slope bias in meters, from this cascade's real texel size: a PCF tap up to ~2 texels away sees the
+    // surface tan(angle) * distance deeper. A fixed NDC bias would scale with the cascade's depth range (hundreds of
+    // meters) and detach shadows from their casters (a gap between a foot and its shadow).
     float TexelRadius = Globals.ShadowPcfRadius;
+    float4 ClipAlongLight = mul(Globals.CascadeViewProj[CascadeIdx], float4(BiasedPos + LightDir, 1.0));
+    float3 Across = normalize(cross(LightDir, (abs(LightDir.y) < 0.99) ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0)));
+    float4 ClipAcross = mul(Globals.CascadeViewProj[CascadeIdx], float4(BiasedPos + Across, 1.0));
+    float DepthPerMeter = abs(ClipAlongLight.z - ShadowClip.z);
+    float UvPerMeter = 0.5 * length(ClipAcross.xy - ShadowClip.xy);
+    float TexelMeters = (TexelRadius / 1.25) / max(UvPerMeter, 1e-6);
+    float NdotL = saturate(dot(GeomNormal, LightDir));
+    float TanAngle = min(sqrt(max(1.0 - NdotL * NdotL, 0.0)) / max(NdotL, 1e-3), 5.0);
+    float SlopeBiasMeters = TexelMeters * (0.5 + 2.0 * TanAngle);
+    float RefDepth = saturate(ShadowNdc.z - SlopeBiasMeters * DepthPerMeter);
 
     float Sum = 0.0;
     [unroll]
@@ -403,10 +413,10 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     float3 FinalHdr = float3(0.0, 0.0, 0.0);
     float2 ScreenOcclusion = SampleScreenOcclusion(Globals, Input.Position.xy);
 
-    if (ShadingModel == 1u) {
+    if (ShadingModel == ShadingModelUnlit) {
         // Unlit shading model
         FinalHdr = BaseColor.rgb + Emissive;
-    } else if (ShadingModel == 2u) {
+    } else if (ShadingModel == ShadingModelToon) {
         // Subculture NPR / PBR hybrid Toon sub-profiles (ToonShading.slang).
         ToonSurface Surface;
         Surface.BaseColor = BaseColor.rgb;
@@ -523,14 +533,14 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         }
     }
 
-    if (Globals.DebugViewMode == 1u) {
+    if (Globals.DebugViewMode == DebugViewWorldNormal) {
         FinalHdr = N * 0.5 + 0.5;
-    } else if (Globals.DebugViewMode == 2u) {
+    } else if (Globals.DebugViewMode == DebugViewOrmMaterial) {
         FinalHdr = float3(Ao, Roughness, Metallic);
-    } else if (Globals.DebugViewMode == 4u) {
+    } else if (Globals.DebugViewMode == DebugViewScreenOcclusion) {
         // Screen-space occlusion: red = AO visibility, green = sun contact shadow visibility.
         FinalHdr = float3(ScreenOcclusion.x, ScreenOcclusion.y, 0.0);
-    } else if (Globals.DebugViewMode == 3u) {
+    } else if (Globals.DebugViewMode == DebugViewCsmCascades) {
         float ViewDist = length(Input.CameraRelativePos);
         if (ViewDist < Globals.CascadeSplitsViewZ.x) {
             FinalHdr *= float3(1.2, 0.6, 0.6);

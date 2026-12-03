@@ -18,6 +18,7 @@ add_executable(plana_tests
     TestDevToolsOverlay.cpp
     TestGameProjects.cpp
     TestGpu.cpp
+    TestGpuStructLayout.cpp
     TestHumanoidAndVrmCooker.cpp
     TestVmdCooker.cpp
     TestHumanoidRenderM5.cpp
@@ -49,6 +50,9 @@ add_executable(plana_tests
     TestWorldEcsAndScene.cpp
 )
 plana_use_utf8_code_page(plana_tests)
+
+# TestGpuStructLayout.cpp reads the renderer's private GPU struct mirrors (RendererGpuTypes.h).
+target_include_directories(plana_tests PRIVATE "${CMAKE_SOURCE_DIR}/engine/render/src")
 
 target_compile_definitions(plana_tests
     PRIVATE
