@@ -517,6 +517,63 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
+TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[render][volumetrics][m8]") {
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeConfig())) {
+        core::Logger::SetConsoleEnabled(PrevConsole);
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 analytic beam shadow test");
+    }
+    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    render::Renderer* Ren = Engine.GetRenderer();
+    REQUIRE(Ren != nullptr);
+
+    // A plate across the cone 0.9 m under the spot: its shadow shaft covers the beam region below it.
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Plate = World.CreateEntity("BeamOccluder");
+    auto& PlateTrans = World.AddOrReplace<world::TransformComponent>(Plate);
+    PlateTrans.Position = core::WorldPos64{0.0, 3.6, 0.0};
+    PlateTrans.Scale = core::Vec3{0.8f, 0.05f, 0.8f};
+    auto& PlateMesh = World.AddOrReplace<world::StaticMeshComponent>(Plate);
+    PlateMesh.MeshAssetPath = "engine://primitives/box";
+    PlateMesh.MaterialOverridePath = "engine://materials/checker";
+
+    SetFogProfile(Engine, "");
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    render::ImageRgba8 Clear{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
+    const double ClearBeam = Measure(Clear).Beam;
+
+    REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_haze_beams_analytic"));
+    SetFogProfile(Engine, "stage_haze_beams_analytic");
+    const auto CaptureBeam = [&](bool CastShadows) {
+        World.EachDeterministic<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Spot) {
+            Spot.CastShadows = CastShadows;
+        });
+        REQUIRE(Engine.StepFrames(8) == 8ULL);
+        CHECK(Ren->GetLastFrameStats().VolumetricBeams == 1u);
+        CHECK((Ren->GetLastFrameStats().LocalShadowTiles > 0u) == CastShadows);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Measure(Image).Beam;
+    };
+    const double Unshadowed = CaptureBeam(false);
+    const double Shadowed = CaptureBeam(true);
+    INFO("beam luma clear " << ClearBeam << " unshadowed " << Unshadowed << " shadowed " << Shadowed);
+    // Without the shadow tap the beam passes through the plate; with it most of the in-scatter below is gone.
+    CHECK(Unshadowed > ClearBeam + 0.05);
+    CHECK((Shadowed - ClearBeam) < 0.5 * (Unshadowed - ClearBeam));
+
+    const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
+    CHECK(Val.ErrorCount == 0u);
+    CHECK(Val.WarningCount == 0u);
+
+    Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
 TEST_CASE("M8 beam methods all draw the spot beam", "[render][volumetrics][m8]") {
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
@@ -567,8 +624,8 @@ TEST_CASE("M8 beam methods all draw the spot beam", "[render][volumetrics][m8]")
         );
         CHECK(Luma.Beam > ClearBeam + 0.05);
         CHECK(Luma.Outside < Luma.Beam * 0.6);
-        // Same light, same medium: every method lands in the ray march's ballpark (the analytic one has no shadow
-        // and the others approximate differently, so only gross errors fail).
+        // Same light, same medium: every method lands in the ray march's ballpark (they approximate the shadow and
+        // the medium differently, so only gross errors fail).
         CHECK(Gain > RaymarchGain * 0.4);
         CHECK(Gain < RaymarchGain * 2.5);
     }
