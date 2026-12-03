@@ -1,0 +1,269 @@
+// Screen-space occlusion from the depth prepass, written to one RG16F target that the forward pass samples at
+// each pixel's own position:
+//   r = ambient occlusion visibility (GTAO, Jimenez et al. 2016 "Practical Realtime Strategies for Accurate
+//       Indirect Occlusion"; the horizon search, falloff and integration follow Intel's XeGTAO, MIT license,
+//       https://github.com/GameTechDev/XeGTAO). Normals are reconstructed from depth, so no normal buffer is needed.
+//   g = sun contact shadow visibility (short screen-space ray toward the sun; pixel-uniform stepping and the
+//       thickness test follow Bend Studio's "Bend Screen Space Shadows" (Days Gone), Apache-2.0,
+//       https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/; its wavefront dispatch is not used).
+// OcclusionMain writes the noisy raw result (4x4 interleaved sample pattern); DenoiseMain removes the pattern with a
+// depth-aware 4x4 blur.
+//
+// View space here is XeGTAO's: x right, y up, z = positive distance in front of the camera (the engine's view
+// space negated along z).
+
+import PbrCommon;
+
+struct ScreenOcclusionPushConstants {
+    uint DepthBindless;   // prepass depth (both passes)
+    uint SourceBindless;  // raw occlusion (DenoiseMain)
+    uint Flags;           // ScreenOcclusionFlag* bits
+    uint NoiseFrame;      // advances the sample pattern each frame (0 without TAA)
+    float2 InvResolution;
+    float NearPlane;
+    float FarPlane;
+    float TanHalfFovX;
+    float TanHalfFovY;
+    float AoRadiusM;
+    float AoFalloffRange; // fraction of AoRadiusM
+    float AoPower;
+    uint AoSliceCount;
+    uint AoStepsPerSlice;
+    float ContactLengthM;
+    float4 SunDirView;    // xyz = unit direction toward the sun in this file's view space
+    float2 JitterNdc;     // TAA projection jitter in NDC (subtracted before reconstruction)
+    float2 Reserved;
+};
+
+static const uint ScreenOcclusionFlagAo = 1u;
+static const uint ScreenOcclusionFlagContact = 2u;
+
+static const uint ContactShadowSteps = 24u;
+// Assumed thickness of what the depth buffer shows (meters at 1 m view depth, grows with distance like the depth
+// precision): an occluder only counts when the ray passes less than this behind its visible surface. Thin keeps a
+// skirt or arm in front of the body from shadowing everything behind it.
+static const float ContactShadowThicknessM = 0.02;
+static const float ContactShadowThicknessPerM = 0.008;
+
+[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+
+[[vk::push_constant]] ConstantBuffer<ScreenOcclusionPushConstants> Push;
+
+struct FullscreenOutput {
+    float4 Position : SV_Position;
+    [[vk::location(0)]] float2 Uv : TEXCOORD0;
+};
+
+[shader("vertex")]
+FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
+    FullscreenOutput Out;
+    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
+    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
+    return Out;
+}
+
+float SampleDeviceDepth(float2 Uv) {
+    return BindlessTextures[NonUniformResourceIndex(Push.DepthBindless)].SampleLevel(Uv, 0.0).r;
+}
+
+float ViewDepthFromDevice(float DeviceDepth) {
+    return LinearizeViewDepth(DeviceDepth, Push.NearPlane, Push.FarPlane);
+}
+
+float3 ViewPosFromUv(float2 Uv, float ViewZ) {
+    float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0) - Push.JitterNdc;
+    return float3(Ndc.x * Push.TanHalfFovX * ViewZ, Ndc.y * Push.TanHalfFovY * ViewZ, ViewZ);
+}
+
+float2 UvFromViewPos(float3 P) {
+    float2 Ndc = float2(P.x / (P.z * Push.TanHalfFovX), P.y / (P.z * Push.TanHalfFovY)) + Push.JitterNdc;
+    return float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
+}
+
+float3 LoadViewPos(float2 Uv) {
+    return ViewPosFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
+}
+
+// Normal from the depth of the 4 neighbors, taking on each axis the side whose depth is closer to the center so
+// silhouette edges do not bend the normal.
+float3 ReconstructViewNormal(float2 Uv, float3 P) {
+    float2 Px = float2(Push.InvResolution.x, 0.0);
+    float2 Py = float2(0.0, Push.InvResolution.y);
+    float3 Left = LoadViewPos(Uv - Px);
+    float3 Right = LoadViewPos(Uv + Px);
+    float3 Up = LoadViewPos(Uv - Py);
+    float3 Down = LoadViewPos(Uv + Py);
+    float3 Dx = (abs(Right.z - P.z) < abs(P.z - Left.z)) ? (Right - P) : (P - Left);
+    float3 DyDown = (abs(Down.z - P.z) < abs(P.z - Up.z)) ? (Down - P) : (P - Up);
+    float3 N = cross(DyDown, Dx);
+    float LenSq = dot(N, N);
+    if (LenSq < 1e-20) {
+        return normalize(-P);
+    }
+    N *= rsqrt(LenSq);
+    return (dot(N, P) > 0.0) ? -N : N; // face the camera
+}
+
+// Two decorrelated values in [0, 1) that repeat every 4x4 pixels (the denoise blur's footprint): the R2 sequence
+// over a 4x4 Bayer index, shifted per frame when TAA can average frames.
+static const uint Bayer4x4[16] = { 0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u };
+
+float2 SpatialNoise(uint2 Pixel) {
+    float Index = float(Bayer4x4[(Pixel.y & 3u) * 4u + (Pixel.x & 3u)]) + float(Push.NoiseFrame % 64u) * 16.0;
+    return frac(float2(0.5, 0.5) + Index * float2(0.7548776662, 0.5698402910));
+}
+
+float FastAcos(float X) {
+    float Res = -0.156583 * abs(X) + Pi * 0.5;
+    Res *= sqrt(1.0 - abs(X));
+    return (X >= 0.0) ? Res : Pi - Res;
+}
+
+float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
+    float3 V = normalize(-P);
+    float PixelSizeAtDepth = P.z * Push.TanHalfFovY * 2.0 * Push.InvResolution.y;
+    float ScreenRadiusPx = Push.AoRadiusM / max(PixelSizeAtDepth, 1e-6);
+    if (ScreenRadiusPx < 1.3) {
+        return 1.0;
+    }
+    float FalloffRange = Push.AoFalloffRange * Push.AoRadiusM;
+    float FalloffFrom = Push.AoRadiusM * (1.0 - Push.AoFalloffRange);
+    float FalloffMul = -1.0 / max(FalloffRange, 1e-4);
+    float FalloffAdd = FalloffFrom / max(FalloffRange, 1e-4) + 1.0;
+    float MinS = 1.3 / ScreenRadiusPx;
+
+    uint SliceCount = max(Push.AoSliceCount, 1u);
+    uint StepCount = max(Push.AoStepsPerSlice, 1u);
+    float Visibility = 0.0;
+    for (uint Slice = 0u; Slice < SliceCount; ++Slice) {
+        float Phi = (float(Slice) + Noise.x) * (Pi / float(SliceCount));
+        float3 Dir = float3(cos(Phi), sin(Phi), 0.0);
+        float2 Omega = float2(Dir.x, -Dir.y) * ScreenRadiusPx; // screen space, y down
+
+        float3 OrthoDir = Dir - dot(Dir, V) * V;
+        float3 Axis = normalize(cross(OrthoDir, V));
+        float3 ProjN = N - Axis * dot(N, Axis);
+        float ProjNLen = length(ProjN);
+        float SignN = (dot(OrthoDir, ProjN) >= 0.0) ? 1.0 : -1.0;
+        float CosN = saturate(dot(ProjN, V) / max(ProjNLen, 1e-6));
+        float NAngle = SignN * FastAcos(CosN);
+
+        float LowCos0 = cos(NAngle + Pi * 0.5);
+        float LowCos1 = cos(NAngle - Pi * 0.5);
+        float HorizonCos0 = LowCos0;
+        float HorizonCos1 = LowCos1;
+
+        for (uint Step = 0u; Step < StepCount; ++Step) {
+            float S = (float(Step) + Noise.y) / float(StepCount);
+            S = S * S + MinS;
+            float2 OffsetPx = round(Omega * S);
+            float2 OffsetUv = OffsetPx * Push.InvResolution;
+
+            float3 Delta0 = LoadViewPos(Uv + OffsetUv) - P;
+            float3 Delta1 = LoadViewPos(Uv - OffsetUv) - P;
+            float Dist0 = length(Delta0);
+            float Dist1 = length(Delta1);
+            float Cos0 = dot(Delta0 / max(Dist0, 1e-6), V);
+            float Cos1 = dot(Delta1 / max(Dist1, 1e-6), V);
+            float Weight0 = saturate(Dist0 * FalloffMul + FalloffAdd);
+            float Weight1 = saturate(Dist1 * FalloffMul + FalloffAdd);
+            HorizonCos0 = max(HorizonCos0, lerp(LowCos0, Cos0, Weight0));
+            HorizonCos1 = max(HorizonCos1, lerp(LowCos1, Cos1, Weight1));
+        }
+
+        ProjNLen = lerp(ProjNLen, 1.0, 0.05);
+        float H0 = -FastAcos(HorizonCos1);
+        float H1 = FastAcos(HorizonCos0);
+        H0 = NAngle + clamp(H0 - NAngle, -Pi * 0.5, Pi * 0.5);
+        H1 = NAngle + clamp(H1 - NAngle, -Pi * 0.5, Pi * 0.5);
+        float SinN = sin(NAngle);
+        float Arc0 = (CosN + 2.0 * H0 * SinN - cos(2.0 * H0 - NAngle)) * 0.25;
+        float Arc1 = (CosN + 2.0 * H1 * SinN - cos(2.0 * H1 - NAngle)) * 0.25;
+        Visibility += ProjNLen * (Arc0 + Arc1);
+    }
+    Visibility /= float(SliceCount);
+    return max(pow(saturate(Visibility), Push.AoPower), 0.03);
+}
+
+float ComputeContactShadow(float3 P, float3 N, float Noise) {
+    float3 L = Push.SunDirView.xyz;
+    float NdotL = dot(N, L);
+    if (NdotL <= 0.0) {
+        return 1.0; // facing away: the regular N.L shading already darkens it
+    }
+    float3 RayEnd = P + L * Push.ContactLengthM;
+    if (RayEnd.z <= Push.NearPlane) {
+        // Ray leaves through the near plane: shorten it to stay in front of the camera.
+        float T = (P.z - Push.NearPlane * 1.01) / max(P.z - RayEnd.z, 1e-6);
+        RayEnd = P + (RayEnd - P) * saturate(T);
+    }
+    float2 StartUv = UvFromViewPos(P);
+    float2 EndUv = UvFromViewPos(RayEnd);
+    float RayPixels = length((EndUv - StartUv) / Push.InvResolution);
+    if (RayPixels < 1.0) {
+        return 1.0;
+    }
+
+    float Occlusion = 0.0;
+    for (uint Step = 0u; Step < ContactShadowSteps; ++Step) {
+        float T = (float(Step) + Noise) / float(ContactShadowSteps);
+        // Skip the first pixel: it is the surface itself.
+        if (T * RayPixels < 1.0) {
+            continue;
+        }
+        float3 Q = lerp(P, RayEnd, T);
+        float2 QUv = UvFromViewPos(Q);
+        if (any(QUv < float2(0.0, 0.0)) || any(QUv > float2(1.0, 1.0))) {
+            break;
+        }
+        float SceneZ = ViewDepthFromDevice(SampleDeviceDepth(QUv));
+        float Delta = Q.z - SceneZ;
+        float Bias = Q.z * 0.002 + 0.002;
+        float Thickness = ContactShadowThicknessM + Q.z * ContactShadowThicknessPerM;
+        if (Delta > Bias && Delta < Thickness) {
+            // Fade toward the ray end so the shadow does not stop at a hard line.
+            Occlusion = max(Occlusion, 1.0 - smoothstep(0.75, 1.0, T));
+        }
+    }
+    // Near-grazing light: the ray skims the surface's own depth samples, so fade out instead of self-shadowing.
+    return 1.0 - Occlusion * smoothstep(0.0, 0.15, NdotL);
+}
+
+[shader("fragment")]
+float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
+    uint2 Pixel = uint2(Input.Position.xy);
+    float2 Uv = (float2(Pixel) + 0.5) * Push.InvResolution;
+    float DeviceDepth = SampleDeviceDepth(Uv);
+    if (DeviceDepth >= 1.0) {
+        return float4(1.0, 1.0, 0.0, 0.0); // sky
+    }
+    float3 P = ViewPosFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
+    float3 N = ReconstructViewNormal(Uv, P);
+    float2 Noise = SpatialNoise(Pixel);
+
+    float Ao = ((Push.Flags & ScreenOcclusionFlagAo) != 0u) ? ComputeGtao(Uv, P, N, Noise) : 1.0;
+    float Contact = ((Push.Flags & ScreenOcclusionFlagContact) != 0u) ? ComputeContactShadow(P, N, Noise.x) : 1.0;
+    return float4(Ao, Contact, 0.0, 0.0);
+}
+
+// Depth-aware 4x4 box over the noise tile: neighbors at a different depth (another surface) get little weight.
+[shader("fragment")]
+float4 DenoiseMain(FullscreenOutput Input) : SV_Target0 {
+    int2 Pixel = int2(Input.Position.xy);
+    float2 Uv = (float2(Pixel) + 0.5) * Push.InvResolution;
+    float CenterZ = ViewDepthFromDevice(SampleDeviceDepth(Uv));
+    float DepthTolerance = max(CenterZ * 0.03, 0.01);
+
+    float2 Sum = float2(0.0, 0.0);
+    float WeightSum = 0.0;
+    for (int Dy = -2; Dy <= 1; ++Dy) {
+        for (int Dx = -2; Dx <= 1; ++Dx) {
+            float2 TapUv = (float2(Pixel + int2(Dx, Dy)) + 0.5) * Push.InvResolution;
+            float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapUv));
+            float Weight = saturate(1.0 - abs(TapZ - CenterZ) / DepthTolerance) + 1e-3;
+            Sum += BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].SampleLevel(TapUv, 0.0).rg * Weight;
+            WeightSum += Weight;
+        }
+    }
+    return float4(Sum / WeightSum, 0.0, 0.0);
+}

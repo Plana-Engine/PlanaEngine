@@ -59,7 +59,7 @@ struct ToonLookParams {
 };
 
 // Declarative cinematic post-processing look profile ("postprocess" tuning domain,
-// `content/config/post_process.postprocess.json`): Bokeh DoF, Mip-chain bloom, color grading.
+// `content/config/post_process.postprocess.json`): Bokeh DoF, Mip-chain bloom, color grading, screen-space AO.
 // Scenes pick a profile through world::EnvironmentComponent::PostProcessProfile.
 struct PostProcessLookParams {
     // Lens state (focus distance / target, aperture, sensor) lives on world::CameraComponent.
@@ -84,6 +84,14 @@ struct PostProcessLookParams {
     // Optional Adobe `.cube` 3D LUT (logical content path, e.g. "engine://config/luts/anime_warm.cube").
     std::string LutPath;
     f32 LutStrength = 1.0f;
+
+    // Screen-space ambient occlusion (GTAO; render::RenderAmbientOcclusionSettings documents each value).
+    bool AoEnabled = false;
+    f32 AoRadiusM = 0.75f;
+    f32 AoFalloffRange = 0.6f;
+    f32 AoPower = 1.6f;
+    u32 AoSliceCount = 2;
+    u32 AoStepsPerSlice = 4;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
     [[nodiscard]] static bool Validate(const PostProcessLookParams& Params, std::string& OutError);

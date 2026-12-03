@@ -416,6 +416,14 @@ struct Renderer::ImplState {
     std::array<rhi::TextureHandle, MaxBloomMips> BloomUp{};
     rhi::ResourceState PrepassDepthState = rhi::ResourceState::Undefined;
     rhi::ResourceState DofColorState = rhi::ResourceState::Undefined;
+    // Screen-space AO + sun contact shadows (ScreenOcclusion.slang): raw noisy result and the denoised one the
+    // forward pass samples.
+    std::array<rhi::TextureHandle, 2> ScreenOcclusion{};
+    std::array<rhi::ResourceState, 2> ScreenOcclusionStates{};
+    std::array<u32, 2> ScreenOcclusionBindless{
+        rhi::Device::InvalidBindlessIndex,
+        rhi::Device::InvalidBindlessIndex,
+    };
     std::array<rhi::ResourceState, MaxBloomMips> BloomDownStates{};
     std::array<rhi::ResourceState, MaxBloomMips> BloomUpStates{};
     u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
@@ -1483,6 +1491,10 @@ struct Renderer::ImplState {
             TaaHistoryStates[Idx] = rhi::ResourceState::Undefined;
         }
         UnregisterAndDestroyTex(PrepassDepth, PrepassDepthBindless);
+        for (u32 Idx = 0; Idx < 2u; ++Idx) {
+            UnregisterAndDestroyTex(ScreenOcclusion[Idx], ScreenOcclusionBindless[Idx]);
+            ScreenOcclusionStates[Idx] = rhi::ResourceState::Undefined;
+        }
         UnregisterAndDestroyTex(DofColor, DofColorBindless);
         for (u32 Idx = 0; Idx < MaxBloomMips; ++Idx) {
             UnregisterAndDestroyTex(BloomDown[Idx], BloomDownBindless[Idx]);
@@ -1539,6 +1551,21 @@ struct Renderer::ImplState {
         );
         if (PrepassDepth.IsValid()) {
             PrepassDepthBindless = RhiDevice.RegisterBindlessTexture(PrepassDepth, NearestClampSampler);
+        }
+        for (u32 Idx = 0; Idx < 2u; ++Idx) {
+            ScreenOcclusion[Idx] = RhiDevice.CreateTexture(
+                rhi::TextureDesc{
+                    .Width = NewViewW,
+                    .Height = NewViewH,
+                    .PixelFormat = rhi::Format::RG16Float,
+                    .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+                    .DebugName = (Idx == 0u) ? "ScreenOcclusionRawTarget" : "ScreenOcclusionTarget",
+                }
+            );
+            if (ScreenOcclusion[Idx].IsValid()) {
+                ScreenOcclusionBindless[Idx] =
+                    RhiDevice.RegisterBindlessTexture(ScreenOcclusion[Idx], NearestClampSampler);
+            }
         }
         DofColor = RhiDevice.CreateTexture(
             rhi::TextureDesc{
@@ -2285,6 +2312,8 @@ void Renderer::Shutdown() {
     Impl->SelectionMaskTex = {};
     Impl->TaaHistory = {};
     Impl->PrepassDepth = {};
+    Impl->ScreenOcclusion = {};
+    Impl->ScreenOcclusionBindless.fill(rhi::Device::InvalidBindlessIndex);
     Impl->DofColor = {};
     Impl->BloomDown = {};
     Impl->BloomUp = {};
@@ -2595,6 +2624,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     u32 HairStencilInstanceCount = 0;
     bool RunDepthPrepass = false;
     bool RunSeeThrough = false;
+    // Screen-space AO / sun contact shadows; both need the depth prepass.
+    bool RunScreenOcclusion = false;
+    core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
     const RenderToonSettings ToonCfg = Impl->ActiveScene.Toon;
 
     if (UsePbr) {
@@ -2979,11 +3011,22 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             !SeeThroughDraws.empty() && Impl->Pipelines.PrepassHairStencilPipeline.IsValid() &&
             Impl->Pipelines.SeeThroughSingleSidedPipeline.IsValid() &&
             Impl->Pipelines.SeeThroughDoubleSidedPipeline.IsValid();
-        RunDepthPrepass = ToonInstanceCount > 0u && Impl->PrepassDepth.IsValid() &&
+        const bool PrepassAvailable = Impl->PrepassDepth.IsValid() &&
             Impl->PrepassDepthBindless != rhi::Device::InvalidBindlessIndex &&
             Impl->Pipelines.PrepassSingleSidedPipeline.IsValid() &&
-            Impl->Pipelines.PrepassDoubleSidedPipeline.IsValid() &&
-            (ToonCfg.Shading.RimEnabled || ToonCfg.Shading.HairShadowEnabled || WantsSeeThrough);
+            Impl->Pipelines.PrepassDoubleSidedPipeline.IsValid();
+        const bool WantsScreenOcclusion = !CpuInstances.empty() &&
+            (Impl->ActiveScene.PostProcess.AmbientOcclusion.Enabled ||
+             Impl->ActiveScene.Environment.ContactShadowLengthM > 0.0f) &&
+            Impl->Pipelines.ScreenOcclusionPipeline.IsValid() &&
+            Impl->Pipelines.ScreenOcclusionDenoisePipeline.IsValid() &&
+            Impl->ScreenOcclusionBindless[0] != rhi::Device::InvalidBindlessIndex &&
+            Impl->ScreenOcclusionBindless[1] != rhi::Device::InvalidBindlessIndex;
+        RunDepthPrepass = PrepassAvailable &&
+            ((ToonInstanceCount > 0u &&
+              (ToonCfg.Shading.RimEnabled || ToonCfg.Shading.HairShadowEnabled || WantsSeeThrough)) ||
+             WantsScreenOcclusion);
+        RunScreenOcclusion = RunDepthPrepass && WantsScreenOcclusion;
         RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
 
         Impl->AssetCache.SyncMaterialBuffer();
@@ -3149,6 +3192,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             const f32 JitterY = (HaltonSequence(SampleIdx, 3u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewH));
             JitteredProj[2][0] += JitterX;
             JitteredProj[2][1] += JitterY;
+            // Clip x/y gain Jitter * viewZ while clip w = -viewZ, so NDC moves by -Jitter.
+            ScreenJitterNdc = core::Vec2{-JitterX, -JitterY};
         }
         const core::Mat4 JitteredViewProj = JitteredProj * Cam.ComputeCameraRelativeView();
 
@@ -3252,6 +3297,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Globals.ToonRampAtlasBindless = Impl->ToonRampAtlasBindless;
         Globals.ToonMatCapBindless = Impl->ToonMatCapBindless;
         Globals.PrepassDepthBindless = RunDepthPrepass ? Impl->PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
+        Globals.ScreenOcclusionBindless =
+            RunScreenOcclusion ? Impl->ScreenOcclusionBindless[1] : rhi::Device::InvalidBindlessIndex;
+        Globals.ToonScreenAoStrength = ToonCfg.Shading.ScreenAoStrength;
         if (!Impl->PrepareLocalLights(Cam, RingSlot, Globals) ||
             !Impl->PrepareVolumetrics(Cam, RingSlot, ViewW, ViewH)) {
             return false;
@@ -3300,6 +3348,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     RgTextureHandle RgLdrTemp{};
     RgTextureHandle RgSelectionMask{};
     RgTextureHandle RgPrepassDepth{};
+    std::array<RgTextureHandle, 2> RgScreenOcclusion{};
     RgTextureHandle RgDofColor{};
     std::array<RgTextureHandle, ImplState::MaxBloomMips> RgBloomDown{};
     std::array<RgTextureHandle, ImplState::MaxBloomMips> RgBloomUp{};
@@ -3759,6 +3808,79 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             );
         }
 
+        // Pass 6c (Optional): screen-space AO + sun contact shadows from the prepass depth (ScreenOcclusion.slang),
+        // then a depth-aware 4x4 denoise. The forward passes read the result at each pixel's own position.
+        if (RunScreenOcclusion) {
+            const RenderAmbientOcclusionSettings& AoCfg = Impl->ActiveScene.PostProcess.AmbientOcclusion;
+            const f32 ContactLengthM = Impl->ActiveScene.Environment.ContactShadowLengthM;
+            for (u32 Idx = 0; Idx < 2u; ++Idx) {
+                RgScreenOcclusion[Idx] = Impl->Graph.ImportTexture(
+                    (Idx == 0u) ? "ScreenOcclusionRaw" : "ScreenOcclusion",
+                    Impl->ScreenOcclusion[Idx],
+                    Impl->ScreenOcclusionStates[Idx]
+                );
+            }
+            Impl->LastStats.ScreenOcclusionRendered = true;
+
+            ScreenOcclusionPushConstants OccPush{};
+            OccPush.DepthBindless = Impl->PrepassDepthBindless;
+            OccPush.SourceBindless = Impl->ScreenOcclusionBindless[0];
+            OccPush.Flags = (AoCfg.Enabled ? ScreenOcclusionFlagAo : 0u) |
+                (ContactLengthM > 0.0f ? ScreenOcclusionFlagContact : 0u);
+            // A moving sample pattern only helps when TAA averages frames; otherwise it would flicker.
+            OccPush.NoiseFrame = (Impl->ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa)
+                ? static_cast<u32>(Impl->TemporalFrame() % 64ULL)
+                : 0u;
+            OccPush.InvResolution =
+                core::Vec2{1.0f / static_cast<f32>(std::max(1u, ViewW)), 1.0f / static_cast<f32>(std::max(1u, ViewH))};
+            OccPush.NearPlane = Cam.NearPlane;
+            OccPush.FarPlane = Cam.FarPlane;
+            OccPush.TanHalfFovY = std::tan(Cam.FovYRadians * 0.5f);
+            OccPush.TanHalfFovX = OccPush.TanHalfFovY * Cam.AspectRatio;
+            OccPush.AoRadiusM = AoCfg.RadiusM;
+            OccPush.AoFalloffRange = AoCfg.FalloffRange;
+            OccPush.AoPower = AoCfg.Power;
+            OccPush.AoSliceCount = std::clamp(AoCfg.SliceCount, 1u, 4u);
+            OccPush.AoStepsPerSlice = std::clamp(AoCfg.StepsPerSlice, 1u, 8u);
+            OccPush.ContactLengthM = ContactLengthM;
+            // The shader's view space looks down +Z (engine view space negated along z).
+            const core::Vec3 SunView = core::Vec3{Cam.ComputeCameraRelativeView() * core::Vec4{SafeSun, 0.0f}};
+            OccPush.SunDirView = core::Vec4{glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z}), 0.0f};
+            OccPush.JitterNdc = ScreenJitterNdc;
+
+            const RgTextureHandle RgOccRaw = RgScreenOcclusion[0];
+            const RgTextureHandle RgOcc = RgScreenOcclusion[1];
+            Impl->Graph.AddPass(
+                "ScreenOcclusionPass",
+                [&](RenderGraph::PassBuilder& Builder) {
+                    Builder.ReadTexture(RgPrepassDepth, rhi::ResourceState::ShaderRead);
+                    Builder.WriteColor(RgOccRaw, false);
+                },
+                [this, ViewW, ViewH, OccPush](rhi::CommandList& PassCmd) {
+                    PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
+                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.ScreenOcclusionPipeline);
+                    PassCmd.PushConstants(Impl->Pipelines.ScreenOcclusionPipeline, &OccPush, sizeof(OccPush), 0);
+                    PassCmd.Draw(3, 1, 0, 0);
+                    ++Impl->LastStats.DrawCalls;
+                }
+            );
+            Impl->Graph.AddPass(
+                "ScreenOcclusionDenoisePass",
+                [&](RenderGraph::PassBuilder& Builder) {
+                    Builder.ReadTexture(RgPrepassDepth, rhi::ResourceState::ShaderRead);
+                    Builder.ReadTexture(RgOccRaw, rhi::ResourceState::ShaderRead);
+                    Builder.WriteColor(RgOcc, false);
+                },
+                [this, ViewW, ViewH, OccPush](rhi::CommandList& PassCmd) {
+                    PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
+                    PassCmd.BindGraphicsPipeline(Impl->Pipelines.ScreenOcclusionDenoisePipeline);
+                    PassCmd.PushConstants(Impl->Pipelines.ScreenOcclusionDenoisePipeline, &OccPush, sizeof(OccPush), 0);
+                    PassCmd.Draw(3, 1, 0, 0);
+                    ++Impl->LastStats.DrawCalls;
+                }
+            );
+        }
+
         // Pass 7: HDR Opaque PBR + Skybox Pass (MRT: HdrSceneColor + VelocityBuffer + Depth)
         Impl->Graph.AddPass(
             "HdrPbrAndSkyboxPass",
@@ -3768,6 +3890,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 Builder.WriteDepth(RgViewportDepth, true, 1.0f);
                 if (RgPrepassDepth.IsValid()) {
                     Builder.ReadTexture(RgPrepassDepth, rhi::ResourceState::ShaderRead);
+                }
+                if (RgScreenOcclusion[1].IsValid()) {
+                    Builder.ReadTexture(RgScreenOcclusion[1], rhi::ResourceState::ShaderRead);
                 }
                 Builder.ReadTexture(RgShadowArray, rhi::ResourceState::ShaderRead);
                 if (RgLocalShadowAtlas.IsValid()) {
@@ -3920,6 +4045,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     PbrPush.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
                     PbrPush.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
                     PbrPush.UseExplicitInstance = 1u;
+                    PbrPush.PassFlags = interop::PassFlagNoScreenOcclusion;
 
                     for (const TransparentDrawItem& Item : TransparentDraws) {
                         const rhi::GraphicsPipelineHandle DesiredPipe = Item.DoubleSided
@@ -3965,7 +4091,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     Push.GlobalsBufferBindless = Impl->GlobalsBindless[RingSlot];
                     Push.InstanceBufferBindless = Impl->InstanceBindless[RingSlot];
                     Push.UseExplicitInstance = 1u;
-                    Push.PassFlags = interop::PassFlagSeeThrough | interop::PassFlagNoSceneDepth;
+                    Push.PassFlags = interop::PassFlagSeeThrough | interop::PassFlagNoSceneDepth |
+                        interop::PassFlagNoScreenOcclusion;
                     Push.PassAlphaScale = SeeThroughOpacity;
 
                     bool BoundDoubleSided = false;
@@ -4739,6 +4866,11 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     if (RgPrepassDepth.IsValid()) {
         Impl->PrepassDepthState = Impl->Graph.GetFinalTextureState(RgPrepassDepth);
     }
+    for (u32 Idx = 0; Idx < 2u; ++Idx) {
+        if (RgScreenOcclusion[Idx].IsValid()) {
+            Impl->ScreenOcclusionStates[Idx] = Impl->Graph.GetFinalTextureState(RgScreenOcclusion[Idx]);
+        }
+    }
     if (RgDofColor.IsValid()) {
         Impl->DofColorState = Impl->Graph.GetFinalTextureState(RgDofColor);
     }
@@ -4947,6 +5079,7 @@ nlohmann::json Renderer::Inspect() const {
              {"see_through_draws", Impl->LastStats.SeeThroughDraws},
              {"bloom_mips_rendered", Impl->LastStats.BloomMipsRendered},
              {"depth_prepass_rendered", Impl->LastStats.DepthPrepassRendered},
+             {"screen_occlusion_rendered", Impl->LastStats.ScreenOcclusionRendered},
              {"depth_of_field_rendered", Impl->LastStats.DepthOfFieldRendered},
              {"color_grading_applied", Impl->LastStats.ColorGradingApplied},
              {"local_lights", Impl->LastStats.LocalLights},

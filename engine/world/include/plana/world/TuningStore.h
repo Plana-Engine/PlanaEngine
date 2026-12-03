@@ -31,6 +31,8 @@ enum class TuningDebugView : u8 {
     WorldNormal = 1,
     OrmMaterial = 2,
     CsmCascades = 3,
+    // Screen-space occlusion: red = AO visibility, green = sun contact shadow visibility (black when both are off).
+    ScreenOcclusion = 4,
 };
 
 // Data-driven simulation, camera, PBR, and post-processing parameters loaded from declarative JSON

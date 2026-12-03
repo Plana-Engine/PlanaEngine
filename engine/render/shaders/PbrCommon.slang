@@ -156,7 +156,7 @@ public struct GpuSceneGlobals {
     public uint BonePaletteBufferBindless;
     public uint MorphDeltaBufferBindless;
     public uint ActiveMorphBufferBindless;
-    public uint Reserved3;
+    public uint ScreenOcclusionBindless;   // r = AO visibility, g = sun contact shadow (0xFFFFFFFF = off)
 
     // M6 camera + subculture Toon look block (304 bytes).
     public float4x4 CameraRelativeView;
@@ -177,7 +177,7 @@ public struct GpuSceneGlobals {
     public uint ToonRampAtlasBindless;
     public uint ToonMatCapBindless;
     public uint PrepassDepthBindless;
-    public uint ToonReserved;
+    public float ToonScreenAoStrength;
 
     // M7 clustered local lights block (48 bytes).
     public uint LocalLightBufferBindless;
