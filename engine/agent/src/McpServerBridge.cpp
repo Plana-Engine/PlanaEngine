@@ -29,7 +29,8 @@ constexpr const char* AgentConventionText =
     "real-world values and change the exposure, not the lights, to brighten or darken a shot. "
     "Each tool description ends with its kind: [query] only reads; [edit] changes the world and scene.save keeps "
     "exactly the changed fields; [control] drives the running engine (stepping, timeline, tuning, files) and "
-    "scene.save never keeps it. Save only when the user asks.";
+    "scene.save never keeps it. Save only when the user asks. scene_reload restarts the loaded scene from its "
+    "file; engine_quit closes the engine.";
 
 nlohmann::json MakeMcpResult(const nlohmann::json& Id, nlohmann::json Result) {
     return nlohmann::json{
@@ -202,7 +203,7 @@ int McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
             Output.flush();
         }
 
-        if (LocalDispatcher != nullptr && LocalDispatcher->IsShutdownRequested()) {
+        if (LocalDispatcher != nullptr && LocalDispatcher->IsQuitRequested()) {
             break;
         }
     }
@@ -272,19 +273,14 @@ nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id, const 
             IsError = true;
         }
     } else if (RemoteClient != nullptr) {
-        if (ToolName == "agent_shutdown" || ToolName == "agent.shutdown") {
+        nlohmann::json RpcResp;
+        if (!RemoteClient->Call(ToolName, Arguments, RpcResp, ErrorMessage)) {
             IsError = true;
-            ErrorMessage = "agent_shutdown is disallowed over remote MCP attach sessions";
-        } else {
-            nlohmann::json RpcResp;
-            if (!RemoteClient->Call(ToolName, Arguments, RpcResp, ErrorMessage)) {
-                IsError = true;
-            } else if (RpcResp.contains("error") && RpcResp["error"].is_object()) {
-                IsError = true;
-                ErrorMessage = RpcResp["error"].value("message", std::string("Remote RPC error"));
-            } else if (RpcResp.contains("result")) {
-                ToolResult = RpcResp["result"];
-            }
+        } else if (RpcResp.contains("error") && RpcResp["error"].is_object()) {
+            IsError = true;
+            ErrorMessage = RpcResp["error"].value("message", std::string("Remote RPC error"));
+        } else if (RpcResp.contains("result")) {
+            ToolResult = RpcResp["result"];
         }
     } else {
         IsError = true;

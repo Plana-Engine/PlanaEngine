@@ -635,14 +635,14 @@ u32 AgentIpcServer::WaitAndProcessRequests(u32 TimeoutMs) {
         std::unique_lock Lock(Impl->QueueMutex);
         Impl->QueueCv.wait_for(Lock, std::chrono::milliseconds(TimeoutMs), [this]() {
             return !Impl->PendingQueue.empty() || !Impl->Running.load(std::memory_order_acquire) ||
-                Impl->Dispatcher.IsShutdownRequested() || Impl->OwnerRuntime.GetPlatform().ShouldQuit();
+                Impl->Dispatcher.IsQuitRequested() || Impl->OwnerRuntime.GetPlatform().ShouldQuit();
         });
     }
     return ProcessPendingRequests();
 }
 
 void AgentIpcServer::ServeUntilShutdown() {
-    while (IsRunning() && !Impl->Dispatcher.IsShutdownRequested() && !Impl->OwnerRuntime.GetPlatform().ShouldQuit()) {
+    while (IsRunning() && !Impl->Dispatcher.IsQuitRequested() && !Impl->OwnerRuntime.GetPlatform().ShouldQuit()) {
         (void)WaitAndProcessRequests(50);
     }
 }

@@ -59,25 +59,17 @@ nlohmann::json MakeSuccessResponse(const nlohmann::json& Id, nlohmann::json Resu
 
 std::string NormalizeMethodName(std::string_view Name) {
     // Map underscore MCP tool names (e.g. "entity_spawn") to canonical RPC names ("entity.spawn").
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 18> Aliases = {{
-        {"world_query", "world.query"},
-        {"subsystem_inspect", "subsystem.inspect"},
-        {"entity_spawn", "entity.spawn"},
-        {"entity_patch", "entity.patch"},
-        {"sim_step", "sim.step"},
-        {"render_capture", "render.capture"},
-        {"perf_snapshot", "perf.snapshot"},
-        {"scene_load", "scene.load"},
-        {"scene_save", "scene.save"},
-        {"scene_clear", "scene.clear"},
-        {"tuning_get", "tuning.get"},
-        {"tuning_patch", "tuning.patch"},
-        {"debug_draw", "debug.draw"},
-        {"timeline_play", "timeline.play"},
-        {"timeline_pause", "timeline.pause"},
-        {"timeline_seek", "timeline.seek"},
-        {"timeline_inspect", "timeline.inspect"},
-        {"agent_shutdown", "agent.shutdown"},
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 19> Aliases = {{
+        {"world_query", "world.query"},     {"subsystem_inspect", "subsystem.inspect"},
+        {"entity_spawn", "entity.spawn"},   {"entity_patch", "entity.patch"},
+        {"sim_step", "sim.step"},           {"render_capture", "render.capture"},
+        {"perf_snapshot", "perf.snapshot"}, {"scene_load", "scene.load"},
+        {"scene_save", "scene.save"},       {"scene_reload", "scene.reload"},
+        {"scene_clear", "scene.clear"},     {"tuning_get", "tuning.get"},
+        {"tuning_patch", "tuning.patch"},   {"debug_draw", "debug.draw"},
+        {"timeline_play", "timeline.play"}, {"timeline_pause", "timeline.pause"},
+        {"timeline_seek", "timeline.seek"}, {"timeline_inspect", "timeline.inspect"},
+        {"engine_quit", "engine.quit"},
     }};
 
     for (const auto& [Alias, Canonical] : Aliases) {
@@ -526,6 +518,9 @@ bool AgentDispatcher::InvokeMethod(
     if (Canonical == "scene.save") {
         return HandleSceneSave(Params, OutResult, OutErrorMessage);
     }
+    if (Canonical == "scene.reload") {
+        return HandleSceneReload(Params, OutResult, OutErrorMessage);
+    }
     if (Canonical == "scene.clear") {
         return HandleSceneClear(Params, OutResult, OutErrorMessage);
     }
@@ -542,11 +537,11 @@ bool AgentDispatcher::InvokeMethod(
         Canonical == "timeline.inspect") {
         return HandleTimeline(std::string_view{Canonical}.substr(9), Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "agent.shutdown") {
-        ShutdownRequested = true;
+    if (Canonical == "engine.quit") {
+        QuitRequested = true;
         TargetRuntime.GetPlatform().RequestQuit();
-        PLANA_LOG_INFO("Agent", "Received agent.shutdown request");
-        OutResult = nlohmann::json{{"shutting_down", true}};
+        PLANA_LOG_INFO("Agent", "Received engine.quit request");
+        OutResult = nlohmann::json{{"quitting", true}};
         return true;
     }
 
@@ -1569,6 +1564,32 @@ bool AgentDispatcher::HandleSceneSave(const nlohmann::json& Params, nlohmann::js
     return true;
 }
 
+bool AgentDispatcher::HandleSceneReload(
+    const nlohmann::json& /*Params*/,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    // Copy: LoadScene replaces the loaded path it is read from.
+    const std::string Path = TargetRuntime.GetLoadedScenePath();
+    if (Path.empty()) {
+        OutError = "no scene file is loaded (scene_clear leaves none); use scene_load with a path";
+        return false;
+    }
+    const usize DiscardedEdits = TargetRuntime.GetSceneEdits().GetEntityCount();
+    if (!TargetRuntime.LoadScene(Path, OutError)) {
+        return false;
+    }
+    PLANA_LOG_INFO("Agent", "Reloaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
+    OutResult = nlohmann::json{
+        {"reloaded", true},
+        {"path", Path},
+        {"scene_name", TargetRuntime.GetWorld().GetSceneName()},
+        {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
+        {"discarded_edited_entities", DiscardedEdits},
+    };
+    return true;
+}
+
 bool AgentDispatcher::HandleSceneClear(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError) {
     std::string NewName;
     if (!ReadOptionalString(Params, "scene_name", "empty", NewName, OutError)) {
@@ -2053,6 +2074,19 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
 
     Tools.push_back(
         AgentToolSpec{
+            .McpName = "scene_reload",
+            .RpcMethod = "scene.reload",
+            .Kind = AgentToolKind::Control,
+            .Description = "Restart the loaded scene: read its .scene.json file from disk again and reset the "
+                           "simulation to the file's starting state. Unsaved entity_spawn / entity_patch changes "
+                           "are discarded (scene_save first to keep them); live tuning_patch values stay. Fails "
+                           "when no scene file is loaded",
+            .InputSchema = {{"type", "object"}, {"properties", nlohmann::json::object()}},
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpec{
             .McpName = "scene_clear",
             .RpcMethod = "scene.clear",
             .Kind = AgentToolKind::Control,
@@ -2173,6 +2207,20 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         }
     );
 
+    Tools.push_back(
+        AgentToolSpec{
+            .McpName = "engine_quit",
+            .RpcMethod = "engine.quit",
+            .Kind = AgentToolKind::Control,
+            .Description = "Quit the running engine: its window closes and the process exits after this reply, so "
+                           "every later tool call fails until the user starts the engine again. Unsaved "
+                           "entity_spawn / entity_patch changes are lost (scene_save first to keep them). Quit "
+                           "only when the user asks or at the end of a headless batch job; to restart the scene "
+                           "use scene_reload instead",
+            .InputSchema = {{"type", "object"}, {"properties", nlohmann::json::object()}},
+        }
+    );
+
     for (AgentToolSpec& Tool : Tools) {
         switch (Tool.Kind) {
             case AgentToolKind::Query:
@@ -2208,7 +2256,7 @@ nlohmann::json AgentDispatcher::Inspect() const {
         {"subsystem", "plana::agent::AgentDispatcher"},
         {"requests_handled", RequestsHandled},
         {"errors_returned", ErrorsReturned},
-        {"shutdown_requested", ShutdownRequested},
+        {"quit_requested", QuitRequested},
     };
 }
 

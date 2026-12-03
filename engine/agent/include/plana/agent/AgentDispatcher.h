@@ -18,7 +18,8 @@ namespace plana::agent {
 enum class AgentToolKind : u8 {
     Query,  // Reads only: never changes the world, the simulation, the scene file or any other file.
     Edit,  // Changes the world and is recorded for scene.save (entity.spawn, entity.patch).
-    Control,  // Drives the running engine (stepping, timeline, tuning, debug draw, files); never saved as a scene edit.
+    Control,  // Drives the running engine (stepping, timeline, tuning, debug draw, files, reload, quit); never saved
+              // as a scene edit.
 };
 
 [[nodiscard]] const char* AgentToolKindToString(AgentToolKind Kind) noexcept;
@@ -44,8 +45,9 @@ public:
         return TargetRuntime;
     }
 
-    [[nodiscard]] bool IsShutdownRequested() const noexcept {
-        return ShutdownRequested;
+    // True after engine.quit: the transport loops stop and the host exits.
+    [[nodiscard]] bool IsQuitRequested() const noexcept {
+        return QuitRequested;
     }
 
     // Executes a parsed JSON-RPC 2.0 request object. Returns an empty json (is_null()) for
@@ -79,6 +81,7 @@ private:
     bool HandlePerfSnapshot(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     bool HandleSceneLoad(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     bool HandleSceneSave(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleSceneReload(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     bool HandleSceneClear(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     bool HandleTuningGet(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     bool HandleTuningPatch(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
@@ -98,7 +101,7 @@ private:
     runtime::Runtime& TargetRuntime;
     u64 RequestsHandled = 0;
     u64 ErrorsReturned = 0;
-    bool ShutdownRequested = false;
+    bool QuitRequested = false;
 };
 
 }  // namespace plana::agent

@@ -53,7 +53,7 @@ public:
     // elapses, or shutdown is requested.
     u32 WaitAndProcessRequests(u32 TimeoutMs = 50);
 
-    // Serves headless RPC requests on the calling thread until `agent.shutdown` or Platform quit.
+    // Serves headless RPC requests on the calling thread until `engine.quit` or Platform quit.
     void ServeUntilShutdown();
 
     [[nodiscard]] AgentDispatcher& GetDispatcher() noexcept;
