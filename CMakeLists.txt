@@ -10,7 +10,6 @@ option(PLANA_ENABLE_TRACY "Enable Tracy CPU/GPU profiler instrumentation" OFF)
 option(PLANA_BUILD_TESTS "Build PlanaEngine automated test suite" ON)
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
-option(PLANA_OPTIMIZE_HOT_MODULES_IN_DEBUG "Compile per-tick math modules (plana_optimize_in_debug) with optimization in Debug" ON)
 
 if(NOT PLANA_HEADLESS_ONLY)
     list(APPEND VCPKG_MANIFEST_FEATURES "window")
@@ -189,9 +188,7 @@ if(MSVC)
     string(REGEX REPLACE "/RTC1|/Od|/Ob0" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
 endif()
 function(plana_optimize_in_debug Target)
-    if(PLANA_OPTIMIZE_HOT_MODULES_IN_DEBUG)
-        set_target_properties(${Target} PROPERTIES PLANA_OPTIMIZE_IN_DEBUG ON)
-    endif()
+    set_target_properties(${Target} PROPERTIES PLANA_OPTIMIZE_IN_DEBUG ON)
 endfunction()
 
 # ------------------------------------------------------------------------------
