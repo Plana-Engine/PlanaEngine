@@ -16,7 +16,7 @@
   "solver": {
     "collision_iterations": 2,
     "max_catch_up_ticks": 4,
-    "max_joints_per_entity": 512,
+    "max_joints_per_entity": 1024,
     "reference_rate_hz": 60.0,
     "substeps": 2
   },

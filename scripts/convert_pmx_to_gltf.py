@@ -12,7 +12,7 @@ What it produces:
                              (dynamic bodies -> spring chains with `extras.plana.maxAngle` from the
                              joint limits, kinematic bodies -> colliders per collision group), or from
                              hair / skirt bone name prefixes when the model has no dynamic bodies
-  tex_<n>.<ext>              textures copied under ASCII names
+  tex_<n>.<ext>              textures copied under ASCII names (BMP / TGA converted to PNG)
   <name>.cook.json           Toon shading + part roles + outline options per material, plus an
                              `mmd` summary (table sizes) of the rig data below
 
@@ -45,6 +45,7 @@ import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bmp_tga_to_png  # noqa: E402
 from pmx_reader import read_pmx  # noqa: E402
 
 MMD_UNIT_TO_METERS = 0.08
@@ -580,14 +581,29 @@ def convert(input_path, output_dir, name, skip_materials):
 
     # ---------------------------------------------------------------- textures (ASCII copies)
     texture_uris = {}
+    diffuse_indices = {material.texture_index for material in model.materials}
     for index, relative in enumerate(model.textures):
+        if index not in diffuse_indices:
+            continue  # sphere / toon maps are not used yet
         source = os.path.join(source_dir, relative.replace("\\", os.sep))
         extension = os.path.splitext(source)[1].lower()
-        if not os.path.isfile(source) or extension not in (".png", ".jpg", ".jpeg"):
+        if not os.path.isfile(source):
+            print(f"warning: texture {relative} not found; materials using it get no texture", file=sys.stderr)
             continue
-        uri = f"tex_{index}{extension}"
-        shutil.copyfile(source, os.path.join(output_dir, uri))
-        texture_uris[index] = (uri, source)
+        if extension in (".png", ".jpg", ".jpeg"):
+            uri = f"tex_{index}{extension}"
+            shutil.copyfile(source, os.path.join(output_dir, uri))
+            texture_uris[index] = (uri, source)
+        elif extension in (".bmp", ".tga"):
+            # The cooker reads PNG / JPEG only, so BMP / TGA (common in MMD models) become PNG.
+            uri = f"tex_{index}.png"
+            target = os.path.join(output_dir, uri)
+            try:
+                bmp_tga_to_png.convert_file(source, target)
+            except (ValueError, IndexError, struct.error) as error:
+                print(f"warning: texture {relative} could not be converted to PNG ({error})", file=sys.stderr)
+                continue
+            texture_uris[index] = (uri, target)
 
     # ---------------------------------------------------------------- skeleton
     joint_names = []

@@ -3,7 +3,8 @@
 
 Writes a tiny procedural PMX 2.0 model (two leg IK chains with knee limits, one append bone, three rigid
 bodies, two joints, vertex / nested group / flip / bone / material morphs), reads it back, converts it, and
-checks the MMD rig data the cooker and the MMD IK / SpringBone work rely on. Standard library only.
+checks the MMD rig data the cooker and the MMD IK / SpringBone work rely on. Also decodes small BMP / TGA images
+through scripts/bmp_tga_to_png.py (the converter turns those MMD textures into PNG). Standard library only.
 """
 
 import json
@@ -14,10 +15,12 @@ import sys
 import tempfile
 import types
 import unittest
+import zlib
 
 sys.dont_write_bytecode = True
 SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts")
 sys.path.insert(0, os.path.abspath(SCRIPTS_DIR))
+import bmp_tga_to_png  # noqa: E402
 import convert_pmx_to_gltf  # noqa: E402
 from pmx_reader import read_pmx  # noqa: E402
 
@@ -421,6 +424,99 @@ class RigidSpringTest(unittest.TestCase):
         self.assertEqual(len(ext["springs"]), 1)
         self.assertEqual([joint["node"] for joint in ext["springs"][0]["joints"]], [2, 3])
         self.assertIsNone(self.build(bones[:1], []))
+
+
+def read_png(data):
+    """Minimal PNG reader for the converter's own output (8-bit RGB / RGBA, filter 0 rows)."""
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    offset, idat, header = 8, b"", None
+    while offset < len(data):
+        length, kind = struct.unpack_from(">I4s", data, offset)
+        payload = data[offset + 8: offset + 8 + length]
+        if kind == b"IHDR":
+            header = struct.unpack(">IIBBBBB", payload)
+        elif kind == b"IDAT":
+            idat += payload
+        offset += 12 + length
+    width, height, _, color_type, _, _, _ = header
+    channels = 4 if color_type == 6 else 3
+    raw = zlib.decompress(idat)
+    stride = width * channels + 1
+    rows = [raw[y * stride + 1:(y + 1) * stride] for y in range(height)]
+    pixels = [[tuple(row[x * channels:(x + 1) * channels]) for x in range(width)] for row in rows]
+    return width, height, channels, pixels
+
+
+def make_bmp(width, height, bpp, rows_bottom_up, palette=None, top_down=False):
+    stride = ((width * bpp + 31) // 32) * 4
+    pixels = b"".join(row + b"\0" * (stride - len(row)) for row in rows_bottom_up)
+    palette_bytes = b"".join(bytes((b, g, r, 0)) for (r, g, b) in (palette or []))
+    offset = 14 + 40 + len(palette_bytes)
+    header = struct.pack("<IiiHHIIiiII", 40, width, -height if top_down else height, 1, bpp, 0, len(pixels), 0, 0,
+                         len(palette or []), 0)
+    return b"BM" + struct.pack("<IHHI", offset + len(pixels), 0, 0, offset) + header + palette_bytes + pixels
+
+
+def make_tga(image_type, width, height, bpp, payload, descriptor=0):
+    return struct.pack("<BBBHHBHHHHBB", 0, 0, image_type, 0, 0, 0, 0, 0, width, height, bpp, descriptor) + payload
+
+
+class BmpTgaToPngTest(unittest.TestCase):
+    RED, GREEN, BLUE, WHITE = (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255)
+
+    def roundtrip(self, data, suffix):
+        with tempfile.TemporaryDirectory() as directory:
+            source = os.path.join(directory, "image" + suffix)
+            target = os.path.join(directory, "image.png")
+            with open(source, "wb") as handle:
+                handle.write(data)
+            has_alpha = bmp_tga_to_png.convert_file(source, target)
+            with open(target, "rb") as handle:
+                width, height, channels, pixels = read_png(handle.read())
+        self.assertEqual(has_alpha, channels == 4)
+        return width, height, channels, pixels
+
+    def test_bmp_24_bit_bottom_up(self):
+        # Bottom row first in the file: blue, white; top row: red, green.
+        data = make_bmp(2, 2, 24, [bytes((255, 0, 0, 255, 255, 255)), bytes((0, 0, 255, 0, 255, 0))])
+        _, _, channels, pixels = self.roundtrip(data, ".bmp")
+        self.assertEqual(channels, 3)
+        self.assertEqual(pixels, [[self.RED, self.GREEN], [self.BLUE, self.WHITE]])
+
+    def test_bmp_32_bit_zero_alpha_is_opaque(self):
+        data = make_bmp(1, 1, 32, [bytes((0, 0, 255, 0))])
+        _, _, channels, pixels = self.roundtrip(data, ".bmp")
+        self.assertEqual((channels, pixels), (3, [[self.RED]]))
+
+    def test_bmp_8_bit_palette_top_down(self):
+        data = make_bmp(3, 1, 8, [bytes((2, 0, 1))], palette=[self.RED, self.GREEN, self.BLUE], top_down=True)
+        _, _, _, pixels = self.roundtrip(data, ".bmp")
+        self.assertEqual(pixels, [[self.BLUE, self.RED, self.GREEN]])
+
+    def test_tga_32_bit_keeps_alpha(self):
+        # Origin bottom-left (descriptor 8 alpha bits): first row in the file is the bottom row.
+        payload = bytes((0, 0, 255, 128, 0, 255, 0, 255))  # bottom: half-transparent red; top: green
+        width, height, channels, pixels = self.roundtrip(make_tga(2, 1, 2, 32, payload, descriptor=8), ".tga")
+        self.assertEqual((width, height, channels), (1, 2, 4))
+        self.assertEqual(pixels, [[(0, 255, 0, 255)], [(255, 0, 0, 128)]])
+
+    def test_tga_rle_24_bit_top_down(self):
+        payload = bytes((0x82, 255, 0, 0)) + bytes((0x00, 0, 0, 255))  # 3 x blue (run), then 1 x red (raw)
+        _, _, channels, pixels = self.roundtrip(make_tga(10, 2, 2, 24, payload, descriptor=0x20), ".tga")
+        self.assertEqual(channels, 3)
+        self.assertEqual(pixels, [[self.BLUE, self.BLUE], [self.BLUE, self.RED]])
+
+    def test_tga_grayscale_and_misnamed_bmp(self):
+        _, _, _, pixels = self.roundtrip(make_tga(3, 2, 1, 8, bytes((0, 200))), ".tga")
+        self.assertEqual(pixels, [[(0, 0, 0), (200, 200, 200)]])
+        # A BMP saved under a .tga name is sniffed by its header.
+        data = make_bmp(1, 1, 24, [bytes((0, 255, 0))])
+        _, _, _, pixels = self.roundtrip(data, ".tga")
+        self.assertEqual(pixels, [[self.GREEN]])
+
+    def test_unsupported_input_raises(self):
+        with self.assertRaises(ValueError):
+            bmp_tga_to_png.decode_tga(make_tga(32, 1, 1, 24, b"\0\0\0"))
 
 
 if __name__ == "__main__":
