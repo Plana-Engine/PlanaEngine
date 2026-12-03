@@ -11,13 +11,21 @@
     aligned by wall clock and cut where the timeline started, so the clip starts at timeline time 0 and shows the
     real audio/video sync a player sees.
 
+    Capture runs at the display's exact refresh rate (DWM, e.g. 60000/1001) unless -Fps is given, so the recorder
+    neither drops nor duplicates frames just because the display is 59.94 Hz.
+
     While recording, the engine is sampled over the agent IPC with `perf.snapshot {"gpu": false}` (no GPU wait, so
-    sampling does not stall the frames it measures): frames presented, long frames (wall time > 1.5 fixed ticks,
-    25 ms at 60 Hz: a 60 Hz display slot got no new image) and audio output underruns. The result JSON next to the
-    mp4 puts those beside ffmpeg's dropped/duplicated frames and gives a verdict:
-      clean     no recorder drops, no engine long frames, no audio underruns
+    sampling does not stall the frames it measures). Engine hitches are counted as missed refreshes: per sample,
+    the engine's own elapsed wall time times the refresh rate, minus the frames it presented. (CPU frame times
+    alone cannot tell: with FIFO vsync the frame loop blocks in bursts, ~3 refreshes every third frame, while the
+    display still gets a new image every refresh.) Audio output underruns come from the same snapshots. The result
+    JSON next to the mp4 puts those beside ffmpeg's dropped/duplicated frames and gives a verdict:
+      clean     no recorder drops, no missed refreshes, no audio underruns
       recorder  only the recorder dropped or duplicated frames; the engine kept pace
-      engine    the engine had long frames or audio underruns (times listed in engine.long_frame_events)
+      engine    the engine missed refreshes or underran audio (times listed in engine.hitch_events)
+
+    The clip starts where the timeline's first sound is heard (the timeline is held silent at 0 until then); video
+    is cut at the same wall-clock instant, so the clip shows the real audio/video offset a player sees.
 
     Windows only. Needs an unlocked desktop with the window unobscured, ffmpeg (on PATH, ShareX's copy, or
     -Ffmpeg), and the engine playing on the default playback device. Close other apps that make sound first.
@@ -34,7 +42,8 @@ param(
     [double]$Seconds = 0,
     [int]$Width = 1280,
     [int]$Height = 720,
-    [int]$Fps = 60,
+    # Capture/output frame rate. 0 = the display's refresh rate.
+    [double]$Fps = 0,
     [string]$Preset = "windows-release",
     # Default: build/video/<scene name>_realtime.mp4 (the result JSON goes next to it).
     [string]$Out = "",
@@ -107,6 +116,7 @@ function Get-Perf($Conn) {
     return [pscustomobject]@{
         T = $script:Clock.Elapsed.TotalSeconds
         Frames = [double]$Perf.frames_executed
+        TotalMs = [double]$Perf.frame_wall_time_ms.total_ms
         LongFrames = [double]$Perf.frame_wall_time_ms.long_frames
         MaxMs = [double]$Perf.frame_wall_time_ms.max_ms
         Underruns = [double]$Perf.audio_output.underrun_frames
@@ -181,6 +191,38 @@ public static class RealtimeRecorder {
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref Point p);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+
+    // DWM_TIMING_INFO is declared with 1-byte packing (292 bytes); only cbSize and rateRefresh are read here.
+    [DllImport("dwmapi.dll")] static extern int DwmGetCompositionTimingInfo(IntPtr hwnd, byte[] info);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DevMode {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+        public short SpecVersion, DriverVersion, Size, DriverExtra; public int Fields;
+        public int PositionX, PositionY, DisplayOrientation, DisplayFixedOutput;
+        public short Color, Duplex, YResolution, TTOption, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string FormName;
+        public short LogPixels; public int BitsPerPel, PelsWidth, PelsHeight, DisplayFlags, DisplayFrequency;
+        public int IcmMethod, IcmIntent, MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string device, int mode, ref DevMode dm);
+
+    // Exact refresh rate as "<numerator> <denominator>" (e.g. "60000 1001"). Falls back to the mode's integer rate,
+    // read the NTSC way Windows reports it (59 -> 60000/1001).
+    public static string GetRefreshRate() {
+        var info = new byte[292];
+        BitConverter.GetBytes(292).CopyTo(info, 0);
+        if (DwmGetCompositionTimingInfo(IntPtr.Zero, info) >= 0) {
+            uint num = BitConverter.ToUInt32(info, 4), den = BitConverter.ToUInt32(info, 8);
+            if (num > 0 && den > 0) return num + " " + den;
+        }
+        var dm = new DevMode(); dm.Size = (short)Marshal.SizeOf(typeof(DevMode));
+        if (EnumDisplaySettings(null, -1 /* ENUM_CURRENT_SETTINGS */, ref dm) && dm.DisplayFrequency > 1) {
+            int hz = dm.DisplayFrequency;
+            if (hz == 23 || hz == 29 || hz == 59 || hz == 119) return ((hz + 1) * 1000) + " 1001";
+            return hz + " 1";
+        }
+        return "60 1";
+    }
 
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorCo {}
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -287,6 +329,16 @@ public static class RealtimeRecorder {
 }
 '@
     [void][RealtimeRecorder]::SetProcessDPIAware()
+    $null = [RealtimeRecorder]::GetRefreshRate() -match '(\d+) (\d+)'
+    $RefreshNum = [long]$Matches[1]
+    $RefreshDen = [long]$Matches[2]
+    $RefreshHz = $RefreshNum / [double]$RefreshDen
+    if ($Fps -le 0) {
+        $Fps = $RefreshHz
+        $FpsArg = "$RefreshNum/$RefreshDen"
+    } else {
+        $FpsArg = "$Fps"
+    }
     $script:Clock = [System.Diagnostics.Stopwatch]::StartNew()
     $TicksToSeconds = 1.0 / [System.Diagnostics.Stopwatch]::Frequency
     $ClockStartTicks = [System.Diagnostics.Stopwatch]::GetTimestamp()
@@ -294,7 +346,7 @@ public static class RealtimeRecorder {
     $ClockStartUnix = ([DateTime]::UtcNow - [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
 
     # ---- Engine ------------------------------------------------------------------------------------------------------
-    Write-Step "Launching $SceneName (${Width}x${Height}, agent port $AgentPort)..."
+    Write-Step ("Launching $SceneName (${Width}x${Height}, agent port $AgentPort); display {0:F3} Hz, capture $FpsArg fps" -f $RefreshHz)
     $PlanaArgs = @("--window", "--no-validation", "--no-hot-reload", "--content-root", "content", "--scene", $Scene,
         "--width", "$Width", "--height", "$Height", "--agent-port", "$AgentPort")
     $Plana = Start-Process -FilePath $Exe -ArgumentList $PlanaArgs -WorkingDirectory $RepoRoot -PassThru
@@ -336,7 +388,7 @@ public static class RealtimeRecorder {
     $Total = $LeadIn + $Seconds + 0.5
     Write-Step "Recording ${GrabW}x${GrabH} at $($Origin.X),$($Origin.Y) for $([math]::Round($Total, 1)) s with $Ffmpeg"
     [RealtimeRecorder]::StartLoopback($AudioFile)
-    $GrabArgs = @("-hide_banner", "-y", "-stats_period", "0.1", "-f", "gdigrab", "-framerate", "$Fps", "-draw_mouse", "0",
+    $GrabArgs = @("-hide_banner", "-y", "-stats_period", "0.1", "-f", "gdigrab", "-framerate", $FpsArg, "-draw_mouse", "0",
         "-offset_x", "$($Origin.X)", "-offset_y", "$($Origin.Y)", "-video_size", "${GrabW}x${GrabH}", "-i", "desktop",
         "-t", ("{0:F3}" -f $Total), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "14", "`"$GrabFile`"")
     $FfmpegProc = Start-Process -FilePath $Ffmpeg -ArgumentList $GrabArgs -RedirectStandardError $GrabLog -NoNewWindow -PassThru
@@ -392,26 +444,32 @@ public static class RealtimeRecorder {
     $Plana = $null
 
     # ---- Engine stats over the recorded window -----------------------------------------------------------------------
+    # Missed refreshes per sample: the engine's own elapsed wall time (sum of its frame times, so agent latency does
+    # not enter) times the refresh rate, minus the frames it presented. The per-sample values telescope, so the total
+    # only carries frame-boundary noise from the two ends.
     $End = $Samples[$Samples.Count - 1]
-    $Elapsed = $End.T - $Baseline.T
+    $Elapsed = ($End.TotalMs - $Baseline.TotalMs) / 1000.0
     $Events = @()
     $MaxMs = 0.0
+    $MissedSum = 0.0
     for ($I = 1; $I -lt $Samples.Count; $I++) {
         $Prev = $Samples[$I - 1]
         $Cur = $Samples[$I]
         if ($Cur.MaxMs -gt $MaxMs) { $MaxMs = $Cur.MaxMs }
-        $Long = $Cur.LongFrames - $Prev.LongFrames
+        $Missed = ($Cur.TotalMs - $Prev.TotalMs) / 1000.0 * $RefreshHz - ($Cur.Frames - $Prev.Frames)
+        $MissedSum += $Missed
         $Under = $Cur.Underruns - $Prev.Underruns
-        if ($Long -gt 0 -or $Under -gt 0) {
+        if ($Missed -ge 1.5 -or $Under -gt 0) {
             $Events += [ordered]@{
                 timeline_seconds = [math]::Round($Prev.T - $PlayAt, 2)
-                long_frames = [int]$Long
+                missed_refreshes = [math]::Round($Missed, 1)
                 max_frame_ms = [math]::Round($Cur.MaxMs, 2)
                 audio_underrun_frames = [int]$Under
             }
         }
     }
     $Presented = $End.Frames - $Baseline.Frames
+    $MissedTotal = [int][math]::Round([math]::Max(0.0, $MissedSum))
     $LongTotal = [int]($End.LongFrames - $Baseline.LongFrames)
     $UnderrunTotal = [int]($End.Underruns - $Baseline.Underruns)
 
@@ -421,51 +479,64 @@ public static class RealtimeRecorder {
     $Final = $AllProgress[$AllProgress.Count - 1]
     $CapturedSeconds = $Final.Frame / [double]$Fps
 
-    # ---- Cut at the timeline start, align audio by wall clock, encode ------------------------------------------------
+    # ---- Cut where the timeline's first sound is heard, video at the same wall-clock instant, encode -----------------
+    # ffmpeg writes its reports to stderr; under "Stop", PS 5.1 turns 2>&1 native stderr into a terminating error.
     $VideoCut = [math]::Max(0.0, $PlayAt - $VideoStart)
     $AudioCut = [math]::Max(0.0, $PlayAt - $AudioStart)
+    $ErrorActionPreference = "Continue"
+    $RawSilence = & $Ffmpeg -hide_banner -nostats -f f32le -ar $AudioRate -ac $AudioChannels -i $AudioFile `
+        -af "silencedetect=n=-50dB:d=0.05" -f null - 2>&1 | Out-String
+    $ErrorActionPreference = "Stop"
+    $AudioLatency = $null
+    foreach ($Match in [regex]::Matches($RawSilence, 'silence_end:\s*([\d\.]+)')) {
+        $SoundAt = [double]$Match.Groups[1].Value
+        if ($SoundAt -ge $AudioCut - 0.05) {
+            if ($SoundAt - $AudioCut -le 1.0) { $AudioLatency = [math]::Max(0.0, $SoundAt - $AudioCut) }
+            break
+        }
+    }
+    if ($null -ne $AudioLatency) {
+        $AudioCut += $AudioLatency
+        $VideoCut += $AudioLatency
+    }
     $Duration = [math]::Min($Seconds, $CapturedSeconds - $VideoCut)
     Write-Step "Encoding $Out ..."
     $EncodeArgs = @("-hide_banner", "-loglevel", "error", "-y",
         "-ss", ("{0:F3}" -f $VideoCut), "-i", $GrabFile,
         "-f", "f32le", "-ar", "$AudioRate", "-ac", "$AudioChannels", "-ss", ("{0:F3}" -f $AudioCut), "-i", $AudioFile,
         "-t", ("{0:F3}" -f $Duration), "-map", "0:v", "-map", "1:a",
-        "-c:v", "libx264", "-preset", "slow", "-crf", "22", "-pix_fmt", "yuv420p", "-r", "$Fps",
+        "-c:v", "libx264", "-preset", "slow", "-crf", "22", "-pix_fmt", "yuv420p", "-r", $FpsArg,
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", $Out)
     & $Ffmpeg @EncodeArgs
     if ($LASTEXITCODE -ne 0) { throw "ffmpeg encode failed" }
 
-    # Audio level and first sound (relative to the clip start) as a quick sanity check.
-    # ffmpeg writes this report to stderr; under "Stop", PS 5.1 turns 2>&1 native stderr into a terminating error.
     $ErrorActionPreference = "Continue"
-    $LevelLog = & $Ffmpeg -hide_banner -nostats -i $Out -map 0:a -af "silencedetect=n=-50dB:d=0.2,volumedetect" -f null - 2>&1 | Out-String
+    $LevelLog = & $Ffmpeg -hide_banner -nostats -i $Out -map 0:a -af "volumedetect" -f null - 2>&1 | Out-String
     $ErrorActionPreference = "Stop"
     $MeanDb = $null
     if ($LevelLog -match 'mean_volume:\s*(-?[\d\.]+) dB') { $MeanDb = [double]$Matches[1] }
-    $FirstSound = 0.0
-    if ($LevelLog -match 'silence_start:\s*0(\.0+)?\s') {
-        $FirstSound = $null
-        if ($LevelLog -match 'silence_end:\s*([\d\.]+)') { $FirstSound = [double]$Matches[1] }
-    }
 
     # ---- Verdict -----------------------------------------------------------------------------------------------------
     $RecorderLoss = $Final.Drop + $Final.Dup
-    if ($LongTotal -gt 0 -or $UnderrunTotal -gt 0) {
+    if ($MissedTotal -ge 2 -or $UnderrunTotal -gt 0) {
         $Verdict = "engine"
-        $Explain = "engine had $LongTotal long frame(s) > $($Baseline.ThresholdMs) ms and $UnderrunTotal audio underrun frame(s); recorder dropped $($Final.Drop), duplicated $($Final.Dup)"
+        $Explain = "engine missed $MissedTotal refresh(es) and underran $UnderrunTotal audio frame(s); recorder dropped $($Final.Drop), duplicated $($Final.Dup)"
     } elseif ($RecorderLoss -gt 0) {
         $Verdict = "recorder"
-        $Explain = "engine kept pace (no long frames, no audio underruns); the $($Final.Drop) dropped / $($Final.Dup) duplicated frames are recorder-side (gdigrab capture timing)"
+        $Explain = "engine kept pace (no missed refreshes, no audio underruns); the $($Final.Drop) dropped / $($Final.Dup) duplicated frames are recorder-side (gdigrab capture timing)"
     } else {
         $Verdict = "clean"
-        $Explain = "no recorder drops, no engine long frames, no audio underruns"
+        $Explain = "no recorder drops, no missed refreshes, no audio underruns"
     }
 
+    $AudioLatencyOut = $null
+    if ($null -ne $AudioLatency) { $AudioLatencyOut = [math]::Round($AudioLatency, 3) }
     $Result = [ordered]@{
         output = $Out
         scene = $Scene
         seconds = [math]::Round($Duration, 3)
-        fps = $Fps
+        fps = [math]::Round($Fps, 3)
+        display_refresh_hz = [math]::Round($RefreshHz, 3)
         capture = [ordered]@{ x = $Origin.X; y = $Origin.Y; width = $GrabW; height = $GrabH }
         verdict = $Verdict
         verdict_detail = $Explain
@@ -479,20 +550,22 @@ public static class RealtimeRecorder {
             window_seconds = [math]::Round($Elapsed, 3)
             frames_presented = [int]$Presented
             presented_fps = [math]::Round($Presented / [math]::Max($Elapsed, 0.001), 2)
-            long_frame_threshold_ms = $Baseline.ThresholdMs
-            long_frames = $LongTotal
+            missed_refreshes = $MissedTotal
             max_frame_ms = [math]::Round($MaxMs, 2)
+            # CPU-side only: with FIFO vsync the loop blocks in bursts, so this is not a display-miss count.
+            cpu_long_frames = $LongTotal
+            cpu_long_frame_threshold_ms = $Baseline.ThresholdMs
             audio_device_open = $End.DeviceOpen
             audio_underrun_frames = $UnderrunTotal
             samples = $Samples.Count
-            long_frame_events = $Events
+            hitch_events = $Events
         }
         audio = [ordered]@{
             sample_rate = $AudioRate
             channels = $AudioChannels
             mean_volume_db = $MeanDb
-            first_sound_seconds = $FirstSound
-            offset_video_minus_audio_start_seconds = [math]::Round($VideoStart - $AudioStart, 3)
+            # Play request -> first sound in the loopback capture (engine audio latency); null = no sound found.
+            latency_after_play_seconds = $AudioLatencyOut
         }
     }
     $Json = $Result | ConvertTo-Json -Depth 6

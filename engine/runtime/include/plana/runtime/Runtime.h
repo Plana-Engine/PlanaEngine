@@ -167,9 +167,10 @@ struct RuntimeStats {
     f64 TotalWallTimeMs = 0.0;
     f64 AvgFrameTimeMs = 0.0;
     f64 MaxFrameTimeMs = 0.0;
-    // TimedFrames whose wall time exceeded GetLongFrameThresholdMs() (1.5 fixed ticks, 25 ms at 60 Hz): each one
-    // left a 60 Hz display slot without a new image. A running counter (never reset by perf.snapshot reset_peaks),
-    // so a recorder takes deltas between two snapshots.
+    // TimedFrames whose CPU wall time exceeded GetLongFrameThresholdMs() (1.5 fixed ticks, 25 ms at 60 Hz). A running
+    // counter (never reset by perf.snapshot reset_peaks); take deltas between snapshots. Meaningful for headless and
+    // uncapped runs; with FIFO vsync the frame loop blocks in bursts (~3 refreshes every third frame) while the
+    // display still updates every refresh, so a window run counts display misses from frames vs elapsed time instead.
     u64 LongFrames = 0;
     usize LastFrameArenaBytes = 0;
     usize PeakFrameArenaBytes = 0;
