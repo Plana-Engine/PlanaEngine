@@ -4,7 +4,6 @@
   "display_name": "M4 차량 샌드박스",
   "executable": "plana_vehicle_sandbox",
   "game_module": "VehicleSandbox",
-  "kind": "sample",
   "module_class": "plana::games::vehicle_sandbox::VehicleSandboxModule",
   "module_header": "plana/games/vehicle_sandbox/VehicleSandboxModule.h",
   "module_target": "plana_vehicle_sandbox_lib",
