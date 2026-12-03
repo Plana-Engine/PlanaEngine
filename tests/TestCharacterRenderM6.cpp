@@ -21,6 +21,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -158,6 +159,82 @@ TEST_CASE(
         }
     }
 
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Toon debug views show raw Toon terms without exposure or post effects", "[render][toon][debugview]") {
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeShowcaseConfig("m6_character_closeup", 320, 240))) {
+        core::Logger::SetConsoleEnabled(PrevConsole);
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Toon debug view test");
+    }
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    render::Renderer* Ren = Engine.GetRenderer();
+    REQUIRE(Ren != nullptr);
+
+    // Share of pixels whose color passes Pick.
+    const auto PixelShare = [](const render::ImageRgba8& Img, const auto& Pick) {
+        usize Hits = 0;
+        const usize Count = usize{Img.Width} * Img.Height;
+        for (usize Idx = 0; Idx < Count; ++Idx) {
+            const int R = Img.Pixels[Idx * 4u + 0u];
+            const int G = Img.Pixels[Idx * 4u + 1u];
+            const int B = Img.Pixels[Idx * 4u + 2u];
+            if (Pick(R, G, B)) {
+                ++Hits;
+            }
+        }
+        return static_cast<double>(Hits) / static_cast<double>(Count);
+    };
+
+    std::string PatchErr;
+    for (const std::string_view View : {"ToonRamp", "ToonShadow", "ToonFaceSdf", "PartRole"}) {
+        INFO("render_debug_view " << View);
+        REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"render_debug_view", View}}, PatchErr));
+        REQUIRE(Engine.StepFrames(3) == 3ULL);
+
+        // The close-up profile enables DoF, bloom and color grading; data views drop all three.
+        CHECK_FALSE(GraphHasPass(*Ren, "BokehDepthOfFieldPass"));
+        CHECK_FALSE(GraphHasPass(*Ren, "BloomPrefilterPass"));
+        CHECK_FALSE(Ren->GetLastFrameStats().ColorGradingApplied);
+
+        if (View == "PartRole") {
+            render::ImageRgba8 Captured{};
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
+            REQUIRE(Captured.IsValid());
+            // Hair is purple (0.6, 0.3, 1.0): blue strongest, red clearly above green.
+            const auto IsPurple = [](int R, int G, int B) {
+                return B > R + 15 && R > G + 30;
+            };
+            const double Purple = PixelShare(Captured, IsPurple);
+            INFO("purple (Hair) pixel share " << Purple);
+            CHECK(Purple > 0.01);
+
+            // A live material.patch reaches the next frame: the cloth top turns Hair (purple), then back.
+            nlohmann::json PatchResult;
+            REQUIRE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"role", "Hair"}}, PatchResult, PatchErr));
+            REQUIRE(Engine.StepFrames(3) == 3ULL);
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
+            const double PurpleAfter = PixelShare(Captured, IsPurple);
+            INFO("purple share with the cloth patched to Hair " << PurpleAfter);
+            CHECK(PurpleAfter > Purple + 0.005);
+            CHECK(Engine.ResetMaterialOverrides({}) == 1u);
+        }
+    }
+
+    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"render_debug_view", "Lit"}}, PatchErr));
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(GraphHasPass(*Ren, "BokehDepthOfFieldPass"));
+    CHECK(GraphHasPass(*Ren, "BloomPrefilterPass"));
+
+    const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
+    CHECK(Val.ErrorCount == 0u);
+    CHECK(Val.WarningCount == 0u);
+
+    Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
@@ -320,6 +397,81 @@ TEST_CASE(
         Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM ==
         Catch::Approx(1.25f)
     );
+
+    Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("material.get / material.patch / material.reset override cooked looks live", "[runtime][toon][material]") {
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    runtime::RuntimeConfig Cfg = MakeShowcaseConfig("m6_character_closeup", 64, 64);
+    Cfg.Graphics = runtime::GraphicsMode::Disabled;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Cfg));
+    std::string Err;
+
+    // 1. A model name lists the materials its meshes use, in the cook.json vocabulary.
+    nlohmann::json Listed;
+    REQUIRE(Engine.InspectMaterials("toon_test_kit", Listed, Err));
+    REQUIRE(Listed["materials"].size() >= 7u);
+    nlohmann::json Cloth;
+    for (const nlohmann::json& Entry : Listed["materials"]) {
+        if (Entry["path"] == "toon_test_kit/mat_5") {
+            Cloth = Entry;
+        }
+    }
+    REQUIRE(Cloth.is_object());
+    CHECK(Cloth["source_name"] == "Kit_Tops_CLOTH");
+    CHECK(Cloth["overridden"] == false);
+    CHECK(Cloth["values"]["role"] == "Cloth");
+    CHECK(Cloth["values"]["shading_model"] == "Toon");
+
+    // 2. A patch keeps unnamed fields, reports only the changed ones as a ready cook.json rule, and reaches the
+    //    render scene.
+    nlohmann::json Patched;
+    REQUIRE(Engine.PatchMaterial(
+        "toon_test_kit/mat_5",
+        {{"role", "Hair"}, {"toon_params", nlohmann::json::array({0.5})}},
+        Patched,
+        Err
+    ));
+    CHECK(Patched["values"]["role"] == "Hair");
+    CHECK(Patched["values"]["toon_params"] == nlohmann::json{0.5, 1.0, 1.0, 1.0});
+    CHECK(
+        Patched["cook_json_rule"] ==
+        nlohmann::json{{"name", "Kit_Tops_CLOTH"}, {"role", "Hair"}, {"toon_params", {0.5, 1.0, 1.0, 1.0}}}
+    );
+    const render::RenderScene Scene = Engine.BuildWorldRenderScene();
+    REQUIRE(Scene.MaterialOverrides != nullptr);
+    const auto Found = Scene.MaterialOverrides->find("toon_test_kit/mat_5");
+    REQUIRE(Found != Scene.MaterialOverrides->end());
+    CHECK(Found->second.PartRole == asset::MaterialPartRole::Hair);
+
+    // A second patch builds on the first.
+    REQUIRE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"outline", false}}, Patched, Err));
+    CHECK(Patched["values"]["role"] == "Hair");
+    CHECK(Patched["values"]["outline"] == false);
+
+    // 3. Bad input changes nothing.
+    CHECK_FALSE(
+        Engine.PatchMaterial("toon_test_kit/mat_5", {{"base_color", nlohmann::json::array({1.0})}}, Patched, Err)
+    );
+    CHECK_FALSE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"role", "Tail"}}, Patched, Err));
+    CHECK_FALSE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"toon_params", {1, 2, 3, 4, 5}}}, Patched, Err));
+    CHECK_FALSE(Engine.PatchMaterial("toon_test_kit/no_such_mat", {{"role", "Hair"}}, Patched, Err));
+    REQUIRE(Engine.InspectMaterials("toon_test_kit/mat_5", Listed, Err));
+    CHECK(Listed["materials"][0]["overridden"] == true);
+    CHECK(Listed["materials"][0]["values"]["role"] == "Hair");
+    CHECK(Listed["materials"][0]["values"]["outline"] == false);
+    CHECK(Listed["materials"][0]["cooked"]["role"] == "Cloth");
+
+    // 4. Reset drops the override; a scene extracted before keeps its own snapshot.
+    CHECK(Engine.ResetMaterialOverrides("toon_test_kit/mat_5") == 1u);
+    CHECK(Engine.ResetMaterialOverrides({}) == 0u);
+    CHECK(Engine.BuildWorldRenderScene().MaterialOverrides == nullptr);
+    CHECK(Scene.MaterialOverrides->contains("toon_test_kit/mat_5"));
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);

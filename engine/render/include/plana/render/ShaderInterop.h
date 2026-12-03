@@ -47,6 +47,10 @@ inline constexpr u32 DebugViewWorldNormal = 1u;
 inline constexpr u32 DebugViewOrmMaterial = 2u;
 inline constexpr u32 DebugViewCsmCascades = 3u;
 inline constexpr u32 DebugViewScreenOcclusion = 4u;
+inline constexpr u32 DebugViewToonRamp = 5u;
+inline constexpr u32 DebugViewToonShadow = 6u;
+inline constexpr u32 DebugViewToonFaceSdf = 7u;
+inline constexpr u32 DebugViewPartRole = 8u;
 
 // `CullPushConstants::FilterFlags` (CullFilter* in `CullInstances.slang`): which instances one GPU
 // culling dispatch keeps.

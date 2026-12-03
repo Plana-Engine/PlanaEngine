@@ -33,6 +33,11 @@ namespace {
 static_assert(static_cast<u32>(asset::ShadingModelId::Toon) <= interop::InstanceOverrideModelMask);
 static_assert(static_cast<u32>(RenderShadingOverride::Toon) - 1u <= interop::InstanceOverrideModelMask);
 
+// Debug views that show data rather than the lit image (every view except Lit and the tinted CsmCascades).
+bool IsRawDebugView(u32 DebugViewMode) noexcept {
+    return DebugViewMode != interop::DebugViewLit && DebugViewMode != interop::DebugViewCsmCascades;
+}
+
 // GpuFogParams.Flags bits above the beam method (keep in sync with Volumetrics.slang).
 constexpr u32 FogFlagStableFroxels = 1u << 2u;
 constexpr u32 FogFlagXyJitter = 1u << 3u;
@@ -1190,7 +1195,7 @@ struct Renderer::ImplState {
     bool PrepareVolumetrics(const CameraData& Cam, u32 RingSlot, u32 ViewW, u32 ViewH) {
         FogActive = false;
         const RenderVolumetricSettings& Fog = ActiveScene.Volumetrics;
-        if (!Fog.Enabled) {
+        if (!Fog.Enabled || IsRawDebugView(ActiveScene.PostProcess.DebugViewMode)) {
             FogHistoryValid = false;
             return true;
         }
@@ -2637,6 +2642,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     if (UsePbr) {
         PLANA_PROFILE_SCOPE("Renderer::PreparePbrFrame");
         Impl->AssetCache.BeginFrameUploads();
+        Impl->AssetCache.SetMaterialOverrides(Impl->ActiveScene.MaterialOverrides);
         if (Impl->Assets != nullptr) {
             (void)Impl->AssetCache.EvictUnreferenced(*Impl->Assets);
         }
@@ -4303,7 +4309,16 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             Impl->TaaHistoryValid = false;
         }
 
-        const RenderPostProcessSettings PostCfg = Impl->ActiveScene.PostProcess;
+        // Data debug views (normals, material, occlusion, Toon terms) show raw shader values: no exposure, bloom,
+        // depth of field or color grading, and a near-identity tone curve. Lit and CsmCascades keep the full look.
+        RenderPostProcessSettings PostCfg = Impl->ActiveScene.PostProcess;
+        const bool RawDebugView = IsRawDebugView(PostCfg.DebugViewMode);
+        if (RawDebugView) {
+            PostCfg.DepthOfField.Enabled = false;
+            PostCfg.Bloom.Enabled = false;
+            PostCfg.ColorGrading.Enabled = false;
+            PostCfg.ToneMapper = ToneMapOperator::Neutral;
+        }
 
         // Pass 8b (Optional): Physically based Bokeh Depth of Field (thin-lens CoC from scene depth)
         const RenderDepthOfFieldSettings& DofCfg = PostCfg.DepthOfField;
@@ -4527,7 +4542,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     Builder.MarkSideEffect();
                 }
             },
-            [this, ViewW, ViewH, ResolvedHdrBindless, BloomResultBindless, PostCfg](rhi::CommandList& PassCmd) {
+            [this, ViewW, ViewH, ResolvedHdrBindless, BloomResultBindless, PostCfg, RawDebugView](
+                rhi::CommandList& PassCmd
+            ) {
                 PassCmd.SetViewportAndScissor(ViewW, ViewH, false);
                 PassCmd.BindGraphicsPipeline(Impl->Pipelines.ToneMapPipeline);
 
@@ -4535,8 +4552,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 Push.HdrTextureBindless = ResolvedHdrBindless;
                 Push.ExposureBufferBindless = Impl->ExposureBindless;
                 Push.ToneMapOperator = static_cast<u32>(PostCfg.ToneMapper);
-                Push.UseExposureBuffer = 1u;
-                Push.ManualExposureScale = std::exp2(PostCfg.ExposureCompensationEv);
+                Push.UseExposureBuffer = RawDebugView ? 0u : 1u;
+                Push.ManualExposureScale = RawDebugView ? 1.0f : std::exp2(PostCfg.ExposureCompensationEv);
                 Push.BloomTextureBindless = BloomResultBindless;
                 Push.BloomIntensity = std::max(PostCfg.Bloom.Intensity, 0.0f);
                 const RenderColorGradingSettings& Grading = PostCfg.ColorGrading;

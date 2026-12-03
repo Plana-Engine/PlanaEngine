@@ -86,6 +86,12 @@ private:
     bool HandleTuningGet(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     bool HandleTuningPatch(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     bool HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleMaterial(
+        std::string_view Action,
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
     // timeline.play / pause / seek / inspect (M8 T2); Action is the part after "timeline.".
     bool HandleTimeline(
         std::string_view Action,

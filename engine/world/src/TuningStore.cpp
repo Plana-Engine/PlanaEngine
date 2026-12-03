@@ -20,12 +20,16 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
         {.Name = "Fxaa", .Value = static_cast<i64>(TuningAntiAliasing::Fxaa)},
         {.Name = "Taa", .Value = static_cast<i64>(TuningAntiAliasing::Taa)},
     }};
-    static const std::array<core::EnumEntry, 5> DebugViewOptions = {{
+    static const std::array<core::EnumEntry, 9> DebugViewOptions = {{
         {.Name = "Lit", .Value = static_cast<i64>(TuningDebugView::Lit)},
         {.Name = "WorldNormal", .Value = static_cast<i64>(TuningDebugView::WorldNormal)},
         {.Name = "OrmMaterial", .Value = static_cast<i64>(TuningDebugView::OrmMaterial)},
         {.Name = "CsmCascades", .Value = static_cast<i64>(TuningDebugView::CsmCascades)},
         {.Name = "ScreenOcclusion", .Value = static_cast<i64>(TuningDebugView::ScreenOcclusion)},
+        {.Name = "ToonRamp", .Value = static_cast<i64>(TuningDebugView::ToonRamp)},
+        {.Name = "ToonShadow", .Value = static_cast<i64>(TuningDebugView::ToonShadow)},
+        {.Name = "ToonFaceSdf", .Value = static_cast<i64>(TuningDebugView::ToonFaceSdf)},
+        {.Name = "PartRole", .Value = static_cast<i64>(TuningDebugView::PartRole)},
     }};
 
     static const core::TypeDescriptor Desc =
@@ -146,7 +150,13 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
                 &EngineTuningParams::RenderDebugView,
                 DebugViewOptions,
                 core::FieldFlags::Default,
-                "Debug visualization mode (Lit, WorldNormal, OrmMaterial, CsmCascades, ScreenOcclusion)"
+                "Debug visualization mode. Lit; WorldNormal; OrmMaterial (r=AO, g=roughness, b=metallic); CsmCascades; "
+                "ScreenOcclusion (r=AO, g=contact shadow); ToonRamp (Toon ramp coordinate after face SDF and "
+                "shadows, black = not Toon); ToonShadow (black = cast shadow, red = bangs shadow); ToonFaceSdf "
+                "(gray = face SDF light, blue = spherical fallback without an SDF texture); PartRole (peach Face, "
+                "coral Skin, purple Hair, cyan Eye, yellow Brow, green Cloth, blue Metal, gray None, near-black "
+                "not Toon). Every view except Lit and CsmCascades shows raw values: no exposure, bloom, depth of "
+                "field, fog or color grading"
             )
             .Field(
                 "draw_physics_colliders",
