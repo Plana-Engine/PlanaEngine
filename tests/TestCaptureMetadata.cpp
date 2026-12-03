@@ -179,7 +179,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         CHECK(Metadata["scene"] == "engine://scenes/capture.scene.json");
         CHECK(Metadata["sim_tick"] == Fixture.Engine.GetStats().SimTicksExecuted);
         REQUIRE(Metadata["camera"].is_object());
-        CHECK(Metadata["camera"]["uuid"] == CameraUuidText);
+        CHECK(Metadata["camera"]["uuid"] == std::string{CameraUuidText});
         CHECK(Metadata["camera"]["name"] == "ShotCamera");
         CHECK(Metadata["camera"]["components"]["Transform"]["position"] == nlohmann::json{3.0, 2.0, 1.0});
         CHECK(Metadata["camera"]["components"]["Camera"]["fov_y_degrees"] == 40.0);
@@ -204,7 +204,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         const nlohmann::json Restored = Invoke(Dispatcher, "capture.restore", {{"path", "captures/restore_test.png"}});
         CHECK(Restored["scene_loaded"] == true);
         CHECK(Restored["camera_restored"] == true);
-        CHECK(Restored["camera_uuid"] == CameraUuidText);
+        CHECK(Restored["camera_uuid"] == std::string{CameraUuidText});
         CHECK(Restored["same_commit"] == true);
         CHECK(Restored["same_config"] == true);
         CHECK(Restored["warnings"].empty());
