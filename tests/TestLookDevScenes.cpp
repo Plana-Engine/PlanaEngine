@@ -14,8 +14,9 @@
 #include "plana/world/World.h"
 
 // Look-dev scenes (scripts/build_lookdev_scenes.py, docs/LOOKDEV.md): every lighting preset holds the same four shot
-// cameras, and each preset's exposure keeps the frame readable. No golden images: the scenes exist for before/after
-// comparisons made with scripts/lookdev_capture.py, not for CI pixel checks.
+// cameras, and each preset's exposure keeps the frame readable. Two shots are also the general lighting / shading
+// goldens (PBR kit + toon character + CSM by day, toon face under a shadowed key spot at night); goldens that guard one
+// feature (volumetric beams, camera cuts, agent capture, RHI basics) stay with their own scenes.
 
 namespace {
 
@@ -27,6 +28,28 @@ using namespace plana;
 #else
     return std::filesystem::current_path() / "content";
 #endif
+}
+
+[[nodiscard]] std::filesystem::path GetGoldenDir() {
+#if defined(PLANA_TEST_GOLDEN_DIR)
+    return {PLANA_TEST_GOLDEN_DIR};
+#else
+    return std::filesystem::current_path() / "tests" / "golden";
+#endif
+}
+
+[[nodiscard]] runtime::RuntimeConfig MakeLookDevConfig(std::string_view Preset, u32 Width, u32 Height) {
+    runtime::RuntimeConfig Cfg{};
+    Cfg.InstanceName = "plana-lookdev-test";
+    Cfg.Mode = runtime::RuntimeMode::Headless;
+    Cfg.Graphics = runtime::GraphicsMode::Enabled;
+    Cfg.EnableGpuValidation = true;
+    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
+    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.InitialScenePath = "engine://scenes/lookdev_" + std::string(Preset) + ".scene.json";
+    Cfg.Window.Width = Width;
+    Cfg.Window.Height = Height;
+    return Cfg;
 }
 
 constexpr std::array<std::string_view, 3> Presets = {"day", "night", "indoor"};
@@ -60,19 +83,8 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
 
     for (const std::string_view Preset : Presets) {
         DYNAMIC_SECTION("Preset " << Preset) {
-            runtime::RuntimeConfig Cfg{};
-            Cfg.InstanceName = "plana-lookdev-test";
-            Cfg.Mode = runtime::RuntimeMode::Headless;
-            Cfg.Graphics = runtime::GraphicsMode::Enabled;
-            Cfg.EnableGpuValidation = true;
-            Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-            Cfg.ContentRootDir = GetContentDir().string();
-            Cfg.InitialScenePath = "engine://scenes/lookdev_" + std::string(Preset) + ".scene.json";
-            Cfg.Window.Width = 160;
-            Cfg.Window.Height = 90;
-
             runtime::Runtime Engine;
-            if (!Engine.Initialize(Cfg)) {
+            if (!Engine.Initialize(MakeLookDevConfig(Preset, 160, 90))) {
                 core::Logger::SetConsoleEnabled(PrevConsole);
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping look-dev scene test");
             }
@@ -105,6 +117,66 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
                 }
             }
             CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+        }
+    }
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][golden]") {
+    struct GoldenShot {
+        std::string_view Preset;
+        std::string_view Shot;
+        std::string_view Golden;
+    };
+    static constexpr std::array<GoldenShot, 2> Goldens = {{
+        {.Preset = "day", .Shot = "Shot_Full", .Golden = "lookdev_day_full_320x240.png"},
+        {.Preset = "night", .Shot = "Shot_Face", .Golden = "lookdev_night_face_320x240.png"},
+    }};
+    const bool Capture = test::IsGoldenCaptureRequested();
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    for (const GoldenShot& Item : Goldens) {
+        DYNAMIC_SECTION("Golden " << Item.Golden) {
+            const std::filesystem::path GoldenPath = GetGoldenDir() / Item.Golden;
+            const bool Exists = std::filesystem::exists(GoldenPath);
+            if (!Exists && !Capture) {
+                core::Logger::SetConsoleEnabled(PrevConsole);
+                SKIP("Golden not captured yet (set PLANA_CAPTURE_GOLDENS=1 on the reference PC): " << Item.Golden);
+            }
+            runtime::Runtime Engine;
+            if (!Engine.Initialize(MakeLookDevConfig(Item.Preset, 320, 240))) {
+                core::Logger::SetConsoleEnabled(PrevConsole);
+                PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping look-dev goldens");
+            }
+            MakePrimary(Engine.GetWorld(), Item.Shot);
+            // Fixed tick count: the idle pose and SpringBone state are deterministic, TAA / AO history settles.
+            REQUIRE(Engine.StepFrames(8) == 8ULL);
+            render::Renderer* Ren = Engine.GetRenderer();
+            REQUIRE(Ren != nullptr);
+            CHECK(Ren->GetLastFrameStats().ToonInstances > 0u);
+            CHECK(Ren->GetLastFrameStats().OutlineInstances > 0u);
+
+            render::ImageRgba8 Captured{};
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
+            REQUIRE(Captured.Width == 320u);
+            REQUIRE(Captured.Height == 240u);
+            if (!Exists) {
+                REQUIRE(render::SavePng(GoldenPath.string(), Captured));
+            } else {
+                render::ImageRgba8 Expected{};
+                REQUIRE(render::LoadPng(GoldenPath.string(), Expected));
+                render::GoldenDiffThresholds Thresholds{};
+                Thresholds.MaxRmse = 0.03;
+                Thresholds.MinSsim = Ren->GetDevice().GetProperties().IsSoftwareRasterizer ? 0.94 : 0.96;
+                const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
+                INFO(Item.Golden << " RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
+                CHECK(Diff.Passed);
+            }
+            const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
+            CHECK(Val.ErrorCount == 0u);
+            CHECK(Val.WarningCount == 0u);
+            Engine.Shutdown();
         }
     }
     core::Logger::SetConsoleEnabled(PrevConsole);

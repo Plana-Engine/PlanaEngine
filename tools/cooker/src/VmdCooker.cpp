@@ -517,6 +517,10 @@ struct ModelBinding {
     const SkeletonJointOrder Order = BuildSkeletonJointOrder(
         {.NodeParents = NodeParents, .SkinJoints = SkinJoints, .ExtraJointNodes = VrmMeta.ExplicitBoneNodeIndices}
     );
+    if (std::string LimitError = SkeletonJointLimitError(Order); !LimitError.empty()) {
+        OutError = "model " + LimitError;
+        return false;
+    }
 
     for (const nlohmann::json& Bone : (*Rig)["bones"]) {
         if (!Bone.is_object() || !Bone.contains("node") || !Bone["node"].is_number_integer()) {

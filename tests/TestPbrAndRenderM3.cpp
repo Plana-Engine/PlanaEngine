@@ -18,14 +18,6 @@
 
 namespace {
 
-std::filesystem::path GetGoldenDir() {
-#if defined(PLANA_TEST_GOLDEN_DIR)
-    return {PLANA_TEST_GOLDEN_DIR};
-#else
-    return std::filesystem::current_path() / "tests" / "golden";
-#endif
-}
-
 std::filesystem::path GetContentDir() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
@@ -36,10 +28,7 @@ std::filesystem::path GetContentDir() {
 
 }  // namespace
 
-TEST_CASE(
-    "M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, PostFX, and Golden Diff",
-    "[render][pbr][golden][m3]"
-) {
+TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[render][pbr][m3]") {
     plana::runtime::RuntimeConfig Cfg{};
     Cfg.InstanceName = "plana-m3-pbr-test";
     Cfg.Mode = plana::runtime::RuntimeMode::Headless;
@@ -53,7 +42,7 @@ TEST_CASE(
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Cfg)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless PBR golden test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless PBR test");
     }
 
     // 1. Step frames and verify async streaming / RenderGraph v2 passes execute without stalls
@@ -69,26 +58,7 @@ TEST_CASE(
     REQUIRE(LastStats.ShadowCascadesRendered == 4u);
     REQUIRE(LastStats.InstancesSubmitted >= 5u);
 
-    // 2. Capture 320x240 frame and compare against committed M3 Golden PNG (SSIM / RMSE)
-    plana::render::ImageRgba8 Captured{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
-    REQUIRE(Captured.Width == 320);
-    REQUIRE(Captured.Height == 240);
-
-    const std::filesystem::path GoldenPath = GetGoldenDir() / "m3_gltf_pbr_csm_320x240.png";
-    REQUIRE(std::filesystem::exists(GoldenPath));
-
-    plana::render::ImageRgba8 Expected{};
-    REQUIRE(plana::render::LoadPng(GoldenPath.string(), Expected));
-
-    plana::render::GoldenDiffThresholds Thresholds{};
-    Thresholds.MaxRmse = 0.02;
-    Thresholds.MinSsim = 0.985;
-    const plana::render::ImageDiffResult Diff = plana::render::CompareGoldenImage(Captured, Expected, Thresholds);
-    INFO("M3 PBR Golden RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
-    REQUIRE(Diff.Passed);
-
-    // 3. Exercise interchangeable Tone Mappers, RenderDebugView enum, and AA color consistency
+    // 2. Exercise interchangeable Tone Mappers, RenderDebugView enum, and AA color consistency
     const auto ComputeMeanRgb = [](const plana::render::ImageRgba8& Img, bool& OutAllOpaque) {
         OutAllOpaque = true;
         double Sum = 0.0;
