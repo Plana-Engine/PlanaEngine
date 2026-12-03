@@ -1,0 +1,38 @@
+#pragma once
+
+// The cooked skeleton's joint order, derived from glTF nodes. The glTF cooker writes skeletons in this order and the
+// VMD cooker targets joints by index in it, so both must call BuildSkeletonJointOrder; a private copy of the rule
+// in either cooker would let their indices disagree.
+
+#include <span>
+#include <unordered_map>
+#include <vector>
+
+#include "plana/core/Types.h"
+
+namespace plana::cooker {
+
+inline constexpr usize MaxSkeletonJoints = 1024;
+
+struct SkeletonJointOrderInput {
+    // Parent node per node, -1 for roots.
+    std::span<const i32> NodeParents;
+    // Each glTF skin's joints list, in file order.
+    std::span<const std::vector<usize>> SkinJoints;
+    // Further nodes that must be joints (VRM humanoid bones); negative entries are ignored.
+    std::span<const i32> ExtraJointNodes;
+};
+
+struct SkeletonJointOrder {
+    // Joint index -> node index.
+    std::vector<usize> JointNodes;
+    std::unordered_map<usize, u32> JointOfNode;
+    // Per node: 1 when it is a joint (skin joints, extra joints and the nodes between two of them).
+    std::vector<u8> IsJointNode;
+};
+
+// Single skin covering every joint: skins[0] order. Otherwise parents before children across all skins. At most
+// MaxSkeletonJoints joints.
+[[nodiscard]] SkeletonJointOrder BuildSkeletonJointOrder(const SkeletonJointOrderInput& Input);
+
+}  // namespace plana::cooker

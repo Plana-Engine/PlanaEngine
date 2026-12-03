@@ -76,6 +76,14 @@ struct AnimatorComponent {
 
     bool Playing = true;
 
+    // Drive by an external clock (M8 runtime.timeline): set every tick before anim.step, which consumes it. While
+    // set, anim.step plays ExternalClipPath at ExternalTimeSeconds (SingleClip, not looping, not advanced) and
+    // suspends auto blink, leaving every authored field above untouched; a driver that stops setting it hands the
+    // entity back to them on the next tick. Telemetry (not saved).
+    bool ExternalDriveActive = false;
+    std::string ExternalClipPath;
+    f32 ExternalTimeSeconds = 0.0f;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

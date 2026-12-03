@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 #include "plana/anim/MmdRigSolver.h"
 #include "plana/core/Profiler.h"
@@ -291,6 +292,10 @@ struct CachedHumanoidJoints {
 // last-evaluation telemetry). Everything the next evaluation reads back lives in the entity's AnimRuntimeComponent,
 // so dropping this table (ResetState) never changes the animation result.
 struct EntityAnimRuntimeState {
+    // This tick's evaluation copy of the Animator while an external clock drives it (AnimatorComponent
+    // ExternalDrive*): rebuilt from the component every tick, so evaluation never writes the authored fields.
+    AnimatorComponent DrivenAnimator;
+
     // Skinning matrices of the last evaluation for the renderer (model-space matrices and local poses are carried
     // state in AnimRuntimeComponent).
     std::vector<core::Mat4> SkinningMatrices;
@@ -348,6 +353,8 @@ struct EvalWorkItem {
     LookAtIkComponent* LookAtComp = nullptr;
     HandIkComponent* HandComp = nullptr;
     ExpressionComponent* ExprComp = nullptr;
+    // An external clock drives the clip this tick: auto blink pauses (the clip's morph keys own the face).
+    bool ExternalDrive = false;
     core::WorldPos64 EntityWorldPos{0.0, 0.0, 0.0};
     core::Quat EntityWorldRot{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
@@ -1371,7 +1378,7 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
     if (Item.ExprComp != nullptr) {
         ExpressionComponent& Expr = *Item.ExprComp;
         f32 AutoBlinkWeight = 0.0f;
-        if (Expr.AutoBlinkEnabled) {
+        if (Expr.AutoBlinkEnabled && !Item.ExternalDrive) {
             const f32 Interval = std::max(0.4f, Expr.BlinkIntervalSec);
             const f32 Duration = std::clamp(Expr.BlinkDurationSec, 0.04f, Interval * 0.5f);
             if ((Item.Animator == nullptr || Item.Animator->Playing) && DeltaSeconds > 0.0f) {
@@ -1804,6 +1811,10 @@ void AnimationSystem::Step(
 
     TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity, SkeletalMeshComponent& SkelMesh) {
         EntityAnimRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
+        auto* AnimComp = TargetWorld.TryGet<AnimatorComponent>(Entity);
+        // External clock drive: consumed every step before any early out (the driver sets it again before each
+        // step), so a removed driver releases the Animator on the next step.
+        const bool ExternalDrive = AnimComp != nullptr && std::exchange(AnimComp->ExternalDriveActive, false);
         auto* const CarriedPtr = TargetWorld.TryGet<AnimRuntimeComponent>(Entity);
         if (CarriedPtr == nullptr) {
             return;
@@ -1873,8 +1884,17 @@ void AnimationSystem::Step(
             State.RootYawBaseValid = false;
         }
 
-        auto* AnimComp = TargetWorld.TryGet<AnimatorComponent>(Entity);
         auto* TransComp = TargetWorld.TryGet<world::TransformComponent>(Entity);
+        // An external drive evaluates on a copy, so the authored Animator fields stay as they are.
+        if (ExternalDrive) {
+            State.DrivenAnimator = *AnimComp;
+            State.DrivenAnimator.Mode = AnimPlaybackMode::SingleClip;
+            State.DrivenAnimator.ClipAssetPath = AnimComp->ExternalClipPath;
+            State.DrivenAnimator.Looping = false;
+            State.DrivenAnimator.Playing = false;
+            State.DrivenAnimator.CurrentTimeSeconds = AnimComp->ExternalTimeSeconds;
+            AnimComp = &State.DrivenAnimator;
+        }
 
         // SpringBone secondary physics is opt-in per entity (SpringBoneComponent) and needs cooked
         // avatar spring data. Rig (re)builds allocate here on the main thread, never inside the jobs.
@@ -1949,6 +1969,7 @@ void AnimationSystem::Step(
         Item.EffectiveDeltaSeconds = EffectiveDt;
         Item.SkelMesh = &SkelMesh;
         Item.Animator = AnimComp;
+        Item.ExternalDrive = ExternalDrive;
         Item.FootComp = TargetWorld.TryGet<FootPlacementComponent>(Entity);
         Item.LookAtComp = TargetWorld.TryGet<LookAtIkComponent>(Entity);
         Item.HandComp = TargetWorld.TryGet<HandIkComponent>(Entity);
