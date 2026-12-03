@@ -14,7 +14,6 @@
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
-#include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/physics/VehicleComponents.h"
 #include "plana/runtime/CameraRigSystem.h"
@@ -43,7 +42,7 @@ namespace {
 }
 
 [[nodiscard]] core::WorldPos64 FindSafeVehicleExitPosition(
-    const physics::PhysicsWorld& PhysWorld,
+    const gameplay::GamePhysics& PhysWorld,
     world::EntityId CharEntity,
     world::EntityId VehEntity,
     const core::WorldPos64& VehPos,
@@ -351,7 +350,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
     const gameplay::GameStepInfo& Step
 ) {
     world::World& WorldRef = *Context.ActiveWorld;
-    physics::PhysicsWorld& PhysWorld = *Context.Physics;
+    const gameplay::GamePhysics& PhysWorld = Context.Physics;
     const auto Dt = static_cast<f32>(Step.DeltaSeconds);
 
     // 1. Clean up stale vehicle occupancy if driver died or entered Ragdoll.
@@ -758,7 +757,7 @@ void VehicleSandboxModule::HandleRagdollImpactStage(
     const gameplay::GameStepInfo& /*Step*/
 ) {
     world::World& WorldRef = *Context.ActiveWorld;
-    physics::PhysicsWorld& PhysWorld = *Context.Physics;
+    const gameplay::GamePhysics& PhysWorld = Context.Physics;
 
     // Knockdown rules for one pedestrian, or nullptr when it cannot be knocked down right now.
     const auto FindImpactRules = [&](world::EntityId Ent,

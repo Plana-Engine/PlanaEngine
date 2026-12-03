@@ -175,12 +175,16 @@ if(GAME_CODE_ERRORS)
 endif()
 
 # Enforce AGENTS.md rule 9 links: an ECS component (`struct <Name>Component`) never stores a bare world::EntityId,
-# a slot number that goes stale on save, rewind, scene reload or slot reuse. Use world::EntityRef (saves the Uuid,
-# World::Resolve refreshes the cache). Transient query/event structs (RaycastHit, contact events) are not checked.
+# a slot number that goes stale on save, rewind, scene reload or slot reuse, in any form (a member, a container or
+# optional of it, any namespace spelling). Use world::EntityRef (saves the Uuid, World::Resolve refreshes the cache).
+# Every engine/games header and source is scanned. Transient query/event structs (RaycastHit, contact events) are
+# not checked.
 file(GLOB_RECURSE COMPONENT_HEADERS
     LIST_DIRECTORIES false
-    "${SOURCE_ROOT}/engine/*/include/*.h"
-    "${SOURCE_ROOT}/games/*/include/*.h"
+    "${SOURCE_ROOT}/engine/*.h"
+    "${SOURCE_ROOT}/engine/*.cpp"
+    "${SOURCE_ROOT}/games/*.h"
+    "${SOURCE_ROOT}/games/*.cpp"
 )
 set(ENTITY_ID_MEMBER_ERRORS "")
 foreach(HDR_PATH IN LISTS COMPONENT_HEADERS)
@@ -191,7 +195,7 @@ foreach(HDR_PATH IN LISTS COMPONENT_HEADERS)
             set(CURRENT_COMPONENT "${CMAKE_MATCH_1}")
         elseif(HDR_LINE MATCHES "^};")
             set(CURRENT_COMPONENT "")
-        elseif(CURRENT_COMPONENT AND HDR_LINE MATCHES "^[ \t]+(world::)?EntityId[ \t]+[A-Za-z0-9_]+[ \t]*(\\{\\}|=[^;]*)?;")
+        elseif(CURRENT_COMPONENT AND NOT HDR_LINE MATCHES "^[ \t]*//" AND HDR_LINE MATCHES "(^|[^A-Za-z0-9_])EntityId([^A-Za-z0-9_]|$)")
             list(APPEND ENTITY_ID_MEMBER_ERRORS "  - ${HDR_PATH} (${CURRENT_COMPONENT}): ${HDR_LINE}")
         endif()
     endforeach()
