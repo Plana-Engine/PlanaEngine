@@ -11,6 +11,7 @@
 #include "RuntimeImpl.h"
 #include "plana/core/BuildInfo.h"
 #include "plana/core/Uuid.h"
+#include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/TimelineComponent.h"
