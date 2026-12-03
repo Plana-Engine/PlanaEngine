@@ -11,8 +11,8 @@ param(
     [double]$MaxGpuFrameMs = 6.0
 )
 
-# M6 Exit Criterion benchmark: the three subculture character showcase scenes (side light, back
-# light, close-up with Bokeh DoF) must hold >= 60 FPS at 1080p with Toon sub-profiles, the
+# M6 Exit Criterion benchmark: the toon character under the day sun and the night key spot (look-dev
+# scenes) and the close-up with Bokeh DoF must hold >= 60 FPS at 1080p with Toon sub-profiles, the
 # depth/stencil prepass, CharacterOutlinePass, SpringBone, bloom, and color grading all active.
 
 $ErrorActionPreference = "Stop"
@@ -29,7 +29,7 @@ try {
         }
     }
 
-    $Scenes = @("m6_character_sidelight", "m6_character_backlight", "m6_character_closeup")
+    $Scenes = @("lookdev_day", "lookdev_night", "m6_character_closeup")
     foreach ($SceneName in $Scenes) {
         $ScenePath = "engine://scenes/$SceneName.scene.json"
         Write-Host "[benchmark_m6] Running ${Width}x${Height} Toon + PostFX benchmark ($Frames measured + $WarmupFrames warm-up frames) on '$ScenePath'..." -ForegroundColor Cyan
