@@ -878,6 +878,8 @@ TEST_CASE("M8 SpringBone substeps follow the animated pose through the tick", "[
     const auto PeakWhip = [&Desc](u32 Substeps) {
         SolverHarness Harness(Desc);
         Harness.Tuning.Substeps = Substeps;
+        // The whole head motion turns into swing, so the chain whips as far as the angle limits allow.
+        Harness.Tuning.AnchorInertiaScale = 1.0f;
         f32 PeakLag = 0.0f;
         f32 PeakSpeed = 0.0f;
         core::Vec3 PrevTip{0.0f};
