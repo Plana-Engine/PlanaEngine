@@ -870,7 +870,7 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     CHECK(Patched->Vehicle.Id == OtherId);
     CHECK_FALSE(Patched->Vehicle.Entity.IsValid());
 
-    // The old name / uuid keys are gone (scripts/migrate_scene_entity_refs.py converts scenes).
+    // The old name / uuid keys are gone.
     CHECK_FALSE(TestWorld.ApplyEntityComponentsJson(
         Wheel,
         nlohmann::json{{"VehicleWheelVisual", {{"vehicle_entity_name", "Car"}}}},
