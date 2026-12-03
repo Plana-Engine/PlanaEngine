@@ -1,0 +1,43 @@
+# 룩뎁(Look-dev) 씬: 셰이더·조명 전후 비교
+
+셰이더, 조명, 노출, 톤매퍼, 후처리를 바꿀 때는 이 씬에서 바꾸기 전과 후를 같은 조건으로 찍어 비교합니다. 골든 이미지가 아니라 사람이 보는 비교용이라 CI에서 픽셀을 검사하지 않습니다(테스트는 카메라 구성과 노출 범위만 확인).
+
+## 구성
+
+- **씬** `content/scenes/lookdev_{day,night,indoor}.scene.json` (생성기 `scripts/build_lookdev_scenes.py`, 손으로 고치지 말고 생성기를 고친 뒤 다시 실행)
+  - `day` 맑은 낮: 태양 94,500 lux, 하늘 27,800 nits, EV100 14.5
+  - `night` 밤: 가로등 스포트(Toon 키 라이트) + 푸른 달빛 8 lux(실제 보름달 0.3 lux보다 밝게 연출) + 어두운 하늘, EV100 5.5
+  - `indoor` 실내: 천장 트랙 스포트(Toon 키 라이트) + 따뜻한 스탠드 800 lm + 벽 두 면, 하늘은 약한 반사광 역할 15 nits, EV100 7.0
+  - 각 프리셋의 EV100은 첫 촬영을 보고 캐릭터가 낮과 비슷한 밝기로 읽히도록 맞췄습니다(광원 값은 실제 장비 기준 그대로).
+- **키트** `content/models/lookdev_kit/` (생성기 `scripts/build_lookdev_kit.py`, CC0): 받침대 위 18% 회색 구(비금속, 거칠기 0.6)와 크롬 구(금속, 거칠기 0.05), 앞면에 24색 컬러 차트(sRGB 표준값을 선형 알베도로 변환).
+- **캐릭터** 공개 테스트 캐릭터 `vroid_sample_a`가 mpfb2 Idle 클립으로 제자리에 서 있습니다(바람 0, 자동 깜빡임 꺼짐).
+- **구도** 모든 씬에 같은 카메라 4개: `Shot_Full`(전신+키트, 기본 카메라), `Shot_Face`(얼굴), `Shot_Feet`(발·바닥 접지 그림자, AO), `Shot_Kit`(구와 차트).
+
+## 찍기와 비교
+
+```powershell
+# 1. 바꾸기 전 빌드로 찍기 (build/lookdev/before/, 12장, Debug 빌드로도 동작)
+python scripts/lookdev_capture.py --label before
+# 2. 코드를 바꾸고 다시 빌드한 뒤 찍기
+python scripts/lookdev_capture.py --label after
+# 3. 비교 페이지 (build/lookdev/compare_before_vs_after/index.html + 이미지 폴더)
+python scripts/lookdev_compare.py --before build/lookdev/before --after build/lookdev/after
+```
+
+- 비교 페이지는 슬라이더, 나란히, 차이(×1~×32 증폭), 전만/후만 보기를 지원하고, 이미지마다 바뀐 픽셀 비율을 표시합니다. 브라우저가 로컬 파일 픽셀 읽기를 막으면 그 폴더에서 `python -m http.server`로 열거나, 폴더째로 아티팩트 페이지에 올립니다(사용자에게 보여 줄 때는 이 방법).
+- 디버그 뷰도 함께: `--views Lit,WorldNormal,OrmMaterial,CsmCascades,ScreenOcclusion`
+- 일부만: `--presets night --shots face,feet`
+- 코드 대신 Tuning 값을 A/B할 때는 같은 빌드에서 `--patch <도메인> '<JSON>'`을 붙여 찍습니다(예: `--patch toon '{"profiles":{"default":{...}}}'`). 적용한 패치는 `manifest.json`과 페이지 상단에 남습니다.
+- 실행 파일은 `build/windows-debug` → `windows-release` 순서로 찾고, `--exe`로 지정할 수 있습니다. 전후를 다른 작업 트리에서 빌드했다면 각각 `--exe`를 주면 됩니다.
+- 찍기는 결정적입니다: 씬마다 60틱 진행 후 포즈를 멈춘 채 샷마다 8프레임 렌더(TAA·AO 누적)하고 마지막 프레임을 저장합니다.
+
+## 로컬 전용 캐릭터로 찍기
+
+배포할 수 없는 모델(AGENTS 규칙 12)은 같은 생성기로 gitignore된 폴더에 씬을 만들어 찍습니다.
+
+```powershell
+python scripts/build_lookdev_scenes.py --character <쿠킹된 모델 키> --eye-height <눈 높이 m> --out-dir content/local/scenes/lookdev
+python scripts/lookdev_capture.py --label <이름> --scene-dir engine://local/scenes/lookdev
+```
+
+`--idle-clip ""`이면 바인드 포즈로 섭니다. 생성된 로컬 씬은 커밋하지 않습니다.
