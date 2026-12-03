@@ -92,16 +92,20 @@ add_test(
     COMMAND plana_cli --headless --frames 10 --inspect
 )
 
-# PMX reader / converter round trip on a procedural model (scripts are Python, standard library only). -B keeps
-# the run from leaving __pycache__ next to the scripts.
+# PMX reader / converter round trip on a procedural model, and the text .x stage converter (scripts are Python,
+# standard library only). -B keeps the run from leaving __pycache__ next to the scripts.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     add_test(
         NAME plana_pmx_converter_test
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_pmx_converter.py"
     )
+    add_test(
+        NAME plana_x_converter_test
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_x_converter.py"
+    )
 else()
-    message(WARNING "Python 3 not found; plana_pmx_converter_test is not registered.")
+    message(WARNING "Python 3 not found; plana_pmx_converter_test and plana_x_converter_test are not registered.")
 endif()
 
 # License guard (AGENTS.md rule 12), independent of PLANA_ENFORCE_STYLE.
