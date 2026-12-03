@@ -196,6 +196,7 @@ const core::TypeDescriptor& ToonLookParams::DescribeType() {
                 &Self::Shading,
                 &render::ToonShadingParams::IndirectMinValueRatio
             )
+            .Field("SelfShadowSkipM", "SelfShadowSkipM", &Self::Shading, &render::ToonShadingParams::SelfShadowSkipM)
             .Field(
                 "IndirectMaxValueRatio",
                 "IndirectMaxValueRatio",
@@ -364,10 +365,11 @@ bool ToonLookParams::Validate(const ToonLookParams& Params, std::string& OutErro
     if (!IsUnitRange(Shade.IndirectCameraPull) || !IsUnitRange(Shade.IndirectHeadSpherical) ||
         !IsUnitRange(Shade.IndirectMaxSaturation) || !IsUnitRange(Shade.IndirectSkinSaturation) ||
         !(Shade.IndirectMinValueRatio >= 0.0f) || !(Shade.IndirectMaxValueRatio >= Shade.IndirectMinValueRatio) ||
-        !std::isfinite(Shade.IndirectMaxValueRatio)) {
+        !std::isfinite(Shade.IndirectMaxValueRatio) || !(Shade.SelfShadowSkipM >= 0.0f) ||
+        Shade.SelfShadowSkipM > 4.0f) {
         OutError =
             "character_toon indirect pull/spherical/saturation must be within [0, 1] and "
-            "0 <= IndirectMinValueRatio <= IndirectMaxValueRatio";
+            "0 <= IndirectMinValueRatio <= IndirectMaxValueRatio, SelfShadowSkipM within [0, 4] m";
         return false;
     }
     if (!(Shade.RimWidthPixels >= 0.0f) || Shade.RimWidthPixels > 64.0f || !(Shade.RimDepthThresholdM > 0.0f) ||

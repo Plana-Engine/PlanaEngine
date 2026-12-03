@@ -9,9 +9,9 @@
 
 namespace plana::world {
 
-// A component's link to another entity (AGENTS.md rule 9). Id is the identity that scenes save and agents
-// read; Entity is a runtime cache that World::Resolve refreshes from Id whenever it is stale (destroyed
-// entity, reloaded scene, recycled slot), so code never trusts a bare EntityId across ticks.
+// A component's link to another entity (AGENTS.md rule `ecs-state-placement`). Id is the identity that scenes save and
+// agents read; Entity is a runtime cache that World::Resolve refreshes from Id whenever it is stale (destroyed entity,
+// reloaded scene, recycled slot), so code never trusts a bare EntityId across ticks.
 struct EntityRef {
     core::Uuid Id{};
     EntityId Entity{};

@@ -36,7 +36,7 @@ Thumbs.db
 /content/cooked/
 
 # Local-only content (non-redistributable third-party assets and the scenes that use them), grouped by kind:
-# content/local/models/<asset>/, content/local/scenes/<asset>/, ... Never commit (AGENTS.md rule 12).
+# content/local/models/<asset>/, content/local/scenes/<asset>/, ... Never commit (AGENTS.md rule `local-only-content`).
 /content/local/
 # Each game project's own local-only assets and cooker output (games/<name>/content/{local,cooked}/).
 /games/*/content/local/

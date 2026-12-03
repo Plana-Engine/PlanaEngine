@@ -73,6 +73,12 @@ render::ToneMapOperator ToRenderToneMapper(world::TuningToneMapper Mapper) noexc
             return render::ToneMapOperator::Gt;
         case world::TuningToneMapper::Neutral:
             return render::ToneMapOperator::Neutral;
+        case world::TuningToneMapper::AgxPunchy:
+            return render::ToneMapOperator::AgxPunchy;
+        case world::TuningToneMapper::Gt7:
+            return render::ToneMapOperator::Gt7;
+        case world::TuningToneMapper::TonyMcMapface:
+            return render::ToneMapOperator::TonyMcMapface;
         case world::TuningToneMapper::Aces:
         default:
             return render::ToneMapOperator::Aces;

@@ -1,6 +1,6 @@
-# Fails when a committed data file references the gitignored local-only content tree (AGENTS.md rule 12).
-# Kept separate from CheckStyle.cmake: it guards asset licenses, not code style, and runs even when
-# PLANA_ENFORCE_STYLE is OFF. Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckLocalContentRefs.cmake
+# Fails when a committed data file references the gitignored local-only content tree (AGENTS.md rule
+# `local-only-content`). Kept separate from CheckStyle.cmake: it guards asset licenses, not code style, and runs even
+# when PLANA_ENFORCE_STYLE is OFF. Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckLocalContentRefs.cmake
 cmake_minimum_required(VERSION 3.25)
 
 if(NOT DEFINED SOURCE_ROOT)
@@ -8,8 +8,9 @@ if(NOT DEFINED SOURCE_ROOT)
 endif()
 
 # Committed data files (scenes, prefabs, config JSON, glTF, test fixtures) must never reference the gitignored
-# `content/local/` tree (VFS `engine://local/...`, or a game's `game://local/...`), or the file only works on the machine that has the local assets. Code, scripts, and docs may name the folder (DevTools/launcher list
-# it, tools convert it), so only data files are scanned. The gitignored trees themselves are skipped.
+# `content/local/` tree (VFS `engine://local/...`, or a game's `game://local/...`), or the file only works on the
+# machine that has the local assets. Code, scripts, and docs may name the folder (DevTools/launcher list it, tools
+# convert it), so only data files are scanned. The gitignored trees themselves are skipped.
 file(GLOB_RECURSE LOCAL_REF_DATA_FILES
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/content/*.json"
@@ -32,5 +33,5 @@ endforeach()
 if(LOCAL_REF_ERRORS)
     string(JOIN "\n" LOCAL_REF_TEXT ${LOCAL_REF_ERRORS})
     message(FATAL_ERROR
-        "Committed data file(s) reference local-only content (AGENTS.md rule 12 Local-Only Content):\n${LOCAL_REF_TEXT}")
+        "Committed data file(s) reference local-only content (AGENTS.md rule `local-only-content`):\n${LOCAL_REF_TEXT}")
 endif()

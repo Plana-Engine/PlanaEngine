@@ -35,7 +35,7 @@ python scripts/lookdev_compare.py --before build/lookdev/before --after build/lo
 
 ## 로컬 전용 캐릭터로 찍기
 
-배포할 수 없는 모델(AGENTS 규칙 12)은 같은 생성기로 gitignore된 폴더에 씬을 만들어 찍습니다.
+배포할 수 없는 모델(AGENTS 규칙 `local-only-content`)은 같은 생성기로 gitignore된 폴더에 씬을 만들어 찍습니다.
 
 ```powershell
 python scripts/build_lookdev_scenes.py --character <쿠킹된 모델 키> --eye-height <눈 높이 m> --out-dir content/local/scenes/lookdev

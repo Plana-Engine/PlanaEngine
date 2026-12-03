@@ -435,6 +435,7 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
     const u64 Rev1 = Toon.GetRevision();
     CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"RampSkinShadowThreshold", 1.5}}, Err));
     CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"IndirectMaxSaturation", 1.5}}, Err));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"SelfShadowSkipM", -0.1}}, Err));
     CHECK_FALSE(
         Toon.PatchFromJson(nlohmann::json{{"IndirectMinValueRatio", 1.5}, {"IndirectMaxValueRatio", 1.0}}, Err)
     );
