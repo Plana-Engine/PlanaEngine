@@ -191,7 +191,8 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         REQUIRE(render::SavePng(PngPath, MakeTestImage(), core::ToCanonicalJsonText(Metadata)));
 
         const nlohmann::json Read = Invoke(Dispatcher, "capture_read", {{"path", "captures/restore_test.png"}});
-        CHECK(Read["metadata"] == Metadata);
+        // The PNG holds canonical text, which writes f32 values in their shortest form (0.1f as 0.1).
+        CHECK(Read["metadata"] == nlohmann::json::parse(core::ToCanonicalJsonText(Metadata)));
 
         // Move away: camera elsewhere and Tuning back to defaults.
         Fixture.CameraTransform().Position = core::WorldPos64{-9.0, 0.0, 9.0};
