@@ -50,6 +50,8 @@ struct RenderFrameStats {
     u32 SeeThroughDraws = 0;
     u32 BloomMipsRendered = 0;
     bool DepthPrepassRendered = false;
+    // Screen-space AO and/or sun contact shadows ran this frame.
+    bool ScreenOcclusionRendered = false;
     bool DepthOfFieldRendered = false;
     bool ColorGradingApplied = false;
 

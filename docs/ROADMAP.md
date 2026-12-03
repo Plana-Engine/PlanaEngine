@@ -274,6 +274,8 @@ flowchart TB
   - 모션 재현: 원본 MMD 재생과 비교한 IK·부여 본·손가락·표정 모프 정확도(M8에서 넘어온 실제 VMD 카메라 회전 부호·무릎 방향 확인과 MMD 강체 SpringBone 근사의 강성·감쇠·중력 환산 계수 조정 포함), 빠른 안무에서 SpringBone 근사 안정성(관성 클램프, 관통)과 이를 위한 SpringBone `center` 공간 시뮬레이션·`VRMC_springBone_extended_collider` 지원 필요 여부
   - 동기화·연출: 음악 대비 모션·카메라 컷·광원 키 동기(M8 타임라인은 연주자 1명과 조명 1개(태양)만 묶으므로, 여러 스포트의 조명 큐 바인딩과 PMX 연주자에 VMD 춤 적용은 M8 누락이 아니라 Stage 1에서 새로 넣는 항목), DoF·Bloom·색보정 룩 튜닝을 DevTools + `Tuning` `Hot Reload`만으로 반복할 수 있는지(시퀀서 UI 없이 버틸 수 있는지)
   - 성능: 1080p 60 FPS(캐릭터 1~3인 + 무대 광원)
+- **Stage 1 중 추가한 렌더링 항목**
+  - 화면 공간 AO·태양 접촉 그림자(2026-12-03 추가): 깊이 프리패스에서 GTAO(Intel XeGTAO 방식, MIT)와 태양 방향 짧은 화면 공간 광선(Bend Studio Screen Space Shadows 방식, Apache-2.0)을 RG16F 한 장에 계산하고 4x4 깊이 인식 블러로 다듬어 포워드 패스가 읽습니다. AO는 `post_process` 프로필의 `AoEnabled`·`AoRadiusM`·`AoFalloffRange`·`AoPower`·`AoSliceCount`·`AoStepsPerSlice`(`character_showcase`·`character_closeup`·`stage_show`에서 켬), 접촉 그림자는 `DirectionalLight.contact_shadow_length_m`(0 = 끔)입니다. AO는 환경광·IBL만 어둡게 하고(직접광은 그대로), Toon은 `character_toon`의 `ScreenAoStrength`(기본 0.5)만큼만 받으며 얼굴·눈썹·눈 파트는 AO·접촉 그림자를 받지 않습니다(얼굴 SDF·앞머리 그림자가 담당). 디버그 뷰 `render_debug_view: ScreenOcclusion`으로 결과만 볼 수 있습니다. 스포트·포인트 광원의 접촉 그림자는 아직 없습니다.
 - **산출물**: 공연 재생 게임 프로젝트(`games/<title>/`, 곡은 씬 단위로 선택하고 재생·일시정지·탐색은 입력 액션으로 제어하는 최소 규칙만 `IGameModule`로 구현 — 런타임 UI는 M11 `RmlUi` 이후), 발견된 엔진 결함·누락 목록과 Stage 2 트랙(M9~M12) 반영 계획
 - **완료 기준**: 로컬 모델로 곡 1개를 처음부터 끝까지 음악·모션·카메라·광원이 동기된 상태로 재생하고, 위 검증 항목별 결과와 Stage 2 트랙(M9~M12) 반영 목록을 정리
 

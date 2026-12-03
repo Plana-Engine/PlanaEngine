@@ -360,6 +360,14 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Per-cascade shadow map resolution in pixels"
             )
+            .Field(
+                "contact_shadow_length_m",
+                "ContactShadowLengthM",
+                &DirectionalLightComponent::ContactShadowLengthM,
+                core::FieldFlags::Default,
+                "Screen-space contact shadow ray length in meters toward the sun (0 = off, 0.1..0.2 typical for "
+                "characters)"
+            )
             .Build();
     return Desc;
 }

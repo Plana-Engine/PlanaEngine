@@ -50,6 +50,8 @@ struct RenderEnvironmentSettings {
     f32 ShadowNormalBias = 0.025f;
     u32 ShadowCascadeCount = 4;
     u32 ShadowMapResolution = 1024;
+    // Screen-space contact shadow ray length of the sun in meters (world::DirectionalLightComponent); 0 = off.
+    f32 ContactShadowLengthM = 0.0f;
 };
 
 // Physically based thin-lens Bokeh depth of field (portrait / close-up focusing).
@@ -90,6 +92,21 @@ struct RenderColorGradingSettings {
     std::shared_ptr<const std::vector<u8>> LutStripRgba8;
 };
 
+// Screen-space ambient occlusion (GTAO after Jimenez et al. 2016, following Intel XeGTAO, MIT). Darkens only ambient
+// / IBL light, never direct light. Needs the depth prepass, which the renderer then runs for every scene.
+struct RenderAmbientOcclusionSettings {
+    bool Enabled = false;
+    // World-space search radius in meters.
+    f32 RadiusM = 0.75f;
+    // Fraction of the radius over which occluders fade out (avoids a hard cut at RadiusM).
+    f32 FalloffRange = 0.6f;
+    // Exponent on the visibility: 1 = physically based, higher = darker contact areas.
+    f32 Power = 1.6f;
+    // Directions around each pixel and depth samples per direction side.
+    u32 SliceCount = 2;
+    u32 StepsPerSlice = 4;
+};
+
 struct RenderPostProcessSettings {
     ToneMapOperator ToneMapper = ToneMapOperator::Aces;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Fxaa;
@@ -108,6 +125,7 @@ struct RenderPostProcessSettings {
     RenderDepthOfFieldSettings DepthOfField{};
     RenderBloomSettings Bloom{};
     RenderColorGradingSettings ColorGrading{};
+    RenderAmbientOcclusionSettings AmbientOcclusion{};
 };
 
 // One row of the multi-layer Toon ramp LUT atlas (indexed by asset::MaterialPartRole). The defaults are the
@@ -165,6 +183,10 @@ struct ToonShadingParams {
 
     f32 SpecularStrength = 0.85f;
     f32 MatCapStrength = 0.65f;
+
+    // How much screen-space AO darkens Toon ambient light (0 = none, 1 = full, like PBR). Face, brow and eye parts
+    // never take screen-space AO or contact shadows: the face SDF owns their shading.
+    f32 ScreenAoStrength = 0.5f;
 
     bool OutlineEnabled = true;
     f32 OutlineWidthPixels = 1.6f;

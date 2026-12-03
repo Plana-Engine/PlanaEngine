@@ -20,11 +20,12 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
         {.Name = "Fxaa", .Value = static_cast<i64>(TuningAntiAliasing::Fxaa)},
         {.Name = "Taa", .Value = static_cast<i64>(TuningAntiAliasing::Taa)},
     }};
-    static const std::array<core::EnumEntry, 4> DebugViewOptions = {{
+    static const std::array<core::EnumEntry, 5> DebugViewOptions = {{
         {.Name = "Lit", .Value = static_cast<i64>(TuningDebugView::Lit)},
         {.Name = "WorldNormal", .Value = static_cast<i64>(TuningDebugView::WorldNormal)},
         {.Name = "OrmMaterial", .Value = static_cast<i64>(TuningDebugView::OrmMaterial)},
         {.Name = "CsmCascades", .Value = static_cast<i64>(TuningDebugView::CsmCascades)},
+        {.Name = "ScreenOcclusion", .Value = static_cast<i64>(TuningDebugView::ScreenOcclusion)},
     }};
 
     static const core::TypeDescriptor Desc =
@@ -145,7 +146,7 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
                 &EngineTuningParams::RenderDebugView,
                 DebugViewOptions,
                 core::FieldFlags::Default,
-                "Debug visualization mode (Lit, WorldNormal, OrmMaterial, CsmCascades)"
+                "Debug visualization mode (Lit, WorldNormal, OrmMaterial, CsmCascades, ScreenOcclusion)"
             )
             .Field(
                 "draw_physics_colliders",

@@ -166,6 +166,9 @@ struct DirectionalLightComponent {
     f32 ShadowNormalBias = 0.025f;
     u32 ShadowCascadeCount = 4;
     u32 ShadowMapResolution = 1024;
+    // Screen-space contact shadows: ray length in meters toward the sun from every visible pixel (0 = off). They add
+    // the small shadows the shadow map is too coarse for (feet on the floor, fingers, hair on the neck).
+    f32 ContactShadowLengthM = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

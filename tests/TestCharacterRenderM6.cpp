@@ -111,6 +111,9 @@ TEST_CASE(
             CHECK(GraphHasPass(*Ren, "BloomPrefilterPass"));
             CHECK(GraphHasPass(*Ren, "BloomUpsamplePass_0"));
             CHECK(GraphHasPass(*Ren, "BokehDepthOfFieldPass") == Case.ExpectDepthOfField);
+            // character_showcase / character_closeup profiles turn screen-space AO on.
+            CHECK(GraphHasPass(*Ren, "ScreenOcclusionPass"));
+            CHECK(GraphHasPass(*Ren, "ScreenOcclusionDenoisePass"));
 
             const render::RenderFrameStats& Stats = Ren->GetLastFrameStats();
             CHECK(Stats.ToonInstances > 0u);
@@ -119,6 +122,7 @@ TEST_CASE(
             CHECK(Stats.SeeThroughDraws > 0u);
             CHECK(Stats.BloomMipsRendered >= 2u);
             CHECK(Stats.DepthPrepassRendered);
+            CHECK(Stats.ScreenOcclusionRendered);
             CHECK(Stats.DepthOfFieldRendered == Case.ExpectDepthOfField);
             CHECK(Stats.ColorGradingApplied);
 
@@ -500,7 +504,13 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
     runtime::PostProcessLookStore Post;
     REQUIRE(Post.PatchFromJson(
         nlohmann::json{
-            {"profiles", {{"cine", {{"DofEnabled", true}, {"DofMaxCocRadiusPixels", 10.0}, {"BloomMipCount", 4}}}}}
+            {"profiles",
+             {{"cine",
+               {{"DofEnabled", true},
+                {"DofMaxCocRadiusPixels", 10.0},
+                {"BloomMipCount", 4},
+                {"AoEnabled", true},
+                {"AoRadiusM", 0.5}}}}}
         },
         Err
     ));
@@ -508,6 +518,8 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
     CHECK_FALSE(Post.GetProfile("default").DofEnabled);
     CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"BloomMipCount", 9}}, Err));
     CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"MidHighlightPivot", 0.1}}, Err));
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"AoSliceCount", 0}}, Err));
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"AoRadiusM", 0.0}}, Err));
 
     render::RenderPostProcessSettings Applied{};
     Post.GetProfile("cine").ApplyTo(Applied);
@@ -516,6 +528,8 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
     // Lens state is owned by world::CameraComponent, so focus keys are rejected as unknown fields.
     CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"DofFocusDistanceM", 1.0}}, Err));
     CHECK(Applied.Bloom.MipCount == 4u);
+    CHECK(Applied.AmbientOcclusion.Enabled);
+    CHECK(Applied.AmbientOcclusion.RadiusM == Catch::Approx(0.5f));
 
     // .cube parsing: 2x2x2 LUT with comments, a title, and a custom domain.
     const std::string Cube =

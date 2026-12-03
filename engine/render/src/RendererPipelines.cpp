@@ -139,6 +139,30 @@ using rhi::ShaderStage;
             "BokehDofFS",
             &Shaders::DofFs
         ),
+        Stage(
+            "ScreenOcclusion",
+            "ScreenOcclusion.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "ScreenOcclusionVS",
+            &Shaders::ScreenOcclusionVs
+        ),
+        Stage(
+            "ScreenOcclusion",
+            "ScreenOcclusion.slang",
+            "OcclusionMain",
+            ShaderStage::Fragment,
+            "ScreenOcclusionFS",
+            &Shaders::ScreenOcclusionFs
+        ),
+        Stage(
+            "ScreenOcclusion",
+            "ScreenOcclusion.slang",
+            "DenoiseMain",
+            ShaderStage::Fragment,
+            "ScreenOcclusionDenoiseFS",
+            &Shaders::ScreenOcclusionDenoiseFs
+        ),
         Stage("Bloom", "Bloom.slang", "VertexMain", ShaderStage::Vertex, "BloomVS", &Shaders::BloomVs),
         Stage("Bloom", "Bloom.slang", "FragmentMain", ShaderStage::Fragment, "BloomFS", &Shaders::BloomFs),
         Stage("Skybox", "Skybox.slang", "VertexMain", ShaderStage::Vertex, "SkyboxVS", &Shaders::SkyboxVs),
@@ -612,6 +636,35 @@ using rhi::ShaderStage;
             "BokehDepthOfFieldPipeline"
         );
     }));
+    // Screen-space AO + sun contact shadows: optional, a failure only turns the effect off.
+    Out.push_back(Graphics(
+        "ScreenOcclusionPipeline",
+        &Pipes::ScreenOcclusionPipeline,
+        [](const Shaders& S) {
+            return FullscreenDesc(
+                S.ScreenOcclusionVs,
+                S.ScreenOcclusionFs,
+                rhi::Format::RG16Float,
+                sizeof(ScreenOcclusionPushConstants),
+                "ScreenOcclusionPipeline"
+            );
+        },
+        false
+    ));
+    Out.push_back(Graphics(
+        "ScreenOcclusionDenoisePipeline",
+        &Pipes::ScreenOcclusionDenoisePipeline,
+        [](const Shaders& S) {
+            return FullscreenDesc(
+                S.ScreenOcclusionVs,
+                S.ScreenOcclusionDenoiseFs,
+                rhi::Format::RG16Float,
+                sizeof(ScreenOcclusionPushConstants),
+                "ScreenOcclusionDenoisePipeline"
+            );
+        },
+        false
+    ));
     Out.push_back(Graphics("DualKawaseBloomPipeline", &Pipes::BloomPipeline, [](const Shaders& S) {
         return FullscreenDesc(
             S.BloomVs,
