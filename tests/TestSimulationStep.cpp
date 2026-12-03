@@ -226,6 +226,21 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
         Engine.Shutdown();
     }
 
+    // AnimationSystem::ResetCaches() promises that everything the next evaluation reads back lives in
+    // components. If a cache ever carried state, a run whose caches are dropped (hot reload, Fast Restart)
+    // would drift from an uninterrupted one; this keeps the promise checked instead of written down only.
+    SECTION("dropping animation caches mid-run changes nothing") {
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
+        REQUIRE(Engine.StepFrames(WarmupFrames) == WarmupFrames);
+        for (u32 Tick = 0; Tick < SteppedTicks; ++Tick) {
+            Engine.GetAnimation().ResetCaches();
+            REQUIRE(Engine.StepFrame());
+        }
+        CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");
+        Engine.Shutdown();
+    }
+
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
