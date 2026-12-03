@@ -94,6 +94,8 @@ struct AudioEngine::Impl {
     std::atomic<u64> PlayedFrames{0};
     std::atomic<u64> UnderrunFrames{0};
     u64 OverflowFrames = 0;
+    bool OutputSuspended = false;
+    u64 RefillFrames = 0;
 #if !defined(MA_NO_DEVICE_IO)
     // ma_device_init fills it; allocated only while a device is open.
     std::unique_ptr<ma_device> Device;
@@ -274,9 +276,14 @@ void AudioEngine::CloseStream(AudioStreamHandle Stream) {
     (void)Self->Streams.erase(Stream.Value);
 }
 
-bool AudioEngine::Play(AudioStreamHandle Stream) {
+bool AudioEngine::Play(AudioStreamHandle Stream, u64 DelayFrames) {
     StreamState* const Found = Self->Find(Stream);
-    return Found != nullptr && ma_sound_start(&Found->Sound) == MA_SUCCESS;
+    if (Found == nullptr) {
+        return false;
+    }
+    // Always set the start time, so a delay from an earlier Play never lingers.
+    ma_sound_set_start_time_in_pcm_frames(&Found->Sound, ma_engine_get_time_in_pcm_frames(&Self->Engine) + DelayFrames);
+    return ma_sound_start(&Found->Sound) == MA_SUCCESS;
 }
 
 bool AudioEngine::Pause(AudioStreamHandle Stream) {
@@ -351,10 +358,13 @@ u64 AudioEngine::ReadFrames(u32 FrameCount, std::span<f32> Out) {
             ma_engine_get_time_in_pcm_frames(&Self->Engine) + (FrameCount - FramesRead)
         );
     }
+    // miniaudio applies a seek when it next processes the sound; a sound waiting for its start time keeps it pending.
     for (auto& [Id, Entry] : Self->Streams) {
-        Entry->PendingSeek.reset();
+        if (Entry->Sound.seekTarget == ~ma_uint64{0}) {
+            Entry->PendingSeek.reset();
+        }
     }
-    if (Self->RingEnabled) {
+    if (Self->RingEnabled && !Self->OutputSuspended) {
         const u64 Queued = Self->Ring.Write(std::span<const f32>(Target, Samples), FrameCount);
         Self->OverflowFrames += FrameCount - Queued;
     }
@@ -370,6 +380,8 @@ void AudioEngine::EnableOutputRing(u32 CapacityFrames) {
     Self->PlayedFrames.store(0, std::memory_order_relaxed);
     Self->UnderrunFrames.store(0, std::memory_order_relaxed);
     Self->OverflowFrames = 0;
+    Self->OutputSuspended = false;
+    Self->RefillFrames = 0;
 }
 
 void AudioEngine::DisableOutputRing() {
@@ -409,6 +421,31 @@ u64 AudioEngine::GetOutputUnderrunFrames() const noexcept {
 
 u64 AudioEngine::GetOutputOverflowFrames() const noexcept {
     return Self->OverflowFrames;
+}
+
+void AudioEngine::SetOutputSuspended(bool Suspended, u32 RefillFrames) {
+    if (Suspended == Self->OutputSuspended) {
+        return;
+    }
+    Self->OutputSuspended = Suspended;
+    if (Suspended || !Self->RingEnabled) {
+        return;
+    }
+    const u64 Buffered = Self->Ring.GetBufferedFrames();
+    if (Buffered >= RefillFrames) {
+        return;
+    }
+    const u64 Missing = std::min<u64>(RefillFrames - Buffered, Self->Ring.GetCapacityFrames());
+    const std::vector<f32> Silence(static_cast<usize>(Missing) * Self->Config.Channels, 0.0f);
+    Self->RefillFrames += Self->Ring.Write(Silence, Missing);
+}
+
+bool AudioEngine::IsOutputSuspended() const noexcept {
+    return Self->OutputSuspended;
+}
+
+u64 AudioEngine::GetOutputRefillFrames() const noexcept {
+    return Self->RefillFrames;
 }
 
 #if !defined(MA_NO_DEVICE_IO)
@@ -516,6 +553,8 @@ nlohmann::json AudioEngine::Inspect() const {
              {"played_frames", GetOutputPlayedFrames()},
              {"underrun_frames", GetOutputUnderrunFrames()},
              {"overflow_frames", GetOutputOverflowFrames()},
+             {"suspended", Self->OutputSuspended},
+             {"refill_frames", Self->RefillFrames},
          }},
         {"sample_rate", Self->Config.SampleRate},
         {"channels", Self->Config.Channels},

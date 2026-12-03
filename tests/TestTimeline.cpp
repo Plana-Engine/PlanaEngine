@@ -321,6 +321,69 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     Engine.Shutdown();
 }
 
+TEST_CASE("Timeline pauses by itself at its end", "[runtime][timeline][m8]") {
+    const Silence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeConfig()));
+    const Stage S = BuildStage(Engine);
+    GetTimeline(Engine, S).Playing = true;
+
+    // The first tick anchors at 0; 240 more reach the 4 s end exactly, which still plays.
+    REQUIRE(Engine.StepFrames(241) == 241ULL);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == 4.0f);
+    CHECK(GetTimeline(Engine, S).Playing);
+    // The first tick past the end pauses on the end.
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK_FALSE(GetTimeline(Engine, S).Playing);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == 4.0f);
+    REQUIRE(Engine.StepFrames(30) == 30ULL);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == 4.0f);
+
+    // A seek with play starts it again.
+    GetTimeline(Engine, S).SeekRequestSeconds = 1.0f;
+    GetTimeline(Engine, S).Playing = true;
+    REQUIRE(Engine.StepFrames(31) == 31ULL);
+    CHECK(GetTimeline(Engine, S).Playing);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == Catch::Approx(1.5f).margin(1e-5f));
+    Engine.Shutdown();
+}
+
+TEST_CASE("Timeline music with a negative offset starts that much later", "[runtime][timeline][audio][m8]") {
+    const Silence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeConfig()));
+    const Stage S = BuildStage(Engine);
+    GetTimeline(Engine, S).AudioPath = "engine://audio/m8_stage_tone.wav";
+    GetTimeline(Engine, S).AudioOffsetSeconds = -0.5f;
+    GetTimeline(Engine, S).Playing = true;
+    const auto Cursor = [&Engine]() {
+        const nlohmann::json Streams = Engine.GetAudio().Inspect()["streams"];
+        REQUIRE(Streams.size() == 1u);
+        return Streams[0]["cursor_frames"].get<u64>();
+    };
+
+    // The first tick anchors timeline time 0 and opens the music; it must wait 0.5 s (30 ticks) of clock.
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    REQUIRE(GetTimeline(Engine, S).AudioReady);
+    // The music ends 0.5 s later on the timeline than in the file: 40.5 s.
+    CHECK(GetTimeline(Engine, S).DurationSeconds == Catch::Approx(40.5f));
+    REQUIRE(Engine.StepFrames(30) == 30ULL);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == 0.5f);
+    CHECK(Cursor() == 0u);
+    // Timeline 0.5 s + one tick = music 1/60 s.
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Cursor() == 800u);
+
+    // A seek back into the waiting stretch waits again, from the music's first frame.
+    // The seek tick plus 15 more (12,000 frames) reach the music's start.
+    GetTimeline(Engine, S).SeekRequestSeconds = 0.25f;
+    REQUIRE(Engine.StepFrames(16) == 16ULL);
+    CHECK(Cursor() == 0u);
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Cursor() == 800u);
+    Engine.Shutdown();
+}
+
 TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[agent][timeline][m8]") {
     const Silence Quiet;
     runtime::Runtime Engine;

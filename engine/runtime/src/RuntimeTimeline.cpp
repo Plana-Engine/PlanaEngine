@@ -97,10 +97,6 @@ void Runtime::StepTimelines() {
         const asset::AnimationAssetPtr CameraClip =
             Timeline.CameraClipPath.empty() ? Clip : LoadClip(Timeline.CameraClipPath, Cache.CameraClip);
         Timeline.ClipReady = Clip != nullptr;
-        Timeline.DurationSeconds = std::max(
-            Clip ? Clip->DurationSeconds : 0.0f,
-            (CameraClip && CameraClip != Clip) ? CameraClip->DurationSeconds : 0.0f
-        );
 
         // Music stream (opened once; reopened only when the path changes).
         if (!Timeline.AudioPath.empty() && !Cache.Stream.IsValid() && !Cache.AudioFailed &&
@@ -123,6 +119,26 @@ void Runtime::StepTimelines() {
         // Time from the audio clock.
         const u64 ClockFrames = (Clock != nullptr) ? Clock->Frames : 0u;
         const u32 SampleRate = (Clock != nullptr && Clock->SampleRate > 0u) ? Clock->SampleRate : 48000u;
+
+        // Length: the longest of the clips and the music (in timeline time, so the offset shifts the music's end).
+        f64 AudioEndSeconds = 0.0;
+        if (Cache.Stream.IsValid()) {
+            const u64 LengthFrames = Self->Audio.GetStreamLengthFrames(Cache.Stream);
+            AudioEndSeconds = std::max(
+                0.0,
+                (static_cast<f64>(LengthFrames) / static_cast<f64>(SampleRate)) -
+                    static_cast<f64>(Timeline.AudioOffsetSeconds)
+            );
+        }
+        Timeline.DurationSeconds = std::max({
+            Clip ? Clip->DurationSeconds : 0.0f,
+            (CameraClip && CameraClip != Clip) ? CameraClip->DurationSeconds : 0.0f,
+            static_cast<f32>(AudioEndSeconds),
+        });
+        // The end is known only once everything the timeline names has loaded (or failed to).
+        const bool LengthKnown = (Timeline.ClipPath.empty() || Clip != nullptr) &&
+            (Timeline.CameraClipPath.empty() || CameraClip != nullptr) &&
+            (Timeline.AudioPath.empty() || Cache.Stream.IsValid() || Cache.AudioFailed || !Self->Audio.IsInitialized());
         const f32 PrevTime = Timeline.TimeSeconds;
         bool Discontinuity = false;
         if (Timeline.SeekRequestSeconds >= 0.0f && std::isfinite(Timeline.SeekRequestSeconds)) {
@@ -151,15 +167,26 @@ void Runtime::StepTimelines() {
         } else {
             Timeline.TimeSeconds = static_cast<f32>(Timeline.AnchorTimeSeconds);
         }
+        // The first tick past the end pauses at the end (the music, already finished, is paused below).
+        if (Timeline.Playing && LengthKnown && Timeline.DurationSeconds > 0.0f &&
+            Timeline.TimeSeconds > Timeline.DurationSeconds) {
+            Timeline.Playing = false;
+            Timeline.TimeSeconds = Timeline.DurationSeconds;
+            Timeline.AnchorTimeSeconds = static_cast<f64>(Timeline.DurationSeconds);
+            Timeline.AnchorClockFrames = ClockFrames;
+        }
         const f32 Time = Timeline.TimeSeconds;
 
         // Music follows: playing streams start at the anchor so the next mixed frame is the next timeline instant.
         if (Cache.Stream.IsValid()) {
             if (Timeline.Playing && !Cache.StreamPlaying) {
+                // The engine clock is at the end of this tick, the instant Time names. Music that begins later in
+                // timeline time (negative audio time) waits from its first frame for exactly that long.
                 const f64 AudioTime = static_cast<f64>(Time) + static_cast<f64>(Timeline.AudioOffsetSeconds);
                 const u64 Frame = (AudioTime > 0.0) ? static_cast<u64>(std::llround(AudioTime * SampleRate)) : 0u;
+                const u64 Delay = (AudioTime < 0.0) ? static_cast<u64>(std::llround(-AudioTime * SampleRate)) : 0u;
                 (void)Self->Audio.SeekToFrame(Cache.Stream, Frame);
-                (void)Self->Audio.Play(Cache.Stream);
+                (void)Self->Audio.Play(Cache.Stream, Delay);
                 Cache.StreamPlaying = true;
             } else if (!Timeline.Playing && Cache.StreamPlaying) {
                 (void)Self->Audio.Pause(Cache.Stream);

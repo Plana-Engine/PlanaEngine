@@ -10,6 +10,7 @@
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
+#include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -52,6 +53,13 @@ bool Runtime::RegisterEngineSystems() {
             auto* const Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>();
             if (Clock == nullptr || !Self->Audio.IsInitialized()) {
                 return;
+            }
+            // Ticks follow the wall clock, so only a real-time tick mixes audio at the sound card's rate. Any
+            // other speed (paused, slow motion, fast forward) would under- or overfill the output ring: it plays
+            // silence until real time resumes. The clock and timelines advance the same either way.
+            if (Self->Audio.IsDeviceRunning()) {
+                const bool RealTime = std::abs(Self->CurrentTick.SimSpeed - 1.0) < 1.0e-6;
+                Self->Audio.SetOutputSuspended(!RealTime, audio::AudioPacerConfig{}.TargetBufferedFrames);
             }
             u64 Frames = Clock->TakeTickFrames(Self->CurrentTick.EffectiveSimDt);
             while (Frames > 0u) {

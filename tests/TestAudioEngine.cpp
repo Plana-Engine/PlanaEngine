@@ -170,6 +170,35 @@ TEST_CASE("Audio seeks give the same samples whatever the previous position", "[
     CHECK(MaxAbsDiff(FromStart, Expected) <= 1.0e-6f);
 }
 
+TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame", "[audio][m8]") {
+    audio::AudioEngine Engine;
+    std::string Error;
+    REQUIRE(Engine.Initialize({}, Error));
+    const std::vector<f32> Signal = MakeSignal(TickFrames * 10u);
+    const audio::AudioStreamHandle Music = Engine.OpenStreamFromPcm(Signal, Channels, "signal", Error);
+    REQUIRE(Music.IsValid());
+    (void)ReadTicks(Engine, 1u);
+
+    // Not a tick multiple, so the start lands inside a mixed block.
+    constexpr u64 Delay = TickFrames64 + 123u;
+    REQUIRE(Engine.Play(Music, Delay));
+    const std::vector<f32> Out = ReadTicks(Engine, 3u);
+    const usize DelayIndex = static_cast<usize>(Delay) * Channels;
+    CHECK(std::all_of(Out.begin(), Out.begin() + static_cast<std::ptrdiff_t>(DelayIndex), [](f32 Sample) {
+        return Sample == 0.0f;
+    }));
+    const std::span<const f32> Expected = std::span(Signal).first(Out.size() - DelayIndex);
+    CHECK(MaxAbsDiff(std::span(Out).subspan(DelayIndex), Expected) <= 1.0e-6f);
+    CHECK(Engine.GetStreamCursorFrames(Music) == (TickFrames64 * 3u) - Delay);
+
+    // A later Play without a delay starts at once: the earlier start time does not linger.
+    REQUIRE(Engine.Pause(Music));
+    REQUIRE(Engine.SeekToFrame(Music, 0u));
+    REQUIRE(Engine.Play(Music));
+    const std::vector<f32> Again = ReadTicks(Engine, 1u);
+    CHECK(MaxAbsDiff(Again, std::span(Signal).first(Again.size())) <= 1.0e-6f);
+}
+
 TEST_CASE("Audio engine decodes an in-memory WAV stream deterministically", "[audio][m8]") {
     const std::vector<f32> Signal = MakeSignal(TickFrames * 6u);
     const std::vector<u8> Wav = EncodeWav16(Signal);
