@@ -4252,9 +4252,12 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 Push.Height = ViewH;
                 Push.DeltaSeconds = FrameDt;
                 Push.AdaptationSpeed = std::max(0.1f, PostCfg.AdaptationSpeed);
-                Push.TargetExposureScale = std::exp2(PostCfg.ManualExposureEv);
+                Push.TargetExposureScale = std::exp2(PostCfg.ExposureCompensationEv);
                 Push.AutoExposureEnabled = PostCfg.AutoExposureEnabled ? 1u : 0u;
-                Push.ManualExposureLinear = std::exp2(PostCfg.ManualExposureEv);
+                Push.ManualExposureLinear = std::exp2(PostCfg.ExposureCompensationEv);
+                Push.MinExposureScale =
+                    std::exp2(std::min(PostCfg.AutoExposureMinCompensationEv, PostCfg.AutoExposureMaxCompensationEv));
+                Push.MaxExposureScale = std::exp2(PostCfg.AutoExposureMaxCompensationEv);
                 Push.ForceInstantAdapt = ForceInstant ? 1u : 0u;
                 PassCmd.PushComputeConstants(Impl->Pipelines.ExposureAdaptPipeline, &Push, sizeof(Push), 0);
                 PassCmd.Dispatch(1u, 1u, 1u);
@@ -4393,7 +4396,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 Push.ExposureBufferBindless = Impl->ExposureBindless;
                 Push.ToneMapOperator = static_cast<u32>(PostCfg.ToneMapper);
                 Push.UseExposureBuffer = 1u;
-                Push.ManualExposureScale = std::exp2(PostCfg.ManualExposureEv);
+                Push.ManualExposureScale = std::exp2(PostCfg.ExposureCompensationEv);
                 Push.BloomTextureBindless = BloomResultBindless;
                 Push.BloomIntensity = std::max(PostCfg.Bloom.Intensity, 0.0f);
                 const RenderColorGradingSettings& Grading = PostCfg.ColorGrading;

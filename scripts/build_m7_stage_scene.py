@@ -52,21 +52,21 @@ class SceneBuilder:
             "Transform": transform(position, scale=scale),
         })
 
-    def spot(self, name, position, target, color, intensity, range_m, outer_deg, inner_deg, cast_shadows=False,
+    def spot(self, name, position, target, color, intensity_lm, range_m, outer_deg, inner_deg, cast_shadows=False,
              volumetric_scale=1.0, toon_key_light=False):
         self.add(name, "Lighting", {
             "SpotLight": {
                 "cast_shadows": cast_shadows, "color": color, "enabled": True, "inner_cone_deg": inner_deg,
-                "intensity": intensity, "outer_cone_deg": outer_deg, "range_m": range_m,
+                "intensity_lm": intensity_lm, "outer_cone_deg": outer_deg, "range_m": range_m,
                 "toon_key_light": toon_key_light, "volumetric_scale": volumetric_scale,
             },
             "Transform": transform(position, look_at_quat(position, target)),
         })
 
-    def point(self, name, position, color, intensity, range_m, volumetric_scale=0.3):
+    def point(self, name, position, color, intensity_lm, range_m, volumetric_scale=0.3):
         self.add(name, "Lighting", {
             "PointLight": {
-                "cast_shadows": False, "color": color, "enabled": True, "intensity": intensity,
+                "cast_shadows": False, "color": color, "enabled": True, "intensity_lm": intensity_lm,
                 "range_m": range_m, "volumetric_scale": volumetric_scale,
             },
             "Transform": transform(position),
@@ -80,19 +80,20 @@ def build():
     camera_target = [0.0, 1.45, 0.0]
     scene.add("StageCamera", "FreeCamera", {
         "Camera": {
-            "far_plane": 300.0, "fov_y_degrees": 38.0, "near_plane": 0.05, "primary": True,
+            # Night stage exposure (physical light units, AGENTS.md rule 20).
+            "exposure_ev100": 5.0, "far_plane": 300.0, "fov_y_degrees": 38.0, "near_plane": 0.05, "primary": True,
             "focus_mode": "TrackTarget", "focus_target_uuid": heroine_uuid, "focus_distance_m": 6.8,
             "aperture_f_stop": 2.8, "sensor_height_mm": 24.0, "focus_smoothing_speed": 0.0,
         },
         "Transform": transform(camera_eye, look_at_quat(camera_eye, camera_target)),
     })
     scene.add("NightSky", "Environment", {
-        "DirectionalLight": {"color": [0.5, 0.58, 0.85], "intensity": 0.04,
+        "DirectionalLight": {"color": [0.5, 0.58, 0.85], "illuminance_lux": 1.54,
                              "shadow_cascade_count": 2, "shadow_map_resolution": 1024,
                              "shadow_max_distance": 30.0, "shadow_normal_bias": 0.02,
                              "sun_direction": normalize([0.3, 0.85, 0.4])},
         "Environment": {
-            "fog_profile": "stage_show", "ground_color": [0.02, 0.02, 0.025], "ibl_intensity": 0.08,
+            "fog_profile": "stage_show", "ground_color": [0.02, 0.02, 0.025], "ibl_luminance_nits": 3.07,
             "post_process_profile": "stage_show",
             "sky_horizon_color": [0.03, 0.035, 0.06], "sky_zenith_color": [0.005, 0.008, 0.02],
             "toon_profile": "default",
@@ -134,39 +135,39 @@ def build():
     scene.box("TrussBack", [0.0, 5.8, -2.2], [12.6, 0.3, 0.3], [0.2, 0.2, 0.22, 1.0])
 
     # Key light for the Toon face shadow: a warm front spot aimed at the heroine.
-    scene.spot("KeySpot", [1.2, 5.6, 4.0], [0.0, 1.5, 0.0], [1.0, 0.92, 0.85], 160.0, 14.0, 14.0, 9.0,
+    scene.spot("KeySpot", [1.2, 5.6, 4.0], [0.0, 1.5, 0.0], [1.0, 0.92, 0.85], 77200.0, 14.0, 14.0, 9.0,
                cast_shadows=True, volumetric_scale=1.0, toon_key_light=True)
 
     # Front truss: 15 spots sweeping the stage floor (the outer ones cast shadows).
     for index in range(15):
         x = -5.6 + index * 0.8
         target = [x * 0.35 + 0.6 * math.sin(index * 1.7), 0.5, -0.5 + 0.8 * math.cos(index * 1.3)]
-        scene.spot(f"FrontSpot{index:02d}", [x, 5.6, 1.4], target, GELS[index % len(GELS)], 70.0, 9.0, 11.0, 7.0,
+        scene.spot(f"FrontSpot{index:02d}", [x, 5.6, 1.4], target, GELS[index % len(GELS)], 33800.0, 9.0, 11.0, 7.0,
                    cast_shadows=index in (0, 3, 7, 11, 14), volumetric_scale=1.0)
     # Back truss: 15 spots fanned toward the audience (back-light beams through the haze).
     for index in range(15):
         x = -5.6 + index * 0.8
         target = [x * 1.4, 0.0, 6.0 + 1.5 * math.sin(index * 0.9)]
-        scene.spot(f"BackSpot{index:02d}", [x, 5.6, -2.2], target, GELS[(index + 2) % len(GELS)], 60.0, 12.0, 9.0,
+        scene.spot(f"BackSpot{index:02d}", [x, 5.6, -2.2], target, GELS[(index + 2) % len(GELS)], 29000.0, 12.0, 9.0,
                    5.0, volumetric_scale=1.2)
     # Floor wash spots on the side towers.
     for index in range(10):
         side = -1.0 if index < 5 else 1.0
         y = 1.2 + (index % 5) * 1.0
         target = [-side * 2.0, 0.5, -0.5 + (index % 5) * 0.4 - 0.8]
-        scene.spot(f"TowerSpot{index:02d}", [side * 6.0, y, 0.4], target, GELS[(index + 4) % len(GELS)], 40.0,
+        scene.spot(f"TowerSpot{index:02d}", [side * 6.0, y, 0.4], target, GELS[(index + 4) % len(GELS)], 19300.0,
                    10.0, 16.0, 10.0, volumetric_scale=0.6)
     # Footlights along the stage lip.
     for index in range(24):
         x = -5.75 + index * 0.5
-        scene.point(f"Footlight{index:02d}", [x, 0.6, 2.35], GELS[index % len(GELS)], 2.5, 2.0)
+        scene.point(f"Footlight{index:02d}", [x, 0.6, 2.35], GELS[index % len(GELS)], 1210.0, 2.0)
     # Two rows of bulb lights on the back wall frame.
     for row in range(2):
         for index in range(20):
             x = -5.7 + index * 0.6
-            scene.point(f"Bulb{row}_{index:02d}", [x, 1.0 + row * 4.6, -3.35], [1.0, 0.85, 0.6], 1.5, 1.6)
+            scene.point(f"Bulb{row}_{index:02d}", [x, 1.0 + row * 4.6, -3.35], [1.0, 0.85, 0.6], 724.0, 1.6)
 
-    data = {"schema_version": 2, "scene_name": "m7_stage_showcase", "entities": scene.entities}
+    data = {"schema_version": 3, "scene_name": "m7_stage_showcase", "entities": scene.entities}
     path = os.path.join(SCENE_DIR, "m7_stage_showcase.scene.json")
     write_canonical(path, data)
     lights = sum(1 for e in scene.entities if "SpotLight" in e["components"] or "PointLight" in e["components"])

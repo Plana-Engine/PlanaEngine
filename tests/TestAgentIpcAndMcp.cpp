@@ -184,6 +184,7 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     // The handshake teaches agents the single axis convention (+Z forward for every entity, cameras included).
     REQUIRE(InitResp["result"]["instructions"].is_string());
     CHECK(InitResp["result"]["instructions"].get<std::string>().find("faces its local +Z") != std::string::npos);
+    CHECK(InitResp["result"]["instructions"].get<std::string>().find("exposure_ev100") != std::string::npos);
 
     const auto ToolsResp = nlohmann::json::parse(Line2);
     REQUIRE(ToolsResp["id"] == 2);
@@ -278,22 +279,23 @@ TEST_CASE(
 
     // 2. Spawn directional sun light, checker ground plane, spinning box, sphere, and initial
     // camera purely via MCP tool calls on an empty scene!
-    REQUIRE_FALSE(
-        CallMcpTool(
-            Mcp,
-            2,
-            "entity_spawn",
-            {
-                {"name", "Sun"},
-                {"components",
-                 {
-                     {"DirectionalLight",
-                      {{"sun_direction", {0.52, 0.80, 0.42}}, {"color", {1.0, 0.98, 0.92}}, {"intensity", 1.0}}},
-                 }},
-            }
-        )
-            .value("isError", true)
-    );
+    REQUIRE_FALSE(CallMcpTool(
+                      Mcp,
+                      2,
+                      "entity_spawn",
+                      {
+                          {"name", "Sun"},
+                          {"components",
+                           {
+                               // 27800 lux at the default camera EV100 14.5 keeps the golden's pre-exposed sun at 1.0.
+                               {"DirectionalLight",
+                                {{"sun_direction", {0.52, 0.80, 0.42}},
+                                 {"color", {1.0, 0.98, 0.92}},
+                                 {"illuminance_lux", 27800.0}}},
+                           }},
+                      }
+    )
+                      .value("isError", true));
 
     REQUIRE_FALSE(CallMcpTool(
                       Mcp,

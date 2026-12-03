@@ -36,7 +36,7 @@ try {
             uuid = "00000000-0000-4000-8000-000000009001"
             components = @{
                 Name = @{ name = "BenchCamera"; tag = "FreeCamera" }
-                Camera = @{ fov_y_degrees = 60.0; near_plane = 0.1; far_plane = 1000.0; primary = $true }
+                Camera = @{ exposure_ev100 = 14.5; fov_y_degrees = 60.0; near_plane = 0.1; far_plane = 1000.0; primary = $true }
                 Transform = @{
                     position = @(0.0, 7.5, 22.0)
                     rotation = @(0.0, 0.0, 0.9807853, -0.1950903)
@@ -50,7 +50,7 @@ try {
                 Name = @{ name = "BenchSunAndSky"; tag = "Environment" }
                 DirectionalLight = @{
                     color = @(1.0, 0.96, 0.89)
-                    intensity = 3.6
+                    illuminance_lux = 100000.0
                     sun_direction = @(0.52, 0.78, 0.34)
                     shadow_cascade_count = 4
                     shadow_map_resolution = 1024
@@ -61,7 +61,7 @@ try {
                     sky_zenith_color = @(0.09, 0.26, 0.68)
                     sky_horizon_color = @(0.58, 0.75, 0.95)
                     ground_color = @(0.15, 0.14, 0.13)
-                    ibl_intensity = 1.0
+                    ibl_luminance_nits = 27800.0
                 }
             }
         })
@@ -105,7 +105,7 @@ try {
         }
 
         $RootObj = @{
-            schema_version = 2
+            schema_version = 3
             scene_name = "m3_colonnade_stress"
             entities = $Entities
         }

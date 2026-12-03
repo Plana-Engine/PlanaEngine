@@ -16,12 +16,17 @@ constexpr const char* DefaultMcpProtocolVersion = "2024-11-05";
 
 // Sent once in the MCP initialize result so every agent places and orients entities with the same axes
 // (AGENTS.md rule 16).
-constexpr const char* AxisConventionText =
+constexpr const char* AgentConventionText =
     "PlanaEngine axis convention: right-handed, +Y up, units in meters. Every entity, cameras included, faces its "
     "local +Z axis; its right is local -X and its up is local +Y. 'In front of X by 2 m' = X.position + 2 * "
     "(X.rotation * (0, 0, 1)). Rotations are quaternions [w, x, y, z]; a yaw of +90 deg about +Y turns +Z toward +X. "
     "look_at turns local +Z toward the target. Positions are WorldPos64 [x, y, z] in meters. A SpotLight shines "
-    "along its entity's local +Z (aim it with look_at); a PointLight lights every direction within range_m.";
+    "along its entity's local +Z (aim it with look_at); a PointLight lights every direction within range_m. "
+    "Light units are physical (lux / lumens / nits): DirectionalLight.illuminance_lux (direct sun ~ 100000, "
+    "moonlight ~ 0.3), PointLight / SpotLight.intensity_lm (60 W bulb ~ 800, stage moving head ~ 30000; a spot's "
+    "cone never changes its brightness), Environment.ibl_luminance_nits. Overall image brightness is the camera's "
+    "Camera.exposure_ev100 (sunny day ~ 14.5, indoor ~ 8, night stage ~ 5; higher = darker): keep lights at "
+    "real-world values and change the exposure, not the lights, to brighten or darken a shot.";
 
 nlohmann::json MakeMcpResult(const nlohmann::json& Id, nlohmann::json Result) {
     return nlohmann::json{
@@ -222,7 +227,7 @@ nlohmann::json McpServerBridge::HandleInitialize(const nlohmann::json& Id, const
                  {"name", "plana-engine"},
                  {"version", "0.2.0"},
              }},
-            {"instructions", std::string(AxisConventionText)},
+            {"instructions", std::string(AgentConventionText)},
         }
     );
 }

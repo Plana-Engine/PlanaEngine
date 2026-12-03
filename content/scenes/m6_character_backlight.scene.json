@@ -1,6 +1,6 @@
 {
   "scene_name": "m6_character_backlight",
-  "schema_version": 2,
+  "schema_version": 3,
   "entities": [
     {
       "name": "ShowcaseCamera",
@@ -9,6 +9,7 @@
       "components": {
         "Camera": {
           "aperture_f_stop": 2.0,
+          "exposure_ev100": 14.5,
           "far_plane": 300.0,
           "focus_distance_m": 2.0,
           "focus_mode": "Manual",
@@ -36,7 +37,7 @@
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.96, 0.9],
-          "intensity": 3.8,
+          "illuminance_lux": 106000.0,
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 2048,
           "shadow_max_distance": 40.0,
@@ -45,7 +46,7 @@
         },
         "Environment": {
           "ground_color": [0.2, 0.18, 0.17],
-          "ibl_intensity": 1.0,
+          "ibl_luminance_nits": 27800.0,
           "post_process_profile": "character_showcase",
           "sky_horizon_color": [0.62, 0.76, 0.94],
           "sky_zenith_color": [0.12, 0.3, 0.7],

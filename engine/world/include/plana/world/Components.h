@@ -104,7 +104,8 @@ struct EnvironmentComponent {
     core::Vec3 SkyZenithColor{0.10f, 0.27f, 0.68f};
     core::Vec3 SkyHorizonColor{0.58f, 0.74f, 0.94f};
     core::Vec3 GroundColor{0.14f, 0.13f, 0.12f};
-    f32 IblIntensity = 1.0f;
+    // Physical light units (AGENTS.md rule 20): cd/m2 scale of the sky / IBL, exposed by the camera's EV100.
+    f32 IblLuminanceNits = 28000.0f;
     // Named look profiles resolved by the runtime "toon" / "postprocess" / "environment" tuning domains
     // (empty = each domain's default profile).
     std::string ToonProfile;
@@ -124,6 +125,9 @@ struct CameraComponent {
     f32 NearPlane = 0.1f;
     f32 FarPlane = 2000.0f;
     bool Primary = true;
+    // Physical exposure (AGENTS.md rule 20): every light value is multiplied by 1 / (1.2 * 2^ExposureEv100) before
+    // shading. Higher = darker. Auto-exposure (engine tuning) then adapts within a few stops around this value.
+    f32 ExposureEv100 = 14.5f;
 
     // Thin-lens focus state consumed by Bokeh depth of field (enabled per "postprocess" look profile).
     // TrackTarget keeps FocusTargetUuid in focus (humanoids: face center) while the camera or the
@@ -154,7 +158,8 @@ struct CameraComponent {
 struct DirectionalLightComponent {
     core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
     core::Vec3 Color{1.0f, 0.97f, 0.92f};
-    f32 Intensity = 1.0f;
+    // Illuminance in lux on a surface facing the light (AGENTS.md rule 20).
+    f32 IlluminanceLux = 100000.0f;
     // Cascaded shadow map settings of this sun (the first sun in entity order drives the CSM).
     f32 ShadowMaxDistance = 85.0f;
     f32 ShadowNormalBias = 0.025f;
@@ -165,12 +170,13 @@ struct DirectionalLightComponent {
 };
 
 // M7 local lights. Positions come from the entity's TransformComponent; a spot light shines along the entity's
-// local +Z (AGENTS.md rule 16). Intensity is the radiance scale at 1 m (inverse-square falloff, windowed to zero
-// at RangeM), in the same units as DirectionalLightComponent::Intensity.
+// local +Z (AGENTS.md rule 16). IntensityLm is luminous power in lumens (AGENTS.md rule 20): the luminous
+// intensity is IntensityLm / (4 pi) candela for points and spots alike (inverse-square falloff, windowed to zero
+// at RangeM), so changing a spot's cone never changes its brightness.
 struct PointLightComponent {
     bool Enabled = true;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
-    f32 Intensity = 10.0f;
+    f32 IntensityLm = 1000.0f;
     f32 RangeM = 8.0f;
     // Reserved for later M7 work: point light shadows are out of scope, VolumetricScale feeds the volumetric pass.
     bool CastShadows = false;
@@ -182,7 +188,7 @@ struct PointLightComponent {
 struct SpotLightComponent {
     bool Enabled = true;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
-    f32 Intensity = 20.0f;
+    f32 IntensityLm = 1000.0f;
     f32 RangeM = 12.0f;
     // Full intensity inside the inner half-angle, fading to zero at the outer half-angle.
     f32 InnerConeDeg = 18.0f;

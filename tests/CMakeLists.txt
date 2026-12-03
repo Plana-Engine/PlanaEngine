@@ -24,6 +24,7 @@ add_executable(plana_tests
     TestInputActionAndAnim.cpp
     TestJobSystem.cpp
     TestLightClusters.cpp
+    TestLightUnits.cpp
     TestLocalLightsM7.cpp
     TestLocalShadowsM7.cpp
     TestVolumetricsM7.cpp

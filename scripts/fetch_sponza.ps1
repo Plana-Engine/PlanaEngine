@@ -45,13 +45,14 @@ try {
 
     $SceneJson = @"
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "scene_name": "sponza_benchmark",
   "entities": [
     {
       "uuid": "00000000-0000-4000-8000-000000000101",
       "components": {
         "Camera": {
+          "exposure_ev100": 14.5,
           "far_plane": 1500.0,
           "fov_y_degrees": 60.0,
           "near_plane": 0.1,
@@ -76,7 +77,7 @@ try {
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.96, 0.88],
-          "intensity": 4.2,
+          "illuminance_lux": 117000.0,
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 1024,
           "shadow_max_distance": 90.0,
@@ -85,7 +86,7 @@ try {
         },
         "Environment": {
           "ground_color": [0.16, 0.14, 0.12],
-          "ibl_intensity": 1.0,
+          "ibl_luminance_nits": 27800.0,
           "sky_horizon_color": [0.62, 0.76, 0.95],
           "sky_zenith_color": [0.12, 0.30, 0.72]
         },

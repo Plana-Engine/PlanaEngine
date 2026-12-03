@@ -105,7 +105,7 @@ TEST_CASE(
             {"tone_mapper", "Aces"},
             {"anti_aliasing", "None"},
             {"auto_exposure_enabled", false},
-            {"manual_exposure_ev", 0.0f},
+            {"exposure_compensation_ev", 0.0f},
             {"render_debug_view", "Lit"},
         },
         PatchErr
