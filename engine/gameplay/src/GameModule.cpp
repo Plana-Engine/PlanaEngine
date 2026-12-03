@@ -82,7 +82,7 @@ bool GameSystemRegistrar::Add(GameSystemDesc Desc, std::string& OutError) {
         }
         auto* const Context = Ctx.TargetWorld->TryGetResource<GameModuleContext>();
         const auto* const Step = Ctx.TargetWorld->TryGetResource<GameStepInfo>();
-        if (Context == nullptr || Step == nullptr || Context->ActiveWorld == nullptr || Context->Physics == nullptr ||
+        if (Context == nullptr || Step == nullptr || Context->ActiveWorld == nullptr || !Context->Physics.IsValid() ||
             Step->ResolvedInput == nullptr || !(Step->DeltaSeconds > 0.0)) {
             return;
         }

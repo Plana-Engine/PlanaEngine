@@ -2,20 +2,19 @@
 
 #include <functional>
 #include <nlohmann/json_fwd.hpp>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Random.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/world/SystemScheduler.h"
-
-namespace plana::physics {
-class PhysicsWorld;
-}
 
 namespace plana::world {
 class TuningDomainRegistry;
@@ -51,12 +50,99 @@ private:
     platform::InputActionMap* Map = nullptr;
 };
 
+// The part of PhysicsWorld game code may use: scene queries, forces and velocities on its own bodies, character
+// teleports and the last step's contacts, plus read-only tuning. Stepping, syncing, resetting, (re)initializing and
+// shutting down the simulation, and editing tuning stores, stay with the engine, so a game system cannot run an
+// extra physics step or wipe the simulation (ARCHITECTURE.md 3.5).
+class GamePhysics {
+public:
+    GamePhysics() = default;
+    explicit GamePhysics(physics::PhysicsWorld& InWorld) noexcept
+        : World(&InWorld) {}
+
+    [[nodiscard]] bool IsValid() const noexcept {
+        return World != nullptr;
+    }
+
+    [[nodiscard]] physics::RaycastHit RaycastClosest(const physics::RaycastQuery& Query) const {
+        return World->RaycastClosest(Query);
+    }
+    [[nodiscard]] std::vector<physics::RaycastHit> RaycastAll(const physics::RaycastQuery& Query) const {
+        return World->RaycastAll(Query);
+    }
+    [[nodiscard]] physics::SweepHit SweepSphereClosest(const physics::SphereSweepQuery& Query) const {
+        return World->SweepSphereClosest(Query);
+    }
+    [[nodiscard]] physics::SweepHit SweepCapsuleClosest(const physics::CapsuleSweepQuery& Query) const {
+        return World->SweepCapsuleClosest(Query);
+    }
+
+    void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs) const {
+        World->AddImpulse(Entity, ImpulseNs);
+    }
+    void AddImpulseAtPosition(
+        world::EntityId Entity,
+        const core::Vec3& ImpulseNs,
+        const core::WorldPos64& Point
+    ) const {
+        World->AddImpulseAtPosition(Entity, ImpulseNs, Point);
+    }
+    void AddForce(world::EntityId Entity, const core::Vec3& ForceN, bool Activate = false) const {
+        World->AddForce(Entity, ForceN, Activate);
+    }
+    void SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps) const {
+        World->SetLinearVelocity(Entity, LinearVelocityMps);
+    }
+    void SetAngularVelocity(world::EntityId Entity, const core::Vec3& AngularVelocityRad) const {
+        World->SetAngularVelocity(Entity, AngularVelocityRad);
+    }
+    [[nodiscard]] core::Vec3 GetLinearVelocity(world::EntityId Entity) const {
+        return World->GetLinearVelocity(Entity);
+    }
+    [[nodiscard]] core::Vec3 GetAngularVelocity(world::EntityId Entity) const {
+        return World->GetAngularVelocity(Entity);
+    }
+    [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const {
+        return World->IsBodyActive(Entity);
+    }
+    void ActivateBody(world::EntityId Entity) const {
+        World->ActivateBody(Entity);
+    }
+    void TeleportCharacter(
+        world::EntityId Entity,
+        const core::WorldPos64& Position,
+        const core::Quat& Rotation,
+        bool ZeroVelocity = true
+    ) const {
+        World->TeleportCharacter(Entity, Position, Rotation, ZeroVelocity);
+    }
+    [[nodiscard]] std::span<const physics::CollisionContactEvent> GetLastStepContacts() const noexcept {
+        return World->GetLastStepContacts();
+    }
+
+    [[nodiscard]] const physics::SurfaceMaterialTable& GetSurfaces() const noexcept {
+        return std::as_const(*World).GetSurfaces();
+    }
+    [[nodiscard]] const physics::VehicleTuningStore& GetVehicleTuning() const noexcept {
+        return std::as_const(*World).GetVehicleTuning();
+    }
+    [[nodiscard]] const physics::CharacterTuningStore& GetCharacterTuning() const noexcept {
+        return std::as_const(*World).GetCharacterTuning();
+    }
+    [[nodiscard]] const physics::RagdollTuningStore& GetRagdollTuning() const noexcept {
+        return std::as_const(*World).GetRagdollTuning();
+    }
+
+private:
+    physics::PhysicsWorld* World = nullptr;
+};
+
 // Non-owning engine service view exposed to IGameModule without creating a reverse dependency on
 // plana::runtime (respects VerifyModuleDag.cmake: gameplay -> core, platform, world, physics).
 // No file system access: game state lives in components and Tuning, never in files the game writes itself.
 struct GameModuleContext {
     world::World* ActiveWorld = nullptr;
-    physics::PhysicsWorld* Physics = nullptr;
+    GamePhysics Physics{};
     GameInputContexts InputContexts{};
     world::TuningDomainRegistry* TuningRegistry = nullptr;
 };

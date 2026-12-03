@@ -3,12 +3,14 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
+#include <concepts>
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include "TestTempPath.h"
@@ -373,6 +375,26 @@ public:
     bool AllDeltasPositive = true;
     bool SawResolvedInput = false;
 };
+
+// Game code gets GamePhysics, not PhysicsWorld: it can query and push bodies but never step, sync, reset or shut down
+// the simulation, nor edit tuning stores (compile-time guarantee).
+template <typename T>
+concept CanStepPhysics = requires(T& Physics, plana::world::World& TargetWorld) { Physics.Step(TargetWorld, 0.0); };
+template <typename T>
+concept CanResetPhysics = requires(T& Physics) { Physics.ResetSimulationState(); };
+template <typename T>
+concept CanShutdownPhysics = requires(T& Physics) { Physics.Shutdown(); };
+template <typename T>
+concept CanEditVehicleTuning = requires(T& Physics) {
+    { Physics.GetVehicleTuning() } -> std::same_as<plana::physics::VehicleTuningStore&>;
+};
+static_assert(CanStepPhysics<plana::physics::PhysicsWorld>);
+static_assert(!CanStepPhysics<plana::gameplay::GamePhysics>);
+static_assert(!CanResetPhysics<plana::gameplay::GamePhysics>);
+static_assert(!CanShutdownPhysics<plana::gameplay::GamePhysics>);
+static_assert(CanEditVehicleTuning<plana::physics::PhysicsWorld>);
+static_assert(!CanEditVehicleTuning<plana::gameplay::GamePhysics>);
+static_assert(std::is_same_v<decltype(plana::gameplay::GameModuleContext::Physics), plana::gameplay::GamePhysics>);
 
 }  // namespace
 

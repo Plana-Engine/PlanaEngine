@@ -24,3 +24,46 @@ CustomChecks:
       - BindName: Var
         Message: "'auto' hides a numeric/glm type; spell the type or use an explicit cast/constructor (AGENTS.md rule 15)"
         Level: Warning
+  # custom-game-nondeterministic-call (ARCHITECTURE.md 3.5): game code (games/*) gets no clock, threads, files,
+  # processes, environment or unseeded random numbers. Matched on the called function or constructed type, so a
+  # spelling (using namespace std, an alias, a transitive include) cannot hide it. Use GameStepInfo for time and
+  # gameplay::MakeTickRandom for random numbers.
+  - Name: game-nondeterministic-call
+    Query: |
+      match expr(
+          isExpansionInFileMatching("[/\\\\]games[/\\\\]"),
+          anyOf(
+              callExpr(callee(functionDecl(anyOf(
+                  hasAnyName(
+                      "::rand", "::srand", "::rand_r", "::random", "::drand48", "::time", "::clock",
+                      "::gettimeofday", "::clock_gettime", "::getenv", "::system", "::popen", "::fopen",
+                      "::std::rand", "::std::srand", "::std::time", "::std::clock", "::std::getenv",
+                      "::std::system", "::std::fopen", "::std::async", "::std::random_shuffle"),
+                  matchesName("^::std::(__1::)?(chrono|filesystem|this_thread)::"),
+                  matchesName("^::std::(__1::)?(chrono::)?.*clock::now$")
+              )))).bind("Bad"),
+              cxxConstructExpr(hasDeclaration(cxxConstructorDecl(ofClass(matchesName(
+                  "^::std::(__1::)?(random_device|mersenne_twister_engine|linear_congruential_engine|subtract_with_carry_engine|discard_block_engine|independent_bits_engine|shuffle_order_engine|thread|jthread|basic_fstream|basic_ifstream|basic_ofstream|filesystem::.*)$"
+              ))))).bind("Bad")
+          )
+      )
+    Diagnostic:
+      - BindName: Bad
+        Message: "game code may not use the clock, threads, files, processes, environment or unseeded random numbers; use GameStepInfo and gameplay::MakeTickRandom (ARCHITECTURE.md 3.5)"
+        Level: Warning
+  # custom-game-global-state (ARCHITECTURE.md 3.5): game state lives in components and Tuning, never in a mutable
+  # global, namespace-scope, static member or function-local static variable, which save, rewind and network sync
+  # cannot see. Constants (const/constexpr) are fine.
+  - Name: game-global-state
+    Query: |
+      match varDecl(
+          isExpansionInFileMatching("[/\\\\]games[/\\\\]"),
+          hasGlobalStorage(),
+          unless(isConstexpr()),
+          unless(hasType(isConstQualified())),
+          unless(isImplicit())
+      ).bind("Var")
+    Diagnostic:
+      - BindName: Var
+        Message: "mutable global/static state in game code is invisible to save, rewind and network sync; keep it in a component or Tuning (ARCHITECTURE.md 3.5)"
+        Level: Warning
