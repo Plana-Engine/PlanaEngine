@@ -289,6 +289,14 @@ struct MaterialBinaryDesc {
 };
 static_assert(sizeof(MaterialBinaryDesc) == 248, "MaterialBinaryDesc must be 248 bytes");
 
+// The material header chunk (ChunkMaterialHeader) may only grow by fields appended at the end of
+// MaterialBinaryDesc; never reorder, remove or resize an existing field. DecodeMaterialBinaryDesc reads any chunk
+// from MaterialBinaryDescMinBytes (the first cooked layout) up to sizeof(MaterialBinaryDesc) and leaves the fields
+// past the chunk at their defaults, so materials cooked before a new field still load without recooking. A chunk
+// larger than this build's struct (cooked by a newer engine) is rejected.
+inline constexpr u32 MaterialBinaryDescMinBytes = 248u;
+static_assert(sizeof(MaterialBinaryDesc) >= MaterialBinaryDescMinBytes);
+
 // Most joints a cooked skeleton may hold (vertex joint indices are u16). MMD models with many physics bones exceed
 // 1024 (one Stage 1 model has 1118 skin joints); the cooker, loader and VMD target indices all use this limit.
 inline constexpr u32 MaxSkeletonJoints = 4096;
@@ -459,6 +467,10 @@ struct AssetChunkWriteInput {
     std::vector<u8>& OutContainerBytes,
     core::Uuid* OutContentHash = nullptr
 );
+
+// Fills OutDesc from a material header chunk payload (see MaterialBinaryDescMinBytes). Returns false, leaving
+// OutDesc untouched, when the payload size is outside [MaterialBinaryDescMinBytes, sizeof(MaterialBinaryDesc)].
+[[nodiscard]] bool DecodeMaterialBinaryDesc(std::span<const u8> Payload, MaterialBinaryDesc& OutDesc) noexcept;
 
 // Validates magic/schema and parses the chunk table from header+directory prefix bytes.
 [[nodiscard]] bool ParseAssetContainerDirectory(

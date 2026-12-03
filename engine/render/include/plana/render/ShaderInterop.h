@@ -16,7 +16,8 @@ inline constexpr u32 InstanceFlagColor0 = 4u;
 inline constexpr u32 InstanceFlagUv1 = 8u;
 inline constexpr u32 InstanceVertexFlagsShift = 1u;
 inline constexpr u32 InstanceVertexFlagsMask = 7u;
-// When set, bits 5..6 hold the shading model that replaces the material's own.
+// When set, bits 5..6 hold the shading model that replaces the material's own. Two bits hold at most four
+// models (asset::ShadingModelId); Renderer.cpp static_asserts that every model fits the mask.
 inline constexpr u32 InstanceFlagOverrideShading = 16u;
 inline constexpr u32 InstanceOverrideModelShift = 5u;
 inline constexpr u32 InstanceOverrideModelMask = 3u;
@@ -38,6 +39,14 @@ inline constexpr u32 PassFlagSeeThrough = 1u;
 inline constexpr u32 PassFlagNoSceneDepth = 2u;
 // Transparent and see-through draws: the screen-space occlusion texture holds the opaque surface behind them.
 inline constexpr u32 PassFlagNoScreenOcclusion = 4u;
+
+// `GpuSceneGlobals::DebugViewMode` (DebugView* in `PbrCommon.slang`). Values match world::TuningDebugView;
+// RenderSync.cpp static_asserts each pair.
+inline constexpr u32 DebugViewLit = 0u;
+inline constexpr u32 DebugViewWorldNormal = 1u;
+inline constexpr u32 DebugViewOrmMaterial = 2u;
+inline constexpr u32 DebugViewCsmCascades = 3u;
+inline constexpr u32 DebugViewScreenOcclusion = 4u;
 
 // `CullPushConstants::FilterFlags` (CullFilter* in `CullInstances.slang`): which instances one GPU
 // culling dispatch keeps.

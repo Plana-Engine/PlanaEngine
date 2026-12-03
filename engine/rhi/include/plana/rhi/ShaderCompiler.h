@@ -21,12 +21,23 @@ enum class ShaderDescriptorKind : u8 {
     Sampler = 6,
 };
 
+// One field of a struct as the shader lays it out in memory (push constant block or buffer element).
+struct ReflectedStructField {
+    std::string Name;
+    u32 OffsetBytes = 0;
+    u32 SizeBytes = 0;
+};
+
 struct ReflectedBinding {
     std::string Name;
     ShaderDescriptorKind Kind = ShaderDescriptorKind::Unknown;
     u32 Set = 0;
     u32 Binding = 0;
     u32 Count = 1;
+    // `StructuredBuffer<T>` (or an array of them) with a struct `T`: the byte layout of one `T`, so tests can
+    // compare it with the C++ mirror struct. Empty for every other binding.
+    u32 ElementStrideBytes = 0;
+    std::vector<ReflectedStructField> ElementFields;
 };
 
 struct ReflectedVertexInput {
@@ -37,18 +48,12 @@ struct ReflectedVertexInput {
     u32 ScalarCount = 0;
 };
 
-struct ReflectedPushConstantField {
-    std::string Name;
-    u32 OffsetBytes = 0;
-    u32 SizeBytes = 0;
-};
-
 struct ShaderReflection {
     std::string EntryPoint;
     std::string SpirvEntryPoint;
     ShaderStage Stage = ShaderStage::Vertex;
     u32 PushConstantBytes = 0;
-    std::vector<ReflectedPushConstantField> PushConstantFields;
+    std::vector<ReflectedStructField> PushConstantFields;
     std::vector<ReflectedBinding> Bindings;
     std::vector<ReflectedVertexInput> VertexInputs;
     std::array<u32, 3> ThreadGroupSize{1, 1, 1};
