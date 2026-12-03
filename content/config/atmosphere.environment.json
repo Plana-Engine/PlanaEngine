@@ -127,6 +127,25 @@
       "SpotBeamRaymarch": true,
       "SunScatterScale": 1.0,
       "TemporalBlend": 0.85
+    },
+    "street_night_beams": {
+      "AmbientRadiance": [0.0005, 0.0006, 0.001],
+      "Anisotropy": 0.4,
+      "BeamMaxLights": 8,
+      "BeamMethod": "Analytic",
+      "BeamSteps": 24,
+      "FogDensity": 0.02,
+      "FogEnabled": true,
+      "FroxelSlices": 96,
+      "FroxelTileSizePixels": 8,
+      "HeightFogBaseY": 0.0,
+      "HeightFogDensity": 0.02,
+      "HeightFogFalloff": 0.35,
+      "LocalLightScatterScale": 2.0,
+      "MaxDistanceM": 40.0,
+      "SpotBeamRaymarch": true,
+      "SunScatterScale": 0.05,
+      "TemporalBlend": 0.85
     }
   }
 }

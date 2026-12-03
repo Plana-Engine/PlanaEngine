@@ -247,6 +247,41 @@ TEST_CASE("M7 volumetrics: haze shows spot beams and leaves the dark sky dark", 
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
+TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_show", "[render][volumetrics]") {
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeConfig())) {
+        core::Logger::SetConsoleEnabled(PrevConsole);
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping street night haze test");
+    }
+    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    REQUIRE(Engine.GetEnvironmentLook().HasProfile("street_night_beams"));
+    REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_show"));
+
+    const auto Capture = [&](const std::string& Profile) {
+        SetFogProfile(Engine, Profile);
+        REQUIRE(Engine.StepFrames(8) == 8ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Measure(Image);
+    };
+    const Regions Street = Capture("street_night_beams");
+    const Regions Show = Capture("stage_show");
+    const Regions Clear = Capture("");
+    INFO("beam luma street=" << Street.Beam << " show=" << Show.Beam << " clear=" << Clear.Beam);
+    INFO("outside luma street=" << Street.Outside << " show=" << Show.Outside << " clear=" << Clear.Outside);
+    // The shaft still reads, while the air away from it stays darker than under the denser stage haze (an open
+    // street has no backdrop to hide that veil).
+    CHECK(Street.Beam > Clear.Beam + 0.03);
+    CHECK(Street.Outside < Street.Beam * 0.6);
+    CHECK(Street.Outside <= Show.Outside);
+
+    Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
 TEST_CASE("M7 volumetric beam golden image", "[render][volumetrics][golden][m7]") {
     const std::filesystem::path GoldenPath = GetGoldenDir() / "m7_volumetric_beams_320x240.png";
     if (!std::filesystem::exists(GoldenPath)) {
