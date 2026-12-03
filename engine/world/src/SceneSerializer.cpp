@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/World.h"
 
@@ -257,6 +258,17 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         }
         (void)TargetWorld.ApplyEntityComponentsJson(Created, *Comps, OutError, core::FieldFlags::Serializable);
     }
+    // A parent_uuid nobody has is silently ignored by SyncTransforms (the child keeps its stored position), so say so.
+    TargetWorld.EachDeterministic<TransformComponent>([&TargetWorld](EntityId Entity, const TransformComponent& Trans) {
+        if (Trans.ParentUuid.IsValid() && !TargetWorld.FindEntityByUuid(Trans.ParentUuid).IsValid()) {
+            PLANA_LOG_WARN(
+                "Scene",
+                "Entity {} has parent_uuid {} but no entity has that Uuid; it is not parented",
+                TargetWorld.GetUuid(Entity).ToString(),
+                Trans.ParentUuid.ToString()
+            );
+        }
+    });
     TargetWorld.SyncTransforms();
     return true;
 }

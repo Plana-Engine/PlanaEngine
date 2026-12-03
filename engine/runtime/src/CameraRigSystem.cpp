@@ -90,18 +90,19 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
         )
             .Field("enabled", "Enabled", &ThirdPersonCameraComponent::Enabled)
             .Field(
-                "target_entity_uuid",
-                "TargetEntityUuid",
-                &ThirdPersonCameraComponent::TargetEntityUuid,
+                "target",
+                "Target",
+                &ThirdPersonCameraComponent::Target,
                 core::FieldFlags::Default,
-                "UUID of the target entity (takes precedence over target_entity_name)"
+                "Uuid of the entity the camera follows"
             )
             .Field(
-                "target_entity_name",
-                "TargetEntityName",
-                &ThirdPersonCameraComponent::TargetEntityName,
-                core::FieldFlags::Default,
-                "Fallback name of the target entity if UUID is unset"
+                "focus",
+                "Focus",
+                &ThirdPersonCameraComponent::Focus,
+                TelemetryFlags,
+                "Entity game logic points the camera at instead of the target (e.g. the vehicle being driven); "
+                "unset = the target"
             )
             .Field("tuning_profile", "TuningProfile", &ThirdPersonCameraComponent::TuningProfile)
             .Field("orbit_yaw_deg", "OrbitYawDeg", &ThirdPersonCameraComponent::OrbitYawDeg)
@@ -163,30 +164,11 @@ bool CameraRigSystem::Step(
             if (!Rig.Enabled) {
                 return;
             }
-            bool NeedsResolve = !Rig.TargetEntity.IsValid() || !TargetWorld.IsAlive(Rig.TargetEntity);
-            if (!NeedsResolve && Rig.TargetEntityUuid.IsValid()) {
-                if (TargetWorld.GetUuid(Rig.TargetEntity) != Rig.TargetEntityUuid) {
-                    NeedsResolve = true;
-                }
-            } else if (!NeedsResolve && !Rig.TargetEntityName.empty()) {
-                const auto* NameComp = TargetWorld.TryGet<world::NameComponent>(Rig.TargetEntity);
-                if (NameComp == nullptr || NameComp->Name != Rig.TargetEntityName) {
-                    NeedsResolve = true;
-                }
-            }
-            if (NeedsResolve) {
-                Rig.TargetEntity = world::EntityId{};
-                if (Rig.TargetEntityUuid.IsValid()) {
-                    Rig.TargetEntity = TargetWorld.FindEntityByUuid(Rig.TargetEntityUuid);
-                }
-                if (!Rig.TargetEntity.IsValid() && !Rig.TargetEntityName.empty()) {
-                    Rig.TargetEntity = TargetWorld.FindEntityByName(Rig.TargetEntityName);
-                }
-            }
-            if (!Rig.TargetEntity.IsValid()) {
+            const world::EntityId TargetEntity = TargetWorld.Resolve(Rig.Target);
+            if (!TargetEntity.IsValid()) {
                 return;
             }
-            const auto* TargetTrans = TargetWorld.TryGet<world::TransformComponent>(Rig.TargetEntity);
+            const auto* TargetTrans = TargetWorld.TryGet<world::TransformComponent>(TargetEntity);
             if (TargetTrans == nullptr) {
                 return;
             }
@@ -226,15 +208,15 @@ bool CameraRigSystem::Step(
                 Rig.ManualLookCooldownSec = std::max(0.0f, Rig.ManualLookCooldownSec - SafeDt);
             }
 
-            // Resolve active focus entity (defaults to TargetEntity unless overridden by game logic).
-            world::EntityId ActiveFocusEntity = Rig.TargetEntity;
+            // Resolve active focus entity (defaults to the target unless game logic set Focus this tick).
+            world::EntityId ActiveFocusEntity = TargetEntity;
             const world::TransformComponent* FocusTrans = TargetTrans;
             world::EntityId SecondaryIgnoreEntity{};
-            if (Rig.FocusEntity.IsValid() && TargetWorld.IsAlive(Rig.FocusEntity)) {
-                if (const auto* OverrideTrans = TargetWorld.TryGet<world::TransformComponent>(Rig.FocusEntity)) {
-                    ActiveFocusEntity = Rig.FocusEntity;
+            if (const world::EntityId FocusEntity = TargetWorld.Resolve(Rig.Focus); FocusEntity.IsValid()) {
+                if (const auto* OverrideTrans = TargetWorld.TryGet<world::TransformComponent>(FocusEntity)) {
+                    ActiveFocusEntity = FocusEntity;
                     FocusTrans = OverrideTrans;
-                    if (ActiveFocusEntity != Rig.TargetEntity) {
+                    if (ActiveFocusEntity != TargetEntity) {
                         SecondaryIgnoreEntity = ActiveFocusEntity;
                     }
                 }
@@ -266,7 +248,7 @@ bool CameraRigSystem::Step(
 
             const f32 YawRad = glm::radians(Rig.OrbitYawDeg);
             const f32 PitchRad = glm::radians(Rig.OrbitPitchDeg);
-            if (auto* CharCtrl = TargetWorld.TryGet<physics::CharacterControllerComponent>(Rig.TargetEntity)) {
+            if (auto* CharCtrl = TargetWorld.TryGet<physics::CharacterControllerComponent>(TargetEntity)) {
                 CharCtrl->ReferenceYawRad = YawRad;
             }
 
@@ -294,7 +276,7 @@ bool CameraRigSystem::Step(
                 Probe.Radius = Params.ProbeSphereRadiusM;
                 Probe.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld) |
                     physics::LayerBit(physics::PhysicsLayer::VehicleChassis);
-                Probe.IgnoreEntity1 = Rig.TargetEntity;
+                Probe.IgnoreEntity1 = TargetEntity;
                 Probe.IgnoreEntity2 = SecondaryIgnoreEntity;
 
                 const physics::SweepHit Hit = PhysWorld.SweepSphereClosest(Probe);

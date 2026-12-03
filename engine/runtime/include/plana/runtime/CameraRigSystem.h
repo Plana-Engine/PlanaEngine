@@ -10,6 +10,7 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
+#include "plana/world/EntityRef.h"
 #include "plana/world/ProfileTuningStore.h"
 
 namespace plana::platform {
@@ -77,14 +78,12 @@ using CameraTuningStore = world::ProfileTuningStore<CameraTuningTraits>;
 
 struct ThirdPersonCameraComponent {
     bool Enabled = true;
-    core::Uuid TargetEntityUuid{};
-    std::string TargetEntityName;
-    world::EntityId TargetEntity{};
+    // The entity the camera follows (saved as its Uuid).
+    world::EntityRef Target{};
 
-    // Optional transient focus entity override (e.g. a mount/vehicle/point-of-interest set by
-    // game logic). When valid and alive, pivot/velocity/heading follow FocusEntity and both
-    // TargetEntity and FocusEntity are ignored by spring-arm wall probes.
-    world::EntityId FocusEntity{};
+    // Optional focus override set by game logic every tick (e.g. the vehicle being driven). When set and alive,
+    // pivot/velocity/heading follow Focus and both Target and Focus are ignored by spring-arm wall probes.
+    world::EntityRef Focus{};
 
     std::string TuningProfile = "default";
 

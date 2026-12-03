@@ -6,6 +6,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::anim {
 
@@ -171,8 +172,8 @@ struct SpringBoneComponent {
 // Attaches an entity's world Transform to a named Bone Socket on a target humanoid entity.
 struct SocketAttachmentComponent {
     bool Enabled = true;
-    core::Uuid TargetEntityUuid{};
-    std::string TargetEntityName;
+    // The humanoid entity whose bone socket this entity follows (saved as its Uuid).
+    world::EntityRef Target{};
     std::string SocketName;
     core::Vec3 LocalOffset{0.0f, 0.0f, 0.0f};
     core::Quat LocalRotation{1.0f, 0.0f, 0.0f, 0.0f};

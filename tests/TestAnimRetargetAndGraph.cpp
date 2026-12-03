@@ -260,7 +260,7 @@ TEST_CASE(
     const world::EntityId Baton = World.CreateEntity("TestBaton");
     World.AddOrReplace<world::TransformComponent>(Baton);
     auto& Sock = World.AddOrReplace<anim::SocketAttachmentComponent>(Baton);
-    Sock.TargetEntityName = "VroidHeroineRetargeted";
+    Sock.Target = World.MakeRef(World.FindEntityByName("VroidHeroineRetargeted"));
     Sock.SocketName = "RightHandSocket";
     Sock.LocalOffset = core::Vec3{0.0f, 0.10f, 0.0f};
 

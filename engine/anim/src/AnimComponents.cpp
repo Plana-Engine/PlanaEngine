@@ -625,18 +625,11 @@ const core::TypeDescriptor& SocketAttachmentComponent::DescribeType() {
                 "Enable bone socket attachment sync"
             )
             .Field(
-                "target_entity_uuid",
-                "TargetEntityUuid",
-                &SocketAttachmentComponent::TargetEntityUuid,
+                "target",
+                "Target",
+                &SocketAttachmentComponent::Target,
                 core::FieldFlags::Default,
-                "UUID of the target humanoid entity"
-            )
-            .Field(
-                "target_entity_name",
-                "TargetEntityName",
-                &SocketAttachmentComponent::TargetEntityName,
-                core::FieldFlags::Default,
-                "Fallback name of the target humanoid entity if UUID is unset"
+                "Uuid of the humanoid entity whose bone socket this entity follows"
             )
             .Field(
                 "socket_name",

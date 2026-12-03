@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Turn VehicleWheelVisual's old vehicle links into one saved Uuid (`vehicle`) in .scene.json files.
+"""Turn old uuid-or-name entity links into one saved Uuid field in .scene.json files.
 
-Cross-entity links are saved only as the linked entity's Uuid (world::EntityRef, AGENTS.md rule 9). The
-engine's VehicleWheelVisual component used to accept `vehicle_entity_uuid` or, as a fallback,
-`vehicle_entity_name`; it now has a single `vehicle` field and rejects scenes that still carry the old keys.
+Cross-entity links are saved only as the linked entity's Uuid (world::EntityRef, AGENTS.md rule 9). These
+components used to accept `<x>_entity_uuid` or, as a fallback, `<x>_entity_name`; each now has a single
+EntityRef field and rejects scenes that still carry the old keys:
+  VehicleWheelVisual: vehicle_entity_uuid / vehicle_entity_name -> vehicle
+  ThirdPersonCamera:  target_entity_uuid / target_entity_name   -> target
+  SocketAttachment:   target_entity_uuid / target_entity_name   -> target
 A name is looked up among the scene's own entities (the first entity with that name, as the engine did).
 Rewritten files are written in the canonical JSON layout (scripts/format_json.py).
 
@@ -23,9 +26,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from format_json import to_canonical_text  # noqa: E402
 
 ZERO_UUID = "00000000-0000-0000-0000-000000000000"
-OLD_UUID_KEY = "vehicle_entity_uuid"
-OLD_NAME_KEY = "vehicle_entity_name"
-NEW_KEY = "vehicle"
+# (component, old uuid key, old name key, new EntityRef key)
+LINKS = (
+    ("VehicleWheelVisual", "vehicle_entity_uuid", "vehicle_entity_name", "vehicle"),
+    ("ThirdPersonCamera", "target_entity_uuid", "target_entity_name", "target"),
+    ("SocketAttachment", "target_entity_uuid", "target_entity_name", "target"),
+)
 
 
 def migrate_root(root):
@@ -39,18 +45,21 @@ def migrate_root(root):
     changed = 0
     errors = []
     for entity in root.get("entities", []):
-        wheel = entity.get("components", {}).get("VehicleWheelVisual")
-        if not isinstance(wheel, dict) or (OLD_UUID_KEY not in wheel and OLD_NAME_KEY not in wheel):
-            continue
-        changed += 1
-        uuid = wheel.pop(OLD_UUID_KEY, ZERO_UUID) or ZERO_UUID
-        name = wheel.pop(OLD_NAME_KEY, "")
-        if uuid == ZERO_UUID and name:
-            uuid = first_uuid_by_name.get(name, ZERO_UUID)
-            if uuid == ZERO_UUID:
-                errors.append(f"entity '{entity.get('name', '')}': no entity named '{name}' in this scene")
-        if uuid != ZERO_UUID and NEW_KEY not in wheel:
-            wheel[NEW_KEY] = uuid
+        for component_name, old_uuid_key, old_name_key, new_key in LINKS:
+            component = entity.get("components", {}).get(component_name)
+            if not isinstance(component, dict) or (old_uuid_key not in component and old_name_key not in component):
+                continue
+            changed += 1
+            uuid = component.pop(old_uuid_key, ZERO_UUID) or ZERO_UUID
+            name = component.pop(old_name_key, "")
+            if uuid == ZERO_UUID and name:
+                uuid = first_uuid_by_name.get(name, ZERO_UUID)
+                if uuid == ZERO_UUID:
+                    errors.append(
+                        f"entity '{entity.get('name', '')}' {component_name}: no entity named '{name}' in this scene"
+                    )
+            if uuid != ZERO_UUID and new_key not in component:
+                component[new_key] = uuid
     return changed, errors
 
 
@@ -83,11 +92,11 @@ def main(argv):
             continue
         pending += 1
         if check:
-            print(f"needs migration: {path} ({changed} VehicleWheelVisual components)")
+            print(f"needs migration: {path} ({changed} components)")
             continue
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(to_canonical_text(root))
-        print(f"migrated: {path} ({changed} VehicleWheelVisual components)")
+        print(f"migrated: {path} ({changed} components)")
         failed = failed or bool(errors)
     if check and pending > 0:
         return 1

@@ -408,7 +408,7 @@ static_assert(!plana::world::ReflectableComponent<const CustomQuestMarkerCompone
 
 TEST_CASE(
     "ECS contract guardrails: CloneRegisteredComponentsTo PoolsByType, FieldFlags, "
-    "auto-FlushCommands, and UUID target priority",
+    "auto-FlushCommands, and EntityRef camera targets",
     "[world][ecs][agent][guardrails]"
 ) {
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
@@ -570,7 +570,7 @@ TEST_CASE(
         Engine.UnregisterStageCallback(plana::runtime::FrameStage::PrePhysics, PrePhysHook);
         Engine.UnregisterStageCallback(plana::runtime::FrameStage::Physics, PhysHook);
 
-        // 4. ThirdPersonCamera TargetEntityUuid takes precedence over duplicate/mismatched names.
+        // 4. ThirdPersonCamera follows its EntityRef target even when another entity has the same name.
         const auto TargetA = Engine.GetWorld().CreateEntity("TwinTarget");
         const auto TargetB = Engine.GetWorld().CreateEntity("TwinTarget");
         Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(TargetA).Position =
@@ -582,11 +582,10 @@ TEST_CASE(
         Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(CamEnt);
         Engine.GetWorld().AddOrReplace<plana::world::CameraComponent>(CamEnt);
         auto& Rig = Engine.GetWorld().AddOrReplace<plana::runtime::ThirdPersonCameraComponent>(CamEnt);
-        Rig.TargetEntityName = "TwinTarget";
-        Rig.TargetEntityUuid = Engine.GetWorld().GetUuid(TargetB);
+        Rig.Target = Engine.GetWorld().MakeRef(TargetB);
 
         REQUIRE(Engine.StepFrame());
-        CHECK(Rig.TargetEntity == TargetB);
+        CHECK(Engine.GetWorld().Resolve(std::as_const(Rig).Target) == TargetB);
         CHECK(Engine.GetWorld().TryGet<plana::world::TransformComponent>(CamEnt)->Position.X > 40.0);
 
         Engine.Shutdown();
@@ -655,16 +654,11 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
                 CHECK(plana::core::HasFieldFlag(Field.Flags, plana::core::FieldFlags::LiveTunable));
             }
 
-            // Persistent cross-entity *_entity_name fields must have a matching *_entity_uuid Uuid
-            // field so scene references never rely solely on mutable entity names.
-            constexpr std::string_view NameSuffix = "_entity_name";
-            if (plana::core::HasFieldFlag(Field.Flags, plana::core::FieldFlags::Serializable) &&
-                Field.JsonKey.size() > NameSuffix.size() && Field.JsonKey.ends_with(NameSuffix)) {
-                const std::string ExpectedUuidKey =
-                    Field.JsonKey.substr(0, Field.JsonKey.size() - NameSuffix.size()) + "_entity_uuid";
-                const plana::core::FieldDescriptor* UuidField = Desc->FindField(ExpectedUuidKey);
-                REQUIRE(UuidField != nullptr);
-                CHECK(UuidField->Kind == plana::core::FieldKind::Uuid);
+            // Cross-entity links are one world::EntityRef field (saved as the Uuid), never a name to look up or a
+            // separate *_entity_uuid / *_entity_name pair (AGENTS.md rule 9).
+            if (plana::core::HasFieldFlag(Field.Flags, plana::core::FieldFlags::Serializable)) {
+                CHECK_FALSE(Field.JsonKey.ends_with("_entity_name"));
+                CHECK_FALSE(Field.JsonKey.ends_with("_entity_uuid"));
             }
         }
 

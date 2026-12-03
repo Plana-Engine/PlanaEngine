@@ -901,3 +901,90 @@ TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[a
     std::filesystem::remove_all(TempContent, Ec);
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
+
+TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[agent][scene][guardrails]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Cfg{};
+    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
+    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Cfg));
+    Engine.ClearWorldScene("parenting");
+
+    plana::agent::AgentDispatcher Dispatcher(Engine);
+    const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params, std::string& OutError) {
+        nlohmann::json Result;
+        int ErrorCode = 0;
+        OutError.clear();
+        return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, OutError);
+    };
+    constexpr const char* ParentUuid = "018f3a10-0000-4000-8000-0000000000a1";
+    constexpr const char* ChildUuid = "018f3a10-0000-4000-8000-0000000000a2";
+    std::string Error;
+
+    REQUIRE(Invoke(
+        "entity.spawn",
+        {{"name", "Parent"}, {"uuid", ParentUuid}, {"components", {{"Transform", nlohmann::json::object()}}}},
+        Error
+    ));
+    // A child is placed with local_offset; its world position follows the parent.
+    REQUIRE(Invoke(
+        "entity.spawn",
+        {{"name", "Child"},
+         {"uuid", ChildUuid},
+         {"components", {{"Transform", {{"parent_uuid", ParentUuid}, {"local_offset", {0.0, 1.0, 0.0}}}}}}},
+        Error
+    ));
+    INFO(Error);
+
+    // World position / rotation / look_at of a parented entity would be overwritten next tick: refused.
+    CHECK_FALSE(Invoke(
+        "entity.patch",
+        {{"uuid", ChildUuid}, {"components", {{"Transform", {{"position", {5.0, 0.0, 0.0}}}}}}},
+        Error
+    ));
+    CHECK(Error.find("local_offset") != std::string::npos);
+    CHECK_FALSE(Invoke("entity.patch", {{"uuid", ChildUuid}, {"look_at", {0.0, 0.0, 10.0}}}, Error));
+    CHECK(Invoke(
+        "entity.patch",
+        {{"uuid", ChildUuid}, {"components", {{"Transform", {{"local_offset", {0.0, 2.0, 0.0}}}}}}},
+        Error
+    ));
+
+    // A parent nobody has, the entity itself, or a cycle are refused.
+    CHECK_FALSE(Invoke(
+        "entity.patch",
+        {{"uuid", ChildUuid},
+         {"components", {{"Transform", {{"parent_uuid", "018f3a10-0000-4000-8000-0000000000ff"}}}}}},
+        Error
+    ));
+    CHECK_FALSE(Invoke(
+        "entity.patch",
+        {{"uuid", ChildUuid}, {"components", {{"Transform", {{"parent_uuid", ChildUuid}}}}}},
+        Error
+    ));
+    CHECK_FALSE(Invoke(
+        "entity.patch",
+        {{"uuid", ParentUuid}, {"components", {{"Transform", {{"parent_uuid", ChildUuid}}}}}},
+        Error
+    ));
+    CHECK(Error.find("cycle") != std::string::npos);
+
+    // Unparenting (zero Uuid) and then moving in world space is fine.
+    CHECK(Invoke(
+        "entity.patch",
+        {{"uuid", ChildUuid},
+         {"components", {{"Transform", {{"parent_uuid", "00000000-0000-0000-0000-000000000000"}}}}}},
+        Error
+    ));
+    CHECK(Invoke(
+        "entity.patch",
+        {{"uuid", ChildUuid}, {"components", {{"Transform", {{"position", {5.0, 0.0, 0.0}}}}}}},
+        Error
+    ));
+
+    Engine.Shutdown();
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}

@@ -1774,13 +1774,7 @@ void AnimationSystem::Step(
         if (!SockComp.Enabled || SockComp.SocketName.empty()) {
             return;
         }
-        world::EntityId HostEnt{};
-        if (SockComp.TargetEntityUuid.IsValid()) {
-            HostEnt = TargetWorld.FindEntityByUuid(SockComp.TargetEntityUuid);
-        }
-        if (!HostEnt.IsValid() && !SockComp.TargetEntityName.empty()) {
-            HostEnt = TargetWorld.FindEntityByName(SockComp.TargetEntityName);
-        }
+        const world::EntityId HostEnt = TargetWorld.Resolve(SockComp.Target);
         if (HostEnt.IsValid() && HostEnt != AttachEnt) {
             Impl->RequiredPoseEntities.push_back(HostEnt.Pack64());
         }
@@ -2182,13 +2176,7 @@ void AnimationSystem::Step(
             if (!SockComp.Enabled || SockComp.SocketName.empty()) {
                 return;
             }
-            world::EntityId HostEntity{};
-            if (SockComp.TargetEntityUuid.IsValid()) {
-                HostEntity = TargetWorld.FindEntityByUuid(SockComp.TargetEntityUuid);
-            }
-            if (!HostEntity.IsValid() && !SockComp.TargetEntityName.empty()) {
-                HostEntity = TargetWorld.FindEntityByName(SockComp.TargetEntityName);
-            }
+            const world::EntityId HostEntity = TargetWorld.Resolve(SockComp.Target);
             if (!HostEntity.IsValid() || HostEntity == AttachEntity) {
                 return;
             }
