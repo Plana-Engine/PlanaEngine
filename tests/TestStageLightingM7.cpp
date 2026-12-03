@@ -97,12 +97,15 @@ TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel ha
     CHECK(Stats.LocalLights >= 100u);
     CHECK(Stats.LocalShadowTiles >= 1u);
     CHECK(Stats.VolumetricFroxels > 0u);
-    CHECK(Stats.VolumetricBeams == 0u);
+    // M8 R1: stage_show draws its brightest spots as analytic beams (up to BeamMaxLights 8).
+    CHECK(Stats.VolumetricBeams >= 1u);
+    CHECK(Stats.VolumetricBeams <= 8u);
     CHECK(Stats.ToonInstances >= 1u);
     const nlohmann::json Inspect = Ren->Inspect();
     CHECK(Inspect["local_lights"]["light_count"].get<u32>() >= 100u);
     CHECK(Inspect["local_lights"]["toon_key_light_index"].get<i64>() >= 0);
     CHECK(Inspect["volumetrics"]["enabled"].get<bool>());
+    CHECK(Inspect["volumetrics"]["beam_method"].get<std::string>() == "analytic");
     render::ImageRgba8 Hazy{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hazy, true));
 
