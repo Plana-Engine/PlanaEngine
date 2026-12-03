@@ -969,6 +969,9 @@ bool Runtime::StepFrame() {
         ++Self->Stats.TimedFrames;
         Self->Stats.TotalWallTimeMs += FrameWallMs;
         Self->Stats.MaxFrameTimeMs = std::max(Self->Stats.MaxFrameTimeMs, FrameWallMs);
+        if (FrameWallMs > GetLongFrameThresholdMs()) {
+            ++Self->Stats.LongFrames;
+        }
         Self->Stats.AvgFrameTimeMs = Self->Stats.TotalWallTimeMs / static_cast<f64>(Self->Stats.TimedFrames);
     }
     Self->Stats.LastFrameArenaBytes = Self->FrameAllocator->GetUsedBytes();
@@ -1025,7 +1028,11 @@ nlohmann::json Runtime::BuildCpuStageTimingsJson() const {
     return CpuStagesJson;
 }
 
-nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks) {
+f64 Runtime::GetLongFrameThresholdMs() const noexcept {
+    return Self->Config.FixedTimestepSeconds * 1500.0;
+}
+
+nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks, bool IncludeGpu) {
     nlohmann::json CpuStagesJson = BuildCpuStageTimingsJson();
 
     nlohmann::json GpuJson{
@@ -1048,7 +1055,9 @@ nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks) {
         {"warning_count", 0u},
     };
 
-    if (IsGraphicsActive()) {
+    if (!IncludeGpu) {
+        GpuJson = {{"graphics_active", IsGraphicsActive()}, {"skipped", true}};
+    } else if (IsGraphicsActive()) {
         rhi::Device& Dev = Self->RendererLayer->GetDevice();
         Dev.WaitIdle();
 
@@ -1094,6 +1103,8 @@ nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks) {
              {"max_ms", Self->Stats.MaxFrameTimeMs},
              {"total_ms", Self->Stats.TotalWallTimeMs},
              {"timed_frames", Self->Stats.TimedFrames},
+             {"long_frames", Self->Stats.LongFrames},
+             {"long_frame_threshold_ms", GetLongFrameThresholdMs()},
              {"warmup_frames", Self->Config.TimingWarmupFrames},
          }},
         {"cpu_stages_ms", std::move(CpuStagesJson)},
@@ -1108,6 +1119,13 @@ nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks) {
         {"assets",
          {
              {"pending_async_jobs", Self->Assets.GetPendingAsyncCount()},
+         }},
+        {"audio_output",
+         {
+             {"device_open", Self->Audio.IsDeviceRunning()},
+             {"played_frames", Self->Audio.GetOutputPlayedFrames()},
+             {"underrun_frames", Self->Audio.GetOutputUnderrunFrames()},
+             {"overflow_frames", Self->Audio.GetOutputOverflowFrames()},
          }},
         {"world",
          {
@@ -1149,6 +1167,8 @@ nlohmann::json Runtime::Inspect() const {
              {"total_wall_time_ms", Self->Stats.TotalWallTimeMs},
              {"avg_frame_time_ms", Self->Stats.AvgFrameTimeMs},
              {"max_frame_time_ms", Self->Stats.MaxFrameTimeMs},
+             {"long_frames", Self->Stats.LongFrames},
+             {"long_frame_threshold_ms", GetLongFrameThresholdMs()},
              {"peak_frame_arena_bytes", Self->Stats.PeakFrameArenaBytes},
              {"hot_reload_events_applied", Self->Stats.HotReloadEventsApplied},
              {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},

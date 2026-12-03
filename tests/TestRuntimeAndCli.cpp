@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "TestTempPath.h"
+#include "plana/agent/AgentDispatcher.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
 #include "plana/core/Memory.h"
@@ -684,6 +685,73 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
         REQUIRE(Stats.StageTimings[PrePhysicsIdx].TotalMs == 0.0);
     }
 
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Runtime counts long frames and perf.snapshot can skip the GPU wait", "[runtime][perf][agent]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.WorkerThreads = 1;
+    Config.MaxFrames = 6;
+    Config.DeterministicClock = true;
+    REQUIRE(EngineRuntime.Initialize(Config));
+    // 1.5 fixed ticks: 25 ms at the default 60 Hz.
+    REQUIRE(EngineRuntime.GetLongFrameThresholdMs() == Catch::Approx(25.0));
+
+    // Frames 1 and 3 stall past the threshold; the others run in well under a millisecond headless.
+    EngineRuntime.RegisterStageCallback(
+        plana::runtime::FrameStage::PrePhysics,
+        [](const plana::runtime::FrameContext& Context, plana::core::JobSystem&, plana::core::LinearAllocator&) {
+            if (Context.FrameIndex == 1 || Context.FrameIndex == 3) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(40));
+            }
+        }
+    );
+    const plana::runtime::RuntimeStats Stats = EngineRuntime.Run();
+    REQUIRE(Stats.LongFrames >= 2);
+    REQUIRE(Stats.LongFrames <= Stats.TimedFrames);
+
+    plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
+    const nlohmann::json Perf = Dispatcher.ExecuteRequest({
+        {"jsonrpc", "2.0"},
+        {"id", 1},
+        {"method", "perf.snapshot"},
+        {"params", {{"gpu", false}, {"reset_peaks", true}}},
+    });
+    REQUIRE(Perf.contains("result"));
+    const nlohmann::json& Result = Perf["result"];
+    REQUIRE(Result["frame_wall_time_ms"]["long_frames"] == Stats.LongFrames);
+    REQUIRE(Result["frame_wall_time_ms"]["long_frame_threshold_ms"].get<double>() == Catch::Approx(25.0));
+    REQUIRE(Result["gpu"]["skipped"] == true);
+    REQUIRE(Result["audio_output"].contains("underrun_frames"));
+
+    // reset_peaks resets the max, never the long-frame counter (recorders take deltas).
+    REQUIRE(EngineRuntime.GetStats().LongFrames == Stats.LongFrames);
+    REQUIRE(EngineRuntime.Inspect()["stats"]["long_frames"] == Stats.LongFrames);
+
+    const nlohmann::json BadGpu = Dispatcher.ExecuteRequest({
+        {"jsonrpc", "2.0"},
+        {"id", 2},
+        {"method", "perf.snapshot"},
+        {"params", {{"gpu", "no"}}},
+    });
+    REQUIRE(BadGpu.contains("error"));
+
+    const nlohmann::json Audio = Dispatcher.ExecuteRequest({
+        {"jsonrpc", "2.0"},
+        {"id", 3},
+        {"method", "subsystem.inspect"},
+        {"params", {{"subsystem", "audio"}}},
+    });
+    REQUIRE(Audio.contains("result"));
+    REQUIRE(Audio["result"]["subsystem"] == "plana::audio::AudioEngine");
+    REQUIRE(Audio["result"]["output_ring"].contains("underrun_frames"));
+
+    EngineRuntime.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }
 

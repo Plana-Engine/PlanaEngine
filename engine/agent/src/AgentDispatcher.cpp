@@ -720,6 +720,10 @@ bool AgentDispatcher::HandleSubsystemInspect(
         OutResult = TargetRuntime.GetAnimation().Inspect();
         return true;
     }
+    if (Target == "audio") {
+        OutResult = TargetRuntime.InspectAudio();
+        return true;
+    }
     if (Target == "input" || Target == "input_actions") {
         OutResult = TargetRuntime.GetInputActions().Inspect();
         return true;
@@ -1390,7 +1394,11 @@ bool AgentDispatcher::HandlePerfSnapshot(
     if (!ReadOptionalBool(Params, "reset_peaks", false, ResetPeaks, OutError)) {
         return false;
     }
-    OutResult = TargetRuntime.CapturePerfSnapshot(ResetPeaks);
+    bool IncludeGpu = true;
+    if (!ReadOptionalBool(Params, "gpu", true, IncludeGpu, OutError)) {
+        return false;
+    }
+    OutResult = TargetRuntime.CapturePerfSnapshot(ResetPeaks, IncludeGpu);
     return true;
 }
 
@@ -1730,7 +1738,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
                       {{"type", "string"},
                        {"enum", {"all",  "runtime",   "world",  "render",     "rhi",    "platform",      "jobs",
                                  "vfs",  "watcher",   "tuning", "asset",      "assets", "asset_manager", "physics",
-                                 "anim", "animation", "input",  "camera_rig", "game",   "agent"}}}},
+                                 "anim", "animation", "input",  "camera_rig", "game",   "agent",         "audio"}}}},
                      {"name", {{"type", "string"}}},
                      {"uuid", {{"type", "string"}}},
                      {"entity_id", {{"type", "integer"}, {"minimum", 0}}},
@@ -1855,13 +1863,15 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "perf_snapshot",
             .RpcMethod = "perf.snapshot",
-            .Description = "Capture 8-stage CPU timings, Vulkan GPU timestamp queries, arena memory, and "
-                           "drawcall stats",
+            .Description = "Capture 8-stage CPU timings, Vulkan GPU timestamp queries, arena memory, "
+                           "drawcall stats, long frames and audio output underruns. gpu=false skips the GPU section "
+                           "and its device wait (for sampling a live run without stalling it)",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
                  {
                      {"reset_peaks", {{"type", "boolean"}}},
+                     {"gpu", {{"type", "boolean"}}},
                  }},
             },
         }
