@@ -228,6 +228,7 @@ enum class KeyCode : u8 {
 inline constexpr usize KeyBitWordCount = 2;
 static_assert(static_cast<usize>(KeyCode::Count) <= KeyBitWordCount * 64u);
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 [[nodiscard]] constexpr const char* KeyCodeToString(KeyCode Key) noexcept {
     switch (Key) {
         case KeyCode::KeyA:
