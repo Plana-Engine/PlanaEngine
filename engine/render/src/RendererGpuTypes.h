@@ -275,7 +275,8 @@ struct GpuFogParams {
     u32 BeamCount = 0;
     u32 BeamSteps = 24;
     u32 FrameIndex = 0;
-    // Bits 0..1: render::SpotBeamMethod of the beams.
+    // Bits 0..1: render::SpotBeamMethod of the beams. Bit 2: StableFroxels (raw injection + clamped temporal pass +
+    // apply blur). Bit 3: XY sub-tile jitter (StableFroxels with temporal reuse).
     u32 Flags = 0;
     std::array<u32, 64> BeamLightIndices{};
 };
@@ -290,7 +291,8 @@ struct VolumetricPushConstants {
     u32 DepthTextureBindless = 0;
     // Half-resolution beam buffer (RaymarchHalf): float4(in-scatter, view depth) per half-resolution pixel.
     u32 BeamHalfBindless = 0;
-    u32 Reserved1 = 0;
+    // StableFroxels: this frame's injected froxels before the temporal pass.
+    u32 RawBindless = 0;
 };
 
 struct TaaPushConstants {

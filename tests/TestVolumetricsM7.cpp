@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "TestGpu.h"
@@ -91,7 +93,7 @@ struct Regions {
 
 // M8 W0: light step harness. Holds the camera still, lets the fog history settle, multiplies every spot light's
 // intensity by IntensityScale between two rendered frames, and records the beam-region luma of each rendered frame
-// after the step. R2 (fog history rejection) asserts on FramesTo95Percent; until then it is only recorded.
+// after the step. R2 (fog history clamp) asserts FramesTo95Percent <= 2.
 struct LightStepResponse {
     double Before = 0.0;
     double After = 0.0;
@@ -253,7 +255,58 @@ TEST_CASE("M7 volumetric beam golden image", "[render][volumetrics][golden][m7]"
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
-TEST_CASE("M8 volumetrics: light step response of the fog history is recorded", "[render][volumetrics][m8]") {
+namespace {
+
+// Mean over the image of |L(x - 1) - 2 L(x) + L(x + 1)| (horizontal luma curvature) on columns x = Phase mod Tile,
+// divided by the same mean over all other columns. Trilinear froxel reads put a slope kink at every cell center
+// (x = Tile / 2 mod Tile), so a visible tile grid shows up as a ratio above 1.
+[[nodiscard]] double TileGridRatio(const render::ImageRgba8& Image, u32 Tile) {
+    const auto Luma = [&Image](u32 X, u32 Y) {
+        const usize Index = ((static_cast<usize>(Y) * Image.Width) + X) * 4u;
+        return (0.2126 * Image.Pixels[Index]) + (0.7152 * Image.Pixels[Index + 1u]) +
+            (0.0722 * Image.Pixels[Index + 2u]);
+    };
+    double OnGrid = 0.0;
+    double OffGrid = 0.0;
+    u64 OnCount = 0;
+    u64 OffCount = 0;
+    for (u32 Y = 0; Y < Image.Height; ++Y) {
+        for (u32 X = 1; X + 1u < Image.Width; ++X) {
+            const double Curvature = std::abs(Luma(X - 1u, Y) - (2.0 * Luma(X, Y)) + Luma(X + 1u, Y));
+            if ((X % Tile) == (Tile / 2u)) {
+                OnGrid += Curvature;
+                ++OnCount;
+            } else {
+                OffGrid += Curvature;
+                ++OffCount;
+            }
+        }
+    }
+    if (OnCount == 0u || OffCount == 0u || OffGrid <= 0.0) {
+        return 1.0;
+    }
+    return (OnGrid / static_cast<double>(OnCount)) / (OffGrid / static_cast<double>(OffCount));
+}
+
+// Mean absolute per-channel difference of two same-sized captures in [0, 1].
+[[nodiscard]] double MeanFrameDiff(const render::ImageRgba8& A, const render::ImageRgba8& B) {
+    if (A.Pixels.size() != B.Pixels.size() || A.Pixels.empty()) {
+        return 1.0;
+    }
+    u64 Sum = 0;
+    u64 Count = 0;
+    for (usize Idx = 0; Idx < A.Pixels.size(); ++Idx) {
+        if ((Idx % 4u) != 3u) {
+            Sum += static_cast<u64>(std::abs(static_cast<i32>(A.Pixels[Idx]) - static_cast<i32>(B.Pixels[Idx])));
+            ++Count;
+        }
+    }
+    return static_cast<double>(Sum) / (255.0 * static_cast<double>(Count));
+}
+
+}  // namespace
+
+TEST_CASE("M8 volumetrics: fog follows a light step within two frames", "[render][volumetrics][m8]") {
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
@@ -263,10 +316,12 @@ TEST_CASE("M8 volumetrics: light step response of the fog history is recorded", 
     };
     // Froxels only isolate the temporal history; the hybrid profile adds the per-frame beam ray march on top.
     // Raising and lowering the light both show up, since history lag hurts a blackout as much as a flash.
-    static constexpr std::array<StepCase, 3> Cases = {{
+    // stage_haze_m7 is the same haze on the M7 path (unclamped history), recorded for comparison only.
+    static constexpr std::array<StepCase, 4> Cases = {{
         {.Profile = "stage_haze", .Scale = 3.0f},
         {.Profile = "stage_haze", .Scale = 1.0f / 3.0f},
         {.Profile = "stage_haze_beams", .Scale = 3.0f},
+        {.Profile = "stage_haze_m7", .Scale = 3.0f},
     }};
     for (const StepCase& Case : Cases) {
         DYNAMIC_SECTION("Profile " << Case.Profile << " x" << Case.Scale) {
@@ -284,7 +339,6 @@ TEST_CASE("M8 volumetrics: light step response of the fog history is recorded", 
             for (const double Luma : Response.Series) {
                 SeriesText += std::to_string(Luma).substr(0, 6) + " ";
             }
-            // Recorded, not asserted yet: R2 turns this into "95% within 2 frames".
             WARN(
                 "Light step " << Case.Profile << " x" << Case.Scale << ": beam luma " << Response.Before << " -> "
                               << Response.After << ", 95% after " << Response.FramesTo95Percent
@@ -293,10 +347,72 @@ TEST_CASE("M8 volumetrics: light step response of the fog history is recorded", 
             // The step is visible and the history settles within the recorded window.
             CHECK(std::abs(Response.After - Response.Before) > 0.01);
             CHECK(Response.FramesTo95Percent < Response.Series.size());
+            if (std::string_view{Case.Profile} != "stage_haze_m7") {
+                CHECK(Engine.GetRenderer()->Inspect()["volumetrics"]["stable_froxels"].get<bool>());
+                // M8 R2: the clamped history reaches 95% of the new lighting within two frames.
+                CHECK(Response.FramesTo95Percent <= 2u);
+            }
 
             Engine.Shutdown();
         }
     }
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("M8 volumetrics: stable froxels are no noisier and show less tile grid", "[render][volumetrics][m8]") {
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    struct Measured {
+        double FrameDiff = 0.0;
+        double GridRatio = 0.0;
+    };
+    const auto MeasureProfile = [&](const char* Profile, Measured& Out) {
+        runtime::Runtime Engine;
+        if (!Engine.Initialize(MakeConfig())) {
+            return false;
+        }
+        Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+        SetFogProfile(Engine, Profile);
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+        // Three full 16-frame jitter cycles, then a still camera: consecutive captures differ only by fog noise.
+        render::ImageRgba8 Prev{};
+        for (u32 Frame = 0; Frame < 48u; ++Frame) {
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Prev, true));
+        }
+        constexpr u32 Samples = 16u;
+        double DiffSum = 0.0;
+        double GridSum = 0.0;
+        for (u32 Frame = 0; Frame < Samples; ++Frame) {
+            render::ImageRgba8 Next{};
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Next, true));
+            DiffSum += MeanFrameDiff(Prev, Next);
+            GridSum += TileGridRatio(Next, 8u);
+            Prev = std::move(Next);
+        }
+        Out.FrameDiff = DiffSum / static_cast<double>(Samples);
+        Out.GridRatio = GridSum / static_cast<double>(Samples);
+        const rhi::ValidationStats Val = Engine.GetRenderer()->GetDevice().GetValidationStats();
+        CHECK(Val.ErrorCount == 0u);
+        Engine.Shutdown();
+        return true;
+    };
+
+    Measured Legacy{};
+    Measured Stable{};
+    if (!MeasureProfile("stage_haze_m7", Legacy)) {
+        core::Logger::SetConsoleEnabled(PrevConsole);
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 stable froxel comparison");
+    }
+    REQUIRE(MeasureProfile("stage_haze", Stable));
+    WARN(
+        "Froxel noise / grid: M7 path diff " << Legacy.FrameDiff << " grid " << Legacy.GridRatio << " | stable diff "
+                                             << Stable.FrameDiff << " grid " << Stable.GridRatio
+    );
+    // Still camera: frame-to-frame change no larger than the M7 path (small slack for 8-bit rounding).
+    CHECK(Stable.FrameDiff <= (Legacy.FrameDiff * 1.05) + 2.0e-4);
+    // Less curvature concentrated on the froxel cell centers.
+    CHECK(Stable.GridRatio < Legacy.GridRatio);
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 

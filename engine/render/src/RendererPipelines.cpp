@@ -178,6 +178,14 @@ using rhi::ShaderStage;
         Stage(
             "Volumetrics",
             "Volumetrics.slang",
+            "TemporalFroxels",
+            ShaderStage::Compute,
+            "FogTemporalCS",
+            &Shaders::FogTemporalCs
+        ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
             "ApplyVertex",
             ShaderStage::Vertex,
             "FogApplyVS",
@@ -663,6 +671,13 @@ using rhi::ShaderStage;
             .ComputeShader = S.FogIntegrateCs,
             .PushConstantBytes = sizeof(VolumetricPushConstants),
             .DebugName = "FogIntegratePipeline",
+        };
+    }));
+    Out.push_back(Compute("FogTemporalPipeline", &Pipes::FogTemporalPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDesc{
+            .ComputeShader = S.FogTemporalCs,
+            .PushConstantBytes = sizeof(VolumetricPushConstants),
+            .DebugName = "FogTemporalPipeline",
         };
     }));
     Out.push_back(Graphics("FogApplyPipeline", &Pipes::FogApplyPipeline, [](const Shaders& S) {
