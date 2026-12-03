@@ -1,0 +1,496 @@
+<#
+.SYNOPSIS
+    Records a scene playing in real time in a window, with the system audio, to an mp4, and reports whether
+    dropped frames came from the recorder or from the engine.
+
+.DESCRIPTION
+    Launches plana.exe in window mode, waits until the scene (and its timeline, if any) is loaded, holds the
+    timeline at time 0, starts recording, then plays the timeline. Video: ffmpeg gdigrab of the window's client
+    area on screen (grabbing a Vulkan swapchain window by title often captures black). Audio: the default playback
+    device through WASAPI loopback (a small C# helper; ffmpeg on Windows has no WASAPI input). Both streams are
+    aligned by wall clock and cut where the timeline started, so the clip starts at timeline time 0 and shows the
+    real audio/video sync a player sees.
+
+    While recording, the engine is sampled over the agent IPC with `perf.snapshot {"gpu": false}` (no GPU wait, so
+    sampling does not stall the frames it measures): frames presented, long frames (wall time > 1.5 fixed ticks,
+    25 ms at 60 Hz: a 60 Hz display slot got no new image) and audio output underruns. The result JSON next to the
+    mp4 puts those beside ffmpeg's dropped/duplicated frames and gives a verdict:
+      clean     no recorder drops, no engine long frames, no audio underruns
+      recorder  only the recorder dropped or duplicated frames; the engine kept pace
+      engine    the engine had long frames or audio underruns (times listed in engine.long_frame_events)
+
+    Windows only. Needs an unlocked desktop with the window unobscured, ffmpeg (on PATH, ShareX's copy, or
+    -Ffmpeg), and the engine playing on the default playback device. Close other apps that make sound first.
+    For frame-exact, repeatable images use the offline render path (--headless --render --capture) instead.
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1
+    powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene m6_toon_showcase -Seconds 15
+#>
+param(
+    # Scene name under engine://scenes/, or a VFS path / .scene.json path.
+    [string]$Scene = "m8_stage_timeline",
+    # Recorded length after the timeline starts. 0 = timeline duration + 0.5 s (20 s for scenes without one).
+    [double]$Seconds = 0,
+    [int]$Width = 1280,
+    [int]$Height = 720,
+    [int]$Fps = 60,
+    [string]$Preset = "windows-release",
+    # Default: build/video/<scene name>_realtime.mp4 (the result JSON goes next to it).
+    [string]$Out = "",
+    # Default: ffmpeg on PATH, then the copy ShareX installs.
+    [string]$Ffmpeg = "",
+    # Seconds recorded before the timeline starts (cut from the output; covers recorder start-up).
+    [double]$LeadIn = 1.0,
+    # Engine sampling interval while recording.
+    [int]$SampleMs = 250,
+    [int]$AgentPort = 19787,
+    # Keep build/video/realtime_tmp (raw capture, raw audio, ffmpeg log) for debugging.
+    [switch]$KeepTemp
+)
+
+$ErrorActionPreference = "Stop"
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Push-Location $RepoRoot
+$Plana = $null
+$FfmpegProc = $null
+$Agent = $null
+$Work = Join-Path $RepoRoot "build\video\realtime_tmp"
+
+function Write-Step([string]$Text) { Write-Host "[record_realtime] $Text" -ForegroundColor Cyan }
+
+# ---- Agent IPC client (newline-delimited JSON-RPC over loopback TCP, agent.auth first) ----------------------------
+function Connect-Agent([int]$Port, [System.Diagnostics.Process]$Process, [double]$TimeoutSeconds) {
+    $TokenDir = $env:PLANA_AGENT_TOKEN_DIR
+    if (-not $TokenDir) { $TokenDir = Join-Path $env:LOCALAPPDATA "PlanaEngine\agent" }
+    $TokenFile = Join-Path $TokenDir "$Port.token"
+    $Deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    while ([DateTime]::UtcNow -lt $Deadline) {
+        if ($Process.HasExited) { throw "plana.exe exited with code $($Process.ExitCode) during start-up" }
+        if (Test-Path $TokenFile) {
+            try {
+                $Client = New-Object System.Net.Sockets.TcpClient
+                $Client.Connect("127.0.0.1", $Port)
+                $Stream = $Client.GetStream()
+                $Utf8 = New-Object System.Text.UTF8Encoding($false)
+                $Writer = New-Object System.IO.StreamWriter($Stream, $Utf8)
+                $Writer.NewLine = "`n"
+                $Writer.AutoFlush = $true
+                $Reader = New-Object System.IO.StreamReader($Stream, $Utf8)
+                $Conn = @{ Client = $Client; Writer = $Writer; Reader = $Reader; NextId = 1 }
+                $Token = (Get-Content -Raw $TokenFile).Trim()
+                $null = Invoke-Agent $Conn "agent.auth" @{ token = $Token }
+                return $Conn
+            } catch {
+                if ($Client) { $Client.Close() }
+            }
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    throw "Could not connect to the engine's agent port $Port within $TimeoutSeconds s"
+}
+
+function Invoke-Agent($Conn, [string]$Method, $Params) {
+    $Id = $Conn.NextId
+    $Conn.NextId = $Id + 1
+    $Request = @{ jsonrpc = "2.0"; id = $Id; method = $Method; params = $Params } | ConvertTo-Json -Compress -Depth 10
+    $Conn.Writer.WriteLine($Request)
+    $Line = $Conn.Reader.ReadLine()
+    if ($null -eq $Line) { throw "Agent connection closed during '$Method'" }
+    $Response = $Line | ConvertFrom-Json
+    if ($Response.error) { throw "Agent '$Method' failed: $($Response.error.message)" }
+    return $Response.result
+}
+
+function Get-Perf($Conn) {
+    $Perf = Invoke-Agent $Conn "perf.snapshot" @{ gpu = $false; reset_peaks = $true }
+    return [pscustomobject]@{
+        T = $script:Clock.Elapsed.TotalSeconds
+        Frames = [double]$Perf.frames_executed
+        LongFrames = [double]$Perf.frame_wall_time_ms.long_frames
+        MaxMs = [double]$Perf.frame_wall_time_ms.max_ms
+        Underruns = [double]$Perf.audio_output.underrun_frames
+        DeviceOpen = [bool]$Perf.audio_output.device_open
+        PendingAssets = [int]$Perf.assets.pending_async_jobs
+        ThresholdMs = [double]$Perf.frame_wall_time_ms.long_frame_threshold_ms
+    }
+}
+
+# ---- ffmpeg log parsing --------------------------------------------------------------------------------------------
+function Get-FfmpegProgress([string]$LogPath) {
+    if (-not (Test-Path $LogPath)) { return @() }
+    $Text = ""
+    try {
+        $Fs = [System.IO.File]::Open($LogPath, 'Open', 'Read', 'ReadWrite')
+        $Sr = New-Object System.IO.StreamReader($Fs)
+        $Text = $Sr.ReadToEnd()
+        $Sr.Close()
+    } catch { return @() }
+    # ffmpeg prints dup=/drop= on a progress line only once they are non-zero.
+    $Lines = @()
+    foreach ($Line in ($Text -split "[`r`n]+")) {
+        if ($Line -notmatch '^frame=\s*(\d+)') { continue }
+        $Frame = [int]$Matches[1]
+        $Dup = 0
+        $Drop = 0
+        if ($Line -match 'dup=\s*(\d+)') { $Dup = [int]$Matches[1] }
+        if ($Line -match 'drop=\s*(\d+)') { $Drop = [int]$Matches[1] }
+        $Lines += [pscustomobject]@{ Frame = $Frame; Dup = $Dup; Drop = $Drop }
+    }
+    return $Lines
+}
+
+try {
+    $Exe = Join-Path $RepoRoot "build\$Preset\bin\plana.exe"
+    if (-not (Test-Path $Exe)) {
+        Write-Step "$Exe is missing; building $Preset..."
+        & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build.ps1") -Preset $Preset -SkipTests
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Exe)) { throw "Build failed: $Preset" }
+    }
+
+    if (-not $Ffmpeg) {
+        $OnPath = Get-Command ffmpeg -ErrorAction SilentlyContinue
+        if ($OnPath) { $Ffmpeg = $OnPath.Source }
+        elseif (Test-Path "C:\Program Files\ShareX\ffmpeg.exe") { $Ffmpeg = "C:\Program Files\ShareX\ffmpeg.exe" }
+        else { throw "ffmpeg not found. Pass -Ffmpeg <path> (ShareX installs one under C:\Program Files\ShareX)." }
+    }
+
+    if ($Scene -notmatch '://' -and $Scene -notmatch '\.json$') { $Scene = "engine://scenes/$Scene.scene.json" }
+    $SceneName = [IO.Path]::GetFileName($Scene) -replace '\.scene\.json$', '' -replace '\.json$', ''
+    if (-not $Out) { $Out = "build\video\${SceneName}_realtime.mp4" }
+    $Out = [IO.Path]::GetFullPath((Join-Path $RepoRoot $Out))
+    $ResultPath = [IO.Path]::ChangeExtension($Out, ".json")
+    New-Item -ItemType Directory -Force (Split-Path -Parent $Out) | Out-Null
+    if (Test-Path $Work) { Remove-Item -Recurse -Force $Work }
+    New-Item -ItemType Directory -Force $Work | Out-Null
+    $GrabFile = Join-Path $Work "grab.mkv"
+    $AudioFile = Join-Path $Work "audio.raw"
+    $GrabLog = Join-Path $Work "grab.log"
+
+    Add-Type -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+public static class RealtimeRecorder {
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out Rect r);
+    [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref Point p);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorCo {}
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDeviceEnumerator {
+        int EnumAudioEndpoints(int dataFlow, int mask, out IntPtr devices);
+        int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);
+    }
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDevice {
+        int Activate(ref Guid iid, int clsCtx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+    }
+    [ComImport, Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioClient {
+        int Initialize(int shareMode, int flags, long bufferDuration, long periodicity, IntPtr format, IntPtr session);
+        int GetBufferSize(out uint frames);
+        int GetStreamLatency(out long latency);
+        int GetCurrentPadding(out uint padding);
+        int IsFormatSupported(int shareMode, IntPtr format, out IntPtr closest);
+        int GetMixFormat(out IntPtr format);
+        int GetDevicePeriod(out long def, out long min);
+        int Start();
+        int Stop();
+        int Reset();
+        int SetEventHandle(IntPtr h);
+        int GetService(ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object service);
+    }
+    [ComImport, Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioCaptureClient {
+        int GetBuffer(out IntPtr data, out uint frames, out uint flags, out ulong devPos, out ulong qpc);
+        int ReleaseBuffer(uint frames);
+        int GetNextPacketSize(out uint frames);
+    }
+
+    static Thread LoopbackThread; static string LoopbackResult; static Exception LoopbackError;
+    static volatile bool StopRequested;
+    // Stopwatch.GetTimestamp() when the capture client started (0 until then): sample 0 of the file.
+    public static long StartTimestamp;
+
+    public static void StartLoopback(string path) {
+        StopRequested = false; StartTimestamp = 0; LoopbackError = null; LoopbackResult = null;
+        LoopbackThread = new Thread(() => {
+            try { LoopbackResult = RecordLoopback(path); } catch (Exception e) { LoopbackError = e; }
+        });
+        LoopbackThread.SetApartmentState(ApartmentState.MTA);
+        LoopbackThread.Start();
+    }
+    public static string StopLoopback() {
+        StopRequested = true;
+        LoopbackThread.Join();
+        if (LoopbackError != null) throw LoopbackError;
+        return LoopbackResult;
+    }
+
+    // Records the default playback device's shared-mode mix (32-bit float) into raw interleaved samples until
+    // StopLoopback. WASAPI loopback delivers no packets while nothing plays, so those gaps are zero-filled by wall
+    // clock to keep the file real-time. Returns "<rate> <channels>".
+    static string RecordLoopback(string path) {
+        var en = (IMMDeviceEnumerator)new MMDeviceEnumeratorCo();
+        IMMDevice dev; Check(en.GetDefaultAudioEndpoint(0, 0, out dev));
+        Guid iidClient = typeof(IAudioClient).GUID; object o;
+        Check(dev.Activate(ref iidClient, 23, IntPtr.Zero, out o));
+        var client = (IAudioClient)o;
+        IntPtr fmt; Check(client.GetMixFormat(out fmt));
+        int ch = Marshal.ReadInt16(fmt, 2), rate = Marshal.ReadInt32(fmt, 4);
+        int blockAlign = Marshal.ReadInt16(fmt, 12), bits = Marshal.ReadInt16(fmt, 14);
+        if (bits != 32) throw new InvalidOperationException("Unsupported mix format: " + bits + "-bit");
+        Check(client.Initialize(0, 0x00020000 /* AUDCLNT_STREAMFLAGS_LOOPBACK */, 10000000, 0, fmt, IntPtr.Zero));
+        Guid iidCap = typeof(IAudioCaptureClient).GUID;
+        Check(client.GetService(ref iidCap, out o));
+        var cap = (IAudioCaptureClient)o;
+        using (var fs = new FileStream(path, FileMode.Create)) {
+            Check(client.Start());
+            var sw = Stopwatch.StartNew();
+            StartTimestamp = Stopwatch.GetTimestamp();
+            long written = 0; byte[] buf = new byte[0];
+            while (!StopRequested) {
+                Thread.Sleep(5);
+                uint packet; Check(cap.GetNextPacketSize(out packet));
+                bool got = false;
+                while (packet > 0) {
+                    IntPtr data; uint frames, flags; ulong a, b;
+                    Check(cap.GetBuffer(out data, out frames, out flags, out a, out b));
+                    int bytes = (int)frames * blockAlign;
+                    if (buf.Length < bytes) buf = new byte[bytes];
+                    if ((flags & 2) != 0) Array.Clear(buf, 0, bytes); else Marshal.Copy(data, buf, 0, bytes);
+                    fs.Write(buf, 0, bytes); written += frames; got = true;
+                    Check(cap.ReleaseBuffer(frames));
+                    Check(cap.GetNextPacketSize(out packet));
+                }
+                if (!got) {
+                    long expected = (long)(sw.Elapsed.TotalSeconds * rate) - rate / 10;
+                    if (expected > written) {
+                        int bytes = (int)(expected - written) * blockAlign;
+                        fs.Write(new byte[bytes], 0, bytes); written = expected;
+                    }
+                }
+            }
+            client.Stop();
+        }
+        Marshal.FreeCoTaskMem(fmt);
+        return rate + " " + ch;
+    }
+    static void Check(int hr) { if (hr < 0) Marshal.ThrowExceptionForHR(hr); }
+}
+'@
+    [void][RealtimeRecorder]::SetProcessDPIAware()
+    $script:Clock = [System.Diagnostics.Stopwatch]::StartNew()
+    $TicksToSeconds = 1.0 / [System.Diagnostics.Stopwatch]::Frequency
+    $ClockStartTicks = [System.Diagnostics.Stopwatch]::GetTimestamp()
+
+    # ---- Engine ------------------------------------------------------------------------------------------------------
+    Write-Step "Launching $SceneName (${Width}x${Height}, agent port $AgentPort)..."
+    $PlanaArgs = @("--window", "--no-validation", "--no-hot-reload", "--content-root", "content", "--scene", $Scene,
+        "--width", "$Width", "--height", "$Height", "--agent-port", "$AgentPort")
+    $Plana = Start-Process -FilePath $Exe -ArgumentList $PlanaArgs -WorkingDirectory $RepoRoot -PassThru
+    $Agent = Connect-Agent $AgentPort $Plana 120
+
+    # Wait for assets and the timeline (clip + audio), then hold the timeline at 0 while the recorders start.
+    $HasTimeline = $true
+    $Timeline = $null
+    $Deadline = [DateTime]::UtcNow.AddSeconds(120)
+    while ($true) {
+        $Perf = Get-Perf $Agent
+        try { $Timeline = Invoke-Agent $Agent "timeline.inspect" @{} } catch {
+            if ("$_" -match 'no Timeline') { $HasTimeline = $false; $Timeline = $null } else { throw }
+        }
+        $TimelineReady = (-not $HasTimeline) -or ($Timeline.clip_ready -and $Timeline.audio_ready)
+        if ($Perf.PendingAssets -eq 0 -and $TimelineReady) { break }
+        if ([DateTime]::UtcNow -gt $Deadline) { throw "Scene did not finish loading within 120 s" }
+        Start-Sleep -Milliseconds 250
+    }
+    if ($HasTimeline) { $null = Invoke-Agent $Agent "timeline.seek" @{ time_seconds = 0.0; play = $false } }
+    if ($Seconds -le 0) {
+        if ($HasTimeline) { $Seconds = [double]$Timeline.duration_seconds + 0.5 } else { $Seconds = 20 }
+    }
+    Start-Sleep -Seconds 2   # first frames compile pipelines; let the held frame settle
+
+    $Plana.Refresh()
+    $Hwnd = $Plana.MainWindowHandle
+    if ($Hwnd -eq [IntPtr]::Zero) { throw "plana.exe has no main window" }
+    [void][RealtimeRecorder]::SetForegroundWindow($Hwnd)
+    $Rect = New-Object RealtimeRecorder+Rect
+    [void][RealtimeRecorder]::GetClientRect($Hwnd, [ref]$Rect)
+    $Origin = New-Object RealtimeRecorder+Point
+    [void][RealtimeRecorder]::ClientToScreen($Hwnd, [ref]$Origin)
+    $GrabW = [int](($Rect.R - $Rect.L) / 2) * 2
+    $GrabH = [int](($Rect.B - $Rect.T) / 2) * 2
+    Start-Sleep -Milliseconds 300
+
+    # ---- Recorders ---------------------------------------------------------------------------------------------------
+    $Total = $LeadIn + $Seconds + 0.5
+    Write-Step "Recording ${GrabW}x${GrabH} at $($Origin.X),$($Origin.Y) for $([math]::Round($Total, 1)) s with $Ffmpeg"
+    [RealtimeRecorder]::StartLoopback($AudioFile)
+    $GrabArgs = @("-hide_banner", "-y", "-stats_period", "0.1", "-f", "gdigrab", "-framerate", "$Fps", "-draw_mouse", "0",
+        "-offset_x", "$($Origin.X)", "-offset_y", "$($Origin.Y)", "-video_size", "${GrabW}x${GrabH}", "-i", "desktop",
+        "-t", ("{0:F3}" -f $Total), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "14", "`"$GrabFile`"")
+    $FfmpegProc = Start-Process -FilePath $Ffmpeg -ArgumentList $GrabArgs -RedirectStandardError $GrabLog -NoNewWindow -PassThru
+
+    # Video start on the script clock: each progress line seen at time T with N frames means capture began at about
+    # T - N/Fps; the earliest estimate has the least log latency in it.
+    $VideoStart = [double]::MaxValue
+    $Deadline = $script:Clock.Elapsed.TotalSeconds + 15
+    while ($script:Clock.Elapsed.TotalSeconds -lt $Deadline) {
+        $Progress = @(Get-FfmpegProgress $GrabLog)
+        if ($Progress.Count -gt 0) {
+            $Estimate = $script:Clock.Elapsed.TotalSeconds - ($Progress[$Progress.Count - 1].Frame / [double]$Fps)
+            if ($Estimate -lt $VideoStart) { $VideoStart = $Estimate }
+            if ($Progress[$Progress.Count - 1].Frame -ge [int]($Fps * [math]::Min($LeadIn, 0.5))) { break }
+        }
+        if ($FfmpegProc.HasExited) { throw "ffmpeg exited early; see $GrabLog" }
+        Start-Sleep -Milliseconds 20
+    }
+    if ($VideoStart -eq [double]::MaxValue) { throw "ffmpeg reported no frames within 15 s; see $GrabLog" }
+    while ([RealtimeRecorder]::StartTimestamp -eq 0) { Start-Sleep -Milliseconds 10 }
+    $AudioStart = ([RealtimeRecorder]::StartTimestamp - $ClockStartTicks) * $TicksToSeconds
+
+    # ---- Play and sample ---------------------------------------------------------------------------------------------
+    while ($script:Clock.Elapsed.TotalSeconds -lt $VideoStart + $LeadIn) { Start-Sleep -Milliseconds 5 }
+    $Baseline = Get-Perf $Agent
+    if ($HasTimeline) { $null = Invoke-Agent $Agent "timeline.seek" @{ time_seconds = 0.0; play = $true } }
+    $PlayAt = $script:Clock.Elapsed.TotalSeconds
+    $WindowEnd = $PlayAt + $Seconds
+    Write-Step ("Playing; video started at {0:F3} s, audio at {1:F3} s, play at {2:F3} s (script clock)" -f $VideoStart, $AudioStart, $PlayAt)
+
+    $Samples = New-Object System.Collections.Generic.List[object]
+    $Samples.Add($Baseline)
+    while (-not $FfmpegProc.HasExited) {
+        Start-Sleep -Milliseconds $SampleMs
+        if ($script:Clock.Elapsed.TotalSeconds -le $WindowEnd + $SampleMs / 1000.0) { $Samples.Add((Get-Perf $Agent)) }
+    }
+    $null = [RealtimeRecorder]::StopLoopback() -match '(\d+) (\d+)'
+    $AudioRate = [int]$Matches[1]
+    $AudioChannels = [int]$Matches[2]
+    try { $null = Invoke-Agent $Agent "agent.shutdown" @{} } catch {}
+    $Agent.Client.Close()
+    $Agent = $null
+    if (-not $Plana.WaitForExit(15000)) { Stop-Process -Id $Plana.Id -Force }
+    $Plana = $null
+
+    # ---- Engine stats over the recorded window -----------------------------------------------------------------------
+    $End = $Samples[$Samples.Count - 1]
+    $Elapsed = $End.T - $Baseline.T
+    $Events = @()
+    $MaxMs = 0.0
+    for ($I = 1; $I -lt $Samples.Count; $I++) {
+        $Prev = $Samples[$I - 1]
+        $Cur = $Samples[$I]
+        if ($Cur.MaxMs -gt $MaxMs) { $MaxMs = $Cur.MaxMs }
+        $Long = $Cur.LongFrames - $Prev.LongFrames
+        $Under = $Cur.Underruns - $Prev.Underruns
+        if ($Long -gt 0 -or $Under -gt 0) {
+            $Events += [ordered]@{
+                timeline_seconds = [math]::Round($Prev.T - $PlayAt, 2)
+                long_frames = [int]$Long
+                max_frame_ms = [math]::Round($Cur.MaxMs, 2)
+                audio_underrun_frames = [int]$Under
+            }
+        }
+    }
+    $Presented = $End.Frames - $Baseline.Frames
+    $LongTotal = [int]($End.LongFrames - $Baseline.LongFrames)
+    $UnderrunTotal = [int]($End.Underruns - $Baseline.Underruns)
+
+    # ---- Recorder stats (ffmpeg's last progress line) ----------------------------------------------------------------
+    $AllProgress = @(Get-FfmpegProgress $GrabLog)
+    if ($AllProgress.Count -eq 0) { throw "No ffmpeg progress in $GrabLog" }
+    $Final = $AllProgress[$AllProgress.Count - 1]
+    $CapturedSeconds = $Final.Frame / [double]$Fps
+
+    # ---- Cut at the timeline start, align audio by wall clock, encode ------------------------------------------------
+    $VideoCut = [math]::Max(0.0, $PlayAt - $VideoStart)
+    $AudioCut = [math]::Max(0.0, $PlayAt - $AudioStart)
+    $Duration = [math]::Min($Seconds, $CapturedSeconds - $VideoCut)
+    Write-Step "Encoding $Out ..."
+    $EncodeArgs = @("-hide_banner", "-loglevel", "error", "-y",
+        "-ss", ("{0:F3}" -f $VideoCut), "-i", $GrabFile,
+        "-f", "f32le", "-ar", "$AudioRate", "-ac", "$AudioChannels", "-ss", ("{0:F3}" -f $AudioCut), "-i", $AudioFile,
+        "-t", ("{0:F3}" -f $Duration), "-map", "0:v", "-map", "1:a",
+        "-c:v", "libx264", "-preset", "slow", "-crf", "22", "-pix_fmt", "yuv420p", "-r", "$Fps",
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", $Out)
+    & $Ffmpeg @EncodeArgs
+    if ($LASTEXITCODE -ne 0) { throw "ffmpeg encode failed" }
+
+    # Audio level and first sound (relative to the clip start) as a quick sanity check.
+    $LevelLog = & $Ffmpeg -hide_banner -nostats -i $Out -map 0:a -af "silencedetect=n=-50dB:d=0.2,volumedetect" -f null - 2>&1 | Out-String
+    $MeanDb = $null
+    if ($LevelLog -match 'mean_volume:\s*(-?[\d\.]+) dB') { $MeanDb = [double]$Matches[1] }
+    $FirstSound = 0.0
+    if ($LevelLog -match 'silence_start:\s*0(\.0+)?\s') {
+        $FirstSound = $null
+        if ($LevelLog -match 'silence_end:\s*([\d\.]+)') { $FirstSound = [double]$Matches[1] }
+    }
+
+    # ---- Verdict -----------------------------------------------------------------------------------------------------
+    $RecorderLoss = $Final.Drop + $Final.Dup
+    if ($LongTotal -gt 0 -or $UnderrunTotal -gt 0) {
+        $Verdict = "engine"
+        $Explain = "engine had $LongTotal long frame(s) > $($Baseline.ThresholdMs) ms and $UnderrunTotal audio underrun frame(s); recorder dropped $($Final.Drop), duplicated $($Final.Dup)"
+    } elseif ($RecorderLoss -gt 0) {
+        $Verdict = "recorder"
+        $Explain = "engine kept pace (no long frames, no audio underruns); the $($Final.Drop) dropped / $($Final.Dup) duplicated frames are recorder-side (gdigrab capture timing)"
+    } else {
+        $Verdict = "clean"
+        $Explain = "no recorder drops, no engine long frames, no audio underruns"
+    }
+
+    $Result = [ordered]@{
+        output = $Out
+        scene = $Scene
+        seconds = [math]::Round($Duration, 3)
+        fps = $Fps
+        capture = [ordered]@{ x = $Origin.X; y = $Origin.Y; width = $GrabW; height = $GrabH }
+        verdict = $Verdict
+        verdict_detail = $Explain
+        recorder = [ordered]@{
+            frames_captured = $Final.Frame
+            frames_expected = [int][math]::Round($Total * $Fps)
+            dropped = $Final.Drop
+            duplicated = $Final.Dup
+        }
+        engine = [ordered]@{
+            window_seconds = [math]::Round($Elapsed, 3)
+            frames_presented = [int]$Presented
+            presented_fps = [math]::Round($Presented / [math]::Max($Elapsed, 0.001), 2)
+            long_frame_threshold_ms = $Baseline.ThresholdMs
+            long_frames = $LongTotal
+            max_frame_ms = [math]::Round($MaxMs, 2)
+            audio_device_open = $End.DeviceOpen
+            audio_underrun_frames = $UnderrunTotal
+            samples = $Samples.Count
+            long_frame_events = $Events
+        }
+        audio = [ordered]@{
+            sample_rate = $AudioRate
+            channels = $AudioChannels
+            mean_volume_db = $MeanDb
+            first_sound_seconds = $FirstSound
+            offset_video_minus_audio_start_seconds = [math]::Round($VideoStart - $AudioStart, 3)
+        }
+    }
+    $Json = $Result | ConvertTo-Json -Depth 6
+    [IO.File]::WriteAllText($ResultPath, $Json, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Output $Json
+    $Color = if ($Verdict -eq "engine") { "Yellow" } else { "Green" }
+    Write-Host "[record_realtime] $Verdict - $Explain" -ForegroundColor $Color
+    Write-Host "[record_realtime] $Out" -ForegroundColor Green
+} finally {
+    if ($Agent) { try { $Agent.Client.Close() } catch {} }
+    if ($FfmpegProc -and -not $FfmpegProc.HasExited) { Stop-Process -Id $FfmpegProc.Id -Force -ErrorAction SilentlyContinue }
+    if ($Plana -and -not $Plana.HasExited) { Stop-Process -Id $Plana.Id -Force -ErrorAction SilentlyContinue }
+    if (-not $KeepTemp -and (Test-Path $Work)) { Remove-Item -Recurse -Force $Work -ErrorAction SilentlyContinue }
+    Pop-Location
+}

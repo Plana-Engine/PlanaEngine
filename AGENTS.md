@@ -26,6 +26,9 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark_m6.ps1
 .\run_plana.bat -NonInteractive
 powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:vehicle_sandbox
 
+# Real-time window recording with system audio -> build/video/<scene>_realtime.mp4 + .json (recorder drops vs engine hitches; needs ffmpeg, e.g. ShareX's)
+powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene m8_stage_timeline
+
 # Headless-load every gitignored content/local scene (CI never sees them; -All adds committed scenes, -Render uses the GPU)
 powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 ```

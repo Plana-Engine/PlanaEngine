@@ -167,6 +167,10 @@ struct RuntimeStats {
     f64 TotalWallTimeMs = 0.0;
     f64 AvgFrameTimeMs = 0.0;
     f64 MaxFrameTimeMs = 0.0;
+    // TimedFrames whose wall time exceeded GetLongFrameThresholdMs() (1.5 fixed ticks, 25 ms at 60 Hz): each one
+    // left a 60 Hz display slot without a new image. A running counter (never reset by perf.snapshot reset_peaks),
+    // so a recorder takes deltas between two snapshots.
+    u64 LongFrames = 0;
     usize LastFrameArenaBytes = 0;
     usize PeakFrameArenaBytes = 0;
     u64 HotReloadEventsApplied = 0;
@@ -313,8 +317,13 @@ public:
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept;
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept;
 
-    [[nodiscard]] nlohmann::json CapturePerfSnapshot(bool ResetPeaks = false);
+    // IncludeGpu = false skips the GPU section and its Device::WaitIdle, so a recorder can sample a live window
+    // run without stalling the frame it measures.
+    [[nodiscard]] nlohmann::json CapturePerfSnapshot(bool ResetPeaks = false, bool IncludeGpu = true);
+    [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
     [[nodiscard]] nlohmann::json Inspect() const;
+    // AudioEngine::Inspect() plus the world::AudioClock resource (agent "audio" target).
+    [[nodiscard]] nlohmann::json InspectAudio() const;
     // Attached IGameModule name, scene requirement and its Inspect() game-rule state (agent "game" target).
     [[nodiscard]] nlohmann::json InspectGameModule() const;
 
@@ -341,8 +350,6 @@ private:
     void InvokeStage(FrameStage Stage, const FrameContext& Context);
     void RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
     [[nodiscard]] nlohmann::json BuildCpuStageTimingsJson() const;
-    // AudioEngine::Inspect() plus the world::AudioClock resource.
-    [[nodiscard]] nlohmann::json InspectAudio() const;
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSeconds);
     // Resolves the view-axis distance to a TrackTarget camera's focus entity (humanoids: face center).
     [[nodiscard]] bool ComputeCameraFocusTargetDistance(
