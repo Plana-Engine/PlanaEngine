@@ -281,10 +281,20 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIdx, float3 Ca
         return 1.0;
     }
 
-    float SlopeBias = max(0.0008 * (1.0 - saturate(dot(GeomNormal, LightDir))), 0.00015) *
-                      CascadeScale;
-    float RefDepth = saturate(ShadowNdc.z - SlopeBias);
+    // Receiver slope bias in meters, from this cascade's real texel size: a PCF tap up to ~2 texels away sees the
+    // surface tan(angle) * distance deeper. A fixed NDC bias would scale with the cascade's depth range (hundreds of
+    // meters) and detach shadows from their casters (a gap between a foot and its shadow).
     float TexelRadius = Globals.ShadowPcfRadius;
+    float4 ClipAlongLight = mul(Globals.CascadeViewProj[CascadeIdx], float4(BiasedPos + LightDir, 1.0));
+    float3 Across = normalize(cross(LightDir, (abs(LightDir.y) < 0.99) ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0)));
+    float4 ClipAcross = mul(Globals.CascadeViewProj[CascadeIdx], float4(BiasedPos + Across, 1.0));
+    float DepthPerMeter = abs(ClipAlongLight.z - ShadowClip.z);
+    float UvPerMeter = 0.5 * length(ClipAcross.xy - ShadowClip.xy);
+    float TexelMeters = (TexelRadius / 1.25) / max(UvPerMeter, 1e-6);
+    float NdotL = saturate(dot(GeomNormal, LightDir));
+    float TanAngle = min(sqrt(max(1.0 - NdotL * NdotL, 0.0)) / max(NdotL, 1e-3), 5.0);
+    float SlopeBiasMeters = TexelMeters * (0.5 + 2.0 * TanAngle);
+    float RefDepth = saturate(ShadowNdc.z - SlopeBiasMeters * DepthPerMeter);
 
     float Sum = 0.0;
     [unroll]
