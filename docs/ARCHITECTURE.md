@@ -396,6 +396,12 @@ PlanaEngine/
 - **기존 이름**: 규칙 전에 생긴 이름(`NearPlane`, `TimeSeconds`, `Radius` 등)은 테스트의 `LegacyFieldsWithoutUnit`에 있고, 그 목록은 줄어들기만 합니다. 이름을 고칠 때는 JSON 키도 바뀌므로(`json-keys-from-names`) 같은 커밋에서 `content/` 파일을 함께 옮기고 목록에서 지웁니다.
 - **각도 타입**: 반사되는 각도 필드는 `core::Degrees`/`core::Radians`(`plana/core/Angle.h`)입니다. f32와 서로 암시적으로 바뀌지 않으므로 삼각함수·쿼터니언·Jolt에 넘길 때 `core::ToRadians(X).Value`처럼 변환이 코드에 드러납니다. 각속도(`...DegPerSec`, `AngularVelocityRad` 같은 rad/s)는 각도가 아니라 f32로 둡니다. 변환 상수는 `glm::radians`와 같아서 바꿔도 결과가 비트 단위로 같습니다.
 
+### `source-conventions`: 외부 형식 변환은 한 파일에
+- **목적**: MMD(왼손 좌표계, 모델이 -Z를 봄, 1단위 = 8 cm), Unity(VRM 0.x, 왼손 좌표계), -Z를 보는 glTF(VRM 0.x, 일부 Mixamo)는 부호와 축이 다 다릅니다. 이 변환이 여러 파일에 흩어져 있으면 AI가 한 곳만 고치거나 부호를 한 번 더 뒤집습니다(VMD 카메라 각도 버그, PR #175).
+- **원본**: [SourceConventions.h](../tools/cooker/include/plana/cooker/SourceConventions.h)의 표와 `conventions::` 함수(`MmdPositionToEngine`, `MmdRotationToEngine`, `MmdCameraToEngine`, `MmdLightTravelToSunDirection`, `UnityVectorToGltf`, `TurnToPositiveZ`, `TurnToPositiveZMatrix`). VMD·SpringBone·glTF 쿠커는 이 함수만 부릅니다. PMX는 `scripts/convert_pmx_to_gltf.py`가 같은 MMD 미러로 glTF를 만들고, 두 쪽의 정답 테스트가 같은 숫자를 씁니다.
+- **검사**: `cmake/CheckArchitecture.cmake`가 `tools/cooker`에서 이 파일 밖의 벡터 성분 단항 마이너스(`-V.z`, `-A[2]`), `CanonicalZero(-`, `conventions::` 없는 `MmdUnitToMeters`를 막습니다. 정답 테스트는 `tests/TestSourceConventions.cpp`(모델 정면 -Z → +Z, 45도 회전 부호, VMD 카메라 거리 -45 → 정면 3.6 m, 음수 X 각도면 카메라가 위에서 내려다봄, VMD 조명 방향 반전, Unity Z 미러, -Z 모델의 왼손이 +X로)와 `tests/scripts/test_pmx_converter.py`의 `SourceConventionTest`입니다.
+- **런타임 쪽 절반**: 카메라 궤도 값(`CameraOrbit` 채널)을 위치로 바꾸는 `Ry * Rx * Rz` 조합은 `RuntimeTimeline.cpp`의 `CameraOrbitRotation`에 있고, 정답 테스트가 같은 조합으로 결과를 확인합니다.
+
 ### `function-size`: 함수는 200줄 이하
 - **목적**: 긴 함수는 AI가 맥락을 잃고 엉뚱한 곳을 고치는 대표 원인입니다. 단계마다 이름 있는 함수로 나누면 읽을 범위가 줄고, 단계 이름이 곧 목차가 됩니다.
 - **나누는 방법**: 동작을 바꾸지 않는 기계적 이동을 먼저 합니다. 여러 단계가 함께 쓰는 지역 상태는 작업 구조체(`GltfCookJob`, `RenderExtractContext`, `Renderer::ImplState::FrameState`)에 모으고, 각 단계 함수 첫머리에서 예전 이름으로 다시 묶어 옮긴 코드를 그대로 읽히게 합니다.

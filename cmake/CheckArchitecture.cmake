@@ -337,3 +337,35 @@ if(FIELD_NAME_ERRORS)
         "Reflected field names must equal the member they point at, because the JSON key is derived from the name "
         "(AGENTS.md rule `json-keys-from-names`):\n${FIELD_NAME_TEXT}")
 endif()
+
+# AGENTS.md rule `source-conventions`: axis, handedness and unit conversions from foreign formats (MMD, Unity,
+# -Z-facing glTF) live only in tools/cooker/include/plana/cooker/SourceConventions.h. Elsewhere in the cooker a
+# unary minus on a vector component or a bare MmdUnitToMeters is a hand-rolled conversion.
+set(SOURCE_CONVENTION_ERRORS "")
+file(GLOB_RECURSE COOKER_CODE_FILES
+    LIST_DIRECTORIES false
+    "${SOURCE_ROOT}/tools/cooker/*.h"
+    "${SOURCE_ROOT}/tools/cooker/*.cpp"
+)
+set(SIGN_FLIP_REGEX "(^|[^A-Za-z0-9_)\\]])-[A-Za-z_][A-Za-z0-9_>.-]*(\\.[xyz]|\\[[012]\\])([^A-Za-z0-9_]|$)")
+foreach(FILE_PATH IN LISTS COOKER_CODE_FILES)
+    if(FILE_PATH MATCHES "/SourceConventions\\.h$")
+        continue()
+    endif()
+    file(STRINGS "${FILE_PATH}" COOKER_LINES)
+    foreach(CANDIDATE_LINE IN LISTS COOKER_LINES)
+        string(REGEX REPLACE "\"([^\"\\\\]|\\\\.)*\"" "\"\"" CODE_ONLY "${CANDIDATE_LINE}")
+        string(REGEX REPLACE "//.*$" "" CODE_ONLY "${CODE_ONLY}")
+        string(REPLACE "conventions::MmdUnitToMeters" "" CODE_WITHOUT_QUALIFIED "${CODE_ONLY}")
+        if(CODE_ONLY MATCHES "${SIGN_FLIP_REGEX}" OR CODE_ONLY MATCHES "CanonicalZero\\(-"
+           OR CODE_WITHOUT_QUALIFIED MATCHES "MmdUnitToMeters")
+            list(APPEND SOURCE_CONVENTION_ERRORS "  - ${FILE_PATH}: ${CANDIDATE_LINE}")
+        endif()
+    endforeach()
+endforeach()
+if(SOURCE_CONVENTION_ERRORS)
+    string(JOIN "\n" SOURCE_CONVENTION_TEXT ${SOURCE_CONVENTION_ERRORS})
+    message(FATAL_ERROR
+        "Axis/handedness/unit conversion outside SourceConventions.h (AGENTS.md rule `source-conventions`; add or use "
+        "a conventions:: function and a known answer in tests/TestSourceConventions.cpp):\n${SOURCE_CONVENTION_TEXT}")
+endif()

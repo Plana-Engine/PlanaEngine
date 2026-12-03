@@ -19,13 +19,13 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
+#include "plana/cooker/SourceConventions.h"
 #include "plana/core/Math.h"
 
 namespace plana::cooker {
 
 namespace {
 
-constexpr f32 MmdUnitToMeters = 0.08f;
 constexpr f32 VmdFramesPerSecond = 30.0f;
 constexpr usize VmdBoneNameBytes = 15;
 constexpr usize VmdIkNameBytes = 20;
@@ -672,13 +672,14 @@ void BakeBones(
             }
             const core::Quat Turn =
                 core::SlerpShortest(ToQuat(Prev->Rotation), ToQuat(Next->Rotation), BoneCurve(Next->Interp, 3u, Alpha));
-            // Engine frame: Z mirrored (positions negate Z; rotations negate their X and Y parts), meters.
+            const core::Vec3 EngineOffset = conventions::MmdPositionToEngine(Offset);
+            const core::Quat EngineTurn = conventions::MmdRotationToEngine(Turn);
             const std::array<f32, 3> Local{
-                Bone.BindTranslation.x + (Offset[0] * MmdUnitToMeters),
-                Bone.BindTranslation.y + (Offset[1] * MmdUnitToMeters),
-                Bone.BindTranslation.z - (Offset[2] * MmdUnitToMeters),
+                Bone.BindTranslation.x + EngineOffset.x,
+                Bone.BindTranslation.y + EngineOffset.y,
+                Bone.BindTranslation.z + EngineOffset.z,
             };
-            const std::array<f32, 4> Quat{-Turn.x, -Turn.y, Turn.z, Turn.w};
+            const std::array<f32, 4> Quat{EngineTurn.x, EngineTurn.y, EngineTurn.z, EngineTurn.w};
             Translation.Push(Time, Local);
             Rotation.Push(Time, Quat);
         }
@@ -765,19 +766,15 @@ void BakeMorphs(
     f32 Distance,
     f32 FovDegrees
 ) {
-    // MMD's camera sits at target + C * (0, 0, distance) (distance is negative in front of the model). Unlike bone
-    // and rigid body angles, VMD camera angles are the view's rotation: the camera itself turns by
-    // C = Ry(-y) * Rx(-x) * Rz(-z), so a negative X angle looks down from above (as saba and three.js's MMDLoader
-    // read it; with the angles taken as-is, real dance cameras dip under the floor). Mirroring Z then negates C's
-    // X and Y angles: the engine's camera sits at target + Ry(y) * Rx(x) * Rz(-z) * (0, 0, D) with D = -distance.
+    const conventions::EngineCameraOrbit Orbit = conventions::MmdCameraToEngine(Target, Rotation, Distance);
     return {
-        Target[0] * MmdUnitToMeters,
-        Target[1] * MmdUnitToMeters,
-        -Target[2] * MmdUnitToMeters,
-        Rotation[0],
-        Rotation[1],
-        -Rotation[2],
-        -Distance * MmdUnitToMeters,
+        Orbit.TargetM[0],
+        Orbit.TargetM[1],
+        Orbit.TargetM[2],
+        Orbit.OrbitAnglesRad[0],
+        Orbit.OrbitAnglesRad[1],
+        Orbit.OrbitAnglesRad[2],
+        Orbit.DistanceM,
         FovDegrees,
     };
 }
@@ -880,8 +877,7 @@ void BakeLights(const VmdMotion& Motion, ClipBuilder& Builder, VmdCookStats& Sta
     for (const VmdLightKey* Key : Keys) {
         const f32 Time = static_cast<f32>(Key->Frame) / VmdFramesPerSecond;
         Color.Push(Time, Key->Color);
-        // MMD stores the direction light travels; the engine's sun_direction points at the sun.
-        core::Vec3 ToSun{-Key->Direction[0], -Key->Direction[1], Key->Direction[2]};
+        core::Vec3 ToSun = conventions::MmdLightTravelToSunDirection(Key->Direction);
         ToSun = (glm::dot(ToSun, ToSun) > 1e-12f) ? glm::normalize(ToSun) : core::Vec3{0.0f, 1.0f, 0.0f};
         const std::array<f32, 3> Sun{ToSun.x, ToSun.y, ToSun.z};
         Direction.Push(Time, Sun);
