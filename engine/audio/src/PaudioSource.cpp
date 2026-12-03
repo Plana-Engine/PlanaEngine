@@ -163,9 +163,10 @@ bool InitPaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource, s
     const asset::AssetChunkEntry* const HeaderChunk = asset::FindChunkEntry(Chunks, asset::ChunkAudioHeader);
     const asset::AssetChunkEntry* const PacketChunk = asset::FindChunkEntry(Chunks, asset::ChunkAudioPackets);
     asset::AudioHeaderBinaryDesc AudioHeader{};
-    if (HeaderChunk == nullptr || PacketChunk == nullptr ||
+    if (HeaderChunk == nullptr || PacketChunk == nullptr || HeaderChunk->SizeBytes < sizeof(AudioHeader) ||
         !ReadPod(ContainerBytes, HeaderChunk->OffsetBytes, AudioHeader) ||
-        PacketChunk->OffsetBytes + PacketChunk->SizeBytes > ContainerBytes.size()) {
+        PacketChunk->OffsetBytes > ContainerBytes.size() ||
+        PacketChunk->SizeBytes > ContainerBytes.size() - PacketChunk->OffsetBytes) {
         OutError = ".paudio container is missing its header or packets";
         return false;
     }
@@ -180,6 +181,11 @@ bool InitPaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource, s
             AudioHeader.ChannelCount,
             PacketChunk->Param0
         );
+        return false;
+    }
+    // Every packet takes at least its u16 length: a larger count is a corrupt file, checked before any allocation.
+    if (static_cast<u64>(PacketChunk->Param1) * sizeof(u16) > PacketChunk->SizeBytes) {
+        OutError = std::format(".paudio claims {} packets in {} bytes", PacketChunk->Param1, PacketChunk->SizeBytes);
         return false;
     }
 

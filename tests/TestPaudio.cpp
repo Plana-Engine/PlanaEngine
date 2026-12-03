@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -287,6 +288,26 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     Broken.resize(Broken.size() / 2u);
     const audio::AudioStreamHandle BrokenStream = Engine.OpenStreamFromMemory(std::move(Broken), "broken", Error);
     CHECK_FALSE(BrokenStream.IsValid());
+
+    // A packet count larger than the packet chunk can hold is rejected before anything is allocated for it.
+    std::vector<u8> Inflated = GetTrack().Cooked.ContainerBytes;
+    asset::AssetContainerHeader Header{};
+    std::memcpy(&Header, Inflated.data(), sizeof(Header));
+    bool Patched = false;
+    for (u32 Chunk = 0; Chunk < Header.ChunkCount; ++Chunk) {
+        const usize EntryOffset = sizeof(asset::AssetContainerHeader) + (Chunk * sizeof(asset::AssetChunkEntry));
+        asset::AssetChunkEntry Entry{};
+        std::memcpy(&Entry, Inflated.data() + EntryOffset, sizeof(Entry));
+        if (Entry.ChunkId == asset::ChunkAudioPackets) {
+            Entry.Param1 = 0xFFFFFFFFu;
+            std::memcpy(Inflated.data() + EntryOffset, &Entry, sizeof(Entry));
+            Patched = true;
+        }
+    }
+    REQUIRE(Patched);
+    const audio::AudioStreamHandle InflatedStream = Engine.OpenStreamFromMemory(std::move(Inflated), "inflated", Error);
+    CHECK_FALSE(InflatedStream.IsValid());
+    CHECK(Error.find("claims") != std::string::npos);
 
     std::error_code Ec;
     std::filesystem::remove_all(Dir, Ec);

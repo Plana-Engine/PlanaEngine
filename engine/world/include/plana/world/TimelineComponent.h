@@ -21,7 +21,8 @@ struct TimelineComponent {
     std::string CameraClipPath;
     // Music (.paudio or WAV / FLAC / MP3 bytes); empty = silent timeline that still runs on the audio clock.
     std::string AudioPath;
-    // Audio time that maps to timeline time 0 (positive = the music starts before the motion).
+    // Audio time that maps to timeline time 0 (positive = the music starts before the motion; negative = the music
+    // starts that many seconds after the motion, sample-exact).
     f32 AudioOffsetSeconds = 0.0f;
 
     // Entity with the Animator / SkeletalMesh the clip's joint channels drive (SingleClip, clock-driven time).
@@ -31,13 +32,15 @@ struct TimelineComponent {
     // Entity with a DirectionalLight the DirectionalLight.* field channels drive.
     EntityRef Light{};
 
-    // Command / state: playing advances with the audio clock, paused holds the current time.
+    // Command / state: playing advances with the audio clock, paused holds the current time. Playback pauses by
+    // itself at DurationSeconds (seek to play again).
     bool Playing = false;
     // Command: seek to this time (seconds) on the next tick; negative = none. Cleared when applied.
     f32 SeekRequestSeconds = -1.0f;
 
     // Telemetry (not saved).
     f32 TimeSeconds = 0.0f;
+    // Longest of the clips and the music's end in timeline time (music length minus AudioOffsetSeconds).
     f32 DurationSeconds = 0.0f;
     // Timeline time and audio clock frame at the last play / seek; TimeSeconds derives from these each tick.
     f64 AnchorTimeSeconds = 0.0;

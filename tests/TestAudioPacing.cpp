@@ -143,6 +143,43 @@ TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio
     CHECK(Engine.GetOutputBufferedFrames() == 0u);
 }
 
+TEST_CASE("Suspended output queues nothing and resumes at the target latency", "[audio][m8]") {
+    audio::AudioEngine Engine;
+    std::string Error;
+    REQUIRE(Engine.Initialize({}, Error));
+    Engine.EnableOutputRing(9600);
+    CHECK_FALSE(Engine.IsOutputSuspended());
+    (void)Engine.ReadFrames(TickFrames, {});
+    CHECK(Engine.GetOutputBufferedFrames() == TickFrames);
+
+    // Slow motion: ticks still mix (the clock advances) but the device gets nothing to fall behind on.
+    Engine.SetOutputSuspended(true, 2400);
+    CHECK(Engine.IsOutputSuspended());
+    for (u32 Tick = 0; Tick < 10u; ++Tick) {
+        (void)Engine.ReadFrames(TickFrames / 2u, {});
+    }
+    CHECK(Engine.GetClockFrames() == TickFrames + (5u * TickFrames));
+    CHECK(Engine.GetOutputBufferedFrames() == TickFrames);
+    CHECK(Engine.GetOutputOverflowFrames() == 0u);
+    std::vector<f32> Device(static_cast<usize>(TickFrames) * 2u);
+    (void)Engine.PullOutputFrames(TickFrames, Device);
+    CHECK(Engine.GetOutputBufferedFrames() == 0u);
+
+    // Back to real time: silence tops the ring up to the target before mixed frames follow.
+    Engine.SetOutputSuspended(false, 2400);
+    CHECK(Engine.GetOutputBufferedFrames() == 2400u);
+    CHECK(Engine.GetOutputRefillFrames() == 2400u);
+    (void)Engine.ReadFrames(TickFrames, {});
+    CHECK(Engine.GetOutputBufferedFrames() == 2400u + TickFrames);
+    // Resuming with the ring already full enough adds nothing.
+    Engine.SetOutputSuspended(true, 2400);
+    Engine.SetOutputSuspended(false, 2400);
+    CHECK(Engine.GetOutputRefillFrames() == 2400u);
+    const nlohmann::json Json = Engine.Inspect();
+    CHECK_FALSE(Json["output_ring"]["suspended"].get<bool>());
+    CHECK(Json["output_ring"]["refill_frames"] == 2400u);
+}
+
 TEST_CASE("Audio pace scale steers the ring toward its target level", "[audio][m8]") {
     const audio::AudioPacerConfig Config{};
     CHECK(audio::ComputeAudioPaceScale(Config.TargetBufferedFrames, Config) == 1.0);

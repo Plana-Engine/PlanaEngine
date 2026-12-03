@@ -73,7 +73,8 @@ public:
     );
     void CloseStream(AudioStreamHandle Stream);
 
-    bool Play(AudioStreamHandle Stream);
+    // Starts the stream DelayFrames after the current engine clock (sample-exact; 0 = with the next mixed frame).
+    bool Play(AudioStreamHandle Stream, u64 DelayFrames = 0);
     bool Pause(AudioStreamHandle Stream);
     // Moves the stream's read position. Takes effect on the next ReadFrames; the samples after a seek depend only
     // on the target frame, never on where the stream was before.
@@ -105,6 +106,14 @@ public:
     [[nodiscard]] u64 GetOutputPlayedFrames() const noexcept;
     [[nodiscard]] u64 GetOutputUnderrunFrames() const noexcept;
     [[nodiscard]] u64 GetOutputOverflowFrames() const noexcept;
+    // While suspended, ReadFrames still mixes and advances the clock but queues nothing for the consumer: the runtime
+    // suspends output while the simulation runs at any speed other than real time (paused, slow motion, fast
+    // forward), when ticks no longer produce audio at the device rate. Resuming tops the ring up with silence to
+    // RefillFrames so playback restarts at the pacer's target latency instead of crackling while it catches up.
+    void SetOutputSuspended(bool Suspended, u32 RefillFrames = 0);
+    [[nodiscard]] bool IsOutputSuspended() const noexcept;
+    // Silence frames queued by resumes (not mixed, so not on the engine clock).
+    [[nodiscard]] u64 GetOutputRefillFrames() const noexcept;
 
     // Opens the default playback device at the engine's rate and channel count, resets the output ring to
     // RingFrames capacity, and queues PrefillFrames of silence so playback starts at the pacer's target latency.
