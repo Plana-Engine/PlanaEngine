@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # CI only: after a main push saved build cache entry <keep>, deletes the older entries whose key starts with
 # <prefix>, so superseded compiler caches do not crowd the vcpkg archives out of the 10 GB Actions cache.
+# ci.yml passes a prefix that includes the runner image version, so entries of another image (still in use while
+# GitHub rolls a new image out) are kept; GitHub evicts them after 7 days without use.
 # Needs GH_TOKEN with actions: write and GH_REPO.
 set -euo pipefail
 
