@@ -1286,107 +1286,285 @@ AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation
     return Result;
 }
 
-GltfCookSummary CookGltfFile(
-    std::string_view InputGltfPhysicalPath,
-    std::string_view OutputCookedPhysicalDir,
-    const GltfCookOptions& Options
-) {
-    GltfCookSummary Summary{};
+namespace {
 
-    std::error_code Ec;
-    const std::filesystem::path GltfPath = Utf8ToPath(InputGltfPhysicalPath);
-    if (!std::filesystem::exists(GltfPath, Ec)) {
-        Summary.ErrorMessage = "Input glTF file does not exist: " + PathToUtf8(GltfPath);
-        return Summary;
+// glTF node transform (TRS or matrix) as one local bind matrix.
+core::Mat4 ExtractNodeLocalMatrix(const fastgltf::Node& Node) {
+    if (const auto* Trs = std::get_if<fastgltf::TRS>(&Node.transform)) {
+        const core::Vec3 T{Trs->translation[0], Trs->translation[1], Trs->translation[2]};
+        const core::Quat RawQ{Trs->rotation[3], Trs->rotation[0], Trs->rotation[1], Trs->rotation[2]};
+        const f32 QLenSq = glm::dot(RawQ, RawQ);
+        const core::Quat R = (QLenSq > 1e-8f) ? glm::normalize(RawQ) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        const core::Vec3 S{Trs->scale[0], Trs->scale[1], Trs->scale[2]};
+        return glm::translate(core::Mat4{1.0f}, T) * glm::mat4_cast(R) * glm::scale(core::Mat4{1.0f}, S);
     }
-
-    const std::filesystem::path OutputDir = Utf8ToPath(OutputCookedPhysicalDir);
-    std::filesystem::create_directories(OutputDir, Ec);
-
-    auto DataBuffer = fastgltf::GltfDataBuffer::FromPath(GltfPath);
-    if (DataBuffer.error() != fastgltf::Error::None) {
-        Summary.ErrorMessage = "fastgltf GltfDataBuffer::FromPath failed";
-        return Summary;
-    }
-
-    constexpr auto EnabledExtensions = fastgltf::Extensions::KHR_materials_unlit |
-        fastgltf::Extensions::KHR_mesh_quantization | fastgltf::Extensions::KHR_materials_emissive_strength |
-        fastgltf::Extensions::KHR_texture_transform;
-
-    constexpr auto LoadOptions = fastgltf::Options::LoadExternalBuffers | fastgltf::Options::LoadExternalImages |
-        fastgltf::Options::GenerateMeshIndices | fastgltf::Options::DecomposeNodeMatrices;
-
-    const std::filesystem::path BaseDir = (GltfPath.has_parent_path() && !GltfPath.parent_path().empty())
-        ? GltfPath.parent_path()
-        : std::filesystem::path(".");
-
-    fastgltf::Parser Parser(EnabledExtensions);
-    auto AssetExpected = Parser.loadGltf(DataBuffer.get(), BaseDir, LoadOptions);
-    if (AssetExpected.error() != fastgltf::Error::None) {
-        Summary.ErrorMessage =
-            "fastgltf Parser::loadGltf failed: " + std::string(fastgltf::getErrorMessage(AssetExpected.error()));
-        return Summary;
-    }
-
-    const fastgltf::Asset& Gltf = AssetExpected.get();
-    nlohmann::json RawGltfJson = nlohmann::json::object();
-    (void)ExtractRawGltfJsonFromFile(GltfPath, RawGltfJson);
-    const VrmExtractedMetadata VrmMeta = ExtractVrmAndMorphMetadata(RawGltfJson);
-
-    const std::string Stem = PathToUtf8(GltfPath.stem());
-    const std::string Prefix = ResolveModelPrefix(Options.LogicalPrefix, GltfPath);
-
-    // Pre-analyze glTF node hierarchy, global bind matrices, and unified character skeleton so
-    // multi-skin models (e.g. VRoid / VRM 1.0 / Mixamo) remap into a single unified skeleton and
-    // -Z facing models (VRM 0.x / -Z Mixamo) normalize cleanly to +Z forward.
-    const auto ExtractNodeLocalMatrix = [](const fastgltf::Node& Node) -> core::Mat4 {
-        if (const auto* Trs = std::get_if<fastgltf::TRS>(&Node.transform)) {
-            const core::Vec3 T{Trs->translation[0], Trs->translation[1], Trs->translation[2]};
-            const core::Quat RawQ{Trs->rotation[3], Trs->rotation[0], Trs->rotation[1], Trs->rotation[2]};
-            const f32 QLenSq = glm::dot(RawQ, RawQ);
-            const core::Quat R = (QLenSq > 1e-8f) ? glm::normalize(RawQ) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-            const core::Vec3 S{Trs->scale[0], Trs->scale[1], Trs->scale[2]};
-            return glm::translate(core::Mat4{1.0f}, T) * glm::mat4_cast(R) * glm::scale(core::Mat4{1.0f}, S);
-        }
-        if (const auto* RawMat = std::get_if<fastgltf::math::fmat4x4>(&Node.transform)) {
-            core::Mat4 Out{1.0f};
-            for (usize Col = 0; Col < 4u; ++Col) {
-                for (usize Row = 0; Row < 4u; ++Row) {
-                    Out[static_cast<int>(Col)][static_cast<int>(Row)] = (*RawMat)[Col][Row];
-                }
+    if (const auto* RawMat = std::get_if<fastgltf::math::fmat4x4>(&Node.transform)) {
+        core::Mat4 Out{1.0f};
+        for (usize Col = 0; Col < 4u; ++Col) {
+            for (usize Row = 0; Row < 4u; ++Row) {
+                Out[static_cast<int>(Col)][static_cast<int>(Row)] = (*RawMat)[Col][Row];
             }
-            return Out;
         }
-        return core::Mat4{1.0f};
-    };
+        return Out;
+    }
+    return core::Mat4{1.0f};
+}
 
-    const auto DecomposeTrs = [](const core::Mat4& Mat, core::Vec3& OutT, core::Quat& OutR, core::Vec3& OutS) {
-        OutT = core::Vec3{Mat[3]};
-        core::Vec3 Col0{Mat[0]};
-        const core::Vec3 Col1{Mat[1]};
-        const core::Vec3 Col2{Mat[2]};
-        f32 Sx = glm::length(Col0);
-        const f32 Sy = glm::length(Col1);
-        const f32 Sz = glm::length(Col2);
-        if (Sx <= 1e-6f || Sy <= 1e-6f || Sz <= 1e-6f) {
-            OutR = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-            OutS = core::Vec3{1.0f, 1.0f, 1.0f};
-            return;
-        }
-        core::Mat3 Rot3{Col0 / Sx, Col1 / Sy, Col2 / Sz};
-        if (glm::determinant(Rot3) < 0.0f) {
-            Sx = -Sx;
-            Rot3[0] = -Rot3[0];
-        }
-        OutS = core::Vec3{Sx, Sy, Sz};
-        OutR = glm::normalize(glm::quat_cast(Rot3));
-    };
+// Splits an affine matrix into translation, rotation and (possibly mirrored on X) scale.
+void DecomposeTrs(const core::Mat4& Mat, core::Vec3& OutT, core::Quat& OutR, core::Vec3& OutS) {
+    OutT = core::Vec3{Mat[3]};
+    core::Vec3 Col0{Mat[0]};
+    const core::Vec3 Col1{Mat[1]};
+    const core::Vec3 Col2{Mat[2]};
+    f32 Sx = glm::length(Col0);
+    const f32 Sy = glm::length(Col1);
+    const f32 Sz = glm::length(Col2);
+    if (Sx <= 1e-6f || Sy <= 1e-6f || Sz <= 1e-6f) {
+        OutR = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        OutS = core::Vec3{1.0f, 1.0f, 1.0f};
+        return;
+    }
+    core::Mat3 Rot3{Col0 / Sx, Col1 / Sy, Col2 / Sz};
+    if (glm::determinant(Rot3) < 0.0f) {
+        Sx = -Sx;
+        Rot3[0] = -Rot3[0];
+    }
+    OutS = core::Vec3{Sx, Sy, Sz};
+    OutR = glm::normalize(glm::quat_cast(Rot3));
+}
 
-    std::vector<i32> NodeParentIndices(Gltf.nodes.size(), -1);
-    std::vector<std::string> NodeNames(Gltf.nodes.size());
-    std::vector<core::Mat4> NodeLocalBindMats(Gltf.nodes.size(), core::Mat4{1.0f});
-    std::vector<i32> NodeToMeshIndex(Gltf.nodes.size(), -1);
-    std::vector<i32> MeshToSkinIndex(Gltf.meshes.size(), -1);
+// Index of Name in AnimData.ChannelTargetNames (added when missing); 0xFFFF when empty or full.
+u16 RegisterTargetName(asset::AnimationAssetData& AnimData, std::string_view Name) {
+    if (Name.empty()) {
+        return 0xFFFFu;
+    }
+    for (usize Idx = 0; Idx < AnimData.ChannelTargetNames.size(); ++Idx) {
+        if (AnimData.ChannelTargetNames[Idx] == Name) {
+            return static_cast<u16>(Idx);
+        }
+    }
+    if (AnimData.ChannelTargetNames.size() >= 65534u) {
+        return 0xFFFFu;
+    }
+    const auto Assigned = static_cast<u16>(AnimData.ChannelTargetNames.size());
+    AnimData.ChannelTargetNames.emplace_back(Name);
+    return Assigned;
+}
+
+// Morph deltas of one triangle primitive, target-major, before they are packed per mesh.
+struct PendingPrimMorph {
+    usize VertexCount = 0;
+    std::vector<asset::MorphDeltaVertexBinary> TargetMajorDeltas;
+};
+
+// One CookGltfFile call. The stages run in Run() order and share the state below; each returns false to stop
+// the cook (with Summary.ErrorMessage set when the stage reports an error).
+class GltfCookJob {
+public:
+    GltfCookJob(
+        const fastgltf::Asset& InGltf,
+        nlohmann::json InRawGltfJson,
+        std::filesystem::path InGltfPath,
+        std::filesystem::path InBaseDir,
+        std::filesystem::path InOutputDir,
+        const GltfCookOptions& InOptions,
+        GltfCookSummary& OutSummary
+    );
+
+    bool Run();
+
+private:
+    // Node hierarchy, bind matrices and the unified character skeleton: multi-skin models (e.g. VRoid / VRM 1.0 /
+    // Mixamo) remap into one skeleton and -Z facing models (VRM 0.x / -Z Mixamo) normalize to +Z forward.
+    bool AnalyzeNodesAndSkins();
+    bool SaveCookedContainer(
+        const std::string& LogicalKey,
+        asset::AssetKind Kind,
+        const core::Uuid& ContentHash,
+        std::span<const u8> ContainerBytes
+    );
+    // Decodes a glTF texture's image on first use and caches the RGBA8 pixels.
+    const DecodedImageRgba* GetDecodedGltfTextureImage(usize GltfTextureIndex);
+    bool CookSingleTextureSlot(
+        usize GltfTextureIndex,
+        TextureSemantic Semantic,
+        std::string_view RoleSuffix,
+        std::string& OutLogicalPath,
+        core::Uuid& OutHash
+    );
+    // Optional `<model>.cook.json` sidecar: per-material Toon role / texture overrides (FaceSdf, Ramp, MatCap)
+    // and outline options that plain glTF / VRM cannot express.
+    bool LoadCookSidecar();
+    bool CookSidecarTexture(
+        const std::string& RelativeFile,
+        TextureSemantic Semantic,
+        std::string& OutLogicalPath,
+        std::array<u64, 2>& OutHash
+    );
+    // A rule applies to materials whose name contains "match" (case-insensitive, "*" = all) or equals "name"
+    // exactly (case-insensitive; what material.get reports as source_name). Look fields use the shared
+    // asset::ApplyMaterialRuleFields vocabulary; texture keys are cooked here.
+    void ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MatData);
+
+    // Stage 1: every glTF material (+ a default material when there are none).
+    bool CookMaterials();
+    bool CookMaterial(usize MatIdx);
+    const std::string& EnsureDefaultMaterialPath();
+
+    // Stage 2: every glTF mesh (keeping optional COLOR_0, TEXCOORD_1, JOINTS_0/WEIGHTS_0 and morph targets).
+    bool CookMeshes();
+    bool CookMesh(usize MeshIdx);
+    // Appends one triangle primitive to MeshIn; returns false to stop the cook.
+    bool AppendPrimitive(
+        const fastgltf::Primitive& Prim,
+        bool UseExtraStream,
+        bool AnyHasSkin,
+        usize MaxMorphTargets,
+        i32 EffectiveSkinIdx,
+        RawMeshCookInput& MeshIn,
+        std::vector<PendingPrimMorph>& PrimMorphChunks,
+        bool& MeshUsesToonMaterial
+    );
+    void ReadPrimitiveAttributes(
+        const fastgltf::Primitive& Prim,
+        const fastgltf::Accessor& PosAcc,
+        bool UseExtraStream,
+        std::vector<asset::PbrStaticVertex>& PrimVerts,
+        std::vector<asset::ExtraMeshVertex>& PrimExtra,
+        bool& HasNormals,
+        bool& HasTangents
+    ) const;
+    void ReadPrimitiveSkin(
+        const fastgltf::Primitive& Prim,
+        const fastgltf::Accessor& PosAcc,
+        i32 EffectiveSkinIdx,
+        std::vector<asset::SkinnedVertexBinary>& PrimSkin
+    ) const;
+    void ReadPrimitiveMorphs(
+        const fastgltf::Primitive& Prim,
+        const fastgltf::Accessor& PosAcc,
+        usize MaxMorphTargets,
+        std::vector<PendingPrimMorph>& PrimMorphChunks
+    ) const;
+
+    // Stage 3: unified character skeleton, humanoid avatar (.avatar.json) and animations.
+    bool CookSkeletonAndAvatar();
+    bool CookAnimations();
+    bool CookAnimation(usize AnimIdx, std::unordered_map<std::string, u32>& UsedClipIds);
+    void AppendAnimationChannel(
+        const fastgltf::Animation& SrcAnim,
+        const fastgltf::AnimationChannel& SrcChan,
+        asset::AnimationAssetData& AnimData
+    );
+    // Morph target weights channel (AnimationPath::Weights).
+    void AppendMorphWeightChannel(
+        usize TargetNode,
+        const fastgltf::AnimationSampler& SrcSampler,
+        const fastgltf::Accessor& TimeAcc,
+        const fastgltf::Accessor& OutAcc,
+        bool IsCubic,
+        asset::AnimationAssetData& AnimData
+    );
+
+    // Stage 4: scene hierarchy -> CookedModelEntry prefab metadata (with cycle guard), then the manifest.
+    void BuildModelPrefab();
+    bool WriteModelEntryAndManifest();
+
+    const fastgltf::Asset& Gltf;
+    const nlohmann::json RawGltfJson;
+    const VrmExtractedMetadata VrmMeta;
+    const std::filesystem::path GltfPath;
+    const std::filesystem::path BaseDir;
+    const std::filesystem::path OutputDir;
+    const GltfCookOptions& Options;
+    GltfCookSummary& Summary;
+    const std::string Stem;
+    const std::string Prefix;
+
+    // AnalyzeNodesAndSkins
+    std::vector<i32> NodeParentIndices;
+    std::vector<std::string> NodeNames;
+    std::vector<core::Mat4> NodeLocalBindMats;
+    std::vector<i32> NodeToMeshIndex;
+    std::vector<i32> MeshToSkinIndex;
+    std::vector<core::Mat4> NodeGlobalBindMats;
+    bool NormalizeFromNegZ = false;
+    core::Mat4 CoordFix{1.0f};
+    std::vector<usize> UnifiedJointNodes;
+    std::unordered_map<usize, u32> UnifiedNodeToJointIndex;
+    std::unordered_map<usize, core::Mat4> NodeRawInverseBind;
+    std::vector<std::vector<u16>> SkinJointRemap;
+
+    // Existing manifest, loaded for deterministic merging & incremental skip check.
+    std::filesystem::path ManifestFile;
+    nlohmann::json ManifestJson;
+
+    std::unordered_map<usize, DecodedImageRgba> DecodedImages;
+    std::map<std::pair<usize, u8>, std::pair<std::string, core::Uuid>> CookedTexCache;
+    nlohmann::json CookSidecar = nlohmann::json::object();
+    bool SidecarForcesOutlineNormals = false;
+    std::map<std::pair<std::string, u8>, std::pair<std::string, core::Uuid>> CookedSidecarTexCache;
+
+    // Stage 1
+    std::vector<std::string> CookedMaterialPaths;
+    std::vector<bool> CookedMaterialIsToon;
+    std::string DefaultMaterialPath;
+
+    // Stage 2
+    std::vector<std::string> CookedMeshPaths;
+    std::vector<std::vector<std::string>> CookedMeshMorphNames;
+
+    // Stage 3
+    std::vector<std::string> CookedSkinPaths;
+    std::unordered_map<usize, core::Mat4> RootJointAncestorPrefix;
+    asset::HumanoidAvatarData CookedAvatar{};
+    bool HasCookedAvatar = false;
+};
+
+GltfCookJob::GltfCookJob(
+    const fastgltf::Asset& InGltf,
+    nlohmann::json InRawGltfJson,
+    std::filesystem::path InGltfPath,
+    std::filesystem::path InBaseDir,
+    std::filesystem::path InOutputDir,
+    const GltfCookOptions& InOptions,
+    GltfCookSummary& OutSummary
+)
+    : Gltf(InGltf)
+    , RawGltfJson(std::move(InRawGltfJson))
+    , VrmMeta(ExtractVrmAndMorphMetadata(RawGltfJson))
+    , GltfPath(std::move(InGltfPath))
+    , BaseDir(std::move(InBaseDir))
+    , OutputDir(std::move(InOutputDir))
+    , Options(InOptions)
+    , Summary(OutSummary)
+    , Stem(PathToUtf8(GltfPath.stem()))
+    , Prefix(ResolveModelPrefix(Options.LogicalPrefix, GltfPath)) {}
+
+bool GltfCookJob::Run() {
+    if (!AnalyzeNodesAndSkins()) {
+        return false;
+    }
+    ManifestFile = ManifestPathIn(OutputDir);
+    Summary.ManifestPath = PathToUtf8(ManifestFile);
+    ManifestJson = LoadManifest(ManifestFile);
+    if (!LoadCookSidecar() || !CookMaterials() || !CookMeshes() || !CookSkeletonAndAvatar() || !CookAnimations()) {
+        return false;
+    }
+    BuildModelPrefab();
+    if (!WriteModelEntryAndManifest()) {
+        return false;
+    }
+    Summary.Success = true;
+    return true;
+}
+
+bool GltfCookJob::AnalyzeNodesAndSkins() {
+    NodeParentIndices.assign(Gltf.nodes.size(), -1);
+    NodeNames.assign(Gltf.nodes.size(), std::string{});
+    NodeLocalBindMats.assign(Gltf.nodes.size(), core::Mat4{1.0f});
+    NodeToMeshIndex.assign(Gltf.nodes.size(), -1);
+    MeshToSkinIndex.assign(Gltf.meshes.size(), -1);
 
     for (usize NodeIdx = 0; NodeIdx < Gltf.nodes.size(); ++NodeIdx) {
         const fastgltf::Node& Node = Gltf.nodes[NodeIdx];
@@ -1405,7 +1583,7 @@ GltfCookSummary CookGltfFile(
         }
     }
 
-    std::vector<core::Mat4> NodeGlobalBindMats(Gltf.nodes.size(), core::Mat4{1.0f});
+    NodeGlobalBindMats.assign(Gltf.nodes.size(), core::Mat4{1.0f});
     {
         std::vector<u8> EvalState(Gltf.nodes.size(), 0u);
         auto EvalGlobal = [&](auto&& Self, usize Idx) -> void {
@@ -1431,16 +1609,13 @@ GltfCookSummary CookGltfFile(
         }
     }
 
-    const bool NormalizeFromNegZ =
+    NormalizeFromNegZ =
         !Gltf.skins.empty() && ShouldNormalizeHumanoidFromNegativeZ(VrmMeta, NodeNames, NodeGlobalBindMats);
-    const core::Mat4 CoordFix = NormalizeFromNegZ
+    CoordFix = NormalizeFromNegZ
         ? core::Mat4{-1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f}
         : core::Mat4{1.0f};
 
-    std::vector<usize> UnifiedJointNodes;
-    std::unordered_map<usize, u32> UnifiedNodeToJointIndex;
-    std::unordered_map<usize, core::Mat4> NodeRawInverseBind;
-    std::vector<std::vector<u16>> SkinJointRemap(Gltf.skins.size());
+    SkinJointRemap.assign(Gltf.skins.size(), std::vector<u16>{});
 
     if (!Gltf.skins.empty()) {
         std::vector<std::vector<usize>> SkinJoints;
@@ -1475,7 +1650,7 @@ GltfCookSummary CookGltfFile(
         );
         if (std::string LimitError = SkeletonJointLimitError(Order); !LimitError.empty()) {
             Summary.ErrorMessage = PathToUtf8(GltfPath) + ": " + LimitError;
-            return Summary;
+            return false;
         }
         // VRM humanoid bones and in-between nodes have no skin inverse bind; they invert their bind pose.
         for (usize NodeIdx = 0; NodeIdx < Order.IsJointNode.size(); ++NodeIdx) {
@@ -1497,102 +1672,99 @@ GltfCookSummary CookGltfFile(
             }
         }
     }
+    return true;
+}
 
-    // Load existing manifest if present for deterministic merging & incremental skip check.
-    const std::filesystem::path ManifestFile = ManifestPathIn(OutputDir);
-    Summary.ManifestPath = PathToUtf8(ManifestFile);
-    nlohmann::json ManifestJson = LoadManifest(ManifestFile);
+bool GltfCookJob::SaveCookedContainer(
+    const std::string& LogicalKey,
+    asset::AssetKind Kind,
+    const core::Uuid& ContentHash,
+    std::span<const u8> ContainerBytes
+) {
+    const CookedFileWrite Write = WriteCookedFile(OutputDir, ContentHash, ContainerBytes, Options.ForceRecook);
+    if (Write == CookedFileWrite::Failed) {
+        Summary.ErrorMessage =
+            "Failed writing cooked file: " + (OutputDir / CookedFileName(ContentHash)).generic_string();
+        return false;
+    }
+    const bool Skipped = (Write == CookedFileWrite::SkippedUpToDate);
+    if (Skipped) {
+        ++Summary.SkippedUpToDateCount;
+    }
 
-    auto SaveCookedContainer = [&](const std::string& LogicalKey,
-                                   asset::AssetKind Kind,
-                                   const core::Uuid& ContentHash,
-                                   std::span<const u8> ContainerBytes) -> bool {
-        const CookedFileWrite Write = WriteCookedFile(OutputDir, ContentHash, ContainerBytes, Options.ForceRecook);
-        if (Write == CookedFileWrite::Failed) {
-            Summary.ErrorMessage =
-                "Failed writing cooked file: " + (OutputDir / CookedFileName(ContentHash)).generic_string();
-            return false;
+    Summary.Artifacts.push_back(
+        CookedArtifactRecord{
+            .LogicalKey = LogicalKey,
+            .CookedRelativePath = "cooked/" + CookedFileName(ContentHash),
+            .ContentHash = ContentHash,
+            .Kind = Kind,
+            .SkippedUpToDate = Skipped,
         }
-        const bool Skipped = (Write == CookedFileWrite::SkippedUpToDate);
-        if (Skipped) {
-            ++Summary.SkippedUpToDateCount;
-        }
+    );
 
-        Summary.Artifacts.push_back(
-            CookedArtifactRecord{
-                .LogicalKey = LogicalKey,
-                .CookedRelativePath = "cooked/" + CookedFileName(ContentHash),
-                .ContentHash = ContentHash,
-                .Kind = Kind,
-                .SkippedUpToDate = Skipped,
-            }
-        );
+    ManifestJson["assets"][LogicalKey] = ManifestAssetEntry(ContentHash, Kind);
+    return true;
+}
 
-        ManifestJson["assets"][LogicalKey] = ManifestAssetEntry(ContentHash, Kind);
+const DecodedImageRgba* GltfCookJob::GetDecodedGltfTextureImage(usize GltfTextureIndex) {
+    if (GltfTextureIndex >= Gltf.textures.size() || !Gltf.textures[GltfTextureIndex].imageIndex.has_value()) {
+        return nullptr;
+    }
+    const usize ImgIdx = *Gltf.textures[GltfTextureIndex].imageIndex;
+    if (const auto Found = DecodedImages.find(ImgIdx); Found != DecodedImages.end()) {
+        return &Found->second;
+    }
+    std::vector<u8> Encoded;
+    if (!ExtractEncodedImageBytes(Gltf, ImgIdx, BaseDir, Encoded)) {
+        return nullptr;
+    }
+    DecodedImageRgba Decoded{};
+    std::string Err;
+    if (!DecodeImageBytes(Encoded, Decoded, Err)) {
+        return nullptr;
+    }
+    auto [InsertedIt, Inserted] = DecodedImages.emplace(ImgIdx, std::move(Decoded));
+    (void)Inserted;
+    return &InsertedIt->second;
+}
+
+bool GltfCookJob::CookSingleTextureSlot(
+    usize GltfTextureIndex,
+    TextureSemantic Semantic,
+    std::string_view RoleSuffix,
+    std::string& OutLogicalPath,
+    core::Uuid& OutHash
+) {
+    const auto Key = std::make_pair(GltfTextureIndex, static_cast<u8>(Semantic));
+    if (const auto Found = CookedTexCache.find(Key); Found != CookedTexCache.end()) {
+        OutLogicalPath = Found->second.first;
+        OutHash = Found->second.second;
         return true;
-    };
+    }
 
-    // Decode raw glTF images on demand and cache decoded RGBA8 pixels.
-    std::unordered_map<usize, DecodedImageRgba> DecodedImages;
-    auto GetDecodedGltfTextureImage = [&](usize GltfTextureIndex) -> const DecodedImageRgba* {
-        if (GltfTextureIndex >= Gltf.textures.size() || !Gltf.textures[GltfTextureIndex].imageIndex.has_value()) {
-            return nullptr;
-        }
-        const usize ImgIdx = *Gltf.textures[GltfTextureIndex].imageIndex;
-        if (const auto Found = DecodedImages.find(ImgIdx); Found != DecodedImages.end()) {
-            return &Found->second;
-        }
-        std::vector<u8> Encoded;
-        if (!ExtractEncodedImageBytes(Gltf, ImgIdx, BaseDir, Encoded)) {
-            return nullptr;
-        }
-        DecodedImageRgba Decoded{};
-        std::string Err;
-        if (!DecodeImageBytes(Encoded, Decoded, Err)) {
-            return nullptr;
-        }
-        auto [InsertedIt, Inserted] = DecodedImages.emplace(ImgIdx, std::move(Decoded));
-        (void)Inserted;
-        return &InsertedIt->second;
-    };
+    const DecodedImageRgba* Decoded = GetDecodedGltfTextureImage(GltfTextureIndex);
+    if (Decoded == nullptr) {
+        return false;
+    }
 
-    std::map<std::pair<usize, u8>, std::pair<std::string, core::Uuid>> CookedTexCache;
-    auto CookSingleTextureSlot = [&](usize GltfTextureIndex,
-                                     TextureSemantic Semantic,
-                                     std::string_view RoleSuffix,
-                                     std::string& OutLogicalPath,
-                                     core::Uuid& OutHash) -> bool {
-        const auto Key = std::make_pair(GltfTextureIndex, static_cast<u8>(Semantic));
-        if (const auto Found = CookedTexCache.find(Key); Found != CookedTexCache.end()) {
-            OutLogicalPath = Found->second.first;
-            OutHash = Found->second.second;
-            return true;
-        }
+    const std::string LogicalTex = std::format("{}/tex_{}_{}", Prefix, GltfTextureIndex, RoleSuffix);
+    const core::Uuid SrcHash = core::Uuid::FromName(LogicalTex);
+    const TextureCookResult TexRes = CookDecodedTexture(*Decoded, Semantic, SrcHash, Options.GenerateMipmaps);
+    if (!TexRes.Success) {
+        return false;
+    }
+    if (!SaveCookedContainer(LogicalTex, asset::AssetKind::Texture, TexRes.ContentHash, TexRes.ContainerBytes)) {
+        return false;
+    }
+    ++Summary.TexturesCooked;
+    CookedTexCache[Key] = {LogicalTex, TexRes.ContentHash};
+    OutLogicalPath = LogicalTex;
+    OutHash = TexRes.ContentHash;
+    return true;
+}
 
-        const DecodedImageRgba* Decoded = GetDecodedGltfTextureImage(GltfTextureIndex);
-        if (Decoded == nullptr) {
-            return false;
-        }
-
-        const std::string LogicalTex = std::format("{}/tex_{}_{}", Prefix, GltfTextureIndex, RoleSuffix);
-        const core::Uuid SrcHash = core::Uuid::FromName(LogicalTex);
-        const TextureCookResult TexRes = CookDecodedTexture(*Decoded, Semantic, SrcHash, Options.GenerateMipmaps);
-        if (!TexRes.Success) {
-            return false;
-        }
-        if (!SaveCookedContainer(LogicalTex, asset::AssetKind::Texture, TexRes.ContentHash, TexRes.ContainerBytes)) {
-            return false;
-        }
-        ++Summary.TexturesCooked;
-        CookedTexCache[Key] = {LogicalTex, TexRes.ContentHash};
-        OutLogicalPath = LogicalTex;
-        OutHash = TexRes.ContentHash;
-        return true;
-    };
-
-    // Optional `<model>.cook.json` sidecar: per-material Toon role / texture overrides (FaceSdf,
-    // Ramp, MatCap) and outline options that plain glTF / VRM cannot express.
-    nlohmann::json CookSidecar = nlohmann::json::object();
+bool GltfCookJob::LoadCookSidecar() {
+    std::error_code Ec;
     {
         std::filesystem::path SidecarPath = GltfPath;
         SidecarPath.replace_extension(".cook.json");
@@ -1603,712 +1775,738 @@ GltfCookSummary CookGltfFile(
                 CookSidecar = Parsed;
             } else {
                 Summary.ErrorMessage = "Invalid cook sidecar JSON: " + SidecarPath.generic_string();
-                return Summary;
+                return false;
             }
         }
     }
-    const bool SidecarForcesOutlineNormals = CookSidecar.value("outline_normals", false);
+    SidecarForcesOutlineNormals = CookSidecar.value("outline_normals", false);
+    return true;
+}
 
-    std::map<std::pair<std::string, u8>, std::pair<std::string, core::Uuid>> CookedSidecarTexCache;
-    auto CookSidecarTexture = [&](const std::string& RelativeFile,
-                                  TextureSemantic Semantic,
-                                  std::string& OutLogicalPath,
-                                  std::array<u64, 2>& OutHash) -> bool {
-        const auto Key = std::make_pair(RelativeFile, static_cast<u8>(Semantic));
-        if (const auto Found = CookedSidecarTexCache.find(Key); Found != CookedSidecarTexCache.end()) {
-            OutLogicalPath = Found->second.first;
-            OutHash = {Found->second.second.High, Found->second.second.Low};
-            return true;
-        }
-        DecodedImageRgba Decoded{};
-        std::string DecodeError;
-        const std::filesystem::path PhysicalFile = BaseDir / std::filesystem::path(RelativeFile);
-        if (!DecodeImageFile(PhysicalFile.generic_string(), Decoded, DecodeError)) {
-            PLANA_LOG_WARN("Cooker", "Sidecar texture '{}' failed to decode: {}", RelativeFile, DecodeError);
-            return false;
-        }
-        std::string Sanitized = std::filesystem::path(RelativeFile).stem().generic_string();
-        for (char& Ch : Sanitized) {
-            if (std::isalnum(static_cast<unsigned char>(Ch)) == 0) {
-                Ch = '_';
-            }
-        }
-        const std::string LogicalTex = std::format("{}/tex_side_{}_{}", Prefix, Sanitized, static_cast<u32>(Semantic));
-        // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only.
-        const TextureCookResult TexRes = CookDecodedTexture(Decoded, Semantic, core::Uuid::FromName(LogicalTex), false);
-        if (!TexRes.Success ||
-            !SaveCookedContainer(LogicalTex, asset::AssetKind::Texture, TexRes.ContentHash, TexRes.ContainerBytes)) {
-            return false;
-        }
-        ++Summary.TexturesCooked;
-        CookedSidecarTexCache[Key] = {LogicalTex, TexRes.ContentHash};
-        OutLogicalPath = LogicalTex;
-        OutHash = {TexRes.ContentHash.High, TexRes.ContentHash.Low};
+bool GltfCookJob::CookSidecarTexture(
+    const std::string& RelativeFile,
+    TextureSemantic Semantic,
+    std::string& OutLogicalPath,
+    std::array<u64, 2>& OutHash
+) {
+    const auto Key = std::make_pair(RelativeFile, static_cast<u8>(Semantic));
+    if (const auto Found = CookedSidecarTexCache.find(Key); Found != CookedSidecarTexCache.end()) {
+        OutLogicalPath = Found->second.first;
+        OutHash = {Found->second.second.High, Found->second.second.Low};
         return true;
-    };
-
-    // A rule applies to materials whose name contains "match" (case-insensitive, "*" = all) or equals "name"
-    // exactly (case-insensitive; what material.get reports as source_name). Look fields use the shared
-    // asset::ApplyMaterialRuleFields vocabulary; texture keys are cooked here.
-    auto ApplySidecarMaterialOverrides = [&](std::string_view MaterialName, asset::MaterialAssetData& MatData) {
-        if (!CookSidecar.contains("materials") || !CookSidecar["materials"].is_array()) {
-            return;
-        }
-        const std::string LowerName = ToLowerAscii(MaterialName);
-        for (const auto& Rule : CookSidecar["materials"]) {
-            if (!Rule.is_object()) {
-                continue;
-            }
-            if (Rule.contains("name")) {
-                if (!Rule["name"].is_string() || ToLowerAscii(Rule["name"].get<std::string>()) != LowerName) {
-                    continue;
-                }
-            } else {
-                const std::string Match = ToLowerAscii(Rule.value("match", std::string{"*"}));
-                if (Match != "*" && LowerName.find(Match) == std::string::npos) {
-                    continue;
-                }
-            }
-            std::string RuleError;
-            if (!asset::ApplyMaterialRuleFields(Rule, MatData.Desc, RuleError)) {
-                PLANA_LOG_WARN("Cooker", "Sidecar rule for material '{}' skipped: {}", MaterialName, RuleError);
-                continue;
-            }
-            if (Rule.contains("face_sdf") && Rule["face_sdf"].is_string()) {
-                (void)CookSidecarTexture(
-                    Rule["face_sdf"].get<std::string>(),
-                    TextureSemantic::LinearData,
-                    MatData.FaceSdfTexturePath,
-                    MatData.Desc.FaceSdfTextureHash
-                );
-            }
-            if (Rule.contains("ramp") && Rule["ramp"].is_string()) {
-                (void)CookSidecarTexture(
-                    Rule["ramp"].get<std::string>(),
-                    TextureSemantic::BaseColorSrgb,
-                    MatData.RampTexturePath,
-                    MatData.Desc.RampTextureHash
-                );
-            }
-            if (Rule.contains("matcap") && Rule["matcap"].is_string()) {
-                (void)CookSidecarTexture(
-                    Rule["matcap"].get<std::string>(),
-                    TextureSemantic::BaseColorSrgb,
-                    MatData.MatCapTexturePath,
-                    MatData.Desc.MatCapTextureHash
-                );
-            }
-        }
-    };
-
-    // 1. Cook all glTF Materials (+ default material fallback if empty).
-    std::vector<std::string> CookedMaterialPaths;
-    std::vector<bool> CookedMaterialIsToon;
-    CookedMaterialPaths.reserve(std::max<usize>(1u, Gltf.materials.size()));
-
-    for (usize MatIdx = 0; MatIdx < Gltf.materials.size(); ++MatIdx) {
-        const fastgltf::Material& SrcMat = Gltf.materials[MatIdx];
-        asset::MaterialAssetData MatData{};
-        MatData.LogicalPath = std::format("{}/mat_{}", Prefix, MatIdx);
-
-        MatData.Desc.BaseColorFactor = {
-            SrcMat.pbrData.baseColorFactor[0],
-            SrcMat.pbrData.baseColorFactor[1],
-            SrcMat.pbrData.baseColorFactor[2],
-            SrcMat.pbrData.baseColorFactor[3],
-        };
-        MatData.Desc.MetallicFactor = SrcMat.pbrData.metallicFactor;
-        MatData.Desc.RoughnessFactor = SrcMat.pbrData.roughnessFactor;
-        MatData.Desc.EmissiveFactor = {
-            SrcMat.emissiveFactor[0] * SrcMat.emissiveStrength,
-            SrcMat.emissiveFactor[1] * SrcMat.emissiveStrength,
-            SrcMat.emissiveFactor[2] * SrcMat.emissiveStrength,
-        };
-        MatData.Desc.AlphaCutoff = SrcMat.alphaCutoff;
-        MatData.Desc.DoubleSided = SrcMat.doubleSided ? 1u : 0u;
-        MatData.Desc.ShadingModel = SrcMat.unlit ? asset::ShadingModelId::Unlit : asset::ShadingModelId::LitPbr;
-
-        switch (SrcMat.alphaMode) {
-            case fastgltf::AlphaMode::Mask:
-                MatData.Desc.AlphaMode = asset::MaterialAlphaMode::Mask;
-                break;
-            case fastgltf::AlphaMode::Blend:
-                MatData.Desc.AlphaMode = asset::MaterialAlphaMode::Blend;
-                break;
-            case fastgltf::AlphaMode::Opaque:
-            default:
-                MatData.Desc.AlphaMode = asset::MaterialAlphaMode::Opaque;
-                break;
-        }
-
-        if (MatIdx < VrmMeta.MaterialHints.size()) {
-            const VrmMaterialHint& Hint = VrmMeta.MaterialHints[MatIdx];
-            if (Hint.IsMToon) {
-                // VRMC_materials_mtoon takes precedence over fallback KHR_materials_unlit!
-                MatData.Desc.ShadingModel = asset::ShadingModelId::Toon;
-                MatData.Desc.CustomParams = Hint.CustomParams;
-                if (Hint.HasShadeColor) {
-                    MatData.Desc.ShadeColorFactor = {Hint.ShadeColor[0], Hint.ShadeColor[1], Hint.ShadeColor[2], 1.0f};
-                    MatData.Desc.ToonFlags |= asset::MaterialToonFlags::HasShadeColor;
-                }
-                if (Hint.ShadeMultiplyTextureIndex >= 0 &&
-                    std::cmp_less(Hint.ShadeMultiplyTextureIndex, Gltf.textures.size())) {
-                    core::Uuid ShadeTexHash{};
-                    if (CookSingleTextureSlot(
-                            static_cast<usize>(Hint.ShadeMultiplyTextureIndex),
-                            TextureSemantic::BaseColorSrgb,
-                            "shade",
-                            MatData.CustomTexturePath,
-                            ShadeTexHash
-                        )) {
-                        MatData.Desc.CustomTextureHash = {ShadeTexHash.High, ShadeTexHash.Low};
-                    }
-                }
-            }
-            if (Hint.OverrideAlphaMode) {
-                MatData.Desc.AlphaMode = Hint.AlphaMode;
-                MatData.Desc.AlphaCutoff = Hint.AlphaCutoff;
-            }
-            if (Hint.OverrideDoubleSided) {
-                MatData.Desc.DoubleSided = Hint.DoubleSided ? 1u : 0u;
-            }
-        }
-
-        if (SrcMat.pbrData.baseColorTexture.has_value()) {
-            core::Uuid TexHash{};
-            if (CookSingleTextureSlot(
-                    SrcMat.pbrData.baseColorTexture->textureIndex,
-                    TextureSemantic::BaseColorSrgb,
-                    "albedo",
-                    MatData.AlbedoTexturePath,
-                    TexHash
-                )) {
-                MatData.Desc.AlbedoTextureHash = {TexHash.High, TexHash.Low};
-            }
-        }
-
-        if (SrcMat.normalTexture.has_value()) {
-            MatData.Desc.NormalScale = SrcMat.normalTexture->scale;
-            core::Uuid TexHash{};
-            if (CookSingleTextureSlot(
-                    SrcMat.normalTexture->textureIndex,
-                    TextureSemantic::NormalMapLinear,
-                    "normal",
-                    MatData.NormalTexturePath,
-                    TexHash
-                )) {
-                MatData.Desc.NormalTextureHash = {TexHash.High, TexHash.Low};
-            }
-        }
-
-        if (SrcMat.emissiveTexture.has_value()) {
-            core::Uuid TexHash{};
-            if (CookSingleTextureSlot(
-                    SrcMat.emissiveTexture->textureIndex,
-                    TextureSemantic::EmissiveSrgb,
-                    "emissive",
-                    MatData.EmissiveTexturePath,
-                    TexHash
-                )) {
-                MatData.Desc.EmissiveTextureHash = {TexHash.High, TexHash.Low};
-            }
-        }
-
-        // Combine Occlusion + MetallicRoughness into unified linear ORM texture when either exists.
-        const bool HasMr = SrcMat.pbrData.metallicRoughnessTexture.has_value();
-        const bool HasOcc = static_cast<bool>(SrcMat.occlusionTexture);
-        if (HasOcc) {
-            MatData.Desc.OcclusionStrength = SrcMat.occlusionTexture->strength;
-        }
-        if (HasMr || HasOcc) {
-            const DecodedImageRgba* MrImg =
-                HasMr ? GetDecodedGltfTextureImage(SrcMat.pbrData.metallicRoughnessTexture->textureIndex) : nullptr;
-            const DecodedImageRgba* OccImg =
-                HasOcc ? GetDecodedGltfTextureImage(SrcMat.occlusionTexture->textureIndex) : nullptr;
-            if (MrImg != nullptr || OccImg != nullptr) {
-                const DecodedImageRgba CombinedOrm = CombineOrmImages(OccImg, MrImg);
-                const std::string OrmLogical = std::format("{}/orm_mat_{}", Prefix, MatIdx);
-                const TextureCookResult OrmRes = CookDecodedTexture(
-                    CombinedOrm,
-                    TextureSemantic::LinearData,
-                    core::Uuid::FromName(OrmLogical),
-                    Options.GenerateMipmaps
-                );
-                if (OrmRes.Success) {
-                    if (!SaveCookedContainer(
-                            OrmLogical,
-                            asset::AssetKind::Texture,
-                            OrmRes.ContentHash,
-                            OrmRes.ContainerBytes
-                        )) {
-                        return Summary;
-                    }
-                    ++Summary.TexturesCooked;
-                    MatData.OrmTexturePath = OrmLogical;
-                    MatData.Desc.OrmTextureHash = {OrmRes.ContentHash.High, OrmRes.ContentHash.Low};
-                }
-            }
-        }
-
-        // Toon part role: VRM / glTF material-name inference first, then explicit sidecar overrides.
-        const std::string_view SrcMatName(SrcMat.name.data(), SrcMat.name.size());
-        MatData.SourceName = std::string(SrcMatName);
-        if (MatData.Desc.ShadingModel == asset::ShadingModelId::Toon) {
-            MatData.Desc.PartRole = InferMaterialPartRole(SrcMatName);
-            const std::string LowerMatName = ToLowerAscii(SrcMatName);
-            if (MatData.Desc.PartRole == asset::MaterialPartRole::Eye &&
-                (LowerMatName.find("iris") != std::string::npos || LowerMatName.find("pupil") != std::string::npos)) {
-                MatData.Desc.ToonFlags |= asset::MaterialToonFlags::EyeParallax;
-            }
-        }
-        ApplySidecarMaterialOverrides(SrcMatName, MatData);
-
-        const MaterialCookResult CookedMat = CookMaterialData(MatData, core::Uuid::FromName(MatData.LogicalPath));
-        if (!CookedMat.Success) {
-            Summary.ErrorMessage = CookedMat.ErrorMessage;
-            return Summary;
-        }
-        if (!SaveCookedContainer(
-                MatData.LogicalPath,
-                asset::AssetKind::Material,
-                CookedMat.ContentHash,
-                CookedMat.ContainerBytes
-            )) {
-            return Summary;
-        }
-        ++Summary.MaterialsCooked;
-        CookedMaterialPaths.push_back(MatData.LogicalPath);
-        CookedMaterialIsToon.push_back(MatData.Desc.ShadingModel == asset::ShadingModelId::Toon);
     }
-
-    std::string DefaultMaterialPath;
-    auto EnsureDefaultMaterialPath = [&]() -> const std::string& {
-        if (!DefaultMaterialPath.empty()) {
-            return DefaultMaterialPath;
+    DecodedImageRgba Decoded{};
+    std::string DecodeError;
+    const std::filesystem::path PhysicalFile = BaseDir / std::filesystem::path(RelativeFile);
+    if (!DecodeImageFile(PhysicalFile.generic_string(), Decoded, DecodeError)) {
+        PLANA_LOG_WARN("Cooker", "Sidecar texture '{}' failed to decode: {}", RelativeFile, DecodeError);
+        return false;
+    }
+    std::string Sanitized = std::filesystem::path(RelativeFile).stem().generic_string();
+    for (char& Ch : Sanitized) {
+        if (std::isalnum(static_cast<unsigned char>(Ch)) == 0) {
+            Ch = '_';
         }
-        asset::MaterialAssetData DefaultMat{};
-        DefaultMat.LogicalPath = Prefix + "/mat_default";
-        const MaterialCookResult CookedMat = CookMaterialData(DefaultMat, core::Uuid::FromName(DefaultMat.LogicalPath));
-        if (CookedMat.Success &&
-            SaveCookedContainer(
-                DefaultMat.LogicalPath,
-                asset::AssetKind::Material,
-                CookedMat.ContentHash,
-                CookedMat.ContainerBytes
-            )) {
-            ++Summary.MaterialsCooked;
-            DefaultMaterialPath = DefaultMat.LogicalPath;
-        }
-        return DefaultMaterialPath;
-    };
+    }
+    const std::string LogicalTex = std::format("{}/tex_side_{}_{}", Prefix, Sanitized, static_cast<u32>(Semantic));
+    // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only.
+    const TextureCookResult TexRes = CookDecodedTexture(Decoded, Semantic, core::Uuid::FromName(LogicalTex), false);
+    if (!TexRes.Success ||
+        !SaveCookedContainer(LogicalTex, asset::AssetKind::Texture, TexRes.ContentHash, TexRes.ContainerBytes)) {
+        return false;
+    }
+    ++Summary.TexturesCooked;
+    CookedSidecarTexCache[Key] = {LogicalTex, TexRes.ContentHash};
+    OutLogicalPath = LogicalTex;
+    OutHash = {TexRes.ContentHash.High, TexRes.ContentHash.Low};
+    return true;
+}
 
+void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MatData) {
+    if (!CookSidecar.contains("materials") || !CookSidecar["materials"].is_array()) {
+        return;
+    }
+    const std::string LowerName = ToLowerAscii(MaterialName);
+    for (const auto& Rule : CookSidecar["materials"]) {
+        if (!Rule.is_object()) {
+            continue;
+        }
+        if (Rule.contains("name")) {
+            if (!Rule["name"].is_string() || ToLowerAscii(Rule["name"].get<std::string>()) != LowerName) {
+                continue;
+            }
+        } else {
+            const std::string Match = ToLowerAscii(Rule.value("match", std::string{"*"}));
+            if (Match != "*" && LowerName.find(Match) == std::string::npos) {
+                continue;
+            }
+        }
+        std::string RuleError;
+        if (!asset::ApplyMaterialRuleFields(Rule, MatData.Desc, RuleError)) {
+            PLANA_LOG_WARN("Cooker", "Sidecar rule for material '{}' skipped: {}", MaterialName, RuleError);
+            continue;
+        }
+        if (Rule.contains("face_sdf") && Rule["face_sdf"].is_string()) {
+            (void)CookSidecarTexture(
+                Rule["face_sdf"].get<std::string>(),
+                TextureSemantic::LinearData,
+                MatData.FaceSdfTexturePath,
+                MatData.Desc.FaceSdfTextureHash
+            );
+        }
+        if (Rule.contains("ramp") && Rule["ramp"].is_string()) {
+            (void)CookSidecarTexture(
+                Rule["ramp"].get<std::string>(),
+                TextureSemantic::BaseColorSrgb,
+                MatData.RampTexturePath,
+                MatData.Desc.RampTextureHash
+            );
+        }
+        if (Rule.contains("matcap") && Rule["matcap"].is_string()) {
+            (void)CookSidecarTexture(
+                Rule["matcap"].get<std::string>(),
+                TextureSemantic::BaseColorSrgb,
+                MatData.MatCapTexturePath,
+                MatData.Desc.MatCapTextureHash
+            );
+        }
+    }
+}
+
+bool GltfCookJob::CookMaterials() {
+    CookedMaterialPaths.reserve(std::max<usize>(1u, Gltf.materials.size()));
+    for (usize MatIdx = 0; MatIdx < Gltf.materials.size(); ++MatIdx) {
+        if (!CookMaterial(MatIdx)) {
+            return false;
+        }
+    }
     if (CookedMaterialPaths.empty()) {
         const std::string& FallbackMat = EnsureDefaultMaterialPath();
         if (FallbackMat.empty()) {
-            return Summary;
+            return false;
         }
         CookedMaterialPaths.push_back(FallbackMat);
     }
+    return true;
+}
 
-    // 2. Cook all glTF Meshes (preserving optional COLOR_0, TEXCOORD_1, JOINTS_0/WEIGHTS_0, and
-    // Morph Targets MRP0).
-    std::vector<std::string> CookedMeshPaths(Gltf.meshes.size());
-    std::vector<std::vector<std::string>> CookedMeshMorphNames(Gltf.meshes.size());
-    for (usize MeshIdx = 0; MeshIdx < Gltf.meshes.size(); ++MeshIdx) {
-        const fastgltf::Mesh& SrcMesh = Gltf.meshes[MeshIdx];
-        RawMeshCookInput MeshIn{};
-        bool AnyHasColor0 = false;
-        bool AnyHasUv1 = false;
-        bool AnyHasSkin = false;
-        bool MeshUsesToonMaterial = false;
-        usize MaxMorphTargets = 0;
+bool GltfCookJob::CookMaterial(usize MatIdx) {
+    const fastgltf::Material& SrcMat = Gltf.materials[MatIdx];
+    asset::MaterialAssetData MatData{};
+    MatData.LogicalPath = std::format("{}/mat_{}", Prefix, MatIdx);
 
-        // First scan whether any primitive in this mesh supplies COLOR_0, TEXCOORD_1, skinning, or
-        // morph targets.
-        for (const fastgltf::Primitive& Prim : SrcMesh.primitives) {
-            if (Prim.type != fastgltf::PrimitiveType::Triangles) {
-                continue;
-            }
-            if (Prim.findAttribute("COLOR_0") != Prim.attributes.cend()) {
-                AnyHasColor0 = true;
-            }
-            if (Prim.findAttribute("TEXCOORD_1") != Prim.attributes.cend()) {
-                AnyHasUv1 = true;
-            }
-            if (Prim.findAttribute("JOINTS_0") != Prim.attributes.cend() &&
-                Prim.findAttribute("WEIGHTS_0") != Prim.attributes.cend()) {
-                AnyHasSkin = true;
-            }
-            MaxMorphTargets = std::max(MaxMorphTargets, Prim.targets.size());
-        }
-        if (MaxMorphTargets > 512u) {
-            MaxMorphTargets = 512u;
-        }
-        const bool UseExtraStream = AnyHasColor0 || AnyHasUv1;
-        if (UseExtraStream) {
-            MeshIn.VertexFlags |= asset::MeshVertexFlags::HasExtraStream;
-            if (AnyHasColor0) {
-                MeshIn.VertexFlags |= asset::MeshVertexFlags::HasColor0;
-            }
-            if (AnyHasUv1) {
-                MeshIn.VertexFlags |= asset::MeshVertexFlags::HasTexCoord1;
-            }
-        }
-        if (AnyHasSkin) {
-            MeshIn.VertexFlags |= asset::MeshVertexFlags::HasSkinning;
-        }
-        if (MaxMorphTargets > 0u) {
-            MeshIn.VertexFlags |= asset::MeshVertexFlags::HasMorphTargets;
-            MeshIn.MorphTargetNames.resize(MaxMorphTargets);
-            MeshIn.DefaultMorphWeights.resize(MaxMorphTargets, 0.0f);
-            for (usize TIdx = 0; TIdx < MaxMorphTargets; ++TIdx) {
-                if (MeshIdx < VrmMeta.MeshMorphTargetNames.size() &&
-                    TIdx < VrmMeta.MeshMorphTargetNames[MeshIdx].size() &&
-                    !VrmMeta.MeshMorphTargetNames[MeshIdx][TIdx].empty()) {
-                    MeshIn.MorphTargetNames[TIdx] = VrmMeta.MeshMorphTargetNames[MeshIdx][TIdx];
-                } else {
-                    MeshIn.MorphTargetNames[TIdx] = std::format("morph_{}", TIdx);
-                }
-                if (MeshIdx < VrmMeta.MeshDefaultMorphWeights.size() &&
-                    TIdx < VrmMeta.MeshDefaultMorphWeights[MeshIdx].size()) {
-                    MeshIn.DefaultMorphWeights[TIdx] = VrmMeta.MeshDefaultMorphWeights[MeshIdx][TIdx];
-                }
-            }
-            CookedMeshMorphNames[MeshIdx] = MeshIn.MorphTargetNames;
-        }
+    MatData.Desc.BaseColorFactor = {
+        SrcMat.pbrData.baseColorFactor[0],
+        SrcMat.pbrData.baseColorFactor[1],
+        SrcMat.pbrData.baseColorFactor[2],
+        SrcMat.pbrData.baseColorFactor[3],
+    };
+    MatData.Desc.MetallicFactor = SrcMat.pbrData.metallicFactor;
+    MatData.Desc.RoughnessFactor = SrcMat.pbrData.roughnessFactor;
+    MatData.Desc.EmissiveFactor = {
+        SrcMat.emissiveFactor[0] * SrcMat.emissiveStrength,
+        SrcMat.emissiveFactor[1] * SrcMat.emissiveStrength,
+        SrcMat.emissiveFactor[2] * SrcMat.emissiveStrength,
+    };
+    MatData.Desc.AlphaCutoff = SrcMat.alphaCutoff;
+    MatData.Desc.DoubleSided = SrcMat.doubleSided ? 1u : 0u;
+    MatData.Desc.ShadingModel = SrcMat.unlit ? asset::ShadingModelId::Unlit : asset::ShadingModelId::LitPbr;
 
-        const i32 EffectiveSkinIdx = (MeshIdx < MeshToSkinIndex.size() && MeshToSkinIndex[MeshIdx] >= 0)
-            ? MeshToSkinIndex[MeshIdx]
-            : ((AnyHasSkin && !SkinJointRemap.empty()) ? 0 : -1);
-
-        struct PendingPrimMorph {
-            usize VertexCount = 0;
-            std::vector<asset::MorphDeltaVertexBinary> TargetMajorDeltas;
-        };
-        std::vector<PendingPrimMorph> PrimMorphChunks;
-
-        for (const fastgltf::Primitive& Prim : SrcMesh.primitives) {
-            if (Prim.type != fastgltf::PrimitiveType::Triangles) {
-                continue;
-            }
-            const auto PosAttr = Prim.findAttribute("POSITION");
-            if (PosAttr == Prim.attributes.cend() || !Prim.indicesAccessor.has_value() ||
-                PosAttr->accessorIndex >= Gltf.accessors.size() || *Prim.indicesAccessor >= Gltf.accessors.size()) {
-                continue;
-            }
-
-            const fastgltf::Accessor& PosAcc = Gltf.accessors[PosAttr->accessorIndex];
-            const fastgltf::Accessor& IdxAcc = Gltf.accessors[*Prim.indicesAccessor];
-            if (PosAcc.count == 0 || PosAcc.type != fastgltf::AccessorType::Vec3 || IdxAcc.count < 3 ||
-                (IdxAcc.count % 3u) != 0u || IdxAcc.type != fastgltf::AccessorType::Scalar) {
-                continue;
-            }
-
-            std::vector<asset::PbrStaticVertex> PrimVerts(PosAcc.count);
-            std::vector<asset::ExtraMeshVertex> PrimExtra;
-            std::vector<asset::SkinnedVertexBinary> PrimSkin;
-            if (UseExtraStream) {
-                PrimExtra.resize(PosAcc.count);
-            }
-            if (AnyHasSkin) {
-                PrimSkin.resize(PosAcc.count);
-            }
-
-            fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, PosAcc, [&](glm::vec3 Val, std::size_t VtxIndex) {
-                PrimVerts[VtxIndex].Position = {Val.x, Val.y, Val.z};
-            });
-
-            bool HasNormals = false;
-            if (const auto NormAttr = Prim.findAttribute("NORMAL");
-                NormAttr != Prim.attributes.cend() && NormAttr->accessorIndex < Gltf.accessors.size()) {
-                const fastgltf::Accessor& NormAcc = Gltf.accessors[NormAttr->accessorIndex];
-                if (NormAcc.count == PosAcc.count && NormAcc.type == fastgltf::AccessorType::Vec3) {
-                    HasNormals = true;
-                    fastgltf::iterateAccessorWithIndex<glm::vec3>(
-                        Gltf,
-                        NormAcc,
-                        [&](glm::vec3 Val, std::size_t VtxIndex) {
-                            PrimVerts[VtxIndex].Normal = {Val.x, Val.y, Val.z};
-                        }
-                    );
-                }
-            }
-
-            bool HasTangents = false;
-            if (const auto TanAttr = Prim.findAttribute("TANGENT");
-                TanAttr != Prim.attributes.cend() && TanAttr->accessorIndex < Gltf.accessors.size()) {
-                const fastgltf::Accessor& TanAcc = Gltf.accessors[TanAttr->accessorIndex];
-                if (TanAcc.count == PosAcc.count && TanAcc.type == fastgltf::AccessorType::Vec4) {
-                    HasTangents = true;
-                    fastgltf::iterateAccessorWithIndex<glm::vec4>(
-                        Gltf,
-                        TanAcc,
-                        [&](glm::vec4 Val, std::size_t VtxIndex) {
-                            PrimVerts[VtxIndex].Tangent = {Val.x, Val.y, Val.z, Val.w};
-                        }
-                    );
-                }
-            }
-
-            if (const auto Uv0Attr = Prim.findAttribute("TEXCOORD_0");
-                Uv0Attr != Prim.attributes.cend() && Uv0Attr->accessorIndex < Gltf.accessors.size()) {
-                const fastgltf::Accessor& Uv0Acc = Gltf.accessors[Uv0Attr->accessorIndex];
-                if (Uv0Acc.count == PosAcc.count && Uv0Acc.type == fastgltf::AccessorType::Vec2) {
-                    fastgltf::iterateAccessorWithIndex<glm::vec2>(
-                        Gltf,
-                        Uv0Acc,
-                        [&](glm::vec2 Val, std::size_t VtxIndex) {
-                            PrimVerts[VtxIndex].Uv0 = {Val.x, Val.y};
-                        }
-                    );
-                }
-            }
-
-            if (UseExtraStream) {
-                if (const auto ColAttr = Prim.findAttribute("COLOR_0");
-                    ColAttr != Prim.attributes.cend() && ColAttr->accessorIndex < Gltf.accessors.size()) {
-                    const fastgltf::Accessor& ColAcc = Gltf.accessors[ColAttr->accessorIndex];
-                    if (ColAcc.count == PosAcc.count) {
-                        if (ColAcc.type == fastgltf::AccessorType::Vec4) {
-                            fastgltf::iterateAccessorWithIndex<glm::vec4>(
-                                Gltf,
-                                ColAcc,
-                                [&](glm::vec4 Val, std::size_t VtxIndex) {
-                                    PrimExtra[VtxIndex].Color0Rgba8 = PackRgba8Color(Val);
-                                }
-                            );
-                        } else if (ColAcc.type == fastgltf::AccessorType::Vec3) {
-                            fastgltf::iterateAccessorWithIndex<glm::vec3>(
-                                Gltf,
-                                ColAcc,
-                                [&](glm::vec3 Val, std::size_t VtxIndex) {
-                                    PrimExtra[VtxIndex].Color0Rgba8 =
-                                        PackRgba8Color(core::Vec4{Val.x, Val.y, Val.z, 1.0f});
-                                }
-                            );
-                        }
-                    }
-                }
-
-                if (const auto Uv1Attr = Prim.findAttribute("TEXCOORD_1");
-                    Uv1Attr != Prim.attributes.cend() && Uv1Attr->accessorIndex < Gltf.accessors.size()) {
-                    const fastgltf::Accessor& Uv1Acc = Gltf.accessors[Uv1Attr->accessorIndex];
-                    if (Uv1Acc.count == PosAcc.count && Uv1Acc.type == fastgltf::AccessorType::Vec2) {
-                        fastgltf::iterateAccessorWithIndex<glm::vec2>(
-                            Gltf,
-                            Uv1Acc,
-                            [&](glm::vec2 Val, std::size_t VtxIndex) {
-                                PrimExtra[VtxIndex].Uv1 = {Val.x, Val.y};
-                            }
-                        );
-                    }
-                }
-            }
-
-            if (AnyHasSkin) {
-                const auto JointsAttr = Prim.findAttribute("JOINTS_0");
-                const auto WeightsAttr = Prim.findAttribute("WEIGHTS_0");
-                if (JointsAttr != Prim.attributes.cend() && WeightsAttr != Prim.attributes.cend() &&
-                    JointsAttr->accessorIndex < Gltf.accessors.size() &&
-                    WeightsAttr->accessorIndex < Gltf.accessors.size()) {
-                    const fastgltf::Accessor& JAcc = Gltf.accessors[JointsAttr->accessorIndex];
-                    const fastgltf::Accessor& WAcc = Gltf.accessors[WeightsAttr->accessorIndex];
-                    if (JAcc.count == PosAcc.count && WAcc.count == PosAcc.count &&
-                        JAcc.type == fastgltf::AccessorType::Vec4 && WAcc.type == fastgltf::AccessorType::Vec4) {
-                        std::vector<glm::uvec4> RawJoints(PosAcc.count, glm::uvec4{0u});
-                        std::vector<glm::vec4> RawWeights(PosAcc.count, glm::vec4{1.0f, 0.0f, 0.0f, 0.0f});
-                        fastgltf::iterateAccessorWithIndex<glm::uvec4>(
-                            Gltf,
-                            JAcc,
-                            [&](glm::uvec4 Val, std::size_t VtxIndex) {
-                                RawJoints[VtxIndex] = Val;
-                            }
-                        );
-                        fastgltf::iterateAccessorWithIndex<glm::vec4>(
-                            Gltf,
-                            WAcc,
-                            [&](glm::vec4 Val, std::size_t VtxIndex) {
-                                RawWeights[VtxIndex] = Val;
-                            }
-                        );
-                        for (usize VtxIndex = 0; VtxIndex < PosAcc.count; ++VtxIndex) {
-                            glm::uvec4 MappedJoints = RawJoints[VtxIndex];
-                            if (EffectiveSkinIdx >= 0 && std::cmp_less(EffectiveSkinIdx, SkinJointRemap.size())) {
-                                const auto& RemapTbl = SkinJointRemap[static_cast<usize>(EffectiveSkinIdx)];
-                                for (int Comp = 0; Comp < 4; ++Comp) {
-                                    const u32 SrcJ = MappedJoints[Comp];
-                                    MappedJoints[Comp] = (SrcJ < RemapTbl.size()) ? RemapTbl[SrcJ] : 0u;
-                                }
-                            }
-                            PrimSkin[VtxIndex] = PackSkinWeights(MappedJoints, RawWeights[VtxIndex]);
-                        }
-                    }
-                }
-            }
-
-            std::vector<u32> PrimIndices(IdxAcc.count);
-            fastgltf::iterateAccessorWithIndex<u32>(Gltf, IdxAcc, [&](u32 Val, std::size_t IdxPos) {
-                PrimIndices[IdxPos] = Val;
-            });
-
-            GenerateMissingNormalsAndTangents(PrimVerts, PrimIndices, !HasNormals, !HasTangents);
-
-            if (NormalizeFromNegZ) {
-                const auto CanonicalZero = [](f32 V) noexcept {
-                    return (V == 0.0f) ? 0.0f : V;
-                };
-                for (asset::PbrStaticVertex& Vtx : PrimVerts) {
-                    Vtx.Position[0] = CanonicalZero(-Vtx.Position[0]);
-                    Vtx.Position[2] = CanonicalZero(-Vtx.Position[2]);
-                    Vtx.Normal[0] = CanonicalZero(-Vtx.Normal[0]);
-                    Vtx.Normal[2] = CanonicalZero(-Vtx.Normal[2]);
-                    Vtx.Tangent[0] = CanonicalZero(-Vtx.Tangent[0]);
-                    Vtx.Tangent[2] = CanonicalZero(-Vtx.Tangent[2]);
-                }
-            }
-
-            if (MaxMorphTargets > 0u) {
-                PendingPrimMorph PMorph{};
-                PMorph.VertexCount = PosAcc.count;
-                PMorph.TargetMajorDeltas.resize(MaxMorphTargets * PosAcc.count);
-                const usize PrimTargetCount = std::min(MaxMorphTargets, Prim.targets.size());
-                const f32 FlipSign = NormalizeFromNegZ ? -1.0f : 1.0f;
-                const auto CanonicalZero = [](f32 V) noexcept {
-                    return (V == 0.0f) ? 0.0f : V;
-                };
-
-                for (usize TIdx = 0; TIdx < PrimTargetCount; ++TIdx) {
-                    asset::MorphDeltaVertexBinary* DstSlice = PMorph.TargetMajorDeltas.data() + TIdx * PosAcc.count;
-                    if (const auto MPosAttr = Prim.findTargetAttribute(TIdx, "POSITION");
-                        MPosAttr != Prim.targets[TIdx].cend() && MPosAttr->accessorIndex < Gltf.accessors.size()) {
-                        const fastgltf::Accessor& MPosAcc = Gltf.accessors[MPosAttr->accessorIndex];
-                        if (MPosAcc.count == PosAcc.count && MPosAcc.type == fastgltf::AccessorType::Vec3) {
-                            fastgltf::iterateAccessorWithIndex<glm::vec3>(
-                                Gltf,
-                                MPosAcc,
-                                [&](glm::vec3 Val, std::size_t VtxIndex) {
-                                    if (std::isfinite(Val.x) && std::isfinite(Val.y) && std::isfinite(Val.z)) {
-                                        DstSlice[VtxIndex].DeltaPosition = {
-                                            CanonicalZero(Val.x * FlipSign),
-                                            CanonicalZero(Val.y),
-                                            CanonicalZero(Val.z * FlipSign),
-                                        };
-                                    }
-                                }
-                            );
-                        }
-                    }
-                    if (const auto MNrmAttr = Prim.findTargetAttribute(TIdx, "NORMAL");
-                        MNrmAttr != Prim.targets[TIdx].cend() && MNrmAttr->accessorIndex < Gltf.accessors.size()) {
-                        const fastgltf::Accessor& MNrmAcc = Gltf.accessors[MNrmAttr->accessorIndex];
-                        if (MNrmAcc.count == PosAcc.count && MNrmAcc.type == fastgltf::AccessorType::Vec3) {
-                            fastgltf::iterateAccessorWithIndex<glm::vec3>(
-                                Gltf,
-                                MNrmAcc,
-                                [&](glm::vec3 Val, std::size_t VtxIndex) {
-                                    if (std::isfinite(Val.x) && std::isfinite(Val.y) && std::isfinite(Val.z)) {
-                                        DstSlice[VtxIndex].DeltaNormal = {
-                                            CanonicalZero(Val.x * FlipSign),
-                                            CanonicalZero(Val.y),
-                                            CanonicalZero(Val.z * FlipSign),
-                                        };
-                                    }
-                                }
-                            );
-                        }
-                    }
-                }
-                PrimMorphChunks.push_back(std::move(PMorph));
-            }
-
-            std::string MatPath;
-            if (Prim.materialIndex.has_value() && *Prim.materialIndex < CookedMaterialPaths.size()) {
-                MatPath = CookedMaterialPaths[*Prim.materialIndex];
-                if (*Prim.materialIndex < CookedMaterialIsToon.size() && CookedMaterialIsToon[*Prim.materialIndex]) {
-                    MeshUsesToonMaterial = true;
-                }
-            } else {
-                MatPath = EnsureDefaultMaterialPath();
-                if (MatPath.empty()) {
-                    return Summary;
-                }
-            }
-
-            u32 LocalMatSlot = 0;
-            const auto ExistingSlot = std::ranges::find(MeshIn.MaterialSlotPaths, MatPath);
-            if (ExistingSlot != MeshIn.MaterialSlotPaths.end()) {
-                LocalMatSlot = static_cast<u32>(std::distance(MeshIn.MaterialSlotPaths.begin(), ExistingSlot));
-            } else {
-                LocalMatSlot = static_cast<u32>(MeshIn.MaterialSlotPaths.size());
-                MeshIn.MaterialSlotPaths.push_back(MatPath);
-            }
-
-            const auto BaseVertexOffset = static_cast<u32>(MeshIn.Vertices.size());
-            const auto FirstIndex = static_cast<u32>(MeshIn.Indices.size());
-            MeshIn.Vertices.insert(MeshIn.Vertices.end(), PrimVerts.begin(), PrimVerts.end());
-            if (UseExtraStream) {
-                MeshIn.ExtraVertices.insert(MeshIn.ExtraVertices.end(), PrimExtra.begin(), PrimExtra.end());
-            }
-            if (AnyHasSkin) {
-                MeshIn.SkinVertices.insert(MeshIn.SkinVertices.end(), PrimSkin.begin(), PrimSkin.end());
-            }
-            for (u32 LocalIdx : PrimIndices) {
-                MeshIn.Indices.push_back(BaseVertexOffset + LocalIdx);
-            }
-
-            MeshIn.Submeshes.push_back(
-                RawSubmeshInput{
-                    .FirstIndex = FirstIndex,
-                    .IndexCount = static_cast<u32>(PrimIndices.size()),
-                    .MaterialSlot = LocalMatSlot,
-                }
-            );
-        }
-
-        if (MeshIn.Vertices.empty() || MeshIn.Indices.empty()) {
-            continue;
-        }
-
-        // Toon meshes carry welded smoothed normals for the inverted-hull CharacterOutlinePass.
-        if (MeshUsesToonMaterial || SidecarForcesOutlineNormals) {
-            ComputeSmoothedOutlineNormals(MeshIn);
-        }
-
-        if (MaxMorphTargets > 0u && !PrimMorphChunks.empty()) {
-            MeshIn.MorphDeltas.resize(MaxMorphTargets * MeshIn.Vertices.size());
-            usize RunningVtxBase = 0;
-            for (const PendingPrimMorph& PMorph : PrimMorphChunks) {
-                for (usize TIdx = 0; TIdx < MaxMorphTargets; ++TIdx) {
-                    std::memcpy(
-                        MeshIn.MorphDeltas.data() + TIdx * MeshIn.Vertices.size() + RunningVtxBase,
-                        PMorph.TargetMajorDeltas.data() + TIdx * PMorph.VertexCount,
-                        PMorph.VertexCount * sizeof(asset::MorphDeltaVertexBinary)
-                    );
-                }
-                RunningVtxBase += PMorph.VertexCount;
-            }
-        }
-
-        const std::string LogicalMesh = CookedMeshKey(Prefix, MeshIdx);
-        const MeshCookResult MeshRes = CookMeshData(MeshIn, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
-        if (!MeshRes.Success) {
-            Summary.ErrorMessage = MeshRes.ErrorMessage;
-            return Summary;
-        }
-        if (!SaveCookedContainer(LogicalMesh, asset::AssetKind::Mesh, MeshRes.ContentHash, MeshRes.ContainerBytes)) {
-            return Summary;
-        }
-        ++Summary.MeshesCooked;
-        CookedMeshPaths[MeshIdx] = LogicalMesh;
+    switch (SrcMat.alphaMode) {
+        case fastgltf::AlphaMode::Mask:
+            MatData.Desc.AlphaMode = asset::MaterialAlphaMode::Mask;
+            break;
+        case fastgltf::AlphaMode::Blend:
+            MatData.Desc.AlphaMode = asset::MaterialAlphaMode::Blend;
+            break;
+        case fastgltf::AlphaMode::Opaque:
+        default:
+            MatData.Desc.AlphaMode = asset::MaterialAlphaMode::Opaque;
+            break;
     }
 
-    // 3. Cook Unified Character Skeleton, Humanoid Avatar (.avatar.json), & Animations.
-    std::vector<std::string> CookedSkinPaths(Gltf.skins.size());
-    std::unordered_map<usize, core::Mat4> RootJointAncestorPrefix;
-    asset::HumanoidAvatarData CookedAvatar{};
-    bool HasCookedAvatar = false;
+    if (MatIdx < VrmMeta.MaterialHints.size()) {
+        const VrmMaterialHint& Hint = VrmMeta.MaterialHints[MatIdx];
+        if (Hint.IsMToon) {
+            // VRMC_materials_mtoon takes precedence over fallback KHR_materials_unlit!
+            MatData.Desc.ShadingModel = asset::ShadingModelId::Toon;
+            MatData.Desc.CustomParams = Hint.CustomParams;
+            if (Hint.HasShadeColor) {
+                MatData.Desc.ShadeColorFactor = {Hint.ShadeColor[0], Hint.ShadeColor[1], Hint.ShadeColor[2], 1.0f};
+                MatData.Desc.ToonFlags |= asset::MaterialToonFlags::HasShadeColor;
+            }
+            if (Hint.ShadeMultiplyTextureIndex >= 0 &&
+                std::cmp_less(Hint.ShadeMultiplyTextureIndex, Gltf.textures.size())) {
+                core::Uuid ShadeTexHash{};
+                if (CookSingleTextureSlot(
+                        static_cast<usize>(Hint.ShadeMultiplyTextureIndex),
+                        TextureSemantic::BaseColorSrgb,
+                        "shade",
+                        MatData.CustomTexturePath,
+                        ShadeTexHash
+                    )) {
+                    MatData.Desc.CustomTextureHash = {ShadeTexHash.High, ShadeTexHash.Low};
+                }
+            }
+        }
+        if (Hint.OverrideAlphaMode) {
+            MatData.Desc.AlphaMode = Hint.AlphaMode;
+            MatData.Desc.AlphaCutoff = Hint.AlphaCutoff;
+        }
+        if (Hint.OverrideDoubleSided) {
+            MatData.Desc.DoubleSided = Hint.DoubleSided ? 1u : 0u;
+        }
+    }
 
-    if (!UnifiedJointNodes.empty()) {
+    if (SrcMat.pbrData.baseColorTexture.has_value()) {
+        core::Uuid TexHash{};
+        if (CookSingleTextureSlot(
+                SrcMat.pbrData.baseColorTexture->textureIndex,
+                TextureSemantic::BaseColorSrgb,
+                "albedo",
+                MatData.AlbedoTexturePath,
+                TexHash
+            )) {
+            MatData.Desc.AlbedoTextureHash = {TexHash.High, TexHash.Low};
+        }
+    }
+
+    if (SrcMat.normalTexture.has_value()) {
+        MatData.Desc.NormalScale = SrcMat.normalTexture->scale;
+        core::Uuid TexHash{};
+        if (CookSingleTextureSlot(
+                SrcMat.normalTexture->textureIndex,
+                TextureSemantic::NormalMapLinear,
+                "normal",
+                MatData.NormalTexturePath,
+                TexHash
+            )) {
+            MatData.Desc.NormalTextureHash = {TexHash.High, TexHash.Low};
+        }
+    }
+
+    if (SrcMat.emissiveTexture.has_value()) {
+        core::Uuid TexHash{};
+        if (CookSingleTextureSlot(
+                SrcMat.emissiveTexture->textureIndex,
+                TextureSemantic::EmissiveSrgb,
+                "emissive",
+                MatData.EmissiveTexturePath,
+                TexHash
+            )) {
+            MatData.Desc.EmissiveTextureHash = {TexHash.High, TexHash.Low};
+        }
+    }
+
+    // Combine Occlusion + MetallicRoughness into unified linear ORM texture when either exists.
+    const bool HasMr = SrcMat.pbrData.metallicRoughnessTexture.has_value();
+    const bool HasOcc = static_cast<bool>(SrcMat.occlusionTexture);
+    if (HasOcc) {
+        MatData.Desc.OcclusionStrength = SrcMat.occlusionTexture->strength;
+    }
+    if (HasMr || HasOcc) {
+        const DecodedImageRgba* MrImg =
+            HasMr ? GetDecodedGltfTextureImage(SrcMat.pbrData.metallicRoughnessTexture->textureIndex) : nullptr;
+        const DecodedImageRgba* OccImg =
+            HasOcc ? GetDecodedGltfTextureImage(SrcMat.occlusionTexture->textureIndex) : nullptr;
+        if (MrImg != nullptr || OccImg != nullptr) {
+            const DecodedImageRgba CombinedOrm = CombineOrmImages(OccImg, MrImg);
+            const std::string OrmLogical = std::format("{}/orm_mat_{}", Prefix, MatIdx);
+            const TextureCookResult OrmRes = CookDecodedTexture(
+                CombinedOrm,
+                TextureSemantic::LinearData,
+                core::Uuid::FromName(OrmLogical),
+                Options.GenerateMipmaps
+            );
+            if (OrmRes.Success) {
+                if (!SaveCookedContainer(
+                        OrmLogical,
+                        asset::AssetKind::Texture,
+                        OrmRes.ContentHash,
+                        OrmRes.ContainerBytes
+                    )) {
+                    return false;
+                }
+                ++Summary.TexturesCooked;
+                MatData.OrmTexturePath = OrmLogical;
+                MatData.Desc.OrmTextureHash = {OrmRes.ContentHash.High, OrmRes.ContentHash.Low};
+            }
+        }
+    }
+
+    // Toon part role: VRM / glTF material-name inference first, then explicit sidecar overrides.
+    const std::string_view SrcMatName(SrcMat.name.data(), SrcMat.name.size());
+    MatData.SourceName = std::string(SrcMatName);
+    if (MatData.Desc.ShadingModel == asset::ShadingModelId::Toon) {
+        MatData.Desc.PartRole = InferMaterialPartRole(SrcMatName);
+        const std::string LowerMatName = ToLowerAscii(SrcMatName);
+        if (MatData.Desc.PartRole == asset::MaterialPartRole::Eye &&
+            (LowerMatName.find("iris") != std::string::npos || LowerMatName.find("pupil") != std::string::npos)) {
+            MatData.Desc.ToonFlags |= asset::MaterialToonFlags::EyeParallax;
+        }
+    }
+    ApplySidecarMaterialOverrides(SrcMatName, MatData);
+
+    const MaterialCookResult CookedMat = CookMaterialData(MatData, core::Uuid::FromName(MatData.LogicalPath));
+    if (!CookedMat.Success) {
+        Summary.ErrorMessage = CookedMat.ErrorMessage;
+        return false;
+    }
+    if (!SaveCookedContainer(
+            MatData.LogicalPath,
+            asset::AssetKind::Material,
+            CookedMat.ContentHash,
+            CookedMat.ContainerBytes
+        )) {
+        return false;
+    }
+    ++Summary.MaterialsCooked;
+    CookedMaterialPaths.push_back(MatData.LogicalPath);
+    CookedMaterialIsToon.push_back(MatData.Desc.ShadingModel == asset::ShadingModelId::Toon);
+    return true;
+}
+
+const std::string& GltfCookJob::EnsureDefaultMaterialPath() {
+    if (!DefaultMaterialPath.empty()) {
+        return DefaultMaterialPath;
+    }
+    asset::MaterialAssetData DefaultMat{};
+    DefaultMat.LogicalPath = Prefix + "/mat_default";
+    const MaterialCookResult CookedMat = CookMaterialData(DefaultMat, core::Uuid::FromName(DefaultMat.LogicalPath));
+    if (CookedMat.Success &&
+        SaveCookedContainer(
+            DefaultMat.LogicalPath,
+            asset::AssetKind::Material,
+            CookedMat.ContentHash,
+            CookedMat.ContainerBytes
+        )) {
+        ++Summary.MaterialsCooked;
+        DefaultMaterialPath = DefaultMat.LogicalPath;
+    }
+    return DefaultMaterialPath;
+}
+
+bool GltfCookJob::CookMeshes() {
+    CookedMeshPaths.assign(Gltf.meshes.size(), std::string{});
+    CookedMeshMorphNames.assign(Gltf.meshes.size(), std::vector<std::string>{});
+    for (usize MeshIdx = 0; MeshIdx < Gltf.meshes.size(); ++MeshIdx) {
+        if (!CookMesh(MeshIdx)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool GltfCookJob::CookMesh(usize MeshIdx) {
+    const fastgltf::Mesh& SrcMesh = Gltf.meshes[MeshIdx];
+    RawMeshCookInput MeshIn{};
+    bool AnyHasColor0 = false;
+    bool AnyHasUv1 = false;
+    bool AnyHasSkin = false;
+    bool MeshUsesToonMaterial = false;
+    usize MaxMorphTargets = 0;
+
+    // First scan whether any primitive in this mesh supplies COLOR_0, TEXCOORD_1, skinning, or
+    // morph targets.
+    for (const fastgltf::Primitive& Prim : SrcMesh.primitives) {
+        if (Prim.type != fastgltf::PrimitiveType::Triangles) {
+            continue;
+        }
+        if (Prim.findAttribute("COLOR_0") != Prim.attributes.cend()) {
+            AnyHasColor0 = true;
+        }
+        if (Prim.findAttribute("TEXCOORD_1") != Prim.attributes.cend()) {
+            AnyHasUv1 = true;
+        }
+        if (Prim.findAttribute("JOINTS_0") != Prim.attributes.cend() &&
+            Prim.findAttribute("WEIGHTS_0") != Prim.attributes.cend()) {
+            AnyHasSkin = true;
+        }
+        MaxMorphTargets = std::max(MaxMorphTargets, Prim.targets.size());
+    }
+    if (MaxMorphTargets > 512u) {
+        MaxMorphTargets = 512u;
+    }
+    const bool UseExtraStream = AnyHasColor0 || AnyHasUv1;
+    if (UseExtraStream) {
+        MeshIn.VertexFlags |= asset::MeshVertexFlags::HasExtraStream;
+        if (AnyHasColor0) {
+            MeshIn.VertexFlags |= asset::MeshVertexFlags::HasColor0;
+        }
+        if (AnyHasUv1) {
+            MeshIn.VertexFlags |= asset::MeshVertexFlags::HasTexCoord1;
+        }
+    }
+    if (AnyHasSkin) {
+        MeshIn.VertexFlags |= asset::MeshVertexFlags::HasSkinning;
+    }
+    if (MaxMorphTargets > 0u) {
+        MeshIn.VertexFlags |= asset::MeshVertexFlags::HasMorphTargets;
+        MeshIn.MorphTargetNames.resize(MaxMorphTargets);
+        MeshIn.DefaultMorphWeights.resize(MaxMorphTargets, 0.0f);
+        for (usize TIdx = 0; TIdx < MaxMorphTargets; ++TIdx) {
+            if (MeshIdx < VrmMeta.MeshMorphTargetNames.size() && TIdx < VrmMeta.MeshMorphTargetNames[MeshIdx].size() &&
+                !VrmMeta.MeshMorphTargetNames[MeshIdx][TIdx].empty()) {
+                MeshIn.MorphTargetNames[TIdx] = VrmMeta.MeshMorphTargetNames[MeshIdx][TIdx];
+            } else {
+                MeshIn.MorphTargetNames[TIdx] = std::format("morph_{}", TIdx);
+            }
+            if (MeshIdx < VrmMeta.MeshDefaultMorphWeights.size() &&
+                TIdx < VrmMeta.MeshDefaultMorphWeights[MeshIdx].size()) {
+                MeshIn.DefaultMorphWeights[TIdx] = VrmMeta.MeshDefaultMorphWeights[MeshIdx][TIdx];
+            }
+        }
+        CookedMeshMorphNames[MeshIdx] = MeshIn.MorphTargetNames;
+    }
+
+    const i32 EffectiveSkinIdx = (MeshIdx < MeshToSkinIndex.size() && MeshToSkinIndex[MeshIdx] >= 0)
+        ? MeshToSkinIndex[MeshIdx]
+        : ((AnyHasSkin && !SkinJointRemap.empty()) ? 0 : -1);
+
+    std::vector<PendingPrimMorph> PrimMorphChunks;
+
+    for (const fastgltf::Primitive& Prim : SrcMesh.primitives) {
+        if (!AppendPrimitive(
+                Prim,
+                UseExtraStream,
+                AnyHasSkin,
+                MaxMorphTargets,
+                EffectiveSkinIdx,
+                MeshIn,
+                PrimMorphChunks,
+                MeshUsesToonMaterial
+            )) {
+            return false;
+        }
+    }
+
+    if (MeshIn.Vertices.empty() || MeshIn.Indices.empty()) {
+        return true;
+    }
+
+    // Toon meshes carry welded smoothed normals for the inverted-hull CharacterOutlinePass.
+    if (MeshUsesToonMaterial || SidecarForcesOutlineNormals) {
+        ComputeSmoothedOutlineNormals(MeshIn);
+    }
+
+    if (MaxMorphTargets > 0u && !PrimMorphChunks.empty()) {
+        MeshIn.MorphDeltas.resize(MaxMorphTargets * MeshIn.Vertices.size());
+        usize RunningVtxBase = 0;
+        for (const PendingPrimMorph& PMorph : PrimMorphChunks) {
+            for (usize TIdx = 0; TIdx < MaxMorphTargets; ++TIdx) {
+                std::memcpy(
+                    MeshIn.MorphDeltas.data() + TIdx * MeshIn.Vertices.size() + RunningVtxBase,
+                    PMorph.TargetMajorDeltas.data() + TIdx * PMorph.VertexCount,
+                    PMorph.VertexCount * sizeof(asset::MorphDeltaVertexBinary)
+                );
+            }
+            RunningVtxBase += PMorph.VertexCount;
+        }
+    }
+
+    const std::string LogicalMesh = CookedMeshKey(Prefix, MeshIdx);
+    const MeshCookResult MeshRes = CookMeshData(MeshIn, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
+    if (!MeshRes.Success) {
+        Summary.ErrorMessage = MeshRes.ErrorMessage;
+        return false;
+    }
+    if (!SaveCookedContainer(LogicalMesh, asset::AssetKind::Mesh, MeshRes.ContentHash, MeshRes.ContainerBytes)) {
+        return false;
+    }
+    ++Summary.MeshesCooked;
+    CookedMeshPaths[MeshIdx] = LogicalMesh;
+    return true;
+}
+
+bool GltfCookJob::AppendPrimitive(
+    const fastgltf::Primitive& Prim,
+    bool UseExtraStream,
+    bool AnyHasSkin,
+    usize MaxMorphTargets,
+    i32 EffectiveSkinIdx,
+    RawMeshCookInput& MeshIn,
+    std::vector<PendingPrimMorph>& PrimMorphChunks,
+    bool& MeshUsesToonMaterial
+) {
+    if (Prim.type != fastgltf::PrimitiveType::Triangles) {
+        return true;
+    }
+    const auto PosAttr = Prim.findAttribute("POSITION");
+    if (PosAttr == Prim.attributes.cend() || !Prim.indicesAccessor.has_value() ||
+        PosAttr->accessorIndex >= Gltf.accessors.size() || *Prim.indicesAccessor >= Gltf.accessors.size()) {
+        return true;
+    }
+
+    const fastgltf::Accessor& PosAcc = Gltf.accessors[PosAttr->accessorIndex];
+    const fastgltf::Accessor& IdxAcc = Gltf.accessors[*Prim.indicesAccessor];
+    if (PosAcc.count == 0 || PosAcc.type != fastgltf::AccessorType::Vec3 || IdxAcc.count < 3 ||
+        (IdxAcc.count % 3u) != 0u || IdxAcc.type != fastgltf::AccessorType::Scalar) {
+        return true;
+    }
+
+    std::vector<asset::PbrStaticVertex> PrimVerts(PosAcc.count);
+    std::vector<asset::ExtraMeshVertex> PrimExtra;
+    std::vector<asset::SkinnedVertexBinary> PrimSkin;
+    if (UseExtraStream) {
+        PrimExtra.resize(PosAcc.count);
+    }
+    if (AnyHasSkin) {
+        PrimSkin.resize(PosAcc.count);
+    }
+
+    fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, PosAcc, [&](glm::vec3 Val, std::size_t VtxIndex) {
+        PrimVerts[VtxIndex].Position = {Val.x, Val.y, Val.z};
+    });
+
+    bool HasNormals = false;
+    bool HasTangents = false;
+    ReadPrimitiveAttributes(Prim, PosAcc, UseExtraStream, PrimVerts, PrimExtra, HasNormals, HasTangents);
+    if (AnyHasSkin) {
+        ReadPrimitiveSkin(Prim, PosAcc, EffectiveSkinIdx, PrimSkin);
+    }
+
+    std::vector<u32> PrimIndices(IdxAcc.count);
+    fastgltf::iterateAccessorWithIndex<u32>(Gltf, IdxAcc, [&](u32 Val, std::size_t IdxPos) {
+        PrimIndices[IdxPos] = Val;
+    });
+
+    GenerateMissingNormalsAndTangents(PrimVerts, PrimIndices, !HasNormals, !HasTangents);
+
+    if (NormalizeFromNegZ) {
+        const auto CanonicalZero = [](f32 V) noexcept {
+            return (V == 0.0f) ? 0.0f : V;
+        };
+        for (asset::PbrStaticVertex& Vtx : PrimVerts) {
+            Vtx.Position[0] = CanonicalZero(-Vtx.Position[0]);
+            Vtx.Position[2] = CanonicalZero(-Vtx.Position[2]);
+            Vtx.Normal[0] = CanonicalZero(-Vtx.Normal[0]);
+            Vtx.Normal[2] = CanonicalZero(-Vtx.Normal[2]);
+            Vtx.Tangent[0] = CanonicalZero(-Vtx.Tangent[0]);
+            Vtx.Tangent[2] = CanonicalZero(-Vtx.Tangent[2]);
+        }
+    }
+
+    if (MaxMorphTargets > 0u) {
+        ReadPrimitiveMorphs(Prim, PosAcc, MaxMorphTargets, PrimMorphChunks);
+    }
+
+    std::string MatPath;
+    if (Prim.materialIndex.has_value() && *Prim.materialIndex < CookedMaterialPaths.size()) {
+        MatPath = CookedMaterialPaths[*Prim.materialIndex];
+        if (*Prim.materialIndex < CookedMaterialIsToon.size() && CookedMaterialIsToon[*Prim.materialIndex]) {
+            MeshUsesToonMaterial = true;
+        }
+    } else {
+        MatPath = EnsureDefaultMaterialPath();
+        if (MatPath.empty()) {
+            return false;
+        }
+    }
+
+    u32 LocalMatSlot = 0;
+    const auto ExistingSlot = std::ranges::find(MeshIn.MaterialSlotPaths, MatPath);
+    if (ExistingSlot != MeshIn.MaterialSlotPaths.end()) {
+        LocalMatSlot = static_cast<u32>(std::distance(MeshIn.MaterialSlotPaths.begin(), ExistingSlot));
+    } else {
+        LocalMatSlot = static_cast<u32>(MeshIn.MaterialSlotPaths.size());
+        MeshIn.MaterialSlotPaths.push_back(MatPath);
+    }
+
+    const auto BaseVertexOffset = static_cast<u32>(MeshIn.Vertices.size());
+    const auto FirstIndex = static_cast<u32>(MeshIn.Indices.size());
+    MeshIn.Vertices.insert(MeshIn.Vertices.end(), PrimVerts.begin(), PrimVerts.end());
+    if (UseExtraStream) {
+        MeshIn.ExtraVertices.insert(MeshIn.ExtraVertices.end(), PrimExtra.begin(), PrimExtra.end());
+    }
+    if (AnyHasSkin) {
+        MeshIn.SkinVertices.insert(MeshIn.SkinVertices.end(), PrimSkin.begin(), PrimSkin.end());
+    }
+    for (u32 LocalIdx : PrimIndices) {
+        MeshIn.Indices.push_back(BaseVertexOffset + LocalIdx);
+    }
+
+    MeshIn.Submeshes.push_back(
+        RawSubmeshInput{
+            .FirstIndex = FirstIndex,
+            .IndexCount = static_cast<u32>(PrimIndices.size()),
+            .MaterialSlot = LocalMatSlot,
+        }
+    );
+    return true;
+}
+
+void GltfCookJob::ReadPrimitiveAttributes(
+    const fastgltf::Primitive& Prim,
+    const fastgltf::Accessor& PosAcc,
+    bool UseExtraStream,
+    std::vector<asset::PbrStaticVertex>& PrimVerts,
+    std::vector<asset::ExtraMeshVertex>& PrimExtra,
+    bool& HasNormals,
+    bool& HasTangents
+) const {
+    if (const auto NormAttr = Prim.findAttribute("NORMAL");
+        NormAttr != Prim.attributes.cend() && NormAttr->accessorIndex < Gltf.accessors.size()) {
+        const fastgltf::Accessor& NormAcc = Gltf.accessors[NormAttr->accessorIndex];
+        if (NormAcc.count == PosAcc.count && NormAcc.type == fastgltf::AccessorType::Vec3) {
+            HasNormals = true;
+            fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, NormAcc, [&](glm::vec3 Val, std::size_t VtxIndex) {
+                PrimVerts[VtxIndex].Normal = {Val.x, Val.y, Val.z};
+            });
+        }
+    }
+
+    if (const auto TanAttr = Prim.findAttribute("TANGENT");
+        TanAttr != Prim.attributes.cend() && TanAttr->accessorIndex < Gltf.accessors.size()) {
+        const fastgltf::Accessor& TanAcc = Gltf.accessors[TanAttr->accessorIndex];
+        if (TanAcc.count == PosAcc.count && TanAcc.type == fastgltf::AccessorType::Vec4) {
+            HasTangents = true;
+            fastgltf::iterateAccessorWithIndex<glm::vec4>(Gltf, TanAcc, [&](glm::vec4 Val, std::size_t VtxIndex) {
+                PrimVerts[VtxIndex].Tangent = {Val.x, Val.y, Val.z, Val.w};
+            });
+        }
+    }
+
+    if (const auto Uv0Attr = Prim.findAttribute("TEXCOORD_0");
+        Uv0Attr != Prim.attributes.cend() && Uv0Attr->accessorIndex < Gltf.accessors.size()) {
+        const fastgltf::Accessor& Uv0Acc = Gltf.accessors[Uv0Attr->accessorIndex];
+        if (Uv0Acc.count == PosAcc.count && Uv0Acc.type == fastgltf::AccessorType::Vec2) {
+            fastgltf::iterateAccessorWithIndex<glm::vec2>(Gltf, Uv0Acc, [&](glm::vec2 Val, std::size_t VtxIndex) {
+                PrimVerts[VtxIndex].Uv0 = {Val.x, Val.y};
+            });
+        }
+    }
+
+    if (UseExtraStream) {
+        if (const auto ColAttr = Prim.findAttribute("COLOR_0");
+            ColAttr != Prim.attributes.cend() && ColAttr->accessorIndex < Gltf.accessors.size()) {
+            const fastgltf::Accessor& ColAcc = Gltf.accessors[ColAttr->accessorIndex];
+            if (ColAcc.count == PosAcc.count) {
+                if (ColAcc.type == fastgltf::AccessorType::Vec4) {
+                    fastgltf::iterateAccessorWithIndex<glm::vec4>(
+                        Gltf,
+                        ColAcc,
+                        [&](glm::vec4 Val, std::size_t VtxIndex) {
+                            PrimExtra[VtxIndex].Color0Rgba8 = PackRgba8Color(Val);
+                        }
+                    );
+                } else if (ColAcc.type == fastgltf::AccessorType::Vec3) {
+                    fastgltf::iterateAccessorWithIndex<glm::vec3>(
+                        Gltf,
+                        ColAcc,
+                        [&](glm::vec3 Val, std::size_t VtxIndex) {
+                            PrimExtra[VtxIndex].Color0Rgba8 = PackRgba8Color(core::Vec4{Val.x, Val.y, Val.z, 1.0f});
+                        }
+                    );
+                }
+            }
+        }
+
+        if (const auto Uv1Attr = Prim.findAttribute("TEXCOORD_1");
+            Uv1Attr != Prim.attributes.cend() && Uv1Attr->accessorIndex < Gltf.accessors.size()) {
+            const fastgltf::Accessor& Uv1Acc = Gltf.accessors[Uv1Attr->accessorIndex];
+            if (Uv1Acc.count == PosAcc.count && Uv1Acc.type == fastgltf::AccessorType::Vec2) {
+                fastgltf::iterateAccessorWithIndex<glm::vec2>(Gltf, Uv1Acc, [&](glm::vec2 Val, std::size_t VtxIndex) {
+                    PrimExtra[VtxIndex].Uv1 = {Val.x, Val.y};
+                });
+            }
+        }
+    }
+}
+
+void GltfCookJob::ReadPrimitiveSkin(
+    const fastgltf::Primitive& Prim,
+    const fastgltf::Accessor& PosAcc,
+    i32 EffectiveSkinIdx,
+    std::vector<asset::SkinnedVertexBinary>& PrimSkin
+) const {
+    const auto JointsAttr = Prim.findAttribute("JOINTS_0");
+    const auto WeightsAttr = Prim.findAttribute("WEIGHTS_0");
+    if (JointsAttr != Prim.attributes.cend() && WeightsAttr != Prim.attributes.cend() &&
+        JointsAttr->accessorIndex < Gltf.accessors.size() && WeightsAttr->accessorIndex < Gltf.accessors.size()) {
+        const fastgltf::Accessor& JAcc = Gltf.accessors[JointsAttr->accessorIndex];
+        const fastgltf::Accessor& WAcc = Gltf.accessors[WeightsAttr->accessorIndex];
+        if (JAcc.count == PosAcc.count && WAcc.count == PosAcc.count && JAcc.type == fastgltf::AccessorType::Vec4 &&
+            WAcc.type == fastgltf::AccessorType::Vec4) {
+            std::vector<glm::uvec4> RawJoints(PosAcc.count, glm::uvec4{0u});
+            std::vector<glm::vec4> RawWeights(PosAcc.count, glm::vec4{1.0f, 0.0f, 0.0f, 0.0f});
+            fastgltf::iterateAccessorWithIndex<glm::uvec4>(Gltf, JAcc, [&](glm::uvec4 Val, std::size_t VtxIndex) {
+                RawJoints[VtxIndex] = Val;
+            });
+            fastgltf::iterateAccessorWithIndex<glm::vec4>(Gltf, WAcc, [&](glm::vec4 Val, std::size_t VtxIndex) {
+                RawWeights[VtxIndex] = Val;
+            });
+            for (usize VtxIndex = 0; VtxIndex < PosAcc.count; ++VtxIndex) {
+                glm::uvec4 MappedJoints = RawJoints[VtxIndex];
+                if (EffectiveSkinIdx >= 0 && std::cmp_less(EffectiveSkinIdx, SkinJointRemap.size())) {
+                    const auto& RemapTbl = SkinJointRemap[static_cast<usize>(EffectiveSkinIdx)];
+                    for (int Comp = 0; Comp < 4; ++Comp) {
+                        const u32 SrcJ = MappedJoints[Comp];
+                        MappedJoints[Comp] = (SrcJ < RemapTbl.size()) ? RemapTbl[SrcJ] : 0u;
+                    }
+                }
+                PrimSkin[VtxIndex] = PackSkinWeights(MappedJoints, RawWeights[VtxIndex]);
+            }
+        }
+    }
+}
+
+void GltfCookJob::ReadPrimitiveMorphs(
+    const fastgltf::Primitive& Prim,
+    const fastgltf::Accessor& PosAcc,
+    usize MaxMorphTargets,
+    std::vector<PendingPrimMorph>& PrimMorphChunks
+) const {
+    PendingPrimMorph PMorph{};
+    PMorph.VertexCount = PosAcc.count;
+    PMorph.TargetMajorDeltas.resize(MaxMorphTargets * PosAcc.count);
+    const usize PrimTargetCount = std::min(MaxMorphTargets, Prim.targets.size());
+    const f32 FlipSign = NormalizeFromNegZ ? -1.0f : 1.0f;
+    const auto CanonicalZero = [](f32 V) noexcept {
+        return (V == 0.0f) ? 0.0f : V;
+    };
+
+    for (usize TIdx = 0; TIdx < PrimTargetCount; ++TIdx) {
+        asset::MorphDeltaVertexBinary* DstSlice = PMorph.TargetMajorDeltas.data() + TIdx * PosAcc.count;
+        if (const auto MPosAttr = Prim.findTargetAttribute(TIdx, "POSITION");
+            MPosAttr != Prim.targets[TIdx].cend() && MPosAttr->accessorIndex < Gltf.accessors.size()) {
+            const fastgltf::Accessor& MPosAcc = Gltf.accessors[MPosAttr->accessorIndex];
+            if (MPosAcc.count == PosAcc.count && MPosAcc.type == fastgltf::AccessorType::Vec3) {
+                fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, MPosAcc, [&](glm::vec3 Val, std::size_t VtxIndex) {
+                    if (std::isfinite(Val.x) && std::isfinite(Val.y) && std::isfinite(Val.z)) {
+                        DstSlice[VtxIndex].DeltaPosition = {
+                            CanonicalZero(Val.x * FlipSign),
+                            CanonicalZero(Val.y),
+                            CanonicalZero(Val.z * FlipSign),
+                        };
+                    }
+                });
+            }
+        }
+        if (const auto MNrmAttr = Prim.findTargetAttribute(TIdx, "NORMAL");
+            MNrmAttr != Prim.targets[TIdx].cend() && MNrmAttr->accessorIndex < Gltf.accessors.size()) {
+            const fastgltf::Accessor& MNrmAcc = Gltf.accessors[MNrmAttr->accessorIndex];
+            if (MNrmAcc.count == PosAcc.count && MNrmAcc.type == fastgltf::AccessorType::Vec3) {
+                fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, MNrmAcc, [&](glm::vec3 Val, std::size_t VtxIndex) {
+                    if (std::isfinite(Val.x) && std::isfinite(Val.y) && std::isfinite(Val.z)) {
+                        DstSlice[VtxIndex].DeltaNormal = {
+                            CanonicalZero(Val.x * FlipSign),
+                            CanonicalZero(Val.y),
+                            CanonicalZero(Val.z * FlipSign),
+                        };
+                    }
+                });
+            }
+        }
+    }
+    PrimMorphChunks.push_back(std::move(PMorph));
+}
+
+bool GltfCookJob::CookSkeletonAndAvatar() {
+    CookedSkinPaths.assign(Gltf.skins.size(), std::string{});
+    if (UnifiedJointNodes.empty()) {
+        return true;
+    }
+    {
         asset::SkeletonAssetData SkelData{};
         SkelData.LogicalPath = Prefix + "/skeleton_0";
         SkelData.Joints.resize(UnifiedJointNodes.size());
@@ -2360,12 +2558,12 @@ GltfCookSummary CookGltfFile(
         if (std::string RigError;
             !BuildMmdRigFromGltfExtras(RawGltfJson, UnifiedNodeToJointIndex, SkelData.MmdRig, RigError)) {
             Summary.ErrorMessage = std::format("{}: {}", PathToUtf8(GltfPath), RigError);
-            return Summary;
+            return false;
         }
         const SkeletonCookResult SkelRes = CookSkeletonData(SkelData, core::Uuid::FromName(SkelData.LogicalPath));
         if (!SkelRes.Success) {
             Summary.ErrorMessage = SkelRes.ErrorMessage;
-            return Summary;
+            return false;
         }
         if (!SaveCookedContainer(
                 SkelData.LogicalPath,
@@ -2373,7 +2571,7 @@ GltfCookSummary CookGltfFile(
                 SkelRes.ContentHash,
                 SkelRes.ContainerBytes
             )) {
-            return Summary;
+            return false;
         }
         ++Summary.SkeletonsCooked;
 
@@ -2423,7 +2621,7 @@ GltfCookSummary CookGltfFile(
             );
             if (!WriteFileAtomic(AvatarOutPath, AvatarBytes)) {
                 Summary.ErrorMessage = "Failed writing cooked .avatar.json";
-                return Summary;
+                return false;
             }
             const std::string AvatarLogicalKey = Prefix + "/avatar";
             const std::string AvatarCookedRel = "cooked/" + AvatarFileName;
@@ -2431,277 +2629,289 @@ GltfCookSummary CookGltfFile(
             Summary.ModelPrefab.AvatarLogicalPath = AvatarLogicalKey;
         }
     }
+    return true;
+}
 
-    if (!UnifiedNodeToJointIndex.empty() || !Gltf.animations.empty()) {
-        std::unordered_map<std::string, u32> UsedClipIds;
-        for (usize AnimIdx = 0; AnimIdx < Gltf.animations.size(); ++AnimIdx) {
-            const fastgltf::Animation& SrcAnim = Gltf.animations[AnimIdx];
-            std::string ClipId = SanitizeClipIdentifier(SrcAnim.name, AnimIdx);
-            const u32 CollisionIdx = UsedClipIds[ClipId]++;
-            if (CollisionIdx > 0u) {
-                ClipId = std::format("{}_{}", ClipId, CollisionIdx);
+bool GltfCookJob::CookAnimations() {
+    if (UnifiedNodeToJointIndex.empty() && Gltf.animations.empty()) {
+        return true;
+    }
+    std::unordered_map<std::string, u32> UsedClipIds;
+    for (usize AnimIdx = 0; AnimIdx < Gltf.animations.size(); ++AnimIdx) {
+        if (!CookAnimation(AnimIdx, UsedClipIds)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool GltfCookJob::CookAnimation(usize AnimIdx, std::unordered_map<std::string, u32>& UsedClipIds) {
+    const fastgltf::Animation& SrcAnim = Gltf.animations[AnimIdx];
+    std::string ClipId = SanitizeClipIdentifier(SrcAnim.name, AnimIdx);
+    const u32 CollisionIdx = UsedClipIds[ClipId]++;
+    if (CollisionIdx > 0u) {
+        ClipId = std::format("{}_{}", ClipId, CollisionIdx);
+    }
+
+    asset::AnimationAssetData AnimData{};
+    AnimData.ClipName = SrcAnim.name.empty() ? ClipId : SrcAnim.name;
+    AnimData.LogicalPath = std::format("{}/anim_{}", Prefix, ClipId);
+    if (HasCookedAvatar) {
+        AnimData.SourceAvatarPath = Summary.ModelPrefab.AvatarLogicalPath;
+        AnimData.SourceHipsHeightM = CookedAvatar.ReferenceHipsHeightM;
+    }
+
+    for (const fastgltf::AnimationChannel& SrcChan : SrcAnim.channels) {
+        AppendAnimationChannel(SrcAnim, SrcChan, AnimData);
+    }
+
+    if (AnimData.Channels.empty()) {
+        return true;
+    }
+
+    const AnimationCookResult AnimRes = CookAnimationData(AnimData, core::Uuid::FromName(AnimData.LogicalPath));
+    if (!AnimRes.Success) {
+        Summary.ErrorMessage = AnimRes.ErrorMessage;
+        return false;
+    }
+    if (!SaveCookedContainer(
+            AnimData.LogicalPath,
+            asset::AssetKind::Animation,
+            AnimRes.ContentHash,
+            AnimRes.ContainerBytes
+        )) {
+        return false;
+    }
+    ++Summary.AnimationsCooked;
+    Summary.ModelPrefab.AnimationLogicalPaths.push_back(AnimData.LogicalPath);
+    return true;
+}
+
+void GltfCookJob::AppendAnimationChannel(
+    const fastgltf::Animation& SrcAnim,
+    const fastgltf::AnimationChannel& SrcChan,
+    asset::AnimationAssetData& AnimData
+) {
+    if (!SrcChan.nodeIndex.has_value() || SrcChan.samplerIndex >= SrcAnim.samplers.size() ||
+        *SrcChan.nodeIndex >= Gltf.nodes.size()) {
+        return;
+    }
+    const usize TargetNode = *SrcChan.nodeIndex;
+    const fastgltf::AnimationSampler& SrcSampler = SrcAnim.samplers[SrcChan.samplerIndex];
+    if (SrcSampler.inputAccessor >= Gltf.accessors.size() || SrcSampler.outputAccessor >= Gltf.accessors.size()) {
+        return;
+    }
+    const fastgltf::Accessor& TimeAcc = Gltf.accessors[SrcSampler.inputAccessor];
+    const fastgltf::Accessor& OutAcc = Gltf.accessors[SrcSampler.outputAccessor];
+    if (TimeAcc.count == 0 || TimeAcc.type != fastgltf::AccessorType::Scalar) {
+        return;
+    }
+
+    const bool IsCubic = (SrcSampler.interpolation == fastgltf::AnimationInterpolation::CubicSpline);
+
+    if (SrcChan.path == fastgltf::AnimationPath::Weights) {
+        AppendMorphWeightChannel(TargetNode, SrcSampler, TimeAcc, OutAcc, IsCubic, AnimData);
+        return;
+    }
+
+    const auto JointIt = UnifiedNodeToJointIndex.find(TargetNode);
+    if (JointIt == UnifiedNodeToJointIndex.end()) {
+        return;
+    }
+
+    asset::AnimationTargetProperty Prop{};
+    if (SrcChan.path == fastgltf::AnimationPath::Translation) {
+        Prop = asset::AnimationTargetProperty::Translation;
+    } else if (SrcChan.path == fastgltf::AnimationPath::Rotation) {
+        Prop = asset::AnimationTargetProperty::Rotation;
+    } else if (SrcChan.path == fastgltf::AnimationPath::Scale) {
+        Prop = asset::AnimationTargetProperty::Scale;
+    } else {
+        return;
+    }
+
+    const usize ExpectedOutCount = IsCubic ? (TimeAcc.count * 3u) : TimeAcc.count;
+    if (OutAcc.count != ExpectedOutCount) {
+        return;
+    }
+
+    bool HasRootPrefix = false;
+    core::Mat4 RootPrefixMat{1.0f};
+    core::Vec3 RootPrefixT{0.0f};
+    core::Quat RootPrefixR{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 RootPrefixS{1.0f, 1.0f, 1.0f};
+    if (const auto PrefIt = RootJointAncestorPrefix.find(TargetNode); PrefIt != RootJointAncestorPrefix.end()) {
+        HasRootPrefix = true;
+        RootPrefixMat = PrefIt->second;
+        DecomposeTrs(RootPrefixMat, RootPrefixT, RootPrefixR, RootPrefixS);
+    }
+
+    const u32 FirstTime = static_cast<u32>(AnimData.KeyframeTimes.size());
+    const u32 FirstVal = static_cast<u32>(AnimData.KeyframeValues.size());
+
+    std::vector<f32> Times(TimeAcc.count, 0.0f);
+    f32 PrevValidTime = 0.0f;
+    fastgltf::iterateAccessorWithIndex<f32>(Gltf, TimeAcc, [&](f32 Val, std::size_t Idx) {
+        const f32 SafeT = std::isfinite(Val) ? std::max({PrevValidTime, 0.0f, Val}) : PrevValidTime;
+        Times[Idx] = SafeT;
+        PrevValidTime = SafeT;
+        AnimData.DurationSeconds = std::max(AnimData.DurationSeconds, SafeT);
+    });
+    AnimData.KeyframeTimes.insert(AnimData.KeyframeTimes.end(), Times.begin(), Times.end());
+
+    if (Prop == asset::AnimationTargetProperty::Rotation) {
+        if (OutAcc.type != fastgltf::AccessorType::Vec4) {
+            AnimData.KeyframeTimes.resize(FirstTime);
+            return;
+        }
+        std::vector<glm::vec4> RawQuats(OutAcc.count);
+        fastgltf::iterateAccessorWithIndex<glm::vec4>(Gltf, OutAcc, [&](glm::vec4 Val, std::size_t Idx) {
+            RawQuats[Idx] = Val;
+        });
+        for (usize SampleIdx = 0; SampleIdx < TimeAcc.count; ++SampleIdx) {
+            glm::vec4 Q = IsCubic ? RawQuats[SampleIdx * 3u + 1u] : RawQuats[SampleIdx];
+            if (!std::isfinite(Q.x) || !std::isfinite(Q.y) || !std::isfinite(Q.z) || !std::isfinite(Q.w)) {
+                Q = glm::vec4{0.0f, 0.0f, 0.0f, 1.0f};
             }
-
-            asset::AnimationAssetData AnimData{};
-            AnimData.ClipName = SrcAnim.name.empty() ? ClipId : SrcAnim.name;
-            AnimData.LogicalPath = std::format("{}/anim_{}", Prefix, ClipId);
-            if (HasCookedAvatar) {
-                AnimData.SourceAvatarPath = Summary.ModelPrefab.AvatarLogicalPath;
-                AnimData.SourceHipsHeightM = CookedAvatar.ReferenceHipsHeightM;
+            core::Quat QuatVal{Q.w, Q.x, Q.y, Q.z};
+            const f32 QLenSq = glm::dot(QuatVal, QuatVal);
+            QuatVal = (QLenSq > 1e-8f) ? glm::normalize(QuatVal) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+            if (HasRootPrefix) {
+                QuatVal = glm::normalize(RootPrefixR * QuatVal);
             }
-
-            auto RegisterTargetName = [&](std::string_view Name) -> u16 {
-                if (Name.empty()) {
-                    return 0xFFFFu;
-                }
-                for (usize Idx = 0; Idx < AnimData.ChannelTargetNames.size(); ++Idx) {
-                    if (AnimData.ChannelTargetNames[Idx] == Name) {
-                        return static_cast<u16>(Idx);
-                    }
-                }
-                if (AnimData.ChannelTargetNames.size() >= 65534u) {
-                    return 0xFFFFu;
-                }
-                const auto Assigned = static_cast<u16>(AnimData.ChannelTargetNames.size());
-                AnimData.ChannelTargetNames.emplace_back(Name);
-                return Assigned;
-            };
-
-            for (const fastgltf::AnimationChannel& SrcChan : SrcAnim.channels) {
-                if (!SrcChan.nodeIndex.has_value() || SrcChan.samplerIndex >= SrcAnim.samplers.size() ||
-                    *SrcChan.nodeIndex >= Gltf.nodes.size()) {
-                    continue;
-                }
-                const usize TargetNode = *SrcChan.nodeIndex;
-                const fastgltf::AnimationSampler& SrcSampler = SrcAnim.samplers[SrcChan.samplerIndex];
-                if (SrcSampler.inputAccessor >= Gltf.accessors.size() ||
-                    SrcSampler.outputAccessor >= Gltf.accessors.size()) {
-                    continue;
-                }
-                const fastgltf::Accessor& TimeAcc = Gltf.accessors[SrcSampler.inputAccessor];
-                const fastgltf::Accessor& OutAcc = Gltf.accessors[SrcSampler.outputAccessor];
-                if (TimeAcc.count == 0 || TimeAcc.type != fastgltf::AccessorType::Scalar) {
-                    continue;
-                }
-
-                const bool IsCubic = (SrcSampler.interpolation == fastgltf::AnimationInterpolation::CubicSpline);
-
-                // Morph Target Weights channel (AnimationPath::Weights)
-                if (SrcChan.path == fastgltf::AnimationPath::Weights) {
-                    const i32 MeshIdx = NodeToMeshIndex[TargetNode];
-                    if (MeshIdx < 0 || std::cmp_greater_equal(MeshIdx, CookedMeshMorphNames.size()) ||
-                        CookedMeshMorphNames[static_cast<usize>(MeshIdx)].empty()) {
-                        continue;
-                    }
-                    const usize MorphArity = CookedMeshMorphNames[static_cast<usize>(MeshIdx)].size();
-                    const usize ExpectedFloats = TimeAcc.count * MorphArity * (IsCubic ? 3u : 1u);
-                    if (OutAcc.type != fastgltf::AccessorType::Scalar || OutAcc.count != ExpectedFloats ||
-                        MorphArity > 512u) {
-                        continue;
-                    }
-
-                    const u32 FirstTime = static_cast<u32>(AnimData.KeyframeTimes.size());
-                    const u32 FirstVal = static_cast<u32>(AnimData.KeyframeValues.size());
-
-                    std::vector<f32> Times(TimeAcc.count, 0.0f);
-                    f32 PrevValidTime = 0.0f;
-                    fastgltf::iterateAccessorWithIndex<f32>(Gltf, TimeAcc, [&](f32 Val, std::size_t Idx) {
-                        const f32 SafeT = std::isfinite(Val) ? std::max({PrevValidTime, 0.0f, Val}) : PrevValidTime;
-                        Times[Idx] = SafeT;
-                        PrevValidTime = SafeT;
-                        AnimData.DurationSeconds = std::max(AnimData.DurationSeconds, SafeT);
-                    });
-                    AnimData.KeyframeTimes.insert(AnimData.KeyframeTimes.end(), Times.begin(), Times.end());
-
-                    std::vector<f32> RawWeights(OutAcc.count, 0.0f);
-                    fastgltf::iterateAccessorWithIndex<f32>(Gltf, OutAcc, [&](f32 Val, std::size_t Idx) {
-                        RawWeights[Idx] = std::isfinite(Val) ? Val : 0.0f;
-                    });
-                    for (usize SampleIdx = 0; SampleIdx < TimeAcc.count; ++SampleIdx) {
-                        const usize BaseIdx = IsCubic ? (SampleIdx * 3u + 1u) * MorphArity : SampleIdx * MorphArity;
-                        for (usize MIdx = 0; MIdx < MorphArity; ++MIdx) {
-                            AnimData.KeyframeValues.push_back(RawWeights[BaseIdx + MIdx]);
-                        }
-                    }
-
-                    const u16 NameIdx = RegisterTargetName(CookedMeshPaths[static_cast<usize>(MeshIdx)]);
-                    u8 ChanFlags = asset::AnimationChannelFlags::None;
-                    if (NameIdx != 0xFFFFu) {
-                        ChanFlags |= asset::AnimationChannelFlags::HasTargetName;
-                    }
-                    AnimData.Channels.push_back(
-                        asset::AnimationChannelBinaryDesc{
-                            .TargetJointIndex = static_cast<u32>(MeshIdx),
-                            .TargetProperty = asset::AnimationTargetProperty::MorphWeights,
-                            .Interpolation = (SrcSampler.interpolation == fastgltf::AnimationInterpolation::Step)
-                                ? asset::AnimationInterpolation::Step
-                                : asset::AnimationInterpolation::Linear,
-                            .ChannelFlags = ChanFlags,
-                            .HumanoidBone = 0xFFu,
-                            .SampleCount = static_cast<u32>(TimeAcc.count),
-                            .FirstTimeIndex = FirstTime,
-                            .FirstValueIndex = FirstVal,
-                            .ValueArity = static_cast<u16>(MorphArity),
-                            .TargetNameIndex = NameIdx,
-                        }
-                    );
-                    continue;
-                }
-
-                const auto JointIt = UnifiedNodeToJointIndex.find(TargetNode);
-                if (JointIt == UnifiedNodeToJointIndex.end()) {
-                    continue;
-                }
-
-                asset::AnimationTargetProperty Prop{};
-                if (SrcChan.path == fastgltf::AnimationPath::Translation) {
-                    Prop = asset::AnimationTargetProperty::Translation;
-                } else if (SrcChan.path == fastgltf::AnimationPath::Rotation) {
-                    Prop = asset::AnimationTargetProperty::Rotation;
-                } else if (SrcChan.path == fastgltf::AnimationPath::Scale) {
-                    Prop = asset::AnimationTargetProperty::Scale;
+            AnimData.KeyframeValues.push_back(QuatVal.x);
+            AnimData.KeyframeValues.push_back(QuatVal.y);
+            AnimData.KeyframeValues.push_back(QuatVal.z);
+            AnimData.KeyframeValues.push_back(QuatVal.w);
+        }
+    } else {
+        if (OutAcc.type != fastgltf::AccessorType::Vec3) {
+            AnimData.KeyframeTimes.resize(FirstTime);
+            return;
+        }
+        std::vector<glm::vec3> RawVecs(OutAcc.count);
+        fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, OutAcc, [&](glm::vec3 Val, std::size_t Idx) {
+            RawVecs[Idx] = Val;
+        });
+        for (usize SampleIdx = 0; SampleIdx < TimeAcc.count; ++SampleIdx) {
+            glm::vec3 V = IsCubic ? RawVecs[SampleIdx * 3u + 1u] : RawVecs[SampleIdx];
+            if (!std::isfinite(V.x) || !std::isfinite(V.y) || !std::isfinite(V.z)) {
+                V = (Prop == asset::AnimationTargetProperty::Scale) ? glm::vec3{1.0f, 1.0f, 1.0f}
+                                                                    : glm::vec3{0.0f, 0.0f, 0.0f};
+            }
+            if (HasRootPrefix) {
+                if (Prop == asset::AnimationTargetProperty::Translation) {
+                    V = core::Vec3{RootPrefixMat * core::Vec4{V, 1.0f}};
                 } else {
-                    continue;
+                    V = RootPrefixS * V;
                 }
-
-                const usize ExpectedOutCount = IsCubic ? (TimeAcc.count * 3u) : TimeAcc.count;
-                if (OutAcc.count != ExpectedOutCount) {
-                    continue;
-                }
-
-                bool HasRootPrefix = false;
-                core::Mat4 RootPrefixMat{1.0f};
-                core::Vec3 RootPrefixT{0.0f};
-                core::Quat RootPrefixR{1.0f, 0.0f, 0.0f, 0.0f};
-                core::Vec3 RootPrefixS{1.0f, 1.0f, 1.0f};
-                if (const auto PrefIt = RootJointAncestorPrefix.find(TargetNode);
-                    PrefIt != RootJointAncestorPrefix.end()) {
-                    HasRootPrefix = true;
-                    RootPrefixMat = PrefIt->second;
-                    DecomposeTrs(RootPrefixMat, RootPrefixT, RootPrefixR, RootPrefixS);
-                }
-
-                const u32 FirstTime = static_cast<u32>(AnimData.KeyframeTimes.size());
-                const u32 FirstVal = static_cast<u32>(AnimData.KeyframeValues.size());
-
-                std::vector<f32> Times(TimeAcc.count, 0.0f);
-                f32 PrevValidTime = 0.0f;
-                fastgltf::iterateAccessorWithIndex<f32>(Gltf, TimeAcc, [&](f32 Val, std::size_t Idx) {
-                    const f32 SafeT = std::isfinite(Val) ? std::max({PrevValidTime, 0.0f, Val}) : PrevValidTime;
-                    Times[Idx] = SafeT;
-                    PrevValidTime = SafeT;
-                    AnimData.DurationSeconds = std::max(AnimData.DurationSeconds, SafeT);
-                });
-                AnimData.KeyframeTimes.insert(AnimData.KeyframeTimes.end(), Times.begin(), Times.end());
-
-                if (Prop == asset::AnimationTargetProperty::Rotation) {
-                    if (OutAcc.type != fastgltf::AccessorType::Vec4) {
-                        AnimData.KeyframeTimes.resize(FirstTime);
-                        continue;
-                    }
-                    std::vector<glm::vec4> RawQuats(OutAcc.count);
-                    fastgltf::iterateAccessorWithIndex<glm::vec4>(Gltf, OutAcc, [&](glm::vec4 Val, std::size_t Idx) {
-                        RawQuats[Idx] = Val;
-                    });
-                    for (usize SampleIdx = 0; SampleIdx < TimeAcc.count; ++SampleIdx) {
-                        glm::vec4 Q = IsCubic ? RawQuats[SampleIdx * 3u + 1u] : RawQuats[SampleIdx];
-                        if (!std::isfinite(Q.x) || !std::isfinite(Q.y) || !std::isfinite(Q.z) || !std::isfinite(Q.w)) {
-                            Q = glm::vec4{0.0f, 0.0f, 0.0f, 1.0f};
-                        }
-                        core::Quat QuatVal{Q.w, Q.x, Q.y, Q.z};
-                        const f32 QLenSq = glm::dot(QuatVal, QuatVal);
-                        QuatVal = (QLenSq > 1e-8f) ? glm::normalize(QuatVal) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-                        if (HasRootPrefix) {
-                            QuatVal = glm::normalize(RootPrefixR * QuatVal);
-                        }
-                        AnimData.KeyframeValues.push_back(QuatVal.x);
-                        AnimData.KeyframeValues.push_back(QuatVal.y);
-                        AnimData.KeyframeValues.push_back(QuatVal.z);
-                        AnimData.KeyframeValues.push_back(QuatVal.w);
-                    }
-                } else {
-                    if (OutAcc.type != fastgltf::AccessorType::Vec3) {
-                        AnimData.KeyframeTimes.resize(FirstTime);
-                        continue;
-                    }
-                    std::vector<glm::vec3> RawVecs(OutAcc.count);
-                    fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, OutAcc, [&](glm::vec3 Val, std::size_t Idx) {
-                        RawVecs[Idx] = Val;
-                    });
-                    for (usize SampleIdx = 0; SampleIdx < TimeAcc.count; ++SampleIdx) {
-                        glm::vec3 V = IsCubic ? RawVecs[SampleIdx * 3u + 1u] : RawVecs[SampleIdx];
-                        if (!std::isfinite(V.x) || !std::isfinite(V.y) || !std::isfinite(V.z)) {
-                            V = (Prop == asset::AnimationTargetProperty::Scale) ? glm::vec3{1.0f, 1.0f, 1.0f}
-                                                                                : glm::vec3{0.0f, 0.0f, 0.0f};
-                        }
-                        if (HasRootPrefix) {
-                            if (Prop == asset::AnimationTargetProperty::Translation) {
-                                V = core::Vec3{RootPrefixMat * core::Vec4{V, 1.0f}};
-                            } else {
-                                V = RootPrefixS * V;
-                            }
-                        }
-                        AnimData.KeyframeValues.push_back(V.x);
-                        AnimData.KeyframeValues.push_back(V.y);
-                        AnimData.KeyframeValues.push_back(V.z);
-                    }
-                }
-
-                u8 ChanFlags = asset::AnimationChannelFlags::None;
-                u8 HumanoidBoneRaw = 0xFFu;
-                if (HasCookedAvatar) {
-                    const asset::HumanoidBoneId BoneId = CookedAvatar.FindBoneByJointIndex(JointIt->second);
-                    if (BoneId != asset::HumanoidBoneId::Invalid) {
-                        ChanFlags |= asset::AnimationChannelFlags::HasHumanoidBone;
-                        HumanoidBoneRaw = static_cast<u8>(BoneId);
-                    }
-                }
-                const u16 NameIdx = RegisterTargetName(NodeNames[TargetNode]);
-                if (NameIdx != 0xFFFFu) {
-                    ChanFlags |= asset::AnimationChannelFlags::HasTargetName;
-                }
-
-                AnimData.Channels.push_back(
-                    asset::AnimationChannelBinaryDesc{
-                        .TargetJointIndex = JointIt->second,
-                        .TargetProperty = Prop,
-                        .Interpolation = (SrcSampler.interpolation == fastgltf::AnimationInterpolation::Step)
-                            ? asset::AnimationInterpolation::Step
-                            : asset::AnimationInterpolation::Linear,
-                        .ChannelFlags = ChanFlags,
-                        .HumanoidBone = HumanoidBoneRaw,
-                        .SampleCount = static_cast<u32>(TimeAcc.count),
-                        .FirstTimeIndex = FirstTime,
-                        .FirstValueIndex = FirstVal,
-                        .ValueArity = static_cast<u16>((Prop == asset::AnimationTargetProperty::Rotation) ? 4u : 3u),
-                        .TargetNameIndex = NameIdx,
-                    }
-                );
             }
-
-            if (AnimData.Channels.empty()) {
-                continue;
-            }
-
-            const AnimationCookResult AnimRes = CookAnimationData(AnimData, core::Uuid::FromName(AnimData.LogicalPath));
-            if (!AnimRes.Success) {
-                Summary.ErrorMessage = AnimRes.ErrorMessage;
-                return Summary;
-            }
-            if (!SaveCookedContainer(
-                    AnimData.LogicalPath,
-                    asset::AssetKind::Animation,
-                    AnimRes.ContentHash,
-                    AnimRes.ContainerBytes
-                )) {
-                return Summary;
-            }
-            ++Summary.AnimationsCooked;
-            Summary.ModelPrefab.AnimationLogicalPaths.push_back(AnimData.LogicalPath);
+            AnimData.KeyframeValues.push_back(V.x);
+            AnimData.KeyframeValues.push_back(V.y);
+            AnimData.KeyframeValues.push_back(V.z);
         }
     }
 
-    // 4. Traverse scene hierarchy to build CookedModelEntry prefab metadata (with cycle guard).
+    u8 ChanFlags = asset::AnimationChannelFlags::None;
+    u8 HumanoidBoneRaw = 0xFFu;
+    if (HasCookedAvatar) {
+        const asset::HumanoidBoneId BoneId = CookedAvatar.FindBoneByJointIndex(JointIt->second);
+        if (BoneId != asset::HumanoidBoneId::Invalid) {
+            ChanFlags |= asset::AnimationChannelFlags::HasHumanoidBone;
+            HumanoidBoneRaw = static_cast<u8>(BoneId);
+        }
+    }
+    const u16 NameIdx = RegisterTargetName(AnimData, NodeNames[TargetNode]);
+    if (NameIdx != 0xFFFFu) {
+        ChanFlags |= asset::AnimationChannelFlags::HasTargetName;
+    }
+
+    AnimData.Channels.push_back(
+        asset::AnimationChannelBinaryDesc{
+            .TargetJointIndex = JointIt->second,
+            .TargetProperty = Prop,
+            .Interpolation = (SrcSampler.interpolation == fastgltf::AnimationInterpolation::Step)
+                ? asset::AnimationInterpolation::Step
+                : asset::AnimationInterpolation::Linear,
+            .ChannelFlags = ChanFlags,
+            .HumanoidBone = HumanoidBoneRaw,
+            .SampleCount = static_cast<u32>(TimeAcc.count),
+            .FirstTimeIndex = FirstTime,
+            .FirstValueIndex = FirstVal,
+            .ValueArity = static_cast<u16>((Prop == asset::AnimationTargetProperty::Rotation) ? 4u : 3u),
+            .TargetNameIndex = NameIdx,
+        }
+    );
+}
+
+void GltfCookJob::AppendMorphWeightChannel(
+    usize TargetNode,
+    const fastgltf::AnimationSampler& SrcSampler,
+    const fastgltf::Accessor& TimeAcc,
+    const fastgltf::Accessor& OutAcc,
+    bool IsCubic,
+    asset::AnimationAssetData& AnimData
+) {
+    const i32 MeshIdx = NodeToMeshIndex[TargetNode];
+    if (MeshIdx < 0 || std::cmp_greater_equal(MeshIdx, CookedMeshMorphNames.size()) ||
+        CookedMeshMorphNames[static_cast<usize>(MeshIdx)].empty()) {
+        return;
+    }
+    const usize MorphArity = CookedMeshMorphNames[static_cast<usize>(MeshIdx)].size();
+    const usize ExpectedFloats = TimeAcc.count * MorphArity * (IsCubic ? 3u : 1u);
+    if (OutAcc.type != fastgltf::AccessorType::Scalar || OutAcc.count != ExpectedFloats || MorphArity > 512u) {
+        return;
+    }
+
+    const u32 FirstTime = static_cast<u32>(AnimData.KeyframeTimes.size());
+    const u32 FirstVal = static_cast<u32>(AnimData.KeyframeValues.size());
+
+    std::vector<f32> Times(TimeAcc.count, 0.0f);
+    f32 PrevValidTime = 0.0f;
+    fastgltf::iterateAccessorWithIndex<f32>(Gltf, TimeAcc, [&](f32 Val, std::size_t Idx) {
+        const f32 SafeT = std::isfinite(Val) ? std::max({PrevValidTime, 0.0f, Val}) : PrevValidTime;
+        Times[Idx] = SafeT;
+        PrevValidTime = SafeT;
+        AnimData.DurationSeconds = std::max(AnimData.DurationSeconds, SafeT);
+    });
+    AnimData.KeyframeTimes.insert(AnimData.KeyframeTimes.end(), Times.begin(), Times.end());
+
+    std::vector<f32> RawWeights(OutAcc.count, 0.0f);
+    fastgltf::iterateAccessorWithIndex<f32>(Gltf, OutAcc, [&](f32 Val, std::size_t Idx) {
+        RawWeights[Idx] = std::isfinite(Val) ? Val : 0.0f;
+    });
+    for (usize SampleIdx = 0; SampleIdx < TimeAcc.count; ++SampleIdx) {
+        const usize BaseIdx = IsCubic ? (SampleIdx * 3u + 1u) * MorphArity : SampleIdx * MorphArity;
+        for (usize MIdx = 0; MIdx < MorphArity; ++MIdx) {
+            AnimData.KeyframeValues.push_back(RawWeights[BaseIdx + MIdx]);
+        }
+    }
+
+    const u16 NameIdx = RegisterTargetName(AnimData, CookedMeshPaths[static_cast<usize>(MeshIdx)]);
+    u8 ChanFlags = asset::AnimationChannelFlags::None;
+    if (NameIdx != 0xFFFFu) {
+        ChanFlags |= asset::AnimationChannelFlags::HasTargetName;
+    }
+    AnimData.Channels.push_back(
+        asset::AnimationChannelBinaryDesc{
+            .TargetJointIndex = static_cast<u32>(MeshIdx),
+            .TargetProperty = asset::AnimationTargetProperty::MorphWeights,
+            .Interpolation = (SrcSampler.interpolation == fastgltf::AnimationInterpolation::Step)
+                ? asset::AnimationInterpolation::Step
+                : asset::AnimationInterpolation::Linear,
+            .ChannelFlags = ChanFlags,
+            .HumanoidBone = 0xFFu,
+            .SampleCount = static_cast<u32>(TimeAcc.count),
+            .FirstTimeIndex = FirstTime,
+            .FirstValueIndex = FirstVal,
+            .ValueArity = static_cast<u16>(MorphArity),
+            .TargetNameIndex = NameIdx,
+        }
+    );
+    return;
+}
+
+void GltfCookJob::BuildModelPrefab() {
     Summary.ModelPrefab.SourceLogicalPath = Prefix;
     std::vector<u8> ActiveAncestors(Gltf.nodes.size(), 0u);
     auto VisitNodeRecursive = [&](auto&& Self, usize NodeIdx, const core::Mat4& ParentTransform, u32 Depth) -> void {
@@ -2755,7 +2965,9 @@ GltfCookSummary CookGltfFile(
             }
         }
     }
+}
 
+bool GltfCookJob::WriteModelEntryAndManifest() {
     // Alias primary mesh directly under Prefix if single-mesh model for convenient scene authoring.
     if (Summary.ModelPrefab.Nodes.size() == 1 && !Summary.ModelPrefab.Nodes[0].MeshLogicalPath.empty()) {
         const std::string& PrimaryMeshKey = Summary.ModelPrefab.Nodes[0].MeshLogicalPath;
@@ -2798,10 +3010,61 @@ GltfCookSummary CookGltfFile(
 
     if (!WriteManifest(ManifestFile, ManifestJson)) {
         Summary.ErrorMessage = "Failed writing asset_manifest.json";
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+GltfCookSummary CookGltfFile(
+    std::string_view InputGltfPhysicalPath,
+    std::string_view OutputCookedPhysicalDir,
+    const GltfCookOptions& Options
+) {
+    GltfCookSummary Summary{};
+
+    std::error_code Ec;
+    const std::filesystem::path GltfPath = Utf8ToPath(InputGltfPhysicalPath);
+    if (!std::filesystem::exists(GltfPath, Ec)) {
+        Summary.ErrorMessage = "Input glTF file does not exist: " + PathToUtf8(GltfPath);
         return Summary;
     }
 
-    Summary.Success = true;
+    const std::filesystem::path OutputDir = Utf8ToPath(OutputCookedPhysicalDir);
+    std::filesystem::create_directories(OutputDir, Ec);
+
+    auto DataBuffer = fastgltf::GltfDataBuffer::FromPath(GltfPath);
+    if (DataBuffer.error() != fastgltf::Error::None) {
+        Summary.ErrorMessage = "fastgltf GltfDataBuffer::FromPath failed";
+        return Summary;
+    }
+
+    constexpr auto EnabledExtensions = fastgltf::Extensions::KHR_materials_unlit |
+        fastgltf::Extensions::KHR_mesh_quantization | fastgltf::Extensions::KHR_materials_emissive_strength |
+        fastgltf::Extensions::KHR_texture_transform;
+
+    constexpr auto LoadOptions = fastgltf::Options::LoadExternalBuffers | fastgltf::Options::LoadExternalImages |
+        fastgltf::Options::GenerateMeshIndices | fastgltf::Options::DecomposeNodeMatrices;
+
+    const std::filesystem::path BaseDir = (GltfPath.has_parent_path() && !GltfPath.parent_path().empty())
+        ? GltfPath.parent_path()
+        : std::filesystem::path(".");
+
+    fastgltf::Parser Parser(EnabledExtensions);
+    auto AssetExpected = Parser.loadGltf(DataBuffer.get(), BaseDir, LoadOptions);
+    if (AssetExpected.error() != fastgltf::Error::None) {
+        Summary.ErrorMessage =
+            "fastgltf Parser::loadGltf failed: " + std::string(fastgltf::getErrorMessage(AssetExpected.error()));
+        return Summary;
+    }
+
+    const fastgltf::Asset& Gltf = AssetExpected.get();
+    nlohmann::json RawGltfJson = nlohmann::json::object();
+    (void)ExtractRawGltfJsonFromFile(GltfPath, RawGltfJson);
+
+    GltfCookJob Job(Gltf, std::move(RawGltfJson), GltfPath, BaseDir, OutputDir, Options, Summary);
+    (void)Job.Run();
     return Summary;
 }
 
