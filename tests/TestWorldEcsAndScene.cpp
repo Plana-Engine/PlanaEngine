@@ -306,8 +306,8 @@ struct CustomQuestMarkerComponent {
     [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
         static const plana::core::TypeDescriptor Desc =
             plana::core::TypeBuilder<CustomQuestMarkerComponent>("QuestMarker")
-                .Field("quest_stage", "QuestStage", &CustomQuestMarkerComponent::QuestStage)
-                .Field("trigger_radius", "TriggerRadius", &CustomQuestMarkerComponent::TriggerRadius)
+                .Field("QuestStage", &CustomQuestMarkerComponent::QuestStage)
+                .Field("TriggerRadius", &CustomQuestMarkerComponent::TriggerRadius)
                 .Build();
         return Desc;
     }

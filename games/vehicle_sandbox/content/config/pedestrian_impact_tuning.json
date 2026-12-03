@@ -3,18 +3,18 @@
   "schema_version": 1,
   "profiles": {
     "default": {
-      "ContactUpwardPopImpulseNs": 180.0,
-      "ImpactImpulseThresholdNs": 420.0,
-      "ImpactSpeedThresholdMps": 7.5,
-      "VehicleHitLaunchScale": 0.95,
-      "VehicleHitUpwardScale": 0.38
+      "contact_upward_pop_impulse_ns": 180.0,
+      "impact_impulse_threshold_ns": 420.0,
+      "impact_speed_threshold_mps": 7.5,
+      "vehicle_hit_launch_scale": 0.95,
+      "vehicle_hit_upward_scale": 0.38
     },
     "heavy_bruiser": {
-      "ContactUpwardPopImpulseNs": 210.0,
-      "ImpactImpulseThresholdNs": 580.0,
-      "ImpactSpeedThresholdMps": 9.0,
-      "VehicleHitLaunchScale": 0.9,
-      "VehicleHitUpwardScale": 0.34
+      "contact_upward_pop_impulse_ns": 210.0,
+      "impact_impulse_threshold_ns": 580.0,
+      "impact_speed_threshold_mps": 9.0,
+      "vehicle_hit_launch_scale": 0.9,
+      "vehicle_hit_upward_scale": 0.34
     }
   }
 }

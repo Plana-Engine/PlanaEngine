@@ -384,6 +384,12 @@ PlanaEngine/
 - **검사**: CTest의 정적 설정 감사(`TestWorldEcsAndScene.cpp`의 "Static audit of all declarative scene and config JSON files")가 `content/config/`와 게임 `content/config/`의 모든 파일을 해당 저장소로 읽고, 파일의 기본 프로필(엔진 튜닝은 `engine` 절, SpringBone·표면·입력 바인딩은 전체)이 코드 기본값과 같은지 필드마다 비교합니다. 감사 목록에 없는 설정 파일은 실패하므로 새 설정 파일은 이 감사에 추가합니다.
 - **값을 바꿀 때**: DevTools나 `tuning.patch`로 조정한 값을 파일에 저장했다면 같은 커밋에서 구조체 기본값도 바꿉니다. 이름 있는 프로필 값만 바꿨다면 파일만 고칩니다.
 
+### `json-keys-from-names`: JSON 키는 C++ 이름에서
+- **목적**: 예전에는 필드마다 JSON 키와 C++ 이름을 따로 적어서 씬 컴포넌트는 `snake_case`, 튜닝 파일은 `PascalCase`, 툰 파일은 중첩 멤버를 줄인 이름(`RampSkinDeepThreshold` = `RampSkin.DeepShadowThreshold`)으로 제각각이었고, 패치는 두 철자를 모두 받았습니다. 이제 C++ 이름만 보면 키를 정확히 알 수 있습니다.
+- **규칙**: `TypeBuilder::Field("Member", &Type::Member, ...)`(중첩은 `Field("Outer.Inner", &Type::Outer, &InnerType::Inner, ...)`)만 씁니다. 키는 `core::JsonKeyFromCppName`이 만듭니다: 대문자 앞에 `_`, `.`은 `_`, 전부 소문자(`ChassisMassKg` → `chassis_mass_kg`, `Shading.AmbientScale` → `shading_ambient_scale`). `TypeDescriptor::FindField`와 패치는 이 키만 받습니다.
+- **멤버 이름을 바꾸면 파일 형식도 바뀝니다**: 같은 커밋에서 `content/` 파일의 키를 함께 바꿉니다. CTest 설정 감사와 씬 감사가 모르는 키를 실패로 잡습니다.
+- **로컬 파일 옮기기(2026-12-04 변경)**: 이 변경으로 튜닝 키가 `PascalCase`에서 `snake_case`로, `Timeline`의 `clip`/`camera_clip`/`audio`가 `clip_path`/`camera_clip_path`/`audio_path`로 바뀌었습니다. 커밋되지 않은 로컬 씬·튜닝 파일(`content/local/` 등)은 `python3 scripts/migrate_json_keys_2026_12.py <파일이나 폴더>`로 옮깁니다.
+
 ### `function-size`: 함수는 200줄 이하
 - **목적**: 긴 함수는 AI가 맥락을 잃고 엉뚱한 곳을 고치는 대표 원인입니다. 단계마다 이름 있는 함수로 나누면 읽을 범위가 줄고, 단계 이름이 곧 목차가 됩니다.
 - **나누는 방법**: 동작을 바꾸지 않는 기계적 이동을 먼저 합니다. 여러 단계가 함께 쓰는 지역 상태는 작업 구조체(`GltfCookJob`, `RenderExtractContext`, `Renderer::ImplState::FrameState`)에 모으고, 각 단계 함수 첫머리에서 예전 이름으로 다시 묶어 옮긴 코드를 그대로 읽히게 합니다.

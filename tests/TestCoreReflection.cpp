@@ -117,6 +117,24 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE(Unsigned32 == 9u);
 }
 
+TEST_CASE("Reflected JSON keys are the snake_case of the C++ member name", "[core][reflection]") {
+    using plana::core::JsonKeyFromCppName;
+    CHECK(JsonKeyFromCppName("Enabled") == "enabled");
+    CHECK(JsonKeyFromCppName("ChassisMassKg") == "chassis_mass_kg");
+    CHECK(JsonKeyFromCppName("ArcadeDriveAccelMps2") == "arcade_drive_accel_mps2");
+    CHECK(JsonKeyFromCppName("Vec3Value") == "vec3_value");
+    CHECK(JsonKeyFromCppName("HDRScale") == "hdr_scale");
+    CHECK(JsonKeyFromCppName("RampSkin.DeepShadowTint") == "ramp_skin_deep_shadow_tint");
+
+    // Only the JSON key is accepted in a patch; the C++ name is not a second spelling.
+    plana::world::TransformComponent Trans{};
+    std::string Err;
+    CHECK_FALSE(
+        plana::world::TransformComponent::DescribeType().PatchFromJson(&Trans, {{"Scale", {1.0, 1.0, 1.0}}}, Err)
+    );
+    CHECK(plana::world::TransformComponent::DescribeType().PatchFromJson(&Trans, {{"scale", {1.0, 1.0, 1.0}}}, Err));
+}
+
 TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories", "[platform][vfs]") {
     const std::filesystem::path TempDir = plana::test::MakeUniqueTempPath("plana_vfs_list_recursive_test");
     std::error_code Ec;

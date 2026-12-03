@@ -321,49 +321,42 @@ const core::TypeDescriptor& GamepadCurveSettings::DescribeType() {
             "Analog stick deadzones, trigger deadzone, and non-linear response curves"
         )
             .Field(
-                "radial_deadzone",
                 "RadialDeadzone",
                 &GamepadCurveSettings::RadialDeadzone,
                 core::FieldFlags::Default,
                 "Radial analog stick inner deadzone [0..0.85]"
             )
             .Field(
-                "axial_deadzone",
                 "AxialDeadzone",
                 &GamepadCurveSettings::AxialDeadzone,
                 core::FieldFlags::Default,
                 "Per-axis cardinal snap deadzone [0..0.5]"
             )
             .Field(
-                "trigger_deadzone",
                 "TriggerDeadzone",
                 &GamepadCurveSettings::TriggerDeadzone,
                 core::FieldFlags::Default,
                 "Analog L2/R2 trigger deadzone [0..0.85]"
             )
             .Field(
-                "stick_response_exponent",
                 "StickResponseExponent",
                 &GamepadCurveSettings::StickResponseExponent,
                 core::FieldFlags::Default,
                 "Movement/look stick power curve exponent (1.0 = linear)"
             )
             .Field(
-                "signed_axis_response_exponent",
                 "SignedAxisResponseExponent",
                 &GamepadCurveSettings::SignedAxisResponseExponent,
                 core::FieldFlags::Default,
                 "Non-linear response curve exponent for signed 1D analog axes"
             )
             .Field(
-                "gamepad_look_sensitivity",
                 "GamepadLookSensitivity",
                 &GamepadCurveSettings::GamepadLookSensitivity,
                 core::FieldFlags::Default,
                 "Right-stick camera look speed multiplier"
             )
             .Field(
-                "invert_look_y",
                 "InvertLookY",
                 &GamepadCurveSettings::InvertLookY,
                 core::FieldFlags::Default,

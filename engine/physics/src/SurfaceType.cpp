@@ -82,42 +82,36 @@ const core::TypeDescriptor& SurfaceMaterialParams::DescribeType() {
                                                  "Physical friction, bounce, tire grip, and audio/VFX surface tags"
     )
                                                  .Field(
-                                                     "friction",
                                                      "Friction",
                                                      &SurfaceMaterialParams::Friction,
                                                      core::FieldFlags::Default,
                                                      "Coulomb friction coefficient (>= 0)"
                                                  )
                                                  .Field(
-                                                     "restitution",
                                                      "Restitution",
                                                      &SurfaceMaterialParams::Restitution,
                                                      core::FieldFlags::Default,
                                                      "Elastic bounce restitution [0..1]"
                                                  )
                                                  .Field(
-                                                     "rolling_resistance",
                                                      "RollingResistance",
                                                      &SurfaceMaterialParams::RollingResistance,
                                                      core::FieldFlags::Default,
                                                      "Wheel rolling drag factor"
                                                  )
                                                  .Field(
-                                                     "tire_grip_multiplier",
                                                      "TireGripMultiplier",
                                                      &SurfaceMaterialParams::TireGripMultiplier,
                                                      core::FieldFlags::Default,
                                                      "Lateral and longitudinal tire grip scale"
                                                  )
                                                  .Field(
-                                                     "audio_tag",
                                                      "AudioTag",
                                                      &SurfaceMaterialParams::AudioTag,
                                                      core::FieldFlags::Default,
                                                      "SoundCue routing tag for M11 spatial audio"
                                                  )
                                                  .Field(
-                                                     "vfx_tag",
                                                      "VfxTag",
                                                      &SurfaceMaterialParams::VfxTag,
                                                      core::FieldFlags::Default,

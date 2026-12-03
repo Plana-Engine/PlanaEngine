@@ -678,7 +678,7 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "ragdoll"}, {"TotalMassKg", -20.0f}}},
+        {"params", {{"domain", "ragdoll"}, {"total_mass_kg", -20.0f}}},
     });
     CHECK(BadRagPatch.contains("error"));
 
@@ -686,7 +686,7 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "ragdoll"}, {"TotalMassKg", 84.0f}}},
+        {"params", {{"domain", "ragdoll"}, {"total_mass_kg", 84.0f}}},
     });
     REQUIRE(GoodRagPatch.contains("result"));
     CHECK(Engine.GetPhysics().GetRagdollTuning().GetProfile("default").TotalMassKg == Catch::Approx(84.0f));

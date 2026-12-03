@@ -570,9 +570,8 @@ TEST_CASE(
     REQUIRE(Phys.FindRagdollLimbPoses(Hero).size() == physics::RagdollLimbCount);
 
     std::string TuneErr;
-    REQUIRE(
-        Phys.GetRagdollTuning().PatchFromJson(nlohmann::json{{"LinearDamping", 0.65f}, {"TotalMassKg", 88.0f}}, TuneErr)
-    );
+    REQUIRE(Phys.GetRagdollTuning()
+                .PatchFromJson(nlohmann::json{{"linear_damping", 0.65f}, {"total_mass_kg", 88.0f}}, TuneErr));
     REQUIRE(Engine.StepFrame());
     CHECK(HeroRag->IsPhysicsActive());
 

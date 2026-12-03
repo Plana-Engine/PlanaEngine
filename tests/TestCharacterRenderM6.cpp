@@ -258,11 +258,15 @@ TEST_CASE(
     nlohmann::json PatchResult;
     std::string PatchErr;
     const nlohmann::json ToonPatch{
-        {"profiles", {{"closeup", {{"OutlineEnabled", false}, {"SeeThroughEnabled", false}, {"RimStrength", 0.0}}}}},
+        {"profiles",
+         {{"closeup",
+           {{"shading_outline_enabled", false},
+            {"shading_see_through_enabled", false},
+            {"shading_rim_strength", 0.0}}}}},
     };
     REQUIRE(Engine.GetTuningRegistry().PatchDomain("toon", ToonPatch, PatchResult, PatchErr));
     const nlohmann::json PostPatch{
-        {"profiles", {{"character_closeup", {{"DofEnabled", false}, {"BloomEnabled", false}}}}},
+        {"profiles", {{"character_closeup", {{"dof_enabled", false}, {"bloom_enabled", false}}}}},
     };
     REQUIRE(Engine.GetTuningRegistry().PatchDomain("postprocess", PostPatch, PatchResult, PatchErr));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -277,7 +281,7 @@ TEST_CASE(
 
     // 4. Invalid patches are rejected atomically.
     const u64 RevBefore = Engine.GetToonLook().GetRevision();
-    const nlohmann::json BadPatch{{"profiles", {{"closeup", {{"OutlineWidthPixels", -4.0}}}}}};
+    const nlohmann::json BadPatch{{"profiles", {{"closeup", {{"shading_outline_width_pixels", -4.0}}}}}};
     CHECK_FALSE(Engine.GetTuningRegistry().PatchDomain("toon", BadPatch, PatchResult, PatchErr));
     CHECK(Engine.GetToonLook().GetRevision() == RevBefore);
 
@@ -598,24 +602,31 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
     runtime::ToonLookStore Toon;
     std::string Err;
     const u64 Rev0 = Toon.GetRevision();
-    REQUIRE(Toon.PatchFromJson(nlohmann::json{{"RimStrength", 0.9}, {"OutlineDarkTint", {0.1, 0.2, 0.3}}}, Err));
+    REQUIRE(Toon.PatchFromJson(
+        nlohmann::json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}},
+        Err
+    ));
     CHECK(Toon.GetRevision() > Rev0);
     CHECK(Toon.GetProfile("").Shading.RimStrength == Catch::Approx(0.9f));
-    REQUIRE(Toon.PatchFromJson(nlohmann::json{{"IndirectMaxSaturation", 0.3}, {"IndirectMaxValueRatio", 1.5}}, Err));
+    REQUIRE(Toon.PatchFromJson(
+        nlohmann::json{{"shading_indirect_max_saturation", 0.3}, {"shading_indirect_max_value_ratio", 1.5}},
+        Err
+    ));
     CHECK(Toon.GetProfile("").Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
     CHECK(Toon.GetProfile("").Shading.IndirectMaxValueRatio == Catch::Approx(1.5f));
     CHECK(Toon.GetProfile("missing_profile").Shading.RimStrength == Catch::Approx(0.9f));
 
     // Rejected patch leaves the store untouched (range validation + unknown keys).
     const u64 Rev1 = Toon.GetRevision();
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"RampSkinShadowThreshold", 1.5}}, Err));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"IndirectMaxSaturation", 1.5}}, Err));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"SelfShadowSkipM", -0.1}}, Err));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"LightMax", 0.0}}, Err));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"RimLightFacing", 1.5}}, Err));
-    CHECK_FALSE(
-        Toon.PatchFromJson(nlohmann::json{{"IndirectMinValueRatio", 1.5}, {"IndirectMaxValueRatio", 1.0}}, Err)
-    );
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"ramp_skin_shadow_threshold", 1.5}}, Err));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_indirect_max_saturation", 1.5}}, Err));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_self_shadow_skip_m", -0.1}}, Err));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_light_max", 0.0}}, Err));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_rim_light_facing", 1.5}}, Err));
+    CHECK_FALSE(Toon.PatchFromJson(
+        nlohmann::json{{"shading_indirect_min_value_ratio", 1.5}, {"shading_indirect_max_value_ratio", 1.0}},
+        Err
+    ));
     CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"profiles", {{"x", {{"NotAField", 1}}}}}}, Err));
     CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"schema_version", 1}, {"bogus_key", 1}}, Err));
     CHECK(Toon.GetRevision() == Rev1);
@@ -643,20 +654,20 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
         nlohmann::json{
             {"profiles",
              {{"cine",
-               {{"DofEnabled", true},
-                {"DofMaxCocRadiusPixels", 10.0},
-                {"BloomMipCount", 4},
-                {"AoEnabled", true},
-                {"AoRadiusM", 0.5}}}}}
+               {{"dof_enabled", true},
+                {"dof_max_coc_radius_pixels", 10.0},
+                {"bloom_mip_count", 4},
+                {"ao_enabled", true},
+                {"ao_radius_m", 0.5}}}}}
         },
         Err
     ));
     CHECK(Post.GetProfile("cine").DofEnabled);
     CHECK_FALSE(Post.GetProfile("default").DofEnabled);
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"BloomMipCount", 9}}, Err));
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"MidHighlightPivot", 0.1}}, Err));
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"AoSliceCount", 0}}, Err));
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"AoRadiusM", 0.0}}, Err));
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"bloom_mip_count", 9}}, Err));
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"mid_highlight_pivot", 0.1}}, Err));
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"ao_slice_count", 0}}, Err));
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"ao_radius_m", 0.0}}, Err));
 
     render::RenderPostProcessSettings Applied{};
     Post.GetProfile("cine").ApplyTo(Applied);

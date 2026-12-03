@@ -45,58 +45,26 @@ const core::TypeDescriptor& VehicleGameplayTuningParams::DescribeType() {
             "VehicleGameplayTuningParams",
             "Content-layer vehicle enter/exit, arcade handling assist, and seat/steering-wheel tuning."
         )
-            .Field(
-                "EnterVehicleMaxRadiusM",
-                "EnterVehicleMaxRadiusM",
-                &VehicleGameplayTuningParams::EnterVehicleMaxRadiusM
-            )
-            .Field(
-                "EnterTransitionDurationSec",
-                "EnterTransitionDurationSec",
-                &VehicleGameplayTuningParams::EnterTransitionDurationSec
-            )
-            .Field(
-                "ExitTransitionDurationSec",
-                "ExitTransitionDurationSec",
-                &VehicleGameplayTuningParams::ExitTransitionDurationSec
-            )
-            .Field(
-                "MaxSafeExitVehicleSpeedKmh",
-                "MaxSafeExitVehicleSpeedKmh",
-                &VehicleGameplayTuningParams::MaxSafeExitVehicleSpeedKmh
-            )
-            .Field("TopSpeedKmh", "TopSpeedKmh", &VehicleGameplayTuningParams::TopSpeedKmh)
-            .Field("ReverseTopSpeedKmh", "ReverseTopSpeedKmh", &VehicleGameplayTuningParams::ReverseTopSpeedKmh)
-            .Field("ArcadeDriveAccelMps2", "ArcadeDriveAccelMps2", &VehicleGameplayTuningParams::ArcadeDriveAccelMps2)
-            .Field("ArcadeBrakeDecelMps2", "ArcadeBrakeDecelMps2", &VehicleGameplayTuningParams::ArcadeBrakeDecelMps2)
-            .Field("CoastDecelMps2", "CoastDecelMps2", &VehicleGameplayTuningParams::CoastDecelMps2)
-            .Field("ArcadeTurnAssist", "ArcadeTurnAssist", &VehicleGameplayTuningParams::ArcadeTurnAssist)
-            .Field(
-                "ArcadeLateralGripDamping",
-                "ArcadeLateralGripDamping",
-                &VehicleGameplayTuningParams::ArcadeLateralGripDamping
-            )
-            .Field("YawStabilityDamping", "YawStabilityDamping", &VehicleGameplayTuningParams::YawStabilityDamping)
-            .Field(
-                "DriverSeatLocalOffset",
-                "DriverSeatLocalOffset",
-                &VehicleGameplayTuningParams::DriverSeatLocalOffset
-            )
-            .Field("LeftExitLocalOffset", "LeftExitLocalOffset", &VehicleGameplayTuningParams::LeftExitLocalOffset)
-            .Field("RightExitLocalOffset", "RightExitLocalOffset", &VehicleGameplayTuningParams::RightExitLocalOffset)
-            .Field("TopExitLocalOffset", "TopExitLocalOffset", &VehicleGameplayTuningParams::TopExitLocalOffset)
-            .Field(
-                "SteeringWheelLocalCenter",
-                "SteeringWheelLocalCenter",
-                &VehicleGameplayTuningParams::SteeringWheelLocalCenter
-            )
-            .Field("SteeringWheelRadiusM", "SteeringWheelRadiusM", &VehicleGameplayTuningParams::SteeringWheelRadiusM)
-            .Field(
-                "SteeringWheelMaxSpinDeg",
-                "SteeringWheelMaxSpinDeg",
-                &VehicleGameplayTuningParams::SteeringWheelMaxSpinDeg
-            )
-            .Field("SteeringWheelTiltDeg", "SteeringWheelTiltDeg", &VehicleGameplayTuningParams::SteeringWheelTiltDeg)
+            .Field("EnterVehicleMaxRadiusM", &VehicleGameplayTuningParams::EnterVehicleMaxRadiusM)
+            .Field("EnterTransitionDurationSec", &VehicleGameplayTuningParams::EnterTransitionDurationSec)
+            .Field("ExitTransitionDurationSec", &VehicleGameplayTuningParams::ExitTransitionDurationSec)
+            .Field("MaxSafeExitVehicleSpeedKmh", &VehicleGameplayTuningParams::MaxSafeExitVehicleSpeedKmh)
+            .Field("TopSpeedKmh", &VehicleGameplayTuningParams::TopSpeedKmh)
+            .Field("ReverseTopSpeedKmh", &VehicleGameplayTuningParams::ReverseTopSpeedKmh)
+            .Field("ArcadeDriveAccelMps2", &VehicleGameplayTuningParams::ArcadeDriveAccelMps2)
+            .Field("ArcadeBrakeDecelMps2", &VehicleGameplayTuningParams::ArcadeBrakeDecelMps2)
+            .Field("CoastDecelMps2", &VehicleGameplayTuningParams::CoastDecelMps2)
+            .Field("ArcadeTurnAssist", &VehicleGameplayTuningParams::ArcadeTurnAssist)
+            .Field("ArcadeLateralGripDamping", &VehicleGameplayTuningParams::ArcadeLateralGripDamping)
+            .Field("YawStabilityDamping", &VehicleGameplayTuningParams::YawStabilityDamping)
+            .Field("DriverSeatLocalOffset", &VehicleGameplayTuningParams::DriverSeatLocalOffset)
+            .Field("LeftExitLocalOffset", &VehicleGameplayTuningParams::LeftExitLocalOffset)
+            .Field("RightExitLocalOffset", &VehicleGameplayTuningParams::RightExitLocalOffset)
+            .Field("TopExitLocalOffset", &VehicleGameplayTuningParams::TopExitLocalOffset)
+            .Field("SteeringWheelLocalCenter", &VehicleGameplayTuningParams::SteeringWheelLocalCenter)
+            .Field("SteeringWheelRadiusM", &VehicleGameplayTuningParams::SteeringWheelRadiusM)
+            .Field("SteeringWheelMaxSpinDeg", &VehicleGameplayTuningParams::SteeringWheelMaxSpinDeg)
+            .Field("SteeringWheelTiltDeg", &VehicleGameplayTuningParams::SteeringWheelTiltDeg)
             .Build();
     return Descriptor;
 }
@@ -108,16 +76,10 @@ const core::TypeDescriptor& VehicleOccupantComponent::DescribeType() {
             "VehicleOccupant",
             "Content-layer vehicle enter/drive/exit state machine for characters."
         )
-            .Field("enabled", "Enabled", &VehicleOccupantComponent::Enabled)
-            .EnumField(
-                "state",
-                "State",
-                &VehicleOccupantComponent::State,
-                GetVehicleOccupantStateEnumEntries(),
-                TelemetryFlags
-            )
-            .Field("occupied_vehicle", "OccupiedVehicle", &VehicleOccupantComponent::OccupiedVehicle, TelemetryFlags)
-            .Field("state_timer_sec", "StateTimerSec", &VehicleOccupantComponent::StateTimerSec, TelemetryFlags)
+            .Field("Enabled", &VehicleOccupantComponent::Enabled)
+            .EnumField("State", &VehicleOccupantComponent::State, GetVehicleOccupantStateEnumEntries(), TelemetryFlags)
+            .Field("OccupiedVehicle", &VehicleOccupantComponent::OccupiedVehicle, TelemetryFlags)
+            .Field("StateTimerSec", &VehicleOccupantComponent::StateTimerSec, TelemetryFlags)
             .Build();
     return Descriptor;
 }
@@ -129,11 +91,11 @@ const core::TypeDescriptor& VehicleGameplayComponent::DescribeType() {
             "VehicleGameplay",
             "Content-layer vehicle seat/arcade-assist gameplay attachment."
         )
-            .Field("enabled", "Enabled", &VehicleGameplayComponent::Enabled)
-            .Field("gameplay_tuning_profile", "GameplayTuningProfile", &VehicleGameplayComponent::GameplayTuningProfile)
-            .Field("enable_arcade_assist", "EnableArcadeAssist", &VehicleGameplayComponent::EnableArcadeAssist)
-            .Field("horn_active", "HornActive", &VehicleGameplayComponent::HornActive, TelemetryFlags)
-            .Field("driver", "Driver", &VehicleGameplayComponent::Driver, TelemetryFlags)
+            .Field("Enabled", &VehicleGameplayComponent::Enabled)
+            .Field("GameplayTuningProfile", &VehicleGameplayComponent::GameplayTuningProfile)
+            .Field("EnableArcadeAssist", &VehicleGameplayComponent::EnableArcadeAssist)
+            .Field("HornActive", &VehicleGameplayComponent::HornActive, TelemetryFlags)
+            .Field("Driver", &VehicleGameplayComponent::Driver, TelemetryFlags)
             .Build();
     return Descriptor;
 }
@@ -144,31 +106,11 @@ const core::TypeDescriptor& PedestrianImpactTuningParams::DescribeType() {
             "PedestrianImpactTuningParams",
             "Content-layer thresholds and launch impulse for knocking pedestrians into ragdoll on a hit."
         )
-            .Field(
-                "ImpactSpeedThresholdMps",
-                "ImpactSpeedThresholdMps",
-                &PedestrianImpactTuningParams::ImpactSpeedThresholdMps
-            )
-            .Field(
-                "ImpactImpulseThresholdNs",
-                "ImpactImpulseThresholdNs",
-                &PedestrianImpactTuningParams::ImpactImpulseThresholdNs
-            )
-            .Field(
-                "ContactUpwardPopImpulseNs",
-                "ContactUpwardPopImpulseNs",
-                &PedestrianImpactTuningParams::ContactUpwardPopImpulseNs
-            )
-            .Field(
-                "VehicleHitLaunchScale",
-                "VehicleHitLaunchScale",
-                &PedestrianImpactTuningParams::VehicleHitLaunchScale
-            )
-            .Field(
-                "VehicleHitUpwardScale",
-                "VehicleHitUpwardScale",
-                &PedestrianImpactTuningParams::VehicleHitUpwardScale
-            )
+            .Field("ImpactSpeedThresholdMps", &PedestrianImpactTuningParams::ImpactSpeedThresholdMps)
+            .Field("ImpactImpulseThresholdNs", &PedestrianImpactTuningParams::ImpactImpulseThresholdNs)
+            .Field("ContactUpwardPopImpulseNs", &PedestrianImpactTuningParams::ContactUpwardPopImpulseNs)
+            .Field("VehicleHitLaunchScale", &PedestrianImpactTuningParams::VehicleHitLaunchScale)
+            .Field("VehicleHitUpwardScale", &PedestrianImpactTuningParams::VehicleHitUpwardScale)
             .Build();
     return Descriptor;
 }
@@ -179,8 +121,8 @@ const core::TypeDescriptor& PedestrianImpactComponent::DescribeType() {
             "PedestrianImpact",
             "Content-layer high-speed hit knockdown (vehicle chassis overlap or solver contact) into ragdoll."
         )
-            .Field("enabled", "Enabled", &PedestrianImpactComponent::Enabled)
-            .Field("impact_tuning_profile", "ImpactTuningProfile", &PedestrianImpactComponent::ImpactTuningProfile)
+            .Field("Enabled", &PedestrianImpactComponent::Enabled)
+            .Field("ImpactTuningProfile", &PedestrianImpactComponent::ImpactTuningProfile)
             .Build();
     return Descriptor;
 }
