@@ -133,6 +133,7 @@ def main():
     exe = args.exe or default_exe()
     if exe is None or not os.path.isfile(exe):
         sys.exit("plana executable not found; build first or pass --exe")
+    exe = os.path.abspath(exe)  # Windows CreateProcess does not resolve a relative path with directories
     content_root = os.path.abspath(args.content_root)
     label = args.label or git_describe()
     out_dir = os.path.abspath(os.path.join(args.out_root, label))
