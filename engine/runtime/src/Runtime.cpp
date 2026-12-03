@@ -885,7 +885,6 @@ bool Runtime::StepFrame() {
             GameStep.SimulationPaused = TickPaused;
             GameStep.FreeCameraEnabled = Self->FreeCameraEnabled;
             GameStep.SimulationInputSuppressed = Self->SimulationInputSuppressed;
-            GameStep.RawInput = ActionInput;
             GameStep.ResolvedInput = &Self->CurrentTick.Resolved;
             Self->ActiveWorld.SetResource(GameStep);
         } else {
