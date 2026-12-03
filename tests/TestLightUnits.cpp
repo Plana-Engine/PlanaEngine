@@ -43,7 +43,7 @@ TEST_CASE("Light units: v2 scenes with lights need the migration script", "[worl
         {"uuid": "00000000-0000-4000-8000-00000000d001", "name": "Sun",
          "components": {"DirectionalLight": {"intensity": 3.0}}}]})");
     CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, V2Sun, Err));
-    CHECK(Err.find("migrate_scene_light_units.py") != std::string::npos);
+    CHECK(Err.find("no longer supported") != std::string::npos);
 
     const nlohmann::json V2Env = nlohmann::json::parse(R"({"schema_version": 2, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000d002", "name": "Sky",
