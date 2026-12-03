@@ -765,7 +765,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
 
 void VehicleSandboxModule::HandleRagdollImpactStage(
     gameplay::GameModuleContext& Context,
-    const gameplay::GameStepInfo& Step
+    const gameplay::GameStepInfo& /*Step*/
 ) {
     world::World& WorldRef = *Context.ActiveWorld;
     physics::PhysicsWorld& PhysWorld = *Context.Physics;
