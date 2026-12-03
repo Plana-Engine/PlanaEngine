@@ -363,6 +363,12 @@ PlanaEngine/
 - 게임 모듈은 `IGameModule::OnRegisterSystems`에서 받은 `gameplay::GameSystemRegistrar`로만 시스템을 추가합니다. 엔진 시스템 앵커(단계별 `After`/`Before` 기준 이름)는 [GameModule.h](../engine/gameplay/include/plana/gameplay/GameModule.h)에 있습니다.
 - 스케줄러 동작(선언 검사, 일시정지 틱 건너뛰기, RenderSync/Render의 구조 변경 금지, 월드 단위 데이터는 `World::SetResource`, 엔티티 단위는 컴포넌트)은 3.3 "시스템 스케줄러 & 리소스"가 원본입니다.
 
+### `workflow`: 작업 흐름
+- **빌드할 수 없는 곳(클라우드 세션)**: vcpkg 소스 다운로드가 막혀 전체 빌드는 CI에서만 돕니다. 푸시 전에 `scripts/quick_check.sh`로 바뀐 파일만 포맷·clang-tidy(사용자 정의 검사 포함) 검사를 합니다. clang-tidy가 파일을 파싱하므로 일반 C++ 컴파일 오류도 여기서 잡힙니다. Vulkan·SDL3·fastgltf처럼 여기 없는 헤더가 필요한 파일은 건너뜀으로 표시되고 CI가 검사합니다. 도구(clang-format 22.1.3, clang-tidy 22.1.8)와 헤더는 첫 실행 때 `build/quick_check/`에 받습니다.
+- **측정과 추정 구분**: 원인·효과를 보고할 때 직접 잰 값(명령·프레임 수·수치)과 코드만 읽고 세운 추정을 나눠 씁니다. 다른 스레드나 코디네이터가 넘긴 단서도 확인 전에는 추정으로 다룹니다.
+- **입력 고정 비교**: 결정성·전후 비교는 같은 빌드, 같은 씬 파일, 같은 콘텐츠로 돌립니다. 두 실행 사이에 무엇이 바뀌었는지(커밋, 씬 값, 셰이더 빌드)를 먼저 확인합니다. 입력이 바뀐 두 실행의 차이는 결정성 문제의 근거가 아닙니다.
+- **PC 세션 git 정리**: `.claude/settings.json`이 안전한 git 명령(`git fetch --prune`, `git pull --ff-only`, `git worktree list/prune/remove`, `git branch -d`, `claude/*` 브랜치 삭제·push)을 미리 허용합니다. 사용자에게 명령을 대신 실행해 달라고 하지 않도록 `git -C <경로>` 대신 저장소 루트에서 이 형태 그대로 실행합니다.
+
 ### `vulkan-in-rhi`: Vulkan은 `engine/rhi/src` 안에만
 - **목적**: 지금은 PC Vulkan 단일 백엔드지만(3.2), 나중에 DX12·Metal·콘솔 백엔드를 붙일 때 `engine/rhi/src/` 옆에 새 구현을 추가하는 일로 끝나게 합니다. Vulkan 호출이 렌더러·런타임·툴로 퍼지면 그 파일을 모두 고쳐야 합니다.
 - **현재 상태(2026-12-03 확인)**: Vulkan API 호출은 `engine/rhi/src/`의 `Device.cpp`·`CommandList.cpp`·`DeviceInternal.h`·`VmaUsage.cpp`에만 있고, `plana_rhi`가 `Vulkan::Headers`·`volk`·VMA를 `PRIVATE`로 링크합니다. 나머지 모듈은 `rhi::` 핸들과 열거형만 씁니다.

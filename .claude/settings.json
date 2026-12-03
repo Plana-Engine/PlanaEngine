@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git fetch --prune:*)",
+      "Bash(git pull --ff-only:*)",
+      "Bash(git worktree list:*)",
+      "Bash(git worktree prune:*)",
+      "Bash(git worktree remove:*)",
+      "Bash(git branch -d:*)",
+      "Bash(git branch -D claude/:*)",
+      "Bash(git push -u origin claude/:*)",
+      "Bash(git push origin claude/:*)"
+    ]
+  }
+}
