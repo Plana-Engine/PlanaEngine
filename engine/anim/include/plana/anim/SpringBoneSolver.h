@@ -47,6 +47,10 @@ struct SpringBoneTuningParams {
     f32 InertiaClampAngleDeg = 25.0f;
     f32 TeleportResetDistanceM = 2.0f;
     f32 MaxTailSpeedMps = 12.0f;
+    // Fraction of a chain anchor's animated motion that turns into swing (KawaiiPhysics' 1 - WorldDamping). The
+    // anchor is the nearest unsimulated ancestor of the chain (the head for hair, the hips for a skirt); the rest of
+    // its motion carries the chain along rigidly. 1 = the chain lags behind all body motion, 0 = it rides along.
+    f32 AnchorInertiaScale = 1.0f;
 
     SpringBoneWindParams Wind{};
 };
@@ -86,6 +90,8 @@ struct SpringBoneSimJoint {
     // joints sit between this joint and the next swinging one, none for a virtual tail in this joint's own frame.
     u32 TailPathBegin = 0;
     u32 TailPathCount = 0;
+    // Index into SpringBoneRig::AnchorJoints of this joint's chain anchor; -1 = the chain starts at a root joint.
+    i32 AnchorIndex = -1;
     core::Vec3 VirtualTailLocal{0.0f, 0.0f, 0.0f};
     f32 HitRadius = 0.0f;
     f32 Stiffness = 1.0f;
@@ -94,8 +100,14 @@ struct SpringBoneSimJoint {
     f32 DragForce = 0.5f;
     // Largest swing away from the animated rest direction (radians); 0 = unlimited.
     f32 MaxAngleRad = 0.0f;
+    // A chain rigid all the way down that has colliders: one rod that holds its animated pose and only colliders move
+    // (no inertia, forces or swing limit), like an MMD skirt on locked joints that a leg still pushes aside. It
+    // returns to the pose at most at MaxTailSpeedMps and never flips over a collider it sits entirely inside.
+    bool Locked = false;
     u32 ColliderRefBegin = 0;
     u32 ColliderRefCount = 0;
+    // First of ColliderRefCount entries in SpringBoneRig::ColliderAllowances.
+    u32 ColliderAllowanceBegin = 0;
 };
 
 struct SpringBoneRigNode {
@@ -126,8 +138,14 @@ struct SpringBoneRig {
     std::vector<SpringBoneRigNode> Nodes;  // parent-before-child order
     std::vector<SpringBoneSimJoint> SimJoints;
     std::vector<u32> TailPaths;
+    // Skeleton joints the chains ride on (never simulated themselves, so their matrices stay the animated pose).
+    std::vector<u32> AnchorJoints;
     std::vector<SpringBoneRigCollider> Colliders;
     std::vector<u32> ColliderRefs;
+    // Per spring joint and collider reference: how deep the joint's tail already sits inside the collider in the
+    // bind pose (model units). Only penetration beyond it is pushed out, so a collider that overlaps a chain by
+    // design (MMD thigh bodies around a skirt) still stops the leg from going through the skirt.
+    std::vector<f32> ColliderAllowances;
 };
 
 // Per-entity Verlet state (character model space): carried from tick to tick, so it lives in the entity's
@@ -143,6 +161,9 @@ struct SpringBoneSimState {
     std::vector<core::Vec3> PrevJointHeads;
     std::vector<core::Vec3> PrevRestTails;
     std::vector<SpringBoneModelCollider> PrevModelColliders;
+    // Animated anchor joint pose (model space) at the end of the last committed tick, per SpringBoneRig::AnchorJoints.
+    std::vector<core::Vec3> PrevAnchorPositions;
+    std::vector<core::Quat> PrevAnchorRotations;
     // Per-step scratch (colliders posed in model space), sized with the tails.
     std::vector<SpringBoneModelCollider> ModelColliders;
     core::WorldPos64 PrevEntityWorldPos{0.0, 0.0, 0.0};
@@ -174,6 +195,7 @@ struct SpringBoneStepInput {
     f32 StiffnessScale = 1.0f;
     f32 GravityScale = 1.0f;
     f32 DragScale = 1.0f;
+    f32 AnchorInertiaScale = 1.0f;
 };
 
 // World-space wind force at a world position / simulation time.

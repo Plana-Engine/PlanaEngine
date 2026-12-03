@@ -733,6 +733,13 @@ const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Multiplier on per-joint drag force"
             )
+            .Field(
+                "anchor_inertia_scale",
+                "AnchorInertiaScale",
+                &SpringBoneComponent::AnchorInertiaScale,
+                core::FieldFlags::Default,
+                "Multiplier on the share of a chain anchor's (head / hips) motion that turns into swing"
+            )
             .Build();
     return Desc;
 }
