@@ -564,22 +564,24 @@ struct DevToolsSession::ImplState {
         }
     }
 
-    // Saves the scene the cheapest mergeable way: when the target is the loaded scene file, only the
-    // fields edited in the Inspector are patched into it (nothing is written if there are none);
-    // otherwise (new scene, Save As to another path) the whole world is written.
+    // Saves only authored changes, never values the simulation moved (AGENTS.md rule 8): Runtime::SaveScene writes
+    // the loaded scene file with the agent's recorded changes (a copy of it for Save As to another path), then the
+    // fields edited in the Inspector are patched in. Nothing is written when the loaded file has no changes.
     bool SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutError) {
         OutSceneWritten = false;
         const std::string Path(ScenePathBuffer.data());
         const std::string& LoadedPath = RuntimePtr->GetLoadedScenePath();
-        const bool PatchLoadedFile = !Path.empty() && Path == LoadedPath && RuntimePtr->GetVfs().Exists(Path);
-        if (PatchLoadedFile) {
-            const bool HasEdits = PendingEditsScenePath == LoadedPath && !PendingSceneEdits.empty();
-            if (HasEdits && !RuntimePtr->PatchScene(Path, PendingSceneEdits, OutError)) {
+        const bool SameFile = !Path.empty() && Path == LoadedPath && RuntimePtr->GetVfs().Exists(Path);
+        const bool HasAgentEdits = !RuntimePtr->GetSceneEdits().IsEmpty();
+        const bool HasInspectorEdits = PendingEditsScenePath == LoadedPath && !PendingSceneEdits.empty();
+        if (!SameFile || HasAgentEdits) {
+            if (!RuntimePtr->SaveScene(Path, OutError)) {
                 return false;
             }
-            OutSceneWritten = HasEdits;
-        } else {
-            if (!RuntimePtr->SaveScene(Path, OutError)) {
+            OutSceneWritten = true;
+        }
+        if (HasInspectorEdits) {
+            if (!RuntimePtr->PatchScene(Path, PendingSceneEdits, OutError)) {
                 return false;
             }
             OutSceneWritten = true;

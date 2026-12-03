@@ -25,6 +25,7 @@
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/TuningStore.h"
@@ -68,6 +69,8 @@ struct Runtime::Impl {
     std::string WatchedTuningLogicalPath;
     std::string WatchedManifestLogicalPath;
     std::string LastLoadedSceneText;
+    // Authored changes since the scene was loaded (agent entity.spawn / entity.patch); SaveScene writes them.
+    world::SceneEditSet SceneEdits;
 
     std::unique_ptr<render::Renderer> RendererLayer;
     std::unique_ptr<core::LinearAllocator> FrameAllocator;

@@ -14,6 +14,7 @@
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/rhi/Device.h"
@@ -30,6 +31,7 @@ bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& Out
     Self->Physics.ResetSimulationState();
     Self->Anim.ResetState();
     Self->InputActions.SetActiveContext("Default");
+    Self->SceneEdits.Clear();
     SetSceneMode(render::DemoSceneKind::WorldScene);
     Self->MotionHistory.Clear();
     Self->Latch.Reset();
@@ -72,12 +74,60 @@ void Runtime::CheckSceneGameModuleRequirement() {
     Self->SceneGameModuleMismatch = Mismatch;
 }
 
-bool Runtime::SaveScene(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!world::SceneSerializer::SaveSceneFile(Self->ActiveWorld, Self->Vfs, LogicalOrPhysicalPath, OutError)) {
+bool Runtime::SaveScene(
+    std::string_view LogicalOrPhysicalPath,
+    std::string& OutError,
+    std::vector<core::Uuid>* OutSkipped
+) {
+    // Start from the loaded scene file as it is on disk now (other edits to it are kept), or from an empty
+    // scene with the world's header when nothing was loaded. Never from the live world: its values may have
+    // been moved by the simulation.
+    nlohmann::json Root;
+    const std::string& LoadedPath = Self->WatchedSceneLogicalPath;
+    std::string BaseText;
+    if (!LoadedPath.empty() && Self->Vfs.ReadText(LoadedPath, BaseText)) {
+        Root = nlohmann::json::parse(BaseText, nullptr, false);
+        if (Root.is_discarded() || !Root.is_object()) {
+            OutError =
+                std::format("loaded scene file '{}' is no longer valid JSON; fix or reload it first", LoadedPath);
+            return false;
+        }
+    } else {
+        Root = nlohmann::json{
+            {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
+            {"scene_name", Self->ActiveWorld.GetSceneName()},
+            {"entities", nlohmann::json::array()},
+        };
+        if (!Self->ActiveWorld.GetRequiredGameModule().empty()) {
+            Root["required_game_module"] = Self->ActiveWorld.GetRequiredGameModule();
+        }
+    }
+
+    std::vector<core::Uuid> Skipped;
+    Self->SceneEdits.ApplyTo(Root, Skipped);
+    if (!Self->Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(Root))) {
+        OutError = std::format("failed to write scene file '{}'", LogicalOrPhysicalPath);
         return false;
+    }
+    const bool SavedToLoadedFile = !LoadedPath.empty() &&
+        (LoadedPath == LogicalOrPhysicalPath ||
+         Self->Vfs.ResolveWritePath(LoadedPath) == Self->Vfs.ResolveWritePath(LogicalOrPhysicalPath));
+    if (SavedToLoadedFile) {
+        Self->SceneEdits.Clear();
+    }
+    if (OutSkipped != nullptr) {
+        *OutSkipped = std::move(Skipped);
     }
     RefreshWatchedSceneAfterWrite(LogicalOrPhysicalPath);
     return true;
+}
+
+world::SceneEditSet& Runtime::GetSceneEdits() noexcept {
+    return Self->SceneEdits;
+}
+
+const world::SceneEditSet& Runtime::GetSceneEdits() const noexcept {
+    return Self->SceneEdits;
 }
 
 bool Runtime::PatchScene(
@@ -112,6 +162,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
         Self->WatchedSceneLogicalPath.clear();
     }
     Self->LastLoadedSceneText.clear();
+    Self->SceneEdits.Clear();
     Self->MotionHistory.Clear();
     Self->Latch.Reset();
     Self->Stepper.Reset();

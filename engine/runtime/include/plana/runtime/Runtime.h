@@ -15,6 +15,7 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/RenderLookTuning.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 
 namespace plana::core {
@@ -221,7 +222,19 @@ public:
 
     // Declarative .scene.json and Tuning management (auto-registers files for Hot Reload).
     bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
-    bool SaveScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    // Writes the loaded scene file (re-read from disk; an empty scene after ClearWorldScene) with the recorded
+    // authored changes (GetSceneEdits) applied, so values the simulation moved are never saved (AGENTS.md
+    // rule 8). Saving to the loaded file clears the recorded changes. OutSkipped (optional) receives edited
+    // entities that are neither in the file nor spawned through the change set.
+    bool SaveScene(
+        std::string_view LogicalOrPhysicalPath,
+        std::string& OutError,
+        std::vector<core::Uuid>* OutSkipped = nullptr
+    );
+    // Authored changes since the scene was loaded or cleared. Every world edit that should be saveable
+    // (agent entity.spawn / entity.patch) records itself here right after it is applied.
+    [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
+    [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
     // Writes only the given edited fields into the scene file on disk (SceneSerializer::PatchSceneFile).
     bool PatchScene(
         std::string_view LogicalOrPhysicalPath,

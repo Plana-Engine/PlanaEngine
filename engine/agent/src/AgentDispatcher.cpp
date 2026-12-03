@@ -21,6 +21,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/TimelineComponent.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/TuningStore.h"
@@ -819,6 +820,7 @@ bool AgentDispatcher::HandleEntitySpawn(
     }
 
     WorldRef.SyncTransforms();
+    TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Created);
     TargetRuntime.SetSceneMode(render::DemoSceneKind::WorldScene);
     PLANA_LOG_INFO(
         "Agent",
@@ -849,6 +851,7 @@ bool AgentDispatcher::HandleEntityPatch(
     if (ShouldDestroy) {
         const std::string DeletedUuid = WorldRef.GetUuid(Target).ToString();
         const u64 DeletedId = Target.Pack64();
+        TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Target));
         (void)WorldRef.DestroyEntity(Target);
         OutResult = nlohmann::json{
             {"destroyed", true},
@@ -926,15 +929,35 @@ bool AgentDispatcher::HandleEntityPatch(
         NameComp.Tag = std::move(NewTag);
     }
 
+    // Each applied change is recorded right away (values as set, before any tick) for scene.save.
+    world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
+    const core::Uuid TargetUuid = WorldRef.GetUuid(Target);
+    if (HasSetName || HasSetTag) {
+        SceneEdits.RecordNameAndTag(WorldRef, Target);
+    }
+
     if (CompPatch != nullptr) {
         if (!WorldRef.ApplyEntityComponentsJson(Target, *CompPatch, OutError, core::FieldFlags::LiveTunable)) {
             return false;
+        }
+        for (const auto& [CompName, CompPayload] : CompPatch->items()) {
+            std::vector<std::string> Fields;
+            if (CompPayload.is_object()) {
+                for (const auto& [FieldKey, FieldValue] : CompPayload.items()) {
+                    (void)FieldValue;
+                    Fields.push_back(FieldKey);
+                }
+            }
+            SceneEdits.RecordFields(WorldRef, Target, CompName, Fields);
         }
     }
 
     if (!RemoveNames.empty()) {
         if (!WorldRef.RemoveEntityComponentsByName(Target, RemoveNames, OutError)) {
             return false;
+        }
+        for (const std::string& CompName : RemoveNames) {
+            SceneEdits.RecordComponentRemoved(TargetUuid, CompName);
         }
     }
 
@@ -944,6 +967,8 @@ bool AgentDispatcher::HandleEntityPatch(
             Trans = &WorldRef.AddOrReplace<world::TransformComponent>(Target);
         }
         Trans->SetLookAt(TargetPos);
+        const std::array<std::string, 1> LookAtFields = {"rotation"};
+        SceneEdits.RecordFields(WorldRef, Target, "Transform", LookAtFields);
     }
 
     WorldRef.SyncTransforms();
@@ -1434,13 +1459,20 @@ bool AgentDispatcher::HandleSceneSave(const nlohmann::json& Params, nlohmann::js
     if (PhysicalPath.empty()) {
         return false;
     }
-    if (!TargetRuntime.SaveScene(Path, OutError)) {
+    const usize EditedEntities = TargetRuntime.GetSceneEdits().GetEntityCount();
+    std::vector<core::Uuid> Skipped;
+    if (!TargetRuntime.SaveScene(Path, OutError, &Skipped)) {
         return false;
+    }
+    nlohmann::json SkippedJson = nlohmann::json::array();
+    for (const core::Uuid& Id : Skipped) {
+        SkippedJson.push_back(Id.ToString());
     }
     OutResult = nlohmann::json{
         {"saved", true},
         {"path", PhysicalPath},
-        {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
+        {"edited_entities", EditedEntities},
+        {"skipped_uuids", std::move(SkippedJson)},
     };
     return true;
 }
@@ -1896,8 +1928,11 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "scene_save",
             .RpcMethod = "scene.save",
-            .Description = "Save current ECS World into a diff-friendly .scene.json file. 'path' is a logical "
-                           "VFS path inside a writable mount such as 'game://scenes/<name>.scene.json'",
+            .Description = "Save the loaded scene file with the changes made by entity_spawn / entity_patch since it "
+                           "was loaded (values as they were set; positions the simulation moved are never saved). "
+                           "'path' is a logical VFS path inside a writable mount such as "
+                           "'game://scenes/<name>.scene.json'; another path saves a copy. Save only when the user "
+                           "asks or at the end of a headless batch job",
             .InputSchema = {
                 {"type", "object"},
                 {"required", {"path"}},
