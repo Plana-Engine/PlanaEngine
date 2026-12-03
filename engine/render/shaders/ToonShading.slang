@@ -262,7 +262,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
             float3 ViewL = mul(Globals.CameraRelativeView, float4(S.L, 0.0)).xyz;
             float2 ScreenL = float2(ViewL.x, -ViewL.y);
             float ScreenLLen = length(ScreenL);
-            float Facing = smoothstep(-0.1, 0.5, dot(Dir, ScreenL / max(ScreenLLen, 1e-4)));
+            // A back light wraps its rim further around the silhouette than a side light does.
+            float BackLit = saturate(dot(S.L, -S.V));
+            float Facing = smoothstep(-0.1 - 0.7 * BackLit, 0.5, dot(Dir, ScreenL / max(ScreenLLen, 1e-4)));
             float FacingMask = lerp(1.0, Facing, saturate(ScreenLLen * 2.0) * Globals.ToonLightLimitParams.y);
             Rim = Globals.ToonRimColorAndStrength.rgb *
                   lerp(S.BaseColor, float3(1.0, 1.0, 1.0), 0.5) *
