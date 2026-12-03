@@ -7,6 +7,7 @@ EntityRef field and rejects scenes that still carry the old keys:
   VehicleWheelVisual: vehicle_entity_uuid / vehicle_entity_name -> vehicle
   ThirdPersonCamera:  target_entity_uuid / target_entity_name   -> target
   SocketAttachment:   target_entity_uuid / target_entity_name   -> target
+  SkeletalMesh:       master_pose_entity_uuid                   -> master_pose
 A name is looked up among the scene's own entities (the first entity with that name, as the engine did).
 Rewritten files are written in the canonical JSON layout (scripts/format_json.py).
 
@@ -31,6 +32,7 @@ LINKS = (
     ("VehicleWheelVisual", "vehicle_entity_uuid", "vehicle_entity_name", "vehicle"),
     ("ThirdPersonCamera", "target_entity_uuid", "target_entity_name", "target"),
     ("SocketAttachment", "target_entity_uuid", "target_entity_name", "target"),
+    ("SkeletalMesh", "master_pose_entity_uuid", None, "master_pose"),
 )
 
 
@@ -51,7 +53,7 @@ def migrate_root(root):
                 continue
             changed += 1
             uuid = component.pop(old_uuid_key, ZERO_UUID) or ZERO_UUID
-            name = component.pop(old_name_key, "")
+            name = component.pop(old_name_key, "") if old_name_key else ""
             if uuid == ZERO_UUID and name:
                 uuid = first_uuid_by_name.get(name, ZERO_UUID)
                 if uuid == ZERO_UUID:

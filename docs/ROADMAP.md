@@ -157,7 +157,7 @@ flowchart TB
   - [x] **표정(Morph Targets), 모듈형 파츠, 반투명 패스 & 스키닝 LOD (`plana::asset`, `plana::render`, `plana::agent`)**:
     - `.passet` 바이너리 포맷 및 `tools/cooker`에 **Morph Target 델타 스트림(`MRHD`/`MRNM`/`MRP0`, 16바이트 해시 심 보존 `meshoptimizer` 리매핑 + Sparse Accessor 지원)** 및 `AnimationTargetProperty::MorphWeights` 쿠킹 확장, 스파스 활성 모프 GPU 평가(`GlobalMorphDeltaArena` + `ActiveMorphBuffers`: 표정·눈 깜빡임·립싱크, PBR/Toon·4-CSM·TAA `PrevWeight`·`SelectionOutline` 일관 지원, 비모프 메시 제로 오버헤드)
     - **`AlphaMode::Blend` 반투명 PBR 패스(`HdrTransparentPbrPass`)** 추가(단일 컬러 타깃 백투프론트 정렬 합성, VRoid 눈 하이라이트·바이저 정상 렌더링) 및 다중 스킨드 메시 프리팹 자동 전개
-    - `MasterPoseEntityUuid` 본 팔레트 Zero-Copy 공유 기반 **모듈형 캐릭터 파츠 조합**(머리·헤어·상의·하의·신발·액세서리를 파츠별 `SkeletalMesh` 엔티티로 교체, 처음의 슬롯형 `ModularCharacterComponent`는 2026-12 같은 일을 하는 길을 하나로 줄이며 제거)
+    - `MasterPose` 본 팔레트 Zero-Copy 공유 기반 **모듈형 캐릭터 파츠 조합**(머리·헤어·상의·하의·신발·액세서리를 파츠별 `SkeletalMesh` 엔티티로 교체, 처음의 슬롯형 `ModularCharacterComponent`는 2026-12 같은 일을 하는 길을 하나로 줄이며 제거)
     - 거리별 메시 **LOD(`Lods[0..3]`) 선택**, 원거리 애니메이션 업데이트 주기 쓰로틀링(`AnimLodThrottleConfig`), 래그돌 동적 바운딩 구 갱신, 순수 리플렉션 자동 인스펙터 연동 및 `AgentDispatcher` `"ragdoll"`·`"animgraph"` 도메인 연동
   - [x] **표준 풀 리그 휴머노이드 레퍼런스 에셋 & 자동 검증 (`content/`, `scripts/`, `tests/`)**:
     - CI/Headless 오프라인 재현용 오픈소스 휴머노이드 캐릭터 2종(`mpfb2_human.glb` 공식 CC0 MPFB2 53본 A-Pose + `vroid_sample_a.vrm` 공식 Pixiv VRoid 서브컬처 여성 캐릭터, `scripts/build_mpfb2_human.py`) 쿠킹 및 쇼케이스 씬(`content/scenes/m5_humanoid_showcase.scene.json`) 구성

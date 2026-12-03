@@ -30,9 +30,9 @@ struct SkeletalMeshComponent {
     std::string SkeletonAssetPath;
     std::string AvatarAssetPath;
     std::string MaterialOverridePath;
-    // Modular characters: each outfit part is its own SkeletalMesh entity whose MasterPoseEntityUuid names the body
+    // Modular characters: each outfit part is its own SkeletalMesh entity whose MasterPose links the body
     // entity; the part reuses the master's evaluated bone palette (zero copy) instead of animating itself.
-    core::Uuid MasterPoseEntityUuid{};
+    world::EntityRef MasterPose{};
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec2 UvScale{1.0f, 1.0f};
     bool CastShadows = true;

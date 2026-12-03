@@ -178,7 +178,7 @@
         "SkeletalMesh": {
           "avatar_asset_path": "vroid_sample_a/avatar",
           "cast_shadows": true,
-          "master_pose_entity_uuid": "00000000-0000-0000-0000-000000000000",
+          "master_pose": "00000000-0000-0000-0000-000000000000",
           "material_override_path": "",
           "mesh_asset_path": "vroid_sample_a",
           "skeleton_asset_path": "vroid_sample_a/skeleton",
