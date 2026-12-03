@@ -94,6 +94,8 @@ struct RenderPostProcessSettings {
     ToneMapOperator ToneMapper = ToneMapOperator::Aces;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Fxaa;
     bool AutoExposureEnabled = true;
+    // Active camera EV100 the runtime already applied to every light value (reported by Inspect(), not used here).
+    f32 CameraExposureEv100 = 0.0f;
     // Stops on top of the camera's EV100 pre-exposure (positive = brighter). Manual mode applies it directly;
     // auto mode adds it to the metered target and clamps the result to [Min, Max] stops.
     f32 ExposureCompensationEv = 0.0f;

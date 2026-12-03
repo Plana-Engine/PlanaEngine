@@ -110,7 +110,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     bool FoundAnyCamera = false;
     // Physical light units (AGENTS.md rule 20): lux / lumens / nits are pre-exposed with the active camera's EV100
     // here, so the renderer receives display-range values (no camera = the CameraComponent default EV100).
-    f32 Exposure = world::light_units::ExposureFromEv100(world::CameraComponent{}.ExposureEv100);
+    Scene.PostProcess.CameraExposureEv100 = world::CameraComponent{}.ExposureEv100;
+    f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
     Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
         [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::CameraComponent& Cam) {
             if (FoundPrimaryCamera) {
@@ -138,7 +139,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                 Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FocusDistance);
                 Scene.PostProcess.DepthOfField.ApertureFStop = std::clamp(Cam.ApertureFStop, 0.5f, 64.0f);
                 Scene.PostProcess.DepthOfField.SensorHeightMm = std::clamp(Cam.SensorHeightMm, 4.0f, 100.0f);
-                Exposure = world::light_units::ExposureFromEv100(std::clamp(Cam.ExposureEv100, -10.0f, 30.0f));
+                Scene.PostProcess.CameraExposureEv100 = std::clamp(Cam.ExposureEv100, -10.0f, 30.0f);
+                Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
                 FoundAnyCamera = true;
                 if (Cam.Primary) {
                     FoundPrimaryCamera = true;

@@ -4879,6 +4879,18 @@ nlohmann::json Renderer::Inspect() const {
         {"csm_splits_view_z", Impl->LastCascadeSplits},
         {"shadow_map_resolution", Impl->ShadowMapResolution},
         {"ibl_baked", !Impl->IblDirty && Impl->BrdfLutBaked},
+        // Physical light units (AGENTS.md rule 20): lights arrive pre-exposed by camera_ev100; auto-exposure then
+        // adjusts within [min, max] compensation stops on top of it (+ = brighter).
+        {"exposure",
+         {
+             {"camera_ev100", Impl->ActiveScene.PostProcess.CameraExposureEv100},
+             {"compensation_ev", Impl->ActiveScene.PostProcess.ExposureCompensationEv},
+             {"auto_exposure_enabled", Impl->ActiveScene.PostProcess.AutoExposureEnabled},
+             {"auto_min_compensation_ev", Impl->ActiveScene.PostProcess.AutoExposureMinCompensationEv},
+             {"auto_max_compensation_ev", Impl->ActiveScene.PostProcess.AutoExposureMaxCompensationEv},
+             {"sun_pre_exposed", Impl->ActiveScene.Environment.SunIntensity},
+             {"sky_pre_exposed", Impl->ActiveScene.Environment.IblIntensity},
+         }},
         {"local_lights",
          {
              {"light_count", Impl->LastStats.LocalLights},
