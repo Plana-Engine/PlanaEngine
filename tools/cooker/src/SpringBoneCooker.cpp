@@ -154,6 +154,7 @@ void ExtractVrm1SpringBones(const nlohmann::json& RawGltfJson, const nlohmann::j
                     JointJson["extras"].contains("plana") && JointJson["extras"]["plana"].is_object()) {
                     const f32 MaxAngle = core::JsonFloatOr(JointJson["extras"]["plana"], "maxAngle", 0.0f);
                     Joint.MaxAngleRad = std::isfinite(MaxAngle) ? std::max(0.0f, MaxAngle) : 0.0f;
+                    Joint.Rigid = core::JsonBoolOr(JointJson["extras"]["plana"], "rigid", false);
                 }
                 Joint.NodeLocalTranslation = ReadNodeLocalTranslation(RawGltfJson, Joint.NodeIndex);
                 Spring.Joints.push_back(Joint);
@@ -266,6 +267,7 @@ asset::SpringBoneJointDesc MakeJointDesc(
         : Raw.GravityDir;
     Desc.DragForce = Raw.DragForce;
     Desc.MaxAngleRad = Raw.MaxAngleRad;
+    Desc.Rigid = Raw.Rigid;
     return Desc;
 }
 

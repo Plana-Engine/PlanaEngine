@@ -9,7 +9,7 @@ What it produces:
                              (sparse), COLOR_0 alpha = PMX per-vertex edge scale (outline width),
                              humanoid joints renamed to VRM-style names for HumanoidAutoMapper,
                              and a `VRMC_springBone` extension built from the MMD rigid bodies
-                             (dynamic bodies -> spring chains with `extras.plana.maxAngle` from the
+                             (dynamic bodies -> spring chains with `extras.plana.maxAngle` / `rigid` from the
                              joint limits, kinematic bodies -> colliders per collision group), or from
                              hair / skirt bone name prefixes when the model has no dynamic bodies
   tex_<n>.<ext>              textures copied under ASCII names (BMP / TGA converted to PNG)
@@ -306,7 +306,9 @@ RIGID_SPRING_GRAVITY = 0.25
 RIGID_SPRING_MIN_STIFFNESS = 0.5
 RIGID_SPRING_MAX_STIFFNESS = 4.0
 RIGID_SPRING_STIFFNESS_PER_UNIT = 0.01  # per unit of mean |spring_rotation|
-RIGID_SPRING_LOCKED_ANGLE = 0.01  # radians, for joints whose rotation range is (almost) zero
+# Joints whose rotation range is below this (radians) cannot swing: `extras.plana.rigid`, so the previous swinging
+# joint carries the bone rigidly instead of the solver pinning a short pendulum to a near-zero cone.
+RIGID_SPRING_LOCKED_ANGLE = 1.0e-4
 
 
 def euler_yxz_rotate(rotation, vector):
@@ -372,12 +374,15 @@ def rigid_joint_params(body, joint):
     """SpringBone joint parameters for one dynamic rigid body and the PMX joint that holds it."""
     stiffness = RIGID_SPRING_MIN_STIFFNESS
     max_angle = 0.0
+    rigid = False
     if joint is not None:
         spring = sum(abs(v) for v in joint.spring_rotation) / 3.0
         stiffness = min(RIGID_SPRING_MAX_STIFFNESS, RIGID_SPRING_MIN_STIFFNESS + spring * RIGID_SPRING_STIFFNESS_PER_UNIT)
         reach = max(abs(v) for v in tuple(joint.rotation_min) + tuple(joint.rotation_max))
-        if reach < math.pi:
-            max_angle = max(reach, RIGID_SPRING_LOCKED_ANGLE)
+        if reach < RIGID_SPRING_LOCKED_ANGLE:
+            rigid = True
+        elif reach < math.pi:
+            max_angle = reach
     params = {
         "hitRadius": rigid_hit_radius(body),
         "stiffness": round(stiffness, 6),
@@ -386,7 +391,9 @@ def rigid_joint_params(body, joint):
         # Bullet's per-second damping in [0, 1) -> SpringBone drag; MMD hair (~0.99) lands near 0.7.
         "dragForce": round(min(0.95, max(0.05, 0.2 + 0.5 * body.angular_damping)), 6),
     }
-    if max_angle > 0.0:
+    if rigid:
+        params["extras"] = {"plana": {"rigid": True}}
+    elif max_angle > 0.0:
         params["extras"] = {"plana": {"maxAngle": round(max_angle, 6)}}
     return params
 
