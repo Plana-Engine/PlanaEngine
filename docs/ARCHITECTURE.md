@@ -317,4 +317,37 @@ PlanaEngine/
 
 ## 6. AI 에이전트 협업 규칙
 
-네이밍, 모듈 경계, 헤더 격리, 테스트 동반, 인스턴스 소유, 단일 설계 원본 등 코드 작업 규칙은 [AGENTS.md](../AGENTS.md)를 단일 원본으로 따릅니다.
+코드 작업 규칙은 [AGENTS.md](../AGENTS.md) 3절(규칙 1~21, 번호 고정)이 원본이며, 규칙마다 1~3줄과 검사 위치만 둡니다. 이유·예외·세부 절차는 위 설계 절이나 이 절의 6.N(규칙 N의 상세)에 두고 AGENTS가 가리킵니다. 같은 내용을 두 곳에 쓰지 않습니다. 여기 없는 번호는 AGENTS 본문으로 충분한 규칙입니다.
+
+### 6.7 테스트와 CI 검사 (규칙 7)
+- 빌드는 경고를 오류로 다루고 clang-tidy를 돌립니다. 로컬에 clang-tidy 22가 없으면 경고만 남기고 건너뛰며, `custom-explicit-numeric-type` 같은 사용자 정의 검사(`cmake/ClangTidyCustomChecks.yaml`)는 그 기능을 지원하는 clang-tidy에서만 돕니다. clang-format이 22.1.3과 다른 메이저 버전이면 CTest 검사는 포맷 부분을 경고와 함께 건너뜁니다.
+- Linux CI는 항상 clang-tidy 22를 돌립니다. PR 실행은 입력이 바뀌지 않은 파일의 캐시 결과를 재사용하고 main 푸시는 모든 파일을 검사하므로, 초록 CI가 기준 결과입니다.
+- GPU나 필요한 `Runtime`을 띄우지 못한 테스트는 `PLANA_TEST_GPU_UNAVAILABLE(Reason)`([tests/TestGpu.h](../tests/TestGpu.h))을 부릅니다. 로컬에서는 건너뜀으로 보고되고, `PLANA_REQUIRE_GPU=1`을 켠 CI 러너(Linux Lavapipe)에서는 실패합니다. `SUCCEED`/`WARN` 뒤 `return`은 GPU가 없을 때 통과로 보여 회귀를 숨기므로 쓰지 않습니다.
+
+### 6.9 ECS 상태 배치 (규칙 9)
+- **3단 배치**: 엔티티별 저장·복제 데이터는 ECS 컴포넌트(순수 값 구조체), 공유 밸런스 상수는 `TuningStore` JSON, SDK 핸들·캐시(`JPH::BodyID`, `VkBuffer`, 스키닝 행렬)는 `EntityId`로 키잉하고 `WorldLifecycleSubscription`으로 파괴를 구독하는 비공개 서브시스템 표에 둡니다.
+- **숨은 상태 금지와 `EntityRef`**: 3.3 "상태 배치 규칙"이 원본입니다. 서브시스템 표에는 버려도 결과가 같은 캐시만 두고(`ResetCaches()`), 엔티티는 이름으로 잇지 않습니다(이름은 겹치거나 바뀔 수 있음).
+- **`FieldFlags`**: 저장되는 영속 필드는 `FieldFlags::Default`, 명령 입력은 `Inspectable | LiveTunable`(`LiveTunable` = DevTools·에이전트가 실행 중 수정 가능), 계산된 텔레메트리는 `Inspectable`로 표시합니다.
+- **순회 중 구조 변경 금지**: `EachDeterministic` 안에서는 컴포넌트 추가·제거 같은 구조 변경을 하지 않고, 엔티티 삭제는 `QueueDestroyEntity`로 미룹니다(어서트 빌드에서 구조 변경은 어서트 실패).
+
+### 6.12 로컬 전용 콘텐츠 (규칙 12)
+- `content/local/` 아래는 종류별(`models/`, `scenes/`, ...) `<종류>/<에셋>/` 폴더로 묶고, 각 에셋 옆에 원본 readme·라이선스를 둡니다. 게임 프로젝트는 자기 `content/local/`을 씁니다.
+- 파생물(변환한 모델, 쿠킹된 `.passet`, 씬, 스크린샷, 골든)도 무시 경로(`content/local/`, `content/cooked/`, `build/`)에만 쓰고, 커밋된 씬·골든 테스트·패키지에서 참조하지 않습니다.
+- 이 파일을 쓰는 테스트·스크립트는 파일이 없으면 건너뜁니다(Catch2 `SKIP`). CI에는 이 파일이 없으므로 `scripts/smoke_scenes.ps1`로 로컬에서 확인합니다.
+- CTest `plana_local_content_check`([cmake/CheckLocalContentRefs.cmake](../cmake/CheckLocalContentRefs.cmake))는 커밋된 데이터 파일이 `local/`을 참조하는 경우만 잡습니다.
+
+### 6.13 게임 프로젝트 & 콘텐츠 루트 (규칙 13)
+- **디스크립터**: 데모와 실제 타이틀 모두 `games/<이름>/`에 두고 `plana_project.json`의 `"kind"`를 `"sample"` 또는 `"game"`으로, `name`을 디렉터리 이름으로, `game_module`을 `IGameModule::GetName()`으로 씁니다. CMakeLists.txt는 `IGameModule` STATIC 라이브러리를 만들고 `plana_add_game_project()`를 부르며, 실행 파일·DAG 검사·런처 항목은 생성됩니다(3.5 "게임 프로젝트 디스크립터", [cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)).
+- **폴더 구성**: 프로젝트 폴더에는 `plana_project.json`, `CMakeLists.txt`, `README.md`, `include/plana/games/<이름>/`, `src/`, `tests/`, `content/`만 둡니다. `content/`는 자기 콘텐츠 루트이며 루트 `content/`와 같은 이름의 `config/ models/ motions/ music/ prefabs/ scenes/ ui/`와 gitignore된 `local/ cooked/`만 둡니다. 그 밖의 것은 구성(configure) 단계에서 실패하므로 새 종류는 먼저 이 목록에 추가합니다.
+- **게임 규칙 상태 노출**: 에이전트가 플레이하는 데 필요한 게임 규칙 상태(운전 여부, 점수, 미션 단계)는 `IGameModule::Inspect()`로 냅니다(에이전트 `subsystem.inspect` `game`, `sim.step` `observe.game`). 요청 시에만 실행되며 상태를 바꾸면 안 됩니다(3.6 "AI 직접 플레이 경로").
+- **경로 접두어**: 코드·데이터의 콘텐츠 파일 경로(씬, 설정, LUT, `default_scene`)는 `engine://`(루트 `content/`) 또는 `game://`(실행 중인 게임의 `games/<이름>/content/`, `IGameModule::GetProjectName()`으로 마운트)를 붙입니다. 접두어 없는 경로는 어느 콘텐츠 루트에도 닿지 않고(읽기 실패 + VFS 로그, `ListFiles`는 `alias://` 디렉터리가 필요), `engine/x`는 `engine://x`의 다른 표기가 아닙니다. 쿠킹된 에셋 키(`pbr_test_kit/mesh_0`)는 파일 경로가 아니므로 접두어를 붙이지 않습니다(3.6 VFS).
+- **소유 방향**: 게임 규칙이 필요한 씬은 `"required_game_module"`을 선언하고 그 게임의 `content/scenes/`에 둡니다. 엔진 씬(루트 `content/`)은 이를 선언하지 않고 `game://`를 참조하지 않습니다(`Vehicle` 같은 엔진 컴포넌트를 소품으로 두는 것은 괜찮고, 게임 규칙이 필요한 테스트는 모듈을 직접 붙임). 게임 `content/`에는 루트 `content/`와 같은 상대 경로의 파일을 두지 않습니다. 한 게임만 쓰는 콘텐츠(씬, 튜닝)는 그 게임 `content/`에 두고, 엔진 테스트·쇼케이스는 `engine://`만 씁니다. CTest `plana_content_paths_check`([cmake/CheckContentPaths.cmake](../cmake/CheckContentPaths.cmake))가 이 방향과 데이터 안의 접두어를 검사합니다.
+- **내장 도형·머티리얼**: 박스·구·평면은 별도 컴포넌트 없이 `StaticMesh`가 `engine://primitives/box`·`sphere`·`plane`(파일 없음)을 가리키고, `engine://materials/checker`가 기본 체커 머티리얼입니다(3.6 VFS). 옛 씬은 `scripts/migrate_scene_procedural_mesh.py`로 변환합니다.
+
+### 6.17 인터페이스 전용 상속 (규칙 17)
+- 동작 공유는 상속이 아니라 조합과 자유 함수로 합니다.
+- `cmake/CheckArchitecture.cmake`는 기본 클래스 절을 선언 줄에서만 읽으므로 줄을 나누지 않습니다. 서드파티 base 예외는 `THIRD_PARTY_BASE_REGEX`(지금은 `JPH::`, `Catch::`)에 맞는 base를 `src/`·`tests/`의 어댑터에서만 허용합니다.
+
+### 6.18 스케줄된 시스템 (규칙 18)
+- 게임 모듈은 `IGameModule::OnRegisterSystems`에서 받은 `gameplay::GameSystemRegistrar`로만 시스템을 추가합니다. 엔진 시스템 앵커(단계별 `After`/`Before` 기준 이름)는 [GameModule.h](../engine/gameplay/include/plana/gameplay/GameModule.h)에 있습니다.
+- 스케줄러 동작(선언 검사, 일시정지 틱 건너뛰기, RenderSync/Render의 구조 변경 금지, 월드 단위 데이터는 `World::SetResource`, 엔티티 단위는 컴포넌트)은 3.3 "시스템 스케줄러 & 리소스"가 원본입니다.
