@@ -121,7 +121,7 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
     else()
         message(WARNING
             "${PLANA_CLANG_TIDY_EXE} (${_plana_clang_tidy_version}) has no --experimental-custom-checks; "
-            "custom checks in cmake/ClangTidyCustomChecks.yaml (AGENTS.md rule 15) are skipped.")
+            "custom checks in cmake/ClangTidyCustomChecks.yaml (AGENTS.md rule `auto-when-obvious`) are skipped.")
     endif()
     unset(_plana_clang_tidy_version)
     unset(_plana_clang_tidy_help)
@@ -148,7 +148,7 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
 endif()
 if(PLANA_ENFORCE_STYLE AND NOT PLANA_CLANG_TIDY_EXE)
     message(WARNING
-        "clang-tidy not found; identifier naming (AGENTS.md rule 1), C-style cast (google-readability-casting), and auto (rule 15) checks are "
+        "clang-tidy not found; identifier naming (AGENTS.md rule `naming`), C-style cast (google-readability-casting), and auto (rule `auto-when-obvious`) checks are "
         "skipped in this build. Install clang-tidy 22 (Visual Studio \"C++ Clang tools\" or pip install clang-tidy) "
         "and reconfigure.")
 endif()

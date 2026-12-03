@@ -224,8 +224,8 @@ public:
     bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     // Writes the loaded scene file (re-read from disk; an empty scene after ClearWorldScene) with the recorded
     // authored changes (GetSceneEdits) applied, so values the simulation moved are never saved (AGENTS.md
-    // rule 8). Saving to the loaded file clears the recorded changes. OutSkipped (optional) receives edited
-    // entities that are neither in the file nor spawned through the change set.
+    // rule `devtools-view-agents-edit`). Saving to the loaded file clears the recorded changes. OutSkipped (optional)
+    // receives edited entities that are neither in the file nor spawned through the change set.
     bool SaveScene(
         std::string_view LogicalOrPhysicalPath,
         std::string& OutError,

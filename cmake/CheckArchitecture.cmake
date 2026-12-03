@@ -1,7 +1,8 @@
-# Enforces PlanaEngine architecture rules that are not code style: public header isolation (AGENTS.md rule 2), no
-# Plana*/plana_* type prefixes (rule 1), interface-only inheritance (rule 17), no bare EntityId in components (rule 9),
-# and no clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5). Runs as CTest
-# `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
+# Enforces PlanaEngine architecture rules that are not code style: public header isolation (AGENTS.md rule
+# `header-isolation`), no Plana*/plana_* type prefixes (rule `naming`), interface-only inheritance (rule
+# `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), and no
+# clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5). Runs as CTest `plana_architecture_check`,
+# independent of PLANA_ENFORCE_STYLE.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckArchitecture.cmake
 cmake_minimum_required(VERSION 3.25)
 
@@ -33,7 +34,7 @@ file(GLOB_RECURSE ALL_CODE_FILES
     "${SOURCE_ROOT}/tests/*.cxx"
 )
 
-# Enforce AGENTS.md rule 2 Header Isolation: never leak OS/SDK/third-party headers in public headers.
+# Enforce AGENTS.md rule `header-isolation`: never leak OS/SDK/third-party headers in public headers.
 file(GLOB_RECURSE PUBLIC_HEADERS
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/engine/*/include/*.h"
@@ -72,10 +73,10 @@ endif()
 if(PREFIX_ERRORS)
     string(JOIN "\n" PREFIX_TEXT ${PREFIX_ERRORS})
     message(FATAL_ERROR
-        "Forbidden Plana*/plana_* type prefix detected (AGENTS.md rule 1 No-Prefix):\n${PREFIX_TEXT}")
+        "Forbidden Plana*/plana_* type prefix detected (AGENTS.md rule `naming`):\n${PREFIX_TEXT}")
 endif()
 
-# Enforce AGENTS.md rule 17 Interface-Only Inheritance: a type may derive only from interfaces (`I[A-Z]*`), every
+# Enforce AGENTS.md rule `interface-only-inheritance`: a type may derive only from interfaces (`I[A-Z]*`), every
 # derived type is `final` (no chains), no virtual inheritance, and third-party bases (Jolt, Catch2) only in
 # `src/`/`tests/` adapters. Base clauses must stay on the declaration line so this check sees them.
 set(INHERITANCE_ERRORS "")
@@ -135,7 +136,7 @@ endforeach()
 if(INHERITANCE_ERRORS)
     string(JOIN "\n" INHERITANCE_TEXT ${INHERITANCE_ERRORS})
     message(FATAL_ERROR
-        "Inheritance rule violation(s) detected (AGENTS.md rule 17 Interface-Only Inheritance):\n${INHERITANCE_TEXT}")
+        "Inheritance rule violation(s) detected (AGENTS.md rule `interface-only-inheritance`):\n${INHERITANCE_TEXT}")
 endif()
 
 # Enforce ARCHITECTURE.md 3.5 (multiplayer-ready basics) for game code: games/* may not reach the clock, threads,
@@ -174,11 +175,11 @@ if(GAME_CODE_ERRORS)
         "for time, gameplay::MakeTickRandom for random numbers, components/Tuning for state):\n${GAME_CODE_TEXT}")
 endif()
 
-# Enforce AGENTS.md rule 9 links: an ECS component (`struct <Name>Component`) never stores a bare world::EntityId,
-# a slot number that goes stale on save, rewind, scene reload or slot reuse, in any form (a member, a container or
-# optional of it, any namespace spelling). Use world::EntityRef (saves the Uuid, World::Resolve refreshes the cache).
-# Every engine/games header and source is scanned. Transient query/event structs (RaycastHit, contact events) are
-# not checked.
+# Enforce AGENTS.md rule `ecs-state-placement` links: an ECS component (`struct <Name>Component`) never stores a bare
+# world::EntityId, a slot number that goes stale on save, rewind, scene reload or slot reuse, in any form (a member, a
+# container or optional of it, any namespace spelling). Use world::EntityRef (saves the Uuid, World::Resolve refreshes
+# the cache). Every engine/games header and source is scanned. Transient query/event structs (RaycastHit, contact
+# events) are not checked.
 file(GLOB_RECURSE COMPONENT_HEADERS
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/engine/*.h"
@@ -204,5 +205,5 @@ endforeach()
 if(ENTITY_ID_MEMBER_ERRORS)
     string(JOIN "\n" ENTITY_ID_MEMBER_TEXT ${ENTITY_ID_MEMBER_ERRORS})
     message(FATAL_ERROR
-        "Component stores a bare EntityId (AGENTS.md rule 9; use world::EntityRef):\n${ENTITY_ID_MEMBER_TEXT}")
+        "Component stores a bare EntityId (AGENTS.md rule `ecs-state-placement`; use world::EntityRef):\n${ENTITY_ID_MEMBER_TEXT}")
 endif()

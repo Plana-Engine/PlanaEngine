@@ -11,10 +11,10 @@
 
 set(PLANA_GAME_PROJECT_SCHEMA_VERSION 1)
 
-# Standard games/<name>/ layout (AGENTS.md rule 13). A project folder may only hold these top-level entries, and
-# its content/ folder (the game's own content root) only these folders, which share their names with the root
-# content/ folder. local/ and cooked/ are gitignored (local-only assets, cooker output). Add a new kind of
-# content here first, so every game and every agent uses the same name for it.
+# Standard games/<name>/ layout (AGENTS.md rule `game-projects`). A project folder may only hold these top-level
+# entries, and its content/ folder (the game's own content root) only these folders, which share their names with the
+# root content/ folder. local/ and cooked/ are gitignored (local-only assets, cooker output). Add a new kind of content
+# here first, so every game and every agent uses the same name for it.
 set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src tests content)
 set(PLANA_GAME_CONTENT_FOLDERS config models motions music prefabs scenes ui local cooked)
 set(_PLANA_GAME_MAIN_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameMain.cpp.in")
@@ -85,7 +85,7 @@ function(_plana_check_game_project_layout PROJECT_DIR DESCRIPTOR_REL)
         string(JOIN "\n" _error_text ${_errors})
         message(FATAL_ERROR
             "${DESCRIPTOR_REL}: game project folder does not follow the standard layout "
-            "(AGENTS.md rule 13, PLANA_GAME_PROJECT_ENTRIES / PLANA_GAME_CONTENT_FOLDERS in "
+            "(AGENTS.md rule `game-projects`, PLANA_GAME_PROJECT_ENTRIES / PLANA_GAME_CONTENT_FOLDERS in "
             "cmake/PlanaGameProject.cmake):\n${_error_text}")
     endif()
 endfunction()
