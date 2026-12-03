@@ -83,7 +83,7 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "CameraTuningParams.CollisionRecoverRate",
     "CameraTuningParams.LookSensitivityDegPerUnit",
     "CameraTuningParams.FovBlendRate",
-    "GamepadCurveSettings.GamepadLookSensitivity",
+    "GamepadCurveParams.GamepadLookSensitivity",
     "Transform.LocalOffset",
     "Camera.FovYDegrees",
     "Camera.NearPlane",
@@ -246,7 +246,7 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
         }
     }
     Types.push_back(&physics::SurfaceMaterialParams::DescribeType());
-    Types.push_back(&platform::GamepadCurveSettings::DescribeType());
+    Types.push_back(&platform::GamepadCurveParams::DescribeType());
 
     std::set<std::string, std::less<>> Seen;
     std::ostringstream Missing;

@@ -285,13 +285,13 @@ namespace {
     return true;
 }
 
-void SanitizeGamepadSettings(GamepadCurveSettings& Settings) noexcept {
-    Settings.RadialDeadzone = std::clamp(Settings.RadialDeadzone, 0.0f, 0.85f);
-    Settings.AxialDeadzone = std::clamp(Settings.AxialDeadzone, 0.0f, 0.50f);
-    Settings.TriggerDeadzone = std::clamp(Settings.TriggerDeadzone, 0.0f, 0.85f);
-    Settings.StickResponseExponent = std::clamp(Settings.StickResponseExponent, 0.25f, 4.0f);
-    Settings.SignedAxisResponseExponent = std::clamp(Settings.SignedAxisResponseExponent, 0.25f, 4.0f);
-    Settings.GamepadLookSensitivity = std::clamp(Settings.GamepadLookSensitivity, 0.05f, 20.0f);
+void SanitizeGamepadCurve(GamepadCurveParams& Curve) noexcept {
+    Curve.RadialDeadzone = std::clamp(Curve.RadialDeadzone, 0.0f, 0.85f);
+    Curve.AxialDeadzone = std::clamp(Curve.AxialDeadzone, 0.0f, 0.50f);
+    Curve.TriggerDeadzone = std::clamp(Curve.TriggerDeadzone, 0.0f, 0.85f);
+    Curve.StickResponseExponent = std::clamp(Curve.StickResponseExponent, 0.25f, 4.0f);
+    Curve.SignedAxisResponseExponent = std::clamp(Curve.SignedAxisResponseExponent, 0.25f, 4.0f);
+    Curve.GamepadLookSensitivity = std::clamp(Curve.GamepadLookSensitivity, 0.05f, 20.0f);
 }
 
 [[nodiscard]] bool AnyButtonDown(const InputFrame& Frame, const std::vector<InputBinding>& Bindings) noexcept {
@@ -314,51 +314,51 @@ void SanitizeGamepadSettings(GamepadCurveSettings& Settings) noexcept {
 
 }  // namespace
 
-const core::TypeDescriptor& GamepadCurveSettings::DescribeType() {
+const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
     static const core::TypeDescriptor Desc =
-        core::TypeBuilder<GamepadCurveSettings>(
-            "GamepadCurveSettings",
+        core::TypeBuilder<GamepadCurveParams>(
+            "GamepadCurveParams",
             "Analog stick deadzones, trigger deadzone, and non-linear response curves"
         )
             .Field(
                 "RadialDeadzone",
-                &GamepadCurveSettings::RadialDeadzone,
+                &GamepadCurveParams::RadialDeadzone,
                 core::FieldFlags::Default,
                 "Radial analog stick inner deadzone [0..0.85]"
             )
             .Field(
                 "AxialDeadzone",
-                &GamepadCurveSettings::AxialDeadzone,
+                &GamepadCurveParams::AxialDeadzone,
                 core::FieldFlags::Default,
                 "Per-axis cardinal snap deadzone [0..0.5]"
             )
             .Field(
                 "TriggerDeadzone",
-                &GamepadCurveSettings::TriggerDeadzone,
+                &GamepadCurveParams::TriggerDeadzone,
                 core::FieldFlags::Default,
                 "Analog L2/R2 trigger deadzone [0..0.85]"
             )
             .Field(
                 "StickResponseExponent",
-                &GamepadCurveSettings::StickResponseExponent,
+                &GamepadCurveParams::StickResponseExponent,
                 core::FieldFlags::Default,
                 "Movement/look stick power curve exponent (1.0 = linear)"
             )
             .Field(
                 "SignedAxisResponseExponent",
-                &GamepadCurveSettings::SignedAxisResponseExponent,
+                &GamepadCurveParams::SignedAxisResponseExponent,
                 core::FieldFlags::Default,
                 "Non-linear response curve exponent for signed 1D analog axes"
             )
             .Field(
                 "GamepadLookSensitivity",
-                &GamepadCurveSettings::GamepadLookSensitivity,
+                &GamepadCurveParams::GamepadLookSensitivity,
                 core::FieldFlags::Default,
                 "Right-stick camera look speed multiplier"
             )
             .Field(
                 "InvertLookY",
-                &GamepadCurveSettings::InvertLookY,
+                &GamepadCurveParams::InvertLookY,
                 core::FieldFlags::Default,
                 "Invert vertical camera look axis"
             )
@@ -373,7 +373,7 @@ InputActionMap::InputActionMap() {
 void InputActionMap::ResetDefaults() {
     ActiveContext = "Default";
     UiOverlayActive = false;
-    GamepadSettings = GamepadCurveSettings{};
+    GamepadCurve = GamepadCurveParams{};
     Contexts.clear();
     CodeContexts.clear();
 
@@ -441,9 +441,9 @@ bool InputActionMap::IsContextActionDown(
     return It != Ctx->Actions.end() && AnyButtonDown(Frame, It->second);
 }
 
-void InputActionMap::SetGamepadSettings(const GamepadCurveSettings& Settings) {
-    GamepadSettings = Settings;
-    SanitizeGamepadSettings(GamepadSettings);
+void InputActionMap::SetGamepadCurve(const GamepadCurveParams& NewCurve) {
+    GamepadCurve = NewCurve;
+    SanitizeGamepadCurve(GamepadCurve);
     ++Revision;
 }
 
@@ -549,18 +549,18 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
     if (Frame.HasGamepadAnalog) {
         ShapedLeftStick = ApplyStickDeadzoneAndCurve(
             Frame.RawLeftStick,
-            GamepadSettings.RadialDeadzone,
-            GamepadSettings.AxialDeadzone,
-            GamepadSettings.StickResponseExponent
+            GamepadCurve.RadialDeadzone,
+            GamepadCurve.AxialDeadzone,
+            GamepadCurve.StickResponseExponent
         );
         ShapedRightStick = ApplyStickDeadzoneAndCurve(
             Frame.RawRightStick,
-            GamepadSettings.RadialDeadzone,
-            GamepadSettings.AxialDeadzone,
-            GamepadSettings.StickResponseExponent
+            GamepadCurve.RadialDeadzone,
+            GamepadCurve.AxialDeadzone,
+            GamepadCurve.StickResponseExponent
         );
-        ShapedLeftTrigger = ApplyTriggerDeadzone(Frame.RawLeftTrigger, GamepadSettings.TriggerDeadzone);
-        ShapedRightTrigger = ApplyTriggerDeadzone(Frame.RawRightTrigger, GamepadSettings.TriggerDeadzone);
+        ShapedLeftTrigger = ApplyTriggerDeadzone(Frame.RawLeftTrigger, GamepadCurve.TriggerDeadzone);
+        ShapedRightTrigger = ApplyTriggerDeadzone(Frame.RawRightTrigger, GamepadCurve.TriggerDeadzone);
     }
 
     if (Out.UiOverlayActive) {
@@ -593,8 +593,8 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
 
     const f32 DtScale = (Frame.DeltaSeconds > 0.0f) ? (Frame.DeltaSeconds * 60.0f) : 1.0f;
     core::Vec2 CombinedLook =
-        Frame.LookDelta + ShapedRightStick * (GamepadSettings.GamepadLookSensitivity * 12.0f * DtScale);
-    if (GamepadSettings.InvertLookY) {
+        Frame.LookDelta + ShapedRightStick * (GamepadCurve.GamepadLookSensitivity * 12.0f * DtScale);
+    if (GamepadCurve.InvertLookY) {
         CombinedLook.y = -CombinedLook.y;
     }
     Out.LookDelta = CombinedLook;
@@ -631,23 +631,23 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
                 AccumulateMaxAbs(Frame.MoveAxis.y);
             }
             if (AxisDef.UseLeftStickX && Frame.HasGamepadAnalog && std::abs(Frame.RawLeftStick.x) > 1e-5f) {
-                const f32 Exp = AxisDef.UseSignedAxisCurve ? GamepadSettings.SignedAxisResponseExponent
-                                                           : GamepadSettings.StickResponseExponent;
+                const f32 Exp = AxisDef.UseSignedAxisCurve ? GamepadCurve.SignedAxisResponseExponent
+                                                           : GamepadCurve.StickResponseExponent;
                 const core::Vec2 Curved = ApplyStickDeadzoneAndCurve(
                     core::Vec2{Frame.RawLeftStick.x, 0.0f},
-                    GamepadSettings.RadialDeadzone,
-                    GamepadSettings.AxialDeadzone,
+                    GamepadCurve.RadialDeadzone,
+                    GamepadCurve.AxialDeadzone,
                     Exp
                 );
                 AccumulateMaxAbs(Curved.x);
             }
             if (AxisDef.UseLeftStickY && Frame.HasGamepadAnalog && std::abs(Frame.RawLeftStick.y) > 1e-5f) {
-                const f32 Exp = AxisDef.UseSignedAxisCurve ? GamepadSettings.SignedAxisResponseExponent
-                                                           : GamepadSettings.StickResponseExponent;
+                const f32 Exp = AxisDef.UseSignedAxisCurve ? GamepadCurve.SignedAxisResponseExponent
+                                                           : GamepadCurve.StickResponseExponent;
                 const core::Vec2 Curved = ApplyStickDeadzoneAndCurve(
                     core::Vec2{0.0f, Frame.RawLeftStick.y},
-                    GamepadSettings.RadialDeadzone,
-                    GamepadSettings.AxialDeadzone,
+                    GamepadCurve.RadialDeadzone,
+                    GamepadCurve.AxialDeadzone,
                     Exp
                 );
                 AccumulateMaxAbs(Curved.y);
@@ -724,7 +724,7 @@ nlohmann::json InputActionMap::ToJson() const {
     return nlohmann::json{
         {"schema_version", 2},
         {"default_context", ActiveContext},
-        {"gamepad", GamepadCurveSettings::DescribeType().SerializeToJson(&GamepadSettings)},
+        {"gamepad", GamepadCurveParams::DescribeType().SerializeToJson(&GamepadCurve)},
         {"contexts", std::move(ContextsJson)},
     };
 }
@@ -761,11 +761,10 @@ bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string&
     }
 
     if (PatchJson.contains("gamepad") && !PatchJson["gamepad"].is_null()) {
-        if (!GamepadCurveSettings::DescribeType()
-                 .PatchFromJson(&Staged.GamepadSettings, PatchJson["gamepad"], OutError)) {
+        if (!GamepadCurveParams::DescribeType().PatchFromJson(&Staged.GamepadCurve, PatchJson["gamepad"], OutError)) {
             return false;
         }
-        SanitizeGamepadSettings(Staged.GamepadSettings);
+        SanitizeGamepadCurve(Staged.GamepadCurve);
     }
 
     if (PatchJson.contains("contexts") && !PatchJson["contexts"].is_null()) {

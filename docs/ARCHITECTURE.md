@@ -412,6 +412,20 @@ PlanaEngine/
 - **규칙**: Markdown 문서(루트 `*.md`, `docs/`, `games/`)에 적은 저장소 경로는 실제로 있어야 합니다. 파일을 옮기거나 지우는 변경에서 그 파일을 가리키는 문서도 함께 고칩니다. `<이름>`, `*`, `{a,b}` 같은 자리표시자가 있으면 그 앞 폴더까지만 확인합니다.
 - **예외**: `cmake/CheckDocPaths.cmake`의 짧은 목록에만 둡니다. 빌드나 사용자가 만드는 폴더(`content/local`, `content/cooked`), 계획 중인 경로, 경로가 아닌 이름(MCP `tools/list`)입니다. 목록에는 이유를 함께 적습니다.
 
+### `type-suffixes`: 타입 접미사는 뜻이 정해져 있음
+- **목적**: 예전에는 같은 종류의 값이 `Config`/`Settings`/`Params`로 섞여 있어서(입력 튜닝 파일의 게임패드 곡선은 `GamepadCurveSettings`, 다른 튜닝은 `*Params`), AI가 이름만 보고 "핫 리로드되는 값인지, 시작할 때 한 번 정하는 값인지"를 알 수 없었습니다. 또 렌더러로 가는 값 23개가 `CameraView.h` 한 파일에 있어서 파일 이름으로 찾을 수 없었습니다.
+- **뜻**:
+  - `Config`: 시스템을 만들 때 넘기는 값(`RuntimeConfig`, `RendererConfig`). 시스템이 살아 있는 동안 바뀌지 않습니다.
+  - `Params`: `content/config` 튜닝 프로필의 값과 그 일부(`VehicleTuningParams`, `ToonShadingParams`, `GamepadCurveParams`). 핫 리로드와 `tuning.patch`로 바뀝니다. `Gpu*Params`는 셰이더 상수 블록입니다.
+  - `Settings`: 렌더러나 디버그 그리기가 매 프레임 읽는 값(`render/RenderSettings.h`의 `Render*Settings`, `PhysicsDebugDrawSettings`). 보통 런타임이 `Params`에서 만듭니다.
+  - `Desc`: 리소스를 만들 때의 설명이나 바이너리 파일의 레코드 하나(`TextureDesc`, `MeshHeaderBinaryDesc`).
+  - `Options`: 한 번의 호출이나 명령줄 실행의 입력(`GltfCookOptions`, `CliOptions`).
+  - `State`: 시스템이 가진 바뀌는 런타임 상태.
+  - `Info`: 조회 결과로 돌려주는 읽기 전용 사실.
+- **반사 대상**: 씬 파일에 저장되는 `*Component`와 튜닝 파일에 저장되는 `*Params`만 `TypeBuilder`로 반사합니다. 그래서 `Config`·`Settings`가 파일이나 패치로 바뀌는 일은 생기지 않습니다.
+- **렌더 헤더**: 매 프레임 스냅숏은 `render/RenderScene.h`(`RenderScene`, `RenderObject`, `RenderLocalLight`), 카메라는 `render/CameraData.h`, 룩 설정은 `render/RenderSettings.h`에 있습니다. 파일 이름이 안에 든 주 타입 이름입니다.
+- **검사**: `cmake/CheckArchitecture.cmake`가 동의어 접미사(`Parameters`, `Param`, `Configuration`, `Cfg`, `Setting`, `Prefs`, `Opts`, `Option`, `Props`)와 `TypeBuilder<X>`의 `X`가 `Component`나 `Params`로 끝나는지 봅니다. 접미사가 뜻에 맞는지는 리뷰에서 봅니다.
+
 ### `function-size`: 함수는 200줄 이하
 - **목적**: 긴 함수는 AI가 맥락을 잃고 엉뚱한 곳을 고치는 대표 원인입니다. 단계마다 이름 있는 함수로 나누면 읽을 범위가 줄고, 단계 이름이 곧 목차가 됩니다.
 - **나누는 방법**: 동작을 바꾸지 않는 기계적 이동을 먼저 합니다. 여러 단계가 함께 쓰는 지역 상태는 작업 구조체(`GltfCookJob`, `RenderExtractContext`, `Renderer::ImplState::FrameState`)에 모으고, 각 단계 함수 첫머리에서 예전 이름으로 다시 묶어 옮긴 코드를 그대로 읽히게 합니다.

@@ -10,7 +10,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
-#include "plana/render/CameraView.h"
+#include "plana/render/RenderSettings.h"
 #include "plana/runtime/RenderLookTuningFwd.h"
 #include "plana/world/ProfileTuningStore.h"
 

@@ -17,7 +17,7 @@ namespace plana::platform {
 
 class VirtualFileSystem;
 
-struct GamepadCurveSettings {
+struct GamepadCurveParams {
     f32 RadialDeadzone = 0.14f;
     f32 AxialDeadzone = 0.04f;
     f32 TriggerDeadzone = 0.06f;
@@ -186,10 +186,10 @@ public:
         const InputFrame& Frame
     ) const;
 
-    [[nodiscard]] const GamepadCurveSettings& GetGamepadSettings() const noexcept {
-        return GamepadSettings;
+    [[nodiscard]] const GamepadCurveParams& GetGamepadCurve() const noexcept {
+        return GamepadCurve;
     }
-    void SetGamepadSettings(const GamepadCurveSettings& Settings);
+    void SetGamepadCurve(const GamepadCurveParams& NewCurve);
 
     [[nodiscard]] static core::Vec2 ApplyStickDeadzoneAndCurve(
         core::Vec2 RawStick,
@@ -256,7 +256,7 @@ private:
 
     std::string ActiveContext = "Default";
     bool UiOverlayActive = false;
-    GamepadCurveSettings GamepadSettings{};
+    GamepadCurveParams GamepadCurve{};
     std::unordered_map<std::string, InputContextBindings> Contexts;
     // Contexts registered from code (game modules). LoadFromJson keeps them unless the JSON defines the same name,
     // so a hot reload of input_bindings.json never drops a game's context.

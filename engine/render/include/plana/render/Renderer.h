@@ -5,11 +5,11 @@
 #include <string>
 
 #include "plana/core/Types.h"
-#include "plana/render/CameraView.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/GpuAssetCache.h"
 #include "plana/render/OverlayTypes.h"
 #include "plana/render/RenderGraph.h"
+#include "plana/render/RenderScene.h"
 
 namespace plana::asset {
 class AssetManager;

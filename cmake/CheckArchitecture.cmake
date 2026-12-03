@@ -411,3 +411,39 @@ if(MILESTONE_LABEL_ERRORS)
         "Say what the code does now instead of naming a ROADMAP milestone (AGENTS.md rule `no-milestone-labels`):\n"
         "${MILESTONE_LABEL_TEXT}")
 endif()
+
+# AGENTS.md rule `type-suffixes`: a type's suffix says what kind of data it is (Config = what a system is created
+# with, Params = tuning profile values, Settings = per-frame values the renderer or debug draw reads, Desc =
+# creation or binary record description, Options = inputs of one call or command line, State = mutable runtime
+# state, Info = read-only query result). Synonyms of these suffixes are not used, and only components and tuning
+# Params are reflected.
+set(TYPE_SUFFIX_ERRORS "")
+set(TYPE_SUFFIX_SYNONYM_REGEX
+    "(struct|class)[ \t]+[A-Z][A-Za-z0-9]*(Parameters|Param|Configuration|Cfg|Setting|Prefs|Opts|Option|Props)[ \t\r\n{:;]")
+set(REFLECTED_TYPE_REGEX "TypeBuilder<([A-Za-z0-9_:]+)>")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    if(FILE_PATH MATCHES "^${SOURCE_ROOT}/tests/")
+        continue()
+    endif()
+    file(READ "${FILE_PATH}" FILE_TEXT)
+    string(REGEX MATCHALL "${TYPE_SUFFIX_SYNONYM_REGEX}" SYNONYM_MATCHES "${FILE_TEXT}")
+    foreach(SYNONYM_MATCH IN LISTS SYNONYM_MATCHES)
+        string(STRIP "${SYNONYM_MATCH}" SYNONYM_MATCH)
+        list(APPEND TYPE_SUFFIX_ERRORS "  - ${FILE_PATH}: '${SYNONYM_MATCH}' uses a synonym of a fixed type suffix")
+    endforeach()
+    string(REGEX MATCHALL "${REFLECTED_TYPE_REGEX}" REFLECTED_MATCHES "${FILE_TEXT}")
+    foreach(REFLECTED_MATCH IN LISTS REFLECTED_MATCHES)
+        string(REGEX MATCH "${REFLECTED_TYPE_REGEX}" UNUSED "${REFLECTED_MATCH}")
+        set(REFLECTED_TYPE "${CMAKE_MATCH_1}")
+        # `Self` is the alias the profiled look tuning types (ToonLookParams, ...) use for themselves.
+        if(NOT REFLECTED_TYPE MATCHES "(Component|Params)$" AND NOT REFLECTED_TYPE STREQUAL "Self"
+           AND NOT FILE_PATH MATCHES "/engine/core/")
+            list(APPEND TYPE_SUFFIX_ERRORS
+                "  - ${FILE_PATH}: reflects ${REFLECTED_TYPE}; only *Component and tuning *Params types are reflected")
+        endif()
+    endforeach()
+endforeach()
+if(TYPE_SUFFIX_ERRORS)
+    string(JOIN "\n" TYPE_SUFFIX_TEXT ${TYPE_SUFFIX_ERRORS})
+    message(FATAL_ERROR "Type suffixes have fixed meanings (AGENTS.md rule `type-suffixes`):\n${TYPE_SUFFIX_TEXT}")
+endif()
