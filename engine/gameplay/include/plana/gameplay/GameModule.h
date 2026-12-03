@@ -4,6 +4,7 @@
 #include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "plana/core/Types.h"
 #include "plana/platform/InputActionMap.h"
@@ -25,15 +26,13 @@ class World;
 
 namespace plana::gameplay {
 
+// The fixed tick a game system runs in. Game systems run only on ticks that advance time: a paused tick (or a
+// simulation speed of 0) skips them, so DeltaSeconds is always > 0 and no "am I paused?" check is needed.
 struct GameStepInfo {
-    u64 FrameIndex = 0;
     u64 SimTick = 0;
-    f64 FixedDeltaSeconds = 1.0 / 60.0;
-    f64 EffectiveSimDeltaSeconds = 0.0;
-    bool SimulationPaused = false;
-    bool FreeCameraEnabled = false;
-    bool SimulationInputSuppressed = false;
-    // Gameplay reads input only as named actions/axes (no raw keys; ARCHITECTURE.md 3.5).
+    // Simulated seconds this tick advances: the fixed step times the simulation speed.
+    f64 DeltaSeconds = 0.0;
+    // Gameplay reads input only as named actions/axes (no raw keys; ARCHITECTURE.md 3.5). Never null.
     const platform::ResolvedInputActions* ResolvedInput = nullptr;
 };
 
@@ -50,10 +49,51 @@ struct GameModuleContext {
 // Body of a game system: the module's engine service view and the current fixed tick.
 using GameSystemFunction = std::function<void(GameModuleContext&, const GameStepInfo&)>;
 
-// Adapts a game system body to world::SystemDesc::Run. The runtime publishes GameModuleContext and
-// GameStepInfo as World resources for every fixed tick of a world scene; the body is skipped when
-// either is missing (demo scenes) or the context has no world/physics.
-[[nodiscard]] world::SystemFunction MakeGameSystemRun(GameSystemFunction Body);
+// The fixed-tick stages of world::SystemStage. Per-frame stages (RenderSync, Render) are not here: game state
+// changes only in fixed ticks and rendering only reads it (ARCHITECTURE.md 3.5).
+enum class GameSystemStage : u8 {
+    Input = 0,
+    PrePhysics = 1,
+    Physics = 2,
+    TransformSync = 3,
+    PostPhysics = 4,
+    Anim = 5,
+};
+
+[[nodiscard]] world::SystemStage ToSystemStage(GameSystemStage Stage) noexcept;
+
+struct GameSystemDesc {
+    // "<project_name>.<system>", e.g. "vehicle_sandbox.enter_exit" (project_name = IGameModule::GetProjectName(),
+    // or GetName() for a module without a project).
+    std::string Name{};
+    GameSystemStage Stage = GameSystemStage::PrePhysics;
+    // Same meaning as world::SystemDesc: ordering names and the components read/written by reflection name.
+    std::vector<std::string> After{};
+    std::vector<std::string> Before{};
+    std::vector<std::string> Reads{};
+    std::vector<std::string> Writes{};
+    GameSystemFunction Run{};
+};
+
+// What IGameModule::OnRegisterSystems gets instead of the SystemScheduler: it can only add systems, only in
+// fixed-tick stages and only under the module's own name prefix. Engine systems cannot be removed, disabled or
+// replaced from game code. The runtime publishes GameModuleContext and GameStepInfo as World resources for each
+// fixed tick of a world scene; a body is skipped when either is missing (demo scenes) or the tick is paused.
+class GameSystemRegistrar {
+public:
+    GameSystemRegistrar(world::SystemScheduler& InSystems, std::string InNamePrefix);
+
+    bool Add(GameSystemDesc Desc, std::string& OutError);
+
+    // "<project_name>." that every system name must start with.
+    [[nodiscard]] const std::string& GetNamePrefix() const noexcept {
+        return NamePrefix;
+    }
+
+private:
+    world::SystemScheduler* Systems = nullptr;
+    std::string NamePrefix;
+};
 
 // Engine systems game systems order against (After/Before), per stage, in their default order:
 //   Input:         runtime.player_character_input
@@ -63,7 +103,6 @@ using GameSystemFunction = std::function<void(GameModuleContext&, const GameStep
 //   TransformSync: physics.sync_to_world -> world.sync_transforms
 //   PostPhysics:   runtime.humanoid_post_physics -> runtime.camera_rig
 //   Anim:          anim.step
-//   RenderSync:    runtime.camera_focus -> runtime.render_extract
 // A game system without constraints runs after the stage's engine systems.
 
 // Genre-agnostic title/sample gameplay module boundary statically linked by games/*
@@ -103,9 +142,9 @@ public:
     }
 
     // Called once during Runtime::Initialize, after the engine systems are registered, to add the
-    // module's systems (named "<project_name>.<system>", bodies via MakeGameSystemRun). Returning
-    // false or an invalid schedule (unknown After/Before names, cycles) fails Initialize.
-    virtual bool OnRegisterSystems(world::SystemScheduler& Systems, std::string& OutError) {
+    // module's systems (GameSystemRegistrar::Add). Returning false or an invalid schedule (unknown
+    // After/Before names, cycles) fails Initialize.
+    virtual bool OnRegisterSystems(GameSystemRegistrar& Systems, std::string& OutError) {
         (void)Systems;
         (void)OutError;
         return true;

@@ -1062,24 +1062,19 @@ TEST_CASE(
             Context.InputActions->SetActiveContext("Dialogue");
         }
 
-        bool OnRegisterSystems(world::SystemScheduler& Systems, std::string& OutError) override {
-            world::SystemDesc Desc{};
-            Desc.Name = "custom_input.read_actions";
-            Desc.Stage = world::SystemStage::Input;
-            Desc.Run = gameplay::MakeGameSystemRun(
-                [this](gameplay::GameModuleContext& /*Context*/, const gameplay::GameStepInfo& Step) {
-                    if (Step.ResolvedInput == nullptr) {
-                        return;
-                    }
-                    if (Step.ResolvedInput->WasActionPressed("inventory")) {
-                        SawInventoryKeyPressed = true;
-                    }
-                    if (Step.ResolvedInput->IsActionDown("choice_1")) {
-                        SawChoice1KeyDown = true;
-                    }
+        bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
+            gameplay::GameSystemDesc Desc{};
+            Desc.Name = "custom_input_module.read_actions";
+            Desc.Stage = gameplay::GameSystemStage::Input;
+            Desc.Run = [this](gameplay::GameModuleContext& /*Context*/, const gameplay::GameStepInfo& Step) {
+                if (Step.ResolvedInput->WasActionPressed("inventory")) {
+                    SawInventoryKeyPressed = true;
                 }
-            );
-            return Systems.AddSystem(std::move(Desc), OutError);
+                if (Step.ResolvedInput->IsActionDown("choice_1")) {
+                    SawChoice1KeyDown = true;
+                }
+            };
+            return Systems.Add(std::move(Desc), OutError);
         }
     };
 
