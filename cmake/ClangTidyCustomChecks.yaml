@@ -2,9 +2,9 @@
 # CMakeLists.txt appends this file to .clang-tidy at configure time and enables `custom-*` only when the found
 # clang-tidy supports it, so older clang-tidy versions never see the CustomChecks key.
 #
-# custom-explicit-numeric-type (AGENTS.md rule 15): `auto` must not hide a built-in arithmetic type or a glm
-# vec/mat/qua. Silent float->double or i32->i64 deduction changes break determinism and are invisible when code
-# is read as text. Allowed: the initializer is an explicit cast or constructor of the type (`static_cast<f32>(X)`,
+# custom-explicit-numeric-type (AGENTS.md rule `auto-when-obvious`): `auto` must not hide a built-in arithmetic type or
+# a glm vec/mat/qua. Silent float->double or i32->i64 deduction changes break determinism and are invisible when code is
+# read as text. Allowed: the initializer is an explicit cast or constructor of the type (`static_cast<f32>(X)`,
 # `core::Vec3{...}`), references (`const auto&`), and template instantiations.
 CustomChecks:
   - Name: explicit-numeric-type
@@ -22,7 +22,7 @@ CustomChecks:
       ).bind("Var")
     Diagnostic:
       - BindName: Var
-        Message: "'auto' hides a numeric/glm type; spell the type or use an explicit cast/constructor (AGENTS.md rule 15)"
+        Message: "'auto' hides a numeric/glm type; spell the type or use an explicit cast/constructor (AGENTS.md rule `auto-when-obvious`)"
         Level: Warning
   # custom-game-nondeterministic-call (ARCHITECTURE.md 3.5): game code (games/*) gets no clock, threads, files,
   # processes, environment or unseeded random numbers. Matched on the called function or constructed type, so a

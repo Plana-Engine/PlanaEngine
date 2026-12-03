@@ -100,6 +100,8 @@ struct SpringBoneSimJoint {
     f32 DragForce = 0.5f;
     // Largest swing away from the animated rest direction (radians); 0 = unlimited.
     f32 MaxAngleRad = 0.0f;
+    // Share of the way back to the animated pose closed per reference-rate step (asset::SpringBoneJointDesc).
+    f32 PosePull = 0.0f;
     // A chain rigid all the way down that has colliders: one rod that holds its animated pose and only colliders move
     // (no inertia, forces or swing limit), like an MMD skirt on locked joints that a leg still pushes aside. It
     // returns to the pose at most at MaxTailSpeedMps and never flips over a collider it sits entirely inside.
@@ -108,6 +110,11 @@ struct SpringBoneSimJoint {
     u32 ColliderRefCount = 0;
     // First of ColliderRefCount entries in SpringBoneRig::ColliderAllowances.
     u32 ColliderAllowanceBegin = 0;
+    // Colliders whose bone this joint moves (itself or a forward-kinematics-only descendant), as a range in
+    // SpringBoneRig::DrivenColliders: re-posed from the solved swing right after this joint, so chains solved later
+    // collide with where they actually are (a coat over a skirt that the legs pushed out).
+    u32 DrivenColliderBegin = 0;
+    u32 DrivenColliderCount = 0;
 };
 
 struct SpringBoneRigNode {
@@ -142,6 +149,7 @@ struct SpringBoneRig {
     std::vector<u32> AnchorJoints;
     std::vector<SpringBoneRigCollider> Colliders;
     std::vector<u32> ColliderRefs;
+    std::vector<u32> DrivenColliders;
     // Per spring joint and collider reference: how deep the joint's tail already sits inside the collider in the
     // bind pose (model units). Only penetration beyond it is pushed out, so a collider that overlaps a chain by
     // design (MMD thigh bodies around a skirt) still stops the leg from going through the skirt.

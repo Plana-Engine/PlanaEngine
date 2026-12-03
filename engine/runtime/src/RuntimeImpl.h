@@ -65,6 +65,9 @@ struct Runtime::Impl {
     PostProcessLookStore PostProcessLook;
     EnvironmentLookStore EnvironmentLook;
     RenderLookLutCache LookLutCache;
+    // Live material look overrides (RuntimeMaterials.cpp), shared read-only with each RenderScene; replaced, never
+    // mutated in place, so a scene already handed to the renderer keeps its snapshot.
+    std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
     std::string WatchedSceneLogicalPath;
     std::string WatchedTuningLogicalPath;
     std::string WatchedManifestLogicalPath;

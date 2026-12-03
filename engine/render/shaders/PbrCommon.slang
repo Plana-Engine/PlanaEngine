@@ -13,6 +13,10 @@ public static const uint DebugViewWorldNormal = 1u;
 public static const uint DebugViewOrmMaterial = 2u;
 public static const uint DebugViewCsmCascades = 3u;
 public static const uint DebugViewScreenOcclusion = 4u;
+public static const uint DebugViewToonRamp = 5u;
+public static const uint DebugViewToonShadow = 6u;
+public static const uint DebugViewToonFaceSdf = 7u;
+public static const uint DebugViewPartRole = 8u;
 
 // Toon character part roles (asset::MaterialPartRole) selecting the Toon sub-profile.
 public static const uint PartRoleNone = 0u;

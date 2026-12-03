@@ -94,7 +94,7 @@ Plana의 요구는 다음과 같습니다.
   - 부동소수 믹싱 결과는 같은 바이너리·같은 CPU 경로에서 재현되지만, SIMD 경로나 컴파일러가 다르면 비트 단위로 같다는 보장은 없습니다. 골든 비교는 PCM 해시보다 허용 오차를 둔 비교가 안전하고, **게임 상태 결정성(오차 `0.0`)은 오디오 출력이 아니라 틱 기반 클럭에만 의존**하게 두면 이 문제가 시뮬레이션으로 번지지 않습니다.
   - **F9 일시정지**: 오디오 클럭을 멈추고(dt 0 틱은 프레임 0개 소비), 실시간 출력은 엔진을 정지하거나 마스터 그룹을 음소거합니다. 클럭이 멈추므로 "일시정지 틱은 월드를 바꾸지 않는다" 규칙을 그대로 만족합니다.
   - **F10 틱 스텝**: 스텝한 틱 수 × 800프레임만큼 클럭을 진행시킵니다. 소리를 들려줄지(그 구간만 출력) 무음으로 둘지는 DevTools 옵션으로 두면 됩니다.
-  - **M10 리와인드**: 스냅샷에 오디오 클럭(PCM 프레임 수)과 음악 스트림 커서만 넣고, 복원 시 `ma_sound_seek_to_pcm_frame()`과 엔진 시간 설정으로 맞춥니다. 재시뮬레이션 동안은 `GameStepInfo` 재시뮬레이션 플래그로 새 보이스 발사를 막고, 끝난 뒤 최종 틱 기준으로 음악만 탐색하면 됩니다. 오디오 장치 상태는 스냅샷에 넣지 않습니다(AGENTS.md 규칙 9의 서브시스템 캐시 원칙).
+  - **M10 리와인드**: 스냅샷에 오디오 클럭(PCM 프레임 수)과 음악 스트림 커서만 넣고, 복원 시 `ma_sound_seek_to_pcm_frame()`과 엔진 시간 설정으로 맞춥니다. 재시뮬레이션 동안은 `GameStepInfo` 재시뮬레이션 플래그로 새 보이스 발사를 막고, 끝난 뒤 최종 틱 기준으로 음악만 탐색하면 됩니다. 오디오 장치 상태는 스냅샷에 넣지 않습니다(AGENTS.md 규칙 `ecs-state-placement`의 서브시스템 캐시 원칙).
 
 ### 3.2 FMOD
 - [문서] Core API `System::update` 설명: `FMOD_OUTPUTTYPE_NOSOUND_NRT`·`FMOD_OUTPUTTYPE_WAVWRITER_NRT`를 쓰면 "this function also drives the software / DSP engine, instead of it running asynchronously in a thread", 즉 실시간보다 빠른 처리가 가능합니다. `FMOD_INIT_STREAM_FROM_UPDATE`를 쓰면 스트림 엔진도 `update`에서 진행합니다.

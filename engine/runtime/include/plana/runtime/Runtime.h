@@ -224,8 +224,8 @@ public:
     bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     // Writes the loaded scene file (re-read from disk; an empty scene after ClearWorldScene) with the recorded
     // authored changes (GetSceneEdits) applied, so values the simulation moved are never saved (AGENTS.md
-    // rule 8). Saving to the loaded file clears the recorded changes. OutSkipped (optional) receives edited
-    // entities that are neither in the file nor spawned through the change set.
+    // rule `devtools-view-agents-edit`). Saving to the loaded file clears the recorded changes. OutSkipped (optional)
+    // receives edited entities that are neither in the file nor spawned through the change set.
     bool SaveScene(
         std::string_view LogicalOrPhysicalPath,
         std::string& OutError,
@@ -290,6 +290,20 @@ public:
 
     [[nodiscard]] world::TuningDomainRegistry& GetTuningRegistry() noexcept;
     [[nodiscard]] const world::TuningDomainRegistry& GetTuningRegistry() const noexcept;
+
+    // Live material look overrides (agent material.get / material.patch / material.reset). Fields use the
+    // `<model>.cook.json` rule vocabulary (plana/asset/MaterialRule.h). Live only: an override lasts until it is reset
+    // or the engine quits; to keep it, add the reported cook_json_rule to the model's `.cook.json` and recook.
+    // Target is a material logical path (`<model>/mat_<n>`) or a cooked model name (every material its meshes use).
+    [[nodiscard]] bool InspectMaterials(std::string_view Target, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool PatchMaterial(
+        std::string_view MaterialPath,
+        const nlohmann::json& Fields,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    // Drops the override of one material, or of every material when MaterialPath is empty; returns how many.
+    u32 ResetMaterialOverrides(std::string_view MaterialPath);
 
     [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept;
     // True when the loaded scene declares a `required_game_module` that differs from the attached

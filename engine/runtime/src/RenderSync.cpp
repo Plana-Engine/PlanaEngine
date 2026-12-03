@@ -59,6 +59,14 @@ u32 ToRenderDebugView(world::TuningDebugView View) noexcept {
             return render::interop::DebugViewCsmCascades;
         case world::TuningDebugView::ScreenOcclusion:
             return render::interop::DebugViewScreenOcclusion;
+        case world::TuningDebugView::ToonRamp:
+            return render::interop::DebugViewToonRamp;
+        case world::TuningDebugView::ToonShadow:
+            return render::interop::DebugViewToonShadow;
+        case world::TuningDebugView::ToonFaceSdf:
+            return render::interop::DebugViewToonFaceSdf;
+        case world::TuningDebugView::PartRole:
+            return render::interop::DebugViewPartRole;
         case world::TuningDebugView::Lit:
         default:
             return render::interop::DebugViewLit;
@@ -73,6 +81,12 @@ render::ToneMapOperator ToRenderToneMapper(world::TuningToneMapper Mapper) noexc
             return render::ToneMapOperator::Gt;
         case world::TuningToneMapper::Neutral:
             return render::ToneMapOperator::Neutral;
+        case world::TuningToneMapper::AgxPunchy:
+            return render::ToneMapOperator::AgxPunchy;
+        case world::TuningToneMapper::Gt7:
+            return render::ToneMapOperator::Gt7;
+        case world::TuningToneMapper::TonyMcMapface:
+            return render::ToneMapOperator::TonyMcMapface;
         case world::TuningToneMapper::Aces:
         default:
             return render::ToneMapOperator::Aces;
@@ -114,6 +128,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     Scene.PostProcess.AdaptationSpeed = EngineParams.ExposureAdaptationSpeed;
     Scene.PostProcess.GpuCullingEnabled = EngineParams.GpuCullingEnabled;
     Scene.PostProcess.DebugViewMode = ToRenderDebugView(EngineParams.RenderDebugView);
+    Scene.MaterialOverrides = Self->MaterialOverrides;
 
     if (Self->RendererLayer != nullptr && Self->RendererLayer->GetViewportHeight() > 0) {
         Scene.Camera.AspectRatio = static_cast<f32>(Self->RendererLayer->GetViewportWidth()) /

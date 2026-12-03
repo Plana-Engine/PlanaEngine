@@ -15,7 +15,7 @@ namespace {
 constexpr const char* DefaultMcpProtocolVersion = "2024-11-05";
 
 // Sent once in the MCP initialize result so every agent places and orients entities with the same axes
-// (AGENTS.md rule 16).
+// (AGENTS.md rule `axis-convention`).
 constexpr const char* AgentConventionText =
     "PlanaEngine axis convention: right-handed, +Y up, units in meters. Every entity, cameras included, faces its "
     "local +Z axis; its right is local -X and its up is local +Y. 'In front of X by 2 m' = X.position + 2 * "

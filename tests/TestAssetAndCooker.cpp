@@ -15,6 +15,7 @@
 #include "TestTempPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/asset/MaterialRule.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
@@ -55,6 +56,58 @@ struct ScopedTempDir {
 };
 
 }  // namespace
+
+TEST_CASE("Material rule fields share one vocabulary between cook.json and material.patch", "[asset]") {
+    using plana::asset::MaterialBinaryDesc;
+    MaterialBinaryDesc Desc{};
+    std::string Err;
+
+    REQUIRE(
+        plana::asset::ApplyMaterialRuleFields(
+            nlohmann::json{
+                {"match", "ignored by the rule fields"},
+                {"shading_model", "toon"},
+                {"role", "hair"},
+                {"outline", false},
+                {"eye_parallax", true},
+                {"custom_params", {0.1, 0.9}},
+                {"toon_params", {0.5}},
+                {"shade_color", {0.2, 0.3, 0.4}},
+            },
+            Desc,
+            Err
+        )
+    );
+    CHECK(Desc.ShadingModel == plana::asset::ShadingModelId::Toon);
+    CHECK(Desc.PartRole == plana::asset::MaterialPartRole::Hair);
+    CHECK((Desc.ToonFlags & plana::asset::MaterialToonFlags::DisableOutline) != 0u);
+    CHECK((Desc.ToonFlags & plana::asset::MaterialToonFlags::EyeParallax) != 0u);
+    CHECK((Desc.ToonFlags & plana::asset::MaterialToonFlags::HasShadeColor) != 0u);
+    CHECK(Desc.CustomParams == std::array<plana::f32, 4>{0.1f, 0.9f, 0.0f, 0.0f});
+    CHECK(Desc.ToonParams == std::array<plana::f32, 4>{0.5f, 1.0f, 1.0f, 1.0f});
+
+    // Describe -> apply reproduces the same values.
+    const nlohmann::json Described = plana::asset::DescribeMaterialRuleFields(Desc);
+    CHECK(Described["role"] == "Hair");
+    CHECK(Described["shading_model"] == "Toon");
+    MaterialBinaryDesc Copy{};
+    REQUIRE(plana::asset::ApplyMaterialRuleFields(Described, Copy, Err));
+    CHECK(plana::asset::DescribeMaterialRuleFields(Copy) == Described);
+
+    // A malformed value fails and leaves the desc untouched.
+    const plana::asset::MaterialPartRole RoleBefore = Desc.PartRole;
+    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"role", "Cloth"}, {"outline", 1}}, Desc, Err));
+    CHECK_FALSE(Err.empty());
+    CHECK(Desc.PartRole == RoleBefore);
+    CHECK_FALSE(
+        plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"toon_params", nlohmann::json::array()}}, Desc, Err)
+    );
+    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"shading_model", "Hologram"}}, Desc, Err));
+
+    CHECK(plana::asset::IsMaterialRuleField("toon_params"));
+    CHECK_FALSE(plana::asset::IsMaterialRuleField("face_sdf"));
+    CHECK_FALSE(plana::asset::IsMaterialRuleField("match"));
+}
 
 TEST_CASE("Material header chunks from older, shorter layouts still decode", "[asset]") {
     using plana::asset::MaterialBinaryDesc;

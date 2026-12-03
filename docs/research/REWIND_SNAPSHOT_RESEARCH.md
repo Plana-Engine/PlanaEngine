@@ -33,7 +33,7 @@
 | 물리 동기화 | `TrackedBodyRecord`가 `LastPosition`/`LastLinearVelocity`/`SettingsHash`를 들고, 컴포넌트 값이 이와 다를 때만 Jolt에 씀(속도 변경 시 `ActivateBody`) | 복원 후 이 기준값이 현재 값과 다르면, 잠든 바디를 깨우는 등 원래 진행과 다른 호출이 생김 |
 | World | `Slots`(세대·생존·Uuid), `FreeIndices`, `NextUuidCounter`, `Pools`(타입별 Sparse-Set), `Resources`(`shared_ptr<void>`) | 스냅샷은 이 다섯 가지를 모두 포함해야 함. 리소스는 타입 소거라 복사 방법을 따로 등록해야 함 |
 | 기존 복사 기능 | `CloneRegisteredComponentsTo`는 빈 풀만 복사. `scene.save`는 저장 필드 JSON만 | 메모리 스냅샷 기능은 아직 없음 |
-| 숨은 상태 규칙 | AGENTS.md 규칙 9: 다음 틱이 읽는 상태는 엔티티 컴포넌트에(#61, #63) | 컴포넌트 풀만 복원해도 애니메이션·캐릭터 이월 상태가 돌아옴 |
+| 숨은 상태 규칙 | AGENTS.md 규칙 `ecs-state-placement`: 다음 틱이 읽는 상태는 엔티티 컴포넌트에(#61, #63) | 컴포넌트 풀만 복원해도 애니메이션·캐릭터 이월 상태가 돌아옴 |
 
 ---
 
@@ -181,7 +181,7 @@ InputLog: tick → InputFrame (링 버퍼)
 3. `PhysicsSystem::RestoreState` → 각 `CharacterVirtual::RestoreState`.
 4. 마찰·질량 같은 설정값: 복원된 컴포넌트와 `TrackedBodyRecord::SettingsHash`가 다르면 기존 동기화 경로가 다시 적용합니다. 다만 이것이 처음 진행 때의 호출 순서와 같은지 테스트로 확인해야 합니다.
 5. 동기화 기준값 재설정: `TrackedBodyRecord`의 `LastPosition`/`LastRotation`/`LastLinearVelocity`/`LastAngularVelocity`를 복원된 값으로 맞춥니다. 안 맞추면 다음 동기화가 "컴포넌트가 바뀌었다"고 보고 `SetLinearAndAngularVelocity` + `ActivateBody`를 불러, 잠든 바디를 깨우는 등 처음 진행과 다른 결과가 나옵니다.
-6. 서브시스템 캐시(애니메이션 리스·조인트 캐시, 렌더 TAA 히스토리)는 규칙 9에 따라 다시 만듭니다. TAA 히스토리는 되감기 직후 한 프레임 리셋합니다.
+6. 서브시스템 캐시(애니메이션 리스·조인트 캐시, 렌더 TAA 히스토리)는 규칙 `ecs-state-placement`에 따라 다시 만듭니다. TAA 히스토리는 되감기 직후 한 프레임 리셋합니다.
 
 ### 5.3 재시뮬레이션 중 부수 출력
 

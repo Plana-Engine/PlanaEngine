@@ -1,10 +1,13 @@
 #pragma once
 
 #include <array>
+#include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 
@@ -22,6 +25,9 @@ enum class ToneMapOperator : u8 {
     Agx = 1,
     Neutral = 2,
     Gt = 3,
+    AgxPunchy = 4,
+    Gt7 = 5,
+    TonyMcMapface = 6,
 };
 
 enum class AntiAliasingMode : u8 {
@@ -108,7 +114,7 @@ struct RenderAmbientOcclusionSettings {
 };
 
 struct RenderPostProcessSettings {
-    ToneMapOperator ToneMapper = ToneMapOperator::Aces;
+    ToneMapOperator ToneMapper = ToneMapOperator::Neutral;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Fxaa;
     bool AutoExposureEnabled = true;
     // Active camera EV100 the runtime already applied to every light value (reported by Inspect(), not used here).
@@ -418,6 +424,10 @@ struct RenderVolumetricSettings {
 };
 
 // Immutable per-frame snapshot extracted during FrameStage::RenderSync.
+// Live material look overrides keyed by material logical path (`<model>/mat_<n>`): the whole effective
+// MaterialBinaryDesc that replaces the cooked one while drawing. Texture references stay the cooked ones.
+using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDesc, std::less<>>;
+
 struct RenderScene {
     u64 FrameIndex = 0;
     u64 SimTick = 0;
@@ -441,6 +451,8 @@ struct RenderScene {
     std::vector<core::Mat4> PrevBoneMatrices;
     std::vector<RenderMorphWeight> MorphChannels;
     std::vector<DebugLineSegment> DebugLines;
+    // Live material look overrides (agent material.patch); null when there are none.
+    std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };
 
 }  // namespace plana::render

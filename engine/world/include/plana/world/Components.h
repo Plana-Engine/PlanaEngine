@@ -174,7 +174,7 @@ struct DirectionalLightComponent {
 };
 
 // M7 local lights. Positions come from the entity's TransformComponent; a spot light shines along the entity's
-// local +Z (AGENTS.md rule 16). IntensityLm is luminous power in lumens (ARCHITECTURE 3.3): the luminous
+// local +Z (AGENTS.md rule `axis-convention`). IntensityLm is luminous power in lumens (ARCHITECTURE 3.3): the luminous
 // intensity is IntensityLm / (4 pi) candela for points and spots alike (inverse-square falloff, windowed to zero
 // at RangeM), so changing a spot's cone never changes its brightness.
 struct PointLightComponent {

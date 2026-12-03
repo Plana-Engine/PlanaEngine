@@ -330,8 +330,12 @@ struct ToneMapPushConstants {
     f32 LutStrength = 1.0f;
     f32 LutSize = 0.0f;
     u32 ColorGradingEnabled = 0;
+    u32 TonyLutBindless = rhi::Device::InvalidBindlessIndex;
+    u32 Pad0 = 0;
+    u32 Pad1 = 0;
+    u32 Pad2 = 0;
 };
-static_assert(sizeof(ToneMapPushConstants) == 96, "ToneMapPushConstants must be 96 bytes");
+static_assert(sizeof(ToneMapPushConstants) == 112, "ToneMapPushConstants must be 112 bytes");
 
 // Matches `DofPushConstants` in `DepthOfField.slang`.
 struct DofPushConstants {
