@@ -9,12 +9,9 @@
       "BloomIntensity": 0.08,
       "BloomThreshold": 1.0,
       "ColorGradingEnabled": true,
-      "Contrast": 1.04,
       "DofEnabled": true,
       "DofMaxCocRadiusPixels": 14.0,
       "HighlightTint": [1.04, 1.01, 0.96],
-      "LutPath": "engine://config/luts/anime_soft.cube",
-      "LutStrength": 0.8,
       "Saturation": 1.06,
       "ShadowTint": [0.95, 0.97, 1.06]
     },
@@ -24,10 +21,7 @@
       "BloomIntensity": 0.08,
       "BloomThreshold": 1.0,
       "ColorGradingEnabled": true,
-      "Contrast": 1.04,
       "HighlightTint": [1.04, 1.01, 0.96],
-      "LutPath": "engine://config/luts/anime_soft.cube",
-      "LutStrength": 0.8,
       "Saturation": 1.06,
       "ShadowTint": [0.95, 0.97, 1.06]
     },

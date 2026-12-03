@@ -8,7 +8,6 @@ Outputs (deterministic, re-runnable):
   content/models/toon_test_kit/ramp_cloth.png              3-band material ramp (multi-layer Ramp LUT)
   content/models/toon_test_kit/matcap_gold.png             metal MatCap
   content/models/toon_test_kit/iris.png                    parallax iris albedo
-  content/config/luts/anime_soft.cube                      16^3 color-grading 3D LUT
 
 The model is authored with the head center at the origin, +Z = face forward, +X = face right, so
 the renderer's default (object-transform) face frame matches the FaceSdf texture orientation.
@@ -28,7 +27,6 @@ from format_json import write_canonical  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_DIR = os.path.join(ROOT, "content", "models", "toon_test_kit")
-LUT_DIR = os.path.join(ROOT, "content", "config", "luts")
 
 HEAD_RADIUS = 0.11
 
@@ -162,29 +160,6 @@ def build_iris(size=64):
             base = (py * size + px) * 4
             pixels[base:base + 4] = bytes((to_byte(color[0]), to_byte(color[1]), to_byte(color[2]), 255))
     return size, size, bytes(pixels)
-
-
-def write_cube_lut(path, size=16):
-    """Soft anime grade: lifted cool shadows, warm highlights, gentle saturation boost."""
-    lines = ["TITLE \"PlanaEngine anime_soft\"", f"LUT_3D_SIZE {size}", "DOMAIN_MIN 0.0 0.0 0.0", "DOMAIN_MAX 1.0 1.0 1.0"]
-    for b in range(size):
-        for g in range(size):
-            for r in range(size):
-                rgb = [r / (size - 1), g / (size - 1), b / (size - 1)]
-                luma = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
-                shadow_w = 1.0 - smoothstep(0.0, 0.45, luma)
-                high_w = smoothstep(0.55, 1.0, luma)
-                out = [
-                    rgb[0] * (1.0 - 0.05 * shadow_w + 0.035 * high_w) + 0.012 * shadow_w,
-                    rgb[1] * (1.0 - 0.01 * shadow_w + 0.010 * high_w) + 0.014 * shadow_w,
-                    rgb[2] * (1.0 + 0.06 * shadow_w - 0.050 * high_w) + 0.030 * shadow_w,
-                ]
-                out_luma = 0.2126 * out[0] + 0.7152 * out[1] + 0.0722 * out[2]
-                out = [out_luma + (c - out_luma) * 1.08 for c in out]
-                out = [max(0.0, min(1.0, c)) for c in out]
-                lines.append(f"{out[0]:.6f} {out[1]:.6f} {out[2]:.6f}")
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("\n".join(lines) + "\n")
 
 
 # ----------------------------------------------------------------------------- geometry
@@ -440,15 +415,13 @@ COOK_SIDECAR = {
 
 def main():
     os.makedirs(MODEL_DIR, exist_ok=True)
-    os.makedirs(LUT_DIR, exist_ok=True)
     write_png(os.path.join(MODEL_DIR, "face_sdf.png"), *build_face_sdf())
     write_png(os.path.join(MODEL_DIR, "ramp_cloth.png"), *build_ramp_cloth())
     write_png(os.path.join(MODEL_DIR, "matcap_gold.png"), *build_matcap_gold())
     write_png(os.path.join(MODEL_DIR, "iris.png"), *build_iris())
     write_gltf(build_parts())
     write_canonical(os.path.join(MODEL_DIR, "toon_test_kit.cook.json"), COOK_SIDECAR)
-    write_cube_lut(os.path.join(LUT_DIR, "anime_soft.cube"))
-    print(f"[build_m6_toon_kit] wrote {MODEL_DIR} and {os.path.join(LUT_DIR, 'anime_soft.cube')}")
+    print(f"[build_m6_toon_kit] wrote {MODEL_DIR}")
 
 
 if __name__ == "__main__":
