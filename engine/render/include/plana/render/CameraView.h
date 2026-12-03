@@ -156,6 +156,9 @@ struct ToonShadingParams {
     f32 IndirectSkinSaturation = 0.6f;
     f32 IndirectMinValueRatio = 0.6f;
     f32 IndirectMaxValueRatio = 1.25f;
+    // Characters ignore shadow-map occluders closer than this toward the key light (their own chin, bangs, arms);
+    // scene objects farther away still shadow them. 0 keeps every self-shadow.
+    f32 SelfShadowSkipM = 0.5f;
 
     core::Vec3 SssTint{1.0f, 0.42f, 0.30f};
     f32 SssStrength = 0.22f;
