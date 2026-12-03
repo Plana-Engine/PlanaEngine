@@ -14,6 +14,9 @@ try { $Host.UI.RawUI.WindowTitle = "PlanaEngine Launcher" } catch {}
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $BuildScript = Join-Path $PSScriptRoot "build.ps1"
+# Scene windows run the optimized build: Debug is ~60x slower in animation (an MMD model with ~1000 spring joints
+# costs 32 ms per tick there), so it falls behind the 60 Hz tick and drops frames. Tests and headless tools stay Debug.
+$WindowPreset = "windows-release"
 $LogViewerScript = Join-Path $PSScriptRoot "log_viewer.ps1"
 $ContentDir = Join-Path $RepoRoot "content"
 $LogDir = Join-Path $RepoRoot "build"
@@ -743,7 +746,7 @@ function Stop-RunningEngine {
         return
     }
 
-    $Exe = Get-PlanaExe -Preset "windows-debug"
+    $Exe = Get-PlanaExe -Preset $WindowPreset
     if ($Script:EnginePort -gt 0 -and (Test-Path $Exe)) {
         $ShutdownScript = Join-Path $LogDir "launcher_shutdown.jsonl"
         [System.IO.File]::WriteAllText($ShutdownScript, '{"jsonrpc":"2.0","id":1,"method":"agent.shutdown","params":{}}' + "`n", (New-Object System.Text.UTF8Encoding($false)))
@@ -835,19 +838,19 @@ function Start-EngineWindow {
 
     if ($RebuildFirst) {
         Stop-RunningEngine
-        Write-Host "`n[빌드] windows-debug 증분 빌드 중..." -ForegroundColor Cyan
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset windows-debug -SkipTests
+        Write-Host "`n[빌드] $WindowPreset 증분 빌드 중..." -ForegroundColor Cyan
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset $WindowPreset -SkipTests
         if ($LASTEXITCODE -ne 0) {
             Write-Host "[오류] 빌드 실패로 실행을 중단합니다." -ForegroundColor Red
             Wait-ForContinue
             return
         }
     } else {
-        if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
+        if (-not (Ensure-EngineBuilt -Preset $WindowPreset)) {
             Wait-ForContinue
             return
         }
-        if ($null -ne $Project -and -not (Ensure-ProjectBuilt -Project $Project -Preset "windows-debug")) {
+        if ($null -ne $Project -and -not (Ensure-ProjectBuilt -Project $Project -Preset $WindowPreset)) {
             Wait-ForContinue
             return
         }
@@ -857,7 +860,7 @@ function Start-EngineWindow {
     }
 
     New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
-    $Exe = if ($null -ne $Project) { Get-ProjectExe -Project $Project -Preset "windows-debug" } else { Get-PlanaExe -Preset "windows-debug" }
+    $Exe = if ($null -ne $Project) { Get-ProjectExe -Project $Project -Preset $WindowPreset } else { Get-PlanaExe -Preset $WindowPreset }
     $PortToUse = Find-FreeLoopbackPort -PreferredPort 19777
 
     $SceneLabel = switch ($SceneArg) {
@@ -917,7 +920,7 @@ function Start-EngineWindow {
 }
 
 function Invoke-ScenePicker {
-    if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
+    if (-not (Ensure-EngineBuilt -Preset $WindowPreset)) {
         Wait-ForContinue
         return
     }
