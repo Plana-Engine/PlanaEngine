@@ -27,7 +27,7 @@ public:
     void OnRegisterComponents(world::World& TargetWorld) override;
     bool OnInitialize(gameplay::GameModuleContext& Context) override;
     void OnSceneLoaded(gameplay::GameModuleContext& Context) override;
-    bool OnRegisterSystems(world::SystemScheduler& Systems, std::string& OutError) override;
+    bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override;
     void OnShutdown(gameplay::GameModuleContext& Context) override;
     // Player on-foot/driving state, vehicles (speed, driver, horn) and knocked-down pedestrian count.
     [[nodiscard]] nlohmann::json Inspect(const gameplay::GameModuleContext& Context) const override;

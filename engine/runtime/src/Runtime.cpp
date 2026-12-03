@@ -878,13 +878,8 @@ bool Runtime::StepFrame() {
         Self->CurrentTick.Resolved = Self->InputActions.Evaluate(ActionInput);
         if (Self->Config.DemoScene == render::DemoSceneKind::WorldScene) {
             gameplay::GameStepInfo GameStep{};
-            GameStep.FrameIndex = Context.FrameIndex;
             GameStep.SimTick = Context.SimTick;
-            GameStep.FixedDeltaSeconds = Self->Config.FixedTimestepSeconds;
-            GameStep.EffectiveSimDeltaSeconds = EffectiveSimDt;
-            GameStep.SimulationPaused = TickPaused;
-            GameStep.FreeCameraEnabled = Self->FreeCameraEnabled;
-            GameStep.SimulationInputSuppressed = Self->SimulationInputSuppressed;
+            GameStep.DeltaSeconds = EffectiveSimDt;  // 0 on a paused tick: game systems skip it.
             GameStep.ResolvedInput = &Self->CurrentTick.Resolved;
             Self->ActiveWorld.SetResource(GameStep);
         } else {

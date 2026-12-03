@@ -325,39 +325,52 @@ public:
         return "stage_order_probe";
     }
 
-    bool OnRegisterSystems(plana::world::SystemScheduler& Systems, std::string& OutError) override {
+    bool OnRegisterSystems(plana::gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
+        // Names outside the module's own prefix are refused.
+        std::string PrefixError;
+        RejectedForeignName = !Systems.Add(
+            plana::gameplay::GameSystemDesc{
+                .Name = "physics.extra",
+                .Stage = plana::gameplay::GameSystemStage::Input,
+                .Run = [](plana::gameplay::GameModuleContext& /*Context*/,
+                          const plana::gameplay::GameStepInfo& /*Step*/) {},
+            },
+            PrefixError
+        );
         const auto Add = [&](const std::string& Name,
-                             plana::world::SystemStage Stage,
+                             plana::gameplay::GameSystemStage Stage,
                              std::vector<std::string> After,
                              std::vector<std::string> Before) {
-            plana::world::SystemDesc Desc{};
+            plana::gameplay::GameSystemDesc Desc{};
             Desc.Name = Name;
             Desc.Stage = Stage;
             Desc.After = std::move(After);
             Desc.Before = std::move(Before);
-            Desc.Run = plana::gameplay::MakeGameSystemRun(
+            Desc.Run =
                 [this,
                  Name](plana::gameplay::GameModuleContext& /*Context*/, const plana::gameplay::GameStepInfo& Step) {
                     Ran.push_back(Name);
                     LastSimTick = Step.SimTick;
                     SawResolvedInput = SawResolvedInput || Step.ResolvedInput != nullptr;
-                }
-            );
-            return Systems.AddSystem(std::move(Desc), OutError);
+                    AllDeltasPositive = AllDeltasPositive && Step.DeltaSeconds > 0.0;
+                };
+            return Systems.Add(std::move(Desc), OutError);
         };
-        return Add("stage_order_probe.input", plana::world::SystemStage::Input, {}, {}) &&
+        return Add("stage_order_probe.input", plana::gameplay::GameSystemStage::Input, {}, {}) &&
             Add("stage_order_probe.pre_physics",
-                plana::world::SystemStage::PrePhysics,
+                plana::gameplay::GameSystemStage::PrePhysics,
                 {"runtime.root_motion_handoff"},
                 {"runtime.ragdoll_activation"}) &&
             Add("stage_order_probe.post_physics",
-                plana::world::SystemStage::PostPhysics,
+                plana::gameplay::GameSystemStage::PostPhysics,
                 {},
                 {"runtime.humanoid_post_physics"});
     }
 
     std::vector<std::string> Ran;
     plana::u64 LastSimTick = 0;
+    bool RejectedForeignName = false;
+    bool AllDeltasPositive = true;
     bool SawResolvedInput = false;
 };
 
@@ -419,6 +432,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Names{"stage_order_probe.input", "stage_order_probe.pre_physics", "stage_order_probe.post_physics"}
     );
     CHECK(Probe.SawResolvedInput);
+    CHECK(Probe.RejectedForeignName);
+    CHECK_FALSE(Systems.HasSystem("physics.extra"));
     CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameModuleContext>());
     CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameStepInfo>());
 
@@ -427,6 +442,18 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(SystemsJson["stages"]["Anim"][0]["name"] == "anim.step");
     CHECK(SystemsJson["stages"]["Anim"][0]["run_count"].get<plana::u64>() >= 1);
     CHECK(SystemsJson["stages"]["RenderSync"][1]["run_count"].get<plana::u64>() == 1);
+
+    // Paused ticks never reach game systems (engine systems still run them with dt 0); a requested single
+    // step runs them once at normal speed.
+    const plana::usize RanBeforePause = Probe.Ran.size();
+    EngineRuntime.SetSimulationPaused(true);
+    REQUIRE(EngineRuntime.StepFrames(5) == 5);
+    CHECK(Probe.Ran.size() == RanBeforePause);
+    EngineRuntime.RequestSimulationStep(1);
+    REQUIRE(EngineRuntime.StepFrame());
+    CHECK(Probe.Ran.size() == RanBeforePause + 3);
+    EngineRuntime.SetSimulationPaused(false);
+    CHECK(Probe.AllDeltasPositive);
 
     EngineRuntime.Shutdown();
     CHECK(EngineRuntime.GetSystems().GetSystemCount() == 0);
