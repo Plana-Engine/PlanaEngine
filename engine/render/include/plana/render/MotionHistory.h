@@ -7,7 +7,7 @@
 
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
-#include "plana/render/CameraView.h"
+#include "plana/render/RenderScene.h"
 
 namespace plana::render {
 

@@ -1,24 +1,16 @@
 #pragma once
 
+// Per-frame look settings the renderer reads from RenderScene (tone mapping, post-processing, toon shading,
+// local light and volumetric fog settings). The runtime fills them from the tuning profiles.
+
 #include <array>
-#include <functional>
-#include <map>
 #include <memory>
-#include <string>
 #include <vector>
 
-#include "plana/asset/AssetFormat.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 
 namespace plana::render {
-
-enum class RenderMeshKind : u8 {
-    DemoCube = 0,
-    Box = 1,
-    Sphere = 2,
-    Plane = 3,
-};
 
 enum class ToneMapOperator : u8 {
     Aces = 0,
@@ -34,13 +26,6 @@ enum class AntiAliasingMode : u8 {
     None = 0,
     Fxaa = 1,
     Taa = 2,
-};
-
-enum class RenderShadingOverride : u8 {
-    FromMaterial = 0,
-    LitPbr = 1,
-    Unlit = 2,
-    Toon = 3,
 };
 
 struct RenderEnvironmentSettings {
@@ -232,144 +217,6 @@ struct RenderToonSettings {
     f32 OutlineReferenceHeightPixels = 1080.0f;
 };
 
-// Camera state anchored in 64-bit world space (WorldPos64).
-// View matrix is always constructed around camera-relative (0, 0, 0) in float32 to eliminate
-// large-world floating-point jitter across open-world coordinates.
-struct CameraData {
-    core::WorldPos64 WorldOrigin{0.0, 1.6, 3.6};
-    core::Vec3 Forward = glm::normalize(core::Vec3{0.0f, -0.40f, -1.0f});
-    core::Vec3 Up{0.0f, 1.0f, 0.0f};
-    f32 FovYRadians = glm::radians(55.0f);
-    f32 AspectRatio = 16.0f / 9.0f;
-    f32 NearPlane = 0.1f;
-    f32 FarPlane = 1000.0f;
-
-    [[nodiscard]] core::Mat4 ComputeCameraRelativeView() const noexcept {
-        const core::Vec3 SafeForward = glm::normalize(Forward);
-        return glm::lookAtRH(core::Vec3{0.0f, 0.0f, 0.0f}, SafeForward, Up);
-    }
-
-    [[nodiscard]] core::Mat4 ComputeProjection() const noexcept {
-        const f32 SafeAspect = (AspectRatio > 0.0001f) ? AspectRatio : 1.0f;
-        return glm::perspectiveRH_ZO(FovYRadians, SafeAspect, NearPlane, FarPlane);
-    }
-
-    [[nodiscard]] core::Mat4 ComputeCameraRelativeViewProj() const noexcept {
-        return ComputeProjection() * ComputeCameraRelativeView();
-    }
-};
-
-struct RenderMorphWeight {
-    std::string TargetName;
-    i32 TargetIndex = -1;
-    f32 Weight = 0.0f;
-    f32 PrevWeight = 0.0f;
-};
-
-struct RenderObject {
-    u64 EntityId = 0;
-    RenderMeshKind MeshKind = RenderMeshKind::DemoCube;
-    std::string CookedMeshPath;
-    std::string MaterialOverridePath;
-    core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
-    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec3 Scale{1.0f, 1.0f, 1.0f};
-    core::WorldPos64 PrevWorldPosition{0.0, 0.0, 0.0};
-    core::Quat PrevRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec3 PrevScale{1.0f, 1.0f, 1.0f};
-    core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
-    core::Vec2 UvScale{1.0f, 1.0f};
-    bool UseBindlessChecker = true;
-    bool CastShadows = true;
-    bool WaitForAssetLoad = false;
-    bool HasPrevTransform = false;
-    bool HasLocalMatrix = false;
-    bool HasSkinning = false;
-    u32 BonePaletteOffset = 0;
-    u32 PrevBonePaletteOffset = 0;
-    u32 BoneCount = 0;
-    u32 MorphChannelOffset = 0;
-    u32 MorphChannelCount = 0;
-    f32 BoundsRadiusOverride = 0.0f;
-    f32 LodBias = 1.0f;
-    i32 ForcedLodLevel = -1;
-    core::Mat4 LocalMatrix{1.0f};
-    RenderShadingOverride ShadingOverride = RenderShadingOverride::FromMaterial;
-
-    // Optional head / face frame (ToonFace SDF shadows, spherical normal correction, eye & brow
-    // see-through). Derived from the object transform when HasFaceFrame == false.
-    bool HasFaceFrame = false;
-    core::WorldPos64 FaceCenterWorld{0.0, 0.0, 0.0};
-    core::Vec3 FaceForward{0.0f, 0.0f, 1.0f};
-    core::Vec3 FaceRight{1.0f, 0.0f, 0.0f};
-    f32 FaceRadius = 0.13f;
-
-    // Subtracts CameraOrigin in float64 BEFORE converting translation to float32.
-    [[nodiscard]] core::Mat4 BuildCameraRelativeModelMatrix(const core::WorldPos64& CameraOrigin) const noexcept {
-        const core::Vec3 CameraRelativePos = WorldPosition.ToCameraRelative(CameraOrigin);
-        const core::Mat4 Trans = glm::translate(core::Mat4{1.0f}, CameraRelativePos);
-        const core::Mat4 Rot = glm::mat4_cast(Rotation);
-        const core::Mat4 Scl = glm::scale(core::Mat4{1.0f}, Scale);
-        const core::Mat4 EntityMat = Trans * Rot * Scl;
-        return HasLocalMatrix ? (EntityMat * LocalMatrix) : EntityMat;
-    }
-
-    [[nodiscard]] core::Mat4 BuildPrevCameraRelativeModelMatrix(
-        const core::WorldPos64& PrevCameraOrigin
-    ) const noexcept {
-        if (!HasPrevTransform) {
-            return BuildCameraRelativeModelMatrix(PrevCameraOrigin);
-        }
-        const core::Vec3 CameraRelativePos = PrevWorldPosition.ToCameraRelative(PrevCameraOrigin);
-        const core::Mat4 Trans = glm::translate(core::Mat4{1.0f}, CameraRelativePos);
-        const core::Mat4 Rot = glm::mat4_cast(PrevRotation);
-        const core::Mat4 Scl = glm::scale(core::Mat4{1.0f}, PrevScale);
-        const core::Mat4 EntityMat = Trans * Rot * Scl;
-        return HasLocalMatrix ? (EntityMat * LocalMatrix) : EntityMat;
-    }
-
-    [[nodiscard]] core::Mat3 BuildNormalMatrix() const noexcept {
-        const core::Mat4 Linear4 = HasLocalMatrix
-            ? (glm::mat4_cast(Rotation) * glm::scale(core::Mat4{1.0f}, Scale) * LocalMatrix)
-            : (glm::mat4_cast(Rotation) * glm::scale(core::Mat4{1.0f}, Scale));
-        const core::Mat3 Upper3 = glm::mat3(Linear4);
-        return core::Mat3{
-            glm::cross(Upper3[1], Upper3[2]),
-            glm::cross(Upper3[2], Upper3[0]),
-            glm::cross(Upper3[0], Upper3[1]),
-        };
-    }
-};
-
-struct DebugLineSegment {
-    core::Vec3 CameraRelativeStart{0.0f, 0.0f, 0.0f};
-    core::Vec3 CameraRelativeEnd{0.0f, 0.0f, 0.0f};
-    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
-    bool DepthTest = true;
-};
-
-enum class RenderLocalLightType : u8 {
-    Point = 0,
-    Spot = 1,
-};
-
-// Point / spot light extracted from PointLightComponent / SpotLightComponent (enabled lights only).
-struct RenderLocalLight {
-    RenderLocalLightType Type = RenderLocalLightType::Point;
-    core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
-    // Unit world-space direction the spot light shines toward (entity local +Z).
-    core::Vec3 Direction{0.0f, 0.0f, 1.0f};
-    core::Vec3 Color{1.0f, 1.0f, 1.0f};
-    f32 Intensity = 1.0f;
-    f32 RangeM = 8.0f;
-    f32 InnerConeRadians = 0.0f;
-    f32 OuterConeRadians = 0.0f;
-    bool CastShadows = false;
-    f32 VolumetricScale = 1.0f;
-    bool ToonKeyLight = false;
-    u64 EntityId = 0;
-};
-
 // Local light settings (engine tuning).
 struct RenderLocalLightSettings {
     // CastShadows spot lights that get a shadow atlas tile, by priority (0 = no local shadows).
@@ -422,38 +269,6 @@ struct RenderVolumetricSettings {
     // neighborhood (fast response to light changes), and a 4-tap blur when the volume is applied (no tile grid).
     // false: the older path (centered XY, unclamped history, single tap), kept for comparisons.
     bool StableFroxels = true;
-};
-
-// Immutable per-frame snapshot extracted during FrameStage::RenderSync.
-// Live material look overrides keyed by material logical path (`<model>/mat_<n>`): the whole effective
-// MaterialBinaryDesc that replaces the cooked one while drawing. Texture references stay the cooked ones.
-using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDesc, std::less<>>;
-
-struct RenderScene {
-    u64 FrameIndex = 0;
-    u64 SimTick = 0;
-    f32 DeltaSeconds = 1.0f / 60.0f;
-    bool UsePbrPipeline = false;
-    CameraData Camera{};
-    // Changes whenever the view jumps instead of moving (a camera cut, a teleport, or another camera becoming
-    // active). On a change the renderer drops TAA / fog / auto-exposure history, uses the current camera as the
-    // previous one for motion vectors, and restarts its jitter sequences, so the frame after a cut matches a run
-    // that started at the new view.
-    u64 CameraCutKey = 0;
-    core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
-    RenderEnvironmentSettings Environment{};
-    RenderPostProcessSettings PostProcess{};
-    RenderToonSettings Toon{};
-    std::vector<RenderObject> Objects;
-    std::vector<RenderLocalLight> LocalLights;
-    RenderLocalLightSettings LocalLightSettings{};
-    RenderVolumetricSettings Volumetrics{};
-    std::vector<core::Mat4> BoneMatrices;
-    std::vector<core::Mat4> PrevBoneMatrices;
-    std::vector<RenderMorphWeight> MorphChannels;
-    std::vector<DebugLineSegment> DebugLines;
-    // Live material look overrides (agent material.patch); null when there are none.
-    std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };
 
 }  // namespace plana::render

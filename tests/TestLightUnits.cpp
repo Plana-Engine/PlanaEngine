@@ -8,7 +8,7 @@
 #include <string>
 
 #include "plana/core/Log.h"
-#include "plana/render/CameraView.h"
+#include "plana/render/RenderScene.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/LightUnits.h"

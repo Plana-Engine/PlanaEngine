@@ -19,7 +19,7 @@
 #include "plana/core/JsonRead.h"
 #include "plana/core/Math.h"
 #include "plana/platform/FileUtil.h"
-#include "plana/render/CameraView.h"
+#include "plana/render/RenderScene.h"
 #include "plana/runtime/RenderLookTuning.h"
 
 using namespace plana;

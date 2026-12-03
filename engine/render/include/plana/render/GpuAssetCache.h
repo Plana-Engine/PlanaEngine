@@ -11,7 +11,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
-#include "plana/render/CameraView.h"
+#include "plana/render/RenderScene.h"
 #include "plana/rhi/Device.h"
 
 namespace plana::render {

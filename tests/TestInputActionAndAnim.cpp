@@ -158,7 +158,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     };
     REQUIRE(ActionMap.PatchFromJson(ValidPatch, Error));
     CHECK(ActionMap.GetActiveContext() == "Default");
-    CHECK(ActionMap.GetGamepadSettings().RadialDeadzone == Catch::Approx(0.18f));
+    CHECK(ActionMap.GetGamepadCurve().RadialDeadzone == Catch::Approx(0.18f));
 
     // 6. Verify arbitrary raw KeyCode bindings (KeyI, Digit1, Tab, Equals/Minus) evaluate and round-trip cleanly.
     ActionMap.SetActiveContext("RpgMenu");
