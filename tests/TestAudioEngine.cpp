@@ -183,7 +183,7 @@ TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame",
     constexpr u64 Delay = TickFrames64 + 123u;
     REQUIRE(Engine.Play(Music, Delay));
     const std::vector<f32> Out = ReadTicks(Engine, 3u);
-    const auto DelayIndex = static_cast<usize>(Delay) * Channels;
+    const usize DelayIndex = static_cast<usize>(Delay) * Channels;
     CHECK(std::all_of(Out.begin(), Out.begin() + static_cast<std::ptrdiff_t>(DelayIndex), [](f32 Sample) {
         return Sample == 0.0f;
     }));
