@@ -452,25 +452,33 @@ public static class RealtimeRecorder {
     $Elapsed = ($End.TotalMs - $Baseline.TotalMs) / 1000.0
     $Events = @()
     $MaxMs = 0.0
-    $MissedSum = 0.0
-    # A 50 ms vsync block straddling a sample boundary shows as +2 in one sample and -2 in the next, so events come
-    # from the running total: one is reported when it climbs 2.5 refreshes above its level at the last event/low.
-    $EventLevel = 0.0
+    # Running missed-refresh total after each sample. A vsync block (~3 refreshes) straddling a sample boundary lifts
+    # it by up to ~3 for one sample and the next sample takes it back, so an event needs the rise (from the level at
+    # the last event, or the lowest point since) to hold on the following sample as well.
+    $Cumulative = New-Object 'double[]' $Samples.Count
     for ($I = 1; $I -lt $Samples.Count; $I++) {
         $Prev = $Samples[$I - 1]
         $Cur = $Samples[$I]
         if ($Cur.MaxMs -gt $MaxMs) { $MaxMs = $Cur.MaxMs }
         $Missed = ($Cur.TotalMs - $Prev.TotalMs) / 1000.0 * $RefreshHz - ($Cur.Frames - $Prev.Frames)
-        $MissedSum += $Missed
-        if ($MissedSum -lt $EventLevel) { $EventLevel = $MissedSum }
-        $Under = $Cur.Underruns - $Prev.Underruns
-        $Rise = $MissedSum - $EventLevel
-        if ($Rise -ge 2.5 -or $Under -gt 0) {
-            if ($Rise -ge 2.5) { $EventLevel = $MissedSum }
+        $Cumulative[$I] = $Cumulative[$I - 1] + $Missed
+    }
+    $MissedSum = $Cumulative[$Samples.Count - 1]
+    $EventLevel = 0.0
+    for ($I = 1; $I -lt $Samples.Count; $I++) {
+        if ($Cumulative[$I] -lt $EventLevel) { $EventLevel = $Cumulative[$I] }
+        $Rise = $Cumulative[$I] - $EventLevel
+        $Held = ($I -eq $Samples.Count - 1) -or ($Cumulative[$I + 1] - $EventLevel -ge 2.5)
+        $Under = $Samples[$I].Underruns - $Samples[$I - 1].Underruns
+        $Hitch = ($Rise -ge 2.5) -and $Held
+        if ($Hitch -or $Under -gt 0) {
+            if ($Hitch) { $EventLevel = $Cumulative[$I] }
+            $MissedHere = 0.0
+            if ($Hitch) { $MissedHere = $Rise }
             $Events += [ordered]@{
-                timeline_seconds = [math]::Round($Prev.T - $PlayAt, 2)
-                missed_refreshes = [math]::Round([math]::Max(0.0, $Rise), 1)
-                max_frame_ms = [math]::Round($Cur.MaxMs, 2)
+                timeline_seconds = [math]::Round($Samples[$I - 1].T - $PlayAt, 2)
+                missed_refreshes = [math]::Round($MissedHere, 1)
+                max_frame_ms = [math]::Round($Samples[$I].MaxMs, 2)
                 audio_underrun_frames = [int]$Under
             }
         }
