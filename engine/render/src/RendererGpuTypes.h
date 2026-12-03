@@ -88,7 +88,7 @@ static_assert((asset::MeshVertexFlags::HasTexCoord1 << interop::InstanceVertexFl
 // Stencil reference written by the prepass on pixels where hair is the front-most opaque surface.
 constexpr u8 StencilRefHair = 1u;
 
-// Matches `GpuSceneGlobals` in `PbrCommon.slang` (1040 bytes).
+// Matches `GpuSceneGlobals` in `PbrCommon.slang` (1072 bytes).
 struct GpuSceneGlobals {
     core::Mat4 CameraRelativeViewProj{1.0f};
     core::Mat4 UnjitteredViewProj{1.0f};
@@ -160,8 +160,12 @@ struct GpuSceneGlobals {
     u32 LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
     u32 LocalShadowCount = 0;
     f32 LocalShadowAtlasTexel = 0.0f;
+
+    // Toon character indirect-light block (32 bytes).
+    core::Vec4 ToonIndirectParams{0.35f, 1.0f, 0.45f, 0.6f};
+    core::Vec4 ToonIndirectRange{0.6f, 1.25f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuSceneGlobals) == 1040, "GpuSceneGlobals must be 1040 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1072, "GpuSceneGlobals must be 1072 bytes");
 
 // Matches `GpuLocalLight` in `PbrCommon.slang` (64 bytes). Positions are camera-relative.
 struct GpuLocalLight {

@@ -128,7 +128,7 @@ public struct GpuIndirectDrawCmd {
     public uint FirstInstance;
 };
 
-// Scene-wide PBR / CSM / IBL uniform data stored in a Bindless StorageBuffer (1040 bytes).
+// Scene-wide PBR / CSM / IBL uniform data stored in a Bindless StorageBuffer (1072 bytes).
 public struct GpuSceneGlobals {
     public float4x4 CameraRelativeViewProj;
     public float4x4 UnjitteredViewProj;
@@ -195,6 +195,10 @@ public struct GpuSceneGlobals {
     public uint LocalShadowAtlasBindless;  // Sampler2DArrayShadow, layer 0
     public uint LocalShadowCount;
     public float LocalShadowAtlasTexel;    // 1 / atlas resolution
+
+    // Toon character indirect-light block (32 bytes).
+    public float4 ToonIndirectParams;      // x=CameraPull, y=HeadSpherical, z=MaxSaturation, w=SkinSaturation
+    public float4 ToonIndirectRange;       // x=MinValueRatio, y=MaxValueRatio (relative to the sky's up/down average)
 };
 
 // Matches GpuLocalLight in RendererGpuTypes.h (64 bytes). Positions are camera-relative.

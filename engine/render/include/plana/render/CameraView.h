@@ -130,6 +130,14 @@ struct ToonShadingParams {
     f32 AmbientScale = 0.75f;
     f32 IblFlatten = 0.75f;
     f32 MinShadowLight = 0.0f;
+    // Character indirect light (Wuthering Waves, Unreal Fest 2025): normals lean toward the camera, head parts use a
+    // sphere around the head, and the result is clamped in HSV against the sky's up/down average irradiance.
+    f32 IndirectCameraPull = 0.35f;
+    f32 IndirectHeadSpherical = 1.0f;
+    f32 IndirectMaxSaturation = 0.45f;
+    f32 IndirectSkinSaturation = 0.6f;
+    f32 IndirectMinValueRatio = 0.6f;
+    f32 IndirectMaxValueRatio = 1.25f;
 
     core::Vec3 SssTint{1.0f, 0.42f, 0.30f};
     f32 SssStrength = 0.22f;

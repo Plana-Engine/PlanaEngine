@@ -166,6 +166,42 @@ const core::TypeDescriptor& ToonLookParams::DescribeType() {
             .Field("AmbientScale", "AmbientScale", &Self::Shading, &render::ToonShadingParams::AmbientScale)
             .Field("IblFlatten", "IblFlatten", &Self::Shading, &render::ToonShadingParams::IblFlatten)
             .Field("MinShadowLight", "MinShadowLight", &Self::Shading, &render::ToonShadingParams::MinShadowLight)
+            .Field(
+                "IndirectCameraPull",
+                "IndirectCameraPull",
+                &Self::Shading,
+                &render::ToonShadingParams::IndirectCameraPull
+            )
+            .Field(
+                "IndirectHeadSpherical",
+                "IndirectHeadSpherical",
+                &Self::Shading,
+                &render::ToonShadingParams::IndirectHeadSpherical
+            )
+            .Field(
+                "IndirectMaxSaturation",
+                "IndirectMaxSaturation",
+                &Self::Shading,
+                &render::ToonShadingParams::IndirectMaxSaturation
+            )
+            .Field(
+                "IndirectSkinSaturation",
+                "IndirectSkinSaturation",
+                &Self::Shading,
+                &render::ToonShadingParams::IndirectSkinSaturation
+            )
+            .Field(
+                "IndirectMinValueRatio",
+                "IndirectMinValueRatio",
+                &Self::Shading,
+                &render::ToonShadingParams::IndirectMinValueRatio
+            )
+            .Field(
+                "IndirectMaxValueRatio",
+                "IndirectMaxValueRatio",
+                &Self::Shading,
+                &render::ToonShadingParams::IndirectMaxValueRatio
+            )
             .Field("SssTint", "SssTint", &Self::Shading, &render::ToonShadingParams::SssTint)
             .Field("SssStrength", "SssStrength", &Self::Shading, &render::ToonShadingParams::SssStrength)
             .Field("RimEnabled", "RimEnabled", &Self::Shading, &render::ToonShadingParams::RimEnabled)
@@ -322,6 +358,15 @@ bool ToonLookParams::Validate(const ToonLookParams& Params, std::string& OutErro
     if (!(Shade.DirectLightScale >= 0.0f) || !(Shade.AmbientScale >= 0.0f) || !IsUnitRange(Shade.IblFlatten) ||
         !(Shade.MinShadowLight >= 0.0f) || !(Shade.SssStrength >= 0.0f) || !(Shade.RimStrength >= 0.0f)) {
         OutError = "character_toon light/SSS/rim scales must be non-negative (IblFlatten within [0, 1])";
+        return false;
+    }
+    if (!IsUnitRange(Shade.IndirectCameraPull) || !IsUnitRange(Shade.IndirectHeadSpherical) ||
+        !IsUnitRange(Shade.IndirectMaxSaturation) || !IsUnitRange(Shade.IndirectSkinSaturation) ||
+        !(Shade.IndirectMinValueRatio >= 0.0f) || !(Shade.IndirectMaxValueRatio >= Shade.IndirectMinValueRatio) ||
+        !std::isfinite(Shade.IndirectMaxValueRatio)) {
+        OutError =
+            "character_toon indirect pull/spherical/saturation must be within [0, 1] and "
+            "0 <= IndirectMinValueRatio <= IndirectMaxValueRatio";
         return false;
     }
     if (!(Shade.RimWidthPixels >= 0.0f) || Shade.RimWidthPixels > 64.0f || !(Shade.RimDepthThresholdM > 0.0f) ||
