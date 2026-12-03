@@ -9,7 +9,7 @@
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
-          "exposure_ev100": 6.5,
+          "exposure_ev100": 7.0,
           "far_plane": 300.0,
           "focus_distance_m": 3.76,
           "focus_mode": "Manual",
@@ -37,7 +37,7 @@
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
-          "exposure_ev100": 6.5,
+          "exposure_ev100": 7.0,
           "far_plane": 300.0,
           "focus_distance_m": 0.761,
           "focus_mode": "Manual",
@@ -65,7 +65,7 @@
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
-          "exposure_ev100": 6.5,
+          "exposure_ev100": 7.0,
           "far_plane": 300.0,
           "focus_distance_m": 1.638,
           "focus_mode": "Manual",
@@ -93,7 +93,7 @@
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
-          "exposure_ev100": 6.5,
+          "exposure_ev100": 7.0,
           "far_plane": 300.0,
           "focus_distance_m": 1.269,
           "focus_mode": "Manual",

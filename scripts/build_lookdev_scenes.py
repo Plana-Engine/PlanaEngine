@@ -3,14 +3,15 @@
 
 Every shader / lighting / post-process change is compared before and after in these scenes (docs/LOOKDEV.md):
   lookdev_day     clear sky: sun 94,500 lux + sky 27,800 nits, EV100 14.5
-  lookdev_night   street lamp (toon key spot) + cool moon fill + dark sky, EV100 4.5
-  lookdev_indoor  ceiling track spot (toon key) + warm table lamp + dim bounce "sky", walls, EV100 6.5
+  lookdev_night   street lamp (toon key spot) + cool moon fill + dark sky, EV100 5.5
+  lookdev_indoor  ceiling track spot (toon key) + warm table lamp + dim bounce "sky", walls, EV100 7.0
 
 Each scene holds the same four shot cameras (Shot_Full, Shot_Face, Shot_Feet, Shot_Kit; Shot_Full is primary).
 scripts/lookdev_capture.py switches between them and captures every preset x shot in one headless run.
 
-Light values are physical (ARCHITECTURE 3.3). Each preset's EV100 is chosen so its key light puts 18% gray near
-the same screen value as the sun at EV100 14.5, so the three presets read at comparable brightness. The night moon
+Light values are physical (ARCHITECTURE 3.3). Each preset's EV100 was set by eye on the first captures (the toon
+character lit by the key spot read about one stop hotter than the physical 18%-gray estimate), so the three presets
+read at comparable brightness. The night moon
 is stylized (8 lux; a real full moon is 0.3 lux) so the side the lamp misses still reads as moonlit.
 
 Usage:
@@ -154,7 +155,7 @@ def preset_entities(preset, preset_index):
         ]
     if preset == "night":
         # Street lamp: 3,000 lm fixture, 55 deg half-angle, 3.6 m from the chest -> ~86 lux key.
-        return 4.5, [
+        return 5.5, [
             environment(preset_index, 8.0, [0.62, 0.72, 1.0], [-0.45, 0.6, -0.65], 0.5,
                         [0.02, 0.04, 0.12], [0.08, 0.1, 0.2], [0.05, 0.05, 0.06]),
             spot(preset_index, 9, "StreetLamp", [-1.3, 3.4, 1.9], [0.0, 1.1, 0.0], 3000.0, 35.0, 55.0,
@@ -162,7 +163,7 @@ def preset_entities(preset, preset_index):
         ]
     if preset == "indoor":
         # Ceiling track spot: 3,000 lm fixture, 40 deg half-angle, 2.4 m from the chest -> ~345 lux key.
-        return 6.5, [
+        return 7.0, [
             environment(preset_index, 0.0, [1.0, 1.0, 1.0], SUN_DIRECTION, 15.0,
                         [0.5, 0.48, 0.45], [0.62, 0.58, 0.52], [0.25, 0.2, 0.16]),
             spot(preset_index, 9, "CeilingSpot", [0.9, 2.8, 1.6], [0.0, 1.2, 0.0], 3000.0, 25.0, 40.0,
