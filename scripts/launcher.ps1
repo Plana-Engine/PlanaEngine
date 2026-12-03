@@ -608,7 +608,6 @@ function Select-InteractiveMenu {
                 foreach ($DescLine in (Split-FixedColumns -Text $ActiveDesc -Prefix "  설명 : " -Indent "         " -TargetColumns $BarCols -LineCount 2)) {
                     Write-Host $DescLine -ForegroundColor $DescColor
                 }
-                Write-Host ("=" * $BarCols) -ForegroundColor DarkCyan
                 if ($null -ne $RenderFooter) {
                     & $RenderFooter $BarCols
                 }
