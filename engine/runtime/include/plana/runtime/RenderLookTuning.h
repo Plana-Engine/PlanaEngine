@@ -159,9 +159,9 @@ struct EnvironmentLookParams {
     u32 FroxelSlices = 64;
     f32 TemporalBlend = 0.85f;
     bool SpotBeamRaymarch = false;
-    u32 BeamMaxLights = 16;
+    u32 BeamMaxLights = 8;
     u32 BeamSteps = 24;
-    render::SpotBeamMethod BeamMethod = render::SpotBeamMethod::Raymarch;
+    render::SpotBeamMethod BeamMethod = render::SpotBeamMethod::Analytic;
     bool StableFroxels = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
