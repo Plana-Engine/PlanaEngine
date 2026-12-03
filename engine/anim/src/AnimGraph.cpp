@@ -10,12 +10,6 @@ namespace plana::anim {
 
 namespace {
 
-[[nodiscard]] core::Quat SlerpShortestQuat(const core::Quat& Qa, const core::Quat& Qb, f32 Alpha) noexcept {
-    const f32 Clamped = std::clamp(Alpha, 0.0f, 1.0f);
-    const core::Quat SafeB = (glm::dot(Qa, Qb) < 0.0f) ? -Qb : Qb;
-    return glm::normalize(glm::slerp(Qa, SafeB, Clamped));
-}
-
 nlohmann::json SerializeProfileToJson(const AnimGraphProfile& Prof) {
     nlohmann::json SamplesArr = nlohmann::json::array();
     for (const BlendSpaceSample2D& Sample : Prof.LocomotionSamples2D) {
@@ -491,14 +485,14 @@ void ApplyUpperBodyLayerBlend(
                 HasRef ? OptionalAdditiveRefPose[JIdx].Rotation : Skeleton.Joints[JIdx].BindRotation;
             const core::Vec3 DeltaT = (LayerPose[JIdx].Translation - RefT) * JointW;
             const core::Quat RawDeltaR = glm::normalize(glm::inverse(RefR) * LayerPose[JIdx].Rotation);
-            const core::Quat WeightedDeltaR = SlerpShortestQuat(IdentityQ, RawDeltaR, JointW);
+            const core::Quat WeightedDeltaR = core::SlerpShortest(IdentityQ, RawDeltaR, JointW);
             InOutBasePose[JIdx].Translation += DeltaT;
             InOutBasePose[JIdx].Rotation = glm::normalize(InOutBasePose[JIdx].Rotation * WeightedDeltaR);
         } else {
             InOutBasePose[JIdx].Translation =
                 glm::mix(InOutBasePose[JIdx].Translation, LayerPose[JIdx].Translation, JointW);
             InOutBasePose[JIdx].Rotation =
-                SlerpShortestQuat(InOutBasePose[JIdx].Rotation, LayerPose[JIdx].Rotation, JointW);
+                core::SlerpShortest(InOutBasePose[JIdx].Rotation, LayerPose[JIdx].Rotation, JointW);
             InOutBasePose[JIdx].Scale = glm::mix(InOutBasePose[JIdx].Scale, LayerPose[JIdx].Scale, JointW);
         }
     }

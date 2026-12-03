@@ -1,9 +1,10 @@
 #pragma once
 
-// File helpers shared by the single-file cookers (audio, VMD motion): UTF-8 paths, atomic writes, and merging one
-// entry into the asset_manifest.json the glTF cooker writes.
+// Helpers shared by the cookers (glTF, audio, VMD motion): content-addressed .passet files and the
+// asset_manifest.json they are listed in, plus the small path / name rules every cooker uses.
 
 #include <filesystem>
+#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <string_view>
@@ -11,14 +12,54 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/platform/FileUtil.h"
 
 namespace plana::cooker {
 
-[[nodiscard]] std::filesystem::path Utf8ToPath(std::string_view Utf8);
-[[nodiscard]] std::string PathToUtf8(const std::filesystem::path& Path);
+using platform::PathToUtf8;
+using platform::Utf8ToPath;
+using platform::WriteFileAtomic;
 
-// Writes through a temporary file and a rename, so readers never see a partial file.
-[[nodiscard]] bool WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes);
+// ASCII lower-case copy (file extensions, material and part names).
+[[nodiscard]] std::string ToLowerAscii(std::string_view Text);
+
+// Logical key prefix of a cooked model: Requested with '\\' turned into '/' and trailing '/' removed, or
+// "models/<file stem>" when Requested is empty. The glTF cooker names the model's assets with it and the VMD cooker
+// finds the model's meshes with it, so both must resolve it the same way.
+[[nodiscard]] std::string ResolveModelPrefix(std::string_view Requested, const std::filesystem::path& ModelPath);
+
+// Logical key of the cooked mesh made from glTF mesh MeshIndex: "<prefix>/mesh_<n>".
+[[nodiscard]] std::string CookedMeshKey(std::string_view ModelPrefix, usize MeshIndex);
+
+// "<content hash>.passet": the file name of a cooked container in the output folder.
+[[nodiscard]] std::string CookedFileName(const core::Uuid& ContentHash);
+
+enum class CookedFileWrite : u8 {
+    Written,
+    SkippedUpToDate,  // a file of the same size is already there and Force is off
+    Failed,
+};
+
+// Writes ContainerBytes to OutputDir/CookedFileName(ContentHash).
+[[nodiscard]] CookedFileWrite WriteCookedFile(
+    const std::filesystem::path& OutputDir,
+    const core::Uuid& ContentHash,
+    std::span<const u8> ContainerBytes,
+    bool Force
+);
+
+// OutputDir/asset_manifest.json.
+[[nodiscard]] std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDir);
+
+// The manifest at ManifestFile ({"schema_version", "assets", "models"}), keeping the existing "assets" and "models"
+// entries. An empty manifest when the file is missing or unreadable.
+[[nodiscard]] nlohmann::json LoadManifest(const std::filesystem::path& ManifestFile);
+
+// One "assets" entry: {"cooked_path", "content_hash", "kind"}.
+[[nodiscard]] nlohmann::json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind);
+
+// Writes the manifest as canonical JSON (atomic).
+[[nodiscard]] bool WriteManifest(const std::filesystem::path& ManifestFile, const nlohmann::json& Manifest);
 
 struct CookedFileResult {
     bool Success = false;
@@ -28,8 +69,7 @@ struct CookedFileResult {
     std::string ErrorMessage;
 };
 
-// Writes OutputDir/<content hash>.passet (skipped when an identical-size file is there and Force is off) and merges
-// {"cooked_path", "content_hash", "kind"} under LogicalKey into OutputDir/asset_manifest.json.
+// Single-file cookers (audio, VMD): writes the .passet and merges its entry under LogicalKey into the manifest.
 [[nodiscard]] CookedFileResult WriteCookedAsset(
     const std::filesystem::path& OutputDir,
     std::string_view LogicalKey,

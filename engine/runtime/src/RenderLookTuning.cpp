@@ -74,114 +74,280 @@ const core::TypeDescriptor& ToonLookParams::DescribeType() {
             "ToonLookParams",
             "Subculture NPR/PBR hybrid character shading look (ramp LUT, SSS, rim, face, hair, eye, outline)."
         )
-            .Field("RampDefaultShadowThreshold", "RampDefaultShadowThreshold", &Self::RampDefaultShadowThreshold)
-            .Field("RampDefaultShadowSoftness", "RampDefaultShadowSoftness", &Self::RampDefaultShadowSoftness)
-            .Field("RampDefaultDeepThreshold", "RampDefaultDeepThreshold", &Self::RampDefaultDeepThreshold)
-            .Field("RampDefaultDeepSoftness", "RampDefaultDeepSoftness", &Self::RampDefaultDeepSoftness)
-            .Field("RampDefaultShadowTint", "RampDefaultShadowTint", &Self::RampDefaultShadowTint)
-            .Field("RampDefaultDeepTint", "RampDefaultDeepTint", &Self::RampDefaultDeepTint)
-            .Field("RampSkinShadowThreshold", "RampSkinShadowThreshold", &Self::RampSkinShadowThreshold)
-            .Field("RampSkinShadowSoftness", "RampSkinShadowSoftness", &Self::RampSkinShadowSoftness)
-            .Field("RampSkinDeepThreshold", "RampSkinDeepThreshold", &Self::RampSkinDeepThreshold)
-            .Field("RampSkinDeepSoftness", "RampSkinDeepSoftness", &Self::RampSkinDeepSoftness)
-            .Field("RampSkinShadowTint", "RampSkinShadowTint", &Self::RampSkinShadowTint)
-            .Field("RampSkinDeepTint", "RampSkinDeepTint", &Self::RampSkinDeepTint)
-            .Field("RampHairShadowThreshold", "RampHairShadowThreshold", &Self::RampHairShadowThreshold)
-            .Field("RampHairShadowSoftness", "RampHairShadowSoftness", &Self::RampHairShadowSoftness)
-            .Field("RampHairDeepThreshold", "RampHairDeepThreshold", &Self::RampHairDeepThreshold)
-            .Field("RampHairDeepSoftness", "RampHairDeepSoftness", &Self::RampHairDeepSoftness)
-            .Field("RampHairShadowTint", "RampHairShadowTint", &Self::RampHairShadowTint)
-            .Field("RampHairDeepTint", "RampHairDeepTint", &Self::RampHairDeepTint)
-            .Field("DirectLightScale", "DirectLightScale", &Self::DirectLightScale)
-            .Field("AmbientScale", "AmbientScale", &Self::AmbientScale)
-            .Field("IblFlatten", "IblFlatten", &Self::IblFlatten)
-            .Field("MinShadowLight", "MinShadowLight", &Self::MinShadowLight)
-            .Field("SssTint", "SssTint", &Self::SssTint)
-            .Field("SssStrength", "SssStrength", &Self::SssStrength)
-            .Field("RimEnabled", "RimEnabled", &Self::RimEnabled)
-            .Field("RimColor", "RimColor", &Self::RimColor)
-            .Field("RimStrength", "RimStrength", &Self::RimStrength)
-            .Field("RimWidthPixels", "RimWidthPixels", &Self::RimWidthPixels)
-            .Field("RimDepthThresholdM", "RimDepthThresholdM", &Self::RimDepthThresholdM)
-            .Field("RimShadowSideScale", "RimShadowSideScale", &Self::RimShadowSideScale)
-            .Field("FaceSdfSoftness", "FaceSdfSoftness", &Self::FaceSdfSoftness)
-            .Field("FaceSphericalNormalBlend", "FaceSphericalNormalBlend", &Self::FaceSphericalNormalBlend)
-            .Field("FaceCenterHeightM", "FaceCenterHeightM", &Self::FaceCenterHeightM)
-            .Field("FaceRadiusM", "FaceRadiusM", &Self::FaceRadiusM)
-            .Field("HairShadowEnabled", "HairShadowEnabled", &Self::HairShadowEnabled)
-            .Field("HairShadowOffsetPixels", "HairShadowOffsetPixels", &Self::HairShadowOffsetPixels)
-            .Field("HairShadowStrength", "HairShadowStrength", &Self::HairShadowStrength)
-            .Field("HairShadowMaxDepthM", "HairShadowMaxDepthM", &Self::HairShadowMaxDepthM)
-            .Field("HairSpecularStrength", "HairSpecularStrength", &Self::HairSpecularStrength)
-            .Field("HairSpecularExponent", "HairSpecularExponent", &Self::HairSpecularExponent)
-            .Field("HairSpecularShift", "HairSpecularShift", &Self::HairSpecularShift)
-            .Field("HairSecondaryStrength", "HairSecondaryStrength", &Self::HairSecondaryStrength)
-            .Field("HairSecondaryExponent", "HairSecondaryExponent", &Self::HairSecondaryExponent)
-            .Field("HairSecondaryShift", "HairSecondaryShift", &Self::HairSecondaryShift)
-            .Field("EyeParallaxDepth", "EyeParallaxDepth", &Self::EyeParallaxDepth)
-            .Field("EyeHighlightStrength", "EyeHighlightStrength", &Self::EyeHighlightStrength)
-            .Field("EyeHighlightExponent", "EyeHighlightExponent", &Self::EyeHighlightExponent)
-            .Field("SeeThroughEnabled", "SeeThroughEnabled", &Self::SeeThroughEnabled)
-            .Field("SeeThroughOpacity", "SeeThroughOpacity", &Self::SeeThroughOpacity)
-            .Field("SpecularStrength", "SpecularStrength", &Self::SpecularStrength)
-            .Field("MatCapStrength", "MatCapStrength", &Self::MatCapStrength)
-            .Field("OutlineEnabled", "OutlineEnabled", &Self::OutlineEnabled)
-            .Field("OutlineWidthPixels", "OutlineWidthPixels", &Self::OutlineWidthPixels)
-            .Field("OutlineMaxWidthM", "OutlineMaxWidthM", &Self::OutlineMaxWidthM)
-            .Field("OutlineFadeStartM", "OutlineFadeStartM", &Self::OutlineFadeStartM)
-            .Field("OutlineFadeEndM", "OutlineFadeEndM", &Self::OutlineFadeEndM)
-            .Field("OutlineDepthBias", "OutlineDepthBias", &Self::OutlineDepthBias)
-            .Field("OutlineDarkTint", "OutlineDarkTint", &Self::OutlineDarkTint)
+            .Field(
+                "RampDefaultShadowThreshold",
+                "RampDefaultShadowThreshold",
+                &Self::RampDefault,
+                &render::RenderToonRampRow::ShadowThreshold
+            )
+            .Field(
+                "RampDefaultShadowSoftness",
+                "RampDefaultShadowSoftness",
+                &Self::RampDefault,
+                &render::RenderToonRampRow::ShadowSoftness
+            )
+            .Field(
+                "RampDefaultDeepThreshold",
+                "RampDefaultDeepThreshold",
+                &Self::RampDefault,
+                &render::RenderToonRampRow::DeepShadowThreshold
+            )
+            .Field(
+                "RampDefaultDeepSoftness",
+                "RampDefaultDeepSoftness",
+                &Self::RampDefault,
+                &render::RenderToonRampRow::DeepShadowSoftness
+            )
+            .Field(
+                "RampDefaultShadowTint",
+                "RampDefaultShadowTint",
+                &Self::RampDefault,
+                &render::RenderToonRampRow::ShadowTint
+            )
+            .Field(
+                "RampDefaultDeepTint",
+                "RampDefaultDeepTint",
+                &Self::RampDefault,
+                &render::RenderToonRampRow::DeepShadowTint
+            )
+            .Field(
+                "RampSkinShadowThreshold",
+                "RampSkinShadowThreshold",
+                &Self::RampSkin,
+                &render::RenderToonRampRow::ShadowThreshold
+            )
+            .Field(
+                "RampSkinShadowSoftness",
+                "RampSkinShadowSoftness",
+                &Self::RampSkin,
+                &render::RenderToonRampRow::ShadowSoftness
+            )
+            .Field(
+                "RampSkinDeepThreshold",
+                "RampSkinDeepThreshold",
+                &Self::RampSkin,
+                &render::RenderToonRampRow::DeepShadowThreshold
+            )
+            .Field(
+                "RampSkinDeepSoftness",
+                "RampSkinDeepSoftness",
+                &Self::RampSkin,
+                &render::RenderToonRampRow::DeepShadowSoftness
+            )
+            .Field("RampSkinShadowTint", "RampSkinShadowTint", &Self::RampSkin, &render::RenderToonRampRow::ShadowTint)
+            .Field("RampSkinDeepTint", "RampSkinDeepTint", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowTint)
+            .Field(
+                "RampHairShadowThreshold",
+                "RampHairShadowThreshold",
+                &Self::RampHair,
+                &render::RenderToonRampRow::ShadowThreshold
+            )
+            .Field(
+                "RampHairShadowSoftness",
+                "RampHairShadowSoftness",
+                &Self::RampHair,
+                &render::RenderToonRampRow::ShadowSoftness
+            )
+            .Field(
+                "RampHairDeepThreshold",
+                "RampHairDeepThreshold",
+                &Self::RampHair,
+                &render::RenderToonRampRow::DeepShadowThreshold
+            )
+            .Field(
+                "RampHairDeepSoftness",
+                "RampHairDeepSoftness",
+                &Self::RampHair,
+                &render::RenderToonRampRow::DeepShadowSoftness
+            )
+            .Field("RampHairShadowTint", "RampHairShadowTint", &Self::RampHair, &render::RenderToonRampRow::ShadowTint)
+            .Field("RampHairDeepTint", "RampHairDeepTint", &Self::RampHair, &render::RenderToonRampRow::DeepShadowTint)
+            .Field("DirectLightScale", "DirectLightScale", &Self::Shading, &render::ToonShadingParams::DirectLightScale)
+            .Field("AmbientScale", "AmbientScale", &Self::Shading, &render::ToonShadingParams::AmbientScale)
+            .Field("IblFlatten", "IblFlatten", &Self::Shading, &render::ToonShadingParams::IblFlatten)
+            .Field("MinShadowLight", "MinShadowLight", &Self::Shading, &render::ToonShadingParams::MinShadowLight)
+            .Field("SssTint", "SssTint", &Self::Shading, &render::ToonShadingParams::SssTint)
+            .Field("SssStrength", "SssStrength", &Self::Shading, &render::ToonShadingParams::SssStrength)
+            .Field("RimEnabled", "RimEnabled", &Self::Shading, &render::ToonShadingParams::RimEnabled)
+            .Field("RimColor", "RimColor", &Self::Shading, &render::ToonShadingParams::RimColor)
+            .Field("RimStrength", "RimStrength", &Self::Shading, &render::ToonShadingParams::RimStrength)
+            .Field("RimWidthPixels", "RimWidthPixels", &Self::Shading, &render::ToonShadingParams::RimWidthPixels)
+            .Field(
+                "RimDepthThresholdM",
+                "RimDepthThresholdM",
+                &Self::Shading,
+                &render::ToonShadingParams::RimDepthThresholdM
+            )
+            .Field(
+                "RimShadowSideScale",
+                "RimShadowSideScale",
+                &Self::Shading,
+                &render::ToonShadingParams::RimShadowSideScale
+            )
+            .Field("FaceSdfSoftness", "FaceSdfSoftness", &Self::Shading, &render::ToonShadingParams::FaceSdfSoftness)
+            .Field(
+                "FaceSphericalNormalBlend",
+                "FaceSphericalNormalBlend",
+                &Self::Shading,
+                &render::ToonShadingParams::FaceSphericalNormalBlend
+            )
+            .Field(
+                "FaceCenterHeightM",
+                "FaceCenterHeightM",
+                &Self::Shading,
+                &render::ToonShadingParams::FaceCenterHeightM
+            )
+            .Field("FaceRadiusM", "FaceRadiusM", &Self::Shading, &render::ToonShadingParams::FaceRadiusM)
+            .Field(
+                "HairShadowEnabled",
+                "HairShadowEnabled",
+                &Self::Shading,
+                &render::ToonShadingParams::HairShadowEnabled
+            )
+            .Field(
+                "HairShadowOffsetPixels",
+                "HairShadowOffsetPixels",
+                &Self::Shading,
+                &render::ToonShadingParams::HairShadowOffsetPixels
+            )
+            .Field(
+                "HairShadowStrength",
+                "HairShadowStrength",
+                &Self::Shading,
+                &render::ToonShadingParams::HairShadowStrength
+            )
+            .Field(
+                "HairShadowMaxDepthM",
+                "HairShadowMaxDepthM",
+                &Self::Shading,
+                &render::ToonShadingParams::HairShadowMaxDepthM
+            )
+            .Field(
+                "HairSpecularStrength",
+                "HairSpecularStrength",
+                &Self::Shading,
+                &render::ToonShadingParams::HairSpecularStrength
+            )
+            .Field(
+                "HairSpecularExponent",
+                "HairSpecularExponent",
+                &Self::Shading,
+                &render::ToonShadingParams::HairSpecularExponent
+            )
+            .Field(
+                "HairSpecularShift",
+                "HairSpecularShift",
+                &Self::Shading,
+                &render::ToonShadingParams::HairSpecularShift
+            )
+            .Field(
+                "HairSecondaryStrength",
+                "HairSecondaryStrength",
+                &Self::Shading,
+                &render::ToonShadingParams::HairSecondaryStrength
+            )
+            .Field(
+                "HairSecondaryExponent",
+                "HairSecondaryExponent",
+                &Self::Shading,
+                &render::ToonShadingParams::HairSecondaryExponent
+            )
+            .Field(
+                "HairSecondaryShift",
+                "HairSecondaryShift",
+                &Self::Shading,
+                &render::ToonShadingParams::HairSecondaryShift
+            )
+            .Field("EyeParallaxDepth", "EyeParallaxDepth", &Self::Shading, &render::ToonShadingParams::EyeParallaxDepth)
+            .Field(
+                "EyeHighlightStrength",
+                "EyeHighlightStrength",
+                &Self::Shading,
+                &render::ToonShadingParams::EyeHighlightStrength
+            )
+            .Field(
+                "EyeHighlightExponent",
+                "EyeHighlightExponent",
+                &Self::Shading,
+                &render::ToonShadingParams::EyeHighlightExponent
+            )
+            .Field(
+                "SeeThroughEnabled",
+                "SeeThroughEnabled",
+                &Self::Shading,
+                &render::ToonShadingParams::SeeThroughEnabled
+            )
+            .Field(
+                "SeeThroughOpacity",
+                "SeeThroughOpacity",
+                &Self::Shading,
+                &render::ToonShadingParams::SeeThroughOpacity
+            )
+            .Field("SpecularStrength", "SpecularStrength", &Self::Shading, &render::ToonShadingParams::SpecularStrength)
+            .Field("MatCapStrength", "MatCapStrength", &Self::Shading, &render::ToonShadingParams::MatCapStrength)
+            .Field("OutlineEnabled", "OutlineEnabled", &Self::Shading, &render::ToonShadingParams::OutlineEnabled)
+            .Field(
+                "OutlineWidthPixels",
+                "OutlineWidthPixels",
+                &Self::Shading,
+                &render::ToonShadingParams::OutlineWidthPixels
+            )
+            .Field("OutlineMaxWidthM", "OutlineMaxWidthM", &Self::Shading, &render::ToonShadingParams::OutlineMaxWidthM)
+            .Field(
+                "OutlineFadeStartM",
+                "OutlineFadeStartM",
+                &Self::Shading,
+                &render::ToonShadingParams::OutlineFadeStartM
+            )
+            .Field("OutlineFadeEndM", "OutlineFadeEndM", &Self::Shading, &render::ToonShadingParams::OutlineFadeEndM)
+            .Field("OutlineDepthBias", "OutlineDepthBias", &Self::Shading, &render::ToonShadingParams::OutlineDepthBias)
+            .Field("OutlineDarkTint", "OutlineDarkTint", &Self::Shading, &render::ToonShadingParams::OutlineDarkTint)
             .Build();
     return Descriptor;
 }
 
 bool ToonLookParams::Validate(const ToonLookParams& Params, std::string& OutError) {
-    const bool RampOk = IsUnitRange(Params.RampDefaultShadowThreshold) &&
-        IsUnitRange(Params.RampDefaultDeepThreshold) && IsUnitRange(Params.RampSkinShadowThreshold) &&
-        IsUnitRange(Params.RampSkinDeepThreshold) && IsUnitRange(Params.RampHairShadowThreshold) &&
-        IsUnitRange(Params.RampHairDeepThreshold) && IsUnitRange(Params.RampDefaultShadowSoftness) &&
-        IsUnitRange(Params.RampDefaultDeepSoftness) && IsUnitRange(Params.RampSkinShadowSoftness) &&
-        IsUnitRange(Params.RampSkinDeepSoftness) && IsUnitRange(Params.RampHairShadowSoftness) &&
-        IsUnitRange(Params.RampHairDeepSoftness);
-    const bool TintOk = IsFiniteVec(Params.RampDefaultShadowTint) && IsFiniteVec(Params.RampDefaultDeepTint) &&
-        IsFiniteVec(Params.RampSkinShadowTint) && IsFiniteVec(Params.RampSkinDeepTint) &&
-        IsFiniteVec(Params.RampHairShadowTint) && IsFiniteVec(Params.RampHairDeepTint) && IsFiniteVec(Params.SssTint) &&
-        IsFiniteVec(Params.RimColor) && IsFiniteVec(Params.OutlineDarkTint);
+    const render::ToonShadingParams& Shade = Params.Shading;
+    bool RampOk = true;
+    for (const render::RenderToonRampRow* Row : {&Params.RampDefault, &Params.RampSkin, &Params.RampHair}) {
+        RampOk = RampOk && IsUnitRange(Row->ShadowThreshold) && IsUnitRange(Row->DeepShadowThreshold) &&
+            IsUnitRange(Row->ShadowSoftness) && IsUnitRange(Row->DeepShadowSoftness) && IsFiniteVec(Row->ShadowTint) &&
+            IsFiniteVec(Row->DeepShadowTint);
+    }
+    const bool TintOk = IsFiniteVec(Shade.SssTint) && IsFiniteVec(Shade.RimColor) && IsFiniteVec(Shade.OutlineDarkTint);
     if (!RampOk || !TintOk) {
         OutError = "character_toon ramp thresholds/softness must be within [0, 1] and tints finite";
         return false;
     }
-    if (!(Params.DirectLightScale >= 0.0f) || !(Params.AmbientScale >= 0.0f) || !IsUnitRange(Params.IblFlatten) ||
-        !(Params.MinShadowLight >= 0.0f) || !(Params.SssStrength >= 0.0f) || !(Params.RimStrength >= 0.0f)) {
+    if (!(Shade.DirectLightScale >= 0.0f) || !(Shade.AmbientScale >= 0.0f) || !IsUnitRange(Shade.IblFlatten) ||
+        !(Shade.MinShadowLight >= 0.0f) || !(Shade.SssStrength >= 0.0f) || !(Shade.RimStrength >= 0.0f)) {
         OutError = "character_toon light/SSS/rim scales must be non-negative (IblFlatten within [0, 1])";
         return false;
     }
-    if (!(Params.RimWidthPixels >= 0.0f) || Params.RimWidthPixels > 64.0f || !(Params.RimDepthThresholdM > 0.0f) ||
-        !(Params.HairShadowOffsetPixels >= 0.0f) || Params.HairShadowOffsetPixels > 64.0f ||
-        !IsUnitRange(Params.HairShadowStrength) || !(Params.HairShadowMaxDepthM > 0.0f) ||
-        !IsUnitRange(Params.RimShadowSideScale)) {
+    if (!(Shade.RimWidthPixels >= 0.0f) || Shade.RimWidthPixels > 64.0f || !(Shade.RimDepthThresholdM > 0.0f) ||
+        !(Shade.HairShadowOffsetPixels >= 0.0f) || Shade.HairShadowOffsetPixels > 64.0f ||
+        !IsUnitRange(Shade.HairShadowStrength) || !(Shade.HairShadowMaxDepthM > 0.0f) ||
+        !IsUnitRange(Shade.RimShadowSideScale)) {
         OutError = "character_toon rim / hair-shadow screen-space ranges are out of bounds";
         return false;
     }
-    if (!IsUnitRange(Params.FaceSdfSoftness) || !IsUnitRange(Params.FaceSphericalNormalBlend) ||
-        !(Params.FaceRadiusM > 0.0f) || !std::isfinite(Params.FaceCenterHeightM)) {
+    if (!IsUnitRange(Shade.FaceSdfSoftness) || !IsUnitRange(Shade.FaceSphericalNormalBlend) ||
+        !(Shade.FaceRadiusM > 0.0f) || !std::isfinite(Shade.FaceCenterHeightM)) {
         OutError = "character_toon face parameters are out of bounds";
         return false;
     }
-    if (!(Params.HairSpecularExponent >= 1.0f) || !(Params.HairSecondaryExponent >= 1.0f) ||
-        !(Params.EyeHighlightExponent >= 1.0f) || !(Params.HairSpecularStrength >= 0.0f) ||
-        !(Params.HairSecondaryStrength >= 0.0f) || !(Params.EyeHighlightStrength >= 0.0f) ||
-        !std::isfinite(Params.HairSpecularShift) || !std::isfinite(Params.HairSecondaryShift) ||
-        !(std::abs(Params.EyeParallaxDepth) <= 0.25f) || !IsUnitRange(Params.SeeThroughOpacity) ||
-        !(Params.SpecularStrength >= 0.0f) || !IsUnitRange(Params.MatCapStrength)) {
+    if (!(Shade.HairSpecularExponent >= 1.0f) || !(Shade.HairSecondaryExponent >= 1.0f) ||
+        !(Shade.EyeHighlightExponent >= 1.0f) || !(Shade.HairSpecularStrength >= 0.0f) ||
+        !(Shade.HairSecondaryStrength >= 0.0f) || !(Shade.EyeHighlightStrength >= 0.0f) ||
+        !std::isfinite(Shade.HairSpecularShift) || !std::isfinite(Shade.HairSecondaryShift) ||
+        !(std::abs(Shade.EyeParallaxDepth) <= 0.25f) || !IsUnitRange(Shade.SeeThroughOpacity) ||
+        !(Shade.SpecularStrength >= 0.0f) || !IsUnitRange(Shade.MatCapStrength)) {
         OutError = "character_toon hair / eye / specular parameters are out of bounds";
         return false;
     }
-    if (!(Params.OutlineWidthPixels >= 0.0f) || Params.OutlineWidthPixels > 32.0f ||
-        !(Params.OutlineMaxWidthM >= 0.0f) || !(Params.OutlineFadeStartM >= 0.0f) ||
-        !(Params.OutlineFadeEndM > Params.OutlineFadeStartM) || !(Params.OutlineDepthBias >= 0.0f) ||
-        Params.OutlineDepthBias > 0.05f) {
+    if (!(Shade.OutlineWidthPixels >= 0.0f) || Shade.OutlineWidthPixels > 32.0f || !(Shade.OutlineMaxWidthM >= 0.0f) ||
+        !(Shade.OutlineFadeStartM >= 0.0f) || !(Shade.OutlineFadeEndM > Shade.OutlineFadeStartM) ||
+        !(Shade.OutlineDepthBias >= 0.0f) || Shade.OutlineDepthBias > 0.05f) {
         OutError = "character_toon outline parameters are out of bounds";
         return false;
     }
@@ -191,74 +357,10 @@ bool ToonLookParams::Validate(const ToonLookParams& Params, std::string& OutErro
 render::RenderToonSettings ToonLookParams::ToRenderSettings(u64 Revision) const {
     render::RenderToonSettings Out{};
 
-    const render::RenderToonRampRow DefaultRow{
-        .ShadowThreshold = RampDefaultShadowThreshold,
-        .ShadowSoftness = RampDefaultShadowSoftness,
-        .DeepShadowThreshold = RampDefaultDeepThreshold,
-        .DeepShadowSoftness = RampDefaultDeepSoftness,
-        .ShadowTint = RampDefaultShadowTint,
-        .DeepShadowTint = RampDefaultDeepTint,
-    };
-    const render::RenderToonRampRow SkinRow{
-        .ShadowThreshold = RampSkinShadowThreshold,
-        .ShadowSoftness = RampSkinShadowSoftness,
-        .DeepShadowThreshold = RampSkinDeepThreshold,
-        .DeepShadowSoftness = RampSkinDeepSoftness,
-        .ShadowTint = RampSkinShadowTint,
-        .DeepShadowTint = RampSkinDeepTint,
-    };
-    const render::RenderToonRampRow HairRow{
-        .ShadowThreshold = RampHairShadowThreshold,
-        .ShadowSoftness = RampHairShadowSoftness,
-        .DeepShadowThreshold = RampHairDeepThreshold,
-        .DeepShadowSoftness = RampHairDeepSoftness,
-        .ShadowTint = RampHairShadowTint,
-        .DeepShadowTint = RampHairDeepTint,
-    };
-    // Atlas rows are indexed by asset::MaterialPartRole (None, Face, Skin, Hair, Eye, Brow, Cloth, Metal).
-    Out.RampRows = {DefaultRow, SkinRow, SkinRow, HairRow, DefaultRow, HairRow, DefaultRow, DefaultRow};
+    Out.RampRows = {RampDefault, RampSkin, RampSkin, RampHair, RampDefault, RampHair, RampDefault, RampDefault};
     Out.RampRevision = Revision;
 
-    Out.DirectLightScale = DirectLightScale;
-    Out.AmbientScale = AmbientScale;
-    Out.IblFlatten = IblFlatten;
-    Out.MinShadowLight = MinShadowLight;
-    Out.SssTint = SssTint;
-    Out.SssStrength = SssStrength;
-    Out.RimEnabled = RimEnabled;
-    Out.RimColor = RimColor;
-    Out.RimStrength = RimStrength;
-    Out.RimWidthPixels = RimWidthPixels;
-    Out.RimDepthThresholdM = RimDepthThresholdM;
-    Out.RimShadowSideScale = RimShadowSideScale;
-    Out.FaceSdfSoftness = FaceSdfSoftness;
-    Out.FaceSphericalNormalBlend = FaceSphericalNormalBlend;
-    Out.FaceCenterHeightM = FaceCenterHeightM;
-    Out.FaceRadiusM = FaceRadiusM;
-    Out.HairShadowEnabled = HairShadowEnabled;
-    Out.HairShadowOffsetPixels = HairShadowOffsetPixels;
-    Out.HairShadowStrength = HairShadowStrength;
-    Out.HairShadowMaxDepthM = HairShadowMaxDepthM;
-    Out.HairSpecularStrength = HairSpecularStrength;
-    Out.HairSpecularExponent = HairSpecularExponent;
-    Out.HairSpecularShift = HairSpecularShift;
-    Out.HairSecondaryStrength = HairSecondaryStrength;
-    Out.HairSecondaryExponent = HairSecondaryExponent;
-    Out.HairSecondaryShift = HairSecondaryShift;
-    Out.EyeParallaxDepth = EyeParallaxDepth;
-    Out.EyeHighlightStrength = EyeHighlightStrength;
-    Out.EyeHighlightExponent = EyeHighlightExponent;
-    Out.SeeThroughEnabled = SeeThroughEnabled;
-    Out.SeeThroughOpacity = SeeThroughOpacity;
-    Out.SpecularStrength = SpecularStrength;
-    Out.MatCapStrength = MatCapStrength;
-    Out.OutlineEnabled = OutlineEnabled;
-    Out.OutlineWidthPixels = OutlineWidthPixels;
-    Out.OutlineMaxWidthM = OutlineMaxWidthM;
-    Out.OutlineFadeStartM = OutlineFadeStartM;
-    Out.OutlineFadeEndM = OutlineFadeEndM;
-    Out.OutlineDepthBias = OutlineDepthBias;
-    Out.OutlineDarkTint = OutlineDarkTint;
+    Out.Shading = Shading;
     return Out;
 }
 

@@ -46,7 +46,8 @@ bool Runtime::ComputeCameraFocusTargetDistance(
                 glm::mat4_cast(TargetTransform->Rotation) * glm::scale(core::Mat4{1.0f}, TargetTransform->Scale);
             const core::Vec3 HeadOffset = core::Vec3{EntityMat * ModelMats[static_cast<usize>(HeadJoint)][3]};
             const core::Vec3 Up = glm::mat3_cast(TargetTransform->Rotation) * core::Vec3{0.0f, 1.0f, 0.0f};
-            const f32 FaceLift = Self->ToonLook.GetProfile({}).FaceCenterHeightM * std::abs(TargetTransform->Scale.y);
+            const f32 FaceLift =
+                Self->ToonLook.GetProfile({}).Shading.FaceCenterHeightM * std::abs(TargetTransform->Scale.y);
             const core::Vec3 Offset = HeadOffset + Up * FaceLift;
             FocusPoint.X += static_cast<f64>(Offset.x);
             FocusPoint.Y += static_cast<f64>(Offset.y);

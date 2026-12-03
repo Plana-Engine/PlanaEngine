@@ -8,26 +8,13 @@
 #include <nlohmann/json.hpp>
 #include <vector>
 
+#include "CookerFiles.h"
 #include "plana/cooker/AudioCooker.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/VmdCooker.h"
 #include "plana/core/Log.h"
 
 namespace plana::cooker {
-
-namespace {
-
-std::filesystem::path Utf8ToPath(std::string_view Utf8) {
-    const std::u8string_view U8View(reinterpret_cast<const char8_t*>(Utf8.data()), Utf8.size());
-    return {U8View};
-}
-
-std::string PathToUtf8(const std::filesystem::path& Path) {
-    const std::u8string U8Str = Path.generic_u8string();
-    return {reinterpret_cast<const char*>(U8Str.data()), U8Str.size()};
-}
-
-}  // namespace
 
 std::string GetCookerUsageText() {
     return "Usage: plana_cooker [options]\n"
@@ -236,10 +223,7 @@ int RunCookerCli(std::span<const std::string_view> Args) {
             if (!Entry.is_regular_file(Ec)) {
                 continue;
             }
-            std::string Ext = PathToUtf8(Entry.path().extension());
-            std::ranges::transform(Ext, Ext.begin(), [](unsigned char Ch) {
-                return static_cast<char>(std::tolower(Ch));
-            });
+            const std::string Ext = ToLowerAscii(PathToUtf8(Entry.path().extension()));
             if (Ext == ".gltf" || Ext == ".glb" || Ext == ".vrm") {
                 GltfFiles.push_back(Entry.path());
             }

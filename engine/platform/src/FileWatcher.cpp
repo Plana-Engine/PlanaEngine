@@ -5,20 +5,11 @@
 #include <nlohmann/json.hpp>
 
 #include "plana/core/Uuid.h"
+#include "plana/platform/FileUtil.h"
 
 namespace plana::platform {
 
 namespace {
-
-std::filesystem::path Utf8ToPath(std::string_view Utf8) {
-    const std::u8string_view U8View(reinterpret_cast<const char8_t*>(Utf8.data()), Utf8.size());
-    return {U8View};
-}
-
-std::string PathToUtf8(const std::filesystem::path& Path) {
-    const std::u8string U8Str = Path.generic_u8string();
-    return {reinterpret_cast<const char*>(U8Str.data()), U8Str.size()};
-}
 
 bool ReadWholeFile(const std::filesystem::path& Path, std::string& OutContent) {
     std::ifstream Stream(Path, std::ios::binary | std::ios::ate);

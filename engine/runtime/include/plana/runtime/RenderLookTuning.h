@@ -23,75 +23,30 @@ namespace plana::runtime {
 // `content/config/character_toon.toon.json`). Scenes pick a profile through
 // world::EnvironmentComponent::ToonProfile; edits hot-reload with zero restart.
 struct ToonLookParams {
-    // Multi-layer Ramp LUT rows (baked by the renderer into one atlas row per material part role).
-    f32 RampDefaultShadowThreshold = 0.50f;
-    f32 RampDefaultShadowSoftness = 0.045f;
-    f32 RampDefaultDeepThreshold = 0.18f;
-    f32 RampDefaultDeepSoftness = 0.10f;
-    core::Vec3 RampDefaultShadowTint{0.60f, 0.58f, 0.72f};
-    core::Vec3 RampDefaultDeepTint{0.40f, 0.38f, 0.55f};
+    // Multi-layer Ramp LUT rows (baked by the renderer into one atlas row per material part role). The look file
+    // lists them flat: "RampSkinShadowThreshold" is RampSkin.ShadowThreshold, "RampSkinDeepThreshold" is
+    // RampSkin.DeepShadowThreshold, "RampSkinDeepTint" is RampSkin.DeepShadowTint.
+    render::RenderToonRampRow RampDefault{};
+    render::RenderToonRampRow RampSkin{
+        .ShadowThreshold = 0.50f,
+        .ShadowSoftness = 0.035f,
+        .DeepShadowThreshold = 0.14f,
+        .DeepShadowSoftness = 0.10f,
+        .ShadowTint = {0.88f, 0.66f, 0.66f},
+        .DeepShadowTint = {0.70f, 0.50f, 0.56f},
+    };
+    render::RenderToonRampRow RampHair{
+        .ShadowThreshold = 0.48f,
+        .ShadowSoftness = 0.06f,
+        .DeepShadowThreshold = 0.16f,
+        .DeepShadowSoftness = 0.12f,
+        .ShadowTint = {0.62f, 0.56f, 0.70f},
+        .DeepShadowTint = {0.42f, 0.38f, 0.54f},
+    };
 
-    f32 RampSkinShadowThreshold = 0.50f;
-    f32 RampSkinShadowSoftness = 0.035f;
-    f32 RampSkinDeepThreshold = 0.14f;
-    f32 RampSkinDeepSoftness = 0.10f;
-    core::Vec3 RampSkinShadowTint{0.88f, 0.66f, 0.66f};
-    core::Vec3 RampSkinDeepTint{0.70f, 0.50f, 0.56f};
-
-    f32 RampHairShadowThreshold = 0.48f;
-    f32 RampHairShadowSoftness = 0.06f;
-    f32 RampHairDeepThreshold = 0.16f;
-    f32 RampHairDeepSoftness = 0.12f;
-    core::Vec3 RampHairShadowTint{0.62f, 0.56f, 0.70f};
-    core::Vec3 RampHairDeepTint{0.42f, 0.38f, 0.54f};
-
-    f32 DirectLightScale = 1.0f;
-    f32 AmbientScale = 0.75f;
-    f32 IblFlatten = 0.75f;
-    f32 MinShadowLight = 0.0f;
-
-    core::Vec3 SssTint{1.0f, 0.42f, 0.30f};
-    f32 SssStrength = 0.22f;
-
-    bool RimEnabled = true;
-    core::Vec3 RimColor{1.0f, 0.97f, 0.92f};
-    f32 RimStrength = 0.55f;
-    f32 RimWidthPixels = 3.5f;
-    f32 RimDepthThresholdM = 0.06f;
-    f32 RimShadowSideScale = 0.35f;
-
-    f32 FaceSdfSoftness = 0.04f;
-    f32 FaceSphericalNormalBlend = 0.80f;
-    f32 FaceCenterHeightM = 0.085f;
-    f32 FaceRadiusM = 0.13f;
-    bool HairShadowEnabled = true;
-    f32 HairShadowOffsetPixels = 7.0f;
-    f32 HairShadowStrength = 0.55f;
-    f32 HairShadowMaxDepthM = 0.12f;
-
-    f32 HairSpecularStrength = 0.20f;
-    f32 HairSpecularExponent = 220.0f;
-    f32 HairSpecularShift = 0.12f;
-    f32 HairSecondaryStrength = 0.06f;
-    f32 HairSecondaryExponent = 40.0f;
-    f32 HairSecondaryShift = -0.18f;
-
-    f32 EyeParallaxDepth = 0.012f;
-    f32 EyeHighlightStrength = 1.4f;
-    f32 EyeHighlightExponent = 180.0f;
-    bool SeeThroughEnabled = true;
-    f32 SeeThroughOpacity = 0.55f;
-
-    f32 SpecularStrength = 0.85f;
-    f32 MatCapStrength = 0.65f;
-
-    bool OutlineEnabled = true;
-    f32 OutlineWidthPixels = 1.6f;
-    f32 OutlineMaxWidthM = 0.004f;
-    f32 OutlineFadeStartM = 14.0f;
-    f32 OutlineFadeEndM = 38.0f;
-    f32 OutlineDepthBias = 0.0006f;
-    core::Vec3 OutlineDarkTint{0.28f, 0.22f, 0.26f};
+    // Shading values (and their defaults) shared with render::RenderToonSettings. The look file lists them flat,
+    // next to the ramp fields ("AmbientScale", not "Shading.AmbientScale").
+    render::ToonShadingParams Shading{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
     [[nodiscard]] static bool Validate(const ToonLookParams& Params, std::string& OutError);

@@ -52,29 +52,6 @@ namespace {
     return glm::normalize(core::Quat{1.0f + CosTheta, Axis.x, Axis.y, Axis.z});
 }
 
-[[nodiscard]] core::Quat ExtractModelRotation(const core::Mat4& Mat) noexcept {
-    core::Vec3 Col0{Mat[0]};
-    const core::Vec3 Col1{Mat[1]};
-    const core::Vec3 Col2{Mat[2]};
-    const f32 L0 = glm::length(Col0);
-    const f32 L1 = glm::length(Col1);
-    const f32 L2 = glm::length(Col2);
-    if (L0 <= 1e-6f || L1 <= 1e-6f || L2 <= 1e-6f) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    core::Mat3 Rot3{Col0 / L0, Col1 / L1, Col2 / L2};
-    if (glm::determinant(Rot3) < 0.0f) {
-        Rot3[0] = -Rot3[0];
-    }
-    return glm::normalize(glm::quat_cast(Rot3));
-}
-
-[[nodiscard]] core::Quat ShortestArcSlerp(const core::Quat& Qa, const core::Quat& Qb, f32 Alpha) noexcept {
-    const f32 Clamped = std::clamp(Alpha, 0.0f, 1.0f);
-    const core::Quat SafeB = (glm::dot(Qa, Qb) < 0.0f) ? -Qb : Qb;
-    return glm::normalize(glm::slerp(Qa, SafeB, Clamped));
-}
-
 void RecomputeMatricesWithOptionalScratch(
     const asset::SkeletonAssetData& Skeleton,
     std::span<const JointLocalTransform> LocalPoses,
@@ -180,7 +157,7 @@ bool SolveTwoBoneIk(
 
     // Preserve pre-IK model-space rotation of EndJoint so ankle alignment tilts relative to the
     // animated foot orientation rather than compounding calf knee-bend pitch!
-    const core::Quat PreIkEndModelRot = ExtractModelRotation(InOutModelMatrices[EndIdx]);
+    const core::Quat PreIkEndModelRot = core::ExtractRotation(InOutModelMatrices[EndIdx]);
 
     const core::Vec3 PosA{InOutModelMatrices[RootIdx][3]};
     const core::Vec3 PosB{InOutModelMatrices[MidIdx][3]};
@@ -224,12 +201,12 @@ bool SolveTwoBoneIk(
     }
     BendAxisModel = glm::normalize(BendAxisModel);
 
-    const core::Quat MidModelRot = ExtractModelRotation(InOutModelMatrices[MidIdx]);
+    const core::Quat MidModelRot = core::ExtractRotation(InOutModelMatrices[MidIdx]);
     const core::Vec3 BendAxisLocal = glm::inverse(MidModelRot) * BendAxisModel;
     const core::Quat MidDeltaLocal = glm::angleAxis(DeltaBendAngle, BendAxisLocal);
     const core::Quat DesiredMidLocal = glm::normalize(InOutLocalPoses[MidIdx].Rotation * MidDeltaLocal);
     InOutLocalPoses[MidIdx].Rotation =
-        ShortestArcSlerp(InOutLocalPoses[MidIdx].Rotation, DesiredMidLocal, Target.Weight);
+        core::SlerpShortest(InOutLocalPoses[MidIdx].Rotation, DesiredMidLocal, Target.Weight);
 
     RecomputeMatricesWithOptionalScratch(
         Skeleton,
@@ -263,15 +240,15 @@ bool SolveTwoBoneIk(
 
     const i32 RootParent = Skeleton.Joints[RootIdx].ParentIndex;
     const core::Quat ParentModelRot = (RootParent >= 0 && std::cmp_less(RootParent, JointCount))
-        ? ExtractModelRotation(InOutModelMatrices[static_cast<usize>(RootParent)])
+        ? core::ExtractRotation(InOutModelMatrices[static_cast<usize>(RootParent)])
         : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 
-    const core::Quat CurrRootModelRot = ExtractModelRotation(InOutModelMatrices[RootIdx]);
+    const core::Quat CurrRootModelRot = core::ExtractRotation(InOutModelMatrices[RootIdx]);
     const core::Quat TargetRootModelRot = glm::normalize(PoleTwistModel * SwingModel * CurrRootModelRot);
     const core::Quat DesiredRootLocal = glm::normalize(glm::inverse(ParentModelRot) * TargetRootModelRot);
 
     InOutLocalPoses[RootIdx].Rotation =
-        ShortestArcSlerp(InOutLocalPoses[RootIdx].Rotation, DesiredRootLocal, Target.Weight);
+        core::SlerpShortest(InOutLocalPoses[RootIdx].Rotation, DesiredRootLocal, Target.Weight);
 
     RecomputeMatricesWithOptionalScratch(
         Skeleton,
@@ -285,7 +262,7 @@ bool SolveTwoBoneIk(
     if (Target.AlignEndNormal || (Target.OverrideEndModelRotation && Target.EndRotationWeight > 1e-4f)) {
         const i32 EndParent = Skeleton.Joints[EndIdx].ParentIndex;
         const core::Quat EndParentModelRot = (EndParent >= 0 && std::cmp_less(EndParent, JointCount))
-            ? ExtractModelRotation(InOutModelMatrices[static_cast<usize>(EndParent)])
+            ? core::ExtractRotation(InOutModelMatrices[static_cast<usize>(EndParent)])
             : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 
         core::Quat DesiredEndModelRot = PreIkEndModelRot;
@@ -315,7 +292,7 @@ bool SolveTwoBoneIk(
 
         const core::Quat DesiredEndLocal = glm::normalize(glm::inverse(EndParentModelRot) * DesiredEndModelRot);
         InOutLocalPoses[EndIdx].Rotation =
-            ShortestArcSlerp(InOutLocalPoses[EndIdx].Rotation, DesiredEndLocal, AlignWeight);
+            core::SlerpShortest(InOutLocalPoses[EndIdx].Rotation, DesiredEndLocal, AlignWeight);
 
         RecomputeMatricesWithOptionalScratch(
             Skeleton,
@@ -390,7 +367,7 @@ bool SolveLookAtIk(
     // pre-rotated heads converge onto ClampedYaw/ClampedPitch instead of overshooting!
     const core::Quat RefHeadModelRot = Target.HasHeadTPoseModelRotation ? glm::normalize(Target.HeadTPoseModelRotation)
                                                                         : ComputeBindModelRotation(Skeleton, HeadIdx);
-    const core::Quat InitialHeadModel = ExtractModelRotation(InOutModelMatrices[HeadIdx]);
+    const core::Quat InitialHeadModel = core::ExtractRotation(InOutModelMatrices[HeadIdx]);
     const core::Quat DesiredHeadSwing = glm::normalize(
         glm::angleAxis(ClampedYaw, core::Vec3{0.0f, 1.0f, 0.0f}) *
         glm::angleAxis(ClampedPitch, core::Vec3{1.0f, 0.0f, 0.0f})
@@ -408,12 +385,12 @@ bool SolveLookAtIk(
         }
         const auto UIdx = static_cast<usize>(JointIdx);
         const f32 ScaledW = EffectiveWeight * Share;
-        const core::Quat DeltaModel = ShortestArcSlerp(IdentityQ, TotalAimDelta, ScaledW);
+        const core::Quat DeltaModel = core::SlerpShortest(IdentityQ, TotalAimDelta, ScaledW);
 
-        const core::Quat CurrModel = ExtractModelRotation(InOutModelMatrices[UIdx]);
+        const core::Quat CurrModel = core::ExtractRotation(InOutModelMatrices[UIdx]);
         const i32 PIdx = Skeleton.Joints[UIdx].ParentIndex;
         const core::Quat ParentModel = (PIdx >= 0 && std::cmp_less(PIdx, JointCount))
-            ? ExtractModelRotation(InOutModelMatrices[static_cast<usize>(PIdx)])
+            ? core::ExtractRotation(InOutModelMatrices[static_cast<usize>(PIdx)])
             : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
         const core::Quat DesiredModel = glm::normalize(DeltaModel * CurrModel);
         InOutLocalPoses[UIdx].Rotation = glm::normalize(glm::inverse(ParentModel) * DesiredModel);
@@ -448,10 +425,10 @@ bool SolveLookAtIk(
                     glm::angleAxis(EyeYaw * EffectiveWeight, core::Vec3{0.0f, 1.0f, 0.0f}) *
                     glm::angleAxis(EyePitch * EffectiveWeight, core::Vec3{1.0f, 0.0f, 0.0f})
                 );
-                const core::Quat CurrEyeModel = ExtractModelRotation(InOutModelMatrices[UEye]);
+                const core::Quat CurrEyeModel = core::ExtractRotation(InOutModelMatrices[UEye]);
                 const i32 EPIdx = Skeleton.Joints[UEye].ParentIndex;
                 const core::Quat EParentModel = (EPIdx >= 0 && std::cmp_less(EPIdx, JointCount))
-                    ? ExtractModelRotation(InOutModelMatrices[static_cast<usize>(EPIdx)])
+                    ? core::ExtractRotation(InOutModelMatrices[static_cast<usize>(EPIdx)])
                     : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
                 InOutLocalPoses[UEye].Rotation = glm::normalize(glm::inverse(EParentModel) * EyeDelta * CurrEyeModel);
             }

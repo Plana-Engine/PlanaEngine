@@ -7,6 +7,8 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 
+#include "plana/core/JsonRead.h"
+
 namespace plana::cooker {
 
 namespace {
@@ -20,23 +22,6 @@ std::string LowerAlnum(std::string_view Str) {
         }
     }
     return Out;
-}
-
-core::Quat ExtractRotQuat(const core::Mat4& Mat) {
-    const core::Vec3 C0{Mat[0]};
-    const core::Vec3 C1{Mat[1]};
-    const core::Vec3 C2{Mat[2]};
-    const f32 Sx = glm::length(C0);
-    const f32 Sy = glm::length(C1);
-    const f32 Sz = glm::length(C2);
-    if (Sx <= 1e-6f || Sy <= 1e-6f || Sz <= 1e-6f) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    core::Mat3 Rot{C0 / Sx, C1 / Sy, C2 / Sz};
-    if (glm::determinant(Rot) < 0.0f) {
-        Rot[0] = -Rot[0];
-    }
-    return glm::normalize(glm::quat_cast(Rot));
 }
 
 asset::ExpressionPresetId MatchCommonMorphNameToPreset(std::string_view MorphName) {
@@ -85,43 +70,6 @@ asset::ExpressionPresetId MatchCommonMorphNameToPreset(std::string_view MorphNam
         return asset::ExpressionPresetId::Oh;
     }
     return asset::ExpressionPresetId::Invalid;
-}
-
-std::string JsonStringOr(const nlohmann::json& Obj, std::string_view Key, std::string_view DefaultVal = {}) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_string()) {
-            return It->get<std::string>();
-        }
-    }
-    return std::string(DefaultVal);
-}
-
-f32 JsonFloatOr(const nlohmann::json& Obj, std::string_view Key, f32 DefaultVal) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_number()) {
-            const auto Val = static_cast<f32>(It->get<f64>());
-            return std::isfinite(Val) ? Val : DefaultVal;
-        }
-    }
-    return DefaultVal;
-}
-
-i32 JsonIntOr(const nlohmann::json& Obj, std::string_view Key, i32 DefaultVal) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_number_integer()) {
-            return It->get<i32>();
-        }
-    }
-    return DefaultVal;
-}
-
-bool JsonBoolOr(const nlohmann::json& Obj, std::string_view Key, bool DefaultVal) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_boolean()) {
-            return It->get<bool>();
-        }
-    }
-    return DefaultVal;
 }
 
 }  // namespace
@@ -243,8 +191,8 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
                 const auto& Mtoon = Exts["VRMC_materials_mtoon"];
                 VrmMaterialHint& Hint = Meta.MaterialHints[MatIdx];
                 Hint.IsMToon = true;
-                Hint.CustomParams[0] = JsonFloatOr(Mtoon, "shadingShiftFactor", 0.0f);
-                Hint.CustomParams[1] = JsonFloatOr(Mtoon, "shadingToonyFactor", 0.9f);
+                Hint.CustomParams[0] = core::JsonFloatOr(Mtoon, "shadingShiftFactor", 0.0f);
+                Hint.CustomParams[1] = core::JsonFloatOr(Mtoon, "shadingToonyFactor", 0.9f);
                 if (Mtoon.contains("shadeColorFactor") && Mtoon["shadeColorFactor"].is_array() &&
                     Mtoon["shadeColorFactor"].size() >= 3u && Mtoon["shadeColorFactor"][0].is_number() &&
                     Mtoon["shadeColorFactor"][1].is_number() && Mtoon["shadeColorFactor"][2].is_number()) {
@@ -295,16 +243,16 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
                 VrmRawExpressionHint Hint{};
                 Hint.Preset = IsCustom ? asset::ExpressionPresetId::Invalid : asset::ParseExpressionPresetId(ExpKey);
                 Hint.CustomName = ExpKey;
-                Hint.IsBinary = JsonBoolOr(ExpObj, "isBinary", false);
+                Hint.IsBinary = core::JsonBoolOr(ExpObj, "isBinary", false);
                 if (ExpObj.contains("morphTargetBinds") && ExpObj["morphTargetBinds"].is_array()) {
                     for (const auto& BindObj : ExpObj["morphTargetBinds"]) {
                         if (!BindObj.is_object()) {
                             continue;
                         }
                         VrmRawMorphBind Bind{};
-                        Bind.NodeIndex = JsonIntOr(BindObj, "node", -1);
-                        Bind.MorphTargetIndex = JsonIntOr(BindObj, "index", -1);
-                        Bind.WeightScale = JsonFloatOr(BindObj, "weight", 1.0f);
+                        Bind.NodeIndex = core::JsonIntOr(BindObj, "node", -1);
+                        Bind.MorphTargetIndex = core::JsonIntOr(BindObj, "index", -1);
+                        Bind.WeightScale = core::JsonFloatOr(BindObj, "weight", 1.0f);
                         if (Bind.NodeIndex >= 0 && Bind.MorphTargetIndex >= 0 && std::isfinite(Bind.WeightScale)) {
                             Hint.MorphBinds.push_back(Bind);
                         }
@@ -336,8 +284,8 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
                 if (!BoneItem.is_object()) {
                     continue;
                 }
-                const std::string BoneName = JsonStringOr(BoneItem, "bone");
-                const i32 NodeIdx = JsonIntOr(BoneItem, "node", -1);
+                const std::string BoneName = core::JsonStringOr(BoneItem, "bone");
+                const i32 NodeIdx = core::JsonIntOr(BoneItem, "node", -1);
                 const asset::HumanoidBoneId BoneId = asset::ParseVrm0HumanoidBoneId(BoneName);
                 if (BoneId != asset::HumanoidBoneId::Invalid && NodeIdx >= 0) {
                     Meta.ExplicitBoneNodeIndices[static_cast<usize>(BoneId)] = NodeIdx;
@@ -352,25 +300,25 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
                 if (!Grp.is_object()) {
                     continue;
                 }
-                const std::string PresetName = JsonStringOr(Grp, "presetName");
-                const std::string DisplayName = JsonStringOr(Grp, "name", PresetName);
+                const std::string PresetName = core::JsonStringOr(Grp, "presetName");
+                const std::string DisplayName = core::JsonStringOr(Grp, "name", PresetName);
                 VrmRawExpressionHint Hint{};
                 Hint.Preset = asset::ParseExpressionPresetId(PresetName);
                 if (Hint.Preset == asset::ExpressionPresetId::Invalid) {
                     Hint.Preset = asset::ParseExpressionPresetId(DisplayName);
                 }
                 Hint.CustomName = DisplayName;
-                Hint.IsBinary = JsonBoolOr(Grp, "isBinary", false);
+                Hint.IsBinary = core::JsonBoolOr(Grp, "isBinary", false);
                 if (Grp.contains("binds") && Grp["binds"].is_array()) {
                     for (const auto& BindObj : Grp["binds"]) {
                         if (!BindObj.is_object()) {
                             continue;
                         }
                         VrmRawMorphBind Bind{};
-                        Bind.MeshIndex = JsonIntOr(BindObj, "mesh", -1);
-                        Bind.MorphTargetIndex = JsonIntOr(BindObj, "index", -1);
+                        Bind.MeshIndex = core::JsonIntOr(BindObj, "mesh", -1);
+                        Bind.MorphTargetIndex = core::JsonIntOr(BindObj, "index", -1);
                         // VRM 0.x stores weight as 0..100 percentage!
-                        Bind.WeightScale = JsonFloatOr(BindObj, "weight", 100.0f) * 0.01f;
+                        Bind.WeightScale = core::JsonFloatOr(BindObj, "weight", 100.0f) * 0.01f;
                         if (Bind.MeshIndex >= 0 && Bind.MorphTargetIndex >= 0 && std::isfinite(Bind.WeightScale)) {
                             Hint.MorphBinds.push_back(Bind);
                         }
@@ -390,24 +338,24 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
                 if (!Prop.is_object()) {
                     continue;
                 }
-                const std::string Shader = JsonStringOr(Prop, "shader");
+                const std::string Shader = core::JsonStringOr(Prop, "shader");
                 if (Shader.find("MToon") != std::string::npos) {
                     VrmMaterialHint& Hint = Meta.MaterialHints[MatIdx];
                     Hint.IsMToon = true;
                     if (Prop.contains("floatProperties") && Prop["floatProperties"].is_object()) {
                         const auto& Flt = Prop["floatProperties"];
-                        Hint.CustomParams[0] = JsonFloatOr(Flt, "_ShadeShift", 0.0f);
-                        Hint.CustomParams[1] = JsonFloatOr(Flt, "_ShadeToony", 0.9f);
-                        const i32 BlendMode = static_cast<i32>(JsonFloatOr(Flt, "_BlendMode", -1.0f));
+                        Hint.CustomParams[0] = core::JsonFloatOr(Flt, "_ShadeShift", 0.0f);
+                        Hint.CustomParams[1] = core::JsonFloatOr(Flt, "_ShadeToony", 0.9f);
+                        const i32 BlendMode = static_cast<i32>(core::JsonFloatOr(Flt, "_BlendMode", -1.0f));
                         if (BlendMode == 1) {
                             Hint.OverrideAlphaMode = true;
                             Hint.AlphaMode = asset::MaterialAlphaMode::Mask;
-                            Hint.AlphaCutoff = JsonFloatOr(Flt, "_Cutoff", 0.5f);
+                            Hint.AlphaCutoff = core::JsonFloatOr(Flt, "_Cutoff", 0.5f);
                         } else if (BlendMode == 2 || BlendMode == 3) {
                             Hint.OverrideAlphaMode = true;
                             Hint.AlphaMode = asset::MaterialAlphaMode::Blend;
                         }
-                        const i32 CullMode = static_cast<i32>(JsonFloatOr(Flt, "_CullMode", -1.0f));
+                        const i32 CullMode = static_cast<i32>(core::JsonFloatOr(Flt, "_CullMode", -1.0f));
                         if (CullMode >= 0) {
                             Hint.OverrideDoubleSided = true;
                             Hint.DoubleSided = (CullMode == 0);
@@ -530,7 +478,7 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
             asset::HumanoidBoneMapping& Slot = Avatar.Bones[BoneIdx];
             Slot.JointIndex = static_cast<i32>(JIdx);
             Slot.JointName = UnifiedSkeleton.Joints[JIdx].Name;
-            Slot.BindModelRotation = ExtractRotQuat(BindModelMats[JIdx]);
+            Slot.BindModelRotation = core::ExtractRotation(BindModelMats[JIdx]);
             Slot.TPoseModelRotation = Slot.BindModelRotation;
         }
     }

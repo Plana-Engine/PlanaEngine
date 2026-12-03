@@ -4,16 +4,9 @@
 #include <filesystem>
 #include <nlohmann/json.hpp>
 
+#include "plana/platform/FileUtil.h"
+
 namespace plana::devtools {
-
-namespace {
-
-[[nodiscard]] std::string PathToUtf8(const std::filesystem::path& Path) {
-    const std::u8string Utf8 = Path.generic_u8string();
-    return {reinterpret_cast<const char*>(Utf8.data()), Utf8.size()};
-}
-
-}  // namespace
 
 std::string FindProjectExecutableForGameModule(const nlohmann::json& Registry, std::string_view GameModule) {
     if (GameModule.empty() || !Registry.is_object() || !Registry.contains("projects") ||
@@ -66,9 +59,9 @@ std::vector<GameProjectScene> ListRegisteredGameScenes(
             if (Ec) {
                 break;
             }
-            const std::string FileName = PathToUtf8(Entry.path().filename());
+            const std::string FileName = platform::PathToUtf8(Entry.path().filename());
             if (Entry.is_regular_file(Ec) && FileName.ends_with(".scene.json")) {
-                Scenes.push_back("game://scenes/" + PathToUtf8(Entry.path().lexically_relative(ScenesDir)));
+                Scenes.push_back("game://scenes/" + platform::PathToUtf8(Entry.path().lexically_relative(ScenesDir)));
             }
         }
         std::ranges::sort(Scenes);

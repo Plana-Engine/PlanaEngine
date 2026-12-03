@@ -25,22 +25,6 @@ namespace plana::games::vehicle_sandbox {
 
 namespace {
 
-[[nodiscard]] core::Quat SafeNormalizeQuat(const core::Quat& Q) noexcept {
-    const f32 LenSq = glm::dot(Q, Q);
-    if (LenSq <= 1e-12f || !std::isfinite(LenSq)) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    return glm::normalize(Q);
-}
-
-[[nodiscard]] core::Quat ShortestArcSlerp(const core::Quat& Qa, const core::Quat& Qb, f32 Alpha) noexcept {
-    const f32 Clamped = std::clamp(Alpha, 0.0f, 1.0f);
-    const core::Quat NormA = SafeNormalizeQuat(Qa);
-    const core::Quat NormB = SafeNormalizeQuat(Qb);
-    const core::Quat SafeB = (glm::dot(NormA, NormB) < 0.0f) ? -NormB : NormB;
-    return SafeNormalizeQuat(glm::slerp(NormA, SafeB, Clamped));
-}
-
 [[nodiscard]] core::WorldPos64 FindSafeVehicleExitPosition(
     const gameplay::GamePhysics& PhysWorld,
     world::EntityId CharEntity,
@@ -426,7 +410,8 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                     const auto* VehTrans =
                         VehEnt.IsValid() ? WorldRef.TryGet<world::TransformComponent>(VehEnt) : nullptr;
                     if (Veh == nullptr || !Veh->Enabled || VehTrans == nullptr) {
-                        const core::Vec3 PrevFwd = SafeNormalizeQuat(Trans.Rotation) * core::Vec3{0.0f, 0.0f, 1.0f};
+                        const core::Vec3 PrevFwd =
+                            core::SafeNormalizeQuat(Trans.Rotation) * core::Vec3{0.0f, 0.0f, 1.0f};
                         const f32 UprightYaw = (PrevFwd.x * PrevFwd.x + PrevFwd.z * PrevFwd.z > 1e-6f)
                             ? std::atan2(PrevFwd.x, PrevFwd.z)
                             : 0.0f;
@@ -448,7 +433,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                         GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, VehEnt, *Veh));
                     const core::WorldPos64 SeatWorldPos =
                         VehTrans->Position.Translated(VehTrans->Rotation * VehGameTuning.DriverSeatLocalOffset);
-                    const core::Quat SeatWorldRot = SafeNormalizeQuat(VehTrans->Rotation);
+                    const core::Quat SeatWorldRot = core::SafeNormalizeQuat(VehTrans->Rotation);
 
                     if (auto* VehGame = WorldRef.TryGet<VehicleGameplayComponent>(VehEnt)) {
                         VehGame->Driver = WorldRef.MakeRef(Ent);
@@ -469,7 +454,11 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                         const core::DVec3 Offset =
                             SeatWorldPos.OffsetFrom(Occ.TransitionStartPos) * static_cast<f64>(Alpha);
                         Trans.Position = Occ.TransitionStartPos.Translated(Offset);
-                        Trans.Rotation = ShortestArcSlerp(Occ.TransitionStartRot, SeatWorldRot, Alpha);
+                        Trans.Rotation = core::SlerpShortest(
+                            core::SafeNormalizeQuat(Occ.TransitionStartRot),
+                            core::SafeNormalizeQuat(SeatWorldRot),
+                            Alpha
+                        );
                         if (Alpha >= 1.0f) {
                             Occ.State = VehicleOccupantState::Driving;
                             Occ.StateTimerSec = 0.0f;
@@ -590,7 +579,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                         }
                         Occ.OccupiedVehicle = WorldRef.MakeRef(BestVeh);
                         Occ.TransitionStartPos = Trans.Position;
-                        Occ.TransitionStartRot = SafeNormalizeQuat(Trans.Rotation);
+                        Occ.TransitionStartRot = core::SafeNormalizeQuat(Trans.Rotation);
                         Occ.State = VehicleOccupantState::Entering;
                         Occ.StateTimerSec = 0.0f;
                         Char.ExternalControlActive = true;
@@ -651,7 +640,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
             const f32 TractionScale = GroundedRatio * std::clamp(AvgSurfaceGrip, 0.10f, 2.0f);
             const f32 ChassisMass = std::max(50.0f, PhysTuning.ChassisMassKg);
 
-            const core::Quat Rot = SafeNormalizeQuat(VehTrans.Rotation);
+            const core::Quat Rot = core::SafeNormalizeQuat(VehTrans.Rotation);
             const core::Vec3 WorldForward = Rot * core::Vec3{0.0f, 0.0f, 1.0f};
             const core::Vec3 WorldUp = Rot * core::Vec3{0.0f, 1.0f, 0.0f};
             const core::Vec3 WorldRight = glm::cross(WorldForward, WorldUp);
@@ -891,7 +880,7 @@ void VehicleSandboxModule::HandlePostPhysicsStage(
                     GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, VehEnt, *Veh));
                 Trans.Position =
                     VehTrans->Position.Translated(VehTrans->Rotation * VehGameTuning.DriverSeatLocalOffset);
-                Trans.Rotation = SafeNormalizeQuat(VehTrans->Rotation);
+                Trans.Rotation = core::SafeNormalizeQuat(VehTrans->Rotation);
                 if (const auto* VehRb = WorldRef.TryGet<physics::RigidBodyComponent>(VehEnt)) {
                     Char.Velocity = VehRb->LinearVelocity;
                 }

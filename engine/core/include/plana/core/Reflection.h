@@ -489,12 +489,7 @@ public:
         FieldFlags Flags = FieldFlags::Default,
         std::string_view Description = {}
     ) {
-        FieldDescriptor Desc{};
-        Desc.JsonKey = std::string(JsonKey);
-        Desc.CppName = std::string(CppName);
-        Desc.Description = std::string(Description);
-        Desc.Kind = FieldCodec<MemberType>::Kind;
-        Desc.Flags = Flags;
+        FieldDescriptor Desc = MakeFieldDescriptor<MemberType>(JsonKey, CppName, Flags, Description);
         Desc.ReadJson = [MemberPtr](const void* RawInstance) -> nlohmann::json {
             const auto* Typed = static_cast<const ClassType*>(RawInstance);
             return FieldCodec<MemberType>::ToJson(Typed->*MemberPtr);
@@ -502,6 +497,31 @@ public:
         Desc.WriteJson = [MemberPtr](void* RawInstance, const nlohmann::json& Json, std::string& OutError) -> bool {
             auto* Typed = static_cast<ClassType*>(RawInstance);
             return FieldCodec<MemberType>::FromJson(Json, Typed->*MemberPtr, OutError);
+        };
+        Descriptor.Fields.push_back(std::move(Desc));
+        return *this;
+    }
+
+    // A field of a nested struct member (Instance.*NestedPtr.*MemberPtr), listed under a flat key like the class's
+    // own fields: lets two structs share one block of fields and defaults without inheritance (AGENTS.md rule 17).
+    template <typename NestedType, typename MemberType>
+    TypeBuilder& Field(
+        std::string_view JsonKey,
+        std::string_view CppName,
+        NestedType ClassType::* NestedPtr,
+        MemberType NestedType::* MemberPtr,
+        FieldFlags Flags = FieldFlags::Default,
+        std::string_view Description = {}
+    ) {
+        FieldDescriptor Desc = MakeFieldDescriptor<MemberType>(JsonKey, CppName, Flags, Description);
+        Desc.ReadJson = [NestedPtr, MemberPtr](const void* RawInstance) -> nlohmann::json {
+            const auto* Typed = static_cast<const ClassType*>(RawInstance);
+            return FieldCodec<MemberType>::ToJson((Typed->*NestedPtr).*MemberPtr);
+        };
+        Desc.WriteJson = [NestedPtr,
+                          MemberPtr](void* RawInstance, const nlohmann::json& Json, std::string& OutError) -> bool {
+            auto* Typed = static_cast<ClassType*>(RawInstance);
+            return FieldCodec<MemberType>::FromJson(Json, (Typed->*NestedPtr).*MemberPtr, OutError);
         };
         Descriptor.Fields.push_back(std::move(Desc));
         return *this;
@@ -574,6 +594,22 @@ public:
     }
 
 private:
+    template <typename MemberType>
+    [[nodiscard]] static FieldDescriptor MakeFieldDescriptor(
+        std::string_view JsonKey,
+        std::string_view CppName,
+        FieldFlags Flags,
+        std::string_view Description
+    ) {
+        FieldDescriptor Desc{};
+        Desc.JsonKey = std::string(JsonKey);
+        Desc.CppName = std::string(CppName);
+        Desc.Description = std::string(Description);
+        Desc.Kind = FieldCodec<MemberType>::Kind;
+        Desc.Flags = Flags;
+        return Desc;
+    }
+
     TypeDescriptor Descriptor{};
 };
 

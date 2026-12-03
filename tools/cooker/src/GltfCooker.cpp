@@ -40,6 +40,7 @@
 #include <nlohmann/json.hpp>
 #include <unordered_map>
 
+#include "CookerFiles.h"
 #include "SkeletonJointOrder.h"
 #include "plana/asset/MmdRig.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
@@ -347,54 +348,6 @@ bool ExtractEncodedImageBytes(
     );
 }
 
-std::filesystem::path Utf8ToPath(std::string_view Utf8) {
-    const std::u8string_view U8View(reinterpret_cast<const char8_t*>(Utf8.data()), Utf8.size());
-    return {U8View};
-}
-
-std::string PathToUtf8(const std::filesystem::path& Path) {
-    const std::u8string U8Str = Path.generic_u8string();
-    return {reinterpret_cast<const char*>(U8Str.data()), U8Str.size()};
-}
-
-std::atomic<u64> TempCookFileCounter{1};
-
-bool WriteBinaryFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes) {
-    std::error_code Ec;
-    if (TargetPath.has_parent_path()) {
-        std::filesystem::create_directories(TargetPath.parent_path(), Ec);
-    }
-    const u64 Seq = TempCookFileCounter.fetch_add(1, std::memory_order_relaxed);
-    std::filesystem::path TempPath = TargetPath;
-    TempPath += ".tmp." + std::to_string(Seq);
-    {
-        std::ofstream Out(TempPath, std::ios::binary | std::ios::trunc);
-        if (!Out.is_open()) {
-            return false;
-        }
-        if (!Bytes.empty()) {
-            Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
-        }
-        Out.flush();
-        if (!Out.good()) {
-            Out.close();
-            std::filesystem::remove(TempPath, Ec);
-            return false;
-        }
-    }
-    std::filesystem::rename(TempPath, TargetPath, Ec);
-    if (Ec) {
-        std::filesystem::remove(TargetPath, Ec);
-        Ec.clear();
-        std::filesystem::rename(TempPath, TargetPath, Ec);
-        if (Ec) {
-            std::filesystem::remove(TempPath, Ec);
-            return false;
-        }
-    }
-    return true;
-}
-
 core::Mat4 NodeLocalMatrix(const fastgltf::Node& Node) {
     if (const auto* TrsPtr = std::get_if<fastgltf::TRS>(&Node.transform)) {
         const core::Vec3 Trans{TrsPtr->translation[0], TrsPtr->translation[1], TrsPtr->translation[2]};
@@ -414,14 +367,6 @@ core::Mat4 NodeLocalMatrix(const fastgltf::Node& Node) {
         return Result;
     }
     return core::Mat4{1.0f};
-}
-
-[[nodiscard]] std::string ToLowerAscii(std::string_view Text) {
-    std::string Lower(Text);
-    std::ranges::transform(Lower, Lower.begin(), [](unsigned char Ch) {
-        return static_cast<char>(std::tolower(Ch));
-    });
-    return Lower;
 }
 
 [[nodiscard]] bool ParsePartRoleName(std::string_view Name, asset::MaterialPartRole& OutRole) {
@@ -1408,11 +1353,7 @@ GltfCookSummary CookGltfFile(
     const VrmExtractedMetadata VrmMeta = ExtractVrmAndMorphMetadata(RawGltfJson);
 
     const std::string Stem = PathToUtf8(GltfPath.stem());
-    std::string Prefix = Options.LogicalPrefix.empty() ? ("models/" + Stem) : Options.LogicalPrefix;
-    std::ranges::replace(Prefix, '\\', '/');
-    while (!Prefix.empty() && Prefix.back() == '/') {
-        Prefix.pop_back();
-    }
+    const std::string Prefix = ResolveModelPrefix(Options.LogicalPrefix, GltfPath);
 
     // Pre-analyze glTF node hierarchy, global bind matrices, and unified character skeleton so
     // multi-skin models (e.g. VRoid / VRM 1.0 / Mixamo) remap into a single unified skeleton and
@@ -1573,63 +1514,36 @@ GltfCookSummary CookGltfFile(
     }
 
     // Load existing manifest if present for deterministic merging & incremental skip check.
-    const std::filesystem::path ManifestFile = OutputDir / "asset_manifest.json";
+    const std::filesystem::path ManifestFile = ManifestPathIn(OutputDir);
     Summary.ManifestPath = PathToUtf8(ManifestFile);
-    nlohmann::json ManifestJson{
-        {"schema_version", 1},
-        {"assets", nlohmann::json::object()},
-        {"models", nlohmann::json::object()},
-    };
-    if (std::filesystem::exists(ManifestFile, Ec)) {
-        std::ifstream ExistingStream(ManifestFile);
-        if (ExistingStream.is_open()) {
-            const nlohmann::json Existing = nlohmann::json::parse(ExistingStream, nullptr, false);
-            if (Existing.is_object()) {
-                if (Existing.contains("assets") && Existing["assets"].is_object()) {
-                    ManifestJson["assets"] = Existing["assets"];
-                }
-                if (Existing.contains("models") && Existing["models"].is_object()) {
-                    ManifestJson["models"] = Existing["models"];
-                }
-            }
-        }
-    }
+    nlohmann::json ManifestJson = LoadManifest(ManifestFile);
 
     auto SaveCookedContainer = [&](const std::string& LogicalKey,
                                    asset::AssetKind Kind,
                                    const core::Uuid& ContentHash,
                                    std::span<const u8> ContainerBytes) -> bool {
-        const std::string FileName = ContentHash.ToString() + ".passet";
-        const std::string CookedRel = "cooked/" + FileName;
-        const std::filesystem::path PhysicalOut = OutputDir / FileName;
-
-        bool Skipped = false;
-        if (!Options.ForceRecook && std::filesystem::exists(PhysicalOut, Ec) &&
-            std::filesystem::file_size(PhysicalOut, Ec) == ContainerBytes.size()) {
-            Skipped = true;
+        const CookedFileWrite Write = WriteCookedFile(OutputDir, ContentHash, ContainerBytes, Options.ForceRecook);
+        if (Write == CookedFileWrite::Failed) {
+            Summary.ErrorMessage =
+                "Failed writing cooked file: " + (OutputDir / CookedFileName(ContentHash)).generic_string();
+            return false;
+        }
+        const bool Skipped = (Write == CookedFileWrite::SkippedUpToDate);
+        if (Skipped) {
             ++Summary.SkippedUpToDateCount;
-        } else {
-            if (!WriteBinaryFileAtomic(PhysicalOut, ContainerBytes)) {
-                Summary.ErrorMessage = "Failed writing cooked file: " + PhysicalOut.generic_string();
-                return false;
-            }
         }
 
         Summary.Artifacts.push_back(
             CookedArtifactRecord{
                 .LogicalKey = LogicalKey,
-                .CookedRelativePath = CookedRel,
+                .CookedRelativePath = "cooked/" + CookedFileName(ContentHash),
                 .ContentHash = ContentHash,
                 .Kind = Kind,
                 .SkippedUpToDate = Skipped,
             }
         );
 
-        ManifestJson["assets"][LogicalKey] = {
-            {"cooked_path", CookedRel},
-            {"content_hash", ContentHash.ToString()},
-            {"kind", asset::AssetKindToString(Kind)},
-        };
+        ManifestJson["assets"][LogicalKey] = ManifestAssetEntry(ContentHash, Kind);
         return true;
     };
 
@@ -2425,7 +2339,7 @@ GltfCookSummary CookGltfFile(
             }
         }
 
-        const std::string LogicalMesh = std::format("{}/mesh_{}", Prefix, MeshIdx);
+        const std::string LogicalMesh = CookedMeshKey(Prefix, MeshIdx);
         const MeshCookResult MeshRes = CookMeshData(MeshIn, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
         if (!MeshRes.Success) {
             Summary.ErrorMessage = MeshRes.ErrorMessage;
@@ -2557,7 +2471,7 @@ GltfCookSummary CookGltfFile(
                 reinterpret_cast<const u8*>(AvatarJsonText.data()),
                 AvatarJsonText.size()
             );
-            if (!WriteBinaryFileAtomic(AvatarOutPath, AvatarBytes)) {
+            if (!WriteFileAtomic(AvatarOutPath, AvatarBytes)) {
                 Summary.ErrorMessage = "Failed writing cooked .avatar.json";
                 return Summary;
             }
@@ -2932,9 +2846,7 @@ GltfCookSummary CookGltfFile(
     }
     ManifestJson["models"][Prefix] = std::move(ModelEntryJson);
 
-    const std::string ManifestDump = core::ToCanonicalJsonText(ManifestJson);
-    const std::span<const u8> ManifestBytes(reinterpret_cast<const u8*>(ManifestDump.data()), ManifestDump.size());
-    if (!WriteBinaryFileAtomic(ManifestFile, ManifestBytes)) {
+    if (!WriteManifest(ManifestFile, ManifestJson)) {
         Summary.ErrorMessage = "Failed writing asset_manifest.json";
         return Summary;
     }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>
@@ -87,5 +88,44 @@ struct WorldPos64 {
 
     constexpr bool operator==(const WorldPos64&) const noexcept = default;
 };
+
+// Unit quaternion, or identity for a zero-length / non-finite input.
+[[nodiscard]] inline Quat SafeNormalizeQuat(const Quat& Rot) noexcept {
+    if (!std::isfinite(Rot.w) || !std::isfinite(Rot.x) || !std::isfinite(Rot.y) || !std::isfinite(Rot.z)) {
+        return Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    }
+    const f32 LenSq = glm::dot(Rot, Rot);
+    if (!std::isfinite(LenSq) || LenSq <= 1e-8f) {
+        return Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    }
+    return Rot / std::sqrt(LenSq);
+}
+
+// Slerp along the shorter arc (B is negated when A and B lie in opposite hemispheres). Alpha is clamped to [0, 1].
+// A and B are expected to be unit quaternions; pass them through SafeNormalizeQuat first when they may not be.
+[[nodiscard]] inline Quat SlerpShortest(const Quat& A, const Quat& B, f32 Alpha) noexcept {
+    const f32 Clamped = std::clamp(Alpha, 0.0f, 1.0f);
+    const Quat SafeB = (glm::dot(A, B) < 0.0f) ? -B : B;
+    return glm::normalize(glm::slerp(A, SafeB, Clamped));
+}
+
+// Rotation part of an affine matrix: columns divided by their scale, a mirrored basis flipped back to a proper
+// rotation (X axis negated). Identity when any axis has (near) zero scale.
+[[nodiscard]] inline Quat ExtractRotation(const Mat4& Mat) noexcept {
+    const Vec3 Col0{Mat[0]};
+    const Vec3 Col1{Mat[1]};
+    const Vec3 Col2{Mat[2]};
+    const f32 Sx = glm::length(Col0);
+    const f32 Sy = glm::length(Col1);
+    const f32 Sz = glm::length(Col2);
+    if (Sx <= 1e-6f || Sy <= 1e-6f || Sz <= 1e-6f) {
+        return Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    }
+    Mat3 Rot{Col0 / Sx, Col1 / Sy, Col2 / Sz};
+    if (glm::determinant(Rot) < 0.0f) {
+        Rot[0] = -Rot[0];
+    }
+    return glm::normalize(glm::quat_cast(Rot));
+}
 
 }  // namespace plana::core

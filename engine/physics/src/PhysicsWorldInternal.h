@@ -23,19 +23,10 @@ namespace plana::physics {
     return std::isfinite(Vec.x) && std::isfinite(Vec.y) && std::isfinite(Vec.z);
 }
 
+using core::SafeNormalizeQuat;
+
 [[nodiscard]] inline bool IsFiniteWorldPos(const core::WorldPos64& Pos) noexcept {
     return std::isfinite(Pos.X) && std::isfinite(Pos.Y) && std::isfinite(Pos.Z);
-}
-
-[[nodiscard]] inline core::Quat SafeNormalizeQuat(const core::Quat& Rot) noexcept {
-    if (!std::isfinite(Rot.w) || !std::isfinite(Rot.x) || !std::isfinite(Rot.y) || !std::isfinite(Rot.z)) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    const f32 LenSq = glm::dot(Rot, Rot);
-    if (!std::isfinite(LenSq) || LenSq <= 1e-8f) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    return Rot / std::sqrt(LenSq);
 }
 
 [[nodiscard]] inline JPH::RVec3 ToJoltRVec3(const core::WorldPos64& Pos) noexcept {
