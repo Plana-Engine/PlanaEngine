@@ -50,7 +50,7 @@ struct EngineTuningParams {
 
     // M3 Rendering & Post-Processing Tuning
     bool EnablePbrPipeline = false;
-    TuningToneMapper ToneMapper = TuningToneMapper::Aces;
+    TuningToneMapper ToneMapper = TuningToneMapper::Neutral;
     TuningAntiAliasing AntiAliasing = TuningAntiAliasing::Fxaa;
     bool AutoExposureEnabled = true;
     // Stops on top of the camera's EV100 (positive = brighter); auto-exposure stays within [Min, Max] stops.

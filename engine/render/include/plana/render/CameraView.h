@@ -111,7 +111,7 @@ struct RenderAmbientOcclusionSettings {
 };
 
 struct RenderPostProcessSettings {
-    ToneMapOperator ToneMapper = ToneMapOperator::Aces;
+    ToneMapOperator ToneMapper = ToneMapOperator::Neutral;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Fxaa;
     bool AutoExposureEnabled = true;
     // Active camera EV100 the runtime already applied to every light value (reported by Inspect(), not used here).
