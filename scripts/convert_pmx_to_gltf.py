@@ -180,7 +180,7 @@ def build_mmd_rig(model, node_of_bone, target_of_morph):
         size = size[:1] if shape == "sphere" else size[:2] if shape == "capsule" else size
         rigid_bodies.append({
             "name": body.name, "node": node(body.bone), "group": body.group,
-            "collides_with": [group for group in range(16) if not body.no_collision_mask & (1 << group)],
+            "collides_with": [group for group in range(16) if body.collision_mask & (1 << group)],
             "shape": shape, "size": rounded(size), "position": rounded(to_gltf_vec(body.position)),
             "rotation": rounded(mirror_euler(body.rotation)), "mass": body.mass,
             "linear_damping": body.linear_damping, "angular_damping": body.angular_damping,
@@ -349,15 +349,6 @@ def rigid_collider_segment(body):
     return head, tail, radius
 
 
-def segment_distance(point, head, tail):
-    seg = tuple(tail[i] - head[i] for i in range(3))
-    length_sq = sum(v * v for v in seg)
-    param = 0.0
-    if length_sq > 1e-12:
-        param = min(1.0, max(0.0, sum((point[i] - head[i]) * seg[i] for i in range(3)) / length_sq))
-    return math.dist(point, tuple(head[i] + seg[i] * param for i in range(3)))
-
-
 def rigid_collider_shape(segment, bone_position):
     """VRMC_springBone collider shape for a collider segment, offsets in the bone node's space."""
     head, tail, radius = segment
@@ -417,7 +408,6 @@ def build_rigid_spring_extension(model, node_of_bone, joint_names):
                 break
 
     colliders = []
-    segments = []
     group_colliders = {}
     for body in model.rigid_bodies:
         if body.mode != 0 or not 0 <= body.bone < bone_count:
@@ -425,7 +415,6 @@ def build_rigid_spring_extension(model, node_of_bone, joint_names):
         segment = rigid_collider_segment(body)
         colliders.append({"node": node_of_bone[body.bone],
                           "shape": rigid_collider_shape(segment, model.bones[body.bone].position)})
-        segments.append(segment)
         group_colliders.setdefault(body.group, []).append(len(colliders) - 1)
     group_order = sorted(group_colliders)
     collider_groups = [{"name": f"mmd_group_{group}", "colliders": group_colliders[group]} for group in group_order]
@@ -465,16 +454,9 @@ def build_rigid_spring_extension(model, node_of_bone, joint_names):
                 entry = rigid_joint_params(model.rigid_bodies[body_index], joint_of_body.get(body_index))
             joints.append({"node": node_of_bone[bone_index], **entry})
         root_body = model.rigid_bodies[dynamic_body_of_bone[chain[0]]]
-        rest_tails = [model.bones[bone_index].position for bone_index in chain[1:]]
-
-        def starts_inside(group):
-            # A collider that already contains a rest-pose tail would flip the chain on the first tick
-            # (MMD anchors chains with bodies that overlap their roots), so such groups are skipped.
-            return any(segment_distance(point, segments[collider][0], segments[collider][1]) < segments[collider][2]
-                       for collider in group_colliders[group] for point in rest_tails)
-
-        groups = [order for order, group in enumerate(group_order)
-                  if not root_body.no_collision_mask & (1 << group) and not starts_inside(group)]
+        # Colliders that already overlap the chain at rest (MMD thigh bodies around a skirt) stay: the solver only
+        # pushes out penetration beyond the bind-pose overlap.
+        groups = [order for order, group in enumerate(group_order) if root_body.collision_mask & (1 << group)]
         spring = {"name": joint_names[chain[0]], "joints": joints}
         if groups:
             spring["colliderGroups"] = groups

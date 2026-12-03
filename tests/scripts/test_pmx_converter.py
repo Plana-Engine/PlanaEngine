@@ -76,8 +76,8 @@ MORPHS = [
 RIGID_BODIES = [
     # (name, bone, group, mask, shape, size, position, rotation, mode)
     ("頭", 1, 0, 0xFFFE, 0, (1.0, 0, 0), (0, 12, 0), (0, 0, 0), 0),
-    ("髪1", 1, 2, 0xFFFC, 1, (0.5, 1.0, 0.25), (0, 11, 1), (0.1, 0.2, 0.3), 1),
-    ("髪2", 2, 2, 0xFFFC, 2, (0.3, 2.0, 0), (0, 9, 1), (0, 0, 0), 2),
+    ("髪1", 1, 2, 0xFFFB, 1, (0.5, 1.0, 0.25), (0, 11, 1), (0.1, 0.2, 0.3), 1),
+    ("髪2", 2, 2, 0xFFFB, 2, (0.3, 2.0, 0), (0, 9, 1), (0, 0, 0), 2),
 ]
 JOINTS = [
     ("髪1-頭", 0, 1, (0, 11.5, 1), (0, 0, 0), (0, 0, -1), (0, 0, 2), (-0.5, -0.25, -1), (0.5, 0.75, 1),
@@ -298,8 +298,9 @@ class PmxRoundTripTest(unittest.TestCase):
         self.assertTrue(close(bodies[1]["position"], [0.0, 0.88, -0.08]))
         self.assertTrue(close(bodies[1]["rotation"], [-0.1, -0.2, 0.3]))
         self.assertEqual(bodies[1]["node"], 2)
-        self.assertEqual(bodies[0]["collides_with"], [0])
-        self.assertEqual(bodies[1]["collides_with"], [0, 1])
+        # Masks are "collides with" bits; MMD's non-collision checkboxes clear them (here each body's own group).
+        self.assertEqual(bodies[0]["collides_with"], list(range(1, 16)))
+        self.assertEqual(bodies[1]["collides_with"], [0, 1] + list(range(3, 16)))
         joint = self.rig["joints"][0]
         self.assertEqual((joint["rigid_a"], joint["rigid_b"]), (0, 1))
         self.assertTrue(close(joint["translation_min"], [0.0, 0.0, -0.16]))
@@ -339,7 +340,7 @@ class PmxRoundTripTest(unittest.TestCase):
         self.assertEqual(len(spring_ext["springs"]), 1)
         spring = spring_ext["springs"][0]
         self.assertEqual([joint["node"] for joint in spring["joints"]], [2, 3, 4])
-        # The chain root body (mask 0xFFFC) collides with groups 0 and 1, so the head collider group is attached.
+        # The chain root body (mask 0xFFFB) collides with every group but its own, so the head group is attached.
         self.assertEqual(spring["colliderGroups"], [0])
         first, second, tail = spring["joints"]
         self.assertAlmostEqual(first["hitRadius"], 0.02)  # box -> smallest half extent
@@ -353,9 +354,9 @@ class PmxRoundTripTest(unittest.TestCase):
 
 
 def make_body(bone, mode, shape=0, size=(1.0, 0.0, 0.0), position=(0, 0, 0), rotation=(0, 0, 0), group=0,
-              mask=0):
+              mask=0xFFFF):
     return types.SimpleNamespace(bone=bone, mode=mode, shape=shape, size=size, position=position, rotation=rotation,
-                                 group=group, no_collision_mask=mask, angular_damping=0.9)
+                                 group=group, collision_mask=mask, angular_damping=0.9)
 
 
 def make_bone(name, parent, position):
@@ -368,7 +369,7 @@ class RigidSpringTest(unittest.TestCase):
         names = [f"b{index}" for index in range(len(bones))]
         return convert_pmx_to_gltf.build_spring_extension(model, [index + 1 for index in range(len(bones))], names)
 
-    def test_colliders_containing_rest_tails_are_skipped(self):
+    def test_colliders_containing_rest_tails_are_kept(self):
         bones = [make_bone("頭", -1, (0, 10, 0)), make_bone("髪", 0, (0, 9, 1)), make_bone("髪先", 1, (0, 7, 1)),
                  make_bone("下半身", -1, (0, 6, 0))]
         bodies = [
@@ -378,7 +379,8 @@ class RigidSpringTest(unittest.TestCase):
         ]
         ext = self.build(bones, bodies)
         self.assertEqual([group["name"] for group in ext["colliderGroups"]], ["mmd_group_0", "mmd_group_1"])
-        self.assertEqual(ext["springs"][0]["colliderGroups"], [0])
+        # The hip group keeps colliding although it contains the hair tip: the solver allows the bind-pose overlap.
+        self.assertEqual(ext["springs"][0]["colliderGroups"], [0, 1])
         # No PMX joint: unlimited swing, minimum stiffness.
         self.assertNotIn("extras", ext["springs"][0]["joints"][0])
         self.assertAlmostEqual(ext["springs"][0]["joints"][0]["stiffness"], 0.5)

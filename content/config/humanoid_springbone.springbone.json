@@ -2,6 +2,7 @@
   "enabled": true,
   "schema_version": 1,
   "inertia": {
+    "anchor_inertia_scale": 0.2,
     "clamp_angle_deg": 25.0,
     "clamp_distance_m": 0.25,
     "max_tail_speed_mps": 12.0,

@@ -68,7 +68,7 @@ float SampleToonSceneViewDepth(GpuSceneGlobals Globals, float2 Uv) {
 // Parallax iris UV offset in tangent space (procedural fallback: uniform inset of the iris island).
 float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Mat, float3 V, float3 T,
                                 float3 B, float3 N) {
-    if (Mat.ShadingModel != 2u || Mat.PartRole != PartRoleEye ||
+    if (Mat.ShadingModel != ShadingModelToon || Mat.PartRole != PartRoleEye ||
         (Mat.ToonFlags & ToonFlagEyeParallax) == 0u) {
         return float2(0.0, 0.0);
     }
