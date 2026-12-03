@@ -1,4 +1,4 @@
-# Content-layer game projects (games/*); `kind` in plana_project.json marks a demo ("sample") or a title ("game").
+# Content-layer game projects (games/*): milestone demos and real titles alike.
 #
 # Every project directory holds a `plana_project.json` descriptor, the single source of truth for:
 #   - the executable CMake builds for it (main() is generated from cmake/templates/GameMain.cpp.in),
@@ -107,7 +107,7 @@ function(plana_add_game_project)
             "${_descriptor_rel}: unsupported schema_version ${_schema} "
             "(expected ${PLANA_GAME_PROJECT_SCHEMA_VERSION})")
     endif()
-    set(_keys name display_name kind executable game_module module_target module_header module_class default_scene)
+    set(_keys name display_name executable game_module module_target module_header module_class default_scene)
     foreach(_key IN LISTS _keys)
         _plana_game_project_get(_${_key} "${_json}" "${_descriptor_rel}" ${_key})
     endforeach()
@@ -119,9 +119,6 @@ function(plana_add_game_project)
     get_filename_component(_dir_name "${CMAKE_CURRENT_SOURCE_DIR}" NAME)
     if(NOT _name STREQUAL _dir_name)
         message(FATAL_ERROR "${_descriptor_rel}: 'name' (${_name}) must match its directory name (${_dir_name})")
-    endif()
-    if(NOT _kind MATCHES "^(sample|game)$")
-        message(FATAL_ERROR "${_descriptor_rel}: 'kind' must be \"sample\" or \"game\" (got \"${_kind}\")")
     endif()
     if(NOT TARGET "${_module_target}")
         message(FATAL_ERROR
@@ -166,7 +163,7 @@ function(plana_add_game_project)
     endif()
 
     set_property(GLOBAL APPEND PROPERTY PLANA_GAME_PROJECTS "${_name}")
-    foreach(_key IN ITEMS display_name description kind executable game_module module_target default_scene content_dir)
+    foreach(_key IN ITEMS display_name description executable game_module module_target default_scene content_dir)
         set_property(GLOBAL PROPERTY PLANA_GAME_PROJECT_${_name}_${_key} "${_${_key}}")
     endforeach()
     set_property(GLOBAL PROPERTY PLANA_GAME_PROJECT_${_name}_descriptor "${_descriptor_rel}")
@@ -183,7 +180,7 @@ function(plana_write_game_project_registry)
         set(_entry "{}")
         _plana_json_quote(_quoted "${_name}")
         string(JSON _entry SET "${_entry}" name "${_quoted}")
-        foreach(_key IN ITEMS display_name description kind game_module default_scene content_dir descriptor)
+        foreach(_key IN ITEMS display_name description game_module default_scene content_dir descriptor)
             get_property(_value GLOBAL PROPERTY PLANA_GAME_PROJECT_${_name}_${_key})
             _plana_json_quote(_quoted "${_value}")
             string(JSON _entry SET "${_entry}" ${_key} "${_quoted}")

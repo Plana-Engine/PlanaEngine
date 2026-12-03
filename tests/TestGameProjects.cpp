@@ -227,7 +227,6 @@ TEST_CASE("Game project descriptors are complete and consistent with their conte
         for (const char* Key :
              {"name",
               "display_name",
-              "kind",
               "executable",
               "game_module",
               "module_target",
@@ -240,8 +239,6 @@ TEST_CASE("Game project descriptors are complete and consistent with their conte
             CHECK_FALSE(Desc[Key].get<std::string>().empty());
         }
         CHECK(Desc["name"] == DescriptorPath.parent_path().filename().string());
-        const std::string Kind = Desc["kind"].get<std::string>();
-        CHECK((Kind == "sample" || Kind == "game"));
 
         // The default scene exists and, when it declares a required game module, names this project's.
         // default_scene carries an explicit content-root prefix: engine:// is the root content/ folder, game://

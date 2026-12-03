@@ -223,7 +223,6 @@ function Get-GameProjects {
                 Name         = [string]$Json.name
                 DisplayName  = [string]$Json.display_name
                 Description  = [string]$Json.description
-                Kind         = [string]$Json.kind
                 Executable   = [string]$Json.executable
                 GameModule   = [string]$Json.game_module
                 DefaultScene = [string]$Json.default_scene
@@ -517,9 +516,7 @@ function Select-InteractiveMenu {
         [scriptblock]$GetItems = $null,
         [scriptblock]$RenderFooter = $null,
         [int]$DefaultIndex = 0,
-        [bool]$AllowEscCancel = $false,
-        # Controls line under the description; defaults to the sub-menu hint ("[Esc] 뒤로").
-        [string]$Hint = "  조작 : 마우스 클릭/휠 | 방향키 위/아래 + Enter | 번호 키 | [Esc] 뒤로"
+        [bool]$AllowEscCancel = $false
     )
 
     if ($null -ne $GetItems) {
@@ -612,7 +609,6 @@ function Select-InteractiveMenu {
                     Write-Host $DescLine -ForegroundColor $DescColor
                 }
                 Write-Host ("=" * $BarCols) -ForegroundColor DarkCyan
-                Write-Host (Format-FixedColumn -Text $Hint -TargetColumns $BarCols) -ForegroundColor DarkGray
                 if ($null -ne $RenderFooter) {
                     & $RenderFooter $BarCols
                 }
@@ -1199,8 +1195,6 @@ $RenderMainHeader = {
     Write-Host "----------------------------------------------------------------------------" -ForegroundColor DarkCyan
 }
 
-$MainMenuHint = "  조작 : 마우스 클릭/휠 | 방향키 위/아래 + Enter | 번호 키 [1~5]"
-
 $RenderSandboxControls = {
     param([int]$Cols = 76)
     # Engine-wide viewport controls only; game-specific controls belong to each game's own docs / in-game UI.
@@ -1277,7 +1271,7 @@ $CurrentSelectionIdx = 0
 
 try {
     while ($true) {
-        $Choice = Select-InteractiveMenu -AllowEscCancel $true -Hint $MainMenuHint -RenderHeader $RenderMainHeader -GetItems ${function:Get-MainMenuItems} -RenderFooter $RenderSandboxControls -DefaultIndex $CurrentSelectionIdx
+        $Choice = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader $RenderMainHeader -GetItems ${function:Get-MainMenuItems} -RenderFooter $RenderSandboxControls -DefaultIndex $CurrentSelectionIdx
 
         $LatestItems = Get-MainMenuItems
         for ($m = 0; $m -lt $LatestItems.Count; $m++) {

@@ -103,7 +103,11 @@ void Runtime::StepTimelines() {
             Self->Audio.IsInitialized()) {
             std::vector<u8> Bytes;
             std::string Error;
-            if (Self->Vfs.ReadBytes(Timeline.AudioPath, Bytes)) {
+            // A cooked track is named by its manifest key ("music/<name>", tools/cooker); anything else is a file.
+            const std::string Cooked = Self->Assets.ResolveCookedPath(Timeline.AudioPath);
+            const bool Read = (!Cooked.empty() && Self->Vfs.ReadBytes(Cooked, Bytes)) ||
+                Self->Vfs.ReadBytes(Timeline.AudioPath, Bytes);
+            if (Read) {
                 Cache.Stream = Self->Audio.OpenStreamFromMemory(std::move(Bytes), Timeline.AudioPath, Error);
             } else {
                 Error = "file not found";
@@ -196,16 +200,12 @@ void Runtime::StepTimelines() {
 
         // Performer: the clip at the timeline time (clock-driven, so the animator does not advance it).
         if (const world::EntityId Performer = World.Resolve(Timeline.Performer); Performer.IsValid()) {
+            // Drives this tick's pose without touching the authored Animator / Expression settings: anim.step
+            // consumes the drive (and pauses auto blink); a removed timeline hands the performer back next tick.
             if (auto* Animator = World.TryGet<anim::AnimatorComponent>(Performer)) {
-                Animator->Mode = anim::AnimPlaybackMode::SingleClip;
-                Animator->ClipAssetPath = Timeline.ClipPath;
-                Animator->Looping = false;
-                Animator->Playing = false;
-                Animator->CurrentTimeSeconds = Time;
-            }
-            if (auto* Expression = World.TryGet<anim::ExpressionComponent>(Performer)) {
-                // The clip's morph keys own the face while the timeline drives it.
-                Expression->AutoBlinkEnabled = false;
+                Animator->ExternalDriveActive = true;
+                Animator->ExternalClipPath = Timeline.ClipPath;
+                Animator->ExternalTimeSeconds = Time;
             }
             if (Discontinuity) {
                 if (auto* Runtime = World.TryGet<anim::AnimRuntimeComponent>(Performer)) {

@@ -27,10 +27,9 @@ class SceneSerializer {
 public:
     // v2 (2026-12-02): cameras face local +Z like every other entity (engine axis convention in AGENTS.md).
     // v1 scenes still load when they hold no Camera entity (nothing else changed meaning); v1 scenes with a
-    // camera are rejected with a hint to run scripts/migrate_scene_camera_forward.py.
+    // camera are rejected as no longer supported.
     // v3 (2026-12-03): physical light units (lux / lumens / nits, camera EV100; ARCHITECTURE 3.3). v1/v2 scenes
-    // still load when they hold no light or Environment; others are rejected with a hint to run
-    // scripts/migrate_scene_light_units.py.
+    // still load when they hold no light or Environment; others are rejected as no longer supported.
     static constexpr int CurrentSchemaVersion = 3;
     static constexpr int MinCameraFreeSchemaVersion = 1;
 

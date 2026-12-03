@@ -78,7 +78,7 @@ bool Runtime::RegisterEngineSystems() {
         .After = {"audio.update"},
         .Before = {"runtime.player_character_input"},
         .Reads = {"AudioClock"},
-        .Writes = {"Timeline", "Animator", "Expression", "AnimRuntime", "Transform", "Camera", "DirectionalLight"},
+        .Writes = {"Timeline", "Animator", "AnimRuntime", "Transform", "Camera", "DirectionalLight"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
             if (IsWorldScene()) {
                 StepTimelines();
