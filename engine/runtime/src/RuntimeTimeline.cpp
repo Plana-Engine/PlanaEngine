@@ -27,7 +27,7 @@ namespace plana::runtime {
 
 namespace {
 
-// MMD camera Euler angles (already mirrored into the engine frame by the cooker) as a rotation: R = Ry * Rx * Rz.
+// Engine-frame camera Euler angles (the cooker converts VMD view angles to these) as a rotation: R = Ry * Rx * Rz.
 [[nodiscard]] core::Quat CameraOrbitRotation(const core::Vec3& Euler) noexcept {
     const core::Quat Ry = glm::angleAxis(Euler.y, core::Vec3{0.0f, 1.0f, 0.0f});
     const core::Quat Rx = glm::angleAxis(Euler.x, core::Vec3{1.0f, 0.0f, 0.0f});
