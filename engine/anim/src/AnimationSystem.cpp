@@ -10,6 +10,7 @@
 
 #include "plana/anim/ClipChannels.h"
 #include "plana/anim/MmdRigSolver.h"
+#include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Timer.h"
 
@@ -1463,6 +1464,7 @@ struct AnimationSystem::ImplState {
     f64 SpringSimTimeSeconds = 0.0;
     u32 LastSpringEntities = 0;
     u32 LastSpringJoints = 0;
+    u32 LastSpringJointsOverBudget = 0;
     std::vector<EvalWorkItem> WorkItems;
     std::vector<u64> RequiredPoseEntities;
     std::vector<AnimNotifyEvent> NotifyQueue;
@@ -1655,6 +1657,7 @@ void AnimationSystem::ResetCaches() {
         Impl->LastEvaluatedJoints = 0;
         Impl->LastSpringEntities = 0;
         Impl->LastSpringJoints = 0;
+        Impl->LastSpringJointsOverBudget = 0;
     }
 }
 
@@ -1748,6 +1751,7 @@ void AnimationSystem::Step(
     Impl->SpringTuningSnapshot = Impl->SpringTuning.GetParams();
     u32 SpringEntityCount = 0;
     u32 SpringJointCount = 0;
+    u32 SpringJointsOverBudget = 0;
     const bool Advancing = std::isfinite(DeltaSeconds) && DeltaSeconds > 0.0f;
 
     TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity, SkeletalMeshComponent& SkelMesh) {
@@ -1864,11 +1868,21 @@ void AnimationSystem::Step(
                 State.SpringRigAvatar = State.Avatar;
                 State.SpringRigSkeleton = SkeletonPtr;
                 State.SpringRigMaxJoints = Impl->SpringTuningSnapshot.MaxJointsPerEntity;
+                if (State.SpringRig.JointsOverBudget > 0u) {
+                    PLANA_LOG_WARN(
+                        "Anim",
+                        "SpringBone budget of {} joints per entity leaves {} swinging joints unsimulated; raise "
+                        "solver.max_joints_per_entity",
+                        Impl->SpringTuningSnapshot.MaxJointsPerEntity,
+                        State.SpringRig.JointsOverBudget
+                    );
+                }
             }
             ++SpringEntityCount;
             // Sized on the main thread; a rebuilt rig with the same layout keeps the carried swing.
             PrepareSpringBoneSimulation(State.SpringRig, Run.SpringSim);
             SpringJointCount += static_cast<u32>(State.SpringRig.SimJoints.size());
+            SpringJointsOverBudget += State.SpringRig.JointsOverBudget;
         } else if (Run.SpringSim.SimInitialized) {
             // Disabled at runtime: forget the swing so re-enabling restarts from the animated pose.
             ResetSpringBoneSimulation(Run.SpringSim);
@@ -2204,6 +2218,7 @@ void AnimationSystem::Step(
     Impl->LastEvaluatedJoints = TotalJoints;
     Impl->LastSpringEntities = SpringEntityCount;
     Impl->LastSpringJoints = SpringJointCount;
+    Impl->LastSpringJointsOverBudget = SpringJointsOverBudget;
     Impl->LastStepDurationMs = StepTimer.ElapsedMillis();
     // Only advancing steps move the throttle phase, so zero-dt refreshes (paused ticks, frames without a tick)
     // never change which entities a later tick evaluates.
@@ -2446,6 +2461,7 @@ nlohmann::json AnimationSystem::Inspect() const {
              {"tuning_revision", Impl ? Impl->SpringTuning.GetRevision() : 0ULL},
              {"last_simulated_entities", Impl ? Impl->LastSpringEntities : 0u},
              {"last_simulated_joints", Impl ? Impl->LastSpringJoints : 0u},
+             {"last_joints_over_budget", Impl ? Impl->LastSpringJointsOverBudget : 0u},
              {"sim_time_seconds", Impl ? Impl->SpringSimTimeSeconds : 0.0},
          }},
     };
