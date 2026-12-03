@@ -89,6 +89,7 @@ TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[
 
     // EV100 10 -> exposure 1 / 1228.8.
     render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = false});
+    CHECK(Scene.PostProcess.CameraExposureEv100 == Catch::Approx(10.0f));
     CHECK(Scene.Environment.SunIntensity == Catch::Approx(10.0f));
     CHECK(Scene.Environment.IblIntensity == Catch::Approx(2.0f));
     REQUIRE(Scene.LocalLights.size() == 1u);

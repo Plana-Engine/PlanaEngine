@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <nlohmann/json.hpp>
@@ -98,6 +99,8 @@ TEST_CASE("M7 local lights: clustered point / spot lights light the scene", "[re
     CHECK(LightJson["light_count"].get<u32>() == 4u);
     CHECK(LightJson["toon_key_light_index"].get<i64>() == -1);
     CHECK(LightJson["dropped_cluster_entries"].get<u32>() == 0u);
+    // Night-stage exposure the scene's lights were authored for (physical light units, AGENTS.md rule 20).
+    CHECK(Ren->Inspect()["exposure"]["camera_ev100"].get<f32>() == Catch::Approx(5.0f));
 
     render::ImageRgba8 Lit{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Lit, true));
