@@ -11,11 +11,9 @@
 #include <vector>
 
 #include "plana/core/Types.h"
-#include "plana/gameplay/GameModule.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
-#include "plana/runtime/RenderLookTuning.h"
-#include "plana/world/SceneEditSet.h"
+#include "plana/runtime/RenderLookTuningFwd.h"
 #include "plana/world/SystemScheduler.h"
 
 namespace plana::core {
@@ -35,6 +33,7 @@ class AssetManager;
 
 namespace plana::world {
 class World;
+class SceneEditSet;
 class TuningStore;
 class TuningDomainRegistry;
 struct SceneFieldEdit;
@@ -45,6 +44,11 @@ struct CameraComponent;
 namespace plana::physics {
 class PhysicsWorld;
 }  // namespace plana::physics
+
+namespace plana::gameplay {
+class IGameModule;
+struct GameModuleContext;
+}  // namespace plana::gameplay
 
 namespace plana::audio {
 class AudioEngine;

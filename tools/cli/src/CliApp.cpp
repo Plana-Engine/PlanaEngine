@@ -17,6 +17,7 @@
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/McpServerBridge.h"
 #include "plana/core/Log.h"
+#include "plana/gameplay/GameModule.h"
 #include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/rhi/Device.h"
