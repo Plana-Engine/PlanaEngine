@@ -160,6 +160,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                 Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
                 Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
                 Scene.Environment.ShadowMapResolution = Light.ShadowMapResolution;
+                Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
                 FoundSun = true;
             }
         }

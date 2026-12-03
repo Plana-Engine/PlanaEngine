@@ -36,6 +36,8 @@ inline constexpr u32 MaterialFlagAlphaBlend = 4u;
 // `PbrPushConstants::PassFlags` (PassFlag* in `PbrLit.slang`).
 inline constexpr u32 PassFlagSeeThrough = 1u;
 inline constexpr u32 PassFlagNoSceneDepth = 2u;
+// Transparent and see-through draws: the screen-space occlusion texture holds the opaque surface behind them.
+inline constexpr u32 PassFlagNoScreenOcclusion = 4u;
 
 // `CullPushConstants::FilterFlags` (CullFilter* in `CullInstances.slang`): which instances one GPU
 // culling dispatch keeps.

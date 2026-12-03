@@ -5,14 +5,15 @@ struct PbrPushConstants {
     uint InstanceBufferBindless;
     uint ExplicitInstanceIndex;
     uint UseExplicitInstance;
-    uint PassFlags; // bit0 = Toon see-through blend (facing fade), bit1 = scene depth unavailable
+    uint PassFlags; // PassFlag* bits
     float PassAlphaScale;
     uint Reserved0;
     uint Reserved1;
 };
 
-static const uint PassFlagSeeThrough = 1u;
-static const uint PassFlagNoSceneDepth = 2u;
+static const uint PassFlagSeeThrough = 1u;      // Toon see-through blend (facing fade)
+static const uint PassFlagNoSceneDepth = 2u;     // prepass depth is bound as an attachment
+static const uint PassFlagNoScreenOcclusion = 4u; // transparent draws: the occlusion texture is the opaque behind
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -247,6 +248,21 @@ PbrVertexOutput OutlineVertexMain(PbrVertexInput Input,
     return EvaluatePbrVertex(Input, VertexId, InstIdx, true);
 }
 
+// Screen-space occlusion of this pixel (ScreenOcclusion.slang): x = AO visibility, y = sun contact shadow visibility.
+float2 SampleScreenOcclusion(GpuSceneGlobals Globals, float2 FragCoord) {
+    if (Globals.ScreenOcclusionBindless == 0xFFFFFFFFu || (Push.PassFlags & PassFlagNoScreenOcclusion) != 0u) {
+        return float2(1.0, 1.0);
+    }
+    return BindlessTextures[NonUniformResourceIndex(Globals.ScreenOcclusionBindless)]
+        .SampleLevel(FragCoord * Globals.ViewportSizeAndInv.zw, 0.0)
+        .rg;
+}
+
+// Specular occlusion from diffuse AO (Lagarde & de Rousiers 2014, "Moving Frostbite to PBR"); 1 when Ao == 1.
+float ComputeSpecularOcclusion(float NdotV, float Ao, float Roughness) {
+    return saturate(pow(NdotV + Ao, exp2(-16.0 * Roughness - 1.0)) - 1.0 + Ao);
+}
+
 float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIdx, float3 CamRelPos,
                              float3 GeomNormal, float3 LightDir) {
     if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || CascadeIdx >= Globals.CascadeCount) {
@@ -385,6 +401,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     float IblIntensity = Globals.SunColorAndIblIntensity.w;
 
     float3 FinalHdr = float3(0.0, 0.0, 0.0);
+    float2 ScreenOcclusion = SampleScreenOcclusion(Globals, Input.Position.xy);
 
     if (ShadingModel == 1u) {
         // Unlit shading model
@@ -409,6 +426,8 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         Surface.Metallic = Metallic;
         Surface.Ao = Ao;
         Surface.AllowSceneDepth = (Push.PassFlags & PassFlagNoSceneDepth) == 0u;
+        Surface.ScreenAo = ScreenOcclusion.x;
+        Surface.ContactShadow = ScreenOcclusion.y;
         Surface.KeyRadiance = SunRadiance;
         uint KeyLightIndex = 0xFFFFFFFFu;
         float Shadow = 1.0;
@@ -425,6 +444,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
             Surface.L = (dot(ToKey, ToKey) > 1e-8) ? normalize(ToKey) : L;
             Surface.KeyRadiance = KeyRadiance;
             Shadow = EvaluateLocalShadow(Globals, KeyLight, Input.CameraRelativePos, GeomN);
+            Surface.ContactShadow = 1.0; // contact shadows are traced toward the sun only
         } else {
             Shadow = EvaluateDirectionalShadow(Globals, Input.CameraRelativePos, GeomN, L);
         }
@@ -445,7 +465,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         float3 DiffuseAlbedo = BaseColor.rgb * (1.0 - Metallic);
 
         float Shadow =
-            (NdotL > 0.0) ? EvaluateDirectionalShadow(Globals, Input.CameraRelativePos, GeomN, L)
+            (NdotL > 0.0) ? EvaluateDirectionalShadow(Globals, Input.CameraRelativePos, GeomN, L) * ScreenOcclusion.y
                           : 0.0;
 
         float D = DistributionGgx(NdotH, Roughness);
@@ -491,7 +511,10 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         float3 AmbientDiffuse = KdAmbient * DiffuseAlbedo * Irradiance;
         float3 AmbientSpecular =
             PrefilteredSpec * (FAmbient * EnvBrdf.x + EnvBrdf.y) * HorizonOcclusion;
-        float3 Ambient = (AmbientDiffuse + AmbientSpecular) * Ao * IblIntensity;
+        float ScreenAo = ScreenOcclusion.x;
+        float3 Ambient = (AmbientDiffuse * ScreenAo +
+                          AmbientSpecular * ComputeSpecularOcclusion(NdotV, ScreenAo, Roughness)) *
+                         (Ao * IblIntensity);
 
         FinalHdr = DirectLighting + Ambient + Emissive;
         if (Globals.LocalLightCount > 0u) {
@@ -504,6 +527,9 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         FinalHdr = N * 0.5 + 0.5;
     } else if (Globals.DebugViewMode == 2u) {
         FinalHdr = float3(Ao, Roughness, Metallic);
+    } else if (Globals.DebugViewMode == 4u) {
+        // Screen-space occlusion: red = AO visibility, green = sun contact shadow visibility.
+        FinalHdr = float3(ScreenOcclusion.x, ScreenOcclusion.y, 0.0);
     } else if (Globals.DebugViewMode == 3u) {
         float ViewDist = length(Input.CameraRelativePos);
         if (ViewDist < Globals.CascadeSplitsViewZ.x) {

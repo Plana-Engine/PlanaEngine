@@ -285,6 +285,7 @@ const core::TypeDescriptor& ToonLookParams::DescribeType() {
             )
             .Field("SpecularStrength", "SpecularStrength", &Self::Shading, &render::ToonShadingParams::SpecularStrength)
             .Field("MatCapStrength", "MatCapStrength", &Self::Shading, &render::ToonShadingParams::MatCapStrength)
+            .Field("ScreenAoStrength", "ScreenAoStrength", &Self::Shading, &render::ToonShadingParams::ScreenAoStrength)
             .Field("OutlineEnabled", "OutlineEnabled", &Self::Shading, &render::ToonShadingParams::OutlineEnabled)
             .Field(
                 "OutlineWidthPixels",
@@ -341,8 +342,9 @@ bool ToonLookParams::Validate(const ToonLookParams& Params, std::string& OutErro
         !(Shade.HairSecondaryStrength >= 0.0f) || !(Shade.EyeHighlightStrength >= 0.0f) ||
         !std::isfinite(Shade.HairSpecularShift) || !std::isfinite(Shade.HairSecondaryShift) ||
         !(std::abs(Shade.EyeParallaxDepth) <= 0.25f) || !IsUnitRange(Shade.SeeThroughOpacity) ||
-        !(Shade.SpecularStrength >= 0.0f) || !IsUnitRange(Shade.MatCapStrength)) {
-        OutError = "character_toon hair / eye / specular parameters are out of bounds";
+        !(Shade.SpecularStrength >= 0.0f) || !IsUnitRange(Shade.MatCapStrength) ||
+        !IsUnitRange(Shade.ScreenAoStrength)) {
+        OutError = "character_toon hair / eye / specular / ScreenAoStrength parameters are out of bounds";
         return false;
     }
     if (!(Shade.OutlineWidthPixels >= 0.0f) || Shade.OutlineWidthPixels > 32.0f || !(Shade.OutlineMaxWidthM >= 0.0f) ||
@@ -373,7 +375,8 @@ const core::TypeDescriptor& PostProcessLookParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
             "PostProcessLookParams",
-            "Cinematic post-processing look (Bokeh DoF, Mip-chain Dual-Kawase bloom, color grading + 3D LUT)."
+            "Cinematic post-processing look (Bokeh DoF, Mip-chain Dual-Kawase bloom, color grading + 3D LUT, "
+            "screen-space AO)."
         )
             .Field("DofEnabled", "DofEnabled", &Self::DofEnabled)
             .Field("DofMaxCocRadiusPixels", "DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)
@@ -393,6 +396,12 @@ const core::TypeDescriptor& PostProcessLookParams::DescribeType() {
             .Field("Contrast", "Contrast", &Self::Contrast)
             .Field("LutPath", "LutPath", &Self::LutPath)
             .Field("LutStrength", "LutStrength", &Self::LutStrength)
+            .Field("AoEnabled", "AoEnabled", &Self::AoEnabled)
+            .Field("AoRadiusM", "AoRadiusM", &Self::AoRadiusM)
+            .Field("AoFalloffRange", "AoFalloffRange", &Self::AoFalloffRange)
+            .Field("AoPower", "AoPower", &Self::AoPower)
+            .Field("AoSliceCount", "AoSliceCount", &Self::AoSliceCount)
+            .Field("AoStepsPerSlice", "AoStepsPerSlice", &Self::AoStepsPerSlice)
             .Build();
     return Descriptor;
 }
@@ -413,6 +422,15 @@ bool PostProcessLookParams::Validate(const PostProcessLookParams& Params, std::s
         !(Params.MidHighlightPivot < 1.0f) || !(Params.Saturation >= 0.0f) || Params.Saturation > 4.0f ||
         !(Params.Contrast > 0.0f) || Params.Contrast > 4.0f || !IsUnitRange(Params.LutStrength)) {
         OutError = "post_process color grading parameters are out of bounds";
+        return false;
+    }
+    if (!(Params.AoRadiusM > 0.0f) || Params.AoRadiusM > 8.0f || !(Params.AoFalloffRange > 0.0f) ||
+        Params.AoFalloffRange > 1.0f || !(Params.AoPower >= 0.5f) || Params.AoPower > 8.0f ||
+        Params.AoSliceCount < 1u || Params.AoSliceCount > 4u || Params.AoStepsPerSlice < 1u ||
+        Params.AoStepsPerSlice > 8u) {
+        OutError =
+            "post_process AO parameters are out of bounds (AoRadiusM within (0, 8], AoFalloffRange within (0, 1], "
+            "AoPower within [0.5, 8], AoSliceCount within [1, 4], AoStepsPerSlice within [1, 8])";
         return false;
     }
     return true;
@@ -438,6 +456,13 @@ void PostProcessLookParams::ApplyTo(render::RenderPostProcessSettings& Settings)
     Settings.ColorGrading.Saturation = Saturation;
     Settings.ColorGrading.Contrast = Contrast;
     Settings.ColorGrading.LutStrength = LutStrength;
+
+    Settings.AmbientOcclusion.Enabled = AoEnabled;
+    Settings.AmbientOcclusion.RadiusM = AoRadiusM;
+    Settings.AmbientOcclusion.FalloffRange = AoFalloffRange;
+    Settings.AmbientOcclusion.Power = AoPower;
+    Settings.AmbientOcclusion.SliceCount = AoSliceCount;
+    Settings.AmbientOcclusion.StepsPerSlice = AoStepsPerSlice;
 }
 
 // ------------------------------------------------------------------------------------------------

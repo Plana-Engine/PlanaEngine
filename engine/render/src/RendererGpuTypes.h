@@ -121,7 +121,9 @@ struct GpuSceneGlobals {
     u32 BonePaletteBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 MorphDeltaBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 ActiveMorphBufferBindless = rhi::Device::InvalidBindlessIndex;
-    u32 Reserved3 = 0;
+    // RG16F screen-space occlusion (ScreenOcclusion.slang): r = AO visibility, g = sun contact shadow visibility,
+    // sampled at the pixel's own screen position. Invalid = both off.
+    u32 ScreenOcclusionBindless = rhi::Device::InvalidBindlessIndex;
 
     // M6 camera + subculture Toon look block (304 bytes).
     core::Mat4 CameraRelativeView{1.0f};
@@ -142,7 +144,7 @@ struct GpuSceneGlobals {
     u32 ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
     u32 ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
     u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ToonReserved = 0;
+    f32 ToonScreenAoStrength = 0.5f;
 
     // M7 clustered local lights block (48 bytes). LocalLightCount == 0 skips every local light code path.
     u32 LocalLightBufferBindless = rhi::Device::InvalidBindlessIndex;
@@ -339,6 +341,31 @@ struct DofPushConstants {
     f32 Reserved1 = 0.0f;
 };
 static_assert(sizeof(DofPushConstants) == 48, "DofPushConstants must be 48 bytes");
+
+// Matches `ScreenOcclusionPushConstants` in `ScreenOcclusion.slang`.
+struct ScreenOcclusionPushConstants {
+    u32 DepthBindless = 0;
+    u32 SourceBindless = 0;
+    u32 Flags = 0;
+    u32 NoiseFrame = 0;
+    core::Vec2 InvResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 TanHalfFovX = 1.0f;
+    f32 TanHalfFovY = 1.0f;
+    f32 AoRadiusM = 0.75f;
+    f32 AoFalloffRange = 0.6f;
+    f32 AoPower = 1.6f;
+    u32 AoSliceCount = 2;
+    u32 AoStepsPerSlice = 4;
+    f32 ContactLengthM = 0.0f;
+    core::Vec4 SunDirView{0.0f, 1.0f, 0.0f, 0.0f};
+    core::Vec2 JitterNdc{0.0f, 0.0f};
+    core::Vec2 Reserved{0.0f, 0.0f};
+};
+static_assert(sizeof(ScreenOcclusionPushConstants) == 96, "ScreenOcclusionPushConstants must be 96 bytes");
+inline constexpr u32 ScreenOcclusionFlagAo = 1u;
+inline constexpr u32 ScreenOcclusionFlagContact = 2u;
 
 // Matches `BloomPushConstants` in `Bloom.slang`.
 struct BloomPushConstants {

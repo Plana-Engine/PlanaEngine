@@ -26,6 +26,8 @@ struct ToonSurface {
     float Roughness;
     float Metallic;
     float Ao;
+    float ScreenAo;       // screen-space AO visibility (1 = off)
+    float ContactShadow;  // sun contact shadow visibility (1 = off or the key light is a spot)
     bool AllowSceneDepth; // false while the prepass depth target is bound as an attachment
 };
 
@@ -99,9 +101,13 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
     }
 
     // --- 3. Cast shadows: 4-CSM + depth-offset bangs shadow on the face ---
+    // Face parts skip contact shadows (the face SDF and the bangs shadow own them); the rest takes them before the
+    // ramp so they band like any other shadow.
     float Shadow = CsmShadow;
     if (IsFaceLike) {
         Shadow = smoothstep(0.25, 0.75, Shadow);
+    } else {
+        Shadow *= S.ContactShadow;
     }
 
     float ViewDepth = -mul(Globals.CameraRelativeView, float4(S.CameraRelativePos, 1.0)).z;
@@ -241,7 +247,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
                 .rgb;
     }
     float3 AmbientLight = Irradiance * (IblIntensity * Globals.ToonLightParams.y);
-    float3 Ambient = S.BaseColor * AmbientLight * lerp(1.0, S.Ao, 0.5);
+    float ScreenAo = IsFaceLike ? 1.0 : lerp(1.0, S.ScreenAo, saturate(Globals.ToonScreenAoStrength));
+    float3 Ambient = S.BaseColor * AmbientLight * (lerp(1.0, S.Ao, 0.5) * ScreenAo);
 
     float3 DirectLight =
         max(SunRadiance * (Globals.ToonLightParams.x / Pi),
