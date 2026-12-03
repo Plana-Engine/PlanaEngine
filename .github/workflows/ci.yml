@@ -5,7 +5,7 @@ on:
     branches: ["main", "master"]
   pull_request:
   merge_group:
-  # Started by auto-update.yml after it merges main into a PR branch (its GITHUB_TOKEN push starts no pull_request run).
+  # Manual re-run on a branch, e.g. when a push to an open PR started no pull_request run.
   workflow_dispatch:
 
 permissions:
@@ -112,6 +112,8 @@ jobs:
 
       # PRs and merge-queue runs only restore; main pushes save (below), so PR branches never evict each
       # other's entries from the shared 10 GB cache and every PR reuses main's archives.
+      # One entry per OS and runner image, shared by all presets: vcpkg builds debug and release of every port
+      # into the same archives, so a per-preset entry would store the same ~1-2 GB several times.
       # vcpkg's default binary cache on Windows is %LOCALAPPDATA%\vcpkg\archives.
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
@@ -119,10 +121,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~\AppData\Local\vcpkg\archives
-          key: vcpkg-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-win-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
           restore-keys: |
-            vcpkg-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-
-            vcpkg-win-${{ matrix.preset }}-
+            vcpkg-win-${{ steps.runner-image.outputs.version }}-
             vcpkg-win-
 
       - name: Setup MSVC Developer Command Prompt
@@ -151,7 +152,9 @@ jobs:
       # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs, merge-queue, and dispatched runs start
       # from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked again.
       # Main pushes start empty: every file is compiled and checked from scratch (this also covers any input the
-      # clang-tidy cache key cannot see), and the result replaces the previous main entry.
+      # clang-tidy cache key cannot see), and the result replaces the previous main entry of the same runner image.
+      # GitHub rolls new images out gradually, so two image versions run side by side for days; keeping one entry
+      # per image lets a job on either image hit its own compiler's sccache objects.
       - name: Restore build cache
         if: env.RUN_BUILD == 'true' && github.event_name != 'push'
         uses: actions/cache/restore@v4
@@ -190,11 +193,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: bash scripts/ci/delete_old_build_caches.sh "build-cache-win-${{ matrix.preset }}-" "build-cache-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}"
+        run: bash scripts/ci/delete_old_build_caches.sh "build-cache-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-" "build-cache-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}"
 
       # Saved even when tests fail: the vcpkg archives are produced at configure time and stay valid.
+      # headless-debug never saves: it lacks the window feature's ports (SDL3, Dear ImGui), so the shared entry
+      # comes from windows-debug or windows-release (identical archives; the first to finish saves it).
       - name: Save vcpkg binary archives
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && github.event_name == 'push' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && github.event_name == 'push' && matrix.preset != 'headless-debug' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ~\AppData\Local\vcpkg\archives
@@ -268,10 +273,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-linux-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
           restore-keys: |
-            vcpkg-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-
-            vcpkg-linux-${{ matrix.preset }}-
+            vcpkg-linux-${{ steps.runner-image.outputs.version }}-
             vcpkg-linux-
 
       - name: Setup vcpkg
@@ -297,7 +301,9 @@ jobs:
       # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs, merge-queue, and dispatched runs start
       # from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked again.
       # Main pushes start empty: every file is compiled and checked from scratch (this also covers any input the
-      # clang-tidy cache key cannot see), and the result replaces the previous main entry.
+      # clang-tidy cache key cannot see), and the result replaces the previous main entry of the same runner image.
+      # GitHub rolls new images out gradually, so two image versions run side by side for days; keeping one entry
+      # per image lets a job on either image hit its own compiler's sccache objects.
       - name: Restore build cache
         if: env.RUN_BUILD == 'true' && github.event_name != 'push'
         uses: actions/cache/restore@v4
@@ -333,8 +339,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: bash scripts/ci/delete_old_build_caches.sh "build-cache-linux-${{ matrix.preset }}-" "build-cache-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}"
+        run: bash scripts/ci/delete_old_build_caches.sh "build-cache-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-" "build-cache-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}"
 
+      # Both presets build the same ports; the first to finish saves the shared entry.
       - name: Save vcpkg binary archives
         if: ${{ !cancelled() && env.RUN_BUILD == 'true' && github.event_name == 'push' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4

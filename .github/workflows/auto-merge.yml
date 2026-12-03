@@ -4,14 +4,15 @@ name: Auto-merge
 # itself once all required checks pass. This workflow only flips the auto-merge switch: branch protection
 # (required checks, merge queue) still decides when the merge actually happens.
 #
-# pull_request_target runs this file from the base branch and never checks out or runs PR code, so the write
-# token is not exposed to the PR's changes. Fork PRs and drafts are left alone.
+# Uses `pull_request`, not `pull_request_target`: GitHub blocks `pull_request_target` on public repositories by
+# default. A same-repository PR still gets the write token and secrets under `pull_request`; fork PRs get neither,
+# and the job skips them anyway. Drafts are left alone. No step checks out or runs PR code.
 #
 # Only PRs that target the default branch qualify. A PR stacked on another PR's branch has an unprotected
 # base, so auto-merge would land it there at once, failing checks included. `edited` covers the retarget to
 # the default branch after the base PR merges.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review, edited]
 
 permissions:
