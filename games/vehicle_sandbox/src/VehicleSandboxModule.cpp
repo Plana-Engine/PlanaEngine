@@ -118,8 +118,8 @@ void VehicleSandboxModule::OnRegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PedestrianImpactComponent>();
 }
 
-void VehicleSandboxModule::RegisterVehicleInputContext(platform::InputActionMap& InputActions) const {
-    if (InputActions.HasContext("Vehicle")) {
+void VehicleSandboxModule::RegisterVehicleInputContext(gameplay::GameInputContexts& InputContexts) const {
+    if (InputContexts.HasContext("Vehicle")) {
         return;
     }
 
@@ -157,7 +157,7 @@ void VehicleSandboxModule::RegisterVehicleInputContext(platform::InputActionMap&
     SteerAxis.MaxValue = 1.0f;
     VehicleCtx.Axes["steer"] = SteerAxis;
 
-    InputActions.RegisterContext("Vehicle", std::move(VehicleCtx));
+    InputContexts.RegisterContext("Vehicle", std::move(VehicleCtx));
 }
 
 bool VehicleSandboxModule::OnInitialize(gameplay::GameModuleContext& Context) {
@@ -181,9 +181,7 @@ bool VehicleSandboxModule::OnInitialize(gameplay::GameModuleContext& Context) {
         );
     }
 
-    if (Context.InputActions != nullptr) {
-        RegisterVehicleInputContext(*Context.InputActions);
-    }
+    RegisterVehicleInputContext(Context.InputContexts);
     return true;
 }
 
@@ -231,17 +229,15 @@ void VehicleSandboxModule::OnSceneLoaded(gameplay::GameModuleContext& Context) {
         WorldRef.AddOrReplace<PedestrianImpactComponent>(Ent, PedestrianImpactComponent{});
     }
 
-    if (Context.InputActions != nullptr) {
-        RegisterVehicleInputContext(*Context.InputActions);
-        SyncInputContextForPlayer(WorldRef, *Context.InputActions);
-    }
+    RegisterVehicleInputContext(Context.InputContexts);
+    SyncInputContextForPlayer(WorldRef, Context.InputContexts);
 }
 
 void VehicleSandboxModule::SyncInputContextForPlayer(
     world::World& ActiveWorld,
-    platform::InputActionMap& InputActions
+    gameplay::GameInputContexts& InputContexts
 ) const {
-    const std::string& CurCtx = InputActions.GetActiveContext();
+    const std::string CurCtx = InputContexts.GetActiveContext();
     if (CurCtx == "Ui" || CurCtx == "FreeCam") {
         return;
     }
@@ -258,7 +254,7 @@ void VehicleSandboxModule::SyncInputContextForPlayer(
         }
     );
     if (HasPlayer) {
-        InputActions.SetActiveContext(PlayerInVehicle ? "Vehicle" : "Default");
+        InputContexts.SetActiveContext(PlayerInVehicle ? "Vehicle" : "Default");
     }
 }
 
@@ -325,14 +321,11 @@ bool VehicleSandboxModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Syst
 }
 
 void VehicleSandboxModule::HandleInputStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step) {
-    if (Step.ResolvedInput == nullptr || Context.InputActions == nullptr) {
-        return;
-    }
     world::World& WorldRef = *Context.ActiveWorld;
     const platform::ResolvedInputActions& Resolved = *Step.ResolvedInput;
 
     // Ensure Vehicle context exists even if input_bindings.json was hot-reloaded without it.
-    RegisterVehicleInputContext(*Context.InputActions);
+    RegisterVehicleInputContext(Context.InputContexts);
 
     // Driving commands go straight into the occupied vehicle (interaction arrives on CharacterController).
     WorldRef.EachDeterministic<physics::CharacterControllerComponent, VehicleOccupantComponent>(
@@ -946,9 +939,7 @@ void VehicleSandboxModule::HandlePostPhysicsStage(
     });
 
     // 3. Synchronize InputActionMap active context for next tick's evaluation.
-    if (Context.InputActions != nullptr) {
-        SyncInputContextForPlayer(WorldRef, *Context.InputActions);
-    }
+    SyncInputContextForPlayer(WorldRef, Context.InputContexts);
 }
 
 void VehicleSandboxModule::HandlePreAnimStage(
@@ -1066,9 +1057,7 @@ nlohmann::json VehicleSandboxModule::Inspect(const gameplay::GameModuleContext& 
     Json["player"] = std::move(Player);
     Json["vehicles"] = std::move(Vehicles);
     Json["pedestrians"] = {{"total", Pedestrians}, {"knocked_down", KnockedDown}};
-    if (Context.InputActions != nullptr) {
-        Json["input_context"] = Context.InputActions->GetActiveContext();
-    }
+    Json["input_context"] = Context.InputContexts.GetActiveContext();
     return Json;
 }
 

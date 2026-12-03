@@ -8,6 +8,36 @@
 
 namespace plana::gameplay {
 
+void GameInputContexts::RegisterContext(std::string Name, platform::InputContextBindings Bindings) {
+    if (Map != nullptr) {
+        Map->RegisterContext(std::move(Name), std::move(Bindings));
+    }
+}
+
+bool GameInputContexts::HasContext(std::string_view Name) const {
+    return Map != nullptr && Map->HasContext(Name);
+}
+
+void GameInputContexts::SetActiveContext(std::string_view Name) {
+    if (Map != nullptr) {
+        Map->SetActiveContext(Name);
+    }
+}
+
+std::string GameInputContexts::GetActiveContext() const {
+    return Map != nullptr ? Map->GetActiveContext() : std::string{};
+}
+
+core::RandomStream MakeTickRandom(
+    const GameModuleContext& Context,
+    const GameStepInfo& Step,
+    const core::Uuid& Entity,
+    u64 Salt
+) noexcept {
+    const u64 WorldSeed = Context.ActiveWorld != nullptr ? Context.ActiveWorld->GetDeterministicSeed() : 0;
+    return core::RandomStream::FromKeys({WorldSeed, Step.SimTick, Entity.High, Entity.Low, Salt});
+}
+
 world::SystemStage ToSystemStage(GameSystemStage Stage) noexcept {
     switch (Stage) {
         case GameSystemStage::Input:

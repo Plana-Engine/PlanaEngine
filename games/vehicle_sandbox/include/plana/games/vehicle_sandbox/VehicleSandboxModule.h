@@ -46,8 +46,8 @@ public:
     }
 
 private:
-    void RegisterVehicleInputContext(platform::InputActionMap& InputActions) const;
-    void SyncInputContextForPlayer(world::World& ActiveWorld, platform::InputActionMap& InputActions) const;
+    void RegisterVehicleInputContext(gameplay::GameInputContexts& InputContexts) const;
+    void SyncInputContextForPlayer(world::World& ActiveWorld, gameplay::GameInputContexts& InputContexts) const;
     void HandleInputStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);
     void HandlePrePhysicsStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);
     void HandleRagdollImpactStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);

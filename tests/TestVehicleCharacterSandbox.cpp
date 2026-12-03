@@ -1054,12 +1054,12 @@ TEST_CASE(
             platform::InputContextBindings Ctx{};
             Ctx.Actions["inventory"] = {platform::KeyCode::KeyI};
             Ctx.Actions["choice_1"] = {platform::KeyCode::Digit1};
-            Context.InputActions->RegisterContext("Dialogue", std::move(Ctx));
+            Context.InputContexts.RegisterContext("Dialogue", std::move(Ctx));
             return true;
         }
 
         void OnSceneLoaded(gameplay::GameModuleContext& Context) override {
-            Context.InputActions->SetActiveContext("Dialogue");
+            Context.InputContexts.SetActiveContext("Dialogue");
         }
 
         bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
