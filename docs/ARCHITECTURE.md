@@ -222,12 +222,13 @@ flowchart TD
   - `Runtime`, `World`, `Physics`, `Net`, `Agent` 등 시뮬레이션·런타임 서브시스템은 **전역 싱글턴 없이 인스턴스 소유**를 원칙으로 하며(`Logger`, `Assert`, `volk`, 참조 카운팅된 `SDL_Init` 등 프로세스 전역 인프라는 예외), 네트워크/에이전트 포트와 로그 인스턴스 태그는 `RuntimeConfig`로 주입하여 단일 PC 내 단일·다중 프로세스 멀티플레이 디버깅을 지원합니다.
   - `CLI`, `DevTools`, `Agent`, 게임 클라이언트, 멀티플레이 전용 서버(Dedicated Server)가 모두 동일한 `Runtime`을 설정(`RuntimeConfig`: Headless / Window / Server / Client)만 바꿔 구동합니다.
   - Headless 시각 검증 시에는 오프스크린 Vulkan(또는 Lavapipe)을 활성화하고, 순수 전용 서버 구동 시에는 `RuntimeConfig`에서 렌더링·오디오·UI 서브시스템 초기화를 생략(시뮬레이션 전용 모드)하여 GPU 드라이버 없는 경량 서버 환경에서도 실행되게 합니다.
-- **멀티플레이 & 네트워킹 (`plana::net`)** `[예정 M16, 3대 친화 규칙 중 InputFrame은 M0부터 적용]`:
+- **멀티플레이 & 네트워킹 (`plana::net`)** `[예정 M16, 아래 3대 원칙은 지금부터 지킴]`:
   - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다. M16에서 실제 UDP 소켓과 단일 PC 디버깅·자동 테스트용 인메모리 가상 소켓(지연·패킷 손실 주입)을 동일한 `INetTransport` 인터페이스로 분리합니다.
-  - **초기부터 지키는 3대 멀티플레이 친화 규칙**:
-    1. **입력 추상화 (`InputFrame`)**: 게임플레이는 OS 키보드/마우스 이벤트를 직접 읽지 않고 틱(Tick) 단위 입력 스냅샷(`InputFrame`)만 소비합니다. 싱글플레이, 리플레이, AI 에이전트 입력, 네트워크 클라이언트 입력이 모두 동일 파이프라인을 탑니다.
-    2. **네트워크 ID & 복제 메타데이터**: 로컬 ECS `EntityId`와 네트워크 복제용 안정 `NetId`를 분리하고, `plana::core` 리플렉션에 `Replicated` 속성 확장을 대비합니다.
-    3. **관심 영역(AOI, Area of Interest)**: `plana::world`의 월드 파티션(Grid Cell)과 결합해 플레이어 주변 셀의 엔티티 상태만 선별 복제합니다.
+  - **동기화 방식**: 목표는 많은 NPC와 플레이어가 함께 돌아다니는 오픈월드(GTA류)이므로, 모든 클라이언트가 같은 입력으로 같은 결과를 내야 하는 락스텝 대신 서버가 상태를 정하고 클라이언트에 복제하는 상태 동기화를 씁니다. 그래서 플랫폼 간 결정적 물리는 요구하지 않습니다(같은 빌드·같은 플랫폼 결정성은 리플레이·테스트용으로 계속 유지). 관심 영역(AOI) 선별 복제, 예측·보간 등 넷코드 자체는 M16에서 정합니다.
+  - **지금부터 지키는 3대 원칙** (나중에 고치면 비싼 것만 고름. 넷코드가 없어도 저장·프리팹·리와인드·리플레이에 똑같이 필요):
+    1. **게임 상태는 고정 틱에서만 바뀌고, 렌더링은 읽기만 합니다**: 월드·게임 상태 변경은 `SystemScheduler`의 고정 틱 시스템에서만 하고(AGENTS.md 규칙 18), `RenderSync`는 월드를 읽어 `RenderScene`을 만드는 읽기 전용 추출입니다. 프레임마다 도는 예외는 화면 쪽 상태뿐입니다(자유 카메라, 카메라 초점, 틱이 없는 프레임의 포즈 갱신). 현재 한계: `Runtime`이 틱 사이 보간 비율(`InterpolationAlpha`)을 계산하지만 렌더링은 아직 쓰지 않고 마지막 틱 상태를 그립니다.
+    2. **엔티티는 안정 ID(`Uuid`)로 가리킵니다**: `EntityId`는 한 프로세스 안에서만 유효한 슬롯 번호이므로 파일·스냅샷·에이전트 응답 밖으로 오래 보관하거나 다른 프로세스에 보내지 않습니다. 저장·씬·프리팹·부모 참조(`ParentUuid`)는 엔티티 `Uuid`를 쓰고(`World::FindEntityByUuid`), 네트워크 복제용 `core::NetId`는 타입만 있고 M16에서 `Uuid`와 매핑합니다.
+    3. **플레이어 입력은 명령으로 받습니다**: 게임플레이는 OS 이벤트나 키를 직접 읽지 않고, 틱마다 고정된 입력 스냅샷 `InputFrame`을 `InputActionMap`으로 풀어 낸 이름 있는 액션·축(`"throttle"`, `"handbrake"` 등)만 읽어 그 틱의 시스템에서 상태를 바꿉니다. 싱글플레이·리플레이·AI 에이전트·네트워크 클라이언트 입력이 모두 이 경로를 탑니다. 현재 한계: `InputFrame`이 물리 키 비트(`KeysDownMask`)도 담고 게임 모듈에 `RawInput`으로 넘어가므로 코드로 막혀 있지는 않습니다. 새 게임플레이 코드는 액션만 쓰고, 물리 키 직접 읽기는 디버그·도구 입력(자유 카메라 등)에만 둡니다.
 
 ### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
 - **명령/쿼리 프로토콜** `[완료 M2]`: `plana::runtime`에 단방향 연결(`Agent -> Runtime`)되는 JSON-RPC 2.0 기반 구조화 명령 세트 — 핵심 7종(`world.query`, `subsystem.inspect`[전역 집계 및 선택적 `name`/`uuid`/`entity_id` 지정 시 엔티티별 물리·애니메이션 Tier-3 런타임 상세 조회 포함], `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot`) 및 씬·튜닝·디버그·수명 보조 명령(`scene.load`, `scene.save`, `scene.clear`, `tuning.get`, `tuning.patch`, `debug.draw`, `agent.shutdown`)과 M8 타임라인 명령(`timeline.play`, `timeline.pause`, `timeline.seek`, `timeline.inspect`)을 지원합니다. 모든 변경 RPC(`entity.spawn`, `entity.patch`, `sim.step` 등)는 전체 파라미터 타입·범위를 선검증한 뒤 트랜잭션으로 실행해 부분 상태 변이를 차단하며, 루프백 TCP IPC 포트는 고정값 하드코딩 없이 `RuntimeConfig`로 주입(`0` 지정 시 OS 유휴 포트 자동 할당)하고 백그라운드 수신 요청은 `Runtime` 메인 스레드의 프레임 시작 경계에서 결정적으로 일괄 실행합니다.
