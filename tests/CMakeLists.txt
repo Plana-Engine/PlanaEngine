@@ -47,6 +47,7 @@ add_executable(plana_tests
     TestVehicleCharacterSandbox.cpp
     TestWorldEcsAndScene.cpp
 )
+plana_use_utf8_code_page(plana_tests)
 
 target_compile_definitions(plana_tests
     PRIVATE

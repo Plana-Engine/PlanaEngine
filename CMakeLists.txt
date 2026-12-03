@@ -159,6 +159,18 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
 # ------------------------------------------------------------------------------
+# UTF-8 process code page (Windows)
+# ------------------------------------------------------------------------------
+# Every Plana executable treats std::string paths and argv as UTF-8. Windows hands narrow APIs the ANSI code page
+# (e.g. CP949) unless the executable's manifest asks for UTF-8, so a Japanese file name failed to open or threw
+# "No mapping for the Unicode character". Call this on each add_executable.
+function(plana_use_utf8_code_page Target)
+    if(WIN32)
+        target_sources(${Target} PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cmake/windows/utf8_code_page.manifest")
+    endif()
+endfunction()
+
+# ------------------------------------------------------------------------------
 # Shared compiler settings interface target
 # ------------------------------------------------------------------------------
 add_library(plana_compiler_options INTERFACE)
