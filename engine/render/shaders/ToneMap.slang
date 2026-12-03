@@ -262,7 +262,8 @@ float3 SampleLutStrip(uint LutBindless, float Size, float3 Coord) {
     return lerp(A, B, SliceFrac);
 }
 
-// Tony McMapface (Tomasz Stachowiak, MIT OR Apache-2.0): 48^3 LUT indexed by x / (x + 1),
+// Tony McMapface (https://github.com/h3r2tic/tony-mc-mapface, Copyright (c) 2023 Tomasz Stachowiak, used under
+// the MIT license; TonyMcMapface.dds is its unmodified LUT): 48^3 LUT indexed by x / (x + 1),
 // output is linear Rec.709.
 static const float TonyLutSize = 48.0;
 
