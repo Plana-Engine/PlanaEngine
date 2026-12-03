@@ -9,6 +9,8 @@ add_library(plana_anim STATIC
     src/TwoBoneIk.cpp
 )
 add_library(plana::anim ALIAS plana_anim)
+# Per-tick pose, IK and SpringBone math over every joint: one MMD character must keep 60 Hz in Debug.
+plana_optimize_in_debug(plana_anim)
 
 target_include_directories(plana_anim
     PUBLIC

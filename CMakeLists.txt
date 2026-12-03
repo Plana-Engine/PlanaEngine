@@ -10,6 +10,7 @@ option(PLANA_ENABLE_TRACY "Enable Tracy CPU/GPU profiler instrumentation" OFF)
 option(PLANA_BUILD_TESTS "Build PlanaEngine automated test suite" ON)
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
+option(PLANA_OPTIMIZE_HOT_MODULES_IN_DEBUG "Compile per-tick math modules (plana_optimize_in_debug) with optimization in Debug" ON)
 
 if(NOT PLANA_HEADLESS_ONLY)
     list(APPEND VCPKG_MANIFEST_FEATURES "window")
@@ -171,6 +172,29 @@ function(plana_use_utf8_code_page Target)
 endfunction()
 
 # ------------------------------------------------------------------------------
+# Optimized hot modules in Debug
+# ------------------------------------------------------------------------------
+# Unoptimized code is ~20x slower in per-tick math (glm calls are not inlined): one MMD character with ~1100 joints
+# and spring bones costs 21.6 ms of animation per 60 Hz tick in Debug, 0.97 ms with the optimizer on everywhere
+# (Debug CRT, STL iterator checks and asserts kept) and 0.58 ms in Release. Targets marked with
+# plana_optimize_in_debug keep every Debug check but compile with /O2 (-O2); plana_anim alone brings the tick to
+# 1.3 ms. MSVC refuses /O2 together with /RTC1, so /Od /Ob0 /RTC1 leave the global Debug flags and come back per
+# target through plana_compiler_options for every other target.
+# Marked targets also get /Ob3 and GLM_FORCE_INLINE: a header function the optimizer leaves out of line is linked
+# from whichever object file the linker meets first, usually an unoptimized one, which kept the tick at 8.6 ms.
+define_property(TARGET PROPERTY PLANA_OPTIMIZE_IN_DEBUG
+    BRIEF_DOCS "Compile this target with optimization in Debug"
+    FULL_DOCS "Set by plana_optimize_in_debug(); read by plana_compiler_options.")
+if(MSVC)
+    string(REGEX REPLACE "/RTC1|/Od|/Ob0" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+endif()
+function(plana_optimize_in_debug Target)
+    if(PLANA_OPTIMIZE_HOT_MODULES_IN_DEBUG)
+        set_target_properties(${Target} PROPERTIES PLANA_OPTIMIZE_IN_DEBUG ON)
+    endif()
+endfunction()
+
+# ------------------------------------------------------------------------------
 # Shared compiler settings interface target
 # ------------------------------------------------------------------------------
 add_library(plana_compiler_options INTERFACE)
@@ -181,6 +205,7 @@ target_compile_features(plana_compiler_options INTERFACE cxx_std_20)
 target_compile_definitions(plana_compiler_options INTERFACE
     GLM_FORCE_RADIANS
     GLM_FORCE_DEPTH_ZERO_TO_ONE
+    $<$<AND:$<CONFIG:Debug>,$<BOOL:$<TARGET_PROPERTY:PLANA_OPTIMIZE_IN_DEBUG>>>:GLM_FORCE_INLINE>
     $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN>
     $<$<PLATFORM_ID:Windows>:NOMINMAX>
     $<$<BOOL:${PLANA_HEADLESS_ONLY}>:PLANA_HEADLESS_ONLY=1>
@@ -196,6 +221,8 @@ if(MSVC)
         $<$<CXX_COMPILER_ID:MSVC>:/Zc:preprocessor>
         /EHsc
         $<$<BOOL:${PLANA_WARNINGS_AS_ERRORS}>:/WX>
+        $<$<AND:$<CONFIG:Debug>,$<NOT:$<BOOL:$<TARGET_PROPERTY:PLANA_OPTIMIZE_IN_DEBUG>>>>:/Od;/Ob0;/RTC1>
+        $<$<AND:$<CONFIG:Debug>,$<BOOL:$<TARGET_PROPERTY:PLANA_OPTIMIZE_IN_DEBUG>>>:/O2;/Ob3>
     )
 else()
     target_compile_options(plana_compiler_options INTERFACE
@@ -207,6 +234,7 @@ else()
         # `RuntimeConfig Config{};`) as "may be used uninitialized"; a long-standing false positive.
         $<$<CXX_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>
         $<$<BOOL:${PLANA_WARNINGS_AS_ERRORS}>:-Werror>
+        $<$<AND:$<CONFIG:Debug>,$<BOOL:$<TARGET_PROPERTY:PLANA_OPTIMIZE_IN_DEBUG>>>:-O2>
     )
 endif()
 
