@@ -157,7 +157,7 @@ struct ToonShadingParams {
     // Cap on a toon character's exposed light, hue kept (like UTS "Limit Light Intensity" / lilToon's light max of
     // 1): the key light plus sky fill together, and each other local light on its own. Keeps lit skin below tone-map
     // white in strong sun or spots; dim scenes are unaffected.
-    f32 LightMax = 1.0f;
+    f32 LightMax = 0.7f;
     f32 IblFlatten = 0.75f;
     f32 MinShadowLight = 0.0f;
     // Character indirect light (Wuthering Waves, Unreal Fest 2025): normals lean toward the camera, head parts use a
