@@ -13,6 +13,7 @@
 
 #include "AssetTable.h"
 #include "plana/asset/MmdRig.h"
+#include "plana/core/JsonRead.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 
@@ -27,25 +28,6 @@ std::string NormalizeAssetKey(std::string_view Key) {
         Clean.erase(Clean.begin());
     }
     return Clean;
-}
-
-std::string JsonStringOr(const nlohmann::json& Obj, std::string_view Key, std::string_view DefaultVal = {}) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_string()) {
-            return It->get<std::string>();
-        }
-    }
-    return std::string(DefaultVal);
-}
-
-f32 JsonFloatOr(const nlohmann::json& Obj, std::string_view Key, f32 DefaultVal) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_number()) {
-            const auto Val = static_cast<f32>(It->get<f64>());
-            return std::isfinite(Val) ? Val : DefaultVal;
-        }
-    }
-    return DefaultVal;
 }
 
 bool ReadContainerHeaderAndDirectory(
@@ -449,14 +431,14 @@ bool ParseMaterialContainerFromVfs(
             const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()), MetaBytes.size());
             const nlohmann::json MetaJson = nlohmann::json::parse(MetaText, nullptr, false);
             if (MetaJson.is_object()) {
-                OutMat.AlbedoTexturePath = JsonStringOr(MetaJson, "albedo_path", OutMat.AlbedoTexturePath);
-                OutMat.NormalTexturePath = JsonStringOr(MetaJson, "normal_path", OutMat.NormalTexturePath);
-                OutMat.OrmTexturePath = JsonStringOr(MetaJson, "orm_path", OutMat.OrmTexturePath);
-                OutMat.EmissiveTexturePath = JsonStringOr(MetaJson, "emissive_path", OutMat.EmissiveTexturePath);
-                OutMat.CustomTexturePath = JsonStringOr(MetaJson, "custom_path", OutMat.CustomTexturePath);
-                OutMat.RampTexturePath = JsonStringOr(MetaJson, "ramp_path", OutMat.RampTexturePath);
-                OutMat.FaceSdfTexturePath = JsonStringOr(MetaJson, "face_sdf_path", OutMat.FaceSdfTexturePath);
-                OutMat.MatCapTexturePath = JsonStringOr(MetaJson, "matcap_path", OutMat.MatCapTexturePath);
+                OutMat.AlbedoTexturePath = core::JsonStringOr(MetaJson, "albedo_path", OutMat.AlbedoTexturePath);
+                OutMat.NormalTexturePath = core::JsonStringOr(MetaJson, "normal_path", OutMat.NormalTexturePath);
+                OutMat.OrmTexturePath = core::JsonStringOr(MetaJson, "orm_path", OutMat.OrmTexturePath);
+                OutMat.EmissiveTexturePath = core::JsonStringOr(MetaJson, "emissive_path", OutMat.EmissiveTexturePath);
+                OutMat.CustomTexturePath = core::JsonStringOr(MetaJson, "custom_path", OutMat.CustomTexturePath);
+                OutMat.RampTexturePath = core::JsonStringOr(MetaJson, "ramp_path", OutMat.RampTexturePath);
+                OutMat.FaceSdfTexturePath = core::JsonStringOr(MetaJson, "face_sdf_path", OutMat.FaceSdfTexturePath);
+                OutMat.MatCapTexturePath = core::JsonStringOr(MetaJson, "matcap_path", OutMat.MatCapTexturePath);
             }
         }
     }
@@ -744,9 +726,9 @@ bool ParseAnimationContainerFromVfs(
             const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()), MetaBytes.size());
             const nlohmann::json MetaJson = nlohmann::json::parse(MetaText, nullptr, false);
             if (MetaJson.is_object()) {
-                OutAnim.ClipName = JsonStringOr(MetaJson, "clip_name");
-                OutAnim.SourceAvatarPath = JsonStringOr(MetaJson, "source_avatar");
-                const f32 HipsH = JsonFloatOr(MetaJson, "source_hips_height_m", 0.0f);
+                OutAnim.ClipName = core::JsonStringOr(MetaJson, "clip_name");
+                OutAnim.SourceAvatarPath = core::JsonStringOr(MetaJson, "source_avatar");
+                const f32 HipsH = core::JsonFloatOr(MetaJson, "source_hips_height_m", 0.0f);
                 if (std::isfinite(HipsH) && HipsH > 0.0f) {
                     OutAnim.SourceHipsHeightM = HipsH;
                 }
@@ -1075,10 +1057,10 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
                     continue;
                 }
                 CookedModelNodeDesc Node{};
-                Node.Name = JsonStringOr(NodeJson, "name");
-                Node.MeshLogicalPath = NormalizeAssetKey(JsonStringOr(NodeJson, "mesh"));
+                Node.Name = core::JsonStringOr(NodeJson, "name");
+                Node.MeshLogicalPath = NormalizeAssetKey(core::JsonStringOr(NodeJson, "mesh"));
                 Node.SkeletonLogicalPath =
-                    NormalizeAssetKey(JsonStringOr(NodeJson, "skeleton", Entry.SkeletonLogicalPath));
+                    NormalizeAssetKey(core::JsonStringOr(NodeJson, "skeleton", Entry.SkeletonLogicalPath));
                 if (NodeJson.contains("materials") && NodeJson["materials"].is_array()) {
                     for (const auto& MatItem : NodeJson["materials"]) {
                         if (MatItem.is_string()) {

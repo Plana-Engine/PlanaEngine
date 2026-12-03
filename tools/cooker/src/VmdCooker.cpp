@@ -300,13 +300,6 @@ private:
     return core::Quat{Xyzw[3], Xyzw[0], Xyzw[1], Xyzw[2]};
 }
 
-[[nodiscard]] core::Quat SlerpShortestPath(const core::Quat& A, core::Quat B, f32 T) noexcept {
-    if (glm::dot(A, B) < 0.0f) {
-        B = -B;
-    }
-    return glm::normalize(glm::slerp(A, B, T));
-}
-
 // Finds the keys around Frame in keys sorted by frame: returns (first, second, fraction).
 template <typename KeyT>
 [[nodiscard]] std::tuple<const KeyT*, const KeyT*, f32> FindSegment(const std::vector<const KeyT*>& Keys, f32 Frame) {
@@ -380,7 +373,7 @@ struct BakedTrack {
         const core::Quat Qa{A[3], A[0], A[1], A[2]};
         const core::Quat Qb{B[3], B[0], B[1], B[2]};
         const core::Quat Qp{P[3], P[0], P[1], P[2]};
-        const core::Quat Lerped = SlerpShortestPath(Qa, Qb, Alpha);
+        const core::Quat Lerped = core::SlerpShortest(Qa, Qb, Alpha);
         const f32 Dot = std::min(1.0f, std::abs(glm::dot(Lerped, Qp)));
         return 2.0f * std::acos(Dot);
     }
@@ -674,7 +667,7 @@ void BakeBones(
                 Offset[Axis] = Prev->Position[Axis] + ((Next->Position[Axis] - Prev->Position[Axis]) * Curve);
             }
             const core::Quat Turn =
-                SlerpShortestPath(ToQuat(Prev->Rotation), ToQuat(Next->Rotation), BoneCurve(Next->Interp, 3u, Alpha));
+                core::SlerpShortest(ToQuat(Prev->Rotation), ToQuat(Next->Rotation), BoneCurve(Next->Interp, 3u, Alpha));
             // Engine frame: Z mirrored (positions negate Z; rotations negate their X and Y parts), meters.
             const std::array<f32, 3> Local{
                 Bone.BindTranslation.x + (Offset[0] * MmdUnitToMeters),
@@ -971,8 +964,8 @@ VmdBakeResult BakeVmdMotion(
     asset::AnimationAssetData& Clip = Result.Clip;
     Clip.ClipName = "vmd";
     Clip.DurationSeconds = static_cast<f32>(LastFrame) / VmdFramesPerSecond;
-    const std::string MeshTarget =
-        (Options.ModelPrefix.empty() ? std::string("model") : Options.ModelPrefix) + "/mesh_0";
+    // The converter writes one mesh, glTF mesh 0.
+    const std::string MeshTarget = CookedMeshKey(Options.ModelPrefix.empty() ? "model" : Options.ModelPrefix, 0u);
     ClipBuilder Builder(Clip);
     BakeBones(Motion, Binding, Times, Options, Builder, Result.Stats);
     BakeMorphs(Motion, Binding, Times, Options, MeshTarget, Builder, Result.Stats);
@@ -988,11 +981,7 @@ VmdBakeResult BakeVmdMotion(
 }
 
 bool IsVmdExtension(std::string_view Extension) {
-    std::string Lower(Extension);
-    std::ranges::transform(Lower, Lower.begin(), [](unsigned char Ch) {
-        return static_cast<char>(std::tolower(Ch));
-    });
-    return Lower == ".vmd";
+    return ToLowerAscii(Extension) == ".vmd";
 }
 
 VmdCookSummary CookVmdFile(
@@ -1023,9 +1012,7 @@ VmdCookSummary CookVmdFile(
         return Summary;
     }
     VmdCookOptions Resolved = Options;
-    if (Resolved.ModelPrefix.empty()) {
-        Resolved.ModelPrefix = "models/" + PathToUtf8(ModelPath.stem());
-    }
+    Resolved.ModelPrefix = ResolveModelPrefix(Options.ModelPrefix, ModelPath);
     const std::span<const u8> VmdBytes(reinterpret_cast<const u8*>(VmdText.data()), VmdText.size());
     VmdBakeResult Baked = BakeVmdMotion(VmdBytes, ModelText, Resolved);
     if (!Baked.Success) {

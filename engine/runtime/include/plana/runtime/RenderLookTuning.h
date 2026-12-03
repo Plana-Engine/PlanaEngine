@@ -45,53 +45,9 @@ struct ToonLookParams {
     core::Vec3 RampHairShadowTint{0.62f, 0.56f, 0.70f};
     core::Vec3 RampHairDeepTint{0.42f, 0.38f, 0.54f};
 
-    f32 DirectLightScale = 1.0f;
-    f32 AmbientScale = 0.75f;
-    f32 IblFlatten = 0.75f;
-    f32 MinShadowLight = 0.0f;
-
-    core::Vec3 SssTint{1.0f, 0.42f, 0.30f};
-    f32 SssStrength = 0.22f;
-
-    bool RimEnabled = true;
-    core::Vec3 RimColor{1.0f, 0.97f, 0.92f};
-    f32 RimStrength = 0.55f;
-    f32 RimWidthPixels = 3.5f;
-    f32 RimDepthThresholdM = 0.06f;
-    f32 RimShadowSideScale = 0.35f;
-
-    f32 FaceSdfSoftness = 0.04f;
-    f32 FaceSphericalNormalBlend = 0.80f;
-    f32 FaceCenterHeightM = 0.085f;
-    f32 FaceRadiusM = 0.13f;
-    bool HairShadowEnabled = true;
-    f32 HairShadowOffsetPixels = 7.0f;
-    f32 HairShadowStrength = 0.55f;
-    f32 HairShadowMaxDepthM = 0.12f;
-
-    f32 HairSpecularStrength = 0.20f;
-    f32 HairSpecularExponent = 220.0f;
-    f32 HairSpecularShift = 0.12f;
-    f32 HairSecondaryStrength = 0.06f;
-    f32 HairSecondaryExponent = 40.0f;
-    f32 HairSecondaryShift = -0.18f;
-
-    f32 EyeParallaxDepth = 0.012f;
-    f32 EyeHighlightStrength = 1.4f;
-    f32 EyeHighlightExponent = 180.0f;
-    bool SeeThroughEnabled = true;
-    f32 SeeThroughOpacity = 0.55f;
-
-    f32 SpecularStrength = 0.85f;
-    f32 MatCapStrength = 0.65f;
-
-    bool OutlineEnabled = true;
-    f32 OutlineWidthPixels = 1.6f;
-    f32 OutlineMaxWidthM = 0.004f;
-    f32 OutlineFadeStartM = 14.0f;
-    f32 OutlineFadeEndM = 38.0f;
-    f32 OutlineDepthBias = 0.0006f;
-    core::Vec3 OutlineDarkTint{0.28f, 0.22f, 0.26f};
+    // Shading values (and their defaults) shared with render::RenderToonSettings. The look file lists them flat,
+    // next to the ramp fields ("AmbientScale", not "Shading.AmbientScale").
+    render::ToonShadingParams Shading{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
     [[nodiscard]] static bool Validate(const ToonLookParams& Params, std::string& OutError);

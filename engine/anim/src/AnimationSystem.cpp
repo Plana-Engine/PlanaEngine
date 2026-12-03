@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "plana/anim/ClipChannels.h"
 #include "plana/anim/MmdRigSolver.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Timer.h"
@@ -40,29 +41,6 @@ namespace {
         return core::Vec3{0.0f, 0.0f, 0.0f};
     }
     return Raw;
-}
-
-[[nodiscard]] core::Quat SlerpShortest(const core::Quat& Qa, const core::Quat& Qb, f32 Alpha) noexcept {
-    const f32 T = std::clamp(Alpha, 0.0f, 1.0f);
-    const core::Quat AdjustedB = (glm::dot(Qa, Qb) < 0.0f) ? -Qb : Qb;
-    return glm::normalize(glm::slerp(Qa, AdjustedB, T));
-}
-
-[[nodiscard]] core::Quat ExtractRotFromMatrix(const core::Mat4& Mat) noexcept {
-    const core::Vec3 C0{Mat[0]};
-    const core::Vec3 C1{Mat[1]};
-    const core::Vec3 C2{Mat[2]};
-    const f32 L0 = glm::length(C0);
-    const f32 L1 = glm::length(C1);
-    const f32 L2 = glm::length(C2);
-    if (L0 <= 1e-6f || L1 <= 1e-6f || L2 <= 1e-6f) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    core::Mat3 Rot{C0 / L0, C1 / L1, C2 / L2};
-    if (glm::determinant(Rot) < 0.0f) {
-        Rot[0] = -Rot[0];
-    }
-    return glm::normalize(glm::quat_cast(Rot));
 }
 
 void InitializeBindPose(const asset::SkeletonAssetData& Skeleton, std::vector<JointLocalTransform>& OutLocalPoses) {
@@ -166,21 +144,7 @@ void SampleAnimationClip(
         return;
     }
 
-    const f32 SafeTime = std::isfinite(TimeSeconds) ? TimeSeconds : 0.0f;
-    f32 EvalTime = 0.0f;
-    if (std::isfinite(Clip.DurationSeconds) && Clip.DurationSeconds > 1e-5f) {
-        if (Looping) {
-            EvalTime = std::fmod(SafeTime, Clip.DurationSeconds);
-            if (EvalTime < 0.0f) {
-                EvalTime += Clip.DurationSeconds;
-            }
-        } else {
-            EvalTime = std::clamp(SafeTime, 0.0f, Clip.DurationSeconds);
-        }
-    }
-    if (!std::isfinite(EvalTime)) {
-        EvalTime = 0.0f;
-    }
+    const f32 EvalTime = ResolveClipTime(Clip, TimeSeconds, Looping);
 
     for (const asset::AnimationChannelBinaryDesc& Ch : Clip.Channels) {
         if (!asset::IsJointPoseProperty(Ch.TargetProperty) || Ch.SampleCount == 0 ||
@@ -196,26 +160,7 @@ void SampleAnimationClip(
 
         const std::span<const f32> Times(Clip.KeyframeTimes.data() + Ch.FirstTimeIndex, Ch.SampleCount);
 
-        u32 Frame0 = 0;
-        u32 Frame1 = 0;
-        f32 Alpha = 0.0f;
-
-        if (Ch.SampleCount == 1 || EvalTime <= Times.front()) {
-            Frame0 = 0;
-            Frame1 = 0;
-        } else if (EvalTime >= Times.back()) {
-            Frame0 = Ch.SampleCount - 1u;
-            Frame1 = Frame0;
-        } else {
-            const auto UpperIt = std::ranges::upper_bound(Times, EvalTime);
-            const auto RawDist = static_cast<u32>(std::distance(Times.begin(), UpperIt));
-            Frame1 = std::clamp(RawDist, 1u, Ch.SampleCount - 1u);
-            Frame0 = Frame1 - 1u;
-            const f32 Span = Times[Frame1] - Times[Frame0];
-            if (Ch.Interpolation != asset::AnimationInterpolation::Step && std::isfinite(Span) && Span > 1e-6f) {
-                Alpha = std::clamp((EvalTime - Times[Frame0]) / Span, 0.0f, 1.0f);
-            }
-        }
+        const auto [Frame0, Frame1, Alpha] = FindClipKeySegment(Times, EvalTime, Ch.Interpolation);
 
         JointLocalTransform& TargetJoint = OutLocalPoses[Ch.TargetJointIndex];
         const u32 ValBase0 = Ch.FirstValueIndex + Frame0 * Stride;
@@ -231,7 +176,7 @@ void SampleAnimationClip(
             case asset::AnimationTargetProperty::Rotation: {
                 const core::Quat Q0 = ReadQuatAt(Clip.KeyframeValues, ValBase0);
                 const core::Quat Q1 = ReadQuatAt(Clip.KeyframeValues, ValBase1);
-                TargetJoint.Rotation = SlerpShortest(Q0, Q1, Alpha);
+                TargetJoint.Rotation = core::SlerpShortest(Q0, Q1, Alpha);
                 break;
             }
             case asset::AnimationTargetProperty::Scale: {
@@ -257,7 +202,7 @@ void BlendLocalPoses(
     const f32 T = std::clamp(Alpha, 0.0f, 1.0f);
     for (usize Idx = 0; Idx < Count; ++Idx) {
         OutBlended[Idx].Translation = glm::mix(PoseA[Idx].Translation, PoseB[Idx].Translation, T);
-        OutBlended[Idx].Rotation = SlerpShortest(PoseA[Idx].Rotation, PoseB[Idx].Rotation, T);
+        OutBlended[Idx].Rotation = core::SlerpShortest(PoseA[Idx].Rotation, PoseB[Idx].Rotation, T);
         OutBlended[Idx].Scale = glm::mix(PoseA[Idx].Scale, PoseB[Idx].Scale, T);
     }
 }
@@ -662,13 +607,7 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                 // VMD IK on / off keys of a clip cooked for this skeleton (not retargeted).
                 if (!Skel.MmdRig.IkChains.empty() && Item.SingleClip.Clip && !Item.SingleClip.RigPair) {
                     const asset::AnimationAssetData& Clip = *Item.SingleClip.Clip;
-                    f32 IkTime = Anim.CurrentTimeSeconds;
-                    if (Anim.Looping && Clip.DurationSeconds > 1e-4f) {
-                        IkTime = std::fmod(IkTime, Clip.DurationSeconds);
-                        if (IkTime < 0.0f) {
-                            IkTime += Clip.DurationSeconds;
-                        }
-                    }
+                    const f32 IkTime = ResolveClipTime(Clip, Anim.CurrentTimeSeconds, Anim.Looping);
                     SampleMmdIkEnabled(Skel.MmdRig, Clip, IkTime, MmdIkEnabledScratch);
                 }
                 SampleResolvedClip(
@@ -2249,7 +2188,7 @@ void AnimationSystem::Step(
 
             const core::Vec3 ScaledOffset = HostTrans->Rotation * (core::Vec3{CombinedModel[3]} * HostTrans->Scale);
             AttachTrans.Position = HostTrans->Position.Translated(ScaledOffset);
-            AttachTrans.Rotation = glm::normalize(HostTrans->Rotation * ExtractRotFromMatrix(CombinedModel));
+            AttachTrans.Rotation = glm::normalize(HostTrans->Rotation * core::ExtractRotation(CombinedModel));
             AttachTrans.Scale = SockScale * HostTrans->Scale;
             AnySocketSynced = true;
         }
@@ -2368,7 +2307,7 @@ void AnimationSystem::ApplyRagdollWorldPoses(
             Run.ModelSpaceMatrices[JIdx] = OverrideModelMats[JIdx];
             const core::Mat4 LocalMat = glm::inverse(ParentModel) * OverrideModelMats[JIdx];
             Run.LocalPoses[JIdx].Translation = core::Vec3{LocalMat[3]};
-            Run.LocalPoses[JIdx].Rotation = ExtractRotFromMatrix(LocalMat);
+            Run.LocalPoses[JIdx].Rotation = core::ExtractRotation(LocalMat);
         } else {
             Run.ModelSpaceMatrices[JIdx] = ParentModel * Run.LocalPoses[JIdx].ToMatrix();
         }

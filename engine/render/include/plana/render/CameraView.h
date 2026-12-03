@@ -110,25 +110,24 @@ struct RenderPostProcessSettings {
     RenderColorGradingSettings ColorGrading{};
 };
 
-// One row of the multi-layer Toon ramp LUT atlas (indexed by asset::MaterialPartRole).
+// One row of the multi-layer Toon ramp LUT atlas (indexed by asset::MaterialPartRole). Defaults match the "default"
+// row of runtime::ToonLookParams (RampDefault*), which is what every scene gets without a toon file.
 struct RenderToonRampRow {
     f32 ShadowThreshold = 0.50f;
-    f32 ShadowSoftness = 0.05f;
+    f32 ShadowSoftness = 0.045f;
     f32 DeepShadowThreshold = 0.18f;
     f32 DeepShadowSoftness = 0.10f;
-    core::Vec3 ShadowTint{0.62f, 0.60f, 0.72f};
-    core::Vec3 DeepShadowTint{0.42f, 0.40f, 0.56f};
+    core::Vec3 ShadowTint{0.60f, 0.58f, 0.72f};
+    core::Vec3 DeepShadowTint{0.40f, 0.38f, 0.55f};
 };
 
 inline constexpr u32 ToonRampRowCount = 8;
 
-// Scene-wide subculture (NPR / PBR hybrid) character shading look extracted from Toon tuning.
-struct RenderToonSettings {
-    std::array<RenderToonRampRow, ToonRampRowCount> RampRows{};
-    u64 RampRevision = 1;
-
-    f32 DirectLightScale = 1.15f;
-    f32 AmbientScale = 1.0f;
+// Character shading look values held by both the "toon" tuning profile (runtime::ToonLookParams) and the per-frame
+// render settings (RenderToonSettings), so the defaults exist once.
+struct ToonShadingParams {
+    f32 DirectLightScale = 1.0f;
+    f32 AmbientScale = 0.75f;
     f32 IblFlatten = 0.75f;
     f32 MinShadowLight = 0.0f;
 
@@ -158,7 +157,7 @@ struct RenderToonSettings {
     f32 HairSecondaryExponent = 40.0f;
     f32 HairSecondaryShift = -0.18f;
 
-    f32 EyeParallaxDepth = 0.035f;
+    f32 EyeParallaxDepth = 0.012f;
     f32 EyeHighlightStrength = 1.4f;
     f32 EyeHighlightExponent = 180.0f;
     bool SeeThroughEnabled = true;
@@ -174,6 +173,13 @@ struct RenderToonSettings {
     f32 OutlineFadeEndM = 38.0f;
     f32 OutlineDepthBias = 0.0006f;
     core::Vec3 OutlineDarkTint{0.28f, 0.22f, 0.26f};
+};
+
+// Scene-wide subculture (NPR / PBR hybrid) character shading look extracted from Toon tuning.
+struct RenderToonSettings {
+    ToonShadingParams Shading{};
+    std::array<RenderToonRampRow, ToonRampRowCount> RampRows{};
+    u64 RampRevision = 1;
     f32 OutlineReferenceHeightPixels = 1080.0f;
 };
 

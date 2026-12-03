@@ -12,6 +12,7 @@
 #include <unordered_set>
 
 #include "plana/core/Log.h"
+#include "plana/platform/FileUtil.h"
 
 #if defined(_WIN32)
 #include <Windows.h>
@@ -29,16 +30,6 @@ struct MountEntry {
     i32 Priority = 0;
     bool Writable = false;
 };
-
-std::filesystem::path Utf8ToPath(std::string_view Utf8) {
-    const std::u8string_view U8View(reinterpret_cast<const char8_t*>(Utf8.data()), Utf8.size());
-    return {U8View};
-}
-
-std::string PathToUtf8(const std::filesystem::path& Path) {
-    const std::u8string U8Str = Path.generic_u8string();
-    return {reinterpret_cast<const char*>(U8Str.data()), U8Str.size()};
-}
 
 std::string NormalizeSlashes(std::string_view Raw) {
     std::string Out(Raw);
@@ -85,55 +76,6 @@ bool IsUnsafeMountSubpath(std::string_view PathText) {
         }
     }
     return false;
-}
-
-std::atomic<u64> TempFileCounter{1};
-
-bool WriteBufferAtomicToPath(const std::string& Physical, std::span<const u8> Bytes) {
-    if (Physical.empty()) {
-        return false;
-    }
-
-    std::error_code Ec;
-    const std::filesystem::path TargetPath = Utf8ToPath(Physical);
-    if (TargetPath.has_parent_path()) {
-        std::filesystem::create_directories(TargetPath.parent_path(), Ec);
-    }
-
-    const u64 Seq = TempFileCounter.fetch_add(1, std::memory_order_relaxed);
-    std::filesystem::path TempPath = TargetPath;
-    TempPath += ".tmp." + std::to_string(Seq);
-
-    {
-        std::ofstream Out(TempPath, std::ios::binary | std::ios::trunc);
-        if (!Out.is_open()) {
-            PLANA_LOG_ERROR("VFS", "Failed to open temp file for atomic write: {}", PathToUtf8(TempPath));
-            return false;
-        }
-        if (!Bytes.empty()) {
-            Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
-        }
-        Out.flush();
-        if (!Out.good()) {
-            Out.close();
-            std::filesystem::remove(TempPath, Ec);
-            return false;
-        }
-    }
-
-    std::filesystem::rename(TempPath, TargetPath, Ec);
-    if (Ec) {
-        std::filesystem::remove(TargetPath, Ec);
-        Ec.clear();
-        std::filesystem::rename(TempPath, TargetPath, Ec);
-        if (Ec) {
-            std::filesystem::remove(TempPath, Ec);
-            PLANA_LOG_ERROR("VFS", "Atomic rename failed for '{}'", PathToUtf8(TargetPath));
-            return false;
-        }
-    }
-
-    return true;
 }
 
 // Content roots ('engine', 'game') are addressed only as 'engine://x' / 'game://x', never as 'engine/x' or
@@ -819,7 +761,11 @@ bool VirtualFileSystem::WriteTextAtomic(std::string_view LogicalOrPhysicalPath, 
 bool VirtualFileSystem::WriteBytesAtomic(std::string_view LogicalOrPhysicalPath, std::span<const u8> Bytes) {
     const std::string Physical = ResolveWritePath(LogicalOrPhysicalPath);
     Impl->WarnIfBarePath(LogicalOrPhysicalPath, !Physical.empty());
-    if (!WriteBufferAtomicToPath(Physical, Bytes)) {
+    if (Physical.empty()) {
+        return false;
+    }
+    if (!WriteFileAtomic(Utf8ToPath(Physical), Bytes)) {
+        PLANA_LOG_ERROR("VFS", "Atomic write failed for '{}'", Physical);
         return false;
     }
     Impl->WriteCount.fetch_add(1, std::memory_order_relaxed);

@@ -6,40 +6,14 @@
 #include <string_view>
 #include <utility>
 
+#include "plana/core/JsonRead.h"
+
 namespace plana::cooker {
 
 namespace {
 
 // VRM 0.x specification: leaf spring bones swing toward a virtual tail 7 cm past the bone.
 constexpr f32 Vrm0VirtualTailLengthM = 0.07f;
-
-f32 FloatOr(const nlohmann::json& Obj, std::string_view Key, f32 DefaultVal) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_number()) {
-            const auto Val = static_cast<f32>(It->get<f64>());
-            return std::isfinite(Val) ? Val : DefaultVal;
-        }
-    }
-    return DefaultVal;
-}
-
-i32 IntOr(const nlohmann::json& Obj, std::string_view Key, i32 DefaultVal) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_number_integer()) {
-            return It->get<i32>();
-        }
-    }
-    return DefaultVal;
-}
-
-std::string StringOr(const nlohmann::json& Obj, std::string_view Key) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_string()) {
-            return It->get<std::string>();
-        }
-    }
-    return {};
-}
 
 // Accepts both glTF style arrays `[x, y, z]` (VRM 1.0) and Unity style objects `{x, y, z}` (VRM 0.x).
 core::Vec3 Vec3Or(const nlohmann::json& Obj, std::string_view Key, const core::Vec3& DefaultVal) {
@@ -60,9 +34,9 @@ core::Vec3 Vec3Or(const nlohmann::json& Obj, std::string_view Key, const core::V
         }
     } else if (It->is_object()) {
         Out = core::Vec3{
-            FloatOr(*It, "x", DefaultVal.x),
-            FloatOr(*It, "y", DefaultVal.y),
-            FloatOr(*It, "z", DefaultVal.z)
+            core::JsonFloatOr(*It, "x", DefaultVal.x),
+            core::JsonFloatOr(*It, "y", DefaultVal.y),
+            core::JsonFloatOr(*It, "z", DefaultVal.z)
         };
     } else {
         return DefaultVal;
@@ -71,25 +45,6 @@ core::Vec3 Vec3Or(const nlohmann::json& Obj, std::string_view Key, const core::V
         return DefaultVal;
     }
     return Out;
-}
-
-void AppendIndexArray(const nlohmann::json& Obj, std::string_view Key, usize Limit, std::vector<u32>& OutIndices) {
-    if (!Obj.is_object()) {
-        return;
-    }
-    const auto It = Obj.find(Key);
-    if (It == Obj.end() || !It->is_array()) {
-        return;
-    }
-    for (const auto& Item : *It) {
-        if (!Item.is_number_integer()) {
-            continue;
-        }
-        const i64 Val = Item.get<i64>();
-        if (Val >= 0 && std::cmp_less(Val, Limit)) {
-            OutIndices.push_back(static_cast<u32>(Val));
-        }
-    }
 }
 
 core::Vec3 ReadNodeLocalTranslation(const nlohmann::json& RawGltfJson, i32 NodeIndex) {
@@ -130,7 +85,7 @@ void ExtractVrm1SpringBones(const nlohmann::json& RawGltfJson, const nlohmann::j
         for (const auto& ColJson : Ext["colliders"]) {
             VrmRawSpringCollider Collider{};
             if (ColJson.is_object()) {
-                Collider.NodeIndex = IntOr(ColJson, "node", -1);
+                Collider.NodeIndex = core::JsonIntOr(ColJson, "node", -1);
                 if (ColJson.contains("shape") && ColJson["shape"].is_object()) {
                     const auto& Shape = ColJson["shape"];
                     if (Shape.contains("capsule") && Shape["capsule"].is_object()) {
@@ -138,12 +93,12 @@ void ExtractVrm1SpringBones(const nlohmann::json& RawGltfJson, const nlohmann::j
                         Collider.Shape = asset::SpringBoneColliderShape::Capsule;
                         Collider.Offset = Vec3Or(Capsule, "offset", core::Vec3{0.0f, 0.0f, 0.0f});
                         Collider.Tail = Vec3Or(Capsule, "tail", Collider.Offset);
-                        Collider.Radius = std::max(0.0f, FloatOr(Capsule, "radius", 0.0f));
+                        Collider.Radius = std::max(0.0f, core::JsonFloatOr(Capsule, "radius", 0.0f));
                     } else if (Shape.contains("sphere") && Shape["sphere"].is_object()) {
                         const auto& Sphere = Shape["sphere"];
                         Collider.Offset = Vec3Or(Sphere, "offset", core::Vec3{0.0f, 0.0f, 0.0f});
                         Collider.Tail = Collider.Offset;
-                        Collider.Radius = std::max(0.0f, FloatOr(Sphere, "radius", 0.0f));
+                        Collider.Radius = std::max(0.0f, core::JsonFloatOr(Sphere, "radius", 0.0f));
                     } else {
                         Collider.NodeIndex = -1;
                     }
@@ -158,8 +113,8 @@ void ExtractVrm1SpringBones(const nlohmann::json& RawGltfJson, const nlohmann::j
     if (Ext.contains("colliderGroups") && Ext["colliderGroups"].is_array()) {
         for (const auto& GroupJson : Ext["colliderGroups"]) {
             VrmRawSpringColliderGroup Group{};
-            Group.Name = StringOr(GroupJson, "name");
-            AppendIndexArray(GroupJson, "colliders", Out.Colliders.size(), Group.ColliderIndices);
+            Group.Name = core::JsonStringOr(GroupJson, "name");
+            core::JsonAppendIndices(GroupJson, "colliders", Out.Colliders.size(), Group.ColliderIndices);
             Out.ColliderGroups.push_back(std::move(Group));
         }
     }
@@ -170,29 +125,34 @@ void ExtractVrm1SpringBones(const nlohmann::json& RawGltfJson, const nlohmann::j
                 continue;
             }
             VrmRawSpring Spring{};
-            Spring.Name = StringOr(SpringJson, "name");
-            Spring.CenterNodeIndex = IntOr(SpringJson, "center", -1);
-            AppendIndexArray(SpringJson, "colliderGroups", Out.ColliderGroups.size(), Spring.ColliderGroupIndices);
+            Spring.Name = core::JsonStringOr(SpringJson, "name");
+            Spring.CenterNodeIndex = core::JsonIntOr(SpringJson, "center", -1);
+            core::JsonAppendIndices(
+                SpringJson,
+                "colliderGroups",
+                Out.ColliderGroups.size(),
+                Spring.ColliderGroupIndices
+            );
             for (const auto& JointJson : SpringJson["joints"]) {
                 if (!JointJson.is_object()) {
                     continue;
                 }
                 VrmRawSpringJoint Joint{};
-                Joint.NodeIndex = IntOr(JointJson, "node", -1);
+                Joint.NodeIndex = core::JsonIntOr(JointJson, "node", -1);
                 if (Joint.NodeIndex < 0) {
                     continue;
                 }
-                Joint.HitRadius = std::max(0.0f, FloatOr(JointJson, "hitRadius", 0.0f));
-                Joint.Stiffness = std::max(0.0f, FloatOr(JointJson, "stiffness", 1.0f));
-                Joint.GravityPower = FloatOr(JointJson, "gravityPower", 0.0f);
+                Joint.HitRadius = std::max(0.0f, core::JsonFloatOr(JointJson, "hitRadius", 0.0f));
+                Joint.Stiffness = std::max(0.0f, core::JsonFloatOr(JointJson, "stiffness", 1.0f));
+                Joint.GravityPower = core::JsonFloatOr(JointJson, "gravityPower", 0.0f);
                 Joint.GravityDir = SafeDirection(
                     Vec3Or(JointJson, "gravityDir", core::Vec3{0.0f, -1.0f, 0.0f}),
                     core::Vec3{0.0f, -1.0f, 0.0f}
                 );
-                Joint.DragForce = std::clamp(FloatOr(JointJson, "dragForce", 0.5f), 0.0f, 1.0f);
+                Joint.DragForce = std::clamp(core::JsonFloatOr(JointJson, "dragForce", 0.5f), 0.0f, 1.0f);
                 if (JointJson.contains("extras") && JointJson["extras"].is_object() &&
                     JointJson["extras"].contains("plana") && JointJson["extras"]["plana"].is_object()) {
-                    const f32 MaxAngle = FloatOr(JointJson["extras"]["plana"], "maxAngle", 0.0f);
+                    const f32 MaxAngle = core::JsonFloatOr(JointJson["extras"]["plana"], "maxAngle", 0.0f);
                     Joint.MaxAngleRad = std::isfinite(MaxAngle) ? std::max(0.0f, MaxAngle) : 0.0f;
                 }
                 Joint.NodeLocalTranslation = ReadNodeLocalTranslation(RawGltfJson, Joint.NodeIndex);
@@ -214,7 +174,7 @@ void ExtractVrm0SecondaryAnimation(const nlohmann::json& Secondary, VrmRawSpring
         for (const auto& GroupJson : Secondary["colliderGroups"]) {
             VrmRawSpringColliderGroup Group{};
             Group.Name = std::format("collider_group_{}", GroupOrdinal++);
-            const i32 NodeIndex = IntOr(GroupJson, "node", -1);
+            const i32 NodeIndex = core::JsonIntOr(GroupJson, "node", -1);
             if (NodeIndex >= 0 && GroupJson.is_object() && GroupJson.contains("colliders") &&
                 GroupJson["colliders"].is_array()) {
                 for (const auto& ColJson : GroupJson["colliders"]) {
@@ -227,7 +187,7 @@ void ExtractVrm0SecondaryAnimation(const nlohmann::json& Secondary, VrmRawSpring
                     const core::Vec3 UnityOffset = Vec3Or(ColJson, "offset", core::Vec3{0.0f, 0.0f, 0.0f});
                     Collider.Offset = core::Vec3{UnityOffset.x, UnityOffset.y, CanonicalZero(-UnityOffset.z)};
                     Collider.Tail = Collider.Offset;
-                    Collider.Radius = std::max(0.0f, FloatOr(ColJson, "radius", 0.0f));
+                    Collider.Radius = std::max(0.0f, core::JsonFloatOr(ColJson, "radius", 0.0f));
                     Group.ColliderIndices.push_back(static_cast<u32>(Out.Colliders.size()));
                     Out.Colliders.push_back(Collider);
                 }
@@ -244,26 +204,34 @@ void ExtractVrm0SecondaryAnimation(const nlohmann::json& Secondary, VrmRawSpring
                 continue;
             }
             VrmRawSpringJoint Params{};
-            Params.HitRadius = std::max(0.0f, FloatOr(GroupJson, "hitRadius", 0.02f));
+            Params.HitRadius = std::max(0.0f, core::JsonFloatOr(GroupJson, "hitRadius", 0.02f));
             // "stiffiness" is the (misspelled) official VRM 0.x key.
-            Params.Stiffness = std::max(0.0f, FloatOr(GroupJson, "stiffiness", FloatOr(GroupJson, "stiffness", 1.0f)));
-            Params.GravityPower = FloatOr(GroupJson, "gravityPower", 0.0f);
+            Params.Stiffness = std::max(
+                0.0f,
+                core::JsonFloatOr(GroupJson, "stiffiness", core::JsonFloatOr(GroupJson, "stiffness", 1.0f))
+            );
+            Params.GravityPower = core::JsonFloatOr(GroupJson, "gravityPower", 0.0f);
             // Unity left-handed world direction -> glTF right-handed world direction (flip Z).
             const core::Vec3 UnityDir = Vec3Or(GroupJson, "gravityDir", core::Vec3{0.0f, -1.0f, 0.0f});
             Params.GravityDir = SafeDirection(
                 core::Vec3{UnityDir.x, UnityDir.y, CanonicalZero(-UnityDir.z)},
                 core::Vec3{0.0f, -1.0f, 0.0f}
             );
-            Params.DragForce = std::clamp(FloatOr(GroupJson, "dragForce", 0.4f), 0.0f, 1.0f);
+            Params.DragForce = std::clamp(core::JsonFloatOr(GroupJson, "dragForce", 0.4f), 0.0f, 1.0f);
 
             VrmRawSpring Spring{};
-            Spring.Name = StringOr(GroupJson, "comment");
+            Spring.Name = core::JsonStringOr(GroupJson, "comment");
             if (Spring.Name.empty()) {
                 Spring.Name = std::format("bone_group_{}", Ordinal);
             }
-            Spring.CenterNodeIndex = IntOr(GroupJson, "center", -1);
+            Spring.CenterNodeIndex = core::JsonIntOr(GroupJson, "center", -1);
             Spring.ExpandDescendants = true;
-            AppendIndexArray(GroupJson, "colliderGroups", Out.ColliderGroups.size(), Spring.ColliderGroupIndices);
+            core::JsonAppendIndices(
+                GroupJson,
+                "colliderGroups",
+                Out.ColliderGroups.size(),
+                Spring.ColliderGroupIndices
+            );
             for (const auto& BoneJson : GroupJson["bones"]) {
                 if (!BoneJson.is_number_integer()) {
                     continue;

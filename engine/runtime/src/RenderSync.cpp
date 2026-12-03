@@ -459,7 +459,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
             core::WorldPos64 FaceCenterWorld{};
             core::Vec3 FaceForward{0.0f, 0.0f, 1.0f};
             core::Vec3 FaceRight{1.0f, 0.0f, 0.0f};
-            f32 FaceRadius = ToonParams.FaceRadiusM;
+            f32 FaceRadius = ToonParams.Shading.FaceRadiusM;
             if (const asset::HumanoidAvatarData* Avatar = Self->Anim.FindEntityAvatar(PoseOwner); Avatar != nullptr) {
                 const auto ModelMats = Self->Anim.FindModelSpaceMatrices(PoseOwner);
                 const i32 HeadJoint = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].JointIndex;
@@ -484,14 +484,14 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                     const f32 ScaleY = std::max(std::abs(EffectiveTrans->Scale.y), 1e-4f);
                     if (UpLen > 1e-6f) {
                         const core::Vec3 CenterOffset =
-                            core::Vec3{HeadMat[3]} + (HeadUp / UpLen) * (ToonParams.FaceCenterHeightM * ScaleY);
+                            core::Vec3{HeadMat[3]} + (HeadUp / UpLen) * (ToonParams.Shading.FaceCenterHeightM * ScaleY);
                         FaceCenterWorld = EffectiveTrans->Position;
                         FaceCenterWorld.X += static_cast<f64>(CenterOffset.x);
                         FaceCenterWorld.Y += static_cast<f64>(CenterOffset.y);
                         FaceCenterWorld.Z += static_cast<f64>(CenterOffset.z);
                         FaceForward = BindToCurrent * core::Vec3{0.0f, 0.0f, 1.0f};
                         FaceRight = BindToCurrent * core::Vec3{1.0f, 0.0f, 0.0f};
-                        FaceRadius = ToonParams.FaceRadiusM * ScaleY;
+                        FaceRadius = ToonParams.Shading.FaceRadiusM * ScaleY;
                         HasFaceFrame = true;
                     }
                 }

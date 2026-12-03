@@ -45,14 +45,6 @@ namespace {
     return OffsetSettings.Create().Get();
 }
 
-[[nodiscard]] core::Quat ShortestArcSlerp(const core::Quat& Qa, const core::Quat& Qb, f32 Alpha) noexcept {
-    const f32 Clamped = std::clamp(Alpha, 0.0f, 1.0f);
-    const core::Quat NormA = SafeNormalizeQuat(Qa);
-    const core::Quat NormB = SafeNormalizeQuat(Qb);
-    const core::Quat SafeB = (glm::dot(NormA, NormB) < 0.0f) ? -NormB : NormB;
-    return SafeNormalizeQuat(glm::slerp(NormA, SafeB, Clamped));
-}
-
 }  // namespace
 
 const char* CharacterMovementStateToString(CharacterMovementState State) noexcept {
@@ -733,7 +725,11 @@ void StepCharacters(
             const core::Quat TargetRot = glm::angleAxis(DesiredYaw, core::Vec3{0.0f, 1.0f, 0.0f});
             const f32 MaxTurnStep =
                 std::clamp(glm::radians(Tuning.TurnSpeedDegPerSec) * Dt / glm::pi<f32>(), 0.0f, 1.0f);
-            Record.LastRotation = ShortestArcSlerp(Record.LastRotation, TargetRot, std::min(1.0f, MaxTurnStep * 3.0f));
+            Record.LastRotation = core::SlerpShortest(
+                SafeNormalizeQuat(Record.LastRotation),
+                SafeNormalizeQuat(TargetRot),
+                std::min(1.0f, MaxTurnStep * 3.0f)
+            );
             Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
         }
 

@@ -2833,7 +2833,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 }
                 if (IsToon) {
                     ++ToonInstanceCount;
-                    if (ToonCfg.OutlineEnabled && !Slice.AlphaBlend && !IsEyeOrBrow &&
+                    if (ToonCfg.Shading.OutlineEnabled && !Slice.AlphaBlend && !IsEyeOrBrow &&
                         (MatToonFlags & asset::MaterialToonFlags::DisableOutline) == 0u) {
                         InstFlags |= interop::InstanceFlagOutline;
                         ++OutlineInstanceCount;
@@ -2933,7 +2933,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                     }
                 }
 
-                if (IsToon && IsEyeOrBrow && ToonCfg.SeeThroughEnabled &&
+                if (IsToon && IsEyeOrBrow && ToonCfg.Shading.SeeThroughEnabled &&
                     (MatToonFlags & asset::MaterialToonFlags::DisableSeeThrough) == 0u &&
                     (!Impl->ActiveScene.PostProcess.GpuCullingEnabled ||
                      IsSphereInCpuFrustum(PrepFrustumPlanes, Inst.BoundingSphere))) {
@@ -2981,7 +2981,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         std::ranges::sort(TransparentDraws, BackToFront);
         std::ranges::sort(SeeThroughDraws, BackToFront);
 
-        const bool WantsSeeThrough = ToonCfg.SeeThroughEnabled && HairStencilInstanceCount > 0u &&
+        const bool WantsSeeThrough = ToonCfg.Shading.SeeThroughEnabled && HairStencilInstanceCount > 0u &&
             !SeeThroughDraws.empty() && Impl->Pipelines.PrepassHairStencilPipeline.IsValid() &&
             Impl->Pipelines.SeeThroughSingleSidedPipeline.IsValid() &&
             Impl->Pipelines.SeeThroughDoubleSidedPipeline.IsValid();
@@ -2989,7 +2989,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             Impl->PrepassDepthBindless != rhi::Device::InvalidBindlessIndex &&
             Impl->Pipelines.PrepassSingleSidedPipeline.IsValid() &&
             Impl->Pipelines.PrepassDoubleSidedPipeline.IsValid() &&
-            (ToonCfg.RimEnabled || ToonCfg.HairShadowEnabled || WantsSeeThrough);
+            (ToonCfg.Shading.RimEnabled || ToonCfg.Shading.HairShadowEnabled || WantsSeeThrough);
         RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
 
         Impl->AssetCache.SyncMaterialBuffer();
@@ -3207,52 +3207,54 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             Cam.AspectRatio,
         };
         Globals.ToonLightParams = core::Vec4{
-            ToonCfg.DirectLightScale,
-            ToonCfg.AmbientScale,
-            ToonCfg.IblFlatten,
-            ToonCfg.MinShadowLight,
+            ToonCfg.Shading.DirectLightScale,
+            ToonCfg.Shading.AmbientScale,
+            ToonCfg.Shading.IblFlatten,
+            ToonCfg.Shading.MinShadowLight,
         };
-        Globals.ToonSssTintAndStrength = core::Vec4{ToonCfg.SssTint, ToonCfg.SssStrength};
-        Globals.ToonRimColorAndStrength = core::Vec4{ToonCfg.RimColor, ToonCfg.RimStrength};
+        Globals.ToonSssTintAndStrength = core::Vec4{ToonCfg.Shading.SssTint, ToonCfg.Shading.SssStrength};
+        Globals.ToonRimColorAndStrength = core::Vec4{ToonCfg.Shading.RimColor, ToonCfg.Shading.RimStrength};
         Globals.ToonRimParams = core::Vec4{
-            ToonCfg.RimWidthPixels * PixelScale,
-            ToonCfg.RimDepthThresholdM,
-            ToonCfg.RimShadowSideScale,
-            ToonCfg.RimEnabled ? 1.0f : 0.0f,
+            ToonCfg.Shading.RimWidthPixels * PixelScale,
+            ToonCfg.Shading.RimDepthThresholdM,
+            ToonCfg.Shading.RimShadowSideScale,
+            ToonCfg.Shading.RimEnabled ? 1.0f : 0.0f,
         };
-        Globals.ToonFaceParams = core::Vec4{ToonCfg.FaceSdfSoftness, ToonCfg.FaceSphericalNormalBlend, 0.0f, 0.0f};
+        Globals.ToonFaceParams =
+            core::Vec4{ToonCfg.Shading.FaceSdfSoftness, ToonCfg.Shading.FaceSphericalNormalBlend, 0.0f, 0.0f};
         Globals.ToonHairShadowParams = core::Vec4{
-            ToonCfg.HairShadowOffsetPixels * PixelScale,
-            ToonCfg.HairShadowStrength,
-            ToonCfg.HairShadowMaxDepthM,
-            ToonCfg.HairShadowEnabled ? 1.0f : 0.0f,
+            ToonCfg.Shading.HairShadowOffsetPixels * PixelScale,
+            ToonCfg.Shading.HairShadowStrength,
+            ToonCfg.Shading.HairShadowMaxDepthM,
+            ToonCfg.Shading.HairShadowEnabled ? 1.0f : 0.0f,
         };
         Globals.ToonHairSpecParams = core::Vec4{
-            ToonCfg.HairSpecularStrength,
-            ToonCfg.HairSpecularExponent,
-            ToonCfg.HairSpecularShift,
+            ToonCfg.Shading.HairSpecularStrength,
+            ToonCfg.Shading.HairSpecularExponent,
+            ToonCfg.Shading.HairSpecularShift,
             0.0f,
         };
         Globals.ToonHairSpecParams2 = core::Vec4{
-            ToonCfg.HairSecondaryStrength,
-            ToonCfg.HairSecondaryExponent,
-            ToonCfg.HairSecondaryShift,
+            ToonCfg.Shading.HairSecondaryStrength,
+            ToonCfg.Shading.HairSecondaryExponent,
+            ToonCfg.Shading.HairSecondaryShift,
             0.0f,
         };
         Globals.ToonEyeParams = core::Vec4{
-            ToonCfg.EyeParallaxDepth,
-            ToonCfg.EyeHighlightStrength,
-            ToonCfg.EyeHighlightExponent,
-            ToonCfg.SeeThroughOpacity,
+            ToonCfg.Shading.EyeParallaxDepth,
+            ToonCfg.Shading.EyeHighlightStrength,
+            ToonCfg.Shading.EyeHighlightExponent,
+            ToonCfg.Shading.SeeThroughOpacity,
         };
-        Globals.ToonSpecParams = core::Vec4{ToonCfg.SpecularStrength, ToonCfg.MatCapStrength, 0.0f, 0.0f};
+        Globals.ToonSpecParams =
+            core::Vec4{ToonCfg.Shading.SpecularStrength, ToonCfg.Shading.MatCapStrength, 0.0f, 0.0f};
         Globals.ToonOutlineParams = core::Vec4{
-            ToonCfg.OutlineWidthPixels * PixelScale,
-            ToonCfg.OutlineMaxWidthM,
-            ToonCfg.OutlineFadeStartM,
-            ToonCfg.OutlineFadeEndM,
+            ToonCfg.Shading.OutlineWidthPixels * PixelScale,
+            ToonCfg.Shading.OutlineMaxWidthM,
+            ToonCfg.Shading.OutlineFadeStartM,
+            ToonCfg.Shading.OutlineFadeEndM,
         };
-        Globals.ToonOutlineColorAndBias = core::Vec4{ToonCfg.OutlineDarkTint, ToonCfg.OutlineDepthBias};
+        Globals.ToonOutlineColorAndBias = core::Vec4{ToonCfg.Shading.OutlineDarkTint, ToonCfg.Shading.OutlineDepthBias};
         Globals.ToonRampAtlasBindless = Impl->ToonRampAtlasBindless;
         Globals.ToonMatCapBindless = Impl->ToonMatCapBindless;
         Globals.PrepassDepthBindless = RunDepthPrepass ? Impl->PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
@@ -3948,7 +3950,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         // StencilRefHair, so only pixels whose front-most opaque surface is hair receive the blend.
         if (RunSeeThrough) {
             Impl->LastStats.SeeThroughDraws = static_cast<u32>(SeeThroughDraws.size());
-            const f32 SeeThroughOpacity = std::clamp(ToonCfg.SeeThroughOpacity, 0.0f, 1.0f);
+            const f32 SeeThroughOpacity = std::clamp(ToonCfg.Shading.SeeThroughOpacity, 0.0f, 1.0f);
             Impl->Graph.AddPass(
                 "ToonSeeThroughPass",
                 [&](RenderGraph::PassBuilder& Builder) {

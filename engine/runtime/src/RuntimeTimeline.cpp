@@ -27,10 +27,6 @@ namespace plana::runtime {
 
 namespace {
 
-[[nodiscard]] u64 EntityKey(world::EntityId Entity) noexcept {
-    return (static_cast<u64>(Entity.Generation) << 32u) | static_cast<u64>(Entity.Index);
-}
-
 // MMD camera Euler angles (already mirrored into the engine frame by the cooker) as a rotation: R = Ry * Rx * Rz.
 [[nodiscard]] core::Quat CameraOrbitRotation(const core::Vec3& Euler) noexcept {
     const core::Quat Ry = glm::angleAxis(Euler.y, core::Vec3{0.0f, 1.0f, 0.0f});
@@ -72,7 +68,7 @@ void Runtime::StepTimelines() {
     };
 
     World.EachDeterministic<world::TimelineComponent>([&](world::EntityId Entity, world::TimelineComponent& Timeline) {
-        const u64 Key = EntityKey(Entity);
+        const u64 Key = Entity.Pack64();
         Alive.insert(Key);
         Runtime::Impl::TimelineCacheEntry& Cache = Self->Timelines[Key];
         if (Cache.ClipPath != Timeline.ClipPath) {

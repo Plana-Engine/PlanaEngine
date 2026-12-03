@@ -185,7 +185,7 @@ TEST_CASE(
     CHECK(Scene.PostProcess.ColorGrading.LutSize == 16u);
     REQUIRE(Scene.PostProcess.ColorGrading.LutStripRgba8 != nullptr);
     CHECK(Scene.PostProcess.ColorGrading.LutStripRgba8->size() == usize{16} * 16u * 16u * 4u);
-    CHECK(Scene.Toon.OutlineWidthPixels == Catch::Approx(2.0f));
+    CHECK(Scene.Toon.Shading.OutlineWidthPixels == Catch::Approx(2.0f));
 
     // 2. Humanoid head bone feeds the Toon face frame of every skinned part.
     bool FoundFaceFrame = false;
@@ -470,8 +470,8 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
     const u64 Rev0 = Toon.GetRevision();
     REQUIRE(Toon.PatchFromJson(nlohmann::json{{"RimStrength", 0.9}, {"OutlineDarkTint", {0.1, 0.2, 0.3}}}, Err));
     CHECK(Toon.GetRevision() > Rev0);
-    CHECK(Toon.GetProfile("").RimStrength == Catch::Approx(0.9f));
-    CHECK(Toon.GetProfile("missing_profile").RimStrength == Catch::Approx(0.9f));
+    CHECK(Toon.GetProfile("").Shading.RimStrength == Catch::Approx(0.9f));
+    CHECK(Toon.GetProfile("missing_profile").Shading.RimStrength == Catch::Approx(0.9f));
 
     // Rejected patch leaves the store untouched (range validation + unknown keys).
     const u64 Rev1 = Toon.GetRevision();

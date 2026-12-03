@@ -20,14 +20,6 @@ namespace plana::cooker {
 
 namespace {
 
-[[nodiscard]] std::string ToLower(std::string_view Text) {
-    std::string Lower(Text);
-    std::ranges::transform(Lower, Lower.begin(), [](unsigned char Ch) {
-        return static_cast<char>(std::tolower(Ch));
-    });
-    return Lower;
-}
-
 // Mono stays mono; everything else becomes stereo (the engine mixes in stereo).
 [[nodiscard]] u32 TargetChannels(u32 SourceChannels) noexcept {
     return (SourceChannels == 1u) ? 1u : 2u;
@@ -137,7 +129,7 @@ void AppendBytes(std::vector<u8>& Out, const void* Data, usize Size) {
 }  // namespace
 
 bool IsAudioSourceExtension(std::string_view Extension) {
-    const std::string Lower = ToLower(Extension);
+    const std::string Lower = ToLowerAscii(Extension);
     return Lower == ".wav" || Lower == ".flac" || Lower == ".mp3" || Lower == ".ogg";
 }
 
@@ -151,7 +143,7 @@ bool DecodeAudioSource(
         OutError = "audio file is empty";
         return false;
     }
-    if (ToLower(Extension) == ".ogg") {
+    if (ToLowerAscii(Extension) == ".ogg") {
         std::vector<i16> Pcm;
         u32 Channels = 0;
         u32 SampleRate = 0;

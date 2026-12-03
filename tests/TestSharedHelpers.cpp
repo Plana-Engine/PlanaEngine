@@ -1,0 +1,158 @@
+// Helpers that replaced copy-pasted code (one owner each): quaternion math, tolerant JSON reads, clip key search,
+// atomic file writes, and the toon shading values shared by the look profile and the render settings.
+
+#include <array>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <nlohmann/json.hpp>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "TestTempPath.h"
+#include "plana/anim/ClipChannels.h"
+#include "plana/core/JsonRead.h"
+#include "plana/core/Math.h"
+#include "plana/platform/FileUtil.h"
+#include "plana/render/CameraView.h"
+#include "plana/runtime/RenderLookTuning.h"
+
+using namespace plana;
+using Catch::Approx;
+
+TEST_CASE("Shared quaternion helpers take the short arc, clamp, and survive bad input", "[core][math]") {
+    const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
+    const core::Quat Turn = glm::angleAxis(glm::radians(90.0f), core::Vec3{0.0f, 1.0f, 0.0f});
+
+    // -Turn is the same rotation: the midpoint must still be a 45 degree turn, not a long way round.
+    const core::Quat Half = core::SlerpShortest(Identity, -Turn, 0.5f);
+    CHECK(std::abs(glm::dot(Half, glm::angleAxis(glm::radians(45.0f), core::Vec3{0.0f, 1.0f, 0.0f}))) == Approx(1.0f));
+    CHECK(std::abs(glm::dot(core::SlerpShortest(Identity, Turn, 2.0f), Turn)) == Approx(1.0f));
+    CHECK(std::abs(glm::dot(core::SlerpShortest(Identity, Turn, -1.0f), Identity)) == Approx(1.0f));
+
+    const f32 Nan = std::numeric_limits<f32>::quiet_NaN();
+    CHECK(core::SafeNormalizeQuat(core::Quat{Nan, 0.0f, 0.0f, 0.0f}) == Identity);
+    CHECK(core::SafeNormalizeQuat(core::Quat{0.0f, 0.0f, 0.0f, 0.0f}) == Identity);
+    CHECK(glm::length(core::SafeNormalizeQuat(core::Quat{2.0f, 0.0f, 0.0f, 0.0f})) == Approx(1.0f));
+
+    // Scale and a mirrored axis are removed; zero scale gives identity.
+    core::Mat4 Mat = glm::mat4_cast(Turn) * glm::scale(core::Mat4{1.0f}, core::Vec3{-2.0f, 3.0f, 0.5f});
+    Mat[3] = core::Vec4{5.0f, 6.0f, 7.0f, 1.0f};
+    const core::Quat Extracted = core::ExtractRotation(Mat);
+    CHECK(glm::length(Extracted) == Approx(1.0f));
+    CHECK(glm::determinant(glm::mat3_cast(Extracted)) == Approx(1.0f));
+    CHECK(core::ExtractRotation(glm::scale(core::Mat4{1.0f}, core::Vec3{0.0f, 1.0f, 1.0f})) == Identity);
+    CHECK(std::abs(glm::dot(core::ExtractRotation(glm::mat4_cast(Turn)), Turn)) == Approx(1.0f));
+}
+
+TEST_CASE("Tolerant JSON reads fall back to defaults for missing, mistyped, or non-finite values", "[core][json]") {
+    const nlohmann::json Obj{
+        {"name", "hair"},
+        {"weight", 0.25},
+        {"count", 3},
+        {"flag", true},
+        {"wrong", "text"},
+        {"indices", {0, 5, -1, 2, "x", 9}},
+    };
+    CHECK(core::JsonStringOr(Obj, "name") == "hair");
+    CHECK(core::JsonStringOr(Obj, "weight", "fallback") == "fallback");
+    CHECK(core::JsonFloatOr(Obj, "weight", 1.0f) == Approx(0.25f));
+    CHECK(core::JsonFloatOr(Obj, "wrong", 1.0f) == Approx(1.0f));
+    CHECK(core::JsonFloatOr(nlohmann::json{{"big", 1e300}}, "big", 7.0f) == Approx(7.0f));
+    CHECK(core::JsonIntOr(Obj, "count", -1) == 3);
+    CHECK(core::JsonIntOr(Obj, "weight", -1) == -1);
+    CHECK(core::JsonBoolOr(Obj, "flag", false));
+    CHECK_FALSE(core::JsonBoolOr(Obj, "count", false));
+    CHECK(core::JsonFloatOr(nlohmann::json::array({1, 2}), "weight", 4.0f) == Approx(4.0f));
+
+    std::vector<u32> Indices;
+    core::JsonAppendIndices(Obj, "indices", 6, Indices);
+    CHECK(Indices == std::vector<u32>{0u, 5u, 2u});
+    core::JsonAppendIndices(Obj, "missing", 6, Indices);
+    CHECK(Indices.size() == 3u);
+}
+
+TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later key", "[anim][clip]") {
+    const std::array<f32, 4> Times{0.0f, 1.0f, 1.0f, 3.0f};
+    using Interp = asset::AnimationInterpolation;
+
+    const anim::ClipKeySegment Before = anim::FindClipKeySegment(Times, -1.0f, Interp::Linear);
+    CHECK((Before.Frame0 == 0u && Before.Frame1 == 0u && Before.Alpha == 0.0f));
+    const anim::ClipKeySegment After = anim::FindClipKeySegment(Times, 5.0f, Interp::Linear);
+    CHECK((After.Frame0 == 3u && After.Frame1 == 3u));
+    const anim::ClipKeySegment Mid = anim::FindClipKeySegment(Times, 0.25f, Interp::Linear);
+    CHECK((Mid.Frame0 == 0u && Mid.Frame1 == 1u));
+    CHECK(Mid.Alpha == Approx(0.25f));
+    CHECK(anim::FindClipKeySegment(Times, 0.25f, Interp::Step).Alpha == 0.0f);
+    // Two keys at t = 1 (a cut): the time itself reads the later key.
+    const anim::ClipKeySegment Cut = anim::FindClipKeySegment(Times, 1.0f, Interp::Linear);
+    CHECK((Cut.Frame0 == 2u && Cut.Frame1 == 3u && Cut.Alpha == 0.0f));
+    const std::array<f32, 1> Single{2.0f};
+    CHECK(anim::FindClipKeySegment(Single, 9.0f, Interp::Linear).Frame1 == 0u);
+
+    asset::AnimationAssetData Clip{};
+    Clip.DurationSeconds = 2.0f;
+    CHECK(anim::ResolveClipTime(Clip, 5.0f, true) == Approx(1.0f));
+    CHECK(anim::ResolveClipTime(Clip, -0.5f, true) == Approx(1.5f));
+    CHECK(anim::ResolveClipTime(Clip, 5.0f, false) == Approx(2.0f));
+    CHECK(anim::ResolveClipTime(Clip, std::numeric_limits<f32>::quiet_NaN(), true) == 0.0f);
+    Clip.DurationSeconds = 0.0f;
+    CHECK(anim::ResolveClipTime(Clip, 5.0f, true) == 0.0f);
+}
+
+TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[platform][file]") {
+    const std::filesystem::path Dir = test::MakeUniqueTempPath("plana_file_util");
+    const std::string NameUtf8 = "\xED\x94\x84\xEB\x9D\xBC\xEB\x82\x98.txt";  // "프라나.txt"
+    const std::filesystem::path Target = Dir / "sub" / platform::Utf8ToPath(NameUtf8);
+
+    const std::string First = "first";
+    REQUIRE(platform::WriteFileAtomic(Target, std::span(reinterpret_cast<const u8*>(First.data()), First.size())));
+    const std::string Second = "second";
+    REQUIRE(platform::WriteFileAtomic(Target, std::span(reinterpret_cast<const u8*>(Second.data()), Second.size())));
+
+    std::ifstream In(Target, std::ios::binary);
+    const std::string Read((std::istreambuf_iterator<char>(In)), std::istreambuf_iterator<char>());
+    In.close();
+    CHECK(Read == Second);
+    CHECK(platform::PathToUtf8(Target.filename()) == NameUtf8);
+    std::size_t Entries = 0;
+    for ([[maybe_unused]] const auto& Entry : std::filesystem::directory_iterator(Target.parent_path())) {
+        ++Entries;
+    }
+    CHECK(Entries == 1u);  // no temporary file left behind
+
+    std::error_code Ec;
+    std::filesystem::remove_all(Dir, Ec);
+}
+
+TEST_CASE("Toon look profile and render settings share one set of shading defaults", "[render][toon]") {
+    const runtime::ToonLookParams Look{};
+    const render::RenderToonSettings Settings = Look.ToRenderSettings(7u);
+    CHECK(Settings.Shading.AmbientScale == Approx(Look.Shading.AmbientScale));
+    CHECK(Settings.Shading.EyeParallaxDepth == Approx(Look.Shading.EyeParallaxDepth));
+    CHECK(Settings.RampRevision == 7u);
+
+    // A renderer used without a look profile starts from the same default ramp row.
+    const render::RenderToonRampRow DefaultRow{};
+    CHECK(DefaultRow.ShadowThreshold == Approx(Look.RampDefaultShadowThreshold));
+    CHECK(DefaultRow.ShadowSoftness == Approx(Look.RampDefaultShadowSoftness));
+    CHECK(DefaultRow.DeepShadowThreshold == Approx(Look.RampDefaultDeepThreshold));
+    CHECK(DefaultRow.DeepShadowSoftness == Approx(Look.RampDefaultDeepSoftness));
+    CHECK(DefaultRow.ShadowTint == Look.RampDefaultShadowTint);
+    CHECK(DefaultRow.DeepShadowTint == Look.RampDefaultDeepTint);
+
+    // The look file keeps flat keys for the shared fields.
+    runtime::ToonLookStore Store;
+    std::string Err;
+    REQUIRE(Store.PatchFromJson(nlohmann::json{{"AmbientScale", 0.5}, {"RampSkinShadowThreshold", 0.4}}, Err));
+    CHECK(Store.GetProfile("").Shading.AmbientScale == Approx(0.5f));
+    const nlohmann::json Saved = Store.ToJson();
+    const nlohmann::json& Profile = Saved["profiles"]["default"];
+    CHECK(Profile["AmbientScale"].get<f32>() == Approx(0.5f));
+    CHECK_FALSE(Profile.contains("Shading"));
+}

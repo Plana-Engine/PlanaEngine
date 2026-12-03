@@ -14,6 +14,25 @@
 
 namespace plana::anim {
 
+// The two keys around a time and the blend between them (Alpha 0: Frame0 only).
+struct ClipKeySegment {
+    u32 Frame0 = 0;
+    u32 Frame1 = 0;
+    f32 Alpha = 0.0f;
+};
+
+// Segment of one channel's sorted key times at Time: clamped to the first / last key, Alpha 0 for Step. Every clip
+// sampler (pose, morph weights, timeline channels, MMD IK on / off) uses it, so they agree on cuts and ends.
+[[nodiscard]] ClipKeySegment FindClipKeySegment(
+    std::span<const f32> Times,
+    f32 Time,
+    asset::AnimationInterpolation Interpolation
+) noexcept;
+
+// Clip-local time: wrapped into [0, Duration) when Looping, else clamped to [0, Duration]. 0 for a non-finite time or a
+// clip without a duration.
+[[nodiscard]] f32 ResolveClipTime(const asset::AnimationAssetData& Clip, f32 TimeSeconds, bool Looping) noexcept;
+
 // Index of the first channel with this property and target name (any name when TargetName is empty).
 [[nodiscard]] std::optional<usize> FindClipChannel(
     const asset::AnimationAssetData& Clip,

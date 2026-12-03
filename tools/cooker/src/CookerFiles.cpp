@@ -1,6 +1,8 @@
 #include "CookerFiles.h"
 
-#include <atomic>
+#include <algorithm>
+#include <cctype>
+#include <format>
 #include <fstream>
 #include <nlohmann/json.hpp>
 
@@ -8,52 +10,86 @@
 
 namespace plana::cooker {
 
-namespace {
-
-std::atomic<u64> TempFileCounter{1};
-
-}  // namespace
-
-std::filesystem::path Utf8ToPath(std::string_view Utf8) {
-    const std::u8string_view U8View(reinterpret_cast<const char8_t*>(Utf8.data()), Utf8.size());
-    return {U8View};
+std::string ToLowerAscii(std::string_view Text) {
+    std::string Lower(Text);
+    std::ranges::transform(Lower, Lower.begin(), [](unsigned char Ch) {
+        return static_cast<char>(std::tolower(Ch));
+    });
+    return Lower;
 }
 
-std::string PathToUtf8(const std::filesystem::path& Path) {
-    const std::u8string U8Str = Path.generic_u8string();
-    return {reinterpret_cast<const char*>(U8Str.data()), U8Str.size()};
+std::string ResolveModelPrefix(std::string_view Requested, const std::filesystem::path& ModelPath) {
+    std::string Prefix = Requested.empty() ? ("models/" + PathToUtf8(ModelPath.stem())) : std::string(Requested);
+    std::ranges::replace(Prefix, '\\', '/');
+    while (!Prefix.empty() && Prefix.back() == '/') {
+        Prefix.pop_back();
+    }
+    return Prefix;
 }
 
-bool WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes) {
+std::string CookedMeshKey(std::string_view ModelPrefix, usize MeshIndex) {
+    return std::format("{}/mesh_{}", ModelPrefix, MeshIndex);
+}
+
+std::string CookedFileName(const core::Uuid& ContentHash) {
+    return ContentHash.ToString() + ".passet";
+}
+
+CookedFileWrite WriteCookedFile(
+    const std::filesystem::path& OutputDir,
+    const core::Uuid& ContentHash,
+    std::span<const u8> ContainerBytes,
+    bool Force
+) {
+    const std::filesystem::path PhysicalOut = OutputDir / CookedFileName(ContentHash);
     std::error_code Ec;
-    if (TargetPath.has_parent_path()) {
-        std::filesystem::create_directories(TargetPath.parent_path(), Ec);
+    if (!Force && std::filesystem::exists(PhysicalOut, Ec) &&
+        std::filesystem::file_size(PhysicalOut, Ec) == ContainerBytes.size()) {
+        return CookedFileWrite::SkippedUpToDate;
     }
-    std::filesystem::path TempPath = TargetPath;
-    TempPath += ".tmp.cook." + std::to_string(TempFileCounter.fetch_add(1, std::memory_order_relaxed));
-    {
-        std::ofstream Out(TempPath, std::ios::binary | std::ios::trunc);
-        if (!Out.is_open()) {
-            return false;
-        }
-        Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
-        if (!Out.good()) {
-            Out.close();
-            std::filesystem::remove(TempPath, Ec);
-            return false;
+    return WriteFileAtomic(PhysicalOut, ContainerBytes) ? CookedFileWrite::Written : CookedFileWrite::Failed;
+}
+
+std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDir) {
+    return OutputDir / "asset_manifest.json";
+}
+
+nlohmann::json LoadManifest(const std::filesystem::path& ManifestFile) {
+    nlohmann::json Manifest{
+        {"schema_version", 1},
+        {"assets", nlohmann::json::object()},
+        {"models", nlohmann::json::object()},
+    };
+    std::error_code Ec;
+    if (!std::filesystem::exists(ManifestFile, Ec)) {
+        return Manifest;
+    }
+    std::ifstream Existing(ManifestFile);
+    if (!Existing.is_open()) {
+        return Manifest;
+    }
+    const nlohmann::json Parsed = nlohmann::json::parse(Existing, nullptr, false);
+    if (Parsed.is_object()) {
+        for (const char* Key : {"assets", "models"}) {
+            if (Parsed.contains(Key) && Parsed[Key].is_object()) {
+                Manifest[Key] = Parsed[Key];
+            }
         }
     }
-    std::filesystem::rename(TempPath, TargetPath, Ec);
-    if (Ec) {
-        std::filesystem::remove(TargetPath, Ec);
-        Ec.clear();
-        std::filesystem::rename(TempPath, TargetPath, Ec);
-        if (Ec) {
-            std::filesystem::remove(TempPath, Ec);
-            return false;
-        }
-    }
-    return true;
+    return Manifest;
+}
+
+nlohmann::json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind) {
+    return {
+        {"cooked_path", "cooked/" + CookedFileName(ContentHash)},
+        {"content_hash", ContentHash.ToString()},
+        {"kind", asset::AssetKindToString(Kind)},
+    };
+}
+
+bool WriteManifest(const std::filesystem::path& ManifestFile, const nlohmann::json& Manifest) {
+    const std::string Text = core::ToCanonicalJsonText(Manifest);
+    return WriteFileAtomic(ManifestFile, std::span(reinterpret_cast<const u8*>(Text.data()), Text.size()));
 }
 
 CookedFileResult WriteCookedAsset(
@@ -65,47 +101,19 @@ CookedFileResult WriteCookedAsset(
     bool Force
 ) {
     CookedFileResult Result{};
-    const std::string FileName = ContentHash.ToString() + ".passet";
-    const std::filesystem::path PhysicalOut = OutputDir / FileName;
-    std::error_code Ec;
-    if (!Force && std::filesystem::exists(PhysicalOut, Ec) &&
-        std::filesystem::file_size(PhysicalOut, Ec) == ContainerBytes.size()) {
-        Result.SkippedUpToDate = true;
-    } else if (!WriteFileAtomic(PhysicalOut, ContainerBytes)) {
-        Result.ErrorMessage = "failed writing cooked file: " + PathToUtf8(PhysicalOut);
+    const CookedFileWrite Write = WriteCookedFile(OutputDir, ContentHash, ContainerBytes, Force);
+    if (Write == CookedFileWrite::Failed) {
+        Result.ErrorMessage = "failed writing cooked file: " + PathToUtf8(OutputDir / CookedFileName(ContentHash));
         return Result;
     }
-    Result.CookedRelativePath = "cooked/" + FileName;
+    Result.SkippedUpToDate = (Write == CookedFileWrite::SkippedUpToDate);
+    Result.CookedRelativePath = "cooked/" + CookedFileName(ContentHash);
 
-    // Same layout as the glTF cooker's manifest: assets / models.
-    const std::filesystem::path ManifestFile = OutputDir / "asset_manifest.json";
+    const std::filesystem::path ManifestFile = ManifestPathIn(OutputDir);
     Result.ManifestPath = PathToUtf8(ManifestFile);
-    nlohmann::json Manifest{
-        {"schema_version", 1},
-        {"assets", nlohmann::json::object()},
-        {"models", nlohmann::json::object()},
-    };
-    if (std::filesystem::exists(ManifestFile, Ec)) {
-        std::ifstream Existing(ManifestFile);
-        const nlohmann::json Parsed = nlohmann::json::parse(Existing, nullptr, false);
-        if (Parsed.is_object()) {
-            for (const char* Key : {"assets", "models"}) {
-                if (Parsed.contains(Key) && Parsed[Key].is_object()) {
-                    Manifest[Key] = Parsed[Key];
-                }
-            }
-        }
-    }
-    Manifest["assets"][std::string(LogicalKey)] = {
-        {"cooked_path", Result.CookedRelativePath},
-        {"content_hash", ContentHash.ToString()},
-        {"kind", asset::AssetKindToString(Kind)},
-    };
-    const std::string ManifestText = core::ToCanonicalJsonText(Manifest);
-    if (!WriteFileAtomic(
-            ManifestFile,
-            std::span(reinterpret_cast<const u8*>(ManifestText.data()), ManifestText.size())
-        )) {
+    nlohmann::json Manifest = LoadManifest(ManifestFile);
+    Manifest["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
+    if (!WriteManifest(ManifestFile, Manifest)) {
         Result.ErrorMessage = "failed writing manifest: " + Result.ManifestPath;
         return Result;
     }

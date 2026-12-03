@@ -5,27 +5,11 @@
 #include <span>
 
 #include "plana/anim/AnimationSystem.h"
+#include "plana/anim/ClipChannels.h"
 
 namespace plana::anim {
 
 namespace {
-
-[[nodiscard]] core::Quat ExtractRotQuatSafe(const core::Mat4& Mat) noexcept {
-    const core::Vec3 C0{Mat[0]};
-    const core::Vec3 C1{Mat[1]};
-    const core::Vec3 C2{Mat[2]};
-    const f32 Sx = glm::length(C0);
-    const f32 Sy = glm::length(C1);
-    const f32 Sz = glm::length(C2);
-    if (Sx <= 1e-6f || Sy <= 1e-6f || Sz <= 1e-6f) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    core::Mat3 Rot{C0 / Sx, C1 / Sy, C2 / Sz};
-    if (glm::determinant(Rot) < 0.0f) {
-        Rot[0] = -Rot[0];
-    }
-    return glm::normalize(glm::quat_cast(Rot));
-}
 
 void ComputeModelMatricesScratch(
     const asset::SkeletonAssetData& Skeleton,
@@ -75,18 +59,7 @@ void SampleMorphWeightChannels(
         return;
     }
 
-    const f32 SafeTime = std::isfinite(TimeSeconds) ? TimeSeconds : 0.0f;
-    f32 EvalTime = 0.0f;
-    if (std::isfinite(Clip.DurationSeconds) && Clip.DurationSeconds > 1e-5f) {
-        if (Looping) {
-            EvalTime = std::fmod(SafeTime, Clip.DurationSeconds);
-            if (EvalTime < 0.0f) {
-                EvalTime += Clip.DurationSeconds;
-            }
-        } else {
-            EvalTime = std::clamp(SafeTime, 0.0f, Clip.DurationSeconds);
-        }
-    }
+    const f32 EvalTime = ResolveClipTime(Clip, TimeSeconds, Looping);
 
     for (const asset::AnimationChannelBinaryDesc& Ch : Clip.Channels) {
         if (Ch.TargetProperty != asset::AnimationTargetProperty::MorphWeights || Ch.SampleCount == 0) {
@@ -100,25 +73,7 @@ void SampleMorphWeightChannels(
         }
 
         const std::span<const f32> Times(Clip.KeyframeTimes.data() + Ch.FirstTimeIndex, Ch.SampleCount);
-        u32 Frame0 = 0;
-        u32 Frame1 = 0;
-        f32 Alpha = 0.0f;
-        if (Ch.SampleCount == 1 || EvalTime <= Times.front()) {
-            Frame0 = 0;
-            Frame1 = 0;
-        } else if (EvalTime >= Times.back()) {
-            Frame0 = Ch.SampleCount - 1u;
-            Frame1 = Frame0;
-        } else {
-            const auto UpperIt = std::ranges::upper_bound(Times, EvalTime);
-            const auto RawDist = static_cast<u32>(std::distance(Times.begin(), UpperIt));
-            Frame1 = std::clamp(RawDist, 1u, Ch.SampleCount - 1u);
-            Frame0 = Frame1 - 1u;
-            const f32 Span = Times[Frame1] - Times[Frame0];
-            if (Ch.Interpolation != asset::AnimationInterpolation::Step && std::isfinite(Span) && Span > 1e-6f) {
-                Alpha = std::clamp((EvalTime - Times[Frame0]) / Span, 0.0f, 1.0f);
-            }
-        }
+        const auto [Frame0, Frame1, Alpha] = FindClipKeySegment(Times, EvalTime, Ch.Interpolation);
 
         std::string MeshPath;
         if ((Ch.ChannelFlags & asset::AnimationChannelFlags::HasTargetName) != 0 &&
@@ -290,7 +245,7 @@ void SampleClipRetargeted(
         if (Map.IsMapped && Map.SourceJointIndex >= 0 &&
             std::cmp_less(Map.SourceJointIndex, Scratch.SourceModelMatrices.size())) {
             const auto SrcU = static_cast<usize>(Map.SourceJointIndex);
-            const core::Quat SrcAnimModelRot = ExtractRotQuatSafe(Scratch.SourceModelMatrices[SrcU]);
+            const core::Quat SrcAnimModelRot = core::ExtractRotation(Scratch.SourceModelMatrices[SrcU]);
             const core::Quat DeltaFromTPose = glm::normalize(SrcAnimModelRot * Map.SourceInvTPoseModelRot);
             const core::Quat TgtAnimModelRot = glm::normalize(DeltaFromTPose * Map.TargetTPoseModelRot);
 

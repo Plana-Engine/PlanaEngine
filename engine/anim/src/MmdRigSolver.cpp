@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <ranges>
+#include <span>
+
+#include "plana/anim/ClipChannels.h"
 
 namespace plana::anim {
 
@@ -280,11 +283,9 @@ void SampleMmdIkEnabled(
             static_cast<u64>(Channel.FirstValueIndex) + Channel.SampleCount > Clip.KeyframeValues.size()) {
             continue;
         }
-        // Step sampling: the last key at or before Time (the first key before it).
-        const auto First = Clip.KeyframeTimes.begin() + Channel.FirstTimeIndex;
-        const auto Last = First + Channel.SampleCount;
-        const auto After = std::upper_bound(First, Last, Time);
-        const auto Key = static_cast<u32>((After == First) ? 0 : (After - First - 1));
+        // Step sampling (on / off never blends).
+        const std::span<const f32> Times(Clip.KeyframeTimes.data() + Channel.FirstTimeIndex, Channel.SampleCount);
+        const u32 Key = FindClipKeySegment(Times, Time, asset::AnimationInterpolation::Step).Frame0;
         const bool On = Clip.KeyframeValues[Channel.FirstValueIndex + Key] >= 0.5f;
         for (usize Index = 0; Index < Rig.IkChains.size(); ++Index) {
             if (Rig.IkChains[Index].IkJoint == Channel.TargetJointIndex) {
