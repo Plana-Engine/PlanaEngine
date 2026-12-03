@@ -38,6 +38,8 @@ struct VrmRawSpringJoint {
     bool Rigid = false;
     // Plana extension (`extras.plana.posePull`, VRM 1.0 joints only): see SpringBoneJointDesc::PosePull.
     f32 PosePull = 0.0f;
+    // Plana extension (`extras.plana.sideJoints`, glTF nodes, VRM 1.0 joints only): see SpringBoneJointDesc.
+    std::vector<i32> SideNodeIndices;
     // glTF node local translation (used when a VRM 1.0 tail node is not part of the cooked skeleton).
     core::Vec3 NodeLocalTranslation{0.0f, 0.0f, 0.0f};
 };

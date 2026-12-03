@@ -298,7 +298,7 @@ TEST_CASE(
                         {"node": 2, "hitRadius": 0.02, "stiffness": 0.8, "gravityPower": 0.3,
                          "gravityDir": [0.6, -0.8, 0.0], "dragForce": 0.4},
                         {"node": 3, "hitRadius": 0.015, "stiffness": 0.7, "gravityPower": 0.2, "dragForce": 0.35,
-                         "extras": {"plana": {"maxAngle": 0.5, "posePull": 0.1}}},
+                         "extras": {"plana": {"maxAngle": 0.5, "posePull": 0.1, "sideJoints": [2, 99]}}},
                         {"node": 4, "extras": {"plana": {"rigid": true}}},
                         {"node": 6}
                     ]
@@ -348,6 +348,9 @@ TEST_CASE(
         // KawaiiPhysics-style proportional pull toward the animated pose (converter extras).
         CHECK(Spring.Joints[0].PosePull == 0.0f);
         CHECK(Spring.Joints[1].PosePull == Catch::Approx(0.1f));
+        // Side neighbors by joint name; nodes outside the skeleton (99) are dropped.
+        CHECK(Spring.Joints[0].SideJointNames.empty());
+        CHECK(Spring.Joints[1].SideJointNames == std::vector<std::string>{"HairA"});
         CHECK_FALSE(Spring.Joints[1].Rigid);
         CHECK(Spring.Joints[2].Rigid);
         // VRM 1.0 defaults for omitted joint parameters.
@@ -399,6 +402,7 @@ TEST_CASE(
         CHECK(Reloaded.SpringBones.Springs[0].Joints[0].MaxAngleRad == 0.0f);
         CHECK(Reloaded.SpringBones.Springs[0].Joints[1].MaxAngleRad == Catch::Approx(0.5f));
         CHECK(Reloaded.SpringBones.Springs[0].Joints[1].PosePull == Catch::Approx(0.1f));
+        CHECK(Reloaded.SpringBones.Springs[0].Joints[1].SideJointNames == std::vector<std::string>{"HairA"});
         CHECK_FALSE(Reloaded.SpringBones.Springs[0].Joints[1].Rigid);
         CHECK(Reloaded.SpringBones.Springs[0].Joints[2].Rigid);
 
@@ -1002,6 +1006,55 @@ TEST_CASE("M8 SpringBone pose pull returns soft chains to the animated pose", "[
     SolverHarness Clamped(Bad);
     CHECK(Clamped.Rig.SimJoints[0].PosePull == 1.0f);
     CHECK(Clamped.Rig.SimJoints[1].PosePull == 0.0f);
+}
+
+TEST_CASE("M8 SpringBone linked strands clear a collider together", "[anim][springbone][m8]") {
+    // A leg sphere behind the hair's first tail. Linked strands clear it even past their swing limit, and the strand
+    // next to the one it touches swings along (MMD's sideways skirt joints).
+    const core::Vec3 Center{0.0f, 1.45f, -0.13f};
+    constexpr f32 Radius = 0.05f;
+    const auto Run = [&](bool Linked, f32& OutDistance, f32& OutNeighborSwing) {
+        asset::SpringBoneSetDesc Desc{};
+        Desc.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.5f));
+        Desc.Springs.push_back(MakeRibbonSpring(1.0f, 0.0f, 0.5f, 0.0f));
+        Desc.Springs[0].Joints[0].MaxAngleRad = 0.02f;
+        Desc.Springs[0].ColliderGroupIndices = {0u};
+        Desc.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Leg", .ColliderIndices = {0u}});
+        asset::SpringBoneColliderDesc Leg{};
+        Leg.JointName = "Root";
+        Leg.Offset = Center;
+        Leg.Radius = Radius;
+        Desc.Colliders.push_back(Leg);
+        if (Linked) {
+            Desc.Springs[0].Joints[0].SideJointNames = {"RibA"};
+            Desc.Springs[1].Joints[0].SideJointNames = {"HairA", "Missing"};
+        }
+        SolverHarness Harness(Desc);
+        for (int Tick = 0; Tick < 120; ++Tick) {
+            Harness.Tick();
+            REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
+        }
+        OutDistance = glm::length(Harness.JointPos(HairAJoint + 1u) - Center);
+        OutNeighborSwing = glm::length(Harness.JointPos(RibAJoint + 1u) - Harness.RestPos(RibAJoint + 1u));
+    };
+    f32 LooseDistance = 0.0f;
+    f32 LooseNeighbor = 0.0f;
+    f32 LinkedDistance = 0.0f;
+    f32 LinkedNeighbor = 0.0f;
+    Run(false, LooseDistance, LooseNeighbor);
+    Run(true, LinkedDistance, LinkedNeighbor);
+    INFO(
+        "distance " << LooseDistance << " -> " << LinkedDistance << ", neighbor " << LooseNeighbor << " -> "
+                    << LinkedNeighbor
+    );
+    CHECK(LooseDistance < Radius - 0.005f);
+    CHECK(LinkedDistance > Radius - 0.001f);
+    CHECK(LooseNeighbor < 1.0e-4f);
+    CHECK(LinkedNeighbor > 0.002f);
+
+    anim::SpringBoneTuningStore Store;
+    REQUIRE(Store.LoadFromJsonString(R"({"multipliers": {"side_share": 3.0}})"));
+    CHECK(Store.GetParams().SideShare == Catch::Approx(1.0f));
 }
 
 TEST_CASE("M8 SpringBone colliders only push out penetration beyond the bind-pose overlap", "[anim][springbone][m8]") {

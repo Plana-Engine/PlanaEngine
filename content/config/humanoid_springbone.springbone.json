@@ -12,6 +12,7 @@
     "drag": 1.0,
     "gravity": 1.0,
     "hit_radius": 1.0,
+    "side_share": 0.85,
     "stiffness": 1.0
   },
   "solver": {
