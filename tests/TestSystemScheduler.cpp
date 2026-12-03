@@ -333,8 +333,10 @@ TEST_CASE(
         Frame.Stage = SystemStage::RenderSync;
         Frame.Writes = {"Transform"};
         Frame.Run = [](SystemContext&) {};
-        REQUIRE(Scheduler.AddSystem(std::move(Tick), Error));
-        REQUIRE(Scheduler.AddSystem(std::move(Frame), Error));
+        const bool TickAdded = Scheduler.AddSystem(std::move(Tick), Error);
+        const bool FrameAdded = Scheduler.AddSystem(std::move(Frame), Error);
+        REQUIRE(TickAdded);
+        REQUIRE(FrameAdded);
         CHECK_FALSE(Scheduler.Build(Error));
         CHECK(Error.find("game.smooth") != std::string::npos);
         CHECK(Error.find("game.follow") != std::string::npos);
@@ -358,8 +360,10 @@ TEST_CASE(
         const plana::world::EntityId Spawned = Context.TargetWorld->CreateEntity("Spawned");
         Context.TargetWorld->AddOrReplace<CameraComponent>(Spawned);
     };
-    REQUIRE(Scheduler.AddSystem(std::move(ReadOnly), Error));
-    REQUIRE(Scheduler.AddSystem(std::move(FrameSpawner), Error));
+    const bool ReadOnlyAdded = Scheduler.AddSystem(std::move(ReadOnly), Error);
+    const bool SpawnerAdded = Scheduler.AddSystem(std::move(FrameSpawner), Error);
+    REQUIRE(ReadOnlyAdded);
+    REQUIRE(SpawnerAdded);
     REQUIRE(Scheduler.Build(Error));
     Scheduler.SetAccessCheckEnabled(true);
 
