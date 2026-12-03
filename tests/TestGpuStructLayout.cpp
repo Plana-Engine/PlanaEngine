@@ -1,0 +1,282 @@
+#include <catch2/catch_test_macros.hpp>
+#include <cstddef>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+// Private renderer header: the C++ mirrors of the Slang GPU structs (tests add engine/render/src to the include path).
+#include "RendererGpuTypes.h"
+#include "plana/core/Log.h"
+#include "plana/core/Types.h"
+#include "plana/render/GpuAssetCache.h"
+#include "plana/rhi/ShaderCompiler.h"
+
+// The renderer uploads GpuSceneGlobals / GpuInstanceData / GpuMaterialData / GpuLocalLight / GpuLocalShadow as raw
+// C++ bytes, and the shaders read them through the Slang structs in PbrCommon.slang. The C++ static_asserts only pin
+// total sizes, so two fields swapped or retyped at the same size would render wrong without any error. This test
+// compiles a probe shader that reads each struct from a StructuredBuffer, takes Slang's own byte layout from
+// reflection, and requires every field to match its C++ twin by name, offset and size.
+
+namespace {
+
+struct CppField {
+    std::string Name;
+    plana::u32 OffsetBytes = 0;
+    plana::u32 SizeBytes = 0;
+};
+
+#define PLANA_CPP_FIELD(Type, Member) \
+    CppField { \
+        .Name = #Member, .OffsetBytes = static_cast<plana::u32>(offsetof(Type, Member)), \
+        .SizeBytes = static_cast<plana::u32>(sizeof(Type::Member)) \
+    }
+
+std::filesystem::path GetShaderSourceDir() {
+#if defined(PLANA_TEST_CONTENT_DIR)
+    return std::filesystem::path{PLANA_TEST_CONTENT_DIR}.parent_path() / "engine" / "render" / "shaders";
+#else
+    return std::filesystem::current_path() / "engine" / "render" / "shaders";
+#endif
+}
+
+const plana::rhi::ReflectedBinding* FindBinding(const plana::rhi::ShaderReflection& Reflection, const char* Name) {
+    for (const plana::rhi::ReflectedBinding& Binding : Reflection.Bindings) {
+        if (Binding.Name == Name) {
+            return &Binding;
+        }
+    }
+    return nullptr;
+}
+
+void RequireSameLayout(
+    const plana::rhi::ShaderReflection& Reflection,
+    const char* BindingName,
+    plana::u32 CppSizeBytes,
+    const std::vector<CppField>& CppFields
+) {
+    INFO("struct read through " << BindingName);
+    const plana::rhi::ReflectedBinding* Binding = FindBinding(Reflection, BindingName);
+    REQUIRE(Binding != nullptr);
+    CHECK(Binding->ElementStrideBytes == CppSizeBytes);
+    // A field added on one side only, or added to both but not to the list below, fails here.
+    REQUIRE(Binding->ElementFields.size() == CppFields.size());
+    for (std::size_t Idx = 0; Idx < CppFields.size(); ++Idx) {
+        const plana::rhi::ReflectedStructField& Slang = Binding->ElementFields[Idx];
+        const CppField& Cpp = CppFields[Idx];
+        INFO(
+            "field #" << Idx << ": Slang " << Slang.Name << " @" << Slang.OffsetBytes << " (" << Slang.SizeBytes
+                      << " B), C++ " << Cpp.Name << " @" << Cpp.OffsetBytes << " (" << Cpp.SizeBytes << " B)"
+        );
+        CHECK(Slang.Name == Cpp.Name);
+        CHECK(Slang.OffsetBytes == Cpp.OffsetBytes);
+        CHECK(Slang.SizeBytes == Cpp.SizeBytes);
+    }
+}
+
+}  // namespace
+
+TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[render][guardrails]") {
+    using plana::render::GpuInstanceData;
+    using plana::render::GpuLocalLight;
+    using plana::render::GpuLocalShadow;
+    using plana::render::GpuMaterialData;
+    using plana::render::GpuSceneGlobals;
+
+    const std::filesystem::path ShaderDir = GetShaderSourceDir();
+    if (!std::filesystem::exists(ShaderDir / "PbrCommon.slang")) {
+        SKIP("Slang shader sources are not available next to the test content directory");
+    }
+
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    plana::rhi::ShaderCompiler Compiler;
+    REQUIRE(Compiler.Initialize());
+
+    // Same declarations as PbrLit.slang; the body touches every buffer so none can be dropped from the layout.
+    const char* ProbeSource = R"(
+        import PbrCommon;
+
+        [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
+        [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
+        [[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
+        [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
+        [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
+        [[vk::binding(1, 0)]] RWStructuredBuffer<float4> ProbeOutBuffers[];
+
+        [shader("compute")]
+        [numthreads(1, 1, 1)]
+        void LayoutProbeMain(uint3 Tid : SV_DispatchThreadID) {
+            ProbeOutBuffers[0][Tid.x] = float4(
+                SceneGlobalsBuffers[0][0].CameraParams.x,
+                InstanceBuffers[0][Tid.x].TintColor.x,
+                MaterialBuffers[0][Tid.x].PbrFactors.x,
+                LocalLightBuffers[0][Tid.x].SpotParams.x + LocalShadowBuffers[0][Tid.x].AtlasRect.x
+            );
+        }
+    )";
+
+    const plana::rhi::CompiledShaderBlob Compiled = Compiler.Compile(
+        plana::rhi::ShaderCompileRequest{
+            .ModuleName = "GpuStructLayoutProbe",
+            .SourceCode = ProbeSource,
+            .EntryPoint = "LayoutProbeMain",
+            .Stage = plana::rhi::ShaderStage::Compute,
+            .SearchPaths = {ShaderDir.string()},
+        }
+    );
+    INFO("Slang diagnostics: " << Compiled.Diagnostics);
+    REQUIRE(Compiled.Success);
+    const plana::rhi::ShaderReflection& Reflection = Compiled.Reflection;
+
+    RequireSameLayout(
+        Reflection,
+        "SceneGlobalsBuffers",
+        sizeof(GpuSceneGlobals),
+        {
+            PLANA_CPP_FIELD(GpuSceneGlobals, CameraRelativeViewProj),
+            PLANA_CPP_FIELD(GpuSceneGlobals, UnjitteredViewProj),
+            PLANA_CPP_FIELD(GpuSceneGlobals, PrevUnjitteredViewProj),
+            PLANA_CPP_FIELD(GpuSceneGlobals, InvViewProj),
+            PLANA_CPP_FIELD(GpuSceneGlobals, CascadeViewProj),
+            PLANA_CPP_FIELD(GpuSceneGlobals, CascadeSplitsViewZ),
+            PLANA_CPP_FIELD(GpuSceneGlobals, SunDirectionAndIntensity),
+            PLANA_CPP_FIELD(GpuSceneGlobals, SunColorAndIblIntensity),
+            PLANA_CPP_FIELD(GpuSceneGlobals, SkyHorizonColor),
+            PLANA_CPP_FIELD(GpuSceneGlobals, SkyZenithColor),
+            PLANA_CPP_FIELD(GpuSceneGlobals, GroundAlbedoColor),
+            PLANA_CPP_FIELD(GpuSceneGlobals, IrradianceCubeBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, PrefilteredCubeBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, SkyCubeBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, BrdfLutBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ShadowArrayBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, CascadeCount),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ExtraVertexBufferBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, MaterialBufferBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ShadowNormalBias),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ShadowPcfRadius),
+            PLANA_CPP_FIELD(GpuSceneGlobals, DebugViewMode),
+            PLANA_CPP_FIELD(GpuSceneGlobals, SkinVertexBufferBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, BonePaletteBufferBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, MorphDeltaBufferBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ActiveMorphBufferBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ScreenOcclusionBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, CameraRelativeView),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ViewportSizeAndInv),
+            PLANA_CPP_FIELD(GpuSceneGlobals, CameraParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonLightParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonSssTintAndStrength),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonRimColorAndStrength),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonRimParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonFaceParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonHairShadowParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonHairSpecParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonHairSpecParams2),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonEyeParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonSpecParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonOutlineParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonOutlineColorAndBias),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonRampAtlasBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonMatCapBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, PrepassDepthBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonScreenAoStrength),
+            PLANA_CPP_FIELD(GpuSceneGlobals, LocalLightBufferBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ClusterGridBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ClusterLightIndexBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, LocalLightCount),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ClusterTilesX),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ClusterTilesY),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ClusterSlices),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonKeyLightIndex),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ClusterZParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, LocalShadowBufferBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, LocalShadowAtlasBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, LocalShadowCount),
+            PLANA_CPP_FIELD(GpuSceneGlobals, LocalShadowAtlasTexel),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonIndirectParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonIndirectRange),
+        }
+    );
+
+    RequireSameLayout(
+        Reflection,
+        "InstanceBuffers",
+        sizeof(GpuInstanceData),
+        {
+            PLANA_CPP_FIELD(GpuInstanceData, CameraRelativeModel),
+            PLANA_CPP_FIELD(GpuInstanceData, PrevCameraRelativeModel),
+            PLANA_CPP_FIELD(GpuInstanceData, BoundingSphere),
+            PLANA_CPP_FIELD(GpuInstanceData, TintColor),
+            PLANA_CPP_FIELD(GpuInstanceData, FirstIndex),
+            PLANA_CPP_FIELD(GpuInstanceData, IndexCount),
+            PLANA_CPP_FIELD(GpuInstanceData, BaseVertex),
+            PLANA_CPP_FIELD(GpuInstanceData, MaterialIndex),
+            PLANA_CPP_FIELD(GpuInstanceData, UvScale),
+            PLANA_CPP_FIELD(GpuInstanceData, Flags),
+            PLANA_CPP_FIELD(GpuInstanceData, ExtraVertexBase),
+            PLANA_CPP_FIELD(GpuInstanceData, SkinVertexBase),
+            PLANA_CPP_FIELD(GpuInstanceData, BonePaletteOffset),
+            PLANA_CPP_FIELD(GpuInstanceData, PrevBonePaletteOffset),
+            PLANA_CPP_FIELD(GpuInstanceData, BoneCount),
+            PLANA_CPP_FIELD(GpuInstanceData, MorphDeltaBase),
+            PLANA_CPP_FIELD(GpuInstanceData, MorphVertexStride),
+            PLANA_CPP_FIELD(GpuInstanceData, ActiveMorphOffset),
+            PLANA_CPP_FIELD(GpuInstanceData, ActiveMorphCount),
+            PLANA_CPP_FIELD(GpuInstanceData, FaceCenterAndRadius),
+            PLANA_CPP_FIELD(GpuInstanceData, FaceForward),
+            PLANA_CPP_FIELD(GpuInstanceData, FaceRight),
+        }
+    );
+
+    RequireSameLayout(
+        Reflection,
+        "MaterialBuffers",
+        sizeof(GpuMaterialData),
+        {
+            PLANA_CPP_FIELD(GpuMaterialData, BaseColorFactor),
+            PLANA_CPP_FIELD(GpuMaterialData, EmissiveAndNormalScale),
+            PLANA_CPP_FIELD(GpuMaterialData, PbrFactors),
+            PLANA_CPP_FIELD(GpuMaterialData, AlbedoBindlessIndex),
+            PLANA_CPP_FIELD(GpuMaterialData, NormalBindlessIndex),
+            PLANA_CPP_FIELD(GpuMaterialData, OrmBindlessIndex),
+            PLANA_CPP_FIELD(GpuMaterialData, EmissiveBindlessIndex),
+            PLANA_CPP_FIELD(GpuMaterialData, CustomBindlessIndex),
+            PLANA_CPP_FIELD(GpuMaterialData, ShadingModel),
+            PLANA_CPP_FIELD(GpuMaterialData, MaterialFlags),
+            PLANA_CPP_FIELD(GpuMaterialData, PartRole),
+            PLANA_CPP_FIELD(GpuMaterialData, CustomParams),
+            PLANA_CPP_FIELD(GpuMaterialData, ToonParams),
+            PLANA_CPP_FIELD(GpuMaterialData, ShadeColorFactor),
+            PLANA_CPP_FIELD(GpuMaterialData, OutlineColor),
+            PLANA_CPP_FIELD(GpuMaterialData, RampBindlessIndex),
+            PLANA_CPP_FIELD(GpuMaterialData, FaceSdfBindlessIndex),
+            PLANA_CPP_FIELD(GpuMaterialData, MatCapBindlessIndex),
+            PLANA_CPP_FIELD(GpuMaterialData, ToonFlags),
+        }
+    );
+
+    RequireSameLayout(
+        Reflection,
+        "LocalLightBuffers",
+        sizeof(GpuLocalLight),
+        {
+            PLANA_CPP_FIELD(GpuLocalLight, PositionAndRange),
+            PLANA_CPP_FIELD(GpuLocalLight, RadianceAndType),
+            PLANA_CPP_FIELD(GpuLocalLight, DirectionAndCosOuter),
+            PLANA_CPP_FIELD(GpuLocalLight, SpotParams),
+        }
+    );
+
+    RequireSameLayout(
+        Reflection,
+        "LocalShadowBuffers",
+        sizeof(GpuLocalShadow),
+        {
+            PLANA_CPP_FIELD(GpuLocalShadow, CameraRelativeViewProj),
+            PLANA_CPP_FIELD(GpuLocalShadow, AtlasRect),
+        }
+    );
+
+    Compiler.Shutdown();
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}

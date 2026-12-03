@@ -2,10 +2,12 @@
 #include <atomic>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,6 +55,56 @@ struct ScopedTempDir {
 };
 
 }  // namespace
+
+TEST_CASE("Material header chunks from older, shorter layouts still decode", "[asset]") {
+    using plana::asset::MaterialBinaryDesc;
+    using plana::asset::MaterialBinaryDescMinBytes;
+
+    MaterialBinaryDesc Cooked{};
+    Cooked.BaseColorFactor = {0.25f, 0.5f, 0.75f, 1.0f};
+    Cooked.ShadingModel = plana::asset::ShadingModelId::Toon;
+    Cooked.PartRole = plana::asset::MaterialPartRole::Hair;
+    Cooked.MatCapTextureHash = {0x1234u, 0x5678u};
+    std::vector<plana::u8> Bytes(sizeof(MaterialBinaryDesc));
+    std::memcpy(Bytes.data(), &Cooked, sizeof(MaterialBinaryDesc));
+
+    SECTION("the current layout round-trips") {
+        MaterialBinaryDesc Decoded{};
+        REQUIRE(plana::asset::DecodeMaterialBinaryDesc(Bytes, Decoded));
+        CHECK(Decoded.BaseColorFactor == Cooked.BaseColorFactor);
+        CHECK(Decoded.ShadingModel == Cooked.ShadingModel);
+        CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
+    }
+
+    SECTION("the first cooked layout decodes with later fields at their defaults") {
+        MaterialBinaryDesc Decoded{};
+        Decoded.BaseColorFactor = {9.0f, 9.0f, 9.0f, 9.0f};
+        REQUIRE(
+            plana::asset::DecodeMaterialBinaryDesc(
+                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescMinBytes),
+                Decoded
+            )
+        );
+        CHECK(Decoded.BaseColorFactor == Cooked.BaseColorFactor);
+        CHECK(Decoded.ShadingModel == plana::asset::ShadingModelId::Toon);
+        CHECK(Decoded.PartRole == plana::asset::MaterialPartRole::Hair);
+        // MatCapTextureHash is the last field of the first layout.
+        CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
+        // When fields are appended, check here that they decode to their defaults from this short chunk.
+    }
+
+    SECTION("too short or larger than this build's layout is rejected") {
+        MaterialBinaryDesc Decoded{};
+        CHECK_FALSE(
+            plana::asset::DecodeMaterialBinaryDesc(
+                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescMinBytes - 8u),
+                Decoded
+            )
+        );
+        Bytes.resize(sizeof(MaterialBinaryDesc) + 8u, 0u);
+        CHECK_FALSE(plana::asset::DecodeMaterialBinaryDesc(Bytes, Decoded));
+    }
+}
 
 TEST_CASE("Asset binary format preserves M4/M8 extension headers and Content-Addressed round-trip", "[asset][m3]") {
     using namespace plana::asset;

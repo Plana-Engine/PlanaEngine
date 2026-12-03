@@ -9,6 +9,7 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <sstream>
+#include <utility>
 
 #include "plana/core/Log.h"
 
@@ -123,6 +124,43 @@ void AppendBlobText(slang::IBlob* Blob, std::string& OutDiagnostics) {
     OutDiagnostics.append(Ptr, Blob->getBufferSize());
 }
 
+void ExtractStructFields(slang::TypeLayoutReflection* StructLayout, std::vector<ReflectedStructField>& OutFields) {
+    const unsigned FieldCount = StructLayout->getFieldCount();
+    for (unsigned FieldIdx = 0; FieldIdx < FieldCount; ++FieldIdx) {
+        slang::VariableLayoutReflection* Field = StructLayout->getFieldByIndex(FieldIdx);
+        if (Field == nullptr) {
+            continue;
+        }
+        const char* FieldName = Field->getName() != nullptr ? Field->getName() : "";
+        const usize Offset = Field->getOffset(SLANG_PARAMETER_CATEGORY_UNIFORM);
+        const usize Size =
+            Field->getTypeLayout() != nullptr ? Field->getTypeLayout()->getSize(SLANG_PARAMETER_CATEGORY_UNIFORM) : 0u;
+        OutFields.push_back(
+            ReflectedStructField{
+                .Name = FieldName,
+                .OffsetBytes = static_cast<u32>(Offset),
+                .SizeBytes = static_cast<u32>(Size),
+            }
+        );
+    }
+}
+
+// The element struct of a `StructuredBuffer<T>` or `StructuredBuffer<T>[]` parameter, or null for anything else.
+slang::TypeLayoutReflection* FindStructuredBufferElement(slang::TypeLayoutReflection* TypeLayout) {
+    if (TypeLayout != nullptr && TypeLayout->getKind() == slang::TypeReflection::Kind::Array) {
+        TypeLayout = TypeLayout->getElementTypeLayout();
+    }
+    if (TypeLayout == nullptr || TypeLayout->getKind() != slang::TypeReflection::Kind::Resource ||
+        (TypeLayout->getResourceShape() & SLANG_RESOURCE_BASE_SHAPE_MASK) != SLANG_STRUCTURED_BUFFER) {
+        return nullptr;
+    }
+    slang::TypeLayoutReflection* Element = TypeLayout->getElementTypeLayout();
+    if (Element == nullptr || Element->getKind() != slang::TypeReflection::Kind::Struct) {
+        return nullptr;
+    }
+    return Element;
+}
+
 void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderReflection& OutReflection) {
     if (Param == nullptr) {
         return;
@@ -143,25 +181,7 @@ void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderRe
         const usize TotalSize = ElementLayout->getSize(SLANG_PARAMETER_CATEGORY_UNIFORM);
         OutReflection.PushConstantBytes = std::max(OutReflection.PushConstantBytes, static_cast<u32>(TotalSize));
 
-        const unsigned FieldCount = ElementLayout->getFieldCount();
-        for (unsigned FieldIdx = 0; FieldIdx < FieldCount; ++FieldIdx) {
-            slang::VariableLayoutReflection* Field = ElementLayout->getFieldByIndex(FieldIdx);
-            if (Field == nullptr) {
-                continue;
-            }
-            const char* FieldName = Field->getName() != nullptr ? Field->getName() : "";
-            const usize Offset = Field->getOffset(SLANG_PARAMETER_CATEGORY_UNIFORM);
-            const usize Size = Field->getTypeLayout() != nullptr
-                ? Field->getTypeLayout()->getSize(SLANG_PARAMETER_CATEGORY_UNIFORM)
-                : 0u;
-            OutReflection.PushConstantFields.push_back(
-                ReflectedPushConstantField{
-                    .Name = FieldName,
-                    .OffsetBytes = static_cast<u32>(Offset),
-                    .SizeBytes = static_cast<u32>(Size),
-                }
-            );
-        }
+        ExtractStructFields(ElementLayout, OutReflection.PushConstantFields);
         return;
     }
 
@@ -177,15 +197,18 @@ void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderRe
         const u32 SetIndex = static_cast<u32>(Param->getBindingSpace());
         const u32 BindingIndex = static_cast<u32>(Param->getBindingIndex());
 
-        OutReflection.Bindings.push_back(
-            ReflectedBinding{
-                .Name = ParamName,
-                .Kind = Kind,
-                .Set = SetIndex,
-                .Binding = BindingIndex,
-                .Count = BindingCount,
-            }
-        );
+        ReflectedBinding Binding{
+            .Name = ParamName,
+            .Kind = Kind,
+            .Set = SetIndex,
+            .Binding = BindingIndex,
+            .Count = BindingCount,
+        };
+        if (slang::TypeLayoutReflection* Element = FindStructuredBufferElement(TypeLayout)) {
+            Binding.ElementStrideBytes = static_cast<u32>(Element->getStride(SLANG_PARAMETER_CATEGORY_UNIFORM));
+            ExtractStructFields(Element, Binding.ElementFields);
+        }
+        OutReflection.Bindings.push_back(std::move(Binding));
     }
 }
 

@@ -28,6 +28,11 @@ namespace plana::render {
 
 namespace {
 
+// GpuInstanceData::Flags carries an override shading model in InstanceOverrideModelMask bits. A new shading model
+// past the mask needs more bits there (and in PbrCommon.slang) before it can be overridden per instance.
+static_assert(static_cast<u32>(asset::ShadingModelId::Toon) <= interop::InstanceOverrideModelMask);
+static_assert(static_cast<u32>(RenderShadingOverride::Toon) - 1u <= interop::InstanceOverrideModelMask);
+
 // GpuFogParams.Flags bits above the beam method (keep in sync with Volumetrics.slang).
 constexpr u32 FogFlagStableFroxels = 1u << 2u;
 constexpr u32 FogFlagXyJitter = 1u << 3u;

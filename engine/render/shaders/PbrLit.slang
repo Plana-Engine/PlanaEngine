@@ -413,10 +413,10 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     float3 FinalHdr = float3(0.0, 0.0, 0.0);
     float2 ScreenOcclusion = SampleScreenOcclusion(Globals, Input.Position.xy);
 
-    if (ShadingModel == 1u) {
+    if (ShadingModel == ShadingModelUnlit) {
         // Unlit shading model
         FinalHdr = BaseColor.rgb + Emissive;
-    } else if (ShadingModel == 2u) {
+    } else if (ShadingModel == ShadingModelToon) {
         // Subculture NPR / PBR hybrid Toon sub-profiles (ToonShading.slang).
         ToonSurface Surface;
         Surface.BaseColor = BaseColor.rgb;
@@ -533,14 +533,14 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         }
     }
 
-    if (Globals.DebugViewMode == 1u) {
+    if (Globals.DebugViewMode == DebugViewWorldNormal) {
         FinalHdr = N * 0.5 + 0.5;
-    } else if (Globals.DebugViewMode == 2u) {
+    } else if (Globals.DebugViewMode == DebugViewOrmMaterial) {
         FinalHdr = float3(Ao, Roughness, Metallic);
-    } else if (Globals.DebugViewMode == 4u) {
+    } else if (Globals.DebugViewMode == DebugViewScreenOcclusion) {
         // Screen-space occlusion: red = AO visibility, green = sun contact shadow visibility.
         FinalHdr = float3(ScreenOcclusion.x, ScreenOcclusion.y, 0.0);
-    } else if (Globals.DebugViewMode == 3u) {
+    } else if (Globals.DebugViewMode == DebugViewCsmCascades) {
         float ViewDist = length(Input.CameraRelativePos);
         if (ViewDist < Globals.CascadeSplitsViewZ.x) {
             FinalHdr *= float3(1.2, 0.6, 0.6);
