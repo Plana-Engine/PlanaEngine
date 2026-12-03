@@ -1293,6 +1293,7 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
                     .StiffnessScale = std::max(0.0f, SafeScale(Spring.StiffnessScale)),
                     .GravityScale = SafeScale(Spring.GravityScale),
                     .DragScale = std::max(0.0f, SafeScale(Spring.DragScale)),
+                    .AnchorInertiaScale = std::max(0.0f, SafeScale(Spring.AnchorInertiaScale)),
                 },
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,

@@ -17,6 +17,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/render/ProceduralGeometry.h"
+#include "plana/render/ShaderInterop.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/LightUnits.h"
@@ -45,6 +46,22 @@ render::RenderShadingOverride ToRenderShadingOverride(world::ShadingModelOverrid
         case world::ShadingModelOverride::FromMaterial:
         default:
             return render::RenderShadingOverride::FromMaterial;
+    }
+}
+
+u32 ToRenderDebugView(world::TuningDebugView View) noexcept {
+    switch (View) {
+        case world::TuningDebugView::WorldNormal:
+            return render::interop::DebugViewWorldNormal;
+        case world::TuningDebugView::OrmMaterial:
+            return render::interop::DebugViewOrmMaterial;
+        case world::TuningDebugView::CsmCascades:
+            return render::interop::DebugViewCsmCascades;
+        case world::TuningDebugView::ScreenOcclusion:
+            return render::interop::DebugViewScreenOcclusion;
+        case world::TuningDebugView::Lit:
+        default:
+            return render::interop::DebugViewLit;
     }
 }
 
@@ -102,7 +119,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     Scene.PostProcess.AutoExposureMaxCompensationEv = EngineParams.AutoExposureMaxCompensationEv;
     Scene.PostProcess.AdaptationSpeed = EngineParams.ExposureAdaptationSpeed;
     Scene.PostProcess.GpuCullingEnabled = EngineParams.GpuCullingEnabled;
-    Scene.PostProcess.DebugViewMode = static_cast<u32>(EngineParams.RenderDebugView);
+    Scene.PostProcess.DebugViewMode = ToRenderDebugView(EngineParams.RenderDebugView);
 
     if (Self->RendererLayer != nullptr && Self->RendererLayer->GetViewportHeight() > 0) {
         Scene.Camera.AspectRatio = static_cast<f32>(Self->RendererLayer->GetViewportWidth()) /

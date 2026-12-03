@@ -87,6 +87,14 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"ToonFlagHasShadeColor", plana::asset::MaterialToonFlags::HasShadeColor},
         {"ToonFlagDisableSeeThrough", plana::asset::MaterialToonFlags::DisableSeeThrough},
         {"ToonFlagEyeParallax", plana::asset::MaterialToonFlags::EyeParallax},
+        {"ShadingModelLitPbr", static_cast<plana::u32>(plana::asset::ShadingModelId::LitPbr)},
+        {"ShadingModelUnlit", static_cast<plana::u32>(plana::asset::ShadingModelId::Unlit)},
+        {"ShadingModelToon", static_cast<plana::u32>(plana::asset::ShadingModelId::Toon)},
+        {"DebugViewLit", interop::DebugViewLit},
+        {"DebugViewWorldNormal", interop::DebugViewWorldNormal},
+        {"DebugViewOrmMaterial", interop::DebugViewOrmMaterial},
+        {"DebugViewCsmCascades", interop::DebugViewCsmCascades},
+        {"DebugViewScreenOcclusion", interop::DebugViewScreenOcclusion},
         {"PartRoleNone", static_cast<plana::u32>(MaterialPartRole::None)},
         {"PartRoleFace", static_cast<plana::u32>(MaterialPartRole::Face)},
         {"PartRoleSkin", static_cast<plana::u32>(MaterialPartRole::Skin)},
@@ -108,7 +116,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
 
     SECTION("every Slang flag constant is mirrored on the C++ side") {
         static const std::regex SharedName(
-            "^(InstanceFlag|InstanceOverride|MaterialFlag|PassFlag|CullFilter|ToonFlag|PartRole)"
+            "^(InstanceFlag|InstanceOverride|MaterialFlag|PassFlag|CullFilter|ToonFlag|PartRole|ShadingModel|DebugView)"
         );
         for (const auto& [Name, Value] : SlangConstants) {
             if (std::regex_search(Name, SharedName)) {
@@ -125,6 +133,23 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         for (const auto& [FileName, Source] : Sources) {
             INFO("shader: " << FileName);
             CHECK_FALSE(std::regex_search(Source, LiteralMask));
+        }
+    }
+
+    SECTION("shaders compare shading models and debug views by name, never by literal") {
+        static const std::regex LiteralCompare(R"((ShadingModel|DebugViewMode)\s*(==|!=|<=|>=|<|>)\s*\d)");
+        for (const auto& [FileName, Source] : Sources) {
+            INFO("shader: " << FileName);
+            CHECK_FALSE(std::regex_search(Source, LiteralCompare));
+        }
+    }
+
+    SECTION("every shading model fits the per-instance override bits") {
+        for (const auto& [Name, Value] : SlangConstants) {
+            if (Name.starts_with("ShadingModel")) {
+                INFO("shading model " << Name << " = " << Value << " needs more InstanceOverrideModel bits");
+                CHECK(Value <= interop::InstanceOverrideModelMask);
+            }
         }
     }
 }
