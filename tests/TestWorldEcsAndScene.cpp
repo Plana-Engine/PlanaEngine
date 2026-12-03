@@ -655,7 +655,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
             }
 
             // Cross-entity links are one world::EntityRef field (saved as the Uuid), never a name to look up or a
-            // separate *_entity_uuid / *_entity_name pair (AGENTS.md rule 9).
+            // separate *_entity_uuid / *_entity_name pair (AGENTS.md rule `ecs-state-placement`).
             if (plana::core::HasFieldFlag(Field.Flags, plana::core::FieldFlags::Serializable)) {
                 CHECK_FALSE(Field.JsonKey.ends_with("_entity_name"));
                 CHECK_FALSE(Field.JsonKey.ends_with("_entity_uuid"));

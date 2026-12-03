@@ -143,6 +143,9 @@ struct TextureAssetData {
 
 struct MaterialAssetData {
     std::string LogicalPath;
+    // Material name in the source glTF (what `<model>.cook.json` rules match). Empty for materials cooked before
+    // the cooker recorded it.
+    std::string SourceName;
     core::Uuid ContentHash{};
     MaterialBinaryDesc Desc{};
     std::string AlbedoTexturePath;

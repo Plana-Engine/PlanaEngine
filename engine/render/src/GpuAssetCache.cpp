@@ -332,6 +332,8 @@ struct GpuAssetCache::ImplState {
 
     std::unordered_map<std::string, CachedGpuTexture, TransparentStringHash, std::equal_to<>> TexturesByPath;
     std::unordered_map<std::string, CachedGpuMaterial, TransparentStringHash, std::equal_to<>> MaterialsByPath;
+    // Live material look overrides (RenderScene::MaterialOverrides); ResolveMaterialIndex prefers them.
+    std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
     std::unordered_map<std::string, CachedGpuMesh, TransparentStringHash, std::equal_to<>> MeshesByPath;
     std::vector<DeferredArenaFreeEntry> PendingArenaFrees;
 
@@ -602,47 +604,54 @@ struct GpuAssetCache::ImplState {
         const u32 FaceSdfIdx = ResolveOptional(Entry.FaceSdfPath);
         const u32 MatCapIdx = ResolveOptional(Entry.MatCapPath);
 
+        const asset::MaterialBinaryDesc* Override = nullptr;
+        if (MaterialOverrides) {
+            const auto Found = MaterialOverrides->find(MaterialPath);
+            Override = (Found != MaterialOverrides->end()) ? &Found->second : nullptr;
+        }
+        const asset::MaterialBinaryDesc& Desc = (Override != nullptr) ? *Override : CpuMat->Desc;
+
         GpuMaterialData Updated{};
         Updated.BaseColorFactor = core::Vec4{
-            CpuMat->Desc.BaseColorFactor[0],
-            CpuMat->Desc.BaseColorFactor[1],
-            CpuMat->Desc.BaseColorFactor[2],
-            CpuMat->Desc.BaseColorFactor[3],
+            Desc.BaseColorFactor[0],
+            Desc.BaseColorFactor[1],
+            Desc.BaseColorFactor[2],
+            Desc.BaseColorFactor[3],
         };
         Updated.EmissiveAndNormalScale = core::Vec4{
-            CpuMat->Desc.EmissiveFactor[0],
-            CpuMat->Desc.EmissiveFactor[1],
-            CpuMat->Desc.EmissiveFactor[2],
-            CpuMat->Desc.NormalScale,
+            Desc.EmissiveFactor[0],
+            Desc.EmissiveFactor[1],
+            Desc.EmissiveFactor[2],
+            Desc.NormalScale,
         };
         Updated.PbrFactors = core::Vec4{
-            CpuMat->Desc.MetallicFactor,
-            std::clamp(CpuMat->Desc.RoughnessFactor, 0.045f, 1.0f),
-            CpuMat->Desc.OcclusionStrength,
-            CpuMat->Desc.AlphaCutoff,
+            Desc.MetallicFactor,
+            std::clamp(Desc.RoughnessFactor, 0.045f, 1.0f),
+            Desc.OcclusionStrength,
+            Desc.AlphaCutoff,
         };
         Updated.AlbedoBindlessIndex = AlbedoIdx;
         Updated.NormalBindlessIndex = NormalIdx;
         Updated.OrmBindlessIndex = OrmIdx;
         Updated.EmissiveBindlessIndex = EmissiveIdx;
         Updated.CustomBindlessIndex = CustomIdx;
-        Updated.ShadingModel = static_cast<u32>(CpuMat->Desc.ShadingModel);
+        Updated.ShadingModel = static_cast<u32>(Desc.ShadingModel);
         Updated.MaterialFlags =
-            (CpuMat->Desc.AlphaMode == asset::MaterialAlphaMode::Mask ? interop::MaterialFlagAlphaMask : 0u) |
-            (CpuMat->Desc.DoubleSided != 0 ? interop::MaterialFlagDoubleSided : 0u) |
-            (CpuMat->Desc.AlphaMode == asset::MaterialAlphaMode::Blend ? interop::MaterialFlagAlphaBlend : 0u);
-        Updated.PartRole = static_cast<u32>(CpuMat->Desc.PartRole);
+            (Desc.AlphaMode == asset::MaterialAlphaMode::Mask ? interop::MaterialFlagAlphaMask : 0u) |
+            (Desc.DoubleSided != 0 ? interop::MaterialFlagDoubleSided : 0u) |
+            (Desc.AlphaMode == asset::MaterialAlphaMode::Blend ? interop::MaterialFlagAlphaBlend : 0u);
+        Updated.PartRole = static_cast<u32>(Desc.PartRole);
         const auto ToVec4 = [](const std::array<f32, 4>& Src) {
             return core::Vec4{Src[0], Src[1], Src[2], Src[3]};
         };
-        Updated.CustomParams = ToVec4(CpuMat->Desc.CustomParams);
-        Updated.ToonParams = ToVec4(CpuMat->Desc.ToonParams);
-        Updated.ShadeColorFactor = ToVec4(CpuMat->Desc.ShadeColorFactor);
-        Updated.OutlineColor = ToVec4(CpuMat->Desc.OutlineColor);
+        Updated.CustomParams = ToVec4(Desc.CustomParams);
+        Updated.ToonParams = ToVec4(Desc.ToonParams);
+        Updated.ShadeColorFactor = ToVec4(Desc.ShadeColorFactor);
+        Updated.OutlineColor = ToVec4(Desc.OutlineColor);
         Updated.RampBindlessIndex = RampIdx;
         Updated.FaceSdfBindlessIndex = FaceSdfIdx;
         Updated.MatCapBindlessIndex = MatCapIdx;
-        Updated.ToonFlags = CpuMat->Desc.ToonFlags;
+        Updated.ToonFlags = Desc.ToonFlags;
 
         GpuMaterialData& Dst = MaterialCpuTable[Entry.MaterialSlotIndex];
         if (Dst != Updated) {
@@ -1015,6 +1024,10 @@ bool GpuAssetCache::IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept {
         return false;
     }
     return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & interop::MaterialFlagAlphaBlend) != 0u;
+}
+
+void GpuAssetCache::SetMaterialOverrides(std::shared_ptr<const MaterialOverrideMap> Overrides) noexcept {
+    Impl->MaterialOverrides = std::move(Overrides);
 }
 
 const GpuMaterialData* GpuAssetCache::FindMaterialData(u32 MaterialIndex) const noexcept {
