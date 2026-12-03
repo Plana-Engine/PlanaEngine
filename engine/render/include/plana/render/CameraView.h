@@ -148,10 +148,10 @@ struct ToonShadingParams {
     // Sky fill added on top of the ramp. Other toon shaders keep it small (UTS / lilToon default 0) because the ramp
     // shadow tint already sets the shaded side; 0.75 washed the shaded half of a sunny face up to the lit half.
     f32 AmbientScale = 0.45f;
-    // Each light's exposed diffuse radiance on a toon character is capped at this value (hue kept), like UTS
-    // "Limit Light Intensity" / lilToon's light max of 1, so strong sun or spots cannot push lit skin into tone-map
-    // white-out. Dim scenes are unaffected.
-    f32 DirectLightMax = 1.0f;
+    // Cap on a toon character's exposed light, hue kept (like UTS "Limit Light Intensity" / lilToon's light max of
+    // 1): the key light plus sky fill together, and each other local light on its own. Keeps lit skin below tone-map
+    // white in strong sun or spots; dim scenes are unaffected.
+    f32 LightMax = 1.0f;
     f32 IblFlatten = 0.75f;
     f32 MinShadowLight = 0.0f;
     // Character indirect light (Wuthering Waves, Unreal Fest 2025): normals lean toward the camera, head parts use a

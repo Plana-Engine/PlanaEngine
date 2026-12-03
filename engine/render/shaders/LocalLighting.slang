@@ -156,7 +156,7 @@ float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragCoord, float3
             continue;
         }
         Radiance *= EvaluateLocalShadow(Globals, Light, P, GeomN);
-        // Cap each light's exposed diffuse radiance (hue kept) like the key light (ToonShading LimitToonLight).
+        // Cap each light's exposed diffuse radiance (hue kept), like the key light + fill cap in ToonShading.
         float Peak = max(Radiance.r, max(Radiance.g, Radiance.b)) * DiffuseScale;
         if (Peak > Globals.ToonLightLimitParams.x) {
             Radiance *= Globals.ToonLightLimitParams.x / Peak;

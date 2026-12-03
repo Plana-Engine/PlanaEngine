@@ -214,7 +214,7 @@ public struct GpuSceneGlobals {
     public float4 ToonIndirectRangeAndSelfShadow;
 
     // Toon light limit + rim direction block (16 bytes).
-    public float4 ToonLightLimitParams;    // x=DirectLightMax (exposed, per light), y=RimLightFacing
+    public float4 ToonLightLimitParams;    // x=LightMax (exposed key+fill, and per local light), y=RimLightFacing
 };
 
 // Matches GpuLocalLight in RendererGpuTypes.h (64 bytes). Positions are camera-relative.

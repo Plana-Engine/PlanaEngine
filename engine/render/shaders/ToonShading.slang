@@ -57,12 +57,6 @@ float3 ToonHsvToRgb(float3 Hsv) {
     return Hsv.z * lerp(float3(1.0, 1.0, 1.0), K, Hsv.y);
 }
 
-// Caps an exposed light radiance at MaxValue (largest channel) while keeping its hue (UTS "Limit Light Intensity").
-float3 LimitToonLight(float3 Radiance, float MaxValue) {
-    float Peak = max(Radiance.r, max(Radiance.g, Radiance.b));
-    return (Peak > MaxValue) ? Radiance * (MaxValue / Peak) : Radiance;
-}
-
 float SampleToonSceneViewDepth(GpuSceneGlobals Globals, float2 Uv) {
     float DeviceDepth =
         BindlessTextures[NonUniformResourceIndex(Globals.PrepassDepthBindless)]
@@ -311,12 +305,21 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
     Irradiance = ToonHsvToRgb(IrradianceHsv);
 
     float3 AmbientLight = Irradiance * (IblIntensity * Globals.ToonLightParams.y);
+    float3 DirectLight = SunRadiance * (Globals.ToonLightParams.x / Pi);
+
+    // Key light + sky fill together stay under LightMax (hue kept), like lilToon's light max limit, so lit skin
+    // (BaseColor * total light) stays below tone-map white in strong sun. Dim scenes are untouched.
+    float3 TotalLight = DirectLight + AmbientLight;
+    float TotalPeak = max(TotalLight.r, max(TotalLight.g, TotalLight.b));
+    if (TotalPeak > Globals.ToonLightLimitParams.x) {
+        float Cap = Globals.ToonLightLimitParams.x / TotalPeak;
+        DirectLight *= Cap;
+        AmbientLight *= Cap;
+    }
+    DirectLight = max(DirectLight, float3(Globals.ToonLightParams.w, Globals.ToonLightParams.w, Globals.ToonLightParams.w));
+
     float ScreenAo = IsFaceLike ? 1.0 : lerp(1.0, S.ScreenAo, saturate(Globals.ToonScreenAoStrength));
     float3 Ambient = S.BaseColor * AmbientLight * (lerp(1.0, S.Ao, 0.5) * ScreenAo);
-
-    float3 DirectLight =
-        max(LimitToonLight(SunRadiance * (Globals.ToonLightParams.x / Pi), Globals.ToonLightLimitParams.x),
-            float3(Globals.ToonLightParams.w, Globals.ToonLightParams.w, Globals.ToonLightParams.w));
 
     return Diffuse * DirectLight + (Specular + Rim) * (DirectLight + AmbientLight * 0.5) + Ambient +
            S.Emissive;
