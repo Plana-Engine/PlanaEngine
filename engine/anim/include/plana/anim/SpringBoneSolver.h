@@ -81,8 +81,11 @@ private:
 
 struct SpringBoneSimJoint {
     u32 JointIndex = 0;
-    // Skeleton joint whose animated local translation defines the tail; -1 = virtual tail.
-    i32 TailJointIndex = -1;
+    // The tail is VirtualTailLocal in the frame of the last joint on the tail path (SpringBoneRig::TailPaths), a
+    // run of descendants from the direct child down: one joint for an ordinary chain link, several when rigid
+    // joints sit between this joint and the next swinging one, none for a virtual tail in this joint's own frame.
+    u32 TailPathBegin = 0;
+    u32 TailPathCount = 0;
     core::Vec3 VirtualTailLocal{0.0f, 0.0f, 0.0f};
     f32 HitRadius = 0.0f;
     f32 Stiffness = 1.0f;
@@ -122,6 +125,7 @@ struct SpringBoneRig {
     u32 ChainCount = 0;
     std::vector<SpringBoneRigNode> Nodes;  // parent-before-child order
     std::vector<SpringBoneSimJoint> SimJoints;
+    std::vector<u32> TailPaths;
     std::vector<SpringBoneRigCollider> Colliders;
     std::vector<u32> ColliderRefs;
 };
@@ -133,6 +137,12 @@ struct SpringBoneSimState {
     bool SimInitialized = false;
     std::vector<core::Vec3> CurrentTails;
     std::vector<core::Vec3> PrevTails;
+    // Animated joint head / rest tail of every spring joint and the posed colliders at the end of the last
+    // committed tick. Substeps move these toward the new tick's pose instead of jumping there in the first
+    // substep, which would turn one tick of bone motion into one substep of tail velocity.
+    std::vector<core::Vec3> PrevJointHeads;
+    std::vector<core::Vec3> PrevRestTails;
+    std::vector<SpringBoneModelCollider> PrevModelColliders;
     // Per-step scratch (colliders posed in model space), sized with the tails.
     std::vector<SpringBoneModelCollider> ModelColliders;
     core::WorldPos64 PrevEntityWorldPos{0.0, 0.0, 0.0};

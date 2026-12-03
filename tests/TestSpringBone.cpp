@@ -7,8 +7,10 @@
 #include <fstream>
 #include <functional>
 #include <nlohmann/json.hpp>
+#include <numbers>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "TestTempPath.h"
@@ -296,7 +298,7 @@ TEST_CASE(
                          "gravityDir": [0.6, -0.8, 0.0], "dragForce": 0.4},
                         {"node": 3, "hitRadius": 0.015, "stiffness": 0.7, "gravityPower": 0.2, "dragForce": 0.35,
                          "extras": {"plana": {"maxAngle": 0.5}}},
-                        {"node": 4},
+                        {"node": 4, "extras": {"plana": {"rigid": true}}},
                         {"node": 6}
                     ]
                 }]
@@ -342,6 +344,8 @@ TEST_CASE(
         // Plana extension: MMD joint rotation limit carried by the PMX converter.
         CHECK(Spring.Joints[0].MaxAngleRad == 0.0f);
         CHECK(Spring.Joints[1].MaxAngleRad == Catch::Approx(0.5f));
+        CHECK_FALSE(Spring.Joints[1].Rigid);
+        CHECK(Spring.Joints[2].Rigid);
         // VRM 1.0 defaults for omitted joint parameters.
         CHECK(Spring.Joints[2].JointName == "HairC");
         CHECK(Spring.Joints[2].Stiffness == Catch::Approx(1.0f));
@@ -371,6 +375,8 @@ TEST_CASE(
         // Unlimited joints keep the pre-M8 avatar JSON (no "max_angle_rad" key).
         CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].contains("max_angle_rad"));
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][1]["max_angle_rad"] == Catch::Approx(0.5f));
+        CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][1].contains("rigid"));
+        CHECK(Parsed["spring_bones"]["springs"][0]["joints"][2]["rigid"] == true);
 
         asset::HumanoidAvatarData Reloaded{};
         REQUIRE(asset::ParseHumanoidAvatarFromJson(JsonText, Reloaded, &Skeleton));
@@ -386,6 +392,8 @@ TEST_CASE(
         CHECK(Reloaded.SpringBones.Springs[0].Joints[0].GravityDir.x == Catch::Approx(0.6f));
         CHECK(Reloaded.SpringBones.Springs[0].Joints[0].MaxAngleRad == 0.0f);
         CHECK(Reloaded.SpringBones.Springs[0].Joints[1].MaxAngleRad == Catch::Approx(0.5f));
+        CHECK_FALSE(Reloaded.SpringBones.Springs[0].Joints[1].Rigid);
+        CHECK(Reloaded.SpringBones.Springs[0].Joints[2].Rigid);
 
         // Avatars cooked before M6 (no "spring_bones" key) still load.
         asset::HumanoidAvatarData Legacy{};
@@ -842,6 +850,109 @@ TEST_CASE("M8 SpringBone max angle cone and quality counters", "[anim][springbon
     Clamped.Input.DeltaSeconds = 0.0f;
     Clamped.Tick();
     CHECK(Clamped.State.LastAngleClamps == Clamps);
+}
+
+TEST_CASE("M8 SpringBone substeps follow the animated pose through the tick", "[anim][springbone][m8]") {
+    // The head shakes, then stops, swinging a hair chain against its angle limits. Substeps must move the joints
+    // along the head's path: if the first substep took the whole tick's motion, the tails would get several times
+    // the real velocity and the chain would whip harder the more substeps run (3.6x tip speed at 4 substeps).
+    asset::SpringBoneSetDesc Desc{};
+    Desc.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.4f));
+    for (asset::SpringBoneJointDesc& Joint : Desc.Springs[0].Joints) {
+        Joint.MaxAngleRad = 0.3f;
+    }
+    const auto PeakWhip = [&Desc](u32 Substeps) {
+        SolverHarness Harness(Desc);
+        Harness.Tuning.Substeps = Substeps;
+        f32 PeakLag = 0.0f;
+        f32 PeakSpeed = 0.0f;
+        core::Vec3 PrevTip{0.0f};
+        core::Vec3 PrevRestTip{0.0f};
+        for (int Tick = 0; Tick < 150; ++Tick) {
+            if (Tick < 90) {
+                const f32 Yaw = 0.7f * std::sin(static_cast<f32>(Tick) * (4.0f * std::numbers::pi_v<f32> / 60.0f));
+                Harness.LocalPoses[HeadJoint].Rotation = glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f}) *
+                    glm::angleAxis(0.4f * Yaw, core::Vec3{1.0f, 0.0f, 0.0f});
+            } else {
+                Harness.LocalPoses[HeadJoint].Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+            }
+            Harness.Tick();
+            REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
+            PeakLag = std::max(PeakLag, Harness.MaxDeviationFromRest());
+            // Tip speed relative to the animated tip, measured tick to tick (independent of the substep size).
+            const core::Vec3 Tip = Harness.JointPos(HairDJoint);
+            const core::Vec3 RestTip = Harness.RestPos(HairDJoint);
+            if (Tick > 0) {
+                PeakSpeed = std::max(PeakSpeed, glm::length((Tip - PrevTip) - (RestTip - PrevRestTip)) * 60.0f);
+            }
+            PrevTip = Tip;
+            PrevRestTip = RestTip;
+        }
+        // Settled: the chain hangs at rest again.
+        CHECK(Harness.MaxDeviationFromRest() < 0.01f);
+        return std::pair{PeakLag, PeakSpeed};
+    };
+    const auto [LagOne, SpeedOne] = PeakWhip(1u);
+    const auto [LagTwo, SpeedTwo] = PeakWhip(2u);
+    const auto [LagFour, SpeedFour] = PeakWhip(4u);
+    INFO("peak lag 1/2/4 substeps " << LagOne << " / " << LagTwo << " / " << LagFour);
+    INFO("peak relative tip speed 1/2/4 substeps " << SpeedOne << " / " << SpeedTwo << " / " << SpeedFour);
+    CHECK(LagOne > 0.05f);
+    CHECK(LagTwo == Catch::Approx(LagOne).epsilon(0.25));
+    CHECK(LagFour == Catch::Approx(LagOne).epsilon(0.25));
+    CHECK(SpeedTwo < 1.25f * SpeedOne);
+    CHECK(SpeedFour < 1.25f * SpeedOne);
+}
+
+TEST_CASE("M8 SpringBone rigid joints swing with the joint above them", "[anim][springbone][m8]") {
+    // HairB and HairC are rigid (MMD joints with no rotation range): HairA aims at HairD, and the three
+    // bones stay a straight rod while sideways gravity swings it.
+    asset::SpringBoneSetDesc Desc{};
+    Desc.Springs.push_back(MakeHairSpring(0.05f, 0.0f, 0.4f));
+    Desc.Springs[0].Joints[1].Rigid = true;
+    Desc.Springs[0].Joints[2].Rigid = true;
+    for (asset::SpringBoneJointDesc& Joint : Desc.Springs[0].Joints) {
+        Joint.GravityPower = 2.0f;
+        Joint.GravityDir = core::Vec3{1.0f, 0.0f, 0.0f};
+    }
+    SolverHarness Harness(Desc);
+    REQUIRE(Harness.Rig.SimJoints.size() == 1u);
+    CHECK(Harness.Rig.SimJoints[0].JointIndex == HairAJoint);
+    CHECK(Harness.Rig.SimJoints[0].TailPathCount == 3u);
+    CHECK(Harness.Rig.ChainCount == 1u);
+    for (int Tick = 0; Tick < 120; ++Tick) {
+        Harness.Tick();
+        REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
+    }
+    // Swung far to +X ...
+    CHECK(Harness.JointPos(HairDJoint).x - Harness.RestPos(HairDJoint).x > 0.2f);
+    // ... as one straight rod: every rigid bone keeps its rest angle to the bone above it.
+    const core::Vec3 RodDir = glm::normalize(Harness.JointPos(HairDJoint) - Harness.JointPos(HairAJoint + 1u));
+    for (usize Joint = HairAJoint + 1u; Joint < HairDJoint; ++Joint) {
+        const core::Vec3 BoneDir = glm::normalize(Harness.JointPos(Joint + 1u) - Harness.JointPos(Joint));
+        CHECK(glm::dot(BoneDir, RodDir) > 0.99999f);
+    }
+
+    // A chain that is rigid all the way down is not simulated at all.
+    asset::SpringBoneSetDesc AllRigid = Desc;
+    for (asset::SpringBoneJointDesc& Joint : AllRigid.Springs[0].Joints) {
+        Joint.Rigid = true;
+    }
+    SolverHarness Frozen(AllRigid);
+    CHECK(Frozen.Rig.SimJoints.empty());
+    CHECK(Frozen.Rig.ChainCount == 0u);
+    Frozen.Tick();
+    CHECK(Frozen.MaxDeviationFromRest() < 1e-6f);
+
+    // A rigid run at the end of a chain with a virtual tail: the last swinging joint aims at that tail.
+    asset::SpringBoneSetDesc VirtualEnd{};
+    VirtualEnd.Springs.push_back(MakeHairSpring(0.05f, 2.0f, 0.4f));
+    VirtualEnd.Springs[0].Joints[3].Rigid = true;
+    VirtualEnd.Springs[0].EndTailLocalOffset = core::Vec3{0.0f, -0.1f, 0.0f};
+    SolverHarness Tailed(VirtualEnd);
+    REQUIRE(Tailed.Rig.SimJoints.size() == 3u);
+    CHECK(Tailed.Rig.SimJoints[2].TailPathCount == 1u);
+    CHECK(Tailed.Rig.SimJoints[2].VirtualTailLocal.y == Catch::Approx(-0.1f));
 }
 
 TEST_CASE("M6 SpringBone inertia clamp, teleport reset, and anim LOD catch-up", "[anim][springbone][m6]") {

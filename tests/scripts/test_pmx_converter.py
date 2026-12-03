@@ -413,7 +413,8 @@ class RigidSpringTest(unittest.TestCase):
                                      spring_rotation=(0, 0, 0))
         ext = self.build(bones, bodies, [locked, free])
         joints = ext["springs"][0]["joints"]
-        self.assertAlmostEqual(joints[0]["extras"]["plana"]["maxAngle"], 0.01)
+        # A joint with no rotation range is rigid: it swings with the joint above it instead of a tiny cone.
+        self.assertEqual(joints[0]["extras"]["plana"], {"rigid": True})
         self.assertAlmostEqual(joints[0]["stiffness"], 4.0)
         self.assertNotIn("extras", joints[1])
 
