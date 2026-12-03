@@ -8,11 +8,12 @@
 #include <unordered_map>
 #include <vector>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/core/Types.h"
 
 namespace plana::cooker {
 
-inline constexpr usize MaxSkeletonJoints = 1024;
+inline constexpr usize MaxSkeletonJoints = asset::MaxSkeletonJoints;
 
 struct SkeletonJointOrderInput {
     // Parent node per node, -1 for roots.

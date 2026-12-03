@@ -1,7 +1,9 @@
+#include <array>
 #include <atomic>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -201,6 +203,116 @@ TEST_CASE(
     Assets.ReleaseTexture(TexHandle);
     REQUIRE(Assets.CollectUnreferenced() == 4u);
 
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+#endif
+}
+
+TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[asset][cooker]") {
+#if defined(PLANA_HAS_COOKER)
+    // MMD models with many physics bones have over 1024 skin joints; a cap there dropped the extra joints and left
+    // their vertices bound to the wrong ones. A 1200-joint chain with one triangle bound to the last joint.
+    ScopedTempDir Temp("plana_big_skeleton_test");
+    constexpr plana::u32 JointCount = 1200u;
+    constexpr plana::u16 LastJoint = JointCount - 1u;
+    std::vector<plana::u8> Bin;
+    const auto Append = [&Bin](const void* Data, std::size_t Size) {
+        const auto* Bytes = static_cast<const plana::u8*>(Data);
+        Bin.insert(Bin.end(), Bytes, Bytes + Size);
+    };
+    const std::array<float, 9> Positions{0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    Append(Positions.data(), sizeof(Positions));
+    for (int V = 0; V < 3; ++V) {
+        const std::array<plana::u16, 4> Joints{LastJoint, 0u, 0u, 0u};
+        Append(Joints.data(), sizeof(Joints));
+    }
+    for (int V = 0; V < 3; ++V) {
+        const std::array<float, 4> Weights{1.0f, 0.0f, 0.0f, 0.0f};
+        Append(Weights.data(), sizeof(Weights));
+    }
+    const std::array<plana::u16, 4> Indices{0u, 1u, 2u, 0u};
+    Append(Indices.data(), sizeof(Indices));
+    {
+        std::ofstream Out(Temp.Path / "big.bin", std::ios::binary);
+        Out.write(reinterpret_cast<const char*>(Bin.data()), static_cast<std::streamsize>(Bin.size()));
+    }
+
+    nlohmann::json Nodes = nlohmann::json::array();
+    nlohmann::json SkinJoints = nlohmann::json::array();
+    for (plana::u32 J = 0; J < JointCount; ++J) {
+        nlohmann::json Node{{"name", "Joint" + std::to_string(J)}, {"translation", {0.0, 0.01, 0.0}}};
+        if (J + 1u < JointCount) {
+            Node["children"] = {J + 1u};
+        }
+        Nodes.push_back(Node);
+        SkinJoints.push_back(J);
+    }
+    Nodes.push_back({{"name", "Body"}, {"mesh", 0}, {"skin", 0}});
+    nlohmann::json Scene{{"nodes", {0, JointCount}}};
+    const nlohmann::json Gltf{
+        {"asset", {{"version", "2.0"}}},
+        {"scene", 0},
+        {"scenes", {Scene}},
+        {"nodes", Nodes},
+        {"skins", {{{"joints", SkinJoints}}}},
+        {"meshes",
+         {{{"primitives", {{{"attributes", {{"POSITION", 0}, {"JOINTS_0", 1}, {"WEIGHTS_0", 2}}}, {"indices", 3}}}}}}},
+        {"buffers", {{{"uri", "big.bin"}, {"byteLength", Bin.size()}}}},
+        {"bufferViews",
+         {{{"buffer", 0}, {"byteOffset", 0}, {"byteLength", 36}},
+          {{"buffer", 0}, {"byteOffset", 36}, {"byteLength", 24}},
+          {{"buffer", 0}, {"byteOffset", 60}, {"byteLength", 48}},
+          {{"buffer", 0}, {"byteOffset", 108}, {"byteLength", 6}}}},
+        {"accessors",
+         {{{"bufferView", 0},
+           {"componentType", 5126},
+           {"count", 3},
+           {"type", "VEC3"},
+           {"min", {0.0, 0.0, 0.0}},
+           {"max", {1.0, 1.0, 0.0}}},
+          {{"bufferView", 1}, {"componentType", 5123}, {"count", 3}, {"type", "VEC4"}},
+          {{"bufferView", 2}, {"componentType", 5126}, {"count", 3}, {"type", "VEC4"}},
+          {{"bufferView", 3}, {"componentType", 5123}, {"count", 3}, {"type", "SCALAR"}}}},
+    };
+    {
+        std::ofstream Out(Temp.Path / "big.gltf");
+        Out << Gltf.dump();
+    }
+
+    plana::cooker::GltfCookOptions Opts{};
+    Opts.GenerateLods = false;
+    Opts.GenerateMipmaps = false;
+    Opts.LogicalPrefix = "big";
+    const plana::cooker::GltfCookSummary Cook =
+        plana::cooker::CookGltfFile((Temp.Path / "big.gltf").string(), (Temp.Path / "cooked").string(), Opts);
+    INFO("Cook error: " << Cook.ErrorMessage);
+    REQUIRE(Cook.Success);
+    REQUIRE(Cook.SkeletonsCooked == 1u);
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsCfg{};
+    VfsCfg.CustomContentRoot = Temp.Path.string();
+    REQUIRE(Vfs.Initialize(VfsCfg));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+
+    const auto SkelHandle = Assets.LoadSkeletonSync("big/skeleton");
+    const auto Skeleton = Assets.GetSkeleton(SkelHandle);
+    REQUIRE(Skeleton != nullptr);
+    CHECK(Skeleton->Joints.size() == JointCount);
+    const auto MeshHandle = Assets.LoadMeshSync("big/mesh_0");
+    const auto Mesh = Assets.GetMesh(MeshHandle);
+    REQUIRE(Mesh != nullptr);
+    REQUIRE(Mesh->HasSkinning());
+    for (const plana::asset::SkinnedVertexBinary& Skin : Mesh->SkinVertices) {
+        CHECK(Skin.JointIndices[0] == LastJoint);
+    }
+
+    Assets.ReleaseSkeleton(SkelHandle);
+    Assets.ReleaseMesh(MeshHandle);
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();
