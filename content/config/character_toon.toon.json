@@ -7,6 +7,9 @@
       "HairShadowOffsetPixels": 9.0,
       "OutlineWidthPixels": 2.0,
       "RimStrength": 0.45
+    },
+    "daylight": {
+      "LightMax": 0.7
     }
   }
 }

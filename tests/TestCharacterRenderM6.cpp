@@ -228,6 +228,7 @@ TEST_CASE(
     CHECK(Engine.GetTuningRegistry().HasDomain("toon"));
     CHECK(Engine.GetTuningRegistry().HasDomain("postprocess"));
     CHECK(Engine.GetToonLook().HasProfile("closeup"));
+    CHECK(Engine.GetToonLook().HasProfile("daylight"));
     CHECK(Engine.GetPostProcessLook().HasProfile("character_closeup"));
 
     render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = true});

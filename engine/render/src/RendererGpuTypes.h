@@ -168,7 +168,7 @@ struct GpuSceneGlobals {
     core::Vec4 ToonIndirectRangeAndSelfShadow{0.6f, 1.25f, 0.5f, 0.0f};
 
     // Toon light limit + rim direction block (16 bytes).
-    core::Vec4 ToonLightLimitParams{0.7f, 1.0f, 0.0f, 0.0f};
+    core::Vec4 ToonLightLimitParams{1.0f, 1.0f, 0.0f, 0.0f};
 };
 static_assert(sizeof(GpuSceneGlobals) == 1088, "GpuSceneGlobals must be 1088 bytes");
 
