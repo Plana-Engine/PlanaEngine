@@ -213,15 +213,35 @@ TEST_CASE("Toon debug views show raw Toon terms without exposure or post effects
             INFO("purple (Hair) pixel share " << Purple);
             CHECK(Purple > 0.01);
 
-            // A live material.patch reaches the next frame: the cloth top turns Hair (purple), then back.
+            // A live material.patch reaches the next frame: the framed heroine's Hair materials turn Cloth
+            // (green), so the purple share collapses; resetting brings it back.
+            std::vector<std::string> HairPaths;
+            for (int Slot = 0; Slot < 64; ++Slot) {
+                const std::string Path = "vroid_sample_a/mat_" + std::to_string(Slot);
+                nlohmann::json Inspected;
+                std::string InspectErr;
+                if (!Engine.InspectMaterials(Path, Inspected, InspectErr)) {
+                    break;
+                }
+                if (Inspected["materials"][0]["values"]["role"] == "Hair") {
+                    HairPaths.push_back(Path);
+                }
+            }
+            REQUIRE_FALSE(HairPaths.empty());
             nlohmann::json PatchResult;
-            REQUIRE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"role", "Hair"}}, PatchResult, PatchErr));
+            for (const std::string& Path : HairPaths) {
+                REQUIRE(Engine.PatchMaterial(Path, {{"role", "Cloth"}}, PatchResult, PatchErr));
+            }
             REQUIRE(Engine.StepFrames(3) == 3ULL);
             REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
             const double PurpleAfter = PixelShare(Captured, IsPurple);
-            INFO("purple share with the cloth patched to Hair " << PurpleAfter);
-            CHECK(PurpleAfter > Purple + 0.005);
-            CHECK(Engine.ResetMaterialOverrides({}) == 1u);
+            INFO("purple share with the hair patched to Cloth " << PurpleAfter);
+            CHECK(PurpleAfter < Purple * 0.5);
+
+            CHECK(Engine.ResetMaterialOverrides({}) == static_cast<u32>(HairPaths.size()));
+            REQUIRE(Engine.StepFrames(3) == 3ULL);
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
+            CHECK(PixelShare(Captured, IsPurple) > Purple * 0.9);
         }
     }
 
