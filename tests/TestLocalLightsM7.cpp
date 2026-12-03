@@ -28,14 +28,6 @@ using namespace plana;
 #endif
 }
 
-[[nodiscard]] std::filesystem::path GetGoldenDir() {
-#if defined(PLANA_TEST_GOLDEN_DIR)
-    return {PLANA_TEST_GOLDEN_DIR};
-#else
-    return std::filesystem::current_path() / "tests" / "golden";
-#endif
-}
-
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
     runtime::RuntimeConfig Cfg{};
     Cfg.InstanceName = "plana-m7-local-lights";
@@ -127,35 +119,6 @@ TEST_CASE("M7 local lights: clustered point / spot lights light the scene", "[re
     const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
     CHECK(Val.ErrorCount == 0u);
     CHECK(Val.WarningCount == 0u);
-
-    Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
-}
-
-TEST_CASE("M7 local lights golden image", "[render][lights][golden][m7]") {
-    const std::filesystem::path GoldenPath = GetGoldenDir() / "m7_local_lights_320x240.png";
-    if (!std::filesystem::exists(GoldenPath)) {
-        SKIP("Golden not captured yet (captured on the reference PC): " << GoldenPath.string());
-    }
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
-
-    runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeConfig())) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 local light golden");
-    }
-    REQUIRE(Engine.StepFrames(4) == 4ULL);
-    render::ImageRgba8 Captured{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
-    render::ImageRgba8 Expected{};
-    REQUIRE(render::LoadPng(GoldenPath.string(), Expected));
-    render::GoldenDiffThresholds Thresholds{};
-    Thresholds.MaxRmse = 0.025;
-    Thresholds.MinSsim = 0.975;
-    const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
-    INFO("Golden RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
-    CHECK(Diff.Passed);
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);

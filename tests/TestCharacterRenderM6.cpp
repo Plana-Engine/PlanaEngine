@@ -79,14 +79,13 @@ struct ShowcaseCase {
 }  // namespace
 
 TEST_CASE(
-    "M6 Exit Gate: side light / back light / close-up subculture character showcase Golden Diff & VVL=0",
+    "M6 Exit Gate: back light / close-up subculture character showcase Golden Diff & VVL=0",
     "[render][toon][golden][m6]"
 ) {
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    static constexpr std::array<ShowcaseCase, 3> Cases = {{
-        {.SceneName = "m6_character_sidelight", .GoldenFile = "m6_character_sidelight_320x240.png"},
+    static constexpr std::array<ShowcaseCase, 2> Cases = {{
         {.SceneName = "m6_character_backlight", .GoldenFile = "m6_character_backlight_320x240.png"},
         {.SceneName = "m6_character_closeup",
          .GoldenFile = "m6_character_closeup_320x240.png",

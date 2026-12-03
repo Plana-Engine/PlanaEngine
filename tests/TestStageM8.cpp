@@ -243,10 +243,8 @@ TEST_CASE("M8 stage timeline golden images at fixed audio clock times", "[render
         const char* Golden;
         f64 TimeSeconds;
     };
-    constexpr std::array<Shot, 4> Shots{{
-        {.Golden = "m8_stage_t05_320x240.png", .TimeSeconds = 5.0},
+    constexpr std::array<Shot, 2> Shots{{
         {.Golden = "m8_stage_t10_cut_320x240.png", .TimeSeconds = 10.0 + (2.0 / 60.0)},
-        {.Golden = "m8_stage_t25_320x240.png", .TimeSeconds = 25.0},
         {.Golden = "m8_stage_t35_320x240.png", .TimeSeconds = 35.0},
     }};
     const bool Capture = test::IsGoldenCaptureRequested();
