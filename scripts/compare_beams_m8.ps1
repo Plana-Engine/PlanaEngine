@@ -11,8 +11,8 @@ param(
 
 # M8 R1 beam method comparison (docs/ROADMAP.md M8 first step). Renders the M7 stage showcase with every
 # candidate beam method (Raymarch, RaymarchHalf, Mesh, Analytic) at 16 and 32 beams on the mid-distance cut, and
-# 16 beams on a close cut (heroine upper body + a few beams) and on a side "shaft" cut (the key spot's beam with the
-# heroine's shadow shaft), and records:
+# 16 beams on a close cut (heroine upper body + a few beams) and on "shaft" (side) and "backlit" cuts that lower the
+# key spot so the heroine's shadow shaft shows in its beam, and records:
 #   - GPU frame time (last measured frame) and wall frame time per method / beam count,
 #   - a screenshot per method and cut for the image comparison.
 # Output: build/beam_compare/results.md (table) and build/beam_compare/*.png.
@@ -39,16 +39,24 @@ try {
     $SourceScene = Get-Content -Raw "content/scenes/m7_stage_showcase.scene.json"
     $Methods = @("raymarch", "half", "mesh", "analytic")
     # Close cut: in front of the heroine at chest height, same heading as the showcase camera.
-    # Shaft cut: from stage right, looking across the heroine at the key spot's beam, where the shadow-casting spot
-    # shows the performer's shadow shaft in the haze (the beam shadow the methods differ on).
+    # Shaft and backlit cuts move the key spot (shadow-casting) down to 2.6 m at stage front right, aimed at the
+    # heroine's chest, so her shadow becomes a long shaft through the haze toward stage back left (from the showcase's
+    # 5.6 m near-vertical key the shadow wedge is ~1 m and drowns in the beam). Shaft looks across that shaft from
+    # house left; backlit looks from upstage left back along it into the light.
+    $LowKeySpot = @{ Position = "[3.2, 2.6, 3.2]"; Rotation = "[-0.3794741, -0.049457, 0.9161316, -0.1193999]" }
     $Cuts = @(
-        @{ Name = "mid"; Position = $null; Rotation = $null; Counts = @(16, 32) },
-        @{ Name = "close"; Position = "[0.55, 1.45, 2.4]"; Rotation = $null; Counts = @(16) },
-        @{ Name = "shaft"; Position = "[4.2, 1.9, 1.6]"; Rotation = "[0.5174254, 0.0163534, -0.855145, 0.0270271]"; Counts = @(16) }
+        @{ Name = "mid"; Position = $null; Rotation = $null; KeySpot = $null; Counts = @(16, 32) },
+        @{ Name = "close"; Position = "[0.55, 1.45, 2.4]"; Rotation = $null; KeySpot = $null; Counts = @(16) },
+        @{ Name = "shaft"; Position = "[-5.6, 1.7, 2.6]"; Rotation = "[0.4156111, 0.0213894, 0.9080891, -0.0467347]"; KeySpot = $LowKeySpot; Counts = @(16) },
+        @{ Name = "backlit"; Position = "[-2.0, 1.5, -3.0]"; Rotation = "[0.9482574, -0.0284222, 0.3160858, 0.0094741]"; KeySpot = $LowKeySpot; Counts = @(16) }
     )
 
-    function New-SceneVariant([string]$Profile, [string]$CameraPosition, [string]$CameraRotation, [string]$Path) {
+    function New-SceneVariant([string]$Profile, [string]$CameraPosition, [string]$CameraRotation, $KeySpot, [string]$Path) {
         $Text = $SourceScene -replace '"fog_profile": "stage_show"', ('"fog_profile": "' + $Profile + '"')
+        if ($KeySpot) {
+            $Text = $Text -replace '"position": \[1\.2, 5\.6, 4\.0\]', ('"position": ' + $KeySpot.Position)
+            $Text = $Text -replace '"rotation": \[-0\.1344136, -0\.0549531, 0\.9158183, -0\.3744194\]', ('"rotation": ' + $KeySpot.Rotation)
+        }
         if ($CameraPosition) {
             $Text = $Text -replace '"position": \[1\.6, 1\.75, 6\.8\]', ('"position": ' + $CameraPosition)
         }
@@ -64,7 +72,7 @@ try {
             foreach ($Method in $Methods) {
                 $Profile = "stage_show_beams${Count}_$Method"
                 $ScenePath = "$SceneDir/$($Cut.Name)_${Count}_$Method.scene.json"
-                New-SceneVariant $Profile $Cut.Position $Cut.Rotation $ScenePath
+                New-SceneVariant $Profile $Cut.Position $Cut.Rotation $Cut.KeySpot $ScenePath
 
                 Write-Host "[compare_beams_m8] $($Cut.Name) cut, $Count beams, $Method..." -ForegroundColor Cyan
                 $RawJson = & $PlanaExe --headless --render --no-validation --no-hot-reload --content-root content --scene $ScenePath --width $Width --height $Height --frames $Frames --warmup-frames $WarmupFrames --inspect
@@ -93,7 +101,7 @@ try {
 
     # Froxel-only baseline (the current stage_show default) for the GPU cost of the beams themselves.
     $BaselineScene = "$SceneDir/mid_froxels.scene.json"
-    New-SceneVariant "stage_show" $null $null $BaselineScene
+    New-SceneVariant "stage_show" $null $null $null $BaselineScene
     $RawJson = & $PlanaExe --headless --render --no-validation --no-hot-reload --content-root content --scene $BaselineScene --width $Width --height $Height --frames $Frames --warmup-frames $WarmupFrames --inspect
     $Baseline = (($RawJson -join "`n") | ConvertFrom-Json).renderer.last_frame_stats.gpu_frame_time_ms
 
