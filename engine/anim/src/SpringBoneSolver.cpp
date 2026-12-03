@@ -246,6 +246,9 @@ bool ParseParamsFromJson(const nlohmann::json& Root, SpringBoneTuningParams& Out
 // ---- Solver math ----------------------------------------------------------------------------------
 
 constexpr f32 MinBoneLength = 1.0e-6f;
+// Locked rods ignore contacts this close to their head (as a share of the rod): swinging the whole rod to clear a
+// collider at its pivot would throw the far end around.
+constexpr f32 MinRodContactParam = 0.1f;
 
 [[nodiscard]] core::Vec3 TransformPoint(const core::Mat4& Mat, const core::Vec3& Point) noexcept {
     return core::Vec3{Mat * core::Vec4{Point, 1.0f}};
@@ -296,6 +299,38 @@ constexpr f32 MinBoneLength = 1.0e-6f;
         return JointPos + FallbackDir * Length;
     }
     return JointPos + Delta * (Length / std::sqrt(LenSq));
+}
+
+// Parameter in [0, 1] of the point on segment P0-P1 closest to segment Q0-Q1 (Q0 == Q1 for a sphere).
+f32 ClosestParamToSegment(
+    const core::Vec3& P0,
+    const core::Vec3& P1,
+    const core::Vec3& Q0,
+    const core::Vec3& Q1
+) noexcept {
+    const core::Vec3 D1 = P1 - P0;
+    const core::Vec3 D2 = Q1 - Q0;
+    const core::Vec3 R = P0 - Q0;
+    const f32 A = glm::dot(D1, D1);
+    const f32 E = glm::dot(D2, D2);
+    if (A <= 1.0e-12f) {
+        return 0.0f;
+    }
+    const f32 C = glm::dot(D1, R);
+    if (E <= 1.0e-12f) {
+        return std::clamp(-C / A, 0.0f, 1.0f);
+    }
+    const f32 B = glm::dot(D1, D2);
+    const f32 F = glm::dot(D2, R);
+    const f32 Denom = A * E - B * B;
+    f32 S = Denom > 1.0e-12f ? std::clamp((B * F - C * E) / Denom, 0.0f, 1.0f) : 0.0f;
+    const f32 T = (B * S + F) / E;
+    if (T < 0.0f) {
+        S = std::clamp(-C / A, 0.0f, 1.0f);
+    } else if (T > 1.0f) {
+        S = std::clamp((B - C) / A, 0.0f, 1.0f);
+    }
+    return S;
 }
 
 // Moves a tail that already lies on the bone-length sphere around JointPos out of a collider while
@@ -686,25 +721,96 @@ void BuildSpringBoneRig(
         Joint.AnchorIndex = Anchor;
     }
 
-    // Collider allowances from the bind pose.
     std::vector<core::Mat4> BindModel;
     asset::ComputeSkeletonBindModelMatrices(Skeleton, BindModel);
+
+    // Colliders on bones the solver moves follow the solved pose: StepSpringBones re-poses them right after the
+    // spring joint that drives them, so a joint only collides with the ones driven by a joint solved before it (an
+    // inner skirt is solved before the coat over it). The rest are dropped, as are moving colliders farther from the
+    // joint's tail in the bind pose than its bone length (they cannot reach it while both ride the same body).
+    std::vector<i32> NodeRank(JointCount, -1);
+    for (usize Rank = 0; Rank < OutRig.Nodes.size(); ++Rank) {
+        NodeRank[OutRig.Nodes[Rank].JointIndex] = static_cast<i32>(Rank);
+    }
+    std::vector<i32> DriverOfCollider(OutRig.Colliders.size(), -1);
+    for (usize Idx = 0; Idx < OutRig.Colliders.size(); ++Idx) {
+        i32 Cursor = static_cast<i32>(OutRig.Colliders[Idx].JointIndex);
+        for (usize Hops = 0; Hops < JointCount && Cursor >= 0 && Affected[static_cast<usize>(Cursor)] != 0u; ++Hops) {
+            if (SimIndexOfJoint[static_cast<usize>(Cursor)] >= 0) {
+                DriverOfCollider[Idx] = SimIndexOfJoint[static_cast<usize>(Cursor)];
+                break;
+            }
+            Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex;
+        }
+    }
+    for (usize SimIdx = 0; SimIdx < OutRig.SimJoints.size(); ++SimIdx) {
+        SpringBoneSimJoint& Joint = OutRig.SimJoints[SimIdx];
+        Joint.DrivenColliderBegin = static_cast<u32>(OutRig.DrivenColliders.size());
+        for (usize Idx = 0; Idx < OutRig.Colliders.size(); ++Idx) {
+            if (std::cmp_equal(DriverOfCollider[Idx], SimIdx)) {
+                OutRig.DrivenColliders.push_back(static_cast<u32>(Idx));
+            }
+        }
+        Joint.DrivenColliderCount = static_cast<u32>(OutRig.DrivenColliders.size()) - Joint.DrivenColliderBegin;
+    }
+    const auto BindDistance = [&BindModel](const SpringBoneRigCollider& Collider, const core::Vec3& Point) {
+        const core::Mat4& ColliderMat = BindModel[Collider.JointIndex];
+        const core::Vec3 PointA = TransformPoint(ColliderMat, Collider.Offset);
+        const core::Vec3 Segment = TransformPoint(ColliderMat, Collider.Tail) - PointA;
+        const f32 SegLenSq = glm::dot(Segment, Segment);
+        const f32 Param =
+            SegLenSq > 1.0e-12f ? std::clamp(glm::dot(Point - PointA, Segment) / SegLenSq, 0.0f, 1.0f) : 0.0f;
+        return glm::length(Point - (PointA + Segment * Param)) -
+            Collider.Radius * glm::length(core::Vec3{ColliderMat[0]});
+    };
+    const auto TailFrameOf = [&OutRig](const SpringBoneSimJoint& Joint) {
+        return Joint.TailPathCount > 0u ? OutRig.TailPaths[Joint.TailPathBegin + Joint.TailPathCount - 1u]
+                                        : Joint.JointIndex;
+    };
+    std::vector<u32> JointRefs;
+    for (SpringBoneSimJoint& Joint : OutRig.SimJoints) {
+        const auto Begin = static_cast<u32>(JointRefs.size());
+        const core::Vec3 BindHead{BindModel[Joint.JointIndex][3]};
+        const core::Vec3 BindTail = TransformPoint(BindModel[TailFrameOf(Joint)], Joint.VirtualTailLocal);
+        const f32 Reach = glm::length(BindTail - BindHead) + Joint.HitRadius;
+        for (u32 Ref = 0; Ref < Joint.ColliderRefCount; ++Ref) {
+            const u32 ColliderIdx = OutRig.ColliderRefs[Joint.ColliderRefBegin + Ref];
+            const SpringBoneRigCollider& Collider = OutRig.Colliders[ColliderIdx];
+            const i32 Driver = DriverOfCollider[ColliderIdx];
+            if (Driver >= 0 &&
+                (NodeRank[OutRig.SimJoints[static_cast<usize>(Driver)].JointIndex] >= NodeRank[Joint.JointIndex] ||
+                 BindDistance(Collider, BindTail) > Reach)) {
+                continue;
+            }
+            JointRefs.push_back(ColliderIdx);
+        }
+        Joint.ColliderRefBegin = Begin;
+        Joint.ColliderRefCount = static_cast<u32>(JointRefs.size()) - Begin;
+    }
+    OutRig.ColliderRefs = std::move(JointRefs);
+
+    // Collider allowances from the bind pose.
     for (SpringBoneSimJoint& Joint : OutRig.SimJoints) {
         Joint.ColliderAllowanceBegin = static_cast<u32>(OutRig.ColliderAllowances.size());
         const u32 TailFrameJoint = Joint.TailPathCount > 0u
             ? OutRig.TailPaths[Joint.TailPathBegin + Joint.TailPathCount - 1u]
             : Joint.JointIndex;
         const core::Vec3 BindTail = TransformPoint(BindModel[TailFrameJoint], Joint.VirtualTailLocal);
+        const core::Vec3 BindHead{BindModel[Joint.JointIndex][3]};
         for (u32 Ref = 0; Ref < Joint.ColliderRefCount; ++Ref) {
             const SpringBoneRigCollider& Collider = OutRig.Colliders[OutRig.ColliderRefs[Joint.ColliderRefBegin + Ref]];
             const core::Mat4& ColliderMat = BindModel[Collider.JointIndex];
             const core::Vec3 PointA = TransformPoint(ColliderMat, Collider.Offset);
             const core::Vec3 Segment = TransformPoint(ColliderMat, Collider.Tail) - PointA;
+            // A locked rod collides along its whole length (see StepSpringBones), so measure at its closest point.
+            const core::Vec3 Probe = Joint.Locked
+                ? glm::mix(BindHead, BindTail, ClosestParamToSegment(BindHead, BindTail, PointA, PointA + Segment))
+                : BindTail;
             const f32 SegLenSq = glm::dot(Segment, Segment);
             const f32 Param =
-                SegLenSq > 1.0e-12f ? std::clamp(glm::dot(BindTail - PointA, Segment) / SegLenSq, 0.0f, 1.0f) : 0.0f;
+                SegLenSq > 1.0e-12f ? std::clamp(glm::dot(Probe - PointA, Segment) / SegLenSq, 0.0f, 1.0f) : 0.0f;
             const f32 Overlap = Collider.Radius * glm::length(core::Vec3{ColliderMat[0]}) + Joint.HitRadius -
-                glm::length(BindTail - (PointA + Segment * Param));
+                glm::length(Probe - (PointA + Segment * Param));
             OutRig.ColliderAllowances.push_back(std::isfinite(Overlap) ? std::max(0.0f, Overlap) : 0.0f);
         }
     }
@@ -844,10 +950,9 @@ void StepSpringBones(
         Sim.PrevEntityWorldRot = EntityRot;
     }
 
-    // ---- Colliders follow their animated bones ------------------------------------------------------
-    for (usize Idx = 0; Idx < Rig.Colliders.size(); ++Idx) {
+    // ---- Colliders follow their bones (ones on solved joints again once their node is solved) -------
+    const auto PoseCollider = [&](usize Idx, const core::Mat4& BoneMat) {
         const SpringBoneRigCollider& Src = Rig.Colliders[Idx];
-        const core::Mat4& BoneMat = ModelSpaceMatrices[Src.JointIndex];
         SpringBoneModelCollider& Dst = Sim.ModelColliders[Idx];
         Dst.PointA = TransformPoint(BoneMat, Src.Offset);
         Dst.PointB = Src.IsCapsule ? TransformPoint(BoneMat, Src.Tail) : Dst.PointA;
@@ -856,7 +961,22 @@ void StepSpringBones(
         if (!Sim.SimInitialized) {
             Sim.PrevModelColliders[Idx] = Dst;
         }
+    };
+    for (usize Idx = 0; Idx < Rig.Colliders.size(); ++Idx) {
+        PoseCollider(Idx, ModelSpaceMatrices[Rig.Colliders[Idx].JointIndex]);
     }
+    // Called before a spring joint's solved matrix is stored: the matrices below it still hold the animated pose, so
+    // the joint's solved-over-animated delta carries its driven colliders to where the solved bones will be.
+    const auto PoseDrivenColliders = [&](const SpringBoneSimJoint& Joint, usize JIdx, const core::Mat4& SolvedMat) {
+        if (Joint.DrivenColliderCount == 0u) {
+            return;
+        }
+        const core::Mat4 Delta = SolvedMat * glm::inverse(ModelSpaceMatrices[JIdx]);
+        for (u32 Ref = 0; Ref < Joint.DrivenColliderCount; ++Ref) {
+            const u32 Idx = Rig.DrivenColliders[Joint.DrivenColliderBegin + Ref];
+            PoseCollider(Idx, Delta * ModelSpaceMatrices[Rig.Colliders[Idx].JointIndex]);
+        }
+    };
 
     const f32 RefHz = std::max(1.0f, Tuning.ReferenceRateHz);
     // Displacement gain so that one substep at the reference rate reproduces the VRM update exactly.
@@ -913,6 +1033,7 @@ void StepSpringBones(
                 Sim.PrevJointHeads[SimIdx] = JointPos;
                 Sim.PrevRestTails[SimIdx] = RestTail;
             }
+            PoseDrivenColliders(Joint, JIdx, RestMat);
             ModelSpaceMatrices[JIdx] = RestMat;
             SkinningMatrices[JIdx] = RestMat * Skeleton.Joints[JIdx].InverseBindMatrix;
             continue;
@@ -1042,15 +1163,37 @@ void StepSpringBones(
                             const f32 StepHitRadius = std::max(0.0f, HitRadius - Allowance);
                             StepCollider.Radius =
                                 std::max(0.0f, StepCollider.Radius - std::max(0.0f, Allowance - HitRadius));
-                            if (ResolveColliderOnBoneSphere(
+                            if (Joint.Locked) {
+                                // A rod collides along its whole length: push its point closest to the collider
+                                // out and swing the rod about its head by the same rotation.
+                                const f32 Param =
+                                    ClosestParamToSegment(Head, Next, StepCollider.PointA, StepCollider.PointB);
+                                const f32 ProbeLength = Length * Param;
+                                core::Vec3 Probe = Head + (Next - Head) * Param;
+                                if (Param > MinRodContactParam && ProbeLength > MinBoneLength &&
+                                    ResolveColliderOnBoneSphere(
+                                        StepCollider,
+                                        StepHitRadius,
+                                        Head,
+                                        ProbeLength,
+                                        StepRestDir,
+                                        false,
+                                        Probe
+                                    )) {
+                                    Next = Head + (Probe - Head) * (Length / ProbeLength);
+                                    ++Penetrations;
+                                }
+                            } else if (
+                                ResolveColliderOnBoneSphere(
                                     StepCollider,
                                     StepHitRadius,
                                     Head,
                                     Length,
                                     StepRestDir,
-                                    !Joint.Locked,
+                                    true,
                                     Next
-                                )) {
+                                )
+                            ) {
                                 ++Penetrations;
                             }
                         }
@@ -1096,6 +1239,7 @@ void StepSpringBones(
         NewMat[0] = core::Vec4{Swing * core::Vec3{RestMat[0]}, 0.0f};
         NewMat[1] = core::Vec4{Swing * core::Vec3{RestMat[1]}, 0.0f};
         NewMat[2] = core::Vec4{Swing * core::Vec3{RestMat[2]}, 0.0f};
+        PoseDrivenColliders(Joint, JIdx, NewMat);
         ModelSpaceMatrices[JIdx] = NewMat;
         SkinningMatrices[JIdx] = NewMat * Skeleton.Joints[JIdx].InverseBindMatrix;
     }

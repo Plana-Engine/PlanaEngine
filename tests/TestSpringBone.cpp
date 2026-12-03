@@ -1021,6 +1021,63 @@ TEST_CASE("M8 SpringBone locked rigid chains only move for colliders", "[anim][s
     CHECK(Harness.MaxDeviationFromRest() < 1e-5f);
 }
 
+TEST_CASE("M8 SpringBone locked rods collide along their length and carry their colliders", "[anim][springbone][m8]") {
+    // A locked hair rod hangs from (0, 1.6, -0.1) to (0, 1.15, -0.1). A sphere on RibA moves into the middle of the
+    // rod (far from its tip), and a collider on HairD (the rod's end) follows the solved rod.
+    asset::SpringBoneSetDesc Desc{};
+    asset::SpringBoneColliderDesc Body{};
+    Body.JointName = "RibA";
+    Body.Radius = 0.05f;
+    Body.Offset = core::Vec3{-0.1f, -0.125f, -0.2f};  // (0, 1.375, -0.2): 0.1 m behind the middle of the rod
+    Body.Tail = Body.Offset;
+    asset::SpringBoneColliderDesc HairEnd{};
+    HairEnd.JointName = "HairD";
+    HairEnd.Radius = 0.02f;
+    HairEnd.Offset = core::Vec3{0.4f, 0.35f, 0.1f};  // at the ribbon's tip (0.4, 1.5, 0) in the bind pose
+    HairEnd.Tail = HairEnd.Offset;
+    Desc.Colliders = {Body, HairEnd};
+    Desc.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Body", .ColliderIndices = {0u}});
+    Desc.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Hair", .ColliderIndices = {1u}});
+    Desc.Springs.push_back(MakeHairSpring(1.0f, 1.0f, 0.5f));
+    Desc.Springs[0].ColliderGroupIndices = {0u, 1u};
+    for (asset::SpringBoneJointDesc& Joint : Desc.Springs[0].Joints) {
+        Joint.Rigid = true;
+    }
+    asset::SpringBoneSpringDesc Ribbon{};
+    Ribbon.Name = "Ribbon";
+    Ribbon.Joints = {MakeSpringJoint("RibB", 1.0f, 0.0f, 0.5f, 0.0f), MakeSpringJoint("RibC", 1.0f, 0.0f, 0.5f, 0.0f)};
+    Ribbon.ColliderGroupIndices.push_back(1u);
+    Desc.Springs.push_back(Ribbon);
+
+    SolverHarness Harness(Desc);
+    REQUIRE(Harness.Rig.SimJoints.size() == 2u);
+    const anim::SpringBoneSimJoint& Rod = Harness.Rig.SimJoints[0];
+    REQUIRE(Rod.Locked);
+    REQUIRE(Rod.DrivenColliderCount == 1u);
+    CHECK(Harness.Rig.DrivenColliders[Rod.DrivenColliderBegin] == 1u);
+    // A joint collides with a moving collider only once the joint driving it is solved: the rod skips its own one,
+    // the ribbon (solved after the rod) keeps it.
+    CHECK(Rod.ColliderRefCount == 1u);
+    CHECK(Harness.Rig.SimJoints[1].ColliderRefCount == 1u);
+    for (int Tick = 0; Tick < 10; ++Tick) {
+        Harness.Tick();
+    }
+    CHECK(Harness.MaxDeviationFromRest() < 1e-5f);
+
+    Harness.LocalPoses[RibAJoint].Translation.z += 0.08f;  // sphere centre 0.02 m from the middle of the rod
+    Harness.Tick();
+    const core::Vec3 Sphere = Harness.JointPos(RibAJoint) + core::Vec3{-0.1f, -0.125f, -0.2f};
+    CHECK(DistanceToSegment(Sphere, Harness.JointPos(HairAJoint + 1u), Harness.JointPos(HairDJoint)) > 0.05f - 1e-3f);
+    CHECK(glm::length(Harness.JointPos(HairDJoint) - Harness.RestPos(HairDJoint)) > 0.02f);
+    REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
+    // The rod's collider rides the solved rod end, not its animated pose.
+    const core::Vec3 Carried{Harness.Model[HairDJoint] * core::Vec4{0.4f, 0.35f, 0.1f, 1.0f}};
+    CHECK(glm::length(Harness.State.ModelColliders[1].PointA - Carried) < 1e-4f);
+    CHECK(
+        glm::length(Carried - core::Vec3{Harness.RestModel[HairDJoint] * core::Vec4{0.4f, 0.35f, 0.1f, 1.0f}}) > 0.01f
+    );
+}
+
 TEST_CASE("M8 SpringBone rigid joints swing with the joint above them", "[anim][springbone][m8]") {
     // HairB and HairC are rigid (MMD joints with no rotation range): HairA aims at HairD, and the three
     // bones stay a straight rod while sideways gravity swings it.

@@ -361,6 +361,13 @@ def rigid_collider_shape(segment, bone_position):
     return {"capsule": {"offset": local(head), "radius": round(radius * MMD_UNIT_TO_METERS, 6), "tail": local(tail)}}
 
 
+def rigid_joint_locked(joint):
+    """True when the PMX joint holding a body allows no rotation, so the body cannot swing."""
+    if joint is None:
+        return False
+    return max(abs(v) for v in tuple(joint.rotation_min) + tuple(joint.rotation_max)) < RIGID_SPRING_LOCKED_ANGLE
+
+
 def rigid_joint_params(body, joint):
     """SpringBone joint parameters for one dynamic rigid body and the PMX joint that holds it."""
     stiffness = RIGID_SPRING_MIN_STIFFNESS
@@ -370,7 +377,7 @@ def rigid_joint_params(body, joint):
         spring = sum(abs(v) for v in joint.spring_rotation) / 3.0
         stiffness = min(RIGID_SPRING_MAX_STIFFNESS, RIGID_SPRING_MIN_STIFFNESS + spring * RIGID_SPRING_STIFFNESS_PER_UNIT)
         reach = max(abs(v) for v in tuple(joint.rotation_min) + tuple(joint.rotation_max))
-        if reach < RIGID_SPRING_LOCKED_ANGLE:
+        if rigid_joint_locked(joint):
             rigid = True
         elif reach < math.pi:
             max_angle = reach
@@ -407,18 +414,6 @@ def build_rigid_spring_extension(model, node_of_bone, joint_names):
                 joint_of_body[body_index] = joint
                 break
 
-    colliders = []
-    group_colliders = {}
-    for body in model.rigid_bodies:
-        if body.mode != 0 or not 0 <= body.bone < bone_count:
-            continue
-        segment = rigid_collider_segment(body)
-        colliders.append({"node": node_of_bone[body.bone],
-                          "shape": rigid_collider_shape(segment, model.bones[body.bone].position)})
-        group_colliders.setdefault(body.group, []).append(len(colliders) - 1)
-    group_order = sorted(group_colliders)
-    collider_groups = [{"name": f"mmd_group_{group}", "colliders": group_colliders[group]} for group in group_order]
-
     children = {}
     for index, bone in enumerate(model.bones):
         children.setdefault(bone.parent, []).append(index)
@@ -440,6 +435,26 @@ def build_rigid_spring_extension(model, node_of_bone, joint_names):
     for bone_index in sorted(dynamic_body_of_bone):
         if model.bones[bone_index].parent not in dynamic_body_of_bone:
             walk([], bone_index)
+
+    # A chain whose every joint has no rotation range never swings: the solver holds it on its animated pose (a
+    # locked rod), so its bodies also act as colliders for the chains MMD lets them hit (a coat over a skirt).
+    held_bodies = set()
+    for chain in chains:
+        bodies = [dynamic_body_of_bone[bone_index] for bone_index in chain if bone_index in dynamic_body_of_bone]
+        if bodies and all(rigid_joint_locked(joint_of_body.get(body_index)) for body_index in bodies):
+            held_bodies.update(bodies)
+
+    colliders = []
+    group_colliders = {}
+    for index, body in enumerate(model.rigid_bodies):
+        if (body.mode != 0 and index not in held_bodies) or not 0 <= body.bone < bone_count:
+            continue
+        segment = rigid_collider_segment(body)
+        colliders.append({"node": node_of_bone[body.bone],
+                          "shape": rigid_collider_shape(segment, model.bones[body.bone].position)})
+        group_colliders.setdefault(body.group, []).append(len(colliders) - 1)
+    group_order = sorted(group_colliders)
+    collider_groups = [{"name": f"mmd_group_{group}", "colliders": group_colliders[group]} for group in group_order]
 
     springs = []
     for chain in chains:
