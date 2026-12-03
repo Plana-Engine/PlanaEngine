@@ -474,11 +474,18 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
     REQUIRE(Toon.PatchFromJson(nlohmann::json{{"RimStrength", 0.9}, {"OutlineDarkTint", {0.1, 0.2, 0.3}}}, Err));
     CHECK(Toon.GetRevision() > Rev0);
     CHECK(Toon.GetProfile("").Shading.RimStrength == Catch::Approx(0.9f));
+    REQUIRE(Toon.PatchFromJson(nlohmann::json{{"IndirectMaxSaturation", 0.3}, {"IndirectMaxValueRatio", 1.5}}, Err));
+    CHECK(Toon.GetProfile("").Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
+    CHECK(Toon.GetProfile("").Shading.IndirectMaxValueRatio == Catch::Approx(1.5f));
     CHECK(Toon.GetProfile("missing_profile").Shading.RimStrength == Catch::Approx(0.9f));
 
     // Rejected patch leaves the store untouched (range validation + unknown keys).
     const u64 Rev1 = Toon.GetRevision();
     CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"RampSkinShadowThreshold", 1.5}}, Err));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"IndirectMaxSaturation", 1.5}}, Err));
+    CHECK_FALSE(
+        Toon.PatchFromJson(nlohmann::json{{"IndirectMinValueRatio", 1.5}, {"IndirectMaxValueRatio", 1.0}}, Err)
+    );
     CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"profiles", {{"x", {{"NotAField", 1}}}}}}, Err));
     CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"schema_version", 1}, {"bogus_key", 1}}, Err));
     CHECK(Toon.GetRevision() == Rev1);

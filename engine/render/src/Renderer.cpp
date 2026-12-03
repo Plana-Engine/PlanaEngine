@@ -3251,6 +3251,18 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             ToonCfg.Shading.IblFlatten,
             ToonCfg.Shading.MinShadowLight,
         };
+        Globals.ToonIndirectParams = core::Vec4{
+            ToonCfg.Shading.IndirectCameraPull,
+            ToonCfg.Shading.IndirectHeadSpherical,
+            ToonCfg.Shading.IndirectMaxSaturation,
+            ToonCfg.Shading.IndirectSkinSaturation,
+        };
+        Globals.ToonIndirectRange = core::Vec4{
+            ToonCfg.Shading.IndirectMinValueRatio,
+            ToonCfg.Shading.IndirectMaxValueRatio,
+            0.0f,
+            0.0f,
+        };
         Globals.ToonSssTintAndStrength = core::Vec4{ToonCfg.Shading.SssTint, ToonCfg.Shading.SssStrength};
         Globals.ToonRimColorAndStrength = core::Vec4{ToonCfg.Shading.RimColor, ToonCfg.Shading.RimStrength};
         Globals.ToonRimParams = core::Vec4{

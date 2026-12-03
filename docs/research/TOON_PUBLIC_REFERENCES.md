@@ -81,6 +81,12 @@
 - Thorsten Scheuermann, "Practical Real-Time Hair Rendering and Shading", SIGGRAPH 2004 Sketch(ATI). 탄젠트 시프트 텍스처로 두 개의 하이라이트 로브를 밀어내는 방식. <https://history.siggraph.org/wp-content/uploads/2022/12/2004-Talks-Scheuermann_Practical-Real-Time-Hair-Rendering-and-Shading.pdf>
 - Honkai 3rd(1.4): 탄젠트 기반 다층 스페큘러 + 플로우/지터 맵.
 
+### 1.12 명조 Wuthering Waves (Kuro Games, Unreal Fest Tokyo/Shanghai 2025) [기사 요약]
+- 王鑫, 「『鳴潮』のレイトレーシング」, Unreal Fest 2025. 요약 기사: <https://gamemakers.jp/article/2026_01_26_129127/>
+- 캐릭터 간접광: 머리·얼굴은 구면 법선, 몸 전체 법선은 카메라 쪽으로 당겨 저주파로 만들고, 결과를 HSV로 바꿔 채도·명도를 자르며 피부는 주변 색이 덜 묻게 따로 보정. Plana `ToonShading.slang` 8단계(`Indirect*` 튜닝 값)가 이 방식을 따른다.
+- 캐릭터는 씬 물체의 그림자만 받고 자기 몸 그림자는 받지 않는다(인스턴스 마스크). Plana는 아직 4-CSM 셀프 섀도를 그대로 받는다.
+- 개발사 인터뷰(Unreal Engine, 2024): 공연용 특수 얼굴 그림자 텍스처(정수리 광원 등), 시간대별 캐릭터 밝기 커브. <https://www.unrealengine.com/developer-interviews/exploring-the-post-apocalyptic-charm-of-asg-open-worlds-in-wuthering-waves>
+
 ## 2. MOOATOON_COMPARISON의 기법별 공개 출처 매핑
 
 | MooaToon 기법 | 공개 출처 | 비고 |
