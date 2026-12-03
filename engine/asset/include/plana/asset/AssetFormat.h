@@ -19,7 +19,7 @@ namespace plana::asset {
 // Shared Content-Addressed binary asset container format between `plana::asset` (CPU runtime
 // async loader) and `tools/cooker` (offline glTF 2.0 / texture / audio cooker).
 // Zero GPU/RHI headers are included here so Dedicated Servers and headless tools share 1:1 binary
-// schemas across M3 (Mesh/Texture/Material/Env), M4 (Skeleton/Animation), and M8 (.paudio).
+// schemas (Mesh/Texture/Material/Env, Skeleton/Animation, .paudio).
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;  // 'P','A','S','T' (little-endian)
 inline constexpr u32 AssetSchemaVersion = 1u;
@@ -47,7 +47,7 @@ inline constexpr u32 ChunkTextureMip = MakeFourCC('M', 'I', 'P', 'S');
 inline constexpr u32 ChunkMaterialHeader = MakeFourCC('M', 'T', 'H', 'D');
 inline constexpr u32 ChunkJsonMetadata = MakeFourCC('M', 'E', 'T', 'A');
 
-// M4/M5 Skeletal Animation and M8 (.paudio Spatial Audio) chunk IDs.
+// Skeletal animation and .paudio chunk IDs.
 inline constexpr u32 ChunkSkeletonHeader = MakeFourCC('S', 'K', 'H', 'D');
 inline constexpr u32 ChunkSkeletonJoints = MakeFourCC('S', 'K', 'J', 'T');
 inline constexpr u32 ChunkSkeletonNames = MakeFourCC('S', 'K', 'N', 'M');
@@ -70,9 +70,9 @@ enum class AssetKind : u8 {
     Texture = 2,
     Material = 3,
     Environment = 4,
-    Skeleton = 5,  // Reserved for M4 plana::anim
-    Animation = 6,  // Reserved for M4 plana::anim
-    Audio = 7,  // Reserved for M8 plana::audio (.paudio)
+    Skeleton = 5,
+    Animation = 6,
+    Audio = 7,  // .paudio
 };
 
 enum class CookedPixelFormat : u8 {
@@ -82,7 +82,7 @@ enum class CookedPixelFormat : u8 {
     RG16Float = 3,
     RGBA16Float = 4,
     RGBA32Float = 5,
-    // Reserved GPU block-compressed formats for open-world VRAM streaming (M6+ / BC1-BC7).
+    // Reserved GPU block-compressed formats for open-world VRAM streaming (BC1-BC7, not written yet).
     BC1Unorm = 6,
     BC1Srgb = 7,
     BC3Unorm = 8,
@@ -301,7 +301,7 @@ static_assert(sizeof(MaterialBinaryDesc) >= MaterialBinaryDescMinBytes);
 // 1024 (one Stage 1 model has 1118 skin joints); the cooker, loader and VMD target indices all use this limit.
 inline constexpr u32 MaxSkeletonJoints = 4096;
 
-// M4 Skeletal & M8 .paudio shared header extension contracts.
+// Skeleton, animation and .paudio header extension contracts.
 struct SkeletonHeaderBinaryDesc {
     u32 JointCount = 0;
     u32 RootJointIndex = 0;
@@ -342,7 +342,7 @@ struct SkeletonJointBinaryDesc {
 static_assert(sizeof(SkeletonJointBinaryDesc) == 128, "SkeletonJointBinaryDesc must be 128 bytes");
 
 // Joint TRS (TargetJointIndex = skeleton joint, stride 3 / 4 / 3) and MorphWeights (TargetJointIndex = mesh index,
-// TargetName = cooked mesh path, stride ValueArity) drive a skinned model. M8 adds value channels that a timeline
+// TargetName = cooked mesh path, stride ValueArity) drive a skinned model. Value channels (below) are what a timeline
 // binds to entities; the pose sampler skips them:
 // - CameraOrbit: stride 8 = target (x, y, z) m, Euler (x, y, z) rad with R = Ry * Rx * Rz, distance D m, FOV Y deg.
 //   The camera sits at target + R * (0, 0, D) and looks at the target. TargetName names the camera ("camera").
@@ -416,7 +416,7 @@ struct AudioHeaderBinaryDesc {
 };
 static_assert(sizeof(AudioHeaderBinaryDesc) == 32, "AudioHeaderBinaryDesc must be 32 bytes");
 
-// M8 .paudio (AssetKind::Audio) with EncodingKind RawOpus:
+// .paudio (AssetKind::Audio) with EncodingKind RawOpus:
 // - ChunkAudioHeader: one AudioHeaderBinaryDesc. TotalFrames counts output frames (48 kHz) after PreSkipSamples
 //   (the encoder lookahead) are dropped; PreRollMilliseconds is how much audio a seek decodes and discards
 //   before its target so the decoder state has converged.
@@ -425,7 +425,8 @@ static_assert(sizeof(AudioHeaderBinaryDesc) == 32, "AudioHeaderBinaryDesc must b
 //   [p * FramesPerPacket, (p + 1) * FramesPerPacket); output frame f is encoded frame f + PreSkipSamples.
 // - ChunkAudioSeekTable: AudioSeekEntryBinaryDesc entries every PaudioSeekIntervalPackets packets, so a streamed
 //   read can jump to a packet without scanning. PreloadHeadBytes is the packet byte count of the first second
-//   (what a streaming reader keeps resident); M8 loads whole files, so no separate ChunkAudioPreloadHead is written.
+//   (what a streaming reader keeps resident); the runtime loads whole files today, so no separate
+//   ChunkAudioPreloadHead is written.
 enum class AudioEncodingKind : u8 {
     Pcm16 = 0,
     Adpcm = 1,

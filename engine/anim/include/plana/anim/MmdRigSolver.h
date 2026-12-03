@@ -8,7 +8,7 @@
 
 namespace plana::anim {
 
-// MMD-compatible pose evaluation of a PMX-converted skeleton (M8 M3). Walks the rig's deform order once:
+// MMD-compatible pose evaluation of a PMX-converted skeleton. Walks the rig's deform order once:
 // - append ("付与") bones take Ratio x their source's rotation (slerp from identity) and / or translation delta
 //   from bind, on top of their own pose;
 // - IK bones pull their effector onto their own position with CCD over the chain links (per-iteration angle

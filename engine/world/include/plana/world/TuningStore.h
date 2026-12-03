@@ -52,7 +52,7 @@ struct EngineTuningParams {
     f32 AmbientIntensity = 1.0f;
     bool DrawWorldOriginAxes = false;
 
-    // M3 Rendering & Post-Processing Tuning
+    // Rendering & Post-Processing Tuning
     bool EnablePbrPipeline = false;
     TuningToneMapper ToneMapper = TuningToneMapper::Neutral;
     TuningAntiAliasing AntiAliasing = TuningAntiAliasing::Fxaa;
@@ -65,13 +65,13 @@ struct EngineTuningParams {
     bool GpuCullingEnabled = true;
     TuningDebugView RenderDebugView = TuningDebugView::Lit;
 
-    // M4 Physics Debug Visualization Tuning
+    // Physics Debug Visualization Tuning
     bool DrawPhysicsColliders = false;
     bool DrawPhysicsContacts = false;
     bool DrawPhysicsVelocities = false;
     bool DrawPhysicsConstraints = false;
 
-    // M5 Humanoid LOD & Skeleton Debug Tuning
+    // Humanoid LOD & Skeleton Debug Tuning
     f32 MeshLodBias = 1.0f;
     i32 ForceMeshLod = -1;
     bool EnableAnimLodThrottling = true;
@@ -79,7 +79,7 @@ struct EngineTuningParams {
     f32 AnimLodQuarterRateDistanceM = 55.0f;
     bool DrawHumanoidSkeleton = false;
 
-    // M7 local light shadows: at most this many CastShadows spot lights get a tile (0..8), in a square depth atlas.
+    // Local light shadows: at most this many CastShadows spot lights get a tile (0..8), in a square depth atlas.
     i32 LocalShadowMaxLights = 8;
     i32 LocalShadowAtlasResolution = 2048;
 

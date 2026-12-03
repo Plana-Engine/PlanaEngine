@@ -156,6 +156,12 @@ if(PLANA_ENFORCE_STYLE)
     )
 endif()
 
+# Repository paths named in Markdown documents exist (AGENTS.md rule `doc-paths-exist`).
+add_test(
+    NAME plana_doc_paths_check
+    COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckDocPaths.cmake"
+)
+
 # Architecture rules (AGENTS.md rules `naming`, `header-isolation`, `interface-only-inheritance`), independent of
 # PLANA_ENFORCE_STYLE.
 add_test(

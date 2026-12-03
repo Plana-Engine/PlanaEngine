@@ -7,8 +7,8 @@
 
 namespace plana::render {
 
-// Engine-native 2D Bindless UI/Overlay draw snapshot shared by plana::devtools (Dear ImGui, M3) and
-// plana::ui (RmlUi, M11) so neither UI layer ever touches raw Vk* or RHI internals.
+// Engine-native 2D Bindless UI/Overlay draw snapshot shared by plana::devtools (Dear ImGui) and
+// plana::ui (RmlUi, planned) so neither UI layer ever touches raw Vk* or RHI internals.
 struct OverlayVertex {
     core::Vec2 Position{0.0f, 0.0f};
     core::Vec2 Uv{0.0f, 0.0f};

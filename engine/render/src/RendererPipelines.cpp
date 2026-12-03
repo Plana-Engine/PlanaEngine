@@ -351,7 +351,7 @@ using rhi::ShaderStage;
     };
 }
 
-// M6 depth/stencil prepass: depth for Toon rim light / bangs shadow, stencil marks pixels whose front-most
+// Depth/stencil prepass: depth for Toon rim light / bangs shadow, stencil marks pixels whose front-most
 // opaque surface is hair so eyes & eyebrows can be blended through bangs afterwards.
 [[nodiscard]] rhi::GraphicsPipelineDesc PrepassDesc(
     const Shaders& S,
@@ -384,7 +384,7 @@ using rhi::ShaderStage;
     return Desc;
 }
 
-// M6 eye / eyebrow see-through: alpha blended over bangs wherever the hair stencil is set.
+// Eye / eyebrow see-through: alpha blended over bangs wherever the hair stencil is set.
 [[nodiscard]] rhi::GraphicsPipelineDesc SeeThroughDesc(const Shaders& S, rhi::CullMode Cull, std::string_view Name) {
     rhi::GraphicsPipelineDesc Desc = PbrTransparentDesc(S, Cull, Name);
     Desc.DepthAttachmentFormat = rhi::Format::D32FloatS8Uint;
@@ -605,7 +605,7 @@ using rhi::ShaderStage;
         false
     ));
 
-    // M6 CharacterOutlinePass: inverted hull (front-face culled) extruded along smoothed normals.
+    // CharacterOutlinePass: inverted hull (front-face culled) extruded along smoothed normals.
     Out.push_back(Graphics("CharacterOutlinePipeline", &Pipes::CharacterOutlinePipeline, [](const Shaders& S) {
         rhi::GraphicsPipelineDesc Desc = PbrOpaqueDesc(S, CullMode::Front, "CharacterOutlinePipeline");
         Desc.VertexShader = S.OutlineVs;

@@ -760,7 +760,7 @@ bool Runtime::StepFrame() {
     const f64 MeasuredDt = Self->FrameTimer.LapSeconds();
     const bool UseDeterministicDt = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
     // With a sound card, its ring level nudges how much wall time the fixed stepper sees, so ticks (which mix the
-    // audio) run at the device's rate instead of drifting against it (M8 A3).
+    // audio) run at the device's rate instead of drifting against it.
     const f64 PacedDt = (Self->Audio.IsDeviceRunning() && !Self->Audio.IsOutputSuspended())
         ? MeasuredDt * audio::ComputeAudioPaceScale(Self->Audio.GetOutputBufferedFrames())
         : MeasuredDt;

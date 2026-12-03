@@ -36,7 +36,7 @@ MeshSlice AppendDemoCube(std::vector<StaticMeshVertex>& OutVertices, std::vector
     LocalVerts.reserve(24);
     LocalIndices.reserve(36);
 
-    // Exact M1 Golden Image reference cube ([-0.8, 0.8] with per-face distinct colors).
+    // Exact golden image reference cube ([-0.8, 0.8] with per-face distinct colors).
     AppendQuadFace(
         LocalVerts,
         LocalIndices,

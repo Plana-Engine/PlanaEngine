@@ -1,5 +1,5 @@
 # Enforces PlanaEngine's strict one-way module dependency DAG at CMake configure time.
-# Matches docs/ARCHITECTURE.md §2 across both active (M0-M6) and scheduled (M7-M16) modules,
+# Matches docs/ARCHITECTURE.md §2 for both built and planned modules,
 # plus content-layer targets (games/*) that must only reach the engine through
 # runtime/gameplay/cli_lib.
 

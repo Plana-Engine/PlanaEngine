@@ -1,6 +1,6 @@
 #pragma once
 
-// M8 A2: a miniaudio data source that plays a cooked .paudio (Raw Opus) container from memory. It decodes
+// A miniaudio data source that plays a cooked .paudio (Raw Opus) container from memory. It decodes
 // synchronously on the mixing thread (no job threads). A seek resets the Opus decoder, starts decoding
 // PreRollMilliseconds before the target and drops the frames before it, so the samples after a seek depend only
 // on the target frame.

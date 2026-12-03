@@ -8,7 +8,7 @@
 
 namespace plana::agent {
 
-// Agent IPC connection authentication (M7).
+// Agent IPC connection authentication.
 //
 // Every AgentIpcServer start generates a random token. A client must send `agent.auth` with that token as the
 // first message on a connection; anything else (including an HTTP request a web page sends to 127.0.0.1) closes

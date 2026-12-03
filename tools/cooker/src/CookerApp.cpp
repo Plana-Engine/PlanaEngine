@@ -132,7 +132,7 @@ int RunCookerCli(std::span<const std::string_view> Args) {
 
     const bool IsInputDirectory = std::filesystem::is_directory(InPath, Ec);
 
-    // M8: a single audio source becomes a .paudio stream keyed by --prefix (default music/<stem>).
+    // A single audio source becomes a .paudio stream keyed by --prefix (default music/<stem>).
     if (!IsInputDirectory && IsAudioSourceExtension(PathToUtf8(InPath.extension()))) {
         AudioCookOptions AudioOpts{};
         AudioOpts.ForceRecook = Parsed.Options.ForceRecook;
@@ -166,7 +166,7 @@ int RunCookerCli(std::span<const std::string_view> Args) {
         }
         return 0;
     }
-    // M8: a .vmd motion is baked onto the converted model given by --model.
+    // A .vmd motion is baked onto the converted model given by --model.
     if (!IsInputDirectory && IsVmdExtension(PathToUtf8(InPath.extension()))) {
         if (Parsed.Options.ModelPath.empty()) {
             std::cerr << "Error: --model <GLTF> is required for .vmd input\n";

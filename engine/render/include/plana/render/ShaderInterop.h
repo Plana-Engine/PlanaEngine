@@ -67,7 +67,7 @@ inline constexpr u32 IndirectViewMainSingleSided = 4u;
 inline constexpr u32 IndirectViewMainDoubleSided = 5u;
 inline constexpr u32 IndirectViewOutline = 6u;
 inline constexpr u32 IndirectViewHairStencil = 7u;
-// M7 spot light shadow atlas tiles take slots [IndirectViewLocalShadow0, IndirectViewLocalShadow0 +
+// Spot light shadow atlas tiles take slots [IndirectViewLocalShadow0, IndirectViewLocalShadow0 +
 // LocalShadowViewCount).
 inline constexpr u32 IndirectViewLocalShadow0 = 8u;
 inline constexpr u32 LocalShadowViewCount = 8u;

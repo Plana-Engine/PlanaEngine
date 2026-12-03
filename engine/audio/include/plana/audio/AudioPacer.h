@@ -1,6 +1,6 @@
 #pragma once
 
-// M8 A3: realtime pacing. With a sound card attached, the device clock (not the OS timer) decides how fast fixed
+// Realtime pacing. With a sound card attached, the device clock (not the OS timer) decides how fast fixed
 // ticks run: every tick mixes one tick of audio into the output ring, the device drains it at its own rate, and the
 // ring level says whether ticks are running ahead (level above target: slow down) or behind (below: speed up). The
 // runtime multiplies the measured frame time it feeds the fixed stepper by ComputeAudioPaceScale, so the tick

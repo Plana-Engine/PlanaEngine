@@ -1,6 +1,6 @@
 #pragma once
 
-// M8 M2: VMD (MikuMikuDance motion) cooker. Bakes a .vmd onto a model converted by scripts/convert_pmx_to_gltf.py
+// VMD (MikuMikuDance motion) cooker. Bakes a .vmd onto a model converted by scripts/convert_pmx_to_gltf.py
 // and writes an AssetKind::Animation clip:
 // - Bone keys -> joint Translation / Rotation channels, matched by the CP932 bone names in the model's extras.mmd
 //   (VMD truncates names to 15 bytes; the match follows that rule).

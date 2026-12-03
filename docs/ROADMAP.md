@@ -121,7 +121,7 @@ flowchart TB
   - Tracy 프로파일러 연동(`PLANA_ENABLE_TRACY` 토글, `plana::core::Profiler` 헤더 격리) 및 `plana::devtools` 도킹 뷰포트 + 리플렉션 기반 ImGui 인스펙터(`OverlayDrawList` Bindless 2D 패스 경유로 raw Vulkan/SDL3 핸들 비노출 유지, `plana_devtools` 및 `plana --devtools` 진입점 제공, `PLANA_HEADLESS_ONLY=ON` 빌드 제외)
 - **완료 조건 (Exit Criteria)**
   - 로컬 벤치마크: Sponza(`scripts/fetch_sponza.ps1`) 및 PBR/CSM/IBL 씬 1080p 60 FPS 이상 렌더링 검증(`scripts/benchmark_m3.ps1`)
-  - CI/Headless 자동 시각 회귀: 저장소 내 경량 glTF PBR 테스트 씬(`content/scenes/m3_pbr_showcase.scene.json`)의 Headless 렌더링(PBR + CSM + Tone Mapping) Golden Image Diff 통과(`tests/golden/m3_gltf_pbr_csm_320x240.png`) (2026-12-03 일반 조명·셰이딩 골든은 룩뎁 골든 `lookdev_day_full`·`lookdev_night_face`로 통합되어 이 골든은 삭제)
+  - CI/Headless 자동 시각 회귀: 저장소 내 경량 glTF PBR 테스트 씬(`content/scenes/m3_pbr_showcase.scene.json`)의 Headless 렌더링(PBR + CSM + Tone Mapping) Golden Image Diff 통과 (2026-12-03 이 골든은 룩뎁 골든 `lookdev_day_full`·`lookdev_night_face`로 통합되어 삭제)
   - 비동기 로딩: 에셋 쿠킹 및 런타임 로딩이 비동기 잡 시스템에서 프레임 드랍 없이 동작(`TestAssetAndCooker`, `TestPbrAndRenderM3`)
   - 품질·호환성 게이트: Vulkan Validation Layers 에러/경고 0건(Deferred Deletion, Bindless Free-List, Compute→Indirect Sync2 배리어 포함) 및 `PLANA_HEADLESS_ONLY=ON` 빌드·테스트 통과(`plana::devtools` 제외, `plana::asset`·`tools/cooker`·Headless PBR 정상 동작)
   - **완료 확인 (2026-11-29)**: 위 완료 조건 모두 통과
@@ -136,7 +136,7 @@ flowchart TB
   - 3인칭 캐릭터 컨트롤러(`JPH::CharacterVirtual` 계단 오르기·코요테 타임·동적 프롭 밀기·`ExternalControl` 외부 제어 훅, `content/config/character_tuning.json`) + 엔드투엔드 스켈레탈 애니메이션(`tools/cooker` glTF 스킨/애니메이션 `.passet` 쿠킹, `plana::anim` 1D 로코모션 블렌드·크로스페이드·`CustomState`/범용 2-Bone IK, `plana::render` PBR/CSM/TAA/아웃라인 4-Weight GPU 스키닝) + 범용 프로필 블렌딩 3인칭 카메라 리그(`CameraRigSystem`: 구 스윕 벽 충돌 회피, 동적 `Focus`(`EntityRef`)/프로필 보간, 속도 연동 FOV, `content/config/camera_tuning.json`)
   - 선언적 JSON 기반 범용 Input Action / Context 매핑(`plana::platform::InputActionMap` + `content/config/input_bindings.json`: 원시 물리 `KeyCode` 및 동적 문자열 컨텍스트·액션·1D 축 바인딩, SDL3 게임패드 핫플러그 및 방사형+축별 데드존/응답 커브)
   - 순수 4륜 물리 제약(`plana::physics`: `JPH::VehicleConstraint` + `JPH::WheeledVehicleController` + 원통 스윕 휠 충돌, 노면 `SurfaceType` 타이어 마찰, 비주얼 4륜 동기화, `content/config/vehicle_tuning.json`) 및 엔진/컨텐츠 경계 분리(`plana::gameplay` `IGameModule` 선제 도입 + `world::TuningDomainRegistry` + `games/vehicle_sandbox` `VehicleSandboxModule`: 차량 승하차·도어 캡슐 스윕, 보행↔운전 입력/카메라 전환, GTA식 아케이드 주행 어시스트, 차량-보행자 OBB 래그돌 트리거, 스티어링 휠 Hand IK — `games/vehicle_sandbox/content/config/vehicle_gameplay_tuning.json`(당시 `content/config/`, Content split 이후 게임 콘텐츠로 이동) 무재시작 `Hot Reload` 및 `AgentDispatcher`/`DevToolsApp` 범용 도메인 통합)
-  - Headless 결정적 물리 회귀 테스트 및 샌드박스 씬 검증(`content/scenes/m4_vehicle_sandbox.scene.json`, `tests/golden/m4_vehicle_sandbox_320x240.png`) (2026-12-03 일반 조명·셰이딩 골든은 룩뎁 골든 `lookdev_day_full`·`lookdev_night_face`로 통합되어 이 골든은 삭제)
+  - Headless 결정적 물리 회귀 테스트 및 샌드박스 씬 검증(`games/vehicle_sandbox/content/scenes/m4_vehicle_sandbox.scene.json`) (2026-12-03 이 씬의 골든은 룩뎁 골든 `lookdev_day_full`·`lookdev_night_face`로 통합되어 삭제)
 - **완료 조건 (Exit Criteria)**
   - 테스트 트랙(`m4_vehicle_sandbox.scene.json`)에서 캐릭터 계단 이동·승하차·차량 가속/드리프트/프롭 충돌이 60Hz 고정 물리 스텝으로 안정 동작(`TestPhysicsJolt`, `TestVehicleCharacterSandbox`)
   - 동일 플랫폼·동일 빌드 내 동일 시드/입력으로 멀티스레드 Headless 1,000프레임 재현 시 위치·회전·속도 오차 `0.0` 검증 통과(`TestVehicleCharacterSandbox`)
@@ -166,7 +166,7 @@ flowchart TB
     - 거리별 메시 **LOD(`Lods[0..3]`) 선택**, 원거리 애니메이션 업데이트 주기 쓰로틀링(`AnimLodThrottleConfig`), 래그돌 동적 바운딩 구 갱신, 순수 리플렉션 자동 인스펙터 연동 및 `AgentDispatcher` `"ragdoll"`·`"animgraph"` 도메인 연동
   - **표준 풀 리그 휴머노이드 레퍼런스 에셋 & 자동 검증 (`content/`, `scripts/`, `tests/`)**:
     - CI/Headless 오프라인 재현용 오픈소스 휴머노이드 캐릭터 2종(`mpfb2_human.glb` 공식 CC0 MPFB2 53본 A-Pose + `vroid_sample_a.vrm` 공식 Pixiv VRoid 서브컬처 여성 캐릭터, `scripts/build_mpfb2_human.py`) 쿠킹 및 쇼케이스 씬(`content/scenes/m5_humanoid_showcase.scene.json`) 구성
-    - Headless 결정적 회귀 테스트(`TestHumanoidAndVrmCooker`, `TestAnimRetargetAndGraph`, `TestRagdollAndHumanoidIk`) 및 오프스크린 Golden Image Diff(`tests/golden/m5_humanoid_showcase_320x240.png`, `TestHumanoidRenderM5`) (2026-12-03 일반 조명·셰이딩 골든은 룩뎁 골든 `lookdev_day_full`·`lookdev_night_face`로 통합되어 이 골든은 삭제)
+    - Headless 결정적 회귀 테스트(`TestHumanoidAndVrmCooker`, `TestAnimRetargetAndGraph`, `TestRagdollAndHumanoidIk`) 및 오프스크린 렌더 검증(`TestHumanoidRenderM5`) (2026-12-03 이 씬의 골든은 룩뎁 골든 `lookdev_day_full`·`lookdev_night_face`로 통합되어 삭제)
 - **완료 조건 (Exit Criteria)**
   - 표준 풀 리그 인간형 캐릭터(및 VRoid `.vrm`/오픈소스 `.glb` 쿠킹 에셋)가 계단·경사로 Foot IK 접지, 차량 주행 Hand IK, 상하체 레이어 블렌딩 및 충돌 시 Jolt Ragdoll 전환·기상까지 60Hz 고정 물리 스텝으로 안정 동작(`TestRagdollAndHumanoidIk`, `TestAnimRetargetAndGraph`)
   - 동일 플랫폼·동일 빌드 내 Root Motion 및 `JPH::Ragdoll` 전환을 포함한 멀티스레드 Headless 1,000프레임 결정적 시뮬레이션 회귀 오차 `0.0` 검증 통과(`TestRagdollAndHumanoidIk`)

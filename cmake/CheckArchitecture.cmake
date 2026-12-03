@@ -2,7 +2,8 @@
 # `header-isolation`), no Plana*/plana_* type prefixes (rule `naming`), interface-only inheritance (rule
 # `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), no
 # clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5) and no Vulkan outside engine/rhi/src
-# (rule `vulkan-in-rhi`). Runs as CTest `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
+# (rule `vulkan-in-rhi`), plus the function-size ratchet, reflected field names and milestone labels in code.
+# Runs as CTest `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckArchitecture.cmake
 cmake_minimum_required(VERSION 3.25)
 
@@ -368,4 +369,45 @@ if(SOURCE_CONVENTION_ERRORS)
     message(FATAL_ERROR
         "Axis/handedness/unit conversion outside SourceConventions.h (AGENTS.md rule `source-conventions`; add or use "
         "a conventions:: function and a known answer in tests/TestSourceConventions.cpp):\n${SOURCE_CONVENTION_TEXT}")
+endif()
+
+# AGENTS.md rule `no-milestone-labels`: comments and strings in engine/, tools/ and games/ describe what the code
+# does now, never which ROADMAP milestone or work item (M7, "M8 R2", "Legacy M1/M2") added it. Those labels go
+# stale and send an agent to history instead of the code.
+file(GLOB_RECURSE MILESTONE_SCAN_FILES
+    LIST_DIRECTORIES false
+    "${SOURCE_ROOT}/engine/*.h"
+    "${SOURCE_ROOT}/engine/*.cpp"
+    "${SOURCE_ROOT}/engine/*.slang"
+    "${SOURCE_ROOT}/engine/*CMakeLists.txt"
+    "${SOURCE_ROOT}/tools/*.h"
+    "${SOURCE_ROOT}/tools/*.cpp"
+    "${SOURCE_ROOT}/tools/*CMakeLists.txt"
+    "${SOURCE_ROOT}/games/*.h"
+    "${SOURCE_ROOT}/games/*.cpp"
+    "${SOURCE_ROOT}/games/*.json"
+    "${SOURCE_ROOT}/games/*.md"
+    "${SOURCE_ROOT}/games/*CMakeLists.txt"
+    "${SOURCE_ROOT}/cmake/*.cmake"
+)
+# A milestone label after a comment start, a string quote or a Markdown heading. Shader locals such as
+# `float3 M1` are code, not labels, so plain code is not scanned. Content file names (m7_stage_showcase) are
+# lower case and not matched.
+set(MILESTONE_LABEL_REGEX "(//|#|\")[^\n]*(^|[^A-Za-z0-9_])M[0-9][0-9]?([^A-Za-z0-9_]|$)")
+set(MILESTONE_LABEL_ERRORS "")
+foreach(FILE_PATH IN LISTS MILESTONE_SCAN_FILES)
+    if(FILE_PATH STREQUAL "${SOURCE_ROOT}/cmake/CheckArchitecture.cmake")
+        continue()
+    endif()
+    file(STRINGS "${FILE_PATH}" MILESTONE_LINES REGEX "${MILESTONE_LABEL_REGEX}")
+    foreach(BAD_LINE IN LISTS MILESTONE_LINES)
+        string(STRIP "${BAD_LINE}" BAD_LINE)
+        list(APPEND MILESTONE_LABEL_ERRORS "  - ${FILE_PATH}: ${BAD_LINE}")
+    endforeach()
+endforeach()
+if(MILESTONE_LABEL_ERRORS)
+    string(JOIN "\n" MILESTONE_LABEL_TEXT ${MILESTONE_LABEL_ERRORS})
+    message(FATAL_ERROR
+        "Say what the code does now instead of naming a ROADMAP milestone (AGENTS.md rule `no-milestone-labels`):\n"
+        "${MILESTONE_LABEL_TEXT}")
 endif()

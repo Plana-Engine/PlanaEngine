@@ -100,7 +100,7 @@ struct StaticMeshComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// M3 Split-Sum IBL sky environment and look profiles (sun shadow settings live on DirectionalLightComponent).
+// Split-Sum IBL sky environment and look profiles (sun shadow settings live on DirectionalLightComponent).
 struct EnvironmentComponent {
     core::Vec3 SkyZenithColor{0.10f, 0.27f, 0.68f};
     core::Vec3 SkyHorizonColor{0.58f, 0.74f, 0.94f};
@@ -174,7 +174,7 @@ struct DirectionalLightComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// M7 local lights. Positions come from the entity's TransformComponent; a spot light shines along the entity's
+// Local lights. Positions come from the entity's TransformComponent; a spot light shines along the entity's
 // local +Z (AGENTS.md rule `axis-convention`). IntensityLm is luminous power in lumens (ARCHITECTURE 3.3): the luminous
 // intensity is IntensityLm / (4 pi) candela for points and spots alike (inverse-square falloff, windowed to zero
 // at RangeM), so changing a spot's cone never changes its brightness.
@@ -183,7 +183,8 @@ struct PointLightComponent {
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
     f32 IntensityLm = 1000.0f;
     f32 RangeM = 8.0f;
-    // Reserved for later M7 work: point light shadows are out of scope, VolumetricScale feeds the volumetric pass.
+    // CastShadows has no effect yet (only spot lights get shadow tiles). VolumetricScale scales this light's
+    // in-scatter in the volumetric fog.
     bool CastShadows = false;
     f32 VolumetricScale = 1.0f;
 

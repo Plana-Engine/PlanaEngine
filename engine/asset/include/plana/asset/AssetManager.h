@@ -108,7 +108,7 @@ public:
     [[nodiscard]] std::string ResolveCookedPath(std::string_view LogicalOrHashKey) const;
     [[nodiscard]] const CookedModelEntry* FindModelPrefab(std::string_view SourceLogicalPath) const;
 
-    // --- Humanoid Avatar Metadata (.avatar.json + heuristic skeleton fallback, M5) ---
+    // --- Humanoid Avatar Metadata (.avatar.json + heuristic skeleton fallback) ---
     [[nodiscard]] HumanoidAvatarPtr FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey);
     void RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAvatarData Avatar);
     void ClearAvatarCache();
@@ -143,7 +143,7 @@ public:
     [[nodiscard]] MaterialAssetPtr GetMaterial(MaterialAssetHandle Handle) const;
     [[nodiscard]] u32 GetMaterialRefCount(MaterialAssetHandle Handle) const;
 
-    // --- Skeleton Assets (M4 plana::anim) ---
+    // --- Skeleton Assets (plana::anim) ---
     [[nodiscard]] SkeletonAssetHandle RequestSkeletonAsync(std::string_view LogicalOrHashKey);
     [[nodiscard]] SkeletonAssetHandle LoadSkeletonSync(std::string_view LogicalOrHashKey);
     [[nodiscard]] SkeletonAssetHandle RegisterMemorySkeleton(std::string_view LogicalKey, SkeletonAssetData Data);
@@ -153,7 +153,7 @@ public:
     [[nodiscard]] SkeletonAssetPtr GetSkeleton(SkeletonAssetHandle Handle) const;
     [[nodiscard]] u32 GetSkeletonRefCount(SkeletonAssetHandle Handle) const;
 
-    // --- Animation Clip Assets (M4 plana::anim) ---
+    // --- Animation Clip Assets (plana::anim) ---
     [[nodiscard]] AnimationAssetHandle RequestAnimationAsync(std::string_view LogicalOrHashKey);
     [[nodiscard]] AnimationAssetHandle LoadAnimationSync(std::string_view LogicalOrHashKey);
     [[nodiscard]] AnimationAssetHandle RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data);

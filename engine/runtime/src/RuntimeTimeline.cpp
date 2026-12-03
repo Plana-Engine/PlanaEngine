@@ -1,4 +1,4 @@
-// M8 T1: timeline playback (`runtime.timeline`, registered in RuntimeSystems.cpp before anim.step).
+// Timeline playback (`runtime.timeline`, registered in RuntimeSystems.cpp before anim.step).
 //
 // Time is never accumulated: while playing, TimeSeconds = anchor time + (AudioClock.Frames - anchor frames) / rate,
 // where the anchor is taken at play / seek. The audio.update system has already mixed this tick's frames, so the

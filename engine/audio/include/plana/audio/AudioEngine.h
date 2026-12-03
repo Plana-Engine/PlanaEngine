@@ -1,12 +1,12 @@
 #pragma once
 
-// M8 plana::audio core: a miniaudio engine (PIMPL, AGENTS.md rule `header-isolation`) that mixes music streams on the
+// plana::audio core: a miniaudio engine (PIMPL, AGENTS.md rule `header-isolation`) that mixes music streams on the
 // caller's thread. The engine never runs its own clock: every frame it produces is pulled by ReadFrames, so the same
 // calls give the same samples (Headless/CI determinism). The runtime's `audio.update` system pulls one tick's worth of
 // frames per fixed tick and publishes the sample clock as the world::AudioClock resource.
 //
 // Mixing is always offline (miniaudio `noDevice`, no resource manager, no decoding threads). Sound card output
-// (M8 A3) only listens: with the output ring enabled, every frame ReadFrames mixes is also queued for the card, whose
+// only listens: with the output ring enabled, every frame ReadFrames mixes is also queued for the card, whose
 // callback drains the ring at the device rate. The ring level drives tick pacing (AudioPacer.h), so the device
 // clock sets the tick rate without the card ever pulling the mixer itself. PLANA_HEADLESS_ONLY builds have no
 // device backend compiled in at all; tests drain the ring with PullOutputFrames as a fake device.
@@ -93,7 +93,7 @@ public:
     // Frames mixed since Initialize.
     [[nodiscard]] u64 GetClockFrames() const noexcept;
 
-    // Output ring (M8 A3). Enabling it queues every mixed frame for a consumer; a full ring drops the newest frames
+    // Output ring. Enabling it queues every mixed frame for a consumer; a full ring drops the newest frames
     // (counted as overflow). Resets the ring and its counters.
     void EnableOutputRing(u32 CapacityFrames);
     void DisableOutputRing();

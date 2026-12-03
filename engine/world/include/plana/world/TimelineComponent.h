@@ -1,6 +1,6 @@
 #pragma once
 
-// M8 T1: timeline playback. One entity carries a TimelineComponent that plays cooked animation clips (VMD motions
+// Timeline playback. One entity carries a TimelineComponent that plays cooked animation clips (VMD motions
 // baked by tools/cooker) on bound entities against the audio clock: the performer's skeleton and morphs, the camera
 // (CameraOrbit channel), and the sun (DirectionalLight.* entity fields), with an optional music track. The
 // `runtime.timeline` system (before anim.step) computes the time every tick from world::AudioClock frames since
