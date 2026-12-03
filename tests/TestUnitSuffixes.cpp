@@ -41,7 +41,7 @@ constexpr std::array<std::string_view, 27> UnitlessSuffixes{
 
 // Fields named before this rule. Rename one (and the keys in content files) when you next change it, then delete
 // its line here; never add a line. Long unit spellings (`Seconds`, `Degrees`) are listed too.
-const std::set<std::string, std::less<>> LegacyFieldsWithoutUnit{
+constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "ToonLookParams.RampDefault.ShadowThreshold",
     "ToonLookParams.RampDefault.ShadowSoftness",
     "ToonLookParams.RampDefault.DeepShadowThreshold",
@@ -174,7 +174,7 @@ const std::set<std::string, std::less<>> LegacyFieldsWithoutUnit{
     "VehicleGameplayTuningParams.RightExitLocalOffset",
     "VehicleGameplayTuningParams.TopExitLocalOffset",
     "VehicleGameplayTuningParams.SteeringWheelLocalCenter",
-};
+});
 
 // "MaxSteerAngleDeg" -> {"Max", "Steer", "Angle", "Deg"}; digits stay on their word ("Mps2", "Ev100").
 std::vector<std::string> SplitWords(std::string_view Name) {
@@ -261,7 +261,7 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
                 continue;
             }
             const std::string FullName = Type->Name + "." + Field.CppName;
-            if (LegacyFieldsWithoutUnit.contains(FullName)) {
+            if (std::ranges::find(LegacyFieldsWithoutUnit, FullName) != LegacyFieldsWithoutUnit.end()) {
                 LegacySeen.insert(FullName);
             } else {
                 Missing << "\n  " << FullName;
@@ -269,7 +269,7 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
         }
     }
     std::ostringstream Stale;
-    for (const std::string& Legacy : LegacyFieldsWithoutUnit) {
+    for (const std::string_view Legacy : LegacyFieldsWithoutUnit) {
         if (!LegacySeen.contains(Legacy)) {
             Stale << "\n  " << Legacy;
         }
