@@ -185,7 +185,7 @@ TEST_CASE("M8 stage scene plays the cooked camera / light clip and the test tone
     CHECK(glm::distance(Close, ExpectedClose) < 2e-3f);
     const auto* Cam = Engine.GetWorld().TryGet<world::CameraComponent>(FindNamed(Engine, "TimelineCamera"));
     REQUIRE(Cam != nullptr);
-    CHECK(Cam->FovYDegrees == Catch::Approx(30.0f).margin(1e-3f));
+    CHECK(Cam->FovYDegrees.Value == Catch::Approx(30.0f).margin(1e-3f));
 
     // Moon light keys: pink at 20 s.
     REQUIRE(Engine.StepFrames(600) == 600ULL);

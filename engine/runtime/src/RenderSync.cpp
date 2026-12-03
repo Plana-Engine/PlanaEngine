@@ -169,8 +169,9 @@ void ExtractLights(RenderExtractContext& Ctx, f32 Exposure) {
             if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
             }
-            const f32 Outer = glm::radians(std::clamp(Light.OuterConeDeg, 0.5f, 89.0f));
-            const f32 Inner = std::min(glm::radians(std::max(Light.InnerConeDeg, 0.0f)), Outer);
+            const f32 Outer =
+                core::ToRadians(std::clamp(Light.OuterConeDeg, core::Degrees{0.5f}, core::Degrees{89.0f})).Value;
+            const f32 Inner = std::min(core::ToRadians(std::max(Light.InnerConeDeg, core::Degrees{0.0f})).Value, Outer);
             Scene.LocalLights.push_back(
                 render::RenderLocalLight{
                     .Type = render::RenderLocalLightType::Spot,
@@ -751,7 +752,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                 Scene.Camera.WorldOrigin = Trans.Position;
                 Scene.Camera.Forward = Trans.GetForward();
                 Scene.Camera.Up = Trans.GetUp();
-                Scene.Camera.FovYRadians = glm::radians(std::clamp(Cam.FovYDegrees, 5.0f, 150.0f));
+                Scene.Camera.FovYRadians =
+                    core::ToRadians(std::clamp(Cam.FovYDegrees, core::Degrees{5.0f}, core::Degrees{150.0f})).Value;
                 Scene.Camera.NearPlane = std::max(0.01f, Cam.NearPlane);
                 Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Cam.FarPlane);
 

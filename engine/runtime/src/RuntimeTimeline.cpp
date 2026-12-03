@@ -233,7 +233,7 @@ void Runtime::StepTimelines() {
                 CamTrans->Rotation =
                     glm::normalize(Orientation * glm::angleAxis(std::numbers::pi_v<f32>, core::Vec3{0.0f, 1.0f, 0.0f}));
                 if (std::isfinite(Values[7]) && Values[7] > 0.0f) {
-                    Cam->FovYDegrees = Values[7];
+                    Cam->FovYDegrees = core::Degrees{Values[7]};
                 }
                 const u32 Crossed = (Timeline.Playing && !Discontinuity && Time > PrevTime)
                     ? anim::CountClipCutsCrossed(*CameraClip, PrevTime, Time)

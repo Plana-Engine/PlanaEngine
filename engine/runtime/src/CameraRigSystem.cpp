@@ -19,12 +19,12 @@ namespace plana::runtime {
 
 namespace {
 
-[[nodiscard]] f32 WrapSignedDegrees(f32 Degrees) noexcept {
-    f32 Wrapped = std::fmod(Degrees + 180.0f, 360.0f);
+[[nodiscard]] core::Degrees WrapSignedDegrees(core::Degrees Angle) noexcept {
+    f32 Wrapped = std::fmod(Angle.Value + 180.0f, 360.0f);
     if (Wrapped < 0.0f) {
         Wrapped += 360.0f;
     }
-    return Wrapped - 180.0f;
+    return core::Degrees{Wrapped - 180.0f};
 }
 
 [[nodiscard]] CameraTuningParams BlendCameraParams(
@@ -40,8 +40,8 @@ namespace {
     Out.LookAheadPerMps = glm::mix(From.LookAheadPerMps, To.LookAheadPerMps, T);
     Out.AutoAlignStrength = glm::mix(From.AutoAlignStrength, To.AutoAlignStrength, T);
     Out.AutoAlignMinSpeedKmh = glm::mix(From.AutoAlignMinSpeedKmh, To.AutoAlignMinSpeedKmh, T);
-    Out.BaseFovDeg = glm::mix(From.BaseFovDeg, To.BaseFovDeg, T);
-    Out.MaxSpeedFovDeg = glm::mix(From.MaxSpeedFovDeg, To.MaxSpeedFovDeg, T);
+    Out.BaseFovDeg = core::Lerp(From.BaseFovDeg, To.BaseFovDeg, T);
+    Out.MaxSpeedFovDeg = core::Lerp(From.MaxSpeedFovDeg, To.MaxSpeedFovDeg, T);
     Out.FovReferenceSpeedKmh = glm::mix(From.FovReferenceSpeedKmh, To.FovReferenceSpeedKmh, T);
     return Out;
 }
@@ -110,8 +110,8 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
 
 bool CameraTuningTraits::Validate(const Params& P, std::string& OutError) {
     if (P.ArmLengthM <= 0.2f || P.ProbeSphereRadiusM <= 0.02f || P.MinWallClearanceDistM <= 0.05f ||
-        P.PitchMinDeg >= P.PitchMaxDeg || P.BaseFovDeg < 20.0f || P.BaseFovDeg > 130.0f ||
-        P.MaxSpeedFovDeg < P.BaseFovDeg || P.MaxSpeedFovDeg > 140.0f) {
+        P.PitchMinDeg >= P.PitchMaxDeg || P.BaseFovDeg < core::Degrees{20.0f} || P.BaseFovDeg > core::Degrees{130.0f} ||
+        P.MaxSpeedFovDeg < P.BaseFovDeg || P.MaxSpeedFovDeg > core::Degrees{140.0f}) {
         OutError = "camera_tuning constraints violated (arm/probe/pitch/FOV bounds)";
         return false;
     }
@@ -173,9 +173,10 @@ bool CameraRigSystem::Step(
 
             // Apply player orbit look delta (RH +Y up, +Z forward at Yaw=0, screen-right = -X).
             if (glm::dot(LookDelta, LookDelta) > 1e-6f) {
-                Rig.OrbitYawDeg = WrapSignedDegrees(Rig.OrbitYawDeg - LookDelta.x * Params.LookSensitivityDegPerUnit);
+                Rig.OrbitYawDeg =
+                    WrapSignedDegrees(Rig.OrbitYawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit});
                 Rig.OrbitPitchDeg = std::clamp(
-                    Rig.OrbitPitchDeg + LookDelta.y * Params.LookSensitivityDegPerUnit,
+                    Rig.OrbitPitchDeg + core::Degrees{LookDelta.y * Params.LookSensitivityDegPerUnit},
                     Params.PitchMinDeg,
                     Params.PitchMaxDeg
                 );
@@ -216,16 +217,17 @@ bool CameraRigSystem::Step(
             // Optional chase auto-align behind moving focus entity after manual-look cooldown.
             if (Params.AutoAlignStrength > 0.0f && Rig.ManualLookCooldownSec <= 0.0f &&
                 FocusForwardSpeedKmh >= Params.AutoAlignMinSpeedKmh) {
-                const f32 DesiredYawDeg = glm::degrees(std::atan2(FocusHeading.x, FocusHeading.z));
-                const f32 DeltaYaw = WrapSignedDegrees(DesiredYawDeg - Rig.OrbitYawDeg);
+                const core::Degrees DesiredYawDeg =
+                    core::ToDegrees(core::Radians{std::atan2(FocusHeading.x, FocusHeading.z)});
+                const core::Degrees DeltaYaw = WrapSignedDegrees(DesiredYawDeg - Rig.OrbitYawDeg);
                 const f32 AlignAlpha = 1.0f - std::exp(-Params.AutoAlignStrength * SafeDt);
                 Rig.OrbitYawDeg = WrapSignedDegrees(Rig.OrbitYawDeg + DeltaYaw * AlignAlpha);
             }
 
-            const f32 YawRad = glm::radians(Rig.OrbitYawDeg);
-            const f32 PitchRad = glm::radians(Rig.OrbitPitchDeg);
+            const f32 YawRad = core::ToRadians(Rig.OrbitYawDeg).Value;
+            const f32 PitchRad = core::ToRadians(Rig.OrbitPitchDeg).Value;
             if (auto* CharCtrl = TargetWorld.TryGet<physics::CharacterControllerComponent>(TargetEntity)) {
-                CharCtrl->ReferenceYawRad = YawRad;
+                CharCtrl->ReferenceYawRad = core::ToRadians(Rig.OrbitYawDeg);
             }
 
             const core::Vec3 RightHoriz{-std::cos(YawRad), 0.0f, std::sin(YawRad)};
@@ -271,13 +273,13 @@ bool CameraRigSystem::Step(
                 Rig.CurrentArmLengthM = glm::mix(Rig.CurrentArmLengthM, AllowedArmM, RecoverAlpha);
             }
 
-            const f32 SpeedRatio = (Params.MaxSpeedFovDeg > Params.BaseFovDeg + 0.01f)
+            const f32 SpeedRatio = (Params.MaxSpeedFovDeg > Params.BaseFovDeg + core::Degrees{0.01f})
                 ? std::clamp(FocusSpeedKmh / std::max(1.0f, Params.FovReferenceSpeedKmh), 0.0f, 1.0f)
                 : 0.0f;
-            const f32 TargetFovDeg = glm::mix(Params.BaseFovDeg, Params.MaxSpeedFovDeg, SpeedRatio);
+            const core::Degrees TargetFovDeg = core::Lerp(Params.BaseFovDeg, Params.MaxSpeedFovDeg, SpeedRatio);
             // Zero dt (paused tick) keeps the current FOV instead of snapping to the target.
             const f32 FovAlpha = (SafeDt > 0.0f) ? (1.0f - std::exp(-Params.FovBlendRate * SafeDt)) : 0.0f;
-            Cam.FovYDegrees = glm::mix(Cam.FovYDegrees, TargetFovDeg, FovAlpha);
+            Cam.FovYDegrees = core::Lerp(Cam.FovYDegrees, TargetFovDeg, FovAlpha);
 
             CamTrans.Position = PivotWorld.Translated(-LookDir * Rig.CurrentArmLengthM);
             CamTrans.SetLookAt(PivotWorld);

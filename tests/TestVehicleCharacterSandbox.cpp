@@ -137,7 +137,7 @@ TEST_CASE(
 
     // Place player in front of ConcreteStair1 ([-4.8, 0.0, 3.6]) facing +Z and walk up stairs.
     WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPos64{-4.8, 0.02, 3.6};
-    WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CamEnt)->OrbitYawDeg = 0.0f;
+    WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CamEnt)->OrbitYawDeg = core::Degrees{0.0f};
     for (int Tick = 0; Tick < 90; ++Tick) {
         platform::InputFrame WalkFrame{};
         WalkFrame.MoveAxis = core::Vec2{0.0f, 1.0f};
@@ -174,7 +174,7 @@ TEST_CASE(
     // 3. Drive straight through DynamicCrate stack -> verify speed, FOV expansion, and crate
     // impact!
     const core::WorldPos64 InitialCratePos = WorldRef.TryGet<world::TransformComponent>(CrateTop)->Position;
-    const f32 RestFov = WorldRef.TryGet<world::CameraComponent>(CamEnt)->FovYDegrees;
+    const f32 RestFov = WorldRef.TryGet<world::CameraComponent>(CamEnt)->FovYDegrees.Value;
 
     f32 PeakFov = RestFov;
     for (int Tick = 0; Tick < 180; ++Tick) {
@@ -182,7 +182,7 @@ TEST_CASE(
         DriveFrame.RightTrigger = 1.0f;
         Engine.GetPlatform().InjectInput(DriveFrame);
         REQUIRE(Engine.StepFrame());
-        PeakFov = std::max(PeakFov, WorldRef.TryGet<world::CameraComponent>(CamEnt)->FovYDegrees);
+        PeakFov = std::max(PeakFov, WorldRef.TryGet<world::CameraComponent>(CamEnt)->FovYDegrees.Value);
     }
 
     CHECK(WorldRef.TryGet<world::TransformComponent>(Coupe)->Position.Z > 22.0);
@@ -252,8 +252,8 @@ TEST_CASE(
     REQUIRE(CamRigComp->CurrentArmLengthM == Catch::Approx(DesiredArm).margin(1e-3));
 
     // Rebuild the rig's pivot from the camera pose: the camera sits at Pivot - LookDir * CurrentArmLengthM.
-    const f32 YawRad = glm::radians(CamRigComp->OrbitYawDeg);
-    const f32 PitchRad = glm::radians(CamRigComp->OrbitPitchDeg);
+    const f32 YawRad = core::ToRadians(CamRigComp->OrbitYawDeg).Value;
+    const f32 PitchRad = core::ToRadians(CamRigComp->OrbitPitchDeg).Value;
     const core::Vec3 LookDir = glm::normalize(
         core::Vec3{
             std::sin(YawRad) * std::cos(PitchRad),

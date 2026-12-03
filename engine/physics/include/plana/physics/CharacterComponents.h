@@ -5,6 +5,7 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -49,7 +50,7 @@ struct CharacterTuningParams {
     f32 JumpBufferTimeSec = 0.12f;
     f32 GravityScale = 1.25f;
 
-    f32 MaxSlopeAngleDeg = 46.0f;
+    core::Degrees MaxSlopeAngleDeg{46.0f};
     f32 MaxStepHeightM = 0.42f;
     f32 StickToFloorStepDownM = 0.45f;
     f32 TurnSpeedDegPerSec = 540.0f;
@@ -77,7 +78,7 @@ struct CharacterControllerComponent {
     // On-foot locomotion inputs (MoveInput.x = right, MoveInput.y = forward relative to
     // ReferenceYawRad)
     core::Vec2 MoveInput{0.0f, 0.0f};
-    f32 ReferenceYawRad = 0.0f;
+    core::Radians ReferenceYawRad{0.0f};
     bool SprintHeld = false;
     bool CrouchHeld = false;
     bool JumpRequested = false;

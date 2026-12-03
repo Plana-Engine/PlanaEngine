@@ -974,7 +974,7 @@ void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
     // Foot Placement IK (with outward knee pole swivel + ankle ground normal alignment,
     // preserving authored clip swing-foot lift above sole height during locomotion).
     if (Foot != nullptr && Foot->Active && Foot->Weight > 1e-3f) {
-        const f32 SwivelRad = glm::radians(Foot->KneeSwivelAngleDeg);
+        const f32 SwivelRad = core::ToRadians(Foot->KneeSwivelAngleDeg).Value;
         const f32 SinSwivel = std::sin(SwivelRad);
         const f32 CosSwivel = std::cos(SwivelRad);
         const f32 SoleH = std::max(0.0f, Foot->SoleHeightM);
@@ -1072,8 +1072,8 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
                 .RightEyeJointIndex = State.Joints.RightEye,
                 .TargetModelPos = TargetModel,
                 .Weight = LookAt->Weight,
-                .MaxYawRad = glm::radians(LookAt->MaxYawDeg),
-                .MaxPitchRad = glm::radians(LookAt->MaxPitchDeg),
+                .MaxYawRad = core::ToRadians(LookAt->MaxYawDeg).Value,
+                .MaxPitchRad = core::ToRadians(LookAt->MaxPitchDeg).Value,
                 .HasHeadTPoseModelRotation = State.Joints.HasHeadTPose,
                 .HeadTPoseModelRotation = State.Joints.HeadTPoseModelRot,
             },

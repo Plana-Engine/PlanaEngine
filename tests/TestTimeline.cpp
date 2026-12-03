@@ -214,7 +214,7 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     CHECK(glm::dot(Trans->GetForward(), ToTarget) == Catch::Approx(1.0f).margin(1e-5f));
     CHECK(Trans->GetUp().y == Catch::Approx(1.0f).margin(1e-5f));
     const auto* Cam = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera);
-    CHECK(Cam->FovYDegrees == Catch::Approx(35.0f));
+    CHECK(Cam->FovYDegrees.Value == Catch::Approx(35.0f));
     const auto* Sun = Engine.GetWorld().TryGet<world::DirectionalLightComponent>(S.Sun);
     CHECK(Sun->Color.x == Catch::Approx(0.75f));
     CHECK(Sun->Color.z == Catch::Approx(0.25f));

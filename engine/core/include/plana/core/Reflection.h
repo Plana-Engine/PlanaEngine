@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
@@ -190,6 +191,48 @@ struct FieldCodec<u64> {
         }
         OutValue = Json.get<u64>();
         return true;
+    }
+};
+
+// Angles are plain JSON numbers in their own unit (degrees for `Degrees`, radians for `Radians`).
+template <typename AngleType>
+[[nodiscard]] bool AngleFromJson(const nlohmann::json& Json, AngleType& OutValue, std::string& OutError) {
+    if (!Json.is_number()) {
+        OutError = "expected angle number";
+        return false;
+    }
+    const f32 Candidate = Json.get<f32>();
+    if (!std::isfinite(Candidate)) {
+        OutError = "expected finite angle number";
+        return false;
+    }
+    OutValue = AngleType{Candidate};
+    return true;
+}
+
+template <>
+struct FieldCodec<Degrees> {
+    static constexpr FieldKind Kind = FieldKind::Float32;
+
+    [[nodiscard]] static nlohmann::json ToJson(const Degrees& Value) {
+        return Value.Value;
+    }
+
+    [[nodiscard]] static bool FromJson(const nlohmann::json& Json, Degrees& OutValue, std::string& OutError) {
+        return AngleFromJson(Json, OutValue, OutError);
+    }
+};
+
+template <>
+struct FieldCodec<Radians> {
+    static constexpr FieldKind Kind = FieldKind::Float32;
+
+    [[nodiscard]] static nlohmann::json ToJson(const Radians& Value) {
+        return Value.Value;
+    }
+
+    [[nodiscard]] static bool FromJson(const nlohmann::json& Json, Radians& OutValue, std::string& OutError) {
+        return AngleFromJson(Json, OutValue, OutError);
     }
 };
 

@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -104,7 +105,7 @@ struct FootPlacementComponent {
     f32 MaxPelvisDropM = 0.38f;
     f32 MaxPelvisRaiseM = 0.25f;
     f32 PelvisInterpSpeed = 14.0f;
-    f32 KneeSwivelAngleDeg = 4.0f;
+    core::Degrees KneeSwivelAngleDeg{4.0f};
     f32 MaxSpeedMps = 7.5f;
     f32 StrideStartSpeedMps = 0.15f;
     f32 StrideSpeedRangeMps = 3.0f;
@@ -128,8 +129,8 @@ struct LookAtIkComponent {
     bool Enabled = true;
     core::WorldPos64 TargetWorld{0.0, 1.6, 5.0};
     f32 Weight = 0.0f;
-    f32 MaxYawDeg = 75.0f;
-    f32 MaxPitchDeg = 50.0f;
+    core::Degrees MaxYawDeg{75.0f};
+    core::Degrees MaxPitchDeg{50.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

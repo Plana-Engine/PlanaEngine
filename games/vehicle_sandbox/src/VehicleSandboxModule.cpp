@@ -724,7 +724,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                     Assist.ArcadeTurnAssist > 0.0f) {
                     const f32 SignedSpeedScale = std::clamp(ForwardMps / 8.0f, -1.0f, 1.0f);
                     const f32 DesiredYawRad = -Veh.CurrentSteerInput * SignedSpeedScale *
-                        glm::radians(PhysTuning.MaxSteerAngleDeg) * 1.25f * Veh.EffectiveSteerScale;
+                        core::ToRadians(PhysTuning.MaxSteerAngleDeg).Value * 1.25f * Veh.EffectiveSteerScale;
                     const f32 YawError = DesiredYawRad - CurrentYawRad;
                     if (YawError * DesiredYawRad > 0.0f) {
                         const f32 TurnAlpha = std::clamp(Assist.ArcadeTurnAssist * TractionScale * Dt, 0.0f, 0.35f);
@@ -950,9 +950,11 @@ void VehicleSandboxModule::HandlePreAnimStage(
                         GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, VehEnt, *Veh));
                     const core::Vec3 WheelCenterModel = VehGameTuning.SteeringWheelLocalCenter;
                     const f32 WheelRadius = VehGameTuning.SteeringWheelRadiusM;
-                    const f32 WheelAngle = -SteerInput * glm::radians(VehGameTuning.SteeringWheelMaxSpinDeg);
-                    const core::Quat WheelTilt =
-                        glm::angleAxis(glm::radians(VehGameTuning.SteeringWheelTiltDeg), core::Vec3{1.0f, 0.0f, 0.0f});
+                    const f32 WheelAngle = -SteerInput * core::ToRadians(VehGameTuning.SteeringWheelMaxSpinDeg).Value;
+                    const core::Quat WheelTilt = glm::angleAxis(
+                        core::ToRadians(VehGameTuning.SteeringWheelTiltDeg).Value,
+                        core::Vec3{1.0f, 0.0f, 0.0f}
+                    );
                     const core::Quat WheelSpin = glm::angleAxis(WheelAngle, core::Vec3{0.0f, 0.0f, 1.0f});
                     const core::Quat WheelFrame = WheelTilt * WheelSpin;
                     Hand->LeftTargetModel = WheelCenterModel + (WheelFrame * core::Vec3{WheelRadius, 0.03f, 0.0f});

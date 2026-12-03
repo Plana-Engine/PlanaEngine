@@ -635,8 +635,8 @@ bool PhysicsWorld::ActivateRagdoll(
             const core::Vec3 Sec2 = BuildOrthogonalUnitAxis(Axis2, ChildBasis * Bp.ChildTPoseSecondaryAxis);
 
             if (Bp.ConstraintKind == LimbConstraintKind::SwingTwist) {
-                f32 ConeDeg = Tuning.SpineConeDeg;
-                f32 TwistDeg = Tuning.SpineTwistDeg;
+                core::Degrees ConeDeg = Tuning.SpineConeDeg;
+                core::Degrees TwistDeg = Tuning.SpineTwistDeg;
                 if (Idx == 2u) {
                     ConeDeg = Tuning.NeckConeDeg;
                     TwistDeg = Tuning.NeckTwistDeg;
@@ -656,10 +656,14 @@ bool PhysicsWorld::ActivateRagdoll(
                 St->mTwistAxis2 = ToJoltVec3(Axis2);
                 St->mPlaneAxis1 = ToJoltVec3(Sec1);
                 St->mPlaneAxis2 = ToJoltVec3(Sec2);
-                St->mNormalHalfConeAngle = glm::radians(std::clamp(ConeDeg, 5.0f, 120.0f));
-                St->mPlaneHalfConeAngle = glm::radians(std::clamp(ConeDeg, 5.0f, 120.0f));
-                St->mTwistMinAngle = -glm::radians(std::clamp(TwistDeg, 2.0f, 90.0f));
-                St->mTwistMaxAngle = glm::radians(std::clamp(TwistDeg, 2.0f, 90.0f));
+                const f32 ConeRad =
+                    core::ToRadians(std::clamp(ConeDeg, core::Degrees{5.0f}, core::Degrees{120.0f})).Value;
+                const f32 TwistRad =
+                    core::ToRadians(std::clamp(TwistDeg, core::Degrees{2.0f}, core::Degrees{90.0f})).Value;
+                St->mNormalHalfConeAngle = ConeRad;
+                St->mPlaneHalfConeAngle = ConeRad;
+                St->mTwistMinAngle = -TwistRad;
+                St->mTwistMaxAngle = TwistRad;
                 St->mMaxFrictionTorque = std::max(0.0f, Tuning.JointMaxFrictionTorqueNm);
                 Part.mToParent = St;
             } else {
@@ -668,7 +672,7 @@ bool PhysicsWorld::ActivateRagdoll(
                 Hinge->mPoint1 = ToJoltRVec3(Frame.StartWorld);
                 Hinge->mPoint2 = ToJoltRVec3(Frame.StartWorld);
 
-                f32 MaxBendDeg = Tuning.KneeMaxBendDeg;
+                core::Degrees MaxBendDeg = Tuning.KneeMaxBendDeg;
                 if (Bp.ConstraintKind == LimbConstraintKind::HingeLeftElbow ||
                     Bp.ConstraintKind == LimbConstraintKind::HingeRightElbow) {
                     MaxBendDeg = Tuning.ElbowMaxBendDeg;
@@ -677,8 +681,11 @@ bool PhysicsWorld::ActivateRagdoll(
                 Hinge->mHingeAxis2 = ToJoltVec3(Axis2);
                 Hinge->mNormalAxis1 = ToJoltVec3(Sec1);
                 Hinge->mNormalAxis2 = ToJoltVec3(Sec2);
-                Hinge->mLimitsMin = glm::radians(std::clamp(Tuning.HingeMinAngleDeg, -20.0f, 0.0f));
-                Hinge->mLimitsMax = glm::radians(std::clamp(MaxBendDeg, 15.0f, 160.0f));
+                Hinge->mLimitsMin =
+                    core::ToRadians(std::clamp(Tuning.HingeMinAngleDeg, core::Degrees{-20.0f}, core::Degrees{0.0f}))
+                        .Value;
+                Hinge->mLimitsMax =
+                    core::ToRadians(std::clamp(MaxBendDeg, core::Degrees{15.0f}, core::Degrees{160.0f})).Value;
                 Hinge->mMaxFrictionTorque =
                     std::max(0.0f, Tuning.JointMaxFrictionTorqueNm * std::clamp(Tuning.HingeFrictionScale, 0.0f, 2.0f));
                 Part.mToParent = Hinge;
