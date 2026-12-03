@@ -145,7 +145,13 @@ inline constexpr u32 ToonRampRowCount = 8;
 // render settings (RenderToonSettings), so the defaults exist once.
 struct ToonShadingParams {
     f32 DirectLightScale = 1.0f;
-    f32 AmbientScale = 0.75f;
+    // Sky fill added on top of the ramp. Other toon shaders keep it small (UTS / lilToon default 0) because the ramp
+    // shadow tint already sets the shaded side; 0.75 washed the shaded half of a sunny face up to the lit half.
+    f32 AmbientScale = 0.45f;
+    // Each light's exposed diffuse radiance on a toon character is capped at this value (hue kept), like UTS
+    // "Limit Light Intensity" / lilToon's light max of 1, so strong sun or spots cannot push lit skin into tone-map
+    // white-out. Dim scenes are unaffected.
+    f32 DirectLightMax = 1.0f;
     f32 IblFlatten = 0.75f;
     f32 MinShadowLight = 0.0f;
     // Character indirect light (Wuthering Waves, Unreal Fest 2025): normals lean toward the camera, head parts use a
@@ -169,6 +175,9 @@ struct ToonShadingParams {
     f32 RimWidthPixels = 3.5f;
     f32 RimDepthThresholdM = 0.06f;
     f32 RimShadowSideScale = 0.35f;
+    // 1 = rim only on the silhouette edge facing the key light on screen (full silhouette when the light is straight
+    // behind or in front of the character), 0 = rim around the whole silhouette.
+    f32 RimLightFacing = 1.0f;
 
     f32 FaceSdfSoftness = 0.04f;
     f32 FaceSphericalNormalBlend = 0.80f;

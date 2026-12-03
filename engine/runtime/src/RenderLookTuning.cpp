@@ -166,6 +166,8 @@ const core::TypeDescriptor& ToonLookParams::DescribeType() {
             .Field("AmbientScale", "AmbientScale", &Self::Shading, &render::ToonShadingParams::AmbientScale)
             .Field("IblFlatten", "IblFlatten", &Self::Shading, &render::ToonShadingParams::IblFlatten)
             .Field("MinShadowLight", "MinShadowLight", &Self::Shading, &render::ToonShadingParams::MinShadowLight)
+            .Field("DirectLightMax", "DirectLightMax", &Self::Shading, &render::ToonShadingParams::DirectLightMax)
+            .Field("RimLightFacing", "RimLightFacing", &Self::Shading, &render::ToonShadingParams::RimLightFacing)
             .Field(
                 "IndirectCameraPull",
                 "IndirectCameraPull",
@@ -360,6 +362,10 @@ bool ToonLookParams::Validate(const ToonLookParams& Params, std::string& OutErro
     if (!(Shade.DirectLightScale >= 0.0f) || !(Shade.AmbientScale >= 0.0f) || !IsUnitRange(Shade.IblFlatten) ||
         !(Shade.MinShadowLight >= 0.0f) || !(Shade.SssStrength >= 0.0f) || !(Shade.RimStrength >= 0.0f)) {
         OutError = "character_toon light/SSS/rim scales must be non-negative (IblFlatten within [0, 1])";
+        return false;
+    }
+    if (!(Shade.DirectLightMax > 0.0f) || !std::isfinite(Shade.DirectLightMax) || !IsUnitRange(Shade.RimLightFacing)) {
+        OutError = "character_toon DirectLightMax must be positive and RimLightFacing within [0, 1]";
         return false;
     }
     if (!IsUnitRange(Shade.IndirectCameraPull) || !IsUnitRange(Shade.IndirectHeadSpherical) ||

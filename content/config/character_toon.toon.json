@@ -4,7 +4,7 @@
   "profiles": {
     "default": {},
     "backlight": {
-      "AmbientScale": 0.95,
+      "AmbientScale": 0.6,
       "RimShadowSideScale": 0.8,
       "RimStrength": 0.95,
       "RimWidthPixels": 4.5,

@@ -156,6 +156,11 @@ float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragCoord, float3
             continue;
         }
         Radiance *= EvaluateLocalShadow(Globals, Light, P, GeomN);
+        // Cap each light's exposed diffuse radiance (hue kept) like the key light (ToonShading LimitToonLight).
+        float Peak = max(Radiance.r, max(Radiance.g, Radiance.b)) * DiffuseScale;
+        if (Peak > Globals.ToonLightLimitParams.x) {
+            Radiance *= Globals.ToonLightLimitParams.x / Peak;
+        }
         float HalfLambert = dot(N, L) * 0.5 + 0.5;
         float Band = smoothstep(0.45, 0.65, HalfLambert);
         float Wrap = lerp(0.15, 1.0, Band) * saturate(HalfLambert * 2.0);

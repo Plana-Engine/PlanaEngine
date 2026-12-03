@@ -57,6 +57,12 @@ float3 ToonHsvToRgb(float3 Hsv) {
     return Hsv.z * lerp(float3(1.0, 1.0, 1.0), K, Hsv.y);
 }
 
+// Caps an exposed light radiance at MaxValue (largest channel) while keeping its hue (UTS "Limit Light Intensity").
+float3 LimitToonLight(float3 Radiance, float MaxValue) {
+    float Peak = max(Radiance.r, max(Radiance.g, Radiance.b));
+    return (Peak > MaxValue) ? Radiance * (MaxValue / Peak) : Radiance;
+}
+
 float SampleToonSceneViewDepth(GpuSceneGlobals Globals, float2 Uv) {
     float DeviceDepth =
         BindlessTextures[NonUniformResourceIndex(Globals.PrepassDepthBindless)]
@@ -257,9 +263,16 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
                 smoothstep(Threshold * 0.5, Threshold * 1.5, SceneDepth - ViewDepth) *
                 saturate(ViewNLen * 1.5);
             float SideScale = lerp(Globals.ToonRimParams.z, 1.0, RampLit);
+            // Keep the rim on the silhouette edge that faces the key light on screen. A light straight behind or in
+            // front of the character has no screen direction, so the whole silhouette keeps its rim then.
+            float3 ViewL = mul(Globals.CameraRelativeView, float4(S.L, 0.0)).xyz;
+            float2 ScreenL = float2(ViewL.x, -ViewL.y);
+            float ScreenLLen = length(ScreenL);
+            float Facing = smoothstep(-0.1, 0.5, dot(Dir, ScreenL / max(ScreenLLen, 1e-4)));
+            float FacingMask = lerp(1.0, Facing, saturate(ScreenLLen * 2.0) * Globals.ToonLightLimitParams.y);
             Rim = Globals.ToonRimColorAndStrength.rgb *
                   lerp(S.BaseColor, float3(1.0, 1.0, 1.0), 0.5) *
-                  (Globals.ToonRimColorAndStrength.w * RimMask * SideScale * Mat.ToonParams.y);
+                  (Globals.ToonRimColorAndStrength.w * RimMask * SideScale * FacingMask * Mat.ToonParams.y);
         }
     }
 
@@ -302,7 +315,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
     float3 Ambient = S.BaseColor * AmbientLight * (lerp(1.0, S.Ao, 0.5) * ScreenAo);
 
     float3 DirectLight =
-        max(SunRadiance * (Globals.ToonLightParams.x / Pi),
+        max(LimitToonLight(SunRadiance * (Globals.ToonLightParams.x / Pi), Globals.ToonLightLimitParams.x),
             float3(Globals.ToonLightParams.w, Globals.ToonLightParams.w, Globals.ToonLightParams.w));
 
     return Diffuse * DirectLight + (Specular + Rim) * (DirectLight + AmbientLight * 0.5) + Ambient +
