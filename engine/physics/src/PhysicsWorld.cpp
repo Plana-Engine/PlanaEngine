@@ -1631,7 +1631,6 @@ nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, worl
     const auto* NameComp = TargetWorld.TryGet<world::NameComponent>(Entity);
     nlohmann::json Out{
         {"subsystem", "plana::physics::PhysicsWorld"},
-        {"entity_id", Key},
         {"uuid", TargetWorld.GetUuid(Entity).ToString()},
         {"name", (NameComp != nullptr) ? NameComp->Name : std::string{}},
     };

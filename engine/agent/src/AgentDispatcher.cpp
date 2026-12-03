@@ -327,17 +327,11 @@ bool ResolveTargetEntity(
         return true;
     }
 
-    if (Params.contains("entity_id") && !Params["entity_id"].is_null()) {
-        u64 PackedId = 0;
-        if (!ReadOptionalU64(Params, "entity_id", 0, PackedId, OutError)) {
-            return false;
-        }
-        OutEntity = world::EntityId::Unpack64(PackedId);
-        if (!TargetWorld.IsAlive(OutEntity)) {
-            OutError = "entity_id does not refer to an alive entity";
-            return false;
-        }
-        return true;
+    // EntityId is a slot number valid only inside this process (ARCHITECTURE.md 3.5): agents address entities by
+    // uuid (or a unique name), never by a number they kept from an earlier response.
+    if (Params.contains("entity_id")) {
+        OutError = "'entity_id' is not accepted; address the entity by 'uuid' (or a unique 'name')";
+        return false;
     }
 
     if (Params.contains("name") && !Params["name"].is_null()) {
@@ -351,10 +345,31 @@ bool ResolveTargetEntity(
             OutError = std::format("no alive entity found with name '{}'", TargetName);
             return false;
         }
+        // Names are not unique: refuse to guess between several entities with the same name.
+        std::vector<std::string> SameName;
+        TargetWorld.EachDeterministic<world::NameComponent>([&](world::EntityId Entity,
+                                                                const world::NameComponent& Name) {
+            if (Name.Name == TargetName) {
+                SameName.push_back(TargetWorld.GetUuid(Entity).ToString());
+            }
+        });
+        if (SameName.size() > 1u) {
+            std::string UuidList;
+            for (const std::string& Id : SameName) {
+                UuidList += UuidList.empty() ? Id : ", " + Id;
+            }
+            OutError = std::format(
+                "{} entities are named '{}'; address one by 'uuid': {}",
+                SameName.size(),
+                TargetName,
+                UuidList
+            );
+            return false;
+        }
         return true;
     }
 
-    OutError = "must specify target entity via 'uuid', 'entity_id', or 'name'";
+    OutError = "must specify target entity via 'uuid' or a unique 'name'";
     return false;
 }
 
@@ -645,7 +660,6 @@ bool AgentDispatcher::HandleWorldQuery(const nlohmann::json& Params, nlohmann::j
                 MatchedEntities.push_back(WorldRef.SerializeEntity(Entity, core::FieldFlags::Inspectable));
             } else {
                 MatchedEntities.push_back({
-                    {"entity_id", Entity.Pack64()},
                     {"uuid", WorldRef.GetUuid(Entity).ToString()},
                     {"name", EntName},
                     {"tag", EntTag},
@@ -690,8 +704,7 @@ bool AgentDispatcher::HandleSubsystemInspect(
     }
 
     const bool HasEntityTarget = (Params.contains("uuid") && !Params["uuid"].is_null()) ||
-        (Params.contains("entity_id") && !Params["entity_id"].is_null()) ||
-        (Params.contains("name") && !Params["name"].is_null());
+        Params.contains("entity_id") || (Params.contains("name") && !Params["name"].is_null());
 
     if (HasEntityTarget) {
         world::World& WorldRef = TargetRuntime.GetWorld();
@@ -702,7 +715,6 @@ bool AgentDispatcher::HandleSubsystemInspect(
         if (Target == "all" || Target == "runtime") {
             const auto* NameComp = WorldRef.TryGet<world::NameComponent>(TargetEnt);
             OutResult = nlohmann::json{
-                {"entity_id", TargetEnt.Pack64()},
                 {"uuid", WorldRef.GetUuid(TargetEnt).ToString()},
                 {"name", (NameComp != nullptr) ? NameComp->Name : std::string{}},
                 {"world", WorldRef.SerializeEntity(TargetEnt, core::FieldFlags::Inspectable)},
@@ -922,12 +934,10 @@ bool AgentDispatcher::HandleEntityPatch(
     }
     if (ShouldDestroy) {
         const std::string DeletedUuid = WorldRef.GetUuid(Target).ToString();
-        const u64 DeletedId = Target.Pack64();
         TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Target));
         (void)WorldRef.DestroyEntity(Target);
         OutResult = nlohmann::json{
             {"destroyed", true},
-            {"entity_id", DeletedId},
             {"uuid", DeletedUuid},
         };
         return true;
@@ -1271,7 +1281,7 @@ bool AgentDispatcher::ValidateObserveSpec(const nlohmann::json& Spec, std::strin
         const nlohmann::json& Value = Item.value();
         if (Key == "entities") {
             if (!Value.is_array()) {
-                OutError = "'observe.entities' must be an array of names or {name|uuid|entity_id} objects";
+                OutError = "'observe.entities' must be an array of names or {name|uuid} objects";
                 return false;
             }
             for (const nlohmann::json& Entry : Value) {
@@ -1574,11 +1584,10 @@ bool AgentDispatcher::HandleTimeline(
     std::string& OutError
 ) {
     world::World& WorldRef = TargetRuntime.GetWorld();
-    // Target: uuid / entity_id / name, or the first timeline in entity order.
+    // Target: uuid / name, or the first timeline in entity order.
     world::EntityId Entity{};
     const bool Explicit = Params.is_object() &&
-        ((Params.contains("uuid") && !Params["uuid"].is_null()) ||
-         (Params.contains("entity_id") && !Params["entity_id"].is_null()) ||
+        ((Params.contains("uuid") && !Params["uuid"].is_null()) || Params.contains("entity_id") ||
          (Params.contains("name") && !Params["name"].is_null()));
     if (Explicit) {
         if (!ResolveTargetEntity(WorldRef, Params, Entity, OutError)) {
@@ -1836,8 +1845,8 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
             .RpcMethod = "subsystem.inspect",
             .Description =
                 "Inspect live engine subsystem state as structured JSON, or inspect per-entity runtime state "
-                "(AnimGraph/2D BlendSpace/IK/Retarget/Morphs, Jolt Physics/Ragdoll) by specifying name, uuid, or "
-                "entity_id. 'game' returns the game module's rule state (IGameModule::Inspect)",
+                "(AnimGraph/2D BlendSpace/IK/Retarget/Morphs, Jolt Physics/Ragdoll) by specifying uuid or a unique "
+                "name. 'game' returns the game module's rule state (IGameModule::Inspect)",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -1849,7 +1858,6 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
                                  "anim", "animation", "input",  "camera_rig", "game",   "agent",         "audio"}}}},
                      {"name", {{"type", "string"}}},
                      {"uuid", {{"type", "string"}}},
-                     {"entity_id", {{"type", "integer"}, {"minimum", 0}}},
                  }},
             },
         }
@@ -1880,7 +1888,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "entity_patch",
             .RpcMethod = "entity.patch",
-            .Description = "Modify or destroy an existing entity by uuid, entity_id, or name (partial field "
+            .Description = "Modify or destroy an existing entity by uuid or unique name (partial field "
                            "patch). Axes: right-handed, +Y up, meters; every entity (cameras too) faces local +Z, "
                            "right is local -X. look_at turns local +Z toward the point",
             .InputSchema = {
@@ -1888,7 +1896,6 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
                 {"properties",
                  {
                      {"uuid", {{"type", "string"}}},
-                     {"entity_id", {{"type", "integer"}, {"minimum", 0}}},
                      {"name", {{"type", "string"}}},
                      {"destroy", {{"type", "boolean"}}},
                      {"set_name", {{"type", "string"}}},
@@ -2086,7 +2093,6 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
 
     const nlohmann::json TimelineTarget = {
         {"uuid", {{"type", "string"}}},
-        {"entity_id", {{"type", "integer"}}},
         {"name", {{"type", "string"}}},
     };
     Tools.push_back(

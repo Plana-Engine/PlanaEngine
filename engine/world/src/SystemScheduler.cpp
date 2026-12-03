@@ -211,6 +211,31 @@ bool SystemScheduler::Build(std::string& OutError) {
         }
     }
 
+    // A per-frame system runs a different number of times per tick depending on the frame rate, so it must
+    // not write a component that a fixed-tick system reads: the simulation would then depend on the frame rate.
+    for (const SystemEntry& FrameEntry : Systems) {
+        if (IsFixedTickStage(FrameEntry.Desc.Stage)) {
+            continue;
+        }
+        for (const std::string& Written : FrameEntry.Desc.Writes) {
+            for (const SystemEntry& TickEntry : Systems) {
+                if (IsFixedTickStage(TickEntry.Desc.Stage) &&
+                    std::ranges::find(TickEntry.Desc.Reads, Written) != TickEntry.Desc.Reads.end()) {
+                    return Fail(
+                        std::format(
+                            "system '{}' ({}) writes '{}', which the fixed-tick system '{}' reads; per-frame "
+                            "systems may only write what no simulation system reads",
+                            FrameEntry.Desc.Name,
+                            SystemStageToString(FrameEntry.Desc.Stage),
+                            Written,
+                            TickEntry.Desc.Name
+                        )
+                    );
+                }
+            }
+        }
+    }
+
     // Kahn's algorithm per stage; among ready systems the earliest registered runs first.
     std::vector<std::vector<usize>> NewOrder(StageCount);
     std::vector<bool> Placed(Count, false);
@@ -312,17 +337,30 @@ void SystemScheduler::RecordUndeclaredAccess(SystemEntry& Entry, const WorldAcce
         return std::ranges::find(Entry.Desc.Reads, Name) != Entry.Desc.Reads.end() ||
             std::ranges::find(Entry.Desc.Writes, Name) != Entry.Desc.Writes.end();
     };
-    for (std::string& Name : Recorder.GetTouchedNames()) {
-        if (IsDeclared(Name) || std::ranges::binary_search(Entry.UndeclaredAccess, Name)) {
-            continue;
+    const auto Report = [&Entry](std::string Item, std::string_view Why) {
+        if (std::ranges::binary_search(Entry.UndeclaredAccess, Item)) {
+            return;
         }
-        PLANA_LOG_WARN(
-            "World",
-            "System '{}' touched component '{}' without declaring it in Reads/Writes",
-            Entry.Desc.Name,
-            Name
-        );
-        Entry.UndeclaredAccess.insert(std::ranges::upper_bound(Entry.UndeclaredAccess, Name), std::move(Name));
+        PLANA_LOG_WARN("World", "System '{}': {} {}", Entry.Desc.Name, Item, Why);
+        Entry.UndeclaredAccess.insert(std::ranges::upper_bound(Entry.UndeclaredAccess, Item), std::move(Item));
+    };
+    for (std::string& Name : Recorder.GetTouchedNames()) {
+        if (!IsDeclared(Name)) {
+            Report(std::move(Name), "was touched without being declared in Reads/Writes");
+        }
+    }
+    // Adding or removing a component is a write: Reads alone does not cover it.
+    const bool FrameStage = !IsFixedTickStage(Entry.Desc.Stage);
+    for (const std::string& Name : Recorder.GetWrittenNames()) {
+        if (FrameStage) {
+            Report(std::format("{} (write)", Name), "was added or removed in a per-frame stage");
+        } else if (std::ranges::find(Entry.Desc.Writes, Name) == Entry.Desc.Writes.end()) {
+            Report(std::format("{} (write)", Name), "was added or removed without being declared in Writes");
+        }
+    }
+    // Entities are simulation state: only fixed-tick stages create or destroy them.
+    if (FrameStage && Recorder.HasStructuralChange()) {
+        Report("entities (create/destroy)", "were created or destroyed in a per-frame stage");
     }
 }
 

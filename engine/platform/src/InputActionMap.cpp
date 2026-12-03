@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <vector>
 
+#include "plana/core/Assert.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileSystem.h"
 
@@ -380,6 +382,7 @@ void InputActionMap::ResetDefaults() {
     UiOverlayActive = false;
     GamepadSettings = GamepadCurveSettings{};
     Contexts.clear();
+    CodeContexts.clear();
 
     InputContextBindings DefaultCtx{};
     DefaultCtx.BlocksGameplayContexts = false;
@@ -418,6 +421,7 @@ void InputActionMap::RegisterContext(std::string Name, InputContextBindings Bind
     if (Name.empty()) {
         return;
     }
+    CodeContexts[Name] = Bindings;
     Contexts[std::move(Name)] = std::move(Bindings);
     ++Revision;
 }
@@ -506,8 +510,39 @@ f32 InputActionMap::ApplySignedAxisCurve(f32 Value, f32 Exponent) noexcept {
     return Sign * std::pow(AbsVal, std::clamp(Exponent, 0.25f, 4.0f));
 }
 
+void ResolvedInputActions::CheckKnownName(std::string_view Name, bool IsAxis) const {
+    if (KnownNames == nullptr) {
+        return;
+    }
+    const std::unordered_set<std::string>& Known = IsAxis ? KnownNames->Axes : KnownNames->Actions;
+    PLANA_ASSERT(
+        Known.contains(std::string(Name)),
+        "input {} '{}' is not defined in any input context (typo, or a context that was never registered)",
+        IsAxis ? "axis" : "action",
+        Name
+    );
+}
+
 ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
+    if (NameCatalog == nullptr || NameCatalogRevision != Revision) {
+        auto Catalog = std::make_shared<InputNameCatalog>();
+        for (const auto& [ContextName, Bindings] : Contexts) {
+            (void)ContextName;
+            for (const auto& [ActionName, Buttons] : Bindings.Actions) {
+                (void)Buttons;
+                Catalog->Actions.insert(ActionName);
+            }
+            for (const auto& [AxisName, AxisDef] : Bindings.Axes) {
+                (void)AxisDef;
+                Catalog->Axes.insert(AxisName);
+            }
+        }
+        NameCatalog = std::move(Catalog);
+        NameCatalogRevision = Revision;
+    }
+
     ResolvedInputActions Out{};
+    Out.KnownNames = NameCatalog;
     const bool IsUiActive = UiOverlayActive || (ActiveContext == "Ui");
     const std::string EffectiveCtxName = IsUiActive ? "Ui" : ActiveContext;
     Out.ActiveContext = EffectiveCtxName;
@@ -641,13 +676,22 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
             Out.Axes[AxisName] = std::clamp(Value, AxisDef.MinValue, AxisDef.MaxValue);
         }
 
-        Out.JumpPressed = Out.WasActionPressed("jump");
-        Out.JumpHeld = Out.IsActionDown("jump");
-        Out.SprintHeld = Out.IsActionDown("sprint");
-        Out.CrouchPressed = Out.WasActionPressed("crouch");
-        Out.CrouchHeld = Out.IsActionDown("crouch");
-        Out.InteractPressed = Out.WasActionPressed("interact");
-        Out.CameraTogglePressed = Out.WasActionPressed("camera_toggle");
+        // Built-in actions a custom context may leave out: read the maps directly (no unknown-name check).
+        const auto Down = [&Out](const char* Name) {
+            const auto It = Out.ActionDown.find(Name);
+            return It != Out.ActionDown.end() && It->second;
+        };
+        const auto Pressed = [&Out](const char* Name) {
+            const auto It = Out.ActionPressed.find(Name);
+            return It != Out.ActionPressed.end() && It->second;
+        };
+        Out.JumpPressed = Pressed("jump");
+        Out.JumpHeld = Down("jump");
+        Out.SprintHeld = Down("sprint");
+        Out.CrouchPressed = Pressed("crouch");
+        Out.CrouchHeld = Down("crouch");
+        Out.InteractPressed = Pressed("interact");
+        Out.CameraTogglePressed = Pressed("camera_toggle");
 
         if (ActiveBindings->EvaluateMoveVector) {
             core::Vec2 Move = Frame.MoveAxis;
@@ -696,6 +740,9 @@ bool InputActionMap::LoadFromJson(const nlohmann::json& RootJson, std::string& O
     InputActionMap Staged;
     Staged.ActiveContext = ActiveContext;
     Staged.UiOverlayActive = UiOverlayActive;
+    for (const auto& [Name, Bindings] : CodeContexts) {
+        Staged.RegisterContext(Name, Bindings);  // The file below wins where it defines the same context.
+    }
     if (!Staged.PatchFromJson(RootJson, OutError)) {
         return false;
     }
