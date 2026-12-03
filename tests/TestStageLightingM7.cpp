@@ -14,8 +14,7 @@
 #include "plana/world/World.h"
 
 // M7 Exit Gate: the stage lighting showcase (scripts/build_m7_stage_scene.py) with 100+ local lights, spot shadow
-// atlas, froxel-only volumetric haze (spot beam ray marching is reserved for close-up shots, see
-// m7_volumetric_beams), the Toon heroine and Bloom + DoF.
+// atlas, froxel volumetric haze with the stage_show analytic spot beams, the Toon heroine and Bloom + DoF.
 
 namespace {
 
@@ -97,7 +96,7 @@ TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel ha
     CHECK(Stats.LocalLights >= 100u);
     CHECK(Stats.LocalShadowTiles >= 1u);
     CHECK(Stats.VolumetricFroxels > 0u);
-    CHECK(Stats.VolumetricBeams == 0u);
+    CHECK(Stats.VolumetricBeams > 0u);
     CHECK(Stats.ToonInstances >= 1u);
     const nlohmann::json Inspect = Ren->Inspect();
     CHECK(Inspect["local_lights"]["light_count"].get<u32>() >= 100u);
