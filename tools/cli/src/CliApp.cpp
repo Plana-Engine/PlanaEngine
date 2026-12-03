@@ -166,7 +166,7 @@ std::string GetUsageText() {
            "Agent Control Plane (JSON-RPC IPC & MCP):\n"
            "  --agent-port <PORT>        Start loopback JSON-RPC IPC server on 127.0.0.1:<PORT> "
            "(0=auto)\n"
-           "  --agent-serve              Block and serve IPC requests until agent.shutdown\n"
+           "  --agent-serve              Block and serve IPC requests until engine.quit\n"
            "  --connect-port <PORT>      Attach CLI/MCP client to running instance on <PORT>\n"
            "  --agent-token <TOKEN>      Token for --connect-port (default: PLANA_AGENT_TOKEN or the\n"
            "                             instance's token file, written when its IPC server starts)\n"

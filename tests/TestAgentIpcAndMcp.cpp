@@ -130,8 +130,11 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     REQUIRE_FALSE(InspectCall.value("isError", true));
     REQUIRE(InspectCall["structuredContent"]["instance_name"] == "instance-alpha");
 
-    REQUIRE(ClientA.Call("agent.shutdown", nlohmann::json::object(), RespA, Err));
-    REQUIRE(ClientB.Call("agent.shutdown", nlohmann::json::object(), RespB, Err));
+    // An AI attached to a running instance can quit it through MCP (the user asked for this on 2026-12-03).
+    const nlohmann::json QuitCall = CallMcpTool(AttachedMcp, 11, "engine_quit", nlohmann::json::object());
+    REQUIRE_FALSE(QuitCall.value("isError", true));
+    REQUIRE(QuitCall["structuredContent"]["quitting"] == true);
+    REQUIRE(ClientB.Call("engine.quit", nlohmann::json::object(), RespB, Err));
 
     OwnerPumpA.join();
     OwnerPumpB.join();
@@ -166,9 +169,8 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
                  << "\n";
     InputBuilder << R"({"jsonrpc":"2.0","method":"notifications/initialized"})" << "\n";
     InputBuilder << R"({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})" << "\n";
-    InputBuilder
-        << R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"agent_shutdown","arguments":{}}})"
-        << "\n";
+    InputBuilder << R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"engine_quit","arguments":{}}})"
+                 << "\n";
 
     std::istringstream Input(InputBuilder.str());
     std::ostringstream Output;
@@ -193,6 +195,16 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     const auto ToolsResp = nlohmann::json::parse(Line2);
     REQUIRE(ToolsResp["id"] == 2);
     REQUIRE(ToolsResp["result"]["tools"].size() >= 10);
+    // Quit and scene restart are listed like every other tool.
+    bool ListsQuit = false;
+    bool ListsReload = false;
+    for (const auto& Tool : ToolsResp["result"]["tools"]) {
+        ListsQuit = ListsQuit || Tool["name"] == "engine_quit";
+        ListsReload = ListsReload || Tool["name"] == "scene_reload";
+    }
+    CHECK(ListsQuit);
+    CHECK(ListsReload);
+    REQUIRE(Dispatcher.IsQuitRequested());
 
     // Malformed parameter types must return clean JSON-RPC InvalidParams (-32602), never throw
     const nlohmann::json BadParamResp = Dispatcher.ExecuteRequest({
@@ -210,7 +222,7 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
                     << "Content-Length: " << PingBody.size() << "\r\n\r\n"
                     << PingBody;
     const std::string ShutdownBody =
-        R"({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"agent_shutdown","arguments":{}}})";
+        R"({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"engine_quit","arguments":{}}})";
     HdrInputBuilder << "Content-Length: " << ShutdownBody.size() << "\r\n\r\n" << ShutdownBody;
 
     std::istringstream HdrInput(HdrInputBuilder.str());
@@ -524,9 +536,9 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
 
     plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
 
-    // 1. Verify MCP tool catalog exposes all 17 MCP tools including tuning_get & asset_manager
+    // 1. Verify MCP tool catalog exposes all 19 MCP tools including tuning_get & asset_manager
     const auto Tools = Dispatcher.BuildToolCatalog();
-    REQUIRE(Tools.size() == 17u);
+    REQUIRE(Tools.size() == 19u);
     bool FoundTuningGet = false;
     bool FoundAssetInspectEnum = false;
     for (const auto& Spec : Tools) {
@@ -689,7 +701,7 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     REQUIRE(ServerInspect["auth_required"] == true);
     REQUIRE(ServerInspect["rejected_connections"].get<plana::u64>() >= 4u);
 
-    REQUIRE(Client.Call("agent.shutdown", nlohmann::json::object(), Resp, Err));
+    REQUIRE(Client.Call("engine.quit", nlohmann::json::object(), Resp, Err));
     OwnerPump.join();
     Client.Disconnect();
     const std::string TokenFile = Server.GetTokenFilePath();
@@ -1232,6 +1244,54 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         CHECK(Cleared["alive_entities"] == 0u);
         CHECK(Fixture.Engine.GetWorld().GetSceneName() == "blank");
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
+    }
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("scene.reload restarts the loaded scene from its file", "[agent][scene]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+    {
+        AgentSceneFixture Fixture("plana_agent_scene_reload");
+        REQUIRE(Fixture.Start());
+        plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
+        const auto TryInvoke =
+            [&Dispatcher](std::string_view Method, const nlohmann::json& Params, nlohmann::json& Result) {
+                int ErrorCode = 0;
+                std::string Error;
+                return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
+            };
+        const auto MoverX = [&LiveWorld] {
+            const auto* Mover = LiveWorld.TryGet<plana::world::TransformComponent>(LiveWorld.FindEntityByName("Mover"));
+            REQUIRE(Mover != nullptr);
+            return Mover->Position.X;
+        };
+        nlohmann::json Result;
+
+        // Simulate, spawn and patch, then restart: everything is back to the file's starting state.
+        REQUIRE(TryInvoke("sim.step", {{"frames", 30}}, Result));
+        REQUIRE(MoverX() > 0.1);
+        REQUIRE(TryInvoke("entity.spawn", {{"name", "Extra"}}, Result));
+        REQUIRE(TryInvoke("entity.patch", {{"name", "Post"}, {"set_tag", "edited"}}, Result));
+        REQUIRE(LiveWorld.GetAliveEntityCount() == 3u);
+
+        REQUIRE(TryInvoke("scene_reload", nlohmann::json::object(), Result));
+        CHECK(Result["reloaded"] == true);
+        CHECK(Result["path"] == "engine://scenes/agent.scene.json");
+        CHECK(Result["alive_entities"] == 2u);
+        CHECK(Result["discarded_edited_entities"] == 2u);
+        CHECK(MoverX() == 0.0);
+        CHECK_FALSE(LiveWorld.FindEntityByName("Extra").IsValid());
+        CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
+
+        // The restarted scene simulates again like a fresh load.
+        REQUIRE(TryInvoke("sim.step", {{"frames", 30}}, Result));
+        CHECK(MoverX() > 0.1);
+
+        // After scene.clear no file is loaded, so there is nothing to restart.
+        REQUIRE(TryInvoke("scene.clear", nlohmann::json::object(), Result));
+        CHECK_FALSE(TryInvoke("scene.reload", nlohmann::json::object(), Result));
     }
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }

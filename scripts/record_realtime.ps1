@@ -438,7 +438,7 @@ public static class RealtimeRecorder {
     $null = [RealtimeRecorder]::StopLoopback() -match '(\d+) (\d+)'
     $AudioRate = [int]$Matches[1]
     $AudioChannels = [int]$Matches[2]
-    try { $null = Invoke-Agent $Agent "agent.shutdown" @{} } catch {}
+    try { $null = Invoke-Agent $Agent "engine.quit" @{} } catch {}
     $Agent.Client.Close()
     $Agent = $null
     if (-not $Plana.WaitForExit(15000)) { Stop-Process -Id $Plana.Id -Force }
