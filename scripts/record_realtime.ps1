@@ -290,6 +290,8 @@ public static class RealtimeRecorder {
     $script:Clock = [System.Diagnostics.Stopwatch]::StartNew()
     $TicksToSeconds = 1.0 / [System.Diagnostics.Stopwatch]::Frequency
     $ClockStartTicks = [System.Diagnostics.Stopwatch]::GetTimestamp()
+    # The same instant in Unix seconds, to place gdigrab's wall-clock start timestamp on the script clock.
+    $ClockStartUnix = ([DateTime]::UtcNow - [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
 
     # ---- Engine ------------------------------------------------------------------------------------------------------
     Write-Step "Launching $SceneName (${Width}x${Height}, agent port $AgentPort)..."
@@ -354,6 +356,15 @@ public static class RealtimeRecorder {
         Start-Sleep -Milliseconds 20
     }
     if ($VideoStart -eq [double]::MaxValue) { throw "ffmpeg reported no frames within 15 s; see $GrabLog" }
+    # The progress-line estimate runs late by libx264's frame-thread delay (~0.25 s on a 22-thread CPU, which put the
+    # cuts ~15 frames late). gdigrab stamps its first frame with the wall clock ("start: <unix seconds>"); prefer that.
+    $LogStream = [System.IO.File]::Open($GrabLog, 'Open', 'Read', 'ReadWrite')
+    $LogReader = New-Object System.IO.StreamReader($LogStream)
+    $GrabHeader = $LogReader.ReadToEnd()
+    $LogReader.Close()
+    if ($GrabHeader -match 'Input #0, gdigrab[^\r\n]*\r?\n\s*Duration: [^,]*, start: ([\d\.]+)') {
+        $VideoStart = [double]$Matches[1] - $ClockStartUnix
+    }
     while ([RealtimeRecorder]::StartTimestamp -eq 0) { Start-Sleep -Milliseconds 10 }
     $AudioStart = ([RealtimeRecorder]::StartTimestamp - $ClockStartTicks) * $TicksToSeconds
 
@@ -425,7 +436,10 @@ public static class RealtimeRecorder {
     if ($LASTEXITCODE -ne 0) { throw "ffmpeg encode failed" }
 
     # Audio level and first sound (relative to the clip start) as a quick sanity check.
+    # ffmpeg writes this report to stderr; under "Stop", PS 5.1 turns 2>&1 native stderr into a terminating error.
+    $ErrorActionPreference = "Continue"
     $LevelLog = & $Ffmpeg -hide_banner -nostats -i $Out -map 0:a -af "silencedetect=n=-50dB:d=0.2,volumedetect" -f null - 2>&1 | Out-String
+    $ErrorActionPreference = "Stop"
     $MeanDb = $null
     if ($LevelLog -match 'mean_volume:\s*(-?[\d\.]+) dB') { $MeanDb = [double]$Matches[1] }
     $FirstSound = 0.0
