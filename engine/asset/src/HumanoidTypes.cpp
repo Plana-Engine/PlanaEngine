@@ -1090,6 +1090,9 @@ nlohmann::json SerializeSpringBonesToJson(const SpringBoneSetDesc& Set) {
             if (Joint.Rigid) {
                 JointJson["rigid"] = true;
             }
+            if (Joint.PosePull > 0.0f) {
+                JointJson["pose_pull"] = Joint.PosePull;
+            }
             JointsArr.push_back(std::move(JointJson));
         }
         SpringsArr.push_back({
@@ -1211,6 +1214,10 @@ void ParseSpringBonesFromJson(const nlohmann::json& Obj, SpringBoneSetDesc& OutS
                 Joint.DragForce = std::clamp(core::JsonFloatOr(JointJson, "drag_force", 0.5f), 0.0f, 1.0f);
                 Joint.MaxAngleRad = SafeNonNegative(core::JsonFloatOr(JointJson, "max_angle_rad", 0.0f), 0.0f);
                 Joint.Rigid = core::JsonBoolOr(JointJson, "rigid", false);
+                Joint.PosePull = std::clamp(core::JsonFloatOr(JointJson, "pose_pull", 0.0f), 0.0f, 1.0f);
+                if (!std::isfinite(Joint.PosePull)) {
+                    Joint.PosePull = 0.0f;
+                }
                 Spring.Joints.push_back(std::move(Joint));
             }
             if (!Spring.Joints.empty()) {

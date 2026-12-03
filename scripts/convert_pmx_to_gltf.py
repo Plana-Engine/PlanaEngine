@@ -301,19 +301,22 @@ class BinaryBuilder:
         return len(self.accessors) - 1
 
 
-# Rigid body -> SpringBone mapping heuristics (tune on real models; MMD units are not physical).
-RIGID_SPRING_GRAVITY = 0.25
-RIGID_SPRING_MIN_STIFFNESS = 0.5
-RIGID_SPRING_MAX_STIFFNESS = 4.0
-RIGID_SPRING_STIFFNESS_PER_UNIT = 0.01  # per unit of mean |spring_rotation|
+# Rigid body -> SpringBone mapping, after KawaiiPhysics (UE5's widely used animation-node physics) rather than
+# Bullet's numbers, which do not carry over to a Verlet chain: every dynamic bone keeps 70% of its velocity per
+# 60 Hz step (dragForce, KawaiiPhysics' Damping), closes 10% of the gap to its animated pose per step (posePull,
+# KawaiiPhysics' Stiffness, proportional so short MMD skirt bones and long hair bones settle alike) and has no
+# gravity or fixed VRM stiffness; the solver's anchor_inertia_scale (0.2) plays KawaiiPhysics' WorldDamping 0.8.
+# KawaiiPhysics defaults (Damping 0.1, Stiffness 0.05) swung Chisa's long hair out sideways on every turn; these
+# are a calmer middle.
+RIGID_SPRING_DRAG = 0.3
+RIGID_SPRING_POSE_PULL = 0.1
 # Joints whose rotation range is below this (radians) are "locked" in MMD. Bullet still lets them flex a little (its
 # constraints are soft, and authors hang heavy bodies at the root so whole skirts and hair strands sway), so by default
-# a locked joint swings within a small cone, carried by inertia alone (no gravity: the mass gradient keeps MMD skirts
-# from sagging). With --rigid-locked-joints it is `extras.plana.rigid` instead: the previous swinging joint carries
-# the bone rigidly, and a chain locked all the way down becomes a rod that only colliders move.
+# a locked joint swings within a small cone. With --rigid-locked-joints it is `extras.plana.rigid` instead: the
+# previous swinging joint carries the bone rigidly, and a chain locked all the way down becomes a rod that only
+# colliders move.
 RIGID_SPRING_LOCKED_ANGLE = 1.0e-4
 RIGID_SPRING_LOCKED_FLEX_ANGLE = math.radians(6.0)
-RIGID_SPRING_LOCKED_STIFFNESS = 1.0
 
 
 def euler_yxz_rotate(rotation, vector):
@@ -375,35 +378,28 @@ def rigid_joint_locked(joint):
 
 def rigid_joint_params(body, joint, rigid_locked_joints=False):
     """SpringBone joint parameters for one dynamic rigid body and the PMX joint that holds it."""
-    stiffness = RIGID_SPRING_MIN_STIFFNESS
-    gravity = RIGID_SPRING_GRAVITY
     max_angle = 0.0
     rigid = False
     if joint is not None:
-        spring = sum(abs(v) for v in joint.spring_rotation) / 3.0
-        stiffness = min(RIGID_SPRING_MAX_STIFFNESS, RIGID_SPRING_MIN_STIFFNESS + spring * RIGID_SPRING_STIFFNESS_PER_UNIT)
         reach = max(abs(v) for v in tuple(joint.rotation_min) + tuple(joint.rotation_max))
         if rigid_joint_locked(joint):
-            if rigid_locked_joints:
-                rigid = True
-            else:
-                max_angle = RIGID_SPRING_LOCKED_FLEX_ANGLE
-                stiffness = RIGID_SPRING_LOCKED_STIFFNESS
-                gravity = 0.0
+            rigid = rigid_locked_joints
+            max_angle = 0.0 if rigid else RIGID_SPRING_LOCKED_FLEX_ANGLE
         elif reach < math.pi:
             max_angle = reach
     params = {
         "hitRadius": rigid_hit_radius(body),
-        "stiffness": round(stiffness, 6),
-        "gravityPower": gravity,
+        "stiffness": 0.0,
+        "gravityPower": 0.0,
         "gravityDir": [0.0, -1.0, 0.0],
-        # Bullet's per-second damping in [0, 1) -> SpringBone drag; MMD hair (~0.99) lands near 0.7.
-        "dragForce": round(min(0.95, max(0.05, 0.2 + 0.5 * body.angular_damping)), 6),
+        "dragForce": RIGID_SPRING_DRAG,
     }
     if rigid:
         params["extras"] = {"plana": {"rigid": True}}
-    elif max_angle > 0.0:
-        params["extras"] = {"plana": {"maxAngle": round(max_angle, 6)}}
+    else:
+        params["extras"] = {"plana": {"posePull": RIGID_SPRING_POSE_PULL}}
+        if max_angle > 0.0:
+            params["extras"]["plana"]["maxAngle"] = round(max_angle, 6)
     return params
 
 
