@@ -13,9 +13,20 @@ class Runtime;
 
 namespace plana::agent {
 
+// What a tool may change. The kind is appended to every tool description, so agents know whether
+// scene.save will keep the result.
+enum class AgentToolKind : u8 {
+    Query,  // Reads only: never changes the world, the simulation, the scene file or any other file.
+    Edit,  // Changes the world and is recorded for scene.save (entity.spawn, entity.patch).
+    Control,  // Drives the running engine (stepping, timeline, tuning, debug draw, files); never saved as a scene edit.
+};
+
+[[nodiscard]] const char* AgentToolKindToString(AgentToolKind Kind) noexcept;
+
 struct AgentToolSpec {
     std::string McpName;
     std::string RpcMethod;
+    AgentToolKind Kind = AgentToolKind::Control;
     std::string Description;
     nlohmann::json InputSchema;
 };

@@ -24,8 +24,8 @@ class SceneEditSet {
 public:
     // A new entity: its whole scene entry. Later edits to it update that entry.
     void RecordSpawn(const World& SourceWorld, EntityId Entity);
-    // Changed fields (scene JSON keys) of one component. The whole component is kept too, for when the
-    // scene file does not have the component yet (it was added by this change).
+    // Changed fields (scene JSON keys) of one component. Only those fields are kept, never the rest of the
+    // component, so a value the simulation moved is never saved; a component the file lacks gets just them.
     void RecordFields(
         const World& SourceWorld,
         EntityId Entity,
@@ -61,10 +61,8 @@ private:
         bool Destroyed = false;
         // Spawned: the whole scene entry. Otherwise: "name"/"tag" when changed.
         nlohmann::json Header = nlohmann::json::object();
-        // Component -> changed fields (not spawned) or the whole component (spawned).
+        // Component -> changed fields (entities that are not spawned; a spawned one keeps them in Header).
         std::map<std::string, nlohmann::json> ChangedFields;
-        // Component -> whole component at the last change, used when the file lacks it.
-        std::map<std::string, nlohmann::json> WholeComponents;
         std::set<std::string> RemovedComponents;
     };
 

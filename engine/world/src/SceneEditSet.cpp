@@ -50,12 +50,10 @@ void SceneEditSet::RecordFields(
 
     EntityEdits& Edits = Entities[SourceWorld.GetUuid(Entity)];
     Edits.RemovedComponents.erase(ComponentName);
-    if (Edits.Spawned) {
-        Edits.Header["components"][ComponentName] = Whole;
-        return;
-    }
-    Edits.WholeComponents[ComponentName] = Whole;
-    nlohmann::json& Changed = Edits.ChangedFields[ComponentName];
+    // Only the named fields are copied: the rest of the component may already hold values the simulation moved
+    // (a spawned entity after ticks, a component a game system added). Fields left out load as their defaults.
+    nlohmann::json& Changed =
+        Edits.Spawned ? Edits.Header["components"][ComponentName] : Edits.ChangedFields[ComponentName];
     if (!Changed.is_object()) {
         Changed = nlohmann::json::object();
     }
@@ -80,7 +78,6 @@ void SceneEditSet::RecordComponentRemoved(const core::Uuid& EntityUuid, std::str
     EntityEdits& Edits = Entities[EntityUuid];
     const std::string ComponentName(Component);
     Edits.ChangedFields.erase(ComponentName);
-    Edits.WholeComponents.erase(ComponentName);
     if (Edits.Spawned) {
         if (Edits.Header.contains("components")) {
             Edits.Header["components"].erase(ComponentName);
@@ -158,12 +155,9 @@ void SceneEditSet::ApplyTo(nlohmann::json& SceneRoot, std::vector<core::Uuid>& O
             Stored.erase(Removed);
         }
         for (const auto& [Component, Fields] : Edits.ChangedFields) {
+            // A component the file lacks gets only the changed fields; loading fills the rest with defaults.
             if (!Stored.contains(Component) || !Stored[Component].is_object()) {
-                const auto Whole = Edits.WholeComponents.find(Component);
-                if (Whole != Edits.WholeComponents.end()) {
-                    Stored[Component] = Whole->second;
-                }
-                continue;
+                Stored[Component] = nlohmann::json::object();
             }
             for (const auto& [Field, Value] : Fields.items()) {
                 Stored[Component][Field] = Value;
