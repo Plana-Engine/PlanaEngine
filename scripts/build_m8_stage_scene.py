@@ -140,7 +140,7 @@ def build_scene():
             "Timeline": {
                 "clip": "motions/m8_stage_camera", "camera_clip": "", "audio": "engine://audio/m8_stage_tone.wav",
                 "audio_offset_seconds": 0.0, "camera": CAMERA_UUID, "light": MOON_UUID,
-                "performer": "00000000-0000-0000-0000-000000000000", "playing": True, "seek_request_seconds": -1.0,
+                "performer": "00000000-0000-0000-0000-000000000000", "playing": True,
             },
         },
     })

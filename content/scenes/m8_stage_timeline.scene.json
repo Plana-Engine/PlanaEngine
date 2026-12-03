@@ -2955,8 +2955,7 @@
           "clip": "motions/m8_stage_camera",
           "light": "00000000-0000-4000-8000-000000700002",
           "performer": "00000000-0000-0000-0000-000000000000",
-          "playing": true,
-          "seek_request_seconds": -1.0
+          "playing": true
         }
       }
     }
