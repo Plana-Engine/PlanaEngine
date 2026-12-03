@@ -261,13 +261,13 @@ TEST_CASE(
 #endif
 }
 
-TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[asset][cooker]") {
 #if defined(PLANA_HAS_COOKER)
-    // MMD models with many physics bones have over 1024 skin joints; a cap there dropped the extra joints and left
-    // their vertices bound to the wrong ones. A 1200-joint chain with one triangle bound to the last joint.
-    ScopedTempDir Temp("plana_big_skeleton_test");
-    constexpr plana::u32 JointCount = 1200u;
-    constexpr plana::u16 LastJoint = JointCount - 1u;
+namespace {
+
+// Writes Dir/big.gltf: a JointCount-joint skin with one triangle bound to the last joint. Chained joints nest each
+// under the previous one; otherwise every joint hangs off joint 0 (keeps huge skeletons shallow for Debug stacks).
+void WriteJointSkinGltf(const std::filesystem::path& Dir, plana::u32 JointCount, bool Chained) {
+    const auto LastJoint = static_cast<plana::u16>(JointCount - 1u);
     std::vector<plana::u8> Bin;
     const auto Append = [&Bin](const void* Data, std::size_t Size) {
         const auto* Bytes = static_cast<const plana::u8*>(Data);
@@ -286,7 +286,7 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
     const std::array<plana::u16, 4> Indices{0u, 1u, 2u, 0u};
     Append(Indices.data(), sizeof(Indices));
     {
-        std::ofstream Out(Temp.Path / "big.bin", std::ios::binary);
+        std::ofstream Out(Dir / "big.bin", std::ios::binary);
         Out.write(reinterpret_cast<const char*>(Bin.data()), static_cast<std::streamsize>(Bin.size()));
     }
 
@@ -294,8 +294,14 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
     nlohmann::json SkinJoints = nlohmann::json::array();
     for (plana::u32 J = 0; J < JointCount; ++J) {
         nlohmann::json Node{{"name", "Joint" + std::to_string(J)}, {"translation", {0.0, 0.01, 0.0}}};
-        if (J + 1u < JointCount) {
+        if (Chained && J + 1u < JointCount) {
             Node["children"] = {J + 1u};
+        } else if (!Chained && J == 0u) {
+            nlohmann::json Children = nlohmann::json::array();
+            for (plana::u32 Child = 1u; Child < JointCount; ++Child) {
+                Children.push_back(Child);
+            }
+            Node["children"] = Children;
         }
         Nodes.push_back(Node);
         SkinJoints.push_back(J);
@@ -328,9 +334,21 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
           {{"bufferView", 3}, {"componentType", 5123}, {"count", 3}, {"type", "SCALAR"}}}},
     };
     {
-        std::ofstream Out(Temp.Path / "big.gltf");
+        std::ofstream Out(Dir / "big.gltf");
         Out << Gltf.dump();
     }
+}
+
+}  // namespace
+#endif
+
+TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[asset][cooker]") {
+#if defined(PLANA_HAS_COOKER)
+    // MMD models with many physics bones have over 1024 skin joints; a cap there dropped the extra joints and left
+    // their vertices bound to the wrong ones. A 1200-joint chain with one triangle bound to the last joint.
+    ScopedTempDir Temp("plana_big_skeleton_test");
+    constexpr plana::u32 JointCount = 1200u;
+    WriteJointSkinGltf(Temp.Path, JointCount, true);
 
     plana::cooker::GltfCookOptions Opts{};
     Opts.GenerateLods = false;
@@ -368,6 +386,26 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();
+#endif
+}
+
+TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping joints", "[asset][cooker]") {
+#if defined(PLANA_HAS_COOKER)
+    // Silently cutting the skeleton at the limit once left an MMD model's jacket bound to the wrong joints.
+    ScopedTempDir Temp("plana_too_big_skeleton_test");
+    const plana::u32 JointCount = static_cast<plana::u32>(plana::asset::MaxSkeletonJoints) + 1u;
+    WriteJointSkinGltf(Temp.Path, JointCount, false);
+
+    plana::cooker::GltfCookOptions Opts{};
+    Opts.GenerateLods = false;
+    Opts.GenerateMipmaps = false;
+    Opts.LogicalPrefix = "big";
+    const plana::cooker::GltfCookSummary Cook =
+        plana::cooker::CookGltfFile((Temp.Path / "big.gltf").string(), (Temp.Path / "cooked").string(), Opts);
+    CHECK_FALSE(Cook.Success);
+    CHECK(Cook.SkeletonsCooked == 0u);
+    INFO("Cook error: " << Cook.ErrorMessage);
+    CHECK(Cook.ErrorMessage.find(std::to_string(JointCount) + " joints") != std::string::npos);
 #endif
 }
 

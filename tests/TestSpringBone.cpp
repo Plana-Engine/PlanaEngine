@@ -555,6 +555,7 @@ TEST_CASE(
     anim::SpringBoneRig Rig;
     anim::BuildSpringBoneRig(*Skeleton, Set, 4096u, Rig);
     CHECK(Rig.SimJoints.size() == Set.TotalJointCount());
+    CHECK(Rig.JointsOverBudget == 0u);
     CHECK(Rig.ChainCount == Set.Springs.size());
     CHECK(Rig.Colliders.size() == Set.Colliders.size());
     CHECK(Rig.Nodes.size() >= Rig.SimJoints.size());
@@ -563,6 +564,8 @@ TEST_CASE(
     anim::SpringBoneRig Budgeted;
     anim::BuildSpringBoneRig(*Skeleton, Set, 5u, Budgeted);
     CHECK(Budgeted.SimJoints.size() == 5u);
+    // ...and reports every swinging joint it left out, so a too-small budget never goes unnoticed.
+    CHECK(Budgeted.JointsOverBudget == Set.TotalJointCount() - 5u);
 
     const asset::HumanoidAvatarPtr Mpfb2Avatar = Assets.FindOrLoadAvatar("mpfb2_human/avatar");
     REQUIRE(Mpfb2Avatar != nullptr);
@@ -1501,6 +1504,7 @@ TEST_CASE(
     const u64 OnHash = RunVariant(Variant::ComponentEnabled, OnAnim, OnEntity);
     CHECK(OnAnim["spring_bones"]["last_simulated_entities"] == 1u);
     CHECK(OnAnim["spring_bones"]["last_simulated_joints"].get<u32>() >= 30u);
+    CHECK(OnAnim["spring_bones"]["last_joints_over_budget"] == 0u);
     CHECK(OnEntity["spring_bones"]["enabled"] == true);
     CHECK(OnEntity["spring_bones"]["simulating"] == true);
     CHECK(OnEntity["spring_bones"]["chain_count"].get<u32>() >= 10u);

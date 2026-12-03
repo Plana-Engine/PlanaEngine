@@ -140,6 +140,9 @@ struct SpringBoneModelCollider {
 struct SpringBoneRig {
     bool RigBuilt = false;
     u32 ChainCount = 0;
+    // Swinging joints left out because the per-entity joint budget ran out. Non-zero means the model needs a larger
+    // solver.max_joints_per_entity; AnimationSystem warns and reports it in Inspect().
+    u32 JointsOverBudget = 0;
     std::vector<SpringBoneRigNode> Nodes;  // parent-before-child order
     std::vector<SpringBoneSimJoint> SimJoints;
     std::vector<u32> TailPaths;

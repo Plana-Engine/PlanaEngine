@@ -1492,6 +1492,10 @@ GltfCookSummary CookGltfFile(
              .SkinJoints = SkinJoints,
              .ExtraJointNodes = VrmMeta.ExplicitBoneNodeIndices}
         );
+        if (std::string LimitError = SkeletonJointLimitError(Order); !LimitError.empty()) {
+            Summary.ErrorMessage = PathToUtf8(GltfPath) + ": " + LimitError;
+            return Summary;
+        }
         // VRM humanoid bones and in-between nodes have no skin inverse bind; they invert their bind pose.
         for (usize NodeIdx = 0; NodeIdx < Order.IsJointNode.size(); ++NodeIdx) {
             if (Order.IsJointNode[NodeIdx] != 0u && !NodeRawInverseBind.contains(NodeIdx)) {
