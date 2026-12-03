@@ -192,7 +192,9 @@ TEST_CASE(
 
 TEST_CASE("Tone map LUT: R9G9B9E5 DDS volume decodes to the strip ToneMap.slang samples", "[render][tonemap]") {
     constexpr plana::u32 Size = 2;
-    std::vector<plana::u8> Dds(148 + Size * Size * Size * 4, 0);
+    constexpr std::size_t SizeZ = Size;
+    constexpr std::size_t TexelRgb9e5 = (1 * SizeZ + 0) * SizeZ + 1;  // R=1, G=0, B=1
+    std::vector<plana::u8> Dds(148 + SizeZ * SizeZ * SizeZ * 4, 0);
     const auto Put = [&Dds](std::size_t Offset, plana::u32 Value) {
         std::memcpy(Dds.data() + Offset, &Value, 4);
     };
@@ -207,20 +209,20 @@ TEST_CASE("Tone map LUT: R9G9B9E5 DDS volume decodes to the strip ToneMap.slang 
     Put(132, 4);  // TEXTURE3D
     // Texel (R=1, G=0, B=1): exponent 15 + 9 - 8 = 16 makes mantissa 256 -> 1.0, 128 -> 0.5, 64 -> 0.25.
     const plana::u32 Packed = 256u | (128u << 9u) | (64u << 18u) | (16u << 27u);
-    Put(148 + ((1 * Size + 0) * Size + 1) * 4, Packed);
+    Put(148 + TexelRgb9e5 * 4, Packed);
 
     plana::render::DecodedLut3D Lut;
     std::string Error;
     REQUIRE(plana::render::DecodeRgb9e5DdsLut(Dds, Lut, Error));
     REQUIRE(Lut.Size == Size);
-    const std::size_t Src = ((1 * Size + 0) * Size + 1) * 3;
+    const std::size_t Src = TexelRgb9e5 * 3;
     REQUIRE(Lut.Rgb[Src + 0] == Catch::Approx(1.0f));
     REQUIRE(Lut.Rgb[Src + 1] == Catch::Approx(0.5f));
     REQUIRE(Lut.Rgb[Src + 2] == Catch::Approx(0.25f));
 
     // Strip: X = B * Size + R, Y = G -> texel (3, 0) of a 4x2 RGBA16F image; half 1.0 = 0x3C00, 0.5 = 0x3800.
     const std::vector<plana::u16> Strip = plana::render::BuildLutStripRgba16F(Lut);
-    REQUIRE(Strip.size() == static_cast<std::size_t>(Size * Size * Size * 4));
+    REQUIRE(Strip.size() == SizeZ * SizeZ * SizeZ * 4);
     REQUIRE(Strip[3 * 4 + 0] == 0x3C00u);
     REQUIRE(Strip[3 * 4 + 1] == 0x3800u);
     REQUIRE(Strip[3 * 4 + 2] == 0x3400u);
