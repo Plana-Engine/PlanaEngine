@@ -62,6 +62,21 @@ bool Runtime::RegisterEngineSystems() {
             }
         },
     });
+    // Timeline right after the clock: performer clip time, camera and sun for this tick, ahead of every anim.* and
+    // camera system that reads them.
+    Add(world::SystemDesc{
+        .Name = "runtime.timeline",
+        .Stage = world::SystemStage::Input,
+        .After = {"audio.update"},
+        .Before = {"runtime.player_character_input"},
+        .Reads = {"AudioClock"},
+        .Writes = {"Timeline", "Animator", "Expression", "AnimRuntime", "Transform", "Camera", "DirectionalLight"},
+        .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
+            if (IsWorldScene()) {
+                StepTimelines();
+            }
+        },
+    });
     Add(world::SystemDesc{
         .Name = "runtime.player_character_input",
         .Stage = world::SystemStage::Input,

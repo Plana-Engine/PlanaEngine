@@ -1,0 +1,54 @@
+#pragma once
+
+// M8 T1: timeline playback. One entity carries a TimelineComponent that plays cooked animation clips (VMD motions
+// baked by tools/cooker) on bound entities against the audio clock: the performer's skeleton and morphs, the camera
+// (CameraOrbit channel), and the sun (DirectionalLight.* entity fields), with an optional music track. The
+// `runtime.timeline` system (before anim.step) computes the time every tick from world::AudioClock frames since
+// playback started, never by adding up tick durations. There is no sequencer UI: timelines are scene data.
+
+#include <string>
+
+#include "plana/core/Reflection.h"
+#include "plana/core/Types.h"
+#include "plana/world/EntityRef.h"
+
+namespace plana::world {
+
+struct TimelineComponent {
+    // Motion clip (bones, morphs, IK keys) for the performer, plus camera / light channels when CameraClipPath is
+    // empty (MMD scenes often ship the camera as a separate .vmd).
+    std::string ClipPath;
+    std::string CameraClipPath;
+    // Music (.paudio or WAV / FLAC / MP3 bytes); empty = silent timeline that still runs on the audio clock.
+    std::string AudioPath;
+    // Audio time that maps to timeline time 0 (positive = the music starts before the motion).
+    f32 AudioOffsetSeconds = 0.0f;
+
+    // Entity with the Animator / SkeletalMesh the clip's joint channels drive (SingleClip, clock-driven time).
+    EntityRef Performer{};
+    // Entity with Transform + Camera the CameraOrbit channel drives (position, rotation, FOV).
+    EntityRef Camera{};
+    // Entity with a DirectionalLight the DirectionalLight.* field channels drive.
+    EntityRef Light{};
+
+    // Command / state: playing advances with the audio clock, paused holds the current time.
+    bool Playing = false;
+    // Command: seek to this time (seconds) on the next tick; negative = none. Cleared when applied.
+    f32 SeekRequestSeconds = -1.0f;
+
+    // Telemetry (not saved).
+    f32 TimeSeconds = 0.0f;
+    f32 DurationSeconds = 0.0f;
+    // Timeline time and audio clock frame at the last play / seek; TimeSeconds derives from these each tick.
+    f64 AnchorTimeSeconds = 0.0;
+    u64 AnchorClockFrames = 0;
+    bool Anchored = false;
+    u32 CutCount = 0;
+    u32 SeekCount = 0;
+    bool ClipReady = false;
+    bool AudioReady = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+}  // namespace plana::world

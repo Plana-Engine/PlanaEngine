@@ -1,0 +1,12 @@
+{
+  "asset": {
+    "generator": "scripts/build_m8_stage_scene.py",
+    "version": "2.0"
+  },
+  "extras": {
+    "mmd": {
+      "bones": [],
+      "morphs": []
+    }
+  }
+}

@@ -1,0 +1,345 @@
+#include <array>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <filesystem>
+#include <glm/gtc/quaternion.hpp>
+#include <numbers>
+#include <string>
+#include <vector>
+
+#include "plana/agent/AgentDispatcher.h"
+#include "plana/anim/ClipChannels.h"
+#include "plana/asset/AssetFormat.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/core/Log.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/AudioClock.h"
+#include "plana/world/Components.h"
+#include "plana/world/TimelineComponent.h"
+#include "plana/world/World.h"
+
+// M8 T1: timeline playback on the audio clock (camera orbit, cuts, sun fields, pause, seek). Headless, no GPU.
+
+namespace {
+
+using namespace plana;
+
+[[nodiscard]] std::filesystem::path GetContentDir() {
+#if defined(PLANA_TEST_CONTENT_DIR)
+    return {PLANA_TEST_CONTENT_DIR};
+#else
+    return std::filesystem::current_path() / "content";
+#endif
+}
+
+[[nodiscard]] runtime::RuntimeConfig MakeConfig() {
+    runtime::RuntimeConfig Cfg{};
+    Cfg.InstanceName = "plana-timeline-test";
+    Cfg.Mode = runtime::RuntimeMode::Headless;
+    Cfg.Graphics = runtime::GraphicsMode::Disabled;
+    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
+    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.FixedTimestepSeconds = 1.0 / 60.0;
+    Cfg.DeterministicClock = true;
+    Cfg.EnableHotReload = false;
+    return Cfg;
+}
+
+constexpr const char* ClipPath = "test_timeline/stage_clip";
+constexpr f32 CutTime = 2.0f;
+
+void AddChannel(
+    asset::AnimationAssetData& Clip,
+    asset::AnimationTargetProperty Property,
+    const char* TargetName,
+    const std::vector<f32>& Times,
+    const std::vector<f32>& Values
+) {
+    asset::AnimationChannelBinaryDesc Channel{};
+    Channel.TargetProperty = Property;
+    Channel.Interpolation = asset::AnimationInterpolation::Linear;
+    Channel.SampleCount = static_cast<u32>(Times.size());
+    Channel.ValueArity = static_cast<u16>(Values.size() / Times.size());
+    Channel.FirstTimeIndex = static_cast<u32>(Clip.KeyframeTimes.size());
+    Channel.FirstValueIndex = static_cast<u32>(Clip.KeyframeValues.size());
+    Channel.ChannelFlags = asset::AnimationChannelFlags::HasTargetName;
+    Channel.TargetNameIndex = static_cast<u16>(Clip.ChannelTargetNames.size());
+    Clip.ChannelTargetNames.emplace_back(TargetName);
+    Clip.KeyframeTimes.insert(Clip.KeyframeTimes.end(), Times.begin(), Times.end());
+    Clip.KeyframeValues.insert(Clip.KeyframeValues.end(), Values.begin(), Values.end());
+    Clip.Channels.push_back(Channel);
+}
+
+// Camera orbiting a target at 1 m height: yaw 0 -> 0.5 rad over 0..2 s, a cut at 2 s to yaw 1.5, then still.
+// FOV 30 -> 40 degrees over 0..2 s. Sun color red -> blue over 0..4 s.
+[[nodiscard]] asset::AnimationAssetData MakeStageClip() {
+    asset::AnimationAssetData Clip{};
+    Clip.LogicalPath = ClipPath;
+    Clip.ClipName = "stage_clip";
+    Clip.DurationSeconds = 4.0f;
+    const auto Orbit = [](f32 Yaw, f32 Fov) {
+        return std::array<f32, 8>{0.0f, 1.0f, 0.0f, 0.0f, Yaw, 0.0f, 3.0f, Fov};
+    };
+    std::vector<f32> Values;
+    for (const auto& Key : {Orbit(0.0f, 30.0f), Orbit(0.5f, 40.0f), Orbit(1.5f, 40.0f), Orbit(1.5f, 40.0f)}) {
+        Values.insert(Values.end(), Key.begin(), Key.end());
+    }
+    AddChannel(Clip, asset::AnimationTargetProperty::CameraOrbit, "camera", {0.0f, CutTime, CutTime, 4.0f}, Values);
+    AddChannel(
+        Clip,
+        asset::AnimationTargetProperty::EntityField,
+        "DirectionalLight.color",
+        {0.0f, 4.0f},
+        {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f}
+    );
+    Clip.CutTimes = {CutTime};
+    return Clip;
+}
+
+struct Stage {
+    world::EntityId Timeline{};
+    world::EntityId Camera{};
+    world::EntityId Sun{};
+};
+
+[[nodiscard]] Stage BuildStage(runtime::Runtime& Engine) {
+    (void)Engine.GetAssetManager().RegisterMemoryAnimation(ClipPath, MakeStageClip());
+    world::World& World = Engine.GetWorld();
+    Stage Out{};
+    Out.Camera = World.CreateEntity("TimelineCamera");
+    World.AddOrReplace<world::TransformComponent>(Out.Camera);
+    World.AddOrReplace<world::CameraComponent>(Out.Camera);
+    Out.Sun = World.CreateEntity("TimelineSun");
+    World.AddOrReplace<world::DirectionalLightComponent>(Out.Sun);
+    Out.Timeline = World.CreateEntity("Timeline");
+    auto& Timeline = World.AddOrReplace<world::TimelineComponent>(Out.Timeline);
+    Timeline.ClipPath = ClipPath;
+    Timeline.Camera = World.MakeRef(Out.Camera);
+    Timeline.Light = World.MakeRef(Out.Sun);
+    return Out;
+}
+
+[[nodiscard]] world::TimelineComponent& GetTimeline(runtime::Runtime& Engine, const Stage& S) {
+    auto* Timeline = Engine.GetWorld().TryGet<world::TimelineComponent>(S.Timeline);
+    REQUIRE(Timeline != nullptr);
+    return *Timeline;
+}
+
+[[nodiscard]] core::Vec3 CameraPosition(runtime::Runtime& Engine, const Stage& S) {
+    const auto* Trans = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera);
+    REQUIRE(Trans != nullptr);
+    return core::Vec3{
+        static_cast<f32>(Trans->Position.X),
+        static_cast<f32>(Trans->Position.Y),
+        static_cast<f32>(Trans->Position.Z),
+    };
+}
+
+[[nodiscard]] core::Vec3 ExpectedOrbitPosition(f32 Yaw) {
+    return core::Vec3{0.0f, 1.0f, 0.0f} +
+        (glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f}) * core::Vec3{0.0f, 0.0f, 3.0f});
+}
+
+struct Silence {
+    bool Prev = core::Logger::IsConsoleEnabled();
+    Silence() {
+        core::Logger::SetConsoleEnabled(false);
+    }
+    ~Silence() {
+        core::Logger::SetConsoleEnabled(Prev);
+    }
+    Silence(const Silence&) = delete;
+    Silence& operator=(const Silence&) = delete;
+    Silence(Silence&&) = delete;
+    Silence& operator=(Silence&&) = delete;
+};
+
+}  // namespace
+
+TEST_CASE("Clip channel sampler reads the later sample at a cut", "[anim][timeline][m8]") {
+    const asset::AnimationAssetData Clip = MakeStageClip();
+    const usize Orbit = anim::FindClipChannel(Clip, asset::AnimationTargetProperty::CameraOrbit).value_or(99u);
+    REQUIRE(Orbit == 0u);
+    CHECK_FALSE(anim::FindClipChannel(Clip, asset::AnimationTargetProperty::EntityField, "Missing.field"));
+    std::array<f32, 8> Values{};
+    REQUIRE(anim::SampleClipChannel(Clip, Orbit, 1.0f, Values));
+    CHECK(Values[4] == Catch::Approx(0.25f));
+    CHECK(Values[7] == Catch::Approx(35.0f));
+    REQUIRE(anim::SampleClipChannel(Clip, Orbit, CutTime - 1e-3f, Values));
+    CHECK(Values[4] == Catch::Approx(0.5f).margin(1e-3f));
+    REQUIRE(anim::SampleClipChannel(Clip, Orbit, CutTime, Values));
+    CHECK(Values[4] == 1.5f);
+    REQUIRE(anim::SampleClipChannel(Clip, Orbit, 10.0f, Values));
+    CHECK(Values[4] == 1.5f);
+    CHECK(anim::CountClipCutsCrossed(Clip, 1.9f, 2.0f) == 1u);
+    CHECK(anim::CountClipCutsCrossed(Clip, 2.0f, 2.1f) == 0u);
+    CHECK_FALSE(anim::SampleClipChannel(Clip, 99u, 1.0f, Values));
+}
+
+TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][timeline][m8]") {
+    const Silence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeConfig()));
+    const Stage S = BuildStage(Engine);
+    GetTimeline(Engine, S).Playing = true;
+
+    // The first tick anchors at time 0; each further tick adds exactly 800 frames (1/60 s at 48 kHz).
+    REQUIRE(Engine.StepFrames(61) == 61ULL);
+    world::TimelineComponent& Timeline = GetTimeline(Engine, S);
+    CHECK(Timeline.ClipReady);
+    CHECK(Timeline.DurationSeconds == Catch::Approx(4.0f));
+    CHECK(Timeline.TimeSeconds == 1.0f);
+    const auto* Clock = Engine.GetWorld().TryGetResource<world::AudioClock>();
+    REQUIRE(Clock != nullptr);
+    CHECK(Timeline.AnchorClockFrames + 48000u == Clock->Frames);
+
+    const core::Vec3 Expected = ExpectedOrbitPosition(0.25f);
+    const core::Vec3 Actual = CameraPosition(Engine, S);
+    CHECK(Actual.x == Catch::Approx(Expected.x).margin(1e-5f));
+    CHECK(Actual.y == Catch::Approx(Expected.y).margin(1e-5f));
+    CHECK(Actual.z == Catch::Approx(Expected.z).margin(1e-5f));
+    // The camera looks at the orbit target.
+    const auto* Trans = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera);
+    const core::Vec3 ToTarget = glm::normalize(core::Vec3{0.0f, 1.0f, 0.0f} - Actual);
+    CHECK(glm::dot(Trans->GetForward(), ToTarget) == Catch::Approx(1.0f).margin(1e-5f));
+    CHECK(Trans->GetUp().y == Catch::Approx(1.0f).margin(1e-5f));
+    const auto* Cam = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera);
+    CHECK(Cam->FovYDegrees == Catch::Approx(35.0f));
+    const auto* Sun = Engine.GetWorld().TryGet<world::DirectionalLightComponent>(S.Sun);
+    CHECK(Sun->Color.x == Catch::Approx(0.75f));
+    CHECK(Sun->Color.z == Catch::Approx(0.25f));
+
+    // Crossing the cut marks exactly one camera cut on the tick that passes 2 s.
+    const u32 CutSerialBefore = Cam->CutSerial;
+    REQUIRE(Engine.StepFrames(59) == 59ULL);
+    CHECK(GetTimeline(Engine, S).CutCount == 0u);
+    CHECK(Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial == CutSerialBefore);
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == 2.0f);
+    CHECK(GetTimeline(Engine, S).CutCount == 1u);
+    CHECK(Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial == CutSerialBefore + 1u);
+    const core::Vec3 AfterCut = CameraPosition(Engine, S);
+    const core::Vec3 ExpectedAfterCut = ExpectedOrbitPosition(1.5f);
+    CHECK(AfterCut.x == Catch::Approx(ExpectedAfterCut.x).margin(1e-5f));
+    CHECK(AfterCut.z == Catch::Approx(ExpectedAfterCut.z).margin(1e-5f));
+    REQUIRE(Engine.StepFrames(10) == 10ULL);
+    CHECK(GetTimeline(Engine, S).CutCount == 1u);
+
+    // Pause holds the time while the audio clock keeps running.
+    GetTimeline(Engine, S).Playing = false;
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    const f32 Held = GetTimeline(Engine, S).TimeSeconds;
+    REQUIRE(Engine.StepFrames(30) == 30ULL);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == Held);
+    GetTimeline(Engine, S).Playing = true;
+    REQUIRE(Engine.StepFrames(6) == 6ULL);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == Catch::Approx(Held + 0.1f).margin(1e-5f));
+
+    Engine.Shutdown();
+}
+
+TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][timeline][m8]") {
+    const Silence Quiet;
+    struct Result {
+        f32 Time = 0.0f;
+        core::Vec3 CameraPos{0.0f};
+        core::Quat CameraRot{1.0f, 0.0f, 0.0f, 0.0f};
+        core::Vec3 SunColor{0.0f};
+        u32 Seeks = 0;
+        u32 CutSerialDelta = 0;
+    };
+    const auto Run = [](u32 TicksBeforeSeek) {
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(MakeConfig()));
+        const Stage S = BuildStage(Engine);
+        GetTimeline(Engine, S).Playing = true;
+        REQUIRE(Engine.StepFrames(TicksBeforeSeek) == TicksBeforeSeek);
+        const u32 SerialBefore = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial;
+        GetTimeline(Engine, S).SeekRequestSeconds = 1.5f;
+        REQUIRE(Engine.StepFrames(1) == 1ULL);
+        CHECK(GetTimeline(Engine, S).TimeSeconds == 1.5f);
+        REQUIRE(Engine.StepFrames(12) == 12ULL);
+        Result Out{};
+        Out.Time = GetTimeline(Engine, S).TimeSeconds;
+        Out.CameraPos = CameraPosition(Engine, S);
+        Out.CameraRot = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera)->Rotation;
+        Out.SunColor = Engine.GetWorld().TryGet<world::DirectionalLightComponent>(S.Sun)->Color;
+        Out.Seeks = GetTimeline(Engine, S).SeekCount;
+        Out.CutSerialDelta = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial - SerialBefore;
+        CHECK(GetTimeline(Engine, S).SeekRequestSeconds < 0.0f);
+        Engine.Shutdown();
+        return Out;
+    };
+    // Back from 3 s (after the cut) and forward from the start: same time, camera and sun afterwards.
+    const Result FromLater = Run(181u);
+    const Result FromStart = Run(2u);
+    CHECK(FromLater.Time == Catch::Approx(1.7f).margin(1e-5f));
+    CHECK(FromLater.Time == FromStart.Time);
+    CHECK(FromLater.CameraPos == FromStart.CameraPos);
+    CHECK(FromLater.CameraRot == FromStart.CameraRot);
+    CHECK(FromLater.SunColor == FromStart.SunColor);
+    CHECK(FromLater.Seeks == 1u);
+    // A seek is a discontinuity: one camera cut, no extra cut for the 2 s key it jumped over.
+    CHECK(FromLater.CutSerialDelta == 1u);
+    CHECK(FromStart.CutSerialDelta == 1u);
+}
+
+TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[agent][timeline][m8]") {
+    const Silence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeConfig()));
+    const Stage S = BuildStage(Engine);
+    agent::AgentDispatcher Dispatcher(Engine);
+    int NextId = 1;
+    const auto Call = [&Dispatcher, &NextId](const char* Method, const nlohmann::json& Params) {
+        return Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", NextId++},
+            {"method", Method},
+            {"params", Params},
+        });
+    };
+
+    const nlohmann::json Play = Call("timeline.play", nlohmann::json::object());
+    REQUIRE(Play.contains("result"));
+    CHECK(Play["result"]["playing"].get<bool>());
+    CHECK(Play["result"]["bindings"]["camera"]["name"] == "TimelineCamera");
+    CHECK(Play["result"]["bindings"]["light"]["resolved"].get<bool>());
+    CHECK_FALSE(Play["result"]["bindings"]["performer"]["resolved"].get<bool>());
+
+    REQUIRE(Engine.StepFrames(61) == 61ULL);
+    const nlohmann::json Inspect = Call("timeline_inspect", {{"name", "Timeline"}});
+    REQUIRE(Inspect.contains("result"));
+    CHECK(Inspect["result"]["time_seconds"].get<f32>() == 1.0f);
+    CHECK(Inspect["result"]["clip_ready"].get<bool>());
+    CHECK(Inspect["result"]["audio_clock"]["sample_rate"].get<u32>() == 48000u);
+    CHECK(Inspect["result"]["audio_clock"]["frames"].get<u64>() > 0u);
+    CHECK(Inspect["result"]["pending_seek_seconds"].is_null());
+
+    // Seek and pause in one call; the seek lands on the next tick and the time then holds.
+    const nlohmann::json Seek = Call("timeline.seek", {{"time_seconds", 3.0}, {"play", false}});
+    REQUIRE(Seek.contains("result"));
+    CHECK(Seek["result"]["pending_seek_seconds"].get<f32>() == 3.0f);
+    CHECK_FALSE(Seek["result"]["playing"].get<bool>());
+    REQUIRE(Engine.StepFrames(5) == 5ULL);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == 3.0f);
+    CHECK(GetTimeline(Engine, S).SeekCount == 1u);
+
+    const nlohmann::json Resume = Call("timeline.play", nlohmann::json::object());
+    REQUIRE(Resume.contains("result"));
+    REQUIRE(Engine.StepFrames(6) == 6ULL);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == Catch::Approx(3.1f).margin(1e-5f));
+    const nlohmann::json Pause = Call("timeline.pause", nlohmann::json::object());
+    REQUIRE(Pause.contains("result"));
+    CHECK_FALSE(GetTimeline(Engine, S).Playing);
+
+    // Invalid seeks are rejected without touching the component.
+    CHECK(Call("timeline.seek", nlohmann::json::object()).contains("error"));
+    CHECK(Call("timeline.seek", {{"time_seconds", -1.0}}).contains("error"));
+    CHECK(Call("timeline.seek", {{"time_seconds", 1.0}, {"play", "yes"}}).contains("error"));
+    CHECK(Call("timeline.inspect", {{"name", "TimelineCamera"}}).contains("error"));
+    CHECK(GetTimeline(Engine, S).SeekRequestSeconds < 0.0f);
+
+    Engine.Shutdown();
+}

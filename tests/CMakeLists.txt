@@ -7,6 +7,8 @@ add_executable(plana_tests
     TestAudioEngine.cpp
     TestAudioPacing.cpp
     TestAudioRuntime.cpp
+    TestTimeline.cpp
+    TestStageM8.cpp
     TestPaudio.cpp
     TestCanonicalJson.cpp
     TestCaptureDeterminism.cpp

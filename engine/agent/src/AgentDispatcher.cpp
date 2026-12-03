@@ -19,7 +19,9 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
+#include "plana/world/TimelineComponent.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
@@ -56,7 +58,7 @@ nlohmann::json MakeSuccessResponse(const nlohmann::json& Id, nlohmann::json Resu
 
 std::string NormalizeMethodName(std::string_view Name) {
     // Map underscore MCP tool names (e.g. "entity_spawn") to canonical RPC names ("entity.spawn").
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 14> Aliases = {{
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 18> Aliases = {{
         {"world_query", "world.query"},
         {"subsystem_inspect", "subsystem.inspect"},
         {"entity_spawn", "entity.spawn"},
@@ -70,6 +72,10 @@ std::string NormalizeMethodName(std::string_view Name) {
         {"tuning_get", "tuning.get"},
         {"tuning_patch", "tuning.patch"},
         {"debug_draw", "debug.draw"},
+        {"timeline_play", "timeline.play"},
+        {"timeline_pause", "timeline.pause"},
+        {"timeline_seek", "timeline.seek"},
+        {"timeline_inspect", "timeline.inspect"},
         {"agent_shutdown", "agent.shutdown"},
     }};
 
@@ -449,6 +455,10 @@ bool AgentDispatcher::InvokeMethod(
     }
     if (Canonical == "debug.draw") {
         return HandleDebugDraw(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "timeline.play" || Canonical == "timeline.pause" || Canonical == "timeline.seek" ||
+        Canonical == "timeline.inspect") {
+        return HandleTimeline(std::string_view{Canonical}.substr(9), Params, OutResult, OutErrorMessage);
     }
     if (Canonical == "agent.shutdown") {
         ShutdownRequested = true;
@@ -1441,6 +1451,106 @@ bool AgentDispatcher::HandleSceneClear(const nlohmann::json& Params, nlohmann::j
     return true;
 }
 
+bool AgentDispatcher::HandleTimeline(
+    std::string_view Action,
+    const nlohmann::json& Params,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    world::World& WorldRef = TargetRuntime.GetWorld();
+    // Target: uuid / entity_id / name, or the first timeline in entity order.
+    world::EntityId Entity{};
+    const bool Explicit = Params.is_object() &&
+        ((Params.contains("uuid") && !Params["uuid"].is_null()) ||
+         (Params.contains("entity_id") && !Params["entity_id"].is_null()) ||
+         (Params.contains("name") && !Params["name"].is_null()));
+    if (Explicit) {
+        if (!ResolveTargetEntity(WorldRef, Params, Entity, OutError)) {
+            return false;
+        }
+    } else {
+        WorldRef.EachDeterministic<world::TimelineComponent>([&](world::EntityId Candidate, world::TimelineComponent&) {
+            if (!Entity.IsValid()) {
+                Entity = Candidate;
+            }
+        });
+    }
+    auto* Timeline = Entity.IsValid() ? WorldRef.TryGet<world::TimelineComponent>(Entity) : nullptr;
+    if (Timeline == nullptr) {
+        OutError = Explicit ? "target entity has no Timeline component" : "the world has no Timeline entity";
+        return false;
+    }
+
+    if (Action == "seek") {
+        f64 Seconds = 0.0;
+        if (!Params.is_object() || !Params.contains("time_seconds")) {
+            OutError = "timeline.seek requires 'time_seconds'";
+            return false;
+        }
+        if (!ReadOptionalF64(Params, "time_seconds", 0.0, Seconds, OutError)) {
+            return false;
+        }
+        if (Seconds < 0.0 || Seconds > 86400.0) {
+            OutError = "'time_seconds' must be within [0, 86400]";
+            return false;
+        }
+        bool Play = Timeline->Playing;
+        if (Params.contains("play") && !Params["play"].is_null()) {
+            if (!Params["play"].is_boolean()) {
+                OutError = "'play' must be a boolean";
+                return false;
+            }
+            Play = Params["play"].get<bool>();
+        }
+        Timeline->SeekRequestSeconds = static_cast<f32>(Seconds);
+        Timeline->Playing = Play;
+    } else if (Action == "play") {
+        Timeline->Playing = true;
+    } else if (Action == "pause") {
+        Timeline->Playing = false;
+    }
+
+    const auto RefJson = [&WorldRef](const world::EntityRef& Ref) {
+        const world::EntityId Resolved = WorldRef.Resolve(Ref);
+        const auto* NameComp = Resolved.IsValid() ? WorldRef.TryGet<world::NameComponent>(Resolved) : nullptr;
+        return nlohmann::json{
+            {"uuid", Ref.IsSet() ? Ref.Id.ToString() : std::string{}},
+            {"resolved", Resolved.IsValid()},
+            {"name", NameComp != nullptr ? NameComp->Name : std::string{}},
+        };
+    };
+    const auto* Clock = WorldRef.TryGetResource<world::AudioClock>();
+    OutResult = nlohmann::json{
+        {"uuid", WorldRef.GetUuid(Entity).ToString()},
+        {"playing", Timeline->Playing},
+        // Applied on the next tick (sim.step); time_seconds is the last evaluated tick.
+        {"pending_seek_seconds",
+         (Timeline->SeekRequestSeconds >= 0.0f) ? nlohmann::json(Timeline->SeekRequestSeconds) : nlohmann::json()},
+        {"time_seconds", Timeline->TimeSeconds},
+        {"duration_seconds", Timeline->DurationSeconds},
+        {"clip", Timeline->ClipPath},
+        {"camera_clip", Timeline->CameraClipPath},
+        {"audio", Timeline->AudioPath},
+        {"clip_ready", Timeline->ClipReady},
+        {"audio_ready", Timeline->AudioReady},
+        {"cut_count", Timeline->CutCount},
+        {"seek_count", Timeline->SeekCount},
+        {"audio_clock",
+         {
+             {"frames", (Clock != nullptr) ? Clock->Frames : 0u},
+             {"seconds", (Clock != nullptr) ? Clock->GetSeconds() : 0.0},
+             {"sample_rate", (Clock != nullptr) ? Clock->SampleRate : 0u},
+         }},
+        {"bindings",
+         {
+             {"performer", RefJson(Timeline->Performer)},
+             {"camera", RefJson(Timeline->Camera)},
+             {"light", RefJson(Timeline->Light)},
+         }},
+    };
+    return true;
+}
+
 bool AgentDispatcher::HandleTuningGet(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError) {
     std::string Domain = "engine";
     if (Params.is_object() && !ReadOptionalString(Params, "domain", "engine", Domain, OutError)) {
@@ -1850,6 +1960,52 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
                      {"duration_frames", {{"type", "integer"}, {"minimum", 0}}},
                  }},
             },
+        }
+    );
+
+    const nlohmann::json TimelineTarget = {
+        {"uuid", {{"type", "string"}}},
+        {"entity_id", {{"type", "integer"}}},
+        {"name", {{"type", "string"}}},
+    };
+    Tools.push_back(
+        AgentToolSpec{
+            .McpName = "timeline_play",
+            .RpcMethod = "timeline.play",
+            .Description = "Play a Timeline (default: the first one) from its current time on the audio clock",
+            .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
+        }
+    );
+    Tools.push_back(
+        AgentToolSpec{
+            .McpName = "timeline_pause",
+            .RpcMethod = "timeline.pause",
+            .Description = "Pause a Timeline: time and music hold while the simulation keeps running",
+            .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
+        }
+    );
+    nlohmann::json SeekProperties = TimelineTarget;
+    SeekProperties["time_seconds"] = {{"type", "number"}, {"minimum", 0}};
+    SeekProperties["play"] = {{"type", "boolean"}};
+    Tools.push_back(
+        AgentToolSpec{
+            .McpName = "timeline_seek",
+            .RpcMethod = "timeline.seek",
+            .Description = "Seek a Timeline on the next tick (camera cut, SpringBone reset, music moved); "
+                           "the same time gives the same state wherever playback was",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", SeekProperties},
+                {"required", {"time_seconds"}},
+            },
+        }
+    );
+    Tools.push_back(
+        AgentToolSpec{
+            .McpName = "timeline_inspect",
+            .RpcMethod = "timeline.inspect",
+            .Description = "Timeline state: time, duration, audio clock, cut / seek counts, resolved bindings",
+            .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
         }
     );
 
