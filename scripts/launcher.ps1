@@ -223,7 +223,6 @@ function Get-GameProjects {
                 Name         = [string]$Json.name
                 DisplayName  = [string]$Json.display_name
                 Description  = [string]$Json.description
-                Kind         = [string]$Json.kind
                 Executable   = [string]$Json.executable
                 GameModule   = [string]$Json.game_module
                 DefaultScene = [string]$Json.default_scene
