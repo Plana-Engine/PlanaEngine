@@ -503,7 +503,8 @@ public:
     }
 
     // A field of a nested struct member (Instance.*NestedPtr.*MemberPtr), listed under a flat key like the class's
-    // own fields: lets two structs share one block of fields and defaults without inheritance (AGENTS.md rule 17).
+    // own fields: lets two structs share one block of fields and defaults without inheritance (AGENTS.md rule
+    // `interface-only-inheritance`).
     template <typename NestedType, typename MemberType>
     TypeBuilder& Field(
         std::string_view JsonKey,

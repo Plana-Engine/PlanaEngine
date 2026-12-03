@@ -1,8 +1,8 @@
 #pragma once
 
-// M8 plana::audio core: a miniaudio engine (PIMPL, AGENTS.md rule 2) that mixes music streams on the caller's
-// thread. The engine never runs its own clock: every frame it produces is pulled by ReadFrames, so the same calls
-// give the same samples (Headless/CI determinism). The runtime's `audio.update` system pulls one tick's worth of
+// M8 plana::audio core: a miniaudio engine (PIMPL, AGENTS.md rule `header-isolation`) that mixes music streams on the
+// caller's thread. The engine never runs its own clock: every frame it produces is pulled by ReadFrames, so the same
+// calls give the same samples (Headless/CI determinism). The runtime's `audio.update` system pulls one tick's worth of
 // frames per fixed tick and publishes the sample clock as the world::AudioClock resource.
 //
 // Mixing is always offline (miniaudio `noDevice`, no resource manager, no decoding threads). Sound card output
