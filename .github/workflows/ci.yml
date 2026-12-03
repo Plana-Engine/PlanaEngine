@@ -247,7 +247,17 @@ jobs:
         if: env.RUN_BUILD == 'true'
         uses: actions/checkout@v4
 
-      - name: Install Ninja, Vulkan Lavapipe, and build essentials
+      - name: Read runner image version
+        id: runner-image
+        if: env.RUN_BUILD == 'true'
+        shell: bash
+        run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+
+      # The Azure Ubuntu mirror sometimes serves the ~40 MB of packages below at ~60 kB/s, which stretched this
+      # step from ~15 s to ~10 min in about a third of Linux jobs (2026-12-03). The .deb files are cached, keyed on
+      # the exact package versions apt would download, so a cache hit skips the mirror entirely.
+      - name: Update apt package lists
+        id: apt-list
         if: env.RUN_BUILD == 'true'
         run: |
           # Skip rebuilding the man page index after each install (tens of seconds on some runs).
@@ -255,8 +265,46 @@ jobs:
           sudo apt-get update
           # vcpkg builds vulkan-validationlayers from source on Linux; its CMakeLists enables all WSI
           # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
-          sudo apt-get install -y --no-install-recommends ninja-build pkg-config curl zip unzip tar libvulkan1 \
-            mesa-vulkan-drivers libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
+          packages="ninja-build pkg-config curl zip unzip tar libvulkan1 mesa-vulkan-drivers libxcb1-dev libx11-dev \
+            libx11-xcb-dev libxrandr-dev libwayland-dev"
+          echo "packages=$(echo $packages)" >> "$GITHUB_OUTPUT"
+          # The .deb file names carry the versions, so the hash changes exactly when apt would fetch new files.
+          debs=$(sudo apt-get install -y --no-install-recommends --print-uris -qq $packages | awk '{print $2}' | sort)
+          echo "Packages to download:"
+          echo "$debs"
+          echo "hash=$(echo "$debs" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          mkdir -p "$HOME/apt-archives/partial"
+
+      # Restore only on PRs and merge-queue runs; main pushes save (see the Windows job).
+      - name: Restore apt package downloads
+        id: apt-cache
+        if: env.RUN_BUILD == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/apt-archives
+          key: apt-${{ steps.runner-image.outputs.version }}-${{ steps.apt-list.outputs.hash }}
+          restore-keys: |
+            apt-${{ steps.runner-image.outputs.version }}-
+
+      - name: Install Ninja, Vulkan Lavapipe, and build essentials
+        if: env.RUN_BUILD == 'true'
+        env:
+          PACKAGES: ${{ steps.apt-list.outputs.packages }}
+        run: |
+          # Downloads go to (and are kept in) ~/apt-archives so the cache steps can restore and save them.
+          sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives" \
+            -o APT::Keep-Downloaded-Packages=true -o APT::Sandbox::User=root $PACKAGES
+          # Drop .deb files of older versions so the cache entry only holds what this install used.
+          sudo apt-get autoclean -o Dir::Cache::Archives="$HOME/apt-archives" > /dev/null || true
+
+      # Both presets install the same packages; headless-debug saves the entry.
+      - name: Save apt package downloads
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && github.event_name == 'push' && matrix.preset == 'headless-debug' && steps.apt-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ~/apt-archives
+          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
 
       - name: Set up Python
         if: env.RUN_BUILD == 'true'
@@ -273,12 +321,6 @@ jobs:
       # vcpkg rebuilds ports when the runner image's compiler changes, but an exact cache-key hit is never saved
       # again, so a key without the image version would keep every later run rebuilding them. Keying on the image
       # version re-saves once per image update; restore-keys still reuse the archives of unchanged ports.
-      - name: Read runner image version
-        id: runner-image
-        if: env.RUN_BUILD == 'true'
-        shell: bash
-        run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
-
       # Restore only on PRs and merge-queue runs; main pushes save (see the Windows job).
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
