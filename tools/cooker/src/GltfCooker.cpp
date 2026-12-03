@@ -42,6 +42,7 @@
 
 #include "CookerFiles.h"
 #include "SkeletonJointOrder.h"
+#include "plana/asset/MaterialRule.h"
 #include "plana/asset/MmdRig.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/cooker/MmdRigCooker.h"
@@ -367,27 +368,6 @@ core::Mat4 NodeLocalMatrix(const fastgltf::Node& Node) {
         return Result;
     }
     return core::Mat4{1.0f};
-}
-
-[[nodiscard]] bool ParsePartRoleName(std::string_view Name, asset::MaterialPartRole& OutRole) {
-    const std::string Lower = ToLowerAscii(Name);
-    static constexpr std::array<std::pair<std::string_view, asset::MaterialPartRole>, 8> Table = {{
-        {"none", asset::MaterialPartRole::None},
-        {"face", asset::MaterialPartRole::Face},
-        {"skin", asset::MaterialPartRole::Skin},
-        {"hair", asset::MaterialPartRole::Hair},
-        {"eye", asset::MaterialPartRole::Eye},
-        {"brow", asset::MaterialPartRole::Brow},
-        {"cloth", asset::MaterialPartRole::Cloth},
-        {"metal", asset::MaterialPartRole::Metal},
-    }};
-    for (const auto& [Key, Role] : Table) {
-        if (Lower == Key) {
-            OutRole = Role;
-            return true;
-        }
-    }
-    return false;
 }
 
 }  // namespace
@@ -1084,6 +1064,7 @@ MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material, co
     MaterialCookResult Result{};
 
     nlohmann::json MetaJson{
+        {"source_name", Material.SourceName},
         {"albedo_path", Material.AlbedoTexturePath},
         {"normal_path", Material.NormalTexturePath},
         {"orm_path", Material.OrmTexturePath},
@@ -1662,6 +1643,9 @@ GltfCookSummary CookGltfFile(
         return true;
     };
 
+    // A rule applies to materials whose name contains "match" (case-insensitive, "*" = all) or equals "name"
+    // exactly (case-insensitive; what material.get reports as source_name). Look fields use the shared
+    // asset::ApplyMaterialRuleFields vocabulary; texture keys are cooked here.
     auto ApplySidecarMaterialOverrides = [&](std::string_view MaterialName, asset::MaterialAssetData& MatData) {
         if (!CookSidecar.contains("materials") || !CookSidecar["materials"].is_array()) {
             return;
@@ -1671,59 +1655,20 @@ GltfCookSummary CookGltfFile(
             if (!Rule.is_object()) {
                 continue;
             }
-            const std::string Match = ToLowerAscii(Rule.value("match", std::string{"*"}));
-            if (Match != "*" && LowerName.find(Match) == std::string::npos) {
+            if (Rule.contains("name")) {
+                if (!Rule["name"].is_string() || ToLowerAscii(Rule["name"].get<std::string>()) != LowerName) {
+                    continue;
+                }
+            } else {
+                const std::string Match = ToLowerAscii(Rule.value("match", std::string{"*"}));
+                if (Match != "*" && LowerName.find(Match) == std::string::npos) {
+                    continue;
+                }
+            }
+            std::string RuleError;
+            if (!asset::ApplyMaterialRuleFields(Rule, MatData.Desc, RuleError)) {
+                PLANA_LOG_WARN("Cooker", "Sidecar rule for material '{}' skipped: {}", MaterialName, RuleError);
                 continue;
-            }
-            if (Rule.contains("shading_model") && Rule["shading_model"].is_string()) {
-                const std::string Model = ToLowerAscii(Rule["shading_model"].get<std::string>());
-                if (Model == "toon") {
-                    MatData.Desc.ShadingModel = asset::ShadingModelId::Toon;
-                } else if (Model == "unlit") {
-                    MatData.Desc.ShadingModel = asset::ShadingModelId::Unlit;
-                } else if (Model == "litpbr" || Model == "pbr") {
-                    MatData.Desc.ShadingModel = asset::ShadingModelId::LitPbr;
-                }
-            }
-            if (Rule.contains("role") && Rule["role"].is_string()) {
-                asset::MaterialPartRole Role = asset::MaterialPartRole::None;
-                if (ParsePartRoleName(Rule["role"].get<std::string>(), Role)) {
-                    MatData.Desc.PartRole = Role;
-                }
-            }
-            const auto SetFlag = [&MatData](u32 Flag, bool Enabled) {
-                MatData.Desc.ToonFlags = Enabled ? (MatData.Desc.ToonFlags | Flag) : (MatData.Desc.ToonFlags & ~Flag);
-            };
-            if (Rule.contains("outline") && Rule["outline"].is_boolean()) {
-                SetFlag(asset::MaterialToonFlags::DisableOutline, !Rule["outline"].get<bool>());
-            }
-            if (Rule.contains("see_through") && Rule["see_through"].is_boolean()) {
-                SetFlag(asset::MaterialToonFlags::DisableSeeThrough, !Rule["see_through"].get<bool>());
-            }
-            if (Rule.contains("eye_parallax") && Rule["eye_parallax"].is_boolean()) {
-                SetFlag(asset::MaterialToonFlags::EyeParallax, Rule["eye_parallax"].get<bool>());
-            }
-            const auto ReadFloats = [&Rule](const char* Key, std::span<f32> Out) {
-                if (!Rule.contains(Key) || !Rule[Key].is_array()) {
-                    return false;
-                }
-                const auto& Arr = Rule[Key];
-                bool Any = false;
-                for (usize Idx = 0; Idx < Out.size() && Idx < Arr.size(); ++Idx) {
-                    if (Arr[Idx].is_number()) {
-                        const f32 Value = Arr[Idx].get<f32>();
-                        if (std::isfinite(Value)) {
-                            Out[Idx] = Value;
-                            Any = true;
-                        }
-                    }
-                }
-                return Any;
-            };
-            (void)ReadFloats("toon_params", MatData.Desc.ToonParams);
-            (void)ReadFloats("outline_color", MatData.Desc.OutlineColor);
-            if (ReadFloats("shade_color", std::span<f32>(MatData.Desc.ShadeColorFactor.data(), 3u))) {
-                MatData.Desc.ToonFlags |= asset::MaterialToonFlags::HasShadeColor;
             }
             if (Rule.contains("face_sdf") && Rule["face_sdf"].is_string()) {
                 (void)CookSidecarTexture(
@@ -1903,6 +1848,7 @@ GltfCookSummary CookGltfFile(
 
         // Toon part role: VRM / glTF material-name inference first, then explicit sidecar overrides.
         const std::string_view SrcMatName(SrcMat.name.data(), SrcMat.name.size());
+        MatData.SourceName = std::string(SrcMatName);
         if (MatData.Desc.ShadingModel == asset::ShadingModelId::Toon) {
             MatData.Desc.PartRole = InferMaterialPartRole(SrcMatName);
             const std::string LowerMatName = ToLowerAscii(SrcMatName);

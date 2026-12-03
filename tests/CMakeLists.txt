@@ -28,6 +28,7 @@ add_executable(plana_tests
     TestLightUnits.cpp
     TestLocalLightsM7.cpp
     TestLocalShadowsM7.cpp
+    TestLookDevScenes.cpp
     TestVolumetricsM7.cpp
     TestStageLightingM7.cpp
     TestMmdRig.cpp
@@ -107,21 +108,25 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_pmx_converter.py"
     )
     add_test(
+        NAME plana_lookdev_scripts_test
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_lookdev_scripts.py"
+    )
+    add_test(
         NAME plana_x_converter_test
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_x_converter.py"
     )
 else()
-    message(WARNING "Python 3 not found; plana_pmx_converter_test and plana_x_converter_test are not registered.")
+    message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test and plana_x_converter_test are not registered.")
 endif()
 
-# License guard (AGENTS.md rule 12), independent of PLANA_ENFORCE_STYLE.
+# License guard (AGENTS.md rule `local-only-content`), independent of PLANA_ENFORCE_STYLE.
 add_test(
     NAME plana_local_content_check
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckLocalContentRefs.cmake"
 )
 
-# Content root rules (AGENTS.md rule 13): no engine/game shadowing, no game:// or required_game_module in engine
-# content, prefixed paths.
+# Content root rules (AGENTS.md rule `game-projects`): no engine/game shadowing, no game:// or required_game_module in
+# engine content, prefixed paths.
 add_test(
     NAME plana_content_paths_check
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckContentPaths.cmake"
@@ -138,7 +143,7 @@ if(PLANA_ENFORCE_STYLE)
     )
 endif()
 
-# Architecture rules (AGENTS.md rule 1 prefixes, rule 2 header isolation, rule 17 inheritance), independent of
+# Architecture rules (AGENTS.md rules `naming`, `header-isolation`, `interface-only-inheritance`), independent of
 # PLANA_ENFORCE_STYLE.
 add_test(
     NAME plana_architecture_check

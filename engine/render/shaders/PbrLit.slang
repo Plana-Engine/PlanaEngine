@@ -228,6 +228,26 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     return Out;
 }
 
+// DebugViewPartRole palette (asset::MaterialPartRole), listed in the render_debug_view Tuning description.
+float3 PartRoleDebugColor(uint Role) {
+    if (Role == PartRoleFace) {
+        return float3(1.0, 0.75, 0.6); // peach
+    } else if (Role == PartRoleSkin) {
+        return float3(1.0, 0.4, 0.3); // coral
+    } else if (Role == PartRoleHair) {
+        return float3(0.6, 0.3, 1.0); // purple
+    } else if (Role == PartRoleEye) {
+        return float3(0.1, 0.9, 1.0); // cyan
+    } else if (Role == PartRoleBrow) {
+        return float3(1.0, 0.9, 0.1); // yellow
+    } else if (Role == PartRoleCloth) {
+        return float3(0.2, 0.8, 0.3); // green
+    } else if (Role == PartRoleMetal) {
+        return float3(0.2, 0.35, 1.0); // blue
+    }
+    return float3(0.5, 0.5, 0.5); // None: gray
+}
+
 [shader("vertex")]
 PbrVertexOutput VertexMain(PbrVertexInput Input,
                            uint VertexId : SV_VertexID,
@@ -411,6 +431,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     float IblIntensity = Globals.SunColorAndIblIntensity.w;
 
     float3 FinalHdr = float3(0.0, 0.0, 0.0);
+    float3 ToonDebugColor = float3(0.0, 0.0, 0.0);
     float2 ScreenOcclusion = SampleScreenOcclusion(Globals, Input.Position.xy);
 
     if (ShadingModel == ShadingModelUnlit) {
@@ -441,6 +462,10 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         Surface.KeyRadiance = SunRadiance;
         uint KeyLightIndex = 0xFFFFFFFFu;
         float Shadow = 1.0;
+        // Characters skip occluders within SelfShadowSkipM toward the key light, so the chin, bangs and arms do not
+        // cast blocky shadow-map shadows onto the character itself (ramp / face SDF own that shading), while walls
+        // and props farther away still shadow it (Wuthering Waves, Unreal Fest 2025).
+        const float SelfShadowSkipM = Globals.ToonIndirectRangeAndSelfShadow.z;
         if (Globals.LocalLightCount > 0u && Globals.ToonKeyLightIndex < Globals.LocalLightCount) {
             // A ToonKeyLight spot replaces the sun as the ramp / face SDF light (no sun cascades for it).
             KeyLightIndex = Globals.ToonKeyLightIndex;
@@ -453,12 +478,13 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
             float3 ToKey = KeyLight.PositionAndRange.xyz - Input.CameraRelativePos;
             Surface.L = (dot(ToKey, ToKey) > 1e-8) ? normalize(ToKey) : L;
             Surface.KeyRadiance = KeyRadiance;
-            Shadow = EvaluateLocalShadow(Globals, KeyLight, Input.CameraRelativePos, GeomN);
+            float KeySkipM = min(SelfShadowSkipM, 0.5 * length(ToKey));
+            Shadow = EvaluateLocalShadow(Globals, KeyLight, Input.CameraRelativePos + Surface.L * KeySkipM, GeomN);
             Surface.ContactShadow = 1.0; // contact shadows are traced toward the sun only
         } else {
-            Shadow = EvaluateDirectionalShadow(Globals, Input.CameraRelativePos, GeomN, L);
+            Shadow = EvaluateDirectionalShadow(Globals, Input.CameraRelativePos + L * SelfShadowSkipM, GeomN, L);
         }
-        FinalHdr = EvaluateToonShading(Globals, Inst, Mat, Surface, Shadow);
+        FinalHdr = EvaluateToonShading(Globals, Inst, Mat, Surface, Shadow, ToonDebugColor);
         if (Globals.LocalLightCount > 0u) {
             FinalHdr += EvaluateLocalLightsToon(Globals, Input.Position.xy, Input.CameraRelativePos, N, GeomN, V,
                                                 BaseColor.rgb, KeyLightIndex);
@@ -540,6 +566,11 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     } else if (Globals.DebugViewMode == DebugViewScreenOcclusion) {
         // Screen-space occlusion: red = AO visibility, green = sun contact shadow visibility.
         FinalHdr = float3(ScreenOcclusion.x, ScreenOcclusion.y, 0.0);
+    } else if (Globals.DebugViewMode == DebugViewToonRamp || Globals.DebugViewMode == DebugViewToonShadow ||
+               Globals.DebugViewMode == DebugViewToonFaceSdf) {
+        FinalHdr = ToonDebugColor; // black on non-Toon surfaces
+    } else if (Globals.DebugViewMode == DebugViewPartRole) {
+        FinalHdr = (ShadingModel == ShadingModelToon) ? PartRoleDebugColor(Mat.PartRole) : float3(0.05, 0.05, 0.05);
     } else if (Globals.DebugViewMode == DebugViewCsmCascades) {
         float ViewDist = length(Input.CameraRelativePos);
         if (ViewDist < Globals.CascadeSplitsViewZ.x) {

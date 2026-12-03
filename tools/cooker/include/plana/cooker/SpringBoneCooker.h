@@ -36,6 +36,8 @@ struct VrmRawSpringJoint {
     f32 MaxAngleRad = 0.0f;
     // Plana extension (`extras.plana.rigid`, VRM 1.0 joints only): the joint cannot swing (see SpringBoneJointDesc).
     bool Rigid = false;
+    // Plana extension (`extras.plana.posePull`, VRM 1.0 joints only): see SpringBoneJointDesc::PosePull.
+    f32 PosePull = 0.0f;
     // glTF node local translation (used when a VRM 1.0 tail node is not part of the cooked skeleton).
     core::Vec3 NodeLocalTranslation{0.0f, 0.0f, 0.0f};
 };

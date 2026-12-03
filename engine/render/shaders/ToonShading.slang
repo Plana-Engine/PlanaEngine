@@ -76,8 +76,10 @@ float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Mat, fl
     return -Vt.xy / max(Vt.z, 0.35) * Globals.ToonEyeParams.x;
 }
 
+// DebugColor: what the active Toon debug view (DebugViewToon*) shows for this pixel; black for the others.
 float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMaterialData Mat,
-                           ToonSurface S, float CsmShadow) {
+                           ToonSurface S, float CsmShadow, out float3 DebugColor) {
+    DebugColor = float3(0.0, 0.0, 0.0);
     const uint Role = Mat.PartRole;
     const bool HasFaceFrame = Inst.FaceCenterAndRadius.w > 0.0;
     const bool IsFaceLike = (Role == PartRoleFace || Role == PartRoleBrow || Role == PartRoleEye);
@@ -103,6 +105,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
 
     float NdotL = dot(N, S.L);
     float RampU = saturate(NdotL * 0.5 + 0.5 + Mat.CustomParams.x * 0.5);
+    if (Globals.DebugViewMode == DebugViewToonFaceSdf && Role == PartRoleFace) {
+        DebugColor = float3(0.0, 0.0, RampU); // blue: no face SDF, spherical-normal fallback
+    }
 
     // --- 2. Face SDF shadow: light azimuth around the head picks the shadow threshold ---
     if (Role == PartRoleFace && HasFaceFrame && Mat.FaceSdfBindlessIndex != 0xFFFFFFFFu) {
@@ -123,6 +128,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
             float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);
             // Near-vertical sun has no stable azimuth: fade back to the spherical half-lambert.
             RampU = lerp(RampU, SdfLit, saturate(LhLen * 1.5));
+            if (Globals.DebugViewMode == DebugViewToonFaceSdf) {
+                DebugColor = float3(RampU, RampU, RampU);
+            }
         }
     }
 
@@ -158,6 +166,13 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
         }
     }
     RampU *= Shadow * (1.0 - HairShadow);
+    if (Globals.DebugViewMode == DebugViewToonRamp) {
+        DebugColor = float3(RampU, RampU, RampU);
+    } else if (Globals.DebugViewMode == DebugViewToonShadow) {
+        // White = lit, black = cast shadow (cascades / spot atlas x contact), red = bangs shadow on the face.
+        float BangsLit = Shadow * (1.0 - HairShadow);
+        DebugColor = float3(Shadow, BangsLit, BangsLit);
+    }
 
     // --- 4. Multi-layer Ramp LUT (global atlas row per part role, optional material ramp tint) ---
     float RampLit = smoothstep(0.45, 0.55, RampU);
@@ -293,8 +308,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
     if (Role == PartRoleFace || Role == PartRoleSkin) {
         IrradianceHsv.y *= Globals.ToonIndirectParams.w;
     }
-    IrradianceHsv.z = clamp(IrradianceHsv.z, RefValue * Globals.ToonIndirectRange.x,
-                            RefValue * Globals.ToonIndirectRange.y);
+    IrradianceHsv.z = clamp(IrradianceHsv.z, RefValue * Globals.ToonIndirectRangeAndSelfShadow.x,
+                            RefValue * Globals.ToonIndirectRangeAndSelfShadow.y);
     Irradiance = ToonHsvToRgb(IrradianceHsv);
 
     float3 AmbientLight = Irradiance * (IblIntensity * Globals.ToonLightParams.y);

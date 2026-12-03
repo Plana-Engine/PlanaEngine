@@ -544,8 +544,10 @@ float InverseSquareIntegral(float3 Dir, float3 Apex, float Ta, float Tb) {
 
 // Closed-form in-scatter of one spot light over [T0, T1] of the view ray: per segment the inverse-square falloff is
 // integrated exactly and the rest (range window, cone, density, extinction, phase, optional shadow tap) is taken at
-// one point of the segment (its middle). When shadowed, the shadow alone is tapped at a dithered point of the segment
-// (Noise, decorrelated per segment by the golden ratio), so lit beam stays noise-free and only shadow edges dither.
+// one point of the segment (its middle). When shadowed, the shadow alone is averaged over AnalyticShadowTaps
+// stratified points of the segment, shifted by a dither (Noise, decorrelated per segment by the golden ratio), so lit
+// beam stays noise-free and only shadow edges carry a little residual dither.
+static const uint AnalyticShadowTaps = 4u;
 float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDir, float T0,
                      float T1, uint Segments, bool UseShadow, float Noise) {
     float3 Apex = Light.PositionAndRange.xyz;
@@ -565,8 +567,16 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
         float Density = FogDensityAt(Fog, P);
         float Shadow = 1.0;
         if (UseShadow) {
-            float Ts = Ta + Dt * frac(Noise + 0.6180339887 * float(Seg));
-            Shadow = SampleLocalShadowVolume(Globals, Light, RayDir * Ts);
+            // AnalyticShadowTaps stratified taps across the segment, offset together by the dither: the shaft's
+            // edge is a smooth gradient after one frame instead of salt-and-pepper that TAA has to average out
+            // (and cannot, on a moving performer).
+            float Offset = frac(Noise + 0.6180339887 * float(Seg));
+            Shadow = 0.0;
+            for (uint Tap = 0u; Tap < AnalyticShadowTaps; ++Tap) {
+                float Ts = Ta + Dt * ((float(Tap) + Offset) / float(AnalyticShadowTaps));
+                Shadow += SampleLocalShadowVolume(Globals, Light, RayDir * Ts);
+            }
+            Shadow /= float(AnalyticShadowTaps);
         }
         float Weight = Density * Shadow * exp(-Density * Tm) * PhaseHenyeyGreenstein(dot(L, RayDir), Fog.HeightFog.w);
         Sum += Unattenuated * (Weight * InverseSquareIntegral(RayDir, Apex, Ta, Ta + Dt));
@@ -575,8 +585,8 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
 }
 
 // Analytic beams: closed-form in-scatter of every beam light along one pixel ray. Spots with a shadow atlas tile
-// split the chord into AnalyticShadowSegments and take one dithered shadow tap per segment, so a performer or the
-// truss cuts a dark shaft into the beam; the other beams keep the noise-free three-segment form.
+// split the chord into AnalyticShadowSegments and average AnalyticShadowTaps dithered shadow taps per segment, so a
+// performer or the truss cuts a dark shaft into the beam; the other beams keep the noise-free three-segment form.
 static const uint AnalyticShadowSegments = 8u;
 float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir, float MaxT, float Noise) {
     float3 Scatter = float3(0.0, 0.0, 0.0);

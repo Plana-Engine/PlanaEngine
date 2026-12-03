@@ -1,0 +1,241 @@
+<title>__TITLE__</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!-- Template for scripts/lookdev_compare.py: __TITLE__ and __DATA__ are filled in; images sit in before/ and after/. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<style>
+/* Layout: a light-booth contact sheet. Sticky control bar, then one card per preset x shot x view. */
+:root {
+  --bg: #e9eaec; --panel: #f6f6f7; --ink: #1d1f23; --muted: #5d636d; --line: #c9ccd2;
+  --accent: #b5561e; --changed: #b5561e; --same: #4f7a5a;
+  --sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #1b1c1f; --panel: #25272b; --ink: #e8e9ec; --muted: #9aa0aa; --line: #3a3d43;
+  --accent: #e08a52; --changed: #e08a52; --same: #7fb08a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #1b1c1f; --panel: #25272b; --ink: #e8e9ec; --muted: #9aa0aa; --line: #3a3d43;
+  --accent: #e08a52; --changed: #e08a52; --same: #7fb08a; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); margin: 0 }
+.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; max-width: 1600px; margin: 0 auto }
+h1 { font-size: 1.35rem; font-weight: 600; margin: 0; text-wrap: balance }
+.runs { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 6px; font: 12px/1.5 var(--mono); color: var(--muted) }
+.runs b { color: var(--ink); font-weight: 500 }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg) }
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding-block: 10px; margin-top: 14px }
+.group { display: flex; flex-wrap: wrap; gap: 4px; align-items: center }
+.group > span { font-size: 12px; color: var(--muted); margin-right: 4px; letter-spacing: .03em }
+button { font: 500 13px var(--sans); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer }
+button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink) }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.summary { font-size: 13px; color: var(--muted) }
+.summary b { color: var(--changed) }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 18px; margin-top: 18px }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; min-width: 0 }
+.card header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; padding: 8px 12px; font: 13px var(--mono) }
+.chip { font: 500 11px var(--sans); padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap }
+.chip.changed { color: var(--changed) } .chip.same { color: var(--same) } .chip.none { color: var(--muted) }
+.view { position: relative; display: grid; gap: 2px; background: var(--line) }
+.view.pair { grid-template-columns: 1fr 1fr }
+.view img, .view canvas { display: block; width: 100%; height: auto; max-width: 100%; background: #000 }
+.tag { position: absolute; top: 6px; font: 500 11px var(--sans); background: rgba(0,0,0,.55); color: #fff; padding: 1px 6px; border-radius: 4px; pointer-events: none }
+.slider { position: relative; overflow: hidden; touch-action: pan-y }
+.slider .top { position: absolute; inset: 0; clip-path: inset(0 50% 0 0) }
+.slider .rule { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.4); pointer-events: none }
+.slider input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0 }
+.note { padding: 10px 12px; color: var(--muted); font-size: 13px }
+.empty { color: var(--muted); padding: 40px 0; text-align: center }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+
+<div class="wrap">
+  <h1 id="title">__TITLE__</h1>
+  <div class="runs" id="runs"></div>
+  <div class="bar">
+    <div class="group" id="modes"><span>보기</span></div>
+    <div class="group" id="gains"><span>차이 증폭</span></div>
+    <div class="group" id="presets"><span>조명</span></div>
+    <div class="group" id="views"><span>디버그 뷰</span></div>
+    <div class="summary" id="summary"></div>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const PAIRED = Boolean(DATA.runs.before);
+const PRESET_NAMES = { day: "낮", night: "밤", indoor: "실내" };
+const SHOT_NAMES = { full: "전신", face: "얼굴", feet: "발·바닥", kit: "키트" };
+const state = { mode: PAIRED ? "slider" : "after", gain: 8, preset: "all", view: "Lit" };
+const diffCache = new Map();
+
+function el(tag, attrs = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v; else if (k === "text") node.textContent = v; else node.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid) node.append(kid);
+  return node;
+}
+
+function runLine(side) {
+  const r = DATA.runs[side];
+  if (!r) return null;
+  const patches = r.patches && r.patches.length ? ` · patch ${r.patches.map(p => p[0]).join(",")}` : "";
+  return el("div", {}, el("b", { text: `${side === "before" ? "전" : "후"} ${r.label}` }),
+    document.createTextNode(` · ${r.git} · ${r.exe} · ${r.width}×${r.height} · ${r.seconds}s${patches}`));
+}
+
+function buttons(groupId, options, key) {
+  const group = document.getElementById(groupId);
+  for (const [value, label] of options) {
+    const b = el("button", { type: "button", text: label, "aria-pressed": String(state[key] === value) });
+    b.addEventListener("click", () => {
+      state[key] = value;
+      for (const other of group.querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === b));
+      render();
+    });
+    group.append(b);
+  }
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`failed to load ${src}`));
+    img.src = src;
+  });
+}
+
+function pixels(img) {
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  return ctx.getImageData(0, 0, c.width, c.height);
+}
+
+// Per-item difference: mean absolute difference (0..255 per channel) and changed-pixel share (> 2/255).
+async function diffOf(item) {
+  if (diffCache.has(item.file)) return diffCache.get(item.file);
+  const job = (async () => {
+    const [a, b] = await Promise.all([loadImage(`before/${item.file}`), loadImage(`after/${item.file}`)]);
+    if (a.naturalWidth !== b.naturalWidth || a.naturalHeight !== b.naturalHeight) return { error: "크기가 다릅니다" };
+    let pa, pb;
+    try { pa = pixels(a); pb = pixels(b); } catch (e) {
+      return { error: "브라우저가 로컬 파일 픽셀 읽기를 막았습니다. 폴더에서 python -m http.server 로 열어 주세요." };
+    }
+    const n = pa.data.length / 4;
+    const delta = new Float32Array(n);
+    let sum = 0, changed = 0;
+    for (let i = 0; i < n; i++) {
+      const o = i * 4;
+      const d = Math.max(Math.abs(pa.data[o] - pb.data[o]), Math.abs(pa.data[o + 1] - pb.data[o + 1]),
+                         Math.abs(pa.data[o + 2] - pb.data[o + 2]));
+      delta[i] = d; sum += d; if (d > 2) changed++;
+    }
+    return { width: pa.width, height: pa.height, delta, mean: sum / n, changedShare: changed / n };
+  })();
+  diffCache.set(item.file, job);
+  return job;
+}
+
+function diffCanvas(d, gain) {
+  const c = el("canvas");
+  c.width = d.width; c.height = d.height;
+  const ctx = c.getContext("2d");
+  const out = ctx.createImageData(d.width, d.height);
+  for (let i = 0; i < d.delta.length; i++) {
+    const v = Math.min(255, d.delta[i] * gain);
+    const o = i * 4;
+    out.data[o] = v; out.data[o + 1] = v * 0.55; out.data[o + 2] = v * 0.25; out.data[o + 3] = 255;
+  }
+  ctx.putImageData(out, 0, 0);
+  return c;
+}
+
+function figure(side, item) {
+  const box = el("div", { style: "position:relative" },
+    el("img", { src: `${side}/${item.file}`, alt: `${side} ${item.file}`, loading: "lazy" }));
+  if (PAIRED) box.append(el("span", { class: "tag", style: "left:6px", text: side === "before" ? "전" : "후" }));
+  return box;
+}
+
+function sliderView(item) {
+  const wrap = el("div", { class: "slider" });
+  const base = el("img", { src: `after/${item.file}`, alt: `after ${item.file}`, loading: "lazy" });
+  const top = el("img", { class: "top", src: `before/${item.file}`, alt: `before ${item.file}`, loading: "lazy" });
+  const rule = el("div", { class: "rule" });
+  const range = el("input", { type: "range", min: "0", max: "100", value: "50", "aria-label": "전후 경계" });
+  range.addEventListener("input", () => {
+    top.style.clipPath = `inset(0 ${100 - range.value}% 0 0)`;
+    rule.style.left = `${range.value}%`;
+  });
+  wrap.append(base, top, rule, range,
+    el("span", { class: "tag", style: "left:6px", text: "전" }), el("span", { class: "tag", style: "right:6px", text: "후" }));
+  return wrap;
+}
+
+function card(item) {
+  const chip = el("span", { class: "chip none", text: PAIRED ? "…" : "" });
+  const head = el("header", {},
+    el("span", { text: `${PRESET_NAMES[item.preset] || item.preset} · ${SHOT_NAMES[item.shot] || item.shot}${item.view === "Lit" ? "" : " · " + item.view}` }),
+    PAIRED ? chip : null);
+  const node = el("article", { class: "card" }, head);
+  const view = el("div", { class: "view" });
+  node.append(view);
+  if (!PAIRED || !item.before || !item.after) {
+    const side = item.after ? "after" : "before";
+    view.append(figure(side, item));
+    if (PAIRED) { chip.textContent = item.after ? "후에만 있음" : "전에만 있음"; }
+    return node;
+  }
+  if (state.mode === "pair") { view.classList.add("pair"); view.append(figure("before", item), figure("after", item)); }
+  else if (state.mode === "slider") view.append(sliderView(item));
+  else if (state.mode === "before" || state.mode === "after") view.append(figure(state.mode, item));
+  diffOf(item).then(d => {
+    if (d.error) { chip.textContent = "비교 불가"; if (state.mode === "diff") node.append(el("div", { class: "note", text: d.error })); return; }
+    const changed = d.changedShare > 0;
+    chip.className = `chip ${changed ? "changed" : "same"}`;
+    chip.textContent = changed ? `${(d.changedShare * 100).toFixed(1)}% 바뀜 · 평균 ${d.mean.toFixed(2)}` : "같음";
+    if (state.mode === "diff") view.append(diffCanvas(d, state.gain));
+  }).catch(e => { chip.textContent = "이미지 없음"; node.append(el("div", { class: "note", text: e.message })); });
+  return node;
+}
+
+function render() {
+  document.getElementById("gains").hidden = state.mode !== "diff";
+  const grid = document.getElementById("grid");
+  grid.replaceChildren();
+  const shown = DATA.items.filter(i => (state.preset === "all" || i.preset === state.preset) && i.view === state.view);
+  if (!shown.length) grid.append(el("div", { class: "empty", text: "이 조건으로 찍은 이미지가 없습니다." }));
+  for (const item of shown) grid.append(card(item));
+  updateSummary(shown);
+}
+
+async function updateSummary(shown) {
+  const summary = document.getElementById("summary");
+  if (!PAIRED) { summary.textContent = `${shown.length}장`; return; }
+  const results = await Promise.all(shown.filter(i => i.before && i.after).map(i => diffOf(i).catch(() => ({ error: true }))));
+  const changed = results.filter(r => !r.error && r.changedShare > 0).length;
+  summary.replaceChildren(document.createTextNode(`${results.length}장 중 `), el("b", { text: `${changed}장` }),
+    document.createTextNode(" 바뀜"));
+}
+
+for (const side of ["before", "after"]) { const line = runLine(side); if (line) document.getElementById("runs").append(line); }
+buttons("modes", PAIRED ? [["slider", "슬라이더"], ["pair", "나란히"], ["diff", "차이"], ["before", "전만"], ["after", "후만"]]
+                        : [["after", "이미지"]], "mode");
+buttons("gains", [[1, "×1"], [4, "×4"], [8, "×8"], [32, "×32"]], "gain");
+const presets = [...new Set(DATA.items.map(i => i.preset))];
+buttons("presets", [["all", "전체"], ...presets.map(p => [p, PRESET_NAMES[p] || p])], "preset");
+const views = [...new Set(DATA.items.map(i => i.view))];
+if (!views.includes(state.view)) state.view = views[0];
+buttons("views", views.map(v => [v, v]), "view");
+document.getElementById("views").hidden = views.length < 2;
+if (!PAIRED) document.getElementById("modes").hidden = true;
+render();
+</script>

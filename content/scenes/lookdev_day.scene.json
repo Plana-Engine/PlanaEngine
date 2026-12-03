@@ -1,0 +1,241 @@
+{
+  "scene_name": "lookdev_day",
+  "schema_version": 3,
+  "entities": [
+    {
+      "name": "Shot_Full",
+      "tag": "FreeCamera",
+      "uuid": "00000000-0000-4000-8000-000000001700",
+      "components": {
+        "Camera": {
+          "aperture_f_stop": 8.0,
+          "exposure_ev100": 14.5,
+          "far_plane": 300.0,
+          "focus_distance_m": 3.76,
+          "focus_mode": "Manual",
+          "focus_smoothing_speed": 0.0,
+          "focus_target_uuid": "00000000-0000-0000-0000-000000000000",
+          "fov_y_degrees": 30.0,
+          "near_plane": 0.05,
+          "primary": true,
+          "sensor_height_mm": 24.0
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.95, 1.05, 3.7],
+          "rotation": [-0.0841871, -0.0025771, 0.9959801, -0.0304883],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Face",
+      "tag": "",
+      "uuid": "00000000-0000-4000-8000-000000001701",
+      "components": {
+        "Camera": {
+          "aperture_f_stop": 8.0,
+          "exposure_ev100": 14.5,
+          "far_plane": 300.0,
+          "focus_distance_m": 0.761,
+          "focus_mode": "Manual",
+          "focus_smoothing_speed": 0.0,
+          "focus_target_uuid": "00000000-0000-0000-0000-000000000000",
+          "fov_y_degrees": 30.0,
+          "near_plane": 0.05,
+          "primary": false,
+          "sensor_height_mm": 24.0
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.24, 1.42, 0.72],
+          "rotation": [-0.1600956, -0.0052679, 0.9865535, -0.0324623],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Feet",
+      "tag": "",
+      "uuid": "00000000-0000-4000-8000-000000001702",
+      "components": {
+        "Camera": {
+          "aperture_f_stop": 8.0,
+          "exposure_ev100": 14.5,
+          "far_plane": 300.0,
+          "focus_distance_m": 1.638,
+          "focus_mode": "Manual",
+          "focus_smoothing_speed": 0.0,
+          "focus_target_uuid": "00000000-0000-0000-0000-000000000000",
+          "fov_y_degrees": 36.0,
+          "near_plane": 0.05,
+          "primary": false,
+          "sensor_height_mm": 24.0
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.75, 0.42, 1.55],
+          "rotation": [-0.140289, -0.0120786, 0.9863877, -0.084926],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Kit",
+      "tag": "",
+      "uuid": "00000000-0000-4000-8000-000000001703",
+      "components": {
+        "Camera": {
+          "aperture_f_stop": 8.0,
+          "exposure_ev100": 14.5,
+          "far_plane": 300.0,
+          "focus_distance_m": 1.269,
+          "focus_mode": "Manual",
+          "focus_smoothing_speed": 0.0,
+          "focus_target_uuid": "00000000-0000-0000-0000-000000000000",
+          "fov_y_degrees": 30.0,
+          "near_plane": 0.05,
+          "primary": false,
+          "sensor_height_mm": 24.0
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.87, 1.0, 1.25],
+          "rotation": [-0.0477139, -0.0034023, 0.9963255, -0.0710441],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "SunAndSky",
+      "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000001708",
+      "components": {
+        "DirectionalLight": {
+          "color": [1.0, 0.96, 0.9],
+          "contact_shadow_length_m": 0.15,
+          "illuminance_lux": 94500.0,
+          "shadow_cascade_count": 4,
+          "shadow_map_resolution": 2048,
+          "shadow_max_distance": 40.0,
+          "shadow_normal_bias": 0.012,
+          "sun_direction": [0.5503027497914861, 0.600330272499803, 0.5803192634164761]
+        },
+        "Environment": {
+          "ground_color": [0.2, 0.18, 0.17],
+          "post_process_profile": "character_showcase",
+          "sky_horizon_color": [0.62, 0.76, 0.94],
+          "sky_luminance_nits": 27800.0,
+          "sky_zenith_color": [0.12, 0.3, 0.7],
+          "toon_profile": "default"
+        }
+      }
+    },
+    {
+      "name": "Floor",
+      "tag": "",
+      "uuid": "00000000-0000-4000-8000-00000000170d",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/plane",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.18, 0.18, 0.18, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [24.0, 1.0, 24.0]
+        }
+      }
+    },
+    {
+      "name": "LookDevKit",
+      "tag": "",
+      "uuid": "00000000-0000-4000-8000-00000000170e",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "lookdev_kit",
+          "shading_override": "FromMaterial",
+          "tint_color": [1.0, 1.0, 1.0, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.75, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Character",
+      "tag": "",
+      "uuid": "00000000-0000-4000-8000-000000001710",
+      "components": {
+        "Animator": {
+          "anim_graph_profile": "default",
+          "clip_asset_path": "mpfb2_human/anim_Idle",
+          "current_time_seconds": 0.0,
+          "enable_root_motion": false,
+          "idle_clip_path": "mpfb2_human/anim_Idle",
+          "looping": true,
+          "mode": "SingleClip",
+          "playback_speed": 1.0,
+          "playing": true
+        },
+        "Expression": {
+          "auto_blink_enabled": false,
+          "blink": 0.0
+        },
+        "SkeletalMesh": {
+          "avatar_asset_path": "vroid_sample_a/avatar",
+          "cast_shadows": true,
+          "master_pose": "00000000-0000-0000-0000-000000000000",
+          "material_override_path": "",
+          "mesh_asset_path": "vroid_sample_a",
+          "skeleton_asset_path": "vroid_sample_a/skeleton",
+          "tint_color": [1.0, 1.0, 1.0, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true
+        },
+        "SpringBone": {
+          "drag_scale": 1.0,
+          "enabled": true,
+          "gravity_scale": 1.0,
+          "stiffness_scale": 1.0,
+          "wind_scale": 0.0
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

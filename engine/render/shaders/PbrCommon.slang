@@ -13,6 +13,10 @@ public static const uint DebugViewWorldNormal = 1u;
 public static const uint DebugViewOrmMaterial = 2u;
 public static const uint DebugViewCsmCascades = 3u;
 public static const uint DebugViewScreenOcclusion = 4u;
+public static const uint DebugViewToonRamp = 5u;
+public static const uint DebugViewToonShadow = 6u;
+public static const uint DebugViewToonFaceSdf = 7u;
+public static const uint DebugViewPartRole = 8u;
 
 // Toon character part roles (asset::MaterialPartRole) selecting the Toon sub-profile.
 public static const uint PartRoleNone = 0u;
@@ -208,9 +212,10 @@ public struct GpuSceneGlobals {
     public uint LocalShadowCount;
     public float LocalShadowAtlasTexel;    // 1 / atlas resolution
 
-    // Toon character indirect-light block (32 bytes).
+    // Toon character indirect-light + self-shadow block (32 bytes).
     public float4 ToonIndirectParams;      // x=CameraPull, y=HeadSpherical, z=MaxSaturation, w=SkinSaturation
-    public float4 ToonIndirectRange;       // x=MinValueRatio, y=MaxValueRatio (relative to the sky's up/down average)
+    // x=MinValueRatio, y=MaxValueRatio (indirect value relative to the sky's up/down average), z=SelfShadowSkipM
+    public float4 ToonIndirectRangeAndSelfShadow;
 };
 
 // Matches GpuLocalLight in RendererGpuTypes.h (64 bytes). Positions are camera-relative.

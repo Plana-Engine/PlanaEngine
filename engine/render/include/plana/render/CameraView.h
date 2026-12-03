@@ -1,10 +1,13 @@
 #pragma once
 
 #include <array>
+#include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 
@@ -159,6 +162,9 @@ struct ToonShadingParams {
     f32 IndirectSkinSaturation = 0.6f;
     f32 IndirectMinValueRatio = 0.6f;
     f32 IndirectMaxValueRatio = 1.25f;
+    // Characters ignore shadow-map occluders closer than this toward the key light (their own chin, bangs, arms);
+    // scene objects farther away still shadow them. 0 keeps every self-shadow.
+    f32 SelfShadowSkipM = 0.5f;
 
     core::Vec3 SssTint{1.0f, 0.42f, 0.30f};
     f32 SssStrength = 0.22f;
@@ -409,6 +415,10 @@ struct RenderVolumetricSettings {
 };
 
 // Immutable per-frame snapshot extracted during FrameStage::RenderSync.
+// Live material look overrides keyed by material logical path (`<model>/mat_<n>`): the whole effective
+// MaterialBinaryDesc that replaces the cooked one while drawing. Texture references stay the cooked ones.
+using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDesc, std::less<>>;
+
 struct RenderScene {
     u64 FrameIndex = 0;
     u64 SimTick = 0;
@@ -432,6 +442,8 @@ struct RenderScene {
     std::vector<core::Mat4> PrevBoneMatrices;
     std::vector<RenderMorphWeight> MorphChannels;
     std::vector<DebugLineSegment> DebugLines;
+    // Live material look overrides (agent material.patch); null when there are none.
+    std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };
 
 }  // namespace plana::render

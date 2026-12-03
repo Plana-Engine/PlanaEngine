@@ -564,9 +564,10 @@ struct DevToolsSession::ImplState {
         }
     }
 
-    // Saves only authored changes, never values the simulation moved (AGENTS.md rule 8): Runtime::SaveScene writes
-    // the loaded scene file with the agent's recorded changes (a copy of it for Save As to another path), then the
-    // fields edited in the Inspector are patched in. Nothing is written when the loaded file has no changes.
+    // Saves only authored changes, never values the simulation moved (AGENTS.md rule `devtools-view-agents-edit`):
+    // Runtime::SaveScene writes the loaded scene file with the agent's recorded changes (a copy of it for Save As to
+    // another path), then the fields edited in the Inspector are patched in. Nothing is written when the loaded file
+    // has no changes.
     bool SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutError) {
         OutSceneWritten = false;
         const std::string Path(ScenePathBuffer.data());

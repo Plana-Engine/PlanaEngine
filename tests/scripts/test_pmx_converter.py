@@ -344,11 +344,13 @@ class PmxRoundTripTest(unittest.TestCase):
         self.assertEqual(spring["colliderGroups"], [0])
         first, second, tail = spring["joints"]
         self.assertAlmostEqual(first["hitRadius"], 0.02)  # box -> smallest half extent
-        self.assertAlmostEqual(first["stiffness"], 0.7)  # mean |spring_rotation| 20
-        self.assertAlmostEqual(first["dragForce"], 0.45)  # angular damping 0.5
+        # KawaiiPhysics-style motion: velocity damping and a proportional pull to the pose, no gravity or VRM stiffness.
+        self.assertEqual(first["stiffness"], 0.0)
+        self.assertEqual(first["gravityPower"], 0.0)
+        self.assertAlmostEqual(first["dragForce"], 0.3)
+        self.assertAlmostEqual(first["extras"]["plana"]["posePull"], 0.1)
         self.assertAlmostEqual(first["extras"]["plana"]["maxAngle"], 1.0)
         self.assertAlmostEqual(second["hitRadius"], 0.024)
-        self.assertAlmostEqual(second["stiffness"], 0.5)
         self.assertAlmostEqual(second["extras"]["plana"]["maxAngle"], 0.1)
         self.assertNotIn("extras", tail)
 
@@ -381,10 +383,8 @@ class RigidSpringTest(unittest.TestCase):
         self.assertEqual([group["name"] for group in ext["colliderGroups"]], ["mmd_group_0", "mmd_group_1"])
         # The hip group keeps colliding although it contains the hair tip: the solver allows the bind-pose overlap.
         self.assertEqual(ext["springs"][0]["colliderGroups"], [0, 1])
-        # No PMX joint: unlimited swing, minimum stiffness.
-        self.assertNotIn("extras", ext["springs"][0]["joints"][0])
-        self.assertAlmostEqual(ext["springs"][0]["joints"][0]["stiffness"], 0.5)
-        self.assertAlmostEqual(ext["springs"][0]["joints"][0]["dragForce"], 0.65)
+        # No PMX joint: unlimited swing.
+        self.assertEqual(ext["springs"][0]["joints"][0]["extras"]["plana"], {"posePull": 0.1})
 
     def test_box_and_capsule_colliders_follow_body_rotation(self):
         bones = [make_bone("腕", -1, (0, 0, 0)), make_bone("袖", 0, (5, 0, 0)), make_bone("袖先", 1, (5, -3, 0))]
@@ -415,10 +415,49 @@ class RigidSpringTest(unittest.TestCase):
                                      spring_rotation=(0, 0, 0))
         ext = self.build(bones, bodies, [locked, free])
         joints = ext["springs"][0]["joints"]
-        # A joint with no rotation range is rigid: it swings with the joint above it instead of a tiny cone.
-        self.assertEqual(joints[0]["extras"]["plana"], {"rigid": True})
-        self.assertAlmostEqual(joints[0]["stiffness"], 4.0)
-        self.assertNotIn("extras", joints[1])
+        # A joint with no rotation range flexes a little like Bullet's soft constraint: a small cone.
+        self.assertAlmostEqual(joints[0]["extras"]["plana"]["maxAngle"], math.radians(6.0), places=5)
+        self.assertNotIn("maxAngle", joints[1]["extras"]["plana"])  # a +-4 rad range cannot bind
+        # Welded on request: it swings with the joint above it instead.
+        model = types.SimpleNamespace(bones=bones, rigid_bodies=bodies, joints=[locked, free])
+        welded = convert_pmx_to_gltf.build_spring_extension(model, [1, 2, 3], ["a", "b", "c"], rigid_locked_joints=True)
+        self.assertEqual(welded["springs"][0]["joints"][0]["extras"]["plana"], {"rigid": True})
+
+    def test_locked_chain_bodies_collide_with_other_chains(self):
+        # Hips, a coat flap locked by zero-range joints (group 4) and a free skirt strand (group 2) under it.
+        bones = [make_bone("下半身", -1, (0, 10, 0)), make_bone("コート", 0, (0, 9, 2)), make_bone("コート先", 1, (0, 5, 2)),
+                 make_bone("スカート", 0, (0, 9, 1)), make_bone("スカート先", 3, (0, 6, 1))]
+        bodies = [make_body(0, 0, 0, (1.0, 0, 0), (0, 10, 0), group=0),
+                  make_body(1, 1, 2, (0.3, 3.0, 0), (0, 7, 2), group=4, mask=0xFFEF),
+                  make_body(3, 1, 2, (0.2, 2.0, 0), (0, 7.5, 1), group=2, mask=0xFFFB)]
+        locked = types.SimpleNamespace(rigid_a=0, rigid_b=1, rotation_min=(0, 0, 0), rotation_max=(0, 0, 0),
+                                       spring_rotation=(0, 0, 0))
+        free = types.SimpleNamespace(rigid_a=0, rigid_b=2, rotation_min=(-1, 0, 0), rotation_max=(1, 0, 0),
+                                     spring_rotation=(0, 0, 0))
+        ext = self.build(bones, bodies, [locked, free])
+        self.assertEqual([group["name"] for group in ext["colliderGroups"]], ["mmd_group_0", "mmd_group_4"])
+        self.assertEqual(ext["colliders"][1]["node"], 2)  # the coat body, on its own bone
+        coat, skirt = ext["springs"]
+        self.assertEqual(coat["colliderGroups"], [0])  # the coat's mask leaves out its own group
+        self.assertEqual(skirt["colliderGroups"], [0, 1])  # the skirt is held under the coat
+
+    def test_locked_chain_bodies_collide_with_other_chains(self):
+        # Hips, a coat flap locked by zero-range joints (group 4) and a free skirt strand (group 2) under it.
+        bones = [make_bone("下半身", -1, (0, 10, 0)), make_bone("コート", 0, (0, 9, 2)), make_bone("コート先", 1, (0, 5, 2)),
+                 make_bone("スカート", 0, (0, 9, 1)), make_bone("スカート先", 3, (0, 6, 1))]
+        bodies = [make_body(0, 0, 0, (1.0, 0, 0), (0, 10, 0), group=0),
+                  make_body(1, 1, 2, (0.3, 3.0, 0), (0, 7, 2), group=4, mask=0xFFEF),
+                  make_body(3, 1, 2, (0.2, 2.0, 0), (0, 7.5, 1), group=2, mask=0xFFFB)]
+        locked = types.SimpleNamespace(rigid_a=0, rigid_b=1, rotation_min=(0, 0, 0), rotation_max=(0, 0, 0),
+                                       spring_rotation=(0, 0, 0))
+        free = types.SimpleNamespace(rigid_a=0, rigid_b=2, rotation_min=(-1, 0, 0), rotation_max=(1, 0, 0),
+                                     spring_rotation=(0, 0, 0))
+        ext = self.build(bones, bodies, [locked, free])
+        self.assertEqual([group["name"] for group in ext["colliderGroups"]], ["mmd_group_0", "mmd_group_4"])
+        self.assertEqual(ext["colliders"][1]["node"], 2)  # the coat body, on its own bone
+        coat, skirt = ext["springs"]
+        self.assertEqual(coat["colliderGroups"], [0])  # the coat's mask leaves out its own group
+        self.assertEqual(skirt["colliderGroups"], [0, 1])  # the skirt is held under the coat
 
     def test_models_without_dynamic_bodies_use_bone_name_prefixes(self):
         bones = [make_bone("頭", -1, (0, 10, 0)), make_bone("Ext_Hair1", 0, (0, 9, 1)),

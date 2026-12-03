@@ -1,4 +1,5 @@
-# Content root rules (AGENTS.md rule 13) for committed data under the root content/ and games/<name>/content/.
+# Content root rules (AGENTS.md rule `game-projects`) for committed data under the root content/ and
+# games/<name>/content/.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckContentPaths.cmake
 #   1. No shadowing: a game content root never holds a file at the same relative path as the root content/
 #      (each file has one owner; a game overrides engine data by pointing at its own game:// file instead).
@@ -80,5 +81,5 @@ endforeach()
 
 if(CONTENT_PATH_ERRORS)
     string(JOIN "\n" CONTENT_PATH_TEXT ${CONTENT_PATH_ERRORS})
-    message(FATAL_ERROR "Content root rule violations (AGENTS.md rule 13):\n${CONTENT_PATH_TEXT}")
+    message(FATAL_ERROR "Content root rule violations (AGENTS.md rule `game-projects`):\n${CONTENT_PATH_TEXT}")
 endif()

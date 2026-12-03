@@ -1,7 +1,8 @@
-# Enforces PlanaEngine architecture rules that are not code style: public header isolation (AGENTS.md rule 2), no
-# Plana*/plana_* type prefixes (rule 1), interface-only inheritance (rule 17), no bare EntityId in components (rule 9),
-# and no clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5). Runs as CTest
-# `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
+# Enforces PlanaEngine architecture rules that are not code style: public header isolation (AGENTS.md rule
+# `header-isolation`), no Plana*/plana_* type prefixes (rule `naming`), interface-only inheritance (rule
+# `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), no
+# clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5) and no Vulkan outside engine/rhi/src
+# (rule `vulkan-in-rhi`). Runs as CTest `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckArchitecture.cmake
 cmake_minimum_required(VERSION 3.25)
 
@@ -33,7 +34,7 @@ file(GLOB_RECURSE ALL_CODE_FILES
     "${SOURCE_ROOT}/tests/*.cxx"
 )
 
-# Enforce AGENTS.md rule 2 Header Isolation: never leak OS/SDK/third-party headers in public headers.
+# Enforce AGENTS.md rule `header-isolation`: never leak OS/SDK/third-party headers in public headers.
 file(GLOB_RECURSE PUBLIC_HEADERS
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/engine/*/include/*.h"
@@ -72,10 +73,10 @@ endif()
 if(PREFIX_ERRORS)
     string(JOIN "\n" PREFIX_TEXT ${PREFIX_ERRORS})
     message(FATAL_ERROR
-        "Forbidden Plana*/plana_* type prefix detected (AGENTS.md rule 1 No-Prefix):\n${PREFIX_TEXT}")
+        "Forbidden Plana*/plana_* type prefix detected (AGENTS.md rule `naming`):\n${PREFIX_TEXT}")
 endif()
 
-# Enforce AGENTS.md rule 17 Interface-Only Inheritance: a type may derive only from interfaces (`I[A-Z]*`), every
+# Enforce AGENTS.md rule `interface-only-inheritance`: a type may derive only from interfaces (`I[A-Z]*`), every
 # derived type is `final` (no chains), no virtual inheritance, and third-party bases (Jolt, Catch2) only in
 # `src/`/`tests/` adapters. Base clauses must stay on the declaration line so this check sees them.
 set(INHERITANCE_ERRORS "")
@@ -135,7 +136,7 @@ endforeach()
 if(INHERITANCE_ERRORS)
     string(JOIN "\n" INHERITANCE_TEXT ${INHERITANCE_ERRORS})
     message(FATAL_ERROR
-        "Inheritance rule violation(s) detected (AGENTS.md rule 17 Interface-Only Inheritance):\n${INHERITANCE_TEXT}")
+        "Inheritance rule violation(s) detected (AGENTS.md rule `interface-only-inheritance`):\n${INHERITANCE_TEXT}")
 endif()
 
 # Enforce ARCHITECTURE.md 3.5 (multiplayer-ready basics) for game code: games/* may not reach the clock, threads,
@@ -174,11 +175,11 @@ if(GAME_CODE_ERRORS)
         "for time, gameplay::MakeTickRandom for random numbers, components/Tuning for state):\n${GAME_CODE_TEXT}")
 endif()
 
-# Enforce AGENTS.md rule 9 links: an ECS component (`struct <Name>Component`) never stores a bare world::EntityId,
-# a slot number that goes stale on save, rewind, scene reload or slot reuse, in any form (a member, a container or
-# optional of it, any namespace spelling). Use world::EntityRef (saves the Uuid, World::Resolve refreshes the cache).
-# Every engine/games header and source is scanned. Transient query/event structs (RaycastHit, contact events) are
-# not checked.
+# Enforce AGENTS.md rule `ecs-state-placement` links: an ECS component (`struct <Name>Component`) never stores a bare
+# world::EntityId, a slot number that goes stale on save, rewind, scene reload or slot reuse, in any form (a member, a
+# container or optional of it, any namespace spelling). Use world::EntityRef (saves the Uuid, World::Resolve refreshes
+# the cache). Every engine/games header and source is scanned. Transient query/event structs (RaycastHit, contact
+# events) are not checked.
 file(GLOB_RECURSE COMPONENT_HEADERS
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/engine/*.h"
@@ -204,5 +205,68 @@ endforeach()
 if(ENTITY_ID_MEMBER_ERRORS)
     string(JOIN "\n" ENTITY_ID_MEMBER_TEXT ${ENTITY_ID_MEMBER_ERRORS})
     message(FATAL_ERROR
-        "Component stores a bare EntityId (AGENTS.md rule 9; use world::EntityRef):\n${ENTITY_ID_MEMBER_TEXT}")
+        "Component stores a bare EntityId (AGENTS.md rule `ecs-state-placement`; use world::EntityRef):\n${ENTITY_ID_MEMBER_TEXT}")
+endif()
+
+# Enforce AGENTS.md rule `vulkan-in-rhi`: only `engine/rhi/src/` touches Vulkan, so a later DX12/Metal/
+# console backend is new code beside it there, not edits across render/runtime/tools. Outside it, no Vulkan, volk or
+# VMA header, no `vk*`/`Vk*`/`VK_*`/`vma*`/`Vma*`/`volk*`/`SDL_Vulkan_*` name, and no CMake link to their targets.
+# String literals and `//` comments are ignored, so "matches VkDrawIndexedIndirectCommand" notes stay allowed.
+set(VULKAN_INCLUDE_REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"](vulkan/|vk_mem_alloc\\.h|Volk/|volk\\.h)")
+set(VULKAN_NAME_REGEX
+    "(^|[^A-Za-z0-9_])(vk[A-Z][A-Za-z0-9_]*|Vk[A-Z][A-Za-z0-9_]*|VK_[A-Z0-9_]+|vma[A-Z][A-Za-z0-9_]*|Vma[A-Z][A-Za-z0-9_]*|volk[A-Z][A-Za-z0-9_]*|SDL_Vulkan_[A-Za-z0-9_]*)([^A-Za-z0-9_]|$)"
+)
+set(VULKAN_CONTAINMENT_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    if(FILE_PATH MATCHES "/engine/rhi/src/")
+        continue()
+    endif()
+    file(STRINGS "${FILE_PATH}" VULKAN_INCLUDE_LINES REGEX "${VULKAN_INCLUDE_REGEX}")
+    foreach(BAD_LINE IN LISTS VULKAN_INCLUDE_LINES)
+        list(APPEND VULKAN_CONTAINMENT_ERRORS "  - ${FILE_PATH}: ${BAD_LINE}")
+    endforeach()
+    file(STRINGS "${FILE_PATH}" VULKAN_NAME_LINES REGEX "${VULKAN_NAME_REGEX}")
+    if(NOT VULKAN_NAME_LINES)
+        continue()
+    endif()
+    # Re-read whole lines: file(STRINGS) results split at ';', which would cut a comment or string in two.
+    file(READ "${FILE_PATH}" FILE_TEXT)
+    string(REPLACE ";" "<semicolon>" FILE_TEXT "${FILE_TEXT}")
+    string(REPLACE "\n" ";" FILE_LINES "${FILE_TEXT}")
+    foreach(CANDIDATE_LINE IN LISTS FILE_LINES)
+        string(REGEX REPLACE "\"([^\"\\\\]|\\\\.)*\"" "\"\"" CODE_ONLY "${CANDIDATE_LINE}")
+        string(REGEX REPLACE "//.*$" "" CODE_ONLY "${CODE_ONLY}")
+        if(CODE_ONLY MATCHES "${VULKAN_NAME_REGEX}")
+            string(REPLACE "<semicolon>" ";" CANDIDATE_LINE "${CANDIDATE_LINE}")
+            list(APPEND VULKAN_CONTAINMENT_ERRORS "  - ${FILE_PATH}: ${CANDIDATE_LINE}")
+        endif()
+    endforeach()
+endforeach()
+
+file(GLOB_RECURSE BUILD_SCRIPT_FILES
+    LIST_DIRECTORIES false
+    "${SOURCE_ROOT}/engine/*CMakeLists.txt"
+    "${SOURCE_ROOT}/engine/*.cmake"
+    "${SOURCE_ROOT}/tools/*CMakeLists.txt"
+    "${SOURCE_ROOT}/tools/*.cmake"
+    "${SOURCE_ROOT}/games/*CMakeLists.txt"
+    "${SOURCE_ROOT}/games/*.cmake"
+    "${SOURCE_ROOT}/tests/*CMakeLists.txt"
+    "${SOURCE_ROOT}/tests/*.cmake"
+)
+foreach(SCRIPT_PATH IN LISTS BUILD_SCRIPT_FILES)
+    if(SCRIPT_PATH STREQUAL "${SOURCE_ROOT}/engine/rhi/CMakeLists.txt")
+        continue()
+    endif()
+    file(STRINGS "${SCRIPT_PATH}" VULKAN_LINK_LINES REGEX "(Vulkan::|volk::|VulkanMemoryAllocator)")
+    foreach(BAD_LINE IN LISTS VULKAN_LINK_LINES)
+        list(APPEND VULKAN_CONTAINMENT_ERRORS "  - ${SCRIPT_PATH}: ${BAD_LINE}")
+    endforeach()
+endforeach()
+
+if(VULKAN_CONTAINMENT_ERRORS)
+    string(JOIN "\n" VULKAN_CONTAINMENT_TEXT ${VULKAN_CONTAINMENT_ERRORS})
+    message(FATAL_ERROR
+        "Vulkan used outside engine/rhi/src (AGENTS.md rule `vulkan-in-rhi`; add an rhi:: type or call instead):\n"
+        "${VULKAN_CONTAINMENT_TEXT}")
 endif()
