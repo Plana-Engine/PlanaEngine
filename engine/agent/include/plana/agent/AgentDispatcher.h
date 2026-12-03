@@ -78,6 +78,10 @@ private:
     bool HandleEntityPatch(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     bool HandleSimStep(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     bool HandleRenderCapture(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleCaptureRead(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    bool HandleCaptureRestore(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    // Reads the capture metadata JSON of the PNG named by Params["path"] (logical VFS path).
+    bool ReadCaptureMetadataParam(const nlohmann::json& Params, nlohmann::json& OutMetadata, std::string& OutError);
     bool HandlePerfSnapshot(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     bool HandleSceneLoad(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     bool HandleSceneSave(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);

@@ -3,8 +3,11 @@
 #include <lodepng.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <nlohmann/json.hpp>
+#include <span>
+#include <string>
 
 #include "plana/core/Log.h"
 
@@ -99,7 +102,31 @@ nlohmann::json ImageDiffResult::ToJson() const {
     };
 }
 
-bool SavePng(const std::filesystem::path& FilePath, const ImageRgba8& Image) {
+bool EncodePng(const ImageRgba8& Image, std::string_view CaptureMetadataText, std::vector<u8>& OutPng) {
+    OutPng.clear();
+    if (!Image.IsValid()) {
+        return false;
+    }
+    lodepng::State State;
+    // Plain text keeps the metadata readable by any PNG tool (exiftool, Pillow, scripts/capture_info.py).
+    State.encoder.text_compression = 0;
+    if (!CaptureMetadataText.empty()) {
+        const std::string Key{CaptureMetadataPngKey};
+        const std::string Text{CaptureMetadataText};
+        if (lodepng_add_itext(&State.info_png, Key.c_str(), "", "", Text.c_str()) != 0) {
+            return false;
+        }
+    }
+    const unsigned Error = lodepng::encode(OutPng, Image.Pixels, Image.Width, Image.Height, State);
+    if (Error != 0) {
+        PLANA_LOG_ERROR("GoldenImage", "Failed to encode PNG: {}", lodepng_error_text(Error));
+        OutPng.clear();
+        return false;
+    }
+    return true;
+}
+
+bool SavePng(const std::filesystem::path& FilePath, const ImageRgba8& Image, std::string_view CaptureMetadataText) {
     if (!Image.IsValid() || FilePath.empty()) {
         return false;
     }
@@ -110,12 +137,71 @@ bool SavePng(const std::filesystem::path& FilePath, const ImageRgba8& Image) {
         std::filesystem::create_directories(Parent, Ec);
     }
 
-    const unsigned Error = lodepng::encode(FilePath.string(), Image.Pixels, Image.Width, Image.Height);
+    std::vector<u8> Png;
+    if (!EncodePng(Image, CaptureMetadataText, Png)) {
+        return false;
+    }
+    const unsigned Error = lodepng::save_file(Png, FilePath.string());
     if (Error != 0) {
         PLANA_LOG_ERROR("GoldenImage", "Failed to save PNG '{}': {}", FilePath.string(), lodepng_error_text(Error));
         return false;
     }
     return true;
+}
+
+bool ReadPngCaptureMetadata(const std::filesystem::path& FilePath, std::string& OutText) {
+    OutText.clear();
+    std::vector<u8> Bytes;
+    if (FilePath.empty() || lodepng::load_file(Bytes, FilePath.string()) != 0) {
+        return false;
+    }
+    constexpr std::array<u8, 8> Signature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    if (Bytes.size() < Signature.size() ||
+        !std::ranges::equal(Signature, std::span<const u8>(Bytes).first(Signature.size()))) {
+        return false;
+    }
+    const auto ReadU32 = [&Bytes](usize Offset) {
+        return (static_cast<u32>(Bytes[Offset]) << 24u) | (static_cast<u32>(Bytes[Offset + 1]) << 16u) |
+            (static_cast<u32>(Bytes[Offset + 2]) << 8u) | static_cast<u32>(Bytes[Offset + 3]);
+    };
+    // Chunk = length (4) + type (4) + data (length) + CRC (4).
+    usize Offset = Signature.size();
+    while (Offset + 12 <= Bytes.size()) {
+        const usize Length = ReadU32(Offset);
+        const std::string_view Type(reinterpret_cast<const char*>(&Bytes[Offset + 4]), 4);
+        const usize DataBegin = Offset + 8;
+        if (Length > Bytes.size() - DataBegin - 4) {
+            return false;
+        }
+        if (Type == "IEND") {
+            return false;
+        }
+        if (Type == "iTXt" || Type == "tEXt") {
+            const std::string_view Data(reinterpret_cast<const char*>(&Bytes[DataBegin]), Length);
+            const usize KeyEnd = Data.find('\0');
+            if (KeyEnd != std::string_view::npos && Data.substr(0, KeyEnd) == CaptureMetadataPngKey) {
+                std::string_view Rest = Data.substr(KeyEnd + 1);
+                if (Type == "iTXt") {
+                    // compression flag, compression method, language tag\0, translated keyword\0, text.
+                    if (Rest.size() < 2 || Rest[0] != 0) {
+                        return false;  // compressed text is never written by EncodePng
+                    }
+                    Rest.remove_prefix(2);
+                    for (int Field = 0; Field < 2; ++Field) {
+                        const usize End = Rest.find('\0');
+                        if (End == std::string_view::npos) {
+                            return false;
+                        }
+                        Rest.remove_prefix(End + 1);
+                    }
+                }
+                OutText.assign(Rest);
+                return !OutText.empty();
+            }
+        }
+        Offset = DataBegin + Length + 4;
+    }
+    return false;
 }
 
 bool LoadPng(const std::filesystem::path& FilePath, ImageRgba8& OutImage) {

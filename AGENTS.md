@@ -33,6 +33,9 @@ powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene m8_s
 python scripts/lookdev_capture.py --label before   # ... change + rebuild ...   --label after
 python scripts/lookdev_compare.py --before build/lookdev/before --after build/lookdev/after
 
+# Reproduction info inside any engine PNG (PrtScr in a window, render.capture, --capture); the agent tool capture_restore puts that view back (ARCHITECTURE 3.6, Capture Metadata)
+python scripts/capture_info.py build/captures/screenshot_<time>.png
+
 # Headless-load every gitignored content/local scene (CI never sees them; -All adds committed scenes, -Render uses the GPU)
 powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 ```

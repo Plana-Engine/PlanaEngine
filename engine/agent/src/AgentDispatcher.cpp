@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "plana/anim/AnimationSystem.h"
+#include "plana/core/BuildInfo.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -59,13 +61,15 @@ nlohmann::json MakeSuccessResponse(const nlohmann::json& Id, nlohmann::json Resu
 
 std::string NormalizeMethodName(std::string_view Name) {
     // Map underscore MCP tool names (e.g. "entity_spawn") to canonical RPC names ("entity.spawn").
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 22> Aliases = {{
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 24> Aliases = {{
         {"world_query", "world.query"},
         {"subsystem_inspect", "subsystem.inspect"},
         {"entity_spawn", "entity.spawn"},
         {"entity_patch", "entity.patch"},
         {"sim_step", "sim.step"},
         {"render_capture", "render.capture"},
+        {"capture_read", "capture.read"},
+        {"capture_restore", "capture.restore"},
         {"perf_snapshot", "perf.snapshot"},
         {"scene_load", "scene.load"},
         {"scene_save", "scene.save"},
@@ -520,6 +524,12 @@ bool AgentDispatcher::InvokeMethod(
             OutErrorCode = RpcExecutionError;
         }
         return Ok;
+    }
+    if (Canonical == "capture.read") {
+        return HandleCaptureRead(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "capture.restore") {
+        return HandleCaptureRestore(Params, OutResult, OutErrorMessage);
     }
     if (Canonical == "perf.snapshot") {
         return HandlePerfSnapshot(Params, OutResult, OutErrorMessage);
@@ -1425,6 +1435,9 @@ bool AgentDispatcher::HandleRenderCapture(
         Captured.Pixels[CenterOffset + 3],
     });
 
+    // Reproduction info (scene, camera, tick, Tuning, build) inside the PNG for capture.read / capture.restore.
+    const std::string CaptureMetadataText = core::ToCanonicalJsonText(TargetRuntime.BuildCaptureMetadata());
+
     std::string ResolvedOutputPath;
     if (Params.contains("output_path") && Params["output_path"].is_string() &&
         !Params["output_path"].get_ref<const std::string&>().empty()) {
@@ -1433,7 +1446,7 @@ bool AgentDispatcher::HandleRenderCapture(
         if (ResolvedOutputPath.empty()) {
             return false;
         }
-        if (!render::SavePng(ResolvedOutputPath, Captured)) {
+        if (!render::SavePng(ResolvedOutputPath, Captured, CaptureMetadataText)) {
             OutError = std::format("Failed to save PNG to '{}'", Params["output_path"].get<std::string>());
             return false;
         }
@@ -1497,18 +1510,117 @@ bool AgentDispatcher::HandleRenderCapture(
         return false;
     }
     if (IncludeBase64) {
-        // Encode via temporary memory or saved file bytes; reuse VFS or encode RGBA via temp file.
-        const std::string TempPath = ResolvedOutputPath.empty()
-            ? TargetRuntime.GetVfs().ResolveMountedWritePath("captures/_mcp_capture_tmp.png")
-            : ResolvedOutputPath;
-        if (!TempPath.empty() && (!ResolvedOutputPath.empty() || render::SavePng(TempPath, Captured))) {
-            std::vector<u8> PngBytes;
-            if (TargetRuntime.GetVfs().ReadBytes(TempPath, PngBytes)) {
-                OutResult["png_base64"] = EncodeBase64(PngBytes);
-            }
+        std::vector<u8> PngBytes;
+        if (render::EncodePng(Captured, CaptureMetadataText, PngBytes)) {
+            OutResult["png_base64"] = EncodeBase64(PngBytes);
         }
     }
 
+    return true;
+}
+
+bool AgentDispatcher::HandleCaptureRead(
+    const nlohmann::json& Params,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    nlohmann::json Metadata;
+    if (!ReadCaptureMetadataParam(Params, Metadata, OutError)) {
+        return false;
+    }
+    OutResult = nlohmann::json{{"metadata", std::move(Metadata)}};
+    return true;
+}
+
+bool AgentDispatcher::HandleCaptureRestore(
+    const nlohmann::json& Params,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    nlohmann::json Metadata;
+    if (!ReadCaptureMetadataParam(Params, Metadata, OutError)) {
+        return false;
+    }
+    bool LoadScene = true;
+    if (!ReadOptionalBool(Params, "load_scene", true, LoadScene, OutError)) {
+        return false;
+    }
+
+    std::string ScenePath;
+    if (Metadata.contains("scene") && Metadata["scene"].is_string()) {
+        ScenePath = Metadata["scene"].get<std::string>();
+    }
+    bool SceneLoaded = false;
+    if (LoadScene && !ScenePath.empty()) {
+        if (ResolveAgentReadPath(TargetRuntime, ScenePath, OutError).empty()) {
+            OutError += "; pass load_scene=false to restore onto the scene that is already loaded";
+            return false;
+        }
+        if (!TargetRuntime.LoadScene(ScenePath, OutError)) {
+            return false;
+        }
+        SceneLoaded = true;
+    }
+
+    nlohmann::json Applied;
+    if (!TargetRuntime.ApplyCaptureView(Metadata, Applied, OutError)) {
+        return false;
+    }
+
+    const core::BuildInfo Build = core::GetBuildInfo();
+    std::string CapturedCommit;
+    std::string CapturedConfig;
+    if (Metadata.contains("build") && Metadata["build"].is_object()) {
+        const nlohmann::json& BuildJson = Metadata["build"];
+        if (BuildJson.contains("commit") && BuildJson["commit"].is_string()) {
+            CapturedCommit = BuildJson["commit"].get<std::string>();
+        }
+        if (BuildJson.contains("config") && BuildJson["config"].is_string()) {
+            CapturedConfig = BuildJson["config"].get<std::string>();
+        }
+    }
+    OutResult = std::move(Applied);
+    OutResult["scene"] = ScenePath;
+    OutResult["scene_loaded"] = SceneLoaded;
+    OutResult["captured_build"] = Metadata.contains("build") ? Metadata["build"] : nlohmann::json(nullptr);
+    OutResult["current_build"] = {
+        {"commit", Build.Commit},
+        {"dirty", Build.Dirty},
+        {"config", Build.Config},
+    };
+    OutResult["same_commit"] = !CapturedCommit.empty() && CapturedCommit == Build.Commit;
+    OutResult["same_config"] = !CapturedConfig.empty() && CapturedConfig == Build.Config;
+    return true;
+}
+
+bool AgentDispatcher::ReadCaptureMetadataParam(
+    const nlohmann::json& Params,
+    nlohmann::json& OutMetadata,
+    std::string& OutError
+) {
+    if (!Params.is_object() || !Params.contains("path") || !Params["path"].is_string()) {
+        OutError = "missing string parameter 'path' (a capture PNG, e.g. 'captures/<name>.png')";
+        return false;
+    }
+    const auto& Path = Params["path"].get_ref<const std::string&>();
+    const std::string Physical = ResolveAgentReadPath(TargetRuntime, Path, OutError);
+    if (Physical.empty()) {
+        return false;
+    }
+    std::string Text;
+    if (!render::ReadPngCaptureMetadata(Physical, Text)) {
+        OutError = std::format(
+            "'{}' has no '{}' capture metadata (not a PNG, or saved by something other than the engine)",
+            Path,
+            render::CaptureMetadataPngKey
+        );
+        return false;
+    }
+    OutMetadata = nlohmann::json::parse(Text, nullptr, false);
+    if (OutMetadata.is_discarded() || !OutMetadata.is_object()) {
+        OutError = std::format("'{}' capture metadata is not a JSON object", Path);
+        return false;
+    }
     return true;
 }
 
@@ -2067,6 +2179,40 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
                      {"include_base64", {{"type", "boolean"}}},
                  }},
             },
+        }
+    );
+
+    const nlohmann::json CapturePathSchema{
+        {"type", "object"},
+        {"properties", {{"path", {{"type", "string"}}}}},
+        {"required", {"path"}},
+    };
+    Tools.push_back(
+        AgentToolSpec{
+            .McpName = "capture_read",
+            .RpcMethod = "capture.read",
+            .Kind = AgentToolKind::Query,
+            .Description = "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
+                           "in a window): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
+                           "timeline times, engine Tuning (tone_mapper, render_debug_view, ...). path is a logical "
+                           "VFS path such as 'captures/<name>.png'",
+            .InputSchema = CapturePathSchema,
+        }
+    );
+    nlohmann::json RestoreSchema = CapturePathSchema;
+    RestoreSchema["properties"]["load_scene"] = {{"type", "boolean"}};
+    Tools.push_back(
+        AgentToolSpec{
+            .McpName = "capture_restore",
+            .RpcMethod = "capture.restore",
+            .Kind = AgentToolKind::Control,
+            .Description = "Put the view of an engine capture PNG back: loads its scene (load_scene=false keeps the "
+                           "loaded one), applies its engine Tuning, seeks its timelines to the captured time "
+                           "(paused) and moves the camera there; then render_capture shows the same view. Live only "
+                           "(never saved by scene_save). Physics and SpringBone state are not restored, and live "
+                           "material_patch / unsaved entity edits are only reported in warnings. Check same_commit "
+                           "and same_config in the reply before comparing pixels",
+            .InputSchema = RestoreSchema,
         }
     );
 

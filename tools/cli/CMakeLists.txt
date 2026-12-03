@@ -1,5 +1,6 @@
 add_library(plana_cli_lib STATIC
     src/CliApp.cpp
+    src/ScreenshotKey.cpp
 )
 add_library(plana::cli_lib ALIAS plana_cli_lib)
 
