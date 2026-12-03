@@ -46,7 +46,7 @@ constexpr std::array<std::string_view, 4> Shots = {"Shot_Full", "Shot_Face", "Sh
 
 void MakePrimary(world::World& World, std::string_view Shot) {
     for (const std::string_view Name : Shots) {
-        world::CameraComponent* Cam = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
+        auto* Cam = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
         REQUIRE(Cam != nullptr);
         Cam->Primary = (Name == Shot);
     }
@@ -82,7 +82,7 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
             // Exactly one primary camera (Shot_Full), so opening the scene in a window starts on the full shot.
             u32 PrimaryCount = 0;
             for (const std::string_view Name : Shots) {
-                const world::CameraComponent* Cam = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
+                const auto* Cam = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
                 REQUIRE(Cam != nullptr);
                 PrimaryCount += Cam->Primary ? 1u : 0u;
             }
