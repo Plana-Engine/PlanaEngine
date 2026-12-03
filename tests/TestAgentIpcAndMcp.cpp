@@ -558,7 +558,6 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     });
     REQUIRE(SpawnResp.contains("result"));
     const std::string ActorUuid = SpawnResp["result"]["uuid"].get<std::string>();
-    const auto SignedEntityId = static_cast<plana::i64>(SpawnResp["result"]["entity_id"].get<plana::u64>());
 
     // Invalid second component in entity.patch must NOT apply set_name or first component!
     const auto BadPatchResp = Dispatcher.ExecuteRequest({
@@ -567,7 +566,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         {"method", "entity.patch"},
         {"params",
          {
-             {"entity_id", SignedEntityId},
+             {"uuid", ActorUuid},
              {"set_name", "MutatedNameThatMustRollback"},
              {"components",
               {
@@ -984,6 +983,47 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
         {{"uuid", ChildUuid}, {"components", {{"Transform", {{"position", {5.0, 0.0, 0.0}}}}}}},
         Error
     ));
+
+    Engine.Shutdown();
+    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId", "[agent][guardrails]") {
+    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Cfg{};
+    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
+    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Cfg));
+    Engine.ClearWorldScene("targets");
+
+    plana::agent::AgentDispatcher Dispatcher(Engine);
+    const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params, std::string& OutError) {
+        nlohmann::json Result;
+        int ErrorCode = 0;
+        OutError.clear();
+        return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, OutError);
+    };
+    constexpr const char* FirstUuid = "018f3a10-0000-4000-8000-0000000000b1";
+    constexpr const char* SecondUuid = "018f3a10-0000-4000-8000-0000000000b2";
+    std::string Error;
+
+    REQUIRE(Invoke("entity.spawn", {{"name", "Crate"}, {"uuid", FirstUuid}}, Error));
+    REQUIRE(Invoke("entity.spawn", {{"name", "Unique"}}, Error));
+
+    // A unique name works; an EntityId never does (it is not stable across runs).
+    CHECK(Invoke("entity.patch", {{"name", "Unique"}, {"set_tag", "found"}}, Error));
+    CHECK_FALSE(Invoke("entity.patch", {{"entity_id", 1}, {"set_tag", "x"}}, Error));
+    CHECK(Error.find("entity_id") != std::string::npos);
+
+    // Two entities with one name: the name no longer picks one, and the error lists both uuids.
+    REQUIRE(Invoke("entity.spawn", {{"name", "Crate"}, {"uuid", SecondUuid}}, Error));
+    CHECK_FALSE(Invoke("entity.patch", {{"name", "Crate"}, {"set_tag", "x"}}, Error));
+    CHECK(Error.find(FirstUuid) != std::string::npos);
+    CHECK(Error.find(SecondUuid) != std::string::npos);
+    CHECK(Invoke("entity.patch", {{"uuid", SecondUuid}, {"set_tag", "second"}}, Error));
 
     Engine.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PrevConsole);

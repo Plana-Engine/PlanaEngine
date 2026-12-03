@@ -1,9 +1,11 @@
 #pragma once
 
+#include <memory>
 #include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "plana/core/Math.h"
@@ -90,6 +92,12 @@ struct InputContextBindings {
     std::unordered_map<std::string, InputAxisBinding> Axes;
 };
 
+// Every action and axis name defined in any context of an InputActionMap (rebuilt when its bindings change).
+struct InputNameCatalog {
+    std::unordered_set<std::string> Actions;
+    std::unordered_set<std::string> Axes;
+};
+
 struct ResolvedInputActions {
     std::string ActiveContext = "Default";
     bool UiOverlayActive = false;
@@ -116,20 +124,31 @@ struct ResolvedInputActions {
     std::unordered_map<std::string, bool> ActionPressed;
     std::unordered_map<std::string, f32> Axes;
 
+    // Names defined in any context of the map that produced this result. An action of an inactive context reads
+    // as not held; a name no context defines is a typo and fails an assert (builds with asserts) instead of
+    // silently reading as released / 0. Null for a hand-built result (no check).
+    std::shared_ptr<const InputNameCatalog> KnownNames;
+
     [[nodiscard]] bool IsActionDown(std::string_view Name) const {
+        CheckKnownName(Name, false);
         const auto It = ActionDown.find(std::string(Name));
         return It != ActionDown.end() && It->second;
     }
 
     [[nodiscard]] bool WasActionPressed(std::string_view Name) const {
+        CheckKnownName(Name, false);
         const auto It = ActionPressed.find(std::string(Name));
         return It != ActionPressed.end() && It->second;
     }
 
     [[nodiscard]] f32 GetAxis(std::string_view Name, f32 DefaultValue = 0.0f) const {
+        CheckKnownName(Name, true);
         const auto It = Axes.find(std::string(Name));
         return (It != Axes.end()) ? It->second : DefaultValue;
     }
+
+private:
+    void CheckKnownName(std::string_view Name, bool IsAxis) const;
 };
 
 // Declarative JSON-driven Input Action / Context router with deterministic radial+axial gamepad
@@ -154,6 +173,8 @@ public:
         return UiOverlayActive;
     }
 
+    // Adds or replaces a context from code. It survives LoadFromJson (Hot Reload of the bindings file) unless the
+    // file defines a context with the same name; ResetDefaults removes it.
     void RegisterContext(std::string Name, InputContextBindings Bindings);
     [[nodiscard]] bool HasContext(std::string_view Name) const;
     [[nodiscard]] const InputContextBindings* FindContext(std::string_view Name) const;
@@ -237,8 +258,13 @@ private:
     bool UiOverlayActive = false;
     GamepadCurveSettings GamepadSettings{};
     std::unordered_map<std::string, InputContextBindings> Contexts;
+    // Contexts registered from code (game modules). LoadFromJson keeps them unless the JSON defines the same name,
+    // so a hot reload of input_bindings.json never drops a game's context.
+    std::unordered_map<std::string, InputContextBindings> CodeContexts;
     ResolvedInputActions LastResolved{};
     u64 Revision = 1;
+    std::shared_ptr<const InputNameCatalog> NameCatalog;
+    u64 NameCatalogRevision = 0;
 };
 
 }  // namespace plana::platform

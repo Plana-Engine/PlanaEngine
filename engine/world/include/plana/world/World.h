@@ -29,8 +29,10 @@ using LifecycleHookId = u64;
 
 // Collects the component types touched through World while it is attached (World::SetAccessRecorder).
 // SystemScheduler attaches one around each system when its access check is on, then compares the
-// result with the system's declared Reads/Writes. Only typed and by-name pool lookups are recorded;
-// whole-world operations (DestroyEntity, Clear, serialization of every pool) are structural, not reads.
+// result with the system's declared Reads/Writes. Typed and by-name pool lookups are recorded as touched;
+// adding or removing a component is also recorded as a write, and creating or destroying an entity as a
+// structural change. A field changed through a pointer from TryGet is only "touched": the lookup cannot
+// tell a read from a write.
 class WorldAccessRecorder {
 public:
     void RecordType(const core::TypeDescriptor* Descriptor) {
@@ -49,17 +51,39 @@ public:
         }
         Named.emplace_back(ComponentName);
     }
+    void RecordWrite(const core::TypeDescriptor* Descriptor) {
+        RecordType(Descriptor);
+        for (const core::TypeDescriptor* Existing : Written) {
+            if (Existing == Descriptor) {
+                return;
+            }
+        }
+        Written.push_back(Descriptor);
+    }
+    void RecordStructuralChange() noexcept {
+        StructuralChange = true;
+    }
     void Reset() noexcept {
         Typed.clear();
         Named.clear();
+        Written.clear();
+        StructuralChange = false;
     }
     // Sorted, de-duplicated component descriptor names (e.g. "Transform", "RigidBody").
     [[nodiscard]] std::vector<std::string> GetTouchedNames() const;
+    // Sorted names of components added or removed (AddOrReplace / Remove).
+    [[nodiscard]] std::vector<std::string> GetWrittenNames() const;
+    // An entity was created or destroyed.
+    [[nodiscard]] bool HasStructuralChange() const noexcept {
+        return StructuralChange;
+    }
 
 private:
     // Typed lookups point at the static ComponentType::DescribeType() descriptor, which outlives any World.
     std::vector<const core::TypeDescriptor*> Typed;
     std::vector<std::string> Named;
+    std::vector<const core::TypeDescriptor*> Written;
+    bool StructuralChange = false;
 };
 
 // RAII subscription token that deterministically unregisters an entity lifecycle callback from
@@ -233,6 +257,7 @@ public:
     ComponentType& AddOrReplace(EntityId Entity, Args&&... InArgs) {
         PLANA_ASSERT(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
         ComponentPool<ComponentType>& Pool = RegisterComponent<ComponentType>();
+        RecordTypedWrite<ComponentType>();
         return Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
     }
 
@@ -256,6 +281,7 @@ public:
 
     template <ReflectableComponent ComponentType>
     bool Remove(EntityId Entity) {
+        RecordTypedWrite<ComponentType>();
         auto* Pool = FindPool<ComponentType>();
         return Pool != nullptr && Pool->Remove(Entity);
     }
@@ -447,6 +473,12 @@ private:
     void RecordTypedAccess() const {
         if (AccessRecorder != nullptr) {
             AccessRecorder->RecordType(&ComponentType::DescribeType());
+        }
+    }
+    template <ReflectableComponent ComponentType>
+    void RecordTypedWrite() const {
+        if (AccessRecorder != nullptr) {
+            AccessRecorder->RecordWrite(&ComponentType::DescribeType());
         }
     }
 

@@ -51,6 +51,9 @@ void World::SetDeterministicSeed(u64 InSeed) noexcept {
 }
 
 EntityId World::CreateEntity(std::string_view Name, core::Uuid ExplicitUuid) {
+    if (AccessRecorder != nullptr) {
+        AccessRecorder->RecordStructuralChange();
+    }
     core::Uuid AssignedUuid = ExplicitUuid;
     if (!AssignedUuid.IsValid()) {
         do {
@@ -118,6 +121,9 @@ bool World::DestroyEntity(EntityId Entity) {
     );
     if (!IsAlive(Entity)) {
         return false;
+    }
+    if (AccessRecorder != nullptr) {
+        AccessRecorder->RecordStructuralChange();
     }
 
     EntitySlot& Slot = Slots[Entity.Index];
@@ -372,6 +378,16 @@ std::vector<std::string> WorldAccessRecorder::GetTouchedNames() const {
     return Names;
 }
 
+std::vector<std::string> WorldAccessRecorder::GetWrittenNames() const {
+    std::vector<std::string> Names;
+    Names.reserve(Written.size());
+    for (const core::TypeDescriptor* Descriptor : Written) {
+        Names.push_back(Descriptor->Name);
+    }
+    std::ranges::sort(Names);
+    return Names;
+}
+
 IComponentPool* World::FindPoolByName(std::string_view ComponentName) noexcept {
     if (AccessRecorder != nullptr) {
         AccessRecorder->RecordName(ComponentName);
@@ -456,9 +472,6 @@ nlohmann::json World::SerializeEntity(EntityId Entity, core::FieldFlags Required
     }
 
     return nlohmann::json{
-        {"entity_id", Entity.Pack64()},
-        {"entity_index", Entity.Index},
-        {"entity_generation", Entity.Generation},
         {"uuid", Slots[Entity.Index].Id.ToString()},
         {"name", std::move(NameStr)},
         {"tag", std::move(TagStr)},

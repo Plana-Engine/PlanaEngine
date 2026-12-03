@@ -306,3 +306,58 @@ TEST_CASE(
     Scheduler.ClearAccessViolations();
     CHECK(Scheduler.GetAccessViolations().empty());
 }
+
+TEST_CASE(
+    "SystemScheduler keeps per-frame stages from changing simulation state",
+    "[world][ecs][scheduler][guardrails]"
+) {
+    using plana::world::CameraComponent;
+    using plana::world::PointLightComponent;
+    using plana::world::TransformComponent;
+
+    plana::world::World TargetWorld;
+    const plana::world::EntityId Lamp = TargetWorld.CreateEntity("Lamp");
+    TargetWorld.AddOrReplace<TransformComponent>(Lamp);
+
+    std::string Error;
+    SystemScheduler Scheduler;
+    // Reads PointLight but adds it: adding a component is a write.
+    SystemDesc ReadOnly{};
+    ReadOnly.Name = "game.read_only";
+    ReadOnly.Stage = SystemStage::PrePhysics;
+    ReadOnly.Reads = {"PointLight"};
+    ReadOnly.Run = [Lamp](SystemContext& Context) {
+        Context.TargetWorld->AddOrReplace<PointLightComponent>(Lamp);
+    };
+    // Per-frame: declares Camera, yet adds one and spawns an entity.
+    SystemDesc FrameSpawner{};
+    FrameSpawner.Name = "game.frame_spawner";
+    FrameSpawner.Stage = SystemStage::RenderSync;
+    FrameSpawner.Writes = {"Camera"};
+    FrameSpawner.Run = [](SystemContext& Context) {
+        const plana::world::EntityId Spawned = Context.TargetWorld->CreateEntity("Spawned");
+        Context.TargetWorld->AddOrReplace<CameraComponent>(Spawned);
+    };
+    const bool ReadOnlyAdded = Scheduler.AddSystem(std::move(ReadOnly), Error);
+    const bool SpawnerAdded = Scheduler.AddSystem(std::move(FrameSpawner), Error);
+    REQUIRE(ReadOnlyAdded);
+    REQUIRE(SpawnerAdded);
+    REQUIRE(Scheduler.Build(Error));
+    Scheduler.SetAccessCheckEnabled(true);
+
+    SystemContext Context{};
+    Context.TargetWorld = &TargetWorld;
+    REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
+    REQUIRE(Scheduler.RunStage(SystemStage::RenderSync, Context));
+
+    const auto Violations = Scheduler.GetAccessViolations();
+    REQUIRE(Violations.size() == 2);
+    CHECK(Violations[0].System == "game.read_only");
+    CHECK(Violations[0].Components == std::vector<std::string>{"PointLight (write)"});
+    CHECK(Violations[1].System == "game.frame_spawner");
+    // CreateEntity also adds a Name component.
+    CHECK(
+        Violations[1].Components ==
+        std::vector<std::string>{"Camera (write)", "Name", "Name (write)", "entities (create/destroy)"}
+    );
+}

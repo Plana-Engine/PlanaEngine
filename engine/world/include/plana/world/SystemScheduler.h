@@ -29,6 +29,11 @@ enum class SystemStage : u8 {
 
 [[nodiscard]] const char* SystemStageToString(SystemStage Stage) noexcept;
 
+// Input..Anim: run once per fixed simulation tick (the only stages that may change simulation state).
+[[nodiscard]] constexpr bool IsFixedTickStage(SystemStage Stage) noexcept {
+    return Stage < SystemStage::RenderSync;
+}
+
 // Per-invocation view handed to every system. Engine services and per-tick data (input, step
 // info, tuning) reach systems as World resources (World::SetResource) or lambda captures.
 struct SystemContext {
@@ -105,11 +110,14 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
     // Access check: while on, RunStage records every component a system touches through its World
-    // (WorldAccessRecorder) and reports components missing from the system's Reads/Writes. Off by
-    // default; Runtime turns it on in builds with asserts. Violations accumulate until cleared.
+    // (WorldAccessRecorder) and reports components missing from the system's Reads/Writes, components
+    // added or removed without being in Writes ("Name (write)"), and any component added or removed or
+    // entity created or destroyed in a per-frame stage. Off by default; Runtime turns it on in builds
+    // with asserts. Violations accumulate until cleared.
     struct AccessViolation {
         std::string System;
-        // Sorted reflection names of the undeclared components.
+        // Sorted entries: undeclared component names, "Name (write)" for a component added or removed
+        // without being in Writes (or in a per-frame stage), "entities (create/destroy)" in a per-frame stage.
         std::vector<std::string> Components;
     };
     void SetAccessCheckEnabled(bool Enabled) noexcept {

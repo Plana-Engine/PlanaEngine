@@ -10,6 +10,7 @@
 #include "plana/anim/AnimationSystem.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/Assert.h"
 #include "plana/core/JobSystem.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
@@ -87,7 +88,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(FootResolved.MoveVector.y == Catch::Approx(1.0f));
     CHECK(FootResolved.JumpPressed);
     CHECK(FootResolved.InteractPressed);
-    CHECK(FootResolved.GetAxis("throttle") == 0.0f);
+    CHECK(FootResolved.Axes.empty());  // No custom axis is defined yet.
 
     // 3. Register a custom game-defined context ("CustomMount") via data-driven API & evaluate axes/actions.
     platform::InputContextBindings CustomCtx{};
@@ -469,4 +470,46 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
 
     REQUIRE(World.DestroyEntity(Npc));
     CHECK(Assets.CollectUnreferenced() >= 2u);
+}
+
+TEST_CASE("Reading an input action or axis no context defines fails an assert", "[platform][input][guardrails]") {
+#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+    std::vector<std::string> Messages;
+    plana::core::SetAssertionHandler([&Messages](const plana::core::AssertionInfo& Info) {
+        Messages.emplace_back(Info.Message);
+        return plana::core::AssertionAction::Ignore;
+    });
+
+    plana::platform::InputActionMap ActionMap;
+    plana::platform::InputContextBindings Mount{};
+    Mount.Actions["boost"] = {plana::platform::InputButton::AuxAction1};
+    plana::platform::InputAxisBinding Throttle{};
+    Throttle.UseRightTrigger = true;
+    Mount.Axes["throttle"] = Throttle;
+    ActionMap.RegisterContext("Mount", std::move(Mount));
+
+    const plana::platform::ResolvedInputActions Resolved = ActionMap.Evaluate(plana::platform::InputFrame{});
+    // Names of an inactive context are known: they read as released / 0 without an assert.
+    CHECK_FALSE(Resolved.IsActionDown("boost"));
+    CHECK(Resolved.GetAxis("throttle") == 0.0f);
+    CHECK_FALSE(Resolved.WasActionPressed("jump"));
+    CHECK(Messages.empty());
+
+    // A typo is reported instead of silently reading as released / 0.
+    CHECK_FALSE(Resolved.IsActionDown("bost"));
+    CHECK(Resolved.GetAxis("throtle") == 0.0f);
+    REQUIRE(Messages.size() == 2u);
+    CHECK(Messages[0].find("bost") != std::string::npos);
+    CHECK(Messages[1].find("throtle") != std::string::npos);
+
+    // A Hot Reload of the bindings file keeps contexts registered from code (a game's context never vanishes).
+    std::string Error;
+    REQUIRE(ActionMap.LoadFromJson(nlohmann::json{{"contexts", nlohmann::json::object()}}, Error));
+    CHECK(ActionMap.HasContext("Mount"));
+    CHECK(ActionMap.HasContext("Default"));
+
+    plana::core::ResetAssertionHandler();
+#else
+    SUCCEED("asserts are compiled out in this build");
+#endif
 }

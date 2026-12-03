@@ -324,9 +324,6 @@ void VehicleSandboxModule::HandleInputStage(gameplay::GameModuleContext& Context
     world::World& WorldRef = *Context.ActiveWorld;
     const platform::ResolvedInputActions& Resolved = *Step.ResolvedInput;
 
-    // Ensure Vehicle context exists even if input_bindings.json was hot-reloaded without it.
-    RegisterVehicleInputContext(Context.InputContexts);
-
     // Driving commands go straight into the occupied vehicle (interaction arrives on CharacterController).
     WorldRef.EachDeterministic<physics::CharacterControllerComponent, VehicleOccupantComponent>(
         [&](world::EntityId /*Ent*/, const physics::CharacterControllerComponent& Char, VehicleOccupantComponent& Occ) {

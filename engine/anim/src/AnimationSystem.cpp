@@ -2507,14 +2507,13 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
 
     nlohmann::json Out{
         {"subsystem", "plana::anim::AnimationSystem"},
-        {"entity_id", Entity.Pack64()},
         {"uuid", TargetWorld.GetUuid(Entity).ToString()},
         {"name", ReadEntName(Entity)},
         {"has_runtime_state", EffectiveState != nullptr},
     };
 
     if (DirectState != nullptr && DirectState->MasterPoseEntity.IsValid()) {
-        Out["master_pose_entity_id"] = DirectState->MasterPoseEntity.Pack64();
+        Out["master_pose_uuid"] = TargetWorld.GetUuid(DirectState->MasterPoseEntity).ToString();
         Out["master_pose_name"] = ReadEntName(DirectState->MasterPoseEntity);
     }
 
