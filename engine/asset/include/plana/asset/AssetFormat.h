@@ -289,6 +289,10 @@ struct MaterialBinaryDesc {
 };
 static_assert(sizeof(MaterialBinaryDesc) == 248, "MaterialBinaryDesc must be 248 bytes");
 
+// Most joints a cooked skeleton may hold (vertex joint indices are u16). MMD models with many physics bones exceed
+// 1024 (one Stage 1 model has 1118 skin joints); the cooker, loader and VMD target indices all use this limit.
+inline constexpr u32 MaxSkeletonJoints = 4096;
+
 // M4 Skeletal & M8 .paudio shared header extension contracts.
 struct SkeletonHeaderBinaryDesc {
     u32 JointCount = 0;

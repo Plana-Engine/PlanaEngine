@@ -1179,8 +1179,8 @@ MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material, co
 
 SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton, const core::Uuid& SourceHash) {
     SkeletonCookResult Result{};
-    if (Skeleton.Joints.empty() || Skeleton.Joints.size() > 1024u) {
-        Result.ErrorMessage = "Skeleton must have 1..1024 joints";
+    if (Skeleton.Joints.empty() || Skeleton.Joints.size() > asset::MaxSkeletonJoints) {
+        Result.ErrorMessage = std::format("Skeleton must have 1..{} joints", asset::MaxSkeletonJoints);
         return Result;
     }
 

@@ -489,7 +489,7 @@ bool ParseSkeletonContainerFromVfs(
     }
     SkeletonHeaderBinaryDesc SkelHdr{};
     std::memcpy(&SkelHdr, HdrBytes.data(), sizeof(SkeletonHeaderBinaryDesc));
-    if (SkelHdr.JointCount == 0 || SkelHdr.JointCount > 1024u ||
+    if (SkelHdr.JointCount == 0 || SkelHdr.JointCount > MaxSkeletonJoints ||
         JointsChunk->SizeBytes != static_cast<u64>(SkelHdr.JointCount) * sizeof(SkeletonJointBinaryDesc)) {
         return false;
     }
