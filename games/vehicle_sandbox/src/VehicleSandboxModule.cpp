@@ -329,6 +329,7 @@ void VehicleSandboxModule::HandleInputStage(gameplay::GameModuleContext& Context
     );
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void VehicleSandboxModule::HandlePrePhysicsStage(
     gameplay::GameModuleContext& Context,
     const gameplay::GameStepInfo& Step

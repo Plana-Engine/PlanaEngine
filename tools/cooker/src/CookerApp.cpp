@@ -107,6 +107,7 @@ CookerParseResult ParseCookerArgs(std::span<const std::string_view> Args) {
     return Result;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 int RunCookerCli(std::span<const std::string_view> Args) {
     const CookerParseResult Parsed = ParseCookerArgs(Args);
     if (!Parsed.Ok) {

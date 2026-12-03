@@ -674,6 +674,7 @@ GpuAssetCache::~GpuAssetCache() {
     }
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool GpuAssetCache::Initialize(
     rhi::Device& InDevice,
     rhi::SamplerHandle MaterialSampler,
@@ -1059,6 +1060,7 @@ std::span<const f32> GpuAssetCache::FindMeshDefaultMorphWeights(std::string_view
     return {};
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool GpuAssetCache::ResolveCookedMesh(
     asset::AssetManager& Assets,
     std::string_view MeshLogicalPath,

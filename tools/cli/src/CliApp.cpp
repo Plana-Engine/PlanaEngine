@@ -179,6 +179,7 @@ std::string GetUsageText() {
            "  -h, --help                 Show this help message\n";
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 ParseResult ParseArgs(std::span<const std::string_view> Args) {
     ParseResult Result{};
 
@@ -527,6 +528,7 @@ int RunGameCli(int Argc, char** Argv, gameplay::IGameModule& GameModule, std::st
     }
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
     const ParseResult Parsed = ParseArgs(Args);
     if (!Parsed.Ok) {

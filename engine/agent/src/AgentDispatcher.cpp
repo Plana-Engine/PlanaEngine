@@ -1088,6 +1088,7 @@ bool AgentDispatcher::HandleEntityPatch(
     return true;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError) {
     u64 Frames = 1;
     if (!ReadOptionalU64(Params, "frames", 1, Frames, OutError)) {
@@ -1997,6 +1998,7 @@ const char* AgentToolKindToString(AgentToolKind Kind) noexcept {
 
 namespace {
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWorld) {
     nlohmann::json CompProperties = nlohmann::json::object();
     for (const core::TypeDescriptor* Desc : SourceWorld.GetRegisteredComponents()) {

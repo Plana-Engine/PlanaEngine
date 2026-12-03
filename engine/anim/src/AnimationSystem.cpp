@@ -1801,6 +1801,7 @@ void AnimationSystem::SetLodThrottleConfig(const AnimLodThrottleConfig& Config) 
     }
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void AnimationSystem::Step(
     world::World& TargetWorld,
     asset::AssetManager& Assets,

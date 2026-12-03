@@ -38,6 +38,7 @@ using rhi::ShaderStage;
     };
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 [[nodiscard]] std::vector<ShaderRecipe> BuildShaderRecipes() {
     // Kept in the original startup order.
     return {
@@ -442,6 +443,7 @@ using rhi::ShaderStage;
     };
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 [[nodiscard]] std::vector<PipelineRecipe> BuildPipelineRecipes() {
     using rhi::CullMode;
     std::vector<PipelineRecipe> Out;

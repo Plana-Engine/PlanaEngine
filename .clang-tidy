@@ -7,6 +7,7 @@ Checks: >
   -modernize-use-trailing-return-type,
   performance-*,
   -performance-enum-size,
+  readability-function-size,
   readability-identifier-naming
 WarningsAsErrors: '*'
 # Matched against the path the compiler reports, which is absolute (with backslashes on Windows).
@@ -14,6 +15,10 @@ HeaderFilterRegex: '[/\\](engine|tools|tests|games)[/\\]'
 ExcludeHeaderFilterRegex: '[/\\](build|vcpkg_installed)[/\\]'
 FormatStyle: file
 CheckOptions:
+  # AGENTS.md rule `function-size`: long functions are where agents lose context and edit the wrong spot. Older
+  # functions over the limit carry a NOLINTNEXTLINE(readability-function-size) marker until they are split.
+  - key: readability-function-size.LineThreshold
+    value: 200
   # Allocation failure is not recoverable here; without this, MSVC STL container moves (which allocate) make
   # every implicitly movable struct holding an unordered_map trip bugprone-exception-escape.
   - key: bugprone-exception-escape.IgnoredExceptions

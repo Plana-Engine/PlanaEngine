@@ -812,6 +812,7 @@ Device::~Device() {
     }
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Device::Initialize(const DeviceConfig& Config) {
     if (Impl->Initialized) {
         return true;
@@ -2278,6 +2279,7 @@ void Device::DestroyShader(ShaderHandle Handle) {
     }
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& Desc) {
     if (!IsInitialized()) {
         return {};

@@ -19,6 +19,7 @@
 
 namespace plana::runtime {
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void Runtime::RegisterCoreTuningDomains() {
     Self->TuningRegistry.Clear();
 

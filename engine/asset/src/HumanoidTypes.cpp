@@ -748,6 +748,7 @@ void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar) {
     EnsureSocket("PelvisSocket", HumanoidBoneId::Hips, HumanoidBoneId::Invalid, core::Vec3{0.0f, 0.0f, 0.0f});
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Skeleton) {
     HumanoidAvatarData Avatar{};
     Avatar.SkeletonLogicalPath = Skeleton.LogicalPath;

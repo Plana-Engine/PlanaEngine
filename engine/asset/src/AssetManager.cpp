@@ -85,6 +85,7 @@ bool ReadSingleChunkRange(
         BytesRead == static_cast<usize>(Entry.SizeBytes);
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool ParseMeshContainerFromVfs(
     const platform::VirtualFileSystem& Vfs,
     std::string_view LogicalKey,

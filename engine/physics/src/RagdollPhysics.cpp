@@ -459,6 +459,7 @@ void DestroyAllTrackedRagdolls(JoltSimulationState& Sim) {
     Sim.NextRagdollGroupId = 1u;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool PhysicsWorld::ActivateRagdoll(
     world::World& TargetWorld,
     world::EntityId Entity,

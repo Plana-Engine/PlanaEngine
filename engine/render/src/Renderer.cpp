@@ -1528,6 +1528,7 @@ struct Renderer::ImplState {
         return ShadowArrayBindless != rhi::Device::InvalidBindlessIndex;
     }
 
+    // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
     bool RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
         NewViewW = std::max(1u, NewViewW);
         NewViewH = std::max(1u, NewViewH);
@@ -2136,6 +2137,7 @@ Renderer::~Renderer() {
     }
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Renderer::Initialize(const RendererConfig& Config) {
     if (Impl->Initialized) {
         return true;
@@ -2740,6 +2742,7 @@ u64 Renderer::GetSelectedEntityId() const noexcept {
     return Impl ? Impl->SelectedEntityId : 0ULL;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void Renderer::ImplState::AppendObjectInstances(
     FrameState& F,
     usize ObjIdx,
@@ -5099,6 +5102,7 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
     Builder.ReadBuffer(F.RgActiveMorphs, rhi::ResourceState::ShaderRead);
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Renderer::RenderFrame(bool CaptureFrame) {
     PLANA_PROFILE_SCOPE("Renderer::RenderFrame");
     if (!IsInitialized()) {

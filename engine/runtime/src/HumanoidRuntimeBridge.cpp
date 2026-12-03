@@ -118,6 +118,7 @@ void ActivateRequestedRagdolls(
     );
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void SyncPostPhysicsHumanoidState(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,

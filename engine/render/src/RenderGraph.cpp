@@ -268,6 +268,7 @@ void RenderGraph::AddPass(
     }
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool RenderGraph::Compile() {
     PLANA_PROFILE_SCOPE("RenderGraph::Compile");
     ScheduledPassOrder.clear();

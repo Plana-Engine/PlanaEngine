@@ -524,6 +524,7 @@ void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn) {
     MeshIn.VertexFlags |= asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasOutlineNormal;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& SourceHash, bool GenerateLods) {
     MeshCookResult Result{};
     if (Input.Vertices.empty() || Input.Indices.empty()) {
