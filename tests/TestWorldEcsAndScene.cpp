@@ -236,7 +236,7 @@ TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y"
         {"uuid": "00000000-0000-4000-8000-00000000c001", "name": "OldCam",
          "components": {"Camera": {}, "Transform": {"rotation": [1.0, 0.0, 0.0, 0.0]}}}]})");
     CHECK_FALSE(plana::world::SceneSerializer::LoadFromJson(SceneWorld, V1Camera, Err));
-    CHECK(Err.find("migrate_scene_camera_forward.py") != std::string::npos);
+    CHECK(Err.find("no longer supported") != std::string::npos);
 
     const nlohmann::json V1NoCamera = nlohmann::json::parse(R"({"schema_version": 1, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000c002", "name": "Crate", "components": {"Transform": {}}}]})");
