@@ -179,6 +179,10 @@ struct SpringBoneJointDesc {
     // The joint cannot swing (an MMD joint with no rotation range, `extras.plana.rigid`): it stays fixed to its
     // parent, so the previous swinging joint of the chain carries it and aims at the next swinging joint instead.
     bool Rigid = false;
+    // Share of the way back to the animated pose the tail closes per 60 Hz step, in [0, 1] (KawaiiPhysics'
+    // Stiffness, `extras.plana.posePull`); 0 = off. Unlike Stiffness (a fixed push along the rest direction), it
+    // scales with how far the tail swung, so short and long bones settle alike.
+    f32 PosePull = 0.0f;
 };
 
 // One linear chain of spring joints (root -> tip). Joint[i] swings toward Joint[i + 1]; the last joint

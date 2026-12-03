@@ -100,6 +100,8 @@ struct SpringBoneSimJoint {
     f32 DragForce = 0.5f;
     // Largest swing away from the animated rest direction (radians); 0 = unlimited.
     f32 MaxAngleRad = 0.0f;
+    // Share of the way back to the animated pose closed per reference-rate step (asset::SpringBoneJointDesc).
+    f32 PosePull = 0.0f;
     // A chain rigid all the way down that has colliders: one rod that holds its animated pose and only colliders move
     // (no inertia, forces or swing limit), like an MMD skirt on locked joints that a leg still pushes aside. It
     // returns to the pose at most at MaxTailSpeedMps and never flips over a collider it sits entirely inside.

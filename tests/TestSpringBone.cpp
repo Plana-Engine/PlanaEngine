@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <numbers>
 #include <string>
@@ -297,7 +298,7 @@ TEST_CASE(
                         {"node": 2, "hitRadius": 0.02, "stiffness": 0.8, "gravityPower": 0.3,
                          "gravityDir": [0.6, -0.8, 0.0], "dragForce": 0.4},
                         {"node": 3, "hitRadius": 0.015, "stiffness": 0.7, "gravityPower": 0.2, "dragForce": 0.35,
-                         "extras": {"plana": {"maxAngle": 0.5}}},
+                         "extras": {"plana": {"maxAngle": 0.5, "posePull": 0.1}}},
                         {"node": 4, "extras": {"plana": {"rigid": true}}},
                         {"node": 6}
                     ]
@@ -344,6 +345,9 @@ TEST_CASE(
         // Plana extension: MMD joint rotation limit carried by the PMX converter.
         CHECK(Spring.Joints[0].MaxAngleRad == 0.0f);
         CHECK(Spring.Joints[1].MaxAngleRad == Catch::Approx(0.5f));
+        // KawaiiPhysics-style proportional pull toward the animated pose (converter extras).
+        CHECK(Spring.Joints[0].PosePull == 0.0f);
+        CHECK(Spring.Joints[1].PosePull == Catch::Approx(0.1f));
         CHECK_FALSE(Spring.Joints[1].Rigid);
         CHECK(Spring.Joints[2].Rigid);
         // VRM 1.0 defaults for omitted joint parameters.
@@ -375,6 +379,8 @@ TEST_CASE(
         // Unlimited joints keep the pre-M8 avatar JSON (no "max_angle_rad" key).
         CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].contains("max_angle_rad"));
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][1]["max_angle_rad"] == Catch::Approx(0.5f));
+        CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].contains("pose_pull"));
+        CHECK(Parsed["spring_bones"]["springs"][0]["joints"][1]["pose_pull"] == Catch::Approx(0.1f));
         CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][1].contains("rigid"));
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][2]["rigid"] == true);
 
@@ -392,6 +398,7 @@ TEST_CASE(
         CHECK(Reloaded.SpringBones.Springs[0].Joints[0].GravityDir.x == Catch::Approx(0.6f));
         CHECK(Reloaded.SpringBones.Springs[0].Joints[0].MaxAngleRad == 0.0f);
         CHECK(Reloaded.SpringBones.Springs[0].Joints[1].MaxAngleRad == Catch::Approx(0.5f));
+        CHECK(Reloaded.SpringBones.Springs[0].Joints[1].PosePull == Catch::Approx(0.1f));
         CHECK_FALSE(Reloaded.SpringBones.Springs[0].Joints[1].Rigid);
         CHECK(Reloaded.SpringBones.Springs[0].Joints[2].Rigid);
 
@@ -946,6 +953,52 @@ TEST_CASE("M8 SpringBone chains ride their anchor bone by the anchor inertia sha
     CHECK(Store.GetParams().AnchorInertiaScale == Catch::Approx(0.25f));
     REQUIRE(Store.LoadFromJsonString(R"({"inertia": {"anchor_inertia_scale": 3.0}})"));
     CHECK(Store.GetParams().AnchorInertiaScale == Catch::Approx(1.0f));
+}
+
+TEST_CASE("M8 SpringBone pose pull returns soft chains to the animated pose", "[anim][springbone][m8]") {
+    // KawaiiPhysics-style pull: with no VRM stiffness a shoved chain only comes back through PosePull, which moves
+    // the tail a fixed share of the way to its animated position each 60 Hz step (rate-independent under substeps).
+    const auto ShoveAndSettle = [](f32 PosePull, f32& OutPeak) {
+        asset::SpringBoneSetDesc Desc{};
+        Desc.Springs.push_back(MakeHairSpring(0.0f, 0.0f, 0.3f));
+        for (asset::SpringBoneJointDesc& Joint : Desc.Springs[0].Joints) {
+            Joint.PosePull = PosePull;
+        }
+        SolverHarness Harness(Desc);
+        REQUIRE(Harness.Rig.RigBuilt);
+        for (const anim::SpringBoneSimJoint& Joint : Harness.Rig.SimJoints) {
+            CHECK(Joint.PosePull == Catch::Approx(PosePull));
+        }
+        OutPeak = 0.0f;
+        for (int Tick = 0; Tick < 12; ++Tick) {
+            Harness.Input.EntityWorldPos = Harness.Input.EntityWorldPos.Translated(core::Vec3{0.05f, 0.0f, 0.02f});
+            Harness.Tick();
+            OutPeak = std::max(OutPeak, Harness.MaxDeviationFromRest());
+        }
+        for (int Tick = 0; Tick < 240; ++Tick) {
+            Harness.Tick();
+            REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
+        }
+        return Harness.MaxDeviationFromRest();
+    };
+    f32 FreePeak = 0.0f;
+    f32 PulledPeak = 0.0f;
+    const f32 Free = ShoveAndSettle(0.0f, FreePeak);
+    const f32 Pulled = ShoveAndSettle(0.1f, PulledPeak);
+    INFO("settled deviation without / with pose pull: " << Free << " / " << Pulled);
+    CHECK(FreePeak > 0.02f);
+    CHECK(PulledPeak > 0.02f);  // still swings visibly
+    CHECK(Free > 0.01f);  // nothing brings a stiffness-0 chain back
+    CHECK(Pulled < 1.0e-3f);
+
+    // Rig build clamps out-of-range and non-finite values.
+    asset::SpringBoneSetDesc Bad{};
+    Bad.Springs.push_back(MakeHairSpring(0.0f, 0.0f, 0.3f));
+    Bad.Springs[0].Joints[0].PosePull = 4.0f;
+    Bad.Springs[0].Joints[1].PosePull = std::numeric_limits<f32>::quiet_NaN();
+    SolverHarness Clamped(Bad);
+    CHECK(Clamped.Rig.SimJoints[0].PosePull == 1.0f);
+    CHECK(Clamped.Rig.SimJoints[1].PosePull == 0.0f);
 }
 
 TEST_CASE("M8 SpringBone colliders only push out penetration beyond the bind-pose overlap", "[anim][springbone][m8]") {
