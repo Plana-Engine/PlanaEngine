@@ -36,7 +36,7 @@ flowchart TB
 
     classDef done fill:#d9f2e3,stroke:#2e8b57,color:#1b4d33
     classDef stage fill:#fff1c9,stroke:#c99a06,color:#5c4500,font-weight:bold
-    class M0,M1,M2,M3,M4,M5,M6,M7 done
+    class M0,M1,M2,M3,M4,M5,M6,M7,M8 done
     class S1,S2,S3 stage
 ```
 
@@ -220,7 +220,7 @@ flowchart TB
 
 ---
 
-## M8: Music & Motion Timeline (`plana::audio`, `plana::anim`, `tools/cooker`, `plana::runtime`)
+## M8: Music & Motion Timeline (`plana::audio`, `plana::anim`, `tools/cooker`, `plana::runtime`) (완료)
 **목표**: Stage 1 MMD 공연에 필요한 **음악 재생·오디오 클럭, MMD 모션·카메라 타임라인 재생**을 M7 무대 광원 위에 완성
 
 - **핵심 산출물**
@@ -231,12 +231,12 @@ flowchart TB
       - **알려진 한계와 후속 후보**: 해석적 식은 구간마다 안개 밀도를 한 점에서 잡으므로 균일·높이 안개 전제입니다. 연기 기계 같은 3D 밀도 볼륨을 넣으면 다시 검토합니다. 그림자 쪽 옅은 알갱이가 실시간에서도 거슬리면 NVIDIA식(그림자맵 깊이로 빛 받는 구간을 잘라 해석적으로 적분)으로 바꿉니다. **태양 갓레이**(나무·창문 사이 방향광 빛줄기)는 프록셀 해상도로만 나오므로, 필요해지면 원신처럼 절반 해상도 레이마치 + 섀도 캐스케이드 전용 패스를 둡니다(후보, M8 범위 밖).
     - **프록셀 안개 시간 이력 거부**: 지금은 이력 거부가 없어 광원 색·강도가 바뀌면 안개가 6~7프레임 늦게 따라옵니다. 광원 키 변화에 맞춰 이력을 버리거나 약하게 섞도록 고칩니다.
     - **프록셀 격자 무늬**: 8px 타일 경계가 보이는 문제를 XY 지터 + 블러로 없앱니다.
-    - **R2 구현**: 환경 프로필 `StableFroxels`(기본 켬)가 세 가지를 한 설계로 묶습니다. ① 주입 위치에 Z와 같은 16프레임 주기의 Halton(3, 5) 서브타일 XY 지터, ② 주입은 원시 값만 쓰고 새 `TemporalFroxels` 패스가 재투영 이력을 원시 이웃(자기 + 6면 이웃)의 평균 ± 1.25σ 상자(최소/최대 안)로 클램프한 뒤 섞기, ③ 적용 패스에서 픽셀 자신의 깊이 슬라이스로 반 타일 폭 회전 4탭 읽기. 클램프만으로는 빔 주변 공간 기울기 때문에 상자가 넓어져 광원이 꺼질 때 7~13프레임 꼬리가 남아(CI 측정), 태양·로컬 광원의 안개 산란 가중치가 한 프레임에 10% 넘게 바뀌면(무대 조명 큐) 이력을 버립니다. 테스트는 광원 계단 입력 후 2프레임 이내 95% 도달, 정지 장면 프레임 간 차이가 M7 경로(`stage_haze_m7` 프로필, `StableFroxels: false`) 이하, 셀 중심 열의 휘도 곡률 비(격자 지표)가 M7 경로보다 작음을 단언합니다. FXAA·TAA 비교 열은 사용자 PC 비교 컷에서 채웁니다.
+    - **R2 구현**: 환경 프로필 `StableFroxels`(기본 켬)가 세 가지를 한 설계로 묶습니다. ① 주입 위치에 Z와 같은 16프레임 주기의 Halton(3, 5) 서브타일 XY 지터, ② 주입은 원시 값만 쓰고 새 `TemporalFroxels` 패스가 재투영 이력을 원시 이웃(자기 + 6면 이웃)의 평균 ± 1.25σ 상자(최소/최대 안)로 클램프한 뒤 섞기, ③ 적용 패스에서 픽셀 자신의 깊이 슬라이스로 반 타일 폭 회전 4탭 읽기. 클램프만으로는 빔 주변 공간 기울기 때문에 상자가 넓어져 광원이 꺼질 때 7~13프레임 꼬리가 남아(CI 측정), 태양·로컬 광원의 안개 산란 가중치가 한 프레임에 10% 넘게 바뀌면(무대 조명 큐) 이력을 버립니다. 테스트는 광원 계단 입력 후 2프레임 이내 95% 도달, 정지 장면 프레임 간 차이가 M7 경로(`stage_haze_m7` 프로필, `StableFroxels: false`) 이하, 셀 중심 열의 휘도 곡률 비(격자 지표)가 M7 경로보다 작음을 단언합니다. 기준 PC 비교(2026-12-03, M7 무대 미드 컷 1080p 정지 카메라, 자동 노출 끔, 예열 48프레임 뒤 17장): 프레임 간 차이(/255)·격자 비는 FXAA + M7 경로 0.832·1.045, FXAA + Stable 0.359·1.043, TAA + M7 경로 0.556·1.003, TAA + Stable 0.196·1.004. `StableFroxels`가 프레임 간 노이즈를 FXAA에서 57%, TAA에서 65% 줄이고, 남은 격자 비는 TAA가 거의 없앱니다(FXAA + M7 경로에서 보이던 8px 격자는 Stable에서 사라짐).
   - **`plana::audio` 코어**: `miniaudio` 백엔드(`.cpp` PIMPL 격리, `ma_node_graph` 커스텀 DSP 경계), `tools/cooker` `.paudio` 쿠킹(48kHz 통일, Raw `Opus` 패킷·`SeekTable`·Preload Head 스트리밍), 음악 스트림 재생·일시정지·탐색, 그리고 **샘플 단위 오디오 클럭**(재생 위치를 시뮬레이션 시간의 기준으로 노출). 믹싱은 항상 `miniaudio` `noDevice` 오프라인 펌핑(`audio.update`가 고정 틱마다 한 틱 분량을 당김)이라 Headless/CI가 결정적이고, 창 모드 사운드 카드는 출력 링을 비우기만 하며 링 수위가 틱 속도를 정합니다(A3). 공간 음향·사운드 큐·립싱크는 M11에서 확장
   - **MMD 모션 파이프라인 (`tools/cooker`, `plana::anim`)**:
     - `tools/cooker`: `.vmd` 본·모프·카메라·조명 키프레임을 `.passet` 애니메이션 클립으로 쿠킹(일본어 본/모프 이름 → PMX 변환 스켈레톤 매핑, VMD 베지어 보간 곡선 보존). PMX 모델은 기존 `scripts/convert_pmx_to_gltf.py` 경로를 유지하되, MMD IK 체인·부여(付与) 회전/이동 본·강체/조인트 정보를 glTF `extras` + `.cook.json`으로 함께 내보내도록 확장(변환기 쪽 완료: 본 노드 `extras.mmd`에 원래 본 이름, glTF 루트 `extras.mmd`에 변형 계층·IK·부여·강체·조인트·모프 이름표와 그룹 모프 전개를 엔진 좌표로 기록, CTest `plana_pmx_converter_test`가 절차적 PMX로 왕복 검증. 쿠커는 이 표의 변형 순서·IK·부여 본을 스켈레톤 `.passet`의 `SKMR` 청크(정준 JSON)로 옮깁니다)
-      - **`.vmd` 쿠킹 완료**: `plana_cooker motion.vmd --model model.gltf`가 VMD 베지어 곡선을 60Hz로 미리 구워(D1, 런타임 샘플러는 선형 그대로) 허용 오차 안에서 키를 줄인 `.passet` 클립을 씁니다. 본은 변환기가 남긴 CP932 이름(`name_sjis`, VMD처럼 15바이트로 잘라 비교)으로 스킨 관절에, 표정은 `<model>/mesh_0` 모프 가중치에 묶입니다. 카메라는 새 대상 종류 `CameraOrbit`(중심 3·오일러 3·거리·FOV), 조명은 `EntityField`(`DirectionalLight.color`·`DirectionalLight.sun_direction`), IK 켜기/끄기는 `IkEnabled`(Step)로 같은 클립에 담고(D2), 한 프레임 간격 카메라 키는 컷으로 보고 새 `ANCT` 청크의 컷 시각 목록에 기록합니다. 런타임 포즈 샘플러는 관절 채널만 읽고 나머지는 타임라인 바인딩 작업에서 사용합니다. 실제 MMD 데이터로 카메라 회전 부호를 확인하는 일은 사용자 PC 검증으로 남겨 둡니다
-    - `plana::anim`: MMD 다리·발끝 IK(CCD, 각도 제한) 및 부여 본 평가 순서를 지원하는 MMD 호환 포즈 평가(완료: `SolveMmdRig`가 변형 순서대로 부여 회전·이동과 CCD IK를 풀고 무릎처럼 한 축만 열린 링크는 경첩 평면에서 풀며, 단일 클립의 VMD IK 켜기/끄기 키를 반영. 엔티티 `Inspect()`의 `mmd_rig`에 남은 IK 오차 노출), MMD 강체·조인트를 SpringBone 체인으로 근사 변환(물리 연산 결과는 결정적 유지. 완료: 변환기가 동적 강체가 붙은 본을 체인으로, 본 추종 강체를 MMD 충돌 그룹별 콜라이더로 만들고 조인트 회전 한계를 `extras.plana.maxAngle`로 넘기면 솔버가 휴지 방향 기준 원뿔로 흔들림을 제한합니다. 쉬는 자세 꼬리를 이미 품은 콜라이더 그룹은 첫 틱 뒤집힘을 막기 위해 그 체인에서 뺍니다. 동적 강체가 없는 모델은 기존 본 이름 접두사 규칙으로 폴백. 엔티티 `Inspect()`의 `spring_bones`에 관통 해소·각도 제한 횟수와 최대 각속도 노출. 강성·감쇠·중력 환산 계수는 실제 모델로 사용자 PC에서 조정). 치마·긴 머리처럼 강체 간 조인트·충돌이 중요한 부위에서 근사 품질이 부족하면 Stage 1에서 Jolt 강체·조인트 시뮬레이션으로 전환할지 판단합니다(`plana::anim`은 `plana::physics`에 의존할 수 없으므로 이 경우 `plana::runtime`이 둘을 연결)
+      - **`.vmd` 쿠킹 완료**: `plana_cooker motion.vmd --model model.gltf`가 VMD 베지어 곡선을 60Hz로 미리 구워(D1, 런타임 샘플러는 선형 그대로) 허용 오차 안에서 키를 줄인 `.passet` 클립을 씁니다. 본은 변환기가 남긴 CP932 이름(`name_sjis`, VMD처럼 15바이트로 잘라 비교)으로 스킨 관절에, 표정은 `<model>/mesh_0` 모프 가중치에 묶입니다. 카메라는 새 대상 종류 `CameraOrbit`(중심 3·오일러 3·거리·FOV), 조명은 `EntityField`(`DirectionalLight.color`·`DirectionalLight.sun_direction`), IK 켜기/끄기는 `IkEnabled`(Step)로 같은 클립에 담고(D2), 한 프레임 간격 카메라 키는 컷으로 보고 새 `ANCT` 청크의 컷 시각 목록에 기록합니다. 런타임 포즈 샘플러는 관절 채널만 읽고 나머지는 타임라인 바인딩 작업에서 사용합니다. 실제 MMD 데이터로 카메라 회전 부호를 확인하는 일은 Stage 1에서 합니다
+    - `plana::anim`: MMD 다리·발끝 IK(CCD, 각도 제한) 및 부여 본 평가 순서를 지원하는 MMD 호환 포즈 평가(완료: `SolveMmdRig`가 변형 순서대로 부여 회전·이동과 CCD IK를 풀고 무릎처럼 한 축만 열린 링크는 경첩 평면에서 풀며, 단일 클립의 VMD IK 켜기/끄기 키를 반영. 엔티티 `Inspect()`의 `mmd_rig`에 남은 IK 오차 노출), MMD 강체·조인트를 SpringBone 체인으로 근사 변환(물리 연산 결과는 결정적 유지. 완료: 변환기가 동적 강체가 붙은 본을 체인으로, 본 추종 강체를 MMD 충돌 그룹별 콜라이더로 만들고 조인트 회전 한계를 `extras.plana.maxAngle`로 넘기면 솔버가 휴지 방향 기준 원뿔로 흔들림을 제한합니다. 쉬는 자세 꼬리를 이미 품은 콜라이더 그룹은 첫 틱 뒤집힘을 막기 위해 그 체인에서 뺍니다. 동적 강체가 없는 모델은 기존 본 이름 접두사 규칙으로 폴백. 엔티티 `Inspect()`의 `spring_bones`에 관통 해소·각도 제한 횟수와 최대 각속도 노출. 강성·감쇠·중력 환산 계수는 Stage 1에서 실제 모델로 조정). 치마·긴 머리처럼 강체 간 조인트·충돌이 중요한 부위에서 근사 품질이 부족하면 Stage 1에서 Jolt 강체·조인트 시뮬레이션으로 전환할지 판단합니다(`plana::anim`은 `plana::physics`에 의존할 수 없으므로 이 경우 `plana::runtime`이 둘을 연결)
   - **타임라인 재생 (`plana::runtime`)**: 본 모션·표정 모프·카메라(FOV 포함)·광원 키(M7 광원 컴포넌트 필드)를 하나의 오디오 클럭에 묶어 재생하는 범용 타임라인 컴포넌트(장르 중립, 시퀀서 UI 없음 — 타임라인 데이터는 쿠킹된 클립과 `.scene.json`으로만 정의). 오디오 클럭이 없을 때는 시뮬레이션 시간으로 폴백
     - **T1 구현**: `world::TimelineComponent`(클립·카메라 클립·음원 경로, 연주자·카메라·조명 `EntityRef`, 재생/일시정지, 탐색 요청)와 `runtime.timeline` 시스템(`audio.update` 바로 뒤, `anim.step` 앞). 시각은 매 틱 재생·탐색 시점의 기준(시각, 오디오 클럭 프레임)에서 다시 계산하고 더하지 않습니다. 연주자는 `SingleClip` + `Playing=false`로 클립 시각만 받고(자동 깜빡임 끔), 카메라는 `CameraOrbit` 채널(중심 + R=Ry·Rx·Rz 궤도, FOV), 해는 `DirectionalLight.color`·`sun_direction` 필드 채널을 따릅니다. 재생 중 컷 시각을 지나는 틱과 탐색 틱은 `CameraComponent::MarkCut()`. 탐색은 음원 위치를 옮기고 연주자 SpringBone을 리셋해 같은 시각이면 이전 위치와 무관하게 같은 결과입니다. 탐색 직전 0.5초 예열은 넣지 않았고(리셋 후 애니메이션 자세에서 다시 시작하므로 튀지는 않음), 실제 MMD 공연에서 머리카락이 어색하면 추가합니다.
     - **T2 에이전트 RPC**: `timeline.play`·`timeline.pause`·`timeline.seek`(`time_seconds` 0~86400초, 선택 `play`)·`timeline.inspect`(MCP 도구 `timeline_*`). 대상은 `uuid`/`entity_id`/`name`, 생략 시 엔티티 순서상 첫 타임라인. 응답은 재생 여부, 다음 틱에 적용될 탐색 대기 시각, 마지막 평가 시각·길이, 오디오 클럭(프레임·초·샘플레이트), 연주자·카메라·조명 바인딩(해석 여부·이름)입니다.
@@ -250,6 +250,7 @@ flowchart TB
   - 무대 기본 안개 프로필에서 R1에서 고른 빔 방식이 켜진 상태로 골든 통과, 광원 계단 입력 후 안개 2프레임 이내 수렴
   - 1080p 성능 게이트: 기준 PC GPU 6.0ms 이하, 평균 60 FPS 이상(`scripts/benchmark_m8.ps1`)
   - 창 모드 4분 재생에서 장치 재생 위치와 틱 클럭 차이 1프레임 이내(수동 확인, A3)
+  - **완료 확인 (2026-12-03, 기준 PC RTX 5080)**: 빔이 켜진 `stage_show` 골든(M7 무대, M8 고정 시각 4장) 통과, 광원 계단 2프레임 이내 수렴(R2 테스트), 렌더 없는 4분 누적 시각 오차 테스트 통과. `benchmark_m8.ps1` 2400프레임 GPU 평균 2.29ms·최대 2.70ms, 평균 프레임 2.45ms(약 410 FPS). A3는 사람이 1프레임을 귀로 판별하기 어려워 기계적으로 쟀습니다: 실제 사운드 카드 창 모드 248초 동안 2초마다 `audio`·`timeline.inspect`를 읽어, 장치 위치(콜백이 가져간 프레임 − 프리필 − 언더런)와 틱 클럭 차이가 고정 출력 지연 3프레임(2400샘플) 기준 평균 0.41·최대 1.2프레임 벗어남(틱 800샘플 단위 측정 양자화), 앞·뒤 절반 평균 −0.04·+0.003프레임으로 누적 어긋남 없음, 실행 중 새 언더런·오버플로 0(시작 때 씬 로드 중 무음 언더런 1회만).
   - `Runtime::Inspect()`의 `systems`에 오디오·타임라인 시스템이 이름·순서대로 나타남
 
 ---
@@ -262,7 +263,7 @@ flowchart TB
   - 패키징·Shipping 빌드는 전제하지 않고 개발 빌드(`--window`, `--devtools`, `--headless`)로 재생·검증합니다.
 - **검증 항목**
   - 캐릭터 룩: Toon 셰이딩·외곽선·얼굴 SDF·헤어 투과가 MMD 변환 모델(재질 이름·텍스처 규약이 VRM과 다름)에서도 `.cook.json` 오버라이드만으로 맞춰지는지
-  - 모션 재현: 원본 MMD 재생과 비교한 IK·부여 본·손가락·표정 모프 정확도, 빠른 안무에서 SpringBone 근사 안정성(관성 클램프, 관통)과 이를 위한 SpringBone `center` 공간 시뮬레이션·`VRMC_springBone_extended_collider` 지원 필요 여부
+  - 모션 재현: 원본 MMD 재생과 비교한 IK·부여 본·손가락·표정 모프 정확도(M8에서 넘어온 실제 VMD 카메라 회전 부호·무릎 방향 확인과 MMD 강체 SpringBone 근사의 강성·감쇠·중력 환산 계수 조정 포함), 빠른 안무에서 SpringBone 근사 안정성(관성 클램프, 관통)과 이를 위한 SpringBone `center` 공간 시뮬레이션·`VRMC_springBone_extended_collider` 지원 필요 여부
   - 동기화·연출: 음악 대비 모션·카메라 컷·광원 키 동기, DoF·Bloom·색보정 룩 튜닝을 DevTools + `Tuning` `Hot Reload`만으로 반복할 수 있는지(시퀀서 UI 없이 버틸 수 있는지)
   - 성능: 1080p 60 FPS(캐릭터 1~3인 + 무대 광원)
 - **산출물**: 공연 재생 게임 프로젝트(`games/<title>/`, 곡은 씬 단위로 선택하고 재생·일시정지·탐색은 입력 액션으로 제어하는 최소 규칙만 `IGameModule`로 구현 — 런타임 UI는 M11 `RmlUi` 이후), 발견된 엔진 결함·누락 목록과 Stage 2 트랙(M9~M12) 반영 계획
