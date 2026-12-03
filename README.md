@@ -28,37 +28,7 @@
 
 ### 빌드 · 실행 명령
 
-```powershell
-# Windows (SDL3 Window + Dear ImGui DevTools + Cooker + Headless + Automated Tests)
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug
-
-# Pure Headless (No SDL3 / ImGui dependency + Automated Tests)
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debug
-
-# Release Build + 1080p PBR/CSM/IBL Stress Benchmark (>= 60 FPS gate)
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-release
-powershell -ExecutionPolicy Bypass -File scripts/benchmark_m3.ps1
-
-# Cook glTF 2.0 / VRM (.gltf/.glb/.vrm) into Content-Addressed .passet + .avatar.json + asset_manifest.json
-.\build\windows-debug\bin\plana_cooker.exe --input content/models/mpfb2_human/mpfb2_human.glb --output content/cooked --prefix mpfb2_human --json
-.\build\windows-debug\bin\plana_cooker.exe --input content/models/vroid_sample_a/vroid_sample_a.vrm --output content/cooked --prefix vroid_sample_a --json
-
-# Launch Dear ImGui DevTools (M5 Humanoid Showcase + Live Tuning)
-.\build\windows-debug\bin\plana_devtools.exe --content-root content --scene engine://scenes/m5_humanoid_showcase.scene.json
-
-# Launch Content-Layer Vehicle Sandbox (IGameModule: enter/exit, arcade assists, steering Hand IK)
-.\build\windows-debug\bin\plana_vehicle_sandbox.exe --window --content-root content
-
-# Double-click / run plana.exe with no arguments: empty scene in a maximized window
-# (same as --window --maximized --scene empty; any explicit flag keeps the old headless default)
-.\build\windows-debug\bin\plana.exe
-
-# Run the look-dev day scene offscreen and compare it with its golden image (SSIM/RMSE)
-.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --golden tests/golden/lookdev_day_full_320x240.png
-
-# Start native Model Context Protocol (MCP) server over stdio for AI coding agents
-.\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
-```
+빌드, 테스트, 쿠커, Headless/MCP 실행 명령은 [AGENTS.md의 Quick Commands](AGENTS.md#1-quick-commands-configure--build--test) 한 곳에서 관리합니다.
 
 ## Documentation
 - [아키텍처 설계서 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
