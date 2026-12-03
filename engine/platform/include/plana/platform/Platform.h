@@ -2,7 +2,9 @@
 
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <span>
 #include <string>
+#include <vector>
 
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
@@ -66,6 +68,14 @@ public:
     [[nodiscard]] u32 GetWindowHeight() const noexcept;
     [[nodiscard]] void* GetNativeWindowHandle() const noexcept;
 
+    // True once for each PrintScreen key press since the last call (window mode). The CLI turns it into a screenshot
+    // (tools/cli ScreenshotKey). Kept apart from InputFrame keys: Windows sends PrintScreen down and up in one poll.
+    [[nodiscard]] bool ConsumeScreenshotKeyPress() noexcept;
+
+    // Puts an RGBA8 image on the OS clipboard as a bitmap (Windows CF_DIB) and, when Png is given, as image/png
+    // (other OSes). Window mode only: false in headless or when the OS refuses.
+    bool CopyImageToClipboard(u32 Width, u32 Height, std::span<const u8> Rgba8, std::span<const u8> Png = {});
+
     // Registers an optional raw platform event observer (used by plana::devtools in .cpp without
     // exposing <SDL3/SDL.h> in public headers).
     void SetNativeEventCallback(NativeEventCallback Callback, void* UserData) noexcept;
@@ -76,5 +86,9 @@ private:
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };
+
+// Bottom-up 24-bit BMP file (BITMAPFILEHEADER + BITMAPINFOHEADER) of an RGBA8 image; alpha is dropped. The
+// clipboard bitmap format; empty when the sizes do not match.
+[[nodiscard]] std::vector<u8> EncodeBmpRgb24(u32 Width, u32 Height, std::span<const u8> Rgba8);
 
 }  // namespace plana::platform

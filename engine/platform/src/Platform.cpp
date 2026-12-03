@@ -1,11 +1,15 @@
 #include "plana/platform/Platform.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <nlohmann/json.hpp>
+#include <string_view>
+#include <vector>
 
 #include "plana/core/Log.h"
 
@@ -229,6 +233,7 @@ struct Platform::ImplState {
     PlatformConfig Config{};
     bool Initialized = false;
     bool QuitRequested = false;
+    bool ScreenshotKeyPressed = false;
     u32 Width = 0;
     u32 Height = 0;
     u64 LastPolledTick = 0;
@@ -530,6 +535,9 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
                 case SDL_EVENT_KEY_DOWN:
                 case SDL_EVENT_KEY_UP: {
                     const bool Down = (Event.type == SDL_EVENT_KEY_DOWN);
+                    if (Down && !Event.key.repeat && Event.key.scancode == SDL_SCANCODE_PRINTSCREEN) {
+                        Impl->ScreenshotKeyPressed = true;
+                    }
                     const KeyCode MappedKey = MapSdlScancodeToKeyCode(Event.key.scancode);
                     if (MappedKey != KeyCode::Count) {
                         SetKeyBit(Impl->KeyboardMouseKeysDownMask, MappedKey, Down);
@@ -756,6 +764,126 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSeconds) {
 void Platform::InjectInput(const InputFrame& Frame) {
     std::scoped_lock Lock(Impl->InjectedMutex);
     Impl->InjectedFrames.push_back(Frame);
+}
+
+bool Platform::ConsumeScreenshotKeyPress() noexcept {
+    if (!Impl) {
+        return false;
+    }
+    const bool Pressed = Impl->ScreenshotKeyPressed;
+    Impl->ScreenshotKeyPressed = false;
+    return Pressed;
+}
+
+#if !defined(PLANA_HEADLESS_ONLY)
+namespace {
+
+// Owned by SDL between SDL_SetClipboardData and its cleanup callback.
+struct ClipboardImage {
+    std::vector<u8> Bmp;
+    std::vector<u8> Png;
+};
+
+const void* SDLCALL ProvideClipboardImage(void* UserData, const char* MimeType, size_t* OutSize) {
+    const auto* Image = static_cast<const ClipboardImage*>(UserData);
+    const std::string_view Mime = (MimeType != nullptr) ? std::string_view{MimeType} : std::string_view{};
+    const std::vector<u8>* Bytes = nullptr;
+    if (Mime == "image/bmp") {
+        Bytes = &Image->Bmp;
+    } else if (Mime == "image/png") {
+        Bytes = &Image->Png;
+    }
+    if (Bytes == nullptr || Bytes->empty()) {
+        *OutSize = 0;
+        return nullptr;
+    }
+    *OutSize = Bytes->size();
+    return Bytes->data();
+}
+
+void SDLCALL ReleaseClipboardImage(void* UserData) {
+    delete static_cast<ClipboardImage*>(UserData);
+}
+
+}  // namespace
+#endif
+
+bool Platform::CopyImageToClipboard(u32 Width, u32 Height, std::span<const u8> Rgba8, std::span<const u8> Png) {
+#if defined(PLANA_HEADLESS_ONLY)
+    (void)Width;
+    (void)Height;
+    (void)Rgba8;
+    (void)Png;
+    return false;
+#else
+    if (!Impl || !Impl->SdlInitialized || Impl->Config.Mode != PlatformMode::Window) {
+        return false;
+    }
+    auto Image = std::make_unique<ClipboardImage>();
+    Image->Bmp = EncodeBmpRgb24(Width, Height, Rgba8);
+    if (Image->Bmp.empty()) {
+        return false;
+    }
+    Image->Png.assign(Png.begin(), Png.end());
+    // SDL on Windows turns image/bmp into CF_DIB (what Paint, chat apps and browsers paste); other video drivers
+    // also offer image/png.
+    std::array<const char*, 2> MimeTypes{"image/bmp", "image/png"};
+    const size_t MimeCount = Image->Png.empty() ? 1U : 2U;
+    ClipboardImage* Owned = Image.release();
+    if (!SDL_SetClipboardData(ProvideClipboardImage, ReleaseClipboardImage, Owned, MimeTypes.data(), MimeCount)) {
+        PLANA_LOG_WARN("Platform", "Clipboard image copy failed: {}", SDL_GetError());
+        return false;
+    }
+    return true;
+#endif
+}
+
+std::vector<u8> EncodeBmpRgb24(u32 Width, u32 Height, std::span<const u8> Rgba8) {
+    const u64 PixelCount = static_cast<u64>(Width) * Height;
+    if (Width == 0 || Height == 0 || Rgba8.size() != PixelCount * 4ULL || Width > 32768U || Height > 32768U) {
+        return {};
+    }
+    constexpr u32 FileHeaderBytes = 14;
+    constexpr u32 InfoHeaderBytes = 40;
+    const u32 RowBytes = ((Width * 3U) + 3U) & ~3U;
+    const u32 PixelBytes = RowBytes * Height;
+    const u32 FileBytes = FileHeaderBytes + InfoHeaderBytes + PixelBytes;
+
+    std::vector<u8> Out(FileBytes, 0);
+    const auto PutU16 = [&Out](usize Offset, u32 Value) {
+        Out[Offset] = static_cast<u8>(Value & 0xFFU);
+        Out[Offset + 1] = static_cast<u8>((Value >> 8U) & 0xFFU);
+    };
+    const auto PutU32 = [&Out](usize Offset, u32 Value) {
+        for (usize Byte = 0; Byte < 4; ++Byte) {
+            Out[Offset + Byte] = static_cast<u8>((Value >> (8U * Byte)) & 0xFFU);
+        }
+    };
+    Out[0] = 'B';
+    Out[1] = 'M';
+    PutU32(2, FileBytes);
+    PutU32(10, FileHeaderBytes + InfoHeaderBytes);
+    PutU32(14, InfoHeaderBytes);
+    PutU32(18, Width);
+    PutU32(22, Height);  // positive height = bottom-up rows
+    PutU16(26, 1);  // planes
+    PutU16(28, 24);  // bits per pixel
+    PutU32(30, 0);  // BI_RGB
+    PutU32(34, PixelBytes);
+    PutU32(38, 2835);  // 72 DPI
+    PutU32(42, 2835);
+
+    for (u32 Row = 0; Row < Height; ++Row) {
+        const usize SrcRow = static_cast<usize>(Height - 1U - Row) * Width * 4ULL;
+        usize Dst = FileHeaderBytes + InfoHeaderBytes + (static_cast<usize>(Row) * RowBytes);
+        for (u32 Col = 0; Col < Width; ++Col) {
+            const usize Src = SrcRow + (static_cast<usize>(Col) * 4ULL);
+            Out[Dst++] = Rgba8[Src + 2];  // B
+            Out[Dst++] = Rgba8[Src + 1];  // G
+            Out[Dst++] = Rgba8[Src + 0];  // R
+        }
+    }
+    return Out;
 }
 
 void Platform::RequestQuit() noexcept {
