@@ -103,7 +103,7 @@ TEST_CASE("M6 Exit Gate: close-up character schedules every Toon / post pass wit
     const nlohmann::json RenInspect = Ren->Inspect();
     REQUIRE(RenInspect.contains("toon"));
     CHECK(RenInspect["toon"]["prepass_target_valid"].get<bool>());
-    CHECK(RenInspect["toon"]["color_lut_size"].get<u32>() == 16u);
+    CHECK(RenInspect["toon"]["color_lut_size"].get<u32>() == 0u);  // character profiles grade without a LUT
 
     // 2. Vulkan Validation Layers: zero errors / warnings (stencil prepass, feedback-free reads).
     const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
@@ -235,9 +235,11 @@ TEST_CASE(
     CHECK(Scene.PostProcess.DepthOfField.Enabled);
     CHECK(Scene.PostProcess.Bloom.Enabled);
     CHECK(Scene.PostProcess.ColorGrading.Enabled);
-    CHECK(Scene.PostProcess.ColorGrading.LutSize == 16u);
-    REQUIRE(Scene.PostProcess.ColorGrading.LutStripRgba8 != nullptr);
-    CHECK(Scene.PostProcess.ColorGrading.LutStripRgba8->size() == usize{16} * 16u * 16u * 4u);
+    // Character profiles grade with tints + saturation only: a LUT and extra contrast pushed sunlit toon skin
+    // past white under the Neutral tone mapper.
+    CHECK(Scene.PostProcess.ColorGrading.LutSize == 0u);
+    CHECK(Scene.PostProcess.ColorGrading.Contrast == Catch::Approx(1.0f));
+    CHECK(Scene.PostProcess.ColorGrading.Saturation == Catch::Approx(1.06f));
     CHECK(Scene.Toon.Shading.OutlineWidthPixels == Catch::Approx(2.0f));
 
     // 2. Humanoid head bone feeds the Toon face frame of every skinned part.
