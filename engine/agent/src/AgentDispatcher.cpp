@@ -848,13 +848,19 @@ bool AgentDispatcher::HandleEntitySpawn(
         return false;
     }
 
-    const world::EntityId ExistingEntity =
-        ExplicitUuid.IsValid() ? WorldRef.FindEntityByUuid(ExplicitUuid) : world::EntityId{};
+    // spawn only creates: changing an existing entity is entity.patch, which records just the changed fields.
+    if (ExplicitUuid.IsValid() && WorldRef.FindEntityByUuid(ExplicitUuid).IsValid()) {
+        OutError = std::format(
+            "an entity with uuid {} already exists; use entity.patch to change it",
+            ExplicitUuid.ToString()
+        );
+        return false;
+    }
 
     // Phase 1: Validate components and look_at BEFORE creating or mutating any entity.
     if (Params.contains("components") && !Params["components"].is_null()) {
         if (!WorldRef.ValidateEntityComponentsJson(
-                ExistingEntity,
+                world::EntityId{},
                 Params["components"],
                 OutError,
                 core::FieldFlags::LiveTunable
@@ -876,7 +882,7 @@ bool AgentDispatcher::HandleEntitySpawn(
 
     const nlohmann::json* SpawnComponents =
         (Params.contains("components") && !Params["components"].is_null()) ? &Params["components"] : nullptr;
-    if (!ValidateTransformParenting(WorldRef, ExistingEntity, SpawnComponents, HasLookAt, OutError)) {
+    if (!ValidateTransformParenting(WorldRef, world::EntityId{}, SpawnComponents, HasLookAt, OutError)) {
         return false;
     }
 
@@ -1793,6 +1799,18 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
     return true;
 }
 
+const char* AgentToolKindToString(AgentToolKind Kind) noexcept {
+    switch (Kind) {
+        case AgentToolKind::Query:
+            return "query";
+        case AgentToolKind::Edit:
+            return "edit";
+        case AgentToolKind::Control:
+            return "control";
+    }
+    return "control";
+}
+
 namespace {
 
 std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWorld) {
@@ -1819,6 +1837,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "world_query",
             .RpcMethod = "world.query",
+            .Kind = AgentToolKind::Query,
             .Description = "Query alive ECS entities, component values, and registered component schemas",
             .InputSchema = {
                 {"type", "object"},
@@ -1843,6 +1862,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "subsystem_inspect",
             .RpcMethod = "subsystem.inspect",
+            .Kind = AgentToolKind::Query,
             .Description =
                 "Inspect live engine subsystem state as structured JSON, or inspect per-entity runtime state "
                 "(AnimGraph/2D BlendSpace/IK/Retarget/Morphs, Jolt Physics/Ragdoll) by specifying uuid or a unique "
@@ -1867,6 +1887,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "entity_spawn",
             .RpcMethod = "entity.spawn",
+            .Kind = AgentToolKind::Edit,
             .Description = "Spawn an ECS entity in WorldPos64 coordinates with declarative components. Axes: "
                            "right-handed, +Y up, meters; every entity (cameras too) faces local +Z, right is local "
                            "-X. look_at turns local +Z toward the point",
@@ -1888,6 +1909,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "entity_patch",
             .RpcMethod = "entity.patch",
+            .Kind = AgentToolKind::Edit,
             .Description = "Modify or destroy an existing entity by uuid or unique name (partial field "
                            "patch). Axes: right-handed, +Y up, meters; every entity (cameras too) faces local +Z, "
                            "right is local -X. look_at turns local +Z toward the point",
@@ -1912,6 +1934,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "sim_step",
             .RpcMethod = "sim.step",
+            .Kind = AgentToolKind::Control,
             .Description =
                 "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
                 "then optionally observe the result in the same call. Each inputs[] entry is one frame "
@@ -1956,6 +1979,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "render_capture",
             .RpcMethod = "render.capture",
+            .Kind = AgentToolKind::Control,
             .Description = "Render current WorldScene offscreen, save PNG, and optionally run Golden Image "
                            "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
                            "'captures/<name>.png' (absolute and '..' paths are rejected)",
@@ -1978,6 +2002,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "perf_snapshot",
             .RpcMethod = "perf.snapshot",
+            .Kind = AgentToolKind::Query,
             .Description = "Capture 8-stage CPU timings, Vulkan GPU timestamp queries, arena memory, "
                            "drawcall stats, long frames and audio output underruns. gpu=false skips the GPU section "
                            "and its device wait (for sampling a live run without stalling it)",
@@ -1996,6 +2021,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "scene_load",
             .RpcMethod = "scene.load",
+            .Kind = AgentToolKind::Control,
             .Description = "Load a declarative .scene.json file via VFS and watch for hot-reload. 'path' is a "
                            "logical VFS path such as 'engine://scenes/<name>.scene.json' or "
                            "'game://scenes/<name>.scene.json'",
@@ -2011,6 +2037,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "scene_save",
             .RpcMethod = "scene.save",
+            .Kind = AgentToolKind::Control,
             .Description = "Save the loaded scene file with the changes made by entity_spawn / entity_patch since it "
                            "was loaded (values as they were set; positions the simulation moved are never saved). "
                            "'path' is a logical VFS path inside a writable mount such as "
@@ -2028,6 +2055,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "scene_clear",
             .RpcMethod = "scene.clear",
+            .Kind = AgentToolKind::Control,
             .Description = "Clear all entities and switch to an empty WorldScene",
             .InputSchema = {
                 {"type", "object"},
@@ -2040,6 +2068,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "tuning_get",
             .RpcMethod = "tuning.get",
+            .Kind = AgentToolKind::Query,
             .Description = "Read current tuning parameters for any registered tuning domain or 'all'",
             .InputSchema = {
                 {"type", "object"},
@@ -2052,7 +2081,10 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "tuning_patch",
             .RpcMethod = "tuning.patch",
-            .Description = "Patch any registered engine or game tuning domain without restart",
+            .Kind = AgentToolKind::Control,
+            .Description = "Patch any registered engine or game tuning domain without restart. Live only: nothing "
+                           "writes it back, so "
+                           "edit the tuning JSON file (hot reloaded) to keep a change",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -2070,6 +2102,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "debug_draw",
             .RpcMethod = "debug.draw",
+            .Kind = AgentToolKind::Control,
             .Description = "Emit WorldPos64 debug lines, wire boxes, wire spheres, or axes",
             .InputSchema = {
                 {"type", "object"},
@@ -2099,6 +2132,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "timeline_play",
             .RpcMethod = "timeline.play",
+            .Kind = AgentToolKind::Control,
             .Description = "Play a Timeline (default: the first one) from its current time on the audio clock",
             .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
         }
@@ -2107,6 +2141,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "timeline_pause",
             .RpcMethod = "timeline.pause",
+            .Kind = AgentToolKind::Control,
             .Description = "Pause a Timeline: time and music hold while the simulation keeps running",
             .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
         }
@@ -2118,6 +2153,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "timeline_seek",
             .RpcMethod = "timeline.seek",
+            .Kind = AgentToolKind::Control,
             .Description = "Seek a Timeline on the next tick (camera cut, SpringBone reset, music moved); "
                            "the same time gives the same state wherever playback was",
             .InputSchema = {
@@ -2131,11 +2167,25 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         AgentToolSpec{
             .McpName = "timeline_inspect",
             .RpcMethod = "timeline.inspect",
+            .Kind = AgentToolKind::Query,
             .Description = "Timeline state: time, duration, audio clock, cut / seek counts, resolved bindings",
             .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
         }
     );
 
+    for (AgentToolSpec& Tool : Tools) {
+        switch (Tool.Kind) {
+            case AgentToolKind::Query:
+                Tool.Description += ". [query: reads only]";
+                break;
+            case AgentToolKind::Edit:
+                Tool.Description += ". [edit: recorded for scene.save]";
+                break;
+            case AgentToolKind::Control:
+                Tool.Description += ". [control: drives the running engine; scene.save never keeps it]";
+                break;
+        }
+    }
     return Tools;
 }
 

@@ -26,7 +26,10 @@ constexpr const char* AgentConventionText =
     "moonlight ~ 0.3), PointLight / SpotLight.intensity_lm (60 W bulb ~ 800, stage moving head ~ 30000; a spot's "
     "cone never changes its brightness), Environment.sky_luminance_nits. Overall image brightness is the camera's "
     "Camera.exposure_ev100 (sunny day ~ 14.5, indoor ~ 8, night stage ~ 5; higher = darker): keep lights at "
-    "real-world values and change the exposure, not the lights, to brighten or darken a shot.";
+    "real-world values and change the exposure, not the lights, to brighten or darken a shot. "
+    "Each tool description ends with its kind: [query] only reads; [edit] changes the world and scene.save keeps "
+    "exactly the changed fields; [control] drives the running engine (stepping, timeline, tuning, files) and "
+    "scene.save never keeps it. Save only when the user asks.";
 
 nlohmann::json MakeMcpResult(const nlohmann::json& Id, nlohmann::json Result) {
     return nlohmann::json{
@@ -239,6 +242,11 @@ nlohmann::json McpServerBridge::HandleToolsList(const nlohmann::json& Id) const 
             {"name", Spec.McpName},
             {"description", Spec.Description},
             {"inputSchema", Spec.InputSchema},
+            {"annotations",
+             {
+                 {"readOnlyHint", Spec.Kind == AgentToolKind::Query},
+                 {"destructiveHint", Spec.Kind != AgentToolKind::Query},
+             }},
         });
     }
     return MakeMcpResult(Id, nlohmann::json{{"tools", std::move(ToolsArray)}});
