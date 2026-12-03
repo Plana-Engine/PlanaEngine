@@ -132,7 +132,11 @@ void Runtime::StepTimelines() {
             Timeline.SeekRequestSeconds = -1.0f;
             ++Timeline.SeekCount;
             Discontinuity = true;
-            Cache.StreamPlaying = false;  // Forces a stream seek below.
+            // Stop the music so a paused seek is silent; a playing seek restarts it at the new time below.
+            if (Cache.Stream.IsValid() && Cache.StreamPlaying) {
+                (void)Self->Audio.Pause(Cache.Stream);
+            }
+            Cache.StreamPlaying = false;
         } else if (!Timeline.Anchored || !Timeline.Playing) {
             // Paused (or first tick): hold the current time and keep re-anchoring to the clock.
             Timeline.AnchorTimeSeconds = static_cast<f64>(Timeline.TimeSeconds);

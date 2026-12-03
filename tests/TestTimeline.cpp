@@ -4,6 +4,7 @@
 #include <cmath>
 #include <filesystem>
 #include <glm/gtc/quaternion.hpp>
+#include <nlohmann/json.hpp>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "plana/anim/ClipChannels.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/audio/AudioEngine.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
@@ -283,6 +285,40 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
     // A seek is a discontinuity: one camera cut, no extra cut for the 2 s key it jumped over.
     CHECK(FromLater.CutSerialDelta == 1u);
     CHECK(FromStart.CutSerialDelta == 1u);
+}
+
+TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline][audio][m8]") {
+    const Silence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeConfig()));
+    const Stage S = BuildStage(Engine);
+    GetTimeline(Engine, S).AudioPath = "engine://audio/m8_stage_tone.wav";
+    GetTimeline(Engine, S).Playing = true;
+    REQUIRE(Engine.StepFrames(30) == 30ULL);
+    REQUIRE(GetTimeline(Engine, S).AudioReady);
+    const auto MusicState = [&Engine]() {
+        const nlohmann::json Streams = Engine.GetAudio().Inspect()["streams"];
+        REQUIRE(Streams.size() == 1u);
+        return Streams[0];
+    };
+    CHECK(MusicState()["playing"] == true);
+
+    // A seek with play=false (agent timeline.seek {"play": false}) must silence the music, not only hold the time.
+    GetTimeline(Engine, S).SeekRequestSeconds = 0.0f;
+    GetTimeline(Engine, S).Playing = false;
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(MusicState()["playing"] == false);
+    const u64 HeldCursor = MusicState()["cursor_frames"].get<u64>();
+    REQUIRE(Engine.StepFrames(30) == 30ULL);
+    CHECK(MusicState()["playing"] == false);
+    CHECK(MusicState()["cursor_frames"].get<u64>() == HeldCursor);
+    CHECK(GetTimeline(Engine, S).TimeSeconds == 0.0f);
+
+    // Playing again starts the music from the held time.
+    GetTimeline(Engine, S).Playing = true;
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(MusicState()["playing"] == true);
+    Engine.Shutdown();
 }
 
 TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[agent][timeline][m8]") {

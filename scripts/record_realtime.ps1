@@ -24,8 +24,9 @@
       recorder  only the recorder dropped or duplicated frames; the engine kept pace
       engine    the engine missed refreshes or underran audio (times listed in engine.hitch_events)
 
-    The clip starts where the timeline's first sound is heard (the timeline is held silent at 0 until then); video
-    is cut at the same wall-clock instant, so the clip shows the real audio/video offset a player sees.
+    Audio and video are cut at the same wall-clock instant (the play request), so the clip keeps the real
+    audio/video offset a player sees (on the reference PC video leads audio by about 40 ms; the timeline sits about
+    0.1 s into the clip).
 
     Windows only. Needs an unlocked desktop with the window unobscured, ffmpeg (on PATH, ShareX's copy, or
     -Ffmpeg), and the engine playing on the default playback device. Close other apps that make sound first.
@@ -385,7 +386,7 @@ public static class RealtimeRecorder {
     Start-Sleep -Milliseconds 300
 
     # ---- Recorders ---------------------------------------------------------------------------------------------------
-    $Total = $LeadIn + $Seconds + 0.5
+    $Total = $LeadIn + $Seconds + 1.0
     Write-Step "Recording ${GrabW}x${GrabH} at $($Origin.X),$($Origin.Y) for $([math]::Round($Total, 1)) s with $Ffmpeg"
     [RealtimeRecorder]::StartLoopback($AudioFile)
     $GrabArgs = @("-hide_banner", "-y", "-stats_period", "0.1", "-f", "gdigrab", "-framerate", $FpsArg, "-draw_mouse", "0",
@@ -452,17 +453,23 @@ public static class RealtimeRecorder {
     $Events = @()
     $MaxMs = 0.0
     $MissedSum = 0.0
+    # A 50 ms vsync block straddling a sample boundary shows as +2 in one sample and -2 in the next, so events come
+    # from the running total: one is reported when it climbs 2.5 refreshes above its level at the last event/low.
+    $EventLevel = 0.0
     for ($I = 1; $I -lt $Samples.Count; $I++) {
         $Prev = $Samples[$I - 1]
         $Cur = $Samples[$I]
         if ($Cur.MaxMs -gt $MaxMs) { $MaxMs = $Cur.MaxMs }
         $Missed = ($Cur.TotalMs - $Prev.TotalMs) / 1000.0 * $RefreshHz - ($Cur.Frames - $Prev.Frames)
         $MissedSum += $Missed
+        if ($MissedSum -lt $EventLevel) { $EventLevel = $MissedSum }
         $Under = $Cur.Underruns - $Prev.Underruns
-        if ($Missed -ge 1.5 -or $Under -gt 0) {
+        $Rise = $MissedSum - $EventLevel
+        if ($Rise -ge 2.5 -or $Under -gt 0) {
+            if ($Rise -ge 2.5) { $EventLevel = $MissedSum }
             $Events += [ordered]@{
                 timeline_seconds = [math]::Round($Prev.T - $PlayAt, 2)
-                missed_refreshes = [math]::Round($Missed, 1)
+                missed_refreshes = [math]::Round([math]::Max(0.0, $Rise), 1)
                 max_frame_ms = [math]::Round($Cur.MaxMs, 2)
                 audio_underrun_frames = [int]$Under
             }
@@ -479,26 +486,9 @@ public static class RealtimeRecorder {
     $Final = $AllProgress[$AllProgress.Count - 1]
     $CapturedSeconds = $Final.Frame / [double]$Fps
 
-    # ---- Cut where the timeline's first sound is heard, video at the same wall-clock instant, encode -----------------
-    # ffmpeg writes its reports to stderr; under "Stop", PS 5.1 turns 2>&1 native stderr into a terminating error.
+    # ---- Cut both streams at the play request (same wall-clock instant), encode ---------------------------------------
     $VideoCut = [math]::Max(0.0, $PlayAt - $VideoStart)
     $AudioCut = [math]::Max(0.0, $PlayAt - $AudioStart)
-    $ErrorActionPreference = "Continue"
-    $RawSilence = & $Ffmpeg -hide_banner -nostats -f f32le -ar $AudioRate -ac $AudioChannels -i $AudioFile `
-        -af "silencedetect=n=-50dB:d=0.05" -f null - 2>&1 | Out-String
-    $ErrorActionPreference = "Stop"
-    $AudioLatency = $null
-    foreach ($Match in [regex]::Matches($RawSilence, 'silence_end:\s*([\d\.]+)')) {
-        $SoundAt = [double]$Match.Groups[1].Value
-        if ($SoundAt -ge $AudioCut - 0.05) {
-            if ($SoundAt - $AudioCut -le 1.0) { $AudioLatency = [math]::Max(0.0, $SoundAt - $AudioCut) }
-            break
-        }
-    }
-    if ($null -ne $AudioLatency) {
-        $AudioCut += $AudioLatency
-        $VideoCut += $AudioLatency
-    }
     $Duration = [math]::Min($Seconds, $CapturedSeconds - $VideoCut)
     Write-Step "Encoding $Out ..."
     $EncodeArgs = @("-hide_banner", "-loglevel", "error", "-y",
@@ -510,6 +500,7 @@ public static class RealtimeRecorder {
     & $Ffmpeg @EncodeArgs
     if ($LASTEXITCODE -ne 0) { throw "ffmpeg encode failed" }
 
+    # ffmpeg writes this report to stderr; under "Stop", PS 5.1 turns 2>&1 native stderr into a terminating error.
     $ErrorActionPreference = "Continue"
     $LevelLog = & $Ffmpeg -hide_banner -nostats -i $Out -map 0:a -af "volumedetect" -f null - 2>&1 | Out-String
     $ErrorActionPreference = "Stop"
@@ -529,8 +520,6 @@ public static class RealtimeRecorder {
         $Explain = "no recorder drops, no missed refreshes, no audio underruns"
     }
 
-    $AudioLatencyOut = $null
-    if ($null -ne $AudioLatency) { $AudioLatencyOut = [math]::Round($AudioLatency, 3) }
     $Result = [ordered]@{
         output = $Out
         scene = $Scene
@@ -564,8 +553,7 @@ public static class RealtimeRecorder {
             sample_rate = $AudioRate
             channels = $AudioChannels
             mean_volume_db = $MeanDb
-            # Play request -> first sound in the loopback capture (engine audio latency); null = no sound found.
-            latency_after_play_seconds = $AudioLatencyOut
+            offset_video_minus_audio_start_seconds = [math]::Round($VideoStart - $AudioStart, 3)
         }
     }
     $Json = $Result | ConvertTo-Json -Depth 6
