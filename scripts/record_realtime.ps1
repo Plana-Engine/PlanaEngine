@@ -191,6 +191,7 @@ public static class RealtimeRecorder {
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out Rect r);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref Point p);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int cx, uint flags);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 
     // DWM_TIMING_INFO is declared with 1-byte packing (292 bytes); only cbSize and rateRefresh are read here.
@@ -377,6 +378,9 @@ public static class RealtimeRecorder {
     $Hwnd = $Plana.MainWindowHandle
     if ($Hwnd -eq [IntPtr]::Zero) { throw "plana.exe has no main window" }
     [void][RealtimeRecorder]::SetForegroundWindow($Hwnd)
+    # gdigrab records the screen region, so a window raised over the engine (a notification, the user switching apps)
+    # would be recorded. Keep the engine on top until it exits: HWND_TOPMOST, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE.
+    [void][RealtimeRecorder]::SetWindowPos($Hwnd, [IntPtr](-1), 0, 0, 0, 0, 0x0013)
     $Rect = New-Object RealtimeRecorder+Rect
     [void][RealtimeRecorder]::GetClientRect($Hwnd, [ref]$Rect)
     $Origin = New-Object RealtimeRecorder+Point
