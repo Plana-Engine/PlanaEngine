@@ -76,7 +76,7 @@ def primitive(shape, tint, uv_scale=(1.0, 1.0), checker=False):
     }
 
 
-def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_intensity, toon_profile, post_profile,
+def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_lux, toon_profile, post_profile,
                 track_heroine_focus=False):
     entities = [
         {
@@ -85,6 +85,7 @@ def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_intensi
                 "Camera": {
                     "far_plane": 300.0, "fov_y_degrees": fov, "near_plane": 0.05, "primary": True,
                     # Lens: the close-up keeps the heroine's face in focus wherever the camera moves.
+                    "exposure_ev100": 14.5,  # sunny day (physical light units, AGENTS.md rule 20)
                     "focus_mode": "TrackTarget" if track_heroine_focus else "Manual",
                     "focus_target_uuid": uuid(7) if track_heroine_focus else ZERO_UUID,
                     "focus_distance_m": 0.75 if track_heroine_focus else 2.0,
@@ -96,12 +97,12 @@ def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_intensi
         {
             "uuid": uuid(2), "name": "SunAndIblSky", "tag": "Environment",
             "components": {
-                "DirectionalLight": {"color": [1.0, 0.96, 0.90], "intensity": sun_intensity,
+                "DirectionalLight": {"color": [1.0, 0.96, 0.90], "illuminance_lux": sun_lux,
                                      "shadow_cascade_count": 4, "shadow_map_resolution": 2048,
                                      "shadow_max_distance": 40.0, "shadow_normal_bias": 0.012,
                                      "sun_direction": normalize(sun_direction)},
                 "Environment": {
-                    "ground_color": [0.20, 0.18, 0.17], "ibl_intensity": 1.0,
+                    "ground_color": [0.20, 0.18, 0.17], "sky_luminance_nits": 27800.0,
                     "sky_horizon_color": [0.62, 0.76, 0.94], "sky_zenith_color": [0.12, 0.30, 0.70],
                     "toon_profile": toon_profile, "post_process_profile": post_profile,
                 },
@@ -161,7 +162,7 @@ def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_intensi
             },
         },
     ]
-    scene = {"schema_version": 2, "scene_name": name, "entities": entities}
+    scene = {"schema_version": 3, "scene_name": name, "entities": entities}
     path = os.path.join(SCENE_DIR, f"{name}.scene.json")
     write_canonical(path, scene)
     print(f"[build_m6_showcase_scenes] wrote {path}")
@@ -169,11 +170,11 @@ def build_scene(name, camera_eye, camera_target, fov, sun_direction, sun_intensi
 
 def main():
     build_scene("m6_character_sidelight", [0.02, 1.36, 1.55], [0.02, 1.30, 0.0], 34.0,
-                [0.90, 0.42, 0.30], 3.4, "default", "character_showcase")
+                [0.90, 0.42, 0.30], 94500.0, "default", "character_showcase")
     build_scene("m6_character_backlight", [0.25, 1.30, 1.75], [0.02, 1.28, 0.0], 34.0,
-                [-0.35, 0.50, -0.80], 3.8, "backlight", "character_showcase")
+                [-0.35, 0.50, -0.80], 106000.0, "backlight", "character_showcase")
     build_scene("m6_character_closeup", [-0.20, 1.38, 0.72], [-0.38, 1.33, 0.02], 30.0,
-                [0.55, 0.60, 0.58], 3.4, "closeup", "character_closeup", track_heroine_focus=True)
+                [0.55, 0.60, 0.58], 94500.0, "closeup", "character_closeup", track_heroine_focus=True)
 
 
 if __name__ == "__main__":

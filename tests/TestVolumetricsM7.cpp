@@ -138,7 +138,7 @@ struct LightStepResponse {
     Response.Before = Measure(Image).Beam;
     Engine.GetWorld().EachDeterministic<world::SpotLightComponent>([&](world::EntityId,
                                                                        world::SpotLightComponent& Spot) {
-        Spot.Intensity *= IntensityScale;
+        Spot.IntensityLm *= IntensityScale;
     });
     for (u32 Frame = 0; Frame < ResponseFrames; ++Frame) {
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));

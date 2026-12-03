@@ -105,11 +105,25 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
                 "Enable GPU luminance histogram auto-exposure"
             )
             .Field(
-                "manual_exposure_ev",
-                "ManualExposureEv",
-                &EngineTuningParams::ManualExposureEv,
+                "exposure_compensation_ev",
+                "ExposureCompensationEv",
+                &EngineTuningParams::ExposureCompensationEv,
                 core::FieldFlags::Default,
-                "Exposure compensation / manual exposure EV"
+                "Exposure compensation in stops on top of the camera's EV100 (positive = brighter)"
+            )
+            .Field(
+                "auto_exposure_min_compensation_ev",
+                "AutoExposureMinCompensationEv",
+                &EngineTuningParams::AutoExposureMinCompensationEv,
+                core::FieldFlags::Default,
+                "Lowest auto-exposure adjustment in stops relative to the camera's EV100 (darkest)"
+            )
+            .Field(
+                "auto_exposure_max_compensation_ev",
+                "AutoExposureMaxCompensationEv",
+                &EngineTuningParams::AutoExposureMaxCompensationEv,
+                core::FieldFlags::Default,
+                "Highest auto-exposure adjustment in stops relative to the camera's EV100 (brightest)"
             )
             .Field(
                 "exposure_adaptation_speed",

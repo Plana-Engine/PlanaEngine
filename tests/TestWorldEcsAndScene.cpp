@@ -250,7 +250,10 @@ TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y"
     const auto* CamTrans = SceneWorld.TryGet<plana::world::TransformComponent>(SceneWorld.FindEntityByName("NewCam"));
     REQUIRE(CamTrans != nullptr);
     CHECK(Near(CamTrans->GetForward(), Vec3{0.0f, 0.0f, -1.0f}));
-    CHECK(plana::world::SceneSerializer::SaveToJson(SceneWorld).at("schema_version") == 2);
+    CHECK(
+        plana::world::SceneSerializer::SaveToJson(SceneWorld).at("schema_version") ==
+        plana::world::SceneSerializer::CurrentSchemaVersion
+    );
 }
 
 TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy SyncTransforms", "[world][ecs]") {

@@ -1,6 +1,6 @@
 {
   "scene_name": "default_sandbox",
-  "schema_version": 2,
+  "schema_version": 3,
   "entities": [
     {
       "name": "MainCamera",
@@ -8,6 +8,7 @@
       "uuid": "018f3a10-0000-4000-8000-000000000001",
       "components": {
         "Camera": {
+          "exposure_ev100": 14.5,
           "far_plane": 2000.0,
           "fov_y_degrees": 55.0,
           "near_plane": 0.1,
@@ -30,7 +31,7 @@
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.97, 0.92],
-          "intensity": 1.0,
+          "illuminance_lux": 27800.0,
           "sun_direction": [0.52, 0.78, 0.35]
         }
       }

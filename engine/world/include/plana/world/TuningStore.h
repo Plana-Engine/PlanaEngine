@@ -48,7 +48,10 @@ struct EngineTuningParams {
     TuningToneMapper ToneMapper = TuningToneMapper::Aces;
     TuningAntiAliasing AntiAliasing = TuningAntiAliasing::Fxaa;
     bool AutoExposureEnabled = true;
-    f32 ManualExposureEv = 0.0f;
+    // Stops on top of the camera's EV100 (positive = brighter); auto-exposure stays within [Min, Max] stops.
+    f32 ExposureCompensationEv = 0.0f;
+    f32 AutoExposureMinCompensationEv = -2.737f;
+    f32 AutoExposureMaxCompensationEv = 2.0f;
     f32 ExposureAdaptationSpeed = 3.0f;
     bool GpuCullingEnabled = true;
     TuningDebugView RenderDebugView = TuningDebugView::Lit;

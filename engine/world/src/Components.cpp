@@ -174,11 +174,13 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
                 "Lower hemisphere bounce albedo [r, g, b]"
             )
             .Field(
-                "ibl_intensity",
-                "IblIntensity",
-                &EnvironmentComponent::IblIntensity,
+                "sky_luminance_nits",
+                "SkyLuminanceNits",
+                &EnvironmentComponent::SkyLuminanceNits,
                 core::FieldFlags::Default,
-                "Split-Sum IBL ambient lighting multiplier"
+                "Sky luminance scale in cd/m2 (nits): brightness of the visible sky and of the ambient (IBL) light it "
+                "casts "
+                "(clear day sky ~ 28000 at EV100 14.5, night stage ~ 3 at EV100 5)"
             )
             .Field(
                 "toon_profile",
@@ -241,6 +243,14 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 &CameraComponent::Primary,
                 core::FieldFlags::Default,
                 "Marks the active viewpoint camera for RenderSync"
+            )
+            .Field(
+                "exposure_ev100",
+                "ExposureEv100",
+                &CameraComponent::ExposureEv100,
+                LensFlags,
+                "Camera exposure as EV100: higher = darker image (sunny day ~ 14.5, office ~ 8, night stage ~ 5). "
+                "Light values are physical; brighten or darken the whole image here, not on the lights"
             )
             .EnumField(
                 "focus_mode",
@@ -315,11 +325,12 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             )
             .Field("color", "Color", &DirectionalLightComponent::Color, core::FieldFlags::Default, "RGB light color")
             .Field(
-                "intensity",
-                "Intensity",
-                &DirectionalLightComponent::Intensity,
+                "illuminance_lux",
+                "IlluminanceLux",
+                &DirectionalLightComponent::IlluminanceLux,
                 core::FieldFlags::Default,
-                "Light intensity multiplier"
+                "Illuminance in lux on a surface facing the light (direct sun ~ 100000, overcast ~ 1000, "
+                "full moon ~ 0.3)"
             )
             .Field(
                 "shadow_max_distance",
@@ -359,11 +370,11 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
             .Field("enabled", "Enabled", &PointLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
             .Field("color", "Color", &PointLightComponent::Color, core::FieldFlags::Default, "RGB light color")
             .Field(
-                "intensity",
-                "Intensity",
-                &PointLightComponent::Intensity,
+                "intensity_lm",
+                "IntensityLm",
+                &PointLightComponent::IntensityLm,
                 core::FieldFlags::Default,
-                "Radiance scale at 1 m (inverse-square falloff)"
+                "Luminous power in lumens, emitted in all directions (60 W bulb ~ 800, stage wash ~ 1000)"
             )
             .Field(
                 "range_m",
@@ -396,11 +407,12 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
             .Field("enabled", "Enabled", &SpotLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
             .Field("color", "Color", &SpotLightComponent::Color, core::FieldFlags::Default, "RGB light color")
             .Field(
-                "intensity",
-                "Intensity",
-                &SpotLightComponent::Intensity,
+                "intensity_lm",
+                "IntensityLm",
+                &SpotLightComponent::IntensityLm,
                 core::FieldFlags::Default,
-                "Radiance scale at 1 m (inverse-square falloff)"
+                "Lumens of an equivalent point light (cone angles do not change brightness, as in Unreal and "
+                "Bevy); a fixture's datasheet lumens convert with SpotLumensFromFixtureLumens"
             )
             .Field(
                 "range_m",

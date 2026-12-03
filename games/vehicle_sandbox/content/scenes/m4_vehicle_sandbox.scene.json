@@ -1,7 +1,7 @@
 {
   "required_game_module": "VehicleSandbox",
   "scene_name": "m4_vehicle_sandbox",
-  "schema_version": 2,
+  "schema_version": 3,
   "entities": [
     {
       "name": "PlayerCamera",
@@ -9,6 +9,7 @@
       "uuid": "00000000-0000-4000-8000-000000000401",
       "components": {
         "Camera": {
+          "exposure_ev100": 14.5,
           "far_plane": 1200.0,
           "fov_y_degrees": 58.0,
           "near_plane": 0.1,
@@ -38,7 +39,7 @@
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.96, 0.9],
-          "intensity": 3.5,
+          "illuminance_lux": 97300.0,
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 1024,
           "shadow_max_distance": 95.0,
@@ -47,8 +48,8 @@
         },
         "Environment": {
           "ground_color": [0.16, 0.15, 0.14],
-          "ibl_intensity": 1.0,
           "sky_horizon_color": [0.6, 0.76, 0.95],
+          "sky_luminance_nits": 27800.0,
           "sky_zenith_color": [0.1, 0.28, 0.7]
         }
       }

@@ -256,6 +256,8 @@ struct ExposurePushConstants {
     u32 AutoExposureEnabled = 1;
     f32 ManualExposureLinear = 1.0f;
     u32 ForceInstantAdapt = 0;
+    f32 MinExposureScale = 0.15f;
+    f32 MaxExposureScale = 4.0f;
 };
 
 // Matches `GpuFogParams` in `Volumetrics.slang`: froxel grid, fog medium and beam list of one frame.

@@ -42,6 +42,8 @@ struct RenderEnvironmentSettings {
     core::Vec3 SkyHorizonColor{0.58f, 0.74f, 0.94f};
     core::Vec3 GroundColor{0.14f, 0.13f, 0.12f};
     core::Vec3 SunColor{1.0f, 0.96f, 0.90f};
+    // Pre-exposed values: the runtime converts physical units (lux, cd/m2) with the camera's EV100 exposure
+    // (world::light_units::ExposureFromEv100), so the renderer never sees raw physical magnitudes.
     f32 SunIntensity = 3.2f;
     f32 IblIntensity = 1.0f;
     f32 ShadowMaxDistance = 85.0f;
@@ -92,7 +94,11 @@ struct RenderPostProcessSettings {
     ToneMapOperator ToneMapper = ToneMapOperator::Aces;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Fxaa;
     bool AutoExposureEnabled = true;
-    f32 ManualExposureEv = 0.0f;
+    // Stops on top of the camera's EV100 pre-exposure (positive = brighter). Manual mode applies it directly;
+    // auto mode adds it to the metered target and clamps the result to [Min, Max] stops.
+    f32 ExposureCompensationEv = 0.0f;
+    f32 AutoExposureMinCompensationEv = -2.737f;
+    f32 AutoExposureMaxCompensationEv = 2.0f;
     f32 AdaptationSpeed = 3.0f;
     bool ForceInstantExposure = false;
     bool GpuCullingEnabled = true;

@@ -78,6 +78,29 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, SceneHeader& OutHeader,
             }
         }
     }
+    // Schema v3 stores physical light units; v2 light values were unitless multipliers and would load as
+    // near-black lux / lumens, so require the one-shot migration instead.
+    if (Version < 3) {
+        for (const nlohmann::json& EntryJson : RootJson["entities"]) {
+            if (!EntryJson.is_object() || !EntryJson.contains("components") || !EntryJson["components"].is_object()) {
+                continue;
+            }
+            const nlohmann::json& Components = EntryJson["components"];
+            for (const char* LightComponent : {"DirectionalLight", "PointLight", "SpotLight", "Environment"}) {
+                if (Components.contains(LightComponent)) {
+                    OutError = std::format(
+                        "scene schema_version {} stores unitless light values ({}); run 'python "
+                        "scripts/migrate_scene_light_units.py <scene.json>' to upgrade it to schema_version {} "
+                        "(lux / lumens / nits with a camera EV100)",
+                        Version,
+                        LightComponent,
+                        SceneSerializer::CurrentSchemaVersion
+                    );
+                    return false;
+                }
+            }
+        }
+    }
     return true;
 }
 

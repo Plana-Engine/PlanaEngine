@@ -13,6 +13,8 @@ struct ExposurePushConstants {
     uint AutoExposureEnabled;
     float ManualExposureLinear;
     uint ForceInstantAdapt;
+    float MinExposureScale;
+    float MaxExposureScale;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -93,7 +95,10 @@ void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
         float AvgLogLum =
             (clamp(WeightedAvgBin, 0.0, 254.0) / 254.0) * Push.LogLumRange + Push.MinLogLum;
         float AvgLum = clamp(exp2(AvgLogLum), 0.04, 16.0);
-        float TargetExposure = clamp((0.18 / AvgLum) * Push.TargetExposureScale, 0.15, 4.0);
+        // The HDR target is already pre-exposed by the camera's EV100, so this is the auto-exposure adjustment
+        // on top of it, clamped to the tuning's [Min, Max] compensation stops.
+        float TargetExposure =
+            clamp((0.18 / AvgLum) * Push.TargetExposureScale, Push.MinExposureScale, Push.MaxExposureScale);
 
         float PrevExposure =
             ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];

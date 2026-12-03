@@ -19,6 +19,7 @@
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/LightUnits.h"
 #include "plana/world/SceneSerializer.h"
 
 namespace plana::runtime {
@@ -87,11 +88,12 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     Scene.SimTick = Self->Stats.SimTicksExecuted;
     Scene.DeltaSeconds = static_cast<f32>(Self->Config.FixedTimestepSeconds);
     Scene.UsePbrPipeline = EngineParams.EnablePbrPipeline;
-    Scene.Environment.IblIntensity = EngineParams.AmbientIntensity;
     Scene.PostProcess.ToneMapper = ToRenderToneMapper(EngineParams.ToneMapper);
     Scene.PostProcess.AntiAliasing = ToRenderAntiAliasing(EngineParams.AntiAliasing);
     Scene.PostProcess.AutoExposureEnabled = EngineParams.AutoExposureEnabled;
-    Scene.PostProcess.ManualExposureEv = EngineParams.ManualExposureEv;
+    Scene.PostProcess.ExposureCompensationEv = EngineParams.ExposureCompensationEv;
+    Scene.PostProcess.AutoExposureMinCompensationEv = EngineParams.AutoExposureMinCompensationEv;
+    Scene.PostProcess.AutoExposureMaxCompensationEv = EngineParams.AutoExposureMaxCompensationEv;
     Scene.PostProcess.AdaptationSpeed = EngineParams.ExposureAdaptationSpeed;
     Scene.PostProcess.GpuCullingEnabled = EngineParams.GpuCullingEnabled;
     Scene.PostProcess.DebugViewMode = static_cast<u32>(EngineParams.RenderDebugView);
@@ -106,6 +108,9 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
 
     bool FoundPrimaryCamera = false;
     bool FoundAnyCamera = false;
+    // Physical light units (AGENTS.md rule 20): lux / lumens / nits are pre-exposed with the active camera's EV100
+    // here, so the renderer receives display-range values (no camera = the CameraComponent default EV100).
+    f32 Exposure = world::light_units::ExposureFromEv100(world::CameraComponent{}.ExposureEv100);
     Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
         [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::CameraComponent& Cam) {
             if (FoundPrimaryCamera) {
@@ -133,6 +138,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                 Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FocusDistance);
                 Scene.PostProcess.DepthOfField.ApertureFStop = std::clamp(Cam.ApertureFStop, 0.5f, 64.0f);
                 Scene.PostProcess.DepthOfField.SensorHeightMm = std::clamp(Cam.SensorHeightMm, 4.0f, 100.0f);
+                Exposure = world::light_units::ExposureFromEv100(std::clamp(Cam.ExposureEv100, -10.0f, 30.0f));
                 FoundAnyCamera = true;
                 if (Cam.Primary) {
                     FoundPrimaryCamera = true;
@@ -147,7 +153,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
             if (!FoundSun && glm::dot(Light.SunDirection, Light.SunDirection) > 1e-8f) {
                 Scene.SunDirection = glm::normalize(Light.SunDirection);
                 Scene.Environment.SunColor = Light.Color;
-                Scene.Environment.SunIntensity = Light.Intensity;
+                Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
                 Scene.Environment.ShadowMaxDistance = Light.ShadowMaxDistance;
                 Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
                 Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
@@ -163,7 +169,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
         static_cast<u32>(std::clamp(EngineParams.LocalShadowAtlasResolution, 512, 8192));
     Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::PointLightComponent>(
         [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::PointLightComponent& Light) {
-            if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.Intensity > 0.0f)) {
+            if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
             }
             Scene.LocalLights.push_back(
@@ -172,7 +178,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                     .WorldPosition = Trans.Position,
                     .Direction = Trans.GetForward(),
                     .Color = Light.Color,
-                    .Intensity = Light.Intensity,
+                    .Intensity = world::light_units::CandelaFromLumens(Light.IntensityLm) * Exposure,
                     .RangeM = Light.RangeM,
                     .InnerConeRadians = 0.0f,
                     .OuterConeRadians = 0.0f,
@@ -186,7 +192,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     );
     Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::SpotLightComponent>(
         [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::SpotLightComponent& Light) {
-            if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.Intensity > 0.0f)) {
+            if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
             }
             const f32 Outer = glm::radians(std::clamp(Light.OuterConeDeg, 0.5f, 89.0f));
@@ -197,7 +203,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                     .WorldPosition = Trans.Position,
                     .Direction = Trans.GetForward(),
                     .Color = Light.Color,
-                    .Intensity = Light.Intensity,
+                    .Intensity = world::light_units::CandelaFromLumens(Light.IntensityLm) * Exposure,
                     .RangeM = Light.RangeM,
                     .InnerConeRadians = Inner,
                     .OuterConeRadians = Outer,
@@ -210,6 +216,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
         }
     );
 
+    Scene.Environment.IblIntensity =
+        world::EnvironmentComponent{}.SkyLuminanceNits * Exposure * EngineParams.AmbientIntensity;
     bool FoundEnvironment = false;
     std::string ToonProfileName;
     std::string PostProcessProfileName;
@@ -223,7 +231,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
             Scene.Environment.SkyZenithColor = Env.SkyZenithColor;
             Scene.Environment.SkyHorizonColor = Env.SkyHorizonColor;
             Scene.Environment.GroundColor = Env.GroundColor;
-            Scene.Environment.IblIntensity = Env.IblIntensity * EngineParams.AmbientIntensity;
+            Scene.Environment.IblIntensity = Env.SkyLuminanceNits * Exposure * EngineParams.AmbientIntensity;
             Scene.UsePbrPipeline = true;
             FoundEnvironment = true;
         }
