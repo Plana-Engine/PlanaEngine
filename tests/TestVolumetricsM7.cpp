@@ -91,6 +91,26 @@ struct Regions {
     };
 }
 
+// M8 R1: mean absolute 4-neighbor Laplacian of luma (0..1) over a pixel rectangle: the per-pixel speckle a dithered
+// beam leaves after TAA. Smooth gradients and soft shadow edges contribute little.
+[[nodiscard]] double HighFrequencyNoise(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1) {
+    const auto Luma = [&](u32 X, u32 Y) {
+        const usize Index = ((static_cast<usize>(Y) * Image.Width) + X) * 4u;
+        return ((0.2126 * Image.Pixels[Index]) + (0.7152 * Image.Pixels[Index + 1u]) +
+                (0.0722 * Image.Pixels[Index + 2u])) /
+            255.0;
+    };
+    double Sum = 0.0;
+    u64 Count = 0;
+    for (u32 Y = std::max(Y0, 1u); Y + 1u < std::min(Y1, Image.Height); ++Y) {
+        for (u32 X = std::max(X0, 1u); X + 1u < std::min(X1, Image.Width); ++X) {
+            Sum += std::abs((4.0 * Luma(X, Y)) - Luma(X - 1u, Y) - Luma(X + 1u, Y) - Luma(X, Y - 1u) - Luma(X, Y + 1u));
+            ++Count;
+        }
+    }
+    return (Count > 0u) ? (Sum / static_cast<double>(Count)) : 0.0;
+}
+
 // M8 W0: light step harness. Holds the camera still, lets the fog history settle, multiplies every spot light's
 // intensity by IntensityScale between two rendered frames, and records the beam-region luma of each rendered frame
 // after the step. R2 (fog history clamp) asserts FramesTo95Percent <= 2.
@@ -147,10 +167,11 @@ TEST_CASE("Environment look profiles validate fog parameters", "[runtime][volume
     Params.FogDensity = 0.05f;
     Params.ApplyTo(Settings);
     CHECK(Settings.Enabled);
-    CHECK(Settings.BeamMethod == render::SpotBeamMethod::Raymarch);
-    Params.BeamMethod = render::SpotBeamMethod::Mesh;
+    CHECK(Settings.BeamMethod == render::SpotBeamMethod::Analytic);
+    CHECK(Settings.BeamMaxLights == 8u);
+    Params.BeamMethod = render::SpotBeamMethod::Raymarch;
     Params.ApplyTo(Settings);
-    CHECK(Settings.BeamMethod == render::SpotBeamMethod::Mesh);
+    CHECK(Settings.BeamMethod == render::SpotBeamMethod::Raymarch);
 
     runtime::EnvironmentLookParams Bad = Params;
     Bad.FroxelSlices = 4u;
@@ -566,6 +587,20 @@ TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[ren
     CHECK(Unshadowed > ClearBeam + 0.05);
     CHECK((Shadowed - ClearBeam) < 0.5 * (Unshadowed - ClearBeam));
 
+    // Noise guard (the analytic shadow taps are dithered; the PC comparison caught IGN / R2 stripes the eye sees but
+    // a mean does not): around the shaft, the settled analytic beam is no speckier than the ray march reference.
+    const auto CaptureNoise = [&](const char* Profile) {
+        SetFogProfile(Engine, Profile);
+        REQUIRE(Engine.StepFrames(32) == 32ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return HighFrequencyNoise(Image, 120, 20, 200, 110);
+    };
+    const double AnalyticNoise = CaptureNoise("stage_haze_beams_analytic");
+    const double RaymarchNoise = CaptureNoise("stage_haze_beams");
+    WARN("shadowed beam noise: analytic " << AnalyticNoise << " raymarch " << RaymarchNoise);
+    CHECK(AnalyticNoise <= (RaymarchNoise * 1.25) + 1.0e-3);
+
     const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
     CHECK(Val.ErrorCount == 0u);
     CHECK(Val.WarningCount == 0u);
@@ -574,7 +609,7 @@ TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[ren
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
-TEST_CASE("M8 beam methods all draw the spot beam", "[render][volumetrics][m8]") {
+TEST_CASE("M8 analytic beams match the ray march reference", "[render][volumetrics][m8]") {
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
@@ -597,10 +632,8 @@ TEST_CASE("M8 beam methods all draw the spot beam", "[render][volumetrics][m8]")
         const char* Profile = "";
         const char* Method = "";
     };
-    static constexpr std::array<MethodCase, 4> Cases = {{
+    static constexpr std::array<MethodCase, 2> Cases = {{
         {.Profile = "stage_haze_beams", .Method = "raymarch"},
-        {.Profile = "stage_haze_beams_half", .Method = "raymarch_half"},
-        {.Profile = "stage_haze_beams_mesh", .Method = "mesh"},
         {.Profile = "stage_haze_beams_analytic", .Method = "analytic"},
     }};
     double RaymarchGain = 0.0;

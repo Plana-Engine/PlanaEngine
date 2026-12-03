@@ -289,8 +289,6 @@ struct VolumetricPushConstants {
     u32 ScatterPrevBindless = 0;
     u32 IntegratedBindless = 0;
     u32 DepthTextureBindless = 0;
-    // Half-resolution beam buffer (RaymarchHalf): float4(in-scatter, view depth) per half-resolution pixel.
-    u32 BeamHalfBindless = 0;
     // StableFroxels: this frame's injected froxels before the temporal pass.
     u32 RawBindless = 0;
 };

@@ -8,14 +8,10 @@
 //    accumulates. Without it (M7 path) the injection blends the unclamped history itself.
 // 2. IntegrateFroxels (compute): front-to-back accumulation per froxel column -> (in-scatter, transmittance).
 // 3. ApplyFragment: samples the integrated volume at the pixel's depth and adds the spot lights picked as beams,
-//    by the beam method in GpuFogParams.Flags (M8 R1 compares them):
-//    - Raymarch: marches each beam cone here with the shadow atlas.
-//    - RaymarchHalf: MarchBeamsHalf (compute) marches at half resolution with half the steps; this pass upsamples
-//      it by depth.
-//    - Analytic: closed-form in-scatter along the pixel's chord through each cone; shadow-casting spots add one
-//      dithered shadow tap per chord segment.
-//    - Mesh: nothing here; BeamMeshVertex / BeamMeshFragment draw a cone per beam afterwards and add the chord's
-//      closed-form in-scatter with a few shadow taps, only where the cone covers the screen.
+//    by the beam method in GpuFogParams.Flags (M8 R1 kept two of four):
+//    - Analytic (stage default): closed-form in-scatter along the pixel's chord through each cone; shadow-casting
+//      spots add one dithered shadow tap per chord segment.
+//    - Raymarch: marches each beam cone here with the shadow atlas (quality reference).
 //    Output (scatter, transmittance) is blended as dst * a + src. StableFroxels reads the integrated volume with
 //    4 taps around the pixel at the pixel's own depth slice (blurs the tile grid, never mixes depths).
 
@@ -28,7 +24,6 @@ struct VolumetricPushConstants {
     uint ScatterPrevBindless;
     uint IntegratedBindless;
     uint DepthTextureBindless;
-    uint BeamHalfBindless;
     uint RawBindless;
 };
 
@@ -54,15 +49,11 @@ struct GpuFogParams {
 
 // Beam methods (render::SpotBeamMethod).
 static const uint BeamMethodRaymarch = 0u;
-static const uint BeamMethodRaymarchHalf = 1u;
-static const uint BeamMethodMesh = 2u;
-static const uint BeamMethodAnalytic = 3u;
+static const uint BeamMethodAnalytic = 1u;
 static const uint FogFlagStableFroxels = 1u << 2u;
 static const uint FogFlagXyJitter = 1u << 3u;
 // History clamp box: raw neighborhood mean +/- HistoryClampSigma standard deviations (within its min / max).
 static const float HistoryClampSigma = 1.25;
-// Keep in sync with BeamMeshSegments in Renderer.cpp (vertex count = segments * 6).
-static const uint BeamMeshSegments = 24u;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -613,150 +604,6 @@ float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir
     return Scatter;
 }
 
-uint2 HalfBeamSize(GpuSceneGlobals Globals) {
-    return (uint2(Globals.ViewportSizeAndInv.xy) + 1u) / 2u;
-}
-
-// RaymarchHalf: one ray per 2x2 pixel block (its top-left pixel), half the full-resolution steps. Writes
-// float4(in-scatter, view depth) for the depth-aware upsample in ApplyFragment.
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void MarchBeamsHalf(uint3 Id : SV_DispatchThreadID) {
-    GpuSceneGlobals Globals = LoadGlobals();
-    GpuFogParams Fog = LoadFogParams();
-    uint2 HalfSize = HalfBeamSize(Globals);
-    if (Id.x >= HalfSize.x || Id.y >= HalfSize.y) {
-        return;
-    }
-    float2 PixelPos = min(float2(Id.xy * 2u) + 0.5, Globals.ViewportSizeAndInv.xy - 0.5);
-    float ViewDepth = LoadViewDepth(Globals, Fog, PixelPos * Globals.ViewportSizeAndInv.zw);
-    float3 Scatter = float3(0.0, 0.0, 0.0);
-    if (Globals.LocalLightCount > 0u) {
-        float3 RayDir;
-        float MaxT;
-        PixelRay(Globals, Fog, PixelPos, ViewDepth, RayDir, MaxT);
-        float Noise = InterleavedGradientNoise(float2(Id.xy), Fog.FrameIndex);
-        Scatter = MarchAllBeams(Globals, Fog, RayDir, MaxT, max(Fog.BeamSteps / 2u, 4u), Noise);
-    }
-    if (any(isnan(Scatter)) || any(isinf(Scatter))) {
-        Scatter = float3(0.0, 0.0, 0.0);
-    }
-    FroxelWriteBuffers[NonUniformResourceIndex(Push.BeamHalfBindless)][Id.y * HalfSize.x + Id.x] =
-        float4(Scatter, ViewDepth);
-}
-
-// Bilinear upsample of the half-resolution beams, each tap weighted down by its relative depth difference so beams
-// do not bleed across silhouettes.
-float3 UpsampleHalfBeams(GpuSceneGlobals Globals, float2 PixelPos, float ViewDepth) {
-    uint2 HalfSize = HalfBeamSize(Globals);
-    float2 H = max((PixelPos - 0.5) * 0.5, float2(0.0, 0.0));
-    uint2 I0 = min(uint2(floor(H)), HalfSize - 1u);
-    uint2 I1 = min(I0 + 1u, HalfSize - 1u);
-    float2 F = saturate(H - float2(I0));
-    float3 Sum = float3(0.0, 0.0, 0.0);
-    float WeightSum = 0.0;
-    [unroll]
-    for (uint Corner = 0u; Corner < 4u; ++Corner) {
-        uint2 Sel = uint2(Corner & 1u, Corner >> 1u);
-        uint2 I = uint2(Sel.x != 0u ? I1.x : I0.x, Sel.y != 0u ? I1.y : I0.y);
-        float Bilinear = (Sel.x != 0u ? F.x : 1.0 - F.x) * (Sel.y != 0u ? F.y : 1.0 - F.y);
-        float4 Tap = FroxelReadBuffers[NonUniformResourceIndex(Push.BeamHalfBindless)][I.y * HalfSize.x + I.x];
-        float RelDiff = abs(Tap.w - ViewDepth) / max(ViewDepth, 1e-3);
-        float Weight = (Bilinear + 1e-3) / (RelDiff + 0.01);
-        Sum += Tap.rgb * Weight;
-        WeightSum += Weight;
-    }
-    return Sum / max(WeightSum, 1e-6);
-}
-
-struct BeamMeshOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float3 CameraRelPos : TEXCOORD0;
-    [[vk::location(1)]] nointerpolation uint Beam : TEXCOORD1;
-};
-
-// Mesh beams: instance = beam, BeamMeshSegments side triangles (apex fan) then as many cap triangles. The ring is
-// the polygon circumscribing the cone's base circle, so the mesh covers every pixel whose ray meets the cone.
-[shader("vertex")]
-BeamMeshOutput BeamMeshVertex(uint VertexId : SV_VertexID, uint InstanceId : SV_InstanceID) {
-    GpuSceneGlobals Globals = LoadGlobals();
-    GpuFogParams Fog = LoadFogParams();
-    BeamMeshOutput Out;
-    Out.Beam = InstanceId;
-    Out.CameraRelPos = float3(0.0, 0.0, 0.0);
-    // Degenerate (zero-area) triangles for unused instances.
-    Out.Position = float4(-2.0, -2.0, 0.5, 1.0);
-    if (InstanceId >= Fog.BeamCount) {
-        return Out;
-    }
-    uint LightIndex = Fog.BeamLightIndices[InstanceId >> 2u][InstanceId & 3u];
-    if (LightIndex >= Globals.LocalLightCount) {
-        return Out;
-    }
-    GpuLocalLight Light = LoadLocalLight(Globals, LightIndex);
-    float3 Apex = Light.PositionAndRange.xyz;
-    float Range = Light.PositionAndRange.w;
-    float3 Axis = normalize(Light.DirectionAndCosOuter.xyz);
-    float CosOuter = clamp(Light.DirectionAndCosOuter.w, 0.05, 0.9999);
-    float TanOuter = sqrt(max(1.0 - CosOuter * CosOuter, 0.0)) / CosOuter;
-    float Radius = Range * TanOuter / cos(Pi / float(BeamMeshSegments));
-    float3 Up = (abs(Axis.y) > 0.99) ? float3(0.0, 0.0, 1.0) : float3(0.0, 1.0, 0.0);
-    float3 BasisX = normalize(cross(Up, Axis));
-    float3 BasisY = cross(Axis, BasisX);
-    float3 BaseCenter = Apex + Axis * Range;
-
-    uint Tri = VertexId / 3u;
-    uint Corner = VertexId - Tri * 3u;
-    bool Cap = Tri >= BeamMeshSegments;
-    uint Segment = Cap ? Tri - BeamMeshSegments : Tri;
-    float3 P;
-    if (Corner == 0u) {
-        P = Cap ? BaseCenter : Apex;
-    } else {
-        uint RingVertex = Segment + (((Corner == 1u) != Cap) ? 0u : 1u);
-        float Angle = 2.0 * Pi * float(RingVertex % BeamMeshSegments) / float(BeamMeshSegments);
-        P = BaseCenter + (BasisX * cos(Angle) + BasisY * sin(Angle)) * Radius;
-    }
-    Out.CameraRelPos = P;
-    Out.Position = mul(Globals.CameraRelativeViewProj, float4(P, 1.0));
-    return Out;
-}
-
-[shader("fragment")]
-float4 BeamMeshFragment(BeamMeshOutput Input) : SV_Target0 {
-    GpuSceneGlobals Globals = LoadGlobals();
-    GpuFogParams Fog = LoadFogParams();
-    uint LightIndex = Fog.BeamLightIndices[Input.Beam >> 2u][Input.Beam & 3u];
-    if (Input.Beam >= Fog.BeamCount || LightIndex >= Globals.LocalLightCount) {
-        discard;
-    }
-    GpuLocalLight Light = LoadLocalLight(Globals, LightIndex);
-    float2 PixelPos = Input.Position.xy;
-    float ViewDepth = LoadViewDepth(Globals, Fog, PixelPos * Globals.ViewportSizeAndInv.zw);
-    float3 RayDir;
-    float MaxT;
-    PixelRay(Globals, Fog, PixelPos, ViewDepth, RayDir, MaxT);
-    float T0;
-    float T1;
-    if (!SpotConeChord(Light, RayDir, T0, T1)) {
-        discard;
-    }
-    // Both faces of the convex mesh rasterize; only the far one (past the chord's middle) adds the chord.
-    if (dot(Input.CameraRelPos, RayDir) < 0.5 * (T0 + T1)) {
-        discard;
-    }
-    T0 = max(T0, Fog.DepthParams.x);
-    T1 = min(T1, MaxT);
-    if (T1 <= T0) {
-        discard;
-    }
-    float3 Scatter = ChordSpotBeam(Globals, Fog, Light, RayDir, T0, T1, 4u, true, BeamShadowDither(PixelPos, Fog.FrameIndex));
-    if (any(isnan(Scatter)) || any(isinf(Scatter))) {
-        Scatter = float3(0.0, 0.0, 0.0);
-    }
-    return float4(Scatter, 1.0);
-}
-
 // Integrated (in-scatter, transmittance) in front of a continuous slice coordinate; Xy in froxel units.
 float4 SampleIntegratedVolume(GpuFogParams Fog, float2 Xy, float Slice) {
     // Integrated value z holds the column up to slice boundary z + 1.
@@ -791,19 +638,14 @@ float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
     float Transmittance = saturate(Volume.a);
 
     if (Fog.BeamCount > 0u && Globals.LocalLightCount > 0u) {
-        uint Method = Fog.Flags & 3u;
-        if (Method == BeamMethodRaymarchHalf) {
-            Scatter += UpsampleHalfBeams(Globals, PixelPos, ViewDepth);
-        } else if (Method == BeamMethodRaymarch || Method == BeamMethodAnalytic) {
-            float3 RayDir;
-            float MaxT;
-            PixelRay(Globals, Fog, PixelPos, ViewDepth, RayDir, MaxT);
-            if (Method == BeamMethodAnalytic) {
-                Scatter += AnalyticAllBeams(Globals, Fog, RayDir, MaxT, BeamShadowDither(PixelPos, Fog.FrameIndex));
-            } else {
-                Scatter += MarchAllBeams(Globals, Fog, RayDir, MaxT, Fog.BeamSteps,
-                                         InterleavedGradientNoise(PixelPos, Fog.FrameIndex));
-            }
+        float3 RayDir;
+        float MaxT;
+        PixelRay(Globals, Fog, PixelPos, ViewDepth, RayDir, MaxT);
+        if ((Fog.Flags & 3u) == BeamMethodAnalytic) {
+            Scatter += AnalyticAllBeams(Globals, Fog, RayDir, MaxT, BeamShadowDither(PixelPos, Fog.FrameIndex));
+        } else {
+            Scatter += MarchAllBeams(Globals, Fog, RayDir, MaxT, Fog.BeamSteps,
+                                     InterleavedGradientNoise(PixelPos, Fog.FrameIndex));
         }
     }
     if (any(isnan(Scatter)) || any(isinf(Scatter))) {

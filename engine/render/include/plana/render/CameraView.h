@@ -316,18 +316,15 @@ struct RenderLocalLightSettings {
 
 // M7 volumetric fog and light scattering ("environment" tuning domain, picked by
 // world::EnvironmentComponent::FogProfile). Disabled = no volumetric passes run.
-// How spot beams (spot lights with VolumetricScale > 0 picked for beams) are drawn. M8 R1 compares these; the
-// winner becomes the stage default.
+// How spot beams (spot lights with VolumetricScale > 0 picked for beams) are drawn. M8 R1 compared four methods and
+// kept Analytic (the default) plus Raymarch as the quality reference; RaymarchHalf (upsample noise) and Mesh (costlier
+// and noisier than Analytic) were removed.
 enum class SpotBeamMethod : u8 {
-    // Full-resolution ray march of each beam cone with the shadow atlas (M7).
+    // Full-resolution ray march of each beam cone with the shadow atlas (M7). Reference for Analytic.
     Raymarch = 0,
-    // The same march at half resolution with half the steps, upsampled by depth in the fog apply pass.
-    RaymarchHalf = 1,
-    // A cone mesh per beam drawn over the HDR color: closed-form in-scatter along the pixel's chord through the cone
-    // with a few shadow atlas taps, only on the pixels the cone covers.
-    Mesh = 2,
-    // Closed-form in-scatter per pixel and beam in the fog apply pass, without shadows.
-    Analytic = 3,
+    // Closed-form in-scatter per pixel and beam in the fog apply pass; spots with a shadow atlas tile add one
+    // dithered shadow tap per chord segment (performer shadow shafts).
+    Analytic = 1,
 };
 
 struct RenderVolumetricSettings {
@@ -355,9 +352,9 @@ struct RenderVolumetricSettings {
     // Spot lights with VolumetricScale > 0 drawn as beams (BeamMethod) instead of froxel in-scatter, up to
     // BeamMaxLights by priority; the rest stay in the froxels. BeamSteps is the full-resolution march step count.
     bool SpotBeamRaymarch = false;
-    u32 BeamMaxLights = 16;
+    u32 BeamMaxLights = 8;
     u32 BeamSteps = 24;
-    SpotBeamMethod BeamMethod = SpotBeamMethod::Raymarch;
+    SpotBeamMethod BeamMethod = SpotBeamMethod::Analytic;
     // M8 R2: per-frame XY sub-tile jitter of the froxel samples, reprojected history clamped to the current
     // neighborhood (fast response to light changes), and a 4-tap blur when the volume is applied (no tile grid).
     // false = the M7 path (centered XY, unclamped history, single tap), kept for comparisons.
