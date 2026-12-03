@@ -6,17 +6,15 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Random.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/world/SystemScheduler.h"
 
 namespace plana::physics {
 class PhysicsWorld;
-}
-
-namespace plana::platform {
-class VirtualFileSystem;
 }
 
 namespace plana::world {
@@ -36,15 +34,42 @@ struct GameStepInfo {
     const platform::ResolvedInputActions* ResolvedInput = nullptr;
 };
 
+// The part of InputActionMap game code may use: register its own contexts and pick the active one. Input is read
+// only through GameStepInfo::ResolvedInput; loading or saving bindings and evaluating frames stay with the engine.
+class GameInputContexts {
+public:
+    GameInputContexts() = default;
+    explicit GameInputContexts(platform::InputActionMap& InMap) noexcept
+        : Map(&InMap) {}
+
+    void RegisterContext(std::string Name, platform::InputContextBindings Bindings);
+    [[nodiscard]] bool HasContext(std::string_view Name) const;
+    void SetActiveContext(std::string_view Name);
+    [[nodiscard]] std::string GetActiveContext() const;
+
+private:
+    platform::InputActionMap* Map = nullptr;
+};
+
 // Non-owning engine service view exposed to IGameModule without creating a reverse dependency on
 // plana::runtime (respects VerifyModuleDag.cmake: gameplay -> core, platform, world, physics).
+// No file system access: game state lives in components and Tuning, never in files the game writes itself.
 struct GameModuleContext {
     world::World* ActiveWorld = nullptr;
     physics::PhysicsWorld* Physics = nullptr;
-    platform::InputActionMap* InputActions = nullptr;
-    platform::VirtualFileSystem* Vfs = nullptr;
+    GameInputContexts InputContexts{};
     world::TuningDomainRegistry* TuningRegistry = nullptr;
 };
+
+// Deterministic random numbers for game systems with no carried state, so replays, rewinds and every network peer
+// draw the same values: the stream depends only on the world seed, the tick, the entity and Salt (pick a different
+// Salt per use, e.g. a hash of "spawn_offset"). Never use <random>, std::rand or the clock in game code.
+[[nodiscard]] core::RandomStream MakeTickRandom(
+    const GameModuleContext& Context,
+    const GameStepInfo& Step,
+    const core::Uuid& Entity,
+    u64 Salt = 0
+) noexcept;
 
 // Body of a game system: the module's engine service view and the current fixed tick.
 using GameSystemFunction = std::function<void(GameModuleContext&, const GameStepInfo&)>;

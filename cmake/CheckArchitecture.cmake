@@ -1,5 +1,6 @@
 # Enforces PlanaEngine architecture rules that are not code style: public header isolation (AGENTS.md rule 2), no
-# Plana*/plana_* type prefixes (rule 1), and interface-only inheritance (rule 17). Runs as CTest
+# Plana*/plana_* type prefixes (rule 1), interface-only inheritance (rule 17), and no clock/thread/file/unseeded-random
+# access from games/* (ARCHITECTURE.md 3.5). Runs as CTest
 # `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckArchitecture.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -135,4 +136,40 @@ if(INHERITANCE_ERRORS)
     string(JOIN "\n" INHERITANCE_TEXT ${INHERITANCE_ERRORS})
     message(FATAL_ERROR
         "Inheritance rule violation(s) detected (AGENTS.md rule 17 Interface-Only Inheritance):\n${INHERITANCE_TEXT}")
+endif()
+
+# Enforce ARCHITECTURE.md 3.5 (multiplayer-ready basics) for game code: games/* may not reach the clock, threads,
+# global/unseeded random numbers, files or processes. Game state changes only in fixed-tick systems and lives in
+# components and Tuning; random numbers come from gameplay::MakeTickRandom; time from GameStepInfo.
+file(GLOB_RECURSE GAME_CODE_FILES
+    LIST_DIRECTORIES false
+    "${SOURCE_ROOT}/games/*.h"
+    "${SOURCE_ROOT}/games/*.hpp"
+    "${SOURCE_ROOT}/games/*.cpp"
+    "${SOURCE_ROOT}/games/*.cc"
+    "${SOURCE_ROOT}/games/*.cxx"
+)
+set(GAME_FORBIDDEN_INCLUDE_REGEX
+    "^[ \t]*#[ \t]*include[ \t]*[<\"](random|chrono|ctime|time\\.h|thread|future|fstream|filesystem|cstdio|stdio\\.h|plana/core/Timer\\.h|plana/core/JobSystem\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h|plana/runtime/Runtime\\.h)[>\"]"
+)
+set(GAME_FORBIDDEN_CALL_REGEX
+    "(^|[^A-Za-z0-9_])(std::rand|srand|std::random_device|std::mt19937|std::chrono|std::this_thread|std::thread|std::ifstream|std::ofstream|std::fstream|std::filesystem|fopen|time\\(nullptr\\)|core::Timer)([^A-Za-z0-9_]|$)"
+)
+set(GAME_CODE_ERRORS "")
+foreach(GAME_PATH IN LISTS GAME_CODE_FILES)
+    file(STRINGS "${GAME_PATH}" GAME_BAD_INCLUDES REGEX "${GAME_FORBIDDEN_INCLUDE_REGEX}")
+    foreach(BAD_LINE IN LISTS GAME_BAD_INCLUDES)
+        list(APPEND GAME_CODE_ERRORS "  - ${GAME_PATH}: ${BAD_LINE}")
+    endforeach()
+    file(STRINGS "${GAME_PATH}" GAME_BAD_CALLS REGEX "${GAME_FORBIDDEN_CALL_REGEX}")
+    foreach(BAD_LINE IN LISTS GAME_BAD_CALLS)
+        list(APPEND GAME_CODE_ERRORS "  - ${GAME_PATH}: ${BAD_LINE}")
+    endforeach()
+endforeach()
+
+if(GAME_CODE_ERRORS)
+    string(JOIN "\n" GAME_CODE_TEXT ${GAME_CODE_ERRORS})
+    message(FATAL_ERROR
+        "Game code uses the clock, threads, files or unseeded random numbers (ARCHITECTURE.md 3.5; use GameStepInfo "
+        "for time, gameplay::MakeTickRandom for random numbers, components/Tuning for state):\n${GAME_CODE_TEXT}")
 endif()

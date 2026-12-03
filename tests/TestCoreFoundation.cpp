@@ -8,6 +8,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/core/Random.h"
 #include "plana/core/Timer.h"
 
 TEST_CASE("WorldPos64 preserves sub-millimeter precision at open-world distances", "[core][math]") {
@@ -76,4 +77,33 @@ TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core]
 
     plana::core::ResetAssertionHandler();
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("RandomStream is deterministic, key-sensitive and in range", "[core][random][guardrails]") {
+    using plana::core::RandomStream;
+
+    // Same keys -> same sequence; any key change -> a different one (gameplay::MakeTickRandom keys).
+    RandomStream First = RandomStream::FromKeys({1U, 42U, 7U});
+    RandomStream Second = RandomStream::FromKeys({1U, 42U, 7U});
+    RandomStream OtherTick = RandomStream::FromKeys({1U, 43U, 7U});
+    RandomStream Swapped = RandomStream::FromKeys({1U, 7U, 42U});
+    const plana::u64 FirstValue = First.NextU64();
+    CHECK(FirstValue == Second.NextU64());
+    CHECK(FirstValue != OtherTick.NextU64());
+    CHECK(FirstValue != Swapped.NextU64());
+
+    // Fixed reference value so a platform or compiler difference shows up as a test failure.
+    static_assert(RandomStream::FromKeys({0U}).NextU64() == 0xA706DD2F4D197E6FULL);
+
+    RandomStream Stream = RandomStream::FromKeys({99U});
+    for (int Index = 0; Index < 1000; ++Index) {
+        const plana::f32 Unit = Stream.NextFloat01();
+        CHECK((Unit >= 0.0f && Unit < 1.0f));
+        const plana::f32 Ranged = Stream.NextFloatInRange(-2.0f, 3.0f);
+        CHECK((Ranged >= -2.0f && Ranged < 3.0f));
+        const plana::i32 Die = Stream.NextIntInRange(1, 6);
+        CHECK((Die >= 1 && Die <= 6));
+    }
+    CHECK(Stream.NextIntInRange(5, 5) == 5);
+    CHECK(Stream.NextIntInRange(5, 1) == 5);
 }
