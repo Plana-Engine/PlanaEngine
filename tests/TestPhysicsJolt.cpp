@@ -278,7 +278,7 @@ TEST_CASE(
 
     // 3. Zero-restart Live Tuning patch mid-drive (boost engine torque) without losing momentum!
     const f64 PosZBeforePatch = SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.Z;
-    REQUIRE(Phys.GetVehicleTuning().PatchFromJson(nlohmann::json{{"MaxEngineTorqueNm", 900.0f}}, Error));
+    REQUIRE(Phys.GetVehicleTuning().PatchFromJson(nlohmann::json{{"max_engine_torque_nm", 900.0f}}, Error));
     Phys.SyncFromWorld(SimWorld, Dt);
     Phys.Step(SimWorld, Dt);
     Phys.SyncToWorld(SimWorld);

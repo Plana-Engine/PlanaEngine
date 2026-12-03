@@ -32,7 +32,7 @@ namespace {
     for (const f32 Ratio : Params.ForwardGearRatios) {
         Gears.push_back(Ratio);
     }
-    Obj["ForwardGearRatios"] = std::move(Gears);
+    Obj["forward_gear_ratios"] = std::move(Gears);
     return Obj;
 }
 
@@ -48,10 +48,10 @@ namespace {
 
     VehicleTuningParams Staged = InOutParams;
     nlohmann::json Filtered = PatchJson;
-    if (Filtered.contains("ForwardGearRatios")) {
-        const nlohmann::json& GearsJson = Filtered.at("ForwardGearRatios");
+    if (Filtered.contains("forward_gear_ratios")) {
+        const nlohmann::json& GearsJson = Filtered.at("forward_gear_ratios");
         if (!GearsJson.is_array() || GearsJson.empty() || GearsJson.size() > 12u) {
-            OutError = "ForwardGearRatios must be an array of 1..12 positive numbers";
+            OutError = "forward_gear_ratios must be an array of 1..12 positive numbers";
             return false;
         }
         std::vector<f32> ParsedGears;
@@ -69,7 +69,7 @@ namespace {
             ParsedGears.push_back(Val);
         }
         Staged.ForwardGearRatios = std::move(ParsedGears);
-        Filtered.erase("ForwardGearRatios");
+        Filtered.erase("forward_gear_ratios");
     }
 
     if (!Filtered.empty()) {
@@ -158,87 +158,63 @@ const core::TypeDescriptor& VehicleTuningParams::DescribeType() {
             "VehicleTuningParams",
             "Declarative 4-wheel Jolt vehicle physics & drift tuning profile."
         )
-            .EnumField("DriveType", "DriveType", &VehicleTuningParams::DriveType, GetVehicleDriveTypeEnumEntries())
-            .Field("ChassisMassKg", "ChassisMassKg", &VehicleTuningParams::ChassisMassKg)
-            .Field("ChassisHalfExtents", "ChassisHalfExtents", &VehicleTuningParams::ChassisHalfExtents)
-            .Field("ChassisShapeLocalOffset", "ChassisShapeLocalOffset", &VehicleTuningParams::ChassisShapeLocalOffset)
-            .Field("CenterOfMassOffset", "CenterOfMassOffset", &VehicleTuningParams::CenterOfMassOffset)
-            .Field("MaxPitchRollAngleDeg", "MaxPitchRollAngleDeg", &VehicleTuningParams::MaxPitchRollAngleDeg)
-            .Field("LinearDamping", "LinearDamping", &VehicleTuningParams::LinearDamping)
-            .Field("AngularDamping", "AngularDamping", &VehicleTuningParams::AngularDamping)
-            .Field("AeroDragCoeff", "AeroDragCoeff", &VehicleTuningParams::AeroDragCoeff)
-            .Field("AeroDownforceCoeff", "AeroDownforceCoeff", &VehicleTuningParams::AeroDownforceCoeff)
-            .Field("MaxEngineTorqueNm", "MaxEngineTorqueNm", &VehicleTuningParams::MaxEngineTorqueNm)
-            .Field("MinEngineRpm", "MinEngineRpm", &VehicleTuningParams::MinEngineRpm)
-            .Field("MaxEngineRpm", "MaxEngineRpm", &VehicleTuningParams::MaxEngineRpm)
-            .Field("EngineInertia", "EngineInertia", &VehicleTuningParams::EngineInertia)
-            .Field("EngineDamping", "EngineDamping", &VehicleTuningParams::EngineDamping)
-            .Field("ShiftUpRpm", "ShiftUpRpm", &VehicleTuningParams::ShiftUpRpm)
-            .Field("ShiftDownRpm", "ShiftDownRpm", &VehicleTuningParams::ShiftDownRpm)
-            .Field("ClutchStrength", "ClutchStrength", &VehicleTuningParams::ClutchStrength)
-            .Field("GearSwitchTimeSec", "GearSwitchTimeSec", &VehicleTuningParams::GearSwitchTimeSec)
-            .Field("ClutchReleaseTimeSec", "ClutchReleaseTimeSec", &VehicleTuningParams::ClutchReleaseTimeSec)
-            .Field("GearSwitchLatencySec", "GearSwitchLatencySec", &VehicleTuningParams::GearSwitchLatencySec)
-            .Field(
-                "ReverseTransitionSpeedMps",
-                "ReverseTransitionSpeedMps",
-                &VehicleTuningParams::ReverseTransitionSpeedMps
-            )
-            .Field("DifferentialRatio", "DifferentialRatio", &VehicleTuningParams::DifferentialRatio)
-            .Field("LimitedSlipRatio", "LimitedSlipRatio", &VehicleTuningParams::LimitedSlipRatio)
-            .Field(
-                "AllWheelFrontTorqueSplit",
-                "AllWheelFrontTorqueSplit",
-                &VehicleTuningParams::AllWheelFrontTorqueSplit
-            )
-            .Field("ReverseGearRatio", "ReverseGearRatio", &VehicleTuningParams::ReverseGearRatio)
-            .Field("MaxSteerAngleDeg", "MaxSteerAngleDeg", &VehicleTuningParams::MaxSteerAngleDeg)
-            .Field("HighSpeedSteerAngleDeg", "HighSpeedSteerAngleDeg", &VehicleTuningParams::HighSpeedSteerAngleDeg)
-            .Field(
-                "HighSpeedSteerThresholdKmh",
-                "HighSpeedSteerThresholdKmh",
-                &VehicleTuningParams::HighSpeedSteerThresholdKmh
-            )
-            .Field("SteerRateDegPerSec", "SteerRateDegPerSec", &VehicleTuningParams::SteerRateDegPerSec)
-            .Field(
-                "SteerReturnRateDegPerSec",
-                "SteerReturnRateDegPerSec",
-                &VehicleTuningParams::SteerReturnRateDegPerSec
-            )
-            .Field("WheelBaseHalfZ", "WheelBaseHalfZ", &VehicleTuningParams::WheelBaseHalfZ)
-            .Field("TrackHalfWidthX", "TrackHalfWidthX", &VehicleTuningParams::TrackHalfWidthX)
-            .Field("WheelMountHeightY", "WheelMountHeightY", &VehicleTuningParams::WheelMountHeightY)
-            .Field("WheelRadiusM", "WheelRadiusM", &VehicleTuningParams::WheelRadiusM)
-            .Field("WheelWidthM", "WheelWidthM", &VehicleTuningParams::WheelWidthM)
-            .Field("WheelMassKg", "WheelMassKg", &VehicleTuningParams::WheelMassKg)
-            .Field("SuspensionMinLengthM", "SuspensionMinLengthM", &VehicleTuningParams::SuspensionMinLengthM)
-            .Field("SuspensionMaxLengthM", "SuspensionMaxLengthM", &VehicleTuningParams::SuspensionMaxLengthM)
-            .Field("SuspensionPreloadM", "SuspensionPreloadM", &VehicleTuningParams::SuspensionPreloadM)
-            .Field("FrontSpringFrequencyHz", "FrontSpringFrequencyHz", &VehicleTuningParams::FrontSpringFrequencyHz)
-            .Field("FrontSpringDamping", "FrontSpringDamping", &VehicleTuningParams::FrontSpringDamping)
-            .Field("RearSpringFrequencyHz", "RearSpringFrequencyHz", &VehicleTuningParams::RearSpringFrequencyHz)
-            .Field("RearSpringDamping", "RearSpringDamping", &VehicleTuningParams::RearSpringDamping)
-            .Field("FrontAntiRollStiffness", "FrontAntiRollStiffness", &VehicleTuningParams::FrontAntiRollStiffness)
-            .Field("RearAntiRollStiffness", "RearAntiRollStiffness", &VehicleTuningParams::RearAntiRollStiffness)
-            .Field("FrontBrakeTorqueNm", "FrontBrakeTorqueNm", &VehicleTuningParams::FrontBrakeTorqueNm)
-            .Field("RearBrakeTorqueNm", "RearBrakeTorqueNm", &VehicleTuningParams::RearBrakeTorqueNm)
-            .Field("HandbrakeTorqueNm", "HandbrakeTorqueNm", &VehicleTuningParams::HandbrakeTorqueNm)
-            .Field("ParkedBrakeTorqueNm", "ParkedBrakeTorqueNm", &VehicleTuningParams::ParkedBrakeTorqueNm)
-            .Field("FrontLongitudinalGrip", "FrontLongitudinalGrip", &VehicleTuningParams::FrontLongitudinalGrip)
-            .Field("RearLongitudinalGrip", "RearLongitudinalGrip", &VehicleTuningParams::RearLongitudinalGrip)
-            .Field("FrontLateralGrip", "FrontLateralGrip", &VehicleTuningParams::FrontLateralGrip)
-            .Field("RearLateralGrip", "RearLateralGrip", &VehicleTuningParams::RearLateralGrip)
-            .Field(
-                "HandbrakeRearLateralGripMultiplier",
-                "HandbrakeRearLateralGripMultiplier",
-                &VehicleTuningParams::HandbrakeRearLateralGripMultiplier
-            )
-            .Field(
-                "DriftSlipAngleThresholdDeg",
-                "DriftSlipAngleThresholdDeg",
-                &VehicleTuningParams::DriftSlipAngleThresholdDeg
-            )
-            .Field("DriftMinSpeedKmh", "DriftMinSpeedKmh", &VehicleTuningParams::DriftMinSpeedKmh)
+            .EnumField("DriveType", &VehicleTuningParams::DriveType, GetVehicleDriveTypeEnumEntries())
+            .Field("ChassisMassKg", &VehicleTuningParams::ChassisMassKg)
+            .Field("ChassisHalfExtents", &VehicleTuningParams::ChassisHalfExtents)
+            .Field("ChassisShapeLocalOffset", &VehicleTuningParams::ChassisShapeLocalOffset)
+            .Field("CenterOfMassOffset", &VehicleTuningParams::CenterOfMassOffset)
+            .Field("MaxPitchRollAngleDeg", &VehicleTuningParams::MaxPitchRollAngleDeg)
+            .Field("LinearDamping", &VehicleTuningParams::LinearDamping)
+            .Field("AngularDamping", &VehicleTuningParams::AngularDamping)
+            .Field("AeroDragCoeff", &VehicleTuningParams::AeroDragCoeff)
+            .Field("AeroDownforceCoeff", &VehicleTuningParams::AeroDownforceCoeff)
+            .Field("MaxEngineTorqueNm", &VehicleTuningParams::MaxEngineTorqueNm)
+            .Field("MinEngineRpm", &VehicleTuningParams::MinEngineRpm)
+            .Field("MaxEngineRpm", &VehicleTuningParams::MaxEngineRpm)
+            .Field("EngineInertia", &VehicleTuningParams::EngineInertia)
+            .Field("EngineDamping", &VehicleTuningParams::EngineDamping)
+            .Field("ShiftUpRpm", &VehicleTuningParams::ShiftUpRpm)
+            .Field("ShiftDownRpm", &VehicleTuningParams::ShiftDownRpm)
+            .Field("ClutchStrength", &VehicleTuningParams::ClutchStrength)
+            .Field("GearSwitchTimeSec", &VehicleTuningParams::GearSwitchTimeSec)
+            .Field("ClutchReleaseTimeSec", &VehicleTuningParams::ClutchReleaseTimeSec)
+            .Field("GearSwitchLatencySec", &VehicleTuningParams::GearSwitchLatencySec)
+            .Field("ReverseTransitionSpeedMps", &VehicleTuningParams::ReverseTransitionSpeedMps)
+            .Field("DifferentialRatio", &VehicleTuningParams::DifferentialRatio)
+            .Field("LimitedSlipRatio", &VehicleTuningParams::LimitedSlipRatio)
+            .Field("AllWheelFrontTorqueSplit", &VehicleTuningParams::AllWheelFrontTorqueSplit)
+            .Field("ReverseGearRatio", &VehicleTuningParams::ReverseGearRatio)
+            .Field("MaxSteerAngleDeg", &VehicleTuningParams::MaxSteerAngleDeg)
+            .Field("HighSpeedSteerAngleDeg", &VehicleTuningParams::HighSpeedSteerAngleDeg)
+            .Field("HighSpeedSteerThresholdKmh", &VehicleTuningParams::HighSpeedSteerThresholdKmh)
+            .Field("SteerRateDegPerSec", &VehicleTuningParams::SteerRateDegPerSec)
+            .Field("SteerReturnRateDegPerSec", &VehicleTuningParams::SteerReturnRateDegPerSec)
+            .Field("WheelBaseHalfZ", &VehicleTuningParams::WheelBaseHalfZ)
+            .Field("TrackHalfWidthX", &VehicleTuningParams::TrackHalfWidthX)
+            .Field("WheelMountHeightY", &VehicleTuningParams::WheelMountHeightY)
+            .Field("WheelRadiusM", &VehicleTuningParams::WheelRadiusM)
+            .Field("WheelWidthM", &VehicleTuningParams::WheelWidthM)
+            .Field("WheelMassKg", &VehicleTuningParams::WheelMassKg)
+            .Field("SuspensionMinLengthM", &VehicleTuningParams::SuspensionMinLengthM)
+            .Field("SuspensionMaxLengthM", &VehicleTuningParams::SuspensionMaxLengthM)
+            .Field("SuspensionPreloadM", &VehicleTuningParams::SuspensionPreloadM)
+            .Field("FrontSpringFrequencyHz", &VehicleTuningParams::FrontSpringFrequencyHz)
+            .Field("FrontSpringDamping", &VehicleTuningParams::FrontSpringDamping)
+            .Field("RearSpringFrequencyHz", &VehicleTuningParams::RearSpringFrequencyHz)
+            .Field("RearSpringDamping", &VehicleTuningParams::RearSpringDamping)
+            .Field("FrontAntiRollStiffness", &VehicleTuningParams::FrontAntiRollStiffness)
+            .Field("RearAntiRollStiffness", &VehicleTuningParams::RearAntiRollStiffness)
+            .Field("FrontBrakeTorqueNm", &VehicleTuningParams::FrontBrakeTorqueNm)
+            .Field("RearBrakeTorqueNm", &VehicleTuningParams::RearBrakeTorqueNm)
+            .Field("HandbrakeTorqueNm", &VehicleTuningParams::HandbrakeTorqueNm)
+            .Field("ParkedBrakeTorqueNm", &VehicleTuningParams::ParkedBrakeTorqueNm)
+            .Field("FrontLongitudinalGrip", &VehicleTuningParams::FrontLongitudinalGrip)
+            .Field("RearLongitudinalGrip", &VehicleTuningParams::RearLongitudinalGrip)
+            .Field("FrontLateralGrip", &VehicleTuningParams::FrontLateralGrip)
+            .Field("RearLateralGrip", &VehicleTuningParams::RearLateralGrip)
+            .Field("HandbrakeRearLateralGripMultiplier", &VehicleTuningParams::HandbrakeRearLateralGripMultiplier)
+            .Field("DriftSlipAngleThresholdDeg", &VehicleTuningParams::DriftSlipAngleThresholdDeg)
+            .Field("DriftMinSpeedKmh", &VehicleTuningParams::DriftMinSpeedKmh)
             .Build();
     return Descriptor;
 }
@@ -247,25 +223,20 @@ const core::TypeDescriptor& VehicleComponent::DescribeType() {
     constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<VehicleComponent>("Vehicle", "4-wheel Jolt vehicle physics constraint & wheel telemetry.")
-            .Field("enabled", "Enabled", &VehicleComponent::Enabled)
-            .Field("tuning_profile", "TuningProfile", &VehicleComponent::TuningProfile)
-            .Field("throttle_input", "ThrottleInput", &VehicleComponent::ThrottleInput)
-            .Field("brake_input", "BrakeInput", &VehicleComponent::BrakeInput)
-            .Field("steer_input", "SteerInput", &VehicleComponent::SteerInput)
-            .Field("handbrake_input", "HandbrakeInput", &VehicleComponent::HandbrakeInput)
-            .Field("parking_brake_engaged", "ParkingBrakeEngaged", &VehicleComponent::ParkingBrakeEngaged)
-            .Field("forward_speed_mps", "ForwardSpeedMps", &VehicleComponent::ForwardSpeedMps, TelemetryFlags)
-            .Field("speed_kmh", "SpeedKmh", &VehicleComponent::SpeedKmh, TelemetryFlags)
-            .Field("engine_rpm", "EngineRpm", &VehicleComponent::EngineRpm, TelemetryFlags)
-            .Field("current_gear", "CurrentGear", &VehicleComponent::CurrentGear, TelemetryFlags)
-            .Field(
-                "current_steer_angle_deg",
-                "CurrentSteerAngleDeg",
-                &VehicleComponent::CurrentSteerAngleDeg,
-                TelemetryFlags
-            )
-            .Field("grounded_wheel_count", "GroundedWheelCount", &VehicleComponent::GroundedWheelCount, TelemetryFlags)
-            .Field("is_drifting", "IsDrifting", &VehicleComponent::IsDrifting, TelemetryFlags)
+            .Field("Enabled", &VehicleComponent::Enabled)
+            .Field("TuningProfile", &VehicleComponent::TuningProfile)
+            .Field("ThrottleInput", &VehicleComponent::ThrottleInput)
+            .Field("BrakeInput", &VehicleComponent::BrakeInput)
+            .Field("SteerInput", &VehicleComponent::SteerInput)
+            .Field("HandbrakeInput", &VehicleComponent::HandbrakeInput)
+            .Field("ParkingBrakeEngaged", &VehicleComponent::ParkingBrakeEngaged)
+            .Field("ForwardSpeedMps", &VehicleComponent::ForwardSpeedMps, TelemetryFlags)
+            .Field("SpeedKmh", &VehicleComponent::SpeedKmh, TelemetryFlags)
+            .Field("EngineRpm", &VehicleComponent::EngineRpm, TelemetryFlags)
+            .Field("CurrentGear", &VehicleComponent::CurrentGear, TelemetryFlags)
+            .Field("CurrentSteerAngleDeg", &VehicleComponent::CurrentSteerAngleDeg, TelemetryFlags)
+            .Field("GroundedWheelCount", &VehicleComponent::GroundedWheelCount, TelemetryFlags)
+            .Field("IsDrifting", &VehicleComponent::IsDrifting, TelemetryFlags)
             .Build();
     return Descriptor;
 }
@@ -277,47 +248,16 @@ const core::TypeDescriptor& VehicleWheelVisualComponent::DescribeType() {
             "Synchronizes a visual wheel mesh entity with a simulated Jolt wheel."
         )
             .Field(
-                "vehicle",
                 "Vehicle",
                 &VehicleWheelVisualComponent::Vehicle,
                 core::FieldFlags::Default,
                 "UUID of the Vehicle entity whose wheel this entity shows"
             )
-            .Field("wheel_index", "WheelIndex", &VehicleWheelVisualComponent::WheelIndex)
-            .Field("model_right_axis", "ModelRightAxis", &VehicleWheelVisualComponent::ModelRightAxis)
-            .Field("model_up_axis", "ModelUpAxis", &VehicleWheelVisualComponent::ModelUpAxis)
+            .Field("WheelIndex", &VehicleWheelVisualComponent::WheelIndex)
+            .Field("ModelRightAxis", &VehicleWheelVisualComponent::ModelRightAxis)
+            .Field("ModelUpAxis", &VehicleWheelVisualComponent::ModelUpAxis)
             .Build();
     return Descriptor;
-}
-
-void VehicleTuningTraits::BuildDefaults(
-    std::string& OutDefaultProfileName,
-    std::unordered_map<std::string, Params>& OutProfiles
-) {
-    OutDefaultProfileName = "sports_coupe";
-
-    Params Coupe{};
-    OutProfiles.emplace("sports_coupe", Coupe);
-
-    Params Suv{};
-    Suv.DriveType = VehicleDriveType::AllWheelDrive;
-    Suv.ChassisMassKg = 2050.0f;
-    Suv.ChassisHalfExtents = core::Vec3{1.02f, 0.52f, 2.30f};
-    Suv.ChassisShapeLocalOffset = core::Vec3{0.0f, 0.62f, 0.0f};
-    Suv.CenterOfMassOffset = core::Vec3{0.0f, -0.34f, 0.02f};
-    Suv.MaxEngineTorqueNm = 880.0f;
-    Suv.MaxEngineRpm = 6200.0f;
-    Suv.ShiftUpRpm = 4900.0f;
-    Suv.ShiftDownRpm = 2000.0f;
-    Suv.AllWheelFrontTorqueSplit = 0.45f;
-    Suv.TrackHalfWidthX = 0.96f;
-    Suv.WheelRadiusM = 0.42f;
-    Suv.WheelWidthM = 0.30f;
-    Suv.WheelMountHeightY = 0.48f;
-    Suv.SuspensionMaxLengthM = 0.48f;
-    Suv.FrontSpringFrequencyHz = 1.72f;
-    Suv.RearSpringFrequencyHz = 1.66f;
-    OutProfiles.emplace("offroad_suv", Suv);
 }
 
 bool VehicleTuningTraits::Validate(const Params& Candidate, std::string& OutError) {

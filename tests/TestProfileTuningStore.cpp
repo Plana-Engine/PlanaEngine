@@ -21,7 +21,7 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
     std::string Error;
 
     SECTION("a bare field patch edits the default profile") {
-        REQUIRE(Store.PatchFromJson(json{{"WalkSpeedMps", 3.5}}, Error));
+        REQUIRE(Store.PatchFromJson(json{{"walk_speed_mps", 3.5}}, Error));
         CHECK(Store.GetProfile("default").WalkSpeedMps == Approx(3.5f));
         CHECK(Store.GetProfile("no_such_profile").WalkSpeedMps == Approx(3.5f));
         CHECK(Store.GetRevision() == InitialRevision + 1u);
@@ -29,7 +29,7 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
 
     SECTION("a constraint violation leaves the store untouched and names the profile") {
         const json Patch = {
-            {"profiles", {{"heavy", {{"CharacterMassKg", 120.0}}}, {"broken", {{"WalkSpeedMps", 0.0}}}}},
+            {"profiles", {{"heavy", {{"character_mass_kg", 120.0}}}, {"broken", {{"walk_speed_mps", 0.0}}}}},
         };
         REQUIRE_FALSE(Store.PatchFromJson(Patch, Error));
         CHECK(Error.find("profile 'broken'") != std::string::npos);
@@ -48,7 +48,7 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
         const json Root = {
             {"schema_version", 1},
             {"default_profile", "runner"},
-            {"profiles", {{"runner", {{"WalkSpeedMps", 4.0}, {"SprintSpeedMps", 9.0}}}}},
+            {"profiles", {{"runner", {{"walk_speed_mps", 4.0}, {"sprint_speed_mps", 9.0}}}}},
         };
         REQUIRE(Store.LoadFromJson(Root, Error));
         CHECK(Store.GetDefaultProfileName() == "runner");
@@ -63,7 +63,7 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
     }
 
     SECTION("ToJson round-trips through LoadFromJson") {
-        REQUIRE(Store.PatchFromJson(json{{"profiles", {{"heavy", {{"CharacterMassKg", 120.0}}}}}}, Error));
+        REQUIRE(Store.PatchFromJson(json{{"profiles", {{"heavy", {{"character_mass_kg", 120.0}}}}}}, Error));
         const json Saved = Store.ToJson();
         plana::physics::CharacterTuningStore Reloaded;
         REQUIRE(Reloaded.LoadFromJson(Saved, Error));
@@ -80,7 +80,7 @@ TEST_CASE("ProfileTuningStore lenient policy: optional profiles and forward sche
     REQUIRE(Store.LoadFromJson(json{{"schema_version", 7}}, Error));
     CHECK(Store.HasProfile("default"));
     CHECK_FALSE(Store.PatchFromJson(json{{"schema_version", 0}}, Error));
-    CHECK_FALSE(Store.PatchFromJson(json{{"ArmLengthM", 0.0}}, Error));
+    CHECK_FALSE(Store.PatchFromJson(json{{"arm_length_m", 0.0}}, Error));
 }
 
 TEST_CASE("ProfileTuningStore ResetFallbackOnLoad restores fields removed from the file", "[world][tuning]") {
@@ -88,7 +88,7 @@ TEST_CASE("ProfileTuningStore ResetFallbackOnLoad restores fields removed from t
     const float DefaultThreshold = Store.GetProfile("").RampDefault.ShadowThreshold;
     std::string Error;
 
-    REQUIRE(Store.LoadFromJson(json{{"profiles", {{"default", {{"RampDefaultShadowThreshold", 0.25}}}}}}, Error));
+    REQUIRE(Store.LoadFromJson(json{{"profiles", {{"default", {{"ramp_default_shadow_threshold", 0.25}}}}}}, Error));
     CHECK(Store.GetProfile("").RampDefault.ShadowThreshold == Approx(0.25f));
 
     REQUIRE(Store.LoadFromJson(json{{"profiles", {{"default", json::object()}}}}, Error));
@@ -100,14 +100,15 @@ TEST_CASE("ProfileTuningStore custom profile hooks carry non-reflected fields", 
     std::string Error;
 
     CHECK(Store.GetDefaultProfileName() == "sports_coupe");
-    CHECK(Store.HasProfile("offroad_suv"));
+    // Only the default profile comes from code; named variants such as offroad_suv live only in vehicle_tuning.json.
+    CHECK(Store.ToJson().at("profiles").size() == 1u);
 
-    REQUIRE(Store.PatchFromJson(json{{"ForwardGearRatios", {3.0, 2.0, 1.0}}}, Error));
+    REQUIRE(Store.PatchFromJson(json{{"forward_gear_ratios", {3.0, 2.0, 1.0}}}, Error));
     CHECK(Store.GetProfile("").ForwardGearRatios.size() == 3u);
-    CHECK(Store.ToJson().at("profiles").at("sports_coupe").at("ForwardGearRatios").size() == 3u);
+    CHECK(Store.ToJson().at("profiles").at("sports_coupe").at("forward_gear_ratios").size() == 3u);
 
     const plana::u64 Revision = Store.GetRevision();
-    CHECK_FALSE(Store.PatchFromJson(json{{"ForwardGearRatios", json::array()}}, Error));
-    CHECK_FALSE(Store.PatchFromJson(json{{"ChassisMassKg", 1.0}}, Error));
+    CHECK_FALSE(Store.PatchFromJson(json{{"forward_gear_ratios", json::array()}}, Error));
+    CHECK_FALSE(Store.PatchFromJson(json{{"chassis_mass_kg", 1.0}}, Error));
     CHECK(Store.GetRevision() == Revision);
 }

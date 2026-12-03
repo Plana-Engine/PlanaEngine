@@ -104,11 +104,10 @@ struct VehicleTuningParams {
 // Supports zero-restart live hot-reload and transactional JSON-RPC patching.
 struct VehicleTuningTraits {
     using Params = VehicleTuningParams;
-    static constexpr world::ProfileTuningPolicy Policy{};
+    static constexpr world::ProfileTuningPolicy Policy{.DefaultProfile = "sports_coupe"};
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "vehicle_tuning";
     }
-    static void BuildDefaults(std::string& OutDefaultProfileName, std::unordered_map<std::string, Params>& OutProfiles);
     [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
     // ForwardGearRatios is a variable-length array that reflection does not describe.
     [[nodiscard]] static nlohmann::json SerializeProfile(const Params& Profile);

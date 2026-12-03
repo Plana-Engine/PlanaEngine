@@ -60,11 +60,14 @@ struct VehicleGameplayTuningParams {
 
 struct VehicleGameplayTuningTraits {
     using Params = VehicleGameplayTuningParams;
-    static constexpr world::ProfileTuningPolicy Policy{.StrictSchemaVersion = false, .RequireProfileOnLoad = false};
+    static constexpr world::ProfileTuningPolicy Policy{
+        .StrictSchemaVersion = false,
+        .RequireProfileOnLoad = false,
+        .DefaultProfile = "sports_coupe",
+    };
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "vehicle_gameplay_tuning";
     }
-    static void BuildDefaults(std::string& OutDefaultProfileName, std::unordered_map<std::string, Params>& OutProfiles);
     [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
 };
 
@@ -92,7 +95,6 @@ struct PedestrianImpactTuningTraits {
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "pedestrian_impact_tuning";
     }
-    static void BuildDefaults(std::string& OutDefaultProfileName, std::unordered_map<std::string, Params>& OutProfiles);
     [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
 };
 

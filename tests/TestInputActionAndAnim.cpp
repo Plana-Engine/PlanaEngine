@@ -143,7 +143,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
 
     const nlohmann::json ValidPatch = {
         {"default_context", "Default"},
-        {"gamepad", {{"RadialDeadzone", 0.18f}}},
+        {"gamepad", {{"radial_deadzone", 0.18f}}},
         {"contexts",
          {{"RpgMenu",
            {{"blocks_gameplay_contexts", false},

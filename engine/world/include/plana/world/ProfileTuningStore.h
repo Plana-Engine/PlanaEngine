@@ -27,6 +27,10 @@ struct ProfileTuningPolicy {
     // removed from the file returns to its default. false: it patches on top of the previously
     // loaded default profile.
     bool ResetFallbackOnLoad = false;
+    // The one profile the code defines: default-constructed parameters under this name. Every other profile
+    // exists only in the domain's JSON file, so no tuning value lives in both C++ and JSON (AGENTS.md rule
+    // `tuning-single-source`).
+    std::string_view DefaultProfile = "default";
 };
 
 // Named-profile `Tuning` store: a default profile name plus a map of reflected parameter structs,
@@ -37,8 +41,6 @@ struct ProfileTuningPolicy {
 //   using Params = <reflected struct with static DescribeType()>;
 //   static constexpr ProfileTuningPolicy Policy{...};
 //   static std::string_view DomainKey();           // label used in error messages
-//   static void BuildDefaults(std::string& OutDefaultProfileName,
-//                             std::unordered_map<std::string, Params>& OutProfiles);
 //   static bool Validate(const Params& Candidate, std::string& OutError);
 // and optionally, for fields reflection cannot express:
 //   static nlohmann::json SerializeProfile(const Params& Profile);

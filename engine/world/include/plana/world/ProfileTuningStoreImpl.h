@@ -60,11 +60,10 @@ ProfileTuningStore<Traits>::ProfileTuningStore() {
 
 template <typename Traits>
 void ProfileTuningStore<Traits>::ResetDefaults() {
-    DefaultProfileName.clear();
+    DefaultProfileName = std::string(Traits::Policy.DefaultProfile);
     Profiles.clear();
-    Traits::BuildDefaults(DefaultProfileName, Profiles);
-    const auto DefaultIt = Profiles.find(DefaultProfileName);
-    FallbackProfile = (DefaultIt != Profiles.end()) ? DefaultIt->second : ParamsType{};
+    Profiles.emplace(DefaultProfileName, ParamsType{});
+    FallbackProfile = ParamsType{};
     ++Revision;
 }
 

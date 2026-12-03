@@ -70,9 +70,38 @@ nlohmann::json FieldDescriptor::BuildJsonSchema() const {
     return Schema;
 }
 
-const FieldDescriptor* TypeDescriptor::FindField(std::string_view KeyOrCppName) const noexcept {
+std::string JsonKeyFromCppName(std::string_view CppName) {
+    const auto IsUpper = [](char C) {
+        return C >= 'A' && C <= 'Z';
+    };
+    const auto IsLowerOrDigit = [](char C) {
+        return (C >= 'a' && C <= 'z') || (C >= '0' && C <= '9');
+    };
+    std::string Key;
+    Key.reserve(CppName.size() + 8u);
+    for (usize Index = 0; Index < CppName.size(); ++Index) {
+        const char C = CppName[Index];
+        if (C == '.') {
+            Key.push_back('_');
+            continue;
+        }
+        if (IsUpper(C) && Index > 0u) {
+            const char Prev = CppName[Index - 1u];
+            const bool NextIsLower =
+                Index + 1u < CppName.size() && CppName[Index + 1u] >= 'a' && CppName[Index + 1u] <= 'z';
+            // "MassKg" -> "mass_kg", "Vec3Value" -> "vec3_value", "HDRScale" -> "hdr_scale".
+            if (IsLowerOrDigit(Prev) || (IsUpper(Prev) && NextIsLower)) {
+                Key.push_back('_');
+            }
+        }
+        Key.push_back(IsUpper(C) ? static_cast<char>(C - 'A' + 'a') : C);
+    }
+    return Key;
+}
+
+const FieldDescriptor* TypeDescriptor::FindField(std::string_view JsonKey) const noexcept {
     for (const FieldDescriptor& Field : Fields) {
-        if (Field.JsonKey == KeyOrCppName || Field.CppName == KeyOrCppName) {
+        if (Field.JsonKey == JsonKey) {
             return &Field;
         }
     }

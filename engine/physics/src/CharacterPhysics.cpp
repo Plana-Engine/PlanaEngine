@@ -74,37 +74,25 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             "CharacterTuningParams",
             "Declarative Jolt CharacterVirtual locomotion tuning."
         )
-            .Field("CapsuleRadiusM", "CapsuleRadiusM", &CharacterTuningParams::CapsuleRadiusM)
-            .Field(
-                "StandingCapsuleHalfHeightM",
-                "StandingCapsuleHalfHeightM",
-                &CharacterTuningParams::StandingCapsuleHalfHeightM
-            )
-            .Field(
-                "CrouchCapsuleHalfHeightM",
-                "CrouchCapsuleHalfHeightM",
-                &CharacterTuningParams::CrouchCapsuleHalfHeightM
-            )
-            .Field("CharacterMassKg", "CharacterMassKg", &CharacterTuningParams::CharacterMassKg)
-            .Field("MaxPushStrengthN", "MaxPushStrengthN", &CharacterTuningParams::MaxPushStrengthN)
-            .Field("WalkSpeedMps", "WalkSpeedMps", &CharacterTuningParams::WalkSpeedMps)
-            .Field("SprintSpeedMps", "SprintSpeedMps", &CharacterTuningParams::SprintSpeedMps)
-            .Field("CrouchSpeedMps", "CrouchSpeedMps", &CharacterTuningParams::CrouchSpeedMps)
-            .Field("GroundAccelerationMps2", "GroundAccelerationMps2", &CharacterTuningParams::GroundAccelerationMps2)
-            .Field("GroundDecelerationMps2", "GroundDecelerationMps2", &CharacterTuningParams::GroundDecelerationMps2)
-            .Field(
-                "AirControlAccelerationMps2",
-                "AirControlAccelerationMps2",
-                &CharacterTuningParams::AirControlAccelerationMps2
-            )
-            .Field("JumpVelocityMps", "JumpVelocityMps", &CharacterTuningParams::JumpVelocityMps)
-            .Field("CoyoteTimeSec", "CoyoteTimeSec", &CharacterTuningParams::CoyoteTimeSec)
-            .Field("JumpBufferTimeSec", "JumpBufferTimeSec", &CharacterTuningParams::JumpBufferTimeSec)
-            .Field("GravityScale", "GravityScale", &CharacterTuningParams::GravityScale)
-            .Field("MaxSlopeAngleDeg", "MaxSlopeAngleDeg", &CharacterTuningParams::MaxSlopeAngleDeg)
-            .Field("MaxStepHeightM", "MaxStepHeightM", &CharacterTuningParams::MaxStepHeightM)
-            .Field("StickToFloorStepDownM", "StickToFloorStepDownM", &CharacterTuningParams::StickToFloorStepDownM)
-            .Field("TurnSpeedDegPerSec", "TurnSpeedDegPerSec", &CharacterTuningParams::TurnSpeedDegPerSec)
+            .Field("CapsuleRadiusM", &CharacterTuningParams::CapsuleRadiusM)
+            .Field("StandingCapsuleHalfHeightM", &CharacterTuningParams::StandingCapsuleHalfHeightM)
+            .Field("CrouchCapsuleHalfHeightM", &CharacterTuningParams::CrouchCapsuleHalfHeightM)
+            .Field("CharacterMassKg", &CharacterTuningParams::CharacterMassKg)
+            .Field("MaxPushStrengthN", &CharacterTuningParams::MaxPushStrengthN)
+            .Field("WalkSpeedMps", &CharacterTuningParams::WalkSpeedMps)
+            .Field("SprintSpeedMps", &CharacterTuningParams::SprintSpeedMps)
+            .Field("CrouchSpeedMps", &CharacterTuningParams::CrouchSpeedMps)
+            .Field("GroundAccelerationMps2", &CharacterTuningParams::GroundAccelerationMps2)
+            .Field("GroundDecelerationMps2", &CharacterTuningParams::GroundDecelerationMps2)
+            .Field("AirControlAccelerationMps2", &CharacterTuningParams::AirControlAccelerationMps2)
+            .Field("JumpVelocityMps", &CharacterTuningParams::JumpVelocityMps)
+            .Field("CoyoteTimeSec", &CharacterTuningParams::CoyoteTimeSec)
+            .Field("JumpBufferTimeSec", &CharacterTuningParams::JumpBufferTimeSec)
+            .Field("GravityScale", &CharacterTuningParams::GravityScale)
+            .Field("MaxSlopeAngleDeg", &CharacterTuningParams::MaxSlopeAngleDeg)
+            .Field("MaxStepHeightM", &CharacterTuningParams::MaxStepHeightM)
+            .Field("StickToFloorStepDownM", &CharacterTuningParams::StickToFloorStepDownM)
+            .Field("TurnSpeedDegPerSec", &CharacterTuningParams::TurnSpeedDegPerSec)
             .Build();
     return Descriptor;
 }
@@ -117,71 +105,31 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             "CharacterController",
             "3rd-person Jolt CharacterVirtual locomotion controller."
         )
-            .Field("enabled", "Enabled", &CharacterControllerComponent::Enabled)
-            .Field("player_controlled", "PlayerControlled", &CharacterControllerComponent::PlayerControlled)
-            .Field("tuning_profile", "TuningProfile", &CharacterControllerComponent::TuningProfile)
-            .Field("move_input", "MoveInput", &CharacterControllerComponent::MoveInput, CommandFlags)
-            .Field("reference_yaw_rad", "ReferenceYawRad", &CharacterControllerComponent::ReferenceYawRad, CommandFlags)
-            .Field("sprint_held", "SprintHeld", &CharacterControllerComponent::SprintHeld, CommandFlags)
-            .Field("crouch_held", "CrouchHeld", &CharacterControllerComponent::CrouchHeld, CommandFlags)
-            .Field("jump_requested", "JumpRequested", &CharacterControllerComponent::JumpRequested, CommandFlags)
-            .Field(
-                "interact_requested",
-                "InteractRequested",
-                &CharacterControllerComponent::InteractRequested,
-                CommandFlags
-            )
+            .Field("Enabled", &CharacterControllerComponent::Enabled)
+            .Field("PlayerControlled", &CharacterControllerComponent::PlayerControlled)
+            .Field("TuningProfile", &CharacterControllerComponent::TuningProfile)
+            .Field("MoveInput", &CharacterControllerComponent::MoveInput, CommandFlags)
+            .Field("ReferenceYawRad", &CharacterControllerComponent::ReferenceYawRad, CommandFlags)
+            .Field("SprintHeld", &CharacterControllerComponent::SprintHeld, CommandFlags)
+            .Field("CrouchHeld", &CharacterControllerComponent::CrouchHeld, CommandFlags)
+            .Field("JumpRequested", &CharacterControllerComponent::JumpRequested, CommandFlags)
+            .Field("InteractRequested", &CharacterControllerComponent::InteractRequested, CommandFlags)
+            .EnumField("State", &CharacterControllerComponent::State, GetCharacterStateEnumEntries(), TelemetryFlags)
+            .Field("Velocity", &CharacterControllerComponent::Velocity, TelemetryFlags)
+            .Field("HorizontalSpeedMps", &CharacterControllerComponent::HorizontalSpeedMps, TelemetryFlags)
+            .Field("IsGrounded", &CharacterControllerComponent::IsGrounded, TelemetryFlags)
             .EnumField(
-                "state",
-                "State",
-                &CharacterControllerComponent::State,
-                GetCharacterStateEnumEntries(),
-                TelemetryFlags
-            )
-            .Field("velocity", "Velocity", &CharacterControllerComponent::Velocity, TelemetryFlags)
-            .Field(
-                "horizontal_speed_mps",
-                "HorizontalSpeedMps",
-                &CharacterControllerComponent::HorizontalSpeedMps,
-                TelemetryFlags
-            )
-            .Field("is_grounded", "IsGrounded", &CharacterControllerComponent::IsGrounded, TelemetryFlags)
-            .EnumField(
-                "ground_surface",
                 "GroundSurface",
                 &CharacterControllerComponent::GroundSurface,
                 GetSurfaceTypeEnumEntries(),
                 TelemetryFlags
             )
-            .Field("coyote_timer_sec", "CoyoteTimerSec", &CharacterControllerComponent::CoyoteTimerSec, TelemetryFlags)
-            .Field(
-                "jump_buffer_timer_sec",
-                "JumpBufferTimerSec",
-                &CharacterControllerComponent::JumpBufferTimerSec,
-                TelemetryFlags
-            )
-            .Field(
-                "using_crouch_shape",
-                "UsingCrouchShape",
-                &CharacterControllerComponent::UsingCrouchShape,
-                TelemetryFlags
-            )
-            .Field(
-                "external_control_active",
-                "ExternalControlActive",
-                &CharacterControllerComponent::ExternalControlActive,
-                CommandFlags
-            )
+            .Field("CoyoteTimerSec", &CharacterControllerComponent::CoyoteTimerSec, TelemetryFlags)
+            .Field("JumpBufferTimerSec", &CharacterControllerComponent::JumpBufferTimerSec, TelemetryFlags)
+            .Field("UsingCrouchShape", &CharacterControllerComponent::UsingCrouchShape, TelemetryFlags)
+            .Field("ExternalControlActive", &CharacterControllerComponent::ExternalControlActive, CommandFlags)
             .Build();
     return Descriptor;
-}
-
-void CharacterTuningTraits::BuildDefaults(
-    std::string& OutDefaultProfileName,
-    std::unordered_map<std::string, Params>& OutProfiles
-) {
-    OutDefaultProfileName = "default";
-    OutProfiles.emplace("default", Params{});
 }
 
 bool CharacterTuningTraits::Validate(const Params& P, std::string& OutError) {

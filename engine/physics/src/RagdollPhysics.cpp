@@ -335,46 +335,38 @@ const core::TypeDescriptor& RagdollTuningParams::DescribeType() {
             "Declarative Jolt Ragdoll limb dimensions, SwingTwist/Hinge joint limits, and settle "
             "thresholds."
         )
-            .Field("TotalMassKg", "TotalMassKg", &RagdollTuningParams::TotalMassKg)
-            .Field("LinearDamping", "LinearDamping", &RagdollTuningParams::LinearDamping)
-            .Field("AngularDamping", "AngularDamping", &RagdollTuningParams::AngularDamping)
-            .Field("Friction", "Friction", &RagdollTuningParams::Friction)
-            .Field("Restitution", "Restitution", &RagdollTuningParams::Restitution)
-            .Field(
-                "JointMaxFrictionTorqueNm",
-                "JointMaxFrictionTorqueNm",
-                &RagdollTuningParams::JointMaxFrictionTorqueNm
-            )
-            .Field("PelvisRadiusM", "PelvisRadiusM", &RagdollTuningParams::PelvisRadiusM)
-            .Field("TorsoRadiusM", "TorsoRadiusM", &RagdollTuningParams::TorsoRadiusM)
-            .Field("HeadRadiusM", "HeadRadiusM", &RagdollTuningParams::HeadRadiusM)
-            .Field("UpperArmRadiusM", "UpperArmRadiusM", &RagdollTuningParams::UpperArmRadiusM)
-            .Field("LowerArmRadiusM", "LowerArmRadiusM", &RagdollTuningParams::LowerArmRadiusM)
-            .Field("UpperLegRadiusM", "UpperLegRadiusM", &RagdollTuningParams::UpperLegRadiusM)
-            .Field("LowerLegRadiusM", "LowerLegRadiusM", &RagdollTuningParams::LowerLegRadiusM)
-            .Field("SpineConeDeg", "SpineConeDeg", &RagdollTuningParams::SpineConeDeg)
-            .Field("SpineTwistDeg", "SpineTwistDeg", &RagdollTuningParams::SpineTwistDeg)
-            .Field("NeckConeDeg", "NeckConeDeg", &RagdollTuningParams::NeckConeDeg)
-            .Field("NeckTwistDeg", "NeckTwistDeg", &RagdollTuningParams::NeckTwistDeg)
-            .Field("ShoulderConeDeg", "ShoulderConeDeg", &RagdollTuningParams::ShoulderConeDeg)
-            .Field("ShoulderTwistDeg", "ShoulderTwistDeg", &RagdollTuningParams::ShoulderTwistDeg)
-            .Field("ElbowMaxBendDeg", "ElbowMaxBendDeg", &RagdollTuningParams::ElbowMaxBendDeg)
-            .Field("HipConeDeg", "HipConeDeg", &RagdollTuningParams::HipConeDeg)
-            .Field("HipTwistDeg", "HipTwistDeg", &RagdollTuningParams::HipTwistDeg)
-            .Field("KneeMaxBendDeg", "KneeMaxBendDeg", &RagdollTuningParams::KneeMaxBendDeg)
-            .Field("HingeMinAngleDeg", "HingeMinAngleDeg", &RagdollTuningParams::HingeMinAngleDeg)
-            .Field("HingeFrictionScale", "HingeFrictionScale", &RagdollTuningParams::HingeFrictionScale)
-            .Field("TorsoImpulseFraction", "TorsoImpulseFraction", &RagdollTuningParams::TorsoImpulseFraction)
-            .Field("FallbackGroundOffsetM", "FallbackGroundOffsetM", &RagdollTuningParams::FallbackGroundOffsetM)
-            .Field("MinActiveDurationSec", "MinActiveDurationSec", &RagdollTuningParams::MinActiveDurationSec)
-            .Field("SettleLinearSpeedMps", "SettleLinearSpeedMps", &RagdollTuningParams::SettleLinearSpeedMps)
-            .Field("SettleAngularSpeedRad", "SettleAngularSpeedRad", &RagdollTuningParams::SettleAngularSpeedRad)
-            .Field(
-                "SettleRequiredDurationSec",
-                "SettleRequiredDurationSec",
-                &RagdollTuningParams::SettleRequiredDurationSec
-            )
-            .Field("GetUpDurationSec", "GetUpDurationSec", &RagdollTuningParams::GetUpDurationSec)
+            .Field("TotalMassKg", &RagdollTuningParams::TotalMassKg)
+            .Field("LinearDamping", &RagdollTuningParams::LinearDamping)
+            .Field("AngularDamping", &RagdollTuningParams::AngularDamping)
+            .Field("Friction", &RagdollTuningParams::Friction)
+            .Field("Restitution", &RagdollTuningParams::Restitution)
+            .Field("JointMaxFrictionTorqueNm", &RagdollTuningParams::JointMaxFrictionTorqueNm)
+            .Field("PelvisRadiusM", &RagdollTuningParams::PelvisRadiusM)
+            .Field("TorsoRadiusM", &RagdollTuningParams::TorsoRadiusM)
+            .Field("HeadRadiusM", &RagdollTuningParams::HeadRadiusM)
+            .Field("UpperArmRadiusM", &RagdollTuningParams::UpperArmRadiusM)
+            .Field("LowerArmRadiusM", &RagdollTuningParams::LowerArmRadiusM)
+            .Field("UpperLegRadiusM", &RagdollTuningParams::UpperLegRadiusM)
+            .Field("LowerLegRadiusM", &RagdollTuningParams::LowerLegRadiusM)
+            .Field("SpineConeDeg", &RagdollTuningParams::SpineConeDeg)
+            .Field("SpineTwistDeg", &RagdollTuningParams::SpineTwistDeg)
+            .Field("NeckConeDeg", &RagdollTuningParams::NeckConeDeg)
+            .Field("NeckTwistDeg", &RagdollTuningParams::NeckTwistDeg)
+            .Field("ShoulderConeDeg", &RagdollTuningParams::ShoulderConeDeg)
+            .Field("ShoulderTwistDeg", &RagdollTuningParams::ShoulderTwistDeg)
+            .Field("ElbowMaxBendDeg", &RagdollTuningParams::ElbowMaxBendDeg)
+            .Field("HipConeDeg", &RagdollTuningParams::HipConeDeg)
+            .Field("HipTwistDeg", &RagdollTuningParams::HipTwistDeg)
+            .Field("KneeMaxBendDeg", &RagdollTuningParams::KneeMaxBendDeg)
+            .Field("HingeMinAngleDeg", &RagdollTuningParams::HingeMinAngleDeg)
+            .Field("HingeFrictionScale", &RagdollTuningParams::HingeFrictionScale)
+            .Field("TorsoImpulseFraction", &RagdollTuningParams::TorsoImpulseFraction)
+            .Field("FallbackGroundOffsetM", &RagdollTuningParams::FallbackGroundOffsetM)
+            .Field("MinActiveDurationSec", &RagdollTuningParams::MinActiveDurationSec)
+            .Field("SettleLinearSpeedMps", &RagdollTuningParams::SettleLinearSpeedMps)
+            .Field("SettleAngularSpeedRad", &RagdollTuningParams::SettleAngularSpeedRad)
+            .Field("SettleRequiredDurationSec", &RagdollTuningParams::SettleRequiredDurationSec)
+            .Field("GetUpDurationSec", &RagdollTuningParams::GetUpDurationSec)
             .Build();
     return Descriptor;
 }
@@ -387,38 +379,20 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
             "Ragdoll",
             "Humanoid Jolt Ragdoll physical simulation, requested activation, and get-up recovery."
         )
-            .Field("enabled", "Enabled", &RagdollComponent::Enabled)
-            .Field("tuning_profile", "TuningProfile", &RagdollComponent::TuningProfile)
-            .Field("auto_recover_when_settled", "AutoRecoverWhenSettled", &RagdollComponent::AutoRecoverWhenSettled)
-            .Field("trigger_requested", "TriggerRequested", &RagdollComponent::TriggerRequested, CommandFlags)
-            .Field("recover_requested", "RecoverRequested", &RagdollComponent::RecoverRequested, CommandFlags)
-            .Field("pending_impulse_ns", "PendingImpulseNs", &RagdollComponent::PendingImpulseNs, CommandFlags)
-            .EnumField("state", "State", &RagdollComponent::State, GetRagdollStateEnumEntries(), TelemetryFlags)
-            .Field("active_timer_sec", "ActiveTimerSec", &RagdollComponent::ActiveTimerSec, TelemetryFlags)
-            .Field("settled_timer_sec", "SettledTimerSec", &RagdollComponent::SettledTimerSec, TelemetryFlags)
-            .Field("recovery_timer_sec", "RecoveryTimerSec", &RagdollComponent::RecoveryTimerSec, TelemetryFlags)
-            .Field(
-                "max_limb_linear_speed_mps",
-                "MaxLimbLinearSpeedMps",
-                &RagdollComponent::MaxLimbLinearSpeedMps,
-                TelemetryFlags
-            )
-            .Field(
-                "current_bounds_radius_m",
-                "CurrentBoundsRadiusM",
-                &RagdollComponent::CurrentBoundsRadiusM,
-                TelemetryFlags
-            )
+            .Field("Enabled", &RagdollComponent::Enabled)
+            .Field("TuningProfile", &RagdollComponent::TuningProfile)
+            .Field("AutoRecoverWhenSettled", &RagdollComponent::AutoRecoverWhenSettled)
+            .Field("TriggerRequested", &RagdollComponent::TriggerRequested, CommandFlags)
+            .Field("RecoverRequested", &RagdollComponent::RecoverRequested, CommandFlags)
+            .Field("PendingImpulseNs", &RagdollComponent::PendingImpulseNs, CommandFlags)
+            .EnumField("State", &RagdollComponent::State, GetRagdollStateEnumEntries(), TelemetryFlags)
+            .Field("ActiveTimerSec", &RagdollComponent::ActiveTimerSec, TelemetryFlags)
+            .Field("SettledTimerSec", &RagdollComponent::SettledTimerSec, TelemetryFlags)
+            .Field("RecoveryTimerSec", &RagdollComponent::RecoveryTimerSec, TelemetryFlags)
+            .Field("MaxLimbLinearSpeedMps", &RagdollComponent::MaxLimbLinearSpeedMps, TelemetryFlags)
+            .Field("CurrentBoundsRadiusM", &RagdollComponent::CurrentBoundsRadiusM, TelemetryFlags)
             .Build();
     return Descriptor;
-}
-
-void RagdollTuningTraits::BuildDefaults(
-    std::string& OutDefaultProfileName,
-    std::unordered_map<std::string, Params>& OutProfiles
-) {
-    OutDefaultProfileName = "default";
-    OutProfiles.emplace("default", Params{});
 }
 
 bool RagdollTuningTraits::Validate(const Params& P, std::string& OutError) {

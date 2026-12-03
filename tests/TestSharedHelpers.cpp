@@ -145,14 +145,16 @@ TEST_CASE("Toon look profile and render settings share one set of shading defaul
     // The look file keeps flat keys for the shared fields.
     runtime::ToonLookStore Store;
     std::string Err;
-    REQUIRE(Store.PatchFromJson(nlohmann::json{{"AmbientScale", 0.5}, {"RampSkinShadowThreshold", 0.4}}, Err));
+    REQUIRE(
+        Store.PatchFromJson(nlohmann::json{{"shading_ambient_scale", 0.5}, {"ramp_skin_shadow_threshold", 0.4}}, Err)
+    );
     CHECK(Store.GetProfile("").Shading.AmbientScale == Approx(0.5f));
     CHECK(Store.GetProfile("").RampSkin.ShadowThreshold == Approx(0.4f));
     const nlohmann::json Saved = Store.ToJson();
     const nlohmann::json& Profile = Saved["profiles"]["default"];
-    CHECK(Profile["AmbientScale"].get<f32>() == Approx(0.5f));
-    CHECK(Profile["RampSkinShadowThreshold"].get<f32>() == Approx(0.4f));
-    CHECK(Profile.contains("RampHairDeepTint"));
+    CHECK(Profile["shading_ambient_scale"].get<f32>() == Approx(0.5f));
+    CHECK(Profile["ramp_skin_shadow_threshold"].get<f32>() == Approx(0.4f));
+    CHECK(Profile.contains("ramp_hair_deep_shadow_tint"));
     CHECK_FALSE(Profile.contains("Shading"));
     CHECK_FALSE(Profile.contains("RampSkin"));
 }

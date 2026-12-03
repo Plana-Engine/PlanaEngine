@@ -54,29 +54,25 @@ const core::TypeDescriptor& CameraTuningParams::DescribeType() {
             "CameraTuningParams",
             "Declarative 3rd-person spring-arm camera rig & speed-FOV profile."
         )
-            .Field("ArmLengthM", "ArmLengthM", &CameraTuningParams::ArmLengthM)
-            .Field("PivotOffset", "PivotOffset", &CameraTuningParams::PivotOffset)
-            .Field("ShoulderOffset", "ShoulderOffset", &CameraTuningParams::ShoulderOffset)
-            .Field("LookAheadPerMps", "LookAheadPerMps", &CameraTuningParams::LookAheadPerMps)
-            .Field("ProbeSphereRadiusM", "ProbeSphereRadiusM", &CameraTuningParams::ProbeSphereRadiusM)
-            .Field("MinWallClearanceDistM", "MinWallClearanceDistM", &CameraTuningParams::MinWallClearanceDistM)
-            .Field("CollisionPullInRate", "CollisionPullInRate", &CameraTuningParams::CollisionPullInRate)
-            .Field("CollisionRecoverRate", "CollisionRecoverRate", &CameraTuningParams::CollisionRecoverRate)
-            .Field("PitchMinDeg", "PitchMinDeg", &CameraTuningParams::PitchMinDeg)
-            .Field("PitchMaxDeg", "PitchMaxDeg", &CameraTuningParams::PitchMaxDeg)
-            .Field(
-                "LookSensitivityDegPerUnit",
-                "LookSensitivityDegPerUnit",
-                &CameraTuningParams::LookSensitivityDegPerUnit
-            )
-            .Field("AutoAlignStrength", "AutoAlignStrength", &CameraTuningParams::AutoAlignStrength)
-            .Field("AutoAlignMinSpeedKmh", "AutoAlignMinSpeedKmh", &CameraTuningParams::AutoAlignMinSpeedKmh)
-            .Field("ManualLookCooldownSec", "ManualLookCooldownSec", &CameraTuningParams::ManualLookCooldownSec)
-            .Field("BaseFovDeg", "BaseFovDeg", &CameraTuningParams::BaseFovDeg)
-            .Field("MaxSpeedFovDeg", "MaxSpeedFovDeg", &CameraTuningParams::MaxSpeedFovDeg)
-            .Field("FovReferenceSpeedKmh", "FovReferenceSpeedKmh", &CameraTuningParams::FovReferenceSpeedKmh)
-            .Field("FovBlendRate", "FovBlendRate", &CameraTuningParams::FovBlendRate)
-            .Field("ProfileBlendDurationSec", "ProfileBlendDurationSec", &CameraTuningParams::ProfileBlendDurationSec)
+            .Field("ArmLengthM", &CameraTuningParams::ArmLengthM)
+            .Field("PivotOffset", &CameraTuningParams::PivotOffset)
+            .Field("ShoulderOffset", &CameraTuningParams::ShoulderOffset)
+            .Field("LookAheadPerMps", &CameraTuningParams::LookAheadPerMps)
+            .Field("ProbeSphereRadiusM", &CameraTuningParams::ProbeSphereRadiusM)
+            .Field("MinWallClearanceDistM", &CameraTuningParams::MinWallClearanceDistM)
+            .Field("CollisionPullInRate", &CameraTuningParams::CollisionPullInRate)
+            .Field("CollisionRecoverRate", &CameraTuningParams::CollisionRecoverRate)
+            .Field("PitchMinDeg", &CameraTuningParams::PitchMinDeg)
+            .Field("PitchMaxDeg", &CameraTuningParams::PitchMaxDeg)
+            .Field("LookSensitivityDegPerUnit", &CameraTuningParams::LookSensitivityDegPerUnit)
+            .Field("AutoAlignStrength", &CameraTuningParams::AutoAlignStrength)
+            .Field("AutoAlignMinSpeedKmh", &CameraTuningParams::AutoAlignMinSpeedKmh)
+            .Field("ManualLookCooldownSec", &CameraTuningParams::ManualLookCooldownSec)
+            .Field("BaseFovDeg", &CameraTuningParams::BaseFovDeg)
+            .Field("MaxSpeedFovDeg", &CameraTuningParams::MaxSpeedFovDeg)
+            .Field("FovReferenceSpeedKmh", &CameraTuningParams::FovReferenceSpeedKmh)
+            .Field("FovBlendRate", &CameraTuningParams::FovBlendRate)
+            .Field("ProfileBlendDurationSec", &CameraTuningParams::ProfileBlendDurationSec)
             .Build();
     return Descriptor;
 }
@@ -88,48 +84,28 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
             "ThirdPersonCamera",
             "3rd-person spring-arm orbit & profile-blending chase camera controller."
         )
-            .Field("enabled", "Enabled", &ThirdPersonCameraComponent::Enabled)
+            .Field("Enabled", &ThirdPersonCameraComponent::Enabled)
             .Field(
-                "target",
                 "Target",
                 &ThirdPersonCameraComponent::Target,
                 core::FieldFlags::Default,
                 "Uuid of the entity the camera follows"
             )
             .Field(
-                "focus",
                 "Focus",
                 &ThirdPersonCameraComponent::Focus,
                 TelemetryFlags,
                 "Entity game logic points the camera at instead of the target (e.g. the vehicle being driven); "
                 "unset = the target"
             )
-            .Field("tuning_profile", "TuningProfile", &ThirdPersonCameraComponent::TuningProfile)
-            .Field("orbit_yaw_deg", "OrbitYawDeg", &ThirdPersonCameraComponent::OrbitYawDeg)
-            .Field("orbit_pitch_deg", "OrbitPitchDeg", &ThirdPersonCameraComponent::OrbitPitchDeg)
-            .Field(
-                "current_arm_length_m",
-                "CurrentArmLengthM",
-                &ThirdPersonCameraComponent::CurrentArmLengthM,
-                TelemetryFlags
-            )
-            .Field(
-                "current_profile_blend",
-                "CurrentProfileBlend",
-                &ThirdPersonCameraComponent::CurrentProfileBlend,
-                TelemetryFlags
-            )
-            .Field("wall_occluded", "WallOccluded", &ThirdPersonCameraComponent::WallOccluded, TelemetryFlags)
+            .Field("TuningProfile", &ThirdPersonCameraComponent::TuningProfile)
+            .Field("OrbitYawDeg", &ThirdPersonCameraComponent::OrbitYawDeg)
+            .Field("OrbitPitchDeg", &ThirdPersonCameraComponent::OrbitPitchDeg)
+            .Field("CurrentArmLengthM", &ThirdPersonCameraComponent::CurrentArmLengthM, TelemetryFlags)
+            .Field("CurrentProfileBlend", &ThirdPersonCameraComponent::CurrentProfileBlend, TelemetryFlags)
+            .Field("WallOccluded", &ThirdPersonCameraComponent::WallOccluded, TelemetryFlags)
             .Build();
     return Descriptor;
-}
-
-void CameraTuningTraits::BuildDefaults(
-    std::string& OutDefaultProfileName,
-    std::unordered_map<std::string, Params>& OutProfiles
-) {
-    OutDefaultProfileName = "default";
-    OutProfiles.emplace("default", Params{});
 }
 
 bool CameraTuningTraits::Validate(const Params& P, std::string& OutError) {

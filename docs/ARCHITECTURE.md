@@ -378,6 +378,18 @@ PlanaEngine/
 - **검사하지 않는 Vulkan 흔적(백엔드 추가 시 손볼 곳)**: 공개 `rhi` API의 SPIR-V 전제(`CreateShader(SpirvWords)`, `ShaderCompiler`의 `SpirvWords`/`SpirvEntryPoint`), 창 생성 플래그 `WindowConfig::VulkanSurface`(SDL_WINDOW_VULKAN), DevTools의 `ImGui_ImplSDL3_InitForVulkan`(입력 연결만, 그리기는 `rhi`), Slang 셰이더의 `[[vk::binding]]`·`[[vk::push_constant]]` 속성과 한 바인딩에 여러 타입 배열을 겹치는 Bindless 배치, 로그·CLI 문구의 "Vulkan 1.3". 새로 만들지는 말고, 백엔드를 추가할 때 함께 중립 이름으로 바꿉니다.
 - **Vulkan 전용 기능이 필요할 때**: 렌더러에서 `Vk*`를 직접 쓰지 말고 `rhi`에 중립 타입·함수(`rhi::Format`, `ResourceState`, `CommandList` 메서드처럼)를 추가합니다. 다른 API에 대응물이 없는 기능은 `DeviceProperties`의 `Supports*` 플래그로 노출합니다(`SupportsBindless` 선례).
 
+### `tuning-single-source`: 튜닝 값은 한 곳에만
+- **목적**: 같은 튜닝 값이 C++ 기본값과 JSON 두 곳에 있으면, 한쪽만 고친 AI는 "바꿨는데 안 바뀐다"를 겪거나 테스트·실행이 서로 다른 값으로 돕니다. 예전에는 `offroad_suv` 프로필이 `VehiclePhysics.cpp`와 `vehicle_tuning.json`에 따로 있었습니다.
+- **규칙**: 프로필 튜닝 저장소(`world::ProfileTuningStore`)의 코드 쪽 값은 `Params{}` 하나뿐이고, 이름은 `ProfileTuningPolicy::DefaultProfile`(기본 `"default"`, 차량은 `"sports_coupe"`)입니다. 다른 프로필은 JSON에만 둡니다. 런타임은 시작할 때 등록된 모든 도메인 파일을 읽으므로 실행 중 값은 항상 파일 값입니다.
+- **검사**: CTest의 정적 설정 감사(`TestWorldEcsAndScene.cpp`의 "Static audit of all declarative scene and config JSON files")가 `content/config/`와 게임 `content/config/`의 모든 파일을 해당 저장소로 읽고, 파일의 기본 프로필(엔진 튜닝은 `engine` 절, SpringBone·표면·입력 바인딩은 전체)이 코드 기본값과 같은지 필드마다 비교합니다. 감사 목록에 없는 설정 파일은 실패하므로 새 설정 파일은 이 감사에 추가합니다.
+- **값을 바꿀 때**: DevTools나 `tuning.patch`로 조정한 값을 파일에 저장했다면 같은 커밋에서 구조체 기본값도 바꿉니다. 이름 있는 프로필 값만 바꿨다면 파일만 고칩니다.
+
+### `json-keys-from-names`: JSON 키는 C++ 이름에서
+- **목적**: 예전에는 필드마다 JSON 키와 C++ 이름을 따로 적어서 씬 컴포넌트는 `snake_case`, 튜닝 파일은 `PascalCase`, 툰 파일은 중첩 멤버를 줄인 이름(`RampSkinDeepThreshold` = `RampSkin.DeepShadowThreshold`)으로 제각각이었고, 패치는 두 철자를 모두 받았습니다. 이제 C++ 이름만 보면 키를 정확히 알 수 있습니다.
+- **규칙**: `TypeBuilder::Field("Member", &Type::Member, ...)`(중첩은 `Field("Outer.Inner", &Type::Outer, &InnerType::Inner, ...)`)만 씁니다. 키는 `core::JsonKeyFromCppName`이 만듭니다: 대문자 앞에 `_`, `.`은 `_`, 전부 소문자(`ChassisMassKg` → `chassis_mass_kg`, `Shading.AmbientScale` → `shading_ambient_scale`). `TypeDescriptor::FindField`와 패치는 이 키만 받습니다.
+- **멤버 이름을 바꾸면 파일 형식도 바뀝니다**: 같은 커밋에서 `content/` 파일의 키를 함께 바꿉니다. CTest 설정 감사와 씬 감사가 모르는 키를 실패로 잡습니다.
+- **로컬 파일 옮기기(2026-12-04 변경)**: 이 변경으로 튜닝 키가 `PascalCase`에서 `snake_case`로, `Timeline`의 `clip`/`camera_clip`/`audio`가 `clip_path`/`camera_clip_path`/`audio_path`로 바뀌었습니다. 커밋되지 않은 로컬 씬·튜닝 파일(`content/local/` 등)은 `python3 scripts/migrate_json_keys_2026_12.py <파일이나 폴더>`로 옮깁니다.
+
 ### `function-size`: 함수는 200줄 이하
 - **목적**: 긴 함수는 AI가 맥락을 잃고 엉뚱한 곳을 고치는 대표 원인입니다. 단계마다 이름 있는 함수로 나누면 읽을 범위가 줄고, 단계 이름이 곧 목차가 됩니다.
 - **나누는 방법**: 동작을 바꾸지 않는 기계적 이동을 먼저 합니다. 여러 단계가 함께 쓰는 지역 상태는 작업 구조체(`GltfCookJob`, `RenderExtractContext`, `Renderer::ImplState::FrameState`)에 모으고, 각 단계 함수 첫머리에서 예전 이름으로 다시 묶어 옮긴 코드를 그대로 읽히게 합니다.

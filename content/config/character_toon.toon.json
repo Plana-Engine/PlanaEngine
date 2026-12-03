@@ -4,12 +4,12 @@
   "profiles": {
     "default": {},
     "closeup": {
-      "HairShadowOffsetPixels": 9.0,
-      "OutlineWidthPixels": 2.0,
-      "RimStrength": 0.45
+      "shading_hair_shadow_offset_pixels": 9.0,
+      "shading_outline_width_pixels": 2.0,
+      "shading_rim_strength": 0.45
     },
     "daylight": {
-      "LightMax": 0.7
+      "shading_light_max": 0.7
     }
   }
 }

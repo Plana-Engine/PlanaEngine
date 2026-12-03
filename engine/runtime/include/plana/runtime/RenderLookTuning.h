@@ -25,8 +25,8 @@ namespace plana::runtime {
 // world::EnvironmentComponent::ToonProfile; edits hot-reload with zero restart.
 struct ToonLookParams {
     // Multi-layer Ramp LUT rows (baked by the renderer into one atlas row per material part role). The look file
-    // lists them flat: "RampSkinShadowThreshold" is RampSkin.ShadowThreshold, "RampSkinDeepThreshold" is
-    // RampSkin.DeepShadowThreshold, "RampSkinDeepTint" is RampSkin.DeepShadowTint.
+    // lists them flat under keys derived from the member path: RampSkin.DeepShadowThreshold is
+    // "ramp_skin_deep_shadow_threshold" (core::JsonKeyFromCppName).
     render::RenderToonRampRow RampDefault{};
     render::RenderToonRampRow RampSkin{
         .ShadowThreshold = 0.50f,
@@ -46,7 +46,7 @@ struct ToonLookParams {
     };
 
     // Shading values (and their defaults) shared with render::RenderToonSettings. The look file lists them flat,
-    // next to the ramp fields ("AmbientScale", not "Shading.AmbientScale").
+    // next to the ramp fields: Shading.AmbientScale is "shading_ambient_scale".
     render::ToonShadingParams Shading{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -150,13 +150,6 @@ struct ProfiledLookTraits {
     };
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return ParamsType::DomainLabel();
-    }
-    static void BuildDefaults(
-        std::string& OutDefaultProfileName,
-        std::unordered_map<std::string, Params>& OutProfiles
-    ) {
-        OutDefaultProfileName = "default";
-        OutProfiles.emplace("default", Params{});
     }
     [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError) {
         return ParamsType::Validate(Candidate, OutError);

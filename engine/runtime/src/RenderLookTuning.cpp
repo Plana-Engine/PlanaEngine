@@ -75,274 +75,82 @@ const core::TypeDescriptor& ToonLookParams::DescribeType() {
             "ToonLookParams",
             "Subculture NPR/PBR hybrid character shading look (ramp LUT, SSS, rim, face, hair, eye, outline)."
         )
+            .Field("RampDefault.ShadowThreshold", &Self::RampDefault, &render::RenderToonRampRow::ShadowThreshold)
+            .Field("RampDefault.ShadowSoftness", &Self::RampDefault, &render::RenderToonRampRow::ShadowSoftness)
             .Field(
-                "RampDefaultShadowThreshold",
-                "RampDefaultShadowThreshold",
-                &Self::RampDefault,
-                &render::RenderToonRampRow::ShadowThreshold
-            )
-            .Field(
-                "RampDefaultShadowSoftness",
-                "RampDefaultShadowSoftness",
-                &Self::RampDefault,
-                &render::RenderToonRampRow::ShadowSoftness
-            )
-            .Field(
-                "RampDefaultDeepThreshold",
-                "RampDefaultDeepThreshold",
+                "RampDefault.DeepShadowThreshold",
                 &Self::RampDefault,
                 &render::RenderToonRampRow::DeepShadowThreshold
             )
+            .Field("RampDefault.DeepShadowSoftness", &Self::RampDefault, &render::RenderToonRampRow::DeepShadowSoftness)
+            .Field("RampDefault.ShadowTint", &Self::RampDefault, &render::RenderToonRampRow::ShadowTint)
+            .Field("RampDefault.DeepShadowTint", &Self::RampDefault, &render::RenderToonRampRow::DeepShadowTint)
+            .Field("RampSkin.ShadowThreshold", &Self::RampSkin, &render::RenderToonRampRow::ShadowThreshold)
+            .Field("RampSkin.ShadowSoftness", &Self::RampSkin, &render::RenderToonRampRow::ShadowSoftness)
+            .Field("RampSkin.DeepShadowThreshold", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowThreshold)
+            .Field("RampSkin.DeepShadowSoftness", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowSoftness)
+            .Field("RampSkin.ShadowTint", &Self::RampSkin, &render::RenderToonRampRow::ShadowTint)
+            .Field("RampSkin.DeepShadowTint", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowTint)
+            .Field("RampHair.ShadowThreshold", &Self::RampHair, &render::RenderToonRampRow::ShadowThreshold)
+            .Field("RampHair.ShadowSoftness", &Self::RampHair, &render::RenderToonRampRow::ShadowSoftness)
+            .Field("RampHair.DeepShadowThreshold", &Self::RampHair, &render::RenderToonRampRow::DeepShadowThreshold)
+            .Field("RampHair.DeepShadowSoftness", &Self::RampHair, &render::RenderToonRampRow::DeepShadowSoftness)
+            .Field("RampHair.ShadowTint", &Self::RampHair, &render::RenderToonRampRow::ShadowTint)
+            .Field("RampHair.DeepShadowTint", &Self::RampHair, &render::RenderToonRampRow::DeepShadowTint)
+            .Field("Shading.DirectLightScale", &Self::Shading, &render::ToonShadingParams::DirectLightScale)
+            .Field("Shading.AmbientScale", &Self::Shading, &render::ToonShadingParams::AmbientScale)
+            .Field("Shading.IblFlatten", &Self::Shading, &render::ToonShadingParams::IblFlatten)
+            .Field("Shading.MinShadowLight", &Self::Shading, &render::ToonShadingParams::MinShadowLight)
+            .Field("Shading.LightMax", &Self::Shading, &render::ToonShadingParams::LightMax)
+            .Field("Shading.RimLightFacing", &Self::Shading, &render::ToonShadingParams::RimLightFacing)
+            .Field("Shading.IndirectCameraPull", &Self::Shading, &render::ToonShadingParams::IndirectCameraPull)
+            .Field("Shading.IndirectHeadSpherical", &Self::Shading, &render::ToonShadingParams::IndirectHeadSpherical)
+            .Field("Shading.IndirectMaxSaturation", &Self::Shading, &render::ToonShadingParams::IndirectMaxSaturation)
+            .Field("Shading.IndirectSkinSaturation", &Self::Shading, &render::ToonShadingParams::IndirectSkinSaturation)
+            .Field("Shading.IndirectMinValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMinValueRatio)
+            .Field("Shading.SelfShadowSkipM", &Self::Shading, &render::ToonShadingParams::SelfShadowSkipM)
+            .Field("Shading.IndirectMaxValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMaxValueRatio)
+            .Field("Shading.SssTint", &Self::Shading, &render::ToonShadingParams::SssTint)
+            .Field("Shading.SssStrength", &Self::Shading, &render::ToonShadingParams::SssStrength)
+            .Field("Shading.RimEnabled", &Self::Shading, &render::ToonShadingParams::RimEnabled)
+            .Field("Shading.RimColor", &Self::Shading, &render::ToonShadingParams::RimColor)
+            .Field("Shading.RimStrength", &Self::Shading, &render::ToonShadingParams::RimStrength)
+            .Field("Shading.RimWidthPixels", &Self::Shading, &render::ToonShadingParams::RimWidthPixels)
+            .Field("Shading.RimDepthThresholdM", &Self::Shading, &render::ToonShadingParams::RimDepthThresholdM)
+            .Field("Shading.RimShadowSideScale", &Self::Shading, &render::ToonShadingParams::RimShadowSideScale)
+            .Field("Shading.FaceSdfSoftness", &Self::Shading, &render::ToonShadingParams::FaceSdfSoftness)
             .Field(
-                "RampDefaultDeepSoftness",
-                "RampDefaultDeepSoftness",
-                &Self::RampDefault,
-                &render::RenderToonRampRow::DeepShadowSoftness
-            )
-            .Field(
-                "RampDefaultShadowTint",
-                "RampDefaultShadowTint",
-                &Self::RampDefault,
-                &render::RenderToonRampRow::ShadowTint
-            )
-            .Field(
-                "RampDefaultDeepTint",
-                "RampDefaultDeepTint",
-                &Self::RampDefault,
-                &render::RenderToonRampRow::DeepShadowTint
-            )
-            .Field(
-                "RampSkinShadowThreshold",
-                "RampSkinShadowThreshold",
-                &Self::RampSkin,
-                &render::RenderToonRampRow::ShadowThreshold
-            )
-            .Field(
-                "RampSkinShadowSoftness",
-                "RampSkinShadowSoftness",
-                &Self::RampSkin,
-                &render::RenderToonRampRow::ShadowSoftness
-            )
-            .Field(
-                "RampSkinDeepThreshold",
-                "RampSkinDeepThreshold",
-                &Self::RampSkin,
-                &render::RenderToonRampRow::DeepShadowThreshold
-            )
-            .Field(
-                "RampSkinDeepSoftness",
-                "RampSkinDeepSoftness",
-                &Self::RampSkin,
-                &render::RenderToonRampRow::DeepShadowSoftness
-            )
-            .Field("RampSkinShadowTint", "RampSkinShadowTint", &Self::RampSkin, &render::RenderToonRampRow::ShadowTint)
-            .Field("RampSkinDeepTint", "RampSkinDeepTint", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowTint)
-            .Field(
-                "RampHairShadowThreshold",
-                "RampHairShadowThreshold",
-                &Self::RampHair,
-                &render::RenderToonRampRow::ShadowThreshold
-            )
-            .Field(
-                "RampHairShadowSoftness",
-                "RampHairShadowSoftness",
-                &Self::RampHair,
-                &render::RenderToonRampRow::ShadowSoftness
-            )
-            .Field(
-                "RampHairDeepThreshold",
-                "RampHairDeepThreshold",
-                &Self::RampHair,
-                &render::RenderToonRampRow::DeepShadowThreshold
-            )
-            .Field(
-                "RampHairDeepSoftness",
-                "RampHairDeepSoftness",
-                &Self::RampHair,
-                &render::RenderToonRampRow::DeepShadowSoftness
-            )
-            .Field("RampHairShadowTint", "RampHairShadowTint", &Self::RampHair, &render::RenderToonRampRow::ShadowTint)
-            .Field("RampHairDeepTint", "RampHairDeepTint", &Self::RampHair, &render::RenderToonRampRow::DeepShadowTint)
-            .Field("DirectLightScale", "DirectLightScale", &Self::Shading, &render::ToonShadingParams::DirectLightScale)
-            .Field("AmbientScale", "AmbientScale", &Self::Shading, &render::ToonShadingParams::AmbientScale)
-            .Field("IblFlatten", "IblFlatten", &Self::Shading, &render::ToonShadingParams::IblFlatten)
-            .Field("MinShadowLight", "MinShadowLight", &Self::Shading, &render::ToonShadingParams::MinShadowLight)
-            .Field("LightMax", "LightMax", &Self::Shading, &render::ToonShadingParams::LightMax)
-            .Field("RimLightFacing", "RimLightFacing", &Self::Shading, &render::ToonShadingParams::RimLightFacing)
-            .Field(
-                "IndirectCameraPull",
-                "IndirectCameraPull",
-                &Self::Shading,
-                &render::ToonShadingParams::IndirectCameraPull
-            )
-            .Field(
-                "IndirectHeadSpherical",
-                "IndirectHeadSpherical",
-                &Self::Shading,
-                &render::ToonShadingParams::IndirectHeadSpherical
-            )
-            .Field(
-                "IndirectMaxSaturation",
-                "IndirectMaxSaturation",
-                &Self::Shading,
-                &render::ToonShadingParams::IndirectMaxSaturation
-            )
-            .Field(
-                "IndirectSkinSaturation",
-                "IndirectSkinSaturation",
-                &Self::Shading,
-                &render::ToonShadingParams::IndirectSkinSaturation
-            )
-            .Field(
-                "IndirectMinValueRatio",
-                "IndirectMinValueRatio",
-                &Self::Shading,
-                &render::ToonShadingParams::IndirectMinValueRatio
-            )
-            .Field("SelfShadowSkipM", "SelfShadowSkipM", &Self::Shading, &render::ToonShadingParams::SelfShadowSkipM)
-            .Field(
-                "IndirectMaxValueRatio",
-                "IndirectMaxValueRatio",
-                &Self::Shading,
-                &render::ToonShadingParams::IndirectMaxValueRatio
-            )
-            .Field("SssTint", "SssTint", &Self::Shading, &render::ToonShadingParams::SssTint)
-            .Field("SssStrength", "SssStrength", &Self::Shading, &render::ToonShadingParams::SssStrength)
-            .Field("RimEnabled", "RimEnabled", &Self::Shading, &render::ToonShadingParams::RimEnabled)
-            .Field("RimColor", "RimColor", &Self::Shading, &render::ToonShadingParams::RimColor)
-            .Field("RimStrength", "RimStrength", &Self::Shading, &render::ToonShadingParams::RimStrength)
-            .Field("RimWidthPixels", "RimWidthPixels", &Self::Shading, &render::ToonShadingParams::RimWidthPixels)
-            .Field(
-                "RimDepthThresholdM",
-                "RimDepthThresholdM",
-                &Self::Shading,
-                &render::ToonShadingParams::RimDepthThresholdM
-            )
-            .Field(
-                "RimShadowSideScale",
-                "RimShadowSideScale",
-                &Self::Shading,
-                &render::ToonShadingParams::RimShadowSideScale
-            )
-            .Field("FaceSdfSoftness", "FaceSdfSoftness", &Self::Shading, &render::ToonShadingParams::FaceSdfSoftness)
-            .Field(
-                "FaceSphericalNormalBlend",
-                "FaceSphericalNormalBlend",
+                "Shading.FaceSphericalNormalBlend",
                 &Self::Shading,
                 &render::ToonShadingParams::FaceSphericalNormalBlend
             )
-            .Field(
-                "FaceCenterHeightM",
-                "FaceCenterHeightM",
-                &Self::Shading,
-                &render::ToonShadingParams::FaceCenterHeightM
-            )
-            .Field("FaceRadiusM", "FaceRadiusM", &Self::Shading, &render::ToonShadingParams::FaceRadiusM)
-            .Field(
-                "HairShadowEnabled",
-                "HairShadowEnabled",
-                &Self::Shading,
-                &render::ToonShadingParams::HairShadowEnabled
-            )
-            .Field(
-                "HairShadowOffsetPixels",
-                "HairShadowOffsetPixels",
-                &Self::Shading,
-                &render::ToonShadingParams::HairShadowOffsetPixels
-            )
-            .Field(
-                "HairShadowStrength",
-                "HairShadowStrength",
-                &Self::Shading,
-                &render::ToonShadingParams::HairShadowStrength
-            )
-            .Field(
-                "HairShadowMaxDepthM",
-                "HairShadowMaxDepthM",
-                &Self::Shading,
-                &render::ToonShadingParams::HairShadowMaxDepthM
-            )
-            .Field(
-                "HairSpecularStrength",
-                "HairSpecularStrength",
-                &Self::Shading,
-                &render::ToonShadingParams::HairSpecularStrength
-            )
-            .Field(
-                "HairSpecularExponent",
-                "HairSpecularExponent",
-                &Self::Shading,
-                &render::ToonShadingParams::HairSpecularExponent
-            )
-            .Field(
-                "HairSpecularShift",
-                "HairSpecularShift",
-                &Self::Shading,
-                &render::ToonShadingParams::HairSpecularShift
-            )
-            .Field(
-                "HairSecondaryStrength",
-                "HairSecondaryStrength",
-                &Self::Shading,
-                &render::ToonShadingParams::HairSecondaryStrength
-            )
-            .Field(
-                "HairSecondaryExponent",
-                "HairSecondaryExponent",
-                &Self::Shading,
-                &render::ToonShadingParams::HairSecondaryExponent
-            )
-            .Field(
-                "HairSecondaryShift",
-                "HairSecondaryShift",
-                &Self::Shading,
-                &render::ToonShadingParams::HairSecondaryShift
-            )
-            .Field("EyeParallaxDepth", "EyeParallaxDepth", &Self::Shading, &render::ToonShadingParams::EyeParallaxDepth)
-            .Field(
-                "EyeHighlightStrength",
-                "EyeHighlightStrength",
-                &Self::Shading,
-                &render::ToonShadingParams::EyeHighlightStrength
-            )
-            .Field(
-                "EyeHighlightExponent",
-                "EyeHighlightExponent",
-                &Self::Shading,
-                &render::ToonShadingParams::EyeHighlightExponent
-            )
-            .Field(
-                "SeeThroughEnabled",
-                "SeeThroughEnabled",
-                &Self::Shading,
-                &render::ToonShadingParams::SeeThroughEnabled
-            )
-            .Field(
-                "SeeThroughOpacity",
-                "SeeThroughOpacity",
-                &Self::Shading,
-                &render::ToonShadingParams::SeeThroughOpacity
-            )
-            .Field("SpecularStrength", "SpecularStrength", &Self::Shading, &render::ToonShadingParams::SpecularStrength)
-            .Field("MatCapStrength", "MatCapStrength", &Self::Shading, &render::ToonShadingParams::MatCapStrength)
-            .Field("ScreenAoStrength", "ScreenAoStrength", &Self::Shading, &render::ToonShadingParams::ScreenAoStrength)
-            .Field("OutlineEnabled", "OutlineEnabled", &Self::Shading, &render::ToonShadingParams::OutlineEnabled)
-            .Field(
-                "OutlineWidthPixels",
-                "OutlineWidthPixels",
-                &Self::Shading,
-                &render::ToonShadingParams::OutlineWidthPixels
-            )
-            .Field("OutlineMaxWidthM", "OutlineMaxWidthM", &Self::Shading, &render::ToonShadingParams::OutlineMaxWidthM)
-            .Field(
-                "OutlineFadeStartM",
-                "OutlineFadeStartM",
-                &Self::Shading,
-                &render::ToonShadingParams::OutlineFadeStartM
-            )
-            .Field("OutlineFadeEndM", "OutlineFadeEndM", &Self::Shading, &render::ToonShadingParams::OutlineFadeEndM)
-            .Field("OutlineDepthBias", "OutlineDepthBias", &Self::Shading, &render::ToonShadingParams::OutlineDepthBias)
-            .Field("OutlineDarkTint", "OutlineDarkTint", &Self::Shading, &render::ToonShadingParams::OutlineDarkTint)
+            .Field("Shading.FaceCenterHeightM", &Self::Shading, &render::ToonShadingParams::FaceCenterHeightM)
+            .Field("Shading.FaceRadiusM", &Self::Shading, &render::ToonShadingParams::FaceRadiusM)
+            .Field("Shading.HairShadowEnabled", &Self::Shading, &render::ToonShadingParams::HairShadowEnabled)
+            .Field("Shading.HairShadowOffsetPixels", &Self::Shading, &render::ToonShadingParams::HairShadowOffsetPixels)
+            .Field("Shading.HairShadowStrength", &Self::Shading, &render::ToonShadingParams::HairShadowStrength)
+            .Field("Shading.HairShadowMaxDepthM", &Self::Shading, &render::ToonShadingParams::HairShadowMaxDepthM)
+            .Field("Shading.HairSpecularStrength", &Self::Shading, &render::ToonShadingParams::HairSpecularStrength)
+            .Field("Shading.HairSpecularExponent", &Self::Shading, &render::ToonShadingParams::HairSpecularExponent)
+            .Field("Shading.HairSpecularShift", &Self::Shading, &render::ToonShadingParams::HairSpecularShift)
+            .Field("Shading.HairSecondaryStrength", &Self::Shading, &render::ToonShadingParams::HairSecondaryStrength)
+            .Field("Shading.HairSecondaryExponent", &Self::Shading, &render::ToonShadingParams::HairSecondaryExponent)
+            .Field("Shading.HairSecondaryShift", &Self::Shading, &render::ToonShadingParams::HairSecondaryShift)
+            .Field("Shading.EyeParallaxDepth", &Self::Shading, &render::ToonShadingParams::EyeParallaxDepth)
+            .Field("Shading.EyeHighlightStrength", &Self::Shading, &render::ToonShadingParams::EyeHighlightStrength)
+            .Field("Shading.EyeHighlightExponent", &Self::Shading, &render::ToonShadingParams::EyeHighlightExponent)
+            .Field("Shading.SeeThroughEnabled", &Self::Shading, &render::ToonShadingParams::SeeThroughEnabled)
+            .Field("Shading.SeeThroughOpacity", &Self::Shading, &render::ToonShadingParams::SeeThroughOpacity)
+            .Field("Shading.SpecularStrength", &Self::Shading, &render::ToonShadingParams::SpecularStrength)
+            .Field("Shading.MatCapStrength", &Self::Shading, &render::ToonShadingParams::MatCapStrength)
+            .Field("Shading.ScreenAoStrength", &Self::Shading, &render::ToonShadingParams::ScreenAoStrength)
+            .Field("Shading.OutlineEnabled", &Self::Shading, &render::ToonShadingParams::OutlineEnabled)
+            .Field("Shading.OutlineWidthPixels", &Self::Shading, &render::ToonShadingParams::OutlineWidthPixels)
+            .Field("Shading.OutlineMaxWidthM", &Self::Shading, &render::ToonShadingParams::OutlineMaxWidthM)
+            .Field("Shading.OutlineFadeStartM", &Self::Shading, &render::ToonShadingParams::OutlineFadeStartM)
+            .Field("Shading.OutlineFadeEndM", &Self::Shading, &render::ToonShadingParams::OutlineFadeEndM)
+            .Field("Shading.OutlineDepthBias", &Self::Shading, &render::ToonShadingParams::OutlineDepthBias)
+            .Field("Shading.OutlineDarkTint", &Self::Shading, &render::ToonShadingParams::OutlineDarkTint)
             .Build();
     return Descriptor;
 }
@@ -432,30 +240,30 @@ const core::TypeDescriptor& PostProcessLookParams::DescribeType() {
             "Cinematic post-processing look (Bokeh DoF, Mip-chain Dual-Kawase bloom, color grading + 3D LUT, "
             "screen-space AO)."
         )
-            .Field("DofEnabled", "DofEnabled", &Self::DofEnabled)
-            .Field("DofMaxCocRadiusPixels", "DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)
-            .Field("BloomEnabled", "BloomEnabled", &Self::BloomEnabled)
-            .Field("BloomThreshold", "BloomThreshold", &Self::BloomThreshold)
-            .Field("BloomSoftKnee", "BloomSoftKnee", &Self::BloomSoftKnee)
-            .Field("BloomIntensity", "BloomIntensity", &Self::BloomIntensity)
-            .Field("BloomScatter", "BloomScatter", &Self::BloomScatter)
-            .Field("BloomMipCount", "BloomMipCount", &Self::BloomMipCount)
-            .Field("ColorGradingEnabled", "ColorGradingEnabled", &Self::ColorGradingEnabled)
-            .Field("ShadowTint", "ShadowTint", &Self::ShadowTint)
-            .Field("MidtoneTint", "MidtoneTint", &Self::MidtoneTint)
-            .Field("HighlightTint", "HighlightTint", &Self::HighlightTint)
-            .Field("ShadowMidPivot", "ShadowMidPivot", &Self::ShadowMidPivot)
-            .Field("MidHighlightPivot", "MidHighlightPivot", &Self::MidHighlightPivot)
-            .Field("Saturation", "Saturation", &Self::Saturation)
-            .Field("Contrast", "Contrast", &Self::Contrast)
-            .Field("LutPath", "LutPath", &Self::LutPath)
-            .Field("LutStrength", "LutStrength", &Self::LutStrength)
-            .Field("AoEnabled", "AoEnabled", &Self::AoEnabled)
-            .Field("AoRadiusM", "AoRadiusM", &Self::AoRadiusM)
-            .Field("AoFalloffRange", "AoFalloffRange", &Self::AoFalloffRange)
-            .Field("AoPower", "AoPower", &Self::AoPower)
-            .Field("AoSliceCount", "AoSliceCount", &Self::AoSliceCount)
-            .Field("AoStepsPerSlice", "AoStepsPerSlice", &Self::AoStepsPerSlice)
+            .Field("DofEnabled", &Self::DofEnabled)
+            .Field("DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)
+            .Field("BloomEnabled", &Self::BloomEnabled)
+            .Field("BloomThreshold", &Self::BloomThreshold)
+            .Field("BloomSoftKnee", &Self::BloomSoftKnee)
+            .Field("BloomIntensity", &Self::BloomIntensity)
+            .Field("BloomScatter", &Self::BloomScatter)
+            .Field("BloomMipCount", &Self::BloomMipCount)
+            .Field("ColorGradingEnabled", &Self::ColorGradingEnabled)
+            .Field("ShadowTint", &Self::ShadowTint)
+            .Field("MidtoneTint", &Self::MidtoneTint)
+            .Field("HighlightTint", &Self::HighlightTint)
+            .Field("ShadowMidPivot", &Self::ShadowMidPivot)
+            .Field("MidHighlightPivot", &Self::MidHighlightPivot)
+            .Field("Saturation", &Self::Saturation)
+            .Field("Contrast", &Self::Contrast)
+            .Field("LutPath", &Self::LutPath)
+            .Field("LutStrength", &Self::LutStrength)
+            .Field("AoEnabled", &Self::AoEnabled)
+            .Field("AoRadiusM", &Self::AoRadiusM)
+            .Field("AoFalloffRange", &Self::AoFalloffRange)
+            .Field("AoPower", &Self::AoPower)
+            .Field("AoSliceCount", &Self::AoSliceCount)
+            .Field("AoStepsPerSlice", &Self::AoStepsPerSlice)
             .Build();
     return Descriptor;
 }
@@ -534,25 +342,24 @@ const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
             "EnvironmentLookParams",
             "Volumetric fog: froxel in-scatter (sun + clustered local lights), height fog, spot beams."
         )
-            .Field("FogEnabled", "FogEnabled", &Self::FogEnabled)
-            .Field("FogDensity", "FogDensity", &Self::FogDensity)
-            .Field("HeightFogDensity", "HeightFogDensity", &Self::HeightFogDensity)
-            .Field("HeightFogBaseY", "HeightFogBaseY", &Self::HeightFogBaseY)
-            .Field("HeightFogFalloff", "HeightFogFalloff", &Self::HeightFogFalloff)
-            .Field("FogAlbedo", "FogAlbedo", &Self::FogAlbedo)
-            .Field("Anisotropy", "Anisotropy", &Self::Anisotropy)
-            .Field("SunScatterScale", "SunScatterScale", &Self::SunScatterScale)
-            .Field("LocalLightScatterScale", "LocalLightScatterScale", &Self::LocalLightScatterScale)
-            .Field("AmbientRadiance", "AmbientRadiance", &Self::AmbientRadiance)
-            .Field("MaxDistanceM", "MaxDistanceM", &Self::MaxDistanceM)
-            .Field("FroxelTileSizePixels", "FroxelTileSizePixels", &Self::FroxelTileSizePixels)
-            .Field("FroxelSlices", "FroxelSlices", &Self::FroxelSlices)
-            .Field("TemporalBlend", "TemporalBlend", &Self::TemporalBlend)
-            .Field("SpotBeamRaymarch", "SpotBeamRaymarch", &Self::SpotBeamRaymarch)
-            .Field("BeamMaxLights", "BeamMaxLights", &Self::BeamMaxLights)
-            .Field("BeamSteps", "BeamSteps", &Self::BeamSteps)
+            .Field("FogEnabled", &Self::FogEnabled)
+            .Field("FogDensity", &Self::FogDensity)
+            .Field("HeightFogDensity", &Self::HeightFogDensity)
+            .Field("HeightFogBaseY", &Self::HeightFogBaseY)
+            .Field("HeightFogFalloff", &Self::HeightFogFalloff)
+            .Field("FogAlbedo", &Self::FogAlbedo)
+            .Field("Anisotropy", &Self::Anisotropy)
+            .Field("SunScatterScale", &Self::SunScatterScale)
+            .Field("LocalLightScatterScale", &Self::LocalLightScatterScale)
+            .Field("AmbientRadiance", &Self::AmbientRadiance)
+            .Field("MaxDistanceM", &Self::MaxDistanceM)
+            .Field("FroxelTileSizePixels", &Self::FroxelTileSizePixels)
+            .Field("FroxelSlices", &Self::FroxelSlices)
+            .Field("TemporalBlend", &Self::TemporalBlend)
+            .Field("SpotBeamRaymarch", &Self::SpotBeamRaymarch)
+            .Field("BeamMaxLights", &Self::BeamMaxLights)
+            .Field("BeamSteps", &Self::BeamSteps)
             .EnumField(
-                "BeamMethod",
                 "BeamMethod",
                 &Self::BeamMethod,
                 BeamMethodOptions,
@@ -560,7 +367,6 @@ const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
                 "How beams are drawn: Analytic (default) or Raymarch (quality reference)"
             )
             .Field(
-                "StableFroxels",
                 "StableFroxels",
                 &Self::StableFroxels,
                 core::FieldFlags::Default,

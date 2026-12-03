@@ -297,3 +297,43 @@ elseif(FUNCTION_SIZE_MARKER_COUNT LESS FUNCTION_SIZE_MARKER_MAX)
         "FUNCTION_SIZE_MARKER_MAX is ${FUNCTION_SIZE_MARKER_MAX}. Lower FUNCTION_SIZE_MARKER_MAX in "
         "cmake/CheckArchitecture.cmake to ${FUNCTION_SIZE_MARKER_COUNT} so the limit keeps ratcheting down.")
 endif()
+
+# AGENTS.md rule `json-keys-from-names`: a reflected field's JSON key is derived from its C++ name
+# (core::JsonKeyFromCppName), so the name given to `.Field()`/`.EnumField()` must be the member it points at
+# ("Outer.Inner" for a nested member). Write the name as a string literal right before the member pointer.
+set(FIELD_NAME_ERRORS "")
+set(FIELD_CALL_REGEX "\\.(Enum)?Field\\(")
+set(FIELD_NAME_REGEX
+    "\\.(Enum)?Field\\([ \t\r\n]*\"([^\"]*)\"[ \t\r\n]*,[ \t\r\n]*&[A-Za-z0-9_:]+::([A-Za-z0-9_]+)([ \t\r\n]*,[ \t\r\n]*&[A-Za-z0-9_:]+::([A-Za-z0-9_]+))?")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(READ "${FILE_PATH}" FILE_TEXT)
+    string(REGEX MATCHALL "${FIELD_CALL_REGEX}" FIELD_CALLS "${FILE_TEXT}")
+    if(NOT FIELD_CALLS)
+        continue()
+    endif()
+    list(LENGTH FIELD_CALLS FIELD_CALL_COUNT)
+    string(REGEX MATCHALL "${FIELD_NAME_REGEX}" FIELD_MATCHES "${FILE_TEXT}")
+    list(LENGTH FIELD_MATCHES FIELD_MATCH_COUNT)
+    if(NOT FIELD_MATCH_COUNT EQUAL FIELD_CALL_COUNT)
+        list(APPEND FIELD_NAME_ERRORS
+            "  - ${FILE_PATH}: ${FIELD_CALL_COUNT} .Field()/.EnumField() calls but only ${FIELD_MATCH_COUNT} start with "
+            "a \"Name\" literal followed by a &Type::Member pointer")
+    endif()
+    foreach(FIELD_MATCH IN LISTS FIELD_MATCHES)
+        string(REGEX MATCH "${FIELD_NAME_REGEX}" UNUSED "${FIELD_MATCH}")
+        set(GIVEN_NAME "${CMAKE_MATCH_2}")
+        set(MEMBER_PATH "${CMAKE_MATCH_3}")
+        if(CMAKE_MATCH_5)
+            set(MEMBER_PATH "${CMAKE_MATCH_3}.${CMAKE_MATCH_5}")
+        endif()
+        if(NOT GIVEN_NAME STREQUAL MEMBER_PATH)
+            list(APPEND FIELD_NAME_ERRORS "  - ${FILE_PATH}: \"${GIVEN_NAME}\" names member ${MEMBER_PATH}")
+        endif()
+    endforeach()
+endforeach()
+if(FIELD_NAME_ERRORS)
+    string(JOIN "\n" FIELD_NAME_TEXT ${FIELD_NAME_ERRORS})
+    message(FATAL_ERROR
+        "Reflected field names must equal the member they point at, because the JSON key is derived from the name "
+        "(AGENTS.md rule `json-keys-from-names`):\n${FIELD_NAME_TEXT}")
+endif()

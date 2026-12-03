@@ -411,8 +411,16 @@ struct FieldCodec<Uuid> {
     }
 };
 
+// The JSON key of a reflected field, derived from its C++ name so the two can never disagree: snake_case of the
+// member name, with a nested member path "Outer.Inner" flattened to "outer_inner" ("ChassisMassKg" ->
+// "chassis_mass_kg", "RampSkin.ShadowTint" -> "ramp_skin_shadow_tint").
+[[nodiscard]] std::string JsonKeyFromCppName(std::string_view CppName);
+
 struct FieldDescriptor {
+    // Derived from CppName by JsonKeyFromCppName.
     std::string JsonKey;
+    // The member name, or "Outer.Inner" for a nested member; cmake/CheckArchitecture.cmake checks it against the
+    // member pointer.
     std::string CppName;
     std::string Description;
     FieldKind Kind = FieldKind::Int32;
@@ -436,7 +444,7 @@ public:
     std::vector<FieldDescriptor> Fields;
     std::function<bool(void*, const std::function<bool(void*)>&)> RunTransactional;
 
-    [[nodiscard]] const FieldDescriptor* FindField(std::string_view KeyOrCppName) const noexcept;
+    [[nodiscard]] const FieldDescriptor* FindField(std::string_view JsonKey) const noexcept;
 
     [[nodiscard]] nlohmann::json SerializeToJson(
         const void* Instance,
@@ -483,13 +491,12 @@ public:
 
     template <typename MemberType>
     TypeBuilder& Field(
-        std::string_view JsonKey,
         std::string_view CppName,
         MemberType ClassType::* MemberPtr,
         FieldFlags Flags = FieldFlags::Default,
         std::string_view Description = {}
     ) {
-        FieldDescriptor Desc = MakeFieldDescriptor<MemberType>(JsonKey, CppName, Flags, Description);
+        FieldDescriptor Desc = MakeFieldDescriptor<MemberType>(CppName, Flags, Description);
         Desc.ReadJson = [MemberPtr](const void* RawInstance) -> nlohmann::json {
             const auto* Typed = static_cast<const ClassType*>(RawInstance);
             return FieldCodec<MemberType>::ToJson(Typed->*MemberPtr);
@@ -507,14 +514,13 @@ public:
     // `interface-only-inheritance`).
     template <typename NestedType, typename MemberType>
     TypeBuilder& Field(
-        std::string_view JsonKey,
         std::string_view CppName,
         NestedType ClassType::* NestedPtr,
         MemberType NestedType::* MemberPtr,
         FieldFlags Flags = FieldFlags::Default,
         std::string_view Description = {}
     ) {
-        FieldDescriptor Desc = MakeFieldDescriptor<MemberType>(JsonKey, CppName, Flags, Description);
+        FieldDescriptor Desc = MakeFieldDescriptor<MemberType>(CppName, Flags, Description);
         Desc.ReadJson = [NestedPtr, MemberPtr](const void* RawInstance) -> nlohmann::json {
             const auto* Typed = static_cast<const ClassType*>(RawInstance);
             return FieldCodec<MemberType>::ToJson((Typed->*NestedPtr).*MemberPtr);
@@ -531,7 +537,6 @@ public:
     template <typename EnumType>
         requires std::is_enum_v<EnumType>
     TypeBuilder& EnumField(
-        std::string_view JsonKey,
         std::string_view CppName,
         EnumType ClassType::* MemberPtr,
         std::span<const EnumEntry> Options,
@@ -539,7 +544,7 @@ public:
         std::string_view Description = {}
     ) {
         FieldDescriptor Desc{};
-        Desc.JsonKey = std::string(JsonKey);
+        Desc.JsonKey = JsonKeyFromCppName(CppName);
         Desc.CppName = std::string(CppName);
         Desc.Description = std::string(Description);
         Desc.Kind = FieldKind::Enum;
@@ -597,13 +602,12 @@ public:
 private:
     template <typename MemberType>
     [[nodiscard]] static FieldDescriptor MakeFieldDescriptor(
-        std::string_view JsonKey,
         std::string_view CppName,
         FieldFlags Flags,
         std::string_view Description
     ) {
         FieldDescriptor Desc{};
-        Desc.JsonKey = std::string(JsonKey);
+        Desc.JsonKey = JsonKeyFromCppName(CppName);
         Desc.CppName = std::string(CppName);
         Desc.Description = std::string(Description);
         Desc.Kind = FieldCodec<MemberType>::Kind;

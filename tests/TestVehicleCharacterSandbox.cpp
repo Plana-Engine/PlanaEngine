@@ -364,7 +364,7 @@ TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsy
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "vehicle"}, {"ChassisMassKg", -50.0f}}},
+        {"params", {{"domain", "vehicle"}, {"chassis_mass_kg", -50.0f}}},
     });
     CHECK(BadVehPatch.contains("error"));
 
@@ -372,7 +372,7 @@ TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsy
         {"jsonrpc", "2.0"},
         {"id", 4},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "vehicle"}, {"MaxEngineTorqueNm", 720.0f}}},
+        {"params", {{"domain", "vehicle"}, {"max_engine_torque_nm", 720.0f}}},
     });
     REQUIRE(GoodVehPatch.contains("result"));
     CHECK(Engine.GetPhysics().GetVehicleTuning().GetProfile("sports_coupe").MaxEngineTorqueNm == Catch::Approx(720.0f));
