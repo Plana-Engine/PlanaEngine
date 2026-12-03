@@ -101,7 +101,7 @@ TEST_CASE(
     INFO("M5 Humanoid Showcase Golden RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
     REQUIRE(Diff.Passed);
 
-    // 3. Verify modular outfit parts (one SkeletalMesh entity per part, MasterPoseEntityUuid -> body) share the
+    // 3. Verify modular outfit parts (one SkeletalMesh entity per part, MasterPose -> body) share the
     // body's single 55-bone palette!
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId HeroEnt = WorldRef.FindEntityByName("VrmHeroine");
@@ -136,7 +136,7 @@ TEST_CASE(
         PartSkel.MeshAssetPath = PartMesh;
         PartSkel.SkeletonAssetPath.clear();
         PartSkel.AvatarAssetPath.clear();
-        PartSkel.MasterPoseEntityUuid = ModularBodyUuid;
+        PartSkel.MasterPose.Id = ModularBodyUuid;
         ModularParts.push_back(PartEnt);
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);

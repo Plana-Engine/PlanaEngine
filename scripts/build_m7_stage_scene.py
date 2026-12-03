@@ -113,7 +113,7 @@ def build():
         "Expression": {"auto_blink_enabled": False, "blink": 0.0, "happy": 0.4, "relaxed": 0.1},
         "SkeletalMesh": {
             "avatar_asset_path": "vroid_sample_a/avatar", "cast_shadows": True,
-            "master_pose_entity_uuid": ZERO_UUID, "material_override_path": "",
+            "master_pose": ZERO_UUID, "material_override_path": "",
             "mesh_asset_path": "vroid_sample_a", "skeleton_asset_path": "vroid_sample_a/skeleton",
             "tint_color": [1.0, 1.0, 1.0, 1.0], "uv_scale": [1.0, 1.0], "visible": True,
         },

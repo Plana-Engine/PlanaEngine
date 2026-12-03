@@ -19,7 +19,7 @@ Field mapping (fields missing in the old component stay missing, so the new comp
       left_hand_target_model -> left_target_model, right_hand_target_model -> right_target_model,
       left_hand_pole_model -> left_pole_model, right_hand_pole_model -> right_pole_model,
       hand_ik_weight -> weight
-  ModularCharacter -> error: make one SkeletalMesh entity per part whose master_pose_entity_uuid names the body.
+  ModularCharacter -> error: make one SkeletalMesh entity per part whose master_pose names the body.
 
 Migrated files are rewritten in the canonical JSON layout (scripts/format_json.py).
 
@@ -102,7 +102,7 @@ def migrate_node(node, where):
             if REMOVED_MODULAR in components:
                 raise ValueError(
                     f"{where}: ModularCharacter was removed; make one SkeletalMesh entity per part with "
-                    "master_pose_entity_uuid set to the body entity"
+                    "master_pose set to the body entity"
                 )
             if isinstance(components.get(OLD_COMPONENT), dict):
                 for name, component in split_humanoid_ik(components.pop(OLD_COMPONENT), where).items():

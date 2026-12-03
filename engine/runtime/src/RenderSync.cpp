@@ -388,8 +388,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
 
             world::EntityId PoseOwner = Entity;
             const world::TransformComponent* EffectiveTrans = &Trans;
-            if (SkelMesh.MasterPoseEntityUuid.IsValid()) {
-                const world::EntityId MasterEnt = Self->ActiveWorld.FindEntityByUuid(SkelMesh.MasterPoseEntityUuid);
+            if (SkelMesh.MasterPose.IsSet()) {
+                const world::EntityId MasterEnt = Self->ActiveWorld.Resolve(SkelMesh.MasterPose);
                 if (Self->ActiveWorld.IsAlive(MasterEnt) && MasterEnt != Entity) {
                     const auto* MasterSkelMesh = Self->ActiveWorld.TryGet<anim::SkeletalMeshComponent>(MasterEnt);
                     const std::string_view MasterSkelPath = (MasterSkelMesh != nullptr)

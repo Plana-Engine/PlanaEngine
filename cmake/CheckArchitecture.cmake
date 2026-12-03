@@ -1,6 +1,6 @@
 # Enforces PlanaEngine architecture rules that are not code style: public header isolation (AGENTS.md rule 2), no
-# Plana*/plana_* type prefixes (rule 1), interface-only inheritance (rule 17), and no clock/thread/file/unseeded-random
-# access from games/* (ARCHITECTURE.md 3.5). Runs as CTest
+# Plana*/plana_* type prefixes (rule 1), interface-only inheritance (rule 17), no bare EntityId in components (rule 9),
+# and no clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5). Runs as CTest
 # `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckArchitecture.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -172,4 +172,33 @@ if(GAME_CODE_ERRORS)
     message(FATAL_ERROR
         "Game code uses the clock, threads, files or unseeded random numbers (ARCHITECTURE.md 3.5; use GameStepInfo "
         "for time, gameplay::MakeTickRandom for random numbers, components/Tuning for state):\n${GAME_CODE_TEXT}")
+endif()
+
+# Enforce AGENTS.md rule 9 links: an ECS component (`struct <Name>Component`) never stores a bare world::EntityId,
+# a slot number that goes stale on save, rewind, scene reload or slot reuse. Use world::EntityRef (saves the Uuid,
+# World::Resolve refreshes the cache). Transient query/event structs (RaycastHit, contact events) are not checked.
+file(GLOB_RECURSE COMPONENT_HEADERS
+    LIST_DIRECTORIES false
+    "${SOURCE_ROOT}/engine/*/include/*.h"
+    "${SOURCE_ROOT}/games/*/include/*.h"
+)
+set(ENTITY_ID_MEMBER_ERRORS "")
+foreach(HDR_PATH IN LISTS COMPONENT_HEADERS)
+    file(STRINGS "${HDR_PATH}" HDR_LINES)
+    set(CURRENT_COMPONENT "")
+    foreach(HDR_LINE IN LISTS HDR_LINES)
+        if(HDR_LINE MATCHES "^struct ([A-Za-z0-9_]+Component)( final)?[ \t]*\\{")
+            set(CURRENT_COMPONENT "${CMAKE_MATCH_1}")
+        elseif(HDR_LINE MATCHES "^};")
+            set(CURRENT_COMPONENT "")
+        elseif(CURRENT_COMPONENT AND HDR_LINE MATCHES "^[ \t]+(world::)?EntityId[ \t]+[A-Za-z0-9_]+[ \t]*(\\{\\}|=[^;]*)?;")
+            list(APPEND ENTITY_ID_MEMBER_ERRORS "  - ${HDR_PATH} (${CURRENT_COMPONENT}): ${HDR_LINE}")
+        endif()
+    endforeach()
+endforeach()
+
+if(ENTITY_ID_MEMBER_ERRORS)
+    string(JOIN "\n" ENTITY_ID_MEMBER_TEXT ${ENTITY_ID_MEMBER_ERRORS})
+    message(FATAL_ERROR
+        "Component stores a bare EntityId (AGENTS.md rule 9; use world::EntityRef):\n${ENTITY_ID_MEMBER_TEXT}")
 endif()

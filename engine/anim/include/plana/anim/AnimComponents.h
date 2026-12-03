@@ -6,6 +6,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::anim {
 
@@ -29,9 +30,9 @@ struct SkeletalMeshComponent {
     std::string SkeletonAssetPath;
     std::string AvatarAssetPath;
     std::string MaterialOverridePath;
-    // Modular characters: each outfit part is its own SkeletalMesh entity whose MasterPoseEntityUuid names the body
+    // Modular characters: each outfit part is its own SkeletalMesh entity whose MasterPose links the body
     // entity; the part reuses the master's evaluated bone palette (zero copy) instead of animating itself.
-    core::Uuid MasterPoseEntityUuid{};
+    world::EntityRef MasterPose{};
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec2 UvScale{1.0f, 1.0f};
     bool CastShadows = true;
@@ -171,8 +172,8 @@ struct SpringBoneComponent {
 // Attaches an entity's world Transform to a named Bone Socket on a target humanoid entity.
 struct SocketAttachmentComponent {
     bool Enabled = true;
-    core::Uuid TargetEntityUuid{};
-    std::string TargetEntityName;
+    // The humanoid entity whose bone socket this entity follows (saved as its Uuid).
+    world::EntityRef Target{};
     std::string SocketName;
     core::Vec3 LocalOffset{0.0f, 0.0f, 0.0f};
     core::Quat LocalRotation{1.0f, 0.0f, 0.0f, 0.0f};

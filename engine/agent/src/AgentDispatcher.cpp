@@ -237,6 +237,72 @@ bool ReadOptionalF64(const nlohmann::json& Obj, std::string_view Key, f64 Defaul
     return true;
 }
 
+// A parented entity's world position/rotation are derived from the parent every tick (World::SyncTransforms), so
+// a patch to them would be silently overwritten: require local_offset / local_rotation instead, and refuse a
+// parent_uuid that is not an alive entity, points at the entity itself, closes a cycle or nests deeper than
+// SyncTransforms resolves (8). Entity is invalid for a spawn (nothing exists yet).
+bool ValidateTransformParenting(
+    const world::World& TargetWorld,
+    world::EntityId Entity,
+    const nlohmann::json* ComponentsJson,
+    bool HasLookAt,
+    std::string& OutError
+) {
+    const nlohmann::json* TransformJson = nullptr;
+    if (ComponentsJson != nullptr && ComponentsJson->is_object() && ComponentsJson->contains("Transform") &&
+        (*ComponentsJson)["Transform"].is_object()) {
+        TransformJson = &(*ComponentsJson)["Transform"];
+    }
+    core::Uuid ParentId{};
+    if (TransformJson != nullptr && TransformJson->contains("parent_uuid")) {
+        std::string ParseError;
+        if (!core::FieldCodec<core::Uuid>::FromJson((*TransformJson)["parent_uuid"], ParentId, ParseError)) {
+            return true;  // The component validation reports the malformed value.
+        }
+    } else if (
+        const auto* Current = Entity.IsValid() ? TargetWorld.TryGet<world::TransformComponent>(Entity) : nullptr
+    ) {
+        ParentId = Current->ParentUuid;
+    }
+    if (!ParentId.IsValid()) {
+        return true;
+    }
+
+    if (TransformJson != nullptr && (TransformJson->contains("position") || TransformJson->contains("rotation"))) {
+        OutError =
+            "Transform.position/rotation of an entity with parent_uuid are derived from the parent every tick; "
+            "set local_offset/local_rotation instead";
+        return false;
+    }
+    if (HasLookAt) {
+        OutError =
+            "look_at cannot rotate an entity with parent_uuid (its rotation follows the parent); set "
+            "local_rotation instead";
+        return false;
+    }
+
+    const core::Uuid SelfId = Entity.IsValid() ? TargetWorld.GetUuid(Entity) : core::Uuid{};
+    core::Uuid Walk = ParentId;
+    for (u32 Depth = 1; Walk.IsValid(); ++Depth) {
+        if (SelfId.IsValid() && Walk == SelfId) {
+            OutError = "parent_uuid would make the entity its own ancestor (cycle)";
+            return false;
+        }
+        if (Depth > 8u) {
+            OutError = "parent_uuid chain is deeper than 8 levels (World::SyncTransforms stops there)";
+            return false;
+        }
+        const world::EntityId WalkEntity = TargetWorld.FindEntityByUuid(Walk);
+        if (!WalkEntity.IsValid()) {
+            OutError = std::format("parent_uuid '{}' is not an alive entity", Walk.ToString());
+            return false;
+        }
+        const auto* WalkTrans = TargetWorld.TryGet<world::TransformComponent>(WalkEntity);
+        Walk = WalkTrans != nullptr ? WalkTrans->ParentUuid : core::Uuid{};
+    }
+    return true;
+}
+
 bool ResolveTargetEntity(
     world::World& TargetWorld,
     const nlohmann::json& Params,
@@ -796,6 +862,12 @@ bool AgentDispatcher::HandleEntitySpawn(
         HasLookAt = true;
     }
 
+    const nlohmann::json* SpawnComponents =
+        (Params.contains("components") && !Params["components"].is_null()) ? &Params["components"] : nullptr;
+    if (!ValidateTransformParenting(WorldRef, ExistingEntity, SpawnComponents, HasLookAt, OutError)) {
+        return false;
+    }
+
     // Phase 2: Commit validated entity creation and component state.
     const world::EntityId Created = WorldRef.CreateEntity(Name, ExplicitUuid);
 
@@ -913,6 +985,10 @@ bool AgentDispatcher::HandleEntityPatch(
             return false;
         }
         HasLookAt = true;
+    }
+
+    if (!ValidateTransformParenting(WorldRef, Target, CompPatch, HasLookAt, OutError)) {
+        return false;
     }
 
     // Phase 2: Commit validated mutations.

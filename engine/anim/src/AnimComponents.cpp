@@ -10,74 +10,75 @@ namespace plana::anim {
 const core::TypeDescriptor& SkeletalMeshComponent::DescribeType() {
     constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
 
-    static const core::TypeDescriptor Desc = core::TypeBuilder<SkeletalMeshComponent>(
-                                                 "SkeletalMesh",
-                                                 "Cooked skinned mesh, humanoid avatar, and master-pose component"
-    )
-                                                 .Field(
-                                                     "mesh_asset_path",
-                                                     "MeshAssetPath",
-                                                     &SkeletalMeshComponent::MeshAssetPath,
-                                                     ReplicatedDefault,
-                                                     "Logical cooked skinned mesh or multi-node model path"
-                                                 )
-                                                 .Field(
-                                                     "skeleton_asset_path",
-                                                     "SkeletonAssetPath",
-                                                     &SkeletalMeshComponent::SkeletonAssetPath,
-                                                     ReplicatedDefault,
-                                                     "Logical cooked skeleton path"
-                                                 )
-                                                 .Field(
-                                                     "avatar_asset_path",
-                                                     "AvatarAssetPath",
-                                                     &SkeletalMeshComponent::AvatarAssetPath,
-                                                     core::FieldFlags::Default,
-                                                     "Optional .avatar.json path (auto-resolved from skeleton if empty)"
-                                                 )
-                                                 .Field(
-                                                     "material_override_path",
-                                                     "MaterialOverridePath",
-                                                     &SkeletalMeshComponent::MaterialOverridePath,
-                                                     core::FieldFlags::Default,
-                                                     "Optional material override path"
-                                                 )
-                                                 .Field(
-                                                     "master_pose_entity_uuid",
-                                                     "MasterPoseEntityUuid",
-                                                     &SkeletalMeshComponent::MasterPoseEntityUuid,
-                                                     ReplicatedDefault,
-                                                     "Optional master entity UUID for Zero-Copy bone palette sharing"
-                                                 )
-                                                 .Field(
-                                                     "tint_color",
-                                                     "TintColor",
-                                                     &SkeletalMeshComponent::TintColor,
-                                                     core::FieldFlags::Default,
-                                                     "Linear RGBA albedo tint [r, g, b, a]"
-                                                 )
-                                                 .Field(
-                                                     "uv_scale",
-                                                     "UvScale",
-                                                     &SkeletalMeshComponent::UvScale,
-                                                     core::FieldFlags::Default,
-                                                     "UV tiling scale [u, v]"
-                                                 )
-                                                 .Field(
-                                                     "cast_shadows",
-                                                     "CastShadows",
-                                                     &SkeletalMeshComponent::CastShadows,
-                                                     core::FieldFlags::Default,
-                                                     "Include skinned mesh in CSM shadow passes"
-                                                 )
-                                                 .Field(
-                                                     "visible",
-                                                     "Visible",
-                                                     &SkeletalMeshComponent::Visible,
-                                                     ReplicatedDefault,
-                                                     "Whether this skinned mesh is rendered"
-                                                 )
-                                                 .Build();
+    static const core::TypeDescriptor Desc =
+        core::TypeBuilder<SkeletalMeshComponent>(
+            "SkeletalMesh",
+            "Cooked skinned mesh, humanoid avatar, and master-pose component"
+        )
+            .Field(
+                "mesh_asset_path",
+                "MeshAssetPath",
+                &SkeletalMeshComponent::MeshAssetPath,
+                ReplicatedDefault,
+                "Logical cooked skinned mesh or multi-node model path"
+            )
+            .Field(
+                "skeleton_asset_path",
+                "SkeletonAssetPath",
+                &SkeletalMeshComponent::SkeletonAssetPath,
+                ReplicatedDefault,
+                "Logical cooked skeleton path"
+            )
+            .Field(
+                "avatar_asset_path",
+                "AvatarAssetPath",
+                &SkeletalMeshComponent::AvatarAssetPath,
+                core::FieldFlags::Default,
+                "Optional .avatar.json path (auto-resolved from skeleton if empty)"
+            )
+            .Field(
+                "material_override_path",
+                "MaterialOverridePath",
+                &SkeletalMeshComponent::MaterialOverridePath,
+                core::FieldFlags::Default,
+                "Optional material override path"
+            )
+            .Field(
+                "master_pose",
+                "MasterPose",
+                &SkeletalMeshComponent::MasterPose,
+                ReplicatedDefault,
+                "Optional master entity (Uuid) whose bone palette this part shares (zero copy)"
+            )
+            .Field(
+                "tint_color",
+                "TintColor",
+                &SkeletalMeshComponent::TintColor,
+                core::FieldFlags::Default,
+                "Linear RGBA albedo tint [r, g, b, a]"
+            )
+            .Field(
+                "uv_scale",
+                "UvScale",
+                &SkeletalMeshComponent::UvScale,
+                core::FieldFlags::Default,
+                "UV tiling scale [u, v]"
+            )
+            .Field(
+                "cast_shadows",
+                "CastShadows",
+                &SkeletalMeshComponent::CastShadows,
+                core::FieldFlags::Default,
+                "Include skinned mesh in CSM shadow passes"
+            )
+            .Field(
+                "visible",
+                "Visible",
+                &SkeletalMeshComponent::Visible,
+                ReplicatedDefault,
+                "Whether this skinned mesh is rendered"
+            )
+            .Build();
     return Desc;
 }
 
@@ -625,18 +626,11 @@ const core::TypeDescriptor& SocketAttachmentComponent::DescribeType() {
                 "Enable bone socket attachment sync"
             )
             .Field(
-                "target_entity_uuid",
-                "TargetEntityUuid",
-                &SocketAttachmentComponent::TargetEntityUuid,
+                "target",
+                "Target",
+                &SocketAttachmentComponent::Target,
                 core::FieldFlags::Default,
-                "UUID of the target humanoid entity"
-            )
-            .Field(
-                "target_entity_name",
-                "TargetEntityName",
-                &SocketAttachmentComponent::TargetEntityName,
-                core::FieldFlags::Default,
-                "Fallback name of the target humanoid entity if UUID is unset"
+                "Uuid of the humanoid entity whose bone socket this entity follows"
             )
             .Field(
                 "socket_name",

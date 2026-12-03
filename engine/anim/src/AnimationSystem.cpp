@@ -1762,8 +1762,8 @@ void AnimationSystem::Step(
     Impl->RequiredPoseEntities.clear();
     TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity,
                                                              const SkeletalMeshComponent& SkelMesh) {
-        if (SkelMesh.Visible && SkelMesh.MasterPoseEntityUuid.IsValid()) {
-            const world::EntityId MasterEnt = TargetWorld.FindEntityByUuid(SkelMesh.MasterPoseEntityUuid);
+        if (SkelMesh.Visible && SkelMesh.MasterPose.IsSet()) {
+            const world::EntityId MasterEnt = TargetWorld.Resolve(SkelMesh.MasterPose);
             if (MasterEnt.IsValid() && MasterEnt != Entity) {
                 Impl->RequiredPoseEntities.push_back(MasterEnt.Pack64());
             }
@@ -1774,13 +1774,7 @@ void AnimationSystem::Step(
         if (!SockComp.Enabled || SockComp.SocketName.empty()) {
             return;
         }
-        world::EntityId HostEnt{};
-        if (SockComp.TargetEntityUuid.IsValid()) {
-            HostEnt = TargetWorld.FindEntityByUuid(SockComp.TargetEntityUuid);
-        }
-        if (!HostEnt.IsValid() && !SockComp.TargetEntityName.empty()) {
-            HostEnt = TargetWorld.FindEntityByName(SockComp.TargetEntityName);
-        }
+        const world::EntityId HostEnt = TargetWorld.Resolve(SockComp.Target);
         if (HostEnt.IsValid() && HostEnt != AttachEnt) {
             Impl->RequiredPoseEntities.push_back(HostEnt.Pack64());
         }
@@ -1818,8 +1812,8 @@ void AnimationSystem::Step(
 
         // Zero-Copy MasterPose follower entities reuse their master entity's evaluated pose when
         // skeletons are content-hash compatible!
-        if (SkelMesh.MasterPoseEntityUuid.IsValid()) {
-            const world::EntityId MasterEnt = TargetWorld.FindEntityByUuid(SkelMesh.MasterPoseEntityUuid);
+        if (SkelMesh.MasterPose.IsSet()) {
+            const world::EntityId MasterEnt = TargetWorld.Resolve(SkelMesh.MasterPose);
             if (MasterEnt.IsValid() && MasterEnt != Entity) {
                 bool CompatibleMaster = true;
                 if (!SkelMesh.SkeletonAssetPath.empty()) {
@@ -2182,13 +2176,7 @@ void AnimationSystem::Step(
             if (!SockComp.Enabled || SockComp.SocketName.empty()) {
                 return;
             }
-            world::EntityId HostEntity{};
-            if (SockComp.TargetEntityUuid.IsValid()) {
-                HostEntity = TargetWorld.FindEntityByUuid(SockComp.TargetEntityUuid);
-            }
-            if (!HostEntity.IsValid() && !SockComp.TargetEntityName.empty()) {
-                HostEntity = TargetWorld.FindEntityByName(SockComp.TargetEntityName);
-            }
+            const world::EntityId HostEntity = TargetWorld.Resolve(SockComp.Target);
             if (!HostEntity.IsValid() || HostEntity == AttachEntity) {
                 return;
             }
@@ -2394,10 +2382,9 @@ std::span<const core::Mat4> AnimationSystem::FindModelSpaceMatrices(world::Entit
         }
     } else if (
         const auto* SkelMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Entity);
-        SkelMesh != nullptr && SkelMesh->MasterPoseEntityUuid.IsValid()
+        SkelMesh != nullptr && SkelMesh->MasterPose.IsSet()
     ) {
-        if (const world::EntityId MasterEnt = PoseWorld.FindEntityByUuid(SkelMesh->MasterPoseEntityUuid);
-            MasterEnt.IsValid()) {
+        if (const world::EntityId MasterEnt = PoseWorld.Resolve(SkelMesh->MasterPose); MasterEnt.IsValid()) {
             Owner = MasterEnt;
         }
     }
@@ -2421,9 +2408,8 @@ const asset::HumanoidAvatarData* AnimationSystem::FindEntityAvatar(world::Entity
     world::World& PoseWorld = *Impl->PoseWorld;
     world::EntityId Owner = Entity;
     if (const auto* SkelMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Entity);
-        SkelMesh != nullptr && SkelMesh->MasterPoseEntityUuid.IsValid()) {
-        if (const world::EntityId MasterEnt = PoseWorld.FindEntityByUuid(SkelMesh->MasterPoseEntityUuid);
-            MasterEnt.IsValid()) {
+        SkelMesh != nullptr && SkelMesh->MasterPose.IsSet()) {
+        if (const world::EntityId MasterEnt = PoseWorld.Resolve(SkelMesh->MasterPose); MasterEnt.IsValid()) {
             Owner = MasterEnt;
         }
     }

@@ -902,21 +902,13 @@ void VehicleSandboxModule::HandlePostPhysicsStage(
             }
         );
 
-    // 2. Switch ThirdPersonCamera FocusEntity & TuningProfile ("default" <-> "vehicle") cleanly.
+    // 2. Switch ThirdPersonCamera Focus & TuningProfile ("default" <-> "vehicle") cleanly.
     WorldRef.EachDeterministic<runtime::ThirdPersonCameraComponent>([&](world::EntityId /*CamEnt*/,
                                                                         runtime::ThirdPersonCameraComponent& Rig) {
         if (!Rig.Enabled) {
             return;
         }
-        world::EntityId Target = Rig.TargetEntity;
-        if (!Target.IsValid() || !WorldRef.IsAlive(Target)) {
-            if (Rig.TargetEntityUuid.IsValid()) {
-                Target = WorldRef.FindEntityByUuid(Rig.TargetEntityUuid);
-            }
-            if (!Target.IsValid() && !Rig.TargetEntityName.empty()) {
-                Target = WorldRef.FindEntityByName(Rig.TargetEntityName);
-            }
-        }
+        const world::EntityId Target = WorldRef.Resolve(Rig.Target);
         if (!Target.IsValid()) {
             return;
         }
@@ -925,13 +917,13 @@ void VehicleSandboxModule::HandlePostPhysicsStage(
             ? WorldRef.Resolve(Occ->OccupiedVehicle)
             : world::EntityId{};
         if (OccupiedVeh.IsValid()) {
-            Rig.FocusEntity = OccupiedVeh;
+            Rig.Focus = WorldRef.MakeRef(OccupiedVeh);
             Rig.TuningProfile = "vehicle";
         } else if (WorldRef.TryGet<physics::VehicleComponent>(Target) != nullptr) {
-            Rig.FocusEntity = Target;
+            Rig.Focus = WorldRef.MakeRef(Target);
             Rig.TuningProfile = "vehicle";
         } else {
-            Rig.FocusEntity = world::EntityId{};
+            Rig.Focus.Reset();
             if (Rig.TuningProfile == "vehicle") {
                 Rig.TuningProfile = "default";
             }
