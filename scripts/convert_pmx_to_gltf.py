@@ -490,6 +490,33 @@ def build_rigid_spring_extension(model, node_of_bone, joint_names, rigid_locked_
     return {"specVersion": "1.0", "colliders": colliders, "colliderGroups": collider_groups, "springs": springs}
 
 
+def link_side_strands(model, node_of_bone, extension, prefix):
+    """Adds `extras.plana.sideJoints` where a PMX joint ties bones of two different chains together (the sideways
+    joints of an MMD skirt): the solver then swings the strands together instead of letting a leg between them.
+    Only bones whose name starts with `prefix` are linked: a loose coat flips up when its strands are tied."""
+    chain_of_node, joint_of_node = {}, {}
+    for index, spring in enumerate(extension["springs"]):
+        for joint in spring["joints"]:
+            chain_of_node[joint["node"]] = index
+            joint_of_node[joint["node"]] = joint
+    for joint in model.joints:
+        bodies = [model.rigid_bodies[i] for i in (joint.rigid_a, joint.rigid_b) if 0 <= i < len(model.rigid_bodies)]
+        if len(bodies) < 2 or any(body.mode == 0 or not 0 <= body.bone < len(model.bones) for body in bodies):
+            continue
+        if not all(model.bones[body.bone].name.startswith(prefix) for body in bodies):
+            continue
+        # A branch of a chain is a chain of its own here, but still hangs from its parent bone.
+        if model.bones[bodies[0].bone].parent == bodies[1].bone or model.bones[bodies[1].bone].parent == bodies[0].bone:
+            continue
+        nodes = [node_of_bone[body.bone] for body in bodies]
+        if any(node not in chain_of_node for node in nodes) or chain_of_node[nodes[0]] == chain_of_node[nodes[1]]:
+            continue
+        for node, side in (nodes, reversed(nodes)):
+            sides = joint_of_node[node].setdefault("extras", {}).setdefault("plana", {}).setdefault("sideJoints", [])
+            if side not in sides:
+                sides.append(side)
+
+
 def build_spring_extension(model, node_of_bone, joint_names, rigid_locked_joints=False):
     """MMD physics first (see build_rigid_spring_extension); models without dynamic rigid bodies fall back to
     hair / skirt style bone name prefixes."""
@@ -586,7 +613,7 @@ def build_prefix_spring_extension(model, node_of_bone, joint_names):
     return {"specVersion": "1.0", "colliders": colliders, "colliderGroups": collider_groups, "springs": spring_json}
 
 
-def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=False):
+def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=False, link_strands=""):
     model = read_pmx(input_path)
     source_dir = os.path.dirname(os.path.abspath(input_path))
     os.makedirs(output_dir, exist_ok=True)
@@ -809,6 +836,8 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
         gltf["images"] = gltf_images
 
     spring_extension = build_spring_extension(model, node_of_bone, joint_names, rigid_locked_joints)
+    if link_strands and spring_extension:
+        link_side_strands(model, node_of_bone, spring_extension, link_strands)
     if spring_extension is not None:
         gltf["extensionsUsed"] = ["VRMC_springBone"]
         gltf["extensions"] = {"VRMC_springBone": spring_extension}
@@ -843,10 +872,13 @@ def main():
     parser.add_argument("--output", required=True, help="Output directory (use an ignored content/local/models path)")
     parser.add_argument("--name", required=True, help="ASCII base name for the generated files")
     parser.add_argument("--skip-material", action="append", default=[], help="PMX material name to drop (repeatable)")
+    parser.add_argument("--link-strands", default="", metavar="BONE_PREFIX",
+                        help="Swing the strands of these bones that sideways MMD joints tie together (a skirt) as one "
+                             "sheet of cloth.")
     parser.add_argument("--rigid-locked-joints", action="store_true",
                         help="Weld MMD joints with no rotation range instead of letting them flex a little")
     args = parser.parse_args()
-    convert(args.input, args.output, args.name, set(args.skip_material), args.rigid_locked_joints)
+    convert(args.input, args.output, args.name, set(args.skip_material), args.rigid_locked_joints, args.link_strands)
 
 
 if __name__ == "__main__":
