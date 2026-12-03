@@ -765,15 +765,18 @@ void BakeMorphs(
     f32 Distance,
     f32 FovDegrees
 ) {
-    // MMD's camera sits at target + R * (0, 0, distance) (distance is negative in front of the model). Mirroring Z
-    // gives the engine's target + R' * (0, 0, D) with D = -distance.
+    // MMD's camera sits at target + C * (0, 0, distance) (distance is negative in front of the model). Unlike bone
+    // and rigid body angles, VMD camera angles are the view's rotation: the camera itself turns by
+    // C = Ry(-y) * Rx(-x) * Rz(-z), so a negative X angle looks down from above (as saba and three.js's MMDLoader
+    // read it; with the angles taken as-is, real dance cameras dip under the floor). Mirroring Z then negates C's
+    // X and Y angles: the engine's camera sits at target + Ry(y) * Rx(x) * Rz(-z) * (0, 0, D) with D = -distance.
     return {
         Target[0] * MmdUnitToMeters,
         Target[1] * MmdUnitToMeters,
         -Target[2] * MmdUnitToMeters,
-        -Rotation[0],
-        -Rotation[1],
-        Rotation[2],
+        Rotation[0],
+        Rotation[1],
+        -Rotation[2],
         -Distance * MmdUnitToMeters,
         FovDegrees,
     };

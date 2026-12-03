@@ -339,9 +339,11 @@ TEST_CASE(
         const std::vector<f32> After = Sample(Clip, *Camera, Cut);
         CHECK(Near(After[0], 0.4f));
         CHECK(Near(After[2], -0.16f));
-        CHECK(Near(After[3], -0.1f));
-        CHECK(Near(After[4], -0.2f));
-        CHECK(Near(After[5], 0.3f));
+        // VMD camera angles (0.1, 0.2, 0.3) turn the view, not the camera: pitch and yaw keep their sign through
+        // the Z mirror, roll flips.
+        CHECK(Near(After[3], 0.1f));
+        CHECK(Near(After[4], 0.2f));
+        CHECK(Near(After[5], -0.3f));
         CHECK(Near(After[7], 40.0f));
     }
 
