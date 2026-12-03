@@ -654,6 +654,7 @@ void BuildSpringBoneRig(
                 (std::isfinite(Src.MaxAngleRad) && Src.MaxAngleRad > 0.0f && Src.MaxAngleRad < std::numbers::pi_v<f32>)
                 ? Src.MaxAngleRad
                 : 0.0f;
+            Dst.PosePull = std::isfinite(Src.PosePull) ? std::clamp(Src.PosePull, 0.0f, 1.0f) : 0.0f;
             Dst.ColliderRefBegin = RefBegin;
             Dst.ColliderRefCount = RefCount;
             SimIndexOfJoint[Chain[Idx]] = static_cast<i32>(OutRig.SimJoints.size());
@@ -1071,6 +1072,8 @@ void StepSpringBones(
             const f32 Retention = std::pow(std::clamp(1.0f - Joint.DragForce * DragMul, 0.0f, 1.0f), RetentionExponent);
             const f32 HitRadius = Joint.HitRadius * Tuning.HitRadiusScale;
             const bool HasAngleLimit = Joint.MaxAngleRad > 0.0f;
+            const f32 PullStep =
+                Joint.PosePull > 0.0f ? 1.0f - std::pow(1.0f - Joint.PosePull, RetentionExponent) : 0.0f;
             const f32 CosMaxAngle = HasAngleLimit ? std::cos(Joint.MaxAngleRad) : -1.0f;
 
             // The anchor's motion over this tick, interpolated like the joint heads below.
@@ -1138,12 +1141,10 @@ void StepSpringBones(
                     if (InertiaLen > MaxInertia) {
                         Inertia *= (InertiaLen > 0.0f) ? (MaxInertia / InertiaLen) : 0.0f;
                     }
-                    Next = ConstrainLength(
-                        Current + Inertia + ForceStep + StepRestDir * StiffnessStep,
-                        Head,
-                        Length,
-                        StepRestDir
-                    );
+                    core::Vec3 Moved = Current + Inertia + ForceStep + StepRestDir * StiffnessStep;
+                    // KawaiiPhysics-style pull: close a share of the gap to the animated pose (after integration).
+                    Moved += (Head + StepRestDir * Length - Moved) * PullStep;
+                    Next = ConstrainLength(Moved, Head, Length, StepRestDir);
                 }
                 if (Joint.ColliderRefCount > 0u) {
                     for (u32 Iter = 0; Iter < Tuning.CollisionIterations; ++Iter) {

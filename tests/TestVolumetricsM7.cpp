@@ -247,6 +247,41 @@ TEST_CASE("M7 volumetrics: haze shows spot beams and leaves the dark sky dark", 
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
+TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_show", "[render][volumetrics]") {
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeConfig())) {
+        core::Logger::SetConsoleEnabled(PrevConsole);
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping street night haze test");
+    }
+    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    REQUIRE(Engine.GetEnvironmentLook().HasProfile("street_night_beams"));
+    REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_show"));
+
+    const auto Capture = [&](const std::string& Profile) {
+        SetFogProfile(Engine, Profile);
+        REQUIRE(Engine.StepFrames(8) == 8ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Measure(Image);
+    };
+    const Regions Street = Capture("street_night_beams");
+    const Regions Show = Capture("stage_show");
+    const Regions Clear = Capture("");
+    INFO("beam luma street=" << Street.Beam << " show=" << Show.Beam << " clear=" << Clear.Beam);
+    INFO("outside luma street=" << Street.Outside << " show=" << Show.Outside << " clear=" << Clear.Outside);
+    // The shaft still reads, while the air away from it stays darker than under the denser stage haze (an open
+    // street has no backdrop to hide that veil).
+    CHECK(Street.Beam > Clear.Beam + 0.03);
+    CHECK(Street.Outside < Street.Beam * 0.6);
+    CHECK(Street.Outside <= Show.Outside);
+
+    Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
 TEST_CASE("M7 volumetric beam golden image", "[render][volumetrics][golden][m7]") {
     const std::filesystem::path GoldenPath = GetGoldenDir() / "m7_volumetric_beams_320x240.png";
     if (!std::filesystem::exists(GoldenPath)) {
@@ -604,6 +639,50 @@ TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[ren
     const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
     CHECK(Val.ErrorCount == 0u);
     CHECK(Val.WarningCount == 0u);
+
+    Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
+TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render][volumetrics]") {
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeConfig())) {
+        core::Logger::SetConsoleEnabled(PrevConsole);
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam shadow smoothness test");
+    }
+    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    render::Renderer* Ren = Engine.GetRenderer();
+    REQUIRE(Ren != nullptr);
+
+    // A small block in the cone: its shadow shaft has edges across most of the beam region.
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Block = World.CreateEntity("BeamOccluder");
+    auto& BlockTrans = World.AddOrReplace<world::TransformComponent>(Block);
+    BlockTrans.Position = core::WorldPos64{0.0, 3.6, 0.0};
+    BlockTrans.Scale = core::Vec3{0.25f, 0.05f, 0.25f};
+    auto& BlockMesh = World.AddOrReplace<world::StaticMeshComponent>(Block);
+    BlockMesh.MeshAssetPath = "engine://primitives/box";
+    BlockMesh.MaterialOverridePath = "engine://materials/checker";
+    World.EachDeterministic<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Spot) {
+        Spot.CastShadows = true;
+    });
+
+    // A moving performer gives TAA no history to average the shadow dither over, so measure the frames right after
+    // the haze appears.
+    REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_haze_beams_analytic"));
+    SetFogProfile(Engine, "");
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    SetFogProfile(Engine, "stage_haze_beams_analytic");
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    render::ImageRgba8 FirstFrame{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(FirstFrame, true));
+    const double Noise = HighFrequencyNoise(FirstFrame, 120, 20, 200, 110);
+    WARN("shadowed beam noise without TAA history: " << Noise);
+    // One dithered tap per segment measured 0.013 here; four stratified taps 0.008.
+    CHECK(Noise < 0.0105);
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);

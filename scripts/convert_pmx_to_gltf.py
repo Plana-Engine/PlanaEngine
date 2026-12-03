@@ -301,14 +301,22 @@ class BinaryBuilder:
         return len(self.accessors) - 1
 
 
-# Rigid body -> SpringBone mapping heuristics (tune on real models; MMD units are not physical).
-RIGID_SPRING_GRAVITY = 0.25
-RIGID_SPRING_MIN_STIFFNESS = 0.5
-RIGID_SPRING_MAX_STIFFNESS = 4.0
-RIGID_SPRING_STIFFNESS_PER_UNIT = 0.01  # per unit of mean |spring_rotation|
-# Joints whose rotation range is below this (radians) cannot swing: `extras.plana.rigid`, so the previous swinging
-# joint carries the bone rigidly instead of the solver pinning a short pendulum to a near-zero cone.
+# Rigid body -> SpringBone mapping, after KawaiiPhysics (UE5's widely used animation-node physics) rather than
+# Bullet's numbers, which do not carry over to a Verlet chain: every dynamic bone keeps 70% of its velocity per
+# 60 Hz step (dragForce, KawaiiPhysics' Damping), closes 10% of the gap to its animated pose per step (posePull,
+# KawaiiPhysics' Stiffness, proportional so short MMD skirt bones and long hair bones settle alike) and has no
+# gravity or fixed VRM stiffness; the solver's anchor_inertia_scale (0.2) plays KawaiiPhysics' WorldDamping 0.8.
+# KawaiiPhysics defaults (Damping 0.1, Stiffness 0.05) swung Chisa's long hair out sideways on every turn; these
+# are a calmer middle.
+RIGID_SPRING_DRAG = 0.3
+RIGID_SPRING_POSE_PULL = 0.1
+# Joints whose rotation range is below this (radians) are "locked" in MMD. Bullet still lets them flex a little (its
+# constraints are soft, and authors hang heavy bodies at the root so whole skirts and hair strands sway), so by default
+# a locked joint swings within a small cone. With --rigid-locked-joints it is `extras.plana.rigid` instead: the
+# previous swinging joint carries the bone rigidly, and a chain locked all the way down becomes a rod that only
+# colliders move.
 RIGID_SPRING_LOCKED_ANGLE = 1.0e-4
+RIGID_SPRING_LOCKED_FLEX_ANGLE = math.radians(6.0)
 
 
 def euler_yxz_rotate(rotation, vector):
@@ -368,35 +376,34 @@ def rigid_joint_locked(joint):
     return max(abs(v) for v in tuple(joint.rotation_min) + tuple(joint.rotation_max)) < RIGID_SPRING_LOCKED_ANGLE
 
 
-def rigid_joint_params(body, joint):
+def rigid_joint_params(body, joint, rigid_locked_joints=False):
     """SpringBone joint parameters for one dynamic rigid body and the PMX joint that holds it."""
-    stiffness = RIGID_SPRING_MIN_STIFFNESS
     max_angle = 0.0
     rigid = False
     if joint is not None:
-        spring = sum(abs(v) for v in joint.spring_rotation) / 3.0
-        stiffness = min(RIGID_SPRING_MAX_STIFFNESS, RIGID_SPRING_MIN_STIFFNESS + spring * RIGID_SPRING_STIFFNESS_PER_UNIT)
         reach = max(abs(v) for v in tuple(joint.rotation_min) + tuple(joint.rotation_max))
         if rigid_joint_locked(joint):
-            rigid = True
+            rigid = rigid_locked_joints
+            max_angle = 0.0 if rigid else RIGID_SPRING_LOCKED_FLEX_ANGLE
         elif reach < math.pi:
             max_angle = reach
     params = {
         "hitRadius": rigid_hit_radius(body),
-        "stiffness": round(stiffness, 6),
-        "gravityPower": RIGID_SPRING_GRAVITY,
+        "stiffness": 0.0,
+        "gravityPower": 0.0,
         "gravityDir": [0.0, -1.0, 0.0],
-        # Bullet's per-second damping in [0, 1) -> SpringBone drag; MMD hair (~0.99) lands near 0.7.
-        "dragForce": round(min(0.95, max(0.05, 0.2 + 0.5 * body.angular_damping)), 6),
+        "dragForce": RIGID_SPRING_DRAG,
     }
     if rigid:
         params["extras"] = {"plana": {"rigid": True}}
-    elif max_angle > 0.0:
-        params["extras"] = {"plana": {"maxAngle": round(max_angle, 6)}}
+    else:
+        params["extras"] = {"plana": {"posePull": RIGID_SPRING_POSE_PULL}}
+        if max_angle > 0.0:
+            params["extras"]["plana"]["maxAngle"] = round(max_angle, 6)
     return params
 
 
-def build_rigid_spring_extension(model, node_of_bone, joint_names):
+def build_rigid_spring_extension(model, node_of_bone, joint_names, rigid_locked_joints=False):
     """Builds VRMC_springBone chains from the model's MMD physics: bones carried by dynamic rigid bodies
     become spring chains (radius, stiffness, drag, and swing limit from the body and its joint), and
     bone-following (kinematic) bodies become colliders grouped by MMD collision group."""
@@ -466,7 +473,8 @@ def build_rigid_spring_extension(model, node_of_bone, joint_names):
             if body_index is None:
                 entry = {key: value for key, value in joints[-1].items() if key not in ("node", "extras")}
             else:
-                entry = rigid_joint_params(model.rigid_bodies[body_index], joint_of_body.get(body_index))
+                entry = rigid_joint_params(model.rigid_bodies[body_index], joint_of_body.get(body_index),
+                                           rigid_locked_joints)
             joints.append({"node": node_of_bone[bone_index], **entry})
         root_body = model.rigid_bodies[dynamic_body_of_bone[chain[0]]]
         # Colliders that already overlap the chain at rest (MMD thigh bodies around a skirt) stay: the solver only
@@ -482,10 +490,10 @@ def build_rigid_spring_extension(model, node_of_bone, joint_names):
     return {"specVersion": "1.0", "colliders": colliders, "colliderGroups": collider_groups, "springs": springs}
 
 
-def build_spring_extension(model, node_of_bone, joint_names):
+def build_spring_extension(model, node_of_bone, joint_names, rigid_locked_joints=False):
     """MMD physics first (see build_rigid_spring_extension); models without dynamic rigid bodies fall back to
     hair / skirt style bone name prefixes."""
-    rigid = build_rigid_spring_extension(model, node_of_bone, joint_names)
+    rigid = build_rigid_spring_extension(model, node_of_bone, joint_names, rigid_locked_joints)
     if rigid is not None:
         return rigid
     return build_prefix_spring_extension(model, node_of_bone, joint_names)
@@ -578,7 +586,7 @@ def build_prefix_spring_extension(model, node_of_bone, joint_names):
     return {"specVersion": "1.0", "colliders": colliders, "colliderGroups": collider_groups, "springs": spring_json}
 
 
-def convert(input_path, output_dir, name, skip_materials):
+def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=False):
     model = read_pmx(input_path)
     source_dir = os.path.dirname(os.path.abspath(input_path))
     os.makedirs(output_dir, exist_ok=True)
@@ -800,7 +808,7 @@ def convert(input_path, output_dir, name, skip_materials):
         gltf["textures"] = gltf_textures
         gltf["images"] = gltf_images
 
-    spring_extension = build_spring_extension(model, node_of_bone, joint_names)
+    spring_extension = build_spring_extension(model, node_of_bone, joint_names, rigid_locked_joints)
     if spring_extension is not None:
         gltf["extensionsUsed"] = ["VRMC_springBone"]
         gltf["extensions"] = {"VRMC_springBone": spring_extension}
@@ -835,8 +843,10 @@ def main():
     parser.add_argument("--output", required=True, help="Output directory (use an ignored content/local/models path)")
     parser.add_argument("--name", required=True, help="ASCII base name for the generated files")
     parser.add_argument("--skip-material", action="append", default=[], help="PMX material name to drop (repeatable)")
+    parser.add_argument("--rigid-locked-joints", action="store_true",
+                        help="Weld MMD joints with no rotation range instead of letting them flex a little")
     args = parser.parse_args()
-    convert(args.input, args.output, args.name, set(args.skip_material))
+    convert(args.input, args.output, args.name, set(args.skip_material), args.rigid_locked_joints)
 
 
 if __name__ == "__main__":

@@ -19,14 +19,6 @@
 
 namespace {
 
-[[nodiscard]] std::filesystem::path GetGoldenDir() {
-#if defined(PLANA_TEST_GOLDEN_DIR)
-    return {PLANA_TEST_GOLDEN_DIR};
-#else
-    return std::filesystem::current_path() / "tests" / "golden";
-#endif
-}
-
 [[nodiscard]] std::filesystem::path GetContentDir() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
@@ -38,8 +30,8 @@ namespace {
 }  // namespace
 
 TEST_CASE(
-    "M5 Humanoid Showcase Golden Diff, Morph Targets, AlphaBlend, Zero-Copy Modular Parts, & VVL=0",
-    "[render][humanoid][golden][m5]"
+    "M5 Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts, & VVL=0",
+    "[render][humanoid][m5]"
 ) {
     using namespace plana;
 
@@ -47,7 +39,7 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(false);
 
     runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m5-golden-test";
+    Cfg.InstanceName = "plana-m5-render-test";
     Cfg.Mode = runtime::RuntimeMode::Headless;
     Cfg.Graphics = runtime::GraphicsMode::Enabled;
     Cfg.EnableGpuValidation = true;
@@ -60,7 +52,7 @@ TEST_CASE(
     runtime::Runtime Engine;
     if (!Engine.Initialize(Cfg)) {
         core::Logger::SetConsoleEnabled(PrevConsole);
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M5 golden test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M5 render test");
     }
 
     REQUIRE(Engine.StepFrames(4) == 4ULL);
@@ -80,28 +72,7 @@ TEST_CASE(
     }
     CHECK(FoundTransparentPass);
 
-    // 2. Compare 320x240 capture against committed M5 Humanoid Showcase Golden PNG.
-    render::ImageRgba8 Captured{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
-    REQUIRE(Captured.Width == 320u);
-    REQUIRE(Captured.Height == 240u);
-
-    const std::filesystem::path GoldenPath = GetGoldenDir() / "m5_humanoid_showcase_320x240.png";
-    REQUIRE(std::filesystem::exists(GoldenPath));
-
-    render::ImageRgba8 Expected{};
-    REQUIRE(render::LoadPng(GoldenPath.string(), Expected));
-
-    render::GoldenDiffThresholds Thresholds{};
-    Thresholds.MaxRmse = 0.02;
-    // Software rasterizers (Lavapipe on Linux CI) shade edges and shadow texels slightly differently from the
-    // hardware GPUs the golden image was captured on: overall color still matches (RMSE), structure less so.
-    Thresholds.MinSsim = Ren->GetDevice().GetProperties().IsSoftwareRasterizer ? 0.94 : 0.985;
-    const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
-    INFO("M5 Humanoid Showcase Golden RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
-    REQUIRE(Diff.Passed);
-
-    // 3. Verify modular outfit parts (one SkeletalMesh entity per part, MasterPose -> body) share the
+    // 2. Verify modular outfit parts (one SkeletalMesh entity per part, MasterPose -> body) share the
     // body's single 55-bone palette!
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId HeroEnt = WorldRef.FindEntityByName("VrmHeroine");

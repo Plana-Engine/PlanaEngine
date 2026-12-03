@@ -53,8 +53,8 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark_m3.ps1
 # (same as --window --maximized --scene empty; any explicit flag keeps the old headless default)
 .\build\windows-debug\bin\plana.exe
 
-# Run Headless M5 Humanoid Showcase offscreen render & Golden Image SSIM/RMSE verification
-.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/m5_humanoid_showcase.scene.json --frames 4 --width 320 --height 240 --golden tests/golden/m5_humanoid_showcase_320x240.png
+# Run the look-dev day scene offscreen and compare it with its golden image (SSIM/RMSE)
+.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --golden tests/golden/lookdev_day_full_320x240.png
 
 # Start native Model Context Protocol (MCP) server over stdio for AI coding agents
 .\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
