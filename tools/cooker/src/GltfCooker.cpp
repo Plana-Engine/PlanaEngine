@@ -46,6 +46,7 @@
 #include "plana/asset/MmdRig.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/cooker/MmdRigCooker.h"
+#include "plana/cooker/SourceConventions.h"
 #include "plana/cooker/SpringBoneCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/core/CanonicalJson.h"
@@ -1612,9 +1613,7 @@ bool GltfCookJob::AnalyzeNodesAndSkins() {
 
     NormalizeFromNegZ =
         !Gltf.skins.empty() && ShouldNormalizeHumanoidFromNegativeZ(VrmMeta, NodeNames, NodeGlobalBindMats);
-    CoordFix = NormalizeFromNegZ
-        ? core::Mat4{-1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f}
-        : core::Mat4{1.0f};
+    CoordFix = NormalizeFromNegZ ? conventions::TurnToPositiveZMatrix() : core::Mat4{1.0f};
 
     SkinJointRemap.assign(Gltf.skins.size(), std::vector<u16>{});
 
@@ -2274,16 +2273,15 @@ bool GltfCookJob::AppendPrimitive(
     GenerateMissingNormalsAndTangents(PrimVerts, PrimIndices, !HasNormals, !HasTangents);
 
     if (NormalizeFromNegZ) {
-        const auto CanonicalZero = [](f32 V) noexcept {
-            return (V == 0.0f) ? 0.0f : V;
+        const auto Turn = [](auto& Xyz) noexcept {
+            const core::Vec3 Turned = conventions::TurnToPositiveZ(core::Vec3{Xyz[0], Xyz[1], Xyz[2]});
+            Xyz[0] = Turned.x;
+            Xyz[2] = Turned.z;
         };
         for (asset::PbrStaticVertex& Vtx : PrimVerts) {
-            Vtx.Position[0] = CanonicalZero(-Vtx.Position[0]);
-            Vtx.Position[2] = CanonicalZero(-Vtx.Position[2]);
-            Vtx.Normal[0] = CanonicalZero(-Vtx.Normal[0]);
-            Vtx.Normal[2] = CanonicalZero(-Vtx.Normal[2]);
-            Vtx.Tangent[0] = CanonicalZero(-Vtx.Tangent[0]);
-            Vtx.Tangent[2] = CanonicalZero(-Vtx.Tangent[2]);
+            Turn(Vtx.Position);
+            Turn(Vtx.Normal);
+            Turn(Vtx.Tangent);
         }
     }
 
@@ -2461,9 +2459,13 @@ void GltfCookJob::ReadPrimitiveMorphs(
     PMorph.VertexCount = PosAcc.count;
     PMorph.TargetMajorDeltas.resize(MaxMorphTargets * PosAcc.count);
     const usize PrimTargetCount = std::min(MaxMorphTargets, Prim.targets.size());
-    const f32 FlipSign = NormalizeFromNegZ ? -1.0f : 1.0f;
-    const auto CanonicalZero = [](f32 V) noexcept {
-        return (V == 0.0f) ? 0.0f : V;
+    const auto ToEngineDelta = [this](glm::vec3 Val) noexcept -> std::array<f32, 3> {
+        const core::Vec3 Engine = NormalizeFromNegZ ? conventions::TurnToPositiveZ(Val) : Val;
+        return {
+            conventions::CanonicalZero(Engine.x),
+            conventions::CanonicalZero(Engine.y),
+            conventions::CanonicalZero(Engine.z),
+        };
     };
 
     for (usize TIdx = 0; TIdx < PrimTargetCount; ++TIdx) {
@@ -2474,11 +2476,7 @@ void GltfCookJob::ReadPrimitiveMorphs(
             if (MPosAcc.count == PosAcc.count && MPosAcc.type == fastgltf::AccessorType::Vec3) {
                 fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, MPosAcc, [&](glm::vec3 Val, std::size_t VtxIndex) {
                     if (std::isfinite(Val.x) && std::isfinite(Val.y) && std::isfinite(Val.z)) {
-                        DstSlice[VtxIndex].DeltaPosition = {
-                            CanonicalZero(Val.x * FlipSign),
-                            CanonicalZero(Val.y),
-                            CanonicalZero(Val.z * FlipSign),
-                        };
+                        DstSlice[VtxIndex].DeltaPosition = ToEngineDelta(Val);
                     }
                 });
             }
@@ -2489,11 +2487,7 @@ void GltfCookJob::ReadPrimitiveMorphs(
             if (MNrmAcc.count == PosAcc.count && MNrmAcc.type == fastgltf::AccessorType::Vec3) {
                 fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, MNrmAcc, [&](glm::vec3 Val, std::size_t VtxIndex) {
                     if (std::isfinite(Val.x) && std::isfinite(Val.y) && std::isfinite(Val.z)) {
-                        DstSlice[VtxIndex].DeltaNormal = {
-                            CanonicalZero(Val.x * FlipSign),
-                            CanonicalZero(Val.y),
-                            CanonicalZero(Val.z * FlipSign),
-                        };
+                        DstSlice[VtxIndex].DeltaNormal = ToEngineDelta(Val);
                     }
                 });
             }

@@ -562,5 +562,26 @@ class BmpTgaToPngTest(unittest.TestCase):
             bmp_tga_to_png.decode_tga(make_tga(32, 1, 1, 24, b"\0\0\0"))
 
 
+
+class SourceConventionTest(unittest.TestCase):
+    """The MMD mirror here must give the same answers as the cooker's SourceConventions.h
+    (tests/TestSourceConventions.cpp uses the same numbers; AGENTS.md rule `source-conventions`)."""
+
+    def test_positions_scale_to_meters_and_mirror_z(self):
+        for got, want in zip(convert_pmx_to_gltf.to_gltf_vec((1.0, 2.0, 3.0)), (0.08, 0.16, -0.24)):
+            self.assertAlmostEqual(got, want, places=6)
+
+    def test_model_front_moves_to_positive_z(self):
+        nose = convert_pmx_to_gltf.to_gltf_vec((0.0, 20.0, -1.0))
+        self.assertGreater(nose[2], 0.0)
+
+    def test_rotations_negate_x_and_y(self):
+        half = math.pi / 8.0
+        mmd_45_about_y = (0.0, math.sin(half), 0.0, math.cos(half))
+        engine = convert_pmx_to_gltf.mirror_quaternion(mmd_45_about_y)
+        self.assertAlmostEqual(engine[1], -math.sin(half))
+        self.assertAlmostEqual(engine[3], math.cos(half))
+        self.assertEqual(convert_pmx_to_gltf.mirror_euler((0.1, 0.2, 0.3)), (-0.1, -0.2, 0.3))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

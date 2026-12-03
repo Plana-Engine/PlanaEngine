@@ -89,6 +89,8 @@ SPRING_PROFILES = [
 ]
 
 
+# The MMD mirror below matches the cooker's tools/cooker/include/plana/cooker/SourceConventions.h; the known answers
+# in tests/scripts/test_pmx_converter.py (SourceConventionTest) and tests/TestSourceConventions.cpp agree.
 def to_gltf_vec(v, scale=MMD_UNIT_TO_METERS):
     return (v[0] * scale, v[1] * scale, -v[2] * scale)
 

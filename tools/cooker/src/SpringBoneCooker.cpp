@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "plana/cooker/SourceConventions.h"
 #include "plana/core/JsonRead.h"
 
 namespace plana::cooker {
@@ -72,10 +73,6 @@ core::Vec3 SafeDirection(const core::Vec3& Dir, const core::Vec3& Fallback) {
         return Fallback;
     }
     return Dir / std::sqrt(LenSq);
-}
-
-f32 CanonicalZero(f32 Val) noexcept {
-    return (Val == 0.0f) ? 0.0f : Val;
 }
 
 void ExtractVrm1SpringBones(const nlohmann::json& RawGltfJson, const nlohmann::json& Ext, VrmRawSpringBoneData& Out) {
@@ -194,9 +191,8 @@ void ExtractVrm0SecondaryAnimation(const nlohmann::json& Secondary, VrmRawSpring
                     }
                     VrmRawSpringCollider Collider{};
                     Collider.NodeIndex = NodeIndex;
-                    // Unity left-handed node-local offset -> glTF right-handed node-local (flip Z).
-                    const core::Vec3 UnityOffset = Vec3Or(ColJson, "offset", core::Vec3{0.0f, 0.0f, 0.0f});
-                    Collider.Offset = core::Vec3{UnityOffset.x, UnityOffset.y, CanonicalZero(-UnityOffset.z)};
+                    Collider.Offset =
+                        conventions::UnityVectorToGltf(Vec3Or(ColJson, "offset", core::Vec3{0.0f, 0.0f, 0.0f}));
                     Collider.Tail = Collider.Offset;
                     Collider.Radius = std::max(0.0f, core::JsonFloatOr(ColJson, "radius", 0.0f));
                     Group.ColliderIndices.push_back(static_cast<u32>(Out.Colliders.size()));
@@ -222,10 +218,8 @@ void ExtractVrm0SecondaryAnimation(const nlohmann::json& Secondary, VrmRawSpring
                 core::JsonFloatOr(GroupJson, "stiffiness", core::JsonFloatOr(GroupJson, "stiffness", 1.0f))
             );
             Params.GravityPower = core::JsonFloatOr(GroupJson, "gravityPower", 0.0f);
-            // Unity left-handed world direction -> glTF right-handed world direction (flip Z).
-            const core::Vec3 UnityDir = Vec3Or(GroupJson, "gravityDir", core::Vec3{0.0f, -1.0f, 0.0f});
             Params.GravityDir = SafeDirection(
-                core::Vec3{UnityDir.x, UnityDir.y, CanonicalZero(-UnityDir.z)},
+                conventions::UnityVectorToGltf(Vec3Or(GroupJson, "gravityDir", core::Vec3{0.0f, -1.0f, 0.0f})),
                 core::Vec3{0.0f, -1.0f, 0.0f}
             );
             Params.DragForce = std::clamp(core::JsonFloatOr(GroupJson, "dragForce", 0.4f), 0.0f, 1.0f);
@@ -272,9 +266,7 @@ asset::SpringBoneJointDesc MakeJointDesc(
     Desc.HitRadius = Raw.HitRadius;
     Desc.Stiffness = Raw.Stiffness;
     Desc.GravityPower = Raw.GravityPower;
-    Desc.GravityDir = NormalizedFromNegativeZ
-        ? core::Vec3{CanonicalZero(-Raw.GravityDir.x), Raw.GravityDir.y, CanonicalZero(-Raw.GravityDir.z)}
-        : Raw.GravityDir;
+    Desc.GravityDir = NormalizedFromNegativeZ ? conventions::TurnToPositiveZ(Raw.GravityDir) : Raw.GravityDir;
     Desc.DragForce = Raw.DragForce;
     Desc.MaxAngleRad = Raw.MaxAngleRad;
     Desc.Rigid = Raw.Rigid;
