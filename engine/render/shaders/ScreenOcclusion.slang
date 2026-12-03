@@ -38,10 +38,12 @@ struct ScreenOcclusionPushConstants {
 static const uint ScreenOcclusionFlagAo = 1u;
 static const uint ScreenOcclusionFlagContact = 2u;
 
-static const uint ContactShadowSteps = 16u;
-// Occluders deeper than this (meters, grows with distance) behind the ray do not count, so silhouettes do not cast
-// endless shadows onto what is far behind them.
-static const float ContactShadowMinThicknessM = 0.03;
+static const uint ContactShadowSteps = 24u;
+// Assumed thickness of what the depth buffer shows (meters at 1 m view depth, grows with distance like the depth
+// precision): an occluder only counts when the ray passes less than this behind its visible surface. Thin keeps a
+// skirt or arm in front of the body from shadowing everything behind it.
+static const float ContactShadowThicknessM = 0.02;
+static const float ContactShadowThicknessPerM = 0.008;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
@@ -202,7 +204,6 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
         return 1.0;
     }
 
-    float Thickness = max(ContactShadowMinThicknessM, Push.ContactLengthM * 0.25) * max(1.0, P.z * 0.05);
     float Occlusion = 0.0;
     for (uint Step = 0u; Step < ContactShadowSteps; ++Step) {
         float T = (float(Step) + Noise) / float(ContactShadowSteps);
@@ -218,6 +219,7 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
         float SceneZ = ViewDepthFromDevice(SampleDeviceDepth(QUv));
         float Delta = Q.z - SceneZ;
         float Bias = Q.z * 0.002 + 0.002;
+        float Thickness = ContactShadowThicknessM + Q.z * ContactShadowThicknessPerM;
         if (Delta > Bias && Delta < Thickness) {
             // Fade toward the ray end so the shadow does not stop at a hard line.
             Occlusion = max(Occlusion, 1.0 - smoothstep(0.75, 1.0, T));
