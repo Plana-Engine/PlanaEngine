@@ -12,7 +12,8 @@
 //    - Raymarch: marches each beam cone here with the shadow atlas.
 //    - RaymarchHalf: MarchBeamsHalf (compute) marches at half resolution with half the steps; this pass upsamples
 //      it by depth.
-//    - Analytic: closed-form in-scatter along the pixel's chord through each cone, without shadows.
+//    - Analytic: closed-form in-scatter along the pixel's chord through each cone; shadow-casting spots add one
+//      dithered shadow tap per chord segment.
 //    - Mesh: nothing here; BeamMeshVertex / BeamMeshFragment draw a cone per beam afterwards and add the chord's
 //      closed-form in-scatter with a few shadow taps, only where the cone covers the screen.
 //    Output (scatter, transmittance) is blended as dst * a + src. StableFroxels reads the integrated volume with
@@ -400,6 +401,17 @@ float InterleavedGradientNoise(float2 Pixel, uint Frame) {
     return frac(52.9829189 * frac(dot(P, float2(0.06711056, 0.00583715))));
 }
 
+// Per-pixel dither for the analytic beam shadow taps: a PCG integer hash of the pixel (white noise, so no lattice or
+// IGN diagonal stripes where a beam covers much of the screen), shifted by the golden ratio each frame so TAA averages
+// the taps over a few frames.
+float BeamShadowDither(float2 Pixel, uint Frame) {
+    uint2 P = uint2(Pixel);
+    uint State = P.x * 747796405u + P.y * 2891336453u + 2246822519u;
+    uint Word = ((State >> ((State >> 28u) + 4u)) ^ State) * 277803737u;
+    Word = (Word >> 22u) ^ Word;
+    return frac(float(Word) * (1.0 / 4294967296.0) + 0.6180339887 * float(Frame % 64u));
+}
+
 // Ray-marched in-scatter of one spot light along the view ray (0, MaxT], through its range sphere.
 float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDir, float MaxT,
                      uint Steps, float Noise) {
@@ -541,7 +553,8 @@ float InverseSquareIntegral(float3 Dir, float3 Apex, float Ta, float Tb) {
 
 // Closed-form in-scatter of one spot light over [T0, T1] of the view ray: per segment the inverse-square falloff is
 // integrated exactly and the rest (range window, cone, density, extinction, phase, optional shadow tap) is taken at
-// one point of the segment (its middle, or Noise along it when shadowed so the taps dither for TAA).
+// one point of the segment (its middle). When shadowed, the shadow alone is tapped at a dithered point of the segment
+// (Noise, decorrelated per segment by the golden ratio), so lit beam stays noise-free and only shadow edges dither.
 float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDir, float T0,
                      float T1, uint Segments, bool UseShadow, float Noise) {
     float3 Apex = Light.PositionAndRange.xyz;
@@ -549,7 +562,7 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
     float3 Sum = float3(0.0, 0.0, 0.0);
     for (uint Seg = 0u; Seg < Segments; ++Seg) {
         float Ta = T0 + float(Seg) * Dt;
-        float Tm = Ta + Dt * (UseShadow ? Noise : 0.5);
+        float Tm = Ta + Dt * 0.5;
         float3 P = RayDir * Tm;
         float3 L;
         float3 Radiance;
@@ -559,15 +572,22 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
         float3 ToLight = Apex - P;
         float3 Unattenuated = Radiance * max(dot(ToLight, ToLight), 0.01);
         float Density = FogDensityAt(Fog, P);
-        float Shadow = UseShadow ? SampleLocalShadowVolume(Globals, Light, P) : 1.0;
+        float Shadow = 1.0;
+        if (UseShadow) {
+            float Ts = Ta + Dt * frac(Noise + 0.6180339887 * float(Seg));
+            Shadow = SampleLocalShadowVolume(Globals, Light, RayDir * Ts);
+        }
         float Weight = Density * Shadow * exp(-Density * Tm) * PhaseHenyeyGreenstein(dot(L, RayDir), Fog.HeightFog.w);
         Sum += Unattenuated * (Weight * InverseSquareIntegral(RayDir, Apex, Ta, Ta + Dt));
     }
     return Sum * (Light.SpotParams.z * Fog.LightScales.y) * Fog.AlbedoAndDensity.rgb;
 }
 
-// Analytic beams: closed-form in-scatter of every beam light along one pixel ray, without shadows.
-float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir, float MaxT) {
+// Analytic beams: closed-form in-scatter of every beam light along one pixel ray. Spots with a shadow atlas tile
+// split the chord into AnalyticShadowSegments and take one dithered shadow tap per segment, so a performer or the
+// truss cuts a dark shaft into the beam; the other beams keep the noise-free three-segment form.
+static const uint AnalyticShadowSegments = 8u;
+float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir, float MaxT, float Noise) {
     float3 Scatter = float3(0.0, 0.0, 0.0);
     for (uint Beam = 0u; Beam < Fog.BeamCount; ++Beam) {
         uint LightIndex = Fog.BeamLightIndices[Beam >> 2u][Beam & 3u];
@@ -583,7 +603,11 @@ float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir
         T0 = max(T0, Fog.DepthParams.x);
         T1 = min(T1, MaxT);
         if (T1 > T0) {
-            Scatter += ChordSpotBeam(Globals, Fog, Light, RayDir, T0, T1, 3u, false, 0.5);
+            if (Light.SpotParams.w >= 0.0 && Globals.LocalShadowCount > 0u) {
+                Scatter += ChordSpotBeam(Globals, Fog, Light, RayDir, T0, T1, AnalyticShadowSegments, true, Noise);
+            } else {
+                Scatter += ChordSpotBeam(Globals, Fog, Light, RayDir, T0, T1, 3u, false, 0.5);
+            }
         }
     }
     return Scatter;
@@ -726,8 +750,7 @@ float4 BeamMeshFragment(BeamMeshOutput Input) : SV_Target0 {
     if (T1 <= T0) {
         discard;
     }
-    float Noise = InterleavedGradientNoise(PixelPos, Fog.FrameIndex);
-    float3 Scatter = ChordSpotBeam(Globals, Fog, Light, RayDir, T0, T1, 4u, true, Noise);
+    float3 Scatter = ChordSpotBeam(Globals, Fog, Light, RayDir, T0, T1, 4u, true, BeamShadowDither(PixelPos, Fog.FrameIndex));
     if (any(isnan(Scatter)) || any(isinf(Scatter))) {
         Scatter = float3(0.0, 0.0, 0.0);
     }
@@ -776,7 +799,7 @@ float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
             float MaxT;
             PixelRay(Globals, Fog, PixelPos, ViewDepth, RayDir, MaxT);
             if (Method == BeamMethodAnalytic) {
-                Scatter += AnalyticAllBeams(Globals, Fog, RayDir, MaxT);
+                Scatter += AnalyticAllBeams(Globals, Fog, RayDir, MaxT, BeamShadowDither(PixelPos, Fog.FrameIndex));
             } else {
                 Scatter += MarchAllBeams(Globals, Fog, RayDir, MaxT, Fog.BeamSteps,
                                          InterleavedGradientNoise(PixelPos, Fog.FrameIndex));

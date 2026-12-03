@@ -11,7 +11,8 @@ param(
 
 # M8 R1 beam method comparison (docs/ROADMAP.md M8 first step). Renders the M7 stage showcase with every
 # candidate beam method (Raymarch, RaymarchHalf, Mesh, Analytic) at 16 and 32 beams on the mid-distance cut, and
-# 16 beams on a close cut (heroine upper body + a few beams), and records:
+# 16 beams on a close cut (heroine upper body + a few beams) and on "backlit" and "side" cuts that lower the key
+# spot so the heroine's shadow shaft shows in its beam, and records:
 #   - GPU frame time (last measured frame) and wall frame time per method / beam count,
 #   - a screenshot per method and cut for the image comparison.
 # Output: build/beam_compare/results.md (table) and build/beam_compare/*.png.
@@ -38,15 +39,32 @@ try {
     $SourceScene = Get-Content -Raw "content/scenes/m7_stage_showcase.scene.json"
     $Methods = @("raymarch", "half", "mesh", "analytic")
     # Close cut: in front of the heroine at chest height, same heading as the showcase camera.
+    # Side and backlit cuts move the key spot (shadow-casting) down to 2.6 m at stage front right, aimed at the
+    # heroine's chest, with volumetric_scale 3 so its beam stands out of the haze (from the showcase's 5.6 m
+    # near-vertical key the shadow wedge is ~1 m and drowns in the beam). Backlit looks from upstage left back along
+    # the beam into the light, so the view ray runs inside the heroine's shadow and shows the shaft (the cut to judge
+    # beam shadows on); side shows the whole key beam from house left (a staging cut; the shaft hides behind her).
+    $LowKeySpot = @{ Position = "[3.2, 2.6, 3.2]"; Rotation = "[-0.3794741, -0.049457, 0.9161316, -0.1193999]"; VolumetricScale = "3.0" }
     $Cuts = @(
-        @{ Name = "mid"; Position = $null; Counts = @(16, 32) },
-        @{ Name = "close"; Position = "[0.55, 1.45, 2.4]"; Counts = @(16) }
+        @{ Name = "mid"; Position = $null; Rotation = $null; KeySpot = $null; Counts = @(16, 32) },
+        @{ Name = "close"; Position = "[0.55, 1.45, 2.4]"; Rotation = $null; KeySpot = $null; Counts = @(16) },
+        @{ Name = "backlit"; Position = "[-2.0, 1.5, -3.0]"; Rotation = "[0.9482574, -0.0284222, 0.3160858, 0.0094741]"; KeySpot = $LowKeySpot; Counts = @(16) },
+        @{ Name = "side"; Position = "[-3.6, 1.2, -0.6]"; Rotation = "[0.8239086, -0.0580882, 0.5623419, 0.0396469]"; KeySpot = $LowKeySpot; Counts = @(16) }
     )
 
-    function New-SceneVariant([string]$Profile, [string]$CameraPosition, [string]$Path) {
+    function New-SceneVariant([string]$Profile, [string]$CameraPosition, [string]$CameraRotation, $KeySpot, [string]$Path) {
         $Text = $SourceScene -replace '"fog_profile": "stage_show"', ('"fog_profile": "' + $Profile + '"')
+        if ($KeySpot) {
+            $Text = $Text -replace '"position": \[1\.2, 5\.6, 4\.0\]', ('"position": ' + $KeySpot.Position)
+            $Text = $Text -replace '"rotation": \[-0\.1344136, -0\.0549531, 0\.9158183, -0\.3744194\]', ('"rotation": ' + $KeySpot.Rotation)
+            # The key spot is the only toon key light; its volumetric_scale follows that flag.
+            $Text = $Text -replace '("toon_key_light": true,\s*"volumetric_scale": )1\.0', ('${1}' + $KeySpot.VolumetricScale)
+        }
         if ($CameraPosition) {
             $Text = $Text -replace '"position": \[1\.6, 1\.75, 6\.8\]', ('"position": ' + $CameraPosition)
+        }
+        if ($CameraRotation) {
+            $Text = $Text -replace '"rotation": \[-0\.1152619, -0\.0024738, 0\.9931034, -0\.0213145\]', ('"rotation": ' + $CameraRotation)
         }
         Set-Content -Path $Path -Value $Text -Encoding UTF8
     }
@@ -57,7 +75,7 @@ try {
             foreach ($Method in $Methods) {
                 $Profile = "stage_show_beams${Count}_$Method"
                 $ScenePath = "$SceneDir/$($Cut.Name)_${Count}_$Method.scene.json"
-                New-SceneVariant $Profile $Cut.Position $ScenePath
+                New-SceneVariant $Profile $Cut.Position $Cut.Rotation $Cut.KeySpot $ScenePath
 
                 Write-Host "[compare_beams_m8] $($Cut.Name) cut, $Count beams, $Method..." -ForegroundColor Cyan
                 $RawJson = & $PlanaExe --headless --render --no-validation --no-hot-reload --content-root content --scene $ScenePath --width $Width --height $Height --frames $Frames --warmup-frames $WarmupFrames --inspect
@@ -86,7 +104,7 @@ try {
 
     # Froxel-only baseline (the current stage_show default) for the GPU cost of the beams themselves.
     $BaselineScene = "$SceneDir/mid_froxels.scene.json"
-    New-SceneVariant "stage_show" $null $BaselineScene
+    New-SceneVariant "stage_show" $null $null $null $BaselineScene
     $RawJson = & $PlanaExe --headless --render --no-validation --no-hot-reload --content-root content --scene $BaselineScene --width $Width --height $Height --frames $Frames --warmup-frames $WarmupFrames --inspect
     $Baseline = (($RawJson -join "`n") | ConvertFrom-Json).renderer.last_frame_stats.gpu_frame_time_ms
 
