@@ -9,6 +9,7 @@ add_library(plana_render STATIC
     src/RenderGraph.cpp
     src/Renderer.cpp
     src/RendererPipelines.cpp
+    src/ToneMapLut.cpp
 )
 add_library(plana::render ALIAS plana_render)
 
