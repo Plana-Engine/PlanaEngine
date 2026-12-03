@@ -369,7 +369,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     const core::Vec3 ExpectedFwd{std::sin(Yaw), 0.0f, std::cos(Yaw)};
     auto* Char = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
     REQUIRE(Char != nullptr);
-    Char->ReferenceYawRad = Yaw;
+    Char->ReferenceYawRad = core::Radians{Yaw};
     Char->MoveInput = core::Vec2{0.0f, 1.0f};
     StepTicks(120);
 

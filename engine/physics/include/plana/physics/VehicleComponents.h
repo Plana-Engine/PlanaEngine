@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -35,7 +36,7 @@ struct VehicleTuningParams {
     core::Vec3 ChassisHalfExtents{0.88f, 0.36f, 2.08f};
     core::Vec3 ChassisShapeLocalOffset{0.0f, 0.42f, 0.0f};
     core::Vec3 CenterOfMassOffset{0.0f, -0.30f, 0.02f};
-    f32 MaxPitchRollAngleDeg = 68.0f;
+    core::Degrees MaxPitchRollAngleDeg{68.0f};
     f32 LinearDamping = 0.05f;
     f32 AngularDamping = 0.48f;
     f32 AeroDragCoeff = 0.36f;
@@ -61,8 +62,8 @@ struct VehicleTuningParams {
     std::vector<f32> ForwardGearRatios{3.20f, 2.12f, 1.52f, 1.16f, 0.92f, 0.76f};
 
     // Speed-Sensitive Steering & Quick Self-Centering
-    f32 MaxSteerAngleDeg = 38.0f;
-    f32 HighSpeedSteerAngleDeg = 15.0f;
+    core::Degrees MaxSteerAngleDeg{38.0f};
+    core::Degrees HighSpeedSteerAngleDeg{15.0f};
     f32 HighSpeedSteerThresholdKmh = 135.0f;
     f32 SteerRateDegPerSec = 360.0f;
     f32 SteerReturnRateDegPerSec = 540.0f;
@@ -94,7 +95,7 @@ struct VehicleTuningParams {
     f32 FrontLateralGrip = 1.68f;
     f32 RearLateralGrip = 1.60f;
     f32 HandbrakeRearLateralGripMultiplier = 0.34f;
-    f32 DriftSlipAngleThresholdDeg = 10.0f;
+    core::Degrees DriftSlipAngleThresholdDeg{10.0f};
     f32 DriftMinSpeedKmh = 16.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -145,7 +146,7 @@ struct VehicleComponent {
     f32 EngineRpm = 1000.0f;
     i32 CurrentGear = 0;
     f32 CurrentSteerInput = 0.0f;
-    f32 CurrentSteerAngleDeg = 0.0f;
+    core::Degrees CurrentSteerAngleDeg{0.0f};
     f32 EffectiveSteerScale = 1.0f;
     u32 GroundedWheelCount = 0;
     bool IsDrifting = false;

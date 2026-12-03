@@ -317,9 +317,11 @@ bool ConfigureVehicleConstraintOnBody(
         JPH::VehicleConstraintSettings VehSettings;
         VehSettings.mUp = JPH::Vec3(0.0f, 1.0f, 0.0f);
         VehSettings.mForward = JPH::Vec3(0.0f, 0.0f, 1.0f);
-        VehSettings.mMaxPitchRollAngle = JPH::DegreesToRadians(std::clamp(Tuning.MaxPitchRollAngleDeg, 15.0f, 179.0f));
+        VehSettings.mMaxPitchRollAngle =
+            core::ToRadians(std::clamp(Tuning.MaxPitchRollAngleDeg, core::Degrees{15.0f}, core::Degrees{179.0f})).Value;
 
-        const f32 MaxSteerRad = JPH::DegreesToRadians(std::clamp(Tuning.MaxSteerAngleDeg, 1.0f, 75.0f));
+        const f32 MaxSteerRad =
+            core::ToRadians(std::clamp(Tuning.MaxSteerAngleDeg, core::Degrees{1.0f}, core::Degrees{75.0f})).Value;
         const f32 WheelInertia = std::max(0.05f, 0.5f * Tuning.WheelMassKg * Tuning.WheelRadiusM * Tuning.WheelRadiusM);
 
         // 4 wheels: 0=FrontLeft (-X,+Z), 1=FrontRight (+X,+Z), 2=RearLeft (-X,-Z), 3=RearRight
@@ -782,8 +784,11 @@ void StepVehiclesPreUpdate(
         const f32 SpeedRatio = (Tuning.HighSpeedSteerThresholdKmh > 1.0f)
             ? std::clamp(SpeedKmh / Tuning.HighSpeedSteerThresholdKmh, 0.0f, 1.0f)
             : 0.0f;
-        const f32 HighSpeedScale =
-            std::clamp(Tuning.HighSpeedSteerAngleDeg / std::max(1.0f, Tuning.MaxSteerAngleDeg), 0.10f, 1.0f);
+        const f32 HighSpeedScale = std::clamp(
+            Tuning.HighSpeedSteerAngleDeg.Value / std::max(1.0f, Tuning.MaxSteerAngleDeg.Value),
+            0.10f,
+            1.0f
+        );
         const f32 EffectiveSteerScale = glm::mix(1.0f, HighSpeedScale, SpeedRatio);
         Veh->EffectiveSteerScale = EffectiveSteerScale;
         const f32 DesiredSteer = std::clamp(Veh->SteerInput, -1.0f, 1.0f) * EffectiveSteerScale;
@@ -792,7 +797,7 @@ void StepVehiclesPreUpdate(
         const f32 EffectiveRateDegPerSec = IsReturningOrCounterSteering
             ? std::max(Tuning.SteerRateDegPerSec, Tuning.SteerReturnRateDegPerSec)
             : Tuning.SteerRateDegPerSec;
-        const f32 MaxSteerStep = (EffectiveRateDegPerSec / std::max(1.0f, Tuning.MaxSteerAngleDeg)) * Dt;
+        const f32 MaxSteerStep = (EffectiveRateDegPerSec / std::max(1.0f, Tuning.MaxSteerAngleDeg.Value)) * Dt;
         // CurrentSteerInput is the carried smoothing state (runtime only), not just telemetry.
         const f32 SteerDelta = std::clamp(DesiredSteer - Veh->CurrentSteerInput, -MaxSteerStep, MaxSteerStep);
         Veh->CurrentSteerInput = std::clamp(Veh->CurrentSteerInput + SteerDelta, -1.0f, 1.0f);
@@ -935,7 +940,7 @@ void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState
                     Tel.LateralSlipDeg = glm::degrees(std::abs(WheelPtr->mLateralSlip));
 
                     if (Idx == 0u) {
-                        Veh->CurrentSteerAngleDeg = glm::degrees(Tel.SteerAngleRad);
+                        Veh->CurrentSteerAngleDeg = core::ToDegrees(core::Radians{Tel.SteerAngleRad});
                     }
                     if (Tel.Grounded) {
                         ++GroundedCount;
@@ -950,7 +955,7 @@ void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState
             Veh->GroundedWheelCount = GroundedCount;
             Veh->DominantSurface = DomSurf;
             Veh->IsDrifting = (GroundedCount >= 2u) && (Veh->SpeedKmh >= Record.ActiveTuning.DriftMinSpeedKmh) &&
-                (MaxRearSlipDeg >= Record.ActiveTuning.DriftSlipAngleThresholdDeg);
+                (core::Degrees{MaxRearSlipDeg} >= Record.ActiveTuning.DriftSlipAngleThresholdDeg);
         }
     }
 

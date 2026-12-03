@@ -5,6 +5,7 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -41,16 +42,16 @@ struct CameraTuningParams {
     f32 CollisionPullInRate = 42.0f;
     f32 CollisionRecoverRate = 7.5f;
 
-    f32 PitchMinDeg = -52.0f;
-    f32 PitchMaxDeg = 70.0f;
+    core::Degrees PitchMinDeg{-52.0f};
+    core::Degrees PitchMaxDeg{70.0f};
     f32 LookSensitivityDegPerUnit = 0.22f;
 
     f32 AutoAlignStrength = 0.0f;
     f32 AutoAlignMinSpeedKmh = 8.0f;
     f32 ManualLookCooldownSec = 1.25f;
 
-    f32 BaseFovDeg = 58.0f;
-    f32 MaxSpeedFovDeg = 58.0f;
+    core::Degrees BaseFovDeg{58.0f};
+    core::Degrees MaxSpeedFovDeg{58.0f};
     f32 FovReferenceSpeedKmh = 140.0f;
     f32 FovBlendRate = 6.0f;
 
@@ -86,8 +87,8 @@ struct ThirdPersonCameraComponent {
 
     std::string TuningProfile = "default";
 
-    f32 OrbitYawDeg = 0.0f;
-    f32 OrbitPitchDeg = 16.0f;
+    core::Degrees OrbitYawDeg{0.0f};
+    core::Degrees OrbitPitchDeg{16.0f};
 
     // Live spring-arm & profile blend state (inspectable)
     f32 CurrentArmLengthM = 3.60f;

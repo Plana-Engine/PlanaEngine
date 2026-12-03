@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -122,7 +123,7 @@ enum class CameraFocusMode : u8 {
 };
 
 struct CameraComponent {
-    f32 FovYDegrees = 55.0f;
+    core::Degrees FovYDegrees{55.0f};
     f32 NearPlane = 0.1f;
     f32 FarPlane = 2000.0f;
     bool Primary = true;
@@ -195,8 +196,8 @@ struct SpotLightComponent {
     f32 IntensityLm = 1000.0f;
     f32 RangeM = 12.0f;
     // Full intensity inside the inner half-angle, fading to zero at the outer half-angle.
-    f32 InnerConeDeg = 18.0f;
-    f32 OuterConeDeg = 26.0f;
+    core::Degrees InnerConeDeg{18.0f};
+    core::Degrees OuterConeDeg{26.0f};
     bool CastShadows = false;
     f32 VolumetricScale = 1.0f;
     // Toon characters take their ramp / face shadow direction from this light instead of the sun (first enabled

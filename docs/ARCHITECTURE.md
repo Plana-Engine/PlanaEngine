@@ -390,6 +390,12 @@ PlanaEngine/
 - **멤버 이름을 바꾸면 파일 형식도 바뀝니다**: 같은 커밋에서 `content/` 파일의 키를 함께 바꿉니다. CTest 설정 감사와 씬 감사가 모르는 키를 실패로 잡습니다.
 - **로컬 파일 옮기기(2026-12-04 변경)**: 이 변경으로 튜닝 키가 `PascalCase`에서 `snake_case`로, `Timeline`의 `clip`/`camera_clip`/`audio`가 `clip_path`/`camera_clip_path`/`audio_path`로 바뀌었습니다. 커밋되지 않은 로컬 씬·튜닝 파일(`content/local/` 등)은 `python3 scripts/migrate_json_keys_2026_12.py <파일이나 폴더>`로 옮깁니다.
 
+### `unit-suffix`: 이름과 타입에 단위
+- **목적**: 에이전트와 JSON 파일은 필드 이름만 봅니다. `StateBlendDuration`이 초인지 틱인지, `MaxYawDeg`를 `std::sin`에 바로 넣어도 되는지는 이름과 타입이 알려 줘야 합니다(VMD 카메라 각도 버그 같은 도·라디안·부호 실수를 막는 것이 목표).
+- **단위 접미사**(새 필드는 이 철자만): `M`, `Mm`, `Kg`, `Sec`, `Ms`, `Deg`, `Rad`, `Mps`, `Mps2`, `Kmh`, `Hz`, `Nm`, `N`, `Ns`, `Rpm`, `Ev`, `Ev100`, `Lux`, `Lm`, `Nits`, `Pixels`, `Frames`, `Ticks`, `PerSec`, `PerM`, `PerMps`. 단위가 없는 양은 `Scale`, `Ratio`, `Strength`, `Factor`, `Multiplier`, `Coeff`, `Weight`, `Fraction`, `Blend`, `Alpha`, `Exponent`, `Saturation`, `Tint`, `Color`, `Opacity`, `Albedo`, `Phase`, `Input`, `Direction`, `Axis`, `Normal`, `Contrast`, `Friction`, `Restitution`, `Deadzone`, `Pivot`, `Split`로 끝냅니다. 목록은 `tests/TestUnitSuffixes.cpp`가 원본입니다.
+- **기존 이름**: 규칙 전에 생긴 이름(`NearPlane`, `TimeSeconds`, `Radius` 등)은 테스트의 `LegacyFieldsWithoutUnit`에 있고, 그 목록은 줄어들기만 합니다. 이름을 고칠 때는 JSON 키도 바뀌므로(`json-keys-from-names`) 같은 커밋에서 `content/` 파일을 함께 옮기고 목록에서 지웁니다.
+- **각도 타입**: 반사되는 각도 필드는 `core::Degrees`/`core::Radians`(`plana/core/Angle.h`)입니다. f32와 서로 암시적으로 바뀌지 않으므로 삼각함수·쿼터니언·Jolt에 넘길 때 `core::ToRadians(X).Value`처럼 변환이 코드에 드러납니다. 각속도(`...DegPerSec`, `AngularVelocityRad` 같은 rad/s)는 각도가 아니라 f32로 둡니다. 변환 상수는 `glm::radians`와 같아서 바꿔도 결과가 비트 단위로 같습니다.
+
 ### `function-size`: 함수는 200줄 이하
 - **목적**: 긴 함수는 AI가 맥락을 잃고 엉뚱한 곳을 고치는 대표 원인입니다. 단계마다 이름 있는 함수로 나누면 읽을 범위가 줄고, 단계 이름이 곧 목차가 됩니다.
 - **나누는 방법**: 동작을 바꾸지 않는 기계적 이동을 먼저 합니다. 여러 단계가 함께 쓰는 지역 상태는 작업 구조체(`GltfCookJob`, `RenderExtractContext`, `Renderer::ImplState::FrameState`)에 모으고, 각 단계 함수 첫머리에서 예전 이름으로 다시 묶어 옮긴 코드를 그대로 읽히게 합니다.

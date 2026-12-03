@@ -306,7 +306,9 @@ void SyncCharactersFromWorld(
                 CharSettings.mInnerBodyLayer = ToObjectLayer(PhysicsLayer::Character);
                 CharSettings.mMass = std::max(5.0f, Tuning.CharacterMassKg);
                 CharSettings.mMaxStrength = std::max(10.0f, Tuning.MaxPushStrengthN);
-                CharSettings.mMaxSlopeAngle = JPH::DegreesToRadians(std::clamp(Tuning.MaxSlopeAngleDeg, 15.0f, 80.0f));
+                CharSettings.mMaxSlopeAngle =
+                    core::ToRadians(std::clamp(Tuning.MaxSlopeAngleDeg, core::Degrees{15.0f}, core::Degrees{80.0f}))
+                        .Value;
                 CharSettings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM);
                 CharSettings.mEnhancedInternalEdgeRemoval = true;
 
@@ -375,7 +377,8 @@ void SyncCharactersFromWorld(
                     Record.Character->SetMass(std::max(5.0f, Tuning.CharacterMassKg));
                     Record.Character->SetMaxStrength(std::max(10.0f, Tuning.MaxPushStrengthN));
                     Record.Character->SetMaxSlopeAngle(
-                        JPH::DegreesToRadians(std::clamp(Tuning.MaxSlopeAngleDeg, 15.0f, 80.0f))
+                        core::ToRadians(std::clamp(Tuning.MaxSlopeAngleDeg, core::Degrees{15.0f}, core::Degrees{80.0f}))
+                            .Value
                     );
                     Record.Character->SetSupportingVolume(JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM));
                     const JPH::Shape* TargetShape =
@@ -568,8 +571,9 @@ void StepCharacters(
         }
 
         // Camera-relative XZ movement basis (+Z forward at Yaw=0, -X screen-right in RH +Y up).
-        const core::Vec3 FwdBasis{std::sin(Char->ReferenceYawRad), 0.0f, std::cos(Char->ReferenceYawRad)};
-        const core::Vec3 RightBasis{-std::cos(Char->ReferenceYawRad), 0.0f, std::sin(Char->ReferenceYawRad)};
+        const f32 ReferenceYaw = Char->ReferenceYawRad.Value;
+        const core::Vec3 FwdBasis{std::sin(ReferenceYaw), 0.0f, std::cos(ReferenceYaw)};
+        const core::Vec3 RightBasis{-std::cos(ReferenceYaw), 0.0f, std::sin(ReferenceYaw)};
         const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : Char->MoveInput;
         core::Vec3 MoveDir = RightBasis * EffectiveMoveInput.x + FwdBasis * EffectiveMoveInput.y;
         const f32 InputMag = glm::length(MoveDir);

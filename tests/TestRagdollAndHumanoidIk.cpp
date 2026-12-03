@@ -297,7 +297,7 @@ TEST_CASE(
     const auto VerifyElbowLimitsAndProneSupine = [&](world::EntityId Ent, f64 BaseX) {
         const asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Ent);
         REQUIRE(Avatar != nullptr);
-        const f32 MaxElbowRad = glm::radians(QuickRecover.ElbowMaxBendDeg);
+        const f32 MaxElbowRad = core::ToRadians(QuickRecover.ElbowMaxBendDeg).Value;
         const core::Quat InvLUpperT =
             glm::inverse(Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::LeftUpperArm)].TPoseModelRotation);
         const core::Quat InvLLowerT =
@@ -359,7 +359,7 @@ TEST_CASE(
                 const core::Quat RelR = glm::normalize(glm::inverse(RUpperCanon) * RLowerCanon);
                 const core::Vec3 RForearmDir = RelR * core::Vec3{-1.0f, 0.0f, 0.0f};
                 const f32 RBendRad = std::atan2(RForearmDir.z, -RForearmDir.x);
-                CHECK(RBendRad >= glm::radians(QuickRecover.HingeMinAngleDeg - 8.0f));
+                CHECK(RBendRad >= core::ToRadians(QuickRecover.HingeMinAngleDeg - core::Degrees{8.0f}).Value);
                 CHECK(RBendRad <= MaxElbowRad + glm::radians(8.0f));
             }
             if (Rag->IsRecovering() && ObservedRecoveryA == physics::RagdollState::Inactive) {
@@ -372,7 +372,7 @@ TEST_CASE(
             }
         }
 
-        CHECK(MinLeftBendRad >= glm::radians(QuickRecover.HingeMinAngleDeg - 8.0f));
+        CHECK(MinLeftBendRad >= core::ToRadians(QuickRecover.HingeMinAngleDeg - core::Degrees{8.0f}).Value);
         CHECK(MaxLeftBendRad <= MaxElbowRad + glm::radians(8.0f));
         CHECK(MaxOutOfPlaneDeflection < 0.18f);
         CHECK(MaxForearmTwistSin < 0.20f);

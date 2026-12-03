@@ -8,6 +8,7 @@
 #include <unordered_map>
 
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -56,17 +57,17 @@ struct RagdollTuningParams {
     f32 UpperLegRadiusM = 0.078f;
     f32 LowerLegRadiusM = 0.062f;
 
-    f32 SpineConeDeg = 28.0f;
-    f32 SpineTwistDeg = 22.0f;
-    f32 NeckConeDeg = 36.0f;
-    f32 NeckTwistDeg = 35.0f;
-    f32 ShoulderConeDeg = 75.0f;
-    f32 ShoulderTwistDeg = 42.0f;
-    f32 ElbowMaxBendDeg = 132.0f;
-    f32 HipConeDeg = 55.0f;
-    f32 HipTwistDeg = 28.0f;
-    f32 KneeMaxBendDeg = 135.0f;
-    f32 HingeMinAngleDeg = -3.0f;
+    core::Degrees SpineConeDeg{28.0f};
+    core::Degrees SpineTwistDeg{22.0f};
+    core::Degrees NeckConeDeg{36.0f};
+    core::Degrees NeckTwistDeg{35.0f};
+    core::Degrees ShoulderConeDeg{75.0f};
+    core::Degrees ShoulderTwistDeg{42.0f};
+    core::Degrees ElbowMaxBendDeg{132.0f};
+    core::Degrees HipConeDeg{55.0f};
+    core::Degrees HipTwistDeg{28.0f};
+    core::Degrees KneeMaxBendDeg{135.0f};
+    core::Degrees HingeMinAngleDeg{-3.0f};
     f32 HingeFrictionScale = 0.65f;
 
     f32 TorsoImpulseFraction = 0.55f;

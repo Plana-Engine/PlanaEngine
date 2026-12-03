@@ -5,6 +5,7 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -52,8 +53,8 @@ struct VehicleGameplayTuningParams {
     core::Vec3 TopExitLocalOffset{0.0f, 1.65f, 0.0f};
     core::Vec3 SteeringWheelLocalCenter{0.0f, 0.94f, 0.38f};
     f32 SteeringWheelRadiusM = 0.165f;
-    f32 SteeringWheelMaxSpinDeg = 65.0f;
-    f32 SteeringWheelTiltDeg = -22.0f;
+    core::Degrees SteeringWheelMaxSpinDeg{65.0f};
+    core::Degrees SteeringWheelTiltDeg{-22.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
