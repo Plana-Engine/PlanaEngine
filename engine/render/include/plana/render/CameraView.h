@@ -22,6 +22,9 @@ enum class ToneMapOperator : u8 {
     Agx = 1,
     Neutral = 2,
     Gt = 3,
+    AgxPunchy = 4,
+    Gt7 = 5,
+    TonyMcMapface = 6,
 };
 
 enum class AntiAliasingMode : u8 {
@@ -108,7 +111,7 @@ struct RenderAmbientOcclusionSettings {
 };
 
 struct RenderPostProcessSettings {
-    ToneMapOperator ToneMapper = ToneMapOperator::Aces;
+    ToneMapOperator ToneMapper = ToneMapOperator::Neutral;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Fxaa;
     bool AutoExposureEnabled = true;
     // Active camera EV100 the runtime already applied to every light value (reported by Inspect(), not used here).

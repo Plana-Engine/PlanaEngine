@@ -9,11 +9,14 @@
 namespace plana::world {
 
 const core::TypeDescriptor& EngineTuningParams::DescribeType() {
-    static const std::array<core::EnumEntry, 4> ToneMapOptions = {{
+    static const std::array<core::EnumEntry, 7> ToneMapOptions = {{
         {.Name = "Aces", .Value = static_cast<i64>(TuningToneMapper::Aces)},
         {.Name = "Agx", .Value = static_cast<i64>(TuningToneMapper::Agx)},
         {.Name = "Neutral", .Value = static_cast<i64>(TuningToneMapper::Neutral)},
         {.Name = "Gt", .Value = static_cast<i64>(TuningToneMapper::Gt)},
+        {.Name = "AgxPunchy", .Value = static_cast<i64>(TuningToneMapper::AgxPunchy)},
+        {.Name = "Gt7", .Value = static_cast<i64>(TuningToneMapper::Gt7)},
+        {.Name = "TonyMcMapface", .Value = static_cast<i64>(TuningToneMapper::TonyMcMapface)},
     }};
     static const std::array<core::EnumEntry, 3> AaOptions = {{
         {.Name = "None", .Value = static_cast<i64>(TuningAntiAliasing::None)},
@@ -88,7 +91,7 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
                 &EngineTuningParams::ToneMapper,
                 ToneMapOptions,
                 core::FieldFlags::Default,
-                "HDR tone mapping operator (Aces, Agx, Neutral)"
+                "HDR tone mapping operator (Aces, Agx, AgxPunchy, Neutral, Gt, Gt7, TonyMcMapface)"
             )
             .EnumField(
                 "anti_aliasing",

@@ -18,6 +18,9 @@ enum class TuningToneMapper : u8 {
     Agx = 1,
     Neutral = 2,
     Gt = 3,
+    AgxPunchy = 4,
+    Gt7 = 5,
+    TonyMcMapface = 6,
 };
 
 enum class TuningAntiAliasing : u8 {
@@ -47,7 +50,7 @@ struct EngineTuningParams {
 
     // M3 Rendering & Post-Processing Tuning
     bool EnablePbrPipeline = false;
-    TuningToneMapper ToneMapper = TuningToneMapper::Aces;
+    TuningToneMapper ToneMapper = TuningToneMapper::Neutral;
     TuningAntiAliasing AntiAliasing = TuningAntiAliasing::Fxaa;
     bool AutoExposureEnabled = true;
     // Stops on top of the camera's EV100 (positive = brighter); auto-exposure stays within [Min, Max] stops.
