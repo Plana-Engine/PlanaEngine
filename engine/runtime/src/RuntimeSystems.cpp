@@ -1,4 +1,5 @@
-// Engine systems registered on the SystemScheduler (AGENTS.md rule 18): one SystemDesc per per-tick engine step.
+// Engine systems registered on the SystemScheduler (AGENTS.md rule `scheduled-systems`): one SystemDesc per per-tick
+// engine step.
 
 #include <algorithm>
 #include <chrono>

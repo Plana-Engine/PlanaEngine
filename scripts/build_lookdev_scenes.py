@@ -17,7 +17,7 @@ is stylized (8 lux; a real full moon is 0.3 lux) so the side the lamp misses sti
 Usage:
   python scripts/build_lookdev_scenes.py      # committed scenes (content/scenes, public VRoid sample character)
   python scripts/build_lookdev_scenes.py --character <cooked model key> --out-dir content/local/scenes/lookdev
-      # the same scenes with a local-only character (gitignored output, AGENTS rule 12)
+      # the same scenes with a local-only character (gitignored output, AGENTS rule `local-only-content`)
 """
 
 import argparse
