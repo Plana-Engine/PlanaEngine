@@ -183,6 +183,9 @@ struct SpringBoneJointDesc {
     // Stiffness, `extras.plana.posePull`); 0 = off. Unlike Stiffness (a fixed push along the rest direction), it
     // scales with how far the tail swung, so short and long bones settle alike.
     f32 PosePull = 0.0f;
+    // Joints of the neighboring strands at the same height (MMD's sideways skirt joints, `extras.plana.sideJoints`):
+    // the strands share their swing, so a leg lifts a panel of cloth instead of slipping between single strands.
+    std::vector<std::string> SideJointNames;
 };
 
 // One linear chain of spring joints (root -> tip). Joint[i] swings toward Joint[i + 1]; the last joint

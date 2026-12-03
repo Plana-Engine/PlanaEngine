@@ -40,6 +40,8 @@ struct SpringBoneTuningParams {
     f32 GravityScale = 1.0f;
     f32 DragScale = 1.0f;
     f32 HitRadiusScale = 1.0f;
+    // Share of the swing difference to its side neighbors a linked strand closes per reference-rate step.
+    f32 SideShare = 0.85f;
 
     // Per fixed tick: character root motion beyond these limits is carried by the spring state instead
     // of turning into inertia; beyond the teleport distance the simulation snaps back to the rest pose.
@@ -115,6 +117,10 @@ struct SpringBoneSimJoint {
     // collide with where they actually are (a coat over a skirt that the legs pushed out).
     u32 DrivenColliderBegin = 0;
     u32 DrivenColliderCount = 0;
+    // Same-height joints of the neighboring strands, as a range in SpringBoneRig::SideJoints (sim joint indices). A
+    // linked joint swings with them, and colliders win over its swing limit: the limit only bounds free swing.
+    u32 SideBegin = 0;
+    u32 SideCount = 0;
 };
 
 struct SpringBoneRigNode {
@@ -148,6 +154,7 @@ struct SpringBoneRig {
     std::vector<SpringBoneRigNode> Nodes;  // parent-before-child order
     std::vector<SpringBoneSimJoint> SimJoints;
     std::vector<u32> TailPaths;
+    std::vector<u32> SideJoints;
     // Skeleton joints the chains ride on (never simulated themselves, so their matrices stay the animated pose).
     std::vector<u32> AnchorJoints;
     std::vector<SpringBoneRigCollider> Colliders;

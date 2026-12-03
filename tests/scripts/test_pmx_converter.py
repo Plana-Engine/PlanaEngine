@@ -386,6 +386,21 @@ class RigidSpringTest(unittest.TestCase):
         self.assertAlmostEqual(ext["springs"][0]["joints"][0]["stiffness"], 0.5)
         self.assertAlmostEqual(ext["springs"][0]["joints"][0]["dragForce"], 0.65)
 
+    def test_link_side_strands_ties_named_neighbor_chains(self):
+        # Hips with two skirt strands and a coat strand; sideways joints tie skirt-skirt and skirt-coat.
+        bones = [make_bone("下半身", -1, (0, 10, 0)), make_bone("Q_0", 0, (0, 9, 1)), make_bone("Q_0先", 1, (0, 6, 1)),
+                 make_bone("Q_1", 0, (1, 9, 1)), make_bone("Q_1先", 3, (1, 6, 1)),
+                 make_bone("BX_0", 0, (2, 9, 1)), make_bone("BX_0先", 5, (2, 6, 1))]
+        bodies = [make_body(0, 0), make_body(1, 1), make_body(3, 1), make_body(5, 1)]
+        joints = [types.SimpleNamespace(rigid_a=a, rigid_b=b, rotation_min=(-1, 0, 0), rotation_max=(1, 0, 0),
+                                        spring_rotation=(0, 0, 0)) for a, b in ((0, 1), (0, 2), (0, 3), (1, 2), (2, 3))]
+        ext = self.build(bones, bodies, joints)
+        model = types.SimpleNamespace(bones=bones, rigid_bodies=bodies, joints=joints)
+        convert_pmx_to_gltf.link_side_strands(model, [index + 1 for index in range(len(bones))], ext, "Q_")
+        sides = {joint["node"]: joint.get("extras", {}).get("plana", {}).get("sideJoints")
+                 for spring in ext["springs"] for joint in spring["joints"]}
+        self.assertEqual((sides[2], sides[4], sides[6]), ([4], [2], None))
+
     def test_box_and_capsule_colliders_follow_body_rotation(self):
         bones = [make_bone("腕", -1, (0, 0, 0)), make_bone("袖", 0, (5, 0, 0)), make_bone("袖先", 1, (5, -3, 0))]
         bodies = [

@@ -157,6 +157,14 @@ void ExtractVrm1SpringBones(const nlohmann::json& RawGltfJson, const nlohmann::j
                     Joint.Rigid = core::JsonBoolOr(JointJson["extras"]["plana"], "rigid", false);
                     const f32 PosePull = core::JsonFloatOr(JointJson["extras"]["plana"], "posePull", 0.0f);
                     Joint.PosePull = std::isfinite(PosePull) ? std::clamp(PosePull, 0.0f, 1.0f) : 0.0f;
+                    const auto& PlanaJson = JointJson["extras"]["plana"];
+                    if (PlanaJson.contains("sideJoints") && PlanaJson["sideJoints"].is_array()) {
+                        for (const auto& SideJson : PlanaJson["sideJoints"]) {
+                            if (SideJson.is_number_integer()) {
+                                Joint.SideNodeIndices.push_back(SideJson.get<i32>());
+                            }
+                        }
+                    }
                 }
                 Joint.NodeLocalTranslation = ReadNodeLocalTranslation(RawGltfJson, Joint.NodeIndex);
                 Spring.Joints.push_back(Joint);
@@ -402,6 +410,13 @@ asset::SpringBoneSetDesc BuildCookedSpringBones(
                     static_cast<u32>(JointU),
                     NormalizedFromNegativeZ
                 ));
+                for (const i32 SideNode : RawJoint.SideNodeIndices) {
+                    if (const i32 SideJoint = FindJoint(SideNode); SideJoint >= 0) {
+                        Dst.Joints.back().SideJointNames.push_back(
+                            UnifiedSkeleton.Joints[static_cast<usize>(SideJoint)].Name
+                        );
+                    }
+                }
             }
             const bool HasVirtualTail = glm::dot(Dst.EndTailLocalOffset, Dst.EndTailLocalOffset) > 1e-12f;
             if (Dst.Joints.size() >= 2u || (Dst.Joints.size() == 1u && HasVirtualTail)) {

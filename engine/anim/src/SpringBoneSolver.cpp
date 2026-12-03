@@ -32,6 +32,7 @@ nlohmann::json SerializeParamsToJson(const SpringBoneTuningParams& Params) {
              {"gravity", Params.GravityScale},
              {"drag", Params.DragScale},
              {"hit_radius", Params.HitRadiusScale},
+             {"side_share", Params.SideShare},
          }},
         {"inertia",
          {
@@ -154,7 +155,8 @@ bool ParseParamsFromJson(const nlohmann::json& Root, SpringBoneTuningParams& Out
         (!ReadFloatField(*Section, "multipliers", "stiffness", 0.0f, 10.0f, Parsed.StiffnessScale, OutError) ||
          !ReadFloatField(*Section, "multipliers", "gravity", -10.0f, 10.0f, Parsed.GravityScale, OutError) ||
          !ReadFloatField(*Section, "multipliers", "drag", 0.0f, 10.0f, Parsed.DragScale, OutError) ||
-         !ReadFloatField(*Section, "multipliers", "hit_radius", 0.0f, 10.0f, Parsed.HitRadiusScale, OutError))) {
+         !ReadFloatField(*Section, "multipliers", "hit_radius", 0.0f, 10.0f, Parsed.HitRadiusScale, OutError) ||
+         !ReadFloatField(*Section, "multipliers", "side_share", 0.0f, 1.0f, Parsed.SideShare, OutError))) {
         return false;
     }
 
@@ -674,6 +676,26 @@ void BuildSpringBoneRig(
         return;
     }
 
+    for (const asset::SpringBoneSpringDesc& Spring : Desc.Springs) {
+        for (const asset::SpringBoneJointDesc& Src : Spring.Joints) {
+            const i32 JointIdx = Src.SideJointNames.empty() ? -1 : ResolveJoint(Src.JointName, Src.JointIndex);
+            const i32 SimIdx = JointIdx >= 0 ? SimIndexOfJoint[static_cast<usize>(JointIdx)] : -1;
+            if (SimIdx < 0 || OutRig.SimJoints[static_cast<usize>(SimIdx)].Locked) {
+                continue;
+            }
+            SpringBoneSimJoint& Joint = OutRig.SimJoints[static_cast<usize>(SimIdx)];
+            Joint.SideBegin = static_cast<u32>(OutRig.SideJoints.size());
+            for (const std::string& SideName : Src.SideJointNames) {
+                const i32 SideJoint = ResolveJoint(SideName, -1);
+                const i32 SideSim = SideJoint >= 0 ? SimIndexOfJoint[static_cast<usize>(SideJoint)] : -1;
+                if (SideSim >= 0 && SideSim != SimIdx) {
+                    OutRig.SideJoints.push_back(static_cast<u32>(SideSim));
+                }
+            }
+            Joint.SideCount = static_cast<u32>(OutRig.SideJoints.size()) - Joint.SideBegin;
+        }
+    }
+
     // Parent-before-child ordering of every spring joint and all of their descendants.
     std::vector<u32> Depth(JointCount, 0u);
     for (usize JIdx = 0; JIdx < JointCount; ++JIdx) {
@@ -1077,6 +1099,20 @@ void StepSpringBones(
                 Joint.PosePull > 0.0f ? 1.0f - std::pow(1.0f - Joint.PosePull, RetentionExponent) : 0.0f;
             const f32 CosMaxAngle = HasAngleLimit ? std::cos(Joint.MaxAngleRad) : -1.0f;
 
+            // Average swing of the side neighbors: already solved this tick, or the last tick's for the rest.
+            const bool Linked = Joint.SideCount > 0u;
+            core::Vec3 SideSwing{0.0f};
+            if (Linked && WasInitialized) {
+                for (u32 Side = 0; Side < Joint.SideCount; ++Side) {
+                    const usize SideIdx = Rig.SideJoints[Joint.SideBegin + Side];
+                    SideSwing += Sim.CurrentTails[SideIdx] - Sim.PrevRestTails[SideIdx];
+                }
+                SideSwing /= static_cast<f32>(Joint.SideCount);
+            }
+            const f32 SideStep = (Linked && WasInitialized && IsFiniteVec3(SideSwing))
+                ? 1.0f - std::pow(1.0f - std::clamp(Tuning.SideShare, 0.0f, 1.0f), RetentionExponent)
+                : 0.0f;
+
             // The anchor's motion over this tick, interpolated like the joint heads below.
             bool CarryThisJoint = AnchorCarryActive && Joint.AnchorIndex >= 0;
             core::Vec3 AnchorPosStart{0.0f};
@@ -1147,6 +1183,14 @@ void StepSpringBones(
                     Moved += (Head + StepRestDir * Length - Moved) * PullStep;
                     Next = ConstrainLength(Moved, Head, Length, StepRestDir);
                 }
+                if (SideStep > 0.0f) {
+                    const core::Vec3 Swing = Next - (Head + StepRestDir * Length);
+                    Next = ConstrainLength(Next + (SideSwing - Swing) * SideStep, Head, Length, StepRestDir);
+                }
+                if (Linked && HasAngleLimit &&
+                    ClampSwingAngle(Head, Length, StepRestDir, Joint.MaxAngleRad, CosMaxAngle, Next)) {
+                    ++AngleClamps;
+                }
                 if (Joint.ColliderRefCount > 0u) {
                     for (u32 Iter = 0; Iter < Tuning.CollisionIterations; ++Iter) {
                         for (u32 Ref = 0; Ref < Joint.ColliderRefCount; ++Ref) {
@@ -1161,7 +1205,9 @@ void StepSpringBones(
                             }
                             // Shrink the collider by the bind-pose overlap: first from the joint's hit radius,
                             // then from the collider itself.
-                            const f32 Allowance = Rig.ColliderAllowances[Joint.ColliderAllowanceBegin + Ref];
+                            // Linked strands clear the whole collider: their neighbors hold the cloth out with them.
+                            const f32 Allowance =
+                                Linked ? 0.0f : Rig.ColliderAllowances[Joint.ColliderAllowanceBegin + Ref];
                             const f32 StepHitRadius = std::max(0.0f, HitRadius - Allowance);
                             StepCollider.Radius =
                                 std::max(0.0f, StepCollider.Radius - std::max(0.0f, Allowance - HitRadius));
@@ -1201,8 +1247,9 @@ void StepSpringBones(
                         }
                     }
                 }
-                // The MMD joint limit wins over colliders (applied last, like a hard joint stop).
-                if (HasAngleLimit && !Joint.Locked &&
+                // The MMD joint limit wins over colliders (applied last, like a hard joint stop), except on linked
+                // strands.
+                if (HasAngleLimit && !Joint.Locked && !Linked &&
                     ClampSwingAngle(Head, Length, StepRestDir, Joint.MaxAngleRad, CosMaxAngle, Next)) {
                     ++AngleClamps;
                 }

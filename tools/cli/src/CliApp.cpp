@@ -12,10 +12,12 @@
 #include <string>
 #include <vector>
 
+#include "ScreenshotKey.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcClient.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/McpServerBridge.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/platform/Process.h"
@@ -656,6 +658,14 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     }
 #endif
 
+    // PrtScr in a window saves a screenshot with capture metadata and copies it to the clipboard.
+    u64 ScreenshotHookId = 0;
+    if (Parsed.Options.Mode == runtime::RuntimeMode::Window && EngineRuntime.IsGraphicsActive()) {
+        ScreenshotHookId = EngineRuntime.RegisterFrameBoundaryHook([&EngineRuntime] {
+            SaveScreenshotOnKeyPress(EngineRuntime);
+        });
+    }
+
     int ExitCode = 0;
 
     // Optional local loopback IPC server.
@@ -723,7 +733,12 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
             PLANA_LOG_ERROR("CLI", "Failed to capture offscreen frame");
             ExitCode = 1;
         } else {
-            if (!Parsed.Options.CapturePath.empty() && !render::SavePng(Parsed.Options.CapturePath, Captured)) {
+            if (!Parsed.Options.CapturePath.empty() &&
+                !render::SavePng(
+                    Parsed.Options.CapturePath,
+                    Captured,
+                    core::ToCanonicalJsonText(EngineRuntime.BuildCaptureMetadata())
+                )) {
                 ExitCode = 1;
             }
 
@@ -785,6 +800,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         IpcServer->Stop();
         IpcServer.reset();
     }
+    EngineRuntime.UnregisterFrameBoundaryHook(ScreenshotHookId);
     // DevTools scene handoff: the successor executable starts only after this process released its agent
     // port, window and GPU device.
     std::optional<platform::ProcessLaunchRequest> Handoff;

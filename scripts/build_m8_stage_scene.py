@@ -70,9 +70,10 @@ def vmd_frame(seconds, end_of_shot):
 
 def camera_key_bytes(frame, target, rotation, distance, fov):
     # Inverse of the cooker's mapping (tools/cooker/src/VmdCooker.cpp CameraValues): MMD units, mirrored Z,
-    # negated pitch / yaw, and distance negative in front of the target.
+    # pitch / yaw as they are and roll negated (VMD camera angles are the view's rotation), and distance negative in
+    # front of the target.
     pos = (target[0] / MMD_UNIT_TO_METERS, target[1] / MMD_UNIT_TO_METERS, -target[2] / MMD_UNIT_TO_METERS)
-    rot = (-rotation[0], -rotation[1], rotation[2])
+    rot = (rotation[0], rotation[1], -rotation[2])
     # Equal bezier control bytes (x1 == y1, x2 == y2) are the linear curve in any byte order.
     interp = bytes([64] * 24)
     return (struct.pack("<If3f3f", frame, -distance / MMD_UNIT_TO_METERS, *pos, *rot) + interp +

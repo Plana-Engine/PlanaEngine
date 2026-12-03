@@ -33,6 +33,9 @@ powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene m8_s
 python scripts/lookdev_capture.py --label before   # ... change + rebuild ...   --label after
 python scripts/lookdev_compare.py --before build/lookdev/before --after build/lookdev/after
 
+# Reproduction info inside any engine PNG (PrtScr in a window, render.capture, --capture); the agent tool capture_restore puts that view back (ARCHITECTURE 3.6, Capture Metadata)
+python scripts/capture_info.py build/captures/screenshot_<time>.png
+
 # Headless-load every gitignored content/local scene (CI never sees them; -All adds committed scenes, -Render uses the GPU)
 powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 ```
@@ -59,6 +62,7 @@ scripts/build.sh [preset]            # Linux shortcut; defaults to headless-debu
 .\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --golden tests/golden/lookdev_day_full_320x240.png --diff-out build/diff.png
 .\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
 .\build\windows-debug\bin\plana.exe --devtools --scene engine://scenes/m5_humanoid_showcase.scene.json --agent-port 19777
+.\build\windows-debug\bin\plana_devtools.exe --content-root content --scene engine://scenes/m5_humanoid_showcase.scene.json
 ```
 `plana.exe` with no arguments at all (double-click) opens an empty scene in a maximized window (`--window --maximized --scene empty`); with any argument it keeps the headless single-frame default, so scripts must pass their flags explicitly.
 Regenerate a golden with `--capture tests/golden/<name>.png` (same flags, no `--golden`) only when the visual change is intended, and say why in the commit. Goldens taken inside a test at a timeline time (M8 stage, `[golden][m8]`) are saved by the test itself when the PNG is missing and `PLANA_CAPTURE_GOLDENS=1` is set; without it they skip. All flags: `plana.exe --help`.

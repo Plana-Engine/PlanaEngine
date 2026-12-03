@@ -12,6 +12,7 @@ add_executable(plana_tests
     TestPaudio.cpp
     TestCanonicalJson.cpp
     TestCaptureDeterminism.cpp
+    TestCaptureMetadata.cpp
     TestCoreFoundation.cpp
     TestCoreMemory.cpp
     TestCoreReflection.cpp
@@ -112,11 +113,15 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_lookdev_scripts.py"
     )
     add_test(
+        NAME plana_capture_info_test
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_capture_info.py"
+    )
+    add_test(
         NAME plana_x_converter_test
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_x_converter.py"
     )
 else()
-    message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test and plana_x_converter_test are not registered.")
+    message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test, plana_capture_info_test and plana_x_converter_test are not registered.")
 endif()
 
 # License guard (AGENTS.md rule `local-only-content`), independent of PLANA_ENFORCE_STYLE.

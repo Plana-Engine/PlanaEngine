@@ -2,6 +2,8 @@
 
 #include <filesystem>
 #include <nlohmann/json_fwd.hpp>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Types.h"
@@ -38,7 +40,20 @@ struct ImageDiffResult {
     [[nodiscard]] nlohmann::json ToJson() const;
 };
 
-[[nodiscard]] bool SavePng(const std::filesystem::path& FilePath, const ImageRgba8& Image);
+// PNG text chunk (iTXt keyword) holding the capture metadata JSON (Runtime::BuildCaptureMetadata) that lets an agent
+// restore the captured view (agent `capture.restore`). Details: ARCHITECTURE 3.6 (Capture Metadata).
+inline constexpr std::string_view CaptureMetadataPngKey = "plana_capture";
+
+// Encodes Image as PNG; a non-empty CaptureMetadataText is stored uncompressed in the `plana_capture` iTXt chunk.
+[[nodiscard]] bool EncodePng(const ImageRgba8& Image, std::string_view CaptureMetadataText, std::vector<u8>& OutPng);
+[[nodiscard]] bool SavePng(
+    const std::filesystem::path& FilePath,
+    const ImageRgba8& Image,
+    std::string_view CaptureMetadataText = {}
+);
+// Reads the `plana_capture` text of a PNG file without decoding its pixels. False when the file cannot be read, is not
+// a PNG, or has no such chunk (OutText is then empty).
+[[nodiscard]] bool ReadPngCaptureMetadata(const std::filesystem::path& FilePath, std::string& OutText);
 [[nodiscard]] bool LoadPng(const std::filesystem::path& FilePath, ImageRgba8& OutImage);
 
 [[nodiscard]] ImageDiffResult CompareGoldenImage(

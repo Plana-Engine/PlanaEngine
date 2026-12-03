@@ -14,6 +14,7 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/RenderLookTuningFwd.h"
+#include "plana/world/Entity.h"
 #include "plana/world/SystemScheduler.h"
 
 namespace plana::core {
@@ -146,6 +147,9 @@ struct RuntimeConfig {
 
 // What a render scene extraction may change besides building the snapshot. Only the presented frame
 // (the RenderSync system) commits motion history and ages debug primitives; captures and tools leave both.
+// Version of the capture metadata JSON (Runtime::BuildCaptureMetadata); bump it when a field changes meaning.
+inline constexpr i64 CaptureMetadataVersion = 1;
+
 struct RenderExtractOptions {
     // Make this extraction the previous frame for the next one's TAA motion vectors.
     bool CommitMotionHistory = false;
@@ -352,6 +356,20 @@ public:
     // IncludeGpu = false skips the GPU section and its Device::WaitIdle, so a recorder can sample a live window
     // run without stalling the frame it measures.
     [[nodiscard]] nlohmann::json CapturePerfSnapshot(bool ResetPeaks = false, bool IncludeGpu = true);
+    // Reproduction info saved inside every capture PNG (render::CaptureMetadataPngKey): build commit and config,
+    // loaded scene, frame and tick, the active camera's Transform/Camera, timeline times and engine Tuning.
+    // Format and limits: ARCHITECTURE 3.6 (Capture Metadata).
+    [[nodiscard]] nlohmann::json BuildCaptureMetadata();
+    // Puts a captured view back on the scene that is already loaded: engine Tuning, timeline times (seeked and
+    // paused; steps frames until their clips load) and then the camera. Live only: nothing is recorded for scene.save.
+    // OutResult lists what was restored and warnings for what could not be.
+    [[nodiscard]] bool ApplyCaptureView(
+        const nlohmann::json& Metadata,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    // The camera the renderer uses: the first Primary camera, else the first camera (invalid when there is none).
+    [[nodiscard]] world::EntityId FindActiveCamera();
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
     [[nodiscard]] nlohmann::json Inspect() const;
     // AudioEngine::Inspect() plus the world::AudioClock resource (agent "audio" target).
