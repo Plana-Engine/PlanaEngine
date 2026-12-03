@@ -81,6 +81,10 @@ struct AnimatorComponent {
     // suspends auto blink, leaving every authored field above untouched; a driver that stops setting it hands the
     // entity back to them on the next tick. Telemetry (not saved).
     bool ExternalDriveActive = false;
+    // Whether the last advancing anim.step played the drive. Zero-dt refreshes (frames without a tick, offscreen
+    // captures) keep evaluating the drive while this is set, so the pose never drops to the authored clip between
+    // ticks. Telemetry (not saved).
+    bool ExternalDriveApplied = false;
     std::string ExternalClipPath;
     f32 ExternalTimeSeconds = 0.0f;
 

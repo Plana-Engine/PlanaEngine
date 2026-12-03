@@ -11,6 +11,7 @@
 
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimComponents.h"
+#include "plana/anim/AnimationSystem.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
@@ -461,6 +462,71 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK_FALSE(World.TryGet<anim::AnimatorComponent>(Dancer)->ExternalDriveActive);
     CHECK(World.TryGet<anim::AnimatorComponent>(Dancer)->Mode == anim::AnimPlaybackMode::LocomotionBlend);
+
+    Engine.Shutdown();
+}
+
+TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runtime][timeline][anim]") {
+    const Silence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeConfig()));
+    const Stage S = BuildStage(Engine);
+    asset::AssetManager& Assets = Engine.GetAssetManager();
+
+    // Two joints; the clip slides the child 0 -> 4 m along +X over 4 s. The authored Animator plays no clip.
+    asset::SkeletonAssetData Skel{};
+    Skel.RootJointIndex = 0u;
+    Skel.Joints.push_back(asset::SkeletonJointDesc{.Name = "Root", .ParentIndex = -1});
+    Skel.Joints.push_back(
+        asset::SkeletonJointDesc{.Name = "Hips", .ParentIndex = 0, .BindTranslation = core::Vec3{0.0f, 1.0f, 0.0f}}
+    );
+    (void)Assets.RegisterMemorySkeleton("test_timeline/skeleton", Skel);
+    asset::AnimationAssetData Dance{};
+    Dance.LogicalPath = "test_timeline/dance";
+    Dance.ClipName = "dance";
+    Dance.DurationSeconds = 4.0f;
+    Dance.KeyframeTimes = {0.0f, 4.0f};
+    Dance.KeyframeValues = {0.0f, 1.0f, 0.0f, 4.0f, 1.0f, 0.0f};
+    asset::AnimationChannelBinaryDesc Slide{};
+    Slide.TargetJointIndex = 1u;
+    Slide.TargetProperty = asset::AnimationTargetProperty::Translation;
+    Slide.Interpolation = asset::AnimationInterpolation::Linear;
+    Slide.SampleCount = 2u;
+    Dance.Channels.push_back(Slide);
+    (void)Assets.RegisterMemoryAnimation("test_timeline/dance", Dance);
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Dancer = World.CreateEntity("Dancer");
+    World.AddOrReplace<world::TransformComponent>(Dancer);
+    World.AddOrReplace<anim::SkeletalMeshComponent>(Dancer).SkeletonAssetPath = "test_timeline/skeleton";
+    World.AddOrReplace<anim::AnimatorComponent>(Dancer).Mode = anim::AnimPlaybackMode::SingleClip;
+    world::TimelineComponent& Timeline = GetTimeline(Engine, S);
+    Timeline.ClipPath = "test_timeline/dance";
+    Timeline.Performer = World.MakeRef(Dancer);
+    Timeline.Playing = true;
+
+    REQUIRE(Engine.StepFrames(61) == 61ULL);
+    const auto HipsX = [&Engine, Dancer]() {
+        const auto Mats = Engine.GetAnimation().FindModelSpaceMatrices(Dancer);
+        REQUIRE(Mats.size() == 2u);
+        return Mats[1][3].x;
+    };
+    const f32 TickX = HipsX();
+    CHECK(TickX == Catch::Approx(GetTimeline(Engine, S).TimeSeconds).margin(0.02f));
+    CHECK(TickX > 0.5f);
+    CHECK(World.TryGet<anim::AnimatorComponent>(Dancer)->ExternalDriveApplied);
+
+    // A frame without a tick (or an offscreen capture) refreshes the pose with zero dt: it keeps the drive.
+    Engine.GetAnimation().Step(World, Assets, Engine.GetJobSystem(), 0.0f, true);
+    CHECK(HipsX() == Catch::Approx(TickX).margin(1e-4f));
+
+    // Without the timeline the next tick hands the dancer back to its (empty) authored clip: bind pose.
+    REQUIRE(World.Remove<world::TimelineComponent>(S.Timeline));
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK_FALSE(World.TryGet<anim::AnimatorComponent>(Dancer)->ExternalDriveApplied);
+    CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
+    Engine.GetAnimation().Step(World, Assets, Engine.GetJobSystem(), 0.0f, true);
+    CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
 
     Engine.Shutdown();
 }
