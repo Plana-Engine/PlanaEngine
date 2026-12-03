@@ -644,6 +644,50 @@ TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[ren
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
 
+TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render][volumetrics]") {
+    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeConfig())) {
+        core::Logger::SetConsoleEnabled(PrevConsole);
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam shadow smoothness test");
+    }
+    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    render::Renderer* Ren = Engine.GetRenderer();
+    REQUIRE(Ren != nullptr);
+
+    // A small block in the cone: its shadow shaft has edges across most of the beam region.
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Block = World.CreateEntity("BeamOccluder");
+    auto& BlockTrans = World.AddOrReplace<world::TransformComponent>(Block);
+    BlockTrans.Position = core::WorldPos64{0.0, 3.6, 0.0};
+    BlockTrans.Scale = core::Vec3{0.25f, 0.05f, 0.25f};
+    auto& BlockMesh = World.AddOrReplace<world::StaticMeshComponent>(Block);
+    BlockMesh.MeshAssetPath = "engine://primitives/box";
+    BlockMesh.MaterialOverridePath = "engine://materials/checker";
+    World.EachDeterministic<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Spot) {
+        Spot.CastShadows = true;
+    });
+
+    // A moving performer gives TAA no history to average the shadow dither over, so measure the frames right after
+    // the haze appears.
+    REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_haze_beams_analytic"));
+    SetFogProfile(Engine, "");
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    SetFogProfile(Engine, "stage_haze_beams_analytic");
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    render::ImageRgba8 FirstFrame{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(FirstFrame, true));
+    const double Noise = HighFrequencyNoise(FirstFrame, 120, 20, 200, 110);
+    WARN("shadowed beam noise without TAA history: " << Noise);
+    // One dithered tap per segment measured 0.013 here; four stratified taps 0.008.
+    CHECK(Noise < 0.0105);
+
+    Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PrevConsole);
+}
+
 TEST_CASE("M8 analytic beams match the ray march reference", "[render][volumetrics][m8]") {
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
