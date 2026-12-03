@@ -98,6 +98,8 @@ public:
     [[nodiscard]] bool IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept;
     // Read-only view of the resolved GPU material (shading model, Toon part role & flags).
     [[nodiscard]] const GpuMaterialData* FindMaterialData(u32 MaterialIndex) const noexcept;
+    // Material values to use instead of the cooked ones from now on (RenderScene::MaterialOverrides; null = none).
+    void SetMaterialOverrides(std::shared_ptr<const MaterialOverrideMap> Overrides) noexcept;
     [[nodiscard]] std::span<const std::string> FindMeshMorphTargetNames(
         std::string_view MeshLogicalPath
     ) const noexcept;
