@@ -6,7 +6,7 @@
 
 #include "plana/core/Types.h"
 
-// Physical light units (AGENTS.md rule 20), the same conventions as Unreal and Bevy:
+// Physical light units (ARCHITECTURE 3.3), the same conventions as Unreal and Bevy:
 // DirectionalLight in lux, PointLight / SpotLight in lumens, Environment sky / IBL in cd/m2 (nits), and the
 // camera exposure as EV100. Reference values below are typical real-world numbers to start from.
 namespace plana::world::light_units {

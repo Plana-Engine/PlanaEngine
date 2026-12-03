@@ -108,7 +108,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
 
     bool FoundPrimaryCamera = false;
     bool FoundAnyCamera = false;
-    // Physical light units (AGENTS.md rule 20): lux / lumens / nits are pre-exposed with the active camera's EV100
+    // Physical light units (ARCHITECTURE 3.3): lux / lumens / nits are pre-exposed with the active camera's EV100
     // here, so the renderer receives display-range values (no camera = the CameraComponent default EV100).
     Scene.PostProcess.CameraExposureEv100 = world::CameraComponent{}.ExposureEv100;
     f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);

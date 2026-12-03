@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Upgrade .scene.json files from schema_version 2 to 3 (physical light units, AGENTS.md rule 20).
+"""Upgrade .scene.json files from schema_version 2 to 3 (physical light units, ARCHITECTURE 3.3).
 
 v2 light values were unitless multipliers of what the renderer saw. v3 stores physical units and the camera
 exposure, and the runtime multiplies every light by exposure = 1 / (1.2 * 2^EV100). Picking an EV100 for the

@@ -104,7 +104,7 @@ struct EnvironmentComponent {
     core::Vec3 SkyZenithColor{0.10f, 0.27f, 0.68f};
     core::Vec3 SkyHorizonColor{0.58f, 0.74f, 0.94f};
     core::Vec3 GroundColor{0.14f, 0.13f, 0.12f};
-    // Physical light units (AGENTS.md rule 20): brightness in cd/m2 of the visible sky and of the ambient (IBL)
+    // Physical light units (ARCHITECTURE 3.3): brightness in cd/m2 of the visible sky and of the ambient (IBL)
     // light it casts; exposed by the camera's EV100 like every light.
     f32 SkyLuminanceNits = 28000.0f;
     // Named look profiles resolved by the runtime "toon" / "postprocess" / "environment" tuning domains
@@ -126,7 +126,7 @@ struct CameraComponent {
     f32 NearPlane = 0.1f;
     f32 FarPlane = 2000.0f;
     bool Primary = true;
-    // Physical exposure (AGENTS.md rule 20): every light value is multiplied by 1 / (1.2 * 2^ExposureEv100) before
+    // Physical exposure (ARCHITECTURE 3.3): every light value is multiplied by 1 / (1.2 * 2^ExposureEv100) before
     // shading. Higher = darker. Auto-exposure (engine tuning) then adapts within a few stops around this value.
     f32 ExposureEv100 = 14.5f;
 
@@ -159,7 +159,7 @@ struct CameraComponent {
 struct DirectionalLightComponent {
     core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
     core::Vec3 Color{1.0f, 0.97f, 0.92f};
-    // Illuminance in lux on a surface facing the light (AGENTS.md rule 20).
+    // Illuminance in lux on a surface facing the light (ARCHITECTURE 3.3).
     f32 IlluminanceLux = 100000.0f;
     // Cascaded shadow map settings of this sun (the first sun in entity order drives the CSM).
     f32 ShadowMaxDistance = 85.0f;
@@ -171,7 +171,7 @@ struct DirectionalLightComponent {
 };
 
 // M7 local lights. Positions come from the entity's TransformComponent; a spot light shines along the entity's
-// local +Z (AGENTS.md rule 16). IntensityLm is luminous power in lumens (AGENTS.md rule 20): the luminous
+// local +Z (AGENTS.md rule 16). IntensityLm is luminous power in lumens (ARCHITECTURE 3.3): the luminous
 // intensity is IntensityLm / (4 pi) candela for points and spots alike (inverse-square falloff, windowed to zero
 // at RangeM), so changing a spot's cone never changes its brightness.
 struct PointLightComponent {

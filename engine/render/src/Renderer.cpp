@@ -4879,7 +4879,7 @@ nlohmann::json Renderer::Inspect() const {
         {"csm_splits_view_z", Impl->LastCascadeSplits},
         {"shadow_map_resolution", Impl->ShadowMapResolution},
         {"ibl_baked", !Impl->IblDirty && Impl->BrdfLutBaked},
-        // Physical light units (AGENTS.md rule 20): lights arrive pre-exposed by camera_ev100; auto-exposure then
+        // Physical light units (ARCHITECTURE 3.3): lights arrive pre-exposed by camera_ev100; auto-exposure then
         // adjusts within [min, max] compensation stops on top of it (+ = brighter).
         {"exposure",
          {
