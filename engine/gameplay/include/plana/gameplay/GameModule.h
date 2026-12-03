@@ -33,7 +33,7 @@ struct GameStepInfo {
     bool SimulationPaused = false;
     bool FreeCameraEnabled = false;
     bool SimulationInputSuppressed = false;
-    platform::InputFrame RawInput{};
+    // Gameplay reads input only as named actions/axes (no raw keys; ARCHITECTURE.md 3.5).
     const platform::ResolvedInputActions* ResolvedInput = nullptr;
 };
 
