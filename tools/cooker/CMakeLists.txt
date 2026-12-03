@@ -54,7 +54,7 @@ add_executable(plana_cooker
     src/Main.cpp
 )
 
-plana_use_utf8_code_page(plana_cooker)
+plana_add_windows_exe_resources(plana_cooker)
 
 set_target_properties(plana_cooker PROPERTIES
     OUTPUT_NAME "plana_cooker"

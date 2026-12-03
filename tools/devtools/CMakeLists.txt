@@ -23,7 +23,7 @@ add_executable(plana_devtools
     src/Main.cpp
 )
 
-plana_use_utf8_code_page(plana_devtools)
+plana_add_windows_exe_resources(plana_devtools)
 
 set_target_properties(plana_devtools PROPERTIES
     OUTPUT_NAME "plana_devtools"

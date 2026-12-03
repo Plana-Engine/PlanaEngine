@@ -1,3 +1,5 @@
+<img src="docs/branding/plana_icon.svg" width="96" alt="프라나 엔진 아이콘">
+
 # PlanaEngine
 
 **프라나 엔진**(PlanaEngine)은 실사 PBR과 **하이엔드 서브컬처(NPR/PBR 하이브리드) 표현력**을 아우르는 AAA 오픈월드 게임 제작을 목표로 설계된 **AI-First 자체 개발 게임 엔진**입니다.
