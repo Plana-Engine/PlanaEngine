@@ -545,9 +545,9 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     for (const auto& Spec : Tools) {
         INFO("MCP tool " << Spec.McpName << " -> " << Spec.RpcMethod);
         std::string Expected = Spec.RpcMethod;
-        std::replace(Expected.begin(), Expected.end(), '.', '_');
+        std::ranges::replace(Expected, '.', '_');
         CHECK(Spec.McpName == Expected);
-        CHECK(std::find(SeenNames.begin(), SeenNames.end(), Spec.McpName) == SeenNames.end());
+        CHECK(std::ranges::find(SeenNames, Spec.McpName) == SeenNames.end());
         SeenNames.push_back(Spec.McpName);
         nlohmann::json ProbeResult;
         int ProbeCode = 0;

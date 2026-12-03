@@ -378,7 +378,7 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
     REQUIRE(Mesh != nullptr);
     REQUIRE(Mesh->HasSkinning());
     for (const plana::asset::SkinnedVertexBinary& Skin : Mesh->SkinVertices) {
-        CHECK(Skin.JointIndices[0] == LastJoint);
+        CHECK(Skin.JointIndices[0] == JointCount - 1u);
     }
 
     Assets.ReleaseSkeleton(SkelHandle);
