@@ -1,10 +1,13 @@
 #pragma once
 
 #include <array>
+#include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 
@@ -412,6 +415,10 @@ struct RenderVolumetricSettings {
 };
 
 // Immutable per-frame snapshot extracted during FrameStage::RenderSync.
+// Live material look overrides keyed by material logical path (`<model>/mat_<n>`): the whole effective
+// MaterialBinaryDesc that replaces the cooked one while drawing. Texture references stay the cooked ones.
+using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDesc, std::less<>>;
+
 struct RenderScene {
     u64 FrameIndex = 0;
     u64 SimTick = 0;
@@ -435,6 +442,8 @@ struct RenderScene {
     std::vector<core::Mat4> PrevBoneMatrices;
     std::vector<RenderMorphWeight> MorphChannels;
     std::vector<DebugLineSegment> DebugLines;
+    // Live material look overrides (agent material.patch); null when there are none.
+    std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };
 
 }  // namespace plana::render

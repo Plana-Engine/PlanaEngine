@@ -59,17 +59,29 @@ nlohmann::json MakeSuccessResponse(const nlohmann::json& Id, nlohmann::json Resu
 
 std::string NormalizeMethodName(std::string_view Name) {
     // Map underscore MCP tool names (e.g. "entity_spawn") to canonical RPC names ("entity.spawn").
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 19> Aliases = {{
-        {"world_query", "world.query"},     {"subsystem_inspect", "subsystem.inspect"},
-        {"entity_spawn", "entity.spawn"},   {"entity_patch", "entity.patch"},
-        {"sim_step", "sim.step"},           {"render_capture", "render.capture"},
-        {"perf_snapshot", "perf.snapshot"}, {"scene_load", "scene.load"},
-        {"scene_save", "scene.save"},       {"scene_reload", "scene.reload"},
-        {"scene_clear", "scene.clear"},     {"tuning_get", "tuning.get"},
-        {"tuning_patch", "tuning.patch"},   {"debug_draw", "debug.draw"},
-        {"timeline_play", "timeline.play"}, {"timeline_pause", "timeline.pause"},
-        {"timeline_seek", "timeline.seek"}, {"timeline_inspect", "timeline.inspect"},
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 22> Aliases = {{
+        {"world_query", "world.query"},
+        {"subsystem_inspect", "subsystem.inspect"},
+        {"entity_spawn", "entity.spawn"},
+        {"entity_patch", "entity.patch"},
+        {"sim_step", "sim.step"},
+        {"render_capture", "render.capture"},
+        {"perf_snapshot", "perf.snapshot"},
+        {"scene_load", "scene.load"},
+        {"scene_save", "scene.save"},
+        {"scene_reload", "scene.reload"},
+        {"scene_clear", "scene.clear"},
+        {"tuning_get", "tuning.get"},
+        {"tuning_patch", "tuning.patch"},
+        {"debug_draw", "debug.draw"},
+        {"timeline_play", "timeline.play"},
+        {"timeline_pause", "timeline.pause"},
+        {"timeline_seek", "timeline.seek"},
+        {"timeline_inspect", "timeline.inspect"},
         {"engine_quit", "engine.quit"},
+        {"material_get", "material.get"},
+        {"material_patch", "material.patch"},
+        {"material_reset", "material.reset"},
     }};
 
     for (const auto& [Alias, Canonical] : Aliases) {
@@ -532,6 +544,9 @@ bool AgentDispatcher::InvokeMethod(
     }
     if (Canonical == "debug.draw") {
         return HandleDebugDraw(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "material.get" || Canonical == "material.patch" || Canonical == "material.reset") {
+        return HandleMaterial(std::string_view{Canonical}.substr(9), Params, OutResult, OutErrorMessage);
     }
     if (Canonical == "timeline.play" || Canonical == "timeline.pause" || Canonical == "timeline.seek" ||
         Canonical == "timeline.inspect") {
@@ -1740,6 +1755,42 @@ bool AgentDispatcher::HandleTuningPatch(
     return TargetRuntime.GetTuningRegistry().PatchDomain(Domain, Payload, OutResult, OutError);
 }
 
+bool AgentDispatcher::HandleMaterial(
+    std::string_view Action,
+    const nlohmann::json& Params,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    if (!Params.is_object()) {
+        OutError = "material." + std::string(Action) + " params must be a JSON object";
+        return false;
+    }
+    if (Action == "get") {
+        std::string Target;
+        if (!ReadOptionalString(Params, "target", {}, Target, OutError)) {
+            return false;
+        }
+        return TargetRuntime.InspectMaterials(Target, OutResult, OutError);
+    }
+    std::string Path;
+    if (!ReadOptionalString(Params, "path", {}, Path, OutError)) {
+        return false;
+    }
+    if (Action == "reset") {
+        OutResult = nlohmann::json{{"reset", TargetRuntime.ResetMaterialOverrides(Path)}};
+        return true;
+    }
+    if (Path.empty()) {
+        OutError = "material.patch needs path (<model>/mat_<n>, from material.get)";
+        return false;
+    }
+    if (!Params.contains("fields")) {
+        OutError = "material.patch needs fields (an object of .cook.json material keys)";
+        return false;
+    }
+    return TargetRuntime.PatchMaterial(Path, Params["fields"], OutResult, OutError);
+}
+
 bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError) {
     std::string Kind;
     u32 Duration = 1u;
@@ -2218,6 +2269,80 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
                            "only when the user asks or at the end of a headless batch job; to restart the scene "
                            "use scene_reload instead",
             .InputSchema = {{"type", "object"}, {"properties", nlohmann::json::object()}},
+        }
+    );
+
+    const nlohmann::json NumberArray{{"type", "array"}, {"items", {{"type", "number"}}}};
+    Tools.push_back(
+        AgentToolSpec{
+            .McpName = "material_get",
+            .RpcMethod = "material.get",
+            .Kind = AgentToolKind::Query,
+            .Description =
+                "Material look values in the <model>.cook.json rule vocabulary. target = a cooked model name "
+                "(lists every material its meshes use) or a material path <model>/mat_<n>. Each entry "
+                "has path, source_name (the glTF material name a cook.json rule matches with \"name\"), "
+                "values, and for overridden materials the cooked values plus cook_json_rule",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"target", {{"type", "string"}}}}},
+                {"required", {"target"}},
+            },
+        }
+    );
+    Tools.push_back(
+        AgentToolSpec{
+            .McpName = "material_patch",
+            .RpcMethod = "material.patch",
+            .Kind = AgentToolKind::Control,
+            .Description = "Change a material's look live (seen next frame). fields uses the <model>.cook.json keys: "
+                           "shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/Metal), "
+                           "outline, see_through, eye_parallax (bool), custom_params [ShadingShift, ShadingToony, "
+                           "ShadeLuminance], toon_params [OutlineWidthScale, RimScale, SpecularScale, ShadowScale], "
+                           "shade_color [r,g,b], outline_color [r,g,b,blend]; shorter arrays keep the rest. Live "
+                           "only: lasts until material_reset or quit. To keep it, add the returned cook_json_rule "
+                           "to the materials list of the model's .cook.json (after rules it must win over) and "
+                           "recook",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"path", {{"type", "string"}}},
+                     {"fields",
+                      {
+                          {"type", "object"},
+                          {"properties",
+                           {
+                               {"shading_model", {{"type", "string"}, {"enum", {"LitPbr", "Unlit", "Toon"}}}},
+                               {"role",
+                                {{"type", "string"},
+                                 {"enum", {"None", "Face", "Skin", "Hair", "Eye", "Brow", "Cloth", "Metal"}}}},
+                               {"outline", {{"type", "boolean"}}},
+                               {"see_through", {{"type", "boolean"}}},
+                               {"eye_parallax", {{"type", "boolean"}}},
+                               {"custom_params", NumberArray},
+                               {"toon_params", NumberArray},
+                               {"shade_color", NumberArray},
+                               {"outline_color", NumberArray},
+                           }},
+                          {"additionalProperties", false},
+                      }},
+                 }},
+                {"required", {"path", "fields"}},
+            },
+        }
+    );
+    Tools.push_back(
+        AgentToolSpec{
+            .McpName = "material_reset",
+            .RpcMethod = "material.reset",
+            .Kind = AgentToolKind::Control,
+            .Description = "Drop live material_patch overrides: one material (path) or all (no path); the cooked "
+                           "values show again",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"path", {{"type", "string"}}}}},
+            },
         }
     );
 
