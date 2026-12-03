@@ -8,6 +8,7 @@
 
 # Binary assets
 *.png binary
+*.ico binary
 *.jpg binary
 *.jpeg binary
 *.exr binary

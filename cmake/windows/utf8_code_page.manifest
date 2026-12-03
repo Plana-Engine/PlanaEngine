@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!-- Makes the process ANSI code page UTF-8 (Windows 10 1903+): argv, std::string paths and every narrow Win32 /
      CRT call then use UTF-8, so content paths with Japanese / Korean names work. Added to each Plana executable by
-     plana_use_utf8_code_page() in the root CMakeLists.txt. -->
+     plana_add_windows_exe_resources() in the root CMakeLists.txt. -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>

@@ -51,7 +51,7 @@ add_executable(plana_tests
     TestVehicleCharacterSandbox.cpp
     TestWorldEcsAndScene.cpp
 )
-plana_use_utf8_code_page(plana_tests)
+plana_add_windows_exe_resources(plana_tests)
 
 # TestGpuStructLayout.cpp reads the renderer's private GPU struct mirrors (RendererGpuTypes.h).
 target_include_directories(plana_tests PRIVATE "${CMAKE_SOURCE_DIR}/engine/render/src")
@@ -135,6 +135,12 @@ add_test(
 add_test(
     NAME plana_content_paths_check
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckContentPaths.cmake"
+)
+
+# App icon (cmake/windows/plana.ico): every size Windows shows unscaled is present.
+add_test(
+    NAME plana_app_icon_check
+    COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckAppIcon.cmake"
 )
 
 if(PLANA_ENFORCE_STYLE)

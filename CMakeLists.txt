@@ -45,6 +45,11 @@ project(PlanaEngine
     LANGUAGES CXX
 )
 
+# The resource compiler builds cmake/windows/plana_icon.rc (see plana_add_windows_exe_resources).
+if(WIN32)
+    enable_language(RC)
+endif()
+
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -159,14 +164,18 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
 # ------------------------------------------------------------------------------
-# UTF-8 process code page (Windows)
+# Windows executable resources (UTF-8 manifest + app icon)
 # ------------------------------------------------------------------------------
 # Every Plana executable treats std::string paths and argv as UTF-8. Windows hands narrow APIs the ANSI code page
 # (e.g. CP949) unless the executable's manifest asks for UTF-8, so a Japanese file name failed to open or threw
-# "No mapping for the Unicode character". Call this on each add_executable.
-function(plana_use_utf8_code_page Target)
+# "No mapping for the Unicode character". The icon resource (cmake/windows/plana_icon.rc) gives each exe the engine
+# icon in Explorer and the taskbar, and SDL reuses it for the window. Call this on each add_executable.
+function(plana_add_windows_exe_resources Target)
     if(WIN32)
-        target_sources(${Target} PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cmake/windows/utf8_code_page.manifest")
+        target_sources(${Target} PRIVATE
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cmake/windows/utf8_code_page.manifest"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cmake/windows/plana_icon.rc"
+        )
     endif()
 endfunction()
 
