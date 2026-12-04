@@ -323,7 +323,7 @@ struct GpuAssetCache::ImplState {
     u32 DefaultOrmBindless = rhi::Device::InvalidBindlessIndex;
     u32 CheckerBindless = rhi::Device::InvalidBindlessIndex;
 
-    std::array<GpuSubmeshDrawSlice, 4> ProceduralSlices{};
+    std::array<GpuSubmeshDrawSlice, RenderMeshKindCount> ProceduralSlices{};
     u32 DefaultSolidMaterialIndex = 0;
     u32 DefaultCheckerMaterialIndex = 1;
 
@@ -846,7 +846,7 @@ bool GpuAssetCache::Initialize(
     Impl->MaterialCpuTable.push_back(CheckerMaterial);
     Impl->MaterialsDirty = true;
 
-    // Upload procedural primitives (DemoCube, Box, Sphere, Plane) into the unified arena.
+    // Upload procedural primitives (DemoCube and the built-in primitives) into the unified arena.
     const ProceduralGeometryAtlas Atlas = BuildProceduralGeometryAtlas();
     std::vector<asset::PbrStaticVertex> ProceduralVertices(Atlas.Vertices.size());
     for (usize Index = 0; Index < Atlas.Vertices.size(); ++Index) {
@@ -883,8 +883,11 @@ bool GpuAssetCache::Initialize(
         return false;
     }
 
-    constexpr std::array<f32, 4> ProceduralRadii = {1.45f, 0.9f, 0.6f, 0.75f};
-    for (usize KindIndex = 0; KindIndex < 4u; ++KindIndex) {
+    // Bounding sphere radius per RenderMeshKind, with a little slack:
+    // DemoCube, Box, Sphere, Plane, Capsule, Cylinder, Cone, Ramp.
+    constexpr std::array<f32, RenderMeshKindCount> ProceduralRadii =
+        {1.45f, 0.9f, 0.6f, 0.75f, 1.05f, 0.75f, 0.75f, 0.9f};
+    for (usize KindIndex = 0; KindIndex < RenderMeshKindCount; ++KindIndex) {
         const MeshSlice& Slice = Atlas.Slices[KindIndex];
         GpuSubmeshDrawSlice ProceduralSlice{
             .FirstIndex = ProceduralIndexOffset + Slice.FirstIndex,
@@ -1005,7 +1008,7 @@ void GpuAssetCache::SetUploadBudgetBytes(usize BytesPerFrame) noexcept {
 
 GpuSubmeshDrawSlice GpuAssetCache::GetProceduralSlice(RenderMeshKind Kind, bool UseCheckerboard) const noexcept {
     const auto Index = static_cast<usize>(Kind);
-    GpuSubmeshDrawSlice Slice = Impl->ProceduralSlices[Index < 4u ? Index : 0u];
+    GpuSubmeshDrawSlice Slice = Impl->ProceduralSlices[Index < RenderMeshKindCount ? Index : 0u];
     Slice.MaterialIndex = UseCheckerboard ? Impl->DefaultCheckerMaterialIndex : Impl->DefaultSolidMaterialIndex;
     return Slice;
 }

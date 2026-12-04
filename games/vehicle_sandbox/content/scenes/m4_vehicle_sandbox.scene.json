@@ -333,21 +333,21 @@
       "uuid": "00000000-0000-4000-8000-000000000410",
       "components": {
         "Animator": {
-          "clip_asset_path": "character_mannequin/anim_Idle",
+          "clip_asset_path": "mpfb2_human/anim_Idle",
           "current_time_sec": 0.0,
-          "idle_clip_path": "character_mannequin/anim_Idle",
-          "jump_clip_path": "character_mannequin/anim_Jump",
+          "idle_clip_path": "mpfb2_human/anim_Idle",
+          "jump_clip_path": "mpfb2_human/anim_Jump",
           "locomotion_speed_mps": 0.0,
           "locomotion_state": "Grounded",
           "looping": true,
           "mode": "LocomotionBlend",
-          "override_clip_path": "character_mannequin/anim_SitDriving",
+          "override_clip_path": "mpfb2_human/anim_SitDriving",
           "playback_speed": 1.0,
           "playing": true,
-          "run_clip_path": "character_mannequin/anim_Run",
+          "run_clip_path": "mpfb2_human/anim_RunFwd",
           "run_reference_speed_mps": 6.0,
           "state_blend_duration": 0.18,
-          "walk_clip_path": "character_mannequin/anim_Walk",
+          "walk_clip_path": "mpfb2_human/anim_WalkFwd",
           "walk_reference_speed_mps": 2.4
         },
         "CharacterController": {
@@ -356,10 +356,11 @@
           "tuning_profile": "default"
         },
         "SkeletalMesh": {
+          "avatar_asset_path": "mpfb2_human/avatar",
           "cast_shadows": true,
           "material_override_path": "",
-          "mesh_asset_path": "character_mannequin/mesh_0",
-          "skeleton_asset_path": "character_mannequin/skeleton",
+          "mesh_asset_path": "mpfb2_human/mesh_7",
+          "skeleton_asset_path": "mpfb2_human/skeleton",
           "tint_color": [0.24, 0.66, 0.98, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true

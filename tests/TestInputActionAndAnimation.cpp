@@ -257,12 +257,12 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const asset::MeshAssetHandle MeshH = Assets.LoadMeshSync("character_mannequin/mesh_0");
-    const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("character_mannequin/skeleton");
-    const asset::AnimationAssetHandle IdleH = Assets.LoadAnimationSync("character_mannequin/anim_Idle");
-    const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("character_mannequin/anim_Walk");
-    const asset::AnimationAssetHandle RunH = Assets.LoadAnimationSync("character_mannequin/anim_Run");
-    const asset::AnimationAssetHandle DriveH = Assets.LoadAnimationSync("character_mannequin/anim_SitDriving");
+    const asset::MeshAssetHandle MeshH = Assets.LoadMeshSync("mpfb2_human/mesh_7");
+    const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("mpfb2_human/skeleton");
+    const asset::AnimationAssetHandle IdleH = Assets.LoadAnimationSync("mpfb2_human/anim_Idle");
+    const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("mpfb2_human/anim_WalkFwd");
+    const asset::AnimationAssetHandle RunH = Assets.LoadAnimationSync("mpfb2_human/anim_RunFwd");
+    const asset::AnimationAssetHandle DriveH = Assets.LoadAnimationSync("mpfb2_human/anim_SitDriving");
 
     REQUIRE(MeshH.IsValid());
     REQUIRE(SkeletonH.IsValid());
@@ -287,7 +287,13 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
             CHECK(JointIndex < SkeletonData->Joints.size());
         }
     }
-    REQUIRE(SkeletonData->Joints.size() == 13u);
+    const usize JointCount = SkeletonData->Joints.size();
+    const i32 ThighIndex = SkeletonData->FindJointIndexByName("thigh_l");
+    const i32 CalfIndex = SkeletonData->FindJointIndexByName("calf_l");
+    const i32 FootIndex = SkeletonData->FindJointIndexByName("foot_l");
+    REQUIRE(ThighIndex >= 0);
+    REQUIRE(CalfIndex >= 0);
+    REQUIRE(FootIndex >= 0);
 
     // Verify AnimationSystem 1D locomotion blend & SitDriving state transition.
     world::World World;
@@ -297,26 +303,26 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
 
     const world::EntityId Player = World.CreateEntity("Mannequin");
     auto& SkeletonMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
-    SkeletonMesh.MeshAssetPath = "character_mannequin/mesh_0";
-    SkeletonMesh.SkeletonAssetPath = "character_mannequin/skeleton";
+    SkeletonMesh.MeshAssetPath = "mpfb2_human/mesh_7";
+    SkeletonMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
-    Animator.ClipAssetPath = "character_mannequin/anim_Idle";
-    Animator.IdleClipPath = "character_mannequin/anim_Idle";
-    Animator.WalkClipPath = "character_mannequin/anim_Walk";
-    Animator.RunClipPath = "character_mannequin/anim_Run";
-    Animator.JumpClipPath = "character_mannequin/anim_Jump";
+    Animator.ClipAssetPath = "mpfb2_human/anim_Idle";
+    Animator.IdleClipPath = "mpfb2_human/anim_Idle";
+    Animator.WalkClipPath = "mpfb2_human/anim_WalkFwd";
+    Animator.RunClipPath = "mpfb2_human/anim_RunFwd";
+    Animator.JumpClipPath = "mpfb2_human/anim_Jump";
     Animator.LocomotionSpeedMps = 0.0f;
 
     AnimationSystem.Step(World, Assets, Jobs, 0.1f, true);
     const auto IdlePalette = AnimationSystem.FindSkinningPalette(Player);
-    REQUIRE(IdlePalette.size() == 13u);
-    const core::Mat4 IdleThighMatrix = IdlePalette[7];
+    REQUIRE(IdlePalette.size() == JointCount);
+    const core::Mat4 IdleThighMatrix = IdlePalette[static_cast<usize>(ThighIndex)];
 
     Animator.LocomotionSpeedMps = 5.5f;  // Run blend region
     AnimationSystem.Step(World, Assets, Jobs, 0.25f, true);
     const auto RunPalette = AnimationSystem.FindSkinningPalette(Player);
-    REQUIRE(RunPalette.size() == 13u);
-    const core::Mat4 RunThighMatrix = RunPalette[7];
+    REQUIRE(RunPalette.size() == JointCount);
+    const core::Mat4 RunThighMatrix = RunPalette[static_cast<usize>(ThighIndex)];
 
     f32 ThighDiff = 0.0f;
     for (int Column = 0; Column < 4; ++Column) {
@@ -327,15 +333,15 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     CHECK(ThighDiff > 0.05f);
 
     // Crossfade into CustomState ("SitDriving" via OverrideClipPath) and step past blend duration.
-    Animator.OverrideClipPath = "character_mannequin/anim_SitDriving";
+    Animator.OverrideClipPath = "mpfb2_human/anim_SitDriving";
     Animator.LocomotionState = anim::LocomotionAnimationState::CustomState;
     for (int StepIndex = 0; StepIndex < 15; ++StepIndex) {
         AnimationSystem.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     }
     const auto DrivePalette = AnimationSystem.FindSkinningPalette(Player);
-    REQUIRE(DrivePalette.size() == 13u);
+    REQUIRE(DrivePalette.size() == JointCount);
 
-    // Verify analytic 2-Bone IK converges Left Foot (7 -> 8 -> 9) onto target.
+    // Verify analytic 2-Bone IK converges the left foot (thigh -> calf -> foot) onto target.
     const auto IdleClip = Assets.GetAnimation(IdleH);
     REQUIRE(IdleClip != nullptr);
     std::vector<anim::JointLocalTransform> LocalPoses;
@@ -344,20 +350,20 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     anim::SampleAnimationClip(*SkeletonData, *IdleClip, 0.0f, true, LocalPoses);
     anim::ComputeModelAndSkinningMatrices(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices);
 
-    const core::Vec3 HipPosition{ModelMatrices[7][3]};
+    const core::Vec3 HipPosition{ModelMatrices[static_cast<usize>(ThighIndex)][3]};
     const core::Vec3 DesiredFootPosition = HipPosition + core::Vec3{-0.04f, -0.62f, 0.22f};
 
     anim::TwoBoneIkTarget IkTarget{};
     IkTarget.Enabled = true;
-    IkTarget.RootJointIndex = 7;
-    IkTarget.MidJointIndex = 8;
-    IkTarget.EndJointIndex = 9;
+    IkTarget.RootJointIndex = ThighIndex;
+    IkTarget.MidJointIndex = CalfIndex;
+    IkTarget.EndJointIndex = FootIndex;
     IkTarget.TargetModelPosition = DesiredFootPosition;
     IkTarget.PoleVectorModelDirection = core::Vec3{0.0f, 0.0f, 1.0f};
     IkTarget.Weight = 1.0f;
 
     REQUIRE(anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget));
-    const core::Vec3 SolvedFootPosition{ModelMatrices[9][3]};
+    const core::Vec3 SolvedFootPosition{ModelMatrices[static_cast<usize>(FootIndex)][3]};
     const f32 PositionError = glm::length(SolvedFootPosition - DesiredFootPosition);
     CHECK(PositionError < 2.0e-3f);
 }
@@ -375,8 +381,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
 
     // 1. Pre-bent knee IK convergence + pole vector alignment (+X vs +Z pole).
     {
-        const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("character_mannequin/skeleton");
-        const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("character_mannequin/anim_Walk");
+        const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("mpfb2_human/skeleton");
+        const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("mpfb2_human/anim_WalkFwd");
         REQUIRE(SkeletonH.IsValid());
         REQUIRE(WalkH.IsValid());
 
@@ -384,20 +390,30 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         const auto WalkClip = Assets.GetAnimation(WalkH);
         REQUIRE(SkeletonData != nullptr);
         REQUIRE(WalkClip != nullptr);
+        const i32 ThighIndex = SkeletonData->FindJointIndexByName("thigh_l");
+        const i32 CalfIndex = SkeletonData->FindJointIndexByName("calf_l");
+        const i32 FootIndex = SkeletonData->FindJointIndexByName("foot_l");
+        REQUIRE(ThighIndex >= 0);
+        REQUIRE(CalfIndex >= 0);
+        REQUIRE(FootIndex >= 0);
+        const auto Thigh = static_cast<usize>(ThighIndex);
+        const auto Calf = static_cast<usize>(CalfIndex);
+        const auto Foot = static_cast<usize>(FootIndex);
 
-        // Sample Walk clip at mid-stride where knee (joint 8) is already pre-bent, plus force an
+        // Sample Walk clip at mid-stride where the knee is already pre-bent, plus force an
         // explicit 50-degree knee bend to stress non-straight initial interior angles.
         std::vector<anim::JointLocalTransform> LocalPoses;
         std::vector<core::Mat4> ModelMatrices;
         std::vector<core::Mat4> SkinMatrices;
         anim::SampleAnimationClip(*SkeletonData, *WalkClip, 0.25f, true, LocalPoses);
-        LocalPoses[8].Rotation =
-            glm::normalize(LocalPoses[8].Rotation * glm::angleAxis(glm::radians(50.0f), core::Vec3{1.0f, 0.0f, 0.0f}));
+        LocalPoses[Calf].Rotation = glm::normalize(
+            LocalPoses[Calf].Rotation * glm::angleAxis(glm::radians(50.0f), core::Vec3{1.0f, 0.0f, 0.0f})
+        );
         anim::ComputeModelAndSkinningMatrices(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices);
 
-        const core::Vec3 HipPosition{ModelMatrices[7][3]};
-        const core::Vec3 PreBentKneePosition{ModelMatrices[8][3]};
-        const core::Vec3 PreBentFootPosition{ModelMatrices[9][3]};
+        const core::Vec3 HipPosition{ModelMatrices[Thigh][3]};
+        const core::Vec3 PreBentKneePosition{ModelMatrices[Calf][3]};
+        const core::Vec3 PreBentFootPosition{ModelMatrices[Foot][3]};
         const f32 UpperLength = glm::length(PreBentKneePosition - HipPosition);
         const f32 LowerLength = glm::length(PreBentFootPosition - PreBentKneePosition);
         REQUIRE(UpperLength > 0.1f);
@@ -408,16 +424,16 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
 
         anim::TwoBoneIkTarget IkTarget{};
         IkTarget.Enabled = true;
-        IkTarget.RootJointIndex = 7;
-        IkTarget.MidJointIndex = 8;
-        IkTarget.EndJointIndex = 9;
+        IkTarget.RootJointIndex = ThighIndex;
+        IkTarget.MidJointIndex = CalfIndex;
+        IkTarget.EndJointIndex = FootIndex;
         IkTarget.TargetModelPosition = DesiredFootPosition;
         IkTarget.PoleVectorModelDirection = core::Vec3{0.0f, 0.0f, 1.0f};
         IkTarget.Weight = 1.0f;
 
         REQUIRE(anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget));
-        const core::Vec3 SolvedKneeForward{ModelMatrices[8][3]};
-        const core::Vec3 SolvedFootForward{ModelMatrices[9][3]};
+        const core::Vec3 SolvedKneeForward{ModelMatrices[Calf][3]};
+        const core::Vec3 SolvedFootForward{ModelMatrices[Foot][3]};
         CHECK(glm::length(SolvedFootForward - DesiredFootPosition) < 2.0e-3f);
         CHECK(SolvedKneeForward.z > HipPosition.z + 0.05f);
 
@@ -425,8 +441,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         // keeping the end effector locked on DesiredFootPosition.
         IkTarget.PoleVectorModelDirection = core::Vec3{1.0f, 0.0f, 0.0f};
         REQUIRE(anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget));
-        const core::Vec3 SolvedKneeRight{ModelMatrices[8][3]};
-        const core::Vec3 SolvedFootRight{ModelMatrices[9][3]};
+        const core::Vec3 SolvedKneeRight{ModelMatrices[Calf][3]};
+        const core::Vec3 SolvedFootRight{ModelMatrices[Foot][3]};
         CHECK(glm::length(SolvedFootRight - DesiredFootPosition) < 2.0e-3f);
         CHECK(SolvedKneeRight.x > HipPosition.x + 0.05f);
 
@@ -456,18 +472,18 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
 
     const world::EntityId Npc = World.CreateEntity("RetainedNpc");
     auto& NpcMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Npc, anim::SkeletalMeshComponent{});
-    NpcMesh.MeshAssetPath = "character_mannequin/mesh_0";
-    NpcMesh.SkeletonAssetPath = "character_mannequin/skeleton";
+    NpcMesh.MeshAssetPath = "mpfb2_human/mesh_7";
+    NpcMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
     auto& NpcAnimation = World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
-    NpcAnimation.IdleClipPath = "character_mannequin/anim_Idle";
-    NpcAnimation.OverrideClipPath = "character_mannequin/anim_SitDriving";
+    NpcAnimation.IdleClipPath = "mpfb2_human/anim_Idle";
+    NpcAnimation.OverrideClipPath = "mpfb2_human/anim_SitDriving";
     NpcAnimation.LocomotionState = anim::LocomotionAnimationState::CustomState;
 
     // Step 0 should snap initial state directly to SitDriving (not crossfade from Grounded) and
     // retain asset handles inside AnimationSystem.
     AnimationSystem.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     CHECK(Assets.CollectUnreferenced() == 0u);
-    REQUIRE(AnimationSystem.FindSkinningPalette(Npc).size() == 13u);
+    REQUIRE_FALSE(AnimationSystem.FindSkinningPalette(Npc).empty());
 
     REQUIRE(World.DestroyEntity(Npc));
     CHECK(Assets.CollectUnreferenced() >= 2u);

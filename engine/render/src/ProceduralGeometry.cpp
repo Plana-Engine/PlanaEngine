@@ -1,6 +1,7 @@
 #include "plana/render/ProceduralGeometry.h"
 
-#include <cmath>
+#include "plana/asset/BuiltinPrimitives.h"
+#include "plana/core/Assert.h"
 
 namespace plana::render {
 
@@ -107,198 +108,64 @@ MeshSlice AppendDemoCube(std::vector<StaticMeshVertex>& OutVertices, std::vector
     };
 }
 
-MeshSlice AppendUnitBox(std::vector<StaticMeshVertex>& OutVertices, std::vector<u32>& OutIndices) {
+MeshSlice AppendBuiltinPrimitive(
+    std::vector<StaticMeshVertex>& OutVertices,
+    std::vector<u32>& OutIndices,
+    std::string_view MeshAssetPath
+) {
+    const asset::BuiltinPrimitiveMesh Mesh = asset::BuildBuiltinPrimitiveMesh(MeshAssetPath);
+    PLANA_VERIFY(!Mesh.Indices.empty(), "Built-in primitive key without geometry");
     const auto VertexOffset = static_cast<i32>(OutVertices.size());
     const auto FirstIndex = static_cast<u32>(OutIndices.size());
-
-    std::vector<StaticMeshVertex> LocalVertices;
-    std::vector<u32> LocalIndices;
-    LocalVertices.reserve(24);
-    LocalIndices.reserve(36);
-
     const core::Vec3 White{1.0f, 1.0f, 1.0f};
-    constexpr f32 H = 0.5f;
-
-    AppendQuadFace(
-        LocalVertices,
-        LocalIndices,
-        {0.0f, 0.0f, 1.0f},
-        White,
-        {-H, -H, H},
-        {H, -H, H},
-        {H, H, H},
-        {-H, H, H}
-    );
-    AppendQuadFace(
-        LocalVertices,
-        LocalIndices,
-        {0.0f, 0.0f, -1.0f},
-        White,
-        {H, -H, -H},
-        {-H, -H, -H},
-        {-H, H, -H},
-        {H, H, -H}
-    );
-    AppendQuadFace(
-        LocalVertices,
-        LocalIndices,
-        {1.0f, 0.0f, 0.0f},
-        White,
-        {H, -H, H},
-        {H, -H, -H},
-        {H, H, -H},
-        {H, H, H}
-    );
-    AppendQuadFace(
-        LocalVertices,
-        LocalIndices,
-        {-1.0f, 0.0f, 0.0f},
-        White,
-        {-H, -H, -H},
-        {-H, -H, H},
-        {-H, H, H},
-        {-H, H, -H}
-    );
-    AppendQuadFace(
-        LocalVertices,
-        LocalIndices,
-        {0.0f, 1.0f, 0.0f},
-        White,
-        {-H, H, H},
-        {H, H, H},
-        {H, H, -H},
-        {-H, H, -H}
-    );
-    AppendQuadFace(
-        LocalVertices,
-        LocalIndices,
-        {0.0f, -1.0f, 0.0f},
-        White,
-        {-H, -H, -H},
-        {H, -H, -H},
-        {H, -H, H},
-        {-H, -H, H}
-    );
-
-    OutVertices.insert(OutVertices.end(), LocalVertices.begin(), LocalVertices.end());
-    OutIndices.insert(OutIndices.end(), LocalIndices.begin(), LocalIndices.end());
-    return MeshSlice{
-        .FirstIndex = FirstIndex,
-        .IndexCount = static_cast<u32>(LocalIndices.size()),
-        .VertexOffset = VertexOffset,
-    };
-}
-
-MeshSlice AppendUnitSphere(std::vector<StaticMeshVertex>& OutVertices, std::vector<u32>& OutIndices) {
-    const auto VertexOffset = static_cast<i32>(OutVertices.size());
-    const auto FirstIndex = static_cast<u32>(OutIndices.size());
-
-    constexpr u32 Stacks = 16;
-    constexpr u32 Slices = 32;
-    constexpr f32 Radius = 0.5f;
-    const core::Vec3 White{1.0f, 1.0f, 1.0f};
-
-    std::vector<StaticMeshVertex> LocalVertices;
-    std::vector<u32> LocalIndices;
-    LocalVertices.reserve(static_cast<usize>(Stacks + 1) * (Slices + 1));
-    LocalIndices.reserve(static_cast<usize>(Stacks) * Slices * 6ULL);
-
-    for (u32 Stack = 0; Stack <= Stacks; ++Stack) {
-        const f32 V = static_cast<f32>(Stack) / static_cast<f32>(Stacks);
-        const f32 Theta = V * glm::pi<f32>();
-        const f32 SinTheta = std::sin(Theta);
-        const f32 CosTheta = std::cos(Theta);
-
-        for (u32 Slice = 0; Slice <= Slices; ++Slice) {
-            const f32 U = static_cast<f32>(Slice) / static_cast<f32>(Slices);
-            const f32 Phi = U * glm::two_pi<f32>();
-            const f32 SinPhi = std::sin(Phi);
-            const f32 CosPhi = std::cos(Phi);
-
-            const core::Vec3 Normal{SinTheta * SinPhi, CosTheta, SinTheta * CosPhi};
-            LocalVertices.push_back(
-                StaticMeshVertex{
-                    .Position = Normal * Radius,
-                    .Normal = Normal,
-                    .Color = White,
-                    .Uv = {U, V},
-                }
-            );
-        }
+    for (const asset::BuiltinPrimitiveVertex& Vertex : Mesh.Vertices) {
+        OutVertices.push_back({.Position = Vertex.Position, .Normal = Vertex.Normal, .Color = White, .Uv = Vertex.Uv});
     }
-
-    const u32 RingStride = Slices + 1;
-    for (u32 Stack = 0; Stack < Stacks; ++Stack) {
-        for (u32 Slice = 0; Slice < Slices; ++Slice) {
-            const u32 I0 = Stack * RingStride + Slice;
-            const u32 I1 = (Stack + 1) * RingStride + Slice;
-            const u32 I2 = (Stack + 1) * RingStride + (Slice + 1);
-            const u32 I3 = Stack * RingStride + (Slice + 1);
-
-            // CCW outward winding in right-handed space: T_theta x T_phi = outward normal.
-            LocalIndices.insert(LocalIndices.end(), {I0, I1, I2, I0, I2, I3});
-        }
-    }
-
-    OutVertices.insert(OutVertices.end(), LocalVertices.begin(), LocalVertices.end());
-    OutIndices.insert(OutIndices.end(), LocalIndices.begin(), LocalIndices.end());
+    OutIndices.insert(OutIndices.end(), Mesh.Indices.begin(), Mesh.Indices.end());
     return MeshSlice{
         .FirstIndex = FirstIndex,
-        .IndexCount = static_cast<u32>(LocalIndices.size()),
+        .IndexCount = static_cast<u32>(Mesh.Indices.size()),
         .VertexOffset = VertexOffset,
     };
 }
 
-MeshSlice AppendUnitPlane(std::vector<StaticMeshVertex>& OutVertices, std::vector<u32>& OutIndices) {
-    const auto VertexOffset = static_cast<i32>(OutVertices.size());
-    const auto FirstIndex = static_cast<u32>(OutIndices.size());
+struct BuiltinMeshEntry {
+    RenderMeshKind Kind = RenderMeshKind::Box;
+    std::string_view MeshAssetPath;
+};
 
-    std::vector<StaticMeshVertex> LocalVertices;
-    std::vector<u32> LocalIndices;
-    AppendQuadFace(
-        LocalVertices,
-        LocalIndices,
-        {0.0f, 1.0f, 0.0f},
-        {1.0f, 1.0f, 1.0f},
-        {-0.5f, 0.0f, 0.5f},
-        {0.5f, 0.0f, 0.5f},
-        {0.5f, 0.0f, -0.5f},
-        {-0.5f, 0.0f, -0.5f}
-    );
-
-    OutVertices.insert(OutVertices.end(), LocalVertices.begin(), LocalVertices.end());
-    OutIndices.insert(OutIndices.end(), LocalIndices.begin(), LocalIndices.end());
-    return MeshSlice{
-        .FirstIndex = FirstIndex,
-        .IndexCount = static_cast<u32>(LocalIndices.size()),
-        .VertexOffset = VertexOffset,
-    };
-}
+constexpr std::array<BuiltinMeshEntry, 7> BuiltinMeshes = {{
+    {.Kind = RenderMeshKind::Box, .MeshAssetPath = asset::BuiltinBoxMeshPath},
+    {.Kind = RenderMeshKind::Sphere, .MeshAssetPath = asset::BuiltinSphereMeshPath},
+    {.Kind = RenderMeshKind::Plane, .MeshAssetPath = asset::BuiltinPlaneMeshPath},
+    {.Kind = RenderMeshKind::Capsule, .MeshAssetPath = asset::BuiltinCapsuleMeshPath},
+    {.Kind = RenderMeshKind::Cylinder, .MeshAssetPath = asset::BuiltinCylinderMeshPath},
+    {.Kind = RenderMeshKind::Cone, .MeshAssetPath = asset::BuiltinConeMeshPath},
+    {.Kind = RenderMeshKind::Ramp, .MeshAssetPath = asset::BuiltinRampMeshPath},
+}};
+static_assert(BuiltinMeshes.size() == asset::BuiltinPrimitiveMeshPaths.size());
+static_assert(BuiltinMeshes.size() + 1 == RenderMeshKindCount, "every RenderMeshKind but DemoCube is a primitive");
 
 }  // namespace
 
 ProceduralGeometryAtlas BuildProceduralGeometryAtlas() {
     ProceduralGeometryAtlas Atlas{};
-    Atlas.Vertices.reserve(640);
-    Atlas.Indices.reserve(3200);
+    Atlas.Vertices.reserve(2048);
+    Atlas.Indices.reserve(10240);
 
     Atlas.Slices[static_cast<usize>(RenderMeshKind::DemoCube)] = AppendDemoCube(Atlas.Vertices, Atlas.Indices);
-    Atlas.Slices[static_cast<usize>(RenderMeshKind::Box)] = AppendUnitBox(Atlas.Vertices, Atlas.Indices);
-    Atlas.Slices[static_cast<usize>(RenderMeshKind::Sphere)] = AppendUnitSphere(Atlas.Vertices, Atlas.Indices);
-    Atlas.Slices[static_cast<usize>(RenderMeshKind::Plane)] = AppendUnitPlane(Atlas.Vertices, Atlas.Indices);
-
+    for (const BuiltinMeshEntry& Entry : BuiltinMeshes) {
+        Atlas.Slices[static_cast<usize>(Entry.Kind)] =
+            AppendBuiltinPrimitive(Atlas.Vertices, Atlas.Indices, Entry.MeshAssetPath);
+    }
     return Atlas;
 }
 
 std::optional<RenderMeshKind> FindBuiltinMesh(std::string_view MeshAssetPath) noexcept {
-    if (MeshAssetPath == BuiltinBoxMeshPath) {
-        return RenderMeshKind::Box;
-    }
-    if (MeshAssetPath == BuiltinSphereMeshPath) {
-        return RenderMeshKind::Sphere;
-    }
-    if (MeshAssetPath == BuiltinPlaneMeshPath) {
-        return RenderMeshKind::Plane;
+    for (const BuiltinMeshEntry& Entry : BuiltinMeshes) {
+        if (Entry.MeshAssetPath == MeshAssetPath) {
+            return Entry.Kind;
+        }
     }
     return std::nullopt;
 }

@@ -6,8 +6,10 @@
 #include <cstring>
 #include <mutex>
 #include <nlohmann/json.hpp>
+#include <string>
 
 #include "PhysicsWorldInternal.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -140,6 +142,50 @@ void HashCombinePod(u64& Seed, const ValueType& Value) noexcept {
     return glm::dot(Diff, Diff) > 1e-8f;
 }
 
+// Collision geometry of a ConvexHull / StaticTriangleMesh collider, unscaled.
+struct ColliderMeshGeometry {
+    std::vector<core::Vec3> Positions;
+    std::vector<u32> Indices;
+};
+
+// Built-in primitive keys (asset/BuiltinPrimitives.h) need no asset manager; other paths load a cooked mesh.
+[[nodiscard]] bool LoadColliderMeshGeometry(
+    JoltSimulationState& Sim,
+    const std::string& MeshAssetPath,
+    ColliderMeshGeometry& OutGeometry
+) {
+    if (MeshAssetPath.empty()) {
+        return false;
+    }
+    if (asset::IsBuiltinPrimitiveMeshPath(MeshAssetPath)) {
+        asset::BuiltinPrimitiveMesh Primitive = asset::BuildBuiltinPrimitiveMesh(MeshAssetPath);
+        OutGeometry.Positions.reserve(Primitive.Vertices.size());
+        for (const asset::BuiltinPrimitiveVertex& Vertex : Primitive.Vertices) {
+            OutGeometry.Positions.push_back(Vertex.Position);
+        }
+        OutGeometry.Indices = std::move(Primitive.Indices);
+        return !OutGeometry.Positions.empty();
+    }
+    if (Sim.Assets == nullptr) {
+        return false;
+    }
+    const asset::MeshAssetHandle Handle = Sim.Assets->LoadMeshSync(MeshAssetPath);
+    const asset::MeshAssetPtr MeshData = Sim.Assets->GetMesh(Handle);
+    bool Loaded = false;
+    if (MeshData != nullptr && !MeshData->Vertices.empty()) {
+        Loaded = true;
+        OutGeometry.Positions.reserve(MeshData->Vertices.size());
+        for (const asset::PbrStaticVertex& Vertex : MeshData->Vertices) {
+            OutGeometry.Positions.emplace_back(Vertex.Position[0], Vertex.Position[1], Vertex.Position[2]);
+        }
+        OutGeometry.Indices = MeshData->Indices;
+    }
+    if (Handle.IsValid()) {
+        Sim.Assets->ReleaseMesh(Handle);
+    }
+    return Loaded;
+}
+
 [[nodiscard]] JPH::RefConst<JPH::Shape> BuildJoltShape(
     JoltSimulationState& Sim,
     const ColliderComponent& Collider,
@@ -197,67 +243,56 @@ void HashCombinePod(u64& Seed, const ValueType& Value) noexcept {
         }
         case ColliderShapeKind::ConvexHull:
         case ColliderShapeKind::StaticTriangleMesh: {
-            bool LoadedValidMesh = false;
-            if (Sim.Assets != nullptr && !Collider.MeshAssetPath.empty()) {
-                const asset::MeshAssetHandle Handle = Sim.Assets->LoadMeshSync(Collider.MeshAssetPath);
-                const asset::MeshAssetPtr MeshData = Sim.Assets->GetMesh(Handle);
-                if (MeshData != nullptr && !MeshData->Vertices.empty()) {
-                    LoadedValidMesh = true;
-                    const bool UseTriangleMesh = (Collider.Shape == ColliderShapeKind::StaticTriangleMesh) &&
-                        (MotionKind == BodyMotionKind::Static) && (MeshData->Indices.size() >= 3);
-                    if (UseTriangleMesh) {
-                        JPH::TriangleList Triangles;
-                        const usize TriangleCount = MeshData->Indices.size() / 3u;
-                        Triangles.reserve(TriangleCount);
-                        for (usize TriangleIndex = 0; TriangleIndex < TriangleCount; ++TriangleIndex) {
-                            const u32 Idx0 = MeshData->Indices[TriangleIndex * 3u + 0u];
-                            const u32 Idx1 = MeshData->Indices[TriangleIndex * 3u + 1u];
-                            const u32 Idx2 = MeshData->Indices[TriangleIndex * 3u + 2u];
-                            if (Idx0 >= MeshData->Vertices.size() || Idx1 >= MeshData->Vertices.size() ||
-                                Idx2 >= MeshData->Vertices.size()) {
-                                continue;
-                            }
-                            const auto& V0 = MeshData->Vertices[Idx0].Position;
-                            const auto& V1 = MeshData->Vertices[Idx1].Position;
-                            const auto& V2 = MeshData->Vertices[Idx2].Position;
-                            Triangles.emplace_back(
-                                JPH::Float3(V0[0] * AbsoluteScale.x, V0[1] * AbsoluteScale.y, V0[2] * AbsoluteScale.z),
-                                JPH::Float3(V1[0] * AbsoluteScale.x, V1[1] * AbsoluteScale.y, V1[2] * AbsoluteScale.z),
-                                JPH::Float3(V2[0] * AbsoluteScale.x, V2[1] * AbsoluteScale.y, V2[2] * AbsoluteScale.z),
-                                0u
-                            );
+            ColliderMeshGeometry Geometry;
+            const bool LoadedValidMesh = LoadColliderMeshGeometry(Sim, Collider.MeshAssetPath, Geometry);
+            if (LoadedValidMesh) {
+                const bool UseTriangleMesh = (Collider.Shape == ColliderShapeKind::StaticTriangleMesh) &&
+                    (MotionKind == BodyMotionKind::Static) && (Geometry.Indices.size() >= 3);
+                if (UseTriangleMesh) {
+                    JPH::TriangleList Triangles;
+                    const usize TriangleCount = Geometry.Indices.size() / 3u;
+                    Triangles.reserve(TriangleCount);
+                    for (usize TriangleIndex = 0; TriangleIndex < TriangleCount; ++TriangleIndex) {
+                        const u32 Idx0 = Geometry.Indices[TriangleIndex * 3u + 0u];
+                        const u32 Idx1 = Geometry.Indices[TriangleIndex * 3u + 1u];
+                        const u32 Idx2 = Geometry.Indices[TriangleIndex * 3u + 2u];
+                        if (Idx0 >= Geometry.Positions.size() || Idx1 >= Geometry.Positions.size() ||
+                            Idx2 >= Geometry.Positions.size()) {
+                            continue;
                         }
-                        JPH::PhysicsMaterialList MaterialList;
-                        MaterialList.push_back(MaterialPtr);
-                        JPH::MeshShapeSettings MeshSettings(Triangles, std::move(MaterialList));
-                        auto Result = MeshSettings.Create();
-                        if (Result.IsValid()) {
-                            BaseShape = Result.Get();
-                        }
-                    } else {
-                        JPH::Array<JPH::Vec3> HullPoints;
-                        constexpr usize MaxSamples = 256u;
-                        const usize VertexCount = MeshData->Vertices.size();
-                        const usize Step = std::max<usize>(1u, (VertexCount + MaxSamples - 1u) / MaxSamples);
-                        HullPoints.reserve(std::min(VertexCount, MaxSamples));
-                        for (usize VertexIndex = 0; VertexIndex < VertexCount && HullPoints.size() < MaxSamples;
-                             VertexIndex += Step) {
-                            const auto& Position = MeshData->Vertices[VertexIndex].Position;
-                            HullPoints.emplace_back(
-                                Position[0] * AbsoluteScale.x,
-                                Position[1] * AbsoluteScale.y,
-                                Position[2] * AbsoluteScale.z
-                            );
-                        }
-                        JPH::ConvexHullShapeSettings HullSettings(HullPoints, 0.02f, MaterialPtr);
-                        auto Result = HullSettings.Create();
-                        if (Result.IsValid()) {
-                            BaseShape = Result.Get();
-                        }
+                        const core::Vec3 V0 = Geometry.Positions[Idx0] * AbsoluteScale;
+                        const core::Vec3 V1 = Geometry.Positions[Idx1] * AbsoluteScale;
+                        const core::Vec3 V2 = Geometry.Positions[Idx2] * AbsoluteScale;
+                        Triangles.emplace_back(
+                            JPH::Float3(V0.x, V0.y, V0.z),
+                            JPH::Float3(V1.x, V1.y, V1.z),
+                            JPH::Float3(V2.x, V2.y, V2.z),
+                            0u
+                        );
                     }
-                }
-                if (Handle.IsValid()) {
-                    Sim.Assets->ReleaseMesh(Handle);
+                    JPH::PhysicsMaterialList MaterialList;
+                    MaterialList.push_back(MaterialPtr);
+                    JPH::MeshShapeSettings MeshSettings(Triangles, std::move(MaterialList));
+                    auto Result = MeshSettings.Create();
+                    if (Result.IsValid()) {
+                        BaseShape = Result.Get();
+                    }
+                } else {
+                    JPH::Array<JPH::Vec3> HullPoints;
+                    constexpr usize MaxSamples = 256u;
+                    const usize VertexCount = Geometry.Positions.size();
+                    const usize Step = std::max<usize>(1u, (VertexCount + MaxSamples - 1u) / MaxSamples);
+                    HullPoints.reserve(std::min(VertexCount, MaxSamples));
+                    for (usize VertexIndex = 0; VertexIndex < VertexCount && HullPoints.size() < MaxSamples;
+                         VertexIndex += Step) {
+                        const core::Vec3 Position = Geometry.Positions[VertexIndex] * AbsoluteScale;
+                        HullPoints.emplace_back(Position.x, Position.y, Position.z);
+                    }
+                    JPH::ConvexHullShapeSettings HullSettings(HullPoints, 0.02f, MaterialPtr);
+                    auto Result = HullSettings.Create();
+                    if (Result.IsValid()) {
+                        BaseShape = Result.Get();
+                    }
                 }
             }
             if (!LoadedValidMesh && !Collider.MeshAssetPath.empty() && OutUsedMeshAsset != nullptr) {

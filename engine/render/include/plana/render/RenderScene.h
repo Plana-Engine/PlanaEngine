@@ -22,7 +22,13 @@ enum class RenderMeshKind : u8 {
     Box = 1,
     Sphere = 2,
     Plane = 3,
+    Capsule = 4,
+    Cylinder = 5,
+    Cone = 6,
+    Ramp = 7,
 };
+
+inline constexpr usize RenderMeshKindCount = 8;
 
 enum class RenderShadingModelOverride : u8 {
     FromMaterial = 0,

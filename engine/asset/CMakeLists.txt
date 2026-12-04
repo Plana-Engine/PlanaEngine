@@ -1,6 +1,7 @@
 add_library(plana_asset STATIC
     src/AssetFormat.cpp
     src/AssetManager.cpp
+    src/BuiltinPrimitives.cpp
     src/HumanoidTypes.cpp
     src/MaterialRule.cpp
     src/MmdRig.cpp

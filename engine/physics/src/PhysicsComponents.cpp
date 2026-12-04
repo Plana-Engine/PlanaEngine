@@ -201,7 +201,8 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
                 "MeshAssetPath",
                 &ColliderComponent::MeshAssetPath,
                 core::FieldFlags::Default,
-                "Cooked mesh logical path for ConvexHull or StaticTriangleMesh shapes"
+                "Mesh for ConvexHull or StaticTriangleMesh shapes: cooked mesh key or built-in "
+                "engine://primitives/<shape>"
             )
             .Field("Enabled", &ColliderComponent::Enabled, core::FieldFlags::Default, "Enable collision shape")
             .Build();

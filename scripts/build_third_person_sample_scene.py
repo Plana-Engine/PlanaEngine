@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generates the Third Person Sample course scene (games/third_person_sample/content/scenes/).
 
-The player mannequin (the CC0 mpfb2_human body with one plain light-gray material) starts at the origin facing +Z,
-behind a spring-arm camera. Straight ahead is a staircase of 0.6 m risers up to the goal platform; to the left are
+The player, the standard mannequin (mpfb2_human/mesh_7: the CC0 body in one plain gray material), starts at the
+origin facing +Z, behind a spring-arm camera. Straight ahead is a staircase of 0.6 m risers up to the goal platform; to the left are
 stairs and a ramp, to the right pushable crates and a low arch that pulls the camera in.
 
 Usage: python scripts/build_third_person_sample_scene.py
@@ -46,10 +46,10 @@ class UuidAllocator:
         return value
 
 
-def rotation_x(degrees):
-    """Quaternion [w, x, y, z] turning about +X (positive tilts +Z toward -Y)."""
+def rotation_y(degrees):
+    """Quaternion [w, x, y, z] turning about +Y."""
     half = math.radians(degrees) * 0.5
-    return (round(math.cos(half), 7), round(math.sin(half), 7), 0.0, 0.0)
+    return (round(math.cos(half), 7), 0.0, round(math.sin(half), 7), 0.0)
 
 
 def transform(position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
@@ -92,6 +92,14 @@ def box_collider(surface="Concrete"):
         "shape": "Box",
         "surface": surface,
     }
+
+
+def hull_collider(shape, surface="Concrete"):
+    """Convex hull of a built-in primitive (ramp, cone); the entity's Transform scale sizes it like the mesh."""
+    collider = box_collider(surface)
+    collider["mesh_asset_path"] = f"engine://primitives/{shape}"
+    collider["shape"] = "ConvexHull"
+    return collider
 
 
 def solid_box(new_uuid, name, center, size, tint, rotation=IDENTITY, checker=False):
@@ -235,13 +243,13 @@ def build_player(player_uuid):
                 "ray_up_margin_m": 0.52,
                 "sole_height_m": 0.06,
             },
-            # Body mesh only (no clothes or hair) with one light-gray material from the same model: a plain mannequin.
+            # The standard mannequin (docs/ARCHITECTURE.md "Standard humanoid"): mpfb2_human's whole body in plain gray.
             "SkeletalMesh": {
                 "avatar_asset_path": "mpfb2_human/avatar",
                 "cast_shadows": True,
                 "master_pose": ZERO_UUID,
-                "material_override_path": "mpfb2_human/mat_3",
-                "mesh_asset_path": "mpfb2_human/mesh_0",
+                "material_override_path": "",
+                "mesh_asset_path": "mpfb2_human/mesh_7",
                 "skeleton_asset_path": "mpfb2_human/skeleton",
                 "tint_color": [1.0, 1.0, 1.0, 1.0],
                 "uv_scale": [1.0, 1.0],
@@ -312,21 +320,26 @@ def build_side_stations(new_uuid):
     entities.append(
         solid_box(new_uuid, "StairLanding", (stairs_x_m, landing_top_m * 0.5, landing_start_z + 1.5), (3.0, landing_top_m, 3.0), ACCENT_BLUE)
     )
-    # 20 degree ramp from the landing down to the ground (+Z side).
+    # 20 degree ramp from the landing down to the ground (+Z side). The ramp primitive rises toward its local +Z,
+    # so it is turned 180 degrees to descend toward world +Z.
     ramp_angle_deg = 20.0
-    ramp_length_m = landing_top_m / math.sin(math.radians(ramp_angle_deg))
     ramp_run_m = landing_top_m / math.tan(math.radians(ramp_angle_deg))
-    ramp_thickness_m = 0.2
     ramp_center_z = landing_start_z + 3.0 + ramp_run_m * 0.5
     entities.append(
-        solid_box(
-            new_uuid,
-            "Ramp",
-            (stairs_x_m, landing_top_m * 0.5 - ramp_thickness_m * 0.5, ramp_center_z),
-            (3.0, ramp_thickness_m, ramp_length_m),
-            GRAY_LIGHT,
-            rotation=rotation_x(ramp_angle_deg),
-        )
+        {
+            "name": "Ramp",
+            "tag": "Course",
+            "uuid": new_uuid(),
+            "components": {
+                "Collider": hull_collider("ramp"),
+                "StaticMesh": static_mesh("ramp", GRAY_LIGHT),
+                "Transform": transform(
+                    (stairs_x_m, landing_top_m * 0.5, ramp_center_z),
+                    rotation_y(180.0),
+                    (3.0, landing_top_m, ramp_run_m),
+                ),
+            },
+        }
     )
 
     # Right: crates the character can push, and a low arch that makes the camera pull in.
