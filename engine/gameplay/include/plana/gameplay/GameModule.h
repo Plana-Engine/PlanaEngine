@@ -85,7 +85,7 @@ public:
     void AddImpulseAtPosition(
         world::EntityId Entity,
         const core::Vec3& ImpulseNs,
-        const core::WorldPos64& Point
+        const core::WorldPosition64& Point
     ) const {
         World->AddImpulseAtPosition(Entity, ImpulseNs, Point);
     }
@@ -114,7 +114,7 @@ public:
     // reads the old Transform as an ECS teleport and puts the character back there.
     void TeleportCharacter(
         world::EntityId Entity,
-        const core::WorldPos64& Position,
+        const core::WorldPosition64& Position,
         const core::Quat& Rotation,
         bool ZeroVelocity = true
     ) const {
@@ -164,7 +164,7 @@ public:
     // emitter's +Z): sparks where a ball hit a wall, dust under a landing character.
     void BurstAt(
         const world::EntityRef& Emitter,
-        const core::WorldPos64& Position,
+        const core::WorldPosition64& Position,
         const core::Vec3& Direction,
         u32 Count = 0
     ) const {

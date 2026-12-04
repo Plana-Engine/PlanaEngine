@@ -82,7 +82,7 @@ struct AnimationNotifyEvent {
 
 struct RagdollLimbWorldPose {
     i32 JointIndex = -1;
-    core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
+    core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
     core::Quat WorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 

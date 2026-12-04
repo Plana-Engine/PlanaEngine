@@ -200,7 +200,7 @@ public struct GpuSceneGlobals {
     // Camera + Toon look block (304 bytes).
     public float4x4 CameraRelativeView;
     public float4 ViewportSizeAndInverse;      // x=Width, y=Height, z=1/Width, w=1/Height
-    public float4 CameraParams;            // x=Near, y=Far, z=TangentHalfFovY, w=Aspect
+    public float4 CameraParams;            // x=Near, y=Far, z=HalfFovSlopeY, w=Aspect
     public float4 ToonLightParams;         // x=DirectScale, y=AmbientScale, z=IblFlatten, w=MinShadowLight
     public float4 ToonSssTintAndStrength;  // rgb=SSS warm tint, w=Strength
     public float4 ToonRimColorAndStrength; // rgb=Rim color, w=Strength

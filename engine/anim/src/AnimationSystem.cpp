@@ -315,7 +315,7 @@ struct EvaluationWorkItem {
     ExpressionComponent* Expression = nullptr;
     // An external clock drives the clip this tick: auto blink pauses (the clip's morph keys own the face).
     bool ExternalDrive = false;
-    core::WorldPos64 EntityWorldPosition{0.0, 0.0, 0.0};
+    core::WorldPosition64 EntityWorldPosition{0.0, 0.0, 0.0};
     core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
 
@@ -1947,7 +1947,7 @@ struct AnimationSystem::ImplState {
     std::vector<u64> RequiredPoseEntities;
     std::vector<AnimationNotifyEvent> NotifyQueue;
 
-    core::WorldPos64 ViewerWorldPosition{0.0, 0.0, 0.0};
+    core::WorldPosition64 ViewerWorldPosition{0.0, 0.0, 0.0};
     AnimationLodThrottleConfig ThrottleConfig{};
 
     u64 StepsExecuted = 0;
@@ -2233,7 +2233,7 @@ const SpringBoneTuningStore& AnimationSystem::GetSpringBoneTuning() const noexce
     return Impl->SpringTuning;
 }
 
-void AnimationSystem::SetViewerWorldPosition(const core::WorldPos64& ViewerPosition) noexcept {
+void AnimationSystem::SetViewerWorldPosition(const core::WorldPosition64& ViewerPosition) noexcept {
     if (Impl) {
         Impl->ViewerWorldPosition = ViewerPosition;
     }
@@ -2831,7 +2831,7 @@ void AnimationSystem::ApplyRagdollWorldPoses(
     Run.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
     State.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
 
-    // Map WorldPos64 ragdoll limb poses into character model space relative to Transform.
+    // Map WorldPosition64 ragdoll limb poses into character model space relative to Transform.
     const core::Quat InverseEntityRotation = glm::inverse(Transform->Rotation);
     const core::Vec3 InverseScale{
         (std::abs(Transform->Scale.x) > 1e-4f) ? (1.0f / Transform->Scale.x) : 1.0f,

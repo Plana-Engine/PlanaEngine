@@ -137,7 +137,7 @@ struct FootPlacementComponent {
 // Head / neck / chest look-at toward a world point, clamped to a yaw / pitch cone.
 struct LookAtIkComponent {
     bool Enabled = true;
-    core::WorldPos64 TargetWorld{0.0, 1.6, 5.0};
+    core::WorldPosition64 TargetWorld{0.0, 1.6, 5.0};
     f32 Weight = 0.0f;
     core::Degrees MaxYawDeg{75.0f};
     core::Degrees MaxPitchDeg{50.0f};

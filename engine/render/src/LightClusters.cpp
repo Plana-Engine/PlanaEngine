@@ -71,7 +71,7 @@ void BuildLightClusters(
     const f32 Near = std::max(View.NearPlane, 1.0e-3f);
     const f32 Far = std::max(View.FarPlane, Near * 1.01f);
     const LightClusterView SafeView{
-        .TangentHalfFovY = View.TangentHalfFovY,
+        .HalfFovSlopeY = View.HalfFovSlopeY,
         .AspectRatio = (View.AspectRatio > 1.0e-4f) ? View.AspectRatio : 1.0f,
         .NearPlane = Near,
         .FarPlane = Far,
@@ -95,8 +95,8 @@ void BuildLightClusters(
     for (u32 Slice = 0; Slice <= Grid.Slices; ++Slice) {
         Scratch.SliceDepths[Slice] = SliceDepth(SafeView, Slice, Grid.Slices);
     }
-    const f32 TangentX = SafeView.TangentHalfFovY * SafeView.AspectRatio;
-    const f32 TangentY = SafeView.TangentHalfFovY;
+    const f32 HalfFovSlopeX = SafeView.HalfFovSlopeY * SafeView.AspectRatio;
+    const f32 HalfFovSlopeY = SafeView.HalfFovSlopeY;
     for (u32 Slice = 0; Slice < Grid.Slices; ++Slice) {
         const f32 SliceNear = Scratch.SliceDepths[Slice];
         const f32 SliceFar = Scratch.SliceDepths[Slice + 1u];
@@ -105,7 +105,15 @@ void BuildLightClusters(
             const f32 NdcTop = 1.0f - (2.0f * static_cast<f32>(TileY) / static_cast<f32>(Grid.TilesY));
             const f32 NdcBottom = 1.0f - (2.0f * static_cast<f32>(TileY + 1u) / static_cast<f32>(Grid.TilesY));
             const usize Slot = ((static_cast<usize>(Slice) * Grid.TilesY) + TileY) * 2u;
-            SpanRange(NdcBottom, NdcTop, SliceNear, SliceFar, TangentY, Scratch.RowY[Slot], Scratch.RowY[Slot + 1u]);
+            SpanRange(
+                NdcBottom,
+                NdcTop,
+                SliceNear,
+                SliceFar,
+                HalfFovSlopeY,
+                Scratch.RowY[Slot],
+                Scratch.RowY[Slot + 1u]
+            );
         }
         for (u32 TileX = 0; TileX < Grid.TilesX; ++TileX) {
             const f32 NdcLeft = -1.0f + (2.0f * static_cast<f32>(TileX) / static_cast<f32>(Grid.TilesX));
@@ -116,7 +124,7 @@ void BuildLightClusters(
                 NdcRight,
                 SliceNear,
                 SliceFar,
-                TangentX,
+                HalfFovSlopeX,
                 Scratch.ColumnX[Slot],
                 Scratch.ColumnX[Slot + 1u]
             );

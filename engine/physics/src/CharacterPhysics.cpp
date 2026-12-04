@@ -586,10 +586,10 @@ void StepCharacters(
         const core::Vec3 RightBasis{-std::cos(ReferenceYaw), 0.0f, std::sin(ReferenceYaw)};
         const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : Character->MoveInput;
         core::Vec3 MoveDirection = RightBasis * EffectiveMoveInput.x + ForwardBasis * EffectiveMoveInput.y;
-        const f32 InputMag = glm::length(MoveDirection);
-        const f32 ClampedMag = std::clamp(InputMag, 0.0f, 1.0f);
-        if (InputMag > 1e-4f) {
-            MoveDirection /= InputMag;
+        const f32 InputMagnitude = glm::length(MoveDirection);
+        const f32 ClampedMagnitude = std::clamp(InputMagnitude, 0.0f, 1.0f);
+        if (InputMagnitude > 1e-4f) {
+            MoveDirection /= InputMagnitude;
         } else {
             MoveDirection = core::Vec3{0.0f, 0.0f, 0.0f};
         }
@@ -602,7 +602,7 @@ void StepCharacters(
         }
 
         bool UsedRootMotionStep = false;
-        core::Vec3 DesiredHorizontalVelocity = MoveDirection * (TargetSpeed * ClampedMag);
+        core::Vec3 DesiredHorizontalVelocity = MoveDirection * (TargetSpeed * ClampedMagnitude);
         if (Character->HasPendingRootMotion && DeltaSec > 1e-5f) {
             if (std::abs(Character->PendingRootMotionYawDeltaRad) > 1e-6f) {
                 const core::Quat YawDelta =
@@ -636,7 +636,7 @@ void StepCharacters(
             const f32 SurfaceTraction =
                 OnSupportedGround ? std::clamp(State.Surfaces.Get(GroundSurf).TireGripMultiplier, 0.15f, 1.5f) : 1.0f;
             const f32 AccelerationRate = OnSupportedGround
-                ? ((ClampedMag > 0.01f ? Tuning.GroundAccelerationMps2 : Tuning.GroundDecelerationMps2) *
+                ? ((ClampedMagnitude > 0.01f ? Tuning.GroundAccelerationMps2 : Tuning.GroundDecelerationMps2) *
                    SurfaceTraction)
                 : Tuning.AirControlAccelerationMps2;
 
@@ -692,7 +692,7 @@ void StepCharacters(
         );
 
         // Smooth character facing rotation toward horizontal movement direction.
-        if (ClampedMag > 0.05f) {
+        if (ClampedMagnitude > 0.05f) {
             const f32 DesiredYaw = std::atan2(MoveDirection.x, MoveDirection.z);
             const core::Quat TargetRotation = glm::angleAxis(DesiredYaw, core::Vec3{0.0f, 1.0f, 0.0f});
             const f32 MaxTurnStep =
@@ -770,7 +770,7 @@ void EmitCharacterDebugDraw(
     const JoltSimulationState& Sim,
     const world::World& TargetWorld,
     world::DebugDrawBuffer& OutDebugDraw,
-    const core::WorldPos64& ViewOrigin,
+    const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
 ) {
     if (!Settings.DrawColliders && !Settings.DrawVelocities) {
@@ -799,8 +799,8 @@ void EmitCharacterDebugDraw(
         const f32 Rad = Record.ActiveTuning.CapsuleRadiusM;
         const f32 HalfH = Record.AppliedCrouchShape ? Record.ActiveTuning.CrouchCapsuleHalfHeightM
                                                     : Record.ActiveTuning.StandingCapsuleHalfHeightM;
-        const core::WorldPos64 Bot = Record.LastPosition.Translated(core::Vec3{0.0f, Rad, 0.0f});
-        const core::WorldPos64 Top = Record.LastPosition.Translated(core::Vec3{0.0f, Rad + 2.0f * HalfH, 0.0f});
+        const core::WorldPosition64 Bot = Record.LastPosition.Translated(core::Vec3{0.0f, Rad, 0.0f});
+        const core::WorldPosition64 Top = Record.LastPosition.Translated(core::Vec3{0.0f, Rad + 2.0f * HalfH, 0.0f});
 
         if (Settings.DrawColliders) {
             const core::Vec4 Color =
@@ -810,7 +810,7 @@ void EmitCharacterDebugDraw(
             OutDebugDraw.AddLine(Bot, Top, Color, true, 1);
         }
         if (Settings.DrawVelocities && glm::dot(Character->Velocity, Character->Velocity) > 0.01f) {
-            const core::WorldPos64 Mid = Record.LastPosition.Translated(core::Vec3{0.0f, Rad + HalfH, 0.0f});
+            const core::WorldPosition64 Mid = Record.LastPosition.Translated(core::Vec3{0.0f, Rad + HalfH, 0.0f});
             OutDebugDraw.AddLine(
                 Mid,
                 Mid.Translated(Character->Velocity * 0.25f),
@@ -864,7 +864,7 @@ void SetTrackedCharacterPresence(JoltSimulationState& Sim, world::EntityId Entit
 void TeleportTrackedCharacter(
     JoltSimulationState& Sim,
     world::EntityId Entity,
-    const core::WorldPos64& Position,
+    const core::WorldPosition64& Position,
     const core::Quat& Rotation
 ) {
     if (!Entity.IsValid()) {

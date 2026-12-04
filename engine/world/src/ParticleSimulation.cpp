@@ -43,7 +43,7 @@ namespace {
 
 // Where and along which axis one emission happens.
 struct EmissionPlacement {
-    core::WorldPos64 Origin{0.0, 0.0, 0.0};
+    core::WorldPosition64 Origin{0.0, 0.0, 0.0};
     core::Vec3 Axis{0.0f, 0.0f, 1.0f};
 };
 

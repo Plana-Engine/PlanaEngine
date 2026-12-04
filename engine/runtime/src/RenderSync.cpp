@@ -439,7 +439,7 @@ void ComputeFaceFrame(
     world::EntityId PoseOwner,
     const world::TransformComponent* EffectiveTransform,
     bool& HasFaceFrame,
-    core::WorldPos64& FaceCenterWorld,
+    core::WorldPosition64& FaceCenterWorld,
     core::Vec3& FaceForward,
     core::Vec3& FaceRight,
     f32& FaceRadius
@@ -615,7 +615,7 @@ void AppendSkeletalMeshObjects(
     }
 
     bool HasFaceFrame = false;
-    core::WorldPos64 FaceCenterWorld{};
+    core::WorldPosition64 FaceCenterWorld{};
     core::Vec3 FaceForward{0.0f, 0.0f, 1.0f};
     core::Vec3 FaceRight{1.0f, 0.0f, 0.0f};
     f32 FaceRadius = ToonParams.Shading.FaceRadiusM;
@@ -746,7 +746,7 @@ void AppendDebugLines(
 
     if (EngineParams.DrawWorldOriginAxes && !Scene.Objects.empty()) {
         world::DebugDrawBuffer TemporaryAxes;
-        TemporaryAxes.AddWorldAxes(core::WorldPos64{0.0, 0.05, 0.0}, 1.5f, true, 1);
+        TemporaryAxes.AddWorldAxes(core::WorldPosition64{0.0, 0.05, 0.0}, 1.5f, true, 1);
         for (const world::DebugLineCommand& Command : TemporaryAxes.GetLines()) {
             Scene.DebugLines.push_back(
                 render::DebugLineSegment{

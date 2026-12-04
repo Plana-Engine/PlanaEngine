@@ -84,7 +84,7 @@ static_assert(
 );
 static_assert((asset::MeshVertexFlags::HasColor0 << interop::InstanceVertexFlagsShift) == interop::InstanceFlagColor0);
 static_assert(
-    (asset::MeshVertexFlags::HasTextureCoord1 << interop::InstanceVertexFlagsShift) == interop::InstanceFlagUv1
+    (asset::MeshVertexFlags::HasTextureCoordinate1 << interop::InstanceVertexFlagsShift) == interop::InstanceFlagUv1
 );
 
 // Stencil reference written by the prepass on pixels where hair is the front-most opaque surface.
@@ -386,8 +386,8 @@ struct ScreenOcclusionPushConstants {
     core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
     f32 NearPlane = 0.1f;
     f32 FarPlane = 1000.0f;
-    f32 TangentHalfFovX = 1.0f;
-    f32 TangentHalfFovY = 1.0f;
+    f32 HalfFovSlopeX = 1.0f;
+    f32 HalfFovSlopeY = 1.0f;
     f32 AoRadiusM = 0.75f;
     f32 AoFalloffRange = 0.6f;
     f32 AoPower = 1.6f;

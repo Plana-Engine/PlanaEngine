@@ -38,8 +38,8 @@ using namespace plana;
     if (Depth < View.NearPlane || Depth > View.FarPlane) {
         return false;
     }
-    const f32 NdcX = Point.x / (Depth * View.TangentHalfFovY * View.AspectRatio);
-    const f32 NdcY = Point.y / (Depth * View.TangentHalfFovY);
+    const f32 NdcX = Point.x / (Depth * View.HalfFovSlopeY * View.AspectRatio);
+    const f32 NdcY = Point.y / (Depth * View.HalfFovSlopeY);
     if (std::abs(NdcX) >= 1.0f || std::abs(NdcY) >= 1.0f) {
         return false;
     }
@@ -87,7 +87,7 @@ using namespace plana;
                         1.0f - (2.0f * static_cast<f32>(TileY) / static_cast<f32>(Grid.TilesY)),
                         Near,
                         Far,
-                        View.TangentHalfFovY,
+                        View.HalfFovSlopeY,
                         Min.y,
                         Max.y
                     );
@@ -96,7 +96,7 @@ using namespace plana;
                         -1.0f + (2.0f * static_cast<f32>(TileX + 1u) / static_cast<f32>(Grid.TilesX)),
                         Near,
                         Far,
-                        View.TangentHalfFovY * View.AspectRatio,
+                        View.HalfFovSlopeY * View.AspectRatio,
                         Min.x,
                         Max.x
                     );
@@ -112,15 +112,15 @@ using namespace plana;
 }
 
 [[nodiscard]] std::vector<render::LightClusterSphere> MakeRandomLights(u32 Count, u32 Seed) {
-    std::mt19937 Rng(Seed);  // NOLINT(bugprone-random-generator-seed)
+    std::mt19937 RandomEngine(Seed);  // NOLINT(bugprone-random-generator-seed)
     std::uniform_real_distribution<f32> Unit(-1.0f, 1.0f);
     std::vector<render::LightClusterSphere> Lights;
     for (u32 Index = 0; Index < Count; ++Index) {
-        const f32 Depth = -2.0f + ((Unit(Rng) + 1.0f) * 40.0f);
+        const f32 Depth = -2.0f + ((Unit(RandomEngine) + 1.0f) * 40.0f);
         Lights.push_back(
             render::LightClusterSphere{
-                .ViewCenter = core::Vec3{Unit(Rng) * 40.0f, Unit(Rng) * 25.0f, -Depth},
-                .Radius = 0.05f + ((Unit(Rng) + 1.0f) * 6.0f),
+                .ViewCenter = core::Vec3{Unit(RandomEngine) * 40.0f, Unit(RandomEngine) * 25.0f, -Depth},
+                .Radius = 0.05f + ((Unit(RandomEngine) + 1.0f) * 6.0f),
             }
         );
     }
@@ -132,7 +132,7 @@ using namespace plana;
 TEST_CASE("Light clusters bin a point light only where it reaches", "[render][lights][m7]") {
     const render::LightClusterGrid Grid{};
     const render::LightClusterView View{
-        .TangentHalfFovY = 0.5f,
+        .HalfFovSlopeY = 0.5f,
         .AspectRatio = 16.0f / 9.0f,
         .NearPlane = 0.1f,
         .FarPlane = 200.0f
@@ -200,21 +200,21 @@ TEST_CASE("Spot bounding spheres contain the cone", "[render][lights][m7]") {
 TEST_CASE("Every point inside a light's sphere finds the light in its cluster", "[render][lights][m7]") {
     const render::LightClusterGrid Grid{};
     const render::LightClusterView View{
-        .TangentHalfFovY = 0.47f,
+        .HalfFovSlopeY = 0.47f,
         .AspectRatio = 4.0f / 3.0f,
         .NearPlane = 0.1f,
         .FarPlane = 300.0f
     };
     // Fixed seed on purpose: the sample set must be the same on every run.
-    std::mt19937 Rng(0x4D37u);  // NOLINT(bugprone-random-generator-seed)
+    std::mt19937 RandomEngine(0x4D37u);  // NOLINT(bugprone-random-generator-seed)
     std::uniform_real_distribution<f32> Unit(-1.0f, 1.0f);
     std::vector<render::LightClusterSphere> Lights;
     for (u32 Index = 0; Index < 120u; ++Index) {
-        const f32 Depth = 0.5f + ((Unit(Rng) + 1.0f) * 30.0f);
+        const f32 Depth = 0.5f + ((Unit(RandomEngine) + 1.0f) * 30.0f);
         Lights.push_back(
             render::LightClusterSphere{
-                .ViewCenter = core::Vec3{Unit(Rng) * Depth * 0.6f, Unit(Rng) * Depth * 0.45f, -Depth},
-                .Radius = 0.3f + ((Unit(Rng) + 1.0f) * 3.0f),
+                .ViewCenter = core::Vec3{Unit(RandomEngine) * Depth * 0.6f, Unit(RandomEngine) * Depth * 0.45f, -Depth},
+                .Radius = 0.3f + ((Unit(RandomEngine) + 1.0f) * 3.0f),
             }
         );
     }
@@ -225,7 +225,7 @@ TEST_CASE("Every point inside a light's sphere finds the light in its cluster", 
     u32 Checked = 0;
     for (u32 Light = 0; Light < static_cast<u32>(Lights.size()); ++Light) {
         for (u32 Sample = 0; Sample < 64u; ++Sample) {
-            core::Vec3 Offset{Unit(Rng), Unit(Rng), Unit(Rng)};
+            core::Vec3 Offset{Unit(RandomEngine), Unit(RandomEngine), Unit(RandomEngine)};
             if (glm::dot(Offset, Offset) > 1.0f) {
                 continue;
             }
@@ -246,7 +246,7 @@ TEST_CASE("Every point inside a light's sphere finds the light in its cluster", 
 TEST_CASE("Light clusters match a full tile scan exactly and reuse their storage", "[render][lights][m8]") {
     const render::LightClusterGrid Grid{};
     const render::LightClusterView View{
-        .TangentHalfFovY = 0.55f,
+        .HalfFovSlopeY = 0.55f,
         .AspectRatio = 16.0f / 9.0f,
         .NearPlane = 0.1f,
         .FarPlane = 250.0f

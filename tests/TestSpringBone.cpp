@@ -760,7 +760,7 @@ TEST_CASE("M6 SpringBone tails never end inside sphere or capsule colliders", "[
             // The character sways so the colliders (attached to Root) and the chain keep moving.
             const f64 Phase = static_cast<f64>(Tick) * 0.05;
             Harness.Input.EntityWorldPosition =
-                core::WorldPos64{0.08 * std::sin(Phase), 0.0, 0.05 * std::cos(Phase * 1.7)};
+                core::WorldPosition64{0.08 * std::sin(Phase), 0.0, 0.05 * std::cos(Phase * 1.7)};
             Harness.Tick();
             REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
 
@@ -1275,7 +1275,7 @@ TEST_CASE("M6 SpringBone inertia clamp, teleport reset, and anim LOD catch-up", 
         Harness.Tuning.Substeps = 1u;
         Harness.Tuning.InertiaClampDistanceM = ClampDistanceM;
         Harness.Tick();
-        Harness.Input.EntityWorldPosition = core::WorldPos64{MoveDistanceM, 0.0, 0.0};
+        Harness.Input.EntityWorldPosition = core::WorldPosition64{MoveDistanceM, 0.0, 0.0};
         Harness.Tick();
         CHECK(Harness.State.ResetCount == 0u);
         CHECK(Harness.MaxBoneLengthError() < 1e-5f);
@@ -1296,18 +1296,18 @@ TEST_CASE("M6 SpringBone inertia clamp, teleport reset, and anim LOD catch-up", 
     SECTION("Teleport resets the spring state instead of whipping the chain") {
         SolverHarness Harness(Description);
         Harness.Tick();
-        Harness.Input.EntityWorldPosition = core::WorldPos64{0.05, 0.0, 0.0};
+        Harness.Input.EntityWorldPosition = core::WorldPosition64{0.05, 0.0, 0.0};
         Harness.Tick();
         CHECK(Harness.MaxDeviationFromRest() > 0.01f);
 
-        Harness.Input.EntityWorldPosition = core::WorldPos64{500.0, 20.0, -300.0};
+        Harness.Input.EntityWorldPosition = core::WorldPosition64{500.0, 20.0, -300.0};
         Harness.Tick();
         CHECK(Harness.State.ResetCount == 1u);
         CHECK(Harness.MaxDeviationFromRest() < 1e-6f);
         CHECK(Harness.State.SimInitialized);
 
         // Explicit reset (ragdoll hand-off path) behaves the same.
-        Harness.Input.EntityWorldPosition = core::WorldPos64{500.04, 20.0, -300.0};
+        Harness.Input.EntityWorldPosition = core::WorldPosition64{500.04, 20.0, -300.0};
         Harness.Tick();
         CHECK(Harness.MaxDeviationFromRest() > 0.01f);
         anim::ResetSpringBoneSimulation(Harness.State);
@@ -1349,7 +1349,7 @@ TEST_CASE("M6 SpringBone inertia clamp, teleport reset, and anim LOD catch-up", 
 
         // Zero-dt (paused) evaluation holds the current swing without simulating.
         Harness.Input.DeltaSec = 1.0f / 60.0f;
-        Harness.Input.EntityWorldPosition = core::WorldPos64{0.04, 0.0, 0.0};
+        Harness.Input.EntityWorldPosition = core::WorldPosition64{0.04, 0.0, 0.0};
         Harness.Tick();
         const core::Vec3 SwungPosition = Harness.JointPosition(HairDJoint);
         CHECK(Harness.MaxDeviationFromRest() > 0.01f);
@@ -1369,7 +1369,7 @@ TEST_CASE("M7 SpringBone zero-dt evaluations never change later ticks", "[anim][
     SolverHarness Plain(Description);
     SolverHarness Captured(Description);
     for (int Frame = 0; Frame < 30; ++Frame) {
-        const core::WorldPos64 Position{0.01 * static_cast<f64>(Frame), 0.0, 0.0};
+        const core::WorldPosition64 Position{0.01 * static_cast<f64>(Frame), 0.0, 0.0};
         Plain.Input.EntityWorldPosition = Position;
         Captured.Input.EntityWorldPosition = Position;
         if (Frame % 3 == 0) {
@@ -1738,7 +1738,7 @@ TEST_CASE(
         for (int Index = 0; Index < ExtraDancers; ++Index) {
             const world::EntityId Entity = W.CreateEntity("SpringDancer_" + std::to_string(Index));
             auto& Transform = W.AddOrReplace<world::TransformComponent>(Entity);
-            Transform.Position = core::WorldPos64{12.0 + 3.0 * static_cast<f64>(Index), 0.0, -20.0};
+            Transform.Position = core::WorldPosition64{12.0 + 3.0 * static_cast<f64>(Index), 0.0, -20.0};
             auto& SkeletonMesh = W.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
             SkeletonMesh.MeshAssetPath = "vroid_sample_a";
             SkeletonMesh.SkeletonAssetPath = "vroid_sample_a/skeleton";
@@ -1795,7 +1795,7 @@ TEST_CASE(
                 const f64 Time = static_cast<f64>(Tick) / 60.0;
                 const f64 Radius = 1.5 + 0.4 * static_cast<f64>(Index);
                 const f64 Angle = Time * (0.9 + 0.35 * static_cast<f64>(Index));
-                core::WorldPos64 Position{
+                core::WorldPosition64 Position{
                     12.0 + 3.0 * static_cast<f64>(Index) + Radius * std::cos(Angle),
                     0.0,
                     -20.0 + Radius * std::sin(Angle),

@@ -63,8 +63,8 @@ struct StrideWarpingComponent {
 struct FootLockFootState {
     bool Locked = false;
     bool HasPrevious = false;
-    core::WorldPos64 LockWorld{0.0, 0.0, 0.0};
-    core::WorldPos64 PreviousAnimatedWorld{0.0, 0.0, 0.0};
+    core::WorldPosition64 LockWorld{0.0, 0.0, 0.0};
+    core::WorldPosition64 PreviousAnimatedWorld{0.0, 0.0, 0.0};
     // World offset from the clip's foot to the shown foot, fading out after a release.
     core::Vec3 ReleaseOffsetM{0.0f, 0.0f, 0.0f};
     core::Vec3 ReleaseVelocityMps{0.0f, 0.0f, 0.0f};
@@ -75,7 +75,7 @@ struct LocomotionAdjustmentState {
     FootLockFootState LeftFoot;
     FootLockFootState RightFoot;
     bool HasPreviousEntity = false;
-    core::WorldPos64 PreviousEntityWorld{0.0, 0.0, 0.0};
+    core::WorldPosition64 PreviousEntityWorld{0.0, 0.0, 0.0};
     bool HasPreviousVelocity = false;
     core::Vec3 PreviousVelocityMps{0.0f, 0.0f, 0.0f};
     // Lean about the character's forward axis (x, positive = toward its right) and right axis (y, positive =
@@ -100,7 +100,7 @@ struct LocomotionJointIndices {
 
 // Where the character is this tick (entity transform) and how far the clock moved.
 struct LocomotionFrameInfo {
-    core::WorldPos64 EntityWorldPosition{0.0, 0.0, 0.0};
+    core::WorldPosition64 EntityWorldPosition{0.0, 0.0, 0.0};
     core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
     f32 DeltaSec = 0.0f;

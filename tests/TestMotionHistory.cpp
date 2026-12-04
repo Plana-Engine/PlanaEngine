@@ -10,7 +10,7 @@ namespace {
 [[nodiscard]] render::RenderObject MakeObject(f64 X) {
     render::RenderObject Object{};
     Object.EntityId = 7u;
-    Object.WorldPosition = core::WorldPos64{X, 0.0, 0.0};
+    Object.WorldPosition = core::WorldPosition64{X, 0.0, 0.0};
     return Object;
 }
 

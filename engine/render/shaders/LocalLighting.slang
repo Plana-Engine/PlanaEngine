@@ -34,14 +34,14 @@ bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out floa
     OutL = ToLight * rsqrt(max(DistanceSquared, 1e-8));
     float Ratio = DistanceSquared / RangeSquared;
     float Window = saturate(1.0 - Ratio * Ratio);
-    float Atten = (Window * Window) / max(DistanceSquared, 0.01);
+    float Attenuation = (Window * Window) / max(DistanceSquared, 0.01);
     if (Light.RadianceAndType.w > 0.5) {
         float CosAngle = dot(-OutL, Light.DirectionAndCosOuter.xyz);
         float Cone = saturate((CosAngle - Light.DirectionAndCosOuter.w) * Light.SpotParams.y);
-        Atten *= Cone * Cone;
+        Attenuation *= Cone * Cone;
     }
-    OutRadiance = Light.RadianceAndType.rgb * Atten;
-    return Atten > 0.0;
+    OutRadiance = Light.RadianceAndType.rgb * Attenuation;
+    return Attenuation > 0.0;
 }
 
 // Spot light shadow from its atlas tile (3x3 PCF, normal offset of ~1.5 tile texels at the receiver distance).

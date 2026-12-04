@@ -1031,10 +1031,10 @@ bool AgentDispatcher::HandleEntitySpawn(
     }
 
     bool HasLookAt = false;
-    core::WorldPos64 TargetPosition{};
+    core::WorldPosition64 TargetPosition{};
     if (Params.contains("look_at") && !Params["look_at"].is_null()) {
         std::string CoordinateError;
-        if (!core::FieldCodec<core::WorldPos64>::FromJson(Params["look_at"], TargetPosition, CoordinateError)) {
+        if (!core::FieldCodec<core::WorldPosition64>::FromJson(Params["look_at"], TargetPosition, CoordinateError)) {
             OutError = std::format("look_at: {}", CoordinateError);
             return false;
         }
@@ -1160,10 +1160,10 @@ bool AgentDispatcher::HandleEntityPatch(
     }
 
     bool HasLookAt = false;
-    core::WorldPos64 TargetPosition{};
+    core::WorldPosition64 TargetPosition{};
     if (Params.contains("look_at") && !Params["look_at"].is_null()) {
         std::string CoordinateError;
-        if (!core::FieldCodec<core::WorldPos64>::FromJson(Params["look_at"], TargetPosition, CoordinateError)) {
+        if (!core::FieldCodec<core::WorldPosition64>::FromJson(Params["look_at"], TargetPosition, CoordinateError)) {
             OutError = std::format("look_at: {}", CoordinateError);
             return false;
         }
@@ -2195,22 +2195,22 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
     if (Kind == "clear") {
         Debug.Clear();
     } else if (Kind == "line") {
-        core::WorldPos64 Start{};
-        core::WorldPos64 End{};
+        core::WorldPosition64 Start{};
+        core::WorldPosition64 End{};
         std::string Error;
         if (!Params.contains("start") || !Params.contains("end") ||
-            !core::FieldCodec<core::WorldPos64>::FromJson(Params["start"], Start, Error) ||
-            !core::FieldCodec<core::WorldPos64>::FromJson(Params["end"], End, Error)) {
-            OutError = "line requires valid 'start' and 'end' WorldPos64 [x, y, z] arrays";
+            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["start"], Start, Error) ||
+            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["end"], End, Error)) {
+            OutError = "line requires valid 'start' and 'end' WorldPosition64 [x, y, z] arrays";
             return false;
         }
         Debug.AddLine(Start, End, Color, DepthTest, Duration);
     } else if (Kind == "box") {
-        core::WorldPos64 Center{};
+        core::WorldPosition64 Center{};
         core::Vec3 HalfExtents{0.5f, 0.5f, 0.5f};
         std::string Error;
         if (Params.contains("center") &&
-            !core::FieldCodec<core::WorldPos64>::FromJson(Params["center"], Center, Error)) {
+            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["center"], Center, Error)) {
             OutError = std::format("center: {}", Error);
             return false;
         }
@@ -2221,10 +2221,10 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
         }
         Debug.AddWireBox(Center, HalfExtents, core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, Color, DepthTest, Duration);
     } else if (Kind == "sphere") {
-        core::WorldPos64 Center{};
+        core::WorldPosition64 Center{};
         std::string Error;
         if (Params.contains("center") &&
-            !core::FieldCodec<core::WorldPos64>::FromJson(Params["center"], Center, Error)) {
+            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["center"], Center, Error)) {
             OutError = std::format("center: {}", Error);
             return false;
         }
@@ -2234,10 +2234,10 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
         }
         Debug.AddWireSphere(Center, Radius, Color, 16, DepthTest, Duration);
     } else if (Kind == "axes") {
-        core::WorldPos64 Origin{};
+        core::WorldPosition64 Origin{};
         std::string Error;
         if (Params.contains("origin") &&
-            !core::FieldCodec<core::WorldPos64>::FromJson(Params["origin"], Origin, Error)) {
+            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["origin"], Origin, Error)) {
             OutError = std::format("origin: {}", Error);
             return false;
         }
@@ -2346,7 +2346,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .McpName = "entity_spawn",
             .RpcMethod = "entity.spawn",
             .Kind = AgentToolKind::Edit,
-            .Description = "Spawn an ECS entity in WorldPos64 coordinates with declarative components. Axes: "
+            .Description = "Spawn an ECS entity in WorldPosition64 coordinates with declarative components. Axes: "
                            "right-handed, +Y up, meters; every entity (cameras too) faces local +Z, right is local "
                            "-X. look_at turns local +Z toward the point",
             .InputSchema = {
@@ -2657,7 +2657,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .McpName = "debug_draw",
             .RpcMethod = "debug.draw",
             .Kind = AgentToolKind::Control,
-            .Description = "Emit WorldPos64 debug lines, wire boxes, wire spheres, or axes",
+            .Description = "Emit WorldPosition64 debug lines, wire boxes, wire spheres, or axes",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",

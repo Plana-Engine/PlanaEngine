@@ -519,7 +519,8 @@ TEST_CASE(
     // physics.sync_from_world, so physics.sync_to_world reads back the moved body instead of snapping it back.
     plana::world::World& WorldRef = EngineRuntime.GetWorld();
     const plana::world::EntityId Platform = WorldRef.CreateEntity("MovingPlatform");
-    WorldRef.AddOrReplace<plana::world::TransformComponent>(Platform).Position = plana::core::WorldPos64{0.0, 1.0, 0.0};
+    WorldRef.AddOrReplace<plana::world::TransformComponent>(Platform).Position =
+        plana::core::WorldPosition64{0.0, 1.0, 0.0};
     WorldRef.AddOrReplace<plana::physics::RigidBodyComponent>(Platform).MotionKind =
         plana::physics::BodyMotionKind::Kinematic;
     WorldRef.AddOrReplace<plana::physics::ColliderComponent>(Platform);

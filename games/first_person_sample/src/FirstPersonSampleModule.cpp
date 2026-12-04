@@ -25,7 +25,7 @@ constexpr std::string_view FireAction = "primary_action";
 // A ball to create after the launcher loop (entities cannot be created while iterating).
 struct PendingShot {
     world::EntityRef Launcher{};
-    core::WorldPos64 Position{};
+    core::WorldPosition64 Position{};
     core::Vec3 VelocityMps{};
     f32 RadiusM = 0.0f;
     f32 MassKg = 0.0f;
@@ -200,7 +200,7 @@ void RecordProjectileHits(gameplay::GameModuleContext& Context, const gameplay::
     }
 }
 
-[[nodiscard]] nlohmann::json PositionToJson(const core::WorldPos64& Position) {
+[[nodiscard]] nlohmann::json PositionToJson(const core::WorldPosition64& Position) {
     return nlohmann::json::array({Position.X, Position.Y, Position.Z});
 }
 

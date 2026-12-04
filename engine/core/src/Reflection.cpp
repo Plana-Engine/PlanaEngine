@@ -39,7 +39,7 @@ nlohmann::json FieldDescriptor::BuildJsonSchema() const {
             Schema["maxItems"] = 2;
             break;
         case FieldKind::Vec3:
-        case FieldKind::WorldPos64:
+        case FieldKind::WorldPosition64:
             Schema["type"] = "array";
             Schema["items"] = {{"type", "number"}};
             Schema["minItems"] = 3;

@@ -247,14 +247,14 @@ struct CachedGpuMaterial {
 struct TransparentStringHash {
     using is_transparent = void;
 
-    [[nodiscard]] usize operator()(std::string_view Txt) const noexcept {
-        return std::hash<std::string_view>{}(Txt);
+    [[nodiscard]] usize operator()(std::string_view Text) const noexcept {
+        return std::hash<std::string_view>{}(Text);
     }
-    [[nodiscard]] usize operator()(const std::string& Txt) const noexcept {
-        return std::hash<std::string_view>{}(Txt);
+    [[nodiscard]] usize operator()(const std::string& Text) const noexcept {
+        return std::hash<std::string_view>{}(Text);
     }
-    [[nodiscard]] usize operator()(const char* Txt) const noexcept {
-        return std::hash<std::string_view>{}(Txt);
+    [[nodiscard]] usize operator()(const char* Text) const noexcept {
+        return std::hash<std::string_view>{}(Text);
     }
 };
 
@@ -484,7 +484,7 @@ struct GpuAssetCache::ImplState {
                 .MipLevels = CpuTexture->Header.MipLevels,
                 .ArrayLayers = std::max(1u, CpuTexture->Header.ArrayLayers),
                 .Dimension = CpuTexture->Header.IsCubemap != 0 ? rhi::TextureDimension::TextureCube
-                                                               : rhi::TextureDimension::Tex2D,
+                                                               : rhi::TextureDimension::Texture2D,
                 .PixelFormat = ToRhiTextureFormat(CpuTexture->Header.PixelFormat),
                 .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
                 .DebugName = Key,

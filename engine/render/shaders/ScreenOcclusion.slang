@@ -22,8 +22,8 @@ struct ScreenOcclusionPushConstants {
     float2 InverseResolution;
     float NearPlane;
     float FarPlane;
-    float TangentHalfFovX;
-    float TangentHalfFovY;
+    float HalfFovSlopeX;
+    float HalfFovSlopeY;
     float AoRadiusM;
     float AoFalloffRange; // fraction of AoRadiusM
     float AoPower;
@@ -72,11 +72,11 @@ float ViewDepthFromDevice(float DeviceDepth) {
 
 float3 ViewPositionFromUv(float2 Uv, float ViewZ) {
     float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0) - Push.JitterNdc;
-    return float3(Ndc.x * Push.TangentHalfFovX * ViewZ, Ndc.y * Push.TangentHalfFovY * ViewZ, ViewZ);
+    return float3(Ndc.x * Push.HalfFovSlopeX * ViewZ, Ndc.y * Push.HalfFovSlopeY * ViewZ, ViewZ);
 }
 
 float2 UvFromViewPosition(float3 P) {
-    float2 Ndc = float2(P.x / (P.z * Push.TangentHalfFovX), P.y / (P.z * Push.TangentHalfFovY)) + Push.JitterNdc;
+    float2 Ndc = float2(P.x / (P.z * Push.HalfFovSlopeX), P.y / (P.z * Push.HalfFovSlopeY)) + Push.JitterNdc;
     return float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
 }
 
@@ -121,7 +121,7 @@ float FastAcos(float X) {
 
 float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
     float3 V = normalize(-P);
-    float PixelSizeAtDepth = P.z * Push.TangentHalfFovY * 2.0 * Push.InverseResolution.y;
+    float PixelSizeAtDepth = P.z * Push.HalfFovSlopeY * 2.0 * Push.InverseResolution.y;
     float ScreenRadiusPx = Push.AoRadiusM / max(PixelSizeAtDepth, 1e-6);
     if (ScreenRadiusPx < 1.3) {
         return 1.0;
@@ -161,12 +161,12 @@ float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
 
             float3 Delta0 = LoadViewPosition(Uv + OffsetUv) - P;
             float3 Delta1 = LoadViewPosition(Uv - OffsetUv) - P;
-            float Dist0 = length(Delta0);
-            float Dist1 = length(Delta1);
-            float Cos0 = dot(Delta0 / max(Dist0, 1e-6), V);
-            float Cos1 = dot(Delta1 / max(Dist1, 1e-6), V);
-            float Weight0 = saturate(Dist0 * FalloffMultiplier + FalloffAdd);
-            float Weight1 = saturate(Dist1 * FalloffMultiplier + FalloffAdd);
+            float Distance0 = length(Delta0);
+            float Distance1 = length(Delta1);
+            float Cos0 = dot(Delta0 / max(Distance0, 1e-6), V);
+            float Cos1 = dot(Delta1 / max(Distance1, 1e-6), V);
+            float Weight0 = saturate(Distance0 * FalloffMultiplier + FalloffAdd);
+            float Weight1 = saturate(Distance1 * FalloffMultiplier + FalloffAdd);
             HorizonCos0 = max(HorizonCos0, lerp(LowCos0, Cos0, Weight0));
             HorizonCos1 = max(HorizonCos1, lerp(LowCos1, Cos1, Weight1));
         }

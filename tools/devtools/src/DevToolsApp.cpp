@@ -215,7 +215,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 }
                 break;
             }
-            case core::FieldKind::WorldPos64: {
+            case core::FieldKind::WorldPosition64: {
                 std::array<f64, 3> Coords = {0.0, 0.0, 0.0};
                 if (CurrentValue.is_array() && CurrentValue.size() == 3) {
                     Coords[0] = CurrentValue[0].get<f64>();

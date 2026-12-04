@@ -53,7 +53,7 @@ enum class FieldKind : u8 {
     Vec3 = 9,
     Vec4 = 10,
     Quat = 11,
-    WorldPos64 = 12,
+    WorldPosition64 = 12,
     Uuid = 13,
     Enum = 14,
 };
@@ -408,14 +408,14 @@ struct FieldCodec<Quat> {
 };
 
 template <>
-struct FieldCodec<WorldPos64> {
-    static constexpr FieldKind Kind = FieldKind::WorldPos64;
+struct FieldCodec<WorldPosition64> {
+    static constexpr FieldKind Kind = FieldKind::WorldPosition64;
 
-    [[nodiscard]] static nlohmann::json ToJson(const WorldPos64& Value) {
+    [[nodiscard]] static nlohmann::json ToJson(const WorldPosition64& Value) {
         return nlohmann::json::array({Value.X, Value.Y, Value.Z});
     }
 
-    [[nodiscard]] static bool FromJson(const nlohmann::json& Json, WorldPos64& OutValue, std::string& OutError) {
+    [[nodiscard]] static bool FromJson(const nlohmann::json& Json, WorldPosition64& OutValue, std::string& OutError) {
         if (!Json.is_array() || Json.size() != 3 || !Json[0].is_number() || !Json[1].is_number() ||
             !Json[2].is_number()) {
             OutError = "expected [x, y, z] float64 world position array";
@@ -428,7 +428,7 @@ struct FieldCodec<WorldPos64> {
             OutError = "expected finite float64 world coordinates";
             return false;
         }
-        OutValue = WorldPos64{X, Y, Z};
+        OutValue = WorldPosition64{X, Y, Z};
         return true;
     }
 };

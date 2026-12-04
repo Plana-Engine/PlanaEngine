@@ -288,7 +288,7 @@ TEST_CASE(
     REQUIRE(!LoadedMesh->Vertices.empty());
     REQUIRE(LoadedMesh->HasExtraAttributes());
     REQUIRE((LoadedMesh->Header.VertexFlags & plana::asset::MeshVertexFlags::HasColor0) != 0u);
-    REQUIRE((LoadedMesh->Header.VertexFlags & plana::asset::MeshVertexFlags::HasTextureCoord1) != 0u);
+    REQUIRE((LoadedMesh->Header.VertexFlags & plana::asset::MeshVertexFlags::HasTextureCoordinate1) != 0u);
     REQUIRE(LoadedMesh->Submeshes.front().LodCount >= 2u);
 
     // Calling LoadMeshSync from inside a ReadChunkAsync completion callback must not self-deadlock

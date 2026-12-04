@@ -114,7 +114,7 @@ public:
 
     // Impulse, force, velocity & character teleport helpers
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
-    void AddImpulseAtPosition(world::EntityId Entity, const core::Vec3& ImpulseNs, const core::WorldPos64& Point);
+    void AddImpulseAtPosition(world::EntityId Entity, const core::Vec3& ImpulseNs, const core::WorldPosition64& Point);
     void AddForce(world::EntityId Entity, const core::Vec3& ForceN, bool Activate = false);
     void SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps);
     void SetAngularVelocity(world::EntityId Entity, const core::Vec3& AngularVelocityRad);
@@ -124,18 +124,18 @@ public:
     void ActivateBody(world::EntityId Entity);
     void TeleportCharacter(
         world::EntityId Entity,
-        const core::WorldPos64& Position,
+        const core::WorldPosition64& Position,
         const core::Quat& Rotation,
         bool ZeroVelocity = true
     );
 
     [[nodiscard]] std::span<const CollisionContactEvent> GetLastStepContacts() const noexcept;
 
-    // Emits GPU-independent WorldPos64 debug lines into DebugDrawBuffer (zero plana::render dep).
+    // Emits GPU-independent WorldPosition64 debug lines into DebugDrawBuffer (zero plana::render dep).
     void EmitDebugDraw(
         const world::World& TargetWorld,
         world::DebugDrawBuffer& OutDebugDraw,
-        const core::WorldPos64& ViewOrigin,
+        const core::WorldPosition64& ViewOrigin,
         const PhysicsDebugDrawSettings& Settings
     ) const;
 

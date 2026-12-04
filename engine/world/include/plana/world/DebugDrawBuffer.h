@@ -10,8 +10,8 @@
 namespace plana::world {
 
 struct DebugLineCommand {
-    core::WorldPos64 Start{};
-    core::WorldPos64 End{};
+    core::WorldPosition64 Start{};
+    core::WorldPosition64 End{};
     core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
     bool DepthTest = true;
     // 0 = persistent until Clear(), >= 1 = decrements after each RenderSync/AdvanceFrame.
@@ -19,19 +19,19 @@ struct DebugLineCommand {
 };
 
 // GPU-independent debug primitive stream owned by plana::world so simulation subsystems (Physics,
-// AI, Agent) can emit WorldPos64 debug geometry without referencing plana::render.
+// AI, Agent) can emit WorldPosition64 debug geometry without referencing plana::render.
 class DebugDrawBuffer {
 public:
     void AddLine(
-        const core::WorldPos64& Start,
-        const core::WorldPos64& End,
+        const core::WorldPosition64& Start,
+        const core::WorldPosition64& End,
         const core::Vec4& Color = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f},
         bool DepthTest = true,
         u32 DurationFrames = 1
     );
 
     void AddWireBox(
-        const core::WorldPos64& Center,
+        const core::WorldPosition64& Center,
         const core::Vec3& HalfExtents,
         const core::Quat& Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
         const core::Vec4& Color = core::Vec4{0.2f, 0.95f, 0.35f, 1.0f},
@@ -40,7 +40,7 @@ public:
     );
 
     void AddWireSphere(
-        const core::WorldPos64& Center,
+        const core::WorldPosition64& Center,
         f32 Radius,
         const core::Vec4& Color = core::Vec4{0.25f, 0.75f, 1.0f, 1.0f},
         u32 Segments = 16,
@@ -49,7 +49,7 @@ public:
     );
 
     void AddWorldAxes(
-        const core::WorldPos64& Origin,
+        const core::WorldPosition64& Origin,
         f32 AxisLength = 1.0f,
         bool DepthTest = true,
         u32 DurationFrames = 1

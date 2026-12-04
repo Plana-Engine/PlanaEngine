@@ -963,18 +963,18 @@ bool Device::Initialize(const DeviceConfig& Config) {
     u32 BestQueueFamily = 0;
 
     for (VkPhysicalDevice Candidate : PhysicalDevices) {
-        VkPhysicalDeviceVulkan13Features Feat13{};
-        Feat13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
-        VkPhysicalDeviceVulkan12Features Feat12{};
-        Feat12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
-        Feat12.pNext = &Feat13;
-        VkPhysicalDeviceVulkan11Features Feat11{};
-        Feat11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
-        Feat11.pNext = &Feat12;
-        VkPhysicalDeviceFeatures2 Feat2{};
-        Feat2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-        Feat2.pNext = &Feat11;
-        vkGetPhysicalDeviceFeatures2(Candidate, &Feat2);
+        VkPhysicalDeviceVulkan13Features Features13{};
+        Features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+        VkPhysicalDeviceVulkan12Features Features12{};
+        Features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+        Features12.pNext = &Features13;
+        VkPhysicalDeviceVulkan11Features Features11{};
+        Features11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+        Features11.pNext = &Features12;
+        VkPhysicalDeviceFeatures2 Features2{};
+        Features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        Features2.pNext = &Features11;
+        vkGetPhysicalDeviceFeatures2(Candidate, &Features2);
 
         VkPhysicalDeviceProperties Props{};
         vkGetPhysicalDeviceProperties(Candidate, &Props);
@@ -982,10 +982,10 @@ bool Device::Initialize(const DeviceConfig& Config) {
         if (Props.apiVersion < VK_API_VERSION_1_3) {
             continue;
         }
-        if (Feat13.dynamicRendering == VK_FALSE || Feat13.synchronization2 == VK_FALSE ||
-            Feat12.timelineSemaphore == VK_FALSE || Feat12.descriptorIndexing == VK_FALSE ||
-            Feat12.bufferDeviceAddress == VK_FALSE || Feat12.scalarBlockLayout == VK_FALSE ||
-            Feat11.shaderDrawParameters == VK_FALSE || Feat2.features.drawIndirectFirstInstance == VK_FALSE) {
+        if (Features13.dynamicRendering == VK_FALSE || Features13.synchronization2 == VK_FALSE ||
+            Features12.timelineSemaphore == VK_FALSE || Features12.descriptorIndexing == VK_FALSE ||
+            Features12.bufferDeviceAddress == VK_FALSE || Features12.scalarBlockLayout == VK_FALSE ||
+            Features11.shaderDrawParameters == VK_FALSE || Features2.features.drawIndirectFirstInstance == VK_FALSE) {
             continue;
         }
 
@@ -1898,7 +1898,7 @@ TextureHandle Device::CreateTexture(const TextureDescription& Description) {
     }
 
     const bool IsCube = (Description.Dimension == TextureDimension::TextureCube);
-    const bool Is3D = (Description.Dimension == TextureDimension::Tex3D || Description.Depth > 1);
+    const bool Is3D = (Description.Dimension == TextureDimension::Texture3D || Description.Depth > 1);
     const u32 EffectiveLayers = IsCube ? 6u : (Is3D ? 1u : std::max<u32>(1u, Description.ArrayLayers));
 
     VkImageCreateInfo ImageInfo{
@@ -1949,7 +1949,7 @@ TextureHandle Device::CreateTexture(const TextureDescription& Description) {
         ViewType = VK_IMAGE_VIEW_TYPE_CUBE;
     } else if (Is3D) {
         ViewType = VK_IMAGE_VIEW_TYPE_3D;
-    } else if (Description.Dimension == TextureDimension::Tex2DArray || EffectiveLayers > 1u) {
+    } else if (Description.Dimension == TextureDimension::Texture2DArray || EffectiveLayers > 1u) {
         ViewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
     }
 
@@ -2001,7 +2001,7 @@ TextureHandle Device::CreateTexture(const TextureDescription& Description) {
     Slot.Description.MipLevels = ImageInfo.mipLevels;
     Slot.Description.ArrayLayers = EffectiveLayers;
     if (Is3D) {
-        Slot.Description.Dimension = TextureDimension::Tex3D;
+        Slot.Description.Dimension = TextureDimension::Texture3D;
     }
     Slot.NativeFormat = NativeFormat;
     Slot.AspectMask = Aspect;
@@ -2097,7 +2097,7 @@ bool Device::UploadTextureSubresources(
         }
         const u32 MipW = std::max(1u, DestinationSlot->Description.Width >> Slice.MipLevel);
         const u32 MipH = std::max(1u, DestinationSlot->Description.Height >> Slice.MipLevel);
-        const u32 MipD = (DestinationSlot->Description.Dimension == TextureDimension::Tex3D)
+        const u32 MipD = (DestinationSlot->Description.Dimension == TextureDimension::Texture3D)
             ? std::max(1u, DestinationSlot->Description.Depth >> Slice.MipLevel)
             : 1u;
         const u64 ExpectedBytes =

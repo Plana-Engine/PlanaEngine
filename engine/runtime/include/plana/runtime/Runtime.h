@@ -281,7 +281,7 @@ public:
     // Returns 1 when a reload was applied.
     u32 PollShaderHotReload();
 
-    // Extracts an immutable RenderScene snapshot from ActiveWorld (WorldPos64 -> Camera-Relative).
+    // Extracts an immutable RenderScene snapshot from ActiveWorld (WorldPosition64 -> Camera-Relative).
     [[nodiscard]] render::RenderScene BuildWorldRenderScene(const RenderExtractOptions& Options = {});
 
     // Synchronizes ActiveWorld to Renderer and captures an RGBA8 offscreen image on demand.
