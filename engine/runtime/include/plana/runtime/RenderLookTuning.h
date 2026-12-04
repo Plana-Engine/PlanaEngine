@@ -83,6 +83,8 @@ struct PostProcessLookParams {
     f32 BloomIntensity = 0.06f;
     f32 BloomScatter = 0.7f;
     u32 BloomMipCount = 5;
+    f32 BloomDiffusionStrength = 0.0f;
+    f32 BloomDiffusionScatterFraction = 0.8f;
 
     bool ColorGradingEnabled = false;
     core::Vec3 ShadowTint{1.0f, 1.0f, 1.0f};

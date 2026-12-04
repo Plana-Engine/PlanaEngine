@@ -6,6 +6,7 @@ add_library(plana_render STATIC
     src/MeshLod.cpp
     src/MotionHistory.cpp
     src/ProceduralGeometry.cpp
+    src/ReflectionProbePlan.cpp
     src/RenderGraph.cpp
     src/Renderer.cpp
     src/RendererPipelines.cpp

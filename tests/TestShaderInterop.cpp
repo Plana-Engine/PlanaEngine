@@ -86,6 +86,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"CullFilterDoubleSided", interop::CullFilterDoubleSided},
         {"CullFilterOutline", interop::CullFilterOutline},
         {"CullFilterHairStencil", interop::CullFilterHairStencil},
+        {"CullFilterStaticOnly", interop::CullFilterStaticOnly},
         {"ToonFlagDisableOutline", plana::asset::MaterialToonFlags::DisableOutline},
         {"ToonFlagHasShadeColor", plana::asset::MaterialToonFlags::HasShadeColor},
         {"ToonFlagDisableSeeThrough", plana::asset::MaterialToonFlags::DisableSeeThrough},

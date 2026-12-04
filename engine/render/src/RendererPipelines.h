@@ -27,6 +27,8 @@ struct RendererShaders {
     rhi::ShaderHandle DebugLineVs{};
     rhi::ShaderHandle DebugLineFs{};
     rhi::ShaderHandle CullCs{};
+    rhi::ShaderHandle OcclusionCullCs{};
+    rhi::ShaderHandle DepthPyramidBuildCs{};
     rhi::ShaderHandle ShadowVs{};
     rhi::ShaderHandle ShadowFs{};
     rhi::ShaderHandle IblBakeVs{};
@@ -41,6 +43,8 @@ struct RendererShaders {
     rhi::ShaderHandle DofFs{};
     rhi::ShaderHandle MotionBlurVs{};
     rhi::ShaderHandle MotionBlurFs{};
+    rhi::ShaderHandle ReflectionProbeCaptureVs{};
+    rhi::ShaderHandle ReflectionProbeCaptureFs{};
     rhi::ShaderHandle ScreenOcclusionVs{};
     rhi::ShaderHandle ScreenOcclusionFs{};
     rhi::ShaderHandle ScreenOcclusionDenoiseFs{};
@@ -78,6 +82,8 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle DebugLineDepthPipeline{};
     rhi::GraphicsPipelineHandle DebugLineOverlayPipeline{};
     rhi::ComputePipelineHandle CullPipeline{};
+    rhi::ComputePipelineHandle OcclusionCullPipeline{};
+    rhi::ComputePipelineHandle DepthPyramidBuildPipeline{};
     rhi::ComputePipelineHandle HistogramBuildPipeline{};
     rhi::ComputePipelineHandle ExposureAdaptPipeline{};
     rhi::GraphicsPipelineHandle ShadowPipeline{};
@@ -96,6 +102,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle SeeThroughDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle DofPipeline{};
     rhi::GraphicsPipelineHandle MotionBlurPipeline{};
+    rhi::GraphicsPipelineHandle ReflectionProbeCapturePipeline{};
     rhi::GraphicsPipelineHandle ScreenOcclusionPipeline{};
     rhi::GraphicsPipelineHandle ScreenOcclusionDenoisePipeline{};
     rhi::GraphicsPipelineHandle BloomPipeline{};

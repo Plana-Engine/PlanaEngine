@@ -28,12 +28,14 @@ static const uint PassFlagWireframe = 8u;         // Wireframe visualization mod
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuReflectionProbe> ReflectionProbeBuffers[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
 [[vk::push_constant]] ConstantBuffer<PbrPushConstants> Push;
 
 #include "LocalLighting.slang"
+#include "ReflectionProbes.slang"
 #include "ToonShading.slang"
 
 struct PbrVertexInput {
@@ -496,7 +498,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         ShadingModel = (Instance.Flags >> InstanceOverrideModelShift) & InstanceOverrideModelMask;
     }
 
-    float3 V = normalize(-Input.CameraRelativePosition);
+    float3 V = normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
     float3 L = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunIntensity = Globals.SunDirectionAndIntensity.w;
     float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunIntensity;
@@ -592,23 +594,14 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         float3 FAmbient = FresnelSchlickRoughness(NdotV, F0, Roughness);
         float3 KdAmbient = 1.0 - FAmbient;
 
-        float3 Irradiance = Globals.SkyHorizonColor.rgb * 0.5;
-        if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
-            Irradiance =
-                BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)]
-                    .SampleLevel(N, 0.0)
-                    .rgb;
-        }
+        ProbeBlend Probes = ComputeProbeBlend(Globals, Input.CameraRelativePosition);
+        float3 Irradiance = SampleBlendedIrradiance(Globals, Probes, N);
 
         float3 R = reflect(-V, N);
-        float3 PrefilteredSpecular = Irradiance;
-        if (Globals.PrefilteredCubeBindless != 0xFFFFFFFFu) {
-            float MaxReflectionLod = 4.0;
-            PrefilteredSpecular =
-                BindlessCubemaps[NonUniformResourceIndex(Globals.PrefilteredCubeBindless)]
-                    .SampleLevel(R, Roughness * MaxReflectionLod)
-                    .rgb;
-        }
+        float MaxReflectionLod = 4.0;
+        float3 PrefilteredSpecular =
+            SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, R, Roughness * MaxReflectionLod,
+                                  Irradiance);
 
         float2 EnvironmentBrdf = float2(1.0 - Roughness, 0.02);
         if (Globals.BrdfLutBindless != 0xFFFFFFFFu) {

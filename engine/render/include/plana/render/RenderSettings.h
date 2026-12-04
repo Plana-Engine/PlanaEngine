@@ -76,6 +76,10 @@ struct RenderBloomSettings {
     f32 Intensity = 0.06f;
     f32 Scatter = 0.7f;
     u32 MipCount = 5;
+    // Bloom diffusion: a second chain without a threshold that tone mapping lightens toward, for a soft glow
+    // around every lit area. 0 turns it off; it runs only while bloom is enabled.
+    f32 DiffusionStrength = 0.0f;
+    f32 DiffusionScatterFraction = 0.8f;
 };
 
 // Stylized color grading applied after tone mapping (Shadow / Midtone / Highlight tints + LUT).
@@ -124,6 +128,8 @@ struct RenderPostProcessSettings {
     f32 AdaptationSpeed = 3.0f;
     bool ForceInstantExposure = false;
     bool GpuCullingEnabled = true;
+    // Two-phase depth pyramid occlusion culling of the main view (needs GPU culling; runs the depth prepass).
+    bool OcclusionCullingEnabled = true;
     u32 VisualizationMode = 0;
     RenderDepthOfFieldSettings DepthOfField{};
     RenderMotionBlurSettings MotionBlur{};
@@ -232,7 +238,8 @@ struct RenderToonSettings {
 
 // Local light settings (engine tuning).
 struct RenderLocalLightSettings {
-    // CastShadows spot lights that get a shadow atlas tile, by priority (0 = no local shadows).
+    // CastShadows spot and point lights that get shadow atlas tiles, by priority (0 = no local shadows). A point
+    // light takes six tiles; at most interop::LocalShadowViewCount tiles fit in one frame.
     u32 MaxShadowedLights = 8;
     u32 ShadowAtlasResolution = 2048;
 };

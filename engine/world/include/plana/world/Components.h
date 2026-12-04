@@ -187,8 +187,8 @@ struct PointLightComponent {
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
     f32 IntensityLm = 1000.0f;
     f32 RangeM = 8.0f;
-    // CastShadows has no effect yet (only spot lights get shadow tiles). VolumetricScale scales this light's
-    // in-scatter in the volumetric fog.
+    // CastShadows gives the light six cube-face tiles in the local shadow atlas (by priority, like spot lights).
+    // VolumetricScale scales this light's in-scatter in the volumetric fog.
     bool CastShadows = false;
     f32 VolumetricScale = 1.0f;
 
@@ -208,6 +208,21 @@ struct SpotLightComponent {
     // Toon characters take their ramp / face shadow direction from this light instead of the sun (first enabled
     // one in entity order).
     bool ToonKeyLight = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Box reflection / light probe: captures the static scene around the entity position into cubemaps, which replace
+// the sky IBL for diffuse and specular light inside the box (box-projected reflections, fading out over
+// BlendDistanceM at the box faces). The box is axis-aligned; entity rotation and scale are ignored. Characters are
+// left out of the capture. The renderer recaptures when the probe moves or its fields change, and after asset loads.
+struct ReflectionProbeComponent {
+    bool Enabled = true;
+    core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
+    f32 BlendDistanceM = 1.0f;
+    f32 IntensityScale = 1.0f;
+    // Bump to force a recapture (for example after a lighting change the renderer cannot see).
+    u32 RecaptureCounter = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

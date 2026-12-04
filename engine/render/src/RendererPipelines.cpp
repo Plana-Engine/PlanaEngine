@@ -80,6 +80,22 @@ using rhi::ShaderStage;
             &Shaders::CullCs
         ),
         Stage(
+            "OcclusionCulling",
+            "OcclusionCulling.slang",
+            "CullMain",
+            ShaderStage::Compute,
+            "OcclusionCullCS",
+            &Shaders::OcclusionCullCs
+        ),
+        Stage(
+            "OcclusionCulling",
+            "OcclusionCulling.slang",
+            "BuildDepthPyramid",
+            ShaderStage::Compute,
+            "DepthPyramidBuildCS",
+            &Shaders::DepthPyramidBuildCs
+        ),
+        Stage(
             "ShadowDepth",
             "ShadowDepth.slang",
             "VertexMain",
@@ -155,6 +171,22 @@ using rhi::ShaderStage;
             ShaderStage::Fragment,
             "MotionBlurFS",
             &Shaders::MotionBlurFs
+        ),
+        Stage(
+            "ReflectionProbeCapture",
+            "ReflectionProbeCapture.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "ReflectionProbeCaptureVS",
+            &Shaders::ReflectionProbeCaptureVs
+        ),
+        Stage(
+            "ReflectionProbeCapture",
+            "ReflectionProbeCapture.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "ReflectionProbeCaptureFS",
+            &Shaders::ReflectionProbeCaptureFs
         ),
         Stage(
             "ScreenOcclusion",
@@ -546,6 +578,20 @@ using rhi::ShaderStage;
             .DebugName = "GpuCullInstancesPipeline",
         };
     }));
+    Out.push_back(Compute("OcclusionCullPipeline", &Pipes::OcclusionCullPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.OcclusionCullCs,
+            .PushConstantBytes = sizeof(OcclusionCullPushConstants),
+            .DebugName = "OcclusionCullPipeline",
+        };
+    }));
+    Out.push_back(Compute("DepthPyramidBuildPipeline", &Pipes::DepthPyramidBuildPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.DepthPyramidBuildCs,
+            .PushConstantBytes = sizeof(DepthPyramidBuildPushConstants),
+            .DebugName = "DepthPyramidBuildPipeline",
+        };
+    }));
     Out.push_back(Compute("LuminanceHistogramPipeline", &Pipes::HistogramBuildPipeline, [](const Shaders& S) {
         return rhi::ComputePipelineDescription{
             .ComputeShader = S.HistogramBuildCs,
@@ -702,6 +748,17 @@ using rhi::ShaderStage;
             "MotionBlurPipeline"
         );
     }));
+    Out.push_back(
+        Graphics("ReflectionProbeCapturePipeline", &Pipes::ReflectionProbeCapturePipeline, [](const Shaders& S) {
+            return FullscreenDescription(
+                S.ReflectionProbeCaptureVs,
+                S.ReflectionProbeCaptureFs,
+                rhi::Format::RGBA16Float,
+                sizeof(ReflectionProbeCapturePushConstants),
+                "ReflectionProbeCapturePipeline"
+            );
+        })
+    );
     // Screen-space AO + sun contact shadows: optional, a failure only turns the effect off.
     Out.push_back(Graphics(
         "ScreenOcclusionPipeline",

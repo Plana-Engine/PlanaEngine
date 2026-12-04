@@ -76,6 +76,8 @@ inline constexpr u32 CullFilterSingleSided = 2u;
 inline constexpr u32 CullFilterDoubleSided = 4u;
 inline constexpr u32 CullFilterOutline = 8u;
 inline constexpr u32 CullFilterHairStencil = 16u;
+// Static geometry only (no skinned instances): reflection probe captures leave out characters.
+inline constexpr u32 CullFilterStaticOnly = 32u;
 
 // Slots of the per-frame indirect draw buffer; each culling dispatch fills one slot. The shadow
 // cascades take slots [IndirectViewShadowCascade0, IndirectViewShadowCascade0 + cascade count).
@@ -84,10 +86,16 @@ inline constexpr u32 IndirectViewMainSingleSided = 4u;
 inline constexpr u32 IndirectViewMainDoubleSided = 5u;
 inline constexpr u32 IndirectViewOutline = 6u;
 inline constexpr u32 IndirectViewHairStencil = 7u;
-// Spot light shadow atlas tiles take slots [IndirectViewLocalShadow0, IndirectViewLocalShadow0 +
-// LocalShadowViewCount).
+// Local light shadow atlas tiles (one per spot, six per point light) take slots [IndirectViewLocalShadow0,
+// IndirectViewLocalShadow0 + LocalShadowViewCount).
 inline constexpr u32 IndirectViewLocalShadow0 = 8u;
-inline constexpr u32 LocalShadowViewCount = 8u;
-inline constexpr u32 IndirectViewCount = IndirectViewLocalShadow0 + LocalShadowViewCount;
+inline constexpr u32 LocalShadowViewCount = 32u;
+// The six cube faces of the reflection probe captured this frame.
+inline constexpr u32 IndirectViewProbeFace0 = IndirectViewLocalShadow0 + LocalShadowViewCount;
+inline constexpr u32 ProbeFaceViewCount = 6u;
+// Main view instances the late occlusion culling phase found newly visible (OcclusionCulling.slang).
+inline constexpr u32 IndirectViewMainLateSingleSided = IndirectViewProbeFace0 + ProbeFaceViewCount;
+inline constexpr u32 IndirectViewMainLateDoubleSided = IndirectViewMainLateSingleSided + 1u;
+inline constexpr u32 IndirectViewCount = IndirectViewMainLateDoubleSided + 1u;
 
 }  // namespace plana::render::interop

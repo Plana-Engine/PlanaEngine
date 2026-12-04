@@ -42,12 +42,15 @@ add_executable(plana_tests
     TestVolumetricsM7.cpp
     TestStageLightingM7.cpp
     TestMmdRig.cpp
+    TestBloomDiffusion.cpp
     TestMotionBlur.cpp
     TestMotionHistory.cpp
     TestMotionMatching.cpp
+    TestOcclusionCulling.cpp
     TestParticles.cpp
     TestPbrAndRenderM3.cpp
     TestPhysicsJolt.cpp
+    TestReflectionProbes.cpp
     TestProfileTuningStore.cpp
     TestRagdollAndHumanoidIk.cpp
     TestRhiAndRender.cpp
