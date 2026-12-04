@@ -27,6 +27,8 @@ struct AnimationRuntimeComponent {
     std::string ActiveCustomStateName;
     f32 StateTransitionElapsed = 1.0f;
     f32 StateLocalTimeSec = 0.0f;
+    // Index in the state's MovingClips playing since the state started, or -1 for its normal clip.
+    i32 StateMovingClip = -1;
     std::string ActiveUpperBodyAction;
 
     // Last evaluated local pose (the crossfade source and, while ragdoll-driven, the held pose), and the pose

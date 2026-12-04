@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -216,6 +217,53 @@ TEST_CASE("Standard mannequin: a state change does not apply the lean twice", "[
     Driver.Step(4.0f);
     const core::Vec3 After = Driver.BoneModel(asset::HumanoidBoneId::Head);
     CHECK(glm::length(After - Before) < 0.02f);
+}
+
+TEST_CASE("Standard mannequin: a running jump leaves from the foot on the ground", "[anim][jump][mannequin]") {
+    const QuietLog Quiet;
+    std::array<bool, 2> Chosen{};
+    for (int ExtraTicks = 0; ExtraTicks < 48; ExtraTicks += 12) {
+        MannequinDriver Driver;
+        for (int Tick = 0; Tick < 60 + ExtraTicks; ++Tick) {
+            Driver.Step(4.0f);
+        }
+        Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity)->LocomotionState =
+            anim::LocomotionAnimationState::Jumping;
+        const i32 Clip = Driver.Step(4.0f).StateMovingClip;
+        REQUIRE(Clip >= 0);
+        REQUIRE(Clip < 2);
+        Chosen[static_cast<usize>(Clip)] = true;
+    }
+    CHECK(Chosen[0]);
+    CHECK(Chosen[1]);
+
+    // From a standstill the state's normal clip plays.
+    MannequinDriver Standing;
+    Standing.Step(0.0f);
+    Standing.World.TryGet<anim::AnimatorComponent>(Standing.Entity)->LocomotionState =
+        anim::LocomotionAnimationState::Jumping;
+    CHECK(Standing.Step(0.0f).StateMovingClip == -1);
+}
+
+TEST_CASE(
+    "Standard mannequin: walking off always starts with the step the standing feet can take",
+    "[anim][mannequin]"
+) {
+    const QuietLog Quiet;
+    std::vector<f32> FirstPhases;
+    for (const f32 StalePhase : {0.0f, 0.25f, 0.5f, 0.75f}) {
+        MannequinDriver Driver;
+        for (int Tick = 0; Tick < 10; ++Tick) {
+            Driver.Step(0.0f);
+        }
+        auto* Animator = Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity);
+        Animator->NormalizedPhase = StalePhase;
+        Driver.Step(1.6f);
+        FirstPhases.push_back(Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity)->NormalizedPhase);
+    }
+    for (const f32 Phase : FirstPhases) {
+        CHECK(Phase == Catch::Approx(FirstPhases.front()).margin(0.01));
+    }
 }
 
 #endif

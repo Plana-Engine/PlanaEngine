@@ -190,15 +190,16 @@ void ApplyLandingAbsorption(
     std::vector<u8>& ScratchVisitState
 );
 
-// Scales each foot's offset from the hips along the travel direction by clamp(CharacterSpeed / ClipSpeed) and
-// solves the legs to the new spots. Needs current model matrices; updates them.
+// Scales each foot's offset from the hips by clamp(CharacterSpeed / ClipSpeed), turns it from where the clip's steps go
+// (ClipVelocityMps, character-local left and forward) to where the character travels, and solves the legs to the new
+// spots. Needs current model matrices; updates them.
 void ApplyStrideWarping(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
     const StrideWarpingComponent& Settings,
     const LocomotionFrameInfo& Frame,
     const core::Vec3& VelocityMps,
-    f32 ClipSpeedMps,
+    const core::Vec2& ClipVelocityMps,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,

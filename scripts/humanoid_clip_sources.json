@@ -41,17 +41,6 @@
       "window_sec": [5.9, 95.5]
     },
     {
-      "animation": "Jump_Start",
-      "file": "ual/UAL1_Standard.glb",
-      "find_loop": false,
-      "fps": 30,
-      "license": "CC0 1.0",
-      "loop": false,
-      "name": "Jump",
-      "source_label": "Quaternius Universal Animation Library (Standard), animation Jump_Start",
-      "window_sec": [0.13, 1.33]
-    },
-    {
       "animation": "Driving_Loop",
       "file": "ual/UAL1_Standard.glb",
       "find_loop": false,

@@ -522,7 +522,7 @@ TEST_CASE("Stride warping lengthens the stride along the travel direction", "[an
         Settings,
         Frame,
         core::Vec3{0.0f, 0.0f, 2.4f},
-        2.0f,
+        core::Vec2{0.0f, 2.0f},
         State,
         Pose,
         Model,
@@ -543,7 +543,7 @@ TEST_CASE("Stride warping lengthens the stride along the travel direction", "[an
         Settings,
         Frame,
         core::Vec3{0.0f, 0.0f, 10.0f},
-        2.0f,
+        core::Vec2{0.0f, 2.0f},
         State,
         Pose,
         Model,
@@ -551,6 +551,42 @@ TEST_CASE("Stride warping lengthens the stride along the travel direction", "[an
         Visit
     );
     CHECK(State.StrideRatio == Catch::Approx(Settings.MaxStrideRatio));
+}
+
+TEST_CASE("Stride warping points forward steps along a sideways travel", "[anim][stride]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    anim::LocomotionAdjustmentState State;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+    Pose[3].Rotation = glm::angleAxis(-0.18f, core::Vec3{1.0f, 0.0f, 0.0f});
+    Pose[6].Rotation = glm::angleAxis(0.18f, core::Vec3{1.0f, 0.0f, 0.0f});
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+    const core::Vec3 Hips = ModelPosition(Model, 0);
+    const core::Vec3 LeftBefore = ModelPosition(Model, 5);
+    const core::Vec3 RightBefore = ModelPosition(Model, 8);
+
+    // Facing +Z, still travelling to +X while the body turns.
+    anim::ApplyStrideWarping(
+        Skeleton,
+        LegJoints(),
+        anim::StrideWarpingComponent{},
+        anim::LocomotionFrameInfo{.DeltaSec = 1.0f / 60.0f},
+        core::Vec3{2.0f, 0.0f, 0.0f},
+        core::Vec2{0.0f, 2.0f},
+        State,
+        Pose,
+        Model,
+        Skinning,
+        Visit
+    );
+    const core::Vec3 LeftAfter = ModelPosition(Model, 5);
+    const core::Vec3 RightAfter = ModelPosition(Model, 8);
+    CHECK(LeftAfter.x - LeftBefore.x == Catch::Approx(LeftBefore.z - Hips.z).margin(5e-3f));
+    CHECK(RightAfter.x - RightBefore.x == Catch::Approx(RightBefore.z - Hips.z).margin(5e-3f));
+    CHECK(LeftAfter.z == Catch::Approx(Hips.z).margin(5e-3f));
+    CHECK(RightAfter.z == Catch::Approx(Hips.z).margin(5e-3f));
 }
 
 #if defined(PLANA_TEST_CONTENT_DIR)

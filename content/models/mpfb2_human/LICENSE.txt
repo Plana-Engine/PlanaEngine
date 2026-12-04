@@ -5,7 +5,9 @@ Rig: MPFB2 Game-Engine 53-bone humanoid + MPFB2 expression targets + 13 calibrat
 
 Animation clips from motion capture (retargeted by scripts/retarget_humanoid_clips.py):
 - Idle: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID (CC BY 4.0)
-- Jump: Quaternius Universal Animation Library (Standard), animation Jump_Start (CC0 1.0)
+- Jump: PlanaEngine, scripts/author_jump_clips.py (CC0 1.0)
+- JumpRun: PlanaEngine, scripts/author_jump_clips.py (CC0 1.0)
+- JumpRunMirror: PlanaEngine, scripts/author_jump_clips.py (CC0 1.0)
 - MM_BR: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BR (CC BY 4.0)
 - MM_BRMirror: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BR, mirrored left-right (CC BY 4.0)
 - MM_BW: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BW (CC BY 4.0)
