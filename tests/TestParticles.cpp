@@ -26,7 +26,7 @@
 #include "plana/world/World.h"
 
 // Particle emitters (world::ParticleEmitterComponent) and their simulation (world::ParticleSimulation): emission,
-// lifetime, determinism, detached pools; the sample games' muzzle flash, impact debris and landing dust; and the
+// lifetime, determinism, detached pools; the sample games' muzzle flash, impact debris and goal sparkles; and the
 // particle pass drawing them (frames saved for review when PLANA_TEST_IMAGE_DIR is set).
 
 namespace {
@@ -330,7 +330,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Particles: the third-person sample kicks up dust on landing and sparkles over the goal",
+    "Particles: the third-person sample sparkles over the goal",
     "[particles][game_project][third_person_sample]"
 ) {
     ParticleSampleSession<games::third_person_sample::ThirdPersonSampleModule> Session(ThirdPersonScene, false);
@@ -338,20 +338,6 @@ TEST_CASE(
     REQUIRE(Session.Step(30).contains("result"));
     // The goal emits continuously (14 per second).
     CHECK(Session.LiveParticlesOf("GoalSparkles") > 0u);
-    CHECK(Session.LiveParticlesOf("LandingDustEffect") == 0u);
-
-    // One jump in place: the landing (about 1 s later) bursts the dust once.
-    REQUIRE(Session.Step(1, OneAction("jump")).contains("result"));
-    u32 MostDust = 0;
-    for (int Frame = 0; Frame < 90; ++Frame) {
-        REQUIRE(Session.Step(1).contains("result"));
-        MostDust = std::max(MostDust, Session.LiveParticlesOf("LandingDustEffect"));
-    }
-    CHECK(MostDust == 18u);
-    const world::EntityId Player = Session.Engine.GetWorld().FindEntityByName("PlayerMannequin");
-    const auto* Dust = Session.Engine.GetWorld().TryGet<games::third_person_sample::LandingDustComponent>(Player);
-    REQUIRE(Dust != nullptr);
-    CHECK(Dust->Landings == 1u);
 }
 
 namespace {
@@ -446,24 +432,19 @@ TEST_CASE("Particles: the particle pass draws the sample effects", "[particles][
     CHECK(MeanAbsoluteDifference((*ShotFrames)[1].first, (*ShotFrames)[1].second) > 1e-4);
     CHECK(ShotDifference > 1e-4);
 
-    // Third person: the goal sparkles, then the dust of one jump's landing.
-    std::vector<CaptureStep> JumpScript = {
-        {.Frames = 30, .Inputs = nlohmann::json::array(), .Name = "tps_ready"},
-        {.Frames = 1, .Inputs = OneAction("jump"), .Name = "tps_jump"},
+    // Third person: the goal sparkles.
+    const std::vector<CaptureStep> GoalScript = {
+        {.Frames = 30, .Inputs = nlohmann::json::array(), .Name = "tps_goal_30"},
+        {.Frames = 30, .Inputs = nlohmann::json::array(), .Name = "tps_goal_60"},
     };
-    for (int Tick = 50; Tick <= 74; Tick += 4) {
-        JumpScript.push_back(
-            {.Frames = 4, .Inputs = nlohmann::json::array(), .Name = std::format("tps_land_{}", Tick)}
-        );
-    }
-    JumpScript[2].Frames = 49;
-    const auto JumpFrames =
-        CaptureWithAndWithout<games::third_person_sample::ThirdPersonSampleModule>(ThirdPersonScene, JumpScript);
-    if (!JumpFrames.has_value()) {
+    const auto GoalFrames =
+        CaptureWithAndWithout<games::third_person_sample::ThirdPersonSampleModule>(ThirdPersonScene, GoalScript);
+    if (!GoalFrames.has_value()) {
         FAIL("the third person sample did not initialize");
         return;
     }
-    double JumpDifference = 0.0;
-    SaveAndCompare(JumpScript, *JumpFrames, JumpDifference);
-    CHECK(JumpDifference > 1e-4);
+    double GoalDifference = 0.0;
+    SaveAndCompare(GoalScript, *GoalFrames, GoalDifference);
+    // The sparkles are small and far from the camera, so they touch few pixels (frames without them are identical).
+    CHECK(GoalDifference > 1e-6);
 }

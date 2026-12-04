@@ -283,31 +283,9 @@ def build_side_stations(new_uuid):
 
 
 def build_effects(new_uuid):
-    """Particle emitters: dust the landing character kicks up, and sparkles rising from the goal platform."""
+    """Particle emitter: sparkles rising from the goal platform."""
     goal_top_m = RISER_M * RISER_COUNT
     goal_center_z = FIRST_RISER_Z_M + TREAD_M * (RISER_COUNT - 1) + GOAL_PLATFORM_DEPTH_M * 0.5
-    dust = {
-        "name": "LandingDustEffect",
-        "tag": "Effect",
-        "uuid": new_uuid(),
-        "components": {
-            # Soft gray puffs spreading low around the feet (the burst points up; the wide cone fans them out).
-            "ParticleEmitter": particle_emitter(
-                acceleration_mps2=(0.0, 0.25, 0.0),
-                burst_count=18,
-                cone_angle_deg=80.0,
-                drag_per_sec=3.0,
-                end_color=(0.5, 0.43, 0.35, 0.0),
-                end_size_m=0.75,
-                lifetime_sec=0.9,
-                spawn_radius_m=0.15,
-                speed_mps=1.8,
-                start_color=(0.48, 0.41, 0.33, 0.85),
-                start_size_m=0.25,
-            ),
-            "Transform": transform((0.0, 0.0, 0.0)),
-        },
-    }
     sparkles = {
         "name": "GoalSparkles",
         "tag": "Effect",
@@ -331,7 +309,7 @@ def build_effects(new_uuid):
             "Transform": transform((0.0, goal_top_m + 0.1, goal_center_z), rotation_x(-90.0)),
         },
     }
-    return [dust, sparkles]
+    return [sparkles]
 
 
 def main():
@@ -341,10 +319,7 @@ def main():
     entities += build_riser_course(new_uuid)
     entities += build_side_stations(new_uuid)
     # Added after the rest so existing entities keep their uuids.
-    effects = build_effects(new_uuid)
-    player = entities[len(camera_and_world)]
-    player["components"]["LandingDust"] = {"emitter": effects[0]["uuid"], "enabled": True, "min_fall_speed_mps": 2.5}
-    entities += effects
+    entities += build_effects(new_uuid)
     scene = {
         "entities": entities,
         "required_game_module": "ThirdPersonSample",
