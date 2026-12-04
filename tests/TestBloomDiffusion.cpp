@@ -48,18 +48,23 @@ namespace {
     Cube.Rotation = glm::angleAxis(0.6f, core::Vec3{0.0f, 1.0f, 0.0f});
     Scene.Objects.push_back(Cube);
 
-    const std::array<core::Vec3, 3> LampColors{
-        core::Vec3{8.0f, 5.0f, 2.0f},
-        core::Vec3{2.0f, 5.0f, 8.0f},
-        core::Vec3{8.0f, 2.0f, 6.0f},
+    // Lamps beside the cube, in front of it, so each one and its glow stay in view.
+    struct Lamp {
+        core::Vec3 Position;
+        core::Vec3 Radiance;
     };
-    for (usize Index = 0; Index < LampColors.size(); ++Index) {
-        render::RenderParticle Lamp{};
-        Lamp.WorldPosition = core::WorldPosition64{-1.2 + (1.2 * static_cast<f64>(Index)), 1.0, -3.6};
-        Lamp.SizeM = 0.25f;
-        Lamp.EmissiveRadiance = LampColors[Index];
-        Lamp.Lit = false;
-        Scene.Particles.push_back(Lamp);
+    const std::array<Lamp, 3> Lamps{
+        Lamp{.Position = core::Vec3{-1.3f, 0.9f, -2.5f}, .Radiance = core::Vec3{30.0f, 18.0f, 6.0f}},
+        Lamp{.Position = core::Vec3{1.3f, 0.9f, -2.5f}, .Radiance = core::Vec3{6.0f, 18.0f, 30.0f}},
+        Lamp{.Position = core::Vec3{1.3f, -0.8f, -2.5f}, .Radiance = core::Vec3{30.0f, 6.0f, 22.0f}},
+    };
+    for (const Lamp& Entry : Lamps) {
+        render::RenderParticle Sprite{};
+        Sprite.WorldPosition = core::WorldPosition64{Entry.Position.x, Entry.Position.y, Entry.Position.z};
+        Sprite.SizeM = 0.2f;
+        Sprite.EmissiveRadiance = Entry.Radiance;
+        Sprite.Lit = false;
+        Scene.Particles.push_back(Sprite);
     }
     return Scene;
 }
