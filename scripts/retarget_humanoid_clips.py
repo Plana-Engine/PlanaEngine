@@ -10,7 +10,8 @@ How the source is read:
 - Humanoid bones are found from the joint hierarchy (hips = first joint with two leg chains and a spine chain;
   left/right from the joint names), so any BVH or glTF skeleton works without a name table.
 - The source rest pose is turned into a T-pose the same way the builder calibrates the mannequin (arms along +-X,
-  legs along -Y, feet along the mannequin's foot direction), so A-pose and T-pose rigs both work.
+  legs along -Y, feet along the mannequin's foot direction; spine and neck segments along the mannequin's bind
+  torso), so A-pose and T-pose rigs both work.
 - The character is turned to face +Z with its left side on +X (the engine's convention).
 - Loops: a looping clip is cut from a long take at the two most similar frames about one gait cycle apart, its
   root drift is removed (in place), and the seam residual is spread over the clip so it loops exactly.
@@ -531,6 +532,16 @@ def map_humanoid(take: Take, rest_positions: list[Vec]) -> dict[str, int]:
 # ----------------------------------------------------------------------------------------------- target mannequin
 
 
+# Mannequin node of each torso bone, hips to head.
+TORSO_NODES = [
+    ("spine", "spine_01"),
+    ("chest", "spine_02"),
+    ("upperChest", "spine_03"),
+    ("neck", "neck_01"),
+    ("head", "head"),
+]
+
+
 class Mannequin:
     """Rest facts of mpfb2_human.glb the retarget needs."""
 
@@ -569,6 +580,11 @@ class Mannequin:
             ("rightUpperLeg", "rightLowerLeg"): calibrated("thigh_r", "calf_r", [0.0, -1.0, 0.0]),
             ("rightLowerLeg", "rightFoot"): calibrated("calf_r", "foot_r", [0.0, -1.0, 0.0]),
         }
+        # The builder keeps the torso at its bind pose (spine and neck lean as modelled).
+        self.segment_offset = {
+            (a, b): v_sub(positions[index[node_b]], positions[index[node_a]])
+            for (a, node_a), (b, node_b) in zip(TORSO_NODES, TORSO_NODES[1:], strict=False)
+        }
         # The builder swings thigh and calf onto the T-pose but leaves foot and ball at their bind rotation. The
         # retarget calibrates the source foot in the swung frame and then undoes that swing (FootCorrection), so a
         # source foot lands where the builder's T-pose expects it.
@@ -596,6 +612,16 @@ class HumanoidMotion:
         self.deltas: list[dict[str, Quat]] = []
         self.hips: list[Vec] = []  # metres in mannequin scale, ground at y = 0
         self.left_foot: list[Vec] = []  # ankle positions, same frame
+
+
+def torso_direction(mannequin: Mannequin, parent_bone: str, child_bone: str) -> Vec | None:
+    """Mannequin direction from parent_bone to child_bone, which may skip torso bones the source lacks."""
+    order = ["spine", "chest", "upperChest", "neck", "head"]
+    first, last = order.index(parent_bone), order.index(child_bone)
+    total = [0.0, 0.0, 0.0]
+    for a, b in zip(order[first:last], order[first + 1 : last + 1], strict=False):
+        total = v_add(total, mannequin.segment_offset[(a, b)])
+    return v_norm(total) if v_len(total) > 1e-6 else None
 
 
 def retarget(take: Take, mannequin: Mannequin) -> HumanoidMotion:
@@ -638,6 +664,20 @@ def retarget(take: Take, mannequin: Mannequin) -> HumanoidMotion:
             )
             t_pose[parent_bone] = q_norm(q_mul(swing, rest_world_b[mapping[parent_bone]]))
             t_pose[child_bone] = q_norm(q_mul(swing, rest_world_b[mapping[child_bone]]))
+
+    # Torso: swing each source spine and neck segment onto the mannequin's, so a source rest pose with a straight
+    # neck does not tilt the mannequin's forward-leaning neck further (the head keeps the neck's swing).
+    torso = [bone for bone in ("spine", "chest", "upperChest", "neck", "head") if bone in mapping]
+    swing = q_identity()
+    for parent_bone, child_bone in zip(torso, torso[1:], strict=False):
+        raw = v_sub(rest_pos_b[mapping[child_bone]], rest_pos_b[mapping[parent_bone]])
+        target = torso_direction(mannequin, parent_bone, child_bone)
+        if v_len(raw) < 1e-6 or target is None:
+            continue
+        current = q_rotate(swing, v_norm(raw))
+        swing = q_norm(q_mul(q_shortest_arc(current, target), swing))
+        t_pose[parent_bone] = q_norm(q_mul(swing, rest_world_b[mapping[parent_bone]]))
+        t_pose[child_bone] = q_norm(q_mul(swing, rest_world_b[mapping[child_bone]]))
 
     for side in ("left", "right"):
         for bone in (f"{side}Foot", f"{side}Toes"):

@@ -4,8 +4,9 @@
 1. Self retarget: the mannequin's own procedural GetUpFront clip read back from mpfb2_human.glb must give back the
    builder's pose (same humanoid rotations), so the T-pose calibration matches the builder's exactly.
 2. A synthetic BVH (centimetres, T-pose, Euler ZYX channels, walking along +X with its left side on -Z) must map
-   every humanoid bone, turn to face +Z, cut a one-cycle loop, stay in place, loop exactly, and keep the thigh
-   swing angle about the character's left axis. Standard library only.
+   every humanoid bone, keep its straight neck straight on the mannequin's forward-leaning neck, turn to face +Z,
+   cut a one-cycle loop, stay in place, loop exactly, and keep the thigh swing angle about the character's left
+   axis. Standard library only.
 """
 
 import math
@@ -136,6 +137,12 @@ class RetargetTest(unittest.TestCase):
         self.assertEqual(take.names[mapping["upperChest"]], "Chest2")
 
         motion = retarget.retarget(take, self.mannequin)
+        # The source neck points straight up; the mannequin's leans forward. The retargeted neck must point where
+        # the source's does (straight up), not lean further by the mannequin's bind lean.
+        mannequin_neck = retarget.v_norm(self.mannequin.segment_offset[("neck", "head")])
+        self.assertGreater(retarget.v_dot(mannequin_neck, [0.0, 0.0, 1.0]), 0.05)
+        neck = retarget.q_rotate(motion.deltas[0]["neck"], mannequin_neck)
+        self.assertGreater(neck[1], 0.999)
         spec = {"name": "Walk", "source_label": "t", "license": "t", "min_loop_sec": 0.7, "max_loop_sec": 1.6}
         clip = retarget.build_clip(motion, spec, self.mannequin)
         frames = clip["frames"]
