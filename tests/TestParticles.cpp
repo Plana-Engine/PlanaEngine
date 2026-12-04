@@ -527,7 +527,8 @@ public:
     // Live particles of the played effects of one file.
     [[nodiscard]] u32 PlayedParticlesOf(std::string_view EffectPath) {
         u32 Count = 0;
-        for (const nlohmann::json& Instance : Engine.Inspect()["particles"]["instances"]) {
+        const nlohmann::json Inspect = Engine.Inspect();
+        for (const nlohmann::json& Instance : Inspect["particles"]["instances"]) {
             if (Instance["effect_path"].template get<std::string>() == EffectPath &&
                 !Instance.contains("entity_uuid")) {
                 Count += Instance["live_particles"].template get<u32>();

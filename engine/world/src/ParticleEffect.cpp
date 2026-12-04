@@ -348,7 +348,7 @@ bool ReadSpawn(
         return false;
     }
     if (Spawn.contains("burst_count")) {
-        if (!Spawn["burst_count"].is_number_unsigned()) {
+        if (!Spawn["burst_count"].is_number_integer() || Spawn["burst_count"].get<i64>() < 0) {
             return Context.Fail(std::format("{}.burst_count", Where), "expected a whole number >= 0");
         }
         Emitter.BurstCount = Spawn["burst_count"].get<u32>();
@@ -555,7 +555,7 @@ bool ReadEmitter(
     }
     Emitter.Name = Value["name"].get<std::string>();
     if (Value.contains("max_particles")) {
-        if (!Value["max_particles"].is_number_unsigned() || Value["max_particles"].get<u32>() == 0u) {
+        if (!Value["max_particles"].is_number_integer() || Value["max_particles"].get<i64>() < 1) {
             return Context.Fail(std::format("{}.max_particles", Where), "expected a whole number >= 1");
         }
         Emitter.MaxParticles = Value["max_particles"].get<u32>();
