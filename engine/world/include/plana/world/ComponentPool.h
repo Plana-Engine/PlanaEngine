@@ -2,7 +2,6 @@
 
 #include <array>
 #include <concepts>
-#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -78,7 +77,6 @@ public:
     static constexpr usize PageSize = 1024;
     static constexpr u32 InvalidDenseIndex = 0xFFFFFFFFu;
 
-    using LifecycleHook = std::function<void(EntityId, ComponentType&)>;
 
     explicit ComponentPool(core::TypeDescriptor InDescriptor)
         : Descriptor(std::move(InDescriptor)) {}
@@ -164,11 +162,7 @@ public:
         DenseEntities.push_back(Entity);
         DenseData.emplace_back(std::forward<Args>(InArgs)...);
 
-        ComponentType& Created = DenseData.back();
-        if (OnConstructHook) {
-            OnConstructHook(Entity, Created);
-        }
-        return Created;
+        return DenseData.back();
     }
 
     void* EmplaceDefault(EntityId Entity) override {
@@ -247,10 +241,6 @@ public:
             return false;
         }
 
-        if (OnRemoveHook) {
-            OnRemoveHook(Entity, DenseData[DenseIndex]);
-        }
-
         const auto LastIndex = static_cast<u32>(DenseData.size() - 1);
         if (DenseIndex != LastIndex) {
             const EntityId MovedEntity = DenseEntities[LastIndex];
@@ -270,11 +260,6 @@ public:
             ActiveIterationLocks == 0,
             "Cannot clear a ComponentPool while iterating it in World::EachDeterministic"
         );
-        if (OnRemoveHook) {
-            for (usize Index = 0; Index < DenseData.size(); ++Index) {
-                OnRemoveHook(DenseEntities[Index], DenseData[Index]);
-            }
-        }
         DenseEntities.clear();
         DenseData.clear();
         SparsePages.clear();
@@ -291,12 +276,6 @@ public:
         return ActiveIterationLocks > 0;
     }
 
-    void SetOnConstruct(LifecycleHook Hook) {
-        OnConstructHook = std::move(Hook);
-    }
-    void SetOnRemove(LifecycleHook Hook) {
-        OnRemoveHook = std::move(Hook);
-    }
 
 private:
     using SparsePage = std::array<u32, PageSize>;
@@ -328,8 +307,6 @@ private:
     std::vector<std::unique_ptr<SparsePage>> SparsePages;
     std::vector<EntityId> DenseEntities;
     std::vector<ComponentType> DenseData;
-    LifecycleHook OnConstructHook;
-    LifecycleHook OnRemoveHook;
     u32 ActiveIterationLocks = 0;
 };
 

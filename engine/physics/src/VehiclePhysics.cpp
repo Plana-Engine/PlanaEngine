@@ -210,7 +210,6 @@ const core::TypeDescriptor& VehicleTuningParams::DescribeType() {
             .Field("FrontBrakeTorqueNm", &VehicleTuningParams::FrontBrakeTorqueNm)
             .Field("RearBrakeTorqueNm", &VehicleTuningParams::RearBrakeTorqueNm)
             .Field("HandbrakeTorqueNm", &VehicleTuningParams::HandbrakeTorqueNm)
-            .Field("ParkedBrakeTorqueNm", &VehicleTuningParams::ParkedBrakeTorqueNm)
             .Field("FrontLongitudinalGrip", &VehicleTuningParams::FrontLongitudinalGrip)
             .Field("RearLongitudinalGrip", &VehicleTuningParams::RearLongitudinalGrip)
             .Field("FrontLateralGrip", &VehicleTuningParams::FrontLateralGrip)
@@ -280,6 +279,11 @@ bool VehicleTuningTraits::PatchProfile(Params& InOutProfile, const nlohmann::jso
 
 namespace {
 
+// Brake input (0..1, of each wheel's max brake torque) while throttle and brake are both held (launch hold).
+constexpr f32 LaunchHoldBrakeScale = 0.65f;
+// Brake input on all wheels while the parking brake holds a stopped vehicle (the handbrake is also full on).
+constexpr f32 ParkedBrakeCommand = 0.5f;
+
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool ConfigureVehicleConstraintOnBody(
     PhysicsWorld::ImplState& State,
@@ -327,8 +331,9 @@ bool ConfigureVehicleConstraintOnBody(
             core::ToRadians(std::clamp(Tuning.MaxSteerAngleDeg, core::Degrees{1.0f}, core::Degrees{75.0f})).Value;
         const f32 WheelInertia = std::max(0.05f, 0.5f * Tuning.WheelMassKg * Tuning.WheelRadiusM * Tuning.WheelRadiusM);
 
-        // 4 wheels: 0=FrontLeft (-X,+Z), 1=FrontRight (+X,+Z), 2=RearLeft (-X,-Z), 3=RearRight
-        // (+X,-Z)
+        // 4 wheels: 0=FrontRight (-X,+Z), 1=FrontLeft (+X,+Z), 2=RearRight (-X,-Z), 3=RearLeft (+X,-Z); local -X
+        // is the vehicle's right. Jolt's differential and anti-roll bar "left/right" below only pair the two wheels
+        // of an axle (even split), so which of the pair is called left does not matter.
         const std::array<JPH::Vec3, 4> WheelMounts = {{
             JPH::Vec3(-Tuning.TrackHalfWidthX, Tuning.WheelMountHeightY, Tuning.WheelBaseHalfZ),
             JPH::Vec3(Tuning.TrackHalfWidthX, Tuning.WheelMountHeightY, Tuning.WheelBaseHalfZ),
@@ -708,7 +713,6 @@ void SyncVehiclesFromWorld(
                         if (const JPH::Wheel* WPtr = Record.Constraint->GetWheel(Index)) {
                             PreviousAngles[Index] = WPtr->GetRotationAngle();
                             PreviousAngularVelocity[Index] = WPtr->GetAngularVelocity();
-                            Record.CachedWheelGrounded[Index] = WPtr->HasContact();
                         }
                     }
                 }
@@ -831,11 +835,12 @@ void StepVehiclesPreUpdate(
                 ForwardCommand = -RawBrake;
             }
         } else if (RawThrottle > 0.01f && RawBrake > 0.01f) {
-            // Burnout / launch hold: throttle against front brakes.
+            // Burnout / launch hold: throttle against the brakes (all four wheels, eased so the driven wheels
+            // can still spin).
             ForwardCommand = RawThrottle;
-            BrakeCommand = RawBrake * 0.65f;
+            BrakeCommand = RawBrake * LaunchHoldBrakeScale;
         } else if (Vehicle->ParkingBrakeEngaged) {
-            BrakeCommand = 0.5f;
+            BrakeCommand = ParkedBrakeCommand;
             HandbrakeCommand = 1.0f;
         }
 
@@ -854,11 +859,6 @@ void StepVehiclesPreUpdate(
             std::abs(Vehicle->SteerInput) > 0.005f;
         if (HasActiveDriverInput) {
             BodyInterface.ActivateBody(Record.ChassisBodyId);
-        }
-
-        // Reset per-tick cached wheel grounded latch (updated by Jolt TireMaxImpulseCallback).
-        for (u32 WheelIndex = 0; WheelIndex < 4u; ++WheelIndex) {
-            Record.CachedWheelGrounded[WheelIndex] = false;
         }
 
         // Apply aerodynamic drag and speed-squared downforce when moving.

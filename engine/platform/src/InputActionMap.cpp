@@ -316,7 +316,7 @@ void SanitizeGamepadCurve(GamepadCurveParams& Curve) noexcept {
 }  // namespace
 
 const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
-    static const core::TypeDescriptor Description =
+    static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<GamepadCurveParams>(
             "GamepadCurveParams",
             "Analog stick deadzones, trigger deadzone, and non-linear response curves"
@@ -364,7 +364,7 @@ const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
                 "Invert vertical camera look axis"
             )
             .Build();
-    return Description;
+    return Descriptor;
 }
 
 InputActionMap::InputActionMap() {
