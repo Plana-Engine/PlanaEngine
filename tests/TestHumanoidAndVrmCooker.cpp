@@ -782,15 +782,26 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[asset][huma
     CHECK(HeightM > 1.65f);
     CHECK(HeightM < 1.75f);
 
-    // Capsule mannequin (mesh_8): the same skeleton as rigid per-bone capsules in three colours (centre, left,
-    // right), with the same footprint and height as the body.
-    const asset::MeshLease CapsuleLease = Assets.AdoptLease(Assets.LoadMeshSync("mpfb2_human/mesh_8"));
-    const asset::MeshAssetPtr Capsules = Assets.GetMesh(CapsuleLease);
-    REQUIRE(Capsules != nullptr);
-    CHECK((Capsules->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
-    CHECK(Capsules->MaterialSlotPaths.size() == 3u);
-    CHECK(std::abs(Capsules->Header.BoundsMin[1]) < 0.02f);
-    CHECK(std::abs(Capsules->Header.BoundsMax[1] - Mesh->Header.BoundsMax[1]) < 0.02f);
+    // Sample mannequin (ual_mannequin, Quaternius UAL1, UE bone names): every VRM 1.0 bone it has maps, it stands on
+    // Y = 0 and fits the same capsule (built 1.75 m tall by scripts/build_ual_mannequin.py).
+    const asset::HumanoidAvatarPtr SampleAvatar = Assets.FindOrLoadAvatar("ual_mannequin/avatar");
+    REQUIRE(SampleAvatar != nullptr);
+    CHECK(SampleAvatar->HasRequiredHumanoidBones());
+    for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
+        const auto Bone = static_cast<asset::HumanoidBoneId>(BoneIndex);
+        const bool ExpectedMissing = Bone == asset::HumanoidBoneId::LeftEye ||
+            Bone == asset::HumanoidBoneId::RightEye || Bone == asset::HumanoidBoneId::Jaw;
+        INFO("sample mannequin bone " << asset::HumanoidBoneIdToVrmName(Bone));
+        CHECK(SampleAvatar->Bones[BoneIndex].IsMapped() != ExpectedMissing);
+    }
+    const asset::MeshLease SampleLease = Assets.AdoptLease(Assets.LoadMeshSync("ual_mannequin/mesh_0"));
+    const asset::MeshAssetPtr SampleMesh = Assets.GetMesh(SampleLease);
+    REQUIRE(SampleMesh != nullptr);
+    CHECK((SampleMesh->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
+    CHECK(SampleMesh->MaterialSlotPaths.size() == 2u);
+    const f32 SampleHeightM = SampleMesh->Header.BoundsMax[1] - SampleMesh->Header.BoundsMin[1];
+    CHECK(std::abs(SampleMesh->Header.BoundsMin[1]) < 0.02f);
+    CHECK(std::abs(SampleHeightM - 1.75f) < 0.02f);
 
     // Base clip set.
     for (const char* Clip :
@@ -809,6 +820,7 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[asset][huma
     const f32 CapsuleHeightM =
         2.0f * (Profile.at("capsule_radius_m").get<f32>() + Profile.at("standing_capsule_half_height_m").get<f32>());
     CHECK(CapsuleHeightM >= HeightM);
+    CHECK(CapsuleHeightM >= SampleHeightM);
     CHECK(CapsuleHeightM <= HeightM + 0.15f);
 
     Assets.Shutdown();
