@@ -141,7 +141,7 @@ flowchart TB
 ---
 
 ## M11: Basic Particles (기본 파티클)
-**목표**: 게임에 꼭 필요한 기본 이펙트(총구 화염, 충돌 파편 등)를 Stage 2 샘플에서 쓸 수 있게 하고, 이후 이펙트가 쌓여도 형식을 바꾸지 않아도 되는 현대적 파티클 시스템의 기반을 둡니다. 원래 M18에 있던 항목에서 기본 부분만 앞당겼습니다. 구조는 ARCHITECTURE의 "파티클"에, 다른 엔진 조사는 [docs/research/PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)에 있습니다.
+**목표**: 게임에 꼭 필요한 기본 이펙트(총구 화염, 충돌 파편 등)를 Stage 2 샘플에서 쓸 수 있게 하고, 이후 이펙트가 쌓여도 형식을 바꾸지 않아도 되는 현대적 파티클 시스템의 기반을 둡니다. 구조는 ARCHITECTURE의 "파티클"에, 다른 엔진 조사는 [docs/research/PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)에 있습니다.
 
 - **이펙트 파일 (확정)**: 이펙트는 콘텐츠 루트 `particles/` 폴더의 `.particle.json` 파일입니다. 이름 붙은 이미터 여러 개, 이미터마다 `spawn`/`init`/`update`/`render` 단계와 `"type"`이 붙은 모듈 목록, 값 표기 4종(상수·`random`·`over_life`·`gradient`), 이름 붙은 파라미터(`{"parameter": 이름}`)로 이루어집니다. 노드 그래프와 식 언어는 두지 않습니다.
 - **구조 (확정)**: 엔티티에는 `ParticleEffect` 컴포넌트(`effect_path`)를 붙이고, 게임 코드는 `GameParticles::Burst`(엔티티)와 `GameParticles::Play`(파일 경로, 위치, 방향, 파라미터)를 씁니다. 파티클 하나하나는 엔티티가 아니라 `world::ParticleSimulation`에 두며, 화면 표시 전용이라 시뮬레이션 상태·네트워크 동기화 대상이 아닙니다.
