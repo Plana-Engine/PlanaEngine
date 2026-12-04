@@ -9,8 +9,8 @@
       "uuid": "00000000-0000-4000-8000-000000000b02",
       "components": {
         "DirectionalLight": {
-          "color": [1.0, 0.96, 0.9],
-          "illuminance_lux": 97300.0,
+          "color": [1.0, 0.94, 0.84],
+          "illuminance_lux": 105000.0,
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 1024,
           "shadow_max_distance": 80.0,
@@ -19,9 +19,10 @@
         },
         "Environment": {
           "ground_color": [0.16, 0.15, 0.14],
-          "sky_horizon_color": [0.6, 0.76, 0.95],
-          "sky_luminance_nits": 27800.0,
-          "sky_zenith_color": [0.1, 0.28, 0.7]
+          "post_process_profile": "outdoor_day",
+          "sky_horizon_color": [0.7, 0.84, 1.0],
+          "sky_luminance_nits": 17000.0,
+          "sky_zenith_color": [0.18, 0.42, 0.9]
         }
       }
     },
@@ -49,7 +50,7 @@
           "material_override_path": "engine://materials/checker",
           "mesh_asset_path": "engine://primitives/plane",
           "shading_override": "FromMaterial",
-          "tint_color": [0.55, 0.57, 0.6, 1.0],
+          "tint_color": [0.6, 0.59, 0.57, 1.0],
           "uv_scale": [40.0, 40.0],
           "visible": true,
           "wireframe_debug": false
@@ -119,7 +120,7 @@
       }
     },
     {
-      "name": "CrosshairHorizontal",
+      "name": "CrosshairOutlineHorizontal",
       "tag": "ViewModel",
       "uuid": "00000000-0000-4000-8000-000000000b04",
       "components": {
@@ -128,23 +129,23 @@
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/box",
           "shading_override": "Unlit",
-          "tint_color": [0.95, 0.95, 0.95, 1.0],
+          "tint_color": [0.0, 0.0, 0.0, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.3],
+          "local_offset": [0.0, 0.0, 0.301],
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-4000-8000-000000000b01",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.008, 0.0012, 0.0005]
+          "scale": [0.0137, 0.0038, 0.0002]
         }
       }
     },
     {
-      "name": "CrosshairVertical",
+      "name": "CrosshairOutlineVertical",
       "tag": "ViewModel",
       "uuid": "00000000-0000-4000-8000-000000000b05",
       "components": {
@@ -153,7 +154,32 @@
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/box",
           "shading_override": "Unlit",
-          "tint_color": [0.95, 0.95, 0.95, 1.0],
+          "tint_color": [0.0, 0.0, 0.0, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.301],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.0038, 0.0137, 0.0002]
+        }
+      }
+    },
+    {
+      "name": "CrosshairHorizontal",
+      "tag": "ViewModel",
+      "uuid": "00000000-0000-4000-8000-000000000b06",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": false,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "Unlit",
+          "tint_color": [1.0, 1.0, 1.0, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
@@ -164,37 +190,12 @@
           "parent_uuid": "00000000-0000-4000-8000-000000000b01",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.0012, 0.008, 0.0005]
+          "scale": [0.0115, 0.0016, 0.0002]
         }
       }
     },
     {
-      "name": "GunBody",
-      "tag": "ViewModel",
-      "uuid": "00000000-0000-4000-8000-000000000b06",
-      "components": {
-        "StaticMesh": {
-          "cast_shadows": false,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.18, 0.19, 0.21, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
-        },
-        "Transform": {
-          "local_offset": [-0.2, -0.17, 0.4],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.07, 0.09, 0.32]
-        }
-      }
-    },
-    {
-      "name": "GunGrip",
+      "name": "CrosshairVertical",
       "tag": "ViewModel",
       "uuid": "00000000-0000-4000-8000-000000000b07",
       "components": {
@@ -202,26 +203,126 @@
           "cast_shadows": false,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.18, 0.19, 0.21, 1.0],
+          "shading_override": "Unlit",
+          "tint_color": [1.0, 1.0, 1.0, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [-0.2, -0.24, 0.31],
+          "local_offset": [0.0, 0.0, 0.3],
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-4000-8000-000000000b01",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.05, 0.12, 0.06]
+          "scale": [0.0016, 0.0115, 0.0002]
+        }
+      }
+    },
+    {
+      "name": "GunSlide",
+      "tag": "ViewModel",
+      "uuid": "00000000-0000-4000-8000-000000000b08",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": false,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.3, 0.31, 0.33, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [-0.19, -0.17, 0.45],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.028, 0.03, 0.19]
+        }
+      }
+    },
+    {
+      "name": "GunFrame",
+      "tag": "ViewModel",
+      "uuid": "00000000-0000-4000-8000-000000000b09",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": false,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.1, 0.1, 0.11, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [-0.19, -0.195, 0.435],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.024, 0.022, 0.15]
+        }
+      }
+    },
+    {
+      "name": "GunGrip",
+      "tag": "ViewModel",
+      "uuid": "00000000-0000-4000-8000-000000000b0a",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": false,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.1, 0.1, 0.11, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [-0.19, -0.235, 0.375],
+          "local_rotation": [0.9925462, 0.1218693, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.026, 0.09, 0.04]
+        }
+      }
+    },
+    {
+      "name": "GunSight",
+      "tag": "ViewModel",
+      "uuid": "00000000-0000-4000-8000-000000000b0b",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": false,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.1, 0.1, 0.11, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [-0.19, -0.151, 0.535],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.005, 0.009, 0.008]
         }
       }
     },
     {
       "name": "GunBarrel",
       "tag": "ViewModel",
-      "uuid": "00000000-0000-4000-8000-000000000b08",
+      "uuid": "00000000-0000-4000-8000-000000000b0c",
       "components": {
         "StaticMesh": {
           "cast_shadows": false,
@@ -234,19 +335,19 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [-0.2, -0.15, 0.62],
+          "local_offset": [-0.19, -0.17, 0.555],
           "local_rotation": [0.7071068, 0.7071068, 0.0, 0.0],
           "parent_uuid": "00000000-0000-4000-8000-000000000b01",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.035, 0.16, 0.035]
+          "scale": [0.018, 0.025, 0.018]
         }
       }
     },
     {
       "name": "WallBlock1_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b09",
+      "uuid": "00000000-0000-4000-8000-000000000b0d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -301,7 +402,7 @@
     {
       "name": "WallBlock1_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b0a",
+      "uuid": "00000000-0000-4000-8000-000000000b0e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -356,7 +457,7 @@
     {
       "name": "WallBlock1_3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b0b",
+      "uuid": "00000000-0000-4000-8000-000000000b0f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -411,7 +512,7 @@
     {
       "name": "WallBlock1_4",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b0c",
+      "uuid": "00000000-0000-4000-8000-000000000b10",
       "components": {
         "Collider": {
           "enabled": true,
@@ -466,7 +567,7 @@
     {
       "name": "WallBlock1_5",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b0d",
+      "uuid": "00000000-0000-4000-8000-000000000b11",
       "components": {
         "Collider": {
           "enabled": true,
@@ -521,7 +622,7 @@
     {
       "name": "WallBlock1_6",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b0e",
+      "uuid": "00000000-0000-4000-8000-000000000b12",
       "components": {
         "Collider": {
           "enabled": true,
@@ -576,7 +677,7 @@
     {
       "name": "WallBlock2_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b0f",
+      "uuid": "00000000-0000-4000-8000-000000000b13",
       "components": {
         "Collider": {
           "enabled": true,
@@ -631,7 +732,7 @@
     {
       "name": "WallBlock2_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b10",
+      "uuid": "00000000-0000-4000-8000-000000000b14",
       "components": {
         "Collider": {
           "enabled": true,
@@ -686,7 +787,7 @@
     {
       "name": "WallBlock2_3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b11",
+      "uuid": "00000000-0000-4000-8000-000000000b15",
       "components": {
         "Collider": {
           "enabled": true,
@@ -741,7 +842,7 @@
     {
       "name": "WallBlock2_4",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b12",
+      "uuid": "00000000-0000-4000-8000-000000000b16",
       "components": {
         "Collider": {
           "enabled": true,
@@ -796,7 +897,7 @@
     {
       "name": "WallBlock2_5",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b13",
+      "uuid": "00000000-0000-4000-8000-000000000b17",
       "components": {
         "Collider": {
           "enabled": true,
@@ -851,7 +952,7 @@
     {
       "name": "WallBlock2_6",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b14",
+      "uuid": "00000000-0000-4000-8000-000000000b18",
       "components": {
         "Collider": {
           "enabled": true,
@@ -906,7 +1007,7 @@
     {
       "name": "WallBlock3_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b15",
+      "uuid": "00000000-0000-4000-8000-000000000b19",
       "components": {
         "Collider": {
           "enabled": true,
@@ -961,7 +1062,7 @@
     {
       "name": "WallBlock3_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b16",
+      "uuid": "00000000-0000-4000-8000-000000000b1a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1016,7 +1117,7 @@
     {
       "name": "WallBlock3_3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b17",
+      "uuid": "00000000-0000-4000-8000-000000000b1b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1071,7 +1172,7 @@
     {
       "name": "WallBlock3_4",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b18",
+      "uuid": "00000000-0000-4000-8000-000000000b1c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1126,7 +1227,7 @@
     {
       "name": "WallBlock3_5",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b19",
+      "uuid": "00000000-0000-4000-8000-000000000b1d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1181,7 +1282,7 @@
     {
       "name": "WallBlock3_6",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b1a",
+      "uuid": "00000000-0000-4000-8000-000000000b1e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1236,7 +1337,7 @@
     {
       "name": "WallBlock4_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b1b",
+      "uuid": "00000000-0000-4000-8000-000000000b1f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1291,7 +1392,7 @@
     {
       "name": "WallBlock4_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b1c",
+      "uuid": "00000000-0000-4000-8000-000000000b20",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1346,7 +1447,7 @@
     {
       "name": "WallBlock4_3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b1d",
+      "uuid": "00000000-0000-4000-8000-000000000b21",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1401,7 +1502,7 @@
     {
       "name": "WallBlock4_4",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b1e",
+      "uuid": "00000000-0000-4000-8000-000000000b22",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1456,7 +1557,7 @@
     {
       "name": "WallBlock4_5",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b1f",
+      "uuid": "00000000-0000-4000-8000-000000000b23",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1511,7 +1612,7 @@
     {
       "name": "WallBlock4_6",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b20",
+      "uuid": "00000000-0000-4000-8000-000000000b24",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1566,7 +1667,7 @@
     {
       "name": "PyramidBlock1_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b21",
+      "uuid": "00000000-0000-4000-8000-000000000b25",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1621,7 +1722,7 @@
     {
       "name": "PyramidBlock1_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b22",
+      "uuid": "00000000-0000-4000-8000-000000000b26",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1676,7 +1777,7 @@
     {
       "name": "PyramidBlock1_3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b23",
+      "uuid": "00000000-0000-4000-8000-000000000b27",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1731,7 +1832,7 @@
     {
       "name": "PyramidBlock1_4",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b24",
+      "uuid": "00000000-0000-4000-8000-000000000b28",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1786,7 +1887,7 @@
     {
       "name": "PyramidBlock2_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b25",
+      "uuid": "00000000-0000-4000-8000-000000000b29",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1841,7 +1942,7 @@
     {
       "name": "PyramidBlock2_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b26",
+      "uuid": "00000000-0000-4000-8000-000000000b2a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1896,7 +1997,7 @@
     {
       "name": "PyramidBlock2_3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b27",
+      "uuid": "00000000-0000-4000-8000-000000000b2b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1951,7 +2052,7 @@
     {
       "name": "PyramidBlock3_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b28",
+      "uuid": "00000000-0000-4000-8000-000000000b2c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2006,7 +2107,7 @@
     {
       "name": "PyramidBlock3_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b29",
+      "uuid": "00000000-0000-4000-8000-000000000b2d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2061,7 +2162,7 @@
     {
       "name": "PyramidBlock4_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b2a",
+      "uuid": "00000000-0000-4000-8000-000000000b2e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2116,7 +2217,7 @@
     {
       "name": "TowerBlock1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b2b",
+      "uuid": "00000000-0000-4000-8000-000000000b2f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2171,7 +2272,7 @@
     {
       "name": "TowerBlock2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b2c",
+      "uuid": "00000000-0000-4000-8000-000000000b30",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2208,7 +2309,7 @@
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/box",
           "shading_override": "FromMaterial",
-          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
@@ -2226,7 +2327,7 @@
     {
       "name": "TowerBlock3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b2d",
+      "uuid": "00000000-0000-4000-8000-000000000b31",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2281,7 +2382,7 @@
     {
       "name": "TowerBlock4",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b2e",
+      "uuid": "00000000-0000-4000-8000-000000000b32",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2318,7 +2419,7 @@
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/box",
           "shading_override": "FromMaterial",
-          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
@@ -2336,7 +2437,7 @@
     {
       "name": "TowerBlock5",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b2f",
+      "uuid": "00000000-0000-4000-8000-000000000b33",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2391,7 +2492,7 @@
     {
       "name": "TowerBlock6",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b30",
+      "uuid": "00000000-0000-4000-8000-000000000b34",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2428,7 +2529,7 @@
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/box",
           "shading_override": "FromMaterial",
-          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
@@ -2446,7 +2547,7 @@
     {
       "name": "BalconyRamp",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b31",
+      "uuid": "00000000-0000-4000-8000-000000000b35",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2467,7 +2568,7 @@
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/ramp",
           "shading_override": "FromMaterial",
-          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
@@ -2485,7 +2586,7 @@
     {
       "name": "Balcony",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b32",
+      "uuid": "00000000-0000-4000-8000-000000000b36",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2524,7 +2625,7 @@
     {
       "name": "PillarLeft",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b33",
+      "uuid": "00000000-0000-4000-8000-000000000b37",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2545,7 +2646,7 @@
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/cylinder",
           "shading_override": "FromMaterial",
-          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
@@ -2563,7 +2664,7 @@
     {
       "name": "PillarRight",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b34",
+      "uuid": "00000000-0000-4000-8000-000000000b38",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2584,7 +2685,7 @@
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/cylinder",
           "shading_override": "FromMaterial",
-          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
@@ -2602,7 +2703,7 @@
     {
       "name": "Backstop",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b35",
+      "uuid": "00000000-0000-4000-8000-000000000b39",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2623,7 +2724,7 @@
           "material_override_path": "engine://materials/checker",
           "mesh_asset_path": "engine://primitives/box",
           "shading_override": "FromMaterial",
-          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
           "uv_scale": [24.0, 4.0],
           "visible": true,
           "wireframe_debug": false

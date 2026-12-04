@@ -25,6 +25,9 @@
       "saturation": 1.06,
       "shadow_tint": [0.95, 0.97, 1.06]
     },
+    "outdoor_day": {
+      "exposure_compensation_ev": 1.0
+    },
     "stage_show": {
       "ao_enabled": true,
       "bloom_enabled": true,

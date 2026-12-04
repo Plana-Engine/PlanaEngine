@@ -484,3 +484,75 @@ TEST_CASE(
     Jobs.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
+
+TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "[physics][character]") {
+    using namespace plana;
+
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+
+    constexpr f64 DeltaSec = 1.0 / 60.0;
+    // Sweep the take-off point, so some running jumps brush the top edge of the 0.6 m ledge while still moving up.
+    for (int TakeOffStep = 0; TakeOffStep < 25; ++TakeOffStep) {
+        world::World SimWorld;
+        physics::PhysicsWorld::RegisterComponents(SimWorld);
+        physics::PhysicsWorld Physics;
+        REQUIRE(Physics.Initialize(Jobs));
+        Physics.BindWorldLifecycle(SimWorld);
+
+        const world::EntityId Floor = SimWorld.CreateEntity("Floor");
+        SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPos64{0.0, -0.5, 0.0};
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = core::Vec3{50.0f, 0.5f, 50.0f};
+        const world::EntityId Ledge = SimWorld.CreateEntity("Ledge");
+        SimWorld.AddOrReplace<world::TransformComponent>(Ledge).Position = core::WorldPos64{0.0, 0.3, 5.0};
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Ledge).HalfExtents = core::Vec3{1.5f, 0.3f, 1.0f};
+
+        const f64 TakeOffZ = 2.5 + (0.05 * static_cast<f64>(TakeOffStep));
+        const world::EntityId Walker = SimWorld.CreateEntity("Walker");
+        SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPos64{0.0, 0.05, 1.0};
+        SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+        const auto CharacterOf = [&]() -> physics::CharacterControllerComponent& {
+            return *SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
+        };
+        const auto StepTick = [&]() {
+            Physics.SyncFromWorld(SimWorld, DeltaSec);
+            Physics.Step(SimWorld, DeltaSec);
+            Physics.SyncToWorld(SimWorld);
+        };
+        for (int Tick = 0; Tick < 20; ++Tick) {
+            StepTick();
+        }
+        REQUIRE(CharacterOf().IsGrounded);
+
+        for (int Tick = 0; Tick < 120; ++Tick) {
+            if (SimWorld.TryGet<world::TransformComponent>(Walker)->Position.Z >= TakeOffZ) {
+                break;
+            }
+            CharacterOf().MoveInput = core::Vec2{0.0f, 1.0f};
+            StepTick();
+        }
+        CharacterOf().JumpRequested = true;
+        StepTick();
+        f32 PreviousRiseMps = CharacterOf().Velocity.y;
+        REQUIRE(PreviousRiseMps > 2.0f);
+
+        // Until the top of the jump, gravity alone changes the vertical speed, however often jump is pressed.
+        INFO("take-off z " << TakeOffZ);
+        for (int Tick = 0; Tick < 60 && PreviousRiseMps > 0.3f; ++Tick) {
+            CharacterOf().MoveInput = core::Vec2{0.0f, 1.0f};
+            CharacterOf().JumpRequested = true;
+            StepTick();
+            const f32 RiseMps = CharacterOf().Velocity.y;
+            INFO("tick " << Tick << " rise " << PreviousRiseMps << " -> " << RiseMps);
+            CHECK(RiseMps < PreviousRiseMps);
+            CHECK_FALSE(CharacterOf().IsGrounded);
+            PreviousRiseMps = RiseMps;
+        }
+        Physics.Shutdown();
+    }
+    Jobs.Shutdown();
+    core::Logger::SetConsoleEnabled(PreviousConsole);
+}

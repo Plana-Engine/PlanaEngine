@@ -655,7 +655,8 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
         nlohmann::json{
             {"profiles",
              {{"cine",
-               {{"dof_enabled", true},
+               {{"exposure_compensation_ev", 0.75},
+                {"dof_enabled", true},
                 {"dof_max_coc_radius_pixels", 10.0},
                 {"bloom_mip_count", 4},
                 {"ao_enabled", true},
@@ -669,9 +670,12 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
     CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"mid_highlight_pivot", 0.1}}, Error));
     CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"ao_slice_count", 0}}, Error));
     CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"ao_radius_m", 0.0}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"exposure_compensation_ev", 9.0}}, Error));
 
     render::RenderPostProcessSettings Applied{};
+    Applied.ExposureCompensationEv = 0.5f;  // The engine-wide value; the profile adds to it.
     Post.GetProfile("cine").ApplyTo(Applied);
+    CHECK(Applied.ExposureCompensationEv == Catch::Approx(1.25f));
     CHECK(Applied.DepthOfField.Enabled);
     CHECK(Applied.DepthOfField.MaxCocRadiusPixels == Catch::Approx(10.0f));
     // Lens state is owned by world::CameraComponent, so focus keys are rejected as unknown fields.

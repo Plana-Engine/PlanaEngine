@@ -63,6 +63,10 @@ struct ToonLookParams {
 // `content/config/post_process.postprocess.json`): Bokeh DoF, Mip-chain bloom, color grading, screen-space AO.
 // Scenes pick a profile through world::EnvironmentComponent::PostProcessProfile.
 struct PostProcessLookParams {
+    // Added to the engine-wide exposure compensation. Auto exposure pulls every scene's average to mid gray; a bright
+    // outdoor scene raises this to look like daylight.
+    f32 ExposureCompensationEv = 0.0f;
+
     // Lens state (focus distance / target, aperture, sensor) lives on world::CameraComponent.
     bool DofEnabled = false;
     f32 DofMaxCocRadiusPixels = 14.0f;
@@ -100,7 +104,7 @@ struct PostProcessLookParams {
         return "post_process";
     }
 
-    // Fills DoF / bloom / grading settings; the LUT strip itself is resolved by RenderLookLutCache.
+    // Fills exposure / DoF / bloom / grading settings; the LUT strip itself is resolved by RenderLookLutCache.
     void ApplyTo(render::RenderPostProcessSettings& Settings) const;
 };
 

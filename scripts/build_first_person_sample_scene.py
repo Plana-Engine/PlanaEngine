@@ -40,8 +40,10 @@ BLOCK_M = 0.5
 BLOCK_MASS_KG = 6.0
 WOOD_LIGHT = (0.86, 0.72, 0.5, 1.0)
 WOOD_DARK = (0.66, 0.5, 0.32, 1.0)
-GUN_GRAY = (0.18, 0.19, 0.21, 1.0)
-CROSSHAIR_WHITE = (0.95, 0.95, 0.95, 1.0)
+GUN_GRAY = (0.3, 0.31, 0.33, 1.0)
+GUN_DARK = (0.1, 0.1, 0.11, 1.0)
+CROSSHAIR_WHITE = (1.0, 1.0, 1.0, 1.0)
+CROSSHAIR_BLACK = (0.0, 0.0, 0.0, 1.0)
 
 
 def build_player():
@@ -101,43 +103,49 @@ def view_part(new_uuid, camera_uuid, name, shape, local_offset, scale, tint, loc
 
 
 def build_view_model(new_uuid, camera_uuid):
-    # Crosshair: two thin bars 0.3 m in front of the eye (about 12 px long at 720p with a 75 degree view).
-    crosshair_distance_m = 0.3
-    entities = [
-        view_part(
-            new_uuid,
-            camera_uuid,
-            "CrosshairHorizontal",
-            "box",
-            (0.0, 0.0, crosshair_distance_m),
-            (0.008, 0.0012, 0.0005),
-            CROSSHAIR_WHITE,
-            unlit=True,
-        ),
-        view_part(
-            new_uuid,
-            camera_uuid,
-            "CrosshairVertical",
-            "box",
-            (0.0, 0.0, crosshair_distance_m),
-            (0.0012, 0.008, 0.0005),
-            CROSSHAIR_WHITE,
-            unlit=True,
-        ),
-    ]
-    # Gun at the lower right of the view (camera local -X is right).
-    gun_x_m = -0.2
+    # Crosshair: white bars 0.3 m in front of the eye with a dark outline just behind them, so it shows on bright and
+    # dark backgrounds (about 18 px long at 720p with a 75 degree view).
+    bar_m = (0.0115, 0.0016)
+    outline_m = 0.0011
+    entities = []
+    for name, distance_m, tint, grow_m in (
+        ("CrosshairOutline", 0.301, CROSSHAIR_BLACK, outline_m * 2.0),
+        ("Crosshair", 0.3, CROSSHAIR_WHITE, 0.0),
+    ):
+        long_m, thick_m = bar_m[0] + grow_m, bar_m[1] + grow_m
+        for direction, scale in (
+            ("Horizontal", (long_m, thick_m, 0.0002)),
+            ("Vertical", (thick_m, long_m, 0.0002)),
+        ):
+            entities.append(
+                view_part(
+                    new_uuid, camera_uuid, name + direction, "box", (0.0, 0.0, distance_m), scale, tint, unlit=True
+                )
+            )
+    # A slim pistol at the lower right of the view (camera local -X is right), small enough to leave the view open.
+    gun_x_m = -0.19
     entities += [
-        view_part(new_uuid, camera_uuid, "GunBody", "box", (gun_x_m, -0.17, 0.4), (0.07, 0.09, 0.32), GUN_GRAY),
-        view_part(new_uuid, camera_uuid, "GunGrip", "box", (gun_x_m, -0.24, 0.31), (0.05, 0.12, 0.06), GUN_GRAY),
+        view_part(new_uuid, camera_uuid, "GunSlide", "box", (gun_x_m, -0.17, 0.45), (0.028, 0.03, 0.19), GUN_GRAY),
+        view_part(new_uuid, camera_uuid, "GunFrame", "box", (gun_x_m, -0.195, 0.435), (0.024, 0.022, 0.15), GUN_DARK),
+        view_part(
+            new_uuid,
+            camera_uuid,
+            "GunGrip",
+            "box",
+            (gun_x_m, -0.235, 0.375),
+            (0.026, 0.09, 0.04),
+            GUN_DARK,
+            local_rotation=rotation_x(14.0),
+        ),
+        view_part(new_uuid, camera_uuid, "GunSight", "box", (gun_x_m, -0.151, 0.535), (0.005, 0.009, 0.008), GUN_DARK),
         # The cylinder primitive stands along +Y; turned 90 degrees about X it points forward (+Z).
         view_part(
             new_uuid,
             camera_uuid,
             "GunBarrel",
             "cylinder",
-            (gun_x_m, -0.15, 0.62),
-            (0.035, 0.16, 0.035),
+            (gun_x_m, -0.17, 0.555),
+            (0.018, 0.025, 0.018),
             ACCENT_ORANGE,
             local_rotation=rotation_x(90.0),
         ),
