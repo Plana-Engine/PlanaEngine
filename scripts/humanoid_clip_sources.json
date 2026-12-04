@@ -1,0 +1,83 @@
+{
+  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to build/mocap_downloads/: 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward].",
+  "clips": [
+    {
+      "file": "100style/Neutral/Neutral_ID.bvh",
+      "fps": 30,
+      "license": "CC BY 4.0",
+      "max_loop_sec": 4.0,
+      "max_turn_deg": 8.0,
+      "min_loop_sec": 2.0,
+      "name": "Idle",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID",
+      "window_sec": [10.917, 25.917]
+    },
+    {
+      "file": "100style/Neutral/Neutral_FW.bvh",
+      "fps": 60,
+      "license": "CC BY 4.0",
+      "name": "WalkFwd",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FW",
+      "travel": [0.0, 1.0],
+      "window_sec": [5.45, 124.083]
+    },
+    {
+      "file": "100style/Neutral/Neutral_BW.bvh",
+      "fps": 60,
+      "license": "CC BY 4.0",
+      "name": "WalkBack",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BW",
+      "travel": [0.0, -1.0],
+      "window_sec": [6.333, 137.25]
+    },
+    {
+      "file": "100style/Neutral/Neutral_SW.bvh",
+      "fps": 60,
+      "license": "CC BY 4.0",
+      "name": "StrafeLeft",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW",
+      "travel": [1.0, 0.0],
+      "window_sec": [5.9, 95.5]
+    },
+    {
+      "file": "100style/Neutral/Neutral_SW.bvh",
+      "fps": 60,
+      "license": "CC BY 4.0",
+      "name": "StrafeRight",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW",
+      "travel": [-1.0, 0.0],
+      "window_sec": [5.9, 95.5]
+    },
+    {
+      "file": "100style/Neutral/Neutral_FR.bvh",
+      "fps": 60,
+      "license": "CC BY 4.0",
+      "max_loop_sec": 1.0,
+      "min_loop_sec": 0.5,
+      "name": "RunFwd",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FR",
+      "travel": [0.0, 1.0],
+      "window_sec": [5.95, 70.45]
+    },
+    {
+      "animation": "Jump_Start",
+      "file": "ual/UAL1_Standard.glb",
+      "find_loop": false,
+      "fps": 30,
+      "license": "CC0 1.0",
+      "loop": false,
+      "name": "Jump",
+      "source_label": "Quaternius Universal Animation Library (Standard), animation Jump_Start",
+      "window_sec": [0.13, 1.33]
+    },
+    {
+      "animation": "Driving_Loop",
+      "file": "ual/UAL1_Standard.glb",
+      "find_loop": false,
+      "fps": 30,
+      "license": "CC0 1.0",
+      "name": "SitDriving",
+      "source_label": "Quaternius Universal Animation Library (Standard), animation Driving_Loop"
+    }
+  ]
+}

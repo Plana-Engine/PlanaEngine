@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Test for scripts/retarget_humanoid_clips.py (CTest `plana_retarget_clips_test`).
+
+1. Self retarget: the mannequin's own procedural GetUpFront clip read back from mpfb2_human.glb must give back the
+   builder's pose (same humanoid rotations), so the T-pose calibration matches the builder's exactly.
+2. A synthetic BVH (centimetres, T-pose, Euler ZYX channels, walking along +X with its left side on -Z) must map
+   every humanoid bone, turn to face +Z, cut a one-cycle loop, stay in place, loop exactly, and keep the thigh
+   swing angle about the character's left axis. Standard library only.
+"""
+
+import math
+import pathlib
+import sys
+import tempfile
+import unittest
+
+sys.dont_write_bytecode = True
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+import retarget_humanoid_clips as retarget  # noqa: E402
+
+MANNEQUIN_GLB = REPO_ROOT / "content" / "models" / "mpfb2_human" / "mpfb2_human.glb"
+
+# name, parent, offset (cm), has position channels
+SKELETON = [
+    ("Hips", None, (0.0, 90.0, 0.0)),
+    ("Chest", "Hips", (0.0, 10.0, 0.0)),
+    ("Chest2", "Chest", (0.0, 15.0, 0.0)),
+    ("Neck", "Chest2", (0.0, 20.0, 0.0)),
+    ("Head", "Neck", (0.0, 10.0, 0.0)),
+    ("LeftCollar", "Chest2", (0.0, 15.0, -4.0)),
+    ("LeftShoulder", "LeftCollar", (0.0, 0.0, -14.0)),
+    ("LeftElbow", "LeftShoulder", (0.0, 0.0, -28.0)),
+    ("LeftWrist", "LeftElbow", (0.0, 0.0, -25.0)),
+    ("RightCollar", "Chest2", (0.0, 15.0, 4.0)),
+    ("RightShoulder", "RightCollar", (0.0, 0.0, 14.0)),
+    ("RightElbow", "RightShoulder", (0.0, 0.0, 28.0)),
+    ("RightWrist", "RightElbow", (0.0, 0.0, 25.0)),
+    ("LeftHip", "Hips", (0.0, -5.0, -9.0)),
+    ("LeftKnee", "LeftHip", (0.0, -40.0, 0.0)),
+    ("LeftAnkle", "LeftKnee", (0.0, -37.0, 0.0)),
+    ("LeftToe", "LeftAnkle", (12.0, -6.0, 0.0)),
+    ("RightHip", "Hips", (0.0, -5.0, 9.0)),
+    ("RightKnee", "RightHip", (0.0, -40.0, 0.0)),
+    ("RightAnkle", "RightKnee", (0.0, -37.0, 0.0)),
+    ("RightToe", "RightAnkle", (12.0, -6.0, 0.0)),
+]
+FPS = 60
+SECONDS = 3.0
+CYCLE_SEC = 1.0
+SPEED_CMPS = 120.0
+SWING_RAD = 0.5
+
+
+def thigh_angle(time_sec: float) -> float:
+    return SWING_RAD * math.sin(2.0 * math.pi * time_sec / CYCLE_SEC)
+
+
+def write_bvh(path: pathlib.Path) -> None:
+    lines = ["HIERARCHY"]
+    children = {name: [c for c, p, _ in SKELETON if p == name] for name, _, _ in SKELETON}
+
+    def emit(name: str, depth: int) -> None:
+        pad = "  " * depth
+        offset = next(o for n, _, o in SKELETON if n == name)
+        lines.append(f"{pad}{'ROOT' if depth == 0 else 'JOINT'} {name}")
+        lines.append(pad + "{")
+        lines.append(f"{pad}  OFFSET {offset[0]} {offset[1]} {offset[2]}")
+        if depth == 0:
+            lines.append(f"{pad}  CHANNELS 6 Xposition Yposition Zposition Zrotation Yrotation Xrotation")
+        else:
+            lines.append(f"{pad}  CHANNELS 3 Zrotation Yrotation Xrotation")
+        if children[name]:
+            for child in children[name]:
+                emit(child, depth + 1)
+        else:
+            lines.append(f"{pad}  End Site")
+            lines.append(pad + "  {")
+            lines.append(f"{pad}    OFFSET 0.0 1.0 0.0")
+            lines.append(pad + "  }")
+        lines.append(pad + "}")
+
+    emit("Hips", 0)
+    frame_count = int(SECONDS * FPS) + 1
+    lines += ["MOTION", f"Frames: {frame_count}", f"Frame Time: {1.0 / FPS}"]
+    for frame in range(frame_count):
+        time_sec = frame / FPS
+        values = []
+        for name, _, _ in SKELETON:
+            if name == "Hips":
+                values += [SPEED_CMPS * time_sec, 90.0 + 2.0 * math.cos(4.0 * math.pi * time_sec), 0.0, 0.0, 0.0, 0.0]
+            elif name == "LeftHip":
+                # The character's left axis is -Z here: a swing of +a about it is Zrotation -a.
+                values += [-math.degrees(thigh_angle(time_sec)), 0.0, 0.0]
+            elif name == "RightHip":
+                values += [math.degrees(thigh_angle(time_sec)), 0.0, 0.0]
+            else:
+                values += [0.0, 0.0, 0.0]
+        lines.append(" ".join(f"{v:.6f}" for v in values))
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+class RetargetTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.mannequin = retarget.Mannequin(MANNEQUIN_GLB)
+
+    def test_self_retarget_matches_builder(self) -> None:
+        # GetUpFront stays procedural (0.70 s, 15 samples = 20 Hz); sample 7 is phase 0.5 of pose_get_up_front.
+        take = retarget.read_glb_take(MANNEQUIN_GLB, "GetUpFront", 20.0)
+        motion = retarget.retarget(take, self.mannequin)
+        clip = retarget.build_clip(
+            motion,
+            {"name": "t", "source_label": "t", "license": "t", "loop": False, "find_loop": False},
+            self.mannequin,
+        )
+        frame = clip["frames"][7]
+        left_thigh = retarget.q_log(frame["rotations"]["leftUpperLeg"])
+        self.assertAlmostEqual(left_thigh[0], -0.8, places=3)
+        right_thigh = retarget.q_log(frame["rotations"]["rightUpperLeg"])
+        self.assertAlmostEqual(right_thigh[0], -0.5, places=3)
+        left_knee = retarget.q_log(frame["rotations"]["leftLowerLeg"])
+        self.assertAlmostEqual(left_knee[0], 1.1, places=3)
+        left_foot = retarget.q_log(frame["rotations"]["leftFoot"])
+        self.assertLess(sum(abs(c) for c in left_foot), 2e-3)
+
+    def test_bvh_walk(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "walk.bvh"
+            write_bvh(path)
+            take = retarget.read_bvh(path, 60.0)
+        rest_positions, _ = take.world(take.rest_translation, take.rest_rotation)
+        mapping = retarget.map_humanoid(take, rest_positions)
+        self.assertEqual(take.names[mapping["leftUpperLeg"]], "LeftHip")
+        self.assertEqual(take.names[mapping["rightUpperArm"]], "RightShoulder")
+        self.assertEqual(take.names[mapping["leftToes"]], "LeftToe")
+        self.assertEqual(take.names[mapping["upperChest"]], "Chest2")
+
+        motion = retarget.retarget(take, self.mannequin)
+        spec = {"name": "Walk", "source_label": "t", "license": "t", "min_loop_sec": 0.7, "max_loop_sec": 1.6}
+        clip = retarget.build_clip(motion, spec, self.mannequin)
+        frames = clip["frames"]
+        self.assertAlmostEqual((len(frames) - 1) / FPS, CYCLE_SEC, delta=1.5 / FPS)
+
+        # Speed in mannequin metres: source speed scaled by the leg length ratio.
+        scale = self.mannequin.leg_length_m / 0.82
+        self.assertAlmostEqual(clip["speed_mps"], 1.2 * scale, delta=0.02)
+        # Travel is along +Z (facing) after the turn.
+        self.assertGreater(clip["velocity_mps"][1], 0.0)
+        self.assertLess(abs(clip["velocity_mps"][0]), 0.02)
+
+        # In place and looping exactly.
+        self.assertEqual(frames[0]["hips"], frames[-1]["hips"])
+        self.assertAlmostEqual(frames[0]["hips"][0], 0.0, places=4)
+        for bone in ("leftUpperLeg", "rightUpperLeg", "hips"):
+            self.assertLess(retarget.q_angle_between(frames[0]["rotations"][bone], frames[-1]["rotations"][bone]), 1e-3)
+        # The thigh swings about the mannequin's left axis (+X) by the source angle.
+        largest = max(abs(retarget.q_log(f["rotations"]["leftUpperLeg"])[0]) for f in frames)
+        self.assertAlmostEqual(largest, SWING_RAD, delta=0.01)
+        for f in frames:
+            axis = retarget.q_log(f["rotations"]["leftUpperLeg"])
+            self.assertLess(abs(axis[1]) + abs(axis[2]), 1e-3)
+        # Standing hips land near the builder's standing height.
+        mean_height = sum(f["hips"][1] for f in frames) / len(frames)
+        self.assertAlmostEqual(mean_height, retarget.STANDING_HIPS_NORMALIZED, delta=0.06)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

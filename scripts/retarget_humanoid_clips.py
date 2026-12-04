@@ -1,0 +1,902 @@
+#!/usr/bin/env python3
+"""Retargets motion capture (BVH) and glTF/GLB humanoid clips onto the standard mannequin's humanoid bones.
+
+The result is one gzip-compressed JSON file per clip in content/models/mpfb2_human/clips/, which
+scripts/build_mpfb2_human.py bakes into mpfb2_human.glb in place of its procedural clips. Each frame holds the hips
+position (in the builder's normalized space: standing hips at 0.94) and, per VRM humanoid bone, the rotation relative
+to the T-pose, local to the humanoid parent bone (the builder's pose function format).
+
+How the source is read:
+- Humanoid bones are found from the joint hierarchy (hips = first joint with two leg chains and a spine chain;
+  left/right from the joint names), so any BVH or glTF skeleton works without a name table.
+- The source rest pose is turned into a T-pose the same way the builder calibrates the mannequin (arms along +-X,
+  legs along -Y, feet along the mannequin's foot direction), so A-pose and T-pose rigs both work.
+- The character is turned to face +Z with its left side on +X (the engine's convention).
+- Loops: a looping clip is cut from a long take at the two most similar frames about one gait cycle apart, its
+  root drift is removed (in place), and the seam residual is spread over the clip so it loops exactly.
+
+Usage (raw downloads stay in the gitignored build/ folder):
+  python scripts/retarget_humanoid_clips.py --spec scripts/humanoid_clip_sources.json
+Only the standard library is used.
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import math
+import pathlib
+import struct
+import sys
+
+Quat = list[float]  # [x, y, z, w]
+Vec = list[float]
+
+STANDING_HIPS_NORMALIZED = 0.94
+
+# VRM humanoid parent of each bone the builder animates.
+HUMANOID_PARENT = {
+    "hips": None,
+    "spine": "hips",
+    "chest": "spine",
+    "upperChest": "chest",
+    "neck": "upperChest",
+    "head": "neck",
+    "leftShoulder": "upperChest",
+    "leftUpperArm": "leftShoulder",
+    "leftLowerArm": "leftUpperArm",
+    "leftHand": "leftLowerArm",
+    "rightShoulder": "upperChest",
+    "rightUpperArm": "rightShoulder",
+    "rightLowerArm": "rightUpperArm",
+    "rightHand": "rightLowerArm",
+    "leftUpperLeg": "hips",
+    "leftLowerLeg": "leftUpperLeg",
+    "leftFoot": "leftLowerLeg",
+    "leftToes": "leftFoot",
+    "rightUpperLeg": "hips",
+    "rightLowerLeg": "rightUpperLeg",
+    "rightFoot": "rightLowerLeg",
+    "rightToes": "rightFoot",
+}
+HUMANOID_ORDER = list(HUMANOID_PARENT.keys())
+
+
+# ----------------------------------------------------------------------------------------------- math
+
+
+def v_add(a: Vec, b: Vec) -> Vec:
+    return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+
+
+def v_sub(a: Vec, b: Vec) -> Vec:
+    return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+
+
+def v_scale(a: Vec, s: float) -> Vec:
+    return [a[0] * s, a[1] * s, a[2] * s]
+
+
+def v_dot(a: Vec, b: Vec) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def v_cross(a: Vec, b: Vec) -> Vec:
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def v_len(a: Vec) -> float:
+    return math.sqrt(v_dot(a, a))
+
+
+def v_norm(a: Vec) -> Vec:
+    length = v_len(a)
+    return [a[0] / length, a[1] / length, a[2] / length] if length > 1e-12 else [0.0, 0.0, 0.0]
+
+
+def q_identity() -> Quat:
+    return [0.0, 0.0, 0.0, 1.0]
+
+
+def q_norm(q: Quat) -> Quat:
+    length = math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3])
+    return [q[0] / length, q[1] / length, q[2] / length, q[3] / length] if length > 1e-12 else q_identity()
+
+
+def q_conj(q: Quat) -> Quat:
+    return [-q[0], -q[1], -q[2], q[3]]
+
+
+def q_mul(a: Quat, b: Quat) -> Quat:
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return [
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    ]
+
+
+def q_axis_angle(axis: Vec, angle_rad: float) -> Quat:
+    n = v_norm(axis)
+    s = math.sin(angle_rad * 0.5)
+    return [n[0] * s, n[1] * s, n[2] * s, math.cos(angle_rad * 0.5)]
+
+
+def q_rotate(q: Quat, v: Vec) -> Vec:
+    u = [q[0], q[1], q[2]]
+    t = v_scale(v_cross(u, v), 2.0)
+    return v_add(v_add(v, v_scale(t, q[3])), v_cross(u, t))
+
+
+def q_shortest_arc(from_dir: Vec, to_dir: Vec) -> Quat:
+    a = v_norm(from_dir)
+    b = v_norm(to_dir)
+    d = v_dot(a, b)
+    if d < -0.999999:
+        axis = v_cross([1.0, 0.0, 0.0], a)
+        if v_len(axis) < 1e-6:
+            axis = v_cross([0.0, 1.0, 0.0], a)
+        return q_axis_angle(axis, math.pi)
+    c = v_cross(a, b)
+    return q_norm([c[0], c[1], c[2], 1.0 + d])
+
+
+def q_log(q: Quat) -> Vec:
+    """Scaled angle-axis (radians), the shortest way round."""
+    if q[3] < 0.0:
+        q = [-q[0], -q[1], -q[2], -q[3]]
+    s = math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2])
+    if s < 1e-9:
+        return [q[0] * 2.0, q[1] * 2.0, q[2] * 2.0]
+    angle = 2.0 * math.atan2(s, q[3])
+    return [q[0] * angle / s, q[1] * angle / s, q[2] * angle / s]
+
+
+def q_exp(v: Vec) -> Quat:
+    angle = v_len(v)
+    if angle < 1e-9:
+        return q_norm([v[0] * 0.5, v[1] * 0.5, v[2] * 0.5, 1.0])
+    s = math.sin(angle * 0.5) / angle
+    return [v[0] * s, v[1] * s, v[2] * s, math.cos(angle * 0.5)]
+
+
+def q_slerp(a: Quat, b: Quat, t: float) -> Quat:
+    if a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0.0:
+        b = [-b[0], -b[1], -b[2], -b[3]]
+    return q_norm(q_mul(q_exp(v_scale(q_log(q_mul(b, q_conj(a))), t)), a))
+
+
+def q_angle_between(a: Quat, b: Quat) -> float:
+    return v_len(q_log(q_mul(b, q_conj(a))))
+
+
+def q_yaw_of(q: Quat) -> float:
+    """Heading (radians about +Y, 0 = facing +Z) of the forward axis +Z rotated by q."""
+    f = q_rotate(q, [0.0, 0.0, 1.0])
+    return math.atan2(f[0], f[2])
+
+
+def q_euler_axis(axis_letter: str, deg: float) -> Quat:
+    axis = {"X": [1.0, 0.0, 0.0], "Y": [0.0, 1.0, 0.0], "Z": [0.0, 0.0, 1.0]}[axis_letter]
+    return q_axis_angle(axis, math.radians(deg))
+
+
+# ----------------------------------------------------------------------------------------------- source skeletons
+
+
+class Take:
+    """A source skeleton with sampled local transforms (frames x joints)."""
+
+    def __init__(self) -> None:
+        self.names: list[str] = []
+        self.parents: list[int] = []
+        self.rest_translation: list[Vec] = []
+        self.rest_rotation: list[Quat] = []
+        self.fps = 30.0
+        self.frame_translation: list[list[Vec]] = []
+        self.frame_rotation: list[list[Quat]] = []
+
+    def world(self, translations: list[Vec], rotations: list[Quat]) -> tuple[list[Vec], list[Quat]]:
+        positions: list[Vec] = []
+        world_rotations: list[Quat] = []
+        for joint, parent in enumerate(self.parents):
+            if parent < 0:
+                positions.append(list(translations[joint]))
+                world_rotations.append(q_norm(rotations[joint]))
+            else:
+                positions.append(v_add(positions[parent], q_rotate(world_rotations[parent], translations[joint])))
+                world_rotations.append(q_norm(q_mul(world_rotations[parent], rotations[joint])))
+        return positions, world_rotations
+
+
+def read_bvh(path: pathlib.Path, target_fps: float) -> Take:
+    tokens = path.read_text(encoding="utf-8", errors="replace").split()
+    take = Take()
+    channels: list[list[str]] = []
+    stack: list[int] = []
+    index = 0
+    pending_end_site = False
+    while index < len(tokens):
+        token = tokens[index]
+        if token in ("ROOT", "JOINT"):
+            take.names.append(tokens[index + 1])
+            take.parents.append(stack[-1] if stack else -1)
+            take.rest_translation.append([0.0, 0.0, 0.0])
+            take.rest_rotation.append(q_identity())
+            channels.append([])
+            index += 2
+        elif token == "End":
+            pending_end_site = True
+            index += 2
+        elif token == "{":
+            stack.append(-2 if pending_end_site else len(take.names) - 1)
+            pending_end_site = False
+            index += 1
+        elif token == "}":
+            stack.pop()
+            index += 1
+        elif token == "OFFSET":
+            if stack and stack[-1] >= 0:
+                take.rest_translation[stack[-1]] = [float(tokens[index + k]) for k in (1, 2, 3)]
+            index += 4
+        elif token == "CHANNELS":
+            count = int(tokens[index + 1])
+            channels[stack[-1]] = tokens[index + 2 : index + 2 + count]
+            index += 2 + count
+        elif token == "MOTION":
+            index += 1
+            break
+        else:
+            index += 1
+    # The stack holds -2 for End Site blocks; parents of real joints never point at them.
+    frame_count = int(tokens[index + 1])  # "Frames: N"
+    frame_time = float(tokens[index + 4])  # "Frame Time: t"
+    index += 5
+    values = [float(t) for t in tokens[index:]]
+    stride = sum(len(c) for c in channels)
+    source_fps = 1.0 / frame_time
+    step = max(1, round(source_fps / target_fps))
+    take.fps = source_fps / step
+    for frame in range(0, frame_count, step):
+        cursor = frame * stride
+        translations: list[Vec] = []
+        rotations: list[Quat] = []
+        for joint, joint_channels in enumerate(channels):
+            translation = list(take.rest_translation[joint])
+            rotation = q_identity()
+            position_seen = False
+            for channel in joint_channels:
+                value = values[cursor]
+                cursor += 1
+                axis = channel[0].upper()
+                if channel.lower().endswith("position"):
+                    if not position_seen:
+                        translation = [0.0, 0.0, 0.0]
+                        position_seen = True
+                    translation["XYZ".index(axis)] = value
+                else:
+                    rotation = q_mul(rotation, q_euler_axis(axis, value))
+            translations.append(translation)
+            rotations.append(q_norm(rotation))
+        take.frame_translation.append(translations)
+        take.frame_rotation.append(rotations)
+    return take
+
+
+def read_glb(path: pathlib.Path) -> tuple[dict, bytes]:
+    data = path.read_bytes()
+    if data[:4] == b"glTF":
+        json_length = struct.unpack_from("<I", data, 12)[0]
+        document = json.loads(data[20 : 20 + json_length])
+        binary_offset = 20 + json_length
+        binary = b""
+        if binary_offset + 8 <= len(data):
+            binary_length = struct.unpack_from("<I", data, binary_offset)[0]
+            binary = data[binary_offset + 8 : binary_offset + 8 + binary_length]
+        return document, binary
+    document = json.loads(data)
+    buffer_uri = document["buffers"][0].get("uri", "")
+    return document, (path.parent / buffer_uri).read_bytes() if buffer_uri else b""
+
+
+def read_accessor(document: dict, binary: bytes, accessor_index: int) -> list[list[float]]:
+    accessor = document["accessors"][accessor_index]
+    view = document["bufferViews"][accessor["bufferView"]]
+    width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[accessor["type"]]
+    component_format, component_size = {5126: ("f", 4), 5123: ("H", 2), 5121: ("B", 1), 5122: ("h", 2)}[
+        accessor["componentType"]
+    ]
+    stride = view.get("byteStride", width * component_size)
+    base = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+    rows = []
+    for item in range(accessor["count"]):
+        row = list(struct.unpack_from(f"<{width}{component_format}", binary, base + item * stride))
+        if component_format != "f" and accessor.get("normalized"):
+            scale = {"H": 65535.0, "B": 255.0, "h": 32767.0}[component_format]
+            row = [max(-1.0, v / scale) for v in row]
+        rows.append(row)
+    return rows
+
+
+def glb_skeleton(document: dict) -> tuple[list[int], list[int]]:
+    """Node indices of the first skin's joints (in parent-first order) and their parent positions in that list."""
+    joints = list(document["skins"][0]["joints"])
+    parent_of: dict[int, int] = {}
+    for node_index, node in enumerate(document["nodes"]):
+        for child in node.get("children", []):
+            parent_of[child] = node_index
+    joint_set = set(joints)
+    ordered: list[int] = []
+    remaining = list(joints)
+    while remaining:
+        for node_index in remaining:
+            parent = parent_of.get(node_index, -1)
+            while parent >= 0 and parent not in joint_set:
+                parent = parent_of.get(parent, -1)
+            if parent < 0 or parent in ordered:
+                ordered.append(node_index)
+                remaining.remove(node_index)
+                break
+    parents = []
+    for node_index in ordered:
+        parent = parent_of.get(node_index, -1)
+        while parent >= 0 and parent not in joint_set:
+            parent = parent_of.get(parent, -1)
+        parents.append(ordered.index(parent) if parent >= 0 else -1)
+    return ordered, parents
+
+
+def node_world_of_ancestors(document: dict, node_index: int) -> tuple[Vec, Quat, float]:
+    """World translation, rotation and uniform scale of the non-joint ancestors above a root joint."""
+    parent_of: dict[int, int] = {}
+    for index, node in enumerate(document["nodes"]):
+        for child in node.get("children", []):
+            parent_of[child] = index
+    chain = []
+    parent = parent_of.get(node_index, -1)
+    while parent >= 0:
+        chain.append(parent)
+        parent = parent_of.get(parent, -1)
+    position, rotation, scale = [0.0, 0.0, 0.0], q_identity(), 1.0
+    for index in reversed(chain):
+        node = document["nodes"][index]
+        local_t = node.get("translation", [0.0, 0.0, 0.0])
+        local_r = node.get("rotation", [0.0, 0.0, 0.0, 1.0])
+        local_s = node.get("scale", [1.0, 1.0, 1.0])
+        position = v_add(position, v_scale(q_rotate(rotation, local_t), scale))
+        rotation = q_norm(q_mul(rotation, local_r))
+        scale *= local_s[0]
+    return position, rotation, scale
+
+
+def read_glb_take(path: pathlib.Path, animation_name: str, target_fps: float) -> Take:
+    document, binary = read_glb(path)
+    ordered, parents = glb_skeleton(document)
+    take = Take()
+    take.parents = parents
+    take.fps = target_fps
+    nodes = document["nodes"]
+    take.names = [nodes[n].get("name", f"node{n}") for n in ordered]
+    take.rest_translation = [list(nodes[n].get("translation", [0.0, 0.0, 0.0])) for n in ordered]
+    take.rest_rotation = [q_norm(list(nodes[n].get("rotation", [0.0, 0.0, 0.0, 1.0]))) for n in ordered]
+    # Fold the armature node above the root (often a 0.01 scale or a Z-up fix) into the root joint.
+    root_position, root_rotation, root_scale = node_world_of_ancestors(document, ordered[0])
+    animation = next((a for a in document.get("animations", []) if a.get("name") == animation_name), None)
+    if animation is None:
+        names = ", ".join(a.get("name", "?") for a in document.get("animations", []))
+        raise SystemExit(f"{path.name}: no animation '{animation_name}'. Animations: {names}")
+    tracks: dict[tuple[int, str], tuple[list[float], list[list[float]], str]] = {}
+    duration = 0.0
+    for channel in animation["channels"]:
+        node_index = channel["target"].get("node")
+        if node_index not in ordered:
+            continue
+        sampler = animation["samplers"][channel["sampler"]]
+        times = [row[0] for row in read_accessor(document, binary, sampler["input"])]
+        values = read_accessor(document, binary, sampler["output"])
+        tracks[(ordered.index(node_index), channel["target"]["path"])] = (
+            times,
+            values,
+            sampler.get("interpolation", "LINEAR"),
+        )
+        duration = max(duration, times[-1])
+    frame_count = max(2, round(duration * target_fps) + 1)
+    for frame in range(frame_count):
+        time = min(duration, frame / target_fps)
+        translations = [list(t) for t in take.rest_translation]
+        rotations = [list(r) for r in take.rest_rotation]
+        for (joint, path_name), (times, values, interpolation) in tracks.items():
+            if path_name not in ("translation", "rotation"):
+                continue
+            upper = next((k for k, t in enumerate(times) if t >= time), len(times) - 1)
+            lower = max(0, upper - 1)
+            span = times[upper] - times[lower]
+            alpha = 0.0 if span <= 1e-9 or interpolation == "STEP" else (time - times[lower]) / span
+            alpha = min(1.0, max(0.0, alpha))
+            if interpolation == "CUBICSPLINE":
+                a, b = values[lower * 3 + 1], values[upper * 3 + 1]
+            else:
+                a, b = values[lower], values[upper]
+            if path_name == "translation":
+                translations[joint] = [a[k] + (b[k] - a[k]) * alpha for k in range(3)]
+            else:
+                rotations[joint] = q_slerp(q_norm(a), q_norm(b), alpha)
+        take.frame_translation.append(translations)
+        take.frame_rotation.append(rotations)
+    # The root joint carries the armature transform.
+    take.rest_translation[0] = v_add(
+        root_position, v_scale(q_rotate(root_rotation, take.rest_translation[0]), root_scale)
+    )
+    take.rest_rotation[0] = q_norm(q_mul(root_rotation, take.rest_rotation[0]))
+    for frame in range(len(take.frame_translation)):
+        take.frame_translation[frame][0] = v_add(
+            root_position, v_scale(q_rotate(root_rotation, take.frame_translation[frame][0]), root_scale)
+        )
+        take.frame_rotation[frame][0] = q_norm(q_mul(root_rotation, take.frame_rotation[frame][0]))
+    # Uniform scale applies to every child offset too.
+    if abs(root_scale - 1.0) > 1e-6:
+        for joint in range(1, len(take.names)):
+            take.rest_translation[joint] = v_scale(take.rest_translation[joint], root_scale)
+            for frame in range(len(take.frame_translation)):
+                take.frame_translation[frame][joint] = v_scale(take.frame_translation[frame][joint], root_scale)
+    return take
+
+
+# ----------------------------------------------------------------------------------------------- humanoid mapping
+
+
+def side_of(name: str) -> str:
+    lower = name.lower().replace("-", "_").replace(".", "_").replace(":", "_")
+    if lower.startswith(("left", "l_")) or lower.endswith(("_l", "left")) or "_l_" in lower or "left" in lower:
+        return "left"
+    if lower.startswith(("right", "r_")) or lower.endswith(("_r", "right")) or "_r_" in lower or "right" in lower:
+        return "right"
+    return ""
+
+
+def map_humanoid(take: Take, rest_positions: list[Vec]) -> dict[str, int]:
+    """Finds the humanoid bones from the hierarchy. Returns VRM bone name -> joint index."""
+    children: list[list[int]] = [[] for _ in take.names]
+    for joint, parent in enumerate(take.parents):
+        if parent >= 0:
+            children[parent].append(joint)
+    subtree = [1] * len(take.names)
+    for joint in reversed(range(len(take.names))):
+        if take.parents[joint] >= 0:
+            subtree[take.parents[joint]] += subtree[joint]
+
+    def main_chain(start: int, length: int) -> list[int]:
+        """Follows the child with the largest subtree (skips twist and helper leaves)."""
+        chain = [start]
+        while len(chain) < length and children[chain[-1]]:
+            chain.append(max(children[chain[-1]], key=lambda c: (subtree[c], -c)))
+        return chain
+
+    hips = -1
+    for joint in range(len(take.names)):
+        big = [c for c in children[joint] if subtree[c] >= 3]
+        sides = {side_of(take.names[c]) for c in big}
+        if len(big) >= 3 and {"left", "right"} <= sides:
+            hips = joint
+            break
+    if hips < 0:
+        raise SystemExit("no hips joint with two leg chains and a spine was found")
+    mapping = {"hips": hips}
+    big_children = [c for c in children[hips] if subtree[c] >= 3]
+    for side, prefix in (("left", "left"), ("right", "right")):
+        leg_root = next(c for c in big_children if side_of(take.names[c]) == side)
+        chain = main_chain(leg_root, 4)
+        # Some rigs put a hip/pelvis helper above the thigh: skip joints that barely move away from their parent.
+        while len(chain) >= 2 and v_len(v_sub(rest_positions[chain[1]], rest_positions[chain[0]])) < 1e-4:
+            chain = main_chain(chain[1], 4)
+        for vrm_name, joint in zip(("UpperLeg", "LowerLeg", "Foot", "Toes"), chain, strict=False):
+            mapping[prefix + vrm_name] = joint
+    spine_root = next(c for c in big_children if side_of(take.names[c]) == "")
+    spine_chain = [spine_root]
+    while True:
+        joint = spine_chain[-1]
+        big = [c for c in children[joint] if subtree[c] >= 2]
+        sides = {side_of(take.names[c]) for c in big}
+        if {"left", "right"} <= sides:
+            break
+        if not children[joint]:
+            raise SystemExit("spine chain ended before the shoulders")
+        spine_chain.append(max(children[joint], key=lambda c: (subtree[c], -c)))
+    branch = spine_chain[-1]
+    if len(spine_chain) == 1:
+        mapping["upperChest"] = spine_chain[0]
+    elif len(spine_chain) == 2:
+        mapping["spine"], mapping["upperChest"] = spine_chain
+    else:
+        mapping["spine"] = spine_chain[0]
+        mapping["upperChest"] = spine_chain[-1]
+        mapping["chest"] = spine_chain[len(spine_chain) // 2] if len(spine_chain) > 3 else spine_chain[1]
+    neck_candidates = [c for c in children[branch] if side_of(take.names[c]) == ""]
+    if neck_candidates:
+        neck_chain = main_chain(max(neck_candidates, key=lambda c: subtree[c]), 2)
+        mapping["neck"] = neck_chain[0]
+        if len(neck_chain) > 1:
+            mapping["head"] = neck_chain[1]
+    for side, prefix in (("left", "left"), ("right", "right")):
+        arm_root = max((c for c in children[branch] if side_of(take.names[c]) == side), key=lambda c: subtree[c])
+        chain = main_chain(arm_root, 4)
+        for vrm_name, joint in zip(("Shoulder", "UpperArm", "LowerArm", "Hand"), chain, strict=False):
+            mapping[prefix + vrm_name] = joint
+    return mapping
+
+
+# ----------------------------------------------------------------------------------------------- target mannequin
+
+
+class Mannequin:
+    """Rest facts of mpfb2_human.glb the retarget needs."""
+
+    def __init__(self, glb_path: pathlib.Path) -> None:
+        document, _ = read_glb(glb_path)
+        ordered, parents = glb_skeleton(document)
+        names = [document["nodes"][n]["name"] for n in ordered]
+        take = Take()
+        take.names = names
+        take.parents = parents
+        take.rest_translation = [list(document["nodes"][n].get("translation", [0.0, 0.0, 0.0])) for n in ordered]
+        take.rest_rotation = [q_norm(list(document["nodes"][n].get("rotation", [0, 0, 0, 1]))) for n in ordered]
+        positions, _ = take.world(take.rest_translation, take.rest_rotation)
+        index = {name: i for i, name in enumerate(names)}
+        self.pelvis_height_m = positions[index["pelvis"]][1]
+        self.ankle_height_m = 0.5 * (positions[index["foot_l"]][1] + positions[index["foot_r"]][1])
+        self.leg_length_m = self.pelvis_height_m - self.ankle_height_m
+
+        def direction(a: str, b: str) -> Vec:
+            return v_norm(v_sub(positions[index[b]], positions[index[a]]))
+
+        cos_4deg = math.cos(math.radians(4.0))
+
+        def calibrated(a: str, b: str, ideal: Vec) -> Vec:
+            raw = direction(a, b)
+            return ideal if v_dot(raw, ideal) < cos_4deg else raw
+
+        # Segment directions of the builder's calibrated T-pose (it swings a segment only when it is > 4 deg off).
+        self.segment_direction = {
+            ("leftUpperArm", "leftLowerArm"): calibrated("upperarm_l", "lowerarm_l", [1.0, 0.0, 0.0]),
+            ("leftLowerArm", "leftHand"): calibrated("lowerarm_l", "hand_l", [1.0, 0.0, 0.0]),
+            ("rightUpperArm", "rightLowerArm"): calibrated("upperarm_r", "lowerarm_r", [-1.0, 0.0, 0.0]),
+            ("rightLowerArm", "rightHand"): calibrated("lowerarm_r", "hand_r", [-1.0, 0.0, 0.0]),
+            ("leftUpperLeg", "leftLowerLeg"): calibrated("thigh_l", "calf_l", [0.0, -1.0, 0.0]),
+            ("leftLowerLeg", "leftFoot"): calibrated("calf_l", "foot_l", [0.0, -1.0, 0.0]),
+            ("rightUpperLeg", "rightLowerLeg"): calibrated("thigh_r", "calf_r", [0.0, -1.0, 0.0]),
+            ("rightLowerLeg", "rightFoot"): calibrated("calf_r", "foot_r", [0.0, -1.0, 0.0]),
+        }
+        # The builder swings thigh and calf onto the T-pose but leaves foot and ball at their bind rotation. The
+        # retarget calibrates the source foot in the swung frame and then undoes that swing (FootCorrection), so a
+        # source foot lands where the builder's T-pose expects it.
+        self.foot_correction: dict[str, Quat] = {}
+        for side, suffix in (("left", "l"), ("right", "r")):
+            swing = q_identity()
+            for a, b in ((f"thigh_{suffix}", f"calf_{suffix}"), (f"calf_{suffix}", f"foot_{suffix}")):
+                current = q_rotate(swing, direction(a, b))
+                if v_dot(current, [0.0, -1.0, 0.0]) < cos_4deg:
+                    swing = q_norm(q_mul(q_shortest_arc(current, [0.0, -1.0, 0.0]), swing))
+            self.segment_direction[(f"{side}Foot", f"{side}Toes")] = q_rotate(
+                swing, direction(f"foot_{suffix}", f"ball_{suffix}")
+            )
+            self.foot_correction[side] = q_conj(swing)
+
+
+# ----------------------------------------------------------------------------------------------- retarget
+
+
+class HumanoidMotion:
+    """World-space rotation deltas from the calibrated T-pose and hips positions, facing +Z, per frame."""
+
+    def __init__(self) -> None:
+        self.fps = 30.0
+        self.deltas: list[dict[str, Quat]] = []
+        self.hips: list[Vec] = []  # metres in mannequin scale, ground at y = 0
+        self.left_foot: list[Vec] = []  # ankle positions, same frame
+
+
+def retarget(take: Take, mannequin: Mannequin) -> HumanoidMotion:
+    rest_positions, rest_world = take.world(take.rest_translation, take.rest_rotation)
+    mapping = map_humanoid(take, rest_positions)
+
+    # Basis: +Y up (both BVH and glTF), character left on +X.
+    left = v_sub(rest_positions[mapping["leftUpperLeg"]], rest_positions[mapping["rightUpperLeg"]])
+    head_joint = mapping.get("head", mapping["upperChest"])
+    if rest_positions[head_joint][1] <= rest_positions[mapping["hips"]][1]:
+        raise SystemExit("source rest pose is not Y-up (head below hips)")
+    basis = q_axis_angle([0.0, 1.0, 0.0], -math.atan2(-left[2], left[0])) if v_len(left) > 1e-6 else q_identity()
+    if v_dot(q_rotate(basis, left), [1.0, 0.0, 0.0]) < 0.0:
+        basis = q_mul(q_axis_angle([0.0, 1.0, 0.0], math.pi), basis)
+
+    def to_basis_rotation(q: Quat) -> Quat:
+        return q_norm(q_mul(basis, q))
+
+    rest_world_b = [to_basis_rotation(q) for q in rest_world]
+    rest_pos_b = [q_rotate(basis, p) for p in rest_positions]
+
+    # T-pose calibration of the source: swing each limb segment onto the mannequin's T-pose direction.
+    t_pose = {vrm: rest_world_b[joint] for vrm, joint in mapping.items()}
+    for chain in (
+        ("leftUpperArm", "leftLowerArm", "leftHand"),
+        ("rightUpperArm", "rightLowerArm", "rightHand"),
+        ("leftUpperLeg", "leftLowerLeg", "leftFoot", "leftToes"),
+        ("rightUpperLeg", "rightLowerLeg", "rightFoot", "rightToes"),
+    ):
+        swing = q_identity()
+        for parent_bone, child_bone in zip(chain, chain[1:], strict=False):
+            if parent_bone not in mapping or child_bone not in mapping:
+                break
+            raw = v_sub(rest_pos_b[mapping[child_bone]], rest_pos_b[mapping[parent_bone]])
+            if v_len(raw) < 1e-6:
+                continue
+            current = q_rotate(swing, v_norm(raw))
+            swing = q_norm(
+                q_mul(q_shortest_arc(current, mannequin.segment_direction[(parent_bone, child_bone)]), swing)
+            )
+            t_pose[parent_bone] = q_norm(q_mul(swing, rest_world_b[mapping[parent_bone]]))
+            t_pose[child_bone] = q_norm(q_mul(swing, rest_world_b[mapping[child_bone]]))
+
+    for side in ("left", "right"):
+        for bone in (f"{side}Foot", f"{side}Toes"):
+            if bone in t_pose:
+                t_pose[bone] = q_norm(q_mul(mannequin.foot_correction[side], t_pose[bone]))
+
+    # Scale: source leg length -> mannequin leg length.
+    source_leg = 0.5 * (
+        (rest_pos_b[mapping["hips"]][1] - rest_pos_b[mapping["leftFoot"]][1])
+        + (rest_pos_b[mapping["hips"]][1] - rest_pos_b[mapping["rightFoot"]][1])
+    )
+    scale = mannequin.leg_length_m / source_leg
+
+    motion = HumanoidMotion()
+    motion.fps = take.fps
+    ankle_heights: list[float] = []
+    for frame in range(len(take.frame_rotation)):
+        positions, world = take.world(take.frame_translation[frame], take.frame_rotation[frame])
+        deltas = {}
+        for vrm, joint in mapping.items():
+            deltas[vrm] = q_norm(q_mul(to_basis_rotation(world[joint]), q_conj(t_pose[vrm])))
+        motion.deltas.append(deltas)
+        motion.hips.append(v_scale(q_rotate(basis, positions[mapping["hips"]]), scale))
+        motion.left_foot.append(v_scale(q_rotate(basis, positions[mapping["leftFoot"]]), scale))
+        ankle_heights.append(
+            min(q_rotate(basis, positions[mapping["leftFoot"]])[1], q_rotate(basis, positions[mapping["rightFoot"]])[1])
+            * scale
+        )
+    # Ground: planted ankles of the take sit at the mannequin's rest ankle height.
+    planted = sorted(ankle_heights)[max(0, len(ankle_heights) // 20)]
+    lift = mannequin.ankle_height_m - planted
+    for hips in motion.hips:
+        hips[1] += lift
+    return motion
+
+
+def local_deltas(deltas: dict[str, Quat]) -> dict[str, Quat]:
+    """World deltas -> deltas local to the humanoid parent (bones the source lacks inherit their parent's)."""
+    full: dict[str, Quat] = {}
+    for bone in HUMANOID_ORDER:
+        parent = HUMANOID_PARENT[bone]
+        full[bone] = deltas.get(bone, full[parent] if parent else q_identity())
+    result = {}
+    for bone in HUMANOID_ORDER:
+        parent = HUMANOID_PARENT[bone]
+        result[bone] = q_norm(q_mul(q_conj(full[parent]), full[bone])) if parent else full[bone]
+    return result
+
+
+def turn_motion(motion: HumanoidMotion, yaw_rad: float) -> None:
+    turn = q_axis_angle([0.0, 1.0, 0.0], yaw_rad)
+    for frame in range(len(motion.deltas)):
+        motion.deltas[frame] = {k: q_norm(q_mul(turn, q)) for k, q in motion.deltas[frame].items()}
+        motion.hips[frame] = q_rotate(turn, motion.hips[frame])
+        motion.left_foot[frame] = q_rotate(turn, motion.left_foot[frame])
+
+
+def unwrapped_yaws(motion: HumanoidMotion) -> list[float]:
+    yaws: list[float] = []
+    for deltas in motion.deltas:
+        yaw = q_yaw_of(deltas["hips"])
+        if yaws:
+            while yaw - yaws[-1] > math.pi:
+                yaw -= 2.0 * math.pi
+            while yaw - yaws[-1] < -math.pi:
+                yaw += 2.0 * math.pi
+        yaws.append(yaw)
+    return yaws
+
+
+def pose_distance(a: dict[str, Quat], b: dict[str, Quat]) -> float:
+    total = 0.0
+    for bone in (
+        "leftUpperLeg",
+        "leftLowerLeg",
+        "leftFoot",
+        "rightUpperLeg",
+        "rightLowerLeg",
+        "rightFoot",
+        "leftUpperArm",
+        "rightUpperArm",
+        "spine",
+    ):
+        total += q_angle_between(a[bone], b[bone]) ** 2
+    return total
+
+
+def find_loop(
+    motion: HumanoidMotion,
+    min_sec: float,
+    max_sec: float,
+    max_turn_deg: float,
+    window: tuple[float, float] | None,
+    travel: list[float] | None = None,
+) -> tuple[int, int]:
+    """Start and end frame of the best loop: similar poses and velocities, little turning, steady speed."""
+    frame_count = len(motion.deltas)
+    fps = motion.fps
+    locals_ = [local_deltas(d) for d in motion.deltas]
+    yaws = unwrapped_yaws(motion)
+    first = 1
+    last = frame_count - 2
+    if window is not None:
+        first = max(first, int(window[0] * fps))
+        last = min(last, int(window[1] * fps))
+    min_len = max(2, int(min_sec * fps))
+    max_len = int(max_sec * fps)
+
+    def speed_at(frame: int) -> float:
+        d = v_sub(motion.hips[frame + 1], motion.hips[frame - 1])
+        return math.hypot(d[0], d[2]) * fps * 0.5
+
+    best = (float("inf"), first, min(last, first + min_len))
+    for start in range(first, last - min_len):
+        for end in range(start + min_len, min(last, start + max_len) + 1):
+            turn = max(yaws[start : end + 1]) - min(yaws[start : end + 1])
+            if math.degrees(turn) > max_turn_deg:
+                break
+            if travel is not None:
+                # Travel direction in the character's facing frame (+Z forward, +X left) must match the spec.
+                yaw = 0.5 * (yaws[start] + yaws[end])
+                moved = v_sub(motion.hips[end], motion.hips[start])
+                local = q_rotate(q_axis_angle([0.0, 1.0, 0.0], -yaw), moved)
+                planar = math.hypot(local[0], local[2])
+                if planar < 1e-3 or (local[0] * travel[0] + local[2] * travel[1]) / planar < 0.9:
+                    continue
+            cost = pose_distance(locals_[start], locals_[end])
+            cost += pose_distance(locals_[start + 1], locals_[end + 1])
+            cost += 4.0 * (speed_at(start) - speed_at(end)) ** 2
+            cost += 20.0 * (motion.hips[start][1] - motion.hips[end][1]) ** 2
+            if cost < best[0]:
+                best = (cost, start, end)
+    return best[1], best[2]
+
+
+def build_clip(motion: HumanoidMotion, spec: dict, mannequin: Mannequin) -> dict:
+    loop = spec.get("loop", True)
+    if loop and spec.get("find_loop", True):
+        start, end = find_loop(
+            motion,
+            spec.get("min_loop_sec", 0.7),
+            spec.get("max_loop_sec", 1.6),
+            spec.get("max_turn_deg", 12.0),
+            tuple(spec["window_sec"]) if "window_sec" in spec else None,
+            spec.get("travel"),
+        )
+    else:
+        window = spec.get("window_sec", [0.0, (len(motion.deltas) - 1) / motion.fps])
+        start = max(0, int(round(window[0] * motion.fps)))
+        end = min(len(motion.deltas) - 1, int(round(window[1] * motion.fps)))
+    frames = range(start, end + 1)
+    yaws = unwrapped_yaws(motion)
+    mean_yaw = sum(yaws[f] for f in frames) / len(frames)
+    turn_motion(motion, -mean_yaw + math.radians(spec.get("face_yaw_deg", 0.0)))
+    hips = [list(motion.hips[f]) for f in frames]
+    locals_ = [local_deltas(motion.deltas[f]) for f in frames]
+    span = len(hips) - 1
+    travel = v_sub(hips[-1], hips[0])
+    duration = span / motion.fps
+    velocity = [travel[0] / duration, 0.0, travel[2] / duration] if duration > 0.0 else [0.0, 0.0, 0.0]
+    origin = [hips[0][0], 0.0, hips[0][2]]
+    in_place = spec.get("in_place", True)
+    for k in range(len(hips)):
+        alpha = k / span if span > 0 else 0.0
+        if in_place:
+            # Remove the straight-line travel and the start offset; keep the sway around it.
+            hips[k][0] -= origin[0] + travel[0] * alpha
+            hips[k][2] -= origin[2] + travel[2] * alpha
+        else:
+            hips[k][0] -= origin[0]
+            hips[k][2] -= origin[2]
+    if loop and span > 0:
+        # Spread the seam residual over the clip so the last frame equals the first.
+        residual = {bone: q_log(q_mul(locals_[-1][bone], q_conj(locals_[0][bone]))) for bone in HUMANOID_ORDER}
+        height_residual = hips[-1][1] - hips[0][1]
+        for k in range(len(hips)):
+            alpha = k / span
+            for bone in HUMANOID_ORDER:
+                locals_[k][bone] = q_norm(q_mul(q_exp(v_scale(residual[bone], -alpha)), locals_[k][bone]))
+            hips[k][1] -= height_residual * alpha
+        if in_place:
+            hips[-1] = list(hips[0])
+    if loop and spec.get("find_loop", True) and span > 1:
+        # Start every locomotion loop at the same gait event (left foot furthest along the travel direction), so
+        # clips blended with a shared phase keep their legs in step. The loop is closed, so rotating it is seamless.
+        travel_dir = spec.get("travel", [0.0, 1.0])
+        yaws_now = unwrapped_yaws(motion)
+
+        def reach(k: int) -> float:
+            frame = start + k
+            offset = v_sub(motion.left_foot[frame], motion.hips[frame])
+            local = q_rotate(q_axis_angle([0.0, 1.0, 0.0], -yaws_now[frame]), offset)
+            return local[0] * travel_dir[0] + local[2] * travel_dir[1]
+
+        strike = max(range(span), key=reach)
+        hips = hips[strike:span] + hips[:strike] + [list(hips[strike])]
+        locals_ = locals_[strike:span] + locals_[:strike] + [dict(locals_[strike])]
+    to_normalized = STANDING_HIPS_NORMALIZED / mannequin.pelvis_height_m
+    frames_out = []
+    for k in range(len(hips)):
+        frames_out.append(
+            {
+                "hips": [round(v * to_normalized, 5) for v in hips[k]],
+                "rotations": {bone: [round(c, 5) for c in locals_[k][bone]] for bone in HUMANOID_ORDER},
+            }
+        )
+    return {
+        "name": spec["name"],
+        "source": spec["source_label"],
+        "license": spec["license"],
+        "fps": motion.fps,
+        "loop": loop,
+        "speed_mps": round(math.hypot(velocity[0], velocity[2]), 4),
+        "velocity_mps": [round(velocity[0], 4), round(velocity[2], 4)],
+        "frames": frames_out,
+    }
+
+
+def load_take(entry: dict, base_dir: pathlib.Path, fps: float) -> Take:
+    path = base_dir / entry["file"]
+    if path.suffix.lower() == ".bvh":
+        return read_bvh(path, fps)
+    return read_glb_take(path, entry["animation"], fps)
+
+
+def main() -> None:
+    repo_root = pathlib.Path(__file__).resolve().parent.parent
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--spec", type=pathlib.Path, default=repo_root / "scripts" / "humanoid_clip_sources.json")
+    parser.add_argument("--downloads", type=pathlib.Path, default=repo_root / "build" / "mocap_downloads")
+    parser.add_argument("--out", type=pathlib.Path, default=repo_root / "content" / "models" / "mpfb2_human" / "clips")
+    parser.add_argument("--only", nargs="*", default=None, help="clip names to convert (default: all)")
+    parser.add_argument("--list", action="store_true", help="print the source skeleton mapping and animations")
+    args = parser.parse_args()
+
+    spec = json.loads(args.spec.read_text(encoding="utf-8"))
+    mannequin = Mannequin(repo_root / "content" / "models" / "mpfb2_human" / "mpfb2_human.glb")
+    args.out.mkdir(parents=True, exist_ok=True)
+    for entry in spec["clips"]:
+        if args.only and entry["name"] not in args.only:
+            continue
+        take = load_take(entry, args.downloads, entry.get("fps", 30.0))
+        if args.list:
+            rest_positions, _ = take.world(take.rest_translation, take.rest_rotation)
+            mapping = map_humanoid(take, rest_positions)
+            print(entry["name"], {k: take.names[v] for k, v in mapping.items()})
+            continue
+        motion = retarget(take, mannequin)
+        clip = build_clip(motion, entry, mannequin)
+        # Stored gzip-compressed: the motion matching takes are several MB of JSON each.
+        text = json.dumps(clip, separators=(",", ":")) + "\n"
+        out_path = args.out / f"{entry['name']}.json.gz"
+        out_path.write_bytes(gzip.compress(text.encode("utf-8"), mtime=0))
+        print(
+            f"[retarget] {entry['name']}: {len(clip['frames'])} frames @ {clip['fps']:.0f} fps, "
+            f"speed {clip['speed_mps']:.2f} m/s -> {out_path.relative_to(repo_root)}"
+        )
+    sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

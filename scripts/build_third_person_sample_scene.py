@@ -144,7 +144,7 @@ def build_player(player_uuid):
                 "uv_scale": [1.0, 1.0],
                 "visible": True,
             },
-            "StrideWarping": {"enabled": True, "max_stride_ratio": 1.4, "min_speed_mps": 0.3, "min_stride_ratio": 0.7},
+            "StrideWarping": {"enabled": True, "max_stride_ratio": 1.5, "min_speed_mps": 0.3, "min_stride_ratio": 0.7},
             "Transform": transform((0.0, 0.0, 0.0)),
         },
     }

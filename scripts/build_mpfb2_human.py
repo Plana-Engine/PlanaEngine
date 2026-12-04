@@ -282,6 +282,16 @@ def compute_smooth_normals(positions: list[list[float]], faces_v: list[tuple[int
     return [v_norm(n) for n in normals]
 
 
+def clip_attributions(data_clips: dict) -> str:
+    """LICENSE.txt lines for the motion capture clips (CC BY sources must be credited)."""
+    if not data_clips:
+        return ""
+    lines = ["", "Animation clips from motion capture (retargeted by scripts/retarget_humanoid_clips.py):"]
+    for name, clip in data_clips.items():
+        lines.append(f"- {name}: {clip['source']} ({clip['license']})")
+    return "\n".join(lines) + "\n"
+
+
 def main() -> None:
     repo_root = pathlib.Path(__file__).resolve().parent.parent
     # Downloaded CC0 MPFB2 source data, kept beside the GLB it produces (gitignored, re-fetched on demand).
@@ -1207,21 +1217,61 @@ def main() -> None:
         rots["rightLowerLeg"] = quat_euler_xyz(1.3 * math.sin(ph * math.pi), 0.0, 0.0)
         return [0.0, 0.18 * inv + 0.94 * (1.0 - inv), 0.0], rots
 
-    animations = [
-        make_clip("Idle", 1.6, 17, pose_idle, morph_fn=idle_morphs),
-        make_clip("WalkFwd", 1.0, 17, pose_walk_fwd),
-        make_clip("WalkBack", 1.0, 17, pose_walk_back),
-        make_clip("StrafeLeft", 0.9, 15, pose_strafe(1.0)),
-        make_clip("StrafeRight", 0.9, 15, pose_strafe(-1.0)),
-        make_clip("RunFwd", 0.68, 17, pose_run_fwd),
-        make_clip("Jump", 0.80, 13, pose_jump),
-        make_clip("SitDriving", 1.20, 13, pose_sit_driving),
-        make_clip("WaveUpperBody", 1.20, 17, pose_wave_upper),
-        make_clip("HitAdditive", 0.40, 9, pose_hit_additive),
-        make_clip("RollRootMotion", 0.80, 17, pose_roll_root_motion),
-        make_clip("GetUpFront", 0.70, 15, pose_get_up_front),
-        make_clip("GetUpBack", 0.70, 15, pose_get_up_back),
+    # Motion capture clips retargeted by scripts/retarget_humanoid_clips.py replace the procedural clip of the same
+    # name; clips with new names are added after the procedural ones.
+    clips_dir = out_dir / "clips"
+    data_clips = {}
+    for path in sorted(clips_dir.glob("*.json.gz")):
+        data_clips[path.name.removesuffix(".json.gz")] = json.loads(gzip.decompress(path.read_bytes()))
+
+    def data_pose_fn(clip: dict):
+        frames = clip["frames"]
+        last = len(frames) - 1
+
+        def _fn(t: float, ph: float):
+            position = ph * last
+            lower = min(last, int(math.floor(position)))
+            upper = min(last, lower + 1)
+            alpha = position - lower
+            a, b = frames[lower], frames[upper]
+            hips = [a["hips"][k] + (b["hips"][k] - a["hips"][k]) * alpha for k in range(3)]
+            rots = {}
+            for bone, qa in a["rotations"].items():
+                qb = b["rotations"][bone]
+                sign = -1.0 if sum(qa[k] * qb[k] for k in range(4)) < 0.0 else 1.0
+                rots[bone] = quat_norm([qa[k] + (sign * qb[k] - qa[k]) * alpha for k in range(4)])
+            return hips, rots
+
+        return _fn
+
+    def clip_or_data(name: str, duration: float, num_samples: int, pose_fn, morph_fn=None) -> dict:
+        clip = data_clips.get(name)
+        if clip is None:
+            return make_clip(name, duration, num_samples, pose_fn, morph_fn)
+        frame_count = len(clip["frames"])
+        return make_clip(name, (frame_count - 1) / clip["fps"], frame_count, data_pose_fn(clip), morph_fn)
+
+    procedural = [
+        ("Idle", 1.6, 17, pose_idle, idle_morphs),
+        ("WalkFwd", 1.0, 17, pose_walk_fwd, None),
+        ("WalkBack", 1.0, 17, pose_walk_back, None),
+        ("StrafeLeft", 0.9, 15, pose_strafe(1.0), None),
+        ("StrafeRight", 0.9, 15, pose_strafe(-1.0), None),
+        ("RunFwd", 0.68, 17, pose_run_fwd, None),
+        ("Jump", 0.80, 13, pose_jump, None),
+        ("SitDriving", 1.20, 13, pose_sit_driving, None),
+        ("WaveUpperBody", 1.20, 17, pose_wave_upper, None),
+        ("HitAdditive", 0.40, 9, pose_hit_additive, None),
+        ("RollRootMotion", 0.80, 17, pose_roll_root_motion, None),
+        ("GetUpFront", 0.70, 15, pose_get_up_front, None),
+        ("GetUpBack", 0.70, 15, pose_get_up_back, None),
     ]
+    animations = [clip_or_data(*entry) for entry in procedural]
+    procedural_names = {entry[0] for entry in procedural}
+    for name, clip in data_clips.items():
+        if name not in procedural_names:
+            frame_count = len(clip["frames"])
+            animations.append(make_clip(name, (frame_count - 1) / clip["fps"], frame_count, data_pose_fn(clip)))
 
     gltf_root = {
         "asset": {
@@ -1270,7 +1320,8 @@ def main() -> None:
         "mpfb2_human.glb\n"
         "License: CC0 1.0 Universal (Public Domain)\n"
         "Source: MakeHuman / MPFB2 (https://github.com/makehumancommunity/mpfb2)\n"
-        "Rig: MPFB2 Game-Engine 53-bone humanoid + MPFB2 expression targets + 13 calibrated clips.\n",
+        "Rig: MPFB2 Game-Engine 53-bone humanoid + MPFB2 expression targets + 13 calibrated clips.\n"
+        + clip_attributions(data_clips),
         encoding="utf-8",
     )
     print(
