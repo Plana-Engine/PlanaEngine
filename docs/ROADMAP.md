@@ -1,6 +1,6 @@
 # PlanaEngine Milestone Roadmap
 
-실사 PBR과 **명조(Wuthering Waves)급 이상의 하이엔드 서브컬처(NPR/PBR 하이브리드) 표현력**을 아우르는 AAA 오픈월드 게임 엔진을 최종 목표로 하되, **마일스톤 사이사이에 실제 결과물인 Stage를 끼워 넣어 엔진을 단계적으로 실전 검증** 하며(Stage 1 MMD 공연 → Stage 2 샘플 게임 2종 → Stage 3 오픈월드 게임), 소규모 무대에서 최상급 캐릭터·조명·시청각 코어를 먼저 완성한 뒤 대규모 심리스 오픈월드와 멀티플레이로 확장하고 매 마일스톤마다 실행 가능하고 AI가 자동 검증할 수 있는 결과물을 확보하는 점진적 로드맵입니다.
+실사 PBR과 **명조(Wuthering Waves)급 이상의 하이엔드 서브컬처(NPR/PBR 하이브리드) 표현력**을 아우르는 AAA 오픈월드 게임 엔진을 최종 목표로 하되, **마일스톤 사이사이에 실제 결과물인 Stage를 끼워 넣어 엔진을 단계적으로 실전 검증** 하며(Stage 1 MMD 공연 → Stage 2 샘플 게임 2종 → Stage 3 소규모 완결 게임 → Stage 4 오픈월드 게임), 소규모 무대에서 최상급 캐릭터·조명·시청각 코어를 먼저 완성한 뒤 대규모 심리스 오픈월드와 멀티플레이로 확장하고 매 마일스톤마다 실행 가능하고 AI가 자동 검증할 수 있는 결과물을 확보하는 점진적 로드맵입니다.
 
 ---
 
@@ -26,32 +26,37 @@ flowchart TB
     end
     subgraph Stage3["Stage 3 트랙"]
         direction LR
-        M12["M12<br/>DevTools & Editing Workflow"] --> M13["M13<br/>Game Services<br/>& Enemy AI"] --> M14["M14<br/>Runtime UI<br/>& Spatial Audio"] --> M15["M15<br/>Packaging & Shipping"] --> M16["M16<br/>Atmosphere & Time of Day"] --> M17["M17<br/>Open-World Streaming"] --> M18["M18<br/>Living Open-World"] --> S3(["Stage 3<br/>오픈월드 게임"])
+        M12["M12<br/>DevTools & Editing Workflow"] --> M13["M13<br/>Game Services<br/>& Enemy AI"] --> M14["M14<br/>Runtime UI<br/>& Spatial Audio"] --> M15["M15<br/>Packaging & Shipping"] --> S3(["Stage 3<br/>소규모 완결 게임"])
+    end
+    subgraph Stage4["Stage 4 트랙"]
+        direction LR
+        M16["M16<br/>Atmosphere & Time of Day"] --> M17["M17<br/>Open-World Streaming"] --> M18["M18<br/>Living Open-World"] --> S4(["Stage 4<br/>오픈월드 게임"])
     end
     subgraph Beyond["이후"]
         direction LR
         M19["M19<br/>Multiplayer & Dedicated Server"]
     end
-    Core --> Character --> Stage1 --> Stage2 --> Stage3 --> Beyond
+    Core --> Character --> Stage1 --> Stage2 --> Stage3 --> Stage4 --> Beyond
 
     classDef done fill:#d9f2e3,stroke:#2e8b57,color:#1b4d33
     classDef stage fill:#fff1c9,stroke:#c99a06,color:#5c4500,font-weight:bold
     class M0,M1,M2,M3,M4,M5,M6,M7,M8,S1 done
-    class S2,S3 stage
+    class S2,S3,S4 stage
 ```
 
 - **주 작업 방식은 플레이하며 개발하기**: 앞으로 프라나 엔진의 주 작업 방식은 게임을 플레이하다가 DevTools에서 `Enter`를 눌러 AI와 대화하며 그 자리에서 게임을 고치는 것입니다. 이 방식을 M9에서 먼저 만들고, 이후 마일스톤의 편집·재시작 기능(M12 통일 편집 모델, M13 Fast Restart)은 이 대화 흐름에 붙는 것을 기준으로 설계합니다.
 
 - **Stage는 트랙의 결과물이 모이는 곳**: 각 트랙은 마일스톤 몇 개와 그 결과물을 모으는 Stage 하나로 이루어지며, 문서에서도 마일스톤을 먼저 적고 Stage를 그 뒤에 둡니다. 같은 트랙의 마일스톤은 번호 순서와 달리 동시에 진행할 수 있습니다(M9~M11은 Stage 2와 함께 진행).
-- **Stage 2 재정의**: Stage 2는 장르 표준 샘플 게임 2종(First Person Sample, Third Person Sample)입니다. 샘플은 이미 있는 입력·캐릭터 이동·물리·카메라 위에 작은 엔진 보강만 더해 만들 수 있으므로 편집 도구(M12) 앞에 두고, 편집 도구·게임 서비스와 적 AI·런타임 UI·배포 패키징(M12~M15)은 Stage 3 트랙 앞쪽에 둡니다. Stage 2 트랙의 마일스톤은 플레이하며 개발하기(M9)·애니메이션(M10)·기본 파티클(M11)입니다. 배포 패키지 검증은 M15에서 샘플 게임으로 먼저 하고, Stage 3에서 오픈월드 규모로 다시 합니다.
-- **Stage 종료 시 재계획**: 각 Stage가 끝나면 그 결과(엔진 결함·누락 목록, 제작 속도, 성능 실측)로 다음 트랙 마일스톤의 범위와 순서를 다시 계획합니다. 아래 M12 이후 내용은 현재 시점의 초안이며, 특히 M19 멀티플레이는 진행 여부 자체를 Stage 3 결과로 결정합니다.
+- **Stage 2 재정의**: Stage 2는 장르 표준 샘플 게임 2종(First Person Sample, Third Person Sample)입니다. 샘플은 이미 있는 입력·캐릭터 이동·물리·카메라 위에 작은 엔진 보강만 더해 만들 수 있으므로 편집 도구(M12) 앞에 두고, 편집 도구·게임 서비스와 적 AI·런타임 UI·배포 패키징(M12~M15)은 Stage 3 트랙에 둡니다. Stage 2 트랙의 마일스톤은 플레이하며 개발하기(M9)·애니메이션(M10)·기본 파티클(M11)입니다. 배포 패키지 검증은 M15에서 샘플 게임으로 먼저 하고, Stage 3 완결 게임과 Stage 4 오픈월드 규모로 다시 합니다.
+- **Stage 3은 오픈월드 전의 완결 게임**: 오픈월드 기술(M16~M18)을 더하기 전에 편집 도구·적 AI·세이브·UI·소리·배포(M12~M15)를 작은 완결 게임 하나로 함께 검증합니다. 문제가 생기면 오픈월드 규모보다 원인을 찾기 쉽습니다.
+- **Stage 종료 시 재계획**: 각 Stage가 끝나면 그 결과(엔진 결함·누락 목록, 제작 속도, 성능 실측)로 다음 트랙 마일스톤의 범위와 순서를 다시 계획합니다. 아래 M12 이후 내용은 현재 시점의 초안이며, 특히 M19 멀티플레이는 진행 여부 자체를 Stage 4 결과로 결정합니다.
 - **확정과 후보**: 데이터가 쌓인 뒤에 바꾸면 마이그레이션이 필요한 결정(파일 형식, ID 규칙, 컴포넌트 구조, 씬 스키마)과 사용자가 정한 방향만 **(확정)**으로 표시합니다. 표시는 (확정)과 후보 두 가지만 씁니다. 나머지 구현 세부는 마일스톤마다 **후보 — 착수 시 재검토** 묶음에 두고, 근거는 `docs/research/`의 조사 문서에 남깁니다. 후보는 그 마일스톤을 시작할 때 앞선 Stage 결과와 함께 다시 정하며, 그대로 채택하거나 버릴 수 있습니다. M13 이후 마일스톤은 범위만 정한 초안이므로, 별도 표시가 없는 산출물·완료 조건도 착수 시 다시 검토합니다.
 
 ---
 
 ## 공통 성능 게이트 기준 (Performance Gate Baseline)
 - **측정 기준 하드웨어**: 현재 개발 PC(NVIDIA GeForce RTX 5080 · Intel Core i7-14700KF), Release 빌드(`windows-release`), 1920×1080 Headless 오프스크린 렌더, `scripts/benchmark_m*.ps1`.
-- **최소 사양 목표**: **RTX 4060급 GPU에서 1080p 60 FPS**. 실기기 대신 기준 PC에서 예산을 줄여 근사하며(RTX 5080 ≈ RTX 4060의 약 2.5~3배 래스터 성능), 실기기 검증은 M15 배포 패키지(샘플 게임)에서 1회 수행하고, 오픈월드 규모는 Stage 3에서 다시 확인합니다.
+- **최소 사양 목표**: **RTX 4060급 GPU에서 1080p 60 FPS**. 실기기 대신 기준 PC에서 예산을 줄여 근사하며(RTX 5080 ≈ RTX 4060의 약 2.5~3배 래스터 성능), 실기기 검증은 M15 배포 패키지(샘플 게임)에서 1회 수행하고, 완결 게임은 Stage 3, 오픈월드 규모는 Stage 4에서 다시 확인합니다.
 - **각 마일스톤 완료 조건의 "1080p 60 FPS"는 다음 두 게이트를 모두 통과해야 합니다**:
   1. **최소 사양 근사 GPU 예산**: 프레임 전체를 감싸는 GPU 타임스탬프(`renderer.last_frame_stats.gpu_frame_time_ms`)가 **6.0ms 이하**(`-MaxGpuFrameMs`, 기본 6.0)
   2. **기준 PC 실시간 하한**: 평균 프레임 벽시계 시간(`stats.avg_frame_time_ms`, CPU 시뮬레이션 + 렌더 제출 + 대기 포함) 기준 **60 FPS 이상**(`-TargetMinFps`)
@@ -275,6 +280,20 @@ flowchart TB
 
 ---
 
+## Stage 3: 소규모 완결 게임
+**목표**: M12~M15에서 만든 편집 도구·게임 서비스·적 AI·런타임 UI·공간 음향·배포 패키징을 **처음부터 끝까지 플레이할 수 있는 작은 완결 게임 하나**로 함께 검증합니다. 오픈월드 기술 없이 한 레벨 규모로 만듭니다.
+
+- **성격 (확정)**: 오픈월드 전에 게임 하나의 전체 흐름(시작 메뉴 → 플레이 → 승패 → 세이브·다시 하기)을 갖춘 작은 게임입니다. 저장소에 커밋하므로 재배포 가능한 에셋만 쓰고(AGENTS.md 규칙 `local-only-content`), 타이틀 고유 규칙은 게임의 `IGameModule`에만 둡니다.
+- **후보 — 착수 시 재검토**: 한 레벨짜리 3인칭 액션 게임(표준 마네킹이 NavMesh로 쫓아오는 적 몇 명을 상대), 조준점·HUD·메뉴(M14 UI), 발사·충돌 효과음과 공간 음향(M14), 체크포인트 세이브와 Fast Restart(M13), 프리팹으로 만든 레벨(M12). 장르·폴더 이름은 M15 종료 후 정합니다.
+- **검증 항목**
+  - 배포 패키지(`PLANA_SHIPPING` + `.pak`)로 깨끗한 Windows PC에서 처음부터 끝까지 플레이, RTX 4060급 실기기 1080p 60 FPS
+  - AI 직접 플레이: 에이전트가 MCP `sim.step` 입력만으로 레벨을 끝까지 진행하는 자동 테스트
+  - 세이브 후 다시 불러와 같은 상태에서 이어지는지 확인하는 자동 테스트
+- **산출물**: 완결 게임 프로젝트와 배포 패키지, 만들며 드러난 엔진 결함·제작 불편 목록(M16 이후 재계획에 사용)
+- **완료 기준**: 배포 패키지로 레벨을 끝까지 플레이할 수 있고, 위 자동 테스트가 CI에서 통과
+
+---
+
 ## M16: Urban Atmosphere & Time of Day (`plana::render`)
 **목표**: 시간대·대기·반사 표현을 도시 규모로 확장하고, 그 위에서 Toon 캐릭터 라이팅이 시간대에 맞게 따라가도록 함
 
@@ -324,7 +343,7 @@ flowchart TB
 ---
 
 ## M18: Living Open-World (`plana::ai`, `plana::render`, `plana::gameplay`)
-**목표**: 대규모 보행자 군중·교통 AI와 날씨/물리 VFX, 범용 세이브 시스템을 통합해 Stage 3 오픈월드 게임을 만들 수 있는 엔진 기능을 완성하고, 도시 버티컬 슬라이스(`games/mini_city`)로 검증
+**목표**: 대규모 보행자 군중·교통 AI와 날씨/물리 VFX, 범용 세이브 시스템을 통합해 Stage 4 오픈월드 게임을 만들 수 있는 엔진 기능을 완성하고, 도시 버티컬 슬라이스(`games/mini_city`)로 검증
 
 > **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
 
@@ -340,10 +359,10 @@ flowchart TB
 
 ---
 
-## Stage 3: 오픈월드 게임
+## Stage 4: 오픈월드 게임
 **목표**: M16~M18의 오픈월드 엔진 위에 **서브컬처 오픈월드 게임**을 `games/<title>/`로 제작하여 PlanaEngine의 최종 목표(AAA 오픈월드)를 실제 타이틀로 검증
 
-- **성격**: Stage 1의 캐릭터 품질, Stage 2 샘플 게임의 기본 조작, M12~M15의 편집 도구·게임 루프·UI·패키징, M16~M18의 시간대·스트리밍·군중·날씨를 하나로 묶는 첫 대형 타이틀입니다. 세부 기획(배경 도시·이동 수단·퀘스트 구조)은 M15 종료 후 구체화하며, 배포 패키지에는 재배포 가능한 에셋만 넣습니다.
+- **성격**: Stage 1의 캐릭터 품질, Stage 2 샘플 게임의 기본 조작, Stage 3 완결 게임에서 검증한 편집 도구·게임 루프·UI·패키징(M12~M15), M16~M18의 시간대·스트리밍·군중·날씨를 하나로 묶는 첫 대형 타이틀입니다. 세부 기획(배경 도시·이동 수단·퀘스트 구조)은 Stage 3 종료 후 구체화하며, 배포 패키지에는 재배포 가능한 에셋만 넣습니다.
 - **검증 항목**
   - 심리스 도시 탐험(보행·차량)에서 스트리밍 히치 없이 60 FPS, 장시간 플레이 Soak Test
   - 퀘스트·대화·컷신(Stage 1 타임라인 재사용)·세이브/로드를 타이틀 계층만으로 구현할 수 있는지
