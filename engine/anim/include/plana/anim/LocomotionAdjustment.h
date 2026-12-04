@@ -78,8 +78,10 @@ struct LandingAbsorptionComponent {
     // At this planar speed or faster the drop shrinks to RunningScale, so a running landing keeps its flow.
     f32 RunningSpeedMps = 4.0f;
     f32 RunningScale = 0.5f;
+    // From half this fall speed on, running shrinks the drop less; at this speed it no longer does.
+    f32 HardLandingSpeedMps = 9.0f;
     // Largest hips drop.
-    f32 MaxDropM = 0.26f;
+    f32 MaxDropM = 0.32f;
     // The drop halves every this many seconds once it has peaked.
     f32 RecoverHalfLifeSec = 0.13f;
     // Forward bend of the spine per metre of drop.
@@ -148,6 +150,8 @@ struct LocomotionAdjustmentState {
     std::array<f32, 2> FootGroundM{0.0f, 0.0f};
     // Height added to the hips to follow that ground.
     f32 PelvisOffsetM = 0.0f;
+    // How low the last steps needed the hips: they sink at once and rise slowly.
+    f32 PelvisReachM = 0.0f;
     // 0 standing to 1 crouched, with its spring velocity.
     f32 Crouch = 0.0f;
     f32 CrouchVelocityPerSec = 0.0f;
