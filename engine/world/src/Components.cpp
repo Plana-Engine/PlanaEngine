@@ -502,134 +502,27 @@ const core::TypeDescriptor& TimelineComponent::DescribeType() {
             .Build();
     return Description;
 }
-const core::TypeDescriptor& ParticleEmitterComponent::DescribeType() {
-    static const std::array<core::EnumEntry, 2> BlendOptions = {{
-        {.Name = "Additive", .Value = static_cast<i64>(ParticleBlendMode::Additive)},
-        {.Name = "AlphaBlend", .Value = static_cast<i64>(ParticleBlendMode::AlphaBlend)},
-    }};
+const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
     constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
 
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<ParticleEmitterComponent>(
-            "ParticleEmitter",
-            "Particle effect emitted along the entity's local +Z: continuous (SpawnRatePerSec) and bursts requested by "
-            "game code. Particles are visual only and are not entities"
+        core::TypeBuilder<ParticleEffectComponent>(
+            "ParticleEffect",
+            "Particle effect file played along the entity's local +Z: continuous emission while enabled and bursts "
+            "requested by game code. Particles are visual only and are not entities"
         )
-            .Field("Enabled", &ParticleEmitterComponent::Enabled, core::FieldFlags::Default, "Emitter is on")
+            .Field("Enabled", &ParticleEffectComponent::Enabled, core::FieldFlags::Default, "Effect is emitting")
             .Field(
-                "SpawnRatePerSec",
-                &ParticleEmitterComponent::SpawnRatePerSec,
+                "EffectPath",
+                &ParticleEffectComponent::EffectPath,
                 core::FieldFlags::Default,
-                "Particles per second emitted continuously (0 = bursts only)"
-            )
-            .Field(
-                "BurstCount",
-                &ParticleEmitterComponent::BurstCount,
-                core::FieldFlags::Default,
-                "Particles of one requested burst"
-            )
-            .Field(
-                "MaxParticles",
-                &ParticleEmitterComponent::MaxParticles,
-                core::FieldFlags::Default,
-                "Most live particles of this emitter (new ones are skipped at the limit)"
-            )
-            .Field(
-                "LifetimeSec",
-                &ParticleEmitterComponent::LifetimeSec,
-                core::FieldFlags::Default,
-                "Particle lifetime in seconds"
-            )
-            .Field(
-                "LifetimeVariationRatio",
-                &ParticleEmitterComponent::LifetimeVariationRatio,
-                core::FieldFlags::Default,
-                "Random lifetime variation as a fraction of LifetimeSec (0..1)"
-            )
-            .Field(
-                "SpeedMps",
-                &ParticleEmitterComponent::SpeedMps,
-                core::FieldFlags::Default,
-                "Start speed in meters per second"
-            )
-            .Field(
-                "SpeedVariationRatio",
-                &ParticleEmitterComponent::SpeedVariationRatio,
-                core::FieldFlags::Default,
-                "Random speed variation as a fraction of SpeedMps (0..1)"
-            )
-            .Field(
-                "ConeAngleDeg",
-                &ParticleEmitterComponent::ConeAngleDeg,
-                core::FieldFlags::Default,
-                "Half-angle of the emission cone around local +Z in degrees (180 = every direction)"
-            )
-            .Field(
-                "SpawnRadiusM",
-                &ParticleEmitterComponent::SpawnRadiusM,
-                core::FieldFlags::Default,
-                "Particles start inside a sphere of this radius around the emitter"
-            )
-            .Field(
-                "AccelerationMps2",
-                &ParticleEmitterComponent::AccelerationMps2,
-                core::FieldFlags::Default,
-                "Constant world-space acceleration [x, y, z] in m/s2 (gravity = [0, -9.81, 0])"
-            )
-            .Field(
-                "DragPerSec",
-                &ParticleEmitterComponent::DragPerSec,
-                core::FieldFlags::Default,
-                "Exponential air drag: fraction of velocity lost per second"
-            )
-            .Field(
-                "StartSizeM",
-                &ParticleEmitterComponent::StartSizeM,
-                core::FieldFlags::Default,
-                "Sprite diameter at birth in meters"
-            )
-            .Field(
-                "EndSizeM",
-                &ParticleEmitterComponent::EndSizeM,
-                core::FieldFlags::Default,
-                "Sprite diameter at death in meters"
-            )
-            .Field(
-                "StartColor",
-                &ParticleEmitterComponent::StartColor,
-                core::FieldFlags::Default,
-                "Linear RGBA color and opacity at birth"
-            )
-            .Field(
-                "EndColor",
-                &ParticleEmitterComponent::EndColor,
-                core::FieldFlags::Default,
-                "Linear RGBA color and opacity at death"
-            )
-            .Field(
-                "Lit",
-                &ParticleEmitterComponent::Lit,
-                core::FieldFlags::Default,
-                "Color is an albedo lit by the sun and sky (false = only the emitted light shows)"
-            )
-            .Field(
-                "EmissiveNits",
-                &ParticleEmitterComponent::EmissiveNits,
-                core::FieldFlags::Default,
-                "Emitted luminance: color times this many nits (sunny day exposure needs ~100000 to glow)"
-            )
-            .EnumField(
-                "BlendMode",
-                &ParticleEmitterComponent::BlendMode,
-                BlendOptions,
-                core::FieldFlags::Default,
-                "Additive (adds light: sparks, flashes) or AlphaBlend (covers: dust, smoke)"
+                "Content path of the .particle.json effect file"
             )
             .Field(
                 "LiveParticles",
-                &ParticleEmitterComponent::LiveParticles,
+                &ParticleEffectComponent::LiveParticles,
                 Telemetry,
-                "Particles of this emitter alive after the last tick"
+                "Particles of this effect alive after the last tick"
             )
             .Build();
     return Description;

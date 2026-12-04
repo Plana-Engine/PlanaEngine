@@ -28,7 +28,7 @@ from sample_scene_parts import (  # noqa: E402
     checker_ground,
     dynamic_box,
     hull_collider,
-    particle_emitter,
+    particle_effect,
     rotation_x,
     rotation_y,
     solid_box,
@@ -343,7 +343,7 @@ def build_slope_station(new_uuid):
 
 
 def build_effects(new_uuid):
-    """Particle emitter: sparkles rising from the goal platform."""
+    """Particle effect: sparkles rising from the goal platform."""
     goal_top_m = RISER_M * RISER_COUNT
     goal_center_z = FIRST_RISER_Z_M + TREAD_M * (RISER_COUNT - 1) + GOAL_PLATFORM_DEPTH_M * 0.5
     sparkles = {
@@ -352,20 +352,7 @@ def build_effects(new_uuid):
         "uuid": new_uuid(),
         "components": {
             # Continuous small glowing motes rising over the goal marker (turned so local +Z points up).
-            "ParticleEmitter": particle_emitter(
-                blend_mode="Additive",
-                cone_angle_deg=15.0,
-                emissive_nits=40000.0,
-                end_color=(0.5, 1.0, 0.6, 0.0),
-                end_size_m=0.03,
-                lifetime_sec=1.6,
-                lit=False,
-                spawn_radius_m=0.7,
-                spawn_rate_per_sec=14.0,
-                speed_mps=0.7,
-                start_color=(0.6, 1.0, 0.7, 1.0),
-                start_size_m=0.12,
-            ),
+            "ParticleEffect": particle_effect("game://particles/goal_sparkles.particle.json"),
             "Transform": transform((0.0, goal_top_m + 0.1, goal_center_z), rotation_x(-90.0)),
         },
     }

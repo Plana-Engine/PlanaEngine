@@ -1,6 +1,7 @@
 add_library(plana_world STATIC
     src/Components.cpp
     src/DebugDrawBuffer.cpp
+    src/ParticleEffect.cpp
     src/ParticleSimulation.cpp
     src/SceneEditSet.cpp
     src/SceneSerializer.cpp
