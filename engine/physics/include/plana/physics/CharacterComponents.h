@@ -108,6 +108,9 @@ struct CharacterControllerComponent {
     f32 CoyoteTimerSec = 0.0f;
     f32 JumpBufferTimerSec = 0.0f;
     bool UsingCrouchShape = false;
+    // Horizontal part of Velocity that obstacles take away, smoothed: a character pushing against a wall keeps its
+    // Velocity but does not travel.
+    core::Vec3 BlockedVelocityMps{0.0f, 0.0f, 0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

@@ -83,9 +83,11 @@ void SyncCharacterAnimators(world::World& ActiveWorld, const physics::PhysicsWor
                 if (!Character.Enabled) {
                     return;
                 }
-                const core::Vec3 LocalVelocity = glm::inverse(Transform.Rotation) * Character.Velocity;
+                const core::Vec3 LocalVelocity =
+                    glm::inverse(Transform.Rotation) * (Character.Velocity - Character.BlockedVelocityMps);
                 Animator.LocalMoveVelocity = core::Vec2{LocalVelocity.x, LocalVelocity.z};
-                Animator.LocomotionSpeedMps = Character.HorizontalSpeedMps;
+                Animator.LocomotionSpeedMps =
+                    std::min(Character.HorizontalSpeedMps, glm::length(Animator.LocalMoveVelocity));
                 const f32 ReferenceYaw = Character.ReferenceYawRad.Value;
                 const core::Vec3 Intent =
                     core::Vec3{-std::cos(ReferenceYaw), 0.0f, std::sin(ReferenceYaw)} * Character.MoveInput.x +

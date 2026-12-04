@@ -248,6 +248,13 @@ TEST_CASE(
     CHECK(PlayerPosition().Y > 0.3);
     CHECK(std::abs(PlayerPosition().Z - StandingZ) < 0.005);
 
+    // Pushing against a wall the legs stand still.
+    PlacePlayer(core::WorldPosition64{0.0, 0.0, 3.0});
+    Step(10, 1.0f);
+    CHECK(World.TryGet<anim::AnimatorComponent>(Player)->LocomotionSpeedMps > 1.0f);
+    Step(90, 1.0f);
+    CHECK(World.TryGet<anim::AnimatorComponent>(Player)->LocomotionSpeedMps < 0.05f);
+
     // Off the 2.4 m goal platform: no walking on air, and the legs skip the take-off of a jump.
     PlacePlayer(core::WorldPosition64{0.0, 2.4, 13.0});
     int Tick = 0;
