@@ -1044,8 +1044,8 @@
           "drag_per_sec": 3.0,
           "emissive_nits": 0.0,
           "enabled": true,
-          "end_color": [0.8, 0.77, 0.72, 0.0],
-          "end_size_m": 0.5,
+          "end_color": [0.5, 0.43, 0.35, 0.0],
+          "end_size_m": 0.75,
           "lifetime_sec": 0.9,
           "lifetime_variation_ratio": 0.25,
           "lit": true,
@@ -1054,8 +1054,8 @@
           "spawn_rate_per_sec": 0.0,
           "speed_mps": 1.8,
           "speed_variation_ratio": 0.3,
-          "start_color": [0.78, 0.74, 0.68, 0.55],
-          "start_size_m": 0.16
+          "start_color": [0.48, 0.41, 0.33, 0.85],
+          "start_size_m": 0.25
         },
         "Transform": {
           "local_offset": [0.0, 0.0, 0.0],
@@ -1081,7 +1081,7 @@
           "emissive_nits": 40000.0,
           "enabled": true,
           "end_color": [0.5, 1.0, 0.6, 0.0],
-          "end_size_m": 0.02,
+          "end_size_m": 0.03,
           "lifetime_sec": 1.6,
           "lifetime_variation_ratio": 0.25,
           "lit": false,
@@ -1091,7 +1091,7 @@
           "speed_mps": 0.7,
           "speed_variation_ratio": 0.3,
           "start_color": [0.6, 1.0, 0.7, 1.0],
-          "start_size_m": 0.07
+          "start_size_m": 0.12
         },
         "Transform": {
           "local_offset": [0.0, 0.0, 0.0],
