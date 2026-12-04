@@ -108,7 +108,7 @@ def build_player(player_uuid):
                 "walk_clip_path": "mpfb2_human/anim_WalkFwd",
                 "walk_reference_speed_mps": 2.4,
             },
-            "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "default"},
+            "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "third_person"},
             "CourseRunner": {"enabled": True},
             "FootLock": {
                 "ball_contact_height_m": 0.05,

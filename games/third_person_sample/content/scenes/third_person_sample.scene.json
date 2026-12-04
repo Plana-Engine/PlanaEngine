@@ -125,7 +125,7 @@
         "CharacterController": {
           "enabled": true,
           "player_controlled": true,
-          "tuning_profile": "default"
+          "tuning_profile": "third_person"
         },
         "CourseRunner": {
           "enabled": true

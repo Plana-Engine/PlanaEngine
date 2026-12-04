@@ -22,6 +22,27 @@
       "stick_to_floor_step_down_m": 0.45,
       "turn_speed_deg_per_sec": 540.0,
       "walk_speed_mps": 1.6
+    },
+    "third_person": {
+      "air_control_acceleration_mps2": 10.0,
+      "capsule_radius_m": 0.35,
+      "character_mass_kg": 75.0,
+      "coyote_time_sec": 0.12,
+      "crouch_capsule_half_height_m": 0.25,
+      "crouch_speed_mps": 1.6,
+      "gravity_scale": 1.25,
+      "ground_acceleration_mps2": 12.0,
+      "ground_deceleration_mps2": 13.0,
+      "jump_buffer_time_sec": 0.12,
+      "jump_velocity_mps": 5.4,
+      "max_push_strength_n": 950.0,
+      "max_slope_angle_deg": 46.0,
+      "max_step_height_m": 0.42,
+      "sprint_speed_mps": 4.0,
+      "standing_capsule_half_height_m": 0.55,
+      "stick_to_floor_step_down_m": 0.45,
+      "turn_speed_deg_per_sec": 540.0,
+      "walk_speed_mps": 1.6
     }
   }
 }
