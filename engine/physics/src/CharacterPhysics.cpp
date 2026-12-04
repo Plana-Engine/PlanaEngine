@@ -146,6 +146,14 @@ bool CharacterTuningTraits::Validate(const Params& P, std::string& OutError) {
 
 namespace {
 
+// A rounded capsule foot also touches a ledge edge on the way up, and Jolt reports that as ground. Standing needs the
+// character to not be moving away from what it touches, or it could jump again in mid-air.
+[[nodiscard]] bool IsStandingOnGround(const JPH::CharacterVirtual& Character) {
+    constexpr f32 MaxSeparationSpeedMps = 0.1f;  // Rounding noise, the same tolerance as Jolt's character sample.
+    return Character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround &&
+        Character.GetLinearVelocity().GetY() - Character.GetGroundVelocity().GetY() < MaxSeparationSpeedMps;
+}
+
 void SyncCharacterPresence(JoltSimulationState& Sim, TrackedCharacterRecord& Record, bool ActiveInWorld) {
     if (Record.Character == nullptr) {
         return;
@@ -535,8 +543,7 @@ void StepCharacters(
             BodyFilter(Record.Character->GetInnerBodyID(), JPH::BodyID{}, true, &Sim.JoltSystem.GetBodyLockInterface());
 
         Record.Character->UpdateGroundVelocity();
-        const JPH::CharacterBase::EGroundState GroundState = Record.Character->GetGroundState();
-        const bool OnSupportedGround = (GroundState == JPH::CharacterBase::EGroundState::OnGround);
+        const bool OnSupportedGround = IsStandingOnGround(*Record.Character);
 
         SurfaceType GroundSurf = SurfaceType::Default;
         if (OnSupportedGround) {
@@ -700,7 +707,7 @@ void StepCharacters(
 
         Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
 
-        const bool PostGrounded = (Record.Character->GetGroundState() == JPH::CharacterBase::EGroundState::OnGround);
+        const bool PostGrounded = IsStandingOnGround(*Record.Character);
         const core::Vec3 SolvedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
         Character->Velocity = SolvedVelocity;
         Character->HorizontalSpeedMps =

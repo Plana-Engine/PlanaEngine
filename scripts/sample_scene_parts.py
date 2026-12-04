@@ -8,8 +8,8 @@ import math
 ZERO_UUID = "00000000-0000-0000-0000-000000000000"
 IDENTITY = (1.0, 0.0, 0.0, 0.0)
 
-GRAY_LIGHT = (0.78, 0.79, 0.81, 1.0)
-GRAY_MID = (0.55, 0.57, 0.6, 1.0)
+GRAY_LIGHT = (0.8, 0.79, 0.77, 1.0)
+GRAY_MID = (0.6, 0.59, 0.57, 1.0)
 ACCENT_BLUE = (0.22, 0.5, 0.92, 1.0)
 ACCENT_ORANGE = (0.95, 0.55, 0.18, 1.0)
 GOAL_GREEN = (0.3, 0.85, 0.45, 1.0)
@@ -147,14 +147,15 @@ def dynamic_box(new_uuid, name, center, size, mass_kg, tint, surface="Wood"):
 
 
 def sun_and_sky(new_uuid):
+    """Clear midday: the sun outshines the sky several times, and the "outdoor_day" look keeps the picture bright."""
     return {
         "name": "SunAndSky",
         "tag": "Environment",
         "uuid": new_uuid(),
         "components": {
             "DirectionalLight": {
-                "color": [1.0, 0.96, 0.9],
-                "illuminance_lux": 97300.0,
+                "color": [1.0, 0.94, 0.84],
+                "illuminance_lux": 105000.0,
                 "shadow_cascade_count": 4,
                 "shadow_map_resolution": 1024,
                 "shadow_max_distance": 80.0,
@@ -163,9 +164,10 @@ def sun_and_sky(new_uuid):
             },
             "Environment": {
                 "ground_color": [0.16, 0.15, 0.14],
-                "sky_horizon_color": [0.6, 0.76, 0.95],
-                "sky_luminance_nits": 27800.0,
-                "sky_zenith_color": [0.1, 0.28, 0.7],
+                "post_process_profile": "outdoor_day",
+                "sky_horizon_color": [0.7, 0.84, 1.0],
+                "sky_luminance_nits": 17000.0,
+                "sky_zenith_color": [0.18, 0.42, 0.9],
             },
         },
     }

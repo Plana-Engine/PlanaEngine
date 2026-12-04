@@ -241,6 +241,7 @@ const core::TypeDescriptor& PostProcessLookParams::DescribeType() {
             "Cinematic post-processing look (Bokeh DoF, Mip-chain Dual-Kawase bloom, color grading + 3D LUT, "
             "screen-space AO)."
         )
+            .Field("ExposureCompensationEv", &Self::ExposureCompensationEv)
             .Field("DofEnabled", &Self::DofEnabled)
             .Field("DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)
             .Field("BloomEnabled", &Self::BloomEnabled)
@@ -270,6 +271,10 @@ const core::TypeDescriptor& PostProcessLookParams::DescribeType() {
 }
 
 bool PostProcessLookParams::Validate(const PostProcessLookParams& Params, std::string& OutError) {
+    if (!(std::abs(Params.ExposureCompensationEv) <= 8.0f)) {
+        OutError = "post_process ExposureCompensationEv is out of bounds [-8, 8]";
+        return false;
+    }
     if (!(Params.DofMaxCocRadiusPixels >= 1.0f) || Params.DofMaxCocRadiusPixels > 32.0f) {
         OutError = "post_process depth-of-field parameters are out of bounds";
         return false;
@@ -301,6 +306,8 @@ bool PostProcessLookParams::Validate(const PostProcessLookParams& Params, std::s
 }
 
 void PostProcessLookParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
+    Settings.ExposureCompensationEv += ExposureCompensationEv;
+
     Settings.DepthOfField.Enabled = DofEnabled;
     Settings.DepthOfField.MaxCocRadiusPixels = DofMaxCocRadiusPixels;
 
