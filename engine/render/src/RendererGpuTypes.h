@@ -355,6 +355,25 @@ struct DofPushConstants {
 };
 static_assert(sizeof(DofPushConstants) == 48, "DofPushConstants must be 48 bytes");
 
+// Matches `MotionBlurPushConstants` in `MotionBlur.slang`.
+struct MotionBlurPushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 VelocityBindless = 0;
+    u32 DepthTextureBindless = 0;
+    u32 SampleCount = 12;
+    core::Vec2 Resolution{1280.0f, 720.0f};
+    core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 ShutterFraction = 0.5f;
+    f32 MaxBlurRadiusPixels = 24.0f;
+    u32 FrameIndex = 0;
+    f32 Reserved0 = 0.0f;
+    f32 Reserved1 = 0.0f;
+    f32 Reserved2 = 0.0f;
+};
+static_assert(sizeof(MotionBlurPushConstants) == 64, "MotionBlurPushConstants must be 64 bytes");
+
 // Matches `ScreenOcclusionPushConstants` in `ScreenOcclusion.slang`.
 struct ScreenOcclusionPushConstants {
     u32 DepthBindless = 0;

@@ -141,6 +141,22 @@ using rhi::ShaderStage;
             &Shaders::DofFs
         ),
         Stage(
+            "MotionBlur",
+            "MotionBlur.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "MotionBlurVS",
+            &Shaders::MotionBlurVs
+        ),
+        Stage(
+            "MotionBlur",
+            "MotionBlur.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "MotionBlurFS",
+            &Shaders::MotionBlurFs
+        ),
+        Stage(
             "ScreenOcclusion",
             "ScreenOcclusion.slang",
             "VertexMain",
@@ -649,6 +665,15 @@ using rhi::ShaderStage;
             rhi::Format::RGBA16Float,
             sizeof(DofPushConstants),
             "BokehDepthOfFieldPipeline"
+        );
+    }));
+    Out.push_back(Graphics("MotionBlurPipeline", &Pipes::MotionBlurPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.MotionBlurVs,
+            S.MotionBlurFs,
+            rhi::Format::RGBA16Float,
+            sizeof(MotionBlurPushConstants),
+            "MotionBlurPipeline"
         );
     }));
     // Screen-space AO + sun contact shadows: optional, a failure only turns the effect off.

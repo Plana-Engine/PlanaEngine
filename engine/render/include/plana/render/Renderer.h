@@ -53,6 +53,7 @@ struct RenderFrameStats {
     // Screen-space AO and/or sun contact shadows ran this frame.
     bool ScreenOcclusionRendered = false;
     bool DepthOfFieldRendered = false;
+    bool MotionBlurRendered = false;
     bool ColorGradingApplied = false;
 
     // Clustered local lights

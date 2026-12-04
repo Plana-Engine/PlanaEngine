@@ -60,8 +60,8 @@ struct ToonLookParams {
 };
 
 // Declarative cinematic post-processing look profile ("postprocess" tuning domain,
-// `content/config/post_process.postprocess.json`): Bokeh DoF, Mip-chain bloom, color grading, screen-space AO.
-// Scenes pick a profile through world::EnvironmentComponent::PostProcessProfile.
+// `content/config/post_process.postprocess.json`): Bokeh DoF, motion blur, Mip-chain bloom, color grading, screen-space
+// AO. Scenes pick a profile through world::EnvironmentComponent::PostProcessProfile.
 struct PostProcessLookParams {
     // Added to the engine-wide exposure compensation. Auto exposure pulls every scene's average to mid gray; a bright
     // outdoor scene raises this to look like daylight.
@@ -70,6 +70,12 @@ struct PostProcessLookParams {
     // Lens state (focus distance / target, aperture, sensor) lives on world::CameraComponent.
     bool DofEnabled = false;
     f32 DofMaxCocRadiusPixels = 14.0f;
+
+    // Camera and object motion blur (render::RenderMotionBlurSettings documents each value).
+    bool MotionBlurEnabled = false;
+    f32 MotionBlurShutterFraction = 0.5f;
+    f32 MotionBlurMaxRadiusPixels = 24.0f;
+    u32 MotionBlurSampleCount = 12;
 
     bool BloomEnabled = false;
     f32 BloomThreshold = 1.0f;

@@ -426,10 +426,12 @@ struct Renderer::ImplState {
     // Depth/stencil prepass (Toon rim / bangs shadow / eye see-through), Bokeh DoF, bloom chain
     rhi::TextureHandle PrepassDepth{};
     rhi::TextureHandle DofColor{};
+    rhi::TextureHandle MotionBlurColor{};
     std::array<rhi::TextureHandle, MaxBloomMips> BloomDown{};
     std::array<rhi::TextureHandle, MaxBloomMips> BloomUp{};
     rhi::ResourceState PrepassDepthState = rhi::ResourceState::Undefined;
     rhi::ResourceState DofColorState = rhi::ResourceState::Undefined;
+    rhi::ResourceState MotionBlurColorState = rhi::ResourceState::Undefined;
     // Screen-space AO + sun contact shadows (ScreenOcclusion.slang): raw noisy result and the denoised one the
     // forward pass samples.
     std::array<rhi::TextureHandle, 2> ScreenOcclusion{};
@@ -442,6 +444,7 @@ struct Renderer::ImplState {
     std::array<rhi::ResourceState, MaxBloomMips> BloomUpStates{};
     u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
     u32 DofColorBindless = rhi::Device::InvalidBindlessIndex;
+    u32 MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
     u32 SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
     u32 ViewportDepthBindless = rhi::Device::InvalidBindlessIndex;
     std::array<u32, MaxBloomMips> BloomDownBindless{
@@ -1572,6 +1575,7 @@ struct Renderer::ImplState {
             ScreenOcclusionStates[Index] = rhi::ResourceState::Undefined;
         }
         UnregisterAndDestroyTexture(DofColor, DofColorBindless);
+        UnregisterAndDestroyTexture(MotionBlurColor, MotionBlurColorBindless);
         for (u32 Index = 0; Index < MaxBloomMips; ++Index) {
             UnregisterAndDestroyTexture(BloomDown[Index], BloomDownBindless[Index]);
             UnregisterAndDestroyTexture(BloomUp[Index], BloomUpBindless[Index]);
@@ -1581,6 +1585,7 @@ struct Renderer::ImplState {
         BloomMipCount = 0;
         PrepassDepthState = rhi::ResourceState::Undefined;
         DofColorState = rhi::ResourceState::Undefined;
+        MotionBlurColorState = rhi::ResourceState::Undefined;
         ViewportColorState = rhi::ResourceState::Undefined;
         ViewportDepthState = rhi::ResourceState::Undefined;
         HdrColorState = rhi::ResourceState::Undefined;
@@ -1654,6 +1659,18 @@ struct Renderer::ImplState {
         );
         if (DofColor.IsValid()) {
             DofColorBindless = RhiDevice.RegisterBindlessTexture(DofColor, LinearClampSampler);
+        }
+        MotionBlurColor = RhiDevice.CreateTexture(
+            rhi::TextureDescription{
+                .Width = NewViewW,
+                .Height = NewViewH,
+                .PixelFormat = rhi::Format::RGBA16Float,
+                .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+                .DebugName = "MotionBlurColorTarget",
+            }
+        );
+        if (MotionBlurColor.IsValid()) {
+            MotionBlurColorBindless = RhiDevice.RegisterBindlessTexture(MotionBlurColor, LinearClampSampler);
         }
         for (u32 Index = 0; Index < MaxBloomMips; ++Index) {
             const u32 MipW = std::max(1u, NewViewW >> (Index + 1u));
@@ -2072,6 +2089,7 @@ struct Renderer::ImplState {
         RenderGraphTextureHandle RenderGraphPrepassDepth{};
         std::array<RenderGraphTextureHandle, 2> RenderGraphScreenOcclusion{};
         RenderGraphTextureHandle RenderGraphDofColor{};
+        RenderGraphTextureHandle RenderGraphMotionBlurColor{};
         std::array<RenderGraphTextureHandle, MaxBloomMips> RenderGraphBloomDown{};
         std::array<RenderGraphTextureHandle, MaxBloomMips> RenderGraphBloomUp{};
         u32 BloomLevelsUsed{0};
@@ -2130,6 +2148,8 @@ struct Renderer::ImplState {
     void AddVolumetricFogPasses(FrameState& F);
     // Pass 8-8b: TAA resolve, debug-view post settings, then Bokeh depth of field.
     void AddTaaAndDofPasses(FrameState& F);
+    // Pass 8c (optional): motion blur along the velocity buffer, after depth of field.
+    void AddMotionBlurPass(FrameState& F);
     // Pass 9-10b: auto-exposure histogram + adaptation, then the Dual-Kawase bloom chain.
     void AddExposureAndBloomPasses(FrameState& F);
     // Pass 11-12: tone mapping + bloom composite + color grading, optional FXAA; remembers the camera for next frame.
@@ -2537,6 +2557,7 @@ void Renderer::Shutdown() {
     Impl->ScreenOcclusion = {};
     Impl->ScreenOcclusionBindless.fill(rhi::Device::InvalidBindlessIndex);
     Impl->DofColor = {};
+    Impl->MotionBlurColor = {};
     Impl->BloomDown = {};
     Impl->BloomUp = {};
     Impl->BloomMipCount = 0;
@@ -2548,6 +2569,7 @@ void Renderer::Shutdown() {
     Impl->TonyLutAttempted = false;
     Impl->PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
     Impl->DofColorBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
     Impl->SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
     Impl->ViewportDepthBindless = rhi::Device::InvalidBindlessIndex;
     Impl->BloomDownBindless.fill(rhi::Device::InvalidBindlessIndex);
@@ -4569,6 +4591,7 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
     RawDebugView = IsRawDebugView(PostConfig.DebugViewMode);
     if (RawDebugView) {
         PostConfig.DepthOfField.Enabled = false;
+        PostConfig.MotionBlur.Enabled = false;
         PostConfig.Bloom.Enabled = false;
         PostConfig.ColorGrading.Enabled = false;
         PostConfig.ToneMapper = ToneMapOperator::Neutral;
@@ -4621,6 +4644,62 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
         RenderGraphResolvedHdr = RenderGraphDofColor;
         ResolvedHdrBindless = DofColorBindless;
     }
+}
+
+void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
+    const u32 ViewW = F.ViewW;
+    const u32 ViewH = F.ViewH;
+    const RenderMotionBlurSettings& BlurConfig = F.PostConfig.MotionBlur;
+    const u32 DepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
+    if (!BlurConfig.Enabled || BlurConfig.ShutterFraction <= 0.0f || !MotionBlurColor.IsValid() ||
+        DepthBindless == rhi::Device::InvalidBindlessIndex || VelocityBindless == rhi::Device::InvalidBindlessIndex) {
+        return;
+    }
+
+    // Pass 8c (Optional): motion blur reconstruction along the velocity buffer (MotionBlur.slang).
+    F.RenderGraphMotionBlurColor = Graph.ImportTexture("MotionBlurColor", MotionBlurColor, MotionBlurColorState);
+    LastStats.MotionBlurRendered = true;
+
+    const f32 ViewHf = static_cast<f32>(std::max(1u, ViewH));
+    MotionBlurPushConstants Push{};
+    Push.HdrTextureBindless = F.ResolvedHdrBindless;
+    Push.VelocityBindless = VelocityBindless;
+    Push.DepthTextureBindless = DepthBindless;
+    Push.SampleCount = std::clamp(BlurConfig.SampleCount, 2u, 32u);
+    Push.Resolution = core::Vec2{static_cast<f32>(std::max(1u, ViewW)), ViewHf};
+    Push.InverseResolution = core::Vec2{1.0f / Push.Resolution.x, 1.0f / ViewHf};
+    Push.NearPlane = F.Camera.NearPlane;
+    Push.FarPlane = F.Camera.FarPlane;
+    Push.ShutterFraction = std::clamp(BlurConfig.ShutterFraction, 0.0f, 1.0f);
+    Push.MaxBlurRadiusPixels = std::clamp(
+        BlurConfig.MaxBlurRadiusPixels * ViewHf / std::max(1.0f, BlurConfig.ReferenceHeightPixels),
+        1.0f,
+        64.0f
+    );
+    Push.FrameIndex = static_cast<u32>(TemporalFrame() % 1024ULL);
+
+    const RenderGraphTextureHandle RenderGraphSource = F.RenderGraphResolvedHdr;
+    const RenderGraphTextureHandle RenderGraphVelocity = F.RenderGraphVelocity;
+    const RenderGraphTextureHandle RenderGraphDepth = F.RenderGraphViewportDepth;
+    const RenderGraphTextureHandle RenderGraphTarget = F.RenderGraphMotionBlurColor;
+    Graph.AddPass(
+        "MotionBlurPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.ReadTexture(RenderGraphSource, rhi::ResourceState::ShaderRead);
+            Builder.ReadTexture(RenderGraphVelocity, rhi::ResourceState::ShaderRead);
+            Builder.ReadTexture(RenderGraphDepth, rhi::ResourceState::ShaderRead);
+            Builder.WriteColor(RenderGraphTarget, false);
+        },
+        [this, ViewW, ViewH, Push](rhi::CommandList& PassCommand) {
+            PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+            PassCommand.BindGraphicsPipeline(Pipelines.MotionBlurPipeline);
+            PassCommand.PushConstants(Pipelines.MotionBlurPipeline, &Push, sizeof(Push), 0);
+            PassCommand.Draw(3, 1, 0, 0);
+            ++LastStats.DrawCalls;
+        }
+    );
+    F.RenderGraphResolvedHdr = F.RenderGraphMotionBlurColor;
+    F.ResolvedHdrBindless = MotionBlurColorBindless;
 }
 
 void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
@@ -5220,6 +5299,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     RenderGraphTextureHandle& RenderGraphPrepassDepth = F.RenderGraphPrepassDepth;
     std::array<RenderGraphTextureHandle, 2>& RenderGraphScreenOcclusion = F.RenderGraphScreenOcclusion;
     RenderGraphTextureHandle& RenderGraphDofColor = F.RenderGraphDofColor;
+    RenderGraphTextureHandle& RenderGraphMotionBlurColor = F.RenderGraphMotionBlurColor;
     std::array<RenderGraphTextureHandle, ImplState::MaxBloomMips>& RenderGraphBloomDown = F.RenderGraphBloomDown;
     std::array<RenderGraphTextureHandle, ImplState::MaxBloomMips>& RenderGraphBloomUp = F.RenderGraphBloomUp;
     u32& BloomLevelsUsed = F.BloomLevelsUsed;
@@ -5365,6 +5445,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Impl->AddOutlineTransparentAndSeeThroughPasses(F);
         Impl->AddVolumetricFogPasses(F);
         Impl->AddTaaAndDofPasses(F);
+        Impl->AddMotionBlurPass(F);
         Impl->AddExposureAndBloomPasses(F);
         Impl->AddToneMapPasses(F);
     }
@@ -5447,6 +5528,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     }
     if (RenderGraphDofColor.IsValid()) {
         Impl->DofColorState = Impl->Graph.GetFinalTextureState(RenderGraphDofColor);
+    }
+    if (RenderGraphMotionBlurColor.IsValid()) {
+        Impl->MotionBlurColorState = Impl->Graph.GetFinalTextureState(RenderGraphMotionBlurColor);
     }
     for (u32 Level = 0; Level < BloomLevelsUsed; ++Level) {
         Impl->BloomDownStates[Level] = Impl->Graph.GetFinalTextureState(RenderGraphBloomDown[Level]);
@@ -5662,6 +5746,7 @@ nlohmann::json Renderer::Inspect() const {
              {"depth_prepass_rendered", Impl->LastStats.DepthPrepassRendered},
              {"screen_occlusion_rendered", Impl->LastStats.ScreenOcclusionRendered},
              {"depth_of_field_rendered", Impl->LastStats.DepthOfFieldRendered},
+             {"motion_blur_rendered", Impl->LastStats.MotionBlurRendered},
              {"color_grading_applied", Impl->LastStats.ColorGradingApplied},
              {"local_lights", Impl->LastStats.LocalLights},
              {"local_shadow_tiles", Impl->LastStats.LocalShadowTiles},
