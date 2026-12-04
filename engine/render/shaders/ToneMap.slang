@@ -16,9 +16,9 @@ struct ToneMapPushConstants {
     float LutSize;
     uint ColorGradingEnabled;
     uint TonyLutBindless; // 0xFFFFFFFF = Tony McMapface LUT not loaded (falls back to Neutral)
-    uint Pad0;
-    uint Pad1;
-    uint Pad2;
+    uint DiffusionTextureBindless; // 0xFFFFFFFF = bloom diffusion off
+    float DiffusionStrength;       // 0..1 blend toward the glow where it is brighter than the frame
+    float DiffusionGlowScale;      // 1 / sum of the chain's mip weights, so the glow keeps the frame's average
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -312,6 +312,16 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float Exposure = Push.ManualExposureScale;
     if (Push.UseExposureBuffer != 0u && Push.ExposureBufferBindless != 0xFFFFFFFFu) {
         Exposure = ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
+    }
+
+    // Bloom diffusion: lighten toward the wide unthresholded glow. A pixel already brighter than its surroundings
+    // keeps its value, darker neighbors of lit areas pick up a soft halo, so the frame never gets darker.
+    if (Push.DiffusionTextureBindless != 0xFFFFFFFFu) {
+        float3 Glow = BindlessTextures[NonUniformResourceIndex(Push.DiffusionTextureBindless)]
+                          .SampleLevel(Input.Uv, 0.0)
+                          .rgb *
+                      Push.DiffusionGlowScale;
+        Hdr += Push.DiffusionStrength * max(Glow - Hdr, float3(0.0, 0.0, 0.0));
     }
 
     if (Push.BloomTextureBindless != 0xFFFFFFFFu) {

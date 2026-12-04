@@ -49,6 +49,7 @@ struct RenderFrameStats {
     u32 HairStencilInstances = 0;
     u32 SeeThroughDraws = 0;
     u32 BloomMipsRendered = 0;
+    u32 BloomDiffusionMipsRendered = 0;
     bool DepthPrepassRendered = false;
     // Screen-space AO and/or sun contact shadows ran this frame.
     bool ScreenOcclusionRendered = false;

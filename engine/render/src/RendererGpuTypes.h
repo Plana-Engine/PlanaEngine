@@ -433,9 +433,9 @@ struct ToneMapPushConstants {
     f32 LutSize = 0.0f;
     u32 ColorGradingEnabled = 0;
     u32 TonyLutBindless = rhi::Device::InvalidBindlessIndex;
-    u32 Pad0 = 0;
-    u32 Pad1 = 0;
-    u32 Pad2 = 0;
+    u32 DiffusionTextureBindless = rhi::Device::InvalidBindlessIndex;
+    f32 DiffusionStrength = 0.0f;
+    f32 DiffusionGlowScale = 1.0f;
 };
 static_assert(sizeof(ToneMapPushConstants) == 112, "ToneMapPushConstants must be 112 bytes");
 

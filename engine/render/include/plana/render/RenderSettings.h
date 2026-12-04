@@ -76,6 +76,10 @@ struct RenderBloomSettings {
     f32 Intensity = 0.06f;
     f32 Scatter = 0.7f;
     u32 MipCount = 5;
+    // Bloom diffusion: a second chain without a threshold that tone mapping lightens toward, for a soft glow
+    // around every lit area. 0 turns it off; it runs only while bloom is enabled.
+    f32 DiffusionStrength = 0.0f;
+    f32 DiffusionScatterFraction = 0.8f;
 };
 
 // Stylized color grading applied after tone mapping (Shadow / Midtone / Highlight tints + LUT).

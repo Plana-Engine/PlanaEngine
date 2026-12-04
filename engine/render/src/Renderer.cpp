@@ -51,6 +51,18 @@ constexpr u32 FogFlagXyJitter = 1u << 3u;
 // Smooth fades and sweeps stay well below it per frame and keep the temporal accumulation.
 constexpr f32 FogLightResetThreshold = 0.1f;
 
+// The upsample chain sums mip i with weight Scatter^i, so the diffusion result is rescaled to an average-preserving
+// glow before tone mapping lightens toward it.
+[[nodiscard]] f32 BloomDiffusionGlowScale(f32 ScatterFraction, u32 LevelCount) noexcept {
+    f32 WeightSum = 0.0f;
+    f32 Weight = 1.0f;
+    for (u32 Level = 0; Level < LevelCount; ++Level) {
+        WeightSum += Weight;
+        Weight *= ScatterFraction;
+    }
+    return 1.0f / std::max(WeightSum, 1.0f);
+}
+
 [[nodiscard]] const char* SpotBeamMethodName(SpotBeamMethod Method) noexcept {
     switch (Method) {
         case SpotBeamMethod::Analytic:
@@ -431,8 +443,6 @@ struct Renderer::ImplState {
     rhi::TextureHandle PrepassDepth{};
     rhi::TextureHandle DofColor{};
     rhi::TextureHandle MotionBlurColor{};
-    std::array<rhi::TextureHandle, MaxBloomMips> BloomDown{};
-    std::array<rhi::TextureHandle, MaxBloomMips> BloomUp{};
     rhi::ResourceState PrepassDepthState = rhi::ResourceState::Undefined;
     rhi::ResourceState DofColorState = rhi::ResourceState::Undefined;
     rhi::ResourceState MotionBlurColorState = rhi::ResourceState::Undefined;
@@ -444,31 +454,48 @@ struct Renderer::ImplState {
         rhi::Device::InvalidBindlessIndex,
         rhi::Device::InvalidBindlessIndex,
     };
-    std::array<rhi::ResourceState, MaxBloomMips> BloomDownStates{};
-    std::array<rhi::ResourceState, MaxBloomMips> BloomUpStates{};
     u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
     u32 DofColorBindless = rhi::Device::InvalidBindlessIndex;
     u32 MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
     u32 SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
     u32 ViewportDepthBindless = rhi::Device::InvalidBindlessIndex;
-    std::array<u32, MaxBloomMips> BloomDownBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
+    // One Dual-Kawase mip chain at half resolution and below. The bloom chain is created with the viewport targets;
+    // the diffusion chain (unthresholded glow) is created the first frame a profile turns diffusion on.
+    struct BloomChainTargets {
+        static constexpr std::array<u32, MaxBloomMips> InvalidBindlessSlots() {
+            std::array<u32, MaxBloomMips> Slots{};
+            Slots.fill(rhi::Device::InvalidBindlessIndex);
+            return Slots;
+        }
+        std::array<rhi::TextureHandle, MaxBloomMips> Down{};
+        std::array<rhi::TextureHandle, MaxBloomMips> Up{};
+        std::array<rhi::ResourceState, MaxBloomMips> DownStates{};
+        std::array<rhi::ResourceState, MaxBloomMips> UpStates{};
+        std::array<u32, MaxBloomMips> DownBindless = InvalidBindlessSlots();
+        std::array<u32, MaxBloomMips> UpBindless = InvalidBindlessSlots();
+        std::array<core::Vec2, MaxBloomMips> MipSize{};
+        u32 MipCount = 0;
     };
-    std::array<u32, MaxBloomMips> BloomUpBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
+    BloomChainTargets BloomChain{};
+    BloomChainTargets DiffusionChain{};
+
+    // Render graph handles of one bloom chain for the current frame; Result is invalid when the chain did not run.
+    struct BloomChainFrame {
+        std::array<RenderGraphTextureHandle, MaxBloomMips> Down{};
+        std::array<RenderGraphTextureHandle, MaxBloomMips> Up{};
+        u32 LevelsUsed{0};
+        RenderGraphTextureHandle Result{};
+        u32 ResultBindless{rhi::Device::InvalidBindlessIndex};
     };
-    std::array<core::Vec2, MaxBloomMips> BloomMipSize{};
-    u32 BloomMipCount = 0;
+
+    // Settings of one chain run: Threshold 0 keeps every pixel (diffusion), the bloom chain keeps highlights only.
+    struct BloomChainRun {
+        std::string_view PassPrefix;
+        f32 Threshold = 0.0f;
+        f32 SoftKnee = 0.0f;
+        f32 Scatter = 0.0f;
+        u32 MipCount = 0;
+    };
 
     // Scene-wide Toon look textures (ramp LUT atlas, procedural MatCap) and color-grading LUT
     rhi::TextureHandle ToonRampAtlasTexture{};
@@ -775,6 +802,60 @@ struct Renderer::ImplState {
         if (Texture.IsValid()) {
             RhiDevice.DestroyTexture(Texture);
             Texture = {};
+        }
+    }
+
+    void DestroyBloomChain(BloomChainTargets& Chain) {
+        for (u32 Index = 0; Index < MaxBloomMips; ++Index) {
+            UnregisterAndDestroyTexture(Chain.Down[Index], Chain.DownBindless[Index]);
+            UnregisterAndDestroyTexture(Chain.Up[Index], Chain.UpBindless[Index]);
+            Chain.DownStates[Index] = rhi::ResourceState::Undefined;
+            Chain.UpStates[Index] = rhi::ResourceState::Undefined;
+        }
+        Chain.MipCount = 0;
+    }
+
+    // Creates the half-resolution-and-below mips of one chain, stopping before a mip smaller than 4 pixels.
+    void CreateBloomChain(BloomChainTargets& Chain, std::string_view DebugPrefix, u32 ViewWidth, u32 ViewHeight) {
+        for (u32 Index = 0; Index < MaxBloomMips; ++Index) {
+            const u32 MipW = std::max(1u, ViewWidth >> (Index + 1u));
+            const u32 MipH = std::max(1u, ViewHeight >> (Index + 1u));
+            if (Index > 0u && std::min(MipW, MipH) < 4u) {
+                break;
+            }
+            const std::string Suffix = std::to_string(Index);
+            Chain.Down[Index] = RhiDevice.CreateTexture(
+                rhi::TextureDescription{
+                    .Width = MipW,
+                    .Height = MipH,
+                    .PixelFormat = rhi::Format::RGBA16Float,
+                    .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+                    .DebugName = std::string(DebugPrefix) + "DownMip" + Suffix,
+                }
+            );
+            Chain.Up[Index] = RhiDevice.CreateTexture(
+                rhi::TextureDescription{
+                    .Width = MipW,
+                    .Height = MipH,
+                    .PixelFormat = rhi::Format::RGBA16Float,
+                    .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+                    .DebugName = std::string(DebugPrefix) + "UpMip" + Suffix,
+                }
+            );
+            if (!Chain.Down[Index].IsValid() || !Chain.Up[Index].IsValid()) {
+                break;
+            }
+            Chain.DownBindless[Index] = RhiDevice.RegisterBindlessTexture(Chain.Down[Index], LinearClampSampler);
+            Chain.UpBindless[Index] = RhiDevice.RegisterBindlessTexture(Chain.Up[Index], LinearClampSampler);
+            Chain.MipSize[Index] = core::Vec2{static_cast<f32>(MipW), static_cast<f32>(MipH)};
+            Chain.MipCount = Index + 1u;
+        }
+    }
+
+    void StoreBloomChainStates(BloomChainTargets& Chain, const BloomChainFrame& Frame) {
+        for (u32 Level = 0; Level < Frame.LevelsUsed; ++Level) {
+            Chain.DownStates[Level] = Graph.GetFinalTextureState(Frame.Down[Level]);
+            Chain.UpStates[Level] = Graph.GetFinalTextureState(Frame.Up[Level]);
         }
     }
 
@@ -1756,13 +1837,8 @@ struct Renderer::ImplState {
         }
         UnregisterAndDestroyTexture(DofColor, DofColorBindless);
         UnregisterAndDestroyTexture(MotionBlurColor, MotionBlurColorBindless);
-        for (u32 Index = 0; Index < MaxBloomMips; ++Index) {
-            UnregisterAndDestroyTexture(BloomDown[Index], BloomDownBindless[Index]);
-            UnregisterAndDestroyTexture(BloomUp[Index], BloomUpBindless[Index]);
-            BloomDownStates[Index] = rhi::ResourceState::Undefined;
-            BloomUpStates[Index] = rhi::ResourceState::Undefined;
-        }
-        BloomMipCount = 0;
+        DestroyBloomChain(BloomChain);
+        DestroyBloomChain(DiffusionChain);
         PrepassDepthState = rhi::ResourceState::Undefined;
         DofColorState = rhi::ResourceState::Undefined;
         MotionBlurColorState = rhi::ResourceState::Undefined;
@@ -1852,39 +1928,7 @@ struct Renderer::ImplState {
         if (MotionBlurColor.IsValid()) {
             MotionBlurColorBindless = RhiDevice.RegisterBindlessTexture(MotionBlurColor, LinearClampSampler);
         }
-        for (u32 Index = 0; Index < MaxBloomMips; ++Index) {
-            const u32 MipW = std::max(1u, NewViewW >> (Index + 1u));
-            const u32 MipH = std::max(1u, NewViewH >> (Index + 1u));
-            if (Index > 0u && std::min(MipW, MipH) < 4u) {
-                break;
-            }
-            const std::string Suffix = std::to_string(Index);
-            BloomDown[Index] = RhiDevice.CreateTexture(
-                rhi::TextureDescription{
-                    .Width = MipW,
-                    .Height = MipH,
-                    .PixelFormat = rhi::Format::RGBA16Float,
-                    .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-                    .DebugName = "BloomDownMip" + Suffix,
-                }
-            );
-            BloomUp[Index] = RhiDevice.CreateTexture(
-                rhi::TextureDescription{
-                    .Width = MipW,
-                    .Height = MipH,
-                    .PixelFormat = rhi::Format::RGBA16Float,
-                    .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-                    .DebugName = "BloomUpMip" + Suffix,
-                }
-            );
-            if (!BloomDown[Index].IsValid() || !BloomUp[Index].IsValid()) {
-                break;
-            }
-            BloomDownBindless[Index] = RhiDevice.RegisterBindlessTexture(BloomDown[Index], LinearClampSampler);
-            BloomUpBindless[Index] = RhiDevice.RegisterBindlessTexture(BloomUp[Index], LinearClampSampler);
-            BloomMipSize[Index] = core::Vec2{static_cast<f32>(MipW), static_cast<f32>(MipH)};
-            BloomMipCount = Index + 1u;
-        }
+        CreateBloomChain(BloomChain, "Bloom", NewViewW, NewViewH);
         HdrSceneColor = RhiDevice.CreateTexture(
             rhi::TextureDescription{
                 .Width = NewViewW,
@@ -2524,9 +2568,8 @@ struct Renderer::ImplState {
         std::array<RenderGraphTextureHandle, 2> RenderGraphScreenOcclusion{};
         RenderGraphTextureHandle RenderGraphDofColor{};
         RenderGraphTextureHandle RenderGraphMotionBlurColor{};
-        std::array<RenderGraphTextureHandle, MaxBloomMips> RenderGraphBloomDown{};
-        std::array<RenderGraphTextureHandle, MaxBloomMips> RenderGraphBloomUp{};
-        u32 BloomLevelsUsed{0};
+        BloomChainFrame BloomFrame{};
+        BloomChainFrame DiffusionFrame{};
         RenderGraphBufferHandle RenderGraphIndirect{};
         RenderGraphBufferHandle RenderGraphCounts{};
         RenderGraphBufferHandle RenderGraphExtraVertex{};
@@ -2540,8 +2583,6 @@ struct Renderer::ImplState {
         AntiAliasingMode AaMode{};
         RenderPostProcessSettings PostConfig{};
         bool RawDebugView{false};
-        RenderGraphTextureHandle RenderGraphBloomResult{};
-        u32 BloomResultBindless{rhi::Device::InvalidBindlessIndex};
         // Occlusion culling visibility words and Hi-Z pyramid (valid only when RunOcclusionCulling).
         RenderGraphBufferHandle RenderGraphOcclusionVisibility{};
         RenderGraphBufferHandle RenderGraphHiZ{};
@@ -2610,6 +2651,12 @@ struct Renderer::ImplState {
     void AddMotionBlurPass(FrameState& F);
     // Pass 9-10b: auto-exposure histogram + adaptation, then the Dual-Kawase bloom chain.
     void AddExposureAndBloomPasses(FrameState& F);
+    void AddBloomChainPasses(
+        FrameState& F,
+        const BloomChainTargets& Chain,
+        BloomChainFrame& Frame,
+        const BloomChainRun& Run
+    );
     // Pass 11-12: tone mapping + bloom composite + color grading, optional FXAA; remembers the camera for next frame.
     void AddToneMapPasses(FrameState& F);
     // Selected entity silhouette outline (mask + smooth edge composite onto ViewportColor).
@@ -3016,9 +3063,8 @@ void Renderer::Shutdown() {
     Impl->ScreenOcclusionBindless.fill(rhi::Device::InvalidBindlessIndex);
     Impl->DofColor = {};
     Impl->MotionBlurColor = {};
-    Impl->BloomDown = {};
-    Impl->BloomUp = {};
-    Impl->BloomMipCount = 0;
+    Impl->BloomChain = {};
+    Impl->DiffusionChain = {};
     Impl->ToonRampAtlasTexture = {};
     Impl->ToonMatCapTexture = {};
     Impl->ColorLutTexture = {};
@@ -3030,8 +3076,6 @@ void Renderer::Shutdown() {
     Impl->MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
     Impl->SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
     Impl->ViewportDepthBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->BloomDownBindless.fill(rhi::Device::InvalidBindlessIndex);
-    Impl->BloomUpBindless.fill(rhi::Device::InvalidBindlessIndex);
     Impl->ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
     Impl->ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
     Impl->ColorLutBindless = rhi::Device::InvalidBindlessIndex;
@@ -5749,16 +5793,11 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
 void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
-    std::array<RenderGraphTextureHandle, MaxBloomMips>& RenderGraphBloomDown = F.RenderGraphBloomDown;
-    std::array<RenderGraphTextureHandle, MaxBloomMips>& RenderGraphBloomUp = F.RenderGraphBloomUp;
-    u32& BloomLevelsUsed = F.BloomLevelsUsed;
     RenderGraphBufferHandle& RenderGraphHistogram = F.RenderGraphHistogram;
     RenderGraphBufferHandle& RenderGraphExposure = F.RenderGraphExposure;
     RenderGraphTextureHandle& RenderGraphResolvedHdr = F.RenderGraphResolvedHdr;
     u32& ResolvedHdrBindless = F.ResolvedHdrBindless;
     RenderPostProcessSettings& PostConfig = F.PostConfig;
-    RenderGraphTextureHandle& RenderGraphBloomResult = F.RenderGraphBloomResult;
-    u32& BloomResultBindless = F.BloomResultBindless;
 
     // Pass 9 & 10: Auto-Exposure Luminance Histogram + Temporal Adaptation Compute Passes
     const bool ForceInstant = !ExposureInitialized || PostConfig.ForceInstantExposure;
@@ -5813,107 +5852,152 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
 
     // Pass 10b (Optional): Mip-chain Dual-Kawase Bloom (prefilter -> downsample -> upsample)
     const RenderBloomSettings& BloomConfig = PostConfig.Bloom;
-    BloomResultBindless = rhi::Device::InvalidBindlessIndex;
-    if (BloomConfig.Enabled && BloomConfig.Intensity > 0.0f && BloomMipCount > 0u) {
-        BloomLevelsUsed = std::clamp(BloomConfig.MipCount, 1u, BloomMipCount);
-        LastStats.BloomMipsRendered = BloomLevelsUsed;
-        for (u32 Level = 0; Level < BloomLevelsUsed; ++Level) {
-            RenderGraphBloomDown[Level] = Graph.ImportTexture(
-                "BloomDown" + std::to_string(Level),
-                this->BloomDown[Level],
-                BloomDownStates[Level]
-            );
-            RenderGraphBloomUp[Level] =
-                Graph.ImportTexture("BloomUp" + std::to_string(Level), this->BloomUp[Level], BloomUpStates[Level]);
-        }
+    if (!BloomConfig.Enabled) {
+        return;
+    }
+    if (BloomConfig.Intensity > 0.0f && BloomChain.MipCount > 0u) {
+        AddBloomChainPasses(
+            F,
+            BloomChain,
+            F.BloomFrame,
+            BloomChainRun{
+                .PassPrefix = "Bloom",
+                .Threshold = std::max(BloomConfig.Threshold, 0.0f),
+                .SoftKnee = std::clamp(BloomConfig.SoftKnee, 0.0f, 1.0f),
+                .Scatter = std::clamp(BloomConfig.Scatter, 0.0f, 1.0f),
+                .MipCount = BloomConfig.MipCount,
+            }
+        );
+        LastStats.BloomMipsRendered = F.BloomFrame.LevelsUsed;
+    }
 
-        const auto AddBloomPass = [&](const std::string& PassName,
-                                      RenderGraphTextureHandle Source,
-                                      RenderGraphTextureHandle AddSource,
-                                      RenderGraphTextureHandle Target,
-                                      u32 TargetLevel,
-                                      const BloomPushConstants& BloomPush) {
-            const u32 TargetW = static_cast<u32>(BloomMipSize[TargetLevel].x);
-            const u32 TargetH = static_cast<u32>(BloomMipSize[TargetLevel].y);
-            Graph.AddPass(
-                PassName,
-                [&, Source, AddSource, Target](RenderGraph::PassBuilder& Builder) {
-                    Builder.ReadTexture(Source, rhi::ResourceState::ShaderRead);
-                    if (AddSource.IsValid()) {
-                        Builder.ReadTexture(AddSource, rhi::ResourceState::ShaderRead);
-                    }
-                    if (BloomPush.Mode == 0u) {
-                        Builder.ReadBuffer(RenderGraphExposure, rhi::ResourceState::ShaderRead);
-                    }
-                    Builder.WriteColor(Target, false);
-                },
-                [this, TargetW, TargetH, BloomPush](rhi::CommandList& PassCommand) {
-                    PassCommand.SetViewportAndScissor(TargetW, TargetH, false);
-                    PassCommand.BindGraphicsPipeline(Pipelines.BloomPipeline);
-                    PassCommand.PushConstants(Pipelines.BloomPipeline, &BloomPush, sizeof(BloomPush), 0);
-                    PassCommand.Draw(3, 1, 0, 0);
-                    ++LastStats.DrawCalls;
+    // Pass 10c (Optional): Bloom diffusion, the same chain without a threshold. Tone mapping lightens the frame
+    // toward this wide glow, so every lit area gets a soft halo, not only the pixels above the bloom threshold.
+    if (BloomConfig.DiffusionStrength > 0.0f) {
+        if (DiffusionChain.MipCount == 0u) {
+            CreateBloomChain(DiffusionChain, "BloomDiffusion", ViewW, ViewH);
+        }
+        if (DiffusionChain.MipCount > 0u) {
+            AddBloomChainPasses(
+                F,
+                DiffusionChain,
+                F.DiffusionFrame,
+                BloomChainRun{
+                    .PassPrefix = "BloomDiffusion",
+                    .Threshold = 0.0f,
+                    .SoftKnee = 0.0f,
+                    .Scatter = std::clamp(BloomConfig.DiffusionScatterFraction, 0.0f, 1.0f),
+                    .MipCount = BloomConfig.MipCount,
                 }
             );
-        };
+            LastStats.BloomDiffusionMipsRendered = F.DiffusionFrame.LevelsUsed;
+        }
+    }
+}
 
-        BloomPushConstants Prefilter{};
-        Prefilter.SourceTextureBindless = ResolvedHdrBindless;
-        Prefilter.ExposureBufferBindless = ExposureBindless;
-        Prefilter.Mode = 0u;
-        Prefilter.SourceTexelSize = core::Vec2{
-            1.0f / static_cast<f32>(std::max(1u, ViewW)),
-            1.0f / static_cast<f32>(std::max(1u, ViewH)),
-        };
-        Prefilter.Threshold = std::max(BloomConfig.Threshold, 0.0f);
-        Prefilter.SoftKnee = std::clamp(BloomConfig.SoftKnee, 0.0f, 1.0f);
-        AddBloomPass(
-            "BloomPrefilterPass",
-            RenderGraphResolvedHdr,
-            RenderGraphTextureHandle{},
-            RenderGraphBloomDown[0],
-            0u,
-            Prefilter
+void Renderer::ImplState::AddBloomChainPasses(
+    FrameState& F,
+    const BloomChainTargets& Chain,
+    BloomChainFrame& Frame,
+    const BloomChainRun& Run
+) {
+    const u32 ViewW = F.ViewW;
+    const u32 ViewH = F.ViewH;
+    const RenderGraphBufferHandle RenderGraphExposure = F.RenderGraphExposure;
+    const std::string Prefix(Run.PassPrefix);
+    Frame.LevelsUsed = std::clamp(Run.MipCount, 1u, Chain.MipCount);
+    for (u32 Level = 0; Level < Frame.LevelsUsed; ++Level) {
+        Frame.Down[Level] =
+            Graph.ImportTexture(Prefix + "Down" + std::to_string(Level), Chain.Down[Level], Chain.DownStates[Level]);
+        Frame.Up[Level] =
+            Graph.ImportTexture(Prefix + "Up" + std::to_string(Level), Chain.Up[Level], Chain.UpStates[Level]);
+    }
+
+    const auto AddChainPass = [&](const std::string& PassName,
+                                  RenderGraphTextureHandle Source,
+                                  RenderGraphTextureHandle AddSource,
+                                  RenderGraphTextureHandle Target,
+                                  u32 TargetLevel,
+                                  const BloomPushConstants& BloomPush) {
+        const u32 TargetW = static_cast<u32>(Chain.MipSize[TargetLevel].x);
+        const u32 TargetH = static_cast<u32>(Chain.MipSize[TargetLevel].y);
+        Graph.AddPass(
+            PassName,
+            [&, Source, AddSource, Target](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadTexture(Source, rhi::ResourceState::ShaderRead);
+                if (AddSource.IsValid()) {
+                    Builder.ReadTexture(AddSource, rhi::ResourceState::ShaderRead);
+                }
+                if (BloomPush.Mode == 0u) {
+                    Builder.ReadBuffer(RenderGraphExposure, rhi::ResourceState::ShaderRead);
+                }
+                Builder.WriteColor(Target, false);
+            },
+            [this, TargetW, TargetH, BloomPush](rhi::CommandList& PassCommand) {
+                PassCommand.SetViewportAndScissor(TargetW, TargetH, false);
+                PassCommand.BindGraphicsPipeline(Pipelines.BloomPipeline);
+                PassCommand.PushConstants(Pipelines.BloomPipeline, &BloomPush, sizeof(BloomPush), 0);
+                PassCommand.Draw(3, 1, 0, 0);
+                ++LastStats.DrawCalls;
+            }
         );
+    };
 
-        for (u32 Level = 1; Level < BloomLevelsUsed; ++Level) {
-            BloomPushConstants Down{};
-            Down.SourceTextureBindless = BloomDownBindless[Level - 1u];
-            Down.Mode = 1u;
-            Down.SourceTexelSize = core::Vec2{1.0f, 1.0f} / BloomMipSize[Level - 1u];
-            AddBloomPass(
-                "BloomDownsamplePass_" + std::to_string(Level),
-                RenderGraphBloomDown[Level - 1u],
-                RenderGraphTextureHandle{},
-                RenderGraphBloomDown[Level],
-                Level,
-                Down
-            );
-        }
+    BloomPushConstants Prefilter{};
+    Prefilter.SourceTextureBindless = F.ResolvedHdrBindless;
+    Prefilter.ExposureBufferBindless = ExposureBindless;
+    Prefilter.Mode = 0u;
+    Prefilter.SourceTexelSize = core::Vec2{
+        1.0f / static_cast<f32>(std::max(1u, ViewW)),
+        1.0f / static_cast<f32>(std::max(1u, ViewH)),
+    };
+    Prefilter.Threshold = Run.Threshold;
+    Prefilter.SoftKnee = Run.SoftKnee;
+    AddChainPass(
+        Prefix + "PrefilterPass",
+        F.RenderGraphResolvedHdr,
+        RenderGraphTextureHandle{},
+        Frame.Down[0],
+        0u,
+        Prefilter
+    );
 
-        RenderGraphBloomResult = RenderGraphBloomDown[0];
-        BloomResultBindless = BloomDownBindless[0];
-        for (u32 Step = 1; Step < BloomLevelsUsed; ++Step) {
-            const u32 Level = BloomLevelsUsed - 1u - Step;
-            const bool SourceIsDeepestDown = (Step == 1u);
-            BloomPushConstants Up{};
-            Up.SourceTextureBindless =
-                SourceIsDeepestDown ? BloomDownBindless[Level + 1u] : BloomUpBindless[Level + 1u];
-            Up.AddTextureBindless = BloomDownBindless[Level];
-            Up.Mode = 2u;
-            Up.SourceTexelSize = core::Vec2{1.0f, 1.0f} / BloomMipSize[Level + 1u];
-            Up.Scatter = std::clamp(BloomConfig.Scatter, 0.0f, 1.0f);
-            AddBloomPass(
-                "BloomUpsamplePass_" + std::to_string(Level),
-                SourceIsDeepestDown ? RenderGraphBloomDown[Level + 1u] : RenderGraphBloomUp[Level + 1u],
-                RenderGraphBloomDown[Level],
-                RenderGraphBloomUp[Level],
-                Level,
-                Up
-            );
-            RenderGraphBloomResult = RenderGraphBloomUp[Level];
-            BloomResultBindless = BloomUpBindless[Level];
-        }
+    for (u32 Level = 1; Level < Frame.LevelsUsed; ++Level) {
+        BloomPushConstants Down{};
+        Down.SourceTextureBindless = Chain.DownBindless[Level - 1u];
+        Down.Mode = 1u;
+        Down.SourceTexelSize = core::Vec2{1.0f, 1.0f} / Chain.MipSize[Level - 1u];
+        AddChainPass(
+            Prefix + "DownsamplePass_" + std::to_string(Level),
+            Frame.Down[Level - 1u],
+            RenderGraphTextureHandle{},
+            Frame.Down[Level],
+            Level,
+            Down
+        );
+    }
+
+    Frame.Result = Frame.Down[0];
+    Frame.ResultBindless = Chain.DownBindless[0];
+    for (u32 Step = 1; Step < Frame.LevelsUsed; ++Step) {
+        const u32 Level = Frame.LevelsUsed - 1u - Step;
+        const bool SourceIsDeepestDown = (Step == 1u);
+        BloomPushConstants Up{};
+        Up.SourceTextureBindless = SourceIsDeepestDown ? Chain.DownBindless[Level + 1u] : Chain.UpBindless[Level + 1u];
+        Up.AddTextureBindless = Chain.DownBindless[Level];
+        Up.Mode = 2u;
+        Up.SourceTexelSize = core::Vec2{1.0f, 1.0f} / Chain.MipSize[Level + 1u];
+        Up.Scatter = Run.Scatter;
+        AddChainPass(
+            Prefix + "UpsamplePass_" + std::to_string(Level),
+            SourceIsDeepestDown ? Frame.Down[Level + 1u] : Frame.Up[Level + 1u],
+            Frame.Down[Level],
+            Frame.Up[Level],
+            Level,
+            Up
+        );
+        Frame.Result = Frame.Up[Level];
+        Frame.ResultBindless = Chain.UpBindless[Level];
     }
 }
 
@@ -5934,8 +6018,10 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     AntiAliasingMode& AaMode = F.AaMode;
     RenderPostProcessSettings& PostConfig = F.PostConfig;
     bool& RawDebugView = F.RawDebugView;
-    RenderGraphTextureHandle& RenderGraphBloomResult = F.RenderGraphBloomResult;
-    u32& BloomResultBindless = F.BloomResultBindless;
+    const BloomChainFrame& BloomFrame = F.BloomFrame;
+    const BloomChainFrame& DiffusionFrame = F.DiffusionFrame;
+    const u32 BloomResultBindless = BloomFrame.ResultBindless;
+    const u32 DiffusionResultBindless = DiffusionFrame.ResultBindless;
 
     // Pass 11: Tone Mapping (ACES / AgX / Khronos Neutral / GT) + Bloom composite + Color Grading
     const bool RunFxaa = (AaMode == AntiAliasingMode::Fxaa);
@@ -5949,8 +6035,11 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
         "ToneMapPass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.ReadTexture(RenderGraphResolvedHdr, rhi::ResourceState::ShaderRead);
-            if (RenderGraphBloomResult.IsValid()) {
-                Builder.ReadTexture(RenderGraphBloomResult, rhi::ResourceState::ShaderRead);
+            if (BloomFrame.Result.IsValid()) {
+                Builder.ReadTexture(BloomFrame.Result, rhi::ResourceState::ShaderRead);
+            }
+            if (DiffusionFrame.Result.IsValid()) {
+                Builder.ReadTexture(DiffusionFrame.Result, rhi::ResourceState::ShaderRead);
             }
             Builder.ReadBuffer(RenderGraphExposure, rhi::ResourceState::ShaderRead);
             Builder.WriteColor(RenderGraphLdrTemporary, false);
@@ -5958,9 +6047,14 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
                 Builder.MarkSideEffect();
             }
         },
-        [this, ViewW, ViewH, ResolvedHdrBindless, BloomResultBindless, PostConfig, RawDebugView](
-            rhi::CommandList& PassCommand
-        ) {
+        [this,
+         ViewW,
+         ViewH,
+         ResolvedHdrBindless,
+         BloomResultBindless,
+         DiffusionResultBindless,
+         PostConfig,
+         RawDebugView](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
             PassCommand.BindGraphicsPipeline(Pipelines.ToneMapPipeline);
 
@@ -5973,6 +6067,14 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
             Push.ManualExposureScale = RawDebugView ? 1.0f : std::exp2(PostConfig.ExposureCompensationEv);
             Push.BloomTextureBindless = BloomResultBindless;
             Push.BloomIntensity = std::max(PostConfig.Bloom.Intensity, 0.0f);
+            if (DiffusionResultBindless != rhi::Device::InvalidBindlessIndex) {
+                Push.DiffusionTextureBindless = DiffusionResultBindless;
+                Push.DiffusionStrength = std::clamp(PostConfig.Bloom.DiffusionStrength, 0.0f, 1.0f);
+                Push.DiffusionGlowScale = BloomDiffusionGlowScale(
+                    std::clamp(PostConfig.Bloom.DiffusionScatterFraction, 0.0f, 1.0f),
+                    std::clamp(PostConfig.Bloom.MipCount, 1u, DiffusionChain.MipCount)
+                );
+            }
             const RenderColorGradingSettings& Grading = PostConfig.ColorGrading;
             if (Grading.Enabled) {
                 Push.ColorGradingEnabled = 1u;
@@ -6344,9 +6446,6 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     std::array<RenderGraphTextureHandle, 2>& RenderGraphScreenOcclusion = F.RenderGraphScreenOcclusion;
     RenderGraphTextureHandle& RenderGraphDofColor = F.RenderGraphDofColor;
     RenderGraphTextureHandle& RenderGraphMotionBlurColor = F.RenderGraphMotionBlurColor;
-    std::array<RenderGraphTextureHandle, ImplState::MaxBloomMips>& RenderGraphBloomDown = F.RenderGraphBloomDown;
-    std::array<RenderGraphTextureHandle, ImplState::MaxBloomMips>& RenderGraphBloomUp = F.RenderGraphBloomUp;
-    u32& BloomLevelsUsed = F.BloomLevelsUsed;
     DoCapture = CaptureFrame || Impl->Config.EnableReadback;
     Mode = Impl->Config.DemoScene;
     UsePbr = (Mode != DemoSceneKind::Triangle) && Impl->ActiveScene.UsePbrPipeline;
@@ -6476,7 +6575,6 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         ? Impl->Graph.ImportTexture("ViewportDepth", Impl->ViewportDepth, Impl->ViewportDepthState)
         : RenderGraphSceneDepth;
     HasSelectionOutline = !SelectedDraws.empty();
-    BloomLevelsUsed = 0;
 
     if (!UsePbr) {
         Impl->AddLegacyScenePasses(F);
@@ -6578,10 +6676,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     if (RenderGraphMotionBlurColor.IsValid()) {
         Impl->MotionBlurColorState = Impl->Graph.GetFinalTextureState(RenderGraphMotionBlurColor);
     }
-    for (u32 Level = 0; Level < BloomLevelsUsed; ++Level) {
-        Impl->BloomDownStates[Level] = Impl->Graph.GetFinalTextureState(RenderGraphBloomDown[Level]);
-        Impl->BloomUpStates[Level] = Impl->Graph.GetFinalTextureState(RenderGraphBloomUp[Level]);
-    }
+    Impl->StoreBloomChainStates(Impl->BloomChain, F.BloomFrame);
+    Impl->StoreBloomChainStates(Impl->DiffusionChain, F.DiffusionFrame);
     Impl->StoreReflectionProbeStates(F);
 
     if (!Impl->RhiDevice.EndFrame(Command)) {
@@ -6790,6 +6886,7 @@ nlohmann::json Renderer::Inspect() const {
              {"hair_stencil_instances", Impl->LastStats.HairStencilInstances},
              {"see_through_draws", Impl->LastStats.SeeThroughDraws},
              {"bloom_mips_rendered", Impl->LastStats.BloomMipsRendered},
+             {"bloom_diffusion_mips_rendered", Impl->LastStats.BloomDiffusionMipsRendered},
              {"depth_prepass_rendered", Impl->LastStats.DepthPrepassRendered},
              {"screen_occlusion_rendered", Impl->LastStats.ScreenOcclusionRendered},
              {"depth_of_field_rendered", Impl->LastStats.DepthOfFieldRendered},
@@ -6814,7 +6911,7 @@ nlohmann::json Renderer::Inspect() const {
              {"matcap_bindless", Impl->ToonMatCapBindless},
              {"prepass_target_valid", Impl->PrepassDepth.IsValid()},
              {"color_lut_size", Impl->UploadedLutSize},
-             {"bloom_mip_capacity", Impl->BloomMipCount},
+             {"bloom_mip_capacity", Impl->BloomChain.MipCount},
          }},
         {"gpu_asset_cache", Impl->AssetCache.Inspect()},
         {"shader_compiler", Impl->Compiler.Inspect()},
