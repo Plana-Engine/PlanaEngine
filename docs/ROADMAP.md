@@ -34,7 +34,7 @@ flowchart TB
     end
     subgraph Beyond["이후"]
         direction LR
-        M19["M19<br/>Multiplayer & Dedicated Server"]
+        M19["M19<br/>Multiplayer (Listen Server)"] --> M20["M20<br/>Dedicated Server"]
     end
     Core --> Character --> Stage1 --> Stage2 --> Stage3 --> Stage4 --> Beyond
 
@@ -372,21 +372,36 @@ flowchart TB
 
 ---
 
-## M19: Multiplayer & Dedicated Server (`plana::net`)
-**목표**: M0~M18 동안 유지해 온 멀티플레이 친화 기반(`InputFrame`, `NetId`, Grid Cell) 위에 서버 권위 멀티플레이 계층 완성
+## M19: Multiplayer (`plana::net`, `plana::runtime`)
+**목표**: M0~M18 동안 유지해 온 멀티플레이 친화 기반(`InputFrame`, `NetId`, Grid Cell) 위에 서버 권위 멀티플레이 계층을 완성하고, 플레이어 한 명이 호스트가 되는 리슨 서버로 함께 플레이
 
 > **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
 
 - **핵심 산출물**
-  - `plana::runtime` 시뮬레이션 전용 서버 모드(렌더링·오디오·UI 비활성 경량 Dedicated Server 구동)
+  - `plana::runtime` 리슨 서버·클라이언트 모드: 호스트 게임 프로세스가 서버 권위 시뮬레이션과 로컬 플레이어를 함께 구동
   - `plana::net`: `INetTransport` 추상화(실제 UDP 소켓 + 단일 PC 디버깅·자동 테스트용 지연/손실 주입 인메모리 루프백), 안정 `NetId` 매핑 및 리플렉션 `Replicated` 속성 기반 엔티티 상태 직렬화/복제
   - `InputFrame` 스트림 전송, 서버 권위 시뮬레이션 + 보행 캐릭터 클라이언트 예측/보정(Reconciliation, M13 틱 스냅샷·입력 기록·재시뮬레이션 재사용) 및 차량/원격 엔티티 스냅샷 보간·예측
   - `plana::world` 월드 파티션(Grid Cell) 연동 관심 영역(AOI, Area of Interest) 선별 복제
-  - 다중 Headless 클라이언트 ↔ 전용 서버 자동 통합/패킷 손실 시뮬레이션 테스트
+  - 자동 테스트용 Headless 서버·클라이언트(`PLANA_HEADLESS_ONLY`) 통합/패킷 손실 시뮬레이션 테스트
 - **완료 조건 (Exit Criteria)**
-  - 단일 프로세스/다중 프로세스 Headless 환경에서 전용 서버 1대 + 다수 가상 클라이언트가 Mini-City 구역을 주행·상호작용하며 AOI 복제 및 예측/보간 검증 통과
+  - 리슨 서버 1대 + 클라이언트 여러 대가 Stage 4 오픈월드 구역을 보행·주행·상호작용하며 AOI 복제와 예측/보간 검증 통과
   - 인위적 네트워크 지연/패킷 손실 조건에서도 서버 크래시·상태 발산(Desync) 없이 안정 복구
-  - Dedicated Server 모드에서 렌더링·`plana::audio`·`plana::ui` 초기화 완전 생략 확인
+
+---
+
+## M20: Dedicated Server (`plana::runtime`, `plana::platform`, `tools/cooker`, `scripts`)
+**목표**: M19 복제 계층과 M15 배포 패키징 위에, 플레이어 없이 혼자 도는 전용 서버 빌드·패키지를 만들고 많은 접속자를 견디게 함
+
+> **착수 시 재검토**: 범위만 정한 초안입니다. 진행 여부는 Stage 4에서 정한 멀티플레이 범위로 결정합니다(동행·협동 몇 명이면 M19 리슨 서버로 충분).
+
+- **핵심 산출물**
+  - `plana::runtime` 시뮬레이션 전용 서버 모드(`--server`): 렌더링·Vulkan·`plana::audio`·`plana::ui`를 빌드에서 빼고 GPU 없는 서버에서 구동
+  - 서버 배포 패키지: M15 패키지 스크립트를 넓혀 서버 실행 파일 + 텍스처·셰이더를 뺀 서버용 `.pak`을 생성(Linux 서버 빌드 후보)
+  - 서버 운영: 설정 파일, 로그, 크래시 후 자동 재시작, 접속·퇴장 처리
+  - 많은 접속자 부하 테스트: 다수 Headless 가상 클라이언트로 서버 틱 예산·대역폭 측정
+- **완료 조건 (Exit Criteria)**
+  - 전용 서버 패키지를 GPU 없는 머신에서 띄우고 다수 가상 클라이언트가 접속해 오픈월드 구역을 돌아다니는 부하 테스트에서 틱 예산 안에서 안정 동작
+  - 전용 서버 모드에서 렌더링·`plana::audio`·`plana::ui` 초기화 완전 생략 확인
 
 ---
 
