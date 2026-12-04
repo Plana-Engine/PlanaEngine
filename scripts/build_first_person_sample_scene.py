@@ -2,8 +2,9 @@
 """Generates the First Person Sample range scene (games/first_person_sample/content/scenes/).
 
 The player, an invisible character capsule, starts at the origin facing +Z with a first-person camera at eye height.
-The camera carries a ball launcher and a simple gun model (no crosshair: it is UI and comes with the UI foundation). Ahead stand stacks of wooden blocks (a wall, a
-pyramid and a tower) to knock over; to the left a ramp leads up to a balcony to shoot from above.
+The camera carries a ball launcher and a simple gun model (no crosshair: it is UI and comes with the UI foundation).
+Ahead stand stacks of wooden blocks (a wall, a pyramid and a tower) to knock over; to the left a ramp leads up to a
+balcony to shoot from above.
 
 Usage: python scripts/build_first_person_sample_scene.py
 """
