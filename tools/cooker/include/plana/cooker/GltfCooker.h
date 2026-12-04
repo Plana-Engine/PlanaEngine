@@ -25,7 +25,7 @@ struct RawMeshCookInput {
     std::vector<asset::SkinnedVertexBinary> SkinVertices;
     std::vector<std::string> MorphTargetNames;
     std::vector<f32> DefaultMorphWeights;
-    // Target-major layout: MorphDeltas[TargetIdx * Vertices.size() + VertIdx].
+    // Target-major layout: MorphDeltas[TargetIndex * Vertices.size() + VertexIndex].
     std::vector<asset::MorphDeltaVertexBinary> MorphDeltas;
     u32 VertexFlags = asset::MeshVertexFlags::None;
     std::vector<u32> Indices;
@@ -36,8 +36,8 @@ struct RawMeshCookInput {
 struct MeshCookResult {
     bool Success = false;
     core::Uuid ContentHash{};
-    asset::MeshHeaderBinaryDesc Header{};
-    std::vector<asset::SubmeshBinaryDesc> Submeshes;
+    asset::MeshHeaderBinaryDescription Header{};
+    std::vector<asset::SubmeshBinaryDescription> Submeshes;
     std::vector<u8> ContainerBytes;
     std::string ErrorMessage;
 };

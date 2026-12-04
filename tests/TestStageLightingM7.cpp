@@ -30,17 +30,17 @@ using namespace plana;
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(u32 Width, u32 Height) {
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m7-stage";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Enabled;
-    Cfg.EnableGpuValidation = true;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = "engine://scenes/m7_stage_showcase.scene.json";
-    Cfg.Window.Width = Width;
-    Cfg.Window.Height = Height;
-    return Cfg;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-m7-stage";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/m7_stage_showcase.scene.json";
+    Config.Window.Width = Width;
+    Config.Window.Height = Height;
+    return Config;
 }
 
 [[nodiscard]] double MeanLuma(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1) {
@@ -60,12 +60,12 @@ using namespace plana;
 }  // namespace
 
 TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel haze", "[render][stage][m7]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig(320, 240))) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 stage showcase test");
     }
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
@@ -83,9 +83,9 @@ TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel ha
     INFO("Add these components to the system's Reads or Writes:\n" << UndeclaredAccess);
     CHECK(UndeclaredAccess.empty());
 
-    render::Renderer* Ren = Engine.GetRenderer();
-    REQUIRE(Ren != nullptr);
-    const render::RenderFrameStats& Stats = Ren->GetLastFrameStats();
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
+    const render::RenderFrameStats& Stats = TargetRenderer->GetLastFrameStats();
     CHECK(Stats.LocalLights >= 100u);
     CHECK(Stats.LocalShadowTiles >= 1u);
     CHECK(Stats.VolumetricFroxels > 0u);
@@ -93,7 +93,7 @@ TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel ha
     CHECK(Stats.VolumetricBeams >= 1u);
     CHECK(Stats.VolumetricBeams <= 8u);
     CHECK(Stats.ToonInstances >= 1u);
-    const nlohmann::json Inspect = Ren->Inspect();
+    const nlohmann::json Inspect = TargetRenderer->Inspect();
     CHECK(Inspect["local_lights"]["light_count"].get<u32>() >= 100u);
     CHECK(Inspect["local_lights"]["toon_key_light_index"].get<i64>() >= 0);
     CHECK(Inspect["volumetrics"]["enabled"].get<bool>());
@@ -102,11 +102,11 @@ TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel ha
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hazy, true));
 
     Engine.GetWorld().EachDeterministic<world::EnvironmentComponent>([](world::EntityId,
-                                                                        world::EnvironmentComponent& Env) {
-        Env.FogProfile.clear();
+                                                                        world::EnvironmentComponent& Environment) {
+        Environment.FogProfile.clear();
     });
     REQUIRE(Engine.StepFrames(4) == 4ULL);
-    CHECK(Ren->GetLastFrameStats().VolumetricFroxels == 0u);
+    CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels == 0u);
     render::ImageRgba8 Clear{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
 
@@ -116,47 +116,47 @@ TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel ha
     INFO("air luma hazy=" << HazyAir << " clear=" << ClearAir);
     CHECK(HazyAir > ClearAir + 0.02);
 
-    const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
-    CHECK(Val.ErrorCount == 0u);
-    CHECK(Val.WarningCount == 0u);
+    const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+    CHECK(Value.ErrorCount == 0u);
+    CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M7 Exit Gate: 1080p stage showcase holds the 60 FPS GPU budget", "[render][stage][perf][m7]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    runtime::RuntimeConfig Cfg = MakeConfig(1920, 1080);
-    Cfg.EnableGpuValidation = false;
+    runtime::RuntimeConfig Config = MakeConfig(1920, 1080);
+    Config.EnableGpuValidation = false;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Cfg)) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+    if (!Engine.Initialize(Config)) {
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 stage perf test");
     }
-    render::Renderer* Ren = Engine.GetRenderer();
-    REQUIRE(Ren != nullptr);
-    const rhi::DeviceProperties& Props = Ren->GetDevice().GetProperties();
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
+    const rhi::DeviceProperties& Props = TargetRenderer->GetDevice().GetProperties();
     if (Props.IsSoftwareRasterizer) {
         Engine.Shutdown();
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         SKIP("1080p stage budget is measured on hardware GPUs only (scripts/benchmark_m7.ps1)");
     }
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     f64 TotalGpuMs = 0.0;
     for (int Frame = 0; Frame < 16; ++Frame) {
         REQUIRE(Engine.StepFrame());
-        TotalGpuMs += Ren->GetLastFrameStats().GpuFrameTimeMs;
+        TotalGpuMs += TargetRenderer->GetLastFrameStats().GpuFrameTimeMs;
     }
-    const f64 AvgGpuMs = TotalGpuMs / 16.0;
-    INFO("M7 1080p stage AvgGpuMs=" << AvgGpuMs);
-    CHECK(Ren->GetLastFrameStats().LocalLights >= 100u);
+    const f64 AverageGpuMs = TotalGpuMs / 16.0;
+    INFO("M7 1080p stage AverageGpuMs=" << AverageGpuMs);
+    CHECK(TargetRenderer->GetLastFrameStats().LocalLights >= 100u);
 #if defined(NDEBUG)
     // M7 Exit Criterion: 1080p 60 FPS (< 16.67 ms GPU frame time) on hardware GPUs.
-    CHECK(AvgGpuMs < 16.67);
+    CHECK(AverageGpuMs < 16.67);
 #endif
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

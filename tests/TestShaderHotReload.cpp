@@ -50,7 +50,7 @@ void WriteText(const std::filesystem::path& Path, const std::string& Text) {
 }  // namespace
 
 TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile error", "[runtime][render][m7]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     const std::filesystem::path SourceDirectory = GetEngineShaderDirectory();
@@ -64,20 +64,20 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     const std::string OriginalReturn = "return float4(Input.Color, 1.0);";
     REQUIRE(Original.find(OriginalReturn) != std::string::npos);
 
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-shader-hot-reload";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Enabled;
-    Cfg.DemoScene = render::DemoSceneKind::Triangle;
-    Cfg.Window.Width = 160;
-    Cfg.Window.Height = 120;
-    Cfg.DeterministicClock = true;
-    Cfg.EnableShaderHotReload = true;
-    Cfg.ShaderSearchDirectory = ShaderDirectory.string();
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-shader-hot-reload";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.DemoScene = render::DemoSceneKind::Triangle;
+    Config.Window.Width = 160;
+    Config.Window.Height = 120;
+    Config.DeterministicClock = true;
+    Config.EnableShaderHotReload = true;
+    Config.ShaderSearchDirectory = ShaderDirectory.string();
 
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Cfg) || !Engine.IsGraphicsActive()) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+    if (!Engine.Initialize(Config) || !Engine.IsGraphicsActive()) {
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         std::filesystem::remove_all(ShaderDirectory);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 device for the shader Hot Reload test");
     }
@@ -131,12 +131,12 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     REQUIRE(Engine.RenderAndCaptureOffscreen(Restored));
     CHECK(Restored.Pixels == Before.Pixels);
 
-    const rhi::ValidationStats ValStats = Renderer->GetDevice().GetValidationStats();
-    INFO("Validation Errors=" << ValStats.ErrorCount << " Warnings=" << ValStats.WarningCount);
-    CHECK(ValStats.ErrorCount == 0u);
-    CHECK(ValStats.WarningCount == 0u);
+    const rhi::ValidationStats ValidationStats = Renderer->GetDevice().GetValidationStats();
+    INFO("Validation Errors=" << ValidationStats.ErrorCount << " Warnings=" << ValidationStats.WarningCount);
+    CHECK(ValidationStats.ErrorCount == 0u);
+    CHECK(ValidationStats.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
     std::filesystem::remove_all(ShaderDirectory);
 }

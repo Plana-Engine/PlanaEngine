@@ -27,7 +27,7 @@
 | 구조 변경 | 메인 스레드 동기화 지점, 또는 `EntityCommandBuffer`로 지연 [문서/요약] | 순회 중이 아니면 즉시. 지연 명령은 `QueueDestroyEntity` 하나뿐, 단계 끝 `FlushCommands`에서 EntityId 순서로 반영 |
 | 시스템 순서 | `ComponentSystemGroup` 계층 + 형제 사이 `UpdateBefore/After`, `OrderFirst/Last` [문서] | 고정 8단계 + 단계 안 `After/Before`, 동률은 등록 순서, 순환은 빌드 오류 |
 | 병렬 실행 | 시스템은 메인 스레드에서 순서대로 돌며 잡을 예약하고, 잡 의존성은 접근 컴포넌트 타입으로 자동 연결 [문서] | 시스템 순차 실행. 시스템 내부만 `JobSystem::ParallelFor`(애니메이션 등) |
-| 접근 선언 | 쿼리·`ComponentTypeHandle`·`[ReadOnly]`가 곧 선언, 실행 시 잡 안전 검사 [문서] | `SystemDesc::Reads/Writes` 문자열 + 디버그 실행 시 실제 접근과 비교(#64) |
+| 접근 선언 | 쿼리·`ComponentTypeHandle`·`[ReadOnly]`가 곧 선언, 실행 시 잡 안전 검사 [문서] | `SystemDescription::Reads/Writes` 문자열 + 디버그 실행 시 실제 접근과 비교(#64) |
 | 변경 감지 | Chunk × 컴포넌트 타입마다 change version, 쓰기 접근 시 갱신 [문서] | 없음(M14에 `SyncTransforms` dirty 플래그 예정) |
 | 저작 → 런타임 | GameObject 저작 → 에디터 전용 Baking → Entity Scene 파일 [문서] | `.scene.json`을 런타임이 직접 읽음, 에셋만 Cooker가 `.passet`으로 |
 | 프리팹 | 월드 안의 프리팹 엔티티(`Prefab` 태그로 쿼리 제외) + `LinkedEntityGroup` [문서] | M9 예정(`.prefab.json`, 인스턴스 오버라이드) |
@@ -49,7 +49,7 @@
 - 한 타입 순회는 Unity Chunk 순회와 같은 연속 메모리 접근입니다. 차이는 **여러 타입 조합**에서 납니다. Unity는 Chunk 안에서 모든 요청 타입이 같은 인덱스로 나란히 있지만, Plana는 엔티티마다 다른 풀을 sparse 조회합니다.
 
 **판단**
-- [추론] Unity 문서가 스스로 단편화(태그 순열, 공유 컴포넌트, 프리팹마다 Chunk 하나)를 관리 대상으로 경고한다는 점이 Sparse-Set 유지 결정을 뒷받침합니다. Plana는 런타임 전용 컴포넌트(`AnimRuntimeComponent` 등)를 자주 붙이고, 빈 컴포넌트를 태그로 쓰므로 Archetype 방식이면 Unity가 경고하는 패턴을 그대로 밟습니다.
+- [추론] Unity 문서가 스스로 단편화(태그 순열, 공유 컴포넌트, 프리팹마다 Chunk 하나)를 관리 대상으로 경고한다는 점이 Sparse-Set 유지 결정을 뒷받침합니다. Plana는 런타임 전용 컴포넌트(`AnimationRuntimeComponent` 등)를 자주 붙이고, 빈 컴포넌트를 태그로 쓰므로 Archetype 방식이면 Unity가 경고하는 패턴을 그대로 밟습니다.
 - [추론] 순회 순서 차이가 더 중요합니다. Unity는 순회 순서가 Chunk 배치를 따르고, 구조 변경(뒤에서 채우기, Archetype 이동)으로 바뀝니다. Plana는 `EachDeterministic`이 매번 EntityId로 정렬해 순서를 고정합니다. 이 정렬이 지금 조합 순회의 고정 비용이지만, Plana의 결정성 원칙의 핵심이기도 합니다. M14 항목 2(가장 작은 풀 기준, 정렬 상태 캐시)가 이 비용을 줄이는 계획이므로 추가로 제안할 것은 없습니다.
 
 ### 2.2 구조 변경과 커맨드 버퍼
@@ -79,7 +79,7 @@
 
 **Plana**
 - 단계 안 순서는 이미 결정적입니다(After/Before, 동률은 등록 순서). #64 접근 검사는 "실제로 건드린 컴포넌트 ⊆ Reads ∪ Writes"만 확인하고 읽기/쓰기를 구분하지 않습니다(`EachDeterministic`이 수정 가능한 참조만 넘기기 때문).
-- `World::SetResource`/`TryGetResource`는 `WorldAccessRecorder`에 기록되지 않습니다. `SystemDesc` 주석은 Reads/Writes에 리소스 이름도 적는다고 하지만, 검사는 컴포넌트만 봅니다. Unity의 "NativeContainer는 추적 안 됨"과 같은 구멍입니다.
+- `World::SetResource`/`TryGetResource`는 `WorldAccessRecorder`에 기록되지 않습니다. `SystemDescription` 주석은 Reads/Writes에 리소스 이름도 적는다고 하지만, 검사는 컴포넌트만 봅니다. Unity의 "NativeContainer는 추적 안 됨"과 같은 구멍입니다.
 
 **판단 (M9 모호성 검사 제안을 다듬음)**
 1. **결정적 병렬 실행에 모호성 검사가 필수는 아닙니다** [추론]. Unity처럼 "해결된 순서에서 앞선 시스템과 접근이 충돌하면 의존 간선 추가"로 DAG를 만들면, 순서 미지정 쌍도 등록 순서대로 직렬화되어 순차 실행과 같은 결과가 나옵니다. 모호성 검사는 안전장치가 아니라 **"등록 순서에 숨은 의존"을 드러내는 린트**로 위치를 바꾸는 것이 맞습니다. 실패가 아니라 `Inspect()` 경고 + 선택적 CI 실패가 적절합니다.

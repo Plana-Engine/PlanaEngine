@@ -75,11 +75,11 @@ TEST_CASE("JobSystem multithreaded work-stealing and nested contention stress te
 
     for (plana::u32 ProducerIndex = 0; ProducerIndex < ExternalProducers; ++ProducerIndex) {
         Producers.emplace_back([&, ProducerIndex]() {
-            for (plana::u32 Iter = 0; Iter < IterationsPerProducer; ++Iter) {
+            for (plana::u32 Iteration = 0; Iteration < IterationsPerProducer; ++Iteration) {
                 auto BatchHandle = Jobs.ParallelFor(ItemsPerBatch, 16, [&](plana::u32 Begin, plana::u32 End) {
                     plana::u64 LocalSum = 0;
-                    for (plana::u32 Idx = Begin; Idx < End; ++Idx) {
-                        if (((Idx + ProducerIndex + Iter) & 31u) == 0u) {
+                    for (plana::u32 Index = Begin; Index < End; ++Index) {
+                        if (((Index + ProducerIndex + Iteration) & 31u) == 0u) {
                             volatile plana::u32 Spin = 0;
                             for (plana::u32 Step = 0; Step < 200; ++Step) {
                                 Spin = Spin + Step;

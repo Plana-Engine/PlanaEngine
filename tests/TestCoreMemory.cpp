@@ -71,10 +71,10 @@ TEST_CASE("PoolAllocator lifecycle, free-list reuse, and exhaustion", "[core][me
 
         std::vector<TrackedObject*> Items;
         for (int Index = 0; Index < 4; ++Index) {
-            TrackedObject* Obj = Pool.Create(100 + Index);
-            REQUIRE(Obj != nullptr);
-            REQUIRE(Obj->Id == 100 + Index);
-            Items.push_back(Obj);
+            TrackedObject* Object = Pool.Create(100 + Index);
+            REQUIRE(Object != nullptr);
+            REQUIRE(Object->Id == 100 + Index);
+            Items.push_back(Object);
         }
 
         REQUIRE(TrackedObject::LiveInstances == 4);

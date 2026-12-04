@@ -6,7 +6,7 @@
 struct DofPushConstants {
     uint HdrTextureBindless;
     uint DepthTextureBindless;
-    float2 InvResolution;
+    float2 InverseResolution;
     float NearPlane;
     float FarPlane;
     float FocusDistance;
@@ -64,7 +64,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
 
     // Bounded loop: the spiral radius grows by Step / Radius per tap.
     for (int Tap = 0; Tap < 160 && Radius < Push.MaxCocRadiusPixels; ++Tap) {
-        float2 TapUv = Uv + float2(cos(Angle), sin(Angle)) * Push.InvResolution * Radius;
+        float2 TapUv = Uv + float2(cos(Angle), sin(Angle)) * Push.InverseResolution * Radius;
         float3 TapColor =
             BindlessTextures[NonUniformResourceIndex(Push.HdrTextureBindless)].SampleLevel(TapUv, 0.0).rgb;
         float TapDepth = SampleViewDepth(TapUv);

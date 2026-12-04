@@ -36,7 +36,7 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
 
     float2 ClipXy = float2(Input.Uv.x * 2.0 - 1.0, 1.0 - Input.Uv.y * 2.0);
-    float4 FarWorld = mul(Globals.InvViewProj, float4(ClipXy, 1.0, 1.0));
+    float4 FarWorld = mul(Globals.InverseViewProj, float4(ClipXy, 1.0, 1.0));
     float3 RayDir = normalize(FarWorld.xyz / max(abs(FarWorld.w), 1e-6));
 
     float3 SkyColor;
@@ -50,7 +50,7 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
     }
 
     float4 CurrClip = mul(Globals.UnjitteredViewProj, float4(RayDir * 500.0, 1.0));
-    float4 PrevClip = mul(Globals.PrevUnjitteredViewProj, float4(RayDir * 500.0, 1.0));
+    float4 PrevClip = mul(Globals.PreviousUnjitteredViewProj, float4(RayDir * 500.0, 1.0));
     float2 Velocity = float2(2.0, 2.0);
     if (CurrClip.w > 1e-3 && PrevClip.w > 1e-3) {
         float2 CurrUv = float2((CurrClip.x / CurrClip.w) * 0.5 + 0.5,

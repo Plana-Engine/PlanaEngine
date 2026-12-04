@@ -96,8 +96,8 @@ std::string NormalizeMethodName(std::string_view Name) {
     return std::string(Name);
 }
 
-bool ParseInputButtonByName(std::string_view Name, platform::InputButton& OutBtn) noexcept {
-    return platform::TryParseInputButton(Name, OutBtn);
+bool ParseInputButtonByName(std::string_view Name, platform::InputButton& OutButton) noexcept {
+    return platform::TryParseInputButton(Name, OutButton);
 }
 
 std::string EncodeBase64(const std::vector<u8>& Bytes) {
@@ -105,26 +105,26 @@ std::string EncodeBase64(const std::vector<u8>& Bytes) {
     std::string Out;
     Out.reserve(((Bytes.size() + 2ULL) / 3ULL) * 4ULL);
 
-    usize Idx = 0;
-    while (Idx + 3 <= Bytes.size()) {
-        const u32 Triple = (static_cast<u32>(Bytes[Idx]) << 16u) | (static_cast<u32>(Bytes[Idx + 1]) << 8u) |
-            static_cast<u32>(Bytes[Idx + 2]);
+    usize Index = 0;
+    while (Index + 3 <= Bytes.size()) {
+        const u32 Triple = (static_cast<u32>(Bytes[Index]) << 16u) | (static_cast<u32>(Bytes[Index + 1]) << 8u) |
+            static_cast<u32>(Bytes[Index + 2]);
         Out.push_back(Alphabet[(Triple >> 18u) & 0x3Fu]);
         Out.push_back(Alphabet[(Triple >> 12u) & 0x3Fu]);
         Out.push_back(Alphabet[(Triple >> 6u) & 0x3Fu]);
         Out.push_back(Alphabet[Triple & 0x3Fu]);
-        Idx += 3;
+        Index += 3;
     }
 
-    const usize Rem = Bytes.size() - Idx;
-    if (Rem == 1) {
-        const u32 Triple = static_cast<u32>(Bytes[Idx]) << 16u;
+    const usize Remaining = Bytes.size() - Index;
+    if (Remaining == 1) {
+        const u32 Triple = static_cast<u32>(Bytes[Index]) << 16u;
         Out.push_back(Alphabet[(Triple >> 18u) & 0x3Fu]);
         Out.push_back(Alphabet[(Triple >> 12u) & 0x3Fu]);
         Out.push_back('=');
         Out.push_back('=');
-    } else if (Rem == 2) {
-        const u32 Triple = (static_cast<u32>(Bytes[Idx]) << 16u) | (static_cast<u32>(Bytes[Idx + 1]) << 8u);
+    } else if (Remaining == 2) {
+        const u32 Triple = (static_cast<u32>(Bytes[Index]) << 16u) | (static_cast<u32>(Bytes[Index + 1]) << 8u);
         Out.push_back(Alphabet[(Triple >> 18u) & 0x3Fu]);
         Out.push_back(Alphabet[(Triple >> 12u) & 0x3Fu]);
         Out.push_back(Alphabet[(Triple >> 6u) & 0x3Fu]);
@@ -134,59 +134,65 @@ std::string EncodeBase64(const std::vector<u8>& Bytes) {
 }
 
 bool ReadOptionalString(
-    const nlohmann::json& Obj,
+    const nlohmann::json& Object,
     std::string_view Key,
     std::string_view Default,
-    std::string& OutVal,
+    std::string& OutValue,
     std::string& OutError
 ) {
-    const auto It = Obj.find(Key);
-    if (It == Obj.end() || It->is_null()) {
-        OutVal.assign(Default);
+    const auto It = Object.find(Key);
+    if (It == Object.end() || It->is_null()) {
+        OutValue.assign(Default);
         return true;
     }
     if (!It->is_string()) {
         OutError = std::format("'{}' must be a string", Key);
         return false;
     }
-    OutVal = It->get<std::string>();
+    OutValue = It->get<std::string>();
     return true;
 }
 
 bool ReadOptionalBool(
-    const nlohmann::json& Obj,
+    const nlohmann::json& Object,
     std::string_view Key,
     bool Default,
-    bool& OutVal,
+    bool& OutValue,
     std::string& OutError
 ) {
-    const auto It = Obj.find(Key);
-    if (It == Obj.end() || It->is_null()) {
-        OutVal = Default;
+    const auto It = Object.find(Key);
+    if (It == Object.end() || It->is_null()) {
+        OutValue = Default;
         return true;
     }
     if (!It->is_boolean()) {
         OutError = std::format("'{}' must be a boolean", Key);
         return false;
     }
-    OutVal = It->get<bool>();
+    OutValue = It->get<bool>();
     return true;
 }
 
-bool ReadOptionalU64(const nlohmann::json& Obj, std::string_view Key, u64 Default, u64& OutVal, std::string& OutError) {
-    const auto It = Obj.find(Key);
-    if (It == Obj.end() || It->is_null()) {
-        OutVal = Default;
+bool ReadOptionalU64(
+    const nlohmann::json& Object,
+    std::string_view Key,
+    u64 Default,
+    u64& OutValue,
+    std::string& OutError
+) {
+    const auto It = Object.find(Key);
+    if (It == Object.end() || It->is_null()) {
+        OutValue = Default;
         return true;
     }
     if (It->is_number_unsigned()) {
-        OutVal = It->get<u64>();
+        OutValue = It->get<u64>();
         return true;
     }
     if (It->is_number_integer()) {
         const i64 Raw = It->get<i64>();
         if (Raw >= 0) {
-            OutVal = static_cast<u64>(Raw);
+            OutValue = static_cast<u64>(Raw);
             return true;
         }
     }
@@ -194,23 +200,35 @@ bool ReadOptionalU64(const nlohmann::json& Obj, std::string_view Key, u64 Defaul
     return false;
 }
 
-bool ReadOptionalU32(const nlohmann::json& Obj, std::string_view Key, u32 Default, u32& OutVal, std::string& OutError) {
+bool ReadOptionalU32(
+    const nlohmann::json& Object,
+    std::string_view Key,
+    u32 Default,
+    u32& OutValue,
+    std::string& OutError
+) {
     u64 Raw = Default;
-    if (!ReadOptionalU64(Obj, Key, Default, Raw, OutError)) {
+    if (!ReadOptionalU64(Object, Key, Default, Raw, OutError)) {
         return false;
     }
     if (Raw > static_cast<u64>(std::numeric_limits<u32>::max())) {
         OutError = std::format("'{}' exceeds 32-bit unsigned range", Key);
         return false;
     }
-    OutVal = static_cast<u32>(Raw);
+    OutValue = static_cast<u32>(Raw);
     return true;
 }
 
-bool ReadOptionalF32(const nlohmann::json& Obj, std::string_view Key, f32 Default, f32& OutVal, std::string& OutError) {
-    const auto It = Obj.find(Key);
-    if (It == Obj.end() || It->is_null()) {
-        OutVal = Default;
+bool ReadOptionalF32(
+    const nlohmann::json& Object,
+    std::string_view Key,
+    f32 Default,
+    f32& OutValue,
+    std::string& OutError
+) {
+    const auto It = Object.find(Key);
+    if (It == Object.end() || It->is_null()) {
+        OutValue = Default;
         return true;
     }
     if (!It->is_number()) {
@@ -222,14 +240,20 @@ bool ReadOptionalF32(const nlohmann::json& Obj, std::string_view Key, f32 Defaul
         OutError = std::format("'{}' must be a finite number", Key);
         return false;
     }
-    OutVal = Candidate;
+    OutValue = Candidate;
     return true;
 }
 
-bool ReadOptionalF64(const nlohmann::json& Obj, std::string_view Key, f64 Default, f64& OutVal, std::string& OutError) {
-    const auto It = Obj.find(Key);
-    if (It == Obj.end() || It->is_null()) {
-        OutVal = Default;
+bool ReadOptionalF64(
+    const nlohmann::json& Object,
+    std::string_view Key,
+    f64 Default,
+    f64& OutValue,
+    std::string& OutError
+) {
+    const auto It = Object.find(Key);
+    if (It == Object.end() || It->is_null()) {
+        OutValue = Default;
         return true;
     }
     if (!It->is_number()) {
@@ -241,7 +265,7 @@ bool ReadOptionalF64(const nlohmann::json& Obj, std::string_view Key, f64 Defaul
         OutError = std::format("'{}' must be a finite number", Key);
         return false;
     }
-    OutVal = Candidate;
+    OutValue = Candidate;
     return true;
 }
 
@@ -383,8 +407,8 @@ bool ResolveTargetEntity(
 
 // Agent RPC file paths are untrusted: only logical paths inside a VFS mount resolve, never absolute,
 // drive, UNC or CWD-relative physical paths (VirtualFileSystem::ResolveMounted*Path).
-std::string ResolveAgentReadPath(const runtime::Runtime& Rt, std::string_view LogicalPath, std::string& OutError) {
-    std::string Physical = Rt.GetVfs().ResolveMountedReadPath(LogicalPath);
+std::string ResolveAgentReadPath(const runtime::Runtime& Engine, std::string_view LogicalPath, std::string& OutError) {
+    std::string Physical = Engine.GetVfs().ResolveMountedReadPath(LogicalPath);
     if (Physical.empty()) {
         OutError = std::format(
             "'{}' is not an existing file inside a VFS mount; pass a logical path such as "
@@ -396,8 +420,8 @@ std::string ResolveAgentReadPath(const runtime::Runtime& Rt, std::string_view Lo
     return Physical;
 }
 
-std::string ResolveAgentWritePath(const runtime::Runtime& Rt, std::string_view LogicalPath, std::string& OutError) {
-    std::string Physical = Rt.GetVfs().ResolveMountedWritePath(LogicalPath);
+std::string ResolveAgentWritePath(const runtime::Runtime& Engine, std::string_view LogicalPath, std::string& OutError) {
+    std::string Physical = Engine.GetVfs().ResolveMountedWritePath(LogicalPath);
     if (Physical.empty()) {
         OutError = std::format(
             "'{}' is not inside a writable VFS mount; pass a logical path such as 'captures/<name>.png' or "
@@ -420,18 +444,18 @@ nlohmann::json AgentDispatcher::ExecuteRequest(const nlohmann::json& Request) {
     }
 
     const bool HasId = Request.contains("id");
-    const nlohmann::json IdVal = HasId ? Request["id"] : nlohmann::json(nullptr);
+    const nlohmann::json IdValue = HasId ? Request["id"] : nlohmann::json(nullptr);
 
     if (!Request.contains("method") || !Request["method"].is_string()) {
         ++ErrorsReturned;
-        return MakeErrorResponse(IdVal, RpcInvalidRequest, "Missing or non-string 'method' field");
+        return MakeErrorResponse(IdValue, RpcInvalidRequest, "Missing or non-string 'method' field");
     }
 
     nlohmann::json Params = nlohmann::json::object();
     if (Request.contains("params") && !Request["params"].is_null()) {
         if (!Request["params"].is_object()) {
             ++ErrorsReturned;
-            return MakeErrorResponse(IdVal, RpcInvalidParams, "'params' must be a JSON object");
+            return MakeErrorResponse(IdValue, RpcInvalidParams, "'params' must be a JSON object");
         }
         Params = Request["params"];
     }
@@ -459,9 +483,9 @@ nlohmann::json AgentDispatcher::ExecuteRequest(const nlohmann::json& Request) {
 
     if (!Ok) {
         ++ErrorsReturned;
-        return MakeErrorResponse(IdVal, ErrorCode, ErrorMessage);
+        return MakeErrorResponse(IdValue, ErrorCode, ErrorMessage);
     }
-    return MakeSuccessResponse(IdVal, std::move(Result));
+    return MakeSuccessResponse(IdValue, std::move(Result));
 }
 
 std::string AgentDispatcher::ExecuteRequestText(std::string_view RawJsonText) {
@@ -480,17 +504,17 @@ std::string AgentDispatcher::ExecuteRequestText(std::string_view RawJsonText) {
         }
         nlohmann::json BatchOut = nlohmann::json::array();
         for (const nlohmann::json& Item : Parsed) {
-            nlohmann::json Resp = ExecuteRequest(Item);
-            if (!Resp.is_null()) {
-                BatchOut.push_back(std::move(Resp));
+            nlohmann::json Response = ExecuteRequest(Item);
+            if (!Response.is_null()) {
+                BatchOut.push_back(std::move(Response));
             }
         }
         return BatchOut.empty() ? std::string{}
                                 : BatchOut.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
     }
 
-    const nlohmann::json Resp = ExecuteRequest(Parsed);
-    return Resp.is_null() ? std::string{} : Resp.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    const nlohmann::json Response = ExecuteRequest(Parsed);
+    return Response.is_null() ? std::string{} : Response.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
 bool AgentDispatcher::InvokeMethod(
@@ -532,7 +556,7 @@ bool AgentDispatcher::InvokeMethod(
         return HandleCaptureRestore(Params, OutResult, OutErrorMessage);
     }
     if (Canonical == "perf.snapshot") {
-        return HandlePerfSnapshot(Params, OutResult, OutErrorMessage);
+        return HandlePerformanceSnapshot(Params, OutResult, OutErrorMessage);
     }
     if (Canonical == "scene.load") {
         return HandleSceneLoad(Params, OutResult, OutErrorMessage);
@@ -578,8 +602,8 @@ bool AgentDispatcher::InvokeMethod(
 bool AgentDispatcher::HandleWorldQuery(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError) {
     const world::World& WorldRef = TargetRuntime.GetWorld();
 
-    std::vector<std::string> WithComps;
-    std::vector<std::string> WithoutComps;
+    std::vector<std::string> WithComponents;
+    std::vector<std::string> WithoutComponents;
     if (Params.contains("with_components")) {
         if (!Params["with_components"].is_array()) {
             OutError = "'with_components' must be an array of component names";
@@ -590,7 +614,7 @@ bool AgentDispatcher::HandleWorldQuery(const nlohmann::json& Params, nlohmann::j
                 OutError = "'with_components' entries must be strings";
                 return false;
             }
-            WithComps.push_back(Entry.get<std::string>());
+            WithComponents.push_back(Entry.get<std::string>());
         }
     }
     if (Params.contains("without_components")) {
@@ -603,7 +627,7 @@ bool AgentDispatcher::HandleWorldQuery(const nlohmann::json& Params, nlohmann::j
                 OutError = "'without_components' entries must be strings";
                 return false;
             }
-            WithoutComps.push_back(Entry.get<std::string>());
+            WithoutComponents.push_back(Entry.get<std::string>());
         }
     }
 
@@ -630,30 +654,30 @@ bool AgentDispatcher::HandleWorldQuery(const nlohmann::json& Params, nlohmann::j
 
     const std::vector<world::EntityId> AllAlive = WorldRef.GetAliveEntitiesSorted();
     nlohmann::json MatchedEntities = nlohmann::json::array();
-    usize MatchIdx = 0;
+    usize MatchIndex = 0;
 
     for (const world::EntityId Entity : AllAlive) {
         if (!UuidFilter.empty() && WorldRef.GetUuid(Entity).ToString() != UuidFilter) {
             continue;
         }
 
-        const auto* NameComp = WorldRef.TryGet<world::NameComponent>(Entity);
-        const std::string EntName = NameComp != nullptr ? NameComp->Name : std::string{};
-        const std::string EntTag = NameComp != nullptr ? NameComp->Tag : std::string{};
+        const auto* NameEntry = WorldRef.TryGet<world::NameComponent>(Entity);
+        const std::string EntityName = NameEntry != nullptr ? NameEntry->Name : std::string{};
+        const std::string EntityTag = NameEntry != nullptr ? NameEntry->Tag : std::string{};
 
-        if (!ExactName.empty() && EntName != ExactName) {
+        if (!ExactName.empty() && EntityName != ExactName) {
             continue;
         }
-        if (!NameContains.empty() && EntName.find(NameContains) == std::string::npos) {
+        if (!NameContains.empty() && EntityName.find(NameContains) == std::string::npos) {
             continue;
         }
-        if (!ExactTag.empty() && EntTag != ExactTag) {
+        if (!ExactTag.empty() && EntityTag != ExactTag) {
             continue;
         }
 
         bool HasRequired = true;
-        for (const std::string& ReqName : WithComps) {
-            const world::IComponentPool* Pool = WorldRef.FindPoolByName(ReqName);
+        for (const std::string& RequestName : WithComponents) {
+            const world::IComponentPool* Pool = WorldRef.FindPoolByName(RequestName);
             if (Pool == nullptr || !Pool->Contains(Entity)) {
                 HasRequired = false;
                 break;
@@ -664,8 +688,8 @@ bool AgentDispatcher::HandleWorldQuery(const nlohmann::json& Params, nlohmann::j
         }
 
         bool HasExcluded = false;
-        for (const std::string& ExName : WithoutComps) {
-            const world::IComponentPool* Pool = WorldRef.FindPoolByName(ExName);
+        for (const std::string& ExcludedName : WithoutComponents) {
+            const world::IComponentPool* Pool = WorldRef.FindPoolByName(ExcludedName);
             if (Pool != nullptr && Pool->Contains(Entity)) {
                 HasExcluded = true;
                 break;
@@ -675,31 +699,31 @@ bool AgentDispatcher::HandleWorldQuery(const nlohmann::json& Params, nlohmann::j
             continue;
         }
 
-        if (MatchIdx >= Offset && MatchedEntities.size() < Limit) {
+        if (MatchIndex >= Offset && MatchedEntities.size() < Limit) {
             if (IncludeComponents) {
                 MatchedEntities.push_back(WorldRef.SerializeEntity(Entity, core::FieldFlags::Inspectable));
             } else {
                 MatchedEntities.push_back({
                     {"uuid", WorldRef.GetUuid(Entity).ToString()},
-                    {"name", EntName},
-                    {"tag", EntTag},
+                    {"name", EntityName},
+                    {"tag", EntityTag},
                 });
             }
         }
-        ++MatchIdx;
+        ++MatchIndex;
     }
 
     OutResult = nlohmann::json{
         {"scene_name", WorldRef.GetSceneName()},
         {"total_alive", AllAlive.size()},
-        {"matched_count", MatchIdx},
+        {"matched_count", MatchIndex},
         {"entities", std::move(MatchedEntities)},
     };
 
     if (IncludeSchemas) {
         nlohmann::json Schemas = nlohmann::json::object();
-        for (const core::TypeDescriptor* Desc : WorldRef.GetRegisteredComponents()) {
-            Schemas[Desc->Name] = Desc->BuildJsonSchema();
+        for (const core::TypeDescriptor* Description : WorldRef.GetRegisteredComponents()) {
+            Schemas[Description->Name] = Description->BuildJsonSchema();
         }
         OutResult["component_schemas"] = std::move(Schemas);
     }
@@ -728,31 +752,31 @@ bool AgentDispatcher::HandleSubsystemInspect(
 
     if (HasEntityTarget) {
         world::World& WorldRef = TargetRuntime.GetWorld();
-        world::EntityId TargetEnt{};
-        if (!ResolveTargetEntity(WorldRef, Params, TargetEnt, OutError)) {
+        world::EntityId TargetEntity{};
+        if (!ResolveTargetEntity(WorldRef, Params, TargetEntity, OutError)) {
             return false;
         }
         if (Target == "all" || Target == "runtime") {
-            const auto* NameComp = WorldRef.TryGet<world::NameComponent>(TargetEnt);
+            const auto* NameEntry = WorldRef.TryGet<world::NameComponent>(TargetEntity);
             OutResult = nlohmann::json{
-                {"uuid", WorldRef.GetUuid(TargetEnt).ToString()},
-                {"name", (NameComp != nullptr) ? NameComp->Name : std::string{}},
-                {"world", WorldRef.SerializeEntity(TargetEnt, core::FieldFlags::Inspectable)},
-                {"physics", TargetRuntime.GetPhysics().InspectEntity(WorldRef, TargetEnt)},
-                {"anim", TargetRuntime.GetAnimation().InspectEntity(WorldRef, TargetEnt)},
+                {"uuid", WorldRef.GetUuid(TargetEntity).ToString()},
+                {"name", (NameEntry != nullptr) ? NameEntry->Name : std::string{}},
+                {"world", WorldRef.SerializeEntity(TargetEntity, core::FieldFlags::Inspectable)},
+                {"physics", TargetRuntime.GetPhysics().InspectEntity(WorldRef, TargetEntity)},
+                {"anim", TargetRuntime.GetAnimation().InspectEntity(WorldRef, TargetEntity)},
             };
             return true;
         }
         if (Target == "world") {
-            OutResult = WorldRef.SerializeEntity(TargetEnt, core::FieldFlags::Inspectable);
+            OutResult = WorldRef.SerializeEntity(TargetEntity, core::FieldFlags::Inspectable);
             return true;
         }
         if (Target == "physics" || Target == "physics_world") {
-            OutResult = TargetRuntime.GetPhysics().InspectEntity(WorldRef, TargetEnt);
+            OutResult = TargetRuntime.GetPhysics().InspectEntity(WorldRef, TargetEntity);
             return true;
         }
         if (Target == "anim" || Target == "animation") {
-            OutResult = TargetRuntime.GetAnimation().InspectEntity(WorldRef, TargetEnt);
+            OutResult = TargetRuntime.GetAnimation().InspectEntity(WorldRef, TargetEntity);
             return true;
         }
         OutError = std::format(
@@ -890,11 +914,11 @@ bool AgentDispatcher::HandleEntitySpawn(
     }
 
     bool HasLookAt = false;
-    core::WorldPos64 TargetPos{};
+    core::WorldPos64 TargetPosition{};
     if (Params.contains("look_at") && !Params["look_at"].is_null()) {
-        std::string CoordError;
-        if (!core::FieldCodec<core::WorldPos64>::FromJson(Params["look_at"], TargetPos, CoordError)) {
-            OutError = std::format("look_at: {}", CoordError);
+        std::string CoordinateError;
+        if (!core::FieldCodec<core::WorldPos64>::FromJson(Params["look_at"], TargetPosition, CoordinateError)) {
+            OutError = std::format("look_at: {}", CoordinateError);
             return false;
         }
         HasLookAt = true;
@@ -910,9 +934,9 @@ bool AgentDispatcher::HandleEntitySpawn(
     const world::EntityId Created = WorldRef.CreateEntity(Name, ExplicitUuid);
 
     if (!Name.empty() || !Tag.empty()) {
-        auto& NameComp = WorldRef.AddOrReplace<world::NameComponent>(Created);
-        NameComp.Name = Name;
-        NameComp.Tag = Tag;
+        auto& NameEntry = WorldRef.AddOrReplace<world::NameComponent>(Created);
+        NameEntry.Name = Name;
+        NameEntry.Tag = Tag;
     }
 
     if (Params.contains("components") && !Params["components"].is_null()) {
@@ -926,7 +950,7 @@ bool AgentDispatcher::HandleEntitySpawn(
         auto& Transform = WorldRef.TryGet<world::TransformComponent>(Created) != nullptr
             ? *WorldRef.TryGet<world::TransformComponent>(Created)
             : WorldRef.AddOrReplace<world::TransformComponent>(Created);
-        Transform.SetLookAt(TargetPos);
+        Transform.SetLookAt(TargetPosition);
     }
 
     WorldRef.SyncTransforms();
@@ -981,14 +1005,14 @@ bool AgentDispatcher::HandleEntityPatch(
         return false;
     }
 
-    const nlohmann::json* CompPatch = nullptr;
+    const nlohmann::json* ComponentPatch = nullptr;
     if (Params.contains("components") && !Params["components"].is_null()) {
-        CompPatch = &Params["components"];
+        ComponentPatch = &Params["components"];
     } else if (Params.contains("set_components") && !Params["set_components"].is_null()) {
-        CompPatch = &Params["set_components"];
+        ComponentPatch = &Params["set_components"];
     }
-    if (CompPatch != nullptr &&
-        !WorldRef.ValidateEntityComponentsJson(Target, *CompPatch, OutError, core::FieldFlags::LiveTunable)) {
+    if (ComponentPatch != nullptr &&
+        !WorldRef.ValidateEntityComponentsJson(Target, *ComponentPatch, OutError, core::FieldFlags::LiveTunable)) {
         return false;
     }
 
@@ -1003,42 +1027,42 @@ bool AgentDispatcher::HandleEntityPatch(
                 OutError = "'remove_components' items must be strings";
                 return false;
             }
-            const std::string CompName = Item.get<std::string>();
-            if (WorldRef.FindPoolByName(CompName) == nullptr) {
-                OutError = std::format("unknown component type '{}'", CompName);
+            const std::string ComponentName = Item.get<std::string>();
+            if (WorldRef.FindPoolByName(ComponentName) == nullptr) {
+                OutError = std::format("unknown component type '{}'", ComponentName);
                 return false;
             }
-            RemoveNames.push_back(CompName);
+            RemoveNames.push_back(ComponentName);
         }
     }
 
     bool HasLookAt = false;
-    core::WorldPos64 TargetPos{};
+    core::WorldPos64 TargetPosition{};
     if (Params.contains("look_at") && !Params["look_at"].is_null()) {
-        std::string CoordError;
-        if (!core::FieldCodec<core::WorldPos64>::FromJson(Params["look_at"], TargetPos, CoordError)) {
-            OutError = std::format("look_at: {}", CoordError);
+        std::string CoordinateError;
+        if (!core::FieldCodec<core::WorldPos64>::FromJson(Params["look_at"], TargetPosition, CoordinateError)) {
+            OutError = std::format("look_at: {}", CoordinateError);
             return false;
         }
         HasLookAt = true;
     }
 
-    if (!ValidateTransformParenting(WorldRef, Target, CompPatch, HasLookAt, OutError)) {
+    if (!ValidateTransformParenting(WorldRef, Target, ComponentPatch, HasLookAt, OutError)) {
         return false;
     }
 
     // Phase 2: Commit validated mutations.
     if (HasSetName) {
-        auto& NameComp = WorldRef.TryGet<world::NameComponent>(Target) != nullptr
+        auto& NameEntry = WorldRef.TryGet<world::NameComponent>(Target) != nullptr
             ? *WorldRef.TryGet<world::NameComponent>(Target)
             : WorldRef.AddOrReplace<world::NameComponent>(Target);
-        NameComp.Name = std::move(NewName);
+        NameEntry.Name = std::move(NewName);
     }
     if (HasSetTag) {
-        auto& NameComp = WorldRef.TryGet<world::NameComponent>(Target) != nullptr
+        auto& NameEntry = WorldRef.TryGet<world::NameComponent>(Target) != nullptr
             ? *WorldRef.TryGet<world::NameComponent>(Target)
             : WorldRef.AddOrReplace<world::NameComponent>(Target);
-        NameComp.Tag = std::move(NewTag);
+        NameEntry.Tag = std::move(NewTag);
     }
 
     // Each applied change is recorded right away (values as set, before any tick) for scene.save.
@@ -1048,19 +1072,19 @@ bool AgentDispatcher::HandleEntityPatch(
         SceneEdits.RecordNameAndTag(WorldRef, Target);
     }
 
-    if (CompPatch != nullptr) {
-        if (!WorldRef.ApplyEntityComponentsJson(Target, *CompPatch, OutError, core::FieldFlags::LiveTunable)) {
+    if (ComponentPatch != nullptr) {
+        if (!WorldRef.ApplyEntityComponentsJson(Target, *ComponentPatch, OutError, core::FieldFlags::LiveTunable)) {
             return false;
         }
-        for (const auto& [CompName, CompPayload] : CompPatch->items()) {
+        for (const auto& [ComponentName, ComponentPayload] : ComponentPatch->items()) {
             std::vector<std::string> Fields;
-            if (CompPayload.is_object()) {
-                for (const auto& [FieldKey, FieldValue] : CompPayload.items()) {
+            if (ComponentPayload.is_object()) {
+                for (const auto& [FieldKey, FieldValue] : ComponentPayload.items()) {
                     (void)FieldValue;
                     Fields.push_back(FieldKey);
                 }
             }
-            SceneEdits.RecordFields(WorldRef, Target, CompName, Fields);
+            SceneEdits.RecordFields(WorldRef, Target, ComponentName, Fields);
         }
     }
 
@@ -1068,8 +1092,8 @@ bool AgentDispatcher::HandleEntityPatch(
         if (!WorldRef.RemoveEntityComponentsByName(Target, RemoveNames, OutError)) {
             return false;
         }
-        for (const std::string& CompName : RemoveNames) {
-            SceneEdits.RecordComponentRemoved(TargetUuid, CompName);
+        for (const std::string& ComponentName : RemoveNames) {
+            SceneEdits.RecordComponentRemoved(TargetUuid, ComponentName);
         }
     }
 
@@ -1078,7 +1102,7 @@ bool AgentDispatcher::HandleEntityPatch(
         if (Transform == nullptr) {
             Transform = &WorldRef.AddOrReplace<world::TransformComponent>(Target);
         }
-        Transform->SetLookAt(TargetPos);
+        Transform->SetLookAt(TargetPosition);
         const std::array<std::string, 1> LookAtFields = {"rotation"};
         SceneEdits.RecordFields(WorldRef, Target, "Transform", LookAtFields);
     }
@@ -1119,76 +1143,77 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
             return false;
         }
         StagedInputs.reserve(Params["inputs"].size());
-        for (const nlohmann::json& InObj : Params["inputs"]) {
-            if (!InObj.is_object()) {
+        for (const nlohmann::json& InObject : Params["inputs"]) {
+            if (!InObject.is_object()) {
                 OutError = "each entry in 'inputs' must be an object";
                 return false;
             }
             platform::InputFrame Frame{};
-            if (InObj.contains("move_axis") && !InObj["move_axis"].is_null()) {
+            if (InObject.contains("move_axis") && !InObject["move_axis"].is_null()) {
                 std::string Error;
-                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["move_axis"], Frame.MoveAxis, Error)) {
+                if (!core::FieldCodec<core::Vec2>::FromJson(InObject["move_axis"], Frame.MoveAxis, Error)) {
                     OutError = std::format("inputs.move_axis: {}", Error);
                     return false;
                 }
             }
-            if (InObj.contains("look_delta") && !InObj["look_delta"].is_null()) {
+            if (InObject.contains("look_delta") && !InObject["look_delta"].is_null()) {
                 std::string Error;
-                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["look_delta"], Frame.LookDelta, Error)) {
+                if (!core::FieldCodec<core::Vec2>::FromJson(InObject["look_delta"], Frame.LookDelta, Error)) {
                     OutError = std::format("inputs.look_delta: {}", Error);
                     return false;
                 }
             }
-            if (!ReadOptionalF32(InObj, "left_trigger", 0.0f, Frame.LeftTrigger, OutError) ||
-                !ReadOptionalF32(InObj, "right_trigger", 0.0f, Frame.RightTrigger, OutError) ||
-                !ReadOptionalF32(InObj, "raw_left_trigger", 0.0f, Frame.RawLeftTrigger, OutError) ||
-                !ReadOptionalF32(InObj, "raw_right_trigger", 0.0f, Frame.RawRightTrigger, OutError) ||
-                !ReadOptionalBool(InObj, "has_gamepad_analog", false, Frame.HasGamepadAnalog, OutError)) {
+            if (!ReadOptionalF32(InObject, "left_trigger", 0.0f, Frame.LeftTrigger, OutError) ||
+                !ReadOptionalF32(InObject, "right_trigger", 0.0f, Frame.RightTrigger, OutError) ||
+                !ReadOptionalF32(InObject, "raw_left_trigger", 0.0f, Frame.RawLeftTrigger, OutError) ||
+                !ReadOptionalF32(InObject, "raw_right_trigger", 0.0f, Frame.RawRightTrigger, OutError) ||
+                !ReadOptionalBool(InObject, "has_gamepad_analog", false, Frame.HasGamepadAnalog, OutError)) {
                 return false;
             }
             const bool ExplicitGamepadFlag =
-                InObj.contains("has_gamepad_analog") && !InObj["has_gamepad_analog"].is_null();
+                InObject.contains("has_gamepad_analog") && !InObject["has_gamepad_analog"].is_null();
             if (!ExplicitGamepadFlag &&
-                ((InObj.contains("raw_left_trigger") && !InObj["raw_left_trigger"].is_null()) ||
-                 (InObj.contains("raw_right_trigger") && !InObj["raw_right_trigger"].is_null()))) {
+                ((InObject.contains("raw_left_trigger") && !InObject["raw_left_trigger"].is_null()) ||
+                 (InObject.contains("raw_right_trigger") && !InObject["raw_right_trigger"].is_null()))) {
                 Frame.HasGamepadAnalog = true;
             }
-            if (InObj.contains("raw_left_stick") && !InObj["raw_left_stick"].is_null()) {
+            if (InObject.contains("raw_left_stick") && !InObject["raw_left_stick"].is_null()) {
                 std::string Error;
-                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["raw_left_stick"], Frame.RawLeftStick, Error)) {
+                if (!core::FieldCodec<core::Vec2>::FromJson(InObject["raw_left_stick"], Frame.RawLeftStick, Error)) {
                     OutError = std::format("inputs.raw_left_stick: {}", Error);
                     return false;
                 }
                 Frame.HasGamepadAnalog = true;
             }
-            if (InObj.contains("raw_right_stick") && !InObj["raw_right_stick"].is_null()) {
+            if (InObject.contains("raw_right_stick") && !InObject["raw_right_stick"].is_null()) {
                 std::string Error;
-                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["raw_right_stick"], Frame.RawRightStick, Error)) {
+                if (!core::FieldCodec<core::Vec2>::FromJson(InObject["raw_right_stick"], Frame.RawRightStick, Error)) {
                     OutError = std::format("inputs.raw_right_stick: {}", Error);
                     return false;
                 }
                 Frame.HasGamepadAnalog = true;
             }
-            if (InObj.contains("buttons") && !InObj["buttons"].is_null()) {
-                if (!InObj["buttons"].is_array()) {
+            if (InObject.contains("buttons") && !InObject["buttons"].is_null()) {
+                if (!InObject["buttons"].is_array()) {
                     OutError = "'inputs.buttons' must be an array of button names";
                     return false;
                 }
-                for (const auto& BtnName : InObj["buttons"]) {
-                    platform::InputButton Btn{};
-                    if (!BtnName.is_string() || !ParseInputButtonByName(BtnName.get_ref<const std::string&>(), Btn)) {
+                for (const auto& ButtonName : InObject["buttons"]) {
+                    platform::InputButton Button{};
+                    if (!ButtonName.is_string() ||
+                        !ParseInputButtonByName(ButtonName.get_ref<const std::string&>(), Button)) {
                         OutError = "unknown InputButton name in 'inputs.buttons'";
                         return false;
                     }
-                    Frame.SetButtonDown(Btn, true);
+                    Frame.SetButtonDown(Button, true);
                 }
             }
-            if (InObj.contains("keys") && !InObj["keys"].is_null()) {
-                if (!InObj["keys"].is_array()) {
+            if (InObject.contains("keys") && !InObject["keys"].is_null()) {
+                if (!InObject["keys"].is_array()) {
                     OutError = "'inputs.keys' must be an array of KeyCode names";
                     return false;
                 }
-                for (const auto& KeyName : InObj["keys"]) {
+                for (const auto& KeyName : InObject["keys"]) {
                     platform::KeyCode Key{};
                     if (!KeyName.is_string() ||
                         !platform::TryParseKeyCode(KeyName.get_ref<const std::string&>(), Key)) {
@@ -1198,12 +1223,12 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                     Frame.SetKeyDown(Key, true);
                 }
             }
-            if (InObj.contains("actions") && !InObj["actions"].is_null()) {
-                if (!InObj["actions"].is_array()) {
+            if (InObject.contains("actions") && !InObject["actions"].is_null()) {
+                if (!InObject["actions"].is_array()) {
                     OutError = "'inputs.actions' must be an array of input action names";
                     return false;
                 }
-                for (const auto& ActionName : InObj["actions"]) {
+                for (const auto& ActionName : InObject["actions"]) {
                     if (!ActionName.is_string()) {
                         OutError = "'inputs.actions' entries must be strings";
                         return false;
@@ -1217,12 +1242,12 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                     ActionContexts[NameRef] = Context;
                 }
             }
-            if (InObj.contains("axes") && !InObj["axes"].is_null()) {
-                if (!InObj["axes"].is_object()) {
+            if (InObject.contains("axes") && !InObject["axes"].is_null()) {
+                if (!InObject["axes"].is_object()) {
                     OutError = "'inputs.axes' must be an object of axis name -> number";
                     return false;
                 }
-                for (const auto& AxisItem : InObj["axes"].items()) {
+                for (const auto& AxisItem : InObject["axes"].items()) {
                     const std::string& AxisName = AxisItem.key();
                     const nlohmann::json& AxisValue = AxisItem.value();
                     if (!AxisValue.is_number()) {
@@ -1238,7 +1263,7 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                 }
             }
             u32 RepeatCount = 1u;
-            if (!ReadOptionalU32(InObj, "repeat", 1u, RepeatCount, OutError)) {
+            if (!ReadOptionalU32(InObject, "repeat", 1u, RepeatCount, OutError)) {
                 return false;
             }
             if (RepeatCount == 0u || RepeatCount > 10000u) {
@@ -1472,8 +1497,8 @@ bool AgentDispatcher::HandleRenderCapture(
             return false;
         }
 
-        render::ImageRgba8 GoldenImg{};
-        if (!render::LoadPng(GoldenToLoad, GoldenImg)) {
+        render::ImageRgba8 GoldenImage{};
+        if (!render::LoadPng(GoldenToLoad, GoldenImage)) {
             OutError = std::format("Failed to load golden reference PNG '{}'", RawGolden);
             return false;
         }
@@ -1485,10 +1510,10 @@ bool AgentDispatcher::HandleRenderCapture(
         }
 
         render::ImageRgba8 Heatmap{};
-        const bool WantDiffImg = Params.contains("diff_output_path") && Params["diff_output_path"].is_string() &&
+        const bool WantDiffImage = Params.contains("diff_output_path") && Params["diff_output_path"].is_string() &&
             !Params["diff_output_path"].get_ref<const std::string&>().empty();
         std::string DiffPath;
-        if (WantDiffImg) {
+        if (WantDiffImage) {
             DiffPath = ResolveAgentWritePath(
                 TargetRuntime,
                 Params["diff_output_path"].get_ref<const std::string&>(),
@@ -1499,9 +1524,9 @@ bool AgentDispatcher::HandleRenderCapture(
             }
         }
         const render::ImageDiffResult Diff =
-            render::CompareGoldenImage(Captured, GoldenImg, Thresholds, WantDiffImg ? &Heatmap : nullptr);
+            render::CompareGoldenImage(Captured, GoldenImage, Thresholds, WantDiffImage ? &Heatmap : nullptr);
 
-        if (WantDiffImg && Heatmap.IsValid()) {
+        if (WantDiffImage && Heatmap.IsValid()) {
             (void)render::SavePng(DiffPath, Heatmap);
             OutResult["diff_output_path"] = DiffPath;
         }
@@ -1627,7 +1652,7 @@ bool AgentDispatcher::ReadCaptureMetadataParam(
     return true;
 }
 
-bool AgentDispatcher::HandlePerfSnapshot(
+bool AgentDispatcher::HandlePerformanceSnapshot(
     const nlohmann::json& Params,
     nlohmann::json& OutResult,
     std::string& OutError
@@ -1640,7 +1665,7 @@ bool AgentDispatcher::HandlePerfSnapshot(
     if (!ReadOptionalBool(Params, "gpu", true, IncludeGpu, OutError)) {
         return false;
     }
-    OutResult = TargetRuntime.CapturePerfSnapshot(ResetPeaks, IncludeGpu);
+    OutResult = TargetRuntime.CapturePerformanceSnapshot(ResetPeaks, IncludeGpu);
     return true;
 }
 
@@ -1764,16 +1789,16 @@ bool AgentDispatcher::HandleTimeline(
     }
 
     if (Action == "seek") {
-        f64 Seconds = 0.0;
-        if (!Params.is_object() || !Params.contains("time_seconds")) {
-            OutError = "timeline.seek requires 'time_seconds'";
+        f64 Sec = 0.0;
+        if (!Params.is_object() || !Params.contains("time_sec")) {
+            OutError = "timeline.seek requires 'time_sec'";
             return false;
         }
-        if (!ReadOptionalF64(Params, "time_seconds", 0.0, Seconds, OutError)) {
+        if (!ReadOptionalF64(Params, "time_sec", 0.0, Sec, OutError)) {
             return false;
         }
-        if (Seconds < 0.0 || Seconds > 86400.0) {
-            OutError = "'time_seconds' must be within [0, 86400]";
+        if (Sec < 0.0 || Sec > 86400.0) {
+            OutError = "'time_sec' must be within [0, 86400]";
             return false;
         }
         bool Play = Timeline->Playing;
@@ -1784,7 +1809,7 @@ bool AgentDispatcher::HandleTimeline(
             }
             Play = Params["play"].get<bool>();
         }
-        Timeline->SeekRequestSeconds = static_cast<f32>(Seconds);
+        Timeline->SeekRequestSec = static_cast<f32>(Sec);
         Timeline->Playing = Play;
     } else if (Action == "play") {
         Timeline->Playing = true;
@@ -1794,11 +1819,11 @@ bool AgentDispatcher::HandleTimeline(
 
     const auto RefJson = [&WorldRef](const world::EntityRef& Ref) {
         const world::EntityId Resolved = WorldRef.Resolve(Ref);
-        const auto* NameComp = Resolved.IsValid() ? WorldRef.TryGet<world::NameComponent>(Resolved) : nullptr;
+        const auto* NameEntry = Resolved.IsValid() ? WorldRef.TryGet<world::NameComponent>(Resolved) : nullptr;
         return nlohmann::json{
             {"uuid", Ref.IsSet() ? Ref.Id.ToString() : std::string{}},
             {"resolved", Resolved.IsValid()},
-            {"name", NameComp != nullptr ? NameComp->Name : std::string{}},
+            {"name", NameEntry != nullptr ? NameEntry->Name : std::string{}},
         };
     };
     const auto* Clock = WorldRef.TryGetResource<world::AudioClock>();
@@ -1806,10 +1831,10 @@ bool AgentDispatcher::HandleTimeline(
         {"uuid", WorldRef.GetUuid(Entity).ToString()},
         {"playing", Timeline->Playing},
         // Applied on the next tick (sim.step); time_seconds is the last evaluated tick.
-        {"pending_seek_seconds",
-         (Timeline->SeekRequestSeconds >= 0.0f) ? nlohmann::json(Timeline->SeekRequestSeconds) : nlohmann::json()},
-        {"time_seconds", Timeline->TimeSeconds},
-        {"duration_seconds", Timeline->DurationSeconds},
+        {"pending_seek_sec",
+         (Timeline->SeekRequestSec >= 0.0f) ? nlohmann::json(Timeline->SeekRequestSec) : nlohmann::json()},
+        {"time_sec", Timeline->TimeSec},
+        {"duration_sec", Timeline->DurationSec},
         {"clip_path", Timeline->ClipPath},
         {"camera_clip_path", Timeline->CameraClipPath},
         {"audio_path", Timeline->AudioPath},
@@ -1820,7 +1845,7 @@ bool AgentDispatcher::HandleTimeline(
         {"audio_clock",
          {
              {"frames", (Clock != nullptr) ? Clock->Frames : 0u},
-             {"seconds", (Clock != nullptr) ? Clock->GetSeconds() : 0.0},
+             {"seconds", (Clock != nullptr) ? Clock->GetSec() : 0.0},
              {"sample_rate", (Clock != nullptr) ? Clock->SampleRate : 0u},
          }},
         {"bindings",
@@ -1925,9 +1950,9 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
         }
     }
 
-    world::DebugDrawBuffer& Dbg = TargetRuntime.GetWorld().GetDebugDraw();
+    world::DebugDrawBuffer& Debug = TargetRuntime.GetWorld().GetDebugDraw();
     if (Kind == "clear") {
-        Dbg.Clear();
+        Debug.Clear();
     } else if (Kind == "line") {
         core::WorldPos64 Start{};
         core::WorldPos64 End{};
@@ -1938,7 +1963,7 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
             OutError = "line requires valid 'start' and 'end' WorldPos64 [x, y, z] arrays";
             return false;
         }
-        Dbg.AddLine(Start, End, Color, DepthTest, Duration);
+        Debug.AddLine(Start, End, Color, DepthTest, Duration);
     } else if (Kind == "box") {
         core::WorldPos64 Center{};
         core::Vec3 HalfExtents{0.5f, 0.5f, 0.5f};
@@ -1953,7 +1978,7 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
             OutError = std::format("half_extents: {}", Error);
             return false;
         }
-        Dbg.AddWireBox(Center, HalfExtents, core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, Color, DepthTest, Duration);
+        Debug.AddWireBox(Center, HalfExtents, core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, Color, DepthTest, Duration);
     } else if (Kind == "sphere") {
         core::WorldPos64 Center{};
         std::string Error;
@@ -1966,7 +1991,7 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
         if (!ReadOptionalF32(Params, "radius", 0.5f, Radius, OutError)) {
             return false;
         }
-        Dbg.AddWireSphere(Center, Radius, Color, 16, DepthTest, Duration);
+        Debug.AddWireSphere(Center, Radius, Color, 16, DepthTest, Duration);
     } else if (Kind == "axes") {
         core::WorldPos64 Origin{};
         std::string Error;
@@ -1979,13 +2004,13 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
         if (!ReadOptionalF32(Params, "length", 1.5f, Length, OutError)) {
             return false;
         }
-        Dbg.AddWorldAxes(Origin, Length, DepthTest, Duration);
+        Debug.AddWorldAxes(Origin, Length, DepthTest, Duration);
     } else {
         OutError = std::format("unknown debug.draw kind '{}'", Kind);
         return false;
     }
 
-    OutResult = Dbg.Inspect();
+    OutResult = Debug.Inspect();
     return true;
 }
 
@@ -2005,18 +2030,18 @@ namespace {
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World& SourceWorld) {
-    nlohmann::json CompProperties = nlohmann::json::object();
-    for (const core::TypeDescriptor* Desc : SourceWorld.GetRegisteredComponents()) {
-        if (Desc->Name != "Name") {
-            CompProperties[Desc->Name] = Desc->BuildJsonSchema();
+    nlohmann::json ComponentProperties = nlohmann::json::object();
+    for (const core::TypeDescriptor* Description : SourceWorld.GetRegisteredComponents()) {
+        if (Description->Name != "Name") {
+            ComponentProperties[Description->Name] = Description->BuildJsonSchema();
         }
     }
     const nlohmann::json ComponentsMapSchema{
         {"type", "object"},
-        {"properties", CompProperties},
+        {"properties", ComponentProperties},
         {"additionalProperties", false},
     };
-    const nlohmann::json WorldPosSchema{
+    const nlohmann::json WorldPositionSchema{
         {"type", "array"},
         {"items", {{"type", "number"}}},
         {"minItems", 3},
@@ -2056,7 +2081,8 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .Kind = AgentToolKind::Query,
             .Description =
                 "Inspect live engine subsystem state as structured JSON, or inspect per-entity runtime state "
-                "(AnimGraph/2D BlendSpace/IK/Retarget/Morphs, Jolt Physics/Ragdoll) by specifying uuid or a unique "
+                "(AnimationGraph/2D BlendSpace/IK/Retarget/Morphs, Jolt Physics/Ragdoll) by specifying uuid or a "
+                "unique "
                 "name. 'game' returns the game module's rule state (IGameModule::Inspect)",
             .InputSchema = {
                 {"type", "object"},
@@ -2090,7 +2116,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                      {"tag", {{"type", "string"}}},
                      {"uuid", {{"type", "string"}}},
                      {"components", ComponentsMapSchema},
-                     {"look_at", WorldPosSchema},
+                     {"look_at", WorldPositionSchema},
                  }},
             },
         }
@@ -2115,7 +2141,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                      {"set_tag", {{"type", "string"}}},
                      {"components", ComponentsMapSchema},
                      {"remove_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                     {"look_at", WorldPosSchema},
+                     {"look_at", WorldPositionSchema},
                  }},
             },
         }
@@ -2347,11 +2373,11 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                 {"properties",
                  {
                      {"kind", {{"type", "string"}, {"enum", {"line", "box", "sphere", "axes", "clear"}}}},
-                     {"start", WorldPosSchema},
-                     {"end", WorldPosSchema},
-                     {"center", WorldPosSchema},
-                     {"origin", WorldPosSchema},
-                     {"half_extents", WorldPosSchema},
+                     {"start", WorldPositionSchema},
+                     {"end", WorldPositionSchema},
+                     {"center", WorldPositionSchema},
+                     {"origin", WorldPositionSchema},
+                     {"half_extents", WorldPositionSchema},
                      {"radius", {{"type", "number"}}},
                      {"length", {{"type", "number"}}},
                      {"color", {{"type", "array"}, {"items", {{"type", "number"}}}, {"minItems", 4}, {"maxItems", 4}}},
@@ -2385,7 +2411,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
         }
     );
     nlohmann::json SeekProperties = TimelineTarget;
-    SeekProperties["time_seconds"] = {{"type", "number"}, {"minimum", 0}};
+    SeekProperties["time_sec"] = {{"type", "number"}, {"minimum", 0}};
     SeekProperties["play"] = {{"type", "boolean"}};
     Tools.push_back(
         AgentToolSpecification{
@@ -2397,7 +2423,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .InputSchema = {
                 {"type", "object"},
                 {"properties", SeekProperties},
-                {"required", {"time_seconds"}},
+                {"required", {"time_sec"}},
             },
         }
     );

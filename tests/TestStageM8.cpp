@@ -48,29 +48,29 @@ constexpr const char* StageScene = "engine://scenes/m8_stage_timeline.scene.json
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(bool Graphics) {
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m8-stage";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = Graphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
-    Cfg.EnableGpuValidation = Graphics;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = StageScene;
-    Cfg.FixedTimestepSeconds = 1.0 / 60.0;
-    Cfg.DeterministicClock = true;
-    Cfg.EnableHotReload = false;
-    Cfg.Window.Width = 320;
-    Cfg.Window.Height = 240;
-    return Cfg;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-m8-stage";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = Graphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
+    Config.EnableGpuValidation = Graphics;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = StageScene;
+    Config.FixedTimestepSec = 1.0 / 60.0;
+    Config.DeterministicClock = true;
+    Config.EnableHotReload = false;
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
+    return Config;
 }
 
 struct Silence {
-    bool Prev = core::Logger::IsConsoleEnabled();
+    bool Previous = core::Logger::IsConsoleEnabled();
     Silence() {
         core::Logger::SetConsoleEnabled(false);
     }
     ~Silence() {
-        core::Logger::SetConsoleEnabled(Prev);
+        core::Logger::SetConsoleEnabled(Previous);
     }
     Silence(const Silence&) = delete;
     Silence& operator=(const Silence&) = delete;
@@ -112,7 +112,7 @@ struct Silence {
     asset::AnimationAssetData Clip{};
     Clip.LogicalPath = "test_m8/long_stage";
     Clip.ClipName = "long_stage";
-    Clip.DurationSeconds = 240.0f;
+    Clip.DurationSec = 240.0f;
     std::vector<f32> Times;
     std::vector<f32> Values;
     for (u32 Shot = 0; Shot < 24u; ++Shot) {
@@ -127,7 +127,7 @@ struct Silence {
             Clip.CutTimes.push_back(Start);
         }
     }
-    asset::AnimationChannelBinaryDesc Channel{};
+    asset::AnimationChannelBinaryDescription Channel{};
     Channel.TargetProperty = asset::AnimationTargetProperty::CameraOrbit;
     Channel.Interpolation = asset::AnimationInterpolation::Linear;
     Channel.SampleCount = static_cast<u32>(Times.size());
@@ -164,7 +164,7 @@ TEST_CASE("M8 stage scene plays the cooked camera / light clip and the test tone
         const world::TimelineComponent& Timeline = GetTimeline(Engine);
         CHECK(Timeline.ClipReady);
         CHECK(Timeline.AudioReady);
-        CHECK(Timeline.DurationSeconds == Catch::Approx(40.0f));
+        CHECK(Timeline.DurationSec == Catch::Approx(40.0f));
         CHECK(Timeline.Playing);
     }
 
@@ -177,19 +177,19 @@ TEST_CASE("M8 stage scene plays the cooked camera / light clip and the test tone
     REQUIRE(Engine.StepFrames(599) == 599ULL);
     CHECK(GetTimeline(Engine).CutCount == 0u);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(GetTimeline(Engine).TimeSeconds == 10.0f);
+    CHECK(GetTimeline(Engine).TimeSec == 10.0f);
     CHECK(GetTimeline(Engine).CutCount == 1u);
     const core::Vec3 Close = CameraPosition(Engine);
     const core::Vec3 ExpectedClose = OrbitPosition({0.0f, 1.45f, 0.0f}, {-0.03f, 0.35f, 0.0f}, 2.8f);
     INFO("close shot camera " << Close.x << ", " << Close.y << ", " << Close.z);
     CHECK(glm::distance(Close, ExpectedClose) < 2e-3f);
-    const auto* Cam = Engine.GetWorld().TryGet<world::CameraComponent>(FindNamed(Engine, "TimelineCamera"));
-    REQUIRE(Cam != nullptr);
-    CHECK(Cam->FovYDegrees.Value == Catch::Approx(30.0f).margin(1e-3f));
+    const auto* Camera = Engine.GetWorld().TryGet<world::CameraComponent>(FindNamed(Engine, "TimelineCamera"));
+    REQUIRE(Camera != nullptr);
+    CHECK(Camera->FovYDegrees.Value == Catch::Approx(30.0f).margin(1e-3f));
 
     // Moon light keys: pink at 20 s.
     REQUIRE(Engine.StepFrames(600) == 600ULL);
-    CHECK(GetTimeline(Engine).TimeSeconds == 20.0f);
+    CHECK(GetTimeline(Engine).TimeSec == 20.0f);
     CHECK(GetTimeline(Engine).CutCount == 2u);
     const auto* Moon = Engine.GetWorld().TryGet<world::DirectionalLightComponent>(FindNamed(Engine, "NightSky"));
     REQUIRE(Moon != nullptr);
@@ -220,13 +220,13 @@ TEST_CASE(
         const world::TimelineComponent& Timeline = GetTimeline(Engine);
         const f64 Expected = static_cast<f64>(Ticks - 1u) / 60.0;
         INFO("tick " << Ticks);
-        REQUIRE(Timeline.TimeSeconds == Catch::Approx(Expected).margin(1e-4));
+        REQUIRE(Timeline.TimeSec == Catch::Approx(Expected).margin(1e-4));
         const core::Vec3 Camera = CameraPosition(Engine);
         REQUIRE((std::isfinite(Camera.x) && std::isfinite(Camera.y) && std::isfinite(Camera.z)));
         REQUIRE(AllFinite(Engine.GetAnimation().FindSkinningPalette(Heroine)));
     }
     const world::TimelineComponent& Timeline = GetTimeline(Engine);
-    CHECK(Timeline.TimeSeconds == 240.0f);
+    CHECK(Timeline.TimeSec == 240.0f);
     CHECK(Timeline.CutCount == 23u);
     CHECK(Timeline.SeekCount == 0u);
     const auto* Clock = Engine.GetWorld().TryGetResource<world::AudioClock>();
@@ -241,11 +241,11 @@ TEST_CASE("M8 stage timeline golden images at fixed audio clock times", "[render
     // Times on the timeline; 10 s + 2 frames is just after the first cut (the camera history reset on the cut).
     struct Shot {
         const char* Golden;
-        f64 TimeSeconds;
+        f64 TimeSec;
     };
     constexpr std::array<Shot, 2> Shots{{
-        {.Golden = "m8_stage_t10_cut_320x240.png", .TimeSeconds = 10.0 + (2.0 / 60.0)},
-        {.Golden = "m8_stage_t35_320x240.png", .TimeSeconds = 35.0},
+        {.Golden = "m8_stage_t10_cut_320x240.png", .TimeSec = 10.0 + (2.0 / 60.0)},
+        {.Golden = "m8_stage_t35_320x240.png", .TimeSec = 35.0},
     }};
     const bool Capture = test::IsGoldenCaptureRequested();
     bool AnyGolden = Capture;
@@ -270,10 +270,10 @@ TEST_CASE("M8 stage timeline golden images at fixed audio clock times", "[render
         }
         // Seek 7 ticks early and play into the time, so TAA / fog history has 7 frames after the seek's cut.
         world::TimelineComponent& Timeline = GetTimeline(Engine);
-        Timeline.SeekRequestSeconds = static_cast<f32>(Item.TimeSeconds - (7.0 / 60.0));
+        Timeline.SeekRequestSec = static_cast<f32>(Item.TimeSec - (7.0 / 60.0));
         Timeline.Playing = true;
         REQUIRE(Engine.StepFrames(8) == 8ULL);
-        CHECK(GetTimeline(Engine).TimeSeconds == Catch::Approx(Item.TimeSeconds).margin(1e-4));
+        CHECK(GetTimeline(Engine).TimeSec == Catch::Approx(Item.TimeSec).margin(1e-4));
         render::ImageRgba8 Captured{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
         if (!Exists) {
@@ -290,9 +290,9 @@ TEST_CASE("M8 stage timeline golden images at fixed audio clock times", "[render
         CHECK(Diff.Passed);
     }
     CHECK(GetTimeline(Engine).CutCount >= 1u);
-    const rhi::ValidationStats Val = Engine.GetRenderer()->GetDevice().GetValidationStats();
-    CHECK(Val.ErrorCount == 0u);
-    CHECK(Val.WarningCount == 0u);
+    const rhi::ValidationStats Value = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    CHECK(Value.ErrorCount == 0u);
+    CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
 }

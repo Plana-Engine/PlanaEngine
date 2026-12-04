@@ -16,7 +16,7 @@ struct OverlayVertex {
 };
 static_assert(sizeof(OverlayVertex) == 20, "OverlayVertex must be 20 bytes");
 
-struct OverlayDrawCmd {
+struct OverlayDrawCommand {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
     i32 VertexOffset = 0;
@@ -32,7 +32,7 @@ struct OverlayDrawList {
     u32 DisplayHeight = 0;
     std::vector<OverlayVertex> Vertices;
     std::vector<u32> Indices;
-    std::vector<OverlayDrawCmd> Commands;
+    std::vector<OverlayDrawCommand> Commands;
 
     [[nodiscard]] bool IsEmpty() const noexcept {
         return Vertices.empty() || Indices.empty() || Commands.empty();

@@ -102,18 +102,19 @@ TEST_CASE("Committed content JSON files are in canonical form", "[core][json][co
 }
 
 TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on disk", "[world][scene][json]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
-    const std::filesystem::path TempDirectory = std::filesystem::temp_directory_path() / "plana_scene_patch_back_test";
+    const std::filesystem::path TemporaryDirectory =
+        std::filesystem::temp_directory_path() / "plana_scene_patch_back_test";
     std::error_code Ec;
-    std::filesystem::remove_all(TempDirectory, Ec);
-    std::filesystem::create_directories(TempDirectory / "scenes", Ec);
+    std::filesystem::remove_all(TemporaryDirectory, Ec);
+    std::filesystem::create_directories(TemporaryDirectory / "scenes", Ec);
 
     plana::platform::VirtualFileSystem Vfs;
-    plana::platform::VfsConfig VfsCfg{};
-    VfsCfg.CustomContentRoot = TempDirectory.generic_string();
-    REQUIRE(Vfs.Initialize(VfsCfg));
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = TemporaryDirectory.generic_string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
 
     plana::world::World LiveWorld(0x5EEDULL);
     LiveWorld.SetSceneName("patch_back");
@@ -190,6 +191,6 @@ TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on
         )
     );
 
-    std::filesystem::remove_all(TempDirectory, Ec);
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    std::filesystem::remove_all(TemporaryDirectory, Ec);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

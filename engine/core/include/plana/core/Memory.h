@@ -41,7 +41,7 @@ namespace plana::core {
     return Aligned;
 }
 
-[[nodiscard]] void* AlignedAlloc(usize Size, usize Alignment);
+[[nodiscard]] void* AlignedAllocate(usize Size, usize Alignment);
 void AlignedFree(void* Ptr) noexcept;
 
 // Fast bump-pointer allocator for per-frame / scratch allocations.
@@ -147,18 +147,18 @@ public:
         return PeakCount;
     }
 
-    template <typename CallbackFn>
-    void ForEachActiveSlot(CallbackFn&& Callback) noexcept {
+    template <typename CallbackFunction>
+    void ForEachActiveSlot(CallbackFunction&& Callback) noexcept {
         if (Buffer == nullptr || Capacity == 0) {
             return;
         }
-        for (usize WordIdx = 0; WordIdx < OccupancyBits.size(); ++WordIdx) {
-            u64 Bits = OccupancyBits[WordIdx];
+        for (usize WordIndex = 0; WordIndex < OccupancyBits.size(); ++WordIndex) {
+            u64 Bits = OccupancyBits[WordIndex];
             while (Bits != 0) {
-                const auto BitIdx = static_cast<usize>(std::countr_zero(Bits));
-                const usize SlotIdx = WordIdx * 64 + BitIdx;
-                if (SlotIdx < Capacity) {
-                    Callback(Buffer + SlotIdx * Stride);
+                const auto BitIndex = static_cast<usize>(std::countr_zero(Bits));
+                const usize SlotIndex = WordIndex * 64 + BitIndex;
+                if (SlotIndex < Capacity) {
+                    Callback(Buffer + SlotIndex * Stride);
                 }
                 Bits &= (Bits - 1);
             }
@@ -205,14 +205,14 @@ public:
 
     template <typename... Args>
     [[nodiscard]] T* Create(Args&&... ConstructArgs) {
-        void* Mem = Pool.Allocate();
-        if (Mem == nullptr) {
+        void* Memory = Pool.Allocate();
+        if (Memory == nullptr) {
             return nullptr;
         }
         try {
-            return std::construct_at(static_cast<T*>(Mem), std::forward<Args>(ConstructArgs)...);
+            return std::construct_at(static_cast<T*>(Memory), std::forward<Args>(ConstructArgs)...);
         } catch (...) {
-            (void)Pool.TryDeallocate(Mem);
+            (void)Pool.TryDeallocate(Memory);
             throw;
         }
     }
@@ -230,8 +230,8 @@ public:
     }
 
     void Reset() noexcept {
-        Pool.ForEachActiveSlot([](void* SlotMem) noexcept {
-            std::destroy_at(static_cast<T*>(SlotMem));
+        Pool.ForEachActiveSlot([](void* SlotMemory) noexcept {
+            std::destroy_at(static_cast<T*>(SlotMemory));
         });
         Pool.Reset();
     }

@@ -92,8 +92,8 @@ struct ChunkReadResult {
 struct MeshAssetData {
     std::string LogicalPath;
     core::Uuid ContentHash{};
-    MeshHeaderBinaryDesc Header{};
-    std::vector<SubmeshBinaryDesc> Submeshes;
+    MeshHeaderBinaryDescription Header{};
+    std::vector<SubmeshBinaryDescription> Submeshes;
     std::vector<std::string> MaterialSlotPaths;
     std::vector<PbrStaticVertex> Vertices;
     std::vector<ExtraMeshVertex> ExtraVertices;
@@ -117,9 +117,9 @@ struct MeshAssetData {
     }
 
     [[nodiscard]] i32 FindMorphTargetIndex(std::string_view TargetName) const noexcept {
-        for (usize Idx = 0; Idx < MorphTargetNames.size(); ++Idx) {
-            if (MorphTargetNames[Idx] == TargetName) {
-                return static_cast<i32>(Idx);
+        for (usize Index = 0; Index < MorphTargetNames.size(); ++Index) {
+            if (MorphTargetNames[Index] == TargetName) {
+                return static_cast<i32>(Index);
             }
         }
         return -1;
@@ -137,7 +137,7 @@ struct TextureMipPayload {
 struct TextureAssetData {
     std::string LogicalPath;
     core::Uuid ContentHash{};
-    TextureHeaderBinaryDesc Header{};
+    TextureHeaderBinaryDescription Header{};
     std::vector<TextureMipPayload> Mips;
 };
 
@@ -147,7 +147,7 @@ struct MaterialAssetData {
     // the cooker recorded it.
     std::string SourceName;
     core::Uuid ContentHash{};
-    MaterialBinaryDesc Desc{};
+    MaterialBinaryDescription Description{};
     std::string AlbedoTexturePath;
     std::string NormalTexturePath;
     std::string OrmTexturePath;
@@ -158,7 +158,7 @@ struct MaterialAssetData {
     std::string MatCapTexturePath;
 };
 
-struct SkeletonJointDesc {
+struct SkeletonJointDescription {
     std::string Name;
     i32 ParentIndex = -1;
     core::Vec3 BindTranslation{0.0f, 0.0f, 0.0f};
@@ -169,7 +169,7 @@ struct SkeletonJointDesc {
 
 // MMD rig of a skeleton converted from PMX (scripts/convert_pmx_to_gltf.py `extras.mmd`, cooked into
 // ChunkSkeletonMmdRig). Joint indices refer to SkeletonAssetData::Joints; angles are radians in the engine frame.
-struct MmdIkLinkDesc {
+struct MmdIkLinkDescription {
     u32 Joint = 0;
     bool HasLimit = false;
     // Euler XYZ (R = Rx * Ry * Rz) bounds of the link's local rotation.
@@ -177,7 +177,7 @@ struct MmdIkLinkDesc {
     core::Vec3 LimitMax{0.0f, 0.0f, 0.0f};
 };
 
-struct MmdIkChainDesc {
+struct MmdIkChainDescription {
     // The IK bone (its position is the goal) and the bone that must reach it.
     u32 IkJoint = 0;
     u32 EffectorJoint = 0;
@@ -185,11 +185,11 @@ struct MmdIkChainDesc {
     // Largest rotation per link and iteration (radians).
     f32 LimitAngle = 2.0f;
     // Effector side first (PMX order).
-    std::vector<MmdIkLinkDesc> Links;
+    std::vector<MmdIkLinkDescription> Links;
 };
 
 // Append ("付与") bone: Joint also gets Ratio x the Source joint's rotation and / or translation.
-struct MmdAppendDesc {
+struct MmdAppendDescription {
     u32 Joint = 0;
     u32 Source = 0;
     f32 Ratio = 1.0f;
@@ -201,12 +201,12 @@ struct MmdAppendDesc {
 
 struct MmdRigData {
     // Rig joints in MMD deform order (after-physics flag, deform layer, PMX index): appends and IK solve in it.
-    std::vector<u32> EvalOrder;
-    std::vector<MmdIkChainDesc> IkChains;
-    std::vector<MmdAppendDesc> Appends;
+    std::vector<u32> EvaluationOrder;
+    std::vector<MmdIkChainDescription> IkChains;
+    std::vector<MmdAppendDescription> Appends;
 
     [[nodiscard]] bool IsEmpty() const noexcept {
-        return EvalOrder.empty();
+        return EvaluationOrder.empty();
     }
 };
 
@@ -214,14 +214,14 @@ struct SkeletonAssetData {
     std::string LogicalPath;
     core::Uuid ContentHash{};
     u32 RootJointIndex = 0;
-    std::vector<SkeletonJointDesc> Joints;
+    std::vector<SkeletonJointDescription> Joints;
     // Empty unless the skeleton came from a PMX conversion.
     MmdRigData MmdRig;
 
     [[nodiscard]] i32 FindJointIndexByName(std::string_view JointName) const noexcept {
-        for (usize Idx = 0; Idx < Joints.size(); ++Idx) {
-            if (Joints[Idx].Name == JointName) {
-                return static_cast<i32>(Idx);
+        for (usize Index = 0; Index < Joints.size(); ++Index) {
+            if (Joints[Index].Name == JointName) {
+                return static_cast<i32>(Index);
             }
         }
         return -1;
@@ -233,9 +233,9 @@ struct AnimationAssetData {
     std::string ClipName;
     std::string SourceAvatarPath;
     core::Uuid ContentHash{};
-    f32 DurationSeconds = 0.0f;
+    f32 DurationSec = 0.0f;
     f32 SourceHipsHeightM = 0.0f;
-    std::vector<AnimationChannelBinaryDesc> Channels;
+    std::vector<AnimationChannelBinaryDescription> Channels;
     std::vector<std::string> ChannelTargetNames;
     std::vector<f32> KeyframeTimes;
     std::vector<f32> KeyframeValues;
@@ -243,7 +243,7 @@ struct AnimationAssetData {
     std::vector<f32> CutTimes;
 };
 
-struct CookedModelNodeDesc {
+struct CookedModelNodeDescription {
     std::string Name;
     core::Mat4 LocalToModel{1.0f};
     std::string MeshLogicalPath;
@@ -256,7 +256,7 @@ struct CookedModelEntry {
     std::string SkeletonLogicalPath;
     std::string AvatarLogicalPath;
     std::vector<std::string> AnimationLogicalPaths;
-    std::vector<CookedModelNodeDesc> Nodes;
+    std::vector<CookedModelNodeDescription> Nodes;
 };
 
 using MeshAssetPtr = std::shared_ptr<const MeshAssetData>;

@@ -14,7 +14,7 @@ namespace plana::runtime {
 
 namespace {
 
-[[nodiscard]] bool IsFiniteVec(const core::Vec3& Value) noexcept {
+[[nodiscard]] bool IsFiniteVector(const core::Vec3& Value) noexcept {
     return std::isfinite(Value.x) && std::isfinite(Value.y) && std::isfinite(Value.z);
 }
 
@@ -160,10 +160,11 @@ bool ToonLookParams::Validate(const ToonLookParams& Params, std::string& OutErro
     bool RampOk = true;
     for (const render::RenderToonRampRow* Row : {&Params.RampDefault, &Params.RampSkin, &Params.RampHair}) {
         RampOk = RampOk && IsUnitRange(Row->ShadowThreshold) && IsUnitRange(Row->DeepShadowThreshold) &&
-            IsUnitRange(Row->ShadowSoftness) && IsUnitRange(Row->DeepShadowSoftness) && IsFiniteVec(Row->ShadowTint) &&
-            IsFiniteVec(Row->DeepShadowTint);
+            IsUnitRange(Row->ShadowSoftness) && IsUnitRange(Row->DeepShadowSoftness) &&
+            IsFiniteVector(Row->ShadowTint) && IsFiniteVector(Row->DeepShadowTint);
     }
-    const bool TintOk = IsFiniteVec(Shade.SssTint) && IsFiniteVec(Shade.RimColor) && IsFiniteVec(Shade.OutlineDarkTint);
+    const bool TintOk =
+        IsFiniteVector(Shade.SssTint) && IsFiniteVector(Shade.RimColor) && IsFiniteVector(Shade.OutlineDarkTint);
     if (!RampOk || !TintOk) {
         OutError = "character_toon ramp thresholds/softness must be within [0, 1] and tints finite";
         return false;
@@ -279,10 +280,11 @@ bool PostProcessLookParams::Validate(const PostProcessLookParams& Params, std::s
         OutError = "post_process bloom parameters are out of bounds (BloomMipCount within [1, 6])";
         return false;
     }
-    if (!IsFiniteVec(Params.ShadowTint) || !IsFiniteVec(Params.MidtoneTint) || !IsFiniteVec(Params.HighlightTint) ||
-        !(Params.ShadowMidPivot > 0.0f) || !(Params.MidHighlightPivot > Params.ShadowMidPivot) ||
-        !(Params.MidHighlightPivot < 1.0f) || !(Params.Saturation >= 0.0f) || Params.Saturation > 4.0f ||
-        !(Params.Contrast > 0.0f) || Params.Contrast > 4.0f || !IsUnitRange(Params.LutStrength)) {
+    if (!IsFiniteVector(Params.ShadowTint) || !IsFiniteVector(Params.MidtoneTint) ||
+        !IsFiniteVector(Params.HighlightTint) || !(Params.ShadowMidPivot > 0.0f) ||
+        !(Params.MidHighlightPivot > Params.ShadowMidPivot) || !(Params.MidHighlightPivot < 1.0f) ||
+        !(Params.Saturation >= 0.0f) || Params.Saturation > 4.0f || !(Params.Contrast > 0.0f) ||
+        Params.Contrast > 4.0f || !IsUnitRange(Params.LutStrength)) {
         OutError = "post_process color grading parameters are out of bounds";
         return false;
     }
@@ -377,15 +379,15 @@ const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
 }
 
 bool EnvironmentLookParams::Validate(const EnvironmentLookParams& Params, std::string& OutError) {
-    const auto InRange = [](f32 Value, f32 Lo, f32 Hi) {
-        return std::isfinite(Value) && Value >= Lo && Value <= Hi;
+    const auto InRange = [](f32 Value, f32 Low, f32 High) {
+        return std::isfinite(Value) && Value >= Low && Value <= High;
     };
     if (!InRange(Params.FogDensity, 0.0f, 10.0f) || !InRange(Params.HeightFogDensity, 0.0f, 10.0f) ||
         !std::isfinite(Params.HeightFogBaseY) || !InRange(Params.HeightFogFalloff, 0.0f, 100.0f)) {
         OutError = "environment fog density parameters are out of bounds";
         return false;
     }
-    if (!IsFiniteVec(Params.FogAlbedo) || !IsFiniteVec(Params.AmbientRadiance) ||
+    if (!IsFiniteVector(Params.FogAlbedo) || !IsFiniteVector(Params.AmbientRadiance) ||
         !InRange(Params.Anisotropy, -0.95f, 0.95f) || !InRange(Params.SunScatterScale, 0.0f, 100.0f) ||
         !InRange(Params.LocalLightScatterScale, 0.0f, 100.0f)) {
         OutError = "environment scattering parameters are out of bounds (Anisotropy within [-0.95, 0.95])";

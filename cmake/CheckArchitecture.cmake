@@ -483,7 +483,7 @@ if(MILESTONE_LABEL_ERRORS)
 endif()
 
 # AGENTS.md rule `names`: a type's suffix says what kind of data it is (Config = what a system is created
-# with, Params = tuning profile values, Settings = per-frame values the renderer or debug draw reads, Desc =
+# with, Params = tuning profile values, Settings = per-frame values the renderer or debug draw reads, Description =
 # creation or binary record description, Options = inputs of one call or command line, State = mutable runtime
 # state, Info = read-only query result). Synonyms of these suffixes are not used, and only components and tuning
 # Params are reflected.

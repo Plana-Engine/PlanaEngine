@@ -38,23 +38,23 @@ namespace {
 TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", "[game_project][third_person_sample]") {
     using namespace plana;
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     games::third_person_sample::ThirdPersonSampleModule Module;
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-third-person-sample";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = "game://scenes/third_person_sample.scene.json";
-    Cfg.DeterministicClock = true;
-    Cfg.WorkerThreads = 2;
-    Cfg.GameModule = &Module;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-third-person-sample";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "game://scenes/third_person_sample.scene.json";
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+    Config.GameModule = &Module;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Cfg));
+    REQUIRE(Engine.Initialize(Config));
     agent::AgentDispatcher Dispatcher(Engine);
 
     const auto Call = [&Dispatcher](const char* Method, nlohmann::json Params) {
@@ -100,5 +100,5 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     CHECK(Game["player"]["position"][2].get<double>() > 4.0);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

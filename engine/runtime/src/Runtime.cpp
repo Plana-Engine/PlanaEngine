@@ -33,8 +33,8 @@ const char* FrameStageToString(FrameStage Stage) noexcept {
             return "TransformSync";
         case FrameStage::PostPhysics:
             return "PostPhysics";
-        case FrameStage::Anim:
-            return "Anim";
+        case FrameStage::Animation:
+            return "Animation";
         case FrameStage::RenderSync:
             return "RenderSync";
         case FrameStage::Render:
@@ -51,7 +51,7 @@ Runtime::Runtime()
     anim::AnimationSystem::RegisterComponents(Self->ActiveWorld);
     CameraRigSystem::RegisterComponents(Self->ActiveWorld);
     Self->Physics.BindWorldLifecycle(Self->ActiveWorld);
-    Self->Anim.BindWorldLifecycle(Self->ActiveWorld);
+    Self->Animation.BindWorldLifecycle(Self->ActiveWorld);
 }
 
 gameplay::GameModuleContext Runtime::MakeGameContext() noexcept {
@@ -211,11 +211,11 @@ const physics::PhysicsWorld& Runtime::GetPhysics() const noexcept {
 }
 
 anim::AnimationSystem& Runtime::GetAnimation() noexcept {
-    return Self->Anim;
+    return Self->Animation;
 }
 
 const anim::AnimationSystem& Runtime::GetAnimation() const noexcept {
-    return Self->Anim;
+    return Self->Animation;
 }
 
 audio::AudioEngine& Runtime::GetAudio() noexcept {
@@ -292,8 +292,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         return true;
     }
 
-    if (InConfig.FixedTimestepSeconds <= 0.0) {
-        PLANA_LOG_ERROR("Runtime", "Invalid FixedTimestepSeconds: {}", InConfig.FixedTimestepSeconds);
+    if (InConfig.FixedTimestepSec <= 0.0) {
+        PLANA_LOG_ERROR("Runtime", "Invalid FixedTimestepSec: {}", InConfig.FixedTimestepSec);
         return false;
     }
 
@@ -315,23 +315,23 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     const usize ArenaBytes = std::max<usize>(Self->Config.FrameArenaBytes, 4096);
     Self->FrameAllocator = std::make_unique<core::LinearAllocator>(ArenaBytes);
 
-    platform::VfsConfig VfsCfg{};
-    VfsCfg.CustomContentRoot = Self->Config.ContentRootDirectory;
-    VfsCfg.CaptureDirectory = Self->Config.CaptureDirectory;
+    platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Self->Config.ContentRootDirectory;
+    VfsConfig.CaptureDirectory = Self->Config.CaptureDirectory;
     // The game module's own content folder (games/<project>/content) becomes 'game://'.
-    VfsCfg.GameProjectName =
+    VfsConfig.GameProjectName =
         (Self->Config.GameModule != nullptr) ? std::string(Self->Config.GameModule->GetProjectName()) : std::string{};
-    VfsCfg.GameContentRoot = Self->Config.GameContentRootDirectory;
-    VfsCfg.AllowPhysicalPathFallback = Self->Config.AllowPhysicalPaths;
+    VfsConfig.GameContentRoot = Self->Config.GameContentRootDirectory;
+    VfsConfig.AllowPhysicalPathFallback = Self->Config.AllowPhysicalPaths;
     // Every failure below unwinds through this one rollback, which tears down exactly the stages
     // that came up (in reverse order), so a failed Initialize leaves the Runtime re-initializable.
-    InitRollback Rollback{};
+    InitializationRollback Rollback{};
     const auto AbortInitialize = [this, &Rollback]() {
         RollBackInitialize(Rollback);
         return false;
     };
 
-    if (!Self->Vfs.Initialize(VfsCfg)) {
+    if (!Self->Vfs.Initialize(VfsConfig)) {
         return AbortInitialize();
     }
     Rollback.VfsUp = true;
@@ -344,10 +344,10 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     }
     Rollback.AssetsUp = true;
     if (Self->Config.EnableHotReload && !Self->Config.AssetManifestPath.empty()) {
-        const std::string ManifestPhys = Self->Vfs.ResolveReadPath(Self->Config.AssetManifestPath);
-        if (!ManifestPhys.empty()) {
+        const std::string ManifestPhysics = Self->Vfs.ResolveReadPath(Self->Config.AssetManifestPath);
+        if (!ManifestPhysics.empty()) {
             Self->WatchedManifestLogicalPath = Self->Config.AssetManifestPath;
-            (void)Self->Watcher.WatchFile(Self->WatchedManifestLogicalPath, ManifestPhys);
+            (void)Self->Watcher.WatchFile(Self->WatchedManifestLogicalPath, ManifestPhysics);
         }
     }
 
@@ -377,9 +377,9 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             }
         }
     }
-    Self->Anim.ResetState();
-    Self->Anim.GetGraphStore() = anim::AnimGraphStore{};
-    Self->Anim.GetSpringBoneTuning().ResetDefaults();
+    Self->Animation.ResetState();
+    Self->Animation.GetGraphStore() = anim::AnimationGraphStore{};
+    Self->Animation.GetSpringBoneTuning().ResetDefaults();
     Self->Physics.GetRagdollTuning().ResetDefaults();
     Self->InputActions.ResetDefaults();
     Self->CameraRig.GetTuning().ResetDefaults();
@@ -388,25 +388,25 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->EnvironmentLook.ResetDefaults();
     RegisterCoreTuningDomains();
 
-    auto LoadRegisteredDomainsFrom = [&](usize StartIdx) {
+    auto LoadRegisteredDomainsFrom = [&](usize StartIndex) {
         const auto Entries = Self->TuningRegistry.GetEntries();
-        for (usize Idx = StartIdx; Idx < Entries.size(); ++Idx) {
-            const world::TuningDomainEntry& Entry = Entries[Idx];
-            if (Entry.Name == "engine" || Entry.ConfigPath.empty() || !Entry.LoadFromFileFn) {
+        for (usize Index = StartIndex; Index < Entries.size(); ++Index) {
+            const world::TuningDomainEntry& Entry = Entries[Index];
+            if (Entry.Name == "engine" || Entry.ConfigPath.empty() || !Entry.LoadFromFileFunction) {
                 continue;
             }
             if (!Self->Vfs.Exists(Entry.ConfigPath)) {
                 continue;
             }
             std::string Error;
-            if (!Entry.LoadFromFileFn(Self->Vfs, Entry.ConfigPath, Error)) {
+            if (!Entry.LoadFromFileFunction(Self->Vfs, Entry.ConfigPath, Error)) {
                 PLANA_LOG_WARN("Runtime", "Optional config '{}' failed validation: {}", Entry.ConfigPath, Error);
                 continue;
             }
             if (Self->Config.EnableHotReload) {
-                const std::string PhysPath = Self->Vfs.ResolveReadPath(Entry.ConfigPath);
-                if (!PhysPath.empty()) {
-                    (void)Self->Watcher.WatchFile(Entry.ConfigPath, PhysPath);
+                const std::string PhysicsPath = Self->Vfs.ResolveReadPath(Entry.ConfigPath);
+                if (!PhysicsPath.empty()) {
+                    (void)Self->Watcher.WatchFile(Entry.ConfigPath, PhysicsPath);
                 }
             }
         }
@@ -419,8 +419,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     if (Self->Config.GameModule != nullptr) {
         Self->Config.GameModule->OnRegisterComponents(Self->ActiveWorld);
-        gameplay::GameModuleContext GameCtx = MakeGameContext();
-        if (!Self->Config.GameModule->OnInitialize(GameCtx)) {
+        gameplay::GameModuleContext GameContext = MakeGameContext();
+        if (!Self->Config.GameModule->OnInitialize(GameContext)) {
             PLANA_LOG_ERROR("Runtime", "GameModule '{}' failed OnInitialize", Self->Config.GameModule->GetName());
             return AbortInitialize();
         }
@@ -441,33 +441,33 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     const bool AttemptGraphics = WantWindowGraphics || WantHeadlessGraphics;
     const bool RequireGraphics = (Self->Config.Graphics == GraphicsMode::Enabled);
 
-    platform::PlatformConfig PlatformCfg{};
-    PlatformCfg.Mode = (Self->Config.Mode == RuntimeMode::Headless) ? platform::PlatformMode::Headless
-                                                                    : platform::PlatformMode::Window;
-    PlatformCfg.Window = Self->Config.Window;
+    platform::PlatformConfig PlatformConfig{};
+    PlatformConfig.Mode = (Self->Config.Mode == RuntimeMode::Headless) ? platform::PlatformMode::Headless
+                                                                       : platform::PlatformMode::Window;
+    PlatformConfig.Window = Self->Config.Window;
     if (WantWindowGraphics) {
-        PlatformCfg.Window.VulkanSurface = true;
+        PlatformConfig.Window.VulkanSurface = true;
     }
 
-    if (!Self->PlatformLayer.Initialize(PlatformCfg)) {
+    if (!Self->PlatformLayer.Initialize(PlatformConfig)) {
         return AbortInitialize();
     }
     Rollback.PlatformUp = true;
 
     if (AttemptGraphics) {
         auto CandidateRenderer = std::make_unique<render::Renderer>();
-        render::RendererConfig RenderCfg{};
-        RenderCfg.Width = Self->PlatformLayer.GetWindowWidth();
-        RenderCfg.Height = Self->PlatformLayer.GetWindowHeight();
-        RenderCfg.EnableValidation = Self->Config.EnableGpuValidation;
-        RenderCfg.EnableSwapchain = (Self->Config.Mode == RuntimeMode::Window);
-        RenderCfg.EnableVSync = Self->Config.EnableVSync;
-        RenderCfg.DemoScene = Self->Config.DemoScene;
-        RenderCfg.TargetPlatform = &Self->PlatformLayer;
-        RenderCfg.Assets = &Self->Assets;
-        RenderCfg.ShaderSearchDirectory = Self->Config.ShaderSearchDirectory;
+        render::RendererConfig RenderConfig{};
+        RenderConfig.Width = Self->PlatformLayer.GetWindowWidth();
+        RenderConfig.Height = Self->PlatformLayer.GetWindowHeight();
+        RenderConfig.EnableValidation = Self->Config.EnableGpuValidation;
+        RenderConfig.EnableSwapchain = (Self->Config.Mode == RuntimeMode::Window);
+        RenderConfig.EnableVSync = Self->Config.EnableVSync;
+        RenderConfig.DemoScene = Self->Config.DemoScene;
+        RenderConfig.TargetPlatform = &Self->PlatformLayer;
+        RenderConfig.Assets = &Self->Assets;
+        RenderConfig.ShaderSearchDirectory = Self->Config.ShaderSearchDirectory;
 
-        if (CandidateRenderer->Initialize(RenderCfg)) {
+        if (CandidateRenderer->Initialize(RenderConfig)) {
             Self->RendererLayer = std::move(CandidateRenderer);
             WatchShaderSources();
         } else if (RequireGraphics) {
@@ -478,9 +478,9 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     }
 
-    Self->Stepper = core::FixedTimestepStepper(Self->Config.FixedTimestepSeconds);
+    Self->Stepper = core::FixedTimestepStepper(Self->Config.FixedTimestepSec);
     Self->Stepper.Reset();
-    Self->Pacer = core::FramePacer(Self->Config.FixedTimestepSeconds);
+    Self->Pacer = core::FramePacer(Self->Config.FixedTimestepSec);
     Self->WallTimer.Reset();
     Self->FrameTimer.Reset();
     Self->HotReloadPollTimer.Reset();
@@ -534,17 +534,17 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window",
         IsGraphicsActive(),
         Self->Jobs.GetWorkerCount(),
-        Self->Config.FixedTimestepSeconds,
+        Self->Config.FixedTimestepSec,
         Self->Config.RandomSeed
     );
     return true;
 }
 
-void Runtime::RollBackInitialize(const InitRollback& Rollback) {
+void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
     // Mirrors Shutdown(): the game module goes first while every engine subsystem is still alive.
     if (Rollback.GameModuleUp && Self->Config.GameModule != nullptr) {
-        gameplay::GameModuleContext GameCtx = MakeGameContext();
-        Self->Config.GameModule->OnShutdown(GameCtx);
+        gameplay::GameModuleContext GameContext = MakeGameContext();
+        Self->Config.GameModule->OnShutdown(GameContext);
     }
     Self->TuningRegistry.Clear();
     (void)Self->Systems.RemoveSystemsWithPrefix("");
@@ -559,7 +559,7 @@ void Runtime::RollBackInitialize(const InitRollback& Rollback) {
     if (Rollback.AssetsUp) {
         Self->Assets.Shutdown();
     }
-    Self->Anim.ResetState();
+    Self->Animation.ResetState();
     if (Rollback.PhysicsUp) {
         Self->Physics.Shutdown();
     }
@@ -584,8 +584,8 @@ void Runtime::Shutdown() {
     }
 
     if (Self->Config.GameModule != nullptr) {
-        gameplay::GameModuleContext GameCtx = MakeGameContext();
-        Self->Config.GameModule->OnShutdown(GameCtx);
+        gameplay::GameModuleContext GameContext = MakeGameContext();
+        Self->Config.GameModule->OnShutdown(GameContext);
     }
     Self->TuningRegistry.Clear();
 
@@ -597,7 +597,7 @@ void Runtime::Shutdown() {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
-    Self->Anim.ResetState();
+    Self->Animation.ResetState();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
     ReleaseTimelines();
     Self->Audio.Shutdown();
@@ -699,29 +699,26 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
     }
 
     if (Self->Config.DemoScene == render::DemoSceneKind::WorldScene) {
-        Self->Anim.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, WaitForAssets);
+        Self->Animation.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, WaitForAssets);
         render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = WaitForAssets});
         if (WaitForAssets) {
             Scene.PostProcess.ForceInstantExposure = true;
         }
         Self->RendererLayer->SetRenderScene(std::move(Scene));
     } else {
-        Self->RendererLayer->SyncDemoScene(
-            Self->Stats.FramesExecuted,
-            Self->Stats.SimTicksExecuted,
-            Self->Config.FixedTimestepSeconds
-        );
+        Self->RendererLayer
+            ->SyncDemoScene(Self->Stats.FramesExecuted, Self->Stats.SimTicksExecuted, Self->Config.FixedTimestepSec);
     }
     if (!Self->InRenderSync) {
-        const FrameContext CaptureCtx{
+        const FrameContext CaptureContext{
             .FrameIndex = Self->Stats.FramesExecuted,
             .SimTick = Self->Stats.SimTicksExecuted,
-            .FixedDeltaSeconds = Self->Config.FixedTimestepSeconds,
-            .FrameDeltaSeconds = Self->Config.FixedTimestepSeconds,
+            .FixedDeltaSec = Self->Config.FixedTimestepSec,
+            .FrameDeltaSec = Self->Config.FixedTimestepSec,
             .InterpolationAlpha = 1.0,
             .RandomSeed = Self->Config.RandomSeed,
         };
-        InvokeStage(FrameStage::RenderSync, CaptureCtx);
+        InvokeStage(FrameStage::RenderSync, CaptureContext);
     }
     if (!Self->RendererLayer->RenderFrame(true)) {
         return false;
@@ -758,22 +755,23 @@ bool Runtime::StepFrame() {
     core::Timer StepWallTimer;
     Self->FrameAllocator->Reset();
 
-    const f64 MeasuredDt = Self->FrameTimer.LapSeconds();
-    const bool UseDeterministicDt = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
-    const bool UsePacer = !UseDeterministicDt && Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableVSync;
+    const f64 MeasuredDeltaSec = Self->FrameTimer.LapSec();
+    const bool UseDeterministicDelta = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
+    const bool UsePacer =
+        !UseDeterministicDelta && Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableVSync;
     // With a sound card, its ring level nudges how much wall time the fixed stepper sees, so ticks (which mix the
     // audio) run at the device's rate instead of drifting against it.
-    f64 FrameDt = MeasuredDt;
+    f64 FrameDeltaSec = MeasuredDeltaSec;
     if (Self->Audio.IsDeviceRunning() && !Self->Audio.IsOutputSuspended()) {
-        const f64 TickFrames = Self->Config.FixedTimestepSeconds * static_cast<f64>(audio::DefaultSampleRate);
+        const f64 TickFrames = Self->Config.FixedTimestepSec * static_cast<f64>(audio::DefaultSampleRate);
         const audio::AudioPacerConfig PacerConfig{.DeadZoneFrames = UsePacer ? static_cast<u32>(TickFrames) : 0u};
-        FrameDt *= audio::ComputeAudioPaceScale(Self->Audio.GetOutputBufferedFrames(), PacerConfig);
+        FrameDeltaSec *= audio::ComputeAudioPaceScale(Self->Audio.GetOutputBufferedFrames(), PacerConfig);
     }
-    if (UseDeterministicDt) {
-        FrameDt = Self->Config.FixedTimestepSeconds;
+    if (UseDeterministicDelta) {
+        FrameDeltaSec = Self->Config.FixedTimestepSec;
     } else if (UsePacer) {
         // Vsync blocks the loop in bursts while the display shows every frame for one refresh.
-        FrameDt = Self->Pacer.Advance(FrameDt);
+        FrameDeltaSec = Self->Pacer.Advance(FrameDeltaSec);
     }
 
     const u64 CurrentFrame = Self->Stats.FramesExecuted;
@@ -785,14 +783,14 @@ bool Runtime::StepFrame() {
         PLANA_PROFILE_SCOPE("Stage::Input");
         const u32 PollIntervalMs =
             Self->Config.HotReloadPollIntervalMs.value_or((Self->Config.Mode == RuntimeMode::Headless) ? 0u : 100u);
-        if (PollIntervalMs == 0u || Self->HotReloadPollTimer.ElapsedMillis() >= static_cast<f64>(PollIntervalMs)) {
+        if (PollIntervalMs == 0u || Self->HotReloadPollTimer.ElapsedMs() >= static_cast<f64>(PollIntervalMs)) {
             Self->HotReloadPollTimer.Reset();
             (void)PollHotReload();
             (void)PollShaderHotReload();
         }
     }
     const platform::InputFrame Input =
-        Self->PlatformLayer.PollEvents(Self->Stats.SimTicksExecuted, static_cast<f32>(FrameDt));
+        Self->PlatformLayer.PollEvents(Self->Stats.SimTicksExecuted, static_cast<f32>(FrameDeltaSec));
     if (Input.QuitRequested) {
         return false;
     }
@@ -806,8 +804,8 @@ bool Runtime::StepFrame() {
     FrameContext Context{
         .FrameIndex = CurrentFrame,
         .SimTick = Self->Stats.SimTicksExecuted,
-        .FixedDeltaSeconds = Self->Config.FixedTimestepSeconds,
-        .FrameDeltaSeconds = FrameDt,
+        .FixedDeltaSec = Self->Config.FixedTimestepSec,
+        .FrameDeltaSec = FrameDeltaSec,
         .InterpolationAlpha = 0.0,
         .RandomSeed = Self->Config.RandomSeed,
         .Input = Input,
@@ -833,18 +831,18 @@ bool Runtime::StepFrame() {
         Self->RightMouseLooking = false;
     }
 
-    if (!UseDeterministicDt && Self->FreeCameraEnabled && !Self->SimulationInputSuppressed) {
-        platform::InputFrame CamInput = Context.Input;
+    if (!UseDeterministicDelta && Self->FreeCameraEnabled && !Self->SimulationInputSuppressed) {
+        platform::InputFrame CameraInput = Context.Input;
         if (!Self->RightMouseLooking) {
-            CamInput.LookDelta = core::Vec2{0.0f, 0.0f};
+            CameraInput.LookDelta = core::Vec2{0.0f, 0.0f};
         }
         Self->AccumulatedLookDelta = core::Vec2{0.0f, 0.0f};
-        ApplyFreeCameraInput(CamInput, std::clamp(FrameDt, 0.0, 0.1));
+        ApplyFreeCameraInput(CameraInput, std::clamp(FrameDeltaSec, 0.0, 0.1));
     }
-    CurrentStageMs[static_cast<usize>(FrameStage::Input)] += StageTimer.LapSeconds() * 1000.0;
+    CurrentStageMs[static_cast<usize>(FrameStage::Input)] += StageTimer.LapSec() * 1000.0;
 
     // 2. Fixed-timestep simulation pipeline
-    const core::FixedStepResult StepResult = Self->Stepper.Advance(FrameDt);
+    const core::FixedStepResult StepResult = Self->Stepper.Advance(FrameDeltaSec);
     for (u32 TickOffset = 0; TickOffset < StepResult.Ticks; ++TickOffset) {
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
         // A paused tick runs every system with zero dt; a requested single step runs at normal speed.
@@ -854,10 +852,10 @@ bool Runtime::StepFrame() {
         }
         const bool TickPaused = Self->SimulationPaused && !SteppingWhilePaused;
         const f64 SimSpeed = TickPaused ? 0.0 : Self->Tuning.GetEngineParams().SimulationSpeedScale;
-        const f64 EffectiveSimDt = std::max(0.0, Self->Config.FixedTimestepSeconds * SimSpeed);
+        const f64 EffectiveSimDeltaSec = std::max(0.0, Self->Config.FixedTimestepSec * SimSpeed);
         Context.SimTick = Self->Stats.SimTicksExecuted;
         Context.Input.Tick = Context.SimTick;
-        Context.Input.DeltaSeconds = static_cast<f32>(Self->Config.FixedTimestepSeconds);
+        Context.Input.DeltaSec = static_cast<f32>(Self->Config.FixedTimestepSec);
 
         core::Vec2 TickRigLookDelta{0.0f, 0.0f};
         if (TickOffset == 0) {
@@ -871,7 +869,7 @@ bool Runtime::StepFrame() {
         }
 
         StageTimer.Reset();
-        if (UseDeterministicDt) {
+        if (UseDeterministicDelta) {
             if (TickOffset == 0 && Self->RightMouseLooking) {
                 Context.Input.LookDelta = Self->AccumulatedLookDelta;
                 Self->AccumulatedLookDelta = core::Vec2{0.0f, 0.0f};
@@ -879,7 +877,7 @@ bool Runtime::StepFrame() {
                 Context.Input.LookDelta = core::Vec2{0.0f, 0.0f};
             }
             if (Self->FreeCameraEnabled) {
-                ApplyFreeCameraInput(Context.Input, Self->Config.FixedTimestepSeconds);
+                ApplyFreeCameraInput(Context.Input, Self->Config.FixedTimestepSec);
             }
         } else {
             Context.Input.LookDelta = core::Vec2{0.0f, 0.0f};
@@ -891,42 +889,42 @@ bool Runtime::StepFrame() {
         if (Self->Config.DemoScene == render::DemoSceneKind::WorldScene) {
             gameplay::GameStepInfo GameStep{};
             GameStep.SimTick = Context.SimTick;
-            GameStep.DeltaSeconds = EffectiveSimDt;  // 0 on a paused tick: game systems skip it.
+            GameStep.DeltaSec = EffectiveSimDeltaSec;  // 0 on a paused tick: game systems skip it.
             GameStep.ResolvedInput = &Self->CurrentTick.Resolved;
             Self->ActiveWorld.SetResource(GameStep);
         } else {
             (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
         }
-        Self->CurrentTick.EffectiveSimDt = EffectiveSimDt;
+        Self->CurrentTick.EffectiveSimDeltaSec = EffectiveSimDeltaSec;
         Self->CurrentTick.SimSpeed = SimSpeed;
-        Self->CurrentTick.UseDeterministicDt = UseDeterministicDt;
+        Self->CurrentTick.UseDeterministicDelta = UseDeterministicDelta;
 
         // Engine and game systems run from the SystemScheduler (RegisterEngineSystems); stage
         // callbacks keep running after each stage's systems, followed by the deferred command flush.
-        world::SystemContext SystemCtx{
+        world::SystemContext SystemContext{
             .TargetWorld = &Self->ActiveWorld,
             .Stage = world::SystemStage::Input,
             .FrameIndex = Context.FrameIndex,
             .SimTick = Context.SimTick,
-            .DeltaSeconds = EffectiveSimDt,
+            .DeltaSec = EffectiveSimDeltaSec,
         };
-        (void)Self->Systems.RunStage(world::SystemStage::Input, SystemCtx);
-        (void)Self->Systems.RunStage(world::SystemStage::PrePhysics, SystemCtx);
+        (void)Self->Systems.RunStage(world::SystemStage::Input, SystemContext);
+        (void)Self->Systems.RunStage(world::SystemStage::PrePhysics, SystemContext);
         InvokeStage(FrameStage::PrePhysics, Context);
-        CurrentStageMs[static_cast<usize>(FrameStage::PrePhysics)] += StageTimer.LapSeconds() * 1000.0;
-        (void)Self->Systems.RunStage(world::SystemStage::Physics, SystemCtx);
+        CurrentStageMs[static_cast<usize>(FrameStage::PrePhysics)] += StageTimer.LapSec() * 1000.0;
+        (void)Self->Systems.RunStage(world::SystemStage::Physics, SystemContext);
         InvokeStage(FrameStage::Physics, Context);
-        CurrentStageMs[static_cast<usize>(FrameStage::Physics)] += StageTimer.LapSeconds() * 1000.0;
-        (void)Self->Systems.RunStage(world::SystemStage::TransformSync, SystemCtx);
+        CurrentStageMs[static_cast<usize>(FrameStage::Physics)] += StageTimer.LapSec() * 1000.0;
+        (void)Self->Systems.RunStage(world::SystemStage::TransformSync, SystemContext);
         InvokeStage(FrameStage::TransformSync, Context);
-        CurrentStageMs[static_cast<usize>(FrameStage::TransformSync)] += StageTimer.LapSeconds() * 1000.0;
-        (void)Self->Systems.RunStage(world::SystemStage::PostPhysics, SystemCtx);
+        CurrentStageMs[static_cast<usize>(FrameStage::TransformSync)] += StageTimer.LapSec() * 1000.0;
+        (void)Self->Systems.RunStage(world::SystemStage::PostPhysics, SystemContext);
         InvokeStage(FrameStage::PostPhysics, Context);
         Self->ActiveWorld.FlushCommands();
-        CurrentStageMs[static_cast<usize>(FrameStage::PostPhysics)] += StageTimer.LapSeconds() * 1000.0;
-        (void)Self->Systems.RunStage(world::SystemStage::Anim, SystemCtx);
-        InvokeStage(FrameStage::Anim, Context);
-        CurrentStageMs[static_cast<usize>(FrameStage::Anim)] += StageTimer.LapSeconds() * 1000.0;
+        CurrentStageMs[static_cast<usize>(FrameStage::PostPhysics)] += StageTimer.LapSec() * 1000.0;
+        (void)Self->Systems.RunStage(world::SystemStage::Animation, SystemContext);
+        InvokeStage(FrameStage::Animation, Context);
+        CurrentStageMs[static_cast<usize>(FrameStage::Animation)] += StageTimer.LapSec() * 1000.0;
 
         Context.Input.PressedMask = 0;
         Context.Input.ReleasedMask = 0;
@@ -934,7 +932,7 @@ bool Runtime::StepFrame() {
     }
 
     if (StepResult.Ticks == 0 && Self->Config.DemoScene == render::DemoSceneKind::WorldScene) {
-        Self->Anim.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, UseDeterministicDt);
+        Self->Animation.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, UseDeterministicDelta);
     }
 
     // 3. Render extraction & submission pipeline
@@ -943,17 +941,17 @@ bool Runtime::StepFrame() {
     StageTimer.Reset();
     {
         PLANA_PROFILE_SCOPE("Stage::RenderSync");
-        world::SystemContext FrameSystemCtx{
+        world::SystemContext FrameSystemContext{
             .TargetWorld = &Self->ActiveWorld,
             .Stage = world::SystemStage::RenderSync,
             .FrameIndex = Context.FrameIndex,
             .SimTick = Context.SimTick,
-            .DeltaSeconds = FrameDt,
+            .DeltaSec = FrameDeltaSec,
         };
-        (void)Self->Systems.RunStage(world::SystemStage::RenderSync, FrameSystemCtx);
+        (void)Self->Systems.RunStage(world::SystemStage::RenderSync, FrameSystemContext);
         InvokeStage(FrameStage::RenderSync, Context);
     }
-    CurrentStageMs[static_cast<usize>(FrameStage::RenderSync)] += StageTimer.LapSeconds() * 1000.0;
+    CurrentStageMs[static_cast<usize>(FrameStage::RenderSync)] += StageTimer.LapSec() * 1000.0;
 
     {
         PLANA_PROFILE_SCOPE("Stage::Render");
@@ -965,9 +963,9 @@ bool Runtime::StepFrame() {
             }
         }
     }
-    CurrentStageMs[static_cast<usize>(FrameStage::Render)] += StageTimer.LapSeconds() * 1000.0;
+    CurrentStageMs[static_cast<usize>(FrameStage::Render)] += StageTimer.LapSec() * 1000.0;
 
-    const f64 FrameWallMs = StepWallTimer.ElapsedMillis();
+    const f64 FrameWallMs = StepWallTimer.ElapsedMs();
     ++Self->Stats.FramesExecuted;
     const bool IsTimedFrame = Self->Stats.FramesExecuted > Self->Config.TimingWarmupFrames;
     Self->Stats.LastFrameTimeMs = FrameWallMs;
@@ -978,13 +976,13 @@ bool Runtime::StepFrame() {
         if (FrameWallMs > GetLongFrameThresholdMs()) {
             ++Self->Stats.LongFrames;
         }
-        Self->Stats.AvgFrameTimeMs = Self->Stats.TotalWallTimeMs / static_cast<f64>(Self->Stats.TimedFrames);
+        Self->Stats.AverageFrameTimeMs = Self->Stats.TotalWallTimeMs / static_cast<f64>(Self->Stats.TimedFrames);
     }
     Self->Stats.LastFrameArenaBytes = Self->FrameAllocator->GetUsedBytes();
     Self->Stats.PeakFrameArenaBytes = std::max(Self->Stats.PeakFrameArenaBytes, Self->FrameAllocator->GetPeakBytes());
 
-    for (usize Idx = 0; Idx < CurrentStageMs.size(); ++Idx) {
-        RecordStageDuration(static_cast<FrameStage>(Idx), CurrentStageMs[Idx], IsTimedFrame);
+    for (usize Index = 0; Index < CurrentStageMs.size(); ++Index) {
+        RecordStageDuration(static_cast<FrameStage>(Index), CurrentStageMs[Index], IsTimedFrame);
     }
 
     PLANA_PROFILE_PLOT("FrameWallMs", FrameWallMs);
@@ -1022,12 +1020,12 @@ RuntimeStats Runtime::Run() {
 
 nlohmann::json Runtime::BuildCpuStageTimingsJson() const {
     nlohmann::json CpuStagesJson = nlohmann::json::object();
-    for (usize Idx = 0; Idx < Self->Stats.StageTimings.size(); ++Idx) {
-        const auto Stage = static_cast<FrameStage>(Idx);
-        const StageTimingStats& Timing = Self->Stats.StageTimings[Idx];
+    for (usize Index = 0; Index < Self->Stats.StageTimings.size(); ++Index) {
+        const auto Stage = static_cast<FrameStage>(Index);
+        const StageTimingStats& Timing = Self->Stats.StageTimings[Index];
         CpuStagesJson[FrameStageToString(Stage)] = {
             {"last_ms", Timing.LastMs},
-            {"avg_ms", Timing.AvgMs},
+            {"avg_ms", Timing.AverageMs},
             {"max_ms", Timing.MaxMs},
         };
     }
@@ -1035,10 +1033,10 @@ nlohmann::json Runtime::BuildCpuStageTimingsJson() const {
 }
 
 f64 Runtime::GetLongFrameThresholdMs() const noexcept {
-    return Self->Config.FixedTimestepSeconds * 1500.0;
+    return Self->Config.FixedTimestepSec * 1500.0;
 }
 
-nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks, bool IncludeGpu) {
+nlohmann::json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool IncludeGpu) {
     nlohmann::json CpuStagesJson = BuildCpuStageTimingsJson();
 
     nlohmann::json GpuJson{
@@ -1064,12 +1062,12 @@ nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks, bool IncludeGpu) {
     if (!IncludeGpu) {
         GpuJson = {{"graphics_active", IsGraphicsActive()}, {"skipped", true}};
     } else if (IsGraphicsActive()) {
-        rhi::Device& Dev = Self->RendererLayer->GetDevice();
-        Dev.WaitIdle();
+        rhi::Device& Device = Self->RendererLayer->GetDevice();
+        Device.WaitIdle();
 
         const render::RenderFrameStats& RStats = Self->RendererLayer->GetLastFrameStats();
         nlohmann::json PassesArray = nlohmann::json::array();
-        for (const rhi::GpuPassTiming& Pass : Dev.GetLastGpuPassTimings()) {
+        for (const rhi::GpuPassTiming& Pass : Device.GetLastGpuPassTimings()) {
             PassesArray.push_back({
                 {"name", Pass.Name},
                 {"duration_ms", Pass.DurationMs},
@@ -1078,8 +1076,8 @@ nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks, bool IncludeGpu) {
 
         GpuJson = {
             {"graphics_active", true},
-            {"timestamps_supported", Dev.GetProperties().SupportsTimestampQueries},
-            {"frame_time_ms", Dev.GetLastGpuFrameTimeMs()},
+            {"timestamps_supported", Device.GetProperties().SupportsTimestampQueries},
+            {"frame_time_ms", Device.GetLastGpuFrameTimeMs()},
             {"draw_calls", RStats.DrawCalls},
             {"instances_submitted", RStats.InstancesSubmitted},
             {"shadow_cascades_rendered", RStats.ShadowCascadesRendered},
@@ -1090,11 +1088,11 @@ nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks, bool IncludeGpu) {
             {"passes", std::move(PassesArray)},
         };
 
-        const rhi::ValidationStats Val = Dev.GetValidationStats();
+        const rhi::ValidationStats Value = Device.GetValidationStats();
         ValidationJson = {
-            {"enabled", Dev.IsValidationEnabled()},
-            {"error_count", Val.ErrorCount},
-            {"warning_count", Val.WarningCount},
+            {"enabled", Device.IsValidationEnabled()},
+            {"error_count", Value.ErrorCount},
+            {"warning_count", Value.WarningCount},
         };
     }
 
@@ -1105,7 +1103,7 @@ nlohmann::json Runtime::CapturePerfSnapshot(bool ResetPeaks, bool IncludeGpu) {
         {"frame_wall_time_ms",
          {
              {"last_ms", Self->Stats.LastFrameTimeMs},
-             {"avg_ms", Self->Stats.AvgFrameTimeMs},
+             {"avg_ms", Self->Stats.AverageFrameTimeMs},
              {"max_ms", Self->Stats.MaxFrameTimeMs},
              {"total_ms", Self->Stats.TotalWallTimeMs},
              {"timed_frames", Self->Stats.TimedFrames},
@@ -1160,7 +1158,7 @@ nlohmann::json Runtime::Inspect() const {
         {"initialized", Self->Initialized},
         {"mode", Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window"},
         {"graphics_active", IsGraphicsActive()},
-        {"fixed_timestep_seconds", Self->Config.FixedTimestepSeconds},
+        {"fixed_timestep_sec", Self->Config.FixedTimestepSec},
         {"random_seed", Self->Config.RandomSeed},
         {"agent_ipc_port_configured", Self->Config.AgentIpcPort},
         {"stats",
@@ -1171,7 +1169,7 @@ nlohmann::json Runtime::Inspect() const {
              {"sim_ticks_executed", Self->Stats.SimTicksExecuted},
              {"last_frame_time_ms", Self->Stats.LastFrameTimeMs},
              {"total_wall_time_ms", Self->Stats.TotalWallTimeMs},
-             {"avg_frame_time_ms", Self->Stats.AvgFrameTimeMs},
+             {"avg_frame_time_ms", Self->Stats.AverageFrameTimeMs},
              {"max_frame_time_ms", Self->Stats.MaxFrameTimeMs},
              {"long_frames", Self->Stats.LongFrames},
              {"long_frame_threshold_ms", GetLongFrameThresholdMs()},
@@ -1188,7 +1186,7 @@ nlohmann::json Runtime::Inspect() const {
         {"asset_manager", Self->Assets.Inspect()},
         {"input_actions", Self->InputActions.Inspect()},
         {"physics", Self->Physics.Inspect()},
-        {"animation", Self->Anim.Inspect()},
+        {"animation", Self->Animation.Inspect()},
         {"audio", InspectAudio()},
         {"camera_rig", Self->CameraRig.Inspect()},
         {"toon_look", Self->ToonLook.Inspect()},
@@ -1213,7 +1211,7 @@ nlohmann::json Runtime::InspectAudio() const {
         Json["clock"] = {
             {"frames", Clock->Frames},
             {"sample_rate", Clock->SampleRate},
-            {"seconds", Clock->GetSeconds()},
+            {"seconds", Clock->GetSec()},
         };
     }
     return Json;
@@ -1259,11 +1257,11 @@ void Runtime::InvokeStage(FrameStage Stage, const FrameContext& Context) {
 }
 
 void Runtime::RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept {
-    const auto Idx = static_cast<usize>(Stage);
-    if (Idx >= Self->Stats.StageTimings.size()) {
+    const auto Index = static_cast<usize>(Stage);
+    if (Index >= Self->Stats.StageTimings.size()) {
         return;
     }
-    StageTimingStats& Entry = Self->Stats.StageTimings[Idx];
+    StageTimingStats& Entry = Self->Stats.StageTimings[Index];
     Entry.LastMs = DurationMs;
     if (!IsTimedFrame) {
         return;
@@ -1271,7 +1269,7 @@ void Runtime::RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimed
     Entry.TotalMs += DurationMs;
     Entry.MaxMs = std::max(Entry.MaxMs, DurationMs);
     if (Self->Stats.TimedFrames > 0) {
-        Entry.AvgMs = Entry.TotalMs / static_cast<f64>(Self->Stats.TimedFrames);
+        Entry.AverageMs = Entry.TotalMs / static_cast<f64>(Self->Stats.TimedFrames);
     }
 }
 

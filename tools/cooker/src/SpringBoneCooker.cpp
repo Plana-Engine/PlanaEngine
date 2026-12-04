@@ -17,33 +17,33 @@ namespace {
 constexpr f32 Vrm0VirtualTailLengthM = 0.07f;
 
 // Accepts both glTF style arrays `[x, y, z]` (VRM 1.0) and Unity style objects `{x, y, z}` (VRM 0.x).
-core::Vec3 Vec3Or(const nlohmann::json& Obj, std::string_view Key, const core::Vec3& DefaultVal) {
-    if (!Obj.is_object()) {
-        return DefaultVal;
+core::Vec3 Vec3Or(const nlohmann::json& Object, std::string_view Key, const core::Vec3& DefaultValue) {
+    if (!Object.is_object()) {
+        return DefaultValue;
     }
-    const auto It = Obj.find(Key);
-    if (It == Obj.end()) {
-        return DefaultVal;
+    const auto It = Object.find(Key);
+    if (It == Object.end()) {
+        return DefaultValue;
     }
-    core::Vec3 Out = DefaultVal;
+    core::Vec3 Out = DefaultValue;
     if (It->is_array() && It->size() >= 3u) {
-        for (usize Idx = 0; Idx < 3u; ++Idx) {
-            if (!(*It)[Idx].is_number()) {
-                return DefaultVal;
+        for (usize Index = 0; Index < 3u; ++Index) {
+            if (!(*It)[Index].is_number()) {
+                return DefaultValue;
             }
-            Out[static_cast<int>(Idx)] = static_cast<f32>((*It)[Idx].get<f64>());
+            Out[static_cast<int>(Index)] = static_cast<f32>((*It)[Index].get<f64>());
         }
     } else if (It->is_object()) {
         Out = core::Vec3{
-            core::JsonFloatOr(*It, "x", DefaultVal.x),
-            core::JsonFloatOr(*It, "y", DefaultVal.y),
-            core::JsonFloatOr(*It, "z", DefaultVal.z)
+            core::JsonFloatOr(*It, "x", DefaultValue.x),
+            core::JsonFloatOr(*It, "y", DefaultValue.y),
+            core::JsonFloatOr(*It, "z", DefaultValue.z)
         };
     } else {
-        return DefaultVal;
+        return DefaultValue;
     }
     if (!std::isfinite(Out.x) || !std::isfinite(Out.y) || !std::isfinite(Out.z)) {
-        return DefaultVal;
+        return DefaultValue;
     }
     return Out;
 }
@@ -68,23 +68,27 @@ core::Vec3 ReadNodeLocalTranslation(const nlohmann::json& RawGltfJson, i32 NodeI
 }
 
 core::Vec3 SafeDirection(const core::Vec3& Direction, const core::Vec3& Fallback) {
-    const f32 LenSq = glm::dot(Direction, Direction);
-    if (!std::isfinite(LenSq) || LenSq <= 1e-12f) {
+    const f32 LengthSquared = glm::dot(Direction, Direction);
+    if (!std::isfinite(LengthSquared) || LengthSquared <= 1e-12f) {
         return Fallback;
     }
-    return Direction / std::sqrt(LenSq);
+    return Direction / std::sqrt(LengthSquared);
 }
 
-void ExtractVrm1SpringBones(const nlohmann::json& RawGltfJson, const nlohmann::json& Ext, VrmRawSpringBoneData& Out) {
+void ExtractVrm1SpringBones(
+    const nlohmann::json& RawGltfJson,
+    const nlohmann::json& Extension,
+    VrmRawSpringBoneData& Out
+) {
     // Colliders keep their source indices (invalid entries become NodeIndex == -1 placeholders) so
     // collider group references stay aligned.
-    if (Ext.contains("colliders") && Ext["colliders"].is_array()) {
-        for (const auto& ColJson : Ext["colliders"]) {
+    if (Extension.contains("colliders") && Extension["colliders"].is_array()) {
+        for (const auto& ColorJson : Extension["colliders"]) {
             VrmRawSpringCollider Collider{};
-            if (ColJson.is_object()) {
-                Collider.NodeIndex = core::JsonIntOr(ColJson, "node", -1);
-                if (ColJson.contains("shape") && ColJson["shape"].is_object()) {
-                    const auto& Shape = ColJson["shape"];
+            if (ColorJson.is_object()) {
+                Collider.NodeIndex = core::JsonIntOr(ColorJson, "node", -1);
+                if (ColorJson.contains("shape") && ColorJson["shape"].is_object()) {
+                    const auto& Shape = ColorJson["shape"];
                     if (Shape.contains("capsule") && Shape["capsule"].is_object()) {
                         const auto& Capsule = Shape["capsule"];
                         Collider.Shape = asset::SpringBoneColliderShape::Capsule;
@@ -107,8 +111,8 @@ void ExtractVrm1SpringBones(const nlohmann::json& RawGltfJson, const nlohmann::j
         }
     }
 
-    if (Ext.contains("colliderGroups") && Ext["colliderGroups"].is_array()) {
-        for (const auto& GroupJson : Ext["colliderGroups"]) {
+    if (Extension.contains("colliderGroups") && Extension["colliderGroups"].is_array()) {
+        for (const auto& GroupJson : Extension["colliderGroups"]) {
             VrmRawSpringColliderGroup Group{};
             Group.Name = core::JsonStringOr(GroupJson, "name");
             core::JsonAppendIndices(GroupJson, "colliders", Out.Colliders.size(), Group.ColliderIndices);
@@ -116,8 +120,8 @@ void ExtractVrm1SpringBones(const nlohmann::json& RawGltfJson, const nlohmann::j
         }
     }
 
-    if (Ext.contains("springs") && Ext["springs"].is_array()) {
-        for (const auto& SpringJson : Ext["springs"]) {
+    if (Extension.contains("springs") && Extension["springs"].is_array()) {
+        for (const auto& SpringJson : Extension["springs"]) {
             if (!SpringJson.is_object() || !SpringJson.contains("joints") || !SpringJson["joints"].is_array()) {
                 continue;
             }
@@ -142,7 +146,7 @@ void ExtractVrm1SpringBones(const nlohmann::json& RawGltfJson, const nlohmann::j
                 Joint.HitRadius = std::max(0.0f, core::JsonFloatOr(JointJson, "hitRadius", 0.0f));
                 Joint.Stiffness = std::max(0.0f, core::JsonFloatOr(JointJson, "stiffness", 1.0f));
                 Joint.GravityPower = core::JsonFloatOr(JointJson, "gravityPower", 0.0f);
-                Joint.GravityDir = SafeDirection(
+                Joint.GravityDirection = SafeDirection(
                     Vec3Or(JointJson, "gravityDir", core::Vec3{0.0f, -1.0f, 0.0f}),
                     core::Vec3{0.0f, -1.0f, 0.0f}
                 );
@@ -185,16 +189,16 @@ void ExtractVrm0SecondaryAnimation(const nlohmann::json& Secondary, VrmRawSpring
             const i32 NodeIndex = core::JsonIntOr(GroupJson, "node", -1);
             if (NodeIndex >= 0 && GroupJson.is_object() && GroupJson.contains("colliders") &&
                 GroupJson["colliders"].is_array()) {
-                for (const auto& ColJson : GroupJson["colliders"]) {
-                    if (!ColJson.is_object()) {
+                for (const auto& ColorJson : GroupJson["colliders"]) {
+                    if (!ColorJson.is_object()) {
                         continue;
                     }
                     VrmRawSpringCollider Collider{};
                     Collider.NodeIndex = NodeIndex;
                     Collider.Offset =
-                        conventions::UnityVectorToGltf(Vec3Or(ColJson, "offset", core::Vec3{0.0f, 0.0f, 0.0f}));
+                        conventions::UnityVectorToGltf(Vec3Or(ColorJson, "offset", core::Vec3{0.0f, 0.0f, 0.0f}));
                     Collider.Tail = Collider.Offset;
-                    Collider.Radius = std::max(0.0f, core::JsonFloatOr(ColJson, "radius", 0.0f));
+                    Collider.Radius = std::max(0.0f, core::JsonFloatOr(ColorJson, "radius", 0.0f));
                     Group.ColliderIndices.push_back(static_cast<u32>(Out.Colliders.size()));
                     Out.Colliders.push_back(Collider);
                 }
@@ -218,7 +222,7 @@ void ExtractVrm0SecondaryAnimation(const nlohmann::json& Secondary, VrmRawSpring
                 core::JsonFloatOr(GroupJson, "stiffiness", core::JsonFloatOr(GroupJson, "stiffness", 1.0f))
             );
             Params.GravityPower = core::JsonFloatOr(GroupJson, "gravityPower", 0.0f);
-            Params.GravityDir = SafeDirection(
+            Params.GravityDirection = SafeDirection(
                 conventions::UnityVectorToGltf(Vec3Or(GroupJson, "gravityDir", core::Vec3{0.0f, -1.0f, 0.0f})),
                 core::Vec3{0.0f, -1.0f, 0.0f}
             );
@@ -254,24 +258,25 @@ void ExtractVrm0SecondaryAnimation(const nlohmann::json& Secondary, VrmRawSpring
     }
 }
 
-asset::SpringBoneJointDesc MakeJointDesc(
+asset::SpringBoneJointDescription MakeJointDescription(
     const VrmRawSpringJoint& Raw,
     const std::string& JointName,
     u32 JointIndex,
     bool NormalizedFromNegativeZ
 ) {
-    asset::SpringBoneJointDesc Desc{};
-    Desc.JointName = JointName;
-    Desc.JointIndex = static_cast<i32>(JointIndex);
-    Desc.HitRadius = Raw.HitRadius;
-    Desc.Stiffness = Raw.Stiffness;
-    Desc.GravityPower = Raw.GravityPower;
-    Desc.GravityDir = NormalizedFromNegativeZ ? conventions::TurnToPositiveZ(Raw.GravityDir) : Raw.GravityDir;
-    Desc.DragForce = Raw.DragForce;
-    Desc.MaxAngleRad = Raw.MaxAngleRad;
-    Desc.Rigid = Raw.Rigid;
-    Desc.PosePull = Raw.PosePull;
-    return Desc;
+    asset::SpringBoneJointDescription Description{};
+    Description.JointName = JointName;
+    Description.JointIndex = static_cast<i32>(JointIndex);
+    Description.HitRadius = Raw.HitRadius;
+    Description.Stiffness = Raw.Stiffness;
+    Description.GravityPower = Raw.GravityPower;
+    Description.GravityDirection =
+        NormalizedFromNegativeZ ? conventions::TurnToPositiveZ(Raw.GravityDirection) : Raw.GravityDirection;
+    Description.DragForce = Raw.DragForce;
+    Description.MaxAngleRad = Raw.MaxAngleRad;
+    Description.Rigid = Raw.Rigid;
+    Description.PosePull = Raw.PosePull;
+    return Description;
 }
 
 }  // namespace
@@ -281,25 +286,26 @@ VrmRawSpringBoneData ExtractVrmSpringBones(const nlohmann::json& RawGltfJson) {
     if (!RawGltfJson.is_object() || !RawGltfJson.contains("extensions") || !RawGltfJson["extensions"].is_object()) {
         return Out;
     }
-    const auto& RootExts = RawGltfJson["extensions"];
-    if (RootExts.contains("VRMC_springBone") && RootExts["VRMC_springBone"].is_object()) {
-        ExtractVrm1SpringBones(RawGltfJson, RootExts["VRMC_springBone"], Out);
+    const auto& RootExtensions = RawGltfJson["extensions"];
+    if (RootExtensions.contains("VRMC_springBone") && RootExtensions["VRMC_springBone"].is_object()) {
+        ExtractVrm1SpringBones(RawGltfJson, RootExtensions["VRMC_springBone"], Out);
         return Out;
     }
-    if (RootExts.contains("VRM") && RootExts["VRM"].is_object() && RootExts["VRM"].contains("secondaryAnimation") &&
-        RootExts["VRM"]["secondaryAnimation"].is_object()) {
-        ExtractVrm0SecondaryAnimation(RootExts["VRM"]["secondaryAnimation"], Out);
+    if (RootExtensions.contains("VRM") && RootExtensions["VRM"].is_object() &&
+        RootExtensions["VRM"].contains("secondaryAnimation") &&
+        RootExtensions["VRM"]["secondaryAnimation"].is_object()) {
+        ExtractVrm0SecondaryAnimation(RootExtensions["VRM"]["secondaryAnimation"], Out);
     }
     return Out;
 }
 
-asset::SpringBoneSetDesc BuildCookedSpringBones(
+asset::SpringBoneSetDescription BuildCookedSpringBones(
     const VrmRawSpringBoneData& Raw,
     const asset::SkeletonAssetData& UnifiedSkeleton,
     const std::unordered_map<usize, u32>& NodeToUnifiedJointIndex,
     bool NormalizedFromNegativeZ
 ) {
-    asset::SpringBoneSetDesc Out{};
+    asset::SpringBoneSetDescription Out{};
     if (Raw.IsEmpty() || UnifiedSkeleton.Joints.empty()) {
         return Out;
     }
@@ -318,85 +324,86 @@ asset::SpringBoneSetDesc BuildCookedSpringBones(
 
     // Colliders attached to nodes outside the cooked skeleton are dropped (indices remapped).
     std::vector<i32> ColliderRemap(Raw.Colliders.size(), -1);
-    for (usize Idx = 0; Idx < Raw.Colliders.size(); ++Idx) {
-        const VrmRawSpringCollider& Src = Raw.Colliders[Idx];
-        const i32 JointIdx = FindJoint(Src.NodeIndex);
-        if (JointIdx < 0) {
+    for (usize Index = 0; Index < Raw.Colliders.size(); ++Index) {
+        const VrmRawSpringCollider& Source = Raw.Colliders[Index];
+        const i32 JointIndex = FindJoint(Source.NodeIndex);
+        if (JointIndex < 0) {
             continue;
         }
-        asset::SpringBoneColliderDesc Dst{};
-        Dst.JointIndex = JointIdx;
-        Dst.JointName = UnifiedSkeleton.Joints[static_cast<usize>(JointIdx)].Name;
-        Dst.Shape = Src.Shape;
-        Dst.Offset = Src.Offset;
-        Dst.Tail = (Src.Shape == asset::SpringBoneColliderShape::Capsule) ? Src.Tail : Src.Offset;
-        Dst.Radius = Src.Radius;
-        ColliderRemap[Idx] = static_cast<i32>(Out.Colliders.size());
-        Out.Colliders.push_back(std::move(Dst));
+        asset::SpringBoneColliderDescription Destination{};
+        Destination.JointIndex = JointIndex;
+        Destination.JointName = UnifiedSkeleton.Joints[static_cast<usize>(JointIndex)].Name;
+        Destination.Shape = Source.Shape;
+        Destination.Offset = Source.Offset;
+        Destination.Tail = (Source.Shape == asset::SpringBoneColliderShape::Capsule) ? Source.Tail : Source.Offset;
+        Destination.Radius = Source.Radius;
+        ColliderRemap[Index] = static_cast<i32>(Out.Colliders.size());
+        Out.Colliders.push_back(std::move(Destination));
     }
 
     // Collider groups keep their source indices so spring references stay valid.
     Out.ColliderGroups.reserve(Raw.ColliderGroups.size());
-    for (const VrmRawSpringColliderGroup& Src : Raw.ColliderGroups) {
-        asset::SpringBoneColliderGroupDesc Dst{};
-        Dst.Name = Src.Name;
-        for (const u32 RawIdx : Src.ColliderIndices) {
-            if (RawIdx < ColliderRemap.size() && ColliderRemap[RawIdx] >= 0) {
-                Dst.ColliderIndices.push_back(static_cast<u32>(ColliderRemap[RawIdx]));
+    for (const VrmRawSpringColliderGroup& Source : Raw.ColliderGroups) {
+        asset::SpringBoneColliderGroupDescription Destination{};
+        Destination.Name = Source.Name;
+        for (const u32 RawIndex : Source.ColliderIndices) {
+            if (RawIndex < ColliderRemap.size() && ColliderRemap[RawIndex] >= 0) {
+                Destination.ColliderIndices.push_back(static_cast<u32>(ColliderRemap[RawIndex]));
             }
         }
-        Out.ColliderGroups.push_back(std::move(Dst));
+        Out.ColliderGroups.push_back(std::move(Destination));
     }
 
     std::vector<std::vector<u32>> Children(JointCount);
-    for (usize JIdx = 0; JIdx < JointCount; ++JIdx) {
-        const i32 Parent = UnifiedSkeleton.Joints[JIdx].ParentIndex;
+    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
+        const i32 Parent = UnifiedSkeleton.Joints[JIndex].ParentIndex;
         if (Parent >= 0 && std::cmp_less(Parent, JointCount)) {
-            Children[static_cast<usize>(Parent)].push_back(static_cast<u32>(JIdx));
+            Children[static_cast<usize>(Parent)].push_back(static_cast<u32>(JIndex));
         }
     }
 
     // Every skeleton joint is simulated by at most one chain.
     std::vector<u8> JointUsed(JointCount, 0u);
 
-    const auto FillSpringCommon = [&](const VrmRawSpring& Src, asset::SpringBoneSpringDesc& Dst) {
-        for (const u32 GroupIdx : Src.ColliderGroupIndices) {
-            if (GroupIdx < Out.ColliderGroups.size()) {
-                Dst.ColliderGroupIndices.push_back(GroupIdx);
+    const auto FillSpringCommon = [&](const VrmRawSpring& Source, asset::SpringBoneSpringDescription& Destination) {
+        for (const u32 GroupIndex : Source.ColliderGroupIndices) {
+            if (GroupIndex < Out.ColliderGroups.size()) {
+                Destination.ColliderGroupIndices.push_back(GroupIndex);
             }
         }
-        if (const i32 CenterJoint = FindJoint(Src.CenterNodeIndex); CenterJoint >= 0) {
-            Dst.CenterJointIndex = CenterJoint;
-            Dst.CenterJointName = UnifiedSkeleton.Joints[static_cast<usize>(CenterJoint)].Name;
+        if (const i32 CenterJoint = FindJoint(Source.CenterNodeIndex); CenterJoint >= 0) {
+            Destination.CenterJointIndex = CenterJoint;
+            Destination.CenterJointName = UnifiedSkeleton.Joints[static_cast<usize>(CenterJoint)].Name;
         }
     };
 
-    for (const VrmRawSpring& Src : Raw.Springs) {
-        if (!Src.ExpandDescendants) {
+    for (const VrmRawSpring& Source : Raw.Springs) {
+        if (!Source.ExpandDescendants) {
             // VRM 1.0: explicit chain. Stop at the first joint missing from the cooked skeleton; a
             // missing final tail node directly below the previous joint becomes a virtual tail.
-            asset::SpringBoneSpringDesc Dst{};
-            Dst.Name = Src.Name;
-            FillSpringCommon(Src, Dst);
-            for (usize Idx = 0; Idx < Src.Joints.size(); ++Idx) {
-                const VrmRawSpringJoint& RawJoint = Src.Joints[Idx];
-                const i32 JointIdx = FindJoint(RawJoint.NodeIndex);
-                if (JointIdx < 0) {
-                    if (Idx + 1u == Src.Joints.size() && !Dst.Joints.empty()) {
-                        Dst.EndTailLocalOffset = RawJoint.NodeLocalTranslation;
+            asset::SpringBoneSpringDescription Destination{};
+            Destination.Name = Source.Name;
+            FillSpringCommon(Source, Destination);
+            for (usize Index = 0; Index < Source.Joints.size(); ++Index) {
+                const VrmRawSpringJoint& RawJoint = Source.Joints[Index];
+                const i32 JointIndex = FindJoint(RawJoint.NodeIndex);
+                if (JointIndex < 0) {
+                    if (Index + 1u == Source.Joints.size() && !Destination.Joints.empty()) {
+                        Destination.EndTailLocalOffset = RawJoint.NodeLocalTranslation;
                     }
                     break;
                 }
-                const auto JointU = static_cast<usize>(JointIdx);
+                const auto JointU = static_cast<usize>(JointIndex);
                 if (JointUsed[JointU] != 0u) {
                     break;
                 }
                 // Chains must follow the skeleton hierarchy (each joint a child of the previous one).
-                if (!Dst.Joints.empty() && UnifiedSkeleton.Joints[JointU].ParentIndex != Dst.Joints.back().JointIndex) {
+                if (!Destination.Joints.empty() &&
+                    UnifiedSkeleton.Joints[JointU].ParentIndex != Destination.Joints.back().JointIndex) {
                     break;
                 }
                 JointUsed[JointU] = 1u;
-                Dst.Joints.push_back(MakeJointDesc(
+                Destination.Joints.push_back(MakeJointDescription(
                     RawJoint,
                     UnifiedSkeleton.Joints[JointU].Name,
                     static_cast<u32>(JointU),
@@ -404,15 +411,16 @@ asset::SpringBoneSetDesc BuildCookedSpringBones(
                 ));
                 for (const i32 SideNode : RawJoint.SideNodeIndices) {
                     if (const i32 SideJoint = FindJoint(SideNode); SideJoint >= 0) {
-                        Dst.Joints.back().SideJointNames.push_back(
+                        Destination.Joints.back().SideJointNames.push_back(
                             UnifiedSkeleton.Joints[static_cast<usize>(SideJoint)].Name
                         );
                     }
                 }
             }
-            const bool HasVirtualTail = glm::dot(Dst.EndTailLocalOffset, Dst.EndTailLocalOffset) > 1e-12f;
-            if (Dst.Joints.size() >= 2u || (Dst.Joints.size() == 1u && HasVirtualTail)) {
-                Out.Springs.push_back(std::move(Dst));
+            const bool HasVirtualTail =
+                glm::dot(Destination.EndTailLocalOffset, Destination.EndTailLocalOffset) > 1e-12f;
+            if (Destination.Joints.size() >= 2u || (Destination.Joints.size() == 1u && HasVirtualTail)) {
+                Out.Springs.push_back(std::move(Destination));
             }
             continue;
         }
@@ -420,7 +428,7 @@ asset::SpringBoneSetDesc BuildCookedSpringBones(
         // VRM 0.x: every descendant of each root bone is a spring joint swinging toward its first child
         // (leaf bones toward a virtual 7 cm tail). Branches are split into separate linear chains.
         usize ChainOrdinal = 0;
-        for (const VrmRawSpringJoint& RawRoot : Src.Joints) {
+        for (const VrmRawSpringJoint& RawRoot : Source.Joints) {
             const i32 RootJoint = FindJoint(RawRoot.NodeIndex);
             if (RootJoint < 0) {
                 continue;
@@ -429,43 +437,46 @@ asset::SpringBoneSetDesc BuildCookedSpringBones(
             usize PendingCursor = 0;
             while (PendingCursor < PendingChainStarts.size()) {
                 u32 Cursor = PendingChainStarts[PendingCursor++];
-                asset::SpringBoneSpringDesc Dst{};
-                Dst.Name = std::format("{}#{}", Src.Name, ChainOrdinal);
-                FillSpringCommon(Src, Dst);
+                asset::SpringBoneSpringDescription Destination{};
+                Destination.Name = std::format("{}#{}", Source.Name, ChainOrdinal);
+                FillSpringCommon(Source, Destination);
                 while (JointUsed[Cursor] == 0u) {
                     JointUsed[Cursor] = 1u;
-                    Dst.Joints.push_back(
-                        MakeJointDesc(RawRoot, UnifiedSkeleton.Joints[Cursor].Name, Cursor, NormalizedFromNegativeZ)
-                    );
+                    Destination.Joints.push_back(MakeJointDescription(
+                        RawRoot,
+                        UnifiedSkeleton.Joints[Cursor].Name,
+                        Cursor,
+                        NormalizedFromNegativeZ
+                    ));
                     const std::vector<u32>& Kids = Children[Cursor];
                     if (Kids.empty()) {
                         break;
                     }
-                    for (usize KidIdx = 1; KidIdx < Kids.size(); ++KidIdx) {
-                        PendingChainStarts.push_back(Kids[KidIdx]);
+                    for (usize KidIndex = 1; KidIndex < Kids.size(); ++KidIndex) {
+                        PendingChainStarts.push_back(Kids[KidIndex]);
                     }
                     Cursor = Kids[0];
                 }
-                if (Dst.Joints.empty()) {
+                if (Destination.Joints.empty()) {
                     continue;
                 }
-                const auto LastU = static_cast<usize>(Dst.Joints.back().JointIndex);
+                const auto LastU = static_cast<usize>(Destination.Joints.back().JointIndex);
                 if (Children[LastU].empty()) {
                     // Extend the parent -> leaf direction by 7 cm, expressed in the leaf joint's local frame.
-                    const asset::SkeletonJointDesc& Leaf = UnifiedSkeleton.Joints[LastU];
+                    const asset::SkeletonJointDescription& Leaf = UnifiedSkeleton.Joints[LastU];
                     const core::Vec3 DirectionInParent =
                         SafeDirection(Leaf.BindTranslation, core::Vec3{0.0f, -1.0f, 0.0f});
                     const core::Vec3 DirectionLocal = glm::inverse(Leaf.BindRotation) * DirectionInParent;
-                    Dst.EndTailLocalOffset = DirectionLocal * Vrm0VirtualTailLengthM;
+                    Destination.EndTailLocalOffset = DirectionLocal * Vrm0VirtualTailLengthM;
                 }
                 ++ChainOrdinal;
-                Out.Springs.push_back(std::move(Dst));
+                Out.Springs.push_back(std::move(Destination));
             }
         }
     }
 
     if (Out.Springs.empty()) {
-        return asset::SpringBoneSetDesc{};
+        return asset::SpringBoneSetDescription{};
     }
     return Out;
 }

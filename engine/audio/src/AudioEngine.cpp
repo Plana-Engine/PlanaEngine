@@ -207,7 +207,7 @@ AudioStreamHandle AudioEngine::OpenStreamFromMemory(
     if (IsAssetContainer(EncodedBytes)) {
         NewStream->Source = StreamSource::Paudio;
         NewStream->Paudio = std::make_unique<PaudioSource>();
-        if (!InitPaudioSource(std::move(EncodedBytes), *NewStream->Paudio, OutError)) {
+        if (!InitializePaudioSource(std::move(EncodedBytes), *NewStream->Paudio, OutError)) {
             OutError = std::format("audio stream '{}': {}", DebugName, OutError);
             return {};
         }

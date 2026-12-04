@@ -47,11 +47,11 @@ public:
     void SetDynamicText(std::string_view Text) noexcept;
 
 private:
-    struct RawZoneCtx {
+    struct RawZoneContext {
         u32 Id = 0;
         i32 Active = 0;
     };
-    RawZoneCtx Ctx{};
+    RawZoneContext Context{};
 };
 
 #define PLANA_PROFILE_CONCAT_INNER(A, B) A##B
@@ -71,8 +71,8 @@ private:
     )
 #define PLANA_PROFILE_SCOPE(ZoneNameLiteral) PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, 0u)
 #define PLANA_PROFILE_THREAD(ThreadNameLiteral) ::plana::core::Profiler::SetThreadName(ThreadNameLiteral)
-#define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpr) \
-    ::plana::core::Profiler::PlotValue((PlotNameLiteral), static_cast<::plana::f64>(ValueExpr))
+#define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpression) \
+    ::plana::core::Profiler::PlotValue((PlotNameLiteral), static_cast<::plana::f64>(ValueExpression))
 
 #else
 
@@ -80,7 +80,7 @@ private:
 #define PLANA_PROFILE_SCOPE(ZoneNameLiteral) ((void)(ZoneNameLiteral))
 #define PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, ColorHex) ((void)(ZoneNameLiteral), (void)(ColorHex))
 #define PLANA_PROFILE_THREAD(ThreadNameLiteral) ((void)(ThreadNameLiteral))
-#define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpr) ((void)(PlotNameLiteral), (void)(ValueExpr))
+#define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpression) ((void)(PlotNameLiteral), (void)(ValueExpression))
 
 #endif
 

@@ -23,18 +23,18 @@ f64 ComputeLuma(const u8* Rgba) noexcept {
 }
 
 // Block-averaged 8x8 Structural Similarity Index (Wang et al. 2004, L = 1.0).
-f64 ComputeMeanSsim(const ImageRgba8& ImgA, const ImageRgba8& ImgB) noexcept {
+f64 ComputeMeanSsim(const ImageRgba8& ImageA, const ImageRgba8& ImageB) noexcept {
     constexpr u32 WindowSize = 8;
     constexpr f64 C1 = (0.01 * 1.0) * (0.01 * 1.0);
     constexpr f64 C2 = (0.03 * 1.0) * (0.03 * 1.0);
 
-    const u32 Width = ImgA.Width;
-    const u32 Height = ImgA.Height;
+    const u32 Width = ImageA.Width;
+    const u32 Height = ImageA.Height;
     if (Width == 0 || Height == 0) {
         return 0.0;
     }
 
-    f64 SsimAccum = 0.0;
+    f64 SsimAccumulated = 0.0;
     u64 BlockCount = 0;
 
     for (u32 BaseY = 0; BaseY < Height; BaseY += WindowSize) {
@@ -51,8 +51,8 @@ f64 ComputeMeanSsim(const ImageRgba8& ImgA, const ImageRgba8& ImgB) noexcept {
             for (u32 Py = BaseY; Py < EndY; ++Py) {
                 for (u32 Px = BaseX; Px < EndX; ++Px) {
                     const usize Offset = (static_cast<usize>(Py) * Width + static_cast<usize>(Px)) * 4ULL;
-                    SumA += ComputeLuma(&ImgA.Pixels[Offset]);
-                    SumB += ComputeLuma(&ImgB.Pixels[Offset]);
+                    SumA += ComputeLuma(&ImageA.Pixels[Offset]);
+                    SumB += ComputeLuma(&ImageB.Pixels[Offset]);
                 }
             }
 
@@ -65,27 +65,27 @@ f64 ComputeMeanSsim(const ImageRgba8& ImgA, const ImageRgba8& ImgB) noexcept {
             for (u32 Py = BaseY; Py < EndY; ++Py) {
                 for (u32 Px = BaseX; Px < EndX; ++Px) {
                     const usize Offset = (static_cast<usize>(Py) * Width + static_cast<usize>(Px)) * 4ULL;
-                    const f64 DiffA = ComputeLuma(&ImgA.Pixels[Offset]) - MeanA;
-                    const f64 DiffB = ComputeLuma(&ImgB.Pixels[Offset]) - MeanB;
+                    const f64 DiffA = ComputeLuma(&ImageA.Pixels[Offset]) - MeanA;
+                    const f64 DiffB = ComputeLuma(&ImageB.Pixels[Offset]) - MeanB;
                     VarA += DiffA * DiffA;
                     VarB += DiffB * DiffB;
                     Covar += DiffA * DiffB;
                 }
             }
 
-            const f64 InvN = 1.0 / static_cast<f64>(Count);
-            VarA *= InvN;
-            VarB *= InvN;
-            Covar *= InvN;
+            const f64 InverseN = 1.0 / static_cast<f64>(Count);
+            VarA *= InverseN;
+            VarB *= InverseN;
+            Covar *= InverseN;
 
             const f64 Numerator = (2.0 * MeanA * MeanB + C1) * (2.0 * Covar + C2);
             const f64 Denominator = (MeanA * MeanA + MeanB * MeanB + C1) * (VarA + VarB + C2);
-            SsimAccum += (Denominator > 0.0) ? (Numerator / Denominator) : 1.0;
+            SsimAccumulated += (Denominator > 0.0) ? (Numerator / Denominator) : 1.0;
             ++BlockCount;
         }
     }
 
-    return BlockCount > 0 ? (SsimAccum / static_cast<f64>(BlockCount)) : 0.0;
+    return BlockCount > 0 ? (SsimAccumulated / static_cast<f64>(BlockCount)) : 0.0;
 }
 
 }  // namespace
@@ -254,15 +254,15 @@ ImageDiffResult CompareGoldenImage(
     u8 MaxDelta = 0;
     usize DifferingPixels = 0;
 
-    for (usize PxIdx = 0; PxIdx < PixelCount; ++PxIdx) {
-        const usize Base = PxIdx * 4ULL;
+    for (usize PxIndex = 0; PxIndex < PixelCount; ++PxIndex) {
+        const usize Base = PxIndex * 4ULL;
         u8 PixelMaxDelta = 0;
-        for (usize Chan = 0; Chan < 4ULL; ++Chan) {
+        for (usize Channel = 0; Channel < 4ULL; ++Channel) {
             const i32 Diff =
-                static_cast<i32>(Actual.Pixels[Base + Chan]) - static_cast<i32>(Expected.Pixels[Base + Chan]);
-            const auto AbsDiff = static_cast<u8>(std::abs(Diff));
-            PixelMaxDelta = std::max(PixelMaxDelta, AbsDiff);
-            MaxDelta = std::max(MaxDelta, AbsDiff);
+                static_cast<i32>(Actual.Pixels[Base + Channel]) - static_cast<i32>(Expected.Pixels[Base + Channel]);
+            const auto AbsoluteDiff = static_cast<u8>(std::abs(Diff));
+            PixelMaxDelta = std::max(PixelMaxDelta, AbsoluteDiff);
+            MaxDelta = std::max(MaxDelta, AbsoluteDiff);
 
             const f64 NormalizedDiff = static_cast<f64>(Diff) / 255.0;
             SumSquaredError += NormalizedDiff * NormalizedDiff;

@@ -70,7 +70,7 @@
 **판단 [추론]**
 - Bevy의 0.20 노트가 밝힌 문제(동률 해소가 임의적이라 무관한 변경에 순서가 흔들림)는 **Plana가 등록 순서 동률로 이미 피한 문제**입니다. Bevy조차 모호성 검출을 기본으로 끄고, 문제를 드러내는 도구로 검출 대신 무작위화를 택했다는 점은 "순서만으로 충분, M9 모호성 검사 없음" 결정과 맞습니다.
 - `chain_weak`는 Unity 문서 2.3에서 정리한 "해결된 순서 + 충돌 간선" 병렬 DAG와 같은 발상입니다. Bevy가 "보이지 않는 의존은 지키지 않는다"고 명시한 것은, Plana가 나중에 병렬화할 때 **읽기/쓰기 구분 검증과 리소스 접근 기록이 선행 조건**이라는 기존 판단(Unity 문서 4장 1·2번)을 다시 확인해 줍니다. 새 제안은 없습니다.
-- Bevy의 세트 계층·실행 조건·여러 스케줄은 Plana에 들일 이유가 없습니다. 위 "조용히 무시되는 순서 지정" 함정이 바로 이 유연성의 비용이고, Plana는 다른 단계의 이름을 After에 쓰면 "이미 만족", 뒤 단계면 빌드 오류로 처리해 같은 함정을 막고 있습니다(`SystemDesc` 주석).
+- Bevy의 세트 계층·실행 조건·여러 스케줄은 Plana에 들일 이유가 없습니다. 위 "조용히 무시되는 순서 지정" 함정이 바로 이 유연성의 비용이고, Plana는 다른 단계의 이름을 After에 쓰면 "이미 만족", 뒤 단계면 빌드 오류로 처리해 같은 함정을 막고 있습니다(`SystemDescription` 주석).
 
 ### 2.3 Commands와 동기화 지점
 
@@ -129,7 +129,7 @@
 ### 2.7 관계(Relationships)와 계층
 
 **Bevy [문서]** ([relationship/mod.rs](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_ecs/src/relationship/mod.rs), [hierarchy.rs](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_ecs/src/hierarchy.rs))
-- 관계는 한 방향 컴포넌트(`Relationship`, 예: `ChildOf(Entity)`)가 "source of truth"이고, 대상 엔티티의 `RelationshipTarget`(예: `Children(Vec<Entity>)`)은 훅이 즉시 유지하는 역방향 목록입니다. 대상 목록은 직접 고치지 못하게 필드를 비공개로 강제합니다.
+- 관계는 한 방향 컴포넌트(`Relationship`, 예: `ChildOf(Entity)`)가 "source of truth"이고, 대상 엔티티의 `RelationshipTarget`(예: `Children(Vector<Entity>)`)은 훅이 즉시 유지하는 역방향 목록입니다. 대상 목록은 직접 고치지 못하게 필드를 비공개로 강제합니다.
 - 일대다 또는 일대일만 됩니다(source는 대상 하나). `linked_spawn`이면 대상이 despawn될 때 source도 despawn됩니다. `Children`은 `linked_spawn`이라 "When a parent is despawned, all children (and their descendants) will also be despawned". 자기 참조는 기본 금지(0.19에 `allow_self_referential` 추가).
 - `Children`은 정렬 API(`sort_by` 등)가 있어 자식 순서를 명시적으로 관리합니다.
 - 계층 쿼리를 숨기는 "비활성화"는 기본 쿼리 필터로 구현합니다. `Disabled`(또는 사용자 정의 `Prefab` 같은 비활성 컴포넌트)가 있으면 그것을 언급하지 않는 쿼리에서 빠지고, 이 필터는 모든 쿼리에 "a small performance cost"를 더합니다([entity_disabling.rs](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_ecs/src/entity_disabling.rs)).

@@ -30,15 +30,16 @@ struct VrmRawSpringJoint {
     f32 HitRadius = 0.0f;
     f32 Stiffness = 1.0f;
     f32 GravityPower = 0.0f;
-    core::Vec3 GravityDir{0.0f, -1.0f, 0.0f};
+    core::Vec3 GravityDirection{0.0f, -1.0f, 0.0f};
     f32 DragForce = 0.5f;
     // Plana extension (`extras.plana.maxAngle`, radians, VRM 1.0 joints only); 0 = unlimited.
     f32 MaxAngleRad = 0.0f;
-    // Plana extension (`extras.plana.rigid`, VRM 1.0 joints only): the joint cannot swing (see SpringBoneJointDesc).
+    // Plana extension (`extras.plana.rigid`, VRM 1.0 joints only): the joint cannot swing (see
+    // SpringBoneJointDescription).
     bool Rigid = false;
-    // Plana extension (`extras.plana.posePull`, VRM 1.0 joints only): see SpringBoneJointDesc::PosePull.
+    // Plana extension (`extras.plana.posePull`, VRM 1.0 joints only): see SpringBoneJointDescription::PosePull.
     f32 PosePull = 0.0f;
-    // Plana extension (`extras.plana.sideJoints`, glTF nodes, VRM 1.0 joints only): see SpringBoneJointDesc.
+    // Plana extension (`extras.plana.sideJoints`, glTF nodes, VRM 1.0 joints only): see SpringBoneJointDescription.
     std::vector<i32> SideNodeIndices;
     // glTF node local translation (used when a VRM 1.0 tail node is not part of the cooked skeleton).
     core::Vec3 NodeLocalTranslation{0.0f, 0.0f, 0.0f};
@@ -75,7 +76,7 @@ struct VrmRawSpringBoneData {
 // `.avatar.json` SpringBone description (joints referenced by skeleton joint name). World-space gravity
 // directions follow the same -Z -> +Z facing normalization (180 degrees around +Y) as the cooked meshes;
 // joint-local collider offsets are invariant under that normalization.
-[[nodiscard]] asset::SpringBoneSetDesc BuildCookedSpringBones(
+[[nodiscard]] asset::SpringBoneSetDescription BuildCookedSpringBones(
     const VrmRawSpringBoneData& Raw,
     const asset::SkeletonAssetData& UnifiedSkeleton,
     const std::unordered_map<usize, u32>& NodeToUnifiedJointIndex,

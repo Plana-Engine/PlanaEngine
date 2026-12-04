@@ -3,7 +3,7 @@
 #include <span>
 #include <vector>
 
-#include "plana/anim/AnimTypes.h"
+#include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetTypes.h"
 
 namespace plana::anim {

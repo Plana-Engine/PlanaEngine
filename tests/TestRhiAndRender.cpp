@@ -7,7 +7,7 @@
 #include <string_view>
 
 #include "TestGpu.h"
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -51,18 +51,18 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
         plana::rhi::TextureHandle{.Index = 4, .Generation = 1},
         ResourceState::Undefined
     );
-    const auto DeadTex = Graph.ImportTexture(
+    const auto DeadTexture = Graph.ImportTexture(
         "UnusedScratch",
         plana::rhi::TextureHandle{.Index = 3, .Generation = 1},
         ResourceState::Undefined
     );
-    const auto ReadbackBuf =
+    const auto ReadbackBuffer =
         Graph.ImportBuffer("Readback", plana::rhi::BufferHandle{.Index = 1, .Generation = 1}, ResourceState::Undefined);
 
     Graph.AddPass(
         "DeadUnusedPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(DeadTex, true);
+            Builder.WriteColor(DeadTexture, true);
         },
         [](plana::rhi::CommandList&) {}
     );
@@ -89,8 +89,8 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     Graph.AddPass(
         "FinalReadbackPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadTexture(PostColorTarget, ResourceState::TransferSrc);
-            Builder.WriteBuffer(ReadbackBuf, ResourceState::TransferDst);
+            Builder.ReadTexture(PostColorTarget, ResourceState::TransferSource);
+            Builder.WriteBuffer(ReadbackBuffer, ResourceState::TransferDestination);
             Builder.MarkSideEffect();
         },
         [](plana::rhi::CommandList&) {}
@@ -113,13 +113,13 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
 
     // Verify cycle rejection
     RenderGraph CyclicGraph;
-    const auto TexA = CyclicGraph.ImportTexture(
-        "TexA",
+    const auto TextureA = CyclicGraph.ImportTexture(
+        "TextureA",
         plana::rhi::TextureHandle{.Index = 1, .Generation = 1},
         ResourceState::Undefined
     );
-    const auto TexB = CyclicGraph.ImportTexture(
-        "TexB",
+    const auto TextureB = CyclicGraph.ImportTexture(
+        "TextureB",
         plana::rhi::TextureHandle{.Index = 2, .Generation = 1},
         ResourceState::Undefined
     );
@@ -127,8 +127,8 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     CyclicGraph.AddPass(
         "PassA",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadTexture(TexB);
-            Builder.WriteColor(TexA);
+            Builder.ReadTexture(TextureB);
+            Builder.WriteColor(TextureA);
             Builder.MarkSideEffect();
         },
         [](plana::rhi::CommandList&) {}
@@ -137,8 +137,8 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     CyclicGraph.AddPass(
         "PassB",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadTexture(TexA);
-            Builder.WriteColor(TexB);
+            Builder.ReadTexture(TextureA);
+            Builder.WriteColor(TextureB);
             Builder.MarkSideEffect();
         },
         [](plana::rhi::CommandList&) {}
@@ -173,13 +173,13 @@ TEST_CASE("Mesh LOD uses the distance to a submesh's bounds, not its centre", "[
 }
 
 TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata", "[rhi][slang]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::rhi::ShaderCompiler Compiler;
     REQUIRE(Compiler.Initialize());
 
-    const char* ComputeShaderSrc = R"(
+    const char* ComputeShaderSource = R"(
         struct DispatchParams {
             float4 ScaleBias;
             uint ElementCount;
@@ -201,7 +201,7 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     const auto Compiled = Compiler.Compile(
         plana::rhi::ShaderCompileRequest{
             .ModuleName = "UnitTestCompute",
-            .SourceCode = ComputeShaderSrc,
+            .SourceCode = ComputeShaderSource,
             .EntryPoint = "ComputeMain",
             .Stage = plana::rhi::ShaderStage::Compute,
         }
@@ -231,43 +231,43 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     REQUIRE_FALSE(Invalid.Diagnostics.empty());
 
     Compiler.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("GoldenImage PNG round-trip and SSIM/RMSE threshold comparison", "[render][golden]") {
-    plana::render::ImageRgba8 BaseImg{};
-    BaseImg.Width = 64;
-    BaseImg.Height = 64;
-    BaseImg.Pixels.resize(64ULL * 64ULL * 4ULL, 255);
+    plana::render::ImageRgba8 BaseImage{};
+    BaseImage.Width = 64;
+    BaseImage.Height = 64;
+    BaseImage.Pixels.resize(64ULL * 64ULL * 4ULL, 255);
 
-    for (plana::u32 Py = 0; Py < BaseImg.Height; ++Py) {
-        for (plana::u32 Px = 0; Px < BaseImg.Width; ++Px) {
-            const plana::usize Off = (static_cast<plana::usize>(Py) * BaseImg.Width + Px) * 4ULL;
-            BaseImg.Pixels[Off + 0] = static_cast<plana::u8>(Px * 4u);
-            BaseImg.Pixels[Off + 1] = static_cast<plana::u8>(Py * 4u);
-            BaseImg.Pixels[Off + 2] = 128u;
-            BaseImg.Pixels[Off + 3] = 255u;
+    for (plana::u32 Py = 0; Py < BaseImage.Height; ++Py) {
+        for (plana::u32 Px = 0; Px < BaseImage.Width; ++Px) {
+            const plana::usize Off = (static_cast<plana::usize>(Py) * BaseImage.Width + Px) * 4ULL;
+            BaseImage.Pixels[Off + 0] = static_cast<plana::u8>(Px * 4u);
+            BaseImage.Pixels[Off + 1] = static_cast<plana::u8>(Py * 4u);
+            BaseImage.Pixels[Off + 2] = 128u;
+            BaseImage.Pixels[Off + 3] = 255u;
         }
     }
 
-    const auto IdentityDiff = plana::render::CompareGoldenImage(BaseImg, BaseImg);
+    const auto IdentityDiff = plana::render::CompareGoldenImage(BaseImage, BaseImage);
     REQUIRE(IdentityDiff.Passed);
     REQUIRE(IdentityDiff.Rmse == Catch::Approx(0.0).margin(1e-9));
     REQUIRE(IdentityDiff.Ssim == Catch::Approx(1.0).margin(1e-9));
 
     // Minor 1-LSB perturbation passes default hardware <-> Lavapipe tolerances
-    plana::render::ImageRgba8 SlightlyJittered = BaseImg;
-    for (plana::usize Idx = 0; Idx < SlightlyJittered.Pixels.size(); Idx += 16) {
-        if (SlightlyJittered.Pixels[Idx] < 254) {
-            SlightlyJittered.Pixels[Idx] += 1;
+    plana::render::ImageRgba8 SlightlyJittered = BaseImage;
+    for (plana::usize Index = 0; Index < SlightlyJittered.Pixels.size(); Index += 16) {
+        if (SlightlyJittered.Pixels[Index] < 254) {
+            SlightlyJittered.Pixels[Index] += 1;
         }
     }
-    const auto MinorDiff = plana::render::CompareGoldenImage(SlightlyJittered, BaseImg);
+    const auto MinorDiff = plana::render::CompareGoldenImage(SlightlyJittered, BaseImage);
     REQUIRE(MinorDiff.Passed);
     REQUIRE(MinorDiff.Ssim > 0.99);
 
     // Major visual corruption fails Golden Image check and populates heatmap
-    plana::render::ImageRgba8 Corrupted = BaseImg;
+    plana::render::ImageRgba8 Corrupted = BaseImage;
     for (plana::u32 Py = 16; Py < 48; ++Py) {
         for (plana::u32 Px = 16; Px < 48; ++Px) {
             const plana::usize Off = (static_cast<plana::usize>(Py) * Corrupted.Width + Px) * 4ULL;
@@ -277,26 +277,27 @@ TEST_CASE("GoldenImage PNG round-trip and SSIM/RMSE threshold comparison", "[ren
         }
     }
     plana::render::ImageRgba8 Heatmap{};
-    const auto MajorDiff = plana::render::CompareGoldenImage(Corrupted, BaseImg, {}, &Heatmap);
+    const auto MajorDiff = plana::render::CompareGoldenImage(Corrupted, BaseImage, {}, &Heatmap);
     REQUIRE_FALSE(MajorDiff.Passed);
     REQUIRE(Heatmap.IsValid());
 
-    const std::filesystem::path TempPng = plana::test::MakeUniqueTempPath("plana_golden_roundtrip_test", ".png");
-    REQUIRE(plana::render::SavePng(TempPng, BaseImg));
+    const std::filesystem::path TemporaryPng =
+        plana::test::MakeUniqueTemporaryPath("plana_golden_roundtrip_test", ".png");
+    REQUIRE(plana::render::SavePng(TemporaryPng, BaseImage));
 
     plana::render::ImageRgba8 Loaded{};
-    REQUIRE(plana::render::LoadPng(TempPng, Loaded));
-    const auto RoundTripDiff = plana::render::CompareGoldenImage(Loaded, BaseImg);
+    REQUIRE(plana::render::LoadPng(TemporaryPng, Loaded));
+    const auto RoundTripDiff = plana::render::CompareGoldenImage(Loaded, BaseImage);
     REQUIRE(RoundTripDiff.MaxChannelDelta == 0);
     std::error_code Ec;
-    std::filesystem::remove(TempPng, Ec);
+    std::filesystem::remove(TemporaryPng, Ec);
 }
 
 TEST_CASE(
     "Vulkan 1.3 Headless Renderer, Validation Layers=0, Camera-Relative LWC, and Golden Diff",
     "[rhi][render][golden]"
 ) {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::render::Renderer OffscreenRenderer;
@@ -309,61 +310,61 @@ TEST_CASE(
     Config.DemoScene = plana::render::DemoSceneKind::Triangle;
 
     if (!OffscreenRenderer.Initialize(Config)) {
-        plana::core::Logger::SetConsoleEnabled(PrevConsole);
+        plana::core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 physical device available on host; skipping GPU visual test");
     }
 
-    auto& RhiDev = OffscreenRenderer.GetDevice();
-    REQUIRE(RhiDev.GetProperties().ApiVersionMajor >= 1);
-    REQUIRE(RhiDev.GetProperties().ApiVersionMinor >= 3);
-    REQUIRE(RhiDev.IsValidationEnabled());
+    auto& RhiDevice = OffscreenRenderer.GetDevice();
+    REQUIRE(RhiDevice.GetProperties().ApiVersionMajor >= 1);
+    REQUIRE(RhiDevice.GetProperties().ApiVersionMinor >= 3);
+    REQUIRE(RhiDevice.IsValidationEnabled());
 
     // Test Buffer Device Address & Timeline Semaphore progression
-    const auto BdaBuf = RhiDev.CreateBuffer(
-        plana::rhi::BufferDesc{
+    const auto BdaBuffer = RhiDevice.CreateBuffer(
+        plana::rhi::BufferDescription{
             .SizeBytes = 256,
             .Usage = plana::rhi::BufferUsage::Storage | plana::rhi::BufferUsage::ShaderDeviceAddress,
             .Memory = plana::rhi::MemoryUsage::GpuOnly,
             .DebugName = "TestBdaBuffer",
         }
     );
-    REQUIRE(BdaBuf.IsValid());
-    REQUIRE(RhiDev.GetBufferDeviceAddress(BdaBuf) != 0ULL);
-    RhiDev.DestroyBuffer(BdaBuf);
+    REQUIRE(BdaBuffer.IsValid());
+    REQUIRE(RhiDevice.GetBufferDeviceAddress(BdaBuffer) != 0ULL);
+    RhiDevice.DestroyBuffer(BdaBuffer);
 
     // 1. Render & verify Triangle Golden Image
     REQUIRE(OffscreenRenderer.RenderFrame(true));
-    plana::render::ImageRgba8 TriangleImg{};
-    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(TriangleImg));
+    plana::render::ImageRgba8 TriangleImage{};
+    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(TriangleImage));
 
     const std::filesystem::path GoldenDirectory = GetGoldenDirectory();
-    const std::filesystem::path TriGoldenPath = GoldenDirectory / "triangle_320x240.png";
-    if (!std::filesystem::exists(TriGoldenPath)) {
-        REQUIRE(plana::render::SavePng(TriGoldenPath, TriangleImg));
+    const std::filesystem::path TriangleGoldenPath = GoldenDirectory / "triangle_320x240.png";
+    if (!std::filesystem::exists(TriangleGoldenPath)) {
+        REQUIRE(plana::render::SavePng(TriangleGoldenPath, TriangleImage));
     }
 
-    plana::render::ImageRgba8 ExpectedTri{};
-    REQUIRE(plana::render::LoadPng(TriGoldenPath, ExpectedTri));
-    const auto TriDiff = plana::render::CompareGoldenImage(TriangleImg, ExpectedTri);
-    INFO("Triangle RMSE=" << TriDiff.Rmse << " SSIM=" << TriDiff.Ssim);
-    REQUIRE(TriDiff.Passed);
+    plana::render::ImageRgba8 ExpectedTriangle{};
+    REQUIRE(plana::render::LoadPng(TriangleGoldenPath, ExpectedTriangle));
+    const auto TriangleDiff = plana::render::CompareGoldenImage(TriangleImage, ExpectedTriangle);
+    INFO("Triangle RMSE=" << TriangleDiff.Rmse << " SSIM=" << TriangleDiff.Ssim);
+    REQUIRE(TriangleDiff.Passed);
 
     // 2. Render & verify Rotating Cube Golden Image at deterministic tick 10
     OffscreenRenderer.SetDemoScene(plana::render::DemoSceneKind::RotatingCube);
     OffscreenRenderer.SyncDemoScene(10, 10, 1.0 / 60.0);
     REQUIRE(OffscreenRenderer.RenderFrame(true));
 
-    plana::render::ImageRgba8 CubeImg{};
-    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(CubeImg));
+    plana::render::ImageRgba8 CubeImage{};
+    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(CubeImage));
 
     const std::filesystem::path CubeGoldenPath = GoldenDirectory / "rotating_cube_tick10_320x240.png";
     if (!std::filesystem::exists(CubeGoldenPath)) {
-        REQUIRE(plana::render::SavePng(CubeGoldenPath, CubeImg));
+        REQUIRE(plana::render::SavePng(CubeGoldenPath, CubeImage));
     }
 
     plana::render::ImageRgba8 ExpectedCube{};
     REQUIRE(plana::render::LoadPng(CubeGoldenPath, ExpectedCube));
-    const auto CubeDiff = plana::render::CompareGoldenImage(CubeImg, ExpectedCube);
+    const auto CubeDiff = plana::render::CompareGoldenImage(CubeImage, ExpectedCube);
     INFO("RotatingCube RMSE=" << CubeDiff.Rmse << " SSIM=" << CubeDiff.Ssim);
     REQUIRE(CubeDiff.Passed);
 
@@ -376,24 +377,24 @@ TEST_CASE(
         Scene.Camera.Forward = glm::normalize(plana::core::Vec3{0.0f, -0.41f, -1.0f});
         Scene.Camera.AspectRatio = 320.0f / 240.0f;
 
-        plana::render::RenderObject Obj{};
-        Obj.WorldPosition = plana::core::WorldPos64{WorldShift.x, WorldShift.y, WorldShift.z};
-        Obj.Rotation = glm::angleAxis(0.75f, plana::core::Vec3{0.0f, 1.0f, 0.0f});
-        Scene.Objects.push_back(Obj);
+        plana::render::RenderObject Object{};
+        Object.WorldPosition = plana::core::WorldPos64{WorldShift.x, WorldShift.y, WorldShift.z};
+        Object.Rotation = glm::angleAxis(0.75f, plana::core::Vec3{0.0f, 1.0f, 0.0f});
+        Scene.Objects.push_back(Object);
         return Scene;
     };
 
     OffscreenRenderer.SetRenderScene(MakeLwcScene({0.0, 0.0, 0.0}));
     REQUIRE(OffscreenRenderer.RenderFrame(true));
-    plana::render::ImageRgba8 OriginImg{};
-    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(OriginImg));
+    plana::render::ImageRgba8 OriginImage{};
+    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(OriginImage));
 
     OffscreenRenderer.SetRenderScene(MakeLwcScene({1000000.0, -500000.0, 750000.0}));
     REQUIRE(OffscreenRenderer.RenderFrame(true));
-    plana::render::ImageRgba8 FarWorldImg{};
-    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(FarWorldImg));
+    plana::render::ImageRgba8 FarWorldImage{};
+    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(FarWorldImage));
 
-    const auto LwcDiff = plana::render::CompareGoldenImage(FarWorldImg, OriginImg);
+    const auto LwcDiff = plana::render::CompareGoldenImage(FarWorldImage, OriginImage);
     REQUIRE(LwcDiff.MaxChannelDelta == 0);
     REQUIRE(LwcDiff.Rmse == Catch::Approx(0.0).margin(1e-12));
 
@@ -402,15 +403,15 @@ TEST_CASE(
     REQUIRE(RendererJson["initialized"] == true);
     REQUIRE(RendererJson["lit_cube_vs_reflection"]["push_constant_bytes"] == 128);
 
-    const auto ValStats = RhiDev.GetValidationStats();
-    INFO("Validation Errors=" << ValStats.ErrorCount << " Warnings=" << ValStats.WarningCount);
-    REQUIRE(ValStats.ErrorCount == 0);
-    REQUIRE(ValStats.WarningCount == 0);
+    const auto ValidationStats = RhiDevice.GetValidationStats();
+    INFO("Validation Errors=" << ValidationStats.ErrorCount << " Warnings=" << ValidationStats.WarningCount);
+    REQUIRE(ValidationStats.ErrorCount == 0);
+    REQUIRE(ValidationStats.WarningCount == 0);
 
     OffscreenRenderer.Shutdown();
 
     // 4. End-to-End CLI Headless Offscreen Render + Golden Image Verification
-    const std::filesystem::path CliOutPng = plana::test::MakeUniqueTempPath("plana_cli_m1_capture", ".png");
+    const std::filesystem::path CliOutPng = plana::test::MakeUniqueTemporaryPath("plana_cli_m1_capture", ".png");
     const std::string GoldenArg = CubeGoldenPath.string();
     const std::string CaptureArg = CliOutPng.string();
     const std::array<std::string_view, 13> CliArgs = {
@@ -436,31 +437,34 @@ TEST_CASE(
 #if !defined(PLANA_HEADLESS_ONLY)
     // 5. Real-time Windowed Swapchain Rendering verification (0 Validation Layer errors/warnings)
     plana::runtime::Runtime WindowRuntime;
-    plana::runtime::RuntimeConfig WinCfg{};
-    WinCfg.Mode = plana::runtime::RuntimeMode::Window;
-    WinCfg.Graphics = plana::runtime::GraphicsMode::Enabled;
-    WinCfg.EnableGpuValidation = true;
-    WinCfg.EnableVSync = false;
-    WinCfg.Window.Title = "PlanaEngine M1 Vulkan 1.3 Window Test";
-    WinCfg.Window.Width = 640;
-    WinCfg.Window.Height = 360;
-    WinCfg.Window.Hidden = true;
-    WinCfg.WorkerThreads = 2;
-    WinCfg.MaxFrames = 5;
+    plana::runtime::RuntimeConfig WindowConfig{};
+    WindowConfig.Mode = plana::runtime::RuntimeMode::Window;
+    WindowConfig.Graphics = plana::runtime::GraphicsMode::Enabled;
+    WindowConfig.EnableGpuValidation = true;
+    WindowConfig.EnableVSync = false;
+    WindowConfig.Window.Title = "PlanaEngine M1 Vulkan 1.3 Window Test";
+    WindowConfig.Window.Width = 640;
+    WindowConfig.Window.Height = 360;
+    WindowConfig.Window.Hidden = true;
+    WindowConfig.WorkerThreads = 2;
+    WindowConfig.MaxFrames = 5;
 
-    REQUIRE(WindowRuntime.Initialize(WinCfg));
+    REQUIRE(WindowRuntime.Initialize(WindowConfig));
     REQUIRE(WindowRuntime.IsGraphicsActive());
     REQUIRE(WindowRuntime.GetRenderer()->GetDevice().HasSwapchain());
 
     const auto WinStats = WindowRuntime.Run();
     REQUIRE(WinStats.FramesExecuted == 5);
 
-    const auto WinVal = WindowRuntime.GetRenderer()->GetDevice().GetValidationStats();
-    INFO("Window Validation Errors=" << WinVal.ErrorCount << " Warnings=" << WinVal.WarningCount);
-    REQUIRE(WinVal.ErrorCount == 0);
-    REQUIRE(WinVal.WarningCount == 0);
+    const auto WindowValidationStats = WindowRuntime.GetRenderer()->GetDevice().GetValidationStats();
+    INFO(
+        "Window Validation Errors=" << WindowValidationStats.ErrorCount
+                                    << " Warnings=" << WindowValidationStats.WarningCount
+    );
+    REQUIRE(WindowValidationStats.ErrorCount == 0);
+    REQUIRE(WindowValidationStats.WarningCount == 0);
     WindowRuntime.Shutdown();
 #endif
 
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

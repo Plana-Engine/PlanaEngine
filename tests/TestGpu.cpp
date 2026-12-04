@@ -26,11 +26,11 @@ CapturedLog& GetCapturedLog() {
     return Log;
 }
 
-std::string ReadEnvVar(const char* Name) {
+std::string ReadEnvironmentVar(const char* Name) {
 #if defined(_WIN32)
     char* Buffer = nullptr;
-    usize Len = 0;
-    if (_dupenv_s(&Buffer, &Len, Name) == 0 && Buffer != nullptr) {
+    usize Length = 0;
+    if (_dupenv_s(&Buffer, &Length, Name) == 0 && Buffer != nullptr) {
         std::string Result(Buffer);
         std::free(Buffer);
         return Result;
@@ -83,12 +83,12 @@ private:
 CATCH_REGISTER_LISTENER(LogCaptureListener)
 
 bool IsGpuRequired() {
-    const std::string Value = ReadEnvVar("PLANA_REQUIRE_GPU");
+    const std::string Value = ReadEnvironmentVar("PLANA_REQUIRE_GPU");
     return !Value.empty() && Value != "0";
 }
 
 bool IsGoldenCaptureRequested() {
-    const std::string Value = ReadEnvVar("PLANA_CAPTURE_GOLDENS");
+    const std::string Value = ReadEnvironmentVar("PLANA_CAPTURE_GOLDENS");
     return !Value.empty() && Value != "0";
 }
 

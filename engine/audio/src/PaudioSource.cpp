@@ -152,7 +152,7 @@ PaudioSource::~PaudioSource() {
     }
 }
 
-bool InitPaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource, std::string& OutError) {
+bool InitializePaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource, std::string& OutError) {
     asset::AssetContainerHeader Header{};
     std::vector<asset::AssetChunkEntry> Chunks;
     if (!asset::ParseAssetContainerDirectory(ContainerBytes, Header, Chunks) ||
@@ -162,7 +162,7 @@ bool InitPaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource, s
     }
     const asset::AssetChunkEntry* const HeaderChunk = asset::FindChunkEntry(Chunks, asset::ChunkAudioHeader);
     const asset::AssetChunkEntry* const PacketChunk = asset::FindChunkEntry(Chunks, asset::ChunkAudioPackets);
-    asset::AudioHeaderBinaryDesc AudioHeader{};
+    asset::AudioHeaderBinaryDescription AudioHeader{};
     if (HeaderChunk == nullptr || PacketChunk == nullptr || HeaderChunk->SizeBytes < sizeof(AudioHeader) ||
         !ReadPod(ContainerBytes, HeaderChunk->OffsetBytes, AudioHeader) ||
         PacketChunk->OffsetBytes > ContainerBytes.size() ||
@@ -211,7 +211,7 @@ bool InitPaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource, s
     OutSource.Channels = AudioHeader.ChannelCount;
     OutSource.FramesPerPacket = PacketChunk->Param0;
     OutSource.PreSkip = AudioHeader.PreSkipSamples;
-    OutSource.PreRollFrames = AudioHeader.PreRollMilliseconds * (asset::PaudioSampleRate / 1000u);
+    OutSource.PreRollFrames = AudioHeader.PreRollMs * (asset::PaudioSampleRate / 1000u);
     OutSource.TotalFrames = AudioHeader.TotalFrames;
     OutSource.Pending.assign(static_cast<usize>(OutSource.FramesPerPacket) * OutSource.Channels, 0.0f);
 

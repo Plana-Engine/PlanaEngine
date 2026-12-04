@@ -9,7 +9,7 @@
 
 #include "TestGpu.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/anim/AnimComponents.h"
+#include "plana/anim/AnimationComponents.h"
 #include "plana/core/Log.h"
 #include "plana/games/vehicle_sandbox/VehicleGameplayComponents.h"
 #include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
@@ -46,45 +46,45 @@ namespace {
     using namespace plana;
 
     std::vector<platform::InputFrame> Script(1000);
-    for (usize Idx = 0; Idx < Script.size(); ++Idx) {
-        platform::InputFrame& Frame = Script[Idx];
-        Frame.Tick = Idx;
-        Frame.DeltaSeconds = 1.0f / 60.0f;
+    for (usize Index = 0; Index < Script.size(); ++Index) {
+        platform::InputFrame& Frame = Script[Index];
+        Frame.Tick = Index;
+        Frame.DeltaSec = 1.0f / 60.0f;
 
-        if (Idx < 35u) {
+        if (Index < 35u) {
             // Brief on-foot settle + look slightly right + jump on tick 10.
             Frame.LookDelta = core::Vec2{0.6f, -0.1f};
-            if (Idx == 10u) {
+            if (Index == 10u) {
                 Frame.SetButtonDown(platform::InputButton::Jump, true);
             }
-        } else if (Idx == 45u || Idx == 770u) {
+        } else if (Index == 45u || Index == 770u) {
             // Press Interact on tick 45 (enter SportsCoupe) and tick 770 (exit stopped vehicle)!
             Frame.SetButtonDown(platform::InputButton::Interact, true);
-        } else if (Idx >= 65u && Idx < 360u) {
+        } else if (Index >= 65u && Index < 360u) {
             // Full-throttle acceleration straight through DynamicCrate stack!
             Frame.RightTrigger = 1.0f;
             Frame.SetButtonDown(platform::InputButton::MoveForward, true);
-            if (Idx >= 220u && Idx < 260u) {
+            if (Index >= 220u && Index < 260u) {
                 Frame.MoveAxis.x = -0.18f;
             }
-        } else if (Idx >= 360u && Idx < 470u) {
+        } else if (Index >= 360u && Index < 470u) {
             // High-speed cornering + handbrake drift!
             Frame.RightTrigger = 0.78f;
             Frame.MoveAxis.x = 0.88f;
-            Frame.SetButtonDown(platform::InputButton::AuxAction1, true);
-        } else if (Idx >= 470u && Idx < 540u) {
+            Frame.SetButtonDown(platform::InputButton::AuxiliaryAction1, true);
+        } else if (Index >= 470u && Index < 540u) {
             // Counter-steer drift recovery!
             Frame.RightTrigger = 0.55f;
             Frame.MoveAxis.x = -0.50f;
-        } else if (Idx >= 540u && Idx < 760u) {
+        } else if (Index >= 540u && Index < 760u) {
             // Service brake + handbrake down to a complete stop for safe exit!
             Frame.LeftTrigger = 1.0f;
-            Frame.SetButtonDown(platform::InputButton::AuxAction1, true);
-        } else if (Idx >= 795u && Idx < 940u) {
+            Frame.SetButtonDown(platform::InputButton::AuxiliaryAction1, true);
+        } else if (Index >= 795u && Index < 940u) {
             // Sprint & curve on foot after exiting vehicle!
             Frame.MoveAxis = core::Vec2{0.35f, 1.0f};
             Frame.SetButtonDown(platform::InputButton::Sprint, true);
-        } else if (Idx >= 940u) {
+        } else if (Index >= 940u) {
             // Crouch decelerate to rest!
             Frame.SetButtonDown(platform::InputButton::Crouch, true);
         }
@@ -101,33 +101,33 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m4-gameplay";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
-    Cfg.FixedTimestepSeconds = 1.0 / 60.0;
-    Cfg.DeterministicClock = true;
-    Cfg.WorkerThreads = 2;
-    Cfg.GameModule = &VehicleModule;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-m4-gameplay";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
+    Config.FixedTimestepSec = 1.0 / 60.0;
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+    Config.GameModule = &VehicleModule;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Cfg));
+    REQUIRE(Engine.Initialize(Config));
 
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId Player = WorldRef.FindEntityByName("PlayerCharacter");
     const world::EntityId Coupe = WorldRef.FindEntityByName("SportsCoupe");
-    const world::EntityId CamEnt = WorldRef.FindEntityByName("PlayerCamera");
+    const world::EntityId CameraEntity = WorldRef.FindEntityByName("PlayerCamera");
     const world::EntityId CrateTop = WorldRef.FindEntityByName("DynamicCrateTop");
     REQUIRE(Player.IsValid());
     REQUIRE(Coupe.IsValid());
-    REQUIRE(CamEnt.IsValid());
+    REQUIRE(CameraEntity.IsValid());
     REQUIRE(CrateTop.IsValid());
 
     // 1. Settle on foot & climb the 3-step ConcreteStair1..3 staircase!
@@ -137,7 +137,7 @@ TEST_CASE(
 
     // Place player in front of ConcreteStair1 ([-4.8, 0.0, 3.6]) facing +Z and walk up stairs.
     WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPos64{-4.8, 0.02, 3.6};
-    WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CamEnt)->OrbitYawDeg = core::Degrees{0.0f};
+    WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CameraEntity)->OrbitYawDeg = core::Degrees{0.0f};
     for (int Tick = 0; Tick < 90; ++Tick) {
         platform::InputFrame WalkFrame{};
         WalkFrame.MoveAxis = core::Vec2{0.0f, 1.0f};
@@ -169,12 +169,14 @@ TEST_CASE(
         games::vehicle_sandbox::VehicleOccupantState::Driving
     );
     CHECK(Engine.GetInputActions().GetActiveContext() == "Vehicle");
-    CHECK(WorldRef.TryGet<anim::AnimatorComponent>(Player)->LocomotionState == anim::LocomotionAnimState::CustomState);
+    CHECK(
+        WorldRef.TryGet<anim::AnimatorComponent>(Player)->LocomotionState == anim::LocomotionAnimationState::CustomState
+    );
 
     // 3. Drive straight through DynamicCrate stack -> verify speed, FOV expansion, and crate
     // impact!
-    const core::WorldPos64 InitialCratePos = WorldRef.TryGet<world::TransformComponent>(CrateTop)->Position;
-    const f32 RestFov = WorldRef.TryGet<world::CameraComponent>(CamEnt)->FovYDegrees.Value;
+    const core::WorldPos64 InitialCratePosition = WorldRef.TryGet<world::TransformComponent>(CrateTop)->Position;
+    const f32 RestFov = WorldRef.TryGet<world::CameraComponent>(CameraEntity)->FovYDegrees.Value;
 
     f32 PeakFov = RestFov;
     for (int Tick = 0; Tick < 180; ++Tick) {
@@ -182,18 +184,18 @@ TEST_CASE(
         DriveFrame.RightTrigger = 1.0f;
         Engine.GetPlatform().InjectInput(DriveFrame);
         REQUIRE(Engine.StepFrame());
-        PeakFov = std::max(PeakFov, WorldRef.TryGet<world::CameraComponent>(CamEnt)->FovYDegrees.Value);
+        PeakFov = std::max(PeakFov, WorldRef.TryGet<world::CameraComponent>(CameraEntity)->FovYDegrees.Value);
     }
 
     CHECK(WorldRef.TryGet<world::TransformComponent>(Coupe)->Position.Z > 22.0);
     CHECK(PeakFov > RestFov + 2.0f);
-    CHECK(WorldRef.TryGet<world::TransformComponent>(CrateTop)->Position.DistanceSquaredTo(InitialCratePos) > 1.0);
+    CHECK(WorldRef.TryGet<world::TransformComponent>(CrateTop)->Position.DistanceSquaredTo(InitialCratePosition) > 1.0);
 
     // 4. Brake to a stop, block the left (-X) door with a wall, and verify safe exit picks +X door!
     for (int Tick = 0; Tick < 220; ++Tick) {
         platform::InputFrame StopFrame{};
         StopFrame.LeftTrigger = 1.0f;
-        StopFrame.SetButtonDown(platform::InputButton::AuxAction1, true);
+        StopFrame.SetButtonDown(platform::InputButton::AuxiliaryAction1, true);
         Engine.GetPlatform().InjectInput(StopFrame);
         REQUIRE(Engine.StepFrame());
         if (WorldRef.TryGet<physics::VehicleComponent>(Coupe)->SpeedKmh < 1.0f) {
@@ -202,16 +204,16 @@ TEST_CASE(
     }
     REQUIRE(WorldRef.TryGet<physics::VehicleComponent>(Coupe)->SpeedKmh < 5.0f);
 
-    const core::WorldPos64 StoppedCarPos = WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
-    const core::Quat StoppedCarRot = WorldRef.TryGet<world::TransformComponent>(Coupe)->Rotation;
+    const core::WorldPos64 StoppedCarPosition = WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
+    const core::Quat StoppedCarRotation = WorldRef.TryGet<world::TransformComponent>(Coupe)->Rotation;
 
     const world::EntityId DoorBlockWall = WorldRef.CreateEntity("DoorBlockWall");
     auto& BlockTransform = WorldRef.AddOrReplace<world::TransformComponent>(DoorBlockWall);
-    BlockTransform.Position = StoppedCarPos.Translated(StoppedCarRot * core::Vec3{-1.55f, 1.0f, 0.0f});
-    BlockTransform.Rotation = StoppedCarRot;
-    auto& BlockCol = WorldRef.AddOrReplace<physics::ColliderComponent>(DoorBlockWall);
-    BlockCol.Shape = physics::ColliderShapeKind::Box;
-    BlockCol.HalfExtents = core::Vec3{0.45f, 1.5f, 2.5f};
+    BlockTransform.Position = StoppedCarPosition.Translated(StoppedCarRotation * core::Vec3{-1.55f, 1.0f, 0.0f});
+    BlockTransform.Rotation = StoppedCarRotation;
+    auto& BlockCollider = WorldRef.AddOrReplace<physics::ColliderComponent>(DoorBlockWall);
+    BlockCollider.Shape = physics::ColliderShapeKind::Box;
+    BlockCollider.HalfExtents = core::Vec3{0.45f, 1.5f, 2.5f};
     REQUIRE(Engine.StepFrames(2) == 2);
 
     {
@@ -227,33 +229,33 @@ TEST_CASE(
     CHECK(WorldRef.TryGet<physics::VehicleComponent>(Coupe)->ParkingBrakeEngaged);
 
     // Verify character exited on the unobstructed +X side rather than inside the -X wall!
-    const core::DVec3 ExitRelWorld =
-        WorldRef.TryGet<world::TransformComponent>(Player)->Position.OffsetFrom(StoppedCarPos);
-    const core::Vec3 ExitLocal = glm::inverse(StoppedCarRot) *
+    const core::DVec3 ExitRelativeWorld =
+        WorldRef.TryGet<world::TransformComponent>(Player)->Position.OffsetFrom(StoppedCarPosition);
+    const core::Vec3 ExitLocal = glm::inverse(StoppedCarRotation) *
         core::Vec3{
-            static_cast<f32>(ExitRelWorld.x),
-            static_cast<f32>(ExitRelWorld.y),
-            static_cast<f32>(ExitRelWorld.z)
+            static_cast<f32>(ExitRelativeWorld.x),
+            static_cast<f32>(ExitRelativeWorld.y),
+            static_cast<f32>(ExitRelativeWorld.z)
         };
     CHECK(ExitLocal.x > 0.8f);
 
     // 5. Spring-Arm sphere-sweep wall avoidance when wall stands between pivot and camera!
-    auto* CamRigComp = WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CamEnt);
-    REQUIRE(CamRigComp != nullptr);
+    auto* CameraRigComponent = WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CameraEntity);
+    REQUIRE(CameraRigComponent != nullptr);
 
     // Let the "vehicle" -> "default" profile blend finish first, so the baseline is the settled arm length rather
     // than a sample that is still shrinking from the 6.4 m vehicle arm.
-    for (int Tick = 0; Tick < 60 && CamRigComp->CurrentProfileBlend < 1.0f; ++Tick) {
+    for (int Tick = 0; Tick < 60 && CameraRigComponent->CurrentProfileBlend < 1.0f; ++Tick) {
         REQUIRE(Engine.StepFrame());
     }
-    REQUIRE(CamRigComp->CurrentProfileBlend == 1.0f);
-    const f32 DesiredArm = Engine.GetCameraRig().GetTuning().GetProfile(CamRigComp->TuningProfile).ArmLengthM;
-    REQUIRE_FALSE(CamRigComp->WallOccluded);
-    REQUIRE(CamRigComp->CurrentArmLengthM == Catch::Approx(DesiredArm).margin(1e-3));
+    REQUIRE(CameraRigComponent->CurrentProfileBlend == 1.0f);
+    const f32 DesiredArm = Engine.GetCameraRig().GetTuning().GetProfile(CameraRigComponent->TuningProfile).ArmLengthM;
+    REQUIRE_FALSE(CameraRigComponent->WallOccluded);
+    REQUIRE(CameraRigComponent->CurrentArmLengthM == Catch::Approx(DesiredArm).margin(1e-3));
 
     // Rebuild the rig's pivot from the camera pose: the camera sits at Pivot - LookDirection * CurrentArmLengthM.
-    const f32 YawRad = core::ToRadians(CamRigComp->OrbitYawDeg).Value;
-    const f32 PitchRad = core::ToRadians(CamRigComp->OrbitPitchDeg).Value;
+    const f32 YawRad = core::ToRadians(CameraRigComponent->OrbitYawDeg).Value;
+    const f32 PitchRad = core::ToRadians(CameraRigComponent->OrbitPitchDeg).Value;
     const core::Vec3 LookDirection = glm::normalize(
         core::Vec3{
             std::sin(YawRad) * std::cos(PitchRad),
@@ -261,89 +263,94 @@ TEST_CASE(
             std::cos(YawRad) * std::cos(PitchRad),
         }
     );
-    const core::WorldPos64 CamPos = WorldRef.TryGet<world::TransformComponent>(CamEnt)->Position;
-    const core::WorldPos64 PivotPos = CamPos.Translated(LookDirection * CamRigComp->CurrentArmLengthM);
+    const core::WorldPos64 CameraPosition = WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position;
+    const core::WorldPos64 PivotPosition =
+        CameraPosition.Translated(LookDirection * CameraRigComponent->CurrentArmLengthM);
 
     // The occluder is a small panel across the pivot -> camera segment only. It must not touch the coupe parked
     // right beside the player: a static box spawned inside a dynamic chassis gets depenetrated by Jolt, and that
     // response amplifies CPU-dependent float differences (Linux CI Intel runners launched the car at ~87 km/h into
     // the player and through the camera probe, so the arm legitimately stayed pulled in).
-    const core::WorldPos64 CarPosBeforeOcclusion = WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
-    const core::WorldPos64 PlayerPosBeforeOcclusion = WorldRef.TryGet<world::TransformComponent>(Player)->Position;
+    const core::WorldPos64 CarPositionBeforeOcclusion = WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
+    const core::WorldPos64 PlayerPositionBeforeOcclusion = WorldRef.TryGet<world::TransformComponent>(Player)->Position;
 
-    const world::EntityId CamWall = WorldRef.CreateEntity("CameraOccluderWall");
-    auto& CamWallTransform = WorldRef.AddOrReplace<world::TransformComponent>(CamWall);
-    CamWallTransform.Position = PivotPos.Translated(-LookDirection * (DesiredArm * 0.45f));
-    CamWallTransform.Rotation = glm::angleAxis(YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
-    auto& CamWallCol = WorldRef.AddOrReplace<physics::ColliderComponent>(CamWall);
-    CamWallCol.Shape = physics::ColliderShapeKind::Box;
-    CamWallCol.HalfExtents = core::Vec3{0.9f, 0.6f, 0.15f};
+    const world::EntityId CameraWall = WorldRef.CreateEntity("CameraOccluderWall");
+    auto& CameraWallTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraWall);
+    CameraWallTransform.Position = PivotPosition.Translated(-LookDirection * (DesiredArm * 0.45f));
+    CameraWallTransform.Rotation = glm::angleAxis(YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
+    auto& CameraWallCollider = WorldRef.AddOrReplace<physics::ColliderComponent>(CameraWall);
+    CameraWallCollider.Shape = physics::ColliderShapeKind::Box;
+    CameraWallCollider.HalfExtents = core::Vec3{0.9f, 0.6f, 0.15f};
 
     // Regression guard: across the whole occlude/recover window the parked coupe and the idle player must stay put
     // (only the coupe's sub-millimetre-per-tick parking creep is allowed), so nothing but the panel can move the arm.
-    f64 MaxCarDriftSq = 0.0;
-    f64 MaxPlayerDriftSq = 0.0;
+    f64 MaxCarDriftSquared = 0.0;
+    f64 MaxPlayerDriftSquared = 0.0;
     auto StepAndTrackDrift = [&](int Frames) {
         for (int Tick = 0; Tick < Frames; ++Tick) {
             REQUIRE(Engine.StepFrame());
-            MaxCarDriftSq = std::max(
-                MaxCarDriftSq,
-                WorldRef.TryGet<world::TransformComponent>(Coupe)->Position.DistanceSquaredTo(CarPosBeforeOcclusion)
+            MaxCarDriftSquared = std::max(
+                MaxCarDriftSquared,
+                WorldRef.TryGet<world::TransformComponent>(Coupe)->Position.DistanceSquaredTo(
+                    CarPositionBeforeOcclusion
+                )
             );
-            MaxPlayerDriftSq = std::max(
-                MaxPlayerDriftSq,
-                WorldRef.TryGet<world::TransformComponent>(Player)->Position.DistanceSquaredTo(PlayerPosBeforeOcclusion)
+            MaxPlayerDriftSquared = std::max(
+                MaxPlayerDriftSquared,
+                WorldRef.TryGet<world::TransformComponent>(Player)->Position.DistanceSquaredTo(
+                    PlayerPositionBeforeOcclusion
+                )
             );
         }
     };
 
     StepAndTrackDrift(4);
-    CHECK(CamRigComp->WallOccluded);
-    CHECK(CamRigComp->CurrentArmLengthM < DesiredArm * 0.75f);
+    CHECK(CameraRigComponent->WallOccluded);
+    CHECK(CameraRigComponent->CurrentArmLengthM < DesiredArm * 0.75f);
 
     // Removing occluder smoothly recovers spring-arm length.
-    REQUIRE(WorldRef.DestroyEntity(CamWall));
+    REQUIRE(WorldRef.DestroyEntity(CameraWall));
     StepAndTrackDrift(30);
-    CHECK_FALSE(CamRigComp->WallOccluded);
-    CHECK(CamRigComp->CurrentArmLengthM > DesiredArm * 0.97f);
-    CHECK(MaxCarDriftSq < 0.05 * 0.05);
-    CHECK(MaxPlayerDriftSq < 0.05 * 0.05);
+    CHECK_FALSE(CameraRigComponent->WallOccluded);
+    CHECK(CameraRigComponent->CurrentArmLengthM > DesiredArm * 0.97f);
+    CHECK(MaxCarDriftSquared < 0.05 * 0.05);
+    CHECK(MaxPlayerDriftSquared < 0.05 * 0.05);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsystem inspect", "[agent][tuning][m4]") {
     using namespace plana;
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m4-agent";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
-    Cfg.DeterministicClock = true;
-    Cfg.WorkerThreads = 2;
-    Cfg.GameModule = &VehicleModule;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-m4-agent";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+    Config.GameModule = &VehicleModule;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Cfg));
+    REQUIRE(Engine.Initialize(Config));
     agent::AgentDispatcher Dispatcher(Engine);
 
     // 1. Inspect new M4 subsystems.
     for (const char* Sub : {"physics", "anim", "input", "camera_rig"}) {
-        const nlohmann::json Resp = Dispatcher.ExecuteRequest({
+        const nlohmann::json Response = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
             {"method", "subsystem.inspect"},
             {"params", {{"subsystem", Sub}}},
         });
-        REQUIRE(Resp.contains("result"));
+        REQUIRE(Response.contains("result"));
     }
 
     // 2. Multi-domain tuning.get & tuning.patch + transactional rollback.
@@ -360,25 +367,25 @@ TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsy
     CHECK(AllTuning["result"].contains("surfaces"));
     CHECK(AllTuning["result"].contains("input"));
 
-    const nlohmann::json BadVehPatch = Dispatcher.ExecuteRequest({
+    const nlohmann::json BadVehiclePatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning.patch"},
         {"params", {{"domain", "vehicle"}, {"chassis_mass_kg", -50.0f}}},
     });
-    CHECK(BadVehPatch.contains("error"));
+    CHECK(BadVehiclePatch.contains("error"));
 
-    const nlohmann::json GoodVehPatch = Dispatcher.ExecuteRequest({
+    const nlohmann::json GoodVehiclePatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 4},
         {"method", "tuning.patch"},
         {"params", {{"domain", "vehicle"}, {"max_engine_torque_nm", 720.0f}}},
     });
-    REQUIRE(GoodVehPatch.contains("result"));
+    REQUIRE(GoodVehiclePatch.contains("result"));
     CHECK(Engine.GetPhysics().GetVehicleTuning().GetProfile("sports_coupe").MaxEngineTorqueNm == Catch::Approx(720.0f));
 
     // 3. Scripted sim.step using 'repeat' to enter car and accelerate!
-    const nlohmann::json StepResp = Dispatcher.ExecuteRequest({
+    const nlohmann::json StepResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 5},
         {"method", "sim.step"},
@@ -394,8 +401,8 @@ TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsy
               })},
          }},
     });
-    REQUIRE(StepResp.contains("result"));
-    CHECK(StepResp["result"]["frames_executed"].get<u64>() == 120ULL);
+    REQUIRE(StepResponse.contains("result"));
+    CHECK(StepResponse["result"]["frames_executed"].get<u64>() == 120ULL);
 
     const world::EntityId Coupe = Engine.GetWorld().FindEntityByName("SportsCoupe");
     REQUIRE(Coupe.IsValid());
@@ -403,29 +410,29 @@ TEST_CASE("AgentDispatcher M4 multi-domain live tuning, repeat inputs, and subsy
     CHECK(Engine.GetWorld().TryGet<physics::VehicleComponent>(Coupe)->SpeedKmh > 25.0f);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect, step + observe", "[agent][m9]") {
     using namespace plana;
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m9-agent-play";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
-    Cfg.DeterministicClock = true;
-    Cfg.WorkerThreads = 2;
-    Cfg.GameModule = &VehicleModule;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-m9-agent-play";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+    Config.GameModule = &VehicleModule;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Cfg));
+    REQUIRE(Engine.Initialize(Config));
     agent::AgentDispatcher Dispatcher(Engine);
 
     const auto Call = [&Dispatcher](const char* Method, nlohmann::json Params) {
@@ -496,16 +503,16 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect,
     CHECK(Observed["subsystems"].contains("physics"));
 
     bool CoupeFast = false;
-    for (const nlohmann::json& Veh : Observed["game"]["state"]["vehicles"]) {
-        if (Veh["name"] == "SportsCoupe") {
-            CHECK(Veh["driver"].get<std::string>().empty() == false);
-            CoupeFast = Veh["speed_kmh"].get<float>() > 25.0f;
+    for (const nlohmann::json& Vehicle : Observed["game"]["state"]["vehicles"]) {
+        if (Vehicle["name"] == "SportsCoupe") {
+            CHECK(Vehicle["driver"].get<std::string>().empty() == false);
+            CoupeFast = Vehicle["speed_kmh"].get<float>() > 25.0f;
         }
     }
     CHECK(CoupeFast);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -515,40 +522,40 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     const std::vector<platform::InputFrame> Script = BuildDeterministic1000FrameScript();
     REQUIRE(Script.size() == 1000u);
 
     const auto RunInstance =
-        [&](const char* Name, games::vehicle_sandbox::VehicleSandboxModule& Mod, runtime::Runtime& OutEngine) {
-            runtime::RuntimeConfig Cfg{};
-            Cfg.InstanceName = Name;
-            Cfg.Mode = runtime::RuntimeMode::Headless;
-            Cfg.Graphics = runtime::GraphicsMode::Disabled;
-            Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-            Cfg.ContentRootDirectory = GetContentDirectory().string();
-            Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
-            Cfg.FixedTimestepSeconds = 1.0 / 60.0;
-            Cfg.RandomSeed = 0x504C414E415F4D34ULL;
-            Cfg.DeterministicClock = true;
-            Cfg.WorkerThreads = 4;
-            Cfg.GameModule = &Mod;
+        [&](const char* Name, games::vehicle_sandbox::VehicleSandboxModule& Module, runtime::Runtime& OutEngine) {
+            runtime::RuntimeConfig Config{};
+            Config.InstanceName = Name;
+            Config.Mode = runtime::RuntimeMode::Headless;
+            Config.Graphics = runtime::GraphicsMode::Disabled;
+            Config.DemoScene = render::DemoSceneKind::WorldScene;
+            Config.ContentRootDirectory = GetContentDirectory().string();
+            Config.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
+            Config.FixedTimestepSec = 1.0 / 60.0;
+            Config.RandomSeed = 0x504C414E415F4D34ULL;
+            Config.DeterministicClock = true;
+            Config.WorkerThreads = 4;
+            Config.GameModule = &Module;
 
-            REQUIRE(OutEngine.Initialize(Cfg));
+            REQUIRE(OutEngine.Initialize(Config));
             for (const platform::InputFrame& Frame : Script) {
                 OutEngine.GetPlatform().InjectInput(Frame);
             }
             REQUIRE(OutEngine.StepFrames(1000) == 1000ULL);
         };
 
-    games::vehicle_sandbox::VehicleSandboxModule ModA;
-    games::vehicle_sandbox::VehicleSandboxModule ModB;
+    games::vehicle_sandbox::VehicleSandboxModule ModuleA;
+    games::vehicle_sandbox::VehicleSandboxModule ModuleB;
     runtime::Runtime EngineA;
     runtime::Runtime EngineB;
-    RunInstance("plana-det-A", ModA, EngineA);
-    RunInstance("plana-det-B", ModB, EngineB);
+    RunInstance("plana-det-A", ModuleA, EngineA);
+    RunInstance("plana-det-B", ModuleB, EngineB);
 
     const world::World& WorldA = EngineA.GetWorld();
     const world::World& WorldB = EngineB.GetWorld();
@@ -568,91 +575,91 @@ TEST_CASE(
     );
     CHECK_FALSE(WorldA.TryGet<games::vehicle_sandbox::VehicleOccupantComponent>(PlayerA)->IsInVehicle());
 
-    f64 MaxPosError = 0.0;
-    f32 MaxRotError = 0.0f;
-    f32 MaxVelError = 0.0f;
+    f64 MaxPositionError = 0.0;
+    f32 MaxRotationError = 0.0f;
+    f32 MaxVelocityError = 0.0f;
 
-    for (usize Idx = 0; Idx < EntitiesA.size(); ++Idx) {
-        const world::EntityId EntA = EntitiesA[Idx];
-        const world::EntityId EntB = EntitiesB[Idx];
-        REQUIRE(EntA == EntB);
+    for (usize Index = 0; Index < EntitiesA.size(); ++Index) {
+        const world::EntityId EntityA = EntitiesA[Index];
+        const world::EntityId EntityB = EntitiesB[Index];
+        REQUIRE(EntityA == EntityB);
 
-        const auto* TransformA = WorldA.TryGet<world::TransformComponent>(EntA);
-        const auto* TransformB = WorldB.TryGet<world::TransformComponent>(EntB);
+        const auto* TransformA = WorldA.TryGet<world::TransformComponent>(EntityA);
+        const auto* TransformB = WorldB.TryGet<world::TransformComponent>(EntityB);
         REQUIRE((TransformA != nullptr) == (TransformB != nullptr));
         if (TransformA != nullptr && TransformB != nullptr) {
-            MaxPosError = std::max(MaxPosError, std::abs(TransformA->Position.X - TransformB->Position.X));
-            MaxPosError = std::max(MaxPosError, std::abs(TransformA->Position.Y - TransformB->Position.Y));
-            MaxPosError = std::max(MaxPosError, std::abs(TransformA->Position.Z - TransformB->Position.Z));
+            MaxPositionError = std::max(MaxPositionError, std::abs(TransformA->Position.X - TransformB->Position.X));
+            MaxPositionError = std::max(MaxPositionError, std::abs(TransformA->Position.Y - TransformB->Position.Y));
+            MaxPositionError = std::max(MaxPositionError, std::abs(TransformA->Position.Z - TransformB->Position.Z));
 
-            MaxRotError = std::max(MaxRotError, std::abs(TransformA->Rotation.w - TransformB->Rotation.w));
-            MaxRotError = std::max(MaxRotError, std::abs(TransformA->Rotation.x - TransformB->Rotation.x));
-            MaxRotError = std::max(MaxRotError, std::abs(TransformA->Rotation.y - TransformB->Rotation.y));
-            MaxRotError = std::max(MaxRotError, std::abs(TransformA->Rotation.z - TransformB->Rotation.z));
+            MaxRotationError = std::max(MaxRotationError, std::abs(TransformA->Rotation.w - TransformB->Rotation.w));
+            MaxRotationError = std::max(MaxRotationError, std::abs(TransformA->Rotation.x - TransformB->Rotation.x));
+            MaxRotationError = std::max(MaxRotationError, std::abs(TransformA->Rotation.y - TransformB->Rotation.y));
+            MaxRotationError = std::max(MaxRotationError, std::abs(TransformA->Rotation.z - TransformB->Rotation.z));
         }
 
-        const auto* RbA = WorldA.TryGet<physics::RigidBodyComponent>(EntA);
-        const auto* RbB = WorldB.TryGet<physics::RigidBodyComponent>(EntB);
-        if (RbA != nullptr && RbB != nullptr) {
-            const core::Vec3 Dv = glm::abs(RbA->LinearVelocity - RbB->LinearVelocity);
-            const core::Vec3 Dw = glm::abs(RbA->AngularVelocityRad - RbB->AngularVelocityRad);
-            MaxVelError = std::max({MaxVelError, Dv.x, Dv.y, Dv.z, Dw.x, Dw.y, Dw.z});
+        const auto* RigidBodyA = WorldA.TryGet<physics::RigidBodyComponent>(EntityA);
+        const auto* RigidBodyB = WorldB.TryGet<physics::RigidBodyComponent>(EntityB);
+        if (RigidBodyA != nullptr && RigidBodyB != nullptr) {
+            const core::Vec3 Dv = glm::abs(RigidBodyA->LinearVelocity - RigidBodyB->LinearVelocity);
+            const core::Vec3 Dw = glm::abs(RigidBodyA->AngularVelocityRad - RigidBodyB->AngularVelocityRad);
+            MaxVelocityError = std::max({MaxVelocityError, Dv.x, Dv.y, Dv.z, Dw.x, Dw.y, Dw.z});
         }
 
-        const auto* VehA = WorldA.TryGet<physics::VehicleComponent>(EntA);
-        const auto* VehB = WorldB.TryGet<physics::VehicleComponent>(EntB);
-        if (VehA != nullptr && VehB != nullptr) {
-            CHECK(VehA->SpeedKmh == VehB->SpeedKmh);
-            CHECK(VehA->EngineRpm == VehB->EngineRpm);
-            CHECK(VehA->CurrentGear == VehB->CurrentGear);
-            for (usize WheelIdx = 0; WheelIdx < 4u; ++WheelIdx) {
-                CHECK(VehA->Wheels[WheelIdx].SpinAngleRad == VehB->Wheels[WheelIdx].SpinAngleRad);
+        const auto* VehicleA = WorldA.TryGet<physics::VehicleComponent>(EntityA);
+        const auto* VehicleB = WorldB.TryGet<physics::VehicleComponent>(EntityB);
+        if (VehicleA != nullptr && VehicleB != nullptr) {
+            CHECK(VehicleA->SpeedKmh == VehicleB->SpeedKmh);
+            CHECK(VehicleA->EngineRpm == VehicleB->EngineRpm);
+            CHECK(VehicleA->CurrentGear == VehicleB->CurrentGear);
+            for (usize WheelIndex = 0; WheelIndex < 4u; ++WheelIndex) {
+                CHECK(VehicleA->Wheels[WheelIndex].SpinAngleRad == VehicleB->Wheels[WheelIndex].SpinAngleRad);
             }
         }
 
-        const auto* CharA = WorldA.TryGet<physics::CharacterControllerComponent>(EntA);
-        const auto* CharB = WorldB.TryGet<physics::CharacterControllerComponent>(EntB);
-        if (CharA != nullptr && CharB != nullptr) {
-            CHECK(CharA->State == CharB->State);
-            CHECK(CharA->Velocity == CharB->Velocity);
-            CHECK(CharA->HorizontalSpeedMps == CharB->HorizontalSpeedMps);
+        const auto* CharacterA = WorldA.TryGet<physics::CharacterControllerComponent>(EntityA);
+        const auto* CharacterB = WorldB.TryGet<physics::CharacterControllerComponent>(EntityB);
+        if (CharacterA != nullptr && CharacterB != nullptr) {
+            CHECK(CharacterA->State == CharacterB->State);
+            CHECK(CharacterA->Velocity == CharacterB->Velocity);
+            CHECK(CharacterA->HorizontalSpeedMps == CharacterB->HorizontalSpeedMps);
         }
     }
 
-    CHECK(MaxPosError == 0.0);
-    CHECK(MaxRotError == 0.0f);
-    CHECK(MaxVelError == 0.0f);
+    CHECK(MaxPositionError == 0.0);
+    CHECK(MaxRotationError == 0.0f);
+    CHECK(MaxVelocityError == 0.0f);
 
     EngineA.Shutdown();
     EngineB.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M4 Vehicle & Character Sandbox GPU Skinning + PBR + CSM render and debug draw", "[render][pbr][m4]") {
     using namespace plana;
 
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m4-render-test";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Enabled;
-    Cfg.EnableGpuValidation = true;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.GameContentRootDirectory = GetVehicleSandboxContentDirectory();
-    Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
-    Cfg.Window.Width = 320;
-    Cfg.Window.Height = 240;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-m4-render-test";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.GameContentRootDirectory = GetVehicleSandboxContentDirectory();
+    Config.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
 
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Cfg)) {
+    if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M4 render test");
     }
 
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
-    render::Renderer* Ren = Engine.GetRenderer();
-    REQUIRE(Ren != nullptr);
-    const auto& LastStats = Ren->GetLastFrameStats();
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
+    const auto& LastStats = TargetRenderer->GetLastFrameStats();
     CHECK(LastStats.ShadowCascadesRendered == 4u);
     CHECK(LastStats.InstancesSubmitted >= 12u);
 
@@ -668,11 +675,11 @@ TEST_CASE("M4 Vehicle & Character Sandbox GPU Skinning + PBR + CSM render and de
     ));
     render::ImageRgba8 DebugCaptured{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(DebugCaptured, true));
-    CHECK(Ren->GetLastFrameStats().DebugLinesSubmitted > 20u);
+    CHECK(TargetRenderer->GetLastFrameStats().DebugLinesSubmitted > 20u);
 
-    const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
-    CHECK(Val.ErrorCount == 0u);
-    CHECK(Val.WarningCount == 0u);
+    const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+    CHECK(Value.ErrorCount == 0u);
+    CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
 }
@@ -684,7 +691,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     core::JobSystem Jobs;
@@ -695,21 +702,21 @@ TEST_CASE(
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
     // 1. PhysicsWorld Initialize -> Shutdown -> Initialize cycle safety.
-    physics::PhysicsWorld Phys;
-    REQUIRE(Phys.Initialize(Jobs, &Assets));
-    Phys.Shutdown();
-    REQUIRE(Phys.Initialize(Jobs, &Assets));
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs, &Assets));
+    Physics.Shutdown();
+    REQUIRE(Physics.Initialize(Jobs, &Assets));
 
     world::World World;
     physics::PhysicsWorld::RegisterComponents(World);
-    Phys.BindWorldLifecycle(World);
+    Physics.BindWorldLifecycle(World);
 
     // Static ground floor.
     const world::EntityId Floor = World.CreateEntity("Floor");
     World.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPos64{0.0, -0.5, 0.0};
-    auto& FloorCol = World.AddOrReplace<physics::ColliderComponent>(Floor);
-    FloorCol.Shape = physics::ColliderShapeKind::Box;
-    FloorCol.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
+    auto& FloorCollider = World.AddOrReplace<physics::ColliderComponent>(Floor);
+    FloorCollider.Shape = physics::ColliderShapeKind::Box;
+    FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
 
     // Vehicle + Character that ALSO carries a redundant ColliderComponent (mutual-exclusion test).
     const world::EntityId Car = World.CreateEntity("TestCar");
@@ -718,45 +725,45 @@ TEST_CASE(
 
     const world::EntityId Driver = World.CreateEntity("TestDriver");
     World.AddOrReplace<world::TransformComponent>(Driver).Position = core::WorldPos64{-1.6, 0.95, 0.0};
-    auto& DriverChar = World.AddOrReplace<physics::CharacterControllerComponent>(Driver);
+    auto& DriverCharacter = World.AddOrReplace<physics::CharacterControllerComponent>(Driver);
     // Redundant ColliderComponent on a CharacterController entity must NOT spawn a duplicate static
     // body or leak on vehicle enter/exit.
-    auto& RedundantCol = World.AddOrReplace<physics::ColliderComponent>(Driver);
-    RedundantCol.Shape = physics::ColliderShapeKind::Capsule;
+    auto& RedundantCollider = World.AddOrReplace<physics::ColliderComponent>(Driver);
+    RedundantCollider.Shape = physics::ColliderShapeKind::Capsule;
 
     for (int Tick = 0; Tick < 30; ++Tick) {
-        Phys.SyncFromWorld(World, 1.0 / 60.0);
-        Phys.Step(World, 1.0 / 60.0);
-        Phys.SyncToWorld(World);
+        Physics.SyncFromWorld(World, 1.0 / 60.0);
+        Physics.Step(World, 1.0 / 60.0);
+        Physics.SyncToWorld(World);
     }
 
     // Floor (1) + Vehicle chassis (1) + Character native inner body (1) = 3 total Jolt bodies (no
     // 4th leaked standalone collider!).
-    CHECK(Phys.GetTotalBodyCount() == 3u);
+    CHECK(Physics.GetTotalBodyCount() == 3u);
 
-    const core::WorldPos64 OnFootDriverPos = World.TryGet<world::TransformComponent>(Driver)->Position;
-    physics::RaycastQuery CharRay{};
-    CharRay.Origin = OnFootDriverPos.Translated(core::Vec3{0.0f, 0.9f, -2.0f});
-    CharRay.Direction = core::Vec3{0.0f, 0.0f, 1.0f};
-    CharRay.MaxDistance = 5.0;
-    CharRay.LayerMask = physics::LayerBit(physics::PhysicsLayer::Character);
-    CHECK(Phys.RaycastClosest(CharRay).Entity == Driver);
+    const core::WorldPos64 OnFootDriverPosition = World.TryGet<world::TransformComponent>(Driver)->Position;
+    physics::RaycastQuery CharacterRay{};
+    CharacterRay.Origin = OnFootDriverPosition.Translated(core::Vec3{0.0f, 0.9f, -2.0f});
+    CharacterRay.Direction = core::Vec3{0.0f, 0.0f, 1.0f};
+    CharacterRay.MaxDistance = 5.0;
+    CharacterRay.LayerMask = physics::LayerBit(physics::PhysicsLayer::Character);
+    CHECK(Physics.RaycastClosest(CharacterRay).Entity == Driver);
 
     // Static TriggerSensor volume must fire IsTriggerOverlap contact with active Character inner
     // body!
     const world::EntityId ZoneTrigger = World.CreateEntity("ZoneTrigger");
     World.AddOrReplace<world::TransformComponent>(ZoneTrigger).Position =
-        OnFootDriverPos.Translated(core::Vec3{0.0f, 0.9f, 0.0f});
-    auto& TriggerCol = World.AddOrReplace<physics::ColliderComponent>(ZoneTrigger);
-    TriggerCol.Shape = physics::ColliderShapeKind::Box;
-    TriggerCol.HalfExtents = core::Vec3{1.0f, 1.0f, 1.0f};
-    TriggerCol.IsTrigger = true;
+        OnFootDriverPosition.Translated(core::Vec3{0.0f, 0.9f, 0.0f});
+    auto& TriggerCollider = World.AddOrReplace<physics::ColliderComponent>(ZoneTrigger);
+    TriggerCollider.Shape = physics::ColliderShapeKind::Box;
+    TriggerCollider.HalfExtents = core::Vec3{1.0f, 1.0f, 1.0f};
+    TriggerCollider.IsTrigger = true;
 
-    Phys.SyncFromWorld(World, 1.0 / 60.0);
-    Phys.Step(World, 1.0 / 60.0);
-    Phys.SyncToWorld(World);
+    Physics.SyncFromWorld(World, 1.0 / 60.0);
+    Physics.Step(World, 1.0 / 60.0);
+    Physics.SyncToWorld(World);
     bool SawCharacterTrigger = false;
-    for (const physics::CollisionContactEvent& Ev : Phys.GetLastStepContacts()) {
+    for (const physics::CollisionContactEvent& Ev : Physics.GetLastStepContacts()) {
         if (Ev.IsTriggerOverlap &&
             ((Ev.EntityA == Driver && Ev.EntityB == ZoneTrigger) ||
              (Ev.EntityA == ZoneTrigger && Ev.EntityB == Driver))) {
@@ -767,124 +774,124 @@ TEST_CASE(
     REQUIRE(World.DestroyEntity(ZoneTrigger));
 
     // Verify Inspect() reports live character state ("Grounded"), never "Unknown".
-    const nlohmann::json PhysInspect = Phys.Inspect();
-    REQUIRE(PhysInspect["tracked_characters"].get<u64>() == 1u);
-    REQUIRE(PhysInspect["characters"].size() == 1u);
-    CHECK(PhysInspect["characters"][0]["state"] == "Grounded");
+    const nlohmann::json PhysicsInspect = Physics.Inspect();
+    REQUIRE(PhysicsInspect["tracked_characters"].get<u64>() == 1u);
+    REQUIRE(PhysicsInspect["characters"].size() == 1u);
+    CHECK(PhysicsInspect["characters"][0]["state"] == "Grounded");
 
     // 2. While ExternalControlActive is enabled (e.g. seated in vehicle), native inner body
     // switches to EmptyShape so Character-layer raycasts pass cleanly through without hitting
     // the hidden occupant.
-    DriverChar.ExternalControlActive = true;
-    Phys.SyncFromWorld(World, 1.0 / 60.0);
-    Phys.Step(World, 1.0 / 60.0);
-    Phys.SyncToWorld(World);
-    const core::WorldPos64 SeatedDriverPos = World.TryGet<world::TransformComponent>(Driver)->Position;
-    CharRay.Origin = SeatedDriverPos.Translated(core::Vec3{0.0f, 0.5f, -3.0f});
-    CHECK_FALSE(Phys.RaycastClosest(CharRay).Hit);
+    DriverCharacter.ExternalControlActive = true;
+    Physics.SyncFromWorld(World, 1.0 / 60.0);
+    Physics.Step(World, 1.0 / 60.0);
+    Physics.SyncToWorld(World);
+    const core::WorldPos64 SeatedDriverPosition = World.TryGet<world::TransformComponent>(Driver)->Position;
+    CharacterRay.Origin = SeatedDriverPosition.Translated(core::Vec3{0.0f, 0.5f, -3.0f});
+    CHECK_FALSE(Physics.RaycastClosest(CharacterRay).Hit);
 
-    auto* CarComp = World.TryGet<physics::VehicleComponent>(Car);
-    REQUIRE(CarComp != nullptr);
-    CarComp->ParkingBrakeEngaged = false;
-    CarComp->ThrottleInput = 1.0f;
+    auto* CarComponent = World.TryGet<physics::VehicleComponent>(Car);
+    REQUIRE(CarComponent != nullptr);
+    CarComponent->ParkingBrakeEngaged = false;
+    CarComponent->ThrottleInput = 1.0f;
     for (int Tick = 0; Tick < 180; ++Tick) {
-        Phys.SyncFromWorld(World, 1.0 / 60.0);
-        Phys.Step(World, 1.0 / 60.0);
-        Phys.SyncToWorld(World);
+        Physics.SyncFromWorld(World, 1.0 / 60.0);
+        Physics.Step(World, 1.0 / 60.0);
+        Physics.SyncToWorld(World);
     }
 
-    const auto* CarCompBeforePatch = World.TryGet<physics::VehicleComponent>(Car);
-    REQUIRE(CarCompBeforePatch != nullptr);
-    CHECK(CarCompBeforePatch->SpeedKmh > 40.0f);
-    CHECK(CarCompBeforePatch->CurrentGear >= 2);
-    const f32 WheelOmegaBefore = CarCompBeforePatch->Wheels[2].AngularVelocityRad;
+    const auto* CarComponentBeforePatch = World.TryGet<physics::VehicleComponent>(Car);
+    REQUIRE(CarComponentBeforePatch != nullptr);
+    CHECK(CarComponentBeforePatch->SpeedKmh > 40.0f);
+    CHECK(CarComponentBeforePatch->CurrentGear >= 2);
+    const f32 WheelOmegaBefore = CarComponentBeforePatch->Wheels[2].AngularVelocityRad;
     CHECK(std::abs(WheelOmegaBefore) > 5.0f);
 
     // 3. Live-patch sports_coupe down to a single forward gear while moving fast -> CurrentGear
     // must clamp safely to 1 and wheel angular velocity must survive constraint rebuild!
-    physics::VehicleTuningParams SingleSpeed = Phys.GetVehicleTuning().GetProfile("sports_coupe");
+    physics::VehicleTuningParams SingleSpeed = Physics.GetVehicleTuning().GetProfile("sports_coupe");
     SingleSpeed.ForwardGearRatios = {2.20f};
-    Phys.GetVehicleTuning().SetProfile("sports_coupe", SingleSpeed);
+    Physics.GetVehicleTuning().SetProfile("sports_coupe", SingleSpeed);
 
-    Phys.SyncFromWorld(World, 1.0 / 60.0);
-    Phys.Step(World, 1.0 / 60.0);
-    Phys.SyncToWorld(World);
+    Physics.SyncFromWorld(World, 1.0 / 60.0);
+    Physics.Step(World, 1.0 / 60.0);
+    Physics.SyncToWorld(World);
 
-    const auto* CarCompAfterPatch = World.TryGet<physics::VehicleComponent>(Car);
-    REQUIRE(CarCompAfterPatch != nullptr);
-    CHECK(CarCompAfterPatch->CurrentGear == 1);
-    CHECK(std::abs(CarCompAfterPatch->Wheels[2].AngularVelocityRad) > 2.0f);
+    const auto* CarComponentAfterPatch = World.TryGet<physics::VehicleComponent>(Car);
+    REQUIRE(CarComponentAfterPatch != nullptr);
+    CHECK(CarComponentAfterPatch->CurrentGear == 1);
+    CHECK(std::abs(CarComponentAfterPatch->Wheels[2].AngularVelocityRad) > 2.0f);
 
     REQUIRE(World.DestroyEntity(Driver));
-    Phys.SyncFromWorld(World, 1.0 / 60.0);
-    Phys.Step(World, 1.0 / 60.0);
-    Phys.SyncToWorld(World);
-    CHECK(Phys.GetTotalBodyCount() == 2u);
+    Physics.SyncFromWorld(World, 1.0 / 60.0);
+    Physics.Step(World, 1.0 / 60.0);
+    Physics.SyncToWorld(World);
+    CHECK(Physics.GetTotalBodyCount() == 2u);
 
     // 4. Destroying the active driver entity mid-drive via VehicleSandboxModule must immediately
     // clear the Driver link, zero throttle, and engage ParkingBrakeEngaged!
     {
-        games::vehicle_sandbox::VehicleSandboxModule Mod;
-        runtime::RuntimeConfig ModCfg{};
-        ModCfg.InstanceName = "plana-m4-driver-death";
-        ModCfg.Mode = runtime::RuntimeMode::Headless;
-        ModCfg.Graphics = runtime::GraphicsMode::Disabled;
-        ModCfg.DemoScene = render::DemoSceneKind::WorldScene;
-        ModCfg.ContentRootDirectory = GetContentDirectory().string();
-        ModCfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
-        ModCfg.DeterministicClock = true;
-        ModCfg.WorkerThreads = 2;
-        ModCfg.GameModule = &Mod;
+        games::vehicle_sandbox::VehicleSandboxModule Module;
+        runtime::RuntimeConfig ModuleConfig{};
+        ModuleConfig.InstanceName = "plana-m4-driver-death";
+        ModuleConfig.Mode = runtime::RuntimeMode::Headless;
+        ModuleConfig.Graphics = runtime::GraphicsMode::Disabled;
+        ModuleConfig.DemoScene = render::DemoSceneKind::WorldScene;
+        ModuleConfig.ContentRootDirectory = GetContentDirectory().string();
+        ModuleConfig.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
+        ModuleConfig.DeterministicClock = true;
+        ModuleConfig.WorkerThreads = 2;
+        ModuleConfig.GameModule = &Module;
 
-        runtime::Runtime ModEngine;
-        REQUIRE(ModEngine.Initialize(ModCfg));
-        world::World& ModWorld = ModEngine.GetWorld();
-        const world::EntityId P = ModWorld.FindEntityByName("PlayerCharacter");
-        const world::EntityId C = ModWorld.FindEntityByName("SportsCoupe");
+        runtime::Runtime ModuleEngine;
+        REQUIRE(ModuleEngine.Initialize(ModuleConfig));
+        world::World& ModuleWorld = ModuleEngine.GetWorld();
+        const world::EntityId P = ModuleWorld.FindEntityByName("PlayerCharacter");
+        const world::EntityId C = ModuleWorld.FindEntityByName("SportsCoupe");
         REQUIRE(P.IsValid());
         REQUIRE(C.IsValid());
-        ModWorld.TryGet<world::TransformComponent>(P)->Position = core::WorldPos64{-2.05, 0.02, 0.0};
-        REQUIRE(ModEngine.StepFrames(4) == 4ULL);
+        ModuleWorld.TryGet<world::TransformComponent>(P)->Position = core::WorldPos64{-2.05, 0.02, 0.0};
+        REQUIRE(ModuleEngine.StepFrames(4) == 4ULL);
         platform::InputFrame EnterF{};
         EnterF.SetButtonDown(platform::InputButton::Interact, true);
-        ModEngine.GetPlatform().InjectInput(EnterF);
-        REQUIRE(ModEngine.StepFrames(26) == 26ULL);
+        ModuleEngine.GetPlatform().InjectInput(EnterF);
+        REQUIRE(ModuleEngine.StepFrames(26) == 26ULL);
         REQUIRE(
-            ModWorld.TryGet<games::vehicle_sandbox::VehicleOccupantComponent>(P)->State ==
+            ModuleWorld.TryGet<games::vehicle_sandbox::VehicleOccupantComponent>(P)->State ==
             games::vehicle_sandbox::VehicleOccupantState::Driving
         );
-        REQUIRE(ModWorld.DestroyEntity(P));
-        REQUIRE(ModEngine.StepFrames(2) == 2ULL);
-        const auto* DeadDriverCar = ModWorld.TryGet<physics::VehicleComponent>(C);
-        const auto* DeadDriverGame = ModWorld.TryGet<games::vehicle_sandbox::VehicleGameplayComponent>(C);
+        REQUIRE(ModuleWorld.DestroyEntity(P));
+        REQUIRE(ModuleEngine.StepFrames(2) == 2ULL);
+        const auto* DeadDriverCar = ModuleWorld.TryGet<physics::VehicleComponent>(C);
+        const auto* DeadDriverGame = ModuleWorld.TryGet<games::vehicle_sandbox::VehicleGameplayComponent>(C);
         REQUIRE(DeadDriverCar != nullptr);
         REQUIRE(DeadDriverGame != nullptr);
         CHECK_FALSE(DeadDriverGame->Driver.IsSet());
         CHECK(DeadDriverCar->ThrottleInput == 0.0f);
         CHECK(DeadDriverCar->ParkingBrakeEngaged);
-        ModEngine.Shutdown();
+        ModuleEngine.Shutdown();
     }
 
     // 5. Bidirectional WorldLifecycleSubscription safety: both subscriber-first and World-first
     // destruction orders must detach cleanly with zero dangling callbacks.
     {
-        auto ScopedPhys = std::make_unique<physics::PhysicsWorld>();
-        ScopedPhys->BindWorldLifecycle(World);
-        ScopedPhys.reset();
-        const world::EntityId Ephemeral = World.CreateEntity("AfterPhysDeath");
+        auto ScopedPhysics = std::make_unique<physics::PhysicsWorld>();
+        ScopedPhysics->BindWorldLifecycle(World);
+        ScopedPhysics.reset();
+        const world::EntityId Ephemeral = World.CreateEntity("AfterPhysicsDeath");
         CHECK(World.DestroyEntity(Ephemeral));
     }
     {
         auto ScopedWorld = std::make_unique<world::World>();
-        physics::PhysicsWorld OutlivingPhys;
-        OutlivingPhys.BindWorldLifecycle(*ScopedWorld);
+        physics::PhysicsWorld OutlivingPhysics;
+        OutlivingPhysics.BindWorldLifecycle(*ScopedWorld);
         ScopedWorld.reset();
     }
 
-    Phys.Shutdown();
+    Physics.Shutdown();
     Assets.Shutdown();
     Jobs.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -894,26 +901,26 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     // 1. Pure engine Runtime (GameModule = nullptr) boots, loads scenes, steps character/camera,
     // and never registers content-layer VehicleOccupant/VehicleGameplay components or "Vehicle"
     // input context.
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-pure-engine-guardrail";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.GameContentRootDirectory = GetVehicleSandboxContentDirectory();
-    Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
-    Cfg.DeterministicClock = true;
-    Cfg.WorkerThreads = 2;
-    Cfg.GameModule = nullptr;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-pure-engine-guardrail";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.GameContentRootDirectory = GetVehicleSandboxContentDirectory();
+    Config.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+    Config.GameModule = nullptr;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Cfg));
+    REQUIRE(Engine.Initialize(Config));
     CHECK(Engine.GetGameModule() == nullptr);
     CHECK(Engine.IsSceneGameModuleMismatched());
     CHECK_FALSE(Engine.GetTuningRegistry().HasDomain("vehicle_gameplay"));
@@ -931,14 +938,14 @@ TEST_CASE(
     Engine.GetPlatform().InjectInput(InteractFrame);
     REQUIRE(Engine.StepFrames(20) == 20ULL);
 
-    const auto* Char = WorldRef.TryGet<physics::CharacterControllerComponent>(Player);
-    REQUIRE(Char != nullptr);
-    CHECK_FALSE(Char->ExternalControlActive);
-    CHECK(Char->State == physics::CharacterMovementState::Grounded);
+    const auto* Character = WorldRef.TryGet<physics::CharacterControllerComponent>(Player);
+    REQUIRE(Character != nullptr);
+    CHECK_FALSE(Character->ExternalControlActive);
+    CHECK(Character->State == physics::CharacterMovementState::Grounded);
     CHECK(Engine.GetInputActions().GetActiveContext() == "Default");
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -947,49 +954,49 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     auto VerifyParkedSceneVehicle = [](std::string_view ScenePath, std::string_view VehicleName) {
-        runtime::RuntimeConfig Cfg{};
-        Cfg.InstanceName = "plana-parked-vehicle-sleep";
-        Cfg.Mode = runtime::RuntimeMode::Headless;
-        Cfg.Graphics = runtime::GraphicsMode::Disabled;
-        Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-        Cfg.ContentRootDirectory = GetContentDirectory().string();
-        Cfg.GameContentRootDirectory = GetVehicleSandboxContentDirectory();
-        Cfg.InitialScenePath = std::string(ScenePath);
-        Cfg.FixedTimestepSeconds = 1.0 / 60.0;
-        Cfg.DeterministicClock = true;
-        Cfg.WorkerThreads = 2;
+        runtime::RuntimeConfig Config{};
+        Config.InstanceName = "plana-parked-vehicle-sleep";
+        Config.Mode = runtime::RuntimeMode::Headless;
+        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.DemoScene = render::DemoSceneKind::WorldScene;
+        Config.ContentRootDirectory = GetContentDirectory().string();
+        Config.GameContentRootDirectory = GetVehicleSandboxContentDirectory();
+        Config.InitialScenePath = std::string(ScenePath);
+        Config.FixedTimestepSec = 1.0 / 60.0;
+        Config.DeterministicClock = true;
+        Config.WorkerThreads = 2;
 
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(Cfg));
+        REQUIRE(Engine.Initialize(Config));
         REQUIRE(Engine.StepFrames(120) == 120ULL);
 
         world::World& WorldRef = Engine.GetWorld();
-        const world::EntityId VehEnt = WorldRef.FindEntityByName(VehicleName);
-        REQUIRE(VehEnt.IsValid());
+        const world::EntityId VehicleEntity = WorldRef.FindEntityByName(VehicleName);
+        REQUIRE(VehicleEntity.IsValid());
 
-        const auto* Veh = WorldRef.TryGet<physics::VehicleComponent>(VehEnt);
-        const auto* Rb = WorldRef.TryGet<physics::RigidBodyComponent>(VehEnt);
-        const auto* Transform = WorldRef.TryGet<world::TransformComponent>(VehEnt);
-        REQUIRE(Veh != nullptr);
-        REQUIRE(Rb != nullptr);
+        const auto* Vehicle = WorldRef.TryGet<physics::VehicleComponent>(VehicleEntity);
+        const auto* RigidBody = WorldRef.TryGet<physics::RigidBodyComponent>(VehicleEntity);
+        const auto* Transform = WorldRef.TryGet<world::TransformComponent>(VehicleEntity);
+        REQUIRE(Vehicle != nullptr);
+        REQUIRE(RigidBody != nullptr);
         REQUIRE(Transform != nullptr);
 
-        CHECK(Veh->ParkingBrakeEngaged);
-        CHECK(Veh->GroundedWheelCount == 4u);
-        CHECK(glm::length(Rb->LinearVelocity) < 0.01f);
-        CHECK(glm::length(Rb->AngularVelocityRad) < 0.01f);
+        CHECK(Vehicle->ParkingBrakeEngaged);
+        CHECK(Vehicle->GroundedWheelCount == 4u);
+        CHECK(glm::length(RigidBody->LinearVelocity) < 0.01f);
+        CHECK(glm::length(RigidBody->AngularVelocityRad) < 0.01f);
 
-        const core::WorldPos64 SettledPos = Transform->Position;
+        const core::WorldPos64 SettledPosition = Transform->Position;
         REQUIRE(Engine.StepFrames(120) == 120ULL);
 
-        CHECK(Veh->GroundedWheelCount == 4u);
-        CHECK(glm::length(Rb->LinearVelocity) < 0.001f);
-        CHECK(glm::length(Rb->AngularVelocityRad) < 0.001f);
-        CHECK(Transform->Position.DistanceTo(SettledPos) < 0.001);
+        CHECK(Vehicle->GroundedWheelCount == 4u);
+        CHECK(glm::length(RigidBody->LinearVelocity) < 0.001f);
+        CHECK(glm::length(RigidBody->AngularVelocityRad) < 0.001f);
+        CHECK(Transform->Position.DistanceTo(SettledPosition) < 0.001);
 
         Engine.Shutdown();
     };
@@ -997,7 +1004,7 @@ TEST_CASE(
     VerifyParkedSceneVehicle("game://scenes/m4_vehicle_sandbox.scene.json", "SportsCoupe");
     VerifyParkedSceneVehicle("engine://scenes/m5_humanoid_showcase.scene.json", "TestCoupe");
 
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -1006,7 +1013,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     class CustomInputGameModule final : public gameplay::IGameModule {
@@ -1023,10 +1030,10 @@ TEST_CASE(
         }
 
         bool OnInitialize(gameplay::GameModuleContext& Context) override {
-            platform::InputContextBindings Ctx{};
-            Ctx.Actions["inventory"] = {platform::KeyCode::KeyI};
-            Ctx.Actions["choice_1"] = {platform::KeyCode::Digit1};
-            Context.InputContexts.RegisterContext("Dialogue", std::move(Ctx));
+            platform::InputContextBindings Bindings{};
+            Bindings.Actions["inventory"] = {platform::KeyCode::KeyI};
+            Bindings.Actions["choice_1"] = {platform::KeyCode::Digit1};
+            Context.InputContexts.RegisterContext("Dialogue", std::move(Bindings));
             return true;
         }
 
@@ -1035,10 +1042,10 @@ TEST_CASE(
         }
 
         bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
-            gameplay::GameSystemDesc Desc{};
-            Desc.Name = "custom_input_module.read_actions";
-            Desc.Stage = gameplay::GameSystemStage::Input;
-            Desc.Run = [this](gameplay::GameModuleContext& /*Context*/, const gameplay::GameStepInfo& Step) {
+            gameplay::GameSystemDescription Description{};
+            Description.Name = "custom_input_module.read_actions";
+            Description.Stage = gameplay::GameSystemStage::Input;
+            Description.Run = [this](gameplay::GameModuleContext& /*Context*/, const gameplay::GameStepInfo& Step) {
                 if (Step.ResolvedInput->WasActionPressed("inventory")) {
                     SawInventoryKeyPressed = true;
                 }
@@ -1046,23 +1053,23 @@ TEST_CASE(
                     SawChoice1KeyDown = true;
                 }
             };
-            return Systems.Add(std::move(Desc), OutError);
+            return Systems.Add(std::move(Description), OutError);
         }
     };
 
     CustomInputGameModule Module;
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-custom-input-optout";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
-    Cfg.GameContentRootDirectory = GetVehicleSandboxContentDirectory();
-    Cfg.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
-    Cfg.GameModule = &Module;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-custom-input-optout";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
+    Config.GameContentRootDirectory = GetVehicleSandboxContentDirectory();
+    Config.InitialScenePath = "game://scenes/m4_vehicle_sandbox.scene.json";
+    Config.GameModule = &Module;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Cfg));
+    REQUIRE(Engine.Initialize(Config));
 
     // Verify VFS dynamic scene enumeration discovers all .scene.json files in sorted order.
     const std::vector<std::string> Scenes = Engine.GetVfs().ListFiles("engine://scenes", ".scene.json");
@@ -1074,7 +1081,7 @@ TEST_CASE(
     // Inject MoveForward + Sprint + raw KeyI + Digit1 via AgentDispatcher sim.step.
     // Because Module.HandlesCharacterInput() == true, PlayerCharacter must NOT receive default move/sprint input.
     agent::AgentDispatcher Dispatcher(Engine);
-    const nlohmann::json Resp = Dispatcher.ExecuteRequest({
+    const nlohmann::json Response = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "sim.step"},
@@ -1082,18 +1089,18 @@ TEST_CASE(
          {{"frames", 2},
           {"inputs", {{{"buttons", {"MoveForward", "Sprint"}}, {"keys", {"KeyI", "Digit1"}}, {"repeat", 2}}}}}},
     });
-    REQUIRE(Resp.contains("result"));
+    REQUIRE(Response.contains("result"));
 
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("PlayerCharacter");
     REQUIRE(Player.IsValid());
-    const auto* Char = Engine.GetWorld().TryGet<physics::CharacterControllerComponent>(Player);
-    REQUIRE(Char != nullptr);
-    CHECK(Char->MoveInput.x == 0.0f);
-    CHECK(Char->MoveInput.y == 0.0f);
-    CHECK_FALSE(Char->SprintHeld);
+    const auto* Character = Engine.GetWorld().TryGet<physics::CharacterControllerComponent>(Player);
+    REQUIRE(Character != nullptr);
+    CHECK(Character->MoveInput.x == 0.0f);
+    CHECK(Character->MoveInput.y == 0.0f);
+    CHECK_FALSE(Character->SprintHeld);
     CHECK(Module.SawInventoryKeyPressed);
     CHECK(Module.SawChoice1KeyDown);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

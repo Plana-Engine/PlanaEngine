@@ -74,9 +74,9 @@ struct EngineTuningParams {
     // Humanoid LOD & Skeleton Debug Tuning
     f32 MeshLodBias = 1.0f;
     i32 ForceMeshLod = -1;
-    bool EnableAnimLodThrottling = true;
-    f32 AnimLodHalfRateDistanceM = 28.0f;
-    f32 AnimLodQuarterRateDistanceM = 55.0f;
+    bool EnableAnimationLodThrottling = true;
+    f32 AnimationLodHalfRateDistanceM = 28.0f;
+    f32 AnimationLodQuarterRateDistanceM = 55.0f;
     bool DrawHumanoidSkeleton = false;
 
     // Local light shadows: at most this many CastShadows spot lights get a tile (0..8), in a square depth atlas.

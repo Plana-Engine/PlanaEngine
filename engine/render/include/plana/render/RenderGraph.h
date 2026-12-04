@@ -14,23 +14,23 @@
 
 namespace plana::render {
 
-struct RgTextureHandle {
+struct RenderGraphTextureHandle {
     u32 Index = 0xFFFFFFFFu;
     [[nodiscard]] constexpr bool IsValid() const noexcept {
         return Index != 0xFFFFFFFFu;
     }
-    constexpr bool operator==(const RgTextureHandle&) const noexcept = default;
+    constexpr bool operator==(const RenderGraphTextureHandle&) const noexcept = default;
 };
 
-struct RgBufferHandle {
+struct RenderGraphBufferHandle {
     u32 Index = 0xFFFFFFFFu;
     [[nodiscard]] constexpr bool IsValid() const noexcept {
         return Index != 0xFFFFFFFFu;
     }
-    constexpr bool operator==(const RgBufferHandle&) const noexcept = default;
+    constexpr bool operator==(const RenderGraphBufferHandle&) const noexcept = default;
 };
 
-using RgPassExecuteFn = std::function<void(rhi::CommandList&)>;
+using RenderGraphPassExecuteFunction = std::function<void(rhi::CommandList&)>;
 
 // Declarative Render Graph v2:
 // - Tracks virtual texture & buffer dependencies across Graphics, Compute, and Transfer passes
@@ -46,31 +46,40 @@ public:
             , Graph(InGraph) {}
 
         void WriteColor(
-            RgTextureHandle Target,
+            RenderGraphTextureHandle Target,
             bool LoadClear = true,
             core::Vec4 ClearColor = core::Vec4{0.04f, 0.05f, 0.08f, 1.0f}
         );
         void WriteColorSubresource(
-            RgTextureHandle Target,
+            RenderGraphTextureHandle Target,
             u32 MipLevel,
             u32 ArrayLayer,
             bool LoadClear = true,
             core::Vec4 ClearColor = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f}
         );
 
-        void WriteDepth(RgTextureHandle Target, bool LoadClear = true, f32 ClearDepth = 1.0f);
+        void WriteDepth(RenderGraphTextureHandle Target, bool LoadClear = true, f32 ClearDepth = 1.0f);
         void WriteDepthSubresource(
-            RgTextureHandle Target,
+            RenderGraphTextureHandle Target,
             u32 MipLevel,
             u32 ArrayLayer,
             bool LoadClear = true,
             f32 ClearDepth = 1.0f
         );
 
-        void ReadTexture(RgTextureHandle Texture, rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
-        void WriteTexture(RgTextureHandle Texture, rhi::ResourceState WriteState = rhi::ResourceState::TransferDst);
-        void ReadBuffer(RgBufferHandle Buffer, rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
-        void WriteBuffer(RgBufferHandle Buffer, rhi::ResourceState WriteState = rhi::ResourceState::TransferDst);
+        void ReadTexture(
+            RenderGraphTextureHandle Texture,
+            rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead
+        );
+        void WriteTexture(
+            RenderGraphTextureHandle Texture,
+            rhi::ResourceState WriteState = rhi::ResourceState::TransferDestination
+        );
+        void ReadBuffer(RenderGraphBufferHandle Buffer, rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
+        void WriteBuffer(
+            RenderGraphBufferHandle Buffer,
+            rhi::ResourceState WriteState = rhi::ResourceState::TransferDestination
+        );
         void MarkSideEffect() noexcept;
 
     private:
@@ -82,7 +91,7 @@ public:
 
     void Reset();
 
-    [[nodiscard]] RgTextureHandle ImportTexture(
+    [[nodiscard]] RenderGraphTextureHandle ImportTexture(
         std::string Name,
         rhi::TextureHandle Handle,
         rhi::ResourceState InitialState = rhi::ResourceState::Undefined,
@@ -90,16 +99,20 @@ public:
         u32 ArrayLayers = 1
     );
 
-    [[nodiscard]] RgBufferHandle ImportBuffer(
+    [[nodiscard]] RenderGraphBufferHandle ImportBuffer(
         std::string Name,
         rhi::BufferHandle Handle,
         rhi::ResourceState InitialState = rhi::ResourceState::Undefined
     );
 
-    void AddPass(std::string Name, const std::function<void(PassBuilder&)>& SetupFn, RgPassExecuteFn ExecuteFn);
+    void AddPass(
+        std::string Name,
+        const std::function<void(PassBuilder&)>& SetupFunction,
+        RenderGraphPassExecuteFunction ExecuteFunction
+    );
 
     [[nodiscard]] bool Compile();
-    void Execute(rhi::CommandList& Cmd, const rhi::Device& RhiDevice) const;
+    void Execute(rhi::CommandList& Command, const rhi::Device& RhiDevice) const;
 
     [[nodiscard]] bool IsCompiled() const noexcept {
         return Compiled;
@@ -114,7 +127,7 @@ public:
         return TotalSynthesizedBarriers;
     }
     [[nodiscard]] std::string_view GetPassName(u32 PassIndex) const noexcept;
-    [[nodiscard]] rhi::ResourceState GetFinalTextureState(RgTextureHandle Handle) const noexcept;
+    [[nodiscard]] rhi::ResourceState GetFinalTextureState(RenderGraphTextureHandle Handle) const noexcept;
 
     [[nodiscard]] nlohmann::json Inspect() const;
 
@@ -135,7 +148,7 @@ private:
     };
 
     struct TextureAccess {
-        RgTextureHandle Resource{};
+        RenderGraphTextureHandle Resource{};
         rhi::ResourceState State = rhi::ResourceState::ShaderRead;
         bool IsWrite = false;
         bool UseSubresource = false;
@@ -144,13 +157,13 @@ private:
     };
 
     struct BufferAccess {
-        RgBufferHandle Resource{};
+        RenderGraphBufferHandle Resource{};
         rhi::ResourceState State = rhi::ResourceState::ShaderRead;
         bool IsWrite = false;
     };
 
     struct ColorAttachmentBinding {
-        RgTextureHandle Target{};
+        RenderGraphTextureHandle Target{};
         bool LoadClear = true;
         core::Vec4 ClearColor{0.04f, 0.05f, 0.08f, 1.0f};
         bool UseSubresource = false;
@@ -159,7 +172,7 @@ private:
     };
 
     struct DepthAttachmentBinding {
-        RgTextureHandle Target{};
+        RenderGraphTextureHandle Target{};
         bool LoadClear = true;
         f32 ClearDepth = 1.0f;
         bool UseSubresource = false;
@@ -176,7 +189,7 @@ private:
         DepthAttachmentBinding DepthAttachment{};
         bool HasSideEffect = false;
         bool Culled = false;
-        RgPassExecuteFn ExecuteCallback;
+        RenderGraphPassExecuteFunction ExecuteCallback;
 
         std::vector<rhi::TextureBarrier> SynthesizedTextureBarriers;
         std::vector<rhi::BufferBarrier> SynthesizedBufferBarriers;

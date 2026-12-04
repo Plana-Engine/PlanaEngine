@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
@@ -45,14 +45,14 @@ render::ImageRgba8 MakeTestImage() {
 }
 
 struct CaptureSceneFixture {
-    std::filesystem::path TempRoot;
+    std::filesystem::path TemporaryRoot;
     runtime::Runtime Engine;
 
-    explicit CaptureSceneFixture(const char* TempName)
-        : TempRoot(test::MakeUniqueTempPath(TempName)) {
+    explicit CaptureSceneFixture(const char* TemporaryName)
+        : TemporaryRoot(test::MakeUniqueTemporaryPath(TemporaryName)) {
         std::error_code Ec;
-        std::filesystem::remove_all(TempRoot, Ec);
-        std::filesystem::create_directories(TempRoot / "content" / "scenes", Ec);
+        std::filesystem::remove_all(TemporaryRoot, Ec);
+        std::filesystem::create_directories(TemporaryRoot / "content" / "scenes", Ec);
         const nlohmann::json SceneJson = {
             {"schema_version", 3},
             {"scene_name", "capture"},
@@ -66,14 +66,14 @@ struct CaptureSceneFixture {
                     {"Camera", {{"primary", true}, {"fov_y_degrees", 40.0}}}}}},
              }},
         };
-        std::ofstream Out(TempRoot / "content" / "scenes" / "capture.scene.json");
+        std::ofstream Out(TemporaryRoot / "content" / "scenes" / "capture.scene.json");
         Out << core::ToCanonicalJsonText(SceneJson);
     }
 
     ~CaptureSceneFixture() {
         Engine.Shutdown();
         std::error_code Ec;
-        std::filesystem::remove_all(TempRoot, Ec);
+        std::filesystem::remove_all(TemporaryRoot, Ec);
     }
 
     CaptureSceneFixture(const CaptureSceneFixture&) = delete;
@@ -82,16 +82,16 @@ struct CaptureSceneFixture {
     CaptureSceneFixture& operator=(CaptureSceneFixture&&) = delete;
 
     [[nodiscard]] bool Start() {
-        runtime::RuntimeConfig Cfg{};
-        Cfg.Mode = runtime::RuntimeMode::Headless;
-        Cfg.Graphics = runtime::GraphicsMode::Disabled;
-        Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-        Cfg.ContentRootDirectory = (TempRoot / "content").generic_string();
-        Cfg.CaptureDirectory = (TempRoot / "captures").generic_string();
-        Cfg.InitialScenePath = "engine://scenes/capture.scene.json";
-        Cfg.FixedTimestepSeconds = 1.0 / 60.0;
-        Cfg.DeterministicClock = true;
-        return Engine.Initialize(Cfg);
+        runtime::RuntimeConfig Config{};
+        Config.Mode = runtime::RuntimeMode::Headless;
+        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.DemoScene = render::DemoSceneKind::WorldScene;
+        Config.ContentRootDirectory = (TemporaryRoot / "content").generic_string();
+        Config.CaptureDirectory = (TemporaryRoot / "captures").generic_string();
+        Config.InitialScenePath = "engine://scenes/capture.scene.json";
+        Config.FixedTimestepSec = 1.0 / 60.0;
+        Config.DeterministicClock = true;
+        return Engine.Initialize(Config);
     }
 
     [[nodiscard]] world::TransformComponent& CameraTransform() {
@@ -127,7 +127,7 @@ TEST_CASE("Build info names a commit and the build configuration", "[core][captu
 }
 
 TEST_CASE("PNG capture metadata round-trips without touching the pixels", "[render][capture]") {
-    const std::filesystem::path Path = test::MakeUniqueTempPath("plana_capture_meta", ".png");
+    const std::filesystem::path Path = test::MakeUniqueTemporaryPath("plana_capture_meta", ".png");
     const render::ImageRgba8 Image = MakeTestImage();
     // UTF-8 (Korean scene name) must survive: the chunk is iTXt, not Latin-1 tEXt.
     const std::string Text = R"({"scene": "game://scenes/무대.scene.json", "version": 1})";
@@ -158,7 +158,7 @@ TEST_CASE("PNG capture metadata round-trips without touching the pixels", "[rend
 }
 
 TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[agent][capture]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
     {
         CaptureSceneFixture Fixture("plana_capture_restore");
@@ -211,10 +211,10 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         CHECK(Restored["same_config"] == true);
         CHECK(Restored["warnings"].empty());
 
-        const core::WorldPos64 Pos = Fixture.CameraTransform().Position;
-        CHECK(Pos.X == 3.0);
-        CHECK(Pos.Y == 2.0);
-        CHECK(Pos.Z == 1.0);
+        const core::WorldPos64 Position = Fixture.CameraTransform().Position;
+        CHECK(Position.X == 3.0);
+        CHECK(Position.Y == 2.0);
+        CHECK(Position.Z == 1.0);
         const world::EngineTuningParams& Tuning = Fixture.Engine.GetTuning().GetEngineParams();
         CHECK(Tuning.ToneMapper == world::TuningToneMapOperator::Aces);
         CHECK(Tuning.RenderDebugView == world::TuningDebugView::WorldNormal);
@@ -232,7 +232,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         );
         CHECK(Error.find("plana_capture") != std::string::npos);
     }
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Clipboard BMP is a bottom-up 24-bit bitmap of the image", "[platform][capture]") {

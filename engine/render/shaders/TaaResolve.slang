@@ -1,9 +1,9 @@
 struct TaaPushConstants {
-    uint CurrHdrBindless;
-    uint PrevHistoryBindless;
+    uint CurrentHdrBindless;
+    uint PreviousHistoryBindless;
     uint VelocityBindless;
     uint ResetHistory;
-    float2 InvResolution;
+    float2 InverseResolution;
     float BlendFactor;
     float Reserved0;
 };
@@ -38,13 +38,13 @@ float3 YCoCgToRgb(float3 Ycc) {
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float4 CurrRaw =
-        BindlessTextures[NonUniformResourceIndex(Push.CurrHdrBindless)].SampleLevel(Input.Uv, 0.0);
+        BindlessTextures[NonUniformResourceIndex(Push.CurrentHdrBindless)].SampleLevel(Input.Uv, 0.0);
     float3 CurrRgb = max(CurrRaw.rgb, float3(0.0, 0.0, 0.0));
     if (any(isnan(CurrRgb)) || any(isinf(CurrRgb))) {
         CurrRgb = float3(0.0, 0.0, 0.0);
     }
 
-    if (Push.ResetHistory != 0u || Push.PrevHistoryBindless == 0xFFFFFFFFu) {
+    if (Push.ResetHistory != 0u || Push.PreviousHistoryBindless == 0xFFFFFFFFu) {
         return float4(CurrRgb, 1.0);
     }
 
@@ -66,8 +66,8 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     for (int Dy = -1; Dy <= 1; ++Dy) {
         [unroll]
         for (int Dx = -1; Dx <= 1; ++Dx) {
-            float2 SampleUv = Input.Uv + float2(float(Dx), float(Dy)) * Push.InvResolution;
-            float3 Neighbor = max(BindlessTextures[NonUniformResourceIndex(Push.CurrHdrBindless)]
+            float2 SampleUv = Input.Uv + float2(float(Dx), float(Dy)) * Push.InverseResolution;
+            float3 Neighbor = max(BindlessTextures[NonUniformResourceIndex(Push.CurrentHdrBindless)]
                                       .SampleLevel(SampleUv, 0.0)
                                       .rgb,
                                   float3(0.0, 0.0, 0.0));
@@ -88,7 +88,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float3 BoxMin = Mean - StdDev * 1.25;
     float3 BoxMax = Mean + StdDev * 1.25;
 
-    float3 HistoryRgb = max(BindlessTextures[NonUniformResourceIndex(Push.PrevHistoryBindless)]
+    float3 HistoryRgb = max(BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)]
                                 .SampleLevel(PrevUv, 0.0)
                                 .rgb,
                             float3(0.0, 0.0, 0.0));
@@ -99,7 +99,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
 
     float WCurr = 1.0 / (1.0 + max(dot(CurrRgb, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float WHist = 1.0 / (1.0 + max(dot(ClampedHistory, float3(0.2126, 0.7152, 0.0722)), 0.0));
-    float MotionLen = length(Velocity / max(Push.InvResolution, float2(1e-5, 1e-5)));
+    float MotionLen = length(Velocity / max(Push.InverseResolution, float2(1e-5, 1e-5)));
     float Alpha = clamp(Push.BlendFactor + saturate(MotionLen * 0.05) * 0.25, 0.05, 0.5);
     float Blend = (Alpha * WCurr) / max((1.0 - Alpha) * WHist + Alpha * WCurr, 1e-5);
     float3 Resolved = lerp(ClampedHistory, CurrRgb, Blend);

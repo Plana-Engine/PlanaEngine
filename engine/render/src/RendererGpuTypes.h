@@ -26,9 +26,9 @@ struct DebugLineGpuVertex {
 // Push constants of the procedural triangle / cube path (`Common.slang`, exact 128 bytes).
 struct GpuDrawPushConstants {
     core::Mat4 CameraRelativeMvp{1.0f};
-    core::Vec4 NormalCol0AndLightX{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec4 NormalCol1AndLightY{0.0f, 1.0f, 0.0f, 1.0f};
-    core::Vec4 NormalCol2AndLightZ{0.0f, 0.0f, 1.0f, 0.0f};
+    core::Vec4 NormalColumn0AndLightX{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 NormalColumn1AndLightY{0.0f, 1.0f, 0.0f, 1.0f};
+    core::Vec4 NormalColumn2AndLightZ{0.0f, 0.0f, 1.0f, 0.0f};
     u32 BindlessTextureIndex = 0;
     u32 BindlessBufferIndex = 0;
     u32 TintRgba8 = 0xFFFFFFFFu;
@@ -46,7 +46,7 @@ struct GpuLinePushConstants {
 struct GpuActiveMorphChannel {
     u32 TargetIndex = 0;
     f32 Weight = 0.0f;
-    f32 PrevWeight = 0.0f;
+    f32 PreviousWeight = 0.0f;
     u32 Reserved = 0;
 };
 static_assert(sizeof(GpuActiveMorphChannel) == 16, "GpuActiveMorphChannel must be 16 bytes");
@@ -54,7 +54,7 @@ static_assert(sizeof(GpuActiveMorphChannel) == 16, "GpuActiveMorphChannel must b
 // Matches `GpuInstanceData` in `PbrCommon.slang` (272 bytes).
 struct GpuInstanceData {
     core::Mat4 CameraRelativeModel{1.0f};
-    core::Mat4 PrevCameraRelativeModel{1.0f};
+    core::Mat4 PreviousCameraRelativeModel{1.0f};
     core::Vec4 BoundingSphere{0.0f, 0.0f, 0.0f, 1.0f};
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
     u32 FirstIndex = 0;
@@ -66,7 +66,7 @@ struct GpuInstanceData {
     u32 ExtraVertexBase = 0;
     u32 SkinVertexBase = 0;
     u32 BonePaletteOffset = 0;
-    u32 PrevBonePaletteOffset = 0;
+    u32 PreviousBonePaletteOffset = 0;
     u32 BoneCount = 0;
     u32 MorphDeltaBase = 0;
     u32 MorphVertexStride = 0;
@@ -83,7 +83,9 @@ static_assert(
     (asset::MeshVertexFlags::HasExtraStream << interop::InstanceVertexFlagsShift) == interop::InstanceFlagHasExtra
 );
 static_assert((asset::MeshVertexFlags::HasColor0 << interop::InstanceVertexFlagsShift) == interop::InstanceFlagColor0);
-static_assert((asset::MeshVertexFlags::HasTexCoord1 << interop::InstanceVertexFlagsShift) == interop::InstanceFlagUv1);
+static_assert(
+    (asset::MeshVertexFlags::HasTextureCoord1 << interop::InstanceVertexFlagsShift) == interop::InstanceFlagUv1
+);
 
 // Stencil reference written by the prepass on pixels where hair is the front-most opaque surface.
 constexpr u8 StencilRefHair = 1u;
@@ -92,8 +94,8 @@ constexpr u8 StencilRefHair = 1u;
 struct GpuSceneGlobals {
     core::Mat4 CameraRelativeViewProj{1.0f};
     core::Mat4 UnjitteredViewProj{1.0f};
-    core::Mat4 PrevUnjitteredViewProj{1.0f};
-    core::Mat4 InvViewProj{1.0f};
+    core::Mat4 PreviousUnjitteredViewProj{1.0f};
+    core::Mat4 InverseViewProj{1.0f};
     std::array<core::Mat4, 4> CascadeViewProj{
         core::Mat4{1.0f},
         core::Mat4{1.0f},
@@ -127,7 +129,7 @@ struct GpuSceneGlobals {
 
     // Camera + Toon look block (304 bytes).
     core::Mat4 CameraRelativeView{1.0f};
-    core::Vec4 ViewportSizeAndInv{1280.0f, 720.0f, 1.0f / 1280.0f, 1.0f / 720.0f};
+    core::Vec4 ViewportSizeAndInverse{1280.0f, 720.0f, 1.0f / 1280.0f, 1.0f / 720.0f};
     core::Vec4 CameraParams{0.1f, 1000.0f, 0.52f, 16.0f / 9.0f};
     core::Vec4 ToonLightParams{1.0f, 1.0f, 0.75f, 0.0f};
     core::Vec4 ToonSssTintAndStrength{1.0f, 0.42f, 0.30f, 0.22f};
@@ -257,9 +259,9 @@ struct ExposurePushConstants {
     u32 Width = 1;
     u32 Height = 1;
     f32 MinLogLum = -8.0f;
-    f32 InvLogLumRange = 1.0f / 14.0f;
+    f32 InverseLogLumRange = 1.0f / 14.0f;
     f32 LogLumRange = 14.0f;
-    f32 DeltaSeconds = 1.0f / 60.0f;
+    f32 DeltaSec = 1.0f / 60.0f;
     f32 AdaptationSpeed = 3.0f;
     f32 TargetExposureScale = 1.0f;
     u32 AutoExposureEnabled = 1;
@@ -273,7 +275,7 @@ struct ExposurePushConstants {
 struct GpuFogParams {
     core::Mat4 ViewToCameraRelative{1.0f};
     // Previous frame's unjittered view-projection applied to current camera-relative positions.
-    core::Mat4 PrevViewProjFromCurrent{1.0f};
+    core::Mat4 PreviousViewProjFromCurrent{1.0f};
     u32 GridX = 1;
     u32 GridY = 1;
     u32 GridZ = 1;
@@ -296,8 +298,8 @@ static_assert(sizeof(GpuFogParams) == 496, "GpuFogParams must be 496 bytes");
 struct VolumetricPushConstants {
     u32 GlobalsBufferBindless = 0;
     u32 FogParamsBindless = 0;
-    u32 ScatterCurrBindless = 0;
-    u32 ScatterPrevBindless = 0;
+    u32 ScatterCurrentBindless = 0;
+    u32 ScatterPreviousBindless = 0;
     u32 IntegratedBindless = 0;
     u32 DepthTextureBindless = 0;
     // StableFroxels: this frame's injected froxels before the temporal pass.
@@ -305,11 +307,11 @@ struct VolumetricPushConstants {
 };
 
 struct TaaPushConstants {
-    u32 CurrHdrBindless = 0;
-    u32 PrevHistoryBindless = 0;
+    u32 CurrentHdrBindless = 0;
+    u32 PreviousHistoryBindless = 0;
     u32 VelocityBindless = 0;
     u32 ResetHistory = 0;
-    core::Vec2 InvResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+    core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
     f32 BlendFactor = 0.10f;
     f32 Reserved0 = 0.0f;
 };
@@ -341,7 +343,7 @@ static_assert(sizeof(ToneMapPushConstants) == 112, "ToneMapPushConstants must be
 struct DofPushConstants {
     u32 HdrTextureBindless = 0;
     u32 DepthTextureBindless = 0;
-    core::Vec2 InvResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+    core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
     f32 NearPlane = 0.1f;
     f32 FarPlane = 1000.0f;
     f32 FocusDistance = 2.0f;
@@ -359,11 +361,11 @@ struct ScreenOcclusionPushConstants {
     u32 SourceBindless = 0;
     u32 Flags = 0;
     u32 NoiseFrame = 0;
-    core::Vec2 InvResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+    core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
     f32 NearPlane = 0.1f;
     f32 FarPlane = 1000.0f;
-    f32 TanHalfFovX = 1.0f;
-    f32 TanHalfFovY = 1.0f;
+    f32 TangentHalfFovX = 1.0f;
+    f32 TangentHalfFovY = 1.0f;
     f32 AoRadiusM = 0.75f;
     f32 AoFalloffRange = 0.6f;
     f32 AoPower = 1.6f;
@@ -397,7 +399,7 @@ static_assert(sizeof(BloomPushConstants) == 48, "BloomPushConstants must be 48 b
 struct FxaaPushConstants {
     u32 SourceTextureBindless = 0;
     u32 Enabled = 1;
-    core::Vec2 InvResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+    core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
 };
 
 struct OverlayPushConstants {
@@ -412,7 +414,7 @@ struct OverlayPushConstants {
 struct SelectionOutlinePushConstants {
     core::Mat4 Mvp{1.0f};
     core::Vec4 OutlineColor{1.0f, 0.58f, 0.10f, 0.95f};
-    core::Vec2 InvResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+    core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
     core::Vec2 UvScale{1.0f, 1.0f};
     u32 MaskTextureBindless = rhi::Device::InvalidBindlessIndex;
     u32 MaterialBufferBindless = rhi::Device::InvalidBindlessIndex;

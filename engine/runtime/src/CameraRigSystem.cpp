@@ -59,7 +59,7 @@ const core::TypeDescriptor& CameraTuningParams::DescribeType() {
             .Field("ShoulderOffset", &CameraTuningParams::ShoulderOffset)
             .Field("LookAheadPerMps", &CameraTuningParams::LookAheadPerMps)
             .Field("ProbeSphereRadiusM", &CameraTuningParams::ProbeSphereRadiusM)
-            .Field("MinWallClearanceDistM", &CameraTuningParams::MinWallClearanceDistM)
+            .Field("MinWallClearanceDistanceM", &CameraTuningParams::MinWallClearanceDistanceM)
             .Field("CollisionPullInRate", &CameraTuningParams::CollisionPullInRate)
             .Field("CollisionRecoverRate", &CameraTuningParams::CollisionRecoverRate)
             .Field("PitchMinDeg", &CameraTuningParams::PitchMinDeg)
@@ -109,7 +109,7 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
 }
 
 bool CameraTuningTraits::Validate(const Params& P, std::string& OutError) {
-    if (P.ArmLengthM <= 0.2f || P.ProbeSphereRadiusM <= 0.02f || P.MinWallClearanceDistM <= 0.05f ||
+    if (P.ArmLengthM <= 0.2f || P.ProbeSphereRadiusM <= 0.02f || P.MinWallClearanceDistanceM <= 0.05f ||
         P.PitchMinDeg >= P.PitchMaxDeg || P.BaseFovDeg < core::Degrees{20.0f} || P.BaseFovDeg > core::Degrees{130.0f} ||
         P.MaxSpeedFovDeg < P.BaseFovDeg || P.MaxSpeedFovDeg > core::Degrees{140.0f}) {
         OutError = "camera_tuning constraints violated (arm/probe/pitch/FOV bounds)";
@@ -124,18 +124,18 @@ void CameraRigSystem::RegisterComponents(world::World& TargetWorld) {
 
 bool CameraRigSystem::Step(
     world::World& TargetWorld,
-    const physics::PhysicsWorld& PhysWorld,
+    const physics::PhysicsWorld& Physics,
     const core::Vec2& LookDelta,
-    f32 DeltaSeconds
+    f32 DeltaSec
 ) {
     PLANA_PROFILE_SCOPE("CameraRigSystem::Step");
-    const f32 SafeDt = std::max(0.0f, DeltaSeconds);
+    const f32 SafeDeltaSec = std::max(0.0f, DeltaSec);
     u32 ActiveCount = 0;
 
     TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
-        [&](world::EntityId /*CamEntity*/,
-            world::TransformComponent& CamTransform,
-            world::CameraComponent& Cam,
+        [&](world::EntityId /*CameraEntity*/,
+            world::TransformComponent& CameraTransform,
+            world::CameraComponent& Camera,
             ThirdPersonCameraComponent& Rig) {
             if (!Rig.Enabled) {
                 return;
@@ -158,15 +158,15 @@ bool CameraRigSystem::Step(
                 Rig.CurrentArmLengthM = TargetParams.ArmLengthM;
                 Rig.HasInitializedBlend = true;
             } else if (Rig.ActiveBlendTargetProfile != Rig.TuningProfile) {
-                const CameraTuningParams& PrevTarget = Tuning.GetProfile(Rig.ActiveBlendTargetProfile);
-                Rig.BlendStartParams = BlendCameraParams(Rig.BlendStartParams, PrevTarget, Rig.CurrentProfileBlend);
+                const CameraTuningParams& PreviousTarget = Tuning.GetProfile(Rig.ActiveBlendTargetProfile);
+                Rig.BlendStartParams = BlendCameraParams(Rig.BlendStartParams, PreviousTarget, Rig.CurrentProfileBlend);
                 Rig.ActiveBlendTargetProfile = Rig.TuningProfile;
                 Rig.CurrentProfileBlend = 0.0f;
             }
 
             if (Rig.CurrentProfileBlend < 1.0f) {
                 const f32 BlendRate = 1.0f / std::max(0.01f, TargetParams.ProfileBlendDurationSec);
-                Rig.CurrentProfileBlend = std::min(1.0f, Rig.CurrentProfileBlend + BlendRate * SafeDt);
+                Rig.CurrentProfileBlend = std::min(1.0f, Rig.CurrentProfileBlend + BlendRate * SafeDeltaSec);
             }
             const CameraTuningParams Params =
                 BlendCameraParams(Rig.BlendStartParams, TargetParams, Rig.CurrentProfileBlend);
@@ -182,7 +182,7 @@ bool CameraRigSystem::Step(
                 );
                 Rig.ManualLookCooldownSec = Params.ManualLookCooldownSec;
             } else {
-                Rig.ManualLookCooldownSec = std::max(0.0f, Rig.ManualLookCooldownSec - SafeDt);
+                Rig.ManualLookCooldownSec = std::max(0.0f, Rig.ManualLookCooldownSec - SafeDeltaSec);
             }
 
             // Resolve active focus entity (defaults to the target unless game logic set Focus this tick).
@@ -200,19 +200,20 @@ bool CameraRigSystem::Step(
             }
 
             // Read focus entity linear velocity generically from RigidBody or CharacterController.
-            core::Vec3 FocusVel{0.0f, 0.0f, 0.0f};
-            if (const auto* Rb = TargetWorld.TryGet<physics::RigidBodyComponent>(ActiveFocusEntity)) {
-                FocusVel = Rb->LinearVelocity;
+            core::Vec3 FocusVelocity{0.0f, 0.0f, 0.0f};
+            if (const auto* RigidBody = TargetWorld.TryGet<physics::RigidBodyComponent>(ActiveFocusEntity)) {
+                FocusVelocity = RigidBody->LinearVelocity;
             } else if (
-                const auto* FocusChar = TargetWorld.TryGet<physics::CharacterControllerComponent>(ActiveFocusEntity)
+                const auto* FocusCharacter =
+                    TargetWorld.TryGet<physics::CharacterControllerComponent>(ActiveFocusEntity)
             ) {
-                FocusVel = FocusChar->Velocity;
+                FocusVelocity = FocusCharacter->Velocity;
             }
 
-            const f32 FocusSpeedMps = glm::length(FocusVel);
+            const f32 FocusSpeedMps = glm::length(FocusVelocity);
             const f32 FocusSpeedKmh = FocusSpeedMps * 3.6f;
             const core::Vec3 FocusHeading = FocusTransform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
-            const f32 FocusForwardSpeedKmh = glm::dot(FocusVel, FocusHeading) * 3.6f;
+            const f32 FocusForwardSpeedKmh = glm::dot(FocusVelocity, FocusHeading) * 3.6f;
 
             // Optional chase auto-align behind moving focus entity after manual-look cooldown.
             if (Params.AutoAlignStrength > 0.0f && Rig.ManualLookCooldownSec <= 0.0f &&
@@ -220,19 +221,19 @@ bool CameraRigSystem::Step(
                 const core::Degrees DesiredYawDeg =
                     core::ToDegrees(core::Radians{std::atan2(FocusHeading.x, FocusHeading.z)});
                 const core::Degrees DeltaYaw = WrapSignedDegrees(DesiredYawDeg - Rig.OrbitYawDeg);
-                const f32 AlignAlpha = 1.0f - std::exp(-Params.AutoAlignStrength * SafeDt);
+                const f32 AlignAlpha = 1.0f - std::exp(-Params.AutoAlignStrength * SafeDeltaSec);
                 Rig.OrbitYawDeg = WrapSignedDegrees(Rig.OrbitYawDeg + DeltaYaw * AlignAlpha);
             }
 
             const f32 YawRad = core::ToRadians(Rig.OrbitYawDeg).Value;
             const f32 PitchRad = core::ToRadians(Rig.OrbitPitchDeg).Value;
-            if (auto* CharCtrl = TargetWorld.TryGet<physics::CharacterControllerComponent>(TargetEntity)) {
-                CharCtrl->ReferenceYawRad = core::ToRadians(Rig.OrbitYawDeg);
+            if (auto* CharacterController = TargetWorld.TryGet<physics::CharacterControllerComponent>(TargetEntity)) {
+                CharacterController->ReferenceYawRad = core::ToRadians(Rig.OrbitYawDeg);
             }
 
-            const core::Vec3 RightHoriz{-std::cos(YawRad), 0.0f, std::sin(YawRad)};
-            const core::Vec3 PivotOffsetWorld = Params.PivotOffset + RightHoriz * Params.ShoulderOffset.x +
-                core::Vec3{0.0f, Params.ShoulderOffset.y, 0.0f} + FocusVel * Params.LookAheadPerMps;
+            const core::Vec3 RightHorizontal{-std::cos(YawRad), 0.0f, std::sin(YawRad)};
+            const core::Vec3 PivotOffsetWorld = Params.PivotOffset + RightHorizontal * Params.ShoulderOffset.x +
+                core::Vec3{0.0f, Params.ShoulderOffset.y, 0.0f} + FocusVelocity * Params.LookAheadPerMps;
             const core::WorldPos64 PivotWorld = FocusTransform->Position.Translated(PivotOffsetWorld);
 
             const core::Vec3 LookDirection = glm::normalize(
@@ -247,7 +248,7 @@ bool CameraRigSystem::Step(
             f32 AllowedArmM = DesiredArmM;
             Rig.WallOccluded = false;
 
-            if (PhysWorld.IsInitialized()) {
+            if (Physics.IsInitialized()) {
                 physics::SphereSweepQuery Probe{};
                 Probe.Start = PivotWorld;
                 Probe.End = PivotWorld.Translated(-LookDirection * DesiredArmM);
@@ -257,11 +258,13 @@ bool CameraRigSystem::Step(
                 Probe.IgnoreEntity1 = TargetEntity;
                 Probe.IgnoreEntity2 = SecondaryIgnoreEntity;
 
-                const physics::SweepHit Hit = PhysWorld.SweepSphereClosest(Probe);
+                const physics::SweepHit Hit = Physics.SweepSphereClosest(Probe);
                 if (Hit.Hit) {
                     Rig.WallOccluded = true;
-                    AllowedArmM =
-                        std::max(Params.MinWallClearanceDistM, static_cast<f32>(Hit.Fraction) * DesiredArmM - 0.04f);
+                    AllowedArmM = std::max(
+                        Params.MinWallClearanceDistanceM,
+                        static_cast<f32>(Hit.Fraction) * DesiredArmM - 0.04f
+                    );
                 }
             }
 
@@ -269,7 +272,7 @@ bool CameraRigSystem::Step(
                 // Clamp immediately on wall impact so camera never clips inside geometry.
                 Rig.CurrentArmLengthM = AllowedArmM;
             } else {
-                const f32 RecoverAlpha = 1.0f - std::exp(-Params.CollisionRecoverRate * SafeDt);
+                const f32 RecoverAlpha = 1.0f - std::exp(-Params.CollisionRecoverRate * SafeDeltaSec);
                 Rig.CurrentArmLengthM = glm::mix(Rig.CurrentArmLengthM, AllowedArmM, RecoverAlpha);
             }
 
@@ -278,11 +281,11 @@ bool CameraRigSystem::Step(
                 : 0.0f;
             const core::Degrees TargetFovDeg = core::Lerp(Params.BaseFovDeg, Params.MaxSpeedFovDeg, SpeedRatio);
             // Zero dt (paused tick) keeps the current FOV instead of snapping to the target.
-            const f32 FovAlpha = (SafeDt > 0.0f) ? (1.0f - std::exp(-Params.FovBlendRate * SafeDt)) : 0.0f;
-            Cam.FovYDegrees = core::Lerp(Cam.FovYDegrees, TargetFovDeg, FovAlpha);
+            const f32 FovAlpha = (SafeDeltaSec > 0.0f) ? (1.0f - std::exp(-Params.FovBlendRate * SafeDeltaSec)) : 0.0f;
+            Camera.FovYDegrees = core::Lerp(Camera.FovYDegrees, TargetFovDeg, FovAlpha);
 
-            CamTransform.Position = PivotWorld.Translated(-LookDirection * Rig.CurrentArmLengthM);
-            CamTransform.SetLookAt(PivotWorld);
+            CameraTransform.Position = PivotWorld.Translated(-LookDirection * Rig.CurrentArmLengthM);
+            CameraTransform.SetLookAt(PivotWorld);
         }
     );
 

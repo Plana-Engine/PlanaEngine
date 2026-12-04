@@ -154,29 +154,29 @@ bool ProfileTuningStore<Traits>::PatchFromJson(const nlohmann::json& PatchJson, 
         PatchJson.contains("schema_version") || PatchJson.contains("default_profile") || PatchJson.contains("profiles");
 
     if (HasEnvelope) {
-        for (const auto& [Key, Val] : PatchJson.items()) {
+        for (const auto& [Key, Value] : PatchJson.items()) {
             if (Key == "schema_version") {
-                if (!Val.is_number_integer()) {
+                if (!Value.is_number_integer()) {
                     OutError = "schema_version must be an integer";
                     return false;
                 }
-                const i32 Version = Val.get<i32>();
+                const i32 Version = Value.get<i32>();
                 if (Traits::Policy.StrictSchemaVersion ? (Version != Traits::Policy.SchemaVersion) : (Version < 1)) {
                     OutError = std::format("unsupported {} schema_version {}", Label, Version);
                     return false;
                 }
             } else if (Key == "default_profile") {
-                if (!Val.is_string() || Val.get_ref<const std::string&>().empty()) {
+                if (!Value.is_string() || Value.get_ref<const std::string&>().empty()) {
                     OutError = "default_profile must be a non-empty string";
                     return false;
                 }
-                NextDefault = Val.get<std::string>();
+                NextDefault = Value.get<std::string>();
             } else if (Key == "profiles") {
-                if (!Val.is_object()) {
+                if (!Value.is_object()) {
                     OutError = "'profiles' must be a JSON object";
                     return false;
                 }
-                for (const auto& [ProfileName, ProfilePatch] : Val.items()) {
+                for (const auto& [ProfileName, ProfilePatch] : Value.items()) {
                     ParamsType Base = FallbackProfile;
                     if (const auto Existing = NextProfiles.find(ProfileName); Existing != NextProfiles.end()) {
                         Base = Existing->second;

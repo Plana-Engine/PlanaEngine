@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | 단위 | `AActor`(UObject) + 컴포넌트 객체 | 정수 핸들 엔티티 + Fragment 구조체 | 세대형 `EntityId` + `Uuid` + 값 타입 컴포넌트 |
 | 저장 방식 | 객체마다 힙 할당, 가상 함수 | Archetype(컴포넌트 조합)별 Chunk에 SoA로 묶음 | 타입별 Paged Sparse-Set(`ComponentPool`, 촘촘한 배열) |
-| 로직 위치 | 객체의 `Tick()`·이벤트(상태+로직 한 몸) | `UMassProcessor`(쿼리 단위 일괄 처리) | `SystemDesc` 시스템(이름·단계·After/Before) |
+| 로직 위치 | 객체의 `Tick()`·이벤트(상태+로직 한 몸) | `UMassProcessor`(쿼리 단위 일괄 처리) | `SystemDescription` 시스템(이름·단계·After/Before) |
 | 순서 | Tick Group(PrePhysics…PostUpdateWork) + 틱 선행 조건 | Processing Phase + `ExecutionOrder`(그룹·Before/After) | 고정 8단계 + 단계 안 After/Before |
 | 병렬 | 대부분 게임 스레드, 일부 컴포넌트만 워커 틱 | 쿼리 읽기/쓰기 요구사항으로 의존 그래프 자동 생성 → 병렬 실행 가능 | `Reads`/`Writes` 선언은 있으나 아직 순차 실행(예약 필드) |
 | 태그 | Actor Tags(`FName` 배열, 조회용) | `FMassTag`(크기 0, Archetype만 바꿈) | 전용 태그 개념 없음(빈 컴포넌트로 표현 가능) |
@@ -83,7 +83,7 @@
 | 구분 | UE6 Scene Graph(UEFN 문서 기준) | PlanaEngine |
 | --- | --- | --- |
 | 엔티티 구조 | 계층 트리가 기본, 부모가 자식 수명 관리 | 평평한 엔티티 + `TransformComponent::ParentUuid`로 선택적 계층 |
-| 로직 위치 | 컴포넌트 안(Verse 클래스, 생명주기·틱 메서드) | 컴포넌트는 값 타입 데이터만, 로직은 시스템(`SystemDesc`) |
+| 로직 위치 | 컴포넌트 안(Verse 클래스, 생명주기·틱 메서드) | 컴포넌트는 값 타입 데이터만, 로직은 시스템(`SystemDescription`) |
 | 실행 순서 | 컴포넌트별 틱 이벤트 + 비동기 `OnSimulate`, 컴포넌트 간 순서 규칙은 문서에 없음 | 고정 8단계 + After/Before, 결정적 순서 |
 | 조회 | 계층 탐색 쿼리, 비용 때문에 캐시 권장 | 컴포넌트 조합 쿼리(`EachDeterministic`), 계층과 무관 |
 | 통신 | Scene Events(계층을 따라 위·아래 전파) | 컴포넌트 필드 + World 리소스, 엔티티 참조는 `EntityRef`(Uuid) |

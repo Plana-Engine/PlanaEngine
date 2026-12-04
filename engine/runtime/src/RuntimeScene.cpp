@@ -30,7 +30,7 @@ bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& Out
     }
 
     Self->Physics.ResetSimulationState();
-    Self->Anim.ResetState();
+    Self->Animation.ResetState();
     Self->InputActions.SetActiveContext("Default");
     Self->SceneEdits.Clear();
     SetSceneMode(render::DemoSceneKind::WorldScene);
@@ -50,8 +50,8 @@ bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& Out
         }
     }
     if (Self->Config.GameModule != nullptr) {
-        gameplay::GameModuleContext GameCtx = MakeGameContext();
-        Self->Config.GameModule->OnSceneLoaded(GameCtx);
+        gameplay::GameModuleContext GameContext = MakeGameContext();
+        Self->Config.GameModule->OnSceneLoaded(GameContext);
     }
     CheckSceneGameModuleRequirement();
     return true;
@@ -171,7 +171,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->Pacer.Reset();
     Self->ActiveWorld.Clear();
     Self->Physics.ResetSimulationState();
-    Self->Anim.ResetState();
+    Self->Animation.ResetState();
     Self->InputActions.SetActiveContext("Default");
     Self->ActiveWorld.SetSceneName(NewSceneName);
     Self->ActiveWorld.SetRequiredGameModule({});
@@ -283,16 +283,16 @@ u32 Runtime::PollHotReload() {
 
         std::string Error;
         if (!Self->WatchedSceneLogicalPath.empty() && Event.LogicalPath == Self->WatchedSceneLogicalPath) {
-            nlohmann::json PrevSceneJson;
-            const nlohmann::json* PrevPtr = nullptr;
+            nlohmann::json PreviousSceneJson;
+            const nlohmann::json* PreviousPtr = nullptr;
             if (!Self->LastLoadedSceneText.empty()) {
-                PrevSceneJson = nlohmann::json::parse(Self->LastLoadedSceneText, nullptr, false, true);
-                if (!PrevSceneJson.is_discarded()) {
-                    PrevPtr = &PrevSceneJson;
+                PreviousSceneJson = nlohmann::json::parse(Self->LastLoadedSceneText, nullptr, false, true);
+                if (!PreviousSceneJson.is_discarded()) {
+                    PreviousPtr = &PreviousSceneJson;
                 }
             }
 
-            if (world::SceneSerializer::HotReloadFromJson(Self->ActiveWorld, Parsed, Error, PrevPtr)) {
+            if (world::SceneSerializer::HotReloadFromJson(Self->ActiveWorld, Parsed, Error, PreviousPtr)) {
                 Self->LastLoadedSceneText = Event.Content;
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
@@ -317,9 +317,9 @@ u32 Runtime::PollHotReload() {
             }
         } else if (
             const world::TuningDomainEntry* Domain = Self->TuningRegistry.FindByConfigPath(Event.LogicalPath);
-            Domain != nullptr && Domain->LoadFromJsonFn
+            Domain != nullptr && Domain->LoadFromJsonFunction
         ) {
-            if (Domain->LoadFromJsonFn(Parsed, Error)) {
+            if (Domain->LoadFromJsonFunction(Parsed, Error)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO("HotReload", "Live-reloaded '{}' tuning '{}'", Domain->Name, Event.LogicalPath);

@@ -334,7 +334,7 @@
       "components": {
         "Animator": {
           "clip_asset_path": "character_mannequin/anim_Idle",
-          "current_time_seconds": 0.0,
+          "current_time_sec": 0.0,
           "idle_clip_path": "character_mannequin/anim_Idle",
           "jump_clip_path": "character_mannequin/anim_Jump",
           "locomotion_speed_mps": 0.0,

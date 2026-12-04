@@ -1,7 +1,7 @@
 struct FxaaPushConstants {
     uint SourceTextureBindless;
     uint Enabled;
-    float2 InvResolution;
+    float2 InverseResolution;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -33,7 +33,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         return float4(RgbM, 1.0);
     }
 
-    float2 InvRes = Push.InvResolution;
+    float2 InvRes = Push.InverseResolution;
     float LumaM = SampleLuma(RgbM);
     float LumaN = SampleLuma(Src.SampleLevel(Input.Uv + float2(0.0, -InvRes.y), 0.0).rgb);
     float LumaS = SampleLuma(Src.SampleLevel(Input.Uv + float2(0.0, InvRes.y), 0.0).rgb);

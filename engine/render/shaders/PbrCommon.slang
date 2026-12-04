@@ -83,7 +83,7 @@ public struct GpuMaterialData {
 // Matches GpuInstanceData in Renderer.cpp (272 bytes = 17 * 16B).
 public struct GpuInstanceData {
     public float4x4 CameraRelativeModel;
-    public float4x4 PrevCameraRelativeModel;
+    public float4x4 PreviousCameraRelativeModel;
     public float4 BoundingSphere; // xyz=CameraRelativeCenter, w=Radius
     public float4 TintColor;
     public uint FirstIndex;
@@ -95,7 +95,7 @@ public struct GpuInstanceData {
     public uint ExtraVertexBase;
     public uint SkinVertexBase;
     public uint BonePaletteOffset;
-    public uint PrevBonePaletteOffset;
+    public uint PreviousBonePaletteOffset;
     public uint BoneCount;
     public uint MorphDeltaBase;
     public uint MorphVertexStride;
@@ -132,7 +132,7 @@ public struct GpuMorphDeltaVertex {
 public struct GpuActiveMorphChannel {
     public uint TargetIndex;
     public float Weight;
-    public float PrevWeight;
+    public float PreviousWeight;
     public uint Reserved;
 };
 
@@ -148,8 +148,8 @@ public struct GpuIndirectDrawCmd {
 public struct GpuSceneGlobals {
     public float4x4 CameraRelativeViewProj;
     public float4x4 UnjitteredViewProj;
-    public float4x4 PrevUnjitteredViewProj;
-    public float4x4 InvViewProj;
+    public float4x4 PreviousUnjitteredViewProj;
+    public float4x4 InverseViewProj;
     public float4x4 CascadeViewProj[4];
     public float4 CascadeSplitsViewZ;
     public float4 SunDirectionAndIntensity;
@@ -176,8 +176,8 @@ public struct GpuSceneGlobals {
 
     // Camera + Toon look block (304 bytes).
     public float4x4 CameraRelativeView;
-    public float4 ViewportSizeAndInv;      // x=Width, y=Height, z=1/Width, w=1/Height
-    public float4 CameraParams;            // x=Near, y=Far, z=TanHalfFovY, w=Aspect
+    public float4 ViewportSizeAndInverse;      // x=Width, y=Height, z=1/Width, w=1/Height
+    public float4 CameraParams;            // x=Near, y=Far, z=TangentHalfFovY, w=Aspect
     public float4 ToonLightParams;         // x=DirectScale, y=AmbientScale, z=IblFlatten, w=MinShadowLight
     public float4 ToonSssTintAndStrength;  // rgb=SSS warm tint, w=Strength
     public float4 ToonRimColorAndStrength; // rgb=Rim color, w=Strength

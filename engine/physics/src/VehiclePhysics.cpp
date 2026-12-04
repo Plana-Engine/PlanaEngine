@@ -27,13 +27,13 @@ namespace {
 }
 
 [[nodiscard]] nlohmann::json SerializeTuningProfile(const VehicleTuningParams& Params) {
-    nlohmann::json Obj = VehicleTuningParams::DescribeType().SerializeToJson(&Params);
+    nlohmann::json Object = VehicleTuningParams::DescribeType().SerializeToJson(&Params);
     nlohmann::json Gears = nlohmann::json::array();
     for (const f32 Ratio : Params.ForwardGearRatios) {
         Gears.push_back(Ratio);
     }
-    Obj["forward_gear_ratios"] = std::move(Gears);
-    return Obj;
+    Object["forward_gear_ratios"] = std::move(Gears);
+    return Object;
 }
 
 [[nodiscard]] bool PatchTuningProfile(
@@ -61,12 +61,12 @@ namespace {
                 OutError = "ForwardGearRatios elements must be numeric";
                 return false;
             }
-            const f32 Val = Item.get<f32>();
-            if (!std::isfinite(Val) || Val <= 0.05f) {
+            const f32 Value = Item.get<f32>();
+            if (!std::isfinite(Value) || Value <= 0.05f) {
                 OutError = "ForwardGearRatios elements must be finite and > 0.05";
                 return false;
             }
-            ParsedGears.push_back(Val);
+            ParsedGears.push_back(Value);
         }
         Staged.ForwardGearRatios = std::move(ParsedGears);
         Filtered.erase("forward_gear_ratios");
@@ -96,24 +96,24 @@ namespace {
     const VehicleTuningParams& Tuning,
     const core::Vec3& RawScale
 ) {
-    const core::Vec3 AbsScale{
+    const core::Vec3 AbsoluteScale{
         std::max(0.01f, std::abs(RawScale.x)),
         std::max(0.01f, std::abs(RawScale.y)),
         std::max(0.01f, std::abs(RawScale.z)),
     };
     const SurfacePhysicsMaterial* MetalMaterial = Sim.JoltMaterials[static_cast<usize>(SurfaceType::Metal)].GetPtr();
 
-    const core::Vec3 HalfExt = glm::max(Tuning.ChassisHalfExtents * AbsScale, core::Vec3{0.10f});
-    const f32 MinHalf = std::min({HalfExt.x, HalfExt.y, HalfExt.z});
+    const core::Vec3 HalfExtent = glm::max(Tuning.ChassisHalfExtents * AbsoluteScale, core::Vec3{0.10f});
+    const f32 MinHalf = std::min({HalfExtent.x, HalfExtent.y, HalfExtent.z});
     const f32 ConvexRadius = std::min(0.05f, MinHalf * 0.35f);
 
-    JPH::BoxShapeSettings BoxSettings(ToJoltVec3(HalfExt), ConvexRadius, MetalMaterial);
+    JPH::BoxShapeSettings BoxSettings(ToJoltVec3(HalfExtent), ConvexRadius, MetalMaterial);
     auto BoxResult = BoxSettings.Create();
     JPH::RefConst<JPH::Shape> Shape = BoxResult.Get();
 
     if (glm::dot(Tuning.ChassisShapeLocalOffset, Tuning.ChassisShapeLocalOffset) > 1e-8f) {
         JPH::RotatedTranslatedShapeSettings LocalOffsetSettings(
-            ToJoltVec3(Tuning.ChassisShapeLocalOffset * AbsScale),
+            ToJoltVec3(Tuning.ChassisShapeLocalOffset * AbsoluteScale),
             JPH::Quat::sIdentity(),
             Shape
         );
@@ -124,17 +124,20 @@ namespace {
     }
 
     if (glm::dot(Tuning.CenterOfMassOffset, Tuning.CenterOfMassOffset) > 1e-8f) {
-        JPH::OffsetCenterOfMassShapeSettings ComSettings(ToJoltVec3(Tuning.CenterOfMassOffset * AbsScale), Shape);
-        auto ComResult = ComSettings.Create();
-        if (ComResult.IsValid()) {
-            Shape = ComResult.Get();
+        JPH::OffsetCenterOfMassShapeSettings CenterOfMassSettings(
+            ToJoltVec3(Tuning.CenterOfMassOffset * AbsoluteScale),
+            Shape
+        );
+        auto CenterOfMassResult = CenterOfMassSettings.Create();
+        if (CenterOfMassResult.IsValid()) {
+            Shape = CenterOfMassResult.Get();
         }
     }
 
     return Shape;
 }
 
-void PopulateTireFrictionCurves(JPH::WheelSettingsWV& WheelSettings, f32 LongGrip, f32 LatGrip) {
+void PopulateTireFrictionCurves(JPH::WheelSettingsWV& WheelSettings, f32 LongGrip, f32 LateralGrip) {
     WheelSettings.mLongitudinalFriction.Clear();
     WheelSettings.mLongitudinalFriction.Reserve(4);
     WheelSettings.mLongitudinalFriction.AddPoint(0.0f, 0.0f);
@@ -145,9 +148,9 @@ void PopulateTireFrictionCurves(JPH::WheelSettingsWV& WheelSettings, f32 LongGri
     WheelSettings.mLateralFriction.Clear();
     WheelSettings.mLateralFriction.Reserve(4);
     WheelSettings.mLateralFriction.AddPoint(0.0f, 0.0f);
-    WheelSettings.mLateralFriction.AddPoint(3.0f, 1.15f * LatGrip);
-    WheelSettings.mLateralFriction.AddPoint(14.0f, 1.02f * LatGrip);
-    WheelSettings.mLateralFriction.AddPoint(45.0f, 0.88f * LatGrip);
+    WheelSettings.mLateralFriction.AddPoint(3.0f, 1.15f * LateralGrip);
+    WheelSettings.mLateralFriction.AddPoint(14.0f, 1.02f * LateralGrip);
+    WheelSettings.mLateralFriction.AddPoint(45.0f, 0.88f * LateralGrip);
 }
 
 }  // namespace
@@ -166,8 +169,8 @@ const core::TypeDescriptor& VehicleTuningParams::DescribeType() {
             .Field("MaxPitchRollAngleDeg", &VehicleTuningParams::MaxPitchRollAngleDeg)
             .Field("LinearDamping", &VehicleTuningParams::LinearDamping)
             .Field("AngularDamping", &VehicleTuningParams::AngularDamping)
-            .Field("AeroDragCoeff", &VehicleTuningParams::AeroDragCoeff)
-            .Field("AeroDownforceCoeff", &VehicleTuningParams::AeroDownforceCoeff)
+            .Field("AeroDragCoefficient", &VehicleTuningParams::AeroDragCoefficient)
+            .Field("AeroDownforceCoefficient", &VehicleTuningParams::AeroDownforceCoefficient)
             .Field("MaxEngineTorqueNm", &VehicleTuningParams::MaxEngineTorqueNm)
             .Field("MinEngineRpm", &VehicleTuningParams::MinEngineRpm)
             .Field("MaxEngineRpm", &VehicleTuningParams::MaxEngineRpm)
@@ -296,11 +299,11 @@ bool ConfigureVehicleConstraintOnBody(
         Record.Controller = nullptr;
     }
 
-    JPH::BodyInterface& BodyIface = Sim.JoltSystem.GetBodyInterface();
+    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     const JPH::RefConst<JPH::Shape> ChassisShape = BuildVehicleChassisShape(Sim, Tuning, WorldScale);
-    BodyIface.SetShape(Record.ChassisBodyId, ChassisShape, false, JPH::EActivation::Activate);
-    BodyIface.SetFriction(Record.ChassisBodyId, State.Surfaces.Get(SurfaceType::Metal).Friction);
-    BodyIface.SetRestitution(Record.ChassisBodyId, State.Surfaces.Get(SurfaceType::Metal).Restitution);
+    BodyInterface.SetShape(Record.ChassisBodyId, ChassisShape, false, JPH::EActivation::Activate);
+    BodyInterface.SetFriction(Record.ChassisBodyId, State.Surfaces.Get(SurfaceType::Metal).Friction);
+    BodyInterface.SetRestitution(Record.ChassisBodyId, State.Surfaces.Get(SurfaceType::Metal).Restitution);
 
     {
         JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), Record.ChassisBodyId);
@@ -314,10 +317,10 @@ bool ConfigureVehicleConstraintOnBody(
         ChassisBody.GetMotionProperties()->SetLinearDamping(std::max(0.0f, Tuning.LinearDamping));
         ChassisBody.GetMotionProperties()->SetAngularDamping(std::max(0.0f, Tuning.AngularDamping));
 
-        JPH::VehicleConstraintSettings VehSettings;
-        VehSettings.mUp = JPH::Vec3(0.0f, 1.0f, 0.0f);
-        VehSettings.mForward = JPH::Vec3(0.0f, 0.0f, 1.0f);
-        VehSettings.mMaxPitchRollAngle =
+        JPH::VehicleConstraintSettings VehicleSettings;
+        VehicleSettings.mUp = JPH::Vec3(0.0f, 1.0f, 0.0f);
+        VehicleSettings.mForward = JPH::Vec3(0.0f, 0.0f, 1.0f);
+        VehicleSettings.mMaxPitchRollAngle =
             core::ToRadians(std::clamp(Tuning.MaxPitchRollAngleDeg, core::Degrees{15.0f}, core::Degrees{179.0f})).Value;
 
         const f32 MaxSteerRad =
@@ -333,11 +336,11 @@ bool ConfigureVehicleConstraintOnBody(
             JPH::Vec3(Tuning.TrackHalfWidthX, Tuning.WheelMountHeightY, -Tuning.WheelBaseHalfZ),
         }};
 
-        VehSettings.mWheels.resize(4);
-        for (usize Idx = 0; Idx < 4u; ++Idx) {
-            const bool IsFront = (Idx < 2u);
+        VehicleSettings.mWheels.resize(4);
+        for (usize Index = 0; Index < 4u; ++Index) {
+            const bool IsFront = (Index < 2u);
             auto* Ws = new JPH::WheelSettingsWV();
-            Ws->mPosition = WheelMounts[Idx];
+            Ws->mPosition = WheelMounts[Index];
             Ws->mSuspensionDirection = JPH::Vec3(0.0f, -1.0f, 0.0f);
             Ws->mSteeringAxis = JPH::Vec3(0.0f, 1.0f, 0.0f);
             Ws->mWheelUp = JPH::Vec3(0.0f, 1.0f, 0.0f);
@@ -364,7 +367,7 @@ bool ConfigureVehicleConstraintOnBody(
                 IsFront ? Tuning.FrontLateralGrip : Tuning.RearLateralGrip
             );
 
-            VehSettings.mWheels[Idx] = Ws;
+            VehicleSettings.mWheels[Index] = Ws;
         }
 
         auto* ControllerSettings = new JPH::WheeledVehicleControllerSettings();
@@ -438,31 +441,31 @@ bool ConfigureVehicleConstraintOnBody(
             ControllerSettings->mDifferentials.push_back(RearDiff);
         }
 
-        const auto MaxFwdGear = static_cast<i32>(ControllerSettings->mTransmission.mGearRatios.size());
-        const auto MaxRevGear = static_cast<i32>(ControllerSettings->mTransmission.mReverseGearRatios.size());
+        const auto MaxForwardGear = static_cast<i32>(ControllerSettings->mTransmission.mGearRatios.size());
+        const auto MaxReverseGear = static_cast<i32>(ControllerSettings->mTransmission.mReverseGearRatios.size());
 
-        VehSettings.mController = ControllerSettings;
+        VehicleSettings.mController = ControllerSettings;
 
         if (Tuning.FrontAntiRollStiffness > 0.0f) {
-            JPH::VehicleAntiRollBar FrontArb{};
-            FrontArb.mLeftWheel = 0;
-            FrontArb.mRightWheel = 1;
-            FrontArb.mStiffness = Tuning.FrontAntiRollStiffness;
-            VehSettings.mAntiRollBars.push_back(FrontArb);
+            JPH::VehicleAntiRollBar FrontAntiRollBar{};
+            FrontAntiRollBar.mLeftWheel = 0;
+            FrontAntiRollBar.mRightWheel = 1;
+            FrontAntiRollBar.mStiffness = Tuning.FrontAntiRollStiffness;
+            VehicleSettings.mAntiRollBars.push_back(FrontAntiRollBar);
         }
         if (Tuning.RearAntiRollStiffness > 0.0f) {
-            JPH::VehicleAntiRollBar RearArb{};
-            RearArb.mLeftWheel = 2;
-            RearArb.mRightWheel = 3;
-            RearArb.mStiffness = Tuning.RearAntiRollStiffness;
-            VehSettings.mAntiRollBars.push_back(RearArb);
+            JPH::VehicleAntiRollBar RearAntiRollBar{};
+            RearAntiRollBar.mLeftWheel = 2;
+            RearAntiRollBar.mRightWheel = 3;
+            RearAntiRollBar.mStiffness = Tuning.RearAntiRollStiffness;
+            VehicleSettings.mAntiRollBars.push_back(RearAntiRollBar);
         }
 
         Record.CollisionTester =
             new JPH::VehicleCollisionTesterCastCylinder(ToObjectLayer(PhysicsLayer::VehicleChassis), 0.12f);
         Record.CollisionTester->SetObjectLayerFilter(&Record.WheelLayerFilter);
 
-        Record.Constraint = new JPH::VehicleConstraint(ChassisBody, VehSettings);
+        Record.Constraint = new JPH::VehicleConstraint(ChassisBody, VehicleSettings);
         Record.Constraint->SetVehicleCollisionTester(Record.CollisionTester.GetPtr());
         Record.Controller = static_cast<JPH::WheeledVehicleController*>(Record.Constraint->GetController());
 
@@ -470,22 +473,22 @@ bool ConfigureVehicleConstraintOnBody(
         JoltSimulationState* SimPtr = &Sim;
         TrackedVehicleRecord* RecordPtr = &Record;
         Record.Constraint->SetCombineFriction([StatePtr, SimPtr, RecordPtr](
-                                                  JPH::uint WheelIdx,
+                                                  JPH::uint WheelIndex,
                                                   float& IoLongFriction,
-                                                  float& IoLatFriction,
+                                                  float& IoLateralFriction,
                                                   const JPH::Body& GroundBody,
                                                   const JPH::SubShapeID& SubShapeId
                                               ) {
             const SurfaceType GroundSurf = SimPtr->ResolveSubShapeSurface(GroundBody, SubShapeId);
-            if (WheelIdx < 4u) {
-                RecordPtr->WheelSurfaces[WheelIdx] = GroundSurf;
+            if (WheelIndex < 4u) {
+                RecordPtr->WheelSurfaces[WheelIndex] = GroundSurf;
             }
             const f32 SurfaceGrip = StatePtr->Surfaces.Get(GroundSurf).TireGripMultiplier;
             IoLongFriction *= SurfaceGrip;
-            IoLatFriction *= SurfaceGrip;
+            IoLateralFriction *= SurfaceGrip;
 
-            if (RecordPtr->HandbrakeActive && WheelIdx >= 2u) {
-                IoLatFriction *= RecordPtr->ActiveTuning.HandbrakeRearLateralGripMultiplier;
+            if (RecordPtr->HandbrakeActive && WheelIndex >= 2u) {
+                IoLateralFriction *= RecordPtr->ActiveTuning.HandbrakeRearLateralGripMultiplier;
             }
         });
 
@@ -493,15 +496,15 @@ bool ConfigureVehicleConstraintOnBody(
             Record.Controller->GetEngine().SetCurrentRPM(
                 std::clamp(PreserveRpm, ControllerSettings->mEngine.mMinRPM, ControllerSettings->mEngine.mMaxRPM)
             );
-            const i32 ClampedGear = std::clamp(PreserveGear, -MaxRevGear, MaxFwdGear);
+            const i32 ClampedGear = std::clamp(PreserveGear, -MaxReverseGear, MaxForwardGear);
             if (ClampedGear != 0) {
                 Record.Controller->GetTransmission().Set(ClampedGear, 1.0f);
             }
         }
-        for (u32 WheelIdx = 0; WheelIdx < 4u; ++WheelIdx) {
-            if (JPH::Wheel* WheelPtr = Record.Constraint->GetWheel(WheelIdx)) {
-                WheelPtr->SetRotationAngle(PreserveSpinAngles[WheelIdx]);
-                WheelPtr->SetAngularVelocity(PreserveAngularVelocities[WheelIdx]);
+        for (u32 WheelIndex = 0; WheelIndex < 4u; ++WheelIndex) {
+            if (JPH::Wheel* WheelPtr = Record.Constraint->GetWheel(WheelIndex)) {
+                WheelPtr->SetRotationAngle(PreserveSpinAngles[WheelIndex]);
+                WheelPtr->SetAngularVelocity(PreserveAngularVelocities[WheelIndex]);
             }
         }
     }
@@ -534,9 +537,9 @@ void DestroyTrackedVehicle(JoltSimulationState& Sim, world::EntityId Entity) {
         Record.Controller = nullptr;
     }
     if (!Record.ChassisBodyId.IsInvalid()) {
-        JPH::BodyInterface& BodyIface = Sim.JoltSystem.GetBodyInterface();
-        BodyIface.RemoveBody(Record.ChassisBodyId);
-        BodyIface.DestroyBody(Record.ChassisBodyId);
+        JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+        BodyInterface.RemoveBody(Record.ChassisBodyId);
+        BodyInterface.DestroyBody(Record.ChassisBodyId);
     }
     Sim.BodiesByEntity.erase(Key);
     Sim.VehiclesByEntity.erase(Found);
@@ -558,18 +561,18 @@ void SyncVehiclesFromWorld(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     world::World& TargetWorld,
-    f64 /*FixedDeltaSeconds*/
+    f64 /*FixedDeltaSec*/
 ) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::SyncVehiclesFromWorld");
 
-    JPH::BodyInterface& BodyIface = Sim.JoltSystem.GetBodyInterface();
+    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
 
     std::vector<u64> StaleKeys;
     for (const auto& [Key, _] : Sim.VehiclesByEntity) {
-        const world::EntityId Ent = world::EntityId::Unpack64(Key);
-        const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Ent);
-        const auto* Veh = TargetWorld.TryGet<VehicleComponent>(Ent);
-        if (!TargetWorld.IsAlive(Ent) || Transform == nullptr || Veh == nullptr || !Veh->Enabled) {
+        const world::EntityId Entity = world::EntityId::Unpack64(Key);
+        const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
+        const auto* Vehicle = TargetWorld.TryGet<VehicleComponent>(Entity);
+        if (!TargetWorld.IsAlive(Entity) || Transform == nullptr || Vehicle == nullptr || !Vehicle->Enabled) {
             StaleKeys.push_back(Key);
         }
     }
@@ -579,23 +582,23 @@ void SyncVehiclesFromWorld(
     }
 
     TargetWorld.EachDeterministic<world::TransformComponent, VehicleComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Transform, const VehicleComponent& Veh) {
-            if (!Veh.Enabled) {
+        [&](world::EntityId Entity, const world::TransformComponent& Transform, const VehicleComponent& Vehicle) {
+            if (!Vehicle.Enabled) {
                 return;
             }
             const u64 Key = Entity.Pack64();
-            const VehicleTuningParams& Tuning = State.VehicleTuning.GetProfile(Veh.TuningProfile);
+            const VehicleTuningParams& Tuning = State.VehicleTuning.GetProfile(Vehicle.TuningProfile);
 
-            auto ExistingVehIt = Sim.VehiclesByEntity.find(Key);
-            if (ExistingVehIt == Sim.VehiclesByEntity.end()) {
+            auto ExistingVehicleIt = Sim.VehiclesByEntity.find(Key);
+            if (ExistingVehicleIt == Sim.VehiclesByEntity.end()) {
                 // VehicleChassis takes authoritative ownership over CharacterInner /
                 // StandaloneCollider.
                 DestroyTrackedCharacter(Sim, Entity, &TargetWorld);
                 if (const auto OldBodyIt = Sim.BodiesByEntity.find(Key); OldBodyIt != Sim.BodiesByEntity.end()) {
                     if (OldBodyIt->second.Owner == BodyOwnerKind::StandaloneCollider &&
                         !OldBodyIt->second.BodyId.IsInvalid()) {
-                        BodyIface.RemoveBody(OldBodyIt->second.BodyId);
-                        BodyIface.DestroyBody(OldBodyIt->second.BodyId);
+                        BodyInterface.RemoveBody(OldBodyIt->second.BodyId);
+                        BodyInterface.DestroyBody(OldBodyIt->second.BodyId);
                     }
                     Sim.BodiesByEntity.erase(OldBodyIt);
                 }
@@ -619,47 +622,50 @@ void SyncVehiclesFromWorld(
                 BodySettings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
                 BodySettings.mMassPropertiesOverride.mMass = std::max(50.0f, Tuning.ChassisMassKg);
 
-                if (const auto* Rb = TargetWorld.TryGet<RigidBodyComponent>(Entity)) {
-                    BodySettings.mLinearVelocity = ToJoltVec3(Rb->LinearVelocity);
-                    BodySettings.mAngularVelocity = ToJoltVec3(Rb->AngularVelocityRad);
+                if (const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity)) {
+                    BodySettings.mLinearVelocity = ToJoltVec3(RigidBody->LinearVelocity);
+                    BodySettings.mAngularVelocity = ToJoltVec3(RigidBody->AngularVelocityRad);
                 }
 
-                const JPH::BodyID ChassisId = BodyIface.CreateAndAddBody(BodySettings, JPH::EActivation::Activate);
+                const JPH::BodyID ChassisId = BodyInterface.CreateAndAddBody(BodySettings, JPH::EActivation::Activate);
                 if (ChassisId.IsInvalid()) {
                     return;
                 }
 
-                auto NewRec = std::make_unique<TrackedVehicleRecord>();
-                NewRec->Entity = Entity;
-                NewRec->ChassisBodyId = ChassisId;
-                NewRec->ProfileName = Veh.TuningProfile;
-                NewRec->LastPosition = Transform.Position;
-                NewRec->LastRotation = SafeNormalizeQuat(Transform.Rotation);
-                NewRec->LastScale = Transform.Scale;
+                auto NewRecord = std::make_unique<TrackedVehicleRecord>();
+                NewRecord->Entity = Entity;
+                NewRecord->ChassisBodyId = ChassisId;
+                NewRecord->ProfileName = Vehicle.TuningProfile;
+                NewRecord->LastPosition = Transform.Position;
+                NewRecord->LastRotation = SafeNormalizeQuat(Transform.Rotation);
+                NewRecord->LastScale = Transform.Scale;
 
                 // A rebuilt record resumes the drivetrain and wheels from the carried component state (a fresh scene
                 // starts with the defaults: idle RPM, neutral, wheels at rest).
                 std::array<f32, 4> CarriedAngles{0.0f, 0.0f, 0.0f, 0.0f};
-                std::array<f32, 4> CarriedAngVel{0.0f, 0.0f, 0.0f, 0.0f};
-                for (usize Idx = 0; Idx < 4u; ++Idx) {
-                    CarriedAngles[Idx] = Veh.Wheels[Idx].SpinAngleRad;
-                    CarriedAngVel[Idx] = Veh.Wheels[Idx].AngularVelocityRad;
+                std::array<f32, 4> CarriedAngularVelocity{0.0f, 0.0f, 0.0f, 0.0f};
+                for (usize Index = 0; Index < 4u; ++Index) {
+                    CarriedAngles[Index] = Vehicle.Wheels[Index].SpinAngleRad;
+                    CarriedAngularVelocity[Index] = Vehicle.Wheels[Index].AngularVelocityRad;
                 }
-                const f32 CarriedRpm =
-                    std::clamp(Veh.EngineRpm, Tuning.MinEngineRpm, std::max(Tuning.MinEngineRpm, Tuning.MaxEngineRpm));
+                const f32 CarriedRpm = std::clamp(
+                    Vehicle.EngineRpm,
+                    Tuning.MinEngineRpm,
+                    std::max(Tuning.MinEngineRpm, Tuning.MaxEngineRpm)
+                );
                 if (!ConfigureVehicleConstraintOnBody(
                         State,
                         Sim,
-                        *NewRec,
+                        *NewRecord,
                         Tuning,
                         Transform.Scale,
                         CarriedRpm,
-                        Veh.CurrentGear,
+                        Vehicle.CurrentGear,
                         CarriedAngles,
-                        CarriedAngVel
+                        CarriedAngularVelocity
                     )) {
-                    BodyIface.RemoveBody(ChassisId);
-                    BodyIface.DestroyBody(ChassisId);
+                    BodyInterface.RemoveBody(ChassisId);
+                    BodyInterface.DestroyBody(ChassisId);
                     return;
                 }
 
@@ -677,36 +683,36 @@ void SyncVehiclesFromWorld(
                         .LastScale = Transform.Scale,
                     }
                 );
-                Sim.VehiclesByEntity.emplace(Key, std::move(NewRec));
+                Sim.VehiclesByEntity.emplace(Key, std::move(NewRecord));
                 return;
             }
 
-            TrackedVehicleRecord& Record = *ExistingVehIt->second;
+            TrackedVehicleRecord& Record = *ExistingVehicleIt->second;
 
             const core::Vec3 ScaleDiff = Transform.Scale - Record.LastScale;
             const bool ScaleChanged = glm::dot(ScaleDiff, ScaleDiff) > 1e-8f;
 
             // Zero-restart Live Tuning rebuild if profile, tuning revision, or scale changed!
             if (Record.AppliedTuningRevision != State.VehicleTuning.GetRevision() ||
-                Record.ProfileName != Veh.TuningProfile || ScaleChanged) {
-                f32 PrevRpm = Tuning.MinEngineRpm;
-                i32 PrevGear = 0;
-                std::array<f32, 4> PrevAngles{0.0f, 0.0f, 0.0f, 0.0f};
-                std::array<f32, 4> PrevAngVel{0.0f, 0.0f, 0.0f, 0.0f};
+                Record.ProfileName != Vehicle.TuningProfile || ScaleChanged) {
+                f32 PreviousRpm = Tuning.MinEngineRpm;
+                i32 PreviousGear = 0;
+                std::array<f32, 4> PreviousAngles{0.0f, 0.0f, 0.0f, 0.0f};
+                std::array<f32, 4> PreviousAngularVelocity{0.0f, 0.0f, 0.0f, 0.0f};
                 if (Record.Controller != nullptr) {
-                    PrevRpm = Record.Controller->GetEngine().GetCurrentRPM();
-                    PrevGear = Record.Controller->GetTransmission().GetCurrentGear();
+                    PreviousRpm = Record.Controller->GetEngine().GetCurrentRPM();
+                    PreviousGear = Record.Controller->GetTransmission().GetCurrentGear();
                 }
                 if (Record.Constraint != nullptr) {
-                    for (u32 Idx = 0; Idx < 4u; ++Idx) {
-                        if (const JPH::Wheel* WPtr = Record.Constraint->GetWheel(Idx)) {
-                            PrevAngles[Idx] = WPtr->GetRotationAngle();
-                            PrevAngVel[Idx] = WPtr->GetAngularVelocity();
-                            Record.CachedWheelGrounded[Idx] = WPtr->HasContact();
+                    for (u32 Index = 0; Index < 4u; ++Index) {
+                        if (const JPH::Wheel* WPtr = Record.Constraint->GetWheel(Index)) {
+                            PreviousAngles[Index] = WPtr->GetRotationAngle();
+                            PreviousAngularVelocity[Index] = WPtr->GetAngularVelocity();
+                            Record.CachedWheelGrounded[Index] = WPtr->HasContact();
                         }
                     }
                 }
-                Record.ProfileName = Veh.TuningProfile;
+                Record.ProfileName = Vehicle.TuningProfile;
                 Record.LastScale = Transform.Scale;
                 ConfigureVehicleConstraintOnBody(
                     State,
@@ -714,29 +720,29 @@ void SyncVehiclesFromWorld(
                     Record,
                     Tuning,
                     Transform.Scale,
-                    PrevRpm,
-                    PrevGear,
-                    PrevAngles,
-                    PrevAngVel
+                    PreviousRpm,
+                    PreviousGear,
+                    PreviousAngles,
+                    PreviousAngularVelocity
                 );
             }
 
             // Apply explicit ECS transform teleports (e.g. DevTools gizmo or scene reload).
-            const core::Quat SafeRot = SafeNormalizeQuat(Transform.Rotation);
+            const core::Quat SafeRotation = SafeNormalizeQuat(Transform.Rotation);
             const bool Teleported = (Transform.Position.DistanceSquaredTo(Record.LastPosition) > 1e-8) ||
-                (std::abs(glm::dot(SafeRot, SafeNormalizeQuat(Record.LastRotation))) < 0.99999f);
+                (std::abs(glm::dot(SafeRotation, SafeNormalizeQuat(Record.LastRotation))) < 0.99999f);
             if (Teleported) {
-                BodyIface.SetPositionAndRotation(
+                BodyInterface.SetPositionAndRotation(
                     Record.ChassisBodyId,
                     ToJoltRVec3(Transform.Position),
-                    ToJoltQuat(SafeRot),
+                    ToJoltQuat(SafeRotation),
                     JPH::EActivation::Activate
                 );
                 Record.LastPosition = Transform.Position;
-                Record.LastRotation = SafeRot;
+                Record.LastRotation = SafeRotation;
                 if (auto BodyIt = Sim.BodiesByEntity.find(Key); BodyIt != Sim.BodiesByEntity.end()) {
                     BodyIt->second.LastPosition = Transform.Position;
-                    BodyIt->second.LastRotation = SafeRot;
+                    BodyIt->second.LastRotation = SafeRotation;
                 }
             }
         }
@@ -747,14 +753,14 @@ void StepVehiclesPreUpdate(
     PhysicsWorld::ImplState& /*State*/,
     JoltSimulationState& Sim,
     world::World& TargetWorld,
-    f64 FixedDeltaSeconds
+    f64 FixedDeltaSec
 ) {
-    if (Sim.VehiclesByEntity.empty() || FixedDeltaSeconds <= 0.0) {
+    if (Sim.VehiclesByEntity.empty() || FixedDeltaSec <= 0.0) {
         return;
     }
 
-    JPH::BodyInterface& BodyIface = Sim.JoltSystem.GetBodyInterface();
-    const auto Dt = static_cast<f32>(FixedDeltaSeconds);
+    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+    const auto DeltaSec = static_cast<f32>(FixedDeltaSec);
 
     std::vector<u64> SortedKeys;
     SortedKeys.reserve(Sim.VehiclesByEntity.size());
@@ -765,19 +771,19 @@ void StepVehiclesPreUpdate(
 
     for (const u64 Key : SortedKeys) {
         TrackedVehicleRecord& Record = *Sim.VehiclesByEntity.at(Key);
-        auto* Veh = TargetWorld.TryGet<VehicleComponent>(Record.Entity);
-        if (Veh == nullptr || !Veh->Enabled || Record.Controller == nullptr) {
+        auto* Vehicle = TargetWorld.TryGet<VehicleComponent>(Record.Entity);
+        if (Vehicle == nullptr || !Vehicle->Enabled || Record.Controller == nullptr) {
             continue;
         }
 
         const VehicleTuningParams& Tuning = Record.ActiveTuning;
-        const JPH::Quat ChassisRot = BodyIface.GetRotation(Record.ChassisBodyId);
-        const JPH::Vec3 LinVel = BodyIface.GetLinearVelocity(Record.ChassisBodyId);
-        const JPH::Vec3 WorldForward = ChassisRot * JPH::Vec3(0.0f, 0.0f, 1.0f);
-        const JPH::Vec3 WorldUp = ChassisRot * JPH::Vec3(0.0f, 1.0f, 0.0f);
+        const JPH::Quat ChassisRotation = BodyInterface.GetRotation(Record.ChassisBodyId);
+        const JPH::Vec3 LinearVelocity = BodyInterface.GetLinearVelocity(Record.ChassisBodyId);
+        const JPH::Vec3 WorldForward = ChassisRotation * JPH::Vec3(0.0f, 0.0f, 1.0f);
+        const JPH::Vec3 WorldUp = ChassisRotation * JPH::Vec3(0.0f, 1.0f, 0.0f);
 
-        const f32 ForwardMps = LinVel.Dot(WorldForward);
-        const f32 SpeedMps = LinVel.Length();
+        const f32 ForwardMps = LinearVelocity.Dot(WorldForward);
+        const f32 SpeedMps = LinearVelocity.Length();
         const f32 SpeedKmh = SpeedMps * 3.6f;
 
         // Speed-sensitive steering limit & fast self-centering / counter-steer smoothing.
@@ -790,83 +796,84 @@ void StepVehiclesPreUpdate(
             1.0f
         );
         const f32 EffectiveSteerScale = glm::mix(1.0f, HighSpeedScale, SpeedRatio);
-        Veh->EffectiveSteerScale = EffectiveSteerScale;
-        const f32 DesiredSteer = std::clamp(Veh->SteerInput, -1.0f, 1.0f) * EffectiveSteerScale;
+        Vehicle->EffectiveSteerScale = EffectiveSteerScale;
+        const f32 DesiredSteer = std::clamp(Vehicle->SteerInput, -1.0f, 1.0f) * EffectiveSteerScale;
         const bool IsReturningOrCounterSteering =
-            (std::abs(DesiredSteer) < 0.02f) || (DesiredSteer * Veh->CurrentSteerInput < 0.0f);
+            (std::abs(DesiredSteer) < 0.02f) || (DesiredSteer * Vehicle->CurrentSteerInput < 0.0f);
         const f32 EffectiveRateDegPerSec = IsReturningOrCounterSteering
             ? std::max(Tuning.SteerRateDegPerSec, Tuning.SteerReturnRateDegPerSec)
             : Tuning.SteerRateDegPerSec;
-        const f32 MaxSteerStep = (EffectiveRateDegPerSec / std::max(1.0f, Tuning.MaxSteerAngleDeg.Value)) * Dt;
+        const f32 MaxSteerStep = (EffectiveRateDegPerSec / std::max(1.0f, Tuning.MaxSteerAngleDeg.Value)) * DeltaSec;
         // CurrentSteerInput is the carried smoothing state (runtime only), not just telemetry.
-        const f32 SteerDelta = std::clamp(DesiredSteer - Veh->CurrentSteerInput, -MaxSteerStep, MaxSteerStep);
-        Veh->CurrentSteerInput = std::clamp(Veh->CurrentSteerInput + SteerDelta, -1.0f, 1.0f);
+        const f32 SteerDelta = std::clamp(DesiredSteer - Vehicle->CurrentSteerInput, -MaxSteerStep, MaxSteerStep);
+        Vehicle->CurrentSteerInput = std::clamp(Vehicle->CurrentSteerInput + SteerDelta, -1.0f, 1.0f);
 
-        const f32 RawThrottle = std::clamp(Veh->ThrottleInput, 0.0f, 1.0f);
-        const f32 RawBrake = std::clamp(Veh->BrakeInput, 0.0f, 1.0f);
-        const f32 RevThresholdMps = std::max(0.2f, Tuning.ReverseTransitionSpeedMps);
+        const f32 RawThrottle = std::clamp(Vehicle->ThrottleInput, 0.0f, 1.0f);
+        const f32 RawBrake = std::clamp(Vehicle->BrakeInput, 0.0f, 1.0f);
+        const f32 ReverseThresholdMps = std::max(0.2f, Tuning.ReverseTransitionSpeedMps);
 
-        f32 ForwardCmd = 0.0f;
-        f32 BrakeCmd = 0.0f;
-        f32 HandbrakeCmd = Veh->HandbrakeInput ? 1.0f : 0.0f;
+        f32 ForwardCommand = 0.0f;
+        f32 BrakeCommand = 0.0f;
+        f32 HandbrakeCommand = Vehicle->HandbrakeInput ? 1.0f : 0.0f;
 
         if (RawThrottle > 0.01f && RawBrake <= 0.01f) {
-            Veh->ParkingBrakeEngaged = false;
-            if (ForwardMps < -RevThresholdMps) {
-                BrakeCmd = RawThrottle;
+            Vehicle->ParkingBrakeEngaged = false;
+            if (ForwardMps < -ReverseThresholdMps) {
+                BrakeCommand = RawThrottle;
             } else {
-                ForwardCmd = RawThrottle;
+                ForwardCommand = RawThrottle;
             }
         } else if (RawBrake > 0.01f && RawThrottle <= 0.01f) {
-            Veh->ParkingBrakeEngaged = false;
-            if (ForwardMps > RevThresholdMps || Veh->HandbrakeInput) {
-                BrakeCmd = RawBrake;
+            Vehicle->ParkingBrakeEngaged = false;
+            if (ForwardMps > ReverseThresholdMps || Vehicle->HandbrakeInput) {
+                BrakeCommand = RawBrake;
             } else {
-                ForwardCmd = -RawBrake;
+                ForwardCommand = -RawBrake;
             }
         } else if (RawThrottle > 0.01f && RawBrake > 0.01f) {
             // Burnout / launch hold: throttle against front brakes.
-            ForwardCmd = RawThrottle;
-            BrakeCmd = RawBrake * 0.65f;
-        } else if (Veh->ParkingBrakeEngaged) {
-            BrakeCmd = 0.5f;
-            HandbrakeCmd = 1.0f;
+            ForwardCommand = RawThrottle;
+            BrakeCommand = RawBrake * 0.65f;
+        } else if (Vehicle->ParkingBrakeEngaged) {
+            BrakeCommand = 0.5f;
+            HandbrakeCommand = 1.0f;
         }
 
         // Zero-delay forward <-> reverse gear engagement when transitioning near standstill.
-        const i32 CurrGear = Record.Controller->GetTransmission().GetCurrentGear();
-        if (ForwardCmd > 0.01f && CurrGear <= 0) {
+        const i32 CurrentGear = Record.Controller->GetTransmission().GetCurrentGear();
+        if (ForwardCommand > 0.01f && CurrentGear <= 0) {
             Record.Controller->GetTransmission().Set(1, 1.0f);
-        } else if (ForwardCmd < -0.01f && CurrGear >= 0) {
+        } else if (ForwardCommand < -0.01f && CurrentGear >= 0) {
             Record.Controller->GetTransmission().Set(-1, 1.0f);
         }
 
-        Record.HandbrakeActive = Veh->HandbrakeInput;
-        Record.Controller->SetDriverInput(ForwardCmd, Veh->CurrentSteerInput, BrakeCmd, HandbrakeCmd);
+        Record.HandbrakeActive = Vehicle->HandbrakeInput;
+        Record.Controller->SetDriverInput(ForwardCommand, Vehicle->CurrentSteerInput, BrakeCommand, HandbrakeCommand);
 
-        const bool HasActiveDriverInput =
-            RawThrottle > 0.005f || RawBrake > 0.005f || Veh->HandbrakeInput || std::abs(Veh->SteerInput) > 0.005f;
+        const bool HasActiveDriverInput = RawThrottle > 0.005f || RawBrake > 0.005f || Vehicle->HandbrakeInput ||
+            std::abs(Vehicle->SteerInput) > 0.005f;
         if (HasActiveDriverInput) {
-            BodyIface.ActivateBody(Record.ChassisBodyId);
+            BodyInterface.ActivateBody(Record.ChassisBodyId);
         }
 
         // Reset per-tick cached wheel grounded latch (updated by Jolt TireMaxImpulseCallback).
-        for (u32 WheelIdx = 0; WheelIdx < 4u; ++WheelIdx) {
-            Record.CachedWheelGrounded[WheelIdx] = false;
+        for (u32 WheelIndex = 0; WheelIndex < 4u; ++WheelIndex) {
+            Record.CachedWheelGrounded[WheelIndex] = false;
         }
 
         // Apply aerodynamic drag and speed-squared downforce when moving.
         if (SpeedMps > 0.25f) {
-            const f32 SpeedSq = SpeedMps * SpeedMps;
-            const JPH::Vec3 DragForce = -(LinVel / SpeedMps) * (0.5f * Tuning.AeroDragCoeff * SpeedSq);
-            const JPH::Vec3 DownForce = -WorldUp * (Tuning.AeroDownforceCoeff * SpeedSq);
-            BodyIface.AddForce(Record.ChassisBodyId, DragForce + DownForce, JPH::EActivation::DontActivate);
+            const f32 SpeedSquared = SpeedMps * SpeedMps;
+            const JPH::Vec3 DragForce =
+                -(LinearVelocity / SpeedMps) * (0.5f * Tuning.AeroDragCoefficient * SpeedSquared);
+            const JPH::Vec3 DownForce = -WorldUp * (Tuning.AeroDownforceCoefficient * SpeedSquared);
+            BodyInterface.AddForce(Record.ChassisBodyId, DragForce + DownForce, JPH::EActivation::DontActivate);
         }
     }
 }
 
 void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState& Sim, world::World& TargetWorld) {
-    const JPH::BodyInterface& BodyIface = Sim.JoltSystem.GetBodyInterface();
+    const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
 
     std::vector<u64> SortedKeys;
     SortedKeys.reserve(Sim.VehiclesByEntity.size());
@@ -882,40 +889,40 @@ void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState
             continue;
         }
 
-        JPH::RVec3 JoltPos{};
-        JPH::Quat JoltRot{};
-        BodyIface.GetPositionAndRotation(Record.ChassisBodyId, JoltPos, JoltRot);
-        const core::WorldPos64 NewPos = FromJoltRVec3(JoltPos);
-        const core::Quat NewRot = FromJoltQuat(JoltRot);
-        const core::Vec3 LinVel = FromJoltVec3(BodyIface.GetLinearVelocity(Record.ChassisBodyId));
-        const core::Vec3 AngVel = FromJoltVec3(BodyIface.GetAngularVelocity(Record.ChassisBodyId));
+        JPH::RVec3 JoltPosition{};
+        JPH::Quat JoltRotation{};
+        BodyInterface.GetPositionAndRotation(Record.ChassisBodyId, JoltPosition, JoltRotation);
+        const core::WorldPos64 NewPosition = FromJoltRVec3(JoltPosition);
+        const core::Quat NewRotation = FromJoltQuat(JoltRotation);
+        const core::Vec3 LinearVelocity = FromJoltVec3(BodyInterface.GetLinearVelocity(Record.ChassisBodyId));
+        const core::Vec3 AngularVelocity = FromJoltVec3(BodyInterface.GetAngularVelocity(Record.ChassisBodyId));
 
         if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
-            Transform->Position = NewPos;
-            Transform->Rotation = NewRot;
+            Transform->Position = NewPosition;
+            Transform->Rotation = NewRotation;
         }
-        if (auto* Rb = TargetWorld.TryGet<RigidBodyComponent>(Entity)) {
-            Rb->LinearVelocity = LinVel;
-            Rb->AngularVelocityRad = AngVel;
+        if (auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity)) {
+            RigidBody->LinearVelocity = LinearVelocity;
+            RigidBody->AngularVelocityRad = AngularVelocity;
         }
 
-        Record.LastPosition = NewPos;
-        Record.LastRotation = NewRot;
+        Record.LastPosition = NewPosition;
+        Record.LastRotation = NewRotation;
         if (auto BodyIt = Sim.BodiesByEntity.find(Key); BodyIt != Sim.BodiesByEntity.end()) {
-            BodyIt->second.LastPosition = NewPos;
-            BodyIt->second.LastRotation = NewRot;
-            BodyIt->second.LastLinearVelocity = LinVel;
-            BodyIt->second.LastAngularVelocity = AngVel;
+            BodyIt->second.LastPosition = NewPosition;
+            BodyIt->second.LastRotation = NewRotation;
+            BodyIt->second.LastLinearVelocity = LinearVelocity;
+            BodyIt->second.LastAngularVelocity = AngularVelocity;
         }
 
-        if (auto* Veh = TargetWorld.TryGet<VehicleComponent>(Entity)) {
-            const core::Vec3 WorldForward = NewRot * core::Vec3{0.0f, 0.0f, 1.0f};
-            Veh->ForwardSpeedMps = glm::dot(LinVel, WorldForward);
-            Veh->SpeedKmh = glm::length(LinVel) * 3.6f;
+        if (auto* Vehicle = TargetWorld.TryGet<VehicleComponent>(Entity)) {
+            const core::Vec3 WorldForward = NewRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+            Vehicle->ForwardSpeedMps = glm::dot(LinearVelocity, WorldForward);
+            Vehicle->SpeedKmh = glm::length(LinearVelocity) * 3.6f;
 
             if (Record.Controller != nullptr) {
-                Veh->EngineRpm = Record.Controller->GetEngine().GetCurrentRPM();
-                Veh->CurrentGear = Record.Controller->GetTransmission().GetCurrentGear();
+                Vehicle->EngineRpm = Record.Controller->GetEngine().GetCurrentRPM();
+                Vehicle->CurrentGear = Record.Controller->GetTransmission().GetCurrentGear();
             }
 
             u32 GroundedCount = 0;
@@ -923,64 +930,65 @@ void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState
             SurfaceType DomSurf = SurfaceType::Asphalt;
 
             if (Record.Constraint != nullptr) {
-                for (u32 Idx = 0; Idx < 4u; ++Idx) {
-                    const auto* WheelPtr = static_cast<const JPH::WheelWV*>(Record.Constraint->GetWheel(Idx));
-                    VehicleWheelTelemetry& Tel = Veh->Wheels[Idx];
+                for (u32 Index = 0; Index < 4u; ++Index) {
+                    const auto* WheelPtr = static_cast<const JPH::WheelWV*>(Record.Constraint->GetWheel(Index));
+                    VehicleWheelTelemetry& Telemetry = Vehicle->Wheels[Index];
                     if (WheelPtr == nullptr) {
-                        Tel = VehicleWheelTelemetry{};
+                        Telemetry = VehicleWheelTelemetry{};
                         continue;
                     }
-                    Tel.Grounded = WheelPtr->HasContact();
-                    Tel.ContactSurface = Tel.Grounded ? Record.WheelSurfaces[Idx] : SurfaceType::Default;
-                    Tel.SuspensionLengthM = WheelPtr->GetSuspensionLength();
-                    Tel.SteerAngleRad = WheelPtr->GetSteerAngle();
-                    Tel.SpinAngleRad = WheelPtr->GetRotationAngle();
-                    Tel.AngularVelocityRad = WheelPtr->GetAngularVelocity();
-                    Tel.LongitudinalSlip = WheelPtr->mLongitudinalSlip;
-                    Tel.LateralSlipDeg = glm::degrees(std::abs(WheelPtr->mLateralSlip));
+                    Telemetry.Grounded = WheelPtr->HasContact();
+                    Telemetry.ContactSurface = Telemetry.Grounded ? Record.WheelSurfaces[Index] : SurfaceType::Default;
+                    Telemetry.SuspensionLengthM = WheelPtr->GetSuspensionLength();
+                    Telemetry.SteerAngleRad = WheelPtr->GetSteerAngle();
+                    Telemetry.SpinAngleRad = WheelPtr->GetRotationAngle();
+                    Telemetry.AngularVelocityRad = WheelPtr->GetAngularVelocity();
+                    Telemetry.LongitudinalSlip = WheelPtr->mLongitudinalSlip;
+                    Telemetry.LateralSlipDeg = glm::degrees(std::abs(WheelPtr->mLateralSlip));
 
-                    if (Idx == 0u) {
-                        Veh->CurrentSteerAngleDeg = core::ToDegrees(core::Radians{Tel.SteerAngleRad});
+                    if (Index == 0u) {
+                        Vehicle->CurrentSteerAngleDeg = core::ToDegrees(core::Radians{Telemetry.SteerAngleRad});
                     }
-                    if (Tel.Grounded) {
+                    if (Telemetry.Grounded) {
                         ++GroundedCount;
-                        DomSurf = Tel.ContactSurface;
-                        if (Idx >= 2u) {
-                            MaxRearSlipDeg = std::max(MaxRearSlipDeg, Tel.LateralSlipDeg);
+                        DomSurf = Telemetry.ContactSurface;
+                        if (Index >= 2u) {
+                            MaxRearSlipDeg = std::max(MaxRearSlipDeg, Telemetry.LateralSlipDeg);
                         }
                     }
                 }
             }
 
-            Veh->GroundedWheelCount = GroundedCount;
-            Veh->DominantSurface = DomSurf;
-            Veh->IsDrifting = (GroundedCount >= 2u) && (Veh->SpeedKmh >= Record.ActiveTuning.DriftMinSpeedKmh) &&
+            Vehicle->GroundedWheelCount = GroundedCount;
+            Vehicle->DominantSurface = DomSurf;
+            Vehicle->IsDrifting = (GroundedCount >= 2u) &&
+                (Vehicle->SpeedKmh >= Record.ActiveTuning.DriftMinSpeedKmh) &&
                 (core::Degrees{MaxRearSlipDeg} >= Record.ActiveTuning.DriftSlipAngleThresholdDeg);
         }
     }
 
     // Synchronize visual wheel entities to their parent chassis in deterministic EntityId order.
     TargetWorld.EachDeterministic<world::TransformComponent, VehicleWheelVisualComponent>(
-        [&](world::EntityId /*WheelEnt*/,
+        [&](world::EntityId /*WheelEntity*/,
             world::TransformComponent& WheelTransform,
-            VehicleWheelVisualComponent& WheelVis) {
-            const world::EntityId VehicleEnt = TargetWorld.Resolve(WheelVis.Vehicle);
-            if (!VehicleEnt.IsValid() || WheelVis.WheelIndex >= 4u) {
+            VehicleWheelVisualComponent& WheelVisual) {
+            const world::EntityId VehicleEntity = TargetWorld.Resolve(WheelVisual.Vehicle);
+            if (!VehicleEntity.IsValid() || WheelVisual.WheelIndex >= 4u) {
                 return;
             }
-            const auto RecIt = Sim.VehiclesByEntity.find(VehicleEnt.Pack64());
-            if (RecIt == Sim.VehiclesByEntity.end() || RecIt->second->Constraint == nullptr) {
+            const auto RecordIt = Sim.VehiclesByEntity.find(VehicleEntity.Pack64());
+            if (RecordIt == Sim.VehiclesByEntity.end() || RecordIt->second->Constraint == nullptr) {
                 return;
             }
 
-            const TrackedVehicleRecord& Rec = *RecIt->second;
-            JPH::Vec3 RightAxis = ToJoltVec3(WheelVis.ModelRightAxis);
+            const TrackedVehicleRecord& Record = *RecordIt->second;
+            JPH::Vec3 RightAxis = ToJoltVec3(WheelVisual.ModelRightAxis);
             if (RightAxis.LengthSq() <= 1e-6f) {
                 RightAxis = JPH::Vec3::sAxisX();
             } else {
                 RightAxis = RightAxis.Normalized();
             }
-            JPH::Vec3 UpAxis = ToJoltVec3(WheelVis.ModelUpAxis);
+            JPH::Vec3 UpAxis = ToJoltVec3(WheelVisual.ModelUpAxis);
             UpAxis -= RightAxis * UpAxis.Dot(RightAxis);
             if (UpAxis.LengthSq() <= 1e-6f) {
                 const JPH::Vec3 Fallback =
@@ -991,12 +999,12 @@ void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState
             }
 
             const JPH::Mat44 LocalWheelMatrix =
-                Rec.Constraint->GetWheelLocalTransform(WheelVis.WheelIndex, RightAxis, UpAxis);
-            const core::Vec3 LocalPos = FromJoltVec3(LocalWheelMatrix.GetTranslation());
-            const core::Quat LocalRot = FromJoltQuat(LocalWheelMatrix.GetQuaternion());
+                Record.Constraint->GetWheelLocalTransform(WheelVisual.WheelIndex, RightAxis, UpAxis);
+            const core::Vec3 LocalPosition = FromJoltVec3(LocalWheelMatrix.GetTranslation());
+            const core::Quat LocalRotation = FromJoltQuat(LocalWheelMatrix.GetQuaternion());
 
-            WheelTransform.Position = Rec.LastPosition.Translated(Rec.LastRotation * LocalPos);
-            WheelTransform.Rotation = SafeNormalizeQuat(Rec.LastRotation * LocalRot);
+            WheelTransform.Position = Record.LastPosition.Translated(Record.LastRotation * LocalPosition);
+            WheelTransform.Rotation = SafeNormalizeQuat(Record.LastRotation * LocalRotation);
         }
     );
 }
@@ -1011,7 +1019,7 @@ void EmitVehicleDebugDraw(
     if (!Settings.DrawColliders && !Settings.DrawConstraints) {
         return;
     }
-    const f64 MaxDistSq = Settings.MaxDistance * Settings.MaxDistance;
+    const f64 MaxDistanceSquared = Settings.MaxDistance * Settings.MaxDistance;
 
     std::vector<u64> SortedKeys;
     SortedKeys.reserve(Sim.VehiclesByEntity.size());
@@ -1021,19 +1029,19 @@ void EmitVehicleDebugDraw(
     std::ranges::sort(SortedKeys);
 
     for (const u64 Key : SortedKeys) {
-        const TrackedVehicleRecord& Rec = *Sim.VehiclesByEntity.at(Key);
-        if (Rec.LastPosition.DistanceSquaredTo(ViewOrigin) > MaxDistSq || Rec.Constraint == nullptr) {
+        const TrackedVehicleRecord& Record = *Sim.VehiclesByEntity.at(Key);
+        if (Record.LastPosition.DistanceSquaredTo(ViewOrigin) > MaxDistanceSquared || Record.Constraint == nullptr) {
             continue;
         }
-        const VehicleTuningParams& Tuning = Rec.ActiveTuning;
+        const VehicleTuningParams& Tuning = Record.ActiveTuning;
 
         if (Settings.DrawColliders) {
             const core::WorldPos64 BoxCenter =
-                Rec.LastPosition.Translated(Rec.LastRotation * Tuning.ChassisShapeLocalOffset);
+                Record.LastPosition.Translated(Record.LastRotation * Tuning.ChassisShapeLocalOffset);
             OutDebugDraw.AddWireBox(
                 BoxCenter,
                 Tuning.ChassisHalfExtents,
-                Rec.LastRotation,
+                Record.LastRotation,
                 core::Vec4{0.15f, 0.85f, 1.0f, 1.0f},
                 true,
                 1
@@ -1041,25 +1049,26 @@ void EmitVehicleDebugDraw(
         }
 
         if (Settings.DrawConstraints || Settings.DrawColliders) {
-            const auto* Veh = TargetWorld.TryGet<VehicleComponent>(Rec.Entity);
-            for (u32 Idx = 0; Idx < 4u; ++Idx) {
-                const JPH::Wheel* WheelPtr = Rec.Constraint->GetWheel(Idx);
+            const auto* Vehicle = TargetWorld.TryGet<VehicleComponent>(Record.Entity);
+            for (u32 Index = 0; Index < 4u; ++Index) {
+                const JPH::Wheel* WheelPtr = Record.Constraint->GetWheel(Index);
                 if (WheelPtr == nullptr) {
                     continue;
                 }
                 const core::Vec3 HardPointLocal = FromJoltVec3(WheelPtr->GetSettings()->mPosition);
-                const core::Vec3 SuspDirectionLocal = FromJoltVec3(WheelPtr->GetSettings()->mSuspensionDirection);
-                const core::WorldPos64 HardPointWorld = Rec.LastPosition.Translated(Rec.LastRotation * HardPointLocal);
+                const core::Vec3 SuspensionDirectionLocal = FromJoltVec3(WheelPtr->GetSettings()->mSuspensionDirection);
+                const core::WorldPos64 HardPointWorld =
+                    Record.LastPosition.Translated(Record.LastRotation * HardPointLocal);
                 const core::WorldPos64 HubWorld = HardPointWorld.Translated(
-                    (Rec.LastRotation * SuspDirectionLocal) * WheelPtr->GetSuspensionLength()
+                    (Record.LastRotation * SuspensionDirectionLocal) * WheelPtr->GetSuspensionLength()
                 );
 
                 const bool Grounded = WheelPtr->HasContact();
-                const core::Vec4 SuspColor =
+                const core::Vec4 SuspensionColor =
                     Grounded ? core::Vec4{0.20f, 1.0f, 0.35f, 1.0f} : core::Vec4{1.0f, 0.30f, 0.25f, 1.0f};
-                OutDebugDraw.AddLine(HardPointWorld, HubWorld, SuspColor, false, 1);
+                OutDebugDraw.AddLine(HardPointWorld, HubWorld, SuspensionColor, false, 1);
 
-                const core::Vec4 WheelColor = (Veh != nullptr && Veh->IsDrifting && Idx >= 2u)
+                const core::Vec4 WheelColor = (Vehicle != nullptr && Vehicle->IsDrifting && Index >= 2u)
                     ? core::Vec4{1.0f, 0.55f, 0.10f, 1.0f}
                     : core::Vec4{0.95f, 0.90f, 0.20f, 1.0f};
                 OutDebugDraw.AddWireSphere(HubWorld, Tuning.WheelRadiusM, WheelColor, 12, true, 1);
@@ -1069,7 +1078,7 @@ void EmitVehicleDebugDraw(
 }
 
 nlohmann::json InspectVehicles(const JoltSimulationState& Sim) {
-    nlohmann::json Arr = nlohmann::json::array();
+    nlohmann::json Array = nlohmann::json::array();
     std::vector<u64> SortedKeys;
     SortedKeys.reserve(Sim.VehiclesByEntity.size());
     for (const auto& [Key, _] : Sim.VehiclesByEntity) {
@@ -1078,22 +1087,22 @@ nlohmann::json InspectVehicles(const JoltSimulationState& Sim) {
     std::ranges::sort(SortedKeys);
 
     for (const u64 Key : SortedKeys) {
-        const TrackedVehicleRecord& Rec = *Sim.VehiclesByEntity.at(Key);
+        const TrackedVehicleRecord& Record = *Sim.VehiclesByEntity.at(Key);
         f32 Rpm = 0.0f;
         i32 Gear = 0;
-        if (Rec.Controller != nullptr) {
-            Rpm = Rec.Controller->GetEngine().GetCurrentRPM();
-            Gear = Rec.Controller->GetTransmission().GetCurrentGear();
+        if (Record.Controller != nullptr) {
+            Rpm = Record.Controller->GetEngine().GetCurrentRPM();
+            Gear = Record.Controller->GetTransmission().GetCurrentGear();
         }
-        Arr.push_back({
-            {"entity_index", Rec.Entity.Index},
-            {"profile", Rec.ProfileName},
+        Array.push_back({
+            {"entity_index", Record.Entity.Index},
+            {"profile", Record.ProfileName},
             {"rpm", Rpm},
             {"gear", Gear},
-            {"handbrake", Rec.HandbrakeActive},
+            {"handbrake", Record.HandbrakeActive},
         });
     }
-    return Arr;
+    return Array;
 }
 
 }  // namespace plana::physics

@@ -45,8 +45,8 @@ struct SyncAccessInfo {
     VkImageLayout ImageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 };
 
-[[nodiscard]] VkFormat ToVkFormat(Format Fmt) noexcept;
-[[nodiscard]] Format FromVkFormat(VkFormat Fmt) noexcept;
+[[nodiscard]] VkFormat ToVkFormat(Format PixelFormat) noexcept;
+[[nodiscard]] Format FromVkFormat(VkFormat PixelFormat) noexcept;
 [[nodiscard]] SyncAccessInfo MapResourceState(ResourceState State, bool IsDepth, bool IsSourceBarrier) noexcept;
 
 struct SubresourceImageView {
@@ -58,8 +58,8 @@ struct SubresourceImageView {
 struct BufferSlot {
     VkBuffer Buffer = VK_NULL_HANDLE;
     VmaAllocation Allocation = VK_NULL_HANDLE;
-    VmaAllocationInfo AllocInfo{};
-    BufferDesc Desc{};
+    VmaAllocationInfo AllocationInfo{};
+    BufferDescription Description{};
     VkDeviceAddress DeviceAddress = 0;
     u32 Generation = 1;
     bool Alive = false;
@@ -72,7 +72,7 @@ struct TextureSlot {
     VkImageView DepthOnlySampleView = VK_NULL_HANDLE;
     std::vector<SubresourceImageView> SubViews;
     VmaAllocation Allocation = VK_NULL_HANDLE;
-    TextureDesc Desc{};
+    TextureDescription Description{};
     VkFormat NativeFormat = VK_FORMAT_UNDEFINED;
     VkImageAspectFlags AspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     u32 Generation = 1;
@@ -83,11 +83,11 @@ struct TextureSlot {
     }
 
     [[nodiscard]] VkImageLayout GetSampledLayout() const noexcept {
-        if (HasStencilAspect(Desc.PixelFormat)) {
+        if (HasStencilAspect(Description.PixelFormat)) {
             return VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
         }
-        return IsDepthFormat(Desc.PixelFormat) ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
-                                               : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        return IsDepthFormat(Description.PixelFormat) ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
+                                                      : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     }
 
     [[nodiscard]] VkImageView GetOrCreateSubView(VkDevice LogicalDevice, u32 MipLevel, u32 ArrayLayer) {
@@ -125,7 +125,7 @@ struct TextureSlot {
 
 struct SamplerSlot {
     VkSampler Sampler = VK_NULL_HANDLE;
-    SamplerDesc Desc{};
+    SamplerDescription Description{};
     u32 Generation = 1;
     bool Alive = false;
 };
@@ -235,7 +235,7 @@ struct DeviceImplState {
     VmaAllocator Allocator = VK_NULL_HANDLE;
 
     VkCommandPool ImmediatePool = VK_NULL_HANDLE;
-    VkCommandBuffer ImmediateCmd = VK_NULL_HANDLE;
+    VkCommandBuffer ImmediateCommand = VK_NULL_HANDLE;
     VkFence ImmediateFence = VK_NULL_HANDLE;
 
     VkSemaphore TimelineSemaphore = VK_NULL_HANDLE;

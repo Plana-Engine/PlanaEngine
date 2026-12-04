@@ -19,7 +19,7 @@ namespace plana::asset {
 // Shared Content-Addressed binary asset container format between `plana::asset` (CPU runtime
 // async loader) and `tools/cooker` (offline glTF 2.0 / texture / audio cooker).
 // Zero GPU/RHI headers are included here so Dedicated Servers and headless tools share 1:1 binary
-// schemas (Mesh/Texture/Material/Env, Skeleton/Animation, .paudio).
+// schemas (Mesh/Texture/Material/Environment, Skeleton/Animation, .paudio).
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;  // 'P','A','S','T' (little-endian)
 inline constexpr u32 AssetSchemaVersion = 1u;
@@ -130,7 +130,7 @@ struct MeshVertexFlags {
     static constexpr u32 None = 0u;
     static constexpr u32 HasExtraStream = 1u << 0u;
     static constexpr u32 HasColor0 = 1u << 1u;
-    static constexpr u32 HasTexCoord1 = 1u << 2u;
+    static constexpr u32 HasTextureCoord1 = 1u << 2u;
     static constexpr u32 HasSkinning = 1u << 3u;
     static constexpr u32 HasMorphTargets = 1u << 4u;
     // ExtraMeshVertex::CustomFlags holds an octahedral-encoded (2x unorm16) smoothed outline normal.
@@ -188,15 +188,15 @@ struct SkinnedVertexBinary {
 };
 static_assert(sizeof(SkinnedVertexBinary) == 16, "SkinnedVertexBinary must be 16 bytes");
 
-struct MorphTargetBinaryDesc {
+struct MorphTargetBinaryDescription {
     u32 NameOffset = 0;
     u32 NameLength = 0;
     f32 DefaultWeight = 0.0f;
     u32 Flags = 0;
 };
-static_assert(sizeof(MorphTargetBinaryDesc) == 16, "MorphTargetBinaryDesc must be 16 bytes");
+static_assert(sizeof(MorphTargetBinaryDescription) == 16, "MorphTargetBinaryDescription must be 16 bytes");
 
-// 32-byte GPU-friendly morph target vertex delta (target-major: TargetIdx * TotalVertexCount + V).
+// 32-byte GPU-friendly morph target vertex delta (target-major: TargetIndex * TotalVertexCount + V).
 struct MorphDeltaVertexBinary {
     std::array<f32, 3> DeltaPosition{0.0f, 0.0f, 0.0f};
     f32 Pad0 = 0.0f;
@@ -213,7 +213,7 @@ struct MeshLodSliceBinary {
 };
 static_assert(sizeof(MeshLodSliceBinary) == 16, "MeshLodSliceBinary must be 16 bytes");
 
-struct SubmeshBinaryDesc {
+struct SubmeshBinaryDescription {
     u32 BaseVertex = 0;
     u32 VertexCount = 0;
     u32 LodCount = 1;
@@ -225,9 +225,9 @@ struct SubmeshBinaryDesc {
     std::array<f32, 4> BoundingSphere{0.0f, 0.0f, 0.0f, 0.5f};
     std::array<MeshLodSliceBinary, MaxMeshLods> Lods{};
 };
-static_assert(sizeof(SubmeshBinaryDesc) == 128, "SubmeshBinaryDesc must be 128 bytes");
+static_assert(sizeof(SubmeshBinaryDescription) == 128, "SubmeshBinaryDescription must be 128 bytes");
 
-struct MeshHeaderBinaryDesc {
+struct MeshHeaderBinaryDescription {
     u32 TotalVertexCount = 0;
     u32 TotalIndexCount = 0;
     u32 SubmeshCount = 0;
@@ -241,9 +241,9 @@ struct MeshHeaderBinaryDesc {
     f32 Padding1 = 0.0f;
     std::array<f32, 4> BoundingSphere{0.0f, 0.0f, 0.0f, 0.5f};
 };
-static_assert(sizeof(MeshHeaderBinaryDesc) == 80, "MeshHeaderBinaryDesc must be 80 bytes");
+static_assert(sizeof(MeshHeaderBinaryDescription) == 80, "MeshHeaderBinaryDescription must be 80 bytes");
 
-struct TextureHeaderBinaryDesc {
+struct TextureHeaderBinaryDescription {
     u32 Width = 1;
     u32 Height = 1;
     u32 ArrayLayers = 1;
@@ -254,9 +254,9 @@ struct TextureHeaderBinaryDesc {
     u8 IsSrgb = 1;
     std::array<u32, 3> Reserved{0, 0, 0};
 };
-static_assert(sizeof(TextureHeaderBinaryDesc) == 32, "TextureHeaderBinaryDesc must be 32 bytes");
+static_assert(sizeof(TextureHeaderBinaryDescription) == 32, "TextureHeaderBinaryDescription must be 32 bytes");
 
-struct MaterialBinaryDesc {
+struct MaterialBinaryDescription {
     std::array<f32, 4> BaseColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
     std::array<f32, 3> EmissiveFactor{0.0f, 0.0f, 0.0f};
     f32 NormalScale = 1.0f;
@@ -287,29 +287,29 @@ struct MaterialBinaryDesc {
     std::array<u64, 2> FaceSdfTextureHash{0, 0};
     std::array<u64, 2> MatCapTextureHash{0, 0};
 };
-static_assert(sizeof(MaterialBinaryDesc) == 248, "MaterialBinaryDesc must be 248 bytes");
+static_assert(sizeof(MaterialBinaryDescription) == 248, "MaterialBinaryDescription must be 248 bytes");
 
 // The material header chunk (ChunkMaterialHeader) may only grow by fields appended at the end of
-// MaterialBinaryDesc; never reorder, remove or resize an existing field. DecodeMaterialBinaryDesc reads any chunk
-// from MaterialBinaryDescMinBytes (the first cooked layout) up to sizeof(MaterialBinaryDesc) and leaves the fields
-// past the chunk at their defaults, so materials cooked before a new field still load without recooking. A chunk
-// larger than this build's struct (cooked by a newer engine) is rejected.
-inline constexpr u32 MaterialBinaryDescMinBytes = 248u;
-static_assert(sizeof(MaterialBinaryDesc) >= MaterialBinaryDescMinBytes);
+// MaterialBinaryDescription; never reorder, remove or resize an existing field. DecodeMaterialBinaryDescription reads
+// any chunk from MaterialBinaryDescriptionMinBytes (the first cooked layout) up to sizeof(MaterialBinaryDescription)
+// and leaves the fields past the chunk at their defaults, so materials cooked before a new field still load without
+// recooking. A chunk larger than this build's struct (cooked by a newer engine) is rejected.
+inline constexpr u32 MaterialBinaryDescriptionMinBytes = 248u;
+static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionMinBytes);
 
 // Most joints a cooked skeleton may hold (vertex joint indices are u16). MMD models with many physics bones exceed
 // 1024 (one Stage 1 model has 1118 skin joints); the cooker, loader and VMD target indices all use this limit.
 inline constexpr u32 MaxSkeletonJoints = 4096;
 
 // Skeleton, animation and .paudio header extension contracts.
-struct SkeletonHeaderBinaryDesc {
+struct SkeletonHeaderBinaryDescription {
     u32 JointCount = 0;
     u32 RootJointIndex = 0;
     std::array<u32, 2> Reserved{0, 0};
 };
-static_assert(sizeof(SkeletonHeaderBinaryDesc) == 16, "SkeletonHeaderBinaryDesc must be 16 bytes");
+static_assert(sizeof(SkeletonHeaderBinaryDescription) == 16, "SkeletonHeaderBinaryDescription must be 16 bytes");
 
-struct SkeletonJointBinaryDesc {
+struct SkeletonJointBinaryDescription {
     i32 ParentIndex = -1;
     u32 NameOffset = 0;
     u32 NameLength = 0;
@@ -320,7 +320,7 @@ struct SkeletonJointBinaryDesc {
     std::array<f32, 4> BindRotationXyzw{0.0f, 0.0f, 0.0f, 1.0f};
     std::array<f32, 3> BindScale{1.0f, 1.0f, 1.0f};
     f32 Padding1 = 0.0f;
-    std::array<f32, 16> InverseBindColMajor{
+    std::array<f32, 16> InverseBindColumnMajor{
         1.0f,
         0.0f,
         0.0f,
@@ -339,7 +339,7 @@ struct SkeletonJointBinaryDesc {
         1.0f,
     };
 };
-static_assert(sizeof(SkeletonJointBinaryDesc) == 128, "SkeletonJointBinaryDesc must be 128 bytes");
+static_assert(sizeof(SkeletonJointBinaryDescription) == 128, "SkeletonJointBinaryDescription must be 128 bytes");
 
 // Joint TRS (TargetJointIndex = skeleton joint, stride 3 / 4 / 3) and MorphWeights (TargetJointIndex = mesh index,
 // TargetName = cooked mesh path, stride ValueArity) drive a skinned model. Value channels (below) are what a timeline
@@ -381,15 +381,15 @@ struct AnimationChannelFlags {
 // Optional ChunkAnimationCuts: ascending f32 times (seconds) where the clip jumps instead of moving (MMD camera
 // cuts). A channel that cuts at time T stores two samples at T (before, after); the timeline raises a camera cut on
 // the tick that crosses T. Clips without the chunk have no cuts.
-struct AnimationHeaderBinaryDesc {
-    f32 DurationSeconds = 0.0f;
+struct AnimationHeaderBinaryDescription {
+    f32 DurationSec = 0.0f;
     u32 ChannelCount = 0;
     u32 TotalTimeFloatCount = 0;
     u32 TotalValueFloatCount = 0;
 };
-static_assert(sizeof(AnimationHeaderBinaryDesc) == 16, "AnimationHeaderBinaryDesc must be 16 bytes");
+static_assert(sizeof(AnimationHeaderBinaryDescription) == 16, "AnimationHeaderBinaryDescription must be 16 bytes");
 
-struct AnimationChannelBinaryDesc {
+struct AnimationChannelBinaryDescription {
     u32 TargetJointIndex = 0;
     AnimationTargetProperty TargetProperty = AnimationTargetProperty::Translation;
     AnimationInterpolation Interpolation = AnimationInterpolation::Linear;
@@ -401,29 +401,29 @@ struct AnimationChannelBinaryDesc {
     u16 ValueArity = 0;
     u16 TargetNameIndex = 0xFFFFu;
 };
-static_assert(sizeof(AnimationChannelBinaryDesc) == 24, "AnimationChannelBinaryDesc must be 24 bytes");
+static_assert(sizeof(AnimationChannelBinaryDescription) == 24, "AnimationChannelBinaryDescription must be 24 bytes");
 
-struct AudioHeaderBinaryDesc {
+struct AudioHeaderBinaryDescription {
     u32 SampleRateHz = 48000;
     u16 ChannelCount = 1;
     u8 EncodingKind = 0;  // AudioEncodingKind: 0=PCM16, 1=ADPCM, 2=RawOpus
     u8 IsStreaming = 0;
     u64 TotalFrames = 0;
     u32 PreSkipSamples = 0;
-    u32 PreRollMilliseconds = 0;
+    u32 PreRollMs = 0;
     u32 SeekTableEntryCount = 0;
     u32 PreloadHeadBytes = 0;
 };
-static_assert(sizeof(AudioHeaderBinaryDesc) == 32, "AudioHeaderBinaryDesc must be 32 bytes");
+static_assert(sizeof(AudioHeaderBinaryDescription) == 32, "AudioHeaderBinaryDescription must be 32 bytes");
 
 // .paudio (AssetKind::Audio) with EncodingKind RawOpus:
-// - ChunkAudioHeader: one AudioHeaderBinaryDesc. TotalFrames counts output frames (48 kHz) after PreSkipSamples
-//   (the encoder lookahead) are dropped; PreRollMilliseconds is how much audio a seek decodes and discards
+// - ChunkAudioHeader: one AudioHeaderBinaryDescription. TotalFrames counts output frames (48 kHz) after PreSkipSamples
+//   (the encoder lookahead) are dropped; PreRollMs is how much audio a seek decodes and discards
 //   before its target so the decoder state has converged.
 // - ChunkAudioPackets: Param0 = frames per packet, Param1 = packet count. Packets back to back, each a u16
 //   little-endian byte length followed by that many bytes of one Opus packet. Packet p decodes the encoded frames
 //   [p * FramesPerPacket, (p + 1) * FramesPerPacket); output frame f is encoded frame f + PreSkipSamples.
-// - ChunkAudioSeekTable: AudioSeekEntryBinaryDesc entries every PaudioSeekIntervalPackets packets, so a streamed
+// - ChunkAudioSeekTable: AudioSeekEntryBinaryDescription entries every PaudioSeekIntervalPackets packets, so a streamed
 //   read can jump to a packet without scanning. PreloadHeadBytes is the packet byte count of the first second
 //   (what a streaming reader keeps resident); the runtime loads whole files today, so no separate
 //   ChunkAudioPreloadHead is written.
@@ -436,16 +436,16 @@ enum class AudioEncodingKind : u8 {
 inline constexpr u32 PaudioSampleRate = 48000u;
 inline constexpr u32 PaudioOpusFramesPerPacket = 960u;  // 20 ms at 48 kHz
 inline constexpr u32 PaudioSeekIntervalPackets = 50u;  // one seek entry per second
-inline constexpr u32 PaudioPreRollMilliseconds = 80u;
+inline constexpr u32 PaudioPreRollMs = 80u;
 
-struct AudioSeekEntryBinaryDesc {
+struct AudioSeekEntryBinaryDescription {
     // First encoded frame of the packet (PacketIndex * FramesPerPacket).
     u64 EncodedFrame = 0;
     u32 PacketIndex = 0;
     // Offset of the packet's length prefix inside ChunkAudioPackets.
     u32 ByteOffset = 0;
 };
-static_assert(sizeof(AudioSeekEntryBinaryDesc) == 16, "AudioSeekEntryBinaryDesc must be 16 bytes");
+static_assert(sizeof(AudioSeekEntryBinaryDescription) == 16, "AudioSeekEntryBinaryDescription must be 16 bytes");
 
 struct AssetChunkWriteInput {
     u32 ChunkId = 0;
@@ -457,8 +457,8 @@ struct AssetChunkWriteInput {
 
 [[nodiscard]] core::Uuid ComputeContentHash128(std::span<const u8> Bytes) noexcept;
 [[nodiscard]] const char* AssetKindToString(AssetKind Kind) noexcept;
-[[nodiscard]] const char* CookedPixelFormatToString(CookedPixelFormat Fmt) noexcept;
-[[nodiscard]] u32 GetCookedBytesPerPixel(CookedPixelFormat Fmt) noexcept;
+[[nodiscard]] const char* CookedPixelFormatToString(CookedPixelFormat PixelFormat) noexcept;
+[[nodiscard]] u32 GetCookedBytesPerPixel(CookedPixelFormat PixelFormat) noexcept;
 
 // Packs header, 16-byte aligned chunk payloads, and deterministic 128-bit ContentHash.
 [[nodiscard]] bool SerializeAssetContainer(
@@ -469,9 +469,13 @@ struct AssetChunkWriteInput {
     core::Uuid* OutContentHash = nullptr
 );
 
-// Fills OutDesc from a material header chunk payload (see MaterialBinaryDescMinBytes). Returns false, leaving
-// OutDesc untouched, when the payload size is outside [MaterialBinaryDescMinBytes, sizeof(MaterialBinaryDesc)].
-[[nodiscard]] bool DecodeMaterialBinaryDesc(std::span<const u8> Payload, MaterialBinaryDesc& OutDesc) noexcept;
+// Fills OutDescription from a material header chunk payload (see MaterialBinaryDescriptionMinBytes). Returns false,
+// leaving OutDescription untouched, when the payload size is outside [MaterialBinaryDescriptionMinBytes,
+// sizeof(MaterialBinaryDescription)].
+[[nodiscard]] bool DecodeMaterialBinaryDescription(
+    std::span<const u8> Payload,
+    MaterialBinaryDescription& OutDescription
+) noexcept;
 
 // Validates magic/schema and parses the chunk table from header+directory prefix bytes.
 [[nodiscard]] bool ParseAssetContainerDirectory(

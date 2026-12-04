@@ -28,11 +28,11 @@ bool TuningDomainRegistry::UnregisterDomain(std::string_view Name) {
     if (It == NameToIndex.end()) {
         return false;
     }
-    const usize RemoveIdx = It->second;
-    Entries.erase(Entries.begin() + static_cast<std::ptrdiff_t>(RemoveIdx));
+    const usize RemoveIndex = It->second;
+    Entries.erase(Entries.begin() + static_cast<std::ptrdiff_t>(RemoveIndex));
     NameToIndex.clear();
-    for (usize Idx = 0; Idx < Entries.size(); ++Idx) {
-        NameToIndex.emplace(Entries[Idx].Name, Idx);
+    for (usize Index = 0; Index < Entries.size(); ++Index) {
+        NameToIndex.emplace(Entries[Index].Name, Index);
     }
     return true;
 }
@@ -80,19 +80,19 @@ bool TuningDomainRegistry::InspectDomain(
         return true;
     }
     const TuningDomainEntry* Entry = Find(Name);
-    if (Entry == nullptr || !Entry->InspectFn) {
+    if (Entry == nullptr || !Entry->InspectFunction) {
         OutError = std::format("Unknown tuning domain '{}'", Name);
         return false;
     }
-    OutResult = Entry->InspectFn();
+    OutResult = Entry->InspectFunction();
     return true;
 }
 
 nlohmann::json TuningDomainRegistry::InspectAll() const {
     nlohmann::json Result = nlohmann::json::object();
     for (const TuningDomainEntry& Entry : Entries) {
-        if (Entry.InspectFn) {
-            Result[Entry.Name] = Entry.InspectFn();
+        if (Entry.InspectFunction) {
+            Result[Entry.Name] = Entry.InspectFunction();
         }
     }
     return Result;
@@ -105,15 +105,15 @@ bool TuningDomainRegistry::PatchDomain(
     std::string& OutError
 ) const {
     const TuningDomainEntry* Entry = Find(Name);
-    if (Entry == nullptr || !Entry->PatchFromJsonFn) {
+    if (Entry == nullptr || !Entry->PatchFromJsonFunction) {
         OutError = std::format("Unknown tuning domain '{}'", Name);
         return false;
     }
-    if (!Entry->PatchFromJsonFn(PatchJson, OutError)) {
+    if (!Entry->PatchFromJsonFunction(PatchJson, OutError)) {
         return false;
     }
-    if (Entry->InspectFn) {
-        OutResult = Entry->InspectFn();
+    if (Entry->InspectFunction) {
+        OutResult = Entry->InspectFunction();
     } else {
         OutResult = nlohmann::json::object();
     }

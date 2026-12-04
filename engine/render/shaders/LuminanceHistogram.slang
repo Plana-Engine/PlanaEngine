@@ -5,9 +5,9 @@ struct ExposurePushConstants {
     uint Width;
     uint Height;
     float MinLogLum;
-    float InvLogLumRange;
+    float InverseLogLumRange;
     float LogLumRange;
-    float DeltaSeconds;
+    float DeltaSec;
     float AdaptationSpeed;
     float TargetExposureScale;
     uint AutoExposureEnabled;
@@ -34,7 +34,7 @@ uint ColorToHistogramBin(float3 HdrColor) {
     if (Lum < 0.0005) {
         return 0u;
     }
-    float NormLog = saturate((log2(Lum) - Push.MinLogLum) * Push.InvLogLumRange);
+    float NormLog = saturate((log2(Lum) - Push.MinLogLum) * Push.InverseLogLumRange);
     return uint(NormLog * 254.0 + 1.0);
 }
 
@@ -106,7 +106,7 @@ void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
             ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0] =
                 TargetExposure;
         } else {
-            float T = saturate(1.0 - exp(-Push.DeltaSeconds * Push.AdaptationSpeed));
+            float T = saturate(1.0 - exp(-Push.DeltaSec * Push.AdaptationSpeed));
             ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0] =
                 lerp(PrevExposure, TargetExposure, T);
         }

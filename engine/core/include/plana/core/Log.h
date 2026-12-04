@@ -58,14 +58,14 @@ void LogFormatted(
     LogLevel Level,
     std::string_view Category,
     std::source_location Location,
-    std::format_string<Args...> Fmt,
+    std::format_string<Args...> Format,
     Args&&... FormatArgs
 ) noexcept {
     if (Level < Logger::GetMinLevel()) {
         return;
     }
     try {
-        const std::string Formatted = std::format(Fmt, std::forward<Args>(FormatArgs)...);
+        const std::string Formatted = std::format(Format, std::forward<Args>(FormatArgs)...);
         Logger::Log(Level, Category, Formatted, Location);
     } catch (...) {
         Logger::Log(Level, Category, "<log format failure>", Location);
@@ -74,50 +74,50 @@ void LogFormatted(
 
 }  // namespace plana::core
 
-#define PLANA_LOG_TRACE(Category, Fmt, ...) \
+#define PLANA_LOG_TRACE(Category, Format, ...) \
     ::plana::core::LogFormatted( \
         ::plana::core::LogLevel::Trace, \
         (Category), \
         std::source_location::current(), \
-        Fmt __VA_OPT__(, ) __VA_ARGS__ \
+        Format __VA_OPT__(, ) __VA_ARGS__ \
     )
 
-#define PLANA_LOG_DEBUG(Category, Fmt, ...) \
+#define PLANA_LOG_DEBUG(Category, Format, ...) \
     ::plana::core::LogFormatted( \
         ::plana::core::LogLevel::Debug, \
         (Category), \
         std::source_location::current(), \
-        Fmt __VA_OPT__(, ) __VA_ARGS__ \
+        Format __VA_OPT__(, ) __VA_ARGS__ \
     )
 
-#define PLANA_LOG_INFO(Category, Fmt, ...) \
+#define PLANA_LOG_INFO(Category, Format, ...) \
     ::plana::core::LogFormatted( \
         ::plana::core::LogLevel::Info, \
         (Category), \
         std::source_location::current(), \
-        Fmt __VA_OPT__(, ) __VA_ARGS__ \
+        Format __VA_OPT__(, ) __VA_ARGS__ \
     )
 
-#define PLANA_LOG_WARN(Category, Fmt, ...) \
+#define PLANA_LOG_WARN(Category, Format, ...) \
     ::plana::core::LogFormatted( \
         ::plana::core::LogLevel::Warn, \
         (Category), \
         std::source_location::current(), \
-        Fmt __VA_OPT__(, ) __VA_ARGS__ \
+        Format __VA_OPT__(, ) __VA_ARGS__ \
     )
 
-#define PLANA_LOG_ERROR(Category, Fmt, ...) \
+#define PLANA_LOG_ERROR(Category, Format, ...) \
     ::plana::core::LogFormatted( \
         ::plana::core::LogLevel::Error, \
         (Category), \
         std::source_location::current(), \
-        Fmt __VA_OPT__(, ) __VA_ARGS__ \
+        Format __VA_OPT__(, ) __VA_ARGS__ \
     )
 
-#define PLANA_LOG_FATAL(Category, Fmt, ...) \
+#define PLANA_LOG_FATAL(Category, Format, ...) \
     ::plana::core::LogFormatted( \
         ::plana::core::LogLevel::Fatal, \
         (Category), \
         std::source_location::current(), \
-        Fmt __VA_OPT__(, ) __VA_ARGS__ \
+        Format __VA_OPT__(, ) __VA_ARGS__ \
     )

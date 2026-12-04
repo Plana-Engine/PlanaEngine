@@ -67,24 +67,25 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
 
         if (Line.starts_with("Content-Length:") || Line.starts_with("content-length:") ||
             Line.starts_with("Content-Type:") || Line.starts_with("content-type:")) {
-            usize ContentLen = 0;
-            bool HasContentLen = false;
+            usize ContentLength = 0;
+            bool HasContentLength = false;
 
             const auto TryParseContentLengthLine = [&](std::string_view HdrLine) -> bool {
                 if (!HdrLine.starts_with("Content-Length:") && !HdrLine.starts_with("content-length:")) {
                     return true;
                 }
                 const usize Colon = HdrLine.find(':');
-                std::string_view LenView = HdrLine.substr(Colon + 1);
-                while (!LenView.empty() && (LenView.front() == ' ' || LenView.front() == '\t')) {
-                    LenView.remove_prefix(1);
+                std::string_view LengthView = HdrLine.substr(Colon + 1);
+                while (!LengthView.empty() && (LengthView.front() == ' ' || LengthView.front() == '\t')) {
+                    LengthView.remove_prefix(1);
                 }
                 constexpr usize MaxFrameBytes = 64ULL * 1024ULL * 1024ULL;
-                const auto [Ptr, Ec] = std::from_chars(LenView.data(), LenView.data() + LenView.size(), ContentLen);
-                if (Ec != std::errc{} || ContentLen > MaxFrameBytes) {
+                const auto [Ptr, Ec] =
+                    std::from_chars(LengthView.data(), LengthView.data() + LengthView.size(), ContentLength);
+                if (Ec != std::errc{} || ContentLength > MaxFrameBytes) {
                     return false;
                 }
-                HasContentLen = true;
+                HasContentLength = true;
                 return true;
             };
 
@@ -106,12 +107,12 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
                 }
             }
 
-            if (!HasContentLen) {
+            if (!HasContentLength) {
                 return false;
             }
 
-            OutPayload.resize(ContentLen);
-            if (ContentLen > 0 && !Input.read(OutPayload.data(), static_cast<std::streamsize>(ContentLen))) {
+            OutPayload.resize(ContentLength);
+            if (ContentLength > 0 && !Input.read(OutPayload.data(), static_cast<std::streamsize>(ContentLength))) {
                 return false;
             }
             OutUseContentLength = true;
@@ -142,10 +143,10 @@ nlohmann::json McpServerBridge::HandleMessage(const nlohmann::json& Message) {
     }
 
     const bool HasId = Message.contains("id");
-    const nlohmann::json IdVal = HasId ? Message["id"] : nlohmann::json(nullptr);
+    const nlohmann::json IdValue = HasId ? Message["id"] : nlohmann::json(nullptr);
 
     if (!Message.contains("method") || !Message["method"].is_string()) {
-        return HasId ? MakeMcpError(IdVal, -32600, "Missing 'method' string") : nlohmann::json{};
+        return HasId ? MakeMcpError(IdValue, -32600, "Missing 'method' string") : nlohmann::json{};
     }
 
     const auto& Method = Message["method"].get_ref<const std::string&>();
@@ -161,23 +162,23 @@ nlohmann::json McpServerBridge::HandleMessage(const nlohmann::json& Message) {
     }
 
     if (Method == "initialize") {
-        return HandleInitialize(IdVal, Params);
+        return HandleInitialize(IdValue, Params);
     }
     if (Method == "ping") {
-        return MakeMcpResult(IdVal, nlohmann::json::object());
+        return MakeMcpResult(IdValue, nlohmann::json::object());
     }
     if (Method == "tools/list") {
-        return HandleToolsList(IdVal);
+        return HandleToolsList(IdValue);
     }
     if (Method == "tools/call") {
-        return HandleToolsCall(IdVal, Params);
+        return HandleToolsCall(IdValue, Params);
     }
 
     // Convenience: also permit directPlana RPC method calls over the same channel.
     if (LocalDispatcher != nullptr) {
         return LocalDispatcher->ExecuteRequest(Message);
     }
-    return MakeMcpError(IdVal, -32601, std::format("Method '{}' not found", Method));
+    return MakeMcpError(IdValue, -32601, std::format("Method '{}' not found", Method));
 }
 
 int McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
@@ -273,14 +274,14 @@ nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id, const 
             IsError = true;
         }
     } else if (RemoteClient != nullptr) {
-        nlohmann::json RpcResp;
-        if (!RemoteClient->Call(ToolName, Arguments, RpcResp, ErrorMessage)) {
+        nlohmann::json RpcResponse;
+        if (!RemoteClient->Call(ToolName, Arguments, RpcResponse, ErrorMessage)) {
             IsError = true;
-        } else if (RpcResp.contains("error") && RpcResp["error"].is_object()) {
+        } else if (RpcResponse.contains("error") && RpcResponse["error"].is_object()) {
             IsError = true;
-            ErrorMessage = RpcResp["error"].value("message", std::string("Remote RPC error"));
-        } else if (RpcResp.contains("result")) {
-            ToolResult = RpcResp["result"];
+            ErrorMessage = RpcResponse["error"].value("message", std::string("Remote RPC error"));
+        } else if (RpcResponse.contains("result")) {
+            ToolResult = RpcResponse["result"];
         }
     } else {
         IsError = true;

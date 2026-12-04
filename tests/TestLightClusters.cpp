@@ -38,8 +38,8 @@ using namespace plana;
     if (Depth < View.NearPlane || Depth > View.FarPlane) {
         return false;
     }
-    const f32 NdcX = Point.x / (Depth * View.TanHalfFovY * View.AspectRatio);
-    const f32 NdcY = Point.y / (Depth * View.TanHalfFovY);
+    const f32 NdcX = Point.x / (Depth * View.TangentHalfFovY * View.AspectRatio);
+    const f32 NdcY = Point.y / (Depth * View.TangentHalfFovY);
     if (std::abs(NdcX) >= 1.0f || std::abs(NdcY) >= 1.0f) {
         return false;
     }
@@ -87,7 +87,7 @@ using namespace plana;
                         1.0f - (2.0f * static_cast<f32>(TileY) / static_cast<f32>(Grid.TilesY)),
                         Near,
                         Far,
-                        View.TanHalfFovY,
+                        View.TangentHalfFovY,
                         Min.y,
                         Max.y
                     );
@@ -96,7 +96,7 @@ using namespace plana;
                         -1.0f + (2.0f * static_cast<f32>(TileX + 1u) / static_cast<f32>(Grid.TilesX)),
                         Near,
                         Far,
-                        View.TanHalfFovY * View.AspectRatio,
+                        View.TangentHalfFovY * View.AspectRatio,
                         Min.x,
                         Max.x
                     );
@@ -132,7 +132,7 @@ using namespace plana;
 TEST_CASE("Light clusters bin a point light only where it reaches", "[render][lights][m7]") {
     const render::LightClusterGrid Grid{};
     const render::LightClusterView View{
-        .TanHalfFovY = 0.5f,
+        .TangentHalfFovY = 0.5f,
         .AspectRatio = 16.0f / 9.0f,
         .NearPlane = 0.1f,
         .FarPlane = 200.0f
@@ -200,7 +200,7 @@ TEST_CASE("Spot bounding spheres contain the cone", "[render][lights][m7]") {
 TEST_CASE("Every point inside a light's sphere finds the light in its cluster", "[render][lights][m7]") {
     const render::LightClusterGrid Grid{};
     const render::LightClusterView View{
-        .TanHalfFovY = 0.47f,
+        .TangentHalfFovY = 0.47f,
         .AspectRatio = 4.0f / 3.0f,
         .NearPlane = 0.1f,
         .FarPlane = 300.0f
@@ -240,13 +240,13 @@ TEST_CASE("Every point inside a light's sphere finds the light in its cluster", 
         }
     }
     CHECK(Checked > 1000u);
-    CHECK(Result.Stats.AvgLightsPerNonEmptyCluster >= 1.0f);
+    CHECK(Result.Stats.AverageLightsPerNonEmptyCluster >= 1.0f);
 }
 
 TEST_CASE("Light clusters match a full tile scan exactly and reuse their storage", "[render][lights][m8]") {
     const render::LightClusterGrid Grid{};
     const render::LightClusterView View{
-        .TanHalfFovY = 0.55f,
+        .TangentHalfFovY = 0.55f,
         .AspectRatio = 16.0f / 9.0f,
         .NearPlane = 0.1f,
         .FarPlane = 250.0f

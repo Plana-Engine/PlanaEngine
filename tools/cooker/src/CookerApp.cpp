@@ -55,29 +55,29 @@ CookerParseResult ParseCookerArgs(std::span<const std::string_view> Args) {
             Result.Options.ShowHelp = true;
             return Result;
         } else if (Arg == "--input" || Arg == "-i") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.InputPath = std::string(Val);
+            Result.Options.InputPath = std::string(Value);
         } else if (Arg == "--output" || Arg == "-o") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.OutputCookedDirectory = std::string(Val);
+            Result.Options.OutputCookedDirectory = std::string(Value);
         } else if (Arg == "--prefix") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.LogicalPrefix = std::string(Val);
+            Result.Options.LogicalPrefix = std::string(Value);
         } else if (Arg == "--model" || Arg == "--model-prefix") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            (Arg == "--model" ? Result.Options.ModelPath : Result.Options.ModelPrefix) = std::string(Val);
+            (Arg == "--model" ? Result.Options.ModelPath : Result.Options.ModelPrefix) = std::string(Value);
         } else if (Arg == "--no-lods") {
             Result.Options.GenerateLods = false;
         } else if (Arg == "--no-mips") {
@@ -134,11 +134,11 @@ int RunCookerCli(std::span<const std::string_view> Args) {
 
     // A single audio source becomes a .paudio stream keyed by --prefix (default music/<stem>).
     if (!IsInputDirectory && IsAudioSourceExtension(PathToUtf8(InPath.extension()))) {
-        AudioCookOptions AudioOpts{};
-        AudioOpts.ForceRecook = Parsed.Options.ForceRecook;
-        AudioOpts.LogicalKey = Parsed.Options.LogicalPrefix;
+        AudioCookOptions AudioOptions{};
+        AudioOptions.ForceRecook = Parsed.Options.ForceRecook;
+        AudioOptions.LogicalKey = Parsed.Options.LogicalPrefix;
         const AudioCookSummary Audio =
-            CookAudioFile(PathToUtf8(InPath), Parsed.Options.OutputCookedDirectory, AudioOpts);
+            CookAudioFile(PathToUtf8(InPath), Parsed.Options.OutputCookedDirectory, AudioOptions);
         if (!Audio.Success) {
             std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Audio.ErrorMessage << "\n";
             return 1;
@@ -173,12 +173,12 @@ int RunCookerCli(std::span<const std::string_view> Args) {
             std::cerr << "Error: --model <GLTF> is required for .vmd input\n";
             return 1;
         }
-        VmdCookOptions VmdOpts{};
-        VmdOpts.ForceRecook = Parsed.Options.ForceRecook;
-        VmdOpts.LogicalKey = Parsed.Options.LogicalPrefix;
-        VmdOpts.ModelPrefix = Parsed.Options.ModelPrefix;
+        VmdCookOptions VmdOptions{};
+        VmdOptions.ForceRecook = Parsed.Options.ForceRecook;
+        VmdOptions.LogicalKey = Parsed.Options.LogicalPrefix;
+        VmdOptions.ModelPrefix = Parsed.Options.ModelPrefix;
         const VmdCookSummary Motion =
-            CookVmdFile(PathToUtf8(InPath), Parsed.Options.ModelPath, Parsed.Options.OutputCookedDirectory, VmdOpts);
+            CookVmdFile(PathToUtf8(InPath), Parsed.Options.ModelPath, Parsed.Options.OutputCookedDirectory, VmdOptions);
         if (!Motion.Success) {
             std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Motion.ErrorMessage << "\n";
             return 1;
@@ -188,7 +188,7 @@ int RunCookerCli(std::span<const std::string_view> Args) {
                 {"ok", true},
                 {"motion_key", Motion.LogicalKey},
                 {"cooked_path", Motion.CookedRelativePath},
-                {"duration_seconds", Motion.DurationSeconds},
+                {"duration_sec", Motion.DurationSec},
                 {"cut_times", Motion.CutTimes},
                 {"bone_channels", Motion.Stats.BoneChannels},
                 {"ik_channels", Motion.Stats.IkChannels},
@@ -209,7 +209,7 @@ int RunCookerCli(std::span<const std::string_view> Args) {
                 "morphs{})",
                 Motion.LogicalKey,
                 Motion.CookedRelativePath,
-                Motion.DurationSeconds,
+                Motion.DurationSec,
                 Motion.Stats.BoneChannels,
                 Motion.CutTimes.size(),
                 Motion.Stats.UnmatchedBones.size(),
@@ -225,8 +225,8 @@ int RunCookerCli(std::span<const std::string_view> Args) {
             if (!Entry.is_regular_file(Ec)) {
                 continue;
             }
-            const std::string Ext = ToLowerAscii(PathToUtf8(Entry.path().extension()));
-            if (Ext == ".gltf" || Ext == ".glb" || Ext == ".vrm") {
+            const std::string Extension = ToLowerAscii(PathToUtf8(Entry.path().extension()));
+            if (Extension == ".gltf" || Extension == ".glb" || Extension == ".vrm") {
                 GltfFiles.push_back(Entry.path());
             }
         }
@@ -249,28 +249,28 @@ int RunCookerCli(std::span<const std::string_view> Args) {
     std::string LastManifest;
 
     for (const std::filesystem::path& File : GltfFiles) {
-        GltfCookOptions Opts{};
-        Opts.GenerateLods = Parsed.Options.GenerateLods;
-        Opts.GenerateMipmaps = Parsed.Options.GenerateMipmaps;
-        Opts.ForceRecook = Parsed.Options.ForceRecook;
+        GltfCookOptions Options{};
+        Options.GenerateLods = Parsed.Options.GenerateLods;
+        Options.GenerateMipmaps = Parsed.Options.GenerateMipmaps;
+        Options.ForceRecook = Parsed.Options.ForceRecook;
         if (!IsInputDirectory) {
-            Opts.LogicalPrefix = Parsed.Options.LogicalPrefix;
+            Options.LogicalPrefix = Parsed.Options.LogicalPrefix;
         } else {
-            std::filesystem::path RelPath = std::filesystem::relative(File, InPath, Ec);
-            if (Ec || RelPath.empty()) {
-                RelPath = File.filename();
+            std::filesystem::path RelativePath = std::filesystem::relative(File, InPath, Ec);
+            if (Ec || RelativePath.empty()) {
+                RelativePath = File.filename();
                 Ec.clear();
             }
-            RelPath.replace_extension();
-            const std::string RelNoExt = PathToUtf8(RelPath);
+            RelativePath.replace_extension();
+            const std::string RelativeNoExtension = PathToUtf8(RelativePath);
             const std::string BasePrefix =
                 Parsed.Options.LogicalPrefix.empty() ? std::string("models") : Parsed.Options.LogicalPrefix;
-            Opts.LogicalPrefix = BasePrefix;
-            Opts.LogicalPrefix += '/';
-            Opts.LogicalPrefix += RelNoExt;
+            Options.LogicalPrefix = BasePrefix;
+            Options.LogicalPrefix += '/';
+            Options.LogicalPrefix += RelativeNoExtension;
         }
 
-        const GltfCookSummary Summary = CookGltfFile(PathToUtf8(File), Parsed.Options.OutputCookedDirectory, Opts);
+        const GltfCookSummary Summary = CookGltfFile(PathToUtf8(File), Parsed.Options.OutputCookedDirectory, Options);
         if (!Summary.Success) {
             std::cerr << "Error cooking '" << PathToUtf8(File) << "': " << Summary.ErrorMessage << "\n";
             return 1;

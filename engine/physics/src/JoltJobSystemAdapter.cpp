@@ -50,12 +50,12 @@ int JoltJobSystemAdapter::GetMaxConcurrency() const {
 JPH::JobSystem::JobHandle JoltJobSystemAdapter::CreateJob(
     const char* Name,
     JPH::ColorArg Color,
-    const JobFunction& JobFn,
-    JPH::uint32 NumDependencies
+    const JobFunction& JobBody,
+    JPH::uint32 DependencyCount
 ) {
     JPH::uint32 Index = JPH::FixedSizeFreeList<Job>::cInvalidObjectIndex;
     for (;;) {
-        Index = JobsPool.ConstructObject(Name, Color, this, JobFn, NumDependencies);
+        Index = JobsPool.ConstructObject(Name, Color, this, JobBody, DependencyCount);
         if (Index != JPH::FixedSizeFreeList<Job>::cInvalidObjectIndex) {
             break;
         }
@@ -64,7 +64,7 @@ JPH::JobSystem::JobHandle JoltJobSystemAdapter::CreateJob(
 
     Job* CreatedJob = &JobsPool.Get(Index);
     JobHandle Handle(CreatedJob);
-    if (NumDependencies == 0) {
+    if (DependencyCount == 0) {
         QueueJob(CreatedJob);
     }
     return Handle;
@@ -73,22 +73,22 @@ JPH::JobSystem::JobHandle JoltJobSystemAdapter::CreateJob(
 void JoltJobSystemAdapter::CreateJobs(
     const char* Name,
     JPH::ColorArg Color,
-    const JobFunction& JobFn,
+    const JobFunction& JobBody,
     JobHandle* OutJobs,
-    JPH::uint32 NumJobs,
-    JPH::uint32 NumDependencies
+    JPH::uint32 JobCount,
+    JPH::uint32 DependencyCount
 ) {
-    if (OutJobs == nullptr || NumJobs == 0) {
+    if (OutJobs == nullptr || JobCount == 0) {
         return;
     }
     std::vector<Job*> ImmediateBatch;
-    if (NumDependencies == 0) {
-        ImmediateBatch.reserve(NumJobs);
+    if (DependencyCount == 0) {
+        ImmediateBatch.reserve(JobCount);
     }
-    for (JPH::uint32 JobIdx = 0; JobIdx < NumJobs; ++JobIdx) {
+    for (JPH::uint32 JobIndex = 0; JobIndex < JobCount; ++JobIndex) {
         JPH::uint32 PoolIndex = JPH::FixedSizeFreeList<Job>::cInvalidObjectIndex;
         for (;;) {
-            PoolIndex = JobsPool.ConstructObject(Name, Color, this, JobFn, NumDependencies);
+            PoolIndex = JobsPool.ConstructObject(Name, Color, this, JobBody, DependencyCount);
             if (PoolIndex != JPH::FixedSizeFreeList<Job>::cInvalidObjectIndex) {
                 break;
             }
@@ -99,8 +99,8 @@ void JoltJobSystemAdapter::CreateJobs(
             std::this_thread::yield();
         }
         Job* CreatedJob = &JobsPool.Get(PoolIndex);
-        OutJobs[JobIdx] = JobHandle(CreatedJob);
-        if (NumDependencies == 0) {
+        OutJobs[JobIndex] = JobHandle(CreatedJob);
+        if (DependencyCount == 0) {
             ImmediateBatch.push_back(CreatedJob);
         }
     }
@@ -128,16 +128,16 @@ void JoltJobSystemAdapter::QueueJob(Job* TargetJob) {
     });
 }
 
-void JoltJobSystemAdapter::QueueJobs(Job** TargetJobs, JPH::uint NumJobs) {
-    if (TargetJobs == nullptr || NumJobs == 0) {
+void JoltJobSystemAdapter::QueueJobs(Job** TargetJobs, JPH::uint JobCount) {
+    if (TargetJobs == nullptr || JobCount == 0) {
         return;
     }
-    if (NumJobs == 1) {
+    if (JobCount == 1) {
         QueueJob(TargetJobs[0]);
         return;
     }
     if (!AcceptingDispatches.load(std::memory_order_acquire) || CoreJobs == nullptr || !CoreJobs->IsInitialized()) {
-        for (JPH::uint Index = 0; Index < NumJobs; ++Index) {
+        for (JPH::uint Index = 0; Index < JobCount; ++Index) {
             if (TargetJobs[Index] != nullptr) {
                 TargetJobs[Index]->Execute();
             }
@@ -146,8 +146,8 @@ void JoltJobSystemAdapter::QueueJobs(Job** TargetJobs, JPH::uint NumJobs) {
     }
 
     auto BatchJobs = std::make_shared<std::vector<Job*>>();
-    BatchJobs->reserve(NumJobs);
-    for (JPH::uint Index = 0; Index < NumJobs; ++Index) {
+    BatchJobs->reserve(JobCount);
+    for (JPH::uint Index = 0; Index < JobCount; ++Index) {
         Job* Item = TargetJobs[Index];
         if (Item != nullptr) {
             Item->AddRef();
@@ -162,8 +162,8 @@ void JoltJobSystemAdapter::QueueJobs(Job** TargetJobs, JPH::uint NumJobs) {
     const auto BatchSize = static_cast<u32>(BatchJobs->size());
     InFlightWrappers.fetch_add(BatchSize, std::memory_order_acq_rel);
     std::atomic<u32>* CounterPtr = &InFlightWrappers;
-    (void)CoreJobs->DispatchBatch(BatchSize, [BatchJobs, CounterPtr](u32 JobIdx) {
-        Job* Item = (*BatchJobs)[JobIdx];
+    (void)CoreJobs->DispatchBatch(BatchSize, [BatchJobs, CounterPtr](u32 JobIndex) {
+        Job* Item = (*BatchJobs)[JobIndex];
         Item->Execute();
         Item->Release();
         CounterPtr->fetch_sub(1u, std::memory_order_acq_rel);

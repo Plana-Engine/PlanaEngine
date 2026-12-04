@@ -108,21 +108,21 @@ enum class ExpressionPresetId : u8 {
 
 inline constexpr usize ExpressionPresetCount = static_cast<usize>(ExpressionPresetId::Count);
 
-struct MorphTargetBindDesc {
+struct MorphTargetBindDescription {
     std::string MeshLogicalPath;
     std::string MorphTargetName;
     i32 MorphTargetIndex = -1;
     f32 WeightScale = 1.0f;
 };
 
-struct ExpressionBindingDesc {
+struct ExpressionBindingDescription {
     ExpressionPresetId Preset = ExpressionPresetId::Invalid;
     std::string CustomName;
     bool IsBinary = false;
-    std::vector<MorphTargetBindDesc> MorphBinds;
+    std::vector<MorphTargetBindDescription> MorphBinds;
 };
 
-struct BoneSocketDesc {
+struct BoneSocketDescription {
     std::string Name;
     HumanoidBoneId ParentBone = HumanoidBoneId::Invalid;
     std::string JointName;
@@ -150,7 +150,7 @@ enum class SpringBoneColliderShape : u8 {
 
 // Bone-attached SpringBone collider (VRM 1.0 `VRMC_springBone` semantics). Offset / Tail are expressed in
 // the local space of the owning skeleton joint.
-struct SpringBoneColliderDesc {
+struct SpringBoneColliderDescription {
     std::string JointName;
     i32 JointIndex = -1;
     SpringBoneColliderShape Shape = SpringBoneColliderShape::Sphere;
@@ -159,19 +159,19 @@ struct SpringBoneColliderDesc {
     f32 Radius = 0.0f;
 };
 
-struct SpringBoneColliderGroupDesc {
+struct SpringBoneColliderGroupDescription {
     std::string Name;
     std::vector<u32> ColliderIndices;
 };
 
-struct SpringBoneJointDesc {
+struct SpringBoneJointDescription {
     std::string JointName;
     i32 JointIndex = -1;
     f32 HitRadius = 0.0f;
     f32 Stiffness = 1.0f;
     f32 GravityPower = 0.0f;
     // World-space gravity direction (already normalized into the cooked +Z-forward character frame).
-    core::Vec3 GravityDir{0.0f, -1.0f, 0.0f};
+    core::Vec3 GravityDirection{0.0f, -1.0f, 0.0f};
     f32 DragForce = 0.5f;
     // Largest swing (radians) of the tail away from its animated rest direction; 0 = unlimited. Set from
     // MMD joint rotation limits by the PMX converter (`extras.plana.maxAngle` on the VRMC_springBone joint).
@@ -191,9 +191,9 @@ struct SpringBoneJointDesc {
 // One linear chain of spring joints (root -> tip). Joint[i] swings toward Joint[i + 1]; the last joint
 // is only a tail unless EndTailLocalOffset is non-zero (VRM 0.x leaf bones / non-skinned VRM 1.0 tail
 // nodes), in which case it swings toward that virtual tail expressed in its own local space.
-struct SpringBoneSpringDesc {
+struct SpringBoneSpringDescription {
     std::string Name;
-    std::vector<SpringBoneJointDesc> Joints;
+    std::vector<SpringBoneJointDescription> Joints;
     std::vector<u32> ColliderGroupIndices;
     std::string CenterJointName;
     i32 CenterJointIndex = -1;
@@ -201,10 +201,10 @@ struct SpringBoneSpringDesc {
 };
 
 // Normalized VRM 1.0 `VRMC_springBone` / VRM 0.x `secondaryAnimation` secondary physics description.
-struct SpringBoneSetDesc {
-    std::vector<SpringBoneColliderDesc> Colliders;
-    std::vector<SpringBoneColliderGroupDesc> ColliderGroups;
-    std::vector<SpringBoneSpringDesc> Springs;
+struct SpringBoneSetDescription {
+    std::vector<SpringBoneColliderDescription> Colliders;
+    std::vector<SpringBoneColliderGroupDescription> ColliderGroups;
+    std::vector<SpringBoneSpringDescription> Springs;
 
     [[nodiscard]] bool IsEmpty() const noexcept {
         return Springs.empty();
@@ -219,16 +219,16 @@ struct HumanoidAvatarData {
     f32 TotalHeightM = 1.72f;
     bool NormalizedFromNegativeZ = false;
     std::array<HumanoidBoneMapping, HumanoidBoneCount> Bones{};
-    std::vector<BoneSocketDesc> Sockets;
-    std::vector<ExpressionBindingDesc> Expressions;
-    SpringBoneSetDesc SpringBones;
+    std::vector<BoneSocketDescription> Sockets;
+    std::vector<ExpressionBindingDescription> Expressions;
+    SpringBoneSetDescription SpringBones;
 
     [[nodiscard]] u32 MappedBoneCount() const noexcept;
     [[nodiscard]] bool HasRequiredHumanoidBones() const noexcept;
     [[nodiscard]] i32 FindJointIndex(HumanoidBoneId Bone) const noexcept;
     [[nodiscard]] HumanoidBoneId FindBoneByJointIndex(u32 JointIndex) const noexcept;
-    [[nodiscard]] const BoneSocketDesc* FindSocket(std::string_view SocketName) const noexcept;
-    [[nodiscard]] const ExpressionBindingDesc* FindExpressionPreset(ExpressionPresetId Preset) const noexcept;
+    [[nodiscard]] const BoneSocketDescription* FindSocket(std::string_view SocketName) const noexcept;
+    [[nodiscard]] const ExpressionBindingDescription* FindExpressionPreset(ExpressionPresetId Preset) const noexcept;
 
     void ResolveJointIndices(const SkeletonAssetData& Skeleton);
 };

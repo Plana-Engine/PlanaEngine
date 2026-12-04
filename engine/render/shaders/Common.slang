@@ -2,9 +2,9 @@ module Common;
 
 public struct DrawPushConstants {
     public float4x4 CameraRelativeMvp;
-    public float4 NormalCol0AndLightX;
-    public float4 NormalCol1AndLightY;
-    public float4 NormalCol2AndLightZ;
+    public float4 NormalColumn0AndLightX;
+    public float4 NormalColumn1AndLightY;
+    public float4 NormalColumn2AndLightZ;
     public uint BindlessTextureIndex;
     public uint BindlessBufferIndex;
     public uint TintRgba8;
@@ -31,9 +31,9 @@ public float2 UnpackUvScale(uint Flags) {
 }
 
 public float3 TransformNormal(float3 LocalNormal, DrawPushConstants Push) {
-    float3 WorldNormal = LocalNormal.x * Push.NormalCol0AndLightX.xyz +
-                         LocalNormal.y * Push.NormalCol1AndLightY.xyz +
-                         LocalNormal.z * Push.NormalCol2AndLightZ.xyz;
+    float3 WorldNormal = LocalNormal.x * Push.NormalColumn0AndLightX.xyz +
+                         LocalNormal.y * Push.NormalColumn1AndLightY.xyz +
+                         LocalNormal.z * Push.NormalColumn2AndLightZ.xyz;
     return normalize(WorldNormal);
 }
 

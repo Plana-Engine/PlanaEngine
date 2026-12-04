@@ -19,46 +19,46 @@
 
 namespace plana::physics {
 
-[[nodiscard]] inline bool IsFiniteVec3(const core::Vec3& Vec) noexcept {
-    return std::isfinite(Vec.x) && std::isfinite(Vec.y) && std::isfinite(Vec.z);
+[[nodiscard]] inline bool IsFiniteVec3(const core::Vec3& Vector) noexcept {
+    return std::isfinite(Vector.x) && std::isfinite(Vector.y) && std::isfinite(Vector.z);
 }
 
 using core::SafeNormalizeQuat;
 
-[[nodiscard]] inline bool IsFiniteWorldPos(const core::WorldPos64& Pos) noexcept {
-    return std::isfinite(Pos.X) && std::isfinite(Pos.Y) && std::isfinite(Pos.Z);
+[[nodiscard]] inline bool IsFiniteWorldPosition(const core::WorldPos64& Position) noexcept {
+    return std::isfinite(Position.X) && std::isfinite(Position.Y) && std::isfinite(Position.Z);
 }
 
-[[nodiscard]] inline JPH::RVec3 ToJoltRVec3(const core::WorldPos64& Pos) noexcept {
-    return {Pos.X, Pos.Y, Pos.Z};
+[[nodiscard]] inline JPH::RVec3 ToJoltRVec3(const core::WorldPos64& Position) noexcept {
+    return {Position.X, Position.Y, Position.Z};
 }
 
-[[nodiscard]] inline core::WorldPos64 FromJoltRVec3(JPH::RVec3Arg Vec) noexcept {
+[[nodiscard]] inline core::WorldPos64 FromJoltRVec3(JPH::RVec3Arg Vector) noexcept {
     return core::WorldPos64{
-        static_cast<f64>(Vec.GetX()),
-        static_cast<f64>(Vec.GetY()),
-        static_cast<f64>(Vec.GetZ()),
+        static_cast<f64>(Vector.GetX()),
+        static_cast<f64>(Vector.GetY()),
+        static_cast<f64>(Vector.GetZ()),
     };
 }
 
-[[nodiscard]] inline JPH::Vec3 ToJoltVec3(const core::Vec3& Vec) noexcept {
-    if (!IsFiniteVec3(Vec)) {
+[[nodiscard]] inline JPH::Vec3 ToJoltVec3(const core::Vec3& Vector) noexcept {
+    if (!IsFiniteVec3(Vector)) {
         return JPH::Vec3::sZero();
     }
-    return {Vec.x, Vec.y, Vec.z};
+    return {Vector.x, Vector.y, Vector.z};
 }
 
-[[nodiscard]] inline core::Vec3 FromJoltVec3(JPH::Vec3Arg Vec) noexcept {
-    return core::Vec3{Vec.GetX(), Vec.GetY(), Vec.GetZ()};
+[[nodiscard]] inline core::Vec3 FromJoltVec3(JPH::Vec3Arg Vector) noexcept {
+    return core::Vec3{Vector.GetX(), Vector.GetY(), Vector.GetZ()};
 }
 
-[[nodiscard]] inline JPH::Quat ToJoltQuat(const core::Quat& Rot) noexcept {
-    const core::Quat Normalized = SafeNormalizeQuat(Rot);
+[[nodiscard]] inline JPH::Quat ToJoltQuat(const core::Quat& Rotation) noexcept {
+    const core::Quat Normalized = SafeNormalizeQuat(Rotation);
     return JPH::Quat(Normalized.x, Normalized.y, Normalized.z, Normalized.w).Normalized();
 }
 
-[[nodiscard]] inline core::Quat FromJoltQuat(JPH::QuatArg Rot) noexcept {
-    const JPH::Quat Normalized = Rot.Normalized();
+[[nodiscard]] inline core::Quat FromJoltQuat(JPH::QuatArg Rotation) noexcept {
+    const JPH::Quat Normalized = Rotation.Normalized();
     return SafeNormalizeQuat(core::Quat{Normalized.GetW(), Normalized.GetX(), Normalized.GetY(), Normalized.GetZ()});
 }
 
@@ -109,9 +109,9 @@ public:
     }
 
     [[nodiscard]] JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer Layer) const override {
-        const auto Idx = static_cast<usize>(Layer);
-        if (Idx < LayerMap.size()) {
-            return LayerMap[Idx];
+        const auto Index = static_cast<usize>(Layer);
+        if (Index < LayerMap.size()) {
+            return LayerMap[Index];
         }
         return BroadPhaseLayers::NonMoving;
     }
@@ -132,8 +132,8 @@ private:
 class ObjectVsBroadPhaseFilter final : public JPH::ObjectVsBroadPhaseLayerFilter {
 public:
     [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Layer1, JPH::BroadPhaseLayer Layer2) const override {
-        const PhysicsLayer PhysLayer = FromObjectLayer(Layer1);
-        if (PhysLayer == PhysicsLayer::StaticWorld) {
+        const PhysicsLayer EngineLayer = FromObjectLayer(Layer1);
+        if (EngineLayer == PhysicsLayer::StaticWorld) {
             return Layer2 == BroadPhaseLayers::Moving;
         }
         return true;
@@ -176,8 +176,8 @@ public:
         : LayerMask(InLayerMask) {}
 
     [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Layer) const override {
-        const PhysicsLayer PhysLayer = FromObjectLayer(Layer);
-        return (LayerMask & LayerBit(PhysLayer)) != 0;
+        const PhysicsLayer EngineLayer = FromObjectLayer(Layer);
+        return (LayerMask & LayerBit(EngineLayer)) != 0;
     }
 
 private:
@@ -274,9 +274,9 @@ private:
 class WheelGroundObjectLayerFilter final : public JPH::ObjectLayerFilter {
 public:
     [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Layer) const override {
-        const PhysicsLayer PhysLayer = FromObjectLayer(Layer);
-        return PhysLayer == PhysicsLayer::StaticWorld || PhysLayer == PhysicsLayer::DynamicProp ||
-            PhysLayer == PhysicsLayer::VehicleChassis;
+        const PhysicsLayer EngineLayer = FromObjectLayer(Layer);
+        return EngineLayer == PhysicsLayer::StaticWorld || EngineLayer == PhysicsLayer::DynamicProp ||
+            EngineLayer == PhysicsLayer::VehicleChassis;
     }
 };
 
@@ -373,9 +373,9 @@ struct JoltSimulationState {
     std::array<JPH::RefConst<SurfacePhysicsMaterial>, static_cast<usize>(SurfaceType::Count)> JoltMaterials{};
     JPH::RefConst<JPH::Shape> EmptyCharacterShape;
 
-    BroadPhaseLayerMap BpLayers;
-    ObjectVsBroadPhaseFilter ObjVsBpFilter;
-    ObjectLayerPairCollisionFilter ObjPairFilter;
+    BroadPhaseLayerMap BroadPhaseLayers;
+    ObjectVsBroadPhaseFilter ObjectVsBroadPhaseLayerFilterInstance;
+    ObjectLayerPairCollisionFilter ObjectPairFilter;
     WorldContactListener ContactCollector;
     CharacterPushContactListener CharacterContactCollector;
     JPH::CharacterVsCharacterCollisionSimple CharacterVsCharacter;
@@ -391,7 +391,7 @@ struct JoltSimulationState {
     std::vector<CollisionContactEvent> LastContacts;
 
     f64 LastStepDurationMs = 0.0;
-    f64 LastFixedDeltaSeconds = 1.0 / 60.0;
+    f64 LastFixedDeltaSec = 1.0 / 60.0;
     u64 StepsExecuted = 0;
 
     [[nodiscard]] SurfaceType ResolveSubShapeSurface(const JPH::Body& Body, const JPH::SubShapeID& SubShapeId) const;
@@ -417,13 +417,13 @@ void SyncVehiclesFromWorld(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     world::World& TargetWorld,
-    f64 FixedDeltaSeconds
+    f64 FixedDeltaSec
 );
 void StepVehiclesPreUpdate(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     world::World& TargetWorld,
-    f64 FixedDeltaSeconds
+    f64 FixedDeltaSec
 );
 void SyncVehiclesToWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, world::World& TargetWorld);
 void EmitVehicleDebugDraw(
@@ -441,14 +441,14 @@ void SyncCharactersFromWorld(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     world::World& TargetWorld,
-    f64 FixedDeltaSeconds
+    f64 FixedDeltaSec
 );
 void StepCharacters(
-    PhysicsWorld& PhysWorld,
+    PhysicsWorld& Physics,
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     world::World& TargetWorld,
-    f64 FixedDeltaSeconds
+    f64 FixedDeltaSec
 );
 void SyncCharactersToWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, world::World& TargetWorld);
 void EmitCharacterDebugDraw(
@@ -474,18 +474,18 @@ void TeleportTrackedCharacter(
 void DestroyTrackedRagdoll(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedRagdolls(JoltSimulationState& Sim);
 void SyncRagdollsFromWorld(
-    PhysicsWorld& PhysWorld,
+    PhysicsWorld& Physics,
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     world::World& TargetWorld,
-    f64 FixedDeltaSeconds
+    f64 FixedDeltaSec
 );
 void SyncRagdollsToWorld(
-    PhysicsWorld& PhysWorld,
+    PhysicsWorld& Physics,
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     world::World& TargetWorld,
-    f64 FixedDeltaSeconds
+    f64 FixedDeltaSec
 );
 void EmitRagdollDebugDraw(
     const JoltSimulationState& Sim,

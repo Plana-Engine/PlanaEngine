@@ -294,9 +294,9 @@
       "uuid": "00000000-0000-4000-8000-000000001790",
       "components": {
         "Animator": {
-          "anim_graph_profile": "default",
+          "animation_graph_profile": "default",
           "clip_asset_path": "mpfb2_human/anim_Idle",
-          "current_time_seconds": 0.0,
+          "current_time_sec": 0.0,
           "enable_root_motion": false,
           "idle_clip_path": "mpfb2_human/anim_Idle",
           "looping": true,

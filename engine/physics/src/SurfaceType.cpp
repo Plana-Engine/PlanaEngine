@@ -77,48 +77,49 @@ std::span<const core::EnumEntry> GetSurfaceTypeEnumEntries() {
 }
 
 const core::TypeDescriptor& SurfaceMaterialParams::DescribeType() {
-    static const core::TypeDescriptor Desc = core::TypeBuilder<SurfaceMaterialParams>(
-                                                 "SurfaceMaterialParams",
-                                                 "Physical friction, bounce, tire grip, and audio/VFX surface tags"
-    )
-                                                 .Field(
-                                                     "Friction",
-                                                     &SurfaceMaterialParams::Friction,
-                                                     core::FieldFlags::Default,
-                                                     "Coulomb friction coefficient (>= 0)"
-                                                 )
-                                                 .Field(
-                                                     "Restitution",
-                                                     &SurfaceMaterialParams::Restitution,
-                                                     core::FieldFlags::Default,
-                                                     "Elastic bounce restitution [0..1]"
-                                                 )
-                                                 .Field(
-                                                     "RollingResistance",
-                                                     &SurfaceMaterialParams::RollingResistance,
-                                                     core::FieldFlags::Default,
-                                                     "Wheel rolling drag factor"
-                                                 )
-                                                 .Field(
-                                                     "TireGripMultiplier",
-                                                     &SurfaceMaterialParams::TireGripMultiplier,
-                                                     core::FieldFlags::Default,
-                                                     "Lateral and longitudinal tire grip scale"
-                                                 )
-                                                 .Field(
-                                                     "AudioTag",
-                                                     &SurfaceMaterialParams::AudioTag,
-                                                     core::FieldFlags::Default,
-                                                     "SoundCue routing tag for spatial audio (planned)"
-                                                 )
-                                                 .Field(
-                                                     "VfxTag",
-                                                     &SurfaceMaterialParams::VfxTag,
-                                                     core::FieldFlags::Default,
-                                                     "Particle and decal routing tag for VFX (planned)"
-                                                 )
-                                                 .Build();
-    return Desc;
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<SurfaceMaterialParams>(
+            "SurfaceMaterialParams",
+            "Physical friction, bounce, tire grip, and audio/VFX surface tags"
+        )
+            .Field(
+                "Friction",
+                &SurfaceMaterialParams::Friction,
+                core::FieldFlags::Default,
+                "Coulomb friction coefficient (>= 0)"
+            )
+            .Field(
+                "Restitution",
+                &SurfaceMaterialParams::Restitution,
+                core::FieldFlags::Default,
+                "Elastic bounce restitution [0..1]"
+            )
+            .Field(
+                "RollingResistance",
+                &SurfaceMaterialParams::RollingResistance,
+                core::FieldFlags::Default,
+                "Wheel rolling drag factor"
+            )
+            .Field(
+                "TireGripMultiplier",
+                &SurfaceMaterialParams::TireGripMultiplier,
+                core::FieldFlags::Default,
+                "Lateral and longitudinal tire grip scale"
+            )
+            .Field(
+                "AudioTag",
+                &SurfaceMaterialParams::AudioTag,
+                core::FieldFlags::Default,
+                "SoundCue routing tag for spatial audio (planned)"
+            )
+            .Field(
+                "VfxTag",
+                &SurfaceMaterialParams::VfxTag,
+                core::FieldFlags::Default,
+                "Particle and decal routing tag for VFX (planned)"
+            )
+            .Build();
+    return Description;
 }
 
 SurfaceMaterialTable::SurfaceMaterialTable() {
@@ -263,15 +264,15 @@ void SurfaceMaterialTable::Set(SurfaceType Type, SurfaceMaterialParams Params) {
 }
 
 nlohmann::json SurfaceMaterialTable::ToJson() const {
-    const core::TypeDescriptor& Desc = SurfaceMaterialParams::DescribeType();
-    nlohmann::json SurfacesObj = nlohmann::json::object();
+    const core::TypeDescriptor& Description = SurfaceMaterialParams::DescribeType();
+    nlohmann::json SurfacesObject = nlohmann::json::object();
     for (u8 Index = 0; Index < static_cast<u8>(SurfaceType::Count); ++Index) {
         const auto Type = static_cast<SurfaceType>(Index);
-        SurfacesObj[SurfaceTypeToString(Type)] = Desc.SerializeToJson(&Entries[Index]);
+        SurfacesObject[SurfaceTypeToString(Type)] = Description.SerializeToJson(&Entries[Index]);
     }
     return nlohmann::json{
         {"schema_version", 1},
-        {"surfaces", std::move(SurfacesObj)},
+        {"surfaces", std::move(SurfacesObject)},
     };
 }
 
@@ -290,12 +291,12 @@ bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& PatchJson, std::s
         OutError = "SurfaceMaterialTable JSON must be an object";
         return false;
     }
-    const nlohmann::json& MapObj =
+    const nlohmann::json& MapObject =
         (PatchJson.contains("surfaces") && PatchJson["surfaces"].is_object()) ? PatchJson["surfaces"] : PatchJson;
 
     auto Staged = Entries;
-    const core::TypeDescriptor& Desc = SurfaceMaterialParams::DescribeType();
-    for (auto It = MapObj.begin(); It != MapObj.end(); ++It) {
+    const core::TypeDescriptor& Description = SurfaceMaterialParams::DescribeType();
+    for (auto It = MapObject.begin(); It != MapObject.end(); ++It) {
         if (It.key() == "schema_version") {
             continue;
         }
@@ -310,7 +311,7 @@ bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& PatchJson, std::s
         }
         SurfaceMaterialParams Candidate = Staged[static_cast<usize>(Type)];
         std::string FieldError;
-        if (!Desc.PatchFromJson(&Candidate, It.value(), FieldError, core::FieldFlags::LiveTunable)) {
+        if (!Description.PatchFromJson(&Candidate, It.value(), FieldError, core::FieldFlags::LiveTunable)) {
             OutError = std::format("surface '{}': {}", It.key(), FieldError);
             return false;
         }

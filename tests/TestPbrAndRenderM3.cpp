@@ -29,44 +29,44 @@ std::filesystem::path GetContentDirectory() {
 }  // namespace
 
 TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[render][pbr][m3]") {
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m3-pbr-test";
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Cfg.EnableGpuValidation = true;
-    Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
-    Cfg.Window.Width = 320;
-    Cfg.Window.Height = 240;
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-m3-pbr-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
 
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(Cfg)) {
+    if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless PBR test");
     }
 
     // 1. Step frames and verify async streaming / RenderGraph v2 passes execute without stalls
     REQUIRE(Engine.StepFrames(4) == 4);
 
-    plana::render::Renderer* Ren = Engine.GetRenderer();
-    REQUIRE(Ren != nullptr);
-    const nlohmann::json GraphJson = Ren->GetLastRenderGraph().Inspect();
+    plana::render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
+    const nlohmann::json GraphJson = TargetRenderer->GetLastRenderGraph().Inspect();
     REQUIRE(GraphJson.contains("scheduled_passes"));
     REQUIRE(GraphJson["scheduled_passes"].size() >= 9u);
 
-    const auto& LastStats = Ren->GetLastFrameStats();
+    const auto& LastStats = TargetRenderer->GetLastFrameStats();
     REQUIRE(LastStats.ShadowCascadesRendered == 4u);
     REQUIRE(LastStats.InstancesSubmitted >= 5u);
 
     // 2. Exercise interchangeable Tone Mappers, RenderDebugView enum, and AA color consistency
-    const auto ComputeMeanRgb = [](const plana::render::ImageRgba8& Img, bool& OutAllOpaque) {
+    const auto ComputeMeanRgb = [](const plana::render::ImageRgba8& Image, bool& OutAllOpaque) {
         OutAllOpaque = true;
         double Sum = 0.0;
-        const std::size_t PixelCount = static_cast<std::size_t>(Img.Width) * Img.Height;
-        for (std::size_t Idx = 0; Idx < PixelCount; ++Idx) {
-            Sum += static_cast<double>(Img.Pixels[Idx * 4u + 0u]) + static_cast<double>(Img.Pixels[Idx * 4u + 1u]) +
-                static_cast<double>(Img.Pixels[Idx * 4u + 2u]);
-            if (Img.Pixels[Idx * 4u + 3u] != 255u) {
+        const std::size_t PixelCount = static_cast<std::size_t>(Image.Width) * Image.Height;
+        for (std::size_t Index = 0; Index < PixelCount; ++Index) {
+            Sum += static_cast<double>(Image.Pixels[Index * 4u + 0u]) +
+                static_cast<double>(Image.Pixels[Index * 4u + 1u]) + static_cast<double>(Image.Pixels[Index * 4u + 2u]);
+            if (Image.Pixels[Index * 4u + 3u] != 255u) {
                 OutAllOpaque = false;
             }
         }
@@ -84,25 +84,25 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", 
         },
         PatchError
     ));
-    plana::render::ImageRgba8 ImgNone{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(ImgNone, true));
+    plana::render::ImageRgba8 ImageNone{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(ImageNone, true));
     bool OpaqueNone = false;
-    const double MeanNone = ComputeMeanRgb(ImgNone, OpaqueNone);
+    const double MeanNone = ComputeMeanRgb(ImageNone, OpaqueNone);
     REQUIRE(OpaqueNone);
 
     REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"anti_aliasing", "Fxaa"}}, PatchError));
-    plana::render::ImageRgba8 ImgFxaa{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(ImgFxaa, true));
+    plana::render::ImageRgba8 ImageFxaa{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(ImageFxaa, true));
     bool OpaqueFxaa = false;
-    const double MeanFxaa = ComputeMeanRgb(ImgFxaa, OpaqueFxaa);
+    const double MeanFxaa = ComputeMeanRgb(ImageFxaa, OpaqueFxaa);
     REQUIRE(OpaqueFxaa);
 
     REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"anti_aliasing", "Taa"}}, PatchError));
     REQUIRE(Engine.StepFrames(3) == 3);
-    plana::render::ImageRgba8 ImgTaa{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(ImgTaa, true));
+    plana::render::ImageRgba8 ImageTaa{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(ImageTaa, true));
     bool OpaqueTaa = false;
-    const double MeanTaa = ComputeMeanRgb(ImgTaa, OpaqueTaa);
+    const double MeanTaa = ComputeMeanRgb(ImageTaa, OpaqueTaa);
     REQUIRE(OpaqueTaa);
 
     // None, FXAA, and TAA must preserve identical overall scene brightness/tint (within 2/255)
@@ -132,30 +132,30 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", 
     // Every tone mapper renders an opaque frame whose mid-tones stay near Neutral's; Tony McMapface loads its
     // LUT next to the shaders (it would otherwise fall back to Neutral and match it exactly).
     REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"auto_exposure_enabled", false}}, PatchError));
-    plana::render::ImageRgba8 ImgNeutral{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(ImgNeutral, true));
+    plana::render::ImageRgba8 ImageNeutral{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(ImageNeutral, true));
     bool OpaqueNeutral = false;
-    const double MeanNeutral = ComputeMeanRgb(ImgNeutral, OpaqueNeutral);
+    const double MeanNeutral = ComputeMeanRgb(ImageNeutral, OpaqueNeutral);
     REQUIRE(OpaqueNeutral);
     for (const char* Mapper : {"Aces", "Agx", "AgxPunchy", "Gt", "Gt7", "TonyMcMapface"}) {
         REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"tone_mapper", Mapper}}, PatchError));
-        plana::render::ImageRgba8 Img{};
-        REQUIRE(Engine.RenderAndCaptureOffscreen(Img, true));
+        plana::render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
         bool Opaque = false;
-        const double Mean = ComputeMeanRgb(Img, Opaque);
+        const double Mean = ComputeMeanRgb(Image, Opaque);
         INFO("Tone mapper " << Mapper << " mean=" << Mean << " neutral mean=" << MeanNeutral);
         REQUIRE(Opaque);
         REQUIRE(std::abs(Mean - MeanNeutral) < 40.0);
         if (std::string_view{Mapper} == "TonyMcMapface") {
-            REQUIRE(Ren->Inspect()["exposure"]["tony_lut_loaded"].get<bool>());
-            REQUIRE(Img.Pixels != ImgNeutral.Pixels);
+            REQUIRE(TargetRenderer->Inspect()["exposure"]["tony_lut_loaded"].get<bool>());
+            REQUIRE(Image.Pixels != ImageNeutral.Pixels);
         }
     }
 
-    const plana::rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
-    INFO("Validation Errors=" << Val.ErrorCount << " Warnings=" << Val.WarningCount);
-    REQUIRE(Val.ErrorCount == 0);
-    REQUIRE(Val.WarningCount == 0);
+    const plana::rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+    INFO("Validation Errors=" << Value.ErrorCount << " Warnings=" << Value.WarningCount);
+    REQUIRE(Value.ErrorCount == 0);
+    REQUIRE(Value.WarningCount == 0);
 
     Engine.Shutdown();
 }
@@ -185,10 +185,10 @@ TEST_CASE("Tone map LUT: R9G9B9E5 DDS volume decodes to the strip ToneMap.slang 
     std::string Error;
     REQUIRE(plana::render::DecodeRgb9e5DdsLut(Dds, Lut, Error));
     REQUIRE(Lut.Size == Size);
-    const std::size_t Src = TexelRgb9e5 * 3;
-    REQUIRE(Lut.Rgb[Src + 0] == Catch::Approx(1.0f));
-    REQUIRE(Lut.Rgb[Src + 1] == Catch::Approx(0.5f));
-    REQUIRE(Lut.Rgb[Src + 2] == Catch::Approx(0.25f));
+    const std::size_t Source = TexelRgb9e5 * 3;
+    REQUIRE(Lut.Rgb[Source + 0] == Catch::Approx(1.0f));
+    REQUIRE(Lut.Rgb[Source + 1] == Catch::Approx(0.5f));
+    REQUIRE(Lut.Rgb[Source + 2] == Catch::Approx(0.25f));
 
     // Strip: X = B * Size + R, Y = G -> texel (3, 0) of a 4x2 RGBA16F image; half 1.0 = 0x3C00, 0.5 = 0x3800.
     const std::vector<plana::u16> Strip = plana::render::BuildLutStripRgba16F(Lut);

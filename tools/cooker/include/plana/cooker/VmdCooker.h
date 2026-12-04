@@ -72,7 +72,7 @@ struct VmdCookSummary {
     std::string CookedRelativePath;
     core::Uuid ContentHash{};
     bool SkippedUpToDate = false;
-    f32 DurationSeconds = 0.0f;
+    f32 DurationSec = 0.0f;
     std::vector<f32> CutTimes;
     VmdCookStats Stats;
     std::string ManifestPath;

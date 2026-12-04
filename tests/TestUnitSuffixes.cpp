@@ -26,7 +26,7 @@
 
 namespace {
 
-// Units, in the one spelling allowed for new fields (`Sec`, not `Seconds`; `Deg`, not `Degrees`).
+// Units, in the one spelling allowed for new fields (`Sec` and `Deg`, never the spelled-out unit).
 constexpr std::array<std::string_view, 26> UnitSuffixes{
     "M",  "Mm",  "Kg", "Sec",   "Ms",  "Deg", "Rad",  "Mps",    "Mps2",   "Kmh",   "Hz",     "Nm",   "N",
     "Ns", "Rpm", "Ev", "Ev100", "Lux", "Lm",  "Nits", "Pixels", "Frames", "Ticks", "PerSec", "PerM", "PerMps",
@@ -34,13 +34,13 @@ constexpr std::array<std::string_view, 26> UnitSuffixes{
 
 // Words that are unitless by definition.
 constexpr std::array<std::string_view, 27> UnitlessSuffixes{
-    "Scale",     "Ratio",    "Strength",   "Factor",   "Multiplier", "Coeff",       "Weight",   "Fraction", "Blend",
+    "Scale",     "Ratio",    "Strength",   "Factor",   "Multiplier", "Coefficient", "Weight",   "Fraction", "Blend",
     "Alpha",     "Exponent", "Saturation", "Tint",     "Color",      "Opacity",     "Albedo",   "Phase",    "Input",
     "Direction", "Axis",     "Normal",     "Contrast", "Friction",   "Restitution", "Deadzone", "Pivot",    "Split",
 };
 
 // Fields named before this rule. Rename one (and the keys in content files) when you next change it, then delete
-// its line here; never add a line. Long unit spellings (`Seconds`, `Degrees`) are listed too.
+// its line here; never add a line. Spelled-out units (`Degrees`) are listed too.
 constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "ToonLookParams.RampDefault.ShadowThreshold",
     "ToonLookParams.RampDefault.ShadowSoftness",
@@ -93,11 +93,6 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "DirectionalLight.ShadowMaxDistance",
     "DirectionalLight.ShadowNormalBias",
     "KinematicMotion.LinearVelocity",
-    "Timeline.AudioOffsetSeconds",
-    "Timeline.SeekRequestSeconds",
-    "Timeline.TimeSeconds",
-    "Timeline.DurationSeconds",
-    "Timeline.AnchorTimeSeconds",
     "EngineTuning.CameraMoveSpeed",
     "EngineTuning.CameraLookSensitivity",
     "EngineTuning.AmbientIntensity",
@@ -135,11 +130,8 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "RagdollTuningParams.LinearDamping",
     "RagdollTuningParams.AngularDamping",
     "Animator.PlaybackSpeed",
-    "Animator.CurrentTimeSeconds",
     "Animator.LocalMoveVelocity",
     "Animator.StateBlendDuration",
-    "Animator.UpperBodyTimeSeconds",
-    "Animator.ExternalTimeSeconds",
     "FootPlacement.PelvisInterpSpeed",
     "FootPlacement.StrideWeightDrop",
     "FootPlacement.BlendOutSpeed",
@@ -163,9 +155,7 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "Expression.Ee",
     "Expression.Oh",
     "SocketAttachment.LocalOffset",
-    "AnimRuntime.StateTransitionElapsed",
-    "AnimRuntime.StateLocalTimeSeconds",
-    "AnimRuntime.AccumulatedThrottleDt",
+    "AnimationRuntime.StateTransitionElapsed",
     "VehicleGameplayTuningParams.ArcadeTurnAssist",
     "VehicleGameplayTuningParams.ArcadeLateralGripDamping",
     "VehicleGameplayTuningParams.YawStabilityDamping",
@@ -224,20 +214,20 @@ bool IsMeasuredKind(plana::core::FieldKind Kind) {
 TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guardrails]") {
     using namespace plana;
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
-    runtime::RuntimeConfig Cfg{};
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.GameModule = &VehicleModule;
+    runtime::RuntimeConfig Config{};
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.GameModule = &VehicleModule;
 #if defined(PLANA_TEST_CONTENT_DIR)
-    Cfg.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
+    Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
 #endif
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Cfg));
+    REQUIRE(Engine.Initialize(Config));
 
     std::vector<const core::TypeDescriptor*> Types = Engine.GetWorld().GetRegisteredComponents();
     for (const world::TuningDomainEntry& Domain : Engine.GetTuningRegistry().GetEntries()) {
@@ -289,7 +279,7 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
     CHECK(Stale.str().empty());
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Angle types convert only through ToRadians / ToDegrees", "[core][units]") {

@@ -40,8 +40,8 @@ const char* SystemStageToString(SystemStage Stage) noexcept {
             return "TransformSync";
         case SystemStage::PostPhysics:
             return "PostPhysics";
-        case SystemStage::Anim:
-            return "Anim";
+        case SystemStage::Animation:
+            return "Animation";
         case SystemStage::RenderSync:
             return "RenderSync";
         case SystemStage::Render:
@@ -52,30 +52,30 @@ const char* SystemStageToString(SystemStage Stage) noexcept {
     return "Unknown";
 }
 
-bool SystemScheduler::AddSystem(SystemDesc Desc, std::string& OutError) {
+bool SystemScheduler::AddSystem(SystemDescription Description, std::string& OutError) {
     if (Running) {
-        OutError = std::format("cannot add system '{}' while a stage is running", Desc.Name);
+        OutError = std::format("cannot add system '{}' while a stage is running", Description.Name);
         return false;
     }
-    if (Desc.Name.empty()) {
+    if (Description.Name.empty()) {
         OutError = "system name must not be empty";
         return false;
     }
-    if (!IsValidStage(Desc.Stage)) {
-        OutError = std::format("system '{}' has an invalid stage", Desc.Name);
+    if (!IsValidStage(Description.Stage)) {
+        OutError = std::format("system '{}' has an invalid stage", Description.Name);
         return false;
     }
-    if (!Desc.Run) {
-        OutError = std::format("system '{}' has no Run function", Desc.Name);
+    if (!Description.Run) {
+        OutError = std::format("system '{}' has no Run function", Description.Name);
         return false;
     }
-    if (FindEntry(Desc.Name) != nullptr) {
-        OutError = std::format("system '{}' is already registered", Desc.Name);
+    if (FindEntry(Description.Name) != nullptr) {
+        OutError = std::format("system '{}' is already registered", Description.Name);
         return false;
     }
 
     SystemEntry Entry{};
-    Entry.Desc = std::move(Desc);
+    Entry.Description = std::move(Description);
     Systems.push_back(std::move(Entry));
     Dirty = true;
     return true;
@@ -87,7 +87,7 @@ bool SystemScheduler::RemoveSystem(std::string_view Name) {
         return false;
     }
     const auto Found = std::ranges::find_if(Systems, [&](const SystemEntry& Entry) {
-        return Entry.Desc.Name == Name;
+        return Entry.Description.Name == Name;
     });
     if (Found == Systems.end()) {
         return false;
@@ -103,7 +103,7 @@ usize SystemScheduler::RemoveSystemsWithPrefix(std::string_view Prefix) {
         return 0;
     }
     const usize Removed = std::erase_if(Systems, [&](const SystemEntry& Entry) {
-        return Entry.Desc.Name.starts_with(Prefix);
+        return Entry.Description.Name.starts_with(Prefix);
     });
     if (Removed > 0) {
         Dirty = true;
@@ -138,7 +138,7 @@ bool SystemScheduler::Build(std::string& OutError) {
     const usize Count = Systems.size();
     auto IndexOf = [&](std::string_view Name) -> usize {
         for (usize Index = 0; Index < Count; ++Index) {
-            if (Systems[Index].Desc.Name == Name) {
+            if (Systems[Index].Description.Name == Name) {
                 return Index;
             }
         }
@@ -158,53 +158,53 @@ bool SystemScheduler::Build(std::string& OutError) {
     };
 
     for (usize Index = 0; Index < Count; ++Index) {
-        const SystemDesc& Desc = Systems[Index].Desc;
-        for (const std::string& Name : Desc.After) {
+        const SystemDescription& Description = Systems[Index].Description;
+        for (const std::string& Name : Description.After) {
             const usize Other = IndexOf(Name);
             if (Other == Count) {
-                return Fail(std::format("system '{}' runs After unknown system '{}'", Desc.Name, Name));
+                return Fail(std::format("system '{}' runs After unknown system '{}'", Description.Name, Name));
             }
             if (Other == Index) {
-                return Fail(std::format("system '{}' cannot run After itself", Desc.Name));
+                return Fail(std::format("system '{}' cannot run After itself", Description.Name));
             }
-            const SystemStage OtherStage = Systems[Other].Desc.Stage;
-            if (OtherStage > Desc.Stage) {
+            const SystemStage OtherStage = Systems[Other].Description.Stage;
+            if (OtherStage > Description.Stage) {
                 return Fail(
                     std::format(
                         "system '{}' ({}) runs After '{}', which is in the later stage {}",
-                        Desc.Name,
-                        SystemStageToString(Desc.Stage),
+                        Description.Name,
+                        SystemStageToString(Description.Stage),
                         Name,
                         SystemStageToString(OtherStage)
                     )
                 );
             }
-            if (OtherStage == Desc.Stage) {
+            if (OtherStage == Description.Stage) {
                 Successors[Other].push_back(Index);
                 ++InDegree[Index];
             }
         }
-        for (const std::string& Name : Desc.Before) {
+        for (const std::string& Name : Description.Before) {
             const usize Other = IndexOf(Name);
             if (Other == Count) {
-                return Fail(std::format("system '{}' runs Before unknown system '{}'", Desc.Name, Name));
+                return Fail(std::format("system '{}' runs Before unknown system '{}'", Description.Name, Name));
             }
             if (Other == Index) {
-                return Fail(std::format("system '{}' cannot run Before itself", Desc.Name));
+                return Fail(std::format("system '{}' cannot run Before itself", Description.Name));
             }
-            const SystemStage OtherStage = Systems[Other].Desc.Stage;
-            if (OtherStage < Desc.Stage) {
+            const SystemStage OtherStage = Systems[Other].Description.Stage;
+            if (OtherStage < Description.Stage) {
                 return Fail(
                     std::format(
                         "system '{}' ({}) runs Before '{}', which is in the earlier stage {}",
-                        Desc.Name,
-                        SystemStageToString(Desc.Stage),
+                        Description.Name,
+                        SystemStageToString(Description.Stage),
                         Name,
                         SystemStageToString(OtherStage)
                     )
                 );
             }
-            if (OtherStage == Desc.Stage) {
+            if (OtherStage == Description.Stage) {
                 Successors[Index].push_back(Other);
                 ++InDegree[Other];
             }
@@ -221,7 +221,7 @@ bool SystemScheduler::Build(std::string& OutError) {
         while (Progress) {
             Progress = false;
             for (usize Index = 0; Index < Count; ++Index) {
-                if (Placed[Index] || Systems[Index].Desc.Stage != Stage || InDegree[Index] != 0) {
+                if (Placed[Index] || Systems[Index].Description.Stage != Stage || InDegree[Index] != 0) {
                     continue;
                 }
                 Placed[Index] = true;
@@ -236,9 +236,9 @@ bool SystemScheduler::Build(std::string& OutError) {
 
         std::string Cycle;
         for (usize Index = 0; Index < Count; ++Index) {
-            if (!Placed[Index] && Systems[Index].Desc.Stage == Stage) {
+            if (!Placed[Index] && Systems[Index].Description.Stage == Stage) {
                 Cycle += Cycle.empty() ? "" : ", ";
-                Cycle += Systems[Index].Desc.Name;
+                Cycle += Systems[Index].Description.Name;
             }
         }
         if (!Cycle.empty()) {
@@ -293,8 +293,8 @@ bool SystemScheduler::RunStage(SystemStage Stage, SystemContext& Context) {
             CheckedWorld->SetAccessRecorder(&Recorder);
         }
         SystemTimer.Reset();
-        Entry.Desc.Run(Context);
-        const f64 ElapsedMs = SystemTimer.ElapsedMillis();
+        Entry.Description.Run(Context);
+        const f64 ElapsedMs = SystemTimer.ElapsedMs();
         if (CheckedWorld != nullptr) {
             CheckedWorld->SetAccessRecorder(PreviousRecorder);
             RecordUndeclaredAccess(Entry, Recorder);
@@ -309,14 +309,14 @@ bool SystemScheduler::RunStage(SystemStage Stage, SystemContext& Context) {
 
 void SystemScheduler::RecordUndeclaredAccess(SystemEntry& Entry, const WorldAccessRecorder& Recorder) {
     const auto IsDeclared = [&Entry](const std::string& Name) {
-        return std::ranges::find(Entry.Desc.Reads, Name) != Entry.Desc.Reads.end() ||
-            std::ranges::find(Entry.Desc.Writes, Name) != Entry.Desc.Writes.end();
+        return std::ranges::find(Entry.Description.Reads, Name) != Entry.Description.Reads.end() ||
+            std::ranges::find(Entry.Description.Writes, Name) != Entry.Description.Writes.end();
     };
     const auto Report = [&Entry](std::string Item, std::string_view Why) {
         if (std::ranges::binary_search(Entry.UndeclaredAccess, Item)) {
             return;
         }
-        PLANA_LOG_WARN("World", "System '{}': {} {}", Entry.Desc.Name, Item, Why);
+        PLANA_LOG_WARN("World", "System '{}': {} {}", Entry.Description.Name, Item, Why);
         Entry.UndeclaredAccess.insert(std::ranges::upper_bound(Entry.UndeclaredAccess, Item), std::move(Item));
     };
     for (std::string& Name : Recorder.GetTouchedNames()) {
@@ -325,11 +325,11 @@ void SystemScheduler::RecordUndeclaredAccess(SystemEntry& Entry, const WorldAcce
         }
     }
     // Adding or removing a component is a write: Reads alone does not cover it.
-    const bool FrameStage = !IsFixedTickStage(Entry.Desc.Stage);
+    const bool FrameStage = !IsFixedTickStage(Entry.Description.Stage);
     for (const std::string& Name : Recorder.GetWrittenNames()) {
         if (FrameStage) {
             Report(std::format("{} (write)", Name), "was added or removed in a per-frame stage");
-        } else if (std::ranges::find(Entry.Desc.Writes, Name) == Entry.Desc.Writes.end()) {
+        } else if (std::ranges::find(Entry.Description.Writes, Name) == Entry.Description.Writes.end()) {
             Report(std::format("{} (write)", Name), "was added or removed without being declared in Writes");
         }
     }
@@ -343,7 +343,9 @@ std::vector<SystemScheduler::AccessViolation> SystemScheduler::GetAccessViolatio
     std::vector<AccessViolation> Violations;
     for (const SystemEntry& Entry : Systems) {
         if (!Entry.UndeclaredAccess.empty()) {
-            Violations.push_back(AccessViolation{.System = Entry.Desc.Name, .Components = Entry.UndeclaredAccess});
+            Violations.push_back(
+                AccessViolation{.System = Entry.Description.Name, .Components = Entry.UndeclaredAccess}
+            );
         }
     }
     return Violations;
@@ -361,7 +363,7 @@ std::vector<std::string> SystemScheduler::GetStageOrder(SystemStage Stage) const
         return Names;
     }
     for (const usize Index : StageOrder[static_cast<usize>(Stage)]) {
-        Names.push_back(Systems[Index].Desc.Name);
+        Names.push_back(Systems[Index].Description.Name);
     }
     return Names;
 }
@@ -376,7 +378,7 @@ nlohmann::json SystemScheduler::Inspect() const {
             Indices = StageOrder[StageIndex];
         } else {
             for (usize Index = 0; Index < Systems.size(); ++Index) {
-                if (Systems[Index].Desc.Stage == Stage) {
+                if (Systems[Index].Description.Stage == Stage) {
                     Indices.push_back(Index);
                 }
             }
@@ -387,12 +389,12 @@ nlohmann::json SystemScheduler::Inspect() const {
             const SystemEntry& Entry = Systems[Index];
             StageSystems.push_back(
                 nlohmann::json{
-                    {"name", Entry.Desc.Name},
+                    {"name", Entry.Description.Name},
                     {"enabled", Entry.Enabled},
-                    {"after", ToJsonArray(Entry.Desc.After)},
-                    {"before", ToJsonArray(Entry.Desc.Before)},
-                    {"reads", ToJsonArray(Entry.Desc.Reads)},
-                    {"writes", ToJsonArray(Entry.Desc.Writes)},
+                    {"after", ToJsonArray(Entry.Description.After)},
+                    {"before", ToJsonArray(Entry.Description.Before)},
+                    {"reads", ToJsonArray(Entry.Description.Reads)},
+                    {"writes", ToJsonArray(Entry.Description.Writes)},
                     {"undeclared_access", ToJsonArray(Entry.UndeclaredAccess)},
                     {"run_count", Entry.RunCount},
                     {"last_ms", Entry.LastMs},
@@ -416,7 +418,7 @@ nlohmann::json SystemScheduler::Inspect() const {
 
 SystemScheduler::SystemEntry* SystemScheduler::FindEntry(std::string_view Name) noexcept {
     for (SystemEntry& Entry : Systems) {
-        if (Entry.Desc.Name == Name) {
+        if (Entry.Description.Name == Name) {
             return &Entry;
         }
     }
@@ -425,7 +427,7 @@ SystemScheduler::SystemEntry* SystemScheduler::FindEntry(std::string_view Name) 
 
 const SystemScheduler::SystemEntry* SystemScheduler::FindEntry(std::string_view Name) const noexcept {
     for (const SystemEntry& Entry : Systems) {
-        if (Entry.Desc.Name == Name) {
+        if (Entry.Description.Name == Name) {
             return &Entry;
         }
     }

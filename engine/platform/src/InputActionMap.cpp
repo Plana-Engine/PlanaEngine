@@ -30,48 +30,48 @@ namespace {
 }
 
 [[nodiscard]] nlohmann::json SerializeAxisBinding(const InputAxisBinding& Axis) {
-    nlohmann::json Obj = nlohmann::json::object();
+    nlohmann::json Object = nlohmann::json::object();
     if (Axis.PositiveButton.IsValid()) {
-        Obj["positive_button"] = Axis.PositiveButton.ToString();
+        Object["positive_button"] = Axis.PositiveButton.ToString();
     }
     if (Axis.NegativeButton.IsValid()) {
-        Obj["negative_button"] = Axis.NegativeButton.ToString();
+        Object["negative_button"] = Axis.NegativeButton.ToString();
     }
     if (Axis.UseMoveAxisX) {
-        Obj["use_move_axis_x"] = true;
+        Object["use_move_axis_x"] = true;
     }
     if (Axis.UseMoveAxisY) {
-        Obj["use_move_axis_y"] = true;
+        Object["use_move_axis_y"] = true;
     }
     if (Axis.UseLeftTrigger) {
-        Obj["use_left_trigger"] = true;
+        Object["use_left_trigger"] = true;
     }
     if (Axis.UseRightTrigger) {
-        Obj["use_right_trigger"] = true;
+        Object["use_right_trigger"] = true;
     }
     if (Axis.UseLeftStickX) {
-        Obj["use_left_stick_x"] = true;
+        Object["use_left_stick_x"] = true;
     }
     if (Axis.UseLeftStickY) {
-        Obj["use_left_stick_y"] = true;
+        Object["use_left_stick_y"] = true;
     }
     if (Axis.UseSignedAxisCurve) {
-        Obj["use_signed_axis_curve"] = true;
+        Object["use_signed_axis_curve"] = true;
     }
-    Obj["min_value"] = Axis.MinValue;
-    Obj["max_value"] = Axis.MaxValue;
-    return Obj;
+    Object["min_value"] = Axis.MinValue;
+    Object["max_value"] = Axis.MaxValue;
+    return Object;
 }
 
-[[nodiscard]] bool ParseAxisBinding(const nlohmann::json& Obj, InputAxisBinding& OutAxis, std::string& OutError) {
-    if (!Obj.is_object()) {
+[[nodiscard]] bool ParseAxisBinding(const nlohmann::json& Object, InputAxisBinding& OutAxis, std::string& OutError) {
+    if (!Object.is_object()) {
         OutError = "axis binding entry must be a JSON object";
         return false;
     }
     InputAxisBinding Staged{};
-    auto ReadOptBtn = [&](std::string_view Key, InputBinding& Target) -> bool {
-        const auto It = Obj.find(Key);
-        if (It == Obj.end() || It->is_null()) {
+    auto ReadOptionalButton = [&](std::string_view Key, InputBinding& Target) -> bool {
+        const auto It = Object.find(Key);
+        if (It == Object.end() || It->is_null()) {
             return true;
         }
         if (!It->is_string()) {
@@ -86,9 +86,9 @@ namespace {
         Target = Parsed;
         return true;
     };
-    auto ReadOptBool = [&](std::string_view Key, bool& Target) -> bool {
-        const auto It = Obj.find(Key);
-        if (It == Obj.end() || It->is_null()) {
+    auto ReadOptionalBool = [&](std::string_view Key, bool& Target) -> bool {
+        const auto It = Object.find(Key);
+        if (It == Object.end() || It->is_null()) {
             return true;
         }
         if (!It->is_boolean()) {
@@ -98,33 +98,34 @@ namespace {
         Target = It->get<bool>();
         return true;
     };
-    auto ReadOptFloat = [&](std::string_view Key, f32& Target) -> bool {
-        const auto It = Obj.find(Key);
-        if (It == Obj.end() || It->is_null()) {
+    auto ReadOptionalFloat = [&](std::string_view Key, f32& Target) -> bool {
+        const auto It = Object.find(Key);
+        if (It == Object.end() || It->is_null()) {
             return true;
         }
         if (!It->is_number()) {
             OutError = std::format("axis '{}' must be a number", Key);
             return false;
         }
-        const f32 Val = It->get<f32>();
-        if (!std::isfinite(Val)) {
+        const f32 Value = It->get<f32>();
+        if (!std::isfinite(Value)) {
             OutError = std::format("axis '{}' must be finite", Key);
             return false;
         }
-        Target = Val;
+        Target = Value;
         return true;
     };
 
-    if (!ReadOptBtn("positive_button", Staged.PositiveButton) ||
-        !ReadOptBtn("negative_button", Staged.NegativeButton) || !ReadOptBool("use_move_axis_x", Staged.UseMoveAxisX) ||
-        !ReadOptBool("use_move_axis_y", Staged.UseMoveAxisY) ||
-        !ReadOptBool("use_left_trigger", Staged.UseLeftTrigger) ||
-        !ReadOptBool("use_right_trigger", Staged.UseRightTrigger) ||
-        !ReadOptBool("use_left_stick_x", Staged.UseLeftStickX) ||
-        !ReadOptBool("use_left_stick_y", Staged.UseLeftStickY) ||
-        !ReadOptBool("use_signed_axis_curve", Staged.UseSignedAxisCurve) ||
-        !ReadOptFloat("min_value", Staged.MinValue) || !ReadOptFloat("max_value", Staged.MaxValue)) {
+    if (!ReadOptionalButton("positive_button", Staged.PositiveButton) ||
+        !ReadOptionalButton("negative_button", Staged.NegativeButton) ||
+        !ReadOptionalBool("use_move_axis_x", Staged.UseMoveAxisX) ||
+        !ReadOptionalBool("use_move_axis_y", Staged.UseMoveAxisY) ||
+        !ReadOptionalBool("use_left_trigger", Staged.UseLeftTrigger) ||
+        !ReadOptionalBool("use_right_trigger", Staged.UseRightTrigger) ||
+        !ReadOptionalBool("use_left_stick_x", Staged.UseLeftStickX) ||
+        !ReadOptionalBool("use_left_stick_y", Staged.UseLeftStickY) ||
+        !ReadOptionalBool("use_signed_axis_curve", Staged.UseSignedAxisCurve) ||
+        !ReadOptionalFloat("min_value", Staged.MinValue) || !ReadOptionalFloat("max_value", Staged.MaxValue)) {
         return false;
     }
     if (Staged.MaxValue < Staged.MinValue) {
@@ -148,11 +149,11 @@ namespace {
         if (BindingsList.size() == 1u) {
             ActionsJson[Name] = BindingsList.front().ToString();
         } else {
-            nlohmann::json Arr = nlohmann::json::array();
+            nlohmann::json Array = nlohmann::json::array();
             for (const InputBinding& Binding : BindingsList) {
-                Arr.push_back(Binding.ToString());
+                Array.push_back(Binding.ToString());
             }
-            ActionsJson[Name] = std::move(Arr);
+            ActionsJson[Name] = std::move(Array);
         }
     }
 
@@ -176,24 +177,24 @@ namespace {
 }
 
 [[nodiscard]] bool ParseBindingList(
-    const nlohmann::json& Val,
+    const nlohmann::json& Value,
     std::vector<InputBinding>& OutBindings,
     std::string_view ActionName,
     std::string& OutError
 ) {
     OutBindings.clear();
-    if (Val.is_string()) {
+    if (Value.is_string()) {
         InputBinding Parsed{};
-        if (!TryParseInputBinding(Val.get_ref<const std::string&>(), Parsed)) {
+        if (!TryParseInputBinding(Value.get_ref<const std::string&>(), Parsed)) {
             OutError =
-                std::format("unknown InputButton/KeyCode '{}' for action '{}'", Val.get<std::string>(), ActionName);
+                std::format("unknown InputButton/KeyCode '{}' for action '{}'", Value.get<std::string>(), ActionName);
             return false;
         }
         OutBindings.push_back(Parsed);
         return true;
     }
-    if (Val.is_array()) {
-        for (const nlohmann::json& Item : Val) {
+    if (Value.is_array()) {
+        for (const nlohmann::json& Item : Value) {
             if (!Item.is_string()) {
                 OutError = std::format("action '{}' array entries must be strings", ActionName);
                 return false;
@@ -216,53 +217,53 @@ namespace {
 }
 
 [[nodiscard]] bool PatchContextBindings(
-    const nlohmann::json& Obj,
+    const nlohmann::json& Object,
     InputContextBindings& InOutBindings,
     std::string& OutError
 ) {
-    if (!Obj.is_object()) {
+    if (!Object.is_object()) {
         OutError = "context binding entry must be a JSON object";
         return false;
     }
 
     InputContextBindings Staged = InOutBindings;
-    if (Obj.contains("blocks_gameplay_contexts") && !Obj["blocks_gameplay_contexts"].is_null()) {
-        if (!Obj["blocks_gameplay_contexts"].is_boolean()) {
+    if (Object.contains("blocks_gameplay_contexts") && !Object["blocks_gameplay_contexts"].is_null()) {
+        if (!Object["blocks_gameplay_contexts"].is_boolean()) {
             OutError = "'blocks_gameplay_contexts' must be a boolean";
             return false;
         }
-        Staged.BlocksGameplayContexts = Obj["blocks_gameplay_contexts"].get<bool>();
+        Staged.BlocksGameplayContexts = Object["blocks_gameplay_contexts"].get<bool>();
     }
-    if (Obj.contains("evaluate_move_vector") && !Obj["evaluate_move_vector"].is_null()) {
-        if (!Obj["evaluate_move_vector"].is_boolean()) {
+    if (Object.contains("evaluate_move_vector") && !Object["evaluate_move_vector"].is_null()) {
+        if (!Object["evaluate_move_vector"].is_boolean()) {
             OutError = "'evaluate_move_vector' must be a boolean";
             return false;
         }
-        Staged.EvaluateMoveVector = Obj["evaluate_move_vector"].get<bool>();
+        Staged.EvaluateMoveVector = Object["evaluate_move_vector"].get<bool>();
     }
 
-    if (Obj.contains("actions") && !Obj["actions"].is_null()) {
-        if (!Obj["actions"].is_object()) {
+    if (Object.contains("actions") && !Object["actions"].is_null()) {
+        if (!Object["actions"].is_object()) {
             OutError = "'actions' must be a JSON object";
             return false;
         }
-        for (const auto& [ActionName, Val] : Obj["actions"].items()) {
+        for (const auto& [ActionName, Value] : Object["actions"].items()) {
             std::vector<InputBinding> BindingsList;
-            if (!ParseBindingList(Val, BindingsList, ActionName, OutError)) {
+            if (!ParseBindingList(Value, BindingsList, ActionName, OutError)) {
                 return false;
             }
             Staged.Actions[ActionName] = std::move(BindingsList);
         }
     }
 
-    if (Obj.contains("axes") && !Obj["axes"].is_null()) {
-        if (!Obj["axes"].is_object()) {
+    if (Object.contains("axes") && !Object["axes"].is_null()) {
+        if (!Object["axes"].is_object()) {
             OutError = "'axes' must be a JSON object";
             return false;
         }
-        for (const auto& [AxisName, Val] : Obj["axes"].items()) {
+        for (const auto& [AxisName, Value] : Object["axes"].items()) {
             InputAxisBinding Parsed{};
-            if (!ParseAxisBinding(Val, Parsed, OutError)) {
+            if (!ParseAxisBinding(Value, Parsed, OutError)) {
                 return false;
             }
             Staged.Axes[AxisName] = Parsed;
@@ -270,12 +271,12 @@ namespace {
     }
 
     // Also allow flat action bindings directly on the context object (e.g. {"jump": "Jump", "inv": "KeyI"}).
-    for (const auto& [Key, Val] : Obj.items()) {
+    for (const auto& [Key, Value] : Object.items()) {
         if (Key == "blocks_gameplay_contexts" || Key == "evaluate_move_vector" || Key == "actions" || Key == "axes") {
             continue;
         }
         std::vector<InputBinding> BindingsList;
-        if (!ParseBindingList(Val, BindingsList, Key, OutError)) {
+        if (!ParseBindingList(Value, BindingsList, Key, OutError)) {
             return false;
         }
         Staged.Actions[Key] = std::move(BindingsList);
@@ -315,7 +316,7 @@ void SanitizeGamepadCurve(GamepadCurveParams& Curve) noexcept {
 }  // namespace
 
 const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<GamepadCurveParams>(
             "GamepadCurveParams",
             "Analog stick deadzones, trigger deadzone, and non-linear response curves"
@@ -363,7 +364,7 @@ const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
                 "Invert vertical camera look axis"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 InputActionMap::InputActionMap() {
@@ -377,34 +378,34 @@ void InputActionMap::ResetDefaults() {
     Contexts.clear();
     CodeContexts.clear();
 
-    InputContextBindings DefaultCtx{};
-    DefaultCtx.BlocksGameplayContexts = false;
-    DefaultCtx.EvaluateMoveVector = true;
-    DefaultCtx.Actions["jump"] = {InputButton::Jump};
-    DefaultCtx.Actions["sprint"] = {InputButton::Sprint};
-    DefaultCtx.Actions["crouch"] = {InputButton::Crouch};
-    DefaultCtx.Actions["interact"] = {InputButton::Interact};
-    DefaultCtx.Actions["camera_toggle"] = {InputButton::CameraToggle};
-    DefaultCtx.Actions["primary_action"] = {InputButton::PrimaryAction};
-    DefaultCtx.Actions["secondary_action"] = {InputButton::SecondaryAction};
-    Contexts.emplace("Default", std::move(DefaultCtx));
+    InputContextBindings DefaultContext{};
+    DefaultContext.BlocksGameplayContexts = false;
+    DefaultContext.EvaluateMoveVector = true;
+    DefaultContext.Actions["jump"] = {InputButton::Jump};
+    DefaultContext.Actions["sprint"] = {InputButton::Sprint};
+    DefaultContext.Actions["crouch"] = {InputButton::Crouch};
+    DefaultContext.Actions["interact"] = {InputButton::Interact};
+    DefaultContext.Actions["camera_toggle"] = {InputButton::CameraToggle};
+    DefaultContext.Actions["primary_action"] = {InputButton::PrimaryAction};
+    DefaultContext.Actions["secondary_action"] = {InputButton::SecondaryAction};
+    Contexts.emplace("Default", std::move(DefaultContext));
 
-    InputContextBindings FreeCamCtx{};
-    FreeCamCtx.BlocksGameplayContexts = false;
-    FreeCamCtx.EvaluateMoveVector = true;
-    FreeCamCtx.Actions["sprint"] = {InputButton::Sprint};
-    FreeCamCtx.Actions["camera_toggle"] = {InputButton::CameraToggle};
+    InputContextBindings FreeCameraContext{};
+    FreeCameraContext.BlocksGameplayContexts = false;
+    FreeCameraContext.EvaluateMoveVector = true;
+    FreeCameraContext.Actions["sprint"] = {InputButton::Sprint};
+    FreeCameraContext.Actions["camera_toggle"] = {InputButton::CameraToggle};
     // Unreal-style viewport fly (only applied while the look button / RMB is held).
-    FreeCamCtx.Actions["fly_up"] = {KeyCode::KeyE};
-    FreeCamCtx.Actions["fly_down"] = {KeyCode::KeyQ};
-    Contexts.emplace("FreeCam", std::move(FreeCamCtx));
+    FreeCameraContext.Actions["fly_up"] = {KeyCode::KeyE};
+    FreeCameraContext.Actions["fly_down"] = {KeyCode::KeyQ};
+    Contexts.emplace("FreeCamera", std::move(FreeCameraContext));
 
-    InputContextBindings UiCtx{};
-    UiCtx.BlocksGameplayContexts = true;
-    UiCtx.EvaluateMoveVector = false;
-    UiCtx.Actions["ui_confirm"] = {InputButton::UiConfirm};
-    UiCtx.Actions["ui_cancel"] = {InputButton::UiCancel};
-    Contexts.emplace("Ui", std::move(UiCtx));
+    InputContextBindings UiContext{};
+    UiContext.BlocksGameplayContexts = true;
+    UiContext.EvaluateMoveVector = false;
+    UiContext.Actions["ui_confirm"] = {InputButton::UiConfirm};
+    UiContext.Actions["ui_cancel"] = {InputButton::UiCancel};
+    Contexts.emplace("Ui", std::move(UiContext));
 
     LastResolved = ResolvedInputActions{};
     ++Revision;
@@ -433,12 +434,12 @@ bool InputActionMap::IsContextActionDown(
     std::string_view ActionName,
     const InputFrame& Frame
 ) const {
-    const InputContextBindings* Ctx = FindContext(ContextName);
-    if (Ctx == nullptr) {
+    const InputContextBindings* Context = FindContext(ContextName);
+    if (Context == nullptr) {
         return false;
     }
-    const auto It = Ctx->Actions.find(std::string(ActionName));
-    return It != Ctx->Actions.end() && AnyButtonDown(Frame, It->second);
+    const auto It = Context->Actions.find(std::string(ActionName));
+    return It != Context->Actions.end() && AnyButtonDown(Frame, It->second);
 }
 
 void InputActionMap::SetGamepadCurve(const GamepadCurveParams& NewCurve) {
@@ -479,8 +480,8 @@ core::Vec2 InputActionMap::ApplyStickDeadzoneAndCurve(
 
     const core::Vec2 Direction = RawStick / Mag;
     const f32 Rescaled = std::clamp((Mag - SafeRadial) / (1.0f - SafeRadial), 0.0f, 1.0f);
-    const f32 SafeExp = std::clamp(Exponent, 0.25f, 4.0f);
-    const f32 CurvedMag = std::pow(Rescaled, SafeExp);
+    const f32 SafeExponent = std::clamp(Exponent, 0.25f, 4.0f);
+    const f32 CurvedMag = std::pow(Rescaled, SafeExponent);
     return Direction * CurvedMag;
 }
 
@@ -495,12 +496,12 @@ f32 InputActionMap::ApplyTriggerDeadzone(f32 RawTrigger, f32 Deadzone) noexcept 
 
 f32 InputActionMap::ApplySignedAxisCurve(f32 Value, f32 Exponent) noexcept {
     const f32 Clamped = std::clamp(Value, -1.0f, 1.0f);
-    const f32 AbsVal = std::abs(Clamped);
-    if (AbsVal <= 1e-6f) {
+    const f32 AbsoluteValue = std::abs(Clamped);
+    if (AbsoluteValue <= 1e-6f) {
         return 0.0f;
     }
     const f32 Sign = (Clamped >= 0.0f) ? 1.0f : -1.0f;
-    return Sign * std::pow(AbsVal, std::clamp(Exponent, 0.25f, 4.0f));
+    return Sign * std::pow(AbsoluteValue, std::clamp(Exponent, 0.25f, 4.0f));
 }
 
 void ResolvedInputActions::CheckKnownName(std::string_view Name, bool IsAxis) const {
@@ -525,8 +526,8 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
                 (void)Buttons;
                 Catalog->Actions.insert(ActionName);
             }
-            for (const auto& [AxisName, AxisDef] : Bindings.Axes) {
-                (void)AxisDef;
+            for (const auto& [AxisName, AxisDefinition] : Bindings.Axes) {
+                (void)AxisDefinition;
                 Catalog->Axes.insert(AxisName);
             }
         }
@@ -537,8 +538,8 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
     ResolvedInputActions Out{};
     Out.KnownNames = NameCatalog;
     const bool IsUiActive = UiOverlayActive || (ActiveContext == "Ui");
-    const std::string EffectiveCtxName = IsUiActive ? "Ui" : ActiveContext;
-    Out.ActiveContext = EffectiveCtxName;
+    const std::string EffectiveContextName = IsUiActive ? "Ui" : ActiveContext;
+    Out.ActiveContext = EffectiveContextName;
     Out.UiOverlayActive = IsUiActive;
     Out.PausePressed = Frame.WasPressed(InputButton::Pause);
 
@@ -564,14 +565,14 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
     }
 
     if (Out.UiOverlayActive) {
-        const InputContextBindings* UiCtx = FindContext("Ui");
+        const InputContextBindings* UiContext = FindContext("Ui");
         bool ConfirmPressed = Frame.WasPressed(InputButton::Jump) || Frame.WasPressed(InputButton::PrimaryAction);
         bool CancelPressed = Frame.WasPressed(InputButton::Pause);
-        if (UiCtx != nullptr) {
-            if (const auto It = UiCtx->Actions.find("ui_confirm"); It != UiCtx->Actions.end()) {
+        if (UiContext != nullptr) {
+            if (const auto It = UiContext->Actions.find("ui_confirm"); It != UiContext->Actions.end()) {
                 ConfirmPressed = ConfirmPressed || AnyButtonPressed(Frame, It->second);
             }
-            if (const auto It = UiCtx->Actions.find("ui_cancel"); It != UiCtx->Actions.end()) {
+            if (const auto It = UiContext->Actions.find("ui_cancel"); It != UiContext->Actions.end()) {
                 CancelPressed = CancelPressed || AnyButtonPressed(Frame, It->second);
             }
         } else {
@@ -580,26 +581,26 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
         }
         Out.UiConfirmPressed = ConfirmPressed;
         Out.UiCancelPressed = CancelPressed;
-        Out.UiNavStep.x =
-            (Frame.WasPressed(InputButton::UiNavRight) ? 1 : 0) - (Frame.WasPressed(InputButton::UiNavLeft) ? 1 : 0);
-        Out.UiNavStep.y =
-            (Frame.WasPressed(InputButton::UiNavUp) ? 1 : 0) - (Frame.WasPressed(InputButton::UiNavDown) ? 1 : 0);
+        Out.UiNavigationStep.x = (Frame.WasPressed(InputButton::UiNavigationRight) ? 1 : 0) -
+            (Frame.WasPressed(InputButton::UiNavigationLeft) ? 1 : 0);
+        Out.UiNavigationStep.y = (Frame.WasPressed(InputButton::UiNavigationUp) ? 1 : 0) -
+            (Frame.WasPressed(InputButton::UiNavigationDown) ? 1 : 0);
 
-        if (UiCtx == nullptr || UiCtx->BlocksGameplayContexts) {
+        if (UiContext == nullptr || UiContext->BlocksGameplayContexts) {
             LastResolved = Out;
             return Out;
         }
     }
 
-    const f32 DtScale = (Frame.DeltaSeconds > 0.0f) ? (Frame.DeltaSeconds * 60.0f) : 1.0f;
+    const f32 DeltaScale = (Frame.DeltaSec > 0.0f) ? (Frame.DeltaSec * 60.0f) : 1.0f;
     core::Vec2 CombinedLook =
-        Frame.LookDelta + ShapedRightStick * (GamepadCurve.GamepadLookSensitivity * 12.0f * DtScale);
+        Frame.LookDelta + ShapedRightStick * (GamepadCurve.GamepadLookSensitivity * 12.0f * DeltaScale);
     if (GamepadCurve.InvertLookY) {
         CombinedLook.y = -CombinedLook.y;
     }
     Out.LookDelta = CombinedLook;
 
-    const InputContextBindings* ActiveBindings = FindContext(EffectiveCtxName);
+    const InputContextBindings* ActiveBindings = FindContext(EffectiveContextName);
     if (ActiveBindings == nullptr) {
         ActiveBindings = FindContext("Default");
     }
@@ -610,63 +611,63 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
             Out.ActionPressed[ActionName] = AnyButtonPressed(Frame, Buttons);
         }
 
-        for (const auto& [AxisName, AxisDef] : ActiveBindings->Axes) {
+        for (const auto& [AxisName, AxisDefinition] : ActiveBindings->Axes) {
             f32 Value = 0.0f;
-            auto AccumulateMaxAbs = [&](f32 Candidate) {
+            auto AccumulateMaxAbsolute = [&](f32 Candidate) {
                 if (std::abs(Candidate) > std::abs(Value)) {
                     Value = Candidate;
                 }
             };
 
-            if (AxisDef.UseRightTrigger) {
-                AccumulateMaxAbs(std::max(Frame.RightTrigger, ShapedRightTrigger));
+            if (AxisDefinition.UseRightTrigger) {
+                AccumulateMaxAbsolute(std::max(Frame.RightTrigger, ShapedRightTrigger));
             }
-            if (AxisDef.UseLeftTrigger) {
-                AccumulateMaxAbs(std::max(Frame.LeftTrigger, ShapedLeftTrigger));
+            if (AxisDefinition.UseLeftTrigger) {
+                AccumulateMaxAbsolute(std::max(Frame.LeftTrigger, ShapedLeftTrigger));
             }
-            if (AxisDef.UseMoveAxisX) {
-                AccumulateMaxAbs(Frame.MoveAxis.x);
+            if (AxisDefinition.UseMoveAxisX) {
+                AccumulateMaxAbsolute(Frame.MoveAxis.x);
             }
-            if (AxisDef.UseMoveAxisY) {
-                AccumulateMaxAbs(Frame.MoveAxis.y);
+            if (AxisDefinition.UseMoveAxisY) {
+                AccumulateMaxAbsolute(Frame.MoveAxis.y);
             }
-            if (AxisDef.UseLeftStickX && Frame.HasGamepadAnalog && std::abs(Frame.RawLeftStick.x) > 1e-5f) {
-                const f32 Exp = AxisDef.UseSignedAxisCurve ? GamepadCurve.SignedAxisResponseExponent
-                                                           : GamepadCurve.StickResponseExponent;
+            if (AxisDefinition.UseLeftStickX && Frame.HasGamepadAnalog && std::abs(Frame.RawLeftStick.x) > 1e-5f) {
+                const f32 Exponent = AxisDefinition.UseSignedAxisCurve ? GamepadCurve.SignedAxisResponseExponent
+                                                                       : GamepadCurve.StickResponseExponent;
                 const core::Vec2 Curved = ApplyStickDeadzoneAndCurve(
                     core::Vec2{Frame.RawLeftStick.x, 0.0f},
                     GamepadCurve.RadialDeadzone,
                     GamepadCurve.AxialDeadzone,
-                    Exp
+                    Exponent
                 );
-                AccumulateMaxAbs(Curved.x);
+                AccumulateMaxAbsolute(Curved.x);
             }
-            if (AxisDef.UseLeftStickY && Frame.HasGamepadAnalog && std::abs(Frame.RawLeftStick.y) > 1e-5f) {
-                const f32 Exp = AxisDef.UseSignedAxisCurve ? GamepadCurve.SignedAxisResponseExponent
-                                                           : GamepadCurve.StickResponseExponent;
+            if (AxisDefinition.UseLeftStickY && Frame.HasGamepadAnalog && std::abs(Frame.RawLeftStick.y) > 1e-5f) {
+                const f32 Exponent = AxisDefinition.UseSignedAxisCurve ? GamepadCurve.SignedAxisResponseExponent
+                                                                       : GamepadCurve.StickResponseExponent;
                 const core::Vec2 Curved = ApplyStickDeadzoneAndCurve(
                     core::Vec2{0.0f, Frame.RawLeftStick.y},
                     GamepadCurve.RadialDeadzone,
                     GamepadCurve.AxialDeadzone,
-                    Exp
+                    Exponent
                 );
-                AccumulateMaxAbs(Curved.y);
+                AccumulateMaxAbsolute(Curved.y);
             }
 
             f32 Digital = 0.0f;
-            if (AxisDef.PositiveButton.IsDown(Frame)) {
+            if (AxisDefinition.PositiveButton.IsDown(Frame)) {
                 Digital += 1.0f;
             }
-            if (AxisDef.NegativeButton.IsDown(Frame)) {
+            if (AxisDefinition.NegativeButton.IsDown(Frame)) {
                 Digital -= 1.0f;
             }
             if (std::abs(Digital) > 0.0f && std::abs(Value) < 1e-5f) {
                 Value = Digital;
-            } else if (AxisDef.MinValue >= 0.0f) {
+            } else if (AxisDefinition.MinValue >= 0.0f) {
                 Value = std::max(Value, Digital);
             }
 
-            Out.Axes[AxisName] = std::clamp(Value, AxisDef.MinValue, AxisDef.MaxValue);
+            Out.Axes[AxisName] = std::clamp(Value, AxisDefinition.MinValue, AxisDefinition.MaxValue);
         }
 
         // Built-in actions a custom context may leave out: read the maps directly (no unknown-name check).
@@ -711,13 +712,13 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
 
 nlohmann::json InputActionMap::ToJson() const {
     nlohmann::json ContextsJson = nlohmann::json::object();
-    std::vector<std::string> CtxNames;
-    CtxNames.reserve(Contexts.size());
+    std::vector<std::string> ContextNames;
+    ContextNames.reserve(Contexts.size());
     for (const auto& [Name, _] : Contexts) {
-        CtxNames.push_back(Name);
+        ContextNames.push_back(Name);
     }
-    std::ranges::sort(CtxNames);
-    for (const std::string& Name : CtxNames) {
+    std::ranges::sort(ContextNames);
+    for (const std::string& Name : ContextNames) {
         ContextsJson[Name] = SerializeContextBindings(Contexts.at(Name));
     }
 
@@ -772,13 +773,13 @@ bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string&
             OutError = "'contexts' must be a JSON object";
             return false;
         }
-        for (const auto& [CtxName, CtxObj] : PatchJson["contexts"].items()) {
-            if (CtxName.empty()) {
+        for (const auto& [ContextName, ContextObject] : PatchJson["contexts"].items()) {
+            if (ContextName.empty()) {
                 OutError = "context name cannot be empty";
                 return false;
             }
-            InputContextBindings& Target = Staged.Contexts[CtxName];
-            if (!PatchContextBindings(CtxObj, Target, OutError)) {
+            InputContextBindings& Target = Staged.Contexts[ContextName];
+            if (!PatchContextBindings(ContextObject, Target, OutError)) {
                 return false;
             }
         }
@@ -848,14 +849,14 @@ std::vector<const InputContextBindings*> InputActionMap::ContextsInLookupOrder(
 
 std::string InputActionMap::ListNamesForError(bool Axes) const {
     std::vector<std::string> Names;
-    for (const auto& [CtxName, Ctx] : Contexts) {
+    for (const auto& [ContextName, Context] : Contexts) {
         if (Axes) {
-            for (const auto& [Name, _] : Ctx.Axes) {
-                Names.push_back(std::format("{}:{}", CtxName, Name));
+            for (const auto& [Name, _] : Context.Axes) {
+                Names.push_back(std::format("{}:{}", ContextName, Name));
             }
         } else {
-            for (const auto& [Name, _] : Ctx.Actions) {
-                Names.push_back(std::format("{}:{}", CtxName, Name));
+            for (const auto& [Name, _] : Context.Actions) {
+                Names.push_back(std::format("{}:{}", ContextName, Name));
             }
         }
     }
@@ -879,12 +880,12 @@ bool InputActionMap::ApplyActionToFrame(
     std::vector<std::string> Names;
     const std::vector<const InputContextBindings*> Ordered = ContextsInLookupOrder(Names);
     for (usize Index = 0; Index < Ordered.size(); ++Index) {
-        const InputContextBindings* Ctx = Ordered[Index];
-        if (Ctx == nullptr) {
+        const InputContextBindings* Context = Ordered[Index];
+        if (Context == nullptr) {
             continue;
         }
-        const auto It = Ctx->Actions.find(std::string(ActionName));
-        if (It == Ctx->Actions.end()) {
+        const auto It = Context->Actions.find(std::string(ActionName));
+        if (It == Context->Actions.end()) {
             continue;
         }
         const auto Valid = std::ranges::find_if(It->second, [](const InputBinding& B) {
@@ -919,12 +920,12 @@ bool InputActionMap::ApplyAxisToFrame(
     std::vector<std::string> Names;
     const std::vector<const InputContextBindings*> Ordered = ContextsInLookupOrder(Names);
     for (usize Index = 0; Index < Ordered.size(); ++Index) {
-        const InputContextBindings* Ctx = Ordered[Index];
-        if (Ctx == nullptr) {
+        const InputContextBindings* Context = Ordered[Index];
+        if (Context == nullptr) {
             continue;
         }
-        const auto It = Ctx->Axes.find(std::string(AxisName));
-        if (It == Ctx->Axes.end()) {
+        const auto It = Context->Axes.find(std::string(AxisName));
+        if (It == Context->Axes.end()) {
             continue;
         }
         const InputAxisBinding& Axis = It->second;

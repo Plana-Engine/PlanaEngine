@@ -226,10 +226,10 @@ public:
 
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
         auto* RawPtr = PoolPtr.get();
-        const usize PoolIdx = Pools.size();
+        const usize PoolIndex = Pools.size();
         Pools.push_back(std::move(PoolPtr));
-        PoolsByType.emplace(Key, PoolIdx);
-        PoolsByName.emplace(Descriptor.Name, PoolIdx);
+        PoolsByType.emplace(Key, PoolIndex);
+        PoolsByName.emplace(Descriptor.Name, PoolIndex);
         return *RawPtr;
     }
 
@@ -335,8 +335,8 @@ public:
     }
 
     // Iterates entities possessing all ComponentTypes in deterministic ascending EntityId order.
-    template <ReflectableComponent FirstType, ReflectableComponent... RestTypes, typename FuncType>
-    void EachDeterministic(FuncType&& Func) {
+    template <ReflectableComponent FirstType, ReflectableComponent... RestTypes, typename FunctionType>
+    void EachDeterministic(FunctionType&& Function) {
         auto* LeadPool = FindPool<FirstType>();
         if (LeadPool == nullptr || LeadPool->Size() == 0) {
             return;
@@ -418,7 +418,7 @@ public:
             std::apply(
                 [&](auto*... Ptr) {
                     if (((Ptr->TryGet(Entity) != nullptr) && ...)) {
-                        Func(Entity, *FirstPtr, *Ptr->TryGet(Entity)...);
+                        Function(Entity, *FirstPtr, *Ptr->TryGet(Entity)...);
                     }
                 },
                 RestPools
@@ -456,7 +456,7 @@ public:
 
     // --- Deterministic Simulation Stages ---
     // Integrates KinematicMotionComponent velocities into transforms (system world.kinematic_motion).
-    void StepKinematicMotion(f64 FixedDeltaSeconds, f64 SpeedScale = 1.0);
+    void StepKinematicMotion(f64 FixedDeltaSec, f64 SpeedScale = 1.0);
     void SyncTransforms();
 
     [[nodiscard]] DebugDrawBuffer& GetDebugDraw() noexcept {

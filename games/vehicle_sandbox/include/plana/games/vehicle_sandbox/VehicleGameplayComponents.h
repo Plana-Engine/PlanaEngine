@@ -39,9 +39,9 @@ struct VehicleGameplayTuningParams {
     // Grounded GTA-Style Arcade Responsiveness & Stability Assists
     f32 TopSpeedKmh = 165.0f;
     f32 ReverseTopSpeedKmh = 48.0f;
-    f32 ArcadeDriveAccelMps2 = 9.5f;
-    f32 ArcadeBrakeDecelMps2 = 14.5f;
-    f32 CoastDecelMps2 = 4.2f;
+    f32 ArcadeDriveAccelerationMps2 = 9.5f;
+    f32 ArcadeBrakeDecelerationMps2 = 14.5f;
+    f32 CoastDecelerationMps2 = 4.2f;
     f32 ArcadeTurnAssist = 2.4f;
     f32 ArcadeLateralGripDamping = 3.2f;
     f32 YawStabilityDamping = 3.8f;
@@ -124,8 +124,8 @@ struct VehicleOccupantComponent {
     f32 StateTimerSec = 0.0f;
 
     // Transient interpolation anchors
-    core::WorldPos64 TransitionStartPos{};
-    core::Quat TransitionStartRot{1.0f, 0.0f, 0.0f, 0.0f};
+    core::WorldPos64 TransitionStartPosition{};
+    core::Quat TransitionStartRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
     [[nodiscard]] bool IsInVehicle() const noexcept {
         return State == VehicleOccupantState::Entering || State == VehicleOccupantState::Driving;

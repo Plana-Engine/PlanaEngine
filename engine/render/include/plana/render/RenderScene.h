@@ -35,7 +35,7 @@ struct RenderMorphWeight {
     std::string TargetName;
     i32 TargetIndex = -1;
     f32 Weight = 0.0f;
-    f32 PrevWeight = 0.0f;
+    f32 PreviousWeight = 0.0f;
 };
 
 struct RenderObject {
@@ -46,19 +46,19 @@ struct RenderObject {
     core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
-    core::WorldPos64 PrevWorldPosition{0.0, 0.0, 0.0};
-    core::Quat PrevRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec3 PrevScale{1.0f, 1.0f, 1.0f};
+    core::WorldPos64 PreviousWorldPosition{0.0, 0.0, 0.0};
+    core::Quat PreviousRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 PreviousScale{1.0f, 1.0f, 1.0f};
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec2 UvScale{1.0f, 1.0f};
     bool UseBindlessChecker = true;
     bool CastShadows = true;
     bool WaitForAssetLoad = false;
-    bool HasPrevTransform = false;
+    bool HasPreviousTransform = false;
     bool HasLocalMatrix = false;
     bool HasSkinning = false;
     u32 BonePaletteOffset = 0;
-    u32 PrevBonePaletteOffset = 0;
+    u32 PreviousBonePaletteOffset = 0;
     u32 BoneCount = 0;
     u32 MorphChannelOffset = 0;
     u32 MorphChannelCount = 0;
@@ -78,25 +78,25 @@ struct RenderObject {
 
     // Subtracts CameraOrigin in float64 BEFORE converting translation to float32.
     [[nodiscard]] core::Mat4 BuildCameraRelativeModelMatrix(const core::WorldPos64& CameraOrigin) const noexcept {
-        const core::Vec3 CameraRelativePos = WorldPosition.ToCameraRelative(CameraOrigin);
-        const core::Mat4 Translation = glm::translate(core::Mat4{1.0f}, CameraRelativePos);
-        const core::Mat4 Rot = glm::mat4_cast(Rotation);
-        const core::Mat4 Scl = glm::scale(core::Mat4{1.0f}, Scale);
-        const core::Mat4 EntityMatrix = Translation * Rot * Scl;
+        const core::Vec3 CameraRelativePosition = WorldPosition.ToCameraRelative(CameraOrigin);
+        const core::Mat4 Translation = glm::translate(core::Mat4{1.0f}, CameraRelativePosition);
+        const core::Mat4 RotationMatrix = glm::mat4_cast(Rotation);
+        const core::Mat4 ScaleMatrix = glm::scale(core::Mat4{1.0f}, Scale);
+        const core::Mat4 EntityMatrix = Translation * RotationMatrix * ScaleMatrix;
         return HasLocalMatrix ? (EntityMatrix * LocalMatrix) : EntityMatrix;
     }
 
-    [[nodiscard]] core::Mat4 BuildPrevCameraRelativeModelMatrix(
-        const core::WorldPos64& PrevCameraOrigin
+    [[nodiscard]] core::Mat4 BuildPreviousCameraRelativeModelMatrix(
+        const core::WorldPos64& PreviousCameraOrigin
     ) const noexcept {
-        if (!HasPrevTransform) {
-            return BuildCameraRelativeModelMatrix(PrevCameraOrigin);
+        if (!HasPreviousTransform) {
+            return BuildCameraRelativeModelMatrix(PreviousCameraOrigin);
         }
-        const core::Vec3 CameraRelativePos = PrevWorldPosition.ToCameraRelative(PrevCameraOrigin);
-        const core::Mat4 Translation = glm::translate(core::Mat4{1.0f}, CameraRelativePos);
-        const core::Mat4 Rot = glm::mat4_cast(PrevRotation);
-        const core::Mat4 Scl = glm::scale(core::Mat4{1.0f}, PrevScale);
-        const core::Mat4 EntityMatrix = Translation * Rot * Scl;
+        const core::Vec3 CameraRelativePosition = PreviousWorldPosition.ToCameraRelative(PreviousCameraOrigin);
+        const core::Mat4 Translation = glm::translate(core::Mat4{1.0f}, CameraRelativePosition);
+        const core::Mat4 RotationMatrix = glm::mat4_cast(PreviousRotation);
+        const core::Mat4 ScaleMatrix = glm::scale(core::Mat4{1.0f}, PreviousScale);
+        const core::Mat4 EntityMatrix = Translation * RotationMatrix * ScaleMatrix;
         return HasLocalMatrix ? (EntityMatrix * LocalMatrix) : EntityMatrix;
     }
 
@@ -144,13 +144,13 @@ struct RenderLocalLight {
 
 // Immutable per-frame snapshot extracted during FrameStage::RenderSync.
 // Live material look overrides keyed by material logical path (`<model>/mat_<n>`): the whole effective
-// MaterialBinaryDesc that replaces the cooked one while drawing. Texture references stay the cooked ones.
-using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDesc, std::less<>>;
+// MaterialBinaryDescription that replaces the cooked one while drawing. Texture references stay the cooked ones.
+using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDescription, std::less<>>;
 
 struct RenderScene {
     u64 FrameIndex = 0;
     u64 SimTick = 0;
-    f32 DeltaSeconds = 1.0f / 60.0f;
+    f32 DeltaSec = 1.0f / 60.0f;
     bool UsePbrPipeline = false;
     CameraData Camera{};
     // Changes whenever the view jumps instead of moving (a camera cut, a teleport, or another camera becoming
@@ -167,7 +167,7 @@ struct RenderScene {
     RenderLocalLightSettings LocalLightSettings{};
     RenderVolumetricSettings Volumetrics{};
     std::vector<core::Mat4> BoneMatrices;
-    std::vector<core::Mat4> PrevBoneMatrices;
+    std::vector<core::Mat4> PreviousBoneMatrices;
     std::vector<RenderMorphWeight> MorphChannels;
     std::vector<DebugLineSegment> DebugLines;
     // Live material look overrides (agent material.patch); null when there are none.

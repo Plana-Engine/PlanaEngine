@@ -15,67 +15,67 @@
 namespace plana::core {
 
 [[nodiscard]] inline std::string JsonStringOr(
-    const nlohmann::json& Obj,
+    const nlohmann::json& Object,
     std::string_view Key,
-    std::string_view DefaultVal = {}
+    std::string_view DefaultValue = {}
 ) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_string()) {
+    if (Object.is_object()) {
+        if (const auto It = Object.find(Key); It != Object.end() && It->is_string()) {
             return It->get<std::string>();
         }
     }
-    return std::string(DefaultVal);
+    return std::string(DefaultValue);
 }
 
-[[nodiscard]] inline f32 JsonFloatOr(const nlohmann::json& Obj, std::string_view Key, f32 DefaultVal) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_number()) {
-            const auto Val = static_cast<f32>(It->get<f64>());
-            return std::isfinite(Val) ? Val : DefaultVal;
+[[nodiscard]] inline f32 JsonFloatOr(const nlohmann::json& Object, std::string_view Key, f32 DefaultValue) {
+    if (Object.is_object()) {
+        if (const auto It = Object.find(Key); It != Object.end() && It->is_number()) {
+            const auto Value = static_cast<f32>(It->get<f64>());
+            return std::isfinite(Value) ? Value : DefaultValue;
         }
     }
-    return DefaultVal;
+    return DefaultValue;
 }
 
-[[nodiscard]] inline i32 JsonIntOr(const nlohmann::json& Obj, std::string_view Key, i32 DefaultVal) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_number_integer()) {
+[[nodiscard]] inline i32 JsonIntOr(const nlohmann::json& Object, std::string_view Key, i32 DefaultValue) {
+    if (Object.is_object()) {
+        if (const auto It = Object.find(Key); It != Object.end() && It->is_number_integer()) {
             return It->get<i32>();
         }
     }
-    return DefaultVal;
+    return DefaultValue;
 }
 
-[[nodiscard]] inline bool JsonBoolOr(const nlohmann::json& Obj, std::string_view Key, bool DefaultVal) {
-    if (Obj.is_object()) {
-        if (const auto It = Obj.find(Key); It != Obj.end() && It->is_boolean()) {
+[[nodiscard]] inline bool JsonBoolOr(const nlohmann::json& Object, std::string_view Key, bool DefaultValue) {
+    if (Object.is_object()) {
+        if (const auto It = Object.find(Key); It != Object.end() && It->is_boolean()) {
             return It->get<bool>();
         }
     }
-    return DefaultVal;
+    return DefaultValue;
 }
 
-// Appends the integers of the array Obj[Key] that lie in [0, Limit); other entries are skipped.
+// Appends the integers of the array Object[Key] that lie in [0, Limit); other entries are skipped.
 inline void JsonAppendIndices(
-    const nlohmann::json& Obj,
+    const nlohmann::json& Object,
     std::string_view Key,
     usize Limit,
     std::vector<u32>& OutIndices
 ) {
-    if (!Obj.is_object()) {
+    if (!Object.is_object()) {
         return;
     }
-    const auto It = Obj.find(Key);
-    if (It == Obj.end() || !It->is_array()) {
+    const auto It = Object.find(Key);
+    if (It == Object.end() || !It->is_array()) {
         return;
     }
     for (const auto& Item : *It) {
         if (!Item.is_number_integer()) {
             continue;
         }
-        const i64 Val = Item.get<i64>();
-        if (Val >= 0 && std::cmp_less(Val, Limit)) {
-            OutIndices.push_back(static_cast<u32>(Val));
+        const i64 Value = Item.get<i64>();
+        if (Value >= 0 && std::cmp_less(Value, Limit)) {
+            OutIndices.push_back(static_cast<u32>(Value));
         }
     }
 }

@@ -13,7 +13,7 @@
 #include <type_traits>
 #include <vector>
 
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
@@ -28,7 +28,7 @@
 #include "plana/world/World.h"
 
 TEST_CASE("Platform Headless synthetic InputFrame injection and button transitions", "[platform][input]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::platform::Platform PlatformLayer;
@@ -64,12 +64,12 @@ TEST_CASE("Platform Headless synthetic InputFrame injection and button transitio
     REQUIRE(Out2.WasReleased(plana::platform::InputButton::Jump));
 
     PlatformLayer.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]") {
     using namespace plana;
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::RuntimeConfig Config{};
@@ -85,16 +85,16 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     EngineRuntime.SetFreeCameraEnabled(true);
 
     world::World& RuntimeWorld = EngineRuntime.GetWorld();
-    const world::EntityId Cam = RuntimeWorld.CreateEntity("FreeCamera");
+    const world::EntityId Camera = RuntimeWorld.CreateEntity("FreeCamera");
     RuntimeWorld.AddOrReplace<world::NameComponent>(
-        Cam,
+        Camera,
         world::NameComponent{.Name = "FreeCamera", .Tag = "FreeCamera"}
     );
-    RuntimeWorld.AddOrReplace<world::TransformComponent>(Cam);
-    RuntimeWorld.AddOrReplace<world::CameraComponent>(Cam);
+    RuntimeWorld.AddOrReplace<world::TransformComponent>(Camera);
+    RuntimeWorld.AddOrReplace<world::CameraComponent>(Camera);
 
     const auto StepWithKeys = [&](bool RightMouse, std::initializer_list<platform::KeyCode> Keys) {
-        const f64 Before = RuntimeWorld.TryGet<world::TransformComponent>(Cam)->Position.Y;
+        const f64 Before = RuntimeWorld.TryGet<world::TransformComponent>(Camera)->Position.Y;
         platform::InputFrame Frame{};
         Frame.SetButtonDown(platform::InputButton::SecondaryAction, RightMouse);
         for (const platform::KeyCode Key : Keys) {
@@ -102,7 +102,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
         }
         EngineRuntime.GetPlatform().InjectInput(Frame);
         REQUIRE(EngineRuntime.StepFrame());
-        return RuntimeWorld.TryGet<world::TransformComponent>(Cam)->Position.Y - Before;
+        return RuntimeWorld.TryGet<world::TransformComponent>(Camera)->Position.Y - Before;
     };
 
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyE}) > 1e-4);
@@ -126,20 +126,20 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     Legacy.SetButtonDown(platform::InputButton::SecondaryAction, true);
     Legacy.SetButtonDown(platform::InputButton::Jump, true);
     Legacy.SetButtonDown(platform::InputButton::Crouch, true);
-    const f64 LegacyBefore = RuntimeWorld.TryGet<world::TransformComponent>(Cam)->Position.Y;
+    const f64 LegacyBefore = RuntimeWorld.TryGet<world::TransformComponent>(Camera)->Position.Y;
     EngineRuntime.GetPlatform().InjectInput(Legacy);
     REQUIRE(EngineRuntime.StepFrame());
-    CHECK(RuntimeWorld.TryGet<world::TransformComponent>(Cam)->Position.Y == Catch::Approx(LegacyBefore));
+    CHECK(RuntimeWorld.TryGet<world::TransformComponent>(Camera)->Position.Y == Catch::Approx(LegacyBefore));
 
     // Numpad keys round-trip through the agent-facing key-name parser.
     platform::KeyCode Parsed = platform::KeyCode::Count;
     REQUIRE(platform::TryParseKeyCode("Numpad7", Parsed));
     CHECK(Parsed == platform::KeyCode::Numpad7);
 
-    // Bindings are data-driven: a live JSON patch of the "FreeCam" context rebinds fly_up with no rebuild.
+    // Bindings are data-driven: a live JSON patch of the "FreeCamera" context rebinds fly_up with no rebuild.
     std::string PatchError;
     REQUIRE(EngineRuntime.GetInputActions().PatchFromJson(
-        nlohmann::json::parse(R"({"contexts": {"FreeCam": {"actions": {"fly_up": "KeyR"}}}})"),
+        nlohmann::json::parse(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": "KeyR"}}}})"),
         PatchError
     ));
     CHECK(PatchError.empty());
@@ -148,11 +148,11 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ}) < -1e-4);
 
     EngineRuntime.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headless mode", "[runtime]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     using plana::runtime::FrameStage;
@@ -160,7 +160,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.WorkerThreads = 2;
-    Config.FixedTimestepSeconds = 1.0 / 60.0;
+    Config.FixedTimestepSec = 1.0 / 60.0;
     Config.MaxFrames = 10;
     Config.DeterministicClock = true;
 
@@ -175,7 +175,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         FrameStage::Physics,
         FrameStage::TransformSync,
         FrameStage::PostPhysics,
-        FrameStage::Anim,
+        FrameStage::Animation,
         FrameStage::RenderSync,
         FrameStage::Render,
     };
@@ -210,9 +210,9 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     REQUIRE(ParallelPhysicsWork.load() == 640);
     REQUIRE(RecordedStages.size() == 80);
 
-    for (plana::usize FrameIdx = 0; FrameIdx < 10; ++FrameIdx) {
-        for (plana::usize StageIdx = 0; StageIdx < AllStages.size(); ++StageIdx) {
-            REQUIRE(RecordedStages[FrameIdx * 8 + StageIdx] == AllStages[StageIdx]);
+    for (plana::usize FrameIndex = 0; FrameIndex < 10; ++FrameIndex) {
+        for (plana::usize StageIndex = 0; StageIndex < AllStages.size(); ++StageIndex) {
+            REQUIRE(RecordedStages[FrameIndex * 8 + StageIndex] == AllStages[StageIndex]);
         }
     }
 
@@ -235,7 +235,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     REQUIRE(StageMs["Physics"]["max_ms"].get<double>() > 0.0);
 
     EngineRuntime.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 namespace {
@@ -271,7 +271,7 @@ private:
 }  // namespace
 
 TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays re-initializable", "[runtime]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::runtime::Runtime EngineRuntime;
@@ -315,7 +315,7 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
     }
 #endif
 
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 namespace {
@@ -331,7 +331,7 @@ public:
         // Names outside the module's own prefix are refused.
         std::string PrefixError;
         RejectedForeignName = !Systems.Add(
-            plana::gameplay::GameSystemDesc{
+            plana::gameplay::GameSystemDescription{
                 .Name = "physics.extra",
                 .Stage = plana::gameplay::GameSystemStage::Input,
                 .Run = [](plana::gameplay::GameModuleContext& /*Context*/,
@@ -343,20 +343,20 @@ public:
                              plana::gameplay::GameSystemStage Stage,
                              std::vector<std::string> After,
                              std::vector<std::string> Before) {
-            plana::gameplay::GameSystemDesc Desc{};
-            Desc.Name = Name;
-            Desc.Stage = Stage;
-            Desc.After = std::move(After);
-            Desc.Before = std::move(Before);
-            Desc.Run =
+            plana::gameplay::GameSystemDescription Description{};
+            Description.Name = Name;
+            Description.Stage = Stage;
+            Description.After = std::move(After);
+            Description.Before = std::move(Before);
+            Description.Run =
                 [this,
                  Name](plana::gameplay::GameModuleContext& /*Context*/, const plana::gameplay::GameStepInfo& Step) {
                     Ran.push_back(Name);
                     LastSimTick = Step.SimTick;
                     SawResolvedInput = SawResolvedInput || Step.ResolvedInput != nullptr;
-                    AllDeltasPositive = AllDeltasPositive && Step.DeltaSeconds > 0.0;
+                    AllDeltasPositive = AllDeltasPositive && Step.DeltaSec > 0.0;
                 };
-            return Systems.Add(std::move(Desc), OutError);
+            return Systems.Add(std::move(Description), OutError);
         };
         return Add("stage_order_probe.input", plana::gameplay::GameSystemStage::Input, {}, {}) &&
             Add("stage_order_probe.pre_physics",
@@ -402,7 +402,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     using plana::world::SystemStage;
     using Names = std::vector<std::string>;
 
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::runtime::Runtime EngineRuntime;
@@ -443,7 +443,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.camera_rig",
         }
     );
-    CHECK(Systems.GetStageOrder(SystemStage::Anim) == Names{"anim.step"});
+    CHECK(Systems.GetStageOrder(SystemStage::Animation) == Names{"anim.step"});
     CHECK(Systems.GetStageOrder(SystemStage::RenderSync) == Names{"runtime.camera_focus", "runtime.render_extract"});
     CHECK(Systems.GetStageOrder(SystemStage::Render).empty());
 
@@ -461,8 +461,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
 
     const nlohmann::json SystemsJson = EngineRuntime.Inspect()["systems"];
     CHECK(SystemsJson["built"].get<bool>());
-    CHECK(SystemsJson["stages"]["Anim"][0]["name"] == "anim.step");
-    CHECK(SystemsJson["stages"]["Anim"][0]["run_count"].get<plana::u64>() >= 1);
+    CHECK(SystemsJson["stages"]["Animation"][0]["name"] == "anim.step");
+    CHECK(SystemsJson["stages"]["Animation"][0]["run_count"].get<plana::u64>() >= 1);
     CHECK(SystemsJson["stages"]["RenderSync"][1]["run_count"].get<plana::u64>() == 1);
 
     // Paused ticks never reach game systems (engine systems still run them with dt 0); a requested single
@@ -496,14 +496,14 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(EngineRuntime.StepFrame());
     EngineRuntime.Shutdown();
 
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
     "KinematicMotion drives a Kinematic RigidBody through the scheduled systems",
     "[runtime][physics][scheduler]"
 ) {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::runtime::Runtime EngineRuntime;
@@ -526,7 +526,7 @@ TEST_CASE(
     WorldRef.AddOrReplace<plana::world::KinematicMotionComponent>(Platform).LinearVelocity =
         plana::core::Vec3{2.0f, 0.0f, 0.0f};
 
-    const plana::f64 FixedDt = Config.FixedTimestepSeconds;
+    const plana::f64 FixedDeltaSec = Config.FixedTimestepSec;
     const plana::u64 TicksBefore = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].get<plana::u64>();
     for (int Frame = 0; Frame < 30; ++Frame) {
         REQUIRE(EngineRuntime.StepFrame());
@@ -536,7 +536,7 @@ TEST_CASE(
 
     const auto* Transform = WorldRef.TryGet<plana::world::TransformComponent>(Platform);
     REQUIRE(Transform != nullptr);
-    CHECK(Transform->Position.X == Catch::Approx(2.0 * FixedDt * static_cast<double>(Ticks)).epsilon(0.02));
+    CHECK(Transform->Position.X == Catch::Approx(2.0 * FixedDeltaSec * static_cast<double>(Ticks)).epsilon(0.02));
     CHECK(Transform->Position.Y == Catch::Approx(1.0));
     // The RigidBody velocity of a kinematic body is the Jolt read-back of that motion.
     CHECK(
@@ -545,11 +545,11 @@ TEST_CASE(
     );
 
     EngineRuntime.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("CLI argument parser and headless execution entry point", "[cli]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     const std::array<std::string_view, 7> Args = {
@@ -650,7 +650,7 @@ TEST_CASE("CLI argument parser and headless execution entry point", "[cli]") {
     }
 #endif
 
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 namespace {
@@ -686,11 +686,11 @@ plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, n
 }  // namespace
 
 TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage aggregates", "[runtime][perf]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     constexpr double StallMs = 40.0;
-    constexpr auto PrePhysicsIdx = static_cast<plana::usize>(plana::runtime::FrameStage::PrePhysics);
+    constexpr auto PrePhysicsIndex = static_cast<plana::usize>(plana::runtime::FrameStage::PrePhysics);
 
     SECTION("Without warm-up the stalled first frame dominates the aggregates") {
         nlohmann::json Snapshot;
@@ -698,7 +698,7 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
         REQUIRE(Stats.FramesExecuted == 6);
         REQUIRE(Stats.TimedFrames == 6);
         REQUIRE(Stats.MaxFrameTimeMs >= StallMs);
-        REQUIRE(Stats.StageTimings[PrePhysicsIdx].MaxMs >= StallMs);
+        REQUIRE(Stats.StageTimings[PrePhysicsIndex].MaxMs >= StallMs);
         REQUIRE(Snapshot["stats"]["timing_warmup_frames"] == 0);
         REQUIRE(Snapshot["stats"]["timed_frames"] == 6);
     }
@@ -710,11 +710,11 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
         REQUIRE(Stats.SimTicksExecuted == 6);
         REQUIRE(Stats.TimedFrames == 5);
         REQUIRE(Stats.MaxFrameTimeMs < StallMs);
-        REQUIRE(Stats.AvgFrameTimeMs == Catch::Approx(Stats.TotalWallTimeMs / 5.0));
+        REQUIRE(Stats.AverageFrameTimeMs == Catch::Approx(Stats.TotalWallTimeMs / 5.0));
 
-        const plana::runtime::StageTimingStats& PrePhysics = Stats.StageTimings[PrePhysicsIdx];
+        const plana::runtime::StageTimingStats& PrePhysics = Stats.StageTimings[PrePhysicsIndex];
         REQUIRE(PrePhysics.MaxMs < StallMs);
-        REQUIRE(PrePhysics.AvgMs == Catch::Approx(PrePhysics.TotalMs / 5.0));
+        REQUIRE(PrePhysics.AverageMs == Catch::Approx(PrePhysics.TotalMs / 5.0));
 
         REQUIRE(Snapshot["stats"]["frames_executed"] == 6);
         REQUIRE(Snapshot["stats"]["timing_warmup_frames"] == 1);
@@ -728,17 +728,17 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
         REQUIRE(Stats.FramesExecuted == 6);
         REQUIRE(Stats.TimedFrames == 0);
         REQUIRE(Stats.TotalWallTimeMs == 0.0);
-        REQUIRE(Stats.AvgFrameTimeMs == 0.0);
+        REQUIRE(Stats.AverageFrameTimeMs == 0.0);
         REQUIRE(Stats.MaxFrameTimeMs == 0.0);
         REQUIRE(Stats.LastFrameTimeMs > 0.0);
-        REQUIRE(Stats.StageTimings[PrePhysicsIdx].TotalMs == 0.0);
+        REQUIRE(Stats.StageTimings[PrePhysicsIndex].TotalMs == 0.0);
     }
 
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Runtime counts long frames and perf.snapshot can skip the GPU wait", "[runtime][perf][agent]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::runtime::Runtime EngineRuntime;
@@ -765,14 +765,14 @@ TEST_CASE("Runtime counts long frames and perf.snapshot can skip the GPU wait", 
     REQUIRE(Stats.LongFrames <= Stats.TimedFrames);
 
     plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
-    const nlohmann::json Perf = Dispatcher.ExecuteRequest({
+    const nlohmann::json Performance = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "perf.snapshot"},
         {"params", {{"gpu", false}, {"reset_peaks", true}}},
     });
-    REQUIRE(Perf.contains("result"));
-    const nlohmann::json& Result = Perf["result"];
+    REQUIRE(Performance.contains("result"));
+    const nlohmann::json& Result = Performance["result"];
     REQUIRE(Result["frame_wall_time_ms"]["long_frames"] == Stats.LongFrames);
     REQUIRE(Result["frame_wall_time_ms"]["long_frame_threshold_ms"].get<double>() == Catch::Approx(25.0));
     REQUIRE(Result["gpu"]["skipped"] == true);
@@ -801,11 +801,11 @@ TEST_CASE("Runtime counts long frames and perf.snapshot can skip the GPU wait", 
     REQUIRE(Audio["result"]["output_ring"].contains("underrun_frames"));
 
     EngineRuntime.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("CLI --warmup-frames extends bounded runs and rejects invalid values", "[cli][perf]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     const std::array<std::string_view, 5> Args = {"--headless", "--frames", "4", "--warmup-frames", "2"};
@@ -833,7 +833,7 @@ TEST_CASE("CLI --warmup-frames extends bounded runs and rejects invalid values",
     };
     REQUIRE(!plana::cli::ParseArgs(Overflow).Ok);
 
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 namespace {
@@ -841,19 +841,19 @@ namespace {
 // Boots a headless runtime on a temp content root, writes a Tuning file, edits it on disk, and steps one frame.
 // Returns how many Hot Reload events that frame applied.
 [[nodiscard]] plana::u64 CountHotReloadsAfterEdit(std::optional<plana::u32> PollIntervalMs, const char* Stem) {
-    const std::filesystem::path TempContent = plana::test::MakeUniqueTempPath(Stem);
+    const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath(Stem);
     std::error_code Ec;
-    std::filesystem::remove_all(TempContent, Ec);
-    std::filesystem::create_directories(TempContent / "config", Ec);
+    std::filesystem::remove_all(TemporaryContent, Ec);
+    std::filesystem::create_directories(TemporaryContent / "config", Ec);
 
     plana::runtime::Runtime Engine;
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Cfg.ContentRootDirectory = TempContent.generic_string();
-    Cfg.EnableHotReload = true;
-    Cfg.HotReloadPollIntervalMs = PollIntervalMs;
-    REQUIRE(Engine.Initialize(Cfg));
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.ContentRootDirectory = TemporaryContent.generic_string();
+    Config.EnableHotReload = true;
+    Config.HotReloadPollIntervalMs = PollIntervalMs;
+    REQUIRE(Engine.Initialize(Config));
 
     std::string Error;
     REQUIRE(Engine.SaveTuning("engine://config/poll_tuning.json", Error));
@@ -866,14 +866,14 @@ namespace {
     const plana::u64 Applied = Engine.GetStats().HotReloadEventsApplied;
 
     Engine.Shutdown();
-    std::filesystem::remove_all(TempContent, Ec);
+    std::filesystem::remove_all(TemporaryContent, Ec);
     return Applied;
 }
 
 }  // namespace
 
 TEST_CASE("Hot Reload poll interval is configurable and defaults to every frame headless", "[runtime][hotreload]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     SECTION("Default headless polling applies an on-disk edit on the next frame") {
@@ -883,7 +883,7 @@ TEST_CASE("Hot Reload poll interval is configurable and defaults to every frame 
         REQUIRE(CountHotReloadsAfterEdit(3'600'000u, "plana_poll_deferred") == 0u);
     }
 
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("CLI --no-hot-reload and --hot-reload-poll-ms map onto RuntimeConfig options", "[cli][hotreload]") {

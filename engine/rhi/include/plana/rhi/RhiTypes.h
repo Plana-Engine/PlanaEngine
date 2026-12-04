@@ -88,8 +88,8 @@ enum class Format : u8 {
     D32FloatS8Uint = 15,
 };
 
-[[nodiscard]] constexpr u32 GetFormatBytesPerPixel(Format Fmt) noexcept {
-    switch (Fmt) {
+[[nodiscard]] constexpr u32 GetFormatBytesPerPixel(Format PixelFormat) noexcept {
+    switch (PixelFormat) {
         case Format::R8Unorm:
             return 1;
         case Format::RG8Unorm:
@@ -117,18 +117,18 @@ enum class Format : u8 {
     }
 }
 
-[[nodiscard]] constexpr bool IsDepthFormat(Format Fmt) noexcept {
-    return Fmt == Format::D32Float || Fmt == Format::D32FloatS8Uint;
+[[nodiscard]] constexpr bool IsDepthFormat(Format PixelFormat) noexcept {
+    return PixelFormat == Format::D32Float || PixelFormat == Format::D32FloatS8Uint;
 }
 
-[[nodiscard]] constexpr bool HasStencilAspect(Format Fmt) noexcept {
-    return Fmt == Format::D32FloatS8Uint;
+[[nodiscard]] constexpr bool HasStencilAspect(Format PixelFormat) noexcept {
+    return PixelFormat == Format::D32FloatS8Uint;
 }
 
 enum class TextureDimension : u8 {
     Tex2D = 0,
     Tex2DArray = 1,
-    TexCube = 2,
+    TextureCube = 2,
     Tex3D = 3,
 };
 
@@ -138,8 +138,8 @@ enum class BufferUsage : u32 {
     Index = 1u << 1,
     Uniform = 1u << 2,
     Storage = 1u << 3,
-    StagingSrc = 1u << 4,
-    StagingDst = 1u << 5,
+    StagingSource = 1u << 4,
+    StagingDestination = 1u << 5,
     ShaderDeviceAddress = 1u << 6,
     Indirect = 1u << 7,
 };
@@ -168,8 +168,8 @@ enum class TextureUsage : u32 {
     Storage = 1u << 1,
     ColorAttachment = 1u << 2,
     DepthStencilAttachment = 1u << 3,
-    TransferSrc = 1u << 4,
-    TransferDst = 1u << 5,
+    TransferSource = 1u << 4,
+    TransferDestination = 1u << 5,
 };
 
 [[nodiscard]] constexpr TextureUsage operator|(TextureUsage Lhs, TextureUsage Rhs) noexcept {
@@ -187,8 +187,8 @@ enum class TextureUsage : u32 {
 // Explicit resource state for Vulkan 1.3 Synchronization2 & Render Graph v2 barrier synthesis.
 enum class ResourceState : u8 {
     Undefined = 0,
-    TransferSrc = 1,
-    TransferDst = 2,
+    TransferSource = 1,
+    TransferDestination = 2,
     VertexAndIndexBuffer = 3,
     ShaderRead = 4,
     StorageReadWrite = 5,
@@ -260,14 +260,14 @@ static_assert(
     "DrawIndexedIndirectCommand must match VkDrawIndexedIndirectCommand (20 bytes)"
 );
 
-struct BufferDesc {
+struct BufferDescription {
     u64 SizeBytes = 0;
     BufferUsage Usage = BufferUsage::None;
     MemoryUsage Memory = MemoryUsage::GpuOnly;
     std::string DebugName;
 };
 
-struct TextureDesc {
+struct TextureDescription {
     u32 Width = 1;
     u32 Height = 1;
     u32 Depth = 1;
@@ -286,7 +286,7 @@ struct TextureUploadSlice {
     usize SizeBytes = 0;
 };
 
-struct SamplerDesc {
+struct SamplerDescription {
     bool LinearFilter = true;
     bool LinearMipFilter = true;
     bool AddressClamp = false;
@@ -305,7 +305,7 @@ struct VertexAttribute {
     u32 OffsetBytes = 0;
 };
 
-struct GraphicsPipelineDesc {
+struct GraphicsPipelineDescription {
     ShaderHandle VertexShader{};
     ShaderHandle FragmentShader{};
     std::vector<VertexAttribute> VertexAttributes;
@@ -330,7 +330,7 @@ struct GraphicsPipelineDesc {
     std::string DebugName;
 };
 
-struct ComputePipelineDesc {
+struct ComputePipelineDescription {
     ShaderHandle ComputeShader{};
     u32 PushConstantBytes = 0;
     std::string DebugName;
@@ -399,7 +399,7 @@ struct DeviceProperties {
     bool SupportsDepthClamp = false;
     bool SupportsTimestampQueries = false;
     f32 MaxSamplerAnisotropy = 1.0f;
-    f32 TimestampPeriodNanos = 0.0f;
+    f32 TimestampPeriodNs = 0.0f;
     u64 MaxStorageBufferRange = 134217728ULL;
 };
 
@@ -409,6 +409,6 @@ struct GpuPassTiming {
 };
 
 [[nodiscard]] const char* ResourceStateToString(ResourceState State) noexcept;
-[[nodiscard]] const char* FormatToString(Format Fmt) noexcept;
+[[nodiscard]] const char* FormatToString(Format PixelFormat) noexcept;
 
 }  // namespace plana::rhi

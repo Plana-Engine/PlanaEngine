@@ -14,9 +14,9 @@
 #include <utility>
 #include <vector>
 
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/anim/AnimComponents.h"
+#include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/asset/AssetManager.h"
@@ -49,7 +49,7 @@ using namespace plana;
 }
 
 void AddJoint(asset::SkeletonAssetData& Skeleton, const char* Name, i32 Parent, const core::Vec3& Translation) {
-    asset::SkeletonJointDesc Joint{};
+    asset::SkeletonJointDescription Joint{};
     Joint.Name = Name;
     Joint.ParentIndex = Parent;
     Joint.BindTranslation = Translation;
@@ -59,8 +59,8 @@ void AddJoint(asset::SkeletonAssetData& Skeleton, const char* Name, i32 Parent, 
 void FinalizeInverseBinds(asset::SkeletonAssetData& Skeleton) {
     std::vector<core::Mat4> BindModel;
     asset::ComputeSkeletonBindModelMatrices(Skeleton, BindModel);
-    for (usize Idx = 0; Idx < Skeleton.Joints.size(); ++Idx) {
-        Skeleton.Joints[Idx].InverseBindMatrix = glm::inverse(BindModel[Idx]);
+    for (usize Index = 0; Index < Skeleton.Joints.size(); ++Index) {
+        Skeleton.Joints[Index].InverseBindMatrix = glm::inverse(BindModel[Index]);
     }
 }
 
@@ -87,14 +87,14 @@ constexpr usize RibCJoint = 8;
     return Skeleton;
 }
 
-[[nodiscard]] asset::SpringBoneJointDesc MakeSpringJoint(
+[[nodiscard]] asset::SpringBoneJointDescription MakeSpringJoint(
     const char* Name,
     f32 Stiffness,
     f32 GravityPower,
     f32 DragForce,
     f32 HitRadius
 ) {
-    asset::SpringBoneJointDesc Joint{};
+    asset::SpringBoneJointDescription Joint{};
     Joint.JointName = Name;
     Joint.Stiffness = Stiffness;
     Joint.GravityPower = GravityPower;
@@ -103,8 +103,8 @@ constexpr usize RibCJoint = 8;
     return Joint;
 }
 
-[[nodiscard]] asset::SpringBoneSpringDesc MakeHairSpring(f32 Stiffness, f32 GravityPower, f32 DragForce) {
-    asset::SpringBoneSpringDesc Spring{};
+[[nodiscard]] asset::SpringBoneSpringDescription MakeHairSpring(f32 Stiffness, f32 GravityPower, f32 DragForce) {
+    asset::SpringBoneSpringDescription Spring{};
     Spring.Name = "Hair";
     for (const char* Name : {"HairA", "HairB", "HairC", "HairD"}) {
         Spring.Joints.push_back(MakeSpringJoint(Name, Stiffness, GravityPower, DragForce, 0.0f));
@@ -112,13 +112,13 @@ constexpr usize RibCJoint = 8;
     return Spring;
 }
 
-[[nodiscard]] asset::SpringBoneSpringDesc MakeRibbonSpring(
+[[nodiscard]] asset::SpringBoneSpringDescription MakeRibbonSpring(
     f32 Stiffness,
     f32 GravityPower,
     f32 DragForce,
     f32 HitRadius
 ) {
-    asset::SpringBoneSpringDesc Spring{};
+    asset::SpringBoneSpringDescription Spring{};
     Spring.Name = "Ribbon";
     for (const char* Name : {"RibA", "RibB", "RibC"}) {
         Spring.Joints.push_back(MakeSpringJoint(Name, Stiffness, GravityPower, DragForce, HitRadius));
@@ -145,17 +145,17 @@ struct SolverHarness {
     anim::SpringBoneTuningParams Tuning = MakeCalmTuning();
     anim::SpringBoneStepInput Input;
 
-    explicit SolverHarness(const asset::SpringBoneSetDesc& Desc) {
+    explicit SolverHarness(const asset::SpringBoneSetDescription& Description) {
         LocalPoses.resize(Skeleton.Joints.size());
-        for (usize Idx = 0; Idx < Skeleton.Joints.size(); ++Idx) {
-            LocalPoses[Idx].Translation = Skeleton.Joints[Idx].BindTranslation;
-            LocalPoses[Idx].Rotation = Skeleton.Joints[Idx].BindRotation;
-            LocalPoses[Idx].Scale = Skeleton.Joints[Idx].BindScale;
+        for (usize Index = 0; Index < Skeleton.Joints.size(); ++Index) {
+            LocalPoses[Index].Translation = Skeleton.Joints[Index].BindTranslation;
+            LocalPoses[Index].Rotation = Skeleton.Joints[Index].BindRotation;
+            LocalPoses[Index].Scale = Skeleton.Joints[Index].BindScale;
         }
-        anim::BuildSpringBoneRig(Skeleton, Desc, 512u, Rig);
+        anim::BuildSpringBoneRig(Skeleton, Description, 512u, Rig);
         anim::PrepareSpringBoneSimulation(Rig, State);
-        Input.DeltaSeconds = 1.0f / 60.0f;
-        Input.TickSeconds = 1.0f / 60.0f;
+        Input.DeltaSec = 1.0f / 60.0f;
+        Input.TickSec = 1.0f / 60.0f;
     }
 
     void EvaluateRestPose() {
@@ -163,56 +163,57 @@ struct SolverHarness {
         RestModel.resize(Count);
         Model.resize(Count);
         Skin.resize(Count);
-        for (usize Idx = 0; Idx < Count; ++Idx) {
-            const i32 Parent = Skeleton.Joints[Idx].ParentIndex;
-            const core::Mat4 Local = LocalPoses[Idx].ToMatrix();
-            RestModel[Idx] = (Parent >= 0) ? (RestModel[static_cast<usize>(Parent)] * Local) : Local;
-            Model[Idx] = RestModel[Idx];
-            Skin[Idx] = Model[Idx] * Skeleton.Joints[Idx].InverseBindMatrix;
+        for (usize Index = 0; Index < Count; ++Index) {
+            const i32 Parent = Skeleton.Joints[Index].ParentIndex;
+            const core::Mat4 Local = LocalPoses[Index].ToMatrix();
+            RestModel[Index] = (Parent >= 0) ? (RestModel[static_cast<usize>(Parent)] * Local) : Local;
+            Model[Index] = RestModel[Index];
+            Skin[Index] = Model[Index] * Skeleton.Joints[Index].InverseBindMatrix;
         }
     }
 
     void Tick() {
         EvaluateRestPose();
-        Input.SimTimeSeconds += static_cast<f64>(Input.DeltaSeconds);
+        Input.SimTimeSec += static_cast<f64>(Input.DeltaSec);
         anim::StepSpringBones(Skeleton, Tuning, Input, LocalPoses, Model, Skin, Rig, State);
     }
 
-    [[nodiscard]] core::Vec3 JointPos(usize Idx) const {
-        return core::Vec3{Model[Idx][3]};
+    [[nodiscard]] core::Vec3 JointPosition(usize Index) const {
+        return core::Vec3{Model[Index][3]};
     }
-    [[nodiscard]] core::Vec3 RestPos(usize Idx) const {
-        return core::Vec3{RestModel[Idx][3]};
+    [[nodiscard]] core::Vec3 RestPosition(usize Index) const {
+        return core::Vec3{RestModel[Index][3]};
     }
 
     [[nodiscard]] f32 MaxBoneLengthError() const {
         f32 MaxError = 0.0f;
-        for (usize Idx = 0; Idx < Skeleton.Joints.size(); ++Idx) {
-            const i32 Parent = Skeleton.Joints[Idx].ParentIndex;
+        for (usize Index = 0; Index < Skeleton.Joints.size(); ++Index) {
+            const i32 Parent = Skeleton.Joints[Index].ParentIndex;
             if (Parent < 0) {
                 continue;
             }
-            const f32 Len = glm::length(JointPos(Idx) - JointPos(static_cast<usize>(Parent)));
-            const f32 RestLen = glm::length(RestPos(Idx) - RestPos(static_cast<usize>(Parent)));
-            MaxError = std::max(MaxError, std::abs(Len - RestLen));
+            const f32 Length = glm::length(JointPosition(Index) - JointPosition(static_cast<usize>(Parent)));
+            const f32 RestLength = glm::length(RestPosition(Index) - RestPosition(static_cast<usize>(Parent)));
+            MaxError = std::max(MaxError, std::abs(Length - RestLength));
         }
         return MaxError;
     }
 
     [[nodiscard]] f32 MaxDeviationFromRest() const {
         f32 MaxError = 0.0f;
-        for (usize Idx = 0; Idx < Skeleton.Joints.size(); ++Idx) {
-            MaxError = std::max(MaxError, glm::length(JointPos(Idx) - RestPos(Idx)));
+        for (usize Index = 0; Index < Skeleton.Joints.size(); ++Index) {
+            MaxError = std::max(MaxError, glm::length(JointPosition(Index) - RestPosition(Index)));
         }
         return MaxError;
     }
 };
 
-[[nodiscard]] f32 DistanceToSegment(const core::Vec3& Point, const core::Vec3& SegA, const core::Vec3& SegB) {
-    const core::Vec3 Seg = SegB - SegA;
-    const f32 LenSq = glm::dot(Seg, Seg);
-    const f32 Param = (LenSq > 1e-12f) ? std::clamp(glm::dot(Point - SegA, Seg) / LenSq, 0.0f, 1.0f) : 0.0f;
-    return glm::length(Point - (SegA + Seg * Param));
+[[nodiscard]] f32 DistanceToSegment(const core::Vec3& Point, const core::Vec3& SegmentA, const core::Vec3& SegmentB) {
+    const core::Vec3 Segment = SegmentB - SegmentA;
+    const f32 LengthSquared = glm::dot(Segment, Segment);
+    const f32 Param =
+        (LengthSquared > 1e-12f) ? std::clamp(glm::dot(Point - SegmentA, Segment) / LengthSquared, 0.0f, 1.0f) : 0.0f;
+    return glm::length(Point - (SegmentA + Segment * Param));
 }
 
 [[nodiscard]] u64 HashSkinningPalettes(const runtime::Runtime& Engine) {
@@ -225,11 +226,11 @@ struct SolverHarness {
         const auto Palette = Engine.GetAnimation().FindSkinningPalette(Entity);
         Mix(static_cast<u32>(Palette.size()));
         for (const core::Mat4& Matrix : Palette) {
-            for (int Col = 0; Col < 4; ++Col) {
+            for (int Column = 0; Column < 4; ++Column) {
                 for (int Row = 0; Row < 4; ++Row) {
                     u32 Bits = 0;
-                    const f32 Val = Matrix[Col][Row];
-                    std::memcpy(&Bits, &Val, sizeof(Bits));
+                    const f32 Value = Matrix[Column][Row];
+                    std::memcpy(&Bits, &Value, sizeof(Bits));
                     Mix(Bits);
                 }
             }
@@ -239,19 +240,19 @@ struct SolverHarness {
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeM5SceneConfig(const char* InstanceName, u32 WorkerThreads) {
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = InstanceName;
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
-    Cfg.FixedTimestepSeconds = 1.0 / 60.0;
-    Cfg.RandomSeed = 0x504C414E415F4D36ULL;
-    Cfg.DeterministicClock = true;
-    Cfg.WorkerThreads = WorkerThreads;
-    Cfg.EnableHotReload = false;
-    return Cfg;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = InstanceName;
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
+    Config.FixedTimestepSec = 1.0 / 60.0;
+    Config.RandomSeed = 0x504C414E415F4D36ULL;
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = WorkerThreads;
+    Config.EnableHotReload = false;
+    return Config;
 }
 
 }  // namespace
@@ -313,7 +314,7 @@ TEST_CASE(
         CHECK(Raw.Springs[0].Joints.size() == 4u);
         CHECK(Raw.Springs[0].CenterNodeIndex == 1);
 
-        const asset::SpringBoneSetDesc Set = cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, false);
+        const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, false);
         REQUIRE(Set.Colliders.size() == 2u);  // collider on unknown node 99 dropped
         CHECK(Set.Colliders[0].JointName == "Head");
         CHECK(Set.Colliders[0].Shape == asset::SpringBoneColliderShape::Sphere);
@@ -329,7 +330,7 @@ TEST_CASE(
         CHECK(Set.ColliderGroups[1].ColliderIndices == std::vector<u32>{1u});
 
         REQUIRE(Set.Springs.size() == 1u);
-        const asset::SpringBoneSpringDesc& Spring = Set.Springs[0];
+        const asset::SpringBoneSpringDescription& Spring = Set.Springs[0];
         CHECK(Spring.Name == "Hair");
         CHECK(Spring.CenterJointName == "Head");
         CHECK(Spring.ColliderGroupIndices == std::vector<u32>{0u, 1u});
@@ -338,8 +339,8 @@ TEST_CASE(
         CHECK(Spring.Joints[0].HitRadius == Catch::Approx(0.02f));
         CHECK(Spring.Joints[0].Stiffness == Catch::Approx(0.8f));
         CHECK(Spring.Joints[0].GravityPower == Catch::Approx(0.3f));
-        CHECK(Spring.Joints[0].GravityDir.x == Catch::Approx(0.6f));
-        CHECK(Spring.Joints[0].GravityDir.y == Catch::Approx(-0.8f));
+        CHECK(Spring.Joints[0].GravityDirection.x == Catch::Approx(0.6f));
+        CHECK(Spring.Joints[0].GravityDirection.y == Catch::Approx(-0.8f));
         CHECK(Spring.Joints[0].DragForce == Catch::Approx(0.4f));
         CHECK(Spring.Joints[1].JointName == "HairB");
         // Plana extension: MMD joint rotation limit carried by the PMX converter.
@@ -357,16 +358,17 @@ TEST_CASE(
         CHECK(Spring.Joints[2].JointName == "HairC");
         CHECK(Spring.Joints[2].Stiffness == Catch::Approx(1.0f));
         CHECK(Spring.Joints[2].DragForce == Catch::Approx(0.5f));
-        CHECK(Spring.Joints[2].GravityDir.y == Catch::Approx(-1.0f));
+        CHECK(Spring.Joints[2].GravityDirection.y == Catch::Approx(-1.0f));
         // The non-skinned tail node became a virtual tail in HairC's local space.
         CHECK(Spring.EndTailLocalOffset.y == Catch::Approx(-0.1f));
 
         // -Z -> +Z facing normalization rotates world-space gravity by 180 degrees around +Y while
         // joint-local collider offsets stay untouched.
-        const asset::SpringBoneSetDesc Flipped = cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, true);
+        const asset::SpringBoneSetDescription Flipped =
+            cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, true);
         REQUIRE(Flipped.Springs.size() == 1u);
-        CHECK(Flipped.Springs[0].Joints[0].GravityDir.x == Catch::Approx(-0.6f));
-        CHECK(Flipped.Springs[0].Joints[0].GravityDir.y == Catch::Approx(-0.8f));
+        CHECK(Flipped.Springs[0].Joints[0].GravityDirection.x == Catch::Approx(-0.6f));
+        CHECK(Flipped.Springs[0].Joints[0].GravityDirection.y == Catch::Approx(-0.8f));
         CHECK(Flipped.Colliders[0].Offset.z == Catch::Approx(0.02f));
 
         // .avatar.json round trip (and joint index resolution by name).
@@ -398,7 +400,7 @@ TEST_CASE(
         CHECK(Reloaded.SpringBones.Springs[0].Joints[2].JointIndex == 4);
         CHECK(Reloaded.SpringBones.Springs[0].CenterJointIndex == 1);
         CHECK(Reloaded.SpringBones.Springs[0].EndTailLocalOffset.y == Catch::Approx(-0.1f));
-        CHECK(Reloaded.SpringBones.Springs[0].Joints[0].GravityDir.x == Catch::Approx(0.6f));
+        CHECK(Reloaded.SpringBones.Springs[0].Joints[0].GravityDirection.x == Catch::Approx(0.6f));
         CHECK(Reloaded.SpringBones.Springs[0].Joints[0].MaxAngleRad == 0.0f);
         CHECK(Reloaded.SpringBones.Springs[0].Joints[1].MaxAngleRad == Catch::Approx(0.5f));
         CHECK(Reloaded.SpringBones.Springs[0].Joints[1].PosePull == Catch::Approx(0.1f));
@@ -442,7 +444,7 @@ TEST_CASE(
         CHECK(Raw.Springs[0].ExpandDescendants);
 
         // VRM 0.x models are normalized from -Z to +Z facing while cooking.
-        const asset::SpringBoneSetDesc Set = cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, true);
+        const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, true);
         REQUIRE(Set.Colliders.size() == 2u);
         CHECK(Set.Colliders[0].JointName == "Head");
         CHECK(Set.Colliders[0].Offset.z == Catch::Approx(-0.02f));
@@ -458,18 +460,18 @@ TEST_CASE(
         CHECK(Set.Springs[1].Name == "Hair#1");
         REQUIRE(Set.Springs[1].Joints.size() == 1u);
         CHECK(Set.Springs[1].Joints[0].JointName == "HairSide");
-        for (const asset::SpringBoneSpringDesc& Spring : Set.Springs) {
+        for (const asset::SpringBoneSpringDescription& Spring : Set.Springs) {
             CHECK(Spring.ColliderGroupIndices == std::vector<u32>{0u});
             CHECK(Spring.CenterJointName.empty());
             // Leaf bones swing toward a virtual tail 7 cm past the bone.
             CHECK(glm::length(Spring.EndTailLocalOffset) == Catch::Approx(0.07f).margin(1e-5));
-            for (const asset::SpringBoneJointDesc& Joint : Spring.Joints) {
+            for (const asset::SpringBoneJointDescription& Joint : Spring.Joints) {
                 CHECK(Joint.Stiffness == Catch::Approx(0.6f));
                 CHECK(Joint.GravityPower == Catch::Approx(0.2f));
                 CHECK(Joint.DragForce == Catch::Approx(0.3f));
                 CHECK(Joint.HitRadius == Catch::Approx(0.03f));
-                CHECK(Joint.GravityDir.x == Catch::Approx(-0.6f));
-                CHECK(Joint.GravityDir.y == Catch::Approx(-0.8f));
+                CHECK(Joint.GravityDirection.x == Catch::Approx(-0.6f));
+                CHECK(Joint.GravityDirection.y == Catch::Approx(-0.8f));
             }
         }
         // HairC hangs straight down from HairB, HairSide extends along +X from HairA.
@@ -490,7 +492,7 @@ TEST_CASE(
     "M6 cooked VRoid VRM 0.x sample carries normalized spring bone chains and colliders",
     "[asset][cooker][vrm][springbone][m6]"
 ) {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     core::JobSystem Jobs;
@@ -502,11 +504,11 @@ TEST_CASE(
 
     const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("vroid_sample_a/avatar");
     REQUIRE(Avatar != nullptr);
-    const asset::SkeletonLease SkelLease = Assets.AdoptLease(Assets.LoadSkeletonSync("vroid_sample_a/skeleton"));
-    const asset::SkeletonAssetPtr Skeleton = Assets.GetSkeleton(SkelLease);
+    const asset::SkeletonLease SkeletonLease = Assets.AdoptLease(Assets.LoadSkeletonSync("vroid_sample_a/skeleton"));
+    const asset::SkeletonAssetPtr Skeleton = Assets.GetSkeleton(SkeletonLease);
     REQUIRE(Skeleton != nullptr);
 
-    const asset::SpringBoneSetDesc& Set = Avatar->SpringBones;
+    const asset::SpringBoneSetDescription& Set = Avatar->SpringBones;
     REQUIRE_FALSE(Set.IsEmpty());
     // vroid_sample_a.vrm: 10 collider groups holding 22 sphere colliders, 10 bone groups.
     CHECK(Set.ColliderGroups.size() == 10u);
@@ -517,7 +519,7 @@ TEST_CASE(
     std::vector<core::Mat4> BindModel;
     asset::ComputeSkeletonBindModelMatrices(*Skeleton, BindModel);
 
-    for (const asset::SpringBoneColliderDesc& Collider : Set.Colliders) {
+    for (const asset::SpringBoneColliderDescription& Collider : Set.Colliders) {
         INFO("Collider joint: " << Collider.JointName);
         REQUIRE(Collider.JointIndex >= 0);
         CHECK(Skeleton->Joints[static_cast<usize>(Collider.JointIndex)].Name == Collider.JointName);
@@ -525,37 +527,37 @@ TEST_CASE(
         CHECK(Collider.Radius > 0.0f);
         CHECK(Collider.Radius < 0.5f);
         // Body colliders sit inside the normalized (+Y up, feet at Y = 0) character volume.
-        const core::Vec3 ModelPos{
+        const core::Vec3 ModelPosition{
             BindModel[static_cast<usize>(Collider.JointIndex)] * core::Vec4{Collider.Offset, 1.0f}
         };
-        CHECK(ModelPos.y > 0.3f);
-        CHECK(ModelPos.y < Avatar->TotalHeightM + 0.2f);
-        CHECK(std::abs(ModelPos.x) < 1.0f);
-        CHECK(std::abs(ModelPos.z) < 0.5f);
+        CHECK(ModelPosition.y > 0.3f);
+        CHECK(ModelPosition.y < Avatar->TotalHeightM + 0.2f);
+        CHECK(std::abs(ModelPosition.x) < 1.0f);
+        CHECK(std::abs(ModelPosition.z) < 0.5f);
     }
 
     bool AnyColliderGroupReferenced = false;
-    for (const asset::SpringBoneSpringDesc& Spring : Set.Springs) {
+    for (const asset::SpringBoneSpringDescription& Spring : Set.Springs) {
         INFO("Spring: " << Spring.Name);
         REQUIRE_FALSE(Spring.Joints.empty());
         AnyColliderGroupReferenced = AnyColliderGroupReferenced || !Spring.ColliderGroupIndices.empty();
-        for (const u32 GroupIdx : Spring.ColliderGroupIndices) {
-            CHECK(GroupIdx < Set.ColliderGroups.size());
+        for (const u32 GroupIndex : Spring.ColliderGroupIndices) {
+            CHECK(GroupIndex < Set.ColliderGroups.size());
         }
         // VRM 0.x leaf bones always get a 7 cm virtual tail.
         CHECK(glm::length(Spring.EndTailLocalOffset) == Catch::Approx(0.07f).margin(1e-4));
-        for (usize Idx = 0; Idx < Spring.Joints.size(); ++Idx) {
-            const asset::SpringBoneJointDesc& Joint = Spring.Joints[Idx];
+        for (usize Index = 0; Index < Spring.Joints.size(); ++Index) {
+            const asset::SpringBoneJointDescription& Joint = Spring.Joints[Index];
             REQUIRE(Joint.JointIndex >= 0);
             CHECK(Skeleton->Joints[static_cast<usize>(Joint.JointIndex)].Name == Joint.JointName);
-            CHECK(glm::length(Joint.GravityDir) == Catch::Approx(1.0f).margin(1e-4));
+            CHECK(glm::length(Joint.GravityDirection) == Catch::Approx(1.0f).margin(1e-4));
             CHECK(Joint.Stiffness >= 0.0f);
             CHECK(Joint.DragForce >= 0.0f);
             CHECK(Joint.DragForce <= 1.0f);
-            if (Idx > 0u) {
+            if (Index > 0u) {
                 CHECK(
                     Skeleton->Joints[static_cast<usize>(Joint.JointIndex)].ParentIndex ==
-                    Spring.Joints[Idx - 1u].JointIndex
+                    Spring.Joints[Index - 1u].JointIndex
                 );
             }
         }
@@ -585,14 +587,14 @@ TEST_CASE(
     Assets.Shutdown();
     Vfs.Shutdown();
     Jobs.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M6 SpringBone solver preserves bone lengths and converges to rest", "[anim][springbone][m6]") {
-    asset::SpringBoneSetDesc Desc{};
-    Desc.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.4f));
-    Desc.Springs.push_back(MakeRibbonSpring(1.0f, 0.0f, 0.4f, 0.0f));
-    SolverHarness Harness(Desc);
+    asset::SpringBoneSetDescription Description{};
+    Description.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.4f));
+    Description.Springs.push_back(MakeRibbonSpring(1.0f, 0.0f, 0.4f, 0.0f));
+    SolverHarness Harness(Description);
 
     REQUIRE(Harness.Rig.RigBuilt);
     CHECK(Harness.Rig.ChainCount == 2u);
@@ -611,7 +613,8 @@ TEST_CASE("M6 SpringBone solver preserves bone lengths and converges to rest", "
     const core::Vec3* TailBuffer = Harness.State.CurrentTails.data();
     f32 PeakDeviation = 0.0f;
     for (int Tick = 0; Tick < 12; ++Tick) {
-        Harness.Input.EntityWorldPos = Harness.Input.EntityWorldPos.Translated(core::Vec3{0.05f, 0.0f, 0.02f});
+        Harness.Input.EntityWorldPosition =
+            Harness.Input.EntityWorldPosition.Translated(core::Vec3{0.05f, 0.0f, 0.02f});
         Harness.Tick();
         PeakDeviation = std::max(PeakDeviation, Harness.MaxDeviationFromRest());
         CHECK(Harness.MaxBoneLengthError() < 1e-5f);
@@ -625,15 +628,15 @@ TEST_CASE("M6 SpringBone solver preserves bone lengths and converges to rest", "
     CHECK(Harness.MaxDeviationFromRest() < 1e-4f);
 
     // Non-spring joints are never touched and stepping never reallocates the state buffers.
-    CHECK(Harness.JointPos(HeadJoint) == Harness.RestPos(HeadJoint));
+    CHECK(Harness.JointPosition(HeadJoint) == Harness.RestPosition(HeadJoint));
     CHECK(Harness.State.CurrentTails.data() == TailBuffer);
 
     // Skinning palette stays consistent with the solved model matrices.
-    for (usize Idx = 0; Idx < Harness.Skeleton.Joints.size(); ++Idx) {
-        const core::Mat4 Expected = Harness.Model[Idx] * Harness.Skeleton.Joints[Idx].InverseBindMatrix;
-        for (int Col = 0; Col < 4; ++Col) {
+    for (usize Index = 0; Index < Harness.Skeleton.Joints.size(); ++Index) {
+        const core::Mat4 Expected = Harness.Model[Index] * Harness.Skeleton.Joints[Index].InverseBindMatrix;
+        for (int Column = 0; Column < 4; ++Column) {
             for (int Row = 0; Row < 4; ++Row) {
-                CHECK(Harness.Skin[Idx][Col][Row] == Expected[Col][Row]);
+                CHECK(Harness.Skin[Index][Column][Row] == Expected[Column][Row]);
             }
         }
     }
@@ -641,17 +644,17 @@ TEST_CASE("M6 SpringBone solver preserves bone lengths and converges to rest", "
 
 TEST_CASE("M6 SpringBone gravity and deterministic wind field displace chains", "[anim][springbone][m6]") {
     SECTION("Gravity droops a horizontal ribbon") {
-        asset::SpringBoneSetDesc Desc{};
-        Desc.Springs.push_back(MakeRibbonSpring(0.2f, 1.0f, 0.4f, 0.0f));
-        SolverHarness Harness(Desc);
+        asset::SpringBoneSetDescription Description{};
+        Description.Springs.push_back(MakeRibbonSpring(0.2f, 1.0f, 0.4f, 0.0f));
+        SolverHarness Harness(Description);
         for (int Tick = 0; Tick < 240; ++Tick) {
             Harness.Tick();
         }
-        CHECK(Harness.JointPos(RibCJoint).y < Harness.RestPos(RibCJoint).y - 0.05f);
+        CHECK(Harness.JointPosition(RibCJoint).y < Harness.RestPosition(RibCJoint).y - 0.05f);
         CHECK(Harness.MaxBoneLengthError() < 1e-5f);
 
         // The per-entity gravity multiplier (SpringBoneComponent.gravity_scale) scales the droop.
-        SolverHarness Weightless(Desc);
+        SolverHarness Weightless(Description);
         Weightless.Input.GravityScale = 0.0f;
         for (int Tick = 0; Tick < 240; ++Tick) {
             Weightless.Tick();
@@ -660,29 +663,29 @@ TEST_CASE("M6 SpringBone gravity and deterministic wind field displace chains", 
     }
 
     SECTION("Wind pushes a hanging chain downwind") {
-        asset::SpringBoneSetDesc Desc{};
-        Desc.Springs.push_back(MakeHairSpring(0.3f, 0.0f, 0.4f));
-        SolverHarness Harness(Desc);
+        asset::SpringBoneSetDescription Description{};
+        Description.Springs.push_back(MakeHairSpring(0.3f, 0.0f, 0.4f));
+        SolverHarness Harness(Description);
         Harness.Tuning.Wind.Direction = core::Vec3{1.0f, 0.0f, 0.0f};
         Harness.Tuning.Wind.Strength = 1.0f;
         Harness.Tuning.Wind.GustAmplitude = 0.5f;
         for (int Tick = 0; Tick < 240; ++Tick) {
             Harness.Tick();
         }
-        CHECK(Harness.JointPos(HairDJoint).x > Harness.RestPos(HairDJoint).x + 0.03f);
+        CHECK(Harness.JointPosition(HairDJoint).x > Harness.RestPosition(HairDJoint).x + 0.03f);
         CHECK(Harness.MaxBoneLengthError() < 1e-5f);
 
         // Wind is world-space: turning the character 180 degrees pushes it the other way in model space.
-        SolverHarness Turned(Desc);
+        SolverHarness Turned(Description);
         Turned.Tuning = Harness.Tuning;
-        Turned.Input.EntityWorldRot = glm::angleAxis(glm::radians(180.0f), core::Vec3{0.0f, 1.0f, 0.0f});
+        Turned.Input.EntityWorldRotation = glm::angleAxis(glm::radians(180.0f), core::Vec3{0.0f, 1.0f, 0.0f});
         for (int Tick = 0; Tick < 240; ++Tick) {
             Turned.Tick();
         }
-        CHECK(Turned.JointPos(HairDJoint).x < Turned.RestPos(HairDJoint).x - 0.03f);
+        CHECK(Turned.JointPosition(HairDJoint).x < Turned.RestPosition(HairDJoint).x - 0.03f);
 
         // SpringBoneComponent.wind_scale == 0 opts a character out of the wind field.
-        SolverHarness Sheltered(Desc);
+        SolverHarness Sheltered(Description);
         Sheltered.Tuning = Harness.Tuning;
         Sheltered.Input.WindScale = 0.0f;
         for (int Tick = 0; Tick < 60; ++Tick) {
@@ -699,22 +702,22 @@ TEST_CASE("M6 SpringBone gravity and deterministic wind field displace chains", 
         Wind.GustFrequencyHz = 0.5f;
         Wind.SpatialPhasePerMeter = 1.0f;
 
-        const core::DVec3 PosA{10.0, 1.5, -4.0};
-        const core::Vec3 Sample1 = anim::EvaluateSpringBoneWind(Wind, 3.25, PosA);
-        const core::Vec3 Sample2 = anim::EvaluateSpringBoneWind(Wind, 3.25, PosA);
+        const core::DVec3 PositionA{10.0, 1.5, -4.0};
+        const core::Vec3 Sample1 = anim::EvaluateSpringBoneWind(Wind, 3.25, PositionA);
+        const core::Vec3 Sample2 = anim::EvaluateSpringBoneWind(Wind, 3.25, PositionA);
         CHECK(Sample1.x == Sample2.x);
         CHECK(Sample1.y == 0.0f);
         CHECK(Sample1.z == 0.0f);
         // Bounded by strength +/- gust amplitude along the normalized direction.
         CHECK(Sample1.x >= 0.25f - 1e-5f);
         CHECK(Sample1.x <= 0.75f + 1e-5f);
-        CHECK(anim::EvaluateSpringBoneWind(Wind, 3.75, PosA).x != Sample1.x);
+        CHECK(anim::EvaluateSpringBoneWind(Wind, 3.75, PositionA).x != Sample1.x);
         CHECK(anim::EvaluateSpringBoneWind(Wind, 3.25, core::DVec3{11.0, 1.5, -4.0}).x != Sample1.x);
         // Positions on the same wave front (perpendicular to the wind) share the same gust phase.
         CHECK(anim::EvaluateSpringBoneWind(Wind, 3.25, core::DVec3{10.0, 9.0, 7.0}).x == Sample1.x);
 
         Wind.Direction = core::Vec3{0.0f, 0.0f, 0.0f};
-        CHECK(glm::length(anim::EvaluateSpringBoneWind(Wind, 3.25, PosA)) == 0.0f);
+        CHECK(glm::length(anim::EvaluateSpringBoneWind(Wind, 3.25, PositionA)) == 0.0f);
     }
 }
 
@@ -724,8 +727,8 @@ TEST_CASE("M6 SpringBone tails never end inside sphere or capsule colliders", "[
     constexpr f32 Tolerance = 1.5e-3f;
 
     const auto RunScenario = [&](bool UseCapsule, bool WithCollider, f32& OutMinClearance) {
-        asset::SpringBoneSetDesc Desc{};
-        asset::SpringBoneColliderDesc Collider{};
+        asset::SpringBoneSetDescription Description{};
+        asset::SpringBoneColliderDescription Collider{};
         Collider.JointName = "Root";
         Collider.Radius = ColliderRadius;
         if (UseCapsule) {
@@ -736,15 +739,17 @@ TEST_CASE("M6 SpringBone tails never end inside sphere or capsule colliders", "[
             Collider.Offset = core::Vec3{0.1f, 1.32f, 0.0f};
             Collider.Tail = Collider.Offset;
         }
-        Desc.Colliders.push_back(Collider);
-        Desc.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Body", .ColliderIndices = {0u}});
-        asset::SpringBoneSpringDesc Ribbon = MakeRibbonSpring(0.05f, 1.2f, 0.3f, HitRadius);
+        Description.Colliders.push_back(Collider);
+        Description.ColliderGroups.push_back(
+            asset::SpringBoneColliderGroupDescription{.Name = "Body", .ColliderIndices = {0u}}
+        );
+        asset::SpringBoneSpringDescription Ribbon = MakeRibbonSpring(0.05f, 1.2f, 0.3f, HitRadius);
         if (WithCollider) {
             Ribbon.ColliderGroupIndices.push_back(0u);
         }
-        Desc.Springs.push_back(std::move(Ribbon));
+        Description.Springs.push_back(std::move(Ribbon));
 
-        SolverHarness Harness(Desc);
+        SolverHarness Harness(Description);
         Harness.Tuning.Wind.Direction = core::Vec3{0.0f, 0.0f, 1.0f};
         Harness.Tuning.Wind.Strength = 0.15f;
         Harness.Tuning.Wind.GustAmplitude = 0.3f;
@@ -754,7 +759,8 @@ TEST_CASE("M6 SpringBone tails never end inside sphere or capsule colliders", "[
         for (int Tick = 0; Tick < 420; ++Tick) {
             // The character sways so the colliders (attached to Root) and the chain keep moving.
             const f64 Phase = static_cast<f64>(Tick) * 0.05;
-            Harness.Input.EntityWorldPos = core::WorldPos64{0.08 * std::sin(Phase), 0.0, 0.05 * std::cos(Phase * 1.7)};
+            Harness.Input.EntityWorldPosition =
+                core::WorldPos64{0.08 * std::sin(Phase), 0.0, 0.05 * std::cos(Phase * 1.7)};
             Harness.Tick();
             REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
 
@@ -763,7 +769,7 @@ TEST_CASE("M6 SpringBone tails never end inside sphere or capsule colliders", "[
             // Tails of the simulated joints RibA / RibB are the solved RibB / RibC joint positions.
             for (usize Tail = RibAJoint + 1u; Tail <= RibCJoint; ++Tail) {
                 const f32 Clearance =
-                    DistanceToSegment(Harness.JointPos(Tail), PointA, PointB) - (ColliderRadius + HitRadius);
+                    DistanceToSegment(Harness.JointPosition(Tail), PointA, PointB) - (ColliderRadius + HitRadius);
                 OutMinClearance = std::min(OutMinClearance, Clearance);
             }
         }
@@ -795,13 +801,13 @@ TEST_CASE("M8 SpringBone max angle cone and quality counters", "[anim][springbon
             const core::Vec3 RestUnderParent = glm::normalize(
                 core::Vec3{Harness.Model[Parent] * core::Vec4{Harness.LocalPoses[Joint + 1u].Translation, 0.0f}}
             );
-            const core::Vec3 Swung = glm::normalize(Harness.JointPos(Joint + 1u) - Harness.JointPos(Joint));
+            const core::Vec3 Swung = glm::normalize(Harness.JointPosition(Joint + 1u) - Harness.JointPosition(Joint));
             Worst = std::max(Worst, std::acos(std::clamp(glm::dot(RestUnderParent, Swung), -1.0f, 1.0f)));
         }
         return Worst;
     };
 
-    asset::SpringBoneSetDesc Free{};
+    asset::SpringBoneSetDescription Free{};
     Free.Springs.push_back(MakeRibbonSpring(0.05f, 2.0f, 0.4f, 0.0f));
     SolverHarness Unlimited(Free);
     for (int Tick = 0; Tick < 240; ++Tick) {
@@ -812,8 +818,8 @@ TEST_CASE("M8 SpringBone max angle cone and quality counters", "[anim][springbon
     CHECK(Unlimited.State.LastPenetrations == 0u);
 
     // ... while a MaxAngleRad limit keeps every tail inside its cone around the rest direction.
-    asset::SpringBoneSetDesc Limited = Free;
-    for (asset::SpringBoneJointDesc& Joint : Limited.Springs[0].Joints) {
+    asset::SpringBoneSetDescription Limited = Free;
+    for (asset::SpringBoneJointDescription& Joint : Limited.Springs[0].Joints) {
         Joint.MaxAngleRad = MaxAngle;
     }
     SolverHarness Clamped(Limited);
@@ -834,7 +840,7 @@ TEST_CASE("M8 SpringBone max angle cone and quality counters", "[anim][springbon
     CHECK(Clamped.State.LastMaxAngularSpeedRadPerSec < 0.1f * PeakSpeed);
 
     // Limits that cannot bind (>= pi) and negative / non-finite values are stored as unlimited.
-    asset::SpringBoneSetDesc Wide = Free;
+    asset::SpringBoneSetDescription Wide = Free;
     Wide.Springs[0].Joints[0].MaxAngleRad = 4.0f;
     Wide.Springs[0].Joints[1].MaxAngleRad = -1.0f;
     anim::SpringBoneRig WideRig;
@@ -844,14 +850,16 @@ TEST_CASE("M8 SpringBone max angle cone and quality counters", "[anim][springbon
     CHECK(WideRig.SimJoints[1].MaxAngleRad == 0.0f);
 
     // Penetration counter: a collider under the ribbon pushes tails out every substep.
-    asset::SpringBoneSetDesc Blocked = Free;
-    asset::SpringBoneColliderDesc Collider{};
+    asset::SpringBoneSetDescription Blocked = Free;
+    asset::SpringBoneColliderDescription Collider{};
     Collider.JointName = "Root";
     Collider.Radius = 0.1f;
     Collider.Offset = core::Vec3{0.25f, 1.38f, 0.0f};
     Collider.Tail = Collider.Offset;
     Blocked.Colliders.push_back(Collider);
-    Blocked.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Body", .ColliderIndices = {0u}});
+    Blocked.ColliderGroups.push_back(
+        asset::SpringBoneColliderGroupDescription{.Name = "Body", .ColliderIndices = {0u}}
+    );
     Blocked.Springs[0].ColliderGroupIndices.push_back(0u);
     SolverHarness Pushed(Blocked);
     for (int Tick = 0; Tick < 120; ++Tick) {
@@ -861,7 +869,7 @@ TEST_CASE("M8 SpringBone max angle cone and quality counters", "[anim][springbon
 
     // A zero-dt evaluation leaves the counters of the last committed tick untouched.
     const u32 Clamps = Clamped.State.LastAngleClamps;
-    Clamped.Input.DeltaSeconds = 0.0f;
+    Clamped.Input.DeltaSec = 0.0f;
     Clamped.Tick();
     CHECK(Clamped.State.LastAngleClamps == Clamps);
 }
@@ -870,20 +878,20 @@ TEST_CASE("M8 SpringBone substeps follow the animated pose through the tick", "[
     // The head shakes, then stops, swinging a hair chain against its angle limits. Substeps must move the joints
     // along the head's path: if the first substep took the whole tick's motion, the tails would get several times
     // the real velocity and the chain would whip harder the more substeps run (3.6x tip speed at 4 substeps).
-    asset::SpringBoneSetDesc Desc{};
-    Desc.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.4f));
-    for (asset::SpringBoneJointDesc& Joint : Desc.Springs[0].Joints) {
+    asset::SpringBoneSetDescription Description{};
+    Description.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.4f));
+    for (asset::SpringBoneJointDescription& Joint : Description.Springs[0].Joints) {
         Joint.MaxAngleRad = 0.3f;
     }
-    const auto PeakWhip = [&Desc](u32 Substeps) {
-        SolverHarness Harness(Desc);
+    const auto PeakWhip = [&Description](u32 Substeps) {
+        SolverHarness Harness(Description);
         Harness.Tuning.Substeps = Substeps;
         // The whole head motion turns into swing, so the chain whips as far as the angle limits allow.
         Harness.Tuning.AnchorInertiaScale = 1.0f;
         f32 PeakLag = 0.0f;
         f32 PeakSpeed = 0.0f;
-        core::Vec3 PrevTip{0.0f};
-        core::Vec3 PrevRestTip{0.0f};
+        core::Vec3 PreviousTip{0.0f};
+        core::Vec3 PreviousRestTip{0.0f};
         for (int Tick = 0; Tick < 150; ++Tick) {
             if (Tick < 90) {
                 const f32 Yaw = 0.7f * std::sin(static_cast<f32>(Tick) * (4.0f * std::numbers::pi_v<f32> / 60.0f));
@@ -896,13 +904,13 @@ TEST_CASE("M8 SpringBone substeps follow the animated pose through the tick", "[
             REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
             PeakLag = std::max(PeakLag, Harness.MaxDeviationFromRest());
             // Tip speed relative to the animated tip, measured tick to tick (independent of the substep size).
-            const core::Vec3 Tip = Harness.JointPos(HairDJoint);
-            const core::Vec3 RestTip = Harness.RestPos(HairDJoint);
+            const core::Vec3 Tip = Harness.JointPosition(HairDJoint);
+            const core::Vec3 RestTip = Harness.RestPosition(HairDJoint);
             if (Tick > 0) {
-                PeakSpeed = std::max(PeakSpeed, glm::length((Tip - PrevTip) - (RestTip - PrevRestTip)) * 60.0f);
+                PeakSpeed = std::max(PeakSpeed, glm::length((Tip - PreviousTip) - (RestTip - PreviousRestTip)) * 60.0f);
             }
-            PrevTip = Tip;
-            PrevRestTip = RestTip;
+            PreviousTip = Tip;
+            PreviousRestTip = RestTip;
         }
         // Settled: the chain hangs at rest again.
         CHECK(Harness.MaxDeviationFromRest() < 0.01f);
@@ -923,10 +931,10 @@ TEST_CASE("M8 SpringBone substeps follow the animated pose through the tick", "[
 TEST_CASE("M8 SpringBone chains ride their anchor bone by the anchor inertia share", "[anim][springbone][m8]") {
     // The head shakes with a hair chain hanging from it (no gravity, so only the head motion swings it). With
     // anchor inertia 0 the chain rides the head rigidly; at 0.2 only a fifth of the head motion is left behind.
-    asset::SpringBoneSetDesc Desc{};
-    Desc.Springs.push_back(MakeHairSpring(0.2f, 0.0f, 0.4f));
-    const auto PeakLag = [&Desc](f32 TuningScale, f32 EntityScale) {
-        SolverHarness Harness(Desc);
+    asset::SpringBoneSetDescription Description{};
+    Description.Springs.push_back(MakeHairSpring(0.2f, 0.0f, 0.4f));
+    const auto PeakLag = [&Description](f32 TuningScale, f32 EntityScale) {
+        SolverHarness Harness(Description);
         REQUIRE(Harness.Rig.AnchorJoints.size() == 1u);
         CHECK(Harness.Rig.AnchorJoints[0] == HeadJoint);
         for (const anim::SpringBoneSimJoint& Joint : Harness.Rig.SimJoints) {
@@ -968,19 +976,20 @@ TEST_CASE("M8 SpringBone pose pull returns soft chains to the animated pose", "[
     // KawaiiPhysics-style pull: with no VRM stiffness a shoved chain only comes back through PosePull, which moves
     // the tail a fixed share of the way to its animated position each 60 Hz step (rate-independent under substeps).
     const auto ShoveAndSettle = [](f32 PosePull, f32& OutPeak) {
-        asset::SpringBoneSetDesc Desc{};
-        Desc.Springs.push_back(MakeHairSpring(0.0f, 0.0f, 0.3f));
-        for (asset::SpringBoneJointDesc& Joint : Desc.Springs[0].Joints) {
+        asset::SpringBoneSetDescription Description{};
+        Description.Springs.push_back(MakeHairSpring(0.0f, 0.0f, 0.3f));
+        for (asset::SpringBoneJointDescription& Joint : Description.Springs[0].Joints) {
             Joint.PosePull = PosePull;
         }
-        SolverHarness Harness(Desc);
+        SolverHarness Harness(Description);
         REQUIRE(Harness.Rig.RigBuilt);
         for (const anim::SpringBoneSimJoint& Joint : Harness.Rig.SimJoints) {
             CHECK(Joint.PosePull == Catch::Approx(PosePull));
         }
         OutPeak = 0.0f;
         for (int Tick = 0; Tick < 12; ++Tick) {
-            Harness.Input.EntityWorldPos = Harness.Input.EntityWorldPos.Translated(core::Vec3{0.05f, 0.0f, 0.02f});
+            Harness.Input.EntityWorldPosition =
+                Harness.Input.EntityWorldPosition.Translated(core::Vec3{0.05f, 0.0f, 0.02f});
             Harness.Tick();
             OutPeak = std::max(OutPeak, Harness.MaxDeviationFromRest());
         }
@@ -1001,7 +1010,7 @@ TEST_CASE("M8 SpringBone pose pull returns soft chains to the animated pose", "[
     CHECK(Pulled < 1.0e-3f);
 
     // Rig build clamps out-of-range and non-finite values.
-    asset::SpringBoneSetDesc Bad{};
+    asset::SpringBoneSetDescription Bad{};
     Bad.Springs.push_back(MakeHairSpring(0.0f, 0.0f, 0.3f));
     Bad.Springs[0].Joints[0].PosePull = 4.0f;
     Bad.Springs[0].Joints[1].PosePull = std::numeric_limits<f32>::quiet_NaN();
@@ -1016,28 +1025,30 @@ TEST_CASE("M8 SpringBone linked strands clear a collider together", "[anim][spri
     const core::Vec3 Center{0.0f, 1.45f, -0.13f};
     constexpr f32 Radius = 0.05f;
     const auto Run = [&](bool Linked, f32& OutDistance, f32& OutNeighborSwing) {
-        asset::SpringBoneSetDesc Desc{};
-        Desc.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.5f));
-        Desc.Springs.push_back(MakeRibbonSpring(1.0f, 0.0f, 0.5f, 0.0f));
-        Desc.Springs[0].Joints[0].MaxAngleRad = 0.02f;
-        Desc.Springs[0].ColliderGroupIndices = {0u};
-        Desc.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Leg", .ColliderIndices = {0u}});
-        asset::SpringBoneColliderDesc Leg{};
+        asset::SpringBoneSetDescription Description{};
+        Description.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.5f));
+        Description.Springs.push_back(MakeRibbonSpring(1.0f, 0.0f, 0.5f, 0.0f));
+        Description.Springs[0].Joints[0].MaxAngleRad = 0.02f;
+        Description.Springs[0].ColliderGroupIndices = {0u};
+        Description.ColliderGroups.push_back(
+            asset::SpringBoneColliderGroupDescription{.Name = "Leg", .ColliderIndices = {0u}}
+        );
+        asset::SpringBoneColliderDescription Leg{};
         Leg.JointName = "Root";
         Leg.Offset = Center;
         Leg.Radius = Radius;
-        Desc.Colliders.push_back(Leg);
+        Description.Colliders.push_back(Leg);
         if (Linked) {
-            Desc.Springs[0].Joints[0].SideJointNames = {"RibA"};
-            Desc.Springs[1].Joints[0].SideJointNames = {"HairA", "Missing"};
+            Description.Springs[0].Joints[0].SideJointNames = {"RibA"};
+            Description.Springs[1].Joints[0].SideJointNames = {"HairA", "Missing"};
         }
-        SolverHarness Harness(Desc);
+        SolverHarness Harness(Description);
         for (int Tick = 0; Tick < 120; ++Tick) {
             Harness.Tick();
             REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
         }
-        OutDistance = glm::length(Harness.JointPos(HairAJoint + 1u) - Center);
-        OutNeighborSwing = glm::length(Harness.JointPos(RibAJoint + 1u) - Harness.RestPos(RibAJoint + 1u));
+        OutDistance = glm::length(Harness.JointPosition(HairAJoint + 1u) - Center);
+        OutNeighborSwing = glm::length(Harness.JointPosition(RibAJoint + 1u) - Harness.RestPosition(RibAJoint + 1u));
     };
     f32 LooseDistance = 0.0f;
     f32 LooseNeighbor = 0.0f;
@@ -1063,19 +1074,21 @@ TEST_CASE("M8 SpringBone colliders only push out penetration beyond the bind-pos
     // A body sphere already holds the hanging hair's tip in the bind pose (an MMD thigh body around a skirt). The
     // chain must not flip away from it on the first tick, yet the sphere must still push the hair once the body
     // moves further into it.
-    asset::SpringBoneSetDesc Desc{};
-    asset::SpringBoneColliderDesc Body{};
+    asset::SpringBoneSetDescription Description{};
+    asset::SpringBoneColliderDescription Body{};
     Body.JointName = "RibA";  // not simulated here, so its animated pose moves the sphere
     Body.Radius = 0.1f;
     // Sphere center at (0, 1.1, -0.04); the hair tip rests at (0, 1.15, -0.1), 0.078 m from it.
     Body.Offset = core::Vec3{-0.1f, -0.4f, -0.04f};
     Body.Tail = Body.Offset;
-    Desc.Colliders.push_back(Body);
-    Desc.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Body", .ColliderIndices = {0u}});
-    Desc.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.5f));
-    Desc.Springs[0].ColliderGroupIndices.push_back(0u);
+    Description.Colliders.push_back(Body);
+    Description.ColliderGroups.push_back(
+        asset::SpringBoneColliderGroupDescription{.Name = "Body", .ColliderIndices = {0u}}
+    );
+    Description.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.5f));
+    Description.Springs[0].ColliderGroupIndices.push_back(0u);
 
-    SolverHarness Harness(Desc);
+    SolverHarness Harness(Description);
     const anim::SpringBoneSimJoint& Last = Harness.Rig.SimJoints.back();
     REQUIRE(Last.ColliderRefCount == 1u);
     CHECK(Harness.Rig.ColliderAllowances[Last.ColliderAllowanceBegin] == Catch::Approx(0.1f - 0.0781f).margin(1e-3));
@@ -1098,20 +1111,22 @@ TEST_CASE("M8 SpringBone colliders only push out penetration beyond the bind-pos
 TEST_CASE("M8 SpringBone locked rigid chains only move for colliders", "[anim][springbone][m8]") {
     // An all-rigid hair chain (an MMD skirt strip on locked joints) with a body sphere: it becomes one locked rod
     // that holds its animated pose, gets pushed aside when the sphere moves into its tip, and snaps back after.
-    asset::SpringBoneSetDesc Desc{};
-    asset::SpringBoneColliderDesc Body{};
+    asset::SpringBoneSetDescription Description{};
+    asset::SpringBoneColliderDescription Body{};
     Body.JointName = "RibA";
     Body.Radius = 0.05f;
     Body.Offset = core::Vec3{-0.1f, -0.35f, -0.25f};  // (0, 1.15, -0.25): 0.15 m behind the hair tip
     Body.Tail = Body.Offset;
-    Desc.Colliders.push_back(Body);
-    Desc.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Body", .ColliderIndices = {0u}});
-    Desc.Springs.push_back(MakeHairSpring(1.0f, 1.0f, 0.5f));
-    Desc.Springs[0].ColliderGroupIndices.push_back(0u);
-    for (asset::SpringBoneJointDesc& Joint : Desc.Springs[0].Joints) {
+    Description.Colliders.push_back(Body);
+    Description.ColliderGroups.push_back(
+        asset::SpringBoneColliderGroupDescription{.Name = "Body", .ColliderIndices = {0u}}
+    );
+    Description.Springs.push_back(MakeHairSpring(1.0f, 1.0f, 0.5f));
+    Description.Springs[0].ColliderGroupIndices.push_back(0u);
+    for (asset::SpringBoneJointDescription& Joint : Description.Springs[0].Joints) {
         Joint.Rigid = true;
     }
-    SolverHarness Harness(Desc);
+    SolverHarness Harness(Description);
     REQUIRE(Harness.Rig.SimJoints.size() == 1u);
     CHECK(Harness.Rig.SimJoints[0].Locked);
     CHECK(Harness.Rig.SimJoints[0].TailPathCount == 3u);
@@ -1122,8 +1137,8 @@ TEST_CASE("M8 SpringBone locked rigid chains only move for colliders", "[anim][s
 
     Harness.LocalPoses[RibAJoint].Translation.z += 0.14f;  // the sphere now holds the tip
     Harness.Tick();
-    const core::Vec3 Sphere = Harness.JointPos(RibAJoint) + core::Vec3{-0.1f, -0.35f, -0.25f};
-    CHECK(glm::length(Harness.JointPos(HairDJoint) - Sphere) > 0.05f - 1e-4f);
+    const core::Vec3 Sphere = Harness.JointPosition(RibAJoint) + core::Vec3{-0.1f, -0.35f, -0.25f};
+    CHECK(glm::length(Harness.JointPosition(HairDJoint) - Sphere) > 0.05f - 1e-4f);
     CHECK(Harness.MaxDeviationFromRest() > 0.02f);
     REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
 
@@ -1135,32 +1150,36 @@ TEST_CASE("M8 SpringBone locked rigid chains only move for colliders", "[anim][s
 TEST_CASE("M8 SpringBone locked rods collide along their length and carry their colliders", "[anim][springbone][m8]") {
     // A locked hair rod hangs from (0, 1.6, -0.1) to (0, 1.15, -0.1). A sphere on RibA moves into the middle of the
     // rod (far from its tip), and a collider on HairD (the rod's end) follows the solved rod.
-    asset::SpringBoneSetDesc Desc{};
-    asset::SpringBoneColliderDesc Body{};
+    asset::SpringBoneSetDescription Description{};
+    asset::SpringBoneColliderDescription Body{};
     Body.JointName = "RibA";
     Body.Radius = 0.05f;
     Body.Offset = core::Vec3{-0.1f, -0.125f, -0.2f};  // (0, 1.375, -0.2): 0.1 m behind the middle of the rod
     Body.Tail = Body.Offset;
-    asset::SpringBoneColliderDesc HairEnd{};
+    asset::SpringBoneColliderDescription HairEnd{};
     HairEnd.JointName = "HairD";
     HairEnd.Radius = 0.02f;
     HairEnd.Offset = core::Vec3{0.4f, 0.35f, 0.1f};  // at the ribbon's tip (0.4, 1.5, 0) in the bind pose
     HairEnd.Tail = HairEnd.Offset;
-    Desc.Colliders = {Body, HairEnd};
-    Desc.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Body", .ColliderIndices = {0u}});
-    Desc.ColliderGroups.push_back(asset::SpringBoneColliderGroupDesc{.Name = "Hair", .ColliderIndices = {1u}});
-    Desc.Springs.push_back(MakeHairSpring(1.0f, 1.0f, 0.5f));
-    Desc.Springs[0].ColliderGroupIndices = {0u, 1u};
-    for (asset::SpringBoneJointDesc& Joint : Desc.Springs[0].Joints) {
+    Description.Colliders = {Body, HairEnd};
+    Description.ColliderGroups.push_back(
+        asset::SpringBoneColliderGroupDescription{.Name = "Body", .ColliderIndices = {0u}}
+    );
+    Description.ColliderGroups.push_back(
+        asset::SpringBoneColliderGroupDescription{.Name = "Hair", .ColliderIndices = {1u}}
+    );
+    Description.Springs.push_back(MakeHairSpring(1.0f, 1.0f, 0.5f));
+    Description.Springs[0].ColliderGroupIndices = {0u, 1u};
+    for (asset::SpringBoneJointDescription& Joint : Description.Springs[0].Joints) {
         Joint.Rigid = true;
     }
-    asset::SpringBoneSpringDesc Ribbon{};
+    asset::SpringBoneSpringDescription Ribbon{};
     Ribbon.Name = "Ribbon";
     Ribbon.Joints = {MakeSpringJoint("RibB", 1.0f, 0.0f, 0.5f, 0.0f), MakeSpringJoint("RibC", 1.0f, 0.0f, 0.5f, 0.0f)};
     Ribbon.ColliderGroupIndices.push_back(1u);
-    Desc.Springs.push_back(Ribbon);
+    Description.Springs.push_back(Ribbon);
 
-    SolverHarness Harness(Desc);
+    SolverHarness Harness(Description);
     REQUIRE(Harness.Rig.SimJoints.size() == 2u);
     const anim::SpringBoneSimJoint& Rod = Harness.Rig.SimJoints[0];
     REQUIRE(Rod.Locked);
@@ -1177,9 +1196,12 @@ TEST_CASE("M8 SpringBone locked rods collide along their length and carry their 
 
     Harness.LocalPoses[RibAJoint].Translation.z += 0.08f;  // sphere centre 0.02 m from the middle of the rod
     Harness.Tick();
-    const core::Vec3 Sphere = Harness.JointPos(RibAJoint) + core::Vec3{-0.1f, -0.125f, -0.2f};
-    CHECK(DistanceToSegment(Sphere, Harness.JointPos(HairAJoint + 1u), Harness.JointPos(HairDJoint)) > 0.05f - 1e-3f);
-    CHECK(glm::length(Harness.JointPos(HairDJoint) - Harness.RestPos(HairDJoint)) > 0.02f);
+    const core::Vec3 Sphere = Harness.JointPosition(RibAJoint) + core::Vec3{-0.1f, -0.125f, -0.2f};
+    CHECK(
+        DistanceToSegment(Sphere, Harness.JointPosition(HairAJoint + 1u), Harness.JointPosition(HairDJoint)) >
+        0.05f - 1e-3f
+    );
+    CHECK(glm::length(Harness.JointPosition(HairDJoint) - Harness.RestPosition(HairDJoint)) > 0.02f);
     REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
     // The rod's collider rides the solved rod end, not its animated pose.
     const core::Vec3 Carried{Harness.Model[HairDJoint] * core::Vec4{0.4f, 0.35f, 0.1f, 1.0f}};
@@ -1192,15 +1214,15 @@ TEST_CASE("M8 SpringBone locked rods collide along their length and carry their 
 TEST_CASE("M8 SpringBone rigid joints swing with the joint above them", "[anim][springbone][m8]") {
     // HairB and HairC are rigid (MMD joints with no rotation range): HairA aims at HairD, and the three
     // bones stay a straight rod while sideways gravity swings it.
-    asset::SpringBoneSetDesc Desc{};
-    Desc.Springs.push_back(MakeHairSpring(0.05f, 0.0f, 0.4f));
-    Desc.Springs[0].Joints[1].Rigid = true;
-    Desc.Springs[0].Joints[2].Rigid = true;
-    for (asset::SpringBoneJointDesc& Joint : Desc.Springs[0].Joints) {
+    asset::SpringBoneSetDescription Description{};
+    Description.Springs.push_back(MakeHairSpring(0.05f, 0.0f, 0.4f));
+    Description.Springs[0].Joints[1].Rigid = true;
+    Description.Springs[0].Joints[2].Rigid = true;
+    for (asset::SpringBoneJointDescription& Joint : Description.Springs[0].Joints) {
         Joint.GravityPower = 2.0f;
-        Joint.GravityDir = core::Vec3{1.0f, 0.0f, 0.0f};
+        Joint.GravityDirection = core::Vec3{1.0f, 0.0f, 0.0f};
     }
-    SolverHarness Harness(Desc);
+    SolverHarness Harness(Description);
     REQUIRE(Harness.Rig.SimJoints.size() == 1u);
     CHECK(Harness.Rig.SimJoints[0].JointIndex == HairAJoint);
     CHECK(Harness.Rig.SimJoints[0].TailPathCount == 3u);
@@ -1210,17 +1232,19 @@ TEST_CASE("M8 SpringBone rigid joints swing with the joint above them", "[anim][
         REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
     }
     // Swung far to +X ...
-    CHECK(Harness.JointPos(HairDJoint).x - Harness.RestPos(HairDJoint).x > 0.2f);
+    CHECK(Harness.JointPosition(HairDJoint).x - Harness.RestPosition(HairDJoint).x > 0.2f);
     // ... as one straight rod: every rigid bone keeps its rest angle to the bone above it.
-    const core::Vec3 RodDirection = glm::normalize(Harness.JointPos(HairDJoint) - Harness.JointPos(HairAJoint + 1u));
+    const core::Vec3 RodDirection =
+        glm::normalize(Harness.JointPosition(HairDJoint) - Harness.JointPosition(HairAJoint + 1u));
     for (usize Joint = HairAJoint + 1u; Joint < HairDJoint; ++Joint) {
-        const core::Vec3 BoneDirection = glm::normalize(Harness.JointPos(Joint + 1u) - Harness.JointPos(Joint));
+        const core::Vec3 BoneDirection =
+            glm::normalize(Harness.JointPosition(Joint + 1u) - Harness.JointPosition(Joint));
         CHECK(glm::dot(BoneDirection, RodDirection) > 0.99999f);
     }
 
     // A chain that is rigid all the way down is not simulated at all.
-    asset::SpringBoneSetDesc AllRigid = Desc;
-    for (asset::SpringBoneJointDesc& Joint : AllRigid.Springs[0].Joints) {
+    asset::SpringBoneSetDescription AllRigid = Description;
+    for (asset::SpringBoneJointDescription& Joint : AllRigid.Springs[0].Joints) {
         Joint.Rigid = true;
     }
     SolverHarness Frozen(AllRigid);
@@ -1230,7 +1254,7 @@ TEST_CASE("M8 SpringBone rigid joints swing with the joint above them", "[anim][
     CHECK(Frozen.MaxDeviationFromRest() < 1e-6f);
 
     // A rigid run at the end of a chain with a virtual tail: the last swinging joint aims at that tail.
-    asset::SpringBoneSetDesc VirtualEnd{};
+    asset::SpringBoneSetDescription VirtualEnd{};
     VirtualEnd.Springs.push_back(MakeHairSpring(0.05f, 2.0f, 0.4f));
     VirtualEnd.Springs[0].Joints[3].Rigid = true;
     VirtualEnd.Springs[0].EndTailLocalOffset = core::Vec3{0.0f, -0.1f, 0.0f};
@@ -1243,20 +1267,20 @@ TEST_CASE("M8 SpringBone rigid joints swing with the joint above them", "[anim][
 TEST_CASE("M6 SpringBone inertia clamp, teleport reset, and anim LOD catch-up", "[anim][springbone][m6]") {
     // Zero stiffness / gravity and full drag: after one tick the tail is exactly the world-anchored
     // previous tail re-projected onto the bone, which isolates the root-motion inertia handling.
-    asset::SpringBoneSetDesc Desc{};
-    Desc.Springs.push_back(MakeHairSpring(0.0f, 0.0f, 1.0f));
+    asset::SpringBoneSetDescription Description{};
+    Description.Springs.push_back(MakeHairSpring(0.0f, 0.0f, 1.0f));
 
     const auto LateralLagAfterMove = [&](f32 ClampDistanceM, f64 MoveDistanceM) {
-        SolverHarness Harness(Desc);
+        SolverHarness Harness(Description);
         Harness.Tuning.Substeps = 1u;
         Harness.Tuning.InertiaClampDistanceM = ClampDistanceM;
         Harness.Tick();
-        Harness.Input.EntityWorldPos = core::WorldPos64{MoveDistanceM, 0.0, 0.0};
+        Harness.Input.EntityWorldPosition = core::WorldPos64{MoveDistanceM, 0.0, 0.0};
         Harness.Tick();
         CHECK(Harness.State.ResetCount == 0u);
         CHECK(Harness.MaxBoneLengthError() < 1e-5f);
         // HairB (tail of HairA) lags behind in model space (-X) by at most the clamped distance.
-        return Harness.RestPos(HairAJoint + 1u).x - Harness.JointPos(HairAJoint + 1u).x;
+        return Harness.RestPosition(HairAJoint + 1u).x - Harness.JointPosition(HairAJoint + 1u).x;
     };
 
     const f32 SmallMoveLag = LateralLagAfterMove(0.25f, 0.01);
@@ -1270,20 +1294,20 @@ TEST_CASE("M6 SpringBone inertia clamp, teleport reset, and anim LOD catch-up", 
     CHECK(UnclampedLag > 0.08f);
 
     SECTION("Teleport resets the spring state instead of whipping the chain") {
-        SolverHarness Harness(Desc);
+        SolverHarness Harness(Description);
         Harness.Tick();
-        Harness.Input.EntityWorldPos = core::WorldPos64{0.05, 0.0, 0.0};
+        Harness.Input.EntityWorldPosition = core::WorldPos64{0.05, 0.0, 0.0};
         Harness.Tick();
         CHECK(Harness.MaxDeviationFromRest() > 0.01f);
 
-        Harness.Input.EntityWorldPos = core::WorldPos64{500.0, 20.0, -300.0};
+        Harness.Input.EntityWorldPosition = core::WorldPos64{500.0, 20.0, -300.0};
         Harness.Tick();
         CHECK(Harness.State.ResetCount == 1u);
         CHECK(Harness.MaxDeviationFromRest() < 1e-6f);
         CHECK(Harness.State.SimInitialized);
 
         // Explicit reset (ragdoll hand-off path) behaves the same.
-        Harness.Input.EntityWorldPos = core::WorldPos64{500.04, 20.0, -300.0};
+        Harness.Input.EntityWorldPosition = core::WorldPos64{500.04, 20.0, -300.0};
         Harness.Tick();
         CHECK(Harness.MaxDeviationFromRest() > 0.01f);
         anim::ResetSpringBoneSimulation(Harness.State);
@@ -1293,71 +1317,71 @@ TEST_CASE("M6 SpringBone inertia clamp, teleport reset, and anim LOD catch-up", 
     }
 
     SECTION("Sudden turns are clamped per tick") {
-        SolverHarness Harness(Desc);
+        SolverHarness Harness(Description);
         Harness.Tuning.Substeps = 1u;
         Harness.Tuning.InertiaClampAngleDeg = 5.0f;
         Harness.Tick();
-        Harness.Input.EntityWorldRot = glm::angleAxis(glm::radians(120.0f), core::Vec3{0.0f, 1.0f, 0.0f});
+        Harness.Input.EntityWorldRotation = glm::angleAxis(glm::radians(120.0f), core::Vec3{0.0f, 1.0f, 0.0f});
         Harness.Tick();
         // HairA sits 0.1 m behind the head: a 5 degree world-anchored lag moves its tail ~0.9 cm,
         // whereas an unclamped 120 degree snap would move it ~17 cm.
-        const f32 Lag = glm::length(Harness.JointPos(HairAJoint + 1u) - Harness.RestPos(HairAJoint + 1u));
+        const f32 Lag = glm::length(Harness.JointPosition(HairAJoint + 1u) - Harness.RestPosition(HairAJoint + 1u));
         CHECK(Lag > 0.002f);
         CHECK(Lag < 0.02f);
         CHECK(Harness.MaxBoneLengthError() < 1e-5f);
     }
 
     SECTION("Throttled evaluations catch up with a bounded number of substeps") {
-        SolverHarness Harness(Desc);
+        SolverHarness Harness(Description);
         Harness.Tuning.Substeps = 2u;
         Harness.Tuning.MaxCatchUpTicks = 4u;
         Harness.Tick();
         CHECK(Harness.State.LastSubsteps == 2u);
 
-        Harness.Input.DeltaSeconds = 4.0f / 60.0f;  // quarter-rate anim LOD
+        Harness.Input.DeltaSec = 4.0f / 60.0f;  // quarter-rate anim LOD
         Harness.Tick();
         CHECK(Harness.State.LastSubsteps == 8u);
 
-        Harness.Input.DeltaSeconds = 30.0f / 60.0f;  // long hitch
+        Harness.Input.DeltaSec = 30.0f / 60.0f;  // long hitch
         Harness.Tick();
         CHECK(Harness.State.LastSubsteps == 8u);
         CHECK(Harness.MaxBoneLengthError() < 1e-5f);
 
         // Zero-dt (paused) evaluation holds the current swing without simulating.
-        Harness.Input.DeltaSeconds = 1.0f / 60.0f;
-        Harness.Input.EntityWorldPos = core::WorldPos64{0.04, 0.0, 0.0};
+        Harness.Input.DeltaSec = 1.0f / 60.0f;
+        Harness.Input.EntityWorldPosition = core::WorldPos64{0.04, 0.0, 0.0};
         Harness.Tick();
-        const core::Vec3 SwungPos = Harness.JointPos(HairDJoint);
+        const core::Vec3 SwungPosition = Harness.JointPosition(HairDJoint);
         CHECK(Harness.MaxDeviationFromRest() > 0.01f);
-        Harness.Input.DeltaSeconds = 0.0f;
+        Harness.Input.DeltaSec = 0.0f;
         Harness.Tick();
         CHECK(Harness.State.LastSubsteps == 0u);
-        CHECK(glm::length(Harness.JointPos(HairDJoint) - SwungPos) < 1e-6f);
+        CHECK(glm::length(Harness.JointPosition(HairDJoint) - SwungPosition) < 1e-6f);
     }
 }
 
 TEST_CASE("M7 SpringBone zero-dt evaluations never change later ticks", "[anim][springbone][m7]") {
     // Offscreen capture and paused frames evaluate the pose with dt = 0. Those evaluations must be
     // read-only, otherwise capturing a frame changes the swing of every following frame.
-    asset::SpringBoneSetDesc Desc{};
-    Desc.Springs.push_back(MakeHairSpring(0.2f, 0.5f, 0.1f));
+    asset::SpringBoneSetDescription Description{};
+    Description.Springs.push_back(MakeHairSpring(0.2f, 0.5f, 0.1f));
 
-    SolverHarness Plain(Desc);
-    SolverHarness Captured(Desc);
+    SolverHarness Plain(Description);
+    SolverHarness Captured(Description);
     for (int Frame = 0; Frame < 30; ++Frame) {
-        const core::WorldPos64 Pos{0.01 * static_cast<f64>(Frame), 0.0, 0.0};
-        Plain.Input.EntityWorldPos = Pos;
-        Captured.Input.EntityWorldPos = Pos;
+        const core::WorldPos64 Position{0.01 * static_cast<f64>(Frame), 0.0, 0.0};
+        Plain.Input.EntityWorldPosition = Position;
+        Captured.Input.EntityWorldPosition = Position;
         if (Frame % 3 == 0) {
-            Captured.Input.DeltaSeconds = 0.0f;
+            Captured.Input.DeltaSec = 0.0f;
             Captured.Tick();
-            Captured.Input.DeltaSeconds = 1.0f / 60.0f;
+            Captured.Input.DeltaSec = 1.0f / 60.0f;
         }
         Plain.Tick();
         Captured.Tick();
-        for (usize Idx = 0; Idx < Plain.Skeleton.Joints.size(); ++Idx) {
-            INFO("frame " << Frame << " joint " << Idx);
-            CHECK(glm::length(Plain.JointPos(Idx) - Captured.JointPos(Idx)) == 0.0f);
+        for (usize Index = 0; Index < Plain.Skeleton.Joints.size(); ++Index) {
+            INFO("frame " << Frame << " joint " << Index);
+            CHECK(glm::length(Plain.JointPosition(Index) - Captured.JointPosition(Index)) == 0.0f);
         }
     }
     CHECK(Plain.MaxDeviationFromRest() > 0.001f);
@@ -1365,13 +1389,13 @@ TEST_CASE("M7 SpringBone zero-dt evaluations never change later ticks", "[anim][
     // Re-evaluating the same pose with dt = 0 (paused frame, capture after the last tick) reproduces
     // the last tick's matrices bit for bit.
     const std::vector<core::Mat4> TickModel = Plain.Model;
-    Plain.Input.DeltaSeconds = 0.0f;
+    Plain.Input.DeltaSec = 0.0f;
     Plain.Tick();
     CHECK(std::memcmp(TickModel.data(), Plain.Model.data(), TickModel.size() * sizeof(core::Mat4)) == 0);
 
     // A zero-dt evaluation before the first tick must not initialize the simulation either.
-    SolverHarness Early(Desc);
-    Early.Input.DeltaSeconds = 0.0f;
+    SolverHarness Early(Description);
+    Early.Input.DeltaSec = 0.0f;
     Early.Tick();
     CHECK_FALSE(Early.State.SimInitialized);
 }
@@ -1457,14 +1481,15 @@ TEST_CASE(
     "M6 SpringBone 'springbone' tuning domain: Runtime registration, Agent tuning.patch, and Hot Reload",
     "[anim][springbone][tuning][agent][hotreload][m6]"
 ) {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    const std::filesystem::path TempContent = plana::test::MakeUniqueTempPath("plana_m6_springbone_hotreload");
+    const std::filesystem::path TemporaryContent =
+        plana::test::MakeUniqueTemporaryPath("plana_m6_springbone_hotreload");
     std::error_code Ec;
-    std::filesystem::remove_all(TempContent, Ec);
-    std::filesystem::create_directories(TempContent / "config", Ec);
-    const std::filesystem::path ConfigPath = TempContent / "config" / "humanoid_springbone.springbone.json";
+    std::filesystem::remove_all(TemporaryContent, Ec);
+    std::filesystem::create_directories(TemporaryContent / "config", Ec);
+    const std::filesystem::path ConfigPath = TemporaryContent / "config" / "humanoid_springbone.springbone.json";
 
     const auto WriteConfig = [&](const nlohmann::json& Root) {
         std::ofstream Out(ConfigPath, std::ios::binary | std::ios::trunc);
@@ -1473,13 +1498,13 @@ TEST_CASE(
     WriteConfig(nlohmann::json{{"schema_version", 1}, {"solver", {{"substeps", 3}}}, {"wind", {{"strength", 0.33}}}});
 
     runtime::Runtime Engine;
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m6-springbone-tuning";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Disabled;
-    Cfg.ContentRootDirectory = TempContent.generic_string();
-    Cfg.EnableHotReload = true;
-    REQUIRE(Engine.Initialize(Cfg));
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-m6-springbone-tuning";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.ContentRootDirectory = TemporaryContent.generic_string();
+    Config.EnableHotReload = true;
+    REQUIRE(Engine.Initialize(Config));
 
     // 1. Domain registered and the declarative config was loaded at startup.
     REQUIRE(Engine.GetTuningRegistry().HasDomain("springbone"));
@@ -1515,14 +1540,14 @@ TEST_CASE(
     CHECK(BadPatch.contains("error"));
     CHECK(Store.GetRevision() == RevisionBeforePatch + 1u);
 
-    const nlohmann::json GetResp = Dispatcher.ExecuteRequest({
+    const nlohmann::json GetResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning.get"},
         {"params", {{"domain", "springbone"}}},
     });
-    REQUIRE(GetResp.contains("result"));
-    CHECK(GetResp["result"].dump().find("gust_amplitude") != std::string::npos);
+    REQUIRE(GetResponse.contains("result"));
+    CHECK(GetResponse["result"].dump().find("gust_amplitude") != std::string::npos);
 
     CHECK(Engine.GetAnimation().Inspect()["spring_bones"]["tuning_revision"] == Store.GetRevision());
 
@@ -1557,15 +1582,15 @@ TEST_CASE(
     CHECK(Store.GetParams().Substeps == 5u);
 
     Engine.Shutdown();
-    std::filesystem::remove_all(TempContent, Ec);
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    std::filesystem::remove_all(TemporaryContent, Ec);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
     "M6 SpringBoneComponent is opt-in: M5 showcase pose unchanged unless a scene adds the component",
     "[anim][springbone][scene][m6]"
 ) {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     enum class Variant : u8 {
@@ -1575,7 +1600,7 @@ TEST_CASE(
     };
 
     constexpr int FrameCount = 90;
-    const auto RunVariant = [&](Variant Mode, nlohmann::json& OutAnimInspect, nlohmann::json& OutEntityInspect) {
+    const auto RunVariant = [&](Variant Mode, nlohmann::json& OutAnimationInspect, nlohmann::json& OutEntityInspect) {
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(MakeM5SceneConfig("plana-m6-springbone-optin", 2u)));
         world::World& W = Engine.GetWorld();
@@ -1590,29 +1615,29 @@ TEST_CASE(
         for (int Frame = 0; Frame < FrameCount; ++Frame) {
             REQUIRE(Engine.StepFrame());
         }
-        OutAnimInspect = Engine.GetAnimation().Inspect();
+        OutAnimationInspect = Engine.GetAnimation().Inspect();
         OutEntityInspect = Engine.GetAnimation().InspectEntity(W, Hero);
         const u64 Hash = HashSkinningPalettes(Engine);
         Engine.Shutdown();
         return Hash;
     };
 
-    nlohmann::json BaseAnim;
+    nlohmann::json BaseAnimation;
     nlohmann::json BaseEntity;
-    const u64 BaseHash = RunVariant(Variant::SceneAsAuthored, BaseAnim, BaseEntity);
-    CHECK(BaseAnim["spring_bones"]["last_simulated_entities"] == 0u);
-    CHECK(BaseAnim["spring_bones"]["last_simulated_joints"] == 0u);
+    const u64 BaseHash = RunVariant(Variant::SceneAsAuthored, BaseAnimation, BaseEntity);
+    CHECK(BaseAnimation["spring_bones"]["last_simulated_entities"] == 0u);
+    CHECK(BaseAnimation["spring_bones"]["last_simulated_joints"] == 0u);
     CHECK(BaseEntity["spring_bones"]["has_component"] == false);
     CHECK(BaseEntity["spring_bones"]["enabled"] == false);
     CHECK(BaseEntity["spring_bones"]["joint_count"] == 0u);
     CHECK(BaseEntity["spring_bones"]["avatar_spring_count"].get<u32>() >= 10u);
 
-    nlohmann::json OnAnim;
+    nlohmann::json OnAnimation;
     nlohmann::json OnEntity;
-    const u64 OnHash = RunVariant(Variant::ComponentEnabled, OnAnim, OnEntity);
-    CHECK(OnAnim["spring_bones"]["last_simulated_entities"] == 1u);
-    CHECK(OnAnim["spring_bones"]["last_simulated_joints"].get<u32>() >= 30u);
-    CHECK(OnAnim["spring_bones"]["last_joints_over_budget"] == 0u);
+    const u64 OnHash = RunVariant(Variant::ComponentEnabled, OnAnimation, OnEntity);
+    CHECK(OnAnimation["spring_bones"]["last_simulated_entities"] == 1u);
+    CHECK(OnAnimation["spring_bones"]["last_simulated_joints"].get<u32>() >= 30u);
+    CHECK(OnAnimation["spring_bones"]["last_joints_over_budget"] == 0u);
     CHECK(OnEntity["spring_bones"]["enabled"] == true);
     CHECK(OnEntity["spring_bones"]["simulating"] == true);
     CHECK(OnEntity["spring_bones"]["chain_count"].get<u32>() >= 10u);
@@ -1622,19 +1647,19 @@ TEST_CASE(
     CHECK(OnEntity["spring_bones"].contains("tuning_revision"));
     CHECK(OnHash != BaseHash);  // hair / cloth actually moved (default wind + gravity)
 
-    nlohmann::json OffAnim;
-    nlohmann::json OffEntity;
-    const u64 OffHash = RunVariant(Variant::ComponentDisabled, OffAnim, OffEntity);
-    CHECK(OffAnim["spring_bones"]["last_simulated_entities"] == 0u);
-    CHECK(OffEntity["spring_bones"]["has_component"] == true);
-    CHECK(OffEntity["spring_bones"]["enabled"] == false);
-    CHECK(OffHash == BaseHash);  // bit-identical palettes to the untouched M5 scene
+    nlohmann::json DisabledAnimation;
+    nlohmann::json DisabledEntity;
+    const u64 DisabledHash = RunVariant(Variant::ComponentDisabled, DisabledAnimation, DisabledEntity);
+    CHECK(DisabledAnimation["spring_bones"]["last_simulated_entities"] == 0u);
+    CHECK(DisabledEntity["spring_bones"]["has_component"] == true);
+    CHECK(DisabledEntity["spring_bones"]["enabled"] == false);
+    CHECK(DisabledHash == BaseHash);  // bit-identical palettes to the untouched M5 scene
 
     // Scene opt-in JSON shape (what a .scene.json entity must carry).
     world::World Authoring(0x5B0BULL);
     anim::AnimationSystem::RegisterComponents(Authoring);
-    const world::EntityId Ent = Authoring.CreateEntity("SpringAuthored");
-    auto& Spring = Authoring.AddOrReplace<anim::SpringBoneComponent>(Ent);
+    const world::EntityId Entity = Authoring.CreateEntity("SpringAuthored");
+    auto& Spring = Authoring.AddOrReplace<anim::SpringBoneComponent>(Entity);
     Spring.WindScale = 1.5f;
     Spring.StiffnessScale = 0.8f;
     Spring.GravityScale = 1.2f;
@@ -1652,14 +1677,14 @@ TEST_CASE(
     anim::AnimationSystem::RegisterComponents(Reloaded);
     std::string LoadError;
     REQUIRE(world::SceneSerializer::LoadFromJson(Reloaded, Saved, LoadError));
-    const world::EntityId ReloadedEnt = Reloaded.FindEntityByName("SpringAuthored");
-    REQUIRE(ReloadedEnt.IsValid());
-    const auto* ReloadedSpring = Reloaded.TryGet<anim::SpringBoneComponent>(ReloadedEnt);
+    const world::EntityId ReloadedEntity = Reloaded.FindEntityByName("SpringAuthored");
+    REQUIRE(ReloadedEntity.IsValid());
+    const auto* ReloadedSpring = Reloaded.TryGet<anim::SpringBoneComponent>(ReloadedEntity);
     REQUIRE(ReloadedSpring != nullptr);
     CHECK(ReloadedSpring->WindScale == Catch::Approx(1.5f));
     CHECK(ReloadedSpring->Enabled);
 
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -1667,7 +1692,7 @@ TEST_CASE(
     "(0.0 error)",
     "[anim][springbone][determinism][m6]"
 ) {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     constexpr usize FrameCount = 1000u;
@@ -1695,12 +1720,12 @@ TEST_CASE(
             PatchError
         ));
 
-        physics::RagdollTuningStore& RagStore = OutEngine.GetPhysics().GetRagdollTuning();
-        physics::RagdollTuningParams DetHeroProf = RagStore.GetProfile("default");
-        DetHeroProf.MinActiveDurationSec = 0.45f;
-        DetHeroProf.SettleRequiredDurationSec = 0.35f;
-        DetHeroProf.GetUpDurationSec = 0.55f;
-        RagStore.SetProfile("det_hero", DetHeroProf);
+        physics::RagdollTuningStore& RagdollStore = OutEngine.GetPhysics().GetRagdollTuning();
+        physics::RagdollTuningParams DeterministicHeroProfile = RagdollStore.GetProfile("default");
+        DeterministicHeroProfile.MinActiveDurationSec = 0.45f;
+        DeterministicHeroProfile.SettleRequiredDurationSec = 0.35f;
+        DeterministicHeroProfile.GetUpDurationSec = 0.55f;
+        RagdollStore.SetProfile("det_hero", DeterministicHeroProfile);
 
         world::World& W = OutEngine.GetWorld();
         const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
@@ -1710,26 +1735,26 @@ TEST_CASE(
         // Extra VRoid characters (>= 4 anim work items => JobSystem::ParallelFor path) on scripted
         // kinematic circling / spinning paths with per-entity SpringBone multipliers.
         std::vector<world::EntityId> Dancers;
-        for (int Idx = 0; Idx < ExtraDancers; ++Idx) {
-            const world::EntityId Ent = W.CreateEntity("SpringDancer_" + std::to_string(Idx));
-            auto& Transform = W.AddOrReplace<world::TransformComponent>(Ent);
-            Transform.Position = core::WorldPos64{12.0 + 3.0 * static_cast<f64>(Idx), 0.0, -20.0};
-            auto& SkelMesh = W.AddOrReplace<anim::SkeletalMeshComponent>(Ent);
-            SkelMesh.MeshAssetPath = "vroid_sample_a";
-            SkelMesh.SkeletonAssetPath = "vroid_sample_a/skeleton";
-            SkelMesh.AvatarAssetPath = "vroid_sample_a/avatar";
-            auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Ent);
-            Animator.Mode = anim::AnimPlaybackMode::AnimGraph;
-            Animator.AnimGraphProfile = "default";
-            Animator.LocalMoveVelocity = core::Vec2{0.0f, 1.2f + 0.6f * static_cast<f32>(Idx)};
-            Animator.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Idx);
-            Animator.CurrentTimeSeconds = 0.11f * static_cast<f32>(Idx);
-            auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Ent);
-            Spring.WindScale = 0.5f + 0.25f * static_cast<f32>(Idx);
-            Spring.StiffnessScale = 0.6f + 0.1f * static_cast<f32>(Idx);
-            Spring.GravityScale = 1.0f + 0.2f * static_cast<f32>(Idx);
-            Spring.DragScale = 0.8f + 0.05f * static_cast<f32>(Idx);
-            Dancers.push_back(Ent);
+        for (int Index = 0; Index < ExtraDancers; ++Index) {
+            const world::EntityId Entity = W.CreateEntity("SpringDancer_" + std::to_string(Index));
+            auto& Transform = W.AddOrReplace<world::TransformComponent>(Entity);
+            Transform.Position = core::WorldPos64{12.0 + 3.0 * static_cast<f64>(Index), 0.0, -20.0};
+            auto& SkeletonMesh = W.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
+            SkeletonMesh.MeshAssetPath = "vroid_sample_a";
+            SkeletonMesh.SkeletonAssetPath = "vroid_sample_a/skeleton";
+            SkeletonMesh.AvatarAssetPath = "vroid_sample_a/avatar";
+            auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Entity);
+            Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
+            Animator.AnimationGraphProfile = "default";
+            Animator.LocalMoveVelocity = core::Vec2{0.0f, 1.2f + 0.6f * static_cast<f32>(Index)};
+            Animator.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
+            Animator.CurrentTimeSec = 0.11f * static_cast<f32>(Index);
+            auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Entity);
+            Spring.WindScale = 0.5f + 0.25f * static_cast<f32>(Index);
+            Spring.StiffnessScale = 0.6f + 0.1f * static_cast<f32>(Index);
+            Spring.GravityScale = 1.0f + 0.2f * static_cast<f32>(Index);
+            Spring.DragScale = 0.8f + 0.05f * static_cast<f32>(Index);
+            Dancers.push_back(Entity);
         }
 
         OutFrameHashes.clear();
@@ -1739,7 +1764,7 @@ TEST_CASE(
             // Player character: run, strafe, turn, jump, sprint (drives CharacterController + animgraph).
             platform::InputFrame Frame{};
             Frame.Tick = Tick;
-            Frame.DeltaSeconds = 1.0f / 60.0f;
+            Frame.DeltaSec = 1.0f / 60.0f;
             if (Tick < 200u) {
                 Frame.MoveAxis = core::Vec2{0.75f, 0.85f};
                 Frame.LookDelta = core::Vec2{0.35f, 0.0f};
@@ -1757,34 +1782,34 @@ TEST_CASE(
 
             if (Tick == 450u) {
                 // Ragdoll hand-off: spring state must reset and resume deterministically after get-up.
-                auto* HeroRag = W.TryGet<physics::RagdollComponent>(Hero);
-                REQUIRE(HeroRag != nullptr);
-                HeroRag->TuningProfile = "det_hero";
-                HeroRag->TriggerRequested = true;
-                HeroRag->PendingImpulseNs = core::Vec3{150.0f, 90.0f, 240.0f};
+                auto* HeroRagdoll = W.TryGet<physics::RagdollComponent>(Hero);
+                REQUIRE(HeroRagdoll != nullptr);
+                HeroRagdoll->TuningProfile = "det_hero";
+                HeroRagdoll->TriggerRequested = true;
+                HeroRagdoll->PendingImpulseNs = core::Vec3{150.0f, 90.0f, 240.0f};
             }
 
-            for (usize Idx = 0; Idx < Dancers.size(); ++Idx) {
-                auto* Transform = W.TryGet<world::TransformComponent>(Dancers[Idx]);
+            for (usize Index = 0; Index < Dancers.size(); ++Index) {
+                auto* Transform = W.TryGet<world::TransformComponent>(Dancers[Index]);
                 REQUIRE(Transform != nullptr);
                 const f64 Time = static_cast<f64>(Tick) / 60.0;
-                const f64 Radius = 1.5 + 0.4 * static_cast<f64>(Idx);
-                const f64 Angle = Time * (0.9 + 0.35 * static_cast<f64>(Idx));
-                core::WorldPos64 Pos{
-                    12.0 + 3.0 * static_cast<f64>(Idx) + Radius * std::cos(Angle),
+                const f64 Radius = 1.5 + 0.4 * static_cast<f64>(Index);
+                const f64 Angle = Time * (0.9 + 0.35 * static_cast<f64>(Index));
+                core::WorldPos64 Position{
+                    12.0 + 3.0 * static_cast<f64>(Index) + Radius * std::cos(Angle),
                     0.0,
                     -20.0 + Radius * std::sin(Angle),
                 };
-                if (Idx == 2u && Tick >= 500u) {
-                    Pos.X += 250.0;  // teleport (state reset path)
+                if (Index == 2u && Tick >= 500u) {
+                    Position.X += 250.0;  // teleport (state reset path)
                 }
-                if (Idx == 3u && (Tick % 97u) == 0u) {
-                    Pos.Z += 0.6;  // sub-teleport hitch (inertia clamp path)
+                if (Index == 3u && (Tick % 97u) == 0u) {
+                    Position.Z += 0.6;  // sub-teleport hitch (inertia clamp path)
                 }
-                Transform->Position = Pos;
+                Transform->Position = Position;
                 Transform->Rotation = glm::angleAxis(static_cast<f32>(-Angle), core::Vec3{0.0f, 1.0f, 0.0f});
-                if (Idx == 5u) {
-                    auto* Spring = W.TryGet<anim::SpringBoneComponent>(Dancers[Idx]);
+                if (Index == 5u) {
+                    auto* Spring = W.TryGet<anim::SpringBoneComponent>(Dancers[Index]);
                     Spring->Enabled = ((Tick / 150u) % 2u) == 0u;  // live toggling
                 }
             }
@@ -1835,42 +1860,44 @@ TEST_CASE(
     const std::vector<world::EntityId> EntitiesA = WorldA.GetAliveEntitiesSorted();
     const std::vector<world::EntityId> EntitiesB = WorldB.GetAliveEntitiesSorted();
     REQUIRE(EntitiesA.size() == EntitiesB.size());
-    f64 MaxPosError = 0.0;
+    f64 MaxPositionError = 0.0;
     f32 MaxSkinError = 0.0f;
     f32 MaxModelError = 0.0f;
     usize ComparedPalettes = 0;
-    for (usize Idx = 0; Idx < EntitiesA.size(); ++Idx) {
-        REQUIRE(EntitiesA[Idx] == EntitiesB[Idx]);
-        const auto* TransformA = WorldA.TryGet<world::TransformComponent>(EntitiesA[Idx]);
-        const auto* TransformB = WorldB.TryGet<world::TransformComponent>(EntitiesB[Idx]);
+    for (usize Index = 0; Index < EntitiesA.size(); ++Index) {
+        REQUIRE(EntitiesA[Index] == EntitiesB[Index]);
+        const auto* TransformA = WorldA.TryGet<world::TransformComponent>(EntitiesA[Index]);
+        const auto* TransformB = WorldB.TryGet<world::TransformComponent>(EntitiesB[Index]);
         if (TransformA != nullptr && TransformB != nullptr) {
-            MaxPosError = std::max(MaxPosError, std::abs(TransformA->Position.X - TransformB->Position.X));
-            MaxPosError = std::max(MaxPosError, std::abs(TransformA->Position.Y - TransformB->Position.Y));
-            MaxPosError = std::max(MaxPosError, std::abs(TransformA->Position.Z - TransformB->Position.Z));
+            MaxPositionError = std::max(MaxPositionError, std::abs(TransformA->Position.X - TransformB->Position.X));
+            MaxPositionError = std::max(MaxPositionError, std::abs(TransformA->Position.Y - TransformB->Position.Y));
+            MaxPositionError = std::max(MaxPositionError, std::abs(TransformA->Position.Z - TransformB->Position.Z));
         }
-        const auto SkinA = EngineA.GetAnimation().FindSkinningPalette(EntitiesA[Idx]);
-        const auto SkinB = EngineB.GetAnimation().FindSkinningPalette(EntitiesB[Idx]);
-        const auto ModelA = EngineA.GetAnimation().FindModelSpaceMatrices(EntitiesA[Idx]);
-        const auto ModelB = EngineB.GetAnimation().FindModelSpaceMatrices(EntitiesB[Idx]);
+        const auto SkinA = EngineA.GetAnimation().FindSkinningPalette(EntitiesA[Index]);
+        const auto SkinB = EngineB.GetAnimation().FindSkinningPalette(EntitiesB[Index]);
+        const auto ModelA = EngineA.GetAnimation().FindModelSpaceMatrices(EntitiesA[Index]);
+        const auto ModelB = EngineB.GetAnimation().FindModelSpaceMatrices(EntitiesB[Index]);
         REQUIRE(SkinA.size() == SkinB.size());
         REQUIRE(ModelA.size() == ModelB.size());
         ComparedPalettes += SkinA.empty() ? 0u : 1u;
-        for (usize JIdx = 0; JIdx < SkinA.size(); ++JIdx) {
-            for (int Col = 0; Col < 4; ++Col) {
+        for (usize JIndex = 0; JIndex < SkinA.size(); ++JIndex) {
+            for (int Column = 0; Column < 4; ++Column) {
                 for (int Row = 0; Row < 4; ++Row) {
-                    MaxSkinError = std::max(MaxSkinError, std::abs(SkinA[JIdx][Col][Row] - SkinB[JIdx][Col][Row]));
-                    MaxModelError = std::max(MaxModelError, std::abs(ModelA[JIdx][Col][Row] - ModelB[JIdx][Col][Row]));
-                    REQUIRE(std::isfinite(SkinA[JIdx][Col][Row]));
+                    MaxSkinError =
+                        std::max(MaxSkinError, std::abs(SkinA[JIndex][Column][Row] - SkinB[JIndex][Column][Row]));
+                    MaxModelError =
+                        std::max(MaxModelError, std::abs(ModelA[JIndex][Column][Row] - ModelB[JIndex][Column][Row]));
+                    REQUIRE(std::isfinite(SkinA[JIndex][Column][Row]));
                 }
             }
         }
     }
     CHECK(ComparedPalettes >= 8u);
-    CHECK(MaxPosError == 0.0);
+    CHECK(MaxPositionError == 0.0);
     CHECK(MaxSkinError == 0.0f);
     CHECK(MaxModelError == 0.0f);
 
     EngineA.Shutdown();
     EngineB.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

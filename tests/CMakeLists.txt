@@ -2,7 +2,7 @@ include(Catch)
 
 add_executable(plana_tests
     TestAgentIpcAndMcp.cpp
-    TestAnimRetargetAndGraph.cpp
+    TestAnimationRetargetAndGraph.cpp
     TestAssetAndCooker.cpp
     TestAudioEngine.cpp
     TestAudioPacing.cpp
@@ -24,7 +24,7 @@ add_executable(plana_tests
     TestHumanoidAndVrmCooker.cpp
     TestVmdCooker.cpp
     TestHumanoidRenderM5.cpp
-    TestInputActionAndAnim.cpp
+    TestInputActionAndAnimation.cpp
     TestJobSystem.cpp
     TestLightClusters.cpp
     TestLightUnits.cpp

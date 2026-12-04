@@ -52,7 +52,7 @@ private:
     void HandlePrePhysicsStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);
     void HandleRagdollImpactStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);
     void HandlePostPhysicsStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);
-    void HandlePreAnimStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);
+    void HandlePreAnimationStage(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step);
 
     VehicleGameplayTuningStore GameplayTuning;
     PedestrianImpactTuningStore ImpactTuning;

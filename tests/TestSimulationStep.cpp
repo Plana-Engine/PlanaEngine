@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/anim/AnimRuntimeComponent.h"
+#include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Log.h"
@@ -26,18 +26,18 @@ namespace {
 }
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeShowcaseConfig() {
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-sim-step-test";
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-sim-step-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
     // Rigid bodies, character controllers, animation and SpringBone all in one scene.
-    Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
-    Cfg.FixedTimestepSeconds = 1.0 / 60.0;
-    Cfg.DeterministicClock = true;
-    Cfg.WorkerThreads = 2;
-    return Cfg;
+    Config.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
+    Config.FixedTimestepSec = 1.0 / 60.0;
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+    return Config;
 }
 
 // Exact simulation fingerprint: every Transform plus every evaluated pose, in EntityId order. Each value carries
@@ -64,8 +64,8 @@ struct SimFingerprint {
         if (Bone != plana::asset::HumanoidBoneId::Invalid) {
             return plana::asset::HumanoidBoneIdToPascalName(Bone);
         }
-        for (const plana::asset::SpringBoneSpringDesc& Spring : Avatar->SpringBones.Springs) {
-            for (const plana::asset::SpringBoneJointDesc& SpringJoint : Spring.Joints) {
+        for (const plana::asset::SpringBoneSpringDescription& Spring : Avatar->SpringBones.Springs) {
+            for (const plana::asset::SpringBoneJointDescription& SpringJoint : Spring.Joints) {
                 if (std::cmp_equal(SpringJoint.JointIndex, Joint)) {
                     return "spring:" + SpringJoint.JointName;
                 }
@@ -90,26 +90,26 @@ struct SimFingerprint {
             Out.Add(Prefix + "Rotation.Z", Transform.Rotation.z);
         }
     );
-    TargetWorld.EachDeterministic<plana::anim::AnimRuntimeComponent>(
-        [&](plana::world::EntityId Entity, const plana::anim::AnimRuntimeComponent& AnimState) {
+    TargetWorld.EachDeterministic<plana::anim::AnimationRuntimeComponent>(
+        [&](plana::world::EntityId Entity, const plana::anim::AnimationRuntimeComponent& AnimationState) {
             const plana::asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Entity);
-            const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".AnimRuntime.";
-            for (plana::usize Joint = 0; Joint < AnimState.LocalPoses.size(); ++Joint) {
-                const plana::core::Quat& Rot = AnimState.LocalPoses[Joint].Rotation;
+            const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".AnimationRuntime.";
+            for (plana::usize Joint = 0; Joint < AnimationState.LocalPoses.size(); ++Joint) {
+                const plana::core::Quat& Rotation = AnimationState.LocalPoses[Joint].Rotation;
                 const std::string Label = Prefix + "LocalPoses[" + JointLabel(Avatar, Joint) + "].Rotation.";
-                Out.Add(Label + "W", Rot.w);
-                Out.Add(Label + "X", Rot.x);
-                Out.Add(Label + "Y", Rot.y);
-                Out.Add(Label + "Z", Rot.z);
+                Out.Add(Label + "W", Rotation.w);
+                Out.Add(Label + "X", Rotation.x);
+                Out.Add(Label + "Y", Rotation.y);
+                Out.Add(Label + "Z", Rotation.z);
             }
-            for (plana::usize Joint = 0; Joint < AnimState.ModelSpaceMatrices.size(); ++Joint) {
-                const plana::core::Mat4& Matrix = AnimState.ModelSpaceMatrices[Joint];
+            for (plana::usize Joint = 0; Joint < AnimationState.ModelSpaceMatrices.size(); ++Joint) {
+                const plana::core::Mat4& Matrix = AnimationState.ModelSpaceMatrices[Joint];
                 const std::string Label = Prefix + "ModelSpaceMatrices[" + JointLabel(Avatar, Joint) + "][";
-                for (plana::i32 Col = 0; Col < 4; ++Col) {
+                for (plana::i32 Column = 0; Column < 4; ++Column) {
                     for (plana::i32 Row = 0; Row < 4; ++Row) {
                         Out.Add(
-                            Label + std::to_string(Col) + "][" + std::to_string(Row) + "]",
-                            static_cast<plana::f64>(Matrix[Col][Row])
+                            Label + std::to_string(Column) + "][" + std::to_string(Row) + "]",
+                            static_cast<plana::f64>(Matrix[Column][Row])
                         );
                     }
                 }
@@ -129,16 +129,16 @@ struct SimFingerprint {
     plana::usize Shown = 0;
     plana::usize Total = 0;
     std::string LastGroup;
-    for (plana::usize Idx = 0; Idx < Expected.Values.size(); ++Idx) {
-        if (Expected.Values[Idx] == Actual.Values[Idx]) {
+    for (plana::usize Index = 0; Index < Expected.Values.size(); ++Index) {
+        if (Expected.Values[Index] == Actual.Values[Index]) {
             continue;
         }
         ++Total;
         // One line per differing joint/field group (label up to its last component), so every moved joint shows.
-        const std::string& Label = Expected.Labels[Idx];
+        const std::string& Label = Expected.Labels[Index];
         std::string Group = Label.substr(0, Label.find_last_of(".["));
         if (Shown < 24 && Group != LastGroup) {
-            Report << Label << ": " << Expected.Values[Idx] << " -> " << Actual.Values[Idx] << "\n";
+            Report << Label << ": " << Expected.Values[Index] << " -> " << Actual.Values[Index] << "\n";
             ++Shown;
             LastGroup = std::move(Group);
         }
@@ -157,7 +157,7 @@ constexpr plana::u32 SteppedTicks = 60;
 
 TEST_CASE("RequestSimulationStep only queues ticks while paused", "[runtime][sim_step]") {
     using namespace plana;
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
@@ -178,12 +178,12 @@ TEST_CASE("RequestSimulationStep only queues ticks while paused", "[runtime][sim
     CHECK(Engine.GetPendingSimulationSteps() == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][sim_step][determinism]") {
     using namespace plana;
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     SimFingerprint Continuous;
@@ -242,12 +242,12 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
         Engine.Shutdown();
     }
 
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent sim.step advances ticks while the simulation is paused", "[runtime][sim_step][agent]") {
     using namespace plana;
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     SimFingerprint Continuous;
@@ -278,5 +278,5 @@ TEST_CASE("Agent sim.step advances ticks while the simulation is paused", "[runt
     CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

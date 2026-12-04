@@ -45,10 +45,10 @@ TEST_CASE("Light units: v2 scenes with lights need the migration script", "[worl
     CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, V2Sun, Error));
     CHECK(Error.find("no longer supported") != std::string::npos);
 
-    const nlohmann::json V2Env = nlohmann::json::parse(R"({"schema_version": 2, "entities": [
+    const nlohmann::json V2Environment = nlohmann::json::parse(R"({"schema_version": 2, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000d002", "name": "Sky",
          "components": {"Environment": {"ibl_intensity": 1.0}}}]})");
-    CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, V2Env, Error));
+    CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, V2Environment, Error));
 
     // Light-free v2 scenes mean the same thing in v3 and keep loading.
     const nlohmann::json V2Crate = nlohmann::json::parse(R"({"schema_version": 2, "entities": [
@@ -63,28 +63,28 @@ TEST_CASE("Light units: v2 scenes with lights need the migration script", "[worl
 }
 
 TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[runtime][lights]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
-    runtime::RuntimeConfig Cfg{};
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Disabled;
-    REQUIRE(Engine.Initialize(Cfg));
+    runtime::RuntimeConfig Config{};
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
 
     world::World& WorldRef = Engine.GetWorld();
-    const world::EntityId CamEnt = WorldRef.CreateEntity("Cam");
-    WorldRef.AddOrReplace<world::TransformComponent>(CamEnt);
-    auto& Cam = WorldRef.AddOrReplace<world::CameraComponent>(CamEnt);
-    Cam.ExposureEv100 = 10.0f;
+    const world::EntityId CameraEntity = WorldRef.CreateEntity("Camera");
+    WorldRef.AddOrReplace<world::TransformComponent>(CameraEntity);
+    auto& Camera = WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity);
+    Camera.ExposureEv100 = 10.0f;
 
-    const world::EntityId SunEnt = WorldRef.CreateEntity("Sun");
-    WorldRef.AddOrReplace<world::DirectionalLightComponent>(SunEnt).IlluminanceLux = 12288.0f;
-    WorldRef.AddOrReplace<world::EnvironmentComponent>(SunEnt).SkyLuminanceNits = 2457.6f;
+    const world::EntityId SunEntity = WorldRef.CreateEntity("Sun");
+    WorldRef.AddOrReplace<world::DirectionalLightComponent>(SunEntity).IlluminanceLux = 12288.0f;
+    WorldRef.AddOrReplace<world::EnvironmentComponent>(SunEntity).SkyLuminanceNits = 2457.6f;
 
-    const world::EntityId LampEnt = WorldRef.CreateEntity("Lamp");
-    WorldRef.AddOrReplace<world::TransformComponent>(LampEnt);
-    auto& Lamp = WorldRef.AddOrReplace<world::PointLightComponent>(LampEnt);
+    const world::EntityId LampEntity = WorldRef.CreateEntity("Lamp");
+    WorldRef.AddOrReplace<world::TransformComponent>(LampEntity);
+    auto& Lamp = WorldRef.AddOrReplace<world::PointLightComponent>(LampEntity);
     Lamp.IntensityLm = 1228.8f * 4.0f * std::numbers::pi_v<f32>;
 
     // EV100 10 -> exposure 1 / 1228.8.
@@ -96,12 +96,12 @@ TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[
     CHECK(Scene.LocalLights[0].Intensity == Catch::Approx(1.0f));
 
     // One stop brighter exposure (EV100 9) doubles every pre-exposed value; the lights themselves do not change.
-    Cam.ExposureEv100 = 9.0f;
+    Camera.ExposureEv100 = 9.0f;
     Scene = Engine.BuildWorldRenderScene({.WaitForAssets = false});
     CHECK(Scene.Environment.SunIntensity == Catch::Approx(20.0f));
     CHECK(Scene.Environment.IblIntensity == Catch::Approx(4.0f));
     CHECK(Scene.LocalLights[0].Intensity == Catch::Approx(2.0f));
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

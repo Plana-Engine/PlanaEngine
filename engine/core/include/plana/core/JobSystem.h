@@ -65,23 +65,27 @@ public:
     }
 
     JobHandle Dispatch(std::function<void()> Job);
-    JobHandle DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex)> JobFn);
+    JobHandle DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex)> JobBody);
 
-    JobHandle ParallelForRange(u32 ItemCount, u32 GrainSize, std::function<void(u32 Begin, u32 End)> RangeFn);
+    JobHandle ParallelForRange(u32 ItemCount, u32 GrainSize, std::function<void(u32 Begin, u32 End)> RangeFunction);
 
-    template <typename Func>
-        requires std::invocable<Func, u32, u32>
-    JobHandle ParallelFor(u32 ItemCount, u32 GrainSize, Func&& RangeFn) {
-        return ParallelForRange(ItemCount, GrainSize, std::function<void(u32, u32)>(std::forward<Func>(RangeFn)));
+    template <typename Function>
+        requires std::invocable<Function, u32, u32>
+    JobHandle ParallelFor(u32 ItemCount, u32 GrainSize, Function&& RangeFunction) {
+        return ParallelForRange(
+            ItemCount,
+            GrainSize,
+            std::function<void(u32, u32)>(std::forward<Function>(RangeFunction))
+        );
     }
 
-    template <typename Func>
-        requires(std::invocable<Func, u32> && !std::invocable<Func, u32, u32>)
-    JobHandle ParallelFor(u32 ItemCount, u32 GrainSize, Func&& ItemFn) {
-        auto SharedFn = std::make_shared<std::decay_t<Func>>(std::forward<Func>(ItemFn));
-        return ParallelForRange(ItemCount, GrainSize, [SharedFn](u32 Begin, u32 End) {
+    template <typename Function>
+        requires(std::invocable<Function, u32> && !std::invocable<Function, u32, u32>)
+    JobHandle ParallelFor(u32 ItemCount, u32 GrainSize, Function&& ItemFunction) {
+        auto SharedFunction = std::make_shared<std::decay_t<Function>>(std::forward<Function>(ItemFunction));
+        return ParallelForRange(ItemCount, GrainSize, [SharedFunction](u32 Begin, u32 End) {
             for (u32 Index = Begin; Index < End; ++Index) {
-                (*SharedFn)(Index);
+                (*SharedFunction)(Index);
             }
         });
     }
@@ -111,8 +115,8 @@ private:
     std::vector<std::thread> Workers;
 
     mutable std::mutex WakeMutex;
-    std::condition_variable WorkerWakeCv;
-    std::condition_variable CompletionCv;
+    std::condition_variable WorkerWakeCondition;
+    std::condition_variable CompletionCondition;
 
     std::atomic<bool> Initialized{false};
     std::atomic<bool> AcceptingJobs{false};

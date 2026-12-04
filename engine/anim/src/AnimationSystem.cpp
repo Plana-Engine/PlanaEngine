@@ -18,25 +18,25 @@ namespace plana::anim {
 
 namespace {
 
-[[nodiscard]] core::Quat ReadQuatAt(std::span<const f32> Values, u32 BaseFloatIdx) noexcept {
+[[nodiscard]] core::Quat ReadQuatAt(std::span<const f32> Values, u32 BaseFloatIndex) noexcept {
     const core::Quat Raw{
-        Values[BaseFloatIdx + 3u],
-        Values[BaseFloatIdx + 0u],
-        Values[BaseFloatIdx + 1u],
-        Values[BaseFloatIdx + 2u],
+        Values[BaseFloatIndex + 3u],
+        Values[BaseFloatIndex + 0u],
+        Values[BaseFloatIndex + 1u],
+        Values[BaseFloatIndex + 2u],
     };
     if (!std::isfinite(Raw.w) || !std::isfinite(Raw.x) || !std::isfinite(Raw.y) || !std::isfinite(Raw.z)) {
         return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
-    const f32 LenSq = glm::dot(Raw, Raw);
-    return (LenSq > 1e-8f) ? (Raw / std::sqrt(LenSq)) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    const f32 LengthSquared = glm::dot(Raw, Raw);
+    return (LengthSquared > 1e-8f) ? (Raw / std::sqrt(LengthSquared)) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 }
 
-[[nodiscard]] core::Vec3 ReadVec3At(std::span<const f32> Values, u32 BaseFloatIdx) noexcept {
+[[nodiscard]] core::Vec3 ReadVec3At(std::span<const f32> Values, u32 BaseFloatIndex) noexcept {
     const core::Vec3 Raw{
-        Values[BaseFloatIdx + 0u],
-        Values[BaseFloatIdx + 1u],
-        Values[BaseFloatIdx + 2u],
+        Values[BaseFloatIndex + 0u],
+        Values[BaseFloatIndex + 1u],
+        Values[BaseFloatIndex + 2u],
     };
     if (!std::isfinite(Raw.x) || !std::isfinite(Raw.y) || !std::isfinite(Raw.z)) {
         return core::Vec3{0.0f, 0.0f, 0.0f};
@@ -46,9 +46,9 @@ namespace {
 
 void InitializeBindPose(const asset::SkeletonAssetData& Skeleton, std::vector<JointLocalTransform>& OutLocalPoses) {
     OutLocalPoses.resize(Skeleton.Joints.size());
-    for (usize JIdx = 0; JIdx < Skeleton.Joints.size(); ++JIdx) {
-        const asset::SkeletonJointDesc& Joint = Skeleton.Joints[JIdx];
-        OutLocalPoses[JIdx] = JointLocalTransform{
+    for (usize JIndex = 0; JIndex < Skeleton.Joints.size(); ++JIndex) {
+        const asset::SkeletonJointDescription& Joint = Skeleton.Joints[JIndex];
+        OutLocalPoses[JIndex] = JointLocalTransform{
             .Translation = Joint.BindTranslation,
             .Rotation = Joint.BindRotation,
             .Scale = Joint.BindScale,
@@ -91,22 +91,22 @@ struct RetargetPairKeyHasher {
     }
 };
 
-bool DidPhaseCrossThreshold(f32 PrevPhase, f32 CurrPhase, f32 TriggerPhase) noexcept {
-    if (std::abs(CurrPhase - PrevPhase) <= 1e-6f) {
+bool DidPhaseCrossThreshold(f32 PreviousPhase, f32 CurrentPhase, f32 TriggerPhase) noexcept {
+    if (std::abs(CurrentPhase - PreviousPhase) <= 1e-6f) {
         return false;
     }
-    if (CurrPhase > PrevPhase) {
-        return PrevPhase < TriggerPhase && TriggerPhase <= CurrPhase;
+    if (CurrentPhase > PreviousPhase) {
+        return PreviousPhase < TriggerPhase && TriggerPhase <= CurrentPhase;
     }
     // Wrapped across 1.0 -> 0.0
-    return TriggerPhase > PrevPhase || TriggerPhase <= CurrPhase;
+    return TriggerPhase > PreviousPhase || TriggerPhase <= CurrentPhase;
 }
 
 void AccumulateMorphWeight(
     std::vector<ActiveMorphWeightEntry>& List,
     std::string_view MeshPath,
     std::string_view MorphName,
-    i32 MorphIdx,
+    i32 MorphIndex,
     f32 Weight
 ) {
     if (!std::isfinite(Weight) || std::abs(Weight) <= 1e-4f) {
@@ -114,7 +114,7 @@ void AccumulateMorphWeight(
     }
     for (ActiveMorphWeightEntry& Existing : List) {
         const bool SameMesh = Existing.MeshLogicalPath == MeshPath;
-        const bool SameTarget = (MorphIdx >= 0 && Existing.MorphTargetIndex == MorphIdx) ||
+        const bool SameTarget = (MorphIndex >= 0 && Existing.MorphTargetIndex == MorphIndex) ||
             (!MorphName.empty() && Existing.MorphTargetName == MorphName);
         if (SameMesh && SameTarget) {
             Existing.Weight = std::clamp(Existing.Weight + Weight, 0.0f, 1.5f);
@@ -125,7 +125,7 @@ void AccumulateMorphWeight(
         ActiveMorphWeightEntry{
             .MeshLogicalPath = std::string(MeshPath),
             .MorphTargetName = std::string(MorphName),
-            .MorphTargetIndex = MorphIdx,
+            .MorphTargetIndex = MorphIndex,
             .Weight = std::clamp(Weight, 0.0f, 1.5f),
         }
     );
@@ -136,7 +136,7 @@ void AccumulateMorphWeight(
 void SampleAnimationClip(
     const asset::SkeletonAssetData& Skeleton,
     const asset::AnimationAssetData& Clip,
-    f32 TimeSeconds,
+    f32 TimeSec,
     bool Looping,
     std::vector<JointLocalTransform>& OutLocalPoses
 ) {
@@ -145,9 +145,9 @@ void SampleAnimationClip(
         return;
     }
 
-    const f32 EvalTime = ResolveClipTime(Clip, TimeSeconds, Looping);
+    const f32 EvaluationTime = ResolveClipTime(Clip, TimeSec, Looping);
 
-    for (const asset::AnimationChannelBinaryDesc& Ch : Clip.Channels) {
+    for (const asset::AnimationChannelBinaryDescription& Ch : Clip.Channels) {
         if (!asset::IsJointPoseProperty(Ch.TargetProperty) || Ch.SampleCount == 0 ||
             Ch.TargetJointIndex >= OutLocalPoses.size()) {
             continue;
@@ -161,28 +161,28 @@ void SampleAnimationClip(
 
         const std::span<const f32> Times(Clip.KeyframeTimes.data() + Ch.FirstTimeIndex, Ch.SampleCount);
 
-        const auto [Frame0, Frame1, Alpha] = FindClipKeySegment(Times, EvalTime, Ch.Interpolation);
+        const auto [Frame0, Frame1, Alpha] = FindClipKeySegment(Times, EvaluationTime, Ch.Interpolation);
 
         JointLocalTransform& TargetJoint = OutLocalPoses[Ch.TargetJointIndex];
-        const u32 ValBase0 = Ch.FirstValueIndex + Frame0 * Stride;
-        const u32 ValBase1 = Ch.FirstValueIndex + Frame1 * Stride;
+        const u32 ValueBase0 = Ch.FirstValueIndex + Frame0 * Stride;
+        const u32 ValueBase1 = Ch.FirstValueIndex + Frame1 * Stride;
 
         switch (Ch.TargetProperty) {
             case asset::AnimationTargetProperty::Translation: {
-                const core::Vec3 V0 = ReadVec3At(Clip.KeyframeValues, ValBase0);
-                const core::Vec3 V1 = ReadVec3At(Clip.KeyframeValues, ValBase1);
+                const core::Vec3 V0 = ReadVec3At(Clip.KeyframeValues, ValueBase0);
+                const core::Vec3 V1 = ReadVec3At(Clip.KeyframeValues, ValueBase1);
                 TargetJoint.Translation = glm::mix(V0, V1, Alpha);
                 break;
             }
             case asset::AnimationTargetProperty::Rotation: {
-                const core::Quat Q0 = ReadQuatAt(Clip.KeyframeValues, ValBase0);
-                const core::Quat Q1 = ReadQuatAt(Clip.KeyframeValues, ValBase1);
+                const core::Quat Q0 = ReadQuatAt(Clip.KeyframeValues, ValueBase0);
+                const core::Quat Q1 = ReadQuatAt(Clip.KeyframeValues, ValueBase1);
                 TargetJoint.Rotation = core::SlerpShortest(Q0, Q1, Alpha);
                 break;
             }
             case asset::AnimationTargetProperty::Scale: {
-                const core::Vec3 S0 = ReadVec3At(Clip.KeyframeValues, ValBase0);
-                const core::Vec3 S1 = ReadVec3At(Clip.KeyframeValues, ValBase1);
+                const core::Vec3 S0 = ReadVec3At(Clip.KeyframeValues, ValueBase0);
+                const core::Vec3 S1 = ReadVec3At(Clip.KeyframeValues, ValueBase1);
                 TargetJoint.Scale = glm::mix(S0, S1, Alpha);
                 break;
             }
@@ -201,10 +201,10 @@ void BlendLocalPoses(
     const usize Count = std::min(PoseA.size(), PoseB.size());
     OutBlended.resize(Count);
     const f32 T = std::clamp(Alpha, 0.0f, 1.0f);
-    for (usize Idx = 0; Idx < Count; ++Idx) {
-        OutBlended[Idx].Translation = glm::mix(PoseA[Idx].Translation, PoseB[Idx].Translation, T);
-        OutBlended[Idx].Rotation = core::SlerpShortest(PoseA[Idx].Rotation, PoseB[Idx].Rotation, T);
-        OutBlended[Idx].Scale = glm::mix(PoseA[Idx].Scale, PoseB[Idx].Scale, T);
+    for (usize Index = 0; Index < Count; ++Index) {
+        OutBlended[Index].Translation = glm::mix(PoseA[Index].Translation, PoseB[Index].Translation, T);
+        OutBlended[Index].Rotation = core::SlerpShortest(PoseA[Index].Rotation, PoseB[Index].Rotation, T);
+        OutBlended[Index].Scale = glm::mix(PoseA[Index].Scale, PoseB[Index].Scale, T);
     }
 }
 
@@ -212,8 +212,8 @@ struct CachedHumanoidJoints {
     bool Resolved = false;
     bool HasHipsTPose = false;
     bool HasHeadTPose = false;
-    core::Quat HipsTPoseModelRot{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Quat HeadTPoseModelRot{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Quat HipsTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Quat HeadTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
     i32 Hips = -1;
     i32 UpperChest = -1;
     i32 Neck = -1;
@@ -235,15 +235,15 @@ struct CachedHumanoidJoints {
 };
 
 // Per-entity rebuildable caches of AnimationSystem (asset leases, joint indices, skinning matrices, SpringBone rig,
-// last-evaluation telemetry). Everything the next evaluation reads back lives in the entity's AnimRuntimeComponent,
-// so dropping this table (ResetState) never changes the animation result.
-struct EntityAnimRuntimeState {
+// last-evaluation telemetry). Everything the next evaluation reads back lives in the entity's
+// AnimationRuntimeComponent, so dropping this table (ResetState) never changes the animation result.
+struct EntityAnimationRuntimeState {
     // This tick's evaluation copy of the Animator while an external clock drives it (AnimatorComponent
     // ExternalDrive*): rebuilt from the component every tick, so evaluation never writes the authored fields.
     AnimatorComponent DrivenAnimator;
 
     // Skinning matrices of the last evaluation for the renderer (model-space matrices and local poses are carried
-    // state in AnimRuntimeComponent).
+    // state in AnimationRuntimeComponent).
     std::vector<core::Mat4> SkinningMatrices;
     std::string LastActiveClipPath;
 
@@ -269,10 +269,11 @@ struct EntityAnimRuntimeState {
     std::vector<std::string> LastBlendClips2D;
 
     std::vector<ActiveMorphWeightEntry> ActiveMorphWeights;
-    std::vector<ActiveMorphWeightEntry> PrevMorphWeights;
-    std::vector<AnimNotifyEvent> LocalNotifies;
+    std::vector<ActiveMorphWeightEntry> PreviousMorphWeights;
+    std::vector<AnimationNotifyEvent> LocalNotifies;
 
-    // SpringBone rig (rebuilt when avatar / skeleton / budget change); the Verlet state is in AnimRuntimeComponent.
+    // SpringBone rig (rebuilt when avatar / skeleton / budget change); the Verlet state is in
+    // AnimationRuntimeComponent.
     SpringBoneRig SpringRig;
     asset::HumanoidAvatarPtr SpringRigAvatar;
     asset::SkeletonAssetPtr SpringRigSkeleton;
@@ -284,32 +285,32 @@ struct EntityAnimRuntimeState {
 
 namespace {
 
-struct EvalSampleInput {
+struct EvaluateSampleInput {
     ResolvedClipRef Ref;
     core::Vec2 VelocityLocal{0.0f, 0.0f};
     f32 PlaybackScale = 1.0f;
 };
 
-struct EvalWorkItem {
+struct EvaluationWorkItem {
     world::EntityId Entity{};
-    f32 EffectiveDeltaSeconds = 0.0f;
-    SkeletalMeshComponent* SkelMesh = nullptr;
+    f32 EffectiveDeltaSec = 0.0f;
+    SkeletalMeshComponent* SkeletonMesh = nullptr;
     AnimatorComponent* Animator = nullptr;
-    FootPlacementComponent* FootComp = nullptr;
-    LookAtIkComponent* LookAtComp = nullptr;
-    HandIkComponent* HandComp = nullptr;
-    ExpressionComponent* ExprComp = nullptr;
+    FootPlacementComponent* FootComponent = nullptr;
+    LookAtIkComponent* LookAtComponent = nullptr;
+    HandIkComponent* HandComponent = nullptr;
+    ExpressionComponent* Expression = nullptr;
     // An external clock drives the clip this tick: auto blink pauses (the clip's morph keys own the face).
     bool ExternalDrive = false;
-    core::WorldPos64 EntityWorldPos{0.0, 0.0, 0.0};
-    core::Quat EntityWorldRot{1.0f, 0.0f, 0.0f, 0.0f};
+    core::WorldPos64 EntityWorldPosition{0.0, 0.0, 0.0};
+    core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
 
-    EntityAnimRuntimeState* State = nullptr;
-    // Valid only during Step(): no structural change touches the AnimRuntime pool while workers run.
-    AnimRuntimeComponent* Carried = nullptr;
+    EntityAnimationRuntimeState* State = nullptr;
+    // Valid only during Step(): no structural change touches the AnimationRuntime pool while workers run.
+    AnimationRuntimeComponent* Carried = nullptr;
     asset::SkeletonAssetPtr Skeleton;
-    const AnimGraphProfile* GraphProfile = nullptr;
+    const AnimationGraphProfile* GraphProfile = nullptr;
 
     ResolvedClipRef SingleClip{};
     ResolvedClipRef IdleClip{};
@@ -318,7 +319,7 @@ struct EvalWorkItem {
     ResolvedClipRef JumpClip{};
     ResolvedClipRef OverrideClip{};
 
-    std::vector<EvalSampleInput> GraphSamples2D;
+    std::vector<EvaluateSampleInput> GraphSamples2D;
     ResolvedClipRef ActiveStateClip{};
     bool ActiveStateLooping = false;
     bool ActiveStateExtractsRootMotion = false;
@@ -330,14 +331,14 @@ struct EvalWorkItem {
     f32 UpperSpineFeather = 0.45f;
     f32 UpperChestFeather = 0.85f;
 
-    // SpringBone secondary physics (nullptr SpringComp = not simulated this evaluation).
-    const SpringBoneComponent* SpringComp = nullptr;
+    // SpringBone secondary physics (nullptr SpringComponent = not simulated this evaluation).
+    const SpringBoneComponent* SpringComponent = nullptr;
     const SpringBoneTuningParams* SpringTuning = nullptr;
-    f32 TickDeltaSeconds = 0.0f;
-    f64 SpringSimTimeSeconds = 0.0;
+    f32 TickDeltaSec = 0.0f;
+    f64 SpringSimTimeSec = 0.0;
 };
 
-thread_local AnimWorkerScratch WorkerScratch;
+thread_local AnimationWorkerScratch WorkerScratch;
 thread_local MmdSolveScratch MmdWorkerScratch;
 // Per-chain IK on / off of the evaluated clip (empty = every chain on).
 thread_local std::vector<u8> MmdIkEnabledScratch;
@@ -345,10 +346,10 @@ thread_local std::vector<u8> MmdIkEnabledScratch;
 void SampleResolvedClip(
     const asset::SkeletonAssetData& TargetSkeleton,
     const ResolvedClipRef& Ref,
-    f32 TimeSeconds,
+    f32 TimeSec,
     bool Looping,
     std::vector<JointLocalTransform>& OutPose,
-    AnimWorkerScratch& Scratch,
+    AnimationWorkerScratch& Scratch,
     std::vector<ActiveMorphWeightEntry>* OptionalOutMorphs = nullptr
 ) {
     if (!Ref.Clip) {
@@ -363,7 +364,7 @@ void SampleResolvedClip(
         *Ref.Clip,
         Ref.SourceSkeleton.get(),
         Ref.RigPair.get(),
-        TimeSeconds,
+        TimeSec,
         Looping,
         OutPose,
         Scratch,
@@ -372,84 +373,85 @@ void SampleResolvedClip(
 }
 
 core::Vec3 ExtractHipsTranslationFromPose(
-    const asset::SkeletonAssetData& Skel,
-    i32 HipsJointIdx,
+    const asset::SkeletonAssetData& Skeleton,
+    i32 HipsJointIndex,
     std::span<const JointLocalTransform> Pose
 ) {
-    const usize Count = std::min(Skel.Joints.size(), Pose.size());
+    const usize Count = std::min(Skeleton.Joints.size(), Pose.size());
     if (Count == 0u) {
         return core::Vec3{0.0f, 0.0f, 0.0f};
     }
-    const usize TargetIdx = (HipsJointIdx >= 0 && std::cmp_less(HipsJointIdx, Count))
-        ? static_cast<usize>(HipsJointIdx)
-        : (Skel.RootJointIndex < Count ? Skel.RootJointIndex : 0u);
-    core::Vec3 Pos = Pose[TargetIdx].Translation;
-    i32 ParentIdx = Skel.Joints[TargetIdx].ParentIndex;
+    const usize TargetIndex = (HipsJointIndex >= 0 && std::cmp_less(HipsJointIndex, Count))
+        ? static_cast<usize>(HipsJointIndex)
+        : (Skeleton.RootJointIndex < Count ? Skeleton.RootJointIndex : 0u);
+    core::Vec3 Position = Pose[TargetIndex].Translation;
+    i32 ParentIndex = Skeleton.Joints[TargetIndex].ParentIndex;
     usize GuardHops = 0u;
-    while (ParentIdx >= 0 && std::cmp_less(ParentIdx, Count) && GuardHops < Count) {
-        const JointLocalTransform& Parent = Pose[static_cast<usize>(ParentIdx)];
-        Pos = Parent.Translation + (Parent.Rotation * (Parent.Scale * Pos));
-        ParentIdx = Skel.Joints[static_cast<usize>(ParentIdx)].ParentIndex;
+    while (ParentIndex >= 0 && std::cmp_less(ParentIndex, Count) && GuardHops < Count) {
+        const JointLocalTransform& Parent = Pose[static_cast<usize>(ParentIndex)];
+        Position = Parent.Translation + (Parent.Rotation * (Parent.Scale * Position));
+        ParentIndex = Skeleton.Joints[static_cast<usize>(ParentIndex)].ParentIndex;
         ++GuardHops;
     }
-    return Pos;
+    return Position;
 }
 
 void EvaluateJointParentChain(
-    const asset::SkeletonAssetData& Skel,
-    usize TargetIdx,
+    const asset::SkeletonAssetData& Skeleton,
+    usize TargetIndex,
     std::span<const JointLocalTransform> Pose,
-    core::Quat& OutParentModelRot,
+    core::Quat& OutParentModelRotation,
     core::Vec3& OutParentModelScale
 ) noexcept {
-    OutParentModelRot = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    OutParentModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     OutParentModelScale = core::Vec3{1.0f, 1.0f, 1.0f};
-    const usize Count = std::min(Skel.Joints.size(), Pose.size());
-    if (TargetIdx >= Count) {
+    const usize Count = std::min(Skeleton.Joints.size(), Pose.size());
+    if (TargetIndex >= Count) {
         return;
     }
-    i32 ParentIdx = Skel.Joints[TargetIdx].ParentIndex;
+    i32 ParentIndex = Skeleton.Joints[TargetIndex].ParentIndex;
     usize GuardHops = 0u;
-    while (ParentIdx >= 0 && std::cmp_less(ParentIdx, Count) && GuardHops < Count) {
-        const JointLocalTransform& Parent = Pose[static_cast<usize>(ParentIdx)];
-        OutParentModelRot = glm::normalize(Parent.Rotation * OutParentModelRot);
+    while (ParentIndex >= 0 && std::cmp_less(ParentIndex, Count) && GuardHops < Count) {
+        const JointLocalTransform& Parent = Pose[static_cast<usize>(ParentIndex)];
+        OutParentModelRotation = glm::normalize(Parent.Rotation * OutParentModelRotation);
         OutParentModelScale = Parent.Scale * OutParentModelScale;
-        ParentIdx = Skel.Joints[static_cast<usize>(ParentIdx)].ParentIndex;
+        ParentIndex = Skeleton.Joints[static_cast<usize>(ParentIndex)].ParentIndex;
         ++GuardHops;
     }
 }
 
 core::Vec3 ModelDeltaToJointLocalDelta(
-    const asset::SkeletonAssetData& Skel,
-    usize TargetIdx,
+    const asset::SkeletonAssetData& Skeleton,
+    usize TargetIndex,
     std::span<const JointLocalTransform> Pose,
     const core::Vec3& ModelDelta
 ) noexcept {
-    core::Quat ParentRot{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Quat ParentRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 ParentScale{1.0f, 1.0f, 1.0f};
-    EvaluateJointParentChain(Skel, TargetIdx, Pose, ParentRot, ParentScale);
-    const core::Vec3 InvScale{
+    EvaluateJointParentChain(Skeleton, TargetIndex, Pose, ParentRotation, ParentScale);
+    const core::Vec3 InverseScale{
         (std::abs(ParentScale.x) > 1e-5f) ? (1.0f / ParentScale.x) : 1.0f,
         (std::abs(ParentScale.y) > 1e-5f) ? (1.0f / ParentScale.y) : 1.0f,
         (std::abs(ParentScale.z) > 1e-5f) ? (1.0f / ParentScale.z) : 1.0f,
     };
-    return (glm::inverse(ParentRot) * ModelDelta) * InvScale;
+    return (glm::inverse(ParentRotation) * ModelDelta) * InverseScale;
 }
 
-core::Vec3 ExtractHipsBindModelPos(const asset::SkeletonAssetData& Skel, usize TargetIdx) noexcept {
-    if (Skel.Joints.empty() || TargetIdx >= Skel.Joints.size()) {
+core::Vec3 ExtractHipsBindModelPosition(const asset::SkeletonAssetData& Skeleton, usize TargetIndex) noexcept {
+    if (Skeleton.Joints.empty() || TargetIndex >= Skeleton.Joints.size()) {
         return core::Vec3{0.0f, 0.0f, 0.0f};
     }
-    core::Vec3 Pos = Skel.Joints[TargetIdx].BindTranslation;
-    i32 ParentIdx = Skel.Joints[TargetIdx].ParentIndex;
+    core::Vec3 Position = Skeleton.Joints[TargetIndex].BindTranslation;
+    i32 ParentIndex = Skeleton.Joints[TargetIndex].ParentIndex;
     usize GuardHops = 0u;
-    while (ParentIdx >= 0 && std::cmp_less(ParentIdx, Skel.Joints.size()) && GuardHops < Skel.Joints.size()) {
-        const asset::SkeletonJointDesc& Parent = Skel.Joints[static_cast<usize>(ParentIdx)];
-        Pos = Parent.BindTranslation + (Parent.BindRotation * (Parent.BindScale * Pos));
-        ParentIdx = Parent.ParentIndex;
+    while (ParentIndex >= 0 && std::cmp_less(ParentIndex, Skeleton.Joints.size()) &&
+           GuardHops < Skeleton.Joints.size()) {
+        const asset::SkeletonJointDescription& Parent = Skeleton.Joints[static_cast<usize>(ParentIndex)];
+        Position = Parent.BindTranslation + (Parent.BindRotation * (Parent.BindScale * Position));
+        ParentIndex = Parent.ParentIndex;
         ++GuardHops;
     }
-    return Pos;
+    return Position;
 }
 
 // True when both refer to the same shared object (or are both empty); never compares raw addresses.
@@ -471,93 +473,97 @@ f32 WrapAnglePi(f32 AngleRad) noexcept {
 // Extracts pitch-invariant horizontal yaw (rad) of Hips in canonical character space using the
 // lateral (+X) axis so full 360-degree forward/backward somersaults never trigger 180-deg yaw flips.
 f32 ExtractHipsYawFromPose(
-    const asset::SkeletonAssetData& Skel,
-    i32 HipsJointIdx,
-    const core::Quat& HipsTPoseModelRot,
+    const asset::SkeletonAssetData& Skeleton,
+    i32 HipsJointIndex,
+    const core::Quat& HipsTPoseModelRotation,
     std::span<const JointLocalTransform> Pose
 ) noexcept {
-    const usize Count = std::min(Skel.Joints.size(), Pose.size());
+    const usize Count = std::min(Skeleton.Joints.size(), Pose.size());
     if (Count == 0u) {
         return 0.0f;
     }
-    const usize TargetIdx = (HipsJointIdx >= 0 && std::cmp_less(HipsJointIdx, Count))
-        ? static_cast<usize>(HipsJointIdx)
-        : (Skel.RootJointIndex < Count ? Skel.RootJointIndex : 0u);
-    core::Quat ParentRot{1.0f, 0.0f, 0.0f, 0.0f};
+    const usize TargetIndex = (HipsJointIndex >= 0 && std::cmp_less(HipsJointIndex, Count))
+        ? static_cast<usize>(HipsJointIndex)
+        : (Skeleton.RootJointIndex < Count ? Skeleton.RootJointIndex : 0u);
+    core::Quat ParentRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 UnusedScale{1.0f, 1.0f, 1.0f};
-    EvaluateJointParentChain(Skel, TargetIdx, Pose, ParentRot, UnusedScale);
-    const core::Quat HipsModelRot = glm::normalize(ParentRot * Pose[TargetIdx].Rotation);
-    const core::Quat CanonRot = glm::normalize(HipsModelRot * glm::inverse(HipsTPoseModelRot));
-    const core::Vec3 CanonLeft = CanonRot * core::Vec3{1.0f, 0.0f, 0.0f};
-    const f32 HorizSq = CanonLeft.x * CanonLeft.x + CanonLeft.z * CanonLeft.z;
-    if (HorizSq <= 1e-6f) {
+    EvaluateJointParentChain(Skeleton, TargetIndex, Pose, ParentRotation, UnusedScale);
+    const core::Quat HipsModelRotation = glm::normalize(ParentRotation * Pose[TargetIndex].Rotation);
+    const core::Quat CanonicalRotation = glm::normalize(HipsModelRotation * glm::inverse(HipsTPoseModelRotation));
+    const core::Vec3 CanonicalLeft = CanonicalRotation * core::Vec3{1.0f, 0.0f, 0.0f};
+    const f32 HorizontalSquared = CanonicalLeft.x * CanonicalLeft.x + CanonicalLeft.z * CanonicalLeft.z;
+    if (HorizontalSquared <= 1e-6f) {
         return 0.0f;
     }
-    return std::atan2(-CanonLeft.z, CanonLeft.x);
+    return std::atan2(-CanonicalLeft.z, CanonicalLeft.x);
 }
 
-// AnimGraph mode: 2D blend space while grounded, otherwise the active state clip.
-void SampleAnimGraphPose(
-    EvalWorkItem& Item,
-    f32 SafeDt,
-    f32 PrevNormalizedPhase,
+// AnimationGraph mode: 2D blend space while grounded, otherwise the active state clip.
+void SampleAnimationGraphPose(
+    EvaluationWorkItem& Item,
+    f32 SafeDeltaSec,
+    f32 PreviousNormalizedPhase,
     bool& ExtractRootThisTick,
     ResolvedClipRef& RootMotionClipRef,
-    f32& RootPrevEvalTime,
-    f32& RootCurrEvalTime,
+    f32& RootPreviousEvaluationTime,
+    f32& RootCurrentEvaluationTime,
     bool& RootLooping,
     bool& CheckStateOnFinish
 ) {
-    AnimWorkerScratch& Scratch = WorkerScratch;
-    EntityAnimRuntimeState& State = *Item.State;
-    AnimRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skel = *Item.Skeleton;
-    AnimatorComponent& Anim = *Item.Animator;
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    EntityAnimationRuntimeState& State = *Item.State;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    AnimatorComponent& Animation = *Item.Animator;
 
-    if (Run.ActiveState == LocomotionAnimState::Grounded && !Item.GraphSamples2D.empty()) {
-        core::Vec2 QueryVel = Anim.LocalMoveVelocity;
-        if (glm::dot(QueryVel, QueryVel) <= 1e-4f && Anim.LocomotionSpeedMps > 0.02f) {
-            QueryVel = core::Vec2{0.0f, Anim.LocomotionSpeedMps};
+    if (Run.ActiveState == LocomotionAnimationState::Grounded && !Item.GraphSamples2D.empty()) {
+        core::Vec2 QueryVelocity = Animation.LocalMoveVelocity;
+        if (glm::dot(QueryVelocity, QueryVelocity) <= 1e-4f && Animation.LocomotionSpeedMps > 0.02f) {
+            QueryVelocity = core::Vec2{0.0f, Animation.LocomotionSpeedMps};
         }
 
-        EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, QueryVel, Scratch.BlendWeights);
+        EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);
         State.LastBlendWeights2D = Scratch.BlendWeights;
         State.LastBlendClips2D.reserve(Item.GraphProfile->LocomotionSamples2D.size());
-        for (const BlendSpaceSample2D& SampleDesc : Item.GraphProfile->LocomotionSamples2D) {
-            State.LastBlendClips2D.push_back(SampleDesc.ClipPath);
+        for (const BlendSpaceSample2D& SampleDescription : Item.GraphProfile->LocomotionSamples2D) {
+            State.LastBlendClips2D.push_back(SampleDescription.ClipPath);
         }
 
         // Phase-synchronized cycle duration across active 2D blend space clips.
         f32 WeightedDuration = 0.0f;
         f32 MovingWeightSum = 0.0f;
-        for (usize SIdx = 0; SIdx < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIdx) {
-            const f32 W = Scratch.BlendWeights[SIdx];
-            const EvalSampleInput& SIn = Item.GraphSamples2D[SIdx];
+        for (usize SIndex = 0; SIndex < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIndex) {
+            const f32 W = Scratch.BlendWeights[SIndex];
+            const EvaluateSampleInput& SIn = Item.GraphSamples2D[SIndex];
             if (W > 1e-4f && SIn.Ref.Clip && glm::length(SIn.VelocityLocal) > 0.1f &&
-                SIn.Ref.Clip->DurationSeconds > 0.05f) {
-                WeightedDuration += W * (SIn.Ref.Clip->DurationSeconds / std::max(0.1f, SIn.PlaybackScale));
+                SIn.Ref.Clip->DurationSec > 0.05f) {
+                WeightedDuration += W * (SIn.Ref.Clip->DurationSec / std::max(0.1f, SIn.PlaybackScale));
                 MovingWeightSum += W;
             }
         }
-        const f32 EffectiveDur = (MovingWeightSum > 1e-3f) ? (WeightedDuration / MovingWeightSum) : 1.0f;
-        if (EffectiveDur > 1e-4f && std::abs(SafeDt) > 0.0f) {
-            Anim.NormalizedPhase = std::fmod(Anim.NormalizedPhase + (SafeDt / EffectiveDur), 1.0f);
-            if (Anim.NormalizedPhase < 0.0f) {
-                Anim.NormalizedPhase += 1.0f;
+        const f32 EffectiveDuration = (MovingWeightSum > 1e-3f) ? (WeightedDuration / MovingWeightSum) : 1.0f;
+        if (EffectiveDuration > 1e-4f && std::abs(SafeDeltaSec) > 0.0f) {
+            Animation.NormalizedPhase = std::fmod(Animation.NormalizedPhase + (SafeDeltaSec / EffectiveDuration), 1.0f);
+            if (Animation.NormalizedPhase < 0.0f) {
+                Animation.NormalizedPhase += 1.0f;
             }
         }
 
         // Emit deterministic footstep/locomotion notifies when phase crosses threshold.
-        const f32 PlanarSpeed = std::max(Anim.LocomotionSpeedMps, glm::length(QueryVel));
-        if (SafeDt > 0.0f) {
-            for (const AnimNotifyTriggerDesc& Notify : Item.GraphProfile->LocomotionNotifies) {
+        const f32 PlanarSpeed = std::max(Animation.LocomotionSpeedMps, glm::length(QueryVelocity));
+        if (SafeDeltaSec > 0.0f) {
+            for (const AnimationNotifyTriggerDescription& Notify : Item.GraphProfile->LocomotionNotifies) {
                 if (PlanarSpeed >= Notify.MinSpeedMps &&
-                    DidPhaseCrossThreshold(PrevNormalizedPhase, Anim.NormalizedPhase, Notify.NormalizedPhase)) {
+                    DidPhaseCrossThreshold(
+                        PreviousNormalizedPhase,
+                        Animation.NormalizedPhase,
+                        Notify.NormalizedPhase
+                    )) {
                     State.LocalNotifies.push_back(
-                        AnimNotifyEvent{
+                        AnimationNotifyEvent{
                             .Entity = Item.Entity,
                             .EventName = Notify.EventName,
-                            .NormalizedPhase = Anim.NormalizedPhase,
+                            .NormalizedPhase = Animation.NormalizedPhase,
                             .LocomotionSpeedMps = PlanarSpeed,
                         }
                     );
@@ -566,41 +572,49 @@ void SampleAnimGraphPose(
         }
 
         // Multi-clip pose accumulation across non-zero 2D blend weights.
-        bool InitializedAccum = false;
-        f32 AccumWeight = 0.0f;
-        for (usize SIdx = 0; SIdx < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIdx) {
-            const f32 W = Scratch.BlendWeights[SIdx];
+        bool InitializedAccumulated = false;
+        f32 AccumulatedWeight = 0.0f;
+        for (usize SIndex = 0; SIndex < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIndex) {
+            const f32 W = Scratch.BlendWeights[SIndex];
             if (W <= 1e-4f) {
                 continue;
             }
-            const EvalSampleInput& SIn = Item.GraphSamples2D[SIdx];
+            const EvaluateSampleInput& SIn = Item.GraphSamples2D[SIndex];
             const bool IsStationary = glm::length(SIn.VelocityLocal) <= 0.1f;
             const f32 SampleTime = (IsStationary || !SIn.Ref.Clip)
-                ? Anim.CurrentTimeSeconds
-                : (Anim.NormalizedPhase * SIn.Ref.Clip->DurationSeconds);
+                ? Animation.CurrentTimeSec
+                : (Animation.NormalizedPhase * SIn.Ref.Clip->DurationSec);
 
-            if (!InitializedAccum) {
-                SampleResolvedClip(Skel, SIn.Ref, SampleTime, true, Run.LocalPoses, Scratch, &Scratch.ClipMorphScratch);
-                AccumWeight = W;
-                InitializedAccum = true;
+            if (!InitializedAccumulated) {
+                SampleResolvedClip(
+                    Skeleton,
+                    SIn.Ref,
+                    SampleTime,
+                    true,
+                    Run.LocalPoses,
+                    Scratch,
+                    &Scratch.ClipMorphScratch
+                );
+                AccumulatedWeight = W;
+                InitializedAccumulated = true;
             } else {
-                SampleResolvedClip(Skel, SIn.Ref, SampleTime, true, Scratch.PoseA, Scratch, nullptr);
-                const f32 NewAccum = AccumWeight + W;
-                const f32 Alpha = W / std::max(1e-6f, NewAccum);
+                SampleResolvedClip(Skeleton, SIn.Ref, SampleTime, true, Scratch.PoseA, Scratch, nullptr);
+                const f32 NewAccumulated = AccumulatedWeight + W;
+                const f32 Alpha = W / std::max(1e-6f, NewAccumulated);
                 BlendLocalPoses(Run.LocalPoses, Scratch.PoseA, Alpha, Scratch.PoseB);
                 Run.LocalPoses.swap(Scratch.PoseB);
-                AccumWeight = NewAccum;
+                AccumulatedWeight = NewAccumulated;
             }
         }
-        if (!InitializedAccum) {
-            InitializeBindPose(Skel, Run.LocalPoses);
+        if (!InitializedAccumulated) {
+            InitializeBindPose(Skeleton, Run.LocalPoses);
         }
     } else {
-        const f32 PrevStateTime = std::max(0.0f, Run.StateLocalTimeSeconds - SafeDt);
+        const f32 PreviousStateTime = std::max(0.0f, Run.StateLocalTimeSec - SafeDeltaSec);
         SampleResolvedClip(
-            Skel,
+            Skeleton,
             Item.ActiveStateClip,
-            Run.StateLocalTimeSeconds,
+            Run.StateLocalTimeSec,
             Item.ActiveStateLooping,
             Run.LocalPoses,
             Scratch,
@@ -610,8 +624,8 @@ void SampleAnimGraphPose(
             ExtractRootThisTick = true;
         }
         RootMotionClipRef = Item.ActiveStateClip;
-        RootPrevEvalTime = PrevStateTime;
-        RootCurrEvalTime = Run.StateLocalTimeSeconds;
+        RootPreviousEvaluationTime = PreviousStateTime;
+        RootCurrentEvaluationTime = Run.StateLocalTimeSec;
         RootLooping = Item.ActiveStateLooping;
         CheckStateOnFinish = !Item.ActiveStateLooping && !Item.ActiveStateOnFinish.empty();
         if (Item.ActiveStateClip.Clip) {
@@ -623,44 +637,44 @@ void SampleAnimGraphPose(
 // 1D walk/run LocomotionBlend (with cross-rig retargeting + snapshot fade) and the jump / custom state / generic state
 // clips.
 void SampleLocomotionBlendPose(
-    EvalWorkItem& Item,
-    f32 SafeDt,
+    EvaluationWorkItem& Item,
+    f32 SafeDeltaSec,
     bool& ExtractRootThisTick,
     ResolvedClipRef& RootMotionClipRef,
-    f32& RootPrevEvalTime,
-    f32& RootCurrEvalTime,
+    f32& RootPreviousEvaluationTime,
+    f32& RootCurrentEvaluationTime,
     bool& RootLooping,
     bool& CheckStateOnFinish
 ) {
-    AnimWorkerScratch& Scratch = WorkerScratch;
-    EntityAnimRuntimeState& State = *Item.State;
-    AnimRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skel = *Item.Skeleton;
-    AnimatorComponent& Anim = *Item.Animator;
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    EntityAnimationRuntimeState& State = *Item.State;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    AnimatorComponent& Animation = *Item.Animator;
 
-    const f32 WalkDur = (Item.WalkClip.Clip && Item.WalkClip.Clip->DurationSeconds > 0.05f)
-        ? Item.WalkClip.Clip->DurationSeconds
-        : 1.0f;
-    const f32 RunDur =
-        (Item.RunClip.Clip && Item.RunClip.Clip->DurationSeconds > 0.05f) ? Item.RunClip.Clip->DurationSeconds : 0.65f;
-    const f32 WalkRef = std::max(0.2f, Anim.WalkReferenceSpeedMps);
-    const f32 RunRef = std::max(WalkRef + 0.2f, Anim.RunReferenceSpeedMps);
-    const f32 RunRatio = std::clamp((Anim.LocomotionSpeedMps - WalkRef) / (RunRef - WalkRef), 0.0f, 1.0f);
-    const f32 EffectiveCycleDur = glm::mix(WalkDur, RunDur, RunRatio);
-    if (EffectiveCycleDur > 1e-4f && std::abs(SafeDt) > 0.0f) {
-        Anim.NormalizedPhase = std::fmod(Anim.NormalizedPhase + (SafeDt / EffectiveCycleDur), 1.0f);
-        if (Anim.NormalizedPhase < 0.0f) {
-            Anim.NormalizedPhase += 1.0f;
+    const f32 WalkDuration =
+        (Item.WalkClip.Clip && Item.WalkClip.Clip->DurationSec > 0.05f) ? Item.WalkClip.Clip->DurationSec : 1.0f;
+    const f32 RunDuration =
+        (Item.RunClip.Clip && Item.RunClip.Clip->DurationSec > 0.05f) ? Item.RunClip.Clip->DurationSec : 0.65f;
+    const f32 WalkRef = std::max(0.2f, Animation.WalkReferenceSpeedMps);
+    const f32 RunRef = std::max(WalkRef + 0.2f, Animation.RunReferenceSpeedMps);
+    const f32 RunRatio = std::clamp((Animation.LocomotionSpeedMps - WalkRef) / (RunRef - WalkRef), 0.0f, 1.0f);
+    const f32 EffectiveCycleDuration = glm::mix(WalkDuration, RunDuration, RunRatio);
+    if (EffectiveCycleDuration > 1e-4f && std::abs(SafeDeltaSec) > 0.0f) {
+        Animation.NormalizedPhase =
+            std::fmod(Animation.NormalizedPhase + (SafeDeltaSec / EffectiveCycleDuration), 1.0f);
+        if (Animation.NormalizedPhase < 0.0f) {
+            Animation.NormalizedPhase += 1.0f;
         }
     }
 
-    if (Item.ActiveStateClip.Clip && Run.ActiveState != LocomotionAnimState::Grounded &&
-        Run.ActiveState != LocomotionAnimState::Jumping) {
-        const f32 PrevStateTime = std::max(0.0f, Run.StateLocalTimeSeconds - SafeDt);
+    if (Item.ActiveStateClip.Clip && Run.ActiveState != LocomotionAnimationState::Grounded &&
+        Run.ActiveState != LocomotionAnimationState::Jumping) {
+        const f32 PreviousStateTime = std::max(0.0f, Run.StateLocalTimeSec - SafeDeltaSec);
         SampleResolvedClip(
-            Skel,
+            Skeleton,
             Item.ActiveStateClip,
-            Run.StateLocalTimeSeconds,
+            Run.StateLocalTimeSec,
             Item.ActiveStateLooping,
             Run.LocalPoses,
             Scratch,
@@ -670,40 +684,41 @@ void SampleLocomotionBlendPose(
             ExtractRootThisTick = true;
         }
         RootMotionClipRef = Item.ActiveStateClip;
-        RootPrevEvalTime = PrevStateTime;
-        RootCurrEvalTime = Run.StateLocalTimeSeconds;
+        RootPreviousEvaluationTime = PreviousStateTime;
+        RootCurrentEvaluationTime = Run.StateLocalTimeSec;
         RootLooping = Item.ActiveStateLooping;
         CheckStateOnFinish = !Item.ActiveStateLooping && !Item.ActiveStateOnFinish.empty();
         State.LastActiveClipPath = Item.ActiveStateClip.Clip->LogicalPath;
-    } else if (Run.ActiveState == LocomotionAnimState::CustomState && Item.OverrideClip.Clip) {
+    } else if (Run.ActiveState == LocomotionAnimationState::CustomState && Item.OverrideClip.Clip) {
         SampleResolvedClip(
-            Skel,
+            Skeleton,
             Item.OverrideClip,
-            Anim.CurrentTimeSeconds,
+            Animation.CurrentTimeSec,
             true,
             Run.LocalPoses,
             Scratch,
             &Scratch.ClipMorphScratch
         );
         State.LastActiveClipPath = Item.OverrideClip.Clip->LogicalPath;
-    } else if (Run.ActiveState == LocomotionAnimState::Jumping && Item.JumpClip.Clip) {
+    } else if (Run.ActiveState == LocomotionAnimationState::Jumping && Item.JumpClip.Clip) {
         SampleResolvedClip(
-            Skel,
+            Skeleton,
             Item.JumpClip,
-            Run.StateLocalTimeSeconds,
-            Anim.Looping,
+            Run.StateLocalTimeSec,
+            Animation.Looping,
             Run.LocalPoses,
             Scratch,
             &Scratch.ClipMorphScratch
         );
         State.LastActiveClipPath = Item.JumpClip.Clip->LogicalPath;
     } else {
-        const f32 Speed = std::isfinite(Anim.LocomotionSpeedMps) ? std::max(0.0f, Anim.LocomotionSpeedMps) : 0.0f;
+        const f32 Speed =
+            std::isfinite(Animation.LocomotionSpeedMps) ? std::max(0.0f, Animation.LocomotionSpeedMps) : 0.0f;
         if (Speed <= 0.05f || (!Item.WalkClip.Clip && !Item.RunClip.Clip)) {
             SampleResolvedClip(
-                Skel,
+                Skeleton,
                 Item.IdleClip,
-                Anim.CurrentTimeSeconds,
+                Animation.CurrentTimeSec,
                 true,
                 Run.LocalPoses,
                 Scratch,
@@ -712,17 +727,17 @@ void SampleLocomotionBlendPose(
         } else if (Speed <= WalkRef) {
             const f32 Alpha = std::clamp(Speed / WalkRef, 0.0f, 1.0f);
             SampleResolvedClip(
-                Skel,
+                Skeleton,
                 Item.IdleClip,
-                Anim.CurrentTimeSeconds,
+                Animation.CurrentTimeSec,
                 true,
                 Scratch.PoseA,
                 Scratch,
                 &Scratch.ClipMorphScratch
             );
             if (Item.WalkClip.Clip) {
-                const f32 WalkTime = Anim.NormalizedPhase * Item.WalkClip.Clip->DurationSeconds;
-                SampleResolvedClip(Skel, Item.WalkClip, WalkTime, true, Scratch.PoseB, Scratch, nullptr);
+                const f32 WalkTime = Animation.NormalizedPhase * Item.WalkClip.Clip->DurationSec;
+                SampleResolvedClip(Skeleton, Item.WalkClip, WalkTime, true, Scratch.PoseB, Scratch, nullptr);
                 BlendLocalPoses(Scratch.PoseA, Scratch.PoseB, Alpha, Run.LocalPoses);
             } else {
                 Run.LocalPoses = Scratch.PoseA;
@@ -730,14 +745,14 @@ void SampleLocomotionBlendPose(
         } else {
             const f32 Alpha = std::clamp((Speed - WalkRef) / (RunRef - WalkRef), 0.0f, 1.0f);
             if (Item.WalkClip.Clip) {
-                const f32 WalkTime = Anim.NormalizedPhase * Item.WalkClip.Clip->DurationSeconds;
-                SampleResolvedClip(Skel, Item.WalkClip, WalkTime, true, Scratch.PoseA, Scratch, nullptr);
+                const f32 WalkTime = Animation.NormalizedPhase * Item.WalkClip.Clip->DurationSec;
+                SampleResolvedClip(Skeleton, Item.WalkClip, WalkTime, true, Scratch.PoseA, Scratch, nullptr);
             } else {
-                InitializeBindPose(Skel, Scratch.PoseA);
+                InitializeBindPose(Skeleton, Scratch.PoseA);
             }
             if (Item.RunClip.Clip) {
-                const f32 RunTime = Anim.NormalizedPhase * Item.RunClip.Clip->DurationSeconds;
-                SampleResolvedClip(Skel, Item.RunClip, RunTime, true, Scratch.PoseB, Scratch, nullptr);
+                const f32 RunTime = Animation.NormalizedPhase * Item.RunClip.Clip->DurationSec;
+                SampleResolvedClip(Skeleton, Item.RunClip, RunTime, true, Scratch.PoseB, Scratch, nullptr);
             } else {
                 Scratch.PoseB = Scratch.PoseA;
             }
@@ -748,28 +763,28 @@ void SampleLocomotionBlendPose(
 
 // Extracts root motion translation + yaw deltas on Hips and locks the horizontal offset out of the visual pose.
 void ExtractRootMotion(
-    EvalWorkItem& Item,
-    f32 SafeDt,
+    EvaluationWorkItem& Item,
+    f32 SafeDeltaSec,
     ResolvedClipRef& RootMotionClipRef,
-    f32& RootPrevEvalTime,
-    f32& RootCurrEvalTime,
+    f32& RootPreviousEvaluationTime,
+    f32& RootCurrentEvaluationTime,
     bool& RootLooping
 ) {
-    AnimWorkerScratch& Scratch = WorkerScratch;
-    EntityAnimRuntimeState& State = *Item.State;
-    AnimRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skel = *Item.Skeleton;
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    EntityAnimationRuntimeState& State = *Item.State;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
-    const f32 ClipDur = std::max(0.0f, RootMotionClipRef.Clip->DurationSeconds);
-    const core::Quat HipsTPoseRot =
-        State.Joints.HasHipsTPose ? State.Joints.HipsTPoseModelRot : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    const f32 ClipDuration = std::max(0.0f, RootMotionClipRef.Clip->DurationSec);
+    const core::Quat HipsTPoseRotation =
+        State.Joints.HasHipsTPose ? State.Joints.HipsTPoseModelRotation : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     // Clip-start (t = 0) Hips yaw: the character root has already turned by every yaw delta
     // extracted since that point, so each sampled translation segment must be re-based from
     // the clip's authoring frame into the current (already rotated) character frame.
     if (!State.RootYawBaseValid || !SameOwner(State.RootYawBaseClip, RootMotionClipRef.Clip) ||
         !SameOwner(State.RootYawBaseRigPair, RootMotionClipRef.RigPair)) {
-        SampleResolvedClip(Skel, RootMotionClipRef, 0.0f, false, Scratch.PoseC, Scratch);
-        State.RootYawBaseRad = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Scratch.PoseC);
+        SampleResolvedClip(Skeleton, RootMotionClipRef, 0.0f, false, Scratch.PoseC, Scratch);
+        State.RootYawBaseRad = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseC);
         State.RootYawBaseClip = RootMotionClipRef.Clip;
         State.RootYawBaseRigPair = RootMotionClipRef.RigPair;
         State.RootYawBaseValid = true;
@@ -784,35 +799,36 @@ void ExtractRootMotion(
 
     core::Vec3 TotalDelta{0.0f, 0.0f, 0.0f};
     f32 TotalYawDelta = 0.0f;
-    if (ClipDur > 1e-4f && SafeDt > 0.0f) {
+    if (ClipDuration > 1e-4f && SafeDeltaSec > 0.0f) {
         if (RootLooping) {
-            f32 T0 = std::fmod(RootPrevEvalTime, ClipDur);
+            f32 T0 = std::fmod(RootPreviousEvaluationTime, ClipDuration);
             if (T0 < 0.0f) {
-                T0 += ClipDur;
+                T0 += ClipDuration;
             }
-            f32 T1 = std::fmod(RootCurrEvalTime, ClipDur);
+            f32 T1 = std::fmod(RootCurrentEvaluationTime, ClipDuration);
             if (T1 < 0.0f) {
-                T1 += ClipDur;
+                T1 += ClipDuration;
             }
-            SampleResolvedClip(Skel, RootMotionClipRef, T0, false, Scratch.PoseA, Scratch);
-            const core::Vec3 P0 = ExtractHipsTranslationFromPose(Skel, State.Joints.Hips, Scratch.PoseA);
-            const f32 Y0 = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Scratch.PoseA);
+            SampleResolvedClip(Skeleton, RootMotionClipRef, T0, false, Scratch.PoseA, Scratch);
+            const core::Vec3 P0 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Scratch.PoseA);
+            const f32 Y0 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseA);
             if (T1 >= T0) {
-                const core::Vec3 P1 = ExtractHipsTranslationFromPose(Skel, State.Joints.Hips, Run.LocalPoses);
-                const f32 Y1 = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Run.LocalPoses);
+                const core::Vec3 P1 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Run.LocalPoses);
+                const f32 Y1 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Run.LocalPoses);
                 TotalDelta = RebaseSegment(P1 - P0, Y0);
                 TotalYawDelta = WrapAnglePi(Y1 - Y0);
             } else {
                 // Loop wrap: [T0 -> End] continues the previous cycle, [Start -> T1] begins a new
                 // cycle whose authoring frame is the old one turned by the full-cycle yaw.
-                SampleResolvedClip(Skel, RootMotionClipRef, ClipDur, false, Scratch.PoseB, Scratch);
-                SampleResolvedClip(Skel, RootMotionClipRef, 0.0f, false, Scratch.PoseC, Scratch);
-                const core::Vec3 PEnd = ExtractHipsTranslationFromPose(Skel, State.Joints.Hips, Scratch.PoseB);
-                const core::Vec3 PStart = ExtractHipsTranslationFromPose(Skel, State.Joints.Hips, Scratch.PoseC);
-                const core::Vec3 P1 = ExtractHipsTranslationFromPose(Skel, State.Joints.Hips, Run.LocalPoses);
-                const f32 YEnd = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Scratch.PoseB);
-                const f32 YStart = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Scratch.PoseC);
-                const f32 Y1 = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Run.LocalPoses);
+                SampleResolvedClip(Skeleton, RootMotionClipRef, ClipDuration, false, Scratch.PoseB, Scratch);
+                SampleResolvedClip(Skeleton, RootMotionClipRef, 0.0f, false, Scratch.PoseC, Scratch);
+                const core::Vec3 PEnd = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Scratch.PoseB);
+                const core::Vec3 PStart = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Scratch.PoseC);
+                const core::Vec3 P1 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Run.LocalPoses);
+                const f32 YEnd = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseB);
+                const f32 YStart =
+                    ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseC);
+                const f32 Y1 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Run.LocalPoses);
                 const f32 TailYaw = WrapAnglePi(YEnd - Y0);
                 const core::Vec3 TailDelta = RebaseSegment(PEnd - P0, Y0);
                 // The new cycle's authoring frame sits TailYaw ahead of this tick's character
@@ -822,14 +838,14 @@ void ExtractRootMotion(
                 TotalYawDelta = TailYaw + WrapAnglePi(Y1 - YStart);
             }
         } else {
-            const f32 T0 = std::clamp(RootPrevEvalTime, 0.0f, ClipDur);
-            const f32 T1 = std::clamp(RootCurrEvalTime, 0.0f, ClipDur);
+            const f32 T0 = std::clamp(RootPreviousEvaluationTime, 0.0f, ClipDuration);
+            const f32 T1 = std::clamp(RootCurrentEvaluationTime, 0.0f, ClipDuration);
             if (T1 > T0) {
-                SampleResolvedClip(Skel, RootMotionClipRef, T0, false, Scratch.PoseA, Scratch);
-                const core::Vec3 P0 = ExtractHipsTranslationFromPose(Skel, State.Joints.Hips, Scratch.PoseA);
-                const core::Vec3 P1 = ExtractHipsTranslationFromPose(Skel, State.Joints.Hips, Run.LocalPoses);
-                const f32 Y0 = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Scratch.PoseA);
-                const f32 Y1 = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Run.LocalPoses);
+                SampleResolvedClip(Skeleton, RootMotionClipRef, T0, false, Scratch.PoseA, Scratch);
+                const core::Vec3 P0 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Scratch.PoseA);
+                const core::Vec3 P1 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Run.LocalPoses);
+                const f32 Y0 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseA);
+                const f32 Y1 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Run.LocalPoses);
                 TotalDelta = RebaseSegment(P1 - P0, Y0);
                 TotalYawDelta = WrapAnglePi(Y1 - Y0);
             }
@@ -839,30 +855,32 @@ void ExtractRootMotion(
     Run.PendingRootMotion.LocalTranslationDelta += core::Vec3{TotalDelta.x, 0.0f, TotalDelta.z};
     Run.PendingRootMotion.YawDeltaRad += TotalYawDelta;
 
-    const usize HipsU = (State.Joints.Hips >= 0 && std::cmp_less(State.Joints.Hips, Skel.Joints.size()))
+    const usize HipsU = (State.Joints.Hips >= 0 && std::cmp_less(State.Joints.Hips, Skeleton.Joints.size()))
         ? static_cast<usize>(State.Joints.Hips)
-        : (Skel.RootJointIndex < Skel.Joints.size() ? Skel.RootJointIndex : 0u);
+        : (Skeleton.RootJointIndex < Skeleton.Joints.size() ? Skeleton.RootJointIndex : 0u);
     if (HipsU < Run.LocalPoses.size()) {
-        const core::Vec3 CurrHipsModel = ExtractHipsTranslationFromPose(Skel, static_cast<i32>(HipsU), Run.LocalPoses);
-        const core::Vec3 BindHipsModel = ExtractHipsBindModelPos(Skel, HipsU);
+        const core::Vec3 CurrentHipsModel =
+            ExtractHipsTranslationFromPose(Skeleton, static_cast<i32>(HipsU), Run.LocalPoses);
+        const core::Vec3 BindHipsModel = ExtractHipsBindModelPosition(Skeleton, HipsU);
         const core::Vec3 LockModelDelta{
-            BindHipsModel.x - CurrHipsModel.x,
+            BindHipsModel.x - CurrentHipsModel.x,
             0.0f,
-            BindHipsModel.z - CurrHipsModel.z,
+            BindHipsModel.z - CurrentHipsModel.z,
         };
-        Run.LocalPoses[HipsU].Translation += ModelDeltaToJointLocalDelta(Skel, HipsU, Run.LocalPoses, LockModelDelta);
+        Run.LocalPoses[HipsU].Translation +=
+            ModelDeltaToJointLocalDelta(Skeleton, HipsU, Run.LocalPoses, LockModelDelta);
 
-        if (ClipDur > 1e-4f) {
-            const f32 YCurr = ExtractHipsYawFromPose(Skel, State.Joints.Hips, HipsTPoseRot, Run.LocalPoses);
-            const f32 RelYaw = WrapAnglePi(YCurr - YBase);
-            if (std::abs(RelYaw) > 1e-4f) {
-                core::Quat ParentRot{1.0f, 0.0f, 0.0f, 0.0f};
+        if (ClipDuration > 1e-4f) {
+            const f32 YCurrent = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Run.LocalPoses);
+            const f32 RelativeYaw = WrapAnglePi(YCurrent - YBase);
+            if (std::abs(RelativeYaw) > 1e-4f) {
+                core::Quat ParentRotation{1.0f, 0.0f, 0.0f, 0.0f};
                 core::Vec3 UnusedScale{1.0f, 1.0f, 1.0f};
-                EvaluateJointParentChain(Skel, HipsU, Run.LocalPoses, ParentRot, UnusedScale);
-                const core::Quat CurrModelRot = glm::normalize(ParentRot * Run.LocalPoses[HipsU].Rotation);
-                const core::Quat LockedModelRot =
-                    glm::normalize(glm::angleAxis(-RelYaw, core::Vec3{0.0f, 1.0f, 0.0f}) * CurrModelRot);
-                Run.LocalPoses[HipsU].Rotation = glm::normalize(glm::inverse(ParentRot) * LockedModelRot);
+                EvaluateJointParentChain(Skeleton, HipsU, Run.LocalPoses, ParentRotation, UnusedScale);
+                const core::Quat CurrentModelRotation = glm::normalize(ParentRotation * Run.LocalPoses[HipsU].Rotation);
+                const core::Quat LockedModelRotation =
+                    glm::normalize(glm::angleAxis(-RelativeYaw, core::Vec3{0.0f, 1.0f, 0.0f}) * CurrentModelRotation);
+                Run.LocalPoses[HipsU].Rotation = glm::normalize(glm::inverse(ParentRotation) * LockedModelRotation);
             }
         }
     }
@@ -870,39 +888,39 @@ void ExtractRootMotion(
 
 // Upper-body masked or additive layer blend (e.g. waving / aiming / hit recoil while moving), including
 // automatic action-change reset and one-shot completion.
-void ApplyUpperBodyLayer(EvalWorkItem& Item, f32 SafeDt) {
-    AnimWorkerScratch& Scratch = WorkerScratch;
-    EntityAnimRuntimeState& State = *Item.State;
-    AnimRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skel = *Item.Skeleton;
-    AnimatorComponent& Anim = *Item.Animator;
+void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    EntityAnimationRuntimeState& State = *Item.State;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    AnimatorComponent& Animation = *Item.Animator;
 
-    if (Anim.UpperBodyAction.empty() || Anim.UpperBodyWeight <= 1e-3f) {
+    if (Animation.UpperBodyAction.empty() || Animation.UpperBodyWeight <= 1e-3f) {
         Run.ActiveUpperBodyAction.clear();
-        Anim.UpperBodyTimeSeconds = 0.0f;
+        Animation.UpperBodyTimeSec = 0.0f;
     } else if (Item.UpperLayerClip.Clip) {
-        const f32 LayerDur = std::max(0.0f, Item.UpperLayerClip.Clip->DurationSeconds);
-        if (Anim.UpperBodyAction != Run.ActiveUpperBodyAction) {
-            if (!Item.UpperLayerLooping && LayerDur > 1e-4f && Anim.UpperBodyTimeSeconds >= LayerDur) {
-                Anim.UpperBodyTimeSeconds = 0.0f;
+        const f32 LayerDuration = std::max(0.0f, Item.UpperLayerClip.Clip->DurationSec);
+        if (Animation.UpperBodyAction != Run.ActiveUpperBodyAction) {
+            if (!Item.UpperLayerLooping && LayerDuration > 1e-4f && Animation.UpperBodyTimeSec >= LayerDuration) {
+                Animation.UpperBodyTimeSec = 0.0f;
             }
-            Run.ActiveUpperBodyAction = Anim.UpperBodyAction;
+            Run.ActiveUpperBodyAction = Animation.UpperBodyAction;
         }
-        Anim.UpperBodyTimeSeconds += SafeDt;
-        if (Item.UpperLayerLooping && std::abs(Anim.UpperBodyTimeSeconds) > 86400.0f) {
-            Anim.UpperBodyTimeSeconds = std::fmod(Anim.UpperBodyTimeSeconds, 3600.0f);
+        Animation.UpperBodyTimeSec += SafeDeltaSec;
+        if (Item.UpperLayerLooping && std::abs(Animation.UpperBodyTimeSec) > 86400.0f) {
+            Animation.UpperBodyTimeSec = std::fmod(Animation.UpperBodyTimeSec, 3600.0f);
         }
         BuildUpperBodyBoneMask(
-            Skel,
+            Skeleton,
             State.Avatar.get(),
             Item.UpperSpineFeather,
             Item.UpperChestFeather,
             Scratch.BoneMask
         );
         SampleResolvedClip(
-            Skel,
+            Skeleton,
             Item.UpperLayerClip,
-            Anim.UpperBodyTimeSeconds,
+            Animation.UpperBodyTimeSec,
             Item.UpperLayerLooping,
             Scratch.PoseC,
             Scratch,
@@ -910,30 +928,31 @@ void ApplyUpperBodyLayer(EvalWorkItem& Item, f32 SafeDt) {
         );
         std::span<const JointLocalTransform> AdditiveRef{};
         if (Item.UpperLayerAdditive) {
-            SampleResolvedClip(Skel, Item.UpperLayerClip, 0.0f, false, Scratch.PoseD, Scratch, nullptr);
+            SampleResolvedClip(Skeleton, Item.UpperLayerClip, 0.0f, false, Scratch.PoseD, Scratch, nullptr);
             AdditiveRef = Scratch.PoseD;
         }
         ApplyUpperBodyLayerBlend(
-            Skel,
+            Skeleton,
             Scratch.PoseC,
             Scratch.BoneMask,
-            Anim.UpperBodyWeight,
+            Animation.UpperBodyWeight,
             Item.UpperLayerAdditive,
             Run.LocalPoses,
             AdditiveRef
         );
-        if (!Item.UpperLayerLooping && SafeDt > 0.0f && LayerDur > 1e-4f && Anim.UpperBodyTimeSeconds >= LayerDur) {
+        if (!Item.UpperLayerLooping && SafeDeltaSec > 0.0f && LayerDuration > 1e-4f &&
+            Animation.UpperBodyTimeSec >= LayerDuration) {
             State.LocalNotifies.push_back(
-                AnimNotifyEvent{
+                AnimationNotifyEvent{
                     .Entity = Item.Entity,
-                    .EventName = "UpperBodyFinished:" + Anim.UpperBodyAction,
+                    .EventName = "UpperBodyFinished:" + Animation.UpperBodyAction,
                     .NormalizedPhase = 1.0f,
-                    .LocomotionSpeedMps = Anim.LocomotionSpeedMps,
+                    .LocomotionSpeedMps = Animation.LocomotionSpeedMps,
                 }
             );
-            Anim.UpperBodyAction.clear();
-            Anim.UpperBodyWeight = 0.0f;
-            Anim.UpperBodyTimeSeconds = 0.0f;
+            Animation.UpperBodyAction.clear();
+            Animation.UpperBodyWeight = 0.0f;
+            Animation.UpperBodyTimeSec = 0.0f;
             Run.ActiveUpperBodyAction.clear();
         }
     }
@@ -941,30 +960,34 @@ void ApplyUpperBodyLayer(EvalWorkItem& Item, f32 SafeDt) {
 
 // Pelvis height compensation in model space (accounting for parent rot/scale), forward kinematics, then foot
 // placement IK (outward knee pole swivel + ankle ground normal alignment, keeping authored swing-foot lift).
-void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
-    AnimWorkerScratch& Scratch = WorkerScratch;
-    EntityAnimRuntimeState& State = *Item.State;
-    AnimRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skel = *Item.Skeleton;
+void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    EntityAnimationRuntimeState& State = *Item.State;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     // Foot placement targets come from FootPlacementComponent telemetry, written by the runtime ground probe
     // (which also fades them out when the component is disabled, so they are applied regardless of Enabled).
-    const FootPlacementComponent* Foot = Item.FootComp;
+    const FootPlacementComponent* Foot = Item.FootComponent;
     f32 AppliedPelvisOffset = 0.0f;
     if (Foot != nullptr && std::isfinite(Foot->PelvisHeightOffsetM) && std::abs(Foot->PelvisHeightOffsetM) > 1e-4f) {
-        const i32 HipsIdx = State.Joints.Hips;
-        if (HipsIdx >= 0 && std::cmp_less(HipsIdx, Run.LocalPoses.size())) {
+        const i32 HipsIndex = State.Joints.Hips;
+        if (HipsIndex >= 0 && std::cmp_less(HipsIndex, Run.LocalPoses.size())) {
             const f32 MaxDrop = std::max(0.0f, Foot->MaxPelvisDropM + 0.17f);
             const f32 MaxRaise = std::max(0.0f, Foot->MaxPelvisRaiseM);
             AppliedPelvisOffset = std::clamp(Foot->PelvisHeightOffsetM, -MaxDrop, MaxRaise);
-            const auto HipsU = static_cast<usize>(HipsIdx);
-            Run.LocalPoses[HipsU].Translation +=
-                ModelDeltaToJointLocalDelta(Skel, HipsU, Run.LocalPoses, core::Vec3{0.0f, AppliedPelvisOffset, 0.0f});
+            const auto HipsU = static_cast<usize>(HipsIndex);
+            Run.LocalPoses[HipsU].Translation += ModelDeltaToJointLocalDelta(
+                Skeleton,
+                HipsU,
+                Run.LocalPoses,
+                core::Vec3{0.0f, AppliedPelvisOffset, 0.0f}
+            );
         }
     }
 
     ComputeModelAndSkinningMatrices(
-        Skel,
+        Skeleton,
         Run.LocalPoses,
         Run.ModelSpaceMatrices,
         State.SkinningMatrices,
@@ -980,16 +1003,16 @@ void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
         const f32 SoleH = std::max(0.0f, Foot->SoleHeightM);
 
         if (State.Joints.LeftThigh >= 0 && State.Joints.LeftCalf >= 0 && State.Joints.LeftFoot >= 0) {
-            core::Vec3 LeftTargetPos = Foot->LeftFootTargetModel;
+            core::Vec3 LeftTargetPosition = Foot->LeftFootTargetModel;
             if (std::cmp_less(State.Joints.LeftFoot, Run.ModelSpaceMatrices.size())) {
-                const f32 AnimFootY =
+                const f32 AnimationFootY =
                     Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.LeftFoot)][3].y - AppliedPelvisOffset;
-                const f32 ClipSwingLift = std::max(0.0f, AnimFootY - SoleH);
-                LeftTargetPos.y += ClipSwingLift;
+                const f32 ClipSwingLift = std::max(0.0f, AnimationFootY - SoleH);
+                LeftTargetPosition.y += ClipSwingLift;
             }
             // A false return only means a limb joint is missing; the animated pose is then kept as is.
             (void)SolveTwoBoneIk(
-                Skel,
+                Skeleton,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
                 State.SkinningMatrices,
@@ -998,7 +1021,7 @@ void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
                     .RootJointIndex = State.Joints.LeftThigh,
                     .MidJointIndex = State.Joints.LeftCalf,
                     .EndJointIndex = State.Joints.LeftFoot,
-                    .TargetModelPos = LeftTargetPos,
+                    .TargetModelPosition = LeftTargetPosition,
                     .PoleVectorModelDirection = core::Vec3{SinSwivel, 0.0f, CosSwivel},
                     .Weight = Foot->Weight,
                     .AlignEndNormal = true,
@@ -1008,15 +1031,15 @@ void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
             );
         }
         if (State.Joints.RightThigh >= 0 && State.Joints.RightCalf >= 0 && State.Joints.RightFoot >= 0) {
-            core::Vec3 RightTargetPos = Foot->RightFootTargetModel;
+            core::Vec3 RightTargetPosition = Foot->RightFootTargetModel;
             if (std::cmp_less(State.Joints.RightFoot, Run.ModelSpaceMatrices.size())) {
-                const f32 AnimFootY =
+                const f32 AnimationFootY =
                     Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.RightFoot)][3].y - AppliedPelvisOffset;
-                const f32 ClipSwingLift = std::max(0.0f, AnimFootY - SoleH);
-                RightTargetPos.y += ClipSwingLift;
+                const f32 ClipSwingLift = std::max(0.0f, AnimationFootY - SoleH);
+                RightTargetPosition.y += ClipSwingLift;
             }
             (void)SolveTwoBoneIk(
-                Skel,
+                Skeleton,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
                 State.SkinningMatrices,
@@ -1025,7 +1048,7 @@ void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
                     .RootJointIndex = State.Joints.RightThigh,
                     .MidJointIndex = State.Joints.RightCalf,
                     .EndJointIndex = State.Joints.RightFoot,
-                    .TargetModelPos = RightTargetPos,
+                    .TargetModelPosition = RightTargetPosition,
                     .PoleVectorModelDirection = core::Vec3{-SinSwivel, 0.0f, CosSwivel},
                     .Weight = Foot->Weight,
                     .AlignEndNormal = true,
@@ -1038,29 +1061,29 @@ void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
 }
 
 // Look-At IK (LookAtIkComponent) and generic 2-bone hand IK (HandIkComponent).
-void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
-    AnimWorkerScratch& Scratch = WorkerScratch;
-    EntityAnimRuntimeState& State = *Item.State;
-    AnimRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skel = *Item.Skeleton;
+void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    EntityAnimationRuntimeState& State = *Item.State;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
-    if (const LookAtIkComponent* LookAt = Item.LookAtComp;
+    if (const LookAtIkComponent* LookAt = Item.LookAtComponent;
         LookAt != nullptr && LookAt->Enabled && LookAt->Weight > 1e-3f && State.Joints.Head >= 0) {
-        const core::DVec3 WorldDelta = LookAt->TargetWorld.OffsetFrom(Item.EntityWorldPos);
-        const core::Vec3 RelWorld{
+        const core::DVec3 WorldDelta = LookAt->TargetWorld.OffsetFrom(Item.EntityWorldPosition);
+        const core::Vec3 RelativeWorld{
             static_cast<f32>(WorldDelta.x),
             static_cast<f32>(WorldDelta.y),
             static_cast<f32>(WorldDelta.z)
         };
-        const core::Vec3 InvScale{
+        const core::Vec3 InverseScale{
             (std::abs(Item.EntityWorldScale.x) > 1e-4f) ? (1.0f / Item.EntityWorldScale.x) : 1.0f,
             (std::abs(Item.EntityWorldScale.y) > 1e-4f) ? (1.0f / Item.EntityWorldScale.y) : 1.0f,
             (std::abs(Item.EntityWorldScale.z) > 1e-4f) ? (1.0f / Item.EntityWorldScale.z) : 1.0f,
         };
-        const core::Vec3 TargetModel = (glm::inverse(Item.EntityWorldRot) * RelWorld) * InvScale;
+        const core::Vec3 TargetModel = (glm::inverse(Item.EntityWorldRotation) * RelativeWorld) * InverseScale;
 
         (void)SolveLookAtIk(
-            Skel,
+            Skeleton,
             Run.LocalPoses,
             Run.ModelSpaceMatrices,
             State.SkinningMatrices,
@@ -1071,28 +1094,28 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
                 .HeadJointIndex = State.Joints.Head,
                 .LeftEyeJointIndex = State.Joints.LeftEye,
                 .RightEyeJointIndex = State.Joints.RightEye,
-                .TargetModelPos = TargetModel,
+                .TargetModelPosition = TargetModel,
                 .Weight = LookAt->Weight,
                 .MaxYawRad = core::ToRadians(LookAt->MaxYawDeg).Value,
                 .MaxPitchRad = core::ToRadians(LookAt->MaxPitchDeg).Value,
                 .HasHeadTPoseModelRotation = State.Joints.HasHeadTPose,
-                .HeadTPoseModelRotation = State.Joints.HeadTPoseModelRot,
+                .HeadTPoseModelRotation = State.Joints.HeadTPoseModelRotation,
             },
             &Scratch.VisitState
         );
     }
 
-    if (const HandIkComponent* Hand = Item.HandComp; Hand != nullptr && Hand->Enabled && Hand->Weight > 1e-3f) {
-        const f32 LPoleLen = glm::length(Hand->LeftPoleModel);
-        const core::Vec3 LPoleUnit =
-            (LPoleLen > 1e-4f) ? (Hand->LeftPoleModel / LPoleLen) : glm::normalize(core::Vec3{0.45f, -0.80f, -0.38f});
-        const f32 RPoleLen = glm::length(Hand->RightPoleModel);
-        const core::Vec3 RPoleUnit =
-            (RPoleLen > 1e-4f) ? (Hand->RightPoleModel / RPoleLen) : glm::normalize(core::Vec3{-0.45f, -0.80f, -0.38f});
+    if (const HandIkComponent* Hand = Item.HandComponent; Hand != nullptr && Hand->Enabled && Hand->Weight > 1e-3f) {
+        const f32 LPoleLength = glm::length(Hand->LeftPoleModel);
+        const core::Vec3 LPoleUnit = (LPoleLength > 1e-4f) ? (Hand->LeftPoleModel / LPoleLength)
+                                                           : glm::normalize(core::Vec3{0.45f, -0.80f, -0.38f});
+        const f32 RPoleLength = glm::length(Hand->RightPoleModel);
+        const core::Vec3 RPoleUnit = (RPoleLength > 1e-4f) ? (Hand->RightPoleModel / RPoleLength)
+                                                           : glm::normalize(core::Vec3{-0.45f, -0.80f, -0.38f});
 
         if (State.Joints.LeftUpperArm >= 0 && State.Joints.LeftLowerArm >= 0 && State.Joints.LeftHand >= 0) {
             (void)SolveTwoBoneIk(
-                Skel,
+                Skeleton,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
                 State.SkinningMatrices,
@@ -1101,7 +1124,7 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
                     .RootJointIndex = State.Joints.LeftUpperArm,
                     .MidJointIndex = State.Joints.LeftLowerArm,
                     .EndJointIndex = State.Joints.LeftHand,
-                    .TargetModelPos = Hand->LeftTargetModel,
+                    .TargetModelPosition = Hand->LeftTargetModel,
                     .PoleVectorModelDirection = LPoleUnit,
                     .Weight = Hand->Weight,
                 },
@@ -1110,7 +1133,7 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
         }
         if (State.Joints.RightUpperArm >= 0 && State.Joints.RightLowerArm >= 0 && State.Joints.RightHand >= 0) {
             (void)SolveTwoBoneIk(
-                Skel,
+                Skeleton,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
                 State.SkinningMatrices,
@@ -1119,7 +1142,7 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
                     .RootJointIndex = State.Joints.RightUpperArm,
                     .MidJointIndex = State.Joints.RightLowerArm,
                     .EndJointIndex = State.Joints.RightHand,
-                    .TargetModelPos = Hand->RightTargetModel,
+                    .TargetModelPosition = Hand->RightTargetModel,
                     .PoleVectorModelDirection = RPoleUnit,
                     .Weight = Hand->Weight,
                 },
@@ -1130,18 +1153,23 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
 }
 
 // Samples the base pose for the active state, then root motion, state crossfade, upper-body layer, MMD rig and IK.
-void EvaluateAnimatedPose(EvalWorkItem& Item, f32 SafeDt, f32 PrevGlobalTime, f32 PrevNormalizedPhase) {
-    AnimWorkerScratch& Scratch = WorkerScratch;
-    EntityAnimRuntimeState& State = *Item.State;
-    AnimRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skel = *Item.Skeleton;
-    AnimatorComponent& Anim = *Item.Animator;
+void EvaluateAnimatedPose(
+    EvaluationWorkItem& Item,
+    f32 SafeDeltaSec,
+    f32 PreviousGlobalTime,
+    f32 PreviousNormalizedPhase
+) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    EntityAnimationRuntimeState& State = *Item.State;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    AnimatorComponent& Animation = *Item.Animator;
 
-    bool ExtractRootThisTick = Anim.EnableRootMotion;
+    bool ExtractRootThisTick = Animation.EnableRootMotion;
     ResolvedClipRef RootMotionClipRef{};
-    f32 RootPrevEvalTime = PrevGlobalTime;
-    f32 RootCurrEvalTime = Anim.CurrentTimeSeconds;
-    bool RootLooping = Anim.Looping;
+    f32 RootPreviousEvaluationTime = PreviousGlobalTime;
+    f32 RootCurrentEvaluationTime = Animation.CurrentTimeSec;
+    bool RootLooping = Animation.Looping;
     bool CheckStateOnFinish = false;
 
     State.LastBlendWeights2D.clear();
@@ -1149,18 +1177,18 @@ void EvaluateAnimatedPose(EvalWorkItem& Item, f32 SafeDt, f32 PrevGlobalTime, f3
     State.LastActiveClipPath.clear();
 
     MmdIkEnabledScratch.clear();
-    if (Anim.Mode == AnimPlaybackMode::SingleClip) {
+    if (Animation.Mode == AnimationPlaybackMode::SingleClip) {
         // VMD IK on / off keys of a clip cooked for this skeleton (not retargeted).
-        if (!Skel.MmdRig.IkChains.empty() && Item.SingleClip.Clip && !Item.SingleClip.RigPair) {
+        if (!Skeleton.MmdRig.IkChains.empty() && Item.SingleClip.Clip && !Item.SingleClip.RigPair) {
             const asset::AnimationAssetData& Clip = *Item.SingleClip.Clip;
-            const f32 IkTime = ResolveClipTime(Clip, Anim.CurrentTimeSeconds, Anim.Looping);
-            SampleMmdIkEnabled(Skel.MmdRig, Clip, IkTime, MmdIkEnabledScratch);
+            const f32 IkTime = ResolveClipTime(Clip, Animation.CurrentTimeSec, Animation.Looping);
+            SampleMmdIkEnabled(Skeleton.MmdRig, Clip, IkTime, MmdIkEnabledScratch);
         }
         SampleResolvedClip(
-            Skel,
+            Skeleton,
             Item.SingleClip,
-            Anim.CurrentTimeSeconds,
-            Anim.Looping,
+            Animation.CurrentTimeSec,
+            Animation.Looping,
             Run.LocalPoses,
             Scratch,
             &Scratch.ClipMorphScratch
@@ -1169,26 +1197,26 @@ void EvaluateAnimatedPose(EvalWorkItem& Item, f32 SafeDt, f32 PrevGlobalTime, f3
         if (Item.SingleClip.Clip) {
             State.LastActiveClipPath = Item.SingleClip.Clip->LogicalPath;
         }
-    } else if (Anim.Mode == AnimPlaybackMode::AnimGraph && Item.GraphProfile != nullptr) {
-        SampleAnimGraphPose(
+    } else if (Animation.Mode == AnimationPlaybackMode::AnimationGraph && Item.GraphProfile != nullptr) {
+        SampleAnimationGraphPose(
             Item,
-            SafeDt,
-            PrevNormalizedPhase,
+            SafeDeltaSec,
+            PreviousNormalizedPhase,
             ExtractRootThisTick,
             RootMotionClipRef,
-            RootPrevEvalTime,
-            RootCurrEvalTime,
+            RootPreviousEvaluationTime,
+            RootCurrentEvaluationTime,
             RootLooping,
             CheckStateOnFinish
         );
     } else {
         SampleLocomotionBlendPose(
             Item,
-            SafeDt,
+            SafeDeltaSec,
             ExtractRootThisTick,
             RootMotionClipRef,
-            RootPrevEvalTime,
-            RootCurrEvalTime,
+            RootPreviousEvaluationTime,
+            RootCurrentEvaluationTime,
             RootLooping,
             CheckStateOnFinish
         );
@@ -1196,52 +1224,59 @@ void EvaluateAnimatedPose(EvalWorkItem& Item, f32 SafeDt, f32 PrevGlobalTime, f3
 
     // Extract Root Motion translation + yaw deltas on Hips & lock horizontal offset out of visual pose!
     if (ExtractRootThisTick && RootMotionClipRef.Clip) {
-        ExtractRootMotion(Item, SafeDt, RootMotionClipRef, RootPrevEvalTime, RootCurrEvalTime, RootLooping);
+        ExtractRootMotion(
+            Item,
+            SafeDeltaSec,
+            RootMotionClipRef,
+            RootPreviousEvaluationTime,
+            RootCurrentEvaluationTime,
+            RootLooping
+        );
     }
 
-    // Transition out of non-looping AnimGraph states (e.g. Rolling -> Grounded) when clip finishes.
-    if (CheckStateOnFinish && Item.ActiveStateClip.Clip && SafeDt > 0.0f) {
-        const f32 ClipDur = std::max(0.0f, Item.ActiveStateClip.Clip->DurationSeconds);
-        if (ClipDur > 1e-4f && Run.StateLocalTimeSeconds >= ClipDur) {
+    // Transition out of non-looping AnimationGraph states (e.g. Rolling -> Grounded) when clip finishes.
+    if (CheckStateOnFinish && Item.ActiveStateClip.Clip && SafeDeltaSec > 0.0f) {
+        const f32 ClipDuration = std::max(0.0f, Item.ActiveStateClip.Clip->DurationSec);
+        if (ClipDuration > 1e-4f && Run.StateLocalTimeSec >= ClipDuration) {
             const std::string FinishedName =
-                (Run.ActiveState == LocomotionAnimState::CustomState && !Run.ActiveCustomStateName.empty())
+                (Run.ActiveState == LocomotionAnimationState::CustomState && !Run.ActiveCustomStateName.empty())
                 ? Run.ActiveCustomStateName
-                : std::string(LocomotionAnimStateToKey(Run.ActiveState));
+                : std::string(LocomotionAnimationStateToKey(Run.ActiveState));
             State.LocalNotifies.push_back(
-                AnimNotifyEvent{
+                AnimationNotifyEvent{
                     .Entity = Item.Entity,
                     .EventName = "StateFinished:" + FinishedName,
                     .NormalizedPhase = 1.0f,
-                    .LocomotionSpeedMps = Anim.LocomotionSpeedMps,
+                    .LocomotionSpeedMps = Animation.LocomotionSpeedMps,
                 }
             );
             if (Item.ActiveStateOnFinish == "Grounded") {
-                Anim.LocomotionState = LocomotionAnimState::Grounded;
-                Anim.CustomStateName.clear();
+                Animation.LocomotionState = LocomotionAnimationState::Grounded;
+                Animation.CustomStateName.clear();
             } else if (Item.ActiveStateOnFinish == "Jumping") {
-                Anim.LocomotionState = LocomotionAnimState::Jumping;
-                Anim.CustomStateName.clear();
+                Animation.LocomotionState = LocomotionAnimationState::Jumping;
+                Animation.CustomStateName.clear();
             } else {
-                Anim.LocomotionState = LocomotionAnimState::CustomState;
-                Anim.CustomStateName = Item.ActiveStateOnFinish;
+                Animation.LocomotionState = LocomotionAnimationState::CustomState;
+                Animation.CustomStateName = Item.ActiveStateOnFinish;
             }
         }
     }
 
     // Crossfade from FrozenTransitionPose when inside transition window.
-    const f32 BlendDur = std::max(0.0f, Anim.StateBlendDuration);
+    const f32 BlendDuration = std::max(0.0f, Animation.StateBlendDuration);
     if (!Run.FrozenTransitionPose.empty() && Run.FrozenTransitionPose.size() == Run.LocalPoses.size() &&
-        BlendDur > 1e-4f && Run.StateTransitionElapsed < BlendDur) {
-        const f32 CrossAlpha = std::clamp(Run.StateTransitionElapsed / BlendDur, 0.0f, 1.0f);
+        BlendDuration > 1e-4f && Run.StateTransitionElapsed < BlendDuration) {
+        const f32 CrossAlpha = std::clamp(Run.StateTransitionElapsed / BlendDuration, 0.0f, 1.0f);
         BlendLocalPoses(Run.FrozenTransitionPose, Run.LocalPoses, CrossAlpha, Scratch.PoseD);
         Run.LocalPoses.swap(Scratch.PoseD);
     }
 
-    ApplyUpperBodyLayer(Item, SafeDt);
+    ApplyUpperBodyLayer(Item, SafeDeltaSec);
 
     // MMD append bones and IK (PMX-converted skeletons only), in the rig's deform order.
-    if (!Skel.MmdRig.IsEmpty()) {
-        SolveMmdRig(Skel, MmdIkEnabledScratch, Run.LocalPoses, MmdWorkerScratch, &State.MmdStats);
+    if (!Skeleton.MmdRig.IsEmpty()) {
+        SolveMmdRig(Skeleton, MmdIkEnabledScratch, Run.LocalPoses, MmdWorkerScratch, &State.MmdStats);
     }
 
     ApplyPelvisAndFootIk(Item);
@@ -1251,107 +1286,110 @@ void EvaluateAnimatedPose(EvalWorkItem& Item, f32 SafeDt, f32 PrevGlobalTime, f3
 
 // Advances the animator clock, tracks locomotion state changes (snapshotting the pose for the crossfade) and
 // evaluates the pose; a settled ragdoll state only refreshes the matrices.
-void EvaluateAnimatorPose(EvalWorkItem& Item) {
-    AnimWorkerScratch& Scratch = WorkerScratch;
-    EntityAnimRuntimeState& State = *Item.State;
-    AnimRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skel = *Item.Skeleton;
-    AnimatorComponent& Anim = *Item.Animator;
-    const f32 DeltaSeconds = Item.EffectiveDeltaSeconds;
+void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    EntityAnimationRuntimeState& State = *Item.State;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    AnimatorComponent& Animation = *Item.Animator;
+    const f32 DeltaSec = Item.EffectiveDeltaSec;
 
-    if (!std::isfinite(Anim.CurrentTimeSeconds)) {
-        Anim.CurrentTimeSeconds = 0.0f;
+    if (!std::isfinite(Animation.CurrentTimeSec)) {
+        Animation.CurrentTimeSec = 0.0f;
     }
-    if (!std::isfinite(Anim.NormalizedPhase)) {
-        Anim.NormalizedPhase = 0.0f;
+    if (!std::isfinite(Animation.NormalizedPhase)) {
+        Animation.NormalizedPhase = 0.0f;
     }
-    if (!std::isfinite(Anim.UpperBodyTimeSeconds)) {
-        Anim.UpperBodyTimeSeconds = 0.0f;
-    }
-
-    const f32 SafeSpeed = std::isfinite(Anim.PlaybackSpeed) ? Anim.PlaybackSpeed : 1.0f;
-    const f32 SafeDt =
-        (Anim.Playing && std::isfinite(DeltaSeconds) && DeltaSeconds > 0.0f) ? (DeltaSeconds * SafeSpeed) : 0.0f;
-    const f32 PrevGlobalTime = Anim.CurrentTimeSeconds;
-    Anim.CurrentTimeSeconds += SafeDt;
-    if (std::abs(Anim.CurrentTimeSeconds) > 86400.0f) {
-        Anim.CurrentTimeSeconds = std::fmod(Anim.CurrentTimeSeconds, 3600.0f);
+    if (!std::isfinite(Animation.UpperBodyTimeSec)) {
+        Animation.UpperBodyTimeSec = 0.0f;
     }
 
-    Anim.NormalizedPhase = std::fmod(Anim.NormalizedPhase, 1.0f);
-    if (Anim.NormalizedPhase < 0.0f) {
-        Anim.NormalizedPhase += 1.0f;
+    const f32 SafeSpeed = std::isfinite(Animation.PlaybackSpeed) ? Animation.PlaybackSpeed : 1.0f;
+    const f32 SafeDeltaSec =
+        (Animation.Playing && std::isfinite(DeltaSec) && DeltaSec > 0.0f) ? (DeltaSec * SafeSpeed) : 0.0f;
+    const f32 PreviousGlobalTime = Animation.CurrentTimeSec;
+    Animation.CurrentTimeSec += SafeDeltaSec;
+    if (std::abs(Animation.CurrentTimeSec) > 86400.0f) {
+        Animation.CurrentTimeSec = std::fmod(Animation.CurrentTimeSec, 3600.0f);
     }
-    const f32 PrevNormalizedPhase = Anim.NormalizedPhase;
+
+    Animation.NormalizedPhase = std::fmod(Animation.NormalizedPhase, 1.0f);
+    if (Animation.NormalizedPhase < 0.0f) {
+        Animation.NormalizedPhase += 1.0f;
+    }
+    const f32 PreviousNormalizedPhase = Animation.NormalizedPhase;
 
     // Snapshot current pose whenever LocomotionState changes (prevents 3-way crossfade snaps
     // and seamlessly blends out of settled Ragdoll into GetUpFront/GetUpBack!).
     if (!Run.StateInitialized) {
-        Run.ActiveState = Anim.LocomotionState;
-        Run.ActiveCustomStateName =
-            (Anim.LocomotionState == LocomotionAnimState::CustomState) ? Anim.CustomStateName : std::string{};
+        Run.ActiveState = Animation.LocomotionState;
+        Run.ActiveCustomStateName = (Animation.LocomotionState == LocomotionAnimationState::CustomState)
+            ? Animation.CustomStateName
+            : std::string{};
         Run.StateTransitionElapsed = 10.0f;
-        Run.StateLocalTimeSeconds = 0.0f;
+        Run.StateLocalTimeSec = 0.0f;
         Run.StateInitialized = true;
-        Run.HasPrevRootSample = false;
+        Run.HasPreviousRootSample = false;
     } else if (
-        Anim.LocomotionState != Run.ActiveState ||
-        (Anim.LocomotionState == LocomotionAnimState::CustomState && Anim.CustomStateName != Run.ActiveCustomStateName)
+        Animation.LocomotionState != Run.ActiveState ||
+        (Animation.LocomotionState == LocomotionAnimationState::CustomState &&
+         Animation.CustomStateName != Run.ActiveCustomStateName)
     ) {
         Run.FrozenTransitionPose = Run.LocalPoses;
-        Run.ActiveState = Anim.LocomotionState;
-        Run.ActiveCustomStateName =
-            (Anim.LocomotionState == LocomotionAnimState::CustomState) ? Anim.CustomStateName : std::string{};
+        Run.ActiveState = Animation.LocomotionState;
+        Run.ActiveCustomStateName = (Animation.LocomotionState == LocomotionAnimationState::CustomState)
+            ? Animation.CustomStateName
+            : std::string{};
         Run.StateTransitionElapsed = 0.0f;
-        Run.StateLocalTimeSeconds = 0.0f;
-        Run.HasPrevRootSample = false;
-    } else if (Anim.Playing && DeltaSeconds > 0.0f) {
-        Run.StateTransitionElapsed += DeltaSeconds;
-        Run.StateLocalTimeSeconds += SafeDt;
+        Run.StateLocalTimeSec = 0.0f;
+        Run.HasPreviousRootSample = false;
+    } else if (Animation.Playing && DeltaSec > 0.0f) {
+        Run.StateTransitionElapsed += DeltaSec;
+        Run.StateLocalTimeSec += SafeDeltaSec;
     }
 
-    if (Run.ActiveState == LocomotionAnimState::Ragdoll) {
-        if (Run.LocalPoses.size() != Skel.Joints.size()) {
-            InitializeBindPose(Skel, Run.LocalPoses);
+    if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
+        if (Run.LocalPoses.size() != Skeleton.Joints.size()) {
+            InitializeBindPose(Skeleton, Run.LocalPoses);
         }
         ComputeModelAndSkinningMatrices(
-            Skel,
+            Skeleton,
             Run.LocalPoses,
             Run.ModelSpaceMatrices,
             State.SkinningMatrices,
             Scratch.VisitState
         );
     } else {
-        EvaluateAnimatedPose(Item, SafeDt, PrevGlobalTime, PrevNormalizedPhase);
+        EvaluateAnimatedPose(Item, SafeDeltaSec, PreviousGlobalTime, PreviousNormalizedPhase);
     }
 }
 
 // SpringBone secondary physics: after animgraph / IK pose evaluation, before the palette is consumed.
-void StepItemSpringBones(EvalWorkItem& Item, bool HoldRagdollPose) {
-    EntityAnimRuntimeState& State = *Item.State;
-    AnimRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skel = *Item.Skeleton;
-    const f32 DeltaSeconds = Item.EffectiveDeltaSeconds;
+void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
+    EntityAnimationRuntimeState& State = *Item.State;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    const f32 DeltaSec = Item.EffectiveDeltaSec;
 
-    if (Item.SpringComp != nullptr && Item.SpringTuning != nullptr) {
+    if (Item.SpringComponent != nullptr && Item.SpringTuning != nullptr) {
         const bool RagdollActive =
-            HoldRagdollPose || (Item.Animator != nullptr && Run.ActiveState == LocomotionAnimState::Ragdoll);
+            HoldRagdollPose || (Item.Animator != nullptr && Run.ActiveState == LocomotionAnimationState::Ragdoll);
         if (RagdollActive) {
             ResetSpringBoneSimulation(Run.SpringSim);
         } else {
-            const SpringBoneComponent& Spring = *Item.SpringComp;
-            const auto SafeScale = [](f32 Val) noexcept {
-                return std::isfinite(Val) ? Val : 1.0f;
+            const SpringBoneComponent& Spring = *Item.SpringComponent;
+            const auto SafeScale = [](f32 Value) noexcept {
+                return std::isfinite(Value) ? Value : 1.0f;
             };
             StepSpringBones(
-                Skel,
+                Skeleton,
                 *Item.SpringTuning,
                 SpringBoneStepInput{
-                    .DeltaSeconds = DeltaSeconds,
-                    .TickSeconds = Item.TickDeltaSeconds,
-                    .SimTimeSeconds = Item.SpringSimTimeSeconds,
-                    .EntityWorldPos = Item.EntityWorldPos,
-                    .EntityWorldRot = Item.EntityWorldRot,
+                    .DeltaSec = DeltaSec,
+                    .TickSec = Item.TickDeltaSec,
+                    .SimTimeSec = Item.SpringSimTimeSec,
+                    .EntityWorldPosition = Item.EntityWorldPosition,
+                    .EntityWorldRotation = Item.EntityWorldRotation,
                     .EntityUniformScale = Item.EntityWorldScale.y,
                     .WindScale = SafeScale(Spring.WindScale),
                     .StiffnessScale = std::max(0.0f, SafeScale(Spring.StiffnessScale)),
@@ -1370,10 +1408,10 @@ void StepItemSpringBones(EvalWorkItem& Item, bool HoldRagdollPose) {
 }
 
 // Merges animated MorphWeights channels with ExpressionComponent preset weights (and auto-blink).
-void EvaluateMorphsAndExpressions(EvalWorkItem& Item) {
-    AnimWorkerScratch& Scratch = WorkerScratch;
-    EntityAnimRuntimeState& State = *Item.State;
-    const f32 DeltaSeconds = Item.EffectiveDeltaSeconds;
+void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    EntityAnimationRuntimeState& State = *Item.State;
+    const f32 DeltaSec = Item.EffectiveDeltaSec;
 
     for (const ActiveMorphWeightEntry& ClipMorph : Scratch.ClipMorphScratch) {
         AccumulateMorphWeight(
@@ -1385,54 +1423,56 @@ void EvaluateMorphsAndExpressions(EvalWorkItem& Item) {
         );
     }
 
-    if (Item.ExprComp != nullptr) {
-        ExpressionComponent& Expr = *Item.ExprComp;
+    if (Item.Expression != nullptr) {
+        ExpressionComponent& Expression = *Item.Expression;
         f32 AutoBlinkWeight = 0.0f;
-        if (Expr.AutoBlinkEnabled && !Item.ExternalDrive) {
-            const f32 Interval = std::max(0.4f, Expr.BlinkIntervalSec);
-            const f32 Duration = std::clamp(Expr.BlinkDurationSec, 0.04f, Interval * 0.5f);
-            if ((Item.Animator == nullptr || Item.Animator->Playing) && DeltaSeconds > 0.0f) {
-                Expr.BlinkTimerSec = std::fmod(Expr.BlinkTimerSec + DeltaSeconds, Interval);
+        if (Expression.AutoBlinkEnabled && !Item.ExternalDrive) {
+            const f32 Interval = std::max(0.4f, Expression.BlinkIntervalSec);
+            const f32 Duration = std::clamp(Expression.BlinkDurationSec, 0.04f, Interval * 0.5f);
+            if ((Item.Animator == nullptr || Item.Animator->Playing) && DeltaSec > 0.0f) {
+                Expression.BlinkTimerSec = std::fmod(Expression.BlinkTimerSec + DeltaSec, Interval);
             }
-            if (Expr.BlinkTimerSec < Duration) {
-                const f32 BlinkPhase = Expr.BlinkTimerSec / Duration;
+            if (Expression.BlinkTimerSec < Duration) {
+                const f32 BlinkPhase = Expression.BlinkTimerSec / Duration;
                 AutoBlinkWeight = std::sin(BlinkPhase * glm::pi<f32>());
             }
         }
 
-        const f32 FinalBlink = std::clamp(std::max(Expr.Blink, AutoBlinkWeight), 0.0f, 1.0f);
+        const f32 FinalBlink = std::clamp(std::max(Expression.Blink, AutoBlinkWeight), 0.0f, 1.0f);
         struct PresetSample {
             asset::ExpressionPresetId Id;
             const char* FallbackMorphName;
             f32 Weight;
         };
         const std::array<PresetSample, 11> PresetInputs = {{
-            {.Id = asset::ExpressionPresetId::Happy, .FallbackMorphName = "Happy", .Weight = Expr.Happy},
-            {.Id = asset::ExpressionPresetId::Angry, .FallbackMorphName = "Angry", .Weight = Expr.Angry},
-            {.Id = asset::ExpressionPresetId::Sad, .FallbackMorphName = "Sad", .Weight = Expr.Sad},
-            {.Id = asset::ExpressionPresetId::Relaxed, .FallbackMorphName = "Relaxed", .Weight = Expr.Relaxed},
-            {.Id = asset::ExpressionPresetId::Surprised, .FallbackMorphName = "Surprised", .Weight = Expr.Surprised},
+            {.Id = asset::ExpressionPresetId::Happy, .FallbackMorphName = "Happy", .Weight = Expression.Happy},
+            {.Id = asset::ExpressionPresetId::Angry, .FallbackMorphName = "Angry", .Weight = Expression.Angry},
+            {.Id = asset::ExpressionPresetId::Sad, .FallbackMorphName = "Sad", .Weight = Expression.Sad},
+            {.Id = asset::ExpressionPresetId::Relaxed, .FallbackMorphName = "Relaxed", .Weight = Expression.Relaxed},
+            {.Id = asset::ExpressionPresetId::Surprised,
+             .FallbackMorphName = "Surprised",
+             .Weight = Expression.Surprised},
             {.Id = asset::ExpressionPresetId::Blink, .FallbackMorphName = "Blink", .Weight = FinalBlink},
-            {.Id = asset::ExpressionPresetId::Aa, .FallbackMorphName = "Aa", .Weight = Expr.Aa},
-            {.Id = asset::ExpressionPresetId::Ih, .FallbackMorphName = "Ih", .Weight = Expr.Ih},
-            {.Id = asset::ExpressionPresetId::Ou, .FallbackMorphName = "Ou", .Weight = Expr.Ou},
-            {.Id = asset::ExpressionPresetId::Ee, .FallbackMorphName = "Ee", .Weight = Expr.Ee},
-            {.Id = asset::ExpressionPresetId::Oh, .FallbackMorphName = "Oh", .Weight = Expr.Oh},
+            {.Id = asset::ExpressionPresetId::Aa, .FallbackMorphName = "Aa", .Weight = Expression.Aa},
+            {.Id = asset::ExpressionPresetId::Ih, .FallbackMorphName = "Ih", .Weight = Expression.Ih},
+            {.Id = asset::ExpressionPresetId::Ou, .FallbackMorphName = "Ou", .Weight = Expression.Ou},
+            {.Id = asset::ExpressionPresetId::Ee, .FallbackMorphName = "Ee", .Weight = Expression.Ee},
+            {.Id = asset::ExpressionPresetId::Oh, .FallbackMorphName = "Oh", .Weight = Expression.Oh},
         }};
 
         for (const PresetSample& Sample : PresetInputs) {
             if (!std::isfinite(Sample.Weight) || Sample.Weight <= 1e-4f) {
                 continue;
             }
-            const f32 ClampedVal = std::clamp(Sample.Weight, 0.0f, 1.0f);
-            const asset::ExpressionBindingDesc* Binding =
+            const f32 ClampedValue = std::clamp(Sample.Weight, 0.0f, 1.0f);
+            const asset::ExpressionBindingDescription* Binding =
                 State.Avatar ? State.Avatar->FindExpressionPreset(Sample.Id) : nullptr;
             if (Binding != nullptr && !Binding->MorphBinds.empty()) {
-                const f32 EffectiveW = Binding->IsBinary ? ((ClampedVal >= 0.5f) ? 1.0f : 0.0f) : ClampedVal;
+                const f32 EffectiveW = Binding->IsBinary ? ((ClampedValue >= 0.5f) ? 1.0f : 0.0f) : ClampedValue;
                 if (EffectiveW <= 1e-4f) {
                     continue;
                 }
-                for (const asset::MorphTargetBindDesc& Bind : Binding->MorphBinds) {
+                for (const asset::MorphTargetBindDescription& Bind : Binding->MorphBinds) {
                     AccumulateMorphWeight(
                         State.ActiveMorphWeights,
                         Bind.MeshLogicalPath,
@@ -1443,26 +1483,26 @@ void EvaluateMorphsAndExpressions(EvalWorkItem& Item) {
                 }
             } else {
                 // Direct morph-name fallback when mesh lacks explicit VRM expression bindings.
-                AccumulateMorphWeight(State.ActiveMorphWeights, {}, Sample.FallbackMorphName, -1, ClampedVal);
+                AccumulateMorphWeight(State.ActiveMorphWeights, {}, Sample.FallbackMorphName, -1, ClampedValue);
             }
         }
     }
 }
 
-void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
-    AnimWorkerScratch& Scratch = WorkerScratch;
-    EntityAnimRuntimeState& State = *Item.State;
-    AnimRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skel = *Item.Skeleton;
+void EvaluateWorkItemOnWorker(EvaluationWorkItem& Item) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    EntityAnimationRuntimeState& State = *Item.State;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     State.LocalNotifies.clear();
-    State.PrevMorphWeights = State.ActiveMorphWeights;
+    State.PreviousMorphWeights = State.ActiveMorphWeights;
     State.ActiveMorphWeights.clear();
     Scratch.ClipMorphScratch.clear();
 
     // Keep physics ragdoll skeletal matrices intact while still evaluating expressions & auto-blink below!
     const bool HoldRagdollPose = Run.RagdollDriven &&
-        (Item.Animator == nullptr || Item.Animator->LocomotionState == LocomotionAnimState::Ragdoll);
+        (Item.Animator == nullptr || Item.Animator->LocomotionState == LocomotionAnimationState::Ragdoll);
     if (!HoldRagdollPose) {
         Run.RagdollDriven = false;
     }
@@ -1470,9 +1510,9 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
     if (HoldRagdollPose) {
         // Ragdoll matrices remain authoritative; proceed directly to morph/expression evaluation.
     } else if (Item.Animator == nullptr) {
-        InitializeBindPose(Skel, Run.LocalPoses);
+        InitializeBindPose(Skeleton, Run.LocalPoses);
         ComputeModelAndSkinningMatrices(
-            Skel,
+            Skeleton,
             Run.LocalPoses,
             Run.ModelSpaceMatrices,
             State.SkinningMatrices,
@@ -1487,7 +1527,7 @@ void EvaluateWorkItemOnWorker(EvalWorkItem& Item) {
 }
 
 void CacheHumanoidJointIndices(
-    const asset::SkeletonAssetData& Skel,
+    const asset::SkeletonAssetData& Skeleton,
     const asset::HumanoidAvatarData* Avatar,
     CachedHumanoidJoints& Out
 ) {
@@ -1497,7 +1537,8 @@ void CacheHumanoidJointIndices(
         Out.Hips = Avatar->FindJointIndex(asset::HumanoidBoneId::Hips);
         if (Out.Hips >= 0) {
             Out.HasHipsTPose = true;
-            Out.HipsTPoseModelRot = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)].TPoseModelRotation;
+            Out.HipsTPoseModelRotation =
+                Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)].TPoseModelRotation;
         }
         Out.UpperChest = Avatar->FindJointIndex(asset::HumanoidBoneId::UpperChest);
         if (Out.UpperChest < 0) {
@@ -1507,7 +1548,8 @@ void CacheHumanoidJointIndices(
         Out.Head = Avatar->FindJointIndex(asset::HumanoidBoneId::Head);
         if (Out.Head >= 0) {
             Out.HasHeadTPose = true;
-            Out.HeadTPoseModelRot = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].TPoseModelRotation;
+            Out.HeadTPoseModelRotation =
+                Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].TPoseModelRotation;
         }
         Out.LeftEye = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftEye);
         Out.RightEye = Avatar->FindJointIndex(asset::HumanoidBoneId::RightEye);
@@ -1529,28 +1571,28 @@ void CacheHumanoidJointIndices(
 
     // Fall back to plain joint names ("Hips", ...) for any core limb the avatar left unmapped.
     if (Out.Hips < 0) {
-        Out.Hips = Skel.FindJointIndexByName("Hips");
+        Out.Hips = Skeleton.FindJointIndexByName("Hips");
     }
     if (Out.Head < 0) {
-        Out.Head = Skel.FindJointIndexByName("Head");
+        Out.Head = Skeleton.FindJointIndexByName("Head");
     }
     if (Out.LeftThigh < 0) {
-        Out.LeftThigh = Skel.FindJointIndexByName("LeftThigh");
+        Out.LeftThigh = Skeleton.FindJointIndexByName("LeftThigh");
     }
     if (Out.LeftCalf < 0) {
-        Out.LeftCalf = Skel.FindJointIndexByName("LeftCalf");
+        Out.LeftCalf = Skeleton.FindJointIndexByName("LeftCalf");
     }
     if (Out.LeftFoot < 0) {
-        Out.LeftFoot = Skel.FindJointIndexByName("LeftFoot");
+        Out.LeftFoot = Skeleton.FindJointIndexByName("LeftFoot");
     }
     if (Out.RightThigh < 0) {
-        Out.RightThigh = Skel.FindJointIndexByName("RightThigh");
+        Out.RightThigh = Skeleton.FindJointIndexByName("RightThigh");
     }
     if (Out.RightCalf < 0) {
-        Out.RightCalf = Skel.FindJointIndexByName("RightCalf");
+        Out.RightCalf = Skeleton.FindJointIndexByName("RightCalf");
     }
     if (Out.RightFoot < 0) {
-        Out.RightFoot = Skel.FindJointIndexByName("RightFoot");
+        Out.RightFoot = Skeleton.FindJointIndexByName("RightFoot");
     }
 }
 
@@ -1558,25 +1600,25 @@ void CacheHumanoidJointIndices(
 
 struct AnimationSystem::ImplState {
     world::WorldLifecycleSubscription WorldDestroyedSub;
-    std::unordered_map<u64, EntityAnimRuntimeState> RuntimeStates;
-    // World whose AnimRuntimeComponents the Find*() queries read (the one last stepped or bound).
+    std::unordered_map<u64, EntityAnimationRuntimeState> RuntimeStates;
+    // World whose AnimationRuntimeComponents the Find*() queries read (the one last stepped or bound).
     world::World* PoseWorld = nullptr;
     asset::AssetManager* PoseAssets = nullptr;
     std::unordered_map<RetargetPairKey, RetargetRigPairPtr, RetargetPairKeyHasher> RigPairs;
-    AnimGraphStore Graphs;
+    AnimationGraphStore Graphs;
     SpringBoneTuningStore SpringTuning;
     // Tuning snapshot shared read-only by the worker jobs of the current Step().
     SpringBoneTuningParams SpringTuningSnapshot{};
-    f64 SpringSimTimeSeconds = 0.0;
+    f64 SpringSimTimeSec = 0.0;
     u32 LastSpringEntities = 0;
     u32 LastSpringJoints = 0;
     u32 LastSpringJointsOverBudget = 0;
-    std::vector<EvalWorkItem> WorkItems;
+    std::vector<EvaluationWorkItem> WorkItems;
     std::vector<u64> RequiredPoseEntities;
-    std::vector<AnimNotifyEvent> NotifyQueue;
+    std::vector<AnimationNotifyEvent> NotifyQueue;
 
-    core::WorldPos64 ViewerWorldPos{0.0, 0.0, 0.0};
-    AnimLodThrottleConfig ThrottleConfig{};
+    core::WorldPos64 ViewerWorldPosition{0.0, 0.0, 0.0};
+    AnimationLodThrottleConfig ThrottleConfig{};
 
     u64 StepsExecuted = 0;
     u32 LastEvaluatedEntities = 0;
@@ -1635,20 +1677,20 @@ struct AnimationSystem::ImplState {
             Slot.CachedRigPair.reset();
         }
 
-        const asset::HumanoidAvatarPtr& SrcAvatar = Slot.CachedSourceAvatar;
-        if (!SrcAvatar || SrcAvatar->SkeletonLogicalPath.empty()) {
+        const asset::HumanoidAvatarPtr& SourceAvatar = Slot.CachedSourceAvatar;
+        if (!SourceAvatar || SourceAvatar->SkeletonLogicalPath.empty()) {
             return Out;
         }
-        if (SrcAvatar->SkeletonLogicalPath == TargetSkeleton.LogicalPath) {
+        if (SourceAvatar->SkeletonLogicalPath == TargetSkeleton.LogicalPath) {
             return Out;
         }
 
-        if (Slot.SourceSkeletonPath != SrcAvatar->SkeletonLogicalPath || !Slot.SourceSkeletonLease.IsValid() ||
+        if (Slot.SourceSkeletonPath != SourceAvatar->SkeletonLogicalPath || !Slot.SourceSkeletonLease.IsValid() ||
             Assets.GetSkeletonState(Slot.SourceSkeletonLease) == asset::AssetLoadState::Unloaded) {
-            Slot.SourceSkeletonPath = SrcAvatar->SkeletonLogicalPath;
+            Slot.SourceSkeletonPath = SourceAvatar->SkeletonLogicalPath;
             Slot.SourceSkeletonLease = Assets.AdoptLease(
-                WaitIfLoading ? Assets.LoadSkeletonSync(SrcAvatar->SkeletonLogicalPath)
-                              : Assets.RequestSkeletonAsync(SrcAvatar->SkeletonLogicalPath)
+                WaitIfLoading ? Assets.LoadSkeletonSync(SourceAvatar->SkeletonLogicalPath)
+                              : Assets.RequestSkeletonAsync(SourceAvatar->SkeletonLogicalPath)
             );
             Slot.CachedRigPair.reset();
         } else if (
@@ -1664,7 +1706,7 @@ struct AnimationSystem::ImplState {
             return Out;
         }
 
-        // Re-resolve SrcAvatar once its SourceSkeleton finishes async loading.
+        // Re-resolve SourceAvatar once its SourceSkeleton finishes async loading.
         if (AvatarUnresolved) {
             Slot.CachedSourceAvatar = Assets.FindOrLoadAvatar(Out.Clip->SourceAvatarPath);
             Slot.CachedRigPair.reset();
@@ -1697,7 +1739,7 @@ struct AnimationSystem::ImplState {
         return Out;
     }
 
-    [[nodiscard]] const EntityAnimRuntimeState* FindResolvedState(world::EntityId Entity) const noexcept {
+    [[nodiscard]] const EntityAnimationRuntimeState* FindResolvedState(world::EntityId Entity) const noexcept {
         if (!Entity.IsValid()) {
             return nullptr;
         }
@@ -1734,7 +1776,7 @@ void AnimationSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<ExpressionComponent>();
     TargetWorld.RegisterComponent<SocketAttachmentComponent>();
     TargetWorld.RegisterComponent<SpringBoneComponent>();
-    TargetWorld.RegisterComponent<AnimRuntimeComponent>();
+    TargetWorld.RegisterComponent<AnimationRuntimeComponent>();
 }
 
 void AnimationSystem::BindWorldLifecycle(world::World& TargetWorld) {
@@ -1770,15 +1812,15 @@ void AnimationSystem::ResetCaches() {
 void AnimationSystem::ResetState() {
     ResetCaches();
     if (Impl) {
-        Impl->SpringSimTimeSeconds = 0.0;
+        Impl->SpringSimTimeSec = 0.0;
     }
 }
 
-AnimGraphStore& AnimationSystem::GetGraphStore() noexcept {
+AnimationGraphStore& AnimationSystem::GetGraphStore() noexcept {
     return Impl->Graphs;
 }
 
-const AnimGraphStore& AnimationSystem::GetGraphStore() const noexcept {
+const AnimationGraphStore& AnimationSystem::GetGraphStore() const noexcept {
     return Impl->Graphs;
 }
 
@@ -1790,13 +1832,13 @@ const SpringBoneTuningStore& AnimationSystem::GetSpringBoneTuning() const noexce
     return Impl->SpringTuning;
 }
 
-void AnimationSystem::SetViewerWorldPosition(const core::WorldPos64& ViewerPos) noexcept {
+void AnimationSystem::SetViewerWorldPosition(const core::WorldPos64& ViewerPosition) noexcept {
     if (Impl) {
-        Impl->ViewerWorldPos = ViewerPos;
+        Impl->ViewerWorldPosition = ViewerPosition;
     }
 }
 
-void AnimationSystem::SetLodThrottleConfig(const AnimLodThrottleConfig& Config) noexcept {
+void AnimationSystem::SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept {
     if (Impl) {
         Impl->ThrottleConfig = Config;
     }
@@ -1807,7 +1849,7 @@ void AnimationSystem::Step(
     world::World& TargetWorld,
     asset::AssetManager& Assets,
     core::JobSystem& Jobs,
-    f32 DeltaSeconds,
+    f32 DeltaSec,
     bool WaitForAssets
 ) {
     PLANA_PROFILE_SCOPE("AnimationSystem::Step");
@@ -1818,88 +1860,90 @@ void AnimationSystem::Step(
     Impl->WorkItems.clear();
     Impl->RequiredPoseEntities.clear();
     TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity,
-                                                             const SkeletalMeshComponent& SkelMesh) {
-        if (SkelMesh.Visible && SkelMesh.MasterPose.IsSet()) {
-            const world::EntityId MasterEnt = TargetWorld.Resolve(SkelMesh.MasterPose);
-            if (MasterEnt.IsValid() && MasterEnt != Entity) {
-                Impl->RequiredPoseEntities.push_back(MasterEnt.Pack64());
+                                                             const SkeletalMeshComponent& SkeletonMesh) {
+        if (SkeletonMesh.Visible && SkeletonMesh.MasterPose.IsSet()) {
+            const world::EntityId MasterEntity = TargetWorld.Resolve(SkeletonMesh.MasterPose);
+            if (MasterEntity.IsValid() && MasterEntity != Entity) {
+                Impl->RequiredPoseEntities.push_back(MasterEntity.Pack64());
             }
         }
     });
-    TargetWorld.EachDeterministic<SocketAttachmentComponent>([&](world::EntityId AttachEnt,
-                                                                 const SocketAttachmentComponent& SockComp) {
-        if (!SockComp.Enabled || SockComp.SocketName.empty()) {
+    TargetWorld.EachDeterministic<SocketAttachmentComponent>([&](world::EntityId AttachEntity,
+                                                                 const SocketAttachmentComponent& SocketComponent) {
+        if (!SocketComponent.Enabled || SocketComponent.SocketName.empty()) {
             return;
         }
-        const world::EntityId HostEnt = TargetWorld.Resolve(SockComp.Target);
-        if (HostEnt.IsValid() && HostEnt != AttachEnt) {
-            Impl->RequiredPoseEntities.push_back(HostEnt.Pack64());
+        const world::EntityId HostEntity = TargetWorld.Resolve(SocketComponent.Target);
+        if (HostEntity.IsValid() && HostEntity != AttachEntity) {
+            Impl->RequiredPoseEntities.push_back(HostEntity.Pack64());
         }
     });
     std::ranges::sort(Impl->RequiredPoseEntities);
     u32 ThrottledCount = 0;
 
-    // Every SkeletalMesh entity carries its animation state in an AnimRuntimeComponent. Add the missing ones
+    // Every SkeletalMesh entity carries its animation state in an AnimationRuntimeComponent. Add the missing ones
     // before any pointer into that pool is taken (the work items below hold them while the jobs run).
     std::vector<world::EntityId> MissingCarried;
     TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity, const SkeletalMeshComponent&) {
-        if (TargetWorld.TryGet<AnimRuntimeComponent>(Entity) == nullptr) {
+        if (TargetWorld.TryGet<AnimationRuntimeComponent>(Entity) == nullptr) {
             MissingCarried.push_back(Entity);
         }
     });
     for (const world::EntityId Entity : MissingCarried) {
-        TargetWorld.AddOrReplace<AnimRuntimeComponent>(Entity, AnimRuntimeComponent{});
+        TargetWorld.AddOrReplace<AnimationRuntimeComponent>(Entity, AnimationRuntimeComponent{});
     }
 
     // SpringBone wind is a pure function of accumulated simulation time (no wall clock / RNG).
-    if (std::isfinite(DeltaSeconds) && DeltaSeconds > 0.0f) {
-        Impl->SpringSimTimeSeconds += static_cast<f64>(DeltaSeconds);
+    if (std::isfinite(DeltaSec) && DeltaSec > 0.0f) {
+        Impl->SpringSimTimeSec += static_cast<f64>(DeltaSec);
     }
     Impl->SpringTuningSnapshot = Impl->SpringTuning.GetParams();
     u32 SpringEntityCount = 0;
     u32 SpringJointCount = 0;
     u32 SpringJointsOverBudget = 0;
-    const bool Advancing = std::isfinite(DeltaSeconds) && DeltaSeconds > 0.0f;
+    const bool Advancing = std::isfinite(DeltaSec) && DeltaSec > 0.0f;
 
-    TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity, SkeletalMeshComponent& SkelMesh) {
-        EntityAnimRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
-        auto* AnimComp = TargetWorld.TryGet<AnimatorComponent>(Entity);
+    TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity,
+                                                             SkeletalMeshComponent& SkeletonMesh) {
+        EntityAnimationRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
+        auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
         // External clock drive: consumed by every advancing step before any early out (the driver sets it again
         // before each tick), so a removed driver releases the Animator on the next tick. Zero-dt refreshes keep the
         // last tick's drive instead of falling back to the authored clip for one frame.
         bool ExternalDrive = false;
-        if (AnimComp != nullptr) {
+        if (Animator != nullptr) {
             if (Advancing) {
-                ExternalDrive = std::exchange(AnimComp->ExternalDriveActive, false);
-                AnimComp->ExternalDriveApplied = ExternalDrive;
+                ExternalDrive = std::exchange(Animator->ExternalDriveActive, false);
+                Animator->ExternalDriveApplied = ExternalDrive;
             } else {
-                ExternalDrive = AnimComp->ExternalDriveActive || AnimComp->ExternalDriveApplied;
+                ExternalDrive = Animator->ExternalDriveActive || Animator->ExternalDriveApplied;
             }
         }
-        auto* const CarriedPtr = TargetWorld.TryGet<AnimRuntimeComponent>(Entity);
+        auto* const CarriedPtr = TargetWorld.TryGet<AnimationRuntimeComponent>(Entity);
         if (CarriedPtr == nullptr) {
             return;
         }
-        AnimRuntimeComponent& Run = *CarriedPtr;
+        AnimationRuntimeComponent& Run = *CarriedPtr;
 
         // Zero-Copy MasterPose follower entities reuse their master entity's evaluated pose when
         // skeletons are content-hash compatible!
-        if (SkelMesh.MasterPose.IsSet()) {
-            const world::EntityId MasterEnt = TargetWorld.Resolve(SkelMesh.MasterPose);
-            if (MasterEnt.IsValid() && MasterEnt != Entity) {
+        if (SkeletonMesh.MasterPose.IsSet()) {
+            const world::EntityId MasterEntity = TargetWorld.Resolve(SkeletonMesh.MasterPose);
+            if (MasterEntity.IsValid() && MasterEntity != Entity) {
                 bool CompatibleMaster = true;
-                if (!SkelMesh.SkeletonAssetPath.empty()) {
-                    if (const auto* MasterSkelMesh = TargetWorld.TryGet<SkeletalMeshComponent>(MasterEnt);
-                        MasterSkelMesh != nullptr && !MasterSkelMesh->SkeletonAssetPath.empty()) {
-                        const std::string FollowerCooked = Assets.ResolveCookedPath(SkelMesh.SkeletonAssetPath);
-                        const std::string MasterCooked = Assets.ResolveCookedPath(MasterSkelMesh->SkeletonAssetPath);
+                if (!SkeletonMesh.SkeletonAssetPath.empty()) {
+                    if (const auto* MasterSkeletonMesh = TargetWorld.TryGet<SkeletalMeshComponent>(MasterEntity);
+                        MasterSkeletonMesh != nullptr && !MasterSkeletonMesh->SkeletonAssetPath.empty()) {
+                        const std::string FollowerCooked = Assets.ResolveCookedPath(SkeletonMesh.SkeletonAssetPath);
+                        const std::string MasterCooked =
+                            Assets.ResolveCookedPath(MasterSkeletonMesh->SkeletonAssetPath);
                         if (!FollowerCooked.empty() && !MasterCooked.empty() && FollowerCooked != MasterCooked) {
                             CompatibleMaster = false;
                         }
                     }
                 }
                 if (CompatibleMaster) {
-                    State.MasterPoseEntity = MasterEnt;
+                    State.MasterPoseEntity = MasterEntity;
                     return;
                 }
             }
@@ -1907,16 +1951,16 @@ void AnimationSystem::Step(
         State.MasterPoseEntity = {};
 
         const bool RequiredByFollower = std::ranges::binary_search(Impl->RequiredPoseEntities, Entity.Pack64());
-        if ((!SkelMesh.Visible && !RequiredByFollower) || SkelMesh.SkeletonAssetPath.empty()) {
+        if ((!SkeletonMesh.Visible && !RequiredByFollower) || SkeletonMesh.SkeletonAssetPath.empty()) {
             return;
         }
 
-        if (State.CachedSkeletonPath != SkelMesh.SkeletonAssetPath || !State.SkeletonLease.IsValid() ||
+        if (State.CachedSkeletonPath != SkeletonMesh.SkeletonAssetPath || !State.SkeletonLease.IsValid() ||
             Assets.GetSkeletonState(State.SkeletonLease) == asset::AssetLoadState::Unloaded) {
-            State.CachedSkeletonPath = SkelMesh.SkeletonAssetPath;
+            State.CachedSkeletonPath = SkeletonMesh.SkeletonAssetPath;
             State.SkeletonLease = Assets.AdoptLease(
-                WaitForAssets ? Assets.LoadSkeletonSync(SkelMesh.SkeletonAssetPath)
-                              : Assets.RequestSkeletonAsync(SkelMesh.SkeletonAssetPath)
+                WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh.SkeletonAssetPath)
+                              : Assets.RequestSkeletonAsync(SkeletonMesh.SkeletonAssetPath)
             );
             State.Joints.Resolved = false;
             State.Avatar.reset();
@@ -1933,7 +1977,7 @@ void AnimationSystem::Step(
         }
 
         const std::string DesiredAvatarKey =
-            SkelMesh.AvatarAssetPath.empty() ? SkelMesh.SkeletonAssetPath : SkelMesh.AvatarAssetPath;
+            SkeletonMesh.AvatarAssetPath.empty() ? SkeletonMesh.SkeletonAssetPath : SkeletonMesh.AvatarAssetPath;
         if (!State.Avatar || State.CachedAvatarPath != DesiredAvatarKey) {
             State.CachedAvatarPath = DesiredAvatarKey;
             State.Avatar = Assets.FindOrLoadAvatar(DesiredAvatarKey);
@@ -1945,23 +1989,23 @@ void AnimationSystem::Step(
             State.RootYawBaseValid = false;
         }
 
-        auto* TransformComp = TargetWorld.TryGet<world::TransformComponent>(Entity);
+        auto* TransformComponent = TargetWorld.TryGet<world::TransformComponent>(Entity);
         // An external drive evaluates on a copy, so the authored Animator fields stay as they are.
         if (ExternalDrive) {
-            State.DrivenAnimator = *AnimComp;
-            State.DrivenAnimator.Mode = AnimPlaybackMode::SingleClip;
-            State.DrivenAnimator.ClipAssetPath = AnimComp->ExternalClipPath;
+            State.DrivenAnimator = *Animator;
+            State.DrivenAnimator.Mode = AnimationPlaybackMode::SingleClip;
+            State.DrivenAnimator.ClipAssetPath = Animator->ExternalClipPath;
             State.DrivenAnimator.Looping = false;
             State.DrivenAnimator.Playing = false;
-            State.DrivenAnimator.CurrentTimeSeconds = AnimComp->ExternalTimeSeconds;
-            AnimComp = &State.DrivenAnimator;
+            State.DrivenAnimator.CurrentTimeSec = Animator->ExternalTimeSec;
+            Animator = &State.DrivenAnimator;
         }
 
         // SpringBone secondary physics is opt-in per entity (SpringBoneComponent) and needs cooked
         // avatar spring data. Rig (re)builds allocate here on the main thread, never inside the jobs.
-        const auto* SpringComp = TargetWorld.TryGet<SpringBoneComponent>(Entity);
-        const bool SpringActive = SpringComp != nullptr && SpringComp->Enabled && Impl->SpringTuningSnapshot.Enabled &&
-            State.Avatar != nullptr && !State.Avatar->SpringBones.IsEmpty();
+        const auto* SpringComponent = TargetWorld.TryGet<SpringBoneComponent>(Entity);
+        const bool SpringActive = SpringComponent != nullptr && SpringComponent->Enabled &&
+            Impl->SpringTuningSnapshot.Enabled && State.Avatar != nullptr && !State.Avatar->SpringBones.IsEmpty();
         if (SpringActive) {
             if (!State.SpringRig.RigBuilt || State.SpringRigAvatar != State.Avatar ||
                 State.SpringRigSkeleton != SkeletonPtr ||
@@ -1977,7 +2021,7 @@ void AnimationSystem::Step(
                 State.SpringRigMaxJoints = Impl->SpringTuningSnapshot.MaxJointsPerEntity;
                 if (State.SpringRig.JointsOverBudget > 0u) {
                     PLANA_LOG_WARN(
-                        "Anim",
+                        "Animation",
                         "SpringBone budget of {} joints per entity leaves {} swinging joints unsimulated; raise "
                         "solver.max_joints_per_entity",
                         Impl->SpringTuningSnapshot.MaxJointsPerEntity,
@@ -1996,88 +2040,88 @@ void AnimationSystem::Step(
         }
 
         // Distant crowd animation update throttling (never throttles RootMotion or Ragdoll!).
-        f32 EffectiveDt = DeltaSeconds;
+        f32 EffectiveDeltaSec = DeltaSec;
         bool GraphExtractsRootMotion = false;
-        if (AnimComp != nullptr && AnimComp->LocomotionState != LocomotionAnimState::Grounded) {
-            if (const AnimGraphProfile* Prof = Impl->Graphs.FindProfile(AnimComp->AnimGraphProfile)) {
-                const char* StateKey = (AnimComp->LocomotionState == LocomotionAnimState::CustomState &&
-                                        !AnimComp->CustomStateName.empty())
-                    ? AnimComp->CustomStateName.c_str()
-                    : LocomotionAnimStateToKey(AnimComp->LocomotionState);
-                if (const auto StIt = Prof->StateClips.find(StateKey); StIt != Prof->StateClips.end()) {
+        if (Animator != nullptr && Animator->LocomotionState != LocomotionAnimationState::Grounded) {
+            if (const AnimationGraphProfile* Profile = Impl->Graphs.FindProfile(Animator->AnimationGraphProfile)) {
+                const char* StateKey = (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
+                                        !Animator->CustomStateName.empty())
+                    ? Animator->CustomStateName.c_str()
+                    : LocomotionAnimationStateToKey(Animator->LocomotionState);
+                if (const auto StIt = Profile->StateClips.find(StateKey); StIt != Profile->StateClips.end()) {
                     GraphExtractsRootMotion = StIt->second.ExtractRootMotion;
                 }
             }
         }
-        const bool CanThrottle = Impl->ThrottleConfig.Enabled && TransformComp != nullptr &&
+        const bool CanThrottle = Impl->ThrottleConfig.Enabled && TransformComponent != nullptr &&
             !Run.ModelSpaceMatrices.empty() && !Run.RagdollDriven &&
-            (AnimComp == nullptr ||
-             (!AnimComp->EnableRootMotion && !GraphExtractsRootMotion &&
-              AnimComp->LocomotionState != LocomotionAnimState::CustomState &&
-              AnimComp->LocomotionState != LocomotionAnimState::Ragdoll));
-        if (CanThrottle && DeltaSeconds > 0.0f) {
-            const core::DVec3 ViewDelta = TransformComp->Position.OffsetFrom(Impl->ViewerWorldPos);
-            const f64 DistM = std::sqrt(glm::dot(ViewDelta, ViewDelta));
+            (Animator == nullptr ||
+             (!Animator->EnableRootMotion && !GraphExtractsRootMotion &&
+              Animator->LocomotionState != LocomotionAnimationState::CustomState &&
+              Animator->LocomotionState != LocomotionAnimationState::Ragdoll));
+        if (CanThrottle && DeltaSec > 0.0f) {
+            const core::DVec3 ViewDelta = TransformComponent->Position.OffsetFrom(Impl->ViewerWorldPosition);
+            const f64 DistanceM = std::sqrt(glm::dot(ViewDelta, ViewDelta));
             u32 Stride = 1u;
-            if (DistM >= static_cast<f64>(Impl->ThrottleConfig.QuarterRateDistanceM)) {
+            if (DistanceM >= static_cast<f64>(Impl->ThrottleConfig.QuarterRateDistanceM)) {
                 Stride = 4u;
-            } else if (DistM >= static_cast<f64>(Impl->ThrottleConfig.HalfRateDistanceM)) {
+            } else if (DistanceM >= static_cast<f64>(Impl->ThrottleConfig.HalfRateDistanceM)) {
                 Stride = 2u;
             }
-            Run.AccumulatedThrottleDt += DeltaSeconds;
+            Run.AccumulatedThrottleSec += DeltaSec;
             if (Stride > 1u && ((static_cast<u64>(Entity.Index) + Impl->StepsExecuted) % Stride) != 0ULL) {
                 ++ThrottledCount;
                 return;
             }
-            EffectiveDt = Run.AccumulatedThrottleDt;
-            Run.AccumulatedThrottleDt = 0.0f;
+            EffectiveDeltaSec = Run.AccumulatedThrottleSec;
+            Run.AccumulatedThrottleSec = 0.0f;
         } else {
-            Run.AccumulatedThrottleDt = 0.0f;
+            Run.AccumulatedThrottleSec = 0.0f;
         }
 
-        EvalWorkItem Item{};
+        EvaluationWorkItem Item{};
         Item.Entity = Entity;
-        Item.EffectiveDeltaSeconds = EffectiveDt;
-        Item.SkelMesh = &SkelMesh;
-        Item.Animator = AnimComp;
+        Item.EffectiveDeltaSec = EffectiveDeltaSec;
+        Item.SkeletonMesh = &SkeletonMesh;
+        Item.Animator = Animator;
         Item.ExternalDrive = ExternalDrive;
-        Item.FootComp = TargetWorld.TryGet<FootPlacementComponent>(Entity);
-        Item.LookAtComp = TargetWorld.TryGet<LookAtIkComponent>(Entity);
-        Item.HandComp = TargetWorld.TryGet<HandIkComponent>(Entity);
-        Item.ExprComp = TargetWorld.TryGet<ExpressionComponent>(Entity);
-        if (TransformComp != nullptr) {
-            Item.EntityWorldPos = TransformComp->Position;
-            Item.EntityWorldRot = TransformComp->Rotation;
-            Item.EntityWorldScale = TransformComp->Scale;
+        Item.FootComponent = TargetWorld.TryGet<FootPlacementComponent>(Entity);
+        Item.LookAtComponent = TargetWorld.TryGet<LookAtIkComponent>(Entity);
+        Item.HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
+        Item.Expression = TargetWorld.TryGet<ExpressionComponent>(Entity);
+        if (TransformComponent != nullptr) {
+            Item.EntityWorldPosition = TransformComponent->Position;
+            Item.EntityWorldRotation = TransformComponent->Rotation;
+            Item.EntityWorldScale = TransformComponent->Scale;
         }
         Item.State = &State;
         Item.Carried = &Run;
         Item.Skeleton = SkeletonPtr;
         if (SpringActive && !State.SpringRig.SimJoints.empty()) {
-            Item.SpringComp = SpringComp;
+            Item.SpringComponent = SpringComponent;
             Item.SpringTuning = &Impl->SpringTuningSnapshot;
-            Item.TickDeltaSeconds = DeltaSeconds;
-            Item.SpringSimTimeSeconds = Impl->SpringSimTimeSeconds;
+            Item.TickDeltaSec = DeltaSec;
+            Item.SpringSimTimeSec = Impl->SpringSimTimeSec;
         }
 
-        if (AnimComp != nullptr) {
-            Item.GraphProfile = Impl->Graphs.FindProfile(AnimComp->AnimGraphProfile);
+        if (Animator != nullptr) {
+            Item.GraphProfile = Impl->Graphs.FindProfile(Animator->AnimationGraphProfile);
 
-            if (AnimComp->Mode == AnimPlaybackMode::SingleClip) {
+            if (Animator->Mode == AnimationPlaybackMode::SingleClip) {
                 Item.SingleClip = Impl->ResolveClipWithRetarget(
                     Assets,
                     State.FixedClipLeases[0],
-                    AnimComp->ClipAssetPath,
+                    Animator->ClipAssetPath,
                     *SkeletonPtr,
                     State.Avatar.get(),
                     WaitForAssets
                 );
-            } else if (AnimComp->Mode == AnimPlaybackMode::AnimGraph && Item.GraphProfile != nullptr) {
+            } else if (Animator->Mode == AnimationPlaybackMode::AnimationGraph && Item.GraphProfile != nullptr) {
                 Item.GraphSamples2D.reserve(Item.GraphProfile->LocomotionSamples2D.size());
                 for (const BlendSpaceSample2D& Sample : Item.GraphProfile->LocomotionSamples2D) {
                     ClipLeaseSlot& Slot = State.GraphClipLeases[Sample.ClipPath];
                     Item.GraphSamples2D.push_back(
-                        EvalSampleInput{
+                        EvaluateSampleInput{
                             .Ref = Impl->ResolveClipWithRetarget(
                                 Assets,
                                 Slot,
@@ -2091,11 +2135,11 @@ void AnimationSystem::Step(
                         }
                     );
                 }
-                if (AnimComp->LocomotionState != LocomotionAnimState::Grounded) {
-                    const char* StateKey = (AnimComp->LocomotionState == LocomotionAnimState::CustomState &&
-                                            !AnimComp->CustomStateName.empty())
-                        ? AnimComp->CustomStateName.c_str()
-                        : LocomotionAnimStateToKey(AnimComp->LocomotionState);
+                if (Animator->LocomotionState != LocomotionAnimationState::Grounded) {
+                    const char* StateKey = (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
+                                            !Animator->CustomStateName.empty())
+                        ? Animator->CustomStateName.c_str()
+                        : LocomotionAnimationStateToKey(Animator->LocomotionState);
                     if (const auto StIt = Item.GraphProfile->StateClips.find(StateKey);
                         StIt != Item.GraphProfile->StateClips.end()) {
                         ClipLeaseSlot& Slot = State.GraphClipLeases[StIt->second.ClipPath];
@@ -2111,13 +2155,13 @@ void AnimationSystem::Step(
                         Item.ActiveStateExtractsRootMotion = StIt->second.ExtractRootMotion;
                         Item.ActiveStateOnFinish = StIt->second.OnFinishState;
                     } else if (
-                        AnimComp->LocomotionState == LocomotionAnimState::CustomState &&
-                        !AnimComp->OverrideClipPath.empty()
+                        Animator->LocomotionState == LocomotionAnimationState::CustomState &&
+                        !Animator->OverrideClipPath.empty()
                     ) {
                         Item.ActiveStateClip = Impl->ResolveClipWithRetarget(
                             Assets,
                             State.FixedClipLeases[5],
-                            AnimComp->OverrideClipPath,
+                            Animator->OverrideClipPath,
                             *SkeletonPtr,
                             State.Avatar.get(),
                             WaitForAssets
@@ -2130,7 +2174,7 @@ void AnimationSystem::Step(
                 Item.IdleClip = Impl->ResolveClipWithRetarget(
                     Assets,
                     State.FixedClipLeases[1],
-                    AnimComp->IdleClipPath,
+                    Animator->IdleClipPath,
                     *SkeletonPtr,
                     State.Avatar.get(),
                     WaitForAssets
@@ -2138,7 +2182,7 @@ void AnimationSystem::Step(
                 Item.WalkClip = Impl->ResolveClipWithRetarget(
                     Assets,
                     State.FixedClipLeases[2],
-                    AnimComp->WalkClipPath,
+                    Animator->WalkClipPath,
                     *SkeletonPtr,
                     State.Avatar.get(),
                     WaitForAssets
@@ -2146,7 +2190,7 @@ void AnimationSystem::Step(
                 Item.RunClip = Impl->ResolveClipWithRetarget(
                     Assets,
                     State.FixedClipLeases[3],
-                    AnimComp->RunClipPath,
+                    Animator->RunClipPath,
                     *SkeletonPtr,
                     State.Avatar.get(),
                     WaitForAssets
@@ -2154,7 +2198,7 @@ void AnimationSystem::Step(
                 Item.JumpClip = Impl->ResolveClipWithRetarget(
                     Assets,
                     State.FixedClipLeases[4],
-                    AnimComp->JumpClipPath,
+                    Animator->JumpClipPath,
                     *SkeletonPtr,
                     State.Avatar.get(),
                     WaitForAssets
@@ -2162,18 +2206,18 @@ void AnimationSystem::Step(
                 Item.OverrideClip = Impl->ResolveClipWithRetarget(
                     Assets,
                     State.FixedClipLeases[5],
-                    AnimComp->OverrideClipPath,
+                    Animator->OverrideClipPath,
                     *SkeletonPtr,
                     State.Avatar.get(),
                     WaitForAssets
                 );
 
-                if (Item.GraphProfile != nullptr && AnimComp->LocomotionState != LocomotionAnimState::Grounded &&
-                    AnimComp->LocomotionState != LocomotionAnimState::Jumping) {
-                    const char* StateKey = (AnimComp->LocomotionState == LocomotionAnimState::CustomState &&
-                                            !AnimComp->CustomStateName.empty())
-                        ? AnimComp->CustomStateName.c_str()
-                        : LocomotionAnimStateToKey(AnimComp->LocomotionState);
+                if (Item.GraphProfile != nullptr && Animator->LocomotionState != LocomotionAnimationState::Grounded &&
+                    Animator->LocomotionState != LocomotionAnimationState::Jumping) {
+                    const char* StateKey = (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
+                                            !Animator->CustomStateName.empty())
+                        ? Animator->CustomStateName.c_str()
+                        : LocomotionAnimationStateToKey(Animator->LocomotionState);
                     if (const auto StIt = Item.GraphProfile->StateClips.find(StateKey);
                         StIt != Item.GraphProfile->StateClips.end()) {
                         ClipLeaseSlot& Slot = State.GraphClipLeases[StIt->second.ClipPath];
@@ -2188,7 +2232,8 @@ void AnimationSystem::Step(
                         Item.ActiveStateLooping = StIt->second.Looping;
                         Item.ActiveStateExtractsRootMotion = StIt->second.ExtractRootMotion;
                         Item.ActiveStateOnFinish = StIt->second.OnFinishState;
-                        if (AnimComp->LocomotionState == LocomotionAnimState::CustomState && !Item.OverrideClip.Clip) {
+                        if (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
+                            !Item.OverrideClip.Clip) {
                             Item.OverrideClip = Item.ActiveStateClip;
                         }
                     }
@@ -2196,10 +2241,10 @@ void AnimationSystem::Step(
             }
 
             // Resolve optional Upper-Body layer clip (from GraphProfile or direct clip path).
-            if (!AnimComp->UpperBodyAction.empty() && AnimComp->UpperBodyWeight > 1e-3f) {
+            if (!Animator->UpperBodyAction.empty() && Animator->UpperBodyWeight > 1e-3f) {
                 std::string LayerClipPath;
                 if (Item.GraphProfile != nullptr) {
-                    if (const auto LayerIt = Item.GraphProfile->UpperBodyLayers.find(AnimComp->UpperBodyAction);
+                    if (const auto LayerIt = Item.GraphProfile->UpperBodyLayers.find(Animator->UpperBodyAction);
                         LayerIt != Item.GraphProfile->UpperBodyLayers.end()) {
                         LayerClipPath = LayerIt->second.ClipPath;
                         Item.UpperLayerAdditive = LayerIt->second.Additive;
@@ -2208,8 +2253,8 @@ void AnimationSystem::Step(
                         Item.UpperChestFeather = LayerIt->second.ChestFeatherWeight;
                     }
                 }
-                if (LayerClipPath.empty() && AnimComp->UpperBodyAction.find('/') != std::string::npos) {
-                    LayerClipPath = AnimComp->UpperBodyAction;
+                if (LayerClipPath.empty() && Animator->UpperBodyAction.find('/') != std::string::npos) {
+                    LayerClipPath = Animator->UpperBodyAction;
                 }
                 if (!LayerClipPath.empty()) {
                     ClipLeaseSlot& Slot = State.GraphClipLeases[LayerClipPath];
@@ -2231,23 +2276,23 @@ void AnimationSystem::Step(
     if (Impl->WorkItems.size() >= 2u && Jobs.IsInitialized()) {
         const core::JobHandle Batch =
             Jobs.ParallelFor(static_cast<u32>(Impl->WorkItems.size()), 1u, [&](u32 Begin, u32 End) {
-                for (u32 Idx = Begin; Idx < End; ++Idx) {
-                    EvaluateWorkItemOnWorker(Impl->WorkItems[Idx]);
+                for (u32 Index = Begin; Index < End; ++Index) {
+                    EvaluateWorkItemOnWorker(Impl->WorkItems[Index]);
                 }
             });
         Jobs.Wait(Batch);
     } else {
-        for (EvalWorkItem& Item : Impl->WorkItems) {
+        for (EvaluationWorkItem& Item : Impl->WorkItems) {
             EvaluateWorkItemOnWorker(Item);
         }
     }
 
     constexpr usize MaxQueuedNotifies = 2048u;
     u32 TotalJoints = 0;
-    for (const EvalWorkItem& Item : Impl->WorkItems) {
+    for (const EvaluationWorkItem& Item : Impl->WorkItems) {
         TotalJoints += static_cast<u32>(Item.State->SkinningMatrices.size());
-        for (const AnimNotifyEvent& Evt : Item.State->LocalNotifies) {
-            Impl->NotifyQueue.push_back(Evt);
+        for (const AnimationNotifyEvent& Event : Item.State->LocalNotifies) {
+            Impl->NotifyQueue.push_back(Event);
         }
     }
     if (Impl->NotifyQueue.size() > MaxQueuedNotifies) {
@@ -2263,56 +2308,58 @@ void AnimationSystem::Step(
     bool AnySocketSynced = false;
     TargetWorld.EachDeterministic<SocketAttachmentComponent, world::TransformComponent>(
         [&](world::EntityId AttachEntity,
-            const SocketAttachmentComponent& SockComp,
+            const SocketAttachmentComponent& SocketComponent,
             world::TransformComponent& AttachTransform) {
-            if (!SockComp.Enabled || SockComp.SocketName.empty()) {
+            if (!SocketComponent.Enabled || SocketComponent.SocketName.empty()) {
                 return;
             }
-            const world::EntityId HostEntity = TargetWorld.Resolve(SockComp.Target);
+            const world::EntityId HostEntity = TargetWorld.Resolve(SocketComponent.Target);
             if (!HostEntity.IsValid() || HostEntity == AttachEntity) {
                 return;
             }
 
-            const EntityAnimRuntimeState* HostState = Impl->FindResolvedState(HostEntity);
+            const EntityAnimationRuntimeState* HostState = Impl->FindResolvedState(HostEntity);
             const auto* HostTransform = TargetWorld.TryGet<world::TransformComponent>(HostEntity);
-            const std::span<const core::Mat4> HostModelMats = FindModelSpaceMatrices(HostEntity);
-            if (HostState == nullptr || HostTransform == nullptr || HostModelMats.empty()) {
+            const std::span<const core::Mat4> HostModelMatrices = FindModelSpaceMatrices(HostEntity);
+            if (HostState == nullptr || HostTransform == nullptr || HostModelMatrices.empty()) {
                 return;
             }
 
-            i32 JointIdx = -1;
-            core::Vec3 SockOffset = SockComp.LocalOffset;
-            core::Quat SockRot = SockComp.LocalRotation;
-            core::Vec3 SockScale = SockComp.LocalScale;
+            i32 JointIndex = -1;
+            core::Vec3 SocketOffset = SocketComponent.LocalOffset;
+            core::Quat SocketRotation = SocketComponent.LocalRotation;
+            core::Vec3 SocketScale = SocketComponent.LocalScale;
 
             if (HostState->Avatar != nullptr) {
-                if (const asset::BoneSocketDesc* SockDesc = HostState->Avatar->FindSocket(SockComp.SocketName);
-                    SockDesc != nullptr && SockDesc->JointIndex >= 0) {
-                    JointIdx = SockDesc->JointIndex;
-                    SockOffset = SockDesc->LocalOffset + (SockDesc->LocalRotation * SockComp.LocalOffset);
-                    SockRot = glm::normalize(SockDesc->LocalRotation * SockComp.LocalRotation);
-                    SockScale = SockDesc->LocalScale * SockComp.LocalScale;
+                if (const asset::BoneSocketDescription* SocketDescription =
+                        HostState->Avatar->FindSocket(SocketComponent.SocketName);
+                    SocketDescription != nullptr && SocketDescription->JointIndex >= 0) {
+                    JointIndex = SocketDescription->JointIndex;
+                    SocketOffset = SocketDescription->LocalOffset +
+                        (SocketDescription->LocalRotation * SocketComponent.LocalOffset);
+                    SocketRotation = glm::normalize(SocketDescription->LocalRotation * SocketComponent.LocalRotation);
+                    SocketScale = SocketDescription->LocalScale * SocketComponent.LocalScale;
                 }
             }
-            if (JointIdx < 0 && HostState->SkeletonLease.IsValid()) {
-                if (const asset::SkeletonAssetPtr HostSkel = Assets.GetSkeleton(HostState->SkeletonLease)) {
-                    JointIdx = HostSkel->FindJointIndexByName(SockComp.SocketName);
+            if (JointIndex < 0 && HostState->SkeletonLease.IsValid()) {
+                if (const asset::SkeletonAssetPtr HostSkeleton = Assets.GetSkeleton(HostState->SkeletonLease)) {
+                    JointIndex = HostSkeleton->FindJointIndexByName(SocketComponent.SocketName);
                 }
             }
-            if (JointIdx < 0 || std::cmp_greater_equal(JointIdx, HostModelMats.size())) {
+            if (JointIndex < 0 || std::cmp_greater_equal(JointIndex, HostModelMatrices.size())) {
                 return;
             }
 
-            const core::Mat4& JointModelMatrix = HostModelMats[static_cast<usize>(JointIdx)];
-            const core::Mat4 LocalSockMatrix = glm::translate(core::Mat4{1.0f}, SockOffset) * glm::mat4_cast(SockRot) *
-                glm::scale(core::Mat4{1.0f}, SockScale);
-            const core::Mat4 CombinedModel = JointModelMatrix * LocalSockMatrix;
+            const core::Mat4& JointModelMatrix = HostModelMatrices[static_cast<usize>(JointIndex)];
+            const core::Mat4 LocalSocketMatrix = glm::translate(core::Mat4{1.0f}, SocketOffset) *
+                glm::mat4_cast(SocketRotation) * glm::scale(core::Mat4{1.0f}, SocketScale);
+            const core::Mat4 CombinedModel = JointModelMatrix * LocalSocketMatrix;
 
             const core::Vec3 ScaledOffset =
                 HostTransform->Rotation * (core::Vec3{CombinedModel[3]} * HostTransform->Scale);
             AttachTransform.Position = HostTransform->Position.Translated(ScaledOffset);
             AttachTransform.Rotation = glm::normalize(HostTransform->Rotation * core::ExtractRotation(CombinedModel));
-            AttachTransform.Scale = SockScale * HostTransform->Scale;
+            AttachTransform.Scale = SocketScale * HostTransform->Scale;
             AnySocketSynced = true;
         }
     );
@@ -2327,10 +2374,10 @@ void AnimationSystem::Step(
     Impl->LastSpringEntities = SpringEntityCount;
     Impl->LastSpringJoints = SpringJointCount;
     Impl->LastSpringJointsOverBudget = SpringJointsOverBudget;
-    Impl->LastStepDurationMs = StepTimer.ElapsedMillis();
+    Impl->LastStepDurationMs = StepTimer.ElapsedMs();
     // Only advancing steps move the throttle phase, so zero-dt refreshes (paused ticks, frames without a tick)
     // never change which entities a later tick evaluates.
-    if (std::isfinite(DeltaSeconds) && DeltaSeconds > 0.0f) {
+    if (std::isfinite(DeltaSec) && DeltaSec > 0.0f) {
         ++Impl->StepsExecuted;
     }
 }
@@ -2345,109 +2392,109 @@ void AnimationSystem::ApplyRagdollWorldPoses(
     if (!Impl || !Entity.IsValid() || LimbPoses.empty()) {
         return;
     }
-    auto* SkelMesh = TargetWorld.TryGet<SkeletalMeshComponent>(Entity);
+    auto* SkeletonMesh = TargetWorld.TryGet<SkeletalMeshComponent>(Entity);
     auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
-    if (SkelMesh == nullptr || Transform == nullptr || SkelMesh->SkeletonAssetPath.empty()) {
+    if (SkeletonMesh == nullptr || Transform == nullptr || SkeletonMesh->SkeletonAssetPath.empty()) {
         return;
     }
 
     Impl->PoseWorld = &TargetWorld;
-    EntityAnimRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
-    if (TargetWorld.TryGet<AnimRuntimeComponent>(Entity) == nullptr) {
-        TargetWorld.AddOrReplace<AnimRuntimeComponent>(Entity, AnimRuntimeComponent{});
+    EntityAnimationRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
+    if (TargetWorld.TryGet<AnimationRuntimeComponent>(Entity) == nullptr) {
+        TargetWorld.AddOrReplace<AnimationRuntimeComponent>(Entity, AnimationRuntimeComponent{});
     }
-    AnimRuntimeComponent& Run = *TargetWorld.TryGet<AnimRuntimeComponent>(Entity);
-    if (State.CachedSkeletonPath != SkelMesh->SkeletonAssetPath || !State.SkeletonLease.IsValid()) {
-        State.CachedSkeletonPath = SkelMesh->SkeletonAssetPath;
+    AnimationRuntimeComponent& Run = *TargetWorld.TryGet<AnimationRuntimeComponent>(Entity);
+    if (State.CachedSkeletonPath != SkeletonMesh->SkeletonAssetPath || !State.SkeletonLease.IsValid()) {
+        State.CachedSkeletonPath = SkeletonMesh->SkeletonAssetPath;
         State.SkeletonLease = Assets.AdoptLease(
-            WaitForAssets ? Assets.LoadSkeletonSync(SkelMesh->SkeletonAssetPath)
-                          : Assets.RequestSkeletonAsync(SkelMesh->SkeletonAssetPath)
+            WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh->SkeletonAssetPath)
+                          : Assets.RequestSkeletonAsync(SkeletonMesh->SkeletonAssetPath)
         );
     }
     if (!State.SkeletonLease.IsValid()) {
         return;
     }
-    const asset::SkeletonAssetPtr SkelPtr = Assets.GetSkeleton(State.SkeletonLease);
-    if (!SkelPtr || SkelPtr->Joints.empty()) {
+    const asset::SkeletonAssetPtr SkeletonPtr = Assets.GetSkeleton(State.SkeletonLease);
+    if (!SkeletonPtr || SkeletonPtr->Joints.empty()) {
         return;
     }
 
-    const usize JointCount = SkelPtr->Joints.size();
+    const usize JointCount = SkeletonPtr->Joints.size();
     if (Run.LocalPoses.size() != JointCount) {
-        InitializeBindPose(*SkelPtr, Run.LocalPoses);
+        InitializeBindPose(*SkeletonPtr, Run.LocalPoses);
     }
     Run.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
     State.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
 
     // Map WorldPos64 ragdoll limb poses into character model space relative to Transform.
-    const core::Quat InvEntityRot = glm::inverse(Transform->Rotation);
-    const core::Vec3 InvScale{
+    const core::Quat InverseEntityRotation = glm::inverse(Transform->Rotation);
+    const core::Vec3 InverseScale{
         (std::abs(Transform->Scale.x) > 1e-4f) ? (1.0f / Transform->Scale.x) : 1.0f,
         (std::abs(Transform->Scale.y) > 1e-4f) ? (1.0f / Transform->Scale.y) : 1.0f,
         (std::abs(Transform->Scale.z) > 1e-4f) ? (1.0f / Transform->Scale.z) : 1.0f,
     };
 
     std::vector<u8> HasRagdollOverride(JointCount, 0u);
-    std::vector<core::Mat4> OverrideModelMats(JointCount, core::Mat4{1.0f});
+    std::vector<core::Mat4> OverrideModelMatrices(JointCount, core::Mat4{1.0f});
     for (const RagdollLimbWorldPose& Limb : LimbPoses) {
         if (Limb.JointIndex < 0 || std::cmp_greater_equal(Limb.JointIndex, JointCount)) {
             continue;
         }
-        const auto JIdx = static_cast<usize>(Limb.JointIndex);
-        const core::DVec3 RelWorldD = Limb.WorldPosition.OffsetFrom(Transform->Position);
-        const core::Vec3 RelWorldF{
-            static_cast<f32>(RelWorldD.x),
-            static_cast<f32>(RelWorldD.y),
-            static_cast<f32>(RelWorldD.z)
+        const auto JIndex = static_cast<usize>(Limb.JointIndex);
+        const core::DVec3 RelativeWorldD = Limb.WorldPosition.OffsetFrom(Transform->Position);
+        const core::Vec3 RelativeWorldF{
+            static_cast<f32>(RelativeWorldD.x),
+            static_cast<f32>(RelativeWorldD.y),
+            static_cast<f32>(RelativeWorldD.z)
         };
-        const core::Vec3 ModelPos = (InvEntityRot * RelWorldF) * InvScale;
-        const core::Quat ModelRot = glm::normalize(InvEntityRot * Limb.WorldRotation);
+        const core::Vec3 ModelPosition = (InverseEntityRotation * RelativeWorldF) * InverseScale;
+        const core::Quat ModelRotation = glm::normalize(InverseEntityRotation * Limb.WorldRotation);
 
-        HasRagdollOverride[JIdx] = 1u;
-        OverrideModelMats[JIdx] = glm::translate(core::Mat4{1.0f}, ModelPos) * glm::mat4_cast(ModelRot) *
-            glm::scale(core::Mat4{1.0f}, SkelPtr->Joints[JIdx].BindScale);
+        HasRagdollOverride[JIndex] = 1u;
+        OverrideModelMatrices[JIndex] = glm::translate(core::Mat4{1.0f}, ModelPosition) *
+            glm::mat4_cast(ModelRotation) * glm::scale(core::Mat4{1.0f}, SkeletonPtr->Joints[JIndex].BindScale);
     }
 
     // Propagate parent-to-child so both overridden ragdoll bones AND non-ragdoll child bones
     // (fingers, jaw, twist bones) update their LocalPoses, ModelSpaceMatrices, and
     // SkinningMatrices!
     std::vector<u8> Visited(JointCount, 0u);
-    auto EvalRagdollJoint = [&](auto&& Self, usize JIdx) -> void {
-        if (Visited[JIdx] == 2u) {
+    auto EvaluateRagdollJoint = [&](auto&& Self, usize JIndex) -> void {
+        if (Visited[JIndex] == 2u) {
             return;
         }
-        if (Visited[JIdx] == 1u) {
-            Visited[JIdx] = 2u;
+        if (Visited[JIndex] == 1u) {
+            Visited[JIndex] = 2u;
             return;
         }
-        Visited[JIdx] = 1u;
-        const i32 PIdx = SkelPtr->Joints[JIdx].ParentIndex;
+        Visited[JIndex] = 1u;
+        const i32 PIndex = SkeletonPtr->Joints[JIndex].ParentIndex;
         core::Mat4 ParentModel{1.0f};
-        if (PIdx >= 0 && std::cmp_less(PIdx, JointCount)) {
-            Self(Self, static_cast<usize>(PIdx));
-            ParentModel = Run.ModelSpaceMatrices[static_cast<usize>(PIdx)];
+        if (PIndex >= 0 && std::cmp_less(PIndex, JointCount)) {
+            Self(Self, static_cast<usize>(PIndex));
+            ParentModel = Run.ModelSpaceMatrices[static_cast<usize>(PIndex)];
         }
-        if (HasRagdollOverride[JIdx] != 0u) {
-            Run.ModelSpaceMatrices[JIdx] = OverrideModelMats[JIdx];
-            const core::Mat4 LocalMatrix = glm::inverse(ParentModel) * OverrideModelMats[JIdx];
-            Run.LocalPoses[JIdx].Translation = core::Vec3{LocalMatrix[3]};
-            Run.LocalPoses[JIdx].Rotation = core::ExtractRotation(LocalMatrix);
+        if (HasRagdollOverride[JIndex] != 0u) {
+            Run.ModelSpaceMatrices[JIndex] = OverrideModelMatrices[JIndex];
+            const core::Mat4 LocalMatrix = glm::inverse(ParentModel) * OverrideModelMatrices[JIndex];
+            Run.LocalPoses[JIndex].Translation = core::Vec3{LocalMatrix[3]};
+            Run.LocalPoses[JIndex].Rotation = core::ExtractRotation(LocalMatrix);
         } else {
-            Run.ModelSpaceMatrices[JIdx] = ParentModel * Run.LocalPoses[JIdx].ToMatrix();
+            Run.ModelSpaceMatrices[JIndex] = ParentModel * Run.LocalPoses[JIndex].ToMatrix();
         }
-        State.SkinningMatrices[JIdx] = Run.ModelSpaceMatrices[JIdx] * SkelPtr->Joints[JIdx].InverseBindMatrix;
-        Visited[JIdx] = 2u;
+        State.SkinningMatrices[JIndex] = Run.ModelSpaceMatrices[JIndex] * SkeletonPtr->Joints[JIndex].InverseBindMatrix;
+        Visited[JIndex] = 2u;
     };
 
-    for (usize JIdx = 0; JIdx < JointCount; ++JIdx) {
-        EvalRagdollJoint(EvalRagdollJoint, JIdx);
+    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
+        EvaluateRagdollJoint(EvaluateRagdollJoint, JIndex);
     }
 
     Run.RagdollDriven = true;
-    Run.ActiveState = LocomotionAnimState::Ragdoll;
+    Run.ActiveState = LocomotionAnimationState::Ragdoll;
     Run.StateInitialized = true;
-    if (auto* AnimComp = TargetWorld.TryGet<AnimatorComponent>(Entity)) {
-        AnimComp->LocomotionState = LocomotionAnimState::Ragdoll;
+    if (auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity)) {
+        Animator->LocomotionState = LocomotionAnimationState::Ragdoll;
     }
 }
 
@@ -2455,7 +2502,7 @@ std::span<const core::Mat4> AnimationSystem::FindSkinningPalette(world::EntityId
     if (!Impl) {
         return {};
     }
-    const EntityAnimRuntimeState* State = Impl->FindResolvedState(Entity);
+    const EntityAnimationRuntimeState* State = Impl->FindResolvedState(Entity);
     return (State != nullptr) ? std::span<const core::Mat4>(State->SkinningMatrices) : std::span<const core::Mat4>{};
 }
 
@@ -2475,14 +2522,14 @@ std::span<const core::Mat4> AnimationSystem::FindModelSpaceMatrices(world::Entit
             Owner = Found->second.MasterPoseEntity;
         }
     } else if (
-        const auto* SkelMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Entity);
-        SkelMesh != nullptr && SkelMesh->MasterPose.IsSet()
+        const auto* SkeletonMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Entity);
+        SkeletonMesh != nullptr && SkeletonMesh->MasterPose.IsSet()
     ) {
-        if (const world::EntityId MasterEnt = PoseWorld.Resolve(SkelMesh->MasterPose); MasterEnt.IsValid()) {
-            Owner = MasterEnt;
+        if (const world::EntityId MasterEntity = PoseWorld.Resolve(SkeletonMesh->MasterPose); MasterEntity.IsValid()) {
+            Owner = MasterEntity;
         }
     }
-    const auto* Run = PoseWorld.TryGet<AnimRuntimeComponent>(Owner);
+    const auto* Run = PoseWorld.TryGet<AnimationRuntimeComponent>(Owner);
     return (Run != nullptr) ? std::span<const core::Mat4>(Run->ModelSpaceMatrices) : std::span<const core::Mat4>{};
 }
 
@@ -2490,7 +2537,7 @@ const asset::HumanoidAvatarData* AnimationSystem::FindEntityAvatar(world::Entity
     if (!Impl) {
         return nullptr;
     }
-    if (const EntityAnimRuntimeState* State = Impl->FindResolvedState(Entity); State != nullptr) {
+    if (const EntityAnimationRuntimeState* State = Impl->FindResolvedState(Entity); State != nullptr) {
         return State->Avatar ? State->Avatar.get() : nullptr;
     }
     // No cached entry (after ResetCaches(), before the next Step): resolve from the SkeletalMesh so runtime systems
@@ -2501,10 +2548,10 @@ const asset::HumanoidAvatarData* AnimationSystem::FindEntityAvatar(world::Entity
     }
     world::World& PoseWorld = *Impl->PoseWorld;
     world::EntityId Owner = Entity;
-    if (const auto* SkelMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Entity);
-        SkelMesh != nullptr && SkelMesh->MasterPose.IsSet()) {
-        if (const world::EntityId MasterEnt = PoseWorld.Resolve(SkelMesh->MasterPose); MasterEnt.IsValid()) {
-            Owner = MasterEnt;
+    if (const auto* SkeletonMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Entity);
+        SkeletonMesh != nullptr && SkeletonMesh->MasterPose.IsSet()) {
+        if (const world::EntityId MasterEntity = PoseWorld.Resolve(SkeletonMesh->MasterPose); MasterEntity.IsValid()) {
+            Owner = MasterEntity;
         }
     }
     const auto* OwnerMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Owner);
@@ -2520,22 +2567,24 @@ std::span<const ActiveMorphWeightEntry> AnimationSystem::FindActiveMorphWeights(
     if (!Impl) {
         return {};
     }
-    const EntityAnimRuntimeState* State = Impl->FindResolvedState(Entity);
+    const EntityAnimationRuntimeState* State = Impl->FindResolvedState(Entity);
     return (State != nullptr) ? std::span<const ActiveMorphWeightEntry>(State->ActiveMorphWeights)
                               : std::span<const ActiveMorphWeightEntry>{};
 }
 
-std::span<const ActiveMorphWeightEntry> AnimationSystem::FindPrevMorphWeights(world::EntityId Entity) const noexcept {
+std::span<const ActiveMorphWeightEntry> AnimationSystem::FindPreviousMorphWeights(
+    world::EntityId Entity
+) const noexcept {
     if (!Impl) {
         return {};
     }
-    const EntityAnimRuntimeState* State = Impl->FindResolvedState(Entity);
-    return (State != nullptr) ? std::span<const ActiveMorphWeightEntry>(State->PrevMorphWeights)
+    const EntityAnimationRuntimeState* State = Impl->FindResolvedState(Entity);
+    return (State != nullptr) ? std::span<const ActiveMorphWeightEntry>(State->PreviousMorphWeights)
                               : std::span<const ActiveMorphWeightEntry>{};
 }
 
 RootMotionDelta AnimationSystem::ConsumeRootMotionDelta(world::World& TargetWorld, world::EntityId Entity) noexcept {
-    auto* Run = TargetWorld.TryGet<AnimRuntimeComponent>(Entity);
+    auto* Run = TargetWorld.TryGet<AnimationRuntimeComponent>(Entity);
     if (Run == nullptr) {
         return {};
     }
@@ -2544,7 +2593,7 @@ RootMotionDelta AnimationSystem::ConsumeRootMotionDelta(world::World& TargetWorl
     return Copy;
 }
 
-void AnimationSystem::DrainNotifyEvents(std::vector<AnimNotifyEvent>& OutEvents) {
+void AnimationSystem::DrainNotifyEvents(std::vector<AnimationNotifyEvent>& OutEvents) {
     OutEvents.clear();
     if (!Impl) {
         return;
@@ -2570,7 +2619,7 @@ nlohmann::json AnimationSystem::Inspect() const {
              {"last_simulated_entities", Impl ? Impl->LastSpringEntities : 0u},
              {"last_simulated_joints", Impl ? Impl->LastSpringJoints : 0u},
              {"last_joints_over_budget", Impl ? Impl->LastSpringJointsOverBudget : 0u},
-             {"sim_time_seconds", Impl ? Impl->SpringSimTimeSeconds : 0.0},
+             {"sim_time_sec", Impl ? Impl->SpringSimTimeSec : 0.0},
          }},
     };
 }
@@ -2583,50 +2632,50 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         };
     }
 
-    const EntityAnimRuntimeState* DirectState = nullptr;
+    const EntityAnimationRuntimeState* DirectState = nullptr;
     if (const auto It = Impl->RuntimeStates.find(Entity.Pack64()); It != Impl->RuntimeStates.end()) {
         DirectState = &It->second;
     }
-    const EntityAnimRuntimeState* EffectiveState = Impl->FindResolvedState(Entity);
+    const EntityAnimationRuntimeState* EffectiveState = Impl->FindResolvedState(Entity);
     // Master-pose followers report the master's carried state, like their evaluated pose.
     const world::EntityId StateEntity =
         (DirectState != nullptr && DirectState->MasterPoseEntity.IsValid() && EffectiveState != DirectState)
         ? DirectState->MasterPoseEntity
         : Entity;
-    const auto* Run = TargetWorld.TryGet<AnimRuntimeComponent>(StateEntity);
+    const auto* Run = TargetWorld.TryGet<AnimationRuntimeComponent>(StateEntity);
 
-    const auto ReadEntName = [&](world::EntityId Id) -> std::string {
-        const auto* NameComp = TargetWorld.TryGet<world::NameComponent>(Id);
-        return (NameComp != nullptr) ? NameComp->Name : std::string{};
+    const auto ReadEntityName = [&](world::EntityId Id) -> std::string {
+        const auto* EntityName = TargetWorld.TryGet<world::NameComponent>(Id);
+        return (EntityName != nullptr) ? EntityName->Name : std::string{};
     };
 
     nlohmann::json Out{
         {"subsystem", "plana::anim::AnimationSystem"},
         {"uuid", TargetWorld.GetUuid(Entity).ToString()},
-        {"name", ReadEntName(Entity)},
+        {"name", ReadEntityName(Entity)},
         {"has_runtime_state", EffectiveState != nullptr},
     };
 
     if (DirectState != nullptr && DirectState->MasterPoseEntity.IsValid()) {
         Out["master_pose_uuid"] = TargetWorld.GetUuid(DirectState->MasterPoseEntity).ToString();
-        Out["master_pose_name"] = ReadEntName(DirectState->MasterPoseEntity);
+        Out["master_pose_name"] = ReadEntityName(DirectState->MasterPoseEntity);
     }
 
-    const auto* AnimComp = TargetWorld.TryGet<AnimatorComponent>(Entity);
-    const auto* FootComp = TargetWorld.TryGet<FootPlacementComponent>(Entity);
-    const auto* LookAtComp = TargetWorld.TryGet<LookAtIkComponent>(Entity);
-    const auto* HandComp = TargetWorld.TryGet<HandIkComponent>(Entity);
+    const auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
+    const auto* FootComponent = TargetWorld.TryGet<FootPlacementComponent>(Entity);
+    const auto* LookAtComponent = TargetWorld.TryGet<LookAtIkComponent>(Entity);
+    const auto* HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
 
     if (EffectiveState != nullptr && Run != nullptr) {
-        const f32 BlendDur = (AnimComp != nullptr) ? std::max(0.0f, AnimComp->StateBlendDuration) : 0.0f;
+        const f32 BlendDuration = (Animator != nullptr) ? std::max(0.0f, Animator->StateBlendDuration) : 0.0f;
         const f32 TransitionProgress =
-            (BlendDur > 1e-4f) ? std::clamp(Run->StateTransitionElapsed / BlendDur, 0.0f, 1.0f) : 1.0f;
+            (BlendDuration > 1e-4f) ? std::clamp(Run->StateTransitionElapsed / BlendDuration, 0.0f, 1.0f) : 1.0f;
 
-        Out["active_state"] = LocomotionAnimStateToKey(Run->ActiveState);
+        Out["active_state"] = LocomotionAnimationStateToKey(Run->ActiveState);
         Out["active_custom_state"] = Run->ActiveCustomStateName;
         Out["active_clip"] = EffectiveState->LastActiveClipPath;
         Out["ragdoll_driven"] = Run->RagdollDriven;
-        Out["state_local_time_sec"] = Run->StateLocalTimeSeconds;
+        Out["state_local_time_sec"] = Run->StateLocalTimeSec;
         Out["transition_elapsed_sec"] = Run->StateTransitionElapsed;
         Out["transition_progress"] = TransitionProgress;
         Out["skeleton_path"] = EffectiveState->CachedSkeletonPath;
@@ -2639,23 +2688,23 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
             {"max_ik_error_m", EffectiveState->MmdStats.MaxIkErrorM},
         };
 
-        nlohmann::json BlendArr = nlohmann::json::array();
+        nlohmann::json BlendArray = nlohmann::json::array();
         const usize BlendCount =
             std::min(EffectiveState->LastBlendWeights2D.size(), EffectiveState->LastBlendClips2D.size());
-        for (usize Idx = 0; Idx < BlendCount; ++Idx) {
-            BlendArr.push_back({
-                {"clip", EffectiveState->LastBlendClips2D[Idx]},
-                {"weight", EffectiveState->LastBlendWeights2D[Idx]},
+        for (usize Index = 0; Index < BlendCount; ++Index) {
+            BlendArray.push_back({
+                {"clip", EffectiveState->LastBlendClips2D[Index]},
+                {"weight", EffectiveState->LastBlendWeights2D[Index]},
             });
         }
-        Out["blend_space_2d"] = std::move(BlendArr);
+        Out["blend_space_2d"] = std::move(BlendArray);
 
         if (EffectiveState->Avatar) {
             nlohmann::json MappedBones = nlohmann::json::object();
-            for (usize BIdx = 0; BIdx < EffectiveState->Avatar->Bones.size(); ++BIdx) {
-                const asset::HumanoidBoneMapping& Mapping = EffectiveState->Avatar->Bones[BIdx];
+            for (usize BIndex = 0; BIndex < EffectiveState->Avatar->Bones.size(); ++BIndex) {
+                const asset::HumanoidBoneMapping& Mapping = EffectiveState->Avatar->Bones[BIndex];
                 if (Mapping.JointIndex >= 0) {
-                    MappedBones[asset::HumanoidBoneIdToVrmName(static_cast<asset::HumanoidBoneId>(BIdx))] = {
+                    MappedBones[asset::HumanoidBoneIdToVrmName(static_cast<asset::HumanoidBoneId>(BIndex))] = {
                         {"joint_index", Mapping.JointIndex},
                         {"joint_name", Mapping.JointName},
                     };
@@ -2669,10 +2718,10 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
             };
         }
 
-        nlohmann::json RetargetArr = nlohmann::json::array();
+        nlohmann::json RetargetArray = nlohmann::json::array();
         for (const auto& [ClipKey, Slot] : EffectiveState->GraphClipLeases) {
             if (Slot.CachedRigPair) {
-                RetargetArr.push_back({
+                RetargetArray.push_back({
                     {"clip", ClipKey},
                     {"source_skeleton", Slot.SourceSkeletonPath},
                     {"hips_height_scale", Slot.CachedRigPair->HipsHeightScale},
@@ -2680,28 +2729,28 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
                 });
             }
         }
-        Out["retarget_bindings"] = std::move(RetargetArr);
+        Out["retarget_bindings"] = std::move(RetargetArray);
 
-        nlohmann::json MorphArr = nlohmann::json::array();
+        nlohmann::json MorphArray = nlohmann::json::array();
         for (const ActiveMorphWeightEntry& Morph : EffectiveState->ActiveMorphWeights) {
-            MorphArr.push_back({
+            MorphArray.push_back({
                 {"mesh", Morph.MeshLogicalPath},
                 {"name", Morph.MorphTargetName},
                 {"index", Morph.MorphTargetIndex},
                 {"weight", Morph.Weight},
             });
         }
-        Out["active_morphs"] = std::move(MorphArr);
+        Out["active_morphs"] = std::move(MorphArray);
 
-        const auto* SpringComp = TargetWorld.TryGet<SpringBoneComponent>(Entity);
+        const auto* SpringComponent = TargetWorld.TryGet<SpringBoneComponent>(Entity);
         const SpringBoneRig& SpringRig = EffectiveState->SpringRig;
         const SpringBoneSimState& SpringSim = Run->SpringSim;
         const bool AvatarHasSprings =
             EffectiveState->Avatar != nullptr && !EffectiveState->Avatar->SpringBones.IsEmpty();
         Out["spring_bones"] = {
-            {"has_component", SpringComp != nullptr},
+            {"has_component", SpringComponent != nullptr},
             {"enabled",
-             SpringComp != nullptr && SpringComp->Enabled && Impl->SpringTuning.GetParams().Enabled &&
+             SpringComponent != nullptr && SpringComponent->Enabled && Impl->SpringTuning.GetParams().Enabled &&
                  AvatarHasSprings},
             {"avatar_spring_count", AvatarHasSprings ? EffectiveState->Avatar->SpringBones.Springs.size() : 0ULL},
             {"avatar_joint_count", AvatarHasSprings ? EffectiveState->Avatar->SpringBones.TotalJointCount() : 0u},
@@ -2718,23 +2767,23 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         };
     }
 
-    if (AnimComp != nullptr) {
+    if (Animator != nullptr) {
         Out["upper_body_layer"] = {
-            {"action", AnimComp->UpperBodyAction},
-            {"weight", AnimComp->UpperBodyWeight},
-            {"time_sec", AnimComp->UpperBodyTimeSeconds},
+            {"action", Animator->UpperBodyAction},
+            {"weight", Animator->UpperBodyWeight},
+            {"time_sec", Animator->UpperBodyTimeSec},
         };
     }
 
-    const bool FootActive = FootComp != nullptr && FootComp->Enabled && FootComp->Active;
+    const bool FootActive = FootComponent != nullptr && FootComponent->Enabled && FootComponent->Active;
     Out["ik_state"] = {
         {"foot_placement_active", FootActive},
-        {"foot_ik_weight", FootActive ? FootComp->Weight : 0.0f},
-        {"pelvis_height_offset_m", (FootComp != nullptr) ? FootComp->PelvisHeightOffsetM : 0.0f},
-        {"look_at_enabled", LookAtComp != nullptr && LookAtComp->Enabled},
-        {"look_at_weight", (LookAtComp != nullptr) ? LookAtComp->Weight : 0.0f},
-        {"hand_ik_enabled", HandComp != nullptr && HandComp->Enabled},
-        {"hand_ik_weight", (HandComp != nullptr) ? HandComp->Weight : 0.0f},
+        {"foot_ik_weight", FootActive ? FootComponent->Weight : 0.0f},
+        {"pelvis_height_offset_m", (FootComponent != nullptr) ? FootComponent->PelvisHeightOffsetM : 0.0f},
+        {"look_at_enabled", LookAtComponent != nullptr && LookAtComponent->Enabled},
+        {"look_at_weight", (LookAtComponent != nullptr) ? LookAtComponent->Weight : 0.0f},
+        {"hand_ik_enabled", HandComponent != nullptr && HandComponent->Enabled},
+        {"hand_ik_weight", (HandComponent != nullptr) ? HandComponent->Weight : 0.0f},
     };
 
     return Out;

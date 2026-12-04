@@ -20,7 +20,7 @@ struct ToonSurface {
     float3 V;
     float3 L;
     float3 KeyRadiance;   // Radiance of the key light along L (sun, or the ToonKeyLight spot)
-    float3 CameraRelativePos;
+    float3 CameraRelativePosition;
     float2 Uv0;
     float2 FragCoord;
     float Roughness;
@@ -77,11 +77,11 @@ float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Mat, fl
 }
 
 // DebugColor: what the active Toon debug view (DebugViewToon*) shows for this pixel; black for the others.
-float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMaterialData Mat,
+float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, GpuMaterialData Mat,
                            ToonSurface S, float CsmShadow, out float3 DebugColor) {
     DebugColor = float3(0.0, 0.0, 0.0);
     const uint Role = Mat.PartRole;
-    const bool HasFaceFrame = Inst.FaceCenterAndRadius.w > 0.0;
+    const bool HasFaceFrame = Instance.FaceCenterAndRadius.w > 0.0;
     const bool IsFaceLike = (Role == PartRoleFace || Role == PartRoleBrow || Role == PartRoleEye);
 
     float3 SunRadiance = S.KeyRadiance;
@@ -92,10 +92,10 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
     float3 FaceFwd = float3(0.0, 0.0, 1.0);
     float3 FaceRight = float3(1.0, 0.0, 0.0);
     if (HasFaceFrame) {
-        FaceFwd = normalize(Inst.FaceForward.xyz);
-        FaceRight = normalize(Inst.FaceRight.xyz);
+        FaceFwd = normalize(Instance.FaceForward.xyz);
+        FaceRight = normalize(Instance.FaceRight.xyz);
         if (IsFaceLike) {
-            float3 Sph = S.CameraRelativePos - Inst.FaceCenterAndRadius.xyz;
+            float3 Sph = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
             float SphLen = length(Sph);
             if (SphLen > 1e-4) {
                 N = normalize(lerp(N, Sph / SphLen, saturate(Globals.ToonFaceParams.y)));
@@ -144,8 +144,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
         Shadow *= S.ContactShadow;
     }
 
-    float ViewDepth = -mul(Globals.CameraRelativeView, float4(S.CameraRelativePos, 1.0)).z;
-    float2 InvViewport = Globals.ViewportSizeAndInv.zw;
+    float ViewDepth = -mul(Globals.CameraRelativeView, float4(S.CameraRelativePosition, 1.0)).z;
+    float2 InvViewport = Globals.ViewportSizeAndInverse.zw;
     float2 ScreenUv = S.FragCoord * InvViewport;
     float DistScale = clamp(2.0 / max(ViewDepth, 0.05), 0.2, 2.5);
     bool SceneDepthOk = S.AllowSceneDepth && Globals.PrepassDepthBindless != 0xFFFFFFFFu;
@@ -293,7 +293,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
     //        the character, and skin keeps even less of the surrounding hue. ---
     float3 IndirectN = N;
     if (HasFaceFrame && (IsFaceLike || Role == PartRoleHair)) {
-        float3 Sph = S.CameraRelativePos - Inst.FaceCenterAndRadius.xyz;
+        float3 Sph = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
         float SphLen = length(Sph);
         if (SphLen > 1e-4) {
             IndirectN = normalize(lerp(IndirectN, Sph / SphLen, saturate(Globals.ToonIndirectParams.y)));

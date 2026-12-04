@@ -132,7 +132,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
 
     SECTION("shaders test shared flag words by name, never by literal") {
         static const std::regex LiteralMask(
-            R"((Inst\.Flags|MaterialFlags|FilterFlags|PassFlags|ToonFlags)\s*(&|>>)\s*\d)"
+            R"((Instance\.Flags|MaterialFlags|FilterFlags|PassFlags|ToonFlags)\s*(&|>>)\s*\d)"
         );
         for (const auto& [FileName, Source] : Sources) {
             INFO("shader: " << FileName);

@@ -2,7 +2,7 @@
 
 // A miniaudio data source that plays a cooked .paudio (Raw Opus) container from memory. It decodes
 // synchronously on the mixing thread (no job threads). A seek resets the Opus decoder, starts decoding
-// PreRollMilliseconds before the target and drops the frames before it, so the samples after a seek depend only
+// PreRollMs before the target and drops the frames before it, so the samples after a seek depend only
 // on the target frame.
 
 #include <miniaudio.h>
@@ -53,6 +53,10 @@ struct PaudioSource {
 };
 
 // Parses and validates the container, creates the Opus decoder and positions the source at frame 0.
-[[nodiscard]] bool InitPaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource, std::string& OutError);
+[[nodiscard]] bool InitializePaudioSource(
+    std::vector<u8> ContainerBytes,
+    PaudioSource& OutSource,
+    std::string& OutError
+);
 
 }  // namespace plana::audio

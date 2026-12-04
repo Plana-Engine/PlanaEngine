@@ -9,26 +9,26 @@
 namespace {
 
 using plana::world::SystemContext;
-using plana::world::SystemDesc;
+using plana::world::SystemDescription;
 using plana::world::SystemScheduler;
 using plana::world::SystemStage;
 
-SystemDesc MakeLoggingSystem(
+SystemDescription MakeLoggingSystem(
     const std::string& Name,
     SystemStage Stage,
     std::vector<std::string>& Log,
     std::vector<std::string> After = {},
     std::vector<std::string> Before = {}
 ) {
-    SystemDesc Desc{};
-    Desc.Name = Name;
-    Desc.Stage = Stage;
-    Desc.After = std::move(After);
-    Desc.Before = std::move(Before);
-    Desc.Run = [&Log, Name](SystemContext& /*Context*/) {
+    SystemDescription Description{};
+    Description.Name = Name;
+    Description.Stage = Stage;
+    Description.After = std::move(After);
+    Description.Before = std::move(Before);
+    Description.Run = [&Log, Name](SystemContext& /*Context*/) {
         Log.push_back(Name);
     };
-    return Desc;
+    return Description;
 }
 
 }  // namespace
@@ -44,7 +44,7 @@ TEST_CASE("SystemScheduler orders systems by After/Before with registration-orde
     REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.d", SystemStage::PrePhysics, Log, {}, {"game.b"}), Error));
     // Cross-stage constraints that agree with the stage order are already satisfied.
     REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("engine.input", SystemStage::Input, Log, {}, {"game.c"}), Error));
-    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("engine.anim", SystemStage::Anim, Log, {"game.d"}), Error));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("engine.anim", SystemStage::Animation, Log, {"game.d"}), Error));
 
     REQUIRE(Scheduler.Build(Error));
     CHECK(Scheduler.IsBuilt());
@@ -55,7 +55,7 @@ TEST_CASE("SystemScheduler orders systems by After/Before with registration-orde
     );
 
     SystemContext Context{};
-    for (const SystemStage Stage : {SystemStage::Input, SystemStage::PrePhysics, SystemStage::Anim}) {
+    for (const SystemStage Stage : {SystemStage::Input, SystemStage::PrePhysics, SystemStage::Animation}) {
         REQUIRE(Scheduler.RunStage(Stage, Context));
         CHECK(Context.Stage == Stage);
     }
@@ -69,13 +69,13 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
     SECTION("duplicate, empty name and missing Run are rejected at AddSystem") {
         SystemScheduler Scheduler;
         REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.one", SystemStage::Input, Log), Error));
-        CHECK_FALSE(Scheduler.AddSystem(MakeLoggingSystem("a.one", SystemStage::Anim, Log), Error));
+        CHECK_FALSE(Scheduler.AddSystem(MakeLoggingSystem("a.one", SystemStage::Animation, Log), Error));
         CHECK(Error.find("already registered") != std::string::npos);
         CHECK_FALSE(Scheduler.AddSystem(MakeLoggingSystem("", SystemStage::Input, Log), Error));
-        SystemDesc NoRun{};
+        SystemDescription NoRun{};
         NoRun.Name = "a.no_run";
         CHECK_FALSE(Scheduler.AddSystem(NoRun, Error));
-        SystemDesc BadStage = MakeLoggingSystem("a.bad_stage", SystemStage::Count, Log);
+        SystemDescription BadStage = MakeLoggingSystem("a.bad_stage", SystemStage::Count, Log);
         CHECK_FALSE(Scheduler.AddSystem(BadStage, Error));
         CHECK(Scheduler.GetSystemCount() == 1);
     }
@@ -94,7 +94,7 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
     SECTION("cross-stage contradictions fail the build") {
         SystemScheduler Scheduler;
         REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.early", SystemStage::Input, Log, {"a.late"}), Error));
-        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.late", SystemStage::Anim, Log), Error));
+        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.late", SystemStage::Animation, Log), Error));
         CHECK_FALSE(Scheduler.Build(Error));
         CHECK(Error.find("later stage") != std::string::npos);
     }
@@ -129,7 +129,7 @@ TEST_CASE("SystemScheduler enable, removal and structural edits during a run", "
 
     bool AddRejected = false;
     bool RemoveRejected = false;
-    SystemDesc Mutator{};
+    SystemDescription Mutator{};
     Mutator.Name = "engine.mutator";
     Mutator.Stage = SystemStage::Input;
     Mutator.Run = [&](SystemContext& /*Context*/) {
@@ -138,7 +138,7 @@ TEST_CASE("SystemScheduler enable, removal and structural edits during a run", "
         RemoveRejected = !Scheduler.RemoveSystem("engine.one");
         CHECK(Scheduler.IsRunning());
         SystemContext Nested{};
-        CHECK_FALSE(Scheduler.RunStage(SystemStage::Anim, Nested));
+        CHECK_FALSE(Scheduler.RunStage(SystemStage::Animation, Nested));
     };
     const bool MutatorAdded = Scheduler.AddSystem(std::move(Mutator), Error);
     REQUIRE(MutatorAdded);
@@ -165,13 +165,13 @@ TEST_CASE("SystemScheduler enable, removal and structural edits during a run", "
     REQUIRE(Json["stages"]["Input"].size() == 1);
     CHECK(Json["stages"]["Input"][0]["name"] == "engine.one");
     CHECK(Json["stages"]["Input"][0]["run_count"].get<plana::u64>() == 1);
-    CHECK(Json["stages"]["Anim"].empty());
+    CHECK(Json["stages"]["Animation"].empty());
 }
 
 TEST_CASE("SystemScheduler systems read and write World components and resources", "[world][ecs][scheduler]") {
     struct StepClock {
         plana::u64 Ticks = 0;
-        plana::f64 ElapsedSeconds = 0.0;
+        plana::f64 ElapsedSec = 0.0;
     };
 
     plana::world::World TargetWorld;
@@ -181,7 +181,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
 
     SystemScheduler Scheduler;
     std::string Error;
-    SystemDesc Clock{};
+    SystemDescription Clock{};
     Clock.Name = "engine.clock";
     Clock.Stage = SystemStage::PrePhysics;
     Clock.Writes = {"StepClock"};
@@ -189,9 +189,9 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
         auto* ClockState = Context.TargetWorld->TryGetResource<StepClock>();
         REQUIRE(ClockState != nullptr);
         ++ClockState->Ticks;
-        ClockState->ElapsedSeconds += Context.DeltaSeconds;
+        ClockState->ElapsedSec += Context.DeltaSec;
     };
-    SystemDesc Move{};
+    SystemDescription Move{};
     Move.Name = "game.move";
     Move.Stage = SystemStage::PrePhysics;
     Move.After = {"engine.clock"};
@@ -213,7 +213,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
 
     SystemContext Context{};
     Context.TargetWorld = &TargetWorld;
-    Context.DeltaSeconds = 0.5;
+    Context.DeltaSec = 0.5;
     for (int Tick = 0; Tick < 3; ++Tick) {
         REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
     }
@@ -221,11 +221,11 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     CHECK(TargetWorld.TryGet<plana::world::TransformComponent>(Mover)->Position.X == 3.0);
     const StepClock& Stored = *TargetWorld.TryGetResource<StepClock>();
     CHECK(Stored.Ticks == 3);
-    CHECK(Stored.ElapsedSeconds == 1.5);
+    CHECK(Stored.ElapsedSec == 1.5);
 
     // Setting an existing resource assigns in place; resources survive Clear().
     const StepClock* Before = &Stored;
-    TargetWorld.SetResource(StepClock{.Ticks = 10, .ElapsedSeconds = 0.0});
+    TargetWorld.SetResource(StepClock{.Ticks = 10, .ElapsedSec = 0.0});
     CHECK(TargetWorld.TryGetResource<StepClock>() == Before);
     CHECK(Before->Ticks == 10);
     TargetWorld.Clear();
@@ -253,7 +253,7 @@ TEST_CASE(
     std::string Error;
 
     // Declares only Transform, but also reads PointLight through a query and Camera by name.
-    SystemDesc Sloppy{};
+    SystemDescription Sloppy{};
     Sloppy.Name = "game.sloppy";
     Sloppy.Stage = SystemStage::PrePhysics;
     Sloppy.Writes = {"Transform"};
@@ -266,7 +266,7 @@ TEST_CASE(
         (void)Context.TargetWorld->FindPoolByName("Camera");
     };
     // Declares everything it touches, including a component whose pool does not exist yet.
-    SystemDesc Tidy{};
+    SystemDescription Tidy{};
     Tidy.Name = "game.tidy";
     Tidy.Stage = SystemStage::PrePhysics;
     Tidy.Reads = {"PointLight", "Camera"};
@@ -322,7 +322,7 @@ TEST_CASE(
     std::string Error;
     SystemScheduler Scheduler;
     // Reads PointLight but adds it: adding a component is a write.
-    SystemDesc ReadOnly{};
+    SystemDescription ReadOnly{};
     ReadOnly.Name = "game.read_only";
     ReadOnly.Stage = SystemStage::PrePhysics;
     ReadOnly.Reads = {"PointLight"};
@@ -330,7 +330,7 @@ TEST_CASE(
         Context.TargetWorld->AddOrReplace<PointLightComponent>(Lamp);
     };
     // Per-frame: declares Camera, yet adds one and spawns an entity.
-    SystemDesc FrameSpawner{};
+    SystemDescription FrameSpawner{};
     FrameSpawner.Name = "game.frame_spawner";
     FrameSpawner.Stage = SystemStage::RenderSync;
     FrameSpawner.Writes = {"Camera"};

@@ -59,7 +59,7 @@ struct RenderFrameStats {
     u32 LocalLights = 0;
     u32 LightClustersNonEmpty = 0;
     u32 MaxLightsPerCluster = 0;
-    f32 AvgLightsPerCluster = 0.0f;
+    f32 AverageLightsPerCluster = 0.0f;
     u32 LocalShadowTiles = 0;
     // Volumetric fog: froxel cells evaluated and spot beams ray-marched this frame (0 when fog is off).
     u32 VolumetricFroxels = 0;
@@ -109,7 +109,7 @@ public:
     [[nodiscard]] DemoSceneKind GetDemoScene() const noexcept;
 
     // Builds deterministic RenderScene snapshot during FrameStage::RenderSync.
-    void SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSeconds);
+    void SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSec);
     void SetRenderScene(RenderScene Scene);
     [[nodiscard]] const RenderScene& GetActiveScene() const noexcept;
 

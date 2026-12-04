@@ -11,40 +11,40 @@ ClipKeySegment FindClipKeySegment(
     f32 Time,
     asset::AnimationInterpolation Interpolation
 ) noexcept {
-    ClipKeySegment Seg{};
+    ClipKeySegment Segment{};
     if (Times.size() <= 1u || Time <= Times.front()) {
-        return Seg;
+        return Segment;
     }
     const auto Last = static_cast<u32>(Times.size() - 1u);
     if (Time >= Times.back()) {
-        Seg.Frame0 = Last;
-        Seg.Frame1 = Last;
-        return Seg;
+        Segment.Frame0 = Last;
+        Segment.Frame1 = Last;
+        return Segment;
     }
     const auto Upper = std::ranges::upper_bound(Times, Time);
-    Seg.Frame1 = std::clamp(static_cast<u32>(std::distance(Times.begin(), Upper)), 1u, Last);
-    Seg.Frame0 = Seg.Frame1 - 1u;
-    const f32 Span = Times[Seg.Frame1] - Times[Seg.Frame0];
+    Segment.Frame1 = std::clamp(static_cast<u32>(std::distance(Times.begin(), Upper)), 1u, Last);
+    Segment.Frame0 = Segment.Frame1 - 1u;
+    const f32 Span = Times[Segment.Frame1] - Times[Segment.Frame0];
     if (Interpolation != asset::AnimationInterpolation::Step && std::isfinite(Span) && Span > 1e-6f) {
-        Seg.Alpha = std::clamp((Time - Times[Seg.Frame0]) / Span, 0.0f, 1.0f);
+        Segment.Alpha = std::clamp((Time - Times[Segment.Frame0]) / Span, 0.0f, 1.0f);
     }
-    return Seg;
+    return Segment;
 }
 
-f32 ResolveClipTime(const asset::AnimationAssetData& Clip, f32 TimeSeconds, bool Looping) noexcept {
-    const f32 SafeTime = std::isfinite(TimeSeconds) ? TimeSeconds : 0.0f;
-    f32 EvalTime = 0.0f;
-    if (std::isfinite(Clip.DurationSeconds) && Clip.DurationSeconds > 1e-5f) {
+f32 ResolveClipTime(const asset::AnimationAssetData& Clip, f32 TimeSec, bool Looping) noexcept {
+    const f32 SafeTime = std::isfinite(TimeSec) ? TimeSec : 0.0f;
+    f32 EvaluationTime = 0.0f;
+    if (std::isfinite(Clip.DurationSec) && Clip.DurationSec > 1e-5f) {
         if (Looping) {
-            EvalTime = std::fmod(SafeTime, Clip.DurationSeconds);
-            if (EvalTime < 0.0f) {
-                EvalTime += Clip.DurationSeconds;
+            EvaluationTime = std::fmod(SafeTime, Clip.DurationSec);
+            if (EvaluationTime < 0.0f) {
+                EvaluationTime += Clip.DurationSec;
             }
         } else {
-            EvalTime = std::clamp(SafeTime, 0.0f, Clip.DurationSeconds);
+            EvaluationTime = std::clamp(SafeTime, 0.0f, Clip.DurationSec);
         }
     }
-    return std::isfinite(EvalTime) ? EvalTime : 0.0f;
+    return std::isfinite(EvaluationTime) ? EvaluationTime : 0.0f;
 }
 
 std::optional<usize> FindClipChannel(
@@ -53,7 +53,7 @@ std::optional<usize> FindClipChannel(
     std::string_view TargetName
 ) noexcept {
     for (usize Index = 0; Index < Clip.Channels.size(); ++Index) {
-        const asset::AnimationChannelBinaryDesc& Channel = Clip.Channels[Index];
+        const asset::AnimationChannelBinaryDescription& Channel = Clip.Channels[Index];
         if (Channel.TargetProperty != Property) {
             continue;
         }
@@ -72,13 +72,13 @@ std::optional<usize> FindClipChannel(
 bool SampleClipChannel(
     const asset::AnimationAssetData& Clip,
     usize ChannelIndex,
-    f32 TimeSeconds,
+    f32 TimeSec,
     std::span<f32> Out
 ) noexcept {
     if (ChannelIndex >= Clip.Channels.size()) {
         return false;
     }
-    const asset::AnimationChannelBinaryDesc& Channel = Clip.Channels[ChannelIndex];
+    const asset::AnimationChannelBinaryDescription& Channel = Clip.Channels[ChannelIndex];
     const u32 Stride = Channel.ValueArity;
     if (Channel.SampleCount == 0u || Stride == 0u ||
         static_cast<u64>(Channel.FirstTimeIndex) + Channel.SampleCount > Clip.KeyframeTimes.size() ||
@@ -87,16 +87,16 @@ bool SampleClipChannel(
         return false;
     }
     const std::span<const f32> Times(Clip.KeyframeTimes.data() + Channel.FirstTimeIndex, Channel.SampleCount);
-    const f32 Time = std::isfinite(TimeSeconds) ? TimeSeconds : 0.0f;
+    const f32 Time = std::isfinite(TimeSec) ? TimeSec : 0.0f;
 
-    const ClipKeySegment Seg = FindClipKeySegment(Times, Time, Channel.Interpolation);
+    const ClipKeySegment Segment = FindClipKeySegment(Times, Time, Channel.Interpolation);
     const usize Count = std::min<usize>(Stride, Out.size());
-    const usize Base0 = Channel.FirstValueIndex + (static_cast<usize>(Seg.Frame0) * Stride);
-    const usize Base1 = Channel.FirstValueIndex + (static_cast<usize>(Seg.Frame1) * Stride);
+    const usize Base0 = Channel.FirstValueIndex + (static_cast<usize>(Segment.Frame0) * Stride);
+    const usize Base1 = Channel.FirstValueIndex + (static_cast<usize>(Segment.Frame1) * Stride);
     for (usize Component = 0; Component < Count; ++Component) {
         const f32 V0 = Clip.KeyframeValues[Base0 + Component];
         const f32 V1 = Clip.KeyframeValues[Base1 + Component];
-        Out[Component] = V0 + ((V1 - V0) * Seg.Alpha);
+        Out[Component] = V0 + ((V1 - V0) * Segment.Alpha);
     }
     return true;
 }

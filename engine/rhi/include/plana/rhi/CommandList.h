@@ -18,7 +18,7 @@ public:
     CommandList(Device* InDevice, void* InCommandBuffer) noexcept;
 
     [[nodiscard]] bool IsValid() const noexcept {
-        return OwnerDevice != nullptr && NativeCmd != nullptr;
+        return OwnerDevice != nullptr && NativeCommand != nullptr;
     }
 
     void PipelineBarriers(
@@ -71,39 +71,39 @@ public:
 
     void Dispatch(u32 GroupCountX, u32 GroupCountY = 1, u32 GroupCountZ = 1);
 
-    void FillBufferU32(BufferHandle DstBuffer, u64 DstOffsetBytes, u64 SizeBytes, u32 Value);
+    void FillBufferU32(BufferHandle DestinationBuffer, u64 DestinationOffsetBytes, u64 SizeBytes, u32 Value);
     void CopyBuffer(
-        BufferHandle SrcBuffer,
-        BufferHandle DstBuffer,
+        BufferHandle SourceBuffer,
+        BufferHandle DestinationBuffer,
         u64 SizeBytes,
-        u64 SrcOffsetBytes = 0,
-        u64 DstOffsetBytes = 0
+        u64 SourceOffsetBytes = 0,
+        u64 DestinationOffsetBytes = 0
     );
-    void CopyBufferToTexture(BufferHandle SrcBuffer, TextureHandle DstTexture);
+    void CopyBufferToTexture(BufferHandle SourceBuffer, TextureHandle DestinationTexture);
     void CopyBufferToTextureSubresource(
-        BufferHandle SrcBuffer,
-        u64 SrcOffsetBytes,
-        TextureHandle DstTexture,
+        BufferHandle SourceBuffer,
+        u64 SourceOffsetBytes,
+        TextureHandle DestinationTexture,
         u32 MipLevel,
         u32 ArrayLayer
     );
-    void CopyTextureToBuffer(TextureHandle SrcTexture, BufferHandle DstBuffer);
+    void CopyTextureToBuffer(TextureHandle SourceTexture, BufferHandle DestinationBuffer);
 
-    // Blits an offscreen color target (must be in TransferSrc state) into the active swapchain
+    // Blits an offscreen color target (must be in TransferSource state) into the active swapchain
     // image and transitions the swapchain image to Present state.
-    void BlitToSwapchain(TextureHandle SrcTexture);
+    void BlitToSwapchain(TextureHandle SourceTexture);
 
     // Records Vulkan 1.3 Synchronization2 GPU timestamp scope outside render pass instances.
     void BeginGpuTimestampScope(std::string_view ScopeName);
     void EndGpuTimestampScope();
 
     [[nodiscard]] void* GetNativeHandle() const noexcept {
-        return NativeCmd;
+        return NativeCommand;
     }
 
 private:
     Device* OwnerDevice = nullptr;
-    void* NativeCmd = nullptr;
+    void* NativeCommand = nullptr;
 };
 
 }  // namespace plana::rhi

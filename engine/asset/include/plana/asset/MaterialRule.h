@@ -22,12 +22,16 @@ namespace plana::asset {
 // Keys ApplyMaterialRuleFields understands.
 [[nodiscard]] bool IsMaterialRuleField(std::string_view Key) noexcept;
 
-// Applies every look field present in Rule to Desc and ignores other keys (the cooker's match / texture keys).
-// Returns false with OutError on the first malformed value, leaving Desc unchanged.
-[[nodiscard]] bool ApplyMaterialRuleFields(const nlohmann::json& Rule, MaterialBinaryDesc& Desc, std::string& OutError);
+// Applies every look field present in Rule to Description and ignores other keys (the cooker's match / texture keys).
+// Returns false with OutError on the first malformed value, leaving Description unchanged.
+[[nodiscard]] bool ApplyMaterialRuleFields(
+    const nlohmann::json& Rule,
+    MaterialBinaryDescription& Description,
+    std::string& OutError
+);
 
-// Desc's look fields in the same vocabulary (every key above).
-[[nodiscard]] nlohmann::json DescribeMaterialRuleFields(const MaterialBinaryDesc& Desc);
+// Description's look fields in the same vocabulary (every key above).
+[[nodiscard]] nlohmann::json DescribeMaterialRuleFields(const MaterialBinaryDescription& Description);
 
 [[nodiscard]] bool ParseMaterialPartRole(std::string_view Name, MaterialPartRole& OutRole) noexcept;
 [[nodiscard]] const char* MaterialPartRoleName(MaterialPartRole Role) noexcept;

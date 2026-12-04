@@ -20,8 +20,8 @@ namespace plana::agent {
 // directory, so `plana --connect-port <PORT>`, the launcher and MCP bridges need no extra configuration.
 
 inline constexpr std::string_view AgentAuthMethod = "agent.auth";
-inline constexpr std::string_view AgentTokenEnvVar = "PLANA_AGENT_TOKEN";
-inline constexpr std::string_view AgentTokenDirectoryEnvVar = "PLANA_AGENT_TOKEN_DIR";
+inline constexpr std::string_view AgentTokenEnvironmentVar = "PLANA_AGENT_TOKEN";
+inline constexpr std::string_view AgentTokenDirectoryEnvironmentVar = "PLANA_AGENT_TOKEN_DIR";
 
 // Per-user directory holding `<port>.token` files: `PLANA_AGENT_TOKEN_DIR` if set, else
 // `%LOCALAPPDATA%\PlanaEngine\agent` (Windows), `$XDG_RUNTIME_DIR/plana/agent`, or `~/.local/state/plana/agent`.

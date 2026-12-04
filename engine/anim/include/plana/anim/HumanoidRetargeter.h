@@ -3,7 +3,7 @@
 #include <memory>
 #include <vector>
 
-#include "plana/anim/AnimTypes.h"
+#include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
 
@@ -13,16 +13,16 @@ struct RetargetJointMap {
     bool IsMapped = false;
     bool IsHips = false;
     i32 SourceJointIndex = -1;
-    core::Quat SourceInvTPoseModelRot{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Quat TargetTPoseModelRot{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Quat SourceInverseTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Quat TargetTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
 struct RetargetRigPair {
     bool IsIdentityPassThrough = true;
     f32 HipsHeightScale = 1.0f;
-    core::Vec3 SourceHipsBindModelPos{0.0f, 0.94f, 0.0f};
-    core::Vec3 TargetHipsBindModelPos{0.0f, 0.94f, 0.0f};
-    std::vector<u32> TargetEvalOrder;
+    core::Vec3 SourceHipsBindModelPosition{0.0f, 0.94f, 0.0f};
+    core::Vec3 TargetHipsBindModelPosition{0.0f, 0.94f, 0.0f};
+    std::vector<u32> TargetEvaluationOrder;
     std::vector<RetargetJointMap> TargetJoints;
 };
 
@@ -43,10 +43,10 @@ void SampleClipRetargeted(
     const asset::AnimationAssetData& Clip,
     const asset::SkeletonAssetData* OptionalSourceSkeleton,
     const RetargetRigPair* OptionalRigPair,
-    f32 TimeSeconds,
+    f32 TimeSec,
     bool Looping,
     std::vector<JointLocalTransform>& OutLocalPoses,
-    AnimWorkerScratch& Scratch,
+    AnimationWorkerScratch& Scratch,
     std::vector<ActiveMorphWeightEntry>* OptionalOutMorphWeights = nullptr
 );
 

@@ -30,7 +30,7 @@ struct DecodedImageRgba {
 struct TextureCookResult {
     bool Success = false;
     core::Uuid ContentHash{};
-    asset::TextureHeaderBinaryDesc Header{};
+    asset::TextureHeaderBinaryDescription Header{};
     std::vector<u8> ContainerBytes;
     std::string ErrorMessage;
 };
@@ -51,8 +51,8 @@ struct TextureCookResult {
 // a unified linear ORM RGBA8 image. Either input may be empty (defaults: Occlusion=1, Rough=1,
 // Metallic=1 so material scalar factors multiply cleanly).
 [[nodiscard]] DecodedImageRgba CombineOrmImages(
-    const DecodedImageRgba* OcclusionImg,
-    const DecodedImageRgba* MetallicRoughnessImg
+    const DecodedImageRgba* OcclusionImage,
+    const DecodedImageRgba* MetallicRoughnessImage
 );
 
 [[nodiscard]] TextureCookResult CookDecodedTexture(

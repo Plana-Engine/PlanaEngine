@@ -7,7 +7,7 @@
 #if !defined(PLANA_HEADLESS_ONLY)
 
 #include "TestGpu.h"
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/devtools/DevToolsApp.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -29,19 +29,19 @@ std::filesystem::path GetContentDirectory() {
 }  // namespace
 
 TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewport cleanly", "[devtools][m3]") {
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-devtools-test";
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Cfg.EnableGpuValidation = true;
-    Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
-    Cfg.Window.Width = 960;
-    Cfg.Window.Height = 540;
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-devtools-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
+    Config.Window.Width = 960;
+    Config.Window.Height = 540;
 
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(Cfg)) {
+    if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools composition test");
     }
 
@@ -57,9 +57,9 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     // Select a StaticMesh entity and verify SelectionMaskPass + SelectionOutlinePass execute
     plana::world::EntityId MeshEntity{};
     Engine.GetWorld().EachDeterministic<plana::world::StaticMeshComponent>(
-        [&](plana::world::EntityId Ent, const plana::world::StaticMeshComponent&) {
+        [&](plana::world::EntityId Entity, const plana::world::StaticMeshComponent&) {
             if (!MeshEntity.IsValid()) {
-                MeshEntity = Ent;
+                MeshEntity = Entity;
             }
         }
     );
@@ -107,7 +107,7 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
         HeavyOverlay.Vertices.resize(static_cast<plana::usize>(QuadCount) * 4ULL);
         HeavyOverlay.Indices = {0u, 1u, 2u, 0u, 2u, 3u};
         HeavyOverlay.Commands.push_back(
-            plana::render::OverlayDrawCmd{
+            plana::render::OverlayDrawCommand{
                 .FirstIndex = 0u,
                 .IndexCount = 6u,
                 .VertexOffset = static_cast<plana::i32>((QuadCount - 1u) * 4u),
@@ -122,29 +122,30 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
         REQUIRE(Engine.GetRenderer()->RenderFrame(false));
     }
 
-    const auto Val = Engine.GetRenderer()->GetDevice().GetValidationStats();
-    REQUIRE(Val.ErrorCount == 0);
-    REQUIRE(Val.WarningCount == 0);
+    const auto Value = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    REQUIRE(Value.ErrorCount == 0);
+    REQUIRE(Value.WarningCount == 0);
 
     // Verify Ctrl+S shortcut saves the active scene JSON atomically into VFS content root
     {
-        const std::filesystem::path TempDirectory = plana::test::MakeUniqueTempPath("plana_devtools_ctrl_s_test");
+        const std::filesystem::path TemporaryDirectory =
+            plana::test::MakeUniqueTemporaryPath("plana_devtools_ctrl_s_test");
         std::error_code FsError;
-        std::filesystem::remove_all(TempDirectory, FsError);
-        std::filesystem::create_directories(TempDirectory / "scenes", FsError);
+        std::filesystem::remove_all(TemporaryDirectory, FsError);
+        std::filesystem::create_directories(TemporaryDirectory / "scenes", FsError);
 
-        plana::runtime::RuntimeConfig SaveCfg{};
-        SaveCfg.InstanceName = "plana-devtools-save-test";
-        SaveCfg.Mode = plana::runtime::RuntimeMode::Headless;
-        SaveCfg.Graphics = plana::runtime::GraphicsMode::Enabled;
-        SaveCfg.EnableGpuValidation = true;
-        SaveCfg.ContentRootDirectory = TempDirectory.generic_string();
-        SaveCfg.InitialScenePath.clear();
-        SaveCfg.Window.Width = 320;
-        SaveCfg.Window.Height = 240;
+        plana::runtime::RuntimeConfig SaveConfig{};
+        SaveConfig.InstanceName = "plana-devtools-save-test";
+        SaveConfig.Mode = plana::runtime::RuntimeMode::Headless;
+        SaveConfig.Graphics = plana::runtime::GraphicsMode::Enabled;
+        SaveConfig.EnableGpuValidation = true;
+        SaveConfig.ContentRootDirectory = TemporaryDirectory.generic_string();
+        SaveConfig.InitialScenePath.clear();
+        SaveConfig.Window.Width = 320;
+        SaveConfig.Window.Height = 240;
 
         plana::runtime::Runtime SaveEngine;
-        REQUIRE(SaveEngine.Initialize(SaveCfg));
+        REQUIRE(SaveEngine.Initialize(SaveConfig));
 
         plana::devtools::DevToolsSession SaveSession;
         REQUIRE(SaveSession.Initialize(SaveEngine));
@@ -155,30 +156,30 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
         SaveSession.InjectSaveShortcutInput();
         REQUIRE(SaveEngine.StepFrames(2) == 2);
         REQUIRE(SaveSession.GetSavedOperationsCount() == 1ULL);
-        REQUIRE(std::filesystem::exists(TempDirectory / "scenes" / "saved_via_ctrl_s.scene.json"));
+        REQUIRE(std::filesystem::exists(TemporaryDirectory / "scenes" / "saved_via_ctrl_s.scene.json"));
 
         SaveSession.Shutdown();
         SaveEngine.Shutdown();
-        std::filesystem::remove_all(TempDirectory, FsError);
+        std::filesystem::remove_all(TemporaryDirectory, FsError);
     }
 
     Engine.Shutdown();
 }
 
 TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one", "[devtools][m3]") {
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-devtools-load-scene-test";
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Cfg.EnableGpuValidation = true;
-    Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath.clear();
-    Cfg.Window.Width = 320;
-    Cfg.Window.Height = 240;
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-devtools-load-scene-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath.clear();
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
 
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(Cfg)) {
+    if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools Load Scene test");
     }
     Engine.ClearWorldScene("empty");

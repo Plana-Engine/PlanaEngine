@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-#include "plana/anim/AnimTypes.h"
+#include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Math.h"
@@ -98,11 +98,11 @@ struct SpringBoneSimJoint {
     f32 HitRadius = 0.0f;
     f32 Stiffness = 1.0f;
     f32 GravityPower = 0.0f;
-    core::Vec3 GravityDir{0.0f, -1.0f, 0.0f};
+    core::Vec3 GravityDirection{0.0f, -1.0f, 0.0f};
     f32 DragForce = 0.5f;
     // Largest swing away from the animated rest direction (radians); 0 = unlimited.
     f32 MaxAngleRad = 0.0f;
-    // Share of the way back to the animated pose closed per reference-rate step (asset::SpringBoneJointDesc).
+    // Share of the way back to the animated pose closed per reference-rate step (asset::SpringBoneJointDescription).
     f32 PosePull = 0.0f;
     // A chain rigid all the way down that has colliders: one rod that holds its animated pose and only colliders move
     // (no inertia, forces or swing limit), like an MMD skirt on locked joints that a leg still pushes aside. It
@@ -167,25 +167,25 @@ struct SpringBoneRig {
 };
 
 // Per-entity Verlet state (character model space): carried from tick to tick, so it lives in the entity's
-// AnimRuntimeComponent. PrepareSpringBoneSimulation sizes its buffers for a rig, so StepSpringBones never
+// AnimationRuntimeComponent. PrepareSpringBoneSimulation sizes its buffers for a rig, so StepSpringBones never
 // allocates.
 struct SpringBoneSimState {
     bool SimInitialized = false;
     std::vector<core::Vec3> CurrentTails;
-    std::vector<core::Vec3> PrevTails;
+    std::vector<core::Vec3> PreviousTails;
     // Animated joint head / rest tail of every spring joint and the posed colliders at the end of the last
     // committed tick. Substeps move these toward the new tick's pose instead of jumping there in the first
     // substep, which would turn one tick of bone motion into one substep of tail velocity.
-    std::vector<core::Vec3> PrevJointHeads;
-    std::vector<core::Vec3> PrevRestTails;
-    std::vector<SpringBoneModelCollider> PrevModelColliders;
+    std::vector<core::Vec3> PreviousJointHeads;
+    std::vector<core::Vec3> PreviousRestTails;
+    std::vector<SpringBoneModelCollider> PreviousModelColliders;
     // Animated anchor joint pose (model space) at the end of the last committed tick, per SpringBoneRig::AnchorJoints.
-    std::vector<core::Vec3> PrevAnchorPositions;
-    std::vector<core::Quat> PrevAnchorRotations;
+    std::vector<core::Vec3> PreviousAnchorPositions;
+    std::vector<core::Quat> PreviousAnchorRotations;
     // Per-step scratch (colliders posed in model space), sized with the tails.
     std::vector<SpringBoneModelCollider> ModelColliders;
-    core::WorldPos64 PrevEntityWorldPos{0.0, 0.0, 0.0};
-    core::Quat PrevEntityWorldRot{1.0f, 0.0f, 0.0f, 0.0f};
+    core::WorldPos64 PreviousEntityWorldPosition{0.0, 0.0, 0.0};
+    core::Quat PreviousEntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
     // Telemetry.
     u32 LastSubsteps = 0;
@@ -199,13 +199,13 @@ struct SpringBoneSimState {
 
 struct SpringBoneStepInput {
     // Simulated time for this evaluation (several fixed ticks when anim LOD throttling skipped some).
-    f32 DeltaSeconds = 0.0f;
-    // One fixed simulation tick; <= 0 falls back to DeltaSeconds.
-    f32 TickSeconds = 0.0f;
-    f64 SimTimeSeconds = 0.0;
+    f32 DeltaSec = 0.0f;
+    // One fixed simulation tick; <= 0 falls back to DeltaSec.
+    f32 TickSec = 0.0f;
+    f64 SimTimeSec = 0.0;
 
-    core::WorldPos64 EntityWorldPos{0.0, 0.0, 0.0};
-    core::Quat EntityWorldRot{1.0f, 0.0f, 0.0f, 0.0f};
+    core::WorldPos64 EntityWorldPosition{0.0, 0.0, 0.0};
+    core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     f32 EntityUniformScale = 1.0f;
 
     // Per-entity multipliers (SpringBoneComponent).
@@ -219,14 +219,14 @@ struct SpringBoneStepInput {
 // World-space wind force at a world position / simulation time.
 [[nodiscard]] core::Vec3 EvaluateSpringBoneWind(
     const SpringBoneWindParams& Wind,
-    f64 SimTimeSeconds,
+    f64 SimTimeSec,
     const core::DVec3& WorldPosition
 ) noexcept;
 
 // (Re)builds the rig from the cooked avatar description; joints beyond MaxJoints are not simulated.
 void BuildSpringBoneRig(
     const asset::SkeletonAssetData& Skeleton,
-    const asset::SpringBoneSetDesc& Desc,
+    const asset::SpringBoneSetDescription& Description,
     u32 MaxJoints,
     SpringBoneRig& OutRig
 );

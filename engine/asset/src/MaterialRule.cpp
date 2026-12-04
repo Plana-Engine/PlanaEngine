@@ -43,11 +43,11 @@ constexpr std::array<std::string_view, 9> RuleFieldKeys = {
     if (A.size() != B.size()) {
         return false;
     }
-    for (usize Idx = 0; Idx < A.size(); ++Idx) {
+    for (usize Index = 0; Index < A.size(); ++Index) {
         const auto Lower = [](char C) {
             return (C >= 'A' && C <= 'Z') ? static_cast<char>(C - 'A' + 'a') : C;
         };
-        if (Lower(A[Idx]) != Lower(B[Idx])) {
+        if (Lower(A[Index]) != Lower(B[Index])) {
             return false;
         }
     }
@@ -64,12 +64,12 @@ constexpr std::array<std::string_view, 9> RuleFieldKeys = {
         OutError = std::string(Key) + " must be an array of 1.." + std::to_string(Out.size()) + " numbers";
         return false;
     }
-    for (usize Idx = 0; Idx < Value.size(); ++Idx) {
-        if (!Value[Idx].is_number() || !std::isfinite(Value[Idx].get<f64>())) {
-            OutError = std::string(Key) + "[" + std::to_string(Idx) + "] must be a finite number";
+    for (usize Index = 0; Index < Value.size(); ++Index) {
+        if (!Value[Index].is_number() || !std::isfinite(Value[Index].get<f64>())) {
+            OutError = std::string(Key) + "[" + std::to_string(Index) + "] must be a finite number";
             return false;
         }
-        Out[Idx] = Value[Idx].get<f32>();
+        Out[Index] = Value[Index].get<f32>();
     }
     return true;
 }
@@ -113,12 +113,16 @@ const char* MaterialPartRoleName(MaterialPartRole Role) noexcept {
     return "None";
 }
 
-bool ApplyMaterialRuleFields(const nlohmann::json& Rule, MaterialBinaryDesc& Desc, std::string& OutError) {
+bool ApplyMaterialRuleFields(
+    const nlohmann::json& Rule,
+    MaterialBinaryDescription& Description,
+    std::string& OutError
+) {
     if (!Rule.is_object()) {
         OutError = "material rule must be a JSON object";
         return false;
     }
-    MaterialBinaryDesc Next = Desc;
+    MaterialBinaryDescription Next = Description;
 
     if (const auto It = Rule.find("shading_model"); It != Rule.end()) {
         bool Found = false;
@@ -190,33 +194,37 @@ bool ApplyMaterialRuleFields(const nlohmann::json& Rule, MaterialBinaryDesc& Des
         }
     }
 
-    Desc = Next;
+    Description = Next;
     return true;
 }
 
-nlohmann::json DescribeMaterialRuleFields(const MaterialBinaryDesc& Desc) {
+nlohmann::json DescribeMaterialRuleFields(const MaterialBinaryDescription& Description) {
     const char* ModelName = "LitPbr";
     for (const auto& [Name, Model] : ShadingModelNames) {
-        if (Model == Desc.ShadingModel) {
+        if (Model == Description.ShadingModel) {
             ModelName = Name.data();
         }
     }
-    const auto HasFlag = [&Desc](u32 Flag) {
-        return (Desc.ToonFlags & Flag) != 0u;
+    const auto HasFlag = [&Description](u32 Flag) {
+        return (Description.ToonFlags & Flag) != 0u;
     };
     nlohmann::json Out{
         {"shading_model", ModelName},
-        {"role", MaterialPartRoleName(Desc.PartRole)},
+        {"role", MaterialPartRoleName(Description.PartRole)},
         {"outline", !HasFlag(MaterialToonFlags::DisableOutline)},
         {"see_through", !HasFlag(MaterialToonFlags::DisableSeeThrough)},
         {"eye_parallax", HasFlag(MaterialToonFlags::EyeParallax)},
-        {"custom_params", Desc.CustomParams},
-        {"toon_params", Desc.ToonParams},
-        {"outline_color", Desc.OutlineColor},
+        {"custom_params", Description.CustomParams},
+        {"toon_params", Description.ToonParams},
+        {"outline_color", Description.OutlineColor},
     };
     // Without the flag the shader shades with the albedo, so an unused shade color is left out.
     if (HasFlag(MaterialToonFlags::HasShadeColor)) {
-        Out["shade_color"] = {Desc.ShadeColorFactor[0], Desc.ShadeColorFactor[1], Desc.ShadeColorFactor[2]};
+        Out["shade_color"] = {
+            Description.ShadeColorFactor[0],
+            Description.ShadeColorFactor[1],
+            Description.ShadeColorFactor[2]
+        };
     }
     return Out;
 }

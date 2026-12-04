@@ -9,6 +9,9 @@ this on files that are not committed (content/local/, saved tuning files):
     python3 scripts/migrate_json_keys_2026_12.py content/local
     python3 scripts/migrate_json_keys_2026_12.py path/to/file.scene.json
 
+Spelled-out names (rule `names`, second pass): keys such as anim_graph_profile -> animation_graph_profile and
+*_seconds -> *_sec, and data names such as "FreeCam" -> "FreeCamera" or "AnimGraph" -> "AnimationGraph".
+
 Files are rewritten in the canonical layout only when a key changed. Delete this script once nobody needs it.
 """
 
@@ -288,6 +291,125 @@ TUNING_KEYS = {
 }
 TIMELINE_KEYS = {"clip": "clip_path", "camera_clip": "camera_clip_path", "audio": "audio_path"}
 
+SPELLED_OUT_KEYS = {
+    "accumulated_throttle_dt": "accumulated_throttle_sec",
+    "aero_downforce_coeff": "aero_downforce_coefficient",
+    "aero_drag_coeff": "aero_drag_coefficient",
+    "anchor_time_seconds": "anchor_time_sec",
+    "anim_graph_profile": "animation_graph_profile",
+    "anim_lod_half_rate_distance_m": "animation_lod_half_rate_distance_m",
+    "anim_lod_quarter_rate_distance_m": "animation_lod_quarter_rate_distance_m",
+    "arcade_brake_decel_mps2": "arcade_brake_deceleration_mps2",
+    "arcade_drive_accel_mps2": "arcade_drive_acceleration_mps2",
+    "audio_offset_seconds": "audio_offset_sec",
+    "coast_decel_mps2": "coast_deceleration_mps2",
+    "current_time_seconds": "current_time_sec",
+    "duration_seconds": "duration_sec",
+    "enable_anim_lod_throttling": "enable_animation_lod_throttling",
+    "external_time_seconds": "external_time_sec",
+    "fixed_timestep_seconds": "fixed_timestep_sec",
+    "gravity_dir": "gravity_direction",
+    "min_wall_clearance_dist_m": "min_wall_clearance_distance_m",
+    "pending_seek_seconds": "pending_seek_sec",
+    "seek_request_seconds": "seek_request_sec",
+    "sim_time_seconds": "sim_time_sec",
+    "state_local_time_seconds": "state_local_time_sec",
+    "time_seconds": "time_sec",
+    "upper_body_time_seconds": "upper_body_time_sec",
+}
+SPELLED_OUT_VALUES = {
+    "AccumulatedThrottleDt": "AccumulatedThrottleSec",
+    "AeroDownforceCoeff": "AeroDownforceCoefficient",
+    "AeroDragCoeff": "AeroDragCoefficient",
+    "AfterPhysDeath": "AfterPhysicsDeath",
+    "AnchorTimeSeconds": "AnchorTimeSec",
+    "AnimGraph": "AnimationGraph",
+    "AnimGraphProfile": "AnimationGraphProfile",
+    "AnimLodHalfRateDistanceM": "AnimationLodHalfRateDistanceM",
+    "AnimLodQuarterRateDistanceM": "AnimationLodQuarterRateDistanceM",
+    "AnimRuntime": "AnimationRuntime",
+    "AnimationChannelBinaryDesc": "AnimationChannelBinaryDescription",
+    "AnimationHeaderBinaryDesc": "AnimationHeaderBinaryDescription",
+    "ArcadeBrakeDecelMps2": "ArcadeBrakeDecelerationMps2",
+    "ArcadeDriveAccelMps2": "ArcadeDriveAccelerationMps2",
+    "AudioHeaderBinaryDesc": "AudioHeaderBinaryDescription",
+    "AudioOffsetSeconds": "AudioOffsetSec",
+    "AudioSeekEntryBinaryDesc": "AudioSeekEntryBinaryDescription",
+    "AuxAction1": "AuxiliaryAction1",
+    "AuxAction2": "AuxiliaryAction2",
+    "AuxAction3": "AuxiliaryAction3",
+    "AuxAction4": "AuxiliaryAction4",
+    "AvgGpuMs": "AverageGpuMs",
+    "CoastDecelMps2": "CoastDecelerationMps2",
+    "CurrentTimeSeconds": "CurrentTimeSec",
+    "DefaultBlackTex": "DefaultBlackTexture",
+    "DefaultFlatNormalTex": "DefaultFlatNormalTexture",
+    "DefaultOrmTex": "DefaultOrmTexture",
+    "DefaultWhiteTex": "DefaultWhiteTexture",
+    "DstBuffer": "DestinationBuffer",
+    "DurationSeconds": "DurationSec",
+    "EnableAnimLodThrottling": "EnableAnimationLodThrottling",
+    "ExternalTimeSeconds": "ExternalTimeSec",
+    "FarCam": "FarCamera",
+    "FixedTimestepSeconds": "FixedTimestepSec",
+    "FogScatterCurr": "FogScatterCurrent",
+    "FogScatterPrev": "FogScatterPrevious",
+    "FreeCam": "FreeCamera",
+    "HorizSpeed": "HorizontalSpeed",
+    "InFlightDeferredTex": "InFlightDeferredTexture",
+    "LdrToneMappedTemp": "LdrToneMappedTemporary",
+    "LeftCtrl": "LeftControl",
+    "MaterialAnisoSampler": "MaterialAnisotropySampler",
+    "MaterialBinaryDesc": "MaterialBinaryDescription",
+    "MeshHeaderBinaryDesc": "MeshHeaderBinaryDescription",
+    "MinWallClearanceDistM": "MinWallClearanceDistanceM",
+    "MorphTargetBinaryDesc": "MorphTargetBinaryDescription",
+    "NewCam": "NewCamera",
+    "OldCam": "OldCamera",
+    "PbrIndirectCmds": "PbrIndirectCommands",
+    "RgBufferHandle": "RenderGraphBufferHandle",
+    "RgTextureHandle": "RenderGraphTextureHandle",
+    "RigCam": "RigCamera",
+    "RightCtrl": "RightControl",
+    "RwBuf": "ReadWriteBuffer",
+    "ScopedTempDirectory": "ScopedTemporaryDirectory",
+    "ScratchBuf": "ScratchBuffer",
+    "SeekRequestSeconds": "SeekRequestSec",
+    "SkeletonHeaderBinaryDesc": "SkeletonHeaderBinaryDescription",
+    "SkeletonJointBinaryDesc": "SkeletonJointBinaryDescription",
+    "SrcTexture": "SourceTexture",
+    "StateLocalTimeSeconds": "StateLocalTimeSec",
+    "StepSeconds": "StepSec",
+    "SubmeshBinaryDesc": "SubmeshBinaryDescription",
+    "TaaHistoryCurr": "TaaHistoryCurrent",
+    "TaaHistoryPrev": "TaaHistoryPrevious",
+    "TexA": "TextureA",
+    "TexB": "TextureB",
+    "TextureHeaderBinaryDesc": "TextureHeaderBinaryDescription",
+    "TimeSeconds": "TimeSec",
+    "TransferDst": "TransferDestination",
+    "TransferSrc": "TransferSource",
+    "TransientBindlessTex": "TransientBindlessTexture",
+    "UiNavDown": "UiNavigationDown",
+    "UiNavLeft": "UiNavigationLeft",
+    "UiNavRight": "UiNavigationRight",
+    "UiNavUp": "UiNavigationUp",
+    "UnknownComp": "UnknownComponent",
+    "UpperBodyTimeSeconds": "UpperBodyTimeSec",
+}
+
+
+def spell_out(value):
+    if isinstance(value, dict):
+        return {
+            SPELLED_OUT_KEYS.get(key, SPELLED_OUT_VALUES.get(key, key)): spell_out(item) for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [spell_out(item) for item in value]
+    if isinstance(value, str):
+        return SPELLED_OUT_VALUES.get(value, value)
+    return value
+
 
 def rename(value, parent_key: str = ""):
     if isinstance(value, dict):
@@ -303,7 +425,7 @@ def migrate(path: Path) -> bool:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    renamed = rename(data)
+    renamed = spell_out(rename(data))
     if renamed == data:
         return False
     path.write_text(to_canonical_text(renamed), encoding="utf-8", newline="\n")

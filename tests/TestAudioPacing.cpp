@@ -22,8 +22,8 @@ constexpr u32 DevicePeriodFrames = 480;  // A typical 10 ms device period.
 
 [[nodiscard]] std::vector<f32> MakeRamp(u32 Frames) {
     std::vector<f32> Samples(static_cast<usize>(Frames) * 2u);
-    for (usize Idx = 0; Idx < Samples.size(); ++Idx) {
-        Samples[Idx] = static_cast<f32>(Idx % 997u) / 997.0f;
+    for (usize Index = 0; Index < Samples.size(); ++Index) {
+        Samples[Index] = static_cast<f32>(Index % 997u) / 997.0f;
     }
     return Samples;
 }
@@ -36,10 +36,10 @@ struct PacingRun {
     f64 MaxMeanBuffered = 0.0;
 };
 
-// Simulates Window mode for Seconds of wall time: frames of ~1/60 s (with jitter) feed the fixed stepper, each tick
+// Simulates Window mode for Sec of wall time: frames of ~1/60 s (with jitter) feed the fixed stepper, each tick
 // mixes TickFrames into the ring, and a device whose clock runs DeviceDrift fast drains it in periods. The ring
-// level is sampled after every device period and averaged per wall second; extremes count after SettleSeconds.
-[[nodiscard]] PacingRun SimulateWindowMode(f64 DeviceDrift, bool Paced, f64 Seconds, f64 SettleSeconds) {
+// level is sampled after every device period and averaged per wall second; extremes count after SettleSec.
+[[nodiscard]] PacingRun SimulateWindowMode(f64 DeviceDrift, bool Paced, f64 Sec, f64 SettleSec) {
     audio::AudioEngine Engine;
     std::string Error;
     REQUIRE(Engine.Initialize({}, Error));
@@ -53,32 +53,32 @@ struct PacingRun {
 
     core::FixedTimestepStepper Stepper(1.0 / 60.0);
     PacingRun Run{};
-    f64 WallSeconds = 0.0;
+    f64 WallSec = 0.0;
     f64 DeviceFramesOwed = 0.0;
     f64 SecondSum = 0.0;
     u64 SecondSamples = 0;
     f64 NextSecond = 1.0;
     u32 Lcg = 12345u;
-    while (WallSeconds < Seconds) {
+    while (WallSec < Sec) {
         // Frame time jitters by up to +-2 ms around 60 Hz (vsync misses and scheduler noise).
         Lcg = (Lcg * 1664525u) + 1013904223u;
-        const f64 FrameSeconds = (1.0 / 60.0) + ((static_cast<f64>(Lcg >> 8u) / 16777216.0) - 0.5) * 0.004;
+        const f64 FrameSec = (1.0 / 60.0) + ((static_cast<f64>(Lcg >> 8u) / 16777216.0) - 0.5) * 0.004;
         const f64 Scale = Paced ? audio::ComputeAudioPaceScale(Engine.GetOutputBufferedFrames(), Pacer) : 1.0;
-        const core::FixedStepResult Step = Stepper.Advance(FrameSeconds * Scale);
+        const core::FixedStepResult Step = Stepper.Advance(FrameSec * Scale);
         for (u32 Tick = 0; Tick < Step.Ticks; ++Tick) {
             (void)Engine.ReadFrames(TickFrames, {});
         }
-        DeviceFramesOwed += FrameSeconds * 48000.0 * (1.0 + DeviceDrift);
+        DeviceFramesOwed += FrameSec * 48000.0 * (1.0 + DeviceDrift);
         while (DeviceFramesOwed >= DevicePeriodFrames) {
             DeviceFramesOwed -= DevicePeriodFrames;
             (void)Engine.PullOutputFrames(DevicePeriodFrames, Device);
             SecondSum += static_cast<f64>(Engine.GetOutputBufferedFrames());
             ++SecondSamples;
         }
-        WallSeconds += FrameSeconds;
-        if (WallSeconds >= NextSecond) {
+        WallSec += FrameSec;
+        if (WallSec >= NextSecond) {
             const f64 Mean = SecondSum / static_cast<f64>(std::max<u64>(SecondSamples, 1u));
-            if (WallSeconds >= SettleSeconds) {
+            if (WallSec >= SettleSec) {
                 Run.MinMeanBuffered = std::min(Run.MinMeanBuffered, Mean);
                 Run.MaxMeanBuffered = std::max(Run.MaxMeanBuffered, Mean);
             }

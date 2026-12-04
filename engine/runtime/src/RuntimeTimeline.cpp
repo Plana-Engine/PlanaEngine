@@ -1,8 +1,8 @@
 // Timeline playback (`runtime.timeline`, registered in RuntimeSystems.cpp before anim.step).
 //
-// Time is never accumulated: while playing, TimeSeconds = anchor time + (AudioClock.Frames - anchor frames) / rate,
+// Time is never accumulated: while playing, TimeSec = anchor time + (AudioClock.Frames - anchor frames) / rate,
 // where the anchor is taken at play / seek. The audio.update system has already mixed this tick's frames, so the
-// clock (and TimeSeconds) is the end of the current tick, which is the instant the pose / camera are evaluated for.
+// clock (and TimeSec) is the end of the current tick, which is the instant the pose / camera are evaluated for.
 // A seek re-anchors, moves the music stream, resets the performer's SpringBone state and marks a camera cut, so the
 // result at a time never depends on where playback was before.
 
@@ -14,8 +14,8 @@
 #include <unordered_set>
 
 #include "RuntimeImpl.h"
-#include "plana/anim/AnimComponents.h"
-#include "plana/anim/AnimRuntimeComponent.h"
+#include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Log.h"
@@ -122,31 +122,31 @@ void Runtime::StepTimelines() {
         const u32 SampleRate = (Clock != nullptr && Clock->SampleRate > 0u) ? Clock->SampleRate : 48000u;
 
         // Length: the longest of the clips and the music (in timeline time, so the offset shifts the music's end).
-        f64 AudioEndSeconds = 0.0;
+        f64 AudioEndSec = 0.0;
         if (Cache.Stream.IsValid()) {
             const u64 LengthFrames = Self->Audio.GetStreamLengthFrames(Cache.Stream);
-            AudioEndSeconds = std::max(
+            AudioEndSec = std::max(
                 0.0,
                 (static_cast<f64>(LengthFrames) / static_cast<f64>(SampleRate)) -
-                    static_cast<f64>(Timeline.AudioOffsetSeconds)
+                    static_cast<f64>(Timeline.AudioOffsetSec)
             );
         }
-        Timeline.DurationSeconds = std::max({
-            Clip ? Clip->DurationSeconds : 0.0f,
-            (CameraClip && CameraClip != Clip) ? CameraClip->DurationSeconds : 0.0f,
-            static_cast<f32>(AudioEndSeconds),
+        Timeline.DurationSec = std::max({
+            Clip ? Clip->DurationSec : 0.0f,
+            (CameraClip && CameraClip != Clip) ? CameraClip->DurationSec : 0.0f,
+            static_cast<f32>(AudioEndSec),
         });
         // The end is known only once everything the timeline names has loaded (or failed to).
         const bool LengthKnown = (Timeline.ClipPath.empty() || Clip != nullptr) &&
             (Timeline.CameraClipPath.empty() || CameraClip != nullptr) &&
             (Timeline.AudioPath.empty() || Cache.Stream.IsValid() || Cache.AudioFailed || !Self->Audio.IsInitialized());
-        const f32 PrevTime = Timeline.TimeSeconds;
+        const f32 PreviousTime = Timeline.TimeSec;
         bool Discontinuity = false;
-        if (Timeline.SeekRequestSeconds >= 0.0f && std::isfinite(Timeline.SeekRequestSeconds)) {
-            Timeline.AnchorTimeSeconds = static_cast<f64>(Timeline.SeekRequestSeconds);
+        if (Timeline.SeekRequestSec >= 0.0f && std::isfinite(Timeline.SeekRequestSec)) {
+            Timeline.AnchorTimeSec = static_cast<f64>(Timeline.SeekRequestSec);
             Timeline.AnchorClockFrames = ClockFrames;
             Timeline.Anchored = true;
-            Timeline.SeekRequestSeconds = -1.0f;
+            Timeline.SeekRequestSec = -1.0f;
             ++Timeline.SeekCount;
             Discontinuity = true;
             // Stop the music so a paused seek is silent; a playing seek restarts it at the new time below.
@@ -156,34 +156,33 @@ void Runtime::StepTimelines() {
             Cache.StreamPlaying = false;
         } else if (!Timeline.Anchored || !Timeline.Playing) {
             // Paused (or first tick): hold the current time and keep re-anchoring to the clock.
-            Timeline.AnchorTimeSeconds = static_cast<f64>(Timeline.TimeSeconds);
+            Timeline.AnchorTimeSec = static_cast<f64>(Timeline.TimeSec);
             Timeline.AnchorClockFrames = ClockFrames;
             Timeline.Anchored = true;
         }
         if (Timeline.Playing && ClockFrames >= Timeline.AnchorClockFrames) {
-            Timeline.TimeSeconds = static_cast<f32>(
-                Timeline.AnchorTimeSeconds +
+            Timeline.TimeSec = static_cast<f32>(
+                Timeline.AnchorTimeSec +
                 (static_cast<f64>(ClockFrames - Timeline.AnchorClockFrames) / static_cast<f64>(SampleRate))
             );
         } else {
-            Timeline.TimeSeconds = static_cast<f32>(Timeline.AnchorTimeSeconds);
+            Timeline.TimeSec = static_cast<f32>(Timeline.AnchorTimeSec);
         }
         // The first tick past the end pauses at the end (the music, already finished, is paused below).
-        if (Timeline.Playing && LengthKnown && Timeline.DurationSeconds > 0.0f &&
-            Timeline.TimeSeconds > Timeline.DurationSeconds) {
+        if (Timeline.Playing && LengthKnown && Timeline.DurationSec > 0.0f && Timeline.TimeSec > Timeline.DurationSec) {
             Timeline.Playing = false;
-            Timeline.TimeSeconds = Timeline.DurationSeconds;
-            Timeline.AnchorTimeSeconds = static_cast<f64>(Timeline.DurationSeconds);
+            Timeline.TimeSec = Timeline.DurationSec;
+            Timeline.AnchorTimeSec = static_cast<f64>(Timeline.DurationSec);
             Timeline.AnchorClockFrames = ClockFrames;
         }
-        const f32 Time = Timeline.TimeSeconds;
+        const f32 Time = Timeline.TimeSec;
 
         // Music follows: playing streams start at the anchor so the next mixed frame is the next timeline instant.
         if (Cache.Stream.IsValid()) {
             if (Timeline.Playing && !Cache.StreamPlaying) {
                 // The engine clock is at the end of this tick, the instant Time names. Music that begins later in
                 // timeline time (negative audio time) waits from its first frame for exactly that long.
-                const f64 AudioTime = static_cast<f64>(Time) + static_cast<f64>(Timeline.AudioOffsetSeconds);
+                const f64 AudioTime = static_cast<f64>(Time) + static_cast<f64>(Timeline.AudioOffsetSec);
                 const u64 Frame = (AudioTime > 0.0) ? static_cast<u64>(std::llround(AudioTime * SampleRate)) : 0u;
                 const u64 Delay = (AudioTime < 0.0) ? static_cast<u64>(std::llround(-AudioTime * SampleRate)) : 0u;
                 (void)Self->Audio.SeekToFrame(Cache.Stream, Frame);
@@ -202,10 +201,10 @@ void Runtime::StepTimelines() {
             if (auto* Animator = World.TryGet<anim::AnimatorComponent>(Performer)) {
                 Animator->ExternalDriveActive = true;
                 Animator->ExternalClipPath = Timeline.ClipPath;
-                Animator->ExternalTimeSeconds = Time;
+                Animator->ExternalTimeSec = Time;
             }
             if (Discontinuity) {
-                if (auto* Runtime = World.TryGet<anim::AnimRuntimeComponent>(Performer)) {
+                if (auto* Runtime = World.TryGet<anim::AnimationRuntimeComponent>(Performer)) {
                     anim::ResetSpringBoneSimulation(Runtime->SpringSim);
                 }
             }
@@ -214,33 +213,33 @@ void Runtime::StepTimelines() {
         // Camera.
         if (CameraClip) {
             const world::EntityId CameraEntity = World.Resolve(Timeline.Camera);
-            auto* CamTransform =
+            auto* CameraTransform =
                 CameraEntity.IsValid() ? World.TryGet<world::TransformComponent>(CameraEntity) : nullptr;
-            auto* Cam = CameraEntity.IsValid() ? World.TryGet<world::CameraComponent>(CameraEntity) : nullptr;
+            auto* Camera = CameraEntity.IsValid() ? World.TryGet<world::CameraComponent>(CameraEntity) : nullptr;
             const std::optional<usize> Orbit =
                 anim::FindClipChannel(*CameraClip, asset::AnimationTargetProperty::CameraOrbit);
             std::array<f32, asset::AnimationCameraOrbitArity> Values{};
-            if (CamTransform != nullptr && Cam != nullptr && Orbit &&
+            if (CameraTransform != nullptr && Camera != nullptr && Orbit &&
                 anim::SampleClipChannel(*CameraClip, *Orbit, Time, Values)) {
                 const core::Vec3 Target{Values[0], Values[1], Values[2]};
                 const core::Quat Orientation = CameraOrbitRotation(core::Vec3{Values[3], Values[4], Values[5]});
                 const core::Vec3 Position = Target + (Orientation * core::Vec3{0.0f, 0.0f, Values[6]});
-                CamTransform->Position = core::WorldPos64{
+                CameraTransform->Position = core::WorldPos64{
                     static_cast<f64>(Position.x),
                     static_cast<f64>(Position.y),
                     static_cast<f64>(Position.z),
                 };
                 // Looks back at the target: the camera's +Z forward is the orbit frame's -Z.
-                CamTransform->Rotation =
+                CameraTransform->Rotation =
                     glm::normalize(Orientation * glm::angleAxis(std::numbers::pi_v<f32>, core::Vec3{0.0f, 1.0f, 0.0f}));
                 if (std::isfinite(Values[7]) && Values[7] > 0.0f) {
-                    Cam->FovYDegrees = core::Degrees{Values[7]};
+                    Camera->FovYDegrees = core::Degrees{Values[7]};
                 }
-                const u32 Crossed = (Timeline.Playing && !Discontinuity && Time > PrevTime)
-                    ? anim::CountClipCutsCrossed(*CameraClip, PrevTime, Time)
+                const u32 Crossed = (Timeline.Playing && !Discontinuity && Time > PreviousTime)
+                    ? anim::CountClipCutsCrossed(*CameraClip, PreviousTime, Time)
                     : 0u;
                 if (Discontinuity || Crossed > 0u) {
-                    Cam->MarkCut();
+                    Camera->MarkCut();
                     Timeline.CutCount += std::max(Crossed, 1u);
                 }
             }

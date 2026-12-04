@@ -99,30 +99,30 @@ public:
         if (!Entity.IsValid()) {
             return false;
         }
-        const u32 DenseIdx = LookupDenseIndex(Entity.Index);
-        return DenseIdx < DenseEntities.size() && DenseEntities[DenseIdx] == Entity;
+        const u32 DenseIndex = LookupDenseIndex(Entity.Index);
+        return DenseIndex < DenseEntities.size() && DenseEntities[DenseIndex] == Entity;
     }
 
     [[nodiscard]] ComponentType* TryGet(EntityId Entity) noexcept {
         if (!Entity.IsValid()) {
             return nullptr;
         }
-        const u32 DenseIdx = LookupDenseIndex(Entity.Index);
-        if (DenseIdx >= DenseEntities.size() || DenseEntities[DenseIdx] != Entity) {
+        const u32 DenseIndex = LookupDenseIndex(Entity.Index);
+        if (DenseIndex >= DenseEntities.size() || DenseEntities[DenseIndex] != Entity) {
             return nullptr;
         }
-        return &DenseData[DenseIdx];
+        return &DenseData[DenseIndex];
     }
 
     [[nodiscard]] const ComponentType* TryGet(EntityId Entity) const noexcept {
         if (!Entity.IsValid()) {
             return nullptr;
         }
-        const u32 DenseIdx = LookupDenseIndex(Entity.Index);
-        if (DenseIdx >= DenseEntities.size() || DenseEntities[DenseIdx] != Entity) {
+        const u32 DenseIndex = LookupDenseIndex(Entity.Index);
+        if (DenseIndex >= DenseEntities.size() || DenseEntities[DenseIndex] != Entity) {
             return nullptr;
         }
-        return &DenseData[DenseIdx];
+        return &DenseData[DenseIndex];
     }
 
     [[nodiscard]] void* GetRaw(EntityId Entity) noexcept override {
@@ -159,8 +159,8 @@ public:
             "World::EachDeterministic; defer structural additions outside the loop"
         );
 
-        const auto NewDenseIdx = static_cast<u32>(DenseData.size());
-        SetDenseIndex(Entity.Index, NewDenseIdx);
+        const auto NewDenseIndex = static_cast<u32>(DenseData.size());
+        SetDenseIndex(Entity.Index, NewDenseIndex);
         DenseEntities.push_back(Entity);
         DenseData.emplace_back(std::forward<Args>(InArgs)...);
 
@@ -242,21 +242,21 @@ public:
         if (!Entity.IsValid()) {
             return false;
         }
-        const u32 DenseIdx = LookupDenseIndex(Entity.Index);
-        if (DenseIdx >= DenseEntities.size() || DenseEntities[DenseIdx] != Entity) {
+        const u32 DenseIndex = LookupDenseIndex(Entity.Index);
+        if (DenseIndex >= DenseEntities.size() || DenseEntities[DenseIndex] != Entity) {
             return false;
         }
 
         if (OnRemoveHook) {
-            OnRemoveHook(Entity, DenseData[DenseIdx]);
+            OnRemoveHook(Entity, DenseData[DenseIndex]);
         }
 
-        const auto LastIdx = static_cast<u32>(DenseData.size() - 1);
-        if (DenseIdx != LastIdx) {
-            const EntityId MovedEntity = DenseEntities[LastIdx];
-            DenseEntities[DenseIdx] = MovedEntity;
-            DenseData[DenseIdx] = std::move(DenseData[LastIdx]);
-            SetDenseIndex(MovedEntity.Index, DenseIdx);
+        const auto LastIndex = static_cast<u32>(DenseData.size() - 1);
+        if (DenseIndex != LastIndex) {
+            const EntityId MovedEntity = DenseEntities[LastIndex];
+            DenseEntities[DenseIndex] = MovedEntity;
+            DenseData[DenseIndex] = std::move(DenseData[LastIndex]);
+            SetDenseIndex(MovedEntity.Index, DenseIndex);
         }
 
         DenseEntities.pop_back();
@@ -271,8 +271,8 @@ public:
             "Cannot clear a ComponentPool while iterating it in World::EachDeterministic"
         );
         if (OnRemoveHook) {
-            for (usize Idx = 0; Idx < DenseData.size(); ++Idx) {
-                OnRemoveHook(DenseEntities[Idx], DenseData[Idx]);
+            for (usize Index = 0; Index < DenseData.size(); ++Index) {
+                OnRemoveHook(DenseEntities[Index], DenseData[Index]);
             }
         }
         DenseEntities.clear();
@@ -302,26 +302,26 @@ private:
     using SparsePage = std::array<u32, PageSize>;
 
     [[nodiscard]] u32 LookupDenseIndex(u32 EntityIndex) const noexcept {
-        const usize PageIdx = static_cast<usize>(EntityIndex) / PageSize;
-        const usize SlotIdx = static_cast<usize>(EntityIndex) % PageSize;
-        if (PageIdx >= SparsePages.size() || SparsePages[PageIdx] == nullptr) {
+        const usize PageIndex = static_cast<usize>(EntityIndex) / PageSize;
+        const usize SlotIndex = static_cast<usize>(EntityIndex) % PageSize;
+        if (PageIndex >= SparsePages.size() || SparsePages[PageIndex] == nullptr) {
             return InvalidDenseIndex;
         }
-        return (*SparsePages[PageIdx])[SlotIdx];
+        return (*SparsePages[PageIndex])[SlotIndex];
     }
 
-    void SetDenseIndex(u32 EntityIndex, u32 DenseIdx) {
-        const usize PageIdx = static_cast<usize>(EntityIndex) / PageSize;
-        const usize SlotIdx = static_cast<usize>(EntityIndex) % PageSize;
-        if (PageIdx >= SparsePages.size()) {
-            SparsePages.resize(PageIdx + 1);
+    void SetDenseIndex(u32 EntityIndex, u32 DenseIndex) {
+        const usize PageIndex = static_cast<usize>(EntityIndex) / PageSize;
+        const usize SlotIndex = static_cast<usize>(EntityIndex) % PageSize;
+        if (PageIndex >= SparsePages.size()) {
+            SparsePages.resize(PageIndex + 1);
         }
-        if (SparsePages[PageIdx] == nullptr) {
+        if (SparsePages[PageIndex] == nullptr) {
             auto NewPage = std::make_unique<SparsePage>();
             NewPage->fill(InvalidDenseIndex);
-            SparsePages[PageIdx] = std::move(NewPage);
+            SparsePages[PageIndex] = std::move(NewPage);
         }
-        (*SparsePages[PageIdx])[SlotIdx] = DenseIdx;
+        (*SparsePages[PageIndex])[SlotIndex] = DenseIndex;
     }
 
     core::TypeDescriptor Descriptor{};

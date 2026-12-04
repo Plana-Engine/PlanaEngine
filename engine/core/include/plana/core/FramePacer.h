@@ -13,19 +13,19 @@ namespace plana::core {
 // whole tick at a time once it has built up. Total time handed out therefore follows real time.
 class FramePacer {
 public:
-    explicit FramePacer(f64 InTickSeconds = 1.0 / 60.0) noexcept;
+    explicit FramePacer(f64 InTickSec = 1.0 / 60.0) noexcept;
 
     void Reset() noexcept;
 
     // Call once per frame with the measured frame time; returns the seconds to advance.
-    f64 Advance(f64 MeasuredSeconds) noexcept;
+    f64 Advance(f64 MeasuredSec) noexcept;
 
 private:
-    f64 TickSeconds = 1.0 / 60.0;
-    f64 AverageSeconds = 0.0;  // Smoothed measured frame time.
+    f64 TickSec = 1.0 / 60.0;
+    f64 AverageSec = 0.0;  // Smoothed measured frame time.
     u32 AveragedFrames = 0;
-    f64 OwedSeconds = 0.0;  // Measured minus handed-out time.
-    f64 SmoothedOwedSeconds = 0.0;
+    f64 OwedSec = 0.0;  // Measured minus handed-out time.
+    f64 SmoothedOwedSec = 0.0;
 };
 
 }  // namespace plana::core

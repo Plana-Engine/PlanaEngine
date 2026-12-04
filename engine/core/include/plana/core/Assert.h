@@ -37,11 +37,11 @@ template <typename... Args>
 AssertionAction ReportAssertionFailureFormatted(
     std::string_view Expression,
     std::source_location Location,
-    std::format_string<Args...> Fmt,
+    std::format_string<Args...> Format,
     Args&&... FormatArgs
 ) noexcept {
     try {
-        const std::string Formatted = std::format(Fmt, std::forward<Args>(FormatArgs)...);
+        const std::string Formatted = std::format(Format, std::forward<Args>(FormatArgs)...);
         return ReportAssertionFailure(Expression, Formatted, Location);
     } catch (...) {
         return ReportAssertionFailure(Expression, "<assert format failure>", Location);
@@ -65,11 +65,11 @@ inline AssertionAction ReportAssertionFailureFormatted(
 #define PLANA_DEBUG_BREAK() std::abort()
 #endif
 
-#define PLANA_VERIFY(Expr, ...) \
+#define PLANA_VERIFY(Expression, ...) \
     do { \
-        if (!(Expr)) [[unlikely]] { \
+        if (!(Expression)) [[unlikely]] { \
             const auto Action = ::plana::core::ReportAssertionFailureFormatted( \
-                #Expr, \
+                #Expression, \
                 std::source_location::current() __VA_OPT__(, ) __VA_ARGS__ \
             ); \
             if (Action == ::plana::core::AssertionAction::Abort) { \
@@ -80,10 +80,10 @@ inline AssertionAction ReportAssertionFailureFormatted(
     } while (false)
 
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
-#define PLANA_ASSERT(Expr, ...) PLANA_VERIFY(Expr __VA_OPT__(, ) __VA_ARGS__)
+#define PLANA_ASSERT(Expression, ...) PLANA_VERIFY(Expression __VA_OPT__(, ) __VA_ARGS__)
 #else
-#define PLANA_ASSERT(Expr, ...) \
+#define PLANA_ASSERT(Expression, ...) \
     do { \
-        (void)sizeof(Expr); \
+        (void)sizeof(Expression); \
     } while (false)
 #endif

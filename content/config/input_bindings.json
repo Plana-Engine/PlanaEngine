@@ -16,7 +16,7 @@
         "sprint": "Sprint"
       }
     },
-    "FreeCam": {
+    "FreeCamera": {
       "axes": {},
       "blocks_gameplay_contexts": false,
       "evaluate_move_vector": true,

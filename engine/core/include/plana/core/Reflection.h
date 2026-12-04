@@ -401,8 +401,8 @@ struct FieldCodec<Quat> {
             return false;
         }
         const Quat Raw{W, X, Y, Z};
-        const f32 LenSq = glm::dot(Raw, Raw);
-        OutValue = (LenSq > 1e-8f) ? glm::normalize(Raw) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        const f32 LengthSquared = glm::dot(Raw, Raw);
+        OutValue = (LengthSquared > 1e-8f) ? glm::normalize(Raw) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
         return true;
     }
 };
@@ -539,16 +539,16 @@ public:
         FieldFlags Flags = FieldFlags::Default,
         std::string_view Description = {}
     ) {
-        FieldDescriptor Desc = MakeFieldDescriptor<MemberType>(CppName, Flags, Description);
-        Desc.ReadJson = [MemberPtr](const void* RawInstance) -> nlohmann::json {
+        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName, Flags, Description);
+        NewField.ReadJson = [MemberPtr](const void* RawInstance) -> nlohmann::json {
             const auto* Typed = static_cast<const ClassType*>(RawInstance);
             return FieldCodec<MemberType>::ToJson(Typed->*MemberPtr);
         };
-        Desc.WriteJson = [MemberPtr](void* RawInstance, const nlohmann::json& Json, std::string& OutError) -> bool {
+        NewField.WriteJson = [MemberPtr](void* RawInstance, const nlohmann::json& Json, std::string& OutError) -> bool {
             auto* Typed = static_cast<ClassType*>(RawInstance);
             return FieldCodec<MemberType>::FromJson(Json, Typed->*MemberPtr, OutError);
         };
-        Descriptor.Fields.push_back(std::move(Desc));
+        Descriptor.Fields.push_back(std::move(NewField));
         return *this;
     }
 
@@ -563,17 +563,17 @@ public:
         FieldFlags Flags = FieldFlags::Default,
         std::string_view Description = {}
     ) {
-        FieldDescriptor Desc = MakeFieldDescriptor<MemberType>(CppName, Flags, Description);
-        Desc.ReadJson = [NestedPtr, MemberPtr](const void* RawInstance) -> nlohmann::json {
+        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName, Flags, Description);
+        NewField.ReadJson = [NestedPtr, MemberPtr](const void* RawInstance) -> nlohmann::json {
             const auto* Typed = static_cast<const ClassType*>(RawInstance);
             return FieldCodec<MemberType>::ToJson((Typed->*NestedPtr).*MemberPtr);
         };
-        Desc.WriteJson = [NestedPtr,
-                          MemberPtr](void* RawInstance, const nlohmann::json& Json, std::string& OutError) -> bool {
+        NewField.WriteJson = [NestedPtr,
+                              MemberPtr](void* RawInstance, const nlohmann::json& Json, std::string& OutError) -> bool {
             auto* Typed = static_cast<ClassType*>(RawInstance);
             return FieldCodec<MemberType>::FromJson(Json, (Typed->*NestedPtr).*MemberPtr, OutError);
         };
-        Descriptor.Fields.push_back(std::move(Desc));
+        Descriptor.Fields.push_back(std::move(NewField));
         return *this;
     }
 
@@ -586,33 +586,33 @@ public:
         FieldFlags Flags = FieldFlags::Default,
         std::string_view Description = {}
     ) {
-        FieldDescriptor Desc{};
-        Desc.JsonKey = JsonKeyFromCppName(CppName);
-        Desc.CppName = std::string(CppName);
-        Desc.Description = std::string(Description);
-        Desc.Kind = FieldKind::Enum;
-        Desc.Flags = Flags;
-        Desc.EnumOptions.assign(Options.begin(), Options.end());
+        FieldDescriptor NewField{};
+        NewField.JsonKey = JsonKeyFromCppName(CppName);
+        NewField.CppName = std::string(CppName);
+        NewField.Description = std::string(Description);
+        NewField.Kind = FieldKind::Enum;
+        NewField.Flags = Flags;
+        NewField.EnumOptions.assign(Options.begin(), Options.end());
 
         std::vector<EnumEntry> CapturedOptions(Options.begin(), Options.end());
-        Desc.ReadJson = [MemberPtr, CapturedOptions](const void* RawInstance) -> nlohmann::json {
+        NewField.ReadJson = [MemberPtr, CapturedOptions](const void* RawInstance) -> nlohmann::json {
             const auto* Typed = static_cast<const ClassType*>(RawInstance);
-            const auto IntVal = static_cast<i64>(Typed->*MemberPtr);
-            for (const EnumEntry& Opt : CapturedOptions) {
-                if (Opt.Value == IntVal) {
-                    return Opt.Name;
+            const auto IntValue = static_cast<i64>(Typed->*MemberPtr);
+            for (const EnumEntry& Option : CapturedOptions) {
+                if (Option.Value == IntValue) {
+                    return Option.Name;
                 }
             }
-            return IntVal;
+            return IntValue;
         };
-        Desc.WriteJson =
+        NewField.WriteJson =
             [MemberPtr, CapturedOptions](void* RawInstance, const nlohmann::json& Json, std::string& OutError) -> bool {
             auto* Typed = static_cast<ClassType*>(RawInstance);
             if (Json.is_string()) {
                 const auto& Wanted = Json.get_ref<const std::string&>();
-                for (const EnumEntry& Opt : CapturedOptions) {
-                    if (Opt.Name == Wanted) {
-                        Typed->*MemberPtr = static_cast<EnumType>(Opt.Value);
+                for (const EnumEntry& Option : CapturedOptions) {
+                    if (Option.Name == Wanted) {
+                        Typed->*MemberPtr = static_cast<EnumType>(Option.Value);
                         return true;
                     }
                 }
@@ -620,21 +620,21 @@ public:
                 return false;
             }
             if (Json.is_number_integer()) {
-                const i64 IntVal = Json.get<i64>();
-                for (const EnumEntry& Opt : CapturedOptions) {
-                    if (Opt.Value == IntVal) {
-                        Typed->*MemberPtr = static_cast<EnumType>(Opt.Value);
+                const i64 IntValue = Json.get<i64>();
+                for (const EnumEntry& Option : CapturedOptions) {
+                    if (Option.Value == IntValue) {
+                        Typed->*MemberPtr = static_cast<EnumType>(Option.Value);
                         return true;
                     }
                 }
-                OutError = std::format("unknown enum integer value {}", IntVal);
+                OutError = std::format("unknown enum integer value {}", IntValue);
                 return false;
             }
             OutError = "expected enum string or integer";
             return false;
         };
 
-        Descriptor.Fields.push_back(std::move(Desc));
+        Descriptor.Fields.push_back(std::move(NewField));
         return *this;
     }
 
@@ -649,13 +649,13 @@ private:
         FieldFlags Flags,
         std::string_view Description
     ) {
-        FieldDescriptor Desc{};
-        Desc.JsonKey = JsonKeyFromCppName(CppName);
-        Desc.CppName = std::string(CppName);
-        Desc.Description = std::string(Description);
-        Desc.Kind = FieldCodec<MemberType>::Kind;
-        Desc.Flags = Flags;
-        return Desc;
+        FieldDescriptor NewField{};
+        NewField.JsonKey = JsonKeyFromCppName(CppName);
+        NewField.CppName = std::string(CppName);
+        NewField.Description = std::string(Description);
+        NewField.Kind = FieldCodec<MemberType>::Kind;
+        NewField.Flags = Flags;
+        return NewField;
     }
 
     TypeDescriptor Descriptor{};

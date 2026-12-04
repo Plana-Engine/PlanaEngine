@@ -44,17 +44,17 @@ using namespace plana;
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m7-volumetrics";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Enabled;
-    Cfg.EnableGpuValidation = true;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = "engine://scenes/m7_volumetric_beams.scene.json";
-    Cfg.Window.Width = 320;
-    Cfg.Window.Height = 240;
-    return Cfg;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-m7-volumetrics";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/m7_volumetric_beams.scene.json";
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
+    return Config;
 }
 
 [[nodiscard]] double MeanLuma(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1) {
@@ -73,8 +73,8 @@ using namespace plana;
 
 void SetFogProfile(runtime::Runtime& Engine, const std::string& Profile) {
     Engine.GetWorld().EachDeterministic<world::EnvironmentComponent>([&](world::EntityId,
-                                                                         world::EnvironmentComponent& Env) {
-        Env.FogProfile = Profile;
+                                                                         world::EnvironmentComponent& Environment) {
+        Environment.FogProfile = Profile;
     });
 }
 
@@ -185,43 +185,43 @@ TEST_CASE("Environment look profiles validate fog parameters", "[runtime][volume
 }
 
 TEST_CASE("M7 volumetrics: haze shows spot beams and leaves the dark sky dark", "[render][volumetrics][m7]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 volumetrics test");
     }
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
     REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_haze_beams"));
     REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_haze"));
-    render::Renderer* Ren = Engine.GetRenderer();
-    REQUIRE(Ren != nullptr);
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
 
     // Hybrid: froxel haze + ray-marched beam (the scene's profile).
     REQUIRE(Engine.StepFrames(8) == 8ULL);
-    CHECK(Ren->GetLastFrameStats().VolumetricBeams == 1u);
-    CHECK(Ren->GetLastFrameStats().VolumetricFroxels > 0u);
-    const nlohmann::json VolJson = Ren->Inspect()["volumetrics"];
-    CHECK(VolJson["enabled"].get<bool>());
-    CHECK(VolJson["temporal_history"].get<bool>());
+    CHECK(TargetRenderer->GetLastFrameStats().VolumetricBeams == 1u);
+    CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels > 0u);
+    const nlohmann::json VolumeJson = TargetRenderer->Inspect()["volumetrics"];
+    CHECK(VolumeJson["enabled"].get<bool>());
+    CHECK(VolumeJson["temporal_history"].get<bool>());
     render::ImageRgba8 Hybrid{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hybrid, true));
 
     // Froxels only.
     SetFogProfile(Engine, "stage_haze");
     REQUIRE(Engine.StepFrames(8) == 8ULL);
-    CHECK(Ren->GetLastFrameStats().VolumetricBeams == 0u);
-    CHECK(Ren->GetLastFrameStats().VolumetricFroxels > 0u);
+    CHECK(TargetRenderer->GetLastFrameStats().VolumetricBeams == 0u);
+    CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels > 0u);
     render::ImageRgba8 FroxelOnly{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(FroxelOnly, true));
 
     // No fog.
     SetFogProfile(Engine, "");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
-    CHECK(Ren->GetLastFrameStats().VolumetricFroxels == 0u);
-    CHECK_FALSE(Ren->Inspect()["volumetrics"]["enabled"].get<bool>());
+    CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels == 0u);
+    CHECK_FALSE(TargetRenderer->Inspect()["volumetrics"]["enabled"].get<bool>());
     render::ImageRgba8 Clear{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
 
@@ -239,21 +239,21 @@ TEST_CASE("M7 volumetrics: haze shows spot beams and leaves the dark sky dark", 
     CHECK(HybridLuma.Outside < HybridLuma.Beam * 0.6);
     CHECK(FroxelLuma.Outside < FroxelLuma.Beam * 0.6);
 
-    const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
-    CHECK(Val.ErrorCount == 0u);
-    CHECK(Val.WarningCount == 0u);
+    const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+    CHECK(Value.ErrorCount == 0u);
+    CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_show", "[render][volumetrics]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping street night haze test");
     }
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
@@ -279,7 +279,7 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
     CHECK(Street.Outside <= Show.Outside);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M7 volumetric beam golden image", "[render][volumetrics][golden][m7]") {
@@ -287,12 +287,12 @@ TEST_CASE("M7 volumetric beam golden image", "[render][volumetrics][golden][m7]"
     if (!std::filesystem::exists(GoldenPath)) {
         SKIP("Golden not captured yet (captured on the reference PC): " << GoldenPath.string());
     }
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 volumetric golden");
     }
     REQUIRE(Engine.StepFrames(8) == 8ULL);
@@ -308,7 +308,7 @@ TEST_CASE("M7 volumetric beam golden image", "[render][volumetrics][golden][m7]"
     CHECK(Diff.Passed);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 namespace {
@@ -323,9 +323,9 @@ namespace {
             (0.0722 * Image.Pixels[Index + 2u]);
     };
     double OnGrid = 0.0;
-    double OffGrid = 0.0;
+    double OffGridSum = 0.0;
     u64 OnCount = 0;
-    u64 OffCount = 0;
+    u64 OffGridCount = 0;
     for (u32 Y = 0; Y < Image.Height; ++Y) {
         for (u32 X = 1; X + 1u < Image.Width; ++X) {
             const double Curvature = std::abs(Luma(X - 1u, Y) - (2.0 * Luma(X, Y)) + Luma(X + 1u, Y));
@@ -333,15 +333,15 @@ namespace {
                 OnGrid += Curvature;
                 ++OnCount;
             } else {
-                OffGrid += Curvature;
-                ++OffCount;
+                OffGridSum += Curvature;
+                ++OffGridCount;
             }
         }
     }
-    if (OnCount == 0u || OffCount == 0u || OffGrid <= 0.0) {
+    if (OnCount == 0u || OffGridCount == 0u || OffGridSum <= 0.0) {
         return 1.0;
     }
-    return (OnGrid / static_cast<double>(OnCount)) / (OffGrid / static_cast<double>(OffCount));
+    return (OnGrid / static_cast<double>(OnCount)) / (OffGridSum / static_cast<double>(OffGridCount));
 }
 
 // Mean absolute per-channel difference of two same-sized captures in [0, 1].
@@ -351,9 +351,9 @@ namespace {
     }
     u64 Sum = 0;
     u64 Count = 0;
-    for (usize Idx = 0; Idx < A.Pixels.size(); ++Idx) {
-        if ((Idx % 4u) != 3u) {
-            Sum += static_cast<u64>(std::abs(static_cast<i32>(A.Pixels[Idx]) - static_cast<i32>(B.Pixels[Idx])));
+    for (usize Index = 0; Index < A.Pixels.size(); ++Index) {
+        if ((Index % 4u) != 3u) {
+            Sum += static_cast<u64>(std::abs(static_cast<i32>(A.Pixels[Index]) - static_cast<i32>(B.Pixels[Index])));
             ++Count;
         }
     }
@@ -363,7 +363,7 @@ namespace {
 }  // namespace
 
 TEST_CASE("M8 volumetrics: fog follows a light step within two frames", "[render][volumetrics][m8]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     struct StepCase {
@@ -383,7 +383,7 @@ TEST_CASE("M8 volumetrics: fog follows a light step within two frames", "[render
         DYNAMIC_SECTION("Profile " << Case.Profile << " x" << Case.Scale) {
             runtime::Runtime Engine;
             if (!Engine.Initialize(MakeConfig())) {
-                core::Logger::SetConsoleEnabled(PrevConsole);
+                core::Logger::SetConsoleEnabled(PreviousConsole);
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 light step harness");
             }
             Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
@@ -412,11 +412,11 @@ TEST_CASE("M8 volumetrics: fog follows a light step within two frames", "[render
             Engine.Shutdown();
         }
     }
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M8 volumetrics: stable froxels are no noisier and show less tile grid", "[render][volumetrics][m8]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     struct Measured {
@@ -432,9 +432,9 @@ TEST_CASE("M8 volumetrics: stable froxels are no noisier and show less tile grid
         SetFogProfile(Engine, Profile);
         REQUIRE(Engine.StepFrames(2) == 2ULL);
         // Three full 16-frame jitter cycles, then a still camera: consecutive captures differ only by fog noise.
-        render::ImageRgba8 Prev{};
+        render::ImageRgba8 Previous{};
         for (u32 Frame = 0; Frame < 48u; ++Frame) {
-            REQUIRE(Engine.RenderAndCaptureOffscreen(Prev, true));
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Previous, true));
         }
         constexpr u32 Samples = 16u;
         double DiffSum = 0.0;
@@ -442,14 +442,14 @@ TEST_CASE("M8 volumetrics: stable froxels are no noisier and show less tile grid
         for (u32 Frame = 0; Frame < Samples; ++Frame) {
             render::ImageRgba8 Next{};
             REQUIRE(Engine.RenderAndCaptureOffscreen(Next, true));
-            DiffSum += MeanFrameDiff(Prev, Next);
+            DiffSum += MeanFrameDiff(Previous, Next);
             GridSum += TileGridRatio(Next, 8u);
-            Prev = std::move(Next);
+            Previous = std::move(Next);
         }
         Out.FrameDiff = DiffSum / static_cast<double>(Samples);
         Out.GridRatio = GridSum / static_cast<double>(Samples);
-        const rhi::ValidationStats Val = Engine.GetRenderer()->GetDevice().GetValidationStats();
-        CHECK(Val.ErrorCount == 0u);
+        const rhi::ValidationStats Value = Engine.GetRenderer()->GetDevice().GetValidationStats();
+        CHECK(Value.ErrorCount == 0u);
         Engine.Shutdown();
         return true;
     };
@@ -457,7 +457,7 @@ TEST_CASE("M8 volumetrics: stable froxels are no noisier and show less tile grid
     Measured Legacy{};
     Measured Stable{};
     if (!MeasureProfile("stage_haze_m7", Legacy)) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 stable froxel comparison");
     }
     REQUIRE(MeasureProfile("stage_haze", Stable));
@@ -469,7 +469,7 @@ TEST_CASE("M8 volumetrics: stable froxels are no noisier and show less tile grid
     CHECK(Stable.FrameDiff <= (Legacy.FrameDiff * 1.05) + 2.0e-4);
     // Less curvature concentrated on the froxel cell centers.
     CHECK(Stable.GridRatio < Legacy.GridRatio);
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 namespace {
@@ -477,16 +477,16 @@ namespace {
 // Moves the primary camera; with Cut set, marks the move as a hard cut (CameraComponent::MarkCut).
 void PlaceCamera(runtime::Runtime& Engine, const core::WorldPos64& Position, bool Cut) {
     Engine.GetWorld().EachDeterministic<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId, world::TransformComponent& Transform, world::CameraComponent& Cam) {
+        [&](world::EntityId, world::TransformComponent& Transform, world::CameraComponent& Camera) {
             Transform.Position = Position;
             if (Cut) {
-                Cam.MarkCut();
+                Camera.MarkCut();
             }
         }
     );
 }
 
-[[nodiscard]] double MeanAbsDiff(const render::ImageRgba8& A, const render::ImageRgba8& B, u32& OutMaxDiff) {
+[[nodiscard]] double MeanAbsoluteDiff(const render::ImageRgba8& A, const render::ImageRgba8& B, u32& OutMaxDiff) {
     OutMaxDiff = 0u;
     if (A.Pixels.size() != B.Pixels.size() || A.Pixels.empty()) {
         OutMaxDiff = 255u;
@@ -494,11 +494,12 @@ void PlaceCamera(runtime::Runtime& Engine, const core::WorldPos64& Position, boo
     }
     u64 Sum = 0;
     u64 Channels = 0;
-    for (usize Idx = 0; Idx < A.Pixels.size(); ++Idx) {
-        if ((Idx % 4u) == 3u) {
+    for (usize Index = 0; Index < A.Pixels.size(); ++Index) {
+        if ((Index % 4u) == 3u) {
             continue;
         }
-        const u32 Diff = static_cast<u32>(std::abs(static_cast<i32>(A.Pixels[Idx]) - static_cast<i32>(B.Pixels[Idx])));
+        const u32 Diff =
+            static_cast<u32>(std::abs(static_cast<i32>(A.Pixels[Index]) - static_cast<i32>(B.Pixels[Index])));
         Sum += Diff;
         ++Channels;
         OutMaxDiff = std::max(OutMaxDiff, Diff);
@@ -512,7 +513,7 @@ TEST_CASE(
     "M8 camera cut: the frame after a cut does not depend on the view before it",
     "[render][volumetrics][camera][m8]"
 ) {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     const core::WorldPos64 StartView{0.0, 2.6, 7.2};
@@ -538,9 +539,9 @@ TEST_CASE(
             }
             PlaceCamera(Engine, CutView, Cut);
             REQUIRE(Engine.RenderAndCaptureOffscreen(OutImage, true));
-            const render::Renderer* Ren = Engine.GetRenderer();
-            REQUIRE(Ren != nullptr);
-            OutCuts = Ren->Inspect().value("camera_cuts", u64{0});
+            const render::Renderer* TargetRenderer = Engine.GetRenderer();
+            REQUIRE(TargetRenderer != nullptr);
+            OutCuts = TargetRenderer->Inspect().value("camera_cuts", u64{0});
             Engine.Shutdown();
             return true;
         };
@@ -548,7 +549,7 @@ TEST_CASE(
     render::ImageRgba8 CutFromElsewhere{};
     u64 Cuts = 0;
     if (!RenderAfter(StartView, true, CutFromElsewhere, Cuts)) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 camera cut test");
     }
     CHECK(Cuts == 1u);
@@ -563,28 +564,28 @@ TEST_CASE(
 
     u32 CutMaxDiff = 0u;
     u32 LagMaxDiff = 0u;
-    const double CutDiff = MeanAbsDiff(CutFromElsewhere, CutInPlace, CutMaxDiff);
-    const double LagDiff = MeanAbsDiff(MovedWithoutCut, CutInPlace, LagMaxDiff);
+    const double CutDiff = MeanAbsoluteDiff(CutFromElsewhere, CutInPlace, CutMaxDiff);
+    const double LagDiff = MeanAbsoluteDiff(MovedWithoutCut, CutInPlace, LagMaxDiff);
     INFO("cut: mean " << CutDiff << " max " << CutMaxDiff << "; no cut: mean " << LagDiff << " max " << LagMaxDiff);
     CHECK(CutMaxDiff <= 2u);
     CHECK(LagDiff > 0.002);
     CHECK(LagDiff > CutDiff * 4.0);
 
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[render][volumetrics][m8]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 analytic beam shadow test");
     }
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
-    render::Renderer* Ren = Engine.GetRenderer();
-    REQUIRE(Ren != nullptr);
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
 
     // A plate across the cone 0.9 m under the spot: its shadow shaft covers the beam region below it.
     world::World& World = Engine.GetWorld();
@@ -609,8 +610,8 @@ TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[ren
             Spot.CastShadows = CastShadows;
         });
         REQUIRE(Engine.StepFrames(8) == 8ULL);
-        CHECK(Ren->GetLastFrameStats().VolumetricBeams == 1u);
-        CHECK((Ren->GetLastFrameStats().LocalShadowTiles > 0u) == CastShadows);
+        CHECK(TargetRenderer->GetLastFrameStats().VolumetricBeams == 1u);
+        CHECK((TargetRenderer->GetLastFrameStats().LocalShadowTiles > 0u) == CastShadows);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
         return Measure(Image).Beam;
@@ -636,26 +637,26 @@ TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[ren
     WARN("shadowed beam noise: analytic " << AnalyticNoise << " raymarch " << RaymarchNoise);
     CHECK(AnalyticNoise <= (RaymarchNoise * 1.25) + 1.0e-3);
 
-    const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
-    CHECK(Val.ErrorCount == 0u);
-    CHECK(Val.WarningCount == 0u);
+    const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+    CHECK(Value.ErrorCount == 0u);
+    CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render][volumetrics]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam shadow smoothness test");
     }
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
-    render::Renderer* Ren = Engine.GetRenderer();
-    REQUIRE(Ren != nullptr);
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
 
     // A small block in the cone: its shadow shaft has edges across most of the beam region.
     world::World& World = Engine.GetWorld();
@@ -685,21 +686,21 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     CHECK(Noise < 0.0105);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M8 analytic beams match the ray march reference", "[render][volumetrics][m8]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 beam method test");
     }
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
-    render::Renderer* Ren = Engine.GetRenderer();
-    REQUIRE(Ren != nullptr);
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
 
     SetFogProfile(Engine, "");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
@@ -720,9 +721,9 @@ TEST_CASE("M8 analytic beams match the ray march reference", "[render][volumetri
         REQUIRE(Engine.GetEnvironmentLook().HasProfile(Case.Profile));
         SetFogProfile(Engine, Case.Profile);
         REQUIRE(Engine.StepFrames(8) == 8ULL);
-        const nlohmann::json VolJson = Ren->Inspect()["volumetrics"];
-        CHECK(VolJson["beam_method"].get<std::string>() == Case.Method);
-        CHECK(Ren->GetLastFrameStats().VolumetricBeams == 1u);
+        const nlohmann::json VolumeJson = TargetRenderer->Inspect()["volumetrics"];
+        CHECK(VolumeJson["beam_method"].get<std::string>() == Case.Method);
+        CHECK(TargetRenderer->GetLastFrameStats().VolumetricBeams == 1u);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
         const Regions Luma = Measure(Image);
@@ -742,10 +743,10 @@ TEST_CASE("M8 analytic beams match the ray march reference", "[render][volumetri
         CHECK(Gain < RaymarchGain * 2.5);
     }
 
-    const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
-    CHECK(Val.ErrorCount == 0u);
-    CHECK(Val.WarningCount == 0u);
+    const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+    CHECK(Value.ErrorCount == 0u);
+    CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

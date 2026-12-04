@@ -7,7 +7,7 @@
 namespace plana::world {
 
 const core::TypeDescriptor& NameComponent::DescribeType() {
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<NameComponent>("Name", "Human/agent-readable entity name and tag")
             .Field(
                 "Name",
@@ -22,12 +22,12 @@ const core::TypeDescriptor& NameComponent::DescribeType() {
                 "Optional grouping/category tag"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& TransformComponent::DescribeType() {
     constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<TransformComponent>(
             "Transform",
             "64-bit open-world position (WorldPos64), orientation, and scale"
@@ -59,7 +59,7 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
                 "Local rotation relative to parent when parent_uuid is valid"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
@@ -70,7 +70,7 @@ const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
         {.Name = "Toon", .Value = static_cast<i64>(ShadingModelOverride::Toon)},
     }};
 
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<StaticMeshComponent>(
             "StaticMesh",
             "Static mesh renderer (cooked mesh / glTF prefab key or engine://primitives/box|sphere|plane)"
@@ -126,11 +126,11 @@ const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
                 "Whether this mesh is extracted into RenderScene"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<EnvironmentComponent>("Environment", "Split-Sum IBL sky environment and look profiles")
             .Field(
                 "SkyZenithColor",
@@ -177,7 +177,7 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
                 "Volumetric fog profile name ('environment' tuning domain)"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& CameraComponent::DescribeType() {
@@ -187,7 +187,7 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
     }};
     constexpr core::FieldFlags LensFlags = core::FieldFlags::Default | core::FieldFlags::LiveTunable;
 
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<CameraComponent>("Camera", "Perspective camera lens parameters")
             .Field(
                 "FovYDegrees",
@@ -260,11 +260,11 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 "Bump to mark a camera cut: renderer TAA / fog / exposure history resets for the new view"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<DirectionalLightComponent>("DirectionalLight", "Scene directional sun light")
             .Field(
                 "SunDirection",
@@ -312,11 +312,11 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
                 "characters)"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& PointLightComponent::DescribeType() {
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<PointLightComponent>("PointLight", "Omnidirectional local light at the entity position")
             .Field("Enabled", &PointLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
             .Field("Color", &PointLightComponent::Color, core::FieldFlags::Default, "RGB light color")
@@ -345,11 +345,11 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
                 "Multiplier for volumetric scattering (0 = no beam)"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& SpotLightComponent::DescribeType() {
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<SpotLightComponent>("SpotLight", "Cone light shining along the entity's local +Z")
             .Field("Enabled", &SpotLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
             .Field("Color", &SpotLightComponent::Color, core::FieldFlags::Default, "RGB light color")
@@ -397,39 +397,39 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
                 "Toon characters use this light instead of the sun as their key light"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& KinematicMotionComponent::DescribeType() {
-    static const core::TypeDescriptor Desc = core::TypeBuilder<KinematicMotionComponent>(
-                                                 "KinematicMotion",
-                                                 "Deterministic fixed-timestep linear and angular motion"
+    static const core::TypeDescriptor Description = core::TypeBuilder<KinematicMotionComponent>(
+                                                        "KinematicMotion",
+                                                        "Deterministic fixed-timestep linear and angular motion"
     )
-                                                 .Field(
-                                                     "LinearVelocity",
-                                                     &KinematicMotionComponent::LinearVelocity,
-                                                     core::FieldFlags::Default | core::FieldFlags::Replicated,
-                                                     "World-space linear velocity [vx, vy, vz] in m/s"
-                                                 )
-                                                 .Field(
-                                                     "AngularVelocityRad",
-                                                     &KinematicMotionComponent::AngularVelocityRad,
-                                                     core::FieldFlags::Default | core::FieldFlags::Replicated,
-                                                     "Angular velocity [wx, wy, wz] in rad/s"
-                                                 )
-                                                 .Field(
-                                                     "Enabled",
-                                                     &KinematicMotionComponent::Enabled,
-                                                     core::FieldFlags::Default,
-                                                     "Enable motion integration during fixed ticks"
-                                                 )
-                                                 .Build();
-    return Desc;
+                                                        .Field(
+                                                            "LinearVelocity",
+                                                            &KinematicMotionComponent::LinearVelocity,
+                                                            core::FieldFlags::Default | core::FieldFlags::Replicated,
+                                                            "World-space linear velocity [vx, vy, vz] in m/s"
+                                                        )
+                                                        .Field(
+                                                            "AngularVelocityRad",
+                                                            &KinematicMotionComponent::AngularVelocityRad,
+                                                            core::FieldFlags::Default | core::FieldFlags::Replicated,
+                                                            "Angular velocity [wx, wy, wz] in rad/s"
+                                                        )
+                                                        .Field(
+                                                            "Enabled",
+                                                            &KinematicMotionComponent::Enabled,
+                                                            core::FieldFlags::Default,
+                                                            "Enable motion integration during fixed ticks"
+                                                        )
+                                                        .Build();
+    return Description;
 }
 
 const core::TypeDescriptor& TimelineComponent::DescribeType() {
     constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<TimelineComponent>(
             "Timeline",
             "Plays cooked clips on bound performer / camera / light entities against the audio clock."
@@ -442,20 +442,20 @@ const core::TypeDescriptor& TimelineComponent::DescribeType() {
                 "Clip with the camera / light channels; empty = use clip"
             )
             .Field("AudioPath", &TimelineComponent::AudioPath)
-            .Field("AudioOffsetSeconds", &TimelineComponent::AudioOffsetSeconds)
+            .Field("AudioOffsetSec", &TimelineComponent::AudioOffsetSec)
             .Field("Performer", &TimelineComponent::Performer)
             .Field("Camera", &TimelineComponent::Camera)
             .Field("Light", &TimelineComponent::Light)
             .Field("Playing", &TimelineComponent::Playing)
             .Field(
-                "SeekRequestSeconds",
-                &TimelineComponent::SeekRequestSeconds,
+                "SeekRequestSec",
+                &TimelineComponent::SeekRequestSec,
                 core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable,
                 "Set >= 0 to seek on the next tick"
             )
-            .Field("TimeSeconds", &TimelineComponent::TimeSeconds, Telemetry)
-            .Field("DurationSeconds", &TimelineComponent::DurationSeconds, Telemetry)
-            .Field("AnchorTimeSeconds", &TimelineComponent::AnchorTimeSeconds, Telemetry)
+            .Field("TimeSec", &TimelineComponent::TimeSec, Telemetry)
+            .Field("DurationSec", &TimelineComponent::DurationSec, Telemetry)
+            .Field("AnchorTimeSec", &TimelineComponent::AnchorTimeSec, Telemetry)
             .Field("AnchorClockFrames", &TimelineComponent::AnchorClockFrames, Telemetry)
             .Field("Anchored", &TimelineComponent::Anchored, Telemetry)
             .Field("CutCount", &TimelineComponent::CutCount, Telemetry)
@@ -463,7 +463,7 @@ const core::TypeDescriptor& TimelineComponent::DescribeType() {
             .Field("ClipReady", &TimelineComponent::ClipReady, Telemetry)
             .Field("AudioReady", &TimelineComponent::AudioReady, Telemetry)
             .Build();
-    return Desc;
+    return Description;
 }
 
 }  // namespace plana::world

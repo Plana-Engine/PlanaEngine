@@ -59,9 +59,9 @@ template <typename T>
     const std::string Scientific =
         ExactF32 ? ShortestScientific(static_cast<f32>(Magnitude), 8) : ShortestScientific(Magnitude, 16);
 
-    const usize ExpPos = Scientific.find('e');
+    const usize ExponentPosition = Scientific.find('e');
     std::string Digits;
-    for (usize Index = 0; Index < ExpPos; ++Index) {
+    for (usize Index = 0; Index < ExponentPosition; ++Index) {
         if (Scientific[Index] != '.') {
             Digits.push_back(Scientific[Index]);
         }
@@ -70,24 +70,24 @@ template <typename T>
         Digits.pop_back();
     }
     i32 Exponent = 0;
-    const char* ExpBegin = Scientific.data() + ExpPos + 1;
-    if (*ExpBegin == '+') {
-        ++ExpBegin;
+    const char* ExponentBegin = Scientific.data() + ExponentPosition + 1;
+    if (*ExponentBegin == '+') {
+        ++ExponentBegin;
     }
-    (void)std::from_chars(ExpBegin, Scientific.data() + Scientific.size(), Exponent);
+    (void)std::from_chars(ExponentBegin, Scientific.data() + Scientific.size(), Exponent);
 
     std::string Out = Negative ? "-" : "";
     if (Exponent >= MinFixedExponent && Exponent <= MaxFixedExponent) {
         if (Exponent >= 0) {
-            const usize IntLen = static_cast<usize>(Exponent) + 1;
-            if (Digits.size() <= IntLen) {
+            const usize IntLength = static_cast<usize>(Exponent) + 1;
+            if (Digits.size() <= IntLength) {
                 Out += Digits;
-                Out.append(IntLen - Digits.size(), '0');
+                Out.append(IntLength - Digits.size(), '0');
                 Out += ".0";
             } else {
-                Out += Digits.substr(0, IntLen);
+                Out += Digits.substr(0, IntLength);
                 Out += '.';
-                Out += Digits.substr(IntLen);
+                Out += Digits.substr(IntLength);
             }
         } else {
             Out += "0.";
@@ -148,12 +148,12 @@ void WriteValue(const nlohmann::json& Value, usize Indent, std::string& Out) {
         return;
     }
 
-    const std::string ChildPad(Indent + 2, ' ');
+    const std::string ChildIndent(Indent + 2, ' ');
     if (Value.is_array()) {
         Out += "[\n";
         usize Index = 0;
         for (const nlohmann::json& Element : Value) {
-            Out += ChildPad;
+            Out += ChildIndent;
             WriteValue(Element, Indent + 2, Out);
             Out += ++Index < Value.size() ? ",\n" : "\n";
         }
@@ -178,7 +178,7 @@ void WriteValue(const nlohmann::json& Value, usize Indent, std::string& Out) {
 
     Out += "{\n";
     for (usize Index = 0; Index < Entries.size(); ++Index) {
-        Out += ChildPad;
+        Out += ChildIndent;
         Out += nlohmann::json(*Entries[Index].first).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
         Out += ": ";
         WriteValue(*Entries[Index].second, Indent + 2, Out);

@@ -34,8 +34,8 @@ struct EntityId {
 
     constexpr bool operator==(const EntityId&) const noexcept = default;
     constexpr std::strong_ordering operator<=>(const EntityId& Other) const noexcept {
-        if (const auto Cmp = Index <=> Other.Index; Cmp != 0) {
-            return Cmp;
+        if (const auto Comparison = Index <=> Other.Index; Comparison != 0) {
+            return Comparison;
         }
         return Generation <=> Other.Generation;
     }
