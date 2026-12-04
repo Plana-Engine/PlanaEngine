@@ -334,6 +334,7 @@ flowchart TB
   - **권한**: 저장소 안 파일 수정과 빌드·테스트 명령, 엔진 MCP 도구는 묻지 않고 실행합니다. 그 밖의 명령(git push, 저장소 밖 파일, 삭제 등)은 DevTools 채팅에 승인/거절 버튼으로 묻습니다(Claude Code `--permission-prompt-tool`을 엔진 MCP 도구로 연결). 씬 저장은 지금 규칙대로 사람의 `Ctrl+S`·"저장해" 요청으로만 합니다.
   - **코드 수정 → 재빌드 → 이어서 작업**: 실행 중인 exe는 링크할 수 없으므로, AI가 C++를 고친 뒤 새 에이전트 명령(재빌드 후 재시작)을 부르면 엔진은 AI의 현재 응답이 끝나기를 기다렸다가 재개 정보(씬, 카메라, 대화 세션 ID)를 VFS 쓰기 마운트에 저장하고 종료합니다. 별도 재시작 스크립트가 증분 빌드를 하고, 성공하면 새 exe를 같은 씬으로 띄우며, DevTools가 `claude --resume <세션 ID>`로 같은 대화를 다시 열고 "빌드 성공, 재시작됨"을 AI에게 알립니다. 빌드가 실패하면 이전 exe로 다시 띄우고 빌드 오류를 대화에 넣어 AI가 고치게 합니다. M10 Fast Restart 전까지는 씬을 처음 상태로 다시 불러오고, Fast Restart가 생기면 멈춘 자리에서 이어집니다.
   - **대화 저장**: 대화 기록은 Claude Code가 관리하는 세션 파일에 남으므로 엔진을 껐다 켜도 이어 갈 수 있고, DevTools에는 "새 대화" 버튼을 둡니다.
+- **진행 (1단계)**: DevTools `AI Chat` 창(`Enter`로 열고 입력줄에 커서, `Esc`로 게임 복귀, `Stop`·`New Chat`), `agent::AiChatSession`(Claude Code CLI를 stream-json 자식 프로세스로 실행, 응답 스트리밍·도구 호출/결과 표시·중지·종료 감지), `platform::ChildProcess`(stdin/stdout 파이프, Windows는 kill-on-close 잡 오브젝트·`.cmd` 실행), 채팅 전용 에이전트 서버(포트 자동) + MCP 설정 자동 생성, 메시지마다 상태 머리말, 대화 ID를 실행 파일 옆 `ai_chat` 폴더에 저장해 다음 실행에서 이어 감, 한글 글꼴 병합(Windows 맑은 고딕). 허용 밖 명령의 승인 버튼과 재빌드 후 재시작은 다음 단계입니다. 가짜 CLI(`plana_test_fake_claude`)로 대화·중지·종료를 검사합니다.
 - **완료 조건 (Exit Criteria)**
   - 창 모드 DevTools에서 `Enter` → 입력 → AI 답이 흘러나오며 표시되고, AI가 MCP 도구로 바꾼 값이 다음 프레임 화면에 반영됨(사용자 손 확인 + 녹화 클립)
   - Claude Code 대신 정해진 응답을 내는 가짜 프로세스로 채팅 패널의 스트림 해석·도구 호출 표시·중지·권한 질문을 검사하는 Headless 회귀 테스트 통과(CI에는 Claude 로그인 불필요)
@@ -539,5 +540,5 @@ flowchart TB
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **AI 채팅 1단계**: DevTools `Enter` 채팅 패널 + 로컬 Claude Code 연결(엔진 MCP 자동 연결)부터 만들고, 그다음 재빌드 후 재시작 흐름을 붙입니다. Stage 2 샘플 작업에 바로 씁니다.
+- **AI 채팅 2단계**: 1단계(DevTools `Enter` 채팅 + 로컬 Claude Code + 엔진 MCP 자동 연결)를 실제 PC에서 써 본 결과를 반영하고, 허용 밖 명령 승인 버튼과 재빌드 후 재시작 흐름을 붙입니다. Stage 2 샘플 작업에 바로 씁니다.
 - **Stage 2 시작**: Stage 2 후보 중 첫 묶음(마네킹 선택, 발사 방식, 1인칭 카메라·마우스 잠금·조준점)을 정하고 Third Person Sample부터 만듭니다. Stage 2가 끝나면 그 결과로 M9 범위를 다시 정합니다.

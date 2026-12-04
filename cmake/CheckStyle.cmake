@@ -279,7 +279,8 @@ set(EXTERNAL_NAMES
     "SampleCmpLevelZero"  # Slang texture method
     "SessionDesc" "TargetDesc" "SlangGlobalSessionDesc"  # Slang
     "TracyCZoneCtx"  # Tracy
-    "MultiByteToWideChar"  # Win32
+    "MultiByteToWideChar" "InitializeProcThreadAttributeList" "UpdateProcThreadAttribute"
+    "DeleteProcThreadAttributeList"  # Win32
     "RelWithDebInfo"  # CMake build type
     "UniVRM"  # VRM's Unity importer
 )
