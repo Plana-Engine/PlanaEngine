@@ -652,6 +652,23 @@ using rhi::ShaderStage;
     Out.push_back(Graphics("PbrDoubleSidedPipeline", &Pipes::PbrDoubleSidedPipeline, [](const Shaders& S) {
         return PbrOpaqueDescription(S, CullMode::None, "PbrDoubleSidedPipeline");
     }));
+    // Wireframe visualization mode: triangle edges drawn over the opaque surfaces (needs fillModeNonSolid, so a device
+    // without it only loses that mode).
+    Out.push_back(Graphics(
+        "PbrWireframePipeline",
+        &Pipes::PbrWireframePipeline,
+        [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description =
+                PbrOpaqueDescription(S, CullMode::None, "PbrWireframePipeline");
+            Description.Wireframe = true;
+            Description.DepthWriteEnable = false;
+            Description.DepthBiasEnable = true;
+            Description.DepthBiasConstantFactor = -4.0f;
+            Description.DepthBiasSlopeFactor = -1.5f;
+            return Description;
+        },
+        false
+    ));
     Out.push_back(
         Graphics("PbrTransparentSingleSidedPipeline", &Pipes::PbrTransparentSingleSidedPipeline, [](const Shaders& S) {
             return PbrTransparentDescription(S, CullMode::Back, "PbrTransparentSingleSidedPipeline");

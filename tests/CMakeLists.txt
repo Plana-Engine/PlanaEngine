@@ -19,6 +19,7 @@ add_executable(plana_tests
     TestCanonicalJson.cpp
     TestCaptureDeterminism.cpp
     TestCaptureMetadata.cpp
+    TestVisualizationModes.cpp
     TestCoreFoundation.cpp
     TestCoreMemory.cpp
     TestCoreReflection.cpp

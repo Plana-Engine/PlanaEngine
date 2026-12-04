@@ -39,9 +39,13 @@ namespace {
 static_assert(static_cast<u32>(asset::ShadingModelId::Toon) <= interop::InstanceOverrideModelMask);
 static_assert(static_cast<u32>(RenderShadingModelOverride::Toon) - 1u <= interop::InstanceOverrideModelMask);
 
-// Debug views that show data rather than the lit image (every view except Lit and the tinted CsmCascades).
-bool IsRawDebugView(u32 DebugViewMode) noexcept {
-    return DebugViewMode != interop::DebugViewLit && DebugViewMode != interop::DebugViewCsmCascades;
+// Visualization modes that show data rather than a lit image. Lit, the tinted CsmCascades and the two lighting modes
+// (lighting on gray surfaces) keep exposure and the post chain.
+bool IsRawVisualizationMode(u32 VisualizationMode) noexcept {
+    return VisualizationMode != interop::VisualizationModeLit &&
+        VisualizationMode != interop::VisualizationModeCsmCascades &&
+        VisualizationMode != interop::VisualizationModeLightingOnly &&
+        VisualizationMode != interop::VisualizationModeDetailLighting;
 }
 
 // GpuFogParams.Flags bits above the beam method (keep in sync with Volumetrics.slang).
@@ -1441,7 +1445,7 @@ struct Renderer::ImplState {
     bool PrepareVolumetrics(const CameraData& Camera, u32 RingSlot, u32 ViewW, u32 ViewH) {
         FogActive = false;
         const RenderVolumetricSettings& Fog = ActiveScene.Volumetrics;
-        if (!Fog.Enabled || IsRawDebugView(ActiveScene.PostProcess.DebugViewMode)) {
+        if (!Fog.Enabled || IsRawVisualizationMode(ActiveScene.PostProcess.VisualizationMode)) {
             FogHistoryValid = false;
             return true;
         }
@@ -2470,7 +2474,7 @@ struct Renderer::ImplState {
                 core::Vec4{Capture.NearFarTangent.x, Capture.NearFarTangent.y, Capture.NearFarTangent.z, 1.0f};
             FaceGlobals.PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
             FaceGlobals.ScreenOcclusionBindless = rhi::Device::InvalidBindlessIndex;
-            FaceGlobals.DebugViewMode = 0;
+            FaceGlobals.VisualizationMode = 0;
             FaceGlobals.ClusterTilesX = 0;
             FaceGlobals.ReflectionProbeBufferBindless = rhi::Device::InvalidBindlessIndex;
             FaceGlobals.ReflectionProbeCount = 0;
@@ -2583,7 +2587,7 @@ struct Renderer::ImplState {
         u32 ResolvedHdrBindless{0};
         AntiAliasingMode AaMode{};
         RenderPostProcessSettings PostConfig{};
-        bool RawDebugView{false};
+        bool RawVisualizationMode{false};
         // Occlusion culling visibility words and depth pyramid (valid only when RunOcclusionCulling).
         RenderGraphBufferHandle RenderGraphOcclusionVisibility{};
         RenderGraphBufferHandle RenderGraphDepthPyramid{};
@@ -2641,12 +2645,20 @@ struct Renderer::ImplState {
     void AddPrepassAndOcclusionPasses(FrameState& F);
     // Pass 7: HDR opaque PBR + skybox (MRT: HdrSceneColor + VelocityBuffer + depth).
     void AddOpaquePass(FrameState& F);
+    void DrawWireframeOverlay(
+        rhi::CommandList& PassCommand,
+        PbrPushConstants Push,
+        u32 RingSlot,
+        u32 PbrInstanceCount,
+        u32 IndirectSliceCapacity,
+        bool IncludeOcclusionLateViews
+    );
     // Pass 7a-7c (optional): Toon outline, sorted transparent PBR, eye / eyebrow see-through over bangs.
     void AddOutlineTransparentAndSeeThroughPasses(FrameState& F);
     // Pass 7d (optional): volumetric fog and ray-marched spot beams, before TAA.
     void AddVolumetricFogPasses(FrameState& F);
     void AddParticlePass(FrameState& F);
-    // Pass 8-8b: TAA resolve, debug-view post settings, then Bokeh depth of field.
+    // Pass 8-8b: TAA resolve, visualization mode post settings, then Bokeh depth of field.
     void AddTaaAndDofPasses(FrameState& F);
     // Pass 8c (optional): motion blur along the velocity buffer, after depth of field.
     void AddMotionBlurPass(FrameState& F);
@@ -3481,6 +3493,7 @@ void Renderer::ImplState::AppendObjectInstances(
 
         u32 InstanceFlags = (Object.CastShadows && !Slice.AlphaBlend) ? interop::InstanceFlagCastShadow : 0u;
         InstanceFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
+        InstanceFlags |= (ChosenLod & interop::InstanceLodLevelMask) << interop::InstanceLodLevelShift;
         if (Object.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
             const u32 OverrideModel = static_cast<u32>(Object.ShadingOverride) - 1u;
             InstanceFlags |= interop::InstanceFlagOverrideShading |
@@ -3940,7 +3953,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
     Globals.ShadowNormalBias = ActiveScene.Environment.ShadowNormalBias;
     Globals.ShadowPcfRadius = 1.25f / static_cast<f32>(std::max(1u, ShadowMapResolution));
-    Globals.DebugViewMode = ActiveScene.PostProcess.DebugViewMode;
+    Globals.VisualizationMode = ActiveScene.PostProcess.VisualizationMode;
     Globals.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
     Globals.BonePaletteBufferBindless = BonePaletteBindless[RingSlot];
     Globals.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
@@ -5118,6 +5131,40 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
     }
 }
 
+// Wireframe visualization mode: the triangle edges of every opaque instance (both cull slices) on top of the dark
+// surfaces the opaque draws just wrote.
+void Renderer::ImplState::DrawWireframeOverlay(
+    rhi::CommandList& PassCommand,
+    PbrPushConstants Push,
+    u32 RingSlot,
+    u32 PbrInstanceCount,
+    u32 IndirectSliceCapacity,
+    bool IncludeOcclusionLateViews
+) {
+    Push.PassFlags = interop::PassFlagWireframe;
+    PassCommand.BindGraphicsPipeline(Pipelines.PbrWireframePipeline);
+    PassCommand.PushConstants(Pipelines.PbrWireframePipeline, &Push, sizeof(Push), 0);
+    const u32 ViewCount = IncludeOcclusionLateViews ? 4u : 2u;
+    const std::array<u32, 4> Views{
+        interop::IndirectViewMainSingleSided,
+        interop::IndirectViewMainDoubleSided,
+        interop::IndirectViewMainLateSingleSided,
+        interop::IndirectViewMainLateDoubleSided,
+    };
+    for (u32 ViewIndex = 0u; ViewIndex < ViewCount; ++ViewIndex) {
+        const u32 View = Views[ViewIndex];
+        PassCommand.DrawIndexedIndirectCount(
+            IndirectBuffers[RingSlot],
+            static_cast<u64>(View) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
+            DrawCountBuffers[RingSlot],
+            View * sizeof(u32),
+            PbrInstanceCount
+        );
+        ++LastStats.DrawCalls;
+        LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+    }
+}
+
 void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     u32& PbrInstanceCount = F.PbrInstanceCount;
     bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
@@ -5144,6 +5191,8 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
 
     const bool RunOcclusionCulling = F.RunOcclusionCulling;
+    const bool DrawWireframe = ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeWireframe &&
+        Pipelines.PbrWireframePipeline.IsValid();
 
     // Pass 7: HDR Opaque PBR + Skybox Pass (MRT: HdrSceneColor + VelocityBuffer + Depth)
     Graph.AddPass(
@@ -5185,7 +5234,8 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
          PbrInstanceCount,
          IndirectSliceCapacity,
          HasDoubleSidedInstances,
-         RunOcclusionCulling](rhi::CommandList& PassCommand) {
+         RunOcclusionCulling,
+         DrawWireframe](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
 
             if (PbrInstanceCount > 0u) {
@@ -5247,6 +5297,16 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                     if (HasDoubleSidedInstances) {
                         DrawLate(Pipelines.PbrDoubleSidedPipeline, interop::IndirectViewMainLateDoubleSided);
                     }
+                }
+                if (DrawWireframe) {
+                    DrawWireframeOverlay(
+                        PassCommand,
+                        PbrPush,
+                        RingSlot,
+                        PbrInstanceCount,
+                        IndirectSliceCapacity,
+                        RunOcclusionCulling
+                    );
                 }
             }
 
@@ -5626,7 +5686,7 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
     u32& ResolvedHdrBindless = F.ResolvedHdrBindless;
     AntiAliasingMode& AaMode = F.AaMode;
     RenderPostProcessSettings& PostConfig = F.PostConfig;
-    bool& RawDebugView = F.RawDebugView;
+    bool& RawVisualizationMode = F.RawVisualizationMode;
 
     // Pass 8 (Optional): Temporal Anti-Aliasing (TAA) Resolve Pass
     RenderGraphResolvedHdr = RenderGraphHdrColor;
@@ -5680,11 +5740,11 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
         TaaHistoryValid = false;
     }
 
-    // Data debug views (normals, material, occlusion, Toon terms) show raw shader values: no exposure, bloom,
-    // depth of field or color grading, and a near-identity tone curve. Lit and CsmCascades keep the full look.
+    // Data visualization modes (normals, material, occlusion, Toon terms, ...) show raw shader values: no exposure,
+    // bloom, depth of field or color grading, and a near-identity tone curve (IsRawVisualizationMode).
     PostConfig = ActiveScene.PostProcess;
-    RawDebugView = IsRawDebugView(PostConfig.DebugViewMode);
-    if (RawDebugView) {
+    RawVisualizationMode = IsRawVisualizationMode(PostConfig.VisualizationMode);
+    if (RawVisualizationMode) {
         PostConfig.DepthOfField.Enabled = false;
         PostConfig.MotionBlur.Enabled = false;
         PostConfig.Bloom.Enabled = false;
@@ -6024,7 +6084,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     u32& ResolvedHdrBindless = F.ResolvedHdrBindless;
     AntiAliasingMode& AaMode = F.AaMode;
     RenderPostProcessSettings& PostConfig = F.PostConfig;
-    bool& RawDebugView = F.RawDebugView;
+    bool& RawVisualizationMode = F.RawVisualizationMode;
     const BloomChainFrame& BloomFrame = F.BloomFrame;
     const BloomChainFrame& DiffusionFrame = F.DiffusionFrame;
     const u32 BloomResultBindless = BloomFrame.ResultBindless;
@@ -6061,7 +6121,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
          BloomResultBindless,
          DiffusionResultBindless,
          PostConfig,
-         RawDebugView](rhi::CommandList& PassCommand) {
+         RawVisualizationMode](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
             PassCommand.BindGraphicsPipeline(Pipelines.ToneMapPipeline);
 
@@ -6070,8 +6130,8 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
             Push.ExposureBufferBindless = ExposureBindless;
             Push.ToneMapOperator = static_cast<u32>(PostConfig.ToneMapper);
             Push.TonyLutBindless = TonyLutBindless;
-            Push.UseExposureBuffer = RawDebugView ? 0u : 1u;
-            Push.ManualExposureScale = RawDebugView ? 1.0f : std::exp2(PostConfig.ExposureCompensationEv);
+            Push.UseExposureBuffer = RawVisualizationMode ? 0u : 1u;
+            Push.ManualExposureScale = RawVisualizationMode ? 1.0f : std::exp2(PostConfig.ExposureCompensationEv);
             Push.BloomTextureBindless = BloomResultBindless;
             Push.BloomIntensity = std::max(PostConfig.Bloom.Intensity, 0.0f);
             if (DiffusionResultBindless != rhi::Device::InvalidBindlessIndex) {

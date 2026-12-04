@@ -14,6 +14,7 @@ struct PbrPushConstants {
 static const uint PassFlagSeeThrough = 1u;      // Toon see-through blend (facing fade)
 static const uint PassFlagNoSceneDepth = 2u;     // prepass depth is bound as an attachment
 static const uint PassFlagNoScreenOcclusion = 4u; // transparent draws: the occlusion texture is the opaque behind
+static const uint PassFlagWireframe = 8u;         // Wireframe visualization mode: line-raster overlay draw
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -239,7 +240,7 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     return Out;
 }
 
-// DebugViewPartRole palette (asset::MaterialPartRole), listed in the render_debug_view Tuning description.
+// VisualizationModePartRole palette (asset::MaterialPartRole), listed in the visualization_mode Tuning description.
 float3 PartRoleDebugColor(uint Role) {
     if (Role == PartRoleFace) {
         return float3(1.0, 0.75, 0.6); // peach
@@ -257,6 +258,53 @@ float3 PartRoleDebugColor(uint Role) {
         return float3(0.2, 0.35, 1.0); // blue
     }
     return float3(0.5, 0.5, 0.5); // None: gray
+}
+
+// ShadingModel visualization palette: gray Lit PBR, orange Toon, cyan Unlit.
+float3 ShadingModelVisualizationColor(uint Model) {
+    if (Model == ShadingModelToon) {
+        return float3(1.0, 0.55, 0.15);
+    } else if (Model == ShadingModelUnlit) {
+        return float3(0.15, 0.85, 1.0);
+    }
+    return float3(0.7, 0.7, 0.7);
+}
+
+// MeshLod visualization palette: white LOD0, green LOD1, yellow LOD2, red LOD3.
+float3 MeshLodVisualizationColor(uint Lod) {
+    if (Lod == 1u) {
+        return float3(0.2, 1.0, 0.2);
+    } else if (Lod == 2u) {
+        return float3(1.0, 0.9, 0.1);
+    } else if (Lod >= 3u) {
+        return float3(1.0, 0.2, 0.15);
+    }
+    return float3(1.0, 1.0, 1.0);
+}
+
+// LightComplexity heat map of the local lights in a cluster: black 0, blue 1, green 2-3, yellow 4-7, red 8+.
+float3 LightCountVisualizationColor(uint Count) {
+    if (Count == 0u) {
+        return float3(0.0, 0.0, 0.0);
+    } else if (Count == 1u) {
+        return float3(0.1, 0.3, 1.0);
+    } else if (Count < 4u) {
+        return float3(0.1, 0.9, 0.2);
+    } else if (Count < 8u) {
+        return float3(1.0, 0.85, 0.1);
+    }
+    return float3(1.0, 0.15, 0.1);
+}
+
+// MotionVectors: hue from the screen direction, brightness from the length (full at 32 pixels per frame).
+float3 MotionVisualizationColor(float2 VelocityPixels) {
+    float Length = length(VelocityPixels);
+    if (Length < 1e-3) {
+        return float3(0.0, 0.0, 0.0);
+    }
+    float2 Direction = VelocityPixels / Length;
+    float3 Hue = saturate(float3(0.5 + 0.5 * Direction.x, 0.5 + 0.5 * Direction.y, 0.5 - 0.5 * Direction.x));
+    return Hue * saturate(Length / 32.0);
 }
 
 [shader("vertex")]
@@ -432,6 +480,19 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)].Sample(Input.Uv0).rgb *
         Material.EmissiveAndNormalScale.xyz;
 
+    // LightingOnly / DetailLighting: light a neutral gray dielectric (DetailLighting keeps the normal map).
+    bool NeutralMaterial = Globals.VisualizationMode == VisualizationModeLightingOnly ||
+                           Globals.VisualizationMode == VisualizationModeDetailLighting;
+    float3 MaterialBaseColor = BaseColor.rgb;
+    if (NeutralMaterial) {
+        BaseColor.rgb = float3(0.5, 0.5, 0.5);
+        Metallic = 0.0;
+        Emissive = float3(0.0, 0.0, 0.0);
+        if (Globals.VisualizationMode == VisualizationModeLightingOnly) {
+            N = GeomN;
+        }
+    }
+
     uint ShadingModel = Material.ShadingModel;
     if ((Instance.Flags & InstanceFlagOverrideShading) != 0u) {
         ShadingModel = (Instance.Flags >> InstanceOverrideModelShift) & InstanceOverrideModelMask;
@@ -456,6 +517,9 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         Surface.BaseColor = BaseColor.rgb;
         Surface.ShadeTextureColor =
             BindlessTextures[NonUniformResourceIndex(Material.CustomBindlessIndex)].Sample(AlbedoUv).rgb;
+        if (NeutralMaterial) {
+            Surface.ShadeTextureColor = BaseColor.rgb;
+        }
         Surface.Emissive = Emissive;
         Surface.N = N;
         Surface.GeomN = GeomN;
@@ -564,20 +628,34 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         }
     }
 
-    if (Globals.DebugViewMode == DebugViewWorldNormal) {
+    float2 Velocity = float2(2.0, 2.0);
+    if (Input.CurrentUnjitteredClip.w > 1e-3 && Input.PreviousUnjitteredClip.w > 1e-3) {
+        float2 CurrentUv =
+            float2((Input.CurrentUnjitteredClip.x / Input.CurrentUnjitteredClip.w) * 0.5 + 0.5,
+                   0.5 - (Input.CurrentUnjitteredClip.y / Input.CurrentUnjitteredClip.w) * 0.5);
+        float2 PreviousUv =
+            float2((Input.PreviousUnjitteredClip.x / Input.PreviousUnjitteredClip.w) * 0.5 + 0.5,
+                   0.5 - (Input.PreviousUnjitteredClip.y / Input.PreviousUnjitteredClip.w) * 0.5);
+        Velocity = CurrentUv - PreviousUv;
+    }
+
+    // Facing-ratio shading for flat-color modes, so shapes stay readable.
+    uint Mode = Globals.VisualizationMode;
+    float VisualizationShape = 0.35 + 0.65 * saturate(dot(N, V));
+    if (Mode == VisualizationModeWorldNormal) {
         FinalHdr = N * 0.5 + 0.5;
-    } else if (Globals.DebugViewMode == DebugViewOrmMaterial) {
+    } else if (Mode == VisualizationModeOrmMaterial) {
         FinalHdr = float3(Ao, Roughness, Metallic);
-    } else if (Globals.DebugViewMode == DebugViewScreenOcclusion) {
+    } else if (Mode == VisualizationModeScreenOcclusion) {
         // Screen-space occlusion: red = AO visibility, green = sun contact shadow visibility.
         FinalHdr = float3(ScreenOcclusion.x, ScreenOcclusion.y, 0.0);
-    } else if (Globals.DebugViewMode == DebugViewToonRamp || Globals.DebugViewMode == DebugViewToonShadow ||
-               Globals.DebugViewMode == DebugViewToonFaceSdf) {
+    } else if (Mode == VisualizationModeToonRamp || Mode == VisualizationModeToonShadow ||
+               Mode == VisualizationModeToonFaceSdf) {
         FinalHdr = ToonDebugColor; // black on non-Toon surfaces
-    } else if (Globals.DebugViewMode == DebugViewPartRole) {
+    } else if (Mode == VisualizationModePartRole) {
         FinalHdr =
             (ShadingModel == ShadingModelToon) ? PartRoleDebugColor(Material.PartRole) : float3(0.05, 0.05, 0.05);
-    } else if (Globals.DebugViewMode == DebugViewCsmCascades) {
+    } else if (Mode == VisualizationModeCsmCascades) {
         float ViewDistance = length(Input.CameraRelativePosition);
         if (ViewDistance < Globals.CascadeSplitsViewZ.x) {
             FinalHdr *= float3(1.2, 0.6, 0.6);
@@ -588,17 +666,36 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         } else {
             FinalHdr *= float3(1.2, 1.1, 0.5);
         }
-    }
-
-    float2 Velocity = float2(2.0, 2.0);
-    if (Input.CurrentUnjitteredClip.w > 1e-3 && Input.PreviousUnjitteredClip.w > 1e-3) {
-        float2 CurrentUv =
-            float2((Input.CurrentUnjitteredClip.x / Input.CurrentUnjitteredClip.w) * 0.5 + 0.5,
-                   0.5 - (Input.CurrentUnjitteredClip.y / Input.CurrentUnjitteredClip.w) * 0.5);
-        float2 PreviousUv =
-            float2((Input.PreviousUnjitteredClip.x / Input.PreviousUnjitteredClip.w) * 0.5 + 0.5,
-                   0.5 - (Input.PreviousUnjitteredClip.y / Input.PreviousUnjitteredClip.w) * 0.5);
-        Velocity = CurrentUv - PreviousUv;
+    } else if (Mode == VisualizationModeUnlit) {
+        FinalHdr = MaterialBaseColor + Emissive;
+    } else if (Mode == VisualizationModeBaseColor) {
+        FinalHdr = MaterialBaseColor;
+    } else if (Mode == VisualizationModeRoughness) {
+        FinalHdr = float3(Roughness, Roughness, Roughness);
+    } else if (Mode == VisualizationModeMetallic) {
+        FinalHdr = float3(Metallic, Metallic, Metallic);
+    } else if (Mode == VisualizationModeShadingModel) {
+        FinalHdr = ShadingModelVisualizationColor(ShadingModel) * VisualizationShape;
+    } else if (Mode == VisualizationModeWireframe) {
+        FinalHdr = ((Push.PassFlags & PassFlagWireframe) != 0u) ? float3(0.3, 0.9, 1.0)
+                                                                 : float3(0.06, 0.06, 0.07) * VisualizationShape;
+    } else if (Mode == VisualizationModeMeshLod) {
+        uint Lod = (Instance.Flags >> InstanceLodLevelShift) & InstanceLodLevelMask;
+        FinalHdr = MeshLodVisualizationColor(Lod) * VisualizationShape;
+    } else if (Mode == VisualizationModeSceneDepth) {
+        // White at the camera, black at 1 km, log scale so near detail stays readable.
+        float ViewDistance = length(Input.CameraRelativePosition);
+        float Near = 1.0 - saturate(log2(1.0 + ViewDistance) / log2(1001.0));
+        FinalHdr = float3(Near, Near, Near);
+    } else if (Mode == VisualizationModeMotionVectors) {
+        float2 VelocityPixels = (Velocity.x > 1.5) ? float2(0.0, 0.0) : Velocity * Globals.ViewportSizeAndInverse.xy;
+        FinalHdr = MotionVisualizationColor(VelocityPixels);
+    } else if (Mode == VisualizationModeLightComplexity) {
+        uint LightCount = 0u;
+        if (Globals.LocalLightCount > 0u) {
+            LightCount = LoadLocalLightCluster(Globals, Input.Position.xy, Input.CameraRelativePosition).y;
+        }
+        FinalHdr = LightCountVisualizationColor(LightCount) * VisualizationShape;
     }
 
     PbrFragmentOutput Out;

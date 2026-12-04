@@ -122,7 +122,7 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
     world::World& WorldRef = Self->ActiveWorld;
     std::vector<std::string> Warnings;
 
-    // 1. Engine Tuning (tone mapper, debug view, exposure, anti-aliasing, ...).
+    // 1. Engine Tuning (tone mapper, visualization mode, exposure, anti-aliasing, ...).
     if (Metadata.contains("tuning") && Metadata["tuning"].is_object()) {
         // A capture from another commit can name fields this build lacks: report it and keep the rest of the view.
         std::string TuningError;

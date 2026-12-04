@@ -1,0 +1,21 @@
+#pragma once
+
+namespace plana::world {
+class TuningStore;
+}
+
+namespace plana::devtools {
+
+// DevTools "View" menu: the engine Tuning Visualization mode (what the viewport shows) and the debug-draw show flags
+// (physics colliders, skeleton, ...). Changes are live only; they reach a tuning file only when the engine Tuning is
+// saved for another change.
+void DrawViewMenu(world::TuningStore& Tuning);
+
+// Unreal-style Alt+number keys for the common Visualization modes (Alt+2 Wireframe, Alt+3 Unlit, Alt+4 Lit, ...).
+// Call once per ImGui frame, outside text input.
+void HandleViewHotkeys(world::TuningStore& Tuning);
+
+// Menu bar label of the active mode ("" for Lit), so a non-Lit viewport is never mistaken for the real image.
+[[nodiscard]] const char* GetVisualizationModeBadge(const world::TuningStore& Tuning);
+
+}  // namespace plana::devtools
