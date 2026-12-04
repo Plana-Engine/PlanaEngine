@@ -86,6 +86,9 @@ struct ThirdPersonCameraComponent {
     world::EntityRef Focus{};
 
     std::string TuningProfile = "default";
+    // Window mode: lock the mouse while this rig is active so look needs no held button (Esc unlocks, a click in
+    // the view locks again). Off = look by dragging with the right mouse button.
+    bool LockMouse = false;
 
     core::Degrees OrbitYawDeg{0.0f};
     core::Degrees OrbitPitchDeg{16.0f};
@@ -104,6 +107,27 @@ struct ThirdPersonCameraComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// First-person camera (on an entity with Camera): sits at the target's eye position and turns with the look input.
+// Look sensitivity, pitch limits and the field of view (BaseFovDeg) come from the same camera tuning profile as the
+// spring arm (CameraTuningParams); the spring-arm fields of the profile are unused. The target character's
+// ReferenceYawRad follows the camera yaw, so movement is relative to where the player looks.
+struct FirstPersonCameraComponent {
+    bool Enabled = true;
+    // The character the camera rides on (saved as its Uuid).
+    world::EntityRef Target{};
+    std::string TuningProfile = "default";
+    // Same as ThirdPersonCamera.LockMouse; first-person look is usually played with the mouse locked.
+    bool LockMouse = true;
+    // Eye position relative to the target's Transform position (the character's feet), in world axes.
+    core::Vec3 EyeOffsetM{0.0f, 1.6f, 0.0f};
+
+    core::Degrees YawDeg{0.0f};
+    // Positive looks down, as with ThirdPersonCamera.OrbitPitchDeg.
+    core::Degrees PitchDeg{0.0f};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Instance-owned 3rd-Person Spring-Arm Camera Rig supporting Jolt sphere-sweep wall avoidance,
 // smooth named profile transitions, optional focus-entity tracking, and speed-linked dynamic FOV.
 class CameraRigSystem {
@@ -117,8 +141,8 @@ public:
         return Tuning;
     }
 
-    // Updates all enabled ThirdPersonCameraComponent entities deterministically.
-    // Returns true if at least one active 3rd-person camera rig updated.
+    // Updates all enabled ThirdPersonCameraComponent and FirstPersonCameraComponent entities deterministically.
+    // Returns true if at least one camera rig updated.
     [[nodiscard]] bool Step(
         world::World& TargetWorld,
         const physics::PhysicsWorld& Physics,
@@ -126,11 +150,17 @@ public:
         f32 DeltaSec
     );
 
+    // True when a rig updated by the last Step asked for the mouse to be locked (LockMouse).
+    [[nodiscard]] bool WantsMouseLock() const noexcept {
+        return LastMouseLockRigCount > 0u;
+    }
+
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
     CameraTuningStore Tuning;
     u32 LastActiveRigCount = 0;
+    u32 LastMouseLockRigCount = 0;
 };
 
 }  // namespace plana::runtime

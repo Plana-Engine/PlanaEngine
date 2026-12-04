@@ -46,6 +46,64 @@ namespace {
     return Out;
 }
 
+// Places every enabled first-person camera at its target's eyes and turns it by the look input. Returns how many
+// cameras were updated; OutMouseLockCount counts those with LockMouse.
+[[nodiscard]] u32 StepFirstPersonCameras(
+    world::World& TargetWorld,
+    const CameraTuningStore& Tuning,
+    const core::Vec2& LookDelta,
+    u32& OutMouseLockCount
+) {
+    u32 ActiveCount = 0;
+    TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, FirstPersonCameraComponent>(
+        [&](world::EntityId /*CameraEntity*/,
+            world::TransformComponent& CameraTransform,
+            world::CameraComponent& Camera,
+            FirstPersonCameraComponent& Rig) {
+            if (!Rig.Enabled) {
+                return;
+            }
+            const world::EntityId TargetEntity = TargetWorld.Resolve(Rig.Target);
+            if (!TargetEntity.IsValid()) {
+                return;
+            }
+            const auto* TargetTransform = TargetWorld.TryGet<world::TransformComponent>(TargetEntity);
+            if (TargetTransform == nullptr) {
+                return;
+            }
+            ++ActiveCount;
+            OutMouseLockCount += Rig.LockMouse ? 1u : 0u;
+            const CameraTuningParams& Params = Tuning.GetProfile(Rig.TuningProfile);
+            // Same look convention as the spring arm: +Z forward at yaw 0, screen-right = -X, positive pitch looks
+            // down.
+            if (glm::dot(LookDelta, LookDelta) > 1e-6f) {
+                Rig.YawDeg =
+                    WrapSignedDegrees(Rig.YawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit});
+                Rig.PitchDeg = std::clamp(
+                    Rig.PitchDeg + core::Degrees{LookDelta.y * Params.LookSensitivityDegPerUnit},
+                    Params.PitchMinDeg,
+                    Params.PitchMaxDeg
+                );
+            }
+            if (auto* CharacterController = TargetWorld.TryGet<physics::CharacterControllerComponent>(TargetEntity)) {
+                CharacterController->ReferenceYawRad = core::ToRadians(Rig.YawDeg);
+            }
+
+            const f32 YawRad = core::ToRadians(Rig.YawDeg).Value;
+            const f32 PitchRad = core::ToRadians(Rig.PitchDeg).Value;
+            const core::Vec3 LookDirection{
+                std::sin(YawRad) * std::cos(PitchRad),
+                -std::sin(PitchRad),
+                std::cos(YawRad) * std::cos(PitchRad),
+            };
+            Camera.FovYDegrees = Params.BaseFovDeg;
+            CameraTransform.Position = TargetTransform->Position.Translated(Rig.EyeOffsetM);
+            CameraTransform.SetLookAt(CameraTransform.Position.Translated(LookDirection));
+        }
+    );
+    return ActiveCount;
+}
+
 }  // namespace
 
 const core::TypeDescriptor& CameraTuningParams::DescribeType() {
@@ -99,6 +157,7 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
                 "unset = the target"
             )
             .Field("TuningProfile", &ThirdPersonCameraComponent::TuningProfile)
+            .Field("LockMouse", &ThirdPersonCameraComponent::LockMouse)
             .Field("OrbitYawDeg", &ThirdPersonCameraComponent::OrbitYawDeg)
             .Field("OrbitPitchDeg", &ThirdPersonCameraComponent::OrbitPitchDeg)
             .Field("CurrentArmLengthM", &ThirdPersonCameraComponent::CurrentArmLengthM, TelemetryFlags)
@@ -118,8 +177,31 @@ bool CameraTuningTraits::Validate(const Params& P, std::string& OutError) {
     return true;
 }
 
+const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<FirstPersonCameraComponent>(
+            "FirstPersonCamera",
+            "First-person camera at the target character's eyes, turned by the look input."
+        )
+            .Field("Enabled", &FirstPersonCameraComponent::Enabled)
+            .Field(
+                "Target",
+                &FirstPersonCameraComponent::Target,
+                core::FieldFlags::Default,
+                "Uuid of the character the camera rides on"
+            )
+            .Field("TuningProfile", &FirstPersonCameraComponent::TuningProfile)
+            .Field("LockMouse", &FirstPersonCameraComponent::LockMouse)
+            .Field("EyeOffsetM", &FirstPersonCameraComponent::EyeOffsetM)
+            .Field("YawDeg", &FirstPersonCameraComponent::YawDeg)
+            .Field("PitchDeg", &FirstPersonCameraComponent::PitchDeg)
+            .Build();
+    return Descriptor;
+}
+
 void CameraRigSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<ThirdPersonCameraComponent>();
+    TargetWorld.RegisterComponent<FirstPersonCameraComponent>();
 }
 
 bool CameraRigSystem::Step(
@@ -131,6 +213,7 @@ bool CameraRigSystem::Step(
     PLANA_PROFILE_SCOPE("CameraRigSystem::Step");
     const f32 SafeDeltaSec = std::max(0.0f, DeltaSec);
     u32 ActiveCount = 0;
+    u32 MouseLockCount = 0;
 
     TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
         [&](world::EntityId /*CameraEntity*/,
@@ -150,6 +233,7 @@ bool CameraRigSystem::Step(
             }
 
             ++ActiveCount;
+            MouseLockCount += Rig.LockMouse ? 1u : 0u;
             const CameraTuningParams& TargetParams = Tuning.GetProfile(Rig.TuningProfile);
             if (!Rig.HasInitializedBlend) {
                 Rig.ActiveBlendTargetProfile = Rig.TuningProfile;
@@ -289,7 +373,9 @@ bool CameraRigSystem::Step(
         }
     );
 
+    ActiveCount += StepFirstPersonCameras(TargetWorld, Tuning, LookDelta, MouseLockCount);
     LastActiveRigCount = ActiveCount;
+    LastMouseLockRigCount = MouseLockCount;
     return ActiveCount > 0u;
 }
 
@@ -297,6 +383,7 @@ nlohmann::json CameraRigSystem::Inspect() const {
     return nlohmann::json{
         {"subsystem", "plana::runtime::CameraRigSystem"},
         {"active_rigs", LastActiveRigCount},
+        {"wants_mouse_lock", WantsMouseLock()},
         {"tuning", Tuning.Inspect()},
     };
 }

@@ -54,6 +54,7 @@ add_executable(plana_tests
     TestCharacterRenderM6.cpp
     TestVehicleCharacterSandbox.cpp
     TestThirdPersonSample.cpp
+    TestFirstPersonSample.cpp
     TestWorldEcsAndScene.cpp
 )
 plana_add_windows_exe_resources(plana_tests)
@@ -88,6 +89,7 @@ target_link_libraries(plana_tests
         plana::cli_lib
         plana::games::vehicle_sandbox
         plana::games::third_person_sample
+        plana::games::first_person_sample
         $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
         $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>
 )

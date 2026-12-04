@@ -1,0 +1,2642 @@
+{
+  "required_game_module": "FirstPersonSample",
+  "scene_name": "first_person_sample",
+  "schema_version": 3,
+  "entities": [
+    {
+      "name": "SunAndSky",
+      "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000b02",
+      "components": {
+        "DirectionalLight": {
+          "color": [1.0, 0.96, 0.9],
+          "illuminance_lux": 97300.0,
+          "shadow_cascade_count": 4,
+          "shadow_map_resolution": 1024,
+          "shadow_max_distance": 80.0,
+          "shadow_normal_bias": 0.025,
+          "sun_direction": [0.45, 0.78, -0.43]
+        },
+        "Environment": {
+          "ground_color": [0.16, 0.15, 0.14],
+          "sky_horizon_color": [0.6, 0.76, 0.95],
+          "sky_luminance_nits": 27800.0,
+          "sky_zenith_color": [0.1, 0.28, 0.7]
+        }
+      }
+    },
+    {
+      "name": "Ground",
+      "tag": "Course",
+      "uuid": "00000000-0000-4000-8000-000000000b03",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, -0.5, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Concrete"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "engine://materials/checker",
+          "mesh_asset_path": "engine://primitives/plane",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.55, 0.57, 0.6, 1.0],
+          "uv_scale": [40.0, 40.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 0.0, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [80.0, 1.0, 80.0]
+        }
+      }
+    },
+    {
+      "name": "Player",
+      "tag": "Player",
+      "uuid": "00000000-0000-4000-8000-000000000b00",
+      "components": {
+        "CharacterController": {
+          "enabled": true,
+          "player_controlled": true,
+          "tuning_profile": "default"
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "PlayerCamera",
+      "tag": "PlayerCamera",
+      "uuid": "00000000-0000-4000-8000-000000000b01",
+      "components": {
+        "Camera": {
+          "exposure_ev100": 14.5,
+          "far_plane": 600.0,
+          "fov_y_degrees": 75.0,
+          "near_plane": 0.05,
+          "primary": true
+        },
+        "FirstPersonCamera": {
+          "enabled": true,
+          "eye_offset_m": [0.0, 1.6, 0.0],
+          "lock_mouse": true,
+          "pitch_deg": 0.0,
+          "target": "00000000-0000-4000-8000-000000000b00",
+          "tuning_profile": "first_person",
+          "yaw_deg": 0.0
+        },
+        "ProjectileLauncher": {
+          "enabled": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 1.6, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "CrosshairHorizontal",
+      "tag": "ViewModel",
+      "uuid": "00000000-0000-4000-8000-000000000b04",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": false,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "Unlit",
+          "tint_color": [0.95, 0.95, 0.95, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.3],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.008, 0.0012, 0.0005]
+        }
+      }
+    },
+    {
+      "name": "CrosshairVertical",
+      "tag": "ViewModel",
+      "uuid": "00000000-0000-4000-8000-000000000b05",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": false,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "Unlit",
+          "tint_color": [0.95, 0.95, 0.95, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.3],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.0012, 0.008, 0.0005]
+        }
+      }
+    },
+    {
+      "name": "GunBody",
+      "tag": "ViewModel",
+      "uuid": "00000000-0000-4000-8000-000000000b06",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": false,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.18, 0.19, 0.21, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [-0.2, -0.17, 0.4],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.07, 0.09, 0.32]
+        }
+      }
+    },
+    {
+      "name": "GunGrip",
+      "tag": "ViewModel",
+      "uuid": "00000000-0000-4000-8000-000000000b07",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": false,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.18, 0.19, 0.21, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [-0.2, -0.24, 0.31],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.05, 0.12, 0.06]
+        }
+      }
+    },
+    {
+      "name": "GunBarrel",
+      "tag": "ViewModel",
+      "uuid": "00000000-0000-4000-8000-000000000b08",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": false,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/cylinder",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.95, 0.55, 0.18, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [-0.2, -0.15, 0.62],
+          "local_rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.035, 0.16, 0.035]
+        }
+      }
+    },
+    {
+      "name": "WallBlock1_1",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b09",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-1.25, 0.25, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock1_2",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b0a",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-0.75, 0.25, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock1_3",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b0b",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-0.25, 0.25, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock1_4",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b0c",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.25, 0.25, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock1_5",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b0d",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.75, 0.25, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock1_6",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b0e",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [1.25, 0.25, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock2_1",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b0f",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-1.25, 0.75, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock2_2",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b10",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-0.75, 0.75, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock2_3",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b11",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-0.25, 0.75, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock2_4",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b12",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.25, 0.75, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock2_5",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b13",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.75, 0.75, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock2_6",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b14",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [1.25, 0.75, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock3_1",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b15",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-1.25, 1.25, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock3_2",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b16",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-0.75, 1.25, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock3_3",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b17",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-0.25, 1.25, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock3_4",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b18",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.25, 1.25, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock3_5",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b19",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.75, 1.25, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock3_6",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b1a",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [1.25, 1.25, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock4_1",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b1b",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-1.25, 1.75, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock4_2",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b1c",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-0.75, 1.75, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock4_3",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b1d",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-0.25, 1.75, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock4_4",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b1e",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.25, 1.75, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock4_5",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b1f",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.75, 1.75, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "WallBlock4_6",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b20",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [1.25, 1.75, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "PyramidBlock1_1",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b21",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-5.25, 0.25, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "PyramidBlock1_2",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b22",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-4.75, 0.25, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "PyramidBlock1_3",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b23",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-4.25, 0.25, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "PyramidBlock1_4",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b24",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-3.75, 0.25, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "PyramidBlock2_1",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b25",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-5.0, 0.75, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "PyramidBlock2_2",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b26",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-4.5, 0.75, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "PyramidBlock2_3",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b27",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-4.0, 0.75, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "PyramidBlock3_1",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b28",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-4.75, 1.25, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "PyramidBlock3_2",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b29",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-4.25, 1.25, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "PyramidBlock4_1",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b2a",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-4.5, 1.75, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "TowerBlock1",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b2b",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.22, 0.5, 0.92, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [4.5, 0.25, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "TowerBlock2",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b2c",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [4.5, 0.75, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "TowerBlock3",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b2d",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.22, 0.5, 0.92, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [4.5, 1.25, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "TowerBlock4",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b2e",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [4.5, 1.75, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "TowerBlock5",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b2f",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.22, 0.5, 0.92, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [4.5, 2.25, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "TowerBlock6",
+      "tag": "DynamicProp",
+      "uuid": "00000000-0000-4000-8000-000000000b30",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "angular_velocity_rad": [0.0, 0.0, 0.0],
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "linear_velocity": [0.0, 0.0, 0.0],
+          "lock_rotation_x": false,
+          "lock_rotation_y": false,
+          "lock_rotation_z": false,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [4.5, 2.75, 12.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    {
+      "name": "BalconyRamp",
+      "tag": "Course",
+      "uuid": "00000000-0000-4000-8000-000000000b31",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "engine://primitives/ramp",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "ConvexHull",
+          "surface": "Concrete"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/ramp",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-9.0, 0.75, 2.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [3.0, 1.5, 4.0]
+        }
+      }
+    },
+    {
+      "name": "Balcony",
+      "tag": "Course",
+      "uuid": "00000000-0000-4000-8000-000000000b32",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Concrete"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.22, 0.5, 0.92, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-9.0, 0.75, 6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [3.0, 1.5, 4.0]
+        }
+      }
+    },
+    {
+      "name": "PillarLeft",
+      "tag": "Course",
+      "uuid": "00000000-0000-4000-8000-000000000b33",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Cylinder",
+          "surface": "Concrete"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/cylinder",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-2.5, 1.5, 6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.8, 3.0, 0.8]
+        }
+      }
+    },
+    {
+      "name": "PillarRight",
+      "tag": "Course",
+      "uuid": "00000000-0000-4000-8000-000000000b34",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Cylinder",
+          "surface": "Concrete"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/cylinder",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [2.5, 1.5, 6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.8, 3.0, 0.8]
+        }
+      }
+    },
+    {
+      "name": "Backstop",
+      "tag": "Course",
+      "uuid": "00000000-0000-4000-8000-000000000b35",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Concrete"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "engine://materials/checker",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.78, 0.79, 0.81, 1.0],
+          "uv_scale": [24.0, 4.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 2.0, 20.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [24.0, 4.0, 0.6]
+        }
+      }
+    }
+  ]
+}

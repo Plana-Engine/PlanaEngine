@@ -68,6 +68,12 @@ public:
     [[nodiscard]] u32 GetWindowHeight() const noexcept;
     [[nodiscard]] void* GetNativeWindowHandle() const noexcept;
 
+    // Locks the mouse for look controls (window mode): the cursor hides and stays in the window, and mouse motion
+    // keeps arriving as InputFrame::LookDelta even at the screen edge. Losing focus or minimizing unlocks it.
+    // Returns false when there is no window or the OS refuses.
+    [[nodiscard]] bool SetMouseLocked(bool Locked) noexcept;
+    [[nodiscard]] bool IsMouseLocked() const noexcept;
+
     // True once for each PrintScreen key press since the last call (window mode). The CLI turns it into a screenshot
     // (tools/cli ScreenshotKey). Kept apart from InputFrame keys: Windows sends PrintScreen down and up in one poll.
     [[nodiscard]] bool ConsumeScreenshotKeyPress() noexcept;
