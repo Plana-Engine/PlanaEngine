@@ -143,6 +143,7 @@ nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
     }
 
     nlohmann::json Result{
+        {"blend_velocity_half_life_sec", Profile.BlendVelocityHalfLifeSec},
         {"locomotion_blend_space_2d", std::move(SamplesArray)},
         {"locomotion_notifies", std::move(NotifiesArray)},
         {"states", std::move(StatesObject)},
@@ -167,6 +168,15 @@ bool ParseProfileFromJson(
 
     AnimationGraphProfile Parsed{};
     Parsed.Name = std::string(Name);
+
+    if (Object.contains("blend_velocity_half_life_sec")) {
+        const nlohmann::json& HalfLife = Object["blend_velocity_half_life_sec"];
+        if (!HalfLife.is_number() || !std::isfinite(HalfLife.get<f32>()) || HalfLife.get<f32>() < 0.0f) {
+            OutError = "blend_velocity_half_life_sec must be a finite number >= 0";
+            return false;
+        }
+        Parsed.BlendVelocityHalfLifeSec = HalfLife.get<f32>();
+    }
 
     if (Object.contains("locomotion_blend_space_2d")) {
         if (!Object["locomotion_blend_space_2d"].is_array()) {

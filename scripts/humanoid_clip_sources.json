@@ -1,5 +1,5 @@
 {
-  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to build/mocap_downloads/: 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database.",
+  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to build/mocap_downloads/: 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral and 100STYLE/Rushed) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database.",
   "clips": [
     {
       "file": "100style/Neutral/Neutral_ID.bvh",
@@ -58,6 +58,29 @@
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FR",
       "travel": [0.0, 1.0],
       "window_sec": [5.95, 70.45]
+    },
+    {
+      "align_gait": true,
+      "animation": "Jog_Fwd_Loop",
+      "file": "ual/UAL1_Standard_RM.glb",
+      "find_loop": false,
+      "fps": 60,
+      "license": "CC0 1.0",
+      "name": "RunFast",
+      "source_label": "Quaternius Universal Animation Library (Standard), animation Jog_Fwd_Loop",
+      "travel": [0.0, 1.0]
+    },
+    {
+      "file": "100style/Rushed/Rushed_FW.bvh",
+      "fps": 60,
+      "license": "CC BY 4.0",
+      "max_loop_sec": 1.2,
+      "max_turn_deg": 24.0,
+      "min_speed_mps": 1.5,
+      "name": "WalkFast",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Rushed style, take FW",
+      "travel": [0.0, 1.0],
+      "window_sec": [5.717, 54.417]
     },
     {
       "animation": "Jump_Start",

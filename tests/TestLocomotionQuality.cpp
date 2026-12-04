@@ -556,4 +556,52 @@ TEST_CASE(
     CHECK(MaxDragM < 0.02f);
 }
 
+TEST_CASE(
+    "Standard mannequin: a sudden speed change moves the blend space over a few ticks",
+    "[anim][blendspace][mannequin]"
+) {
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    anim::AnimationSystem Animation;
+    REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+    const f32 HalfLifeSec = Animation.GetGraphStore().FindProfile("default")->BlendVelocityHalfLifeSec;
+    REQUIRE(HalfLifeSec > 0.0f);
+
+    world::World World;
+    anim::AnimationSystem::RegisterComponents(World);
+    Animation.BindWorldLifecycle(World);
+    const world::EntityId Entity = World.CreateEntity("Mannequin");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
+    Mesh.MeshAssetPath = "mpfb2_human/mesh_7";
+    Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
+    Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+    World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
+
+    const f32 DeltaSec = 1.0f / 60.0f;
+    const auto StepAt = [&](f32 SpeedMps) {
+        auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
+        Driver->LocalMoveVelocity = core::Vec2{0.0f, SpeedMps};
+        Driver->LocomotionSpeedMps = SpeedMps;
+        Animation.Step(World, Assets, Jobs, DeltaSec, true);
+        return World.TryGet<anim::AnimationRuntimeComponent>(Entity)->BlendVelocityMps.y;
+    };
+    // The first pose blends for the current speed at once; a change then eases in with the profile's half-life.
+    CHECK(StepAt(1.6f) == Catch::Approx(1.6f));
+    const f32 Follow = 1.0f - std::exp2(-DeltaSec / HalfLifeSec);
+    CHECK(StepAt(4.0f) == Catch::Approx(1.6f + 2.4f * Follow));
+    f32 Settled = 0.0f;
+    for (int Tick = 0; Tick < 60; ++Tick) {
+        Settled = StepAt(4.0f);
+    }
+    CHECK(Settled == Catch::Approx(4.0f).margin(0.02f));
+    core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
 #endif

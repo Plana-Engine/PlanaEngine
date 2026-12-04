@@ -42,6 +42,10 @@ struct AnimationRuntimeComponent {
     LocomotionAdjustmentState Locomotion;
     // Motion matching playback of the Grounded state (MotionMatching.h), when the graph profile enables it.
     MotionMatchingState MotionMatching;
+    // Velocity the 2D blend space is blended for, chasing the character's (AnimationGraphProfile
+    // BlendVelocityHalfLifeSec).
+    core::Vec2 BlendVelocityMps{0.0f, 0.0f};
+    bool HasBlendVelocity = false;
     bool RagdollDriven = false;
     // Model-space joint matrices of the last evaluation (after IK and SpringBone). Read back on the next tick by
     // runtime systems (foot IK probes, ragdoll activation, camera targets) before anim.step runs again.

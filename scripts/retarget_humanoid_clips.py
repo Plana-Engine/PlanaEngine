@@ -774,8 +774,11 @@ def find_loop(
     max_turn_deg: float,
     window: tuple[float, float] | None,
     travel: list[float] | None = None,
+    min_speed_mps: float = 0.0,
 ) -> tuple[int, int]:
-    """Start and end frame of the best loop: similar poses and velocities, little turning, steady speed."""
+    """Start and end frame of the best loop: similar poses and velocities, little turning, steady speed.
+
+    min_speed_mps skips loops slower than that (a take whose actor speeds up and slows down)."""
     frame_count = len(motion.deltas)
     fps = motion.fps
     locals_ = [local_deltas(d) for d in motion.deltas]
@@ -792,12 +795,16 @@ def find_loop(
         d = v_sub(motion.hips[frame + 1], motion.hips[frame - 1])
         return math.hypot(d[0], d[2]) * fps * 0.5
 
-    best = (float("inf"), first, min(last, first + min_len))
+    best = (float("inf"), -1, -1)
     for start in range(first, last - min_len):
         for end in range(start + min_len, min(last, start + max_len) + 1):
             turn = max(yaws[start : end + 1]) - min(yaws[start : end + 1])
             if math.degrees(turn) > max_turn_deg:
                 break
+            if min_speed_mps > 0.0:
+                moved = v_sub(motion.hips[end], motion.hips[start])
+                if math.hypot(moved[0], moved[2]) * fps / (end - start) < min_speed_mps:
+                    continue
             if travel is not None:
                 # Travel direction in the character's facing frame (+Z forward, +X left) must match the spec.
                 yaw = 0.5 * (yaws[start] + yaws[end])
@@ -812,6 +819,8 @@ def find_loop(
             cost += 20.0 * (motion.hips[start][1] - motion.hips[end][1]) ** 2
             if cost < best[0]:
                 best = (cost, start, end)
+    if best[1] < 0:
+        raise ValueError("no loop matches the spec (window, length, turn, travel and speed limits)")
     return best[1], best[2]
 
 
@@ -825,6 +834,7 @@ def build_clip(motion: HumanoidMotion, spec: dict, mannequin: Mannequin) -> dict
             spec.get("max_turn_deg", 12.0),
             tuple(spec["window_sec"]) if "window_sec" in spec else None,
             spec.get("travel"),
+            spec.get("min_speed_mps", 0.0),
         )
     else:
         window = spec.get("window_sec", [0.0, (len(motion.deltas) - 1) / motion.fps])
@@ -862,7 +872,7 @@ def build_clip(motion: HumanoidMotion, spec: dict, mannequin: Mannequin) -> dict
             hips[k][1] -= height_residual * alpha
         if in_place:
             hips[-1] = list(hips[0])
-    if loop and spec.get("find_loop", True) and span > 1:
+    if loop and spec.get("align_gait", spec.get("find_loop", True)) and span > 1:
         # Start every locomotion loop at the same gait event (left foot furthest along the travel direction), so
         # clips blended with a shared phase keep their legs in step. The loop is closed, so rotating it is seamless.
         travel_dir = spec.get("travel", [0.0, 1.0])

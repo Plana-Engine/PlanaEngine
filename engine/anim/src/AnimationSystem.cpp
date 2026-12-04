@@ -710,8 +710,17 @@ void SampleAnimationGraphPose(
         if (glm::dot(QueryVelocity, QueryVelocity) <= 1e-4f && Animation.LocomotionSpeedMps > 0.02f) {
             QueryVelocity = core::Vec2{0.0f, Animation.LocomotionSpeedMps};
         }
+        const f32 HalfLifeSec = Item.GraphProfile->BlendVelocityHalfLifeSec;
+        if (Run.HasBlendVelocity && HalfLifeSec > 1e-4f) {
+            const f32 Follow = 1.0f - std::exp2(-std::max(0.0f, SafeDeltaSec) / HalfLifeSec);
+            Run.BlendVelocityMps += (QueryVelocity - Run.BlendVelocityMps) * Follow;
+        } else {
+            Run.BlendVelocityMps = QueryVelocity;
+        }
+        Run.HasBlendVelocity = true;
+        const core::Vec2 BlendVelocity = Run.BlendVelocityMps;
 
-        EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);
+        EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, BlendVelocity, Scratch.BlendWeights);
         State.LastBlendWeights2D = Scratch.BlendWeights;
         State.LastBlendClips2D.reserve(Item.GraphProfile->LocomotionSamples2D.size());
         for (const BlendSpaceSample2D& SampleDescription : Item.GraphProfile->LocomotionSamples2D) {
