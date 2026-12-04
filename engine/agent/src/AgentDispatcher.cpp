@@ -61,7 +61,7 @@ nlohmann::json MakeSuccessResponse(const nlohmann::json& Id, nlohmann::json Resu
 
 std::string NormalizeMethodName(std::string_view Name) {
     // Map underscore MCP tool names (e.g. "entity_spawn") to canonical RPC names ("entity.spawn").
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 24> Aliases = {{
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 25> Aliases = {{
         {"world_query", "world.query"},
         {"subsystem_inspect", "subsystem.inspect"},
         {"entity_spawn", "entity.spawn"},
@@ -83,6 +83,7 @@ std::string NormalizeMethodName(std::string_view Name) {
         {"timeline_seek", "timeline.seek"},
         {"timeline_inspect", "timeline.inspect"},
         {"engine_quit", "engine.quit"},
+        {"engine_rebuild_restart", "engine.rebuild_restart"},
         {"material_get", "material.get"},
         {"material_patch", "material.patch"},
         {"material_reset", "material.reset"},
@@ -591,6 +592,25 @@ bool AgentDispatcher::InvokeMethod(
         TargetRuntime.GetPlatform().RequestQuit();
         PLANA_LOG_INFO("Agent", "Received engine.quit request");
         OutResult = nlohmann::json{{"quitting", true}};
+        return true;
+    }
+
+    if (Canonical == "engine.rebuild_restart") {
+        if (!TargetRuntime.IsRebuildRestartAvailable()) {
+            OutErrorCode = RpcExecutionError;
+            OutErrorMessage =
+                "engine.rebuild_restart works only from the DevTools AI chat; ask the user to rebuild "
+                "and restart the engine";
+            return false;
+        }
+        TargetRuntime.RequestRebuildRestart();
+        PLANA_LOG_INFO("Agent", "Received engine.rebuild_restart request");
+        OutResult = nlohmann::json{
+            {"restart_scheduled", true},
+            {"next",
+             "End your reply now. When it ends the engine quits, rebuilds, starts again in the same scene and "
+             "sends you a message with the build result."},
+        };
         return true;
     }
 
@@ -2447,6 +2467,20 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                            "entity_spawn / entity_patch changes are lost (scene_save first to keep them). Quit "
                            "only when the user asks or at the end of a headless batch job; to restart the scene "
                            "use scene_reload instead",
+            .InputSchema = {{"type", "object"}, {"properties", nlohmann::json::object()}},
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .McpName = "engine_rebuild_restart",
+            .RpcMethod = "engine.rebuild_restart",
+            .Kind = AgentToolKind::Control,
+            .Description = "After changing C++ code: when your reply ends, the engine quits, rebuilds its "
+                           "executables, starts again in the same scene and the conversation continues with a "
+                           "message carrying the build result (on a failed build the previous executable starts "
+                           "and the message has the compiler errors). Works only from the DevTools AI chat. "
+                           "Unsaved scene changes are lost, so ask the user about saving first when there are any",
             .InputSchema = {{"type", "object"}, {"properties", nlohmann::json::object()}},
         }
     );

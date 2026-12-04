@@ -15,6 +15,7 @@
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
+#include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::devtools {
@@ -29,8 +30,9 @@ constexpr std::string_view ChatSystemPrompt =
     "capture a frame to check visual changes. Each message starts with a [Plana DevTools] line describing the "
     "current game, scene, selection and simulation tick. Reply in the person's language and keep replies short: the "
     "chat panel is small. Follow AGENTS.md. Save the scene only when the person asks. Do not call engine_quit unless "
-    "the person asks. This executable is running, so a C++ rebuild cannot relink it: after changing C++ say that a "
-    "restart is needed (automatic rebuild and restart is planned).";
+    "the person asks. This executable is running, so do not build it yourself (the link would fail): after changing "
+    "C++ call engine_rebuild_restart and end your reply; the engine rebuilds, restarts in the same scene and sends "
+    "you the build result. Tools outside your allowed list show Allow / Deny buttons to the person.";
 
 // Tools the CLI runs without asking. Edits inside the repository are allowed by the acceptEdits permission mode.
 const std::vector<std::string>& ChatAllowedTools() {
@@ -55,6 +57,7 @@ const std::vector<std::string>& ChatAllowedTools() {
 constexpr ImVec4 UserColor{0.55f, 0.75f, 1.00f, 1.00f};
 constexpr ImVec4 AssistantColor{0.55f, 0.90f, 0.60f, 1.00f};
 constexpr ImVec4 ErrorColor{1.00f, 0.45f, 0.35f, 1.00f};
+constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
 
 [[nodiscard]] std::filesystem::path GetExecutableDirectory() {
     const char* BasePath = SDL_GetBasePath();
@@ -78,6 +81,10 @@ constexpr ImVec4 ErrorColor{1.00f, 0.45f, 0.35f, 1.00f};
 
 [[nodiscard]] std::filesystem::path GetChatStateDirectory() {
     return GetExecutableDirectory() / "ai_chat";
+}
+
+[[nodiscard]] std::filesystem::path GetRestartPlanPath() {
+    return GetChatStateDirectory() / "restart_plan.json";
 }
 
 [[nodiscard]] std::string ReadSavedSessionId() {
@@ -135,7 +142,10 @@ std::string BuildAiChatContextHeader(const AiChatContextInfo& Info) {
 }
 
 AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime)
-    : RuntimePtr(&TargetRuntime) {}
+    : RuntimePtr(&TargetRuntime) {
+    RuntimePtr->SetRebuildRestartAvailable(true);
+    PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath().string());
+}
 
 AiChatPanel::~AiChatPanel() {
     Shutdown();
@@ -146,6 +156,9 @@ void AiChatPanel::RequestInputFocus() noexcept {
 }
 
 void AiChatPanel::Shutdown() {
+    if (RuntimePtr != nullptr) {
+        RuntimePtr->SetRebuildRestartAvailable(false);
+    }
     Chat.Stop();
     if (IpcServer != nullptr) {
         IpcServer->Stop();
@@ -163,7 +176,7 @@ bool AiChatPanel::StartChat() {
         IpcServer = std::make_unique<agent::AgentIpcServer>(*RuntimePtr);
         if (!IpcServer->Start(agent::AgentIpcServerConfig{.Port = 0})) {
             IpcServer.reset();
-            PLANA_LOG_ERROR("DevTools", "AI chat could not start its agent server");
+            Chat.AddNote(agent::AiChatEntryKind::Error, "Could not start the agent server the AI connects to");
             return false;
         }
     }
@@ -176,10 +189,12 @@ bool AiChatPanel::StartChat() {
 #endif
     std::error_code FileError;
     if (!std::filesystem::is_regular_file(PlanaExecutable, FileError)) {
-        PLANA_LOG_ERROR(
-            "DevTools",
-            "AI chat needs the plana CLI next to this executable: '{}'",
-            PlanaExecutable.string()
+        Chat.AddNote(
+            agent::AiChatEntryKind::Error,
+            std::format(
+                "'{}' is missing (build target plana_cli): the AI cannot reach this game",
+                PlanaExecutable.string()
+            )
         );
     }
     const std::filesystem::path McpConfigPath = GetChatStateDirectory() / "mcp_config.json";
@@ -190,7 +205,7 @@ bool AiChatPanel::StartChat() {
             IpcServer->GetBoundPort(),
             Error
         )) {
-        PLANA_LOG_ERROR("DevTools", "AI chat: {}", Error);
+        Chat.AddNote(agent::AiChatEntryKind::Error, Error);
         return false;
     }
 
@@ -245,6 +260,82 @@ void AiChatPanel::SaveSessionIdIfChanged() {
     }
 }
 
+void AiChatPanel::UpdateRebuildRestart() {
+    if (RuntimePtr->TakeRebuildRestartRequest()) {
+        RestartRequested = true;
+        Chat.AddNote(agent::AiChatEntryKind::Status, "Rebuild and restart: starts when the AI's reply ends");
+    }
+    if (RestartRequested && !Chat.IsBusy()) {
+        RestartRequested = false;
+        StartRebuildRestart();
+    }
+}
+
+void AiChatPanel::StartRebuildRestart() {
+    const std::filesystem::path ExecutableDirectory = GetExecutableDirectory();
+    const std::filesystem::path RepositoryRoot = FindRepositoryRoot(ExecutableDirectory);
+    const std::string ExecutablePath = platform::GetCurrentExecutablePath();
+    agent::AiChatRestartPlan Plan;
+    Plan.WaitProcessId = platform::GetCurrentProcessIdentifier();
+    Plan.BuildDirectory = agent::FindBuildDirectory(ExecutableDirectory.string());
+    Plan.Targets = agent::RebuildTargetsForExecutable(std::filesystem::path(ExecutablePath).stem().string());
+    Plan.Executable = ExecutablePath;
+    Plan.ScenePath = RuntimePtr->GetLoadedScenePath();
+    Plan.Arguments = agent::ReplaceSceneArgument(platform::GetCurrentProcessArguments(), Plan.ScenePath);
+    Plan.WorkingDirectory = std::filesystem::current_path().string();
+    Plan.LogPath = (GetChatStateDirectory() / "rebuild.log").string();
+    Plan.ResultPath = (GetChatStateDirectory() / "restart_result.json").string();
+    if (RepositoryRoot.empty() || Plan.BuildDirectory.empty() || ExecutablePath.empty()) {
+        Chat.AddNote(
+            agent::AiChatEntryKind::Error,
+            "Rebuild and restart needs an executable inside the engine repository's build tree; restart by hand"
+        );
+        return;
+    }
+
+    std::string Error;
+    const std::string PlanPath = GetRestartPlanPath().string();
+    const platform::ProcessLaunchRequest Script =
+        agent::BuildRebuildRestartLaunchRequest(RepositoryRoot.string(), PlanPath);
+    if (!agent::WriteAiChatRestartPlan(PlanPath, Plan, Error) || !platform::LaunchDetachedProcess(Script, Error)) {
+        Chat.AddNote(agent::AiChatEntryKind::Error, std::format("Rebuild and restart failed to start: {}", Error));
+        return;
+    }
+    PLANA_LOG_INFO("DevTools", "AI chat: quitting to rebuild '{}' and restart", ExecutablePath);
+    Chat.Stop();
+    RuntimePtr->GetPlatform().RequestQuit();
+}
+
+void AiChatPanel::SendRestartResult(const AiChatContextInfo& Info) {
+    if (!PendingRestartResult.has_value()) {
+        return;
+    }
+    const agent::AiChatRestartInfo Result = *PendingRestartResult;
+    PendingRestartResult.reset();
+    FocusInput = true;
+    if (!Chat.IsRunning() && !StartChat()) {
+        return;
+    }
+    (void)Chat.SendEngineNotice(agent::BuildAiChatRestartMessage(Result), BuildAiChatContextHeader(Info));
+}
+
+void AiChatPanel::DrawPermissionRequest(std::size_t Index, const agent::AiChatEntry& Entry) {
+    ImGui::Spacing();
+    ImGui::TextColored(QuestionColor, "Allow %s?", Entry.Text.c_str());
+    ImGui::TextWrapped("%s", Entry.Detail.c_str());
+    if (!Entry.Answered) {
+        if (ImGui::SmallButton("Allow")) {
+            Chat.AnswerPermission(Index, true);
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Deny")) {
+            Chat.AnswerPermission(Index, false);
+        }
+    } else {
+        ImGui::TextDisabled("%s", Entry.Allowed ? "Allowed" : "Denied");
+    }
+}
+
 void AiChatPanel::DrawEntries() {
     const std::vector<agent::AiChatEntry>& Entries = Chat.GetEntries();
     for (std::size_t Index = 0; Index < Entries.size(); ++Index) {
@@ -285,6 +376,9 @@ void AiChatPanel::DrawEntries() {
                 ImGui::TextWrapped("%s", Entry.Text.c_str());
                 ImGui::PopStyleColor();
                 break;
+            case agent::AiChatEntryKind::PermissionRequest:
+                DrawPermissionRequest(Index, Entry);
+                break;
         }
         ImGui::PopID();
     }
@@ -302,6 +396,8 @@ void AiChatPanel::DrawEntries() {
 void AiChatPanel::Draw(bool& Visible, const AiChatContextInfo& Info) {
     (void)Chat.Poll();
     SaveSessionIdIfChanged();
+    SendRestartResult(Info);
+    UpdateRebuildRestart();
     if (FocusInput) {
         Visible = true;
         ImGui::SetNextWindowFocus();
@@ -310,7 +406,9 @@ void AiChatPanel::Draw(bool& Visible, const AiChatContextInfo& Info) {
         return;
     }
     if (ImGui::Begin("AI Chat", &Visible)) {
-        if (Chat.IsBusy()) {
+        if (Chat.IsWaitingForPermission()) {
+            ImGui::TextColored(QuestionColor, "The AI is waiting for your approval below.");
+        } else if (Chat.IsBusy()) {
             ImGui::TextDisabled("AI is working...");
             ImGui::SameLine();
             if (ImGui::SmallButton("Stop")) {

@@ -1320,6 +1320,40 @@ TEST_CASE("scene.reload restarts the loaded scene from its file", "[agent][scene
     plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
+TEST_CASE("engine.rebuild_restart only works when the DevTools AI chat can carry it out", "[agent][ai_chat]") {
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+    {
+        AgentSceneFixture Fixture("plana_agent_rebuild_restart");
+        REQUIRE(Fixture.Start());
+        plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        nlohmann::json Result;
+        int ErrorCode = 0;
+        std::string Error;
+
+        // Headless or plain runs have no host that rebuilds and relaunches: the command fails and quits nothing.
+        CHECK_FALSE(
+            Dispatcher.InvokeMethod("engine_rebuild_restart", nlohmann::json::object(), Result, ErrorCode, Error)
+        );
+        CHECK(Error.find("DevTools AI chat") != std::string::npos);
+        CHECK_FALSE(Fixture.Engine.TakeRebuildRestartRequest());
+
+        Fixture.Engine.SetRebuildRestartAvailable(true);
+        REQUIRE(Dispatcher.InvokeMethod("engine.rebuild_restart", nlohmann::json::object(), Result, ErrorCode, Error));
+        CHECK(Result["restart_scheduled"] == true);
+        CHECK(Fixture.Engine.TakeRebuildRestartRequest());
+        CHECK_FALSE(Fixture.Engine.TakeRebuildRestartRequest());  // taken once
+        CHECK_FALSE(Dispatcher.IsQuitRequested());  // the chat host quits after the AI's reply, not the command
+
+        const std::vector<plana::agent::AgentToolSpecification> Tools =
+            plana::agent::AgentDispatcher::BuildDefaultToolCatalog();
+        CHECK(std::ranges::any_of(Tools, [](const plana::agent::AgentToolSpecification& Tool) {
+            return Tool.McpName == "engine_rebuild_restart" && Tool.Kind == plana::agent::AgentToolKind::Control;
+        }));
+    }
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
 TEST_CASE("The same agent command sequence reproduces the same world", "[agent][determinism]") {
     const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);

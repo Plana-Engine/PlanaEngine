@@ -29,6 +29,9 @@ struct AiChatConfig {
     std::vector<std::string> AllowedTools;
     // `--permission-mode`: file edits inside WorkingDirectory are accepted without asking.
     std::string PermissionMode = "acceptEdits";
+    // Any other tool use is asked in the chat (`--permission-prompt-tool stdio`): a PermissionRequest entry that
+    // the person answers with AnswerPermission. When false the CLI's own default applies.
+    bool AskPermissionInChat = true;
 };
 
 enum class AiChatEntryKind : u8 {
@@ -38,6 +41,9 @@ enum class AiChatEntryKind : u8 {
     ToolResult,  // what that tool returned: Detail = shortened output, IsError when it failed
     Status,  // connection and turn state notes
     Error,  // CLI error output or a failed turn
+    // The AI wants to run a tool outside the allowed list: Text = display name, Detail = what it would do.
+    // The turn waits until AnswerPermission answers it.
+    PermissionRequest,
 };
 
 struct AiChatEntry {
@@ -45,6 +51,10 @@ struct AiChatEntry {
     std::string Text;
     std::string Detail;
     bool IsError = false;
+    // PermissionRequest only: the CLI's request id, whether it was answered and how.
+    std::string RequestId;
+    bool Answered = false;
+    bool Allowed = false;
 };
 
 // Arguments for the CLI: stream-json in/out with partial messages, MCP config, resume, permissions, prompt.
@@ -77,8 +87,17 @@ public:
     // Sends one user turn. ContextHeader (engine state such as scene and selection) goes before the text for the AI
     // but is not shown in the entry list. False when the CLI is not running.
     [[nodiscard]] bool Send(std::string_view UserText, std::string_view ContextHeader = {});
+    // Sends an engine message (not typed by the person, e.g. a rebuild result) as a user turn; shown as a Status
+    // entry instead of a User entry.
+    [[nodiscard]] bool SendEngineNotice(std::string_view NoticeText, std::string_view ContextHeader = {});
+    // Adds a local note to the entry list without sending anything (Status or Error).
+    void AddNote(AiChatEntryKind Kind, std::string Text);
     // Asks the CLI to stop the running turn.
     void Interrupt();
+    // Answers the PermissionRequest entry at EntryIndex; ignored for any other entry or one already answered.
+    void AnswerPermission(std::size_t EntryIndex, bool Allow);
+    // True while a PermissionRequest is unanswered.
+    [[nodiscard]] bool IsWaitingForPermission() const noexcept;
 
     // Reads new CLI output; returns the number of output lines handled.
     u32 Poll();

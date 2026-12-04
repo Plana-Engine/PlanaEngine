@@ -9,6 +9,7 @@
 #include <optional>
 #include <system_error>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
@@ -134,6 +135,9 @@ platform::ProcessLaunchRequest BuildAiChatLaunchRequest(const AiChatConfig& Conf
     if (!Config.PermissionMode.empty()) {
         Arguments.insert(Arguments.end(), {"--permission-mode", Config.PermissionMode});
     }
+    if (Config.AskPermissionInChat) {
+        Arguments.insert(Arguments.end(), {"--permission-prompt-tool", "stdio"});
+    }
     if (!Config.AppendSystemPrompt.empty()) {
         Arguments.insert(Arguments.end(), {"--append-system-prompt", Config.AppendSystemPrompt});
     }
@@ -178,15 +182,31 @@ struct AiChatSession::ImplState {
     std::string SessionId;
     std::string Model;
     std::unordered_map<std::string, std::string> ToolNamesById;
+    std::unordered_set<std::string> HiddenToolIds;
+    // Tool input of each unanswered permission request, sent back unchanged when the person allows it.
+    std::unordered_map<std::string, nlohmann::json> PermissionInputs;
     // Assistant entry receiving streamed text deltas; replaced by the full text when the message arrives.
     std::optional<std::size_t> StreamingEntry;
     u32 PendingTurns = 0;
+    bool Connected = false;
+    // Last reported status of the engine MCP server "plana".
+    std::string EngineServerStatus;
+    // Set by Interrupt(): the failed result that ends the turn is the stop, not an error.
+    bool InterruptRequested = false;
     u32 InterruptCount = 0;
     bool Running = false;
 
     void Push(AiChatEntryKind Kind, std::string Text, std::string Detail = {}, bool IsError = false) {
         Entries.push_back(
-            AiChatEntry{.Kind = Kind, .Text = std::move(Text), .Detail = std::move(Detail), .IsError = IsError}
+            AiChatEntry{
+                .Kind = Kind,
+                .Text = std::move(Text),
+                .Detail = std::move(Detail),
+                .IsError = IsError,
+                .RequestId = {},
+                .Answered = false,
+                .Allowed = false
+            }
         );
     }
 
@@ -196,14 +216,22 @@ struct AiChatSession::ImplState {
         }
         SessionId = Message.value("session_id", SessionId);
         Model = Message.value("model", Model);
-        Push(
-            AiChatEntryKind::Status,
-            Model.empty() ? "Connected to Claude Code" : std::format("Connected to Claude Code ({})", Model)
-        );
+        // The CLI repeats init at the start of every turn; report the connection and MCP state only when it changes.
+        if (!Connected) {
+            Connected = true;
+            Push(
+                AiChatEntryKind::Status,
+                Model.empty() ? "Connected to Claude Code" : std::format("Connected to Claude Code ({})", Model)
+            );
+        }
         if (Message.contains("mcp_servers") && Message["mcp_servers"].is_array()) {
             for (const nlohmann::json& Server : Message["mcp_servers"]) {
                 const std::string Status = Server.value("status", "");
-                if (Server.value("name", "") == "plana" && Status != "connected") {
+                if (Server.value("name", "") != "plana" || Status == EngineServerStatus) {
+                    continue;
+                }
+                EngineServerStatus = Status;
+                if (Status != "connected") {
                     Push(
                         AiChatEntryKind::Error,
                         std::format("Engine MCP server is '{}': the AI cannot reach this game", Status)
@@ -250,7 +278,13 @@ struct AiChatSession::ImplState {
                 }
             } else if (Type == "tool_use") {
                 StreamingEntry.reset();
-                const std::string Name = DisplayToolName(Block.value("name", "tool"));
+                const std::string RawName = Block.value("name", "tool");
+                // The CLI's own tool lookup (loading deferred MCP tools) says nothing to the person.
+                if (RawName == "ToolSearch") {
+                    HiddenToolIds.insert(Block.value("id", ""));
+                    continue;
+                }
+                const std::string Name = DisplayToolName(RawName);
                 ToolNamesById[Block.value("id", "")] = Name;
                 const std::string Input = Block.contains("input") ? ToWireText(Block["input"]) : std::string{};
                 Push(AiChatEntryKind::ToolCall, Name, Shorten(Input));
@@ -270,6 +304,9 @@ struct AiChatSession::ImplState {
             if (!Block.is_object() || Block.value("type", "") != "tool_result") {
                 continue;
             }
+            if (HiddenToolIds.contains(Block.value("tool_use_id", ""))) {
+                continue;
+            }
             const auto Found = ToolNamesById.find(Block.value("tool_use_id", ""));
             const std::string Name = (Found != ToolNamesById.end()) ? Found->second : std::string("tool");
             const bool Failed = Block.value("is_error", false);
@@ -278,14 +315,81 @@ struct AiChatSession::ImplState {
         }
     }
 
+    [[nodiscard]] bool SendTurn(std::string_view Text, std::string_view ContextHeader) {
+        if (!Running) {
+            return false;
+        }
+        std::string Content = ContextHeader.empty() ? std::string(Text) : std::format("{}\n\n{}", ContextHeader, Text);
+        const nlohmann::json Message = {
+            {"type", "user"},
+            {"message",
+             {{"role", "user"},
+              {"content", nlohmann::json::array({{{"type", "text"}, {"text", std::move(Content)}}})}}},
+        };
+        if (!Process.WriteLine(ToWireText(Message))) {
+            Push(AiChatEntryKind::Error, "Could not send the message: Claude Code is not reading input", {}, true);
+            return false;
+        }
+        ++PendingTurns;
+        return true;
+    }
+
+    void CloseUnansweredPermissions() {
+        for (AiChatEntry& Entry : Entries) {
+            if (Entry.Kind == AiChatEntryKind::PermissionRequest) {
+                Entry.Answered = true;
+            }
+        }
+        PermissionInputs.clear();
+    }
+
+    void WriteControlResponse(const std::string& RequestId, nlohmann::json Response, bool Failed = false) {
+        nlohmann::json Envelope = {{"type", "control_response"}};
+        Envelope["response"] = Failed
+            ? nlohmann::json{{"subtype", "error"}, {"request_id", RequestId}, {"error", std::move(Response)}}
+            : nlohmann::json{{"subtype", "success"}, {"request_id", RequestId}, {"response", std::move(Response)}};
+        (void)Process.WriteLine(ToWireText(Envelope));
+    }
+
+    // The CLI asks before running a tool outside the allowed list (`--permission-prompt-tool stdio`).
+    void ApplyControlRequest(const nlohmann::json& Message) {
+        const std::string RequestId = Message.value("request_id", "");
+        const nlohmann::json Request = Message.value("request", nlohmann::json::object());
+        if (Request.value("subtype", "") != "can_use_tool") {
+            WriteControlResponse(RequestId, "unsupported request", true);
+            return;
+        }
+        StreamingEntry.reset();
+        const nlohmann::json Input = Request.value("input", nlohmann::json::object());
+        std::string Detail;
+        if (Input.contains("command") && Input["command"].is_string()) {
+            Detail = Input["command"].get<std::string>();
+        } else if (Input.contains("file_path") && Input["file_path"].is_string()) {
+            Detail = Input["file_path"].get<std::string>();
+        } else {
+            Detail = ToWireText(Input);
+        }
+        const std::string Description = Request.value("description", "");
+        if (!Description.empty() && Description != Detail) {
+            Detail = std::format("{}\n{}", Description, Detail);
+        }
+        PermissionInputs[RequestId] = Input;
+        Push(AiChatEntryKind::PermissionRequest, DisplayToolName(Request.value("tool_name", "tool")), Shorten(Detail));
+        Entries.back().RequestId = RequestId;
+    }
+
     void ApplyResult(const nlohmann::json& Message) {
         StreamingEntry.reset();
+        CloseUnansweredPermissions();
         if (PendingTurns > 0) {
             --PendingTurns;
         }
         SessionId = Message.value("session_id", SessionId);
         const bool Failed = Message.value("is_error", false) || Message.value("subtype", "success") != "success";
-        if (Failed) {
+        const bool WasInterrupted = std::exchange(InterruptRequested, false);
+        if (Failed && WasInterrupted) {
+            Push(AiChatEntryKind::Status, "Stopped");
+        } else if (Failed) {
             std::string Text = Message.contains("result") && Message["result"].is_string()
                 ? Message["result"].get<std::string>()
                 : Message.value("subtype", "error");
@@ -322,6 +426,9 @@ bool AiChatSession::Start(const AiChatConfig& Config, std::string& OutError) {
         return false;
     }
     Impl->Running = true;
+    Impl->Connected = false;
+    Impl->EngineServerStatus.clear();
+    Impl->InterruptRequested = false;
     Impl->PendingTurns = 0;
     Impl->StreamingEntry.reset();
     Impl->SessionId = Config.ResumeSessionId;
@@ -340,25 +447,28 @@ void AiChatSession::Stop() {
     Impl->Running = false;
     Impl->PendingTurns = 0;
     Impl->StreamingEntry.reset();
+    Impl->CloseUnansweredPermissions();
 }
 
 bool AiChatSession::Send(std::string_view UserText, std::string_view ContextHeader) {
-    if (!Impl->Running) {
-        return false;
-    }
-    std::string Text = ContextHeader.empty() ? std::string(UserText) : std::format("{}\n\n{}", ContextHeader, UserText);
-    const nlohmann::json Message = {
-        {"type", "user"},
-        {"message",
-         {{"role", "user"}, {"content", nlohmann::json::array({{{"type", "text"}, {"text", std::move(Text)}}})}}},
-    };
-    if (!Impl->Process.WriteLine(ToWireText(Message))) {
-        Impl->Push(AiChatEntryKind::Error, "Could not send the message: Claude Code is not reading input", {}, true);
+    if (!Impl->SendTurn(UserText, ContextHeader)) {
         return false;
     }
     Impl->Push(AiChatEntryKind::User, std::string(UserText));
-    ++Impl->PendingTurns;
     return true;
+}
+
+bool AiChatSession::SendEngineNotice(std::string_view NoticeText, std::string_view ContextHeader) {
+    if (!Impl->SendTurn(NoticeText, ContextHeader)) {
+        return false;
+    }
+    const std::size_t LineEnd = NoticeText.find('\n');
+    Impl->Push(AiChatEntryKind::Status, std::format("Engine: {}", NoticeText.substr(0, LineEnd)));
+    return true;
+}
+
+void AiChatSession::AddNote(AiChatEntryKind Kind, std::string Text) {
+    Impl->Push(Kind, std::move(Text), {}, Kind == AiChatEntryKind::Error);
 }
 
 void AiChatSession::Interrupt() {
@@ -371,7 +481,39 @@ void AiChatSession::Interrupt() {
         {"request", {{"subtype", "interrupt"}}},
     };
     (void)Impl->Process.WriteLine(ToWireText(Request));
+    Impl->InterruptRequested = true;
     Impl->Push(AiChatEntryKind::Status, "Stopping...");
+}
+
+void AiChatSession::AnswerPermission(std::size_t EntryIndex, bool Allow) {
+    if (EntryIndex >= Impl->Entries.size()) {
+        return;
+    }
+    AiChatEntry& Entry = Impl->Entries[EntryIndex];
+    if (Entry.Kind != AiChatEntryKind::PermissionRequest || Entry.Answered) {
+        return;
+    }
+    Entry.Answered = true;
+    Entry.Allowed = Allow;
+    const auto Found = Impl->PermissionInputs.find(Entry.RequestId);
+    nlohmann::json Input = (Found != Impl->PermissionInputs.end()) ? Found->second : nlohmann::json::object();
+    if (Found != Impl->PermissionInputs.end()) {
+        Impl->PermissionInputs.erase(Found);
+    }
+    if (!Impl->Running) {
+        return;
+    }
+    Impl->WriteControlResponse(
+        Entry.RequestId,
+        Allow ? nlohmann::json{{"behavior", "allow"}, {"updatedInput", std::move(Input)}}
+              : nlohmann::json{{"behavior", "deny"}, {"message", "The person denied this in the DevTools chat."}}
+    );
+}
+
+bool AiChatSession::IsWaitingForPermission() const noexcept {
+    return std::ranges::any_of(Impl->Entries, [](const AiChatEntry& Entry) {
+        return Entry.Kind == AiChatEntryKind::PermissionRequest && !Entry.Answered;
+    });
 }
 
 u32 AiChatSession::Poll() {
@@ -398,6 +540,7 @@ u32 AiChatSession::Poll() {
         Impl->Running = false;
         Impl->PendingTurns = 0;
         Impl->StreamingEntry.reset();
+        Impl->CloseUnansweredPermissions();
         Impl->Push(
             AiChatEntryKind::Status,
             std::format("Claude Code exited (code {}). Send a message to start it again.", *ExitCode)
@@ -426,6 +569,8 @@ void AiChatSession::ApplyOutputLine(std::string_view Line) {
         Impl->ApplyUser(Message);
     } else if (Type == "result") {
         Impl->ApplyResult(Message);
+    } else if (Type == "control_request") {
+        Impl->ApplyControlRequest(Message);
     }
 }
 

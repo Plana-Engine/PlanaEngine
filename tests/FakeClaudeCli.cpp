@@ -2,6 +2,8 @@
 // CI checks the DevTools AI chat without a Claude login. Reads one JSON message per stdin line and answers:
 //   text containing "wait": no answer until an interrupt control request arrives, then an interrupted result
 //   text containing "fail": a failed result
+//   text containing "ask": a can_use_tool permission request for Bash `echo hi`; the answer decides the reply
+//   (success "allowed: <command>", or failed result "denied: <message>")
 //   text equal to "exit": exits with code 3 without answering
 //   anything else: streamed reply "Echo: <text>", one engine tool call and its result, then a success result
 #include <iostream>
@@ -78,6 +80,18 @@ int RunFakeCli(int ArgumentCount, char** Arguments) {
             continue;
         }
         const std::string Type = Message.value("type", "");
+        if (Type == "control_response") {
+            const nlohmann::json Response = Message.value("response", nlohmann::json::object());
+            if (Response.value("request_id", "") == "permission_1") {
+                const nlohmann::json Decision = Response.value("response", nlohmann::json::object());
+                if (Decision.value("behavior", "") == "allow") {
+                    EmitResult(false, "success", "allowed: " + Decision["updatedInput"].value("command", ""));
+                } else {
+                    EmitResult(true, "error_during_execution", "denied: " + Decision.value("message", ""));
+                }
+            }
+            continue;
+        }
         if (Type == "control_request") {
             if (Waiting && Message["request"].value("subtype", "") == "interrupt") {
                 Waiting = false;
@@ -94,6 +108,13 @@ int RunFakeCli(int ArgumentCount, char** Arguments) {
         }
         if (Text.find("wait") != std::string::npos) {
             Waiting = true;
+        } else if (Text.find("ask") != std::string::npos) {
+            Emit(
+                nlohmann::json::parse(
+                    R"({"type":"control_request","request_id":"permission_1","request":{"subtype":"can_use_tool",)"
+                    R"("tool_name":"Bash","input":{"command":"echo hi"},"description":"Say hi"}})"
+                )
+            );
         } else if (Text.find("fail") != std::string::npos) {
             EmitResult(true, "error_during_execution", "Fake failure");
         } else {

@@ -2,9 +2,11 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "plana/agent/AgentIpcServer.h"
+#include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
 #include "plana/core/Types.h"
 
@@ -29,7 +31,8 @@ struct AiChatContextInfo {
 
 // The "AI Chat" DevTools window: a conversation with a local Claude Code CLI that reaches this running engine
 // through its MCP bridge. Started on the first message; the conversation id is kept next to the executable so the
-// next DevTools run continues it until "New Chat".
+// next DevTools run continues it until "New Chat". It also carries out `engine.rebuild_restart`: once the AI's reply
+// ends it starts scripts/rebuild_and_restart.* and quits; the restarted engine tells the AI the build result.
 class AiChatPanel {
 public:
     explicit AiChatPanel(runtime::Runtime& TargetRuntime);
@@ -51,6 +54,12 @@ private:
     void StartNewChat();
     void SaveSessionIdIfChanged();
     void DrawEntries();
+    void DrawPermissionRequest(std::size_t Index, const agent::AiChatEntry& Entry);
+    // Rebuild and restart: waits for the AI's reply to end, then hands over to the restart script and quits.
+    void UpdateRebuildRestart();
+    void StartRebuildRestart();
+    // After a restart: resumes the conversation and sends the build result to the AI.
+    void SendRestartResult(const AiChatContextInfo& Info);
 
     runtime::Runtime* RuntimePtr = nullptr;
     agent::AiChatSession Chat;
@@ -59,6 +68,8 @@ private:
     std::string SavedSessionId;
     bool SavedSessionLoaded = false;
     bool FocusInput = false;
+    bool RestartRequested = false;
+    std::optional<agent::AiChatRestartInfo> PendingRestartResult;
     std::size_t DrawnEntryCount = 0;
     std::size_t DrawnLastEntrySize = 0;
 };

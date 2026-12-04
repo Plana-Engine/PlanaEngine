@@ -25,3 +25,11 @@ if(NOT PLANA_HEADLESS_ONLY)
             SDL3::SDL3
     )
 endif()
+
+if(WIN32)
+    # CommandLineToArgvW (GetCurrentProcessArguments).
+    target_link_libraries(plana_platform
+        PRIVATE
+            shell32
+    )
+endif()
