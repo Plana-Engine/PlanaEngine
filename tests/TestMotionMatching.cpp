@@ -303,8 +303,8 @@ struct MatchedWalk {
     std::vector<core::Mat4> FinalModel;
 };
 
-// The standard mannequin with the "motion_matching" graph profile: the capsule speeds up to 1.0 m/s, walks, turns
-// 90 degrees left, walks on and stops. Foot lock and stride warping stay off so the raw matched pose is measured.
+// The standard animation skeleton with the "motion_matching" graph profile: the capsule speeds up to 1.0 m/s, walks,
+// turns 90 degrees left, walks on and stops. Foot lock and stride warping stay off so the raw matched pose is measured.
 MatchedWalk RunMatchedWalk() {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -321,7 +321,6 @@ MatchedWalk RunMatchedWalk() {
     const world::EntityId Entity = World.CreateEntity("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-    Mesh.MeshAssetPath = "mpfb2_human/mesh_7";
     Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
     Mesh.AvatarAssetPath = "mpfb2_human/avatar";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Entity);
@@ -404,7 +403,7 @@ MatchedWalk RunMatchedWalk() {
 }  // namespace
 
 TEST_CASE(
-    "Standard mannequin: motion matching walks, turns and stops on the capsule's path",
+    "Standard animation skeleton: motion matching walks, turns and stops on the capsule's path",
     "[anim][motionmatching][mannequin]"
 ) {
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();

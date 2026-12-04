@@ -1,7 +1,7 @@
 mpfb2_human.glb
 License: CC0 1.0 Universal (Public Domain)
 Source: MakeHuman / MPFB2 (https://github.com/makehumancommunity/mpfb2)
-Rig: MPFB2 Game-Engine 53-bone humanoid + MPFB2 expression targets + 13 calibrated clips.
+Rig: MPFB2 Game-Engine 53-bone humanoid skeleton (no meshes) + animation clips.
 
 Animation clips from motion capture (retargeted by scripts/retarget_humanoid_clips.py):
 - Idle: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID (CC BY 4.0)

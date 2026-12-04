@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
-"""Builds an authentic CC0 MPFB2 (MakeHuman for Blender) 53-bone humanoid GLB
-(`content/models/mpfb2_human/mpfb2_human.glb`) directly from official CC0 MPFB2 data:
-  - Mesh topology: mpfb2/src/mpfb/data/3dobjs/base.obj (CC0 1.0 Universal)
-  - Macro targets: universal-male-young-averagemuscle-averageweight + asian/caucasian blend
-  - Skeleton rig:  mpfb2/src/mpfb/data/rigs/standard/rig.game_engine.json (53 bones: Root, pelvis,
-                   spine_01..03, neck_01, head, clavicle_l/r, upperarm_l/r, lowerarm_l/r, hand_l/r,
-                   thigh_l/r, calf_l/r, foot_l/r, ball_l/r, thumb_01_l..pinky_03_r)
-  - Skin weights:  mpfb2/src/mpfb/data/rigs/standard/weights.game_engine.json (CC0)
-  - Expressions:   mpfb2/src/mpfb/data/targets/expression/units/caucasian/*.target.gz
-                   (eyeBlinkLeft, eyeBlinkRight, Happy, Angry, Sad, jawOpen)
-  - Modular parts: 8 skinned glTF meshes (mesh_0..mesh_4 default scene outfit + mesh_5 crimson
-                   jacket variant + mesh_6 brushed-steel wristband accessory + mesh_7 standard mannequin:
-                   the whole unclothed body and eyes in one plain gray material, mat_9)
-  - Animations:    13 calibrated humanoid locomotion, layered upper-body, root-motion, & get-up clips
+"""Builds the standard humanoid animation skeleton GLB (`content/models/mpfb2_human/mpfb2_human.glb`) from
+official CC0 MPFB2 (MakeHuman for Blender) data. The GLB holds a skeleton, a skin and animation clips, and no
+meshes: the mannequin you see is `ual_mannequin`, which plays these clips through humanoid retargeting.
+  - Joint positions: mpfb2/src/mpfb/data/3dobjs/base.obj joint cubes (CC0 1.0 Universal), shaped by the
+                     macro targets universal-male-young-averagemuscle-averageweight + asian/caucasian blend
+  - Skeleton rig:    mpfb2/src/mpfb/data/rigs/standard/rig.game_engine.json (53 bones: Root, pelvis,
+                     spine_01..03, neck_01, head, clavicle_l/r, upperarm_l/r, lowerarm_l/r, hand_l/r,
+                     thigh_l/r, calf_l/r, foot_l/r, ball_l/r, thumb_01_l..pinky_03_r)
+  - Animations:      every clip in clips/*.json.gz (motion capture and authored clips, see
+                     scripts/retarget_humanoid_clips.py) plus 5 procedural clips (WaveUpperBody,
+                     HitAdditive, RollRootMotion, GetUpFront, GetUpBack)
 """
 
 import gzip
@@ -21,26 +18,17 @@ import math
 import pathlib
 import struct
 import urllib.request
-import zlib
 
 MPFB_RAW_BASE = "https://raw.githubusercontent.com/makehumancommunity/mpfb2/master/src/mpfb/data"
 
 REQUIRED_FILES = {
     "base.obj": f"{MPFB_RAW_BASE}/3dobjs/base.obj",
     "rig.game_engine.json": f"{MPFB_RAW_BASE}/rigs/standard/rig.game_engine.json",
-    "weights.game_engine.json": f"{MPFB_RAW_BASE}/rigs/standard/weights.game_engine.json",
     "male_avg.target.gz": (
         f"{MPFB_RAW_BASE}/targets/macrodetails/universal-male-young-averagemuscle-averageweight.target.gz"
     ),
     "cauc_male.target.gz": f"{MPFB_RAW_BASE}/targets/macrodetails/caucasian-male-young.target.gz",
     "asian_male.target.gz": f"{MPFB_RAW_BASE}/targets/macrodetails/asian-male-young.target.gz",
-    "blink_l.target.gz": f"{MPFB_RAW_BASE}/targets/expression/units/caucasian/eye-left-closure.target.gz",
-    "blink_r.target.gz": f"{MPFB_RAW_BASE}/targets/expression/units/caucasian/eye-right-closure.target.gz",
-    "smile.target.gz": f"{MPFB_RAW_BASE}/targets/expression/units/caucasian/mouth-corner-puller.target.gz",
-    "mouth_open.target.gz": f"{MPFB_RAW_BASE}/targets/expression/units/caucasian/mouth-open.target.gz",
-    "mouth_sad.target.gz": f"{MPFB_RAW_BASE}/targets/expression/units/caucasian/mouth-depression.target.gz",
-    "brow_down_l.target.gz": f"{MPFB_RAW_BASE}/targets/expression/units/caucasian/eyebrows-left-down.target.gz",
-    "brow_down_r.target.gz": f"{MPFB_RAW_BASE}/targets/expression/units/caucasian/eyebrows-right-down.target.gz",
 }
 
 
@@ -51,59 +39,6 @@ def ensure_raw_files(cache_dir: pathlib.Path) -> None:
         if not dest.exists():
             print(f"[mpfb2] Downloading {filename}...")
             urllib.request.urlretrieve(url, dest)
-
-
-def make_png_rgba8(width: int, height: int, rgba_bytes: bytes) -> bytes:
-    def chunk(tag: bytes, payload: bytes) -> bytes:
-        crc = zlib.crc32(tag + payload) & 0xFFFFFFFF
-        return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", crc)
-
-    raw_rows = bytearray()
-    stride = width * 4
-    for y in range(height):
-        raw_rows.append(0)
-        raw_rows.extend(rgba_bytes[y * stride : (y + 1) * stride])
-
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-    idat = zlib.compress(bytes(raw_rows), 9)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
-
-
-def build_eye_png(size: int = 128) -> bytes:
-    buf = bytearray(size * size * 4)
-    cx = (size - 1) * 0.5
-    cy = (size - 1) * 0.5
-    pupil_r = size * 0.145
-    iris_r = size * 0.305
-    limbus_r = size * 0.335
-    for y in range(size):
-        for x in range(size):
-            dx = x - cx
-            dy = y - cy
-            dist = math.sqrt(dx * dx + dy * dy)
-            if dist < pupil_r:
-                r, g, b = 18, 18, 22
-            elif dist < iris_r:
-                t = (dist - pupil_r) / max(1e-5, iris_r - pupil_r)
-                angle = math.atan2(dy, dx)
-                striation = 0.90 + 0.10 * math.sin(angle * 22.0)
-                r = int(min(255, (92 + 34 * (1.0 - t)) * striation))
-                g = int(min(255, (62 + 26 * (1.0 - t)) * striation))
-                b = int(min(255, (42 + 16 * (1.0 - t)) * striation))
-            elif dist < limbus_r:
-                r, g, b = 44, 34, 30
-            else:
-                vignette = max(0.84, 1.0 - 0.18 * max(0.0, (dist - limbus_r) / (size * 0.5)))
-                r = int(244 * vignette)
-                g = int(240 * vignette)
-                b = int(236 * vignette)
-            hx = x - (cx - size * 0.08)
-            hy = y - (cy - size * 0.09)
-            if hx * hx + hy * hy < (size * 0.042) ** 2:
-                r, g, b = 252, 252, 255
-            idx = (y * size + x) * 4
-            buf[idx : idx + 4] = bytes((r, g, b, 255))
-    return make_png_rgba8(size, size, bytes(buf))
 
 
 def load_target_gz(path: pathlib.Path, scale: float = 1.0) -> dict[int, tuple[float, float, float]]:
@@ -267,21 +202,6 @@ def mat4_inv_trs(pos, quat_xyzw):
     ]
 
 
-def compute_smooth_normals(positions: list[list[float]], faces_v: list[tuple[int, ...]]) -> list[list[float]]:
-    normals = [[0.0, 0.0, 0.0] for _ in range(len(positions))]
-    for face in faces_v:
-        for k in range(1, len(face) - 1):
-            i0, i1, i2 = face[0], face[k], face[k + 1]
-            e1 = v_sub(positions[i1], positions[i0])
-            e2 = v_sub(positions[i2], positions[i0])
-            fn = v_cross(e1, e2)
-            for idx in (i0, i1, i2):
-                normals[idx][0] += fn[0]
-                normals[idx][1] += fn[1]
-                normals[idx][2] += fn[2]
-    return [v_norm(n) for n in normals]
-
-
 def clip_attributions(data_clips: dict) -> str:
     """LICENSE.txt lines for the motion capture clips (CC BY sources must be credited)."""
     if not data_clips:
@@ -300,10 +220,8 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     ensure_raw_files(cache_dir)
 
-    # 1. Parse base.obj (positions in decimeters, UVs, and named groups)
+    # 1. Parse base.obj (positions in decimeters, and the vertices of each named group: the joint cubes)
     raw_verts: list[list[float]] = []
-    raw_uvs: list[list[float]] = []
-    group_faces: dict[str, list[list[tuple[int, int]]]] = {}
     group_vert_sets: dict[str, set[int]] = {}
     cur_group = "default"
 
@@ -312,23 +230,12 @@ def main() -> None:
             if line.startswith("v "):
                 p = line.split()
                 raw_verts.append([float(p[1]), float(p[2]), float(p[3])])
-            elif line.startswith("vt "):
-                p = line.split()
-                raw_uvs.append([float(p[1]), 1.0 - float(p[2])])
             elif line.startswith("g "):
                 cur_group = line.split()[1].strip()
-                group_faces.setdefault(cur_group, [])
                 group_vert_sets.setdefault(cur_group, set())
             elif line.startswith("f "):
-                toks = line.split()[1:]
-                poly: list[tuple[int, int]] = []
-                for t in toks:
-                    sp = t.split("/")
-                    vi = int(sp[0]) - 1
-                    ti = (int(sp[1]) - 1) if len(sp) > 1 and sp[1] else 0
-                    poly.append((vi, ti))
-                    group_vert_sets.setdefault(cur_group, set()).add(vi)
-                group_faces.setdefault(cur_group, []).append(poly)
+                for t in line.split()[1:]:
+                    group_vert_sets.setdefault(cur_group, set()).add(int(t.split("/")[0]) - 1)
 
     # 2. Bake MPFB2 adult young male macro targets onto raw_verts (still in decimeters)
     macro_recipes = [
@@ -351,12 +258,8 @@ def main() -> None:
 
     verts_m = [[v[0] * 0.1, (v[1] - floor_y_dm) * 0.1, v[2] * 0.1] for v in raw_verts]
 
-    all_polys_v = [tuple(vi for vi, _ in poly) for fs in group_faces.values() for poly in fs]
-    smooth_normals = compute_smooth_normals(verts_m, all_polys_v)
-
     # 3. Build 53-bone MPFB2 Game-Engine skeleton from rig.game_engine.json & joint-* cubes
     rig_json = json.loads((cache_dir / "rig.game_engine.json").read_text(encoding="utf-8"))
-    weights_json = json.loads((cache_dir / "weights.game_engine.json").read_text(encoding="utf-8"))["weights"]
 
     def resolve_endpoint(ep: dict) -> list[float]:
         strat = ep.get("strategy", "")
@@ -438,170 +341,9 @@ def main() -> None:
         bone_bind_local_t.append(lt)
         bone_bind_local_r.append(lr)
 
-    # Per-vertex top-4 skinning weights across all 19,158 base.obj vertices
-    vert_influences: list[list[tuple[int, float]]] = [[] for _ in range(len(verts_m))]
-    hand_bone_indices = {
-        bone_index_map[b]
-        for b in ordered_bones
-        if b.startswith(("hand_", "thumb_", "index_", "middle_", "ring_", "pinky_"))
-    }
-    for bname, pairs in weights_json.items():
-        if bname not in bone_index_map:
-            continue
-        bidx = bone_index_map[bname]
-        for vi, w in pairs:
-            if 0 <= vi < len(vert_influences) and w > 1e-5:
-                vert_influences[vi].append((bidx, float(w)))
-
     pelvis_idx = bone_index_map.get("pelvis", 0)
-    head_idx = bone_index_map.get("head", 0)
-    vert_j4: list[tuple[int, int, int, int]] = []
-    vert_w4: list[tuple[float, float, float, float]] = []
-    is_hand_vert = [False] * len(verts_m)
 
-    for vi in range(len(verts_m)):
-        infs = sorted(vert_influences[vi], key=lambda x: x[1], reverse=True)[:4]
-        if not infs:
-            fallback_b = head_idx if verts_m[vi][1] > 1.35 else pelvis_idx
-            infs = [(fallback_b, 1.0)]
-        hand_w = sum(w for bi, w in infs if bi in hand_bone_indices)
-        if hand_w > 0.25:
-            is_hand_vert[vi] = True
-        tot = sum(w for _, w in infs)
-        infs = [(bi, w / tot) for bi, w in infs]
-        while len(infs) < 4:
-            infs.append((0, 0.0))
-        vert_j4.append((infs[0][0], infs[1][0], infs[2][0], infs[3][0]))
-        vert_w4.append((infs[0][1], infs[1][1], infs[2][1], infs[3][1]))
-
-    # 4. Prepare facial expression Morph Targets (in meters, indexed by base.obj vertex index)
-    blink_l_d = load_target_gz(cache_dir / "blink_l.target.gz", 0.1)
-    blink_r_d = load_target_gz(cache_dir / "blink_r.target.gz", 0.1)
-    smile_d = load_target_gz(cache_dir / "smile.target.gz", 0.1)
-    open_d = load_target_gz(cache_dir / "mouth_open.target.gz", 0.1)
-    sad_d = load_target_gz(cache_dir / "mouth_sad.target.gz", 0.1)
-    brow_l_d = load_target_gz(cache_dir / "brow_down_l.target.gz", 0.1)
-    brow_r_d = load_target_gz(cache_dir / "brow_down_r.target.gz", 0.1)
-
-    angry_d: dict[int, tuple[float, float, float]] = dict(brow_l_d)
-    for vi, d in brow_r_d.items():
-        prev = angry_d.get(vi, (0.0, 0.0, 0.0))
-        angry_d[vi] = (prev[0] + d[0], prev[1] + d[1], prev[2] + d[2])
-
-    morph_defs: list[tuple[str, dict[int, tuple[float, float, float]]]] = [
-        ("eyeBlinkLeft", blink_l_d),
-        ("eyeBlinkRight", blink_r_d),
-        ("Happy", smile_d),
-        ("Angry", angry_d),
-        ("Sad", sad_d),
-        ("jawOpen", open_d),
-    ]
-
-    # 5. Assemble clean clothed modular submeshes
-    submeshes = (
-        "skin",
-        "shirt",
-        "pants",
-        "shoes",
-        "hair",
-        "eyes",
-        "teeth",
-        "wristband",
-        "mannequin",
-    )
-    submesh_tris: dict[str, list[tuple[int, int, int]]] = {k: [] for k in submeshes}
-    vert_remap: dict[tuple[str, int, int], int] = {}
-    out_verts: dict[str, list[tuple]] = {k: [] for k in submeshes}
-
-    def emit_poly(bucket: str, poly: list[tuple[int, int]], inflate_m: float = 0.0, custom_uv_fn=None) -> None:
-        local_idxs: list[int] = []
-        for vi, ti in poly:
-            key = (bucket, vi, ti if custom_uv_fn is None else vi)
-            idx = vert_remap.get(key)
-            if idx is None:
-                base_p = verts_m[vi]
-                nrm = smooth_normals[vi]
-                pos = [
-                    base_p[0] + nrm[0] * inflate_m,
-                    base_p[1] + nrm[1] * inflate_m,
-                    base_p[2] + nrm[2] * inflate_m,
-                ]
-                uv = (
-                    custom_uv_fn(base_p)
-                    if custom_uv_fn is not None
-                    else (raw_uvs[ti] if 0 <= ti < len(raw_uvs) else [0.5, 0.5])
-                )
-                idx = len(out_verts[bucket])
-                vert_remap[key] = idx
-                out_verts[bucket].append((pos, nrm, uv, vert_j4[vi], vert_w4[vi], vi))
-            local_idxs.append(idx)
-        for k in range(1, len(local_idxs) - 1):
-            submesh_tris[bucket].append((local_idxs[0], local_idxs[k], local_idxs[k + 1]))
-
-    for poly in group_faces.get("body", []):
-        vis = [vi for vi, _ in poly]
-        avg_y = sum(verts_m[i][1] for i in vis) / len(vis)
-        if avg_y >= 1.385 or any(is_hand_vert[i] for i in vis):
-            emit_poly("skin", poly, 0.0)
-
-    hand_l_pos = bone_world_pos[bone_index_map["hand_l"]]
-    for poly in group_faces.get("helper-tights", []):
-        vis = [vi for vi, _ in poly]
-        avg_y = sum(verts_m[i][1] for i in vis) / len(vis)
-        if avg_y >= 0.91:
-            emit_poly("shirt", poly, 0.0060)
-        if 0.125 <= avg_y <= 0.965:
-            emit_poly("pants", poly, 0.0028)
-        if avg_y < 0.145:
-            emit_poly("shoes", poly, 0.0065)
-        cx = sum(verts_m[i][0] for i in vis) / len(vis)
-        cy = sum(verts_m[i][1] for i in vis) / len(vis)
-        cz = sum(verts_m[i][2] for i in vis) / len(vis)
-        if v_len(v_sub([cx, cy, cz], hand_l_pos)) < 0.11:
-            emit_poly("wristband", poly, 0.0095)
-
-    for poly in group_faces.get("body", []):
-        vis = [vi for vi, _ in poly]
-        avg_y = sum(verts_m[i][1] for i in vis) / len(vis)
-        avg_z = sum(verts_m[i][2] for i in vis) / len(vis)
-        avg_abs_x = sum(abs(verts_m[i][0]) for i in vis) / len(vis)
-        is_crown = avg_y >= 1.612 and avg_z < 0.145
-        is_side_back = (avg_y >= 1.555 and avg_z < 0.045) or (avg_y >= 1.480 and avg_z < -0.015)
-        is_temple = avg_y >= 1.575 and avg_abs_x >= 0.064 and avg_z < 0.080
-        if is_crown or is_side_back or is_temple:
-            emit_poly("hair", poly, 0.0075)
-
-    # Standard mannequin: every body face (no clothes cut-outs) plus the eyeballs, so no part is missing.
-    for poly in group_faces.get("body", []):
-        emit_poly("mannequin", poly, 0.0)
-    for eye_grp in ("helper-l-eye", "helper-r-eye"):
-        for poly in group_faces.get(eye_grp, []):
-            emit_poly("mannequin", poly, 0.0)
-
-    for eye_grp in ("helper-l-eye", "helper-r-eye"):
-        e_verts = list(group_vert_sets.get(eye_grp, []))
-        if not e_verts:
-            continue
-        ecx = sum(verts_m[i][0] for i in e_verts) / len(e_verts)
-        ecy = sum(verts_m[i][1] for i in e_verts) / len(e_verts)
-        eradius = max(
-            1e-4,
-            max(math.hypot(verts_m[i][0] - ecx, verts_m[i][1] - ecy) for i in e_verts),
-        )
-
-        def eye_uv(p, cx=ecx, cy=ecy, r=eradius):
-            u = 0.5 + ((p[0] - cx) / (2.15 * r))
-            v = 0.5 - ((p[1] - cy) / (2.15 * r))
-            return [max(0.01, min(0.99, u)), max(0.01, min(0.99, v))]
-
-        for poly in group_faces.get(eye_grp, []):
-            emit_poly("eyes", poly, 0.0, eye_uv)
-
-    for teeth_grp in ("helper-upper-teeth", "helper-lower-teeth", "helper-tongue"):
-        for poly in group_faces.get(teeth_grp, []):
-            emit_poly("teeth", poly, 0.0)
-
-    # 6. Serialize binary GLB
+    # 4. Serialize binary GLB
     bin_blob = bytearray()
     buffer_views: list[dict] = []
     accessors: list[dict] = []
@@ -633,253 +375,11 @@ def main() -> None:
         accessors.append(acc)
         return idx
 
-    eye_png = build_eye_png(128)
-    eye_img_bv = push_bytes(eye_png)
-
     ibm_floats: list[float] = []
     for bidx in range(len(ordered_bones)):
         ibm_floats.extend(mat4_inv_trs(bone_world_pos[bidx], bone_world_rot[bidx]))
     ibm_bv = push_bytes(struct.pack(f"<{len(ibm_floats)}f", *ibm_floats))
     ibm_acc = push_accessor(ibm_bv, 5126, len(ordered_bones), "MAT4")
-
-    materials = [
-        {
-            "name": "MpfbSkin",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.76, 0.46, 0.34, 1.0],
-                "metallicFactor": 0.0,
-                "roughnessFactor": 0.58,
-            },
-        },
-        {
-            "name": "MpfbCasualJacket",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.10, 0.24, 0.46, 1.0],
-                "metallicFactor": 0.02,
-                "roughnessFactor": 0.70,
-            },
-        },
-        {
-            "name": "MpfbChinoPants",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.12, 0.13, 0.17, 1.0],
-                "metallicFactor": 0.0,
-                "roughnessFactor": 0.80,
-            },
-        },
-        {
-            "name": "MpfbSneakers",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.78, 0.80, 0.84, 1.0],
-                "metallicFactor": 0.05,
-                "roughnessFactor": 0.48,
-            },
-        },
-        {
-            "name": "MpfbHair",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.06, 0.04, 0.03, 1.0],
-                "metallicFactor": 0.0,
-                "roughnessFactor": 0.72,
-            },
-        },
-        {
-            "name": "MpfbEyes",
-            "pbrMetallicRoughness": {
-                "baseColorTexture": {"index": 0},
-                "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
-                "metallicFactor": 0.0,
-                "roughnessFactor": 0.14,
-            },
-        },
-        {
-            "name": "MpfbTeeth",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.90, 0.86, 0.82, 1.0],
-                "metallicFactor": 0.0,
-                "roughnessFactor": 0.35,
-            },
-        },
-        {
-            "name": "MpfbCrimsonJacket",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.62, 0.10, 0.12, 1.0],
-                "metallicFactor": 0.04,
-                "roughnessFactor": 0.62,
-            },
-        },
-        {
-            "name": "MpfbWristbandSteel",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.22, 0.24, 0.28, 1.0],
-                "metallicFactor": 0.82,
-                "roughnessFactor": 0.28,
-            },
-        },
-        {
-            "name": "MpfbMannequin",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.62, 0.63, 0.65, 1.0],
-                "metallicFactor": 0.0,
-                "roughnessFactor": 0.55,
-            },
-        },
-    ]
-    default_mat_slot = {
-        "skin": 0,
-        "shirt": 1,
-        "pants": 2,
-        "shoes": 3,
-        "hair": 4,
-        "eyes": 5,
-        "teeth": 6,
-        "wristband": 8,
-        "mannequin": 9,
-    }
-
-    def build_gltf_mesh(
-        mesh_name: str, buckets: list[str], include_morphs: bool, material_override: int | None = None
-    ) -> dict:
-        primitives: list[dict] = []
-        for bkt in buckets:
-            vlist = out_verts[bkt]
-            tlist = submesh_tris[bkt]
-            if not vlist or not tlist:
-                continue
-            vcount = len(vlist)
-            pos_flat = [c for v in vlist for c in v[0]]
-            nrm_flat = [c for v in vlist for c in v[1]]
-            uv_flat = [c for v in vlist for c in v[2]]
-            jnt_flat = [c for v in vlist for c in v[3]]
-            wgt_flat = [c for v in vlist for c in v[4]]
-            idx_flat = [c for tri in tlist for c in tri]
-
-            p_min = [min(v[0][ax] for v in vlist) for ax in range(3)]
-            p_max = [max(v[0][ax] for v in vlist) for ax in range(3)]
-
-            pos_acc = push_accessor(
-                push_bytes(struct.pack(f"<{len(pos_flat)}f", *pos_flat), 34962),
-                5126,
-                vcount,
-                "VEC3",
-                p_min,
-                p_max,
-            )
-            nrm_acc = push_accessor(
-                push_bytes(struct.pack(f"<{len(nrm_flat)}f", *nrm_flat), 34962),
-                5126,
-                vcount,
-                "VEC3",
-            )
-            uv_acc = push_accessor(
-                push_bytes(struct.pack(f"<{len(uv_flat)}f", *uv_flat), 34962),
-                5126,
-                vcount,
-                "VEC2",
-            )
-            jnt_acc = push_accessor(
-                push_bytes(struct.pack(f"<{len(jnt_flat)}H", *jnt_flat), 34962),
-                5123,
-                vcount,
-                "VEC4",
-            )
-            wgt_acc = push_accessor(
-                push_bytes(struct.pack(f"<{len(wgt_flat)}f", *wgt_flat), 34962),
-                5126,
-                vcount,
-                "VEC4",
-            )
-            idx_acc = push_accessor(
-                push_bytes(struct.pack(f"<{len(idx_flat)}I", *idx_flat), 34963),
-                5125,
-                len(idx_flat),
-                "SCALAR",
-            )
-
-            prim: dict = {
-                "attributes": {
-                    "POSITION": pos_acc,
-                    "NORMAL": nrm_acc,
-                    "TEXCOORD_0": uv_acc,
-                    "JOINTS_0": jnt_acc,
-                    "WEIGHTS_0": wgt_acc,
-                },
-                "indices": idx_acc,
-                "material": material_override if material_override is not None else default_mat_slot[bkt],
-            }
-
-            if include_morphs:
-                targets_arr: list[dict] = []
-                for _, delta_map in morph_defs:
-                    sp_indices: list[int] = []
-                    sp_values: list[float] = []
-                    d_min = [0.0, 0.0, 0.0]
-                    d_max = [0.0, 0.0, 0.0]
-                    for local_vi, vrec in enumerate(vlist):
-                        orig_vi = vrec[5]
-                        d = delta_map.get(orig_vi)
-                        if d is not None and (abs(d[0]) > 1e-5 or abs(d[1]) > 1e-5 or abs(d[2]) > 1e-5):
-                            sp_indices.append(local_vi)
-                            sp_values.extend(d)
-                            for ax in range(3):
-                                d_min[ax] = min(d_min[ax], d[ax])
-                                d_max[ax] = max(d_max[ax], d[ax])
-
-                    acc_idx = len(accessors)
-                    if sp_indices:
-                        sp_idx_bv = push_bytes(struct.pack(f"<{len(sp_indices)}I", *sp_indices))
-                        sp_val_bv = push_bytes(struct.pack(f"<{len(sp_values)}f", *sp_values))
-                        accessors.append(
-                            {
-                                "componentType": 5126,
-                                "count": vcount,
-                                "type": "VEC3",
-                                "min": d_min,
-                                "max": d_max,
-                                "sparse": {
-                                    "count": len(sp_indices),
-                                    "indices": {"bufferView": sp_idx_bv, "componentType": 5125},
-                                    "values": {"bufferView": sp_val_bv},
-                                },
-                            }
-                        )
-                    else:
-                        zero_bv = push_bytes(bytes(vcount * 12))
-                        accessors.append(
-                            {
-                                "bufferView": zero_bv,
-                                "componentType": 5126,
-                                "count": vcount,
-                                "type": "VEC3",
-                                "min": [0.0, 0.0, 0.0],
-                                "max": [0.0, 0.0, 0.0],
-                            }
-                        )
-                    targets_arr.append({"POSITION": acc_idx})
-                prim["targets"] = targets_arr
-
-            primitives.append(prim)
-
-        mesh_obj: dict = {"name": mesh_name, "primitives": primitives}
-        if include_morphs:
-            mesh_obj["extras"] = {"targetNames": [m[0] for m in morph_defs]}
-            mesh_obj["weights"] = [0.0 for _ in morph_defs]
-        return mesh_obj
-
-    # 8 modular skinned meshes:
-    # - mesh_0..mesh_4 form the default clothed Mpfb2Human prefab in scenes[0]
-    # - mesh_5 (crimson jacket) & mesh_6 (steel wristband) are extra modular variants!
-    # - mesh_7 is the standard mannequin (whole body, mat_9), used by tests
-    meshes = [
-        build_gltf_mesh("MpfbHeadAndBody", ["skin", "eyes", "teeth"], include_morphs=True),
-        build_gltf_mesh("MpfbCasualJacket", ["shirt"], include_morphs=False),
-        build_gltf_mesh("MpfbChinoPants", ["pants"], include_morphs=False),
-        build_gltf_mesh("MpfbSneakers", ["shoes"], include_morphs=False),
-        build_gltf_mesh("MpfbHair", ["hair"], include_morphs=False),
-        build_gltf_mesh("MpfbCrimsonJacket", ["shirt"], include_morphs=False, material_override=7),
-        build_gltf_mesh("MpfbWristband", ["wristband"], include_morphs=False, material_override=8),
-        build_gltf_mesh("MpfbMannequin", ["mannequin"], include_morphs=False),
-    ]
 
     children_map: dict[int, list[int]] = {i: [] for i in range(len(ordered_bones))}
     for bidx in range(len(ordered_bones)):
@@ -898,26 +398,7 @@ def main() -> None:
             node_obj["children"] = children_map[bidx]
         nodes.append(node_obj)
 
-    scene_mesh_node_indices: list[int] = []
-    default_mesh_names = [
-        "MpfbBodyNode",
-        "MpfbJacketNode",
-        "MpfbPantsNode",
-        "MpfbShoesNode",
-        "MpfbHairNode",
-    ]
-    body_node_idx = len(nodes)
-    for m_idx, n_name in enumerate(default_mesh_names):
-        n_idx = len(nodes)
-        nodes.append({"name": n_name, "mesh": m_idx, "skin": 0})
-        scene_mesh_node_indices.append(n_idx)
-
-    # Extra modular variant nodes (registered for skinning in GltfCooker, omitted from default scene)
-    nodes.append({"name": "MpfbCrimsonJacketNode", "mesh": 5, "skin": 0})
-    nodes.append({"name": "MpfbWristbandNode", "mesh": 6, "skin": 0})
-    nodes.append({"name": "MpfbMannequinNode", "mesh": 7, "skin": 0})
-
-    # 7. Calibrate T-pose model rotations (matching HumanoidAutoMapper.cpp) & bake 13 humanoid clips!
+    # 5. Calibrate T-pose model rotations (matching HumanoidAutoMapper.cpp) & bake the humanoid clips
     bone_tpose_rot = [list(q) for q in bone_world_rot]
     cos_4deg = math.cos(math.radians(4.0))
 
@@ -1019,7 +500,7 @@ def main() -> None:
 
     finger_rotations = relaxed_finger_rotations()
 
-    def make_clip(name: str, duration: float, num_samples: int, pose_fn, morph_fn=None) -> dict:
+    def make_clip(name: str, duration: float, num_samples: int, pose_fn) -> dict:
         times = [duration * i / (num_samples - 1) for i in range(num_samples)]
         t_bv = push_bytes(struct.pack(f"<{len(times)}f", *times))
         t_acc = push_accessor(t_bv, 5126, len(times), "SCALAR", [times[0]], [times[-1]])
@@ -1101,17 +582,6 @@ def main() -> None:
             )
             channels.append({"sampler": len(samplers) - 1, "target": {"node": bidx, "path": "rotation"}})
 
-        if morph_fn is not None:
-            w_flat: list[float] = []
-            for s_idx, t in enumerate(times):
-                w6 = morph_fn(t, s_idx / (num_samples - 1))
-                assert len(w6) == len(morph_defs)
-                w_flat.extend(w6)
-            w_acc = push_accessor(push_bytes(struct.pack(f"<{len(w_flat)}f", *w_flat)), 5126, len(w_flat), "SCALAR")
-            s_i = len(samplers)
-            samplers.append({"input": t_acc, "output": w_acc, "interpolation": "LINEAR"})
-            channels.append({"sampler": s_i, "target": {"node": body_node_idx, "path": "weights"}})
-
         return {"name": name, "samplers": samplers, "channels": channels}
 
     def relaxed_arms(l_fwd: float = 0.0, r_fwd: float = 0.0, elbow: float = 0.25) -> dict:
@@ -1121,99 +591,6 @@ def main() -> None:
             "leftLowerArm": quat_euler_xyz(-elbow, 0.25, 0.0),
             "rightLowerArm": quat_euler_xyz(-elbow, -0.25, 0.0),
         }
-
-    def pose_idle(t: float, ph: float):
-        a = ph * 2.0 * math.pi
-        rots = relaxed_arms(0.05 * math.sin(a), -0.05 * math.sin(a), 0.20)
-        rots["spine"] = quat_euler_xyz(0.02 * math.sin(a), 0.03 * math.cos(a), 0.0)
-        rots["head"] = quat_euler_xyz(-0.02 * math.sin(a), -0.03 * math.cos(a), 0.0)
-        return [0.0, 0.94 + 0.012 * math.sin(a), 0.0], rots
-
-    def idle_morphs(t: float, ph: float):
-        # Quick natural blink pulse around phase 0.50 across the 6 ARKit/MPFB2 morph targets
-        blink = max(0.0, 1.0 - abs(ph - 0.5) / 0.08)
-        return [blink, blink, 0.12, 0.0, 0.0, 0.0]
-
-    def pose_walk_fwd(t: float, ph: float):
-        a = ph * 2.0 * math.pi
-        s = math.sin(a)
-        c = math.cos(a)
-        rots = relaxed_arms(0.38 * s, -0.38 * s, 0.35)
-        rots["leftUpperLeg"] = quat_euler_xyz(-0.48 * s, 0.0, 0.0)
-        rots["rightUpperLeg"] = quat_euler_xyz(0.48 * s, 0.0, 0.0)
-        rots["leftLowerLeg"] = quat_euler_xyz(max(0.05, 0.65 * c), 0.0, 0.0)
-        rots["rightLowerLeg"] = quat_euler_xyz(max(0.05, -0.65 * c), 0.0, 0.0)
-        rots["leftFoot"] = quat_euler_xyz(0.18 * s, 0.0, 0.0)
-        rots["rightFoot"] = quat_euler_xyz(-0.18 * s, 0.0, 0.0)
-        rots["spine"] = quat_euler_xyz(0.05, -0.08 * s, 0.0)
-        return [0.0, 0.93 + 0.022 * abs(c), 0.0], rots
-
-    def pose_walk_back(t: float, ph: float):
-        hips, rots = pose_walk_fwd(t, 1.0 - ph)
-        rots["spine"] = quat_euler_xyz(-0.04, 0.06 * math.sin(ph * 2.0 * math.pi), 0.0)
-        return hips, rots
-
-    def pose_strafe(sign_x: float):
-        def _fn(t: float, ph: float):
-            a = ph * 2.0 * math.pi
-            s = math.sin(a)
-            rots = relaxed_arms(0.15 * s, -0.15 * s, 0.35)
-            rots["leftUpperLeg"] = quat_euler_xyz(
-                -0.15 * s, 0.0, 0.32 * max(0.0, s * sign_x) - 0.12 * max(0.0, -s * sign_x)
-            )
-            rots["rightUpperLeg"] = quat_euler_xyz(
-                0.15 * s, 0.0, -0.32 * max(0.0, -s * sign_x) + 0.12 * max(0.0, s * sign_x)
-            )
-            rots["leftLowerLeg"] = quat_euler_xyz(0.35 * max(0.0, math.cos(a)), 0.0, 0.0)
-            rots["rightLowerLeg"] = quat_euler_xyz(0.35 * max(0.0, -math.cos(a)), 0.0, 0.0)
-            rots["chest"] = quat_euler_xyz(0.04, -0.10 * sign_x, -0.06 * sign_x)
-            return [0.0, 0.92 + 0.02 * abs(s), 0.0], rots
-
-        return _fn
-
-    def pose_run_fwd(t: float, ph: float):
-        a = ph * 2.0 * math.pi
-        s = math.sin(a)
-        c = math.cos(a)
-        rots = relaxed_arms(0.85 * s, -0.85 * s, 1.15)
-        rots["leftUpperLeg"] = quat_euler_xyz(-0.88 * s, 0.0, 0.0)
-        rots["rightUpperLeg"] = quat_euler_xyz(0.88 * s, 0.0, 0.0)
-        rots["leftLowerLeg"] = quat_euler_xyz(max(0.12, 1.25 * c), 0.0, 0.0)
-        rots["rightLowerLeg"] = quat_euler_xyz(max(0.12, -1.25 * c), 0.0, 0.0)
-        rots["spine"] = quat_euler_xyz(0.16, -0.14 * s, 0.0)
-        rots["chest"] = quat_euler_xyz(0.08, -0.10 * s, 0.0)
-        return [0.0, 0.90 + 0.045 * abs(c), 0.0], rots
-
-    def pose_jump(t: float, ph: float):
-        arc = math.sin(ph * math.pi)
-        rots = {
-            "leftUpperArm": quat_euler_xyz(-0.55 * arc, 0.0, -0.75),
-            "rightUpperArm": quat_euler_xyz(-0.55 * arc, 0.0, 0.75),
-            "leftLowerArm": quat_euler_xyz(-0.55, 0.0, 0.0),
-            "rightLowerArm": quat_euler_xyz(-0.55, 0.0, 0.0),
-            "leftUpperLeg": quat_euler_xyz(-0.65 * arc, 0.0, 0.0),
-            "rightUpperLeg": quat_euler_xyz(-0.40 * arc, 0.0, 0.0),
-            "leftLowerLeg": quat_euler_xyz(0.95 * arc, 0.0, 0.0),
-            "rightLowerLeg": quat_euler_xyz(0.65 * arc, 0.0, 0.0),
-            "spine": quat_euler_xyz(0.12 * arc, 0.0, 0.0),
-        }
-        return [0.0, 0.94 + 0.08 * arc, 0.0], rots
-
-    def pose_sit_driving(t: float, ph: float):
-        breathe = 0.02 * math.sin(ph * 2.0 * math.pi)
-        rots = {
-            "spine": quat_euler_xyz(-0.10 + breathe, 0.0, 0.0),
-            "chest": quat_euler_xyz(0.08, 0.0, 0.0),
-            "leftUpperLeg": quat_euler_xyz(-1.32, 0.08, 0.06),
-            "rightUpperLeg": quat_euler_xyz(-1.32, -0.08, -0.06),
-            "leftLowerLeg": quat_euler_xyz(1.18, 0.0, 0.0),
-            "rightLowerLeg": quat_euler_xyz(1.18, 0.0, 0.0),
-            "leftUpperArm": quat_euler_xyz(-0.82, 0.22, -0.65),
-            "rightUpperArm": quat_euler_xyz(-0.82, -0.22, 0.65),
-            "leftLowerArm": quat_euler_xyz(-0.52, 0.0, 0.0),
-            "rightLowerArm": quat_euler_xyz(-0.52, 0.0, 0.0),
-        }
-        return [0.0, 0.56, -0.05], rots
 
     def pose_wave_upper(t: float, ph: float):
         w = math.sin(ph * 4.0 * math.pi)
@@ -1272,8 +649,7 @@ def main() -> None:
         rots["rightLowerLeg"] = quat_euler_xyz(1.3 * math.sin(ph * math.pi), 0.0, 0.0)
         return [0.0, 0.18 * inv + 0.94 * (1.0 - inv), 0.0], rots
 
-    # Motion capture clips retargeted by scripts/retarget_humanoid_clips.py replace the procedural clip of the same
-    # name; clips with new names are added after the procedural ones.
+    # Clips retargeted or authored into clips/ (scripts/retarget_humanoid_clips.py, author_*_clips.py).
     clips_dir = out_dir / "clips"
     data_clips = {}
     for path in sorted(clips_dir.glob("*.json.gz")):
@@ -1299,34 +675,19 @@ def main() -> None:
 
         return _fn
 
-    def clip_or_data(name: str, duration: float, num_samples: int, pose_fn, morph_fn=None) -> dict:
-        clip = data_clips.get(name)
-        if clip is None:
-            return make_clip(name, duration, num_samples, pose_fn, morph_fn)
-        frame_count = len(clip["frames"])
-        return make_clip(name, (frame_count - 1) / clip["fps"], frame_count, data_pose_fn(clip), morph_fn)
-
     procedural = [
-        ("Idle", 1.6, 17, pose_idle, idle_morphs),
-        ("WalkFwd", 1.0, 17, pose_walk_fwd, None),
-        ("WalkBack", 1.0, 17, pose_walk_back, None),
-        ("StrafeLeft", 0.9, 15, pose_strafe(1.0), None),
-        ("StrafeRight", 0.9, 15, pose_strafe(-1.0), None),
-        ("RunFwd", 0.68, 17, pose_run_fwd, None),
-        ("Jump", 0.80, 13, pose_jump, None),
-        ("SitDriving", 1.20, 13, pose_sit_driving, None),
-        ("WaveUpperBody", 1.20, 17, pose_wave_upper, None),
-        ("HitAdditive", 0.40, 9, pose_hit_additive, None),
-        ("RollRootMotion", 0.80, 17, pose_roll_root_motion, None),
-        ("GetUpFront", 0.70, 15, pose_get_up_front, None),
-        ("GetUpBack", 0.70, 15, pose_get_up_back, None),
+        ("WaveUpperBody", 1.20, 17, pose_wave_upper),
+        ("HitAdditive", 0.40, 9, pose_hit_additive),
+        ("RollRootMotion", 0.80, 17, pose_roll_root_motion),
+        ("GetUpFront", 0.70, 15, pose_get_up_front),
+        ("GetUpBack", 0.70, 15, pose_get_up_back),
     ]
-    animations = [clip_or_data(*entry) for entry in procedural]
-    procedural_names = {entry[0] for entry in procedural}
+    animations = [make_clip(*entry) for entry in procedural]
     for name, clip in data_clips.items():
-        if name not in procedural_names:
-            frame_count = len(clip["frames"])
-            animations.append(make_clip(name, (frame_count - 1) / clip["fps"], frame_count, data_pose_fn(clip)))
+        if name in {entry[0] for entry in procedural}:
+            raise SystemExit(f"[mpfb2] clips/{name}.json.gz has the name of a procedural clip")
+        frame_count = len(clip["frames"])
+        animations.append(make_clip(name, (frame_count - 1) / clip["fps"], frame_count, data_pose_fn(clip)))
 
     gltf_root = {
         "asset": {
@@ -1335,7 +696,7 @@ def main() -> None:
             "copyright": "CC0 1.0 Universal (MakeHuman / MPFB2 Community)",
         },
         "scene": 0,
-        "scenes": [{"name": "Mpfb2Human", "nodes": [0, *scene_mesh_node_indices]}],
+        "scenes": [{"name": "Mpfb2HumanSkeleton", "nodes": [0]}],
         "nodes": nodes,
         "skins": [
             {
@@ -1345,11 +706,6 @@ def main() -> None:
                 "inverseBindMatrices": ibm_acc,
             }
         ],
-        "images": [{"bufferView": eye_img_bv, "mimeType": "image/png", "name": "MpfbEyeIris"}],
-        "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
-        "textures": [{"sampler": 0, "source": 0}],
-        "materials": materials,
-        "meshes": meshes,
         "animations": animations,
         "buffers": [{"byteLength": len(bin_blob)}],
         "bufferViews": buffer_views,
@@ -1375,13 +731,13 @@ def main() -> None:
         "mpfb2_human.glb\n"
         "License: CC0 1.0 Universal (Public Domain)\n"
         "Source: MakeHuman / MPFB2 (https://github.com/makehumancommunity/mpfb2)\n"
-        "Rig: MPFB2 Game-Engine 53-bone humanoid + MPFB2 expression targets + 13 calibrated clips.\n"
+        "Rig: MPFB2 Game-Engine 53-bone humanoid skeleton (no meshes) + animation clips.\n"
         + clip_attributions(data_clips),
         encoding="utf-8",
     )
     print(
         f"[mpfb2] Wrote {out_glb} ({out_glb.stat().st_size / 1024:.1f} KB, "
-        f"{len(ordered_bones)} bones, {len(meshes)} meshes, {len(animations)} clips)"
+        f"{len(ordered_bones)} bones, {len(animations)} clips)"
     )
 
 

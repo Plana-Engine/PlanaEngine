@@ -156,8 +156,8 @@ flowchart TB
   - 실행기의 Debug 빌드로 열어도 부드럽게 플레이되어야 합니다.
 - **프로젝트 (확정)**: `games/first_person_sample/`, `games/third_person_sample/`. 폴더 이름이 `plana_project.json`의 `name`, `game://` 마운트, 게임 시스템 이름 접두사가 되므로 나중에 바꾸지 않습니다. 기존 `games/vehicle_sandbox`는 그대로 둡니다.
 - **First Person Sample**: 1인칭 시점으로 걷기·질주·점프, 마우스로 시점 회전(커서 잠금), `primary_action`으로 CCD 구 강체를 쏘아 쌓아 둔 블럭 더미를 물리로 무너뜨립니다. 총은 카메라를 따라가는 내장 도형 메시입니다.
-- **Third Person Sample**: 샘플 마네킹(`ual_mannequin`, ARCHITECTURE "표준 휴머노이드")이 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 지나 목표 발판(트리거 콜라이더)에 닿습니다. 3인칭 스프링암 카메라는 벽에 막히면 당겨집니다.
-- **샘플을 위해 넣은 엔진 기능**: `FirstPersonCamera` 카메라 리그와 마우스 잠금(`lock_mouse`), 트리거 콜라이더의 겹침 이벤트, 내장 도형 `capsule`·`cylinder`·`cone`·`ramp`, 표준 휴머노이드 규격과 샘플 마네킹, Debug 빌드에서도 부드럽게 돌도록 핵심 모듈 최적화와 수직동기화 틱 페이싱. 씬은 `scripts/build_first_person_sample_scene.py`·`scripts/build_third_person_sample_scene.py`(공통 부분 `scripts/sample_scene_parts.py`)로 만듭니다.
+- **Third Person Sample**: 표준 마네킹(`ual_mannequin`, ARCHITECTURE "표준 휴머노이드")이 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 지나 목표 발판(트리거 콜라이더)에 닿습니다. 3인칭 스프링암 카메라는 벽에 막히면 당겨집니다.
+- **샘플을 위해 넣은 엔진 기능**: `FirstPersonCamera` 카메라 리그와 마우스 잠금(`lock_mouse`), 트리거 콜라이더의 겹침 이벤트, 내장 도형 `capsule`·`cylinder`·`cone`·`ramp`, 표준 휴머노이드 규격과 표준 마네킹, Debug 빌드에서도 부드럽게 돌도록 핵심 모듈 최적화와 수직동기화 틱 페이싱. 씬은 `scripts/build_first_person_sample_scene.py`·`scripts/build_third_person_sample_scene.py`(공통 부분 `scripts/sample_scene_parts.py`)로 만듭니다.
 - **Debug 빌드 물리 비용** (기준 PC, 1080p Headless, 계속 움직이는 상자): 300개 2.0ms, 1000개 4.9ms, 2000개 9.8ms/프레임. 블럭 더미 크기는 이 값으로 정합니다.
 - **미룬 것 (확정)**: 조준점은 UI라서 M11 UI 기반 위에서 넣습니다(임시 2D 오버레이는 만들지 않음). 발사·충돌 효과음은 게임용 단발 사운드 API와 함께 M11 공간 음향 때 넣습니다.
 - **검증 항목**

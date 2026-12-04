@@ -599,8 +599,8 @@ struct TransitionRun {
     bool AnyFootLocked = false;
 };
 
-// Walks the standard mannequin forward for 40 ticks (its transform moving at the clip's speed), then switches to
-// Jumping and returns the largest joint jump between the last walking tick and the transition tick.
+// Walks the standard animation skeleton forward for 40 ticks (its transform moving at the clip's speed), then switches
+// to Jumping and returns the largest joint jump between the last walking tick and the transition tick.
 TransitionRun RunWalkThenJump(anim::AnimationTransitionMode Mode, f32 BlendDurationSec) {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -617,7 +617,6 @@ TransitionRun RunWalkThenJump(anim::AnimationTransitionMode Mode, f32 BlendDurat
     const world::EntityId Entity = World.CreateEntity("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-    Mesh.MeshAssetPath = "mpfb2_human/mesh_7";
     Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
     Mesh.AvatarAssetPath = "mpfb2_human/avatar";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Entity);
@@ -663,7 +662,7 @@ TransitionRun RunWalkThenJump(anim::AnimationTransitionMode Mode, f32 BlendDurat
 }  // namespace
 
 TEST_CASE(
-    "Standard mannequin: inertialized state change does not pop; foot lock engages while walking",
+    "Standard animation skeleton: inertialized state change does not pop; foot lock engages while walking",
     "[anim][inertialization][footlock][mannequin]"
 ) {
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
@@ -688,7 +687,7 @@ TEST_CASE(
 
 namespace {
 
-// Ankles (model space) of the standard mannequin walking at 1.6 m/s over flat ground for 60 ticks. With
+// Ankles (model space) of the standard animation skeleton walking at 1.6 m/s over flat ground for 60 ticks. With
 // `GroundFoot` a FootPlacement component is fed the way the runtime ground probe does: the ground height under the
 // foot, at the planar position the foot was last shown at.
 std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
@@ -707,7 +706,6 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     const world::EntityId Entity = World.CreateEntity("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-    Mesh.MeshAssetPath = "mpfb2_human/mesh_7";
     Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
     Mesh.AvatarAssetPath = "mpfb2_human/avatar";
     World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
@@ -745,7 +743,7 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
 }  // namespace
 
 TEST_CASE(
-    "Standard mannequin: foot placement on flat ground leaves the walk's feet where the clip puts them",
+    "Standard animation skeleton: foot placement on flat ground leaves the walk's feet where the clip puts them",
     "[anim][footplacement][mannequin]"
 ) {
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
@@ -765,7 +763,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Standard mannequin: a sudden speed change moves the blend space over a few ticks",
+    "Standard animation skeleton: a sudden speed change moves the blend space over a few ticks",
     "[anim][blendspace][mannequin]"
 ) {
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
@@ -787,7 +785,6 @@ TEST_CASE(
     const world::EntityId Entity = World.CreateEntity("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-    Mesh.MeshAssetPath = "mpfb2_human/mesh_7";
     Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
     Mesh.AvatarAssetPath = "mpfb2_human/avatar";
     World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;

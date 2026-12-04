@@ -65,7 +65,8 @@ namespace {
 
 constexpr f32 TickSec = 1.0f / 60.0f;
 
-// The standard mannequin driven the way the character controller does: velocity and facing change at fixed rates.
+// The standard animation skeleton driven the way the character controller does: velocity and facing change at fixed
+// rates.
 struct MannequinDriver {
     core::JobSystem Jobs;
     platform::VirtualFileSystem Vfs;
@@ -86,7 +87,6 @@ struct MannequinDriver {
         Entity = World.CreateEntity("Mannequin");
         World.AddOrReplace<world::TransformComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-        Mesh.MeshAssetPath = "mpfb2_human/mesh_7";
         Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
         Mesh.AvatarAssetPath = "mpfb2_human/avatar";
         World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
@@ -146,7 +146,7 @@ struct QuietLog {
 }  // namespace
 
 TEST_CASE(
-    "Standard mannequin: reversing plays a turn-around and ends facing the new way",
+    "Standard animation skeleton: reversing plays a turn-around and ends facing the new way",
     "[anim][turnaround][mannequin]"
 ) {
     const QuietLog Quiet;
@@ -176,7 +176,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Standard mannequin: a turn-around ends when input changes or its clips go away",
+    "Standard animation skeleton: a turn-around ends when input changes or its clips go away",
     "[anim][turnaround][mannequin]"
 ) {
     const QuietLog Quiet;
@@ -201,7 +201,10 @@ TEST_CASE(
     CHECK_FALSE(Driver.Step(-1.6f).TurnAround.Active);
 }
 
-TEST_CASE("Standard mannequin: a state change does not apply the lean twice", "[anim][inertialization][mannequin]") {
+TEST_CASE(
+    "Standard animation skeleton: a state change does not apply the lean twice",
+    "[anim][inertialization][mannequin]"
+) {
     const QuietLog Quiet;
     MannequinDriver Driver;
     // Accelerating hard: the spine leans into it.
@@ -219,7 +222,7 @@ TEST_CASE("Standard mannequin: a state change does not apply the lean twice", "[
     CHECK(glm::length(After - Before) < 0.02f);
 }
 
-TEST_CASE("Standard mannequin: a running jump leaves from the foot on the ground", "[anim][jump][mannequin]") {
+TEST_CASE("Standard animation skeleton: a running jump leaves from the foot on the ground", "[anim][jump][mannequin]") {
     const QuietLog Quiet;
     std::array<bool, 2> Chosen{};
     for (int ExtraTicks = 0; ExtraTicks < 48; ExtraTicks += 12) {
@@ -246,7 +249,7 @@ TEST_CASE("Standard mannequin: a running jump leaves from the foot on the ground
 }
 
 TEST_CASE(
-    "Standard mannequin: walking off always starts with the step the standing feet can take",
+    "Standard animation skeleton: walking off always starts with the step the standing feet can take",
     "[anim][mannequin]"
 ) {
     const QuietLog Quiet;

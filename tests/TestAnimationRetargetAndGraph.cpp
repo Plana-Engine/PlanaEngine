@@ -94,7 +94,6 @@ TEST_CASE(
     {
         World.AddOrReplace<world::TransformComponent>(MpfbEntity);
         auto& MpfbMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(MpfbEntity);
-        MpfbMesh.MeshAssetPath = "mpfb2_human";
         MpfbMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
         MpfbMesh.AvatarAssetPath = "mpfb2_human/avatar";
         auto& InitialMpfbAnimator = World.AddOrReplace<anim::AnimatorComponent>(MpfbEntity);
@@ -512,7 +511,6 @@ TEST_CASE(
         const world::EntityId TurnEntity = WorldRef.CreateEntity("ScaledRootTurnEntity");
         WorldRef.AddOrReplace<world::TransformComponent>(TurnEntity);
         auto& TurnSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(TurnEntity);
-        TurnSkeleton.MeshAssetPath = "mpfb2_human";
         TurnSkeleton.SkeletonAssetPath = "test_scaled_rig/skeleton";
         TurnSkeleton.AvatarAssetPath = "test_scaled_rig/avatar";
         auto& TurnAnimation = WorldRef.AddOrReplace<anim::AnimatorComponent>(TurnEntity);
@@ -630,7 +628,6 @@ TEST_CASE(
         const world::EntityId WalkEntity = WorldRef.CreateEntity("TurnThenWalkEntity");
         WorldRef.AddOrReplace<world::TransformComponent>(WalkEntity).Position = StartPosition;
         auto& WalkSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(WalkEntity);
-        WalkSkeleton.MeshAssetPath = "mpfb2_human";
         WalkSkeleton.SkeletonAssetPath = "test_turn_walk_rig/skeleton";
         WalkSkeleton.AvatarAssetPath = "test_turn_walk_rig/avatar";
         auto& WalkAnimation = WorldRef.AddOrReplace<anim::AnimatorComponent>(WalkEntity);

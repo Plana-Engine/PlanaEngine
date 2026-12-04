@@ -90,14 +90,14 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     REQUIRE(Engine.StepFrames(20) == 20ULL);
 
     world::World& WorldRef = Engine.GetWorld();
-    const world::EntityId Bravo = WorldRef.FindEntityByName("Mpfb2Human");
+    const world::EntityId Bravo = WorldRef.FindEntityByName("Mannequin");
     const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
     const world::EntityId Coupe = WorldRef.FindEntityByName("TestCoupe");
     REQUIRE(Bravo.IsValid());
     REQUIRE(Hero.IsValid());
     REQUIRE(Coupe.IsValid());
 
-    // 1. Asymmetric stair step Foot Placement IK + Pelvis height drop on Mpfb2Human!
+    // 1. Asymmetric stair step Foot Placement IK + Pelvis height drop on the mannequin!
     const auto* BravoFoot = WorldRef.TryGet<anim::FootPlacementComponent>(Bravo);
     REQUIRE(BravoFoot != nullptr);
     CHECK(BravoFoot->Active);
@@ -105,7 +105,7 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     CHECK(BravoFoot->PelvisHeightOffsetM < -0.10f);
     CHECK(BravoFoot->LeftFootTargetModel.y > BravoFoot->RightFootTargetModel.y + 0.12f);
 
-    // 2. Move Mpfb2Human onto the 14-degree IkSlopeRamp -> verify slope normal alignment!
+    // 2. Move the mannequin onto the 14-degree IkSlopeRamp -> verify slope normal alignment!
     WorldRef.TryGet<world::TransformComponent>(Bravo)->Position = core::WorldPosition64{-3.2, 0.38, -1.0};
     REQUIRE(Engine.StepFrames(12) == 12ULL);
     CHECK(std::abs(BravoFoot->LeftFootNormalModel.z) > 0.12f);
@@ -293,7 +293,7 @@ TEST_CASE(
     Physics.GetRagdollTuning().SetProfile("quick_recover", QuickRecover);
 
     const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
-    const world::EntityId Bravo = W.FindEntityByName("Mpfb2Human");
+    const world::EntityId Bravo = W.FindEntityByName("Mannequin");
     REQUIRE(Hero.IsValid());
     REQUIRE(Bravo.IsValid());
 
@@ -649,7 +649,7 @@ TEST_CASE(
 
         world::World& W = OutEngine.GetWorld();
         const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
-        const world::EntityId Bravo = W.FindEntityByName("Mpfb2Human");
+        const world::EntityId Bravo = W.FindEntityByName("Mannequin");
         REQUIRE(Hero.IsValid());
         REQUIRE(Bravo.IsValid());
 
