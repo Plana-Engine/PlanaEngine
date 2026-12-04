@@ -79,7 +79,8 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping motion blur test");
     }
 
-    // 1. Nothing moves: the pass runs but returns every pixel unchanged.
+    // 1. Nothing moves: the pass runs but returns every pixel unchanged. Frame-indexed dithering in other passes can
+    // still move a channel by one step between the two captures.
     const render::ImageRgba8 StillSharp = RenderCube(TargetRenderer, false, 0.0);
     CHECK_FALSE(GraphHasPass(TargetRenderer, "MotionBlurPass"));
     CHECK_FALSE(TargetRenderer.GetLastFrameStats().MotionBlurRendered);
@@ -88,7 +89,8 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
     CHECK(TargetRenderer.GetLastFrameStats().MotionBlurRendered);
     const render::ImageDiffResult StillDiff = render::CompareGoldenImage(StillBlurred, StillSharp);
     INFO("Still RMSE=" << StillDiff.Rmse << " MaxDelta=" << static_cast<int>(StillDiff.MaxChannelDelta));
-    CHECK(StillDiff.MaxChannelDelta == 0u);
+    CHECK(StillDiff.MaxChannelDelta <= 1u);
+    CHECK(StillDiff.Rmse < 0.001);
 
     // 2. The cube moved 0.25 m sideways since the previous frame: blur changes the image.
     const render::ImageRgba8 MovingSharp = RenderCube(TargetRenderer, false, -0.25);
