@@ -224,6 +224,15 @@ using rhi::ShaderStage;
             "FogApplyFS",
             &Shaders::FogApplyFs
         ),
+        Stage("Particles", "Particles.slang", "VertexMain", ShaderStage::Vertex, "ParticlesVS", &Shaders::ParticleVs),
+        Stage(
+            "Particles",
+            "Particles.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "ParticlesFS",
+            &Shaders::ParticleFs
+        ),
         Stage("TaaResolve", "TaaResolve.slang", "VertexMain", ShaderStage::Vertex, "TaaResolveVS", &Shaders::TaaVs),
         Stage("TaaResolve", "TaaResolve.slang", "FragmentMain", ShaderStage::Fragment, "TaaResolveFS", &Shaders::TaaFs),
         Stage("ToneMap", "ToneMap.slang", "VertexMain", ShaderStage::Vertex, "ToneMapVS", &Shaders::ToneMapVs),
@@ -748,6 +757,19 @@ using rhi::ShaderStage;
             rhi::Format::RGBA16Float,
             sizeof(VolumetricPushConstants),
             "FogApplyPipeline"
+        );
+        Description.TransmittanceBlendEnable = true;
+        return Description;
+    }));
+    // Particle sprites: one HDR color target, no vertex input or depth attachment (the shader tests the scene depth
+    // itself), blended as dst * a + src so additive and alpha-blended sprites share the pipeline.
+    Out.push_back(Graphics("ParticlePipeline", &Pipes::ParticlePipeline, [](const Shaders& S) {
+        rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+            S.ParticleVs,
+            S.ParticleFs,
+            rhi::Format::RGBA16Float,
+            sizeof(ParticlePushConstants),
+            "ParticlePipeline"
         );
         Description.TransmittanceBlendEnable = true;
         return Description;

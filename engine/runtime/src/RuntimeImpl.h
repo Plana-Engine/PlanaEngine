@@ -13,6 +13,7 @@
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/FramePacer.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/LogHistory.h"
 #include "plana/core/Memory.h"
 #include "plana/core/Timer.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -26,6 +27,7 @@
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
+#include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/TuningDomainRegistry.h"
@@ -35,6 +37,8 @@
 namespace plana::runtime {
 
 struct Runtime::Impl {
+    // First, so it records the log lines of every other member's construction and teardown.
+    core::LogHistory Logs;
     RuntimeConfig Config{};
     bool SceneGameModuleMismatch = false;
     RuntimeStats Stats{};
@@ -53,12 +57,16 @@ struct Runtime::Impl {
     anim::AnimationSystem Animation;
     audio::AudioEngine Audio;
     CameraRigSystem CameraRig;
+    // Visual-only particles of every ParticleEmitter (world.particles system; RenderSync draws them).
+    world::ParticleSimulation Particles;
     world::SystemScheduler Systems;
     // Per fixed tick inputs shared by the engine systems (filled in StepFrame before the stages run).
     struct SimTickState {
         platform::ResolvedInputActions Resolved{};
         f64 EffectiveSimDeltaSec = 0.0;
         f64 SimSpeed = 1.0;
+        // False while paused, in slow motion or fast forward: the sound card only plays real-time ticks.
+        bool RealTime = true;
         bool UseDeterministicDelta = false;
     };
     SimTickState CurrentTick{};
@@ -118,6 +126,8 @@ struct Runtime::Impl {
     bool SimulationPaused = false;
     // Fixed ticks still to run at normal speed while paused (RequestSimulationStep).
     u32 PendingSimulationSteps = 0;
+    // SetPlaySpeed: below 1 scales each tick's dt, above 1 scales how much wall time the fixed stepper sees.
+    f64 PlaySpeed = 1.0;
     bool RebuildRestartAvailable = false;
     bool RebuildRestartRequested = false;
     bool InRenderSync = false;

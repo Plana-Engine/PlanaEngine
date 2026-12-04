@@ -1,5 +1,5 @@
 {
-  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to build/mocap_downloads/: 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward].",
+  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to build/mocap_downloads/: 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database.",
   "clips": [
     {
       "file": "100style/Neutral/Neutral_ID.bvh",
@@ -78,6 +78,94 @@
       "license": "CC0 1.0",
       "name": "SitDriving",
       "source_label": "Quaternius Universal Animation Library (Standard), animation Driving_Loop"
+    },
+    {
+      "file": "100style/Neutral/Neutral_BR.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "in_place": false,
+      "license": "CC BY 4.0",
+      "loop": false,
+      "name": "MM_BR",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BR",
+      "window_sec": [5.633, 35.633]
+    },
+    {
+      "file": "100style/Neutral/Neutral_BW.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "in_place": false,
+      "license": "CC BY 4.0",
+      "loop": false,
+      "name": "MM_BW",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BW",
+      "window_sec": [6.333, 36.333]
+    },
+    {
+      "file": "100style/Neutral/Neutral_FR.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "in_place": false,
+      "license": "CC BY 4.0",
+      "loop": false,
+      "name": "MM_FR",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FR",
+      "window_sec": [5.95, 35.95]
+    },
+    {
+      "file": "100style/Neutral/Neutral_FW.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "in_place": false,
+      "license": "CC BY 4.0",
+      "loop": false,
+      "name": "MM_FW",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FW",
+      "window_sec": [5.45, 35.45]
+    },
+    {
+      "file": "100style/Neutral/Neutral_ID.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "in_place": false,
+      "license": "CC BY 4.0",
+      "loop": false,
+      "name": "MM_ID",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID",
+      "window_sec": [10.917, 25.917]
+    },
+    {
+      "file": "100style/Neutral/Neutral_SR.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "in_place": false,
+      "license": "CC BY 4.0",
+      "loop": false,
+      "name": "MM_SR",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SR",
+      "window_sec": [5.667, 35.667]
+    },
+    {
+      "file": "100style/Neutral/Neutral_SW.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "in_place": false,
+      "license": "CC BY 4.0",
+      "loop": false,
+      "name": "MM_SW",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW",
+      "window_sec": [5.9, 35.9]
+    },
+    {
+      "file": "100style/Neutral/Neutral_TR1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "in_place": false,
+      "license": "CC BY 4.0",
+      "loop": false,
+      "name": "MM_TR1",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take TR1",
+      "window_sec": [5.067, 65.067]
     }
   ]
 }

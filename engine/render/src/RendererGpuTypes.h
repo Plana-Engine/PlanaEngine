@@ -306,6 +306,28 @@ struct VolumetricPushConstants {
     u32 RawBindless = 0;
 };
 
+// Matches GpuParticle in Particles.slang (48 bytes). Positions are camera-relative.
+struct GpuParticle {
+    core::Vec4 PositionAndSize{0.0f, 0.0f, 0.0f, 0.1f};  // xyz = center, w = diameter in meters
+    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};  // linear rgb (albedo when lit), a = opacity
+    core::Vec4 EmissiveAndFlags{0.0f, 0.0f, 0.0f, 0.0f};  // rgb = pre-exposed emitted radiance, w = ParticleFlag* bits
+};
+static_assert(sizeof(GpuParticle) == 48, "GpuParticle must be 48 bytes");
+
+// GpuParticle.EmissiveAndFlags.w bits (stored as a float, keep in sync with Particles.slang).
+inline constexpr f32 ParticleFlagLit = 1.0f;
+inline constexpr f32 ParticleFlagAdditive = 2.0f;
+
+struct ParticlePushConstants {
+    u32 GlobalsBufferBindless = 0;
+    u32 ParticleBufferBindless = 0;
+    u32 DepthTextureBindless = 0;
+    u32 ParticleCount = 0;
+    core::Vec4 CameraRight{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 CameraUp{0.0f, 1.0f, 0.0f, 0.0f};
+    core::Vec4 CameraForward{0.0f, 0.0f, 1.0f, 0.0f};
+};
+
 struct TaaPushConstants {
     u32 CurrentHdrBindless = 0;
     u32 PreviousHistoryBindless = 0;

@@ -610,6 +610,16 @@ struct Renderer::ImplState {
     usize FogVolumeCells = 0;
     RingStorageBuffer<FrameRingSlots> FogParamsRing;
     GpuFogParams CpuFogParams{};
+
+    // Particle sprites (Particles.slang): per-frame sorted sprite list.
+    struct ParticleSortKey {
+        f32 DistanceSquared = 0.0f;
+        u32 Index = 0;
+    };
+    std::vector<GpuParticle> CpuParticles;
+    std::vector<GpuParticle> SortedParticles;
+    std::vector<ParticleSortKey> ParticleDepths;
+    RingStorageBuffer<FrameRingSlots> ParticleRing;
     std::vector<LocalShadowCandidate> BeamCandidates;
     u32 FogCurrentIndex = 0;
     bool FogActive = false;
@@ -1502,6 +1512,50 @@ struct Renderer::ImplState {
         return true;
     }
 
+    // Camera-relative particle sprites sorted back to front (alpha blending needs it; additive ones do not care).
+    bool PrepareParticles(const CameraData& Camera, u32 RingSlot) {
+        CpuParticles.clear();
+        ParticleDepths.clear();
+        const std::vector<RenderParticle>& Particles = ActiveScene.Particles;
+        if (Particles.empty()) {
+            return true;
+        }
+        CpuParticles.reserve(Particles.size());
+        ParticleDepths.reserve(Particles.size());
+        for (const RenderParticle& Particle : Particles) {
+            const core::Vec3 Position = Particle.WorldPosition.ToCameraRelative(Camera.WorldOrigin);
+            const f32 Flags =
+                (Particle.Lit ? ParticleFlagLit : 0.0f) + (Particle.Additive ? ParticleFlagAdditive : 0.0f);
+            ParticleDepths.push_back(
+                ParticleSortKey{
+                    .DistanceSquared = glm::dot(Position, Position),
+                    .Index = static_cast<u32>(CpuParticles.size())
+                }
+            );
+            CpuParticles.push_back(
+                GpuParticle{
+                    .PositionAndSize = core::Vec4{Position, std::max(Particle.SizeM, 0.0f)},
+                    .Color = Particle.Color,
+                    .EmissiveAndFlags = core::Vec4{Particle.EmissiveRadiance, Flags},
+                }
+            );
+        }
+        std::ranges::stable_sort(ParticleDepths, [](const ParticleSortKey& Left, const ParticleSortKey& Right) {
+            return Left.DistanceSquared > Right.DistanceSquared;
+        });
+        SortedParticles.clear();
+        SortedParticles.reserve(CpuParticles.size());
+        for (const ParticleSortKey& Key : ParticleDepths) {
+            SortedParticles.push_back(CpuParticles[Key.Index]);
+        }
+        const usize Bytes = SortedParticles.size() * sizeof(GpuParticle);
+        if (!ParticleRing.Ensure(RhiDevice, Bytes, "ParticleBuffer")) {
+            return false;
+        }
+        ParticleRing.Upload(RhiDevice, RingSlot, SortedParticles.data(), Bytes);
+        return true;
+    }
+
     bool EnsureShadowMapArray(u32 DesiredResolution) {
         const u32 ClampedResolution = std::clamp(DesiredResolution, 256u, 4096u);
         if (ShadowArrayTexture.IsValid() && ShadowMapResolution == ClampedResolution) {
@@ -2139,6 +2193,7 @@ struct Renderer::ImplState {
     void AddOutlineTransparentAndSeeThroughPasses(FrameState& F);
     // Pass 7d (optional): volumetric fog and ray-marched spot beams, before TAA.
     void AddVolumetricFogPasses(FrameState& F);
+    void AddParticlePass(FrameState& F);
     // Pass 8-8b: TAA resolve, debug-view post settings, then Bokeh depth of field.
     void AddTaaAndDofPasses(FrameState& F);
     // Pass 9-10b: auto-exposure histogram + adaptation, then the Dual-Kawase bloom chain.
@@ -2615,6 +2670,7 @@ void Renderer::Shutdown() {
     Impl->ClusterGridRing.Reset();
     Impl->ClusterIndexRing.Reset();
     Impl->FogParamsRing.Reset();
+    Impl->ParticleRing.Reset();
     Impl->FogScatter = {};
     Impl->FogScatterBindless = {rhi::Device::InvalidBindlessIndex, rhi::Device::InvalidBindlessIndex};
     Impl->FogIntegrated = {};
@@ -3508,7 +3564,8 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.ScreenOcclusionBindless =
         RunScreenOcclusion ? ScreenOcclusionBindless[1] : rhi::Device::InvalidBindlessIndex;
     Globals.ToonScreenAoStrength = ToonConfig.Shading.ScreenAoStrength;
-    if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH)) {
+    if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) ||
+        !PrepareParticles(Camera, RingSlot)) {
         return false;
     }
 
@@ -4541,6 +4598,54 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
     }
 }
 
+void Renderer::ImplState::AddParticlePass(FrameState& F) {
+    const u32 RingSlot = F.RingSlot;
+    const u32 ViewW = F.ViewW;
+    const u32 ViewH = F.ViewH;
+    const u32 DepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
+    if (SortedParticles.empty() || DepthBindless == rhi::Device::InvalidBindlessIndex) {
+        return;
+    }
+    RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
+    RenderGraphBufferHandle& RenderGraphGlobals = F.RenderGraphGlobals;
+    RenderGraphTextureHandle& RenderGraphHdrColor = F.RenderGraphHdrColor;
+    const RenderGraphBufferHandle RenderGraphParticles =
+        Graph.ImportBuffer("Particles", ParticleRing.Buffers[RingSlot], rhi::ResourceState::ShaderRead);
+
+    // Billboard axes: the camera's right and up (local -X and +Y, AGENTS.md rule `axis-convention`).
+    const core::Vec3 Forward = glm::normalize(F.Camera.Forward);
+    const core::Vec3 Right = glm::normalize(glm::cross(Forward, F.Camera.Up));
+    const core::Vec3 Up = glm::cross(Right, Forward);
+    ParticlePushConstants Push{};
+    Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+    Push.ParticleBufferBindless = ParticleRing.Bindless[RingSlot];
+    Push.DepthTextureBindless = DepthBindless;
+    Push.ParticleCount = static_cast<u32>(SortedParticles.size());
+    Push.CameraRight = core::Vec4{Right, 0.0f};
+    Push.CameraUp = core::Vec4{Up, 0.0f};
+    Push.CameraForward = core::Vec4{Forward, 0.0f};
+
+    // Pass 7e (Optional): particle sprites over the lit, fogged scene, before TAA (so they get anti-aliased and
+    // bloom) and without velocity (they keep the motion vectors of the surface behind them).
+    Graph.AddPass(
+        "ParticlePass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteColor(RenderGraphHdrColor, false);
+            Builder.ReadTexture(RenderGraphViewportDepth, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(RenderGraphParticles, rhi::ResourceState::ShaderRead);
+        },
+        [this, Push, ViewW, ViewH](rhi::CommandList& PassCommand) {
+            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCommand.BindGraphicsPipeline(Pipelines.ParticlePipeline);
+            PassCommand.PushConstants(Pipelines.ParticlePipeline, &Push, sizeof(Push), 0);
+            PassCommand.Draw(Push.ParticleCount * 6u, 1, 0, 0);
+            ++LastStats.DrawCalls;
+            LastStats.Particles = Push.ParticleCount;
+        }
+    );
+}
+
 void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
@@ -5408,6 +5513,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Impl->AddOpaquePass(F);
         Impl->AddOutlineTransparentAndSeeThroughPasses(F);
         Impl->AddVolumetricFogPasses(F);
+        Impl->AddParticlePass(F);
         Impl->AddTaaAndDofPasses(F);
         Impl->AddExposureAndBloomPasses(F);
         Impl->AddToneMapPasses(F);
@@ -5711,6 +5817,7 @@ nlohmann::json Renderer::Inspect() const {
              {"local_shadow_tiles", Impl->LastStats.LocalShadowTiles},
              {"volumetric_froxels", Impl->LastStats.VolumetricFroxels},
              {"volumetric_beams", Impl->LastStats.VolumetricBeams},
+             {"particles", Impl->LastStats.Particles},
          }},
         {"toon",
          {

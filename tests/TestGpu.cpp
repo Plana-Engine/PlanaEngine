@@ -4,10 +4,12 @@
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 #include <cstdlib>
 #include <deque>
+#include <filesystem>
 #include <format>
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 #include "plana/core/Log.h"
 
@@ -90,6 +92,17 @@ bool IsGpuRequired() {
 bool IsGoldenCaptureRequested() {
     const std::string Value = ReadEnvironmentVar("PLANA_CAPTURE_GOLDENS");
     return !Value.empty() && Value != "0";
+}
+
+std::filesystem::path SaveTestImage(std::string_view FileStem, const render::ImageRgba8& Image) {
+    const std::string Directory = ReadEnvironmentVar("PLANA_TEST_IMAGE_DIR");
+    if (Directory.empty() || !Image.IsValid()) {
+        return {};
+    }
+    std::error_code Error;
+    std::filesystem::create_directories(Directory, Error);
+    const std::filesystem::path FilePath = std::filesystem::path(Directory) / (std::string(FileStem) + ".png");
+    return render::SavePng(FilePath, Image) ? FilePath : std::filesystem::path{};
 }
 
 std::string DescribeRequiredGpuFailure(std::string_view Reason) {

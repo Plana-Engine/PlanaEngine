@@ -147,6 +147,7 @@ void FireProjectiles(gameplay::GameModuleContext& Context, const gameplay::GameS
 
                 ++Launcher.ShotsFired;
                 Launcher.CooldownRemainingSec = Launcher.FireIntervalSec;
+                Context.Particles.Burst(Launcher.MuzzleFlash);
                 const core::Vec3 Forward = CameraTransform.GetForward();
                 Shots.push_back(
                     PendingShot{
@@ -188,6 +189,13 @@ void RecordProjectileHits(gameplay::GameModuleContext& Context, const gameplay::
                 continue;
             }
             Projectile->FirstHit = world::EntityRef{.Id = WorldRef.GetUuid(OtherEntity), .Entity = OtherEntity};
+            // The contact normal points from EntityA to EntityB: the debris flies back out of the other body.
+            const core::Vec3 AwayFromSurface =
+                (BallEntity == Contact.EntityA) ? -Contact.WorldNormal : Contact.WorldNormal;
+            const world::EntityId LauncherEntity = WorldRef.Resolve(Projectile->Launcher);
+            if (const auto* Launcher = WorldRef.TryGet<ProjectileLauncherComponent>(LauncherEntity)) {
+                Context.Particles.BurstAt(Launcher->ImpactEffect, Contact.ContactPoint, AwayFromSurface);
+            }
         }
     }
 }
@@ -214,6 +222,8 @@ const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
             .Field("FireIntervalSec", &ProjectileLauncherComponent::FireIntervalSec)
             .Field("MuzzleDistanceM", &ProjectileLauncherComponent::MuzzleDistanceM)
             .Field("MaxLiveProjectiles", &ProjectileLauncherComponent::MaxLiveProjectiles)
+            .Field("MuzzleFlash", &ProjectileLauncherComponent::MuzzleFlash)
+            .Field("ImpactEffect", &ProjectileLauncherComponent::ImpactEffect)
             .Field("CooldownRemainingSec", &ProjectileLauncherComponent::CooldownRemainingSec, TelemetryFlags)
             .Field("ShotsFired", &ProjectileLauncherComponent::ShotsFired, TelemetryFlags)
             .Build();
@@ -257,6 +267,7 @@ bool FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     gameplay::GameSystemDescription Hits{};
     Hits.Name = "first_person_sample.projectile_hits";
     Hits.Stage = gameplay::GameSystemStage::PostPhysics;
+    Hits.Reads = {"ProjectileLauncher"};
     Hits.Writes = {"Projectile"};
     Hits.Run = RecordProjectileHits;
     return Systems.Add(std::move(Hits), OutError);

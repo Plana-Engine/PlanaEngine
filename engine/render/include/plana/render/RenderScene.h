@@ -148,6 +148,19 @@ struct RenderLocalLight {
     u64 EntityId = 0;
 };
 
+// One camera-facing particle sprite (world::ParticleSimulation), drawn with soft round edges after the transparent
+// pass. Lit particles take the sun and sky on their color; EmissiveRadiance (pre-exposed) adds light either way.
+struct RenderParticle {
+    core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
+    f32 SizeM = 0.1f;
+    // Linear RGB and opacity.
+    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec3 EmissiveRadiance{0.0f, 0.0f, 0.0f};
+    bool Lit = true;
+    // Adds light instead of covering what is behind it.
+    bool Additive = false;
+};
+
 // Immutable per-frame snapshot extracted during FrameStage::RenderSync.
 // Live material look overrides keyed by material logical path (`<model>/mat_<n>`): the whole effective
 // MaterialBinaryDescription that replaces the cooked one while drawing. Texture references stay the cooked ones.
@@ -176,6 +189,7 @@ struct RenderScene {
     std::vector<core::Mat4> PreviousBoneMatrices;
     std::vector<RenderMorphWeight> MorphChannels;
     std::vector<DebugLineSegment> DebugLines;
+    std::vector<RenderParticle> Particles;
     // Live material look overrides (agent material.patch); null when there are none.
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };

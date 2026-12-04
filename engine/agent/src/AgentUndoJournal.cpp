@@ -1,0 +1,378 @@
+#include "plana/agent/AgentUndoJournal.h"
+
+#include <algorithm>
+#include <format>
+#include <map>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <ranges>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "plana/core/Uuid.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/ComponentPool.h"
+#include "plana/world/Components.h"
+#include "plana/world/SceneEditSet.h"
+#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/World.h"
+
+namespace plana::agent {
+
+namespace {
+
+// One component of one entity as it was before the turn.
+struct ComponentBefore {
+    bool Existed = false;
+    // Field key -> value before the turn, for every field the turn set.
+    nlohmann::json Fields = nlohmann::json::object();
+    // The whole component when the turn removed it (live-tunable fields), so undo can add it back.
+    nlohmann::json Removed;
+};
+
+struct EntityBefore {
+    core::Uuid Id{};
+    bool Existed = true;
+    // Name and tag before the turn, when the turn changed them.
+    std::optional<std::pair<std::string, std::string>> NameAndTag;
+    // The whole entity when the turn destroyed it (as the scene file would keep it, plus live-tunable fields).
+    nlohmann::json Destroyed;
+    std::map<std::string, ComponentBefore, std::less<>> Components;
+};
+
+// Everything one turn changed, as it was before the turn.
+struct TurnRecord {
+    world::SceneEditSet SceneEditsBefore;
+    std::vector<EntityBefore> Entities;  // first touch order
+    std::map<std::string, nlohmann::json, std::less<>> TuningBefore;  // domain -> snapshot (null: no snapshot)
+    std::optional<nlohmann::json> MaterialsBefore;
+    bool SceneReplaced = false;
+
+    [[nodiscard]] bool IsEmpty() const noexcept {
+        return Entities.empty() && TuningBefore.empty() && !MaterialsBefore.has_value() && !SceneReplaced;
+    }
+};
+
+[[nodiscard]] nlohmann::json ReadComponent(
+    const world::World& SourceWorld,
+    world::EntityId Entity,
+    std::string_view Component
+) {
+    const world::IComponentPool* Pool = SourceWorld.FindPoolByName(Component);
+    nlohmann::json Value;
+    if (Pool == nullptr || !Pool->Contains(Entity) ||
+        !Pool->SerializeEntityJson(Entity, Value, core::FieldFlags::LiveTunable)) {
+        return nlohmann::json{};
+    }
+    return Value;
+}
+
+}  // namespace
+
+struct AgentUndoJournal::ImplState {
+    std::vector<TurnRecord> Turns;
+    std::optional<TurnRecord> Current;
+
+    [[nodiscard]] EntityBefore* Find(const core::Uuid& Id) {
+        if (!Current.has_value()) {
+            return nullptr;
+        }
+        const auto Found = std::ranges::find(Current->Entities, Id, &EntityBefore::Id);
+        return (Found != Current->Entities.end()) ? &*Found : nullptr;
+    }
+
+    // The record of an entity that existed before the turn (added on first touch).
+    [[nodiscard]] EntityBefore* Touch(const world::World& SourceWorld, world::EntityId Entity) {
+        if (!Current.has_value() || !SourceWorld.IsAlive(Entity)) {
+            return nullptr;
+        }
+        TurnRecord& Turn = *Current;
+        const core::Uuid Id = SourceWorld.GetUuid(Entity);
+        if (EntityBefore* Existing = Find(Id)) {
+            return Existing;
+        }
+        Turn.Entities.push_back(EntityBefore{.Id = Id});
+        return &Turn.Entities.back();
+    }
+};
+
+AgentUndoJournal::AgentUndoJournal()
+    : Impl(std::make_unique<ImplState>()) {}
+
+AgentUndoJournal::~AgentUndoJournal() = default;
+
+void AgentUndoJournal::BeginTurn(const runtime::Runtime& SourceRuntime) {
+    (void)EndTurn();
+    Impl->Current.emplace();
+    Impl->Current->SceneEditsBefore = SourceRuntime.GetSceneEdits();
+}
+
+bool AgentUndoJournal::EndTurn() {
+    if (!Impl->Current.has_value()) {
+        return false;
+    }
+    const bool Kept = !Impl->Current->IsEmpty();
+    if (Kept) {
+        Impl->Turns.push_back(std::move(*Impl->Current));
+        if (Impl->Turns.size() > MaxTurns) {
+            Impl->Turns.erase(Impl->Turns.begin());
+        }
+    }
+    Impl->Current.reset();
+    return Kept;
+}
+
+bool AgentUndoJournal::IsRecording() const noexcept {
+    return Impl->Current.has_value();
+}
+
+void AgentUndoJournal::BeforeComponentFields(
+    const world::World& SourceWorld,
+    world::EntityId Entity,
+    std::string_view Component,
+    std::span<const std::string> Fields
+) {
+    EntityBefore* Record = Impl->Touch(SourceWorld, Entity);
+    if (Record == nullptr || !Record->Existed) {
+        return;  // spawned this turn: undo removes it whole
+    }
+    auto [Iterator, Inserted] = Record->Components.try_emplace(std::string(Component));
+    ComponentBefore& Before = Iterator->second;
+    const nlohmann::json Value = ReadComponent(SourceWorld, Entity, Component);
+    if (Inserted) {
+        Before.Existed = !Value.is_null();
+    }
+    if (!Before.Existed || !Before.Removed.is_null()) {
+        return;  // undo removes it, or puts the whole removed component back
+    }
+    for (const std::string& Field : Fields) {
+        if (!Before.Fields.contains(Field) && Value.is_object() && Value.contains(Field)) {
+            Before.Fields[Field] = Value[Field];
+        }
+    }
+}
+
+void AgentUndoJournal::BeforeComponentRemoved(
+    const world::World& SourceWorld,
+    world::EntityId Entity,
+    std::string_view Component
+) {
+    EntityBefore* Record = Impl->Touch(SourceWorld, Entity);
+    if (Record == nullptr || !Record->Existed) {
+        return;
+    }
+    auto [Iterator, Inserted] = Record->Components.try_emplace(std::string(Component));
+    ComponentBefore& Before = Iterator->second;
+    const nlohmann::json Value = ReadComponent(SourceWorld, Entity, Component);
+    if (Inserted) {
+        Before.Existed = !Value.is_null();
+    }
+    if (Before.Existed && Before.Removed.is_null() && !Value.is_null()) {
+        Before.Removed = Value;  // field changes recorded earlier this turn still apply on top
+    }
+}
+
+void AgentUndoJournal::BeforeNameAndTag(const world::World& SourceWorld, world::EntityId Entity) {
+    EntityBefore* Record = Impl->Touch(SourceWorld, Entity);
+    if (Record == nullptr || !Record->Existed || Record->NameAndTag.has_value()) {
+        return;
+    }
+    const auto* Name = SourceWorld.TryGet<world::NameComponent>(Entity);
+    Record->NameAndTag =
+        std::make_pair(Name != nullptr ? Name->Name : std::string(), Name != nullptr ? Name->Tag : std::string());
+}
+
+void AgentUndoJournal::BeforeEntityDestroyed(const world::World& SourceWorld, world::EntityId Entity) {
+    EntityBefore* Record = Impl->Touch(SourceWorld, Entity);
+    if (Record == nullptr || !Record->Existed || !Record->Destroyed.is_null()) {
+        return;
+    }
+    nlohmann::json Whole = SourceWorld.SerializeEntity(Entity, core::FieldFlags::Serializable);
+    const nlohmann::json Live = SourceWorld.SerializeEntity(Entity, core::FieldFlags::LiveTunable);
+    if (Live.contains("components")) {
+        for (const auto& [Component, Values] : Live["components"].items()) {
+            if (!Whole["components"].contains(Component)) {
+                continue;  // runtime-only components come back from their systems
+            }
+            Whole["components"][Component].update(Values);
+        }
+    }
+    Record->Destroyed = std::move(Whole);
+}
+
+void AgentUndoJournal::AfterEntitySpawned(const world::World& SourceWorld, world::EntityId Entity) {
+    if (!Impl->Current.has_value() || !SourceWorld.IsAlive(Entity)) {
+        return;
+    }
+    TurnRecord& Turn = *Impl->Current;
+    const core::Uuid Id = SourceWorld.GetUuid(Entity);
+    if (Impl->Find(Id) == nullptr) {
+        Turn.Entities.push_back(EntityBefore{.Id = Id, .Existed = false});
+    }
+}
+
+void AgentUndoJournal::BeforeTuningPatch(const runtime::Runtime& SourceRuntime, std::string_view Domain) {
+    if (!Impl->Current.has_value() || Impl->Current->TuningBefore.contains(Domain)) {
+        return;
+    }
+    const world::TuningDomainEntry* Entry = SourceRuntime.GetTuningRegistry().Find(Domain);
+    if (Entry == nullptr) {
+        return;  // the patch fails anyway
+    }
+    Impl->Current->TuningBefore.emplace(
+        std::string(Domain),
+        Entry->SnapshotFunction ? Entry->SnapshotFunction() : nlohmann::json{}
+    );
+}
+
+void AgentUndoJournal::BeforeMaterialChange(const runtime::Runtime& SourceRuntime) {
+    if (Impl->Current.has_value() && !Impl->Current->MaterialsBefore.has_value()) {
+        Impl->Current->MaterialsBefore = SourceRuntime.CaptureMaterialOverrides();
+    }
+}
+
+void AgentUndoJournal::NoteSceneReplaced() {
+    if (Impl->Current.has_value()) {
+        Impl->Current->SceneReplaced = true;
+        Impl->Current->Entities.clear();
+    }
+}
+
+usize AgentUndoJournal::GetTurnCount() const noexcept {
+    return Impl->Turns.size();
+}
+
+AgentUndoTurnSummary AgentUndoJournal::GetLastTurnSummary() const {
+    if (Impl->Turns.empty() || Impl->Current.has_value()) {
+        return {};
+    }
+    const TurnRecord& Turn = Impl->Turns.back();
+    return AgentUndoTurnSummary{
+        .EntityCount = static_cast<u32>(Turn.Entities.size()),
+        .TuningDomainCount = static_cast<u32>(Turn.TuningBefore.size()),
+        .ChangedMaterials = Turn.MaterialsBefore.has_value(),
+        .SceneReplaced = Turn.SceneReplaced,
+    };
+}
+
+namespace {
+
+// Puts one entity back as it was before the turn. Adds a problem sentence for anything it cannot put back.
+void RestoreEntity(world::World& TargetWorld, const EntityBefore& Before, AgentUndoResult& Result) {
+    world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
+    if (!Before.Existed) {
+        if (TargetWorld.IsAlive(Entity) && TargetWorld.DestroyEntity(Entity)) {
+            ++Result.EntitiesRemoved;
+        }
+        return;
+    }
+
+    std::string Error;
+    if (!TargetWorld.IsAlive(Entity)) {
+        if (Before.Destroyed.is_null()) {
+            Result.Problems.push_back(
+                std::format("Entity {} is gone (the game removed it), so its changes stay undone", Before.Id.ToString())
+            );
+            return;
+        }
+        const std::string Name = Before.Destroyed.value("name", "");
+        Entity = TargetWorld.CreateEntity(Name, Before.Id);
+        auto& NameEntry = TargetWorld.AddOrReplace<world::NameComponent>(Entity);
+        NameEntry.Name = Name;
+        NameEntry.Tag = Before.Destroyed.value("tag", "");
+        if (Before.Destroyed.contains("components") &&
+            !TargetWorld.ApplyEntityComponentsJson(Entity, Before.Destroyed["components"], Error)) {
+            Result.Problems.push_back(std::format("Entity {} came back incomplete: {}", Name, Error));
+        }
+    }
+
+    for (const auto& [Component, Values] : Before.Components) {
+        const world::IComponentPool* Pool = TargetWorld.FindPoolByName(Component);
+        if (Pool == nullptr) {
+            continue;
+        }
+        if (!Values.Existed) {
+            if (Pool->Contains(Entity)) {
+                const std::vector<std::string> Names{Component};
+                (void)TargetWorld.RemoveEntityComponentsByName(Entity, Names, Error);
+            }
+            continue;
+        }
+        nlohmann::json Patch = Values.Removed.is_null() ? nlohmann::json::object() : Values.Removed;
+        if (!Pool->Contains(Entity) && Patch.empty()) {
+            Result.Problems.push_back(std::format("{} of entity {} is gone", Component, Before.Id.ToString()));
+            continue;
+        }
+        Patch.update(Values.Fields);
+        if (!Patch.empty() &&
+            !TargetWorld.ApplyEntityComponentsJson(Entity, nlohmann::json{{Component, std::move(Patch)}}, Error)) {
+            Result.Problems.push_back(std::format("{} of entity {}: {}", Component, Before.Id.ToString(), Error));
+        }
+    }
+
+    if (Before.NameAndTag.has_value()) {
+        auto& NameEntry = TargetWorld.AddOrReplace<world::NameComponent>(Entity);
+        NameEntry.Name = Before.NameAndTag->first;
+        NameEntry.Tag = Before.NameAndTag->second;
+    }
+    ++Result.EntitiesRestored;
+}
+
+}  // namespace
+
+AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) {
+    (void)EndTurn();
+    AgentUndoResult Result;
+    if (Impl->Turns.empty()) {
+        return Result;
+    }
+    TurnRecord Turn = std::move(Impl->Turns.back());
+    Impl->Turns.pop_back();
+
+    world::World& TargetWorld = TargetRuntime.GetWorld();
+    // Newest first: each record holds the values from before the turn, so the order only matters for messages.
+    for (const EntityBefore& Before : std::views::reverse(Turn.Entities)) {
+        RestoreEntity(TargetWorld, Before, Result);
+    }
+    if (!Turn.Entities.empty()) {
+        TargetWorld.SyncTransforms();
+    }
+    if (Turn.SceneReplaced) {
+        Result.Problems.emplace_back(
+            "A scene was loaded, reloaded or cleared, so entity changes made before that cannot be undone"
+        );
+    } else {
+        TargetRuntime.GetSceneEdits() = std::move(Turn.SceneEditsBefore);
+    }
+
+    for (const auto& [Domain, Snapshot] : Turn.TuningBefore) {
+        const world::TuningDomainEntry* Entry = TargetRuntime.GetTuningRegistry().Find(Domain);
+        std::string Error;
+        if (Snapshot.is_null() || Entry == nullptr || !Entry->LoadFromJsonFunction) {
+            Result.Problems.push_back(
+                std::format("Tuning '{}' cannot be undone here; reload its file to reset it", Domain)
+            );
+        } else if (!Entry->LoadFromJsonFunction(Snapshot, Error)) {
+            Result.Problems.push_back(std::format("Tuning '{}': {}", Domain, Error));
+        } else {
+            Result.TuningDomainsRestored.push_back(Domain);
+        }
+    }
+
+    if (Turn.MaterialsBefore.has_value()) {
+        std::string Error;
+        Result.MaterialsRestored = TargetRuntime.RestoreMaterialOverrides(*Turn.MaterialsBefore, Error);
+        if (!Result.MaterialsRestored) {
+            Result.Problems.push_back(std::format("Materials: {}", Error));
+        }
+    }
+    return Result;
+}
+
+void AgentUndoJournal::Clear() noexcept {
+    Impl->Turns.clear();
+    Impl->Current.reset();
+}
+
+}  // namespace plana::agent

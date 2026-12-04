@@ -14,6 +14,8 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
+#include "plana/world/EntityRef.h"
+#include "plana/world/ParticleSimulation.h"
 #include "plana/world/SystemScheduler.h"
 
 namespace plana::world {
@@ -139,6 +141,50 @@ private:
     physics::PhysicsWorld* World = nullptr;
 };
 
+// The part of the particle simulation game code may use: request bursts of an emitter entity's particles (a muzzle
+// flash, impact debris, landing dust). Particles are visual only, so game code never reads them back; the emitter's
+// ParticleEmitter component holds the look. Requests made in a fixed tick are emitted by the world.particles system
+// of the same tick (Animation stage).
+class GameParticles {
+public:
+    GameParticles() = default;
+    explicit GameParticles(world::ParticleSimulation& InSimulation) noexcept
+        : Simulation(&InSimulation) {}
+
+    [[nodiscard]] bool IsValid() const noexcept {
+        return Simulation != nullptr;
+    }
+    // Count particles (0 = the emitter's BurstCount) at the emitter entity, along its local +Z.
+    void Burst(const world::EntityRef& Emitter, u32 Count = 0) const {
+        if (Simulation != nullptr && Emitter.IsSet()) {
+            Simulation->RequestBurst(world::ParticleBurstRequest{.Emitter = Emitter.Id, .Count = Count});
+        }
+    }
+    // Count particles (0 = the emitter's BurstCount) with the emitter's look at Position, along Direction (zero = the
+    // emitter's +Z): sparks where a ball hit a wall, dust under a landing character.
+    void BurstAt(
+        const world::EntityRef& Emitter,
+        const core::WorldPos64& Position,
+        const core::Vec3& Direction,
+        u32 Count = 0
+    ) const {
+        if (Simulation != nullptr && Emitter.IsSet()) {
+            Simulation->RequestBurst(
+                world::ParticleBurstRequest{
+                    .Emitter = Emitter.Id,
+                    .Count = Count,
+                    .HasPlacement = true,
+                    .Position = Position,
+                    .Direction = Direction,
+                }
+            );
+        }
+    }
+
+private:
+    world::ParticleSimulation* Simulation = nullptr;
+};
+
 // Non-owning engine service view exposed to IGameModule without creating a reverse dependency on
 // plana::runtime (respects VerifyModuleDag.cmake: gameplay -> core, platform, world, physics).
 // No file system access: game state lives in components and Tuning, never in files the game writes itself.
@@ -146,6 +192,7 @@ struct GameModuleContext {
     world::World* ActiveWorld = nullptr;
     GamePhysics Physics{};
     GameInputContexts InputContexts{};
+    GameParticles Particles{};
     world::TuningDomainRegistry* TuningRegistry = nullptr;
 };
 
@@ -215,7 +262,7 @@ private:
 //   Physics:       physics.step
 //   TransformSync: physics.sync_to_world -> world.sync_transforms
 //   PostPhysics:   runtime.humanoid_post_physics -> runtime.camera_rig
-//   Animation:          anim.step
+//   Animation:          anim.step -> world.particles
 // A game system without constraints runs after the stage's engine systems.
 
 // Genre-agnostic title/sample gameplay module boundary statically linked by games/*

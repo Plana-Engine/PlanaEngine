@@ -60,6 +60,7 @@ gameplay::GameModuleContext Runtime::MakeGameContext() noexcept {
         .ActiveWorld = &Self->ActiveWorld,
         .Physics = gameplay::GamePhysics(Self->Physics),
         .InputContexts = gameplay::GameInputContexts(Self->InputActions),
+        .Particles = gameplay::GameParticles(Self->Particles),
         .TuningRegistry = &Self->TuningRegistry,
     };
 }
@@ -161,6 +162,18 @@ void Runtime::RequestSimulationStep(u32 Ticks) noexcept {
 
 u32 Runtime::GetPendingSimulationSteps() const noexcept {
     return Self->PendingSimulationSteps;
+}
+
+void Runtime::SetPlaySpeed(f64 Speed) noexcept {
+    Self->PlaySpeed = std::isfinite(Speed) ? std::clamp(Speed, MinPlaySpeed, MaxPlaySpeed) : 1.0;
+}
+
+f64 Runtime::GetPlaySpeed() const noexcept {
+    return Self->PlaySpeed;
+}
+
+const core::LogHistory& Runtime::GetLogHistory() const noexcept {
+    return Self->Logs;
 }
 
 const std::string& Runtime::GetLoadedScenePath() const noexcept {
@@ -423,6 +436,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     }
     Self->Animation.ResetState();
+    Self->Particles.Clear();
     Self->Animation.GetGraphStore() = anim::AnimationGraphStore{};
     Self->Animation.GetSpringBoneTuning().ResetDefaults();
     Self->Physics.GetRagdollTuning().ResetDefaults();
@@ -605,6 +619,7 @@ void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
         Self->Assets.Shutdown();
     }
     Self->Animation.ResetState();
+    Self->Particles.Clear();
     if (Rollback.PhysicsUp) {
         Self->Physics.Shutdown();
     }
@@ -643,6 +658,7 @@ void Runtime::Shutdown() {
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
     Self->Animation.ResetState();
+    Self->Particles.Clear();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
     ReleaseTimelines();
     Self->Audio.Shutdown();
@@ -891,8 +907,11 @@ bool Runtime::StepFrame() {
     }
     CurrentStageMs[static_cast<usize>(FrameStage::Input)] += StageTimer.LapSec() * 1000.0;
 
-    // 2. Fixed-timestep simulation pipeline
-    const core::FixedStepResult StepResult = Self->Stepper.Advance(FrameDeltaSec);
+    // 2. Fixed-timestep simulation pipeline. Fast forward feeds the stepper more time (more ticks at the normal
+    // step; not on the deterministic clock, which keeps one tick per frame); slow motion shortens each tick's dt.
+    const f64 FastForward = UseDeterministicDelta ? 1.0 : std::max(1.0, Self->PlaySpeed);
+    const f64 SlowMotion = std::min(1.0, Self->PlaySpeed);
+    const core::FixedStepResult StepResult = Self->Stepper.Advance(FrameDeltaSec * FastForward);
     for (u32 TickOffset = 0; TickOffset < StepResult.Ticks; ++TickOffset) {
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
         // A paused tick runs every system with zero dt; a requested single step runs at normal speed.
@@ -901,7 +920,7 @@ bool Runtime::StepFrame() {
             --Self->PendingSimulationSteps;
         }
         const bool TickPaused = Self->SimulationPaused && !SteppingWhilePaused;
-        const f64 SimSpeed = TickPaused ? 0.0 : Self->Tuning.GetEngineParams().SimulationSpeedScale;
+        const f64 SimSpeed = TickPaused ? 0.0 : Self->Tuning.GetEngineParams().SimulationSpeedScale * SlowMotion;
         const f64 EffectiveSimDeltaSec = std::max(0.0, Self->Config.FixedTimestepSec * SimSpeed);
         Context.SimTick = Self->Stats.SimTicksExecuted;
         Context.Input.Tick = Context.SimTick;
@@ -947,6 +966,7 @@ bool Runtime::StepFrame() {
         }
         Self->CurrentTick.EffectiveSimDeltaSec = EffectiveSimDeltaSec;
         Self->CurrentTick.SimSpeed = SimSpeed;
+        Self->CurrentTick.RealTime = std::abs(SimSpeed - 1.0) < 1.0e-6 && FastForward <= 1.0;
         Self->CurrentTick.UseDeterministicDelta = UseDeterministicDelta;
 
         // Engine and game systems run from the SystemScheduler (RegisterEngineSystems); stage
@@ -1209,6 +1229,8 @@ nlohmann::json Runtime::Inspect() const {
         {"mode", Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window"},
         {"graphics_active", IsGraphicsActive()},
         {"fixed_timestep_sec", Self->Config.FixedTimestepSec},
+        {"simulation_paused", Self->SimulationPaused},
+        {"play_speed", Self->PlaySpeed},
         {"random_seed", Self->Config.RandomSeed},
         {"agent_ipc_port_configured", Self->Config.AgentIpcPort},
         {"stats",
@@ -1239,6 +1261,7 @@ nlohmann::json Runtime::Inspect() const {
         {"animation", Self->Animation.Inspect()},
         {"audio", InspectAudio()},
         {"camera_rig", Self->CameraRig.Inspect()},
+        {"particles", Self->Particles.Inspect()},
         {"toon_look", Self->ToonLook.Inspect()},
         {"post_process_look", Self->PostProcessLook.Inspect()},
         {"environment_look", Self->EnvironmentLook.Inspect()},
@@ -1281,6 +1304,7 @@ nlohmann::json Runtime::InspectGameModule() const {
             .ActiveWorld = &Self->ActiveWorld,
             .Physics = gameplay::GamePhysics(Self->Physics),
             .InputContexts = gameplay::GameInputContexts(Self->InputActions),
+            .Particles = gameplay::GameParticles(Self->Particles),
             .TuningRegistry = &Self->TuningRegistry,
         };
         Json["state"] = Module->Inspect(Context);
