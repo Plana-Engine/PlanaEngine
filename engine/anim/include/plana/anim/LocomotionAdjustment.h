@@ -88,6 +88,24 @@ struct LandingAbsorptionComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Crouches while Crouching is set: the hips sink over bent knees, the back leans forward, the arms hang and the head
+// stays up. Works on top of any grounded clip, so a crouching walk keeps the steps of the walk.
+struct CrouchPoseComponent {
+    bool Enabled = true;
+    // How far the hips sink, and how far they move back to keep the balance.
+    f32 HipsDropM = 0.24f;
+    f32 HipsBackM = 0.08f;
+    core::Degrees SpineBendDeg{32.0f};
+    // Share of the spine bend the neck takes back, so the character looks ahead.
+    f32 HeadUpFraction = 0.75f;
+    // Half of the way down (or up) is done after this many seconds.
+    f32 HalfLifeSec = 0.07f;
+    // Set every tick from the character's movement state. Telemetry (not saved).
+    bool Crouching = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // One foot's lock state, carried between ticks.
 struct FootLockFootState {
     bool Locked = false;
@@ -125,6 +143,14 @@ struct LocomotionAdjustmentState {
     f32 FallSpeedMps = 0.0f;
     f32 LandingDropM = 0.0f;
     f32 LandingDropVelocityMps = 0.0f;
+    // Ground height the feet [left, right] follow, in character space.
+    bool HasFootGround = false;
+    std::array<f32, 2> FootGroundM{0.0f, 0.0f};
+    // Height added to the hips to follow that ground.
+    f32 PelvisOffsetM = 0.0f;
+    // 0 standing to 1 crouched, with its spring velocity.
+    f32 Crouch = 0.0f;
+    f32 CrouchVelocityPerSec = 0.0f;
 };
 
 // Joint indices the adjustments touch (-1 = missing; the feature then skips that part).
@@ -132,6 +158,9 @@ struct LocomotionJointIndices {
     i32 Hips = -1;
     i32 Spine = -1;
     i32 Chest = -1;
+    i32 Neck = -1;
+    i32 LeftUpperArm = -1;
+    i32 RightUpperArm = -1;
     i32 LeftThigh = -1;
     i32 LeftCalf = -1;
     i32 LeftFoot = -1;
@@ -174,6 +203,19 @@ void ApplyLocomotionLean(
     const core::Vec3& AccelerationMps2,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses
+);
+
+// Moves toward (or out of) the crouch and poses it. Needs current model matrices; updates them.
+void ApplyCrouchPose(
+    const asset::SkeletonAssetData& Skeleton,
+    const LocomotionJointIndices& Joints,
+    const CrouchPoseComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    LocomotionAdjustmentState& State,
+    std::vector<JointLocalTransform>& InOutLocalPoses,
+    std::vector<core::Mat4>& InOutModelMatrices,
+    std::vector<core::Mat4>& InOutSkinningMatrices,
+    std::vector<u8>& ScratchVisitState
 );
 
 // Sinks the hips after a fall and bends the knees and spine to match. Needs current model matrices; updates them.

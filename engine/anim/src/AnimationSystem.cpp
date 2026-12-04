@@ -311,6 +311,7 @@ struct EvaluationWorkItem {
     const LocomotionLeanComponent* Lean = nullptr;
     const StrideWarpingComponent* StrideWarping = nullptr;
     const LandingAbsorptionComponent* Landing = nullptr;
+    const CrouchPoseComponent* Crouch = nullptr;
     // Planar speed the blended locomotion clips represent this tick (0 = not a locomotion pose).
     f32 ClipSpeedMps = 0.0f;
     core::Vec2 ClipDirection{0.0f, 0.0f};  // where the sampled steps go, character-local; 0 = along the travel
@@ -1545,6 +1546,9 @@ LocomotionJointIndices ToLocomotionJoints(const CachedHumanoidJoints& Joints) no
         .Hips = Joints.Hips,
         .Spine = Joints.Spine,
         .Chest = (Joints.Chest >= 0) ? Joints.Chest : Joints.UpperChest,
+        .Neck = (Joints.Neck >= 0) ? Joints.Neck : Joints.Head,
+        .LeftUpperArm = Joints.LeftUpperArm,
+        .RightUpperArm = Joints.RightUpperArm,
         .LeftThigh = Joints.LeftThigh,
         .LeftCalf = Joints.LeftCalf,
         .LeftFoot = Joints.LeftFoot,
@@ -1642,6 +1646,168 @@ void ApplyFootLockStep(EvaluationWorkItem& Item) {
     );
 }
 
+// One leg of the foot placement: which joints, and the ground the runtime probed under the foot.
+struct FootPlacementLeg {
+    i32 Thigh = -1;
+    i32 Calf = -1;
+    i32 Foot = -1;
+    core::Vec3 TargetModel{0.0f};
+    core::Vec3 NormalModel{0.0f, 1.0f, 0.0f};
+    f32 OutwardSign = 1.0f;
+};
+
+std::array<FootPlacementLeg, 2> FootPlacementLegs(const EvaluationWorkItem& Item) {
+    const CachedHumanoidJoints& Joints = Item.State->Joints;
+    const FootPlacementComponent& Foot = *Item.FootComponent;
+    const std::array<f32, 2>& GroundM = Item.Carried->Locomotion.FootGroundM;
+    return {{
+        {.Thigh = Joints.LeftThigh,
+         .Calf = Joints.LeftCalf,
+         .Foot = Joints.LeftFoot,
+         .TargetModel = {Foot.LeftFootTargetModel.x, GroundM[0], Foot.LeftFootTargetModel.z},
+         .NormalModel = Foot.LeftFootNormalModel,
+         .OutwardSign = 1.0f},
+        {.Thigh = Joints.RightThigh,
+         .Calf = Joints.RightCalf,
+         .Foot = Joints.RightFoot,
+         .TargetModel = {Foot.RightFootTargetModel.x, GroundM[1], Foot.RightFootTargetModel.z},
+         .NormalModel = Foot.RightFootNormalModel,
+         .OutwardSign = -1.0f},
+    }};
+}
+
+bool HasFootPlacement(const EvaluationWorkItem& Item) {
+    return Item.FootComponent != nullptr && Item.FootComponent->Active && Item.FootComponent->Weight > 1e-3f;
+}
+
+// Follows the probed ground under each foot. The probe steps at a stair edge; the shown foot rises over a few ticks.
+void TrackFootGround(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
+    constexpr f32 HalfLifeSec = 0.025f;
+    LocomotionAdjustmentState& State = Item.Carried->Locomotion;
+    if (!HasFootPlacement(Item)) {
+        State.HasFootGround = false;
+        return;
+    }
+    const std::array<f32, 2> TargetM{
+        Item.FootComponent->LeftFootTargetModel.y,
+        Item.FootComponent->RightFootTargetModel.y,
+    };
+    const f32 DeltaSec = MakeLocomotionFrame(Item).DeltaSec;
+    const f32 RiseM = VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y));
+    for (usize Foot = 0; Foot < TargetM.size(); ++Foot) {
+        if (!State.HasFootGround) {
+            State.FootGroundM[Foot] = TargetM[Foot];
+        } else if (DeltaSec > 0.0f) {
+            const f32 ShownM = State.FootGroundM[Foot] - RiseM;
+            State.FootGroundM[Foot] = std::lerp(TargetM[Foot], ShownM, std::exp2(-DeltaSec / HalfLifeSec));
+        }
+    }
+    State.HasFootGround = true;
+}
+
+// How far the hips have to sink (<= 0) so both legs reach the ground under their feet without overstretching. A foot
+// left behind while walking does not hold the hips down: it pushes off and leaves the ground.
+f32 PelvisReachOffsetM(const EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
+    constexpr f32 StraightLeg = 0.975f;
+    const std::vector<core::Mat4>& Model = Item.Carried->ModelSpaceMatrices;
+    const f32 SoleM = std::max(0.0f, Item.FootComponent->SoleHeightM);
+    const core::Vec3 Travel = glm::inverse(Item.EntityWorldRotation) * VelocityMps;
+    const f32 SpeedMps = std::hypot(Travel.x, Travel.z);
+    f32 OffsetM = 0.0f;
+    for (const FootPlacementLeg& Leg : FootPlacementLegs(Item)) {
+        if (Leg.Thigh < 0 || Leg.Calf < 0 || Leg.Foot < 0 || std::cmp_greater_equal(Leg.Foot, Model.size())) {
+            continue;
+        }
+        const core::Vec3 Thigh{Model[static_cast<usize>(Leg.Thigh)][3]};
+        const core::Vec3 Calf{Model[static_cast<usize>(Leg.Calf)][3]};
+        const core::Vec3 Foot{Model[static_cast<usize>(Leg.Foot)][3]};
+        const f32 LengthM = glm::distance(Thigh, Calf) + glm::distance(Calf, Foot);
+        const f32 ReachM = std::max(LengthM * StraightLeg, glm::distance(Thigh, Foot));
+        const f32 PlanarM = std::hypot(Foot.x - Thigh.x, Foot.z - Thigh.z);
+        const f32 AnkleM = Leg.TargetModel.y + std::max(0.0f, Foot.y - SoleM);
+        const f32 HighestThighM = AnkleM + std::sqrt(std::max(0.0f, ReachM * ReachM - PlanarM * PlanarM));
+        const f32 BehindM = ((Thigh.x - Foot.x) * Travel.x + (Thigh.z - Foot.z) * Travel.z) / std::max(SpeedMps, 1e-3f);
+        const f32 PushesOff = glm::smoothstep(0.0f, 0.25f, BehindM) * glm::smoothstep(0.2f, 1.0f, SpeedMps);
+        OffsetM = std::min(OffsetM, (HighestThighM - Thigh.y) * (1.0f - PushesOff));
+    }
+    return OffsetM;
+}
+
+// Height the hips move by to follow uneven ground. The difference to the lowest ground is the limit, the reach of the
+// legs decides, and the hips follow in the world: neither a stair edge nor the capsule's own steps make them jump.
+f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
+    constexpr f32 HalfLifeSec = 0.06f;
+    const FootPlacementComponent* Foot = Item.FootComponent;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    if (Foot == nullptr || !std::isfinite(Foot->PelvisHeightOffsetM)) {
+        Run.Locomotion.PelvisOffsetM = 0.0f;
+        return 0.0f;
+    }
+    const f32 LowestM = -(std::max(0.0f, Foot->MaxPelvisDropM) + 0.17f);
+    const f32 HighestM = std::max(0.0f, Foot->MaxPelvisRaiseM);
+    f32 OffsetM = std::clamp(Foot->PelvisHeightOffsetM, LowestM, HighestM);
+    if (!HasFootPlacement(Item)) {
+        Run.Locomotion.PelvisOffsetM = OffsetM;
+        return OffsetM;
+    }
+    if (OffsetM < -1e-4f) {
+        // The reach is measured on this tick's clip pose.
+        ComputeModelAndSkinningMatrices(
+            *Item.Skeleton,
+            Run.LocalPoses,
+            Run.ModelSpaceMatrices,
+            Item.State->SkinningMatrices,
+            WorkerScratch.VisitState
+        );
+        OffsetM = std::max(OffsetM, PelvisReachOffsetM(Item, VelocityMps));
+    }
+    const f32 DeltaSec = MakeLocomotionFrame(Item).DeltaSec;
+    if (DeltaSec > 0.0f) {
+        const f32 RiseM = VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y));
+        const f32 ShownM = Run.Locomotion.PelvisOffsetM - RiseM;
+        Run.Locomotion.PelvisOffsetM =
+            std::clamp(std::lerp(OffsetM, ShownM, std::exp2(-DeltaSec / HalfLifeSec)), LowestM, HighestM);
+    }
+    return Run.Locomotion.PelvisOffsetM;
+}
+
+// Puts one foot on its ground, keeping the clip's swing lift and bending the knee outward.
+void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 PelvisOffsetM) {
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const FootPlacementComponent& Foot = *Item.FootComponent;
+    if (Leg.Thigh < 0 || Leg.Calf < 0 || Leg.Foot < 0) {
+        return;
+    }
+    core::Vec3 TargetPosition = Leg.TargetModel;
+    if (std::cmp_less(Leg.Foot, Run.ModelSpaceMatrices.size())) {
+        // The probe only decides the height: the planar position follows this tick's animated foot (the probed one is
+        // last tick's shown foot, and chasing it drags the foot behind the clip).
+        const core::Vec4& AnimatedFoot = Run.ModelSpaceMatrices[static_cast<usize>(Leg.Foot)][3];
+        const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - PelvisOffsetM - std::max(0.0f, Foot.SoleHeightM));
+        TargetPosition = {AnimatedFoot.x, TargetPosition.y + ClipSwingLift, AnimatedFoot.z};
+    }
+    const f32 SwivelRad = core::ToRadians(Foot.KneeSwivelAngleDeg).Value;
+    // A false return only means a limb joint is missing; the animated pose is then kept as is.
+    (void)SolveTwoBoneIk(
+        *Item.Skeleton,
+        Run.LocalPoses,
+        Run.ModelSpaceMatrices,
+        Item.State->SkinningMatrices,
+        TwoBoneIkTarget{
+            .Enabled = true,
+            .RootJointIndex = Leg.Thigh,
+            .MidJointIndex = Leg.Calf,
+            .EndJointIndex = Leg.Foot,
+            .TargetModelPosition = TargetPosition,
+            .PoleVectorModelDirection = core::Vec3{std::sin(SwivelRad) * Leg.OutwardSign, 0.0f, std::cos(SwivelRad)},
+            .Weight = Foot.Weight,
+            .AlignEndNormal = true,
+            .TargetEndModelNormal = Leg.NormalModel,
+        },
+        &WorkerScratch.VisitState
+    );
+}
+
 void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch;
     EntityAnimationRuntimeState& State = *Item.State;
@@ -1652,23 +1818,14 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
     // (which also fades them out when the component is disabled, so they are applied regardless of Enabled).
     core::Vec3 VelocityMps{0.0f};
     ApplyLocomotionLeanStep(Item, VelocityMps);
+    TrackFootGround(Item, VelocityMps);
 
-    const FootPlacementComponent* Foot = Item.FootComponent;
-    f32 AppliedPelvisOffset = 0.0f;
-    if (Foot != nullptr && std::isfinite(Foot->PelvisHeightOffsetM) && std::abs(Foot->PelvisHeightOffsetM) > 1e-4f) {
-        const i32 HipsIndex = State.Joints.Hips;
-        if (HipsIndex >= 0 && std::cmp_less(HipsIndex, Run.LocalPoses.size())) {
-            const f32 MaxDrop = std::max(0.0f, Foot->MaxPelvisDropM + 0.17f);
-            const f32 MaxRaise = std::max(0.0f, Foot->MaxPelvisRaiseM);
-            AppliedPelvisOffset = std::clamp(Foot->PelvisHeightOffsetM, -MaxDrop, MaxRaise);
-            const auto HipsU = static_cast<usize>(HipsIndex);
-            Run.LocalPoses[HipsU].Translation += ModelDeltaToJointLocalDelta(
-                Skeleton,
-                HipsU,
-                Run.LocalPoses,
-                core::Vec3{0.0f, AppliedPelvisOffset, 0.0f}
-            );
-        }
+    const f32 PelvisOffsetM = PelvisGroundOffsetM(Item, VelocityMps);
+    if (std::abs(PelvisOffsetM) > 1e-4f && State.Joints.Hips >= 0 &&
+        std::cmp_less(State.Joints.Hips, Run.LocalPoses.size())) {
+        const auto HipsU = static_cast<usize>(State.Joints.Hips);
+        Run.LocalPoses[HipsU].Translation +=
+            ModelDeltaToJointLocalDelta(Skeleton, HipsU, Run.LocalPoses, core::Vec3{0.0f, PelvisOffsetM, 0.0f});
     }
 
     ComputeModelAndSkinningMatrices(
@@ -1678,6 +1835,19 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
         State.SkinningMatrices,
         Scratch.VisitState
     );
+    if (Item.Crouch != nullptr && Item.Crouch->Enabled) {
+        ApplyCrouchPose(
+            Skeleton,
+            ToLocomotionJoints(State.Joints),
+            *Item.Crouch,
+            MakeLocomotionFrame(Item),
+            Run.Locomotion,
+            Run.LocalPoses,
+            Run.ModelSpaceMatrices,
+            State.SkinningMatrices,
+            Scratch.VisitState
+        );
+    }
     if (Item.Landing != nullptr && Item.Landing->Enabled) {
         ApplyLandingAbsorption(
             Skeleton,
@@ -1696,68 +1866,9 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
 
     // Foot Placement IK (with outward knee pole swivel + ankle ground normal alignment,
     // preserving authored clip swing-foot lift above sole height during locomotion).
-    if (Foot != nullptr && Foot->Active && Foot->Weight > 1e-3f) {
-        const f32 SwivelRad = core::ToRadians(Foot->KneeSwivelAngleDeg).Value;
-        const f32 SinSwivel = std::sin(SwivelRad);
-        const f32 CosSwivel = std::cos(SwivelRad);
-        const f32 SoleH = std::max(0.0f, Foot->SoleHeightM);
-
-        if (State.Joints.LeftThigh >= 0 && State.Joints.LeftCalf >= 0 && State.Joints.LeftFoot >= 0) {
-            core::Vec3 LeftTargetPosition = Foot->LeftFootTargetModel;
-            if (std::cmp_less(State.Joints.LeftFoot, Run.ModelSpaceMatrices.size())) {
-                // The probe only decides the height: the planar position follows this tick's animated foot (the probed
-                // one is last tick's shown foot, and chasing it drags the foot behind the clip).
-                const core::Vec4& AnimatedFoot = Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.LeftFoot)][3];
-                const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - AppliedPelvisOffset - SoleH);
-                LeftTargetPosition = {AnimatedFoot.x, LeftTargetPosition.y + ClipSwingLift, AnimatedFoot.z};
-            }
-            // A false return only means a limb joint is missing; the animated pose is then kept as is.
-            (void)SolveTwoBoneIk(
-                Skeleton,
-                Run.LocalPoses,
-                Run.ModelSpaceMatrices,
-                State.SkinningMatrices,
-                TwoBoneIkTarget{
-                    .Enabled = true,
-                    .RootJointIndex = State.Joints.LeftThigh,
-                    .MidJointIndex = State.Joints.LeftCalf,
-                    .EndJointIndex = State.Joints.LeftFoot,
-                    .TargetModelPosition = LeftTargetPosition,
-                    .PoleVectorModelDirection = core::Vec3{SinSwivel, 0.0f, CosSwivel},
-                    .Weight = Foot->Weight,
-                    .AlignEndNormal = true,
-                    .TargetEndModelNormal = Foot->LeftFootNormalModel,
-                },
-                &Scratch.VisitState
-            );
-        }
-        if (State.Joints.RightThigh >= 0 && State.Joints.RightCalf >= 0 && State.Joints.RightFoot >= 0) {
-            core::Vec3 RightTargetPosition = Foot->RightFootTargetModel;
-            if (std::cmp_less(State.Joints.RightFoot, Run.ModelSpaceMatrices.size())) {
-                // The probe only decides the height: the planar position follows this tick's animated foot (the probed
-                // one is last tick's shown foot, and chasing it drags the foot behind the clip).
-                const core::Vec4& AnimatedFoot = Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.RightFoot)][3];
-                const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - AppliedPelvisOffset - SoleH);
-                RightTargetPosition = {AnimatedFoot.x, RightTargetPosition.y + ClipSwingLift, AnimatedFoot.z};
-            }
-            (void)SolveTwoBoneIk(
-                Skeleton,
-                Run.LocalPoses,
-                Run.ModelSpaceMatrices,
-                State.SkinningMatrices,
-                TwoBoneIkTarget{
-                    .Enabled = true,
-                    .RootJointIndex = State.Joints.RightThigh,
-                    .MidJointIndex = State.Joints.RightCalf,
-                    .EndJointIndex = State.Joints.RightFoot,
-                    .TargetModelPosition = RightTargetPosition,
-                    .PoleVectorModelDirection = core::Vec3{-SinSwivel, 0.0f, CosSwivel},
-                    .Weight = Foot->Weight,
-                    .AlignEndNormal = true,
-                    .TargetEndModelNormal = Foot->RightFootNormalModel,
-                },
-                &Scratch.VisitState
-            );
+    if (HasFootPlacement(Item)) {
+        for (const FootPlacementLeg& Leg : FootPlacementLegs(Item)) {
+            PlaceFoot(Item, Leg, PelvisOffsetM);
         }
     }
     ApplyFootLockStep(Item);
@@ -2631,6 +2742,7 @@ void AnimationSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<LocomotionLeanComponent>();
     TargetWorld.RegisterComponent<StrideWarpingComponent>();
     TargetWorld.RegisterComponent<LandingAbsorptionComponent>();
+    TargetWorld.RegisterComponent<CrouchPoseComponent>();
     TargetWorld.RegisterComponent<LookAtIkComponent>();
     TargetWorld.RegisterComponent<HandIkComponent>();
     TargetWorld.RegisterComponent<ExpressionComponent>();
@@ -2951,6 +3063,7 @@ void AnimationSystem::Step(
         Item.Lean = TargetWorld.TryGet<LocomotionLeanComponent>(Entity);
         Item.StrideWarping = TargetWorld.TryGet<StrideWarpingComponent>(Entity);
         Item.Landing = TargetWorld.TryGet<LandingAbsorptionComponent>(Entity);
+        Item.Crouch = TargetWorld.TryGet<CrouchPoseComponent>(Entity);
         Item.LookAtComponent = TargetWorld.TryGet<LookAtIkComponent>(Entity);
         Item.HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
         Item.Expression = TargetWorld.TryGet<ExpressionComponent>(Entity);
