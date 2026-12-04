@@ -188,6 +188,9 @@ struct MotionRoot {
     f32 YawRad = 0.0f;
 };
 
+// Bind rotation of a joint in model space.
+[[nodiscard]] core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint) noexcept;
+
 [[nodiscard]] MotionRoot ComputeMotionRoot(
     const core::Mat4& HipsModelMatrix,
     const core::Quat& HipsBindModelRotation

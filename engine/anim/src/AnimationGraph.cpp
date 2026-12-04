@@ -99,6 +99,52 @@ bool ParseMotionMatching(const nlohmann::json& Object, MotionMatchingDescription
     return true;
 }
 
+nlohmann::json SerializeTurnAround(const TurnAroundDescription& Settings) {
+    return {
+        {"clips", Settings.Clips},
+        {"run_clips", Settings.RunClips},
+        {"run_speed_mps", Settings.RunSpeedMps},
+        {"duration_sec", Settings.DurationSec},
+        {"min_speed_mps", Settings.MinSpeedMps},
+        {"min_angle_deg", Settings.MinAngleDeg.Value},
+        {"blend_half_life_sec", Settings.BlendHalfLifeSec},
+    };
+}
+
+bool ParseTurnAround(const nlohmann::json& Object, TurnAroundDescription& Out, std::string& OutError) {
+    if (!Object.is_object()) {
+        OutError = "turn_around must be an object";
+        return false;
+    }
+    TurnAroundDescription Parsed{};
+    const auto ReadClips = [&Object](const char* Key, std::vector<std::string>& OutClips) {
+        if (!Object.contains(Key) || !Object[Key].is_array()) {
+            return;
+        }
+        for (const auto& Clip : Object[Key]) {
+            if (Clip.is_string() && !Clip.get<std::string>().empty()) {
+                OutClips.push_back(Clip.get<std::string>());
+            }
+        }
+    };
+    ReadClips("clips", Parsed.Clips);
+    ReadClips("run_clips", Parsed.RunClips);
+    Parsed.RunSpeedMps = Object.value("run_speed_mps", Parsed.RunSpeedMps);
+    Parsed.DurationSec = Object.value("duration_sec", Parsed.DurationSec);
+    Parsed.MinSpeedMps = Object.value("min_speed_mps", Parsed.MinSpeedMps);
+    Parsed.MinAngleDeg.Value = Object.value("min_angle_deg", Parsed.MinAngleDeg.Value);
+    Parsed.BlendHalfLifeSec = Object.value("blend_half_life_sec", Parsed.BlendHalfLifeSec);
+    if (!std::isfinite(Parsed.DurationSec) || !std::isfinite(Parsed.MinSpeedMps) ||
+        !std::isfinite(Parsed.MinAngleDeg.Value) || Parsed.DurationSec < 0.05f || Parsed.MinSpeedMps < 0.0f ||
+        Parsed.MinAngleDeg.Value <= 0.0f || !std::isfinite(Parsed.RunSpeedMps) ||
+        !std::isfinite(Parsed.BlendHalfLifeSec) || Parsed.BlendHalfLifeSec < 0.0f) {
+        OutError = "turn_around needs duration_sec >= 0.05, min_speed_mps >= 0 and min_angle_deg > 0";
+        return false;
+    }
+    Out = std::move(Parsed);
+    return true;
+}
+
 nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
     nlohmann::json SamplesArray = nlohmann::json::array();
     for (const BlendSpaceSample2D& Sample : Profile.LocomotionSamples2D) {
@@ -151,6 +197,9 @@ nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
     };
     if (Profile.MotionMatching.IsEnabled()) {
         Result["motion_matching"] = SerializeMotionMatching(Profile.MotionMatching);
+    }
+    if (Profile.TurnAround.IsEnabled()) {
+        Result["turn_around"] = SerializeTurnAround(Profile.TurnAround);
     }
     return Result;
 }
@@ -259,6 +308,10 @@ bool ParseProfileFromJson(
 
     if (Object.contains("motion_matching") &&
         !ParseMotionMatching(Object["motion_matching"], Parsed.MotionMatching, OutError)) {
+        return false;
+    }
+
+    if (Object.contains("turn_around") && !ParseTurnAround(Object["turn_around"], Parsed.TurnAround, OutError)) {
         return false;
     }
 

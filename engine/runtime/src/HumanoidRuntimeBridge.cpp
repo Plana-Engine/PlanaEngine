@@ -144,6 +144,12 @@ void SyncPostPhysicsHumanoidState(
                 const core::Vec3 LocalVelocity = glm::inverse(Transform.Rotation) * Character.Velocity;
                 Animator.LocalMoveVelocity = core::Vec2{LocalVelocity.x, LocalVelocity.z};
                 Animator.LocomotionSpeedMps = Character.HorizontalSpeedMps;
+                const f32 ReferenceYaw = Character.ReferenceYawRad.Value;
+                const core::Vec3 Intent =
+                    core::Vec3{-std::cos(ReferenceYaw), 0.0f, std::sin(ReferenceYaw)} * Character.MoveInput.x +
+                    core::Vec3{std::sin(ReferenceYaw), 0.0f, std::cos(ReferenceYaw)} * Character.MoveInput.y;
+                const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
+                Animator.LocalMoveIntent = core::Vec2{LocalIntent.x, LocalIntent.z};
 
                 const auto* Ragdoll = ActiveWorld.TryGet<physics::RagdollComponent>(Entity);
                 if (Character.State == physics::CharacterMovementState::Ragdoll ||

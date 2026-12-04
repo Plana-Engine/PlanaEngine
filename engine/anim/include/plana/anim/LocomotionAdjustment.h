@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <vector>
 
 #include "plana/anim/AnimationTypes.h"
@@ -141,6 +142,10 @@ struct LocomotionFrameInfo {
     f32 DeltaSec = 0.0f;
     // False while airborne, ragdolled or in a custom state: foot locks release.
     bool Grounded = true;
+    // Feet [left, right] the clip itself stands on, when its own travel differs from the character's (a turn-around):
+    // replaces the world speed test, and a planted foot may stay farther behind its clip pose.
+    bool UsesClipContacts = false;
+    std::array<bool, 2> ClipContacts{false, false};
 };
 
 // Measures the entity's world velocity from its position history (call once per evaluated tick, first).

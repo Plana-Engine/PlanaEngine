@@ -1,0 +1,221 @@
+#include <algorithm>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <nlohmann/json.hpp>
+#include <string>
+
+#include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationGraph.h"
+#include "plana/anim/AnimationRuntimeComponent.h"
+#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/LocomotionAdjustment.h"
+#include "plana/anim/TurnAround.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/core/JobSystem.h"
+#include "plana/core/Log.h"
+#include "plana/core/Math.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
+
+using namespace plana;
+
+TEST_CASE("Turn-around math: turn direction, turns past 180 degrees and foot distance", "[anim][turnaround]") {
+    const f32 HalfPi = glm::half_pi<f32>();
+    CHECK(anim::RemainingTurnRad(core::Vec2{0.0f, 1.0f}) == Catch::Approx(0.0f).margin(1e-6f));
+    CHECK(anim::RemainingTurnRad(core::Vec2{1.0f, 0.0f}) == Catch::Approx(HalfPi));
+    CHECK(anim::RemainingTurnRad(core::Vec2{-1.0f, 0.0f}) == Catch::Approx(-HalfPi));
+
+    // A clip that turned 200 degrees left reads as 200, not as 160 right.
+    const f32 Turned = glm::radians(200.0f);
+    CHECK(anim::ContinuousTurnRad(Turned - glm::two_pi<f32>(), 0.0f, 1.0f) == Catch::Approx(Turned));
+    CHECK(anim::ContinuousTurnRad(glm::two_pi<f32>() - Turned, 0.0f, -1.0f) == Catch::Approx(-Turned));
+
+    anim::FootPoseFeature A{};
+    anim::FootPoseFeature B{};
+    CHECK(anim::FootPoseDistanceM(A, B) == 0.0f);
+    B.PositionsM[0] = core::Vec3{0.3f, 0.0f, 0.0f};
+    B.VelocitiesMps[1] = core::Vec3{0.0f, 0.0f, 4.0f};
+    CHECK(anim::FootPoseDistanceM(A, B) == Catch::Approx(0.5f));
+}
+
+TEST_CASE("Turn-around settings round-trip and reject bad values", "[anim][turnaround]") {
+    anim::AnimationGraphStore Store;
+    std::string Error;
+    const auto Patch = [&](const nlohmann::json& TurnAround) {
+        return Store.PatchFromJson({{"profiles", {{"default", {{"turn_around", TurnAround}}}}}}, Error);
+    };
+    REQUIRE(Patch({{"clips", {"a"}}, {"run_clips", {"b", "c"}}, {"duration_sec", 0.4}}));
+    // A later patch keeps what it does not name.
+    REQUIRE(Patch({{"min_speed_mps", 1.5}}));
+    const anim::TurnAroundDescription& Settings = Store.FindProfile("default")->TurnAround;
+    CHECK(Settings.Clips.size() == 1);
+    CHECK(Settings.RunClips.size() == 2);
+    CHECK(Settings.DurationSec == Catch::Approx(0.4f));
+    CHECK(Settings.MinSpeedMps == Catch::Approx(1.5f));
+    CHECK_FALSE(Patch({{"duration_sec", 0.0}}));
+    CHECK_FALSE(Patch({{"min_angle_deg", -1.0}}));
+}
+
+#if defined(PLANA_TEST_CONTENT_DIR)
+
+namespace {
+
+constexpr f32 TickSec = 1.0f / 60.0f;
+
+// The standard mannequin driven the way the character controller does: velocity and facing change at fixed rates.
+struct MannequinDriver {
+    core::JobSystem Jobs;
+    platform::VirtualFileSystem Vfs;
+    asset::AssetManager Assets;
+    anim::AnimationSystem Animation;
+    world::World World;
+    world::EntityId Entity;
+    f32 YawRad = 0.0f;
+    f32 SpeedZMps = 0.0f;
+
+    MannequinDriver() {
+        Jobs.Initialize(2);
+        REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+        REQUIRE(Assets.Initialize(Vfs, Jobs));
+        REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+        anim::AnimationSystem::RegisterComponents(World);
+        Animation.BindWorldLifecycle(World);
+        Entity = World.CreateEntity("Mannequin");
+        World.AddOrReplace<world::TransformComponent>(Entity);
+        auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
+        Mesh.MeshAssetPath = "mpfb2_human/mesh_7";
+        Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
+        Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+        World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
+        World.AddOrReplace<anim::FootLockComponent>(Entity);
+        World.AddOrReplace<anim::LocomotionLeanComponent>(Entity);
+    }
+
+    const anim::AnimationRuntimeComponent& Step(f32 GoalSpeedZMps) {
+        const f32 SpeedStep = 12.0f * TickSec;
+        SpeedZMps += std::clamp(GoalSpeedZMps - SpeedZMps, -SpeedStep, SpeedStep);
+        if (GoalSpeedZMps != 0.0f) {
+            const f32 GoalYaw = GoalSpeedZMps > 0.0f ? 0.0f : glm::pi<f32>();
+            const f32 TurnStep = glm::radians(540.0f) * TickSec;
+            YawRad += std::clamp(GoalYaw - YawRad, -TurnStep, TurnStep);
+        }
+        auto* Transform = World.TryGet<world::TransformComponent>(Entity);
+        Transform->Rotation = glm::angleAxis(YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
+        Transform->Position = Transform->Position.Translated(core::Vec3{0.0f, 0.0f, SpeedZMps * TickSec});
+        const auto ToLocal = [&](f32 WorldZ) {
+            const core::Vec3 Local = glm::inverse(Transform->Rotation) * core::Vec3{0.0f, 0.0f, WorldZ};
+            return core::Vec2{Local.x, Local.z};
+        };
+        auto* Animator = World.TryGet<anim::AnimatorComponent>(Entity);
+        Animator->LocalMoveVelocity = ToLocal(SpeedZMps);
+        Animator->LocomotionSpeedMps = std::abs(SpeedZMps);
+        Animator->LocalMoveIntent = ToLocal(GoalSpeedZMps == 0.0f ? 0.0f : std::copysign(1.0f, GoalSpeedZMps));
+        Animation.Step(World, Assets, Jobs, TickSec, true);
+        return *World.TryGet<anim::AnimationRuntimeComponent>(Entity);
+    }
+
+    core::Vec3 BoneModel(asset::HumanoidBoneId Bone) const {
+        const i32 Joint = Animation.FindEntityAvatar(Entity)->FindJointIndex(Bone);
+        REQUIRE(Joint >= 0);
+        return core::Vec3{Animation.FindModelSpaceMatrices(Entity)[static_cast<usize>(Joint)][3]};
+    }
+
+    // World yaw of the pelvis, from the line between the hip joints.
+    f32 PelvisYawRad() const {
+        const core::Vec3 ToLeft =
+            BoneModel(asset::HumanoidBoneId::LeftUpperLeg) - BoneModel(asset::HumanoidBoneId::RightUpperLeg);
+        return YawRad + std::atan2(-ToLeft.z, ToLeft.x);
+    }
+};
+
+struct QuietLog {
+    bool Previous = core::Logger::IsConsoleEnabled();
+    QuietLog() {
+        core::Logger::SetConsoleEnabled(false);
+    }
+    ~QuietLog() {
+        core::Logger::SetConsoleEnabled(Previous);
+    }
+    QuietLog(const QuietLog&) = delete;
+    QuietLog& operator=(const QuietLog&) = delete;
+};
+
+}  // namespace
+
+TEST_CASE(
+    "Standard mannequin: reversing plays a turn-around and ends facing the new way",
+    "[anim][turnaround][mannequin]"
+) {
+    const QuietLog Quiet;
+    for (const f32 SpeedMps : {1.6f, 4.0f}) {
+        CAPTURE(SpeedMps);
+        MannequinDriver Driver;
+        for (int Tick = 0; Tick < 60; ++Tick) {
+            REQUIRE_FALSE(Driver.Step(SpeedMps).TurnAround.Active);  // starting from rest is not a turn-around
+        }
+        const f32 DurationSec = Driver.Animation.GetGraphStore().FindProfile("default")->TurnAround.DurationSec;
+        REQUIRE(Driver.Step(-SpeedMps).TurnAround.Active);
+        // The body turns behind the capsule, which is round after a third of a second.
+        for (int Tick = 0; Tick < 10; ++Tick) {
+            Driver.Step(-SpeedMps);
+        }
+        CHECK(std::abs(Driver.PelvisYawRad()) < Driver.YawRad);
+        int ActiveTicks = 11;
+        while (Driver.Step(-SpeedMps).TurnAround.Active && ActiveTicks < 120) {
+            ++ActiveTicks;
+        }
+        CHECK(static_cast<f32>(ActiveTicks) * TickSec == Catch::Approx(DurationSec).margin(0.04f));
+        for (int Tick = 0; Tick < 40; ++Tick) {
+            REQUIRE_FALSE(Driver.Step(-SpeedMps).TurnAround.Active);
+        }
+        CHECK(std::cos(Driver.PelvisYawRad()) < -0.85f);
+    }
+}
+
+TEST_CASE(
+    "Standard mannequin: a turn-around ends when input changes or its clips go away",
+    "[anim][turnaround][mannequin]"
+) {
+    const QuietLog Quiet;
+    MannequinDriver Driver;
+    const auto StartTurn = [&Driver](f32 SpeedMps) {
+        for (int Tick = 0; Tick < 60; ++Tick) {
+            Driver.Step(SpeedMps);
+        }
+        return Driver.Step(-SpeedMps).TurnAround.Active;
+    };
+    REQUIRE(StartTurn(1.6f));
+    CHECK_FALSE(Driver.Step(0.0f).TurnAround.Active);
+
+    REQUIRE(StartTurn(1.6f));
+    std::string Error;
+    REQUIRE(Driver.Animation.GetGraphStore().PatchFromJson(
+        {{"profiles",
+          {{"default",
+            {{"turn_around", {{"clips", nlohmann::json::array()}, {"run_clips", nlohmann::json::array()}}}}}}}},
+        Error
+    ));
+    CHECK_FALSE(Driver.Step(-1.6f).TurnAround.Active);
+}
+
+TEST_CASE("Standard mannequin: a state change does not apply the lean twice", "[anim][inertialization][mannequin]") {
+    const QuietLog Quiet;
+    MannequinDriver Driver;
+    // Accelerating hard: the spine leans into it.
+    for (int Tick = 0; Tick < 18; ++Tick) {
+        Driver.Step(4.0f);
+    }
+    REQUIRE(
+        std::abs(Driver.World.TryGet<anim::AnimationRuntimeComponent>(Driver.Entity)->Locomotion.LeanRad.y) > 0.05f
+    );
+    const core::Vec3 Before = Driver.BoneModel(asset::HumanoidBoneId::Head);
+    Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity)->LocomotionState =
+        anim::LocomotionAnimationState::Jumping;
+    Driver.Step(4.0f);
+    const core::Vec3 After = Driver.BoneModel(asset::HumanoidBoneId::Head);
+    CHECK(glm::length(After - Before) < 0.02f);
+}
+
+#endif

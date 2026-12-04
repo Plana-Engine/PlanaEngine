@@ -9,6 +9,7 @@
 #include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/MotionMatching.h"
 #include "plana/anim/SpringBoneSolver.h"
+#include "plana/anim/TurnAround.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 
@@ -32,7 +33,10 @@ struct AnimationRuntimeComponent {
     // frozen when the active state last changed.
     std::vector<JointLocalTransform> LocalPoses;
     std::vector<JointLocalTransform> FrozenTransitionPose;
-    // The pose shown one advancing tick before LocalPoses (the velocity of a transition's source pose), the
+    // LocalPoses before the upper body layer, lean and IK of that tick. Transitions start from it: those adjustments
+    // are applied again on top, and would otherwise count twice. Empty = LocalPoses (a ragdoll drives the pose).
+    std::vector<JointLocalTransform> BasePoses;
+    // The base pose one advancing tick before the last one (the velocity of a transition's source pose), the
     // offsets an Inertialization transition is still fading out, and whether a transition waits for its
     // destination pose (taken on the tick the state changed, after the new state is sampled).
     std::vector<JointLocalTransform> PreviousLocalPoses;
@@ -46,6 +50,8 @@ struct AnimationRuntimeComponent {
     // BlendWeightHalfLifeSec). Empty until the first Grounded pose.
     std::vector<f32> BlendWeights;
     std::vector<f32> BlendWeightsLeading;
+    // Captured turn playing over the blend space (TurnAround.h).
+    TurnAroundState TurnAround;
     bool RagdollDriven = false;
     // Model-space joint matrices of the last evaluation (after IK and SpringBone). Read back on the next tick by
     // runtime systems (foot IK probes, ragdoll activation, camera targets) before anim.step runs again.
@@ -60,6 +66,10 @@ struct AnimationRuntimeComponent {
     f32 AccumulatedThrottleSec = 0.0f;
 
     SpringBoneSimState SpringSim;
+
+    [[nodiscard]] const std::vector<JointLocalTransform>& TransitionSourcePose() const noexcept {
+        return BasePoses.empty() ? LocalPoses : BasePoses;
+    }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

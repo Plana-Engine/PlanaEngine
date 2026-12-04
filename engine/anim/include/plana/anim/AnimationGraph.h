@@ -10,6 +10,7 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationTypes.h"
 #include "plana/anim/MotionMatching.h"
+#include "plana/anim/TurnAround.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -78,6 +79,7 @@ struct AnimationGraphProfile {
     std::unordered_map<std::string, AnimationStateClipDescription> StateClips;
     std::unordered_map<std::string, AnimationUpperLayerDescription> UpperBodyLayers;
     MotionMatchingDescription MotionMatching;
+    TurnAroundDescription TurnAround;
 };
 
 // Declarative Live-Tuned Animation Graph store (.animgraph.json) supporting hot-reload & Agent RPC.
