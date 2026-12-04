@@ -27,7 +27,7 @@
 
 namespace {
 
-std::filesystem::path GetContentDir() {
+std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -35,22 +35,22 @@ std::filesystem::path GetContentDir() {
 #endif
 }
 
-struct ScopedTempDir {
+struct ScopedTempDirectory {
     std::filesystem::path Path;
 
-    explicit ScopedTempDir(const std::string& Name)
+    explicit ScopedTempDirectory(const std::string& Name)
         : Path(plana::test::MakeUniqueTempPath(Name)) {
         std::error_code Ec;
         std::filesystem::remove_all(Path, Ec);
         std::filesystem::create_directories(Path, Ec);
     }
 
-    ~ScopedTempDir() {
+    ~ScopedTempDirectory() {
         try {
             std::error_code Ec;
             std::filesystem::remove_all(Path, Ec);
         } catch (...) {
-            std::fputs("[WARN][Test] Failed to clean ScopedTempDir\n", stderr);
+            std::fputs("[WARN][Test] Failed to clean ScopedTempDirectory\n", stderr);
         }
     }
 };
@@ -60,7 +60,7 @@ struct ScopedTempDir {
 TEST_CASE("Material rule fields share one vocabulary between cook.json and material.patch", "[asset]") {
     using plana::asset::MaterialBinaryDesc;
     MaterialBinaryDesc Desc{};
-    std::string Err;
+    std::string Error;
 
     REQUIRE(
         plana::asset::ApplyMaterialRuleFields(
@@ -75,7 +75,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
                 {"shade_color", {0.2, 0.3, 0.4}},
             },
             Desc,
-            Err
+            Error
         )
     );
     CHECK(Desc.ShadingModel == plana::asset::ShadingModelId::Toon);
@@ -91,18 +91,18 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK(Described["role"] == "Hair");
     CHECK(Described["shading_model"] == "Toon");
     MaterialBinaryDesc Copy{};
-    REQUIRE(plana::asset::ApplyMaterialRuleFields(Described, Copy, Err));
+    REQUIRE(plana::asset::ApplyMaterialRuleFields(Described, Copy, Error));
     CHECK(plana::asset::DescribeMaterialRuleFields(Copy) == Described);
 
     // A malformed value fails and leaves the desc untouched.
     const plana::asset::MaterialPartRole RoleBefore = Desc.PartRole;
-    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"role", "Cloth"}, {"outline", 1}}, Desc, Err));
-    CHECK_FALSE(Err.empty());
+    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"role", "Cloth"}, {"outline", 1}}, Desc, Error));
+    CHECK_FALSE(Error.empty());
     CHECK(Desc.PartRole == RoleBefore);
     CHECK_FALSE(
-        plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"toon_params", nlohmann::json::array()}}, Desc, Err)
+        plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"toon_params", nlohmann::json::array()}}, Desc, Error)
     );
-    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"shading_model", "Hologram"}}, Desc, Err));
+    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"shading_model", "Hologram"}}, Desc, Error));
 
     CHECK(plana::asset::IsMaterialRuleField("toon_params"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("face_sdf"));
@@ -201,19 +201,19 @@ TEST_CASE(
     "VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 assets cleanly",
     "[asset][cooker][m3]"
 ) {
-    ScopedTempDir Temp("plana_m3_cooker_test");
-    const std::filesystem::path SourceGltf = GetContentDir() / "models" / "pbr_test_kit" / "pbr_test_kit.gltf";
+    ScopedTempDirectory Temp("plana_m3_cooker_test");
+    const std::filesystem::path SourceGltf = GetContentDirectory() / "models" / "pbr_test_kit" / "pbr_test_kit.gltf";
     REQUIRE(std::filesystem::exists(SourceGltf));
 
 #if defined(PLANA_HAS_COOKER)
-    const std::filesystem::path CookedDir = Temp.Path / "cooked";
+    const std::filesystem::path CookedDirectory = Temp.Path / "cooked";
     plana::cooker::GltfCookOptions Opts{};
     Opts.GenerateLods = true;
     Opts.GenerateMipmaps = true;
     Opts.LogicalPrefix = "test_kit";
 
     const plana::cooker::GltfCookSummary FirstCook =
-        plana::cooker::CookGltfFile(SourceGltf.string(), CookedDir.string(), Opts);
+        plana::cooker::CookGltfFile(SourceGltf.string(), CookedDirectory.string(), Opts);
     INFO("Cook error: " << FirstCook.ErrorMessage);
     REQUIRE(FirstCook.Success);
     REQUIRE(FirstCook.MeshesCooked == 2);
@@ -222,7 +222,7 @@ TEST_CASE(
 
     // Second incremental cook must skip up-to-date Content-Addressed artifacts!
     const plana::cooker::GltfCookSummary SecondCook =
-        plana::cooker::CookGltfFile(SourceGltf.string(), CookedDir.string(), Opts);
+        plana::cooker::CookGltfFile(SourceGltf.string(), CookedDirectory.string(), Opts);
     REQUIRE(SecondCook.Success);
     REQUIRE(SecondCook.SkippedUpToDateCount >= 5);
 
@@ -251,9 +251,9 @@ TEST_CASE(
         ResolvedMeshFile,
         0,
         sizeof(plana::asset::AssetContainerHeader),
-        [AsyncDone, ReadMagic](plana::asset::ChunkReadResult&& Res) {
-            if (Res.Success && Res.Bytes.size() >= sizeof(plana::u32)) {
-                std::memcpy(ReadMagic.get(), Res.Bytes.data(), sizeof(plana::u32));
+        [AsyncDone, ReadMagic](plana::asset::ChunkReadResult&& Result) {
+            if (Result.Success && Result.Bytes.size() >= sizeof(plana::u32)) {
+                std::memcpy(ReadMagic.get(), Result.Bytes.data(), sizeof(plana::u32));
             }
             AsyncDone->store(true, std::memory_order_release);
         }
@@ -264,15 +264,15 @@ TEST_CASE(
 
     // Request mesh, material, and texture asynchronously and verify COLOR_0 + TEXCOORD_1 preserved
     const auto MeshHandle = Assets.RequestMeshAsync("test_kit/mesh_1");
-    const auto MatHandle = Assets.RequestMaterialAsync("test_kit/mat_0");
+    const auto MaterialHandle = Assets.RequestMaterialAsync("test_kit/mat_0");
     const auto TexHandle = Assets.RequestTextureAsync("test_kit/tex_0_albedo");
     REQUIRE(MeshHandle.IsValid());
-    REQUIRE(MatHandle.IsValid());
+    REQUIRE(MaterialHandle.IsValid());
     REQUIRE(TexHandle.IsValid());
 
     Assets.WaitAllPending();
     REQUIRE(Assets.GetMeshState(MeshHandle) == plana::asset::AssetLoadState::Ready);
-    REQUIRE(Assets.GetMaterialState(MatHandle) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetMaterialState(MaterialHandle) == plana::asset::AssetLoadState::Ready);
     REQUIRE(Assets.GetTextureState(TexHandle) == plana::asset::AssetLoadState::Ready);
 
     const auto LoadedMesh = Assets.GetMesh(MeshHandle);
@@ -289,8 +289,8 @@ TEST_CASE(
         ResolvedMeshFile,
         0,
         sizeof(plana::asset::AssetContainerHeader),
-        [&Assets, CallbackLoaded](plana::asset::ChunkReadResult&& Res) {
-            if (Res.Success) {
+        [&Assets, CallbackLoaded](plana::asset::ChunkReadResult&& Result) {
+            if (Result.Success) {
                 const auto SyncHandle = Assets.LoadMeshSync("test_kit/mesh_0");
                 if (SyncHandle.IsValid() && Assets.GetMesh(SyncHandle) != nullptr) {
                     CallbackLoaded->store(true, std::memory_order_release);
@@ -304,7 +304,7 @@ TEST_CASE(
 
     // Reference-counted release & eviction
     Assets.ReleaseMesh(MeshHandle);
-    Assets.ReleaseMaterial(MatHandle);
+    Assets.ReleaseMaterial(MaterialHandle);
     Assets.ReleaseTexture(TexHandle);
     REQUIRE(Assets.CollectUnreferenced() == 4u);
 
@@ -317,9 +317,9 @@ TEST_CASE(
 #if defined(PLANA_HAS_COOKER)
 namespace {
 
-// Writes Dir/big.gltf: a JointCount-joint skin with one triangle bound to the last joint. Chained joints nest each
-// under the previous one; otherwise every joint hangs off joint 0 (keeps huge skeletons shallow for Debug stacks).
-void WriteJointSkinGltf(const std::filesystem::path& Dir, plana::u32 JointCount, bool Chained) {
+// Writes Directory/big.gltf: a JointCount-joint skin with one triangle bound to the last joint. Chained joints nest
+// each under the previous one; otherwise every joint hangs off joint 0 (keeps huge skeletons shallow for Debug stacks).
+void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 JointCount, bool Chained) {
     const auto LastJoint = static_cast<plana::u16>(JointCount - 1u);
     std::vector<plana::u8> Bin;
     const auto Append = [&Bin](const void* Data, std::size_t Size) {
@@ -339,7 +339,7 @@ void WriteJointSkinGltf(const std::filesystem::path& Dir, plana::u32 JointCount,
     const std::array<plana::u16, 4> Indices{0u, 1u, 2u, 0u};
     Append(Indices.data(), sizeof(Indices));
     {
-        std::ofstream Out(Dir / "big.bin", std::ios::binary);
+        std::ofstream Out(Directory / "big.bin", std::ios::binary);
         Out.write(reinterpret_cast<const char*>(Bin.data()), static_cast<std::streamsize>(Bin.size()));
     }
 
@@ -387,7 +387,7 @@ void WriteJointSkinGltf(const std::filesystem::path& Dir, plana::u32 JointCount,
           {{"bufferView", 3}, {"componentType", 5123}, {"count", 3}, {"type", "SCALAR"}}}},
     };
     {
-        std::ofstream Out(Dir / "big.gltf");
+        std::ofstream Out(Directory / "big.gltf");
         Out << Gltf.dump();
     }
 }
@@ -399,7 +399,7 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
 #if defined(PLANA_HAS_COOKER)
     // MMD models with many physics bones have over 1024 skin joints; a cap there dropped the extra joints and left
     // their vertices bound to the wrong ones. A 1200-joint chain with one triangle bound to the last joint.
-    ScopedTempDir Temp("plana_big_skeleton_test");
+    ScopedTempDirectory Temp("plana_big_skeleton_test");
     constexpr plana::u32 JointCount = 1200u;
     WriteJointSkinGltf(Temp.Path, JointCount, true);
 
@@ -445,7 +445,7 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
 TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping joints", "[asset][cooker]") {
 #if defined(PLANA_HAS_COOKER)
     // Silently cutting the skeleton at the limit once left an MMD model's jacket bound to the wrong joints.
-    ScopedTempDir Temp("plana_too_big_skeleton_test");
+    ScopedTempDirectory Temp("plana_too_big_skeleton_test");
     const plana::u32 JointCount = static_cast<plana::u32>(plana::asset::MaxSkeletonJoints) + 1u;
     WriteJointSkinGltf(Temp.Path, JointCount, false);
 
@@ -463,7 +463,7 @@ TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping jo
 }
 
 TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates alias requests", "[asset][cooker][m3]") {
-    ScopedTempDir Temp("plana_m3_asset_hardening_test");
+    ScopedTempDirectory Temp("plana_m3_asset_hardening_test");
 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsCfg{};
@@ -699,7 +699,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
-    ScopedTempDir Temp("plana_asset_table_contract_test");
+    ScopedTempDirectory Temp("plana_asset_table_contract_test");
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsCfg{};
     VfsCfg.CustomContentRoot = Temp.Path.generic_string();

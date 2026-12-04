@@ -200,9 +200,9 @@ TEST_CASE("A .paudio seek gives the same samples whatever the previous position"
 
 TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry", "[audio][cooker][m8]") {
     // 1 second of 44.1 kHz mono WAV: resampled to 48 kHz, kept mono.
-    const std::filesystem::path Dir = test::MakeUniqueTempPath("plana_audio_cook");
-    std::filesystem::create_directories(Dir);
-    const std::filesystem::path Wav = Dir / "tone.wav";
+    const std::filesystem::path Directory = test::MakeUniqueTempPath("plana_audio_cook");
+    std::filesystem::create_directories(Directory);
+    const std::filesystem::path Wav = Directory / "tone.wav";
     {
         std::vector<u8> Bytes;
         const auto Put32 = [&](u32 Value) {
@@ -239,7 +239,7 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
         Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
     }
 
-    const std::filesystem::path Cooked = Dir / "cooked";
+    const std::filesystem::path Cooked = Directory / "cooked";
     const cooker::AudioCookSummary Summary = cooker::CookAudioFile(Wav.string(), Cooked.string());
     INFO(Summary.ErrorMessage);
     REQUIRE(Summary.Success);
@@ -310,7 +310,7 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     CHECK(Error.find("claims") != std::string::npos);
 
     std::error_code Ec;
-    std::filesystem::remove_all(Dir, Ec);
+    std::filesystem::remove_all(Directory, Ec);
 }
 
 #endif

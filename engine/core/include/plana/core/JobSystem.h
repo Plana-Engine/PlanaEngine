@@ -103,8 +103,8 @@ private:
     };
 
     void WorkerLoop(u32 WorkerIndex);
-    bool TryExecuteOneJob(u32 CallerWorkerIndex);
-    bool TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob);
+    [[nodiscard]] bool TryExecuteOneJob(u32 CallerWorkerIndex);
+    [[nodiscard]] bool TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob);
     void ExecuteJob(JobItem& Job);
 
     std::vector<std::unique_ptr<WorkerQueue>> Queues;

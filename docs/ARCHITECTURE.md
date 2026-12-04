@@ -390,11 +390,23 @@ PlanaEngine/
 - **멤버 이름을 바꾸면 파일 형식도 바뀝니다**: 같은 커밋에서 `content/` 파일의 키를 함께 바꿉니다. CTest 설정 감사와 씬 감사가 모르는 키를 실패로 잡습니다.
 - **로컬 파일 옮기기(2026-12-04 변경)**: 이 변경으로 튜닝 키가 `PascalCase`에서 `snake_case`로, `Timeline`의 `clip`/`camera_clip`/`audio`가 `clip_path`/`camera_clip_path`/`audio_path`로 바뀌었습니다. 커밋되지 않은 로컬 씬·튜닝 파일(`content/local/` 등)은 `python3 scripts/migrate_json_keys_2026_12.py <파일이나 폴더>`로 옮깁니다.
 
-### `unit-suffix`: 이름과 타입에 단위
-- **목적**: 에이전트와 JSON 파일은 필드 이름만 봅니다. `StateBlendDuration`이 초인지 틱인지, `MaxYawDeg`를 `std::sin`에 바로 넣어도 되는지는 이름과 타입이 알려 줘야 합니다(VMD 카메라 각도 버그 같은 도·라디안·부호 실수를 막는 것이 목표).
+### `names`: 이름
+- **목적**: 에이전트와 JSON 파일은 이름만 봅니다. 한 단어가 두 뜻이거나(`CharMat`은 물리 재질, `LocalMat`은 행렬), 단위나 수명이 이름에 없으면 AI가 추측하다 틀립니다. 그래서 이름 규칙은 문서보다 검사에 두고, 검사가 실패할 때 바꿀 이름을 알려 줍니다.
+- **약어**: 뜻이 둘 이상인 약어는 전체 단어로 씁니다. 금지 목록과 대신 쓸 단어는 `cmake/CheckStyle.cmake`의 `BANNED_ABBREVIATIONS`가 원본입니다.
 - **단위 접미사**(새 필드는 이 철자만): `M`, `Mm`, `Kg`, `Sec`, `Ms`, `Deg`, `Rad`, `Mps`, `Mps2`, `Kmh`, `Hz`, `Nm`, `N`, `Ns`, `Rpm`, `Ev`, `Ev100`, `Lux`, `Lm`, `Nits`, `Pixels`, `Frames`, `Ticks`, `PerSec`, `PerM`, `PerMps`. 단위가 없는 양은 `Scale`, `Ratio`, `Strength`, `Factor`, `Multiplier`, `Coeff`, `Weight`, `Fraction`, `Blend`, `Alpha`, `Exponent`, `Saturation`, `Tint`, `Color`, `Opacity`, `Albedo`, `Phase`, `Input`, `Direction`, `Axis`, `Normal`, `Contrast`, `Friction`, `Restitution`, `Deadzone`, `Pivot`, `Split`로 끝냅니다. 목록은 `tests/TestUnitSuffixes.cpp`가 원본입니다.
-- **기존 이름**: 규칙 전에 생긴 이름(`NearPlane`, `TimeSeconds`, `Radius` 등)은 테스트의 `LegacyFieldsWithoutUnit`에 있고, 그 목록은 줄어들기만 합니다. 이름을 고칠 때는 JSON 키도 바뀌므로(`json-keys-from-names`) 같은 커밋에서 `content/` 파일을 함께 옮기고 목록에서 지웁니다.
+- **단위 없는 기존 이름**: 규칙 전에 생긴 이름(`NearPlane`, `TimeSeconds`, `Radius` 등)은 테스트의 `LegacyFieldsWithoutUnit`에 있고, 그 목록은 줄어들기만 합니다. 이름을 고칠 때는 JSON 키도 바뀌므로(`json-keys-from-names`) 같은 커밋에서 `content/` 파일을 함께 옮기고 목록에서 지웁니다.
 - **각도 타입**: 반사되는 각도 필드는 `core::Degrees`/`core::Radians`(`plana/core/Angle.h`)입니다. f32와 서로 암시적으로 바뀌지 않으므로 삼각함수·쿼터니언·Jolt에 넘길 때 `core::ToRadians(X).Value`처럼 변환이 코드에 드러납니다. 각속도(`...DegPerSec`, `AngularVelocityRad` 같은 rad/s)는 각도가 아니라 f32로 둡니다. 변환 상수는 `glm::radians`와 같아서 바꿔도 결과가 비트 단위로 같습니다.
+- **타입 접미사의 뜻**: (예전에는 같은 종류의 값이 `Config`/`Settings`/`Params`로 섞여 있어서 핫 리로드되는 값인지 알 수 없었습니다.)
+  - `Config`: 시스템을 만들 때 넘기는 값(`RuntimeConfig`, `RendererConfig`). 시스템이 살아 있는 동안 바뀌지 않습니다.
+  - `Params`: `content/config` 튜닝 프로필의 값과 그 일부(`VehicleTuningParams`, `ToonShadingParams`, `GamepadCurveParams`). 핫 리로드와 `tuning.patch`로 바뀝니다. `Gpu*Params`는 셰이더 상수 블록입니다.
+  - `Settings`: 렌더러나 디버그 그리기가 매 프레임 읽는 값(`render/RenderSettings.h`의 `Render*Settings`, `PhysicsDebugDrawSettings`). 보통 런타임이 `Params`에서 만듭니다.
+  - `Desc`: 리소스를 만들 때의 설명이나 바이너리 파일의 레코드 하나(`TextureDesc`, `MeshHeaderBinaryDesc`).
+  - `Options`: 한 번의 호출이나 명령줄 실행의 입력(`GltfCookOptions`, `CliOptions`).
+  - `State`: 시스템이 가진 바뀌는 런타임 상태.
+  - `Info`: 조회 결과로 돌려주는 읽기 전용 사실.
+- **반사 대상**: 씬 파일에 저장되는 `*Component`와 튜닝 파일에 저장되는 `*Params`만 `TypeBuilder`로 반사합니다. 그래서 `Config`·`Settings`가 파일이나 패치로 바뀌는 일은 생기지 않습니다.
+- **렌더 헤더**: 매 프레임 스냅숏은 `render/RenderScene.h`(`RenderScene`, `RenderObject`, `RenderLocalLight`), 카메라는 `render/CameraData.h`, 룩 설정은 `render/RenderSettings.h`에 있습니다. 파일 이름이 안에 든 주 타입 이름입니다.
+- **검사**: `cmake/CheckArchitecture.cmake`가 동의어 접미사(`Parameters`, `Param`, `Configuration`, `Cfg`, `Setting`, `Prefs`, `Opts`, `Option`, `Props`)와 `TypeBuilder<X>`의 `X`가 `Component`나 `Params`로 끝나는지 봅니다. 접미사가 뜻에 맞는지는 리뷰에서 봅니다.
 
 ### `source-conventions`: 외부 형식 변환은 한 파일에
 - **목적**: MMD(왼손 좌표계, 모델이 -Z를 봄, 1단위 = 8 cm), Unity(VRM 0.x, 왼손 좌표계), -Z를 보는 glTF(VRM 0.x, 일부 Mixamo)는 부호와 축이 다 다릅니다. 이 변환이 여러 파일에 흩어져 있으면 AI가 한 곳만 고치거나 부호를 한 번 더 뒤집습니다(VMD 카메라 각도 버그, PR #175).
@@ -411,20 +423,6 @@ PlanaEngine/
 - **목적**: 문서의 경로는 AI가 가장 먼저 따라가는 길입니다. 지워진 골든 이미지나 옮겨진 씬을 가리키면 없는 파일을 찾느라 시간을 쓰거나 같은 이름으로 새로 만들게 됩니다.
 - **규칙**: Markdown 문서(루트 `*.md`, `docs/`, `games/`)에 적은 저장소 경로는 실제로 있어야 합니다. 파일을 옮기거나 지우는 변경에서 그 파일을 가리키는 문서도 함께 고칩니다. `<이름>`, `*`, `{a,b}` 같은 자리표시자가 있으면 그 앞 폴더까지만 확인합니다.
 - **예외**: `cmake/CheckDocPaths.cmake`의 짧은 목록에만 둡니다. 빌드나 사용자가 만드는 폴더(`content/local`, `content/cooked`), 계획 중인 경로, 경로가 아닌 이름(MCP `tools/list`)입니다. 목록에는 이유를 함께 적습니다.
-
-### `type-suffixes`: 타입 접미사는 뜻이 정해져 있음
-- **목적**: 예전에는 같은 종류의 값이 `Config`/`Settings`/`Params`로 섞여 있어서(입력 튜닝 파일의 게임패드 곡선은 `GamepadCurveSettings`, 다른 튜닝은 `*Params`), AI가 이름만 보고 "핫 리로드되는 값인지, 시작할 때 한 번 정하는 값인지"를 알 수 없었습니다. 또 렌더러로 가는 값 23개가 `CameraView.h` 한 파일에 있어서 파일 이름으로 찾을 수 없었습니다.
-- **뜻**:
-  - `Config`: 시스템을 만들 때 넘기는 값(`RuntimeConfig`, `RendererConfig`). 시스템이 살아 있는 동안 바뀌지 않습니다.
-  - `Params`: `content/config` 튜닝 프로필의 값과 그 일부(`VehicleTuningParams`, `ToonShadingParams`, `GamepadCurveParams`). 핫 리로드와 `tuning.patch`로 바뀝니다. `Gpu*Params`는 셰이더 상수 블록입니다.
-  - `Settings`: 렌더러나 디버그 그리기가 매 프레임 읽는 값(`render/RenderSettings.h`의 `Render*Settings`, `PhysicsDebugDrawSettings`). 보통 런타임이 `Params`에서 만듭니다.
-  - `Desc`: 리소스를 만들 때의 설명이나 바이너리 파일의 레코드 하나(`TextureDesc`, `MeshHeaderBinaryDesc`).
-  - `Options`: 한 번의 호출이나 명령줄 실행의 입력(`GltfCookOptions`, `CliOptions`).
-  - `State`: 시스템이 가진 바뀌는 런타임 상태.
-  - `Info`: 조회 결과로 돌려주는 읽기 전용 사실.
-- **반사 대상**: 씬 파일에 저장되는 `*Component`와 튜닝 파일에 저장되는 `*Params`만 `TypeBuilder`로 반사합니다. 그래서 `Config`·`Settings`가 파일이나 패치로 바뀌는 일은 생기지 않습니다.
-- **렌더 헤더**: 매 프레임 스냅숏은 `render/RenderScene.h`(`RenderScene`, `RenderObject`, `RenderLocalLight`), 카메라는 `render/CameraData.h`, 룩 설정은 `render/RenderSettings.h`에 있습니다. 파일 이름이 안에 든 주 타입 이름입니다.
-- **검사**: `cmake/CheckArchitecture.cmake`가 동의어 접미사(`Parameters`, `Param`, `Configuration`, `Cfg`, `Setting`, `Prefs`, `Opts`, `Option`, `Props`)와 `TypeBuilder<X>`의 `X`가 `Component`나 `Params`로 끝나는지 봅니다. 접미사가 뜻에 맞는지는 리뷰에서 봅니다.
 
 ### `function-size`: 함수는 200줄 이하
 - **목적**: 긴 함수는 AI가 맥락을 잃고 엉뚱한 곳을 고치는 대표 원인입니다. 단계마다 이름 있는 함수로 나누면 읽을 범위가 줄고, 단계 이름이 곧 목차가 됩니다.

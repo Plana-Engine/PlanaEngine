@@ -22,7 +22,7 @@ struct VfsConfig {
     // Writable 'captures' mount for screenshots (agent render.capture). Empty: '<repo>/build/captures'
     // when a source checkout is found above the executable, else '<executable dir>/captures'. A source
     // checkout also gets a read-only 'golden' mount on '<repo>/tests/golden'.
-    std::string CaptureDir{};
+    std::string CaptureDirectory{};
     bool AllowPhysicalPathFallback = true;
 };
 
@@ -43,12 +43,17 @@ public:
 
     [[nodiscard]] static std::string GetExecutableDirectory();
 
-    bool Initialize(const VfsConfig& Config = {});
+    [[nodiscard]] bool Initialize(const VfsConfig& Config = {});
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
 
-    bool MountDirectory(std::string_view Alias, std::string_view PhysicalDir, i32 Priority = 0, bool Writable = false);
+    [[nodiscard]] bool MountDirectory(
+        std::string_view Alias,
+        std::string_view PhysicalDirectory,
+        i32 Priority = 0,
+        bool Writable = false
+    );
 
     [[nodiscard]] std::string ResolveReadPath(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] std::string ResolveWritePath(std::string_view LogicalOrPhysicalPath) const;
@@ -68,7 +73,7 @@ public:
     // (symlinked directories are not followed). The directory needs an 'alias://' prefix and results keep it:
     // "engine://scenes" yields "engine://scenes/<subdir>/x.scene.json". A prefix-less directory lists nothing.
     [[nodiscard]] std::vector<std::string> ListFiles(
-        std::string_view LogicalDir,
+        std::string_view LogicalDirectory,
         std::string_view SuffixFilter = {},
         bool Recursive = false
     ) const;

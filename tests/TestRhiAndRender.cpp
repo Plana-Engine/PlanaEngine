@@ -21,7 +21,7 @@
 
 namespace {
 
-std::filesystem::path GetGoldenDir() {
+std::filesystem::path GetGoldenDirectory() {
 #if defined(PLANA_TEST_GOLDEN_DIR)
     return {PLANA_TEST_GOLDEN_DIR};
 #else
@@ -336,8 +336,8 @@ TEST_CASE(
     plana::render::ImageRgba8 TriangleImg{};
     REQUIRE(OffscreenRenderer.CaptureOffscreenImage(TriangleImg));
 
-    const std::filesystem::path GoldenDir = GetGoldenDir();
-    const std::filesystem::path TriGoldenPath = GoldenDir / "triangle_320x240.png";
+    const std::filesystem::path GoldenDirectory = GetGoldenDirectory();
+    const std::filesystem::path TriGoldenPath = GoldenDirectory / "triangle_320x240.png";
     if (!std::filesystem::exists(TriGoldenPath)) {
         REQUIRE(plana::render::SavePng(TriGoldenPath, TriangleImg));
     }
@@ -356,7 +356,7 @@ TEST_CASE(
     plana::render::ImageRgba8 CubeImg{};
     REQUIRE(OffscreenRenderer.CaptureOffscreenImage(CubeImg));
 
-    const std::filesystem::path CubeGoldenPath = GoldenDir / "rotating_cube_tick10_320x240.png";
+    const std::filesystem::path CubeGoldenPath = GoldenDirectory / "rotating_cube_tick10_320x240.png";
     if (!std::filesystem::exists(CubeGoldenPath)) {
         REQUIRE(plana::render::SavePng(CubeGoldenPath, CubeImg));
     }

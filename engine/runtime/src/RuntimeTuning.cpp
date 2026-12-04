@@ -32,19 +32,19 @@ void Runtime::RegisterCoreTuningDomains() {
         EngineEntry.InspectFn = [this]() {
             return Self->Tuning.Inspect();
         };
-        EngineEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
-            return Self->Tuning.LoadFromJson(Root, OutErr);
+        EngineEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutError) {
+            return Self->Tuning.LoadFromJson(Root, OutError);
         };
-        EngineEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
-            return Self->Tuning.PatchFromJson(Patch, OutErr);
+        EngineEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutError) {
+            return Self->Tuning.PatchFromJson(Patch, OutError);
         };
         EngineEntry.LoadFromFileFn =
-            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                return Self->Tuning.LoadFromFile(VfsRef, Path, OutErr);
+            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
+                return Self->Tuning.LoadFromFile(VfsRef, Path, OutError);
             };
         EngineEntry.SaveToFileFn =
-            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                return Self->Tuning.SaveToFile(VfsRef, Path, OutErr);
+            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
+                return Self->Tuning.SaveToFile(VfsRef, Path, OutError);
             };
         EngineEntry.GetRevisionFn = [this]() {
             return Self->Tuning.GetRevision();
@@ -119,20 +119,20 @@ void Runtime::RegisterCoreTuningDomains() {
         AnimGraphEntry.InspectFn = [this]() {
             return Self->Anim.GetGraphStore().Inspect();
         };
-        AnimGraphEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
+        AnimGraphEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutError) {
             if (!Self->Anim.GetGraphStore().LoadFromJsonString(Root.dump())) {
-                OutErr = "failed loading animgraph JSON";
+                OutError = "failed loading animgraph JSON";
                 return false;
             }
             return true;
         };
-        AnimGraphEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
-            return Self->Anim.GetGraphStore().PatchFromJson(Patch, OutErr);
+        AnimGraphEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutError) {
+            return Self->Anim.GetGraphStore().PatchFromJson(Patch, OutError);
         };
         AnimGraphEntry.LoadFromFileFn =
-            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
+            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 if (!Self->Anim.GetGraphStore().LoadFromFile(VfsRef, Path)) {
-                    OutErr = "failed loading animgraph";
+                    OutError = "failed loading animgraph";
                     return false;
                 }
                 return true;
@@ -151,24 +151,24 @@ void Runtime::RegisterCoreTuningDomains() {
         SpringBoneEntry.InspectFn = [this]() {
             return Self->Anim.GetSpringBoneTuning().Inspect();
         };
-        SpringBoneEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
-            return Self->Anim.GetSpringBoneTuning().LoadFromJson(Root, OutErr);
+        SpringBoneEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutError) {
+            return Self->Anim.GetSpringBoneTuning().LoadFromJson(Root, OutError);
         };
-        SpringBoneEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
-            return Self->Anim.GetSpringBoneTuning().PatchFromJson(Patch, OutErr);
+        SpringBoneEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutError) {
+            return Self->Anim.GetSpringBoneTuning().PatchFromJson(Patch, OutError);
         };
         SpringBoneEntry.LoadFromFileFn =
-            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
+            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 if (!Self->Anim.GetSpringBoneTuning().LoadFromFile(VfsRef, Path)) {
-                    OutErr = "failed loading springbone tuning";
+                    OutError = "failed loading springbone tuning";
                     return false;
                 }
                 return true;
             };
         SpringBoneEntry.SaveToFileFn =
-            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
+            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 if (!Self->Anim.GetSpringBoneTuning().SaveToFile(VfsRef, Path)) {
-                    OutErr = "failed saving springbone tuning";
+                    OutError = "failed saving springbone tuning";
                     return false;
                 }
                 return true;
@@ -187,19 +187,19 @@ void Runtime::RegisterCoreTuningDomains() {
         SurfacesEntry.InspectFn = [this]() {
             return Self->Physics.GetSurfaces().Inspect();
         };
-        SurfacesEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
-            return Self->Physics.GetSurfaces().LoadFromJson(Root, OutErr);
+        SurfacesEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutError) {
+            return Self->Physics.GetSurfaces().LoadFromJson(Root, OutError);
         };
-        SurfacesEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
-            return Self->Physics.GetSurfaces().PatchFromJson(Patch, OutErr);
+        SurfacesEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutError) {
+            return Self->Physics.GetSurfaces().PatchFromJson(Patch, OutError);
         };
         SurfacesEntry.LoadFromFileFn =
-            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                return Self->Physics.GetSurfaces().LoadFromFile(VfsRef, Path, OutErr);
+            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
+                return Self->Physics.GetSurfaces().LoadFromFile(VfsRef, Path, OutError);
             };
         SurfacesEntry.SaveToFileFn =
-            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                return Self->Physics.GetSurfaces().SaveToFile(VfsRef, Path, OutErr);
+            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
+                return Self->Physics.GetSurfaces().SaveToFile(VfsRef, Path, OutError);
             };
         SurfacesEntry.GetRevisionFn = [this]() {
             return Self->Physics.GetSurfaces().GetRevision();
@@ -215,19 +215,19 @@ void Runtime::RegisterCoreTuningDomains() {
         InputEntry.InspectFn = [this]() {
             return Self->InputActions.Inspect();
         };
-        InputEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutErr) {
-            return Self->InputActions.LoadFromJson(Root, OutErr);
+        InputEntry.LoadFromJsonFn = [this](const nlohmann::json& Root, std::string& OutError) {
+            return Self->InputActions.LoadFromJson(Root, OutError);
         };
-        InputEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutErr) {
-            return Self->InputActions.PatchFromJson(Patch, OutErr);
+        InputEntry.PatchFromJsonFn = [this](const nlohmann::json& Patch, std::string& OutError) {
+            return Self->InputActions.PatchFromJson(Patch, OutError);
         };
         InputEntry.LoadFromFileFn =
-            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                return Self->InputActions.LoadFromFile(VfsRef, Path, OutErr);
+            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
+                return Self->InputActions.LoadFromFile(VfsRef, Path, OutError);
             };
         InputEntry.SaveToFileFn =
-            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutErr) {
-                return Self->InputActions.SaveToFile(VfsRef, Path, OutErr);
+            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
+                return Self->InputActions.SaveToFile(VfsRef, Path, OutError);
             };
         InputEntry.GetRevisionFn = [this]() {
             return Self->InputActions.GetRevision();

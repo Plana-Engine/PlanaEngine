@@ -367,7 +367,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
     WorldRef
         .EachDeterministic<world::TransformComponent, physics::CharacterControllerComponent, VehicleOccupantComponent>(
             [&](world::EntityId Ent,
-                world::TransformComponent& Trans,
+                world::TransformComponent& Transform,
                 physics::CharacterControllerComponent& Char,
                 VehicleOccupantComponent& Occ) {
                 if (!Char.Enabled || !Occ.Enabled) {
@@ -408,16 +408,16 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                 if (Occ.IsInVehicle()) {
                     const world::EntityId VehEnt = WorldRef.Resolve(Occ.OccupiedVehicle);
                     auto* Veh = VehEnt.IsValid() ? WorldRef.TryGet<physics::VehicleComponent>(VehEnt) : nullptr;
-                    const auto* VehTrans =
+                    const auto* VehTransform =
                         VehEnt.IsValid() ? WorldRef.TryGet<world::TransformComponent>(VehEnt) : nullptr;
-                    if (Veh == nullptr || !Veh->Enabled || VehTrans == nullptr) {
+                    if (Veh == nullptr || !Veh->Enabled || VehTransform == nullptr) {
                         const core::Vec3 PrevFwd =
-                            core::SafeNormalizeQuat(Trans.Rotation) * core::Vec3{0.0f, 0.0f, 1.0f};
+                            core::SafeNormalizeQuat(Transform.Rotation) * core::Vec3{0.0f, 0.0f, 1.0f};
                         const f32 UprightYaw = (PrevFwd.x * PrevFwd.x + PrevFwd.z * PrevFwd.z > 1e-6f)
                             ? std::atan2(PrevFwd.x, PrevFwd.z)
                             : 0.0f;
                         const core::Quat UprightRot = glm::angleAxis(UprightYaw, core::Vec3{0.0f, 1.0f, 0.0f});
-                        Trans.Rotation = UprightRot;
+                        Transform.Rotation = UprightRot;
                         Occ.OccupiedVehicle.Reset();
                         Occ.State = VehicleOccupantState::OnFoot;
                         Occ.StateTimerSec = 0.0f;
@@ -426,15 +426,15 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                         Char.Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
                         Char.HorizontalSpeedMps = 0.0f;
                         Char.State = physics::CharacterMovementState::Falling;
-                        PhysWorld.TeleportCharacter(Ent, Trans.Position, UprightRot, true);
+                        PhysWorld.TeleportCharacter(Ent, Transform.Position, UprightRot, true);
                         return;
                     }
 
                     const VehicleGameplayTuningParams& VehGameTuning =
                         GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, VehEnt, *Veh));
                     const core::WorldPos64 SeatWorldPos =
-                        VehTrans->Position.Translated(VehTrans->Rotation * VehGameTuning.DriverSeatLocalOffset);
-                    const core::Quat SeatWorldRot = core::SafeNormalizeQuat(VehTrans->Rotation);
+                        VehTransform->Position.Translated(VehTransform->Rotation * VehGameTuning.DriverSeatLocalOffset);
+                    const core::Quat SeatWorldRot = core::SafeNormalizeQuat(VehTransform->Rotation);
 
                     if (auto* VehGame = WorldRef.TryGet<VehicleGameplayComponent>(VehEnt)) {
                         VehGame->Driver = WorldRef.MakeRef(Ent);
@@ -454,8 +454,8 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                         const f32 Alpha = std::clamp(Occ.StateTimerSec / Duration, 0.0f, 1.0f);
                         const core::DVec3 Offset =
                             SeatWorldPos.OffsetFrom(Occ.TransitionStartPos) * static_cast<f64>(Alpha);
-                        Trans.Position = Occ.TransitionStartPos.Translated(Offset);
-                        Trans.Rotation = core::SlerpShortest(
+                        Transform.Position = Occ.TransitionStartPos.Translated(Offset);
+                        Transform.Rotation = core::SlerpShortest(
                             core::SafeNormalizeQuat(Occ.TransitionStartRot),
                             core::SafeNormalizeQuat(SeatWorldRot),
                             Alpha
@@ -465,8 +465,8 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                             Occ.StateTimerSec = 0.0f;
                         }
                     } else {
-                        Trans.Position = SeatWorldPos;
-                        Trans.Rotation = SeatWorldRot;
+                        Transform.Position = SeatWorldPos;
+                        Transform.Rotation = SeatWorldRot;
 
                         if (Char.InteractRequested && Veh->SpeedKmh <= VehGameTuning.MaxSafeExitVehicleSpeedKmh) {
                             Char.InteractRequested = false;
@@ -474,12 +474,12 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                                 PhysWorld,
                                 Ent,
                                 VehEnt,
-                                VehTrans->Position,
-                                VehTrans->Rotation,
+                                VehTransform->Position,
+                                VehTransform->Rotation,
                                 VehGameTuning,
                                 CharTuning
                             );
-                            const core::Vec3 VehFwd = VehTrans->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
+                            const core::Vec3 VehFwd = VehTransform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
                             const f32 ExitYaw = std::atan2(VehFwd.x, VehFwd.z);
                             const core::Quat UprightRot = glm::angleAxis(ExitYaw, core::Vec3{0.0f, 1.0f, 0.0f});
 
@@ -493,8 +493,8 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                             Veh->HandbrakeInput = true;
                             Veh->ParkingBrakeEngaged = true;
 
-                            Trans.Position = SafeExitPos;
-                            Trans.Rotation = UprightRot;
+                            Transform.Position = SafeExitPos;
+                            Transform.Rotation = UprightRot;
                             PhysWorld.TeleportCharacter(Ent, SafeExitPos, UprightRot, true);
 
                             // OccupiedVehicle stays set while Exiting: the exit timing comes from its profile.
@@ -543,7 +543,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
 
                     WorldRef.EachDeterministic<world::TransformComponent, physics::VehicleComponent>(
                         [&](world::EntityId VehEnt,
-                            const world::TransformComponent& VehTrans,
+                            const world::TransformComponent& VehTransform,
                             const physics::VehicleComponent& CandidateVeh) {
                             if (!CandidateVeh.Enabled) {
                                 return;
@@ -562,7 +562,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                                 GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, VehEnt, CandidateVeh))
                                     .EnterVehicleMaxRadiusM
                             );
-                            const f64 DistSq = VehTrans.Position.DistanceSquaredTo(Trans.Position);
+                            const f64 DistSq = VehTransform.Position.DistanceSquaredTo(Transform.Position);
                             if (DistSq <= EnterRadius * EnterRadius && DistSq <= BestDistSq) {
                                 BestDistSq = DistSq;
                                 BestVeh = VehEnt;
@@ -579,8 +579,8 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                             ClaimedGame->Driver = WorldRef.MakeRef(Ent);
                         }
                         Occ.OccupiedVehicle = WorldRef.MakeRef(BestVeh);
-                        Occ.TransitionStartPos = Trans.Position;
-                        Occ.TransitionStartRot = core::SafeNormalizeQuat(Trans.Rotation);
+                        Occ.TransitionStartPos = Transform.Position;
+                        Occ.TransitionStartRot = core::SafeNormalizeQuat(Transform.Rotation);
                         Occ.State = VehicleOccupantState::Entering;
                         Occ.StateTimerSec = 0.0f;
                         Char.ExternalControlActive = true;
@@ -594,7 +594,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
 
     // 3. Apply content-layer GTA-style arcade responsiveness, speed ceiling & yaw stability assists.
     WorldRef.EachDeterministic<world::TransformComponent, physics::VehicleComponent>(
-        [&](world::EntityId VehEnt, const world::TransformComponent& VehTrans, physics::VehicleComponent& Veh) {
+        [&](world::EntityId VehEnt, const world::TransformComponent& VehTransform, physics::VehicleComponent& Veh) {
             if (!Veh.Enabled) {
                 return;
             }
@@ -641,7 +641,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
             const f32 TractionScale = GroundedRatio * std::clamp(AvgSurfaceGrip, 0.10f, 2.0f);
             const f32 ChassisMass = std::max(50.0f, PhysTuning.ChassisMassKg);
 
-            const core::Quat Rot = core::SafeNormalizeQuat(VehTrans.Rotation);
+            const core::Quat Rot = core::SafeNormalizeQuat(VehTransform.Rotation);
             const core::Vec3 WorldForward = Rot * core::Vec3{0.0f, 0.0f, 1.0f};
             const core::Vec3 WorldUp = Rot * core::Vec3{0.0f, 1.0f, 0.0f};
             const core::Vec3 WorldRight = glm::cross(WorldForward, WorldUp);
@@ -689,17 +689,17 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
             // 3b. Service braking & natural coasting deceleration.
             if (BrakeCmd > 0.01f && RawThrottle <= 0.01f && !Veh.ParkingBrakeEngaged && PlanarSpeed > 0.05f &&
                 Assist.ArcadeBrakeDecelMps2 > 0.0f) {
-                const core::Vec3 PlanarDir = PlanarVel / PlanarSpeed;
+                const core::Vec3 PlanarDirection = PlanarVel / PlanarSpeed;
                 const f32 DecelAccel =
                     std::min(PlanarSpeed / Dt, Assist.ArcadeBrakeDecelMps2 * BrakeCmd * TractionScale);
-                PhysWorld.AddForce(VehEnt, -PlanarDir * (ChassisMass * DecelAccel * 0.55f), false);
+                PhysWorld.AddForce(VehEnt, -PlanarDirection * (ChassisMass * DecelAccel * 0.55f), false);
             } else if (
                 RawThrottle <= 0.01f && RawBrake <= 0.01f && !Veh.HandbrakeInput && PlanarSpeed > 0.08f &&
                 Assist.CoastDecelMps2 > 0.0f
             ) {
-                const core::Vec3 PlanarDir = PlanarVel / PlanarSpeed;
+                const core::Vec3 PlanarDirection = PlanarVel / PlanarSpeed;
                 const f32 CoastAccel = std::min(PlanarSpeed / Dt, Assist.CoastDecelMps2 * TractionScale);
-                PhysWorld.AddForce(VehEnt, -PlanarDir * (ChassisMass * CoastAccel), false);
+                PhysWorld.AddForce(VehEnt, -PlanarDirection * (ChassisMass * CoastAccel), false);
             }
 
             // 3c. Lateral grip damping & cornering/straightening yaw assist (suspended during handbrake drift).
@@ -764,7 +764,7 @@ void VehicleSandboxModule::HandleRagdollImpactStage(
 
     // 1. High-speed vehicle chassis OBB vs standing pedestrian capsule.
     WorldRef.EachDeterministic<world::TransformComponent, physics::RagdollComponent>(
-        [&](world::EntityId Ent, const world::TransformComponent& Trans, physics::RagdollComponent& Rag) {
+        [&](world::EntityId Ent, const world::TransformComponent& Transform, physics::RagdollComponent& Rag) {
             const PedestrianImpactTuningParams* Rules = FindImpactRules(Ent, Rag);
             if (Rules == nullptr) {
                 return;
@@ -784,11 +784,11 @@ void VehicleSandboxModule::HandleRagdollImpactStage(
             );
             const f32 CharRadius = std::max(0.15f, CharTuning.CapsuleRadiusM + 0.07f);
             const f32 CharHalfH = std::max(0.40f, CharTuning.StandingCapsuleHalfHeightM + CharTuning.CapsuleRadiusM);
-            const core::WorldPos64 CharCenter = Trans.Position.Translated(core::Vec3{0.0f, CharHalfH, 0.0f});
+            const core::WorldPos64 CharCenter = Transform.Position.Translated(core::Vec3{0.0f, CharHalfH, 0.0f});
 
             WorldRef.EachDeterministic<world::TransformComponent, physics::VehicleComponent>(
                 [&](world::EntityId VehEnt,
-                    const world::TransformComponent& VehTrans,
+                    const world::TransformComponent& VehTransform,
                     const physics::VehicleComponent& Veh) {
                     if (Rag.TriggerRequested || !Veh.Enabled || VehEnt == Ent) {
                         return;
@@ -800,21 +800,21 @@ void VehicleSandboxModule::HandleRagdollImpactStage(
                     const physics::VehicleTuningParams& VehTuning =
                         PhysWorld.GetVehicleTuning().GetProfile(Veh.TuningProfile);
                     const core::WorldPos64 BoxCenter =
-                        VehTrans.Position.Translated(VehTrans.Rotation * VehTuning.ChassisShapeLocalOffset);
+                        VehTransform.Position.Translated(VehTransform.Rotation * VehTuning.ChassisShapeLocalOffset);
                     const core::DVec3 RelD = CharCenter.OffsetFrom(BoxCenter);
-                    const core::Vec3 RelLocal = glm::inverse(VehTrans.Rotation) *
+                    const core::Vec3 RelLocal = glm::inverse(VehTransform.Rotation) *
                         core::Vec3{static_cast<f32>(RelD.x), static_cast<f32>(RelD.y), static_cast<f32>(RelD.z)};
                     const core::Vec3 Expanded =
                         VehTuning.ChassisHalfExtents + core::Vec3{CharRadius, CharHalfH, CharRadius};
                     if (std::abs(RelLocal.x) <= Expanded.x && std::abs(RelLocal.y) <= Expanded.y &&
                         std::abs(RelLocal.z) <= Expanded.z) {
-                        core::Vec3 LaunchDir = VehTrans.Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
+                        core::Vec3 LaunchDirection = VehTransform.Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
                         if (Veh.ForwardSpeedMps < 0.0f) {
-                            LaunchDir = -LaunchDir;
+                            LaunchDirection = -LaunchDirection;
                         }
                         const f32 EstImp = RagMassKg * VehSpeedMps;
                         if (EstImp >= ImpulseThresh || VehSpeedMps >= SpeedThresh) {
-                            Rag.PendingImpulseNs = LaunchDir * (EstImp * Rules->VehicleHitLaunchScale) +
+                            Rag.PendingImpulseNs = LaunchDirection * (EstImp * Rules->VehicleHitLaunchScale) +
                                 core::Vec3{0.0f, EstImp * Rules->VehicleHitUpwardScale, 0.0f};
                             Rag.TriggerRequested = true;
                         }
@@ -827,7 +827,7 @@ void VehicleSandboxModule::HandleRagdollImpactStage(
     // 2. Any hard solver contact from the last physics step (other pedestrians, props, walls).
     const auto LastContacts = PhysWorld.GetLastStepContacts();
     WorldRef.EachDeterministic<world::TransformComponent, physics::RagdollComponent>(
-        [&](world::EntityId Ent, const world::TransformComponent& /*Trans*/, physics::RagdollComponent& Rag) {
+        [&](world::EntityId Ent, const world::TransformComponent& /*Transform*/, physics::RagdollComponent& Rag) {
             const PedestrianImpactTuningParams* Rules = FindImpactRules(Ent, Rag);
             if (Rules == nullptr) {
                 return;
@@ -841,8 +841,8 @@ void VehicleSandboxModule::HandleRagdollImpactStage(
                     continue;
                 }
                 if (Ev.RelativeSpeed >= SpeedThresh || Ev.NormalImpulse >= ImpulseThresh) {
-                    const core::Vec3 PushDir = (Ev.EntityA == Ent) ? -Ev.WorldNormal : Ev.WorldNormal;
-                    Rag.PendingImpulseNs = PushDir * std::max(Ev.NormalImpulse, RagMassKg * Ev.RelativeSpeed) +
+                    const core::Vec3 PushDirection = (Ev.EntityA == Ent) ? -Ev.WorldNormal : Ev.WorldNormal;
+                    Rag.PendingImpulseNs = PushDirection * std::max(Ev.NormalImpulse, RagMassKg * Ev.RelativeSpeed) +
                         core::Vec3{0.0f, Rules->ContactUpwardPopImpulseNs, 0.0f};
                     Rag.TriggerRequested = true;
                     break;
@@ -862,7 +862,7 @@ void VehicleSandboxModule::HandlePostPhysicsStage(
     WorldRef
         .EachDeterministic<world::TransformComponent, physics::CharacterControllerComponent, VehicleOccupantComponent>(
             [&](world::EntityId /*Ent*/,
-                world::TransformComponent& Trans,
+                world::TransformComponent& Transform,
                 physics::CharacterControllerComponent& Char,
                 const VehicleOccupantComponent& Occ) {
                 if (!Char.Enabled || !Occ.Enabled || Occ.State != VehicleOccupantState::Driving) {
@@ -872,16 +872,16 @@ void VehicleSandboxModule::HandlePostPhysicsStage(
                 if (!VehEnt.IsValid()) {
                     return;
                 }
-                const auto* VehTrans = WorldRef.TryGet<world::TransformComponent>(VehEnt);
+                const auto* VehTransform = WorldRef.TryGet<world::TransformComponent>(VehEnt);
                 const auto* Veh = WorldRef.TryGet<physics::VehicleComponent>(VehEnt);
-                if (VehTrans == nullptr || Veh == nullptr) {
+                if (VehTransform == nullptr || Veh == nullptr) {
                     return;
                 }
                 const VehicleGameplayTuningParams& VehGameTuning =
                     GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, VehEnt, *Veh));
-                Trans.Position =
-                    VehTrans->Position.Translated(VehTrans->Rotation * VehGameTuning.DriverSeatLocalOffset);
-                Trans.Rotation = core::SafeNormalizeQuat(VehTrans->Rotation);
+                Transform.Position =
+                    VehTransform->Position.Translated(VehTransform->Rotation * VehGameTuning.DriverSeatLocalOffset);
+                Transform.Rotation = core::SafeNormalizeQuat(VehTransform->Rotation);
                 if (const auto* VehRb = WorldRef.TryGet<physics::RigidBodyComponent>(VehEnt)) {
                     Char.Velocity = VehRb->LinearVelocity;
                 }

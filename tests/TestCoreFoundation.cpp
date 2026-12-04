@@ -31,17 +31,17 @@ TEST_CASE("WorldPos64 preserves sub-millimeter precision at open-world distances
 TEST_CASE("FixedTimestepStepper accumulates deterministically and clamps spiral of death", "[core][timer]") {
     plana::core::FixedTimestepStepper Stepper(1.0 / 60.0, 4);
 
-    const auto Res1 = Stepper.Advance(1.0 / 120.0);
-    REQUIRE(Res1.Ticks == 0);
-    REQUIRE(Res1.Alpha == Catch::Approx(0.5).margin(1e-6));
+    const auto Result1 = Stepper.Advance(1.0 / 120.0);
+    REQUIRE(Result1.Ticks == 0);
+    REQUIRE(Result1.Alpha == Catch::Approx(0.5).margin(1e-6));
 
-    const auto Res2 = Stepper.Advance(1.0 / 120.0);
-    REQUIRE(Res2.Ticks == 1);
-    REQUIRE(Res2.Alpha == Catch::Approx(0.0).margin(1e-6));
+    const auto Result2 = Stepper.Advance(1.0 / 120.0);
+    REQUIRE(Result2.Ticks == 1);
+    REQUIRE(Result2.Alpha == Catch::Approx(0.0).margin(1e-6));
     REQUIRE(Stepper.GetTotalTicks() == 1);
 
-    const auto Res3 = Stepper.Advance(1.0);
-    REQUIRE(Res3.Ticks == 4);
+    const auto Result3 = Stepper.Advance(1.0);
+    REQUIRE(Result3.Ticks == 4);
     REQUIRE(Stepper.GetTotalTicks() == 5);
 }
 

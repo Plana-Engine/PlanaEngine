@@ -49,7 +49,7 @@ public:
 #endif
     }
 
-    bool Initialize(const PlatformConfig& Config);
+    [[nodiscard]] bool Initialize(const PlatformConfig& Config);
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -74,7 +74,12 @@ public:
 
     // Puts an RGBA8 image on the OS clipboard as a bitmap (Windows CF_DIB) and, when Png is given, as image/png
     // (other OSes). Window mode only: false in headless or when the OS refuses.
-    bool CopyImageToClipboard(u32 Width, u32 Height, std::span<const u8> Rgba8, std::span<const u8> Png = {});
+    [[nodiscard]] bool CopyImageToClipboard(
+        u32 Width,
+        u32 Height,
+        std::span<const u8> Rgba8,
+        std::span<const u8> Png = {}
+    );
 
     // Registers an optional raw platform event observer (used by plana::devtools in .cpp without
     // exposing <SDL3/SDL.h> in public headers).

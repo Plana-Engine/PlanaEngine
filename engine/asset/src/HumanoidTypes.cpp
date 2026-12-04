@@ -607,14 +607,14 @@ void ComputeSkeletonBindModelMatrices(
         }
         Visited[Idx] = 1u;
         const SkeletonJointDesc& Joint = Skeleton.Joints[Idx];
-        const core::Mat4 LocalMat = glm::translate(core::Mat4{1.0f}, Joint.BindTranslation) *
+        const core::Mat4 LocalMatrix = glm::translate(core::Mat4{1.0f}, Joint.BindTranslation) *
             glm::mat4_cast(Joint.BindRotation) * glm::scale(core::Mat4{1.0f}, Joint.BindScale);
         if (Joint.ParentIndex >= 0 && std::cmp_less(Joint.ParentIndex, Skeleton.Joints.size())) {
             const auto ParentU = static_cast<usize>(Joint.ParentIndex);
             Self(Self, ParentU);
-            OutBindModelMatrices[Idx] = OutBindModelMatrices[ParentU] * LocalMat;
+            OutBindModelMatrices[Idx] = OutBindModelMatrices[ParentU] * LocalMatrix;
         } else {
-            OutBindModelMatrices[Idx] = LocalMat;
+            OutBindModelMatrices[Idx] = LocalMatrix;
         }
         Visited[Idx] = 2u;
     };
@@ -626,7 +626,7 @@ void ComputeSkeletonBindModelMatrices(
 void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatrices, HumanoidAvatarData& InOutAvatar) {
     auto CalibrateLimbSegment = [&](HumanoidBoneId ParentBone,
                                     HumanoidBoneId ChildBone,
-                                    const core::Vec3& IdealDirModel,
+                                    const core::Vec3& IdealDirectionModel,
                                     core::Quat AccumulatedParentSwing) -> core::Quat {
         const i32 PIdx = InOutAvatar.FindJointIndex(ParentBone);
         const i32 CIdx = InOutAvatar.FindJointIndex(ChildBone);
@@ -643,12 +643,12 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
             PSlot.TPoseModelRotation = glm::normalize(AccumulatedParentSwing * PSlot.BindModelRotation);
             return AccumulatedParentSwing;
         }
-        const core::Vec3 RotatedSegDir = glm::normalize(AccumulatedParentSwing * (RawSeg / SegLen));
-        const f32 CosAngle = glm::clamp(glm::dot(RotatedSegDir, IdealDirModel), -1.0f, 1.0f);
+        const core::Vec3 RotatedSegDirection = glm::normalize(AccumulatedParentSwing * (RawSeg / SegLen));
+        const f32 CosAngle = glm::clamp(glm::dot(RotatedSegDirection, IdealDirectionModel), -1.0f, 1.0f);
         // Only apply A-pose swing correction when limb deviates > 4 degrees from T-pose axis.
         core::Quat TotalSwing = AccumulatedParentSwing;
         if (CosAngle < std::cos(glm::radians(4.0f))) {
-            const core::Quat ExtraSwing = ShortestArcQuat(RotatedSegDir, IdealDirModel);
+            const core::Quat ExtraSwing = ShortestArcQuat(RotatedSegDirection, IdealDirectionModel);
             TotalSwing = glm::normalize(ExtraSwing * AccumulatedParentSwing);
         }
         PSlot.TPoseModelRotation = glm::normalize(TotalSwing * PSlot.BindModelRotation);

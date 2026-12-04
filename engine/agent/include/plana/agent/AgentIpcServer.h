@@ -37,7 +37,7 @@ public:
     AgentIpcServer(const AgentIpcServer&) = delete;
     AgentIpcServer& operator=(const AgentIpcServer&) = delete;
 
-    bool Start(const AgentIpcServerConfig& Config = {});
+    [[nodiscard]] bool Start(const AgentIpcServerConfig& Config = {});
     void Stop();
 
     [[nodiscard]] bool IsRunning() const noexcept;

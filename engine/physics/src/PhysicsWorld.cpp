@@ -129,9 +129,9 @@ void HashCombinePod(u64& Seed, const ValueType& Val) noexcept {
     if (PosA.DistanceSquaredTo(PosB) > 1e-10) {
         return true;
     }
-    const core::Quat NormA = SafeNormalizeQuat(RotA);
-    const core::Quat NormB = SafeNormalizeQuat(RotB);
-    const f32 DotVal = std::abs(glm::dot(NormA, NormB));
+    const core::Quat NormalizedA = SafeNormalizeQuat(RotA);
+    const core::Quat NormalizedB = SafeNormalizeQuat(RotB);
+    const f32 DotVal = std::abs(glm::dot(NormalizedA, NormalizedB));
     return DotVal < 0.999995f;
 }
 
@@ -160,27 +160,27 @@ void HashCombinePod(u64& Seed, const ValueType& Val) noexcept {
     const auto RawSurfIdx = static_cast<usize>(Collider.Surface);
     const usize SurfIdx =
         (RawSurfIdx < Sim.JoltMaterials.size()) ? RawSurfIdx : static_cast<usize>(SurfaceType::Default);
-    const SurfacePhysicsMaterial* MatPtr = Sim.JoltMaterials[SurfIdx].GetPtr();
+    const SurfacePhysicsMaterial* MaterialPtr = Sim.JoltMaterials[SurfIdx].GetPtr();
 
     JPH::RefConst<JPH::Shape> BaseShape;
 
     switch (Collider.Shape) {
         case ColliderShapeKind::Sphere: {
             const f32 Radius = std::max(0.01f, Collider.Radius * MaxScale);
-            JPH::SphereShapeSettings Settings(Radius, MatPtr);
-            auto Res = Settings.Create();
-            if (Res.IsValid()) {
-                BaseShape = Res.Get();
+            JPH::SphereShapeSettings Settings(Radius, MaterialPtr);
+            auto Result = Settings.Create();
+            if (Result.IsValid()) {
+                BaseShape = Result.Get();
             }
             break;
         }
         case ColliderShapeKind::Capsule: {
             const f32 Radius = std::max(0.01f, Collider.Radius * MaxXzScale);
             const f32 HalfHeight = std::max(0.005f, Collider.HalfHeight * AbsScale.y);
-            JPH::CapsuleShapeSettings Settings(HalfHeight, Radius, MatPtr);
-            auto Res = Settings.Create();
-            if (Res.IsValid()) {
-                BaseShape = Res.Get();
+            JPH::CapsuleShapeSettings Settings(HalfHeight, Radius, MaterialPtr);
+            auto Result = Settings.Create();
+            if (Result.IsValid()) {
+                BaseShape = Result.Get();
             }
             break;
         }
@@ -188,10 +188,10 @@ void HashCombinePod(u64& Seed, const ValueType& Val) noexcept {
             const f32 Radius = std::max(0.01f, Collider.Radius * MaxXzScale);
             const f32 HalfHeight = std::max(0.01f, Collider.HalfHeight * AbsScale.y);
             const f32 ConvexRadius = std::min(0.05f, std::min(Radius, HalfHeight) * 0.45f);
-            JPH::CylinderShapeSettings Settings(HalfHeight, Radius, ConvexRadius, MatPtr);
-            auto Res = Settings.Create();
-            if (Res.IsValid()) {
-                BaseShape = Res.Get();
+            JPH::CylinderShapeSettings Settings(HalfHeight, Radius, ConvexRadius, MaterialPtr);
+            auto Result = Settings.Create();
+            if (Result.IsValid()) {
+                BaseShape = Result.Get();
             }
             break;
         }
@@ -227,12 +227,12 @@ void HashCombinePod(u64& Seed, const ValueType& Val) noexcept {
                                 0u
                             );
                         }
-                        JPH::PhysicsMaterialList MatList;
-                        MatList.push_back(MatPtr);
-                        JPH::MeshShapeSettings MeshSettings(Triangles, std::move(MatList));
-                        auto Res = MeshSettings.Create();
-                        if (Res.IsValid()) {
-                            BaseShape = Res.Get();
+                        JPH::PhysicsMaterialList MaterialList;
+                        MaterialList.push_back(MaterialPtr);
+                        JPH::MeshShapeSettings MeshSettings(Triangles, std::move(MaterialList));
+                        auto Result = MeshSettings.Create();
+                        if (Result.IsValid()) {
+                            BaseShape = Result.Get();
                         }
                     } else {
                         JPH::Array<JPH::Vec3> HullPoints;
@@ -245,10 +245,10 @@ void HashCombinePod(u64& Seed, const ValueType& Val) noexcept {
                             const auto& Pos = MeshData->Vertices[VertIdx].Position;
                             HullPoints.emplace_back(Pos[0] * AbsScale.x, Pos[1] * AbsScale.y, Pos[2] * AbsScale.z);
                         }
-                        JPH::ConvexHullShapeSettings HullSettings(HullPoints, 0.02f, MatPtr);
-                        auto Res = HullSettings.Create();
-                        if (Res.IsValid()) {
-                            BaseShape = Res.Get();
+                        JPH::ConvexHullShapeSettings HullSettings(HullPoints, 0.02f, MaterialPtr);
+                        auto Result = HullSettings.Create();
+                        if (Result.IsValid()) {
+                            BaseShape = Result.Get();
                         }
                     }
                 }
@@ -270,10 +270,10 @@ void HashCombinePod(u64& Seed, const ValueType& Val) noexcept {
         const core::Vec3 ScaledHalf = glm::max(glm::abs(Collider.HalfExtents) * AbsScale, core::Vec3{0.01f});
         const f32 MinAxis = std::min({ScaledHalf.x, ScaledHalf.y, ScaledHalf.z});
         const f32 ConvexRadius = std::min(0.05f, MinAxis * 0.45f);
-        JPH::BoxShapeSettings BoxSettings(ToJoltVec3(ScaledHalf), ConvexRadius, MatPtr);
-        auto Res = BoxSettings.Create();
-        PLANA_VERIFY(Res.IsValid(), "Failed to create fallback Jolt BoxShape");
-        BaseShape = Res.Get();
+        JPH::BoxShapeSettings BoxSettings(ToJoltVec3(ScaledHalf), ConvexRadius, MaterialPtr);
+        auto Result = BoxSettings.Create();
+        PLANA_VERIFY(Result.IsValid(), "Failed to create fallback Jolt BoxShape");
+        BaseShape = Result.Get();
     }
 
     const bool HasOffset = glm::dot(Collider.LocalOffset, Collider.LocalOffset) > 1e-8f;
@@ -285,9 +285,9 @@ void HashCombinePod(u64& Seed, const ValueType& Val) noexcept {
             ToJoltQuat(Collider.LocalRotation),
             BaseShape
         );
-        auto OffsetRes = OffsetSettings.Create();
-        if (OffsetRes.IsValid()) {
-            return OffsetRes.Get();
+        auto OffsetResult = OffsetSettings.Create();
+        if (OffsetResult.IsValid()) {
+            return OffsetResult.Get();
         }
     }
     return BaseShape;
@@ -314,12 +314,12 @@ void DrawWireCircle(
 
 }  // namespace
 
-SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Mat) noexcept {
-    if (Mat == nullptr || Mat == JPH::PhysicsMaterial::sDefault.GetPtr()) {
+SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Material) noexcept {
+    if (Material == nullptr || Material == JPH::PhysicsMaterial::sDefault.GetPtr()) {
         return SurfaceType::Default;
     }
     // All custom materials registered by PhysicsWorld are SurfacePhysicsMaterial instances.
-    const auto* Typed = static_cast<const SurfacePhysicsMaterial*>(Mat);
+    const auto* Typed = static_cast<const SurfacePhysicsMaterial*>(Material);
     return Typed->Surface;
 }
 
@@ -517,9 +517,9 @@ bool PhysicsWorld::Initialize(
         NewSim->JoltMaterials[SurfIdx] = new SurfacePhysicsMaterial(static_cast<SurfaceType>(SurfIdx));
     }
     const JPH::EmptyShapeSettings EmptySettings;
-    auto EmptyRes = EmptySettings.Create();
-    PLANA_VERIFY(EmptyRes.IsValid(), "Failed to create Jolt EmptyShape");
-    NewSim->EmptyCharacterShape = EmptyRes.Get();
+    auto EmptyResult = EmptySettings.Create();
+    PLANA_VERIFY(EmptyResult.IsValid(), "Failed to create Jolt EmptyShape");
+    NewSim->EmptyCharacterShape = EmptyResult.Get();
 
     const u32 TempBytes = std::max(Impl->Config.TempAllocatorBytes, 2u * 1024u * 1024u);
     NewSim->TempAllocator = std::make_unique<JPH::TempAllocatorImpl>(TempBytes);
@@ -679,11 +679,11 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSecond
             continue;
         }
         const world::EntityId Ent = world::EntityId::Unpack64(Key);
-        const auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Ent);
+        const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Ent);
         const auto* Col = TargetWorld.TryGet<ColliderComponent>(Ent);
         const auto* Rb = TargetWorld.TryGet<RigidBodyComponent>(Ent);
         const bool RbActive = (Rb == nullptr) || Rb->Enabled;
-        if (!TargetWorld.IsAlive(Ent) || Trans == nullptr || Col == nullptr || !Col->Enabled || !RbActive) {
+        if (!TargetWorld.IsAlive(Ent) || Transform == nullptr || Col == nullptr || !Col->Enabled || !RbActive) {
             StaleKeys.push_back(Key);
         }
     }
@@ -704,7 +704,7 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSecond
     // Deterministically iterate alive entities with Transform + Collider in ascending EntityId
     // order.
     TargetWorld.EachDeterministic<world::TransformComponent, ColliderComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Trans, const ColliderComponent& Collider) {
+        [&](world::EntityId Entity, const world::TransformComponent& Transform, const ColliderComponent& Collider) {
             if (!Collider.Enabled) {
                 return;
             }
@@ -741,18 +741,18 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSecond
                 ? std::clamp(Collider.RestitutionOverride, 0.0f, 1.0f)
                 : SurfParams.Restitution;
 
-            const u64 ShapeHash = ComputeColliderShapeHash(Collider, Trans.Scale);
+            const u64 ShapeHash = ComputeColliderShapeHash(Collider, Transform.Scale);
             const u64 SettingsHash = ComputeBodySettingsHash(EffectiveRb, Collider);
 
             if (ExistingIt == Sim.BodiesByEntity.end()) {
                 bool UsedMesh = true;
                 JPH::RefConst<JPH::Shape> Shape =
-                    BuildJoltShape(Sim, Collider, Trans.Scale, EffectiveRb.MotionKind, &UsedMesh);
+                    BuildJoltShape(Sim, Collider, Transform.Scale, EffectiveRb.MotionKind, &UsedMesh);
 
                 JPH::BodyCreationSettings Settings(
                     Shape,
-                    ToJoltRVec3(Trans.Position),
-                    ToJoltQuat(Trans.Rotation),
+                    ToJoltRVec3(Transform.Position),
+                    ToJoltQuat(Transform.Rotation),
                     ToJoltMotionType(EffectiveRb.MotionKind),
                     ToObjectLayer(EffectiveRb.Layer)
                 );
@@ -794,9 +794,9 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSecond
                             .Owner = BodyOwnerKind::StandaloneCollider,
                             .ShapeHash = UsedMesh ? ShapeHash : 0ULL,
                             .SettingsHash = SettingsHash,
-                            .LastPosition = Trans.Position,
-                            .LastRotation = SafeNormalizeQuat(Trans.Rotation),
-                            .LastScale = Trans.Scale,
+                            .LastPosition = Transform.Position,
+                            .LastRotation = SafeNormalizeQuat(Transform.Rotation),
+                            .LastScale = Transform.Scale,
                             .LastLinearVelocity = EffectiveRb.LinearVelocity,
                             .LastAngularVelocity = EffectiveRb.AngularVelocityRad,
                         }
@@ -817,11 +817,11 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSecond
 
                 bool UsedMesh = true;
                 JPH::RefConst<JPH::Shape> Shape =
-                    BuildJoltShape(Sim, Collider, Trans.Scale, EffectiveRb.MotionKind, &UsedMesh);
+                    BuildJoltShape(Sim, Collider, Transform.Scale, EffectiveRb.MotionKind, &UsedMesh);
                 JPH::BodyCreationSettings Settings(
                     Shape,
-                    ToJoltRVec3(Trans.Position),
-                    ToJoltQuat(Trans.Rotation),
+                    ToJoltRVec3(Transform.Position),
+                    ToJoltQuat(Transform.Rotation),
                     ToJoltMotionType(EffectiveRb.MotionKind),
                     ToObjectLayer(EffectiveRb.Layer)
                 );
@@ -862,9 +862,9 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSecond
                             .Owner = BodyOwnerKind::StandaloneCollider,
                             .ShapeHash = UsedMesh ? ShapeHash : 0ULL,
                             .SettingsHash = SettingsHash,
-                            .LastPosition = Trans.Position,
-                            .LastRotation = SafeNormalizeQuat(Trans.Rotation),
-                            .LastScale = Trans.Scale,
+                            .LastPosition = Transform.Position,
+                            .LastRotation = SafeNormalizeQuat(Transform.Rotation),
+                            .LastScale = Transform.Scale,
                             .LastLinearVelocity = EffectiveRb.LinearVelocity,
                             .LastAngularVelocity = EffectiveRb.AngularVelocityRad,
                         }
@@ -877,10 +877,10 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSecond
             if (ShapeChanged) {
                 bool UsedMesh = true;
                 JPH::RefConst<JPH::Shape> UpdatedShape =
-                    BuildJoltShape(Sim, Collider, Trans.Scale, EffectiveRb.MotionKind, &UsedMesh);
+                    BuildJoltShape(Sim, Collider, Transform.Scale, EffectiveRb.MotionKind, &UsedMesh);
                 BodyIface.SetShape(Record.BodyId, UpdatedShape, false, JPH::EActivation::Activate);
                 Record.ShapeHash = UsedMesh ? ShapeHash : 0ULL;
-                Record.LastScale = Trans.Scale;
+                Record.LastScale = Transform.Scale;
                 Record.Surface = Collider.Surface;
             }
 
@@ -911,12 +911,12 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSecond
                 Record.RestitutionOverride = Collider.RestitutionOverride;
             }
 
-            if (TransformDiffers(Trans.Position, Trans.Rotation, Record.LastPosition, Record.LastRotation)) {
+            if (TransformDiffers(Transform.Position, Transform.Rotation, Record.LastPosition, Record.LastRotation)) {
                 if (EffectiveRb.MotionKind == BodyMotionKind::Kinematic && FixedDeltaSeconds > 1e-6) {
                     BodyIface.MoveKinematic(
                         Record.BodyId,
-                        ToJoltRVec3(Trans.Position),
-                        ToJoltQuat(Trans.Rotation),
+                        ToJoltRVec3(Transform.Position),
+                        ToJoltQuat(Transform.Rotation),
                         static_cast<f32>(FixedDeltaSeconds)
                     );
                 } else {
@@ -925,13 +925,13 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSecond
                         : JPH::EActivation::Activate;
                     BodyIface.SetPositionAndRotation(
                         Record.BodyId,
-                        ToJoltRVec3(Trans.Position),
-                        ToJoltQuat(Trans.Rotation),
+                        ToJoltRVec3(Transform.Position),
+                        ToJoltQuat(Transform.Rotation),
                         Act
                     );
                 }
-                Record.LastPosition = Trans.Position;
-                Record.LastRotation = SafeNormalizeQuat(Trans.Rotation);
+                Record.LastPosition = Transform.Position;
+                Record.LastRotation = SafeNormalizeQuat(Transform.Rotation);
             }
 
             if (RbPtr != nullptr && EffectiveRb.MotionKind == BodyMotionKind::Dynamic) {
@@ -969,10 +969,10 @@ void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSeconds) {
     StepCharacters(*this, *Impl, Sim, TargetWorld, FixedDeltaSeconds);
     StepVehiclesPreUpdate(*Impl, Sim, TargetWorld, FixedDeltaSeconds);
 
-    const JPH::EPhysicsUpdateError Err =
+    const JPH::EPhysicsUpdateError Error =
         Sim.JoltSystem.Update(static_cast<f32>(FixedDeltaSeconds), 1, Sim.TempAllocator.get(), &Sim.JobAdapter);
-    if (Err != JPH::EPhysicsUpdateError::None) {
-        PLANA_LOG_WARN("Physics", "Jolt PhysicsSystem::Update reported warning mask 0x{:X}", static_cast<u32>(Err));
+    if (Error != JPH::EPhysicsUpdateError::None) {
+        PLANA_LOG_WARN("Physics", "Jolt PhysicsSystem::Update reported warning mask 0x{:X}", static_cast<u32>(Error));
     }
 
     Sim.LastContacts = Sim.ContactCollector.DrainSortedEvents();
@@ -1020,9 +1020,9 @@ void PhysicsWorld::SyncToWorld(world::World& TargetWorld) {
         const core::WorldPos64 NewPos = FromJoltRVec3(JoltPos);
         const core::Quat NewRot = FromJoltQuat(JoltRot);
 
-        if (auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
-            Trans->Position = NewPos;
-            Trans->Rotation = NewRot;
+        if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
+            Transform->Position = NewPos;
+            Transform->Rotation = NewRot;
         }
         Record.LastPosition = NewPos;
         Record.LastRotation = NewRot;
@@ -1045,15 +1045,15 @@ RaycastHit PhysicsWorld::RaycastClosest(const RaycastQuery& Query) const {
         return Out;
     }
 
-    const f32 DirLenSq = glm::dot(Query.Direction, Query.Direction);
-    if (!std::isfinite(DirLenSq) || DirLenSq <= 1e-12f) {
+    const f32 DirectionLenSq = glm::dot(Query.Direction, Query.Direction);
+    if (!std::isfinite(DirectionLenSq) || DirectionLenSq <= 1e-12f) {
         return Out;
     }
     const f64 SafeMaxDist = std::min(Query.MaxDistance, 1.0e6);
-    const core::Vec3 UnitDir = Query.Direction / std::sqrt(DirLenSq);
-    const core::Vec3 ScaledDir = UnitDir * static_cast<f32>(SafeMaxDist);
+    const core::Vec3 UnitDirection = Query.Direction / std::sqrt(DirectionLenSq);
+    const core::Vec3 ScaledDirection = UnitDirection * static_cast<f32>(SafeMaxDist);
 
-    const JPH::RRayCast Ray(ToJoltRVec3(Query.Origin), ToJoltVec3(ScaledDir));
+    const JPH::RRayCast Ray(ToJoltRVec3(Query.Origin), ToJoltVec3(ScaledDirection));
     JPH::RayCastResult HitResult{};
 
     const JoltSimulationState& Sim = *Impl->Sim;
@@ -1098,15 +1098,15 @@ std::vector<RaycastHit> PhysicsWorld::RaycastAll(const RaycastQuery& Query) cons
         return Hits;
     }
 
-    const f32 DirLenSq = glm::dot(Query.Direction, Query.Direction);
-    if (!std::isfinite(DirLenSq) || DirLenSq <= 1e-12f) {
+    const f32 DirectionLenSq = glm::dot(Query.Direction, Query.Direction);
+    if (!std::isfinite(DirectionLenSq) || DirectionLenSq <= 1e-12f) {
         return Hits;
     }
     const f64 SafeMaxDist = std::min(Query.MaxDistance, 1.0e6);
-    const core::Vec3 UnitDir = Query.Direction / std::sqrt(DirLenSq);
-    const core::Vec3 ScaledDir = UnitDir * static_cast<f32>(SafeMaxDist);
+    const core::Vec3 UnitDirection = Query.Direction / std::sqrt(DirectionLenSq);
+    const core::Vec3 ScaledDirection = UnitDirection * static_cast<f32>(SafeMaxDist);
 
-    const JPH::RRayCast Ray(ToJoltRVec3(Query.Origin), ToJoltVec3(ScaledDir));
+    const JPH::RRayCast Ray(ToJoltRVec3(Query.Origin), ToJoltVec3(ScaledDirection));
     JPH::RayCastSettings RaySettings{};
     JPH::AllHitCollisionCollector<JPH::CastRayCollector> Collector;
 
@@ -1193,18 +1193,18 @@ SweepHit PhysicsWorld::SweepSphereClosest(const SphereSweepQuery& Query) const {
         return Out;
     }
 
-    const JPH::ShapeCastResult& Res = Collector.mHit;
+    const JPH::ShapeCastResult& Result = Collector.mHit;
     Out.Hit = true;
-    Out.Fraction = static_cast<f64>(Res.mFraction);
+    Out.Fraction = static_cast<f64>(Result.mFraction);
     Out.CentroidAtHit = Query.Start.Translated(Delta * Out.Fraction);
-    Out.ContactPoint = FromJoltRVec3(ToJoltRVec3(Query.Start) + JPH::RVec3(Res.mContactPointOn2));
-    Out.Normal = FromJoltVec3(-Res.mPenetrationAxis.NormalizedOr(JPH::Vec3::sAxisY()));
+    Out.ContactPoint = FromJoltRVec3(ToJoltRVec3(Query.Start) + JPH::RVec3(Result.mContactPointOn2));
+    Out.Normal = FromJoltVec3(-Result.mPenetrationAxis.NormalizedOr(JPH::Vec3::sAxisY()));
 
-    const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Res.mBodyID2);
+    const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Result.mBodyID2);
     if (Lock.Succeeded()) {
         const JPH::Body& HitBody = Lock.GetBody();
         Out.Entity = world::EntityId::Unpack64(HitBody.GetUserData());
-        Out.Surface = Sim.ResolveSubShapeSurface(HitBody, Res.mSubShapeID2);
+        Out.Surface = Sim.ResolveSubShapeSurface(HitBody, Result.mSubShapeID2);
         Out.Layer = FromObjectLayer(HitBody.GetObjectLayer());
     }
     return Out;
@@ -1258,18 +1258,18 @@ SweepHit PhysicsWorld::SweepCapsuleClosest(const CapsuleSweepQuery& Query) const
         return Out;
     }
 
-    const JPH::ShapeCastResult& Res = Collector.mHit;
+    const JPH::ShapeCastResult& Result = Collector.mHit;
     Out.Hit = true;
-    Out.Fraction = static_cast<f64>(Res.mFraction);
+    Out.Fraction = static_cast<f64>(Result.mFraction);
     Out.CentroidAtHit = Query.Start.Translated(Delta * Out.Fraction);
-    Out.ContactPoint = FromJoltRVec3(ToJoltRVec3(Query.Start) + JPH::RVec3(Res.mContactPointOn2));
-    Out.Normal = FromJoltVec3(-Res.mPenetrationAxis.NormalizedOr(JPH::Vec3::sAxisY()));
+    Out.ContactPoint = FromJoltRVec3(ToJoltRVec3(Query.Start) + JPH::RVec3(Result.mContactPointOn2));
+    Out.Normal = FromJoltVec3(-Result.mPenetrationAxis.NormalizedOr(JPH::Vec3::sAxisY()));
 
-    const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Res.mBodyID2);
+    const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Result.mBodyID2);
     if (Lock.Succeeded()) {
         const JPH::Body& HitBody = Lock.GetBody();
         Out.Entity = world::EntityId::Unpack64(HitBody.GetUserData());
-        Out.Surface = Sim.ResolveSubShapeSurface(HitBody, Res.mSubShapeID2);
+        Out.Surface = Sim.ResolveSubShapeSurface(HitBody, Result.mSubShapeID2);
         Out.Layer = FromObjectLayer(HitBody.GetObjectLayer());
     }
     return Out;
@@ -1468,12 +1468,12 @@ void PhysicsWorld::EmitDebugDraw(
                 BodyIt != Sim.BodiesByEntity.end() && BodyIt->second.Owner != BodyOwnerKind::StandaloneCollider) {
                 continue;
             }
-            const auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Entity);
+            const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
             const auto* Collider = TargetWorld.TryGet<ColliderComponent>(Entity);
-            if (Trans == nullptr || Collider == nullptr || !Collider->Enabled) {
+            if (Transform == nullptr || Collider == nullptr || !Collider->Enabled) {
                 continue;
             }
-            if (Trans->Position.DistanceSquaredTo(ViewOrigin) > MaxDistSq) {
+            if (Transform->Position.DistanceSquaredTo(ViewOrigin) > MaxDistSq) {
                 continue;
             }
 
@@ -1482,10 +1482,10 @@ void PhysicsWorld::EmitDebugDraw(
                 continue;
             }
 
-            const core::Vec3 AbsScale = glm::max(glm::abs(Trans->Scale), core::Vec3{0.001f});
+            const core::Vec3 AbsScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.001f});
             const core::WorldPos64 ShapeCenter =
-                Trans->Position.Translated(Trans->Rotation * (Collider->LocalOffset * AbsScale));
-            const core::Quat ShapeRot = glm::normalize(Trans->Rotation * Collider->LocalRotation);
+                Transform->Position.Translated(Transform->Rotation * (Collider->LocalOffset * AbsScale));
+            const core::Quat ShapeRot = glm::normalize(Transform->Rotation * Collider->LocalRotation);
 
             if (Settings.DrawColliders) {
                 core::Vec4 WireColor{0.25f, 0.90f, 0.45f, 1.0f};

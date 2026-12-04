@@ -23,7 +23,7 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetContentDir() {
+[[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -38,7 +38,7 @@ using namespace plana;
     Cfg.Graphics = runtime::GraphicsMode::Enabled;
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath = "engine://scenes/m7_spot_shadow.scene.json";
     Cfg.Window.Width = 320;
     Cfg.Window.Height = 240;

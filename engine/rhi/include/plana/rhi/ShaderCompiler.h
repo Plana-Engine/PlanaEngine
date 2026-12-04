@@ -87,7 +87,7 @@ public:
     ShaderCompiler(const ShaderCompiler&) = delete;
     ShaderCompiler& operator=(const ShaderCompiler&) = delete;
 
-    bool Initialize();
+    [[nodiscard]] bool Initialize();
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;

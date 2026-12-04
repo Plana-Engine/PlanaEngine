@@ -84,7 +84,7 @@ public:
     AssetManager(const AssetManager&) = delete;
     AssetManager& operator=(const AssetManager&) = delete;
 
-    bool Initialize(
+    [[nodiscard]] bool Initialize(
         platform::VirtualFileSystem& InVfs,
         core::JobSystem& InJobs,
         std::string_view ManifestLogicalPath = "cooked/asset_manifest.json"
@@ -94,7 +94,7 @@ public:
     [[nodiscard]] bool IsInitialized() const noexcept;
 
     // Reloads cooked/asset_manifest.json mapping logical source/hash keys to cooked .passet files.
-    bool ReloadManifest(std::string_view ManifestLogicalPath = "cooked/asset_manifest.json");
+    [[nodiscard]] bool ReloadManifest(std::string_view ManifestLogicalPath = "cooked/asset_manifest.json");
 
     // Chunked asynchronous byte range read via VirtualFileSystem::ReadRange on JobSystem workers.
     core::JobHandle ReadChunkAsync(

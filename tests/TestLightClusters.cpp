@@ -183,16 +183,16 @@ TEST_CASE("Light clusters cap the lights per cluster and keep them in input orde
 
 TEST_CASE("Spot bounding spheres contain the cone", "[render][lights][m7]") {
     const core::Vec3 Apex{1.0f, 2.0f, -3.0f};
-    const core::Vec3 Dir = glm::normalize(core::Vec3{0.3f, -1.0f, 0.2f});
+    const core::Vec3 Direction = glm::normalize(core::Vec3{0.3f, -1.0f, 0.2f});
     for (const f32 AngleDeg : {5.0f, 25.0f, 44.0f, 60.0f, 85.0f}) {
         const f32 Angle = glm::radians(AngleDeg);
-        const render::LightClusterSphere Sphere = render::ComputeSpotBoundingSphere(Apex, Dir, 6.0f, Angle);
-        const core::Vec3 Side = glm::normalize(glm::cross(Dir, core::Vec3{1.0f, 0.0f, 0.0f}));
-        const core::Vec3 Rim = Apex + (glm::normalize((Dir * std::cos(Angle)) + (Side * std::sin(Angle))) * 6.0f);
+        const render::LightClusterSphere Sphere = render::ComputeSpotBoundingSphere(Apex, Direction, 6.0f, Angle);
+        const core::Vec3 Side = glm::normalize(glm::cross(Direction, core::Vec3{1.0f, 0.0f, 0.0f}));
+        const core::Vec3 Rim = Apex + (glm::normalize((Direction * std::cos(Angle)) + (Side * std::sin(Angle))) * 6.0f);
         INFO("angle " << AngleDeg);
         CHECK(glm::length(Apex - Sphere.ViewCenter) <= Sphere.Radius * 1.0001f + 1e-4f);
         CHECK(glm::length(Rim - Sphere.ViewCenter) <= Sphere.Radius * 1.0001f + 1e-4f);
-        CHECK(glm::length((Apex + Dir * 6.0f) - Sphere.ViewCenter) <= Sphere.Radius * 1.0001f + 1e-4f);
+        CHECK(glm::length((Apex + Direction * 6.0f) - Sphere.ViewCenter) <= Sphere.Radius * 1.0001f + 1e-4f);
         CHECK(Sphere.Radius <= 6.0f * 1.0001f);
     }
 }

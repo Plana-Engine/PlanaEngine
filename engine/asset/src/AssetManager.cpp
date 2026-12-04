@@ -289,11 +289,14 @@ bool ParseMeshContainerFromVfs(
         }
     }
 
-    if (const AssetChunkEntry* MatRefChunk = FindChunkEntry(Chunks, ChunkMaterialRefTable);
-        MatRefChunk != nullptr && MatRefChunk->SizeBytes > 0) {
-        std::vector<u8> MatJsonBytes;
-        if (ReadSingleChunkRange(Vfs, CookedPath, *MatRefChunk, MatJsonBytes)) {
-            const std::string JsonText(reinterpret_cast<const char*>(MatJsonBytes.data()), MatJsonBytes.size());
+    if (const AssetChunkEntry* MaterialRefChunk = FindChunkEntry(Chunks, ChunkMaterialRefTable);
+        MaterialRefChunk != nullptr && MaterialRefChunk->SizeBytes > 0) {
+        std::vector<u8> MaterialJsonBytes;
+        if (ReadSingleChunkRange(Vfs, CookedPath, *MaterialRefChunk, MaterialJsonBytes)) {
+            const std::string JsonText(
+                reinterpret_cast<const char*>(MaterialJsonBytes.data()),
+                MaterialJsonBytes.size()
+            );
             const nlohmann::json Parsed = nlohmann::json::parse(JsonText, nullptr, false);
             if (Parsed.is_array()) {
                 for (const auto& Item : Parsed) {
@@ -387,7 +390,7 @@ bool ParseMaterialContainerFromVfs(
     const platform::VirtualFileSystem& Vfs,
     std::string_view LogicalKey,
     std::string_view CookedPath,
-    MaterialAssetData& OutMat
+    MaterialAssetData& OutMaterial
 ) {
     PLANA_PROFILE_SCOPE("Asset::ParseMaterialContainer");
     AssetContainerHeader Header{};
@@ -396,14 +399,14 @@ bool ParseMaterialContainerFromVfs(
         return false;
     }
 
-    const AssetChunkEntry* MatHdrChunk = FindChunkEntry(Chunks, ChunkMaterialHeader);
+    const AssetChunkEntry* MaterialHeaderChunk = FindChunkEntry(Chunks, ChunkMaterialHeader);
     // Older, shorter layouts are accepted (DecodeMaterialBinaryDesc); skip reading a chunk too large to be one.
-    if (MatHdrChunk == nullptr || MatHdrChunk->SizeBytes > sizeof(MaterialBinaryDesc)) {
+    if (MaterialHeaderChunk == nullptr || MaterialHeaderChunk->SizeBytes > sizeof(MaterialBinaryDesc)) {
         return false;
     }
 
     std::vector<u8> HdrBytes;
-    if (!ReadSingleChunkRange(Vfs, CookedPath, *MatHdrChunk, HdrBytes)) {
+    if (!ReadSingleChunkRange(Vfs, CookedPath, *MaterialHeaderChunk, HdrBytes)) {
         return false;
     }
 
@@ -412,24 +415,24 @@ bool ParseMaterialContainerFromVfs(
         return false;
     }
 
-    OutMat = MaterialAssetData{};
-    OutMat.LogicalPath = std::string(LogicalKey);
-    OutMat.ContentHash = core::Uuid{Header.ContentHashHigh, Header.ContentHashLow};
-    OutMat.Desc = Desc;
+    OutMaterial = MaterialAssetData{};
+    OutMaterial.LogicalPath = std::string(LogicalKey);
+    OutMaterial.ContentHash = core::Uuid{Header.ContentHashHigh, Header.ContentHashLow};
+    OutMaterial.Desc = Desc;
 
     const auto HashToStringIfValid = [](const std::array<u64, 2>& RawHash) -> std::string {
         const core::Uuid Id{RawHash[0], RawHash[1]};
         return Id.IsValid() ? Id.ToString() : std::string{};
     };
 
-    OutMat.AlbedoTexturePath = HashToStringIfValid(OutMat.Desc.AlbedoTextureHash);
-    OutMat.NormalTexturePath = HashToStringIfValid(OutMat.Desc.NormalTextureHash);
-    OutMat.OrmTexturePath = HashToStringIfValid(OutMat.Desc.OrmTextureHash);
-    OutMat.EmissiveTexturePath = HashToStringIfValid(OutMat.Desc.EmissiveTextureHash);
-    OutMat.CustomTexturePath = HashToStringIfValid(OutMat.Desc.CustomTextureHash);
-    OutMat.RampTexturePath = HashToStringIfValid(OutMat.Desc.RampTextureHash);
-    OutMat.FaceSdfTexturePath = HashToStringIfValid(OutMat.Desc.FaceSdfTextureHash);
-    OutMat.MatCapTexturePath = HashToStringIfValid(OutMat.Desc.MatCapTextureHash);
+    OutMaterial.AlbedoTexturePath = HashToStringIfValid(OutMaterial.Desc.AlbedoTextureHash);
+    OutMaterial.NormalTexturePath = HashToStringIfValid(OutMaterial.Desc.NormalTextureHash);
+    OutMaterial.OrmTexturePath = HashToStringIfValid(OutMaterial.Desc.OrmTextureHash);
+    OutMaterial.EmissiveTexturePath = HashToStringIfValid(OutMaterial.Desc.EmissiveTextureHash);
+    OutMaterial.CustomTexturePath = HashToStringIfValid(OutMaterial.Desc.CustomTextureHash);
+    OutMaterial.RampTexturePath = HashToStringIfValid(OutMaterial.Desc.RampTextureHash);
+    OutMaterial.FaceSdfTexturePath = HashToStringIfValid(OutMaterial.Desc.FaceSdfTextureHash);
+    OutMaterial.MatCapTexturePath = HashToStringIfValid(OutMaterial.Desc.MatCapTextureHash);
 
     if (const AssetChunkEntry* MetaChunk = FindChunkEntry(Chunks, ChunkJsonMetadata);
         MetaChunk != nullptr && MetaChunk->SizeBytes > 0) {
@@ -438,15 +441,21 @@ bool ParseMaterialContainerFromVfs(
             const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()), MetaBytes.size());
             const nlohmann::json MetaJson = nlohmann::json::parse(MetaText, nullptr, false);
             if (MetaJson.is_object()) {
-                OutMat.SourceName = core::JsonStringOr(MetaJson, "source_name", OutMat.SourceName);
-                OutMat.AlbedoTexturePath = core::JsonStringOr(MetaJson, "albedo_path", OutMat.AlbedoTexturePath);
-                OutMat.NormalTexturePath = core::JsonStringOr(MetaJson, "normal_path", OutMat.NormalTexturePath);
-                OutMat.OrmTexturePath = core::JsonStringOr(MetaJson, "orm_path", OutMat.OrmTexturePath);
-                OutMat.EmissiveTexturePath = core::JsonStringOr(MetaJson, "emissive_path", OutMat.EmissiveTexturePath);
-                OutMat.CustomTexturePath = core::JsonStringOr(MetaJson, "custom_path", OutMat.CustomTexturePath);
-                OutMat.RampTexturePath = core::JsonStringOr(MetaJson, "ramp_path", OutMat.RampTexturePath);
-                OutMat.FaceSdfTexturePath = core::JsonStringOr(MetaJson, "face_sdf_path", OutMat.FaceSdfTexturePath);
-                OutMat.MatCapTexturePath = core::JsonStringOr(MetaJson, "matcap_path", OutMat.MatCapTexturePath);
+                OutMaterial.SourceName = core::JsonStringOr(MetaJson, "source_name", OutMaterial.SourceName);
+                OutMaterial.AlbedoTexturePath =
+                    core::JsonStringOr(MetaJson, "albedo_path", OutMaterial.AlbedoTexturePath);
+                OutMaterial.NormalTexturePath =
+                    core::JsonStringOr(MetaJson, "normal_path", OutMaterial.NormalTexturePath);
+                OutMaterial.OrmTexturePath = core::JsonStringOr(MetaJson, "orm_path", OutMaterial.OrmTexturePath);
+                OutMaterial.EmissiveTexturePath =
+                    core::JsonStringOr(MetaJson, "emissive_path", OutMaterial.EmissiveTexturePath);
+                OutMaterial.CustomTexturePath =
+                    core::JsonStringOr(MetaJson, "custom_path", OutMaterial.CustomTexturePath);
+                OutMaterial.RampTexturePath = core::JsonStringOr(MetaJson, "ramp_path", OutMaterial.RampTexturePath);
+                OutMaterial.FaceSdfTexturePath =
+                    core::JsonStringOr(MetaJson, "face_sdf_path", OutMaterial.FaceSdfTexturePath);
+                OutMaterial.MatCapTexturePath =
+                    core::JsonStringOr(MetaJson, "matcap_path", OutMaterial.MatCapTexturePath);
             }
         }
     }
@@ -1027,12 +1036,12 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
 
     if (Root.contains("assets") && Root["assets"].is_object()) {
         for (const auto& [LogicalKey, Value] : Root["assets"].items()) {
-            const std::string NormKey = NormalizeAssetKey(LogicalKey);
+            const std::string NormalizedKey = NormalizeAssetKey(LogicalKey);
             if (Value.is_string()) {
-                NewRoutes[NormKey] = NormalizeAssetKey(Value.get<std::string>());
+                NewRoutes[NormalizedKey] = NormalizeAssetKey(Value.get<std::string>());
             } else if (Value.is_object() && Value.contains("cooked_path") && Value["cooked_path"].is_string()) {
                 const std::string Cooked = NormalizeAssetKey(Value["cooked_path"].get<std::string>());
-                NewRoutes[NormKey] = Cooked;
+                NewRoutes[NormalizedKey] = Cooked;
                 if (Value.contains("content_hash") && Value["content_hash"].is_string()) {
                     NewRoutes[NormalizeAssetKey(Value["content_hash"].get<std::string>())] = Cooked;
                 }
@@ -1070,15 +1079,15 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
                 Node.SkeletonLogicalPath =
                     NormalizeAssetKey(core::JsonStringOr(NodeJson, "skeleton", Entry.SkeletonLogicalPath));
                 if (NodeJson.contains("materials") && NodeJson["materials"].is_array()) {
-                    for (const auto& MatItem : NodeJson["materials"]) {
-                        if (MatItem.is_string()) {
-                            Node.MaterialSlotPaths.push_back(NormalizeAssetKey(MatItem.get<std::string>()));
+                    for (const auto& MaterialItem : NodeJson["materials"]) {
+                        if (MaterialItem.is_string()) {
+                            Node.MaterialSlotPaths.push_back(NormalizeAssetKey(MaterialItem.get<std::string>()));
                         }
                     }
                 }
                 if (NodeJson.contains("matrix") && NodeJson["matrix"].is_array() && NodeJson["matrix"].size() == 16) {
                     bool ValidMatrix = true;
-                    core::Mat4 ParsedMat{1.0f};
+                    core::Mat4 ParsedMatrix{1.0f};
                     for (usize Col = 0; Col < 4 && ValidMatrix; ++Col) {
                         for (usize Row = 0; Row < 4; ++Row) {
                             const auto& Elem = NodeJson["matrix"][Col * 4 + Row];
@@ -1091,11 +1100,11 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
                                 ValidMatrix = false;
                                 break;
                             }
-                            ParsedMat[static_cast<int>(Col)][static_cast<int>(Row)] = Val;
+                            ParsedMatrix[static_cast<int>(Col)][static_cast<int>(Row)] = Val;
                         }
                     }
                     if (ValidMatrix) {
-                        Node.LocalToModel = ParsedMat;
+                        Node.LocalToModel = ParsedMatrix;
                     }
                 }
                 Entry.Nodes.push_back(std::move(Node));

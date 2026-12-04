@@ -142,9 +142,9 @@ std::array<core::Vec4, 6> ExtractFrustumPlanesZo(const core::Mat4& ViewProj) noe
     };
 
     for (core::Vec4& Plane : Planes) {
-        const f32 NormLen = glm::length(core::Vec3{Plane.x, Plane.y, Plane.z});
-        if (NormLen > 1e-6f) {
-            Plane /= NormLen;
+        const f32 NormalLength = glm::length(core::Vec3{Plane.x, Plane.y, Plane.z});
+        if (NormalLength > 1e-6f) {
+            Plane /= NormalLength;
         }
     }
     return Planes;
@@ -152,7 +152,7 @@ std::array<core::Vec4, 6> ExtractFrustumPlanesZo(const core::Mat4& ViewProj) noe
 
 void ComputeCascadedShadowMatrices(
     const CameraData& Cam,
-    const core::Vec3& SafeSunDir,
+    const core::Vec3& SafeSunDirection,
     const RenderEnvironmentSettings& Env,
     u32 ShadowResolution,
     u32& OutCascadeCount,
@@ -180,8 +180,8 @@ void ComputeCascadedShadowMatrices(
     const f32 TanSqSum = TanHalfX * TanHalfX + TanHalfY * TanHalfY;
 
     const core::Vec3 LightUp =
-        (std::abs(SafeSunDir.y) < 0.98f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{0.0f, 0.0f, 1.0f};
-    const core::Mat4 LightBasis = glm::lookAtRH(SafeSunDir, core::Vec3{0.0f, 0.0f, 0.0f}, LightUp);
+        (std::abs(SafeSunDirection.y) < 0.98f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{0.0f, 0.0f, 1.0f};
+    const core::Mat4 LightBasis = glm::lookAtRH(SafeSunDirection, core::Vec3{0.0f, 0.0f, 0.0f}, LightUp);
     const glm::dmat3 LightRotD(LightBasis);
     const glm::dvec3 CamOriginD(Cam.WorldOrigin.X, Cam.WorldOrigin.Y, Cam.WorldOrigin.Z);
     const glm::dvec3 LightCamOriginD = LightRotD * CamOriginD;
@@ -230,16 +230,16 @@ void ComputeCascadedShadowMatrices(
     }
 }
 
-std::filesystem::path ResolveShaderDir(const std::string& ConfiguredDir) {
+std::filesystem::path ResolveShaderDirectory(const std::string& ConfiguredDirectory) {
     std::error_code Ec;
-    if (!ConfiguredDir.empty()) {
-        const std::filesystem::path Direct(ConfiguredDir);
+    if (!ConfiguredDirectory.empty()) {
+        const std::filesystem::path Direct(ConfiguredDirectory);
         if (std::filesystem::exists(Direct / "PbrLit.slang", Ec)) {
             return Direct;
         }
     }
 
-    const std::filesystem::path ExeDir(platform::VirtualFileSystem::GetExecutableDirectory());
+    const std::filesystem::path ExecutableDirectory(platform::VirtualFileSystem::GetExecutableDirectory());
     const std::filesystem::path Cwd = std::filesystem::current_path(Ec);
     const std::array<std::filesystem::path, 5> Candidates = {
 #if defined(PLANA_SHADER_SOURCE_DIR)
@@ -248,20 +248,20 @@ std::filesystem::path ResolveShaderDir(const std::string& ConfiguredDir) {
         Cwd / "engine" / "render" / "shaders",
 #endif
         Cwd / "engine" / "render" / "shaders",
-        ExeDir / "shaders",
+        ExecutableDirectory / "shaders",
         Cwd / "shaders",
         Cwd.parent_path() / "shaders",
     };
 
-    for (const auto& Dir : Candidates) {
-        if (!Dir.empty() && std::filesystem::exists(Dir / "Common.slang", Ec) &&
-            std::filesystem::exists(Dir / "PbrLit.slang", Ec)) {
-            return Dir;
+    for (const auto& Directory : Candidates) {
+        if (!Directory.empty() && std::filesystem::exists(Directory / "Common.slang", Ec) &&
+            std::filesystem::exists(Directory / "PbrLit.slang", Ec)) {
+            return Directory;
         }
     }
-    for (const auto& Dir : Candidates) {
-        if (!Dir.empty() && std::filesystem::exists(Dir / "Common.slang", Ec)) {
-            return Dir;
+    for (const auto& Directory : Candidates) {
+        if (!Directory.empty() && std::filesystem::exists(Directory / "Common.slang", Ec)) {
+            return Directory;
         }
     }
     return {};
@@ -493,7 +493,7 @@ struct Renderer::ImplState {
     u32 BrdfLutBindless = rhi::Device::InvalidBindlessIndex;
     bool BrdfLutBaked = false;
     bool IblDirty = true;
-    core::Vec3 BakedSunDir{0.0f, 1.0f, 0.0f};
+    core::Vec3 BakedSunDirection{0.0f, 1.0f, 0.0f};
     core::Vec3 BakedZenith{-1.0f, -1.0f, -1.0f};
     core::Vec3 BakedHorizon{-1.0f, -1.0f, -1.0f};
     core::Vec3 BakedGround{-1.0f, -1.0f, -1.0f};
@@ -803,7 +803,7 @@ struct Renderer::ImplState {
             return;
         }
         TonyLutAttempted = true;
-        const std::filesystem::path LutPath = ShaderEnv.ShaderDir / TonyMcMapfaceLutFileName;
+        const std::filesystem::path LutPath = ShaderEnv.ShaderDirectory / TonyMcMapfaceLutFileName;
         std::vector<u8> Bytes;
         if (std::ifstream File(LutPath, std::ios::binary); File) {
             Bytes.assign(std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>());
@@ -1364,13 +1364,13 @@ struct Renderer::ImplState {
             GpuLocalLight& Gpu = CpuLocalLights[Tile.LightIndex];
             const RenderLocalLight& Light = Lights[Tile.LightIndex];
             const core::Vec3 Pos = core::Vec3(Gpu.PositionAndRange);
-            const core::Vec3 Dir = core::Vec3(Gpu.DirectionAndCosOuter);
+            const core::Vec3 Direction = core::Vec3(Gpu.DirectionAndCosOuter);
             const core::Vec3 Up =
-                (std::abs(Dir.y) > 0.99f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{0.0f, 1.0f, 0.0f};
+                (std::abs(Direction.y) > 0.99f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{0.0f, 1.0f, 0.0f};
             const f32 Range = Gpu.PositionAndRange.w;
             const f32 FovY = std::min((Light.OuterConeRadians * 2.0f) + glm::radians(2.0f), glm::radians(176.0f));
             const core::Mat4 ViewProj = glm::perspectiveRH_ZO(FovY, 1.0f, std::max(0.05f, Range * 0.002f), Range) *
-                glm::lookAtRH(Pos, Pos + Dir, Up);
+                glm::lookAtRH(Pos, Pos + Direction, Up);
             Gpu.SpotParams.w = static_cast<f32>(LocalShadowViews.size());
             CpuLocalShadows.push_back(
                 GpuLocalShadow{
@@ -1403,7 +1403,7 @@ struct Renderer::ImplState {
             const core::Vec3 Pos = Light.WorldPosition.ToCameraRelative(Cam.WorldOrigin);
             const f32 Range = std::max(Light.RangeM, 0.01f);
             const f32 LenSq = glm::dot(Light.Direction, Light.Direction);
-            const core::Vec3 Dir =
+            const core::Vec3 Direction =
                 (LenSq > 1e-8f) ? (Light.Direction / std::sqrt(LenSq)) : core::Vec3{0.0f, 0.0f, 1.0f};
             const bool IsSpot = Light.Type == RenderLocalLightType::Spot;
             const f32 CosOuter = IsSpot ? std::cos(Light.OuterConeRadians) : -1.0f;
@@ -1415,7 +1415,7 @@ struct Renderer::ImplState {
                 GpuLocalLight{
                     .PositionAndRange = core::Vec4{Pos, Range},
                     .RadianceAndType = core::Vec4{Light.Color * std::max(Light.Intensity, 0.0f), IsSpot ? 1.0f : 0.0f},
-                    .DirectionAndCosOuter = core::Vec4{Dir, CosOuter},
+                    .DirectionAndCosOuter = core::Vec4{Direction, CosOuter},
                     .SpotParams = core::Vec4{
                         CosInner,
                         1.0f / std::max(CosInner - CosOuter, 1.0e-4f),
@@ -1426,7 +1426,7 @@ struct Renderer::ImplState {
             );
             LightClusterSphere Sphere{.ViewCenter = Pos, .Radius = Range};
             if (IsSpot) {
-                Sphere = ComputeSpotBoundingSphere(Pos, Dir, Range, Light.OuterConeRadians);
+                Sphere = ComputeSpotBoundingSphere(Pos, Direction, Range, Light.OuterConeRadians);
             }
             Sphere.ViewCenter = core::Vec3(View * core::Vec4{Sphere.ViewCenter, 1.0f});
             CpuLightSpheres.push_back(Sphere);
@@ -1491,8 +1491,8 @@ struct Renderer::ImplState {
     }
 
     bool EnsureShadowMapArray(u32 DesiredResolution) {
-        const u32 ClampedRes = std::clamp(DesiredResolution, 256u, 4096u);
-        if (ShadowArrayTex.IsValid() && ShadowMapResolution == ClampedRes) {
+        const u32 ClampedResolution = std::clamp(DesiredResolution, 256u, 4096u);
+        if (ShadowArrayTex.IsValid() && ShadowMapResolution == ClampedResolution) {
             return true;
         }
         PLANA_PROFILE_SCOPE("Renderer::EnsureShadowMapArray::Recreate");
@@ -1508,8 +1508,8 @@ struct Renderer::ImplState {
 
         ShadowArrayTex = RhiDevice.CreateTexture(
             rhi::TextureDesc{
-                .Width = ClampedRes,
-                .Height = ClampedRes,
+                .Width = ClampedResolution,
+                .Height = ClampedResolution,
                 .MipLevels = 1,
                 .ArrayLayers = 4,
                 .Dimension = rhi::TextureDimension::Tex2DArray,
@@ -1523,7 +1523,7 @@ struct Renderer::ImplState {
         }
 
         ShadowArrayBindless = RhiDevice.RegisterBindlessShadowArray(ShadowArrayTex, ShadowCompareSampler);
-        ShadowMapResolution = ClampedRes;
+        ShadowMapResolution = ClampedResolution;
         ShadowArrayState = rhi::ResourceState::Undefined;
         return ShadowArrayBindless != rhi::Device::InvalidBindlessIndex;
     }
@@ -1826,11 +1826,11 @@ struct Renderer::ImplState {
         return SceneColor.IsValid() && SceneDepth.IsValid() && ReadbackBuffer.IsValid();
     }
 
-    void BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDir, const RenderEnvironmentSettings& Env) {
+    void BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDirection, const RenderEnvironmentSettings& Env) {
         const auto VecDiff = [](const core::Vec3& A, const core::Vec3& B) {
             return glm::length(A - B) > 0.005f;
         };
-        if (!IblDirty && BrdfLutBaked && !VecDiff(SafeSunDir, BakedSunDir) &&
+        if (!IblDirty && BrdfLutBaked && !VecDiff(SafeSunDirection, BakedSunDirection) &&
             !VecDiff(Env.SkyZenithColor, BakedZenith) && !VecDiff(Env.SkyHorizonColor, BakedHorizon) &&
             !VecDiff(Env.GroundColor, BakedGround)) {
             return;
@@ -1861,7 +1861,7 @@ struct Renderer::ImplState {
                     BakeCmd.SetViewportAndScissor(MipDim, MipDim, false);
 
                     IblBakePushConstants Push{};
-                    Push.SunDirAndRoughness = core::Vec4{SafeSunDir, 0.0f};
+                    Push.SunDirectionAndRoughness = core::Vec4{SafeSunDirection, 0.0f};
                     Push.ZenithColor = core::Vec4{Env.SkyZenithColor, 1.0f};
                     Push.HorizonColor = core::Vec4{Env.SkyHorizonColor, 1.0f};
                     Push.GroundColor = core::Vec4{Env.GroundColor, 1.0f};
@@ -1943,7 +1943,7 @@ struct Renderer::ImplState {
                     BakeCmd.SetViewportAndScissor(MipDim, MipDim, false);
 
                     IblBakePushConstants Push{};
-                    Push.SunDirAndRoughness = core::Vec4{SafeSunDir, Roughness};
+                    Push.SunDirectionAndRoughness = core::Vec4{SafeSunDirection, Roughness};
                     Push.Mode = 2;
                     Push.FaceIndex = Face;
                     Push.SourceCubeBindless = SkyCubeBindless;
@@ -1989,7 +1989,7 @@ struct Renderer::ImplState {
             }
         });
 
-        BakedSunDir = SafeSunDir;
+        BakedSunDirection = SafeSunDirection;
         BakedZenith = Env.SkyZenithColor;
         BakedHorizon = Env.SkyHorizonColor;
         BakedGround = Env.GroundColor;
@@ -2355,13 +2355,13 @@ bool Renderer::Initialize(const RendererConfig& Config) {
     Impl->HistogramBindless = Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->LuminanceHistogramBuffer);
     Impl->ExposureBindless = Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->ExposureStateBuffer);
 
-    const std::filesystem::path ShaderDir = ResolveShaderDir(Config.ShaderSearchDir);
-    if (ShaderDir.empty()) {
+    const std::filesystem::path ShaderDirectory = ResolveShaderDirectory(Config.ShaderSearchDirectory);
+    if (ShaderDirectory.empty()) {
         PLANA_LOG_ERROR("Renderer", "Could not locate Slang shader directory (Common.slang)");
         Shutdown();
         return false;
     }
-    Impl->ShaderEnv = ShaderCompileEnv{.ShaderDir = ShaderDir, .SearchPaths = {ShaderDir.string()}};
+    Impl->ShaderEnv = ShaderCompileEnv{.ShaderDirectory = ShaderDirectory, .SearchPaths = {ShaderDirectory.string()}};
     if (!Impl->PipelineRecipes.CompileShaders(Impl->RhiDevice, Impl->Compiler, Impl->ShaderEnv, Impl->Shaders)) {
         Shutdown();
         return false;
@@ -2940,15 +2940,15 @@ void Renderer::ImplState::AppendObjectInstances(
         }
 
         // Toon sub-profile routing (outline hull, hair stencil, eye / brow see-through).
-        const GpuMaterialData* MatData = AssetCache.FindMaterialData(Slice.MaterialIndex);
-        u32 EffectiveShadingModel = (MatData != nullptr) ? MatData->ShadingModel : 0u;
+        const GpuMaterialData* MaterialData = AssetCache.FindMaterialData(Slice.MaterialIndex);
+        u32 EffectiveShadingModel = (MaterialData != nullptr) ? MaterialData->ShadingModel : 0u;
         if (Obj.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
             EffectiveShadingModel = static_cast<u32>(Obj.ShadingOverride) - 1u;
         }
         const bool IsToon = EffectiveShadingModel == static_cast<u32>(asset::ShadingModelId::Toon);
-        const auto PartRole = (MatData != nullptr) ? static_cast<asset::MaterialPartRole>(MatData->PartRole)
-                                                   : asset::MaterialPartRole::None;
-        const u32 MatToonFlags = (MatData != nullptr) ? MatData->ToonFlags : 0u;
+        const auto PartRole = (MaterialData != nullptr) ? static_cast<asset::MaterialPartRole>(MaterialData->PartRole)
+                                                        : asset::MaterialPartRole::None;
+        const u32 MaterialToonFlags = (MaterialData != nullptr) ? MaterialData->ToonFlags : 0u;
         const bool IsEyeOrBrow = PartRole == asset::MaterialPartRole::Eye || PartRole == asset::MaterialPartRole::Brow;
         if ((Slice.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u) {
             InstFlags |= interop::InstanceFlagOutlineNormal;
@@ -2956,7 +2956,7 @@ void Renderer::ImplState::AppendObjectInstances(
         if (IsToon) {
             ++ToonInstanceCount;
             if (ToonCfg.Shading.OutlineEnabled && !Slice.AlphaBlend && !IsEyeOrBrow &&
-                (MatToonFlags & asset::MaterialToonFlags::DisableOutline) == 0u) {
+                (MaterialToonFlags & asset::MaterialToonFlags::DisableOutline) == 0u) {
                 InstFlags |= interop::InstanceFlagOutline;
                 ++OutlineInstanceCount;
             }
@@ -3025,9 +3025,9 @@ void Renderer::ImplState::AppendObjectInstances(
                 FaceRight = Obj.FaceRight;
                 FaceRadius = std::max(Obj.FaceRadius, 0.01f);
             }
-            const auto SafeNormalize = [](const core::Vec3& Dir, const core::Vec3& Fallback) {
-                const f32 LenSq = glm::dot(Dir, Dir);
-                return (LenSq > 1e-10f && std::isfinite(LenSq)) ? (Dir / std::sqrt(LenSq)) : Fallback;
+            const auto SafeNormalize = [](const core::Vec3& Direction, const core::Vec3& Fallback) {
+                const f32 LenSq = glm::dot(Direction, Direction);
+                return (LenSq > 1e-10f && std::isfinite(LenSq)) ? (Direction / std::sqrt(LenSq)) : Fallback;
             };
             Inst.FaceCenterAndRadius = core::Vec4{FaceCenter, FaceRadius};
             Inst.FaceForward = core::Vec4{SafeNormalize(FaceForward, core::Vec3{0.0f, 0.0f, 1.0f}), 0.0f};
@@ -3054,7 +3054,7 @@ void Renderer::ImplState::AppendObjectInstances(
         }
 
         if (IsToon && IsEyeOrBrow && ToonCfg.Shading.SeeThroughEnabled &&
-            (MatToonFlags & asset::MaterialToonFlags::DisableSeeThrough) == 0u &&
+            (MaterialToonFlags & asset::MaterialToonFlags::DisableSeeThrough) == 0u &&
             (!ActiveScene.PostProcess.GpuCullingEnabled ||
              IsSphereInCpuFrustum(PrepFrustumPlanes, Inst.BoundingSphere))) {
             SeeThroughDraws.push_back(
@@ -3416,13 +3416,13 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         ToonCfg.Shading.HairShadowMaxDepthM,
         ToonCfg.Shading.HairShadowEnabled ? 1.0f : 0.0f,
     };
-    Globals.ToonHairSpecParams = core::Vec4{
+    Globals.ToonHairSpecularParams = core::Vec4{
         ToonCfg.Shading.HairSpecularStrength,
         ToonCfg.Shading.HairSpecularExponent,
         ToonCfg.Shading.HairSpecularShift,
         0.0f,
     };
-    Globals.ToonHairSpecParams2 = core::Vec4{
+    Globals.ToonHairSpecularParams2 = core::Vec4{
         ToonCfg.Shading.HairSecondaryStrength,
         ToonCfg.Shading.HairSecondaryExponent,
         ToonCfg.Shading.HairSecondaryShift,
@@ -3434,7 +3434,8 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         ToonCfg.Shading.EyeHighlightExponent,
         ToonCfg.Shading.SeeThroughOpacity,
     };
-    Globals.ToonSpecParams = core::Vec4{ToonCfg.Shading.SpecularStrength, ToonCfg.Shading.MatCapStrength, 0.0f, 0.0f};
+    Globals.ToonSpecularParams =
+        core::Vec4{ToonCfg.Shading.SpecularStrength, ToonCfg.Shading.MatCapStrength, 0.0f, 0.0f};
     Globals.ToonOutlineParams = core::Vec4{
         ToonCfg.Shading.OutlineWidthPixels * PixelScale,
         ToonCfg.Shading.OutlineMaxWidthM,
@@ -3515,13 +3516,16 @@ void Renderer::ImplState::AddLegacyScenePasses(FrameState& F) {
             for (const RenderObject& Obj : ActiveScene.Objects) {
                 const MeshSlice& Slice = GeometryAtlas.GetSlice(Obj.MeshKind);
                 const core::Mat4 CameraRelModel = Obj.BuildCameraRelativeModelMatrix(Cam.WorldOrigin);
-                const core::Mat3 NormalMat = Obj.BuildNormalMatrix();
+                const core::Mat3 NormalMatrix = Obj.BuildNormalMatrix();
 
                 GpuDrawPushConstants Push{};
                 Push.CameraRelativeMvp = ViewProj * CameraRelModel;
-                Push.NormalCol0AndLightX = core::Vec4{NormalMat[0].x, NormalMat[0].y, NormalMat[0].z, SafeSun.x};
-                Push.NormalCol1AndLightY = core::Vec4{NormalMat[1].x, NormalMat[1].y, NormalMat[1].z, SafeSun.y};
-                Push.NormalCol2AndLightZ = core::Vec4{NormalMat[2].x, NormalMat[2].y, NormalMat[2].z, SafeSun.z};
+                Push.NormalCol0AndLightX =
+                    core::Vec4{NormalMatrix[0].x, NormalMatrix[0].y, NormalMatrix[0].z, SafeSun.x};
+                Push.NormalCol1AndLightY =
+                    core::Vec4{NormalMatrix[1].x, NormalMatrix[1].y, NormalMatrix[1].z, SafeSun.y};
+                Push.NormalCol2AndLightZ =
+                    core::Vec4{NormalMatrix[2].x, NormalMatrix[2].y, NormalMatrix[2].z, SafeSun.z};
                 Push.BindlessTextureIndex = CheckerBindlessIndex;
                 Push.BindlessBufferIndex = PaletteBindlessIndex;
                 Push.TintRgba8 = PackColorRgba8(Obj.TintColor);
@@ -3756,9 +3760,9 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     std::vector<LocalShadowView>& FrameLocalShadowViews = F.FrameLocalShadowViews;
 
     // Pass 3..6: Directional Cascaded Shadow Map Depth Passes
-    const u32 ShadowRes = ShadowMapResolution;
+    const u32 ShadowResolution = ShadowMapResolution;
     for (u32 CascadeIdx = 0; CascadeIdx < ActiveCascadeCount; ++CascadeIdx) {
-        const core::Mat4 CascadeMat = CascadeMatrices[CascadeIdx];
+        const core::Mat4 CascadeMatrix = CascadeMatrices[CascadeIdx];
         Graph.AddPass(
             "CsmShadowPass_" + std::to_string(CascadeIdx),
             [&](RenderGraph::PassBuilder& Builder) {
@@ -3773,19 +3777,19 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 Builder.ReadBuffer(RgIndirect, rhi::ResourceState::IndirectArgument);
                 Builder.ReadBuffer(RgCounts, rhi::ResourceState::IndirectArgument);
             },
-            [this, RingSlot, CascadeIdx, CascadeMat, ShadowRes, PbrInstanceCount, IndirectSliceCapacity](
+            [this, RingSlot, CascadeIdx, CascadeMatrix, ShadowResolution, PbrInstanceCount, IndirectSliceCapacity](
                 rhi::CommandList& PassCmd
             ) {
                 if (PbrInstanceCount == 0u) {
                     return;
                 }
-                PassCmd.SetViewportAndScissor(ShadowRes, ShadowRes, true);
+                PassCmd.SetViewportAndScissor(ShadowResolution, ShadowResolution, true);
                 PassCmd.BindGraphicsPipeline(Pipelines.ShadowPipeline);
                 PassCmd.BindVertexBuffer(AssetCache.GetVertexBuffer());
                 PassCmd.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
                 ShadowPushConstants Push{};
-                Push.LightViewProj = CascadeMat;
+                Push.LightViewProj = CascadeMatrix;
                 Push.InstanceBufferBindless = InstanceBindless[RingSlot];
                 Push.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
                 Push.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
@@ -3990,7 +3994,7 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         OccPush.ContactLengthM = ContactLengthM;
         // The shader's view space looks down +Z (engine view space negated along z).
         const core::Vec3 SunView = core::Vec3{Cam.ComputeCameraRelativeView() * core::Vec4{SafeSun, 0.0f}};
-        OccPush.SunDirView = core::Vec4{glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z}), 0.0f};
+        OccPush.SunDirectionView = core::Vec4{glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z}), 0.0f};
         OccPush.JitterNdc = ScreenJitterNdc;
 
         const RgTextureHandle RgOccRaw = RgScreenOcclusion[0];
@@ -4891,7 +4895,7 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
             PassCmd.BindVertexBuffer(AssetCache.GetVertexBuffer());
             PassCmd.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
-            const u32 MatBufBindless = AssetCache.GetMaterialBindlessIndex();
+            const u32 MaterialBufBindless = AssetCache.GetMaterialBindlessIndex();
             const u32 GlobalsBufBindless = GlobalsBindless[RingSlot];
             const u32 InstBufBindless = InstanceBindless[RingSlot];
             for (const SelectedOutlineDrawItem& Item : SelectedDraws) {
@@ -4900,7 +4904,7 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
                 Push.OutlineColor = core::Vec4{1.0f, 1.0f, 1.0f, Item.TintAlpha};
                 Push.UvScale = Item.UvScale;
                 Push.MaterialBufferBindless =
-                    Item.UseMaterialAlphaMask ? MatBufBindless : rhi::Device::InvalidBindlessIndex;
+                    Item.UseMaterialAlphaMask ? MaterialBufBindless : rhi::Device::InvalidBindlessIndex;
                 Push.MaterialIndex = Item.MaterialIndex;
                 if (Item.UsePbrInstance) {
                     Push.GlobalsBufferBindless = GlobalsBufBindless;
@@ -5446,7 +5450,7 @@ const RenderGraph& Renderer::GetLastRenderGraph() const noexcept {
 }
 
 std::string Renderer::GetShaderDirectory() const {
-    return Impl->ShaderEnv.ShaderDir.string();
+    return Impl->ShaderEnv.ShaderDirectory.string();
 }
 
 ShaderReloadResult Renderer::ReloadShaders() {
@@ -5558,7 +5562,7 @@ nlohmann::json Renderer::Inspect() const {
          }},
         {"shader_hot_reload",
          {
-             {"shader_dir", Impl->ShaderEnv.ShaderDir.generic_string()},
+             {"shader_dir", Impl->ShaderEnv.ShaderDirectory.generic_string()},
              {"attempts", Impl->ShaderReloadAttempts},
              {"applied", Impl->ShaderReloadsApplied},
              {"last_result", Impl->ShaderReloadAttempts == 0 ? "none" : (Impl->LastShaderReloadOk ? "ok" : "failed")},

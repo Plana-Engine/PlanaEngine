@@ -26,7 +26,7 @@
 
 namespace {
 
-[[nodiscard]] std::filesystem::path GetContentDir() {
+[[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -48,7 +48,7 @@ TEST_CASE(
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDir().string()}));
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDirectory().string()}));
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
@@ -128,10 +128,10 @@ TEST_CASE(
     REQUIRE_FALSE(MpfbModel.empty());
     REQUIRE_FALSE(VroidModel.empty());
 
-    for (const core::Mat4& Mat : VroidPalette) {
+    for (const core::Mat4& Matrix : VroidPalette) {
         for (int C = 0; C < 4; ++C) {
             for (int R = 0; R < 4; ++R) {
-                REQUIRE(std::isfinite(Mat[C][R]));
+                REQUIRE(std::isfinite(Matrix[C][R]));
             }
         }
     }
@@ -158,12 +158,12 @@ TEST_CASE(
         const i32 Hand = Av.FindJointIndex(asset::HumanoidBoneId::LeftHand);
         const core::Vec3 P0{ModelMats[static_cast<usize>(Shoulder)][3]};
         const core::Vec3 P1{ModelMats[static_cast<usize>(Hand)][3]};
-        const core::Vec3 Dir = glm::normalize(P1 - P0);
-        return Dir.y;
+        const core::Vec3 Direction = glm::normalize(P1 - P0);
+        return Direction.y;
     };
-    const f32 MpfbArmDirY = ComputeArmSlope(*MpfbAvatar, MpfbModel);
-    const f32 VroidArmDirY = ComputeArmSlope(*VroidAvatar, VroidModel);
-    CHECK(std::abs(MpfbArmDirY - VroidArmDirY) < 0.18f);
+    const f32 MpfbArmDirectionY = ComputeArmSlope(*MpfbAvatar, MpfbModel);
+    const f32 VroidArmDirectionY = ComputeArmSlope(*VroidAvatar, VroidModel);
+    CHECK(std::abs(MpfbArmDirectionY - VroidArmDirectionY) < 0.18f);
 
     // Finger T-pose calibration keeps retargeted VRoid index finger aligned with forearm/hand
     // rather than hyper-extending ~38 deg backward!
@@ -176,15 +176,15 @@ TEST_CASE(
         REQUIRE(VroidHand >= 0);
         REQUIRE(VroidIdx1 >= 0);
         REQUIRE(VroidIdx3 >= 0);
-        const core::Vec3 ForearmDir = glm::normalize(
+        const core::Vec3 ForearmDirection = glm::normalize(
             core::Vec3{VroidModel[static_cast<usize>(VroidHand)][3]} -
             core::Vec3{VroidModel[static_cast<usize>(VroidElbow)][3]}
         );
-        const core::Vec3 FingerDir = glm::normalize(
+        const core::Vec3 FingerDirection = glm::normalize(
             core::Vec3{VroidModel[static_cast<usize>(VroidIdx3)][3]} -
             core::Vec3{VroidModel[static_cast<usize>(VroidIdx1)][3]}
         );
-        CHECK(glm::dot(ForearmDir, FingerDir) > 0.55f);
+        CHECK(glm::dot(ForearmDirection, FingerDirection) > 0.55f);
     }
 
     // Verify local-space additive blending exactness on non-identity reference joint rotations:
@@ -306,7 +306,7 @@ TEST_CASE(
     Cfg.Mode = runtime::RuntimeMode::Headless;
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.DeterministicClock = true;
@@ -627,11 +627,11 @@ TEST_CASE(
         WalkAnim.EnableRootMotion = true;
 
         REQUIRE(Engine.StepFrames(75) == 75ULL);
-        const auto* WalkTrans = WorldRef.TryGet<world::TransformComponent>(WalkEnt);
-        REQUIRE(WalkTrans != nullptr);
-        const core::Vec3 WalkFwd = WalkTrans->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
+        const auto* WalkTransform = WorldRef.TryGet<world::TransformComponent>(WalkEnt);
+        REQUIRE(WalkTransform != nullptr);
+        const core::Vec3 WalkFwd = WalkTransform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
         CHECK(WalkFwd.x == Catch::Approx(1.0f).margin(0.05f));
-        const core::DVec3 Moved = WalkTrans->Position.OffsetFrom(StartPos);
+        const core::DVec3 Moved = WalkTransform->Position.OffsetFrom(StartPos);
         CHECK(Moved.x == Catch::Approx(1.0).margin(0.06));
         CHECK(std::abs(Moved.z) < 0.06);
 
@@ -652,14 +652,14 @@ TEST_CASE(
         REQUIRE(SwapAnim != nullptr);
         SwapSkel->AvatarAssetPath = "test_turn_walk_rig/avatar_turned";
         SwapAnim->CurrentTimeSeconds = 0.0f;
-        const core::WorldPos64 SwapStartPos = WalkTrans->Position;
+        const core::WorldPos64 SwapStartPos = WalkTransform->Position;
 
         REQUIRE(Engine.StepFrames(75) == 75ULL);
-        const auto* SwapTrans = WorldRef.TryGet<world::TransformComponent>(WalkEnt);
-        REQUIRE(SwapTrans != nullptr);
-        const core::Vec3 SwapFwd = SwapTrans->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
+        const auto* SwapTransform = WorldRef.TryGet<world::TransformComponent>(WalkEnt);
+        REQUIRE(SwapTransform != nullptr);
+        const core::Vec3 SwapFwd = SwapTransform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
         CHECK(SwapFwd.z == Catch::Approx(-1.0f).margin(0.05f));
-        const core::DVec3 SwapMoved = SwapTrans->Position.OffsetFrom(SwapStartPos);
+        const core::DVec3 SwapMoved = SwapTransform->Position.OffsetFrom(SwapStartPos);
         CHECK(SwapMoved.z == Catch::Approx(-1.0).margin(0.06));
         CHECK(std::abs(SwapMoved.x) < 0.06);
         REQUIRE(WorldRef.DestroyEntity(WalkEnt));
@@ -724,7 +724,7 @@ TEST_CASE(
         Cfg.Mode = runtime::RuntimeMode::Headless;
         Cfg.Graphics = runtime::GraphicsMode::Disabled;
         Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-        Cfg.ContentRootDir = GetContentDir().string();
+        Cfg.ContentRootDirectory = GetContentDirectory().string();
         Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
         Cfg.FixedTimestepSeconds = 1.0 / 60.0;
         Cfg.DeterministicClock = true;

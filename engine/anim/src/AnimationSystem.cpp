@@ -987,7 +987,8 @@ void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
                 const f32 ClipSwingLift = std::max(0.0f, AnimFootY - SoleH);
                 LeftTargetPos.y += ClipSwingLift;
             }
-            SolveTwoBoneIk(
+            // A false return only means a limb joint is missing; the animated pose is then kept as is.
+            (void)SolveTwoBoneIk(
                 Skel,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
@@ -998,7 +999,7 @@ void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
                     .MidJointIndex = State.Joints.LeftCalf,
                     .EndJointIndex = State.Joints.LeftFoot,
                     .TargetModelPos = LeftTargetPos,
-                    .PoleVectorModelDir = core::Vec3{SinSwivel, 0.0f, CosSwivel},
+                    .PoleVectorModelDirection = core::Vec3{SinSwivel, 0.0f, CosSwivel},
                     .Weight = Foot->Weight,
                     .AlignEndNormal = true,
                     .TargetEndModelNormal = Foot->LeftFootNormalModel,
@@ -1014,7 +1015,7 @@ void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
                 const f32 ClipSwingLift = std::max(0.0f, AnimFootY - SoleH);
                 RightTargetPos.y += ClipSwingLift;
             }
-            SolveTwoBoneIk(
+            (void)SolveTwoBoneIk(
                 Skel,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
@@ -1025,7 +1026,7 @@ void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
                     .MidJointIndex = State.Joints.RightCalf,
                     .EndJointIndex = State.Joints.RightFoot,
                     .TargetModelPos = RightTargetPos,
-                    .PoleVectorModelDir = core::Vec3{-SinSwivel, 0.0f, CosSwivel},
+                    .PoleVectorModelDirection = core::Vec3{-SinSwivel, 0.0f, CosSwivel},
                     .Weight = Foot->Weight,
                     .AlignEndNormal = true,
                     .TargetEndModelNormal = Foot->RightFootNormalModel,
@@ -1058,7 +1059,7 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
         };
         const core::Vec3 TargetModel = (glm::inverse(Item.EntityWorldRot) * RelWorld) * InvScale;
 
-        SolveLookAtIk(
+        (void)SolveLookAtIk(
             Skel,
             Run.LocalPoses,
             Run.ModelSpaceMatrices,
@@ -1090,7 +1091,7 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
             (RPoleLen > 1e-4f) ? (Hand->RightPoleModel / RPoleLen) : glm::normalize(core::Vec3{-0.45f, -0.80f, -0.38f});
 
         if (State.Joints.LeftUpperArm >= 0 && State.Joints.LeftLowerArm >= 0 && State.Joints.LeftHand >= 0) {
-            SolveTwoBoneIk(
+            (void)SolveTwoBoneIk(
                 Skel,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
@@ -1101,14 +1102,14 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
                     .MidJointIndex = State.Joints.LeftLowerArm,
                     .EndJointIndex = State.Joints.LeftHand,
                     .TargetModelPos = Hand->LeftTargetModel,
-                    .PoleVectorModelDir = LPoleUnit,
+                    .PoleVectorModelDirection = LPoleUnit,
                     .Weight = Hand->Weight,
                 },
                 &Scratch.VisitState
             );
         }
         if (State.Joints.RightUpperArm >= 0 && State.Joints.RightLowerArm >= 0 && State.Joints.RightHand >= 0) {
-            SolveTwoBoneIk(
+            (void)SolveTwoBoneIk(
                 Skel,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
@@ -1119,7 +1120,7 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
                     .MidJointIndex = State.Joints.RightLowerArm,
                     .EndJointIndex = State.Joints.RightHand,
                     .TargetModelPos = Hand->RightTargetModel,
-                    .PoleVectorModelDir = RPoleUnit,
+                    .PoleVectorModelDirection = RPoleUnit,
                     .Weight = Hand->Weight,
                 },
                 &Scratch.VisitState
@@ -1944,7 +1945,7 @@ void AnimationSystem::Step(
             State.RootYawBaseValid = false;
         }
 
-        auto* TransComp = TargetWorld.TryGet<world::TransformComponent>(Entity);
+        auto* TransformComp = TargetWorld.TryGet<world::TransformComponent>(Entity);
         // An external drive evaluates on a copy, so the authored Animator fields stay as they are.
         if (ExternalDrive) {
             State.DrivenAnimator = *AnimComp;
@@ -2008,14 +2009,14 @@ void AnimationSystem::Step(
                 }
             }
         }
-        const bool CanThrottle = Impl->ThrottleConfig.Enabled && TransComp != nullptr &&
+        const bool CanThrottle = Impl->ThrottleConfig.Enabled && TransformComp != nullptr &&
             !Run.ModelSpaceMatrices.empty() && !Run.RagdollDriven &&
             (AnimComp == nullptr ||
              (!AnimComp->EnableRootMotion && !GraphExtractsRootMotion &&
               AnimComp->LocomotionState != LocomotionAnimState::CustomState &&
               AnimComp->LocomotionState != LocomotionAnimState::Ragdoll));
         if (CanThrottle && DeltaSeconds > 0.0f) {
-            const core::DVec3 ViewDelta = TransComp->Position.OffsetFrom(Impl->ViewerWorldPos);
+            const core::DVec3 ViewDelta = TransformComp->Position.OffsetFrom(Impl->ViewerWorldPos);
             const f64 DistM = std::sqrt(glm::dot(ViewDelta, ViewDelta));
             u32 Stride = 1u;
             if (DistM >= static_cast<f64>(Impl->ThrottleConfig.QuarterRateDistanceM)) {
@@ -2044,10 +2045,10 @@ void AnimationSystem::Step(
         Item.LookAtComp = TargetWorld.TryGet<LookAtIkComponent>(Entity);
         Item.HandComp = TargetWorld.TryGet<HandIkComponent>(Entity);
         Item.ExprComp = TargetWorld.TryGet<ExpressionComponent>(Entity);
-        if (TransComp != nullptr) {
-            Item.EntityWorldPos = TransComp->Position;
-            Item.EntityWorldRot = TransComp->Rotation;
-            Item.EntityWorldScale = TransComp->Scale;
+        if (TransformComp != nullptr) {
+            Item.EntityWorldPos = TransformComp->Position;
+            Item.EntityWorldRot = TransformComp->Rotation;
+            Item.EntityWorldScale = TransformComp->Scale;
         }
         Item.State = &State;
         Item.Carried = &Run;
@@ -2263,7 +2264,7 @@ void AnimationSystem::Step(
     TargetWorld.EachDeterministic<SocketAttachmentComponent, world::TransformComponent>(
         [&](world::EntityId AttachEntity,
             const SocketAttachmentComponent& SockComp,
-            world::TransformComponent& AttachTrans) {
+            world::TransformComponent& AttachTransform) {
             if (!SockComp.Enabled || SockComp.SocketName.empty()) {
                 return;
             }
@@ -2273,9 +2274,9 @@ void AnimationSystem::Step(
             }
 
             const EntityAnimRuntimeState* HostState = Impl->FindResolvedState(HostEntity);
-            const auto* HostTrans = TargetWorld.TryGet<world::TransformComponent>(HostEntity);
+            const auto* HostTransform = TargetWorld.TryGet<world::TransformComponent>(HostEntity);
             const std::span<const core::Mat4> HostModelMats = FindModelSpaceMatrices(HostEntity);
-            if (HostState == nullptr || HostTrans == nullptr || HostModelMats.empty()) {
+            if (HostState == nullptr || HostTransform == nullptr || HostModelMats.empty()) {
                 return;
             }
 
@@ -2302,15 +2303,16 @@ void AnimationSystem::Step(
                 return;
             }
 
-            const core::Mat4& JointModelMat = HostModelMats[static_cast<usize>(JointIdx)];
-            const core::Mat4 LocalSockMat = glm::translate(core::Mat4{1.0f}, SockOffset) * glm::mat4_cast(SockRot) *
+            const core::Mat4& JointModelMatrix = HostModelMats[static_cast<usize>(JointIdx)];
+            const core::Mat4 LocalSockMatrix = glm::translate(core::Mat4{1.0f}, SockOffset) * glm::mat4_cast(SockRot) *
                 glm::scale(core::Mat4{1.0f}, SockScale);
-            const core::Mat4 CombinedModel = JointModelMat * LocalSockMat;
+            const core::Mat4 CombinedModel = JointModelMatrix * LocalSockMatrix;
 
-            const core::Vec3 ScaledOffset = HostTrans->Rotation * (core::Vec3{CombinedModel[3]} * HostTrans->Scale);
-            AttachTrans.Position = HostTrans->Position.Translated(ScaledOffset);
-            AttachTrans.Rotation = glm::normalize(HostTrans->Rotation * core::ExtractRotation(CombinedModel));
-            AttachTrans.Scale = SockScale * HostTrans->Scale;
+            const core::Vec3 ScaledOffset =
+                HostTransform->Rotation * (core::Vec3{CombinedModel[3]} * HostTransform->Scale);
+            AttachTransform.Position = HostTransform->Position.Translated(ScaledOffset);
+            AttachTransform.Rotation = glm::normalize(HostTransform->Rotation * core::ExtractRotation(CombinedModel));
+            AttachTransform.Scale = SockScale * HostTransform->Scale;
             AnySocketSynced = true;
         }
     );
@@ -2344,8 +2346,8 @@ void AnimationSystem::ApplyRagdollWorldPoses(
         return;
     }
     auto* SkelMesh = TargetWorld.TryGet<SkeletalMeshComponent>(Entity);
-    auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Entity);
-    if (SkelMesh == nullptr || Trans == nullptr || SkelMesh->SkeletonAssetPath.empty()) {
+    auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
+    if (SkelMesh == nullptr || Transform == nullptr || SkelMesh->SkeletonAssetPath.empty()) {
         return;
     }
 
@@ -2377,12 +2379,12 @@ void AnimationSystem::ApplyRagdollWorldPoses(
     Run.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
     State.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
 
-    // Map WorldPos64 ragdoll limb poses into character model space relative to Trans.
-    const core::Quat InvEntityRot = glm::inverse(Trans->Rotation);
+    // Map WorldPos64 ragdoll limb poses into character model space relative to Transform.
+    const core::Quat InvEntityRot = glm::inverse(Transform->Rotation);
     const core::Vec3 InvScale{
-        (std::abs(Trans->Scale.x) > 1e-4f) ? (1.0f / Trans->Scale.x) : 1.0f,
-        (std::abs(Trans->Scale.y) > 1e-4f) ? (1.0f / Trans->Scale.y) : 1.0f,
-        (std::abs(Trans->Scale.z) > 1e-4f) ? (1.0f / Trans->Scale.z) : 1.0f,
+        (std::abs(Transform->Scale.x) > 1e-4f) ? (1.0f / Transform->Scale.x) : 1.0f,
+        (std::abs(Transform->Scale.y) > 1e-4f) ? (1.0f / Transform->Scale.y) : 1.0f,
+        (std::abs(Transform->Scale.z) > 1e-4f) ? (1.0f / Transform->Scale.z) : 1.0f,
     };
 
     std::vector<u8> HasRagdollOverride(JointCount, 0u);
@@ -2392,7 +2394,7 @@ void AnimationSystem::ApplyRagdollWorldPoses(
             continue;
         }
         const auto JIdx = static_cast<usize>(Limb.JointIndex);
-        const core::DVec3 RelWorldD = Limb.WorldPosition.OffsetFrom(Trans->Position);
+        const core::DVec3 RelWorldD = Limb.WorldPosition.OffsetFrom(Transform->Position);
         const core::Vec3 RelWorldF{
             static_cast<f32>(RelWorldD.x),
             static_cast<f32>(RelWorldD.y),
@@ -2427,9 +2429,9 @@ void AnimationSystem::ApplyRagdollWorldPoses(
         }
         if (HasRagdollOverride[JIdx] != 0u) {
             Run.ModelSpaceMatrices[JIdx] = OverrideModelMats[JIdx];
-            const core::Mat4 LocalMat = glm::inverse(ParentModel) * OverrideModelMats[JIdx];
-            Run.LocalPoses[JIdx].Translation = core::Vec3{LocalMat[3]};
-            Run.LocalPoses[JIdx].Rotation = core::ExtractRotation(LocalMat);
+            const core::Mat4 LocalMatrix = glm::inverse(ParentModel) * OverrideModelMats[JIdx];
+            Run.LocalPoses[JIdx].Translation = core::Vec3{LocalMatrix[3]};
+            Run.LocalPoses[JIdx].Rotation = core::ExtractRotation(LocalMatrix);
         } else {
             Run.ModelSpaceMatrices[JIdx] = ParentModel * Run.LocalPoses[JIdx].ToMatrix();
         }
@@ -2617,7 +2619,7 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
 
     if (EffectiveState != nullptr && Run != nullptr) {
         const f32 BlendDur = (AnimComp != nullptr) ? std::max(0.0f, AnimComp->StateBlendDuration) : 0.0f;
-        const f32 TransProgress =
+        const f32 TransitionProgress =
             (BlendDur > 1e-4f) ? std::clamp(Run->StateTransitionElapsed / BlendDur, 0.0f, 1.0f) : 1.0f;
 
         Out["active_state"] = LocomotionAnimStateToKey(Run->ActiveState);
@@ -2626,7 +2628,7 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         Out["ragdoll_driven"] = Run->RagdollDriven;
         Out["state_local_time_sec"] = Run->StateLocalTimeSeconds;
         Out["transition_elapsed_sec"] = Run->StateTransitionElapsed;
-        Out["transition_progress"] = TransProgress;
+        Out["transition_progress"] = TransitionProgress;
         Out["skeleton_path"] = EffectiveState->CachedSkeletonPath;
         Out["avatar_path"] = EffectiveState->CachedAvatarPath;
         Out["evaluated_joint_count"] = EffectiveState->SkinningMatrices.size();

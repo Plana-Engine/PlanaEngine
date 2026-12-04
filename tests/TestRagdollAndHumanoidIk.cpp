@@ -26,7 +26,7 @@
 
 namespace {
 
-[[nodiscard]] std::filesystem::path GetContentDir() {
+[[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -78,7 +78,7 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     Cfg.Mode = runtime::RuntimeMode::Headless;
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.DeterministicClock = true;
@@ -124,9 +124,9 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     REQUIRE(HeadIdx >= 0);
     const core::Quat InvHeadTPose =
         glm::inverse(HeroAvatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].TPoseModelRotation);
-    const auto EvalHeadGazeDir = [&]() -> core::Vec3 {
-        const core::Mat4& HeadMat = Engine.GetAnimation().FindModelSpaceMatrices(Hero)[static_cast<usize>(HeadIdx)];
-        const core::Quat HeadRot = glm::normalize(glm::quat_cast(core::Mat3{HeadMat}));
+    const auto EvalHeadGazeDirection = [&]() -> core::Vec3 {
+        const core::Mat4& HeadMatrix = Engine.GetAnimation().FindModelSpaceMatrices(Hero)[static_cast<usize>(HeadIdx)];
+        const core::Quat HeadRot = glm::normalize(glm::quat_cast(core::Mat3{HeadMatrix}));
         return glm::normalize((HeadRot * InvHeadTPose) * core::Vec3{0.0f, 0.0f, 1.0f});
     };
 
@@ -134,18 +134,18 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     HeroLookAt->Weight = 1.0f;
     HeroLookAt->TargetWorld = core::WorldPos64{2.5, 1.50, 2.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
-    const core::Vec3 HeadFwdLeft = EvalHeadGazeDir();
+    const core::Vec3 HeadFwdLeft = EvalHeadGazeDirection();
 
     HeroLookAt->TargetWorld = core::WorldPos64{-3.5, 1.50, 2.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
-    const core::Vec3 HeadFwdRight = EvalHeadGazeDir();
+    const core::Vec3 HeadFwdRight = EvalHeadGazeDirection();
     CHECK(HeadFwdLeft.x > 0.15f);
     CHECK(HeadFwdRight.x < -0.15f);
 
     // Target directly behind character (-Z) must clamp cleanly without twisting head 180 degrees!
     HeroLookAt->TargetWorld = core::WorldPos64{-0.4, 1.50, -5.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
-    const core::Vec3 HeadFwdClamped = EvalHeadGazeDir();
+    const core::Vec3 HeadFwdClamped = EvalHeadGazeDirection();
     CHECK(HeadFwdClamped.z > -0.35f);
 
     // Pre-rotated animated head pose in SolveLookAtIk must converge accurately onto target yaw
@@ -265,7 +265,7 @@ TEST_CASE(
     Cfg.Mode = runtime::RuntimeMode::Headless;
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.DeterministicClock = true;
@@ -308,16 +308,16 @@ TEST_CASE(
             glm::inverse(Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::RightLowerArm)].TPoseModelRotation);
 
         auto* Rag = W.TryGet<physics::RagdollComponent>(Ent);
-        auto* Trans = W.TryGet<world::TransformComponent>(Ent);
+        auto* Transform = W.TryGet<world::TransformComponent>(Ent);
         REQUIRE(Rag != nullptr);
-        REQUIRE(Trans != nullptr);
+        REQUIRE(Transform != nullptr);
         Rag->TuningProfile = "quick_recover";
         Rag->AutoRecoverWhenSettled = true;
 
         // Case A: Forward push (+Z) from upright facing +Z -> must land prone (RecoveringFront)
         // with upright yaw still facing +Z, and elbow bend/twist strictly bounded throughout!
-        Trans->Position = core::WorldPos64{BaseX, 0.05, 8.0};
-        Trans->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        Transform->Position = core::WorldPos64{BaseX, 0.05, 8.0};
+        Transform->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
         if (auto* Char = W.TryGet<physics::CharacterControllerComponent>(Ent)) {
             Char->State = physics::CharacterMovementState::Grounded;
             Char->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
@@ -342,11 +342,11 @@ TEST_CASE(
                 const core::Quat RelL = glm::normalize(glm::inverse(LUpperCanon) * LLowerCanon);
 
                 // In canonical T-pose, left forearm axis is +X and flexion rotates +X -> +Z around -Y.
-                const core::Vec3 ForearmDir = RelL * core::Vec3{1.0f, 0.0f, 0.0f};
-                const f32 BendRad = std::atan2(ForearmDir.z, ForearmDir.x);
+                const core::Vec3 ForearmDirection = RelL * core::Vec3{1.0f, 0.0f, 0.0f};
+                const f32 BendRad = std::atan2(ForearmDirection.z, ForearmDirection.x);
                 MaxLeftBendRad = std::max(MaxLeftBendRad, BendRad);
                 MinLeftBendRad = std::min(MinLeftBendRad, BendRad);
-                MaxOutOfPlaneDeflection = std::max(MaxOutOfPlaneDeflection, std::abs(ForearmDir.y));
+                MaxOutOfPlaneDeflection = std::max(MaxOutOfPlaneDeflection, std::abs(ForearmDirection.y));
 
                 // Undo pure flexion around -Y and measure residual forearm axial twist around +X.
                 const core::Quat PureFlex = glm::angleAxis(BendRad, core::Vec3{0.0f, -1.0f, 0.0f});
@@ -357,14 +357,14 @@ TEST_CASE(
                 const core::Quat RUpperCanon = glm::normalize(Poses[5].WorldRotation * InvRUpperT);
                 const core::Quat RLowerCanon = glm::normalize(Poses[6].WorldRotation * InvRLowerT);
                 const core::Quat RelR = glm::normalize(glm::inverse(RUpperCanon) * RLowerCanon);
-                const core::Vec3 RForearmDir = RelR * core::Vec3{-1.0f, 0.0f, 0.0f};
-                const f32 RBendRad = std::atan2(RForearmDir.z, -RForearmDir.x);
+                const core::Vec3 RForearmDirection = RelR * core::Vec3{-1.0f, 0.0f, 0.0f};
+                const f32 RBendRad = std::atan2(RForearmDirection.z, -RForearmDirection.x);
                 CHECK(RBendRad >= core::ToRadians(QuickRecover.HingeMinAngleDeg - core::Degrees{8.0f}).Value);
                 CHECK(RBendRad <= MaxElbowRad + glm::radians(8.0f));
             }
             if (Rag->IsRecovering() && ObservedRecoveryA == physics::RagdollState::Inactive) {
                 ObservedRecoveryA = Rag->State;
-                const core::Vec3 StandFwd = Trans->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
+                const core::Vec3 StandFwd = Transform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
                 CHECK(StandFwd.z > 0.70f);
             }
             if (ObservedRecoveryA != physics::RagdollState::Inactive && Rag->State == physics::RagdollState::Inactive) {
@@ -381,8 +381,8 @@ TEST_CASE(
         // Wait until fully back to Inactive/Grounded, then test Case B: Backward push (-Z) ->
         // must land supine (RecoveringBack) while STILL facing +Z!
         REQUIRE(Engine.StepFrames(30) == 30ULL);
-        Trans->Position = core::WorldPos64{BaseX, 0.05, 8.0};
-        Trans->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        Transform->Position = core::WorldPos64{BaseX, 0.05, 8.0};
+        Transform->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
         if (auto* Char = W.TryGet<physics::CharacterControllerComponent>(Ent)) {
             Char->State = physics::CharacterMovementState::Grounded;
             Char->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
@@ -397,7 +397,7 @@ TEST_CASE(
             REQUIRE(Engine.StepFrame());
             if (Rag->IsRecovering() && ObservedRecoveryB == physics::RagdollState::Inactive) {
                 ObservedRecoveryB = Rag->State;
-                const core::Vec3 StandFwd = Trans->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
+                const core::Vec3 StandFwd = Transform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
                 CHECK(StandFwd.z > 0.70f);
             }
             if (ObservedRecoveryB != physics::RagdollState::Inactive && Rag->State == physics::RagdollState::Inactive) {
@@ -429,7 +429,7 @@ TEST_CASE(
     Cfg.Mode = runtime::RuntimeMode::Headless;
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.DeterministicClock = true;
@@ -475,9 +475,9 @@ TEST_CASE(
 
     physics::RaycastQuery HitboxRay = DefaultRay;
     HitboxRay.LayerMask = physics::LayerBit(physics::PhysicsLayer::Hitbox);
-    const physics::RaycastHit HitboxRes = Phys.RaycastClosest(HitboxRay);
-    CHECK(HitboxRes.Hit);
-    CHECK(HitboxRes.Entity == HitboxEnt);
+    const physics::RaycastHit HitboxResult = Phys.RaycastClosest(HitboxRay);
+    CHECK(HitboxResult.Hit);
+    CHECK(HitboxResult.Entity == HitboxEnt);
 
     REQUIRE(Engine.StepFrames(45) == 45ULL);
     // Falling dynamic prop fell right through the y=2.0 Hitbox sphere down toward the floor!
@@ -569,9 +569,9 @@ TEST_CASE(
     REQUIRE(HeroRag->IsPhysicsActive());
     REQUIRE(Phys.FindRagdollLimbPoses(Hero).size() == physics::RagdollLimbCount);
 
-    std::string TuneErr;
+    std::string TuningError;
     REQUIRE(Phys.GetRagdollTuning()
-                .PatchFromJson(nlohmann::json{{"linear_damping", 0.65f}, {"total_mass_kg", 88.0f}}, TuneErr));
+                .PatchFromJson(nlohmann::json{{"linear_damping", 0.65f}, {"total_mass_kg", 88.0f}}, TuningError));
     REQUIRE(Engine.StepFrame());
     CHECK(HeroRag->IsPhysicsActive());
 
@@ -619,7 +619,7 @@ TEST_CASE(
         Cfg.Mode = runtime::RuntimeMode::Headless;
         Cfg.Graphics = runtime::GraphicsMode::Disabled;
         Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-        Cfg.ContentRootDir = GetContentDir().string();
+        Cfg.ContentRootDirectory = GetContentDirectory().string();
         Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
         Cfg.FixedTimestepSeconds = 1.0 / 60.0;
         Cfg.RandomSeed = 0x504C414E415F4D35ULL;
@@ -702,16 +702,16 @@ TEST_CASE(
         const world::EntityId EntB = EntitiesB[Idx];
         REQUIRE(EntA == EntB);
 
-        const auto* TransA = WorldA.TryGet<world::TransformComponent>(EntA);
-        const auto* TransB = WorldB.TryGet<world::TransformComponent>(EntB);
-        if (TransA != nullptr && TransB != nullptr) {
-            MaxPosError = std::max(MaxPosError, std::abs(TransA->Position.X - TransB->Position.X));
-            MaxPosError = std::max(MaxPosError, std::abs(TransA->Position.Y - TransB->Position.Y));
-            MaxPosError = std::max(MaxPosError, std::abs(TransA->Position.Z - TransB->Position.Z));
-            MaxRotError = std::max(MaxRotError, std::abs(TransA->Rotation.w - TransB->Rotation.w));
-            MaxRotError = std::max(MaxRotError, std::abs(TransA->Rotation.x - TransB->Rotation.x));
-            MaxRotError = std::max(MaxRotError, std::abs(TransA->Rotation.y - TransB->Rotation.y));
-            MaxRotError = std::max(MaxRotError, std::abs(TransA->Rotation.z - TransB->Rotation.z));
+        const auto* TransformA = WorldA.TryGet<world::TransformComponent>(EntA);
+        const auto* TransformB = WorldB.TryGet<world::TransformComponent>(EntB);
+        if (TransformA != nullptr && TransformB != nullptr) {
+            MaxPosError = std::max(MaxPosError, std::abs(TransformA->Position.X - TransformB->Position.X));
+            MaxPosError = std::max(MaxPosError, std::abs(TransformA->Position.Y - TransformB->Position.Y));
+            MaxPosError = std::max(MaxPosError, std::abs(TransformA->Position.Z - TransformB->Position.Z));
+            MaxRotError = std::max(MaxRotError, std::abs(TransformA->Rotation.w - TransformB->Rotation.w));
+            MaxRotError = std::max(MaxRotError, std::abs(TransformA->Rotation.x - TransformB->Rotation.x));
+            MaxRotError = std::max(MaxRotError, std::abs(TransformA->Rotation.y - TransformB->Rotation.y));
+            MaxRotError = std::max(MaxRotError, std::abs(TransformA->Rotation.z - TransformB->Rotation.z));
         }
 
         const auto* RagA = WorldA.TryGet<physics::RagdollComponent>(EntA);

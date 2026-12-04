@@ -21,7 +21,7 @@ namespace plana::agent {
 
 inline constexpr std::string_view AgentAuthMethod = "agent.auth";
 inline constexpr std::string_view AgentTokenEnvVar = "PLANA_AGENT_TOKEN";
-inline constexpr std::string_view AgentTokenDirEnvVar = "PLANA_AGENT_TOKEN_DIR";
+inline constexpr std::string_view AgentTokenDirectoryEnvVar = "PLANA_AGENT_TOKEN_DIR";
 
 // Per-user directory holding `<port>.token` files: `PLANA_AGENT_TOKEN_DIR` if set, else
 // `%LOCALAPPDATA%\PlanaEngine\agent` (Windows), `$XDG_RUNTIME_DIR/plana/agent`, or `~/.local/state/plana/agent`.

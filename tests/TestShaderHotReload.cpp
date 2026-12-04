@@ -21,7 +21,7 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetEngineShaderDir() {
+[[nodiscard]] std::filesystem::path GetEngineShaderDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return std::filesystem::path{PLANA_TEST_CONTENT_DIR}.parent_path() / "engine" / "render" / "shaders";
 #else
@@ -53,12 +53,13 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    const std::filesystem::path SourceDir = GetEngineShaderDir();
-    REQUIRE(std::filesystem::exists(SourceDir / "Triangle.slang"));
-    const std::filesystem::path ShaderDir = std::filesystem::temp_directory_path() / "plana_test_shader_hot_reload";
-    std::filesystem::remove_all(ShaderDir);
-    std::filesystem::copy(SourceDir, ShaderDir, std::filesystem::copy_options::recursive);
-    const std::filesystem::path TriangleSource = ShaderDir / "Triangle.slang";
+    const std::filesystem::path SourceDirectory = GetEngineShaderDirectory();
+    REQUIRE(std::filesystem::exists(SourceDirectory / "Triangle.slang"));
+    const std::filesystem::path ShaderDirectory =
+        std::filesystem::temp_directory_path() / "plana_test_shader_hot_reload";
+    std::filesystem::remove_all(ShaderDirectory);
+    std::filesystem::copy(SourceDirectory, ShaderDirectory, std::filesystem::copy_options::recursive);
+    const std::filesystem::path TriangleSource = ShaderDirectory / "Triangle.slang";
     const std::string Original = ReadText(TriangleSource);
     const std::string OriginalReturn = "return float4(Input.Color, 1.0);";
     REQUIRE(Original.find(OriginalReturn) != std::string::npos);
@@ -72,17 +73,17 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     Cfg.Window.Height = 120;
     Cfg.DeterministicClock = true;
     Cfg.EnableShaderHotReload = true;
-    Cfg.ShaderSearchDir = ShaderDir.string();
+    Cfg.ShaderSearchDirectory = ShaderDirectory.string();
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(Cfg) || !Engine.IsGraphicsActive()) {
         core::Logger::SetConsoleEnabled(PrevConsole);
-        std::filesystem::remove_all(ShaderDir);
+        std::filesystem::remove_all(ShaderDirectory);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 device for the shader Hot Reload test");
     }
     render::Renderer* Renderer = Engine.GetRenderer();
     REQUIRE(Renderer != nullptr);
-    REQUIRE(std::filesystem::equivalent(Renderer->GetShaderDirectory(), ShaderDir));
+    REQUIRE(std::filesystem::equivalent(Renderer->GetShaderDirectory(), ShaderDirectory));
     REQUIRE(Engine.Inspect()["stats"]["shader_files_watched"].get<u64>() > 0u);
 
     REQUIRE(Engine.StepFrame());
@@ -137,5 +138,5 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);
-    std::filesystem::remove_all(ShaderDir);
+    std::filesystem::remove_all(ShaderDirectory);
 }

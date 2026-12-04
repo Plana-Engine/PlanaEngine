@@ -221,23 +221,24 @@ void Runtime::WatchShaderSources() {
     if (!Enabled || !Self->RendererLayer) {
         return;
     }
-    const std::filesystem::path ShaderDir(Self->RendererLayer->GetShaderDirectory());
+    const std::filesystem::path ShaderDirectory(Self->RendererLayer->GetShaderDirectory());
     std::error_code Ec;
-    if (ShaderDir.empty() || !std::filesystem::is_directory(ShaderDir, Ec)) {
+    if (ShaderDirectory.empty() || !std::filesystem::is_directory(ShaderDirectory, Ec)) {
         return;
     }
     std::vector<std::filesystem::path> Sources;
-    for (const auto& Entry : std::filesystem::recursive_directory_iterator(ShaderDir, Ec)) {
+    for (const auto& Entry : std::filesystem::recursive_directory_iterator(ShaderDirectory, Ec)) {
         if (Entry.is_regular_file(Ec) && Entry.path().extension() == ".slang") {
             Sources.push_back(Entry.path());
         }
     }
     std::ranges::sort(Sources);
     for (const std::filesystem::path& Source : Sources) {
-        const std::string Logical = "shaders/" + std::filesystem::relative(Source, ShaderDir, Ec).generic_string();
+        const std::string Logical =
+            "shaders/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
         (void)Self->ShaderWatcher.WatchFile(Logical, Source.string());
     }
-    PLANA_LOG_INFO("HotReload", "Watching {} shader sources in '{}'", Sources.size(), ShaderDir.generic_string());
+    PLANA_LOG_INFO("HotReload", "Watching {} shader sources in '{}'", Sources.size(), ShaderDirectory.generic_string());
 }
 
 u32 Runtime::PollShaderHotReload() {

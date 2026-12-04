@@ -23,9 +23,9 @@ struct CliOptions {
     bool SceneExplicit = false;
     bool StartEmptyWorldScene = false;
     std::string SceneFilePath;
-    std::string ContentRootDir;
+    std::string ContentRootDirectory;
     std::string TuningConfigPath;
-    std::string CaptureDir;
+    std::string CaptureDirectory;
     bool EnableHotReload = true;
     std::optional<u32> HotReloadPollIntervalMs;
 

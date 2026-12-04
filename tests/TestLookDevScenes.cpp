@@ -22,7 +22,7 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetContentDir() {
+[[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -30,7 +30,7 @@ using namespace plana;
 #endif
 }
 
-[[nodiscard]] std::filesystem::path GetGoldenDir() {
+[[nodiscard]] std::filesystem::path GetGoldenDirectory() {
 #if defined(PLANA_TEST_GOLDEN_DIR)
     return {PLANA_TEST_GOLDEN_DIR};
 #else
@@ -45,7 +45,7 @@ using namespace plana;
     Cfg.Graphics = runtime::GraphicsMode::Enabled;
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath = "engine://scenes/lookdev_" + std::string(Preset) + ".scene.json";
     Cfg.Window.Width = Width;
     Cfg.Window.Height = Height;
@@ -138,7 +138,7 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
 
     for (const GoldenShot& Item : Goldens) {
         DYNAMIC_SECTION("Golden " << Item.Golden) {
-            const std::filesystem::path GoldenPath = GetGoldenDir() / Item.Golden;
+            const std::filesystem::path GoldenPath = GetGoldenDirectory() / Item.Golden;
             const bool Exists = std::filesystem::exists(GoldenPath);
             if (!Exists && !Capture) {
                 core::Logger::SetConsoleEnabled(PrevConsole);

@@ -316,12 +316,12 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->FrameAllocator = std::make_unique<core::LinearAllocator>(ArenaBytes);
 
     platform::VfsConfig VfsCfg{};
-    VfsCfg.CustomContentRoot = Self->Config.ContentRootDir;
-    VfsCfg.CaptureDir = Self->Config.CaptureDir;
+    VfsCfg.CustomContentRoot = Self->Config.ContentRootDirectory;
+    VfsCfg.CaptureDirectory = Self->Config.CaptureDirectory;
     // The game module's own content folder (games/<project>/content) becomes 'game://'.
     VfsCfg.GameProjectName =
         (Self->Config.GameModule != nullptr) ? std::string(Self->Config.GameModule->GetProjectName()) : std::string{};
-    VfsCfg.GameContentRoot = Self->Config.GameContentRootDir;
+    VfsCfg.GameContentRoot = Self->Config.GameContentRootDirectory;
     VfsCfg.AllowPhysicalPathFallback = Self->Config.AllowPhysicalPaths;
     // Every failure below unwinds through this one rollback, which tears down exactly the stages
     // that came up (in reverse order), so a failed Initialize leaves the Runtime re-initializable.
@@ -398,9 +398,9 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             if (!Self->Vfs.Exists(Entry.ConfigPath)) {
                 continue;
             }
-            std::string Err;
-            if (!Entry.LoadFromFileFn(Self->Vfs, Entry.ConfigPath, Err)) {
-                PLANA_LOG_WARN("Runtime", "Optional config '{}' failed validation: {}", Entry.ConfigPath, Err);
+            std::string Error;
+            if (!Entry.LoadFromFileFn(Self->Vfs, Entry.ConfigPath, Error)) {
+                PLANA_LOG_WARN("Runtime", "Optional config '{}' failed validation: {}", Entry.ConfigPath, Error);
                 continue;
             }
             if (Self->Config.EnableHotReload) {
@@ -465,7 +465,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         RenderCfg.DemoScene = Self->Config.DemoScene;
         RenderCfg.TargetPlatform = &Self->PlatformLayer;
         RenderCfg.Assets = &Self->Assets;
-        RenderCfg.ShaderSearchDir = Self->Config.ShaderSearchDir;
+        RenderCfg.ShaderSearchDirectory = Self->Config.ShaderSearchDirectory;
 
         if (CandidateRenderer->Initialize(RenderCfg)) {
             Self->RendererLayer = std::move(CandidateRenderer);
@@ -492,31 +492,31 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     // Load optional declarative tuning config (or default engine://config/engine_tuning.json if present).
     if (!Self->Config.TuningConfigPath.empty()) {
-        std::string TuningErr;
-        if (!LoadTuning(Self->Config.TuningConfigPath, TuningErr)) {
+        std::string TuningError;
+        if (!LoadTuning(Self->Config.TuningConfigPath, TuningError)) {
             PLANA_LOG_ERROR(
                 "Runtime",
                 "Failed to load tuning config '{}': {}",
                 Self->Config.TuningConfigPath,
-                TuningErr
+                TuningError
             );
             Shutdown();
             return false;
         }
     } else if (Self->Vfs.Exists("engine://config/engine_tuning.json")) {
-        std::string IgnoredErr;
-        (void)LoadTuning("engine://config/engine_tuning.json", IgnoredErr);
+        std::string IgnoredError;
+        (void)LoadTuning("engine://config/engine_tuning.json", IgnoredError);
     }
 
     // Load optional initial .scene.json if provided.
     if (!Self->Config.InitialScenePath.empty()) {
-        std::string SceneErr;
-        if (!LoadScene(Self->Config.InitialScenePath, SceneErr)) {
+        std::string SceneError;
+        if (!LoadScene(Self->Config.InitialScenePath, SceneError)) {
             PLANA_LOG_ERROR(
                 "Runtime",
                 "Failed to load initial scene '{}': {}",
                 Self->Config.InitialScenePath,
-                SceneErr
+                SceneError
             );
             Shutdown();
             return false;
@@ -844,8 +844,8 @@ bool Runtime::StepFrame() {
     CurrentStageMs[static_cast<usize>(FrameStage::Input)] += StageTimer.LapSeconds() * 1000.0;
 
     // 2. Fixed-timestep simulation pipeline
-    const core::FixedStepResult StepRes = Self->Stepper.Advance(FrameDt);
-    for (u32 TickOffset = 0; TickOffset < StepRes.Ticks; ++TickOffset) {
+    const core::FixedStepResult StepResult = Self->Stepper.Advance(FrameDt);
+    for (u32 TickOffset = 0; TickOffset < StepResult.Ticks; ++TickOffset) {
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
         // A paused tick runs every system with zero dt; a requested single step runs at normal speed.
         const bool SteppingWhilePaused = Self->SimulationPaused && Self->PendingSimulationSteps > 0;
@@ -933,13 +933,13 @@ bool Runtime::StepFrame() {
         ++Self->Stats.SimTicksExecuted;
     }
 
-    if (StepRes.Ticks == 0 && Self->Config.DemoScene == render::DemoSceneKind::WorldScene) {
+    if (StepResult.Ticks == 0 && Self->Config.DemoScene == render::DemoSceneKind::WorldScene) {
         Self->Anim.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, UseDeterministicDt);
     }
 
     // 3. Render extraction & submission pipeline
     Context.SimTick = Self->Stats.SimTicksExecuted;
-    Context.InterpolationAlpha = StepRes.Alpha;
+    Context.InterpolationAlpha = StepResult.Alpha;
     StageTimer.Reset();
     {
         PLANA_PROFILE_SCOPE("Stage::RenderSync");

@@ -30,7 +30,7 @@ struct ScreenOcclusionPushConstants {
     uint AoSliceCount;
     uint AoStepsPerSlice;
     float ContactLengthM;
-    float4 SunDirView;    // xyz = unit direction toward the sun in this file's view space
+    float4 SunDirectionView;    // xyz = unit direction toward the sun in this file's view space
     float2 JitterNdc;     // TAA projection jitter in NDC (subtracted before reconstruction)
     float2 Reserved;
 };
@@ -186,7 +186,7 @@ float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
 }
 
 float ComputeContactShadow(float3 P, float3 N, float Noise) {
-    float3 L = Push.SunDirView.xyz;
+    float3 L = Push.SunDirectionView.xyz;
     float NdotL = dot(N, L);
     if (NdotL <= 0.0) {
         return 1.0; // facing away: the regular N.L shading already darkens it

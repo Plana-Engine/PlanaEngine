@@ -49,20 +49,20 @@ public:
         std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) const = 0;
-    virtual bool PatchOrEmplaceJson(
+    [[nodiscard]] virtual bool PatchOrEmplaceJson(
         EntityId Entity,
         const nlohmann::json& Json,
         std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) = 0;
-    virtual bool SerializeEntityJson(
+    [[nodiscard]] virtual bool SerializeEntityJson(
         EntityId Entity,
         nlohmann::json& OutJson,
         core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
     ) const = 0;
     [[nodiscard]] virtual nlohmann::json SerializeDefaultJson() const = 0;
     [[nodiscard]] virtual std::unique_ptr<IComponentPool> CloneEmpty() const = 0;
-    virtual bool Remove(EntityId Entity) = 0;
+    [[nodiscard]] virtual bool Remove(EntityId Entity) = 0;
     virtual void Clear() = 0;
 
     virtual void LockIteration() noexcept = 0;
@@ -188,7 +188,7 @@ public:
         return Descriptor.PatchFromJson(&Staged, Json, OutError, RequiredFlag);
     }
 
-    bool PatchOrEmplaceJson(
+    [[nodiscard]] bool PatchOrEmplaceJson(
         EntityId Entity,
         const nlohmann::json& Json,
         std::string& OutError,
@@ -211,7 +211,7 @@ public:
         return true;
     }
 
-    bool SerializeEntityJson(
+    [[nodiscard]] bool SerializeEntityJson(
         EntityId Entity,
         nlohmann::json& OutJson,
         core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
@@ -233,7 +233,7 @@ public:
         return std::make_unique<ComponentPool<ComponentType>>(Descriptor);
     }
 
-    bool Remove(EntityId Entity) override {
+    [[nodiscard]] bool Remove(EntityId Entity) override {
         PLANA_ASSERT(
             ActiveIterationLocks == 0,
             "Cannot remove components from a ComponentPool while iterating it in "

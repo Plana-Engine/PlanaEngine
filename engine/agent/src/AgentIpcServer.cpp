@@ -472,10 +472,10 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     Impl->AuthToken = Config.AuthToken.empty() ? GenerateAgentAuthToken() : Config.AuthToken;
     Impl->TokenFilePath.clear();
     if (Config.WriteTokenFile) {
-        const std::filesystem::path TokenDir = Config.TokenDirectory.empty()
+        const std::filesystem::path TokenDirectory = Config.TokenDirectory.empty()
             ? GetDefaultAgentTokenDirectory()
             : std::filesystem::path(Config.TokenDirectory);
-        const std::filesystem::path TokenPath = GetAgentTokenFilePath(TokenDir, Impl->BoundPort);
+        const std::filesystem::path TokenPath = GetAgentTokenFilePath(TokenDirectory, Impl->BoundPort);
         if (!WriteAgentTokenFile(TokenPath, Impl->AuthToken)) {
             ShutdownAndCloseSocket(Impl->ListenSocket);
             ReleaseSocketSubsystem();

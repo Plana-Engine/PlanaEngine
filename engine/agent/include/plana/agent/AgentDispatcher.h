@@ -24,7 +24,7 @@ enum class AgentToolKind : u8 {
 
 [[nodiscard]] const char* AgentToolKindToString(AgentToolKind Kind) noexcept;
 
-struct AgentToolSpec {
+struct AgentToolSpecification {
     std::string McpName;
     std::string RpcMethod;
     AgentToolKind Kind = AgentToolKind::Control;
@@ -66,38 +66,78 @@ public:
         std::string& OutErrorMessage
     );
 
-    [[nodiscard]] std::vector<AgentToolSpec> BuildToolCatalog() const;
-    [[nodiscard]] static std::vector<AgentToolSpec> BuildDefaultToolCatalog();
+    [[nodiscard]] std::vector<AgentToolSpecification> BuildToolCatalog() const;
+    [[nodiscard]] static std::vector<AgentToolSpecification> BuildDefaultToolCatalog();
 
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
-    bool HandleWorldQuery(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleSubsystemInspect(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleEntitySpawn(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleEntityPatch(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleSimStep(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleRenderCapture(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleCaptureRead(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleCaptureRestore(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleWorldQuery(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleSubsystemInspect(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    [[nodiscard]] bool HandleEntitySpawn(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    [[nodiscard]] bool HandleEntityPatch(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    [[nodiscard]] bool HandleSimStep(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleRenderCapture(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    [[nodiscard]] bool HandleCaptureRead(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    [[nodiscard]] bool HandleCaptureRestore(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
     // Reads the capture metadata JSON of the PNG named by Params["path"] (logical VFS path).
-    bool ReadCaptureMetadataParam(const nlohmann::json& Params, nlohmann::json& OutMetadata, std::string& OutError);
-    bool HandlePerfSnapshot(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleSceneLoad(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleSceneSave(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleSceneReload(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleSceneClear(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleTuningGet(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleTuningPatch(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    bool HandleMaterial(
+    [[nodiscard]] bool ReadCaptureMetadataParam(
+        const nlohmann::json& Params,
+        nlohmann::json& OutMetadata,
+        std::string& OutError
+    );
+    [[nodiscard]] bool HandlePerfSnapshot(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    [[nodiscard]] bool HandleSceneLoad(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleSceneSave(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleSceneReload(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    [[nodiscard]] bool HandleSceneClear(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleTuningGet(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleTuningPatch(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    [[nodiscard]] bool HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleMaterial(
         std::string_view Action,
         const nlohmann::json& Params,
         nlohmann::json& OutResult,
         std::string& OutError
     );
     // timeline.play / pause / seek / inspect; Action is the part after "timeline.".
-    bool HandleTimeline(
+    [[nodiscard]] bool HandleTimeline(
         std::string_view Action,
         const nlohmann::json& Params,
         nlohmann::json& OutResult,
@@ -105,8 +145,8 @@ private:
     );
 
     // sim.step "observe": validated before stepping, built after the frames ran.
-    [[nodiscard]] static bool ValidateObserveSpec(const nlohmann::json& Spec, std::string& OutError);
-    [[nodiscard]] nlohmann::json BuildObservation(const nlohmann::json& Spec);
+    [[nodiscard]] static bool ValidateObserveSpecification(const nlohmann::json& Specification, std::string& OutError);
+    [[nodiscard]] nlohmann::json BuildObservation(const nlohmann::json& Specification);
 
     runtime::Runtime& TargetRuntime;
     u64 RequestsHandled = 0;

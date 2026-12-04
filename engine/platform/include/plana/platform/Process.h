@@ -21,6 +21,6 @@ struct ProcessLaunchRequest {
 // Starts Request as an independent process in the current working directory and returns without
 // waiting. The child inherits this process's stdin/stdout/stderr, so a launcher that redirected this
 // process's output keeps capturing the successor's log.
-bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& OutError);
+[[nodiscard]] bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& OutError);
 
 }  // namespace plana::platform

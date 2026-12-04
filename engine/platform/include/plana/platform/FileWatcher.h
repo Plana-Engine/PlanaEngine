@@ -28,7 +28,7 @@ public:
     FileWatcher(const FileWatcher&) = delete;
     FileWatcher& operator=(const FileWatcher&) = delete;
 
-    bool WatchFile(std::string_view LogicalPath, std::string_view PhysicalPath);
+    [[nodiscard]] bool WatchFile(std::string_view LogicalPath, std::string_view PhysicalPath);
     void UnwatchFile(std::string_view LogicalPath);
     void Clear();
 

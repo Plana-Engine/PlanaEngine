@@ -31,7 +31,7 @@ using namespace plana;
 
 constexpr const char* StageScene = "engine://scenes/m8_stage_timeline.scene.json";
 
-[[nodiscard]] std::filesystem::path GetContentDir() {
+[[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -39,7 +39,7 @@ constexpr const char* StageScene = "engine://scenes/m8_stage_timeline.scene.json
 #endif
 }
 
-[[nodiscard]] std::filesystem::path GetGoldenDir() {
+[[nodiscard]] std::filesystem::path GetGoldenDirectory() {
 #if defined(PLANA_TEST_GOLDEN_DIR)
     return {PLANA_TEST_GOLDEN_DIR};
 #else
@@ -54,7 +54,7 @@ constexpr const char* StageScene = "engine://scenes/m8_stage_timeline.scene.json
     Cfg.Graphics = Graphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
     Cfg.EnableGpuValidation = Graphics;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath = StageScene;
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.DeterministicClock = true;
@@ -98,12 +98,12 @@ struct Silence {
 }
 
 [[nodiscard]] core::Vec3 CameraPosition(runtime::Runtime& Engine) {
-    const auto* Trans = Engine.GetWorld().TryGet<world::TransformComponent>(FindNamed(Engine, "TimelineCamera"));
-    REQUIRE(Trans != nullptr);
+    const auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(FindNamed(Engine, "TimelineCamera"));
+    REQUIRE(Transform != nullptr);
     return core::Vec3{
-        static_cast<f32>(Trans->Position.X),
-        static_cast<f32>(Trans->Position.Y),
-        static_cast<f32>(Trans->Position.Z),
+        static_cast<f32>(Transform->Position.X),
+        static_cast<f32>(Transform->Position.Y),
+        static_cast<f32>(Transform->Position.Z),
     };
 }
 
@@ -250,7 +250,7 @@ TEST_CASE("M8 stage timeline golden images at fixed audio clock times", "[render
     const bool Capture = test::IsGoldenCaptureRequested();
     bool AnyGolden = Capture;
     for (const Shot& Item : Shots) {
-        AnyGolden = AnyGolden || std::filesystem::exists(GetGoldenDir() / Item.Golden);
+        AnyGolden = AnyGolden || std::filesystem::exists(GetGoldenDirectory() / Item.Golden);
     }
     if (!AnyGolden) {
         SKIP("Goldens not captured yet (set PLANA_CAPTURE_GOLDENS=1 on the reference PC): m8_stage_t*_320x240.png");
@@ -263,7 +263,7 @@ TEST_CASE("M8 stage timeline golden images at fixed audio clock times", "[render
     const bool Software = Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     for (const Shot& Item : Shots) {
         INFO("golden " << Item.Golden);
-        const std::filesystem::path GoldenPath = GetGoldenDir() / Item.Golden;
+        const std::filesystem::path GoldenPath = GetGoldenDirectory() / Item.Golden;
         const bool Exists = std::filesystem::exists(GoldenPath);
         if (!Exists && !Capture) {
             continue;

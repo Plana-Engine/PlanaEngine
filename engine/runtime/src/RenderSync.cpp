@@ -144,15 +144,17 @@ void ExtractLights(RenderExtractContext& Ctx, f32 Exposure) {
     Scene.LocalLightSettings.ShadowAtlasResolution =
         static_cast<u32>(std::clamp(EngineParams.LocalShadowAtlasResolution, 512, 8192));
     Ctx.ActiveWorld.EachDeterministic<world::TransformComponent, world::PointLightComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::PointLightComponent& Light) {
+        [&](world::EntityId Entity,
+            const world::TransformComponent& Transform,
+            const world::PointLightComponent& Light) {
             if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
             }
             Scene.LocalLights.push_back(
                 render::RenderLocalLight{
                     .Type = render::RenderLocalLightType::Point,
-                    .WorldPosition = Trans.Position,
-                    .Direction = Trans.GetForward(),
+                    .WorldPosition = Transform.Position,
+                    .Direction = Transform.GetForward(),
                     .Color = Light.Color,
                     .Intensity = world::light_units::CandelaFromLumens(Light.IntensityLm) * Exposure,
                     .RangeM = Light.RangeM,
@@ -167,7 +169,9 @@ void ExtractLights(RenderExtractContext& Ctx, f32 Exposure) {
         }
     );
     Ctx.ActiveWorld.EachDeterministic<world::TransformComponent, world::SpotLightComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::SpotLightComponent& Light) {
+        [&](world::EntityId Entity,
+            const world::TransformComponent& Transform,
+            const world::SpotLightComponent& Light) {
             if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
             }
@@ -177,8 +181,8 @@ void ExtractLights(RenderExtractContext& Ctx, f32 Exposure) {
             Scene.LocalLights.push_back(
                 render::RenderLocalLight{
                     .Type = render::RenderLocalLightType::Spot,
-                    .WorldPosition = Trans.Position,
-                    .Direction = Trans.GetForward(),
+                    .WorldPosition = Transform.Position,
+                    .Direction = Transform.GetForward(),
                     .Color = Light.Color,
                     .Intensity = world::light_units::CandelaFromLumens(Light.IntensityLm) * Exposure,
                     .RangeM = Light.RangeM,
@@ -206,7 +210,9 @@ void ExtractStaticMeshes(RenderExtractContext& Ctx, render::MotionHistoryCache& 
 
     std::vector<render::RenderObject> CookedMeshObjects;
     Ctx.ActiveWorld.EachDeterministic<world::TransformComponent, world::StaticMeshComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::StaticMeshComponent& Mesh) {
+        [&](world::EntityId Entity,
+            const world::TransformComponent& Transform,
+            const world::StaticMeshComponent& Mesh) {
             if (!Mesh.Visible || Mesh.MeshAssetPath.empty()) {
                 return;
             }
@@ -214,9 +220,9 @@ void ExtractStaticMeshes(RenderExtractContext& Ctx, render::MotionHistoryCache& 
             if (Mesh.WireframeDebug) {
                 world::DebugDrawBuffer TempWire;
                 TempWire.AddWireBox(
-                    Trans.Position,
-                    Trans.Scale * 0.5f,
-                    Trans.Rotation,
+                    Transform.Position,
+                    Transform.Scale * 0.5f,
+                    Transform.Rotation,
                     core::Vec4{1.0f, 0.90f, 0.20f, 1.0f},
                     true,
                     1
@@ -235,9 +241,9 @@ void ExtractStaticMeshes(RenderExtractContext& Ctx, render::MotionHistoryCache& 
 
             render::RenderObject Obj{};
             Obj.EntityId = Entity.Pack64();
-            Obj.WorldPosition = Trans.Position;
-            Obj.Rotation = Trans.Rotation;
-            Obj.Scale = Trans.Scale;
+            Obj.WorldPosition = Transform.Position;
+            Obj.Rotation = Transform.Rotation;
+            Obj.Scale = Transform.Scale;
             Obj.TintColor = Mesh.TintColor;
             Obj.UvScale = Mesh.UvScale;
             Obj.CastShadows = Mesh.CastShadows;
@@ -334,7 +340,7 @@ bool ResolveSkinnedPoseOwner(
     world::EntityId Entity,
     const anim::SkeletalMeshComponent& SkelMesh,
     world::EntityId& PoseOwner,
-    const world::TransformComponent*& EffectiveTrans
+    const world::TransformComponent*& EffectiveTransform
 ) {
     if (SkelMesh.MasterPose.IsSet()) {
         const world::EntityId MasterEnt = Ctx.ActiveWorld.Resolve(SkelMesh.MasterPose);
@@ -351,8 +357,8 @@ bool ResolveSkinnedPoseOwner(
             }
             if (CompatibleMaster) {
                 PoseOwner = MasterEnt;
-                if (const auto* MasterTrans = Ctx.ActiveWorld.TryGet<world::TransformComponent>(MasterEnt)) {
-                    EffectiveTrans = MasterTrans;
+                if (const auto* MasterTransform = Ctx.ActiveWorld.TryGet<world::TransformComponent>(MasterEnt)) {
+                    EffectiveTransform = MasterTransform;
                 }
             } else {
                 const auto* NameComp = Ctx.ActiveWorld.TryGet<world::NameComponent>(Entity);
@@ -376,7 +382,7 @@ void ComputeFaceFrame(
     RenderExtractContext& Ctx,
     const ToonLookParams& ToonParams,
     world::EntityId PoseOwner,
-    const world::TransformComponent* EffectiveTrans,
+    const world::TransformComponent* EffectiveTransform,
     bool& HasFaceFrame,
     core::WorldPos64& FaceCenterWorld,
     core::Vec3& FaceForward,
@@ -387,15 +393,15 @@ void ComputeFaceFrame(
         const auto ModelMats = Ctx.Anim.FindModelSpaceMatrices(PoseOwner);
         const i32 HeadJoint = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].JointIndex;
         if (HeadJoint >= 0 && std::cmp_less(HeadJoint, ModelMats.size())) {
-            const core::Mat4 EntityMat =
-                glm::mat4_cast(EffectiveTrans->Rotation) * glm::scale(core::Mat4{1.0f}, EffectiveTrans->Scale);
-            const core::Mat4 HeadMat = EntityMat * ModelMats[static_cast<usize>(HeadJoint)];
+            const core::Mat4 EntityMatrix =
+                glm::mat4_cast(EffectiveTransform->Rotation) * glm::scale(core::Mat4{1.0f}, EffectiveTransform->Scale);
+            const core::Mat4 HeadMatrix = EntityMatrix * ModelMats[static_cast<usize>(HeadJoint)];
             // Head joint axes are rig specific (VRM 0.x joints keep their -Z facing local frame),
             // so rotate the character-space bind axes (+Z forward, +X right, +Y up) by the
             // head's rotation delta from its bind pose instead of reading joint axes directly.
             const core::Mat3 BindRot =
                 glm::mat3_cast(Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].BindModelRotation);
-            core::Mat3 CurrentRot{HeadMat};
+            core::Mat3 CurrentRot{HeadMatrix};
             for (int Col = 0; Col < 3; ++Col) {
                 const f32 ColLen = glm::length(CurrentRot[Col]);
                 CurrentRot[Col] = (ColLen > 1e-6f) ? (CurrentRot[Col] / ColLen) : core::Mat3{1.0f}[Col];
@@ -403,11 +409,11 @@ void ComputeFaceFrame(
             const core::Mat3 BindToCurrent = CurrentRot * glm::transpose(BindRot);
             const core::Vec3 HeadUp = BindToCurrent * core::Vec3{0.0f, 1.0f, 0.0f};
             const f32 UpLen = glm::length(HeadUp);
-            const f32 ScaleY = std::max(std::abs(EffectiveTrans->Scale.y), 1e-4f);
+            const f32 ScaleY = std::max(std::abs(EffectiveTransform->Scale.y), 1e-4f);
             if (UpLen > 1e-6f) {
                 const core::Vec3 CenterOffset =
-                    core::Vec3{HeadMat[3]} + (HeadUp / UpLen) * (ToonParams.Shading.FaceCenterHeightM * ScaleY);
-                FaceCenterWorld = EffectiveTrans->Position;
+                    core::Vec3{HeadMatrix[3]} + (HeadUp / UpLen) * (ToonParams.Shading.FaceCenterHeightM * ScaleY);
+                FaceCenterWorld = EffectiveTransform->Position;
                 FaceCenterWorld.X += static_cast<f64>(CenterOffset.x);
                 FaceCenterWorld.Y += static_cast<f64>(CenterOffset.y);
                 FaceCenterWorld.Z += static_cast<f64>(CenterOffset.z);
@@ -495,7 +501,7 @@ void AppendSkeletalMeshObjects(
     const ToonLookParams& ToonParams,
     std::unordered_map<u64, SharedBonePaletteSlice>& SharedPalettesByOwner,
     world::EntityId Entity,
-    const world::TransformComponent& Trans,
+    const world::TransformComponent& Transform,
     const anim::SkeletalMeshComponent& SkelMesh
 ) {
     render::RenderScene& Scene = Ctx.Scene;
@@ -515,8 +521,8 @@ void AppendSkeletalMeshObjects(
     Scene.UsePbrPipeline = true;
 
     world::EntityId PoseOwner = Entity;
-    const world::TransformComponent* EffectiveTrans = &Trans;
-    if (!ResolveSkinnedPoseOwner(Ctx, Entity, SkelMesh, PoseOwner, EffectiveTrans)) {
+    const world::TransformComponent* EffectiveTransform = &Transform;
+    if (!ResolveSkinnedPoseOwner(Ctx, Entity, SkelMesh, PoseOwner, EffectiveTransform)) {
         return;
     }
 
@@ -560,7 +566,7 @@ void AppendSkeletalMeshObjects(
         Ctx,
         ToonParams,
         PoseOwner,
-        EffectiveTrans,
+        EffectiveTransform,
         HasFaceFrame,
         FaceCenterWorld,
         FaceForward,
@@ -577,9 +583,9 @@ void AppendSkeletalMeshObjects(
         Obj.EntityId = Entity.Pack64();
         Obj.CookedMeshPath = std::string(MeshPath);
         Obj.MaterialOverridePath = SkelMesh.MaterialOverridePath;
-        Obj.WorldPosition = EffectiveTrans->Position;
-        Obj.Rotation = EffectiveTrans->Rotation;
-        Obj.Scale = EffectiveTrans->Scale;
+        Obj.WorldPosition = EffectiveTransform->Position;
+        Obj.Rotation = EffectiveTransform->Rotation;
+        Obj.Scale = EffectiveTransform->Scale;
         Obj.TintColor = SkelMesh.TintColor;
         Obj.UvScale = SkelMesh.UvScale;
         Obj.CastShadows = SkelMesh.CastShadows;
@@ -638,9 +644,9 @@ void ExtractSkeletalMeshes(
     std::unordered_map<u64, SharedBonePaletteSlice> SharedPalettesByOwner;
     Ctx.ActiveWorld.EachDeterministic<world::TransformComponent, anim::SkeletalMeshComponent>(
         [&](world::EntityId Entity,
-            const world::TransformComponent& Trans,
+            const world::TransformComponent& Transform,
             const anim::SkeletalMeshComponent& SkelMesh) {
-            AppendSkeletalMeshObjects(Ctx, Motion, ToonParams, SharedPalettesByOwner, Entity, Trans, SkelMesh);
+            AppendSkeletalMeshObjects(Ctx, Motion, ToonParams, SharedPalettesByOwner, Entity, Transform, SkelMesh);
         }
     );
 }
@@ -745,15 +751,15 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     Scene.PostProcess.CameraExposureEv100 = world::CameraComponent{}.ExposureEv100;
     f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
     Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Trans, const world::CameraComponent& Cam) {
+        [&](world::EntityId Entity, const world::TransformComponent& Transform, const world::CameraComponent& Cam) {
             if (FoundPrimaryCamera) {
                 return;
             }
             if (Cam.Primary || !FoundAnyCamera) {
                 Scene.CameraCutKey = MakeCameraCutKey(Entity, Cam.CutSerial);
-                Scene.Camera.WorldOrigin = Trans.Position;
-                Scene.Camera.Forward = Trans.GetForward();
-                Scene.Camera.Up = Trans.GetUp();
+                Scene.Camera.WorldOrigin = Transform.Position;
+                Scene.Camera.Forward = Transform.GetForward();
+                Scene.Camera.Up = Transform.GetUp();
                 Scene.Camera.FovYRadians =
                     core::ToRadians(std::clamp(Cam.FovYDegrees, core::Degrees{5.0f}, core::Degrees{150.0f})).Value;
                 Scene.Camera.NearPlane = std::max(0.01f, Cam.NearPlane);
@@ -766,7 +772,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                     if (Cam.CurrentFocusDistanceM > 0.0f) {
                         FocusDistance = Cam.CurrentFocusDistanceM;
                     } else {
-                        (void)ComputeCameraFocusTargetDistance(Trans, Cam, FocusDistance);
+                        (void)ComputeCameraFocusTargetDistance(Transform, Cam, FocusDistance);
                     }
                 }
                 Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FocusDistance);

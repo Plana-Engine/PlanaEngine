@@ -81,12 +81,12 @@ struct VmdCookSummary {
 
 [[nodiscard]] bool IsVmdExtension(std::string_view Extension);
 
-// Cooks VmdPhysicalPath against ModelGltfPhysicalPath into OutputCookedPhysicalDir/<content hash>.passet and
+// Cooks VmdPhysicalPath against ModelGltfPhysicalPath into OutputCookedPhysicalDirectory/<content hash>.passet and
 // merges its manifest entry (kind "Animation").
 [[nodiscard]] VmdCookSummary CookVmdFile(
     std::string_view VmdPhysicalPath,
     std::string_view ModelGltfPhysicalPath,
-    std::string_view OutputCookedPhysicalDir,
+    std::string_view OutputCookedPhysicalDirectory,
     const VmdCookOptions& Options = {}
 );
 

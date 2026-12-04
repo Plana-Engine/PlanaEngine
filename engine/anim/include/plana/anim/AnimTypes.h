@@ -26,7 +26,7 @@ struct TwoBoneIkTarget {
     i32 MidJointIndex = -1;
     i32 EndJointIndex = -1;
     core::Vec3 TargetModelPos{0.0f, 0.0f, 0.0f};
-    core::Vec3 PoleVectorModelDir{0.0f, 0.0f, 1.0f};
+    core::Vec3 PoleVectorModelDirection{0.0f, 0.0f, 1.0f};
     f32 Weight = 1.0f;
 
     // Optional end-joint orientation alignment (e.g. ankle ground normal pitch/roll or hand grip).

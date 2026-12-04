@@ -37,7 +37,7 @@ public:
     DevToolsSession(const DevToolsSession&) = delete;
     DevToolsSession& operator=(const DevToolsSession&) = delete;
 
-    bool Initialize(runtime::Runtime& TargetRuntime, const DevToolsConfig& Config = {});
+    [[nodiscard]] bool Initialize(runtime::Runtime& TargetRuntime, const DevToolsConfig& Config = {});
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -57,14 +57,18 @@ public:
     [[nodiscard]] std::vector<GameProjectScene> ListOtherProjectScenes() const;
     // Loads a scene exactly like picking it from the "Load Scene" menu: on success the save path follows the
     // loaded file and the selection resets; on failure the current scene and save path are kept.
-    bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    [[nodiscard]] bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
 
     // Scene handoff (see SceneHandoff.h): when ScenePath needs a game module this executable lacks, resolves the
     // registered project executable providing it, records the launch request and asks the runtime to quit.
     // The executable's entry point launches TakePendingHandoff() after a full shutdown (agent port and GPU freed).
-    bool RequestSceneHandoff(std::string_view ScenePath, std::string& OutError);
+    [[nodiscard]] bool RequestSceneHandoff(std::string_view ScenePath, std::string& OutError);
     // Same, for a scene known to need GameModule (another project's game:// scene this process cannot read).
-    bool RequestSceneHandoff(std::string_view ScenePath, std::string_view GameModule, std::string& OutError);
+    [[nodiscard]] bool RequestSceneHandoff(
+        std::string_view ScenePath,
+        std::string_view GameModule,
+        std::string& OutError
+    );
     [[nodiscard]] std::optional<platform::ProcessLaunchRequest> TakePendingHandoff();
 
     [[nodiscard]] u64 GetBuiltFrames() const noexcept;

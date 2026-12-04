@@ -74,11 +74,11 @@ public:
     void CloseStream(AudioStreamHandle Stream);
 
     // Starts the stream DelayFrames after the current engine clock (sample-exact; 0 = with the next mixed frame).
-    bool Play(AudioStreamHandle Stream, u64 DelayFrames = 0);
-    bool Pause(AudioStreamHandle Stream);
+    [[nodiscard]] bool Play(AudioStreamHandle Stream, u64 DelayFrames = 0);
+    [[nodiscard]] bool Pause(AudioStreamHandle Stream);
     // Moves the stream's read position. Takes effect on the next ReadFrames; the samples after a seek depend only
     // on the target frame, never on where the stream was before.
-    bool SeekToFrame(AudioStreamHandle Stream, u64 Frame);
+    [[nodiscard]] bool SeekToFrame(AudioStreamHandle Stream, u64 Frame);
     [[nodiscard]] bool IsPlaying(AudioStreamHandle Stream) const;
     // Stream position in its own frames (engine rate), or 0 for an unknown stream.
     [[nodiscard]] u64 GetStreamCursorFrames(AudioStreamHandle Stream) const;

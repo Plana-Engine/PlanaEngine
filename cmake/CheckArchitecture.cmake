@@ -1,5 +1,5 @@
 # Enforces PlanaEngine architecture rules that are not code style: public header isolation (AGENTS.md rule
-# `header-isolation`), no Plana*/plana_* type prefixes (rule `naming`), interface-only inheritance (rule
+# `header-isolation`), no Plana*/plana_* type prefixes (rule `names`), interface-only inheritance (rule
 # `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), no
 # clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5) and no Vulkan outside engine/rhi/src
 # (rule `vulkan-in-rhi`), plus the function-size ratchet, reflected field names and milestone labels in code.
@@ -74,7 +74,7 @@ endif()
 if(PREFIX_ERRORS)
     string(JOIN "\n" PREFIX_TEXT ${PREFIX_ERRORS})
     message(FATAL_ERROR
-        "Forbidden Plana*/plana_* type prefix detected (AGENTS.md rule `naming`):\n${PREFIX_TEXT}")
+        "Forbidden Plana*/plana_* type prefix detected (AGENTS.md rule `names`):\n${PREFIX_TEXT}")
 endif()
 
 # Enforce AGENTS.md rule `interface-only-inheritance`: a type may derive only from interfaces (`I[A-Z]*`), every
@@ -299,6 +299,27 @@ elseif(FUNCTION_SIZE_MARKER_COUNT LESS FUNCTION_SIZE_MARKER_MAX)
         "cmake/CheckArchitecture.cmake to ${FUNCTION_SIZE_MARKER_COUNT} so the limit keeps ratcheting down.")
 endif()
 
+# A bool return reports success or a fact the caller asked for, so ignoring it is a bug: every bool function declared
+# in a header is [[nodiscard]]. A caller that really does not care writes `(void)Call(...)` with a comment saying why.
+set(NODISCARD_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    if(NOT FILE_PATH MATCHES "\\.h$")
+        continue()
+    endif()
+    file(STRINGS "${FILE_PATH}" BOOL_DECL_LINES REGEX "^[ \t]*((static|virtual|inline|constexpr|friend)[ \t]+)*bool[ \t]+[A-Z][A-Za-z0-9_]*\\(")
+    foreach(BOOL_DECL_LINE IN LISTS BOOL_DECL_LINES)
+        file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
+        string(STRIP "${BOOL_DECL_LINE}" BOOL_DECL_LINE)
+        list(APPEND NODISCARD_ERRORS "  - ${REL_PATH}: ${BOOL_DECL_LINE}")
+    endforeach()
+endforeach()
+if(NODISCARD_ERRORS)
+    string(JOIN "\n" NODISCARD_TEXT ${NODISCARD_ERRORS})
+    message(FATAL_ERROR
+        "bool functions declared in headers must start with [[nodiscard]] so an ignored failure does not compile:\n"
+        "${NODISCARD_TEXT}")
+endif()
+
 # A NOLINT marker must name a clang-tidy check that .clang-tidy enables (or a custom check in
 # cmake/ClangTidyCustomChecks.yaml); otherwise it silences nothing and suggests a check that is not running.
 file(READ "${SOURCE_ROOT}/.clang-tidy" CLANG_TIDY_TEXT)
@@ -461,7 +482,7 @@ if(MILESTONE_LABEL_ERRORS)
         "${MILESTONE_LABEL_TEXT}")
 endif()
 
-# AGENTS.md rule `type-suffixes`: a type's suffix says what kind of data it is (Config = what a system is created
+# AGENTS.md rule `names`: a type's suffix says what kind of data it is (Config = what a system is created
 # with, Params = tuning profile values, Settings = per-frame values the renderer or debug draw reads, Desc =
 # creation or binary record description, Options = inputs of one call or command line, State = mutable runtime
 # state, Info = read-only query result). Synonyms of these suffixes are not used, and only components and tuning
@@ -494,5 +515,5 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
 endforeach()
 if(TYPE_SUFFIX_ERRORS)
     string(JOIN "\n" TYPE_SUFFIX_TEXT ${TYPE_SUFFIX_ERRORS})
-    message(FATAL_ERROR "Type suffixes have fixed meanings (AGENTS.md rule `type-suffixes`):\n${TYPE_SUFFIX_TEXT}")
+    message(FATAL_ERROR "Type suffixes have fixed meanings (AGENTS.md rule `names`):\n${TYPE_SUFFIX_TEXT}")
 endif()
