@@ -308,7 +308,7 @@ bool Runtime::RegisterEngineSystems() {
         .After = {"anim.step"},
         .Reads = {"Transform"},
         .Writes = {"ParticleEffect"},
-        .Run = [this, IsWorldScene](world::SystemContext& Context) {
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
             if (IsWorldScene()) {
                 Self->Particles.Step(Self->ActiveWorld);
             }
@@ -334,7 +334,7 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "world.particle_frame",
         .Stage = world::SystemStage::RenderSync,
-        .Run = [this, IsWorldScene](world::SystemContext&) {
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
             if (!IsWorldScene()) {
                 return;
             }
