@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Test for scripts/clean_build.py (CTest `plana_clean_build_test`): in a throwaway git repository, finished
-worktrees, idle build folders and old capture outputs are removed; worktrees in use or with uncommitted changes,
-recent outputs, mocap_downloads and unknown files stay. Standard library and git only."""
+worktrees, idle build folders and old capture outputs are listed as leftovers; worktrees in use or with uncommitted
+changes, recent outputs, mocap_downloads and unknown files are kept. Listing never deletes anything.
+Standard library and git only."""
 
 import contextlib
 import io
@@ -39,7 +40,7 @@ def write(path, text="x", age_sec=0):
 
 
 class CleanBuildTest(unittest.TestCase):
-    def test_lists_and_removes_only_leftovers(self):
+    def test_lists_leftovers_without_deleting(self):
         with tempfile.TemporaryDirectory() as repo:
             git(repo, "init", "-q", "-b", "main")
             write(os.path.join(repo, ".gitignore"), "build/\n")
@@ -80,19 +81,16 @@ class CleanBuildTest(unittest.TestCase):
                     clean_build.main(["--warn", "--build-dir", build])
                 self.assertIn("1 finished worktrees", warning.getvalue())
 
-                with contextlib.redirect_stdout(io.StringIO()):
-                    clean_build.main(["--delete", "--build-dir", build])
+                with contextlib.redirect_stdout(io.StringIO()) as listing:
+                    clean_build.main(["--build-dir", build])
+                self.assertIn("old-preset", listing.getvalue())
             finally:
                 clean_build.REPO_ROOT = original_root
 
-            self.assertFalse(os.path.exists(os.path.join(build, "wt_merged")))
-            self.assertFalse(os.path.exists(os.path.join(build, "old-preset")))
-            self.assertFalse(os.path.exists(os.path.join(build, "captures", "old.png")))
-            for name in ("wt_active", "wt_dirty", "windows-debug", "mocap_downloads", "notes.txt"):
+            for name in ("wt_merged", "old-preset", os.path.join("captures", "old.png"), "wt_active", "notes.txt"):
                 self.assertTrue(os.path.exists(os.path.join(build, name)), name)
-            self.assertTrue(os.path.exists(os.path.join(build, "captures", "new.png")))
             worktree_list = subprocess.run(["git", "worktree", "list"], cwd=repo, capture_output=True, text=True)
-            self.assertNotIn("wt_merged", worktree_list.stdout)
+            self.assertIn("wt_merged", worktree_list.stdout)
 
 
 if __name__ == "__main__":

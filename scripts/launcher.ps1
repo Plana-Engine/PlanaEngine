@@ -1193,7 +1193,7 @@ $RenderMainHeader = {
         Write-Host "  3D 엔진 창 : [꺼져 있음] [1] 씬 열기를 선택하면 3D 화면과 실시간 로그가 출력됩니다. " -ForegroundColor DarkGray
     }
     if (-not [string]::IsNullOrWhiteSpace($Script:BuildCleanupWarning)) {
-        Write-Host ("  build 정리 : {0} [5] build 폴더 정리로 지울 수 있습니다." -f $Script:BuildCleanupWarning) -ForegroundColor Yellow
+        Write-Host ("  build 정리 : {0} [5] build 정리 목록에서 확인하세요." -f $Script:BuildCleanupWarning) -ForegroundColor Yellow
     }
     Write-Host "----------------------------------------------------------------------------" -ForegroundColor DarkCyan
 }
@@ -1208,7 +1208,8 @@ $RenderSandboxControls = {
 }
 
 # build/ leftovers (AGENTS.md rule `workflow`): scripts/clean_build.py lists finished worktrees, idle build folders and
-# old captures with sizes. The header warns when they pile up; menu [5] lists them and removes them on a yes.
+# old captures with sizes. The header warns when they pile up; menu [5] shows the list. Nothing is deleted
+# automatically: the person checks the list and removes what they want by hand.
 function Invoke-CleanBuildScript {
     param([string[]]$Arguments = @())
     foreach ($Name in @("py", "python")) {
@@ -1229,18 +1230,12 @@ function Invoke-BuildCleanupMenu {
     Clear-Host
     $Listing = Invoke-CleanBuildScript
     if ($null -eq $Listing) {
-        Write-Host "Python을 찾지 못해 build 폴더를 정리할 수 없습니다." -ForegroundColor Yellow
+        Write-Host "Python을 찾지 못해 build 정리 목록을 만들 수 없습니다." -ForegroundColor Yellow
         Wait-ForContinue
         return
     }
     $Listing | ForEach-Object { Write-Host $_ }
-    if (@($Listing | Where-Object { $_ -like "Leftovers*" }).Count -gt 0) {
-        $Answer = Read-Host "`n위 Leftovers 항목을 지울까요? (y/N)"
-        if ($Answer -match "^[yY]") {
-            Stop-RunningEngine
-            Invoke-CleanBuildScript -Arguments @("--delete") | ForEach-Object { Write-Host $_ }
-        }
-    }
+    Write-Host "`n자동으로 지우지 않습니다. 목록을 확인한 뒤 필요 없는 것만 직접 지우세요." -ForegroundColor Yellow
     Update-BuildCleanupWarning
     Wait-ForContinue
 }
@@ -1257,7 +1252,7 @@ function Get-MainMenuItems {
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = $Desc2; Color = "White"; Enabled = $true },
         @{ Id = "3"; Key = "3"; Label = "자동 테스트 실행"; Desc = "M5 휴머노이드/래그돌/PBR 렌더링/인스펙터/월드/AI 제어 전체 자동 검증을 실행합니다."; Color = "White"; Enabled = $true },
         @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그/창 없는 모드/릴리스 중 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "5"; Key = "5"; Label = "build 폴더 정리"; Desc = "끝난 작업 폴더(워크트리), 오래 안 쓴 빌드 폴더, 오래된 캡처·영상을 크기와 함께 보여주고, 확인하면 지웁니다."; Color = "White"; Enabled = $true },
+        @{ Id = "5"; Key = "5"; Label = "build 정리 목록"; Desc = "끝난 작업 폴더(워크트리), 오래 안 쓴 빌드 폴더, 오래된 캡처·영상을 크기와 함께 보여줍니다. 지우지는 않습니다."; Color = "White"; Enabled = $true },
         @{ Id = "Q"; Key = "6"; Label = "실행기 종료"; Desc = "열려 있는 3D 창과 실시간 로그 창을 함께 닫고 종료합니다."; Color = "White"; Enabled = $true }
     )
 }

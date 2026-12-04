@@ -1,24 +1,22 @@
 #!/usr/bin/env python3
-"""Lists, and with --delete removes, leftovers under build/ (AGENTS.md rule `workflow`).
+"""Lists leftovers under build/ with sizes (AGENTS.md rule `workflow`). It never deletes anything: the person checks
+the list and removes what they want by hand (`git worktree remove <path>` for worktrees).
 
 Leftovers are:
   - worktrees under build/ whose branch is merged into origin/main, whose upstream branch is gone (squash-merged or
-    closed PR after `git fetch --prune`), or that are detached; a worktree with uncommitted changes is never removed
+    closed PR after `git fetch --prune`), or that are detached; a worktree with uncommitted changes is always kept
   - build folders (a CMakeCache.txt inside) not touched for --build-days days (default 14), including folders of
     presets that no longer exist
   - files and folders in the capture outputs (captures/, lookdev/, video/) older than --output-days days (default 7)
 Never touched: mocap_downloads/ (source motion files scripts read again), quick_check/ (cloud check tools) and
 anything else under build/, which is listed as "not managed" so it stays visible.
 
-  python scripts/clean_build.py               # list what would be removed, with sizes
-  python scripts/clean_build.py --delete      # remove it
+  python scripts/clean_build.py               # list leftovers and kept items, with sizes
   python scripts/clean_build.py --warn        # one warning line when leftovers pile up (launcher, quick_check)
 """
 
 import argparse
 import os
-import shutil
-import stat
 import subprocess
 import sys
 import time
@@ -149,24 +147,8 @@ def collect(build_dir: str, build_days: float, output_days: float, now: float) -
     return leftovers, kept
 
 
-def remove(item: dict) -> None:
-    if item.get("worktree"):
-        subprocess.run(["git", "worktree", "remove", "--force", item["path"]], cwd=REPO_ROOT, check=True)
-        return
-
-    def make_writable(function, path, _):
-        os.chmod(path, stat.S_IWRITE)
-        function(path)
-
-    if os.path.isdir(item["path"]) and not os.path.islink(item["path"]):
-        shutil.rmtree(item["path"], onerror=make_writable)
-    else:
-        os.remove(item["path"])
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--delete", action="store_true", help="remove the leftovers")
     parser.add_argument("--warn", action="store_true", help="print one warning line when leftovers pile up")
     parser.add_argument("--build-days", type=float, default=14.0)
     parser.add_argument("--output-days", type=float, default=7.0)
@@ -194,14 +176,8 @@ def main(argv: list[str] | None = None) -> int:
         print("Kept:")
         for item in kept:
             print(f"  {format_size(item['size']):>9}  {relative(item['path'])}  ({item['reason']})")
-    if not args.delete:
-        if leftovers:
-            print("Run with --delete to remove the leftovers.")
-        return 0
-    for item in leftovers:
-        remove(item)
-    git("worktree", "prune")
-    print(f"Removed {len(leftovers)} items ({format_size(total)}).")
+    if leftovers:
+        print("Check the list and remove what you no longer need by hand (git worktree remove <path> for worktrees).")
     return 0
 
 
