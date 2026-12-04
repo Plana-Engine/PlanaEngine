@@ -275,7 +275,7 @@ endif()
 # AGENTS.md rule `function-size`: clang-tidy caps functions at 200 lines. Older functions carry a
 # NOLINTNEXTLINE(readability-function-size) marker. The marker count may only go down: a new marker means a new
 # long function, so split it instead. After splitting an old one, remove its marker and lower the number below.
-set(FUNCTION_SIZE_MARKER_MAX 39)
+set(FUNCTION_SIZE_MARKER_MAX 38)
 set(FUNCTION_SIZE_MARKER_COUNT 0)
 set(FUNCTION_SIZE_MARKER_FILES "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)

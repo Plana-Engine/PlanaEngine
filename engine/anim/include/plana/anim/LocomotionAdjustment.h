@@ -143,6 +143,11 @@ struct LocomotionAdjustmentState {
     f32 FallSpeedMps = 0.0f;
     f32 LandingDropM = 0.0f;
     f32 LandingDropVelocityMps = 0.0f;
+    // Ground height the feet [left, right] follow, in character space.
+    bool HasFootGround = false;
+    std::array<f32, 2> FootGroundM{0.0f, 0.0f};
+    // Height added to the hips to follow that ground.
+    f32 PelvisOffsetM = 0.0f;
     // 0 standing to 1 crouched, with its spring velocity.
     f32 Crouch = 0.0f;
     f32 CrouchVelocityPerSec = 0.0f;
