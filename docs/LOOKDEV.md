@@ -18,12 +18,12 @@
 ## 찍기와 비교
 
 ```powershell
-# 1. 바꾸기 전 빌드로 찍기 (build/lookdev/before/, 12장, Debug 빌드로도 동작)
+# 1. 바꾸기 전 빌드로 찍기 (scratch/lookdev/before/, 12장, Debug 빌드로도 동작)
 python scripts/lookdev_capture.py --label before
 # 2. 코드를 바꾸고 다시 빌드한 뒤 찍기
 python scripts/lookdev_capture.py --label after
-# 3. 비교 페이지 (build/lookdev/compare_before_vs_after/index.html + 이미지 폴더)
-python scripts/lookdev_compare.py --before build/lookdev/before --after build/lookdev/after
+# 3. 비교 페이지 (scratch/lookdev/compare_before_vs_after/index.html + 이미지 폴더)
+python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratch/lookdev/after
 ```
 
 - 비교 페이지는 슬라이더, 나란히, 차이(×1~×32 증폭), 전만/후만 보기를 지원하고, 이미지마다 바뀐 픽셀 비율을 표시합니다. 브라우저가 로컬 파일 픽셀 읽기를 막으면 그 폴더에서 `python -m http.server`로 엽니다.

@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Lists leftovers under build/ with sizes (AGENTS.md rule `workflow`). It never deletes anything: the person checks
-the list and removes what they want by hand (`git worktree remove <path>` for worktrees).
+"""Lists leftovers under build/ and scratch/ with sizes (AGENTS.md rule `workflow`). It never deletes anything: the
+person checks the list and removes what they want by hand (`git worktree remove <path>` for worktrees).
 
 Leftovers are:
   - worktrees under build/ whose branch is merged into origin/main, whose upstream branch is gone (squash-merged or
     closed PR after `git fetch --prune`), or that are detached; a worktree with uncommitted changes is always kept
   - build folders (a CMakeCache.txt inside) not touched for --build-days days (default 14), including folders of
     presets that no longer exist
-  - files and folders in the capture outputs (captures/, lookdev/, video/) older than --output-days days (default 7)
-Never touched: quick_check/ (cloud check tools) and
-anything else under build/, which is listed as "not managed" so it stays visible.
+  - outputs in scratch/ (captures, lookdev, video, logs, ...; one level down in each folder) older than --output-days
+    days (default 7)
+Never touched: build/quick_check/ (cloud check tools) and anything else under build/, which is listed as
+"not managed" so it stays visible. build/ holds builds only (preset folders, worktrees, quick_check); outputs go to
+the gitignored scratch/ at the repository root, which may be emptied at any time.
 
   python scripts/clean_build.py               # list leftovers and kept items, with sizes
   python scripts/clean_build.py --warn        # one warning line when leftovers pile up (launcher, quick_check)
@@ -24,7 +26,6 @@ import time
 sys.dont_write_bytecode = True
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-OUTPUT_FOLDERS = ("captures", "lookdev", "video")
 KEEP_FOLDERS = ("quick_check",)
 WARN_BYTES = 5 * 1024**3
 DAY_SEC = 24 * 3600
@@ -101,9 +102,30 @@ def worktrees(build_dir: str) -> list[dict]:
     return found
 
 
-def collect(build_dir: str, build_days: float, output_days: float, now: float) -> tuple[list[dict], list[dict]]:
+def collect_scratch(scratch_dir: str, output_days: float, now: float) -> list[dict]:
+    """Outputs in scratch/ older than output_days: top-level files, and the entries inside each top-level folder."""
+    old: list[dict] = []
+    if not os.path.isdir(scratch_dir):
+        return old
+    entries: list[str] = []
+    for name in sorted(os.listdir(scratch_dir)):
+        path = os.path.join(scratch_dir, name)
+        if os.path.isdir(path) and not os.path.islink(path):
+            entries.extend(os.path.join(path, child) for child in sorted(os.listdir(path)))
+        else:
+            entries.append(path)
+    for path in entries:
+        age_days = (now - newest_time(path)) / DAY_SEC
+        if age_days > output_days:
+            old.append({"path": path, "size": folder_size(path), "reason": f"output, {age_days:.0f} days old"})
+    return old
+
+
+def collect(
+    build_dir: str, scratch_dir: str, build_days: float, output_days: float, now: float
+) -> tuple[list[dict], list[dict]]:
     """(leftovers, kept): each item has path, size and a reason."""
-    leftovers: list[dict] = []
+    leftovers: list[dict] = collect_scratch(scratch_dir, output_days, now)
     kept: list[dict] = []
     if not os.path.isdir(build_dir):
         return leftovers, kept
@@ -123,18 +145,6 @@ def collect(build_dir: str, build_days: float, output_days: float, now: float) -
             continue
         if name in KEEP_FOLDERS:
             kept.append({"path": path, "size": folder_size(path), "reason": "kept (scripts read it)"})
-        elif name in OUTPUT_FOLDERS and os.path.isdir(path):
-            for child in sorted(os.listdir(path)):
-                child_path = os.path.join(path, child)
-                age_days = (now - newest_time(child_path)) / DAY_SEC
-                if age_days > output_days:
-                    leftovers.append(
-                        {
-                            "path": child_path,
-                            "size": folder_size(child_path),
-                            "reason": f"output, {age_days:.0f} days old",
-                        }
-                    )
         elif os.path.isdir(path) and os.path.isfile(os.path.join(path, "CMakeCache.txt")):
             age_days = (now - newest_time(path)) / DAY_SEC
             item = {"path": path, "size": folder_size(path)}
@@ -153,17 +163,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--build-days", type=float, default=14.0)
     parser.add_argument("--output-days", type=float, default=7.0)
     parser.add_argument("--build-dir", default=os.path.join(REPO_ROOT, "build"))
+    parser.add_argument("--scratch-dir", default=os.path.join(REPO_ROOT, "scratch"))
     args = parser.parse_args(argv)
 
     build_dir = os.path.abspath(args.build_dir)
-    leftovers, kept = collect(build_dir, args.build_days, args.output_days, time.time())
+    leftovers, kept = collect(
+        build_dir, os.path.abspath(args.scratch_dir), args.build_days, args.output_days, time.time()
+    )
     total = sum(item["size"] for item in leftovers)
     stale_trees = sum(1 for item in leftovers if item.get("worktree"))
 
     if args.warn:
         if stale_trees or total >= WARN_BYTES:
             print(
-                f"build/ has {format_size(total)} of leftovers ({stale_trees} finished worktrees); "
+                f"build/ and scratch/ have {format_size(total)} of leftovers ({stale_trees} finished worktrees); "
                 "run: python scripts/clean_build.py"
             )
         return 0

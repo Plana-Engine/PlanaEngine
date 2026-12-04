@@ -1,5 +1,7 @@
 # Build & package outputs
 /build/
+# Outputs (captures, lookdev, videos, logs, temporary files); may be emptied at any time. build/ holds builds only.
+/scratch/
 /out/
 /install/
 /vcpkg_installed/

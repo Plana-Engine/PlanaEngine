@@ -123,7 +123,8 @@ struct RuntimeConfig {
     std::string AssetManifestPath = "cooked/asset_manifest.json";
     std::string InitialScenePath;
     std::string TuningConfigPath;
-    // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/build/captures' (VfsConfig::CaptureDirectory).
+    // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/scratch/captures'
+    // (VfsConfig::CaptureDirectory).
     std::string CaptureDirectory;
     // Lets trusted callers (CLI arguments, tests, DevTools) pass physical paths to LoadScene/SaveScene/LoadTuning.
     // Agent RPCs never get this: they resolve through VirtualFileSystem::ResolveMounted*Path.

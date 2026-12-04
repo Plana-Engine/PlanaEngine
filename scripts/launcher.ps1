@@ -16,7 +16,7 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $BuildScript = Join-Path $PSScriptRoot "build.ps1"
 $LogViewerScript = Join-Path $PSScriptRoot "log_viewer.ps1"
 $ContentDir = Join-Path $RepoRoot "content"
-$LogDir = Join-Path $RepoRoot "build"
+$LogDir = Join-Path $RepoRoot "scratch\logs"
 $EngineOutLog = Join-Path $LogDir "engine_live.log"
 $EngineErrLog = Join-Path $LogDir "engine_live_err.log"
 $EngineMetaFile = Join-Path $LogDir "engine_live.meta"
@@ -1021,7 +1021,7 @@ function Invoke-HeadlessCapturePreview {
     if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
         return
     }
-    $CaptureDir = Join-Path $RepoRoot "build\captures"
+    $CaptureDir = Join-Path $RepoRoot "scratch\captures"
     New-Item -ItemType Directory -Force -Path $CaptureDir | Out-Null
     $OutPng = Join-Path $CaptureDir "m5_showcase_preview.png"
 
@@ -1070,7 +1070,7 @@ function Invoke-LiveIpcSpawnDemo {
     $Shape = @("sphere", "box")[(Get-Random -Minimum 0 -Maximum 2)]
     $EntityName = "Live" + $Shape + "_" + (Get-Random -Minimum 100 -Maximum 999)
 
-    $TmpScript = Join-Path $RepoRoot "build\launcher_ipc_spawn.jsonl"
+    $TmpScript = Join-Path $RepoRoot "scratch\launcher_ipc_spawn.jsonl"
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $TmpScript) | Out-Null
 
     $Lines = @(
