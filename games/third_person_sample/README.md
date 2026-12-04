@@ -1,0 +1,26 @@
+# Third Person Sample
+
+마네킹 캐릭터로 걷고 달리고 점프하며 장애물 코스를 돌아다니는 3인칭 샘플입니다. 실행기에서 `[1] 씬 열기` > `third_person_sample`을 고르면 `plana_third_person_sample.exe`로 열립니다.
+
+## 조작법
+
+| 입력 | 동작 |
+| --- | --- |
+| `W` / `A` / `S` / `D` (또는 좌스틱) | 카메라 기준 이동 |
+| `Left Shift` | 질주 |
+| `Space` | 점프 |
+| `C` | 앉기 |
+| 마우스 우클릭 누른 채 드래그 (또는 우스틱) | 카메라 회전 |
+
+## 코스
+
+- 정면(+Z): 0.6m씩 높아지는 단 4개. 단마다 점프해야 오를 수 있고, 맨 위 초록 표시가 있는 발판이 목표입니다.
+- 왼쪽: 점프 없이 오르는 0.2m 계단과 20도 경사로.
+- 오른쪽: 밀 수 있는 상자 3개, 카메라가 당겨지는 낮은 아치와 긴 벽.
+
+## 구성
+
+- 이동·카메라·애니메이션은 엔진 기능입니다: `CharacterController`, `ThirdPersonCamera`, `Animator`(`content/config/humanoid_locomotion.animgraph.json`).
+- 캐릭터는 CC0 모델 `content/models/mpfb2_human`의 몸 메시만 쓰고, 같은 모델의 밝은 회색 재질 하나를 덮어 마네킹처럼 보이게 합니다.
+- 게임 모듈(`ThirdPersonSampleModule`)은 목표 도달 판정(`CourseGoal` 컴포넌트)과 에이전트용 상태(`subsystem.inspect game`)만 담당합니다.
+- 씬은 `scripts/build_third_person_sample_scene.py`로 다시 만듭니다. 씬 파일을 직접 고치지 말고 스크립트를 고친 뒤 실행하세요.

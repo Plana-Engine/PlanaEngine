@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_set>
@@ -13,7 +14,9 @@
 #include "plana/anim/AnimGraph.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Log.h"
+#include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/games/vehicle_sandbox/VehicleGameplayComponents.h"
+#include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
@@ -776,16 +779,35 @@ TEST_CASE(
 
     // Content roots to audit: the engine's root content/ (engine://) and every game project's own
     // games/<name>/content/ (read through physical paths, since only one game:// root is mounted at a time).
-    std::vector<std::pair<std::filesystem::path, std::string>> Roots{{ContentRoot, "engine://"}};
+    // A game's scenes may hold that game's own components, so they are checked with its module's components too.
+    plana::games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
+    plana::games::third_person_sample::ThirdPersonSampleModule ThirdPersonModule;
+    const std::map<std::string, plana::gameplay::IGameModule*, std::less<>> GameModules{
+        {std::string(VehicleModule.GetProjectName()), &VehicleModule},
+        {std::string(ThirdPersonModule.GetProjectName()), &ThirdPersonModule},
+    };
+    struct ContentRootToAudit {
+        std::filesystem::path Root;
+        std::string Prefix;
+        plana::gameplay::IGameModule* Module = nullptr;
+    };
+    std::vector<ContentRootToAudit> Roots{{.Root = ContentRoot, .Prefix = "engine://"}};
     for (const auto& Game : std::filesystem::directory_iterator(ContentRoot.parent_path() / "games")) {
         if (std::filesystem::is_directory(Game.path() / "content")) {
-            Roots.emplace_back(Game.path() / "content", (Game.path() / "content").generic_string() + "/");
+            const auto Found = GameModules.find(Game.path().filename().generic_string());
+            INFO("game project without a module in this audit: " << Game.path().filename().generic_string());
+            REQUIRE(Found != GameModules.end());
+            Roots.push_back({
+                .Root = Game.path() / "content",
+                .Prefix = (Game.path() / "content").generic_string() + "/",
+                .Module = Found->second,
+            });
         }
     }
 
     // 1. Validate every .scene.json under <root>/scenes/ against registered component schemas.
     plana::u32 CheckedScenes = 0;
-    for (const auto& [Root, Prefix] : Roots) {
+    for (const auto& [Root, Prefix, Module] : Roots) {
         if (!std::filesystem::is_directory(Root / "scenes")) {
             continue;
         }
@@ -804,6 +826,9 @@ TEST_CASE(
 
             plana::world::World Staging(0x5CE4EULL);
             Engine.GetWorld().CloneRegisteredComponentsTo(Staging);
+            if (Module != nullptr) {
+                Module->OnRegisterComponents(Staging);
+            }
             std::string LoadError;
             CHECK(plana::world::SceneSerializer::LoadSceneFile(Staging, Vfs, LogicalPath, LoadError));
             CHECK(LoadError.empty());
@@ -814,7 +839,7 @@ TEST_CASE(
 
     // 2. Validate every declarative .json under <root>/config/ against its typed store loader.
     plana::u32 CheckedConfigs = 0;
-    for (const auto& [Root, Prefix] : Roots) {
+    for ([[maybe_unused]] const auto& [Root, Prefix, Module] : Roots) {
         if (!std::filesystem::is_directory(Root / "config")) {
             continue;
         }

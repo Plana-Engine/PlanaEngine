@@ -128,7 +128,7 @@ fi
 
 # ---- 2. clang-tidy (also a syntax check) ------------------------------------------------------------------------
 INCLUDE_ARGS=()
-for Dir in engine/*/include tools/*/include engine/*/src tools/*/src tests games; do
+for Dir in engine/*/include tools/*/include games/*/include engine/*/src tools/*/src tests games; do
     [ -d "${Dir}" ] && INCLUDE_ARGS+=("-I${Dir}")
 done
 INCLUDE_ARGS+=("-isystem${TOOLS_DIR}/include" "-isystem${TOOLS_DIR}/jolt" "-isystem/usr/include/opus")

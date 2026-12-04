@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "TestGpu.h"
@@ -16,6 +17,7 @@
 #include "plana/devtools/DevToolsApp.h"
 #include "plana/devtools/SceneHandoff.h"
 #endif
+#include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
@@ -474,10 +476,11 @@ TEST_CASE(
     const bool PrevConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    std::vector<std::string> ScenePaths;
+    // Scene path and the project whose game module runs it (engine scenes: empty, run with the vehicle sandbox).
+    std::vector<std::pair<std::string, std::string>> ScenePaths;
     for (const auto& Entry : std::filesystem::directory_iterator(GetContentDirectory() / "scenes")) {
         if (Entry.path().string().ends_with(".scene.json")) {
-            ScenePaths.push_back("engine://scenes/" + Entry.path().filename().string());
+            ScenePaths.emplace_back("engine://scenes/" + Entry.path().filename().string(), std::string{});
         }
     }
     for (const std::filesystem::path& Descriptor : FindProjectDescriptors()) {
@@ -487,19 +490,31 @@ TEST_CASE(
         }
         for (const auto& Entry : std::filesystem::directory_iterator(SceneDirectory)) {
             if (Entry.path().string().ends_with(".scene.json")) {
-                ScenePaths.push_back("game://scenes/" + Entry.path().filename().string());
+                ScenePaths.emplace_back(
+                    "game://scenes/" + Entry.path().filename().string(),
+                    Descriptor.parent_path().filename().string()
+                );
             }
         }
     }
     std::ranges::sort(ScenePaths);
     REQUIRE_FALSE(ScenePaths.empty());
 
-    for (const std::string& ScenePath : ScenePaths) {
-        // The vehicle sandbox module is the only game module; attaching it also covers its systems.
-        games::vehicle_sandbox::VehicleSandboxModule Module;
+    for (const auto& [ScenePath, Project] : ScenePaths) {
+        // Each game's scenes run with its own module; engine scenes run with the vehicle sandbox module, which also
+        // covers its systems there.
+        games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
+        games::third_person_sample::ThirdPersonSampleModule ThirdPersonModule;
+        gameplay::IGameModule* Module = &VehicleModule;
+        if (Project == ThirdPersonModule.GetProjectName()) {
+            Module = &ThirdPersonModule;
+        } else {
+            INFO("game project without a module in this check: " << Project);
+            REQUIRE((Project.empty() || Project == VehicleModule.GetProjectName()));
+        }
         runtime::RuntimeConfig Cfg = MakeHeadlessSceneConfig("plana-system-access-check");
         Cfg.InitialScenePath = ScenePath;
-        Cfg.GameModule = &Module;
+        Cfg.GameModule = Module;
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(Cfg));
         // On regardless of build type (Runtime turns it on by default only in builds with asserts).
