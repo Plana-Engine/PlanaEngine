@@ -761,16 +761,16 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
     ComputeSkeletonBindModelMatrices(Skeleton, BindModel);
 
     auto StripRigPrefix = [](std::string_view RawName) -> std::string {
-        std::string String(RawName);
-        if (const usize Colon = String.rfind(':'); Colon != std::string::npos) {
-            String = String.substr(Colon + 1u);
+        std::string Name(RawName);
+        if (const usize Colon = Name.rfind(':'); Colon != std::string::npos) {
+            Name = Name.substr(Colon + 1u);
         }
-        if (const usize Pipe = String.rfind('|'); Pipe != std::string::npos) {
-            String = String.substr(Pipe + 1u);
+        if (const usize Pipe = Name.rfind('|'); Pipe != std::string::npos) {
+            Name = Name.substr(Pipe + 1u);
         }
         std::string Lower;
-        Lower.reserve(String.size());
-        for (const char Ch : String) {
+        Lower.reserve(Name.size());
+        for (const char Ch : Name) {
             Lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(Ch))));
         }
         if (Lower.starts_with("def-") || Lower.starts_with("org-") || Lower.starts_with("mch-")) {

@@ -445,6 +445,38 @@ bool ShouldNormalizeHumanoidFromNegativeZ(
     return LegVote < 0;
 }
 
+namespace {
+
+// MPFB2 / ARKit 52 blendshapes provide split eyeBlinkLeft + eyeBlinkRight rather than a
+// single combined Blink target; synthesize ExpressionPresetId::Blink so runtime auto-blink
+// and Blink sliders close both eyelids together!
+void SynthesizeCombinedBlink(asset::HumanoidAvatarData& Avatar) {
+    if (Avatar.FindExpressionPreset(asset::ExpressionPresetId::Blink) == nullptr) {
+        const asset::ExpressionBindingDescription* BlinkL =
+            Avatar.FindExpressionPreset(asset::ExpressionPresetId::BlinkLeft);
+        const asset::ExpressionBindingDescription* BlinkR =
+            Avatar.FindExpressionPreset(asset::ExpressionPresetId::BlinkRight);
+        if (BlinkL != nullptr || BlinkR != nullptr) {
+            asset::ExpressionBindingDescription CombinedBlink{};
+            CombinedBlink.Preset = asset::ExpressionPresetId::Blink;
+            CombinedBlink.CustomName = "blink";
+            if (BlinkL != nullptr) {
+                CombinedBlink.MorphBinds
+                    .insert(CombinedBlink.MorphBinds.end(), BlinkL->MorphBinds.begin(), BlinkL->MorphBinds.end());
+            }
+            if (BlinkR != nullptr) {
+                CombinedBlink.MorphBinds
+                    .insert(CombinedBlink.MorphBinds.end(), BlinkR->MorphBinds.begin(), BlinkR->MorphBinds.end());
+            }
+            if (!CombinedBlink.MorphBinds.empty()) {
+                Avatar.Expressions.push_back(std::move(CombinedBlink));
+            }
+        }
+    }
+}
+
+}  // namespace
+
 asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
     const asset::SkeletonAssetData& UnifiedSkeleton,
     const VrmExtractedMetadata& VrmMeta,
@@ -529,10 +561,10 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
     // Populate Expression -> Morph Target bindings (explicit VRM first, else auto-match by name).
     if (!VrmMeta.Expressions.empty()) {
         for (const VrmRawExpressionHint& RawExpression : VrmMeta.Expressions) {
-            asset::ExpressionBindingDescription DestinationExponent{};
-            DestinationExponent.Preset = RawExpression.Preset;
-            DestinationExponent.CustomName = RawExpression.CustomName;
-            DestinationExponent.IsBinary = RawExpression.IsBinary;
+            asset::ExpressionBindingDescription DestinationExpression{};
+            DestinationExpression.Preset = RawExpression.Preset;
+            DestinationExpression.CustomName = RawExpression.CustomName;
+            DestinationExpression.IsBinary = RawExpression.IsBinary;
             for (const VrmRawMorphBind& RawBind : RawExpression.MorphBinds) {
                 i32 MeshIndex = RawBind.MeshIndex;
                 if (MeshIndex < 0 && RawBind.NodeIndex >= 0 &&
@@ -563,11 +595,11 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
                     Bind.MorphTargetName = CookedMeshMorphNames[static_cast<usize>(MeshIndex)]
                                                                [static_cast<usize>(RawBind.MorphTargetIndex)];
                 }
-                DestinationExponent.MorphBinds.push_back(std::move(Bind));
+                DestinationExpression.MorphBinds.push_back(std::move(Bind));
             }
-            if (!DestinationExponent.MorphBinds.empty() ||
-                DestinationExponent.Preset == asset::ExpressionPresetId::Neutral) {
-                Avatar.Expressions.push_back(std::move(DestinationExponent));
+            if (!DestinationExpression.MorphBinds.empty() ||
+                DestinationExpression.Preset == asset::ExpressionPresetId::Neutral) {
+                Avatar.Expressions.push_back(std::move(DestinationExpression));
             }
         }
     } else {
@@ -611,31 +643,7 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
             }
         }
 
-        // MPFB2 / ARKit 52 blendshapes provide split eyeBlinkLeft + eyeBlinkRight rather than a
-        // single combined Blink target; synthesize ExpressionPresetId::Blink so runtime auto-blink
-        // and Blink sliders close both eyelids together!
-        if (Avatar.FindExpressionPreset(asset::ExpressionPresetId::Blink) == nullptr) {
-            const asset::ExpressionBindingDescription* BlinkL =
-                Avatar.FindExpressionPreset(asset::ExpressionPresetId::BlinkLeft);
-            const asset::ExpressionBindingDescription* BlinkR =
-                Avatar.FindExpressionPreset(asset::ExpressionPresetId::BlinkRight);
-            if (BlinkL != nullptr || BlinkR != nullptr) {
-                asset::ExpressionBindingDescription CombinedBlink{};
-                CombinedBlink.Preset = asset::ExpressionPresetId::Blink;
-                CombinedBlink.CustomName = "blink";
-                if (BlinkL != nullptr) {
-                    CombinedBlink.MorphBinds
-                        .insert(CombinedBlink.MorphBinds.end(), BlinkL->MorphBinds.begin(), BlinkL->MorphBinds.end());
-                }
-                if (BlinkR != nullptr) {
-                    CombinedBlink.MorphBinds
-                        .insert(CombinedBlink.MorphBinds.end(), BlinkR->MorphBinds.begin(), BlinkR->MorphBinds.end());
-                }
-                if (!CombinedBlink.MorphBinds.empty()) {
-                    Avatar.Expressions.push_back(std::move(CombinedBlink));
-                }
-            }
-        }
+        SynthesizeCombinedBlink(Avatar);
     }
 
     // Optional sidecar `<InputStem>.avatar.json` override next to source asset.

@@ -2110,6 +2110,7 @@ struct Renderer::ImplState {
     void UploadDebugLinesAndOverlay(FrameState& F);
     // Uploads instances, bone palettes, active morphs and the scene globals (cascades, TAA jitter, Toon look,
     // // local lights) into this frame's ring buffers.
+    void UploadInstanceBuffers(const FrameState& F);
     bool UploadPbrFrameData(FrameState& F);
     // Triangle / LitCube scene without the PBR pipeline (bit-exact with the Triangle and LitCube goldens).
     void AddLegacyScenePasses(FrameState& F);
@@ -2444,13 +2445,13 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         return false;
     }
 
-    constexpr u32 TextureDimension = 64;
-    std::vector<u8> CheckerPixels(static_cast<usize>(TextureDimension) * TextureDimension * 4ULL, 255u);
-    for (u32 Py = 0; Py < TextureDimension; ++Py) {
-        for (u32 Px = 0; Px < TextureDimension; ++Px) {
+    constexpr u32 CheckerDimension = 64;
+    std::vector<u8> CheckerPixels(static_cast<usize>(CheckerDimension) * CheckerDimension * 4ULL, 255u);
+    for (u32 Py = 0; Py < CheckerDimension; ++Py) {
+        for (u32 Px = 0; Px < CheckerDimension; ++Px) {
             const bool Bright = (((Px / 8u) + (Py / 8u)) % 2u) == 0u;
             const u8 Value = Bright ? 255u : 196u;
-            const usize Base = (static_cast<usize>(Py) * TextureDimension + Px) * 4ULL;
+            const usize Base = (static_cast<usize>(Py) * CheckerDimension + Px) * 4ULL;
             CheckerPixels[Base + 0] = Value;
             CheckerPixels[Base + 1] = Value;
             CheckerPixels[Base + 2] = Value;
@@ -2459,8 +2460,8 @@ bool Renderer::Initialize(const RendererConfig& Config) {
     }
     Impl->CheckerTexture = Impl->RhiDevice.CreateTexture(
         rhi::TextureDescription{
-            .Width = TextureDimension,
-            .Height = TextureDimension,
+            .Width = CheckerDimension,
+            .Height = CheckerDimension,
             .PixelFormat = rhi::Format::RGBA8Unorm,
             .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
             .DebugName = "BindlessCheckerTexture",
@@ -3294,22 +3295,12 @@ void Renderer::ImplState::UploadDebugLinesAndOverlay(FrameState& F) {
     }
 }
 
-bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
-    core::Vec3& SafeSun = F.SafeSun;
-    std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
-    std::vector<GpuActiveMorphChannel>& CpuActiveMorphs = F.CpuActiveMorphs;
-    bool& RunDepthPrepass = F.RunDepthPrepass;
-    bool& RunScreenOcclusion = F.RunScreenOcclusion;
-    core::Vec2& ScreenJitterNdc = F.ScreenJitterNdc;
-    RenderToonSettings& ToonConfig = F.ToonConfig;
-    u32& RingSlot = F.RingSlot;
-    u32& ViewW = F.ViewW;
-    u32& ViewH = F.ViewH;
-    CameraData& Camera = F.Camera;
-    u32& ActiveCascadeCount = F.ActiveCascadeCount;
-    std::array<core::Mat4, 4>& CascadeMatrices = F.CascadeMatrices;
-    core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
-
+// Copies this frame's instances, bone palettes (current then previous) and active morph channels into the
+// ring slot's upload buffers.
+void Renderer::ImplState::UploadInstanceBuffers(const FrameState& F) {
+    const std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
+    const std::vector<GpuActiveMorphChannel>& CpuActiveMorphs = F.CpuActiveMorphs;
+    const u32 RingSlot = F.RingSlot;
     if (!CpuInstances.empty()) {
         if (void* MappedInstance = RhiDevice.MapBuffer(InstanceBuffers[RingSlot]); MappedInstance != nullptr) {
             std::memcpy(MappedInstance, CpuInstances.data(), CpuInstances.size() * sizeof(GpuInstanceData));
@@ -3344,6 +3335,23 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
             RhiDevice.UnmapBuffer(ActiveMorphBuffers[RingSlot]);
         }
     }
+}
+
+bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
+    core::Vec3& SafeSun = F.SafeSun;
+    bool& RunDepthPrepass = F.RunDepthPrepass;
+    bool& RunScreenOcclusion = F.RunScreenOcclusion;
+    core::Vec2& ScreenJitterNdc = F.ScreenJitterNdc;
+    RenderToonSettings& ToonConfig = F.ToonConfig;
+    u32& RingSlot = F.RingSlot;
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    CameraData& Camera = F.Camera;
+    u32& ActiveCascadeCount = F.ActiveCascadeCount;
+    std::array<core::Mat4, 4>& CascadeMatrices = F.CascadeMatrices;
+    core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
+
+    UploadInstanceBuffers(F);
 
     core::Vec4 CascadeSplits{};
     ComputeCascadedShadowMatrices(
