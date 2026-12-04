@@ -166,6 +166,35 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     Engine.Shutdown();
 }
 
+// CI machines may lack the Korean system font, so this names a font that every Windows install has.
+TEST_CASE("plana::devtools starts with a glyph font merged into the default UI font", "[devtools][font]") {
+    const std::filesystem::path FontPath = "C:/Windows/Fonts/arial.ttf";
+    if (!std::filesystem::is_regular_file(FontPath)) {
+        SKIP("arial.ttf not found");
+    }
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-devtools-font-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
+    Config.Window.Width = 640;
+    Config.Window.Height = 360;
+
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools font test");
+    }
+
+    plana::devtools::DevToolsConfig SessionConfig{};
+    SessionConfig.GlyphFontPath = FontPath.string();
+    plana::devtools::DevToolsSession Session;
+    REQUIRE(Session.Initialize(Engine, SessionConfig));
+    REQUIRE(Engine.StepFrames(2) == 2);
+    REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
+}
+
 TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one", "[devtools][m3]") {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-devtools-load-scene-test";
