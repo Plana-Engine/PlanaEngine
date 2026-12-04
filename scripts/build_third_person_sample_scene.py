@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates the Third Person Sample course scene (games/third_person_sample/content/scenes/).
 
-The player, the sample mannequin (ual_mannequin: Quaternius UAL1, playing the standard mannequin's clips through
+The player, the standard mannequin (ual_mannequin: Quaternius UAL1, playing the mpfb2_human clips through
 humanoid retargeting), starts at the origin facing +Z, behind a spring-arm camera. Straight ahead is a staircase of
 0.6 m risers up to the goal platform; to the left are stairs and a ramp, then a slope station of 10, 20 and 30 degree
 ramps for checking foot placement IK on sloped ground; to the right pushable crates and a low arch that pulls the
@@ -145,7 +145,7 @@ def build_player(player_uuid):
                 "max_lean_deg": 9.0,
                 "spine_fraction": 0.6,
             },
-            # The sample mannequin (docs/ARCHITECTURE.md "표준 휴머노이드"), retargeted from the standard clips.
+            # The standard mannequin (docs/ARCHITECTURE.md "표준 휴머노이드"), retargeted from the standard clips.
             "SkeletalMesh": {
                 "avatar_asset_path": "ual_mannequin/avatar",
                 "cast_shadows": True,

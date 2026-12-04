@@ -72,33 +72,30 @@ TEST_CASE(
     }
     CHECK(FoundTransparentPass);
 
-    // 2. Verify modular outfit parts (one SkeletalMesh entity per part, MasterPose -> body) share the
-    // body's single 55-bone palette!
+    // 2. Verify modular parts (one SkeletalMesh entity per part, MasterPose -> body) share the body's single
+    // palette: the VRoid face, body and hair meshes as parts of one skeleton-only body.
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId HeroEntity = WorldRef.FindEntityByName("VrmHeroine");
-    const world::EntityId MpfbEntity = WorldRef.FindEntityByName("Mpfb2Human");
+    const world::EntityId MannequinEntity = WorldRef.FindEntityByName("Mannequin");
     REQUIRE(HeroEntity.IsValid());
-    REQUIRE(MpfbEntity.IsValid());
+    REQUIRE(MannequinEntity.IsValid());
 
     const world::EntityId ModularBody = WorldRef.CreateEntity("ModularTestBody");
     {
         WorldRef.AddOrReplace<world::TransformComponent>(ModularBody).Position = core::WorldPosition64{0.0, 0.0, -2.5};
         auto& BodySkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(ModularBody);
         BodySkeleton.MeshAssetPath.clear();
-        BodySkeleton.SkeletonAssetPath = "mpfb2_human/skeleton";
-        BodySkeleton.AvatarAssetPath = "mpfb2_human/avatar";
+        BodySkeleton.SkeletonAssetPath = "vroid_sample_a/skeleton";
+        BodySkeleton.AvatarAssetPath = "vroid_sample_a/avatar";
         auto& BodyAnimation = WorldRef.AddOrReplace<anim::AnimatorComponent>(ModularBody);
         BodyAnimation.Mode = anim::AnimationPlaybackMode::AnimationGraph;
     }
     const core::Uuid ModularBodyUuid = WorldRef.GetUuid(ModularBody);
     std::vector<world::EntityId> ModularParts;
     const std::vector<std::string> PartMeshes{
-        "mpfb2_human/mesh_0",
-        "mpfb2_human/mesh_4",
-        "mpfb2_human/mesh_5",
-        "mpfb2_human/mesh_2",
-        "mpfb2_human/mesh_3",
-        "mpfb2_human/mesh_6",
+        "vroid_sample_a/mesh_0",
+        "vroid_sample_a/mesh_1",
+        "vroid_sample_a/mesh_2",
     };
     for (const std::string& PartMesh : PartMeshes) {
         const world::EntityId PartEntity = WorldRef.CreateEntity("ModularTestPart");
@@ -131,13 +128,13 @@ TEST_CASE(
         return Count;
     };
     const render::RenderScene ExtractedScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
-    CHECK(CountModularPartObjects(ExtractedScene, true) == 6u);
+    CHECK(CountModularPartObjects(ExtractedScene, true) == 3u);
     CHECK_FALSE(ExtractedScene.MorphChannels.empty());
 
-    // Incompatible cross-rig part mesh (VRoid part on MPFB2 skeleton) must be rejected cleanly!
-    WorldRef.TryGet<anim::SkeletalMeshComponent>(ModularParts.back())->MeshAssetPath = "vroid_sample_a/mesh_0";
+    // Incompatible cross-rig part mesh (mannequin part on the VRoid skeleton) must be rejected cleanly!
+    WorldRef.TryGet<anim::SkeletalMeshComponent>(ModularParts.back())->MeshAssetPath = "ual_mannequin/mesh_0";
     const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
-    CHECK(CountModularPartObjects(MismatchScene, false) == 5u);
+    CHECK(CountModularPartObjects(MismatchScene, false) == 2u);
     for (const world::EntityId PartEntity : ModularParts) {
         REQUIRE(WorldRef.DestroyEntity(PartEntity));
     }
@@ -153,28 +150,31 @@ TEST_CASE(
     TargetRenderer->SetSelectedEntityId(0ULL);
     REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"draw_humanoid_skeleton", false}}, PatchError));
 
-    // 5. Verify GPU Morph Target evaluation visibly changes close-up face pixels on Mpfb2Human!
+    // 5. Verify GPU Morph Target evaluation visibly changes close-up face pixels on VrmHeroine (eyes ~1.41 m)!
     const world::EntityId CameraEntity = WorldRef.FindEntityByName("ShowcaseCamera");
     REQUIRE(CameraEntity.IsValid());
-    WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position = core::WorldPosition64{0.80, 1.82, 0.72};
+    const core::WorldPosition64 HeroPosition = WorldRef.TryGet<world::TransformComponent>(HeroEntity)->Position;
+    WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position =
+        core::WorldPosition64{HeroPosition.X, HeroPosition.Y + 1.38, HeroPosition.Z + 0.55};
     // Look down world -Z at the face: cameras face local +Z, so turn 180 deg about +Y.
     WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
-    WorldRef.TryGet<anim::LookAtIkComponent>(MpfbEntity)->Enabled = false;
-    WorldRef.TryGet<anim::AnimatorComponent>(MpfbEntity)->Playing = false;
+    WorldRef.TryGet<anim::LookAtIkComponent>(HeroEntity)->Enabled = false;
+    WorldRef.TryGet<anim::AnimatorComponent>(HeroEntity)->Playing = false;
 
-    auto* MpfbExpression = WorldRef.TryGet<anim::ExpressionComponent>(MpfbEntity);
-    REQUIRE(MpfbExpression != nullptr);
-    MpfbExpression->Happy = 0.0f;
-    MpfbExpression->Angry = 0.0f;
-    MpfbExpression->Aa = 0.0f;
-    MpfbExpression->Blink = 0.0f;
+    auto* HeroExpression = WorldRef.TryGet<anim::ExpressionComponent>(HeroEntity);
+    REQUIRE(HeroExpression != nullptr);
+    HeroExpression->Happy = 0.0f;
+    HeroExpression->Angry = 0.0f;
+    HeroExpression->Aa = 0.0f;
+    HeroExpression->Blink = 0.0f;
+    HeroExpression->Relaxed = 0.0f;
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     render::ImageRgba8 NeutralFace{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(NeutralFace, true));
 
-    MpfbExpression->Happy = 1.0f;
-    MpfbExpression->Aa = 1.0f;
-    MpfbExpression->Blink = 1.0f;
+    HeroExpression->Happy = 1.0f;
+    HeroExpression->Aa = 1.0f;
+    HeroExpression->Blink = 1.0f;
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     render::ImageRgba8 MorphedFace{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(MorphedFace, true));
@@ -258,9 +258,9 @@ TEST_CASE(
                 SkeletonMesh.SkeletonAssetPath = "vroid_sample_a/skeleton";
                 SkeletonMesh.AvatarAssetPath = "vroid_sample_a/avatar";
             } else {
-                SkeletonMesh.MeshAssetPath = "mpfb2_human";
-                SkeletonMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
-                SkeletonMesh.AvatarAssetPath = "mpfb2_human/avatar";
+                SkeletonMesh.MeshAssetPath = "ual_mannequin/mesh_0";
+                SkeletonMesh.SkeletonAssetPath = "ual_mannequin/skeleton";
+                SkeletonMesh.AvatarAssetPath = "ual_mannequin/avatar";
             }
 
             auto& Animation = WorldRef.AddOrReplace<anim::AnimatorComponent>(Entity);

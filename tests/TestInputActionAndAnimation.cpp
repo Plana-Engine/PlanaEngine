@@ -257,7 +257,8 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const asset::MeshAssetHandle MeshH = Assets.LoadMeshSync("mpfb2_human/mesh_7");
+    const asset::MeshAssetHandle MeshH = Assets.LoadMeshSync("ual_mannequin/mesh_0");
+    const asset::SkeletonAssetHandle MeshSkeletonH = Assets.LoadSkeletonSync("ual_mannequin/skeleton");
     const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("mpfb2_human/skeleton");
     const asset::AnimationAssetHandle IdleH = Assets.LoadAnimationSync("mpfb2_human/anim_Idle");
     const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("mpfb2_human/anim_WalkFwd");
@@ -265,6 +266,7 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     const asset::AnimationAssetHandle DriveH = Assets.LoadAnimationSync("mpfb2_human/anim_SitDriving");
 
     REQUIRE(MeshH.IsValid());
+    REQUIRE(MeshSkeletonH.IsValid());
     REQUIRE(SkeletonH.IsValid());
     REQUIRE(IdleH.IsValid());
     REQUIRE(WalkH.IsValid());
@@ -272,11 +274,13 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     REQUIRE(DriveH.IsValid());
 
     const auto MeshData = Assets.GetMesh(MeshH);
+    const auto MeshSkeletonData = Assets.GetSkeleton(MeshSkeletonH);
     const auto SkeletonData = Assets.GetSkeleton(SkeletonH);
     REQUIRE(MeshData != nullptr);
+    REQUIRE(MeshSkeletonData != nullptr);
     REQUIRE(SkeletonData != nullptr);
 
-    // Verify cooked skinning vertex stream integrity.
+    // Verify cooked skinning vertex stream integrity (standard mannequin mesh on its own skeleton).
     CHECK((MeshData->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
     REQUIRE(MeshData->SkinVertices.size() == MeshData->Vertices.size());
     for (const asset::SkinnedVertexBinary& Sv : MeshData->SkinVertices) {
@@ -284,7 +288,7 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
             static_cast<u32>(Sv.WeightsUnorm16[0]) + Sv.WeightsUnorm16[1] + Sv.WeightsUnorm16[2] + Sv.WeightsUnorm16[3];
         CHECK(WeightSum == 65535u);
         for (u16 JointIndex : Sv.JointIndices) {
-            CHECK(JointIndex < SkeletonData->Joints.size());
+            CHECK(JointIndex < MeshSkeletonData->Joints.size());
         }
     }
     const usize JointCount = SkeletonData->Joints.size();
@@ -303,7 +307,6 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
 
     const world::EntityId Player = World.CreateEntity("Mannequin");
     auto& SkeletonMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
-    SkeletonMesh.MeshAssetPath = "mpfb2_human/mesh_7";
     SkeletonMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
     Animator.ClipAssetPath = "mpfb2_human/anim_Idle";
@@ -472,7 +475,6 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
 
     const world::EntityId Npc = World.CreateEntity("RetainedNpc");
     auto& NpcMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Npc, anim::SkeletalMeshComponent{});
-    NpcMesh.MeshAssetPath = "mpfb2_human/mesh_7";
     NpcMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
     auto& NpcAnimation = World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
     NpcAnimation.IdleClipPath = "mpfb2_human/anim_Idle";

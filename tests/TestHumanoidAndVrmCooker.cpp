@@ -70,6 +70,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
 // - 17 humanoid bones authored facing -Z (VRM 0.x convention: LeftUpperArm on -X, nose -Z)
 // - VRM/MToon materialProperties
 // - blendShapeMaster with "Joy" preset bound to morph target 0 (sparse morph stream)
+// - animation "FaceSmilePulse" with a morph `weights` channel on the mesh node
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 [[nodiscard]] std::vector<plana::u8> BuildSyntheticVrm0Glb() {
     using namespace plana;
@@ -238,6 +239,10 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
     const std::array<u16, 2> SparseIndices = {0u, 1u};
     const std::array<f32, 6> SparseDeltaPosition = {-0.02f, 0.03f, -0.01f, 0.02f, 0.03f, -0.01f};
 
+    // Morph weight animation: the one target goes 0 -> 1 -> 0 over 1 second.
+    const std::array<f32, 3> MorphKeyTimes = {0.0f, 0.5f, 1.0f};
+    const std::array<f32, 3> MorphKeyWeights = {0.0f, 1.0f, 0.0f};
+
     std::vector<u8> BinaryChunk;
     struct Slice {
         usize Offset = 0;
@@ -257,6 +262,8 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
     const Slice InverseBindMatrixSlice = PushSlice(InverseBind.data(), InverseBind.size() * sizeof(core::Mat4));
     const Slice SpIndexSlice = PushSlice(SparseIndices.data(), sizeof(SparseIndices));
     const Slice SpValueSlice = PushSlice(SparseDeltaPosition.data(), sizeof(SparseDeltaPosition));
+    const Slice MorphTimeSlice = PushSlice(MorphKeyTimes.data(), sizeof(MorphKeyTimes));
+    const Slice MorphWeightSlice = PushSlice(MorphKeyWeights.data(), sizeof(MorphKeyWeights));
 
     nlohmann::json NodesJson = nlohmann::json::array();
     std::vector<std::vector<int>> Children(JointCount);
@@ -293,7 +300,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         });
     }
 
-    const std::array<Slice, 8> Views = {
+    const std::array<Slice, 10> Views = {
         PositionSlice,
         NormalSlice,
         JointSlice,
@@ -302,6 +309,8 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         InverseBindMatrixSlice,
         SpIndexSlice,
         SpValueSlice,
+        MorphTimeSlice,
+        MorphWeightSlice,
     };
     nlohmann::json BufferViewsJson = nlohmann::json::array();
     for (const Slice& S : Views) {
@@ -332,6 +341,14 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
          {"max", {0.02f, 0.03f, 0.0f}},
          {"sparse",
           {{"count", 2}, {"indices", {{"bufferView", 6}, {"componentType", 5123}}}, {"values", {{"bufferView", 7}}}}}},
+        // Accessors 7-8: morph weight animation key times and weights (1 target x 3 keys).
+        {{"bufferView", 8},
+         {"componentType", 5126},
+         {"count", 3},
+         {"type", "SCALAR"},
+         {"min", {0.0f}},
+         {"max", {1.0f}}},
+        {{"bufferView", 9}, {"componentType", 5126}, {"count", 3}, {"type", "SCALAR"}},
     });
 
     nlohmann::json GltfJson = {
@@ -360,6 +377,13 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
                       {"targets", nlohmann::json::array({{{"POSITION", 6}}})}}}
                 )},
                {"extras", {{"targetNames", nlohmann::json::array({"FaceSmile"})}}}}}
+         )},
+        {"animations",
+         nlohmann::json::array(
+             {{{"name", "FaceSmilePulse"},
+               {"samplers", nlohmann::json::array({{{"input", 7}, {"output", 8}, {"interpolation", "LINEAR"}}})},
+               {"channels",
+                nlohmann::json::array({{{"sampler", 0}, {"target", {{"node", MeshNodeIndex}, {"path", "weights"}}}}})}}}
          )},
         {"buffers", nlohmann::json::array({{{"byteLength", BinaryChunk.size()}}})},
         {"bufferViews", std::move(BufferViewsJson)},
@@ -520,24 +544,19 @@ TEST_CASE(
     CHECK(SawToonMaterial);
     CHECK(SawAlphaBlendMaterial);
 
-    // 2. Verify MPFB2 53-bone A-pose humanoid (mpfb2_human): auto-mapping, T-pose delta, ARKit
-    // morphs, modular outfit meshes, & calibrated animation clips!
+    // 2. Verify the MPFB2 53-bone A-pose animation skeleton (mpfb2_human, no meshes): auto-mapping, T-pose delta,
+    // and the humanoid clips.
     const asset::CookedModelEntry* CookedMpfbPrefab = Assets.FindModelPrefab("mpfb2_human");
     REQUIRE(CookedMpfbPrefab != nullptr);
     CHECK(CookedMpfbPrefab->SkeletonLogicalPath == "mpfb2_human/skeleton");
     CHECK(CookedMpfbPrefab->AvatarLogicalPath == "mpfb2_human/avatar");
-    CHECK(CookedMpfbPrefab->Nodes.size() == 5u);
+    CHECK(CookedMpfbPrefab->Nodes.empty());
 
     const asset::HumanoidAvatarPtr CookedMpfbAvatar = Assets.FindOrLoadAvatar("mpfb2_human/avatar");
     REQUIRE(CookedMpfbAvatar != nullptr);
     CHECK(CookedMpfbAvatar->MappedBoneCount() == 52u);
     CHECK(CookedMpfbAvatar->HasRequiredHumanoidBones());
     CHECK(CookedMpfbAvatar->TotalHeightM > VroidAvatar->TotalHeightM + 0.12f);
-
-    const asset::ExpressionBindingDescription* CookedMpfbBlink =
-        CookedMpfbAvatar->FindExpressionPreset(asset::ExpressionPresetId::Blink);
-    REQUIRE(CookedMpfbBlink != nullptr);
-    CHECK(CookedMpfbBlink->MorphBinds.size() == 2u);
 
     const auto& LeftArmMap = CookedMpfbAvatar->Bones[static_cast<usize>(asset::HumanoidBoneId::LeftUpperArm)];
     REQUIRE(LeftArmMap.IsMapped());
@@ -569,17 +588,7 @@ TEST_CASE(
         REQUIRE_NOTHROW(asset::ParseHumanoidAvatarFromJson(NullTypedJson, MalformedAvatar));
     }
 
-    const asset::MeshLease MpfbHeadLease = Assets.AdoptLease(Assets.LoadMeshSync("mpfb2_human/mesh_0"));
-    const asset::MeshAssetPtr MpfbHeadMesh = Assets.GetMesh(MpfbHeadLease);
-    REQUIRE(MpfbHeadMesh != nullptr);
-    CHECK(MpfbHeadMesh->HasSkinning());
-    CHECK(MpfbHeadMesh->HasMorphTargets());
-    CHECK(MpfbHeadMesh->Header.MorphTargetCount == 6u);
-    CHECK(MpfbHeadMesh->FindMorphTargetIndex("Happy") >= 0);
-    CHECK(MpfbHeadMesh->FindMorphTargetIndex("eyeBlinkLeft") >= 0);
-    CHECK(MpfbHeadMesh->Submeshes[0].LodCount >= 1u);
-
-    // Verify cooked animation clip preserves ANJN target names, humanoid bone IDs, & MorphWeights.
+    // Verify cooked animation clip preserves ANJN target names and humanoid bone IDs.
     const asset::AnimationLease IdleLease = Assets.AdoptLease(Assets.LoadAnimationSync("mpfb2_human/anim_Idle"));
     const asset::AnimationAssetPtr IdleClip = Assets.GetAnimation(IdleLease);
     REQUIRE(IdleClip != nullptr);
@@ -587,19 +596,13 @@ TEST_CASE(
     CHECK(IdleClip->SourceHipsHeightM > 0.80f);
 
     bool SawHumanoidChannel = false;
-    bool SawMorphChannel = false;
     for (const asset::AnimationChannelBinaryDescription& Ch : IdleClip->Channels) {
         if ((Ch.ChannelFlags & asset::AnimationChannelFlags::HasHumanoidBone) != 0u &&
             Ch.HumanoidBone < static_cast<u8>(asset::HumanoidBoneCount)) {
             SawHumanoidChannel = true;
         }
-        if (Ch.TargetProperty == asset::AnimationTargetProperty::MorphWeights) {
-            SawMorphChannel = true;
-            CHECK(Ch.ValueArity == 6u);
-        }
     }
     CHECK(SawHumanoidChannel);
-    CHECK(SawMorphChannel);
 
 #if defined(PLANA_HAS_COOKER)
     // 4. Cook synthetic VRM 0.x (-Z facing, VRM/MToon, sparse morph, blendShapeMaster "joy")!
@@ -654,6 +657,24 @@ TEST_CASE(
     const asset::MaterialAssetPtr Vrm0Material = TemporaryAssets.GetMaterial(Vrm0MaterialLease);
     REQUIRE(Vrm0Material != nullptr);
     CHECK(Vrm0Material->Description.ShadingModel == asset::ShadingModelId::Toon);
+
+    // Verify a glTF morph `weights` animation channel cooks into a MorphWeights channel on the mesh, one value per
+    // morph target, keeping its keys.
+    const asset::AnimationLease MorphClipLease =
+        TemporaryAssets.AdoptLease(TemporaryAssets.LoadAnimationSync("vrm0_unit/anim_FaceSmilePulse"));
+    const asset::AnimationAssetPtr MorphClip = TemporaryAssets.GetAnimation(MorphClipLease);
+    REQUIRE(MorphClip != nullptr);
+    bool SawMorphChannel = false;
+    for (const asset::AnimationChannelBinaryDescription& Ch : MorphClip->Channels) {
+        if (Ch.TargetProperty == asset::AnimationTargetProperty::MorphWeights) {
+            SawMorphChannel = true;
+            CHECK(Ch.ValueArity == 1u);
+            CHECK(Ch.SampleCount == 3u);
+            REQUIRE(MorphClip->KeyframeValues.size() >= Ch.FirstValueIndex + 3u);
+            CHECK(MorphClip->KeyframeValues[Ch.FirstValueIndex + 1u] == Catch::Approx(1.0f));
+        }
+    }
+    CHECK(SawMorphChannel);
 
     // 5. Verify MPFB2 Game-Engine / Quaternius UAL 53-bone naming (root@Y=0 + pelvis@Y=0.95 +
     // thumb_01_l..pinky_03_r + ARKit split eyeBlinkLeft/Right synthesis)!
@@ -745,8 +766,9 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
-// The standard humanoid (docs/ARCHITECTURE.md "표준 휴머노이드"): samples and tests use this mannequin, and the
-// default character capsule is sized for it. A change to the mannequin, its clips, or the capsule must keep this.
+// The standard humanoid (docs/ARCHITECTURE.md "표준 휴머노이드"): the one mannequin samples and tests show, the
+// animation skeleton every clip is made for, and the default character capsule sized for the mannequin. A change to
+// the mannequin, the clips, or the capsule must keep this.
 TEST_CASE("Standard mannequin matches the standard humanoid spec", "[asset][humanoid][standard-humanoid]") {
     using namespace plana;
 
@@ -757,51 +779,39 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[asset][huma
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    // Bones: every VRM 1.0 bone the MPFB2 rig has (all but the eyes and jaw) maps to the engine's humanoid.
-    const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("mpfb2_human/avatar");
-    REQUIRE(Avatar != nullptr);
-    CHECK(Avatar->HasRequiredHumanoidBones());
-    for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
-        const auto Bone = static_cast<asset::HumanoidBoneId>(BoneIndex);
-        const bool ExpectedMissing = Bone == asset::HumanoidBoneId::LeftEye ||
-            Bone == asset::HumanoidBoneId::RightEye || Bone == asset::HumanoidBoneId::Jaw;
-        INFO("bone " << asset::HumanoidBoneIdToVrmName(Bone));
-        CHECK(Avatar->Bones[BoneIndex].IsMapped() != ExpectedMissing);
-    }
+    const auto CheckHumanoidBones = [](const asset::HumanoidAvatarData& Avatar, const char* Label) {
+        CHECK(Avatar.HasRequiredHumanoidBones());
+        // Every VRM 1.0 bone but the eyes and jaw maps to the engine's humanoid.
+        for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
+            const auto Bone = static_cast<asset::HumanoidBoneId>(BoneIndex);
+            const bool ExpectedMissing = Bone == asset::HumanoidBoneId::LeftEye ||
+                Bone == asset::HumanoidBoneId::RightEye || Bone == asset::HumanoidBoneId::Jaw;
+            INFO(Label << " bone " << asset::HumanoidBoneIdToVrmName(Bone));
+            CHECK(Avatar.Bones[BoneIndex].IsMapped() != ExpectedMissing);
+        }
+    };
 
-    // Mesh: the whole body in one plain material, standing on Y = 0, about 1.7 m tall.
-    const asset::MeshLease MeshLease = Assets.AdoptLease(Assets.LoadMeshSync("mpfb2_human/mesh_7"));
+    // Standard mannequin (ual_mannequin, Quaternius UAL1, UE bone names): stands on Y = 0, 1.75 m tall (built by
+    // scripts/build_ual_mannequin.py).
+    const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("ual_mannequin/avatar");
+    REQUIRE(Avatar != nullptr);
+    CheckHumanoidBones(*Avatar, "mannequin");
+    const asset::MeshLease MeshLease = Assets.AdoptLease(Assets.LoadMeshSync("ual_mannequin/mesh_0"));
     const asset::MeshAssetPtr Mesh = Assets.GetMesh(MeshLease);
     REQUIRE(Mesh != nullptr);
     CHECK((Mesh->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
-    REQUIRE(Mesh->MaterialSlotPaths.size() == 1u);
-    CHECK(Mesh->MaterialSlotPaths[0] == "mpfb2_human/mat_9");
-    const f32 FeetY = Mesh->Header.BoundsMin[1];
-    const f32 HeightM = Mesh->Header.BoundsMax[1] - FeetY;
-    CHECK(std::abs(FeetY) < 0.02f);
-    CHECK(HeightM > 1.65f);
-    CHECK(HeightM < 1.75f);
+    CHECK(Mesh->MaterialSlotPaths.size() == 2u);
+    const f32 HeightM = Mesh->Header.BoundsMax[1] - Mesh->Header.BoundsMin[1];
+    CHECK(std::abs(Mesh->Header.BoundsMin[1]) < 0.02f);
+    CHECK(std::abs(HeightM - 1.75f) < 0.02f);
 
-    // Sample mannequin (ual_mannequin, Quaternius UAL1, UE bone names): every VRM 1.0 bone it has maps, it stands on
-    // Y = 0 and fits the same capsule (built 1.75 m tall by scripts/build_ual_mannequin.py).
-    const asset::HumanoidAvatarPtr SampleAvatar = Assets.FindOrLoadAvatar("ual_mannequin/avatar");
-    REQUIRE(SampleAvatar != nullptr);
-    CHECK(SampleAvatar->HasRequiredHumanoidBones());
-    for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
-        const auto Bone = static_cast<asset::HumanoidBoneId>(BoneIndex);
-        const bool ExpectedMissing = Bone == asset::HumanoidBoneId::LeftEye ||
-            Bone == asset::HumanoidBoneId::RightEye || Bone == asset::HumanoidBoneId::Jaw;
-        INFO("sample mannequin bone " << asset::HumanoidBoneIdToVrmName(Bone));
-        CHECK(SampleAvatar->Bones[BoneIndex].IsMapped() != ExpectedMissing);
-    }
-    const asset::MeshLease SampleLease = Assets.AdoptLease(Assets.LoadMeshSync("ual_mannequin/mesh_0"));
-    const asset::MeshAssetPtr SampleMesh = Assets.GetMesh(SampleLease);
-    REQUIRE(SampleMesh != nullptr);
-    CHECK((SampleMesh->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
-    CHECK(SampleMesh->MaterialSlotPaths.size() == 2u);
-    const f32 SampleHeightM = SampleMesh->Header.BoundsMax[1] - SampleMesh->Header.BoundsMin[1];
-    CHECK(std::abs(SampleMesh->Header.BoundsMin[1]) < 0.02f);
-    CHECK(std::abs(SampleHeightM - 1.75f) < 0.02f);
+    // Animation skeleton (mpfb2_human, MPFB2 rig): holds the clips and no meshes, so it is never a second mannequin.
+    const asset::HumanoidAvatarPtr ClipAvatar = Assets.FindOrLoadAvatar("mpfb2_human/avatar");
+    REQUIRE(ClipAvatar != nullptr);
+    CheckHumanoidBones(*ClipAvatar, "animation skeleton");
+    const asset::CookedModelEntry* ClipModel = Assets.FindModelPrefab("mpfb2_human");
+    REQUIRE(ClipModel != nullptr);
+    CHECK(ClipModel->Nodes.empty());
 
     // Base clip set.
     for (const char* Clip :
@@ -820,7 +830,6 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[asset][huma
     const f32 CapsuleHeightM =
         2.0f * (Profile.at("capsule_radius_m").get<f32>() + Profile.at("standing_capsule_half_height_m").get<f32>());
     CHECK(CapsuleHeightM >= HeightM);
-    CHECK(CapsuleHeightM >= SampleHeightM);
     CHECK(CapsuleHeightM <= HeightM + 0.15f);
 
     Assets.Shutdown();
