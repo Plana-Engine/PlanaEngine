@@ -254,6 +254,7 @@ bool Runtime::RegisterEngineSystems() {
              "FootLock",
              "LocomotionLean",
              "StrideWarping",
+             "LandingAbsorption",
              "LookAtIk",
              "HandIk",
              "Expression"},

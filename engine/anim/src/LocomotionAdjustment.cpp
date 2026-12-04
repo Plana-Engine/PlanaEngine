@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <utility>
 
 #include "plana/anim/Inertialization.h"
@@ -263,6 +264,93 @@ void ApplyLocomotionLean(
     }
 }
 
+void ApplyLandingAbsorption(
+    const asset::SkeletonAssetData& Skeleton,
+    const LocomotionJointIndices& Joints,
+    const LandingAbsorptionComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const core::Vec3& VelocityMps,
+    LocomotionAdjustmentState& State,
+    std::vector<JointLocalTransform>& InOutLocalPoses,
+    std::vector<core::Mat4>& InOutModelMatrices,
+    std::vector<core::Mat4>& InOutSkinningMatrices,
+    std::vector<u8>& ScratchVisitState
+) {
+    if (Frame.DeltaSec > 0.0f) {
+        if (!Frame.Grounded) {
+            State.Airborne = true;
+            State.FallSpeedMps = std::max(0.0f, -VelocityMps.y);
+        } else if (State.Airborne) {
+            State.Airborne = false;
+            // A critically damped spring kicked at speed v peaks at v / (e * damping): cap v so the drop stays in
+            // range.
+            const f32 HalfLifeSec = std::max(0.02f, Settings.RecoverHalfLifeSec);
+            const f32 DampingPerSec = 2.0f * std::numbers::ln2_v<f32> / HalfLifeSec;
+            const f32 MaxKickMps = std::max(0.0f, Settings.MaxDropM) * std::numbers::e_v<f32> * DampingPerSec;
+            const f32 Running = std::clamp(
+                std::hypot(VelocityMps.x, VelocityMps.z) / std::max(0.1f, Settings.RunningSpeedMps),
+                0.0f,
+                1.0f
+            );
+            const f32 KickMps = std::min(State.FallSpeedMps * Settings.FallSpeedFraction, MaxKickMps);
+            State.LandingDropVelocityMps = -KickMps * std::lerp(1.0f, Settings.RunningScale, Running);
+            State.FallSpeedMps = 0.0f;
+        }
+        core::Vec3 Drop{0.0f, State.LandingDropM, 0.0f};
+        core::Vec3 DropVelocity{0.0f, State.LandingDropVelocityMps, 0.0f};
+        DecaySpring(Drop, DropVelocity, std::max(0.02f, Settings.RecoverHalfLifeSec), Frame.DeltaSec);
+        State.LandingDropM = Frame.Grounded ? Drop.y : 0.0f;
+        State.LandingDropVelocityMps = Frame.Grounded ? DropVelocity.y : 0.0f;
+    }
+    const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
+    const LegJoints Left{.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot};
+    const LegJoints Right{.Thigh = Joints.RightThigh, .Calf = Joints.RightCalf, .Foot = Joints.RightFoot};
+    if (std::abs(State.LandingDropM) < 1e-4f || !IsValidJoint(Joints.Hips, Count) || !HasLeg(Left, Count) ||
+        !HasLeg(Right, Count)) {
+        return;
+    }
+    const core::Vec3 LeftAnkle = JointModelPosition(InOutModelMatrices, Left.Foot);
+    const core::Vec3 RightAnkle = JointModelPosition(InOutModelMatrices, Right.Foot);
+    const auto HipsIndex = static_cast<usize>(Joints.Hips);
+    core::Vec3 LocalDrop{0.0f, State.LandingDropM * SafeInverseScale(Frame.EntityWorldScale).y, 0.0f};
+    if (const i32 Parent = Skeleton.Joints[HipsIndex].ParentIndex; IsValidJoint(Parent, Count)) {
+        LocalDrop = glm::inverse(core::Mat3{InOutModelMatrices[static_cast<usize>(Parent)]}) * LocalDrop;
+    }
+    InOutLocalPoses[HipsIndex].Translation += LocalDrop;
+    const f32 BendRad = core::ToRadians(Settings.SpineBendDegPerM).Value * -State.LandingDropM;
+    RotateJointInModelSpace(
+        Skeleton,
+        Joints.Spine,
+        glm::angleAxis(BendRad, core::Vec3{1.0f, 0.0f, 0.0f}),
+        InOutLocalPoses
+    );
+    ComputeModelAndSkinningMatrices(
+        Skeleton,
+        InOutLocalPoses,
+        InOutModelMatrices,
+        InOutSkinningMatrices,
+        ScratchVisitState
+    );
+    SolveLegTo(
+        Skeleton,
+        Left,
+        LeftAnkle,
+        InOutLocalPoses,
+        InOutModelMatrices,
+        InOutSkinningMatrices,
+        ScratchVisitState
+    );
+    SolveLegTo(
+        Skeleton,
+        Right,
+        RightAnkle,
+        InOutLocalPoses,
+        InOutModelMatrices,
+        InOutSkinningMatrices,
+        ScratchVisitState
+    );
+}
+
 void ApplyStrideWarping(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
@@ -440,6 +528,48 @@ const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
                 &LocomotionLeanComponent::SpineFraction,
                 core::FieldFlags::Default,
                 "Share of the lean on the lower spine; the chest takes the rest"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& LandingAbsorptionComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<LandingAbsorptionComponent>(
+            "LandingAbsorption",
+            "Sinks the hips into the knees after a fall and springs them back up"
+        )
+            .Field("Enabled", &LandingAbsorptionComponent::Enabled, core::FieldFlags::Default, "Absorb landings")
+            .Field(
+                "FallSpeedFraction",
+                &LandingAbsorptionComponent::FallSpeedFraction,
+                core::FieldFlags::Default,
+                "Share of the fall speed the hips keep at touchdown"
+            )
+            .Field(
+                "RunningSpeedMps",
+                &LandingAbsorptionComponent::RunningSpeedMps,
+                core::FieldFlags::Default,
+                "Planar speed at which the drop has shrunk to RunningScale"
+            )
+            .Field(
+                "RunningScale",
+                &LandingAbsorptionComponent::RunningScale,
+                core::FieldFlags::Default,
+                "Scale of the drop when landing at RunningSpeedMps or faster"
+            )
+            .Field("MaxDropM", &LandingAbsorptionComponent::MaxDropM, core::FieldFlags::Default, "Largest hips drop")
+            .Field(
+                "RecoverHalfLifeSec",
+                &LandingAbsorptionComponent::RecoverHalfLifeSec,
+                core::FieldFlags::Default,
+                "The drop halves every this many seconds once it has peaked"
+            )
+            .Field(
+                "SpineBendDegPerM",
+                &LandingAbsorptionComponent::SpineBendDegPerM,
+                core::FieldFlags::Default,
+                "Forward bend of the spine per metre of drop"
             )
             .Build();
     return Description;

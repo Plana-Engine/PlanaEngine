@@ -279,6 +279,54 @@ TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-
     CHECK_FALSE(Airborne.LeftFoot.Locked);
 }
 
+TEST_CASE("Landing absorption sinks the hips with the feet planted and recovers", "[anim][landing]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::LandingAbsorptionComponent Settings{};
+    const f32 DeltaSec = 1.0f / 60.0f;
+
+    // Falls at FallSpeedMps for a few ticks, lands with PlanarSpeedMps, and reports the deepest hips drop.
+    const auto DeepestDrop = [&](f32 FallSpeedMps, f32 PlanarSpeedMps) {
+        anim::LocomotionAdjustmentState State;
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        std::vector<u8> Visit;
+        f32 Deepest = 0.0f;
+        for (int Tick = 0; Tick < 120; ++Tick) {
+            const bool Grounded = Tick >= 5;
+            std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+            anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+            const core::Vec3 BindHips = ModelPosition(Model, 0);
+            const core::Vec3 BindFoot = ModelPosition(Model, 5);
+            const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec, .Grounded = Grounded};
+            const core::Vec3 Velocity{0.0f, Grounded ? 0.0f : -FallSpeedMps, PlanarSpeedMps};
+            anim::ApplyLandingAbsorption(
+                Skeleton,
+                LegJoints(),
+                Settings,
+                Frame,
+                Velocity,
+                State,
+                Pose,
+                Model,
+                Skinning,
+                Visit
+            );
+            const f32 Drop = BindHips.y - ModelPosition(Model, 0).y;
+            Deepest = std::max(Deepest, Drop);
+            CHECK(glm::length(ModelPosition(Model, 5) - BindFoot) < 2e-3f);
+            if (!Grounded || Tick == 119) {
+                CHECK(std::abs(Drop) < 1e-3f);
+            }
+        }
+        return Deepest;
+    };
+    const f32 Standing = DeepestDrop(4.0f, 0.0f);
+    CHECK(Standing > 0.08f);
+    CHECK(DeepestDrop(4.0f, 4.0f) == Catch::Approx(Standing * Settings.RunningScale).margin(0.005f));
+    CHECK(DeepestDrop(40.0f, 0.0f) <= Settings.MaxDropM + 1e-3f);
+    CHECK(DeepestDrop(0.0f, 0.0f) < 1e-3f);
+}
+
 TEST_CASE("Lean tilts the chest into the acceleration and stays within the limit", "[anim][lean]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     const anim::LocomotionLeanComponent Settings{};

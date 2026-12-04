@@ -310,6 +310,7 @@ struct EvaluationWorkItem {
     const FootLockComponent* FootLock = nullptr;
     const LocomotionLeanComponent* Lean = nullptr;
     const StrideWarpingComponent* StrideWarping = nullptr;
+    const LandingAbsorptionComponent* Landing = nullptr;
     // Planar speed the blended locomotion clips represent this tick (0 = not a locomotion pose).
     f32 ClipSpeedMps = 0.0f;
     LookAtIkComponent* LookAtComponent = nullptr;
@@ -1305,6 +1306,20 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
         State.SkinningMatrices,
         Scratch.VisitState
     );
+    if (Item.Landing != nullptr && Item.Landing->Enabled) {
+        ApplyLandingAbsorption(
+            Skeleton,
+            ToLocomotionJoints(State.Joints),
+            *Item.Landing,
+            MakeLocomotionFrame(Item),
+            VelocityMps,
+            Run.Locomotion,
+            Run.LocalPoses,
+            Run.ModelSpaceMatrices,
+            State.SkinningMatrices,
+            Scratch.VisitState
+        );
+    }
     ApplyStrideWarpingStep(Item, VelocityMps);
 
     // Foot Placement IK (with outward knee pole swivel + ankle ground normal alignment,
@@ -2206,6 +2221,7 @@ void AnimationSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<FootLockComponent>();
     TargetWorld.RegisterComponent<LocomotionLeanComponent>();
     TargetWorld.RegisterComponent<StrideWarpingComponent>();
+    TargetWorld.RegisterComponent<LandingAbsorptionComponent>();
     TargetWorld.RegisterComponent<LookAtIkComponent>();
     TargetWorld.RegisterComponent<HandIkComponent>();
     TargetWorld.RegisterComponent<ExpressionComponent>();
@@ -2525,6 +2541,7 @@ void AnimationSystem::Step(
         Item.FootLock = TargetWorld.TryGet<FootLockComponent>(Entity);
         Item.Lean = TargetWorld.TryGet<LocomotionLeanComponent>(Entity);
         Item.StrideWarping = TargetWorld.TryGet<StrideWarpingComponent>(Entity);
+        Item.Landing = TargetWorld.TryGet<LandingAbsorptionComponent>(Entity);
         Item.LookAtComponent = TargetWorld.TryGet<LookAtIkComponent>(Entity);
         Item.HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
         Item.Expression = TargetWorld.TryGet<ExpressionComponent>(Entity);
