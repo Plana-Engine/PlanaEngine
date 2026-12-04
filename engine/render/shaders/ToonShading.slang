@@ -76,7 +76,7 @@ float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Materia
     return -Vt.xy / max(Vt.z, 0.35) * Globals.ToonEyeParams.x;
 }
 
-// DebugColor: what the active Toon debug view (DebugViewToon*) shows for this pixel; black for the others.
+// DebugColor: what the active Toon visualization mode (VisualizationModeToon*) shows for this pixel; black otherwise.
 float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, GpuMaterialData Material,
                            ToonSurface S, float CsmShadow, out float3 DebugColor) {
     DebugColor = float3(0.0, 0.0, 0.0);
@@ -105,7 +105,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     float NdotL = dot(N, S.L);
     float RampU = saturate(NdotL * 0.5 + 0.5 + Material.CustomParams.x * 0.5);
-    if (Globals.DebugViewMode == DebugViewToonFaceSdf && Role == PartRoleFace) {
+    if (Globals.VisualizationMode == VisualizationModeToonFaceSdf && Role == PartRoleFace) {
         DebugColor = float3(0.0, 0.0, RampU); // blue: no face SDF, spherical-normal fallback
     }
 
@@ -128,7 +128,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);
             // Near-vertical sun has no stable azimuth: fade back to the spherical half-lambert.
             RampU = lerp(RampU, SdfLit, saturate(LhLength * 1.5));
-            if (Globals.DebugViewMode == DebugViewToonFaceSdf) {
+            if (Globals.VisualizationMode == VisualizationModeToonFaceSdf) {
                 DebugColor = float3(RampU, RampU, RampU);
             }
         }
@@ -166,9 +166,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         }
     }
     RampU *= Shadow * (1.0 - HairShadow);
-    if (Globals.DebugViewMode == DebugViewToonRamp) {
+    if (Globals.VisualizationMode == VisualizationModeToonRamp) {
         DebugColor = float3(RampU, RampU, RampU);
-    } else if (Globals.DebugViewMode == DebugViewToonShadow) {
+    } else if (Globals.VisualizationMode == VisualizationModeToonShadow) {
         // White = lit, black = cast shadow (cascades / spot atlas x contact), red = bangs shadow on the face.
         float BangsLit = Shadow * (1.0 - HairShadow);
         DebugColor = float3(Shadow, BangsLit, BangsLit);
@@ -303,15 +303,12 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float3 PulledN = lerp(IndirectN, S.V, saturate(Globals.ToonIndirectParams.x));
     IndirectN = dot(PulledN, PulledN) > 1e-6 ? normalize(PulledN) : S.V;
     float3 FlatN = normalize(lerp(IndirectN, float3(0.0, 1.0, 0.0), saturate(Globals.ToonLightParams.z)));
-    float3 Irradiance = Globals.SkyHorizonColor.rgb * 0.5;
-    float3 IrradianceRef = Irradiance;
-    if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
-        const uint CubeIndex = Globals.IrradianceCubeBindless;
-        Irradiance = BindlessCubemaps[NonUniformResourceIndex(CubeIndex)].SampleLevel(FlatN, 0.0).rgb;
-        IrradianceRef =
-            0.5 * (BindlessCubemaps[NonUniformResourceIndex(CubeIndex)].SampleLevel(float3(0.0, 1.0, 0.0), 0.0).rgb +
-                   BindlessCubemaps[NonUniformResourceIndex(CubeIndex)].SampleLevel(float3(0.0, -1.0, 0.0), 0.0).rgb);
-    }
+    // Inside a reflection probe box the probe's irradiance (and its own up/down average as the reference) replaces
+    // the sky's, so a character indoors takes the room's darker, tinted fill.
+    ProbeBlend Probes = ComputeProbeBlend(Globals, S.CameraRelativePosition);
+    float3 Irradiance = SampleBlendedIrradiance(Globals, Probes, FlatN);
+    float3 IrradianceRef = 0.5 * (SampleBlendedIrradiance(Globals, Probes, float3(0.0, 1.0, 0.0)) +
+                                  SampleBlendedIrradiance(Globals, Probes, float3(0.0, -1.0, 0.0)));
     float3 IrradianceHsv = ToonRgbToHsv(Irradiance);
     float RefValue = max(IrradianceRef.r, max(IrradianceRef.g, IrradianceRef.b));
     IrradianceHsv.y = min(IrradianceHsv.y, Globals.ToonIndirectParams.z);

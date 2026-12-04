@@ -1146,6 +1146,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     VkPhysicalDeviceFeatures Enable10{};
     if (Supported10.fillModeNonSolid == VK_TRUE) {
         Enable10.fillModeNonSolid = VK_TRUE;
+        Impl->Properties.SupportsWireframe = true;
     }
     if (Supported10.multiDrawIndirect == VK_TRUE) {
         Enable10.multiDrawIndirect = VK_TRUE;
@@ -2321,6 +2322,10 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     if (!IsInitialized()) {
         return {};
     }
+    if (Description.Wireframe && !Impl->Properties.SupportsWireframe) {
+        PLANA_LOG_WARN("RHI", "Pipeline '{}' needs wireframe rasterization (fillModeNonSolid)", Description.DebugName);
+        return {};
+    }
 
     const ShaderSlot* Vs = Impl->FindShader(Description.VertexShader);
     const ShaderSlot* Fs =
@@ -3445,6 +3450,7 @@ nlohmann::json Device::Inspect() const {
              {"multi_draw_indirect", Impl->Properties.SupportsMultiDrawIndirect},
              {"sampler_anisotropy", Impl->Properties.SupportsSamplerAnisotropy},
              {"depth_clamp", Impl->Properties.SupportsDepthClamp},
+             {"wireframe", Impl->Properties.SupportsWireframe},
              {"timestamp_queries", Impl->Properties.SupportsTimestampQueries},
              {"timestamp_period_nanos", Impl->Properties.TimestampPeriodNs},
          }},

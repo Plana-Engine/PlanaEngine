@@ -73,7 +73,8 @@ void SampleWalker(
 
 anim::MotionDatabase BuildWalkerDatabase(
     const asset::SkeletonAssetData& Skeleton,
-    const std::vector<WalkerClip>& Clips
+    const std::vector<WalkerClip>& Clips,
+    const std::vector<anim::MotionPlaybackVariant>& Variants = {}
 ) {
     std::vector<std::string> Paths;
     std::vector<f32> Durations;
@@ -90,6 +91,7 @@ anim::MotionDatabase BuildWalkerDatabase(
         anim::MotionFeatureJoints{.Hips = 1, .LeftFoot = 2, .RightFoot = 3},
         Paths,
         Durations,
+        Variants,
         Sampler,
         anim::MotionFeatureWeights{}
     );
@@ -173,6 +175,64 @@ TEST_CASE("Motion database search finds the clip that matches the requested path
     CHECK(Again.Features == Database.Features);
 }
 
+TEST_CASE("Motion database playback variants play clips faster with longer strides", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    const std::vector<WalkerClip> Clips{
+        WalkerClip{.SpeedMps = 1.0f},
+        WalkerClip{.SpeedMps = 1.0f, .TurnRateRadPerSec = 0.5f},
+    };
+    const std::vector<anim::MotionPlaybackVariant> Variants{
+        anim::MotionPlaybackVariant{},
+        anim::MotionPlaybackVariant{.TimeScale = 1.5f, .SpeedScale = 2.25f},
+    };
+    const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, Clips, Variants);
+    // Source-major: clip 0 plain, clip 0 fast, clip 1 plain, clip 1 fast.
+    REQUIRE(Database.Clips.size() == 4u);
+    CHECK(Database.Clips[1].SourceIndex == 0u);
+    CHECK(Database.Clips[1].Variant == Variants[1]);
+    CHECK(Database.Clips[2].SourceIndex == 1u);
+    // The fast variant runs through the 4 s clip in 2.67 s, so it keeps fewer searchable frames: 0 .. 1.67 s
+    // of play, whose frame times are clip times (1.5 clip seconds per second).
+    usize FastFrames = 0;
+    f32 LastFastTimeSec = 0.0f;
+    for (const anim::MotionDatabaseFrame& Frame : Database.Frames) {
+        if (Frame.ClipIndex == 1u) {
+            ++FastFrames;
+            LastFastTimeSec = Frame.TimeSec;
+        }
+    }
+    CHECK(FastFrames == 51u);
+    CHECK(LastFastTimeSec == Approx(2.5f).margin(1e-4f));
+
+    auto Raw = [&](i64 Frame, usize Column) {
+        return Database.Row(static_cast<usize>(Frame))[Column] * Database.Scale[Column] + Database.Offset[Column];
+    };
+    const usize FarZ = anim::MotionFeatureTrajectoryPositionOffset + 5;
+    const usize HipsZ = anim::MotionFeatureHipsVelocityOffset + 2;
+    const i64 Plain = anim::FindMotionFrame(Database, 0, 1.0f);
+    const i64 Fast = anim::FindMotionFrame(Database, 1, 1.0f);
+    // 1 m/s played at SpeedScale 2.25: 2.25 m/s, and 2.25 m ahead after 1 s.
+    CHECK(Raw(Plain, HipsZ) == Approx(1.0f).margin(1e-3f));
+    CHECK(Raw(Fast, HipsZ) == Approx(2.25f).margin(1e-2f));
+    CHECK(Raw(Fast, FarZ) == Approx(2.25f).margin(1e-2f));
+    // The turning clip turns 1.5x faster: 0.75 rad after 1 s instead of 0.5.
+    const usize FarDirectionX = anim::MotionFeatureTrajectoryDirectionOffset + 4;
+    const i64 FastTurn = anim::FindMotionFrame(Database, 3, 1.0f);
+    CHECK(Raw(FastTurn, FarDirectionX) == Approx(std::sin(0.75f)).margin(1e-3f));
+
+    // A 2.25 m/s request picks the fast variant.
+    const anim::MotionTrajectoryQuery Path =
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, 2.25f}, core::Vec2{0.0f, 2.25f}, 0.25f, 0.0f, 10.0f);
+    std::array<f32, anim::MotionFeatureCount> Query{};
+    anim::BuildMotionQuery(Database, static_cast<usize>(Fast), Path, Query);
+    const anim::MotionSearchResult Best = anim::SearchMotionDatabase(Database, Query);
+    REQUIRE(Best.FrameIndex >= 0);
+    CHECK(Database.Frames[static_cast<usize>(Best.FrameIndex)].ClipIndex == 1u);
+
+    // No variants = each clip as recorded.
+    CHECK(BuildWalkerDatabase(Skeleton, Clips).Clips.size() == 2u);
+}
+
 TEST_CASE("Removing the motion root puts the hips at the origin facing +Z", "[anim][motionmatching]") {
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     std::vector<anim::JointLocalTransform> Pose;
@@ -197,7 +257,8 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
         "profiles": {
             "default": {},
             "matched": {"motion_matching": {"clips": ["a/anim_X", "a/anim_Y"], "search_interval_sec": 0.2,
-                                            "trajectory_direction_weight": 2.0}}
+                                            "trajectory_direction_weight": 2.0,
+                                            "variants": [{"time_scale": 1.3, "speed_scale": 1.8}]}}
         }
     })"));
     const anim::AnimationGraphProfile* Matched = Store.FindProfile("matched");
@@ -206,6 +267,9 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK(Matched->MotionMatching.Clips.size() == 2u);
     CHECK(Matched->MotionMatching.SearchIntervalSec == Approx(0.2f));
     CHECK(Matched->MotionMatching.Weights.TrajectoryDirectionWeight == Approx(2.0f));
+    REQUIRE(Matched->MotionMatching.Variants.size() == 1u);
+    CHECK(Matched->MotionMatching.Variants[0].TimeScale == Approx(1.3f));
+    CHECK(Matched->MotionMatching.Variants[0].SpeedScale == Approx(1.8f));
     CHECK_FALSE(Store.FindProfile("default")->MotionMatching.IsEnabled());
 
     std::string Error;
@@ -219,6 +283,11 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     ));
     CHECK(Store.FindProfile("matched")->MotionMatching.MinCostImprovement == Approx(0.5f));
     CHECK(Store.FindProfile("matched")->MotionMatching.Clips.size() == 2u);
+    CHECK(Store.FindProfile("matched")->MotionMatching.Variants.size() == 1u);
+    CHECK_FALSE(Store.PatchFromJson(
+        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"variants": [{"time_scale": 0}]}}}})"),
+        Error
+    ));
 }
 
 #if defined(PLANA_TEST_CONTENT_DIR)

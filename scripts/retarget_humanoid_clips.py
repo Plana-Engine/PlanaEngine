@@ -10,10 +10,13 @@ How the source is read:
 - Humanoid bones are found from the joint hierarchy (hips = first joint with two leg chains and a spine chain;
   left/right from the joint names), so any BVH or glTF skeleton works without a name table.
 - The source rest pose is turned into a T-pose the same way the builder calibrates the mannequin (arms along +-X,
-  legs along -Y, feet along the mannequin's foot direction), so A-pose and T-pose rigs both work.
+  legs along -Y, feet along the mannequin's foot direction; spine and neck segments along the mannequin's bind
+  torso), so A-pose and T-pose rigs both work.
 - The character is turned to face +Z with its left side on +X (the engine's convention).
 - Loops: a looping clip is cut from a long take at the two most similar frames about one gait cycle apart, its
   root drift is removed (in place), and the seam residual is spread over the clip so it loops exactly.
+- Mirror: a spec entry with "mirror": true also writes <name>Mirror, the clip mirrored left-right (motion matching
+  takes, so turns and strides exist both ways).
 
 Usage (raw downloads stay in the gitignored build/ folder):
   python scripts/retarget_humanoid_clips.py --spec scripts/humanoid_clip_sources.json
@@ -531,6 +534,16 @@ def map_humanoid(take: Take, rest_positions: list[Vec]) -> dict[str, int]:
 # ----------------------------------------------------------------------------------------------- target mannequin
 
 
+# Mannequin node of each torso bone, hips to head.
+TORSO_NODES = [
+    ("spine", "spine_01"),
+    ("chest", "spine_02"),
+    ("upperChest", "spine_03"),
+    ("neck", "neck_01"),
+    ("head", "head"),
+]
+
+
 class Mannequin:
     """Rest facts of mpfb2_human.glb the retarget needs."""
 
@@ -548,6 +561,19 @@ class Mannequin:
         self.pelvis_height_m = positions[index["pelvis"]][1]
         self.ankle_height_m = 0.5 * (positions[index["foot_l"]][1] + positions[index["foot_r"]][1])
         self.leg_length_m = self.pelvis_height_m - self.ankle_height_m
+
+        # Leg geometry for ground_feet: pelvis to hip joint, segment lengths, ankle to ball, standing ball height.
+        self.hip_offset: dict[str, Vec] = {}
+        self.leg_lengths: dict[str, tuple[float, float]] = {}
+        self.foot_length: dict[str, float] = {}
+        self.ball_height_m: dict[str, float] = {}
+        for side, suffix in (("left", "l"), ("right", "r")):
+            parts = ("thigh", "calf", "foot", "ball")
+            thigh, calf, foot, ball = (positions[index[f"{part}_{suffix}"]] for part in parts)
+            self.hip_offset[side] = v_sub(thigh, positions[index["pelvis"]])
+            self.leg_lengths[side] = (v_len(v_sub(calf, thigh)), v_len(v_sub(foot, calf)))
+            self.foot_length[side] = v_len(v_sub(ball, foot))
+            self.ball_height_m[side] = ball[1]
 
         def direction(a: str, b: str) -> Vec:
             return v_norm(v_sub(positions[index[b]], positions[index[a]]))
@@ -568,6 +594,11 @@ class Mannequin:
             ("leftLowerLeg", "leftFoot"): calibrated("calf_l", "foot_l", [0.0, -1.0, 0.0]),
             ("rightUpperLeg", "rightLowerLeg"): calibrated("thigh_r", "calf_r", [0.0, -1.0, 0.0]),
             ("rightLowerLeg", "rightFoot"): calibrated("calf_r", "foot_r", [0.0, -1.0, 0.0]),
+        }
+        # The builder keeps the torso at its bind pose (spine and neck lean as modelled).
+        self.segment_offset = {
+            (a, b): v_sub(positions[index[node_b]], positions[index[node_a]])
+            for (a, node_a), (b, node_b) in zip(TORSO_NODES, TORSO_NODES[1:], strict=False)
         }
         # The builder swings thigh and calf onto the T-pose but leaves foot and ball at their bind rotation. The
         # retarget calibrates the source foot in the swung frame and then undoes that swing (FootCorrection), so a
@@ -596,6 +627,16 @@ class HumanoidMotion:
         self.deltas: list[dict[str, Quat]] = []
         self.hips: list[Vec] = []  # metres in mannequin scale, ground at y = 0
         self.left_foot: list[Vec] = []  # ankle positions, same frame
+
+
+def torso_direction(mannequin: Mannequin, parent_bone: str, child_bone: str) -> Vec | None:
+    """Mannequin direction from parent_bone to child_bone, which may skip torso bones the source lacks."""
+    order = ["spine", "chest", "upperChest", "neck", "head"]
+    first, last = order.index(parent_bone), order.index(child_bone)
+    total = [0.0, 0.0, 0.0]
+    for a, b in zip(order[first:last], order[first + 1 : last + 1], strict=False):
+        total = v_add(total, mannequin.segment_offset[(a, b)])
+    return v_norm(total) if v_len(total) > 1e-6 else None
 
 
 def retarget(take: Take, mannequin: Mannequin) -> HumanoidMotion:
@@ -638,6 +679,20 @@ def retarget(take: Take, mannequin: Mannequin) -> HumanoidMotion:
             )
             t_pose[parent_bone] = q_norm(q_mul(swing, rest_world_b[mapping[parent_bone]]))
             t_pose[child_bone] = q_norm(q_mul(swing, rest_world_b[mapping[child_bone]]))
+
+    # Torso: swing each source spine and neck segment onto the mannequin's, so a source rest pose with a straight
+    # neck does not tilt the mannequin's forward-leaning neck further (the head keeps the neck's swing).
+    torso = [bone for bone in ("spine", "chest", "upperChest", "neck", "head") if bone in mapping]
+    swing = q_identity()
+    for parent_bone, child_bone in zip(torso, torso[1:], strict=False):
+        raw = v_sub(rest_pos_b[mapping[child_bone]], rest_pos_b[mapping[parent_bone]])
+        target = torso_direction(mannequin, parent_bone, child_bone)
+        if v_len(raw) < 1e-6 or target is None:
+            continue
+        current = q_rotate(swing, v_norm(raw))
+        swing = q_norm(q_mul(q_shortest_arc(current, target), swing))
+        t_pose[parent_bone] = q_norm(q_mul(swing, rest_world_b[mapping[parent_bone]]))
+        t_pose[child_bone] = q_norm(q_mul(swing, rest_world_b[mapping[child_bone]]))
 
     for side in ("left", "right"):
         for bone in (f"{side}Foot", f"{side}Toes"):
@@ -695,6 +750,83 @@ def turn_motion(motion: HumanoidMotion, yaw_rad: float) -> None:
         motion.left_foot[frame] = q_rotate(turn, motion.left_foot[frame])
 
 
+def raise_torso(motion: HumanoidMotion, angle_rad: float) -> None:
+    """Leans the torso of a +Z-facing motion back by angle_rad, spread over the spine; arms follow, legs stay."""
+    if angle_rad == 0.0:
+        return
+    share = {"spine": 0.4, "chest": 0.75, "neck": 0.6, "head": 0.25}
+    leg_parts = ("UpperLeg", "LowerLeg", "Foot", "Toes")
+    still = {"hips", *(f"{side}{part}" for side in ("left", "right") for part in leg_parts)}
+    for deltas in motion.deltas:
+        for bone, delta in deltas.items():
+            if bone not in still:
+                lean_back = q_axis_angle([1.0, 0.0, 0.0], -angle_rad * share.get(bone, 1.0))
+                deltas[bone] = q_norm(q_mul(lean_back, delta))
+
+
+def ground_feet(
+    hips: list[Vec], locals_: list[dict[str, Quat]], mannequin: Mannequin, fps: float, velocity: Vec
+) -> None:
+    """Keeps the balls of the feet of an in-place loop above the ground (a swinging foot a little higher), by bending
+    the legs."""
+    softness_m = 0.004
+    swing_clearance_m = 0.035
+    swing_speed_mps = 4.0
+
+    def leg(frame: int, side: str) -> tuple[Vec, Vec, Vec, Vec, list[Quat]]:
+        """Hip joint position, thigh, shin and foot vectors, and the world rotations of the three segments."""
+        pose = locals_[frame]
+        upper, lower, foot = (f"{side}{part}" for part in ("UpperLeg", "LowerLeg", "Foot"))
+        upper_world = q_mul(pose["hips"], pose[upper])
+        lower_world = q_mul(upper_world, pose[lower])
+        foot_world = q_mul(lower_world, pose[foot])
+        upper_length, lower_length = mannequin.leg_lengths[side]
+        # The foot's delta applies to its bind direction (see foot_correction).
+        bind_foot = q_rotate(mannequin.foot_correction[side], mannequin.segment_direction[(foot, f"{side}Toes")])
+        return (
+            v_add(hips[frame], q_rotate(pose["hips"], mannequin.hip_offset[side])),
+            v_scale(q_rotate(upper_world, mannequin.segment_direction[(upper, lower)]), upper_length),
+            v_scale(q_rotate(lower_world, mannequin.segment_direction[(lower, foot)]), lower_length),
+            v_scale(q_rotate(foot_world, bind_foot), mannequin.foot_length[side]),
+            [upper_world, lower_world, foot_world],
+        )
+
+    span = len(hips) - 1
+    for side in ("left", "right"):
+        balls = []
+        for frame in range(span):
+            hip, thigh, shin, foot_vector, _ = leg(frame, side)
+            balls.append(v_add(v_add(hip, thigh), v_add(shin, foot_vector)))
+        for frame in range(span + 1):
+            before, after = balls[(frame - 1) % span], balls[(frame + 1) % span]
+            moved = v_add(v_scale(v_sub(after, before), 0.5 * fps), velocity)
+            swing = min(1.0, math.hypot(moved[0], moved[2]) / swing_speed_mps)
+            clearance = swing_clearance_m * swing * swing * (3.0 - 2.0 * swing)
+            sink = mannequin.ball_height_m[side] + clearance - balls[frame % span][1]
+            if sink > -8.0 * softness_m:
+                lift = softness_m * math.log1p(math.exp(sink / softness_m))
+                lift_ankle(locals_[frame], side, leg(frame, side), lift)
+
+
+def lift_ankle(pose: dict[str, Quat], side: str, leg: tuple[Vec, Vec, Vec, Vec, list[Quat]], lift: float) -> None:
+    """Two-bone IK that raises one ankle, keeping the knee's side and the foot's world rotation."""
+    _, thigh, shin, _, (upper_world, lower_world, foot_world) = leg
+    upper_length, lower_length = v_len(thigh), v_len(shin)
+    to_ankle = v_add(v_add(thigh, shin), [0.0, lift, 0.0])
+    distance = min(v_len(to_ankle), (upper_length + lower_length) * 0.9995)
+    direction = v_norm(to_ankle)
+    knee_side = v_norm(v_sub(thigh, v_scale(direction, v_dot(thigh, direction))))
+    along = (upper_length**2 - lower_length**2 + distance**2) / (2.0 * distance)
+    out = math.sqrt(max(0.0, upper_length**2 - along**2))
+    new_thigh = v_add(v_scale(direction, along), v_scale(knee_side, out))
+    new_shin = v_sub(v_scale(direction, distance), new_thigh)
+    upper_world = q_norm(q_mul(q_shortest_arc(v_norm(thigh), v_norm(new_thigh)), upper_world))
+    lower_world = q_norm(q_mul(q_shortest_arc(v_norm(shin), v_norm(new_shin)), lower_world))
+    pose[f"{side}UpperLeg"] = q_norm(q_mul(q_conj(pose["hips"]), upper_world))
+    pose[f"{side}LowerLeg"] = q_norm(q_mul(q_conj(upper_world), lower_world))
+    pose[f"{side}Foot"] = q_norm(q_mul(q_conj(lower_world), foot_world))
+
+
 def unwrapped_yaws(motion: HumanoidMotion) -> list[float]:
     yaws: list[float] = []
     for deltas in motion.deltas:
@@ -732,8 +864,11 @@ def find_loop(
     max_turn_deg: float,
     window: tuple[float, float] | None,
     travel: list[float] | None = None,
+    min_speed_mps: float = 0.0,
 ) -> tuple[int, int]:
-    """Start and end frame of the best loop: similar poses and velocities, little turning, steady speed."""
+    """Start and end frame of the best loop: similar poses and velocities, little turning, steady speed.
+
+    min_speed_mps skips loops slower than that (a take whose actor speeds up and slows down)."""
     frame_count = len(motion.deltas)
     fps = motion.fps
     locals_ = [local_deltas(d) for d in motion.deltas]
@@ -750,12 +885,16 @@ def find_loop(
         d = v_sub(motion.hips[frame + 1], motion.hips[frame - 1])
         return math.hypot(d[0], d[2]) * fps * 0.5
 
-    best = (float("inf"), first, min(last, first + min_len))
+    best = (float("inf"), -1, -1)
     for start in range(first, last - min_len):
         for end in range(start + min_len, min(last, start + max_len) + 1):
             turn = max(yaws[start : end + 1]) - min(yaws[start : end + 1])
             if math.degrees(turn) > max_turn_deg:
                 break
+            if min_speed_mps > 0.0:
+                moved = v_sub(motion.hips[end], motion.hips[start])
+                if math.hypot(moved[0], moved[2]) * fps / (end - start) < min_speed_mps:
+                    continue
             if travel is not None:
                 # Travel direction in the character's facing frame (+Z forward, +X left) must match the spec.
                 yaw = 0.5 * (yaws[start] + yaws[end])
@@ -770,6 +909,8 @@ def find_loop(
             cost += 20.0 * (motion.hips[start][1] - motion.hips[end][1]) ** 2
             if cost < best[0]:
                 best = (cost, start, end)
+    if best[1] < 0:
+        raise ValueError("no loop matches the spec (window, length, turn, travel and speed limits)")
     return best[1], best[2]
 
 
@@ -783,6 +924,7 @@ def build_clip(motion: HumanoidMotion, spec: dict, mannequin: Mannequin) -> dict
             spec.get("max_turn_deg", 12.0),
             tuple(spec["window_sec"]) if "window_sec" in spec else None,
             spec.get("travel"),
+            spec.get("min_speed_mps", 0.0),
         )
     else:
         window = spec.get("window_sec", [0.0, (len(motion.deltas) - 1) / motion.fps])
@@ -792,6 +934,7 @@ def build_clip(motion: HumanoidMotion, spec: dict, mannequin: Mannequin) -> dict
     yaws = unwrapped_yaws(motion)
     mean_yaw = sum(yaws[f] for f in frames) / len(frames)
     turn_motion(motion, -mean_yaw + math.radians(spec.get("face_yaw_deg", 0.0)))
+    raise_torso(motion, math.radians(spec.get("raise_torso_deg", 0.0)))
     hips = [list(motion.hips[f]) for f in frames]
     locals_ = [local_deltas(motion.deltas[f]) for f in frames]
     span = len(hips) - 1
@@ -820,7 +963,7 @@ def build_clip(motion: HumanoidMotion, spec: dict, mannequin: Mannequin) -> dict
             hips[k][1] -= height_residual * alpha
         if in_place:
             hips[-1] = list(hips[0])
-    if loop and spec.get("find_loop", True) and span > 1:
+    if loop and spec.get("align_gait", spec.get("find_loop", True)) and span > 1:
         # Start every locomotion loop at the same gait event (left foot furthest along the travel direction), so
         # clips blended with a shared phase keep their legs in step. The loop is closed, so rotating it is seamless.
         travel_dir = spec.get("travel", [0.0, 1.0])
@@ -835,6 +978,8 @@ def build_clip(motion: HumanoidMotion, spec: dict, mannequin: Mannequin) -> dict
         strike = max(range(span), key=reach)
         hips = hips[strike:span] + hips[:strike] + [list(hips[strike])]
         locals_ = locals_[strike:span] + locals_[:strike] + [dict(locals_[strike])]
+    if spec.get("ground_feet", False):
+        ground_feet(hips, locals_, mannequin, motion.fps, velocity)
     to_normalized = STANDING_HIPS_NORMALIZED / mannequin.pelvis_height_m
     frames_out = []
     for k in range(len(hips)):
@@ -853,6 +998,43 @@ def build_clip(motion: HumanoidMotion, spec: dict, mannequin: Mannequin) -> dict
         "speed_mps": round(math.hypot(velocity[0], velocity[2]), 4),
         "velocity_mps": [round(velocity[0], 4), round(velocity[2], 4)],
         "frames": frames_out,
+    }
+
+
+def mirror_clip(clip: dict) -> dict:
+    """Left-right mirror (across the character's X axis) of a built clip, named <name>Mirror.
+
+    The rotations are deltas from the mannequin's symmetric T-pose in world axes, so mirroring a bone is reflecting
+    its delta across X ((x, y, z, w) -> (x, -y, -z, w)) and swapping it with its left/right twin."""
+
+    def twin(bone: str) -> str:
+        if bone.startswith("left"):
+            return "right" + bone[4:]
+        if bone.startswith("right"):
+            return "left" + bone[5:]
+        return bone
+
+    frames = []
+    for frame in clip["frames"]:
+        hips = frame["hips"]
+        rotations = frame["rotations"]
+        frames.append(
+            {
+                "hips": [round(-hips[0], 5) + 0.0, hips[1], hips[2]],
+                "rotations": {
+                    bone: [q[0], round(-q[1], 5) + 0.0, round(-q[2], 5) + 0.0, q[3]]
+                    for bone in HUMANOID_ORDER
+                    for q in [rotations[twin(bone)]]
+                },
+            }
+        )
+    velocity = clip["velocity_mps"]
+    return {
+        **clip,
+        "name": clip["name"] + "Mirror",
+        "source": clip["source"] + ", mirrored left-right",
+        "velocity_mps": [round(-velocity[0], 4) + 0.0, velocity[1]],
+        "frames": frames,
     }
 
 
@@ -887,14 +1069,16 @@ def main() -> None:
             continue
         motion = retarget(take, mannequin)
         clip = build_clip(motion, entry, mannequin)
-        # Stored gzip-compressed: the motion matching takes are several MB of JSON each.
-        text = json.dumps(clip, separators=(",", ":")) + "\n"
-        out_path = args.out / f"{entry['name']}.json.gz"
-        out_path.write_bytes(gzip.compress(text.encode("utf-8"), mtime=0))
-        print(
-            f"[retarget] {entry['name']}: {len(clip['frames'])} frames @ {clip['fps']:.0f} fps, "
-            f"speed {clip['speed_mps']:.2f} m/s -> {out_path.relative_to(repo_root)}"
-        )
+        clips = [clip, mirror_clip(clip)] if entry.get("mirror", False) else [clip]
+        for built in clips:
+            # Stored gzip-compressed: the motion matching takes are several MB of JSON each.
+            text = json.dumps(built, separators=(",", ":")) + "\n"
+            out_path = args.out / f"{built['name']}.json.gz"
+            out_path.write_bytes(gzip.compress(text.encode("utf-8"), mtime=0))
+            print(
+                f"[retarget] {built['name']}: {len(built['frames'])} frames @ {built['fps']:.0f} fps, "
+                f"speed {built['speed_mps']:.2f} m/s -> {out_path.relative_to(repo_root)}"
+            )
     sys.stdout.flush()
 
 

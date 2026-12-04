@@ -89,13 +89,45 @@ SampledClip SampleClipTrack(
     return Track;
 }
 
-void WriteRawFeatures(const SampledClip& Track, usize Sample, f32 SampleRateHz, f32* Out) noexcept {
+// Track resampled for a variant: sample k sits at source sample k * TimeScale (positions and facing interpolated).
+SampledClip ResampleTrack(const SampledClip& Source, f32 TimeScale) {
+    const usize SourceCount = Source.Hips.size();
+    if (SourceCount < 2 || TimeScale == 1.0f) {
+        return Source;
+    }
+    SampledClip Track;
+    const usize Count = static_cast<usize>(std::floor(static_cast<f32>(SourceCount - 1) / TimeScale)) + 1;
+    for (usize Sample = 0; Sample < Count; ++Sample) {
+        const f32 At = std::min(static_cast<f32>(SourceCount - 1), static_cast<f32>(Sample) * TimeScale);
+        const usize Low = std::min(SourceCount - 2, static_cast<usize>(At));
+        const f32 Alpha = At - static_cast<f32>(Low);
+        auto Mix = [&](const std::vector<core::Vec3>& Positions) -> core::Vec3 {
+            return glm::mix(Positions[Low], Positions[Low + 1], Alpha);
+        };
+        Track.Hips.push_back(Mix(Source.Hips));
+        Track.LeftFoot.push_back(Mix(Source.LeftFoot));
+        Track.RightFoot.push_back(Mix(Source.RightFoot));
+        const MotionRoot& A = Source.Roots[Low];
+        const MotionRoot& B = Source.Roots[Low + 1];
+        f32 Turn = B.YawRad - A.YawRad;
+        Turn -= 2.0f * std::numbers::pi_v<f32> * std::round(Turn / (2.0f * std::numbers::pi_v<f32>));
+        Track.Roots.push_back(
+            MotionRoot{.PositionM = glm::mix(A.PositionM, B.PositionM, Alpha), .YawRad = A.YawRad + Turn * Alpha}
+        );
+    }
+    return Track;
+}
+
+// Raw feature row of one sample. StrideScale stretches the horizontal travel (feet and hips velocities, future
+// positions) the way stride warping will when the variant plays.
+void WriteRawFeatures(const SampledClip& Track, usize Sample, f32 SampleRateHz, f32 StrideScale, f32* Out) noexcept {
     const MotionRoot& Root = Track.Roots[Sample];
     const usize Next = std::min(Sample + 1, Track.Hips.size() - 1);
     const usize Previous = (Next == Sample && Sample > 0) ? Sample - 1 : Sample;
     const f32 InverseStep = SampleRateHz / static_cast<f32>(std::max<usize>(1, Next - Previous));
     auto Velocity = [&](const std::vector<core::Vec3>& Positions) {
-        return ToRootFrame(Root, (Positions[Next] - Positions[Previous]) * InverseStep);
+        const core::Vec3 Value = ToRootFrame(Root, (Positions[Next] - Positions[Previous]) * InverseStep);
+        return core::Vec3{Value.x * StrideScale, Value.y, Value.z * StrideScale};
     };
     const core::Vec3 Left = ToRootFrame(Root, Track.LeftFoot[Sample] - Root.PositionM);
     const core::Vec3 Right = ToRootFrame(Root, Track.RightFoot[Sample] - Root.PositionM);
@@ -127,8 +159,8 @@ void WriteRawFeatures(const SampledClip& Track, usize Sample, f32 SampleRateHz, 
         );
         const core::Vec3 Offset = ToRootFrame(Root, Track.Roots[Future].PositionM - Root.PositionM);
         const f32 RelativeYaw = Track.Roots[Future].YawRad - Root.YawRad;
-        Out[MotionFeatureTrajectoryPositionOffset + Point * 2 + 0] = Offset.x;
-        Out[MotionFeatureTrajectoryPositionOffset + Point * 2 + 1] = Offset.z;
+        Out[MotionFeatureTrajectoryPositionOffset + Point * 2 + 0] = Offset.x * StrideScale;
+        Out[MotionFeatureTrajectoryPositionOffset + Point * 2 + 1] = Offset.z * StrideScale;
         Out[MotionFeatureTrajectoryDirectionOffset + Point * 2 + 0] = std::sin(RelativeYaw);
         Out[MotionFeatureTrajectoryDirectionOffset + Point * 2 + 1] = std::cos(RelativeYaw);
     }
@@ -235,6 +267,7 @@ MotionDatabase BuildMotionDatabase(
     const MotionFeatureJoints& Joints,
     std::span<const std::string> ClipPaths,
     std::span<const f32> ClipDurationsSec,
+    std::span<const MotionPlaybackVariant> Variants,
     const MotionClipSampler& Sampler,
     const MotionFeatureWeights& Weights,
     f32 SampleRateHz
@@ -242,17 +275,23 @@ MotionDatabase BuildMotionDatabase(
     MotionDatabase Database;
     Database.SampleRateHz = std::max(1.0f, SampleRateHz);
     const usize JointCount = Skeleton.Joints.size();
+    const bool VariantsValid = std::ranges::all_of(Variants, [](const MotionPlaybackVariant& Variant) {
+        return std::isfinite(Variant.TimeScale) && std::isfinite(Variant.SpeedScale) && Variant.TimeScale > 0.0f &&
+            Variant.SpeedScale > 0.0f;
+    });
     if (!IsValidJoint(Joints.Hips, JointCount) || !IsValidJoint(Joints.LeftFoot, JointCount) ||
-        !IsValidJoint(Joints.RightFoot, JointCount) || ClipPaths.size() != ClipDurationsSec.size()) {
+        !IsValidJoint(Joints.RightFoot, JointCount) || ClipPaths.size() != ClipDurationsSec.size() || !VariantsValid) {
         return Database;
     }
+    const std::array<MotionPlaybackVariant, 1> PlainVariant{};
+    const std::span<const MotionPlaybackVariant> UsedVariants =
+        Variants.empty() ? std::span<const MotionPlaybackVariant>{PlainVariant} : Variants;
     Database.HipsBindModelRotation = BindModelRotation(Skeleton, Joints.Hips);
     Database.ClipPaths.assign(ClipPaths.begin(), ClipPaths.end());
-    Database.ClipDurationsSec.assign(ClipDurationsSec.begin(), ClipDurationsSec.end());
     const auto HorizonSamples =
         static_cast<usize>(std::lround(MotionTrajectoryTimesSec.back() * Database.SampleRateHz));
     for (usize Clip = 0; Clip < ClipPaths.size(); ++Clip) {
-        const SampledClip Track = SampleClipTrack(
+        const SampledClip Source = SampleClipTrack(
             Skeleton,
             Joints,
             static_cast<u32>(Clip),
@@ -261,23 +300,35 @@ MotionDatabase BuildMotionDatabase(
             Database.SampleRateHz,
             Database.HipsBindModelRotation
         );
-        if (Track.Hips.size() <= HorizonSamples + 1) {
-            continue;
-        }
-        for (usize Sample = 0; Sample + HorizonSamples < Track.Hips.size(); ++Sample) {
-            Database.Frames.push_back(
-                MotionDatabaseFrame{
-                    .ClipIndex = static_cast<u32>(Clip),
-                    .TimeSec = static_cast<f32>(Sample) / Database.SampleRateHz,
+        for (const MotionPlaybackVariant& Variant : UsedVariants) {
+            const auto DatabaseClip = static_cast<u32>(Database.Clips.size());
+            Database.Clips.push_back(
+                MotionDatabaseClip{
+                    .SourceIndex = static_cast<u32>(Clip),
+                    .DurationSec = ClipDurationsSec[Clip],
+                    .Variant = Variant,
                 }
             );
-            Database.Features.resize(Database.Features.size() + MotionFeatureCount);
-            WriteRawFeatures(
-                Track,
-                Sample,
-                Database.SampleRateHz,
-                Database.Features.data() + Database.Features.size() - MotionFeatureCount
-            );
+            const SampledClip Track = ResampleTrack(Source, Variant.TimeScale);
+            if (Track.Hips.size() <= HorizonSamples + 1) {
+                continue;
+            }
+            for (usize Sample = 0; Sample + HorizonSamples < Track.Hips.size(); ++Sample) {
+                Database.Frames.push_back(
+                    MotionDatabaseFrame{
+                        .ClipIndex = DatabaseClip,
+                        .TimeSec = static_cast<f32>(Sample) * Variant.TimeScale / Database.SampleRateHz,
+                    }
+                );
+                Database.Features.resize(Database.Features.size() + MotionFeatureCount);
+                WriteRawFeatures(
+                    Track,
+                    Sample,
+                    Database.SampleRateHz,
+                    Variant.StrideScale(),
+                    Database.Features.data() + Database.Features.size() - MotionFeatureCount
+                );
+            }
         }
     }
     NormalizeFeatures(Database, Weights);
@@ -367,7 +418,13 @@ MotionSearchResult SearchMotionDatabase(
             std::abs(Candidate.TimeSec - ExcludeTimeSec) <= ExcludeWindowSec) {
             continue;
         }
-        const f32 Cost = MotionFrameCost(Database, Query, Frame);
+        // Stop summing once this frame cannot win (the result is the same; most frames end early).
+        const f32* Row = Database.Features.data() + Frame * MotionFeatureCount;
+        f32 Cost = 0.0f;
+        for (usize Column = 0; Column < MotionFeatureCount && Cost < Best.Cost; ++Column) {
+            const f32 Delta = Query[Column] - Row[Column];
+            Cost += Delta * Delta;
+        }
         if (Cost < Best.Cost) {
             Best = MotionSearchResult{.FrameIndex = static_cast<i64>(Frame), .Cost = Cost};
         }

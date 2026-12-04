@@ -49,10 +49,12 @@ struct RenderFrameStats {
     u32 HairStencilInstances = 0;
     u32 SeeThroughDraws = 0;
     u32 BloomMipsRendered = 0;
+    u32 BloomDiffusionMipsRendered = 0;
     bool DepthPrepassRendered = false;
     // Screen-space AO and/or sun contact shadows ran this frame.
     bool ScreenOcclusionRendered = false;
     bool DepthOfFieldRendered = false;
+    bool MotionBlurRendered = false;
     bool ColorGradingApplied = false;
 
     // Clustered local lights
@@ -66,6 +68,16 @@ struct RenderFrameStats {
     u32 VolumetricBeams = 0;
     // Particle sprites drawn this frame.
     u32 Particles = 0;
+    // Reflection probes used for shading, whether one was captured this frame, and captures since startup.
+    u32 ReflectionProbes = 0;
+    bool ReflectionProbeCaptured = false;
+    u32 ReflectionProbeCaptures = 0;
+    // Depth pyramid occlusion culling ran this frame. The counts come from the GPU two frames back (the frame that last
+    // used this frame's ring slot): main view instances in the frustum but hidden, and instances only the late phase
+    // drew.
+    bool OcclusionCullingRan = false;
+    u32 OcclusionCulledInstances = 0;
+    u32 OcclusionLateInstances = 0;
 };
 
 // Outcome of Renderer::ReloadShaders() (shader Hot Reload).

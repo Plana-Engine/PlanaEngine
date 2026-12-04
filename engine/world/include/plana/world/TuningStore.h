@@ -29,7 +29,9 @@ enum class TuningAntiAliasingMode : u8 {
     Taa = 2,
 };
 
-enum class TuningDebugView : u8 {
+// What the viewport shows instead of the final lit image (DevTools View menu, agent render_capture). Values are the
+// GPU constants render::interop::VisualizationMode* (RenderSync.cpp maps each one); append new modes.
+enum class TuningVisualizationMode : u8 {
     Lit = 0,
     WorldNormal = 1,
     OrmMaterial = 2,
@@ -40,6 +42,18 @@ enum class TuningDebugView : u8 {
     ToonShadow = 6,
     ToonFaceSdf = 7,
     PartRole = 8,
+    Unlit = 9,
+    BaseColor = 10,
+    LightingOnly = 11,
+    DetailLighting = 12,
+    Roughness = 13,
+    Metallic = 14,
+    ShadingModel = 15,
+    Wireframe = 16,
+    MeshLod = 17,
+    SceneDepth = 18,
+    MotionVectors = 19,
+    LightComplexity = 20,
 };
 
 // Data-driven simulation, camera, PBR, and post-processing parameters loaded from declarative JSON
@@ -63,7 +77,8 @@ struct EngineTuningParams {
     f32 AutoExposureMaxCompensationEv = 2.0f;
     f32 ExposureAdaptationSpeed = 3.0f;
     bool GpuCullingEnabled = true;
-    TuningDebugView RenderDebugView = TuningDebugView::Lit;
+    bool OcclusionCullingEnabled = true;
+    TuningVisualizationMode VisualizationMode = TuningVisualizationMode::Lit;
 
     // Physics Debug Visualization Tuning
     bool DrawPhysicsColliders = false;
@@ -79,7 +94,8 @@ struct EngineTuningParams {
     f32 AnimationLodQuarterRateDistanceM = 55.0f;
     bool DrawHumanoidSkeleton = false;
 
-    // Local light shadows: at most this many CastShadows spot lights get a tile (0..8), in a square depth atlas.
+    // Local light shadows: at most this many CastShadows spot or point lights get tiles (0..8), in a square depth
+    // atlas (a point light takes six tiles).
     i32 LocalShadowMaxLights = 8;
     i32 LocalShadowAtlasResolution = 2048;
 

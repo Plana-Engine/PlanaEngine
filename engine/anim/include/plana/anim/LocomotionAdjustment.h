@@ -16,18 +16,24 @@ namespace plana::anim {
 // AnimationRuntimeComponent::Locomotion. anim.step applies them after the base pose and before foot placement IK:
 // lean, then stride warping; foot locking runs after foot placement IK.
 
-// Pins a planted foot to the spot where it touched down until the clip lifts it (or it drifts too far), then
-// springs it back onto the clip. Removes foot sliding left by blending, speed mismatch and turning.
+// Pins the ball of a planted foot to the spot where it touched down until the clip lifts it (or it drifts too far),
+// then springs it back onto the clip. The heel still rises and the foot pivots on its ball. Removes foot sliding left
+// by blending, speed mismatch and turning.
 struct FootLockComponent {
     bool Enabled = true;
-    // A foot is planted while its ankle is at most this high above the character origin...
+    // A foot is planted while its ball (toe joint) is at most this high above the character origin...
+    f32 BallContactHeightM = 0.05f;
+    // ...or, on rigs without toe joints, its ankle is at most this high...
     f32 ContactHeightM = 0.13f;
-    // ...and the clip moves it (in the world) slower than this.
-    f32 ContactSpeedMps = 0.45f;
+    // ...and the clip moves that point (in the world) slower than this.
+    f32 ContactSpeedMps = 0.9f;
     // A planted foot is released when the clip has moved this far away from the pinned spot.
     f32 UnlockDistanceM = 0.16f;
     // After release, the distance back to the clip's foot halves every this many seconds.
     f32 ReleaseHalfLifeSec = 0.06f;
+    // A foot that moves fast over the ground (a sharp turn sweeping it around) is raised to at least this height, so
+    // it steps instead of sliding.
+    f32 SwingClearanceM = 0.06f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -59,6 +65,25 @@ struct StrideWarpingComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Lets the knees take a landing: the hips keep sinking with part of the fall speed and spring back up, while the
+// feet stay where they are.
+struct LandingAbsorptionComponent {
+    bool Enabled = true;
+    // Share of the fall speed the hips keep at touchdown.
+    f32 FallSpeedFraction = 1.0f;
+    // At this planar speed or faster the drop shrinks to RunningScale, so a running landing keeps its flow.
+    f32 RunningSpeedMps = 4.0f;
+    f32 RunningScale = 0.5f;
+    // Largest hips drop.
+    f32 MaxDropM = 0.26f;
+    // The drop halves every this many seconds once it has peaked.
+    f32 RecoverHalfLifeSec = 0.13f;
+    // Forward bend of the spine per metre of drop.
+    core::Degrees SpineBendDegPerM{70.0f};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // One foot's lock state, carried between ticks.
 struct FootLockFootState {
     bool Locked = false;
@@ -68,6 +93,9 @@ struct FootLockFootState {
     // World offset from the clip's foot to the shown foot, fading out after a release.
     core::Vec3 ReleaseOffsetM{0.0f, 0.0f, 0.0f};
     core::Vec3 ReleaseVelocityMps{0.0f, 0.0f, 0.0f};
+    // Height added to a low foot that moves fast, with its spring velocity.
+    f32 LiftM = 0.0f;
+    f32 LiftVelocityMps = 0.0f;
 };
 
 // Carried state of the adjustments above (AnimationRuntimeComponent::Locomotion).
@@ -83,6 +111,11 @@ struct LocomotionAdjustmentState {
     core::Vec2 LeanRad{0.0f, 0.0f};
     core::Vec2 LeanVelocityPerSec{0.0f, 0.0f};
     f32 StrideRatio = 1.0f;
+    // Landing absorption: speed of the fall still in progress, and the hips drop (negative) with its spring velocity.
+    bool Airborne = false;
+    f32 FallSpeedMps = 0.0f;
+    f32 LandingDropM = 0.0f;
+    f32 LandingDropVelocityMps = 0.0f;
 };
 
 // Joint indices the adjustments touch (-1 = missing; the feature then skips that part).
@@ -93,9 +126,11 @@ struct LocomotionJointIndices {
     i32 LeftThigh = -1;
     i32 LeftCalf = -1;
     i32 LeftFoot = -1;
+    i32 LeftToes = -1;
     i32 RightThigh = -1;
     i32 RightCalf = -1;
     i32 RightFoot = -1;
+    i32 RightToes = -1;
 };
 
 // Where the character is this tick (entity transform) and how far the clock moved.
@@ -126,6 +161,20 @@ void ApplyLocomotionLean(
     const core::Vec3& AccelerationMps2,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses
+);
+
+// Sinks the hips after a fall and bends the knees and spine to match. Needs current model matrices; updates them.
+void ApplyLandingAbsorption(
+    const asset::SkeletonAssetData& Skeleton,
+    const LocomotionJointIndices& Joints,
+    const LandingAbsorptionComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const core::Vec3& VelocityMps,
+    LocomotionAdjustmentState& State,
+    std::vector<JointLocalTransform>& InOutLocalPoses,
+    std::vector<core::Mat4>& InOutModelMatrices,
+    std::vector<core::Mat4>& InOutSkinningMatrices,
+    std::vector<u8>& ScratchVisitState
 );
 
 // Scales each foot's offset from the hips along the travel direction by clamp(CharacterSpeed / ClipSpeed) and

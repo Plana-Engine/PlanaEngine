@@ -229,9 +229,11 @@ struct CachedHumanoidJoints {
     i32 LeftThigh = -1;
     i32 LeftCalf = -1;
     i32 LeftFoot = -1;
+    i32 LeftToes = -1;
     i32 RightThigh = -1;
     i32 RightCalf = -1;
     i32 RightFoot = -1;
+    i32 RightToes = -1;
     i32 LeftUpperArm = -1;
     i32 LeftLowerArm = -1;
     i32 LeftHand = -1;
@@ -308,6 +310,7 @@ struct EvaluationWorkItem {
     const FootLockComponent* FootLock = nullptr;
     const LocomotionLeanComponent* Lean = nullptr;
     const StrideWarpingComponent* StrideWarping = nullptr;
+    const LandingAbsorptionComponent* Landing = nullptr;
     // Planar speed the blended locomotion clips represent this tick (0 = not a locomotion pose).
     f32 ClipSpeedMps = 0.0f;
     LookAtIkComponent* LookAtComponent = nullptr;
@@ -516,7 +519,8 @@ f32 ExtractHipsYawFromPose(
     return std::atan2(-CanonicalLeft.z, CanonicalLeft.x);
 }
 
-// Samples a motion matching clip and moves its root to the model origin facing +Z (the capsule carries the travel).
+// Samples a motion matching database clip and moves its root to the model origin facing +Z (the capsule carries
+// the travel).
 void SampleMotionMatchingClip(
     const EvaluationWorkItem& Item,
     usize ClipIndex,
@@ -525,7 +529,8 @@ void SampleMotionMatchingClip(
     AnimationWorkerScratch& Scratch
 ) {
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-    SampleResolvedClip(Skeleton, Item.MotionClips[ClipIndex], TimeSec, false, OutPose, Scratch, nullptr);
+    const usize Source = Item.MotionDatabasePtr->Clips[ClipIndex].SourceIndex;
+    SampleResolvedClip(Skeleton, Item.MotionClips[Source], TimeSec, false, OutPose, Scratch, nullptr);
     const i32 Hips = Item.State->Joints.Hips;
     if (Hips < 0 || std::cmp_greater_equal(Hips, OutPose.size())) {
         return;
@@ -584,15 +589,18 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const MotionTrajectoryQuery Trajectory = PredictEntityTrajectory(Item, SafeDeltaSec);
 
     const bool ClipValid =
-        Motion.Active && Motion.ClipIndex >= 0 && std::cmp_less(Motion.ClipIndex, Item.MotionClips.size());
+        Motion.Active && Motion.ClipIndex >= 0 && std::cmp_less(Motion.ClipIndex, Database.Clips.size());
+    // Clip seconds per second of the variant playing.
+    const f32 TimeScale = ClipValid ? Database.Clips[static_cast<usize>(Motion.ClipIndex)].Variant.TimeScale : 1.0f;
     if (ClipValid) {
-        Motion.ClipTimeSec += SafeDeltaSec;
+        Motion.ClipTimeSec += SafeDeltaSec * TimeScale;
         Motion.SinceSearchSec += SafeDeltaSec;
     }
     i64 CurrentFrame =
         ClipValid ? FindMotionFrame(Database, static_cast<u32>(Motion.ClipIndex), Motion.ClipTimeSec) : i64{-1};
     const bool OutOfFrames = CurrentFrame < 0 ||
-        Motion.ClipTimeSec > Database.Frames[static_cast<usize>(CurrentFrame)].TimeSec + 1.0f / Database.SampleRateHz;
+        Motion.ClipTimeSec >
+            Database.Frames[static_cast<usize>(CurrentFrame)].TimeSec + TimeScale / Database.SampleRateHz;
     if (!ClipValid || OutOfFrames || Motion.SinceSearchSec >= Settings.SearchIntervalSec) {
         std::array<f32, MotionFeatureCount> Query{};
         BuildMotionQuery(
@@ -622,7 +630,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
                 SampleMotionMatchingClip(
                     Item,
                     static_cast<usize>(Motion.ClipIndex),
-                    std::max(0.0f, Motion.ClipTimeSec - SafeDeltaSec),
+                    std::max(0.0f, Motion.ClipTimeSec - SafeDeltaSec * TimeScale),
                     Scratch.PoseB,
                     Scratch
                 );
@@ -659,17 +667,36 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         return;
     }
     SampleMotionMatchingClip(Item, static_cast<usize>(Motion.ClipIndex), Motion.ClipTimeSec, Run.LocalPoses, Scratch);
-    Item.State->LastActiveClipPath = Database.ClipPaths[static_cast<usize>(Motion.ClipIndex)];
+    const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
+    Item.State->LastActiveClipPath = Database.ClipPaths[Playing.SourceIndex];
     if (CurrentFrame >= 0) {
-        // Planar speed of the frame playing (for stride warping), from its raw hips velocity feature.
+        // Planar speed the pose itself shows (for stride warping): the raw hips velocity feature of the frame
+        // playing without the variant's stride scale, which stride warping adds back.
         const std::span<const f32> Row = Database.Row(static_cast<usize>(CurrentFrame));
         const usize X = MotionFeatureHipsVelocityOffset;
         const usize Z = MotionFeatureHipsVelocityOffset + 2;
-        Item.ClipSpeedMps = std::hypot(
+        const f32 FeatureSpeedMps = std::hypot(
             Row[X] * Database.Scale[X] + Database.Offset[X],
             Row[Z] * Database.Scale[Z] + Database.Offset[Z]
         );
+        Item.ClipSpeedMps = FeatureSpeedMps / Playing.Variant.StrideScale();
     }
+}
+
+// Eases the 2D blend weights toward their new values through two lags in a row, so a change of speed or direction
+// starts and ends softly however close together the blend space's clips are.
+void SmoothBlendWeights(f32 HalfLifeSec, f32 DeltaSec, AnimationRuntimeComponent& Run, std::vector<f32>& InOutWeights) {
+    if (HalfLifeSec <= 1e-4f || Run.BlendWeights.size() != InOutWeights.size()) {
+        Run.BlendWeights = InOutWeights;
+        Run.BlendWeightsLeading = InOutWeights;
+        return;
+    }
+    const f32 Follow = 1.0f - std::exp2(-std::max(0.0f, DeltaSec) / HalfLifeSec);
+    for (usize Index = 0; Index < InOutWeights.size(); ++Index) {
+        Run.BlendWeightsLeading[Index] += (InOutWeights[Index] - Run.BlendWeightsLeading[Index]) * Follow;
+        Run.BlendWeights[Index] += (Run.BlendWeightsLeading[Index] - Run.BlendWeights[Index]) * Follow;
+    }
+    InOutWeights = Run.BlendWeights;
 }
 
 // AnimationGraph mode: 2D blend space (or motion matching) while grounded, otherwise the active state clip.
@@ -693,6 +720,7 @@ void SampleAnimationGraphPose(
     if (Run.ActiveState != LocomotionAnimationState::Grounded) {
         // Leaving Grounded ends the motion matching playback: coming back starts with a fresh search.
         Run.MotionMatching.Active = false;
+        Run.BlendWeights.clear();
     } else if (Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr) {
         SampleMotionMatchingPose(Item, SafeDeltaSec);
         return;
@@ -702,8 +730,8 @@ void SampleAnimationGraphPose(
         if (glm::dot(QueryVelocity, QueryVelocity) <= 1e-4f && Animation.LocomotionSpeedMps > 0.02f) {
             QueryVelocity = core::Vec2{0.0f, Animation.LocomotionSpeedMps};
         }
-
         EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);
+        SmoothBlendWeights(Item.GraphProfile->BlendWeightHalfLifeSec, SafeDeltaSec, Run, Scratch.BlendWeights);
         State.LastBlendWeights2D = Scratch.BlendWeights;
         State.LastBlendClips2D.reserve(Item.GraphProfile->LocomotionSamples2D.size());
         for (const BlendSpaceSample2D& SampleDescription : Item.GraphProfile->LocomotionSamples2D) {
@@ -1156,9 +1184,11 @@ LocomotionJointIndices ToLocomotionJoints(const CachedHumanoidJoints& Joints) no
         .LeftThigh = Joints.LeftThigh,
         .LeftCalf = Joints.LeftCalf,
         .LeftFoot = Joints.LeftFoot,
+        .LeftToes = Joints.LeftToes,
         .RightThigh = Joints.RightThigh,
         .RightCalf = Joints.RightCalf,
         .RightFoot = Joints.RightFoot,
+        .RightToes = Joints.RightToes,
     };
 }
 
@@ -1219,7 +1249,7 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
     );
 }
 
-// Foot locking: after foot placement IK, so a pinned foot keeps the ground height it was planted at.
+// Foot locking: after foot placement IK, so a pinned foot keeps this tick's ground height.
 void ApplyFootLockStep(EvaluationWorkItem& Item) {
     AnimationRuntimeComponent& Run = *Item.Carried;
     if (Item.FootLock == nullptr || !Item.FootLock->Enabled) {
@@ -1276,6 +1306,20 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
         State.SkinningMatrices,
         Scratch.VisitState
     );
+    if (Item.Landing != nullptr && Item.Landing->Enabled) {
+        ApplyLandingAbsorption(
+            Skeleton,
+            ToLocomotionJoints(State.Joints),
+            *Item.Landing,
+            MakeLocomotionFrame(Item),
+            VelocityMps,
+            Run.Locomotion,
+            Run.LocalPoses,
+            Run.ModelSpaceMatrices,
+            State.SkinningMatrices,
+            Scratch.VisitState
+        );
+    }
     ApplyStrideWarpingStep(Item, VelocityMps);
 
     // Foot Placement IK (with outward knee pole swivel + ankle ground normal alignment,
@@ -1289,10 +1333,11 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
         if (State.Joints.LeftThigh >= 0 && State.Joints.LeftCalf >= 0 && State.Joints.LeftFoot >= 0) {
             core::Vec3 LeftTargetPosition = Foot->LeftFootTargetModel;
             if (std::cmp_less(State.Joints.LeftFoot, Run.ModelSpaceMatrices.size())) {
-                const f32 AnimationFootY =
-                    Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.LeftFoot)][3].y - AppliedPelvisOffset;
-                const f32 ClipSwingLift = std::max(0.0f, AnimationFootY - SoleH);
-                LeftTargetPosition.y += ClipSwingLift;
+                // The probe only decides the height: the planar position follows this tick's animated foot (the probed
+                // one is last tick's shown foot, and chasing it drags the foot behind the clip).
+                const core::Vec4& AnimatedFoot = Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.LeftFoot)][3];
+                const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - AppliedPelvisOffset - SoleH);
+                LeftTargetPosition = {AnimatedFoot.x, LeftTargetPosition.y + ClipSwingLift, AnimatedFoot.z};
             }
             // A false return only means a limb joint is missing; the animated pose is then kept as is.
             (void)SolveTwoBoneIk(
@@ -1317,10 +1362,11 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
         if (State.Joints.RightThigh >= 0 && State.Joints.RightCalf >= 0 && State.Joints.RightFoot >= 0) {
             core::Vec3 RightTargetPosition = Foot->RightFootTargetModel;
             if (std::cmp_less(State.Joints.RightFoot, Run.ModelSpaceMatrices.size())) {
-                const f32 AnimationFootY =
-                    Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.RightFoot)][3].y - AppliedPelvisOffset;
-                const f32 ClipSwingLift = std::max(0.0f, AnimationFootY - SoleH);
-                RightTargetPosition.y += ClipSwingLift;
+                // The probe only decides the height: the planar position follows this tick's animated foot (the probed
+                // one is last tick's shown foot, and chasing it drags the foot behind the clip).
+                const core::Vec4& AnimatedFoot = Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.RightFoot)][3];
+                const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - AppliedPelvisOffset - SoleH);
+                RightTargetPosition = {AnimatedFoot.x, RightTargetPosition.y + ClipSwingLift, AnimatedFoot.z};
             }
             (void)SolveTwoBoneIk(
                 Skeleton,
@@ -1885,9 +1931,11 @@ void CacheHumanoidJointIndices(
         Out.LeftThigh = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftUpperLeg);
         Out.LeftCalf = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftLowerLeg);
         Out.LeftFoot = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftFoot);
+        Out.LeftToes = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftToes);
         Out.RightThigh = Avatar->FindJointIndex(asset::HumanoidBoneId::RightUpperLeg);
         Out.RightCalf = Avatar->FindJointIndex(asset::HumanoidBoneId::RightLowerLeg);
         Out.RightFoot = Avatar->FindJointIndex(asset::HumanoidBoneId::RightFoot);
+        Out.RightToes = Avatar->FindJointIndex(asset::HumanoidBoneId::RightToes);
 
         Out.LeftUpperArm = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftUpperArm);
         Out.LeftLowerArm = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftLowerArm);
@@ -2121,15 +2169,17 @@ struct AnimationSystem::ImplState {
             },
             Settings.Clips,
             Durations,
+            Settings.Variants,
             Sampler,
             Settings.Weights
         ));
         PLANA_LOG_INFO(
             "Animation",
-            "Motion matching database '{}': {} frames from {} clips",
+            "Motion matching database '{}': {} frames from {} clips x {} variants",
             Item.GraphProfile->Name,
             Built->Frames.size(),
-            Settings.Clips.size()
+            Settings.Clips.size(),
+            std::max<usize>(1, Settings.Variants.size())
         );
         MotionDatabases.emplace(Key, Built);
         State.MotionDatabaseFrames = static_cast<u32>(Built->Frames.size());
@@ -2171,6 +2221,7 @@ void AnimationSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<FootLockComponent>();
     TargetWorld.RegisterComponent<LocomotionLeanComponent>();
     TargetWorld.RegisterComponent<StrideWarpingComponent>();
+    TargetWorld.RegisterComponent<LandingAbsorptionComponent>();
     TargetWorld.RegisterComponent<LookAtIkComponent>();
     TargetWorld.RegisterComponent<HandIkComponent>();
     TargetWorld.RegisterComponent<ExpressionComponent>();
@@ -2490,6 +2541,7 @@ void AnimationSystem::Step(
         Item.FootLock = TargetWorld.TryGet<FootLockComponent>(Entity);
         Item.Lean = TargetWorld.TryGet<LocomotionLeanComponent>(Entity);
         Item.StrideWarping = TargetWorld.TryGet<StrideWarpingComponent>(Entity);
+        Item.Landing = TargetWorld.TryGet<LandingAbsorptionComponent>(Entity);
         Item.LookAtComponent = TargetWorld.TryGet<LookAtIkComponent>(Entity);
         Item.HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
         Item.Expression = TargetWorld.TryGet<ExpressionComponent>(Entity);
@@ -3129,14 +3181,20 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         Out["blend_space_2d"] = std::move(BlendArray);
 
         if (EffectiveState->Avatar) {
+            const std::span<const core::Mat4> ModelMatrices = FindModelSpaceMatrices(Entity);
             nlohmann::json MappedBones = nlohmann::json::object();
             for (usize BIndex = 0; BIndex < EffectiveState->Avatar->Bones.size(); ++BIndex) {
                 const asset::HumanoidBoneMapping& Mapping = EffectiveState->Avatar->Bones[BIndex];
                 if (Mapping.JointIndex >= 0) {
-                    MappedBones[asset::HumanoidBoneIdToVrmName(static_cast<asset::HumanoidBoneId>(BIndex))] = {
+                    const char* VrmName = asset::HumanoidBoneIdToVrmName(static_cast<asset::HumanoidBoneId>(BIndex));
+                    MappedBones[VrmName] = {
                         {"joint_index", Mapping.JointIndex},
                         {"joint_name", Mapping.JointName},
                     };
+                    if (std::cmp_less(Mapping.JointIndex, ModelMatrices.size())) {
+                        const core::Vec4& Position = ModelMatrices[static_cast<usize>(Mapping.JointIndex)][3];
+                        MappedBones[VrmName]["model_position_m"] = {Position.x, Position.y, Position.z};
+                    }
                 }
             }
             Out["avatar"] = {

@@ -238,18 +238,24 @@ const core::TypeDescriptor& PostProcessLookParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
             "PostProcessLookParams",
-            "Cinematic post-processing look (Bokeh DoF, Mip-chain Dual-Kawase bloom, color grading + 3D LUT, "
-            "screen-space AO)."
+            "Cinematic post-processing look (Bokeh DoF, motion blur, Mip-chain Dual-Kawase bloom, color grading + "
+            "3D LUT, screen-space AO)."
         )
             .Field("ExposureCompensationEv", &Self::ExposureCompensationEv)
             .Field("DofEnabled", &Self::DofEnabled)
             .Field("DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)
+            .Field("MotionBlurEnabled", &Self::MotionBlurEnabled)
+            .Field("MotionBlurShutterFraction", &Self::MotionBlurShutterFraction)
+            .Field("MotionBlurMaxRadiusPixels", &Self::MotionBlurMaxRadiusPixels)
+            .Field("MotionBlurSampleCount", &Self::MotionBlurSampleCount)
             .Field("BloomEnabled", &Self::BloomEnabled)
             .Field("BloomThreshold", &Self::BloomThreshold)
             .Field("BloomSoftKnee", &Self::BloomSoftKnee)
             .Field("BloomIntensity", &Self::BloomIntensity)
             .Field("BloomScatter", &Self::BloomScatter)
             .Field("BloomMipCount", &Self::BloomMipCount)
+            .Field("BloomDiffusionStrength", &Self::BloomDiffusionStrength)
+            .Field("BloomDiffusionScatterFraction", &Self::BloomDiffusionScatterFraction)
             .Field("ColorGradingEnabled", &Self::ColorGradingEnabled)
             .Field("ShadowTint", &Self::ShadowTint)
             .Field("MidtoneTint", &Self::MidtoneTint)
@@ -279,10 +285,21 @@ bool PostProcessLookParams::Validate(const PostProcessLookParams& Params, std::s
         OutError = "post_process depth-of-field parameters are out of bounds";
         return false;
     }
+    if (!(Params.MotionBlurShutterFraction >= 0.0f) || Params.MotionBlurShutterFraction > 1.0f ||
+        !(Params.MotionBlurMaxRadiusPixels >= 1.0f) || Params.MotionBlurMaxRadiusPixels > 64.0f ||
+        Params.MotionBlurSampleCount < 2u || Params.MotionBlurSampleCount > 32u) {
+        OutError =
+            "post_process motion blur parameters are out of bounds (MotionBlurShutterFraction within [0, 1], "
+            "MotionBlurMaxRadiusPixels within [1, 64], MotionBlurSampleCount within [2, 32])";
+        return false;
+    }
     if (!(Params.BloomThreshold >= 0.0f) || !IsUnitRange(Params.BloomSoftKnee) || !(Params.BloomIntensity >= 0.0f) ||
         Params.BloomIntensity > 4.0f || !IsUnitRange(Params.BloomScatter) || Params.BloomMipCount < 1u ||
-        Params.BloomMipCount > 6u) {
-        OutError = "post_process bloom parameters are out of bounds (BloomMipCount within [1, 6])";
+        Params.BloomMipCount > 6u || !IsUnitRange(Params.BloomDiffusionStrength) ||
+        !IsUnitRange(Params.BloomDiffusionScatterFraction)) {
+        OutError =
+            "post_process bloom parameters are out of bounds (BloomMipCount within [1, 6], BloomDiffusionStrength and "
+            "BloomDiffusionScatterFraction within [0, 1])";
         return false;
     }
     if (!IsFiniteVector(Params.ShadowTint) || !IsFiniteVector(Params.MidtoneTint) ||
@@ -311,12 +328,19 @@ void PostProcessLookParams::ApplyTo(render::RenderPostProcessSettings& Settings)
     Settings.DepthOfField.Enabled = DofEnabled;
     Settings.DepthOfField.MaxCocRadiusPixels = DofMaxCocRadiusPixels;
 
+    Settings.MotionBlur.Enabled = MotionBlurEnabled;
+    Settings.MotionBlur.ShutterFraction = MotionBlurShutterFraction;
+    Settings.MotionBlur.MaxBlurRadiusPixels = MotionBlurMaxRadiusPixels;
+    Settings.MotionBlur.SampleCount = MotionBlurSampleCount;
+
     Settings.Bloom.Enabled = BloomEnabled;
     Settings.Bloom.Threshold = BloomThreshold;
     Settings.Bloom.SoftKnee = BloomSoftKnee;
     Settings.Bloom.Intensity = BloomIntensity;
     Settings.Bloom.Scatter = BloomScatter;
     Settings.Bloom.MipCount = BloomMipCount;
+    Settings.Bloom.DiffusionStrength = BloomDiffusionStrength;
+    Settings.Bloom.DiffusionScatterFraction = BloomDiffusionScatterFraction;
 
     Settings.ColorGrading.Enabled = ColorGradingEnabled;
     Settings.ColorGrading.ShadowTint = ShadowTint;

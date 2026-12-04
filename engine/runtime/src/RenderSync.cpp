@@ -52,28 +52,52 @@ render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOv
     return render::RenderShadingModelOverride::FromMaterial;
 }
 
-u32 ToRenderDebugView(world::TuningDebugView View) noexcept {
-    switch (View) {
-        case world::TuningDebugView::WorldNormal:
-            return render::interop::DebugViewWorldNormal;
-        case world::TuningDebugView::OrmMaterial:
-            return render::interop::DebugViewOrmMaterial;
-        case world::TuningDebugView::CsmCascades:
-            return render::interop::DebugViewCsmCascades;
-        case world::TuningDebugView::ScreenOcclusion:
-            return render::interop::DebugViewScreenOcclusion;
-        case world::TuningDebugView::ToonRamp:
-            return render::interop::DebugViewToonRamp;
-        case world::TuningDebugView::ToonShadow:
-            return render::interop::DebugViewToonShadow;
-        case world::TuningDebugView::ToonFaceSdf:
-            return render::interop::DebugViewToonFaceSdf;
-        case world::TuningDebugView::PartRole:
-            return render::interop::DebugViewPartRole;
-        case world::TuningDebugView::Lit:
-            return render::interop::DebugViewLit;
+u32 ToRenderVisualizationMode(world::TuningVisualizationMode Mode) noexcept {
+    switch (Mode) {
+        case world::TuningVisualizationMode::Lit:
+            return render::interop::VisualizationModeLit;
+        case world::TuningVisualizationMode::WorldNormal:
+            return render::interop::VisualizationModeWorldNormal;
+        case world::TuningVisualizationMode::OrmMaterial:
+            return render::interop::VisualizationModeOrmMaterial;
+        case world::TuningVisualizationMode::CsmCascades:
+            return render::interop::VisualizationModeCsmCascades;
+        case world::TuningVisualizationMode::ScreenOcclusion:
+            return render::interop::VisualizationModeScreenOcclusion;
+        case world::TuningVisualizationMode::ToonRamp:
+            return render::interop::VisualizationModeToonRamp;
+        case world::TuningVisualizationMode::ToonShadow:
+            return render::interop::VisualizationModeToonShadow;
+        case world::TuningVisualizationMode::ToonFaceSdf:
+            return render::interop::VisualizationModeToonFaceSdf;
+        case world::TuningVisualizationMode::PartRole:
+            return render::interop::VisualizationModePartRole;
+        case world::TuningVisualizationMode::Unlit:
+            return render::interop::VisualizationModeUnlit;
+        case world::TuningVisualizationMode::BaseColor:
+            return render::interop::VisualizationModeBaseColor;
+        case world::TuningVisualizationMode::LightingOnly:
+            return render::interop::VisualizationModeLightingOnly;
+        case world::TuningVisualizationMode::DetailLighting:
+            return render::interop::VisualizationModeDetailLighting;
+        case world::TuningVisualizationMode::Roughness:
+            return render::interop::VisualizationModeRoughness;
+        case world::TuningVisualizationMode::Metallic:
+            return render::interop::VisualizationModeMetallic;
+        case world::TuningVisualizationMode::ShadingModel:
+            return render::interop::VisualizationModeShadingModel;
+        case world::TuningVisualizationMode::Wireframe:
+            return render::interop::VisualizationModeWireframe;
+        case world::TuningVisualizationMode::MeshLod:
+            return render::interop::VisualizationModeMeshLod;
+        case world::TuningVisualizationMode::SceneDepth:
+            return render::interop::VisualizationModeSceneDepth;
+        case world::TuningVisualizationMode::MotionVectors:
+            return render::interop::VisualizationModeMotionVectors;
+        case world::TuningVisualizationMode::LightComplexity:
+            return render::interop::VisualizationModeLightComplexity;
     }
-    return render::interop::DebugViewLit;
+    return render::interop::VisualizationModeLit;
 }
 
 render::ToneMapOperator ToRenderToneMapper(world::TuningToneMapOperator Mapper) noexcept {
@@ -118,7 +142,8 @@ struct RenderExtractContext {
     render::RenderScene& Scene;
 };
 
-// Sun (first directional light with a direction) and local point / spot lights, pre-exposed with Exposure.
+// Sun (first directional light with a direction), local point / spot lights pre-exposed with Exposure, and enabled
+// reflection probes.
 // Local lights keep deterministic entity order; disabled or zero-range lights are skipped.
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
@@ -193,6 +218,26 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .VolumetricScale = Light.VolumetricScale,
                     .ToonKeyLight = Light.ToonKeyLight,
                     .EntityId = Entity.Pack64(),
+                }
+            );
+        }
+    );
+    Context.ActiveWorld.EachDeterministic<world::TransformComponent, world::ReflectionProbeComponent>(
+        [&](world::EntityId Entity,
+            const world::TransformComponent& Transform,
+            const world::ReflectionProbeComponent& Probe) {
+            const core::Vec3 HalfExtents = glm::max(Probe.HalfExtentsM, core::Vec3{0.0f});
+            if (!Probe.Enabled || !(std::min({HalfExtents.x, HalfExtents.y, HalfExtents.z}) > 0.0f)) {
+                return;
+            }
+            Scene.ReflectionProbes.push_back(
+                render::RenderReflectionProbe{
+                    .EntityId = Entity.Pack64(),
+                    .WorldPosition = Transform.Position,
+                    .HalfExtentsM = HalfExtents,
+                    .BlendDistanceM = std::max(Probe.BlendDistanceM, 0.0f),
+                    .IntensityScale = std::max(Probe.IntensityScale, 0.0f),
+                    .RecaptureCounter = Probe.RecaptureCounter,
                 }
             );
         }
@@ -775,7 +820,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     Scene.PostProcess.AutoExposureMaxCompensationEv = EngineParams.AutoExposureMaxCompensationEv;
     Scene.PostProcess.AdaptationSpeed = EngineParams.ExposureAdaptationSpeed;
     Scene.PostProcess.GpuCullingEnabled = EngineParams.GpuCullingEnabled;
-    Scene.PostProcess.DebugViewMode = ToRenderDebugView(EngineParams.RenderDebugView);
+    Scene.PostProcess.OcclusionCullingEnabled = EngineParams.OcclusionCullingEnabled;
+    Scene.PostProcess.VisualizationMode = ToRenderVisualizationMode(EngineParams.VisualizationMode);
     Scene.MaterialOverrides = Self->MaterialOverrides;
 
     if (Self->RendererLayer != nullptr && Self->RendererLayer->GetViewportHeight() > 0) {

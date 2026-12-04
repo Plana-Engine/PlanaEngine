@@ -49,6 +49,8 @@ struct AnimationUpperLayerDescription {
 // a search over these clips instead of locomotion_blend_space_2d. The clips keep their root travel (not in place).
 struct MotionMatchingDescription {
     std::vector<std::string> Clips;
+    // Every clip is also searchable under each of these playback variants (empty = played as recorded only).
+    std::vector<MotionPlaybackVariant> Variants;
     // Time between searches (a jump can also happen at the end of a clip).
     f32 SearchIntervalSec = 0.1f;
     // Jump only when the best frame is cheaper than continuing by more than this (normalized squared distance).
@@ -69,6 +71,9 @@ struct MotionMatchingDescription {
 struct AnimationGraphProfile {
     std::string Name = "default";
     std::vector<BlendSpaceSample2D> LocomotionSamples2D;
+    // The blend space's clip weights ease toward their new values with this half-life (two lags in a row), so a
+    // sudden speed or direction change never swaps the pose within a tick or two. 0 = follow at once.
+    f32 BlendWeightHalfLifeSec = 0.06f;
     std::vector<AnimationNotifyTriggerDescription> LocomotionNotifies;
     std::unordered_map<std::string, AnimationStateClipDescription> StateClips;
     std::unordered_map<std::string, AnimationUpperLayerDescription> UpperBodyLayers;

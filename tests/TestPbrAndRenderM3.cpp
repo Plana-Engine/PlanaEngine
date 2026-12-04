@@ -58,7 +58,7 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", 
     REQUIRE(LastStats.ShadowCascadesRendered == 4u);
     REQUIRE(LastStats.InstancesSubmitted >= 5u);
 
-    // 2. Exercise interchangeable Tone Mappers, RenderDebugView enum, and AA color consistency
+    // 2. Exercise interchangeable Tone Mappers, VisualizationMode enum, and AA color consistency
     const auto ComputeMeanRgb = [](const plana::render::ImageRgba8& Image, bool& OutAllOpaque) {
         OutAllOpaque = true;
         double Sum = 0.0;
@@ -80,7 +80,7 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", 
             {"anti_aliasing", "None"},
             {"auto_exposure_enabled", false},
             {"exposure_compensation_ev", 0.0f},
-            {"render_debug_view", "Lit"},
+            {"visualization_mode", "Lit"},
         },
         PatchError
     ));
@@ -112,7 +112,7 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", 
     REQUIRE(Engine.GetTuning().PatchFromJson(
         nlohmann::json{
             {"tone_mapper", "Agx"},
-            {"render_debug_view", "WorldNormal"},
+            {"visualization_mode", "WorldNormal"},
         },
         PatchError
     ));
@@ -123,7 +123,7 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", 
             {"tone_mapper", "Neutral"},
             {"anti_aliasing", "None"},
             {"auto_exposure_enabled", true},
-            {"render_debug_view", "Lit"},
+            {"visualization_mode", "Lit"},
         },
         PatchError
     ));

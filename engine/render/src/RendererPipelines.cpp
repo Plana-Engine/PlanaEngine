@@ -80,6 +80,22 @@ using rhi::ShaderStage;
             &Shaders::CullCs
         ),
         Stage(
+            "OcclusionCulling",
+            "OcclusionCulling.slang",
+            "CullMain",
+            ShaderStage::Compute,
+            "OcclusionCullCS",
+            &Shaders::OcclusionCullCs
+        ),
+        Stage(
+            "OcclusionCulling",
+            "OcclusionCulling.slang",
+            "BuildDepthPyramid",
+            ShaderStage::Compute,
+            "DepthPyramidBuildCS",
+            &Shaders::DepthPyramidBuildCs
+        ),
+        Stage(
             "ShadowDepth",
             "ShadowDepth.slang",
             "VertexMain",
@@ -139,6 +155,38 @@ using rhi::ShaderStage;
             ShaderStage::Fragment,
             "BokehDofFS",
             &Shaders::DofFs
+        ),
+        Stage(
+            "MotionBlur",
+            "MotionBlur.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "MotionBlurVS",
+            &Shaders::MotionBlurVs
+        ),
+        Stage(
+            "MotionBlur",
+            "MotionBlur.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "MotionBlurFS",
+            &Shaders::MotionBlurFs
+        ),
+        Stage(
+            "ReflectionProbeCapture",
+            "ReflectionProbeCapture.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "ReflectionProbeCaptureVS",
+            &Shaders::ReflectionProbeCaptureVs
+        ),
+        Stage(
+            "ReflectionProbeCapture",
+            "ReflectionProbeCapture.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "ReflectionProbeCaptureFS",
+            &Shaders::ReflectionProbeCaptureFs
         ),
         Stage(
             "ScreenOcclusion",
@@ -530,6 +578,20 @@ using rhi::ShaderStage;
             .DebugName = "GpuCullInstancesPipeline",
         };
     }));
+    Out.push_back(Compute("OcclusionCullPipeline", &Pipes::OcclusionCullPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.OcclusionCullCs,
+            .PushConstantBytes = sizeof(OcclusionCullPushConstants),
+            .DebugName = "OcclusionCullPipeline",
+        };
+    }));
+    Out.push_back(Compute("DepthPyramidBuildPipeline", &Pipes::DepthPyramidBuildPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.DepthPyramidBuildCs,
+            .PushConstantBytes = sizeof(DepthPyramidBuildPushConstants),
+            .DebugName = "DepthPyramidBuildPipeline",
+        };
+    }));
     Out.push_back(Compute("LuminanceHistogramPipeline", &Pipes::HistogramBuildPipeline, [](const Shaders& S) {
         return rhi::ComputePipelineDescription{
             .ComputeShader = S.HistogramBuildCs,
@@ -590,6 +652,23 @@ using rhi::ShaderStage;
     Out.push_back(Graphics("PbrDoubleSidedPipeline", &Pipes::PbrDoubleSidedPipeline, [](const Shaders& S) {
         return PbrOpaqueDescription(S, CullMode::None, "PbrDoubleSidedPipeline");
     }));
+    // Wireframe visualization mode: triangle edges drawn over the opaque surfaces (needs fillModeNonSolid, so a device
+    // without it only loses that mode).
+    Out.push_back(Graphics(
+        "PbrWireframePipeline",
+        &Pipes::PbrWireframePipeline,
+        [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description =
+                PbrOpaqueDescription(S, CullMode::None, "PbrWireframePipeline");
+            Description.Wireframe = true;
+            Description.DepthWriteEnable = false;
+            Description.DepthBiasEnable = true;
+            Description.DepthBiasConstantFactor = -4.0f;
+            Description.DepthBiasSlopeFactor = -1.5f;
+            return Description;
+        },
+        false
+    ));
     Out.push_back(
         Graphics("PbrTransparentSingleSidedPipeline", &Pipes::PbrTransparentSingleSidedPipeline, [](const Shaders& S) {
             return PbrTransparentDescription(S, CullMode::Back, "PbrTransparentSingleSidedPipeline");
@@ -660,6 +739,26 @@ using rhi::ShaderStage;
             "BokehDepthOfFieldPipeline"
         );
     }));
+    Out.push_back(Graphics("MotionBlurPipeline", &Pipes::MotionBlurPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.MotionBlurVs,
+            S.MotionBlurFs,
+            rhi::Format::RGBA16Float,
+            sizeof(MotionBlurPushConstants),
+            "MotionBlurPipeline"
+        );
+    }));
+    Out.push_back(
+        Graphics("ReflectionProbeCapturePipeline", &Pipes::ReflectionProbeCapturePipeline, [](const Shaders& S) {
+            return FullscreenDescription(
+                S.ReflectionProbeCaptureVs,
+                S.ReflectionProbeCaptureFs,
+                rhi::Format::RGBA16Float,
+                sizeof(ReflectionProbeCapturePushConstants),
+                "ReflectionProbeCapturePipeline"
+            );
+        })
+    );
     // Screen-space AO + sun contact shadows: optional, a failure only turns the effect off.
     Out.push_back(Graphics(
         "ScreenOcclusionPipeline",

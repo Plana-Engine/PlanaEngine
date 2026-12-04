@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Generates the Third Person Sample course scene (games/third_person_sample/content/scenes/).
 
-The player, the standard mannequin (mpfb2_human/mesh_7: the CC0 body in one plain gray material), starts at the
+The player, the standard mannequin shown as the capsule mannequin (mpfb2_human/mesh_8: one rigid capsule per bone,
+left side blue, right side orange, a nose pointing forward, so joint angles read clearly in captures), starts at the
 origin facing +Z, behind a spring-arm camera. Straight ahead is a staircase of 0.6 m risers up to the goal
 platform; to the left are stairs and a ramp, to the right pushable crates and a low arch that pulls the camera in.
 
@@ -107,13 +108,15 @@ def build_player(player_uuid):
                 "walk_clip_path": "mpfb2_human/anim_WalkFwd",
                 "walk_reference_speed_mps": 2.4,
             },
-            "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "default"},
+            "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "third_person"},
             "CourseRunner": {"enabled": True},
             "FootLock": {
+                "ball_contact_height_m": 0.05,
                 "contact_height_m": 0.13,
-                "contact_speed_mps": 0.45,
+                "contact_speed_mps": 0.9,
                 "enabled": True,
                 "release_half_life_sec": 0.06,
+                "swing_clearance_m": 0.06,
                 "unlock_distance_m": 0.16,
             },
             "FootPlacement": {
@@ -125,6 +128,15 @@ def build_player(player_uuid):
                 "ray_up_margin_m": 0.52,
                 "sole_height_m": 0.06,
             },
+            "LandingAbsorption": {
+                "enabled": True,
+                "fall_speed_fraction": 1.0,
+                "max_drop_m": 0.26,
+                "recover_half_life_sec": 0.13,
+                "running_scale": 0.5,
+                "running_speed_mps": 4.0,
+                "spine_bend_deg_per_m": 70.0,
+            },
             "LocomotionLean": {
                 "enabled": True,
                 "lean_deg_per_mps2": 1.6,
@@ -132,13 +144,13 @@ def build_player(player_uuid):
                 "max_lean_deg": 9.0,
                 "spine_fraction": 0.6,
             },
-            # The standard mannequin (docs/ARCHITECTURE.md "Standard humanoid"): mpfb2_human's whole body in plain gray.
+            # The standard mannequin (docs/ARCHITECTURE.md "Standard humanoid") as per-bone capsules (mesh_8).
             "SkeletalMesh": {
                 "avatar_asset_path": "mpfb2_human/avatar",
                 "cast_shadows": True,
                 "master_pose": ZERO_UUID,
                 "material_override_path": "",
-                "mesh_asset_path": "mpfb2_human/mesh_7",
+                "mesh_asset_path": "mpfb2_human/mesh_8",
                 "skeleton_asset_path": "mpfb2_human/skeleton",
                 "tint_color": [1.0, 1.0, 1.0, 1.0],
                 "uv_scale": [1.0, 1.0],

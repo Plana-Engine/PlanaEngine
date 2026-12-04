@@ -118,7 +118,7 @@ struct GpuSceneGlobals {
     u32 MaterialBufferBindless = rhi::Device::InvalidBindlessIndex;
     f32 ShadowNormalBias = 0.025f;
     f32 ShadowPcfRadius = 1.0f / 1024.0f;
-    u32 DebugViewMode = 0;
+    u32 VisualizationMode = 0;
     u32 SkinVertexBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 BonePaletteBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 MorphDeltaBufferBindless = rhi::Device::InvalidBindlessIndex;
@@ -171,8 +171,43 @@ struct GpuSceneGlobals {
 
     // Toon light limit + rim direction block (16 bytes).
     core::Vec4 ToonLightLimitParams{1.0f, 1.0f, 0.0f, 0.0f};
+
+    // Reflection probe block (16 bytes). ReflectionProbeCount == 0 = the sky IBL lights everything.
+    u32 ReflectionProbeBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 ReflectionProbeCount = 0;
+    u32 ReflectionProbeReserved0 = 0;
+    u32 ReflectionProbeReserved1 = 0;
+    // xyz = camera-relative eye position for view vectors: the origin for the main camera, the probe center while
+    // a reflection probe is captured.
+    core::Vec4 ShadingEyePosition{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuSceneGlobals) == 1088, "GpuSceneGlobals must be 1088 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1120, "GpuSceneGlobals must be 1120 bytes");
+
+// Matches `GpuReflectionProbe` in `PbrCommon.slang` (48 bytes). Positions are camera-relative.
+struct GpuReflectionProbe {
+    // xyz = box center (= capture point), w = blend distance in meters.
+    core::Vec4 CenterAndBlendDistance{0.0f, 0.0f, 0.0f, 1.0f};
+    // xyz = box half extents in meters, w = brightness relative to the sky IBL (probe scale / IBL intensity).
+    core::Vec4 HalfExtentsAndIntensity{1.0f, 1.0f, 1.0f, 1.0f};
+    u32 PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
+    u32 IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+};
+static_assert(sizeof(GpuReflectionProbe) == 48, "GpuReflectionProbe must be 48 bytes");
+
+// Matches `ReflectionProbeCapturePushConstants` in `ReflectionProbeCapture.slang`.
+struct ReflectionProbeCapturePushConstants {
+    core::Mat4 FaceViewProj{1.0f};
+    u32 Mode = 0;
+    u32 FaceIndex = 0;
+    u32 SourceBindless = 0;
+    u32 TargetDimension = 1;
+};
+static_assert(
+    sizeof(ReflectionProbeCapturePushConstants) == 80,
+    "ReflectionProbeCapturePushConstants must be 80 bytes"
+);
 
 // Matches `GpuLocalLight` in `PbrCommon.slang` (64 bytes). Positions are camera-relative.
 struct GpuLocalLight {
@@ -207,6 +242,49 @@ struct CullPushConstants {
     u32 CullingEnabled = 1;
 };
 static_assert(sizeof(CullPushConstants) == 128, "CullPushConstants must be 128 bytes");
+
+// Matches `GpuOcclusionCullParams` in `OcclusionCulling.slang` (272 bytes, uploaded per frame).
+struct GpuOcclusionCullParams {
+    std::array<core::Vec4, 6> FrustumPlanes{};
+    core::Mat4 ViewProj{1.0f};
+    u32 InstanceCount = 0;
+    u32 IndirectSliceCapacity = 0;
+    u32 DepthPyramidLevelCount = 0;
+    u32 Reserved0 = 0;
+    core::Vec2 DepthSize{1.0f, 1.0f};
+    std::array<u32, 2> DepthPyramidBaseSize{1u, 1u};
+    std::array<u32, 4> Slots{};
+    std::array<u32, 16> DepthPyramidLevelOffsets{};
+};
+static_assert(sizeof(GpuOcclusionCullParams) == 272, "GpuOcclusionCullParams must be 272 bytes");
+
+// Matches `OcclusionCullPushConstants` in `OcclusionCulling.slang`.
+struct OcclusionCullPushConstants {
+    u32 ParamsBufferBindless = 0;
+    u32 InstanceBufferBindless = 0;
+    u32 IndirectBufferBindless = 0;
+    u32 CountBufferBindless = 0;
+    u32 VisibilityBufferBindless = 0;
+    u32 DepthPyramidBufferBindless = 0;
+    u32 StatsBufferBindless = 0;
+    u32 Phase = 0;
+};
+static_assert(sizeof(OcclusionCullPushConstants) == 32, "OcclusionCullPushConstants must be 32 bytes");
+
+// Matches `DepthPyramidBuildPushConstants` in `OcclusionCulling.slang`.
+struct DepthPyramidBuildPushConstants {
+    u32 SourceDepthBindless = 0;
+    u32 DepthPyramidBufferBindless = 0;
+    u32 SourceOffset = 0;
+    u32 TargetOffset = 0;
+    std::array<u32, 2> SourceSize{1u, 1u};
+    std::array<u32, 2> TargetSize{1u, 1u};
+    u32 Mode = 0;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
+};
+static_assert(sizeof(DepthPyramidBuildPushConstants) == 48, "DepthPyramidBuildPushConstants must be 48 bytes");
 
 struct ShadowPushConstants {
     core::Mat4 LightViewProj{1.0f};
@@ -355,9 +433,9 @@ struct ToneMapPushConstants {
     f32 LutSize = 0.0f;
     u32 ColorGradingEnabled = 0;
     u32 TonyLutBindless = rhi::Device::InvalidBindlessIndex;
-    u32 Pad0 = 0;
-    u32 Pad1 = 0;
-    u32 Pad2 = 0;
+    u32 DiffusionTextureBindless = rhi::Device::InvalidBindlessIndex;
+    f32 DiffusionStrength = 0.0f;
+    f32 DiffusionGlowScale = 1.0f;
 };
 static_assert(sizeof(ToneMapPushConstants) == 112, "ToneMapPushConstants must be 112 bytes");
 
@@ -376,6 +454,25 @@ struct DofPushConstants {
     f32 Reserved1 = 0.0f;
 };
 static_assert(sizeof(DofPushConstants) == 48, "DofPushConstants must be 48 bytes");
+
+// Matches `MotionBlurPushConstants` in `MotionBlur.slang`.
+struct MotionBlurPushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 VelocityBindless = 0;
+    u32 DepthTextureBindless = 0;
+    u32 SampleCount = 12;
+    core::Vec2 Resolution{1280.0f, 720.0f};
+    core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 ShutterFraction = 0.5f;
+    f32 MaxBlurRadiusPixels = 24.0f;
+    u32 FrameIndex = 0;
+    f32 Reserved0 = 0.0f;
+    f32 Reserved1 = 0.0f;
+    f32 Reserved2 = 0.0f;
+};
+static_assert(sizeof(MotionBlurPushConstants) == 64, "MotionBlurPushConstants must be 64 bytes");
 
 // Matches `ScreenOcclusionPushConstants` in `ScreenOcclusion.slang`.
 struct ScreenOcclusionPushConstants {
