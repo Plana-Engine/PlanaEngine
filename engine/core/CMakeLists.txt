@@ -2,6 +2,7 @@ add_library(plana_core STATIC
     src/Assert.cpp
     src/BuildInfo.cpp
     src/CanonicalJson.cpp
+    src/FramePacer.cpp
     src/JobSystem.cpp
     src/Log.cpp
     src/Memory.cpp
@@ -11,6 +12,7 @@ add_library(plana_core STATIC
     src/Uuid.cpp
 )
 add_library(plana::core ALIAS plana_core)
+plana_optimize_in_debug(plana_core)
 
 target_include_directories(plana_core
     PUBLIC

@@ -190,8 +190,8 @@ endfunction()
 # target through plana_compiler_options for every other target.
 # Marked targets also get /Ob3 and GLM_FORCE_INLINE: a header function the optimizer leaves out of line is linked
 # from whichever object file the linker meets first, usually an unoptimized one, which kept the tick at 8.6 ms.
-# Render and physics stay unmarked: their Debug-to-Release gap measured 2.1 ms (Chisa showcase, 1080p) and 0.26 ms
-# (vehicle sandbox) per frame.
+# Physics, world, runtime, render and core are marked too, and the Jolt overlay port optimizes its Debug library:
+# a Debug frame with 1000 moving boxes (headless, 1080p) went from 17.9 ms to 4.9 ms.
 define_property(TARGET PROPERTY PLANA_OPTIMIZE_IN_DEBUG
     BRIEF_DOCS "Compile this target with optimization in Debug"
     FULL_DOCS "Set by plana_optimize_in_debug(); read by plana_compiler_options.")

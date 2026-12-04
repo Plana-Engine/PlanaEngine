@@ -12,6 +12,7 @@ add_library(plana_render STATIC
     src/ToneMapLut.cpp
 )
 add_library(plana::render ALIAS plana_render)
+plana_optimize_in_debug(plana_render)
 
 target_include_directories(plana_render
     PUBLIC

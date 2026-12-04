@@ -18,6 +18,18 @@ vcpkg_check_features(OUT_FEATURE_OPTIONS FEATURE_OPTIONS
 vcpkg_cmake_get_vars(cmake_vars_file)
 include("${cmake_vars_file}")
 
+# Debug keeps Jolt's asserts (JPH_DEBUG) but is optimized: the engine's Debug build simulates on this library, and
+# unoptimized it takes ~7 ms per tick for 1000 moving boxes.
+if(VCPKG_TARGET_IS_WINDOWS)
+    if(VCPKG_CRT_LINKAGE STREQUAL "static")
+        set(debug_flags "/MTd /Z7 /O2 /Ob2")
+    else()
+        set(debug_flags "/MDd /Z7 /O2 /Ob2")
+    endif()
+else()
+    set(debug_flags "-g -O2")
+endif()
+
 vcpkg_cmake_configure(
     SOURCE_PATH "${SOURCE_PATH}/Build"
     OPTIONS
@@ -39,6 +51,8 @@ vcpkg_cmake_configure(
         -DENABLE_OBJECT_STREAM=ON
         -DFLOATING_POINT_EXCEPTIONS_ENABLED=OFF
         ${FEATURE_OPTIONS}
+    OPTIONS_DEBUG
+        "-DCMAKE_CXX_FLAGS_DEBUG=${debug_flags}"
     OPTIONS_RELEASE
         -DGENERATE_DEBUG_SYMBOLS=OFF
 )

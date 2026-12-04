@@ -1,7 +1,7 @@
 {
   "name": "joltphysics",
   "version": "5.7.0",
-  "port-version": 1,
+  "port-version": 2,
   "description": "Jolt Physics configured with JPH_DOUBLE_PRECISION for PlanaEngine WorldPos64 open worlds",
   "homepage": "https://github.com/jrouwe/JoltPhysics",
   "license": "MIT",

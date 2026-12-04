@@ -11,6 +11,7 @@
 #include "plana/anim/AnimationSystem.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
+#include "plana/core/FramePacer.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Memory.h"
 #include "plana/core/Timer.h"
@@ -78,6 +79,7 @@ struct Runtime::Impl {
     std::unique_ptr<render::Renderer> RendererLayer;
     std::unique_ptr<core::LinearAllocator> FrameAllocator;
     core::FixedTimestepStepper Stepper;
+    core::FramePacer Pacer;
     core::Timer WallTimer;
     core::Timer FrameTimer;
     core::Timer HotReloadPollTimer;

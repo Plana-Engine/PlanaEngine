@@ -480,6 +480,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     Self->Stepper = core::FixedTimestepStepper(Self->Config.FixedTimestepSeconds);
     Self->Stepper.Reset();
+    Self->Pacer = core::FramePacer(Self->Config.FixedTimestepSeconds);
     Self->WallTimer.Reset();
     Self->FrameTimer.Reset();
     Self->HotReloadPollTimer.Reset();
@@ -759,12 +760,21 @@ bool Runtime::StepFrame() {
 
     const f64 MeasuredDt = Self->FrameTimer.LapSeconds();
     const bool UseDeterministicDt = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
+    const bool UsePacer = !UseDeterministicDt && Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableVSync;
     // With a sound card, its ring level nudges how much wall time the fixed stepper sees, so ticks (which mix the
     // audio) run at the device's rate instead of drifting against it.
-    const f64 PacedDt = (Self->Audio.IsDeviceRunning() && !Self->Audio.IsOutputSuspended())
-        ? MeasuredDt * audio::ComputeAudioPaceScale(Self->Audio.GetOutputBufferedFrames())
-        : MeasuredDt;
-    const f64 FrameDt = UseDeterministicDt ? Self->Config.FixedTimestepSeconds : PacedDt;
+    f64 FrameDt = MeasuredDt;
+    if (Self->Audio.IsDeviceRunning() && !Self->Audio.IsOutputSuspended()) {
+        const f64 TickFrames = Self->Config.FixedTimestepSeconds * static_cast<f64>(audio::DefaultSampleRate);
+        const audio::AudioPacerConfig PacerConfig{.DeadZoneFrames = UsePacer ? static_cast<u32>(TickFrames) : 0u};
+        FrameDt *= audio::ComputeAudioPaceScale(Self->Audio.GetOutputBufferedFrames(), PacerConfig);
+    }
+    if (UseDeterministicDt) {
+        FrameDt = Self->Config.FixedTimestepSeconds;
+    } else if (UsePacer) {
+        // Vsync blocks the loop in bursts while the display shows every frame for one refresh.
+        FrameDt = Self->Pacer.Advance(FrameDt);
+    }
 
     const u64 CurrentFrame = Self->Stats.FramesExecuted;
     std::array<f64, static_cast<usize>(FrameStage::Count)> CurrentStageMs{};
