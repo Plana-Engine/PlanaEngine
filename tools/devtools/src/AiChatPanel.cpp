@@ -4,6 +4,8 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -13,8 +15,10 @@
 #include <system_error>
 #include <vector>
 
+#include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
+#include "plana/core/LogHistory.h"
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
 
@@ -28,8 +32,10 @@ constexpr std::string_view ChatInstructions =
     "You are the AI chat inside Plana Engine DevTools. The person is playing the running game and talks to you from "
     "it. The MCP server named plana controls exactly this running engine instance (world_query, entity_patch, "
     "sim_step, render_capture, tuning_patch, scene_save and the rest); use it to look at and change the game, and "
-    "capture a frame to check visual changes. Each message starts with a [Plana DevTools] line describing the "
-    "current game, scene, selection and simulation tick. Reply in the person's language and keep replies short: the "
+    "capture a frame to check visual changes, and log_read to see warnings and errors after a change. Each message "
+    "starts with [Plana DevTools] lines describing the current game, scene, selection, simulation tick and speed, new "
+    "log problems, and an undo the person did (the Undo button takes back your last reply: its world edits and the "
+    "files it changed). Reply in the person's language and keep replies short: the "
     "chat panel is small. Follow AGENTS.md. Save the scene only when the person asks. Do not call engine_quit unless "
     "the person asks. This executable is running, so do not build it yourself (the link would fail): after changing "
     "C++ call the plana tool engine_rebuild_restart and end your reply; the engine rebuilds, restarts in the same "
@@ -66,6 +72,26 @@ constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
 
 [[nodiscard]] std::filesystem::path GetRestartPlanPath() {
     return GetChatStateDirectory() / "restart_plan.json";
+}
+
+// Saved file copies and the list of replies whose file changes can be undone (kept across restarts).
+[[nodiscard]] std::filesystem::path GetUndoDirectory() {
+    return GetChatStateDirectory() / "undo";
+}
+
+// A note for the AI kept across a rebuild and restart (an undo that rebuilt the engine).
+[[nodiscard]] std::filesystem::path GetPendingNoticePath() {
+    return GetUndoDirectory() / "pending_notice.txt";
+}
+
+// UTF-8 text of a path and back (the checkpoint functions take UTF-8).
+[[nodiscard]] std::string PathToUtf8(const std::filesystem::path& Path) {
+    const std::u8string Text = Path.u8string();
+    return {Text.begin(), Text.end()};
+}
+
+[[nodiscard]] std::filesystem::path Utf8ToPath(std::string_view Text) {
+    return {std::u8string(Text.begin(), Text.end())};
 }
 
 // The chosen agent and its conversation, kept so the next DevTools run continues it.
@@ -130,13 +156,16 @@ std::string BuildAiChatContextHeader(const AiChatContextInfo& Info) {
               Info.SelectedName.empty() ? std::string("unnamed") : Info.SelectedName,
               Info.SelectedUuid
           );
+    const std::string Simulation = Info.SimulationPaused ? std::string("paused")
+        : (std::abs(Info.PlaySpeed - 1.0) < 1.0e-6)      ? std::string("running")
+                                                         : std::format("running at {:g}x speed", Info.PlaySpeed);
     return std::format(
         "[Plana DevTools] game={}; scene={}; selected={}; tick={}; simulation={}",
         Info.GameProject.empty() ? std::string("none (engine viewer)") : Info.GameProject,
         Info.ScenePath.empty() ? std::string("none") : Info.ScenePath,
         Selection,
         Info.SimTick,
-        Info.SimulationPaused ? "paused" : "running"
+        Simulation
     );
 }
 
@@ -144,6 +173,33 @@ AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime)
     : RuntimePtr(&TargetRuntime) {
     RuntimePtr->SetRebuildRestartAvailable(true);
     PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath().string());
+    LogSequenceSeen = RuntimePtr->GetLogHistory().GetLastSequence();
+
+    // File changes of earlier replies stay undoable after a restart (world edits do not: the scene restarted).
+    for (agent::AiChatCodeCheckpoint& Checkpoint : agent::ReadAiChatCodeCheckpoints(PathToUtf8(GetUndoDirectory()))) {
+        UndoTurns.push_back(UndoTurn{.HasWorldEdits = false, .Code = std::move(Checkpoint)});
+    }
+    NextCheckpointNumber = 1u + static_cast<u64>(UndoTurns.size());
+    for (const UndoTurn& Turn : UndoTurns) {
+        if (!Turn.Code.has_value()) {
+            continue;
+        }
+        // Storage directories are named turn_<n>; continue after the highest.
+        const std::string Name = PathToUtf8(Utf8ToPath(Turn.Code->StorageDirectory).filename());
+        if (Name.starts_with("turn_")) {
+            NextCheckpointNumber =
+                std::max<u64>(NextCheckpointNumber, std::strtoull(Name.c_str() + 5, nullptr, 10) + 1u);
+        }
+    }
+    std::ifstream NoticeStream(GetPendingNoticePath());
+    if (NoticeStream.is_open()) {
+        std::stringstream Text;
+        Text << NoticeStream.rdbuf();
+        PendingNotice = Text.str();
+        NoticeStream.close();
+        std::error_code Error;
+        std::filesystem::remove(GetPendingNoticePath(), Error);
+    }
 }
 
 AiChatPanel::~AiChatPanel() {
@@ -197,6 +253,7 @@ bool AiChatPanel::StartChat() {
             Chat.AddNote(agent::AiChatEntryKind::Error, "Could not start the agent server the AI connects to");
             return false;
         }
+        IpcServer->GetDispatcher().SetUndoJournal(&UndoJournal);
     }
 
     const std::filesystem::path ExecutableDirectory = GetExecutableDirectory();
@@ -247,15 +304,218 @@ void AiChatPanel::SendInput(const AiChatContextInfo& Info) {
     if (!Chat.IsRunning() && !StartChat()) {
         return;
     }
-    if (Chat.Send(Text, BuildAiChatContextHeader(Info))) {
+    if (Chat.Send(Text, MakeContextHeader(Info))) {
         InputBuffer.fill('\0');
     }
+    UpdateTurnRecording();
+}
+
+std::string AiChatPanel::MakeContextHeader(const AiChatContextInfo& Info) {
+    std::string Header = BuildAiChatContextHeader(Info);
+    const core::LogHistory& History = RuntimePtr->GetLogHistory();
+    const u64 Errors = History.CountAfter(LogSequenceSeen, core::LogLevel::Error) +
+        History.CountAfter(LogSequenceSeen, core::LogLevel::Fatal);
+    const u64 Warnings = History.CountAfter(LogSequenceSeen, core::LogLevel::Warn);
+    if (Errors + Warnings > 0u) {
+        Header += std::format(
+            "\n[Plana DevTools] log: {} new errors, {} new warnings (log_read after_sequence={})",
+            Errors,
+            Warnings,
+            LogSequenceSeen
+        );
+    }
+    LogSequenceSeen = History.GetLastSequence();
+    if (!PendingNotice.empty()) {
+        Header += "\n" + PendingNotice;
+        PendingNotice.clear();
+    }
+    return Header;
+}
+
+void AiChatPanel::UpdateTurnRecording() {
+    const bool Busy = Chat.IsBusy();
+    if (Busy && !TurnOpen) {
+        BeginUndoTurn();
+    } else if (!Busy && TurnOpen) {
+        EndUndoTurn();
+    }
+}
+
+void AiChatPanel::BeginUndoTurn() {
+    TurnOpen = true;
+    UndoJournal.BeginTurn(*RuntimePtr);
+    OpenCodeCheckpoint.reset();
+    const std::filesystem::path RepositoryRoot = FindRepositoryRoot(GetExecutableDirectory());
+    if (RepositoryRoot.empty()) {
+        return;
+    }
+    agent::AiChatCodeCheckpoint Checkpoint;
+    std::string Error;
+    const std::filesystem::path Storage = GetUndoDirectory() / std::format("turn_{}", NextCheckpointNumber++);
+    if (agent::BeginAiChatCodeCheckpoint(PathToUtf8(RepositoryRoot), PathToUtf8(Storage), Checkpoint, Error)) {
+        OpenCodeCheckpoint = std::move(Checkpoint);
+    } else {
+        PLANA_LOG_WARN("DevTools", "AI chat: file changes of this reply cannot be undone ({})", Error);
+    }
+}
+
+void AiChatPanel::EndUndoTurn() {
+    TurnOpen = false;
+    UndoTurn Turn;
+    Turn.HasWorldEdits = UndoJournal.EndTurn();
+    if (OpenCodeCheckpoint.has_value()) {
+        std::string Error;
+        if (agent::FinishAiChatCodeCheckpoint(*OpenCodeCheckpoint, Error) &&
+            (!OpenCodeCheckpoint->Changed.empty() || OpenCodeCheckpoint->HeadMoved)) {
+            Turn.Code = std::move(OpenCodeCheckpoint);
+        } else {
+            if (!Error.empty()) {
+                PLANA_LOG_WARN("DevTools", "AI chat: file changes of this reply cannot be undone ({})", Error);
+            }
+            std::error_code FileError;
+            std::filesystem::remove_all(Utf8ToPath(OpenCodeCheckpoint->StorageDirectory), FileError);
+        }
+        OpenCodeCheckpoint.reset();
+    }
+    if (!Turn.HasWorldEdits && !Turn.Code.has_value()) {
+        return;
+    }
+    UndoTurns.push_back(std::move(Turn));
+    if (UndoTurns.size() > agent::AgentUndoJournal::MaxTurns) {
+        if (const std::optional<agent::AiChatCodeCheckpoint>& Oldest = UndoTurns.front().Code; Oldest.has_value()) {
+            std::error_code FileError;
+            std::filesystem::remove_all(Utf8ToPath(Oldest->StorageDirectory), FileError);
+        }
+        UndoTurns.erase(UndoTurns.begin());
+    }
+    SaveCodeCheckpoints();
+}
+
+void AiChatPanel::SaveCodeCheckpoints() {
+    std::vector<agent::AiChatCodeCheckpoint> Checkpoints;
+    for (const UndoTurn& Turn : UndoTurns) {
+        if (Turn.Code.has_value()) {
+            Checkpoints.push_back(*Turn.Code);
+        }
+    }
+    std::string Error;
+    if (!agent::WriteAiChatCodeCheckpoints(PathToUtf8(GetUndoDirectory()), Checkpoints, Error)) {
+        PLANA_LOG_WARN("DevTools", "AI chat: {}", Error);
+    }
+}
+
+std::string AiChatPanel::DescribeLastUndoTurn() const {
+    if (UndoTurns.empty()) {
+        return {};
+    }
+    const UndoTurn& Turn = UndoTurns.back();
+    std::vector<std::string> Parts;
+    if (Turn.HasWorldEdits) {
+        const agent::AgentUndoTurnSummary Summary = UndoJournal.GetLastTurnSummary();
+        if (Summary.EntityCount > 0u) {
+            Parts.push_back(std::format("{} entities", Summary.EntityCount));
+        }
+        if (Summary.TuningDomainCount > 0u) {
+            Parts.push_back(std::format("{} tuning domains", Summary.TuningDomainCount));
+        }
+        if (Summary.ChangedMaterials) {
+            Parts.emplace_back("material looks");
+        }
+    }
+    if (Turn.Code.has_value()) {
+        Parts.push_back(
+            Turn.Code->HeadMoved ? std::string("files (but it made a git commit: kept)")
+                                 : std::format("{} files", Turn.Code->Changed.size())
+        );
+    }
+    std::string Text = "Undo the AI's last reply:";
+    for (std::size_t Index = 0; Index < Parts.size(); ++Index) {
+        Text += (Index == 0u ? " " : ", ") + Parts[Index];
+    }
+    return Text;
+}
+
+void AiChatPanel::UndoLastReply() {
+    if (UndoTurns.empty() || Chat.IsBusy()) {
+        return;
+    }
+    UndoTurn Turn = std::move(UndoTurns.back());
+    UndoTurns.pop_back();
+
+    std::vector<std::string> Done;
+    std::vector<std::string> Problems;
+    if (Turn.HasWorldEdits) {
+        const agent::AgentUndoResult World = UndoJournal.UndoLastTurn(*RuntimePtr);
+        if (World.EntitiesRestored > 0u) {
+            Done.push_back(std::format("{} entities put back", World.EntitiesRestored));
+        }
+        if (World.EntitiesRemoved > 0u) {
+            Done.push_back(std::format("{} spawned entities removed", World.EntitiesRemoved));
+        }
+        for (const std::string& Domain : World.TuningDomainsRestored) {
+            Done.push_back(std::format("tuning '{}' restored", Domain));
+        }
+        if (World.MaterialsRestored) {
+            Done.emplace_back("material looks restored");
+        }
+        Problems.insert(Problems.end(), World.Problems.begin(), World.Problems.end());
+    }
+    bool NeedsRebuild = false;
+    if (Turn.Code.has_value()) {
+        const agent::AiChatCodeUndoResult Files = agent::UndoAiChatCodeCheckpoint(*Turn.Code);
+        for (const std::string& Path : Files.Restored) {
+            Done.push_back(std::format("file {} restored", Path));
+        }
+        for (const std::string& Path : Files.Skipped) {
+            Problems.push_back(std::format("{} changed again after that reply, so it was left as it is", Path));
+        }
+        Problems.insert(Problems.end(), Files.Problems.begin(), Files.Problems.end());
+        NeedsRebuild = Files.NeedsRebuild;
+        std::error_code FileError;
+        std::filesystem::remove_all(Utf8ToPath(Turn.Code->StorageDirectory), FileError);
+        SaveCodeCheckpoints();
+    }
+
+    std::string Summary = Done.empty() ? std::string("nothing left to change") : Done.front();
+    for (std::size_t Index = 1; Index < Done.size(); ++Index) {
+        Summary += "; " + Done[Index];
+    }
+    Chat.AddNote(agent::AiChatEntryKind::Status, std::format("Undid the AI's last reply: {}", Summary));
+    for (const std::string& Problem : Problems) {
+        Chat.AddNote(agent::AiChatEntryKind::Error, Problem);
+    }
+    std::string Notice = std::format("[Plana DevTools] undo: the person undid your previous reply ({})", Summary);
+    for (const std::string& Problem : Problems) {
+        Notice += std::format("\n[Plana DevTools] undo problem: {}", Problem);
+    }
+    PendingNotice = PendingNotice.empty() ? Notice : PendingNotice + "\n" + Notice;
+
+    if (NeedsRebuild) {
+        // The running executable still has the AI's C++; rebuild so the game matches the restored files.
+        std::error_code FileError;
+        std::filesystem::create_directories(GetUndoDirectory(), FileError);
+        std::ofstream NoticeStream(GetPendingNoticePath(), std::ios::binary | std::ios::trunc);
+        NoticeStream << PendingNotice;
+        NoticeStream.close();
+        Chat.AddNote(agent::AiChatEntryKind::Status, "C++ files were restored: rebuilding and restarting");
+        StartRebuildRestart();
+    }
+}
+
+void AiChatPanel::ForgetUndoTurns() {
+    UndoJournal.Clear();
+    UndoTurns.clear();
+    TurnOpen = false;
+    OpenCodeCheckpoint.reset();
+    std::error_code FileError;
+    std::filesystem::remove_all(GetUndoDirectory(), FileError);
 }
 
 void AiChatPanel::StartNewChat() {
     LoadAgents();
     Chat.Stop();
     Chat.ClearEntries();
+    ForgetUndoTurns();
     SavedSessionId.clear();
     if (!Agents.empty()) {
         WriteSavedChat({.AgentId = Agents[SelectedAgent].Id, .SessionId = {}});
@@ -340,7 +600,8 @@ void AiChatPanel::SendRestartResult(const AiChatContextInfo& Info) {
     if (!Chat.IsRunning() && !StartChat()) {
         return;
     }
-    (void)Chat.SendEngineNotice(agent::BuildAiChatRestartMessage(Result), BuildAiChatContextHeader(Info));
+    (void)Chat.SendEngineNotice(agent::BuildAiChatRestartMessage(Result), MakeContextHeader(Info));
+    UpdateTurnRecording();
 }
 
 void AiChatPanel::DrawPermissionRequest(std::size_t Index, const agent::AiChatEntry& Entry) {
@@ -483,12 +744,49 @@ void AiChatPanel::DrawToolbar() {
     if (ImGui::SmallButton("New Chat")) {
         StartNewChat();
     }
+    DrawUndoAndLogStatus();
+}
+
+void AiChatPanel::DrawUndoAndLogStatus() {
+    ImGui::SameLine();
+    ImGui::BeginDisabled(UndoTurns.empty() || Chat.IsBusy());
+    if (ImGui::SmallButton("Undo")) {
+        UndoLastReply();
+    }
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::SetTooltip(
+            "%s",
+            UndoTurns.empty() ? "Takes back the AI's last reply (nothing to undo yet)" : DescribeLastUndoTurn().c_str()
+        );
+    }
+
+    const core::LogHistory& History = RuntimePtr->GetLogHistory();
+    const u64 Errors = History.CountAfter(LogSequenceSeen, core::LogLevel::Error) +
+        History.CountAfter(LogSequenceSeen, core::LogLevel::Fatal);
+    const u64 Warnings = History.CountAfter(LogSequenceSeen, core::LogLevel::Warn);
+    if (Errors + Warnings > 0u) {
+        ImGui::SameLine();
+        ImGui::TextColored(
+            Errors > 0u ? ErrorColor : QuestionColor,
+            "Log: %llu errors, %llu warnings",
+            static_cast<unsigned long long>(Errors),
+            static_cast<unsigned long long>(Warnings)
+        );
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip(
+                "New since your last message. The AI is told with your next message and reads them with log_read."
+            );
+        }
+    }
 }
 
 void AiChatPanel::Draw(bool& Visible, const AiChatContextInfo& Info) {
     (void)Chat.Poll();
     SaveSessionIdIfChanged();
     SendRestartResult(Info);
+    // Before the rebuild check: a reply that ends with a rebuild request is recorded before the engine quits.
+    UpdateTurnRecording();
     UpdateRebuildRestart();
     if (FocusInput) {
         Visible = true;

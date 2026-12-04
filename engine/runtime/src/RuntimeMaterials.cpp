@@ -174,4 +174,32 @@ u32 Runtime::ResetMaterialOverrides(std::string_view MaterialPath) {
     return 1u;
 }
 
+nlohmann::json Runtime::CaptureMaterialOverrides() const {
+    nlohmann::json Overrides = nlohmann::json::object();
+    if (Self->MaterialOverrides) {
+        for (const auto& [Path, Description] : *Self->MaterialOverrides) {
+            Overrides[Path] = asset::DescribeMaterialRuleFields(Description);
+        }
+    }
+    return Overrides;
+}
+
+bool Runtime::RestoreMaterialOverrides(const nlohmann::json& Overrides, std::string& OutError) {
+    (void)ResetMaterialOverrides({});
+    if (!Overrides.is_object()) {
+        OutError = "material overrides must be a JSON object";
+        return false;
+    }
+    bool AllRestored = true;
+    for (const auto& [Path, Values] : Overrides.items()) {
+        nlohmann::json Ignored;
+        std::string Error;
+        if (!PatchMaterial(Path, Values, Ignored, Error)) {
+            OutError += (OutError.empty() ? "" : "; ") + Error;
+            AllRestored = false;
+        }
+    }
+    return AllRestored;
+}
+
 }  // namespace plana::runtime

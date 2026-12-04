@@ -13,6 +13,8 @@ class Runtime;
 
 namespace plana::agent {
 
+class AgentUndoJournal;
+
 // What a tool may change. The kind is appended to every tool description, so agents know whether
 // scene.save will keep the result.
 enum class AgentToolKind : u8 {
@@ -65,6 +67,12 @@ public:
         int& OutErrorCode,
         std::string& OutErrorMessage
     );
+
+    // Journal that records this dispatcher's world changes for undo (the DevTools AI chat's); null records nothing.
+    // The journal must outlive the dispatcher or be detached first.
+    void SetUndoJournal(AgentUndoJournal* Journal) noexcept {
+        UndoJournal = Journal;
+    }
 
     [[nodiscard]] std::vector<AgentToolSpecification> BuildToolCatalog() const;
     [[nodiscard]] static std::vector<AgentToolSpecification> BuildDefaultToolCatalog();
@@ -129,6 +137,12 @@ private:
         nlohmann::json& OutResult,
         std::string& OutError
     );
+    [[nodiscard]] bool HandleLogRead(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleSimSetSpeed(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
     [[nodiscard]] bool HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleMaterial(
         std::string_view Action,
@@ -149,6 +163,7 @@ private:
     [[nodiscard]] nlohmann::json BuildObservation(const nlohmann::json& Specification);
 
     runtime::Runtime& TargetRuntime;
+    AgentUndoJournal* UndoJournal = nullptr;
     u64 RequestsHandled = 0;
     u64 ErrorsReturned = 0;
     bool QuitRequested = false;

@@ -637,6 +637,27 @@ struct DevToolsSession::ImplState {
         return true;
     }
 
+    // F7 / F8 (Simulation > Slower / Faster): steps the play speed through PlaySpeedSteps.
+    static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};
+
+    void ChangePlaySpeed(bool Faster) {
+        const f64 Current = RuntimePtr->GetPlaySpeed();
+        f64 Next = Current;
+        if (Faster) {
+            const auto Found = std::ranges::find_if(PlaySpeedSteps, [Current](f64 Step) {
+                return Step > Current + 1.0e-6;
+            });
+            Next = (Found != PlaySpeedSteps.end()) ? *Found : PlaySpeedSteps.back();
+        } else {
+            const auto Found =
+                std::ranges::find_if(PlaySpeedSteps.rbegin(), PlaySpeedSteps.rend(), [Current](f64 Step) {
+                    return Step < Current - 1.0e-6;
+                });
+            Next = (Found != PlaySpeedSteps.rend()) ? *Found : PlaySpeedSteps.front();
+        }
+        RuntimePtr->SetPlaySpeed(Next);
+    }
+
     // F10 / Simulation > Step 1 Tick: freezes a running simulation, then advances one fixed tick per press.
     void StepOneTick() {
         if (!RuntimePtr->IsSimulationPaused()) {
@@ -967,6 +988,16 @@ struct DevToolsSession::ImplState {
             if (ImGui::MenuItem("Step 1 Tick", "F10")) {
                 StepOneTick();
             }
+            ImGui::Separator();
+            if (ImGui::MenuItem("Slower", "F7")) {
+                ChangePlaySpeed(false);
+            }
+            if (ImGui::MenuItem("Faster", "F8")) {
+                ChangePlaySpeed(true);
+            }
+            if (ImGui::MenuItem("Normal Speed", nullptr, false, RuntimePtr->GetPlaySpeed() != 1.0)) {
+                RuntimePtr->SetPlaySpeed(1.0);
+            }
             ImGui::EndMenu();
         }
 
@@ -985,6 +1016,10 @@ struct DevToolsSession::ImplState {
             StatusBanner.c_str(),
             static_cast<unsigned long long>(RuntimePtr->GetStats().SimTicksExecuted)
         );
+        if (RuntimePtr->GetPlaySpeed() != 1.0) {
+            ImGui::Separator();
+            ImGui::TextColored(ImVec4{0.55f, 0.85f, 1.0f, 1.0f}, "Speed %.2gx (F7/F8)", RuntimePtr->GetPlaySpeed());
+        }
         if (RuntimePtr->IsSceneGameModuleMismatched()) {
             ImGui::Separator();
             ImGui::TextColored(
@@ -1284,6 +1319,12 @@ struct DevToolsSession::ImplState {
         if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F10, true)) {
             StepOneTick();
         }
+        if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F7, false)) {
+            ChangePlaySpeed(false);
+        }
+        if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
+            ChangePlaySpeed(true);
+        }
         // Enter outside a text field opens the AI chat with the cursor in its input line.
         if (!Io.WantTextInput &&
             (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) &&
@@ -1351,6 +1392,7 @@ struct DevToolsSession::ImplState {
         Info.ScenePath = RuntimePtr->GetLoadedScenePath();
         Info.SimTick = RuntimePtr->GetStats().SimTicksExecuted;
         Info.SimulationPaused = RuntimePtr->IsSimulationPaused();
+        Info.PlaySpeed = RuntimePtr->GetPlaySpeed();
         world::World& WorldRef = RuntimePtr->GetWorld();
         if (WorldRef.IsAlive(SelectedEntity)) {
             Info.SelectedUuid = WorldRef.GetUuid(SelectedEntity).ToString();

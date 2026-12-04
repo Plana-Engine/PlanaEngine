@@ -3,10 +3,12 @@
 #include <cmath>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
+#include "plana/core/LogHistory.h"
 #include "plana/core/Math.h"
 #include "plana/core/Random.h"
 #include "plana/core/Timer.h"
@@ -106,4 +108,55 @@ TEST_CASE("RandomStream is deterministic, key-sensitive and in range", "[core][r
     }
     CHECK(Stream.NextIntInRange(5, 5) == 5);
     CHECK(Stream.NextIntInRange(5, 1) == 5);
+}
+
+TEST_CASE("Log history keeps the newest lines and reads only what is new", "[core][log]") {
+    using plana::core::LogHistory;
+    using plana::core::LogLevel;
+    using plana::core::LogRecord;
+
+    LogHistory History(3);
+    const auto Add = [&History](LogLevel Level, std::string_view Message) {
+        History.Add(LogRecord{.Level = Level, .Category = "Test", .Message = Message});
+    };
+    Add(LogLevel::Info, "one");
+    Add(LogLevel::Warn, "two");
+    Add(LogLevel::Error, "three");
+    Add(LogLevel::Info, "four");
+    Add(LogLevel::Warn, "five");
+
+    // Capacity 3: lines 1 and 2 are gone and reported as dropped.
+    const plana::core::LogHistoryReadResult All = History.Read(0, LogLevel::Trace, 10);
+    REQUIRE(All.Entries.size() == 3u);
+    CHECK(All.Entries.front().Message == "three");
+    CHECK(All.Entries.back().Sequence == 5u);
+    CHECK(All.LastSequence == 5u);
+    CHECK(All.DroppedCount == 2u);
+    CHECK(All.Entries.front().Source.empty());  // no source location given
+
+    // Level filter and limit keep the newest matches.
+    const plana::core::LogHistoryReadResult Problems = History.Read(0, LogLevel::Warn, 1);
+    REQUIRE(Problems.Entries.size() == 1u);
+    CHECK(Problems.Entries.front().Message == "five");
+    CHECK(Problems.OmittedCount == 1u);
+
+    // Reading after the last sequence returns nothing new.
+    CHECK(History.Read(All.LastSequence, LogLevel::Trace, 10).Entries.empty());
+    CHECK(History.CountAfter(3, LogLevel::Warn) == 1u);
+    CHECK(History.CountAfter(0, LogLevel::Error) == 1u);
+
+    // Lines logged through the Logger reach the history, with the source file of warnings.
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+    PLANA_LOG_WARN("Test", "log history marker {}", 7);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
+    const plana::core::LogHistoryReadResult Logged = History.Read(5, LogLevel::Warn, 10);
+    REQUIRE(Logged.Entries.size() == 1u);
+    CHECK(Logged.Entries.front().Message == "log history marker 7");
+    CHECK(Logged.Entries.front().Source.starts_with("TestCoreFoundation.cpp:"));
+
+    LogLevel Parsed = LogLevel::Info;
+    CHECK(plana::core::TryParseLogLevel("Warning", Parsed));
+    CHECK(Parsed == LogLevel::Warn);
+    CHECK_FALSE(plana::core::TryParseLogLevel("loud", Parsed));
 }

@@ -49,6 +49,9 @@ void Runtime::RegisterCoreTuningDomains() {
         EngineEntry.GetRevisionFunction = [this]() {
             return Self->Tuning.GetRevision();
         };
+        EngineEntry.SnapshotFunction = [this]() {
+            return Self->Tuning.ToJson();
+        };
         EngineEntry.ProfileTypeDescriptor = &world::EngineTuningParams::DescribeType();
         EngineEntry.EditProfileFunction =
             [this](std::string_view /*ProfileName*/, const std::function<bool(void*)>& EditCallback) {
@@ -205,6 +208,9 @@ void Runtime::RegisterCoreTuningDomains() {
         SurfacesEntry.GetRevisionFunction = [this]() {
             return Self->Physics.GetSurfaces().GetRevision();
         };
+        SurfacesEntry.SnapshotFunction = [this]() {
+            return Self->Physics.GetSurfaces().ToJson();
+        };
         Self->TuningRegistry.RegisterDomain(std::move(SurfacesEntry));
     }
 
@@ -232,6 +238,9 @@ void Runtime::RegisterCoreTuningDomains() {
             };
         InputEntry.GetRevisionFunction = [this]() {
             return Self->InputActions.GetRevision();
+        };
+        InputEntry.SnapshotFunction = [this]() {
+            return Self->InputActions.ToJson();
         };
         Self->TuningRegistry.RegisterDomain(std::move(InputEntry));
     }

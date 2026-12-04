@@ -3,16 +3,19 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <format>
 #include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/agent/AgentUndoJournal.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
+#include "plana/core/LogHistory.h"
 #include "plana/core/Types.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileWatcher.h"
@@ -61,7 +64,7 @@ nlohmann::json MakeSuccessResponse(const nlohmann::json& Id, nlohmann::json Resu
 
 std::string NormalizeMethodName(std::string_view Name) {
     // Map underscore MCP tool names (e.g. "entity_spawn") to canonical RPC names ("entity.spawn").
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 25> Aliases = {{
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 27> Aliases = {{
         {"world_query", "world.query"},
         {"subsystem_inspect", "subsystem.inspect"},
         {"entity_spawn", "entity.spawn"},
@@ -87,6 +90,8 @@ std::string NormalizeMethodName(std::string_view Name) {
         {"material_get", "material.get"},
         {"material_patch", "material.patch"},
         {"material_reset", "material.reset"},
+        {"log_read", "log.read"},
+        {"sim_set_speed", "sim.set_speed"},
     }};
 
     for (const auto& [Alias, Canonical] : Aliases) {
@@ -95,6 +100,40 @@ std::string NormalizeMethodName(std::string_view Name) {
         }
     }
     return std::string(Name);
+}
+
+// Tells the undo journal what an entity.patch is about to change (after validation, before any mutation).
+void RecordPatchForUndo(
+    AgentUndoJournal& Journal,
+    const world::World& SourceWorld,
+    world::EntityId Target,
+    bool ChangesNameOrTag,
+    const nlohmann::json* ComponentPatch,
+    const std::vector<std::string>& RemoveNames,
+    bool HasLookAt
+) {
+    if (ChangesNameOrTag) {
+        Journal.BeforeNameAndTag(SourceWorld, Target);
+    }
+    if (ComponentPatch != nullptr) {
+        for (const auto& [ComponentName, ComponentPayload] : ComponentPatch->items()) {
+            std::vector<std::string> Fields;
+            if (ComponentPayload.is_object()) {
+                for (const auto& [FieldKey, FieldValue] : ComponentPayload.items()) {
+                    (void)FieldValue;
+                    Fields.push_back(FieldKey);
+                }
+            }
+            Journal.BeforeComponentFields(SourceWorld, Target, ComponentName, Fields);
+        }
+    }
+    for (const std::string& ComponentName : RemoveNames) {
+        Journal.BeforeComponentRemoved(SourceWorld, Target, ComponentName);
+    }
+    if (HasLookAt) {
+        const std::array<std::string, 1> RotationField = {"rotation"};
+        Journal.BeforeComponentFields(SourceWorld, Target, "Transform", RotationField);
+    }
 }
 
 bool ParseInputButtonByName(std::string_view Name, platform::InputButton& OutButton) noexcept {
@@ -543,6 +582,12 @@ bool AgentDispatcher::InvokeMethod(
     if (Canonical == "sim.step") {
         return HandleSimStep(Params, OutResult, OutErrorMessage);
     }
+    if (Canonical == "sim.set_speed") {
+        return HandleSimSetSpeed(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "log.read") {
+        return HandleLogRead(Params, OutResult, OutErrorMessage);
+    }
     if (Canonical == "render.capture") {
         const bool Ok = HandleRenderCapture(Params, OutResult, OutErrorMessage);
         if (!Ok) {
@@ -554,22 +599,26 @@ bool AgentDispatcher::InvokeMethod(
         return HandleCaptureRead(Params, OutResult, OutErrorMessage);
     }
     if (Canonical == "capture.restore") {
-        return HandleCaptureRestore(Params, OutResult, OutErrorMessage);
+        const bool Ok = HandleCaptureRestore(Params, OutResult, OutErrorMessage);
+        if (Ok && UndoJournal != nullptr && OutResult.value("scene_loaded", false)) {
+            UndoJournal->NoteSceneReplaced();
+        }
+        return Ok;
     }
     if (Canonical == "perf.snapshot") {
         return HandlePerformanceSnapshot(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "scene.load") {
-        return HandleSceneLoad(Params, OutResult, OutErrorMessage);
+    if (Canonical == "scene.load" || Canonical == "scene.reload" || Canonical == "scene.clear") {
+        const bool Ok = (Canonical == "scene.load") ? HandleSceneLoad(Params, OutResult, OutErrorMessage)
+            : (Canonical == "scene.reload")         ? HandleSceneReload(Params, OutResult, OutErrorMessage)
+                                                    : HandleSceneClear(Params, OutResult, OutErrorMessage);
+        if (Ok && UndoJournal != nullptr) {
+            UndoJournal->NoteSceneReplaced();
+        }
+        return Ok;
     }
     if (Canonical == "scene.save") {
         return HandleSceneSave(Params, OutResult, OutErrorMessage);
-    }
-    if (Canonical == "scene.reload") {
-        return HandleSceneReload(Params, OutResult, OutErrorMessage);
-    }
-    if (Canonical == "scene.clear") {
-        return HandleSceneClear(Params, OutResult, OutErrorMessage);
     }
     if (Canonical == "tuning.get") {
         return HandleTuningGet(Params, OutResult, OutErrorMessage);
@@ -975,6 +1024,9 @@ bool AgentDispatcher::HandleEntitySpawn(
 
     WorldRef.SyncTransforms();
     TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Created);
+    if (UndoJournal != nullptr) {
+        UndoJournal->AfterEntitySpawned(WorldRef, Created);
+    }
     TargetRuntime.SetSceneMode(render::DemoSceneKind::WorldScene);
     PLANA_LOG_INFO(
         "Agent",
@@ -1004,6 +1056,9 @@ bool AgentDispatcher::HandleEntityPatch(
     }
     if (ShouldDestroy) {
         const std::string DeletedUuid = WorldRef.GetUuid(Target).ToString();
+        if (UndoJournal != nullptr) {
+            UndoJournal->BeforeEntityDestroyed(WorldRef, Target);
+        }
         TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Target));
         (void)WorldRef.DestroyEntity(Target);
         OutResult = nlohmann::json{
@@ -1071,7 +1126,18 @@ bool AgentDispatcher::HandleEntityPatch(
         return false;
     }
 
-    // Phase 2: Commit validated mutations.
+    // Phase 2: Commit validated mutations (the undo journal keeps the values they replace first).
+    if (UndoJournal != nullptr) {
+        RecordPatchForUndo(
+            *UndoJournal,
+            WorldRef,
+            Target,
+            (HasSetName || HasSetTag),
+            ComponentPatch,
+            RemoveNames,
+            HasLookAt
+        );
+    }
     if (HasSetName) {
         auto& NameEntry = WorldRef.TryGet<world::NameComponent>(Target) != nullptr
             ? *WorldRef.TryGet<world::NameComponent>(Target)
@@ -1912,6 +1978,9 @@ bool AgentDispatcher::HandleTuningPatch(
         }
     }
 
+    if (UndoJournal != nullptr) {
+        UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
+    }
     return TargetRuntime.GetTuningRegistry().PatchDomain(Domain, Payload, OutResult, OutError);
 }
 
@@ -1936,6 +2005,9 @@ bool AgentDispatcher::HandleMaterial(
     if (!ReadOptionalString(Params, "path", {}, Path, OutError)) {
         return false;
     }
+    if (UndoJournal != nullptr) {
+        UndoJournal->BeforeMaterialChange(TargetRuntime);
+    }
     if (Action == "reset") {
         OutResult = nlohmann::json{{"reset", TargetRuntime.ResetMaterialOverrides(Path)}};
         return true;
@@ -1949,6 +2021,101 @@ bool AgentDispatcher::HandleMaterial(
         return false;
     }
     return TargetRuntime.PatchMaterial(Path, Params["fields"], OutResult, OutError);
+}
+
+bool AgentDispatcher::HandleLogRead(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError) {
+    u64 AfterSequence = 0;
+    u32 Limit = 50;
+    std::string LevelName;
+    std::string Contains;
+    if (!ReadOptionalU64(Params, "after_sequence", 0u, AfterSequence, OutError) ||
+        !ReadOptionalU32(Params, "limit", 50u, Limit, OutError) ||
+        !ReadOptionalString(Params, "min_level", "warn", LevelName, OutError) ||
+        !ReadOptionalString(Params, "contains", {}, Contains, OutError)) {
+        return false;
+    }
+    core::LogLevel MinLevel = core::LogLevel::Warn;
+    if (!core::TryParseLogLevel(LevelName, MinLevel)) {
+        OutError = std::format("unknown min_level '{}' (trace, debug, info, warn, error, fatal)", LevelName);
+        return false;
+    }
+    Limit = std::clamp(Limit, 1u, 500u);
+
+    const core::LogHistory& History = TargetRuntime.GetLogHistory();
+    // Read everything after the cursor first, so `contains` filters before the limit keeps the newest matches.
+    core::LogHistoryReadResult Read = History.Read(AfterSequence, MinLevel, Contains.empty() ? Limit : 100000u);
+    if (!Contains.empty()) {
+        std::erase_if(Read.Entries, [&Contains](const core::LogHistoryEntry& Entry) {
+            return Entry.Message.find(Contains) == std::string::npos &&
+                Entry.Category.find(Contains) == std::string::npos;
+        });
+        if (Read.Entries.size() > Limit) {
+            Read.OmittedCount = Read.Entries.size() - Limit;
+            Read.Entries.erase(Read.Entries.begin(), Read.Entries.end() - static_cast<std::ptrdiff_t>(Limit));
+        } else {
+            Read.OmittedCount = 0;
+        }
+    }
+
+    nlohmann::json Lines = nlohmann::json::array();
+    for (const core::LogHistoryEntry& Entry : Read.Entries) {
+        nlohmann::json Line{
+            {"sequence", Entry.Sequence},
+            {"level", std::string(core::Logger::LevelToString(Entry.Level))},
+            {"category", Entry.Category},
+            {"message", Entry.Message},
+        };
+        if (!Entry.Source.empty()) {
+            Line["source"] = Entry.Source;
+        }
+        Lines.push_back(std::move(Line));
+    }
+    OutResult = nlohmann::json{
+        {"lines", std::move(Lines)},
+        {"last_sequence", Read.LastSequence},
+        {"omitted", Read.OmittedCount},
+        {"dropped", Read.DroppedCount},
+        {"warnings_since", History.CountAfter(AfterSequence, core::LogLevel::Warn)},
+        {"errors_since",
+         History.CountAfter(AfterSequence, core::LogLevel::Error) +
+             History.CountAfter(AfterSequence, core::LogLevel::Fatal)},
+    };
+    return true;
+}
+
+bool AgentDispatcher::HandleSimSetSpeed(
+    const nlohmann::json& Params,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    if (!Params.contains("speed")) {
+        OutError = std::format(
+            "sim.set_speed needs speed ({} to {}; 1 = normal, 0.25 = quarter speed, 2 = double)",
+            runtime::Runtime::MinPlaySpeed,
+            runtime::Runtime::MaxPlaySpeed
+        );
+        return false;
+    }
+    f64 Speed = 1.0;
+    if (!ReadOptionalF64(Params, "speed", 1.0, Speed, OutError)) {
+        return false;
+    }
+    if (Speed < runtime::Runtime::MinPlaySpeed || Speed > runtime::Runtime::MaxPlaySpeed) {
+        OutError = std::format(
+            "speed must be between {} and {}",
+            runtime::Runtime::MinPlaySpeed,
+            runtime::Runtime::MaxPlaySpeed
+        );
+        return false;
+    }
+    const f64 Previous = TargetRuntime.GetPlaySpeed();
+    TargetRuntime.SetPlaySpeed(Speed);
+    OutResult = nlohmann::json{
+        {"speed", TargetRuntime.GetPlaySpeed()},
+        {"previous_speed", Previous},
+        {"paused", TargetRuntime.IsSimulationPaused()},
+    };
+    return true;
 }
 
 bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError) {
@@ -2214,6 +2381,24 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
+            .McpName = "sim_set_speed",
+            .RpcMethod = "sim.set_speed",
+            .Kind = AgentToolKind::Control,
+            .Description =
+                "Set how fast the game plays for watching: 1 normal, below 1 slow motion (each tick advances "
+                "less time), above 1 fast forward (more ticks per frame). Range 0.05 to 4; sound plays only "
+                "at 1. The person changes it with F7/F8 in DevTools; set it back to 1 when you are done. "
+                "Headless runs (deterministic clock) keep one tick per sim_step frame and ignore fast forward",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"speed", {{"type", "number"}, {"minimum", 0.05}, {"maximum", 4.0}}}}},
+                {"required", {"speed"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
             .McpName = "render_capture",
             .RpcMethod = "render.capture",
             .Kind = AgentToolKind::Control,
@@ -2266,6 +2451,30 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                            "material_patch / unsaved entity edits are only reported in warnings. Check same_commit "
                            "and same_config in the reply before comparing pixels",
             .InputSchema = RestoreSchema,
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .McpName = "log_read",
+            .RpcMethod = "log.read",
+            .Kind = AgentToolKind::Query,
+            .Description =
+                "Read the engine's recent log lines (newest kept: 2000). Default: warnings and errors only. Pass "
+                "after_sequence = the last_sequence of your previous read to get only new lines; check this "
+                "after changing the game or rebuilding, since problems often show only in the log. contains "
+                "filters by text (message or category)",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"after_sequence", {{"type", "integer"}, {"minimum", 0}}},
+                     {"min_level",
+                      {{"type", "string"}, {"enum", {"trace", "debug", "info", "warn", "error", "fatal"}}}},
+                     {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 500}}},
+                     {"contains", {{"type", "string"}}},
+                 }},
+            },
         }
     );
 
