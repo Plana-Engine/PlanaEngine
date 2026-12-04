@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Generates the Third Person Sample course scene (games/third_person_sample/content/scenes/).
 
-The player, the standard mannequin shown as the capsule mannequin (mpfb2_human/mesh_8: one rigid capsule per bone,
-left side blue, right side orange, a nose pointing forward, so joint angles read clearly in captures), starts at the
-origin facing +Z, behind a spring-arm camera. Straight ahead is a staircase of 0.6 m risers up to the goal
+The player, the standard mannequin shown as the capsule mannequin (mpfb2_human/mesh_8: one rigid shape per bone,
+left side blue, right side orange, front halves lighter, so joint angles and twist read clearly in captures), starts
+at the origin facing +Z, behind a spring-arm camera. Straight ahead is a staircase of 0.6 m risers up to the goal
 platform; to the left are stairs and a ramp, to the right pushable crates and a low arch that pulls the camera in.
 
 Usage: python scripts/build_third_person_sample_scene.py

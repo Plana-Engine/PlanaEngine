@@ -12,7 +12,7 @@
   - Modular parts: 9 skinned glTF meshes (mesh_0..mesh_4 default scene outfit + mesh_5 crimson
                    jacket variant + mesh_6 brushed-steel wristband accessory + mesh_7 standard mannequin:
                    the whole unclothed body and eyes in one plain gray material, mat_9 + mesh_8 capsule
-                   mannequin: one rigid capsule per bone, left blue, right orange, a nose pointing forward)
+                   mannequin: one rigid capsule per bone, left blue, right orange, front halves lighter)
   - Animations:    13 calibrated humanoid locomotion, layered upper-body, root-motion, & get-up clips
 """
 
@@ -284,31 +284,50 @@ def compute_smooth_normals(positions: list[list[float]], faces_v: list[tuple[int
 
 
 def capsule_geometry(
-    start: list[float], end: list[float], radius_m: float, segments: int = 12, cap_rings: int = 4
+    start: list[float],
+    end: list[float],
+    radius_m: float,
+    segments: int = 12,
+    cap_rings: int = 4,
+    end_radius_m: float | None = None,
+    front_hint: list[float] | None = None,
+    width_scale: float = 1.0,
+    depth_scale: float = 1.0,
 ) -> tuple[list[tuple[list[float], list[float]]], list[tuple[int, int, int]]]:
-    """Capsule from start to end (a sphere when they meet): (position, normal) vertices and triangles."""
+    """Capsule from start to end (a sphere when they meet): (position, normal) vertices and triangles.
+
+    end_radius_m tapers it (the end cap has that radius). width_scale / depth_scale stretch the cross-section across
+    and along front_hint (made perpendicular to the axis), for flat or oval parts such as the chest and hands.
+    """
+    end_radius_m = radius_m if end_radius_m is None else end_radius_m
     axis = v_sub(end, start)
     length = v_len(axis)
     up = v_norm(axis) if length > 1e-6 else [0.0, 1.0, 0.0]
-    helper = [1.0, 0.0, 0.0] if abs(up[0]) < 0.9 else [0.0, 0.0, 1.0]
-    side = v_norm(v_cross(up, helper))
-    front = v_cross(side, up)
-    # Rings from the bottom pole to the top pole: (center, latitude angle from the equator).
-    rings: list[tuple[list[float], float]] = []
+    hint = front_hint if front_hint is not None else ([0.0, 0.0, 1.0] if abs(up[2]) < 0.9 else [1.0, 0.0, 0.0])
+    along = sum(hint[k] * up[k] for k in range(3))
+    front = v_norm([hint[k] - along * up[k] for k in range(3)])
+    side = v_cross(up, front)
+    # Rings from the bottom pole to the top pole: (center, radius, latitude angle from the equator).
+    rings: list[tuple[list[float], float, float]] = []
     for ring in range(cap_rings + 1):
-        rings.append((start, -0.5 * math.pi + 0.5 * math.pi * ring / cap_rings))
+        rings.append((start, radius_m, -0.5 * math.pi + 0.5 * math.pi * ring / cap_rings))
     for ring in range(cap_rings + 1):
-        rings.append((end, 0.5 * math.pi * ring / cap_rings))
+        rings.append((end, end_radius_m, 0.5 * math.pi * ring / cap_rings))
     vertices: list[tuple[list[float], list[float]]] = []
-    for center, latitude in rings:
+    for center, radius, latitude in rings:
         for segment in range(segments):
             longitude = 2.0 * math.pi * segment / segments
-            normal = [
-                math.cos(latitude) * (math.cos(longitude) * side[k] + math.sin(longitude) * front[k])
-                + math.sin(latitude) * up[k]
+            across = math.cos(latitude) * math.cos(longitude)
+            forward = math.cos(latitude) * math.sin(longitude)
+            rise = math.sin(latitude)
+            position = [
+                center[k] + radius * (across * width_scale * side[k] + forward * depth_scale * front[k] + rise * up[k])
                 for k in range(3)
             ]
-            vertices.append(([center[k] + radius_m * normal[k] for k in range(3)], normal))
+            normal = v_norm(
+                [across / width_scale * side[k] + forward / depth_scale * front[k] + rise * up[k] for k in range(3)]
+            )
+            vertices.append((position, normal))
     triangles: list[tuple[int, int, int]] = []
     for ring in range(len(rings) - 1):
         for segment in range(segments):
@@ -550,6 +569,9 @@ def main() -> None:
         "capsule_center",
         "capsule_left",
         "capsule_right",
+        "capsule_center_front",
+        "capsule_left_front",
+        "capsule_right_front",
     )
     submesh_tris: dict[str, list[tuple[int, int, int]]] = {k: [] for k in submeshes}
     vert_remap: dict[tuple[str, int, int], int] = {}
@@ -643,23 +665,52 @@ def main() -> None:
         for poly in group_faces.get(teeth_grp, []):
             emit_poly("teeth", poly, 0.0)
 
-    # 5b. Capsule mannequin: one rigid capsule per bone (left side blue, right side orange, centre gray) and a nose
-    # pointing forward, so joint angles and facing read at a glance in captures.
-    def emit_capsule(bone: str, start: list[float], end: list[float], radius_m: float) -> None:
+    # 5b. Capsule mannequin: one rigid shape per bone (left side blue, right side orange, centre gray), so joint
+    # angles read at a glance in captures. Limbs taper from the body outward and the torso, head and hands have oval
+    # cross-sections, for roughly human proportions. Round shapes hide a bone's twist about its own axis, so the half
+    # of each shape that faces the character's front in the bind pose (+Z; +Y for parts along Z: feet) is a lighter
+    # shade: twist and head facing show without anything sticking out.
+    def emit_capsule(
+        bone: str,
+        start: list[float],
+        end: list[float],
+        radius_m: float,
+        end_radius_m: float | None = None,
+        width_scale: float = 1.0,
+        depth_scale: float = 1.0,
+    ) -> None:
         bucket = "capsule_left" if bone.endswith("_l") else "capsule_right" if bone.endswith("_r") else "capsule_center"
         joints = [bone_index_map[bone], 0, 0, 0]
-        base = len(out_verts[bucket])
-        vertices, triangles = capsule_geometry(start, end, radius_m)
-        for position, normal in vertices:
-            out_verts[bucket].append((position, normal, [0.5, 0.5], joints, [1.0, 0.0, 0.0, 0.0], -1))
-        for a, b, c in triangles:
-            submesh_tris[bucket].append((base + a, base + b, base + c))
+        axis = v_sub(end, start)
+        axis = v_norm(axis) if v_len(axis) > 1e-6 else [0.0, 1.0, 0.0]
+        front = [0.0, 0.0, 1.0]
+        if abs(axis[2]) > 0.8:
+            front = [0.0, 1.0, 0.0]
+        along = sum(front[k] * axis[k] for k in range(3))
+        front = v_norm([front[k] - along * axis[k] for k in range(3)])
+        vertices, triangles = capsule_geometry(
+            start,
+            end,
+            radius_m,
+            end_radius_m=end_radius_m,
+            front_hint=front,
+            width_scale=width_scale,
+            depth_scale=depth_scale,
+        )
+        for shade in (bucket, bucket + "_front"):
+            base = len(out_verts[shade])
+            for position, normal in vertices:
+                out_verts[shade].append((position, normal, [0.5, 0.5], joints, [1.0, 0.0, 0.0, 0.0], -1))
+            for a, b, c in triangles:
+                facing = sum((vertices[a][1][k] + vertices[b][1][k] + vertices[c][1][k]) * front[k] for k in range(3))
+                if (facing > 0.0) == (shade != bucket):
+                    submesh_tris[shade].append((base + a, base + b, base + c))
 
     def joint_position(bone: str) -> list[float]:
         return bone_world_pos[bone_index_map[bone]]
 
-    def emit_segment(bone: str, child: str, radius_m: float) -> None:
-        emit_capsule(bone, joint_position(bone), joint_position(child), radius_m)
+    def emit_segment(bone: str, child: str, radius_m: float, end_radius_m: float | None = None, **shape) -> None:
+        emit_capsule(bone, joint_position(bone), joint_position(child), radius_m, end_radius_m, **shape)
 
     def emit_tip(bone: str, parent: str, radius_m: float) -> None:
         # A leaf bone continues its parent's direction for 80% of the parent's length.
@@ -667,31 +718,41 @@ def main() -> None:
         reach = v_sub(start, joint_position(parent))
         emit_capsule(bone, start, v_add(start, [0.8 * c for c in reach]), radius_m)
 
-    emit_segment("pelvis", "spine_01", 0.10)
-    emit_capsule("pelvis", joint_position("thigh_l"), joint_position("thigh_r"), 0.075)
-    emit_segment("spine_01", "spine_02", 0.105)
-    emit_segment("spine_02", "spine_03", 0.115)
-    emit_segment("spine_03", "neck_01", 0.12)
-    emit_segment("neck_01", "head", 0.045)
+    torso = {"width_scale": 1.35, "depth_scale": 0.8}
+    emit_segment("pelvis", "spine_01", 0.115, 0.105, **torso)
+    emit_capsule("pelvis", joint_position("thigh_l"), joint_position("thigh_r"), 0.09)
+    emit_segment("spine_01", "spine_02", 0.1, 0.11, **torso)
+    emit_segment("spine_02", "spine_03", 0.11, 0.125, **torso)
+    emit_segment("spine_03", "neck_01", 0.125, 0.07, width_scale=1.45, depth_scale=0.8)
+    emit_segment("neck_01", "head", 0.045, 0.04)
     head_center = v_add(joint_position("head"), [0.0, 0.06, 0.02])
-    emit_capsule("head", head_center, head_center, 0.09)
-    emit_capsule("head", head_center, v_add(head_center, [0.0, -0.01, 0.11]), 0.022)
+    emit_capsule(
+        "head",
+        v_add(head_center, [0.0, -0.012, 0.0]),
+        v_add(head_center, [0.0, 0.012, 0.0]),
+        0.082,
+        width_scale=0.92,
+        depth_scale=1.08,
+    )
     for side in ("l", "r"):
-        emit_segment(f"clavicle_{side}", f"upperarm_{side}", 0.045)
-        emit_segment(f"upperarm_{side}", f"lowerarm_{side}", 0.05)
-        emit_segment(f"lowerarm_{side}", f"hand_{side}", 0.04)
-        emit_segment(f"hand_{side}", f"middle_01_{side}", 0.035)
+        emit_segment(f"clavicle_{side}", f"upperarm_{side}", 0.045, 0.042)
+        emit_segment(f"upperarm_{side}", f"lowerarm_{side}", 0.05, 0.039)
+        emit_segment(f"lowerarm_{side}", f"hand_{side}", 0.041, 0.03)
+        # Hands lie flat (palm down in the bind pose): thin vertically, wide front to back.
+        emit_segment(f"hand_{side}", f"middle_01_{side}", 0.03, 0.028, width_scale=0.55, depth_scale=1.45)
         for finger in ("thumb", "index", "middle", "ring", "pinky"):
-            emit_segment(f"{finger}_01_{side}", f"{finger}_02_{side}", 0.011)
-            emit_segment(f"{finger}_02_{side}", f"{finger}_03_{side}", 0.010)
+            emit_segment(f"{finger}_01_{side}", f"{finger}_02_{side}", 0.011, 0.01)
+            emit_segment(f"{finger}_02_{side}", f"{finger}_03_{side}", 0.01, 0.009)
             emit_tip(f"{finger}_03_{side}", f"{finger}_02_{side}", 0.009)
-        emit_segment(f"thigh_{side}", f"calf_{side}", 0.07)
-        emit_segment(f"calf_{side}", f"foot_{side}", 0.05)
-        # Sole on the ground (y = 0): the ball and toe capsules sit at their radius.
+        emit_segment(f"thigh_{side}", f"calf_{side}", 0.085, 0.056)
+        emit_segment(f"calf_{side}", f"foot_{side}", 0.058, 0.038)
+        # Sole on the ground (y = 0): the ball and toe shapes sit at their radius.
         ball = joint_position(f"ball_{side}")
         ball_on_ground = [ball[0], 0.03, ball[2]]
-        emit_capsule(f"foot_{side}", joint_position(f"foot_{side}"), ball_on_ground, 0.035)
-        emit_capsule(f"ball_{side}", ball_on_ground, v_add(ball_on_ground, [0.0, 0.0, 0.06]), 0.03)
+        emit_capsule(f"foot_{side}", joint_position(f"foot_{side}"), ball_on_ground, 0.038, 0.032, width_scale=1.25)
+        emit_capsule(
+            f"ball_{side}", ball_on_ground, v_add(ball_on_ground, [0.0, 0.0, 0.06]), 0.03, 0.026, width_scale=1.2
+        )
 
     # 6. Serialize binary GLB
     bin_blob = bytearray()
@@ -840,6 +901,30 @@ def main() -> None:
                 "roughnessFactor": 0.6,
             },
         },
+        {
+            "name": "MpfbCapsuleCenterFront",
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [0.9, 0.91, 0.92, 1.0],
+                "metallicFactor": 0.0,
+                "roughnessFactor": 0.6,
+            },
+        },
+        {
+            "name": "MpfbCapsuleLeftFront",
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [0.56, 0.72, 1.0, 1.0],
+                "metallicFactor": 0.0,
+                "roughnessFactor": 0.6,
+            },
+        },
+        {
+            "name": "MpfbCapsuleRightFront",
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [1.0, 0.8, 0.58, 1.0],
+                "metallicFactor": 0.0,
+                "roughnessFactor": 0.6,
+            },
+        },
     ]
     default_mat_slot = {
         "skin": 0,
@@ -854,6 +939,9 @@ def main() -> None:
         "capsule_center": 10,
         "capsule_left": 11,
         "capsule_right": 12,
+        "capsule_center_front": 13,
+        "capsule_left_front": 14,
+        "capsule_right_front": 15,
     }
 
     def build_gltf_mesh(
@@ -1000,7 +1088,16 @@ def main() -> None:
         build_gltf_mesh("MpfbWristband", ["wristband"], include_morphs=False, material_override=8),
         build_gltf_mesh("MpfbMannequin", ["mannequin"], include_morphs=False),
         build_gltf_mesh(
-            "MpfbCapsuleMannequin", ["capsule_center", "capsule_left", "capsule_right"], include_morphs=False
+            "MpfbCapsuleMannequin",
+            [
+                "capsule_center",
+                "capsule_left",
+                "capsule_right",
+                "capsule_center_front",
+                "capsule_left_front",
+                "capsule_right_front",
+            ],
+            include_morphs=False,
         ),
     ]
 

@@ -783,12 +783,12 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[asset][huma
     CHECK(HeightM < 1.75f);
 
     // Capsule mannequin (mesh_8): the same skeleton as rigid per-bone capsules in three colours (centre, left,
-    // right), with the same footprint and height as the body.
+    // right), each with a lighter front half, and the same footprint and height as the body.
     const asset::MeshLease CapsuleLease = Assets.AdoptLease(Assets.LoadMeshSync("mpfb2_human/mesh_8"));
     const asset::MeshAssetPtr Capsules = Assets.GetMesh(CapsuleLease);
     REQUIRE(Capsules != nullptr);
     CHECK((Capsules->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
-    CHECK(Capsules->MaterialSlotPaths.size() == 3u);
+    CHECK(Capsules->MaterialSlotPaths.size() == 6u);
     CHECK(std::abs(Capsules->Header.BoundsMin[1]) < 0.02f);
     CHECK(std::abs(Capsules->Header.BoundsMax[1] - Mesh->Header.BoundsMax[1]) < 0.02f);
 
