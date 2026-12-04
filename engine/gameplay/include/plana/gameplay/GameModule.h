@@ -108,6 +108,8 @@ public:
     void ActivateBody(world::EntityId Entity) const {
         World->ActivateBody(Entity);
     }
+    // Moves the physics character only: set the entity's Transform to the same pose as well, or the next physics sync
+    // reads the old Transform as an ECS teleport and puts the character back there.
     void TeleportCharacter(
         world::EntityId Entity,
         const core::WorldPos64& Position,

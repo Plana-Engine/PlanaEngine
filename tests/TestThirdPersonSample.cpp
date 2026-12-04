@@ -134,9 +134,19 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[game
     World.AddOrReplace<games::third_person_sample::CourseRunnerComponent>(Rival);
     REQUIRE(Engine.StepFrames(5) == 5);
 
+    // Moves the player like game code does: the Transform and the physics character together (a Transform left
+    // behind would read as an ECS teleport back on the next physics sync).
+    const auto MovePlayer = [&World, &Engine, Player](const core::WorldPos64& Position) {
+        const core::Quat Upright{1.0f, 0.0f, 0.0f, 0.0f};
+        auto* Transform = World.TryGet<world::TransformComponent>(Player);
+        REQUIRE(Transform != nullptr);
+        Transform->Position = Position;
+        Transform->Rotation = Upright;
+        Engine.GetPhysics().TeleportCharacter(Player, Position, Upright);
+    };
+
     // Put only the player on the goal platform (top 2.4 m, centered at z = 12 m).
-    Engine.GetPhysics()
-        .TeleportCharacter(Player, core::WorldPos64{0.0, 2.45, 12.0}, core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+    MovePlayer(core::WorldPos64{0.0, 2.45, 12.0});
     REQUIRE(Engine.StepFrames(5) == 5);
 
     const auto* PlayerRunner = World.TryGet<games::third_person_sample::CourseRunnerComponent>(Player);
@@ -149,7 +159,7 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[game
 
     // The result is kept: leaving the goal does not clear it, and the first finishing tick stays.
     const u64 FinishedTick = PlayerRunner->FinishedSimTick;
-    Engine.GetPhysics().TeleportCharacter(Player, core::WorldPos64{0.0, 0.0, 0.0}, core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+    MovePlayer(core::WorldPos64{0.0, 0.0, 0.0});
     REQUIRE(Engine.StepFrames(5) == 5);
     CHECK(PlayerRunner->Finished);
     CHECK(PlayerRunner->FinishedSimTick == FinishedTick);
