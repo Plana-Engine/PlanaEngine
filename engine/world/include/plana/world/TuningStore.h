@@ -13,7 +13,7 @@ class VirtualFileSystem;
 
 namespace plana::world {
 
-enum class TuningToneMapper : u8 {
+enum class TuningToneMapOperator : u8 {
     Aces = 0,
     Agx = 1,
     Neutral = 2,
@@ -23,7 +23,7 @@ enum class TuningToneMapper : u8 {
     TonyMcMapface = 6,
 };
 
-enum class TuningAntiAliasing : u8 {
+enum class TuningAntiAliasingMode : u8 {
     None = 0,
     Fxaa = 1,
     Taa = 2,
@@ -54,8 +54,8 @@ struct EngineTuningParams {
 
     // Rendering & Post-Processing Tuning
     bool EnablePbrPipeline = false;
-    TuningToneMapper ToneMapper = TuningToneMapper::Neutral;
-    TuningAntiAliasing AntiAliasing = TuningAntiAliasing::Fxaa;
+    TuningToneMapOperator ToneMapper = TuningToneMapOperator::Neutral;
+    TuningAntiAliasingMode AntiAliasing = TuningAntiAliasingMode::Fxaa;
     bool AutoExposureEnabled = true;
     // Stops on top of the camera's EV100 (positive = brighter); auto-exposure stays within [Min, Max] stops.
     f32 ExposureCompensationEv = 0.0f;

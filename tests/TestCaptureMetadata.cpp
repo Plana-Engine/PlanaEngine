@@ -216,7 +216,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         CHECK(Pos.Y == 2.0);
         CHECK(Pos.Z == 1.0);
         const world::EngineTuningParams& Tuning = Fixture.Engine.GetTuning().GetEngineParams();
-        CHECK(Tuning.ToneMapper == world::TuningToneMapper::Aces);
+        CHECK(Tuning.ToneMapper == world::TuningToneMapOperator::Aces);
         CHECK(Tuning.RenderDebugView == world::TuningDebugView::WorldNormal);
         // A restored view is live state: scene.save must not pick it up.
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());

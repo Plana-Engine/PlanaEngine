@@ -34,7 +34,7 @@ namespace {
 // GpuInstanceData::Flags carries an override shading model in InstanceOverrideModelMask bits. A new shading model
 // past the mask needs more bits there (and in PbrCommon.slang) before it can be overridden per instance.
 static_assert(static_cast<u32>(asset::ShadingModelId::Toon) <= interop::InstanceOverrideModelMask);
-static_assert(static_cast<u32>(RenderShadingOverride::Toon) - 1u <= interop::InstanceOverrideModelMask);
+static_assert(static_cast<u32>(RenderShadingModelOverride::Toon) - 1u <= interop::InstanceOverrideModelMask);
 
 // Debug views that show data rather than the lit image (every view except Lit and the tinted CsmCascades).
 bool IsRawDebugView(u32 DebugViewMode) noexcept {
@@ -2924,7 +2924,7 @@ void Renderer::ImplState::AppendObjectInstances(
 
         u32 InstFlags = (Obj.CastShadows && !Slice.AlphaBlend) ? interop::InstanceFlagCastShadow : 0u;
         InstFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
-        if (Obj.ShadingOverride != RenderShadingOverride::FromMaterial) {
+        if (Obj.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
             const u32 OverrideModel = static_cast<u32>(Obj.ShadingOverride) - 1u;
             InstFlags |= interop::InstanceFlagOverrideShading |
                 ((OverrideModel & interop::InstanceOverrideModelMask) << interop::InstanceOverrideModelShift);
@@ -2942,7 +2942,7 @@ void Renderer::ImplState::AppendObjectInstances(
         // Toon sub-profile routing (outline hull, hair stencil, eye / brow see-through).
         const GpuMaterialData* MatData = AssetCache.FindMaterialData(Slice.MaterialIndex);
         u32 EffectiveShadingModel = (MatData != nullptr) ? MatData->ShadingModel : 0u;
-        if (Obj.ShadingOverride != RenderShadingOverride::FromMaterial) {
+        if (Obj.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
             EffectiveShadingModel = static_cast<u32>(Obj.ShadingOverride) - 1u;
         }
         const bool IsToon = EffectiveShadingModel == static_cast<u32>(asset::ShadingModelId::Toon);
