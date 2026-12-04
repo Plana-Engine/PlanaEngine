@@ -94,6 +94,7 @@ struct FootLockFootState {
     bool HasPrevious = false;
     core::WorldPosition64 LockWorld{0.0, 0.0, 0.0};
     core::WorldPosition64 PreviousAnimatedWorld{0.0, 0.0, 0.0};
+    f32 PreviousHeightM = 0.0f;
     // World offset from the clip's foot to the shown foot, fading out after a release.
     core::Vec3 ReleaseOffsetM{0.0f, 0.0f, 0.0f};
     core::Vec3 ReleaseVelocityMps{0.0f, 0.0f, 0.0f};

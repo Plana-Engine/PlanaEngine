@@ -87,9 +87,9 @@
         }
       },
       "turn_around": {
-        "blend_half_life_sec": 0.1,
+        "blend_half_life_sec": 0.12,
         "clips": ["mpfb2_human/anim_TurnAroundA", "mpfb2_human/anim_TurnAroundAMirror", "mpfb2_human/anim_TurnAroundB", "mpfb2_human/anim_TurnAroundBMirror"],
-        "duration_sec": 0.5,
+        "duration_sec": 0.65,
         "min_angle_deg": 130.0,
         "min_speed_mps": 0.8,
         "run_clips": ["mpfb2_human/anim_TurnAroundRunA", "mpfb2_human/anim_TurnAroundRunAMirror", "mpfb2_human/anim_TurnAroundRunB", "mpfb2_human/anim_TurnAroundRunBMirror"],
