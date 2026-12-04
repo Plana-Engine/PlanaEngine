@@ -405,7 +405,7 @@ PlanaEngine/
 │   ├── cooker/            # offline asset & shader cooker
 │   └── devtools/          # plana::devtools (runtime DevTools: Play overlay / Edit docked mode, reflection & 3D gizmo)
 ├── games/                 # 게임 프로젝트 타깃: 마일스톤 검증용 데모와 실제 타이틀 (<이름>/plana_project.json 디스크립터 + 정적 IGameModule, 자동 발견, 예: vehicle_sandbox)
-├── scripts/               # 빌드·테스트·통합 실행기(launcher.ps1) 및 실시간 로그 뷰어(log_viewer.ps1)
+├── scripts/               # 빌드·테스트·통합 실행기(launcher.ps1)
 ├── tests/                 # 유닛·통합·시각 회귀 테스트 + golden images
 ├── third_party/           # 커스텀 패치가 필요한 예외적 외부 라이브러리 (필요해질 때 생성, 현재 없음)
 ├── CMakeLists.txt
