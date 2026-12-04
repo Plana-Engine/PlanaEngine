@@ -47,7 +47,7 @@ flowchart TB
 - **Stage는 트랙의 결과물이 모이는 곳**: 각 트랙은 Stage에서 결과물을 내며 마무리합니다. 병행 트랙(플레이하며 개발하기, 애니메이션 등)도 결과는 Stage 2 샘플 게임에 모이므로, 문서에서도 병행 트랙을 먼저 적고 Stage를 그 뒤에 둡니다.
 - **Stage 2 재정의**: Stage 2는 장르 표준 샘플 게임 2종(First Person Sample, Third Person Sample)입니다. 샘플은 이미 있는 입력·캐릭터 이동·물리·카메라 위에 작은 엔진 보강만 더해 만들 수 있으므로 M9 앞에 두고, 원래 Stage 2 트랙이던 M9~M12(편집 도구, 게임 서비스·적 AI, 런타임 UI, 배포 패키징)는 Stage 3 트랙 앞쪽으로 옮겼습니다. 배포 패키지 검증은 M12에서 샘플 게임으로 먼저 하고, Stage 3에서 오픈월드 규모로 다시 합니다.
 - **Stage 종료 시 재계획**: 각 Stage가 끝나면 그 결과(엔진 결함·누락 목록, 제작 속도, 성능 실측)로 다음 트랙 마일스톤의 범위와 순서를 다시 계획합니다. 아래 M9 이후 내용은 현재 시점의 초안이며, 특히 M16 멀티플레이는 진행 여부 자체를 Stage 3 결과로 결정합니다.
-- **확정과 후보**: 데이터가 쌓인 뒤에 바꾸면 마이그레이션이 필요한 결정(파일 형식, ID 규칙, 컴포넌트 구조, 씬 스키마)만 **(확정)**으로 표시해 지금 정해 둡니다. 나머지 구현 세부는 마일스톤마다 **후보 — 착수 시 재검토** 묶음에 두고, 근거는 `docs/`의 조사 문서에 남깁니다. 후보는 그 마일스톤을 시작할 때 앞선 Stage 결과와 함께 다시 정하며, 그대로 채택하거나 버릴 수 있습니다. M10 이후 마일스톤은 범위만 정한 초안이므로, 별도 표시가 없는 산출물·완료 조건도 착수 시 다시 검토합니다.
+- **확정과 후보**: 데이터가 쌓인 뒤에 바꾸면 마이그레이션이 필요한 결정(파일 형식, ID 규칙, 컴포넌트 구조, 씬 스키마)만 **(확정)**으로 표시해 지금 정해 둡니다. 나머지 구현 세부는 마일스톤마다 **후보 — 착수 시 재검토** 묶음에 두고, 근거는 `docs/research/`의 조사 문서에 남깁니다. 후보는 그 마일스톤을 시작할 때 앞선 Stage 결과와 함께 다시 정하며, 그대로 채택하거나 버릴 수 있습니다. M10 이후 마일스톤은 범위만 정한 초안이므로, 별도 표시가 없는 산출물·완료 조건도 착수 시 다시 검토합니다.
 
 ---
 
@@ -129,10 +129,11 @@ flowchart TB
 **목표**: 표준 마네킹의 이동 애니메이션을 AAA 게임 수준(실제 모션 캡처, 끊김 없는 전환, 발 미끄러짐 없음, 입력에 맞춘 모션 매칭)으로 올립니다. 세부 구조는 ARCHITECTURE의 `plana::anim`과 "표준 휴머노이드"에 있습니다.
 
 - **데이터 (확정)**: 저장소에는 재배포 가능한 모션 캡처만 넣습니다(100STYLE CC BY 4.0, Quaternius UAL CC0). LaFAN1·Bandai Namco·Mixamo처럼 비상업·재배포 금지 데이터는 쓰지 않습니다.
-- **1단계 모션 캡처 클립**: `scripts/retarget_humanoid_clips.py`로 대기·걷기·달리기·좌우·뒤로·점프를 실제 캡처로 교체하고, 기본 속도를 데이터에 맞춤(걷기 1.6 m/s, 질주 4.0 m/s).
+- **1단계 클립 데이터**: 대기·좌우·뒤로·뒤로 돌기는 100STYLE 캡처(`scripts/retarget_humanoid_clips.py`), 앞으로 걷기·달리기는 실제 사람의 보행 수치로 만든 클립(`scripts/author_gait_clips.py`), 점프는 핵심 자세 클립(`scripts/author_jump_clips.py`)이고, 기본 속도는 걷기 1.6 m/s, 질주 4.0 m/s입니다. 클립별 출처는 ARCHITECTURE "표준 휴머노이드".
 - **2단계 보정**: 관성화 전환, 발 고정, 가속 기울기, 보폭 워핑, 착지 완충.
 - **3단계 모션 매칭**: 애니메이션 그래프 `motion_matching` 프로필(100STYLE 원본 테이크와 좌우 반전 사본, 속도 변형)으로 궤적 예측 + 특징 탐색 재생.
-- **완료 기준**: 세 단계가 CI 테스트(발 미끄러짐, 결정성)를 통과하고, Third Person Sample에서 전후 영상을 비교해 플레이어 기본 방식(블렌드 공간 또는 모션 매칭)을 정합니다.
+- **플레이어 기본 방식 (사용자 결정)**: 블렌드 공간(`default` 프로필)이고, 모션 매칭(`motion_matching` 프로필)은 실험용으로 둡니다.
+- **완료 기준**: 세 단계가 CI 테스트(발 미끄러짐, 결정성)를 통과합니다.
 
 ---
 
@@ -155,8 +156,8 @@ flowchart TB
   - 실행기의 Debug 빌드로 열어도 부드럽게 플레이되어야 합니다.
 - **프로젝트 (확정)**: `games/first_person_sample/`, `games/third_person_sample/`. 폴더 이름이 `plana_project.json`의 `name`, `game://` 마운트, 게임 시스템 이름 접두사가 되므로 나중에 바꾸지 않습니다. 기존 `games/vehicle_sandbox`는 그대로 둡니다.
 - **First Person Sample**: 1인칭 시점으로 걷기·질주·점프, 마우스로 시점 회전(커서 잠금), `primary_action`으로 CCD 구 강체를 쏘아 쌓아 둔 블럭 더미를 물리로 무너뜨립니다. 총은 카메라를 따라가는 내장 도형 메시입니다.
-- **Third Person Sample**: 표준 마네킹(ARCHITECTURE "표준 휴머노이드")이 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 지나 목표 발판(트리거 콜라이더)에 닿습니다. 3인칭 스프링암 카메라는 벽에 막히면 당겨집니다.
-- **샘플을 위해 넣은 엔진 기능**: `FirstPersonCamera` 카메라 리그와 마우스 잠금(`lock_mouse`), 트리거 콜라이더의 겹침 이벤트, 내장 도형 `capsule`·`cylinder`·`cone`·`ramp`, 표준 휴머노이드 마네킹, Debug 빌드에서도 부드럽게 돌도록 핵심 모듈 최적화와 수직동기화 틱 페이싱. 씬은 `scripts/build_first_person_sample_scene.py`·`scripts/build_third_person_sample_scene.py`(공통 부분 `scripts/sample_scene_parts.py`)로 만듭니다.
+- **Third Person Sample**: 샘플 마네킹(`ual_mannequin`, ARCHITECTURE "표준 휴머노이드")이 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 지나 목표 발판(트리거 콜라이더)에 닿습니다. 3인칭 스프링암 카메라는 벽에 막히면 당겨집니다.
+- **샘플을 위해 넣은 엔진 기능**: `FirstPersonCamera` 카메라 리그와 마우스 잠금(`lock_mouse`), 트리거 콜라이더의 겹침 이벤트, 내장 도형 `capsule`·`cylinder`·`cone`·`ramp`, 표준 휴머노이드 규격과 샘플 마네킹, Debug 빌드에서도 부드럽게 돌도록 핵심 모듈 최적화와 수직동기화 틱 페이싱. 씬은 `scripts/build_first_person_sample_scene.py`·`scripts/build_third_person_sample_scene.py`(공통 부분 `scripts/sample_scene_parts.py`)로 만듭니다.
 - **Debug 빌드 물리 비용** (기준 PC, 1080p Headless, 계속 움직이는 상자): 300개 2.0ms, 1000개 4.9ms, 2000개 9.8ms/프레임. 블럭 더미 크기는 이 값으로 정합니다.
 - **미룬 것 (사용자 결정)**: 조준점은 UI라서 M11 UI 기반 위에서 넣습니다(임시 2D 오버레이는 만들지 않음). 발사·충돌 효과음은 게임용 단발 사운드 API와 함께 M11 공간 음향 때 넣습니다.
 - **검증 항목**
@@ -307,7 +308,7 @@ flowchart TB
   - **ECS 규모 대응 (스트리밍 착수 전 선행, `plana::world`)**: 스트리밍이 셀 단위 대량 스폰·해제를 반복하므로, M9 ECS 규모 벤치마크 기준선으로 확장성 병목을 찾아 해소합니다(결정적 순회 순서 유지). 계층 표현은 `TransformComponent::ParentUuid` 그대로이며 씬·프리팹 형식은 바뀌지 않습니다(확정).
   - 대규모 월드 좌표 정밀도 검증(수십 km 영역 Camera-Relative Rendering 및 `JPH_DOUBLE_PRECISION` 물리 무결성 검증)
   - 월드 파티션(Grid Cell) 기반 비동기 스트리밍 로더 & 언로더(M9 `.prefab.json` 대량 배치·스트리밍 연동, `.pak` 청크 단위 스트리밍)
-  - **에셋 해제 연결 (`plana::asset`, `plana::render`)**: 참조 카운트·`AssetManager::CollectUnreferenced`·`GpuAssetCache::EvictUnreferenced`는 있지만 실제 경로에 연결되지 않아, 지금은 한 번 불러온 메시·텍스처가 프로세스가 끝날 때까지 남습니다. 스트리밍 언로더와 함께 연결하고, 그 전에 씬 전환을 반복하는 작업(`scene.load` 반복, Fast Restart)에서 메모리가 문제되면 "새 씬이 쓰지 않는 에셋 해제"만 먼저 연결합니다(2026-12-04 사용자 결정으로 보류).
+  - **에셋 해제 연결 (`plana::asset`, `plana::render`)**: 참조 카운트·`AssetManager::CollectUnreferenced`·`GpuAssetCache::EvictUnreferenced`는 있지만 실제 경로에 연결되지 않아, 지금은 한 번 불러온 메시·텍스처가 프로세스가 끝날 때까지 남습니다. 스트리밍 언로더와 함께 연결하고, 그 전에 씬 전환을 반복하는 작업(`scene.load` 반복, Fast Restart)에서 메모리가 문제되면 "새 씬이 쓰지 않는 에셋 해제"만 먼저 연결합니다(사용자 결정으로 보류).
   - **텍스처 블록 압축(`BC1`~`BC7`) 쿠킹 및 VRAM 스트리밍 예산 관리**(밉맵 단계적 로드/해제 + `GpuAssetCache` 예산 제어)
   - HLOD(Hierarchical LOD v1: 셀 단위 병합 프록시 메시 및 거리 전환, 필요 시 원거리 임포스터 확장)
   - 지형(Terrain) 및 도로·보도 스플라인(Road/Sidewalk Spline) 기반 도시 블록 생성 파이프라인(대량 배치는 AI 절차적 생성·MCP, 정밀 지형·커브 형상은 M9 Blender 에셋 경로(glTF 커스텀 프로퍼티 `extras` → `tools/cooker` 에셋 쿠킹, 씬 파일은 쓰지 않음)를 확장해 에셋으로 만들고 배치는 에이전트·DevTools가 맡으며 C++ 에디터 저작 UI 미구축; 런타임 시각화는 `world::DebugDrawBuffer` 기반 셀 스트리밍·스플라인 디버그 드로우 토글로 제공)
