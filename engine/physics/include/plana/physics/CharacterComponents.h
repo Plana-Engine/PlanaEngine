@@ -52,6 +52,8 @@ struct CharacterTuningParams {
 
     // Steepest walkable ground, 45 degrees as in Unity (CharacterController.slopeLimit) and Godot (floor_max_angle).
     core::Degrees MaxSlopeAngleDeg{45.0f};
+    // Step-up height. The round bottom of the capsule then rides up an edge about 0.1 m higher, so ledges up to
+    // roughly this + 0.1 m are walked onto (the Third Person Sample's 0.45 m ledge is).
     f32 MaxStepHeightM = 0.42f;
     f32 StickToFloorStepDownM = 0.45f;
     f32 TurnSpeedDegPerSec = 540.0f;

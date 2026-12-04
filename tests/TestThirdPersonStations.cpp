@@ -23,12 +23,13 @@ using namespace plana;
 using test::ThirdPersonSampleSession;
 
 // Must match the station constants in scripts/build_third_person_sample_scene.py.
-constexpr std::array<f64, 3> LedgeHeightsM = {0.3, 0.4, 0.45};
+constexpr std::array<f64, 3> LedgeHeightsM = {0.3, 0.45, 0.6};
 constexpr f64 LedgeFirstXM = 23.0;
 constexpr f64 LedgeSpacingM = 2.0;
 constexpr f64 LedgeStartZM = 6.0;
-// The character's step-up height (max_step_height_m in content/config/character_tuning.json).
-constexpr f64 MaxStepHeightM = 0.42;
+// Highest ledge walked onto: max_step_height_m (0.42 in content/config/character_tuning.json) plus the edge the
+// capsule's round bottom rides up after the step.
+constexpr f64 WalkableLedgeM = 0.5;
 
 constexpr std::array<f64, 3> DropHeightsM = {1.0, 2.0, 3.0};
 constexpr f64 DropFirstXM = 31.0;
@@ -71,12 +72,30 @@ constexpr f64 UnevenMinZM = -16.0;
     return Runtime != nullptr ? Runtime->Locomotion.LandingDropM : 0.0f;
 }
 
-void CheckAnkleOnGround(const ThirdPersonSampleSession& Session, asset::HumanoidBoneId Foot) {
-    const std::optional<f64> AnkleHeightM = Session.BoneHeightAboveGroundM(Foot);
-    if (!AnkleHeightM.has_value()) {
-        FAIL("no foot bone or no ground under it");
+// The foot rests on the highest ground under it, so the ankle is measured from the higher of the ground under the
+// ankle and under the toes (on a slab edge one of them can be over the lower ground).
+void CheckAnkleOnGround(
+    const ThirdPersonSampleSession& Session,
+    asset::HumanoidBoneId Foot,
+    asset::HumanoidBoneId Toes
+) {
+    const std::optional<core::WorldPosition64> Ankle = Session.BoneWorldPosition(Foot);
+    const std::optional<core::WorldPosition64> ToesPosition = Session.BoneWorldPosition(Toes);
+    if (!Ankle.has_value()) {
+        FAIL("the avatar maps no foot bone");
         return;
     }
+    std::optional<f64> GroundY = Session.GroundHeightBelow(*Ankle);
+    if (ToesPosition.has_value()) {
+        if (const std::optional<f64> ToesGroundY = Session.GroundHeightBelow(*ToesPosition); ToesGroundY.has_value()) {
+            GroundY = std::max(GroundY.value_or(*ToesGroundY), *ToesGroundY);
+        }
+    }
+    if (!GroundY.has_value()) {
+        FAIL("no ground under the foot");
+        return;
+    }
+    const std::optional<f64> AnkleHeightM = Ankle->Y - *GroundY;
     INFO("ankle height above the ground under it " << *AnkleHeightM << " m");
     CHECK(*AnkleHeightM > -0.04);
     CHECK(*AnkleHeightM < 0.2);
@@ -85,7 +104,7 @@ void CheckAnkleOnGround(const ThirdPersonSampleSession& Session, asset::Humanoid
 }  // namespace
 
 TEST_CASE(
-    "Third Person Sample: ledges under the step-up height are walked onto, a higher one blocks",
+    "Third Person Sample: the 0.3 and 0.45 m ledges are walked onto, the 0.6 m one blocks",
     "[game_project][third_person_sample]"
 ) {
     ThirdPersonSampleSession Session(false);
@@ -100,7 +119,7 @@ TEST_CASE(
         Session.Step(135, true);  // about 3.5 m at the walk speed: onto the ledge, not past it
         const world::TransformComponent& Transform = Session.PlayerTransform();
         INFO("player at " << Transform.Position.X << ", " << Transform.Position.Y << ", " << Transform.Position.Z);
-        if (HeightM < MaxStepHeightM) {
+        if (HeightM < WalkableLedgeM) {
             CHECK(Transform.Position.Y > HeightM - 0.05);
             CHECK(Transform.Position.Z > LedgeStartZM);
         } else {
@@ -209,8 +228,8 @@ TEST_CASE(
         Session.Step(45);
         CHECK(Session.PlayerCharacter().IsGrounded);
         CHECK(Session.PlayerFootPlacement().Active);
-        CheckAnkleOnGround(Session, asset::HumanoidBoneId::LeftFoot);
-        CheckAnkleOnGround(Session, asset::HumanoidBoneId::RightFoot);
+        CheckAnkleOnGround(Session, asset::HumanoidBoneId::LeftFoot, asset::HumanoidBoneId::LeftToes);
+        CheckAnkleOnGround(Session, asset::HumanoidBoneId::RightFoot, asset::HumanoidBoneId::RightToes);
     }
 }
 
@@ -232,7 +251,7 @@ TEST_CASE(
         (void)test::SaveTestImage(std::format("third_person_stations_{}", Name), Image);
     };
 
-    // Ledges: the player on the 0.4 m ledge, the 0.45 m one beside it.
+    // Ledges: the player on the 0.45 m ledge, the 0.6 m one beside it.
     Session.PlacePlayer(core::WorldPosition64{LedgeXM(1), LedgeHeightsM[1] + 0.05, LedgeStartZM + 1.0}, 0.0f);
     Session.SetCamera(30.0f, 18.0f);
     Session.Step(45);

@@ -346,9 +346,10 @@ def build_slope_station(new_uuid):
 
 
 # Movement test stations further left. Values the tests rely on (tests/TestThirdPersonStations.cpp) are named here.
-# Ledges at, just under and just over the character's step-up height (max_step_height_m 0.42 in
-# content/config/character_tuning.json): the first two are walked onto, the last one blocks.
-LEDGE_HEIGHTS_M = (0.3, 0.4, 0.45)
+# Ledges around what the character walks onto. max_step_height_m is 0.42 (content/config/character_tuning.json), but the
+# round bottom of the capsule then rides up an edge about 0.1 m higher, so 0.45 m is still walked onto; 0.6 m (like the
+# risers) needs a jump.
+LEDGE_HEIGHTS_M = (0.3, 0.45, 0.6)
 LEDGE_FIRST_X_M = 23.0
 LEDGE_SPACING_M = 2.0
 LEDGE_START_Z_M = 6.0
@@ -414,7 +415,7 @@ def build_ledge_row(new_uuid):
             height_m * 0.5,
             LEDGE_START_Z_M + LEDGE_DEPTH_M * 0.5,
         )
-        tint = ACCENT_ORANGE if height_m > 0.42 else GRAY_LIGHT
+        tint = ACCENT_ORANGE if height_m > 0.5 else GRAY_LIGHT
         name = f"Ledge{round(height_m * 100)}Cm"
         entities.append(solid_box(new_uuid, name, center, (1.6, height_m, LEDGE_DEPTH_M), tint))
     return entities
