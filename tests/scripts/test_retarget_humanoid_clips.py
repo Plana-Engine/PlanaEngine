@@ -4,8 +4,9 @@
 1. Self retarget: the mannequin's own procedural GetUpFront clip read back from mpfb2_human.glb must give back the
    builder's pose (same humanoid rotations), so the T-pose calibration matches the builder's exactly.
 2. A synthetic BVH (centimetres, T-pose, Euler ZYX channels, walking along +X with its left side on -Z) must map
-   every humanoid bone, turn to face +Z, cut a one-cycle loop, stay in place, loop exactly, and keep the thigh
-   swing angle about the character's left axis. Standard library only.
+   every humanoid bone, keep its straight neck straight on the mannequin's forward-leaning neck, turn to face +Z,
+   cut a one-cycle loop, stay in place, loop exactly, and keep the thigh swing angle about the character's left
+   axis. Standard library only.
 """
 
 import math
@@ -123,6 +124,40 @@ class RetargetTest(unittest.TestCase):
         left_foot = retarget.q_log(frame["rotations"]["leftFoot"])
         self.assertLess(sum(abs(c) for c in left_foot), 2e-3)
 
+    def test_mirror(self) -> None:
+        take = retarget.read_glb_take(MANNEQUIN_GLB, "GetUpFront", 20.0)
+        motion = retarget.retarget(take, self.mannequin)
+        clip = retarget.build_clip(
+            motion,
+            {"name": "t", "source_label": "t", "license": "t", "loop": False, "find_loop": False},
+            self.mannequin,
+        )
+        clip["velocity_mps"] = [0.25, 1.0]
+        mirrored = retarget.mirror_clip(clip)
+        self.assertEqual(mirrored["name"], "tMirror")
+        self.assertEqual(mirrored["velocity_mps"], [-0.25, 1.0])
+        frame = clip["frames"][7]
+        mirrored_frame = mirrored["frames"][7]
+        self.assertEqual(mirrored_frame["hips"][0], -frame["hips"][0] + 0.0)
+        self.assertEqual(mirrored_frame["hips"][1:], frame["hips"][1:])
+        # The legs trade places: a bend about the left axis (X) stays a bend about X, on the other leg.
+        right_thigh = retarget.q_log(mirrored_frame["rotations"]["rightUpperLeg"])
+        self.assertAlmostEqual(right_thigh[0], -0.8, places=3)
+        left_thigh = retarget.q_log(mirrored_frame["rotations"]["leftUpperLeg"])
+        self.assertAlmostEqual(left_thigh[0], -0.5, places=3)
+        # A turn about the up axis (Y) turns the other way.
+        turn = retarget.q_axis_angle([0.0, 1.0, 0.0], 0.3)
+        clip["frames"][0]["rotations"]["hips"] = turn
+        hips = retarget.q_log(retarget.mirror_clip(clip)["frames"][0]["rotations"]["hips"])
+        self.assertAlmostEqual(hips[1], -0.3, places=4)
+        # Mirroring twice gives the clip back.
+        twice = retarget.mirror_clip(retarget.mirror_clip(clip))
+        for original, back in zip(clip["frames"], twice["frames"], strict=True):
+            self.assertEqual(original["hips"], back["hips"])
+            for bone in retarget.HUMANOID_ORDER:
+                for a, b in zip(original["rotations"][bone], back["rotations"][bone], strict=True):
+                    self.assertAlmostEqual(a, b, places=5)
+
     def test_bvh_walk(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder) / "walk.bvh"
@@ -136,6 +171,12 @@ class RetargetTest(unittest.TestCase):
         self.assertEqual(take.names[mapping["upperChest"]], "Chest2")
 
         motion = retarget.retarget(take, self.mannequin)
+        # The source neck points straight up; the mannequin's leans forward. The retargeted neck must point where
+        # the source's does (straight up), not lean further by the mannequin's bind lean.
+        mannequin_neck = retarget.v_norm(self.mannequin.segment_offset[("neck", "head")])
+        self.assertGreater(retarget.v_dot(mannequin_neck, [0.0, 0.0, 1.0]), 0.05)
+        neck = retarget.q_rotate(motion.deltas[0]["neck"], mannequin_neck)
+        self.assertGreater(neck[1], 0.999)
         spec = {"name": "Walk", "source_label": "t", "license": "t", "min_loop_sec": 0.7, "max_loop_sec": 1.6}
         clip = retarget.build_clip(motion, spec, self.mannequin)
         frames = clip["frames"]

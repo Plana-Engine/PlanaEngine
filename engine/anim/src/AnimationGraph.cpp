@@ -12,8 +12,13 @@ namespace plana::anim {
 namespace {
 
 nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Description) {
+    nlohmann::json Variants = nlohmann::json::array();
+    for (const MotionPlaybackVariant& Variant : Description.Variants) {
+        Variants.push_back({{"time_scale", Variant.TimeScale}, {"speed_scale", Variant.SpeedScale}});
+    }
     return nlohmann::json{
         {"clips", Description.Clips},
+        {"variants", Variants},
         {"search_interval_sec", Description.SearchIntervalSec},
         {"min_cost_improvement", Description.MinCostImprovement},
         {"velocity_half_life_sec", Description.VelocityHalfLifeSec},
@@ -38,6 +43,27 @@ bool ParseMotionMatching(const nlohmann::json& Object, MotionMatchingDescription
             if (Clip.is_string() && !Clip.get<std::string>().empty()) {
                 Parsed.Clips.push_back(Clip.get<std::string>());
             }
+        }
+    }
+    if (Object.contains("variants")) {
+        if (!Object["variants"].is_array()) {
+            OutError = "motion_matching.variants must be an array";
+            return false;
+        }
+        for (const auto& Entry : Object["variants"]) {
+            if (!Entry.is_object()) {
+                OutError = "motion_matching.variants entries must be objects";
+                return false;
+            }
+            MotionPlaybackVariant Variant{};
+            Variant.TimeScale = Entry.value("time_scale", Variant.TimeScale);
+            Variant.SpeedScale = Entry.value("speed_scale", Variant.SpeedScale);
+            if (!std::isfinite(Variant.TimeScale) || !std::isfinite(Variant.SpeedScale) || Variant.TimeScale <= 0.0f ||
+                Variant.SpeedScale <= 0.0f) {
+                OutError = "motion_matching.variants time_scale and speed_scale must be finite and > 0";
+                return false;
+            }
+            Parsed.Variants.push_back(Variant);
         }
     }
     Parsed.SearchIntervalSec = Object.value("search_interval_sec", Parsed.SearchIntervalSec);

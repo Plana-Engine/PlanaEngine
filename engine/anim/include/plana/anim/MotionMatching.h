@@ -47,7 +47,27 @@ struct MotionFeatureJoints {
     i32 RightFoot = -1;
 };
 
-// One searchable frame: which clip, at which time.
+// A clip played faster (TimeScale: clip seconds per second) and travelling farther (SpeedScale: travel speed
+// multiplier; the part above TimeScale comes from longer strides, so SpeedScale / TimeScale is the stride scale
+// stride warping applies). Lets walk and run takes cover the speeds and turn rates between and above them.
+struct MotionPlaybackVariant {
+    f32 TimeScale = 1.0f;
+    f32 SpeedScale = 1.0f;
+
+    [[nodiscard]] f32 StrideScale() const noexcept {
+        return SpeedScale / TimeScale;
+    }
+    bool operator==(const MotionPlaybackVariant&) const = default;
+};
+
+// One playable clip of the database: a source clip under one playback variant.
+struct MotionDatabaseClip {
+    u32 SourceIndex = 0;
+    f32 DurationSec = 0.0f;
+    MotionPlaybackVariant Variant{};
+};
+
+// One searchable frame: which database clip, at which time of its source clip.
 struct MotionDatabaseFrame {
     u32 ClipIndex = 0;
     f32 TimeSec = 0.0f;
@@ -56,8 +76,9 @@ struct MotionDatabaseFrame {
 // Searchable frames of a set of clips and their normalized feature rows. Built once per (skeleton, clip set).
 struct MotionDatabase {
     f32 SampleRateHz = 30.0f;
+    // Source clips, and the playable clips: every source clip under every variant (source-major order).
     std::vector<std::string> ClipPaths;
-    std::vector<f32> ClipDurationsSec;
+    std::vector<MotionDatabaseClip> Clips;
     std::vector<MotionDatabaseFrame> Frames;
     // Frames.size() rows of MotionFeatureCount values, already normalized: (raw - Offset) / Scale.
     std::vector<f32> Features;
@@ -74,19 +95,20 @@ struct MotionDatabase {
     }
 };
 
-// Fills OutLocalPoses with the clip's pose at TimeSec (not looping). Supplied by the caller (AnimationSystem
-// samples through its retargeting path).
+// Fills OutLocalPoses with source clip ClipIndex's pose at TimeSec (not looping). Supplied by the caller
+// (AnimationSystem samples through its retargeting path).
 using MotionClipSampler =
     std::function<void(u32 ClipIndex, f32 TimeSec, std::vector<JointLocalTransform>& OutLocalPoses)>;
 
-// Samples every clip at SampleRateHz and builds the feature rows. A frame is searchable while its whole future
-// trajectory (MotionTrajectoryTimesSec) stays inside its clip, so clips must keep their root travel (not in place)
-// and be longer than the last trajectory time.
+// Samples every clip at SampleRateHz and builds the feature rows of every clip under every variant (empty = one
+// plain variant). A frame is searchable while its whole future trajectory (MotionTrajectoryTimesSec) stays inside
+// its clip, so clips must keep their root travel (not in place) and be longer than the last trajectory time.
 [[nodiscard]] MotionDatabase BuildMotionDatabase(
     const asset::SkeletonAssetData& Skeleton,
     const MotionFeatureJoints& Joints,
     std::span<const std::string> ClipPaths,
     std::span<const f32> ClipDurationsSec,
+    std::span<const MotionPlaybackVariant> Variants,
     const MotionClipSampler& Sampler,
     const MotionFeatureWeights& Weights,
     f32 SampleRateHz = 30.0f
@@ -146,7 +168,7 @@ struct MotionSearchResult {
 // Carried motion matching playback of one entity (AnimationRuntimeComponent::MotionMatching).
 struct MotionMatchingState {
     bool Active = false;
-    // Database clip playing and its time (seconds, not looping).
+    // Database clip playing (MotionDatabase::Clips) and its source clip time (seconds, not looping).
     i32 ClipIndex = -1;
     f32 ClipTimeSec = 0.0f;
     f32 SinceSearchSec = 0.0f;

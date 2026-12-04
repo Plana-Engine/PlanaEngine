@@ -139,7 +139,7 @@
       ],
       "motion_matching": {
         "acceleration_lookahead_sec": 0.3,
-        "clips": ["mpfb2_human/anim_MM_ID", "mpfb2_human/anim_MM_FW", "mpfb2_human/anim_MM_BW", "mpfb2_human/anim_MM_SW", "mpfb2_human/anim_MM_FR", "mpfb2_human/anim_MM_BR", "mpfb2_human/anim_MM_SR", "mpfb2_human/anim_MM_TR1"],
+        "clips": ["mpfb2_human/anim_MM_ID", "mpfb2_human/anim_MM_IDMirror", "mpfb2_human/anim_MM_FW", "mpfb2_human/anim_MM_FWMirror", "mpfb2_human/anim_MM_BW", "mpfb2_human/anim_MM_BWMirror", "mpfb2_human/anim_MM_SW", "mpfb2_human/anim_MM_SWMirror", "mpfb2_human/anim_MM_FR", "mpfb2_human/anim_MM_FRMirror", "mpfb2_human/anim_MM_BR", "mpfb2_human/anim_MM_BRMirror", "mpfb2_human/anim_MM_SR", "mpfb2_human/anim_MM_SRMirror", "mpfb2_human/anim_MM_TR1", "mpfb2_human/anim_MM_TR1Mirror"],
         "foot_position_weight": 0.75,
         "foot_velocity_weight": 1.0,
         "hips_velocity_weight": 1.0,
@@ -148,7 +148,25 @@
         "trajectory_direction_weight": 1.5,
         "trajectory_position_weight": 1.0,
         "turn_half_life_sec": 0.3,
-        "velocity_half_life_sec": 0.25
+        "velocity_half_life_sec": 0.25,
+        "variants": [
+          {
+            "speed_scale": 1.0,
+            "time_scale": 1.0
+          },
+          {
+            "speed_scale": 1.4,
+            "time_scale": 1.15
+          },
+          {
+            "speed_scale": 1.8,
+            "time_scale": 1.3
+          },
+          {
+            "speed_scale": 2.25,
+            "time_scale": 1.5
+          }
+        ]
       },
       "states": {
         "GetUpBack": {

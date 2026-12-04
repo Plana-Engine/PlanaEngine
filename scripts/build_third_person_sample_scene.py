@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Generates the Third Person Sample course scene (games/third_person_sample/content/scenes/).
 
-The player, the standard mannequin (mpfb2_human/mesh_7: the CC0 body in one plain gray material), starts at the
+The player, the standard mannequin shown as the capsule mannequin (mpfb2_human/mesh_8: one rigid capsule per bone,
+left side blue, right side orange, a nose pointing forward, so joint angles read clearly in captures), starts at the
 origin facing +Z, behind a spring-arm camera. Straight ahead is a staircase of 0.6 m risers up to the goal
 platform; to the left are stairs and a ramp, to the right pushable crates and a low arch that pulls the camera in.
 
@@ -132,13 +133,13 @@ def build_player(player_uuid):
                 "max_lean_deg": 9.0,
                 "spine_fraction": 0.6,
             },
-            # The standard mannequin (docs/ARCHITECTURE.md "Standard humanoid"): mpfb2_human's whole body in plain gray.
+            # The standard mannequin (docs/ARCHITECTURE.md "Standard humanoid") as per-bone capsules (mesh_8).
             "SkeletalMesh": {
                 "avatar_asset_path": "mpfb2_human/avatar",
                 "cast_shadows": True,
                 "master_pose": ZERO_UUID,
                 "material_override_path": "",
-                "mesh_asset_path": "mpfb2_human/mesh_7",
+                "mesh_asset_path": "mpfb2_human/mesh_8",
                 "skeleton_asset_path": "mpfb2_human/skeleton",
                 "tint_color": [1.0, 1.0, 1.0, 1.0],
                 "uv_scale": [1.0, 1.0],
