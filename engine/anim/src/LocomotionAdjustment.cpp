@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
+#include <numbers>
 #include <utility>
 
 #include "plana/anim/Inertialization.h"
@@ -14,6 +16,13 @@ namespace {
 
 // A position jump faster than this between two ticks is a teleport, not motion.
 constexpr f32 TeleportSpeedMps = 60.0f;
+
+// A locked foot stays locked up to this many times ContactSpeedMps, so it does not flicker at the threshold.
+constexpr f32 LockedSpeedTolerance = 1.5f;
+
+// A free foot gets its whole swing clearance at this many times ContactSpeedMps; the lift follows with a short spring.
+constexpr f32 FullSwingSpeedRatio = 3.0f;
+constexpr f32 LiftHalfLifeSec = 0.025f;
 
 bool IsValidJoint(i32 Index, usize Count) noexcept {
     return Index >= 0 && std::cmp_less(Index, Count);
@@ -74,10 +83,17 @@ core::Vec3 WorldToModel(const LocomotionFrameInfo& Frame, const core::WorldPosit
     return Local * SafeInverseScale(Frame.EntityWorldScale);
 }
 
+// World offset from From to To on the ground plane.
+core::Vec3 PlanarOffset(const core::WorldPosition64& To, const core::WorldPosition64& From) noexcept {
+    const core::DVec3 Offset = To.OffsetFrom(From);
+    return core::Vec3{static_cast<f32>(Offset.x), 0.0f, static_cast<f32>(Offset.z)};
+}
+
 struct LegJoints {
     i32 Thigh = -1;
     i32 Calf = -1;
     i32 Foot = -1;
+    i32 Toes = -1;
 };
 
 // Moves the foot to TargetModel, keeping its model-space orientation; the knee points forward (+Z).
@@ -128,23 +144,25 @@ void UpdateFootLock(
     std::vector<core::Mat4>& SkinningMatrices,
     std::vector<u8>& VisitState
 ) {
-    const core::Vec3 AnimatedModel = JointModelPosition(ModelMatrices, Leg.Foot);
-    const core::WorldPosition64 AnimatedWorld = ModelToWorld(Frame, AnimatedModel);
+    const bool HasBall = IsValidJoint(Leg.Toes, ModelMatrices.size());
+    const core::Vec3 AnkleModel = JointModelPosition(ModelMatrices, Leg.Foot);
+    const core::Vec3 SupportModel = HasBall ? JointModelPosition(ModelMatrices, Leg.Toes) : AnkleModel;
+    const f32 ContactHeightM = HasBall ? Settings.BallContactHeightM : Settings.ContactHeightM;
+    const core::WorldPosition64 AnimatedWorld = ModelToWorld(Frame, SupportModel);
 
     if (Frame.DeltaSec > 0.0f) {
-        f32 SpeedMps = Settings.ContactSpeedMps + 1.0f;
+        f32 SpeedMps = std::numeric_limits<f32>::max();
         if (Foot.HasPrevious) {
-            const core::DVec3 Moved = AnimatedWorld.OffsetFrom(Foot.PreviousAnimatedWorld);
-            SpeedMps = static_cast<f32>(std::sqrt((Moved.x * Moved.x) + (Moved.z * Moved.z))) / Frame.DeltaSec;
+            SpeedMps = glm::length(PlanarOffset(AnimatedWorld, Foot.PreviousAnimatedWorld)) / Frame.DeltaSec;
         }
-        const bool Contact =
-            Frame.Grounded && AnimatedModel.y <= Settings.ContactHeightM && SpeedMps <= Settings.ContactSpeedMps;
+        const f32 MaxSpeedMps = Settings.ContactSpeedMps * (Foot.Locked ? LockedSpeedTolerance : 1.0f);
+        const bool Contact = Frame.Grounded && SupportModel.y <= ContactHeightM && SpeedMps <= MaxSpeedMps;
 
         if (Foot.Locked) {
-            const f32 Drift = static_cast<f32>(glm::length(AnimatedWorld.OffsetFrom(Foot.LockWorld)));
-            if (!Contact || Drift > Settings.UnlockDistanceM) {
+            const core::Vec3 Offset = PlanarOffset(Foot.LockWorld, AnimatedWorld);
+            if (!Contact || glm::length(Offset) > Settings.UnlockDistanceM) {
                 Foot.Locked = false;
-                Foot.ReleaseOffsetM = core::Vec3{Foot.LockWorld.OffsetFrom(AnimatedWorld)};
+                Foot.ReleaseOffsetM = Offset;
                 Foot.ReleaseVelocityMps = core::Vec3{0.0f};
             }
         } else if (Contact) {
@@ -156,16 +174,29 @@ void UpdateFootLock(
         if (!Foot.Locked) {
             DecaySpring(Foot.ReleaseOffsetM, Foot.ReleaseVelocityMps, Settings.ReleaseHalfLifeSec, Frame.DeltaSec);
         }
+        f32 LiftGoalM = 0.0f;
+        if (Frame.Grounded && !Foot.Locked && Foot.HasPrevious) {
+            const f32 Swing =
+                glm::smoothstep(Settings.ContactSpeedMps, Settings.ContactSpeedMps * FullSwingSpeedRatio, SpeedMps);
+            LiftGoalM = std::max(0.0f, (Settings.SwingClearanceM * Swing) - SupportModel.y);
+        }
+        core::Vec3 Lift{0.0f, Foot.LiftM, 0.0f};
+        core::Vec3 LiftVelocity{0.0f, Foot.LiftVelocityMps, 0.0f};
+        DampSpring(Lift, LiftVelocity, core::Vec3{0.0f, LiftGoalM, 0.0f}, LiftHalfLifeSec, Frame.DeltaSec);
+        Foot.LiftM = std::max(0.0f, Lift.y);
+        Foot.LiftVelocityMps = LiftVelocity.y;
         Foot.PreviousAnimatedWorld = AnimatedWorld;
         Foot.HasPrevious = true;
     }
 
-    if (!Foot.Locked && glm::length(Foot.ReleaseOffsetM) < 1e-4f) {
+    if (!Foot.Locked && glm::length(Foot.ReleaseOffsetM) < 1e-4f && Foot.LiftM < 1e-4f) {
         return;
     }
-    const core::WorldPosition64 ShownWorld =
-        Foot.Locked ? Foot.LockWorld : AnimatedWorld.Translated(Foot.ReleaseOffsetM);
-    SolveLegTo(Skeleton, Leg, WorldToModel(Frame, ShownWorld), Pose, ModelMatrices, SkinningMatrices, VisitState);
+    // Moving the ankle by the support point's offset keeps the foot's orientation, so the ball lands on the pin.
+    core::Vec3 Offset = Foot.Locked ? PlanarOffset(Foot.LockWorld, AnimatedWorld) : Foot.ReleaseOffsetM;
+    Offset.y += Foot.LiftM;
+    const core::WorldPosition64 AnkleWorld = ModelToWorld(Frame, AnkleModel).Translated(Offset);
+    SolveLegTo(Skeleton, Leg, WorldToModel(Frame, AnkleWorld), Pose, ModelMatrices, SkinningMatrices, VisitState);
 }
 
 }  // namespace
@@ -249,6 +280,93 @@ void ApplyLocomotionLean(
     }
 }
 
+void ApplyLandingAbsorption(
+    const asset::SkeletonAssetData& Skeleton,
+    const LocomotionJointIndices& Joints,
+    const LandingAbsorptionComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const core::Vec3& VelocityMps,
+    LocomotionAdjustmentState& State,
+    std::vector<JointLocalTransform>& InOutLocalPoses,
+    std::vector<core::Mat4>& InOutModelMatrices,
+    std::vector<core::Mat4>& InOutSkinningMatrices,
+    std::vector<u8>& ScratchVisitState
+) {
+    if (Frame.DeltaSec > 0.0f) {
+        if (!Frame.Grounded) {
+            State.Airborne = true;
+            State.FallSpeedMps = std::max(0.0f, -VelocityMps.y);
+        } else if (State.Airborne) {
+            State.Airborne = false;
+            // A critically damped spring kicked at speed v peaks at v / (e * damping): cap v so the drop stays in
+            // range.
+            const f32 HalfLifeSec = std::max(0.02f, Settings.RecoverHalfLifeSec);
+            const f32 DampingPerSec = 2.0f * std::numbers::ln2_v<f32> / HalfLifeSec;
+            const f32 MaxKickMps = std::max(0.0f, Settings.MaxDropM) * std::numbers::e_v<f32> * DampingPerSec;
+            const f32 Running = std::clamp(
+                std::hypot(VelocityMps.x, VelocityMps.z) / std::max(0.1f, Settings.RunningSpeedMps),
+                0.0f,
+                1.0f
+            );
+            const f32 KickMps = std::min(State.FallSpeedMps * Settings.FallSpeedFraction, MaxKickMps);
+            State.LandingDropVelocityMps = -KickMps * std::lerp(1.0f, Settings.RunningScale, Running);
+            State.FallSpeedMps = 0.0f;
+        }
+        core::Vec3 Drop{0.0f, State.LandingDropM, 0.0f};
+        core::Vec3 DropVelocity{0.0f, State.LandingDropVelocityMps, 0.0f};
+        DecaySpring(Drop, DropVelocity, std::max(0.02f, Settings.RecoverHalfLifeSec), Frame.DeltaSec);
+        State.LandingDropM = Frame.Grounded ? Drop.y : 0.0f;
+        State.LandingDropVelocityMps = Frame.Grounded ? DropVelocity.y : 0.0f;
+    }
+    const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
+    const LegJoints Left{.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot};
+    const LegJoints Right{.Thigh = Joints.RightThigh, .Calf = Joints.RightCalf, .Foot = Joints.RightFoot};
+    if (std::abs(State.LandingDropM) < 1e-4f || !IsValidJoint(Joints.Hips, Count) || !HasLeg(Left, Count) ||
+        !HasLeg(Right, Count)) {
+        return;
+    }
+    const core::Vec3 LeftAnkle = JointModelPosition(InOutModelMatrices, Left.Foot);
+    const core::Vec3 RightAnkle = JointModelPosition(InOutModelMatrices, Right.Foot);
+    const auto HipsIndex = static_cast<usize>(Joints.Hips);
+    core::Vec3 LocalDrop{0.0f, State.LandingDropM * SafeInverseScale(Frame.EntityWorldScale).y, 0.0f};
+    if (const i32 Parent = Skeleton.Joints[HipsIndex].ParentIndex; IsValidJoint(Parent, Count)) {
+        LocalDrop = glm::inverse(core::Mat3{InOutModelMatrices[static_cast<usize>(Parent)]}) * LocalDrop;
+    }
+    InOutLocalPoses[HipsIndex].Translation += LocalDrop;
+    const f32 BendRad = core::ToRadians(Settings.SpineBendDegPerM).Value * -State.LandingDropM;
+    RotateJointInModelSpace(
+        Skeleton,
+        Joints.Spine,
+        glm::angleAxis(BendRad, core::Vec3{1.0f, 0.0f, 0.0f}),
+        InOutLocalPoses
+    );
+    ComputeModelAndSkinningMatrices(
+        Skeleton,
+        InOutLocalPoses,
+        InOutModelMatrices,
+        InOutSkinningMatrices,
+        ScratchVisitState
+    );
+    SolveLegTo(
+        Skeleton,
+        Left,
+        LeftAnkle,
+        InOutLocalPoses,
+        InOutModelMatrices,
+        InOutSkinningMatrices,
+        ScratchVisitState
+    );
+    SolveLegTo(
+        Skeleton,
+        Right,
+        RightAnkle,
+        InOutLocalPoses,
+        InOutModelMatrices,
+        InOutSkinningMatrices,
+        ScratchVisitState
+    );
+}
+
 void ApplyStrideWarping(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
@@ -318,8 +436,18 @@ void ApplyFootLock(
     std::vector<u8>& ScratchVisitState
 ) {
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
-    const LegJoints Left{.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot};
-    const LegJoints Right{.Thigh = Joints.RightThigh, .Calf = Joints.RightCalf, .Foot = Joints.RightFoot};
+    const LegJoints Left{
+        .Thigh = Joints.LeftThigh,
+        .Calf = Joints.LeftCalf,
+        .Foot = Joints.LeftFoot,
+        .Toes = Joints.LeftToes
+    };
+    const LegJoints Right{
+        .Thigh = Joints.RightThigh,
+        .Calf = Joints.RightCalf,
+        .Foot = Joints.RightFoot,
+        .Toes = Joints.RightToes
+    };
     if (HasLeg(Left, Count)) {
         UpdateFootLock(
             Skeleton,
@@ -353,10 +481,16 @@ const core::TypeDescriptor& FootLockComponent::DescribeType() {
         core::TypeBuilder<FootLockComponent>("FootLock", "Pins planted feet in the world until the clip lifts them")
             .Field("Enabled", &FootLockComponent::Enabled, core::FieldFlags::Default, "Lock planted feet")
             .Field(
+                "BallContactHeightM",
+                &FootLockComponent::BallContactHeightM,
+                core::FieldFlags::Default,
+                "A foot counts as planted while its ball (toe joint) is at most this high above the character origin"
+            )
+            .Field(
                 "ContactHeightM",
                 &FootLockComponent::ContactHeightM,
                 core::FieldFlags::Default,
-                "A foot counts as planted while its ankle is at most this high above the character origin"
+                "The same limit for the ankle, on rigs without toe joints"
             )
             .Field(
                 "ContactSpeedMps",
@@ -375,6 +509,12 @@ const core::TypeDescriptor& FootLockComponent::DescribeType() {
                 &FootLockComponent::ReleaseHalfLifeSec,
                 core::FieldFlags::Default,
                 "After release, the gap back to the clip's foot halves every this many seconds"
+            )
+            .Field(
+                "SwingClearanceM",
+                &FootLockComponent::SwingClearanceM,
+                core::FieldFlags::Default,
+                "A foot moving fast over the ground is raised to at least this height"
             )
             .Build();
     return Description;
@@ -410,6 +550,48 @@ const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
                 &LocomotionLeanComponent::SpineFraction,
                 core::FieldFlags::Default,
                 "Share of the lean on the lower spine; the chest takes the rest"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& LandingAbsorptionComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<LandingAbsorptionComponent>(
+            "LandingAbsorption",
+            "Sinks the hips into the knees after a fall and springs them back up"
+        )
+            .Field("Enabled", &LandingAbsorptionComponent::Enabled, core::FieldFlags::Default, "Absorb landings")
+            .Field(
+                "FallSpeedFraction",
+                &LandingAbsorptionComponent::FallSpeedFraction,
+                core::FieldFlags::Default,
+                "Share of the fall speed the hips keep at touchdown"
+            )
+            .Field(
+                "RunningSpeedMps",
+                &LandingAbsorptionComponent::RunningSpeedMps,
+                core::FieldFlags::Default,
+                "Planar speed at which the drop has shrunk to RunningScale"
+            )
+            .Field(
+                "RunningScale",
+                &LandingAbsorptionComponent::RunningScale,
+                core::FieldFlags::Default,
+                "Scale of the drop when landing at RunningSpeedMps or faster"
+            )
+            .Field("MaxDropM", &LandingAbsorptionComponent::MaxDropM, core::FieldFlags::Default, "Largest hips drop")
+            .Field(
+                "RecoverHalfLifeSec",
+                &LandingAbsorptionComponent::RecoverHalfLifeSec,
+                core::FieldFlags::Default,
+                "The drop halves every this many seconds once it has peaked"
+            )
+            .Field(
+                "SpineBendDegPerM",
+                &LandingAbsorptionComponent::SpineBendDegPerM,
+                core::FieldFlags::Default,
+                "Forward bend of the spine per metre of drop"
             )
             .Build();
     return Description;

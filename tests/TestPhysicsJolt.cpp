@@ -396,6 +396,20 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     REQUIRE(glm::length(StrafeHorizontal) > 0.1f);
     CHECK(glm::dot(glm::normalize(StrafeHorizontal), ExpectedRight) > 0.95f);
 
+    // A full reversal turns the body at the tuned speed at most, and still finishes facing the new direction.
+    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 1.0f};
+    StepTicks(120);
+    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, -1.0f};
+    const f32 TurnSpeedDegPerSec = physics::CharacterTuningParams{}.TurnSpeedDegPerSec;
+    const f32 MaxTickTurnRad = glm::radians(TurnSpeedDegPerSec) * static_cast<f32>(DeltaSec);
+    for (int Tick = 0; Tick < 120; ++Tick) {
+        const core::Vec3 Before = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
+        StepTicks(1);
+        const core::Vec3 After = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
+        CHECK(std::acos(std::clamp(glm::dot(Before, After), -1.0f, 1.0f)) < MaxTickTurnRad * 1.05f);
+    }
+    CHECK(glm::dot(SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward(), ExpectedForward) < -0.99f);
+
     Physics.Shutdown();
     Jobs.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);

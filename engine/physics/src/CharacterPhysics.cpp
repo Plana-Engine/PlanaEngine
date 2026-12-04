@@ -695,12 +695,18 @@ void StepCharacters(
         if (ClampedMagnitude > 0.05f) {
             const f32 DesiredYaw = std::atan2(MoveDirection.x, MoveDirection.z);
             const core::Quat TargetRotation = glm::angleAxis(DesiredYaw, core::Vec3{0.0f, 1.0f, 0.0f});
-            const f32 MaxTurnStep =
-                std::clamp(glm::radians(Tuning.TurnSpeedDegPerSec) * DeltaSec / glm::pi<f32>(), 0.0f, 1.0f);
+            const core::Quat CurrentRotation = SafeNormalizeQuat(Record.LastRotation);
+            // Ease out near the target, never turning faster than the tuned speed (a sharp reversal would otherwise
+            // whip the body, and the feet under it, around within a few ticks).
+            const f32 TurnStepRad = glm::radians(Tuning.TurnSpeedDegPerSec) * DeltaSec;
+            const f32 CosHalfAngle = std::min(1.0f, std::abs(glm::dot(CurrentRotation, TargetRotation)));
+            const f32 RemainingRad = 2.0f * std::acos(CosHalfAngle);
+            const f32 EaseFraction = 3.0f * TurnStepRad / glm::pi<f32>();
+            const f32 CapFraction = TurnStepRad / std::max(RemainingRad, 1e-5f);
             Record.LastRotation = core::SlerpShortest(
-                SafeNormalizeQuat(Record.LastRotation),
-                SafeNormalizeQuat(TargetRotation),
-                std::min(1.0f, MaxTurnStep * 3.0f)
+                CurrentRotation,
+                TargetRotation,
+                std::clamp(std::min(EaseFraction, CapFraction), 0.0f, 1.0f)
             );
             Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
         }

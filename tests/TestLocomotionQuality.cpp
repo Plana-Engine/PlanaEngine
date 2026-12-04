@@ -14,6 +14,7 @@
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/AssetTypes.h"
+#include "plana/asset/HumanoidTypes.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -278,6 +279,79 @@ TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-
     CHECK_FALSE(Airborne.LeftFoot.Locked);
 }
 
+TEST_CASE("Foot lock raises a low foot that moves fast over the ground", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    anim::FootLockComponent Settings{};
+    Settings.SwingClearanceM = 0.16f;  // The test rig's ankles are 10 cm above the origin.
+    const f32 DeltaSec = 1.0f / 60.0f;
+    const auto FootHeightAt = [&](f32 SpeedMps) {
+        anim::LocomotionAdjustmentState State;
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        std::vector<u8> Visit;
+        for (int Tick = 0; Tick < 30; ++Tick) {
+            std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+            anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+            const anim::LocomotionFrameInfo Frame{
+                .EntityWorldPosition = core::WorldPosition64{0.0, 0.0, static_cast<f64>(SpeedMps * DeltaSec) * Tick},
+                .DeltaSec = DeltaSec,
+            };
+            anim::ApplyFootLock(Skeleton, LegJoints(), Settings, Frame, State, Pose, Model, Skinning, Visit);
+        }
+        return ModelPosition(Model, 5).y;
+    };
+    CHECK(FootHeightAt(0.0f) == Catch::Approx(0.1f).margin(0.002f));
+    CHECK(FootHeightAt(4.0f) == Catch::Approx(Settings.SwingClearanceM).margin(0.005f));
+}
+
+TEST_CASE("Landing absorption sinks the hips with the feet planted and recovers", "[anim][landing]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::LandingAbsorptionComponent Settings{};
+    const f32 DeltaSec = 1.0f / 60.0f;
+
+    // Falls at FallSpeedMps for a few ticks, lands with PlanarSpeedMps, and reports the deepest hips drop.
+    const auto DeepestDrop = [&](f32 FallSpeedMps, f32 PlanarSpeedMps) {
+        anim::LocomotionAdjustmentState State;
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        std::vector<u8> Visit;
+        f32 Deepest = 0.0f;
+        for (int Tick = 0; Tick < 120; ++Tick) {
+            const bool Grounded = Tick >= 5;
+            std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+            anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+            const core::Vec3 BindHips = ModelPosition(Model, 0);
+            const core::Vec3 BindFoot = ModelPosition(Model, 5);
+            const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec, .Grounded = Grounded};
+            const core::Vec3 Velocity{0.0f, Grounded ? 0.0f : -FallSpeedMps, PlanarSpeedMps};
+            anim::ApplyLandingAbsorption(
+                Skeleton,
+                LegJoints(),
+                Settings,
+                Frame,
+                Velocity,
+                State,
+                Pose,
+                Model,
+                Skinning,
+                Visit
+            );
+            const f32 Drop = BindHips.y - ModelPosition(Model, 0).y;
+            Deepest = std::max(Deepest, Drop);
+            CHECK(glm::length(ModelPosition(Model, 5) - BindFoot) < 2e-3f);
+            if (!Grounded || Tick == 119) {
+                CHECK(std::abs(Drop) < 1e-3f);
+            }
+        }
+        return Deepest;
+    };
+    const f32 Standing = DeepestDrop(4.0f, 0.0f);
+    CHECK(Standing > 0.08f);
+    CHECK(DeepestDrop(4.0f, 4.0f) == Catch::Approx(Standing * Settings.RunningScale).margin(0.005f));
+    CHECK(DeepestDrop(40.0f, 0.0f) <= Settings.MaxDropM + 1e-3f);
+    CHECK(DeepestDrop(0.0f, 0.0f) < 1e-3f);
+}
+
 TEST_CASE("Lean tilts the chest into the acceleration and stays within the limit", "[anim][lean]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     const anim::LocomotionLeanComponent Settings{};
@@ -474,6 +548,143 @@ TEST_CASE(
     for (usize Joint = 0; Joint < Inertialized.FinalModel.size(); ++Joint) {
         CHECK(Inertialized.FinalModel[Joint] == InertializedAgain.FinalModel[Joint]);
     }
+    core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+namespace {
+
+// Ankles (model space) of the standard mannequin walking at 1.6 m/s over flat ground for 60 ticks. With
+// `GroundFoot` a FootPlacement component is fed the way the runtime ground probe does: the ground height under the
+// foot, at the planar position the foot was last shown at.
+std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    anim::AnimationSystem Animation;
+    REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+
+    world::World World;
+    anim::AnimationSystem::RegisterComponents(World);
+    Animation.BindWorldLifecycle(World);
+    const world::EntityId Entity = World.CreateEntity("Mannequin");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
+    Mesh.MeshAssetPath = "mpfb2_human/mesh_7";
+    Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
+    Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+    World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
+    if (GroundFoot) {
+        World.AddOrReplace<anim::FootPlacementComponent>(Entity);
+    }
+
+    std::vector<core::Vec3> Feet;
+    for (int Tick = 0; Tick < 60; ++Tick) {
+        auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
+        Driver->LocalMoveVelocity = core::Vec2{0.0f, 1.6f};
+        Driver->LocomotionSpeedMps = 1.6f;
+        if (GroundFoot && !Feet.empty()) {
+            auto* Foot = World.TryGet<anim::FootPlacementComponent>(Entity);
+            const core::Vec3& Left = Feet[Feet.size() - 2];
+            const core::Vec3& Right = Feet[Feet.size() - 1];
+            Foot->Active = true;
+            Foot->Weight = 0.8f;
+            Foot->LeftFootTargetModel = core::Vec3{Left.x, Foot->SoleHeightM, Left.z};
+            Foot->RightFootTargetModel = core::Vec3{Right.x, Foot->SoleHeightM, Right.z};
+        }
+        Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        const auto Model = Animation.FindModelSpaceMatrices(Entity);
+        const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
+        REQUIRE(Avatar != nullptr);
+        for (const asset::HumanoidBoneId Bone : {asset::HumanoidBoneId::LeftFoot, asset::HumanoidBoneId::RightFoot}) {
+            const i32 Joint = Avatar->FindJointIndex(Bone);
+            REQUIRE(Joint >= 0);
+            Feet.emplace_back(Model[static_cast<usize>(Joint)][3]);
+        }
+    }
+    return Feet;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Standard mannequin: foot placement on flat ground leaves the walk's feet where the clip puts them",
+    "[anim][footplacement][mannequin]"
+) {
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+    const std::vector<core::Vec3> Clip = RunWalkFeet(false);
+    const std::vector<core::Vec3> Placed = RunWalkFeet(true);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
+
+    REQUIRE(Clip.size() == Placed.size());
+    f32 MaxDragM = 0.0f;
+    for (usize Index = 0; Index < Clip.size(); ++Index) {
+        const core::Vec3 Delta = Placed[Index] - Clip[Index];
+        MaxDragM = std::max(MaxDragM, std::hypot(Delta.x, Delta.z));
+    }
+    // Chasing last tick's shown foot would drag the feet 10 cm or more behind the clip.
+    CHECK(MaxDragM < 0.02f);
+}
+
+TEST_CASE(
+    "Standard mannequin: a sudden speed change moves the blend space over a few ticks",
+    "[anim][blendspace][mannequin]"
+) {
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    anim::AnimationSystem Animation;
+    REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+    const f32 HalfLifeSec = Animation.GetGraphStore().FindProfile("default")->BlendWeightHalfLifeSec;
+    REQUIRE(HalfLifeSec > 0.0f);
+
+    world::World World;
+    anim::AnimationSystem::RegisterComponents(World);
+    Animation.BindWorldLifecycle(World);
+    const world::EntityId Entity = World.CreateEntity("Mannequin");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
+    Mesh.MeshAssetPath = "mpfb2_human/mesh_7";
+    Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
+    Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+    World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
+
+    const f32 DeltaSec = 1.0f / 60.0f;
+    const auto StepAt = [&](f32 SpeedMps) {
+        auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
+        Driver->LocalMoveVelocity = core::Vec2{0.0f, SpeedMps};
+        Driver->LocomotionSpeedMps = SpeedMps;
+        Animation.Step(World, Assets, Jobs, DeltaSec, true);
+        return World.TryGet<anim::AnimationRuntimeComponent>(Entity)->BlendWeights;
+    };
+    // The first pose blends for the current speed at once; a change then eases every weight in over several ticks.
+    std::vector<f32> Previous = StepAt(1.6f);
+    REQUIRE_FALSE(Previous.empty());
+    const std::vector<f32> Walk = Previous;
+    f32 LargestChange = 0.0f;
+    for (int Tick = 0; Tick < 60; ++Tick) {
+        const std::vector<f32> Weights = StepAt(4.0f);
+        REQUIRE(Weights.size() == Previous.size());
+        f32 Sum = 0.0f;
+        for (usize Index = 0; Index < Weights.size(); ++Index) {
+            LargestChange = std::max(LargestChange, std::abs(Weights[Index] - Previous[Index]));
+            Sum += Weights[Index];
+        }
+        CHECK(Sum == Catch::Approx(1.0f).margin(0.001f));
+        Previous = Weights;
+    }
+    CHECK(LargestChange > 0.01f);
+    CHECK(LargestChange < 0.15f);
+    CHECK(*std::ranges::max_element(Previous) > 0.99f);
+    CHECK(std::ranges::max_element(Previous) - Previous.begin() != std::ranges::max_element(Walk) - Walk.begin());
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 

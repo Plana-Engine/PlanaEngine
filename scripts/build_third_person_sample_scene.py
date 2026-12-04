@@ -108,13 +108,15 @@ def build_player(player_uuid):
                 "walk_clip_path": "mpfb2_human/anim_WalkFwd",
                 "walk_reference_speed_mps": 2.4,
             },
-            "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "default"},
+            "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "third_person"},
             "CourseRunner": {"enabled": True},
             "FootLock": {
+                "ball_contact_height_m": 0.05,
                 "contact_height_m": 0.13,
-                "contact_speed_mps": 0.45,
+                "contact_speed_mps": 0.9,
                 "enabled": True,
                 "release_half_life_sec": 0.06,
+                "swing_clearance_m": 0.06,
                 "unlock_distance_m": 0.16,
             },
             "FootPlacement": {
@@ -125,6 +127,15 @@ def build_player(player_uuid):
                 "ray_down_margin_m": 0.65,
                 "ray_up_margin_m": 0.52,
                 "sole_height_m": 0.06,
+            },
+            "LandingAbsorption": {
+                "enabled": True,
+                "fall_speed_fraction": 1.0,
+                "max_drop_m": 0.26,
+                "recover_half_life_sec": 0.13,
+                "running_scale": 0.5,
+                "running_speed_mps": 4.0,
+                "spine_bend_deg_per_m": 70.0,
             },
             "LocomotionLean": {
                 "enabled": True,
