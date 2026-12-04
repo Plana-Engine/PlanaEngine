@@ -19,6 +19,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
 
@@ -82,16 +83,6 @@ constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
 // A note for the AI kept across a rebuild and restart (an undo that rebuilt the engine).
 [[nodiscard]] std::filesystem::path GetPendingNoticePath() {
     return GetUndoDirectory() / "pending_notice.txt";
-}
-
-// UTF-8 text of a path and back (the checkpoint functions take UTF-8).
-[[nodiscard]] std::string PathToUtf8(const std::filesystem::path& Path) {
-    const std::u8string Text = Path.u8string();
-    return {Text.begin(), Text.end()};
-}
-
-[[nodiscard]] std::filesystem::path Utf8ToPath(std::string_view Text) {
-    return {std::u8string(Text.begin(), Text.end())};
 }
 
 // The chosen agent and its conversation, kept so the next DevTools run continues it.
@@ -176,7 +167,7 @@ AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime)
     LogSequenceSeen = RuntimePtr->GetLogHistory().GetLastSequence();
 
     // File changes of earlier replies stay undoable after a restart (world edits do not: the scene restarted).
-    for (agent::AiChatCodeCheckpoint& Checkpoint : agent::ReadAiChatCodeCheckpoints(PathToUtf8(GetUndoDirectory()))) {
+    for (agent::AiChatCodeCheckpoint& Checkpoint : agent::ReadAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory()))) {
         UndoTurns.push_back(UndoTurn{.HasWorldEdits = false, .Code = std::move(Checkpoint)});
     }
     NextCheckpointNumber = 1u + static_cast<u64>(UndoTurns.size());
@@ -185,7 +176,7 @@ AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime)
             continue;
         }
         // Storage directories are named turn_<n>; continue after the highest.
-        const std::string Name = PathToUtf8(Utf8ToPath(Turn.Code->StorageDirectory).filename());
+        const std::string Name = platform::PathToUtf8(platform::Utf8ToPath(Turn.Code->StorageDirectory).filename());
         if (Name.starts_with("turn_")) {
             NextCheckpointNumber =
                 std::max<u64>(NextCheckpointNumber, std::strtoull(Name.c_str() + 5, nullptr, 10) + 1u);
@@ -352,7 +343,7 @@ void AiChatPanel::BeginUndoTurn() {
     agent::AiChatCodeCheckpoint Checkpoint;
     std::string Error;
     const std::filesystem::path Storage = GetUndoDirectory() / std::format("turn_{}", NextCheckpointNumber++);
-    if (agent::BeginAiChatCodeCheckpoint(PathToUtf8(RepositoryRoot), PathToUtf8(Storage), Checkpoint, Error)) {
+    if (agent::BeginAiChatCodeCheckpoint(platform::PathToUtf8(RepositoryRoot), platform::PathToUtf8(Storage), Checkpoint, Error)) {
         OpenCodeCheckpoint = std::move(Checkpoint);
     } else {
         PLANA_LOG_WARN("DevTools", "AI chat: file changes of this reply cannot be undone ({})", Error);
@@ -373,7 +364,7 @@ void AiChatPanel::EndUndoTurn() {
                 PLANA_LOG_WARN("DevTools", "AI chat: file changes of this reply cannot be undone ({})", Error);
             }
             std::error_code FileError;
-            std::filesystem::remove_all(Utf8ToPath(OpenCodeCheckpoint->StorageDirectory), FileError);
+            std::filesystem::remove_all(platform::Utf8ToPath(OpenCodeCheckpoint->StorageDirectory), FileError);
         }
         OpenCodeCheckpoint.reset();
     }
@@ -384,7 +375,7 @@ void AiChatPanel::EndUndoTurn() {
     if (UndoTurns.size() > agent::AgentUndoJournal::MaxTurns) {
         if (const std::optional<agent::AiChatCodeCheckpoint>& Oldest = UndoTurns.front().Code; Oldest.has_value()) {
             std::error_code FileError;
-            std::filesystem::remove_all(Utf8ToPath(Oldest->StorageDirectory), FileError);
+            std::filesystem::remove_all(platform::Utf8ToPath(Oldest->StorageDirectory), FileError);
         }
         UndoTurns.erase(UndoTurns.begin());
     }
@@ -399,7 +390,7 @@ void AiChatPanel::SaveCodeCheckpoints() {
         }
     }
     std::string Error;
-    if (!agent::WriteAiChatCodeCheckpoints(PathToUtf8(GetUndoDirectory()), Checkpoints, Error)) {
+    if (!agent::WriteAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory()), Checkpoints, Error)) {
         PLANA_LOG_WARN("DevTools", "AI chat: {}", Error);
     }
 }
@@ -472,7 +463,7 @@ void AiChatPanel::UndoLastReply() {
         Problems.insert(Problems.end(), Files.Problems.begin(), Files.Problems.end());
         NeedsRebuild = Files.NeedsRebuild;
         std::error_code FileError;
-        std::filesystem::remove_all(Utf8ToPath(Turn.Code->StorageDirectory), FileError);
+        std::filesystem::remove_all(platform::Utf8ToPath(Turn.Code->StorageDirectory), FileError);
         SaveCodeCheckpoints();
     }
 

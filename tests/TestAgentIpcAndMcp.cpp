@@ -1214,6 +1214,13 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         }
         CHECK(EditTools == std::vector<std::string>{"entity.spawn", "entity.patch"});
 
+        // MCP tool names are the RPC method with its first '.' written as '_'; tools/call relies on that.
+        for (const plana::agent::AgentToolSpecification& Specification : Dispatcher.BuildToolCatalog()) {
+            std::string Expected = Specification.RpcMethod;
+            Expected[Expected.find('.')] = '_';
+            CHECK(Specification.McpName == Expected);
+        }
+
         // Query and control tools leave the change set empty.
         const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params) {
             nlohmann::json Result;
@@ -1228,6 +1235,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         (void)Invoke("perf.snapshot", nlohmann::json::object());
         (void)Invoke("tuning.get", nlohmann::json::object());
         (void)Invoke("tuning.patch", {{"engine", {{"simulation_speed_scale", 1.0}}}});
+        (void)Invoke("tuning.patch", {{"patch", {{"engine", {{"simulation_speed_scale", 1.0}}}}}});
         (void)Invoke("debug.draw", {{"kind", "axes"}, {"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}});
         (void)Invoke("sim.step", {{"frames", 5}});
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());

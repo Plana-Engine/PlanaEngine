@@ -608,13 +608,13 @@ void World::SyncTransforms() {
         return;
     }
 
-    // Resolve parent-child chains up to max depth 8 deterministically, evaluating each parent once
+    // Resolve parent-child chains up to MaxTransformParentDepth deterministically, evaluating each parent once
     // before its children and guarding against cycles.
     const std::vector<EntityId> Ordered = GetAliveEntitiesSorted();
     std::vector<u8> VisitState(Slots.size(), 0u);  // 0 = unvisited, 1 = visiting, 2 = resolved
 
     const auto ResolveEntity = [&](auto& Self, EntityId Entity, u32 Depth) -> void {
-        if (!Entity.IsValid() || Entity.Index >= Slots.size() || Depth > 8u) {
+        if (!Entity.IsValid() || Entity.Index >= Slots.size() || Depth > MaxTransformParentDepth) {
             return;
         }
         if (VisitState[Entity.Index] != 0u) {

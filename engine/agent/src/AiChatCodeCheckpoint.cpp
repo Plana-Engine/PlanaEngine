@@ -16,6 +16,7 @@
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/ChildProcess.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::agent {
 
@@ -146,13 +147,8 @@ constexpr std::chrono::seconds GitTimeout{30};
     return Lines.front();
 }
 
-// UTF-8 text (git output, saved JSON) to a path, also on Windows where std::string paths use the ANSI code page.
-[[nodiscard]] std::filesystem::path Utf8Path(std::string_view Text) {
-    return {std::u8string(Text.begin(), Text.end())};
-}
-
 [[nodiscard]] std::filesystem::path PhysicalPath(std::string_view RepositoryRoot, std::string_view RelativePath) {
-    return Utf8Path(RepositoryRoot) / Utf8Path(RelativePath);
+    return platform::Utf8ToPath(RepositoryRoot) / platform::Utf8ToPath(RelativePath);
 }
 
 [[nodiscard]] std::string HashPath(const std::filesystem::path& Path) {
@@ -174,7 +170,7 @@ constexpr std::chrono::seconds GitTimeout{30};
 }
 
 [[nodiscard]] std::filesystem::path SavedCopyPath(const AiChatCodeCheckpoint& Checkpoint, usize Index) {
-    return Utf8Path(Checkpoint.StorageDirectory) / std::format("file_{}", Index);
+    return platform::Utf8ToPath(Checkpoint.StorageDirectory) / std::format("file_{}", Index);
 }
 
 [[nodiscard]] const char* OriginName(AiChatFileOrigin Origin) {
@@ -202,11 +198,11 @@ constexpr std::chrono::seconds GitTimeout{30};
 }  // namespace
 
 std::string HashFileForCheckpoint(const std::string& PhysicalPath) {
-    return HashPath(Utf8Path(PhysicalPath));
+    return HashPath(platform::Utf8ToPath(PhysicalPath));
 }
 
 bool IsRebuildFile(std::string_view RepositoryRelativePath) {
-    const std::filesystem::path Path = Utf8Path(RepositoryRelativePath);
+    const std::filesystem::path Path = platform::Utf8ToPath(RepositoryRelativePath);
     const std::string FileName = Path.filename().string();
     if (FileName == "CMakeLists.txt" || FileName == "CMakePresets.json" || FileName == "vcpkg.json") {
         return true;
@@ -232,7 +228,7 @@ bool BeginAiChatCodeCheckpoint(
         return false;
     }
     std::error_code FileError;
-    const std::filesystem::path Storage = Utf8Path(OutCheckpoint.StorageDirectory);
+    const std::filesystem::path Storage = platform::Utf8ToPath(OutCheckpoint.StorageDirectory);
     std::filesystem::remove_all(Storage, FileError);
     std::filesystem::create_directories(Storage, FileError);
     if (FileError) {
@@ -368,7 +364,7 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
 
 std::vector<AiChatCodeCheckpoint> ReadAiChatCodeCheckpoints(std::string_view Directory) {
     std::vector<AiChatCodeCheckpoint> Checkpoints;
-    std::ifstream Stream(Utf8Path(Directory) / "checkpoints.json");
+    std::ifstream Stream(platform::Utf8ToPath(Directory) / "checkpoints.json");
     if (!Stream.is_open()) {
         return Checkpoints;
     }
@@ -437,7 +433,7 @@ bool WriteAiChatCodeCheckpoints(
         });
     }
     std::error_code FileError;
-    const std::filesystem::path Root = Utf8Path(Directory);
+    const std::filesystem::path Root = platform::Utf8ToPath(Directory);
     std::filesystem::create_directories(Root, FileError);
     std::ofstream Stream(Root / "checkpoints.json", std::ios::binary | std::ios::trunc);
     if (!Stream.is_open()) {
