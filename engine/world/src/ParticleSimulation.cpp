@@ -114,36 +114,36 @@ void ParticleSimulation::Step(World& TargetWorld, f32 DeltaSec, u64 SimTick) {
     // 2. Emit: continuous emission, then the requested bursts of each emitter in request order.
     std::vector<ParticleBurstRequest> Bursts = std::move(PendingBursts);
     PendingBursts.clear();
-    TargetWorld.EachDeterministic<TransformComponent, ParticleEmitterComponent>(
-        [&](EntityId Entity, const TransformComponent& Transform, ParticleEmitterComponent& Emitter) {
-            const core::Uuid Id = TargetWorld.GetUuid(Entity);
-            ParticlePool& Pool = Pools[Id];
-            Pool.Emitter = Id;
-            Pool.Settings = Emitter;
-            Pool.Settings.LiveParticles = 0;
-            Pool.Detached = false;
-            if (Emitter.Enabled && Emitter.SpawnRatePerSec > 0.0f) {
-                Pool.SpawnCarry += Emitter.SpawnRatePerSec * DeltaSec;
-                const f32 Whole = std::floor(Pool.SpawnCarry);
-                Pool.SpawnCarry -= Whole;
-                SpawnParticles(Pool, PlacementAtEntity(Transform), static_cast<u32>(Whole), WorldSeed, SimTick);
-            } else {
-                Pool.SpawnCarry = 0.0f;
-            }
-            for (const ParticleBurstRequest& Burst : Bursts) {
-                if (Burst.Emitter != Id || !Emitter.Enabled) {
-                    continue;
-                }
-                EmissionPlacement Placement = PlacementAtEntity(Transform);
-                if (Burst.HasPlacement) {
-                    Placement.Origin = Burst.Position;
-                    Placement.Axis = SafeDirection(Burst.Direction, Placement.Axis);
-                }
-                SpawnParticles(Pool, Placement, Burst.Count > 0u ? Burst.Count : Emitter.BurstCount, WorldSeed, SimTick);
-            }
-            Emitter.LiveParticles = static_cast<u32>(Pool.Particles.size());
+    TargetWorld.EachDeterministic<TransformComponent, ParticleEmitterComponent>([&](EntityId Entity,
+                                                                                    const TransformComponent& Transform,
+                                                                                    ParticleEmitterComponent& Emitter) {
+        const core::Uuid Id = TargetWorld.GetUuid(Entity);
+        ParticlePool& Pool = Pools[Id];
+        Pool.Emitter = Id;
+        Pool.Settings = Emitter;
+        Pool.Settings.LiveParticles = 0;
+        Pool.Detached = false;
+        if (Emitter.Enabled && Emitter.SpawnRatePerSec > 0.0f) {
+            Pool.SpawnCarry += Emitter.SpawnRatePerSec * DeltaSec;
+            const f32 Whole = std::floor(Pool.SpawnCarry);
+            Pool.SpawnCarry -= Whole;
+            SpawnParticles(Pool, PlacementAtEntity(Transform), static_cast<u32>(Whole), WorldSeed, SimTick);
+        } else {
+            Pool.SpawnCarry = 0.0f;
         }
-    );
+        for (const ParticleBurstRequest& Burst : Bursts) {
+            if (Burst.Emitter != Id || !Emitter.Enabled) {
+                continue;
+            }
+            EmissionPlacement Placement = PlacementAtEntity(Transform);
+            if (Burst.HasPlacement) {
+                Placement.Origin = Burst.Position;
+                Placement.Axis = SafeDirection(Burst.Direction, Placement.Axis);
+            }
+            SpawnParticles(Pool, Placement, Burst.Count > 0u ? Burst.Count : Emitter.BurstCount, WorldSeed, SimTick);
+        }
+        Emitter.LiveParticles = static_cast<u32>(Pool.Particles.size());
+    });
 
     // 3. Pools whose emitter is gone keep their particles until they die.
     std::erase_if(Pools, [](const std::pair<const core::Uuid, ParticlePool>& Entry) {

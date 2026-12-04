@@ -76,7 +76,10 @@ private:
 };
 
 // Linear RGBA color and diameter of a particle at its current age (linear between the emitter's start and end values).
-[[nodiscard]] core::Vec4 EvaluateParticleColor(const ParticleEmitterComponent& Settings, const Particle& Value) noexcept;
+[[nodiscard]] core::Vec4 EvaluateParticleColor(
+    const ParticleEmitterComponent& Settings,
+    const Particle& Value
+) noexcept;
 [[nodiscard]] f32 EvaluateParticleSizeM(const ParticleEmitterComponent& Settings, const Particle& Value) noexcept;
 
 }  // namespace plana::world
