@@ -246,10 +246,22 @@ def mat4_inv_trs(pos, quat_xyzw):
     c2 = [2.0 * (qx * qz + qy * qw), 2.0 * (qy * qz - qx * qw), 1.0 - 2.0 * (qx * qx + qy * qy)]
     t = quat_rot_vec(inv_q, [-pos[0], -pos[1], -pos[2]])
     return [
-        c0[0], c0[1], c0[2], 0.0,
-        c1[0], c1[1], c1[2], 0.0,
-        c2[0], c2[1], c2[2], 0.0,
-        t[0],  t[1],  t[2],  1.0,
+        c0[0],
+        c0[1],
+        c0[2],
+        0.0,
+        c1[0],
+        c1[1],
+        c1[2],
+        0.0,
+        c2[0],
+        c2[1],
+        c2[2],
+        0.0,
+        t[0],
+        t[1],
+        t[2],
+        1.0,
     ]
 
 
@@ -325,10 +337,7 @@ def main() -> None:
     tights_min_y_dm = min(raw_verts[vi][1] for vi in group_vert_sets["helper-tights"])
     floor_y_dm = min(body_min_y_dm, tights_min_y_dm)
 
-    verts_m = [
-        [v[0] * 0.1, (v[1] - floor_y_dm) * 0.1, v[2] * 0.1]
-        for v in raw_verts
-    ]
+    verts_m = [[v[0] * 0.1, (v[1] - floor_y_dm) * 0.1, v[2] * 0.1] for v in raw_verts]
 
     all_polys_v = [tuple(vi for vi, _ in poly) for fs in group_faces.values() for poly in fs]
     smooth_normals = compute_smooth_normals(verts_m, all_polys_v)
@@ -482,8 +491,7 @@ def main() -> None:
     vert_remap: dict[tuple[str, int, int], int] = {}
     out_verts: dict[str, list[tuple]] = {k: [] for k in submeshes}
 
-    def emit_poly(bucket: str, poly: list[tuple[int, int]], inflate_m: float = 0.0,
-                  custom_uv_fn=None) -> None:
+    def emit_poly(bucket: str, poly: list[tuple[int, int]], inflate_m: float = 0.0, custom_uv_fn=None) -> None:
         local_idxs: list[int] = []
         for vi, ti in poly:
             key = (bucket, vi, ti if custom_uv_fn is None else vi)
@@ -496,8 +504,10 @@ def main() -> None:
                     base_p[1] + nrm[1] * inflate_m,
                     base_p[2] + nrm[2] * inflate_m,
                 ]
-                uv = custom_uv_fn(base_p) if custom_uv_fn is not None else (
-                    raw_uvs[ti] if 0 <= ti < len(raw_uvs) else [0.5, 0.5]
+                uv = (
+                    custom_uv_fn(base_p)
+                    if custom_uv_fn is not None
+                    else (raw_uvs[ti] if 0 <= ti < len(raw_uvs) else [0.5, 0.5])
                 )
                 idx = len(out_verts[bucket])
                 vert_remap[key] = idx
@@ -586,8 +596,7 @@ def main() -> None:
         buffer_views.append(bv)
         return bv_idx
 
-    def push_accessor(bv_idx: int, comp_type: int, count: int, acc_type: str,
-                      vmin=None, vmax=None) -> int:
+    def push_accessor(bv_idx: int, comp_type: int, count: int, acc_type: str, vmin=None, vmax=None) -> int:
         acc: dict = {
             "bufferView": bv_idx,
             "componentType": comp_type,
@@ -706,8 +715,9 @@ def main() -> None:
         "mannequin": 9,
     }
 
-    def build_gltf_mesh(mesh_name: str, buckets: list[str], include_morphs: bool,
-                        material_override: int | None = None) -> dict:
+    def build_gltf_mesh(
+        mesh_name: str, buckets: list[str], include_morphs: bool, material_override: int | None = None
+    ) -> dict:
         primitives: list[dict] = []
         for bkt in buckets:
             vlist = out_verts[bkt]
@@ -727,27 +737,41 @@ def main() -> None:
 
             pos_acc = push_accessor(
                 push_bytes(struct.pack(f"<{len(pos_flat)}f", *pos_flat), 34962),
-                5126, vcount, "VEC3", p_min, p_max,
+                5126,
+                vcount,
+                "VEC3",
+                p_min,
+                p_max,
             )
             nrm_acc = push_accessor(
                 push_bytes(struct.pack(f"<{len(nrm_flat)}f", *nrm_flat), 34962),
-                5126, vcount, "VEC3",
+                5126,
+                vcount,
+                "VEC3",
             )
             uv_acc = push_accessor(
                 push_bytes(struct.pack(f"<{len(uv_flat)}f", *uv_flat), 34962),
-                5126, vcount, "VEC2",
+                5126,
+                vcount,
+                "VEC2",
             )
             jnt_acc = push_accessor(
                 push_bytes(struct.pack(f"<{len(jnt_flat)}H", *jnt_flat), 34962),
-                5123, vcount, "VEC4",
+                5123,
+                vcount,
+                "VEC4",
             )
             wgt_acc = push_accessor(
                 push_bytes(struct.pack(f"<{len(wgt_flat)}f", *wgt_flat), 34962),
-                5126, vcount, "VEC4",
+                5126,
+                vcount,
+                "VEC4",
             )
             idx_acc = push_accessor(
                 push_bytes(struct.pack(f"<{len(idx_flat)}I", *idx_flat), 34963),
-                5125, len(idx_flat), "SCALAR",
+                5125,
+                len(idx_flat),
+                "SCALAR",
             )
 
             prim: dict = {
@@ -783,28 +807,32 @@ def main() -> None:
                     if sp_indices:
                         sp_idx_bv = push_bytes(struct.pack(f"<{len(sp_indices)}I", *sp_indices))
                         sp_val_bv = push_bytes(struct.pack(f"<{len(sp_values)}f", *sp_values))
-                        accessors.append({
-                            "componentType": 5126,
-                            "count": vcount,
-                            "type": "VEC3",
-                            "min": d_min,
-                            "max": d_max,
-                            "sparse": {
-                                "count": len(sp_indices),
-                                "indices": {"bufferView": sp_idx_bv, "componentType": 5125},
-                                "values": {"bufferView": sp_val_bv},
-                            },
-                        })
+                        accessors.append(
+                            {
+                                "componentType": 5126,
+                                "count": vcount,
+                                "type": "VEC3",
+                                "min": d_min,
+                                "max": d_max,
+                                "sparse": {
+                                    "count": len(sp_indices),
+                                    "indices": {"bufferView": sp_idx_bv, "componentType": 5125},
+                                    "values": {"bufferView": sp_val_bv},
+                                },
+                            }
+                        )
                     else:
                         zero_bv = push_bytes(bytes(vcount * 12))
-                        accessors.append({
-                            "bufferView": zero_bv,
-                            "componentType": 5126,
-                            "count": vcount,
-                            "type": "VEC3",
-                            "min": [0.0, 0.0, 0.0],
-                            "max": [0.0, 0.0, 0.0],
-                        })
+                        accessors.append(
+                            {
+                                "bufferView": zero_bv,
+                                "componentType": 5126,
+                                "count": vcount,
+                                "type": "VEC3",
+                                "min": [0.0, 0.0, 0.0],
+                                "max": [0.0, 0.0, 0.0],
+                            }
+                        )
                     targets_arr.append({"POSITION": acc_idx})
                 prim["targets"] = targets_arr
 
@@ -871,7 +899,9 @@ def main() -> None:
     bone_tpose_rot = [list(q) for q in bone_world_rot]
     cos_4deg = math.cos(math.radians(4.0))
 
-    def calibrate_segment(parent_name: str, child_name: str, ideal_dir: list[float], accum_swing: list[float]) -> list[float]:
+    def calibrate_segment(
+        parent_name: str, child_name: str, ideal_dir: list[float], accum_swing: list[float]
+    ) -> list[float]:
         p_i = bone_index_map[parent_name]
         c_i = bone_index_map[child_name]
         raw_seg = v_sub(bone_world_pos[c_i], bone_world_pos[p_i])
@@ -949,11 +979,13 @@ def main() -> None:
                 (hips_pos[1] - 0.94) * hips_scale,
                 hips_pos[2] * hips_scale,
             ]
-            pelvis_trans_samples.append([
-                pelvis_bind_pos[0] + scaled_delta[0],
-                pelvis_bind_pos[1] + scaled_delta[1],
-                pelvis_bind_pos[2] + scaled_delta[2],
-            ])
+            pelvis_trans_samples.append(
+                [
+                    pelvis_bind_pos[0] + scaled_delta[0],
+                    pelvis_bind_pos[1] + scaled_delta[1],
+                    pelvis_bind_pos[2] + scaled_delta[2],
+                ]
+            )
 
             # 1) Accumulate T-pose model-space rotation deltas down the humanoid hierarchy
             delta_model = [ident_q for _ in range(len(ordered_bones))]
@@ -1059,12 +1091,17 @@ def main() -> None:
             a = ph * 2.0 * math.pi
             s = math.sin(a)
             rots = relaxed_arms(0.15 * s, -0.15 * s, 0.35)
-            rots["leftUpperLeg"] = quat_euler_xyz(-0.15 * s, 0.0, 0.32 * max(0.0, s * sign_x) - 0.12 * max(0.0, -s * sign_x))
-            rots["rightUpperLeg"] = quat_euler_xyz(0.15 * s, 0.0, -0.32 * max(0.0, -s * sign_x) + 0.12 * max(0.0, s * sign_x))
+            rots["leftUpperLeg"] = quat_euler_xyz(
+                -0.15 * s, 0.0, 0.32 * max(0.0, s * sign_x) - 0.12 * max(0.0, -s * sign_x)
+            )
+            rots["rightUpperLeg"] = quat_euler_xyz(
+                0.15 * s, 0.0, -0.32 * max(0.0, -s * sign_x) + 0.12 * max(0.0, s * sign_x)
+            )
             rots["leftLowerLeg"] = quat_euler_xyz(0.35 * max(0.0, math.cos(a)), 0.0, 0.0)
             rots["rightLowerLeg"] = quat_euler_xyz(0.35 * max(0.0, -math.cos(a)), 0.0, 0.0)
             rots["chest"] = quat_euler_xyz(0.04, -0.10 * sign_x, -0.06 * sign_x)
             return [0.0, 0.92 + 0.02 * abs(s), 0.0], rots
+
         return _fn
 
     def pose_run_fwd(t: float, ph: float):
@@ -1193,12 +1230,14 @@ def main() -> None:
         "scene": 0,
         "scenes": [{"name": "Mpfb2Human", "nodes": [0, *scene_mesh_node_indices]}],
         "nodes": nodes,
-        "skins": [{
-            "name": "MpfbGameEngineRig",
-            "skeleton": 0,
-            "joints": list(range(len(ordered_bones))),
-            "inverseBindMatrices": ibm_acc,
-        }],
+        "skins": [
+            {
+                "name": "MpfbGameEngineRig",
+                "skeleton": 0,
+                "joints": list(range(len(ordered_bones))),
+                "inverseBindMatrices": ibm_acc,
+            }
+        ],
         "images": [{"bufferView": eye_img_bv, "mimeType": "image/png", "name": "MpfbEyeIris"}],
         "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
         "textures": [{"sampler": 0, "source": 0}],

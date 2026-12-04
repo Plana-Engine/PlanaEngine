@@ -36,13 +36,15 @@ def write_png(path, width, height, pixels_rgba):
     """pixels_rgba: bytes of length width * height * 4 (row-major, top row first)."""
 
     def chunk(tag, payload):
-        return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", zlib.crc32(tag + payload) & 0xFFFFFFFF)
+        return (
+            struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", zlib.crc32(tag + payload) & 0xFFFFFFFF)
+        )
 
     raw = bytearray()
     stride = width * 4
     for row in range(height):
         raw.append(0)
-        raw.extend(pixels_rgba[row * stride:(row + 1) * stride])
+        raw.extend(pixels_rgba[row * stride : (row + 1) * stride])
     data = b"\x89PNG\r\n\x1a\n"
     data += chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
     data += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
@@ -94,7 +96,7 @@ def build_face_sdf(size=256):
             value = 0.82 * value + 0.18 * (0.5 + 0.5 * x)
             byte = to_byte(max(0.0, min(1.0, value)))
             base = (py * size + px) * 4
-            pixels[base:base + 4] = bytes((byte, byte, byte, 255))
+            pixels[base : base + 4] = bytes((byte, byte, byte, 255))
     return size, size, bytes(pixels)
 
 
@@ -110,7 +112,7 @@ def build_ramp_cloth(width=256):
         b = smoothstep(0.47, 0.53, u)
         color = [deep[i] + (shadow[i] - deep[i]) * a for i in range(3)]
         color = [color[i] + (lit[i] - color[i]) * b for i in range(3)]
-        pixels[px * 4:px * 4 + 4] = bytes((to_byte(color[0]), to_byte(color[1]), to_byte(color[2]), 255))
+        pixels[px * 4 : px * 4 + 4] = bytes((to_byte(color[0]), to_byte(color[1]), to_byte(color[2]), 255))
     return width, 1, bytes(pixels)
 
 
@@ -134,7 +136,7 @@ def build_matcap_gold(size=64):
             value = 0.14 + 0.30 * diffuse + band + 0.70 * highlight + 0.20 * fresnel
             color = (value * 1.00, value * 0.86, value * 0.52)
             base = (py * size + px) * 4
-            pixels[base:base + 4] = bytes((to_byte(color[0]), to_byte(color[1]), to_byte(color[2]), 255))
+            pixels[base : base + 4] = bytes((to_byte(color[0]), to_byte(color[1]), to_byte(color[2]), 255))
     return size, size, bytes(pixels)
 
 
@@ -158,7 +160,7 @@ def build_iris(size=64):
             edge = smoothstep(0.62, 0.70, r)
             color = [iris[i] + (sclera[i] - iris[i]) * edge for i in range(3)]
             base = (py * size + px) * 4
-            pixels[base:base + 4] = bytes((to_byte(color[0]), to_byte(color[1]), to_byte(color[2]), 255))
+            pixels[base : base + 4] = bytes((to_byte(color[0]), to_byte(color[1]), to_byte(color[2]), 255))
     return size, size, bytes(pixels)
 
 
@@ -243,24 +245,33 @@ def add_disc(mesh, center, radius, segments):
     for seg in range(segments + 1):
         phi = 2.0 * math.pi * seg / segments
         offset = (math.cos(phi) * radius, math.sin(phi) * radius)
-        rim.append(mesh.add_vertex(
-            (center[0] + offset[0], center[1] + offset[1], center[2]),
-            (0.0, 0.0, 1.0),
-            (0.5 + 0.5 * math.cos(phi), 0.5 - 0.5 * math.sin(phi)),
-        ))
+        rim.append(
+            mesh.add_vertex(
+                (center[0] + offset[0], center[1] + offset[1], center[2]),
+                (0.0, 0.0, 1.0),
+                (0.5 + 0.5 * math.cos(phi), 0.5 - 0.5 * math.sin(phi)),
+            )
+        )
     for seg in range(segments):
         mesh.add_triangle(hub, rim[seg], rim[seg + 1])
 
 
 def add_quad(mesh, center, half_width, half_height, tilt):
-    corners = [(-half_width, -half_height), (half_width, -half_height), (half_width, half_height), (-half_width, half_height)]
+    corners = [
+        (-half_width, -half_height),
+        (half_width, -half_height),
+        (half_width, half_height),
+        (-half_width, half_height),
+    ]
     ids = []
     for cx, cy in corners:
-        ids.append(mesh.add_vertex(
-            (center[0] + cx, center[1] + cy + cx * tilt, center[2]),
-            (0.0, 0.0, 1.0),
-            (0.5 + cx / (2.0 * half_width), 0.5 - cy / (2.0 * half_height)),
-        ))
+        ids.append(
+            mesh.add_vertex(
+                (center[0] + cx, center[1] + cy + cx * tilt, center[2]),
+                (0.0, 0.0, 1.0),
+                (0.5 + cx / (2.0 * half_width), 0.5 - cy / (2.0 * half_height)),
+            )
+        )
     mesh.add_triangle(ids[0], ids[1], ids[2])
     mesh.add_triangle(ids[0], ids[2], ids[3])
 
@@ -283,7 +294,7 @@ def build_parts():
 
     def hair_keep(direction):
         azimuth_front = max(direction[2], 0.0)  # 1 at the face front, 0 at the sides / back
-        cut = -0.62 + 0.86 * (azimuth_front ** 1.6)
+        cut = -0.62 + 0.86 * (azimuth_front**1.6)
         return direction[1] > cut
 
     def hair_color(direction):
@@ -291,8 +302,15 @@ def build_parts():
         return (1.0, 1.0, 1.0, 1.0 - 0.65 * tip)
 
     hair_radius = HEAD_RADIUS * 1.07
-    add_sphere(hair, (0.0, 0.004, -0.002), (hair_radius, hair_radius * 1.10, hair_radius), 48, 32,
-               keep_fn=hair_keep, color_fn=hair_color)
+    add_sphere(
+        hair,
+        (0.0, 0.004, -0.002),
+        (hair_radius, hair_radius * 1.10, hair_radius),
+        48,
+        32,
+        keep_fn=hair_keep,
+        color_fn=hair_color,
+    )
     parts.append(("Hair", "Kit_Hair_HAIR", hair))
 
     # Eyes (parallax iris discs) and eyebrows (alpha-blended quads) just in front of the face.
@@ -320,13 +338,53 @@ def build_parts():
 
 # ----------------------------------------------------------------------------- glTF writer
 MATERIALS = {
-    "Kit_Face_SKIN": {"pbrMetallicRoughness": {"baseColorFactor": [1.0, 0.86, 0.78, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.8}},
-    "Kit_Body_SKIN": {"pbrMetallicRoughness": {"baseColorFactor": [1.0, 0.86, 0.78, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.8}},
-    "Kit_Hair_HAIR": {"pbrMetallicRoughness": {"baseColorFactor": [0.36, 0.20, 0.42, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.45}, "doubleSided": True},
-    "Kit_EyeIris_EYE": {"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0, "roughnessFactor": 0.3}},
-    "Kit_FaceBrow_FACE": {"pbrMetallicRoughness": {"baseColorFactor": [0.09, 0.05, 0.11, 0.95], "metallicFactor": 0.0, "roughnessFactor": 0.9}, "alphaMode": "BLEND"},
-    "Kit_Tops_CLOTH": {"pbrMetallicRoughness": {"baseColorFactor": [0.90, 0.92, 0.98, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.55}},
-    "Kit_Buckle_METAL": {"pbrMetallicRoughness": {"baseColorFactor": [1.0, 0.80, 0.42, 1.0], "metallicFactor": 1.0, "roughnessFactor": 0.28}},
+    "Kit_Face_SKIN": {
+        "pbrMetallicRoughness": {
+            "baseColorFactor": [1.0, 0.86, 0.78, 1.0],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.8,
+        }
+    },
+    "Kit_Body_SKIN": {
+        "pbrMetallicRoughness": {
+            "baseColorFactor": [1.0, 0.86, 0.78, 1.0],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.8,
+        }
+    },
+    "Kit_Hair_HAIR": {
+        "pbrMetallicRoughness": {
+            "baseColorFactor": [0.36, 0.20, 0.42, 1.0],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.45,
+        },
+        "doubleSided": True,
+    },
+    "Kit_EyeIris_EYE": {
+        "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0, "roughnessFactor": 0.3}
+    },
+    "Kit_FaceBrow_FACE": {
+        "pbrMetallicRoughness": {
+            "baseColorFactor": [0.09, 0.05, 0.11, 0.95],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.9,
+        },
+        "alphaMode": "BLEND",
+    },
+    "Kit_Tops_CLOTH": {
+        "pbrMetallicRoughness": {
+            "baseColorFactor": [0.90, 0.92, 0.98, 1.0],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.55,
+        }
+    },
+    "Kit_Buckle_METAL": {
+        "pbrMetallicRoughness": {
+            "baseColorFactor": [1.0, 0.80, 0.42, 1.0],
+            "metallicFactor": 1.0,
+            "roughnessFactor": 0.28,
+        }
+    },
 }
 
 
@@ -358,21 +416,33 @@ def write_gltf(parts):
         maxs = [max(p[i] for p in mesh.positions) for i in range(3)]
         pos_acc = push_accessor(
             push_view(b"".join(struct.pack("<3f", *p) for p in mesh.positions), 34962),
-            5126, vertex_count, "VEC3", {"min": mins, "max": maxs})
+            5126,
+            vertex_count,
+            "VEC3",
+            {"min": mins, "max": maxs},
+        )
         nrm_acc = push_accessor(
-            push_view(b"".join(struct.pack("<3f", *n) for n in mesh.normals), 34962), 5126, vertex_count, "VEC3")
+            push_view(b"".join(struct.pack("<3f", *n) for n in mesh.normals), 34962), 5126, vertex_count, "VEC3"
+        )
         uv_acc = push_accessor(
-            push_view(b"".join(struct.pack("<2f", *uv) for uv in mesh.uvs), 34962), 5126, vertex_count, "VEC2")
+            push_view(b"".join(struct.pack("<2f", *uv) for uv in mesh.uvs), 34962), 5126, vertex_count, "VEC2"
+        )
         attributes = {"POSITION": pos_acc, "NORMAL": nrm_acc, "TEXCOORD_0": uv_acc}
         if any(color != (1.0, 1.0, 1.0, 1.0) for color in mesh.colors):
             attributes["COLOR_0"] = push_accessor(
-                push_view(b"".join(struct.pack("<4f", *c) for c in mesh.colors), 34962), 5126, vertex_count, "VEC4")
+                push_view(b"".join(struct.pack("<4f", *c) for c in mesh.colors), 34962), 5126, vertex_count, "VEC4"
+            )
         idx_acc = push_accessor(
-            push_view(b"".join(struct.pack("<I", i) for i in mesh.indices), 34963), 5125, len(mesh.indices), "SCALAR")
-        meshes.append({
-            "name": name,
-            "primitives": [{"attributes": attributes, "indices": idx_acc, "material": material_names.index(material_name)}],
-        })
+            push_view(b"".join(struct.pack("<I", i) for i in mesh.indices), 34963), 5125, len(mesh.indices), "SCALAR"
+        )
+        meshes.append(
+            {
+                "name": name,
+                "primitives": [
+                    {"attributes": attributes, "indices": idx_acc, "material": material_names.index(material_name)}
+                ],
+            }
+        )
         nodes.append({"name": name, "mesh": len(meshes) - 1})
 
     gltf = {
@@ -405,10 +475,18 @@ COOK_SIDECAR = {
         {"match": "Kit_Hair_HAIR", "role": "Hair"},
         {"match": "Kit_EyeIris_EYE", "role": "Eye", "eye_parallax": True},
         {"match": "Kit_FaceBrow_FACE", "role": "Brow"},
-        {"match": "Kit_Tops_CLOTH", "role": "Cloth", "ramp": "ramp_cloth.png",
-         "outline_color": [0.20, 0.22, 0.45, 1.0]},
-        {"match": "Kit_Buckle_METAL", "role": "Metal", "matcap": "matcap_gold.png",
-         "toon_params": [0.6, 1.0, 1.0, 1.0]},
+        {
+            "match": "Kit_Tops_CLOTH",
+            "role": "Cloth",
+            "ramp": "ramp_cloth.png",
+            "outline_color": [0.20, 0.22, 0.45, 1.0],
+        },
+        {
+            "match": "Kit_Buckle_METAL",
+            "role": "Metal",
+            "matcap": "matcap_gold.png",
+            "toon_params": [0.6, 1.0, 1.0, 1.0],
+        },
     ],
 }
 

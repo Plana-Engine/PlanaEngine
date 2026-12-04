@@ -63,7 +63,7 @@ def _starts_object(tokens, index):
     """True when tokens[index] is a type name followed by '{' or by an object name and '{'."""
     if index + 1 < len(tokens) and tokens[index + 1][0] == "{":
         return True
-    return (index + 2 < len(tokens) and tokens[index + 1][0] in ("id", "num") and tokens[index + 2][0] == "{")
+    return index + 2 < len(tokens) and tokens[index + 1][0] in ("id", "num") and tokens[index + 2][0] == "{"
 
 
 def parse_x(text):
@@ -104,7 +104,7 @@ def parse_x(text):
             token_kind, value = tokens[index]
             if token_kind == "{":  # {Name} reference (or {<guid>} which we ignore)
                 end = skip_block(index)
-                inner = tokens[index + 1:end - 1]
+                inner = tokens[index + 1 : end - 1]
                 if len(inner) == 1 and inner[0][0] == "id":
                     obj.children.append(("ref", inner[0][1]))
                 index = end
@@ -136,7 +136,7 @@ def parse_x(text):
 
 # ---------------------------------------------------------------------------------------------- mesh data
 def _ints(values, start, count):
-    return [int(v) for v in values[start:start + count]], start + count
+    return [int(v) for v in values[start : start + count]], start + count
 
 
 def _faces(values, start):
@@ -161,8 +161,11 @@ IDENTITY = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0
 
 def _transform_point(m, p):
     x, y, z = p
-    return (x * m[0] + y * m[4] + z * m[8] + m[12], x * m[1] + y * m[5] + z * m[9] + m[13],
-            x * m[2] + y * m[6] + z * m[10] + m[14])
+    return (
+        x * m[0] + y * m[4] + z * m[8] + m[12],
+        x * m[1] + y * m[5] + z * m[9] + m[13],
+        x * m[2] + y * m[6] + z * m[10] + m[14],
+    )
 
 
 def _transform_normal(m, n):
@@ -189,6 +192,7 @@ class Material:
 
 def collect_meshes(objects):
     """Yields (Mesh object, world matrix) for every mesh, walking nested frames."""
+
     def walk(obj, matrix):
         if obj.kind == "Mesh":
             yield obj, matrix
@@ -211,7 +215,7 @@ def collect_meshes(objects):
 def read_mesh(mesh, matrix, named_materials):
     values = mesh.values
     vertex_count = int(values[0])
-    positions = [_transform_point(matrix, tuple(values[1 + i * 3:4 + i * 3])) for i in range(vertex_count)]
+    positions = [_transform_point(matrix, tuple(values[1 + i * 3 : 4 + i * 3])) for i in range(vertex_count)]
     faces, _ = _faces(values, 1 + vertex_count * 3)
 
     normals, normal_faces, uvs = None, None, None
@@ -221,7 +225,7 @@ def read_mesh(mesh, matrix, named_materials):
             continue
         if child.kind == "MeshNormals":
             count = int(child.values[0])
-            normals = [_transform_normal(matrix, tuple(child.values[1 + i * 3:4 + i * 3])) for i in range(count)]
+            normals = [_transform_normal(matrix, tuple(child.values[1 + i * 3 : 4 + i * 3])) for i in range(count)]
             normal_faces, _ = _faces(child.values, 1 + count * 3)
         elif child.kind == "MeshTextureCoords":
             count = int(child.values[0])
@@ -294,7 +298,8 @@ def convert(input_path, output_dir, name):
     report = []
     for mesh_index, (mesh, matrix) in enumerate(meshes):
         positions, faces, normals, normal_faces, uvs, face_materials, materials = read_mesh(
-            mesh, matrix, named_materials)
+            mesh, matrix, named_materials
+        )
         by_material = {}
         for face_index, face in enumerate(faces):
             by_material.setdefault(face_materials[face_index], []).append(face_index)
@@ -304,16 +309,21 @@ def convert(input_path, output_dir, name):
             for face_index in by_material[material_index]:
                 face = faces[face_index]
                 normal_face = normal_faces[face_index] if normal_faces is not None else None
-                corners = [(face[i], normal_face[i] if normal_face is not None and i < len(normal_face) else -1)
-                           for i in range(len(face))]
+                corners = [
+                    (face[i], normal_face[i] if normal_face is not None and i < len(normal_face) else -1)
+                    for i in range(len(face))
+                ]
                 for k in range(1, len(corners) - 1):
                     a, b, c = corners[0], corners[k], corners[k + 1]
                     if normals is not None and a[1] >= 0:
                         pa, pb, pc = positions[a[0]], positions[b[0]], positions[c[0]]
                         e1 = [pb[i] - pa[i] for i in range(3)]
                         e2 = [pc[i] - pa[i] for i in range(3)]
-                        cross = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2],
-                                 e1[0] * e2[1] - e1[1] * e2[0])
+                        cross = (
+                            e1[1] * e2[2] - e1[2] * e2[1],
+                            e1[2] * e2[0] - e1[0] * e2[2],
+                            e1[0] * e2[1] - e1[1] * e2[0],
+                        )
                         n = normals[a[1]]
                         winding_total += 1
                         winding_agree += (cross[0] * n[0] + cross[1] * n[1] + cross[2] * n[2]) > 0.0
@@ -328,18 +338,36 @@ def convert(input_path, output_dir, name):
             out_positions = [to_gltf_vec(positions[p]) for p, _ in order]
             attributes = {
                 "POSITION": builder.add_accessor(
-                    b"".join(struct.pack("<3f", *p) for p in out_positions), 5126, len(order), "VEC3", 34962,
-                    {"min": [min(p[i] for p in out_positions) for i in range(3)],
-                     "max": [max(p[i] for p in out_positions) for i in range(3)]}),
+                    b"".join(struct.pack("<3f", *p) for p in out_positions),
+                    5126,
+                    len(order),
+                    "VEC3",
+                    34962,
+                    {
+                        "min": [min(p[i] for p in out_positions) for i in range(3)],
+                        "max": [max(p[i] for p in out_positions) for i in range(3)],
+                    },
+                ),
             }
             if normals is not None:
                 attributes["NORMAL"] = builder.add_accessor(
-                    b"".join(struct.pack("<3f", *to_gltf_vec(normals[n] if n >= 0 else (0.0, 1.0, 0.0), 1.0))
-                             for _, n in order), 5126, len(order), "VEC3", 34962)
+                    b"".join(
+                        struct.pack("<3f", *to_gltf_vec(normals[n] if n >= 0 else (0.0, 1.0, 0.0), 1.0))
+                        for _, n in order
+                    ),
+                    5126,
+                    len(order),
+                    "VEC3",
+                    34962,
+                )
             if uvs is not None:
                 attributes["TEXCOORD_0"] = builder.add_accessor(
                     b"".join(struct.pack("<2f", *(uvs[p] if p < len(uvs) else (0.0, 0.0))) for p, _ in order),
-                    5126, len(order), "VEC2", 34962)
+                    5126,
+                    len(order),
+                    "VEC2",
+                    34962,
+                )
 
             texture = texture_for(material.texture) if uvs is not None else None
             is_blend = material.diffuse[3] < 0.99
@@ -367,15 +395,30 @@ def convert(input_path, output_dir, name):
                     image_of_uri[texture[0]] = len(gltf_textures) - 1
                 gltf_material["pbrMetallicRoughness"]["baseColorTexture"] = {"index": image_of_uri[texture[0]]}
             gltf_materials.append(gltf_material)
-            primitives.append({
-                "attributes": attributes,
-                "indices": builder.add_accessor(
-                    struct.pack(f"<{len(local_indices)}I", *local_indices), 5125, len(local_indices), "SCALAR",
-                    34963),
-                "material": len(gltf_materials) - 1,
-            })
-            report.append((mesh_index, material_index, gltf_name, len(order), len(local_indices) // 3,
-                           gltf_material.get("alphaMode", "OPAQUE"), material.texture or "-"))
+            primitives.append(
+                {
+                    "attributes": attributes,
+                    "indices": builder.add_accessor(
+                        struct.pack(f"<{len(local_indices)}I", *local_indices),
+                        5125,
+                        len(local_indices),
+                        "SCALAR",
+                        34963,
+                    ),
+                    "material": len(gltf_materials) - 1,
+                }
+            )
+            report.append(
+                (
+                    mesh_index,
+                    material_index,
+                    gltf_name,
+                    len(order),
+                    len(local_indices) // 3,
+                    gltf_material.get("alphaMode", "OPAQUE"),
+                    material.texture or "-",
+                )
+            )
 
     gltf = {
         "asset": {"version": "2.0", "generator": "PlanaEngine scripts/convert_x_to_gltf.py"},

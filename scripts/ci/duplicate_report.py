@@ -26,14 +26,19 @@ JSCPD = "jscpd@4.3.0"
 ROOT = Path(__file__).resolve().parents[2]
 SCAN_DIRS = ["engine", "games", "tools", "scripts"]
 ARGS = [
-    "--formats-exts", "cpp:cpp,h,hpp;c:slang;python:py",
-    "--min-tokens", "50",
+    "--formats-exts",
+    "cpp:cpp,h,hpp;c:slang;python:py",
+    "--min-tokens",
+    "50",
     # jscpd silently skips files over 1000 lines by default, which hides the largest (most clone-prone) files.
-    "--max-lines", "100000",
-    "--max-size", "4mb",
+    "--max-lines",
+    "100000",
+    "--max-size",
+    "4mb",
     "--gitignore",
     "--silent",
-    "--reporters", "json",
+    "--reporters",
+    "json",
 ]
 MAX_LISTED = 40
 
@@ -59,8 +64,7 @@ def location(f: dict) -> str:
 
 def build_markdown(data: dict, seconds: float) -> str:
     clones = data.get("duplicates", [])
-    cross = sorted((c for c in clones if c["firstFile"]["name"] != c["secondFile"]["name"]),
-                   key=lambda c: -c["tokens"])
+    cross = sorted((c for c in clones if c["firstFile"]["name"] != c["secondFile"]["name"]), key=lambda c: -c["tokens"])
     same = [c for c in clones if c["firstFile"]["name"] == c["secondFile"]["name"]]
     total = data["statistics"]["total"]
 
@@ -75,11 +79,16 @@ def build_markdown(data: dict, seconds: float) -> str:
         "",
     ]
     if cross:
-        lines += ["### Copies across files (largest first)", "", "| Lines | Tokens | First | Second |",
-                  "|---:|---:|---|---|"]
+        lines += [
+            "### Copies across files (largest first)",
+            "",
+            "| Lines | Tokens | First | Second |",
+            "|---:|---:|---|---|",
+        ]
         for c in cross[:MAX_LISTED]:
-            lines.append(f"| {c['lines']} | {c['tokens']} | `{location(c['firstFile'])}` | "
-                         f"`{location(c['secondFile'])}` |")
+            lines.append(
+                f"| {c['lines']} | {c['tokens']} | `{location(c['firstFile'])}` | `{location(c['secondFile'])}` |"
+            )
         if len(cross) > MAX_LISTED:
             lines.append(f"\n...and {len(cross) - MAX_LISTED} more.")
         lines.append("")

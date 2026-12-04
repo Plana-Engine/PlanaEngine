@@ -58,8 +58,22 @@ BONES = [
     ("右足", (-1, 9.5, 0), 1, 0, 0x001E, {}),
     ("右ひざ", (-1, 5, -0.2), 5, 0, 0x001E, {}),
     ("右足首", (-1, 1, 0), 6, 0, 0x001E, {}),
-    ("左足ＩＫ", (1, 1, 0), 0, 1, 0x003E, {"ik": (4, 40, 2.0, [(3, ((-180 * DEG, 0, 0), (-0.5 * DEG, 0, 0))), (2, None)])}),
-    ("右足ＩＫ", (-1, 1, 0), 0, 1, 0x003E, {"ik": (7, 40, 2.0, [(6, ((-180 * DEG, 0, 0), (-0.5 * DEG, 0, 0))), (5, None)])}),
+    (
+        "左足ＩＫ",
+        (1, 1, 0),
+        0,
+        1,
+        0x003E,
+        {"ik": (4, 40, 2.0, [(3, ((-180 * DEG, 0, 0), (-0.5 * DEG, 0, 0))), (2, None)])},
+    ),
+    (
+        "右足ＩＫ",
+        (-1, 1, 0),
+        0,
+        1,
+        0x003E,
+        {"ik": (7, 40, 2.0, [(6, ((-180 * DEG, 0, 0), (-0.5 * DEG, 0, 0))), (5, None)])},
+    ),
     ("左ひざ補助", (1, 5, 0), 3, 2, 0x001E | 0x0100 | 0x0080 | 0x1000, {"append": (3, 0.5)}),
 ]
 MORPHS = [
@@ -80,8 +94,19 @@ RIGID_BODIES = [
     ("髪2", 2, 2, 0xFFFB, 2, (0.3, 2.0, 0), (0, 9, 1), (0, 0, 0), 2),
 ]
 JOINTS = [
-    ("髪1-頭", 0, 1, (0, 11.5, 1), (0, 0, 0), (0, 0, -1), (0, 0, 2), (-0.5, -0.25, -1), (0.5, 0.75, 1),
-     (0, 0, 0), (10, 20, 30)),
+    (
+        "髪1-頭",
+        0,
+        1,
+        (0, 11.5, 1),
+        (0, 0, 0),
+        (0, 0, -1),
+        (0, 0, 2),
+        (-0.5, -0.25, -1),
+        (0.5, 0.75, 1),
+        (0, 0, 0),
+        (10, 20, 30),
+    ),
     ("髪2-髪1", 1, 2, (0, 10, 1), (0, 0, 0), (0, 0, 0), (0, 0, 0), (-0.1, 0, 0), (0.1, 0, 0), (0, 0, 0), (0, 0, 0)),
 ]
 
@@ -284,9 +309,20 @@ class PmxRoundTripTest(unittest.TestCase):
         self.assertEqual(layers["左ひざ補助"], (2, True))
 
     def test_append_bone(self):
-        self.assertEqual(self.rig["append"], [{
-            "node": 11, "name": "左ひざ補助", "source": 4, "ratio": 0.5, "rotation": True, "translation": False,
-            "local": True}])
+        self.assertEqual(
+            self.rig["append"],
+            [
+                {
+                    "node": 11,
+                    "name": "左ひざ補助",
+                    "source": 4,
+                    "ratio": 0.5,
+                    "rotation": True,
+                    "translation": False,
+                    "local": True,
+                }
+            ],
+        )
 
     def test_rigid_bodies_and_joints_in_engine_frame(self):
         bodies = self.rig["rigid_bodies"]
@@ -325,16 +361,19 @@ class PmxRoundTripTest(unittest.TestCase):
         self.assertEqual(morphs["材質"]["materials"][0]["operation"], "add")
 
     def test_sidecar_summary(self):
-        self.assertEqual(self.sidecar["mmd"], {
-            "bones": len(BONES), "ik": 2, "append": 1, "rigid_bodies": 3, "joints": 2, "morphs": len(MORPHS)})
+        self.assertEqual(
+            self.sidecar["mmd"],
+            {"bones": len(BONES), "ik": 2, "append": 1, "rigid_bodies": 3, "joints": 2, "morphs": len(MORPHS)},
+        )
         self.assertTrue(self.sidecar["outline_normals"])
 
     def test_dynamic_rigid_bodies_become_spring_chains(self):
         spring_ext = self.gltf["extensions"]["VRMC_springBone"]
         self.assertEqual(self.gltf["extensionsUsed"], ["VRMC_springBone"])
         # 頭 (kinematic sphere on 腰) is the only collider: offset is the body center in 腰's node space.
-        self.assertEqual(spring_ext["colliders"], [
-            {"node": 2, "shape": {"sphere": {"offset": [0.0, 0.16, 0.0], "radius": 0.08}}}])
+        self.assertEqual(
+            spring_ext["colliders"], [{"node": 2, "shape": {"sphere": {"offset": [0.0, 0.16, 0.0], "radius": 0.08}}}]
+        )
         self.assertEqual(spring_ext["colliderGroups"], [{"name": "mmd_group_0", "colliders": [0]}])
         # 腰 (髪1) -> 左足 (髪2) -> 左ひざ (first child, tail only).
         self.assertEqual(len(spring_ext["springs"]), 1)
@@ -353,10 +392,18 @@ class PmxRoundTripTest(unittest.TestCase):
         self.assertNotIn("extras", tail)
 
 
-def make_body(bone, mode, shape=0, size=(1.0, 0.0, 0.0), position=(0, 0, 0), rotation=(0, 0, 0), group=0,
-              mask=0xFFFF):
-    return types.SimpleNamespace(bone=bone, mode=mode, shape=shape, size=size, position=position, rotation=rotation,
-                                 group=group, collision_mask=mask, angular_damping=0.9)
+def make_body(bone, mode, shape=0, size=(1.0, 0.0, 0.0), position=(0, 0, 0), rotation=(0, 0, 0), group=0, mask=0xFFFF):
+    return types.SimpleNamespace(
+        bone=bone,
+        mode=mode,
+        shape=shape,
+        size=size,
+        position=position,
+        rotation=rotation,
+        group=group,
+        collision_mask=mask,
+        angular_damping=0.9,
+    )
 
 
 def make_bone(name, parent, position):
@@ -370,8 +417,12 @@ class RigidSpringTest(unittest.TestCase):
         return convert_pmx_to_gltf.build_spring_extension(model, [index + 1 for index in range(len(bones))], names)
 
     def test_colliders_containing_rest_tails_are_kept(self):
-        bones = [make_bone("頭", -1, (0, 10, 0)), make_bone("髪", 0, (0, 9, 1)), make_bone("髪先", 1, (0, 7, 1)),
-                 make_bone("下半身", -1, (0, 6, 0))]
+        bones = [
+            make_bone("頭", -1, (0, 10, 0)),
+            make_bone("髪", 0, (0, 9, 1)),
+            make_bone("髪先", 1, (0, 7, 1)),
+            make_bone("下半身", -1, (0, 6, 0)),
+        ]
         bodies = [
             make_body(0, 0, 0, (0.5, 0, 0), (0, 10, 0), group=0),  # head sphere: clear of the hair
             make_body(3, 0, 0, (2.0, 0, 0), (0, 6.5, 0.5), group=1),  # hip sphere containing the hair tip
@@ -388,17 +439,30 @@ class RigidSpringTest(unittest.TestCase):
 
     def test_link_side_strands_ties_named_neighbor_chains(self):
         # Hips with two skirt strands and a coat strand; sideways joints tie skirt-skirt and skirt-coat.
-        bones = [make_bone("下半身", -1, (0, 10, 0)), make_bone("Q_0", 0, (0, 9, 1)), make_bone("Q_0先", 1, (0, 6, 1)),
-                 make_bone("Q_1", 0, (1, 9, 1)), make_bone("Q_1先", 3, (1, 6, 1)),
-                 make_bone("BX_0", 0, (2, 9, 1)), make_bone("BX_0先", 5, (2, 6, 1))]
+        bones = [
+            make_bone("下半身", -1, (0, 10, 0)),
+            make_bone("Q_0", 0, (0, 9, 1)),
+            make_bone("Q_0先", 1, (0, 6, 1)),
+            make_bone("Q_1", 0, (1, 9, 1)),
+            make_bone("Q_1先", 3, (1, 6, 1)),
+            make_bone("BX_0", 0, (2, 9, 1)),
+            make_bone("BX_0先", 5, (2, 6, 1)),
+        ]
         bodies = [make_body(0, 0), make_body(1, 1), make_body(3, 1), make_body(5, 1)]
-        joints = [types.SimpleNamespace(rigid_a=a, rigid_b=b, rotation_min=(-1, 0, 0), rotation_max=(1, 0, 0),
-                                        spring_rotation=(0, 0, 0)) for a, b in ((0, 1), (0, 2), (0, 3), (1, 2), (2, 3))]
+        joints = [
+            types.SimpleNamespace(
+                rigid_a=a, rigid_b=b, rotation_min=(-1, 0, 0), rotation_max=(1, 0, 0), spring_rotation=(0, 0, 0)
+            )
+            for a, b in ((0, 1), (0, 2), (0, 3), (1, 2), (2, 3))
+        ]
         ext = self.build(bones, bodies, joints)
         model = types.SimpleNamespace(bones=bones, rigid_bodies=bodies, joints=joints)
         convert_pmx_to_gltf.link_side_strands(model, [index + 1 for index in range(len(bones))], ext, "Q_")
-        sides = {joint["node"]: joint.get("extras", {}).get("plana", {}).get("sideJoints")
-                 for spring in ext["springs"] for joint in spring["joints"]}
+        sides = {
+            joint["node"]: joint.get("extras", {}).get("plana", {}).get("sideJoints")
+            for spring in ext["springs"]
+            for joint in spring["joints"]
+        }
         self.assertEqual((sides[2], sides[4], sides[6]), ([4], [2], None))
 
     def test_box_and_capsule_colliders_follow_body_rotation(self):
@@ -424,10 +488,12 @@ class RigidSpringTest(unittest.TestCase):
     def test_locked_and_free_joint_limits(self):
         bones = [make_bone("a", -1, (0, 0, 0)), make_bone("b", 0, (0, -1, 0)), make_bone("c", 1, (0, -2, 0))]
         bodies = [make_body(0, 0), make_body(0, 1, group=1), make_body(1, 2, group=1)]
-        locked = types.SimpleNamespace(rigid_a=0, rigid_b=1, rotation_min=(0, 0, 0), rotation_max=(0, 0, 0),
-                                       spring_rotation=(500, 500, 500))
-        free = types.SimpleNamespace(rigid_a=1, rigid_b=2, rotation_min=(-4, 0, 0), rotation_max=(4, 0, 0),
-                                     spring_rotation=(0, 0, 0))
+        locked = types.SimpleNamespace(
+            rigid_a=0, rigid_b=1, rotation_min=(0, 0, 0), rotation_max=(0, 0, 0), spring_rotation=(500, 500, 500)
+        )
+        free = types.SimpleNamespace(
+            rigid_a=1, rigid_b=2, rotation_min=(-4, 0, 0), rotation_max=(4, 0, 0), spring_rotation=(0, 0, 0)
+        )
         ext = self.build(bones, bodies, [locked, free])
         joints = ext["springs"][0]["joints"]
         # A joint with no rotation range flexes a little like Bullet's soft constraint: small cone, no gravity.
@@ -444,15 +510,24 @@ class RigidSpringTest(unittest.TestCase):
 
     def test_locked_chain_bodies_collide_with_other_chains(self):
         # Hips, a coat flap locked by zero-range joints (group 4) and a free skirt strand (group 2) under it.
-        bones = [make_bone("下半身", -1, (0, 10, 0)), make_bone("コート", 0, (0, 9, 2)), make_bone("コート先", 1, (0, 5, 2)),
-                 make_bone("スカート", 0, (0, 9, 1)), make_bone("スカート先", 3, (0, 6, 1))]
-        bodies = [make_body(0, 0, 0, (1.0, 0, 0), (0, 10, 0), group=0),
-                  make_body(1, 1, 2, (0.3, 3.0, 0), (0, 7, 2), group=4, mask=0xFFEF),
-                  make_body(3, 1, 2, (0.2, 2.0, 0), (0, 7.5, 1), group=2, mask=0xFFFB)]
-        locked = types.SimpleNamespace(rigid_a=0, rigid_b=1, rotation_min=(0, 0, 0), rotation_max=(0, 0, 0),
-                                       spring_rotation=(0, 0, 0))
-        free = types.SimpleNamespace(rigid_a=0, rigid_b=2, rotation_min=(-1, 0, 0), rotation_max=(1, 0, 0),
-                                     spring_rotation=(0, 0, 0))
+        bones = [
+            make_bone("下半身", -1, (0, 10, 0)),
+            make_bone("コート", 0, (0, 9, 2)),
+            make_bone("コート先", 1, (0, 5, 2)),
+            make_bone("スカート", 0, (0, 9, 1)),
+            make_bone("スカート先", 3, (0, 6, 1)),
+        ]
+        bodies = [
+            make_body(0, 0, 0, (1.0, 0, 0), (0, 10, 0), group=0),
+            make_body(1, 1, 2, (0.3, 3.0, 0), (0, 7, 2), group=4, mask=0xFFEF),
+            make_body(3, 1, 2, (0.2, 2.0, 0), (0, 7.5, 1), group=2, mask=0xFFFB),
+        ]
+        locked = types.SimpleNamespace(
+            rigid_a=0, rigid_b=1, rotation_min=(0, 0, 0), rotation_max=(0, 0, 0), spring_rotation=(0, 0, 0)
+        )
+        free = types.SimpleNamespace(
+            rigid_a=0, rigid_b=2, rotation_min=(-1, 0, 0), rotation_max=(1, 0, 0), spring_rotation=(0, 0, 0)
+        )
         ext = self.build(bones, bodies, [locked, free])
         self.assertEqual([group["name"] for group in ext["colliderGroups"]], ["mmd_group_0", "mmd_group_4"])
         self.assertEqual(ext["colliders"][1]["node"], 2)  # the coat body, on its own bone
@@ -461,8 +536,11 @@ class RigidSpringTest(unittest.TestCase):
         self.assertEqual(skirt["colliderGroups"], [0, 1])  # the skirt is held under the coat
 
     def test_models_without_dynamic_bodies_use_bone_name_prefixes(self):
-        bones = [make_bone("頭", -1, (0, 10, 0)), make_bone("Ext_Hair1", 0, (0, 9, 1)),
-                 make_bone("Ext_Hair2", 1, (0, 8, 1))]
+        bones = [
+            make_bone("頭", -1, (0, 10, 0)),
+            make_bone("Ext_Hair1", 0, (0, 9, 1)),
+            make_bone("Ext_Hair2", 1, (0, 8, 1)),
+        ]
         ext = self.build(bones, [make_body(0, 0)])
         self.assertEqual(len(ext["springs"]), 1)
         self.assertEqual([joint["node"] for joint in ext["springs"][0]["joints"]], [2, 3])
@@ -475,7 +553,7 @@ def read_png(data):
     offset, idat, header = 8, b"", None
     while offset < len(data):
         length, kind = struct.unpack_from(">I4s", data, offset)
-        payload = data[offset + 8: offset + 8 + length]
+        payload = data[offset + 8 : offset + 8 + length]
         if kind == b"IHDR":
             header = struct.unpack(">IIBBBBB", payload)
         elif kind == b"IDAT":
@@ -485,8 +563,8 @@ def read_png(data):
     channels = 4 if color_type == 6 else 3
     raw = zlib.decompress(idat)
     stride = width * channels + 1
-    rows = [raw[y * stride + 1:(y + 1) * stride] for y in range(height)]
-    pixels = [[tuple(row[x * channels:(x + 1) * channels]) for x in range(width)] for row in rows]
+    rows = [raw[y * stride + 1 : (y + 1) * stride] for y in range(height)]
+    pixels = [[tuple(row[x * channels : (x + 1) * channels]) for x in range(width)] for row in rows]
     return width, height, channels, pixels
 
 
@@ -495,8 +573,9 @@ def make_bmp(width, height, bpp, rows_bottom_up, palette=None, top_down=False):
     pixels = b"".join(row + b"\0" * (stride - len(row)) for row in rows_bottom_up)
     palette_bytes = b"".join(bytes((b, g, r, 0)) for (r, g, b) in (palette or []))
     offset = 14 + 40 + len(palette_bytes)
-    header = struct.pack("<IiiHHIIiiII", 40, width, -height if top_down else height, 1, bpp, 0, len(pixels), 0, 0,
-                         len(palette or []), 0)
+    header = struct.pack(
+        "<IiiHHIIiiII", 40, width, -height if top_down else height, 1, bpp, 0, len(pixels), 0, 0, len(palette or []), 0
+    )
     return b"BM" + struct.pack("<IHHI", offset + len(pixels), 0, 0, offset) + header + palette_bytes + pixels
 
 
@@ -562,7 +641,6 @@ class BmpTgaToPngTest(unittest.TestCase):
             bmp_tga_to_png.decode_tga(make_tga(32, 1, 1, 24, b"\0\0\0"))
 
 
-
 class SourceConventionTest(unittest.TestCase):
     """The MMD mirror here must give the same answers as the cooker's SourceConventions.h
     (tests/TestSourceConventions.cpp uses the same numbers; AGENTS.md rule `source-conventions`)."""
@@ -582,6 +660,7 @@ class SourceConventionTest(unittest.TestCase):
         self.assertAlmostEqual(engine[1], -math.sin(half))
         self.assertAlmostEqual(engine[3], math.cos(half))
         self.assertEqual(convert_pmx_to_gltf.mirror_euler((0.1, 0.2, 0.3)), (-0.1, -0.2, 0.3))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

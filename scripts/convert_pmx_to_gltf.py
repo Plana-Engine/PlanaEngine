@@ -52,19 +52,47 @@ MMD_UNIT_TO_METERS = 0.08
 
 # MMD standard bone names -> VRM humanoid names recognized by the cooker's HumanoidAutoMapper.
 HUMANOID_BONE_NAMES = {
-    "腰": "Hips", "上半身": "Spine", "上半身3": "Chest", "上半身2": "UpperChest",
-    "首": "Neck", "頭": "Head", "左目": "LeftEye", "右目": "RightEye",
-    "左肩": "LeftShoulder", "左腕": "LeftUpperArm", "左ひじ": "LeftLowerArm", "左手首": "LeftHand",
-    "右肩": "RightShoulder", "右腕": "RightUpperArm", "右ひじ": "RightLowerArm", "右手首": "RightHand",
-    "左足": "LeftUpperLeg", "左ひざ": "LeftLowerLeg", "左足首": "LeftFoot", "左つま先": "LeftToes",
-    "右足": "RightUpperLeg", "右ひざ": "RightLowerLeg", "右足首": "RightFoot", "右つま先": "RightToes",
+    "腰": "Hips",
+    "上半身": "Spine",
+    "上半身3": "Chest",
+    "上半身2": "UpperChest",
+    "首": "Neck",
+    "頭": "Head",
+    "左目": "LeftEye",
+    "右目": "RightEye",
+    "左肩": "LeftShoulder",
+    "左腕": "LeftUpperArm",
+    "左ひじ": "LeftLowerArm",
+    "左手首": "LeftHand",
+    "右肩": "RightShoulder",
+    "右腕": "RightUpperArm",
+    "右ひじ": "RightLowerArm",
+    "右手首": "RightHand",
+    "左足": "LeftUpperLeg",
+    "左ひざ": "LeftLowerLeg",
+    "左足首": "LeftFoot",
+    "左つま先": "LeftToes",
+    "右足": "RightUpperLeg",
+    "右ひざ": "RightLowerLeg",
+    "右足首": "RightFoot",
+    "右つま先": "RightToes",
 }
 FINGER_NAMES = {
-    "親指０": "ThumbMetacarpal", "親指１": "ThumbProximal", "親指２": "ThumbDistal",
-    "人指１": "IndexProximal", "人指２": "IndexIntermediate", "人指３": "IndexDistal",
-    "中指１": "MiddleProximal", "中指２": "MiddleIntermediate", "中指３": "MiddleDistal",
-    "薬指１": "RingProximal", "薬指２": "RingIntermediate", "薬指３": "RingDistal",
-    "小指１": "LittleProximal", "小指２": "LittleIntermediate", "小指３": "LittleDistal",
+    "親指０": "ThumbMetacarpal",
+    "親指１": "ThumbProximal",
+    "親指２": "ThumbDistal",
+    "人指１": "IndexProximal",
+    "人指２": "IndexIntermediate",
+    "人指３": "IndexDistal",
+    "中指１": "MiddleProximal",
+    "中指２": "MiddleIntermediate",
+    "中指３": "MiddleDistal",
+    "薬指１": "RingProximal",
+    "薬指２": "RingIntermediate",
+    "薬指３": "RingDistal",
+    "小指１": "LittleProximal",
+    "小指２": "LittleIntermediate",
+    "小指３": "LittleDistal",
 }
 for _side_jp, _side_en in (("左", "Left"), ("右", "Right")):
     for _jp, _en in FINGER_NAMES.items():
@@ -114,8 +142,7 @@ def mirror_angle_range(low, high):
 
 
 def mirror_translation_range(low, high, scale=MMD_UNIT_TO_METERS):
-    return ([low[0] * scale, low[1] * scale, -high[2] * scale],
-            [high[0] * scale, high[1] * scale, -low[2] * scale])
+    return ([low[0] * scale, low[1] * scale, -high[2] * scale], [high[0] * scale, high[1] * scale, -low[2] * scale])
 
 
 RIGID_SHAPES = ("sphere", "box", "capsule")
@@ -150,9 +177,16 @@ def build_mmd_rig(model, node_of_bone, target_of_morph):
     def rounded(values, digits=6):
         return [round(value, digits) for value in values]
 
-    bones = [{"node": node(index), "name": bone.name, "name_sjis": sjis_hex(bone.name), "layer": bone.layer,
-              "after_physics": bone.after_physics}
-             for index, bone in enumerate(model.bones)]
+    bones = [
+        {
+            "node": node(index),
+            "name": bone.name,
+            "name_sjis": sjis_hex(bone.name),
+            "layer": bone.layer,
+            "after_physics": bone.after_physics,
+        }
+        for index, bone in enumerate(model.bones)
+    ]
 
     ik_chains = []
     for index, bone in enumerate(model.bones):
@@ -165,46 +199,84 @@ def build_mmd_rig(model, node_of_bone, target_of_morph):
                 low, high = mirror_angle_range(link.limit_min, link.limit_max)
                 entry["limit_min"], entry["limit_max"] = rounded(low), rounded(high)
             links.append(entry)
-        ik_chains.append({"node": node(index), "name": bone.name, "target": node(bone.ik.target),
-                          "loop_count": bone.ik.loop_count, "limit_angle": round(bone.ik.limit_angle, 6),
-                          "links": links})
+        ik_chains.append(
+            {
+                "node": node(index),
+                "name": bone.name,
+                "target": node(bone.ik.target),
+                "loop_count": bone.ik.loop_count,
+                "limit_angle": round(bone.ik.limit_angle, 6),
+                "links": links,
+            }
+        )
 
-    append = [{"node": node(index), "name": bone.name, "source": node(bone.append_parent),
-               "ratio": round(bone.append_ratio, 6), "rotation": bone.append_rotation,
-               "translation": bone.append_translation, "local": bone.append_local}
-              for index, bone in enumerate(model.bones)
-              if (bone.append_rotation or bone.append_translation) and 0 <= bone.append_parent < len(model.bones)]
+    append = [
+        {
+            "node": node(index),
+            "name": bone.name,
+            "source": node(bone.append_parent),
+            "ratio": round(bone.append_ratio, 6),
+            "rotation": bone.append_rotation,
+            "translation": bone.append_translation,
+            "local": bone.append_local,
+        }
+        for index, bone in enumerate(model.bones)
+        if (bone.append_rotation or bone.append_translation) and 0 <= bone.append_parent < len(model.bones)
+    ]
 
     rigid_bodies = []
     for body in model.rigid_bodies:
         shape = RIGID_SHAPES[body.shape] if 0 <= body.shape < len(RIGID_SHAPES) else "sphere"
         size = [component * MMD_UNIT_TO_METERS for component in body.size]
         size = size[:1] if shape == "sphere" else size[:2] if shape == "capsule" else size
-        rigid_bodies.append({
-            "name": body.name, "node": node(body.bone), "group": body.group,
-            "collides_with": [group for group in range(16) if body.collision_mask & (1 << group)],
-            "shape": shape, "size": rounded(size), "position": rounded(to_gltf_vec(body.position)),
-            "rotation": rounded(mirror_euler(body.rotation)), "mass": body.mass,
-            "linear_damping": body.linear_damping, "angular_damping": body.angular_damping,
-            "restitution": body.restitution, "friction": body.friction,
-            "mode": RIGID_MODES[body.mode] if 0 <= body.mode < len(RIGID_MODES) else "dynamic"})
+        rigid_bodies.append(
+            {
+                "name": body.name,
+                "node": node(body.bone),
+                "group": body.group,
+                "collides_with": [group for group in range(16) if body.collision_mask & (1 << group)],
+                "shape": shape,
+                "size": rounded(size),
+                "position": rounded(to_gltf_vec(body.position)),
+                "rotation": rounded(mirror_euler(body.rotation)),
+                "mass": body.mass,
+                "linear_damping": body.linear_damping,
+                "angular_damping": body.angular_damping,
+                "restitution": body.restitution,
+                "friction": body.friction,
+                "mode": RIGID_MODES[body.mode] if 0 <= body.mode < len(RIGID_MODES) else "dynamic",
+            }
+        )
 
     joints = []
     for joint in model.joints:
         move_low, move_high = mirror_translation_range(joint.translation_min, joint.translation_max)
         turn_low, turn_high = mirror_angle_range(joint.rotation_min, joint.rotation_max)
-        joints.append({
-            "name": joint.name, "rigid_a": joint.rigid_a, "rigid_b": joint.rigid_b,
-            "position": rounded(to_gltf_vec(joint.position)), "rotation": rounded(mirror_euler(joint.rotation)),
-            "translation_min": rounded(move_low), "translation_max": rounded(move_high),
-            "rotation_min": rounded(turn_low), "rotation_max": rounded(turn_high),
-            "spring_translation": rounded(joint.spring_translation),
-            "spring_rotation": rounded(joint.spring_rotation)})
+        joints.append(
+            {
+                "name": joint.name,
+                "rigid_a": joint.rigid_a,
+                "rigid_b": joint.rigid_b,
+                "position": rounded(to_gltf_vec(joint.position)),
+                "rotation": rounded(mirror_euler(joint.rotation)),
+                "translation_min": rounded(move_low),
+                "translation_max": rounded(move_high),
+                "rotation_min": rounded(turn_low),
+                "rotation_max": rounded(turn_high),
+                "spring_translation": rounded(joint.spring_translation),
+                "spring_rotation": rounded(joint.spring_rotation),
+            }
+        )
 
     morphs = []
     for index, morph in enumerate(model.morphs):
-        entry = {"name": morph.name, "name_sjis": sjis_hex(morph.name), "name_en": morph.name_en,
-                 "panel": morph.panel, "kind": morph.kind_name}
+        entry = {
+            "name": morph.name,
+            "name_sjis": sjis_hex(morph.name),
+            "name_en": morph.name_en,
+            "panel": morph.panel,
+            "kind": morph.kind_name,
+        }
         if index in target_of_morph:
             entry["target"] = target_of_morph[index]
         elif morph.kind == 0:
@@ -214,14 +286,25 @@ def build_mmd_rig(model, node_of_bone, target_of_morph):
         elif morph.kind == 9:
             entry["members"] = [{"morph": child, "ratio": round(ratio, 6)} for child, ratio in morph.group_offsets]
         elif morph.kind == 2:
-            entry["bones"] = [{"node": node(offset.bone), "translation": rounded(to_gltf_vec(offset.translation)),
-                               "rotation": rounded(mirror_quaternion(offset.rotation))}
-                              for offset in morph.bone_offsets]
+            entry["bones"] = [
+                {
+                    "node": node(offset.bone),
+                    "translation": rounded(to_gltf_vec(offset.translation)),
+                    "rotation": rounded(mirror_quaternion(offset.rotation)),
+                }
+                for offset in morph.bone_offsets
+            ]
         elif morph.kind == 8:
-            entry["materials"] = [{
-                "material": offset.material, "operation": "add" if offset.operation == 1 else "multiply",
-                "diffuse": rounded(offset.diffuse), "edge_color": rounded(offset.edge_color),
-                "edge_size": round(offset.edge_size, 6)} for offset in morph.material_offsets]
+            entry["materials"] = [
+                {
+                    "material": offset.material,
+                    "operation": "add" if offset.operation == 1 else "multiply",
+                    "diffuse": rounded(offset.diffuse),
+                    "edge_color": rounded(offset.edge_color),
+                    "edge_size": round(offset.edge_size, 6),
+                }
+                for offset in morph.material_offsets
+            ]
         morphs.append(entry)
 
     return {
@@ -383,7 +466,9 @@ def rigid_joint_params(body, joint, rigid_locked_joints=False):
     rigid = False
     if joint is not None:
         spring = sum(abs(v) for v in joint.spring_rotation) / 3.0
-        stiffness = min(RIGID_SPRING_MAX_STIFFNESS, RIGID_SPRING_MIN_STIFFNESS + spring * RIGID_SPRING_STIFFNESS_PER_UNIT)
+        stiffness = min(
+            RIGID_SPRING_MAX_STIFFNESS, RIGID_SPRING_MIN_STIFFNESS + spring * RIGID_SPRING_STIFFNESS_PER_UNIT
+        )
         reach = max(abs(v) for v in tuple(joint.rotation_min) + tuple(joint.rotation_max))
         if rigid_joint_locked(joint):
             if rigid_locked_joints:
@@ -463,8 +548,9 @@ def build_rigid_spring_extension(model, node_of_bone, joint_names, rigid_locked_
         if (body.mode != 0 and index not in held_bodies) or not 0 <= body.bone < bone_count:
             continue
         segment = rigid_collider_segment(body)
-        colliders.append({"node": node_of_bone[body.bone],
-                          "shape": rigid_collider_shape(segment, model.bones[body.bone].position)})
+        colliders.append(
+            {"node": node_of_bone[body.bone], "shape": rigid_collider_shape(segment, model.bones[body.bone].position)}
+        )
         group_colliders.setdefault(body.group, []).append(len(colliders) - 1)
     group_order = sorted(group_colliders)
     collider_groups = [{"name": f"mmd_group_{group}", "colliders": group_colliders[group]} for group in group_order]
@@ -479,8 +565,9 @@ def build_rigid_spring_extension(model, node_of_bone, joint_names, rigid_locked_
             if body_index is None:
                 entry = {key: value for key, value in joints[-1].items() if key not in ("node", "extras")}
             else:
-                entry = rigid_joint_params(model.rigid_bodies[body_index], joint_of_body.get(body_index),
-                                           rigid_locked_joints)
+                entry = rigid_joint_params(
+                    model.rigid_bodies[body_index], joint_of_body.get(body_index), rigid_locked_joints
+                )
             joints.append({"node": node_of_bone[bone_index], **entry})
         root_body = model.rigid_bodies[dynamic_body_of_bone[chain[0]]]
         # Colliders that already overlap the chain at rest (MMD thigh bodies around a skirt) stay: the solver only
@@ -565,8 +652,17 @@ def build_prefix_spring_extension(model, node_of_bone, joint_names):
     add_collider("head", "上半身2", {"sphere": {"offset": [0.0, 0.04, 0.0], "radius": 0.105}})
     for side in ("左", "右"):
         if side + "足" in name_to_bone and side + "ひざ" in name_to_bone:
-            add_collider("legs", side + "足", {"capsule": {
-                "offset": [0.0, 0.0, 0.0], "radius": 0.046, "tail": bone_offset(side + "足", side + "ひざ")}})
+            add_collider(
+                "legs",
+                side + "足",
+                {
+                    "capsule": {
+                        "offset": [0.0, 0.0, 0.0],
+                        "radius": 0.046,
+                        "tail": bone_offset(side + "足", side + "ひざ"),
+                    }
+                },
+            )
     # No pelvis collider: skirt chain roots sit inside the hips, so a hip sphere would push every
     # root joint outward and flip the whole skirt up. Thigh capsules alone keep cloth off the legs.
 
@@ -601,14 +697,17 @@ def build_prefix_spring_extension(model, node_of_bone, joint_names):
         _, stiffness, gravity, drag, hit_radius, group = profile
         entry = {
             "name": joint_names[chain[0]],
-            "joints": [{
-                "node": node_of_bone[bone_index],
-                "hitRadius": hit_radius,
-                "stiffness": stiffness,
-                "gravityPower": gravity,
-                "gravityDir": [0.0, -1.0, 0.0],
-                "dragForce": drag,
-            } for bone_index in chain],
+            "joints": [
+                {
+                    "node": node_of_bone[bone_index],
+                    "hitRadius": hit_radius,
+                    "stiffness": stiffness,
+                    "gravityPower": gravity,
+                    "gravityDir": [0.0, -1.0, 0.0],
+                    "dragForce": drag,
+                }
+                for bone_index in chain
+            ],
         }
         if group in group_names:
             entry["colliderGroups"] = [group_names.index(group)]
@@ -667,8 +766,13 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
     for index, bone in enumerate(model.bones):
         parent_position = model.bones[bone.parent].position if bone.parent >= 0 else (0.0, 0.0, 0.0)
         local = to_gltf_vec(tuple(bone.position[i] - parent_position[i] for i in range(3)))
-        nodes.append({"name": joint_names[index], "translation": list(local),
-                      "extras": {"mmd": {"name": bone.name, "name_en": bone.name_en, "index": index}}})
+        nodes.append(
+            {
+                "name": joint_names[index],
+                "translation": list(local),
+                "extras": {"mmd": {"name": bone.name, "name_en": bone.name_en, "index": index}},
+            }
+        )
     for index, bone in enumerate(model.bones):
         parent_node = nodes[node_of_bone[bone.parent]] if bone.parent >= 0 else nodes[0]
         parent_node.setdefault("children", []).append(node_of_bone[index])
@@ -705,13 +809,13 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
         index_cursor += material.index_count
         if material.index_count < 3 or material.name in skip_materials:
             continue
-        source_indices = model.indices[first:first + material.index_count]
+        source_indices = model.indices[first : first + material.index_count]
 
         remap = {}
         order = []
         local_indices = []
         for triangle in range(0, len(source_indices) - 2, 3):
-            a, b, c = source_indices[triangle:triangle + 3]
+            a, b, c = source_indices[triangle : triangle + 3]
             for vertex in (a, c, b):  # flipped winding for the Z-negated right-handed frame
                 if vertex not in remap:
                     remap[vertex] = len(order)
@@ -722,25 +826,43 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
         normals = [to_gltf_vec(model.vertices[v].normal, 1.0) for v in order]
         attributes = {
             "POSITION": builder.add_accessor(
-                b"".join(struct.pack("<3f", *p) for p in positions), 5126, len(order), "VEC3", 34962,
-                {"min": [min(p[i] for p in positions) for i in range(3)],
-                 "max": [max(p[i] for p in positions) for i in range(3)]}),
+                b"".join(struct.pack("<3f", *p) for p in positions),
+                5126,
+                len(order),
+                "VEC3",
+                34962,
+                {
+                    "min": [min(p[i] for p in positions) for i in range(3)],
+                    "max": [max(p[i] for p in positions) for i in range(3)],
+                },
+            ),
             "NORMAL": builder.add_accessor(
-                b"".join(struct.pack("<3f", *n) for n in normals), 5126, len(order), "VEC3", 34962),
+                b"".join(struct.pack("<3f", *n) for n in normals), 5126, len(order), "VEC3", 34962
+            ),
             "TEXCOORD_0": builder.add_accessor(
-                b"".join(struct.pack("<2f", *model.vertices[v].uv) for v in order), 5126, len(order), "VEC2", 34962),
+                b"".join(struct.pack("<2f", *model.vertices[v].uv) for v in order), 5126, len(order), "VEC2", 34962
+            ),
         }
         # COLOR_0 alpha = PMX per-vertex edge scale -> CharacterOutlinePass width.
         attributes["COLOR_0"] = builder.add_accessor(
-            b"".join(struct.pack("<4f", 1.0, 1.0, 1.0, max(0.0, min(1.0, model.vertices[v].edge_scale)))
-                     for v in order), 5126, len(order), "VEC4", 34962)
+            b"".join(
+                struct.pack("<4f", 1.0, 1.0, 1.0, max(0.0, min(1.0, model.vertices[v].edge_scale))) for v in order
+            ),
+            5126,
+            len(order),
+            "VEC4",
+            34962,
+        )
 
         joints = bytearray()
         weights = bytearray()
         for v in order:
             vertex = model.vertices[v]
-            pairs = [(node_of_bone[bone], weight) for bone, weight in zip(vertex.bones, vertex.weights)
-                     if bone >= 0 and weight > 0.0]
+            pairs = [
+                (node_of_bone[bone], weight)
+                for bone, weight in zip(vertex.bones, vertex.weights)
+                if bone >= 0 and weight > 0.0
+            ]
             pairs = sorted(pairs, key=lambda pair: -pair[1])[:4]
             total = sum(weight for _, weight in pairs)
             if total <= 1e-6:
@@ -788,7 +910,9 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
                 gltf_images.append({"uri": texture_entry[0]})
                 gltf_textures.append({"source": len(gltf_images) - 1, "sampler": 0})
                 image_index_of[material.texture_index] = len(gltf_textures) - 1
-            gltf_material["pbrMetallicRoughness"]["baseColorTexture"] = {"index": image_index_of[material.texture_index]}
+            gltf_material["pbrMetallicRoughness"]["baseColorTexture"] = {
+                "index": image_index_of[material.texture_index]
+            }
         gltf_materials.append(gltf_material)
 
         rule = {"match": gltf_name, "role": role}
@@ -806,14 +930,24 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
         primitive = {
             "attributes": attributes,
             "indices": builder.add_accessor(
-                struct.pack(f"<{len(local_indices)}I", *local_indices), 5125, len(local_indices), "SCALAR", 34963),
+                struct.pack(f"<{len(local_indices)}I", *local_indices), 5125, len(local_indices), "SCALAR", 34963
+            ),
             "material": len(gltf_materials) - 1,
         }
         if targets:
             primitive["targets"] = targets
         primitives.append(primitive)
-        report.append((material_index, material.name, gltf_name, len(order), len(local_indices) // 3,
-                       gltf_material.get("alphaMode", "OPAQUE"), outline_enabled))
+        report.append(
+            (
+                material_index,
+                material.name,
+                gltf_name,
+                len(order),
+                len(local_indices) // 3,
+                gltf_material.get("alphaMode", "OPAQUE"),
+                outline_enabled,
+            )
+        )
 
     mesh = {"name": name, "primitives": primitives}
     if vertex_morphs:
@@ -829,8 +963,14 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
         "scenes": [{"name": name, "nodes": [0, mesh_node]}],
         "nodes": nodes,
         "meshes": [mesh],
-        "skins": [{"name": name + "_skin", "skeleton": 0, "joints": list(range(joint_count)),
-                   "inverseBindMatrices": inverse_bind_accessor}],
+        "skins": [
+            {
+                "name": name + "_skin",
+                "skeleton": 0,
+                "joints": list(range(joint_count)),
+                "inverseBindMatrices": inverse_bind_accessor,
+            }
+        ],
         "materials": gltf_materials,
         "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
         "buffers": [{"uri": name + ".bin", "byteLength": len(builder.data)}],
@@ -856,17 +996,25 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
     with open(os.path.join(output_dir, name + ".gltf"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(gltf, handle, ensure_ascii=False)
     with open(os.path.join(output_dir, name + ".cook.json"), "w", encoding="utf-8", newline="\n") as handle:
-        json.dump({"outline_normals": True, "materials": sidecar_rules, "mmd": summarize_mmd_rig(mmd_rig)},
-                  handle, indent=2, ensure_ascii=False)
+        json.dump(
+            {"outline_normals": True, "materials": sidecar_rules, "mmd": summarize_mmd_rig(mmd_rig)},
+            handle,
+            indent=2,
+            ensure_ascii=False,
+        )
         handle.write("\n")
 
     mapped = sorted(joint for joint in joint_names if joint in set(HUMANOID_BONE_NAMES.values()))
-    print(f"[convert_pmx_to_gltf] {model.name}: {len(model.vertices)} verts, {len(model.bones)} bones "
-          f"({len(mapped)} humanoid), {len(vertex_morphs)} vertex morphs, {len(primitives)} primitives")
+    print(
+        f"[convert_pmx_to_gltf] {model.name}: {len(model.vertices)} verts, {len(model.bones)} bones "
+        f"({len(mapped)} humanoid), {len(vertex_morphs)} vertex morphs, {len(primitives)} primitives"
+    )
     if spring_extension is not None:
-        print(f"  springs: {len(spring_extension['springs'])} chains, "
-              f"{sum(len(s['joints']) for s in spring_extension['springs'])} joints, "
-              f"{len(spring_extension['colliders'])} colliders")
+        print(
+            f"  springs: {len(spring_extension['springs'])} chains, "
+            f"{sum(len(s['joints']) for s in spring_extension['springs'])} joints, "
+            f"{len(spring_extension['colliders'])} colliders"
+        )
     print("  mmd rig: " + ", ".join(f"{key} {count}" for key, count in summarize_mmd_rig(mmd_rig).items()))
     for row in report:
         print("  mat %2d %-8s -> %-24s verts=%5d tris=%5d alpha=%-6s outline=%s" % row)
@@ -878,11 +1026,17 @@ def main():
     parser.add_argument("--output", required=True, help="Output directory (use an ignored content/local/models path)")
     parser.add_argument("--name", required=True, help="ASCII base name for the generated files")
     parser.add_argument("--skip-material", action="append", default=[], help="PMX material name to drop (repeatable)")
-    parser.add_argument("--link-strands", default="", metavar="BONE_PREFIX",
-                        help="Swing the strands of these bones that sideways MMD joints tie together (a skirt) as one "
-                             "sheet of cloth.")
-    parser.add_argument("--rigid-locked-joints", action="store_true",
-                        help="Weld MMD joints with no rotation range instead of letting them flex a little")
+    parser.add_argument(
+        "--link-strands",
+        default="",
+        metavar="BONE_PREFIX",
+        help="Swing the strands of these bones that sideways MMD joints tie together (a skirt) as one sheet of cloth.",
+    )
+    parser.add_argument(
+        "--rigid-locked-joints",
+        action="store_true",
+        help="Weld MMD joints with no rotation range instead of letting them flex a little",
+    )
     args = parser.parse_args()
     convert(args.input, args.output, args.name, set(args.skip_material), args.rigid_locked_joints, args.link_strands)
 

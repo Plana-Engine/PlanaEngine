@@ -27,9 +27,9 @@ def read_capture_metadata(path):
         return None
     offset = len(PNG_SIGNATURE)
     while offset + 12 <= len(data):
-        (length,) = struct.unpack(">I", data[offset:offset + 4])
-        kind = data[offset + 4:offset + 8]
-        body = data[offset + 8:offset + 8 + length]
+        (length,) = struct.unpack(">I", data[offset : offset + 4])
+        kind = data[offset + 4 : offset + 8]
+        body = data[offset + 8 : offset + 8 + length]
         offset += 12 + length
         if kind == b"IEND":
             break

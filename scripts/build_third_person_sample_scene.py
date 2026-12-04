@@ -41,7 +41,7 @@ class UuidAllocator:
         self.next_index = 1
 
     def __call__(self):
-        value = f"00000000-0000-4000-8000-{0xa00 + self.next_index:012x}"
+        value = f"00000000-0000-4000-8000-{0xA00 + self.next_index:012x}"
         self.next_index += 1
         return value
 
@@ -271,30 +271,39 @@ def build_riser_course(new_uuid):
         name = "GoalPlatform" if is_goal else f"Riser{index + 1}"
         tint = ACCENT_BLUE if index % 2 == 0 else GRAY_LIGHT
         entities.append(
-            solid_box(new_uuid, name, (0.0, top_m * 0.5, start_z + depth_m * 0.5), (COURSE_WIDTH_M, top_m, depth_m), tint)
+            solid_box(
+                new_uuid, name, (0.0, top_m * 0.5, start_z + depth_m * 0.5), (COURSE_WIDTH_M, top_m, depth_m), tint
+            )
         )
 
     goal_top_m = RISER_M * RISER_COUNT
     goal_center_z = FIRST_RISER_Z_M + TREAD_M * (RISER_COUNT - 1) + GOAL_PLATFORM_DEPTH_M * 0.5
-    entities.append({
-        "name": "CourseGoal",
-        "tag": "Goal",
-        "uuid": new_uuid(),
-        "components": {
-            "CourseGoal": {"enabled": True, "half_extents_m": [COURSE_WIDTH_M * 0.5, 0.6, GOAL_PLATFORM_DEPTH_M * 0.5]},
-            "Transform": transform((0.0, goal_top_m + 0.5, goal_center_z)),
-        },
-    })
+    entities.append(
+        {
+            "name": "CourseGoal",
+            "tag": "Goal",
+            "uuid": new_uuid(),
+            "components": {
+                "CourseGoal": {
+                    "enabled": True,
+                    "half_extents_m": [COURSE_WIDTH_M * 0.5, 0.6, GOAL_PLATFORM_DEPTH_M * 0.5],
+                },
+                "Transform": transform((0.0, goal_top_m + 0.5, goal_center_z)),
+            },
+        }
+    )
     # A flat marker on the goal platform (visual only, no collider).
-    entities.append({
-        "name": "GoalMarker",
-        "tag": "Goal",
-        "uuid": new_uuid(),
-        "components": {
-            "StaticMesh": static_mesh("box", GOAL_GREEN),
-            "Transform": transform((0.0, goal_top_m + 0.02, goal_center_z), IDENTITY, (1.6, 0.04, 1.6)),
-        },
-    })
+    entities.append(
+        {
+            "name": "GoalMarker",
+            "tag": "Goal",
+            "uuid": new_uuid(),
+            "components": {
+                "StaticMesh": static_mesh("box", GOAL_GREEN),
+                "Transform": transform((0.0, goal_top_m + 0.02, goal_center_z), IDENTITY, (1.6, 0.04, 1.6)),
+            },
+        }
+    )
     return entities
 
 
@@ -318,7 +327,13 @@ def build_side_stations(new_uuid):
     landing_top_m = step_rise_m * 6
     landing_start_z = 3.0 + step_run_m * 6
     entities.append(
-        solid_box(new_uuid, "StairLanding", (stairs_x_m, landing_top_m * 0.5, landing_start_z + 1.5), (3.0, landing_top_m, 3.0), ACCENT_BLUE)
+        solid_box(
+            new_uuid,
+            "StairLanding",
+            (stairs_x_m, landing_top_m * 0.5, landing_start_z + 1.5),
+            (3.0, landing_top_m, 3.0),
+            ACCENT_BLUE,
+        )
     )
     # 20 degree ramp from the landing down to the ground (+Z side). The ramp primitive rises toward its local +Z,
     # so it is turned 180 degrees to descend toward world +Z.
@@ -350,13 +365,15 @@ def build_side_stations(new_uuid):
             dynamic_crate(new_uuid, f"Crate{index + 1}", (crate_x_m + dx, y, dz), (0.8, 0.8, 0.8), 18.0, ACCENT_ORANGE)
         )
     arch_z_m = 9.0
-    entities.append(solid_box(new_uuid, "ArchLeftPillar", (crate_x_m + 1.6, 1.1, arch_z_m), (0.5, 2.2, 0.5), GRAY_LIGHT))
-    entities.append(solid_box(new_uuid, "ArchRightPillar", (crate_x_m - 1.6, 1.1, arch_z_m), (0.5, 2.2, 0.5), GRAY_LIGHT))
+    entities.append(
+        solid_box(new_uuid, "ArchLeftPillar", (crate_x_m + 1.6, 1.1, arch_z_m), (0.5, 2.2, 0.5), GRAY_LIGHT)
+    )
+    entities.append(
+        solid_box(new_uuid, "ArchRightPillar", (crate_x_m - 1.6, 1.1, arch_z_m), (0.5, 2.2, 0.5), GRAY_LIGHT)
+    )
     entities.append(solid_box(new_uuid, "ArchBeam", (crate_x_m, 2.45, arch_z_m), (3.7, 0.5, 2.0), ACCENT_BLUE))
     # A long wall behind the arch for the camera to bump into.
-    entities.append(
-        solid_box(new_uuid, "BackWall", (crate_x_m - 4.0, 1.5, 12.0), (0.5, 3.0, 12.0), GRAY_LIGHT)
-    )
+    entities.append(solid_box(new_uuid, "BackWall", (crate_x_m - 4.0, 1.5, 12.0), (0.5, 3.0, 12.0), GRAY_LIGHT))
     return entities
 
 

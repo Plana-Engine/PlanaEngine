@@ -40,17 +40,13 @@ TIMELINE_UUID = "00000000-0000-4000-8000-000000800001"
 # before the next one starts, which the cooker treats as a cut.
 SHOTS = [
     # Wide, slow orbit across the stage.
-    [(0.0, (0.0, 1.3, 0.0), (-0.1, -0.25, 0.0), 7.5, 38),
-     (10.0, (0.0, 1.3, 0.0), (-0.1, 0.25, 0.0), 7.0, 34)],
+    [(0.0, (0.0, 1.3, 0.0), (-0.1, -0.25, 0.0), 7.5, 38), (10.0, (0.0, 1.3, 0.0), (-0.1, 0.25, 0.0), 7.0, 34)],
     # Close upper body, drifting in.
-    [(10.0, (0.0, 1.45, 0.0), (-0.03, 0.35, 0.0), 2.8, 30),
-     (20.0, (0.0, 1.45, 0.0), (-0.03, 0.15, 0.0), 2.4, 30)],
+    [(10.0, (0.0, 1.45, 0.0), (-0.03, 0.35, 0.0), 2.8, 30), (20.0, (0.0, 1.45, 0.0), (-0.03, 0.15, 0.0), 2.4, 30)],
     # Low side angle with a slight roll.
-    [(20.0, (0.0, 1.2, 0.0), (0.12, -0.9, 0.04), 5.0, 40),
-     (30.0, (0.0, 1.2, 0.0), (0.12, -0.6, 0.0), 4.6, 40)],
+    [(20.0, (0.0, 1.2, 0.0), (0.12, -0.9, 0.04), 5.0, 40), (30.0, (0.0, 1.2, 0.0), (0.12, -0.6, 0.0), 4.6, 40)],
     # High crane pulling back over the truss light.
-    [(30.0, (0.0, 1.0, -0.5), (-0.35, 0.0, 0.0), 8.0, 42),
-     (40.0, (0.0, 1.0, -0.5), (-0.2, 0.0, 0.0), 10.0, 42)],
+    [(30.0, (0.0, 1.0, -0.5), (-0.35, 0.0, 0.0), 8.0, 42), (40.0, (0.0, 1.0, -0.5), (-0.2, 0.0, 0.0), 10.0, 42)],
 ]
 # Moon (DirectionalLight) keys: (time s, color, direction toward the sun).
 LIGHT_KEYS = [
@@ -76,8 +72,9 @@ def camera_key_bytes(frame, target, rotation, distance, fov):
     rot = (rotation[0], rotation[1], -rotation[2])
     # Equal bezier control bytes (x1 == y1, x2 == y2) are the linear curve in any byte order.
     interp = bytes([64] * 24)
-    return (struct.pack("<If3f3f", frame, -distance / MMD_UNIT_TO_METERS, *pos, *rot) + interp +
-            struct.pack("<IB", fov, 0))
+    return (
+        struct.pack("<If3f3f", frame, -distance / MMD_UNIT_TO_METERS, *pos, *rot) + interp + struct.pack("<IB", fov, 0)
+    )
 
 
 def light_key_bytes(frame, color, to_sun):
@@ -133,18 +130,28 @@ def build_scene():
     # The timeline owns this camera; the free-fly camera (tag FreeCamera) would fight it.
     camera["name"] = "TimelineCamera"
     camera["tag"] = "Timeline"
-    assert any(entity["uuid"] == MOON_UUID and "DirectionalLight" in entity["components"]
-               for entity in scene["entities"])
-    scene["entities"].append({
-        "uuid": TIMELINE_UUID, "name": "StageTimeline", "tag": "Timeline",
-        "components": {
-            "Timeline": {
-                "clip_path": "motions/m8_stage_camera", "camera_clip_path": "", "audio_path": "engine://audio/m8_stage_tone.wav",
-                "audio_offset_sec": 0.0, "camera": CAMERA_UUID, "light": MOON_UUID,
-                "performer": "00000000-0000-0000-0000-000000000000", "playing": True,
+    assert any(
+        entity["uuid"] == MOON_UUID and "DirectionalLight" in entity["components"] for entity in scene["entities"]
+    )
+    scene["entities"].append(
+        {
+            "uuid": TIMELINE_UUID,
+            "name": "StageTimeline",
+            "tag": "Timeline",
+            "components": {
+                "Timeline": {
+                    "clip_path": "motions/m8_stage_camera",
+                    "camera_clip_path": "",
+                    "audio_path": "engine://audio/m8_stage_tone.wav",
+                    "audio_offset_sec": 0.0,
+                    "camera": CAMERA_UUID,
+                    "light": MOON_UUID,
+                    "performer": "00000000-0000-0000-0000-000000000000",
+                    "playing": True,
+                },
             },
-        },
-    })
+        }
+    )
     return scene
 
 
@@ -157,10 +164,14 @@ def write_bytes(path, data):
 
 def main():
     write_bytes(os.path.join(CONTENT, "motions", "m8_stage_camera.vmd"), build_vmd())
-    rig = {"asset": {"version": "2.0", "generator": "scripts/build_m8_stage_scene.py"},
-           "extras": {"mmd": {"bones": [], "morphs": []}}}
-    write_bytes(os.path.join(CONTENT, "motions", "m8_stage_rig.gltf"),
-                (json.dumps(rig, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+    rig = {
+        "asset": {"version": "2.0", "generator": "scripts/build_m8_stage_scene.py"},
+        "extras": {"mmd": {"bones": [], "morphs": []}},
+    }
+    write_bytes(
+        os.path.join(CONTENT, "motions", "m8_stage_rig.gltf"),
+        (json.dumps(rig, indent=2, sort_keys=True) + "\n").encode("utf-8"),
+    )
     write_bytes(os.path.join(CONTENT, "audio", "m8_stage_tone.wav"), build_tone())
     path = os.path.join(CONTENT, "scenes", "m8_stage_timeline.scene.json")
     write_canonical(path, build_scene())

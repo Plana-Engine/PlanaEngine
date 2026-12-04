@@ -105,7 +105,7 @@ def decode_bmp(data):
     if bpp <= 8:
         count = colors_used or (1 << bpp)
         start = 14 + header_size
-        palette = [data[start + i * palette_entry: start + i * palette_entry + 3] for i in range(count)]
+        palette = [data[start + i * palette_entry : start + i * palette_entry + 3] for i in range(count)]
         tables = [bytearray(256), bytearray(256), bytearray(256)]
         for i, (b, g, r) in enumerate(palette[:256]):
             tables[0][i], tables[1][i], tables[2][i] = r, g, b
@@ -114,23 +114,23 @@ def decode_bmp(data):
     rows = []
     for y in range(height):
         source_row = y if top_down else height - 1 - y
-        row = data[pixel_offset + source_row * stride: pixel_offset + (source_row + 1) * stride]
+        row = data[pixel_offset + source_row * stride : pixel_offset + (source_row + 1) * stride]
         out = bytearray(width * 4)
         if bpp == 24:
-            out[0::4] = row[2:width * 3:3]
-            out[1::4] = row[1:width * 3:3]
-            out[2::4] = row[0:width * 3:3]
+            out[0::4] = row[2 : width * 3 : 3]
+            out[1::4] = row[1 : width * 3 : 3]
+            out[2::4] = row[0 : width * 3 : 3]
             out[3::4] = b"\xff" * width
         elif bpp == 32 and masks == (0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000):
-            out[0::4] = row[2:width * 4:4]
-            out[1::4] = row[1:width * 4:4]
-            out[2::4] = row[0:width * 4:4]
-            out[3::4] = row[3:width * 4:4]
+            out[0::4] = row[2 : width * 4 : 4]
+            out[1::4] = row[1 : width * 4 : 4]
+            out[2::4] = row[0 : width * 4 : 4]
+            out[3::4] = row[3 : width * 4 : 4]
         elif bpp in (16, 32):
             size = bpp // 8
             fields = [_mask_shift(mask) for mask in masks]
             for x in range(width):
-                value = int.from_bytes(row[x * size:(x + 1) * size], "little")
+                value = int.from_bytes(row[x * size : (x + 1) * size], "little")
                 for channel, (shift, bits) in enumerate(fields):
                     if channel == 3 and bits == 0:
                         out[x * 4 + 3] = 255
@@ -149,7 +149,7 @@ def decode_bmp(data):
                 byte = row[x // per_byte]
                 index = (byte >> (8 - bpp * (x % per_byte + 1))) & mask
                 b, g, r = palette[index]
-                out[x * 4:x * 4 + 4] = bytes((r, g, b, 255))
+                out[x * 4 : x * 4 + 4] = bytes((r, g, b, 255))
         else:
             raise ValueError(f"unsupported BMP bit depth {bpp}")
         rows.append(out)
@@ -160,8 +160,20 @@ def decode_bmp(data):
 def decode_tga(data):
     if len(data) < 18:
         raise ValueError("not a TGA file")
-    (id_length, colormap_type, image_type, map_first, map_length, map_entry_bits,
-     _, _, width, height, bpp, descriptor) = struct.unpack_from("<BBBHHBHHHHBB", data, 0)
+    (
+        id_length,
+        colormap_type,
+        image_type,
+        map_first,
+        map_length,
+        map_entry_bits,
+        _,
+        _,
+        width,
+        height,
+        bpp,
+        descriptor,
+    ) = struct.unpack_from("<BBBHHBHHHHBB", data, 0)
     base_type = image_type & ~8
     if base_type not in (1, 2, 3):
         raise ValueError(f"unsupported TGA image type {image_type}")
@@ -178,8 +190,12 @@ def decode_tga(data):
         if bits in (15, 16):
             value = raw[0] | (raw[1] << 8)
             alpha = 255 if bits == 15 or (value & 0x8000) else 0
-            return (_expand_bits((value >> 10) & 31, 5), _expand_bits((value >> 5) & 31, 5),
-                    _expand_bits(value & 31, 5), alpha)
+            return (
+                _expand_bits((value >> 10) & 31, 5),
+                _expand_bits((value >> 5) & 31, 5),
+                _expand_bits(value & 31, 5),
+                alpha,
+            )
         if bits == 24:
             return raw[2], raw[1], raw[0], 255
         if bits == 32:
@@ -189,8 +205,10 @@ def decode_tga(data):
     palette = None
     if colormap_type == 1:
         entry_size = (map_entry_bits + 7) // 8
-        palette = [color_of(data[offset + i * entry_size: offset + (i + 1) * entry_size], map_entry_bits)
-                   for i in range(map_length)]
+        palette = [
+            color_of(data[offset + i * entry_size : offset + (i + 1) * entry_size], map_entry_bits)
+            for i in range(map_length)
+        ]
         offset += map_length * entry_size
 
     pixel_size = (bpp + 7) // 8
@@ -202,14 +220,14 @@ def decode_tga(data):
             offset += 1
             run = (header & 0x7F) + 1
             if header & 0x80:
-                raw += data[offset:offset + pixel_size] * run
+                raw += data[offset : offset + pixel_size] * run
                 offset += pixel_size
             else:
-                raw += data[offset:offset + run * pixel_size]
+                raw += data[offset : offset + run * pixel_size]
                 offset += run * pixel_size
-        raw = bytes(raw[:count * pixel_size])
+        raw = bytes(raw[: count * pixel_size])
     else:
-        raw = data[offset:offset + count * pixel_size]
+        raw = data[offset : offset + count * pixel_size]
     if len(raw) < count * pixel_size:
         raise ValueError("truncated TGA")
 
@@ -223,7 +241,7 @@ def decode_tga(data):
     row_bytes = width * pixel_size
     for y in range(height):
         source_row = y if top_down else height - 1 - y
-        row = raw[source_row * row_bytes:(source_row + 1) * row_bytes]
+        row = raw[source_row * row_bytes : (source_row + 1) * row_bytes]
         out = bytearray(width * 4)
         if base_type == 2 and bpp == 24:
             out[0::4] = row[2::3]
@@ -242,13 +260,13 @@ def decode_tga(data):
             out[3::4] = b"\xff" * width
         else:
             for x in range(width):
-                pixel = row[x * pixel_size:(x + 1) * pixel_size]
+                pixel = row[x * pixel_size : (x + 1) * pixel_size]
                 if palette is not None:
                     index = int.from_bytes(pixel, "little") - map_first
                     rgba = palette[index] if 0 <= index < len(palette) else (0, 0, 0, 255)
                 else:
                     rgba = color_of(pixel, bpp if bpp != 16 or alpha_bits else 15)
-                out[x * 4:x * 4 + 4] = bytes(rgba)
+                out[x * 4 : x * 4 + 4] = bytes(rgba)
         rows.append(out)
     return _finish(width, height, rows, has_alpha, zero_alpha_means_opaque=False)
 
@@ -260,15 +278,19 @@ def encode_png(image):
     raw = bytearray()
     for y in range(image.height):
         raw.append(0)  # filter: none
-        raw += image.pixels[y * row_bytes:(y + 1) * row_bytes]
+        raw += image.pixels[y * row_bytes : (y + 1) * row_bytes]
 
     def chunk(kind, payload):
         body = kind + payload
         return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
     header = struct.pack(">IIBBBBB", image.width, image.height, 8, color_type, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes(raw), 6))
-            + chunk(b"IEND", b""))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(bytes(raw), 6))
+        + chunk(b"IEND", b"")
+    )
 
 
 def decode(path):

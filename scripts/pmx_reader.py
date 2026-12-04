@@ -30,8 +30,19 @@ MORPH_UV_LAST = 7
 MORPH_MATERIAL = 8
 MORPH_FLIP = 9
 MORPH_IMPULSE = 10
-MORPH_KIND_NAMES = {0: "group", 1: "vertex", 2: "bone", 3: "uv", 4: "uv1", 5: "uv2", 6: "uv3", 7: "uv4",
-                    8: "material", 9: "flip", 10: "impulse"}
+MORPH_KIND_NAMES = {
+    0: "group",
+    1: "vertex",
+    2: "bone",
+    3: "uv",
+    4: "uv1",
+    5: "uv2",
+    6: "uv3",
+    7: "uv4",
+    8: "material",
+    9: "flip",
+    10: "impulse",
+}
 
 
 @dataclass
@@ -253,7 +264,7 @@ class _Reader:
 
     def text(self):
         length = self.one("<i")
-        raw = self.data[self.offset:self.offset + length]
+        raw = self.data[self.offset : self.offset + length]
         self.offset += length
         return raw.decode(self.encoding, errors="replace")
 
@@ -315,8 +326,9 @@ def _read_morph(reader, path, sizes):
             vertex_index = reader.index(vertex_size, signed=False)
             morph.vertex_offsets.append((vertex_index, reader.unpack("<3f")))
         elif kind == MORPH_BONE:
-            morph.bone_offsets.append(PmxBoneMorphOffset(
-                reader.index(bone_size), reader.unpack("<3f"), reader.unpack("<4f")))
+            morph.bone_offsets.append(
+                PmxBoneMorphOffset(reader.index(bone_size), reader.unpack("<3f"), reader.unpack("<4f"))
+            )
         elif MORPH_UV_FIRST <= kind <= MORPH_UV_LAST:
             reader.index(vertex_size, signed=False)
             reader.offset += 16
@@ -325,14 +337,27 @@ def _read_morph(reader, path, sizes):
             material = reader.index(material_size)
             operation = reader.one("<B")
             values = reader.unpack("<28f")
-            morph.material_offsets.append(PmxMaterialMorphOffset(
-                material, operation, values[0:4], values[4:7], values[7], values[8:11], values[11:15],
-                values[15], values[16:20], values[20:24], values[24:28]))
+            morph.material_offsets.append(
+                PmxMaterialMorphOffset(
+                    material,
+                    operation,
+                    values[0:4],
+                    values[4:7],
+                    values[7],
+                    values[8:11],
+                    values[11:15],
+                    values[15],
+                    values[16:20],
+                    values[20:24],
+                    values[24:28],
+                )
+            )
         elif kind == MORPH_IMPULSE:
             rigid = reader.index(rigid_size)
             local = reader.one("<B") != 0
-            morph.impulse_offsets.append(PmxImpulseMorphOffset(
-                rigid, local, reader.unpack("<3f"), reader.unpack("<3f")))
+            morph.impulse_offsets.append(
+                PmxImpulseMorphOffset(rigid, local, reader.unpack("<3f"), reader.unpack("<3f"))
+            )
         else:
             raise ValueError(f"{path}: unknown morph type {kind}")
     return morph
@@ -405,9 +430,26 @@ def read_pmx(path):
         toon_index = reader.one("<B") if toon_shared else reader.index(texture_size)
         memo = reader.text()
         surface_count = reader.one("<i")
-        model.materials.append(PmxMaterial(
-            name, name_en, diffuse, specular, shininess, ambient, flags, edge_color, edge_size,
-            texture_index, sphere_index, sphere_mode, toon_shared, toon_index, memo, surface_count))
+        model.materials.append(
+            PmxMaterial(
+                name,
+                name_en,
+                diffuse,
+                specular,
+                shininess,
+                ambient,
+                flags,
+                edge_color,
+                edge_size,
+                texture_index,
+                sphere_index,
+                sphere_mode,
+                toon_shared,
+                toon_index,
+                memo,
+                surface_count,
+            )
+        )
 
     model.bones = [_read_bone(reader, bone_size) for _ in range(reader.one("<i"))]
 
@@ -432,9 +474,25 @@ def read_pmx(path):
         size, position, rotation = reader.unpack("<3f"), reader.unpack("<3f"), reader.unpack("<3f")
         mass, linear_damping, angular_damping, restitution, friction = reader.unpack("<5f")
         mode = reader.one("<B")
-        model.rigid_bodies.append(PmxRigidBody(
-            name, name_en, bone, group, mask, shape, size, position, rotation, mass, linear_damping,
-            angular_damping, restitution, friction, mode))
+        model.rigid_bodies.append(
+            PmxRigidBody(
+                name,
+                name_en,
+                bone,
+                group,
+                mask,
+                shape,
+                size,
+                position,
+                rotation,
+                mass,
+                linear_damping,
+                angular_damping,
+                restitution,
+                friction,
+                mode,
+            )
+        )
 
     if reader.at_end():
         return model
