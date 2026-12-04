@@ -356,11 +356,11 @@
           "tuning_profile": "default"
         },
         "SkeletalMesh": {
-          "avatar_asset_path": "mpfb2_human/avatar",
+          "avatar_asset_path": "ual_mannequin/avatar",
           "cast_shadows": true,
           "material_override_path": "",
-          "mesh_asset_path": "mpfb2_human/mesh_8",
-          "skeleton_asset_path": "mpfb2_human/skeleton",
+          "mesh_asset_path": "ual_mannequin/mesh_0",
+          "skeleton_asset_path": "ual_mannequin/skeleton",
           "tint_color": [1.0, 1.0, 1.0, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true
