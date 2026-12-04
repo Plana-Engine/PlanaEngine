@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Test for scripts/clean_build.py (CTest `plana_clean_build_test`): in a throwaway git repository, finished
+worktrees, idle build folders and old capture outputs are removed; worktrees in use or with uncommitted changes,
+recent outputs, mocap_downloads and unknown files stay. Standard library and git only."""
+
+import contextlib
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+sys.dont_write_bytecode = True
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import clean_build  # noqa: E402
+
+OLD_SEC = 30 * 24 * 3600
+
+
+def git(cwd, *args):
+    subprocess.run(
+        ["git", "-c", "user.name=test", "-c", "user.email=test@example.com", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+    )
+
+
+def write(path, text="x", age_sec=0):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    stamp = time.time() - age_sec
+    os.utime(path, (stamp, stamp))
+    os.utime(os.path.dirname(path), (stamp, stamp))
+
+
+class CleanBuildTest(unittest.TestCase):
+    def test_lists_and_removes_only_leftovers(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q", "-b", "main")
+            write(os.path.join(repo, ".gitignore"), "build/\n")
+            git(repo, "add", ".")
+            git(repo, "commit", "-q", "-m", "base")
+            build = os.path.join(repo, "build")
+            # Merged branch: its tip is in main.
+            git(repo, "branch", "merged-work")
+            git(repo, "worktree", "add", "-q", os.path.join(build, "wt_merged"), "merged-work")
+            # Branch with a commit main does not have: in use.
+            git(repo, "worktree", "add", "-q", "-b", "active-work", os.path.join(build, "wt_active"))
+            write(os.path.join(build, "wt_active", "new.txt"))
+            git(os.path.join(build, "wt_active"), "add", ".")
+            git(os.path.join(build, "wt_active"), "commit", "-q", "-m", "work")
+            # Merged, but with an uncommitted file: never removed.
+            git(repo, "branch", "dirty-work")
+            git(repo, "worktree", "add", "-q", os.path.join(build, "wt_dirty"), "dirty-work")
+            write(os.path.join(build, "wt_dirty", "unsaved.txt"))
+
+            write(os.path.join(build, "old-preset", "CMakeCache.txt"), age_sec=OLD_SEC)
+            write(os.path.join(build, "windows-debug", "CMakeCache.txt"))
+            write(os.path.join(build, "captures", "old.png"), age_sec=OLD_SEC)
+            write(os.path.join(build, "captures", "new.png"))
+            write(os.path.join(build, "mocap_downloads", "take.bvh"), age_sec=OLD_SEC)
+            write(os.path.join(build, "notes.txt"), age_sec=OLD_SEC)
+
+            original_root = clean_build.REPO_ROOT
+            clean_build.REPO_ROOT = repo
+            try:
+                leftovers, kept = clean_build.collect(build, 14.0, 7.0, time.time())
+                names = sorted(os.path.relpath(item["path"], build) for item in leftovers)
+                self.assertEqual(names, sorted(["wt_merged", "old-preset", os.path.join("captures", "old.png")]))
+                kept_names = {os.path.relpath(item["path"], build) for item in kept}
+                for name in ("wt_active", "wt_dirty", "windows-debug", "mocap_downloads", "notes.txt"):
+                    self.assertIn(name, kept_names)
+
+                with contextlib.redirect_stdout(io.StringIO()) as warning:
+                    clean_build.main(["--warn", "--build-dir", build])
+                self.assertIn("1 finished worktrees", warning.getvalue())
+
+                with contextlib.redirect_stdout(io.StringIO()):
+                    clean_build.main(["--delete", "--build-dir", build])
+            finally:
+                clean_build.REPO_ROOT = original_root
+
+            self.assertFalse(os.path.exists(os.path.join(build, "wt_merged")))
+            self.assertFalse(os.path.exists(os.path.join(build, "old-preset")))
+            self.assertFalse(os.path.exists(os.path.join(build, "captures", "old.png")))
+            for name in ("wt_active", "wt_dirty", "windows-debug", "mocap_downloads", "notes.txt"):
+                self.assertTrue(os.path.exists(os.path.join(build, name)), name)
+            self.assertTrue(os.path.exists(os.path.join(build, "captures", "new.png")))
+            worktree_list = subprocess.run(["git", "worktree", "list"], cwd=repo, capture_output=True, text=True)
+            self.assertNotIn("wt_merged", worktree_list.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -461,6 +461,7 @@ PlanaEngine/
 - **측정과 추정 구분**: 원인·효과를 보고할 때 직접 잰 값(명령·프레임 수·수치)과 코드만 읽고 세운 추정을 나눠 씁니다. 다른 에이전트가 넘긴 단서도 확인 전에는 추정으로 다룹니다.
 - **입력 고정 비교**: 결정성·전후 비교는 같은 빌드, 같은 씬 파일, 같은 콘텐츠로 돌립니다. 두 실행 사이에 무엇이 바뀌었는지(커밋, 씬 값, 셰이더 빌드)를 먼저 확인합니다. 입력이 바뀐 두 실행의 차이는 결정성 문제의 근거가 아닙니다.
 - **PC 세션 git 정리**: `.claude/settings.json`이 안전한 git 명령(`git fetch --prune`, `git pull --ff-only`, `git worktree list/prune/remove`, `git branch -d`, `claude/*` 브랜치 삭제·push)을 미리 허용합니다. 사용자에게 명령을 대신 실행해 달라고 하지 않도록 `git -C <경로>` 대신 저장소 루트에서 이 형태 그대로 실행합니다.
+- **build/ 잔여물 정리**: `python scripts/clean_build.py`가 지울 것을 크기와 함께 보여 주고 `--delete`로 지웁니다. 대상은 main에 병합됐거나 원격 브랜치가 사라졌거나 detached인 `build/` 아래 워크트리(커밋 안 된 변경이 있으면 남김), 14일(`--build-days`) 넘게 안 쓴 빌드 폴더(`CMakeCache.txt`가 있는 폴더), 7일(`--output-days`)이 지난 `captures/`·`lookdev/`·`video/` 출력입니다. `mocap_downloads/`(스크립트가 다시 읽는 원본)와 `quick_check/`는 지우지 않고, 그 밖의 항목은 "not managed"로 목록에만 남깁니다. 런처 머리말과 `scripts/quick_check.sh` 끝에서 `--warn`이 끝난 워크트리나 5 GB 넘는 잔여물을 한 줄로 알리고, 런처 메뉴 [5] build 폴더 정리가 확인 후 지웁니다.
 
 ### `vulkan-in-rhi`: Vulkan은 `engine/rhi/src` 안에만
 - **목적**: 지금은 PC Vulkan 단일 백엔드지만(3.2), 나중에 DX12·Metal·콘솔 백엔드를 붙일 때 `engine/rhi/src/` 옆에 새 구현을 추가하는 일로 끝나게 합니다. Vulkan 호출이 렌더러·런타임·툴로 퍼지면 그 파일을 모두 고쳐야 합니다.
