@@ -302,14 +302,13 @@ flowchart TB
 - **First Person Sample**: 1인칭 시점으로 걷기·질주·점프, 마우스로 시점 회전(커서 잠금), 발사하면 탄이 날아가 쌓아 둔 블럭 더미에 물리 반응을 일으킵니다. 화면 가운데 조준점을 표시합니다.
 - **Third Person Sample**: 마네킹 캐릭터가 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 돌아다니고, 3인칭 스프링암 카메라가 벽에 막히면 당겨집니다.
 - **엔진 현황 (2026-12-04 점검)**
-  - 이미 있음: Jolt 물리(동적 강체, `RaycastClosest`·`SweepSphereClosest`, `AddImpulseAtPosition`을 `GamePhysics`로 게임에 노출), `CharacterController`(Jolt CharacterVirtual: 걷기·질주·앉기·점프·코요테 타임·계단·경사), `ThirdPersonCamera` 스프링암(벽 충돌 당김, 프로필 전환), `InputActionMap`의 이동 벡터·`LookDelta`·`primary_action`, 보행 애니메이션(`Animator`의 Idle·Walk·Run·Jump), 게임 모듈·실행기 등록(`plana_project.json`), 재배포 가능한 사람 모델 2종(`content/models/character_mannequin` 자체 생성 14노드·클립 5개, `content/models/mpfb2_human` CC0 53본·클립 13개). Third Person Sample에 필요한 기능은 `games/vehicle_sandbox`의 보행 부분에 거의 다 있습니다.
+  - 이미 있음: Jolt 물리(동적 강체, `RaycastClosest`·`SweepSphereClosest`, `AddImpulseAtPosition`을 `GamePhysics`로 게임에 노출), `CharacterController`(Jolt CharacterVirtual: 걷기·질주·앉기·점프·코요테 타임·계단·경사), `ThirdPersonCamera` 스프링암(벽 충돌 당김, 프로필 전환), `InputActionMap`의 이동 벡터·`LookDelta`·`primary_action`, 보행 애니메이션(`Animator`의 Idle·Walk·Run·Jump), 게임 모듈·실행기 등록(`plana_project.json`), 재배포 가능한 사람 모델(`content/models/mpfb2_human` CC0 53본·클립 13개). Third Person Sample에 필요한 기능은 `games/vehicle_sandbox`의 보행 부분에 거의 다 있습니다.
   - 부족함: 마우스 상대 이동 모드(커서 잠금, 지금은 우클릭 드래그만), 1인칭 카메라 리그, 게임 화면용 2D 그리기(조준점; `RmlUi`는 M11), 게임이 쓸 단발 효과음 API(지금 오디오는 타임라인 음악만), 빠른 탄의 터널링을 막는 강체 연속 충돌(CCD) 설정, 총 모델.
   - Debug 빌드의 물리 비용 (2026-12-04 기준 PC, 1080p Headless, 계속 움직이는 상자): 300개 2.0ms, 1000개 4.9ms, 2000개 9.8ms/프레임. 블럭 더미 크기는 이 값으로 정합니다.
 - **후보 — 착수 시 재검토**
   - 발사 방식: 물리 탄(작은 구 강체, CCD, 수명 후 삭제)을 기본으로 하고, 즉시 판정(레이캐스트 + 충격량)은 비교용으로만 둡니다. 물리 탄은 눈에 보이고 블럭과 주고받는 충돌을 그대로 검증합니다.
   - 1인칭 카메라: 장르 중립 `FirstPersonCamera` 컴포넌트를 `plana::runtime` 카메라 리그에 추가(눈 높이 오프셋, 피치 제한, 감도는 `Tuning` 프로필). 총은 카메라를 따라가는 메시로 시작하고, 벽 파고듦을 막는 별도 FOV 뷰모델 패스는 필요해질 때 넣습니다.
   - 조준점: 런타임 오버레이에 최소 2D 그리기(선·사각형)를 열어 쓰고, 메뉴·HUD 체계는 M11 `RmlUi`에서 다시 만듭니다.
-  - 마네킹: `mpfb2_human`(CC0, 53본, 좌우 이동·점프 등 클립 13개, `humanoid_locomotion.animgraph.json`에 이미 연결)에 단색 마네킹 재질을 씌워 쓰는 안과, 기존 자체 생성 `character_mannequin`(14노드, 클립 5개)을 다듬는 안.
   - 효과음: 게임 모듈이 고정 틱에서 "이 소리를 재생해" 요청을 남기고 오디오가 프레임에서 처리하는 단발 사운드 API. 없으면 무음으로 시작합니다.
   - 블럭·코스·총은 엔진 내장 도형(`engine://primitives/box` 등)과 씬 생성 스크립트로 만듭니다.
 - **검증 항목**
@@ -317,7 +316,7 @@ flowchart TB
   - AI 직접 플레이: 에이전트가 MCP `sim.step` 입력만으로 First Person Sample에서 블럭을 쏘아 위치가 바뀌는 것을, Third Person Sample에서 점프로 높은 발판에 오르는 것을 확인하는 자동 테스트
   - 샘플마다 고정 시점 골든 이미지 1장 이상
 - **산출물**: 샘플 게임 프로젝트 2개, 추가한 장르 중립 엔진 기능, 샘플을 만들며 드러난 편집·제작 불편 목록(M9 범위 재계획에 사용)
-- **진행 (2026-12-04)**: Third Person Sample 첫 버전(`games/third_person_sample`): `mpfb2_human` 몸 메시 + 회색 재질 마네킹, 0.6m 단 4개를 점프로 올라 목표 발판에 닿는 코스, 계단·경사로·밀 수 있는 상자·아치, 목표 판정 `CourseGoal` 컴포넌트, 에이전트가 `sim.step` 입력만으로 목표에 닿는 테스트. 씬은 `scripts/build_third_person_sample_scene.py`로 만듭니다. 마우스 잠금 시점(지금은 우클릭 드래그)과 골든은 남았습니다.
+- **진행 (2026-12-04)**: Third Person Sample 첫 버전(`games/third_person_sample`): 표준 마네킹(`mpfb2_human/mesh_7`, ARCHITECTURE "표준 휴머노이드"), 0.6m 단 4개를 점프로 올라 목표 발판에 닿는 코스, 계단·경사로·밀 수 있는 상자·아치, 목표 판정 `CourseGoal` 컴포넌트, 에이전트가 `sim.step` 입력만으로 목표에 닿는 테스트. 씬은 `scripts/build_third_person_sample_scene.py`로 만듭니다. 마네킹은 2026-12-04에 표준 휴머노이드로 정했고, 자체 생성 `character_mannequin`은 지우고 `vehicle_sandbox`와 테스트도 표준 마네킹으로 옮겼습니다. 마우스 잠금 시점(지금은 우클릭 드래그)과 골든은 남았습니다.
 - **완료 기준**: 두 샘플을 실행기에서 처음부터 플레이할 수 있고(1인칭: 이동·조준·발사로 블럭 더미를 무너뜨림, 3인칭: 코스를 걷고 뛰고 점프해 끝까지 도달), 위 자동 테스트와 골든이 CI에서 통과
 
 ---

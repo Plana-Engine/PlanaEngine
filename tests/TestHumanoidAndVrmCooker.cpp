@@ -725,3 +725,63 @@ TEST_CASE(
     Jobs.Shutdown();
     core::Logger::SetConsoleEnabled(PrevConsole);
 }
+
+// The standard humanoid (docs/ARCHITECTURE.md "표준 휴머노이드"): samples and tests use this mannequin, and the
+// default character capsule is sized for it. A change to the mannequin, its clips, or the capsule must keep this.
+TEST_CASE("Standard mannequin matches the standard humanoid spec", "[asset][humanoid][standard-humanoid]") {
+    using namespace plana;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDir().string()}));
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    // Bones: every VRM 1.0 bone the MPFB2 rig has (all but the eyes and jaw) maps to the engine's humanoid.
+    const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("mpfb2_human/avatar");
+    REQUIRE(Avatar != nullptr);
+    CHECK(Avatar->HasRequiredHumanoidBones());
+    for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
+        const auto Bone = static_cast<asset::HumanoidBoneId>(BoneIndex);
+        const bool ExpectedMissing = Bone == asset::HumanoidBoneId::LeftEye ||
+            Bone == asset::HumanoidBoneId::RightEye || Bone == asset::HumanoidBoneId::Jaw;
+        INFO("bone " << asset::HumanoidBoneIdToVrmName(Bone));
+        CHECK(Avatar->Bones[BoneIndex].IsMapped() != ExpectedMissing);
+    }
+
+    // Mesh: the whole body in one plain material, standing on Y = 0, about 1.7 m tall.
+    const asset::MeshLease MeshLease = Assets.AdoptLease(Assets.LoadMeshSync("mpfb2_human/mesh_7"));
+    const asset::MeshAssetPtr Mesh = Assets.GetMesh(MeshLease);
+    REQUIRE(Mesh != nullptr);
+    CHECK((Mesh->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
+    REQUIRE(Mesh->MaterialSlotPaths.size() == 1u);
+    CHECK(Mesh->MaterialSlotPaths[0] == "mpfb2_human/mat_9");
+    const f32 FeetY = Mesh->Header.BoundsMin[1];
+    const f32 HeightM = Mesh->Header.BoundsMax[1] - FeetY;
+    CHECK(std::abs(FeetY) < 0.02f);
+    CHECK(HeightM > 1.65f);
+    CHECK(HeightM < 1.75f);
+
+    // Base clip set.
+    for (const char* Clip :
+         {"mpfb2_human/anim_Idle", "mpfb2_human/anim_WalkFwd", "mpfb2_human/anim_RunFwd", "mpfb2_human/anim_Jump"}) {
+        INFO("clip " << Clip);
+        const asset::AnimationAssetHandle ClipHandle = Assets.LoadAnimationSync(Clip);
+        CHECK(ClipHandle.IsValid());
+        Assets.ReleaseAnimation(ClipHandle);
+    }
+
+    // Collision capsule (default character tuning profile): covers the mannequin with at most 0.15 m above its head.
+    std::string TuningText;
+    REQUIRE(Vfs.ReadText("engine://config/character_tuning.json", TuningText));
+    const nlohmann::json Tuning = nlohmann::json::parse(TuningText);
+    const nlohmann::json& Profile = Tuning.at("profiles").at(Tuning.at("default_profile").get<std::string>());
+    const f32 CapsuleHeightM =
+        2.0f * (Profile.at("capsule_radius_m").get<f32>() + Profile.at("standing_capsule_half_height_m").get<f32>());
+    CHECK(CapsuleHeightM >= HeightM);
+    CHECK(CapsuleHeightM <= HeightM + 0.15f);
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+}

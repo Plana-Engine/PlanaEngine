@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generates the Third Person Sample course scene (games/third_person_sample/content/scenes/).
 
-The player mannequin (the CC0 mpfb2_human body with one plain light-gray material) starts at the origin facing +Z,
-behind a spring-arm camera. Straight ahead is a staircase of 0.6 m risers up to the goal platform; to the left are
+The player, the standard mannequin (mpfb2_human/mesh_7: the CC0 body in one plain gray material), starts at the
+origin facing +Z, behind a spring-arm camera. Straight ahead is a staircase of 0.6 m risers up to the goal platform; to the left are
 stairs and a ramp, to the right pushable crates and a low arch that pulls the camera in.
 
 Usage: python scripts/build_third_person_sample_scene.py
@@ -235,13 +235,13 @@ def build_player(player_uuid):
                 "ray_up_margin_m": 0.52,
                 "sole_height_m": 0.06,
             },
-            # Body mesh only (no clothes or hair) with one light-gray material from the same model: a plain mannequin.
+            # The standard mannequin (docs/ARCHITECTURE.md "Standard humanoid"): mpfb2_human's whole body in plain gray.
             "SkeletalMesh": {
                 "avatar_asset_path": "mpfb2_human/avatar",
                 "cast_shadows": True,
                 "master_pose": ZERO_UUID,
-                "material_override_path": "mpfb2_human/mat_3",
-                "mesh_asset_path": "mpfb2_human/mesh_0",
+                "material_override_path": "",
+                "mesh_asset_path": "mpfb2_human/mesh_7",
                 "skeleton_asset_path": "mpfb2_human/skeleton",
                 "tint_color": [1.0, 1.0, 1.0, 1.0],
                 "uv_scale": [1.0, 1.0],
