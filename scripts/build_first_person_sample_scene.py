@@ -2,8 +2,9 @@
 """Generates the First Person Sample range scene (games/first_person_sample/content/scenes/).
 
 The player, an invisible character capsule, starts at the origin facing +Z with a first-person camera at eye height.
-The camera carries a ball launcher, a crosshair and a simple gun model. Ahead stand stacks of wooden blocks (a wall, a
-pyramid and a tower) to knock over; to the left a ramp leads up to a balcony to shoot from above.
+The camera carries a ball launcher and a simple gun model (no crosshair: it is UI and comes with the UI foundation).
+Ahead stand stacks of wooden blocks (a wall, a pyramid and a tower) to knock over; to the left a ramp leads up to a
+balcony to shoot from above.
 
 Usage: python scripts/build_first_person_sample_scene.py
 """
@@ -42,8 +43,6 @@ WOOD_LIGHT = (0.86, 0.72, 0.5, 1.0)
 WOOD_DARK = (0.66, 0.5, 0.32, 1.0)
 GUN_GRAY = (0.3, 0.31, 0.33, 1.0)
 GUN_DARK = (0.1, 0.1, 0.11, 1.0)
-CROSSHAIR_WHITE = (1.0, 1.0, 1.0, 1.0)
-CROSSHAIR_BLACK = (0.0, 0.0, 0.0, 1.0)
 
 
 def build_player():
@@ -89,42 +88,23 @@ def build_camera(camera_uuid):
     }
 
 
-def view_part(new_uuid, camera_uuid, name, shape, local_offset, scale, tint, local_rotation=IDENTITY, unlit=False):
-    """A mesh that follows the camera (crosshair, gun); no collider, no shadow."""
+def view_part(new_uuid, camera_uuid, name, shape, local_offset, scale, tint, local_rotation=IDENTITY):
+    """A mesh that follows the camera (the gun); no collider, no shadow."""
     return {
         "name": name,
         "tag": "ViewModel",
         "uuid": new_uuid(),
         "components": {
-            "StaticMesh": static_mesh(shape, tint, shading="Unlit" if unlit else "FromMaterial", cast_shadows=False),
+            "StaticMesh": static_mesh(shape, tint, cast_shadows=False),
             "Transform": child_transform(camera_uuid, local_offset, local_rotation, scale),
         },
     }
 
 
 def build_view_model(new_uuid, camera_uuid):
-    # Crosshair: white bars 0.3 m in front of the eye with a dark outline just behind them, so it shows on bright and
-    # dark backgrounds (about 18 px long at 720p with a 75 degree view).
-    bar_m = (0.0115, 0.0016)
-    outline_m = 0.0011
-    entities = []
-    for name, distance_m, tint, grow_m in (
-        ("CrosshairOutline", 0.301, CROSSHAIR_BLACK, outline_m * 2.0),
-        ("Crosshair", 0.3, CROSSHAIR_WHITE, 0.0),
-    ):
-        long_m, thick_m = bar_m[0] + grow_m, bar_m[1] + grow_m
-        for direction, scale in (
-            ("Horizontal", (long_m, thick_m, 0.0002)),
-            ("Vertical", (thick_m, long_m, 0.0002)),
-        ):
-            entities.append(
-                view_part(
-                    new_uuid, camera_uuid, name + direction, "box", (0.0, 0.0, distance_m), scale, tint, unlit=True
-                )
-            )
     # A slim pistol at the lower right of the view (camera local -X is right), small enough to leave the view open.
     gun_x_m = -0.19
-    entities += [
+    return [
         view_part(new_uuid, camera_uuid, "GunSlide", "box", (gun_x_m, -0.17, 0.45), (0.028, 0.03, 0.19), GUN_GRAY),
         view_part(new_uuid, camera_uuid, "GunFrame", "box", (gun_x_m, -0.195, 0.435), (0.024, 0.022, 0.15), GUN_DARK),
         view_part(
@@ -150,7 +130,6 @@ def build_view_model(new_uuid, camera_uuid):
             local_rotation=rotation_x(90.0),
         ),
     ]
-    return entities
 
 
 def block(new_uuid, name, x, y_bottom, z, tint):

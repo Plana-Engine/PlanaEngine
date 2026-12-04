@@ -120,109 +120,9 @@
       }
     },
     {
-      "name": "CrosshairOutlineHorizontal",
-      "tag": "ViewModel",
-      "uuid": "00000000-0000-4000-8000-000000000b04",
-      "components": {
-        "StaticMesh": {
-          "cast_shadows": false,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "Unlit",
-          "tint_color": [0.0, 0.0, 0.0, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
-        },
-        "Transform": {
-          "local_offset": [0.0, 0.0, 0.301],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.0137, 0.0038, 0.0002]
-        }
-      }
-    },
-    {
-      "name": "CrosshairOutlineVertical",
-      "tag": "ViewModel",
-      "uuid": "00000000-0000-4000-8000-000000000b05",
-      "components": {
-        "StaticMesh": {
-          "cast_shadows": false,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "Unlit",
-          "tint_color": [0.0, 0.0, 0.0, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
-        },
-        "Transform": {
-          "local_offset": [0.0, 0.0, 0.301],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.0038, 0.0137, 0.0002]
-        }
-      }
-    },
-    {
-      "name": "CrosshairHorizontal",
-      "tag": "ViewModel",
-      "uuid": "00000000-0000-4000-8000-000000000b06",
-      "components": {
-        "StaticMesh": {
-          "cast_shadows": false,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "Unlit",
-          "tint_color": [1.0, 1.0, 1.0, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
-        },
-        "Transform": {
-          "local_offset": [0.0, 0.0, 0.3],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.0115, 0.0016, 0.0002]
-        }
-      }
-    },
-    {
-      "name": "CrosshairVertical",
-      "tag": "ViewModel",
-      "uuid": "00000000-0000-4000-8000-000000000b07",
-      "components": {
-        "StaticMesh": {
-          "cast_shadows": false,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "Unlit",
-          "tint_color": [1.0, 1.0, 1.0, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
-        },
-        "Transform": {
-          "local_offset": [0.0, 0.0, 0.3],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "parent_uuid": "00000000-0000-4000-8000-000000000b01",
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.0016, 0.0115, 0.0002]
-        }
-      }
-    },
-    {
       "name": "GunSlide",
       "tag": "ViewModel",
-      "uuid": "00000000-0000-4000-8000-000000000b08",
+      "uuid": "00000000-0000-4000-8000-000000000b04",
       "components": {
         "StaticMesh": {
           "cast_shadows": false,
@@ -247,7 +147,7 @@
     {
       "name": "GunFrame",
       "tag": "ViewModel",
-      "uuid": "00000000-0000-4000-8000-000000000b09",
+      "uuid": "00000000-0000-4000-8000-000000000b05",
       "components": {
         "StaticMesh": {
           "cast_shadows": false,
@@ -272,7 +172,7 @@
     {
       "name": "GunGrip",
       "tag": "ViewModel",
-      "uuid": "00000000-0000-4000-8000-000000000b0a",
+      "uuid": "00000000-0000-4000-8000-000000000b06",
       "components": {
         "StaticMesh": {
           "cast_shadows": false,
@@ -297,7 +197,7 @@
     {
       "name": "GunSight",
       "tag": "ViewModel",
-      "uuid": "00000000-0000-4000-8000-000000000b0b",
+      "uuid": "00000000-0000-4000-8000-000000000b07",
       "components": {
         "StaticMesh": {
           "cast_shadows": false,
@@ -322,7 +222,7 @@
     {
       "name": "GunBarrel",
       "tag": "ViewModel",
-      "uuid": "00000000-0000-4000-8000-000000000b0c",
+      "uuid": "00000000-0000-4000-8000-000000000b08",
       "components": {
         "StaticMesh": {
           "cast_shadows": false,
@@ -347,7 +247,7 @@
     {
       "name": "WallBlock1_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b0d",
+      "uuid": "00000000-0000-4000-8000-000000000b09",
       "components": {
         "Collider": {
           "enabled": true,
@@ -402,7 +302,7 @@
     {
       "name": "WallBlock1_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b0e",
+      "uuid": "00000000-0000-4000-8000-000000000b0a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -457,7 +357,7 @@
     {
       "name": "WallBlock1_3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b0f",
+      "uuid": "00000000-0000-4000-8000-000000000b0b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -512,7 +412,7 @@
     {
       "name": "WallBlock1_4",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b10",
+      "uuid": "00000000-0000-4000-8000-000000000b0c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -567,7 +467,7 @@
     {
       "name": "WallBlock1_5",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b11",
+      "uuid": "00000000-0000-4000-8000-000000000b0d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -622,7 +522,7 @@
     {
       "name": "WallBlock1_6",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b12",
+      "uuid": "00000000-0000-4000-8000-000000000b0e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -677,7 +577,7 @@
     {
       "name": "WallBlock2_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b13",
+      "uuid": "00000000-0000-4000-8000-000000000b0f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -732,7 +632,7 @@
     {
       "name": "WallBlock2_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b14",
+      "uuid": "00000000-0000-4000-8000-000000000b10",
       "components": {
         "Collider": {
           "enabled": true,
@@ -787,7 +687,7 @@
     {
       "name": "WallBlock2_3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b15",
+      "uuid": "00000000-0000-4000-8000-000000000b11",
       "components": {
         "Collider": {
           "enabled": true,
@@ -842,7 +742,7 @@
     {
       "name": "WallBlock2_4",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b16",
+      "uuid": "00000000-0000-4000-8000-000000000b12",
       "components": {
         "Collider": {
           "enabled": true,
@@ -897,7 +797,7 @@
     {
       "name": "WallBlock2_5",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b17",
+      "uuid": "00000000-0000-4000-8000-000000000b13",
       "components": {
         "Collider": {
           "enabled": true,
@@ -952,7 +852,7 @@
     {
       "name": "WallBlock2_6",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b18",
+      "uuid": "00000000-0000-4000-8000-000000000b14",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1007,7 +907,7 @@
     {
       "name": "WallBlock3_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b19",
+      "uuid": "00000000-0000-4000-8000-000000000b15",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1062,7 +962,7 @@
     {
       "name": "WallBlock3_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b1a",
+      "uuid": "00000000-0000-4000-8000-000000000b16",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1117,7 +1017,7 @@
     {
       "name": "WallBlock3_3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b1b",
+      "uuid": "00000000-0000-4000-8000-000000000b17",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1172,7 +1072,7 @@
     {
       "name": "WallBlock3_4",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b1c",
+      "uuid": "00000000-0000-4000-8000-000000000b18",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1227,7 +1127,7 @@
     {
       "name": "WallBlock3_5",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b1d",
+      "uuid": "00000000-0000-4000-8000-000000000b19",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1282,7 +1182,7 @@
     {
       "name": "WallBlock3_6",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b1e",
+      "uuid": "00000000-0000-4000-8000-000000000b1a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1337,7 +1237,7 @@
     {
       "name": "WallBlock4_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b1f",
+      "uuid": "00000000-0000-4000-8000-000000000b1b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1392,7 +1292,7 @@
     {
       "name": "WallBlock4_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b20",
+      "uuid": "00000000-0000-4000-8000-000000000b1c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1447,7 +1347,7 @@
     {
       "name": "WallBlock4_3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b21",
+      "uuid": "00000000-0000-4000-8000-000000000b1d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1502,7 +1402,7 @@
     {
       "name": "WallBlock4_4",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b22",
+      "uuid": "00000000-0000-4000-8000-000000000b1e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1557,7 +1457,7 @@
     {
       "name": "WallBlock4_5",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b23",
+      "uuid": "00000000-0000-4000-8000-000000000b1f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1612,7 +1512,7 @@
     {
       "name": "WallBlock4_6",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b24",
+      "uuid": "00000000-0000-4000-8000-000000000b20",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1667,7 +1567,7 @@
     {
       "name": "PyramidBlock1_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b25",
+      "uuid": "00000000-0000-4000-8000-000000000b21",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1722,7 +1622,7 @@
     {
       "name": "PyramidBlock1_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b26",
+      "uuid": "00000000-0000-4000-8000-000000000b22",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1777,7 +1677,7 @@
     {
       "name": "PyramidBlock1_3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b27",
+      "uuid": "00000000-0000-4000-8000-000000000b23",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1832,7 +1732,7 @@
     {
       "name": "PyramidBlock1_4",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b28",
+      "uuid": "00000000-0000-4000-8000-000000000b24",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1887,7 +1787,7 @@
     {
       "name": "PyramidBlock2_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b29",
+      "uuid": "00000000-0000-4000-8000-000000000b25",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1942,7 +1842,7 @@
     {
       "name": "PyramidBlock2_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b2a",
+      "uuid": "00000000-0000-4000-8000-000000000b26",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1997,7 +1897,7 @@
     {
       "name": "PyramidBlock2_3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b2b",
+      "uuid": "00000000-0000-4000-8000-000000000b27",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2052,7 +1952,7 @@
     {
       "name": "PyramidBlock3_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b2c",
+      "uuid": "00000000-0000-4000-8000-000000000b28",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2107,7 +2007,7 @@
     {
       "name": "PyramidBlock3_2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b2d",
+      "uuid": "00000000-0000-4000-8000-000000000b29",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2162,7 +2062,7 @@
     {
       "name": "PyramidBlock4_1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b2e",
+      "uuid": "00000000-0000-4000-8000-000000000b2a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2217,7 +2117,7 @@
     {
       "name": "TowerBlock1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b2f",
+      "uuid": "00000000-0000-4000-8000-000000000b2b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2272,7 +2172,7 @@
     {
       "name": "TowerBlock2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b30",
+      "uuid": "00000000-0000-4000-8000-000000000b2c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2327,7 +2227,7 @@
     {
       "name": "TowerBlock3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b31",
+      "uuid": "00000000-0000-4000-8000-000000000b2d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2382,7 +2282,7 @@
     {
       "name": "TowerBlock4",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b32",
+      "uuid": "00000000-0000-4000-8000-000000000b2e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2437,7 +2337,7 @@
     {
       "name": "TowerBlock5",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b33",
+      "uuid": "00000000-0000-4000-8000-000000000b2f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2492,7 +2392,7 @@
     {
       "name": "TowerBlock6",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000b34",
+      "uuid": "00000000-0000-4000-8000-000000000b30",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2547,7 +2447,7 @@
     {
       "name": "BalconyRamp",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b35",
+      "uuid": "00000000-0000-4000-8000-000000000b31",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2586,7 +2486,7 @@
     {
       "name": "Balcony",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b36",
+      "uuid": "00000000-0000-4000-8000-000000000b32",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2625,7 +2525,7 @@
     {
       "name": "PillarLeft",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b37",
+      "uuid": "00000000-0000-4000-8000-000000000b33",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2664,7 +2564,7 @@
     {
       "name": "PillarRight",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b38",
+      "uuid": "00000000-0000-4000-8000-000000000b34",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2703,7 +2603,7 @@
     {
       "name": "Backstop",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b39",
+      "uuid": "00000000-0000-4000-8000-000000000b35",
       "components": {
         "Collider": {
           "enabled": true,
