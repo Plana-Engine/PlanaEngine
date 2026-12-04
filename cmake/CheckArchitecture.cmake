@@ -461,7 +461,7 @@ file(GLOB_RECURSE MILESTONE_SCAN_FILES
     "${SOURCE_ROOT}/cmake/*.cmake"
 )
 # A milestone label after a comment start, a string quote or a Markdown heading. Shader locals such as
-# `float3 M1` are code, not labels, so plain code is not scanned. Content file names (m7_stage_showcase) are
+# `float3 M1` are code, not labels, so plain code is not scanned. Content file names (m8_stage_timeline) are
 # lower case and not matched.
 set(MILESTONE_LABEL_REGEX "(//|#|\")[^\n]*(^|[^A-Za-z0-9_])M[0-9][0-9]?([^A-Za-z0-9_]|$)")
 set(MILESTONE_LABEL_ERRORS "")

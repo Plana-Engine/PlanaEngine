@@ -5,13 +5,15 @@ The player, the standard mannequin (ual_mannequin: Quaternius UAL1, playing the 
 humanoid retargeting), starts at the origin facing +Z, behind a spring-arm camera. Straight ahead is a staircase of
 0.6 m risers up to the goal platform; to the left are stairs and a ramp, then a slope station of 10, 20 and 30 degree
 ramps for checking foot placement IK on sloped ground; to the right pushable crates and a low arch that pulls the
-camera in.
+camera in. Further left are a row of ledges at and around the step-up limit, drop platforms of 1, 2 and 3 m and a
+50 degree slope steeper than the walkable limit; behind the start is a patch of uneven ground.
 
 Usage: python scripts/build_third_person_sample_scene.py
 """
 
 import math
 import os
+import random
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
@@ -21,6 +23,7 @@ from sample_scene_parts import (  # noqa: E402
     ACCENT_ORANGE,
     GOAL_GREEN,
     GRAY_LIGHT,
+    GRAY_MID,
     IDENTITY,
     ZERO_UUID,
     UuidAllocator,
@@ -28,7 +31,7 @@ from sample_scene_parts import (  # noqa: E402
     checker_ground,
     dynamic_box,
     hull_collider,
-    particle_emitter,
+    particle_effect,
     rotation_x,
     rotation_y,
     solid_box,
@@ -111,6 +114,14 @@ def build_player(player_uuid):
             },
             "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "third_person"},
             "CourseRunner": {"enabled": True},
+            "CrouchPose": {
+                "enabled": True,
+                "half_life_sec": 0.07,
+                "head_up_fraction": 0.75,
+                "hips_back_m": 0.08,
+                "hips_drop_m": 0.24,
+                "spine_bend_deg": 32.0,
+            },
             "FootLock": {
                 "ball_contact_height_m": 0.05,
                 "contact_height_m": 0.13,
@@ -132,7 +143,8 @@ def build_player(player_uuid):
             "LandingAbsorption": {
                 "enabled": True,
                 "fall_speed_fraction": 1.0,
-                "max_drop_m": 0.26,
+                "hard_landing_speed_mps": 9.0,
+                "max_drop_m": 0.32,
                 "recover_half_life_sec": 0.13,
                 "running_scale": 0.5,
                 "running_speed_mps": 4.0,
@@ -144,6 +156,7 @@ def build_player(player_uuid):
                 "lean_half_life_sec": 0.12,
                 "max_lean_deg": 9.0,
                 "spine_fraction": 0.6,
+                "uphill_fraction": 0.35,
             },
             # The standard mannequin (docs/ARCHITECTURE.md "표준 휴머노이드"), retargeted from the standard clips.
             "SkeletalMesh": {
@@ -342,8 +355,163 @@ def build_slope_station(new_uuid):
     return entities
 
 
+# Movement test stations further left. Values the tests rely on (tests/TestThirdPersonStations.cpp) are named here.
+# Ledges around what the character walks onto. max_step_height_m is 0.42 (content/config/character_tuning.json), but the
+# round bottom of the capsule then rides up an edge about 0.1 m higher, so 0.45 m is still walked onto; 0.6 m (like the
+# risers) needs a jump.
+LEDGE_HEIGHTS_M = (0.3, 0.45, 0.6)
+LEDGE_FIRST_X_M = 23.0
+LEDGE_SPACING_M = 2.0
+LEDGE_START_Z_M = 6.0
+LEDGE_DEPTH_M = 2.0
+# Drop platforms: walk up a 25 degree ramp, cross the platform and walk off its +Z edge to land on the ground.
+DROP_HEIGHTS_M = (1.0, 2.0, 3.0)
+DROP_FIRST_X_M = 31.0
+DROP_SPACING_M = 3.0
+DROP_WIDTH_M = 2.4
+DROP_RAMP_ANGLE_DEG = 25.0
+DROP_PLATFORM_START_Z_M = 8.0
+DROP_PLATFORM_DEPTH_M = 2.0
+# A slope steeper than the walkable limit (max_slope_angle_deg 45), backed by a block of the same height.
+STEEP_SLOPE_ANGLE_DEG = 50.0
+STEEP_SLOPE_X_M = 25.0
+STEEP_SLOPE_WIDTH_M = 4.0
+STEEP_SLOPE_HEIGHT_M = 2.0
+STEEP_SLOPE_START_Z_M = 12.0
+# Uneven ground behind the start: low slabs, some tilted, scattered over a rectangle (seeded, so stable).
+UNEVEN_MIN_X_M = -5.0
+UNEVEN_MAX_X_M = 5.0
+UNEVEN_MIN_Z_M = -16.0
+UNEVEN_MAX_Z_M = -5.0
+UNEVEN_SEED = 7
+
+
+def quaternion_multiply(a, b):
+    """Quaternion product a * b, both [w, x, y, z]."""
+    aw, ax, ay, az = a
+    bw, bx, by, bz = b
+    return (
+        aw * bw - ax * bx - ay * by - az * bz,
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+    )
+
+
+def rotation_z(degrees):
+    """Quaternion [w, x, y, z] turning about +Z."""
+    half = math.radians(degrees) * 0.5
+    return (math.cos(half), 0.0, 0.0, math.sin(half))
+
+
+def ramp_entity(new_uuid, name, center, size, tint, checker_length_m):
+    return {
+        "name": name,
+        "tag": "Course",
+        "uuid": new_uuid(),
+        "components": {
+            "Collider": hull_collider("ramp"),
+            "StaticMesh": static_mesh("ramp", tint, (size[0], checker_length_m), checker=True),
+            "Transform": transform(center, IDENTITY, size),
+        },
+    }
+
+
+def build_ledge_row(new_uuid):
+    entities = []
+    for index, height_m in enumerate(LEDGE_HEIGHTS_M):
+        center = (
+            LEDGE_FIRST_X_M + LEDGE_SPACING_M * index,
+            height_m * 0.5,
+            LEDGE_START_Z_M + LEDGE_DEPTH_M * 0.5,
+        )
+        tint = ACCENT_ORANGE if height_m > 0.5 else GRAY_LIGHT
+        name = f"Ledge{round(height_m * 100)}Cm"
+        entities.append(solid_box(new_uuid, name, center, (1.6, height_m, LEDGE_DEPTH_M), tint))
+    return entities
+
+
+def build_drop_platforms(new_uuid):
+    entities = []
+    for index, height_m in enumerate(DROP_HEIGHTS_M):
+        x_m = DROP_FIRST_X_M + DROP_SPACING_M * index
+        run_m = height_m / math.tan(math.radians(DROP_RAMP_ANGLE_DEG))
+        name = f"Drop{int(height_m)}M"
+        entities.append(
+            ramp_entity(
+                new_uuid,
+                f"{name}Ramp",
+                (x_m, height_m * 0.5, DROP_PLATFORM_START_Z_M - run_m * 0.5),
+                (DROP_WIDTH_M, height_m, run_m),
+                GRAY_LIGHT,
+                math.hypot(run_m, height_m),
+            )
+        )
+        entities.append(
+            solid_box(
+                new_uuid,
+                f"{name}Platform",
+                (x_m, height_m * 0.5, DROP_PLATFORM_START_Z_M + DROP_PLATFORM_DEPTH_M * 0.5),
+                (DROP_WIDTH_M, height_m, DROP_PLATFORM_DEPTH_M),
+                ACCENT_BLUE,
+            )
+        )
+    return entities
+
+
+def build_steep_slope(new_uuid):
+    run_m = STEEP_SLOPE_HEIGHT_M / math.tan(math.radians(STEEP_SLOPE_ANGLE_DEG))
+    top_z_m = STEEP_SLOPE_START_Z_M + run_m
+    return [
+        ramp_entity(
+            new_uuid,
+            f"Steep{int(STEEP_SLOPE_ANGLE_DEG)}DegSlope",
+            (STEEP_SLOPE_X_M, STEEP_SLOPE_HEIGHT_M * 0.5, STEEP_SLOPE_START_Z_M + run_m * 0.5),
+            (STEEP_SLOPE_WIDTH_M, STEEP_SLOPE_HEIGHT_M, run_m),
+            ACCENT_ORANGE,
+            math.hypot(run_m, STEEP_SLOPE_HEIGHT_M),
+        ),
+        solid_box(
+            new_uuid,
+            "SteepSlopeBlock",
+            (STEEP_SLOPE_X_M, STEEP_SLOPE_HEIGHT_M * 0.5, top_z_m + 1.0),
+            (STEEP_SLOPE_WIDTH_M, STEEP_SLOPE_HEIGHT_M, 2.0),
+            GRAY_LIGHT,
+        ),
+    ]
+
+
+def build_uneven_ground(new_uuid):
+    """Slabs 3-15 cm high on a jittered 0.9 m grid, turned at random and some tilted up to 6 degrees."""
+    generator = random.Random(UNEVEN_SEED)
+    entities = []
+    spacing_m = 0.9
+    column_count = int((UNEVEN_MAX_X_M - UNEVEN_MIN_X_M) / spacing_m)
+    row_count = int((UNEVEN_MAX_Z_M - UNEVEN_MIN_Z_M) / spacing_m)
+    for row in range(row_count):
+        for column in range(column_count):
+            if generator.random() < 0.3:
+                continue
+            x_m = UNEVEN_MIN_X_M + spacing_m * (column + 0.5) + generator.uniform(-0.25, 0.25)
+            z_m = UNEVEN_MIN_Z_M + spacing_m * (row + 0.5) + generator.uniform(-0.25, 0.25)
+            height_m = generator.uniform(0.03, 0.15)
+            size = (generator.uniform(0.45, 0.95), height_m, generator.uniform(0.45, 0.95))
+            rotation = rotation_y(generator.uniform(0.0, 90.0))
+            if generator.random() < 0.4:
+                tilt = quaternion_multiply(
+                    rotation_x(generator.uniform(-6.0, 6.0)), rotation_z(generator.uniform(-6.0, 6.0))
+                )
+                rotation = quaternion_multiply(rotation, tilt)
+            rotation = tuple(round(component, 7) for component in rotation)
+            tint = GRAY_LIGHT if generator.random() < 0.5 else GRAY_MID
+            entities.append(
+                solid_box(new_uuid, f"UnevenSlab{len(entities) + 1}", (x_m, height_m * 0.5, z_m), size, tint, rotation)
+            )
+    return entities
+
+
 def build_effects(new_uuid):
-    """Particle emitter: sparkles rising from the goal platform."""
+    """Particle effect: sparkles rising from the goal platform."""
     goal_top_m = RISER_M * RISER_COUNT
     goal_center_z = FIRST_RISER_Z_M + TREAD_M * (RISER_COUNT - 1) + GOAL_PLATFORM_DEPTH_M * 0.5
     sparkles = {
@@ -352,20 +520,7 @@ def build_effects(new_uuid):
         "uuid": new_uuid(),
         "components": {
             # Continuous small glowing motes rising over the goal marker (turned so local +Z points up).
-            "ParticleEmitter": particle_emitter(
-                blend_mode="Additive",
-                cone_angle_deg=15.0,
-                emissive_nits=40000.0,
-                end_color=(0.5, 1.0, 0.6, 0.0),
-                end_size_m=0.03,
-                lifetime_sec=1.6,
-                lit=False,
-                spawn_radius_m=0.7,
-                spawn_rate_per_sec=14.0,
-                speed_mps=0.7,
-                start_color=(0.6, 1.0, 0.7, 1.0),
-                start_size_m=0.12,
-            ),
+            "ParticleEffect": particle_effect("game://particles/goal_sparkles.particle.json"),
             "Transform": transform((0.0, goal_top_m + 0.1, goal_center_z), rotation_x(-90.0)),
         },
     }
@@ -381,6 +536,10 @@ def main():
     # Added after the rest so existing entities keep their uuids.
     entities += build_effects(new_uuid)
     entities += build_slope_station(new_uuid)
+    entities += build_ledge_row(new_uuid)
+    entities += build_drop_platforms(new_uuid)
+    entities += build_steep_slope(new_uuid)
+    entities += build_uneven_ground(new_uuid)
     scene = {
         "entities": entities,
         "required_game_module": "ThirdPersonSample",

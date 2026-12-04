@@ -141,10 +141,10 @@ private:
     physics::PhysicsWorld* World = nullptr;
 };
 
-// The part of the particle simulation game code may use: request bursts of an emitter entity's particles (a muzzle
-// flash or impact debris). Particles are visual only, so game code never reads them back; the emitter's
-// ParticleEmitter component holds the look. Requests made in a fixed tick are emitted by the world.particles system
-// of the same tick (Animation stage).
+// The part of the particle simulation game code may use: burst the effect on an entity (a muzzle flash on the gun) or
+// play an effect file once at a place (debris where a ball hit). Particles are visual only, so game code never reads
+// them back; the `.particle.json` file holds the look. Requests made in a fixed tick are emitted by the
+// world.particles system of the same tick (Animation stage).
 class GameParticles {
 public:
     GameParticles() = default;
@@ -154,28 +154,27 @@ public:
     [[nodiscard]] bool IsValid() const noexcept {
         return Simulation != nullptr;
     }
-    // Count particles (0 = the emitter's BurstCount) at the emitter entity, along its local +Z.
-    void Burst(const world::EntityRef& Emitter, u32 Count = 0) const {
-        if (Simulation != nullptr && Emitter.IsSet()) {
-            Simulation->RequestBurst(world::ParticleBurstRequest{.Emitter = Emitter.Id, .Count = Count});
+    // One burst of every emitter of the ParticleEffect on this entity, at the entity along its local +Z.
+    void Burst(const world::EntityRef& Effect) const {
+        if (Simulation != nullptr && Effect.IsSet()) {
+            Simulation->RequestBurst(Effect.Id);
         }
     }
-    // Count particles (0 = the emitter's BurstCount) with the emitter's look at Position, along Direction (zero = the
-    // emitter's +Z): debris where a ball hit a wall.
-    void BurstAt(
-        const world::EntityRef& Emitter,
+    // Plays the effect file once at Position along Direction (zero = world +Z): one burst of every emitter, then
+    // continuous emission for each emitter's duration. Parameters override the file's named parameters.
+    void Play(
+        std::string_view EffectPath,
         const core::WorldPosition64& Position,
         const core::Vec3& Direction,
-        u32 Count = 0
+        std::span<const world::ParticleParameterOverride> Parameters = {}
     ) const {
-        if (Simulation != nullptr && Emitter.IsSet()) {
-            Simulation->RequestBurst(
-                world::ParticleBurstRequest{
-                    .Emitter = Emitter.Id,
-                    .Count = Count,
-                    .HasPlacement = true,
+        if (Simulation != nullptr && !EffectPath.empty()) {
+            Simulation->RequestPlay(
+                world::ParticlePlayRequest{
+                    .EffectPath = std::string(EffectPath),
                     .Position = Position,
                     .Direction = Direction,
+                    .Parameters = {Parameters.begin(), Parameters.end()},
                 }
             );
         }

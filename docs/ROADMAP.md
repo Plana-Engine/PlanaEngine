@@ -16,19 +16,19 @@ flowchart TB
         direction LR
         M4["M4<br/>Physics & Vehicles"] --> M5["M5<br/>Humanoid & Animation"] --> M6["M6<br/>Toon & SpringBone"]
     end
-    subgraph Stage1["Stage 1 트랙"]
+    subgraph Stage1["무대 연출"]
         direction LR
         M7["M7<br/>Engine Prep & Stage Lighting"] --> M8["M8<br/>Music & Motion Timeline"] --> S1(["Stage 1<br/>MMD 공연"])
     end
-    subgraph Stage2["Stage 2 트랙"]
+    subgraph Stage2["게임플레이 기반"]
         direction LR
         M9["M9<br/>Play-time Development"] --> M10["M10<br/>Locomotion Animation"] --> M11["M11<br/>Basic Particles"] --> S2(["Stage 2<br/>샘플 게임 2종"])
     end
-    subgraph Stage3["Stage 3 트랙"]
+    subgraph Stage3["소규모 게임"]
         direction LR
         M12["M12<br/>DevTools & Editing Workflow"] --> M13["M13<br/>Game Services<br/>& Enemy AI"] --> M14["M14<br/>Runtime UI<br/>& Spatial Audio"] --> M15["M15<br/>Packaging & Shipping"] --> S3(["Stage 3<br/>소규모 완결 게임"])
     end
-    subgraph Stage4["Stage 4 트랙"]
+    subgraph Stage4["오픈월드 게임"]
         direction LR
         M16["M16<br/>Atmosphere & Time of Day"] --> M17["M17<br/>Open-World Streaming"] --> M18["M18<br/>Living Open-World"] --> S4(["Stage 4<br/>오픈월드 게임"])
     end
@@ -46,11 +46,9 @@ flowchart TB
 
 - **주 작업 방식은 플레이하며 개발하기**: 앞으로 프라나 엔진의 주 작업 방식은 게임을 플레이하다가 DevTools에서 `Enter`를 눌러 AI와 대화하며 그 자리에서 게임을 고치는 것입니다. 이 방식을 M9에서 먼저 만들고, 이후 마일스톤의 편집·재시작 기능(M12 통일 편집 모델, M13 Fast Restart)은 이 대화 흐름에 붙는 것을 기준으로 설계합니다.
 
-- **Stage는 트랙의 결과물이 모이는 곳**: 각 트랙은 마일스톤 몇 개와 그 결과물을 모으는 Stage 하나로 이루어지며, 문서에서도 마일스톤을 먼저 적고 Stage를 그 뒤에 둡니다. 같은 트랙의 마일스톤은 번호 순서와 달리 동시에 진행할 수 있습니다(M9~M11은 Stage 2와 함께 진행).
-- **Stage 2 재정의**: Stage 2는 장르 표준 샘플 게임 2종(First Person Sample, Third Person Sample)입니다. 샘플은 이미 있는 입력·캐릭터 이동·물리·카메라 위에 작은 엔진 보강만 더해 만들 수 있으므로 편집 도구(M12) 앞에 두고, 편집 도구·게임 서비스와 적 AI·런타임 UI·배포 패키징(M12~M15)은 Stage 3 트랙에 둡니다. Stage 2 트랙의 마일스톤은 플레이하며 개발하기(M9)·애니메이션(M10)·기본 파티클(M11)입니다. 배포 패키지 검증은 M15에서 샘플 게임으로 먼저 하고, Stage 3 완결 게임과 Stage 4 오픈월드 규모로 다시 합니다.
-- **Stage 3은 오픈월드 전의 완결 게임**: 오픈월드 기술(M16~M18)을 더하기 전에 편집 도구·적 AI·세이브·UI·소리·배포(M12~M15)를 작은 완결 게임 하나로 함께 검증합니다. 문제가 생기면 오픈월드 규모보다 원인을 찾기 쉽습니다.
-- **Stage 종료 시 재계획**: 각 Stage가 끝나면 그 결과(엔진 결함·누락 목록, 제작 속도, 성능 실측)로 다음 트랙 마일스톤의 범위와 순서를 다시 계획합니다. 아래 M12 이후 내용은 현재 시점의 초안이며, 특히 M19 멀티플레이는 진행 여부 자체를 Stage 4 결과로 결정합니다.
-- **확정과 후보**: 데이터가 쌓인 뒤에 바꾸면 마이그레이션이 필요한 결정(파일 형식, ID 규칙, 컴포넌트 구조, 씬 스키마)과 사용자가 정한 방향만 **(확정)**으로 표시합니다. 표시는 (확정)과 후보 두 가지만 씁니다. 나머지 구현 세부는 마일스톤마다 **후보 — 착수 시 재검토** 묶음에 두고, 근거는 `docs/research/`의 조사 문서에 남깁니다. 후보는 그 마일스톤을 시작할 때 앞선 Stage 결과와 함께 다시 정하며, 그대로 채택하거나 버릴 수 있습니다. M13 이후 마일스톤은 범위만 정한 초안이므로, 별도 표시가 없는 산출물·완료 조건도 착수 시 다시 검토합니다.
+- **Stage는 앞선 마일스톤의 결과물이 모이는 곳**: 위 그림의 각 묶음은 마일스톤 몇 개와 그 결과물을 모으는 Stage 하나로 이루어지며, 문서에서도 마일스톤을 먼저 적고 Stage를 그 뒤에 둡니다. 같은 묶음의 마일스톤은 번호 순서와 달리 동시에 진행할 수 있습니다(M9~M11은 Stage 2와 함께 진행).
+- **Stage 종료 시 재계획**: 각 Stage가 끝나면 그 결과(엔진 결함·누락 목록, 제작 속도, 성능 실측)로 다음 묶음 마일스톤의 범위와 순서를 다시 계획합니다. 아래 M12 이후 내용은 현재 시점의 초안이며, 특히 M19 멀티플레이는 진행 여부 자체를 Stage 4 결과로 결정합니다.
+- **표시**: 파일 형식·ID 규칙·컴포넌트 구조·씬 스키마와 사용자가 정한 방향만 **(확정)**이고, 나머지는 모두 후보(착수 시 재검토)입니다.
 
 ---
 
@@ -101,7 +99,7 @@ flowchart TB
 ### Stage 1: MMD 공연 (완료, 로컬 전용)
 - 로컬 전용 PMX 모델 2종으로 낮(2분 40초)·밤(3분 35초) 공연을 음악·모션·카메라가 동기된 채 끝까지 재생했습니다. 모델·모션·음원과 파생물은 AGENTS.md 규칙 `local-only-content`의 무시 경로에만 둡니다.
 - 과정에서 화면 공간 AO(GTAO)와 태양 접촉 그림자를 넣었고, SpringBone 떨림·치마 관통을 줄였습니다.
-- **이후 트랙 반영 후보**: 캐릭터 키에 맞춘 VMD 카메라 크기 보정(M12), MMD 스피어·툰 텍스처 변환과 모델마다 손으로 정하는 SpringBone 변환 옵션 줄이기(에셋 파이프라인).
+- **이후 마일스톤 반영 후보**: 캐릭터 키에 맞춘 VMD 카메라 크기 보정(M12), MMD 스피어·툰 텍스처 변환과 모델마다 손으로 정하는 SpringBone 변환 옵션 줄이기(에셋 파이프라인).
 
 ---
 
@@ -141,11 +139,14 @@ flowchart TB
 ---
 
 ## M11: Basic Particles (기본 파티클)
-**목표**: 게임에 꼭 필요한 기본 이펙트(총구 화염, 충돌 파편 등)를 Stage 2 샘플에서 쓸 수 있게 합니다. 원래 M18에 있던 항목에서 기본 부분만 앞당겼습니다. 구조는 ARCHITECTURE의 "파티클"에 있습니다.
+**목표**: 게임에 꼭 필요한 기본 이펙트(총구 화염, 충돌 파편 등)를 Stage 2 샘플에서 쓸 수 있게 하고, 이후 이펙트가 쌓여도 형식을 바꾸지 않아도 되는 현대적 파티클 시스템의 기반을 둡니다. 구조는 ARCHITECTURE의 "파티클"에, 다른 엔진 조사는 [docs/research/PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)에 있습니다.
 
-- **구조 (확정)**: 이미터는 엔티티의 `ParticleEmitter` 컴포넌트이고, 파티클 하나하나는 엔티티가 아니라 이미터별 풀(`world::ParticleSimulation`)에 둡니다. 파티클은 화면 표시 전용이라 시뮬레이션 상태·네트워크 동기화 대상이 아닙니다.
-- **완료**: 연속 방출·버스트(`GameParticles::Burst`/`BurstAt`), 수명에 따른 색·크기 변화, 중력·감쇠, 조명 받는 파티클과 발광(가산) 파티클, 소프트 파티클(불투명 표면 근처에서 사라짐), 샘플 적용(총구 화염·충돌 파편·골 반짝임).
-- **후보 — 착수 시 재검토**: 텍스처·플립북 스프라이트, 표면 충돌, GPU 시뮬레이션(파티클 수가 수만 개를 넘을 때).
+- **이펙트 파일 (확정)**: 이펙트는 콘텐츠 루트 `particles/` 폴더의 `.particle.json` 파일입니다. 이름 붙은 이미터 여러 개, 이미터마다 `spawn`/`init`/`update`/`render` 단계와 `"type"`이 붙은 모듈 목록, 값 표기 4종(상수·`random`·`over_life`·`gradient`), 이름 붙은 파라미터(`{"parameter": 이름}`)로 이루어집니다. 노드 그래프와 식 언어는 두지 않습니다.
+- **구조 (확정)**: 엔티티에는 `ParticleEffect` 컴포넌트(`effect_path`)를 붙이고, 게임 코드는 `GameParticles::Burst`(엔티티)와 `GameParticles::Play`(파일 경로, 위치, 방향, 파라미터)를 씁니다. 파티클 하나하나는 엔티티가 아니라 `world::ParticleSimulation`에 두며, 화면 표시 전용이라 시뮬레이션 상태·네트워크 동기화 대상이 아닙니다.
+- **시뮬레이션 (확정)**: GPU 시뮬레이션이 기본입니다. 방출 개수·버스트만 CPU에서 정하고, 파티클 하나하나는 GPU 컴퓨트에서 진행·정렬합니다. 파티클은 결정적일 필요가 없습니다.
+- **완료**: 이펙트 파일과 `ParticleEffect`·`Play`, 연속 방출·버스트·재생 시간, 수명 곡선(크기·색), 중력·감쇠, 조명 받는(`Lit`) 파티클과 발광(가산) 파티클, 소프트 파티클, 파일 핫 리로드, 샘플 적용(총구 화염·충돌 파편·골 반짝임).
+- **남은 일**: GPU 시뮬레이션과 GPU 정렬(게임 시간 기준으로 렌더 프레임마다 진행, 일시정지·재생 속도를 따름), 텍스처·플립북 스프라이트, 클러스터 광원을 받는 파티클, 빠른 파티클의 TAA 번짐 방지, 반투명 메시와 이미터 단위로 섞어 정렬(`sort_priority`).
+- **후보 — 착수 시 재검토**: 표면 충돌, 이벤트·서브 이미터, 리본·트레일, 메시 파티클, 빛을 내는 파티클, 왜곡, 거리별 LOD.
 - 날씨 파티클과 데칼은 M18에 남깁니다.
 
 ---
@@ -224,7 +225,7 @@ flowchart TB
   - **게임 서비스 (`plana::gameplay`, `IGameModule` 경계는 선제 도입 완료)**: 장르 중립 이벤트 버스, `IGameModule::SaveState()`/`LoadState()` JSON 훅(타이틀 상태 + 현재 씬 ID)과 VFS 쓰기 마운트 기반 세이브 슬롯 경로 규약. 게임 타이틀 세이브/로드와 아래 Fast Restart가 같은 훅을 씁니다(런타임 상태까지 담는 범용 직렬화·델타 저장·스키마 버전 관리는 M18).
   - **Fast Restart: C++ 재빌드 후 이어 플레이**: 기획자가 샌드박스에서 플레이하다 없는 기능을 만나면 AI 에이전트에게 C++로 구현시키고, 재빌드가 끝나면 **멈춘 그 자리에서 이어 플레이**합니다. 엔진은 정적 링크이고 DLL 핫리로드를 하지 않으므로 실행 중 월드를 파일로 저장하고 프로세스를 다시 띄워 복원합니다. 재빌드 없이 지금 씬을 처음 상태로 되돌리는 **씬 재시작**은 Fast Restart가 아니라 아래 틱 스냅샷의 0틱 복원입니다. 저장 형식 원칙은 [ARCHITECTURE.md](ARCHITECTURE.md) Fast Restart 항목을 따릅니다.
   - **틱 스냅샷 & 리와인드**: 시뮬레이션을 과거 틱으로 되돌리고 거기서 이어 플레이하는 메모리 내 스냅샷. 디버깅·제작 도구로 만들며(게임 기능으로서의 되감기는 각 타이틀이 이 위에 얹음), 씬 재시작과 M19 클라이언트 예측 보정이 재사용합니다. 되감기는 시뮬레이션만 되돌리고 M12 미저장 변경은 지킵니다.
-  - **적 NPC AI 기초 (`plana::ai`, 원래 오픈월드 스트리밍 단계에서 앞당김)**: 한 장소 규모의 정적 NavMesh 경로 탐색, 시야 감지, 데이터로 정의하는 행동(순찰·추적·공격·후퇴 등). 피해·체력·공격 판정 같은 전투 규칙은 `games/<title>/`의 `IGameModule` 시스템에 둡니다. `ai.*` 스케줄된 시스템(AGENTS.md 규칙 `scheduled-systems`)으로 고정 틱 결정적으로 실행하고 NPC 상태를 `Inspect()`로 노출합니다.
+  - **적 NPC AI 기초 (`plana::ai`)**: 한 장소 규모의 정적 NavMesh 경로 탐색, 시야 감지, 데이터로 정의하는 행동(순찰·추적·공격·후퇴 등). 피해·체력·공격 판정 같은 전투 규칙은 `games/<title>/`의 `IGameModule` 시스템에 둡니다. `ai.*` 스케줄된 시스템(AGENTS.md 규칙 `scheduled-systems`)으로 고정 틱 결정적으로 실행하고 NPC 상태를 `Inspect()`로 노출합니다.
 - **후보 — 착수 시 재검토** (근거: [REWIND_SNAPSHOT_RESEARCH.md](research/REWIND_SNAPSHOT_RESEARCH.md), [BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md), [GAME_ENGINE_DESIGN_COMPARISON.md](research/GAME_ENGINE_DESIGN_COMPARISON.md))
   - **Fast Restart 흐름**: 에이전트 `runtime.fast_restart`(또는 DevTools 버튼)가 이어하기 파일 저장 후 종료 → Ninja 증분 빌드 → 같은 씬·실행 옵션으로 다시 띄워 복원 → 일시정지 상태로 시작. 빌드 실패 시 기존 실행 파일로 같은 지점에 돌아가고 빌드 오류를 에이전트에게 돌려줌.
   - **Fast Restart 저장 범위**: 모든 엔티티(실행 중 스폰 포함)·컴포넌트의 저장 가능 필드를 리플렉션 이름 기준 JSON으로, 게임 모듈 `SaveState()`·카메라·활성 입력 컨텍스트·적용 중인 `Tuning` 패치·M12 미저장 변경 세트를 함께 저장(이어하기 파일은 VFS 쓰기 마운트 로컬 경로, 씬 파일은 건드리지 않음). 런타임 전용 컴포넌트와 서브시스템 캐시는 다시 만들고 SpringBone 등은 M8 탐색과 같은 리셋 + 예열, 틱 스냅샷 이력은 버림(결정성 대상 아님). 필드가 추가되면 기본값, 삭제·이름/타입 변경·컴포넌트 타입 삭제는 복원하지 않고 빠진 항목 목록을 로그와 `Inspect()`로 보고. 게임 모듈 `LoadState()` 실패 시 월드만 복원하고 알림.

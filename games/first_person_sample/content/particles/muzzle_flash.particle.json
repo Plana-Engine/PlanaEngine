@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "max_particles": 64,
+      "name": "sparks",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.049, 0.091]
+          }
+        },
+        {
+          "radius_m": 0.006,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 14.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [2.1, 3.9]
+          }
+        },
+        {
+          "m": 0.05,
+          "type": "Size"
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 150000.0,
+        "lighting": "Unlit",
+        "type": "Sprite"
+      },
+      "spawn": {
+        "burst_count": 10
+      },
+      "update": [
+        {
+          "per_sec": 6.0,
+          "type": "Drag"
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0.0, 1.0],
+              [1.0, 2.2]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1.0, 0.78, 0.4, 1.0]
+              ],
+              [
+                1.0,
+                [1.0, 0.42, 0.08, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

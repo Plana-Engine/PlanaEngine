@@ -134,7 +134,6 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "Animator.LocalMoveIntent",
     "Animator.StateBlendDuration",
     "FootPlacement.PelvisInterpSpeed",
-    "FootPlacement.StrideWeightDrop",
     "FootPlacement.BlendOutSpeed",
     "FootPlacement.LeftFootTargetModel",
     "FootPlacement.RightFootTargetModel",

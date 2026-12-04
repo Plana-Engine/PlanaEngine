@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "max_particles": 64,
+      "name": "chips",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.6, 1.0]
+          }
+        },
+        {
+          "angle_deg": 55.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [1.6, 4.8]
+          }
+        },
+        {
+          "m": 0.12,
+          "type": "Size"
+        }
+      ],
+      "render": {
+        "blend_mode": "AlphaBlend",
+        "lighting": "Lit",
+        "type": "Sprite"
+      },
+      "spawn": {
+        "burst_count": 16
+      },
+      "update": [
+        {
+          "mps2": [0.0, -9.81, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "per_sec": 1.5,
+          "type": "Drag"
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0.0, 1.0],
+              [1.0, 0.42]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [0.62, 0.5, 0.36, 1.0]
+              ],
+              [
+                1.0,
+                [0.72, 0.62, 0.48, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

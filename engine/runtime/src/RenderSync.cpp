@@ -244,17 +244,17 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     );
 }
 
-// Live particles of every pool (detached ones too), with their emitter's look at their current age. Emitted light is
-// pre-exposed like the lights.
-void ExtractParticles(render::RenderScene& Scene, const world::ParticleSimulation& Particles, f32 Exposure) {
-    Scene.Particles.reserve(Particles.GetLiveParticleCount());
-    for (const auto& [Emitter, Pool] : Particles.GetPools()) {
-        const world::ParticleEmitterComponent& Settings = Pool.Settings;
-        const bool Additive = Settings.BlendMode == world::ParticleBlendMode::Additive;
-        const f32 Emission = std::max(Settings.EmissiveNits, 0.0f) * Exposure;
-        for (const world::Particle& Value : Pool.Particles) {
-            const core::Vec4 Color = world::EvaluateParticleColor(Settings, Value);
-            const f32 SizeM = world::EvaluateParticleSizeM(Settings, Value);
+// Live particles of every effect instance (detached ones too), with their emitter's look at their current age. Emitted
+// light is pre-exposed like the lights.
+void ExtractInstanceParticles(render::RenderScene& Scene, const world::ParticleEffectInstance& Instance, f32 Exposure) {
+    for (usize Index = 0; Index < Instance.Pools.size(); ++Index) {
+        const world::ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
+        const bool Additive = Emitter.BlendMode == world::ParticleBlendMode::Additive;
+        const bool Lit = Emitter.Lighting == world::ParticleLighting::Lit;
+        const f32 Emission = std::max(Emitter.EmissiveNits, 0.0f) * Exposure;
+        for (const world::Particle& Value : Instance.Pools[Index].Particles) {
+            const core::Vec4 Color = world::EvaluateParticleColor(Emitter, Value);
+            const f32 SizeM = world::EvaluateParticleSizeM(Emitter, Value);
             if (!(SizeM > 0.0f) || !(Color.w > 0.0f)) {
                 continue;
             }
@@ -264,11 +264,21 @@ void ExtractParticles(render::RenderScene& Scene, const world::ParticleSimulatio
                     .SizeM = SizeM,
                     .Color = Color,
                     .EmissiveRadiance = core::Vec3{Color} * Emission,
-                    .Lit = Settings.Lit,
+                    .Lit = Lit,
                     .Additive = Additive,
                 }
             );
         }
+    }
+}
+
+void ExtractParticles(render::RenderScene& Scene, const world::ParticleSimulation& Particles, f32 Exposure) {
+    Scene.Particles.reserve(Particles.GetLiveParticleCount());
+    for (const auto& [Id, Instance] : Particles.GetEntityInstances()) {
+        ExtractInstanceParticles(Scene, Instance, Exposure);
+    }
+    for (const world::ParticleEffectInstance& Instance : Particles.GetPlayedInstances()) {
+        ExtractInstanceParticles(Scene, Instance, Exposure);
     }
 }
 
