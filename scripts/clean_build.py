@@ -61,6 +61,11 @@ def format_size(size: int) -> str:
     return f"{size / 1024**2:.0f} MB"
 
 
+def path_key(path: str) -> str:
+    """Comparable form of a path: git prints long Windows paths, while temp folders can come as 8.3 short names."""
+    return os.path.normcase(os.path.realpath(path))
+
+
 def git(*args: str, cwd: str | None = None) -> str:
     result = subprocess.run(["git", *args], cwd=cwd or REPO_ROOT, capture_output=True, text=True, check=False)
     return result.stdout if result.returncode == 0 else ""
@@ -76,7 +81,7 @@ def worktrees(build_dir: str) -> list[dict]:
         elif line.startswith("branch refs/heads/"):
             entry["branch"] = line[len("branch refs/heads/") :]
         elif not line and entry:
-            if os.path.normcase(entry["path"]).startswith(os.path.normcase(build_dir) + os.sep):
+            if path_key(entry["path"]).startswith(path_key(build_dir) + os.sep):
                 found.append(entry)
             entry = {}
     main_ref = "origin/main" if git("rev-parse", "--verify", "--quiet", "origin/main") else "main"
@@ -108,7 +113,7 @@ def collect(build_dir: str, build_days: float, output_days: float, now: float) -
     if not os.path.isdir(build_dir):
         return leftovers, kept
     trees = worktrees(build_dir)
-    tree_paths = {os.path.normcase(t["path"]) for t in trees}
+    tree_paths = {path_key(t["path"]) for t in trees}
     for tree in trees:
         item = {"path": tree["path"], "size": folder_size(tree["path"]), "worktree": True}
         if tree["dirty"]:
@@ -119,7 +124,7 @@ def collect(build_dir: str, build_days: float, output_days: float, now: float) -
             kept.append({**item, "reason": f"worktree in use ({tree['branch']})"})
     for name in sorted(os.listdir(build_dir)):
         path = os.path.join(build_dir, name)
-        if os.path.normcase(path) in tree_paths:
+        if path_key(path) in tree_paths:
             continue
         if name in KEEP_FOLDERS:
             kept.append({"path": path, "size": folder_size(path), "reason": "kept (scripts read it)"})
