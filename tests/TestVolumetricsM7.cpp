@@ -475,7 +475,7 @@ TEST_CASE("M8 volumetrics: stable froxels are no noisier and show less tile grid
 namespace {
 
 // Moves the primary camera; with Cut set, marks the move as a hard cut (CameraComponent::MarkCut).
-void PlaceCamera(runtime::Runtime& Engine, const core::WorldPos64& Position, bool Cut) {
+void PlaceCamera(runtime::Runtime& Engine, const core::WorldPosition64& Position, bool Cut) {
     Engine.GetWorld().EachDeterministic<world::TransformComponent, world::CameraComponent>(
         [&](world::EntityId, world::TransformComponent& Transform, world::CameraComponent& Camera) {
             Transform.Position = Position;
@@ -516,13 +516,13 @@ TEST_CASE(
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    const core::WorldPos64 StartView{0.0, 2.6, 7.2};
-    const core::WorldPos64 CutView{2.4, 1.7, 5.2};
+    const core::WorldPosition64 StartView{0.0, 2.6, 7.2};
+    const core::WorldPosition64 CutView{2.4, 1.7, 5.2};
 
     // Renders HistoryFrames frames from HistoryView (TAA, froxel fog history and auto exposure all accumulate),
     // moves to CutView (a hard cut when Cut is set) and captures the next frame.
     const auto RenderAfter =
-        [&](const core::WorldPos64& HistoryView, bool Cut, render::ImageRgba8& OutImage, u64& OutCuts) {
+        [&](const core::WorldPosition64& HistoryView, bool Cut, render::ImageRgba8& OutImage, u64& OutCuts) {
             runtime::Runtime Engine;
             if (!Engine.Initialize(MakeConfig())) {
                 return false;
@@ -591,7 +591,7 @@ TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[ren
     world::World& World = Engine.GetWorld();
     const world::EntityId Plate = World.CreateEntity("BeamOccluder");
     auto& PlateTransform = World.AddOrReplace<world::TransformComponent>(Plate);
-    PlateTransform.Position = core::WorldPos64{0.0, 3.6, 0.0};
+    PlateTransform.Position = core::WorldPosition64{0.0, 3.6, 0.0};
     PlateTransform.Scale = core::Vec3{0.8f, 0.05f, 0.8f};
     auto& PlateMesh = World.AddOrReplace<world::StaticMeshComponent>(Plate);
     PlateMesh.MeshAssetPath = "engine://primitives/box";
@@ -662,7 +662,7 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     world::World& World = Engine.GetWorld();
     const world::EntityId Block = World.CreateEntity("BeamOccluder");
     auto& BlockTransform = World.AddOrReplace<world::TransformComponent>(Block);
-    BlockTransform.Position = core::WorldPos64{0.0, 3.6, 0.0};
+    BlockTransform.Position = core::WorldPosition64{0.0, 3.6, 0.0};
     BlockTransform.Scale = core::Vec3{0.25f, 0.05f, 0.25f};
     auto& BlockMesh = World.AddOrReplace<world::StaticMeshComponent>(Block);
     BlockMesh.MeshAssetPath = "engine://primitives/box";

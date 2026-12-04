@@ -31,8 +31,8 @@ float3 RgbToYCoCg(float3 C) {
 }
 
 float3 YCoCgToRgb(float3 Ycc) {
-    float Tmp = Ycc.x - Ycc.z;
-    return max(float3(Tmp + Ycc.y, Ycc.x + Ycc.z, Tmp - Ycc.y), float3(0.0, 0.0, 0.0));
+    float YMinusCg = Ycc.x - Ycc.z;
+    return max(float3(YMinusCg + Ycc.y, Ycc.x + Ycc.z, YMinusCg - Ycc.y), float3(0.0, 0.0, 0.0));
 }
 
 [shader("fragment")]

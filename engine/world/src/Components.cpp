@@ -30,13 +30,13 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TransformComponent>(
             "Transform",
-            "64-bit open-world position (WorldPos64), orientation, and scale"
+            "64-bit open-world position (WorldPosition64), orientation, and scale"
         )
             .Field(
                 "Position",
                 &TransformComponent::Position,
                 ReplicatedDefault,
-                "WorldPos64 [x, y, z] coordinates in meters (float64)"
+                "WorldPosition64 [x, y, z] coordinates in meters (float64)"
             )
             .Field("Rotation", &TransformComponent::Rotation, ReplicatedDefault, "Unit quaternion [w, x, y, z]")
             .Field("Scale", &TransformComponent::Scale, ReplicatedDefault, "Non-uniform scale [x, y, z]")

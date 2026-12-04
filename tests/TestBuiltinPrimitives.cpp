@@ -188,7 +188,7 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
 
     const auto AddStatic = [&SimWorld](
                                const char* Name,
-                               const plana::core::WorldPos64& Position,
+                               const plana::core::WorldPosition64& Position,
                                const Vec3& Scale,
                                plana::physics::ColliderShapeKind Shape,
                                std::string_view MeshAssetPath
@@ -204,7 +204,7 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
     };
 
     // A 2 m wide, 1 m tall, 4 m long ramp: slope height at local z is (z / 4 m + 0.5) m above its bottom.
-    const plana::core::WorldPos64 RampCenter{0.0, 0.5, 0.0};
+    const plana::core::WorldPosition64 RampCenter{0.0, 0.5, 0.0};
     const plana::world::EntityId Ramp = AddStatic(
         "Ramp",
         RampCenter,
@@ -212,7 +212,7 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
         plana::physics::ColliderShapeKind::ConvexHull,
         plana::asset::BuiltinRampMeshPath
     );
-    const plana::core::WorldPos64 ConeCenter{10.0, 0.5, 0.0};
+    const plana::core::WorldPosition64 ConeCenter{10.0, 0.5, 0.0};
     const plana::world::EntityId Cone = AddStatic(
         "Cone",
         ConeCenter,
@@ -220,7 +220,7 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
         plana::physics::ColliderShapeKind::ConvexHull,
         plana::asset::BuiltinConeMeshPath
     );
-    const plana::core::WorldPos64 CylinderCenter{20.0, 0.5, 0.0};
+    const plana::core::WorldPosition64 CylinderCenter{20.0, 0.5, 0.0};
     const plana::world::EntityId Cylinder = AddStatic(
         "Cylinder",
         CylinderCenter,
@@ -236,7 +236,7 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
 
     const auto CastDown = [&Physics](f64 X, f64 Z) {
         plana::physics::RaycastQuery Query{};
-        Query.Origin = plana::core::WorldPos64{X, 5.0, Z};
+        Query.Origin = plana::core::WorldPosition64{X, 5.0, Z};
         Query.Direction = Vec3{0.0f, -1.0f, 0.0f};
         Query.MaxDistance = 10.0;
         return Physics.RaycastClosest(Query);

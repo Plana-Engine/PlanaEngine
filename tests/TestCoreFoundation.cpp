@@ -13,13 +13,13 @@
 #include "plana/core/Random.h"
 #include "plana/core/Timer.h"
 
-TEST_CASE("WorldPos64 preserves sub-millimeter precision at open-world distances", "[core][math]") {
+TEST_CASE("WorldPosition64 preserves sub-millimeter precision at open-world distances", "[core][math]") {
     using plana::core::Vec3;
-    using plana::core::WorldPos64;
+    using plana::core::WorldPosition64;
 
-    const WorldPos64 CameraOrigin{250000.0, 120.5, -180000.0};
+    const WorldPosition64 CameraOrigin{250000.0, 120.5, -180000.0};
     const Vec3 ExpectedOffset{0.0025f, 1.75f, -0.005f};
-    const WorldPos64 EntityPosition = CameraOrigin.Translated(ExpectedOffset);
+    const WorldPosition64 EntityPosition = CameraOrigin.Translated(ExpectedOffset);
 
     const Vec3 Relative = EntityPosition.ToCameraRelative(CameraOrigin);
     REQUIRE(Relative.x == Catch::Approx(ExpectedOffset.x).margin(1e-6f));

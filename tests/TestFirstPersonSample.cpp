@@ -51,10 +51,10 @@ namespace {
 }
 
 // Wall block positions by entity, to measure how far the wall was knocked.
-[[nodiscard]] std::vector<std::pair<plana::world::EntityId, plana::core::WorldPos64>> CaptureWallBlocks(
+[[nodiscard]] std::vector<std::pair<plana::world::EntityId, plana::core::WorldPosition64>> CaptureWallBlocks(
     plana::world::World& World
 ) {
-    std::vector<std::pair<plana::world::EntityId, plana::core::WorldPos64>> Blocks;
+    std::vector<std::pair<plana::world::EntityId, plana::core::WorldPosition64>> Blocks;
     World.EachDeterministic<plana::world::NameComponent, plana::world::TransformComponent>(
         [&Blocks](
             plana::world::EntityId Entity,

@@ -288,7 +288,7 @@ void SyncPostPhysicsHumanoidState(
 
                 const auto ProbeFoot =
                     [&](const core::Vec3& FootModelXz, f32& OutDeltaY, core::Vec3& OutModelNormal) -> bool {
-                    const core::WorldPos64 BaseWorld =
+                    const core::WorldPosition64 BaseWorld =
                         Transform.Position.Translated(Transform.Rotation * (FootModelXz * Transform.Scale));
                     physics::RaycastQuery Ray{};
                     Ray.Origin = BaseWorld.Translated(core::Vec3{0.0f, UpMargin, 0.0f});
@@ -298,7 +298,7 @@ void SyncPostPhysicsHumanoidState(
                     Ray.IgnoreEntity1 = Entity;
                     const physics::RaycastHit Hit = Physics.RaycastClosest(Ray);
                     if (DrawHumanoidDebug) {
-                        const core::WorldPos64 RayEnd = Hit.Hit
+                        const core::WorldPosition64 RayEnd = Hit.Hit
                             ? Hit.Position
                             : Ray.Origin.Translated(core::Vec3{0.0f, -(UpMargin + DownMargin), 0.0f});
                         const core::Vec4 RayColor =
@@ -398,14 +398,15 @@ void EmitHumanoidSkeletonDebugDraw(
             for (usize JIndex = 0; JIndex < std::min(ModelMatrices.size(), SkeletonPtr->Joints.size()); ++JIndex) {
                 const core::Mat4& JMat = ModelMatrices[JIndex];
                 const core::Vec3 LocalPosition = core::Vec3{JMat[3].x, JMat[3].y, JMat[3].z} * Transform.Scale;
-                const core::WorldPos64 JointWorld = Transform.Position.Translated(Transform.Rotation * LocalPosition);
+                const core::WorldPosition64 JointWorld =
+                    Transform.Position.Translated(Transform.Rotation * LocalPosition);
                 Debug.AddWireSphere(JointWorld, 0.022f, core::Vec4{0.20f, 0.95f, 1.0f, 1.0f}, 6, false, 1);
                 const i32 ParentIndex = SkeletonPtr->Joints[JIndex].ParentIndex;
                 if (ParentIndex >= 0 && std::cmp_less(ParentIndex, ModelMatrices.size())) {
                     const core::Mat4& PMat = ModelMatrices[static_cast<usize>(ParentIndex)];
                     const core::Vec3 ParentLocalPosition =
                         core::Vec3{PMat[3].x, PMat[3].y, PMat[3].z} * Transform.Scale;
-                    const core::WorldPos64 ParentWorld =
+                    const core::WorldPosition64 ParentWorld =
                         Transform.Position.Translated(Transform.Rotation * ParentLocalPosition);
                     Debug.AddLine(ParentWorld, JointWorld, core::Vec4{0.95f, 0.85f, 0.25f, 1.0f}, false, 1);
                 }
@@ -419,7 +420,7 @@ void EmitHumanoidSkeletonDebugDraw(
                     if (SocketJoint >= 0 && std::cmp_less(SocketJoint, ModelMatrices.size())) {
                         const core::Mat4& BMat = ModelMatrices[static_cast<usize>(SocketJoint)];
                         const core::Vec4 SocketModel = BMat * core::Vec4{Socket.LocalOffset, 1.0f};
-                        const core::WorldPos64 SocketWorld = Transform.Position.Translated(
+                        const core::WorldPosition64 SocketWorld = Transform.Position.Translated(
                             Transform.Rotation *
                             (core::Vec3{SocketModel.x, SocketModel.y, SocketModel.z} * Transform.Scale)
                         );
@@ -432,7 +433,7 @@ void EmitHumanoidSkeletonDebugDraw(
             if (const auto* FootComponent = ActiveWorld.TryGet<anim::FootPlacementComponent>(Entity);
                 FootComponent != nullptr && FootComponent->Active && FootComponent->Weight > 1e-3f) {
                 const auto DrawFootTarget = [&](const core::Vec3& TargetModel, const core::Vec3& NormalModel) {
-                    const core::WorldPos64 TargetWorld =
+                    const core::WorldPosition64 TargetWorld =
                         Transform.Position.Translated(Transform.Rotation * (TargetModel * Transform.Scale));
                     const core::Vec3 WorldNormal = Transform.Rotation * NormalModel;
                     Debug.AddWireSphere(TargetWorld, 0.035f, core::Vec4{0.15f, 1.0f, 0.45f, 1.0f}, 8, false, 1);

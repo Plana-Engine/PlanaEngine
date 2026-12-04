@@ -52,7 +52,7 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     using plana::world::TransformComponent;
 
     TransformComponent Transform{};
-    Transform.Position = plana::core::WorldPos64{125000.5, -42.25, 987654.125};
+    Transform.Position = plana::core::WorldPosition64{125000.5, -42.25, 987654.125};
     Transform.Scale = plana::core::Vec3{2.0f, 3.0f, 4.0f};
 
     const auto& TransformDescription = TransformComponent::DescribeType();

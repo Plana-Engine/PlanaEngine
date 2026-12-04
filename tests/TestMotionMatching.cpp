@@ -286,7 +286,7 @@ MatchedWalk RunMatchedWalk() {
         const core::Quat Rotation = glm::angleAxis(YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
         Position += Rotation * core::Vec3{0.0f, 0.0f, Speed * DeltaSec};
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
-        Transform->Position = core::WorldPos64{Position.x, Position.y, Position.z};
+        Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
         Transform->Rotation = Rotation;
         auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
         Driver->LocalMoveVelocity = core::Vec2{0.0f, Speed};

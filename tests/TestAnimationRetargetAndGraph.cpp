@@ -171,19 +171,19 @@ TEST_CASE(
     {
         const i32 VroidElbow = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftLowerArm);
         const i32 VroidHand = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftHand);
-        const i32 VroidIdx1 = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftIndexProximal);
-        const i32 VroidIdx3 = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftIndexDistal);
+        const i32 VroidIndex1 = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftIndexProximal);
+        const i32 VroidIndex3 = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftIndexDistal);
         REQUIRE(VroidElbow >= 0);
         REQUIRE(VroidHand >= 0);
-        REQUIRE(VroidIdx1 >= 0);
-        REQUIRE(VroidIdx3 >= 0);
+        REQUIRE(VroidIndex1 >= 0);
+        REQUIRE(VroidIndex3 >= 0);
         const core::Vec3 ForearmDirection = glm::normalize(
             core::Vec3{VroidModel[static_cast<usize>(VroidHand)][3]} -
             core::Vec3{VroidModel[static_cast<usize>(VroidElbow)][3]}
         );
         const core::Vec3 FingerDirection = glm::normalize(
-            core::Vec3{VroidModel[static_cast<usize>(VroidIdx3)][3]} -
-            core::Vec3{VroidModel[static_cast<usize>(VroidIdx1)][3]}
+            core::Vec3{VroidModel[static_cast<usize>(VroidIndex3)][3]} -
+            core::Vec3{VroidModel[static_cast<usize>(VroidIndex1)][3]}
         );
         CHECK(glm::dot(ForearmDirection, FingerDirection) > 0.55f);
     }
@@ -626,7 +626,7 @@ TEST_CASE(
         }
         (void)Engine.GetAssetManager().RegisterMemoryAnimation("test_turn_walk_rig/anim_TurnThenWalk", TurnWalkClip);
 
-        const core::WorldPos64 StartPosition{30.0, 0.0, 30.0};
+        const core::WorldPosition64 StartPosition{30.0, 0.0, 30.0};
         const world::EntityId WalkEntity = WorldRef.CreateEntity("TurnThenWalkEntity");
         WorldRef.AddOrReplace<world::TransformComponent>(WalkEntity).Position = StartPosition;
         auto& WalkSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(WalkEntity);
@@ -665,7 +665,7 @@ TEST_CASE(
         REQUIRE(SwapAnimation != nullptr);
         SwapSkeleton->AvatarAssetPath = "test_turn_walk_rig/avatar_turned";
         SwapAnimation->CurrentTimeSec = 0.0f;
-        const core::WorldPos64 SwapStartPosition = WalkTransform->Position;
+        const core::WorldPosition64 SwapStartPosition = WalkTransform->Position;
 
         REQUIRE(Engine.StepFrames(75) == 75ULL);
         const auto* SwapTransform = WorldRef.TryGet<world::TransformComponent>(WalkEntity);

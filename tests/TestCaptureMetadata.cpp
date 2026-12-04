@@ -166,7 +166,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         agent::AgentDispatcher Dispatcher(Fixture.Engine);
 
         // The view at capture time: camera moved off its scene position, Aces tone mapper, normals debug view.
-        Fixture.CameraTransform().Position = core::WorldPos64{3.0, 2.0, 1.0};
+        Fixture.CameraTransform().Position = core::WorldPosition64{3.0, 2.0, 1.0};
         (void)Invoke(
             Dispatcher,
             "tuning.patch",
@@ -196,7 +196,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         CHECK(Read["metadata"] == nlohmann::json::parse(core::ToCanonicalJsonText(Metadata)));
 
         // Move away: camera elsewhere and Tuning back to defaults.
-        Fixture.CameraTransform().Position = core::WorldPos64{-9.0, 0.0, 9.0};
+        Fixture.CameraTransform().Position = core::WorldPosition64{-9.0, 0.0, 9.0};
         (void)Invoke(
             Dispatcher,
             "tuning.patch",
@@ -211,7 +211,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         CHECK(Restored["same_config"] == true);
         CHECK(Restored["warnings"].empty());
 
-        const core::WorldPos64 Position = Fixture.CameraTransform().Position;
+        const core::WorldPosition64 Position = Fixture.CameraTransform().Position;
         CHECK(Position.X == 3.0);
         CHECK(Position.Y == 2.0);
         CHECK(Position.Z == 1.0);

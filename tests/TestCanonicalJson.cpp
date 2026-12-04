@@ -145,7 +145,7 @@ TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on
     auto* CrateTransform = LiveWorld.TryGet<plana::world::TransformComponent>(Crate);
     REQUIRE(CrateTransform != nullptr);
     CrateTransform->Scale = plana::core::Vec3{2.0f, 2.0f, 2.0f};
-    CrateTransform->Position = plana::core::WorldPos64{99.0, 0.0, 0.0};
+    CrateTransform->Position = plana::core::WorldPosition64{99.0, 0.0, 0.0};
     const std::vector<plana::world::SceneFieldEdit> Edits{
         plana::world::SceneFieldEdit{
             .EntityUuid = LiveWorld.GetUuid(Crate),

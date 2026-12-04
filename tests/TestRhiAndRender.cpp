@@ -368,17 +368,17 @@ TEST_CASE(
     INFO("RotatingCube RMSE=" << CubeDiff.Rmse << " SSIM=" << CubeDiff.Ssim);
     REQUIRE(CubeDiff.Passed);
 
-    // 3. Camera-Relative Large World Coordinates (WorldPos64) bit-exact precision test
+    // 3. Camera-Relative Large World Coordinates (WorldPosition64) bit-exact precision test
     // Render identical relative scene at origin (0, 0, 0) vs 1,000 km away (1e6, -5e5, 7.5e5).
     auto MakeLwcScene = [](const plana::core::DVec3& WorldShift) {
         plana::render::RenderScene Scene{};
         Scene.Camera.WorldOrigin =
-            plana::core::WorldPos64{0.0 + WorldShift.x, 1.55 + WorldShift.y, 3.45 + WorldShift.z};
+            plana::core::WorldPosition64{0.0 + WorldShift.x, 1.55 + WorldShift.y, 3.45 + WorldShift.z};
         Scene.Camera.Forward = glm::normalize(plana::core::Vec3{0.0f, -0.41f, -1.0f});
         Scene.Camera.AspectRatio = 320.0f / 240.0f;
 
         plana::render::RenderObject Object{};
-        Object.WorldPosition = plana::core::WorldPos64{WorldShift.x, WorldShift.y, WorldShift.z};
+        Object.WorldPosition = plana::core::WorldPosition64{WorldShift.x, WorldShift.y, WorldShift.z};
         Object.Rotation = glm::angleAxis(0.75f, plana::core::Vec3{0.0f, 1.0f, 0.0f});
         Scene.Objects.push_back(Object);
         return Scene;

@@ -226,7 +226,7 @@ TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-
         Pose[0].Translation.z = 0.15f - 0.9f * TimeSec;
         anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
         const anim::LocomotionFrameInfo Frame{
-            .EntityWorldPosition = core::WorldPos64{0.0, 0.0, static_cast<f64>(1.0f * TimeSec)},
+            .EntityWorldPosition = core::WorldPosition64{0.0, 0.0, static_cast<f64>(1.0f * TimeSec)},
             .DeltaSec = DeltaSec,
         };
         anim::ApplyFootLock(Skeleton, Joints, Settings, Frame, State, Pose, Model, Skinning, Visit);
@@ -251,7 +251,7 @@ TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-
         anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
         const core::Vec3 ClipFoot = ModelPosition(Model, 5);
         const anim::LocomotionFrameInfo Frame{
-            .EntityWorldPosition = core::WorldPos64{0.0, 0.0, static_cast<f64>(LiftTimeSec)},
+            .EntityWorldPosition = core::WorldPosition64{0.0, 0.0, static_cast<f64>(LiftTimeSec)},
             .DeltaSec = DeltaSec,
         };
         anim::ApplyFootLock(Skeleton, Joints, Settings, Frame, State, Pose, Model, Skinning, Visit);
@@ -292,7 +292,7 @@ TEST_CASE("Lean tilts the chest into the acceleration and stays within the limit
     for (int Tick = 0; Tick < 90; ++Tick) {
         const f64 TimeSec = static_cast<f64>(Tick) * static_cast<f64>(DeltaSec);
         const anim::LocomotionFrameInfo Frame{
-            .EntityWorldPosition = core::WorldPos64{-0.5 * 20.0 * TimeSec * TimeSec, 0.0, 0.0},
+            .EntityWorldPosition = core::WorldPosition64{-0.5 * 20.0 * TimeSec * TimeSec, 0.0, 0.0},
             .DeltaSec = DeltaSec,
         };
         core::Vec3 Velocity{0.0f};
@@ -314,7 +314,7 @@ TEST_CASE("Lean tilts the chest into the acceleration and stays within the limit
     core::Vec3 Velocity{0.0f};
     core::Vec3 Acceleration{0.0f};
     const anim::LocomotionFrameInfo Teleport{
-        .EntityWorldPosition = core::WorldPos64{500.0, 0.0, 0.0},
+        .EntityWorldPosition = core::WorldPosition64{500.0, 0.0, 0.0},
         .DeltaSec = DeltaSec
     };
     anim::TrackLocomotionVelocity(Teleport, State, Velocity, Acceleration);
@@ -427,7 +427,7 @@ TransitionRun RunWalkThenJump(anim::AnimationTransitionMode Mode, f32 BlendDurat
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
         Transform->Position =
-            core::WorldPos64{0.0, 0.0, static_cast<f64>(WalkSpeedMps * DeltaSec * static_cast<f32>(Tick))};
+            core::WorldPosition64{0.0, 0.0, static_cast<f64>(WalkSpeedMps * DeltaSec * static_cast<f32>(Tick))};
         Driver->LocalMoveVelocity = core::Vec2{0.0f, WalkSpeedMps};
         Driver->LocomotionSpeedMps = WalkSpeedMps;
         if (Tick == 40) {

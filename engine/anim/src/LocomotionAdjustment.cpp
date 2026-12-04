@@ -64,11 +64,11 @@ core::Vec3 SafeInverseScale(const core::Vec3& Scale) noexcept {
     };
 }
 
-core::WorldPos64 ModelToWorld(const LocomotionFrameInfo& Frame, const core::Vec3& ModelPosition) noexcept {
+core::WorldPosition64 ModelToWorld(const LocomotionFrameInfo& Frame, const core::Vec3& ModelPosition) noexcept {
     return Frame.EntityWorldPosition.Translated(Frame.EntityWorldRotation * (ModelPosition * Frame.EntityWorldScale));
 }
 
-core::Vec3 WorldToModel(const LocomotionFrameInfo& Frame, const core::WorldPos64& WorldPosition) noexcept {
+core::Vec3 WorldToModel(const LocomotionFrameInfo& Frame, const core::WorldPosition64& WorldPosition) noexcept {
     const core::DVec3 Offset = WorldPosition.OffsetFrom(Frame.EntityWorldPosition);
     const core::Vec3 Local = glm::inverse(Frame.EntityWorldRotation) * core::Vec3{Offset};
     return Local * SafeInverseScale(Frame.EntityWorldScale);
@@ -129,7 +129,7 @@ void UpdateFootLock(
     std::vector<u8>& VisitState
 ) {
     const core::Vec3 AnimatedModel = JointModelPosition(ModelMatrices, Leg.Foot);
-    const core::WorldPos64 AnimatedWorld = ModelToWorld(Frame, AnimatedModel);
+    const core::WorldPosition64 AnimatedWorld = ModelToWorld(Frame, AnimatedModel);
 
     if (Frame.DeltaSec > 0.0f) {
         f32 SpeedMps = Settings.ContactSpeedMps + 1.0f;
@@ -163,7 +163,8 @@ void UpdateFootLock(
     if (!Foot.Locked && glm::length(Foot.ReleaseOffsetM) < 1e-4f) {
         return;
     }
-    const core::WorldPos64 ShownWorld = Foot.Locked ? Foot.LockWorld : AnimatedWorld.Translated(Foot.ReleaseOffsetM);
+    const core::WorldPosition64 ShownWorld =
+        Foot.Locked ? Foot.LockWorld : AnimatedWorld.Translated(Foot.ReleaseOffsetM);
     SolveLegTo(Skeleton, Leg, WorldToModel(Frame, ShownWorld), Pose, ModelMatrices, SkinningMatrices, VisitState);
 }
 

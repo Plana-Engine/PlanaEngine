@@ -130,7 +130,7 @@ struct MeshVertexFlags {
     static constexpr u32 None = 0u;
     static constexpr u32 HasExtraStream = 1u << 0u;
     static constexpr u32 HasColor0 = 1u << 1u;
-    static constexpr u32 HasTextureCoord1 = 1u << 2u;
+    static constexpr u32 HasTextureCoordinate1 = 1u << 2u;
     static constexpr u32 HasSkinning = 1u << 3u;
     static constexpr u32 HasMorphTargets = 1u << 4u;
     // ExtraMeshVertex::CustomFlags holds an octahedral-encoded (2x unorm16) smoothed outline normal.

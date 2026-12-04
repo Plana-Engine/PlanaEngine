@@ -136,7 +136,7 @@ TEST_CASE(
     CHECK(WorldRef.TryGet<physics::CharacterControllerComponent>(Player)->IsGrounded);
 
     // Place player in front of ConcreteStair1 ([-4.8, 0.0, 3.6]) facing +Z and walk up stairs.
-    WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPos64{-4.8, 0.02, 3.6};
+    WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPosition64{-4.8, 0.02, 3.6};
     WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CameraEntity)->OrbitYawDeg = core::Degrees{0.0f};
     // 140 ticks at the 1.6 m/s walk end on the top step (z 6.0 .. 7.6).
     for (int Tick = 0; Tick < 140; ++Tick) {
@@ -150,7 +150,7 @@ TEST_CASE(
 
     // 2. Return next to SportsCoupe and press Interact -> Enter vehicle -> CustomState + Vehicle
     // context!
-    WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPos64{-2.05, 0.02, 0.0};
+    WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPosition64{-2.05, 0.02, 0.0};
     REQUIRE(Engine.StepFrames(5) == 5);
 
     {
@@ -176,7 +176,7 @@ TEST_CASE(
 
     // 3. Drive straight through DynamicCrate stack -> verify speed, FOV expansion, and crate
     // impact!
-    const core::WorldPos64 InitialCratePosition = WorldRef.TryGet<world::TransformComponent>(CrateTop)->Position;
+    const core::WorldPosition64 InitialCratePosition = WorldRef.TryGet<world::TransformComponent>(CrateTop)->Position;
     const f32 RestFov = WorldRef.TryGet<world::CameraComponent>(CameraEntity)->FovYDegrees.Value;
 
     f32 PeakFov = RestFov;
@@ -205,7 +205,7 @@ TEST_CASE(
     }
     REQUIRE(WorldRef.TryGet<physics::VehicleComponent>(Coupe)->SpeedKmh < 5.0f);
 
-    const core::WorldPos64 StoppedCarPosition = WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
+    const core::WorldPosition64 StoppedCarPosition = WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
     const core::Quat StoppedCarRotation = WorldRef.TryGet<world::TransformComponent>(Coupe)->Rotation;
 
     const world::EntityId DoorBlockWall = WorldRef.CreateEntity("DoorBlockWall");
@@ -264,16 +264,18 @@ TEST_CASE(
             std::cos(YawRad) * std::cos(PitchRad),
         }
     );
-    const core::WorldPos64 CameraPosition = WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position;
-    const core::WorldPos64 PivotPosition =
+    const core::WorldPosition64 CameraPosition = WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position;
+    const core::WorldPosition64 PivotPosition =
         CameraPosition.Translated(LookDirection * CameraRigComponent->CurrentArmLengthM);
 
     // The occluder is a small panel across the pivot -> camera segment only. It must not touch the coupe parked
     // right beside the player: a static box spawned inside a dynamic chassis gets depenetrated by Jolt, and that
     // response amplifies CPU-dependent float differences (Linux CI Intel runners launched the car at ~87 km/h into
     // the player and through the camera probe, so the arm legitimately stayed pulled in).
-    const core::WorldPos64 CarPositionBeforeOcclusion = WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
-    const core::WorldPos64 PlayerPositionBeforeOcclusion = WorldRef.TryGet<world::TransformComponent>(Player)->Position;
+    const core::WorldPosition64 CarPositionBeforeOcclusion =
+        WorldRef.TryGet<world::TransformComponent>(Coupe)->Position;
+    const core::WorldPosition64 PlayerPositionBeforeOcclusion =
+        WorldRef.TryGet<world::TransformComponent>(Player)->Position;
 
     const world::EntityId CameraWall = WorldRef.CreateEntity("CameraOccluderWall");
     auto& CameraWallTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraWall);
@@ -571,8 +573,9 @@ TEST_CASE(
     REQUIRE(CoupeA.IsValid());
     REQUIRE(PlayerA.IsValid());
     CHECK(
-        WorldA.TryGet<world::TransformComponent>(CoupeA)->Position.DistanceSquaredTo(core::WorldPos64{0.0, 0.66, 0.0}) >
-        400.0
+        WorldA.TryGet<world::TransformComponent>(CoupeA)->Position.DistanceSquaredTo(
+            core::WorldPosition64{0.0, 0.66, 0.0}
+        ) > 400.0
     );
     CHECK_FALSE(WorldA.TryGet<games::vehicle_sandbox::VehicleOccupantComponent>(PlayerA)->IsInVehicle());
 
@@ -714,18 +717,18 @@ TEST_CASE(
 
     // Static ground floor.
     const world::EntityId Floor = World.CreateEntity("Floor");
-    World.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPos64{0.0, -0.5, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
     auto& FloorCollider = World.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
     FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
 
     // Vehicle + Character that ALSO carries a redundant ColliderComponent (mutual-exclusion test).
     const world::EntityId Car = World.CreateEntity("TestCar");
-    World.AddOrReplace<world::TransformComponent>(Car).Position = core::WorldPos64{0.0, 0.70, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Car).Position = core::WorldPosition64{0.0, 0.70, 0.0};
     World.AddOrReplace<physics::VehicleComponent>(Car);
 
     const world::EntityId Driver = World.CreateEntity("TestDriver");
-    World.AddOrReplace<world::TransformComponent>(Driver).Position = core::WorldPos64{-1.6, 0.95, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Driver).Position = core::WorldPosition64{-1.6, 0.95, 0.0};
     auto& DriverCharacter = World.AddOrReplace<physics::CharacterControllerComponent>(Driver);
     // Redundant ColliderComponent on a CharacterController entity must NOT spawn a duplicate static
     // body or leak on vehicle enter/exit.
@@ -742,7 +745,7 @@ TEST_CASE(
     // 4th leaked standalone collider!).
     CHECK(Physics.GetTotalBodyCount() == 3u);
 
-    const core::WorldPos64 OnFootDriverPosition = World.TryGet<world::TransformComponent>(Driver)->Position;
+    const core::WorldPosition64 OnFootDriverPosition = World.TryGet<world::TransformComponent>(Driver)->Position;
     physics::RaycastQuery CharacterRay{};
     CharacterRay.Origin = OnFootDriverPosition.Translated(core::Vec3{0.0f, 0.9f, -2.0f});
     CharacterRay.Direction = core::Vec3{0.0f, 0.0f, 1.0f};
@@ -787,7 +790,7 @@ TEST_CASE(
     Physics.SyncFromWorld(World, 1.0 / 60.0);
     Physics.Step(World, 1.0 / 60.0);
     Physics.SyncToWorld(World);
-    const core::WorldPos64 SeatedDriverPosition = World.TryGet<world::TransformComponent>(Driver)->Position;
+    const core::WorldPosition64 SeatedDriverPosition = World.TryGet<world::TransformComponent>(Driver)->Position;
     CharacterRay.Origin = SeatedDriverPosition.Translated(core::Vec3{0.0f, 0.5f, -3.0f});
     CHECK_FALSE(Physics.RaycastClosest(CharacterRay).Hit);
 
@@ -851,7 +854,7 @@ TEST_CASE(
         const world::EntityId C = ModuleWorld.FindEntityByName("SportsCoupe");
         REQUIRE(P.IsValid());
         REQUIRE(C.IsValid());
-        ModuleWorld.TryGet<world::TransformComponent>(P)->Position = core::WorldPos64{-2.05, 0.02, 0.0};
+        ModuleWorld.TryGet<world::TransformComponent>(P)->Position = core::WorldPosition64{-2.05, 0.02, 0.0};
         REQUIRE(ModuleEngine.StepFrames(4) == 4ULL);
         platform::InputFrame EnterF{};
         EnterF.SetButtonDown(platform::InputButton::Interact, true);
@@ -930,7 +933,7 @@ TEST_CASE(
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId Player = WorldRef.FindEntityByName("PlayerCharacter");
     REQUIRE(Player.IsValid());
-    WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPos64{-2.05, 0.02, 0.0};
+    WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPosition64{-2.05, 0.02, 0.0};
     REQUIRE(Engine.StepFrames(5) == 5ULL);
 
     // Pressing Interact next to SportsCoupe with NO IGameModule attached must NOT enter the car!
@@ -991,7 +994,7 @@ TEST_CASE(
         CHECK(glm::length(RigidBody->LinearVelocity) < 0.01f);
         CHECK(glm::length(RigidBody->AngularVelocityRad) < 0.01f);
 
-        const core::WorldPos64 SettledPosition = Transform->Position;
+        const core::WorldPosition64 SettledPosition = Transform->Position;
         REQUIRE(Engine.StepFrames(120) == 120ULL);
 
         CHECK(Vehicle->GroundedWheelCount == 4u);
