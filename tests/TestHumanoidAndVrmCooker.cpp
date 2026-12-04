@@ -70,6 +70,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
 // - 17 humanoid bones authored facing -Z (VRM 0.x convention: LeftUpperArm on -X, nose -Z)
 // - VRM/MToon materialProperties
 // - blendShapeMaster with "Joy" preset bound to morph target 0 (sparse morph stream)
+// - animation "FaceSmilePulse" with a morph `weights` channel on the mesh node
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 [[nodiscard]] std::vector<plana::u8> BuildSyntheticVrm0Glb() {
     using namespace plana;
@@ -238,6 +239,10 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
     const std::array<u16, 2> SparseIndices = {0u, 1u};
     const std::array<f32, 6> SparseDeltaPosition = {-0.02f, 0.03f, -0.01f, 0.02f, 0.03f, -0.01f};
 
+    // Morph weight animation: the one target goes 0 -> 1 -> 0 over 1 second.
+    const std::array<f32, 3> MorphKeyTimes = {0.0f, 0.5f, 1.0f};
+    const std::array<f32, 3> MorphKeyWeights = {0.0f, 1.0f, 0.0f};
+
     std::vector<u8> BinaryChunk;
     struct Slice {
         usize Offset = 0;
@@ -257,6 +262,8 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
     const Slice InverseBindMatrixSlice = PushSlice(InverseBind.data(), InverseBind.size() * sizeof(core::Mat4));
     const Slice SpIndexSlice = PushSlice(SparseIndices.data(), sizeof(SparseIndices));
     const Slice SpValueSlice = PushSlice(SparseDeltaPosition.data(), sizeof(SparseDeltaPosition));
+    const Slice MorphTimeSlice = PushSlice(MorphKeyTimes.data(), sizeof(MorphKeyTimes));
+    const Slice MorphWeightSlice = PushSlice(MorphKeyWeights.data(), sizeof(MorphKeyWeights));
 
     nlohmann::json NodesJson = nlohmann::json::array();
     std::vector<std::vector<int>> Children(JointCount);
@@ -293,7 +300,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         });
     }
 
-    const std::array<Slice, 8> Views = {
+    const std::array<Slice, 10> Views = {
         PositionSlice,
         NormalSlice,
         JointSlice,
@@ -302,6 +309,8 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         InverseBindMatrixSlice,
         SpIndexSlice,
         SpValueSlice,
+        MorphTimeSlice,
+        MorphWeightSlice,
     };
     nlohmann::json BufferViewsJson = nlohmann::json::array();
     for (const Slice& S : Views) {
@@ -332,6 +341,14 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
          {"max", {0.02f, 0.03f, 0.0f}},
          {"sparse",
           {{"count", 2}, {"indices", {{"bufferView", 6}, {"componentType", 5123}}}, {"values", {{"bufferView", 7}}}}}},
+        // Accessors 7-8: morph weight animation key times and weights (1 target x 3 keys).
+        {{"bufferView", 8},
+         {"componentType", 5126},
+         {"count", 3},
+         {"type", "SCALAR"},
+         {"min", {0.0f}},
+         {"max", {1.0f}}},
+        {{"bufferView", 9}, {"componentType", 5126}, {"count", 3}, {"type", "SCALAR"}},
     });
 
     nlohmann::json GltfJson = {
@@ -360,6 +377,13 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
                       {"targets", nlohmann::json::array({{{"POSITION", 6}}})}}}
                 )},
                {"extras", {{"targetNames", nlohmann::json::array({"FaceSmile"})}}}}}
+         )},
+        {"animations",
+         nlohmann::json::array(
+             {{{"name", "FaceSmilePulse"},
+               {"samplers", nlohmann::json::array({{{"input", 7}, {"output", 8}, {"interpolation", "LINEAR"}}})},
+               {"channels",
+                nlohmann::json::array({{{"sampler", 0}, {"target", {{"node", MeshNodeIndex}, {"path", "weights"}}}}})}}}
          )},
         {"buffers", nlohmann::json::array({{{"byteLength", BinaryChunk.size()}}})},
         {"bufferViews", std::move(BufferViewsJson)},
@@ -633,6 +657,24 @@ TEST_CASE(
     const asset::MaterialAssetPtr Vrm0Material = TemporaryAssets.GetMaterial(Vrm0MaterialLease);
     REQUIRE(Vrm0Material != nullptr);
     CHECK(Vrm0Material->Description.ShadingModel == asset::ShadingModelId::Toon);
+
+    // Verify a glTF morph `weights` animation channel cooks into a MorphWeights channel on the mesh, one value per
+    // morph target, keeping its keys.
+    const asset::AnimationLease MorphClipLease =
+        TemporaryAssets.AdoptLease(TemporaryAssets.LoadAnimationSync("vrm0_unit/anim_FaceSmilePulse"));
+    const asset::AnimationAssetPtr MorphClip = TemporaryAssets.GetAnimation(MorphClipLease);
+    REQUIRE(MorphClip != nullptr);
+    bool SawMorphChannel = false;
+    for (const asset::AnimationChannelBinaryDescription& Ch : MorphClip->Channels) {
+        if (Ch.TargetProperty == asset::AnimationTargetProperty::MorphWeights) {
+            SawMorphChannel = true;
+            CHECK(Ch.ValueArity == 1u);
+            CHECK(Ch.SampleCount == 3u);
+            REQUIRE(MorphClip->KeyframeValues.size() >= Ch.FirstValueIndex + 3u);
+            CHECK(MorphClip->KeyframeValues[Ch.FirstValueIndex + 1u] == Catch::Approx(1.0f));
+        }
+    }
+    CHECK(SawMorphChannel);
 
     // 5. Verify MPFB2 Game-Engine / Quaternius UAL 53-bone naming (root@Y=0 + pelvis@Y=0.95 +
     // thumb_01_l..pinky_03_r + ARKit split eyeBlinkLeft/Right synthesis)!
