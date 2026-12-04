@@ -359,9 +359,9 @@
           "avatar_asset_path": "mpfb2_human/avatar",
           "cast_shadows": true,
           "material_override_path": "",
-          "mesh_asset_path": "mpfb2_human/mesh_7",
+          "mesh_asset_path": "mpfb2_human/mesh_8",
           "skeleton_asset_path": "mpfb2_human/skeleton",
-          "tint_color": [0.24, 0.66, 0.98, 1.0],
+          "tint_color": [1.0, 1.0, 1.0, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true
         },
