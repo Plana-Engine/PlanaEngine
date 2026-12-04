@@ -684,7 +684,7 @@ struct DevToolsSession::ImplState {
             if (TextureData->Status == ImTextureStatus_WantDestroy) {
                 DestroyManagedTexture(Slot);
                 ManagedTextures.erase(TextureData->UniqueID);
-                TextureData->SetTextureID(ImTextureID_Invalid);
+                TextureData->SetTexID(ImTextureID_Invalid);
                 TextureData->SetStatus(ImTextureStatus_Destroyed);
                 continue;
             }
@@ -692,7 +692,7 @@ struct DevToolsSession::ImplState {
             if (TextureData->Status == ImTextureStatus_WantCreate ||
                 TextureData->Status == ImTextureStatus_WantUpdates) {
                 DestroyManagedTexture(Slot);
-                TextureData->SetTextureID(ImTextureID_Invalid);
+                TextureData->SetTexID(ImTextureID_Invalid);
 
                 const auto Width = static_cast<u32>(std::max(1, TextureData->Width));
                 const auto Height = static_cast<u32>(std::max(1, TextureData->Height));
@@ -726,7 +726,7 @@ struct DevToolsSession::ImplState {
                 if (Slot.GpuTexture.IsValid() &&
                     Device.UploadTextureData(Slot.GpuTexture, UploadPtr, UploadSize, rhi::ResourceState::ShaderRead)) {
                     Slot.BindlessIndex = Device.RegisterBindlessTexture(Slot.GpuTexture, UiLinearSampler);
-                    TextureData->SetTextureID(EncodeBindlessTextureId(Slot.BindlessIndex));
+                    TextureData->SetTexID(EncodeBindlessTextureId(Slot.BindlessIndex));
                     TextureData->SetStatus(ImTextureStatus_OK);
                 }
             }
@@ -735,7 +735,7 @@ struct DevToolsSession::ImplState {
 
     render::OverlayDrawList BuildOverlayDrawList(const ImDrawData* DrawData) {
         render::OverlayDrawList Out{};
-        if (DrawData == nullptr || DrawData->CommandListsCount <= 0) {
+        if (DrawData == nullptr || DrawData->CmdListsCount <= 0) {
             return Out;
         }
 
@@ -749,19 +749,19 @@ struct DevToolsSession::ImplState {
 
         Out.DisplayWidth = static_cast<u32>(std::max(1.0f, DrawData->DisplaySize.x));
         Out.DisplayHeight = static_cast<u32>(std::max(1.0f, DrawData->DisplaySize.y));
-        Out.Vertices.reserve(static_cast<usize>(std::max(0, DrawData->TotalVertexCount)));
-        Out.Indices.reserve(static_cast<usize>(std::max(0, DrawData->TotalIndexCount)));
+        Out.Vertices.reserve(static_cast<usize>(std::max(0, DrawData->TotalVtxCount)));
+        Out.Indices.reserve(static_cast<usize>(std::max(0, DrawData->TotalIdxCount)));
 
-        const ImVec2 ClipOffset = DrawData->DisplayPosition;
+        const ImVec2 ClipOffset = DrawData->DisplayPos;
         const ImVec2 ClipScale = DrawData->FramebufferScale;
 
-        for (int ListIndex = 0; ListIndex < DrawData->CommandListsCount; ++ListIndex) {
-            const ImDrawList* CommandList = DrawData->CommandLists[ListIndex];
+        for (int ListIndex = 0; ListIndex < DrawData->CmdListsCount; ++ListIndex) {
+            const ImDrawList* CommandList = DrawData->CmdLists[ListIndex];
             const auto GlobalVertexBase = static_cast<i32>(Out.Vertices.size());
             const auto GlobalIndexBase = static_cast<u32>(Out.Indices.size());
 
-            for (int VIndex = 0; VIndex < CommandList->VertexBuffer.Size; ++VIndex) {
-                const ImDrawVert& Source = CommandList->VertexBuffer[VIndex];
+            for (int VIndex = 0; VIndex < CommandList->VtxBuffer.Size; ++VIndex) {
+                const ImDrawVert& Source = CommandList->VtxBuffer[VIndex];
                 Out.Vertices.push_back(
                     render::OverlayVertex{
                         .Position = core::Vec2{Source.pos.x - ClipOffset.x, Source.pos.y - ClipOffset.y},
@@ -771,12 +771,12 @@ struct DevToolsSession::ImplState {
                 );
             }
 
-            for (int IIndex = 0; IIndex < CommandList->IndexBuffer.Size; ++IIndex) {
-                Out.Indices.push_back(static_cast<u32>(CommandList->IndexBuffer[IIndex]));
+            for (int IIndex = 0; IIndex < CommandList->IdxBuffer.Size; ++IIndex) {
+                Out.Indices.push_back(static_cast<u32>(CommandList->IdxBuffer[IIndex]));
             }
 
-            for (int CIndex = 0; CIndex < CommandList->CommandBuffer.Size; ++CIndex) {
-                const ImDrawCmd& SourceCommand = CommandList->CommandBuffer[CIndex];
+            for (int CIndex = 0; CIndex < CommandList->CmdBuffer.Size; ++CIndex) {
+                const ImDrawCmd& SourceCommand = CommandList->CmdBuffer[CIndex];
                 if (SourceCommand.UserCallback != nullptr) {
                     continue;
                 }
@@ -801,14 +801,14 @@ struct DevToolsSession::ImplState {
 
                 Out.Commands.push_back(
                     render::OverlayDrawCommand{
-                        .FirstIndex = GlobalIndexBase + SourceCommand.IndexOffset,
-                        .IndexCount = SourceCommand.ElementCount,
-                        .VertexOffset = GlobalVertexBase + static_cast<i32>(SourceCommand.VertexOffset),
+                        .FirstIndex = GlobalIndexBase + SourceCommand.IdxOffset,
+                        .IndexCount = SourceCommand.ElemCount,
+                        .VertexOffset = GlobalVertexBase + static_cast<i32>(SourceCommand.VtxOffset),
                         .ScissorX = ScissorX,
                         .ScissorY = ScissorY,
                         .ScissorWidth = static_cast<u32>(ScissorRight - ScissorX),
                         .ScissorHeight = static_cast<u32>(ScissorBottom - ScissorY),
-                        .BindlessTextureIndex = DecodeBindlessTextureId(SourceCommand.GetTextureID()),
+                        .BindlessTextureIndex = DecodeBindlessTextureId(SourceCommand.GetTexID()),
                     }
                 );
             }
@@ -1235,7 +1235,7 @@ struct DevToolsSession::ImplState {
 
         ImGui::NewFrame();
 
-        if (!Io.WantTextInput && Io.KeyControl && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+        if (!Io.WantTextInput && Io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
             (void)SaveSceneAndModifiedTuning();
         }
         if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F9, false)) {
@@ -1255,7 +1255,7 @@ struct DevToolsSession::ImplState {
 
         if (Config.EnableDocking) {
             const ImGuiViewport* MainVp = ImGui::GetMainViewport();
-            ImGui::SetNextWindowPos(MainVp->WorkPosition);
+            ImGui::SetNextWindowPos(MainVp->WorkPos);
             ImGui::SetNextWindowSize(MainVp->WorkSize);
             ImGui::SetNextWindowViewport(MainVp->ID);
 
@@ -1302,7 +1302,7 @@ struct DevToolsSession::ImplState {
         if (Context != nullptr) {
             ImGui::SetCurrentContext(Context);
             const ImGuiIO& Io = ImGui::GetIO();
-            const bool ControlSaveChord = Io.KeyControl && ImGui::IsKeyDown(ImGuiKey_S);
+            const bool ControlSaveChord = Io.KeyCtrl && ImGui::IsKeyDown(ImGuiKey_S);
             const bool SuppressSimInput = Io.WantTextInput || Io.WantCaptureKeyboard || ControlSaveChord;
             RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
             if (SuppressSimInput) {

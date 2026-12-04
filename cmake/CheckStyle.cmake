@@ -243,6 +243,8 @@ set(EXTERNAL_NAMES
     "CalculateConstraintIndexToBodyIdxPair" "Init" "LengthSq" "TempAllocator" "TempAllocatorImpl" "Vec3Arg" "RVec3Arg"
     "QuatArg" "ColorArg"  # Jolt
     "GetContentRegionAvail" "SetNextWindowPos" "ImDrawCmd" "ImDrawVert"  # Dear ImGui
+    "CmdBuffer" "CmdLists" "CmdListsCount" "DisplayPos" "ElemCount" "GetTexID" "IdxBuffer" "IdxOffset" "SetTexID"
+    "TotalIdxCount" "TotalVtxCount" "VtxBuffer" "VtxOffset" "WorkPos"  # Dear ImGui members
     "SDL_Init" "SDL_InitSubSystem"  # SDL
     "SessionDesc" "TargetDesc" "SlangGlobalSessionDesc"  # Slang
     "TracyCZoneCtx"  # Tracy
