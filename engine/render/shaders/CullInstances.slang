@@ -21,15 +21,15 @@ static const uint CullFilterOutline = 8u;
 static const uint CullFilterHairStencil = 16u;
 
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<GpuIndirectDrawCmd> OutIndirectBuffers[];
+[[vk::binding(1, 0)]] RWStructuredBuffer<GpuIndirectDrawCommand> OutIndirectBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<uint> OutCountBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<CullPushConstants> Push;
 
 bool IsSphereInFrustum(float4 Sphere) {
     [unroll]
-    for (int PlaneIdx = 0; PlaneIdx < 6; ++PlaneIdx) {
-        float4 Plane = Push.FrustumPlanes[PlaneIdx];
+    for (int PlaneIndex = 0; PlaneIndex < 6; ++PlaneIndex) {
+        float4 Plane = Push.FrustumPlanes[PlaneIndex];
         float SignedDistance = dot(Plane.xyz, Sphere.xyz) + Plane.w;
         if (SignedDistance < -Sphere.w) {
             return false;
@@ -41,13 +41,13 @@ bool IsSphereInFrustum(float4 Sphere) {
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
-    uint InstanceIdx = DispatchThreadId.x;
-    if (InstanceIdx >= Push.InstanceCount) {
+    uint InstanceIndex = DispatchThreadId.x;
+    if (InstanceIndex >= Push.InstanceCount) {
         return;
     }
 
     GpuInstanceData Instance =
-        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstanceIdx];
+        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstanceIndex];
     if (Instance.IndexCount == 0u) {
         return;
     }
@@ -86,13 +86,13 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         OutCountBuffers[NonUniformResourceIndex(Push.CountBufferBindless)][Push.CountElementIndex],
         1u, Slot);
 
-    GpuIndirectDrawCmd Cmd;
-    Cmd.IndexCount = Instance.IndexCount;
-    Cmd.InstanceCount = 1u;
-    Cmd.FirstIndex = Instance.FirstIndex;
-    Cmd.VertexOffset = Instance.BaseVertex;
-    Cmd.FirstInstance = InstanceIdx;
+    GpuIndirectDrawCommand Command;
+    Command.IndexCount = Instance.IndexCount;
+    Command.InstanceCount = 1u;
+    Command.FirstIndex = Instance.FirstIndex;
+    Command.VertexOffset = Instance.BaseVertex;
+    Command.FirstInstance = InstanceIndex;
 
     OutIndirectBuffers[NonUniformResourceIndex(Push.IndirectBufferBindless)]
-                      [Push.IndirectBaseOffset + Slot] = Cmd;
+                      [Push.IndirectBaseOffset + Slot] = Command;
 }

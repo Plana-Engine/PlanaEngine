@@ -102,8 +102,8 @@ float PhaseHenyeyGreenstein(float CosTheta, float G) {
 }
 
 // View-space direction (not normalized, z = -1) of a pixel position.
-float3 PixelViewDirection(GpuSceneGlobals Globals, float2 PixelPos) {
-    float2 Uv = PixelPos * Globals.ViewportSizeAndInverse.zw;
+float3 PixelViewDirection(GpuSceneGlobals Globals, float2 PixelPosition) {
+    float2 Uv = PixelPosition * Globals.ViewportSizeAndInverse.zw;
     float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0);
     float TangentY = Globals.CameraParams.z;
     float TangentX = TangentY * Globals.CameraParams.w;
@@ -117,9 +117,9 @@ float SampleSunShadowVolume(GpuSceneGlobals Globals, float3 P) {
     }
     float ViewDistance = length(P);
     uint CascadeIndex = Globals.CascadeCount;
-    for (uint Idx = 0u; Idx < Globals.CascadeCount; ++Idx) {
-        if (ViewDistance < Globals.CascadeSplitsViewZ[Idx]) {
-            CascadeIndex = Idx;
+    for (uint Index = 0u; Index < Globals.CascadeCount; ++Index) {
+        if (ViewDistance < Globals.CascadeSplitsViewZ[Index]) {
+            CascadeIndex = Index;
             break;
         }
     }
@@ -163,9 +163,9 @@ float SampleLocalShadowVolume(GpuSceneGlobals Globals, GpuLocalLight Light, floa
         .SampleCmpLevelZero(float3(AtlasUv, 0.0), saturate(Ndc.z - 0.0002));
 }
 
-// Trilinear read of a froxel buffer. Coord is in froxel units with cell centers at i + 0.5.
-float4 SampleFroxels(GpuFogParams Fog, uint BufferBindless, float3 Coord) {
-    float3 C = Coord - 0.5;
+// Trilinear read of a froxel buffer. Coordinate is in froxel units with cell centers at i + 0.5.
+float4 SampleFroxels(GpuFogParams Fog, uint BufferBindless, float3 Coordinate) {
+    float3 C = Coordinate - 0.5;
     float3 MaxC = float3(float(Fog.GridX - 1u), float(Fog.GridY - 1u), float(Fog.GridZ - 1u));
     C = clamp(C, float3(0.0, 0.0, 0.0), MaxC);
     uint3 I0 = uint3(floor(C));
@@ -174,10 +174,11 @@ float4 SampleFroxels(GpuFogParams Fog, uint BufferBindless, float3 Coord) {
     float4 R = float4(0.0, 0.0, 0.0, 0.0);
     [unroll]
     for (uint Corner = 0u; Corner < 8u; ++Corner) {
-        uint3 Sel = uint3(Corner & 1u, (Corner >> 1u) & 1u, (Corner >> 2u) & 1u);
-        uint3 I = uint3(Sel.x != 0u ? I1.x : I0.x, Sel.y != 0u ? I1.y : I0.y, Sel.z != 0u ? I1.z : I0.z);
-        float3 W3 = float3(Sel.x != 0u ? F.x : 1.0 - F.x, Sel.y != 0u ? F.y : 1.0 - F.y,
-                           Sel.z != 0u ? F.z : 1.0 - F.z);
+        uint3 CornerBits = uint3(Corner & 1u, (Corner >> 1u) & 1u, (Corner >> 2u) & 1u);
+        uint3 I =
+            uint3(CornerBits.x != 0u ? I1.x : I0.x, CornerBits.y != 0u ? I1.y : I0.y, CornerBits.z != 0u ? I1.z : I0.z);
+        float3 W3 = float3(CornerBits.x != 0u ? F.x : 1.0 - F.x, CornerBits.y != 0u ? F.y : 1.0 - F.y,
+                           CornerBits.z != 0u ? F.z : 1.0 - F.z);
         R += FroxelReadBuffers[NonUniformResourceIndex(BufferBindless)][FroxelIndex(Fog, I.x, I.y, I.z)] *
              (W3.x * W3.y * W3.z);
     }
@@ -206,20 +207,20 @@ float2 FroxelJitterXy(GpuFogParams Fog) {
 }
 
 // Previous frame's froxel coordinate of a camera-relative position; false when it was off screen or beyond the grid.
-bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out float3 PrevCoord) {
-    PrevCoord = float3(0.0, 0.0, 0.0);
-    float4 PrevClip = mul(Fog.PreviousViewProjFromCurrent, float4(P, 1.0));
-    if (PrevClip.w <= 1e-4) {
+bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out float3 PreviousCoordinate) {
+    PreviousCoordinate = float3(0.0, 0.0, 0.0);
+    float4 PreviousClip = mul(Fog.PreviousViewProjFromCurrent, float4(P, 1.0));
+    if (PreviousClip.w <= 1e-4) {
         return false;
     }
-    float2 PrevNdc = PrevClip.xy / PrevClip.w;
-    float2 PrevUv = float2(PrevNdc.x * 0.5 + 0.5, 0.5 - PrevNdc.y * 0.5);
-    if (any(PrevUv < 0.0) || any(PrevUv > 1.0)) {
+    float2 PreviousNdc = PreviousClip.xy / PreviousClip.w;
+    float2 PreviousUv = float2(PreviousNdc.x * 0.5 + 0.5, 0.5 - PreviousNdc.y * 0.5);
+    if (any(PreviousUv < 0.0) || any(PreviousUv > 1.0)) {
         return false;
     }
-    float2 PrevPixel = PrevUv * Globals.ViewportSizeAndInverse.xy;
-    PrevCoord = float3(PrevPixel / float(Fog.TilePixels), DepthToSlice(Fog, PrevClip.w));
-    return PrevCoord.z <= float(Fog.GridZ);
+    float2 PreviousPixel = PreviousUv * Globals.ViewportSizeAndInverse.xy;
+    PreviousCoordinate = float3(PreviousPixel / float(Fog.TilePixels), DepthToSlice(Fog, PreviousClip.w));
+    return PreviousCoordinate.z <= float(Fog.GridZ);
 }
 
 [shader("compute")]
@@ -231,12 +232,12 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     }
     GpuSceneGlobals Globals = LoadGlobals();
 
-    float2 PixelPos =
+    float2 PixelPosition =
         min((float2(Id.xy) + FroxelJitterXy(Fog)) * float(Fog.TilePixels), Globals.ViewportSizeAndInverse.xy - 0.5);
     float Depth = SliceToDepth(Fog, float(Id.z) + Fog.AmbientAndJitter.w);
-    float3 ViewPos = PixelViewDirection(Globals, PixelPos) * Depth;
-    float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPos, 1.0)).xyz;
-    float3 RayDir = normalize(P);
+    float3 ViewPosition = PixelViewDirection(Globals, PixelPosition) * Depth;
+    float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPosition, 1.0)).xyz;
+    float3 RayDirection = normalize(P);
     float G = Fog.HeightFog.w;
 
     float Density = FogDensityAt(Fog, P);
@@ -247,12 +248,12 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float SunScale = Fog.LightScales.x * Globals.SunDirectionAndIntensity.w;
     if (SunScale > 0.0) {
         float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunScale;
-        Lighting += SunRadiance * PhaseHenyeyGreenstein(dot(SunL, RayDir), G) * SampleSunShadowVolume(Globals, P);
+        Lighting += SunRadiance * PhaseHenyeyGreenstein(dot(SunL, RayDirection), G) * SampleSunShadowVolume(Globals, P);
     }
 
     // Clustered local lights (spot lights drawn as ray-marched beams are skipped here).
     if (Globals.LocalLightCount > 0u && Fog.LightScales.y > 0.0) {
-        uint Cluster = ComputeLocalLightCluster(Globals, PixelPos, Depth);
+        uint Cluster = ComputeLocalLightCluster(Globals, PixelPosition, Depth);
         uint OffsetSlot = Cluster * 2u;
         uint Offset = ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterGridBindless)][OffsetSlot];
         uint Count = ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterGridBindless)][OffsetSlot + 1u];
@@ -267,7 +268,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
                 continue;
             }
             Radiance *= Light.SpotParams.z * Fog.LightScales.y * SampleLocalShadowVolume(Globals, Light, P);
-            Lighting += Radiance * PhaseHenyeyGreenstein(dot(L, RayDir), G);
+            Lighting += Radiance * PhaseHenyeyGreenstein(dot(L, RayDirection), G);
         }
     }
 
@@ -284,9 +285,9 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
 
     // Older path (StableFroxels off): unclamped reuse of the previous frame's value at the same world position.
     float Blend = Fog.LightScales.z;
-    float3 PrevCoord;
-    if (Fog.LightScales.w > 0.5 && Blend > 0.0 && ReprojectFroxel(Globals, Fog, P, PrevCoord)) {
-        float4 History = SampleFroxels(Fog, Push.ScatterPreviousBindless, PrevCoord);
+    float3 PreviousCoordinate;
+    if (Fog.LightScales.w > 0.5 && Blend > 0.0 && ReprojectFroxel(Globals, Fog, P, PreviousCoordinate)) {
+        float4 History = SampleFroxels(Fog, Push.ScatterPreviousBindless, PreviousCoordinate);
         if (all(isfinite(History))) {
             Current = lerp(Current, History, Blend);
         }
@@ -312,19 +313,20 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
     if (Fog.LightScales.w > 0.5 && Blend > 0.0) {
         GpuSceneGlobals Globals = LoadGlobals();
         // History lives at cell centers (the jitter averages out over the cycle).
-        float2 PixelPos = min((float2(Id.xy) + 0.5) * float(Fog.TilePixels), Globals.ViewportSizeAndInverse.xy - 0.5);
+        float2 PixelPosition =
+            min((float2(Id.xy) + 0.5) * float(Fog.TilePixels), Globals.ViewportSizeAndInverse.xy - 0.5);
         float Depth = SliceToDepth(Fog, float(Id.z) + 0.5);
-        float3 ViewPos = PixelViewDirection(Globals, PixelPos) * Depth;
-        float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPos, 1.0)).xyz;
-        float3 PrevCoord;
-        if (ReprojectFroxel(Globals, Fog, P, PrevCoord)) {
-            float4 History = SampleFroxels(Fog, Push.ScatterPreviousBindless, PrevCoord);
+        float3 ViewPosition = PixelViewDirection(Globals, PixelPosition) * Depth;
+        float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPosition, 1.0)).xyz;
+        float3 PreviousCoordinate;
+        if (ReprojectFroxel(Globals, Fog, P, PreviousCoordinate)) {
+            float4 History = SampleFroxels(Fog, Push.ScatterPreviousBindless, PreviousCoordinate);
             if (all(isfinite(History))) {
                 int3 Max = int3(int(Fog.GridX) - 1, int(Fog.GridY) - 1, int(Fog.GridZ) - 1);
                 float4 Sum = Current;
-                float4 SumSq = Current * Current;
-                float4 Lo = Current;
-                float4 Hi = Current;
+                float4 SumSquared = Current * Current;
+                float4 Low = Current;
+                float4 High = Current;
                 [unroll]
                 for (uint Tap = 0u; Tap < 6u; ++Tap) {
                     int3 Offset = int3(0, 0, 0);
@@ -333,15 +335,15 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
                     float4 V = FroxelReadBuffers[NonUniformResourceIndex(Push.RawBindless)]
                                                 [FroxelIndex(Fog, uint(C.x), uint(C.y), uint(C.z))];
                     Sum += V;
-                    SumSq += V * V;
-                    Lo = min(Lo, V);
-                    Hi = max(Hi, V);
+                    SumSquared += V * V;
+                    Low = min(Low, V);
+                    High = max(High, V);
                 }
                 float4 Mean = Sum / 7.0;
-                float4 Sigma = sqrt(max(SumSq / 7.0 - Mean * Mean, float4(0.0, 0.0, 0.0, 0.0)));
-                float4 BoxLo = max(Lo, Mean - Sigma * HistoryClampSigma);
-                float4 BoxHi = min(Hi, Mean + Sigma * HistoryClampSigma);
-                Current = lerp(Current, clamp(History, BoxLo, BoxHi), Blend);
+                float4 Sigma = sqrt(max(SumSquared / 7.0 - Mean * Mean, float4(0.0, 0.0, 0.0, 0.0)));
+                float4 BoxLow = max(Low, Mean - Sigma * HistoryClampSigma);
+                float4 BoxHigh = min(High, Mean + Sigma * HistoryClampSigma);
+                Current = lerp(Current, clamp(History, BoxLow, BoxHigh), Blend);
             }
         }
     }
@@ -355,22 +357,23 @@ void IntegrateFroxels(uint3 Id : SV_DispatchThreadID) {
     if (Id.x >= Fog.GridX || Id.y >= Fog.GridY) {
         return;
     }
-    float3 Accum = float3(0.0, 0.0, 0.0);
+    float3 Accumulated = float3(0.0, 0.0, 0.0);
     float Transmittance = 1.0;
-    float PrevDepth = SliceToDepth(Fog, 0.0);
+    float PreviousDepth = SliceToDepth(Fog, 0.0);
     for (uint Z = 0u; Z < Fog.GridZ; ++Z) {
         uint Index = FroxelIndex(Fog, Id.x, Id.y, Z);
         float4 Value = FroxelReadBuffers[NonUniformResourceIndex(Push.ScatterCurrentBindless)][Index];
         float NextDepth = SliceToDepth(Fog, float(Z + 1u));
-        float Thickness = NextDepth - PrevDepth;
-        PrevDepth = NextDepth;
+        float Thickness = NextDepth - PreviousDepth;
+        PreviousDepth = NextDepth;
         float Sigma = max(Value.w, 1e-6);
         float SliceT = exp(-Sigma * Thickness);
         // Energy-conserving in-scatter over the slice (Hillaire 2015).
         float3 Scatter = (Value.rgb - Value.rgb * SliceT) / Sigma;
-        Accum += Transmittance * Scatter;
+        Accumulated += Transmittance * Scatter;
         Transmittance *= SliceT;
-        FroxelWriteBuffers[NonUniformResourceIndex(Push.IntegratedBindless)][Index] = float4(Accum, Transmittance);
+        FroxelWriteBuffers[NonUniformResourceIndex(Push.IntegratedBindless)][Index] =
+            float4(Accumulated, Transmittance);
     }
 }
 
@@ -404,28 +407,28 @@ float BeamShadowDither(float2 Pixel, uint Frame) {
 }
 
 // Ray-marched in-scatter of one spot light along the view ray (0, MaxT], through its range sphere.
-float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDir, float MaxT,
+float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDirection, float MaxT,
                      uint Steps, float Noise) {
     float3 Center = Light.PositionAndRange.xyz;
     float Range = Light.PositionAndRange.w;
-    float B = dot(Center, RayDir);
+    float B = dot(Center, RayDirection);
     float C = dot(Center, Center) - Range * Range;
     float Disc = B * B - C;
     if (Disc <= 0.0) {
         return float3(0.0, 0.0, 0.0);
     }
-    float Sq = sqrt(Disc);
-    float T0 = max(B - Sq, Fog.DepthParams.x);
-    float T1 = min(B + Sq, MaxT);
+    float Squared = sqrt(Disc);
+    float T0 = max(B - Squared, Fog.DepthParams.x);
+    float T1 = min(B + Squared, MaxT);
     if (T1 <= T0) {
         return float3(0.0, 0.0, 0.0);
     }
     Steps = max(Steps, 1u);
-    float Dt = (T1 - T0) / float(Steps);
+    float StepLength = (T1 - T0) / float(Steps);
     float3 Sum = float3(0.0, 0.0, 0.0);
     for (uint Step = 0u; Step < Steps; ++Step) {
-        float T = T0 + (float(Step) + Noise) * Dt;
-        float3 P = RayDir * T;
+        float T = T0 + (float(Step) + Noise) * StepLength;
+        float3 P = RayDirection * T;
         float3 L;
         float3 Radiance;
         if (!EvaluateLocalLight(Light, P, L, Radiance)) {
@@ -433,9 +436,11 @@ float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
         }
         float Density = FogDensityAt(Fog, P);
         float Shadow = SampleLocalShadowVolume(Globals, Light, P);
-        Sum += Radiance * (Density * Shadow * exp(-Density * T) * PhaseHenyeyGreenstein(dot(L, RayDir), Fog.HeightFog.w));
+        Sum +=
+            Radiance * (Density * Shadow * exp(-Density * T)
+                        * PhaseHenyeyGreenstein(dot(L, RayDirection), Fog.HeightFog.w));
     }
-    return Sum * (Dt * Light.SpotParams.z * Fog.LightScales.y) * Fog.AlbedoAndDensity.rgb;
+    return Sum * (StepLength * Light.SpotParams.z * Fog.LightScales.y) * Fog.AlbedoAndDensity.rgb;
 }
 
 // View depth (meters) of the depth buffer at Uv, limited to the fog range.
@@ -448,30 +453,31 @@ float LoadViewDepth(GpuSceneGlobals Globals, GpuFogParams Fog, float2 Uv) {
 }
 
 // Camera-relative unit ray of a pixel and the distance along it to the pixel's (fog-limited) depth.
-void PixelRay(GpuSceneGlobals Globals, GpuFogParams Fog, float2 PixelPos, float ViewDepth, out float3 RayDir,
+void PixelRay(GpuSceneGlobals Globals, GpuFogParams Fog, float2 PixelPosition, float ViewDepth, out float3 RayDirection,
               out float MaxT) {
-    float3 ViewDir = PixelViewDirection(Globals, PixelPos);
-    MaxT = ViewDepth * length(ViewDir);
-    RayDir = normalize(mul(Fog.ViewToCameraRelative, float4(ViewDir, 0.0)).xyz);
+    float3 ViewDirection = PixelViewDirection(Globals, PixelPosition);
+    MaxT = ViewDepth * length(ViewDirection);
+    RayDirection = normalize(mul(Fog.ViewToCameraRelative, float4(ViewDirection, 0.0)).xyz);
 }
 
 // Ray-marched in-scatter of every beam light along one pixel ray.
-float3 MarchAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir, float MaxT, uint Steps, float Noise) {
+float3 MarchAllBeams(
+    GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDirection, float MaxT, uint Steps, float Noise) {
     float3 Scatter = float3(0.0, 0.0, 0.0);
     for (uint Beam = 0u; Beam < Fog.BeamCount; ++Beam) {
         uint LightIndex = Fog.BeamLightIndices[Beam >> 2u][Beam & 3u];
         if (LightIndex >= Globals.LocalLightCount) {
             continue;
         }
-        Scatter += MarchSpotBeam(Globals, Fog, LoadLocalLight(Globals, LightIndex), RayDir, MaxT, Steps, Noise);
+        Scatter += MarchSpotBeam(Globals, Fog, LoadLocalLight(Globals, LightIndex), RayDirection, MaxT, Steps, Noise);
     }
     return Scatter;
 }
 
-// Interval [T0, T1] of the ray t * Dir (camera at the origin, unit Dir) inside the light's spot cone truncated at
-// Range along its axis (the volume the light's range sphere can reach). The truncated cone is convex, so the
-// interval is a single one.
-bool SpotConeChord(GpuLocalLight Light, float3 Dir, out float T0, out float T1) {
+// Interval [T0, T1] of the ray t * Direction (camera at the origin, unit Direction) inside the light's spot cone
+// truncated at Range along its axis (the volume the light's range sphere can reach). The truncated cone is convex, so
+// the interval is a single one.
+bool SpotConeChord(GpuLocalLight Light, float3 Direction, out float T0, out float T1) {
     T0 = 0.0;
     T1 = 0.0;
     float3 Apex = Light.PositionAndRange.xyz;
@@ -480,22 +486,22 @@ bool SpotConeChord(GpuLocalLight Light, float3 Dir, out float T0, out float T1) 
     float CosOuter = clamp(Light.DirectionAndCosOuter.w, 0.05, 0.9999);
     float Cos2 = CosOuter * CosOuter;
     float3 Co = -Apex;
-    float Dv = dot(Dir, Axis);
+    float Dv = dot(Direction, Axis);
     float Cov = dot(Co, Axis);
     // Axial slab 0 <= Cov + t * Dv <= Range.
-    float Lo = -1e30;
-    float Hi = 1e30;
+    float Low = -1e30;
+    float High = 1e30;
     if (abs(Dv) > 1e-6) {
         float Ta = -Cov / Dv;
         float Tb = (Range - Cov) / Dv;
-        Lo = min(Ta, Tb);
-        Hi = max(Ta, Tb);
+        Low = min(Ta, Tb);
+        High = max(Ta, Tb);
     } else if (Cov < 0.0 || Cov > Range) {
         return false;
     }
     // Double cone: g(t) = Qa t^2 + Qb t + Qc >= 0; the slab keeps only the forward nappe.
     float Qa = Dv * Dv - Cos2;
-    float Qb = 2.0 * (Dv * Cov - dot(Dir, Co) * Cos2);
+    float Qb = 2.0 * (Dv * Cov - dot(Direction, Co) * Cos2);
     float Qc = Cov * Cov - dot(Co, Co) * Cos2;
     if (abs(Qa) < 1e-6) {
         if (abs(Qb) < 1e-8) {
@@ -503,9 +509,9 @@ bool SpotConeChord(GpuLocalLight Light, float3 Dir, out float T0, out float T1) 
                 return false;
             }
         } else if (Qb > 0.0) {
-            Lo = max(Lo, -Qc / Qb);
+            Low = max(Low, -Qc / Qb);
         } else {
-            Hi = min(Hi, -Qc / Qb);
+            High = min(High, -Qc / Qb);
         }
     } else {
         float Disc = Qb * Qb - 4.0 * Qa * Qc;
@@ -514,30 +520,30 @@ bool SpotConeChord(GpuLocalLight Light, float3 Dir, out float T0, out float T1) 
                 return false;
             }
         } else {
-            float Sq = sqrt(Disc);
-            float R0 = (-Qb - Sq) / (2.0 * Qa);
-            float R1 = (-Qb + Sq) / (2.0 * Qa);
-            float RLo = min(R0, R1);
-            float RHi = max(R0, R1);
+            float Squared = sqrt(Disc);
+            float R0 = (-Qb - Squared) / (2.0 * Qa);
+            float R1 = (-Qb + Squared) / (2.0 * Qa);
+            float RLow = min(R0, R1);
+            float RHigh = max(R0, R1);
             if (Qa < 0.0) {
-                Lo = max(Lo, RLo);
-                Hi = min(Hi, RHi);
-            } else if (min(Hi, RLo) - Lo >= Hi - max(Lo, RHi)) {
-                // Inside for t <= RLo or t >= RHi: one piece is the backward nappe, which the slab empties.
-                Hi = min(Hi, RLo);
+                Low = max(Low, RLow);
+                High = min(High, RHigh);
+            } else if (min(High, RLow) - Low >= High - max(Low, RHigh)) {
+                // Inside for t <= RLow or t >= RHigh: one piece is the backward nappe, which the slab empties.
+                High = min(High, RLow);
             } else {
-                Lo = max(Lo, RHi);
+                Low = max(Low, RHigh);
             }
         }
     }
-    T0 = Lo;
-    T1 = Hi;
+    T0 = Low;
+    T1 = High;
     return T1 > T0;
 }
 
-// Integral of 1 / |t Dir - Apex|^2 over [Ta, Tb] (unit Dir).
-float InverseSquareIntegral(float3 Dir, float3 Apex, float Ta, float Tb) {
-    float Tc = dot(Dir, Apex);
+// Integral of 1 / |t Direction - Apex|^2 over [Ta, Tb] (unit Direction).
+float InverseSquareIntegral(float3 Direction, float3 Apex, float Ta, float Tb) {
+    float Tc = dot(Direction, Apex);
     float H = max(sqrt(max(dot(Apex, Apex) - Tc * Tc, 0.0)), 0.02);
     return (atan((Tb - Tc) / H) - atan((Ta - Tc) / H)) / H;
 }
@@ -548,15 +554,15 @@ float InverseSquareIntegral(float3 Dir, float3 Apex, float Ta, float Tb) {
 // stratified points of the segment, shifted by a dither (Noise, decorrelated per segment by the golden ratio), so lit
 // beam stays noise-free and only shadow edges carry a little residual dither.
 static const uint AnalyticShadowTaps = 4u;
-float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDir, float T0,
+float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDirection, float T0,
                      float T1, uint Segments, bool UseShadow, float Noise) {
     float3 Apex = Light.PositionAndRange.xyz;
-    float Dt = (T1 - T0) / float(Segments);
+    float StepLength = (T1 - T0) / float(Segments);
     float3 Sum = float3(0.0, 0.0, 0.0);
-    for (uint Seg = 0u; Seg < Segments; ++Seg) {
-        float Ta = T0 + float(Seg) * Dt;
-        float Tm = Ta + Dt * 0.5;
-        float3 P = RayDir * Tm;
+    for (uint Segment = 0u; Segment < Segments; ++Segment) {
+        float Ta = T0 + float(Segment) * StepLength;
+        float Tm = Ta + StepLength * 0.5;
+        float3 P = RayDirection * Tm;
         float3 L;
         float3 Radiance;
         if (!EvaluateLocalLight(Light, P, L, Radiance)) {
@@ -570,16 +576,17 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
             // AnalyticShadowTaps stratified taps across the segment, offset together by the dither: the shaft's
             // edge is a smooth gradient after one frame instead of salt-and-pepper that TAA has to average out
             // (and cannot, on a moving performer).
-            float Offset = frac(Noise + 0.6180339887 * float(Seg));
+            float Offset = frac(Noise + 0.6180339887 * float(Segment));
             Shadow = 0.0;
             for (uint Tap = 0u; Tap < AnalyticShadowTaps; ++Tap) {
-                float Ts = Ta + Dt * ((float(Tap) + Offset) / float(AnalyticShadowTaps));
-                Shadow += SampleLocalShadowVolume(Globals, Light, RayDir * Ts);
+                float Ts = Ta + StepLength * ((float(Tap) + Offset) / float(AnalyticShadowTaps));
+                Shadow += SampleLocalShadowVolume(Globals, Light, RayDirection * Ts);
             }
             Shadow /= float(AnalyticShadowTaps);
         }
-        float Weight = Density * Shadow * exp(-Density * Tm) * PhaseHenyeyGreenstein(dot(L, RayDir), Fog.HeightFog.w);
-        Sum += Unattenuated * (Weight * InverseSquareIntegral(RayDir, Apex, Ta, Ta + Dt));
+        float Weight =
+            Density * Shadow * exp(-Density * Tm) * PhaseHenyeyGreenstein(dot(L, RayDirection), Fog.HeightFog.w);
+        Sum += Unattenuated * (Weight * InverseSquareIntegral(RayDirection, Apex, Ta, Ta + StepLength));
     }
     return Sum * (Light.SpotParams.z * Fog.LightScales.y) * Fog.AlbedoAndDensity.rgb;
 }
@@ -588,7 +595,7 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
 // split the chord into AnalyticShadowSegments and average AnalyticShadowTaps dithered shadow taps per segment, so a
 // performer or the truss cuts a dark shaft into the beam; the other beams keep the noise-free three-segment form.
 static const uint AnalyticShadowSegments = 8u;
-float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir, float MaxT, float Noise) {
+float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDirection, float MaxT, float Noise) {
     float3 Scatter = float3(0.0, 0.0, 0.0);
     for (uint Beam = 0u; Beam < Fog.BeamCount; ++Beam) {
         uint LightIndex = Fog.BeamLightIndices[Beam >> 2u][Beam & 3u];
@@ -598,16 +605,17 @@ float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir
         GpuLocalLight Light = LoadLocalLight(Globals, LightIndex);
         float T0;
         float T1;
-        if (!SpotConeChord(Light, RayDir, T0, T1)) {
+        if (!SpotConeChord(Light, RayDirection, T0, T1)) {
             continue;
         }
         T0 = max(T0, Fog.DepthParams.x);
         T1 = min(T1, MaxT);
         if (T1 > T0) {
             if (Light.SpotParams.w >= 0.0 && Globals.LocalShadowCount > 0u) {
-                Scatter += ChordSpotBeam(Globals, Fog, Light, RayDir, T0, T1, AnalyticShadowSegments, true, Noise);
+                Scatter +=
+                    ChordSpotBeam(Globals, Fog, Light, RayDirection, T0, T1, AnalyticShadowSegments, true, Noise);
             } else {
-                Scatter += ChordSpotBeam(Globals, Fog, Light, RayDir, T0, T1, 3u, false, 0.5);
+                Scatter += ChordSpotBeam(Globals, Fog, Light, RayDirection, T0, T1, 3u, false, 0.5);
             }
         }
     }
@@ -631,9 +639,9 @@ float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
 
     float ViewDepth = LoadViewDepth(Globals, Fog, Input.Uv);
 
-    float2 PixelPos = Input.Position.xy;
+    float2 PixelPosition = Input.Position.xy;
     float Slice = clamp(DepthToSlice(Fog, ViewDepth), 0.0, float(Fog.GridZ));
-    float2 Xy = PixelPos / float(Fog.TilePixels);
+    float2 Xy = PixelPosition / float(Fog.TilePixels);
     float4 Volume;
     if ((Fog.Flags & FogFlagStableFroxels) != 0u) {
         // Rotated 4-tap box about half a tile wide, all at this pixel's slice: hides the trilinear tile grid.
@@ -648,14 +656,15 @@ float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
     float Transmittance = saturate(Volume.a);
 
     if (Fog.BeamCount > 0u && Globals.LocalLightCount > 0u) {
-        float3 RayDir;
+        float3 RayDirection;
         float MaxT;
-        PixelRay(Globals, Fog, PixelPos, ViewDepth, RayDir, MaxT);
+        PixelRay(Globals, Fog, PixelPosition, ViewDepth, RayDirection, MaxT);
         if ((Fog.Flags & 3u) == BeamMethodAnalytic) {
-            Scatter += AnalyticAllBeams(Globals, Fog, RayDir, MaxT, BeamShadowDither(PixelPos, Fog.FrameIndex));
+            Scatter +=
+                AnalyticAllBeams(Globals, Fog, RayDirection, MaxT, BeamShadowDither(PixelPosition, Fog.FrameIndex));
         } else {
-            Scatter += MarchAllBeams(Globals, Fog, RayDir, MaxT, Fog.BeamSteps,
-                                     InterleavedGradientNoise(PixelPos, Fog.FrameIndex));
+            Scatter += MarchAllBeams(Globals, Fog, RayDirection, MaxT, Fog.BeamSteps,
+                                     InterleavedGradientNoise(PixelPosition, Fog.FrameIndex));
         }
     }
     if (any(isnan(Scatter)) || any(isinf(Scatter))) {

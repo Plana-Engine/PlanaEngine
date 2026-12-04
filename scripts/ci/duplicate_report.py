@@ -14,7 +14,6 @@ one owner function); two pieces of code that merely look alike today may be bett
 
 import argparse
 import json
-import os
 import shutil
 import subprocess
 import sys

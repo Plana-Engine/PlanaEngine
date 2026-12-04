@@ -70,18 +70,18 @@ float ViewDepthFromDevice(float DeviceDepth) {
     return LinearizeViewDepth(DeviceDepth, Push.NearPlane, Push.FarPlane);
 }
 
-float3 ViewPosFromUv(float2 Uv, float ViewZ) {
+float3 ViewPositionFromUv(float2 Uv, float ViewZ) {
     float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0) - Push.JitterNdc;
     return float3(Ndc.x * Push.TangentHalfFovX * ViewZ, Ndc.y * Push.TangentHalfFovY * ViewZ, ViewZ);
 }
 
-float2 UvFromViewPos(float3 P) {
+float2 UvFromViewPosition(float3 P) {
     float2 Ndc = float2(P.x / (P.z * Push.TangentHalfFovX), P.y / (P.z * Push.TangentHalfFovY)) + Push.JitterNdc;
     return float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
 }
 
-float3 LoadViewPos(float2 Uv) {
-    return ViewPosFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
+float3 LoadViewPosition(float2 Uv) {
+    return ViewPositionFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
 }
 
 // Normal from the depth of the 4 neighbors, taking on each axis the side whose depth is closer to the center so
@@ -89,10 +89,10 @@ float3 LoadViewPos(float2 Uv) {
 float3 ReconstructViewNormal(float2 Uv, float3 P) {
     float2 Px = float2(Push.InverseResolution.x, 0.0);
     float2 Py = float2(0.0, Push.InverseResolution.y);
-    float3 Left = LoadViewPos(Uv - Px);
-    float3 Right = LoadViewPos(Uv + Px);
-    float3 Up = LoadViewPos(Uv - Py);
-    float3 Down = LoadViewPos(Uv + Py);
+    float3 Left = LoadViewPosition(Uv - Px);
+    float3 Right = LoadViewPosition(Uv + Px);
+    float3 Up = LoadViewPosition(Uv - Py);
+    float3 Down = LoadViewPosition(Uv + Py);
     float3 Dx = (abs(Right.z - P.z) < abs(P.z - Left.z)) ? (Right - P) : (P - Left);
     float3 DyDown = (abs(Down.z - P.z) < abs(P.z - Up.z)) ? (Down - P) : (P - Up);
     float3 N = cross(DyDown, Dx);
@@ -114,9 +114,9 @@ float2 SpatialNoise(uint2 Pixel) {
 }
 
 float FastAcos(float X) {
-    float Res = -0.156583 * abs(X) + Pi * 0.5;
-    Res *= sqrt(1.0 - abs(X));
-    return (X >= 0.0) ? Res : Pi - Res;
+    float Result = -0.156583 * abs(X) + Pi * 0.5;
+    Result *= sqrt(1.0 - abs(X));
+    return (X >= 0.0) ? Result : Pi - Result;
 }
 
 float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
@@ -128,7 +128,7 @@ float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
     }
     float FalloffRange = Push.AoFalloffRange * Push.AoRadiusM;
     float FalloffFrom = Push.AoRadiusM * (1.0 - Push.AoFalloffRange);
-    float FalloffMul = -1.0 / max(FalloffRange, 1e-4);
+    float FalloffMultiplier = -1.0 / max(FalloffRange, 1e-4);
     float FalloffAdd = FalloffFrom / max(FalloffRange, 1e-4) + 1.0;
     float MinS = 1.3 / ScreenRadiusPx;
 
@@ -137,15 +137,15 @@ float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
     float Visibility = 0.0;
     for (uint Slice = 0u; Slice < SliceCount; ++Slice) {
         float Phi = (float(Slice) + Noise.x) * (Pi / float(SliceCount));
-        float3 Dir = float3(cos(Phi), sin(Phi), 0.0);
-        float2 Omega = float2(Dir.x, -Dir.y) * ScreenRadiusPx; // screen space, y down
+        float3 Direction = float3(cos(Phi), sin(Phi), 0.0);
+        float2 Omega = float2(Direction.x, -Direction.y) * ScreenRadiusPx; // screen space, y down
 
-        float3 OrthoDir = Dir - dot(Dir, V) * V;
-        float3 Axis = normalize(cross(OrthoDir, V));
+        float3 OrthogonalDirection = Direction - dot(Direction, V) * V;
+        float3 Axis = normalize(cross(OrthogonalDirection, V));
         float3 ProjN = N - Axis * dot(N, Axis);
-        float ProjNLen = length(ProjN);
-        float SignN = (dot(OrthoDir, ProjN) >= 0.0) ? 1.0 : -1.0;
-        float CosN = saturate(dot(ProjN, V) / max(ProjNLen, 1e-6));
+        float ProjNLength = length(ProjN);
+        float SignN = (dot(OrthogonalDirection, ProjN) >= 0.0) ? 1.0 : -1.0;
+        float CosN = saturate(dot(ProjN, V) / max(ProjNLength, 1e-6));
         float NAngle = SignN * FastAcos(CosN);
 
         float LowCos0 = cos(NAngle + Pi * 0.5);
@@ -159,19 +159,19 @@ float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
             float2 OffsetPx = round(Omega * S);
             float2 OffsetUv = OffsetPx * Push.InverseResolution;
 
-            float3 Delta0 = LoadViewPos(Uv + OffsetUv) - P;
-            float3 Delta1 = LoadViewPos(Uv - OffsetUv) - P;
+            float3 Delta0 = LoadViewPosition(Uv + OffsetUv) - P;
+            float3 Delta1 = LoadViewPosition(Uv - OffsetUv) - P;
             float Dist0 = length(Delta0);
             float Dist1 = length(Delta1);
             float Cos0 = dot(Delta0 / max(Dist0, 1e-6), V);
             float Cos1 = dot(Delta1 / max(Dist1, 1e-6), V);
-            float Weight0 = saturate(Dist0 * FalloffMul + FalloffAdd);
-            float Weight1 = saturate(Dist1 * FalloffMul + FalloffAdd);
+            float Weight0 = saturate(Dist0 * FalloffMultiplier + FalloffAdd);
+            float Weight1 = saturate(Dist1 * FalloffMultiplier + FalloffAdd);
             HorizonCos0 = max(HorizonCos0, lerp(LowCos0, Cos0, Weight0));
             HorizonCos1 = max(HorizonCos1, lerp(LowCos1, Cos1, Weight1));
         }
 
-        ProjNLen = lerp(ProjNLen, 1.0, 0.05);
+        ProjNLength = lerp(ProjNLength, 1.0, 0.05);
         float H0 = -FastAcos(HorizonCos1);
         float H1 = FastAcos(HorizonCos0);
         H0 = NAngle + clamp(H0 - NAngle, -Pi * 0.5, Pi * 0.5);
@@ -179,7 +179,7 @@ float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
         float SinN = sin(NAngle);
         float Arc0 = (CosN + 2.0 * H0 * SinN - cos(2.0 * H0 - NAngle)) * 0.25;
         float Arc1 = (CosN + 2.0 * H1 * SinN - cos(2.0 * H1 - NAngle)) * 0.25;
-        Visibility += ProjNLen * (Arc0 + Arc1);
+        Visibility += ProjNLength * (Arc0 + Arc1);
     }
     Visibility /= float(SliceCount);
     return max(pow(saturate(Visibility), Push.AoPower), 0.03);
@@ -197,8 +197,8 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
         float T = (P.z - Push.NearPlane * 1.01) / max(P.z - RayEnd.z, 1e-6);
         RayEnd = P + (RayEnd - P) * saturate(T);
     }
-    float2 StartUv = UvFromViewPos(P);
-    float2 EndUv = UvFromViewPos(RayEnd);
+    float2 StartUv = UvFromViewPosition(P);
+    float2 EndUv = UvFromViewPosition(RayEnd);
     float RayPixels = length((EndUv - StartUv) / Push.InverseResolution);
     if (RayPixels < 1.0) {
         return 1.0;
@@ -212,7 +212,7 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
             continue;
         }
         float3 Q = lerp(P, RayEnd, T);
-        float2 QUv = UvFromViewPos(Q);
+        float2 QUv = UvFromViewPosition(Q);
         if (any(QUv < float2(0.0, 0.0)) || any(QUv > float2(1.0, 1.0))) {
             break;
         }
@@ -237,7 +237,7 @@ float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
     if (DeviceDepth >= 1.0) {
         return float4(1.0, 1.0, 0.0, 0.0); // sky
     }
-    float3 P = ViewPosFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
+    float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
     float3 N = ReconstructViewNormal(Uv, P);
     float2 Noise = SpatialNoise(Pixel);
 

@@ -1,5 +1,5 @@
-# Enforces PlanaEngine code style: file naming (.h/.cpp PascalCase), spelled-out words in identifiers and
-# clang-format compliance.
+# Enforces PlanaEngine code style: file naming (.h/.cpp/.slang PascalCase), spelled-out words in identifiers (C++ and
+# Slang), Slang line length and clang-format compliance.
 # Architecture rules (header isolation, prefixes, inheritance) live in cmake/CheckArchitecture.cmake.
 cmake_minimum_required(VERSION 3.25)
 
@@ -30,6 +30,8 @@ file(GLOB_RECURSE ALL_CODE_FILES
     "${SOURCE_ROOT}/tests/*.cc"
     "${SOURCE_ROOT}/tests/*.cxx"
 )
+# Slang shaders follow the same names rule; clang-format does not format them, so their line length is checked here.
+file(GLOB_RECURSE SLANG_FILES LIST_DIRECTORIES false "${SOURCE_ROOT}/engine/*.slang")
 
 set(NAMING_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
@@ -39,6 +41,34 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
             "  - ${FILE_PATH} (must use PascalCase and .h/.cpp extension)")
     endif()
 endforeach()
+
+set(SLANG_LINE_LIMIT 120)
+set(SLANG_LINE_ERRORS "")
+foreach(FILE_PATH IN LISTS SLANG_FILES)
+    get_filename_component(FILE_NAME "${FILE_PATH}" NAME)
+    if(NOT FILE_NAME MATCHES "^[A-Z][A-Za-z0-9]*\\.slang$")
+        list(APPEND NAMING_ERRORS "  - ${FILE_PATH} (must use PascalCase and .slang extension)")
+    endif()
+    # Characters CMake treats as list syntax become same-length placeholders before the text is split into lines.
+    file(READ "${FILE_PATH}" SLANG_TEXT)
+    string(REGEX REPLACE "[];[\\]" "_" SLANG_TEXT "${SLANG_TEXT}")
+    string(REPLACE "\n" ";" SLANG_LINES "${SLANG_TEXT}")
+    file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
+    set(LINE_NUMBER 0)
+    foreach(LINE IN LISTS SLANG_LINES)
+        math(EXPR LINE_NUMBER "${LINE_NUMBER} + 1")
+        string(LENGTH "${LINE}" LINE_LENGTH)
+        if(LINE_LENGTH GREATER SLANG_LINE_LIMIT)
+            list(APPEND SLANG_LINE_ERRORS "  - ${REL_PATH}:${LINE_NUMBER} (${LINE_LENGTH} characters)")
+        endif()
+    endforeach()
+endforeach()
+if(SLANG_LINE_ERRORS)
+    string(JOIN "\n" SLANG_LINE_TEXT ${SLANG_LINE_ERRORS})
+    message(FATAL_ERROR
+        "Slang lines longer than ${SLANG_LINE_LIMIT} characters (clang-format does not format .slang; wrap them by "
+        "hand the way .clang-format wraps C++):\n${SLANG_LINE_TEXT}")
+endif()
 
 if(NAMING_ERRORS)
     string(JOIN "\n" ERROR_TEXT ${NAMING_ERRORS})
@@ -246,6 +276,7 @@ set(EXTERNAL_NAMES
     "CmdBuffer" "CmdLists" "CmdListsCount" "DisplayPos" "ElemCount" "GetTexID" "IdxBuffer" "IdxOffset" "SetTexID"
     "TotalIdxCount" "TotalVtxCount" "VtxBuffer" "VtxOffset" "WorkPos"  # Dear ImGui members
     "SDL_Init" "SDL_InitSubSystem"  # SDL
+    "SampleCmpLevelZero"  # Slang texture method
     "SessionDesc" "TargetDesc" "SlangGlobalSessionDesc"  # Slang
     "TracyCZoneCtx"  # Tracy
     "MultiByteToWideChar"  # Win32
@@ -262,7 +293,7 @@ list(JOIN BANNED_WORDS "|" BANNED_ALTERNATION)
 # The word starts the name or follows a lower-case letter/digit, and ends the name or precedes a capital or '_'.
 set(BANNED_NAME_REGEX "^([A-Za-z0-9_]*[a-z0-9_])?(${BANNED_ALTERNATION})([A-Z_][A-Za-z0-9_]*)?$")
 set(ABBREVIATION_ERRORS "")
-foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES SLANG_FILES)
     file(READ "${FILE_PATH}" FILE_TEXT)
     string(REGEX MATCHALL "[A-Za-z_][A-Za-z0-9_]*" FILE_IDENTIFIERS "${FILE_TEXT}")
     list(FILTER FILE_IDENTIFIERS INCLUDE REGEX "^[A-Z]")

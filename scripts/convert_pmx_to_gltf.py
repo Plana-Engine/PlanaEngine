@@ -22,8 +22,9 @@ MMD rig data (consumed by the cooker / MMD IK, append bones, and rigid -> Spring
                              limits, append ("付与") bones, rigid bodies, joints, and a morph name
                              table (vertex morph -> mesh target index; group morphs expanded into
                              target weights). Bones and morphs carry `name_sjis` (CP932 hex), the
-                             bytes VMD motions address them by (the cooker matches VMD keys on it). Bone references are glTF node indices; positions,
-                             rotations, and limits are already in the engine frame (see below).
+                             bytes VMD motions address them by (the cooker matches VMD keys on it).
+                             Bone references are glTF node indices; positions, rotations, and limits
+                             are already in the engine frame (see below).
 
 Conventions: PMX is left-handed (+Y up, model faces -Z, ~0.08 m per unit). Output is glTF
 right-handed, +Z forward, meters (Z negated, triangle winding flipped). Mirroring Z conjugates
@@ -860,7 +861,7 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
             vertex = model.vertices[v]
             pairs = [
                 (node_of_bone[bone], weight)
-                for bone, weight in zip(vertex.bones, vertex.weights)
+                for bone, weight in zip(vertex.bones, vertex.weights, strict=False)
                 if bone >= 0 and weight > 0.0
             ]
             pairs = sorted(pairs, key=lambda pair: -pair[1])[:4]
@@ -1017,7 +1018,11 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
         )
     print("  mmd rig: " + ", ".join(f"{key} {count}" for key, count in summarize_mmd_rig(mmd_rig).items()))
     for row in report:
-        print("  mat %2d %-8s -> %-24s verts=%5d tris=%5d alpha=%-6s outline=%s" % row)
+        index, material, gltf_name, verts, tris, alpha, outline = row
+        print(
+            f"  mat {index:2d} {material!s:<8} -> {gltf_name!s:<24} verts={verts:5d} tris={tris:5d} "
+            f"alpha={alpha!s:<6} outline={outline}"
+        )
 
 
 def main():

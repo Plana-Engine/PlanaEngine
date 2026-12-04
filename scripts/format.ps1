@@ -1,16 +1,18 @@
 <#
 .SYNOPSIS
-    Formats (or checks) all tracked C++ sources with the repository .clang-format, then the repository
-    JSON data files (content/, games/) with scripts/format_json.py (canonical layout).
+    Formats (or checks) all tracked C++ sources with the repository .clang-format, the repository JSON data
+    files (content/, games/) with scripts/format_json.py (canonical layout), and Python with ruff (ruff.toml).
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/format.ps1
     powershell -ExecutionPolicy Bypass -File scripts/format.ps1 -Check
 .NOTES
-    CI pins clang-format 22.1.3. Override the binary with -ClangFormat or $env:CLANG_FORMAT.
+    CI pins clang-format 22.1.3 and ruff 0.16.9. Override the binaries with -ClangFormat / $env:CLANG_FORMAT and
+    -Ruff / $env:RUFF.
 #>
 param(
     [switch]$Check,
-    [string]$ClangFormat = $env:CLANG_FORMAT
+    [string]$ClangFormat = $env:CLANG_FORMAT,
+    [string]$Ruff = $env:RUFF
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +40,30 @@ $JsonArgs = @('scripts/format_json.py')
 if ($Check) { $JsonArgs += '--check' }
 & $Python @JsonArgs
 $JsonStatus = $LASTEXITCODE
+
+$PythonFiles = @(git ls-files -- '*.py')
+if ($PythonFiles.Count -gt 0) {
+    if (-not $Ruff) { $Ruff = 'ruff' }
+    if (-not (Get-Command $Ruff -ErrorAction SilentlyContinue)) {
+        Write-Error "$Ruff not found (pip install ruff==0.16.9)"
+        exit 2
+    }
+    $PythonStatus = 0
+    if ($Check) {
+        & $Ruff format --check @PythonFiles
+        if ($LASTEXITCODE -ne 0) { $PythonStatus = 1 }
+        & $Ruff check @PythonFiles
+        if ($LASTEXITCODE -ne 0) { $PythonStatus = 1 }
+        if ($PythonStatus -ne 0) {
+            Write-Host "error: Python is not ruff-clean. Run scripts/format.ps1; fix what ruff check still reports by hand."
+        }
+    } else {
+        & $Ruff format @PythonFiles
+        & $Ruff check --fix @PythonFiles
+        if ($LASTEXITCODE -ne 0) { $PythonStatus = $LASTEXITCODE }
+    }
+    if ($JsonStatus -eq 0) { $JsonStatus = $PythonStatus }
+}
 
 $Files = @(git ls-files -- '*.h' '*.hpp' '*.inl' '*.cpp' '*.cc')
 if ($Files.Count -eq 0) { exit $JsonStatus }
