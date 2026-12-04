@@ -8,8 +8,51 @@
 
 namespace plana::world {
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-const core::TypeDescriptor& EngineTuningParams::DescribeType() {
+namespace {
+
+// Simulation speed, free camera and world-origin fields.
+void AddSimulationAndCameraFields(core::TypeBuilder<EngineTuningParams>& Builder) {
+    Builder
+        .Field(
+            "SimulationSpeedScale",
+            &EngineTuningParams::SimulationSpeedScale,
+            core::FieldFlags::Default,
+            "Multiplier applied to fixed-timestep kinematic/simulation delta"
+        )
+        .Field(
+            "CameraMoveSpeed",
+            &EngineTuningParams::CameraMoveSpeed,
+            core::FieldFlags::Default,
+            "Free-camera translation speed in m/s"
+        )
+        .Field(
+            "CameraSprintMultiplier",
+            &EngineTuningParams::CameraSprintMultiplier,
+            core::FieldFlags::Default,
+            "Sprint speed multiplier when Sprint button is held"
+        )
+        .Field(
+            "CameraLookSensitivity",
+            &EngineTuningParams::CameraLookSensitivity,
+            core::FieldFlags::Default,
+            "Mouse/stick look sensitivity in radians/pixel"
+        )
+        .Field(
+            "AmbientIntensity",
+            &EngineTuningParams::AmbientIntensity,
+            core::FieldFlags::Default,
+            "Sky ambient lighting multiplier"
+        )
+        .Field(
+            "DrawWorldOriginAxes",
+            &EngineTuningParams::DrawWorldOriginAxes,
+            core::FieldFlags::Default,
+            "Automatically emit debug RGB axes at world origin (0,0,0)"
+        );
+}
+
+// Rendering & post-processing fields.
+void AddRenderFields(core::TypeBuilder<EngineTuningParams>& Builder) {
     static const std::array<core::EnumEntry, 7> ToneMapOptions = {{
         {.Name = "Aces", .Value = static_cast<i64>(TuningToneMapOperator::Aces)},
         {.Name = "Agx", .Value = static_cast<i64>(TuningToneMapOperator::Agx)},
@@ -24,201 +67,198 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
         {.Name = "Fxaa", .Value = static_cast<i64>(TuningAntiAliasingMode::Fxaa)},
         {.Name = "Taa", .Value = static_cast<i64>(TuningAntiAliasingMode::Taa)},
     }};
-    static const std::array<core::EnumEntry, 9> DebugViewOptions = {{
-        {.Name = "Lit", .Value = static_cast<i64>(TuningDebugView::Lit)},
-        {.Name = "WorldNormal", .Value = static_cast<i64>(TuningDebugView::WorldNormal)},
-        {.Name = "OrmMaterial", .Value = static_cast<i64>(TuningDebugView::OrmMaterial)},
-        {.Name = "CsmCascades", .Value = static_cast<i64>(TuningDebugView::CsmCascades)},
-        {.Name = "ScreenOcclusion", .Value = static_cast<i64>(TuningDebugView::ScreenOcclusion)},
-        {.Name = "ToonRamp", .Value = static_cast<i64>(TuningDebugView::ToonRamp)},
-        {.Name = "ToonShadow", .Value = static_cast<i64>(TuningDebugView::ToonShadow)},
-        {.Name = "ToonFaceSdf", .Value = static_cast<i64>(TuningDebugView::ToonFaceSdf)},
-        {.Name = "PartRole", .Value = static_cast<i64>(TuningDebugView::PartRole)},
+    static const std::array<core::EnumEntry, 21> VisualizationModeOptions = {{
+        {.Name = "Lit", .Value = static_cast<i64>(TuningVisualizationMode::Lit)},
+        {.Name = "WorldNormal", .Value = static_cast<i64>(TuningVisualizationMode::WorldNormal)},
+        {.Name = "OrmMaterial", .Value = static_cast<i64>(TuningVisualizationMode::OrmMaterial)},
+        {.Name = "CsmCascades", .Value = static_cast<i64>(TuningVisualizationMode::CsmCascades)},
+        {.Name = "ScreenOcclusion", .Value = static_cast<i64>(TuningVisualizationMode::ScreenOcclusion)},
+        {.Name = "ToonRamp", .Value = static_cast<i64>(TuningVisualizationMode::ToonRamp)},
+        {.Name = "ToonShadow", .Value = static_cast<i64>(TuningVisualizationMode::ToonShadow)},
+        {.Name = "ToonFaceSdf", .Value = static_cast<i64>(TuningVisualizationMode::ToonFaceSdf)},
+        {.Name = "PartRole", .Value = static_cast<i64>(TuningVisualizationMode::PartRole)},
+        {.Name = "Unlit", .Value = static_cast<i64>(TuningVisualizationMode::Unlit)},
+        {.Name = "BaseColor", .Value = static_cast<i64>(TuningVisualizationMode::BaseColor)},
+        {.Name = "LightingOnly", .Value = static_cast<i64>(TuningVisualizationMode::LightingOnly)},
+        {.Name = "DetailLighting", .Value = static_cast<i64>(TuningVisualizationMode::DetailLighting)},
+        {.Name = "Roughness", .Value = static_cast<i64>(TuningVisualizationMode::Roughness)},
+        {.Name = "Metallic", .Value = static_cast<i64>(TuningVisualizationMode::Metallic)},
+        {.Name = "ShadingModel", .Value = static_cast<i64>(TuningVisualizationMode::ShadingModel)},
+        {.Name = "Wireframe", .Value = static_cast<i64>(TuningVisualizationMode::Wireframe)},
+        {.Name = "MeshLod", .Value = static_cast<i64>(TuningVisualizationMode::MeshLod)},
+        {.Name = "SceneDepth", .Value = static_cast<i64>(TuningVisualizationMode::SceneDepth)},
+        {.Name = "MotionVectors", .Value = static_cast<i64>(TuningVisualizationMode::MotionVectors)},
+        {.Name = "LightComplexity", .Value = static_cast<i64>(TuningVisualizationMode::LightComplexity)},
     }};
 
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<EngineTuningParams>(
+    Builder
+        .Field(
+            "EnablePbrPipeline",
+            &EngineTuningParams::EnablePbrPipeline,
+            core::FieldFlags::Default,
+            "Force HDR Bindless PBR + CSM + PostProcess pipeline even on primitive scenes"
+        )
+        .EnumField(
+            "ToneMapper",
+            &EngineTuningParams::ToneMapper,
+            ToneMapOptions,
+            core::FieldFlags::Default,
+            "HDR tone mapping operator (Aces, Agx, AgxPunchy, Neutral, Gt, Gt7, TonyMcMapface)"
+        )
+        .EnumField(
+            "AntiAliasing",
+            &EngineTuningParams::AntiAliasing,
+            AaOptions,
+            core::FieldFlags::Default,
+            "Post-process anti-aliasing mode (None, Fxaa, Taa)"
+        )
+        .Field(
+            "AutoExposureEnabled",
+            &EngineTuningParams::AutoExposureEnabled,
+            core::FieldFlags::Default,
+            "Enable GPU luminance histogram auto-exposure"
+        )
+        .Field(
+            "ExposureCompensationEv",
+            &EngineTuningParams::ExposureCompensationEv,
+            core::FieldFlags::Default,
+            "Exposure compensation in stops on top of the camera's EV100 (positive = brighter)"
+        )
+        .Field(
+            "AutoExposureMinCompensationEv",
+            &EngineTuningParams::AutoExposureMinCompensationEv,
+            core::FieldFlags::Default,
+            "Lowest auto-exposure adjustment in stops relative to the camera's EV100 (darkest)"
+        )
+        .Field(
+            "AutoExposureMaxCompensationEv",
+            &EngineTuningParams::AutoExposureMaxCompensationEv,
+            core::FieldFlags::Default,
+            "Highest auto-exposure adjustment in stops relative to the camera's EV100 (brightest)"
+        )
+        .Field(
+            "ExposureAdaptationSpeed",
+            &EngineTuningParams::ExposureAdaptationSpeed,
+            core::FieldFlags::Default,
+            "Temporal auto-exposure adaptation rate"
+        )
+        .Field(
+            "GpuCullingEnabled",
+            &EngineTuningParams::GpuCullingEnabled,
+            core::FieldFlags::Default,
+            "Enable GPU compute frustum culling before indirect draw"
+        )
+        .EnumField(
+            "VisualizationMode",
+            &EngineTuningParams::VisualizationMode,
+            VisualizationModeOptions,
+            core::FieldFlags::Default,
+            "What the viewport shows. Lit: final image. CsmCascades: lit, tinted per sun shadow cascade. "
+            "LightingOnly: lighting on gray surfaces without normal maps; DetailLighting: the same with normal maps. "
+            "Raw data modes (no exposure, bloom, depth of field, fog or color grading): Unlit (base color + "
+            "emissive); BaseColor; WorldNormal; OrmMaterial (r=AO, g=roughness, b=metallic); Roughness; Metallic; "
+            "ShadingModel (gray Lit PBR, orange Toon, cyan Unlit); ScreenOcclusion (r=AO, g=contact shadow); "
+            "ToonRamp (Toon ramp coordinate after face SDF and shadows, black = not Toon); ToonShadow (black = "
+            "cast shadow, red = bangs shadow); ToonFaceSdf (gray = face SDF light, blue = spherical fallback "
+            "without an SDF texture); PartRole (peach Face, coral Skin, purple Hair, cyan Eye, yellow Brow, green "
+            "Cloth, blue Metal, gray None, near-black not Toon); Wireframe (triangle edges over dark surfaces); "
+            "MeshLod (white LOD0, green LOD1, yellow LOD2, red LOD3); SceneDepth (view distance, log scale: "
+            "white near, black at 1 km); MotionVectors (screen motion since last frame, hue = direction); "
+            "LightComplexity (local lights in the pixel's cluster: black 0, blue 1, green 2-3, yellow 4-7, red "
+            "8+)"
+        );
+}
+
+// Physics / skeleton debug drawing, mesh and animation LOD, local light shadow budget fields.
+void AddDebugDrawAndLodFields(core::TypeBuilder<EngineTuningParams>& Builder) {
+    Builder
+        .Field(
+            "DrawPhysicsColliders",
+            &EngineTuningParams::DrawPhysicsColliders,
+            core::FieldFlags::Default,
+            "Emit Jolt collider wireframe debug lines"
+        )
+        .Field(
+            "DrawPhysicsContacts",
+            &EngineTuningParams::DrawPhysicsContacts,
+            core::FieldFlags::Default,
+            "Emit Jolt collision contact points and normals"
+        )
+        .Field(
+            "DrawPhysicsVelocities",
+            &EngineTuningParams::DrawPhysicsVelocities,
+            core::FieldFlags::Default,
+            "Emit linear velocity vectors for dynamic bodies and characters"
+        )
+        .Field(
+            "DrawPhysicsConstraints",
+            &EngineTuningParams::DrawPhysicsConstraints,
+            core::FieldFlags::Default,
+            "Emit physics constraint and wheel suspension debug wireframes"
+        )
+        .Field(
+            "MeshLodBias",
+            &EngineTuningParams::MeshLodBias,
+            core::FieldFlags::Default,
+            "Distance multiplier for automatic mesh LOD0..LOD3 selection"
+        )
+        .Field(
+            "ForceMeshLod",
+            &EngineTuningParams::ForceMeshLod,
+            core::FieldFlags::Default,
+            "Force mesh LOD level [0..3], or -1 for automatic distance selection"
+        )
+        .Field(
+            "EnableAnimationLodThrottling",
+            &EngineTuningParams::EnableAnimationLodThrottling,
+            core::FieldFlags::Default,
+            "Throttle distant non-player character skeletal evaluation rates"
+        )
+        .Field(
+            "AnimationLodHalfRateDistanceM",
+            &EngineTuningParams::AnimationLodHalfRateDistanceM,
+            core::FieldFlags::Default,
+            "Viewer distance in meters where crowd animation steps at 1/2 rate"
+        )
+        .Field(
+            "AnimationLodQuarterRateDistanceM",
+            &EngineTuningParams::AnimationLodQuarterRateDistanceM,
+            core::FieldFlags::Default,
+            "Viewer distance in meters where crowd animation steps at 1/4 rate"
+        )
+        .Field(
+            "DrawHumanoidSkeleton",
+            &EngineTuningParams::DrawHumanoidSkeleton,
+            core::FieldFlags::Default,
+            "Emit humanoid skeleton joints and bone sockets as debug wireframes"
+        )
+        .Field(
+            "LocalShadowMaxLights",
+            &EngineTuningParams::LocalShadowMaxLights,
+            core::FieldFlags::Default,
+            "Most CastShadows spot lights that get a shadow atlas tile per frame (0..8)"
+        )
+        .Field(
+            "LocalShadowAtlasResolution",
+            &EngineTuningParams::LocalShadowAtlasResolution,
+            core::FieldFlags::Default,
+            "Square spot light shadow atlas size in texels (512..8192)"
+        );
+}
+
+}  // namespace
+
+const core::TypeDescriptor& EngineTuningParams::DescribeType() {
+    static const core::TypeDescriptor Description = [] {
+        core::TypeBuilder<EngineTuningParams> Builder(
             "EngineTuning",
             "Live-tunable simulation, camera, PBR, and post-processing parameters"
-        )
-            .Field(
-                "SimulationSpeedScale",
-                &EngineTuningParams::SimulationSpeedScale,
-                core::FieldFlags::Default,
-                "Multiplier applied to fixed-timestep kinematic/simulation delta"
-            )
-            .Field(
-                "CameraMoveSpeed",
-                &EngineTuningParams::CameraMoveSpeed,
-                core::FieldFlags::Default,
-                "Free-camera translation speed in m/s"
-            )
-            .Field(
-                "CameraSprintMultiplier",
-                &EngineTuningParams::CameraSprintMultiplier,
-                core::FieldFlags::Default,
-                "Sprint speed multiplier when Sprint button is held"
-            )
-            .Field(
-                "CameraLookSensitivity",
-                &EngineTuningParams::CameraLookSensitivity,
-                core::FieldFlags::Default,
-                "Mouse/stick look sensitivity in radians/pixel"
-            )
-            .Field(
-                "AmbientIntensity",
-                &EngineTuningParams::AmbientIntensity,
-                core::FieldFlags::Default,
-                "Sky ambient lighting multiplier"
-            )
-            .Field(
-                "DrawWorldOriginAxes",
-                &EngineTuningParams::DrawWorldOriginAxes,
-                core::FieldFlags::Default,
-                "Automatically emit debug RGB axes at world origin (0,0,0)"
-            )
-            .Field(
-                "EnablePbrPipeline",
-                &EngineTuningParams::EnablePbrPipeline,
-                core::FieldFlags::Default,
-                "Force HDR Bindless PBR + CSM + PostProcess pipeline even on primitive scenes"
-            )
-            .EnumField(
-                "ToneMapper",
-                &EngineTuningParams::ToneMapper,
-                ToneMapOptions,
-                core::FieldFlags::Default,
-                "HDR tone mapping operator (Aces, Agx, AgxPunchy, Neutral, Gt, Gt7, TonyMcMapface)"
-            )
-            .EnumField(
-                "AntiAliasing",
-                &EngineTuningParams::AntiAliasing,
-                AaOptions,
-                core::FieldFlags::Default,
-                "Post-process anti-aliasing mode (None, Fxaa, Taa)"
-            )
-            .Field(
-                "AutoExposureEnabled",
-                &EngineTuningParams::AutoExposureEnabled,
-                core::FieldFlags::Default,
-                "Enable GPU luminance histogram auto-exposure"
-            )
-            .Field(
-                "ExposureCompensationEv",
-                &EngineTuningParams::ExposureCompensationEv,
-                core::FieldFlags::Default,
-                "Exposure compensation in stops on top of the camera's EV100 (positive = brighter)"
-            )
-            .Field(
-                "AutoExposureMinCompensationEv",
-                &EngineTuningParams::AutoExposureMinCompensationEv,
-                core::FieldFlags::Default,
-                "Lowest auto-exposure adjustment in stops relative to the camera's EV100 (darkest)"
-            )
-            .Field(
-                "AutoExposureMaxCompensationEv",
-                &EngineTuningParams::AutoExposureMaxCompensationEv,
-                core::FieldFlags::Default,
-                "Highest auto-exposure adjustment in stops relative to the camera's EV100 (brightest)"
-            )
-            .Field(
-                "ExposureAdaptationSpeed",
-                &EngineTuningParams::ExposureAdaptationSpeed,
-                core::FieldFlags::Default,
-                "Temporal auto-exposure adaptation rate"
-            )
-            .Field(
-                "GpuCullingEnabled",
-                &EngineTuningParams::GpuCullingEnabled,
-                core::FieldFlags::Default,
-                "Enable GPU compute frustum culling before indirect draw"
-            )
-            .EnumField(
-                "RenderDebugView",
-                &EngineTuningParams::RenderDebugView,
-                DebugViewOptions,
-                core::FieldFlags::Default,
-                "Debug visualization mode. Lit; WorldNormal; OrmMaterial (r=AO, g=roughness, b=metallic); CsmCascades; "
-                "ScreenOcclusion (r=AO, g=contact shadow); ToonRamp (Toon ramp coordinate after face SDF and "
-                "shadows, black = not Toon); ToonShadow (black = cast shadow, red = bangs shadow); ToonFaceSdf "
-                "(gray = face SDF light, blue = spherical fallback without an SDF texture); PartRole (peach Face, "
-                "coral Skin, purple Hair, cyan Eye, yellow Brow, green Cloth, blue Metal, gray None, near-black "
-                "not Toon). Every view except Lit and CsmCascades shows raw values: no exposure, bloom, depth of "
-                "field, fog or color grading"
-            )
-            .Field(
-                "DrawPhysicsColliders",
-                &EngineTuningParams::DrawPhysicsColliders,
-                core::FieldFlags::Default,
-                "Emit Jolt collider wireframe debug lines"
-            )
-            .Field(
-                "DrawPhysicsContacts",
-                &EngineTuningParams::DrawPhysicsContacts,
-                core::FieldFlags::Default,
-                "Emit Jolt collision contact points and normals"
-            )
-            .Field(
-                "DrawPhysicsVelocities",
-                &EngineTuningParams::DrawPhysicsVelocities,
-                core::FieldFlags::Default,
-                "Emit linear velocity vectors for dynamic bodies and characters"
-            )
-            .Field(
-                "DrawPhysicsConstraints",
-                &EngineTuningParams::DrawPhysicsConstraints,
-                core::FieldFlags::Default,
-                "Emit physics constraint and wheel suspension debug wireframes"
-            )
-            .Field(
-                "MeshLodBias",
-                &EngineTuningParams::MeshLodBias,
-                core::FieldFlags::Default,
-                "Distance multiplier for automatic mesh LOD0..LOD3 selection"
-            )
-            .Field(
-                "ForceMeshLod",
-                &EngineTuningParams::ForceMeshLod,
-                core::FieldFlags::Default,
-                "Force mesh LOD level [0..3], or -1 for automatic distance selection"
-            )
-            .Field(
-                "EnableAnimationLodThrottling",
-                &EngineTuningParams::EnableAnimationLodThrottling,
-                core::FieldFlags::Default,
-                "Throttle distant non-player character skeletal evaluation rates"
-            )
-            .Field(
-                "AnimationLodHalfRateDistanceM",
-                &EngineTuningParams::AnimationLodHalfRateDistanceM,
-                core::FieldFlags::Default,
-                "Viewer distance in meters where crowd animation steps at 1/2 rate"
-            )
-            .Field(
-                "AnimationLodQuarterRateDistanceM",
-                &EngineTuningParams::AnimationLodQuarterRateDistanceM,
-                core::FieldFlags::Default,
-                "Viewer distance in meters where crowd animation steps at 1/4 rate"
-            )
-            .Field(
-                "DrawHumanoidSkeleton",
-                &EngineTuningParams::DrawHumanoidSkeleton,
-                core::FieldFlags::Default,
-                "Emit humanoid skeleton joints and bone sockets as debug wireframes"
-            )
-            .Field(
-                "LocalShadowMaxLights",
-                &EngineTuningParams::LocalShadowMaxLights,
-                core::FieldFlags::Default,
-                "Most CastShadows spot lights that get a shadow atlas tile per frame (0..8)"
-            )
-            .Field(
-                "LocalShadowAtlasResolution",
-                &EngineTuningParams::LocalShadowAtlasResolution,
-                core::FieldFlags::Default,
-                "Square spot light shadow atlas size in texels (512..8192)"
-            )
-            .Build();
+        );
+        AddSimulationAndCameraFields(Builder);
+        AddRenderFields(Builder);
+        AddDebugDrawAndLodFields(Builder);
+        return Builder.Build();
+    }();
     return Description;
 }
 

@@ -165,12 +165,12 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         REQUIRE(Fixture.Start());
         agent::AgentDispatcher Dispatcher(Fixture.Engine);
 
-        // The view at capture time: camera moved off its scene position, Aces tone mapper, normals debug view.
+        // The view at capture time: camera moved off its scene position, Aces tone mapper, normals visualization mode.
         Fixture.CameraTransform().Position = core::WorldPos64{3.0, 2.0, 1.0};
         (void)Invoke(
             Dispatcher,
             "tuning.patch",
-            {{"engine", {{"tone_mapper", "Aces"}, {"render_debug_view", "WorldNormal"}}}}
+            {{"engine", {{"tone_mapper", "Aces"}, {"visualization_mode", "WorldNormal"}}}}
         );
         (void)Fixture.Engine.StepFrames(3);
 
@@ -185,7 +185,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         CHECK(Metadata["camera"]["components"]["Transform"]["position"] == nlohmann::json{3.0, 2.0, 1.0});
         CHECK(Metadata["camera"]["components"]["Camera"]["fov_y_degrees"] == 40.0);
         CHECK(Metadata["tuning"]["engine"]["tone_mapper"] == "Aces");
-        CHECK(Metadata["tuning"]["engine"]["render_debug_view"] == "WorldNormal");
+        CHECK(Metadata["tuning"]["engine"]["visualization_mode"] == "WorldNormal");
 
         const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("captures/restore_test.png");
         REQUIRE_FALSE(PngPath.empty());
@@ -200,7 +200,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         (void)Invoke(
             Dispatcher,
             "tuning.patch",
-            {{"engine", {{"tone_mapper", "Neutral"}, {"render_debug_view", "Lit"}}}}
+            {{"engine", {{"tone_mapper", "Neutral"}, {"visualization_mode", "Lit"}}}}
         );
 
         const nlohmann::json Restored = Invoke(Dispatcher, "capture.restore", {{"path", "captures/restore_test.png"}});
@@ -217,7 +217,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         CHECK(Position.Z == 1.0);
         const world::EngineTuningParams& Tuning = Fixture.Engine.GetTuning().GetEngineParams();
         CHECK(Tuning.ToneMapper == world::TuningToneMapOperator::Aces);
-        CHECK(Tuning.RenderDebugView == world::TuningDebugView::WorldNormal);
+        CHECK(Tuning.VisualizationMode == world::TuningVisualizationMode::WorldNormal);
         // A restored view is live state: scene.save must not pick it up.
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 

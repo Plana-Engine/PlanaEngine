@@ -81,6 +81,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle IblBrdfLutPipeline{};
     rhi::GraphicsPipelineHandle PbrSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrDoubleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PbrWireframePipeline{};
     rhi::GraphicsPipelineHandle PbrTransparentSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrTransparentDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassSingleSidedPipeline{};

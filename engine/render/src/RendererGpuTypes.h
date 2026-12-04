@@ -118,7 +118,7 @@ struct GpuSceneGlobals {
     u32 MaterialBufferBindless = rhi::Device::InvalidBindlessIndex;
     f32 ShadowNormalBias = 0.025f;
     f32 ShadowPcfRadius = 1.0f / 1024.0f;
-    u32 DebugViewMode = 0;
+    u32 VisualizationMode = 0;
     u32 SkinVertexBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 BonePaletteBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 MorphDeltaBufferBindless = rhi::Device::InvalidBindlessIndex;

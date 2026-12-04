@@ -72,12 +72,15 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"InstanceFlagHairStencil", interop::InstanceFlagHairStencil},
         {"InstanceFlagOutline", interop::InstanceFlagOutline},
         {"InstanceFlagOutlineNormal", interop::InstanceFlagOutlineNormal},
+        {"InstanceLodLevelShift", interop::InstanceLodLevelShift},
+        {"InstanceLodLevelMask", interop::InstanceLodLevelMask},
         {"MaterialFlagAlphaMask", interop::MaterialFlagAlphaMask},
         {"MaterialFlagDoubleSided", interop::MaterialFlagDoubleSided},
         {"MaterialFlagAlphaBlend", interop::MaterialFlagAlphaBlend},
         {"PassFlagSeeThrough", interop::PassFlagSeeThrough},
         {"PassFlagNoSceneDepth", interop::PassFlagNoSceneDepth},
         {"PassFlagNoScreenOcclusion", interop::PassFlagNoScreenOcclusion},
+        {"PassFlagWireframe", interop::PassFlagWireframe},
         {"CullFilterShadowCasters", interop::CullFilterShadowCasters},
         {"CullFilterSingleSided", interop::CullFilterSingleSided},
         {"CullFilterDoubleSided", interop::CullFilterDoubleSided},
@@ -90,15 +93,27 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"ShadingModelLitPbr", static_cast<plana::u32>(plana::asset::ShadingModelId::LitPbr)},
         {"ShadingModelUnlit", static_cast<plana::u32>(plana::asset::ShadingModelId::Unlit)},
         {"ShadingModelToon", static_cast<plana::u32>(plana::asset::ShadingModelId::Toon)},
-        {"DebugViewLit", interop::DebugViewLit},
-        {"DebugViewWorldNormal", interop::DebugViewWorldNormal},
-        {"DebugViewOrmMaterial", interop::DebugViewOrmMaterial},
-        {"DebugViewCsmCascades", interop::DebugViewCsmCascades},
-        {"DebugViewScreenOcclusion", interop::DebugViewScreenOcclusion},
-        {"DebugViewToonRamp", interop::DebugViewToonRamp},
-        {"DebugViewToonShadow", interop::DebugViewToonShadow},
-        {"DebugViewToonFaceSdf", interop::DebugViewToonFaceSdf},
-        {"DebugViewPartRole", interop::DebugViewPartRole},
+        {"VisualizationModeLit", interop::VisualizationModeLit},
+        {"VisualizationModeWorldNormal", interop::VisualizationModeWorldNormal},
+        {"VisualizationModeOrmMaterial", interop::VisualizationModeOrmMaterial},
+        {"VisualizationModeCsmCascades", interop::VisualizationModeCsmCascades},
+        {"VisualizationModeScreenOcclusion", interop::VisualizationModeScreenOcclusion},
+        {"VisualizationModeToonRamp", interop::VisualizationModeToonRamp},
+        {"VisualizationModeToonShadow", interop::VisualizationModeToonShadow},
+        {"VisualizationModeToonFaceSdf", interop::VisualizationModeToonFaceSdf},
+        {"VisualizationModePartRole", interop::VisualizationModePartRole},
+        {"VisualizationModeUnlit", interop::VisualizationModeUnlit},
+        {"VisualizationModeBaseColor", interop::VisualizationModeBaseColor},
+        {"VisualizationModeLightingOnly", interop::VisualizationModeLightingOnly},
+        {"VisualizationModeDetailLighting", interop::VisualizationModeDetailLighting},
+        {"VisualizationModeRoughness", interop::VisualizationModeRoughness},
+        {"VisualizationModeMetallic", interop::VisualizationModeMetallic},
+        {"VisualizationModeShadingModel", interop::VisualizationModeShadingModel},
+        {"VisualizationModeWireframe", interop::VisualizationModeWireframe},
+        {"VisualizationModeMeshLod", interop::VisualizationModeMeshLod},
+        {"VisualizationModeSceneDepth", interop::VisualizationModeSceneDepth},
+        {"VisualizationModeMotionVectors", interop::VisualizationModeMotionVectors},
+        {"VisualizationModeLightComplexity", interop::VisualizationModeLightComplexity},
         {"PartRoleNone", static_cast<plana::u32>(MaterialPartRole::None)},
         {"PartRoleFace", static_cast<plana::u32>(MaterialPartRole::Face)},
         {"PartRoleSkin", static_cast<plana::u32>(MaterialPartRole::Skin)},
@@ -120,7 +135,8 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
 
     SECTION("every Slang flag constant is mirrored on the C++ side") {
         static const std::regex SharedName(
-            "^(InstanceFlag|InstanceOverride|MaterialFlag|PassFlag|CullFilter|ToonFlag|PartRole|ShadingModel|DebugView)"
+            "^(InstanceFlag|InstanceOverride|InstanceLod|MaterialFlag|PassFlag|CullFilter|ToonFlag|PartRole|"
+            "ShadingModel|VisualizationMode)"
         );
         for (const auto& [Name, Value] : SlangConstants) {
             if (std::regex_search(Name, SharedName)) {
@@ -140,8 +156,8 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         }
     }
 
-    SECTION("shaders compare shading models and debug views by name, never by literal") {
-        static const std::regex LiteralCompare(R"((ShadingModel|DebugViewMode)\s*(==|!=|<=|>=|<|>)\s*\d)");
+    SECTION("shaders compare shading models and visualization modes by name, never by literal") {
+        static const std::regex LiteralCompare(R"((ShadingModel|VisualizationMode)\s*(==|!=|<=|>=|<|>)\s*\d)");
         for (const auto& [FileName, Source] : Sources) {
             INFO("shader: " << FileName);
             CHECK_FALSE(std::regex_search(Source, LiteralCompare));

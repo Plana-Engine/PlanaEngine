@@ -112,7 +112,7 @@ struct RenderPostProcessSettings {
     f32 AdaptationSpeed = 3.0f;
     bool ForceInstantExposure = false;
     bool GpuCullingEnabled = true;
-    u32 DebugViewMode = 0;
+    u32 VisualizationMode = 0;
     RenderDepthOfFieldSettings DepthOfField{};
     RenderBloomSettings Bloom{};
     RenderColorGradingSettings ColorGrading{};

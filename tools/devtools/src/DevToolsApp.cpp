@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "AiChatPanel.h"
+#include "ViewMenu.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/asset/AssetManager.h"
@@ -970,6 +971,8 @@ struct DevToolsSession::ImplState {
             ImGui::EndMenu();
         }
 
+        DrawViewMenu(RuntimePtr->GetTuning());
+
         if (ImGui::BeginMenu("Panels")) {
             ImGui::MenuItem("Scene Hierarchy", nullptr, &Config.ShowSceneHierarchy);
             ImGui::MenuItem("Inspector", nullptr, &Config.ShowInspector);
@@ -985,6 +988,10 @@ struct DevToolsSession::ImplState {
             StatusBanner.c_str(),
             static_cast<unsigned long long>(RuntimePtr->GetStats().SimTicksExecuted)
         );
+        if (const char* ModeBadge = GetVisualizationModeBadge(RuntimePtr->GetTuning()); ModeBadge[0] != '\0') {
+            ImGui::Separator();
+            ImGui::TextColored(ImVec4{0.45f, 0.85f, 1.0f, 1.0f}, "View: %s", ModeBadge);
+        }
         if (RuntimePtr->IsSceneGameModuleMismatched()) {
             ImGui::Separator();
             ImGui::TextColored(
@@ -1283,6 +1290,9 @@ struct DevToolsSession::ImplState {
         }
         if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F10, true)) {
             StepOneTick();
+        }
+        if (!Io.WantTextInput) {
+            HandleViewHotkeys(RuntimePtr->GetTuning());
         }
         // Enter outside a text field opens the AI chat with the cursor in its input line.
         if (!Io.WantTextInput &&

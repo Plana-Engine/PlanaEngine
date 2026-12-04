@@ -397,6 +397,7 @@ struct DeviceProperties {
     bool SupportsMultiDrawIndirect = false;
     bool SupportsSamplerAnisotropy = false;
     bool SupportsDepthClamp = false;
+    bool SupportsWireframe = false;
     bool SupportsTimestampQueries = false;
     f32 MaxSamplerAnisotropy = 1.0f;
     f32 TimestampPeriodNs = 0.0f;

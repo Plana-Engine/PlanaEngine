@@ -114,14 +114,17 @@ TEST_CASE("M6 Exit Gate: close-up character schedules every Toon / post pass wit
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
-TEST_CASE("Toon debug views show raw Toon terms without exposure or post effects", "[render][toon][debugview]") {
+TEST_CASE(
+    "Toon visualization modes show raw Toon terms without exposure or post effects",
+    "[render][toon][visualization]"
+) {
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeShowcaseConfig("m6_character_closeup", 320, 240))) {
         core::Logger::SetConsoleEnabled(PreviousConsole);
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Toon debug view test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Toon visualization mode test");
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -144,8 +147,8 @@ TEST_CASE("Toon debug views show raw Toon terms without exposure or post effects
 
     std::string PatchError;
     for (const std::string_view View : {"ToonRamp", "ToonShadow", "ToonFaceSdf", "PartRole"}) {
-        INFO("render_debug_view " << View);
-        REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"render_debug_view", View}}, PatchError));
+        INFO("visualization_mode " << View);
+        REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"visualization_mode", View}}, PatchError));
         REQUIRE(Engine.StepFrames(3) == 3ULL);
 
         // The close-up profile enables DoF, bloom and color grading; data views drop all three.
@@ -197,7 +200,7 @@ TEST_CASE("Toon debug views show raw Toon terms without exposure or post effects
         }
     }
 
-    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"render_debug_view", "Lit"}}, PatchError));
+    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"visualization_mode", "Lit"}}, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
     CHECK(GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));

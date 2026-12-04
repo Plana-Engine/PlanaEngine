@@ -433,6 +433,54 @@ std::string ResolveAgentWritePath(const runtime::Runtime& Engine, std::string_vi
     return Physical;
 }
 
+// render.capture `visualization_mode`: switches the engine Tuning mode for one capture and puts the previous mode
+// back when the capture is done (also on failure), so the capture is live-only like the rest of render.capture.
+class ScopedVisualizationMode final {
+public:
+    explicit ScopedVisualizationMode(world::TuningStore& InTuning)
+        : Tuning(InTuning) {}
+    ScopedVisualizationMode(const ScopedVisualizationMode&) = delete;
+    ScopedVisualizationMode& operator=(const ScopedVisualizationMode&) = delete;
+    ~ScopedVisualizationMode() {
+        if (Active && Tuning.GetEngineParams().VisualizationMode != Previous) {
+            Tuning.GetEngineParamsMutable().VisualizationMode = Previous;
+            Tuning.BumpRevision();
+        }
+    }
+
+    // Applies Params["visualization_mode"] when present; false (with OutError naming the modes) for an unknown one.
+    [[nodiscard]] bool Apply(const nlohmann::json& Params, std::string& OutError) {
+        if (!Params.contains("visualization_mode")) {
+            return true;
+        }
+        const world::TuningVisualizationMode Before = Tuning.GetEngineParams().VisualizationMode;
+        std::string PatchError;
+        if (!Tuning.PatchFromJson(nlohmann::json{{"visualization_mode", Params["visualization_mode"]}}, PatchError)) {
+            OutError = std::format("visualization_mode: {} (modes: {})", PatchError, ListModeNames());
+            return false;
+        }
+        Previous = Before;
+        Active = true;
+        return true;
+    }
+
+private:
+    static std::string ListModeNames() {
+        std::string Names;
+        if (const core::FieldDescriptor* Field =
+                world::EngineTuningParams::DescribeType().FindField("visualization_mode")) {
+            for (const core::EnumEntry& Option : Field->EnumOptions) {
+                Names += Names.empty() ? Option.Name : ", " + Option.Name;
+            }
+        }
+        return Names;
+    }
+
+    world::TuningStore& Tuning;
+    world::TuningVisualizationMode Previous = world::TuningVisualizationMode::Lit;
+    bool Active = false;
+};
+
 }  // namespace
 
 AgentDispatcher::AgentDispatcher(runtime::Runtime& InRuntime) noexcept
@@ -1449,6 +1497,11 @@ bool AgentDispatcher::HandleRenderCapture(
         return false;
     }
 
+    ScopedVisualizationMode CaptureMode(TargetRuntime.GetTuning());
+    if (!CaptureMode.Apply(Params, OutError)) {
+        return false;
+    }
+
     render::ImageRgba8 Captured{};
     if (!TargetRuntime.RenderAndCaptureOffscreen(Captured) || !Captured.IsValid()) {
         OutError = "Failed to render and read back offscreen RGBA8 frame";
@@ -1507,6 +1560,7 @@ bool AgentDispatcher::HandleRenderCapture(
         {"non_background_pixels", NonBackgroundPixels},
         {"mean_luminance", PixelCount > 0 ? (LumaSum / static_cast<f64>(PixelCount)) : 0.0},
         {"center_pixel_rgba", CenterRgba},
+        {"visualization_mode", TargetRuntime.GetTuning().ToJson()["engine"]["visualization_mode"]},
     };
 
     if (Params.contains("golden_path") && Params["golden_path"].is_string() &&
@@ -2219,7 +2273,13 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .Kind = AgentToolKind::Control,
             .Description = "Render current WorldScene offscreen, save PNG, and optionally run Golden Image "
                            "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
-                           "'captures/<name>.png' (absolute and '..' paths are rejected)",
+                           "'captures/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders "
+                           "this one capture in a Visualization mode and then restores the current one: Lit, Unlit, "
+                           "BaseColor, LightingOnly, DetailLighting, WorldNormal, OrmMaterial, Roughness, Metallic, "
+                           "ShadingModel, Wireframe, MeshLod, SceneDepth, MotionVectors, LightComplexity, "
+                           "CsmCascades, ScreenOcclusion, ToonRamp, ToonShadow, ToonFaceSdf, PartRole (colors: "
+                           "tuning_get engine visualization_mode description). To keep a mode on, "
+                           "tuning_patch engine {\"visualization_mode\": ...}. The PNG metadata records the mode",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -2230,6 +2290,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                      {"max_rmse", {{"type", "number"}}},
                      {"min_ssim", {{"type", "number"}}},
                      {"include_base64", {{"type", "boolean"}}},
+                     {"visualization_mode", {{"type", "string"}}},
                  }},
             },
         }
@@ -2247,7 +2308,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .Kind = AgentToolKind::Query,
             .Description = "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
                            "in a window): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
-                           "timeline times, engine Tuning (tone_mapper, render_debug_view, ...). path is a logical "
+                           "timeline times, engine Tuning (tone_mapper, visualization_mode, ...). path is a logical "
                            "VFS path such as 'captures/<name>.png'",
             .InputSchema = CapturePathSchema,
         }

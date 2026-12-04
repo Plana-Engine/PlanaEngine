@@ -28,6 +28,9 @@ inline constexpr u32 InstanceFlagAlphaBlend = 1024u;
 inline constexpr u32 InstanceFlagHairStencil = 2048u;
 inline constexpr u32 InstanceFlagOutline = 8192u;
 inline constexpr u32 InstanceFlagOutlineNormal = 16384u;
+// Bits 15..16 hold the mesh LOD level the renderer picked (MeshLod visualization mode).
+inline constexpr u32 InstanceLodLevelShift = 15u;
+inline constexpr u32 InstanceLodLevelMask = 3u;
 
 // `GpuMaterialData::MaterialFlags` (MaterialFlag* in `PbrCommon.slang`).
 inline constexpr u32 MaterialFlagAlphaMask = 1u;
@@ -39,18 +42,32 @@ inline constexpr u32 PassFlagSeeThrough = 1u;
 inline constexpr u32 PassFlagNoSceneDepth = 2u;
 // Transparent and see-through draws: the screen-space occlusion texture holds the opaque surface behind them.
 inline constexpr u32 PassFlagNoScreenOcclusion = 4u;
+// Wireframe visualization mode: the line-raster overlay draw outputs the edge color.
+inline constexpr u32 PassFlagWireframe = 8u;
 
-// `GpuSceneGlobals::DebugViewMode` (DebugView* in `PbrCommon.slang`). Values match world::TuningDebugView;
-// RenderSync.cpp static_asserts each pair.
-inline constexpr u32 DebugViewLit = 0u;
-inline constexpr u32 DebugViewWorldNormal = 1u;
-inline constexpr u32 DebugViewOrmMaterial = 2u;
-inline constexpr u32 DebugViewCsmCascades = 3u;
-inline constexpr u32 DebugViewScreenOcclusion = 4u;
-inline constexpr u32 DebugViewToonRamp = 5u;
-inline constexpr u32 DebugViewToonShadow = 6u;
-inline constexpr u32 DebugViewToonFaceSdf = 7u;
-inline constexpr u32 DebugViewPartRole = 8u;
+// `GpuSceneGlobals::VisualizationMode` (VisualizationMode* in `PbrCommon.slang`). Values match
+// world::TuningVisualizationMode; RenderSync.cpp maps each one.
+inline constexpr u32 VisualizationModeLit = 0u;
+inline constexpr u32 VisualizationModeWorldNormal = 1u;
+inline constexpr u32 VisualizationModeOrmMaterial = 2u;
+inline constexpr u32 VisualizationModeCsmCascades = 3u;
+inline constexpr u32 VisualizationModeScreenOcclusion = 4u;
+inline constexpr u32 VisualizationModeToonRamp = 5u;
+inline constexpr u32 VisualizationModeToonShadow = 6u;
+inline constexpr u32 VisualizationModeToonFaceSdf = 7u;
+inline constexpr u32 VisualizationModePartRole = 8u;
+inline constexpr u32 VisualizationModeUnlit = 9u;
+inline constexpr u32 VisualizationModeBaseColor = 10u;
+inline constexpr u32 VisualizationModeLightingOnly = 11u;
+inline constexpr u32 VisualizationModeDetailLighting = 12u;
+inline constexpr u32 VisualizationModeRoughness = 13u;
+inline constexpr u32 VisualizationModeMetallic = 14u;
+inline constexpr u32 VisualizationModeShadingModel = 15u;
+inline constexpr u32 VisualizationModeWireframe = 16u;
+inline constexpr u32 VisualizationModeMeshLod = 17u;
+inline constexpr u32 VisualizationModeSceneDepth = 18u;
+inline constexpr u32 VisualizationModeMotionVectors = 19u;
+inline constexpr u32 VisualizationModeLightComplexity = 20u;
 
 // `CullPushConstants::FilterFlags` (CullFilter* in `CullInstances.slang`): which instances one GPU
 // culling dispatch keeps.
