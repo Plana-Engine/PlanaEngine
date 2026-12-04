@@ -17,6 +17,7 @@
         },
         "ThirdPersonCamera": {
           "enabled": true,
+          "lock_mouse": true,
           "orbit_pitch_deg": 15.0,
           "orbit_yaw_deg": 0.0,
           "target": "00000000-0000-4000-8000-000000000a00",
