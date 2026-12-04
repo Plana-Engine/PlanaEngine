@@ -133,6 +133,14 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
                 core::FieldFlags::Default,
                 "Enable GPU compute frustum culling before indirect draw"
             )
+            .Field(
+                "OcclusionCullingEnabled",
+                &EngineTuningParams::OcclusionCullingEnabled,
+                core::FieldFlags::Default,
+                "Skip main view objects hidden behind nearer geometry (two-phase depth pyramid test; needs GPU culling "
+                "and "
+                "adds a depth prepass)"
+            )
             .EnumField(
                 "RenderDebugView",
                 &EngineTuningParams::RenderDebugView,

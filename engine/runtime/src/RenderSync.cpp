@@ -118,7 +118,8 @@ struct RenderExtractContext {
     render::RenderScene& Scene;
 };
 
-// Sun (first directional light with a direction) and local point / spot lights, pre-exposed with Exposure.
+// Sun (first directional light with a direction), local point / spot lights pre-exposed with Exposure, and enabled
+// reflection probes.
 // Local lights keep deterministic entity order; disabled or zero-range lights are skipped.
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
@@ -193,6 +194,26 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .VolumetricScale = Light.VolumetricScale,
                     .ToonKeyLight = Light.ToonKeyLight,
                     .EntityId = Entity.Pack64(),
+                }
+            );
+        }
+    );
+    Context.ActiveWorld.EachDeterministic<world::TransformComponent, world::ReflectionProbeComponent>(
+        [&](world::EntityId Entity,
+            const world::TransformComponent& Transform,
+            const world::ReflectionProbeComponent& Probe) {
+            const core::Vec3 HalfExtents = glm::max(Probe.HalfExtentsM, core::Vec3{0.0f});
+            if (!Probe.Enabled || !(std::min({HalfExtents.x, HalfExtents.y, HalfExtents.z}) > 0.0f)) {
+                return;
+            }
+            Scene.ReflectionProbes.push_back(
+                render::RenderReflectionProbe{
+                    .EntityId = Entity.Pack64(),
+                    .WorldPosition = Transform.Position,
+                    .HalfExtentsM = HalfExtents,
+                    .BlendDistanceM = std::max(Probe.BlendDistanceM, 0.0f),
+                    .IntensityScale = std::max(Probe.IntensityScale, 0.0f),
+                    .RecaptureCounter = Probe.RecaptureCounter,
                 }
             );
         }
@@ -775,6 +796,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     Scene.PostProcess.AutoExposureMaxCompensationEv = EngineParams.AutoExposureMaxCompensationEv;
     Scene.PostProcess.AdaptationSpeed = EngineParams.ExposureAdaptationSpeed;
     Scene.PostProcess.GpuCullingEnabled = EngineParams.GpuCullingEnabled;
+    Scene.PostProcess.OcclusionCullingEnabled = EngineParams.OcclusionCullingEnabled;
     Scene.PostProcess.DebugViewMode = ToRenderDebugView(EngineParams.RenderDebugView);
     Scene.MaterialOverrides = Self->MaterialOverrides;
 

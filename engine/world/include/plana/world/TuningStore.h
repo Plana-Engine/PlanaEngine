@@ -63,6 +63,7 @@ struct EngineTuningParams {
     f32 AutoExposureMaxCompensationEv = 2.0f;
     f32 ExposureAdaptationSpeed = 3.0f;
     bool GpuCullingEnabled = true;
+    bool OcclusionCullingEnabled = true;
     TuningDebugView RenderDebugView = TuningDebugView::Lit;
 
     // Physics Debug Visualization Tuning
@@ -79,7 +80,8 @@ struct EngineTuningParams {
     f32 AnimationLodQuarterRateDistanceM = 55.0f;
     bool DrawHumanoidSkeleton = false;
 
-    // Local light shadows: at most this many CastShadows spot lights get a tile (0..8), in a square depth atlas.
+    // Local light shadows: at most this many CastShadows spot or point lights get tiles (0..8), in a square depth
+    // atlas (a point light takes six tiles).
     i32 LocalShadowMaxLights = 8;
     i32 LocalShadowAtlasResolution = 2048;
 

@@ -33,7 +33,7 @@ namespace {
 [[nodiscard]] render::RenderScene MakeCubeScene(bool MotionBlur, f64 PreviousOffsetX) {
     render::RenderScene Scene{};
     Scene.UsePbrPipeline = true;
-    Scene.Camera.WorldOrigin = core::WorldPos64{0.0, 0.0, 0.0};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
     Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
     Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
@@ -41,10 +41,10 @@ namespace {
     Scene.PostProcess.MotionBlur.Enabled = MotionBlur;
 
     render::RenderObject Cube{};
-    Cube.WorldPosition = core::WorldPos64{0.0, 0.0, -3.0};
+    Cube.WorldPosition = core::WorldPosition64{0.0, 0.0, -3.0};
     Cube.Rotation = glm::angleAxis(0.6f, core::Vec3{0.0f, 1.0f, 0.0f});
     Cube.HasPreviousTransform = true;
-    Cube.PreviousWorldPosition = core::WorldPos64{PreviousOffsetX, 0.0, -3.0};
+    Cube.PreviousWorldPosition = core::WorldPosition64{PreviousOffsetX, 0.0, -3.0};
     Cube.PreviousRotation = Cube.Rotation;
     Scene.Objects.push_back(Cube);
     return Scene;
@@ -95,6 +95,8 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
     // 2. The cube moved 0.25 m sideways since the previous frame: blur changes the image.
     const render::ImageRgba8 MovingSharp = RenderCube(TargetRenderer, false, -0.25);
     const render::ImageRgba8 MovingBlurred = RenderCube(TargetRenderer, true, -0.25);
+    (void)test::SaveTestImage("motion_blur_before", MovingSharp);
+    (void)test::SaveTestImage("motion_blur_after", MovingBlurred);
     const render::ImageDiffResult MovingDiff = render::CompareGoldenImage(MovingBlurred, MovingSharp);
     INFO("Moving RMSE=" << MovingDiff.Rmse << " MaxDelta=" << static_cast<int>(MovingDiff.MaxChannelDelta));
     CHECK(MovingDiff.Rmse > 0.002);

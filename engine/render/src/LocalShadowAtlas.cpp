@@ -30,46 +30,73 @@ u32 ChooseLocalShadowTileSize(f32 Priority, u32 AtlasResolution) noexcept {
     return std::max(AtlasResolution / Divisor, 1u);
 }
 
+u32 ChooseLocalShadowCandidateTileSize(const LocalShadowCandidate& Candidate, u32 AtlasResolution) noexcept {
+    const u32 Size = ChooseLocalShadowTileSize(Candidate.Priority, AtlasResolution);
+    if (!Candidate.IsPoint) {
+        return Size;
+    }
+    return std::max({Size / 2u, AtlasResolution / MinTileDivisor, 1u});
+}
+
 void AllocateLocalShadowTiles(
     std::span<const LocalShadowCandidate> Candidates,
+    u32 MaxLights,
     u32 MaxTiles,
     u32 AtlasResolution,
     std::vector<LocalShadowTile>& OutTiles
 ) {
     OutTiles.clear();
-    if (Candidates.empty() || MaxTiles == 0u || AtlasResolution < MinTileDivisor) {
+    if (Candidates.empty() || MaxLights == 0u || MaxTiles == 0u || AtlasResolution < MinTileDivisor) {
         return;
     }
-    std::vector<LocalShadowCandidate> Ranked(Candidates.begin(), Candidates.end());
-    std::ranges::stable_sort(Ranked, [](const LocalShadowCandidate& Lhs, const LocalShadowCandidate& Rhs) {
-        return Lhs.Priority > Rhs.Priority;
-    });
-    if (Ranked.size() > MaxTiles) {
-        Ranked.resize(MaxTiles);
+    struct Ranked {
+        LocalShadowCandidate Candidate;
+        u32 Size = 0;
+    };
+    std::vector<Ranked> Order;
+    Order.reserve(Candidates.size());
+    for (const LocalShadowCandidate& Candidate : Candidates) {
+        Order.push_back(
+            Ranked{.Candidate = Candidate, .Size = ChooseLocalShadowCandidateTileSize(Candidate, AtlasResolution)}
+        );
     }
+    std::ranges::stable_sort(Order, [](const Ranked& Lhs, const Ranked& Rhs) {
+        if (Lhs.Size != Rhs.Size) {
+            return Lhs.Size > Rhs.Size;
+        }
+        return Lhs.Candidate.Priority > Rhs.Candidate.Priority;
+    });
 
-    // Sizes only shrink along the ranking, so the used area (in minimum-tile units) is always a multiple of the
+    // Sizes only shrink along the order, so the used area (in minimum-tile units) is always a multiple of the
     // next tile's area and the next tile starts at the next Z-order block of its own size.
     const u32 MinTile = AtlasResolution / MinTileDivisor;
     const u32 TotalUnits = MinTileDivisor * MinTileDivisor;
     u32 UsedUnits = 0;
-    for (const LocalShadowCandidate& Candidate : Ranked) {
-        const u32 Size = ChooseLocalShadowTileSize(Candidate.Priority, AtlasResolution);
-        const u32 Blocks = Size / MinTile;
-        const u32 Units = Blocks * Blocks;
-        if (UsedUnits + Units > TotalUnits) {
+    u32 Lights = 0;
+    for (const Ranked& Entry : Order) {
+        if (Lights >= MaxLights) {
             break;
         }
-        const u32 BlockIndex = UsedUnits / Units;
-        OutTiles.push_back(
-            LocalShadowTile{
-                .LightIndex = Candidate.LightIndex,
-                .X = CompactEvenBits(BlockIndex) * Size,
-                .Y = CompactEvenBits(BlockIndex >> 1u) * Size,
-                .Size = Size,
-            }
-        );
-        UsedUnits += Units;
+        const u32 TileCount = Entry.Candidate.IsPoint ? LocalShadowPointFaceCount : 1u;
+        const u32 Blocks = Entry.Size / MinTile;
+        const u32 Units = Blocks * Blocks;
+        if (UsedUnits + (Units * TileCount) > TotalUnits || OutTiles.size() + TileCount > MaxTiles) {
+            continue;
+        }
+        for (u32 Face = 0; Face < TileCount; ++Face) {
+            const u32 BlockIndex = UsedUnits / Units;
+            OutTiles.push_back(
+                LocalShadowTile{
+                    .LightIndex = Entry.Candidate.LightIndex,
+                    .Face = Face,
+                    .X = CompactEvenBits(BlockIndex) * Entry.Size,
+                    .Y = CompactEvenBits(BlockIndex >> 1u) * Entry.Size,
+                    .Size = Entry.Size,
+                }
+            );
+            UsedUnits += Units;
+        }
+        ++Lights;
     }
 }
 
