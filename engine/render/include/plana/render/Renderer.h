@@ -72,8 +72,9 @@ struct RenderFrameStats {
     u32 ReflectionProbes = 0;
     bool ReflectionProbeCaptured = false;
     u32 ReflectionProbeCaptures = 0;
-    // Hi-Z occlusion culling ran this frame. The counts come from the GPU two frames back (the frame that last used
-    // this frame's ring slot): main view instances in the frustum but hidden, and instances only the late phase drew.
+    // Depth pyramid occlusion culling ran this frame. The counts come from the GPU two frames back (the frame that last
+    // used this frame's ring slot): main view instances in the frustum but hidden, and instances only the late phase
+    // drew.
     bool OcclusionCullingRan = false;
     u32 OcclusionCulledInstances = 0;
     u32 OcclusionLateInstances = 0;

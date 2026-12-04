@@ -17,7 +17,7 @@ namespace {
 [[nodiscard]] render::RenderReflectionProbe MakeProbe(u64 EntityId, core::Vec3 HalfExtents, f64 X = 0.0) {
     render::RenderReflectionProbe Probe{};
     Probe.EntityId = EntityId;
-    Probe.WorldPosition = core::WorldPos64{X, 1.0, 0.0};
+    Probe.WorldPosition = core::WorldPosition64{X, 1.0, 0.0};
     Probe.HalfExtentsM = HalfExtents;
     return Probe;
 }
@@ -26,7 +26,7 @@ namespace {
     render::RenderObject Box{};
     Box.MeshKind = render::RenderMeshKind::Box;
     Box.UseBindlessChecker = false;
-    Box.WorldPosition = core::WorldPos64{Center.x, Center.y, Center.z};
+    Box.WorldPosition = core::WorldPosition64{Center.x, Center.y, Center.z};
     Box.Scale = Size;
     Box.TintColor = core::Vec4{0.3f, 0.3f, 0.3f, 1.0f};
     return Box;
@@ -37,7 +37,7 @@ namespace {
 [[nodiscard]] render::RenderScene MakeClosedRoom(bool WithProbe) {
     render::RenderScene Scene{};
     Scene.UsePbrPipeline = true;
-    Scene.Camera.WorldOrigin = core::WorldPos64{0.0, 1.5, 1.5};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.5, 1.5};
     Scene.Camera.Forward = glm::normalize(core::Vec3{0.0f, -1.5f, -2.0f});
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
     Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
@@ -51,7 +51,7 @@ namespace {
     Scene.Objects.push_back(MakeBox({0.0f, 1.5f, -3.1f}, {6.4f, 3.4f, 0.2f}));
     if (WithProbe) {
         render::RenderReflectionProbe Probe = MakeProbe(42u, core::Vec3{3.0f, 1.6f, 3.0f});
-        Probe.WorldPosition = core::WorldPos64{0.0, 1.5, 0.0};
+        Probe.WorldPosition = core::WorldPosition64{0.0, 1.5, 0.0};
         Probe.BlendDistanceM = 0.5f;
         Scene.ReflectionProbes.push_back(Probe);
     }
@@ -168,6 +168,8 @@ TEST_CASE("A reflection probe inside a closed room replaces the sky light", "[re
     CHECK_FALSE(TargetRenderer.GetLastFrameStats().ReflectionProbeCaptured);
     render::ImageRgba8 ProbeLit{};
     REQUIRE(TargetRenderer.CaptureOffscreenImage(ProbeLit));
+    (void)test::SaveTestImage("reflection_probe_before", SkyLit);
+    (void)test::SaveTestImage("reflection_probe_after", ProbeLit);
 
     const f64 SkyLuminance = MeanLuminance(SkyLit);
     const f64 ProbeLuminance = MeanLuminance(ProbeLit);

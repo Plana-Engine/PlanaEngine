@@ -238,15 +238,15 @@ public struct GpuOcclusionCullParams {
     public float4x4 ViewProj;
     public uint InstanceCount;
     public uint IndirectSliceCapacity;
-    public uint HiZLevelCount;
+    public uint DepthPyramidLevelCount;
     public uint Reserved0;
-    // Prepass depth size in pixels, and Hi-Z level 0 size in texels.
+    // Prepass depth size in pixels, and depth pyramid level 0 size in texels.
     public float2 DepthSize;
-    public uint2 HiZBaseSize;
+    public uint2 DepthPyramidBaseSize;
     // x = main single-sided, y = main double-sided, z = late single-sided, w = late double-sided slots.
     public uint4 Slots;
-    // Float offset of each Hi-Z level in the Hi-Z buffer (16 levels).
-    public uint4 HiZLevelOffsets[4];
+    // Float offset of each depth pyramid level in the depth pyramid buffer (16 levels).
+    public uint4 DepthPyramidLevelOffsets[4];
 };
 
 // Matches GpuReflectionProbe in RendererGpuTypes.h (48 bytes): an axis-aligned box probe, smallest boxes first.

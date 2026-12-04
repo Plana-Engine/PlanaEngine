@@ -137,7 +137,8 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
                 "OcclusionCullingEnabled",
                 &EngineTuningParams::OcclusionCullingEnabled,
                 core::FieldFlags::Default,
-                "Skip main view objects hidden behind nearer geometry (two-phase Hi-Z test; needs GPU culling and "
+                "Skip main view objects hidden behind nearer geometry (two-phase depth pyramid test; needs GPU culling "
+                "and "
                 "adds a depth prepass)"
             )
             .EnumField(

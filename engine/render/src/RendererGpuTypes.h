@@ -249,12 +249,12 @@ struct GpuOcclusionCullParams {
     core::Mat4 ViewProj{1.0f};
     u32 InstanceCount = 0;
     u32 IndirectSliceCapacity = 0;
-    u32 HiZLevelCount = 0;
+    u32 DepthPyramidLevelCount = 0;
     u32 Reserved0 = 0;
     core::Vec2 DepthSize{1.0f, 1.0f};
-    std::array<u32, 2> HiZBaseSize{1u, 1u};
+    std::array<u32, 2> DepthPyramidBaseSize{1u, 1u};
     std::array<u32, 4> Slots{};
-    std::array<u32, 16> HiZLevelOffsets{};
+    std::array<u32, 16> DepthPyramidLevelOffsets{};
 };
 static_assert(sizeof(GpuOcclusionCullParams) == 272, "GpuOcclusionCullParams must be 272 bytes");
 
@@ -265,16 +265,16 @@ struct OcclusionCullPushConstants {
     u32 IndirectBufferBindless = 0;
     u32 CountBufferBindless = 0;
     u32 VisibilityBufferBindless = 0;
-    u32 HiZBufferBindless = 0;
+    u32 DepthPyramidBufferBindless = 0;
     u32 StatsBufferBindless = 0;
     u32 Phase = 0;
 };
 static_assert(sizeof(OcclusionCullPushConstants) == 32, "OcclusionCullPushConstants must be 32 bytes");
 
-// Matches `HiZBuildPushConstants` in `OcclusionCulling.slang`.
-struct HiZBuildPushConstants {
+// Matches `DepthPyramidBuildPushConstants` in `OcclusionCulling.slang`.
+struct DepthPyramidBuildPushConstants {
     u32 SourceDepthBindless = 0;
-    u32 HiZBufferBindless = 0;
+    u32 DepthPyramidBufferBindless = 0;
     u32 SourceOffset = 0;
     u32 TargetOffset = 0;
     std::array<u32, 2> SourceSize{1u, 1u};
@@ -284,7 +284,7 @@ struct HiZBuildPushConstants {
     u32 Reserved1 = 0;
     u32 Reserved2 = 0;
 };
-static_assert(sizeof(HiZBuildPushConstants) == 48, "HiZBuildPushConstants must be 48 bytes");
+static_assert(sizeof(DepthPyramidBuildPushConstants) == 48, "DepthPyramidBuildPushConstants must be 48 bytes");
 
 struct ShadowPushConstants {
     core::Mat4 LightViewProj{1.0f};

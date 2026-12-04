@@ -668,23 +668,24 @@ struct Renderer::ImplState {
     LightClusterStats LastClusterStats{};
     u32 LastToonKeyLightIndex = 0xFFFFFFFFu;
 
-    // Two-phase Hi-Z occlusion culling (OcclusionCulling.slang): per-instance visibility from the last late phase,
-    // the Hi-Z mip chain of this frame's prepass depth (one float buffer), per-frame params and readable counters.
-    static constexpr u32 MaxHiZLevels = 16;
+    // Two-phase depth pyramid occlusion culling (OcclusionCulling.slang): per-instance visibility from the last late
+    // phase, the depth pyramid of this frame's prepass depth (one float buffer), per-frame params and readable
+    // counters.
+    static constexpr u32 MaxDepthPyramidLevels = 16;
     struct OcclusionCullState {
         rhi::BufferHandle Visibility{};
         u32 VisibilityBindless = rhi::Device::InvalidBindlessIndex;
         u32 VisibilityCapacity = 0;
         bool VisibilityNeedsReset = true;
-        rhi::BufferHandle HiZ{};
-        u32 HiZBindless = rhi::Device::InvalidBindlessIndex;
-        usize HiZCapacityFloats = 0;
+        rhi::BufferHandle DepthPyramid{};
+        u32 DepthPyramidBindless = rhi::Device::InvalidBindlessIndex;
+        usize DepthPyramidCapacityFloats = 0;
         RingStorageBuffer<FrameRingSlots> Params;
         RingStorageBuffer<FrameRingSlots> Stats;
-        // Hi-Z level layout of this frame (level 0 = half the prepass size, rounded up).
+        // depth pyramid level layout of this frame (level 0 = half the prepass size, rounded up).
         u32 LevelCount = 0;
-        std::array<u32, MaxHiZLevels> LevelOffsets{};
-        std::array<std::array<u32, 2>, MaxHiZLevels> LevelSizes{};
+        std::array<u32, MaxDepthPyramidLevels> LevelOffsets{};
+        std::array<std::array<u32, 2>, MaxDepthPyramidLevels> LevelSizes{};
         // Counters of the frame that last used this ring slot (two frames back).
         u32 LastOccluded = 0;
         u32 LastLateDrawn = 0;
@@ -2265,7 +2266,7 @@ struct Renderer::ImplState {
                     .Height = ProbeCaptureDimension,
                     .MipLevels = Mips,
                     .ArrayLayers = Cube ? 6u : 1u,
-                    .Dimension = Cube ? rhi::TextureDimension::TextureCube : rhi::TextureDimension::Tex2D,
+                    .Dimension = Cube ? rhi::TextureDimension::TextureCube : rhi::TextureDimension::Texture2D,
                     .PixelFormat = Format,
                     .Usage = Usage,
                     .DebugName = Name,
@@ -2528,8 +2529,8 @@ struct Renderer::ImplState {
         u32 OutlineInstanceCount{0};
         u32 HairStencilInstanceCount{0};
         bool RunDepthPrepass{false};
-        // Two-phase Hi-Z occlusion culling of the main view; it runs the depth prepass even when RunDepthPrepass
-        // (prepass depth for shading) is false.
+        // Two-phase depth pyramid occlusion culling of the main view; it runs the depth prepass even when
+        // RunDepthPrepass (prepass depth for shading) is false.
         bool RunOcclusionCulling{false};
         bool RunSeeThrough{false};
         bool RunScreenOcclusion{false};
@@ -2583,9 +2584,9 @@ struct Renderer::ImplState {
         AntiAliasingMode AaMode{};
         RenderPostProcessSettings PostConfig{};
         bool RawDebugView{false};
-        // Occlusion culling visibility words and Hi-Z pyramid (valid only when RunOcclusionCulling).
+        // Occlusion culling visibility words and depth pyramid (valid only when RunOcclusionCulling).
         RenderGraphBufferHandle RenderGraphOcclusionVisibility{};
-        RenderGraphBufferHandle RenderGraphHiZ{};
+        RenderGraphBufferHandle RenderGraphDepthPyramid{};
         // Reflection probe capture targets (valid only on a frame that captures a probe).
         RenderGraphTextureHandle RenderGraphProbeFaceColor{};
         RenderGraphTextureHandle RenderGraphProbeFaceVelocity{};
@@ -3728,7 +3729,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
     F.RunOcclusionCulling = PrepassAvailable && !CpuInstances.empty() && ActiveScene.PostProcess.GpuCullingEnabled &&
         ActiveScene.PostProcess.OcclusionCullingEnabled && Pipelines.OcclusionCullPipeline.IsValid() &&
-        Pipelines.HiZBuildPipeline.IsValid();
+        Pipelines.DepthPyramidBuildPipeline.IsValid();
 
     AssetCache.SyncMaterialBuffer();
     PbrInstanceCount = static_cast<u32>(CpuInstances.size());
@@ -4041,8 +4042,8 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     return true;
 }
 
-// Reads the counters of the frame that last used this ring slot, sizes the visibility and Hi-Z buffers, lays
-// out the Hi-Z levels for this viewport and uploads this frame's culling params. Turns occlusion culling off
+// Reads the counters of the frame that last used this ring slot, sizes the visibility and depth pyramid buffers, lays
+// out the depth pyramid levels for this viewport and uploads this frame's culling params. Turns occlusion culling off
 // for the frame when a buffer cannot be created.
 void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
     if (!F.RunOcclusionCulling) {
@@ -4083,11 +4084,11 @@ void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
         State.VisibilityNeedsReset = true;
     }
 
-    // Hi-Z levels down to 1 x 1.
+    // depth pyramid levels down to 1 x 1.
     std::array<u32, 2> Size{std::max(1u, (F.ViewW + 1u) / 2u), std::max(1u, (F.ViewH + 1u) / 2u)};
     usize TotalFloats = 0;
     State.LevelCount = 0;
-    while (State.LevelCount < MaxHiZLevels) {
+    while (State.LevelCount < MaxDepthPyramidLevels) {
         State.LevelOffsets[State.LevelCount] = static_cast<u32>(TotalFloats);
         State.LevelSizes[State.LevelCount] = Size;
         TotalFloats += static_cast<usize>(Size[0]) * Size[1];
@@ -4097,13 +4098,18 @@ void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
         }
         Size = {std::max(1u, (Size[0] + 1u) / 2u), std::max(1u, (Size[1] + 1u) / 2u)};
     }
-    if (State.HiZCapacityFloats < TotalFloats || !State.HiZ.IsValid()) {
-        if (!EnsureGpuStorageBuffer(State.HiZ, State.HiZBindless, TotalFloats * sizeof(f32), "HiZDepthPyramid")) {
-            State.HiZCapacityFloats = 0;
+    if (State.DepthPyramidCapacityFloats < TotalFloats || !State.DepthPyramid.IsValid()) {
+        if (!EnsureGpuStorageBuffer(
+                State.DepthPyramid,
+                State.DepthPyramidBindless,
+                TotalFloats * sizeof(f32),
+                "DepthPyramidDepthPyramid"
+            )) {
+            State.DepthPyramidCapacityFloats = 0;
             F.RunOcclusionCulling = false;
             return;
         }
-        State.HiZCapacityFloats = TotalFloats;
+        State.DepthPyramidCapacityFloats = TotalFloats;
     }
 
     GpuOcclusionCullParams Params{};
@@ -4111,16 +4117,16 @@ void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
     Params.ViewProj = F.UnjitteredViewProj;
     Params.InstanceCount = F.PbrInstanceCount;
     Params.IndirectSliceCapacity = std::max(1u, F.PbrInstanceCount);
-    Params.HiZLevelCount = State.LevelCount;
+    Params.DepthPyramidLevelCount = State.LevelCount;
     Params.DepthSize = core::Vec2{static_cast<f32>(std::max(1u, F.ViewW)), static_cast<f32>(std::max(1u, F.ViewH))};
-    Params.HiZBaseSize = State.LevelSizes[0];
+    Params.DepthPyramidBaseSize = State.LevelSizes[0];
     Params.Slots = {
         interop::IndirectViewMainSingleSided,
         interop::IndirectViewMainDoubleSided,
         interop::IndirectViewMainLateSingleSided,
         interop::IndirectViewMainLateDoubleSided,
     };
-    std::ranges::copy(State.LevelOffsets, Params.HiZLevelOffsets.begin());
+    std::ranges::copy(State.LevelOffsets, Params.DepthPyramidLevelOffsets.begin());
     State.Params.Upload(RhiDevice, F.RingSlot, &Params, sizeof(Params));
 }
 
@@ -4436,8 +4442,9 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
 void Renderer::ImplState::AddOcclusionCullEarlyPass(FrameState& F) {
     F.RenderGraphOcclusionVisibility =
         Graph.ImportBuffer("OcclusionVisibility", Occlusion.Visibility, rhi::ResourceState::StorageReadWrite);
-    // Each frame ends with the late phase reading the Hi-Z and writing the visibility words.
-    F.RenderGraphHiZ = Graph.ImportBuffer("HiZDepthPyramid", Occlusion.HiZ, rhi::ResourceState::ShaderRead);
+    // Each frame ends with the late phase reading the depth pyramid and writing the visibility words.
+    F.RenderGraphDepthPyramid =
+        Graph.ImportBuffer("DepthPyramidDepthPyramid", Occlusion.DepthPyramid, rhi::ResourceState::ShaderRead);
     LastStats.OcclusionCullingRan = true;
     LastStats.OcclusionCulledInstances = Occlusion.LastOccluded;
     LastStats.OcclusionLateInstances = Occlusion.LastLateDrawn;
@@ -4463,7 +4470,7 @@ void Renderer::ImplState::AddOcclusionCullEarlyPass(FrameState& F) {
     Push.IndirectBufferBindless = IndirectBindless[F.RingSlot];
     Push.CountBufferBindless = DrawCountBindless[F.RingSlot];
     Push.VisibilityBufferBindless = Occlusion.VisibilityBindless;
-    Push.HiZBufferBindless = Occlusion.HiZBindless;
+    Push.DepthPyramidBufferBindless = Occlusion.DepthPyramidBindless;
     Push.StatsBufferBindless = Occlusion.Stats.Bindless[F.RingSlot];
     Push.Phase = 0u;
     const u32 GroupCountX = (F.PbrInstanceCount + 63u) / 64u;
@@ -4483,14 +4490,14 @@ void Renderer::ImplState::AddOcclusionCullEarlyPass(FrameState& F) {
     );
 }
 
-// After the early prepass: reduce its depth into the Hi-Z levels, test every main view instance against them (late
-// phase: draws the newly visible ones into late slots and stores next frame's visibility), then add the late
+// After the early prepass: reduce its depth into the depth pyramid levels, test every main view instance against them
+// (late phase: draws the newly visible ones into late slots and stores next frame's visibility), then add the late
 // instances (and the hair stencil, which needs every hair's depth) to the prepass.
 void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
     for (u32 Level = 0; Level < Occlusion.LevelCount; ++Level) {
-        HiZBuildPushConstants Push{};
+        DepthPyramidBuildPushConstants Push{};
         Push.SourceDepthBindless = PrepassDepthBindless;
-        Push.HiZBufferBindless = Occlusion.HiZBindless;
+        Push.DepthPyramidBufferBindless = Occlusion.DepthPyramidBindless;
         Push.Mode = (Level == 0u) ? 0u : 1u;
         Push.SourceOffset = (Level == 0u) ? 0u : Occlusion.LevelOffsets[Level - 1u];
         Push.SourceSize = (Level == 0u) ? std::array<u32, 2>{std::max(1u, F.ViewW), std::max(1u, F.ViewH)}
@@ -4498,16 +4505,16 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
         Push.TargetOffset = Occlusion.LevelOffsets[Level];
         Push.TargetSize = Occlusion.LevelSizes[Level];
         Graph.AddPass(
-            "HiZBuildPass_" + std::to_string(Level),
+            "DepthPyramidBuildPass_" + std::to_string(Level),
             [&](RenderGraph::PassBuilder& Builder) {
                 if (Level == 0u) {
                     Builder.ReadTexture(F.RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
                 }
-                Builder.WriteBuffer(F.RenderGraphHiZ, rhi::ResourceState::StorageReadWrite);
+                Builder.WriteBuffer(F.RenderGraphDepthPyramid, rhi::ResourceState::StorageReadWrite);
             },
             [this, Push](rhi::CommandList& PassCommand) {
-                PassCommand.BindComputePipeline(Pipelines.HiZBuildPipeline);
-                PassCommand.PushComputeConstants(Pipelines.HiZBuildPipeline, &Push, sizeof(Push), 0);
+                PassCommand.BindComputePipeline(Pipelines.DepthPyramidBuildPipeline);
+                PassCommand.PushComputeConstants(Pipelines.DepthPyramidBuildPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Dispatch((Push.TargetSize[0] + 7u) / 8u, (Push.TargetSize[1] + 7u) / 8u, 1);
             }
         );
@@ -4519,7 +4526,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
     CullPush.IndirectBufferBindless = IndirectBindless[F.RingSlot];
     CullPush.CountBufferBindless = DrawCountBindless[F.RingSlot];
     CullPush.VisibilityBufferBindless = Occlusion.VisibilityBindless;
-    CullPush.HiZBufferBindless = Occlusion.HiZBindless;
+    CullPush.DepthPyramidBufferBindless = Occlusion.DepthPyramidBindless;
     CullPush.StatsBufferBindless = Occlusion.Stats.Bindless[F.RingSlot];
     CullPush.Phase = 1u;
     const u32 GroupCountX = (F.PbrInstanceCount + 63u) / 64u;
@@ -4527,7 +4534,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
         "OcclusionCullLatePass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphHiZ, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphDepthPyramid, rhi::ResourceState::ShaderRead);
             Builder.WriteBuffer(F.RenderGraphOcclusionVisibility, rhi::ResourceState::StorageReadWrite);
             Builder.WriteBuffer(F.RenderGraphIndirect, rhi::ResourceState::StorageReadWrite);
             Builder.WriteBuffer(F.RenderGraphCounts, rhi::ResourceState::StorageReadWrite);

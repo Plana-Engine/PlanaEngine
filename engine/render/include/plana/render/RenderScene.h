@@ -166,7 +166,7 @@ struct RenderParticle {
 // sky IBL for ambient light and reflections.
 struct RenderReflectionProbe {
     u64 EntityId = 0;
-    core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
+    core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
     core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
     f32 BlendDistanceM = 1.0f;
     f32 IntensityScale = 1.0f;

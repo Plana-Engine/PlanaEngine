@@ -1,7 +1,8 @@
 // Volumetric fog and light scattering.
 //
 // 1. InjectFroxels (compute): per froxel (screen tile x exponential view-depth slice) density from uniform + height
-//    fog, in-scatter from the sun (cascade shadow), clustered local lights (spot and point atlas shadows) and an ambient term.
+//    fog, in-scatter from the sun (cascade shadow), clustered local lights (spot and point atlas shadows) and an
+//    ambient term.
 //    StableFroxels (Flags bit 2): samples at a per-frame sub-tile XY + slice jitter and writes the raw value;
 //    TemporalFroxels (compute) then blends in the reprojected history clamped to the raw neighborhood's
 //    mean +/- sigma box (and its min / max), so a light change shows within a frame or two while the jitter still

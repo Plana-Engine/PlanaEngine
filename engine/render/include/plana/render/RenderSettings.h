@@ -128,7 +128,7 @@ struct RenderPostProcessSettings {
     f32 AdaptationSpeed = 3.0f;
     bool ForceInstantExposure = false;
     bool GpuCullingEnabled = true;
-    // Two-phase Hi-Z occlusion culling of the main view (needs GPU culling; runs the depth prepass).
+    // Two-phase depth pyramid occlusion culling of the main view (needs GPU culling; runs the depth prepass).
     bool OcclusionCullingEnabled = true;
     u32 DebugViewMode = 0;
     RenderDepthOfFieldSettings DepthOfField{};

@@ -17,7 +17,7 @@ constexpr u32 HiddenBoxCount = 30u;
     render::RenderObject Box{};
     Box.MeshKind = render::RenderMeshKind::Box;
     Box.UseBindlessChecker = false;
-    Box.WorldPosition = core::WorldPos64{Center.x, Center.y, Center.z};
+    Box.WorldPosition = core::WorldPosition64{Center.x, Center.y, Center.z};
     Box.Scale = Size;
     Box.TintColor = Tint;
     return Box;
@@ -28,7 +28,7 @@ constexpr u32 HiddenBoxCount = 30u;
 [[nodiscard]] render::RenderScene MakeWallScene(bool WithWall, bool OcclusionCulling) {
     render::RenderScene Scene{};
     Scene.UsePbrPipeline = true;
-    Scene.Camera.WorldOrigin = core::WorldPos64{0.0, 0.0, 0.0};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
     Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
     Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
@@ -60,7 +60,7 @@ constexpr u32 HiddenBoxCount = 30u;
 
 }  // namespace
 
-TEST_CASE("Hi-Z occlusion culling skips hidden objects without changing the image", "[render][occlusion]") {
+TEST_CASE("Depth pyramid occlusion culling skips hidden objects without changing the image", "[render][occlusion]") {
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 

@@ -90,10 +90,10 @@ using rhi::ShaderStage;
         Stage(
             "OcclusionCulling",
             "OcclusionCulling.slang",
-            "BuildHiZ",
+            "BuildDepthPyramid",
             ShaderStage::Compute,
-            "HiZBuildCS",
-            &Shaders::HiZBuildCs
+            "DepthPyramidBuildCS",
+            &Shaders::DepthPyramidBuildCs
         ),
         Stage(
             "ShadowDepth",
@@ -585,11 +585,11 @@ using rhi::ShaderStage;
             .DebugName = "OcclusionCullPipeline",
         };
     }));
-    Out.push_back(Compute("HiZBuildPipeline", &Pipes::HiZBuildPipeline, [](const Shaders& S) {
+    Out.push_back(Compute("DepthPyramidBuildPipeline", &Pipes::DepthPyramidBuildPipeline, [](const Shaders& S) {
         return rhi::ComputePipelineDescription{
-            .ComputeShader = S.HiZBuildCs,
-            .PushConstantBytes = sizeof(HiZBuildPushConstants),
-            .DebugName = "HiZBuildPipeline",
+            .ComputeShader = S.DepthPyramidBuildCs,
+            .PushConstantBytes = sizeof(DepthPyramidBuildPushConstants),
+            .DebugName = "DepthPyramidBuildPipeline",
         };
     }));
     Out.push_back(Compute("LuminanceHistogramPipeline", &Pipes::HistogramBuildPipeline, [](const Shaders& S) {

@@ -183,6 +183,8 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 0u);
     render::ImageRgba8 Unshadowed{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Unshadowed, true));
+    (void)test::SaveTestImage("point_shadow_before", Unshadowed);
+    (void)test::SaveTestImage("point_shadow_after", Shadowed);
 
     // Same framing and occluder as m7_spot_shadow; the point light hangs left of the box, so the floor right of the
     // box falls in its shadow (one cube face), and the floor in front of it stays lit (another face).

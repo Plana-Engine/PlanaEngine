@@ -1,4 +1,6 @@
+#include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <format>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
@@ -28,27 +30,46 @@ namespace {
     return false;
 }
 
-// A sunlit checkered cube 3 m in front of the camera, with bloom on.
-[[nodiscard]] render::RenderScene MakeBloomScene(f32 DiffusionStrength) {
+// A sunlit checkered cube 3 m in front of the camera and three bright lamp sprites, with bloom on.
+[[nodiscard]] render::RenderScene MakeBloomScene(f32 DiffusionStrength, f32 BloomIntensity) {
     render::RenderScene Scene{};
     Scene.UsePbrPipeline = true;
-    Scene.Camera.WorldOrigin = core::WorldPos64{0.0, 0.0, 0.0};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
     Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
     Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Bloom.Enabled = true;
+    Scene.PostProcess.Bloom.Intensity = BloomIntensity;
     Scene.PostProcess.Bloom.DiffusionStrength = DiffusionStrength;
 
     render::RenderObject Cube{};
-    Cube.WorldPosition = core::WorldPos64{0.0, 0.0, -3.0};
+    Cube.WorldPosition = core::WorldPosition64{0.0, 0.0, -3.0};
     Cube.Rotation = glm::angleAxis(0.6f, core::Vec3{0.0f, 1.0f, 0.0f});
     Scene.Objects.push_back(Cube);
+
+    const std::array<core::Vec3, 3> LampColors{
+        core::Vec3{8.0f, 5.0f, 2.0f},
+        core::Vec3{2.0f, 5.0f, 8.0f},
+        core::Vec3{8.0f, 2.0f, 6.0f},
+    };
+    for (usize Index = 0; Index < LampColors.size(); ++Index) {
+        render::RenderParticle Lamp{};
+        Lamp.WorldPosition = core::WorldPosition64{-1.2 + (1.2 * static_cast<f64>(Index)), 1.0, -3.6};
+        Lamp.SizeM = 0.25f;
+        Lamp.EmissiveRadiance = LampColors[Index];
+        Lamp.Lit = false;
+        Scene.Particles.push_back(Lamp);
+    }
     return Scene;
 }
 
-[[nodiscard]] render::ImageRgba8 RenderBloomScene(render::Renderer& TargetRenderer, f32 DiffusionStrength) {
-    TargetRenderer.SetRenderScene(MakeBloomScene(DiffusionStrength));
+[[nodiscard]] render::ImageRgba8 RenderBloomScene(
+    render::Renderer& TargetRenderer,
+    f32 DiffusionStrength,
+    f32 BloomIntensity = 0.06f
+) {
+    TargetRenderer.SetRenderScene(MakeBloomScene(DiffusionStrength, BloomIntensity));
     REQUIRE(TargetRenderer.RenderFrame(true));
     REQUIRE(TargetRenderer.RenderFrame(true));
     render::ImageRgba8 Image{};
@@ -103,6 +124,19 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     INFO("Diffusion RMSE=" << Diff.Rmse << " MaxDelta=" << static_cast<int>(Diff.MaxChannelDelta));
     CHECK(Diff.Rmse > 0.002);
     CHECK(Diff.MaxChannelDelta > 8u);
+    (void)test::SaveTestImage("bloom_diffusion_0.0", Plain);
+    (void)test::SaveTestImage("bloom_diffusion_0.5", Diffused);
+
+    // Review images only: the bloom intensity ladder and more diffusion strengths, for picking profile values.
+    for (const f32 Intensity : {0.0f, 0.15f, 0.3f}) {
+        (void)test::SaveTestImage(
+            std::format("bloom_intensity_{:.2f}", Intensity),
+            RenderBloomScene(TargetRenderer, 0.0f, Intensity)
+        );
+    }
+    (void)test::SaveTestImage("bloom_intensity_0.06", Plain);
+    (void)test::SaveTestImage("bloom_diffusion_0.3", RenderBloomScene(TargetRenderer, 0.3f));
+    (void)test::SaveTestImage("bloom_diffusion_0.8", RenderBloomScene(TargetRenderer, 0.8f));
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);

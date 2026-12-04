@@ -1,11 +1,11 @@
-// Two-phase GPU occlusion culling for the main view against a hierarchical depth buffer (Hi-Z).
+// Two-phase GPU occlusion culling for the main view against a hierarchical depth buffer (depth pyramid).
 //
 // Early phase: instances in the frustum that were visible last frame (per-instance visibility word) go to the main
 //   view slots and are drawn into the depth prepass.
-// BuildHiZ: the prepass depth is reduced into a max-depth mip chain stored in one storage buffer (level 0 = half the
-//   prepass resolution, each level halves again, rounded up, down to 1 x 1).
-// Late phase: every instance in the frustum is tested against that Hi-Z. Visible ones that the early phase did not
-//   draw go to the late slots (drawn into the prepass and the forward pass after it); the result becomes next
+// BuildDepthPyramid: the prepass depth is reduced into a max-depth mip chain stored in one storage buffer (level 0 =
+//   half the prepass resolution, each level halves again, rounded up, down to 1 x 1).
+// Late phase: every instance in the frustum is tested against that depth pyramid. Visible ones that the early phase
+//   did not draw go to the late slots (drawn into the prepass and the forward pass after it); the result becomes next
 //   frame's visibility. An object is therefore never missing for a frame: the late phase catches everything that
 //   became visible, and only instances hidden behind this frame's depth are skipped.
 //
@@ -20,19 +20,19 @@ struct OcclusionCullPushConstants {
     uint IndirectBufferBindless;
     uint CountBufferBindless;
     uint VisibilityBufferBindless;
-    uint HiZBufferBindless;
+    uint DepthPyramidBufferBindless;
     uint StatsBufferBindless;
     uint Phase;
 };
 
-struct HiZBuildPushConstants {
+struct DepthPyramidBuildPushConstants {
     uint SourceDepthBindless;
-    uint HiZBufferBindless;
+    uint DepthPyramidBufferBindless;
     uint SourceOffset;
     uint TargetOffset;
     uint2 SourceSize;
     uint2 TargetSize;
-    // 0 = read the prepass depth texture, 1 = read the previous Hi-Z level.
+    // 0 = read the prepass depth texture, 1 = read the previous depth pyramid level.
     uint Mode;
     uint Reserved0;
     uint Reserved1;
@@ -41,7 +41,7 @@ struct HiZBuildPushConstants {
 
 static const uint OcclusionPhaseEarly = 0u;
 static const uint OcclusionPhaseLate = 1u;
-// Stats buffer words: instances in the frustum hidden by the Hi-Z, and instances the late phase drew.
+// Stats buffer words: instances in the frustum hidden by the depth pyramid, and instances the late phase drew.
 static const uint OcclusionStatOccluded = 0u;
 static const uint OcclusionStatLateDrawn = 1u;
 
@@ -53,11 +53,11 @@ static const uint OcclusionStatLateDrawn = 1u;
 [[vk::binding(1, 0)]] RWStructuredBuffer<float> FloatBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<OcclusionCullPushConstants> Push;
-[[vk::push_constant]] ConstantBuffer<HiZBuildPushConstants> BuildPush;
+[[vk::push_constant]] ConstantBuffer<DepthPyramidBuildPushConstants> BuildPush;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void BuildHiZ(uint3 DispatchThreadId : SV_DispatchThreadID) {
+void BuildDepthPyramid(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (any(DispatchThreadId.xy >= BuildPush.TargetSize)) {
         return;
     }
@@ -72,13 +72,13 @@ void BuildHiZ(uint3 DispatchThreadId : SV_DispatchThreadID) {
                 float2 Uv = (float2(Source) + 0.5) / float2(BuildPush.SourceSize);
                 Depth = BindlessTextures[NonUniformResourceIndex(BuildPush.SourceDepthBindless)].SampleLevel(Uv, 0.0).r;
             } else {
-                Depth = FloatBuffers[NonUniformResourceIndex(BuildPush.HiZBufferBindless)]
+                Depth = FloatBuffers[NonUniformResourceIndex(BuildPush.DepthPyramidBufferBindless)]
                                     [BuildPush.SourceOffset + Source.y * BuildPush.SourceSize.x + Source.x];
             }
             MaxDepth = max(MaxDepth, Depth);
         }
     }
-    FloatBuffers[NonUniformResourceIndex(BuildPush.HiZBufferBindless)]
+    FloatBuffers[NonUniformResourceIndex(BuildPush.DepthPyramidBufferBindless)]
                 [BuildPush.TargetOffset + DispatchThreadId.y * BuildPush.TargetSize.x + DispatchThreadId.x] = MaxDepth;
 }
 
@@ -93,12 +93,12 @@ bool IsSphereInFrustum(GpuOcclusionCullParams Params, float4 Sphere) {
     return true;
 }
 
-uint HiZLevelOffset(GpuOcclusionCullParams Params, uint Level) {
-    return Params.HiZLevelOffsets[Level >> 2u][Level & 3u];
+uint DepthPyramidLevelOffset(GpuOcclusionCullParams Params, uint Level) {
+    return Params.DepthPyramidLevelOffsets[Level >> 2u][Level & 3u];
 }
 
 bool IsSphereOccluded(GpuOcclusionCullParams Params, float4 Sphere) {
-    if (Params.HiZLevelCount == 0u) {
+    if (Params.DepthPyramidLevelCount == 0u) {
         return false;
     }
     float2 MinUv = float2(1.0, 1.0);
@@ -129,19 +129,19 @@ bool IsSphereOccluded(GpuOcclusionCullParams Params, float4 Sphere) {
     float ExtentPx = max(MaxPx.x - MinPx.x, MaxPx.y - MinPx.y);
     // A level-L texel covers 2^(L + 1) pixels, so the box spans at most two texels per axis on the level picked.
     uint Level = (ExtentPx <= 2.0) ? 0u : uint(ceil(log2(ExtentPx))) - 1u;
-    Level = min(Level, Params.HiZLevelCount - 1u);
-    uint2 LevelSize = (Params.HiZBaseSize + ((1u << Level) - 1u)) >> Level;
+    Level = min(Level, Params.DepthPyramidLevelCount - 1u);
+    uint2 LevelSize = (Params.DepthPyramidBaseSize + ((1u << Level) - 1u)) >> Level;
     uint2 First = min(uint2(MinPx) >> (Level + 1u), LevelSize - 1u);
     uint2 Last = min(uint2(MaxPx) >> (Level + 1u), LevelSize - 1u);
     if (any(Last - First > uint2(3u, 3u))) {
         return false;
     }
 
-    uint LevelOffset = HiZLevelOffset(Params, Level);
+    uint LevelOffset = DepthPyramidLevelOffset(Params, Level);
     float FarthestDepth = 0.0;
     for (uint Y = First.y; Y <= Last.y; ++Y) {
         for (uint X = First.x; X <= Last.x; ++X) {
-            FarthestDepth = max(FarthestDepth, FloatBuffers[NonUniformResourceIndex(Push.HiZBufferBindless)]
+            FarthestDepth = max(FarthestDepth, FloatBuffers[NonUniformResourceIndex(Push.DepthPyramidBufferBindless)]
                                                            [LevelOffset + Y * LevelSize.x + X]);
         }
     }

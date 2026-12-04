@@ -313,12 +313,12 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuOcclusionCullParams, ViewProj),
             PLANA_CPP_FIELD(GpuOcclusionCullParams, InstanceCount),
             PLANA_CPP_FIELD(GpuOcclusionCullParams, IndirectSliceCapacity),
-            PLANA_CPP_FIELD(GpuOcclusionCullParams, HiZLevelCount),
+            PLANA_CPP_FIELD(GpuOcclusionCullParams, DepthPyramidLevelCount),
             PLANA_CPP_FIELD(GpuOcclusionCullParams, Reserved0),
             PLANA_CPP_FIELD(GpuOcclusionCullParams, DepthSize),
-            PLANA_CPP_FIELD(GpuOcclusionCullParams, HiZBaseSize),
+            PLANA_CPP_FIELD(GpuOcclusionCullParams, DepthPyramidBaseSize),
             PLANA_CPP_FIELD(GpuOcclusionCullParams, Slots),
-            PLANA_CPP_FIELD(GpuOcclusionCullParams, HiZLevelOffsets),
+            PLANA_CPP_FIELD(GpuOcclusionCullParams, DepthPyramidLevelOffsets),
         }
     );
 
