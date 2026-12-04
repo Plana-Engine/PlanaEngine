@@ -59,7 +59,7 @@ struct ProfilePoint {
 };
 
 enum class LatheUvMapping : u8 {
-    // U runs around the axis, V comes from the profile point.
+    // U runs around the axis (0 to AroundUvRepeatCount), V comes from the profile point.
     Wrapped = 0,
     // U/V are X/Z projected onto the unit square: for flat caps.
     PlanarCap = 1,
@@ -67,7 +67,14 @@ enum class LatheUvMapping : u8 {
 
 // Rings of AroundSegmentCount + 1 vertices (the seam repeats) at each profile point, joined by quad strips.
 // A strip next to a zero-radius ring (a pole, a cap center or a cone tip) emits only its non-degenerate triangle.
-void AppendLatheSurface(BuiltinPrimitiveMesh& Mesh, std::span<const ProfilePoint> Profile, LatheUvMapping UvMapping) {
+// AroundUvRepeatCount (whole number, so the seam matches) keeps texels roughly square: a 0.5 m radius is about
+// 3.14 m around, so a 1 m tall side repeats the texture 3 times around.
+void AppendLatheSurface(
+    BuiltinPrimitiveMesh& Mesh,
+    std::span<const ProfilePoint> Profile,
+    LatheUvMapping UvMapping,
+    f32 AroundUvRepeatCount = 1.0f
+) {
     const auto Base = static_cast<u32>(Mesh.Vertices.size());
     for (const ProfilePoint& Point : Profile) {
         for (u32 Segment = 0; Segment <= AroundSegmentCount; ++Segment) {
@@ -81,7 +88,7 @@ void AppendLatheSurface(BuiltinPrimitiveMesh& Mesh, std::span<const ProfilePoint
             );
             const core::Vec2 Uv = (UvMapping == LatheUvMapping::PlanarCap)
                 ? core::Vec2{HalfSizeM + Position.x, HalfSizeM - Position.z * Point.NormalUp}
-                : core::Vec2{U, Point.V};
+                : core::Vec2{U * AroundUvRepeatCount, Point.V};
             Mesh.Vertices.push_back({.Position = Position, .Normal = Normal, .Uv = Uv});
         }
     }
@@ -231,7 +238,7 @@ BuiltinPrimitiveMesh BuildCylinder() {
 
     BuiltinPrimitiveMesh Mesh;
     AppendLatheSurface(Mesh, TopCap, LatheUvMapping::PlanarCap);
-    AppendLatheSurface(Mesh, Side, LatheUvMapping::Wrapped);
+    AppendLatheSurface(Mesh, Side, LatheUvMapping::Wrapped, 3.0f);
     AppendLatheSurface(Mesh, BottomCap, LatheUvMapping::PlanarCap);
     return Mesh;
 }
@@ -253,7 +260,7 @@ BuiltinPrimitiveMesh BuildCone() {
     }};
 
     BuiltinPrimitiveMesh Mesh;
-    AppendLatheSurface(Mesh, Side, LatheUvMapping::Wrapped);
+    AppendLatheSurface(Mesh, Side, LatheUvMapping::Wrapped, 3.0f);
     AppendLatheSurface(Mesh, BottomCap, LatheUvMapping::PlanarCap);
     return Mesh;
 }

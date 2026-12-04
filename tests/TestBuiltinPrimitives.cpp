@@ -85,7 +85,8 @@ TEST_CASE("Built-in primitive meshes are closed, outward-wound and sized like th
             MaxCorner = glm::max(MaxCorner, Vertex.Position);
             CHECK(glm::length(Vertex.Normal) == Catch::Approx(1.0f).margin(1e-4f));
             CHECK(Vertex.Uv.x >= -1e-5f);
-            CHECK(Vertex.Uv.x <= 1.0f + 1e-5f);
+            // Round sides repeat the texture up to 3 times around (square texels); everything else stays in [0, 1].
+            CHECK(Vertex.Uv.x <= 3.0f + 1e-5f);
             CHECK(Vertex.Uv.y >= -1e-5f);
             CHECK(Vertex.Uv.y <= 1.0f + 1e-5f);
         }
