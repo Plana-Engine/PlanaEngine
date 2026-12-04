@@ -44,7 +44,7 @@ public:
 
     void Clear();
     void RegisterDomain(TuningDomainEntry Entry);
-    bool UnregisterDomain(std::string_view Name);
+    [[nodiscard]] bool UnregisterDomain(std::string_view Name);
 
     [[nodiscard]] const TuningDomainEntry* Find(std::string_view Name) const;
     [[nodiscard]] const TuningDomainEntry* FindByConfigPath(std::string_view LogicalPath) const noexcept;

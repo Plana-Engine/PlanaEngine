@@ -987,7 +987,8 @@ void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
                 const f32 ClipSwingLift = std::max(0.0f, AnimFootY - SoleH);
                 LeftTargetPos.y += ClipSwingLift;
             }
-            SolveTwoBoneIk(
+            // A false return only means a limb joint is missing; the animated pose is then kept as is.
+            (void)SolveTwoBoneIk(
                 Skel,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
@@ -1014,7 +1015,7 @@ void ApplyPelvisAndFootIk(EvalWorkItem& Item) {
                 const f32 ClipSwingLift = std::max(0.0f, AnimFootY - SoleH);
                 RightTargetPos.y += ClipSwingLift;
             }
-            SolveTwoBoneIk(
+            (void)SolveTwoBoneIk(
                 Skel,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
@@ -1058,7 +1059,7 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
         };
         const core::Vec3 TargetModel = (glm::inverse(Item.EntityWorldRot) * RelWorld) * InvScale;
 
-        SolveLookAtIk(
+        (void)SolveLookAtIk(
             Skel,
             Run.LocalPoses,
             Run.ModelSpaceMatrices,
@@ -1090,7 +1091,7 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
             (RPoleLen > 1e-4f) ? (Hand->RightPoleModel / RPoleLen) : glm::normalize(core::Vec3{-0.45f, -0.80f, -0.38f});
 
         if (State.Joints.LeftUpperArm >= 0 && State.Joints.LeftLowerArm >= 0 && State.Joints.LeftHand >= 0) {
-            SolveTwoBoneIk(
+            (void)SolveTwoBoneIk(
                 Skel,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
@@ -1108,7 +1109,7 @@ void ApplyLookAtAndHandIk(EvalWorkItem& Item) {
             );
         }
         if (State.Joints.RightUpperArm >= 0 && State.Joints.RightLowerArm >= 0 && State.Joints.RightHand >= 0) {
-            SolveTwoBoneIk(
+            (void)SolveTwoBoneIk(
                 Skel,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,

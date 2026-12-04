@@ -62,13 +62,13 @@ class SpringBoneTuningStore {
 public:
     SpringBoneTuningStore() = default;
 
-    bool LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
-    bool LoadFromJsonString(std::string_view JsonText);
-    bool LoadFromJson(const nlohmann::json& Root, std::string& OutError);
-    bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
+    [[nodiscard]] bool LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
+    [[nodiscard]] bool LoadFromJsonString(std::string_view JsonText);
+    [[nodiscard]] bool LoadFromJson(const nlohmann::json& Root, std::string& OutError);
+    [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
 
     // RFC 7386 merge-patch against the current values; rejected atomically on any invalid field.
-    bool PatchFromJson(const nlohmann::json& Patch, std::string& OutError);
+    [[nodiscard]] bool PatchFromJson(const nlohmann::json& Patch, std::string& OutError);
 
     void ResetDefaults();
     void SetParams(const SpringBoneTuningParams& NewParams);

@@ -50,7 +50,7 @@ public:
 
     static void RegisterComponents(world::World& TargetWorld);
 
-    bool Initialize(
+    [[nodiscard]] bool Initialize(
         core::JobSystem& InJobSystem,
         asset::AssetManager* InAssetManager = nullptr,
         const PhysicsWorldConfig& InConfig = {}
@@ -85,7 +85,7 @@ public:
     [[nodiscard]] const RagdollTuningStore& GetRagdollTuning() const noexcept;
 
     // Humanoid Jolt Ragdoll activation, recovery transition, and live world-space limb query.
-    bool ActivateRagdoll(
+    [[nodiscard]] bool ActivateRagdoll(
         world::World& TargetWorld,
         world::EntityId Entity,
         const asset::HumanoidAvatarData* Avatar,
@@ -93,7 +93,7 @@ public:
         const core::Vec3& InheritedVelocity,
         const core::Vec3& InitialImpulseNs = core::Vec3{0.0f, 0.0f, 0.0f}
     );
-    bool DeactivateRagdollToRecovery(world::World& TargetWorld, world::EntityId Entity);
+    [[nodiscard]] bool DeactivateRagdollToRecovery(world::World& TargetWorld, world::EntityId Entity);
     [[nodiscard]] std::span<const RagdollLimbPose> FindRagdollLimbPoses(world::EntityId Entity) const noexcept;
 
     // FrameStage::PrePhysics: Synchronizes ECS RigidBody/Collider/Character/Vehicle mutations into

@@ -43,12 +43,12 @@ public:
 
     [[nodiscard]] static std::string GetExecutableDirectory();
 
-    bool Initialize(const VfsConfig& Config = {});
+    [[nodiscard]] bool Initialize(const VfsConfig& Config = {});
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
 
-    bool MountDirectory(
+    [[nodiscard]] bool MountDirectory(
         std::string_view Alias,
         std::string_view PhysicalDirectory,
         i32 Priority = 0,

@@ -299,6 +299,27 @@ elseif(FUNCTION_SIZE_MARKER_COUNT LESS FUNCTION_SIZE_MARKER_MAX)
         "cmake/CheckArchitecture.cmake to ${FUNCTION_SIZE_MARKER_COUNT} so the limit keeps ratcheting down.")
 endif()
 
+# A bool return reports success or a fact the caller asked for, so ignoring it is a bug: every bool function declared
+# in a header is [[nodiscard]]. A caller that really does not care writes `(void)Call(...)` with a comment saying why.
+set(NODISCARD_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    if(NOT FILE_PATH MATCHES "\\.h$")
+        continue()
+    endif()
+    file(STRINGS "${FILE_PATH}" BOOL_DECL_LINES REGEX "^[ \t]*((static|virtual|inline|constexpr|friend)[ \t]+)*bool[ \t]+[A-Z][A-Za-z0-9_]*\\(")
+    foreach(BOOL_DECL_LINE IN LISTS BOOL_DECL_LINES)
+        file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
+        string(STRIP "${BOOL_DECL_LINE}" BOOL_DECL_LINE)
+        list(APPEND NODISCARD_ERRORS "  - ${REL_PATH}: ${BOOL_DECL_LINE}")
+    endforeach()
+endforeach()
+if(NODISCARD_ERRORS)
+    string(JOIN "\n" NODISCARD_TEXT ${NODISCARD_ERRORS})
+    message(FATAL_ERROR
+        "bool functions declared in headers must start with [[nodiscard]] so an ignored failure does not compile:\n"
+        "${NODISCARD_TEXT}")
+endif()
+
 # A NOLINT marker must name a clang-tidy check that .clang-tidy enables (or a custom check in
 # cmake/ClangTidyCustomChecks.yaml); otherwise it silences nothing and suggests a check that is not running.
 file(READ "${SOURCE_ROOT}/.clang-tidy" CLANG_TIDY_TEXT)

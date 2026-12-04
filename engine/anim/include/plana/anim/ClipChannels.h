@@ -41,7 +41,7 @@ struct ClipKeySegment {
 ) noexcept;
 
 // Writes min(ValueArity, Out.size()) values of channel ChannelIndex at TimeSeconds. False for a malformed channel.
-bool SampleClipChannel(
+[[nodiscard]] bool SampleClipChannel(
     const asset::AnimationAssetData& Clip,
     usize ChannelIndex,
     f32 TimeSeconds,

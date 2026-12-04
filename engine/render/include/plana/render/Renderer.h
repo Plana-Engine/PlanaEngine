@@ -94,7 +94,7 @@ public:
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
-    bool Initialize(const RendererConfig& Config);
+    [[nodiscard]] bool Initialize(const RendererConfig& Config);
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -132,7 +132,7 @@ public:
 
     // Executes Render Graph v2 and submits Vulkan 1.3 commands (plus Swapchain blit/present or
     // offscreen readback when requested).
-    bool RenderFrame(bool CaptureFrame = false);
+    [[nodiscard]] bool RenderFrame(bool CaptureFrame = false);
 
     [[nodiscard]] bool CaptureOffscreenImage(ImageRgba8& OutImage);
 

@@ -74,11 +74,11 @@ public:
     SystemScheduler& operator=(const SystemScheduler&) = delete;
 
     // Validates the name/stage/function and registers the system; ordering is checked by Build().
-    bool AddSystem(SystemDesc Desc, std::string& OutError);
-    bool RemoveSystem(std::string_view Name);
+    [[nodiscard]] bool AddSystem(SystemDesc Desc, std::string& OutError);
+    [[nodiscard]] bool RemoveSystem(std::string_view Name);
     // Removes every system whose name starts with Prefix (e.g. "vehicle_sandbox."). Returns the count.
     usize RemoveSystemsWithPrefix(std::string_view Prefix);
-    bool SetSystemEnabled(std::string_view Name, bool Enabled);
+    [[nodiscard]] bool SetSystemEnabled(std::string_view Name, bool Enabled);
 
     [[nodiscard]] bool HasSystem(std::string_view Name) const noexcept;
     [[nodiscard]] bool IsSystemEnabled(std::string_view Name) const noexcept;
@@ -88,14 +88,14 @@ public:
 
     // Resolves After/Before into a per-stage order. Fails on unknown names, self references,
     // cross-stage contradictions, and cycles (the error names the systems involved).
-    bool Build(std::string& OutError);
+    [[nodiscard]] bool Build(std::string& OutError);
     [[nodiscard]] bool IsBuilt() const noexcept {
         return !Dirty;
     }
 
     // Builds if needed, then runs the stage's enabled systems in order. Returns false (and runs
     // nothing) when the schedule cannot be built or the stage is invalid.
-    bool RunStage(SystemStage Stage, SystemContext& Context);
+    [[nodiscard]] bool RunStage(SystemStage Stage, SystemContext& Context);
     [[nodiscard]] bool IsRunning() const noexcept {
         return Running;
     }

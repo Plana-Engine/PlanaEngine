@@ -194,7 +194,7 @@ class GameSystemRegistrar {
 public:
     GameSystemRegistrar(world::SystemScheduler& InSystems, std::string InNamePrefix);
 
-    bool Add(GameSystemDesc Desc, std::string& OutError);
+    [[nodiscard]] bool Add(GameSystemDesc Desc, std::string& OutError);
 
     // "<project_name>." that every system name must start with.
     [[nodiscard]] const std::string& GetNamePrefix() const noexcept {
@@ -242,7 +242,7 @@ public:
     }
 
     // Called once after core engine subsystems and TuningDomainRegistry are initialized.
-    virtual bool OnInitialize(GameModuleContext& Context) {
+    [[nodiscard]] virtual bool OnInitialize(GameModuleContext& Context) {
         (void)Context;
         return true;
     }
@@ -255,7 +255,7 @@ public:
     // Called once during Runtime::Initialize, after the engine systems are registered, to add the
     // module's systems (GameSystemRegistrar::Add). Returning false or an invalid schedule (unknown
     // After/Before names, cycles) fails Initialize.
-    virtual bool OnRegisterSystems(GameSystemRegistrar& Systems, std::string& OutError) {
+    [[nodiscard]] virtual bool OnRegisterSystems(GameSystemRegistrar& Systems, std::string& OutError) {
         (void)Systems;
         (void)OutError;
         return true;

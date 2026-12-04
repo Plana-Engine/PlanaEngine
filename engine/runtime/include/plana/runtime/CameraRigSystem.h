@@ -119,7 +119,7 @@ public:
 
     // Updates all enabled ThirdPersonCameraComponent entities deterministically.
     // Returns true if at least one active 3rd-person camera rig updated.
-    bool Step(
+    [[nodiscard]] bool Step(
         world::World& TargetWorld,
         const physics::PhysicsWorld& PhysWorld,
         const core::Vec2& LookDelta,
