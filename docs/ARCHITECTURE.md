@@ -332,10 +332,11 @@ flowchart TD
 매일 쓰는 빌드·테스트·포맷 명령은 [AGENTS.md](../AGENTS.md) 1절에 있고, 나머지 실행 명령은 여기 모읍니다.
 
 ```powershell
-# Release build + 1080p >= 60 FPS gates (M3 PBR/CSM/IBL, M6 Toon/SpringBone/post-process)
+# Release build + 1080p >= 60 FPS gates (M3 PBR/CSM/IBL, M6 Toon/SpringBone/post-process, M8 night stage timeline)
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-release
 powershell -ExecutionPolicy Bypass -File scripts/benchmark_m3.ps1
 powershell -ExecutionPolicy Bypass -File scripts/benchmark_m6.ps1
+powershell -ExecutionPolicy Bypass -File scripts/benchmark_m8.ps1
 
 # Launcher (AI agents: pass -NonInteractive) and opening a registered game/sample project in a window
 .\run_plana.bat -NonInteractive
@@ -508,7 +509,7 @@ PlanaEngine/
 ### `no-milestone-labels`: 코드에 마일스톤 이름을 쓰지 않음
 - **목적**: `M7 path`, `M8 R2`, `Legacy M1/M2` 같은 주석은 코드가 지금 무엇을 하는지 대신 언제 들어왔는지를 말합니다. AI는 그 뜻을 알려고 ROADMAP과 기록을 뒤지게 되고, 시간이 지나면 이미 끝난 일을 앞으로 할 일처럼 말하는 주석이 남습니다(`Runtime::GetAudio` 주석은 소리 카드 출력이 들어온 뒤에도 "출력이 생길 때까지 항상 오프라인"이라고 했습니다).
 - **규칙**: `engine/`, `tools/`, `games/` 아래 주석과 문자열은 동작을 이름으로 말합니다("예전 경로(clamp 없는 히스토리)", "절차적 삼각형·큐브 경로"). 아직 없는 기능은 "planned"로 적고, 어느 단계에서 만들지는 ROADMAP에만 둡니다.
-- **검사 범위**: `cmake/CheckArchitecture.cmake`가 주석(`//`, `#`)·문자열·Markdown 제목 뒤의 `M` + 숫자를 찾습니다. 셰이더 지역 변수(`float3 M1`) 같은 코드는 보지 않습니다. 테스트 이름과 콘텐츠 파일 이름(`m7_stage_showcase`, `TestVolumetricsM7`)은 사용자가 필터와 런처에서 쓰므로 그대로 둡니다.
+- **검사 범위**: `cmake/CheckArchitecture.cmake`가 주석(`//`, `#`)·문자열·Markdown 제목 뒤의 `M` + 숫자를 찾습니다. 셰이더 지역 변수(`float3 M1`) 같은 코드는 보지 않습니다. 테스트 이름과 콘텐츠 파일 이름(`m8_stage_timeline`, `TestVolumetricsM7`)은 사용자가 필터와 런처에서 쓰므로 그대로 둡니다.
 
 ### `doc-paths-exist`: 문서가 가리키는 경로는 존재
 - **목적**: 문서의 경로는 AI가 가장 먼저 따라가는 길입니다. 지워진 골든 이미지나 옮겨진 씬을 가리키면 없는 파일을 찾느라 시간을 쓰거나 같은 이름으로 새로 만들게 됩니다.

@@ -36,7 +36,7 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     Config.EnableGpuValidation = true;
     Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
+    Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 960;
     Config.Window.Height = 540;
 
@@ -178,7 +178,7 @@ TEST_CASE("plana::devtools starts with a glyph font merged into the default UI f
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
+    Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 640;
     Config.Window.Height = 360;
 
@@ -230,7 +230,7 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
         return Path.starts_with("engine://scenes/");
     }));
     REQUIRE(std::all_of(LocalBegin, Scenes.end(), IsLocal));
-    const std::string Chosen = "engine://scenes/m3_pbr_showcase.scene.json";
+    const std::string Chosen = "engine://scenes/lookdev_day.scene.json";
     REQUIRE(std::ranges::find(Scenes, Chosen) != Scenes.end());
     REQUIRE(std::ranges::find(Scenes, "engine://scenes/default_sandbox.scene.json") != Scenes.end());
     if (std::filesystem::exists(
