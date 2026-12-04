@@ -34,15 +34,15 @@ constexpr u32 RootFollower = 6;
 // Root at the origin, a 0.45 m thigh and 0.40 m shin hanging from a hip at 0.9 m, the leg IK bone (child of the
 // root) at the ankle, a half-strength rotation follower of the hip and a full translation follower of the root.
 [[nodiscard]] asset::SkeletonAssetData MakeLeg() {
-    asset::SkeletonAssetData Skel{};
+    asset::SkeletonAssetData Skeleton{};
     const auto Joint = [](const char* Name, i32 Parent, core::Vec3 Offset) {
-        asset::SkeletonJointDesc Desc{};
-        Desc.Name = Name;
-        Desc.ParentIndex = Parent;
-        Desc.BindTranslation = Offset;
-        return Desc;
+        asset::SkeletonJointDescription Description{};
+        Description.Name = Name;
+        Description.ParentIndex = Parent;
+        Description.BindTranslation = Offset;
+        return Description;
     };
-    Skel.Joints = {
+    Skeleton.Joints = {
         Joint("root", -1, {0.0f, 0.0f, 0.0f}),
         Joint("hip", 0, {0.0f, 0.9f, 0.0f}),
         Joint("knee", 1, {0.0f, -0.45f, 0.0f}),
@@ -51,48 +51,50 @@ constexpr u32 RootFollower = 6;
         Joint("hip_twist", 0, {0.2f, 0.9f, 0.0f}),
         Joint("root_follower", -1, {0.0f, 0.0f, 0.5f}),
     };
-    asset::MmdRigData& Rig = Skel.MmdRig;
-    Rig.EvalOrder = {Root, Hip, Knee, Ankle, LegIk, HipTwist, RootFollower};
-    asset::MmdIkChainDesc Chain{};
+    asset::MmdRigData& Rig = Skeleton.MmdRig;
+    Rig.EvaluationOrder = {Root, Hip, Knee, Ankle, LegIk, HipTwist, RootFollower};
+    asset::MmdIkChainDescription Chain{};
     Chain.IkJoint = LegIk;
     Chain.EffectorJoint = Ankle;
     Chain.LoopCount = 40;
     Chain.LimitAngle = 1.0f;
     // Knee: hinge about X only (0.5 .. 180 degrees), hip free.
     Chain.Links = {
-        asset::MmdIkLinkDesc{
+        asset::MmdIkLinkDescription{
             .Joint = Knee,
             .HasLimit = true,
             .LimitMin = {0.0087f, 0.0f, 0.0f},
             .LimitMax = {std::numbers::pi_v<f32>, 0.0f, 0.0f},
         },
-        asset::MmdIkLinkDesc{.Joint = Hip},
+        asset::MmdIkLinkDescription{.Joint = Hip},
     };
     Rig.IkChains.push_back(Chain);
-    Rig.Appends.push_back(asset::MmdAppendDesc{.Joint = HipTwist, .Source = Hip, .Ratio = 0.5f, .Rotation = true});
     Rig.Appends.push_back(
-        asset::MmdAppendDesc{.Joint = RootFollower, .Source = Root, .Ratio = 1.0f, .Translation = true}
+        asset::MmdAppendDescription{.Joint = HipTwist, .Source = Hip, .Ratio = 0.5f, .Rotation = true}
     );
-    return Skel;
+    Rig.Appends.push_back(
+        asset::MmdAppendDescription{.Joint = RootFollower, .Source = Root, .Ratio = 1.0f, .Translation = true}
+    );
+    return Skeleton;
 }
 
-[[nodiscard]] std::vector<anim::JointLocalTransform> BindPose(const asset::SkeletonAssetData& Skel) {
-    std::vector<anim::JointLocalTransform> Poses(Skel.Joints.size());
+[[nodiscard]] std::vector<anim::JointLocalTransform> BindPose(const asset::SkeletonAssetData& Skeleton) {
+    std::vector<anim::JointLocalTransform> Poses(Skeleton.Joints.size());
     for (usize Index = 0; Index < Poses.size(); ++Index) {
-        Poses[Index].Translation = Skel.Joints[Index].BindTranslation;
+        Poses[Index].Translation = Skeleton.Joints[Index].BindTranslation;
     }
     return Poses;
 }
 
 [[nodiscard]] core::Vec3 ModelPosition(
-    const asset::SkeletonAssetData& Skel,
+    const asset::SkeletonAssetData& Skeleton,
     const std::vector<anim::JointLocalTransform>& Poses,
     u32 Joint
 ) {
     core::Mat4 Model{1.0f};
     std::vector<u32> Path;
     for (i32 Cursor = static_cast<i32>(Joint); Cursor >= 0;
-         Cursor = Skel.Joints[static_cast<usize>(Cursor)].ParentIndex) {
+         Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex) {
         Path.push_back(static_cast<u32>(Cursor));
     }
     for (const u32 Step : std::views::reverse(Path)) {
@@ -104,20 +106,20 @@ constexpr u32 RootFollower = 6;
 }  // namespace
 
 TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending inside its hinge", "[anim][ik][m8]") {
-    const asset::SkeletonAssetData Skel = MakeLeg();
-    std::vector<anim::JointLocalTransform> Poses = BindPose(Skel);
+    const asset::SkeletonAssetData Skeleton = MakeLeg();
+    std::vector<anim::JointLocalTransform> Poses = BindPose(Skeleton);
     // Raise and push the foot forward: reachable only with a bent knee.
     const core::Vec3 Goal{0.05f, 0.3f, 0.12f};
     Poses[LegIk].Translation = Goal;
 
     anim::MmdSolveScratch Scratch{};
     anim::MmdSolveStats Stats{};
-    anim::SolveMmdRig(Skel, {}, Poses, Scratch, &Stats);
+    anim::SolveMmdRig(Skeleton, {}, Poses, Scratch, &Stats);
     CHECK(Stats.IkChainsSolved == 1u);
     CHECK(Stats.IkChainsDisabled == 0u);
     INFO("IK error " << Stats.MaxIkErrorM);
     CHECK(Stats.MaxIkErrorM < 1e-3f);
-    CHECK(glm::distance(ModelPosition(Skel, Poses, Ankle), Goal) < 1e-3f);
+    CHECK(glm::distance(ModelPosition(Skeleton, Poses, Ankle), Goal) < 1e-3f);
 
     // The knee only turned about X, by an angle inside its limit.
     const core::Quat KneeRotation = Poses[Knee].Rotation;
@@ -128,28 +130,31 @@ TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending ins
     CHECK(KneeAngle <= std::numbers::pi_v<f32>);
 
     SECTION("the same input gives a bit-identical pose") {
-        std::vector<anim::JointLocalTransform> Again = BindPose(Skel);
+        std::vector<anim::JointLocalTransform> Again = BindPose(Skeleton);
         Again[LegIk].Translation = Goal;
         anim::MmdSolveScratch OtherScratch{};
-        anim::SolveMmdRig(Skel, {}, Again, OtherScratch);
+        anim::SolveMmdRig(Skeleton, {}, Again, OtherScratch);
         REQUIRE(Again.size() == Poses.size());
         CHECK(std::memcmp(Again.data(), Poses.data(), Poses.size() * sizeof(anim::JointLocalTransform)) == 0);
     }
 
     SECTION("a goal out of reach stretches the leg toward it") {
-        std::vector<anim::JointLocalTransform> Far = BindPose(Skel);
+        std::vector<anim::JointLocalTransform> Far = BindPose(Skeleton);
         Far[LegIk].Translation = {0.0f, -1.0f, 0.6f};
-        anim::SolveMmdRig(Skel, {}, Far, Scratch, &Stats);
-        const core::Vec3 Ankle3 = ModelPosition(Skel, Far, Ankle);
-        const core::Vec3 HipPos = ModelPosition(Skel, Far, Hip);
-        CHECK(glm::distance(Ankle3, HipPos) > 0.84f);
-        CHECK(glm::dot(glm::normalize(Ankle3 - HipPos), glm::normalize(Far[LegIk].Translation - HipPos)) > 0.999f);
+        anim::SolveMmdRig(Skeleton, {}, Far, Scratch, &Stats);
+        const core::Vec3 Ankle3 = ModelPosition(Skeleton, Far, Ankle);
+        const core::Vec3 HipPosition = ModelPosition(Skeleton, Far, Hip);
+        CHECK(glm::distance(Ankle3, HipPosition) > 0.84f);
+        CHECK(
+            glm::dot(glm::normalize(Ankle3 - HipPosition), glm::normalize(Far[LegIk].Translation - HipPosition)) >
+            0.999f
+        );
     }
 }
 
 TEST_CASE("MMD IK keys switch chains off and append bones follow their source", "[anim][ik][m8]") {
-    const asset::SkeletonAssetData Skel = MakeLeg();
-    std::vector<anim::JointLocalTransform> Poses = BindPose(Skel);
+    const asset::SkeletonAssetData Skeleton = MakeLeg();
+    std::vector<anim::JointLocalTransform> Poses = BindPose(Skeleton);
     Poses[LegIk].Translation = {0.05f, 0.3f, 0.12f};
     Poses[Hip].Rotation = glm::angleAxis(0.8f, core::Vec3{1.0f, 0.0f, 0.0f});
     Poses[Root].Translation = {0.1f, 0.0f, -0.2f};
@@ -157,7 +162,7 @@ TEST_CASE("MMD IK keys switch chains off and append bones follow their source", 
     const std::array<u8, 1> Off{0u};
     anim::MmdSolveScratch Scratch{};
     anim::MmdSolveStats Stats{};
-    anim::SolveMmdRig(Skel, Off, Poses, Scratch, &Stats);
+    anim::SolveMmdRig(Skeleton, Off, Poses, Scratch, &Stats);
     CHECK(Stats.IkChainsSolved == 0u);
     CHECK(Stats.IkChainsDisabled == 1u);
     CHECK(Stats.AppendsApplied == 2u);
@@ -171,10 +176,10 @@ TEST_CASE("MMD IK keys switch chains off and append bones follow their source", 
 
     SECTION("a clip's IK keys are sampled stepwise per chain") {
         asset::AnimationAssetData Clip{};
-        Clip.DurationSeconds = 2.0f;
+        Clip.DurationSec = 2.0f;
         Clip.KeyframeTimes = {0.0f, 1.0f};
         Clip.KeyframeValues = {1.0f, 0.0f};
-        asset::AnimationChannelBinaryDesc Channel{};
+        asset::AnimationChannelBinaryDescription Channel{};
         Channel.TargetProperty = asset::AnimationTargetProperty::IkEnabled;
         Channel.Interpolation = asset::AnimationInterpolation::Step;
         Channel.TargetJointIndex = LegIk;
@@ -184,29 +189,29 @@ TEST_CASE("MMD IK keys switch chains off and append bones follow their source", 
         Channel.ValueArity = 1;
         Clip.Channels.push_back(Channel);
         std::vector<u8> Enabled;
-        anim::SampleMmdIkEnabled(Skel.MmdRig, Clip, 0.5f, Enabled);
+        anim::SampleMmdIkEnabled(Skeleton.MmdRig, Clip, 0.5f, Enabled);
         REQUIRE(Enabled.size() == 1u);
         CHECK(Enabled[0] == 1u);
-        anim::SampleMmdIkEnabled(Skel.MmdRig, Clip, 1.5f, Enabled);
+        anim::SampleMmdIkEnabled(Skeleton.MmdRig, Clip, 1.5f, Enabled);
         CHECK(Enabled[0] == 0u);
         Clip.Channels.clear();
-        anim::SampleMmdIkEnabled(Skel.MmdRig, Clip, 1.5f, Enabled);
+        anim::SampleMmdIkEnabled(Skeleton.MmdRig, Clip, 1.5f, Enabled);
         CHECK(Enabled[0] == 1u);
     }
 }
 
 TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[asset][m8]") {
-    const asset::SkeletonAssetData Skel = MakeLeg();
-    const std::string Text = asset::SerializeMmdRigJson(Skel.MmdRig);
+    const asset::SkeletonAssetData Skeleton = MakeLeg();
+    const std::string Text = asset::SerializeMmdRigJson(Skeleton.MmdRig);
     asset::MmdRigData Parsed{};
     std::string Error;
-    REQUIRE(asset::ParseMmdRigJson(Text, static_cast<u32>(Skel.Joints.size()), Parsed, Error));
-    CHECK(Parsed.EvalOrder == Skel.MmdRig.EvalOrder);
+    REQUIRE(asset::ParseMmdRigJson(Text, static_cast<u32>(Skeleton.Joints.size()), Parsed, Error));
+    CHECK(Parsed.EvaluationOrder == Skeleton.MmdRig.EvaluationOrder);
     REQUIRE(Parsed.IkChains.size() == 1u);
     CHECK(Parsed.IkChains[0].EffectorJoint == Ankle);
     REQUIRE(Parsed.IkChains[0].Links.size() == 2u);
     CHECK(Parsed.IkChains[0].Links[0].HasLimit);
-    CHECK(Parsed.IkChains[0].Links[0].LimitMax.x == Skel.MmdRig.IkChains[0].Links[0].LimitMax.x);
+    CHECK(Parsed.IkChains[0].Links[0].LimitMax.x == Skeleton.MmdRig.IkChains[0].Links[0].LimitMax.x);
     CHECK_FALSE(Parsed.IkChains[0].Links[1].HasLimit);
     REQUIRE(Parsed.Appends.size() == 2u);
     CHECK(Parsed.Appends[0].Ratio == 0.5f);
@@ -250,7 +255,7 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
     std::string Error;
     REQUIRE(cooker::BuildMmdRigFromGltfExtras(Gltf, NodeToJoint, Rig, Error));
     // Layer 0 before layer 1, after-physics last; node 20 left out.
-    CHECK(Rig.EvalOrder == std::vector<u32>{0u, 3u, 1u, 2u});
+    CHECK(Rig.EvaluationOrder == std::vector<u32>{0u, 3u, 1u, 2u});
     REQUIRE(Rig.IkChains.size() == 1u);
     CHECK(Rig.IkChains[0].IkJoint == 3u);
     CHECK(Rig.IkChains[0].EffectorJoint == 2u);

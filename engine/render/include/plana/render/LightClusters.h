@@ -27,7 +27,7 @@ struct LightClusterGrid {
 
 // Perspective camera the clusters are built for (CameraData values).
 struct LightClusterView {
-    f32 TanHalfFovY = 0.5f;
+    f32 TangentHalfFovY = 0.5f;
     f32 AspectRatio = 16.0f / 9.0f;
     f32 NearPlane = 0.1f;
     f32 FarPlane = 1000.0f;
@@ -43,7 +43,7 @@ struct LightClusterStats {
     u32 LightCount = 0;
     u32 NonEmptyClusters = 0;
     u32 MaxLightsPerCluster = 0;
-    f32 AvgLightsPerNonEmptyCluster = 0.0f;
+    f32 AverageLightsPerNonEmptyCluster = 0.0f;
     u32 TotalIndices = 0;
     u32 DroppedIndices = 0;
 };

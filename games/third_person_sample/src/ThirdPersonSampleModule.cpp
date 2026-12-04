@@ -18,12 +18,12 @@ namespace {
     std::optional<world::EntityId> Player;
     WorldRef.EachDeterministic<physics::CharacterControllerComponent, world::TransformComponent>(
         [&Player](
-            world::EntityId Ent,
-            const physics::CharacterControllerComponent& Char,
+            world::EntityId Entity,
+            const physics::CharacterControllerComponent& Character,
             const world::TransformComponent&
         ) {
-            if (!Player.has_value() && Char.Enabled && Char.PlayerControlled) {
-                Player = Ent;
+            if (!Player.has_value() && Character.Enabled && Character.PlayerControlled) {
+                Player = Entity;
             }
         }
     );
@@ -95,13 +95,13 @@ void ThirdPersonSampleModule::OnRegisterComponents(world::World& TargetWorld) {
 
 bool ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) {
     // After physics has moved the character this tick, so the goal sees where the player actually stands.
-    gameplay::GameSystemDesc Desc{};
-    Desc.Name = "third_person_sample.course_goal";
-    Desc.Stage = gameplay::GameSystemStage::PostPhysics;
-    Desc.Reads = {"CharacterController", "Transform"};
-    Desc.Writes = {"CourseGoal"};
-    Desc.Run = CheckCourseGoals;
-    return Systems.Add(std::move(Desc), OutError);
+    gameplay::GameSystemDescription Description{};
+    Description.Name = "third_person_sample.course_goal";
+    Description.Stage = gameplay::GameSystemStage::PostPhysics;
+    Description.Reads = {"CharacterController", "Transform"};
+    Description.Writes = {"CourseGoal"};
+    Description.Run = CheckCourseGoals;
+    return Systems.Add(std::move(Description), OutError);
 }
 
 nlohmann::json ThirdPersonSampleModule::Inspect(const gameplay::GameModuleContext& Context) const {
@@ -110,35 +110,35 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const gameplay::GameModuleContex
         return Json;
     }
     world::World& WorldRef = *Context.ActiveWorld;
-    const auto NameOf = [&WorldRef](world::EntityId Ent) {
-        const auto* NameComp = WorldRef.TryGet<world::NameComponent>(Ent);
-        return NameComp != nullptr ? NameComp->Name : std::string{};
+    const auto NameOf = [&WorldRef](world::EntityId Entity) {
+        const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Entity);
+        return EntityName != nullptr ? EntityName->Name : std::string{};
     };
 
     nlohmann::json Player = nullptr;
-    if (const std::optional<world::EntityId> PlayerEnt = FindPlayer(WorldRef)) {
-        const auto* Char = WorldRef.TryGet<physics::CharacterControllerComponent>(*PlayerEnt);
-        const auto* Transform = WorldRef.TryGet<world::TransformComponent>(*PlayerEnt);
-        if (Char != nullptr && Transform != nullptr) {
+    if (const std::optional<world::EntityId> PlayerEntity = FindPlayer(WorldRef)) {
+        const auto* Character = WorldRef.TryGet<physics::CharacterControllerComponent>(*PlayerEntity);
+        const auto* Transform = WorldRef.TryGet<world::TransformComponent>(*PlayerEntity);
+        if (Character != nullptr && Transform != nullptr) {
             Player = {
-                {"name", NameOf(*PlayerEnt)},
+                {"name", NameOf(*PlayerEntity)},
                 {"position", PositionToJson(Transform->Position)},
-                {"movement_state", physics::CharacterMovementStateToString(Char->State)},
-                {"grounded", Char->IsGrounded},
-                {"horizontal_speed_mps", Char->HorizontalSpeedMps},
+                {"movement_state", physics::CharacterMovementStateToString(Character->State)},
+                {"grounded", Character->IsGrounded},
+                {"horizontal_speed_mps", Character->HorizontalSpeedMps},
             };
         }
     }
 
     nlohmann::json Goals = nlohmann::json::array();
     bool AllReached = true;
-    WorldRef.EachDeterministic<CourseGoalComponent>([&](world::EntityId Ent, const CourseGoalComponent& Goal) {
+    WorldRef.EachDeterministic<CourseGoalComponent>([&](world::EntityId Entity, const CourseGoalComponent& Goal) {
         if (!Goal.Enabled) {
             return;
         }
         AllReached = AllReached && Goal.Reached;
         Goals.push_back({
-            {"name", NameOf(Ent)},
+            {"name", NameOf(Entity)},
             {"reached", Goal.Reached},
             {"reached_sim_tick", Goal.ReachedSimTick},
         });

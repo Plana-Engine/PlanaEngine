@@ -81,7 +81,7 @@ struct InputAxisBinding {
     f32 MaxValue = 1.0f;
 };
 
-// Data-driven action/axis bindings for a named context (e.g. "Default", "Ui", "FreeCam", or any
+// Data-driven action/axis bindings for a named context (e.g. "Default", "Ui", "FreeCamera", or any
 // game-defined context such as "Vehicle").
 struct InputContextBindings {
     bool BlocksGameplayContexts = false;
@@ -114,7 +114,7 @@ struct ResolvedInputActions {
     // UI navigation ("Ui" context / overlay)
     bool UiConfirmPressed = false;
     bool UiCancelPressed = false;
-    core::IVec2 UiNavStep{0, 0};
+    core::IVec2 UiNavigationStep{0, 0};
     bool PausePressed = false;
 
     // Dynamic context-evaluated actions and 1D axes
@@ -177,7 +177,7 @@ public:
     [[nodiscard]] bool HasContext(std::string_view Name) const;
     [[nodiscard]] const InputContextBindings* FindContext(std::string_view Name) const;
     // Queries one action of a specific context without changing the active context or LastResolved
-    // (e.g. the runtime free camera reads "FreeCam" fly_up/fly_down while "Default" drives gameplay).
+    // (e.g. the runtime free camera reads "FreeCamera" fly_up/fly_down while "Default" drives gameplay).
     [[nodiscard]] bool IsContextActionDown(
         std::string_view ContextName,
         std::string_view ActionName,

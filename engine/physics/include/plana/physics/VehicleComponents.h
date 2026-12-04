@@ -39,8 +39,8 @@ struct VehicleTuningParams {
     core::Degrees MaxPitchRollAngleDeg{68.0f};
     f32 LinearDamping = 0.05f;
     f32 AngularDamping = 0.48f;
-    f32 AeroDragCoeff = 0.36f;
-    f32 AeroDownforceCoeff = 1.65f;
+    f32 AeroDragCoefficient = 0.36f;
+    f32 AeroDownforceCoefficient = 1.65f;
 
     // Engine & Zero-Delay Automatic Gearbox
     f32 MaxEngineTorqueNm = 780.0f;

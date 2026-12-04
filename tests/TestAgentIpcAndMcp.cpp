@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "TestGpu.h"
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/agent/AgentAuth.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcClient.h"
@@ -44,7 +44,7 @@ nlohmann::json CallMcpTool(
     const std::string& ToolName,
     const nlohmann::json& Args
 ) {
-    const nlohmann::json Req{
+    const nlohmann::json Request{
         {"jsonrpc", "2.0"},
         {"id", Id},
         {"method", "tools/call"},
@@ -54,35 +54,35 @@ nlohmann::json CallMcpTool(
              {"arguments", Args},
          }},
     };
-    const nlohmann::json Resp = Bridge.HandleMessage(Req);
-    REQUIRE(Resp.contains("result"));
-    return Resp["result"];
+    const nlohmann::json Response = Bridge.HandleMessage(Request);
+    REQUIRE(Response.contains("result"));
+    return Response["result"];
 }
 
 }  // namespace
 
 TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig ports", "[agent][ipc][multiinstance]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::runtime::Runtime RuntimeA;
-    plana::runtime::RuntimeConfig CfgA{};
-    CfgA.InstanceName = "instance-alpha";
-    CfgA.Mode = plana::runtime::RuntimeMode::Headless;
-    CfgA.Graphics = plana::runtime::GraphicsMode::Disabled;
-    CfgA.AgentIpcPort = 0;
+    plana::runtime::RuntimeConfig ConfigA{};
+    ConfigA.InstanceName = "instance-alpha";
+    ConfigA.Mode = plana::runtime::RuntimeMode::Headless;
+    ConfigA.Graphics = plana::runtime::GraphicsMode::Disabled;
+    ConfigA.AgentIpcPort = 0;
 
     plana::runtime::Runtime RuntimeB;
-    plana::runtime::RuntimeConfig CfgB = CfgA;
-    CfgB.InstanceName = "instance-beta";
+    plana::runtime::RuntimeConfig ConfigB = ConfigA;
+    ConfigB.InstanceName = "instance-beta";
 
-    REQUIRE(RuntimeA.Initialize(CfgA));
-    REQUIRE(RuntimeB.Initialize(CfgB));
+    REQUIRE(RuntimeA.Initialize(ConfigA));
+    REQUIRE(RuntimeB.Initialize(ConfigB));
 
     plana::agent::AgentIpcServer ServerA(RuntimeA);
     plana::agent::AgentIpcServer ServerB(RuntimeB);
     // Token files go to a test-local directory; the clients find them there by port, as `--connect-port` does.
-    const std::filesystem::path TokenDirectory = plana::test::MakeUniqueTempPath("plana_agent_tokens_multi");
+    const std::filesystem::path TokenDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_tokens_multi");
     REQUIRE(ServerA.Start({.Port = 0, .TokenDirectory = TokenDirectory.string()}));
     REQUIRE(ServerB.Start({.Port = 0, .TokenDirectory = TokenDirectory.string()}));
     REQUIRE(ServerA.GetAuthToken() != ServerB.GetAuthToken());
@@ -109,22 +109,22 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     REQUIRE(ClientB.Connect(PortB));
 
     std::string Error;
-    nlohmann::json RespA;
-    nlohmann::json RespB;
+    nlohmann::json ResponseA;
+    nlohmann::json ResponseB;
 
-    REQUIRE(ClientA.Call("entity.spawn", {{"name", "AlphaOnlyCar"}}, RespA, Error));
-    REQUIRE(RespA["result"]["name"] == "AlphaOnlyCar");
+    REQUIRE(ClientA.Call("entity.spawn", {{"name", "AlphaOnlyCar"}}, ResponseA, Error));
+    REQUIRE(ResponseA["result"]["name"] == "AlphaOnlyCar");
 
-    REQUIRE(ClientB.Call("entity.spawn", {{"name", "BetaOnlyTruck"}}, RespB, Error));
-    REQUIRE(ClientB.Call("entity.spawn", {{"name", "BetaPedestrian"}}, RespB, Error));
+    REQUIRE(ClientB.Call("entity.spawn", {{"name", "BetaOnlyTruck"}}, ResponseB, Error));
+    REQUIRE(ClientB.Call("entity.spawn", {{"name", "BetaPedestrian"}}, ResponseB, Error));
 
     // Verify complete state isolation across the two simultaneous instances.
-    REQUIRE(ClientA.Call("world.query", nlohmann::json::object(), RespA, Error));
-    REQUIRE(RespA["result"]["total_alive"] == 1);
-    REQUIRE(RespA["result"]["entities"][0]["name"] == "AlphaOnlyCar");
+    REQUIRE(ClientA.Call("world.query", nlohmann::json::object(), ResponseA, Error));
+    REQUIRE(ResponseA["result"]["total_alive"] == 1);
+    REQUIRE(ResponseA["result"]["entities"][0]["name"] == "AlphaOnlyCar");
 
-    REQUIRE(ClientB.Call("world.query", nlohmann::json::object(), RespB, Error));
-    REQUIRE(RespB["result"]["total_alive"] == 2);
+    REQUIRE(ClientB.Call("world.query", nlohmann::json::object(), ResponseB, Error));
+    REQUIRE(ResponseB["result"]["total_alive"] == 2);
 
     // Also test McpServerBridge remote-attach forwarding over AgentIpcClient!
     plana::agent::McpServerBridge AttachedMcp(ClientA);
@@ -136,7 +136,7 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     const nlohmann::json QuitCall = CallMcpTool(AttachedMcp, 11, "engine_quit", nlohmann::json::object());
     REQUIRE_FALSE(QuitCall.value("isError", true));
     REQUIRE(QuitCall["structuredContent"]["quitting"] == true);
-    REQUIRE(ClientB.Call("engine.quit", nlohmann::json::object(), RespB, Error));
+    REQUIRE(ClientB.Call("engine.quit", nlohmann::json::object(), ResponseB, Error));
 
     OwnerPumpA.join();
     OwnerPumpB.join();
@@ -150,18 +150,18 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     std::error_code Ec;
     std::filesystem::remove_all(TokenDirectory, Ec);
 
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list schema", "[agent][mcp]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::runtime::Runtime EngineRuntime;
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-    REQUIRE(EngineRuntime.Initialize(Cfg));
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(EngineRuntime.Initialize(Config));
 
     plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
     plana::agent::McpServerBridge Bridge(Dispatcher);
@@ -186,21 +186,23 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     REQUIRE(std::getline(OutputLines, Line2));
     REQUIRE(std::getline(OutputLines, Line3));
 
-    const auto InitResp = nlohmann::json::parse(Line1);
-    REQUIRE(InitResp["id"] == 1);
-    REQUIRE(InitResp["result"]["serverInfo"]["name"] == "plana-engine");
+    const auto InitializeResponse = nlohmann::json::parse(Line1);
+    REQUIRE(InitializeResponse["id"] == 1);
+    REQUIRE(InitializeResponse["result"]["serverInfo"]["name"] == "plana-engine");
     // The handshake teaches agents the single axis convention (+Z forward for every entity, cameras included).
-    REQUIRE(InitResp["result"]["instructions"].is_string());
-    CHECK(InitResp["result"]["instructions"].get<std::string>().find("faces its local +Z") != std::string::npos);
-    CHECK(InitResp["result"]["instructions"].get<std::string>().find("exposure_ev100") != std::string::npos);
+    REQUIRE(InitializeResponse["result"]["instructions"].is_string());
+    CHECK(
+        InitializeResponse["result"]["instructions"].get<std::string>().find("faces its local +Z") != std::string::npos
+    );
+    CHECK(InitializeResponse["result"]["instructions"].get<std::string>().find("exposure_ev100") != std::string::npos);
 
-    const auto ToolsResp = nlohmann::json::parse(Line2);
-    REQUIRE(ToolsResp["id"] == 2);
-    REQUIRE(ToolsResp["result"]["tools"].size() >= 10);
+    const auto ToolsResponse = nlohmann::json::parse(Line2);
+    REQUIRE(ToolsResponse["id"] == 2);
+    REQUIRE(ToolsResponse["result"]["tools"].size() >= 10);
     // Quit and scene restart are listed like every other tool.
     bool ListsQuit = false;
     bool ListsReload = false;
-    for (const auto& Tool : ToolsResp["result"]["tools"]) {
+    for (const auto& Tool : ToolsResponse["result"]["tools"]) {
         ListsQuit = ListsQuit || Tool["name"] == "engine_quit";
         ListsReload = ListsReload || Tool["name"] == "scene_reload";
     }
@@ -209,13 +211,13 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     REQUIRE(Dispatcher.IsQuitRequested());
 
     // Malformed parameter types must return clean JSON-RPC InvalidParams (-32602), never throw
-    const nlohmann::json BadParamResp = Dispatcher.ExecuteRequest({
+    const nlohmann::json BadParamResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 99},
         {"method", "sim.step"},
         {"params", {{"frames", "not_a_number"}}},
     });
-    REQUIRE(BadParamResp.contains("error"));
+    REQUIRE(BadParamResponse.contains("error"));
 
     // Multi-header Content-Type + Content-Length framing must parse cleanly
     const std::string PingBody = R"({"jsonrpc":"2.0","id":4,"method":"ping"})";
@@ -235,7 +237,7 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     REQUIRE(HdrOutput.str().find("Content-Length:") != std::string::npos);
 
     EngineRuntime.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -243,7 +245,7 @@ TEST_CASE(
     "verified PNG via MCP",
     "[agent][mcp][render][golden][e2e]"
 ) {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::runtime::Runtime EngineRuntime;
@@ -258,11 +260,11 @@ TEST_CASE(
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
     // Agent captures may only be written inside VFS mounts; this test's 'captures' mount is a temp folder.
-    const std::filesystem::path CaptureDirectory = plana::test::MakeUniqueTempPath("plana_m2_agent_captures");
+    const std::filesystem::path CaptureDirectory = plana::test::MakeUniqueTemporaryPath("plana_m2_agent_captures");
     Config.CaptureDirectory = CaptureDirectory.string();
 
     if (!EngineRuntime.Initialize(Config)) {
-        plana::core::Logger::SetConsoleEnabled(PrevConsole);
+        plana::core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping M2 GPU E2E visual test");
     }
     EngineRuntime.ClearWorldScene("m2_e2e_empty");
@@ -273,13 +275,13 @@ TEST_CASE(
 
     // 1. Handshake & hermetic baseline tuning via MCP (isolates test from developer live-tuning
     // edits)
-    const auto InitResp = Mcp.HandleMessage({
+    const auto InitializeResponse = Mcp.HandleMessage({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "initialize"},
         {"params", {{"protocolVersion", "2024-11-05"}}},
     });
-    REQUIRE(InitResp.contains("result"));
+    REQUIRE(InitializeResponse.contains("result"));
 
     REQUIRE_FALSE(CallMcpTool(
                       Mcp,
@@ -372,7 +374,7 @@ TEST_CASE(
     )
                       .value("isError", true));
 
-    const auto SpawnCam = CallMcpTool(
+    const auto SpawnCamera = CallMcpTool(
         Mcp,
         6,
         "entity_spawn",
@@ -386,8 +388,8 @@ TEST_CASE(
             {"look_at", {0.0, 0.5, 0.0}},
         }
     );
-    REQUIRE_FALSE(SpawnCam.value("isError", true));
-    const std::string CamUuid = SpawnCam["structuredContent"]["uuid"].get<std::string>();
+    REQUIRE_FALSE(SpawnCamera.value("isError", true));
+    const std::string CameraUuid = SpawnCamera["structuredContent"]["uuid"].get<std::string>();
 
     // 3. Step deterministic fixed-timestep simulation 10 frames via MCP.
     const auto StepResult = CallMcpTool(Mcp, 7, "sim_step", {{"frames", 10}});
@@ -396,13 +398,13 @@ TEST_CASE(
     REQUIRE(StepResult["structuredContent"]["sim_ticks"] == 10);
 
     // Capture initial viewpoint PNG before moving camera.
-    const std::filesystem::path BeforeCamPng = CaptureDirectory / "before_cam_move.png";
+    const std::filesystem::path BeforeCameraPng = CaptureDirectory / "before_cam_move.png";
     const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", "captures/before_cam_move.png"}});
     REQUIRE_FALSE(CapBefore.value("isError", true));
-    REQUIRE(std::filesystem::exists(BeforeCamPng));
+    REQUIRE(std::filesystem::exists(BeforeCameraPng));
 
     // Physical and escaping output paths are rejected before anything is written.
-    const std::filesystem::path OutsidePng = plana::test::MakeUniqueTempPath("plana_m2_outside_capture", ".png");
+    const std::filesystem::path OutsidePng = plana::test::MakeUniqueTemporaryPath("plana_m2_outside_capture", ".png");
     for (const std::string& BadPath : {OutsidePng.generic_string(), std::string("captures/../../escape.png")}) {
         const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"output_path", BadPath}});
         INFO("output_path " << BadPath);
@@ -417,7 +419,7 @@ TEST_CASE(
                       9,
                       "entity_patch",
                       {
-                          {"uuid", CamUuid},
+                          {"uuid", CameraUuid},
                           {"components",
                            {
                                {"Transform", {{"position", {2.6, 2.5, 5.4}}}},
@@ -440,7 +442,7 @@ TEST_CASE(
     )
                       .value("isError", true));
 
-    const std::filesystem::path MovedCamPng = CaptureDirectory / "after_cam_move.png";
+    const std::filesystem::path MovedCameraPng = CaptureDirectory / "after_cam_move.png";
     const std::filesystem::path M2GoldenPath = GetM2GoldenDirectory() / "m2_agent_scene_320x240.png";
 
     const auto CapAfterFirst = CallMcpTool(
@@ -453,16 +455,16 @@ TEST_CASE(
     REQUIRE(CapAfterFirst["structuredContent"]["png_base64"].get<std::string>().size() > 256);
 
     // Verify camera move changed the rendered image significantly.
-    plana::render::ImageRgba8 ImgBefore{};
-    plana::render::ImageRgba8 ImgAfter{};
-    REQUIRE(plana::render::LoadPng(BeforeCamPng, ImgBefore));
-    REQUIRE(plana::render::LoadPng(MovedCamPng, ImgAfter));
-    const auto ViewpointDiff = plana::render::CompareGoldenImage(ImgBefore, ImgAfter);
+    plana::render::ImageRgba8 ImageBefore{};
+    plana::render::ImageRgba8 ImageAfter{};
+    REQUIRE(plana::render::LoadPng(BeforeCameraPng, ImageBefore));
+    REQUIRE(plana::render::LoadPng(MovedCameraPng, ImageAfter));
+    const auto ViewpointDiff = plana::render::CompareGoldenImage(ImageBefore, ImageAfter);
     REQUIRE_FALSE(ViewpointDiff.Passed);
 
     // Bootstrap M2 Golden Image if missing, then run in-band MCP golden verification!
     if (!std::filesystem::exists(M2GoldenPath)) {
-        REQUIRE(plana::render::SavePng(M2GoldenPath, ImgAfter));
+        REQUIRE(plana::render::SavePng(M2GoldenPath, ImageAfter));
     }
 
     const auto GoldenVerify = CallMcpTool(
@@ -487,19 +489,19 @@ TEST_CASE(
     REQUIRE(QueryResult["structuredContent"]["matched_count"] == 3);
     REQUIRE(QueryResult["structuredContent"]["component_schemas"].contains("StaticMesh"));
 
-    const auto PerfResult = CallMcpTool(Mcp, 14, "perf_snapshot", nlohmann::json::object());
-    REQUIRE_FALSE(PerfResult.value("isError", true));
-    const auto& Perf = PerfResult["structuredContent"];
-    REQUIRE(Perf["cpu_stages_ms"].contains("RenderSync"));
-    REQUIRE(Perf["gpu"]["graphics_active"] == true);
-    REQUIRE(Perf["gpu"]["draw_calls"].get<plana::u32>() >= 4);
-    REQUIRE(Perf["gpu"]["debug_lines_submitted"].get<plana::u32>() == 3);
-    REQUIRE(Perf["validation"]["error_count"] == 0);
-    REQUIRE(Perf["validation"]["warning_count"] == 0);
+    const auto PerformanceResult = CallMcpTool(Mcp, 14, "perf_snapshot", nlohmann::json::object());
+    REQUIRE_FALSE(PerformanceResult.value("isError", true));
+    const auto& Performance = PerformanceResult["structuredContent"];
+    REQUIRE(Performance["cpu_stages_ms"].contains("RenderSync"));
+    REQUIRE(Performance["gpu"]["graphics_active"] == true);
+    REQUIRE(Performance["gpu"]["draw_calls"].get<plana::u32>() >= 4);
+    REQUIRE(Performance["gpu"]["debug_lines_submitted"].get<plana::u32>() == 3);
+    REQUIRE(Performance["validation"]["error_count"] == 0);
+    REQUIRE(Performance["validation"]["warning_count"] == 0);
 
-    const auto ValStats = EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
-    REQUIRE(ValStats.ErrorCount == 0);
-    REQUIRE(ValStats.WarningCount == 0);
+    const auto ValidationStats = EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
+    REQUIRE(ValidationStats.ErrorCount == 0);
+    REQUIRE(ValidationStats.WarningCount == 0);
 
     EngineRuntime.Shutdown();
 
@@ -521,11 +523,11 @@ TEST_CASE(
 
     std::error_code Ec;
     std::filesystem::remove_all(CaptureDirectory, Ec);
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete MCP tool catalog", "[agent][mcp]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::runtime::Runtime EngineRuntime;
@@ -578,7 +580,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     REQUIRE(FoundAssetInspectEnum);
 
     // 2. Spawn valid entity, then verify failed entity.patch & entity.spawn leave it untouched!
-    const auto SpawnResp = Dispatcher.ExecuteRequest({
+    const auto SpawnResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "entity.spawn"},
@@ -592,11 +594,11 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
               }},
          }},
     });
-    REQUIRE(SpawnResp.contains("result"));
-    const std::string ActorUuid = SpawnResp["result"]["uuid"].get<std::string>();
+    REQUIRE(SpawnResponse.contains("result"));
+    const std::string ActorUuid = SpawnResponse["result"]["uuid"].get<std::string>();
 
     // Invalid second component in entity.patch must NOT apply set_name or first component!
-    const auto BadPatchResp = Dispatcher.ExecuteRequest({
+    const auto BadPatchResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "entity.patch"},
@@ -611,7 +613,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
               }},
          }},
     });
-    REQUIRE(BadPatchResp.contains("error"));
+    REQUIRE(BadPatchResponse.contains("error"));
 
     // Invalid look_at on existing UUID in entity.spawn must NOT overwrite Name or Transform!
     const auto BadRespawn = Dispatcher.ExecuteRequest({
@@ -635,27 +637,27 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         {"params", {{"uuid", ActorUuid}}},
     });
     REQUIRE(QueryActor["result"]["entities"].size() == 1u);
-    const auto& EntJson = QueryActor["result"]["entities"][0];
-    REQUIRE(EntJson["name"] == "AtomicActor");
-    REQUIRE(EntJson["tag"] == "OriginalTag");
-    REQUIRE(EntJson["components"]["Transform"]["position"][0].get<double>() == Catch::Approx(1.0));
+    const auto& EntityJson = QueryActor["result"]["entities"][0];
+    REQUIRE(EntityJson["name"] == "AtomicActor");
+    REQUIRE(EntityJson["tag"] == "OriginalTag");
+    REQUIRE(EntityJson["components"]["Transform"]["position"][0].get<double>() == Catch::Approx(1.0));
 
     EngineRuntime.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[agent][ipc][security][m7]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::runtime::Runtime Engine;
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "ipc-auth";
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-    REQUIRE(Engine.Initialize(Cfg));
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "ipc-auth";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
 
-    const std::filesystem::path TokenDirectory = plana::test::MakeUniqueTempPath("plana_agent_tokens_auth");
+    const std::filesystem::path TokenDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_tokens_auth");
     plana::agent::AgentIpcServer Server(Engine);
     REQUIRE(Server.Start({.Port = 0, .TokenDirectory = TokenDirectory.string()}));
     const plana::u16 Port = Server.GetBoundPort();
@@ -689,9 +691,9 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
         plana::agent::AgentIpcClient Unauthenticated;
         REQUIRE(Unauthenticated.ConnectUnauthenticated(Port));
         REQUIRE(Unauthenticated.SendRawRequest(SpawnEvil, Raw, Error));
-        const nlohmann::json Resp = nlohmann::json::parse(Raw);
-        REQUIRE(Resp["error"]["code"] == -32001);
-        REQUIRE(Resp["id"] == 7);
+        const nlohmann::json Response = nlohmann::json::parse(Raw);
+        REQUIRE(Response["error"]["code"] == -32001);
+        REQUIRE(Response["id"] == 7);
         REQUIRE_FALSE(Unauthenticated.SendRawRequest(SpawnEvil, Raw, Error));
     }
 
@@ -714,15 +716,15 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     plana::agent::AgentIpcClient Client;
     Client.SetTokenDirectory(TokenDirectory.string());
     REQUIRE(Client.Connect(Port));
-    nlohmann::json Resp;
-    REQUIRE(Client.Call("world.query", {{"name", "EvilBox"}}, Resp, Error));
-    REQUIRE(Resp["result"]["total_alive"] == 0);
+    nlohmann::json Response;
+    REQUIRE(Client.Call("world.query", {{"name", "EvilBox"}}, Response, Error));
+    REQUIRE(Response["result"]["total_alive"] == 0);
 
     const nlohmann::json ServerInspect = Server.Inspect();
     REQUIRE(ServerInspect["auth_required"] == true);
     REQUIRE(ServerInspect["rejected_connections"].get<plana::u64>() >= 4u);
 
-    REQUIRE(Client.Call("engine.quit", nlohmann::json::object(), Resp, Error));
+    REQUIRE(Client.Call("engine.quit", nlohmann::json::object(), Response, Error));
     OwnerPump.join();
     Client.Disconnect();
     const std::string TokenFile = Server.GetTokenFilePath();
@@ -732,27 +734,27 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
 
     std::error_code Ec;
     std::filesystem::remove_all(TokenDirectory, Ec);
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][security][m7]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
-    const std::filesystem::path TempContent = plana::test::MakeUniqueTempPath("plana_agent_vfs_paths");
-    const std::filesystem::path Outside = plana::test::MakeUniqueTempPath("plana_agent_vfs_outside");
+    const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath("plana_agent_vfs_paths");
+    const std::filesystem::path Outside = plana::test::MakeUniqueTemporaryPath("plana_agent_vfs_outside");
     std::error_code Ec;
-    std::filesystem::remove_all(TempContent, Ec);
+    std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::remove_all(Outside, Ec);
-    std::filesystem::create_directories(TempContent / "scenes", Ec);
+    std::filesystem::create_directories(TemporaryContent / "scenes", Ec);
     std::filesystem::create_directories(Outside, Ec);
 
     plana::runtime::Runtime Engine;
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Cfg.ContentRootDirectory = TempContent.generic_string();
-    REQUIRE(Engine.Initialize(Cfg));
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.ContentRootDirectory = TemporaryContent.generic_string();
+    REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("vfs_paths");
 
     plana::agent::AgentDispatcher Dispatcher(Engine);
@@ -769,7 +771,7 @@ TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][sec
     const nlohmann::json Saved = Call("scene.save", "engine://scenes/agent_ok.scene.json");
     INFO(Saved.dump());
     REQUIRE(Saved.contains("result"));
-    REQUIRE(std::filesystem::exists(TempContent / "scenes" / "agent_ok.scene.json"));
+    REQUIRE(std::filesystem::exists(TemporaryContent / "scenes" / "agent_ok.scene.json"));
     REQUIRE(Call("scene.load", "engine://scenes/agent_ok.scene.json").contains("result"));
 
     // Absolute, drive, UNC, '..' and CWD-relative physical paths are rejected for writes...
@@ -777,19 +779,19 @@ TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][sec
     const std::array<std::string, 5> BadWrites = {
         OutsideScene.generic_string(),
         "engine://scenes/../../outside.scene.json",
-        R"(C:\Windows\Temp\outside.scene.json)",
+        R"(C:\Windows\outside.scene.json)",
         "//server/share/outside.scene.json",
         "file://outside.scene.json",
     };
     for (const std::string& BadPath : BadWrites) {
-        const nlohmann::json Resp = Call("scene.save", BadPath);
-        INFO("scene.save " << BadPath << " -> " << Resp.dump());
-        REQUIRE(Resp.contains("error"));
+        const nlohmann::json Response = Call("scene.save", BadPath);
+        INFO("scene.save " << BadPath << " -> " << Response.dump());
+        REQUIRE(Response.contains("error"));
     }
     REQUIRE_FALSE(std::filesystem::exists(OutsideScene));
 
     // ...and for reads, even when the physical file exists.
-    std::filesystem::copy_file(TempContent / "scenes" / "agent_ok.scene.json", OutsideScene, Ec);
+    std::filesystem::copy_file(TemporaryContent / "scenes" / "agent_ok.scene.json", OutsideScene, Ec);
     REQUIRE(std::filesystem::exists(OutsideScene));
     const nlohmann::json LoadOutside = Call("scene.load", OutsideScene.generic_string());
     INFO(LoadOutside.dump());
@@ -802,19 +804,19 @@ TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][sec
     REQUIRE_FALSE(Engine.GetVfs().ResolveMountedWritePath("captures/shot.png").empty());
 
     Engine.Shutdown();
-    std::filesystem::remove_all(TempContent, Ec);
+    std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::remove_all(Outside, Ec);
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[agent][scene][guardrails]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
-    const std::filesystem::path TempContent = plana::test::MakeUniqueTempPath("plana_agent_scene_edits");
+    const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath("plana_agent_scene_edits");
     std::error_code Ec;
-    std::filesystem::remove_all(TempContent, Ec);
-    std::filesystem::create_directories(TempContent / "scenes", Ec);
+    std::filesystem::remove_all(TemporaryContent, Ec);
+    std::filesystem::create_directories(TemporaryContent / "scenes", Ec);
 
     // "Mover" drifts +X under KinematicMotion; "Post" stands still; "Crate" will lose a component.
     const nlohmann::json SceneJson = {
@@ -841,20 +843,20 @@ TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[a
          }},
     };
     {
-        std::ofstream Out(TempContent / "scenes" / "edits.scene.json");
+        std::ofstream Out(TemporaryContent / "scenes" / "edits.scene.json");
         Out << SceneJson.dump(2);
     }
 
     plana::runtime::Runtime Engine;
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = TempContent.generic_string();
-    Cfg.InitialScenePath = "engine://scenes/edits.scene.json";
-    Cfg.FixedTimestepSeconds = 1.0 / 60.0;
-    Cfg.DeterministicClock = true;
-    REQUIRE(Engine.Initialize(Cfg));
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = TemporaryContent.generic_string();
+    Config.InitialScenePath = "engine://scenes/edits.scene.json";
+    Config.FixedTimestepSec = 1.0 / 60.0;
+    Config.DeterministicClock = true;
+    REQUIRE(Engine.Initialize(Config));
 
     plana::agent::AgentDispatcher Dispatcher(Engine);
     const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params) {
@@ -865,8 +867,8 @@ TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[a
         REQUIRE(Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error));
         return Result;
     };
-    const auto ReadSaved = [&TempContent](const char* FileName) {
-        std::ifstream In(TempContent / "scenes" / FileName);
+    const auto ReadSaved = [&TemporaryContent](const char* FileName) {
+        std::ifstream In(TemporaryContent / "scenes" / FileName);
         return nlohmann::json::parse(In);
     };
     const auto FindSaved = [](const nlohmann::json& Root, std::string_view Name) -> const nlohmann::json* {
@@ -934,19 +936,19 @@ TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[a
     CHECK(FindSaved(ReadSaved("edits.scene.json"), "Lamp") == nullptr);
 
     Engine.Shutdown();
-    std::filesystem::remove_all(TempContent, Ec);
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    std::filesystem::remove_all(TemporaryContent, Ec);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[agent][scene][guardrails]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::runtime::Runtime Engine;
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-    REQUIRE(Engine.Initialize(Cfg));
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("parenting");
 
     plana::agent::AgentDispatcher Dispatcher(Engine);
@@ -1022,18 +1024,18 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
     ));
 
     Engine.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId", "[agent][guardrails]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::runtime::Runtime Engine;
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-    REQUIRE(Engine.Initialize(Cfg));
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("targets");
 
     plana::agent::AgentDispatcher Dispatcher(Engine);
@@ -1063,7 +1065,7 @@ TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId",
     CHECK(Invoke("entity.patch", {{"uuid", SecondUuid}, {"set_tag", "second"}}, Error));
 
     Engine.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 namespace {
@@ -1071,14 +1073,14 @@ namespace {
 // A headless runtime on a temp content root holding scenes/agent.scene.json: "Mover" drifts +X under
 // KinematicMotion, "Post" stands still with only a Transform.
 struct AgentSceneFixture {
-    std::filesystem::path TempContent;
+    std::filesystem::path TemporaryContent;
     plana::runtime::Runtime Engine;
 
-    explicit AgentSceneFixture(const char* TempName)
-        : TempContent(plana::test::MakeUniqueTempPath(TempName)) {
+    explicit AgentSceneFixture(const char* TemporaryName)
+        : TemporaryContent(plana::test::MakeUniqueTemporaryPath(TemporaryName)) {
         std::error_code Ec;
-        std::filesystem::remove_all(TempContent, Ec);
-        std::filesystem::create_directories(TempContent / "scenes", Ec);
+        std::filesystem::remove_all(TemporaryContent, Ec);
+        std::filesystem::create_directories(TemporaryContent / "scenes", Ec);
         const nlohmann::json SceneJson = {
             {"schema_version", 3},
             {"scene_name", "agent"},
@@ -1096,14 +1098,14 @@ struct AgentSceneFixture {
                   {"components", {{"Transform", {{"position", {0.0, 0.0, 5.0}}}}}}},
              }},
         };
-        std::ofstream Out(TempContent / "scenes" / "agent.scene.json");
+        std::ofstream Out(TemporaryContent / "scenes" / "agent.scene.json");
         Out << SceneJson.dump(2);
     }
 
     ~AgentSceneFixture() {
         Engine.Shutdown();
         std::error_code Ec;
-        std::filesystem::remove_all(TempContent, Ec);
+        std::filesystem::remove_all(TemporaryContent, Ec);
     }
 
     AgentSceneFixture(const AgentSceneFixture&) = delete;
@@ -1112,19 +1114,19 @@ struct AgentSceneFixture {
     AgentSceneFixture& operator=(AgentSceneFixture&&) = delete;
 
     [[nodiscard]] bool Start() {
-        plana::runtime::RuntimeConfig Cfg{};
-        Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-        Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-        Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
-        Cfg.ContentRootDirectory = TempContent.generic_string();
-        Cfg.InitialScenePath = "engine://scenes/agent.scene.json";
-        Cfg.FixedTimestepSeconds = 1.0 / 60.0;
-        Cfg.DeterministicClock = true;
-        return Engine.Initialize(Cfg);
+        plana::runtime::RuntimeConfig Config{};
+        Config.Mode = plana::runtime::RuntimeMode::Headless;
+        Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+        Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+        Config.ContentRootDirectory = TemporaryContent.generic_string();
+        Config.InitialScenePath = "engine://scenes/agent.scene.json";
+        Config.FixedTimestepSec = 1.0 / 60.0;
+        Config.DeterministicClock = true;
+        return Engine.Initialize(Config);
     }
 
     [[nodiscard]] nlohmann::json ReadSaved() const {
-        std::ifstream In(TempContent / "scenes" / "agent.scene.json");
+        std::ifstream In(TemporaryContent / "scenes" / "agent.scene.json");
         return nlohmann::json::parse(In);
     }
 };
@@ -1141,7 +1143,7 @@ struct AgentSceneFixture {
 }  // namespace
 
 TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[agent][scene][guardrails]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
     {
         AgentSceneFixture Fixture("plana_agent_changed_fields");
@@ -1217,11 +1219,11 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         CHECK((*Post)["components"]["Transform"]["position"] == nlohmann::json{0.0, 0.0, 5.0});
         CHECK((*Post)["components"]["KinematicMotion"] == nlohmann::json{{"enabled", false}});
     }
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][scene][guardrails]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
     {
         AgentSceneFixture Fixture("plana_agent_tool_kinds");
@@ -1267,11 +1269,11 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         CHECK(Fixture.Engine.GetWorld().GetSceneName() == "blank");
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
     }
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("scene.reload restarts the loaded scene from its file", "[agent][scene]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
     {
         AgentSceneFixture Fixture("plana_agent_scene_reload");
@@ -1315,15 +1317,15 @@ TEST_CASE("scene.reload restarts the loaded scene from its file", "[agent][scene
         REQUIRE(TryInvoke("scene.clear", nlohmann::json::object(), Result));
         CHECK_FALSE(TryInvoke("scene.reload", nlohmann::json::object(), Result));
     }
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("The same agent command sequence reproduces the same world", "[agent][determinism]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
-    const auto Run = [](const char* TempName) {
-        AgentSceneFixture Fixture(TempName);
+    const auto Run = [](const char* TemporaryName) {
+        AgentSceneFixture Fixture(TemporaryName);
         REQUIRE(Fixture.Start());
         plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
         const nlohmann::json Script = nlohmann::json::array({
@@ -1363,5 +1365,5 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
     CHECK(First.second == Second.second);
     CHECK(First.first == Second.first);
 
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

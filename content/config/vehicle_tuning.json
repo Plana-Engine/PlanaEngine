@@ -3,8 +3,8 @@
   "schema_version": 1,
   "profiles": {
     "offroad_suv": {
-      "aero_downforce_coeff": 0.85,
-      "aero_drag_coeff": 0.44,
+      "aero_downforce_coefficient": 0.85,
+      "aero_drag_coefficient": 0.44,
       "all_wheel_front_torque_split": 0.45,
       "angular_damping": 0.48,
       "center_of_mass_offset": [0.0, -0.34, 0.02],
@@ -63,8 +63,8 @@
       "wheel_width_m": 0.3
     },
     "sports_coupe": {
-      "aero_downforce_coeff": 1.65,
-      "aero_drag_coeff": 0.36,
+      "aero_downforce_coefficient": 1.65,
+      "aero_drag_coefficient": 0.36,
       "all_wheel_front_torque_split": 0.32,
       "angular_damping": 0.48,
       "center_of_mass_offset": [0.0, -0.3, 0.02],

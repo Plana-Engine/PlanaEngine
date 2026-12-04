@@ -30,8 +30,8 @@ bool IsSphereInFrustum(float4 Sphere) {
     [unroll]
     for (int PlaneIdx = 0; PlaneIdx < 6; ++PlaneIdx) {
         float4 Plane = Push.FrustumPlanes[PlaneIdx];
-        float SignedDist = dot(Plane.xyz, Sphere.xyz) + Plane.w;
-        if (SignedDist < -Sphere.w) {
+        float SignedDistance = dot(Plane.xyz, Sphere.xyz) + Plane.w;
+        if (SignedDistance < -Sphere.w) {
             return false;
         }
     }
@@ -46,38 +46,38 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
-    GpuInstanceData Inst =
+    GpuInstanceData Instance =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstanceIdx];
-    if (Inst.IndexCount == 0u) {
+    if (Instance.IndexCount == 0u) {
         return;
     }
 
     // AlphaMode::Blend instances are rendered in back-to-front sorted HdrTransparentPbrPass.
-    if ((Inst.Flags & InstanceFlagAlphaBlend) != 0u) {
+    if ((Instance.Flags & InstanceFlagAlphaBlend) != 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterShadowCasters) != 0u && (Inst.Flags & InstanceFlagCastShadow) == 0u) {
+    if ((Push.FilterFlags & CullFilterShadowCasters) != 0u && (Instance.Flags & InstanceFlagCastShadow) == 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterSingleSided) != 0u && (Inst.Flags & InstanceFlagDoubleSided) != 0u) {
+    if ((Push.FilterFlags & CullFilterSingleSided) != 0u && (Instance.Flags & InstanceFlagDoubleSided) != 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterDoubleSided) != 0u && (Inst.Flags & InstanceFlagDoubleSided) == 0u) {
+    if ((Push.FilterFlags & CullFilterDoubleSided) != 0u && (Instance.Flags & InstanceFlagDoubleSided) == 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterOutline) != 0u && (Inst.Flags & InstanceFlagOutline) == 0u) {
+    if ((Push.FilterFlags & CullFilterOutline) != 0u && (Instance.Flags & InstanceFlagOutline) == 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterHairStencil) != 0u && (Inst.Flags & InstanceFlagHairStencil) == 0u) {
+    if ((Push.FilterFlags & CullFilterHairStencil) != 0u && (Instance.Flags & InstanceFlagHairStencil) == 0u) {
         return;
     }
 
-    if (Push.CullingEnabled != 0u && !IsSphereInFrustum(Inst.BoundingSphere)) {
+    if (Push.CullingEnabled != 0u && !IsSphereInFrustum(Instance.BoundingSphere)) {
         return;
     }
 
@@ -87,10 +87,10 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         1u, Slot);
 
     GpuIndirectDrawCmd Cmd;
-    Cmd.IndexCount = Inst.IndexCount;
+    Cmd.IndexCount = Instance.IndexCount;
     Cmd.InstanceCount = 1u;
-    Cmd.FirstIndex = Inst.FirstIndex;
-    Cmd.VertexOffset = Inst.BaseVertex;
+    Cmd.FirstIndex = Instance.FirstIndex;
+    Cmd.VertexOffset = Instance.BaseVertex;
     Cmd.FirstInstance = InstanceIdx;
 
     OutIndirectBuffers[NonUniformResourceIndex(Push.IndirectBufferBindless)]

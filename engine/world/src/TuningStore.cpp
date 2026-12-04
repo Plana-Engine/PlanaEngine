@@ -36,7 +36,7 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
         {.Name = "PartRole", .Value = static_cast<i64>(TuningDebugView::PartRole)},
     }};
 
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<EngineTuningParams>(
             "EngineTuning",
             "Live-tunable simulation, camera, PBR, and post-processing parameters"
@@ -183,20 +183,20 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
                 "Force mesh LOD level [0..3], or -1 for automatic distance selection"
             )
             .Field(
-                "EnableAnimLodThrottling",
-                &EngineTuningParams::EnableAnimLodThrottling,
+                "EnableAnimationLodThrottling",
+                &EngineTuningParams::EnableAnimationLodThrottling,
                 core::FieldFlags::Default,
                 "Throttle distant non-player character skeletal evaluation rates"
             )
             .Field(
-                "AnimLodHalfRateDistanceM",
-                &EngineTuningParams::AnimLodHalfRateDistanceM,
+                "AnimationLodHalfRateDistanceM",
+                &EngineTuningParams::AnimationLodHalfRateDistanceM,
                 core::FieldFlags::Default,
                 "Viewer distance in meters where crowd animation steps at 1/2 rate"
             )
             .Field(
-                "AnimLodQuarterRateDistanceM",
-                &EngineTuningParams::AnimLodQuarterRateDistanceM,
+                "AnimationLodQuarterRateDistanceM",
+                &EngineTuningParams::AnimationLodQuarterRateDistanceM,
                 core::FieldFlags::Default,
                 "Viewer distance in meters where crowd animation steps at 1/4 rate"
             )
@@ -219,7 +219,7 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
                 "Square spot light shadow atlas size in texels (512..8192)"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 TuningStore::TuningStore() = default;
@@ -285,8 +285,8 @@ bool TuningStore::PatchFromJson(const nlohmann::json& PatchJson, std::string& Ou
             OutError = "'custom' tuning patch must be a JSON object";
             return false;
         }
-        for (const auto& [Key, Val] : PatchJson["custom"].items()) {
-            CustomParams[Key] = Val;
+        for (const auto& [Key, Value] : PatchJson["custom"].items()) {
+            CustomParams[Key] = Value;
         }
     }
 

@@ -31,9 +31,9 @@ core::Uuid ComputeContentHash128(std::span<const u8> Bytes) noexcept {
     u64 LaneB = BasisB ^ (static_cast<u64>(Bytes.size()) * 0x9E3779B97F4A7C15ULL);
 
     for (usize Index = 0; Index < Bytes.size(); ++Index) {
-        const auto ByteVal = static_cast<u64>(Bytes[Index]);
-        LaneA = (LaneA ^ ByteVal) * PrimeA;
-        LaneB = (LaneB ^ (ByteVal + (Index & 0xFFu))) * PrimeB;
+        const auto ByteValue = static_cast<u64>(Bytes[Index]);
+        LaneA = (LaneA ^ ByteValue) * PrimeA;
+        LaneB = (LaneB ^ (ByteValue + (Index & 0xFFu))) * PrimeB;
     }
 
     u64 High = MixAvalanche64(LaneA ^ (LaneB << 1u));
@@ -66,8 +66,8 @@ const char* AssetKindToString(AssetKind Kind) noexcept {
     }
 }
 
-const char* CookedPixelFormatToString(CookedPixelFormat Fmt) noexcept {
-    switch (Fmt) {
+const char* CookedPixelFormatToString(CookedPixelFormat PixelFormat) noexcept {
+    switch (PixelFormat) {
         case CookedPixelFormat::RGBA8Unorm:
             return "RGBA8Unorm";
         case CookedPixelFormat::RGBA8Srgb:
@@ -98,8 +98,8 @@ const char* CookedPixelFormatToString(CookedPixelFormat Fmt) noexcept {
     }
 }
 
-u32 GetCookedBytesPerPixel(CookedPixelFormat Fmt) noexcept {
-    switch (Fmt) {
+u32 GetCookedBytesPerPixel(CookedPixelFormat PixelFormat) noexcept {
+    switch (PixelFormat) {
         case CookedPixelFormat::RGBA8Unorm:
         case CookedPixelFormat::RGBA8Srgb:
         case CookedPixelFormat::RG16Float:
@@ -113,13 +113,13 @@ u32 GetCookedBytesPerPixel(CookedPixelFormat Fmt) noexcept {
     }
 }
 
-bool DecodeMaterialBinaryDesc(std::span<const u8> Payload, MaterialBinaryDesc& OutDesc) noexcept {
-    if (Payload.size() < MaterialBinaryDescMinBytes || Payload.size() > sizeof(MaterialBinaryDesc)) {
+bool DecodeMaterialBinaryDescription(std::span<const u8> Payload, MaterialBinaryDescription& OutDescription) noexcept {
+    if (Payload.size() < MaterialBinaryDescriptionMinBytes || Payload.size() > sizeof(MaterialBinaryDescription)) {
         return false;
     }
-    MaterialBinaryDesc Decoded{};
+    MaterialBinaryDescription Decoded{};
     std::memcpy(&Decoded, Payload.data(), Payload.size());
-    OutDesc = Decoded;
+    OutDescription = Decoded;
     return true;
 }
 

@@ -79,9 +79,9 @@ namespace {
     std::ranges::sort(Order, [](const OrderKey& Lhs, const OrderKey& Rhs) {
         return std::tie(Lhs.AfterPhysics, Lhs.Layer, Lhs.Index) < std::tie(Rhs.AfterPhysics, Rhs.Layer, Rhs.Index);
     });
-    Rig.EvalOrder.reserve(Order.size());
+    Rig.EvaluationOrder.reserve(Order.size());
     for (const OrderKey& Key : Order) {
-        Rig.EvalOrder.push_back(Key.Joint);
+        Rig.EvaluationOrder.push_back(Key.Joint);
     }
 
     for (const nlohmann::json& Entry : Mmd.value("ik", nlohmann::json::array())) {
@@ -93,7 +93,7 @@ namespace {
         if (!IkJoint || !Effector) {
             continue;
         }
-        asset::MmdIkChainDesc Chain{};
+        asset::MmdIkChainDescription Chain{};
         Chain.IkJoint = *IkJoint;
         Chain.EffectorJoint = *Effector;
         Chain.LoopCount = std::clamp(Entry.value("loop_count", 40u), 1u, 1024u);
@@ -109,7 +109,7 @@ namespace {
                 LinksComplete = false;
                 break;
             }
-            asset::MmdIkLinkDesc Link{.Joint = *LinkJoint};
+            asset::MmdIkLinkDescription Link{.Joint = *LinkJoint};
             if (LinkEntry.contains("limit_min") && LinkEntry.contains("limit_max")) {
                 if (!ReadVec3(LinkEntry["limit_min"], Link.LimitMin) ||
                     !ReadVec3(LinkEntry["limit_max"], Link.LimitMax)) {
@@ -134,7 +134,7 @@ namespace {
         if (!Joint || !Source || *Joint == *Source) {
             continue;
         }
-        asset::MmdAppendDesc Append{
+        asset::MmdAppendDescription Append{
             .Joint = *Joint,
             .Source = *Source,
             .Ratio = Entry.value("ratio", 1.0f),

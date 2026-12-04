@@ -32,7 +32,7 @@
 | O3DE | `AZ::Entity` + `AZ::Component`(객체) | 객체별 할당 | 컴포넌트 + EBus 메시지 | Transform 컴포넌트 부모 |
 | Stride | `Entity` + `EntityComponent`(객체) | 객체 + `EntityProcessor`가 컴포넌트를 모아 처리 [요약] | 스크립트(`SyncScript` 등)와 프로세서 | `TransformComponent` 부모 |
 | Source 2 | 서버/클라 엔티티 클래스(C++ 상속) | 객체, 스키마로 필드 메타데이터 [미확인] | 엔티티 `Think`, 입출력 이벤트(I/O) [요약] | 엔티티 부모 연결 |
-| **Plana** | 세대형 `EntityId` + `Uuid` + 값 타입 컴포넌트 | 타입별 Paged Sparse-Set | `SystemDesc` 시스템, 고정 8단계 | `TransformComponent::ParentUuid` |
+| **Plana** | 세대형 `EntityId` + `Uuid` + 값 타입 컴포넌트 | 타입별 Paged Sparse-Set | `SystemDescription` 시스템, 고정 8단계 | `TransformComponent::ParentUuid` |
 
 ### 1.2 런타임 서비스
 

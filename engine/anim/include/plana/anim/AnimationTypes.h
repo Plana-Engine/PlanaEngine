@@ -25,7 +25,7 @@ struct TwoBoneIkTarget {
     i32 RootJointIndex = -1;
     i32 MidJointIndex = -1;
     i32 EndJointIndex = -1;
-    core::Vec3 TargetModelPos{0.0f, 0.0f, 0.0f};
+    core::Vec3 TargetModelPosition{0.0f, 0.0f, 0.0f};
     core::Vec3 PoleVectorModelDirection{0.0f, 0.0f, 1.0f};
     f32 Weight = 1.0f;
 
@@ -46,7 +46,7 @@ struct LookAtIkTarget {
     i32 HeadJointIndex = -1;
     i32 LeftEyeJointIndex = -1;
     i32 RightEyeJointIndex = -1;
-    core::Vec3 TargetModelPos{0.0f, 1.6f, 2.0f};
+    core::Vec3 TargetModelPosition{0.0f, 1.6f, 2.0f};
     f32 Weight = 1.0f;
     f32 MaxYawRad = 1.308997f;  // 75 deg
     f32 MaxPitchRad = 0.872665f;  // 50 deg
@@ -73,7 +73,7 @@ struct RootMotionDelta {
     f32 YawDeltaRad = 0.0f;
 };
 
-struct AnimNotifyEvent {
+struct AnimationNotifyEvent {
     world::EntityId Entity{};
     std::string EventName;
     f32 NormalizedPhase = 0.0f;
@@ -87,7 +87,7 @@ struct RagdollLimbWorldPose {
 };
 
 // Reusable per-worker scratch buffers eliminating steady-state heap allocations in Step().
-struct AnimWorkerScratch {
+struct AnimationWorkerScratch {
     std::vector<JointLocalTransform> PoseA;
     std::vector<JointLocalTransform> PoseB;
     std::vector<JointLocalTransform> PoseC;

@@ -72,16 +72,16 @@ TEST_CASE(
     const conventions::EngineCameraOrbit Front =
         conventions::MmdCameraToEngine({0.0f, 10.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, -45.0f);
     CHECK(Front.DistanceM == Approx(3.6f));
-    const core::Vec3 FrontPos = EngineCameraPosition(Front);
-    CHECK(FrontPos.z == Approx(3.6f));
-    CHECK(FrontPos.y == Approx(0.8f));
+    const core::Vec3 FrontPosition = EngineCameraPosition(Front);
+    CHECK(FrontPosition.z == Approx(3.6f));
+    CHECK(FrontPosition.y == Approx(0.8f));
 
     // A negative X view angle tilts the view down, so the camera rises above the target (PR #175).
     const conventions::EngineCameraOrbit Down =
         conventions::MmdCameraToEngine({0.0f, 10.0f, 0.0f}, {-0.5f, 0.0f, 0.0f}, -45.0f);
-    const core::Vec3 DownPos = EngineCameraPosition(Down);
-    CHECK(DownPos.y > 0.8f + 1.0f);
-    CHECK(DownPos.z > 0.0f);
+    const core::Vec3 DownPosition = EngineCameraPosition(Down);
+    CHECK(DownPosition.y > 0.8f + 1.0f);
+    CHECK(DownPosition.z > 0.0f);
 
     // Yaw keeps its sign through the mirror and roll flips (same answer as TestVmdCooker).
     const conventions::EngineCameraOrbit Turned = conventions::MmdCameraToEngine({}, {0.1f, 0.2f, 0.3f}, -10.0f);

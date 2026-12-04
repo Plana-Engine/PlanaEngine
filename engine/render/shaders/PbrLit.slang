@@ -44,7 +44,7 @@ struct PbrVertexInput {
 
 struct PbrVertexOutput {
     float4 Position : SV_Position;
-    [[vk::location(0)]] float3 CameraRelativePos : TEXCOORD0;
+    [[vk::location(0)]] float3 CameraRelativePosition : TEXCOORD0;
     [[vk::location(1)]] float3 WorldNormal : NORMAL0;
     [[vk::location(2)]] float4 WorldTangent : TANGENT0;
     [[vk::location(3)]] float2 Uv0 : TEXCOORD1;
@@ -66,26 +66,26 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     GpuSceneGlobals Globals =
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
 
-    GpuInstanceData Inst =
+    GpuInstanceData Instance =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstIdx];
 
     float3 BasePos = Input.Position;
     float3 PrevBasePos = Input.Position;
     float3 BaseNormal = Input.Normal;
 
-    if ((Inst.Flags & InstanceFlagHasMorph) != 0u && Inst.ActiveMorphCount > 0u &&
+    if ((Instance.Flags & InstanceFlagHasMorph) != 0u && Instance.ActiveMorphCount > 0u &&
         Globals.MorphDeltaBufferBindless != 0xFFFFFFFFu &&
         Globals.ActiveMorphBufferBindless != 0xFFFFFFFFu) {
-        for (uint MIdx = 0u; MIdx < Inst.ActiveMorphCount; ++MIdx) {
+        for (uint MIndex = 0u; MIndex < Instance.ActiveMorphCount; ++MIndex) {
             GpuActiveMorphChannel Ch =
                 ActiveMorphBuffers[NonUniformResourceIndex(Globals.ActiveMorphBufferBindless)]
-                                  [Inst.ActiveMorphOffset + MIdx];
+                                  [Instance.ActiveMorphOffset + MIndex];
             GpuMorphDeltaVertex Delta =
                 MorphDeltaBuffers[NonUniformResourceIndex(Globals.MorphDeltaBufferBindless)]
-                                 [Inst.MorphDeltaBase + Ch.TargetIndex * Inst.MorphVertexStride +
+                                 [Instance.MorphDeltaBase + Ch.TargetIndex * Instance.MorphVertexStride +
                                   VertexId];
             BasePos += Delta.DeltaPos * Ch.Weight;
-            PrevBasePos += Delta.DeltaPos * Ch.PrevWeight;
+            PrevBasePos += Delta.DeltaPos * Ch.PreviousWeight;
             BaseNormal += Delta.DeltaNormal * Ch.Weight;
         }
         if (dot(BaseNormal, BaseNormal) > 1e-12) {
@@ -93,33 +93,33 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
         }
     }
 
-    float3 LocalPos = BasePos;
+    float3 LocalPosition = BasePos;
     float3 PrevLocalPos = PrevBasePos;
     float3 SkinCol0 = float3(1.0, 0.0, 0.0);
     float3 SkinCol1 = float3(0.0, 1.0, 0.0);
     float3 SkinCol2 = float3(0.0, 0.0, 1.0);
 
-    if ((Inst.Flags & InstanceFlagHasSkinning) != 0u && Inst.BoneCount > 0u &&
+    if ((Instance.Flags & InstanceFlagHasSkinning) != 0u && Instance.BoneCount > 0u &&
         Globals.SkinVertexBufferBindless != 0xFFFFFFFFu &&
         Globals.BonePaletteBufferBindless != 0xFFFFFFFFu) {
         GpuSkinVertex SkinVtx =
             SkinVertexBuffers[NonUniformResourceIndex(Globals.SkinVertexBufferBindless)]
-                             [Inst.SkinVertexBase + VertexId];
-        uint4 JIdx;
+                             [Instance.SkinVertexBase + VertexId];
+        uint4 JIndex;
         float4 JWeight;
-        UnpackSkinVertex(SkinVtx, JIdx, JWeight);
+        UnpackSkinVertex(SkinVtx, JIndex, JWeight);
 
-        uint MaxJoint = Inst.BoneCount - 1u;
-        uint4 ClampedJ = min(JIdx, uint4(MaxJoint, MaxJoint, MaxJoint, MaxJoint));
-        uint CurrBase = Inst.BonePaletteOffset;
-        uint PrevBase = Inst.PrevBonePaletteOffset;
+        uint MaxJoint = Instance.BoneCount - 1u;
+        uint4 ClampedJ = min(JIndex, uint4(MaxJoint, MaxJoint, MaxJoint, MaxJoint));
+        uint CurrBase = Instance.BonePaletteOffset;
+        uint PrevBase = Instance.PreviousBonePaletteOffset;
 
         float4x4 B0 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrBase + ClampedJ.x];
         float4x4 B1 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrBase + ClampedJ.y];
         float4x4 B2 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrBase + ClampedJ.z];
         float4x4 B3 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrBase + ClampedJ.w];
 
-        LocalPos = mul(B0, float4(BasePos, 1.0)).xyz * JWeight.x +
+        LocalPosition = mul(B0, float4(BasePos, 1.0)).xyz * JWeight.x +
                    mul(B1, float4(BasePos, 1.0)).xyz * JWeight.y +
                    mul(B2, float4(BasePos, 1.0)).xyz * JWeight.z +
                    mul(B3, float4(BasePos, 1.0)).xyz * JWeight.w;
@@ -148,14 +148,14 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
                        mul(PB3, float4(PrevBasePos, 1.0)).xyz * JWeight.w;
     }
 
-    float4 CamRelPos = mul(Inst.CameraRelativeModel, float4(LocalPos, 1.0));
-    float4 PrevCamRelPos = mul(Inst.PrevCameraRelativeModel, float4(PrevLocalPos, 1.0));
+    float4 CameraRelativePosition = mul(Instance.CameraRelativeModel, float4(LocalPosition, 1.0));
+    float4 PrevCamRelPos = mul(Instance.PreviousCameraRelativeModel, float4(PrevLocalPos, 1.0));
 
     // Extract true columns of (CameraRelativeModel * SkinMatrix) via mul(M, basis) so normals and
     // tangents transform by the exact cofactor (inverse-transpose) regardless of matrix layout.
-    float3 Col0 = mul(Inst.CameraRelativeModel, float4(SkinCol0, 0.0)).xyz;
-    float3 Col1 = mul(Inst.CameraRelativeModel, float4(SkinCol1, 0.0)).xyz;
-    float3 Col2 = mul(Inst.CameraRelativeModel, float4(SkinCol2, 0.0)).xyz;
+    float3 Col0 = mul(Instance.CameraRelativeModel, float4(SkinCol0, 0.0)).xyz;
+    float3 Col1 = mul(Instance.CameraRelativeModel, float4(SkinCol1, 0.0)).xyz;
+    float3 Col2 = mul(Instance.CameraRelativeModel, float4(SkinCol2, 0.0)).xyz;
     float3 Cof0 = cross(Col1, Col2);
     float3 Cof1 = cross(Col2, Col0);
     float3 Cof2 = cross(Col0, Col1);
@@ -169,20 +169,20 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     float4 VColor = float4(1.0, 1.0, 1.0, 1.0);
     float2 Uv1 = Input.Uv0;
     float3 OutlineLocalN = BaseNormal;
-    if ((Inst.Flags & InstanceFlagHasExtra) != 0u && Globals.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
-        // Slang SV_VertexID is 0-based relative to BaseVertex; Inst.ExtraVertexBase already
+    if ((Instance.Flags & InstanceFlagHasExtra) != 0u && Globals.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
+        // Slang SV_VertexID is 0-based relative to BaseVertex; Instance.ExtraVertexBase already
         // includes Submesh.BaseVertex.
         uint LocalVertIdx = VertexId;
         GpuExtraVertex Extra =
             ExtraVertexBuffers[NonUniformResourceIndex(Globals.ExtraVertexBufferBindless)]
-                              [Inst.ExtraVertexBase + LocalVertIdx];
-        if ((Inst.Flags & InstanceFlagColor0) != 0u) {
+                              [Instance.ExtraVertexBase + LocalVertIdx];
+        if ((Instance.Flags & InstanceFlagColor0) != 0u) {
             VColor = UnpackRgba8Unorm(Extra.Color0Rgba8);
         }
-        if ((Inst.Flags & InstanceFlagUv1) != 0u) {
+        if ((Instance.Flags & InstanceFlagUv1) != 0u) {
             Uv1 = Extra.Uv1;
         }
-        if ((Inst.Flags & InstanceFlagOutlineNormal) != 0u) {
+        if ((Instance.Flags & InstanceFlagOutlineNormal) != 0u) {
             OutlineLocalN = DecodeOctahedralNormal(Extra.CustomFlags);
         }
     }
@@ -190,40 +190,40 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     float OutlineDepthBias = 0.0;
     if (OutlinePass) {
         GpuMaterialData OutlineMat =
-            MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Inst.MaterialIndex];
+            MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
         float3 RawOutlineN =
             Cof0 * OutlineLocalN.x + Cof1 * OutlineLocalN.y + Cof2 * OutlineLocalN.z;
         float3 OutlineN = (dot(RawOutlineN, RawOutlineN) > 1e-12) ? normalize(RawOutlineN) : N;
 
         float4 OutlineParams = Globals.ToonOutlineParams;
-        float OutlineViewDepth = max(-mul(Globals.CameraRelativeView, CamRelPos).z, 0.01);
+        float OutlineViewDepth = max(-mul(Globals.CameraRelativeView, CameraRelativePosition).z, 0.01);
         // World-space size of one pixel at this depth (FOV + viewport compensated).
         float PixelWorld =
-            2.0 * Globals.CameraParams.z * OutlineViewDepth / max(Globals.ViewportSizeAndInv.y, 1.0);
+            2.0 * Globals.CameraParams.z * OutlineViewDepth / max(Globals.ViewportSizeAndInverse.y, 1.0);
         float WidthScale = max(OutlineMat.ToonParams.x, 0.0);
-        if ((Inst.Flags & InstanceFlagColor0) != 0u) {
+        if ((Instance.Flags & InstanceFlagColor0) != 0u) {
             // COLOR_0 alpha paints per-vertex outline thickness (0 = hide the line).
             WidthScale *= VColor.a;
         }
         float Fade = 1.0 - smoothstep(OutlineParams.z, max(OutlineParams.w, OutlineParams.z + 0.01),
                                       OutlineViewDepth);
         float WidthWorld = min(OutlineParams.x * PixelWorld, OutlineParams.y) * WidthScale * Fade;
-        CamRelPos.xyz += OutlineN * WidthWorld;
+        CameraRelativePosition.xyz += OutlineN * WidthWorld;
         PrevCamRelPos.xyz += OutlineN * WidthWorld;
         OutlineDepthBias = Globals.ToonOutlineColorAndBias.w;
     }
 
     PbrVertexOutput Out;
-    Out.Position = mul(Globals.CameraRelativeViewProj, CamRelPos);
+    Out.Position = mul(Globals.CameraRelativeViewProj, CameraRelativePosition);
     Out.Position.z += OutlineDepthBias * Out.Position.w;
-    Out.CameraRelativePos = CamRelPos.xyz;
+    Out.CameraRelativePosition = CameraRelativePosition.xyz;
     Out.WorldNormal = N;
     Out.WorldTangent = float4(T, HandednessSign);
-    Out.Uv0 = Input.Uv0 * Inst.UvScale;
-    Out.Uv1 = Uv1 * Inst.UvScale;
-    Out.VertexColor = VColor * Inst.TintColor;
-    Out.CurrUnjitteredClip = mul(Globals.UnjitteredViewProj, CamRelPos);
-    Out.PrevUnjitteredClip = mul(Globals.PrevUnjitteredViewProj, PrevCamRelPos);
+    Out.Uv0 = Input.Uv0 * Instance.UvScale;
+    Out.Uv1 = Uv1 * Instance.UvScale;
+    Out.VertexColor = VColor * Instance.TintColor;
+    Out.CurrUnjitteredClip = mul(Globals.UnjitteredViewProj, CameraRelativePosition);
+    Out.PrevUnjitteredClip = mul(Globals.PreviousUnjitteredViewProj, PrevCamRelPos);
     Out.InstanceIndex = InstIdx;
     return Out;
 }
@@ -274,7 +274,7 @@ float2 SampleScreenOcclusion(GpuSceneGlobals Globals, float2 FragCoord) {
         return float2(1.0, 1.0);
     }
     return BindlessTextures[NonUniformResourceIndex(Globals.ScreenOcclusionBindless)]
-        .SampleLevel(FragCoord * Globals.ViewportSizeAndInv.zw, 0.0)
+        .SampleLevel(FragCoord * Globals.ViewportSizeAndInverse.zw, 0.0)
         .rg;
 }
 
@@ -283,16 +283,16 @@ float ComputeSpecularOcclusion(float NdotV, float Ao, float Roughness) {
     return saturate(pow(NdotV + Ao, exp2(-16.0 * Roughness - 1.0)) - 1.0 + Ao);
 }
 
-float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIdx, float3 CamRelPos,
+float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 CameraRelativePosition,
                              float3 GeomNormal, float3 LightDir) {
-    if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || CascadeIdx >= Globals.CascadeCount) {
+    if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || CascadeIndex >= Globals.CascadeCount) {
         return 1.0;
     }
 
-    float CascadeScale = float(1u << CascadeIdx);
+    float CascadeScale = float(1u << CascadeIndex);
     float3 BiasedPos =
-        CamRelPos + GeomNormal * (Globals.ShadowNormalBias * CascadeScale);
-    float4 ShadowClip = mul(Globals.CascadeViewProj[CascadeIdx], float4(BiasedPos, 1.0));
+        CameraRelativePosition + GeomNormal * (Globals.ShadowNormalBias * CascadeScale);
+    float4 ShadowClip = mul(Globals.CascadeViewProj[CascadeIndex], float4(BiasedPos, 1.0));
     float3 ShadowNdc = ShadowClip.xyz / max(ShadowClip.w, 1e-6);
 
     float2 ShadowUv = float2(ShadowNdc.x * 0.5 + 0.5, 0.5 - ShadowNdc.y * 0.5);
@@ -305,9 +305,9 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIdx, float3 Ca
     // surface tan(angle) * distance deeper. A fixed NDC bias would scale with the cascade's depth range (hundreds of
     // meters) and detach shadows from their casters (a gap between a foot and its shadow).
     float TexelRadius = Globals.ShadowPcfRadius;
-    float4 ClipAlongLight = mul(Globals.CascadeViewProj[CascadeIdx], float4(BiasedPos + LightDir, 1.0));
+    float4 ClipAlongLight = mul(Globals.CascadeViewProj[CascadeIndex], float4(BiasedPos + LightDir, 1.0));
     float3 Across = normalize(cross(LightDir, (abs(LightDir.y) < 0.99) ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0)));
-    float4 ClipAcross = mul(Globals.CascadeViewProj[CascadeIdx], float4(BiasedPos + Across, 1.0));
+    float4 ClipAcross = mul(Globals.CascadeViewProj[CascadeIndex], float4(BiasedPos + Across, 1.0));
     float DepthPerMeter = abs(ClipAlongLight.z - ShadowClip.z);
     float UvPerMeter = 0.5 * length(ClipAcross.xy - ShadowClip.xy);
     float TexelMeters = (TexelRadius / 1.25) / max(UvPerMeter, 1e-6);
@@ -322,7 +322,7 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIdx, float3 Ca
         [unroll]
         for (int Dx = -1; Dx <= 1; ++Dx) {
             float2 Offset = float2(float(Dx), float(Dy)) * TexelRadius;
-            float3 Coord = float3(ShadowUv + Offset, float(CascadeIdx));
+            float3 Coord = float3(ShadowUv + Offset, float(CascadeIndex));
             Sum += BindlessShadowArrays[NonUniformResourceIndex(Globals.ShadowArrayBindless)]
                        .SampleCmpLevelZero(Coord, RefDepth);
         }
@@ -330,36 +330,36 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIdx, float3 Ca
     return Sum / 9.0;
 }
 
-float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CamRelPos, float3 GeomNormal,
+float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 GeomNormal,
                                 float3 LightDir) {
     if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || Globals.CascadeCount == 0u) {
         return 1.0;
     }
 
-    float ViewDist = length(CamRelPos);
-    uint CascadeIdx = Globals.CascadeCount - 1u;
-    if (ViewDist < Globals.CascadeSplitsViewZ.x) {
-        CascadeIdx = 0u;
-    } else if (Globals.CascadeCount > 1u && ViewDist < Globals.CascadeSplitsViewZ.y) {
-        CascadeIdx = 1u;
-    } else if (Globals.CascadeCount > 2u && ViewDist < Globals.CascadeSplitsViewZ.z) {
-        CascadeIdx = 2u;
-    } else if (Globals.CascadeCount > 3u && ViewDist < Globals.CascadeSplitsViewZ.w) {
-        CascadeIdx = 3u;
+    float ViewDistance = length(CameraRelativePosition);
+    uint CascadeIndex = Globals.CascadeCount - 1u;
+    if (ViewDistance < Globals.CascadeSplitsViewZ.x) {
+        CascadeIndex = 0u;
+    } else if (Globals.CascadeCount > 1u && ViewDistance < Globals.CascadeSplitsViewZ.y) {
+        CascadeIndex = 1u;
+    } else if (Globals.CascadeCount > 2u && ViewDistance < Globals.CascadeSplitsViewZ.z) {
+        CascadeIndex = 2u;
+    } else if (Globals.CascadeCount > 3u && ViewDistance < Globals.CascadeSplitsViewZ.w) {
+        CascadeIndex = 3u;
     } else {
         return 1.0;
     }
 
-    float Shadow = SampleShadowCascadePcf(Globals, CascadeIdx, CamRelPos, GeomNormal, LightDir);
+    float Shadow = SampleShadowCascadePcf(Globals, CascadeIndex, CameraRelativePosition, GeomNormal, LightDir);
 
     // Smooth blend across cascade boundaries (last 10% of split range)
-    float SplitEnd = Globals.CascadeSplitsViewZ[CascadeIdx];
-    float SplitStart = (CascadeIdx == 0u) ? 0.0 : Globals.CascadeSplitsViewZ[CascadeIdx - 1u];
+    float SplitEnd = Globals.CascadeSplitsViewZ[CascadeIndex];
+    float SplitStart = (CascadeIndex == 0u) ? 0.0 : Globals.CascadeSplitsViewZ[CascadeIndex - 1u];
     float BlendBand = max((SplitEnd - SplitStart) * 0.12, 0.25);
-    if (CascadeIdx + 1u < Globals.CascadeCount && (SplitEnd - ViewDist) < BlendBand) {
+    if (CascadeIndex + 1u < Globals.CascadeCount && (SplitEnd - ViewDistance) < BlendBand) {
         float NextShadow =
-            SampleShadowCascadePcf(Globals, CascadeIdx + 1u, CamRelPos, GeomNormal, LightDir);
-        float T = saturate((SplitEnd - ViewDist) / BlendBand);
+            SampleShadowCascadePcf(Globals, CascadeIndex + 1u, CameraRelativePosition, GeomNormal, LightDir);
+        float T = saturate((SplitEnd - ViewDistance) / BlendBand);
         Shadow = lerp(NextShadow, Shadow, T);
     }
 
@@ -369,10 +369,10 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CamRelPos, float
 PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFace) {
     GpuSceneGlobals Globals =
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
-    GpuInstanceData Inst =
+    GpuInstanceData Instance =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
     GpuMaterialData Mat =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Inst.MaterialIndex];
+        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
 
     float3 GeomN = normalize(Input.WorldNormal);
     float FaceSign = 1.0;
@@ -391,7 +391,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
 
     // ToonEye parallax iris: shift the albedo lookup against the view direction in tangent space.
     float2 AlbedoUv = Input.Uv0 +
-                      ComputeEyeParallaxOffset(Globals, Mat, normalize(-Input.CameraRelativePos), T, B,
+                      ComputeEyeParallaxOffset(Globals, Mat, normalize(-Input.CameraRelativePosition), T, B,
                                                GeomN);
 
     float4 AlbedoSample =
@@ -420,11 +420,11 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         Mat.EmissiveAndNormalScale.xyz;
 
     uint ShadingModel = Mat.ShadingModel;
-    if ((Inst.Flags & InstanceFlagOverrideShading) != 0u) {
-        ShadingModel = (Inst.Flags >> InstanceOverrideModelShift) & InstanceOverrideModelMask;
+    if ((Instance.Flags & InstanceFlagOverrideShading) != 0u) {
+        ShadingModel = (Instance.Flags >> InstanceOverrideModelShift) & InstanceOverrideModelMask;
     }
 
-    float3 V = normalize(-Input.CameraRelativePos);
+    float3 V = normalize(-Input.CameraRelativePosition);
     float3 L = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunIntensity = Globals.SunDirectionAndIntensity.w;
     float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunIntensity;
@@ -450,7 +450,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         Surface.B = B;
         Surface.V = V;
         Surface.L = L;
-        Surface.CameraRelativePos = Input.CameraRelativePos;
+        Surface.CameraRelativePosition = Input.CameraRelativePosition;
         Surface.Uv0 = Input.Uv0;
         Surface.FragCoord = Input.Position.xy;
         Surface.Roughness = Roughness;
@@ -472,21 +472,21 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
             GpuLocalLight KeyLight = LoadLocalLight(Globals, KeyLightIndex);
             float3 KeyL;
             float3 KeyRadiance;
-            if (!EvaluateLocalLight(KeyLight, Input.CameraRelativePos, KeyL, KeyRadiance)) {
+            if (!EvaluateLocalLight(KeyLight, Input.CameraRelativePosition, KeyL, KeyRadiance)) {
                 KeyRadiance = float3(0.0, 0.0, 0.0);
             }
-            float3 ToKey = KeyLight.PositionAndRange.xyz - Input.CameraRelativePos;
+            float3 ToKey = KeyLight.PositionAndRange.xyz - Input.CameraRelativePosition;
             Surface.L = (dot(ToKey, ToKey) > 1e-8) ? normalize(ToKey) : L;
             Surface.KeyRadiance = KeyRadiance;
             float KeySkipM = min(SelfShadowSkipM, 0.5 * length(ToKey));
-            Shadow = EvaluateLocalShadow(Globals, KeyLight, Input.CameraRelativePos + Surface.L * KeySkipM, GeomN);
+            Shadow = EvaluateLocalShadow(Globals, KeyLight, Input.CameraRelativePosition + Surface.L * KeySkipM, GeomN);
             Surface.ContactShadow = 1.0; // contact shadows are traced toward the sun only
         } else {
-            Shadow = EvaluateDirectionalShadow(Globals, Input.CameraRelativePos + L * SelfShadowSkipM, GeomN, L);
+            Shadow = EvaluateDirectionalShadow(Globals, Input.CameraRelativePosition + L * SelfShadowSkipM, GeomN, L);
         }
-        FinalHdr = EvaluateToonShading(Globals, Inst, Mat, Surface, Shadow, ToonDebugColor);
+        FinalHdr = EvaluateToonShading(Globals, Instance, Mat, Surface, Shadow, ToonDebugColor);
         if (Globals.LocalLightCount > 0u) {
-            FinalHdr += EvaluateLocalLightsToon(Globals, Input.Position.xy, Input.CameraRelativePos, N, GeomN, V,
+            FinalHdr += EvaluateLocalLightsToon(Globals, Input.Position.xy, Input.CameraRelativePosition, N, GeomN, V,
                                                 BaseColor.rgb, KeyLightIndex);
         }
     } else {
@@ -501,7 +501,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         float3 DiffuseAlbedo = BaseColor.rgb * (1.0 - Metallic);
 
         float Shadow =
-            (NdotL > 0.0) ? EvaluateDirectionalShadow(Globals, Input.CameraRelativePos, GeomN, L) * ScreenOcclusion.y
+            (NdotL > 0.0) ? EvaluateDirectionalShadow(Globals, Input.CameraRelativePosition, GeomN, L) * ScreenOcclusion.y
                           : 0.0;
 
         float D = DistributionGgx(NdotH, Roughness);
@@ -554,7 +554,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
 
         FinalHdr = DirectLighting + Ambient + Emissive;
         if (Globals.LocalLightCount > 0u) {
-            FinalHdr += EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePos, N, GeomN, V,
+            FinalHdr += EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePosition, N, GeomN, V,
                                                DiffuseAlbedo, F0, Roughness);
         }
     }
@@ -572,12 +572,12 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     } else if (Globals.DebugViewMode == DebugViewPartRole) {
         FinalHdr = (ShadingModel == ShadingModelToon) ? PartRoleDebugColor(Mat.PartRole) : float3(0.05, 0.05, 0.05);
     } else if (Globals.DebugViewMode == DebugViewCsmCascades) {
-        float ViewDist = length(Input.CameraRelativePos);
-        if (ViewDist < Globals.CascadeSplitsViewZ.x) {
+        float ViewDistance = length(Input.CameraRelativePosition);
+        if (ViewDistance < Globals.CascadeSplitsViewZ.x) {
             FinalHdr *= float3(1.2, 0.6, 0.6);
-        } else if (ViewDist < Globals.CascadeSplitsViewZ.y) {
+        } else if (ViewDistance < Globals.CascadeSplitsViewZ.y) {
             FinalHdr *= float3(0.6, 1.2, 0.6);
-        } else if (ViewDist < Globals.CascadeSplitsViewZ.z) {
+        } else if (ViewDistance < Globals.CascadeSplitsViewZ.z) {
             FinalHdr *= float3(0.6, 0.8, 1.3);
         } else {
             FinalHdr *= float3(1.2, 1.1, 0.5);
@@ -613,12 +613,12 @@ float4 FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFr
     float Alpha = saturate(Res.HdrColor.a);
     if ((Push.PassFlags & PassFlagSeeThrough) != 0u) {
         // Eyes / eyebrows blended over bangs: only while the camera looks at the front of the face.
-        GpuInstanceData Inst =
+        GpuInstanceData Instance =
             InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
         float FacingFade = 1.0;
-        if (Inst.FaceCenterAndRadius.w > 0.0) {
-            float3 ToCamera = normalize(-Inst.FaceCenterAndRadius.xyz);
-            FacingFade = smoothstep(0.05, 0.40, dot(normalize(Inst.FaceForward.xyz), ToCamera));
+        if (Instance.FaceCenterAndRadius.w > 0.0) {
+            float3 ToCamera = normalize(-Instance.FaceCenterAndRadius.xyz);
+            FacingFade = smoothstep(0.05, 0.40, dot(normalize(Instance.FaceForward.xyz), ToCamera));
         }
         Alpha *= Push.PassAlphaScale * FacingFade;
     }
@@ -630,10 +630,10 @@ float4 FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFr
 void FragmentMainDepthOnly(PbrVertexOutput Input) {
     GpuSceneGlobals Globals =
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
-    GpuInstanceData Inst =
+    GpuInstanceData Instance =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
     GpuMaterialData Mat =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Inst.MaterialIndex];
+        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
     if ((Mat.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
         float Alpha =
             BindlessTextures[NonUniformResourceIndex(Mat.AlbedoBindlessIndex)].Sample(Input.Uv0).a *
@@ -650,10 +650,10 @@ void FragmentMainDepthOnly(PbrVertexOutput Input) {
 PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
     GpuSceneGlobals Globals =
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
-    GpuInstanceData Inst =
+    GpuInstanceData Instance =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
     GpuMaterialData Mat =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Inst.MaterialIndex];
+        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
 
     float4 AlbedoSample =
         BindlessTextures[NonUniformResourceIndex(Mat.AlbedoBindlessIndex)].Sample(Input.Uv0);

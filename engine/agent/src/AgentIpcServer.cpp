@@ -39,11 +39,11 @@ namespace plana::agent {
 namespace {
 
 #if defined(_WIN32)
-std::mutex WsaInitMutex;
+std::mutex WsaInitializeMutex;
 u32 WsaRefCount = 0;
 
 bool AcquireSocketSubsystem() {
-    std::scoped_lock Lock(WsaInitMutex);
+    std::scoped_lock Lock(WsaInitializeMutex);
     if (WsaRefCount == 0) {
         WSADATA WsaData{};
         if (WSAStartup(MAKEWORD(2, 2), &WsaData) != 0) {
@@ -55,7 +55,7 @@ bool AcquireSocketSubsystem() {
 }
 
 void ReleaseSocketSubsystem() {
-    std::scoped_lock Lock(WsaInitMutex);
+    std::scoped_lock Lock(WsaInitializeMutex);
     if (WsaRefCount > 0) {
         --WsaRefCount;
         if (WsaRefCount == 0) {
@@ -70,28 +70,28 @@ bool AcquireSocketSubsystem() {
 void ReleaseSocketSubsystem() {}
 #endif
 
-void ShutdownAndCloseSocket(NativeSocket& Sock) noexcept {
-    if (Sock == InvalidNativeSocket) {
+void ShutdownAndCloseSocket(NativeSocket& Socket) noexcept {
+    if (Socket == InvalidNativeSocket) {
         return;
     }
 #if defined(_WIN32)
-    (void)shutdown(Sock, SD_BOTH);
-    (void)closesocket(Sock);
+    (void)shutdown(Socket, SD_BOTH);
+    (void)closesocket(Socket);
 #else
-    (void)shutdown(Sock, SHUT_RDWR);
-    (void)close(Sock);
+    (void)shutdown(Socket, SHUT_RDWR);
+    (void)close(Socket);
 #endif
-    Sock = InvalidNativeSocket;
+    Socket = InvalidNativeSocket;
 }
 
-bool SendAllBytes(NativeSocket Sock, const char* Data, usize TotalBytes) {
+bool SendAllBytes(NativeSocket Socket, const char* Data, usize TotalBytes) {
     usize SentTotal = 0;
     while (SentTotal < TotalBytes) {
         const usize Remaining = TotalBytes - SentTotal;
 #if defined(_WIN32)
-        const int Sent = send(Sock, Data + SentTotal, static_cast<int>(Remaining), 0);
+        const int Sent = send(Socket, Data + SentTotal, static_cast<int>(Remaining), 0);
 #else
-        const ssize_t Sent = send(Sock, Data + SentTotal, Remaining, MSG_NOSIGNAL);
+        const ssize_t Sent = send(Socket, Data + SentTotal, Remaining, MSG_NOSIGNAL);
 #endif
         if (Sent <= 0) {
             return false;
@@ -118,54 +118,54 @@ bool ExtractNextFramedMessage(std::string& Buffer, std::string& OutPayload, bool
             return false;
         }
         const std::string_view HeaderBlock(Buffer.data(), HeaderEnd);
-        usize LenKeyPos = HeaderBlock.find("Content-Length:");
-        if (LenKeyPos == std::string_view::npos) {
-            LenKeyPos = HeaderBlock.find("content-length:");
+        usize LengthKeyPosition = HeaderBlock.find("Content-Length:");
+        if (LengthKeyPosition == std::string_view::npos) {
+            LengthKeyPosition = HeaderBlock.find("content-length:");
         }
-        if (LenKeyPos == std::string_view::npos) {
+        if (LengthKeyPosition == std::string_view::npos) {
             Buffer.erase(0, HeaderEnd + 4);
             return false;
         }
-        const usize ColonPos = HeaderBlock.find(':', LenKeyPos);
-        std::string_view LenText = HeaderBlock.substr(ColonPos + 1);
-        while (!LenText.empty() && (LenText.front() == ' ' || LenText.front() == '\t')) {
-            LenText.remove_prefix(1);
+        const usize ColonPosition = HeaderBlock.find(':', LengthKeyPosition);
+        std::string_view LengthText = HeaderBlock.substr(ColonPosition + 1);
+        while (!LengthText.empty() && (LengthText.front() == ' ' || LengthText.front() == '\t')) {
+            LengthText.remove_prefix(1);
         }
-        const usize CrPos = LenText.find_first_of("\r\n");
-        if (CrPos != std::string_view::npos) {
-            LenText = LenText.substr(0, CrPos);
+        const usize CrPosition = LengthText.find_first_of("\r\n");
+        if (CrPosition != std::string_view::npos) {
+            LengthText = LengthText.substr(0, CrPosition);
         }
 
         constexpr usize MaxFrameBytes = 64ULL * 1024ULL * 1024ULL;
-        usize ContentLen = 0;
-        const auto [Ptr, Ec] = std::from_chars(LenText.data(), LenText.data() + LenText.size(), ContentLen);
-        if (Ec != std::errc{} || ContentLen > MaxFrameBytes) {
+        usize ContentLength = 0;
+        const auto [Ptr, Ec] = std::from_chars(LengthText.data(), LengthText.data() + LengthText.size(), ContentLength);
+        if (Ec != std::errc{} || ContentLength > MaxFrameBytes) {
             Buffer.erase(0, HeaderEnd + 4);
             return false;
         }
 
-        const usize TotalFrameLen = HeaderEnd + 4 + ContentLen;
-        if (Buffer.size() < TotalFrameLen) {
+        const usize TotalFrameLength = HeaderEnd + 4 + ContentLength;
+        if (Buffer.size() < TotalFrameLength) {
             return false;
         }
 
-        OutPayload = Buffer.substr(HeaderEnd + 4, ContentLen);
+        OutPayload = Buffer.substr(HeaderEnd + 4, ContentLength);
         OutUsedHeaders = true;
-        Buffer.erase(0, TotalFrameLen);
+        Buffer.erase(0, TotalFrameLength);
         return true;
     }
 
-    const usize NewlinePos = Buffer.find('\n');
-    if (NewlinePos == std::string::npos) {
+    const usize NewlinePosition = Buffer.find('\n');
+    if (NewlinePosition == std::string::npos) {
         return false;
     }
 
-    OutPayload = Buffer.substr(0, NewlinePos);
+    OutPayload = Buffer.substr(0, NewlinePosition);
     if (!OutPayload.empty() && OutPayload.back() == '\r') {
         OutPayload.pop_back();
     }
     OutUsedHeaders = false;
-    Buffer.erase(0, NewlinePos + 1);
+    Buffer.erase(0, NewlinePosition + 1);
     return !OutPayload.empty();
 }
 
@@ -255,7 +255,7 @@ struct AgentIpcServer::ImplState {
     std::vector<ClientWorkerEntry> ClientThreads;
 
     mutable std::mutex QueueMutex;
-    std::condition_variable QueueCv;
+    std::condition_variable QueueCondition;
     std::deque<std::shared_ptr<QueuedRpcItem>> PendingQueue;
     std::atomic<u64> TotalConnectionsAccepted{0};
     std::atomic<u64> RejectedConnections{0};
@@ -264,29 +264,29 @@ struct AgentIpcServer::ImplState {
         : OwnerRuntime(InRuntime)
         , Dispatcher(InRuntime) {}
 
-    void HandleClientConnection(NativeSocket ClientSock) {
-        std::string RecvBuffer;
-        RecvBuffer.reserve(4096);
+    void HandleClientConnection(NativeSocket ClientSocket) {
+        std::string ReceiveBuffer;
+        ReceiveBuffer.reserve(4096);
         std::vector<char> Chunk(4096);
         bool Authenticated = false;
 
         while (Running.load(std::memory_order_acquire)) {
 #if defined(_WIN32)
-            const int BytesRead = recv(ClientSock, Chunk.data(), static_cast<int>(Chunk.size()), 0);
+            const int BytesRead = recv(ClientSocket, Chunk.data(), static_cast<int>(Chunk.size()), 0);
 #else
-            const ssize_t BytesRead = recv(ClientSock, Chunk.data(), Chunk.size(), 0);
+            const ssize_t BytesRead = recv(ClientSocket, Chunk.data(), Chunk.size(), 0);
 #endif
             if (BytesRead <= 0) {
                 break;
             }
-            constexpr usize MaxRecvBufferBytes = 65ULL * 1024ULL * 1024ULL;
-            if (RecvBuffer.size() + static_cast<usize>(BytesRead) > MaxRecvBufferBytes) {
+            constexpr usize MaxReceiveBufferBytes = 65ULL * 1024ULL * 1024ULL;
+            if (ReceiveBuffer.size() + static_cast<usize>(BytesRead) > MaxReceiveBufferBytes) {
                 break;
             }
-            RecvBuffer.append(Chunk.data(), static_cast<usize>(BytesRead));
+            ReceiveBuffer.append(Chunk.data(), static_cast<usize>(BytesRead));
 
             // A web page can POST to 127.0.0.1; drop HTTP before any line of it reaches the parser.
-            if (!Authenticated && LooksLikeHttpRequest(RecvBuffer)) {
+            if (!Authenticated && LooksLikeHttpRequest(ReceiveBuffer)) {
                 RejectedConnections.fetch_add(1, std::memory_order_relaxed);
                 break;
             }
@@ -294,13 +294,13 @@ struct AgentIpcServer::ImplState {
             std::string Payload;
             bool UsedHeaders = false;
             bool CloseConnection = false;
-            while (ExtractNextFramedMessage(RecvBuffer, Payload, UsedHeaders)) {
+            while (ExtractNextFramedMessage(ReceiveBuffer, Payload, UsedHeaders)) {
                 if (!Authenticated) {
                     std::string AuthResponse;
                     const AuthOutcome Outcome = CheckAuthRequest(Payload, AuthToken, AuthResponse);
                     if (!AuthResponse.empty()) {
                         const std::string WireFrame = FrameResponse(AuthResponse, UsedHeaders);
-                        if (!SendAllBytes(ClientSock, WireFrame.data(), WireFrame.size())) {
+                        if (!SendAllBytes(ClientSocket, WireFrame.data(), WireFrame.size())) {
                             CloseConnection = true;
                             break;
                         }
@@ -316,7 +316,7 @@ struct AgentIpcServer::ImplState {
 
                 auto Item = std::make_shared<QueuedRpcItem>();
                 Item->RequestText = std::move(Payload);
-                std::future<std::string> RespFuture = Item->ResponsePromise.get_future();
+                std::future<std::string> ResponseFuture = Item->ResponsePromise.get_future();
 
                 {
                     std::scoped_lock Lock(QueueMutex);
@@ -325,12 +325,12 @@ struct AgentIpcServer::ImplState {
                     }
                     PendingQueue.push_back(Item);
                 }
-                QueueCv.notify_all();
+                QueueCondition.notify_all();
 
-                const std::string ResponseBody = RespFuture.get();
+                const std::string ResponseBody = ResponseFuture.get();
                 if (!ResponseBody.empty()) {
                     const std::string WireFrame = FrameResponse(ResponseBody, UsedHeaders);
-                    if (!SendAllBytes(ClientSock, WireFrame.data(), WireFrame.size())) {
+                    if (!SendAllBytes(ClientSocket, WireFrame.data(), WireFrame.size())) {
                         CloseConnection = true;
                         break;
                     }
@@ -343,23 +343,24 @@ struct AgentIpcServer::ImplState {
 
         {
             std::scoped_lock Lock(ClientsMutex);
-            auto Found = std::ranges::find(ClientSockets, ClientSock);
+            auto Found = std::ranges::find(ClientSockets, ClientSocket);
             if (Found != ClientSockets.end()) {
                 *Found = InvalidNativeSocket;
             }
         }
-        ShutdownAndCloseSocket(ClientSock);
+        ShutdownAndCloseSocket(ClientSocket);
     }
 
     void AcceptLoop() {
         while (Running.load(std::memory_order_acquire)) {
-            sockaddr_in ClientAddr{};
+            sockaddr_in ClientAddress{};
 #if defined(_WIN32)
-            int AddrLen = sizeof(ClientAddr);
+            int AddressLength = sizeof(ClientAddress);
 #else
-            socklen_t AddrLen = sizeof(ClientAddr);
+            socklen_t AddressLength = sizeof(ClientAddress);
 #endif
-            const NativeSocket Accepted = accept(ListenSocket, reinterpret_cast<sockaddr*>(&ClientAddr), &AddrLen);
+            const NativeSocket Accepted =
+                accept(ListenSocket, reinterpret_cast<sockaddr*>(&ClientAddress), &AddressLength);
             if (Accepted == InvalidNativeSocket) {
                 if (!Running.load(std::memory_order_acquire)) {
                     break;
@@ -437,17 +438,17 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
 
 #if !defined(_WIN32)
     if (RequestedPort != 0) {
-        const int ReuseOpt = 1;
-        (void)setsockopt(Impl->ListenSocket, SOL_SOCKET, SO_REUSEADDR, &ReuseOpt, sizeof(ReuseOpt));
+        const int ReuseOption = 1;
+        (void)setsockopt(Impl->ListenSocket, SOL_SOCKET, SO_REUSEADDR, &ReuseOption, sizeof(ReuseOption));
     }
 #endif
 
-    sockaddr_in BindAddr{};
-    BindAddr.sin_family = AF_INET;
-    BindAddr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    BindAddr.sin_port = htons(RequestedPort);
+    sockaddr_in BindAddress{};
+    BindAddress.sin_family = AF_INET;
+    BindAddress.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    BindAddress.sin_port = htons(RequestedPort);
 
-    if (bind(Impl->ListenSocket, reinterpret_cast<const sockaddr*>(&BindAddr), sizeof(BindAddr)) != 0) {
+    if (bind(Impl->ListenSocket, reinterpret_cast<const sockaddr*>(&BindAddress), sizeof(BindAddress)) != 0) {
         ShutdownAndCloseSocket(Impl->ListenSocket);
         ReleaseSocketSubsystem();
         Impl->SocketSubsystemAcquired = false;
@@ -455,19 +456,19 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
         return false;
     }
 
-    sockaddr_in ActualAddr{};
+    sockaddr_in ActualAddress{};
 #if defined(_WIN32)
-    int ActualLen = sizeof(ActualAddr);
+    int ActualLength = sizeof(ActualAddress);
 #else
-    socklen_t ActualLen = sizeof(ActualAddr);
+    socklen_t ActualLength = sizeof(ActualAddress);
 #endif
-    if (getsockname(Impl->ListenSocket, reinterpret_cast<sockaddr*>(&ActualAddr), &ActualLen) != 0) {
+    if (getsockname(Impl->ListenSocket, reinterpret_cast<sockaddr*>(&ActualAddress), &ActualLength) != 0) {
         ShutdownAndCloseSocket(Impl->ListenSocket);
         ReleaseSocketSubsystem();
         Impl->SocketSubsystemAcquired = false;
         return false;
     }
-    Impl->BoundPort = ntohs(ActualAddr.sin_port);
+    Impl->BoundPort = ntohs(ActualAddress.sin_port);
 
     Impl->AuthToken = Config.AuthToken.empty() ? GenerateAgentAuthToken() : Config.AuthToken;
     Impl->TokenFilePath.clear();
@@ -532,8 +533,8 @@ void AgentIpcServer::Stop() {
 
     {
         std::scoped_lock Lock(Impl->ClientsMutex);
-        for (NativeSocket& ClientSock : Impl->ClientSockets) {
-            ShutdownAndCloseSocket(ClientSock);
+        for (NativeSocket& ClientSocket : Impl->ClientSockets) {
+            ShutdownAndCloseSocket(ClientSocket);
         }
         Impl->ClientSockets.clear();
     }
@@ -548,7 +549,7 @@ void AgentIpcServer::Stop() {
             );
         }
     }
-    Impl->QueueCv.notify_all();
+    Impl->QueueCondition.notify_all();
 
     if (Impl->AcceptThread.joinable()) {
         Impl->AcceptThread.join();
@@ -633,7 +634,7 @@ u32 AgentIpcServer::ProcessPendingRequests() {
 u32 AgentIpcServer::WaitAndProcessRequests(u32 TimeoutMs) {
     {
         std::unique_lock Lock(Impl->QueueMutex);
-        Impl->QueueCv.wait_for(Lock, std::chrono::milliseconds(TimeoutMs), [this]() {
+        Impl->QueueCondition.wait_for(Lock, std::chrono::milliseconds(TimeoutMs), [this]() {
             return !Impl->PendingQueue.empty() || !Impl->Running.load(std::memory_order_acquire) ||
                 Impl->Dispatcher.IsQuitRequested() || Impl->OwnerRuntime.GetPlatform().ShouldQuit();
         });

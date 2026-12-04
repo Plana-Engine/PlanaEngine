@@ -13,10 +13,10 @@ namespace plana::cooker {
 
 namespace {
 
-std::string LowerAlnum(std::string_view Str) {
+std::string LowerAlnum(std::string_view String) {
     std::string Out;
-    Out.reserve(Str.size());
-    for (const char Ch : Str) {
+    Out.reserve(String.size());
+    for (const char Ch : String) {
         if (std::isalnum(static_cast<unsigned char>(Ch)) != 0) {
             Out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(Ch))));
         }
@@ -80,24 +80,24 @@ bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, nlohmann:
     if (!In.is_open()) {
         return false;
     }
-    const std::streamsize FileLen = In.tellg();
-    if (FileLen <= 0) {
+    const std::streamsize FileLength = In.tellg();
+    if (FileLength <= 0) {
         return false;
     }
     In.seekg(0, std::ios::beg);
 
-    if (FileLen >= 20) {
+    if (FileLength >= 20) {
         std::array<u32, 5> GlbHdr{};
         In.read(reinterpret_cast<char*>(GlbHdr.data()), sizeof(GlbHdr));
         if (In.good() && GlbHdr[0] == 0x46546C67u && GlbHdr[1] == 2u && GlbHdr[4] == 0x4E4F534Au) {
             const u32 JsonChunkBytes = GlbHdr[3];
-            if (static_cast<u64>(JsonChunkBytes) + 20u <= static_cast<u64>(FileLen)) {
-                std::string JsonStr(JsonChunkBytes, '\0');
-                In.read(JsonStr.data(), static_cast<std::streamsize>(JsonChunkBytes));
+            if (static_cast<u64>(JsonChunkBytes) + 20u <= static_cast<u64>(FileLength)) {
+                std::string JsonString(JsonChunkBytes, '\0');
+                In.read(JsonString.data(), static_cast<std::streamsize>(JsonChunkBytes));
                 if (!In) {
                     return false;
                 }
-                OutJson = nlohmann::json::parse(JsonStr, nullptr, false, true);
+                OutJson = nlohmann::json::parse(JsonString, nullptr, false, true);
                 return OutJson.is_object();
             }
             return false;
@@ -105,8 +105,8 @@ bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, nlohmann:
         In.seekg(0, std::ios::beg);
     }
 
-    std::string Text(static_cast<usize>(FileLen), '\0');
-    In.read(Text.data(), FileLen);
+    std::string Text(static_cast<usize>(FileLength), '\0');
+    In.read(Text.data(), FileLength);
     if (!In) {
         return false;
     }
@@ -123,55 +123,57 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
 
     // 1. Extract per-mesh morph target names & default weights from glTF meshes[].
     if (RawGltfJson.contains("meshes") && RawGltfJson["meshes"].is_array()) {
-        const auto& MeshesArr = RawGltfJson["meshes"];
-        Meta.MeshMorphTargetNames.resize(MeshesArr.size());
-        Meta.MeshDefaultMorphWeights.resize(MeshesArr.size());
+        const auto& MeshesArray = RawGltfJson["meshes"];
+        Meta.MeshMorphTargetNames.resize(MeshesArray.size());
+        Meta.MeshDefaultMorphWeights.resize(MeshesArray.size());
 
-        for (usize MeshIdx = 0; MeshIdx < MeshesArr.size(); ++MeshIdx) {
-            const auto& MeshJson = MeshesArr[MeshIdx];
+        for (usize MeshIndex = 0; MeshIndex < MeshesArray.size(); ++MeshIndex) {
+            const auto& MeshJson = MeshesArray[MeshIndex];
             if (!MeshJson.is_object()) {
                 continue;
             }
             usize TargetCount = 0;
-            const nlohmann::json* TargetNamesArr = nullptr;
+            const nlohmann::json* TargetNamesArray = nullptr;
             if (MeshJson.contains("extras") && MeshJson["extras"].is_object() &&
                 MeshJson["extras"].contains("targetNames") && MeshJson["extras"]["targetNames"].is_array()) {
-                TargetNamesArr = &MeshJson["extras"]["targetNames"];
+                TargetNamesArray = &MeshJson["extras"]["targetNames"];
             }
             if (MeshJson.contains("primitives") && MeshJson["primitives"].is_array()) {
-                for (const auto& PrimJson : MeshJson["primitives"]) {
-                    if (!PrimJson.is_object()) {
+                for (const auto& PrimitiveJson : MeshJson["primitives"]) {
+                    if (!PrimitiveJson.is_object()) {
                         continue;
                     }
-                    if (PrimJson.contains("targets") && PrimJson["targets"].is_array()) {
-                        TargetCount = std::max(TargetCount, PrimJson["targets"].size());
+                    if (PrimitiveJson.contains("targets") && PrimitiveJson["targets"].is_array()) {
+                        TargetCount = std::max(TargetCount, PrimitiveJson["targets"].size());
                     }
-                    if (TargetNamesArr == nullptr && PrimJson.contains("extras") && PrimJson["extras"].is_object() &&
-                        PrimJson["extras"].contains("targetNames") && PrimJson["extras"]["targetNames"].is_array()) {
-                        TargetNamesArr = &PrimJson["extras"]["targetNames"];
+                    if (TargetNamesArray == nullptr && PrimitiveJson.contains("extras") &&
+                        PrimitiveJson["extras"].is_object() && PrimitiveJson["extras"].contains("targetNames") &&
+                        PrimitiveJson["extras"]["targetNames"].is_array()) {
+                        TargetNamesArray = &PrimitiveJson["extras"]["targetNames"];
                     }
                 }
             }
 
-            if (TargetNamesArr != nullptr) {
-                TargetCount = std::max(TargetCount, TargetNamesArr->size());
+            if (TargetNamesArray != nullptr) {
+                TargetCount = std::max(TargetCount, TargetNamesArray->size());
             }
-            Meta.MeshMorphTargetNames[MeshIdx].resize(TargetCount);
-            for (usize TIdx = 0; TIdx < TargetCount; ++TIdx) {
-                if (TargetNamesArr != nullptr && TIdx < TargetNamesArr->size() && (*TargetNamesArr)[TIdx].is_string()) {
-                    Meta.MeshMorphTargetNames[MeshIdx][TIdx] = (*TargetNamesArr)[TIdx].get<std::string>();
+            Meta.MeshMorphTargetNames[MeshIndex].resize(TargetCount);
+            for (usize TIndex = 0; TIndex < TargetCount; ++TIndex) {
+                if (TargetNamesArray != nullptr && TIndex < TargetNamesArray->size() &&
+                    (*TargetNamesArray)[TIndex].is_string()) {
+                    Meta.MeshMorphTargetNames[MeshIndex][TIndex] = (*TargetNamesArray)[TIndex].get<std::string>();
                 } else {
-                    Meta.MeshMorphTargetNames[MeshIdx][TIdx] = "morph_" + std::to_string(TIdx);
+                    Meta.MeshMorphTargetNames[MeshIndex][TIndex] = "morph_" + std::to_string(TIndex);
                 }
             }
 
             if (MeshJson.contains("weights") && MeshJson["weights"].is_array()) {
-                Meta.MeshDefaultMorphWeights[MeshIdx].resize(TargetCount, 0.0f);
+                Meta.MeshDefaultMorphWeights[MeshIndex].resize(TargetCount, 0.0f);
                 const usize CopyCount = std::min(TargetCount, MeshJson["weights"].size());
-                for (usize WIdx = 0; WIdx < CopyCount; ++WIdx) {
-                    if (MeshJson["weights"][WIdx].is_number()) {
-                        const auto WVal = static_cast<f32>(MeshJson["weights"][WIdx].get<f64>());
-                        Meta.MeshDefaultMorphWeights[MeshIdx][WIdx] = std::isfinite(WVal) ? WVal : 0.0f;
+                for (usize WIndex = 0; WIndex < CopyCount; ++WIndex) {
+                    if (MeshJson["weights"][WIndex].is_number()) {
+                        const auto WValue = static_cast<f32>(MeshJson["weights"][WIndex].get<f64>());
+                        Meta.MeshDefaultMorphWeights[MeshIndex][WIndex] = std::isfinite(WValue) ? WValue : 0.0f;
                     }
                 }
             }
@@ -180,18 +182,18 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
 
     // 2. Extract material MToon hints from glTF materials[] (VRM 1.0 VRMC_materials_mtoon).
     if (RawGltfJson.contains("materials") && RawGltfJson["materials"].is_array()) {
-        const auto& MatsArr = RawGltfJson["materials"];
-        Meta.MaterialHints.resize(MatsArr.size());
-        for (usize MaterialIdx = 0; MaterialIdx < MatsArr.size(); ++MaterialIdx) {
-            const auto& MaterialJson = MatsArr[MaterialIdx];
+        const auto& MatrixArray = RawGltfJson["materials"];
+        Meta.MaterialHints.resize(MatrixArray.size());
+        for (usize MaterialIndex = 0; MaterialIndex < MatrixArray.size(); ++MaterialIndex) {
+            const auto& MaterialJson = MatrixArray[MaterialIndex];
             if (!MaterialJson.is_object() || !MaterialJson.contains("extensions") ||
                 !MaterialJson["extensions"].is_object()) {
                 continue;
             }
-            const auto& Exts = MaterialJson["extensions"];
-            if (Exts.contains("VRMC_materials_mtoon") && Exts["VRMC_materials_mtoon"].is_object()) {
-                const auto& Mtoon = Exts["VRMC_materials_mtoon"];
-                VrmMaterialHint& Hint = Meta.MaterialHints[MaterialIdx];
+            const auto& Extensions = MaterialJson["extensions"];
+            if (Extensions.contains("VRMC_materials_mtoon") && Extensions["VRMC_materials_mtoon"].is_object()) {
+                const auto& Mtoon = Extensions["VRMC_materials_mtoon"];
+                VrmMaterialHint& Hint = Meta.MaterialHints[MaterialIndex];
                 Hint.IsMToon = true;
                 Hint.CustomParams[0] = core::JsonFloatOr(Mtoon, "shadingShiftFactor", 0.0f);
                 Hint.CustomParams[1] = core::JsonFloatOr(Mtoon, "shadingToonyFactor", 0.9f);
@@ -217,44 +219,45 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
     if (!RawGltfJson.contains("extensions") || !RawGltfJson["extensions"].is_object()) {
         return Meta;
     }
-    const auto& RootExts = RawGltfJson["extensions"];
+    const auto& RootExtensions = RawGltfJson["extensions"];
 
     // 3. VRM 1.0 (VRMC_vrm)
-    if (RootExts.contains("VRMC_vrm") && RootExts["VRMC_vrm"].is_object()) {
+    if (RootExtensions.contains("VRMC_vrm") && RootExtensions["VRMC_vrm"].is_object()) {
         Meta.IsVrm1 = true;
-        const auto& Vrm1 = RootExts["VRMC_vrm"];
+        const auto& Vrm1 = RootExtensions["VRMC_vrm"];
         if (Vrm1.contains("humanoid") && Vrm1["humanoid"].is_object() && Vrm1["humanoid"].contains("humanBones") &&
             Vrm1["humanoid"]["humanBones"].is_object()) {
-            for (const auto& [BoneKey, BoneObj] : Vrm1["humanoid"]["humanBones"].items()) {
+            for (const auto& [BoneKey, BoneObject] : Vrm1["humanoid"]["humanBones"].items()) {
                 const asset::HumanoidBoneId BoneId = asset::ParseHumanoidBoneId(BoneKey);
-                if (BoneId != asset::HumanoidBoneId::Invalid && BoneObj.is_object() && BoneObj.contains("node") &&
-                    BoneObj["node"].is_number_integer()) {
-                    Meta.ExplicitBoneNodeIndices[static_cast<usize>(BoneId)] = BoneObj["node"].get<i32>();
+                if (BoneId != asset::HumanoidBoneId::Invalid && BoneObject.is_object() && BoneObject.contains("node") &&
+                    BoneObject["node"].is_number_integer()) {
+                    Meta.ExplicitBoneNodeIndices[static_cast<usize>(BoneId)] = BoneObject["node"].get<i32>();
                 }
             }
         }
 
-        auto ParseVrm1ExpressionsGroup = [&](const nlohmann::json& GroupObj, bool IsCustom) {
-            if (!GroupObj.is_object()) {
+        auto ParseVrm1ExpressionsGroup = [&](const nlohmann::json& GroupObject, bool IsCustom) {
+            if (!GroupObject.is_object()) {
                 return;
             }
-            for (const auto& [ExpKey, ExpObj] : GroupObj.items()) {
-                if (!ExpObj.is_object()) {
+            for (const auto& [ExpressionKey, ExpressionObject] : GroupObject.items()) {
+                if (!ExpressionObject.is_object()) {
                     continue;
                 }
                 VrmRawExpressionHint Hint{};
-                Hint.Preset = IsCustom ? asset::ExpressionPresetId::Invalid : asset::ParseExpressionPresetId(ExpKey);
-                Hint.CustomName = ExpKey;
-                Hint.IsBinary = core::JsonBoolOr(ExpObj, "isBinary", false);
-                if (ExpObj.contains("morphTargetBinds") && ExpObj["morphTargetBinds"].is_array()) {
-                    for (const auto& BindObj : ExpObj["morphTargetBinds"]) {
-                        if (!BindObj.is_object()) {
+                Hint.Preset =
+                    IsCustom ? asset::ExpressionPresetId::Invalid : asset::ParseExpressionPresetId(ExpressionKey);
+                Hint.CustomName = ExpressionKey;
+                Hint.IsBinary = core::JsonBoolOr(ExpressionObject, "isBinary", false);
+                if (ExpressionObject.contains("morphTargetBinds") && ExpressionObject["morphTargetBinds"].is_array()) {
+                    for (const auto& BindObject : ExpressionObject["morphTargetBinds"]) {
+                        if (!BindObject.is_object()) {
                             continue;
                         }
                         VrmRawMorphBind Bind{};
-                        Bind.NodeIndex = core::JsonIntOr(BindObj, "node", -1);
-                        Bind.MorphTargetIndex = core::JsonIntOr(BindObj, "index", -1);
-                        Bind.WeightScale = core::JsonFloatOr(BindObj, "weight", 1.0f);
+                        Bind.NodeIndex = core::JsonIntOr(BindObject, "node", -1);
+                        Bind.MorphTargetIndex = core::JsonIntOr(BindObject, "index", -1);
+                        Bind.WeightScale = core::JsonFloatOr(BindObject, "weight", 1.0f);
                         if (Bind.NodeIndex >= 0 && Bind.MorphTargetIndex >= 0 && std::isfinite(Bind.WeightScale)) {
                             Hint.MorphBinds.push_back(Bind);
                         }
@@ -277,9 +280,9 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
     }
 
     // 4. VRM 0.x (legacy "VRM" extension -> -Z forward convention)
-    if (!Meta.IsVrm1 && RootExts.contains("VRM") && RootExts["VRM"].is_object()) {
+    if (!Meta.IsVrm1 && RootExtensions.contains("VRM") && RootExtensions["VRM"].is_object()) {
         Meta.IsVrm0 = true;
-        const auto& Vrm0 = RootExts["VRM"];
+        const auto& Vrm0 = RootExtensions["VRM"];
         if (Vrm0.contains("humanoid") && Vrm0["humanoid"].is_object() && Vrm0["humanoid"].contains("humanBones") &&
             Vrm0["humanoid"]["humanBones"].is_array()) {
             for (const auto& BoneItem : Vrm0["humanoid"]["humanBones"]) {
@@ -287,10 +290,10 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
                     continue;
                 }
                 const std::string BoneName = core::JsonStringOr(BoneItem, "bone");
-                const i32 NodeIdx = core::JsonIntOr(BoneItem, "node", -1);
+                const i32 NodeIndex = core::JsonIntOr(BoneItem, "node", -1);
                 const asset::HumanoidBoneId BoneId = asset::ParseVrm0HumanoidBoneId(BoneName);
-                if (BoneId != asset::HumanoidBoneId::Invalid && NodeIdx >= 0) {
-                    Meta.ExplicitBoneNodeIndices[static_cast<usize>(BoneId)] = NodeIdx;
+                if (BoneId != asset::HumanoidBoneId::Invalid && NodeIndex >= 0) {
+                    Meta.ExplicitBoneNodeIndices[static_cast<usize>(BoneId)] = NodeIndex;
                 }
             }
         }
@@ -298,29 +301,29 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
         if (Vrm0.contains("blendShapeMaster") && Vrm0["blendShapeMaster"].is_object() &&
             Vrm0["blendShapeMaster"].contains("blendShapeGroups") &&
             Vrm0["blendShapeMaster"]["blendShapeGroups"].is_array()) {
-            for (const auto& Grp : Vrm0["blendShapeMaster"]["blendShapeGroups"]) {
-                if (!Grp.is_object()) {
+            for (const auto& Group : Vrm0["blendShapeMaster"]["blendShapeGroups"]) {
+                if (!Group.is_object()) {
                     continue;
                 }
-                const std::string PresetName = core::JsonStringOr(Grp, "presetName");
-                const std::string DisplayName = core::JsonStringOr(Grp, "name", PresetName);
+                const std::string PresetName = core::JsonStringOr(Group, "presetName");
+                const std::string DisplayName = core::JsonStringOr(Group, "name", PresetName);
                 VrmRawExpressionHint Hint{};
                 Hint.Preset = asset::ParseExpressionPresetId(PresetName);
                 if (Hint.Preset == asset::ExpressionPresetId::Invalid) {
                     Hint.Preset = asset::ParseExpressionPresetId(DisplayName);
                 }
                 Hint.CustomName = DisplayName;
-                Hint.IsBinary = core::JsonBoolOr(Grp, "isBinary", false);
-                if (Grp.contains("binds") && Grp["binds"].is_array()) {
-                    for (const auto& BindObj : Grp["binds"]) {
-                        if (!BindObj.is_object()) {
+                Hint.IsBinary = core::JsonBoolOr(Group, "isBinary", false);
+                if (Group.contains("binds") && Group["binds"].is_array()) {
+                    for (const auto& BindObject : Group["binds"]) {
+                        if (!BindObject.is_object()) {
                             continue;
                         }
                         VrmRawMorphBind Bind{};
-                        Bind.MeshIndex = core::JsonIntOr(BindObj, "mesh", -1);
-                        Bind.MorphTargetIndex = core::JsonIntOr(BindObj, "index", -1);
+                        Bind.MeshIndex = core::JsonIntOr(BindObject, "mesh", -1);
+                        Bind.MorphTargetIndex = core::JsonIntOr(BindObject, "index", -1);
                         // VRM 0.x stores weight as 0..100 percentage!
-                        Bind.WeightScale = core::JsonFloatOr(BindObj, "weight", 100.0f) * 0.01f;
+                        Bind.WeightScale = core::JsonFloatOr(BindObject, "weight", 100.0f) * 0.01f;
                         if (Bind.MeshIndex >= 0 && Bind.MorphTargetIndex >= 0 && std::isfinite(Bind.WeightScale)) {
                             Hint.MorphBinds.push_back(Bind);
                         }
@@ -335,29 +338,29 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
         if (Vrm0.contains("materialProperties") && Vrm0["materialProperties"].is_array()) {
             const auto& MaterialProperties = Vrm0["materialProperties"];
             const usize Count = std::min(Meta.MaterialHints.size(), MaterialProperties.size());
-            for (usize MaterialIdx = 0; MaterialIdx < Count; ++MaterialIdx) {
-                const auto& Prop = MaterialProperties[MaterialIdx];
+            for (usize MaterialIndex = 0; MaterialIndex < Count; ++MaterialIndex) {
+                const auto& Prop = MaterialProperties[MaterialIndex];
                 if (!Prop.is_object()) {
                     continue;
                 }
                 const std::string Shader = core::JsonStringOr(Prop, "shader");
                 if (Shader.find("MToon") != std::string::npos) {
-                    VrmMaterialHint& Hint = Meta.MaterialHints[MaterialIdx];
+                    VrmMaterialHint& Hint = Meta.MaterialHints[MaterialIndex];
                     Hint.IsMToon = true;
                     if (Prop.contains("floatProperties") && Prop["floatProperties"].is_object()) {
-                        const auto& Flt = Prop["floatProperties"];
-                        Hint.CustomParams[0] = core::JsonFloatOr(Flt, "_ShadeShift", 0.0f);
-                        Hint.CustomParams[1] = core::JsonFloatOr(Flt, "_ShadeToony", 0.9f);
-                        const i32 BlendMode = static_cast<i32>(core::JsonFloatOr(Flt, "_BlendMode", -1.0f));
+                        const auto& Float = Prop["floatProperties"];
+                        Hint.CustomParams[0] = core::JsonFloatOr(Float, "_ShadeShift", 0.0f);
+                        Hint.CustomParams[1] = core::JsonFloatOr(Float, "_ShadeToony", 0.9f);
+                        const i32 BlendMode = static_cast<i32>(core::JsonFloatOr(Float, "_BlendMode", -1.0f));
                         if (BlendMode == 1) {
                             Hint.OverrideAlphaMode = true;
                             Hint.AlphaMode = asset::MaterialAlphaMode::Mask;
-                            Hint.AlphaCutoff = core::JsonFloatOr(Flt, "_Cutoff", 0.5f);
+                            Hint.AlphaCutoff = core::JsonFloatOr(Float, "_Cutoff", 0.5f);
                         } else if (BlendMode == 2 || BlendMode == 3) {
                             Hint.OverrideAlphaMode = true;
                             Hint.AlphaMode = asset::MaterialAlphaMode::Blend;
                         }
-                        const i32 CullMode = static_cast<i32>(core::JsonFloatOr(Flt, "_CullMode", -1.0f));
+                        const i32 CullMode = static_cast<i32>(core::JsonFloatOr(Float, "_CullMode", -1.0f));
                         if (CullMode >= 0) {
                             Hint.OverrideDoubleSided = true;
                             Hint.DoubleSided = (CullMode == 0);
@@ -411,18 +414,18 @@ bool ShouldNormalizeHumanoidFromNegativeZ(
     // Build a temporary skeleton probe over all nodes to check Left vs Right X placement.
     asset::SkeletonAssetData Probe{};
     Probe.Joints.resize(NodeNames.size());
-    for (usize Idx = 0; Idx < NodeNames.size(); ++Idx) {
-        Probe.Joints[Idx].Name = NodeNames[Idx];
+    for (usize Index = 0; Index < NodeNames.size(); ++Index) {
+        Probe.Joints[Index].Name = NodeNames[Index];
     }
     const asset::HumanoidAvatarData Heuristic = asset::BuildHeuristicAvatarFromSkeleton(Probe);
 
     auto CheckLeftRightPair = [&](asset::HumanoidBoneId LeftBone, asset::HumanoidBoneId RightBone) -> i32 {
-        const i32 LIdx = Heuristic.FindJointIndex(LeftBone);
-        const i32 RIdx = Heuristic.FindJointIndex(RightBone);
-        if (LIdx >= 0 && RIdx >= 0 && std::cmp_less(LIdx, NodeGlobalBindMatrices.size()) &&
-            std::cmp_less(RIdx, NodeGlobalBindMatrices.size())) {
-            const f32 LeftX = NodeGlobalBindMatrices[static_cast<usize>(LIdx)][3].x;
-            const f32 RightX = NodeGlobalBindMatrices[static_cast<usize>(RIdx)][3].x;
+        const i32 LIndex = Heuristic.FindJointIndex(LeftBone);
+        const i32 RIndex = Heuristic.FindJointIndex(RightBone);
+        if (LIndex >= 0 && RIndex >= 0 && std::cmp_less(LIndex, NodeGlobalBindMatrices.size()) &&
+            std::cmp_less(RIndex, NodeGlobalBindMatrices.size())) {
+            const f32 LeftX = NodeGlobalBindMatrices[static_cast<usize>(LIndex)][3].x;
+            const f32 RightX = NodeGlobalBindMatrices[static_cast<usize>(RIndex)][3].x;
             const f32 DiffX = LeftX - RightX;
             if (DiffX < -0.02f) {
                 return -1;  // Facing -Z (Left is on -X)
@@ -442,6 +445,38 @@ bool ShouldNormalizeHumanoidFromNegativeZ(
     return LegVote < 0;
 }
 
+namespace {
+
+// MPFB2 / ARKit 52 blendshapes provide split eyeBlinkLeft + eyeBlinkRight rather than a
+// single combined Blink target; synthesize ExpressionPresetId::Blink so runtime auto-blink
+// and Blink sliders close both eyelids together!
+void SynthesizeCombinedBlink(asset::HumanoidAvatarData& Avatar) {
+    if (Avatar.FindExpressionPreset(asset::ExpressionPresetId::Blink) == nullptr) {
+        const asset::ExpressionBindingDescription* BlinkL =
+            Avatar.FindExpressionPreset(asset::ExpressionPresetId::BlinkLeft);
+        const asset::ExpressionBindingDescription* BlinkR =
+            Avatar.FindExpressionPreset(asset::ExpressionPresetId::BlinkRight);
+        if (BlinkL != nullptr || BlinkR != nullptr) {
+            asset::ExpressionBindingDescription CombinedBlink{};
+            CombinedBlink.Preset = asset::ExpressionPresetId::Blink;
+            CombinedBlink.CustomName = "blink";
+            if (BlinkL != nullptr) {
+                CombinedBlink.MorphBinds
+                    .insert(CombinedBlink.MorphBinds.end(), BlinkL->MorphBinds.begin(), BlinkL->MorphBinds.end());
+            }
+            if (BlinkR != nullptr) {
+                CombinedBlink.MorphBinds
+                    .insert(CombinedBlink.MorphBinds.end(), BlinkR->MorphBinds.begin(), BlinkR->MorphBinds.end());
+            }
+            if (!CombinedBlink.MorphBinds.empty()) {
+                Avatar.Expressions.push_back(std::move(CombinedBlink));
+            }
+        }
+    }
+}
+
+}  // namespace
+
 asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
     const asset::SkeletonAssetData& UnifiedSkeleton,
     const VrmExtractedMetadata& VrmMeta,
@@ -457,14 +492,14 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
     Avatar.SkeletonLogicalPath = UnifiedSkeleton.LogicalPath;
     Avatar.NormalizedFromNegativeZ = NormalizedFromNegativeZ;
 
-    std::vector<core::Mat4> BindModelMats;
-    asset::ComputeSkeletonBindModelMatrices(UnifiedSkeleton, BindModelMats);
+    std::vector<core::Mat4> BindModelMatrices;
+    asset::ComputeSkeletonBindModelMatrices(UnifiedSkeleton, BindModelMatrices);
 
     // Override with explicit VRM 1.0 / 0.x humanoid bone mappings when present.
     bool AnyExplicitVrmBone = false;
-    for (usize BoneIdx = 0; BoneIdx < asset::HumanoidBoneCount; ++BoneIdx) {
-        const i32 SrcNode = VrmMeta.ExplicitBoneNodeIndices[BoneIdx];
-        if (SrcNode < 0) {
+    for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
+        const i32 SourceNode = VrmMeta.ExplicitBoneNodeIndices[BoneIndex];
+        if (SourceNode < 0) {
             continue;
         }
         if (!AnyExplicitVrmBone) {
@@ -474,13 +509,13 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
             }
             AnyExplicitVrmBone = true;
         }
-        if (const auto FoundJ = NodeToUnifiedJointIndex.find(static_cast<usize>(SrcNode));
+        if (const auto FoundJ = NodeToUnifiedJointIndex.find(static_cast<usize>(SourceNode));
             FoundJ != NodeToUnifiedJointIndex.end() && FoundJ->second < UnifiedSkeleton.Joints.size()) {
-            const u32 JIdx = FoundJ->second;
-            asset::HumanoidBoneMapping& Slot = Avatar.Bones[BoneIdx];
-            Slot.JointIndex = static_cast<i32>(JIdx);
-            Slot.JointName = UnifiedSkeleton.Joints[JIdx].Name;
-            Slot.BindModelRotation = core::ExtractRotation(BindModelMats[JIdx]);
+            const u32 JIndex = FoundJ->second;
+            asset::HumanoidBoneMapping& Slot = Avatar.Bones[BoneIndex];
+            Slot.JointIndex = static_cast<i32>(JIndex);
+            Slot.JointName = UnifiedSkeleton.Joints[JIndex].Name;
+            Slot.BindModelRotation = core::ExtractRotation(BindModelMatrices[JIndex]);
             Slot.TPoseModelRotation = Slot.BindModelRotation;
         }
     }
@@ -493,30 +528,31 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
           asset::HumanoidBoneId::RightToes,
           asset::HumanoidBoneId::LeftFoot,
           asset::HumanoidBoneId::RightFoot}) {
-        const i32 JIdx = Avatar.FindJointIndex(FootId);
-        if (JIdx >= 0 && std::cmp_less(JIdx, BindModelMats.size())) {
-            const f32 Y = BindModelMats[static_cast<usize>(JIdx)][3].y;
+        const i32 JIndex = Avatar.FindJointIndex(FootId);
+        if (JIndex >= 0 && std::cmp_less(JIndex, BindModelMatrices.size())) {
+            const f32 Y = BindModelMatrices[static_cast<usize>(JIndex)][3].y;
             MinFootY = HasFoot ? std::min(MinFootY, Y) : Y;
             HasFoot = true;
         }
     }
     const f32 FloorBaseY = std::min(0.0f, MinFootY);
-    if (const i32 HipsIdx = Avatar.FindJointIndex(asset::HumanoidBoneId::Hips);
-        HipsIdx >= 0 && std::cmp_less(HipsIdx, BindModelMats.size())) {
-        Avatar.ReferenceHipsHeightM = std::max(0.15f, BindModelMats[static_cast<usize>(HipsIdx)][3].y - FloorBaseY);
+    if (const i32 HipsIndex = Avatar.FindJointIndex(asset::HumanoidBoneId::Hips);
+        HipsIndex >= 0 && std::cmp_less(HipsIndex, BindModelMatrices.size())) {
+        Avatar.ReferenceHipsHeightM =
+            std::max(0.15f, BindModelMatrices[static_cast<usize>(HipsIndex)][3].y - FloorBaseY);
     }
-    if (const i32 HeadIdx = Avatar.FindJointIndex(asset::HumanoidBoneId::Head);
-        HeadIdx >= 0 && std::cmp_less(HeadIdx, BindModelMats.size())) {
+    if (const i32 HeadIndex = Avatar.FindJointIndex(asset::HumanoidBoneId::Head);
+        HeadIndex >= 0 && std::cmp_less(HeadIndex, BindModelMatrices.size())) {
         Avatar.TotalHeightM = std::max(
             Avatar.ReferenceHipsHeightM + 0.30f,
-            BindModelMats[static_cast<usize>(HeadIdx)][3].y + 0.18f - FloorBaseY
+            BindModelMatrices[static_cast<usize>(HeadIndex)][3].y + 0.18f - FloorBaseY
         );
     }
 
     // Calibrate T-Pose reference rotations for non-VRM rigs whose bind pose is A-posed!
     // (VRM 1.0 & 0.x specifications mandate T-pose as the glTF rest pose already.)
     if (!VrmMeta.IsVrm0 && !VrmMeta.IsVrm1) {
-        asset::CalibrateHumanoidTPoseRotations(BindModelMats, Avatar);
+        asset::CalibrateHumanoidTPoseRotations(BindModelMatrices, Avatar);
     }
 
     Avatar.Sockets.clear();
@@ -524,58 +560,64 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
 
     // Populate Expression -> Morph Target bindings (explicit VRM first, else auto-match by name).
     if (!VrmMeta.Expressions.empty()) {
-        for (const VrmRawExpressionHint& RawExp : VrmMeta.Expressions) {
-            asset::ExpressionBindingDesc DstExp{};
-            DstExp.Preset = RawExp.Preset;
-            DstExp.CustomName = RawExp.CustomName;
-            DstExp.IsBinary = RawExp.IsBinary;
-            for (const VrmRawMorphBind& RawBind : RawExp.MorphBinds) {
-                i32 MeshIdx = RawBind.MeshIndex;
-                if (MeshIdx < 0 && RawBind.NodeIndex >= 0 && std::cmp_less(RawBind.NodeIndex, NodeToMeshIndex.size())) {
-                    MeshIdx = NodeToMeshIndex[static_cast<usize>(RawBind.NodeIndex)];
+        for (const VrmRawExpressionHint& RawExpression : VrmMeta.Expressions) {
+            asset::ExpressionBindingDescription DestinationExpression{};
+            DestinationExpression.Preset = RawExpression.Preset;
+            DestinationExpression.CustomName = RawExpression.CustomName;
+            DestinationExpression.IsBinary = RawExpression.IsBinary;
+            for (const VrmRawMorphBind& RawBind : RawExpression.MorphBinds) {
+                i32 MeshIndex = RawBind.MeshIndex;
+                if (MeshIndex < 0 && RawBind.NodeIndex >= 0 &&
+                    std::cmp_less(RawBind.NodeIndex, NodeToMeshIndex.size())) {
+                    MeshIndex = NodeToMeshIndex[static_cast<usize>(RawBind.NodeIndex)];
                 }
-                if (MeshIdx < 0 || std::cmp_greater_equal(MeshIdx, CookedMeshPaths.size()) ||
-                    CookedMeshPaths[static_cast<usize>(MeshIdx)].empty() || RawBind.MorphTargetIndex < 0) {
+                if (MeshIndex < 0 || std::cmp_greater_equal(MeshIndex, CookedMeshPaths.size()) ||
+                    CookedMeshPaths[static_cast<usize>(MeshIndex)].empty() || RawBind.MorphTargetIndex < 0) {
                     continue;
                 }
-                if (std::cmp_less(MeshIdx, CookedMeshMorphNames.size()) &&
-                    !CookedMeshMorphNames[static_cast<usize>(MeshIdx)].empty() &&
+                if (std::cmp_less(MeshIndex, CookedMeshMorphNames.size()) &&
+                    !CookedMeshMorphNames[static_cast<usize>(MeshIndex)].empty() &&
                     std::cmp_greater_equal(
                         RawBind.MorphTargetIndex,
-                        CookedMeshMorphNames[static_cast<usize>(MeshIdx)].size()
+                        CookedMeshMorphNames[static_cast<usize>(MeshIndex)].size()
                     )) {
                     continue;
                 }
-                asset::MorphTargetBindDesc Bind{};
-                Bind.MeshLogicalPath = CookedMeshPaths[static_cast<usize>(MeshIdx)];
+                asset::MorphTargetBindDescription Bind{};
+                Bind.MeshLogicalPath = CookedMeshPaths[static_cast<usize>(MeshIndex)];
                 Bind.MorphTargetIndex = RawBind.MorphTargetIndex;
                 Bind.WeightScale = RawBind.WeightScale;
-                if (std::cmp_less(MeshIdx, CookedMeshMorphNames.size()) &&
-                    std::cmp_less(RawBind.MorphTargetIndex, CookedMeshMorphNames[static_cast<usize>(MeshIdx)].size())) {
-                    Bind.MorphTargetName =
-                        CookedMeshMorphNames[static_cast<usize>(MeshIdx)][static_cast<usize>(RawBind.MorphTargetIndex)];
+                if (std::cmp_less(MeshIndex, CookedMeshMorphNames.size()) &&
+                    std::cmp_less(
+                        RawBind.MorphTargetIndex,
+                        CookedMeshMorphNames[static_cast<usize>(MeshIndex)].size()
+                    )) {
+                    Bind.MorphTargetName = CookedMeshMorphNames[static_cast<usize>(MeshIndex)]
+                                                               [static_cast<usize>(RawBind.MorphTargetIndex)];
                 }
-                DstExp.MorphBinds.push_back(std::move(Bind));
+                DestinationExpression.MorphBinds.push_back(std::move(Bind));
             }
-            if (!DstExp.MorphBinds.empty() || DstExp.Preset == asset::ExpressionPresetId::Neutral) {
-                Avatar.Expressions.push_back(std::move(DstExp));
+            if (!DestinationExpression.MorphBinds.empty() ||
+                DestinationExpression.Preset == asset::ExpressionPresetId::Neutral) {
+                Avatar.Expressions.push_back(std::move(DestinationExpression));
             }
         }
     } else {
         // Auto-bind standard morph target names on plain glTF/GLB humanoids (e.g.
         // ARKit/RPM/custom).
-        for (usize MeshIdx = 0; MeshIdx < std::min(CookedMeshPaths.size(), CookedMeshMorphNames.size()); ++MeshIdx) {
-            if (CookedMeshPaths[MeshIdx].empty()) {
+        for (usize MeshIndex = 0; MeshIndex < std::min(CookedMeshPaths.size(), CookedMeshMorphNames.size());
+             ++MeshIndex) {
+            if (CookedMeshPaths[MeshIndex].empty()) {
                 continue;
             }
-            const auto& Names = CookedMeshMorphNames[MeshIdx];
-            for (usize MorphIdx = 0; MorphIdx < Names.size(); ++MorphIdx) {
-                const asset::ExpressionPresetId Preset = MatchCommonMorphNameToPreset(Names[MorphIdx]);
+            const auto& Names = CookedMeshMorphNames[MeshIndex];
+            for (usize MorphIndex = 0; MorphIndex < Names.size(); ++MorphIndex) {
+                const asset::ExpressionPresetId Preset = MatchCommonMorphNameToPreset(Names[MorphIndex]);
                 if (Preset == asset::ExpressionPresetId::Invalid) {
                     continue;
                 }
-                asset::ExpressionBindingDesc* Found = nullptr;
-                for (asset::ExpressionBindingDesc& Existing : Avatar.Expressions) {
+                asset::ExpressionBindingDescription* Found = nullptr;
+                for (asset::ExpressionBindingDescription& Existing : Avatar.Expressions) {
                     if (Existing.Preset == Preset) {
                         Found = &Existing;
                         break;
@@ -583,7 +625,7 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
                 }
                 if (Found == nullptr) {
                     Avatar.Expressions.push_back(
-                        asset::ExpressionBindingDesc{
+                        asset::ExpressionBindingDescription{
                             .Preset = Preset,
                             .CustomName = std::string(asset::ExpressionPresetIdToString(Preset)),
                         }
@@ -591,41 +633,17 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
                     Found = &Avatar.Expressions.back();
                 }
                 Found->MorphBinds.push_back(
-                    asset::MorphTargetBindDesc{
-                        .MeshLogicalPath = CookedMeshPaths[MeshIdx],
-                        .MorphTargetName = Names[MorphIdx],
-                        .MorphTargetIndex = static_cast<i32>(MorphIdx),
+                    asset::MorphTargetBindDescription{
+                        .MeshLogicalPath = CookedMeshPaths[MeshIndex],
+                        .MorphTargetName = Names[MorphIndex],
+                        .MorphTargetIndex = static_cast<i32>(MorphIndex),
                         .WeightScale = 1.0f,
                     }
                 );
             }
         }
 
-        // MPFB2 / ARKit 52 blendshapes provide split eyeBlinkLeft + eyeBlinkRight rather than a
-        // single combined Blink target; synthesize ExpressionPresetId::Blink so runtime auto-blink
-        // and Blink sliders close both eyelids together!
-        if (Avatar.FindExpressionPreset(asset::ExpressionPresetId::Blink) == nullptr) {
-            const asset::ExpressionBindingDesc* BlinkL =
-                Avatar.FindExpressionPreset(asset::ExpressionPresetId::BlinkLeft);
-            const asset::ExpressionBindingDesc* BlinkR =
-                Avatar.FindExpressionPreset(asset::ExpressionPresetId::BlinkRight);
-            if (BlinkL != nullptr || BlinkR != nullptr) {
-                asset::ExpressionBindingDesc CombinedBlink{};
-                CombinedBlink.Preset = asset::ExpressionPresetId::Blink;
-                CombinedBlink.CustomName = "blink";
-                if (BlinkL != nullptr) {
-                    CombinedBlink.MorphBinds
-                        .insert(CombinedBlink.MorphBinds.end(), BlinkL->MorphBinds.begin(), BlinkL->MorphBinds.end());
-                }
-                if (BlinkR != nullptr) {
-                    CombinedBlink.MorphBinds
-                        .insert(CombinedBlink.MorphBinds.end(), BlinkR->MorphBinds.begin(), BlinkR->MorphBinds.end());
-                }
-                if (!CombinedBlink.MorphBinds.empty()) {
-                    Avatar.Expressions.push_back(std::move(CombinedBlink));
-                }
-            }
-        }
+        SynthesizeCombinedBlink(Avatar);
     }
 
     // Optional sidecar `<InputStem>.avatar.json` override next to source asset.

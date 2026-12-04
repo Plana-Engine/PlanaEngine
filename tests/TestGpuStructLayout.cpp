@@ -60,11 +60,11 @@ void RequireSameLayout(
     CHECK(Binding->ElementStrideBytes == CppSizeBytes);
     // A field added on one side only, or added to both but not to the list below, fails here.
     REQUIRE(Binding->ElementFields.size() == CppFields.size());
-    for (std::size_t Idx = 0; Idx < CppFields.size(); ++Idx) {
-        const plana::rhi::ReflectedStructField& Slang = Binding->ElementFields[Idx];
-        const CppField& Cpp = CppFields[Idx];
+    for (std::size_t Index = 0; Index < CppFields.size(); ++Index) {
+        const plana::rhi::ReflectedStructField& Slang = Binding->ElementFields[Index];
+        const CppField& Cpp = CppFields[Index];
         INFO(
-            "field #" << Idx << ": Slang " << Slang.Name << " @" << Slang.OffsetBytes << " (" << Slang.SizeBytes
+            "field #" << Index << ": Slang " << Slang.Name << " @" << Slang.OffsetBytes << " (" << Slang.SizeBytes
                       << " B), C++ " << Cpp.Name << " @" << Cpp.OffsetBytes << " (" << Cpp.SizeBytes << " B)"
         );
         CHECK(Slang.Name == Cpp.Name);
@@ -87,7 +87,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
         SKIP("Slang shader sources are not available next to the test content directory");
     }
 
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::rhi::ShaderCompiler Compiler;
@@ -136,8 +136,8 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
         {
             PLANA_CPP_FIELD(GpuSceneGlobals, CameraRelativeViewProj),
             PLANA_CPP_FIELD(GpuSceneGlobals, UnjitteredViewProj),
-            PLANA_CPP_FIELD(GpuSceneGlobals, PrevUnjitteredViewProj),
-            PLANA_CPP_FIELD(GpuSceneGlobals, InvViewProj),
+            PLANA_CPP_FIELD(GpuSceneGlobals, PreviousUnjitteredViewProj),
+            PLANA_CPP_FIELD(GpuSceneGlobals, InverseViewProj),
             PLANA_CPP_FIELD(GpuSceneGlobals, CascadeViewProj),
             PLANA_CPP_FIELD(GpuSceneGlobals, CascadeSplitsViewZ),
             PLANA_CPP_FIELD(GpuSceneGlobals, SunDirectionAndIntensity),
@@ -162,7 +162,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, ActiveMorphBufferBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, ScreenOcclusionBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, CameraRelativeView),
-            PLANA_CPP_FIELD(GpuSceneGlobals, ViewportSizeAndInv),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ViewportSizeAndInverse),
             PLANA_CPP_FIELD(GpuSceneGlobals, CameraParams),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonLightParams),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonSssTintAndStrength),
@@ -205,7 +205,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
         sizeof(GpuInstanceData),
         {
             PLANA_CPP_FIELD(GpuInstanceData, CameraRelativeModel),
-            PLANA_CPP_FIELD(GpuInstanceData, PrevCameraRelativeModel),
+            PLANA_CPP_FIELD(GpuInstanceData, PreviousCameraRelativeModel),
             PLANA_CPP_FIELD(GpuInstanceData, BoundingSphere),
             PLANA_CPP_FIELD(GpuInstanceData, TintColor),
             PLANA_CPP_FIELD(GpuInstanceData, FirstIndex),
@@ -217,7 +217,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuInstanceData, ExtraVertexBase),
             PLANA_CPP_FIELD(GpuInstanceData, SkinVertexBase),
             PLANA_CPP_FIELD(GpuInstanceData, BonePaletteOffset),
-            PLANA_CPP_FIELD(GpuInstanceData, PrevBonePaletteOffset),
+            PLANA_CPP_FIELD(GpuInstanceData, PreviousBonePaletteOffset),
             PLANA_CPP_FIELD(GpuInstanceData, BoneCount),
             PLANA_CPP_FIELD(GpuInstanceData, MorphDeltaBase),
             PLANA_CPP_FIELD(GpuInstanceData, MorphVertexStride),
@@ -279,5 +279,5 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
     );
 
     Compiler.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

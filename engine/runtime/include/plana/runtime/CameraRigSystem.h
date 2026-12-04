@@ -38,7 +38,7 @@ struct CameraTuningParams {
     f32 LookAheadPerMps = 0.0f;
 
     f32 ProbeSphereRadiusM = 0.22f;
-    f32 MinWallClearanceDistM = 0.45f;
+    f32 MinWallClearanceDistanceM = 0.45f;
     f32 CollisionPullInRate = 42.0f;
     f32 CollisionRecoverRate = 7.5f;
 
@@ -121,9 +121,9 @@ public:
     // Returns true if at least one active 3rd-person camera rig updated.
     [[nodiscard]] bool Step(
         world::World& TargetWorld,
-        const physics::PhysicsWorld& PhysWorld,
+        const physics::PhysicsWorld& Physics,
         const core::Vec2& LookDelta,
-        f32 DeltaSeconds
+        f32 DeltaSec
     );
 
     [[nodiscard]] nlohmann::json Inspect() const;

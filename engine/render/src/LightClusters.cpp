@@ -71,7 +71,7 @@ void BuildLightClusters(
     const f32 Near = std::max(View.NearPlane, 1.0e-3f);
     const f32 Far = std::max(View.FarPlane, Near * 1.01f);
     const LightClusterView SafeView{
-        .TanHalfFovY = View.TanHalfFovY,
+        .TangentHalfFovY = View.TangentHalfFovY,
         .AspectRatio = (View.AspectRatio > 1.0e-4f) ? View.AspectRatio : 1.0f,
         .NearPlane = Near,
         .FarPlane = Far,
@@ -95,8 +95,8 @@ void BuildLightClusters(
     for (u32 Slice = 0; Slice <= Grid.Slices; ++Slice) {
         Scratch.SliceDepths[Slice] = SliceDepth(SafeView, Slice, Grid.Slices);
     }
-    const f32 TanX = SafeView.TanHalfFovY * SafeView.AspectRatio;
-    const f32 TanY = SafeView.TanHalfFovY;
+    const f32 TangentX = SafeView.TangentHalfFovY * SafeView.AspectRatio;
+    const f32 TangentY = SafeView.TangentHalfFovY;
     for (u32 Slice = 0; Slice < Grid.Slices; ++Slice) {
         const f32 SliceNear = Scratch.SliceDepths[Slice];
         const f32 SliceFar = Scratch.SliceDepths[Slice + 1u];
@@ -105,13 +105,21 @@ void BuildLightClusters(
             const f32 NdcTop = 1.0f - (2.0f * static_cast<f32>(TileY) / static_cast<f32>(Grid.TilesY));
             const f32 NdcBottom = 1.0f - (2.0f * static_cast<f32>(TileY + 1u) / static_cast<f32>(Grid.TilesY));
             const usize Slot = ((static_cast<usize>(Slice) * Grid.TilesY) + TileY) * 2u;
-            SpanRange(NdcBottom, NdcTop, SliceNear, SliceFar, TanY, Scratch.RowY[Slot], Scratch.RowY[Slot + 1u]);
+            SpanRange(NdcBottom, NdcTop, SliceNear, SliceFar, TangentY, Scratch.RowY[Slot], Scratch.RowY[Slot + 1u]);
         }
         for (u32 TileX = 0; TileX < Grid.TilesX; ++TileX) {
             const f32 NdcLeft = -1.0f + (2.0f * static_cast<f32>(TileX) / static_cast<f32>(Grid.TilesX));
             const f32 NdcRight = -1.0f + (2.0f * static_cast<f32>(TileX + 1u) / static_cast<f32>(Grid.TilesX));
             const usize Slot = ((static_cast<usize>(Slice) * Grid.TilesX) + TileX) * 2u;
-            SpanRange(NdcLeft, NdcRight, SliceNear, SliceFar, TanX, Scratch.ColumnX[Slot], Scratch.ColumnX[Slot + 1u]);
+            SpanRange(
+                NdcLeft,
+                NdcRight,
+                SliceNear,
+                SliceFar,
+                TangentX,
+                Scratch.ColumnX[Slot],
+                Scratch.ColumnX[Slot + 1u]
+            );
         }
     }
 
@@ -131,10 +139,10 @@ void BuildLightClusters(
         // Per-axis prefilter: a sphere that touches a box overlaps it on every axis. The slack keeps the prefilter
         // conservative against rounding; SphereTouchesBox below decides exactly as a full scan would.
         const f32 Reach = (Sphere.Radius * 1.0001f) + 1.0e-5f;
-        const f32 LoX = Sphere.ViewCenter.x - Reach;
-        const f32 HiX = Sphere.ViewCenter.x + Reach;
-        const f32 LoY = Sphere.ViewCenter.y - Reach;
-        const f32 HiY = Sphere.ViewCenter.y + Reach;
+        const f32 LowX = Sphere.ViewCenter.x - Reach;
+        const f32 HighX = Sphere.ViewCenter.x + Reach;
+        const f32 LowY = Sphere.ViewCenter.y - Reach;
+        const f32 HighY = Sphere.ViewCenter.y + Reach;
         const u32 FirstSlice = DepthToSlice(Out, Grid.Slices, Depth - Sphere.Radius);
         const u32 LastSlice = DepthToSlice(Out, Grid.Slices, Depth + Sphere.Radius);
         for (u32 Slice = FirstSlice; Slice <= LastSlice; ++Slice) {
@@ -145,13 +153,13 @@ void BuildLightClusters(
             for (u32 TileY = 0; TileY < Grid.TilesY; ++TileY) {
                 const f32 MinY = Scratch.RowY[RowBase + (static_cast<usize>(TileY) * 2u)];
                 const f32 MaxY = Scratch.RowY[RowBase + (static_cast<usize>(TileY) * 2u) + 1u];
-                if (HiY < MinY || LoY > MaxY) {
+                if (HighY < MinY || LowY > MaxY) {
                     continue;
                 }
                 for (u32 TileX = 0; TileX < Grid.TilesX; ++TileX) {
                     const f32 MinX = Scratch.ColumnX[ColumnBase + (static_cast<usize>(TileX) * 2u)];
                     const f32 MaxX = Scratch.ColumnX[ColumnBase + (static_cast<usize>(TileX) * 2u) + 1u];
-                    if (HiX < MinX || LoX > MaxX) {
+                    if (HighX < MinX || LowX > MaxX) {
                         continue;
                     }
                     const ClusterBounds Box{
@@ -191,7 +199,7 @@ void BuildLightClusters(
     }
     Out.Stats.TotalIndices = Running;
     if (Out.Stats.NonEmptyClusters > 0u) {
-        Out.Stats.AvgLightsPerNonEmptyCluster =
+        Out.Stats.AverageLightsPerNonEmptyCluster =
             static_cast<f32>(Running) / static_cast<f32>(Out.Stats.NonEmptyClusters);
     }
 }

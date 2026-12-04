@@ -18,49 +18,48 @@ constexpr f64 HitchTicks = 4.0;
 
 }  // namespace
 
-FramePacer::FramePacer(f64 InTickSeconds) noexcept
-    : TickSeconds(InTickSeconds > 0.0 ? InTickSeconds : (1.0 / 60.0)) {}
+FramePacer::FramePacer(f64 InTickSec) noexcept
+    : TickSec(InTickSec > 0.0 ? InTickSec : (1.0 / 60.0)) {}
 
 void FramePacer::Reset() noexcept {
-    AverageSeconds = 0.0;
+    AverageSec = 0.0;
     AveragedFrames = 0;
-    OwedSeconds = 0.0;
-    SmoothedOwedSeconds = 0.0;
+    OwedSec = 0.0;
+    SmoothedOwedSec = 0.0;
 }
 
-f64 FramePacer::Advance(f64 MeasuredSeconds) noexcept {
-    const f64 Measured = std::max(0.0, MeasuredSeconds);
-    OwedSeconds += Measured;
-    if (Measured > TickSeconds * HitchTicks || OwedSeconds > TickSeconds * (HitchTicks + 1.0)) {
-        const f64 CatchUp = OwedSeconds;
-        OwedSeconds = 0.0;
-        SmoothedOwedSeconds = 0.0;
+f64 FramePacer::Advance(f64 MeasuredSec) noexcept {
+    const f64 Measured = std::max(0.0, MeasuredSec);
+    OwedSec += Measured;
+    if (Measured > TickSec * HitchTicks || OwedSec > TickSec * (HitchTicks + 1.0)) {
+        const f64 CatchUp = OwedSec;
+        OwedSec = 0.0;
+        SmoothedOwedSec = 0.0;
         return std::max(0.0, CatchUp);
     }
     // The first frames count equally, so the average is right after one burst instead of creeping up to it.
     AveragedFrames = std::min(AveragedFrames + 1u, 1000u);
     const f64 Weight = std::max(SmoothingWeight, 1.0 / static_cast<f64>(AveragedFrames));
-    AverageSeconds += (Measured - AverageSeconds) * Weight;
+    AverageSec += (Measured - AverageSec) * Weight;
 
-    const f64 WholeTicks = std::round(AverageSeconds / TickSeconds);
-    const f64 SnappedSeconds = WholeTicks * TickSeconds;
-    const bool Snapped =
-        WholeTicks >= 1.0 && std::abs(AverageSeconds - SnappedSeconds) <= SnappedSeconds * SnapTolerance;
+    const f64 WholeTicks = std::round(AverageSec / TickSec);
+    const f64 SnappedSec = WholeTicks * TickSec;
+    const bool Snapped = WholeTicks >= 1.0 && std::abs(AverageSec - SnappedSec) <= SnappedSec * SnapTolerance;
     f64 Advanced = 0.0;
     if (Snapped) {
-        Advanced = SnappedSeconds;
-        if (SmoothedOwedSeconds > TickSeconds * CorrectionThreshold) {
-            Advanced += TickSeconds;
-            SmoothedOwedSeconds -= TickSeconds;
-        } else if (SmoothedOwedSeconds < -TickSeconds * CorrectionThreshold) {
-            Advanced -= TickSeconds;
-            SmoothedOwedSeconds += TickSeconds;
+        Advanced = SnappedSec;
+        if (SmoothedOwedSec > TickSec * CorrectionThreshold) {
+            Advanced += TickSec;
+            SmoothedOwedSec -= TickSec;
+        } else if (SmoothedOwedSec < -TickSec * CorrectionThreshold) {
+            Advanced -= TickSec;
+            SmoothedOwedSec += TickSec;
         }
     } else {
-        Advanced = std::max(0.0, AverageSeconds + SmoothedOwedSeconds * SmoothingWeight);
+        Advanced = std::max(0.0, AverageSec + SmoothedOwedSec * SmoothingWeight);
     }
-    OwedSeconds -= Advanced;
-    SmoothedOwedSeconds += (OwedSeconds - SmoothedOwedSeconds) * SmoothingWeight;
+    OwedSec -= Advanced;
+    SmoothedOwedSec += (OwedSec - SmoothedOwedSec) * SmoothingWeight;
     return Advanced;
 }
 

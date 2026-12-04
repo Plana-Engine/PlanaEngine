@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/audio/AudioEngine.h"
 
@@ -29,16 +29,16 @@ using namespace plana;
 
 constexpr u32 SampleRate = 48000;
 constexpr u64 SampleRate64 = SampleRate;
-constexpr u64 TwelveSeconds = 12u * SampleRate64;
+constexpr u64 TwelveSec = 12u * SampleRate64;
 constexpr u32 TickFrames = 800;
 constexpr u32 ClickSpacing = SampleRate / 2u;
 // First click a little after the start so the encoder lookahead is exercised.
 constexpr u32 FirstClick = 1000u;
 
-[[nodiscard]] cooker::DecodedAudio MakeClickTrack(u32 Seconds) {
+[[nodiscard]] cooker::DecodedAudio MakeClickTrack(u32 Sec) {
     cooker::DecodedAudio Audio{};
     Audio.Channels = 2;
-    const u64 Frames = static_cast<u64>(Seconds) * SampleRate;
+    const u64 Frames = static_cast<u64>(Sec) * SampleRate;
     Audio.Samples.resize(static_cast<usize>(Frames) * 2u);
     for (u64 Frame = 0; Frame < Frames; ++Frame) {
         const f64 Time = static_cast<f64>(Frame) / SampleRate;
@@ -58,7 +58,7 @@ constexpr u32 FirstClick = 1000u;
 [[nodiscard]] std::vector<f32> ReadTicks(audio::AudioEngine& Engine, u32 Ticks) {
     std::vector<f32> All;
     std::vector<f32> Tick(static_cast<usize>(TickFrames) * 2u);
-    for (u32 Idx = 0; Idx < Ticks; ++Idx) {
+    for (u32 Index = 0; Index < Ticks; ++Index) {
         REQUIRE(Engine.ReadFrames(TickFrames, Tick) == TickFrames);
         All.insert(All.end(), Tick.begin(), Tick.end());
     }
@@ -113,7 +113,7 @@ TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][c
     const CookedTrack& Track = GetTrack();
     INFO(Track.Cooked.ErrorMessage);
     REQUIRE(Track.Cooked.Success);
-    CHECK(Track.Cooked.TotalFrames == TwelveSeconds);
+    CHECK(Track.Cooked.TotalFrames == TwelveSec);
     CHECK(Track.Cooked.PreSkipSamples > 0u);
     CHECK(static_cast<u64>(Track.Cooked.PacketCount) * asset::PaudioOpusFramesPerPacket >= Track.Cooked.TotalFrames);
     // 160 kbps stereo: about 20 KB per second.
@@ -124,11 +124,11 @@ TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][c
     CHECK(Engine.GetStreamLengthFrames(Music) == Track.Cooked.TotalFrames);
     CHECK(Engine.Inspect()["streams"][0]["source"] == "paudio");
     REQUIRE(Engine.Play(Music));
-    const std::vector<f32> Played = ReadTicks(Engine, static_cast<u32>(TwelveSeconds / TickFrames));
+    const std::vector<f32> Played = ReadTicks(Engine, static_cast<u32>(TwelveSec / TickFrames));
     CHECK(Engine.GetStreamCursorFrames(Music) == Track.Cooked.TotalFrames);
 
     // Click onsets survive the Opus round trip on the exact frame.
-    const u64 Clicks = (TwelveSeconds - FirstClick) / ClickSpacing;
+    const u64 Clicks = (TwelveSec - FirstClick) / ClickSpacing;
     const std::vector<i64> Expected = FindClicks(Track.Source.Samples, Clicks);
     const std::vector<i64> Got = FindClicks(Played, Clicks);
     REQUIRE(Got.size() == Expected.size());
@@ -140,9 +140,9 @@ TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][c
     // Overall fidelity.
     f64 Signal = 0.0;
     f64 Noise = 0.0;
-    for (usize Idx = 0; Idx < Played.size(); ++Idx) {
-        Signal += static_cast<f64>(Track.Source.Samples[Idx]) * Track.Source.Samples[Idx];
-        const f64 Diff = static_cast<f64>(Played[Idx]) - Track.Source.Samples[Idx];
+    for (usize Index = 0; Index < Played.size(); ++Index) {
+        Signal += static_cast<f64>(Track.Source.Samples[Index]) * Track.Source.Samples[Index];
+        const f64 Diff = static_cast<f64>(Played[Index]) - Track.Source.Samples[Index];
         Noise += Diff * Diff;
     }
     const f64 SnrDb = 10.0 * std::log10(Signal / std::max(Noise, 1.0e-12));
@@ -185,8 +185,8 @@ TEST_CASE("A .paudio seek gives the same samples whatever the previous position"
     const std::vector<f32> Continuous = ReadTicks(Engine, static_cast<u32>((Target / TickFrames) + 31u));
     const usize Base = static_cast<usize>(Target) * 2u;
     f32 MaxDiff = 0.0f;
-    for (usize Idx = 0; Idx < FromStart.size(); ++Idx) {
-        MaxDiff = std::max(MaxDiff, std::abs(FromStart[Idx] - Continuous[Base + Idx]));
+    for (usize Index = 0; Index < FromStart.size(); ++Index) {
+        MaxDiff = std::max(MaxDiff, std::abs(FromStart[Index] - Continuous[Base + Index]));
     }
     INFO("max diff after seek " << MaxDiff);
     CHECK(MaxDiff < 0.05f);
@@ -200,7 +200,7 @@ TEST_CASE("A .paudio seek gives the same samples whatever the previous position"
 
 TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry", "[audio][cooker][m8]") {
     // 1 second of 44.1 kHz mono WAV: resampled to 48 kHz, kept mono.
-    const std::filesystem::path Directory = test::MakeUniqueTempPath("plana_audio_cook");
+    const std::filesystem::path Directory = test::MakeUniqueTemporaryPath("plana_audio_cook");
     std::filesystem::create_directories(Directory);
     const std::filesystem::path Wav = Directory / "tone.wav";
     {

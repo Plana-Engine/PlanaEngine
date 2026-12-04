@@ -9,7 +9,7 @@
 
 namespace plana::core {
 
-void* AlignedAlloc(usize Size, usize Alignment) {
+void* AlignedAllocate(usize Size, usize Alignment) {
     if (Size == 0) {
         return nullptr;
     }
@@ -45,7 +45,7 @@ LinearAllocator::LinearAllocator(usize InCapacityBytes, usize BaseAlignment)
     : Capacity(InCapacityBytes) {
     if (InCapacityBytes > 0) {
         const usize EffectiveAlignment = std::max<usize>(BaseAlignment, alignof(std::max_align_t));
-        Buffer = static_cast<u8*>(AlignedAlloc(InCapacityBytes, EffectiveAlignment));
+        Buffer = static_cast<u8*>(AlignedAllocate(InCapacityBytes, EffectiveAlignment));
         PLANA_VERIFY(Buffer != nullptr, "Failed to allocate LinearAllocator buffer ({} bytes)", InCapacityBytes);
     }
 }
@@ -80,16 +80,16 @@ void* LinearAllocator::Allocate(usize Size, usize Alignment) noexcept {
         return nullptr;
     }
 
-    const auto BaseAddr = static_cast<usize>(reinterpret_cast<std::uintptr_t>(Buffer));
-    if (Offset > (std::numeric_limits<usize>::max() - BaseAddr)) {
+    const auto BaseAddress = static_cast<usize>(reinterpret_cast<std::uintptr_t>(Buffer));
+    if (Offset > (std::numeric_limits<usize>::max() - BaseAddress)) {
         return nullptr;
     }
-    const usize CurrentAddr = BaseAddr + Offset;
-    usize AlignedAddr = 0;
-    if (!TryAlignUp(CurrentAddr, Alignment, AlignedAddr) || AlignedAddr < BaseAddr) {
+    const usize CurrentAddress = BaseAddress + Offset;
+    usize AlignedAddress = 0;
+    if (!TryAlignUp(CurrentAddress, Alignment, AlignedAddress) || AlignedAddress < BaseAddress) {
         return nullptr;
     }
-    const usize AlignedOffset = AlignedAddr - BaseAddr;
+    const usize AlignedOffset = AlignedAddress - BaseAddress;
 
     if (AlignedOffset > Capacity || Size > (Capacity - AlignedOffset)) {
         return nullptr;
@@ -125,7 +125,7 @@ UntypedPoolAllocator::UntypedPoolAllocator(usize BlockSize, usize BlockAlignment
             Stride,
             Capacity
         );
-        Buffer = static_cast<u8*>(AlignedAlloc(Stride * Capacity, Alignment));
+        Buffer = static_cast<u8*>(AlignedAllocate(Stride * Capacity, Alignment));
         PLANA_VERIFY(Buffer != nullptr, "Failed to allocate PoolAllocator buffer");
         OccupancyBits.assign((Capacity + 63) / 64, 0ULL);
         Reset();
@@ -167,11 +167,11 @@ bool UntypedPoolAllocator::TryResolveSlotIndex(const void* Ptr, usize& OutIndex)
         return false;
     }
     const auto Base = reinterpret_cast<std::uintptr_t>(Buffer);
-    const auto Addr = reinterpret_cast<std::uintptr_t>(Ptr);
-    if (Addr < Base) {
+    const auto Address = reinterpret_cast<std::uintptr_t>(Ptr);
+    if (Address < Base) {
         return false;
     }
-    const auto ByteOffset = static_cast<usize>(Addr - Base);
+    const auto ByteOffset = static_cast<usize>(Address - Base);
     if ((ByteOffset % Stride) != 0) {
         return false;
     }
@@ -193,15 +193,15 @@ void* UntypedPoolAllocator::Allocate() noexcept {
         PLANA_ASSERT(false, "Corrupted PoolAllocator FreeHead");
         return nullptr;
     }
-    const usize WordIdx = SlotIndex / 64;
+    const usize WordIndex = SlotIndex / 64;
     const u64 BitMask = 1ULL << (SlotIndex % 64);
     PLANA_ASSERT(
-        (OccupancyBits[WordIdx] & BitMask) == 0,
+        (OccupancyBits[WordIndex] & BitMask) == 0,
         "PoolAllocator FreeHead pointed to an already-allocated slot"
     );
 
     FreeHead = Node->Next;
-    OccupancyBits[WordIdx] |= BitMask;
+    OccupancyBits[WordIndex] |= BitMask;
     ++ActiveCount;
     PeakCount = std::max(PeakCount, ActiveCount);
     return Node;
@@ -212,13 +212,13 @@ bool UntypedPoolAllocator::TryDeallocate(void* Ptr) noexcept {
     if (!TryResolveSlotIndex(Ptr, SlotIndex)) {
         return false;
     }
-    const usize WordIdx = SlotIndex / 64;
+    const usize WordIndex = SlotIndex / 64;
     const u64 BitMask = 1ULL << (SlotIndex % 64);
-    if ((OccupancyBits[WordIdx] & BitMask) == 0 || ActiveCount == 0) {
+    if ((OccupancyBits[WordIndex] & BitMask) == 0 || ActiveCount == 0) {
         return false;
     }
 
-    OccupancyBits[WordIdx] &= ~BitMask;
+    OccupancyBits[WordIndex] &= ~BitMask;
     auto* Node = static_cast<FreeNode*>(Ptr);
     Node->Next = FreeHead;
     FreeHead = Node;
@@ -258,9 +258,9 @@ bool UntypedPoolAllocator::IsAllocated(const void* Ptr) const noexcept {
     if (!TryResolveSlotIndex(Ptr, SlotIndex)) {
         return false;
     }
-    const usize WordIdx = SlotIndex / 64;
+    const usize WordIndex = SlotIndex / 64;
     const u64 BitMask = 1ULL << (SlotIndex % 64);
-    return WordIdx < OccupancyBits.size() && (OccupancyBits[WordIdx] & BitMask) != 0;
+    return WordIndex < OccupancyBits.size() && (OccupancyBits[WordIndex] & BitMask) != 0;
 }
 
 }  // namespace plana::core

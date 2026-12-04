@@ -3,8 +3,8 @@
 #include <string>
 #include <vector>
 
-#include "plana/anim/AnimComponents.h"
-#include "plana/anim/AnimTypes.h"
+#include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationTypes.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -16,13 +16,13 @@ namespace plana::anim {
 // saved to scenes, kept across scene hot reloads, shown by Inspect. AnimationSystem adds it to every
 // SkeletalMesh entity; its private per-entity table keeps only rebuildable caches (asset leases, joint indices,
 // skinning matrices, the SpringBone rig), so that table can be dropped at any time without changing the result.
-struct AnimRuntimeComponent {
+struct AnimationRuntimeComponent {
     // Locomotion / graph state machine.
     bool StateInitialized = false;
-    LocomotionAnimState ActiveState = LocomotionAnimState::Grounded;
+    LocomotionAnimationState ActiveState = LocomotionAnimationState::Grounded;
     std::string ActiveCustomStateName;
     f32 StateTransitionElapsed = 1.0f;
-    f32 StateLocalTimeSeconds = 0.0f;
+    f32 StateLocalTimeSec = 0.0f;
     std::string ActiveUpperBodyAction;
 
     // Last evaluated local pose (the crossfade source and, while ragdoll-driven, the held pose), and the pose
@@ -35,12 +35,12 @@ struct AnimRuntimeComponent {
     std::vector<core::Mat4> ModelSpaceMatrices;
 
     // Root motion: previous sample time of the active clip and the delta waiting for the physics hand-off.
-    bool HasPrevRootSample = false;
-    f32 PrevRootSampleTime = 0.0f;
+    bool HasPreviousRootSample = false;
+    f32 PreviousRootSampleTime = 0.0f;
     RootMotionDelta PendingRootMotion{};
 
     // Simulated time skipped by distance-based update throttling, applied on the next evaluated tick.
-    f32 AccumulatedThrottleDt = 0.0f;
+    f32 AccumulatedThrottleSec = 0.0f;
 
     SpringBoneSimState SpringSim;
 

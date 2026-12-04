@@ -26,16 +26,16 @@ using namespace plana;
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-audio-clock-test";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.FixedTimestepSeconds = 1.0 / 60.0;
-    Cfg.DeterministicClock = true;
-    Cfg.EnableHotReload = false;
-    return Cfg;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-audio-clock-test";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.FixedTimestepSec = 1.0 / 60.0;
+    Config.DeterministicClock = true;
+    Config.EnableHotReload = false;
+    return Config;
 }
 
 [[nodiscard]] u64 ClockFrames(runtime::Runtime& Engine) {
@@ -69,7 +69,7 @@ TEST_CASE("Audio clock covers whole ticks and carries fractions", "[audio][m8]")
 }
 
 TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", "[runtime][audio][m8]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
@@ -122,11 +122,11 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     Engine.Shutdown();
     CHECK_FALSE(Engine.GetAudio().IsInitialized());
     CHECK(Engine.GetWorld().TryGetResource<world::AudioClock>() == nullptr);
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Two identical runs end on the same audio clock and stream position", "[runtime][audio][m8]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     const auto Run = [](u64& OutClock, u64& OutCursor) {
@@ -155,5 +155,5 @@ TEST_CASE("Two identical runs end on the same audio clock and stream position", 
     CHECK(ClockA == ClockB);
     CHECK(CursorA == 12345u + (11u * 800u));
     CHECK(CursorA == CursorB);
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

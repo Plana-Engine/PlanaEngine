@@ -49,18 +49,18 @@ struct CaptureCase {
 // game module all run while capturing (the same opening as the M4 1,000-frame replay).
 [[nodiscard]] std::vector<platform::InputFrame> BuildInputScript() {
     std::vector<platform::InputFrame> Script(FrameCount);
-    for (usize Idx = 0; Idx < Script.size(); ++Idx) {
-        platform::InputFrame& Frame = Script[Idx];
-        Frame.Tick = Idx;
-        Frame.DeltaSeconds = 1.0f / 60.0f;
-        if (Idx < 35u) {
+    for (usize Index = 0; Index < Script.size(); ++Index) {
+        platform::InputFrame& Frame = Script[Index];
+        Frame.Tick = Index;
+        Frame.DeltaSec = 1.0f / 60.0f;
+        if (Index < 35u) {
             Frame.LookDelta = core::Vec2{0.6f, -0.1f};
-            if (Idx == 10u) {
+            if (Index == 10u) {
                 Frame.SetButtonDown(platform::InputButton::Jump, true);
             }
-        } else if (Idx == 45u) {
+        } else if (Index == 45u) {
             Frame.SetButtonDown(platform::InputButton::Interact, true);
-        } else if (Idx >= 65u) {
+        } else if (Index >= 65u) {
             Frame.RightTrigger = 1.0f;
             Frame.SetButtonDown(platform::InputButton::MoveForward, true);
         }
@@ -75,36 +75,36 @@ struct CaptureCase {
 [[nodiscard]] std::string FingerprintSimulationState(const runtime::Runtime& Engine) {
     const world::World& SimWorld = Engine.GetWorld();
     nlohmann::json Entities = nlohmann::json::array();
-    for (const world::EntityId Ent : SimWorld.GetAliveEntitiesSorted()) {
-        nlohmann::json EntJson = SimWorld.SerializeEntity(Ent, core::FieldFlags::Inspectable);
-        const std::span<const core::Mat4> Pose = Engine.GetAnimation().FindModelSpaceMatrices(Ent);
+    for (const world::EntityId Entity : SimWorld.GetAliveEntitiesSorted()) {
+        nlohmann::json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
+        const std::span<const core::Mat4> Pose = Engine.GetAnimation().FindModelSpaceMatrices(Entity);
         if (!Pose.empty()) {
             std::vector<u32> PoseBits(Pose.size() * 16u);
             std::memcpy(PoseBits.data(), Pose.data(), PoseBits.size() * sizeof(u32));
-            EntJson["pose_bits"] = std::move(PoseBits);
+            EntityJson["pose_bits"] = std::move(PoseBits);
         }
-        Entities.push_back(std::move(EntJson));
+        Entities.push_back(std::move(EntityJson));
     }
     return Entities.dump();
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(std::string_view ScenePath, gameplay::IGameModule* Module) {
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-capture-determinism";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Enabled;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = std::string(ScenePath);
-    Cfg.Window.Width = 160;
-    Cfg.Window.Height = 120;
-    Cfg.FixedTimestepSeconds = 1.0 / 60.0;
-    Cfg.RandomSeed = 0x504C414E415F4D37ULL;
-    Cfg.DeterministicClock = true;
-    Cfg.WorkerThreads = 4;
-    Cfg.EnableHotReload = false;
-    Cfg.GameModule = Module;
-    return Cfg;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-capture-determinism";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = std::string(ScenePath);
+    Config.Window.Width = 160;
+    Config.Window.Height = 120;
+    Config.FixedTimestepSec = 1.0 / 60.0;
+    Config.RandomSeed = 0x504C414E415F4D37ULL;
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 4;
+    Config.EnableHotReload = false;
+    Config.GameModule = Module;
+    return Config;
 }
 
 }  // namespace
@@ -113,7 +113,7 @@ TEST_CASE(
     "Offscreen capture and render extraction leave the simulation bit-identical",
     "[runtime][render][determinism][m7]"
 ) {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     static constexpr std::array<CaptureCase, 4> Cases = {{
@@ -142,9 +142,9 @@ TEST_CASE(
                     Engine.GetPlatform().InjectInput(Frame);
                 }
                 u64 Captures = 0;
-                for (u64 FrameIdx = 0; FrameIdx < FrameCount; ++FrameIdx) {
+                for (u64 FrameIndex = 0; FrameIndex < FrameCount; ++FrameIndex) {
                     REQUIRE(Engine.StepFrame());
-                    if (Capture && (FrameIdx % CaptureEvery) == 0u) {
+                    if (Capture && (FrameIndex % CaptureEvery) == 0u) {
                         render::ImageRgba8 Image{};
                         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
                         REQUIRE(Image.Width == 160u);
@@ -159,7 +159,7 @@ TEST_CASE(
 
             std::string Reference;
             if (!Run(false, Reference)) {
-                core::Logger::SetConsoleEnabled(PrevConsole);
+                core::Logger::SetConsoleEnabled(PreviousConsole);
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping capture determinism test");
             }
             std::string Captured;
@@ -179,5 +179,5 @@ TEST_CASE(
         }
     }
 
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

@@ -24,11 +24,11 @@ class World;
 namespace plana::gameplay {
 
 // The fixed tick a game system runs in. Game systems run only on ticks that advance time: a paused tick (or a
-// simulation speed of 0) skips them, so DeltaSeconds is always > 0 and no "am I paused?" check is needed.
+// simulation speed of 0) skips them, so DeltaSec is always > 0 and no "am I paused?" check is needed.
 struct GameStepInfo {
     u64 SimTick = 0;
     // Simulated seconds this tick advances: the fixed step times the simulation speed.
-    f64 DeltaSeconds = 0.0;
+    f64 DeltaSec = 0.0;
     // Gameplay reads input only as named actions/axes (no raw keys; ARCHITECTURE.md 3.5). Never null.
     const platform::ResolvedInputActions* ResolvedInput = nullptr;
 };
@@ -168,17 +168,17 @@ enum class GameSystemStage : u8 {
     Physics = 2,
     TransformSync = 3,
     PostPhysics = 4,
-    Anim = 5,
+    Animation = 5,
 };
 
 [[nodiscard]] world::SystemStage ToSystemStage(GameSystemStage Stage) noexcept;
 
-struct GameSystemDesc {
+struct GameSystemDescription {
     // "<project_name>.<system>", e.g. "vehicle_sandbox.enter_exit" (project_name = IGameModule::GetProjectName(),
     // or GetName() for a module without a project).
     std::string Name{};
     GameSystemStage Stage = GameSystemStage::PrePhysics;
-    // Same meaning as world::SystemDesc: ordering names and the components read/written by reflection name.
+    // Same meaning as world::SystemDescription: ordering names and the components read/written by reflection name.
     std::vector<std::string> After{};
     std::vector<std::string> Before{};
     std::vector<std::string> Reads{};
@@ -194,7 +194,7 @@ class GameSystemRegistrar {
 public:
     GameSystemRegistrar(world::SystemScheduler& InSystems, std::string InNamePrefix);
 
-    [[nodiscard]] bool Add(GameSystemDesc Desc, std::string& OutError);
+    [[nodiscard]] bool Add(GameSystemDescription Description, std::string& OutError);
 
     // "<project_name>." that every system name must start with.
     [[nodiscard]] const std::string& GetNamePrefix() const noexcept {
@@ -213,7 +213,7 @@ private:
 //   Physics:       physics.step
 //   TransformSync: physics.sync_to_world -> world.sync_transforms
 //   PostPhysics:   runtime.humanoid_post_physics -> runtime.camera_rig
-//   Anim:          anim.step
+//   Animation:          anim.step
 // A game system without constraints runs after the stage's engine systems.
 
 // Genre-agnostic title/sample gameplay module boundary statically linked by games/*

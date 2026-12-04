@@ -122,15 +122,15 @@ struct ShaderRecipe {
 struct PipelineRecipe {
     std::string_view Name;
     // Exactly one of the graphics or compute pair is set.
-    std::function<rhi::GraphicsPipelineDesc(const RendererShaders&)> MakeGraphicsDesc{};
+    std::function<rhi::GraphicsPipelineDescription(const RendererShaders&)> MakeGraphicsDescription{};
     rhi::GraphicsPipelineHandle RendererPipelines::* GraphicsSlot = nullptr;
-    std::function<rhi::ComputePipelineDesc(const RendererShaders&)> MakeComputeDesc{};
+    std::function<rhi::ComputePipelineDescription(const RendererShaders&)> MakeComputeDescription{};
     rhi::ComputePipelineHandle RendererPipelines::* ComputeSlot = nullptr;
     // Renderer initialization fails when a required pipeline cannot be created.
-    bool RequiredForInit = true;
+    bool RequiredForInitialize = true;
 };
 
-struct ShaderCompileEnv {
+struct ShaderCompileEnvironment {
     std::filesystem::path ShaderDirectory;
     std::vector<std::string> SearchPaths;
 };
@@ -158,12 +158,12 @@ public:
     [[nodiscard]] bool CompileShaders(
         rhi::Device& Device,
         rhi::ShaderCompiler& Compiler,
-        const ShaderCompileEnv& Env,
+        const ShaderCompileEnvironment& Environment,
         RendererShaders& OutShaders,
         std::string* OutDiagnostics = nullptr
     ) const;
 
-    // Creates every pipeline recipe. Returns false if a RequiredForInit pipeline could not be created, or, when
+    // Creates every pipeline recipe. Returns false if a RequiredForInitialize pipeline could not be created, or, when
     // MustCover is given, a pipeline that is valid in MustCover (a shader Hot Reload must not lose one).
     [[nodiscard]] bool CreatePipelines(
         rhi::Device& Device,

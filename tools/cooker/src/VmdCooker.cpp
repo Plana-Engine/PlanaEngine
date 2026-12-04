@@ -257,7 +257,7 @@ private:
 
 // MMD interpolation curve: cubic bezier from (0, 0) to (1, 1) with control points (X1, Y1), (X2, Y2) in 0..127.
 // Returns the curve's y at x = T.
-[[nodiscard]] f32 EvalBezier(u8 X1, u8 Y1, u8 X2, u8 Y2, f32 T) noexcept {
+[[nodiscard]] f32 EvaluateBezier(u8 X1, u8 Y1, u8 X2, u8 Y2, f32 T) noexcept {
     if (X1 == Y1 && X2 == Y2) {
         return T;
     }
@@ -266,8 +266,8 @@ private:
     const f64 Bx = static_cast<f64>(X2) / 127.0;
     const f64 By = static_cast<f64>(Y2) / 127.0;
     const auto Curve = [](f64 P1, f64 P2, f64 S) {
-        const f64 Inv = 1.0 - S;
-        return (3.0 * Inv * Inv * S * P1) + (3.0 * Inv * S * S * P2) + (S * S * S);
+        const f64 Inverse = 1.0 - S;
+        return (3.0 * Inverse * Inverse * S * P1) + (3.0 * Inverse * S * S * P2) + (S * S * S);
     };
     // x(s) is monotonic for control points inside the unit square: bisection is exact enough and deterministic.
     f64 Low = 0.0;
@@ -287,13 +287,13 @@ private:
 // Bone interpolation block: curve C (0 = X, 1 = Y, 2 = Z, 3 = rotation) has x1 = [C], y1 = [C + 4], x2 = [C + 8],
 // y2 = [C + 12].
 [[nodiscard]] f32 BoneCurve(const std::array<u8, 64>& Interp, usize Curve, f32 T) noexcept {
-    return EvalBezier(Interp[Curve], Interp[Curve + 4u], Interp[Curve + 8u], Interp[Curve + 12u], T);
+    return EvaluateBezier(Interp[Curve], Interp[Curve + 4u], Interp[Curve + 8u], Interp[Curve + 12u], T);
 }
 
 // Camera interpolation block: curve C (X, Y, Z, rotation, distance, FOV) is [x1, x2, y1, y2] at C * 4.
 [[nodiscard]] f32 CameraCurve(const std::array<u8, 24>& Interp, usize Curve, f32 T) noexcept {
     const usize Base = Curve * 4u;
-    return EvalBezier(Interp[Base], Interp[Base + 2u], Interp[Base + 1u], Interp[Base + 3u], T);
+    return EvaluateBezier(Interp[Base], Interp[Base + 2u], Interp[Base + 1u], Interp[Base + 3u], T);
 }
 
 [[nodiscard]] core::Quat ToQuat(const std::array<f32, 4>& Xyzw) noexcept {
@@ -313,9 +313,9 @@ template <typename KeyT>
         return static_cast<f32>(Key->Frame);
     });
     const KeyT* const Next = *Upper;
-    const KeyT* const Prev = *std::prev(Upper);
-    const f32 Span = static_cast<f32>(Next->Frame - Prev->Frame);
-    return {Prev, Next, (Span > 0.0f) ? (Frame - static_cast<f32>(Prev->Frame)) / Span : 0.0f};
+    const KeyT* const Previous = *std::prev(Upper);
+    const f32 Span = static_cast<f32>(Next->Frame - Previous->Frame);
+    return {Previous, Next, (Span > 0.0f) ? (Frame - static_cast<f32>(Previous->Frame)) / Span : 0.0f};
 }
 
 // Sorts keys by frame; for duplicate frames the later key in the file wins.
@@ -339,7 +339,7 @@ template <typename KeyT>
 // ------------------------------------------------------------------------------------------------ key reduction
 
 enum class SampleMetric : u8 {
-    MaxAbs,
+    MaxAbsolute,
     QuatAngle,
 };
 
@@ -595,7 +595,7 @@ public:
         u32 TargetIndex,
         std::string_view TargetName
     ) {
-        asset::AnimationChannelBinaryDesc Channel{};
+        asset::AnimationChannelBinaryDescription Channel{};
         Channel.TargetJointIndex = TargetIndex;
         Channel.TargetProperty = Property;
         Channel.Interpolation = Interpolation;
@@ -664,14 +664,17 @@ void BakeBones(
         BakedTrack Translation{.Stride = 3};
         BakedTrack Rotation{.Stride = 4};
         for (const f32 Time : Times) {
-            const auto [Prev, Next, Alpha] = FindSegment(Keys, Time * VmdFramesPerSecond);
+            const auto [Previous, Next, Alpha] = FindSegment(Keys, Time * VmdFramesPerSecond);
             std::array<f32, 3> Offset{};
             for (usize Axis = 0; Axis < 3u; ++Axis) {
                 const f32 Curve = BoneCurve(Next->Interp, Axis, Alpha);
-                Offset[Axis] = Prev->Position[Axis] + ((Next->Position[Axis] - Prev->Position[Axis]) * Curve);
+                Offset[Axis] = Previous->Position[Axis] + ((Next->Position[Axis] - Previous->Position[Axis]) * Curve);
             }
-            const core::Quat Turn =
-                core::SlerpShortest(ToQuat(Prev->Rotation), ToQuat(Next->Rotation), BoneCurve(Next->Interp, 3u, Alpha));
+            const core::Quat Turn = core::SlerpShortest(
+                ToQuat(Previous->Rotation),
+                ToQuat(Next->Rotation),
+                BoneCurve(Next->Interp, 3u, Alpha)
+            );
             const core::Vec3 EngineOffset = conventions::MmdPositionToEngine(Offset);
             const core::Quat EngineTurn = conventions::MmdRotationToEngine(Turn);
             const std::array<f32, 3> Local{
@@ -685,7 +688,8 @@ void BakeBones(
         }
         Stats.BakedSamples += Times.size() * (Moves ? 2u : 1u);
         if (Moves) {
-            const BakedTrack Reduced = ReduceTrack(Translation, SampleMetric::MaxAbs, Options.TranslationTolerance);
+            const BakedTrack Reduced =
+                ReduceTrack(Translation, SampleMetric::MaxAbsolute, Options.TranslationTolerance);
             Stats.KeptSamples += Reduced.Count();
             Builder.AddChannel(
                 Reduced,
@@ -739,15 +743,15 @@ void BakeMorphs(
         std::ranges::fill(Sample, 0.0f);
         for (const auto& [Morph, Keys] : Bound) {
             // Morph keys interpolate linearly in MMD.
-            const auto [Prev, Next, Alpha] = FindSegment(Keys, Time * VmdFramesPerSecond);
-            const f32 Weight = Prev->Weight + ((Next->Weight - Prev->Weight) * Alpha);
+            const auto [Previous, Next, Alpha] = FindSegment(Keys, Time * VmdFramesPerSecond);
+            const f32 Weight = Previous->Weight + ((Next->Weight - Previous->Weight) * Alpha);
             for (const auto& [Target, Scale] : Morph->TargetWeights) {
                 Sample[Target] += Weight * Scale;
             }
         }
         Weights.Push(Time, Sample);
     }
-    const BakedTrack Reduced = ReduceTrack(Weights, SampleMetric::MaxAbs, Options.WeightTolerance);
+    const BakedTrack Reduced = ReduceTrack(Weights, SampleMetric::MaxAbsolute, Options.WeightTolerance);
     Stats.BakedSamples += Times.size();
     Stats.KeptSamples += Reduced.Count();
     Stats.MorphTargets = Binding.MorphTargetCount;
@@ -813,7 +817,7 @@ void BakeCamera(
     usize NextCut = 0;
     for (const f32 Time : Times) {
         const f32 Frame = Time * VmdFramesPerSecond;
-        const auto [Prev, Next, Alpha] = FindSegment(Keys, Frame);
+        const auto [Previous, Next, Alpha] = FindSegment(Keys, Frame);
         if (NextCut < Cuts.size() && Time >= Cuts[NextCut] - CutTimeEpsilon) {
             // The sample right at a cut is written twice: the old view, then the new one.
             const f32 CutTime = Cuts[NextCut];
@@ -828,26 +832,26 @@ void BakeCamera(
                 continue;
             }
         }
-        if (Next->Frame == Prev->Frame + 1u) {
-            Track.Push(Time, KeyValues(*Prev));  // Inside a cut segment the old view holds.
+        if (Next->Frame == Previous->Frame + 1u) {
+            Track.Push(Time, KeyValues(*Previous));  // Inside a cut segment the old view holds.
             continue;
         }
         std::array<f32, 3> Target{};
         std::array<f32, 3> Rotation{};
         for (usize Axis = 0; Axis < 3u; ++Axis) {
             const f32 Move = CameraCurve(Next->Interp, Axis, Alpha);
-            Target[Axis] = Prev->Target[Axis] + ((Next->Target[Axis] - Prev->Target[Axis]) * Move);
+            Target[Axis] = Previous->Target[Axis] + ((Next->Target[Axis] - Previous->Target[Axis]) * Move);
             const f32 Turn = CameraCurve(Next->Interp, 3u, Alpha);
-            Rotation[Axis] = Prev->Rotation[Axis] + ((Next->Rotation[Axis] - Prev->Rotation[Axis]) * Turn);
+            Rotation[Axis] = Previous->Rotation[Axis] + ((Next->Rotation[Axis] - Previous->Rotation[Axis]) * Turn);
         }
         const f32 Distance =
-            Prev->Distance + ((Next->Distance - Prev->Distance) * CameraCurve(Next->Interp, 4u, Alpha));
-        const f32 Fov = static_cast<f32>(Prev->FovDegrees) +
-            ((static_cast<f32>(Next->FovDegrees) - static_cast<f32>(Prev->FovDegrees)) *
+            Previous->Distance + ((Next->Distance - Previous->Distance) * CameraCurve(Next->Interp, 4u, Alpha));
+        const f32 Fov = static_cast<f32>(Previous->FovDegrees) +
+            ((static_cast<f32>(Next->FovDegrees) - static_cast<f32>(Previous->FovDegrees)) *
              CameraCurve(Next->Interp, 5u, Alpha));
         Track.Push(Time, CameraValues(Target, Rotation, Distance, Fov));
     }
-    const BakedTrack Reduced = ReduceTrack(Track, SampleMetric::MaxAbs, Options.TranslationTolerance);
+    const BakedTrack Reduced = ReduceTrack(Track, SampleMetric::MaxAbsolute, Options.TranslationTolerance);
     Stats.BakedSamples += Track.Count();
     Stats.KeptSamples += Reduced.Count();
     Builder.AddChannel(
@@ -966,7 +970,7 @@ VmdBakeResult BakeVmdMotion(
 
     asset::AnimationAssetData& Clip = Result.Clip;
     Clip.ClipName = "vmd";
-    Clip.DurationSeconds = static_cast<f32>(LastFrame) / VmdFramesPerSecond;
+    Clip.DurationSec = static_cast<f32>(LastFrame) / VmdFramesPerSecond;
     // The converter writes one mesh, glTF mesh 0.
     const std::string MeshTarget = CookedMeshKey(Options.ModelPrefix.empty() ? "model" : Options.ModelPrefix, 0u);
     ClipBuilder Builder(Clip);
@@ -1039,7 +1043,7 @@ VmdCookSummary CookVmdFile(
 
     Summary.LogicalKey = Options.LogicalKey.empty() ? ("motions/" + PathToUtf8(VmdPath.stem())) : Options.LogicalKey;
     Summary.ContentHash = Cooked.ContentHash;
-    Summary.DurationSeconds = Baked.Clip.DurationSeconds;
+    Summary.DurationSec = Baked.Clip.DurationSec;
     Summary.CutTimes = Baked.Clip.CutTimes;
     Summary.Stats = std::move(Baked.Stats);
     const CookedFileResult Written = WriteCookedAsset(

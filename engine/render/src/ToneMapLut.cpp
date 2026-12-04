@@ -56,13 +56,13 @@ bool DecodeRgb9e5DdsLut(std::span<const u8> Bytes, DecodedLut3D& OutLut, std::st
     }
     OutLut.Size = Width;
     OutLut.Rgb.resize(TexelCount * 3u);
-    for (usize Idx = 0; Idx < TexelCount; ++Idx) {
-        const u32 Packed = ReadU32(Bytes, DataOffset + Idx * 4u);
+    for (usize Index = 0; Index < TexelCount; ++Index) {
+        const u32 Packed = ReadU32(Bytes, DataOffset + Index * 4u);
         const int Exponent = static_cast<int>(Packed >> 27u) - 15 - 9;
         const f32 Scale = std::ldexp(1.0f, Exponent);
-        OutLut.Rgb[Idx * 3u + 0u] = static_cast<f32>(Packed & 0x1FFu) * Scale;
-        OutLut.Rgb[Idx * 3u + 1u] = static_cast<f32>((Packed >> 9u) & 0x1FFu) * Scale;
-        OutLut.Rgb[Idx * 3u + 2u] = static_cast<f32>((Packed >> 18u) & 0x1FFu) * Scale;
+        OutLut.Rgb[Index * 3u + 0u] = static_cast<f32>(Packed & 0x1FFu) * Scale;
+        OutLut.Rgb[Index * 3u + 1u] = static_cast<f32>((Packed >> 9u) & 0x1FFu) * Scale;
+        OutLut.Rgb[Index * 3u + 2u] = static_cast<f32>((Packed >> 18u) & 0x1FFu) * Scale;
     }
     return true;
 }
@@ -79,12 +79,12 @@ std::vector<u16> BuildLutStripRgba16F(const DecodedLut3D& Lut) {
     for (usize B = 0; B < Size; ++B) {
         for (usize G = 0; G < Size; ++G) {
             for (usize R = 0; R < Size; ++R) {
-                const usize Src = ((B * Size + G) * Size + R) * 3u;
-                const usize Dst = (G * StripWidth + B * Size + R) * 4u;
+                const usize Source = ((B * Size + G) * Size + R) * 3u;
+                const usize Destination = (G * StripWidth + B * Size + R) * 4u;
                 for (usize C = 0; C < 3u; ++C) {
-                    Strip[Dst + C] = static_cast<u16>(glm::packHalf1x16(Lut.Rgb[Src + C]));
+                    Strip[Destination + C] = static_cast<u16>(glm::packHalf1x16(Lut.Rgb[Source + C]));
                 }
-                Strip[Dst + 3u] = One;
+                Strip[Destination + 3u] = One;
             }
         }
     }

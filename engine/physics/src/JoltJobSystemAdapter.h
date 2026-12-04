@@ -29,21 +29,21 @@ public:
     JobHandle CreateJob(
         const char* Name,
         JPH::ColorArg Color,
-        const JobFunction& JobFn,
-        JPH::uint32 NumDependencies = 0
+        const JobFunction& JobBody,
+        JPH::uint32 DependencyCount = 0
     ) override;
     void CreateJobs(
         const char* Name,
         JPH::ColorArg Color,
-        const JobFunction& JobFn,
+        const JobFunction& JobBody,
         JobHandle* OutJobs,
-        JPH::uint32 NumJobs,
-        JPH::uint32 NumDependencies = 0
+        JPH::uint32 JobCount,
+        JPH::uint32 DependencyCount = 0
     ) override;
 
 protected:
     void QueueJob(Job* TargetJob) override;
-    void QueueJobs(Job** TargetJobs, JPH::uint NumJobs) override;
+    void QueueJobs(Job** TargetJobs, JPH::uint JobCount) override;
     void FreeJob(Job* TargetJob) override;
 
 private:

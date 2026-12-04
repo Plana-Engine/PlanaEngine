@@ -11,13 +11,13 @@
 
 namespace plana::anim {
 
-enum class AnimPlaybackMode : u8 {
+enum class AnimationPlaybackMode : u8 {
     SingleClip = 0,
     LocomotionBlend = 1,
-    AnimGraph = 2,
+    AnimationGraph = 2,
 };
 
-enum class LocomotionAnimState : u8 {
+enum class LocomotionAnimationState : u8 {
     Grounded = 0,
     Jumping = 1,
     CustomState = 2,
@@ -43,10 +43,10 @@ struct SkeletalMeshComponent {
 };
 
 struct AnimatorComponent {
-    AnimPlaybackMode Mode = AnimPlaybackMode::LocomotionBlend;
-    LocomotionAnimState LocomotionState = LocomotionAnimState::Grounded;
+    AnimationPlaybackMode Mode = AnimationPlaybackMode::LocomotionBlend;
+    LocomotionAnimationState LocomotionState = LocomotionAnimationState::Grounded;
 
-    std::string AnimGraphProfile = "default";
+    std::string AnimationGraphProfile = "default";
     std::string CustomStateName;
     std::string ClipAssetPath;
     std::string IdleClipPath;
@@ -57,7 +57,7 @@ struct AnimatorComponent {
 
     f32 PlaybackSpeed = 1.0f;
     bool Looping = true;
-    f32 CurrentTimeSeconds = 0.0f;
+    f32 CurrentTimeSec = 0.0f;
     f32 NormalizedPhase = 0.0f;
 
     f32 LocomotionSpeedMps = 0.0f;
@@ -67,10 +67,10 @@ struct AnimatorComponent {
     f32 RunReferenceSpeedMps = 6.0f;
     f32 StateBlendDuration = 0.18f;
 
-    // Upper-body masked / additive action layer name (defined in AnimGraph JSON or direct clip path).
+    // Upper-body masked / additive action layer name (defined in AnimationGraph JSON or direct clip path).
     std::string UpperBodyAction;
     f32 UpperBodyWeight = 0.0f;
-    f32 UpperBodyTimeSeconds = 0.0f;
+    f32 UpperBodyTimeSec = 0.0f;
 
     // Root Motion extraction toggle (auto-enabled on root-motion graph states).
     bool EnableRootMotion = false;
@@ -78,7 +78,7 @@ struct AnimatorComponent {
     bool Playing = true;
 
     // Drive by an external clock (`runtime.timeline`): set every tick before anim.step, which consumes it. While
-    // set, anim.step plays ExternalClipPath at ExternalTimeSeconds (SingleClip, not looping, not advanced) and
+    // set, anim.step plays ExternalClipPath at ExternalTimeSec (SingleClip, not looping, not advanced) and
     // suspends auto blink, leaving every authored field above untouched; a driver that stops setting it hands the
     // entity back to them on the next tick. Telemetry (not saved).
     bool ExternalDriveActive = false;
@@ -87,7 +87,7 @@ struct AnimatorComponent {
     // ticks. Telemetry (not saved).
     bool ExternalDriveApplied = false;
     std::string ExternalClipPath;
-    f32 ExternalTimeSeconds = 0.0f;
+    f32 ExternalTimeSec = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -170,7 +170,7 @@ struct ExpressionComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Opt-in VRM SpringBone secondary physics (hair / cloth / accessories) for a SkeletalMesh entity whose
+// Optional VRM SpringBone secondary physics (hair / cloth / accessories) for a SkeletalMesh entity whose
 // cooked avatar carries "spring_bones" data. Scales multiply the global "springbone" tuning domain.
 struct SpringBoneComponent {
     bool Enabled = true;

@@ -198,7 +198,7 @@ AudioCookResult CookAudioData(
     const auto PacketCount = static_cast<u32>(PacketCount64);
 
     std::vector<u8> Packets;
-    std::vector<asset::AudioSeekEntryBinaryDesc> SeekTable;
+    std::vector<asset::AudioSeekEntryBinaryDescription> SeekTable;
     std::vector<f32> Frame(static_cast<usize>(FramesPerPacket) * Audio.Channels, 0.0f);
     std::array<u8, 4000> PacketBuffer{};
     u32 PreloadHeadBytes = 0;
@@ -212,7 +212,7 @@ AudioCookResult CookAudioData(
         }
         if ((Packet % asset::PaudioSeekIntervalPackets) == 0u) {
             SeekTable.push_back(
-                asset::AudioSeekEntryBinaryDesc{
+                asset::AudioSeekEntryBinaryDescription{
                     .EncodedFrame = FirstFrame,
                     .PacketIndex = Packet,
                     .ByteOffset = static_cast<u32>(Packets.size()),
@@ -245,14 +245,14 @@ AudioCookResult CookAudioData(
         PreloadHeadBytes = static_cast<u32>(Packets.size());
     }
 
-    const asset::AudioHeaderBinaryDesc Header{
+    const asset::AudioHeaderBinaryDescription Header{
         .SampleRateHz = asset::PaudioSampleRate,
         .ChannelCount = static_cast<u16>(Audio.Channels),
         .EncodingKind = static_cast<u8>(asset::AudioEncodingKind::RawOpus),
         .IsStreaming = 1u,
         .TotalFrames = TotalFrames,
         .PreSkipSamples = static_cast<u32>(PreSkip),
-        .PreRollMilliseconds = asset::PaudioPreRollMilliseconds,
+        .PreRollMs = asset::PaudioPreRollMs,
         .SeekTableEntryCount = static_cast<u32>(SeekTable.size()),
         .PreloadHeadBytes = PreloadHeadBytes,
     };
@@ -262,7 +262,7 @@ AudioCookResult CookAudioData(
         {.ChunkId = asset::ChunkAudioSeekTable,
          .Payload = std::span(
              reinterpret_cast<const u8*>(SeekTable.data()),
-             SeekTable.size() * sizeof(asset::AudioSeekEntryBinaryDesc)
+             SeekTable.size() * sizeof(asset::AudioSeekEntryBinaryDescription)
          )},
         {.ChunkId = asset::ChunkAudioPackets, .Param0 = FramesPerPacket, .Param1 = PacketCount, .Payload = Packets},
     }};

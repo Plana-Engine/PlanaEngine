@@ -44,11 +44,11 @@ constexpr u32 MaxIkLoops = 1024;
 std::string SerializeMmdRigJson(const MmdRigData& Rig) {
     nlohmann::json Root = nlohmann::json::object();
     Root["version"] = MmdRigVersion;
-    Root["order"] = Rig.EvalOrder;
+    Root["order"] = Rig.EvaluationOrder;
     nlohmann::json Chains = nlohmann::json::array();
-    for (const MmdIkChainDesc& Chain : Rig.IkChains) {
+    for (const MmdIkChainDescription& Chain : Rig.IkChains) {
         nlohmann::json Links = nlohmann::json::array();
-        for (const MmdIkLinkDesc& Link : Chain.Links) {
+        for (const MmdIkLinkDescription& Link : Chain.Links) {
             nlohmann::json Entry = {{"joint", Link.Joint}};
             if (Link.HasLimit) {
                 Entry["min"] = Vec3ToJson(Link.LimitMin);
@@ -66,7 +66,7 @@ std::string SerializeMmdRigJson(const MmdRigData& Rig) {
     }
     Root["ik"] = std::move(Chains);
     nlohmann::json Appends = nlohmann::json::array();
-    for (const MmdAppendDesc& Append : Rig.Appends) {
+    for (const MmdAppendDescription& Append : Rig.Appends) {
         Appends.push_back({
             {"joint", Append.Joint},
             {"source", Append.Source},
@@ -106,10 +106,10 @@ namespace {
         if (!Joint.is_number_unsigned() || Joint.get<u32>() >= JointCount) {
             return Fail("order joint out of range");
         }
-        Rig.EvalOrder.push_back(Joint.get<u32>());
+        Rig.EvaluationOrder.push_back(Joint.get<u32>());
     }
     for (const nlohmann::json& Entry : Root.value("ik", nlohmann::json::array())) {
-        MmdIkChainDesc Chain{};
+        MmdIkChainDescription Chain{};
         if (!Entry.is_object() || !ReadJoint(Entry, "joint", JointCount, Chain.IkJoint) ||
             !ReadJoint(Entry, "effector", JointCount, Chain.EffectorJoint)) {
             return Fail("IK chain joint out of range");
@@ -121,7 +121,7 @@ namespace {
             return Fail("IK chain loop count or limit angle out of range");
         }
         for (const nlohmann::json& LinkEntry : Entry.value("links", nlohmann::json::array())) {
-            MmdIkLinkDesc Link{};
+            MmdIkLinkDescription Link{};
             if (!LinkEntry.is_object() || !ReadJoint(LinkEntry, "joint", JointCount, Link.Joint)) {
                 return Fail("IK link joint out of range");
             }
@@ -140,7 +140,7 @@ namespace {
         Rig.IkChains.push_back(std::move(Chain));
     }
     for (const nlohmann::json& Entry : Root.value("append", nlohmann::json::array())) {
-        MmdAppendDesc Append{};
+        MmdAppendDescription Append{};
         if (!Entry.is_object() || !ReadJoint(Entry, "joint", JointCount, Append.Joint) ||
             !ReadJoint(Entry, "source", JointCount, Append.Source) || Append.Joint == Append.Source) {
             return Fail("append joint out of range");

@@ -56,8 +56,8 @@ struct Uuid {
 
     constexpr bool operator==(const Uuid&) const noexcept = default;
     constexpr std::strong_ordering operator<=>(const Uuid& Other) const noexcept {
-        if (const auto Cmp = High <=> Other.High; Cmp != 0) {
-            return Cmp;
+        if (const auto Comparison = High <=> Other.High; Comparison != 0) {
+            return Comparison;
         }
         return Low <=> Other.Low;
     }

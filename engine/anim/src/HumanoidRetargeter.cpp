@@ -23,34 +23,34 @@ void ComputeModelMatricesScratch(
         return;
     }
     ScratchVisit.assign(JointCount, 0u);
-    auto EvalJoint = [&](auto&& Self, usize Idx) -> void {
-        if (ScratchVisit[Idx] == 2u) {
+    auto EvaluateJoint = [&](auto&& Self, usize Index) -> void {
+        if (ScratchVisit[Index] == 2u) {
             return;
         }
-        if (ScratchVisit[Idx] == 1u) {
-            OutModelMatrices[Idx] = LocalPoses[Idx].ToMatrix();
-            ScratchVisit[Idx] = 2u;
+        if (ScratchVisit[Index] == 1u) {
+            OutModelMatrices[Index] = LocalPoses[Index].ToMatrix();
+            ScratchVisit[Index] = 2u;
             return;
         }
-        ScratchVisit[Idx] = 1u;
-        const i32 ParentIdx = Skeleton.Joints[Idx].ParentIndex;
-        const core::Mat4 LocalMatrix = LocalPoses[Idx].ToMatrix();
-        if (ParentIdx >= 0 && std::cmp_less(ParentIdx, JointCount)) {
-            Self(Self, static_cast<usize>(ParentIdx));
-            OutModelMatrices[Idx] = OutModelMatrices[static_cast<usize>(ParentIdx)] * LocalMatrix;
+        ScratchVisit[Index] = 1u;
+        const i32 ParentIndex = Skeleton.Joints[Index].ParentIndex;
+        const core::Mat4 LocalMatrix = LocalPoses[Index].ToMatrix();
+        if (ParentIndex >= 0 && std::cmp_less(ParentIndex, JointCount)) {
+            Self(Self, static_cast<usize>(ParentIndex));
+            OutModelMatrices[Index] = OutModelMatrices[static_cast<usize>(ParentIndex)] * LocalMatrix;
         } else {
-            OutModelMatrices[Idx] = LocalMatrix;
+            OutModelMatrices[Index] = LocalMatrix;
         }
-        ScratchVisit[Idx] = 2u;
+        ScratchVisit[Index] = 2u;
     };
-    for (usize Idx = 0; Idx < JointCount; ++Idx) {
-        EvalJoint(EvalJoint, Idx);
+    for (usize Index = 0; Index < JointCount; ++Index) {
+        EvaluateJoint(EvaluateJoint, Index);
     }
 }
 
 void SampleMorphWeightChannels(
     const asset::AnimationAssetData& Clip,
-    f32 TimeSeconds,
+    f32 TimeSec,
     bool Looping,
     std::vector<ActiveMorphWeightEntry>& OutMorphWeights
 ) {
@@ -59,9 +59,9 @@ void SampleMorphWeightChannels(
         return;
     }
 
-    const f32 EvalTime = ResolveClipTime(Clip, TimeSeconds, Looping);
+    const f32 EvaluationTime = ResolveClipTime(Clip, TimeSec, Looping);
 
-    for (const asset::AnimationChannelBinaryDesc& Ch : Clip.Channels) {
+    for (const asset::AnimationChannelBinaryDescription& Ch : Clip.Channels) {
         if (Ch.TargetProperty != asset::AnimationTargetProperty::MorphWeights || Ch.SampleCount == 0) {
             continue;
         }
@@ -73,7 +73,7 @@ void SampleMorphWeightChannels(
         }
 
         const std::span<const f32> Times(Clip.KeyframeTimes.data() + Ch.FirstTimeIndex, Ch.SampleCount);
-        const auto [Frame0, Frame1, Alpha] = FindClipKeySegment(Times, EvalTime, Ch.Interpolation);
+        const auto [Frame0, Frame1, Alpha] = FindClipKeySegment(Times, EvaluationTime, Ch.Interpolation);
 
         std::string MeshPath;
         if ((Ch.ChannelFlags & asset::AnimationChannelFlags::HasTargetName) != 0 &&
@@ -83,16 +83,16 @@ void SampleMorphWeightChannels(
 
         const u32 Base0 = Ch.FirstValueIndex + Frame0 * Arity;
         const u32 Base1 = Ch.FirstValueIndex + Frame1 * Arity;
-        for (u32 MIdx = 0; MIdx < Arity; ++MIdx) {
-            const f32 W0 = Clip.KeyframeValues[Base0 + MIdx];
-            const f32 W1 = Clip.KeyframeValues[Base1 + MIdx];
+        for (u32 MIndex = 0; MIndex < Arity; ++MIndex) {
+            const f32 W0 = Clip.KeyframeValues[Base0 + MIndex];
+            const f32 W1 = Clip.KeyframeValues[Base1 + MIndex];
             const f32 Weight = glm::mix(W0, W1, Alpha);
             if (std::isfinite(Weight) && std::abs(Weight) > 1e-4f) {
                 OutMorphWeights.push_back(
                     ActiveMorphWeightEntry{
                         .MeshLogicalPath = MeshPath,
                         .MorphTargetName = {},
-                        .MorphTargetIndex = static_cast<i32>(MIdx),
+                        .MorphTargetIndex = static_cast<i32>(MIndex),
                         .Weight = Weight,
                     }
                 );
@@ -120,67 +120,68 @@ RetargetRigPair BuildRetargetRigPair(
     }
 
     Pair.IsIdentityPassThrough = false;
-    const f32 SafeSrcHips = std::max(0.15f, SourceAvatar.ReferenceHipsHeightM);
-    const f32 SafeTgtHips = std::max(0.15f, TargetAvatar.ReferenceHipsHeightM);
-    Pair.HipsHeightScale = std::clamp(SafeTgtHips / SafeSrcHips, 0.2f, 5.0f);
+    const f32 SafeSourceHips = std::max(0.15f, SourceAvatar.ReferenceHipsHeightM);
+    const f32 SafeTargetHips = std::max(0.15f, TargetAvatar.ReferenceHipsHeightM);
+    Pair.HipsHeightScale = std::clamp(SafeTargetHips / SafeSourceHips, 0.2f, 5.0f);
 
-    std::vector<core::Mat4> TargetBindMats;
-    asset::ComputeSkeletonBindModelMatrices(TargetSkeleton, TargetBindMats);
-    if (const i32 TgtHips = TargetAvatar.FindJointIndex(asset::HumanoidBoneId::Hips);
-        TgtHips >= 0 && std::cmp_less(TgtHips, TargetBindMats.size())) {
-        Pair.TargetHipsBindModelPos = core::Vec3{TargetBindMats[static_cast<usize>(TgtHips)][3]};
+    std::vector<core::Mat4> TargetBindMatrices;
+    asset::ComputeSkeletonBindModelMatrices(TargetSkeleton, TargetBindMatrices);
+    if (const i32 TargetHips = TargetAvatar.FindJointIndex(asset::HumanoidBoneId::Hips);
+        TargetHips >= 0 && std::cmp_less(TargetHips, TargetBindMatrices.size())) {
+        Pair.TargetHipsBindModelPosition = core::Vec3{TargetBindMatrices[static_cast<usize>(TargetHips)][3]};
     } else {
-        Pair.TargetHipsBindModelPos = core::Vec3{0.0f, SafeTgtHips, 0.0f};
+        Pair.TargetHipsBindModelPosition = core::Vec3{0.0f, SafeTargetHips, 0.0f};
     }
 
     if (OptionalSourceSkeleton != nullptr) {
-        std::vector<core::Mat4> SrcBindMats;
-        asset::ComputeSkeletonBindModelMatrices(*OptionalSourceSkeleton, SrcBindMats);
-        if (const i32 SrcHips = SourceAvatar.FindJointIndex(asset::HumanoidBoneId::Hips);
-            SrcHips >= 0 && std::cmp_less(SrcHips, SrcBindMats.size())) {
-            Pair.SourceHipsBindModelPos = core::Vec3{SrcBindMats[static_cast<usize>(SrcHips)][3]};
+        std::vector<core::Mat4> SourceBindMatrices;
+        asset::ComputeSkeletonBindModelMatrices(*OptionalSourceSkeleton, SourceBindMatrices);
+        if (const i32 SourceHips = SourceAvatar.FindJointIndex(asset::HumanoidBoneId::Hips);
+            SourceHips >= 0 && std::cmp_less(SourceHips, SourceBindMatrices.size())) {
+            Pair.SourceHipsBindModelPosition = core::Vec3{SourceBindMatrices[static_cast<usize>(SourceHips)][3]};
         } else {
-            Pair.SourceHipsBindModelPos = core::Vec3{0.0f, SafeSrcHips, 0.0f};
+            Pair.SourceHipsBindModelPosition = core::Vec3{0.0f, SafeSourceHips, 0.0f};
         }
     } else {
-        Pair.SourceHipsBindModelPos = core::Vec3{0.0f, SafeSrcHips, 0.0f};
+        Pair.SourceHipsBindModelPosition = core::Vec3{0.0f, SafeSourceHips, 0.0f};
     }
 
     // Build topological parent-before-child evaluation order over TargetSkeleton.
-    Pair.TargetEvalOrder.reserve(TargetJointCount);
+    Pair.TargetEvaluationOrder.reserve(TargetJointCount);
     std::vector<u8> Emitted(TargetJointCount, 0u);
-    auto EmitTopological = [&](auto&& Self, usize JIdx) -> void {
-        if (JIdx >= TargetJointCount || Emitted[JIdx] != 0u) {
+    auto EmitTopological = [&](auto&& Self, usize JIndex) -> void {
+        if (JIndex >= TargetJointCount || Emitted[JIndex] != 0u) {
             return;
         }
-        Emitted[JIdx] = 1u;
-        const i32 PIdx = TargetSkeleton.Joints[JIdx].ParentIndex;
-        if (PIdx >= 0 && std::cmp_less(PIdx, TargetJointCount)) {
-            Self(Self, static_cast<usize>(PIdx));
+        Emitted[JIndex] = 1u;
+        const i32 PIndex = TargetSkeleton.Joints[JIndex].ParentIndex;
+        if (PIndex >= 0 && std::cmp_less(PIndex, TargetJointCount)) {
+            Self(Self, static_cast<usize>(PIndex));
         }
-        Pair.TargetEvalOrder.push_back(static_cast<u32>(JIdx));
+        Pair.TargetEvaluationOrder.push_back(static_cast<u32>(JIndex));
     };
-    for (usize JIdx = 0; JIdx < TargetJointCount; ++JIdx) {
-        EmitTopological(EmitTopological, JIdx);
+    for (usize JIndex = 0; JIndex < TargetJointCount; ++JIndex) {
+        EmitTopological(EmitTopological, JIndex);
     }
 
-    for (usize BoneIdx = 0; BoneIdx < asset::HumanoidBoneCount; ++BoneIdx) {
-        const asset::HumanoidBoneMapping& SrcMap = SourceAvatar.Bones[BoneIdx];
-        const asset::HumanoidBoneMapping& TgtMap = TargetAvatar.Bones[BoneIdx];
-        if (!SrcMap.IsMapped() || !TgtMap.IsMapped() || std::cmp_greater_equal(TgtMap.JointIndex, TargetJointCount)) {
+    for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
+        const asset::HumanoidBoneMapping& SourceMap = SourceAvatar.Bones[BoneIndex];
+        const asset::HumanoidBoneMapping& TargetMap = TargetAvatar.Bones[BoneIndex];
+        if (!SourceMap.IsMapped() || !TargetMap.IsMapped() ||
+            std::cmp_greater_equal(TargetMap.JointIndex, TargetJointCount)) {
             continue;
         }
         if (OptionalSourceSkeleton != nullptr &&
-            std::cmp_greater_equal(SrcMap.JointIndex, OptionalSourceSkeleton->Joints.size())) {
+            std::cmp_greater_equal(SourceMap.JointIndex, OptionalSourceSkeleton->Joints.size())) {
             continue;
         }
 
-        RetargetJointMap& Dst = Pair.TargetJoints[static_cast<usize>(TgtMap.JointIndex)];
-        Dst.IsMapped = true;
-        Dst.IsHips = (static_cast<asset::HumanoidBoneId>(BoneIdx) == asset::HumanoidBoneId::Hips);
-        Dst.SourceJointIndex = SrcMap.JointIndex;
-        Dst.SourceInvTPoseModelRot = glm::normalize(glm::inverse(SrcMap.TPoseModelRotation));
-        Dst.TargetTPoseModelRot = glm::normalize(TgtMap.TPoseModelRotation);
+        RetargetJointMap& Destination = Pair.TargetJoints[static_cast<usize>(TargetMap.JointIndex)];
+        Destination.IsMapped = true;
+        Destination.IsHips = (static_cast<asset::HumanoidBoneId>(BoneIndex) == asset::HumanoidBoneId::Hips);
+        Destination.SourceJointIndex = SourceMap.JointIndex;
+        Destination.SourceInverseTPoseModelRotation = glm::normalize(glm::inverse(SourceMap.TPoseModelRotation));
+        Destination.TargetTPoseModelRotation = glm::normalize(TargetMap.TPoseModelRotation);
     }
 
     return Pair;
@@ -191,23 +192,23 @@ void SampleClipRetargeted(
     const asset::AnimationAssetData& Clip,
     const asset::SkeletonAssetData* OptionalSourceSkeleton,
     const RetargetRigPair* OptionalRigPair,
-    f32 TimeSeconds,
+    f32 TimeSec,
     bool Looping,
     std::vector<JointLocalTransform>& OutLocalPoses,
-    AnimWorkerScratch& Scratch,
+    AnimationWorkerScratch& Scratch,
     std::vector<ActiveMorphWeightEntry>* OptionalOutMorphWeights
 ) {
     if (OptionalOutMorphWeights != nullptr) {
-        SampleMorphWeightChannels(Clip, TimeSeconds, Looping, *OptionalOutMorphWeights);
+        SampleMorphWeightChannels(Clip, TimeSec, Looping, *OptionalOutMorphWeights);
     }
 
     if (OptionalRigPair == nullptr || OptionalRigPair->IsIdentityPassThrough || OptionalSourceSkeleton == nullptr) {
-        SampleAnimationClip(TargetSkeleton, Clip, TimeSeconds, Looping, OutLocalPoses);
+        SampleAnimationClip(TargetSkeleton, Clip, TimeSec, Looping, OutLocalPoses);
         return;
     }
 
     // 1. Sample clip onto its authoring SourceSkeleton and evaluate source model-space FK.
-    SampleAnimationClip(*OptionalSourceSkeleton, Clip, TimeSeconds, Looping, Scratch.SourceLocalPose);
+    SampleAnimationClip(*OptionalSourceSkeleton, Clip, TimeSec, Looping, Scratch.SourceLocalPose);
     ComputeModelMatricesScratch(
         *OptionalSourceSkeleton,
         Scratch.SourceLocalPose,
@@ -218,9 +219,9 @@ void SampleClipRetargeted(
     // 2. Initialize TargetSkeleton to its bind pose and transfer model-space deltas from T-Pose.
     const usize TargetJointCount = TargetSkeleton.Joints.size();
     OutLocalPoses.resize(TargetJointCount);
-    for (usize JIdx = 0; JIdx < TargetJointCount; ++JIdx) {
-        const asset::SkeletonJointDesc& Joint = TargetSkeleton.Joints[JIdx];
-        OutLocalPoses[JIdx] = JointLocalTransform{
+    for (usize JIndex = 0; JIndex < TargetJointCount; ++JIndex) {
+        const asset::SkeletonJointDescription& Joint = TargetSkeleton.Joints[JIndex];
+        OutLocalPoses[JIndex] = JointLocalTransform{
             .Translation = Joint.BindTranslation,
             .Rotation = Joint.BindRotation,
             .Scale = Joint.BindScale,
@@ -230,47 +231,50 @@ void SampleClipRetargeted(
     Scratch.TargetModelRotations.assign(TargetJointCount, core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
     Scratch.TargetModelScales.assign(TargetJointCount, core::Vec3{1.0f, 1.0f, 1.0f});
 
-    for (const u32 JIdx : OptionalRigPair->TargetEvalOrder) {
-        const asset::SkeletonJointDesc& TgtJoint = TargetSkeleton.Joints[JIdx];
-        const bool HasParent = TgtJoint.ParentIndex >= 0 && std::cmp_less(TgtJoint.ParentIndex, TargetJointCount);
-        const core::Quat ParentModelRot = HasParent
-            ? Scratch.TargetModelRotations[static_cast<usize>(TgtJoint.ParentIndex)]
+    for (const u32 JIndex : OptionalRigPair->TargetEvaluationOrder) {
+        const asset::SkeletonJointDescription& TargetJoint = TargetSkeleton.Joints[JIndex];
+        const bool HasParent = TargetJoint.ParentIndex >= 0 && std::cmp_less(TargetJoint.ParentIndex, TargetJointCount);
+        const core::Quat ParentModelRotation = HasParent
+            ? Scratch.TargetModelRotations[static_cast<usize>(TargetJoint.ParentIndex)]
             : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
         const core::Vec3 ParentModelScale = HasParent
-            ? Scratch.TargetModelScales[static_cast<usize>(TgtJoint.ParentIndex)]
+            ? Scratch.TargetModelScales[static_cast<usize>(TargetJoint.ParentIndex)]
             : core::Vec3{1.0f, 1.0f, 1.0f};
-        Scratch.TargetModelScales[JIdx] = ParentModelScale * OutLocalPoses[JIdx].Scale;
+        Scratch.TargetModelScales[JIndex] = ParentModelScale * OutLocalPoses[JIndex].Scale;
 
-        const RetargetJointMap& Map = OptionalRigPair->TargetJoints[JIdx];
+        const RetargetJointMap& Map = OptionalRigPair->TargetJoints[JIndex];
         if (Map.IsMapped && Map.SourceJointIndex >= 0 &&
             std::cmp_less(Map.SourceJointIndex, Scratch.SourceModelMatrices.size())) {
-            const auto SrcU = static_cast<usize>(Map.SourceJointIndex);
-            const core::Quat SrcAnimModelRot = core::ExtractRotation(Scratch.SourceModelMatrices[SrcU]);
-            const core::Quat DeltaFromTPose = glm::normalize(SrcAnimModelRot * Map.SourceInvTPoseModelRot);
-            const core::Quat TgtAnimModelRot = glm::normalize(DeltaFromTPose * Map.TargetTPoseModelRot);
+            const auto SourceU = static_cast<usize>(Map.SourceJointIndex);
+            const core::Quat SourceAnimationModelRotation = core::ExtractRotation(Scratch.SourceModelMatrices[SourceU]);
+            const core::Quat DeltaFromTPose =
+                glm::normalize(SourceAnimationModelRotation * Map.SourceInverseTPoseModelRotation);
+            const core::Quat TargetAnimationModelRotation =
+                glm::normalize(DeltaFromTPose * Map.TargetTPoseModelRotation);
 
-            OutLocalPoses[JIdx].Rotation = glm::normalize(glm::inverse(ParentModelRot) * TgtAnimModelRot);
-            Scratch.TargetModelRotations[JIdx] = TgtAnimModelRot;
+            OutLocalPoses[JIndex].Rotation =
+                glm::normalize(glm::inverse(ParentModelRotation) * TargetAnimationModelRotation);
+            Scratch.TargetModelRotations[JIndex] = TargetAnimationModelRotation;
 
             if (Map.IsHips) {
-                const core::Vec3 SrcHipsPos{Scratch.SourceModelMatrices[SrcU][3]};
-                const core::Vec3 ScaledDelta =
-                    (SrcHipsPos - OptionalRigPair->SourceHipsBindModelPos) * OptionalRigPair->HipsHeightScale;
-                const core::Vec3 DesiredModelPos = OptionalRigPair->TargetHipsBindModelPos + ScaledDelta;
+                const core::Vec3 SourceHipsPosition{Scratch.SourceModelMatrices[SourceU][3]};
+                const core::Vec3 ScaledDelta = (SourceHipsPosition - OptionalRigPair->SourceHipsBindModelPosition) *
+                    OptionalRigPair->HipsHeightScale;
+                const core::Vec3 DesiredModelPosition = OptionalRigPair->TargetHipsBindModelPosition + ScaledDelta;
                 if (!HasParent) {
-                    OutLocalPoses[JIdx].Translation = DesiredModelPos;
+                    OutLocalPoses[JIndex].Translation = DesiredModelPosition;
                 } else {
-                    const core::Vec3 InvParentScale{
+                    const core::Vec3 InverseParentScale{
                         (std::abs(ParentModelScale.x) > 1e-5f) ? (1.0f / ParentModelScale.x) : 1.0f,
                         (std::abs(ParentModelScale.y) > 1e-5f) ? (1.0f / ParentModelScale.y) : 1.0f,
                         (std::abs(ParentModelScale.z) > 1e-5f) ? (1.0f / ParentModelScale.z) : 1.0f,
                     };
-                    OutLocalPoses[JIdx].Translation =
-                        TgtJoint.BindTranslation + ((glm::inverse(ParentModelRot) * ScaledDelta) * InvParentScale);
+                    OutLocalPoses[JIndex].Translation = TargetJoint.BindTranslation +
+                        ((glm::inverse(ParentModelRotation) * ScaledDelta) * InverseParentScale);
                 }
             }
         } else {
-            Scratch.TargetModelRotations[JIdx] = glm::normalize(ParentModelRot * OutLocalPoses[JIdx].Rotation);
+            Scratch.TargetModelRotations[JIndex] = glm::normalize(ParentModelRotation * OutLocalPoses[JIndex].Rotation);
         }
     }
 }

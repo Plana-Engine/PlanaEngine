@@ -11,7 +11,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/render/RenderSettings.h"
-#include "plana/runtime/RenderLookTuningFwd.h"
+#include "plana/runtime/RenderLookTuningForward.h"
 #include "plana/world/ProfileTuningStore.h"
 
 namespace plana::platform {
@@ -156,7 +156,7 @@ struct ProfiledLookTraits {
     }
 };
 
-// ToonLookStore, PostProcessLookStore and EnvironmentLookStore are declared in RenderLookTuningFwd.h.
+// ToonLookStore, PostProcessLookStore and EnvironmentLookStore are declared in RenderLookTuningForward.h.
 
 // Parses an Adobe / Resolve `.cube` 3D LUT (LUT_3D_SIZE 2..64, optional DOMAIN_MIN/MAX) into an
 // unwrapped RGBA8 strip: Size slices along +X, each Size x Size (R along X, G along Y, B = slice).

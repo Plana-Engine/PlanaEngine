@@ -14,11 +14,11 @@
 #include <string>
 #include <vector>
 
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/core/JsonRead.h"
 #include "plana/core/Math.h"
-#include "plana/platform/FileUtil.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/RenderScene.h"
 #include "plana/runtime/RenderLookTuning.h"
 
@@ -51,7 +51,7 @@ TEST_CASE("Shared quaternion helpers take the short arc, clamp, and survive bad 
 }
 
 TEST_CASE("Tolerant JSON reads fall back to defaults for missing, mistyped, or non-finite values", "[core][json]") {
-    const nlohmann::json Obj{
+    const nlohmann::json Object{
         {"name", "hair"},
         {"weight", 0.25},
         {"count", 3},
@@ -59,21 +59,21 @@ TEST_CASE("Tolerant JSON reads fall back to defaults for missing, mistyped, or n
         {"wrong", "text"},
         {"indices", {0, 5, -1, 2, "x", 9}},
     };
-    CHECK(core::JsonStringOr(Obj, "name") == "hair");
-    CHECK(core::JsonStringOr(Obj, "weight", "fallback") == "fallback");
-    CHECK(core::JsonFloatOr(Obj, "weight", 1.0f) == Approx(0.25f));
-    CHECK(core::JsonFloatOr(Obj, "wrong", 1.0f) == Approx(1.0f));
+    CHECK(core::JsonStringOr(Object, "name") == "hair");
+    CHECK(core::JsonStringOr(Object, "weight", "fallback") == "fallback");
+    CHECK(core::JsonFloatOr(Object, "weight", 1.0f) == Approx(0.25f));
+    CHECK(core::JsonFloatOr(Object, "wrong", 1.0f) == Approx(1.0f));
     CHECK(core::JsonFloatOr(nlohmann::json{{"big", 1e300}}, "big", 7.0f) == Approx(7.0f));
-    CHECK(core::JsonIntOr(Obj, "count", -1) == 3);
-    CHECK(core::JsonIntOr(Obj, "weight", -1) == -1);
-    CHECK(core::JsonBoolOr(Obj, "flag", false));
-    CHECK_FALSE(core::JsonBoolOr(Obj, "count", false));
+    CHECK(core::JsonIntOr(Object, "count", -1) == 3);
+    CHECK(core::JsonIntOr(Object, "weight", -1) == -1);
+    CHECK(core::JsonBoolOr(Object, "flag", false));
+    CHECK_FALSE(core::JsonBoolOr(Object, "count", false));
     CHECK(core::JsonFloatOr(nlohmann::json::array({1, 2}), "weight", 4.0f) == Approx(4.0f));
 
     std::vector<u32> Indices;
-    core::JsonAppendIndices(Obj, "indices", 6, Indices);
+    core::JsonAppendIndices(Object, "indices", 6, Indices);
     CHECK(Indices == std::vector<u32>{0u, 5u, 2u});
-    core::JsonAppendIndices(Obj, "missing", 6, Indices);
+    core::JsonAppendIndices(Object, "missing", 6, Indices);
     CHECK(Indices.size() == 3u);
 }
 
@@ -96,17 +96,17 @@ TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later
     CHECK(anim::FindClipKeySegment(Single, 9.0f, Interp::Linear).Frame1 == 0u);
 
     asset::AnimationAssetData Clip{};
-    Clip.DurationSeconds = 2.0f;
+    Clip.DurationSec = 2.0f;
     CHECK(anim::ResolveClipTime(Clip, 5.0f, true) == Approx(1.0f));
     CHECK(anim::ResolveClipTime(Clip, -0.5f, true) == Approx(1.5f));
     CHECK(anim::ResolveClipTime(Clip, 5.0f, false) == Approx(2.0f));
     CHECK(anim::ResolveClipTime(Clip, std::numeric_limits<f32>::quiet_NaN(), true) == 0.0f);
-    Clip.DurationSeconds = 0.0f;
+    Clip.DurationSec = 0.0f;
     CHECK(anim::ResolveClipTime(Clip, 5.0f, true) == 0.0f);
 }
 
 TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[platform][file]") {
-    const std::filesystem::path Directory = test::MakeUniqueTempPath("plana_file_util");
+    const std::filesystem::path Directory = test::MakeUniqueTemporaryPath("plana_file_util");
     const std::string NameUtf8 = "\xED\x94\x84\xEB\x9D\xBC\xEB\x82\x98.txt";  // "프라나.txt"
     const std::filesystem::path Target = Directory / "sub" / platform::Utf8ToPath(NameUtf8);
 

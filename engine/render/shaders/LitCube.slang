@@ -45,8 +45,8 @@ float4 FragmentMain(CubeVertexOutput Input) : SV_Target0 {
         Albedo *= Palette.rgb;
     }
 
-    float3 LightDir = float3(Push.NormalCol0AndLightX.w, Push.NormalCol1AndLightY.w,
-                             Push.NormalCol2AndLightZ.w);
+    float3 LightDir = float3(Push.NormalColumn0AndLightX.w, Push.NormalColumn1AndLightY.w,
+                             Push.NormalColumn2AndLightZ.w);
     float3 LitColor = EvaluateLitSurface(Input.WorldNormal, Albedo, LightDir);
     return float4(LitColor, Tint.a);
 }

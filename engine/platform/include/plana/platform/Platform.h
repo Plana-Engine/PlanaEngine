@@ -16,7 +16,7 @@ enum class PlatformMode : u8 {
     Window = 1,
 };
 
-struct WindowDesc {
+struct WindowDescription {
     std::string Title = "PlanaEngine";
     u32 Width = 1280;
     u32 Height = 720;
@@ -28,7 +28,7 @@ struct WindowDesc {
 
 struct PlatformConfig {
     PlatformMode Mode = PlatformMode::Headless;
-    WindowDesc Window{};
+    WindowDescription Window{};
 };
 
 class Platform {
@@ -56,7 +56,7 @@ public:
     [[nodiscard]] PlatformMode GetMode() const noexcept;
 
     // Polls OS/SDL events (if in Window mode) or consumes queued agent/test inputs.
-    InputFrame PollEvents(u64 Tick, f32 DeltaSeconds);
+    InputFrame PollEvents(u64 Tick, f32 DeltaSec);
 
     // Enqueues a synthetic InputFrame for deterministic tests, replays, or AI agent control.
     void InjectInput(const InputFrame& Frame);

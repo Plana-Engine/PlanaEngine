@@ -13,7 +13,7 @@
 #include "plana/core/Types.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
-#include "plana/runtime/RenderLookTuningFwd.h"
+#include "plana/runtime/RenderLookTuningForward.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemScheduler.h"
 
@@ -77,7 +77,7 @@ enum class GraphicsMode : u8 {
 };
 
 // Explicit update pipeline stages matching ARCHITECTURE.md §3.3 (the ECS SystemScheduler stages):
-// Input -> PrePhysics -> Physics -> TransformSync -> PostPhysics -> Anim -> RenderSync -> Render
+// Input -> PrePhysics -> Physics -> TransformSync -> PostPhysics -> Animation -> RenderSync -> Render
 using FrameStage = world::SystemStage;
 
 [[nodiscard]] const char* FrameStageToString(FrameStage Stage) noexcept;
@@ -85,8 +85,8 @@ using FrameStage = world::SystemStage;
 struct FrameContext {
     u64 FrameIndex = 0;
     u64 SimTick = 0;
-    f64 FixedDeltaSeconds = 1.0 / 60.0;
-    f64 FrameDeltaSeconds = 0.0;
+    f64 FixedDeltaSec = 1.0 / 60.0;
+    f64 FrameDeltaSec = 0.0;
     f64 InterpolationAlpha = 0.0;
     u64 RandomSeed = 0;
     platform::InputFrame Input{};
@@ -99,8 +99,8 @@ struct RuntimeConfig {
     bool EnableGpuValidation = true;
     bool EnableVSync = true;
     render::DemoSceneKind DemoScene = render::DemoSceneKind::RotatingCube;
-    platform::WindowDesc Window{};
-    f64 FixedTimestepSeconds = 1.0 / 60.0;
+    platform::WindowDescription Window{};
+    f64 FixedTimestepSec = 1.0 / 60.0;
     u64 RandomSeed = 0x504C414E415F4D30ULL;
     u32 WorkerThreads = 0;
     usize FrameArenaBytes = 4ULL * 1024ULL * 1024ULL;
@@ -162,7 +162,7 @@ struct RenderExtractOptions {
 struct StageTimingStats {
     f64 LastMs = 0.0;
     f64 TotalMs = 0.0;
-    f64 AvgMs = 0.0;
+    f64 AverageMs = 0.0;
     f64 MaxMs = 0.0;
 };
 
@@ -172,9 +172,9 @@ struct RuntimeStats {
     u64 TimedFrames = 0;
     u64 SimTicksExecuted = 0;
     f64 LastFrameTimeMs = 0.0;
-    // Total/Avg/Max cover only the TimedFrames; LastFrameTimeMs always reflects the latest frame.
+    // Total/Average/Max cover only the TimedFrames; LastFrameTimeMs always reflects the latest frame.
     f64 TotalWallTimeMs = 0.0;
-    f64 AvgFrameTimeMs = 0.0;
+    f64 AverageFrameTimeMs = 0.0;
     f64 MaxFrameTimeMs = 0.0;
     // TimedFrames whose CPU wall time exceeded GetLongFrameThresholdMs() (1.5 fixed ticks, 25 ms at 60 Hz). A running
     // counter (never reset by perf.snapshot reset_peaks); take deltas between snapshots. Meaningful for headless and
@@ -355,7 +355,7 @@ public:
 
     // IncludeGpu = false skips the GPU section and its Device::WaitIdle, so a recorder can sample a live window
     // run without stalling the frame it measures.
-    [[nodiscard]] nlohmann::json CapturePerfSnapshot(bool ResetPeaks = false, bool IncludeGpu = true);
+    [[nodiscard]] nlohmann::json CapturePerformanceSnapshot(bool ResetPeaks = false, bool IncludeGpu = true);
     // Reproduction info saved inside every capture PNG (render::CaptureMetadataPngKey): build commit and config,
     // loaded scene, frame and tick, the active camera's Transform/Camera, timeline times and engine Tuning.
     // Format and limits: ARCHITECTURE 3.6 (Capture Metadata).
@@ -379,7 +379,7 @@ public:
 
 private:
     // Which Initialize() stages came up, so a failure tears down exactly those (see RollBackInitialize).
-    struct InitRollback {
+    struct InitializationRollback {
         bool VfsUp = false;
         bool JobsUp = false;
         bool AssetsUp = false;
@@ -388,7 +388,7 @@ private:
         bool GameModuleUp = false;
         bool PlatformUp = false;
     };
-    void RollBackInitialize(const InitRollback& Rollback);
+    void RollBackInitialize(const InitializationRollback& Rollback);
     void RegisterCoreTuningDomains();
     // Registers the built-in engine systems, then the game module's systems, and builds the schedule.
     [[nodiscard]] bool RegisterEngineSystems();
@@ -400,7 +400,7 @@ private:
     void InvokeStage(FrameStage Stage, const FrameContext& Context);
     void RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
     [[nodiscard]] nlohmann::json BuildCpuStageTimingsJson() const;
-    void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSeconds);
+    void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
     // Resolves the view-axis distance to a TrackTarget camera's focus entity (humanoids: face center).
     [[nodiscard]] bool ComputeCameraFocusTargetDistance(
         const world::TransformComponent& CameraTransform,
@@ -408,7 +408,7 @@ private:
         f32& OutDistanceM
     ) const;
     // Advances every camera's smoothed CurrentFocusDistanceM once per frame before RenderSync.
-    void UpdateCameraFocus(f32 DeltaSeconds);
+    void UpdateCameraFocus(f32 DeltaSec);
     // `runtime.timeline`: drives every TimelineComponent's bound entities from the audio clock
     // (RuntimeTimeline.cpp). ReleaseTimelines drops the cached clips and music streams.
     void StepTimelines();

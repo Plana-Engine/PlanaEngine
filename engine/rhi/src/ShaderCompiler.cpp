@@ -102,11 +102,11 @@ std::string ExtractSpirvOpEntryPointName(const std::vector<u32>& Words) {
         if (OpCode == 15u && WordCount >= 4u) {
             const auto* RawChars = reinterpret_cast<const char*>(&Words[Cursor + 3]);
             const usize MaxBytes = (WordCount - 3u) * sizeof(u32);
-            usize StrLen = 0;
-            while (StrLen < MaxBytes && RawChars[StrLen] != '\0') {
-                ++StrLen;
+            usize StringLength = 0;
+            while (StringLength < MaxBytes && RawChars[StringLength] != '\0') {
+                ++StringLength;
             }
-            return {RawChars, StrLen};
+            return {RawChars, StringLength};
         }
         Cursor += WordCount;
     }
@@ -126,8 +126,8 @@ void AppendBlobText(slang::IBlob* Blob, std::string& OutDiagnostics) {
 
 void ExtractStructFields(slang::TypeLayoutReflection* StructLayout, std::vector<ReflectedStructField>& OutFields) {
     const unsigned FieldCount = StructLayout->getFieldCount();
-    for (unsigned FieldIdx = 0; FieldIdx < FieldCount; ++FieldIdx) {
-        slang::VariableLayoutReflection* Field = StructLayout->getFieldByIndex(FieldIdx);
+    for (unsigned FieldIndex = 0; FieldIndex < FieldCount; ++FieldIndex) {
+        slang::VariableLayoutReflection* Field = StructLayout->getFieldByIndex(FieldIndex);
         if (Field == nullptr) {
             continue;
         }
@@ -186,13 +186,13 @@ void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderRe
     }
 
     const SlangInt RangeCount = TypeLayout->getBindingRangeCount();
-    for (SlangInt RangeIdx = 0; RangeIdx < RangeCount; ++RangeIdx) {
-        const slang::BindingType RangeType = TypeLayout->getBindingRangeType(RangeIdx);
+    for (SlangInt RangeIndex = 0; RangeIndex < RangeCount; ++RangeIndex) {
+        const slang::BindingType RangeType = TypeLayout->getBindingRangeType(RangeIndex);
         const ShaderDescriptorKind Kind = MapBindingType(RangeType);
         if (Kind == ShaderDescriptorKind::Unknown) {
             continue;
         }
-        const SlangInt RawCount = TypeLayout->getBindingRangeBindingCount(RangeIdx);
+        const SlangInt RawCount = TypeLayout->getBindingRangeBindingCount(RangeIndex);
         const u32 BindingCount = (RawCount < 0) ? 0u : static_cast<u32>(RawCount);
         const u32 SetIndex = static_cast<u32>(Param->getBindingSpace());
         const u32 BindingIndex = static_cast<u32>(Param->getBindingIndex());
@@ -282,11 +282,11 @@ bool ShaderCompiler::Initialize() {
         return true;
     }
 
-    SlangGlobalSessionDesc GlobalDesc{};
-    GlobalDesc.structureSize = sizeof(SlangGlobalSessionDesc);
-    GlobalDesc.apiVersion = SLANG_API_VERSION;
+    SlangGlobalSessionDesc GlobalDescription{};
+    GlobalDescription.structureSize = sizeof(SlangGlobalSessionDesc);
+    GlobalDescription.apiVersion = SLANG_API_VERSION;
 
-    const SlangResult Result = slang::createGlobalSession(&GlobalDesc, Impl->GlobalSession.writeRef());
+    const SlangResult Result = slang::createGlobalSession(&GlobalDescription, Impl->GlobalSession.writeRef());
     if (SLANG_FAILED(Result) || Impl->GlobalSession == nullptr) {
         PLANA_LOG_ERROR("ShaderCompiler", "slang::createGlobalSession failed (0x{:08X})", static_cast<u32>(Result));
         return false;
@@ -347,8 +347,8 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
 
     std::vector<const char*> RawSearchPaths;
     RawSearchPaths.reserve(OwnedSearchPaths.size());
-    for (const std::string& PathStr : OwnedSearchPaths) {
-        RawSearchPaths.push_back(PathStr.c_str());
+    for (const std::string& PathString : OwnedSearchPaths) {
+        RawSearchPaths.push_back(PathString.c_str());
     }
 
     std::array<slang::CompilerOptionEntry, 2> TargetOptions{};
@@ -399,14 +399,14 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
 
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IEntryPoint> EntryPoint;
-    const SlangResult EpResult = Module->findAndCheckEntryPoint(
+    const SlangResult EntryPointResult = Module->findAndCheckEntryPoint(
         Request.EntryPoint.c_str(),
         ToSlangStage(Request.Stage),
         EntryPoint.writeRef(),
         DiagnosticsBlob.writeRef()
     );
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
-    if (SLANG_FAILED(EpResult) || EntryPoint == nullptr) {
+    if (SLANG_FAILED(EntryPointResult) || EntryPoint == nullptr) {
         PLANA_LOG_ERROR(
             "ShaderCompiler",
             "Slang entry point '{}' not found in '{}': {}",
@@ -421,14 +421,14 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
     const std::array<slang::IComponentType*, 2> Components = {Module, EntryPoint.get()};
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IComponentType> Composite;
-    const SlangResult CompResult = Session->createCompositeComponentType(
+    const SlangResult ComponentResult = Session->createCompositeComponentType(
         Components.data(),
         static_cast<SlangInt>(Components.size()),
         Composite.writeRef(),
         DiagnosticsBlob.writeRef()
     );
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
-    if (SLANG_FAILED(CompResult) || Composite == nullptr) {
+    if (SLANG_FAILED(ComponentResult) || Composite == nullptr) {
         ++Impl->FailedCount;
         return Result;
     }
@@ -473,30 +473,30 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
     if (Layout != nullptr) {
         const unsigned GlobalParamCount = Layout->getParameterCount();
-        for (unsigned Idx = 0; Idx < GlobalParamCount; ++Idx) {
-            ExtractParameterReflection(Layout->getParameterByIndex(Idx), Result.Reflection);
+        for (unsigned Index = 0; Index < GlobalParamCount; ++Index) {
+            ExtractParameterReflection(Layout->getParameterByIndex(Index), Result.Reflection);
         }
 
         if (Layout->getEntryPointCount() > 0) {
-            slang::EntryPointReflection* EpLayout = Layout->getEntryPointByIndex(0);
-            if (EpLayout != nullptr) {
+            slang::EntryPointReflection* EntryPointLayout = Layout->getEntryPointByIndex(0);
+            if (EntryPointLayout != nullptr) {
                 if (Request.Stage == ShaderStage::Compute) {
-                    std::array<SlangUInt, 3> GroupDims{1, 1, 1};
-                    EpLayout->getComputeThreadGroupSize(3, GroupDims.data());
+                    std::array<SlangUInt, 3> GroupDimensions{1, 1, 1};
+                    EntryPointLayout->getComputeThreadGroupSize(3, GroupDimensions.data());
                     Result.Reflection.ThreadGroupSize = {
-                        static_cast<u32>(GroupDims[0]),
-                        static_cast<u32>(GroupDims[1]),
-                        static_cast<u32>(GroupDims[2]),
+                        static_cast<u32>(GroupDimensions[0]),
+                        static_cast<u32>(GroupDimensions[1]),
+                        static_cast<u32>(GroupDimensions[2]),
                     };
                 }
 
-                const unsigned EpParamCount = EpLayout->getParameterCount();
-                for (unsigned Idx = 0; Idx < EpParamCount; ++Idx) {
-                    slang::VariableLayoutReflection* EpParam = EpLayout->getParameterByIndex(Idx);
-                    if (EpParam == nullptr) {
+                const unsigned EntryPointParamCount = EntryPointLayout->getParameterCount();
+                for (unsigned Index = 0; Index < EntryPointParamCount; ++Index) {
+                    slang::VariableLayoutReflection* EntryPointParam = EntryPointLayout->getParameterByIndex(Index);
+                    if (EntryPointParam == nullptr) {
                         continue;
                     }
-                    ExtractParameterReflection(EpParam, Result.Reflection);
+                    ExtractParameterReflection(EntryPointParam, Result.Reflection);
 
                     if (Request.Stage == ShaderStage::Vertex) {
                         auto CollectVarying = [&](slang::VariableLayoutReflection* Var, usize BaseLocation) {
@@ -522,18 +522,20 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
                             );
                         };
 
-                        slang::TypeLayoutReflection* EpType = EpParam->getTypeLayout();
-                        if (EpType != nullptr && EpType->getKind() == slang::TypeReflection::Kind::Struct) {
-                            const usize BaseLoc = EpParam->getOffset(SLANG_PARAMETER_CATEGORY_VARYING_INPUT);
-                            const unsigned StructFields = EpType->getFieldCount();
-                            for (unsigned FIdx = 0; FIdx < StructFields; ++FIdx) {
-                                slang::VariableLayoutReflection* Field = EpType->getFieldByIndex(FIdx);
+                        slang::TypeLayoutReflection* EntryPointType = EntryPointParam->getTypeLayout();
+                        if (EntryPointType != nullptr &&
+                            EntryPointType->getKind() == slang::TypeReflection::Kind::Struct) {
+                            const usize BaseLocation =
+                                EntryPointParam->getOffset(SLANG_PARAMETER_CATEGORY_VARYING_INPUT);
+                            const unsigned StructFields = EntryPointType->getFieldCount();
+                            for (unsigned FIndex = 0; FIndex < StructFields; ++FIndex) {
+                                slang::VariableLayoutReflection* Field = EntryPointType->getFieldByIndex(FIndex);
                                 if (Field != nullptr) {
-                                    CollectVarying(Field, BaseLoc);
+                                    CollectVarying(Field, BaseLocation);
                                 }
                             }
                         } else {
-                            CollectVarying(EpParam, 0);
+                            CollectVarying(EntryPointParam, 0);
                         }
                     }
                 }

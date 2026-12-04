@@ -31,7 +31,7 @@ struct ClipKeySegment {
 
 // Clip-local time: wrapped into [0, Duration) when Looping, else clamped to [0, Duration]. 0 for a non-finite time or a
 // clip without a duration.
-[[nodiscard]] f32 ResolveClipTime(const asset::AnimationAssetData& Clip, f32 TimeSeconds, bool Looping) noexcept;
+[[nodiscard]] f32 ResolveClipTime(const asset::AnimationAssetData& Clip, f32 TimeSec, bool Looping) noexcept;
 
 // Index of the first channel with this property and target name (any name when TargetName is empty).
 [[nodiscard]] std::optional<usize> FindClipChannel(
@@ -40,11 +40,11 @@ struct ClipKeySegment {
     std::string_view TargetName = {}
 ) noexcept;
 
-// Writes min(ValueArity, Out.size()) values of channel ChannelIndex at TimeSeconds. False for a malformed channel.
+// Writes min(ValueArity, Out.size()) values of channel ChannelIndex at TimeSec. False for a malformed channel.
 [[nodiscard]] bool SampleClipChannel(
     const asset::AnimationAssetData& Clip,
     usize ChannelIndex,
-    f32 TimeSeconds,
+    f32 TimeSec,
     std::span<f32> Out
 ) noexcept;
 

@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "TestGpu.h"
-#include "plana/anim/AnimComponents.h"
+#include "plana/anim/AnimationComponents.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -35,33 +35,33 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m5-render-test";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Enabled;
-    Cfg.EnableGpuValidation = true;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
-    Cfg.Window.Width = 320;
-    Cfg.Window.Height = 240;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-m5-render-test";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
 
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Cfg)) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+    if (!Engine.Initialize(Config)) {
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M5 render test");
     }
 
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
-    render::Renderer* Ren = Engine.GetRenderer();
-    REQUIRE(Ren != nullptr);
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
 
     // 1. Verify HdrTransparentPbrPass executed inside RenderGraph v2 for AlphaMode::Blend visors.
-    const nlohmann::json GraphJson = Ren->GetLastRenderGraph().Inspect();
+    const nlohmann::json GraphJson = TargetRenderer->GetLastRenderGraph().Inspect();
     REQUIRE(GraphJson.contains("scheduled_passes"));
     bool FoundTransparentPass = false;
     for (const auto& PassEntry : GraphJson["scheduled_passes"]) {
@@ -75,20 +75,20 @@ TEST_CASE(
     // 2. Verify modular outfit parts (one SkeletalMesh entity per part, MasterPose -> body) share the
     // body's single 55-bone palette!
     world::World& WorldRef = Engine.GetWorld();
-    const world::EntityId HeroEnt = WorldRef.FindEntityByName("VrmHeroine");
-    const world::EntityId MpfbEnt = WorldRef.FindEntityByName("Mpfb2Human");
-    REQUIRE(HeroEnt.IsValid());
-    REQUIRE(MpfbEnt.IsValid());
+    const world::EntityId HeroEntity = WorldRef.FindEntityByName("VrmHeroine");
+    const world::EntityId MpfbEntity = WorldRef.FindEntityByName("Mpfb2Human");
+    REQUIRE(HeroEntity.IsValid());
+    REQUIRE(MpfbEntity.IsValid());
 
     const world::EntityId ModularBody = WorldRef.CreateEntity("ModularTestBody");
     {
         WorldRef.AddOrReplace<world::TransformComponent>(ModularBody).Position = core::WorldPos64{0.0, 0.0, -2.5};
-        auto& BodySkel = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(ModularBody);
-        BodySkel.MeshAssetPath.clear();
-        BodySkel.SkeletonAssetPath = "mpfb2_human/skeleton";
-        BodySkel.AvatarAssetPath = "mpfb2_human/avatar";
-        auto& BodyAnim = WorldRef.AddOrReplace<anim::AnimatorComponent>(ModularBody);
-        BodyAnim.Mode = anim::AnimPlaybackMode::AnimGraph;
+        auto& BodySkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(ModularBody);
+        BodySkeleton.MeshAssetPath.clear();
+        BodySkeleton.SkeletonAssetPath = "mpfb2_human/skeleton";
+        BodySkeleton.AvatarAssetPath = "mpfb2_human/avatar";
+        auto& BodyAnimation = WorldRef.AddOrReplace<anim::AnimatorComponent>(ModularBody);
+        BodyAnimation.Mode = anim::AnimationPlaybackMode::AnimationGraph;
     }
     const core::Uuid ModularBodyUuid = WorldRef.GetUuid(ModularBody);
     std::vector<world::EntityId> ModularParts;
@@ -101,30 +101,30 @@ TEST_CASE(
         "mpfb2_human/mesh_6",
     };
     for (const std::string& PartMesh : PartMeshes) {
-        const world::EntityId PartEnt = WorldRef.CreateEntity("ModularTestPart");
-        WorldRef.AddOrReplace<world::TransformComponent>(PartEnt);
-        auto& PartSkel = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(PartEnt);
-        PartSkel.MeshAssetPath = PartMesh;
-        PartSkel.SkeletonAssetPath.clear();
-        PartSkel.AvatarAssetPath.clear();
-        PartSkel.MasterPose.Id = ModularBodyUuid;
-        ModularParts.push_back(PartEnt);
+        const world::EntityId PartEntity = WorldRef.CreateEntity("ModularTestPart");
+        WorldRef.AddOrReplace<world::TransformComponent>(PartEntity);
+        auto& PartSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(PartEntity);
+        PartSkeleton.MeshAssetPath = PartMesh;
+        PartSkeleton.SkeletonAssetPath.clear();
+        PartSkeleton.AvatarAssetPath.clear();
+        PartSkeleton.MasterPose.Id = ModularBodyUuid;
+        ModularParts.push_back(PartEntity);
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
     const auto CountModularPartObjects = [&](const render::RenderScene& Scene, bool CheckSharedPalette) -> u32 {
         u32 Count = 0u;
         u32 FirstBoneOffset = 0xFFFFFFFFu;
-        for (const render::RenderObject& Obj : Scene.Objects) {
-            if (!Obj.HasSkinning ||
-                std::ranges::find(ModularParts, world::EntityId::Unpack64(Obj.EntityId)) == ModularParts.end()) {
+        for (const render::RenderObject& Object : Scene.Objects) {
+            if (!Object.HasSkinning ||
+                std::ranges::find(ModularParts, world::EntityId::Unpack64(Object.EntityId)) == ModularParts.end()) {
                 continue;
             }
             if (FirstBoneOffset == 0xFFFFFFFFu) {
-                FirstBoneOffset = Obj.BonePaletteOffset;
+                FirstBoneOffset = Object.BonePaletteOffset;
             } else if (CheckSharedPalette) {
                 // Every part points to the exact same BonePaletteOffset (zero bone copy!).
-                CHECK(Obj.BonePaletteOffset == FirstBoneOffset);
+                CHECK(Object.BonePaletteOffset == FirstBoneOffset);
             }
             ++Count;
         }
@@ -138,88 +138,88 @@ TEST_CASE(
     WorldRef.TryGet<anim::SkeletalMeshComponent>(ModularParts.back())->MeshAssetPath = "vroid_sample_a/mesh_0";
     const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(CountModularPartObjects(MismatchScene, false) == 5u);
-    for (const world::EntityId PartEnt : ModularParts) {
-        REQUIRE(WorldRef.DestroyEntity(PartEnt));
+    for (const world::EntityId PartEntity : ModularParts) {
+        REQUIRE(WorldRef.DestroyEntity(PartEntity));
     }
     REQUIRE(WorldRef.DestroyEntity(ModularBody));
 
     // 4. Verify SelectionOutline on morphed+skinned VrmHeroine and Skeleton Debug Draw lines!
-    Ren->SetSelectedEntityId(HeroEnt.Pack64());
+    TargetRenderer->SetSelectedEntityId(HeroEntity.Pack64());
     std::string PatchError;
     REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"draw_humanoid_skeleton", true}}, PatchError));
     render::ImageRgba8 OutlineCaptured{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(OutlineCaptured, true));
-    CHECK(Ren->GetLastFrameStats().DebugLinesSubmitted >= 40u);
-    Ren->SetSelectedEntityId(0ULL);
+    CHECK(TargetRenderer->GetLastFrameStats().DebugLinesSubmitted >= 40u);
+    TargetRenderer->SetSelectedEntityId(0ULL);
     REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"draw_humanoid_skeleton", false}}, PatchError));
 
     // 5. Verify GPU Morph Target evaluation visibly changes close-up face pixels on Mpfb2Human!
-    const world::EntityId CamEnt = WorldRef.FindEntityByName("ShowcaseCamera");
-    REQUIRE(CamEnt.IsValid());
-    WorldRef.TryGet<world::TransformComponent>(CamEnt)->Position = core::WorldPos64{0.80, 1.82, 0.72};
+    const world::EntityId CameraEntity = WorldRef.FindEntityByName("ShowcaseCamera");
+    REQUIRE(CameraEntity.IsValid());
+    WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position = core::WorldPos64{0.80, 1.82, 0.72};
     // Look down world -Z at the face: cameras face local +Z, so turn 180 deg about +Y.
-    WorldRef.TryGet<world::TransformComponent>(CamEnt)->Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
-    WorldRef.TryGet<anim::LookAtIkComponent>(MpfbEnt)->Enabled = false;
-    WorldRef.TryGet<anim::AnimatorComponent>(MpfbEnt)->Playing = false;
+    WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
+    WorldRef.TryGet<anim::LookAtIkComponent>(MpfbEntity)->Enabled = false;
+    WorldRef.TryGet<anim::AnimatorComponent>(MpfbEntity)->Playing = false;
 
-    auto* MpfbExpr = WorldRef.TryGet<anim::ExpressionComponent>(MpfbEnt);
-    REQUIRE(MpfbExpr != nullptr);
-    MpfbExpr->Happy = 0.0f;
-    MpfbExpr->Angry = 0.0f;
-    MpfbExpr->Aa = 0.0f;
-    MpfbExpr->Blink = 0.0f;
+    auto* MpfbExpression = WorldRef.TryGet<anim::ExpressionComponent>(MpfbEntity);
+    REQUIRE(MpfbExpression != nullptr);
+    MpfbExpression->Happy = 0.0f;
+    MpfbExpression->Angry = 0.0f;
+    MpfbExpression->Aa = 0.0f;
+    MpfbExpression->Blink = 0.0f;
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     render::ImageRgba8 NeutralFace{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(NeutralFace, true));
 
-    MpfbExpr->Happy = 1.0f;
-    MpfbExpr->Aa = 1.0f;
-    MpfbExpr->Blink = 1.0f;
+    MpfbExpression->Happy = 1.0f;
+    MpfbExpression->Aa = 1.0f;
+    MpfbExpression->Blink = 1.0f;
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     render::ImageRgba8 MorphedFace{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(MorphedFace, true));
 
     u32 ChangedBytes = 0u;
     REQUIRE(NeutralFace.Pixels.size() == MorphedFace.Pixels.size());
-    for (usize Idx = 0; Idx < NeutralFace.Pixels.size(); ++Idx) {
-        if (NeutralFace.Pixels[Idx] != MorphedFace.Pixels[Idx]) {
+    for (usize Index = 0; Index < NeutralFace.Pixels.size(); ++Index) {
+        if (NeutralFace.Pixels[Index] != MorphedFace.Pixels[Index]) {
             ++ChangedBytes;
         }
     }
     CHECK(ChangedBytes > 25u);
 
-    const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
-    INFO("M5 Render Validation Errors=" << Val.ErrorCount << " Warnings=" << Val.WarningCount);
-    REQUIRE(Val.ErrorCount == 0u);
-    REQUIRE(Val.WarningCount == 0u);
+    const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+    INFO("M5 Render Validation Errors=" << Value.ErrorCount << " Warnings=" << Value.WarningCount);
+    REQUIRE(Value.ErrorCount == 0u);
+    REQUIRE(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
-    "M5 Crowd Skinning + Distance Mesh/Anim LOD Benchmark (56 simultaneous humanoids)",
+    "M5 Crowd Skinning + Distance Mesh/Animation LOD Benchmark (56 simultaneous humanoids)",
     "[render][humanoid][benchmark][m5]"
 ) {
     using namespace plana;
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m5-crowd-lod";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Enabled;
-    Cfg.EnableGpuValidation = true;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.Window.Width = 1920;
-    Cfg.Window.Height = 1080;
-    Cfg.WorkerThreads = 4;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-m5-crowd-lod";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.Window.Width = 1920;
+    Config.Window.Height = 1080;
+    Config.WorkerThreads = 4;
 
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Cfg)) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+    if (!Engine.Initialize(Config)) {
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M5 56-humanoid crowd test");
     }
     Engine.ClearWorldScene("empty");
@@ -228,94 +228,94 @@ TEST_CASE(
 
     // Camera looking toward world -Z (camera turned 180 deg about +Y, since entities face local +Z) and pitched
     // 8 deg down, across a 56-character (8 cols x 7 rows) formation spanning 5m..65m.
-    const world::EntityId CamEnt = WorldRef.CreateEntity("CrowdCamera");
-    auto& CamTransform = WorldRef.AddOrReplace<world::TransformComponent>(CamEnt);
-    CamTransform.Position = core::WorldPos64{0.0, 3.2, 6.0};
-    CamTransform.Rotation = glm::angleAxis(glm::pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}) *
+    const world::EntityId CameraEntity = WorldRef.CreateEntity("CrowdCamera");
+    auto& CameraTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraEntity);
+    CameraTransform.Position = core::WorldPos64{0.0, 3.2, 6.0};
+    CameraTransform.Rotation = glm::angleAxis(glm::pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}) *
         glm::angleAxis(glm::radians(8.0f), core::Vec3{1.0f, 0.0f, 0.0f});
-    WorldRef.AddOrReplace<world::CameraComponent>(CamEnt).Primary = true;
+    WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity).Primary = true;
 
-    const world::EntityId EnvEnt = WorldRef.CreateEntity("CrowdSun");
-    WorldRef.AddOrReplace<world::DirectionalLightComponent>(EnvEnt);
-    WorldRef.AddOrReplace<world::EnvironmentComponent>(EnvEnt);
+    const world::EntityId EnvironmentEntity = WorldRef.CreateEntity("CrowdSun");
+    WorldRef.AddOrReplace<world::DirectionalLightComponent>(EnvironmentEntity);
+    WorldRef.AddOrReplace<world::EnvironmentComponent>(EnvironmentEntity);
 
     constexpr int Cols = 8;
     constexpr int Rows = 7;  // 56 simultaneous animated humanoids (>= 50 M5 exit gate!)
     for (int R = 0; R < Rows; ++R) {
         for (int C = 0; C < Cols; ++C) {
             const int Index = R * Cols + C;
-            const world::EntityId Ent = WorldRef.CreateEntity("CrowdHumanoid_" + std::to_string(Index));
-            auto& Transform = WorldRef.AddOrReplace<world::TransformComponent>(Ent);
+            const world::EntityId Entity = WorldRef.CreateEntity("CrowdHumanoid_" + std::to_string(Index));
+            auto& Transform = WorldRef.AddOrReplace<world::TransformComponent>(Entity);
             Transform.Position = core::WorldPos64{
                 (static_cast<f64>(C) - 3.5) * 1.65,
                 0.0,
                 -static_cast<f64>(R) * 9.5,
             };
 
-            auto& SkelMesh = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(Ent);
+            auto& SkeletonMesh = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
             if ((Index % 2) == 1) {
-                SkelMesh.MeshAssetPath = "vroid_sample_a";
-                SkelMesh.SkeletonAssetPath = "vroid_sample_a/skeleton";
-                SkelMesh.AvatarAssetPath = "vroid_sample_a/avatar";
+                SkeletonMesh.MeshAssetPath = "vroid_sample_a";
+                SkeletonMesh.SkeletonAssetPath = "vroid_sample_a/skeleton";
+                SkeletonMesh.AvatarAssetPath = "vroid_sample_a/avatar";
             } else {
-                SkelMesh.MeshAssetPath = "mpfb2_human";
-                SkelMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
-                SkelMesh.AvatarAssetPath = "mpfb2_human/avatar";
+                SkeletonMesh.MeshAssetPath = "mpfb2_human";
+                SkeletonMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
+                SkeletonMesh.AvatarAssetPath = "mpfb2_human/avatar";
             }
 
-            auto& Anim = WorldRef.AddOrReplace<anim::AnimatorComponent>(Ent);
-            Anim.Mode = anim::AnimPlaybackMode::AnimGraph;
-            Anim.AnimGraphProfile = "default";
-            Anim.LocalMoveVelocity = core::Vec2{0.0f, 2.5f};
-            Anim.LocomotionSpeedMps = 2.5f;
-            Anim.CurrentTimeSeconds = static_cast<f32>(Index % 10) * 0.08f;
+            auto& Animation = WorldRef.AddOrReplace<anim::AnimatorComponent>(Entity);
+            Animation.Mode = anim::AnimationPlaybackMode::AnimationGraph;
+            Animation.AnimationGraphProfile = "default";
+            Animation.LocalMoveVelocity = core::Vec2{0.0f, 2.5f};
+            Animation.LocomotionSpeedMps = 2.5f;
+            Animation.CurrentTimeSec = static_cast<f32>(Index % 10) * 0.08f;
 
-            auto& Expr = WorldRef.AddOrReplace<anim::ExpressionComponent>(Ent);
-            Expr.Happy = 0.65f;
-            Expr.AutoBlinkEnabled = true;
+            auto& Expression = WorldRef.AddOrReplace<anim::ExpressionComponent>(Entity);
+            Expression.Happy = 0.65f;
+            Expression.AutoBlinkEnabled = true;
         }
     }
 
     std::string PatchError;
     REQUIRE(Engine.GetTuning().PatchFromJson(
-        nlohmann::json{{"enable_anim_lod_throttling", true}, {"force_mesh_lod", -1}},
+        nlohmann::json{{"enable_animation_lod_throttling", true}, {"force_mesh_lod", -1}},
         PatchError
     ));
 
     // Warm up streaming + PSOs + IBL bake.
     REQUIRE(Engine.StepFrames(6) == 6ULL);
-    render::Renderer* Ren = Engine.GetRenderer();
-    REQUIRE(Ren != nullptr);
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
 
-    // Measure GPU/CPU frame budget over 12 frames with automatic distance Mesh + Anim LOD.
+    // Measure GPU/CPU frame budget over 12 frames with automatic distance Mesh + Animation LOD.
     f64 TotalGpuMs = 0.0;
     u32 LodTriangles = 0u;
     for (int Frame = 0; Frame < 12; ++Frame) {
         REQUIRE(Engine.StepFrame());
-        TotalGpuMs += Ren->GetLastFrameStats().GpuFrameTimeMs;
-        LodTriangles = Ren->GetLastFrameStats().TrianglesSubmitted;
+        TotalGpuMs += TargetRenderer->GetLastFrameStats().GpuFrameTimeMs;
+        LodTriangles = TargetRenderer->GetLastFrameStats().TrianglesSubmitted;
     }
-    const f64 AvgGpuMs = TotalGpuMs / 12.0;
-    INFO("56-Humanoid 1080p Crowd AvgGpuMs=" << AvgGpuMs << " LodTriangles=" << LodTriangles);
-    CHECK(Ren->GetLastFrameStats().InstancesSubmitted >= 56u);
+    const f64 AverageGpuMs = TotalGpuMs / 12.0;
+    INFO("56-Humanoid 1080p Crowd AverageGpuMs=" << AverageGpuMs << " LodTriangles=" << LodTriangles);
+    CHECK(TargetRenderer->GetLastFrameStats().InstancesSubmitted >= 56u);
 
     // Force all 56 humanoids to LOD0 and verify automatic distance LOD reduced triangle count!
     REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"force_mesh_lod", 0}}, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
-    const u32 ForcedLod0Triangles = Ren->GetLastFrameStats().TrianglesSubmitted;
+    const u32 ForcedLod0Triangles = TargetRenderer->GetLastFrameStats().TrianglesSubmitted;
     CHECK(LodTriangles < ForcedLod0Triangles);
 
 #if defined(NDEBUG)
-    if (!Ren->GetDevice().GetProperties().IsSoftwareRasterizer) {
+    if (!TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer) {
         // M5 Exit Criterion: 50+ simultaneous humanoid skinning + LOD maintains 60 FPS (< 16.67 ms) on hardware GPUs.
-        CHECK(AvgGpuMs < 16.67);
+        CHECK(AverageGpuMs < 16.67);
     }
 #endif
 
-    const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
-    REQUIRE(Val.ErrorCount == 0u);
-    REQUIRE(Val.WarningCount == 0u);
+    const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+    REQUIRE(Value.ErrorCount == 0u);
+    REQUIRE(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

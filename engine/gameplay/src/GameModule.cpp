@@ -50,8 +50,8 @@ world::SystemStage ToSystemStage(GameSystemStage Stage) noexcept {
             return world::SystemStage::TransformSync;
         case GameSystemStage::PostPhysics:
             return world::SystemStage::PostPhysics;
-        case GameSystemStage::Anim:
-            return world::SystemStage::Anim;
+        case GameSystemStage::Animation:
+            return world::SystemStage::Animation;
     }
     return world::SystemStage::PrePhysics;
 }
@@ -60,35 +60,35 @@ GameSystemRegistrar::GameSystemRegistrar(world::SystemScheduler& InSystems, std:
     : Systems(&InSystems)
     , NamePrefix(std::move(InNamePrefix)) {}
 
-bool GameSystemRegistrar::Add(GameSystemDesc Desc, std::string& OutError) {
-    if (!Desc.Name.starts_with(NamePrefix) || Desc.Name.size() == NamePrefix.size()) {
-        OutError = std::format("game system '{}' must be named '{}<system>'", Desc.Name, NamePrefix);
+bool GameSystemRegistrar::Add(GameSystemDescription Description, std::string& OutError) {
+    if (!Description.Name.starts_with(NamePrefix) || Description.Name.size() == NamePrefix.size()) {
+        OutError = std::format("game system '{}' must be named '{}<system>'", Description.Name, NamePrefix);
         return false;
     }
-    if (!Desc.Run) {
-        OutError = std::format("game system '{}' has no Run function", Desc.Name);
+    if (!Description.Run) {
+        OutError = std::format("game system '{}' has no Run function", Description.Name);
         return false;
     }
-    world::SystemDesc EngineDesc{};
-    EngineDesc.Name = std::move(Desc.Name);
-    EngineDesc.Stage = ToSystemStage(Desc.Stage);
-    EngineDesc.After = std::move(Desc.After);
-    EngineDesc.Before = std::move(Desc.Before);
-    EngineDesc.Reads = std::move(Desc.Reads);
-    EngineDesc.Writes = std::move(Desc.Writes);
-    EngineDesc.Run = [Body = std::move(Desc.Run)](world::SystemContext& Ctx) {
-        if (Ctx.TargetWorld == nullptr) {
+    world::SystemDescription EngineDescription{};
+    EngineDescription.Name = std::move(Description.Name);
+    EngineDescription.Stage = ToSystemStage(Description.Stage);
+    EngineDescription.After = std::move(Description.After);
+    EngineDescription.Before = std::move(Description.Before);
+    EngineDescription.Reads = std::move(Description.Reads);
+    EngineDescription.Writes = std::move(Description.Writes);
+    EngineDescription.Run = [Body = std::move(Description.Run)](world::SystemContext& RunContext) {
+        if (RunContext.TargetWorld == nullptr) {
             return;
         }
-        auto* const Context = Ctx.TargetWorld->TryGetResource<GameModuleContext>();
-        const auto* const Step = Ctx.TargetWorld->TryGetResource<GameStepInfo>();
+        auto* const Context = RunContext.TargetWorld->TryGetResource<GameModuleContext>();
+        const auto* const Step = RunContext.TargetWorld->TryGetResource<GameStepInfo>();
         if (Context == nullptr || Step == nullptr || Context->ActiveWorld == nullptr || !Context->Physics.IsValid() ||
-            Step->ResolvedInput == nullptr || !(Step->DeltaSeconds > 0.0)) {
+            Step->ResolvedInput == nullptr || !(Step->DeltaSec > 0.0)) {
             return;
         }
         Body(*Context, *Step);
     };
-    return Systems->AddSystem(std::move(EngineDesc), OutError);
+    return Systems->AddSystem(std::move(EngineDescription), OutError);
 }
 
 nlohmann::json IGameModule::Inspect(const GameModuleContext& Context) const {

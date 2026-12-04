@@ -12,20 +12,20 @@ namespace plana::agent {
 
 namespace {
 
-std::string GetEnvVar(std::string_view Name) {
-    const std::string NameStr(Name);
+std::string GetEnvironmentVar(std::string_view Name) {
+    const std::string NameString(Name);
 #if defined(_WIN32)
     char* Buffer = nullptr;
-    usize Len = 0;
-    if (_dupenv_s(&Buffer, &Len, NameStr.c_str()) == 0 && Buffer != nullptr) {
+    usize Length = 0;
+    if (_dupenv_s(&Buffer, &Length, NameString.c_str()) == 0 && Buffer != nullptr) {
         std::string Result(Buffer);
         std::free(Buffer);
         return Result;
     }
     return {};
 #else
-    const char* Val = std::getenv(NameStr.c_str());
-    return Val != nullptr ? std::string(Val) : std::string{};
+    const char* Value = std::getenv(NameString.c_str());
+    return Value != nullptr ? std::string(Value) : std::string{};
 #endif
 }
 
@@ -41,18 +41,18 @@ std::string TrimWhitespace(const std::string& Text) {
 }  // namespace
 
 std::filesystem::path GetDefaultAgentTokenDirectory() {
-    if (std::string Override = GetEnvVar(AgentTokenDirectoryEnvVar); !Override.empty()) {
+    if (std::string Override = GetEnvironmentVar(AgentTokenDirectoryEnvironmentVar); !Override.empty()) {
         return {Override};
     }
 #if defined(_WIN32)
-    if (std::string LocalAppData = GetEnvVar("LOCALAPPDATA"); !LocalAppData.empty()) {
+    if (std::string LocalAppData = GetEnvironmentVar("LOCALAPPDATA"); !LocalAppData.empty()) {
         return std::filesystem::path(LocalAppData) / "PlanaEngine" / "agent";
     }
 #else
-    if (std::string RuntimeDirectory = GetEnvVar("XDG_RUNTIME_DIR"); !RuntimeDirectory.empty()) {
+    if (std::string RuntimeDirectory = GetEnvironmentVar("XDG_RUNTIME_DIR"); !RuntimeDirectory.empty()) {
         return std::filesystem::path(RuntimeDirectory) / "plana" / "agent";
     }
-    if (std::string Home = GetEnvVar("HOME"); !Home.empty()) {
+    if (std::string Home = GetEnvironmentVar("HOME"); !Home.empty()) {
         return std::filesystem::path(Home) / ".local" / "state" / "plana" / "agent";
     }
 #endif
@@ -101,8 +101,9 @@ bool AgentTokensEqual(std::string_view Expected, std::string_view Provided) noex
         return false;
     }
     u32 Diff = 0;
-    for (usize Idx = 0; Idx < Expected.size(); ++Idx) {
-        Diff |= static_cast<u32>(static_cast<unsigned char>(Expected[Idx]) ^ static_cast<unsigned char>(Provided[Idx]));
+    for (usize Index = 0; Index < Expected.size(); ++Index) {
+        Diff |=
+            static_cast<u32>(static_cast<unsigned char>(Expected[Index]) ^ static_cast<unsigned char>(Provided[Index]));
     }
     return Diff == 0u;
 }
@@ -149,8 +150,9 @@ std::string ResolveClientAgentToken(
     if (!ExplicitToken.empty()) {
         return std::string(ExplicitToken);
     }
-    if (std::string FromEnv = TrimWhitespace(GetEnvVar(AgentTokenEnvVar)); !FromEnv.empty()) {
-        return FromEnv;
+    if (std::string FromEnvironment = TrimWhitespace(GetEnvironmentVar(AgentTokenEnvironmentVar));
+        !FromEnvironment.empty()) {
+        return FromEnvironment;
     }
     const std::filesystem::path Directory = TokenDirectory.empty() ? GetDefaultAgentTokenDirectory() : TokenDirectory;
     return ReadAgentTokenFile(GetAgentTokenFilePath(Directory, Port));

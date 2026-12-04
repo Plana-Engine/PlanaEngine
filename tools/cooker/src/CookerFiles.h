@@ -12,7 +12,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
-#include "plana/platform/FileUtil.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::cooker {
 

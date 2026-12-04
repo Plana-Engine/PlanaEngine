@@ -73,11 +73,11 @@ constexpr u64 TickFrames64 = TickFrames;
     return Bytes;
 }
 
-[[nodiscard]] f32 MaxAbsDiff(std::span<const f32> A, std::span<const f32> B) {
+[[nodiscard]] f32 MaxAbsoluteDiff(std::span<const f32> A, std::span<const f32> B) {
     REQUIRE(A.size() == B.size());
     f32 Max = 0.0f;
-    for (usize Idx = 0; Idx < A.size(); ++Idx) {
-        Max = std::max(Max, std::abs(A[Idx] - B[Idx]));
+    for (usize Index = 0; Index < A.size(); ++Index) {
+        Max = std::max(Max, std::abs(A[Index] - B[Index]));
     }
     return Max;
 }
@@ -86,7 +86,7 @@ constexpr u64 TickFrames64 = TickFrames;
 [[nodiscard]] std::vector<f32> ReadTicks(audio::AudioEngine& Engine, u32 Ticks) {
     std::vector<f32> All;
     std::vector<f32> Tick(static_cast<usize>(TickFrames) * Channels);
-    for (u32 Idx = 0; Idx < Ticks; ++Idx) {
+    for (u32 Index = 0; Index < Ticks; ++Index) {
         REQUIRE(Engine.ReadFrames(TickFrames, Tick) == TickFrames);
         All.insert(All.end(), Tick.begin(), Tick.end());
     }
@@ -109,7 +109,7 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
 
     // Paused streams are silent but the clock still advances.
     const std::vector<f32> Silent = ReadTicks(Engine, 2u);
-    CHECK(MaxAbsDiff(Silent, std::vector<f32>(Silent.size(), 0.0f)) == 0.0f);
+    CHECK(MaxAbsoluteDiff(Silent, std::vector<f32>(Silent.size(), 0.0f)) == 0.0f);
     CHECK(Engine.GetClockFrames() == TickFrames64 * 2u);
     CHECK(Engine.GetStreamCursorFrames(Music) == 0u);
 
@@ -117,7 +117,7 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     CHECK(Engine.IsPlaying(Music));
     const std::vector<f32> Played = ReadTicks(Engine, 5u);
     INFO("first samples " << Played[0] << ", " << Played[2] << " vs " << Signal[0] << ", " << Signal[2]);
-    CHECK(MaxAbsDiff(Played, std::span(Signal).first(Played.size())) <= 1.0e-6f);
+    CHECK(MaxAbsoluteDiff(Played, std::span(Signal).first(Played.size())) <= 1.0e-6f);
     CHECK(Engine.GetStreamCursorFrames(Music) == TickFrames64 * 5u);
     CHECK(Engine.GetClockFrames() == TickFrames64 * 7u);
 
@@ -167,7 +167,7 @@ TEST_CASE("Audio seeks give the same samples whatever the previous position", "[
     CHECK(FromStart == FromEarlier);
     const std::span<const f32> Expected =
         std::span(Signal).subspan(static_cast<usize>(Target) * Channels, FromStart.size());
-    CHECK(MaxAbsDiff(FromStart, Expected) <= 1.0e-6f);
+    CHECK(MaxAbsoluteDiff(FromStart, Expected) <= 1.0e-6f);
 }
 
 TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame", "[audio][m8]") {
@@ -188,7 +188,7 @@ TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame",
         return Sample == 0.0f;
     }));
     const std::span<const f32> Expected = std::span(Signal).first(Out.size() - DelayIndex);
-    CHECK(MaxAbsDiff(std::span(Out).subspan(DelayIndex), Expected) <= 1.0e-6f);
+    CHECK(MaxAbsoluteDiff(std::span(Out).subspan(DelayIndex), Expected) <= 1.0e-6f);
     CHECK(Engine.GetStreamCursorFrames(Music) == (TickFrames64 * 3u) - Delay);
 
     // A later Play without a delay starts at once: the earlier start time does not linger.
@@ -196,7 +196,7 @@ TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame",
     REQUIRE(Engine.SeekToFrame(Music, 0u));
     REQUIRE(Engine.Play(Music));
     const std::vector<f32> Again = ReadTicks(Engine, 1u);
-    CHECK(MaxAbsDiff(Again, std::span(Signal).first(Again.size())) <= 1.0e-6f);
+    CHECK(MaxAbsoluteDiff(Again, std::span(Signal).first(Again.size())) <= 1.0e-6f);
 }
 
 TEST_CASE("Audio engine decodes an in-memory WAV stream deterministically", "[audio][m8]") {
@@ -215,12 +215,12 @@ TEST_CASE("Audio engine decodes an in-memory WAV stream deterministically", "[au
         std::vector<f32> Out = ReadTicks(Engine, 6u);
         // Past the end the mix is silent and the stream stops.
         const std::vector<f32> After = ReadTicks(Engine, 2u);
-        CHECK(MaxAbsDiff(After, std::vector<f32>(After.size(), 0.0f)) == 0.0f);
+        CHECK(MaxAbsoluteDiff(After, std::vector<f32>(After.size(), 0.0f)) == 0.0f);
         CHECK_FALSE(Engine.IsPlaying(Music));
         return Out;
     };
     const std::vector<f32> First = Decode();
-    CHECK(MaxAbsDiff(First, Signal) <= 1.0f / 16384.0f);
+    CHECK(MaxAbsoluteDiff(First, Signal) <= 1.0f / 16384.0f);
     CHECK(First == Decode());
 
     audio::AudioEngine Engine;

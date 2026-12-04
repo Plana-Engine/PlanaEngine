@@ -64,22 +64,23 @@ bool Uuid::TryParse(std::string_view Text, Uuid& OutUuid) noexcept {
     u64 WordLow = 0;
     usize NibbleIndex = 0;
 
-    for (usize CharIdx = 0; CharIdx < Text.size(); ++CharIdx) {
-        const char Ch = Text[CharIdx];
-        if (Text.size() == 36 && (CharIdx == 8 || CharIdx == 13 || CharIdx == 18 || CharIdx == 23)) {
+    for (usize CharacterIndex = 0; CharacterIndex < Text.size(); ++CharacterIndex) {
+        const char Ch = Text[CharacterIndex];
+        if (Text.size() == 36 &&
+            (CharacterIndex == 8 || CharacterIndex == 13 || CharacterIndex == 18 || CharacterIndex == 23)) {
             if (Ch != '-') {
                 return false;
             }
             continue;
         }
-        const int Val = HexValue(Ch);
-        if (Val < 0) {
+        const int Value = HexValue(Ch);
+        if (Value < 0) {
             return false;
         }
         if (NibbleIndex < 16) {
-            WordHigh = (WordHigh << 4u) | static_cast<u64>(Val);
+            WordHigh = (WordHigh << 4u) | static_cast<u64>(Value);
         } else {
-            WordLow = (WordLow << 4u) | static_cast<u64>(Val);
+            WordLow = (WordLow << 4u) | static_cast<u64>(Value);
         }
         ++NibbleIndex;
     }
@@ -101,15 +102,15 @@ std::string Uuid::ToString() const {
     Out[18] = '-';
     Out[23] = '-';
 
-    usize WritePos = 0;
+    usize WritePosition = 0;
     for (usize Nibble = 0; Nibble < 32; ++Nibble) {
-        if (WritePos == 8 || WritePos == 13 || WritePos == 18 || WritePos == 23) {
-            ++WritePos;
+        if (WritePosition == 8 || WritePosition == 13 || WritePosition == 18 || WritePosition == 23) {
+            ++WritePosition;
         }
         const u64 Word = (Nibble < 16) ? High : Low;
         const usize LocalNibble = (Nibble < 16) ? Nibble : (Nibble - 16);
         const u32 Shift = static_cast<u32>((15u - LocalNibble) * 4u);
-        Out[WritePos++] = HexDigits[static_cast<usize>((Word >> Shift) & 0xFULL)];
+        Out[WritePosition++] = HexDigits[static_cast<usize>((Word >> Shift) & 0xFULL)];
     }
     return Out;
 }

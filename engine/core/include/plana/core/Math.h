@@ -37,10 +37,10 @@ struct WorldPos64 {
         : X(InX)
         , Y(InY)
         , Z(InZ) {}
-    constexpr explicit WorldPos64(const DVec3& Vec) noexcept
-        : X(Vec.x)
-        , Y(Vec.y)
-        , Z(Vec.z) {}
+    constexpr explicit WorldPos64(const DVec3& Vector) noexcept
+        : X(Vector.x)
+        , Y(Vector.y)
+        , Z(Vector.z) {}
 
     [[nodiscard]] constexpr DVec3 ToDVec3() const noexcept {
         return DVec3{X, Y, Z};
@@ -90,15 +90,16 @@ struct WorldPos64 {
 };
 
 // Unit quaternion, or identity for a zero-length / non-finite input.
-[[nodiscard]] inline Quat SafeNormalizeQuat(const Quat& Rot) noexcept {
-    if (!std::isfinite(Rot.w) || !std::isfinite(Rot.x) || !std::isfinite(Rot.y) || !std::isfinite(Rot.z)) {
+[[nodiscard]] inline Quat SafeNormalizeQuat(const Quat& Rotation) noexcept {
+    if (!std::isfinite(Rotation.w) || !std::isfinite(Rotation.x) || !std::isfinite(Rotation.y) ||
+        !std::isfinite(Rotation.z)) {
         return Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
-    const f32 LenSq = glm::dot(Rot, Rot);
-    if (!std::isfinite(LenSq) || LenSq <= 1e-8f) {
+    const f32 LengthSquared = glm::dot(Rotation, Rotation);
+    if (!std::isfinite(LengthSquared) || LengthSquared <= 1e-8f) {
         return Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
-    return Rot / std::sqrt(LenSq);
+    return Rotation / std::sqrt(LengthSquared);
 }
 
 // Slerp along the shorter arc (B is negated when A and B lie in opposite hemispheres). Alpha is clamped to [0, 1].
@@ -112,20 +113,20 @@ struct WorldPos64 {
 // Rotation part of an affine matrix: columns divided by their scale, a mirrored basis flipped back to a proper
 // rotation (X axis negated). Identity when any axis has (near) zero scale.
 [[nodiscard]] inline Quat ExtractRotation(const Mat4& Matrix) noexcept {
-    const Vec3 Col0{Matrix[0]};
-    const Vec3 Col1{Matrix[1]};
-    const Vec3 Col2{Matrix[2]};
-    const f32 Sx = glm::length(Col0);
-    const f32 Sy = glm::length(Col1);
-    const f32 Sz = glm::length(Col2);
+    const Vec3 Column0{Matrix[0]};
+    const Vec3 Column1{Matrix[1]};
+    const Vec3 Column2{Matrix[2]};
+    const f32 Sx = glm::length(Column0);
+    const f32 Sy = glm::length(Column1);
+    const f32 Sz = glm::length(Column2);
     if (Sx <= 1e-6f || Sy <= 1e-6f || Sz <= 1e-6f) {
         return Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
-    Mat3 Rot{Col0 / Sx, Col1 / Sy, Col2 / Sz};
-    if (glm::determinant(Rot) < 0.0f) {
-        Rot[0] = -Rot[0];
+    Mat3 Rotation{Column0 / Sx, Column1 / Sy, Column2 / Sz};
+    if (glm::determinant(Rotation) < 0.0f) {
+        Rotation[0] = -Rotation[0];
     }
-    return glm::normalize(glm::quat_cast(Rot));
+    return glm::normalize(glm::quat_cast(Rotation));
 }
 
 }  // namespace plana::core

@@ -1,4 +1,4 @@
-#include "plana/anim/AnimGraph.h"
+#include "plana/anim/AnimationGraph.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,77 +10,77 @@ namespace plana::anim {
 
 namespace {
 
-nlohmann::json SerializeProfileToJson(const AnimGraphProfile& Prof) {
-    nlohmann::json SamplesArr = nlohmann::json::array();
-    for (const BlendSpaceSample2D& Sample : Prof.LocomotionSamples2D) {
-        SamplesArr.push_back({
+nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
+    nlohmann::json SamplesArray = nlohmann::json::array();
+    for (const BlendSpaceSample2D& Sample : Profile.LocomotionSamples2D) {
+        SamplesArray.push_back({
             {"clip", Sample.ClipPath},
             {"velocity", {Sample.VelocityLocal.x, Sample.VelocityLocal.y}},
             {"playback_scale", Sample.PlaybackScale},
         });
     }
 
-    nlohmann::json NotifiesArr = nlohmann::json::array();
-    for (const AnimNotifyTriggerDesc& Notify : Prof.LocomotionNotifies) {
-        NotifiesArr.push_back({
+    nlohmann::json NotifiesArray = nlohmann::json::array();
+    for (const AnimationNotifyTriggerDescription& Notify : Profile.LocomotionNotifies) {
+        NotifiesArray.push_back({
             {"event", Notify.EventName},
             {"phase", Notify.NormalizedPhase},
             {"min_speed_mps", Notify.MinSpeedMps},
         });
     }
 
-    nlohmann::json StatesObj = nlohmann::json::object();
-    for (const auto& [StateKey, Desc] : Prof.StateClips) {
+    nlohmann::json StatesObject = nlohmann::json::object();
+    for (const auto& [StateKey, Description] : Profile.StateClips) {
         nlohmann::json Entry = {
-            {"clip", Desc.ClipPath},
-            {"looping", Desc.Looping},
-            {"extract_root_motion", Desc.ExtractRootMotion},
+            {"clip", Description.ClipPath},
+            {"looping", Description.Looping},
+            {"extract_root_motion", Description.ExtractRootMotion},
         };
-        if (!Desc.OnFinishState.empty()) {
-            Entry["on_finish"] = Desc.OnFinishState;
+        if (!Description.OnFinishState.empty()) {
+            Entry["on_finish"] = Description.OnFinishState;
         }
-        StatesObj[StateKey] = std::move(Entry);
+        StatesObject[StateKey] = std::move(Entry);
     }
 
-    nlohmann::json LayersObj = nlohmann::json::object();
-    for (const auto& [LayerKey, Desc] : Prof.UpperBodyLayers) {
-        LayersObj[LayerKey] = {
-            {"clip", Desc.ClipPath},
-            {"additive", Desc.Additive},
-            {"looping", Desc.Looping},
-            {"spine_feather", Desc.SpineFeatherWeight},
-            {"chest_feather", Desc.ChestFeatherWeight},
+    nlohmann::json LayersObject = nlohmann::json::object();
+    for (const auto& [LayerKey, Description] : Profile.UpperBodyLayers) {
+        LayersObject[LayerKey] = {
+            {"clip", Description.ClipPath},
+            {"additive", Description.Additive},
+            {"looping", Description.Looping},
+            {"spine_feather", Description.SpineFeatherWeight},
+            {"chest_feather", Description.ChestFeatherWeight},
         };
     }
 
     return nlohmann::json{
-        {"locomotion_blend_space_2d", std::move(SamplesArr)},
-        {"locomotion_notifies", std::move(NotifiesArr)},
-        {"states", std::move(StatesObj)},
-        {"upper_body_layers", std::move(LayersObj)},
+        {"locomotion_blend_space_2d", std::move(SamplesArray)},
+        {"locomotion_notifies", std::move(NotifiesArray)},
+        {"states", std::move(StatesObject)},
+        {"upper_body_layers", std::move(LayersObject)},
     };
 }
 
 bool ParseProfileFromJson(
     std::string_view Name,
-    const nlohmann::json& Obj,
-    AnimGraphProfile& OutProfile,
+    const nlohmann::json& Object,
+    AnimationGraphProfile& OutProfile,
     std::string& OutError
 ) {
-    if (!Obj.is_object()) {
-        OutError = "AnimGraph profile must be a JSON object";
+    if (!Object.is_object()) {
+        OutError = "AnimationGraph profile must be a JSON object";
         return false;
     }
 
-    AnimGraphProfile Parsed{};
+    AnimationGraphProfile Parsed{};
     Parsed.Name = std::string(Name);
 
-    if (Obj.contains("locomotion_blend_space_2d")) {
-        if (!Obj["locomotion_blend_space_2d"].is_array()) {
+    if (Object.contains("locomotion_blend_space_2d")) {
+        if (!Object["locomotion_blend_space_2d"].is_array()) {
             OutError = "locomotion_blend_space_2d must be an array";
             return false;
         }
-        for (const auto& Item : Obj["locomotion_blend_space_2d"]) {
+        for (const auto& Item : Object["locomotion_blend_space_2d"]) {
             if (!Item.is_object()) {
                 continue;
             }
@@ -104,12 +104,12 @@ bool ParseProfileFromJson(
         }
     }
 
-    if (Obj.contains("locomotion_notifies") && Obj["locomotion_notifies"].is_array()) {
-        for (const auto& Item : Obj["locomotion_notifies"]) {
+    if (Object.contains("locomotion_notifies") && Object["locomotion_notifies"].is_array()) {
+        for (const auto& Item : Object["locomotion_notifies"]) {
             if (!Item.is_object()) {
                 continue;
             }
-            AnimNotifyTriggerDesc Notify{};
+            AnimationNotifyTriggerDescription Notify{};
             Notify.EventName = Item.value("event", std::string{});
             Notify.NormalizedPhase = std::clamp(Item.value("phase", 0.0f), 0.0f, 1.0f);
             Notify.MinSpeedMps = std::max(0.0f, Item.value("min_speed_mps", 0.25f));
@@ -120,36 +120,36 @@ bool ParseProfileFromJson(
         }
     }
 
-    if (Obj.contains("states") && Obj["states"].is_object()) {
-        for (const auto& [StateKey, StateVal] : Obj["states"].items()) {
-            if (!StateVal.is_object()) {
+    if (Object.contains("states") && Object["states"].is_object()) {
+        for (const auto& [StateKey, StateValue] : Object["states"].items()) {
+            if (!StateValue.is_object()) {
                 continue;
             }
-            AnimStateClipDesc Desc{};
-            Desc.ClipPath = StateVal.value("clip", std::string{});
-            Desc.Looping = StateVal.value("looping", false);
-            Desc.ExtractRootMotion = StateVal.value("extract_root_motion", false);
-            Desc.OnFinishState = StateVal.value("on_finish", std::string{});
-            if (!Desc.ClipPath.empty()) {
-                Parsed.StateClips[StateKey] = std::move(Desc);
+            AnimationStateClipDescription Description{};
+            Description.ClipPath = StateValue.value("clip", std::string{});
+            Description.Looping = StateValue.value("looping", false);
+            Description.ExtractRootMotion = StateValue.value("extract_root_motion", false);
+            Description.OnFinishState = StateValue.value("on_finish", std::string{});
+            if (!Description.ClipPath.empty()) {
+                Parsed.StateClips[StateKey] = std::move(Description);
             }
         }
     }
 
-    if (Obj.contains("upper_body_layers") && Obj["upper_body_layers"].is_object()) {
-        for (const auto& [LayerKey, LayerVal] : Obj["upper_body_layers"].items()) {
-            if (!LayerVal.is_object()) {
+    if (Object.contains("upper_body_layers") && Object["upper_body_layers"].is_object()) {
+        for (const auto& [LayerKey, LayerValue] : Object["upper_body_layers"].items()) {
+            if (!LayerValue.is_object()) {
                 continue;
             }
-            AnimUpperLayerDesc Desc{};
-            Desc.Name = LayerKey;
-            Desc.ClipPath = LayerVal.value("clip", std::string{});
-            Desc.Additive = LayerVal.value("additive", false);
-            Desc.Looping = LayerVal.value("looping", true);
-            Desc.SpineFeatherWeight = std::clamp(LayerVal.value("spine_feather", 0.45f), 0.0f, 1.0f);
-            Desc.ChestFeatherWeight = std::clamp(LayerVal.value("chest_feather", 0.85f), 0.0f, 1.0f);
-            if (!Desc.ClipPath.empty()) {
-                Parsed.UpperBodyLayers[LayerKey] = std::move(Desc);
+            AnimationUpperLayerDescription Description{};
+            Description.Name = LayerKey;
+            Description.ClipPath = LayerValue.value("clip", std::string{});
+            Description.Additive = LayerValue.value("additive", false);
+            Description.Looping = LayerValue.value("looping", true);
+            Description.SpineFeatherWeight = std::clamp(LayerValue.value("spine_feather", 0.45f), 0.0f, 1.0f);
+            Description.ChestFeatherWeight = std::clamp(LayerValue.value("chest_feather", 0.85f), 0.0f, 1.0f);
+            if (!Description.ClipPath.empty()) {
+                Parsed.UpperBodyLayers[LayerKey] = std::move(Description);
             }
         }
     }
@@ -158,19 +158,19 @@ bool ParseProfileFromJson(
     return true;
 }
 
-AnimGraphProfile BuildBuiltInDefaultProfile() {
-    AnimGraphProfile Def{};
-    Def.Name = "default";
-    return Def;
+AnimationGraphProfile BuildBuiltInDefaultProfile() {
+    AnimationGraphProfile Profile{};
+    Profile.Name = "default";
+    return Profile;
 }
 
 }  // namespace
 
-AnimGraphStore::AnimGraphStore() {
+AnimationGraphStore::AnimationGraphStore() {
     Profiles["default"] = BuildBuiltInDefaultProfile();
 }
 
-bool AnimGraphStore::LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) {
+bool AnimationGraphStore::LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) {
     std::string Text;
     if (!Vfs.ReadText(LogicalPath, Text)) {
         return false;
@@ -178,20 +178,20 @@ bool AnimGraphStore::LoadFromFile(const platform::VirtualFileSystem& Vfs, std::s
     return LoadFromJsonString(Text);
 }
 
-bool AnimGraphStore::LoadFromJsonString(std::string_view JsonText) {
+bool AnimationGraphStore::LoadFromJsonString(std::string_view JsonText) {
     const nlohmann::json Root = nlohmann::json::parse(JsonText, nullptr, false, true);
     if (!Root.is_object() || !Root.contains("profiles") || !Root["profiles"].is_object()) {
         return false;
     }
 
-    std::unordered_map<std::string, AnimGraphProfile> Staged;
+    std::unordered_map<std::string, AnimationGraphProfile> Staged;
     std::string Error;
-    for (const auto& [Key, Val] : Root["profiles"].items()) {
-        AnimGraphProfile Prof{};
-        if (!ParseProfileFromJson(Key, Val, Prof, Error)) {
+    for (const auto& [Key, Value] : Root["profiles"].items()) {
+        AnimationGraphProfile Profile{};
+        if (!ParseProfileFromJson(Key, Value, Profile, Error)) {
             return false;
         }
-        Staged[Key] = std::move(Prof);
+        Staged[Key] = std::move(Profile);
     }
     if (Staged.empty()) {
         return false;
@@ -200,8 +200,8 @@ bool AnimGraphStore::LoadFromJsonString(std::string_view JsonText) {
     DefaultProfileName = Root.value("default_profile", std::string("default"));
     if (!Staged.contains(DefaultProfileName)) {
         DefaultProfileName.clear();
-        for (const auto& [Key, Prof] : Staged) {
-            (void)Prof;
+        for (const auto& [Key, Profile] : Staged) {
+            (void)Profile;
             if (DefaultProfileName.empty() || Key < DefaultProfileName) {
                 DefaultProfileName = Key;
             }
@@ -212,14 +212,14 @@ bool AnimGraphStore::LoadFromJsonString(std::string_view JsonText) {
     return true;
 }
 
-bool AnimGraphStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const {
+bool AnimationGraphStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const {
     const std::string Dump = core::ToCanonicalJsonText(Inspect());
     return Vfs.WriteTextAtomic(LogicalPath, Dump);
 }
 
-bool AnimGraphStore::PatchFromJson(const nlohmann::json& Patch, std::string& OutError) {
+bool AnimationGraphStore::PatchFromJson(const nlohmann::json& Patch, std::string& OutError) {
     if (!Patch.is_object()) {
-        OutError = "AnimGraph patch must be a JSON object";
+        OutError = "AnimationGraph patch must be a JSON object";
         return false;
     }
 
@@ -230,25 +230,25 @@ bool AnimGraphStore::PatchFromJson(const nlohmann::json& Patch, std::string& Out
         StagedDefault = Patch["default_profile"].get<std::string>();
     }
 
-    const nlohmann::json* ProfilesObj = nullptr;
+    const nlohmann::json* ProfilesObject = nullptr;
     if (Patch.contains("profiles") && Patch["profiles"].is_object()) {
-        ProfilesObj = &Patch["profiles"];
+        ProfilesObject = &Patch["profiles"];
     }
 
-    if (ProfilesObj != nullptr) {
-        for (const auto& [ProfKey, ProfPatch] : ProfilesObj->items()) {
-            nlohmann::json Merged = Staged.contains(ProfKey) ? SerializeProfileToJson(Staged[ProfKey])
-                                                             : SerializeProfileToJson(BuildBuiltInDefaultProfile());
-            if (!ProfPatch.is_object()) {
+    if (ProfilesObject != nullptr) {
+        for (const auto& [ProfileKey, ProfilePatch] : ProfilesObject->items()) {
+            nlohmann::json Merged = Staged.contains(ProfileKey) ? SerializeProfileToJson(Staged[ProfileKey])
+                                                                : SerializeProfileToJson(BuildBuiltInDefaultProfile());
+            if (!ProfilePatch.is_object()) {
                 OutError = "Profile entry must be an object";
                 return false;
             }
-            Merged.merge_patch(ProfPatch);
-            AnimGraphProfile Parsed{};
-            if (!ParseProfileFromJson(ProfKey, Merged, Parsed, OutError)) {
+            Merged.merge_patch(ProfilePatch);
+            AnimationGraphProfile Parsed{};
+            if (!ParseProfileFromJson(ProfileKey, Merged, Parsed, OutError)) {
                 return false;
             }
-            Staged[ProfKey] = std::move(Parsed);
+            Staged[ProfileKey] = std::move(Parsed);
         }
     } else {
         // Patch applied directly to default profile.
@@ -256,7 +256,7 @@ bool AnimGraphStore::PatchFromJson(const nlohmann::json& Patch, std::string& Out
         nlohmann::json Merged = Staged.contains(TargetKey) ? SerializeProfileToJson(Staged[TargetKey])
                                                            : SerializeProfileToJson(BuildBuiltInDefaultProfile());
         Merged.merge_patch(Patch);
-        AnimGraphProfile Parsed{};
+        AnimationGraphProfile Parsed{};
         if (!ParseProfileFromJson(TargetKey, Merged, Parsed, OutError)) {
             return false;
         }
@@ -269,16 +269,16 @@ bool AnimGraphStore::PatchFromJson(const nlohmann::json& Patch, std::string& Out
     return true;
 }
 
-const AnimGraphProfile* AnimGraphStore::FindProfile(std::string_view ProfileName) const noexcept {
+const AnimationGraphProfile* AnimationGraphStore::FindProfile(std::string_view ProfileName) const noexcept {
     if (!ProfileName.empty()) {
-        for (const auto& [Key, Prof] : Profiles) {
+        for (const auto& [Key, Profile] : Profiles) {
             if (Key == ProfileName) {
-                return &Prof;
+                return &Profile;
             }
         }
     }
-    if (const auto DefIt = Profiles.find(DefaultProfileName); DefIt != Profiles.end()) {
-        return &DefIt->second;
+    if (const auto DefinitionIt = Profiles.find(DefaultProfileName); DefinitionIt != Profiles.end()) {
+        return &DefinitionIt->second;
     }
     if (!Profiles.empty()) {
         const auto BestIt = std::ranges::min_element(Profiles, [](const auto& Lhs, const auto& Rhs) {
@@ -289,10 +289,10 @@ const AnimGraphProfile* AnimGraphStore::FindProfile(std::string_view ProfileName
     return nullptr;
 }
 
-nlohmann::json AnimGraphStore::Inspect() const {
+nlohmann::json AnimationGraphStore::Inspect() const {
     nlohmann::json ProfilesJson = nlohmann::json::object();
-    for (const auto& [Key, Prof] : Profiles) {
-        ProfilesJson[Key] = SerializeProfileToJson(Prof);
+    for (const auto& [Key, Profile] : Profiles) {
+        ProfilesJson[Key] = SerializeProfileToJson(Profile);
     }
     return nlohmann::json{
         {"schema_version", 1},
@@ -323,48 +323,48 @@ void EvaluateBlendSpace2DWeights(
     };
 
     f32 WeightSum = 0.0f;
-    for (usize IdxI = 0; IdxI < Count; ++IdxI) {
-        const core::Vec2 Pi = Samples[IdxI].VelocityLocal;
+    for (usize IndexI = 0; IndexI < Count; ++IndexI) {
+        const core::Vec2 Pi = Samples[IndexI].VelocityLocal;
         const core::Vec2 Qi = SafeQuery - Pi;
         f32 MinInfluence = 1.0f;
-        for (usize IdxJ = 0; IdxJ < Count; ++IdxJ) {
-            if (IdxI == IdxJ) {
+        for (usize IndexJ = 0; IndexJ < Count; ++IndexJ) {
+            if (IndexI == IndexJ) {
                 continue;
             }
-            const core::Vec2 Edge = Samples[IdxJ].VelocityLocal - Pi;
-            const f32 EdgeLenSq = glm::dot(Edge, Edge);
-            if (EdgeLenSq <= 1e-6f) {
+            const core::Vec2 Edge = Samples[IndexJ].VelocityLocal - Pi;
+            const f32 EdgeLengthSquared = glm::dot(Edge, Edge);
+            if (EdgeLengthSquared <= 1e-6f) {
                 continue;
             }
-            const f32 Influence = 1.0f - (glm::dot(Qi, Edge) / EdgeLenSq);
+            const f32 Influence = 1.0f - (glm::dot(Qi, Edge) / EdgeLengthSquared);
             MinInfluence = std::min(MinInfluence, Influence);
             if (MinInfluence <= 0.0f) {
                 MinInfluence = 0.0f;
                 break;
             }
         }
-        OutWeights[IdxI] = std::max(0.0f, MinInfluence);
-        WeightSum += OutWeights[IdxI];
+        OutWeights[IndexI] = std::max(0.0f, MinInfluence);
+        WeightSum += OutWeights[IndexI];
     }
 
     if (WeightSum > 1e-6f) {
-        const f32 InvSum = 1.0f / WeightSum;
-        for (f32& Val : OutWeights) {
-            Val *= InvSum;
+        const f32 InverseSum = 1.0f / WeightSum;
+        for (f32& Value : OutWeights) {
+            Value *= InverseSum;
         }
     } else {
         // Nearest-point fallback if degenerate sample layout.
-        usize BestIdx = 0;
-        f32 BestDistSq = 1e30f;
-        for (usize Idx = 0; Idx < Count; ++Idx) {
-            const core::Vec2 Diff = SafeQuery - Samples[Idx].VelocityLocal;
-            const f32 DistSq = glm::dot(Diff, Diff);
-            if (DistSq < BestDistSq) {
-                BestDistSq = DistSq;
-                BestIdx = Idx;
+        usize BestIndex = 0;
+        f32 BestDistanceSquared = 1e30f;
+        for (usize Index = 0; Index < Count; ++Index) {
+            const core::Vec2 Diff = SafeQuery - Samples[Index].VelocityLocal;
+            const f32 DistanceSquared = glm::dot(Diff, Diff);
+            if (DistanceSquared < BestDistanceSquared) {
+                BestDistanceSquared = DistanceSquared;
+                BestIndex = Index;
             }
         }
-        OutWeights[BestIdx] = 1.0f;
+        OutWeights[BestIndex] = 1.0f;
     }
 }
 
@@ -397,29 +397,29 @@ void BuildUpperBodyBoneMask(
     }
 
     // Propagate upper-body mask down the joint hierarchy from Spine / Chest / UpperChest.
-    for (usize JIdx = 0; JIdx < JointCount; ++JIdx) {
+    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
         if (OptionalAvatar != nullptr) {
-            const asset::HumanoidBoneId Bone = OptionalAvatar->FindBoneByJointIndex(static_cast<u32>(JIdx));
+            const asset::HumanoidBoneId Bone = OptionalAvatar->FindBoneByJointIndex(static_cast<u32>(JIndex));
             if (Bone != asset::HumanoidBoneId::Invalid) {
                 if (!asset::IsUpperBodyHumanoidBone(Bone)) {
-                    OutMask[JIdx] = 0.0f;
+                    OutMask[JIndex] = 0.0f;
                     continue;
                 }
                 if (Bone == asset::HumanoidBoneId::Spine) {
-                    OutMask[JIdx] = std::clamp(SpineFeather, 0.0f, 1.0f);
+                    OutMask[JIndex] = std::clamp(SpineFeather, 0.0f, 1.0f);
                     continue;
                 }
                 if (Bone == asset::HumanoidBoneId::Chest) {
-                    OutMask[JIdx] = std::clamp(ChestFeather, 0.0f, 1.0f);
+                    OutMask[JIndex] = std::clamp(ChestFeather, 0.0f, 1.0f);
                     continue;
                 }
-                OutMask[JIdx] = 1.0f;
+                OutMask[JIndex] = 1.0f;
                 continue;
             }
         }
 
         // Unmapped twist/hair/coat joints inherit mask from their nearest ancestor!
-        i32 Cursor = static_cast<i32>(JIdx);
+        i32 Cursor = static_cast<i32>(JIndex);
         usize Hops = 0;
         while (Cursor >= 0 && std::cmp_less(Cursor, JointCount) && Hops < JointCount) {
             if (OptionalAvatar != nullptr) {
@@ -427,27 +427,27 @@ void BuildUpperBodyBoneMask(
                     OptionalAvatar->FindBoneByJointIndex(static_cast<u32>(Cursor));
                 if (AncestorBone != asset::HumanoidBoneId::Invalid) {
                     if (!asset::IsUpperBodyHumanoidBone(AncestorBone)) {
-                        OutMask[JIdx] = 0.0f;
+                        OutMask[JIndex] = 0.0f;
                     } else if (AncestorBone == asset::HumanoidBoneId::Spine) {
-                        OutMask[JIdx] = std::clamp(SpineFeather, 0.0f, 1.0f);
+                        OutMask[JIndex] = std::clamp(SpineFeather, 0.0f, 1.0f);
                     } else if (AncestorBone == asset::HumanoidBoneId::Chest) {
-                        OutMask[JIdx] = std::clamp(ChestFeather, 0.0f, 1.0f);
+                        OutMask[JIndex] = std::clamp(ChestFeather, 0.0f, 1.0f);
                     } else {
-                        OutMask[JIdx] = 1.0f;
+                        OutMask[JIndex] = 1.0f;
                     }
                     break;
                 }
             }
             if (Cursor == UpperChestJoint && UpperChestJoint >= 0) {
-                OutMask[JIdx] = 1.0f;
+                OutMask[JIndex] = 1.0f;
                 break;
             }
             if (Cursor == ChestJoint && ChestJoint >= 0) {
-                OutMask[JIdx] = std::clamp(ChestFeather, 0.0f, 1.0f);
+                OutMask[JIndex] = std::clamp(ChestFeather, 0.0f, 1.0f);
                 break;
             }
             if (Cursor == SpineJoint && SpineJoint >= 0) {
-                OutMask[JIdx] = std::cmp_equal(Cursor, JIdx) ? std::clamp(SpineFeather, 0.0f, 1.0f) : 1.0f;
+                OutMask[JIndex] = std::cmp_equal(Cursor, JIndex) ? std::clamp(SpineFeather, 0.0f, 1.0f) : 1.0f;
                 break;
             }
             Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex;
@@ -472,45 +472,45 @@ void ApplyUpperBodyLayerBlend(
     const usize Count = std::min({Skeleton.Joints.size(), LayerPose.size(), BoneMask.size(), InOutBasePose.size()});
     const core::Quat IdentityQ{1.0f, 0.0f, 0.0f, 0.0f};
 
-    for (usize JIdx = 0; JIdx < Count; ++JIdx) {
-        const f32 JointW = std::clamp(BoneMask[JIdx] * GlobalW, 0.0f, 1.0f);
+    for (usize JIndex = 0; JIndex < Count; ++JIndex) {
+        const f32 JointW = std::clamp(BoneMask[JIndex] * GlobalW, 0.0f, 1.0f);
         if (JointW <= 1e-4f) {
             continue;
         }
         if (Additive) {
-            const bool HasRef = JIdx < OptionalAdditiveRefPose.size();
+            const bool HasRef = JIndex < OptionalAdditiveRefPose.size();
             const core::Vec3 RefT =
-                HasRef ? OptionalAdditiveRefPose[JIdx].Translation : Skeleton.Joints[JIdx].BindTranslation;
+                HasRef ? OptionalAdditiveRefPose[JIndex].Translation : Skeleton.Joints[JIndex].BindTranslation;
             const core::Quat RefR =
-                HasRef ? OptionalAdditiveRefPose[JIdx].Rotation : Skeleton.Joints[JIdx].BindRotation;
-            const core::Vec3 DeltaT = (LayerPose[JIdx].Translation - RefT) * JointW;
-            const core::Quat RawDeltaR = glm::normalize(glm::inverse(RefR) * LayerPose[JIdx].Rotation);
+                HasRef ? OptionalAdditiveRefPose[JIndex].Rotation : Skeleton.Joints[JIndex].BindRotation;
+            const core::Vec3 DeltaT = (LayerPose[JIndex].Translation - RefT) * JointW;
+            const core::Quat RawDeltaR = glm::normalize(glm::inverse(RefR) * LayerPose[JIndex].Rotation);
             const core::Quat WeightedDeltaR = core::SlerpShortest(IdentityQ, RawDeltaR, JointW);
-            InOutBasePose[JIdx].Translation += DeltaT;
-            InOutBasePose[JIdx].Rotation = glm::normalize(InOutBasePose[JIdx].Rotation * WeightedDeltaR);
+            InOutBasePose[JIndex].Translation += DeltaT;
+            InOutBasePose[JIndex].Rotation = glm::normalize(InOutBasePose[JIndex].Rotation * WeightedDeltaR);
         } else {
-            InOutBasePose[JIdx].Translation =
-                glm::mix(InOutBasePose[JIdx].Translation, LayerPose[JIdx].Translation, JointW);
-            InOutBasePose[JIdx].Rotation =
-                core::SlerpShortest(InOutBasePose[JIdx].Rotation, LayerPose[JIdx].Rotation, JointW);
-            InOutBasePose[JIdx].Scale = glm::mix(InOutBasePose[JIdx].Scale, LayerPose[JIdx].Scale, JointW);
+            InOutBasePose[JIndex].Translation =
+                glm::mix(InOutBasePose[JIndex].Translation, LayerPose[JIndex].Translation, JointW);
+            InOutBasePose[JIndex].Rotation =
+                core::SlerpShortest(InOutBasePose[JIndex].Rotation, LayerPose[JIndex].Rotation, JointW);
+            InOutBasePose[JIndex].Scale = glm::mix(InOutBasePose[JIndex].Scale, LayerPose[JIndex].Scale, JointW);
         }
     }
 }
 
-const char* LocomotionAnimStateToKey(LocomotionAnimState State) noexcept {
+const char* LocomotionAnimationStateToKey(LocomotionAnimationState State) noexcept {
     switch (State) {
-        case LocomotionAnimState::Grounded:
+        case LocomotionAnimationState::Grounded:
             return "Grounded";
-        case LocomotionAnimState::Jumping:
+        case LocomotionAnimationState::Jumping:
             return "Jumping";
-        case LocomotionAnimState::CustomState:
+        case LocomotionAnimationState::CustomState:
             return "CustomState";
-        case LocomotionAnimState::Ragdoll:
+        case LocomotionAnimationState::Ragdoll:
             return "Ragdoll";
-        case LocomotionAnimState::GetUpFront:
+        case LocomotionAnimationState::GetUpFront:
             return "GetUpFront";
-        case LocomotionAnimState::GetUpBack:
+        case LocomotionAnimationState::GetUpBack:
             return "GetUpBack";
         default:
             return "Grounded";

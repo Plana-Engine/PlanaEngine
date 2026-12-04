@@ -28,15 +28,19 @@ public:
     // Starts recording a new extraction (drops anything recorded but not committed).
     void BeginExtraction();
 
-    // Fills Obj.Prev* from the committed history and records Obj's current transform.
-    void TrackObject(RenderObject& Obj, u32 SubNodeIndex);
+    // Fills Object.Previous* from the committed history and records Object's current transform.
+    void TrackObject(RenderObject& Object, u32 SubNodeIndex);
 
-    // Appends the committed palette for OwnerKey to OutPrevPalettes (the current one when there is no history
+    // Appends the committed palette for OwnerKey to OutPreviousPalettes (the current one when there is no history
     // or the joint count changed) and records the current palette.
-    void TrackBonePalette(u64 OwnerKey, std::span<const core::Mat4> Palette, std::vector<core::Mat4>& OutPrevPalettes);
+    void TrackBonePalette(
+        u64 OwnerKey,
+        std::span<const core::Mat4> Palette,
+        std::vector<core::Mat4>& OutPreviousPalettes
+    );
 
     // Committed morph weights for Key, or nullptr when the key has no history.
-    [[nodiscard]] const std::vector<MotionMorphWeight>* FindPrevMorphWeights(u64 Key) const;
+    [[nodiscard]] const std::vector<MotionMorphWeight>* FindPreviousMorphWeights(u64 Key) const;
     [[nodiscard]] bool HasRecordedMorphWeights(u64 Key) const;
     void RecordMorphWeights(u64 Key, std::vector<MotionMorphWeight> Weights);
 
@@ -51,9 +55,9 @@ private:
         core::Vec3 Scale{1.0f, 1.0f, 1.0f};
     };
 
-    std::unordered_map<u64, CachedTransform> PrevTransforms;
-    std::unordered_map<u64, std::vector<core::Mat4>> PrevBonePalettes;
-    std::unordered_map<u64, std::vector<MotionMorphWeight>> PrevMorphWeights;
+    std::unordered_map<u64, CachedTransform> PreviousTransforms;
+    std::unordered_map<u64, std::vector<core::Mat4>> PreviousBonePalettes;
+    std::unordered_map<u64, std::vector<MotionMorphWeight>> PreviousMorphWeights;
     std::unordered_map<u64, CachedTransform> NextTransforms;
     std::unordered_map<u64, std::vector<core::Mat4>> NextBonePalettes;
     std::unordered_map<u64, std::vector<MotionMorphWeight>> NextMorphWeights;

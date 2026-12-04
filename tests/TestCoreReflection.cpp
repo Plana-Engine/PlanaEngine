@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
@@ -55,8 +55,8 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     Transform.Position = plana::core::WorldPos64{125000.5, -42.25, 987654.125};
     Transform.Scale = plana::core::Vec3{2.0f, 3.0f, 4.0f};
 
-    const auto& TransformDesc = TransformComponent::DescribeType();
-    const nlohmann::json Serialized = TransformDesc.SerializeToJson(&Transform);
+    const auto& TransformDescription = TransformComponent::DescribeType();
+    const nlohmann::json Serialized = TransformDescription.SerializeToJson(&Transform);
     REQUIRE(Serialized["position"][0].get<double>() == Catch::Approx(125000.5).margin(1e-9));
     REQUIRE(Serialized["position"][2].get<double>() == Catch::Approx(987654.125).margin(1e-9));
 
@@ -65,7 +65,7 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     const nlohmann::json Patch = {
         {"position", {-10.0, 5.0, 20.0}},
     };
-    REQUIRE(TransformDesc.PatchFromJson(&Transform, Patch, Error));
+    REQUIRE(TransformDescription.PatchFromJson(&Transform, Patch, Error));
     REQUIRE(Transform.Position.X == Catch::Approx(-10.0));
     REQUIRE(Transform.Position.Y == Catch::Approx(5.0));
     REQUIRE(Transform.Position.Z == Catch::Approx(20.0));
@@ -73,17 +73,17 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
 
     // Reject unknown field names cleanly.
     const nlohmann::json InvalidPatch = {{"non_existent_field", 123}};
-    REQUIRE_FALSE(TransformDesc.PatchFromJson(&Transform, InvalidPatch, Error));
+    REQUIRE_FALSE(TransformDescription.PatchFromJson(&Transform, InvalidPatch, Error));
     REQUIRE_FALSE(Error.empty());
 
     // Enum reflection & JSON Schema generation.
     StaticMeshComponent Mesh{};
-    const auto& MeshDesc = StaticMeshComponent::DescribeType();
-    REQUIRE(MeshDesc.PatchFromJson(&Mesh, {{"shading_override", "Toon"}, {"visible", false}}, Error));
+    const auto& MeshDescription = StaticMeshComponent::DescribeType();
+    REQUIRE(MeshDescription.PatchFromJson(&Mesh, {{"shading_override", "Toon"}, {"visible", false}}, Error));
     REQUIRE(Mesh.ShadingOverride == ShadingModelOverride::Toon);
     REQUIRE_FALSE(Mesh.Visible);
 
-    const nlohmann::json Schema = MeshDesc.BuildJsonSchema();
+    const nlohmann::json Schema = MeshDescription.BuildJsonSchema();
     REQUIRE(Schema["type"] == "object");
     REQUIRE(Schema["properties"]["shading_override"]["enum"].size() == 4);
 
@@ -96,15 +96,15 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
         {"visible", false},
         {"shading_override", "InvalidNonExistentShading"},
     };
-    REQUIRE_FALSE(MeshDesc.PatchFromJson(&Mesh, AtomicBadEnumPatch, Error));
+    REQUIRE_FALSE(MeshDescription.PatchFromJson(&Mesh, AtomicBadEnumPatch, Error));
     REQUIRE(Mesh.Visible == true);
     REQUIRE(Mesh.ShadingOverride == ShadingModelOverride::FromMaterial);
 
-    const nlohmann::json AtomicOverflowVecPatch = {
+    const nlohmann::json AtomicOverflowVectorPatch = {
         {"visible", false},
         {"tint_color", {1.0e300, 1.0, 1.0, 1.0}},
     };
-    REQUIRE_FALSE(MeshDesc.PatchFromJson(&Mesh, AtomicOverflowVecPatch, Error));
+    REQUIRE_FALSE(MeshDescription.PatchFromJson(&Mesh, AtomicOverflowVectorPatch, Error));
     REQUIRE(Mesh.Visible == true);
     REQUIRE(Mesh.TintColor == plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f});
 
@@ -121,7 +121,7 @@ TEST_CASE("Reflected JSON keys are the snake_case of the C++ member name", "[cor
     using plana::core::JsonKeyFromCppName;
     CHECK(JsonKeyFromCppName("Enabled") == "enabled");
     CHECK(JsonKeyFromCppName("ChassisMassKg") == "chassis_mass_kg");
-    CHECK(JsonKeyFromCppName("ArcadeDriveAccelMps2") == "arcade_drive_accel_mps2");
+    CHECK(JsonKeyFromCppName("ArcadeDriveAccelerationMps2") == "arcade_drive_acceleration_mps2");
     CHECK(JsonKeyFromCppName("Vec3Value") == "vec3_value");
     CHECK(JsonKeyFromCppName("HDRScale") == "hdr_scale");
     CHECK(JsonKeyFromCppName("RampSkin.DeepShadowTint") == "ramp_skin_deep_shadow_tint");
@@ -138,21 +138,22 @@ TEST_CASE("Reflected JSON keys are the snake_case of the C++ member name", "[cor
 }
 
 TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories", "[platform][vfs]") {
-    const std::filesystem::path TempDirectory = plana::test::MakeUniqueTempPath("plana_vfs_list_recursive_test");
+    const std::filesystem::path TemporaryDirectory =
+        plana::test::MakeUniqueTemporaryPath("plana_vfs_list_recursive_test");
     std::error_code Ec;
-    std::filesystem::remove_all(TempDirectory, Ec);
-    std::filesystem::create_directories(TempDirectory, Ec);
+    std::filesystem::remove_all(TemporaryDirectory, Ec);
+    std::filesystem::create_directories(TemporaryDirectory, Ec);
 
     plana::platform::VirtualFileSystem Vfs;
-    plana::platform::VfsConfig Cfg{};
-    Cfg.CustomContentRoot = TempDirectory.generic_string();
-    REQUIRE(Vfs.Initialize(Cfg));
+    plana::platform::VfsConfig Config{};
+    Config.CustomContentRoot = TemporaryDirectory.generic_string();
+    REQUIRE(Vfs.Initialize(Config));
 
     REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/source_b/asset/b.scene.json", "{}"));
     REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/source_a/a.scene.json", "{}"));
     REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/top.scene.json", "{}"));
     REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/source_a/readme.txt", "x"));
-    REQUIRE(std::filesystem::exists(TempDirectory / "vfs_list_test" / "top.scene.json"));
+    REQUIRE(std::filesystem::exists(TemporaryDirectory / "vfs_list_test" / "top.scene.json"));
 
     // Results keep the query's engine:// prefix and read back the same files.
     const std::vector<std::string> Flat = Vfs.ListFiles("engine://vfs_list_test", ".scene.json");
@@ -181,19 +182,19 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
     REQUIRE(Vfs.ResolveMountedWritePath("vfs_list_test/new.scene.json").empty());
     REQUIRE_FALSE(Vfs.ResolveMountedReadPath("engine://vfs_list_test/top.scene.json").empty());
 
-    std::filesystem::remove_all(TempDirectory, Ec);
+    std::filesystem::remove_all(TemporaryDirectory, Ec);
 }
 
 TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection", "[platform][vfs][hotreload]") {
-    const std::filesystem::path TempDirectory = plana::test::MakeUniqueTempPath("plana_m2_vfs_test");
+    const std::filesystem::path TemporaryDirectory = plana::test::MakeUniqueTemporaryPath("plana_m2_vfs_test");
     std::error_code Ec;
-    std::filesystem::remove_all(TempDirectory, Ec);
-    std::filesystem::create_directories(TempDirectory, Ec);
+    std::filesystem::remove_all(TemporaryDirectory, Ec);
+    std::filesystem::create_directories(TemporaryDirectory, Ec);
 
     plana::platform::VirtualFileSystem Vfs;
-    plana::platform::VfsConfig Cfg{};
-    Cfg.CustomContentRoot = TempDirectory.generic_string();
-    REQUIRE(Vfs.Initialize(Cfg));
+    plana::platform::VfsConfig Config{};
+    Config.CustomContentRoot = TemporaryDirectory.generic_string();
+    REQUIRE(Vfs.Initialize(Config));
 
     REQUIRE(Vfs.WriteTextAtomic("engine://config/test_live.json", R"({"speed": 10})"));
     REQUIRE(Vfs.Exists("engine://config/test_live.json"));
@@ -221,7 +222,7 @@ TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher dete
     REQUIRE(Watcher.PollChanges().empty());
 
     // Re-mounting an already-mounted root at a higher priority upgrades its precedence.
-    const std::filesystem::path AltDirectory = TempDirectory / "alt_override";
+    const std::filesystem::path AltDirectory = TemporaryDirectory / "alt_override";
     std::filesystem::create_directories(AltDirectory / "config", Ec);
     REQUIRE(Vfs.MountDirectory("engine", AltDirectory.generic_string(), 10, true));
     REQUIRE(Vfs.WriteTextAtomic((AltDirectory / "config/test_live.json").generic_string(), R"({"speed": 999})"));
@@ -248,17 +249,17 @@ TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher dete
     REQUIRE(Utf8Read == R"({"utf8_ok": true})");
 
     Vfs.Shutdown();
-    std::filesystem::remove_all(TempDirectory, Ec);
+    std::filesystem::remove_all(TemporaryDirectory, Ec);
 }
 
 TEST_CASE("Test temp paths are unique per test process and keep their stem and extension", "[tests][tempdir]") {
-    const std::filesystem::path PngPath = plana::test::MakeUniqueTempPath("plana_temp_path_test", ".png");
-    const std::filesystem::path DirectoryPath = plana::test::MakeUniqueTempPath("plana_temp_path_test");
+    const std::filesystem::path PngPath = plana::test::MakeUniqueTemporaryPath("plana_temp_path_test", ".png");
+    const std::filesystem::path DirectoryPath = plana::test::MakeUniqueTemporaryPath("plana_temp_path_test");
 
     REQUIRE(std::filesystem::equivalent(PngPath.parent_path(), std::filesystem::temp_directory_path()));
     REQUIRE(PngPath.extension() == ".png");
     REQUIRE(PngPath.stem() == DirectoryPath.filename());
-    REQUIRE(DirectoryPath.filename().string() == "plana_temp_path_test_" + plana::test::GetProcessTempToken());
-    REQUIRE_FALSE(plana::test::GetProcessTempToken().empty());
-    REQUIRE(plana::test::MakeUniqueTempPath("plana_temp_path_test") == DirectoryPath);
+    REQUIRE(DirectoryPath.filename().string() == "plana_temp_path_test_" + plana::test::GetProcessTemporaryToken());
+    REQUIRE_FALSE(plana::test::GetProcessTemporaryToken().empty());
+    REQUIRE(plana::test::MakeUniqueTemporaryPath("plana_temp_path_test") == DirectoryPath);
 }

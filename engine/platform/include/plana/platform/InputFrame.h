@@ -19,18 +19,18 @@ enum class InputButton : u8 {
     Interact = 7,
     PrimaryAction = 8,
     SecondaryAction = 9,
-    AuxAction1 = 10,
+    AuxiliaryAction1 = 10,
     Pause = 11,
-    AuxAction2 = 12,
+    AuxiliaryAction2 = 12,
     CameraToggle = 13,
-    AuxAction3 = 14,
-    AuxAction4 = 15,
+    AuxiliaryAction3 = 14,
+    AuxiliaryAction4 = 15,
     UiConfirm = 16,
     UiCancel = 17,
-    UiNavUp = 18,
-    UiNavDown = 19,
-    UiNavLeft = 20,
-    UiNavRight = 21,
+    UiNavigationUp = 18,
+    UiNavigationDown = 19,
+    UiNavigationLeft = 20,
+    UiNavigationRight = 21,
     Count = 22,
 };
 
@@ -60,30 +60,30 @@ enum class InputButton : u8 {
             return "PrimaryAction";
         case InputButton::SecondaryAction:
             return "SecondaryAction";
-        case InputButton::AuxAction1:
-            return "AuxAction1";
+        case InputButton::AuxiliaryAction1:
+            return "AuxiliaryAction1";
         case InputButton::Pause:
             return "Pause";
-        case InputButton::AuxAction2:
-            return "AuxAction2";
+        case InputButton::AuxiliaryAction2:
+            return "AuxiliaryAction2";
         case InputButton::CameraToggle:
             return "CameraToggle";
-        case InputButton::AuxAction3:
-            return "AuxAction3";
-        case InputButton::AuxAction4:
-            return "AuxAction4";
+        case InputButton::AuxiliaryAction3:
+            return "AuxiliaryAction3";
+        case InputButton::AuxiliaryAction4:
+            return "AuxiliaryAction4";
         case InputButton::UiConfirm:
             return "UiConfirm";
         case InputButton::UiCancel:
             return "UiCancel";
-        case InputButton::UiNavUp:
-            return "UiNavUp";
-        case InputButton::UiNavDown:
-            return "UiNavDown";
-        case InputButton::UiNavLeft:
-            return "UiNavLeft";
-        case InputButton::UiNavRight:
-            return "UiNavRight";
+        case InputButton::UiNavigationUp:
+            return "UiNavigationUp";
+        case InputButton::UiNavigationDown:
+            return "UiNavigationDown";
+        case InputButton::UiNavigationLeft:
+            return "UiNavigationLeft";
+        case InputButton::UiNavigationRight:
+            return "UiNavigationRight";
         case InputButton::Count:
         default:
             return "Unknown";
@@ -162,8 +162,8 @@ enum class KeyCode : u8 {
     Tab = 52,
     LeftShift = 53,
     RightShift = 54,
-    LeftCtrl = 55,
-    RightCtrl = 56,
+    LeftControl = 55,
+    RightControl = 56,
     LeftAlt = 57,
     RightAlt = 58,
     Up = 59,
@@ -341,10 +341,10 @@ static_assert(static_cast<usize>(KeyCode::Count) <= KeyBitWordCount * 64u);
             return "LeftShift";
         case KeyCode::RightShift:
             return "RightShift";
-        case KeyCode::LeftCtrl:
-            return "LeftCtrl";
-        case KeyCode::RightCtrl:
-            return "RightCtrl";
+        case KeyCode::LeftControl:
+            return "LeftControl";
+        case KeyCode::RightControl:
+            return "RightControl";
         case KeyCode::LeftAlt:
             return "LeftAlt";
         case KeyCode::RightAlt:
@@ -471,11 +471,11 @@ static_assert(static_cast<usize>(KeyCode::Count) <= KeyBitWordCount * 64u);
 // Tick-level deterministic input snapshot consumed by gameplay, replay, AI agents, and netcode.
 struct InputFrame {
     u64 Tick = 0;
-    f32 DeltaSeconds = 0.0f;
+    f32 DeltaSec = 0.0f;
 
     core::Vec2 MoveAxis{0.0f, 0.0f};
     core::Vec2 LookDelta{0.0f, 0.0f};
-    core::Vec2 PointerPos{0.0f, 0.0f};
+    core::Vec2 PointerPosition{0.0f, 0.0f};
     f32 ScrollDelta = 0.0f;
 
     // Optional normalized analog trigger channels [0, 1] usable from keyboard/synthetic tests

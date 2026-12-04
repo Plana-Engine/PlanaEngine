@@ -186,8 +186,8 @@ constexpr std::array<BoneMetaEntry, HumanoidBoneCount> BoneTable = {{
 }};
 
 constexpr bool EqualsAlnumIgnoreCase(std::string_view Lhs, std::string_view Rhs) noexcept {
-    usize IdxA = 0;
-    usize IdxB = 0;
+    usize IndexA = 0;
+    usize IndexB = 0;
     const auto IsAsciiAlnum = [](char Ch) constexpr noexcept {
         return (Ch >= '0' && Ch <= '9') || (Ch >= 'A' && Ch <= 'Z') || (Ch >= 'a' && Ch <= 'z');
     };
@@ -195,20 +195,20 @@ constexpr bool EqualsAlnumIgnoreCase(std::string_view Lhs, std::string_view Rhs)
         return (Ch >= 'A' && Ch <= 'Z') ? static_cast<char>(Ch - 'A' + 'a') : Ch;
     };
     while (true) {
-        while (IdxA < Lhs.size() && !IsAsciiAlnum(Lhs[IdxA])) {
-            ++IdxA;
+        while (IndexA < Lhs.size() && !IsAsciiAlnum(Lhs[IndexA])) {
+            ++IndexA;
         }
-        while (IdxB < Rhs.size() && !IsAsciiAlnum(Rhs[IdxB])) {
-            ++IdxB;
+        while (IndexB < Rhs.size() && !IsAsciiAlnum(Rhs[IndexB])) {
+            ++IndexB;
         }
-        if (IdxA == Lhs.size() || IdxB == Rhs.size()) {
-            return IdxA == Lhs.size() && IdxB == Rhs.size();
+        if (IndexA == Lhs.size() || IndexB == Rhs.size()) {
+            return IndexA == Lhs.size() && IndexB == Rhs.size();
         }
-        if (ToLowerAscii(Lhs[IdxA]) != ToLowerAscii(Rhs[IdxB])) {
+        if (ToLowerAscii(Lhs[IndexA]) != ToLowerAscii(Rhs[IndexB])) {
             return false;
         }
-        ++IdxA;
-        ++IdxB;
+        ++IndexA;
+        ++IndexB;
     }
 }
 
@@ -223,39 +223,39 @@ std::string NormalizeTokenLower(std::string_view Raw) {
     return Out;
 }
 
-bool ParseQuatWxyzJson(const nlohmann::json& Arr, core::Quat& OutQuat) {
-    if (!Arr.is_array() || Arr.size() != 4u) {
+bool ParseQuatWxyzJson(const nlohmann::json& Array, core::Quat& OutQuat) {
+    if (!Array.is_array() || Array.size() != 4u) {
         return false;
     }
-    std::array<f32, 4> Vals{};
-    for (usize Idx = 0; Idx < 4u; ++Idx) {
-        if (!Arr[Idx].is_number()) {
+    std::array<f32, 4> Values{};
+    for (usize Index = 0; Index < 4u; ++Index) {
+        if (!Array[Index].is_number()) {
             return false;
         }
-        Vals[Idx] = static_cast<f32>(Arr[Idx].get<f64>());
-        if (!std::isfinite(Vals[Idx])) {
+        Values[Index] = static_cast<f32>(Array[Index].get<f64>());
+        if (!std::isfinite(Values[Index])) {
             return false;
         }
     }
-    const core::Quat Raw{Vals[0], Vals[1], Vals[2], Vals[3]};
-    const f32 LenSq = glm::dot(Raw, Raw);
-    OutQuat = (LenSq > 1e-8f) ? glm::normalize(Raw) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    const core::Quat Raw{Values[0], Values[1], Values[2], Values[3]};
+    const f32 LengthSquared = glm::dot(Raw, Raw);
+    OutQuat = (LengthSquared > 1e-8f) ? glm::normalize(Raw) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     return true;
 }
 
-bool ParseVec3Json(const nlohmann::json& Arr, core::Vec3& OutVec) {
-    if (!Arr.is_array() || Arr.size() != 3u) {
+bool ParseVec3Json(const nlohmann::json& Array, core::Vec3& OutVector) {
+    if (!Array.is_array() || Array.size() != 3u) {
         return false;
     }
-    for (usize Idx = 0; Idx < 3u; ++Idx) {
-        if (!Arr[Idx].is_number()) {
+    for (usize Index = 0; Index < 3u; ++Index) {
+        if (!Array[Index].is_number()) {
             return false;
         }
-        const auto Val = static_cast<f32>(Arr[Idx].get<f64>());
-        if (!std::isfinite(Val)) {
+        const auto Value = static_cast<f32>(Array[Index].get<f64>());
+        if (!std::isfinite(Value)) {
             return false;
         }
-        OutVec[static_cast<int>(Idx)] = Val;
+        OutVector[static_cast<int>(Index)] = Value;
     }
     return true;
 }
@@ -266,33 +266,33 @@ core::Quat ShortestArcQuat(const core::Vec3& FromUnit, const core::Vec3& ToUnit)
         return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
     if (CosTheta < -0.99995f) {
-        core::Vec3 Ortho = glm::cross(core::Vec3{0.0f, 0.0f, 1.0f}, FromUnit);
-        if (glm::dot(Ortho, Ortho) < 1e-6f) {
-            Ortho = glm::cross(core::Vec3{0.0f, 1.0f, 0.0f}, FromUnit);
+        core::Vec3 Orthogonal = glm::cross(core::Vec3{0.0f, 0.0f, 1.0f}, FromUnit);
+        if (glm::dot(Orthogonal, Orthogonal) < 1e-6f) {
+            Orthogonal = glm::cross(core::Vec3{0.0f, 1.0f, 0.0f}, FromUnit);
         }
-        Ortho = glm::normalize(Ortho);
-        return core::Quat{0.0f, Ortho.x, Ortho.y, Ortho.z};
+        Orthogonal = glm::normalize(Orthogonal);
+        return core::Quat{0.0f, Orthogonal.x, Orthogonal.y, Orthogonal.z};
     }
     const core::Vec3 Axis = glm::cross(FromUnit, ToUnit);
     const f32 S = std::sqrt((1.0f + CosTheta) * 2.0f);
-    const f32 InvS = 1.0f / S;
-    return glm::normalize(core::Quat{S * 0.5f, Axis.x * InvS, Axis.y * InvS, Axis.z * InvS});
+    const f32 InverseS = 1.0f / S;
+    return glm::normalize(core::Quat{S * 0.5f, Axis.x * InverseS, Axis.y * InverseS, Axis.z * InverseS});
 }
 
 }  // namespace
 
 const char* HumanoidBoneIdToVrmName(HumanoidBoneId Bone) noexcept {
-    const auto Idx = static_cast<usize>(Bone);
-    if (Idx < BoneTable.size()) {
-        return BoneTable[Idx].VrmName;
+    const auto Index = static_cast<usize>(Bone);
+    if (Index < BoneTable.size()) {
+        return BoneTable[Index].VrmName;
     }
     return "invalid";
 }
 
 const char* HumanoidBoneIdToPascalName(HumanoidBoneId Bone) noexcept {
-    const auto Idx = static_cast<usize>(Bone);
-    if (Idx < BoneTable.size()) {
-        return BoneTable[Idx].PascalName;
+    const auto Index = static_cast<usize>(Bone);
+    if (Index < BoneTable.size()) {
+        return BoneTable[Index].PascalName;
     }
     return "Invalid";
 }
@@ -340,14 +340,14 @@ HumanoidBoneId ParseVrm0HumanoidBoneId(std::string_view Name) noexcept {
 }
 
 bool IsRequiredHumanoidBone(HumanoidBoneId Bone) noexcept {
-    const auto Idx = static_cast<usize>(Bone);
-    return Idx < BoneTable.size() && BoneTable[Idx].Required;
+    const auto Index = static_cast<usize>(Bone);
+    return Index < BoneTable.size() && BoneTable[Index].Required;
 }
 
 HumanoidBoneId GetHumanoidParentBone(HumanoidBoneId Bone) noexcept {
-    const auto Idx = static_cast<usize>(Bone);
-    if (Idx < BoneTable.size()) {
-        return BoneTable[Idx].Parent;
+    const auto Index = static_cast<usize>(Bone);
+    if (Index < BoneTable.size()) {
+        return BoneTable[Index].Parent;
     }
     return HumanoidBoneId::Invalid;
 }
@@ -483,8 +483,8 @@ u32 HumanoidAvatarData::MappedBoneCount() const noexcept {
 }
 
 bool HumanoidAvatarData::HasRequiredHumanoidBones() const noexcept {
-    for (usize Idx = 0; Idx < HumanoidBoneCount; ++Idx) {
-        if (BoneTable[Idx].Required && !Bones[Idx].IsMapped()) {
+    for (usize Index = 0; Index < HumanoidBoneCount; ++Index) {
+        if (BoneTable[Index].Required && !Bones[Index].IsMapped()) {
             return false;
         }
     }
@@ -492,46 +492,46 @@ bool HumanoidAvatarData::HasRequiredHumanoidBones() const noexcept {
 }
 
 i32 HumanoidAvatarData::FindJointIndex(HumanoidBoneId Bone) const noexcept {
-    const auto Idx = static_cast<usize>(Bone);
-    if (Idx < Bones.size()) {
-        return Bones[Idx].JointIndex;
+    const auto Index = static_cast<usize>(Bone);
+    if (Index < Bones.size()) {
+        return Bones[Index].JointIndex;
     }
     return -1;
 }
 
 HumanoidBoneId HumanoidAvatarData::FindBoneByJointIndex(u32 JointIndex) const noexcept {
-    for (usize Idx = 0; Idx < Bones.size(); ++Idx) {
-        if (Bones[Idx].JointIndex >= 0 && std::cmp_equal(Bones[Idx].JointIndex, JointIndex)) {
-            return static_cast<HumanoidBoneId>(Idx);
+    for (usize Index = 0; Index < Bones.size(); ++Index) {
+        if (Bones[Index].JointIndex >= 0 && std::cmp_equal(Bones[Index].JointIndex, JointIndex)) {
+            return static_cast<HumanoidBoneId>(Index);
         }
     }
     return HumanoidBoneId::Invalid;
 }
 
-const BoneSocketDesc* HumanoidAvatarData::FindSocket(std::string_view SocketName) const noexcept {
-    for (const BoneSocketDesc& Sock : Sockets) {
-        if (Sock.Name == SocketName) {
-            return &Sock;
+const BoneSocketDescription* HumanoidAvatarData::FindSocket(std::string_view SocketName) const noexcept {
+    for (const BoneSocketDescription& Socket : Sockets) {
+        if (Socket.Name == SocketName) {
+            return &Socket;
         }
     }
     return nullptr;
 }
 
-const ExpressionBindingDesc* HumanoidAvatarData::FindExpressionPreset(ExpressionPresetId Preset) const noexcept {
+const ExpressionBindingDescription* HumanoidAvatarData::FindExpressionPreset(ExpressionPresetId Preset) const noexcept {
     if (Preset == ExpressionPresetId::Invalid) {
         return nullptr;
     }
-    for (const ExpressionBindingDesc& Exp : Expressions) {
-        if (Exp.Preset == Preset) {
-            return &Exp;
+    for (const ExpressionBindingDescription& Expression : Expressions) {
+        if (Expression.Preset == Preset) {
+            return &Expression;
         }
     }
     return nullptr;
 }
 
-u32 SpringBoneSetDesc::TotalJointCount() const noexcept {
+u32 SpringBoneSetDescription::TotalJointCount() const noexcept {
     usize Count = 0;
-    for (const SpringBoneSpringDesc& Spring : Springs) {
+    for (const SpringBoneSpringDescription& Spring : Springs) {
         Count += Spring.Joints.size();
     }
     return static_cast<u32>(Count);
@@ -546,12 +546,12 @@ void HumanoidAvatarData::ResolveJointIndices(const SkeletonAssetData& Skeleton) 
             InOutIndex = -1;
         }
     };
-    for (SpringBoneColliderDesc& Collider : SpringBones.Colliders) {
+    for (SpringBoneColliderDescription& Collider : SpringBones.Colliders) {
         ResolveSpringJoint(Collider.JointName, Collider.JointIndex);
     }
-    for (SpringBoneSpringDesc& Spring : SpringBones.Springs) {
+    for (SpringBoneSpringDescription& Spring : SpringBones.Springs) {
         ResolveSpringJoint(Spring.CenterJointName, Spring.CenterJointIndex);
-        for (SpringBoneJointDesc& Joint : Spring.Joints) {
+        for (SpringBoneJointDescription& Joint : Spring.Joints) {
             ResolveSpringJoint(Joint.JointName, Joint.JointIndex);
         }
     }
@@ -571,17 +571,17 @@ void HumanoidAvatarData::ResolveJointIndices(const SkeletonAssetData& Skeleton) 
         }
     }
 
-    for (BoneSocketDesc& Sock : Sockets) {
-        if (!Sock.JointName.empty()) {
-            Sock.JointIndex = Skeleton.FindJointIndexByName(Sock.JointName);
+    for (BoneSocketDescription& Socket : Sockets) {
+        if (!Socket.JointName.empty()) {
+            Socket.JointIndex = Skeleton.FindJointIndexByName(Socket.JointName);
         }
-        if (Sock.JointIndex >= 0 && std::cmp_greater_equal(Sock.JointIndex, Skeleton.Joints.size())) {
-            Sock.JointIndex = -1;
+        if (Socket.JointIndex >= 0 && std::cmp_greater_equal(Socket.JointIndex, Skeleton.Joints.size())) {
+            Socket.JointIndex = -1;
         }
-        if (Sock.JointIndex < 0 && Sock.ParentBone != HumanoidBoneId::Invalid) {
-            Sock.JointIndex = FindJointIndex(Sock.ParentBone);
-            if (Sock.JointIndex >= 0) {
-                Sock.JointName = Skeleton.Joints[static_cast<usize>(Sock.JointIndex)].Name;
+        if (Socket.JointIndex < 0 && Socket.ParentBone != HumanoidBoneId::Invalid) {
+            Socket.JointIndex = FindJointIndex(Socket.ParentBone);
+            if (Socket.JointIndex >= 0) {
+                Socket.JointName = Skeleton.Joints[static_cast<usize>(Socket.JointIndex)].Name;
             }
         }
     }
@@ -597,29 +597,29 @@ void ComputeSkeletonBindModelMatrices(
         return;
     }
     std::vector<u8> Visited(JointCount, 0u);
-    auto EvalJoint = [&](auto&& Self, usize Idx) -> void {
-        if (Visited[Idx] == 2u) {
+    auto EvaluateJoint = [&](auto&& Self, usize Index) -> void {
+        if (Visited[Index] == 2u) {
             return;
         }
-        if (Visited[Idx] == 1u) {
-            Visited[Idx] = 2u;
+        if (Visited[Index] == 1u) {
+            Visited[Index] = 2u;
             return;
         }
-        Visited[Idx] = 1u;
-        const SkeletonJointDesc& Joint = Skeleton.Joints[Idx];
+        Visited[Index] = 1u;
+        const SkeletonJointDescription& Joint = Skeleton.Joints[Index];
         const core::Mat4 LocalMatrix = glm::translate(core::Mat4{1.0f}, Joint.BindTranslation) *
             glm::mat4_cast(Joint.BindRotation) * glm::scale(core::Mat4{1.0f}, Joint.BindScale);
         if (Joint.ParentIndex >= 0 && std::cmp_less(Joint.ParentIndex, Skeleton.Joints.size())) {
             const auto ParentU = static_cast<usize>(Joint.ParentIndex);
             Self(Self, ParentU);
-            OutBindModelMatrices[Idx] = OutBindModelMatrices[ParentU] * LocalMatrix;
+            OutBindModelMatrices[Index] = OutBindModelMatrices[ParentU] * LocalMatrix;
         } else {
-            OutBindModelMatrices[Idx] = LocalMatrix;
+            OutBindModelMatrices[Index] = LocalMatrix;
         }
-        Visited[Idx] = 2u;
+        Visited[Index] = 2u;
     };
-    for (usize Idx = 0; Idx < JointCount; ++Idx) {
-        EvalJoint(EvalJoint, Idx);
+    for (usize Index = 0; Index < JointCount; ++Index) {
+        EvaluateJoint(EvaluateJoint, Index);
     }
 }
 
@@ -628,27 +628,28 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
                                     HumanoidBoneId ChildBone,
                                     const core::Vec3& IdealDirectionModel,
                                     core::Quat AccumulatedParentSwing) -> core::Quat {
-        const i32 PIdx = InOutAvatar.FindJointIndex(ParentBone);
-        const i32 CIdx = InOutAvatar.FindJointIndex(ChildBone);
-        if (PIdx < 0 || CIdx < 0 || std::cmp_greater_equal(PIdx, BindModelMatrices.size()) ||
-            std::cmp_greater_equal(CIdx, BindModelMatrices.size())) {
+        const i32 PIndex = InOutAvatar.FindJointIndex(ParentBone);
+        const i32 CIndex = InOutAvatar.FindJointIndex(ChildBone);
+        if (PIndex < 0 || CIndex < 0 || std::cmp_greater_equal(PIndex, BindModelMatrices.size()) ||
+            std::cmp_greater_equal(CIndex, BindModelMatrices.size())) {
             return AccumulatedParentSwing;
         }
         HumanoidBoneMapping& PSlot = InOutAvatar.Bones[static_cast<usize>(ParentBone)];
-        const core::Vec3 PPos{BindModelMatrices[static_cast<usize>(PIdx)][3]};
-        const core::Vec3 CPos{BindModelMatrices[static_cast<usize>(CIdx)][3]};
-        const core::Vec3 RawSeg = CPos - PPos;
-        const f32 SegLen = glm::length(RawSeg);
-        if (SegLen <= 1e-4f) {
+        const core::Vec3 PPosition{BindModelMatrices[static_cast<usize>(PIndex)][3]};
+        const core::Vec3 CPosition{BindModelMatrices[static_cast<usize>(CIndex)][3]};
+        const core::Vec3 RawSegment = CPosition - PPosition;
+        const f32 SegmentLength = glm::length(RawSegment);
+        if (SegmentLength <= 1e-4f) {
             PSlot.TPoseModelRotation = glm::normalize(AccumulatedParentSwing * PSlot.BindModelRotation);
             return AccumulatedParentSwing;
         }
-        const core::Vec3 RotatedSegDirection = glm::normalize(AccumulatedParentSwing * (RawSeg / SegLen));
-        const f32 CosAngle = glm::clamp(glm::dot(RotatedSegDirection, IdealDirectionModel), -1.0f, 1.0f);
+        const core::Vec3 RotatedSegmentDirection =
+            glm::normalize(AccumulatedParentSwing * (RawSegment / SegmentLength));
+        const f32 CosAngle = glm::clamp(glm::dot(RotatedSegmentDirection, IdealDirectionModel), -1.0f, 1.0f);
         // Only apply A-pose swing correction when limb deviates > 4 degrees from T-pose axis.
         core::Quat TotalSwing = AccumulatedParentSwing;
         if (CosAngle < std::cos(glm::radians(4.0f))) {
-            const core::Quat ExtraSwing = ShortestArcQuat(RotatedSegDirection, IdealDirectionModel);
+            const core::Quat ExtraSwing = ShortestArcQuat(RotatedSegmentDirection, IdealDirectionModel);
             TotalSwing = glm::normalize(ExtraSwing * AccumulatedParentSwing);
         }
         PSlot.TPoseModelRotation = glm::normalize(TotalSwing * PSlot.BindModelRotation);
@@ -672,10 +673,10 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
     const core::Quat LLowerSwing =
         CalibrateLimbSegment(HumanoidBoneId::LeftLowerArm, HumanoidBoneId::LeftHand, LeftAxis, LUpperSwing);
     ApplySwingIfMapped(HumanoidBoneId::LeftHand, LLowerSwing);
-    for (auto BIdx = static_cast<usize>(HumanoidBoneId::LeftThumbMetacarpal);
-         BIdx <= static_cast<usize>(HumanoidBoneId::LeftLittleDistal);
-         ++BIdx) {
-        ApplySwingIfMapped(static_cast<HumanoidBoneId>(BIdx), LLowerSwing);
+    for (auto BIndex = static_cast<usize>(HumanoidBoneId::LeftThumbMetacarpal);
+         BIndex <= static_cast<usize>(HumanoidBoneId::LeftLittleDistal);
+         ++BIndex) {
+        ApplySwingIfMapped(static_cast<HumanoidBoneId>(BIndex), LLowerSwing);
     }
 
     const core::Quat RUpperSwing =
@@ -683,10 +684,10 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
     const core::Quat RLowerSwing =
         CalibrateLimbSegment(HumanoidBoneId::RightLowerArm, HumanoidBoneId::RightHand, RightAxis, RUpperSwing);
     ApplySwingIfMapped(HumanoidBoneId::RightHand, RLowerSwing);
-    for (auto BIdx = static_cast<usize>(HumanoidBoneId::RightThumbMetacarpal);
-         BIdx <= static_cast<usize>(HumanoidBoneId::RightLittleDistal);
-         ++BIdx) {
-        ApplySwingIfMapped(static_cast<HumanoidBoneId>(BIdx), RLowerSwing);
+    for (auto BIndex = static_cast<usize>(HumanoidBoneId::RightThumbMetacarpal);
+         BIndex <= static_cast<usize>(HumanoidBoneId::RightLittleDistal);
+         ++BIndex) {
+        ApplySwingIfMapped(static_cast<HumanoidBoneId>(BIndex), RLowerSwing);
     }
 
     const core::Quat LThighSwing =
@@ -711,24 +712,24 @@ void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar) {
                 return;
             }
             HumanoidBoneId Chosen = PrimaryBone;
-            i32 JointIdx = Avatar.FindJointIndex(PrimaryBone);
-            if (JointIdx < 0 && FallbackBone != HumanoidBoneId::Invalid) {
+            i32 JointIndex = Avatar.FindJointIndex(PrimaryBone);
+            if (JointIndex < 0 && FallbackBone != HumanoidBoneId::Invalid) {
                 Chosen = FallbackBone;
-                JointIdx = Avatar.FindJointIndex(FallbackBone);
+                JointIndex = Avatar.FindJointIndex(FallbackBone);
             }
-            if (JointIdx < 0) {
+            if (JointIndex < 0) {
                 return;
             }
             const HumanoidBoneMapping& Mapped = Avatar.Bones[static_cast<usize>(Chosen)];
-            const core::Quat InvTPose = glm::normalize(glm::inverse(Mapped.TPoseModelRotation));
-            BoneSocketDesc Desc{};
-            Desc.Name = std::string(Name);
-            Desc.ParentBone = Chosen;
-            Desc.JointIndex = JointIdx;
-            Desc.JointName = Mapped.JointName;
-            Desc.LocalOffset = InvTPose * Offset;
-            Desc.LocalRotation = InvTPose;
-            Avatar.Sockets.push_back(std::move(Desc));
+            const core::Quat InverseTPose = glm::normalize(glm::inverse(Mapped.TPoseModelRotation));
+            BoneSocketDescription Description{};
+            Description.Name = std::string(Name);
+            Description.ParentBone = Chosen;
+            Description.JointIndex = JointIndex;
+            Description.JointName = Mapped.JointName;
+            Description.LocalOffset = InverseTPose * Offset;
+            Description.LocalRotation = InverseTPose;
+            Avatar.Sockets.push_back(std::move(Description));
         };
 
     EnsureSocket(
@@ -760,16 +761,16 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
     ComputeSkeletonBindModelMatrices(Skeleton, BindModel);
 
     auto StripRigPrefix = [](std::string_view RawName) -> std::string {
-        std::string Str(RawName);
-        if (const usize Colon = Str.rfind(':'); Colon != std::string::npos) {
-            Str = Str.substr(Colon + 1u);
+        std::string Name(RawName);
+        if (const usize Colon = Name.rfind(':'); Colon != std::string::npos) {
+            Name = Name.substr(Colon + 1u);
         }
-        if (const usize Pipe = Str.rfind('|'); Pipe != std::string::npos) {
-            Str = Str.substr(Pipe + 1u);
+        if (const usize Pipe = Name.rfind('|'); Pipe != std::string::npos) {
+            Name = Name.substr(Pipe + 1u);
         }
         std::string Lower;
-        Lower.reserve(Str.size());
-        for (const char Ch : Str) {
+        Lower.reserve(Name.size());
+        for (const char Ch : Name) {
             Lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(Ch))));
         }
         if (Lower.starts_with("def-") || Lower.starts_with("org-") || Lower.starts_with("mch-")) {
@@ -983,10 +984,10 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
     };
 
     i32 RootFallbackJoint = -1;
-    for (usize JIdx = 0; JIdx < Skeleton.Joints.size(); ++JIdx) {
-        const std::string Clean = StripRigPrefix(Skeleton.Joints[JIdx].Name);
+    for (usize JIndex = 0; JIndex < Skeleton.Joints.size(); ++JIndex) {
+        const std::string Clean = StripRigPrefix(Skeleton.Joints[JIndex].Name);
         if (Clean == "root" && RootFallbackJoint < 0) {
-            RootFallbackJoint = static_cast<i32>(JIdx);
+            RootFallbackJoint = static_cast<i32>(JIndex);
         }
         const HumanoidBoneId Matched = MatchBoneToken(Clean);
         if (Matched == HumanoidBoneId::Invalid) {
@@ -996,19 +997,19 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
         if (Slot.IsMapped()) {
             continue;
         }
-        Slot.JointIndex = static_cast<i32>(JIdx);
-        Slot.JointName = Skeleton.Joints[JIdx].Name;
-        Slot.BindModelRotation = core::ExtractRotation(BindModel[JIdx]);
+        Slot.JointIndex = static_cast<i32>(JIndex);
+        Slot.JointName = Skeleton.Joints[JIndex].Name;
+        Slot.BindModelRotation = core::ExtractRotation(BindModel[JIndex]);
         Slot.TPoseModelRotation = Slot.BindModelRotation;
     }
 
     // Only fall back to "root" as Hips when no explicit hips/pelvis/torso joint exists!
     HumanoidBoneMapping& HipsSlot = Avatar.Bones[static_cast<usize>(HumanoidBoneId::Hips)];
     if (!HipsSlot.IsMapped() && RootFallbackJoint >= 0) {
-        const auto RIdx = static_cast<usize>(RootFallbackJoint);
+        const auto RIndex = static_cast<usize>(RootFallbackJoint);
         HipsSlot.JointIndex = RootFallbackJoint;
-        HipsSlot.JointName = Skeleton.Joints[RIdx].Name;
-        HipsSlot.BindModelRotation = core::ExtractRotation(BindModel[RIdx]);
+        HipsSlot.JointName = Skeleton.Joints[RIndex].Name;
+        HipsSlot.BindModelRotation = core::ExtractRotation(BindModel[RIndex]);
         HipsSlot.TPoseModelRotation = HipsSlot.BindModelRotation;
     }
 
@@ -1016,24 +1017,24 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
     bool HasFootY = false;
     for (const HumanoidBoneId FootId :
          {HumanoidBoneId::LeftToes, HumanoidBoneId::RightToes, HumanoidBoneId::LeftFoot, HumanoidBoneId::RightFoot}) {
-        const i32 JIdx = Avatar.FindJointIndex(FootId);
-        if (JIdx >= 0) {
-            const f32 Y = BindModel[static_cast<usize>(JIdx)][3].y;
+        const i32 JIndex = Avatar.FindJointIndex(FootId);
+        if (JIndex >= 0) {
+            const f32 Y = BindModel[static_cast<usize>(JIndex)][3].y;
             MinFootY = HasFootY ? std::min(MinFootY, Y) : Y;
             HasFootY = true;
         }
     }
-    const i32 HipsIdx = Avatar.FindJointIndex(HumanoidBoneId::Hips);
-    if (HipsIdx >= 0) {
-        const f32 HipsY = BindModel[static_cast<usize>(HipsIdx)][3].y;
+    const i32 HipsIndex = Avatar.FindJointIndex(HumanoidBoneId::Hips);
+    if (HipsIndex >= 0) {
+        const f32 HipsY = BindModel[static_cast<usize>(HipsIndex)][3].y;
         const f32 BaseY = std::min(0.0f, MinFootY);
         Avatar.ReferenceHipsHeightM = std::max(0.15f, HipsY - BaseY);
     }
-    const i32 HeadIdx = Avatar.FindJointIndex(HumanoidBoneId::Head);
-    if (HeadIdx >= 0) {
+    const i32 HeadIndex = Avatar.FindJointIndex(HumanoidBoneId::Head);
+    if (HeadIndex >= 0) {
         Avatar.TotalHeightM = std::max(
             Avatar.ReferenceHipsHeightM + 0.3f,
-            BindModel[static_cast<usize>(HeadIdx)][3].y + 0.18f - std::min(0.0f, MinFootY)
+            BindModel[static_cast<usize>(HeadIndex)][3].y + 0.18f - std::min(0.0f, MinFootY)
         );
     }
 
@@ -1044,14 +1045,14 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
 
 namespace {
 
-nlohmann::json SerializeSpringBonesToJson(const SpringBoneSetDesc& Set) {
-    const auto Vec3Json = [](const core::Vec3& Vec) {
-        return nlohmann::json::array({Vec.x, Vec.y, Vec.z});
+nlohmann::json SerializeSpringBonesToJson(const SpringBoneSetDescription& Set) {
+    const auto Vec3Json = [](const core::Vec3& Vector) {
+        return nlohmann::json::array({Vector.x, Vector.y, Vector.z});
     };
 
-    nlohmann::json CollidersArr = nlohmann::json::array();
-    for (const SpringBoneColliderDesc& Collider : Set.Colliders) {
-        nlohmann::json Obj{
+    nlohmann::json CollidersArray = nlohmann::json::array();
+    for (const SpringBoneColliderDescription& Collider : Set.Colliders) {
+        nlohmann::json Object{
             {"joint_name", Collider.JointName},
             {"joint_index", Collider.JointIndex},
             {"shape", Collider.Shape == SpringBoneColliderShape::Capsule ? "capsule" : "sphere"},
@@ -1059,30 +1060,30 @@ nlohmann::json SerializeSpringBonesToJson(const SpringBoneSetDesc& Set) {
             {"radius", Collider.Radius},
         };
         if (Collider.Shape == SpringBoneColliderShape::Capsule) {
-            Obj["tail"] = Vec3Json(Collider.Tail);
+            Object["tail"] = Vec3Json(Collider.Tail);
         }
-        CollidersArr.push_back(std::move(Obj));
+        CollidersArray.push_back(std::move(Object));
     }
 
-    nlohmann::json GroupsArr = nlohmann::json::array();
-    for (const SpringBoneColliderGroupDesc& Group : Set.ColliderGroups) {
-        GroupsArr.push_back({
+    nlohmann::json GroupsArray = nlohmann::json::array();
+    for (const SpringBoneColliderGroupDescription& Group : Set.ColliderGroups) {
+        GroupsArray.push_back({
             {"name", Group.Name},
             {"colliders", Group.ColliderIndices},
         });
     }
 
-    nlohmann::json SpringsArr = nlohmann::json::array();
-    for (const SpringBoneSpringDesc& Spring : Set.Springs) {
-        nlohmann::json JointsArr = nlohmann::json::array();
-        for (const SpringBoneJointDesc& Joint : Spring.Joints) {
+    nlohmann::json SpringsArray = nlohmann::json::array();
+    for (const SpringBoneSpringDescription& Spring : Set.Springs) {
+        nlohmann::json JointsArray = nlohmann::json::array();
+        for (const SpringBoneJointDescription& Joint : Spring.Joints) {
             nlohmann::json JointJson{
                 {"joint_name", Joint.JointName},
                 {"joint_index", Joint.JointIndex},
                 {"hit_radius", Joint.HitRadius},
                 {"stiffness", Joint.Stiffness},
                 {"gravity_power", Joint.GravityPower},
-                {"gravity_dir", Vec3Json(Joint.GravityDir)},
+                {"gravity_direction", Vec3Json(Joint.GravityDirection)},
                 {"drag_force", Joint.DragForce},
             };
             if (Joint.MaxAngleRad > 0.0f) {
@@ -1097,75 +1098,75 @@ nlohmann::json SerializeSpringBonesToJson(const SpringBoneSetDesc& Set) {
             if (!Joint.SideJointNames.empty()) {
                 JointJson["side_joints"] = Joint.SideJointNames;
             }
-            JointsArr.push_back(std::move(JointJson));
+            JointsArray.push_back(std::move(JointJson));
         }
-        SpringsArr.push_back({
+        SpringsArray.push_back({
             {"name", Spring.Name},
             {"center_joint_name", Spring.CenterJointName},
             {"center_joint_index", Spring.CenterJointIndex},
             {"collider_groups", Spring.ColliderGroupIndices},
             {"end_tail_local_offset", Vec3Json(Spring.EndTailLocalOffset)},
-            {"joints", std::move(JointsArr)},
+            {"joints", std::move(JointsArray)},
         });
     }
 
     return nlohmann::json{
-        {"colliders", std::move(CollidersArr)},
-        {"collider_groups", std::move(GroupsArr)},
-        {"springs", std::move(SpringsArr)},
+        {"colliders", std::move(CollidersArray)},
+        {"collider_groups", std::move(GroupsArray)},
+        {"springs", std::move(SpringsArray)},
     };
 }
 
 // Tolerant parser: malformed entries are skipped while indices stay consistent (collider groups and
 // springs only keep references to entries that survived validation).
-void ParseSpringBonesFromJson(const nlohmann::json& Obj, SpringBoneSetDesc& OutSet) {
-    OutSet = SpringBoneSetDesc{};
-    if (!Obj.is_object()) {
+void ParseSpringBonesFromJson(const nlohmann::json& Object, SpringBoneSetDescription& OutSet) {
+    OutSet = SpringBoneSetDescription{};
+    if (!Object.is_object()) {
         return;
     }
-    const auto SafeNonNegative = [](f32 Val, f32 Fallback) {
-        return (std::isfinite(Val) && Val >= 0.0f) ? Val : Fallback;
+    const auto SafeNonNegative = [](f32 Value, f32 Fallback) {
+        return (std::isfinite(Value) && Value >= 0.0f) ? Value : Fallback;
     };
 
     std::vector<i32> ColliderRemap;
-    if (const auto It = Obj.find("colliders"); It != Obj.end() && It->is_array()) {
+    if (const auto It = Object.find("colliders"); It != Object.end() && It->is_array()) {
         ColliderRemap.assign(It->size(), -1);
-        for (usize Idx = 0; Idx < It->size(); ++Idx) {
-            const auto& ColJson = (*It)[Idx];
-            if (!ColJson.is_object()) {
+        for (usize Index = 0; Index < It->size(); ++Index) {
+            const auto& ColorJson = (*It)[Index];
+            if (!ColorJson.is_object()) {
                 continue;
             }
-            SpringBoneColliderDesc Collider{};
-            Collider.JointName = core::JsonStringOr(ColJson, "joint_name");
+            SpringBoneColliderDescription Collider{};
+            Collider.JointName = core::JsonStringOr(ColorJson, "joint_name");
             if (Collider.JointName.empty()) {
                 continue;
             }
-            Collider.JointIndex = core::JsonIntOr(ColJson, "joint_index", -1);
-            Collider.Shape = (core::JsonStringOr(ColJson, "shape", "sphere") == "capsule")
+            Collider.JointIndex = core::JsonIntOr(ColorJson, "joint_index", -1);
+            Collider.Shape = (core::JsonStringOr(ColorJson, "shape", "sphere") == "capsule")
                 ? SpringBoneColliderShape::Capsule
                 : SpringBoneColliderShape::Sphere;
-            if (ColJson.contains("offset")) {
-                ParseVec3Json(ColJson["offset"], Collider.Offset);
+            if (ColorJson.contains("offset")) {
+                ParseVec3Json(ColorJson["offset"], Collider.Offset);
             }
             Collider.Tail = Collider.Offset;
-            if (ColJson.contains("tail")) {
-                ParseVec3Json(ColJson["tail"], Collider.Tail);
+            if (ColorJson.contains("tail")) {
+                ParseVec3Json(ColorJson["tail"], Collider.Tail);
             }
-            Collider.Radius = SafeNonNegative(core::JsonFloatOr(ColJson, "radius", 0.0f), 0.0f);
-            ColliderRemap[Idx] = static_cast<i32>(OutSet.Colliders.size());
+            Collider.Radius = SafeNonNegative(core::JsonFloatOr(ColorJson, "radius", 0.0f), 0.0f);
+            ColliderRemap[Index] = static_cast<i32>(OutSet.Colliders.size());
             OutSet.Colliders.push_back(std::move(Collider));
         }
     }
 
     std::vector<i32> GroupRemap;
-    if (const auto It = Obj.find("collider_groups"); It != Obj.end() && It->is_array()) {
+    if (const auto It = Object.find("collider_groups"); It != Object.end() && It->is_array()) {
         GroupRemap.assign(It->size(), -1);
-        for (usize Idx = 0; Idx < It->size(); ++Idx) {
-            const auto& GroupJson = (*It)[Idx];
+        for (usize Index = 0; Index < It->size(); ++Index) {
+            const auto& GroupJson = (*It)[Index];
             if (!GroupJson.is_object()) {
                 continue;
             }
-            SpringBoneColliderGroupDesc Group{};
+            SpringBoneColliderGroupDescription Group{};
             Group.Name = core::JsonStringOr(GroupJson, "name");
             std::vector<u32> RawIndices;
             core::JsonAppendIndices(GroupJson, "colliders", ColliderRemap.size(), RawIndices);
@@ -1174,17 +1175,17 @@ void ParseSpringBonesFromJson(const nlohmann::json& Obj, SpringBoneSetDesc& OutS
                     Group.ColliderIndices.push_back(static_cast<u32>(ColliderRemap[Raw]));
                 }
             }
-            GroupRemap[Idx] = static_cast<i32>(OutSet.ColliderGroups.size());
+            GroupRemap[Index] = static_cast<i32>(OutSet.ColliderGroups.size());
             OutSet.ColliderGroups.push_back(std::move(Group));
         }
     }
 
-    if (const auto It = Obj.find("springs"); It != Obj.end() && It->is_array()) {
+    if (const auto It = Object.find("springs"); It != Object.end() && It->is_array()) {
         for (const auto& SpringJson : *It) {
             if (!SpringJson.is_object() || !SpringJson.contains("joints") || !SpringJson["joints"].is_array()) {
                 continue;
             }
-            SpringBoneSpringDesc Spring{};
+            SpringBoneSpringDescription Spring{};
             Spring.Name = core::JsonStringOr(SpringJson, "name");
             Spring.CenterJointName = core::JsonStringOr(SpringJson, "center_joint_name");
             Spring.CenterJointIndex =
@@ -1203,7 +1204,7 @@ void ParseSpringBonesFromJson(const nlohmann::json& Obj, SpringBoneSetDesc& OutS
                 if (!JointJson.is_object()) {
                     continue;
                 }
-                SpringBoneJointDesc Joint{};
+                SpringBoneJointDescription Joint{};
                 Joint.JointName = core::JsonStringOr(JointJson, "joint_name");
                 if (Joint.JointName.empty()) {
                     continue;
@@ -1212,8 +1213,8 @@ void ParseSpringBonesFromJson(const nlohmann::json& Obj, SpringBoneSetDesc& OutS
                 Joint.HitRadius = SafeNonNegative(core::JsonFloatOr(JointJson, "hit_radius", 0.0f), 0.0f);
                 Joint.Stiffness = SafeNonNegative(core::JsonFloatOr(JointJson, "stiffness", 1.0f), 1.0f);
                 Joint.GravityPower = core::JsonFloatOr(JointJson, "gravity_power", 0.0f);
-                if (JointJson.contains("gravity_dir")) {
-                    ParseVec3Json(JointJson["gravity_dir"], Joint.GravityDir);
+                if (JointJson.contains("gravity_direction")) {
+                    ParseVec3Json(JointJson["gravity_direction"], Joint.GravityDirection);
                 }
                 Joint.DragForce = std::clamp(core::JsonFloatOr(JointJson, "drag_force", 0.5f), 0.0f, 1.0f);
                 Joint.MaxAngleRad = SafeNonNegative(core::JsonFloatOr(JointJson, "max_angle_rad", 0.0f), 0.0f);
@@ -1241,14 +1242,14 @@ void ParseSpringBonesFromJson(const nlohmann::json& Obj, SpringBoneSetDesc& OutS
 }  // namespace
 
 std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar) {
-    nlohmann::json BonesObj = nlohmann::json::object();
-    for (usize Idx = 0; Idx < HumanoidBoneCount; ++Idx) {
-        const HumanoidBoneMapping& Entry = Avatar.Bones[Idx];
+    nlohmann::json BonesObject = nlohmann::json::object();
+    for (usize Index = 0; Index < HumanoidBoneCount; ++Index) {
+        const HumanoidBoneMapping& Entry = Avatar.Bones[Index];
         if (!Entry.IsMapped() && Entry.JointName.empty()) {
             continue;
         }
-        const auto BoneId = static_cast<HumanoidBoneId>(Idx);
-        BonesObj[HumanoidBoneIdToVrmName(BoneId)] = {
+        const auto BoneId = static_cast<HumanoidBoneId>(Index);
+        BonesObject[HumanoidBoneIdToVrmName(BoneId)] = {
             {"joint_index", Entry.JointIndex},
             {"joint_name", Entry.JointName},
             {"bind_model_rotation",
@@ -1264,40 +1265,41 @@ std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar) {
         };
     }
 
-    nlohmann::json SocketsArr = nlohmann::json::array();
-    for (const BoneSocketDesc& Sock : Avatar.Sockets) {
-        nlohmann::json SockObj{
-            {"name", Sock.Name},
-            {"joint_name", Sock.JointName},
-            {"joint_index", Sock.JointIndex},
-            {"local_offset", {Sock.LocalOffset.x, Sock.LocalOffset.y, Sock.LocalOffset.z}},
+    nlohmann::json SocketsArray = nlohmann::json::array();
+    for (const BoneSocketDescription& Socket : Avatar.Sockets) {
+        nlohmann::json SocketObject{
+            {"name", Socket.Name},
+            {"joint_name", Socket.JointName},
+            {"joint_index", Socket.JointIndex},
+            {"local_offset", {Socket.LocalOffset.x, Socket.LocalOffset.y, Socket.LocalOffset.z}},
             {"local_rotation",
-             {Sock.LocalRotation.w, Sock.LocalRotation.x, Sock.LocalRotation.y, Sock.LocalRotation.z}},
-            {"local_scale", {Sock.LocalScale.x, Sock.LocalScale.y, Sock.LocalScale.z}},
+             {Socket.LocalRotation.w, Socket.LocalRotation.x, Socket.LocalRotation.y, Socket.LocalRotation.z}},
+            {"local_scale", {Socket.LocalScale.x, Socket.LocalScale.y, Socket.LocalScale.z}},
         };
-        if (Sock.ParentBone != HumanoidBoneId::Invalid) {
-            SockObj["parent_bone"] = HumanoidBoneIdToVrmName(Sock.ParentBone);
+        if (Socket.ParentBone != HumanoidBoneId::Invalid) {
+            SocketObject["parent_bone"] = HumanoidBoneIdToVrmName(Socket.ParentBone);
         }
-        SocketsArr.push_back(std::move(SockObj));
+        SocketsArray.push_back(std::move(SocketObject));
     }
 
-    nlohmann::json ExpressionsArr = nlohmann::json::array();
-    for (const ExpressionBindingDesc& Exp : Avatar.Expressions) {
-        nlohmann::json BindsArr = nlohmann::json::array();
-        for (const MorphTargetBindDesc& Bind : Exp.MorphBinds) {
-            BindsArr.push_back({
+    nlohmann::json ExpressionsArray = nlohmann::json::array();
+    for (const ExpressionBindingDescription& Expression : Avatar.Expressions) {
+        nlohmann::json BindsArray = nlohmann::json::array();
+        for (const MorphTargetBindDescription& Bind : Expression.MorphBinds) {
+            BindsArray.push_back({
                 {"mesh", Bind.MeshLogicalPath},
                 {"morph_name", Bind.MorphTargetName},
                 {"morph_index", Bind.MorphTargetIndex},
                 {"weight_scale", Bind.WeightScale},
             });
         }
-        ExpressionsArr.push_back({
+        ExpressionsArray.push_back({
             {"preset",
-             Exp.Preset != ExpressionPresetId::Invalid ? std::string(ExpressionPresetIdToString(Exp.Preset))
-                                                       : Exp.CustomName},
-            {"is_binary", Exp.IsBinary},
-            {"morph_binds", std::move(BindsArr)},
+             Expression.Preset != ExpressionPresetId::Invalid
+                 ? std::string(ExpressionPresetIdToString(Expression.Preset))
+                 : Expression.CustomName},
+            {"is_binary", Expression.IsBinary},
+            {"morph_binds", std::move(BindsArray)},
         });
     }
 
@@ -1307,9 +1309,9 @@ std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar) {
         {"reference_hips_height_m", Avatar.ReferenceHipsHeightM},
         {"total_height_m", Avatar.TotalHeightM},
         {"normalized_from_negative_z", Avatar.NormalizedFromNegativeZ},
-        {"bones", std::move(BonesObj)},
-        {"sockets", std::move(SocketsArr)},
-        {"expressions", std::move(ExpressionsArr)},
+        {"bones", std::move(BonesObject)},
+        {"sockets", std::move(SocketsArray)},
+        {"expressions", std::move(ExpressionsArray)},
     };
     if (!Avatar.SpringBones.IsEmpty()) {
         Root["spring_bones"] = SerializeSpringBonesToJson(Avatar.SpringBones);
@@ -1338,22 +1340,22 @@ bool ParseHumanoidAvatarFromJson(
     }
 
     if (Root.contains("bones") && Root["bones"].is_object()) {
-        for (const auto& [Key, Val] : Root["bones"].items()) {
+        for (const auto& [Key, Value] : Root["bones"].items()) {
             const HumanoidBoneId BoneId = ParseHumanoidBoneId(Key);
             if (BoneId == HumanoidBoneId::Invalid) {
                 continue;
             }
             HumanoidBoneMapping& Entry = Parsed.Bones[static_cast<usize>(BoneId)];
-            if (Val.is_string()) {
-                Entry.JointName = Val.get<std::string>();
-            } else if (Val.is_object()) {
-                Entry.JointIndex = core::JsonIntOr(Val, "joint_index", -1);
-                Entry.JointName = core::JsonStringOr(Val, "joint_name");
-                if (Val.contains("bind_model_rotation")) {
-                    ParseQuatWxyzJson(Val["bind_model_rotation"], Entry.BindModelRotation);
+            if (Value.is_string()) {
+                Entry.JointName = Value.get<std::string>();
+            } else if (Value.is_object()) {
+                Entry.JointIndex = core::JsonIntOr(Value, "joint_index", -1);
+                Entry.JointName = core::JsonStringOr(Value, "joint_name");
+                if (Value.contains("bind_model_rotation")) {
+                    ParseQuatWxyzJson(Value["bind_model_rotation"], Entry.BindModelRotation);
                 }
-                if (Val.contains("tpose_model_rotation")) {
-                    ParseQuatWxyzJson(Val["tpose_model_rotation"], Entry.TPoseModelRotation);
+                if (Value.contains("tpose_model_rotation")) {
+                    ParseQuatWxyzJson(Value["tpose_model_rotation"], Entry.TPoseModelRotation);
                 } else {
                     Entry.TPoseModelRotation = Entry.BindModelRotation;
                 }
@@ -1362,47 +1364,47 @@ bool ParseHumanoidAvatarFromJson(
     }
 
     if (Root.contains("sockets") && Root["sockets"].is_array()) {
-        for (const auto& SockJson : Root["sockets"]) {
-            if (!SockJson.is_object()) {
+        for (const auto& SocketJson : Root["sockets"]) {
+            if (!SocketJson.is_object()) {
                 continue;
             }
-            BoneSocketDesc Sock{};
-            Sock.Name = core::JsonStringOr(SockJson, "name");
-            if (Sock.Name.empty()) {
+            BoneSocketDescription Socket{};
+            Socket.Name = core::JsonStringOr(SocketJson, "name");
+            if (Socket.Name.empty()) {
                 continue;
             }
-            Sock.ParentBone = ParseHumanoidBoneId(core::JsonStringOr(SockJson, "parent_bone"));
-            Sock.JointName = core::JsonStringOr(SockJson, "joint_name");
-            Sock.JointIndex = core::JsonIntOr(SockJson, "joint_index", -1);
-            if (SockJson.contains("local_offset")) {
-                ParseVec3Json(SockJson["local_offset"], Sock.LocalOffset);
+            Socket.ParentBone = ParseHumanoidBoneId(core::JsonStringOr(SocketJson, "parent_bone"));
+            Socket.JointName = core::JsonStringOr(SocketJson, "joint_name");
+            Socket.JointIndex = core::JsonIntOr(SocketJson, "joint_index", -1);
+            if (SocketJson.contains("local_offset")) {
+                ParseVec3Json(SocketJson["local_offset"], Socket.LocalOffset);
             }
-            if (SockJson.contains("local_rotation")) {
-                ParseQuatWxyzJson(SockJson["local_rotation"], Sock.LocalRotation);
+            if (SocketJson.contains("local_rotation")) {
+                ParseQuatWxyzJson(SocketJson["local_rotation"], Socket.LocalRotation);
             }
-            if (SockJson.contains("local_scale")) {
-                ParseVec3Json(SockJson["local_scale"], Sock.LocalScale);
+            if (SocketJson.contains("local_scale")) {
+                ParseVec3Json(SocketJson["local_scale"], Socket.LocalScale);
             }
-            Parsed.Sockets.push_back(std::move(Sock));
+            Parsed.Sockets.push_back(std::move(Socket));
         }
     }
 
     if (Root.contains("expressions") && Root["expressions"].is_array()) {
-        for (const auto& ExpJson : Root["expressions"]) {
-            if (!ExpJson.is_object()) {
+        for (const auto& ExpressionJson : Root["expressions"]) {
+            if (!ExpressionJson.is_object()) {
                 continue;
             }
-            ExpressionBindingDesc Exp{};
-            const std::string PresetStr = core::JsonStringOr(ExpJson, "preset");
-            Exp.Preset = ParseExpressionPresetId(PresetStr);
-            Exp.CustomName = PresetStr;
-            Exp.IsBinary = core::JsonBoolOr(ExpJson, "is_binary", false);
-            if (ExpJson.contains("morph_binds") && ExpJson["morph_binds"].is_array()) {
-                for (const auto& BindJson : ExpJson["morph_binds"]) {
+            ExpressionBindingDescription Expression{};
+            const std::string PresetString = core::JsonStringOr(ExpressionJson, "preset");
+            Expression.Preset = ParseExpressionPresetId(PresetString);
+            Expression.CustomName = PresetString;
+            Expression.IsBinary = core::JsonBoolOr(ExpressionJson, "is_binary", false);
+            if (ExpressionJson.contains("morph_binds") && ExpressionJson["morph_binds"].is_array()) {
+                for (const auto& BindJson : ExpressionJson["morph_binds"]) {
                     if (!BindJson.is_object()) {
                         continue;
                     }
-                    MorphTargetBindDesc Bind{};
+                    MorphTargetBindDescription Bind{};
                     Bind.MeshLogicalPath = core::JsonStringOr(BindJson, "mesh");
                     Bind.MorphTargetName = core::JsonStringOr(BindJson, "morph_name");
                     Bind.MorphTargetIndex = core::JsonIntOr(BindJson, "morph_index", -1);
@@ -1410,10 +1412,10 @@ bool ParseHumanoidAvatarFromJson(
                     if (!std::isfinite(Bind.WeightScale)) {
                         Bind.WeightScale = 1.0f;
                     }
-                    Exp.MorphBinds.push_back(std::move(Bind));
+                    Expression.MorphBinds.push_back(std::move(Bind));
                 }
             }
-            Parsed.Expressions.push_back(std::move(Exp));
+            Parsed.Expressions.push_back(std::move(Expression));
         }
     }
 

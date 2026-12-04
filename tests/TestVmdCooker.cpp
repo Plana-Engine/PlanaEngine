@@ -17,7 +17,7 @@
 #include <windows.h>
 #endif
 
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
@@ -116,13 +116,13 @@ public:
     void Bone(
         std::string_view NameSjis,
         u32 Frame,
-        std::array<f32, 3> Pos,
-        std::array<f32, 4> Rot,
+        std::array<f32, 3> Position,
+        std::array<f32, 4> Rotation,
         std::array<u8, 4> XCurve
     ) {
         Name(NameSjis, 15);
         Put(Frame);
-        Floats({Pos[0], Pos[1], Pos[2], Rot[0], Rot[1], Rot[2], Rot[3]});
+        Floats({Position[0], Position[1], Position[2], Rotation[0], Rotation[1], Rotation[2], Rotation[3]});
         std::array<u8, 64> Interp{};
         for (usize Curve = 0; Curve < 4u; ++Curve) {
             Interp[Curve] = 20;
@@ -196,12 +196,12 @@ public:
     return W.Bytes;
 }
 
-[[nodiscard]] const asset::AnimationChannelBinaryDesc* FindChannel(
+[[nodiscard]] const asset::AnimationChannelBinaryDescription* FindChannel(
     const asset::AnimationAssetData& Clip,
     asset::AnimationTargetProperty Property,
     std::string_view Target
 ) {
-    for (const asset::AnimationChannelBinaryDesc& Channel : Clip.Channels) {
+    for (const asset::AnimationChannelBinaryDescription& Channel : Clip.Channels) {
         if (Channel.TargetProperty == Property && Channel.TargetNameIndex < Clip.ChannelTargetNames.size() &&
             Clip.ChannelTargetNames[Channel.TargetNameIndex] == Target) {
             return &Channel;
@@ -214,7 +214,7 @@ public:
 // AnimationSystem, everything else is linear component by component.
 [[nodiscard]] std::vector<f32> Sample(
     const asset::AnimationAssetData& Clip,
-    const asset::AnimationChannelBinaryDesc& Channel,
+    const asset::AnimationChannelBinaryDescription& Channel,
     f32 Time
 ) {
     const u32 Stride = Channel.ValueArity;
@@ -232,13 +232,13 @@ public:
     }
     const auto Upper = static_cast<u32>(std::distance(Times.begin(), std::ranges::upper_bound(Times, Time)));
     const u32 Next = std::clamp(Upper, 1u, Channel.SampleCount - 1u);
-    const u32 Prev = Next - 1u;
-    const f32 Span = Times[Next] - Times[Prev];
+    const u32 Previous = Next - 1u;
+    const f32 Span = Times[Next] - Times[Previous];
     const f32 Alpha = (Channel.Interpolation == asset::AnimationInterpolation::Step || Span <= 0.0f)
         ? 0.0f
-        : (Time - Times[Prev]) / Span;
+        : (Time - Times[Previous]) / Span;
     if (Channel.TargetProperty == asset::AnimationTargetProperty::Rotation) {
-        const glm::quat Qa(Value(Prev, 3u), Value(Prev, 0u), Value(Prev, 1u), Value(Prev, 2u));
+        const glm::quat Qa(Value(Previous, 3u), Value(Previous, 0u), Value(Previous, 1u), Value(Previous, 2u));
         glm::quat Qb(Value(Next, 3u), Value(Next, 0u), Value(Next, 1u), Value(Next, 2u));
         if (glm::dot(Qa, Qb) < 0.0f) {
             Qb = -Qb;
@@ -247,7 +247,7 @@ public:
         return {Q.x, Q.y, Q.z, Q.w};
     }
     for (u32 Component = 0; Component < Stride; ++Component) {
-        Out[Component] = Value(Prev, Component) + ((Value(Next, Component) - Value(Prev, Component)) * Alpha);
+        Out[Component] = Value(Previous, Component) + ((Value(Next, Component) - Value(Previous, Component)) * Alpha);
     }
     return Out;
 }
@@ -269,16 +269,16 @@ TEST_CASE(
     INFO(Baked.ErrorMessage);
     REQUIRE(Baked.Success);
     const asset::AnimationAssetData& Clip = Baked.Clip;
-    CHECK(Clip.DurationSeconds == 2.0f);
+    CHECK(Clip.DurationSec == 2.0f);
     CHECK(Baked.Stats.BoneChannels == 2u);
     REQUIRE(Baked.Stats.UnmatchedBones.size() == 1u);
     CHECK(Baked.Stats.UnmatchedBones[0] == ToHex("NoSuchBone"));
     CHECK(Baked.Stats.KeptSamples < Baked.Stats.BakedSamples);
 
     SECTION("bone curves are exact at every tick, in the engine frame") {
-        const asset::AnimationChannelBinaryDesc* const Move =
+        const asset::AnimationChannelBinaryDescription* const Move =
             FindChannel(Clip, asset::AnimationTargetProperty::Translation, "Center");
-        const asset::AnimationChannelBinaryDesc* const Turn =
+        const asset::AnimationChannelBinaryDescription* const Turn =
             FindChannel(Clip, asset::AnimationTargetProperty::Rotation, "Center");
         REQUIRE(Move != nullptr);
         REQUIRE(Turn != nullptr);
@@ -301,7 +301,7 @@ TEST_CASE(
 
         // The truncated 15-byte VMD name matched the 18-byte bone; its constant pose collapses to one key and it
         // never moves, so it has no translation channel.
-        const asset::AnimationChannelBinaryDesc* const Long =
+        const asset::AnimationChannelBinaryDescription* const Long =
             FindChannel(Clip, asset::AnimationTargetProperty::Rotation, "mmd_3");
         REQUIRE(Long != nullptr);
         CHECK(Long->SampleCount == 1u);
@@ -309,7 +309,7 @@ TEST_CASE(
     }
 
     SECTION("morphs drive every mesh target, group morphs through their weights") {
-        const asset::AnimationChannelBinaryDesc* const Morphs =
+        const asset::AnimationChannelBinaryDescription* const Morphs =
             FindChannel(Clip, asset::AnimationTargetProperty::MorphWeights, "models/test/mesh_0");
         REQUIRE(Morphs != nullptr);
         CHECK(Morphs->ValueArity == 3u);
@@ -323,7 +323,7 @@ TEST_CASE(
         REQUIRE(Clip.CutTimes.size() == 1u);
         const f32 Cut = 31.0f / 30.0f;
         CHECK(Near(Clip.CutTimes[0], Cut, 1e-6f));
-        const asset::AnimationChannelBinaryDesc* const Camera =
+        const asset::AnimationChannelBinaryDescription* const Camera =
             FindChannel(Clip, asset::AnimationTargetProperty::CameraOrbit, "camera");
         REQUIRE(Camera != nullptr);
         CHECK(Camera->ValueArity == asset::AnimationCameraOrbitArity);
@@ -348,15 +348,15 @@ TEST_CASE(
     }
 
     SECTION("light and IK keys") {
-        const asset::AnimationChannelBinaryDesc* const Color =
+        const asset::AnimationChannelBinaryDescription* const Color =
             FindChannel(Clip, asset::AnimationTargetProperty::EntityField, "DirectionalLight.color");
-        const asset::AnimationChannelBinaryDesc* const Sun =
+        const asset::AnimationChannelBinaryDescription* const Sun =
             FindChannel(Clip, asset::AnimationTargetProperty::EntityField, "DirectionalLight.sun_direction");
         REQUIRE(Color != nullptr);
         REQUIRE(Sun != nullptr);
         CHECK(Sample(Clip, *Color, 1.0f) == std::vector<f32>{1.0f, 0.0f, 0.0f});
         CHECK(Sample(Clip, *Sun, 1.0f) == std::vector<f32>{0.0f, 1.0f, 0.0f});
-        const asset::AnimationChannelBinaryDesc* const Ik =
+        const asset::AnimationChannelBinaryDescription* const Ik =
             FindChannel(Clip, asset::AnimationTargetProperty::IkEnabled, "mmd_2");
         REQUIRE(Ik != nullptr);
         CHECK(Ik->Interpolation == asset::AnimationInterpolation::Step);
@@ -367,7 +367,7 @@ TEST_CASE(
 }
 
 TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim][m8]") {
-    const std::filesystem::path Directory = test::MakeUniqueTempPath("plana_vmd_cook");
+    const std::filesystem::path Directory = test::MakeUniqueTemporaryPath("plana_vmd_cook");
     std::filesystem::create_directories(Directory);
     const std::filesystem::path VmdPath = Directory / "dance.vmd";
     const std::filesystem::path ModelPath = Directory / "test.gltf";
@@ -385,9 +385,9 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim][m
     CHECK(Summary.CutTimes.size() == 1u);
 
     platform::VirtualFileSystem Vfs;
-    platform::VfsConfig VfsCfg{};
-    VfsCfg.CustomContentRoot = Directory.string();
-    REQUIRE(Vfs.Initialize(VfsCfg));
+    platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Directory.string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     {
@@ -397,9 +397,9 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim][m
         const asset::AnimationAssetPtr Clip = Assets.GetAnimation(Handle);
         REQUIRE(Clip != nullptr);
         CHECK(Clip->ClipName == "dance");
-        CHECK(Clip->DurationSeconds == 2.0f);
+        CHECK(Clip->DurationSec == 2.0f);
         CHECK(Clip->CutTimes == Summary.CutTimes);
-        CHECK(std::ranges::any_of(Clip->Channels, [](const asset::AnimationChannelBinaryDesc& Channel) {
+        CHECK(std::ranges::any_of(Clip->Channels, [](const asset::AnimationChannelBinaryDescription& Channel) {
             return Channel.TargetProperty == asset::AnimationTargetProperty::CameraOrbit;
         }));
         Assets.Shutdown();
@@ -415,7 +415,7 @@ TEST_CASE("Cooker CLI cooks a VMD whose path has Japanese characters", "[cooker]
     CHECK(GetACP() == CP_UTF8);
 #endif
     const std::filesystem::path Directory =
-        test::MakeUniqueTempPath("plana_vmd_utf8") / std::filesystem::path(u8"モーション");
+        test::MakeUniqueTemporaryPath("plana_vmd_utf8") / std::filesystem::path(u8"モーション");
     std::filesystem::create_directories(Directory);
     const std::filesystem::path VmdPath = Directory / std::filesystem::path(u8"ダンス.vmd");
     const std::filesystem::path ModelPath = Directory / std::filesystem::path(u8"モデル.gltf");
@@ -458,9 +458,9 @@ TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", 
     const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(MakeVmd(), Gltf.dump());
     INFO(Baked.ErrorMessage);
     REQUIRE(Baked.Success);
-    const asset::AnimationChannelBinaryDesc* const Move =
+    const asset::AnimationChannelBinaryDescription* const Move =
         FindChannel(Baked.Clip, asset::AnimationTargetProperty::Translation, "Center");
-    const asset::AnimationChannelBinaryDesc* const Long =
+    const asset::AnimationChannelBinaryDescription* const Long =
         FindChannel(Baked.Clip, asset::AnimationTargetProperty::Rotation, "mmd_3");
     REQUIRE(Move != nullptr);
     REQUIRE(Long != nullptr);

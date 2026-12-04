@@ -19,13 +19,13 @@ namespace {
 [[nodiscard]] bool LoadCookedMaterial(
     asset::AssetManager& Assets,
     std::string_view MaterialPath,
-    asset::MaterialBinaryDesc& OutDesc,
+    asset::MaterialBinaryDescription& OutDescription,
     std::string& OutSourceName
 ) {
     const asset::MaterialAssetHandle Handle = Assets.LoadMaterialSync(MaterialPath);
     const asset::MaterialAssetPtr Material = Assets.GetMaterial(Handle);
     if (Material) {
-        OutDesc = Material->Desc;
+        OutDescription = Material->Description;
         OutSourceName = Material->SourceName;
     }
     Assets.ReleaseMaterial(Handle);
@@ -40,7 +40,7 @@ namespace {
         Paths.emplace_back(Target);
         return Paths;
     }
-    for (const asset::CookedModelNodeDesc& Node : Model->Nodes) {
+    for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
         if (Node.MeshLogicalPath.empty()) {
             continue;
         }
@@ -81,13 +81,13 @@ bool Runtime::InspectMaterials(std::string_view Target, nlohmann::json& OutResul
     }
     nlohmann::json Materials = nlohmann::json::array();
     for (const std::string& Path : ResolveMaterialTargets(Self->Assets, Target)) {
-        asset::MaterialBinaryDesc Cooked{};
+        asset::MaterialBinaryDescription Cooked{};
         std::string SourceName;
         if (!LoadCookedMaterial(Self->Assets, Path, Cooked, SourceName)) {
             OutError = "material '" + Path + "' not found (expected <model>/mat_<n> or a cooked model name)";
             return false;
         }
-        const asset::MaterialBinaryDesc* Override = nullptr;
+        const asset::MaterialBinaryDescription* Override = nullptr;
         if (Self->MaterialOverrides) {
             const auto Found = Self->MaterialOverrides->find(Path);
             Override = (Found != Self->MaterialOverrides->end()) ? &Found->second : nullptr;
@@ -128,7 +128,7 @@ bool Runtime::PatchMaterial(
         }
     }
 
-    asset::MaterialBinaryDesc Cooked{};
+    asset::MaterialBinaryDescription Cooked{};
     std::string SourceName;
     if (!LoadCookedMaterial(Self->Assets, MaterialPath, Cooked, SourceName)) {
         OutError = "material '" + std::string(MaterialPath) + "' not found (expected <model>/mat_<n>)";
@@ -138,7 +138,7 @@ bool Runtime::PatchMaterial(
     auto Next = Self->MaterialOverrides ? std::make_shared<render::MaterialOverrideMap>(*Self->MaterialOverrides)
                                         : std::make_shared<render::MaterialOverrideMap>();
     const auto Existing = Next->find(MaterialPath);
-    asset::MaterialBinaryDesc Patched = (Existing != Next->end()) ? Existing->second : Cooked;
+    asset::MaterialBinaryDescription Patched = (Existing != Next->end()) ? Existing->second : Cooked;
     if (!asset::ApplyMaterialRuleFields(Fields, Patched, OutError)) {
         return false;
     }

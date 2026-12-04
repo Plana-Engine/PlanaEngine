@@ -33,11 +33,13 @@ world::EntityId Runtime::FindActiveCamera() {
     world::EntityId First{};
     world::EntityId Primary{};
     Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& /*Transform*/, const world::CameraComponent& Cam) {
+        [&](world::EntityId Entity,
+            const world::TransformComponent& /*Transform*/,
+            const world::CameraComponent& Camera) {
             if (!First.IsValid()) {
                 First = Entity;
             }
-            if (Cam.Primary && !Primary.IsValid()) {
+            if (Camera.Primary && !Primary.IsValid()) {
                 Primary = Entity;
             }
         }
@@ -53,17 +55,17 @@ nlohmann::json Runtime::BuildCaptureMetadata() {
     const world::EntityId Camera = FindActiveCamera();
     if (Camera.IsValid()) {
         nlohmann::json Components = nlohmann::json::object();
-        for (const std::string_view CompName : CameraViewComponents) {
-            const world::IComponentPool* Pool = WorldRef.FindPoolByName(CompName);
-            nlohmann::json CompJson;
-            if (Pool != nullptr && Pool->SerializeEntityJson(Camera, CompJson, core::FieldFlags::Serializable)) {
-                Components[std::string{CompName}] = std::move(CompJson);
+        for (const std::string_view ComponentName : CameraViewComponents) {
+            const world::IComponentPool* Pool = WorldRef.FindPoolByName(ComponentName);
+            nlohmann::json ComponentJson;
+            if (Pool != nullptr && Pool->SerializeEntityJson(Camera, ComponentJson, core::FieldFlags::Serializable)) {
+                Components[std::string{ComponentName}] = std::move(ComponentJson);
             }
         }
-        const auto* NameComp = WorldRef.TryGet<world::NameComponent>(Camera);
+        const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Camera);
         CameraJson = nlohmann::json{
             {"uuid", WorldRef.GetUuid(Camera).ToString()},
-            {"name", NameComp != nullptr ? NameComp->Name : std::string{}},
+            {"name", EntityName != nullptr ? EntityName->Name : std::string{}},
             {"components", std::move(Components)},
         };
     }
@@ -73,7 +75,7 @@ nlohmann::json Runtime::BuildCaptureMetadata() {
                                                              const world::TimelineComponent& Timeline) {
         Timelines.push_back({
             {"uuid", WorldRef.GetUuid(Entity).ToString()},
-            {"time_seconds", Timeline.TimeSeconds},
+            {"time_sec", Timeline.TimeSec},
             {"playing", Timeline.Playing},
         });
     });
@@ -136,8 +138,8 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
         for (const nlohmann::json& Entry : Metadata["timelines"]) {
             core::Uuid Id{};
             if (!Entry.is_object() || !Entry.contains("uuid") || !Entry["uuid"].is_string() ||
-                !core::Uuid::TryParse(Entry["uuid"].get<std::string>(), Id) || !Entry.contains("time_seconds") ||
-                !Entry["time_seconds"].is_number()) {
+                !core::Uuid::TryParse(Entry["uuid"].get<std::string>(), Id) || !Entry.contains("time_sec") ||
+                !Entry["time_sec"].is_number()) {
                 Warnings.emplace_back("skipped a malformed timelines entry");
                 continue;
             }
@@ -147,7 +149,7 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
                 Warnings.push_back(std::format("timeline {} is not in the loaded scene", Id.ToString()));
                 continue;
             }
-            Timeline->SeekRequestSeconds = std::max(0.0f, Entry["time_seconds"].get<f32>());
+            Timeline->SeekRequestSec = std::max(0.0f, Entry["time_sec"].get<f32>());
             Timeline->Playing = false;
             ++TimelinesSeeked;
             if (!Timeline->ClipPath.empty() || !Timeline->CameraClipPath.empty()) {

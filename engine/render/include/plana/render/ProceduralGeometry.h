@@ -30,8 +30,8 @@ struct ProceduralGeometryAtlas {
     std::array<MeshSlice, RenderMeshKindCount> Slices{};
 
     [[nodiscard]] const MeshSlice& GetSlice(RenderMeshKind Kind) const noexcept {
-        const auto Idx = static_cast<usize>(Kind);
-        return Slices[Idx < Slices.size() ? Idx : 0];
+        const auto Index = static_cast<usize>(Kind);
+        return Slices[Index < Slices.size() ? Index : 0];
     }
 };
 

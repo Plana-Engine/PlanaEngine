@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/MaterialRule.h"
@@ -35,22 +35,22 @@ std::filesystem::path GetContentDirectory() {
 #endif
 }
 
-struct ScopedTempDirectory {
+struct ScopedTemporaryDirectory {
     std::filesystem::path Path;
 
-    explicit ScopedTempDirectory(const std::string& Name)
-        : Path(plana::test::MakeUniqueTempPath(Name)) {
+    explicit ScopedTemporaryDirectory(const std::string& Name)
+        : Path(plana::test::MakeUniqueTemporaryPath(Name)) {
         std::error_code Ec;
         std::filesystem::remove_all(Path, Ec);
         std::filesystem::create_directories(Path, Ec);
     }
 
-    ~ScopedTempDirectory() {
+    ~ScopedTemporaryDirectory() {
         try {
             std::error_code Ec;
             std::filesystem::remove_all(Path, Ec);
         } catch (...) {
-            std::fputs("[WARN][Test] Failed to clean ScopedTempDirectory\n", stderr);
+            std::fputs("[WARN][Test] Failed to clean ScopedTemporaryDirectory\n", stderr);
         }
     }
 };
@@ -58,8 +58,8 @@ struct ScopedTempDirectory {
 }  // namespace
 
 TEST_CASE("Material rule fields share one vocabulary between cook.json and material.patch", "[asset]") {
-    using plana::asset::MaterialBinaryDesc;
-    MaterialBinaryDesc Desc{};
+    using plana::asset::MaterialBinaryDescription;
+    MaterialBinaryDescription Description{};
     std::string Error;
 
     REQUIRE(
@@ -74,35 +74,43 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
                 {"toon_params", {0.5}},
                 {"shade_color", {0.2, 0.3, 0.4}},
             },
-            Desc,
+            Description,
             Error
         )
     );
-    CHECK(Desc.ShadingModel == plana::asset::ShadingModelId::Toon);
-    CHECK(Desc.PartRole == plana::asset::MaterialPartRole::Hair);
-    CHECK((Desc.ToonFlags & plana::asset::MaterialToonFlags::DisableOutline) != 0u);
-    CHECK((Desc.ToonFlags & plana::asset::MaterialToonFlags::EyeParallax) != 0u);
-    CHECK((Desc.ToonFlags & plana::asset::MaterialToonFlags::HasShadeColor) != 0u);
-    CHECK(Desc.CustomParams == std::array<plana::f32, 4>{0.1f, 0.9f, 0.0f, 0.0f});
-    CHECK(Desc.ToonParams == std::array<plana::f32, 4>{0.5f, 1.0f, 1.0f, 1.0f});
+    CHECK(Description.ShadingModel == plana::asset::ShadingModelId::Toon);
+    CHECK(Description.PartRole == plana::asset::MaterialPartRole::Hair);
+    CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::DisableOutline) != 0u);
+    CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::EyeParallax) != 0u);
+    CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::HasShadeColor) != 0u);
+    CHECK(Description.CustomParams == std::array<plana::f32, 4>{0.1f, 0.9f, 0.0f, 0.0f});
+    CHECK(Description.ToonParams == std::array<plana::f32, 4>{0.5f, 1.0f, 1.0f, 1.0f});
 
     // Describe -> apply reproduces the same values.
-    const nlohmann::json Described = plana::asset::DescribeMaterialRuleFields(Desc);
+    const nlohmann::json Described = plana::asset::DescribeMaterialRuleFields(Description);
     CHECK(Described["role"] == "Hair");
     CHECK(Described["shading_model"] == "Toon");
-    MaterialBinaryDesc Copy{};
+    MaterialBinaryDescription Copy{};
     REQUIRE(plana::asset::ApplyMaterialRuleFields(Described, Copy, Error));
     CHECK(plana::asset::DescribeMaterialRuleFields(Copy) == Described);
 
     // A malformed value fails and leaves the desc untouched.
-    const plana::asset::MaterialPartRole RoleBefore = Desc.PartRole;
-    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"role", "Cloth"}, {"outline", 1}}, Desc, Error));
-    CHECK_FALSE(Error.empty());
-    CHECK(Desc.PartRole == RoleBefore);
+    const plana::asset::MaterialPartRole RoleBefore = Description.PartRole;
     CHECK_FALSE(
-        plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"toon_params", nlohmann::json::array()}}, Desc, Error)
+        plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"role", "Cloth"}, {"outline", 1}}, Description, Error)
     );
-    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"shading_model", "Hologram"}}, Desc, Error));
+    CHECK_FALSE(Error.empty());
+    CHECK(Description.PartRole == RoleBefore);
+    CHECK_FALSE(
+        plana::asset::ApplyMaterialRuleFields(
+            nlohmann::json{{"toon_params", nlohmann::json::array()}},
+            Description,
+            Error
+        )
+    );
+    CHECK_FALSE(
+        plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"shading_model", "Hologram"}}, Description, Error)
+    );
 
     CHECK(plana::asset::IsMaterialRuleField("toon_params"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("face_sdf"));
@@ -110,31 +118,31 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
 }
 
 TEST_CASE("Material header chunks from older, shorter layouts still decode", "[asset]") {
-    using plana::asset::MaterialBinaryDesc;
-    using plana::asset::MaterialBinaryDescMinBytes;
+    using plana::asset::MaterialBinaryDescription;
+    using plana::asset::MaterialBinaryDescriptionMinBytes;
 
-    MaterialBinaryDesc Cooked{};
+    MaterialBinaryDescription Cooked{};
     Cooked.BaseColorFactor = {0.25f, 0.5f, 0.75f, 1.0f};
     Cooked.ShadingModel = plana::asset::ShadingModelId::Toon;
     Cooked.PartRole = plana::asset::MaterialPartRole::Hair;
     Cooked.MatCapTextureHash = {0x1234u, 0x5678u};
-    std::vector<plana::u8> Bytes(sizeof(MaterialBinaryDesc));
-    std::memcpy(Bytes.data(), &Cooked, sizeof(MaterialBinaryDesc));
+    std::vector<plana::u8> Bytes(sizeof(MaterialBinaryDescription));
+    std::memcpy(Bytes.data(), &Cooked, sizeof(MaterialBinaryDescription));
 
     SECTION("the current layout round-trips") {
-        MaterialBinaryDesc Decoded{};
-        REQUIRE(plana::asset::DecodeMaterialBinaryDesc(Bytes, Decoded));
+        MaterialBinaryDescription Decoded{};
+        REQUIRE(plana::asset::DecodeMaterialBinaryDescription(Bytes, Decoded));
         CHECK(Decoded.BaseColorFactor == Cooked.BaseColorFactor);
         CHECK(Decoded.ShadingModel == Cooked.ShadingModel);
         CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
     }
 
     SECTION("the first cooked layout decodes with later fields at their defaults") {
-        MaterialBinaryDesc Decoded{};
+        MaterialBinaryDescription Decoded{};
         Decoded.BaseColorFactor = {9.0f, 9.0f, 9.0f, 9.0f};
         REQUIRE(
-            plana::asset::DecodeMaterialBinaryDesc(
-                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescMinBytes),
+            plana::asset::DecodeMaterialBinaryDescription(
+                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionMinBytes),
                 Decoded
             )
         );
@@ -147,15 +155,15 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
     }
 
     SECTION("too short or larger than this build's layout is rejected") {
-        MaterialBinaryDesc Decoded{};
+        MaterialBinaryDescription Decoded{};
         CHECK_FALSE(
-            plana::asset::DecodeMaterialBinaryDesc(
-                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescMinBytes - 8u),
+            plana::asset::DecodeMaterialBinaryDescription(
+                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionMinBytes - 8u),
                 Decoded
             )
         );
-        Bytes.resize(sizeof(MaterialBinaryDesc) + 8u, 0u);
-        CHECK_FALSE(plana::asset::DecodeMaterialBinaryDesc(Bytes, Decoded));
+        Bytes.resize(sizeof(MaterialBinaryDescription) + 8u, 0u);
+        CHECK_FALSE(plana::asset::DecodeMaterialBinaryDescription(Bytes, Decoded));
     }
 }
 
@@ -166,8 +174,8 @@ TEST_CASE("Asset binary format preserves M4/M8 extension headers and Content-Add
     STATIC_REQUIRE(sizeof(AssetChunkEntry) == 32);
     STATIC_REQUIRE(sizeof(PbrStaticVertex) == 48);
     STATIC_REQUIRE(sizeof(ExtraMeshVertex) == 16);
-    STATIC_REQUIRE(sizeof(SkeletonHeaderBinaryDesc) == 16);
-    STATIC_REQUIRE(sizeof(AudioHeaderBinaryDesc) == 32);
+    STATIC_REQUIRE(sizeof(SkeletonHeaderBinaryDescription) == 16);
+    STATIC_REQUIRE(sizeof(AudioHeaderBinaryDescription) == 32);
     REQUIRE(static_cast<plana::u8>(CookedPixelFormat::BC7Unorm) >= 10u);
 
     const std::vector<plana::u8> ChunkA = {10, 20, 30, 40, 50};
@@ -201,19 +209,19 @@ TEST_CASE(
     "VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 assets cleanly",
     "[asset][cooker][m3]"
 ) {
-    ScopedTempDirectory Temp("plana_m3_cooker_test");
+    ScopedTemporaryDirectory Temporary("plana_m3_cooker_test");
     const std::filesystem::path SourceGltf = GetContentDirectory() / "models" / "pbr_test_kit" / "pbr_test_kit.gltf";
     REQUIRE(std::filesystem::exists(SourceGltf));
 
 #if defined(PLANA_HAS_COOKER)
-    const std::filesystem::path CookedDirectory = Temp.Path / "cooked";
-    plana::cooker::GltfCookOptions Opts{};
-    Opts.GenerateLods = true;
-    Opts.GenerateMipmaps = true;
-    Opts.LogicalPrefix = "test_kit";
+    const std::filesystem::path CookedDirectory = Temporary.Path / "cooked";
+    plana::cooker::GltfCookOptions Options{};
+    Options.GenerateLods = true;
+    Options.GenerateMipmaps = true;
+    Options.LogicalPrefix = "test_kit";
 
     const plana::cooker::GltfCookSummary FirstCook =
-        plana::cooker::CookGltfFile(SourceGltf.string(), CookedDirectory.string(), Opts);
+        plana::cooker::CookGltfFile(SourceGltf.string(), CookedDirectory.string(), Options);
     INFO("Cook error: " << FirstCook.ErrorMessage);
     REQUIRE(FirstCook.Success);
     REQUIRE(FirstCook.MeshesCooked == 2);
@@ -222,14 +230,14 @@ TEST_CASE(
 
     // Second incremental cook must skip up-to-date Content-Addressed artifacts!
     const plana::cooker::GltfCookSummary SecondCook =
-        plana::cooker::CookGltfFile(SourceGltf.string(), CookedDirectory.string(), Opts);
+        plana::cooker::CookGltfFile(SourceGltf.string(), CookedDirectory.string(), Options);
     REQUIRE(SecondCook.Success);
     REQUIRE(SecondCook.SkippedUpToDateCount >= 5);
 
     plana::platform::VirtualFileSystem Vfs;
-    plana::platform::VfsConfig VfsCfg{};
-    VfsCfg.CustomContentRoot = Temp.Path.string();
-    REQUIRE(Vfs.Initialize(VfsCfg));
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
 
     plana::core::JobSystem Jobs;
     Jobs.Initialize(4);
@@ -265,22 +273,22 @@ TEST_CASE(
     // Request mesh, material, and texture asynchronously and verify COLOR_0 + TEXCOORD_1 preserved
     const auto MeshHandle = Assets.RequestMeshAsync("test_kit/mesh_1");
     const auto MaterialHandle = Assets.RequestMaterialAsync("test_kit/mat_0");
-    const auto TexHandle = Assets.RequestTextureAsync("test_kit/tex_0_albedo");
+    const auto TextureHandle = Assets.RequestTextureAsync("test_kit/tex_0_albedo");
     REQUIRE(MeshHandle.IsValid());
     REQUIRE(MaterialHandle.IsValid());
-    REQUIRE(TexHandle.IsValid());
+    REQUIRE(TextureHandle.IsValid());
 
     Assets.WaitAllPending();
     REQUIRE(Assets.GetMeshState(MeshHandle) == plana::asset::AssetLoadState::Ready);
     REQUIRE(Assets.GetMaterialState(MaterialHandle) == plana::asset::AssetLoadState::Ready);
-    REQUIRE(Assets.GetTextureState(TexHandle) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetTextureState(TextureHandle) == plana::asset::AssetLoadState::Ready);
 
     const auto LoadedMesh = Assets.GetMesh(MeshHandle);
     REQUIRE(LoadedMesh != nullptr);
     REQUIRE(!LoadedMesh->Vertices.empty());
     REQUIRE(LoadedMesh->HasExtraAttributes());
     REQUIRE((LoadedMesh->Header.VertexFlags & plana::asset::MeshVertexFlags::HasColor0) != 0u);
-    REQUIRE((LoadedMesh->Header.VertexFlags & plana::asset::MeshVertexFlags::HasTexCoord1) != 0u);
+    REQUIRE((LoadedMesh->Header.VertexFlags & plana::asset::MeshVertexFlags::HasTextureCoord1) != 0u);
     REQUIRE(LoadedMesh->Submeshes.front().LodCount >= 2u);
 
     // Calling LoadMeshSync from inside a ReadChunkAsync completion callback must not self-deadlock
@@ -305,7 +313,7 @@ TEST_CASE(
     // Reference-counted release & eviction
     Assets.ReleaseMesh(MeshHandle);
     Assets.ReleaseMaterial(MaterialHandle);
-    Assets.ReleaseTexture(TexHandle);
+    Assets.ReleaseTexture(TextureHandle);
     REQUIRE(Assets.CollectUnreferenced() == 4u);
 
     Assets.Shutdown();
@@ -399,31 +407,34 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
 #if defined(PLANA_HAS_COOKER)
     // MMD models with many physics bones have over 1024 skin joints; a cap there dropped the extra joints and left
     // their vertices bound to the wrong ones. A 1200-joint chain with one triangle bound to the last joint.
-    ScopedTempDirectory Temp("plana_big_skeleton_test");
+    ScopedTemporaryDirectory Temporary("plana_big_skeleton_test");
     constexpr plana::u32 JointCount = 1200u;
-    WriteJointSkinGltf(Temp.Path, JointCount, true);
+    WriteJointSkinGltf(Temporary.Path, JointCount, true);
 
-    plana::cooker::GltfCookOptions Opts{};
-    Opts.GenerateLods = false;
-    Opts.GenerateMipmaps = false;
-    Opts.LogicalPrefix = "big";
-    const plana::cooker::GltfCookSummary Cook =
-        plana::cooker::CookGltfFile((Temp.Path / "big.gltf").string(), (Temp.Path / "cooked").string(), Opts);
+    plana::cooker::GltfCookOptions Options{};
+    Options.GenerateLods = false;
+    Options.GenerateMipmaps = false;
+    Options.LogicalPrefix = "big";
+    const plana::cooker::GltfCookSummary Cook = plana::cooker::CookGltfFile(
+        (Temporary.Path / "big.gltf").string(),
+        (Temporary.Path / "cooked").string(),
+        Options
+    );
     INFO("Cook error: " << Cook.ErrorMessage);
     REQUIRE(Cook.Success);
     REQUIRE(Cook.SkeletonsCooked == 1u);
 
     plana::platform::VirtualFileSystem Vfs;
-    plana::platform::VfsConfig VfsCfg{};
-    VfsCfg.CustomContentRoot = Temp.Path.string();
-    REQUIRE(Vfs.Initialize(VfsCfg));
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
-    const auto SkelHandle = Assets.LoadSkeletonSync("big/skeleton");
-    const auto Skeleton = Assets.GetSkeleton(SkelHandle);
+    const auto SkeletonHandle = Assets.LoadSkeletonSync("big/skeleton");
+    const auto Skeleton = Assets.GetSkeleton(SkeletonHandle);
     REQUIRE(Skeleton != nullptr);
     CHECK(Skeleton->Joints.size() == JointCount);
     const auto MeshHandle = Assets.LoadMeshSync("big/mesh_0");
@@ -434,7 +445,7 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
         CHECK(Skin.JointIndices[0] == JointCount - 1u);
     }
 
-    Assets.ReleaseSkeleton(SkelHandle);
+    Assets.ReleaseSkeleton(SkeletonHandle);
     Assets.ReleaseMesh(MeshHandle);
     Assets.Shutdown();
     Jobs.Shutdown();
@@ -445,16 +456,19 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
 TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping joints", "[asset][cooker]") {
 #if defined(PLANA_HAS_COOKER)
     // Silently cutting the skeleton at the limit once left an MMD model's jacket bound to the wrong joints.
-    ScopedTempDirectory Temp("plana_too_big_skeleton_test");
+    ScopedTemporaryDirectory Temporary("plana_too_big_skeleton_test");
     const plana::u32 JointCount = static_cast<plana::u32>(plana::asset::MaxSkeletonJoints) + 1u;
-    WriteJointSkinGltf(Temp.Path, JointCount, false);
+    WriteJointSkinGltf(Temporary.Path, JointCount, false);
 
-    plana::cooker::GltfCookOptions Opts{};
-    Opts.GenerateLods = false;
-    Opts.GenerateMipmaps = false;
-    Opts.LogicalPrefix = "big";
-    const plana::cooker::GltfCookSummary Cook =
-        plana::cooker::CookGltfFile((Temp.Path / "big.gltf").string(), (Temp.Path / "cooked").string(), Opts);
+    plana::cooker::GltfCookOptions Options{};
+    Options.GenerateLods = false;
+    Options.GenerateMipmaps = false;
+    Options.LogicalPrefix = "big";
+    const plana::cooker::GltfCookSummary Cook = plana::cooker::CookGltfFile(
+        (Temporary.Path / "big.gltf").string(),
+        (Temporary.Path / "cooked").string(),
+        Options
+    );
     CHECK_FALSE(Cook.Success);
     CHECK(Cook.SkeletonsCooked == 0u);
     INFO("Cook error: " << Cook.ErrorMessage);
@@ -463,12 +477,12 @@ TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping jo
 }
 
 TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates alias requests", "[asset][cooker][m3]") {
-    ScopedTempDirectory Temp("plana_m3_asset_hardening_test");
+    ScopedTemporaryDirectory Temporary("plana_m3_asset_hardening_test");
 
     plana::platform::VirtualFileSystem Vfs;
-    plana::platform::VfsConfig VfsCfg{};
-    VfsCfg.CustomContentRoot = Temp.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsCfg));
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
 
     plana::core::JobSystem Jobs;
     Jobs.Initialize(4);
@@ -477,18 +491,19 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
     // 1. Craft a malformed Texture .passet with MipLevel = 99 (>= 32 shift UB) -> must fail safely!
-    plana::asset::TextureHeaderBinaryDesc BadTexHdr{};
-    BadTexHdr.Width = 4;
-    BadTexHdr.Height = 4;
-    BadTexHdr.MipLevels = 2;
-    BadTexHdr.ArrayLayers = 1;
-    BadTexHdr.PixelFormat = plana::asset::CookedPixelFormat::RGBA8Unorm;
+    plana::asset::TextureHeaderBinaryDescription BadTextureHdr{};
+    BadTextureHdr.Width = 4;
+    BadTextureHdr.Height = 4;
+    BadTextureHdr.MipLevels = 2;
+    BadTextureHdr.ArrayLayers = 1;
+    BadTextureHdr.PixelFormat = plana::asset::CookedPixelFormat::RGBA8Unorm;
 
     const std::array<plana::u8, 64> DummyPixels{};
-    const std::array<plana::asset::AssetChunkWriteInput, 2> BadTexChunks = {{
+    const std::array<plana::asset::AssetChunkWriteInput, 2> BadTextureChunks = {{
         {
             .ChunkId = plana::asset::ChunkTextureHeader,
-            .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&BadTexHdr), sizeof(BadTexHdr)),
+            .Payload =
+                std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&BadTextureHdr), sizeof(BadTextureHdr)),
         },
         {
             .ChunkId = plana::asset::ChunkTextureMip,
@@ -497,31 +512,31 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
             .Payload = DummyPixels,
         },
     }};
-    std::vector<plana::u8> BadTexBytes;
+    std::vector<plana::u8> BadTextureBytes;
     REQUIRE(
         plana::asset::SerializeAssetContainer(
             plana::asset::AssetKind::Texture,
             plana::core::Uuid::FromName("bad_tex"),
-            BadTexChunks,
-            BadTexBytes
+            BadTextureChunks,
+            BadTextureBytes
         )
     );
-    REQUIRE(Vfs.WriteBytesAtomic("cooked/bad_mip.passet", BadTexBytes));
+    REQUIRE(Vfs.WriteBytesAtomic("cooked/bad_mip.passet", BadTextureBytes));
 
-    const auto BadTexHandle = Assets.LoadTextureSync("cooked/bad_mip.passet");
-    REQUIRE(BadTexHandle.IsValid());
-    REQUIRE(Assets.GetTextureState(BadTexHandle) == plana::asset::AssetLoadState::Failed);
-    REQUIRE(Assets.GetTexture(BadTexHandle) == nullptr);
-    Assets.ReleaseTexture(BadTexHandle);
+    const auto BadTextureHandle = Assets.LoadTextureSync("cooked/bad_mip.passet");
+    REQUIRE(BadTextureHandle.IsValid());
+    REQUIRE(Assets.GetTextureState(BadTextureHandle) == plana::asset::AssetLoadState::Failed);
+    REQUIRE(Assets.GetTexture(BadTextureHandle) == nullptr);
+    Assets.ReleaseTexture(BadTextureHandle);
 
     // 2. Craft a malformed Mesh .passet with out-of-range submesh index -> must fail safely!
-    plana::asset::MeshHeaderBinaryDesc BadMeshHdr{};
+    plana::asset::MeshHeaderBinaryDescription BadMeshHdr{};
     BadMeshHdr.TotalVertexCount = 3;
     BadMeshHdr.TotalIndexCount = 3;
     BadMeshHdr.SubmeshCount = 1;
-    std::array<plana::asset::PbrStaticVertex, 3> TriVerts{};
+    std::array<plana::asset::PbrStaticVertex, 3> TriangleVertices{};
     std::array<plana::u32, 3> BadIndices = {0u, 1u, 99u};  // Index 99 >= VertexCount(3)
-    plana::asset::SubmeshBinaryDesc BadSub{};
+    plana::asset::SubmeshBinaryDescription BadSub{};
     BadSub.BaseVertex = 0;
     BadSub.VertexCount = 3;
     BadSub.LodCount = 1;
@@ -533,7 +548,10 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
         {.ChunkId = plana::asset::ChunkSubmeshTable,
          .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&BadSub), sizeof(BadSub))},
         {.ChunkId = plana::asset::ChunkVertexBase,
-         .Payload = std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(TriVerts.data()), sizeof(TriVerts))},
+         .Payload = std::span<const plana::u8>(
+             reinterpret_cast<const plana::u8*>(TriangleVertices.data()),
+             sizeof(TriangleVertices)
+         )},
         {.ChunkId = plana::asset::ChunkIndexU32,
          .Payload =
              std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(BadIndices.data()), sizeof(BadIndices))},
@@ -575,34 +593,36 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
 #if defined(PLANA_HAS_COOKER)
     // 3. Odd NPOT (5x3) mipmap cooking preserves bright right/bottom edge texels + deduplicates
     //    concurrent alias & cooked-path loads into a single slot!
-    plana::cooker::DecodedImageRgba OddImg{};
-    OddImg.Width = 5;
-    OddImg.Height = 3;
-    OddImg.PixelsRgba8.assign(5ULL * 3ULL * 4ULL, 0u);
+    plana::cooker::DecodedImageRgba OddImage{};
+    OddImage.Width = 5;
+    OddImage.Height = 3;
+    OddImage.PixelsRgba8.assign(5ULL * 3ULL * 4ULL, 0u);
     // Paint only the rightmost column (x == 4) white; old 2x2 floor box filter dropped x == 4!
     for (plana::u32 Y = 0; Y < 3u; ++Y) {
         const plana::usize Off = (static_cast<plana::usize>(Y) * 5u + 4u) * 4u;
-        OddImg.PixelsRgba8[Off + 0] = 255u;
-        OddImg.PixelsRgba8[Off + 1] = 255u;
-        OddImg.PixelsRgba8[Off + 2] = 255u;
-        OddImg.PixelsRgba8[Off + 3] = 255u;
+        OddImage.PixelsRgba8[Off + 0] = 255u;
+        OddImage.PixelsRgba8[Off + 1] = 255u;
+        OddImage.PixelsRgba8[Off + 2] = 255u;
+        OddImage.PixelsRgba8[Off + 3] = 255u;
     }
     const auto CookedOdd = plana::cooker::CookDecodedTexture(
-        OddImg,
+        OddImage,
         plana::cooker::TextureSemantic::LinearData,
         plana::core::Uuid::FromName("odd_npot"),
         true
     );
     REQUIRE(CookedOdd.Success);
-    const std::string CookedRel = "cooked/" + CookedOdd.ContentHash.ToString() + ".passet";
-    REQUIRE(Vfs.WriteBytesAtomic(CookedRel, CookedOdd.ContainerBytes));
+    const std::string CookedRelative = "cooked/" + CookedOdd.ContentHash.ToString() + ".passet";
+    REQUIRE(Vfs.WriteBytesAtomic(CookedRelative, CookedOdd.ContainerBytes));
 
     const nlohmann::json Manifest = {
         {"schema_version", 1},
         {"assets",
          {
              {"textures/odd_alias",
-              {{"cooked_path", CookedRel}, {"content_hash", CookedOdd.ContentHash.ToString()}, {"kind", "Texture"}}},
+              {{"cooked_path", CookedRelative},
+               {"content_hash", CookedOdd.ContentHash.ToString()},
+               {"kind", "Texture"}}},
          }},
     };
     REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", Manifest.dump(2)));
@@ -696,14 +716,14 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
 
 TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset]") {
     using plana::asset::AssetManager;
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
-    ScopedTempDirectory Temp("plana_asset_table_contract_test");
+    ScopedTemporaryDirectory Temporary("plana_asset_table_contract_test");
     plana::platform::VirtualFileSystem Vfs;
-    plana::platform::VfsConfig VfsCfg{};
-    VfsCfg.CustomContentRoot = Temp.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsCfg));
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     AssetManager Assets;
@@ -776,5 +796,5 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

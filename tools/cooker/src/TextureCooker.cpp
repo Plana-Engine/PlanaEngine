@@ -62,54 +62,62 @@ u16 Float32ToFloat16(f32 Value) noexcept {
     }
     const u32 Bits = std::bit_cast<u32>(Value);
     const u32 Sign = (Bits >> 16u) & 0x8000u;
-    const i32 Exp = static_cast<i32>((Bits >> 23u) & 0xFFu) - 127 + 15;
+    const i32 Exponent = static_cast<i32>((Bits >> 23u) & 0xFFu) - 127 + 15;
     u32 Mantissa = Bits & 0x007FFFFFu;
 
-    if (Exp <= 0) {
-        if (Exp < -10) {
+    if (Exponent <= 0) {
+        if (Exponent < -10) {
             return static_cast<u16>(Sign);
         }
-        Mantissa = (Mantissa | 0x00800000u) >> static_cast<u32>(1 - Exp);
+        Mantissa = (Mantissa | 0x00800000u) >> static_cast<u32>(1 - Exponent);
         return static_cast<u16>(Sign | (Mantissa >> 13u));
     }
-    if (Exp >= 31) {
+    if (Exponent >= 31) {
         // Clamp extreme HDR values (e.g. > 65504 sun disks) to max finite FP16 instead of Infinity.
         return static_cast<u16>(Sign | 0x7BFFu);
     }
-    return static_cast<u16>(Sign | (static_cast<u32>(Exp) << 10u) | (Mantissa >> 13u));
+    return static_cast<u16>(Sign | (static_cast<u32>(Exponent) << 10u) | (Mantissa >> 13u));
 }
 
 u32 ComputeMipChainCount(u32 Width, u32 Height) noexcept {
-    u32 MaxDim = std::max(Width, Height);
+    u32 MaxDimension = std::max(Width, Height);
     u32 Count = 1;
-    while (MaxDim > 1u) {
-        MaxDim >>= 1u;
+    while (MaxDimension > 1u) {
+        MaxDimension >>= 1u;
         ++Count;
     }
     return Count;
 }
 
-core::Vec4 SampleNearestRgba8(const DecodedImageRgba& Img, u32 TargetX, u32 TargetY, u32 DstW, u32 DstH) noexcept {
-    if (Img.Width == 0 || Img.Height == 0 || Img.PixelsRgba8.empty()) {
+core::Vec4 SampleNearestRgba8(
+    const DecodedImageRgba& Image,
+    u32 TargetX,
+    u32 TargetY,
+    u32 DestinationW,
+    u32 DestinationH
+) noexcept {
+    if (Image.Width == 0 || Image.Height == 0 || Image.PixelsRgba8.empty()) {
         return core::Vec4{1.0f, 1.0f, 1.0f, 1.0f};
     }
-    const u32 SrcX =
-        static_cast<u32>(std::min<u64>(Img.Width - 1u, (static_cast<u64>(TargetX) * Img.Width) / std::max(1u, DstW)));
-    const u32 SrcY =
-        static_cast<u32>(std::min<u64>(Img.Height - 1u, (static_cast<u64>(TargetY) * Img.Height) / std::max(1u, DstH)));
-    const usize Offset = (static_cast<usize>(SrcY) * Img.Width + SrcX) * 4u;
+    const u32 SourceX = static_cast<u32>(
+        std::min<u64>(Image.Width - 1u, (static_cast<u64>(TargetX) * Image.Width) / std::max(1u, DestinationW))
+    );
+    const u32 SourceY = static_cast<u32>(
+        std::min<u64>(Image.Height - 1u, (static_cast<u64>(TargetY) * Image.Height) / std::max(1u, DestinationH))
+    );
+    const usize Offset = (static_cast<usize>(SourceY) * Image.Width + SourceX) * 4u;
     return core::Vec4{
-        static_cast<f32>(Img.PixelsRgba8[Offset + 0]) / 255.0f,
-        static_cast<f32>(Img.PixelsRgba8[Offset + 1]) / 255.0f,
-        static_cast<f32>(Img.PixelsRgba8[Offset + 2]) / 255.0f,
-        static_cast<f32>(Img.PixelsRgba8[Offset + 3]) / 255.0f,
+        static_cast<f32>(Image.PixelsRgba8[Offset + 0]) / 255.0f,
+        static_cast<f32>(Image.PixelsRgba8[Offset + 1]) / 255.0f,
+        static_cast<f32>(Image.PixelsRgba8[Offset + 2]) / 255.0f,
+        static_cast<f32>(Image.PixelsRgba8[Offset + 3]) / 255.0f,
     };
 }
 
 std::vector<u8> DownsampleRgba8Mip(
-    std::span<const u8> PrevPixels,
-    u32 PrevW,
-    u32 PrevH,
+    std::span<const u8> PreviousPixels,
+    u32 PreviousW,
+    u32 PreviousH,
     u32 NextW,
     u32 NextH,
     bool IsSrgb,
@@ -117,81 +125,84 @@ std::vector<u8> DownsampleRgba8Mip(
 ) {
     std::vector<u8> OutPixels(static_cast<usize>(NextW) * static_cast<usize>(NextH) * 4u, 0u);
 
-    auto FetchTexel = [&](u32 CoordX, u32 CoordY) -> core::Vec4 {
-        const u32 ClampedX = std::min(CoordX, PrevW - 1u);
-        const u32 ClampedY = std::min(CoordY, PrevH - 1u);
-        const usize Off = (static_cast<usize>(ClampedY) * PrevW + ClampedX) * 4u;
+    auto FetchTexel = [&](u32 CoordinateX, u32 CoordinateY) -> core::Vec4 {
+        const u32 ClampedX = std::min(CoordinateX, PreviousW - 1u);
+        const u32 ClampedY = std::min(CoordinateY, PreviousH - 1u);
+        const usize Off = (static_cast<usize>(ClampedY) * PreviousW + ClampedX) * 4u;
         if (IsSrgb) {
             return core::Vec4{
-                SrgbByteToLinear(PrevPixels[Off + 0]),
-                SrgbByteToLinear(PrevPixels[Off + 1]),
-                SrgbByteToLinear(PrevPixels[Off + 2]),
-                static_cast<f32>(PrevPixels[Off + 3]) / 255.0f,
+                SrgbByteToLinear(PreviousPixels[Off + 0]),
+                SrgbByteToLinear(PreviousPixels[Off + 1]),
+                SrgbByteToLinear(PreviousPixels[Off + 2]),
+                static_cast<f32>(PreviousPixels[Off + 3]) / 255.0f,
             };
         }
         return core::Vec4{
-            static_cast<f32>(PrevPixels[Off + 0]) / 255.0f,
-            static_cast<f32>(PrevPixels[Off + 1]) / 255.0f,
-            static_cast<f32>(PrevPixels[Off + 2]) / 255.0f,
-            static_cast<f32>(PrevPixels[Off + 3]) / 255.0f,
+            static_cast<f32>(PreviousPixels[Off + 0]) / 255.0f,
+            static_cast<f32>(PreviousPixels[Off + 1]) / 255.0f,
+            static_cast<f32>(PreviousPixels[Off + 2]) / 255.0f,
+            static_cast<f32>(PreviousPixels[Off + 3]) / 255.0f,
         };
     };
 
-    for (u32 DstY = 0; DstY < NextH; ++DstY) {
-        const f32 Y0 = (static_cast<f32>(DstY) * static_cast<f32>(PrevH)) / static_cast<f32>(NextH);
-        const f32 Y1 = (static_cast<f32>(DstY + 1u) * static_cast<f32>(PrevH)) / static_cast<f32>(NextH);
+    for (u32 DestinationY = 0; DestinationY < NextH; ++DestinationY) {
+        const f32 Y0 = (static_cast<f32>(DestinationY) * static_cast<f32>(PreviousH)) / static_cast<f32>(NextH);
+        const f32 Y1 = (static_cast<f32>(DestinationY + 1u) * static_cast<f32>(PreviousH)) / static_cast<f32>(NextH);
         const u32 FirstY = static_cast<u32>(std::floor(Y0));
-        const u32 LastY = std::min(PrevH, static_cast<u32>(std::ceil(Y1)));
+        const u32 LastY = std::min(PreviousH, static_cast<u32>(std::ceil(Y1)));
 
-        for (u32 DstX = 0; DstX < NextW; ++DstX) {
-            const f32 X0 = (static_cast<f32>(DstX) * static_cast<f32>(PrevW)) / static_cast<f32>(NextW);
-            const f32 X1 = (static_cast<f32>(DstX + 1u) * static_cast<f32>(PrevW)) / static_cast<f32>(NextW);
+        for (u32 DestinationX = 0; DestinationX < NextW; ++DestinationX) {
+            const f32 X0 = (static_cast<f32>(DestinationX) * static_cast<f32>(PreviousW)) / static_cast<f32>(NextW);
+            const f32 X1 =
+                (static_cast<f32>(DestinationX + 1u) * static_cast<f32>(PreviousW)) / static_cast<f32>(NextW);
             const u32 FirstX = static_cast<u32>(std::floor(X0));
-            const u32 LastX = std::min(PrevW, static_cast<u32>(std::ceil(X1)));
+            const u32 LastX = std::min(PreviousW, static_cast<u32>(std::ceil(X1)));
 
-            core::Vec4 Accum{0.0f};
+            core::Vec4 Accumulated{0.0f};
             f32 WeightSum = 0.0f;
-            for (u32 SrcY = FirstY; SrcY < LastY; ++SrcY) {
-                const f32 Wy = std::min(static_cast<f32>(SrcY + 1u), Y1) - std::max(static_cast<f32>(SrcY), Y0);
+            for (u32 SourceY = FirstY; SourceY < LastY; ++SourceY) {
+                const f32 Wy = std::min(static_cast<f32>(SourceY + 1u), Y1) - std::max(static_cast<f32>(SourceY), Y0);
                 if (Wy <= 0.0f) {
                     continue;
                 }
-                for (u32 SrcX = FirstX; SrcX < LastX; ++SrcX) {
-                    const f32 Wx = std::min(static_cast<f32>(SrcX + 1u), X1) - std::max(static_cast<f32>(SrcX), X0);
+                for (u32 SourceX = FirstX; SourceX < LastX; ++SourceX) {
+                    const f32 Wx =
+                        std::min(static_cast<f32>(SourceX + 1u), X1) - std::max(static_cast<f32>(SourceX), X0);
                     if (Wx <= 0.0f) {
                         continue;
                     }
                     const f32 Weight = Wx * Wy;
-                    Accum += FetchTexel(SrcX, SrcY) * Weight;
+                    Accumulated += FetchTexel(SourceX, SourceY) * Weight;
                     WeightSum += Weight;
                 }
             }
 
-            core::Vec4 Avg = (WeightSum > 0.0f) ? (Accum / WeightSum) : FetchTexel(DstX * 2u, DstY * 2u);
+            core::Vec4 Average =
+                (WeightSum > 0.0f) ? (Accumulated / WeightSum) : FetchTexel(DestinationX * 2u, DestinationY * 2u);
 
             if (IsNormalMap) {
-                core::Vec3 NormalVector = core::Vec3{Avg.x, Avg.y, Avg.z} * 2.0f - core::Vec3{1.0f};
-                const f32 LenSq = glm::dot(NormalVector, NormalVector);
-                if (LenSq > 1e-8f) {
-                    NormalVector = NormalVector / std::sqrt(LenSq);
+                core::Vec3 NormalVector = core::Vec3{Average.x, Average.y, Average.z} * 2.0f - core::Vec3{1.0f};
+                const f32 LengthSquared = glm::dot(NormalVector, NormalVector);
+                if (LengthSquared > 1e-8f) {
+                    NormalVector = NormalVector / std::sqrt(LengthSquared);
                 } else {
                     NormalVector = core::Vec3{0.0f, 0.0f, 1.0f};
                 }
                 const core::Vec3 Packed = NormalVector * 0.5f + core::Vec3{0.5f};
-                Avg = core::Vec4{Packed.x, Packed.y, Packed.z, Avg.w};
+                Average = core::Vec4{Packed.x, Packed.y, Packed.z, Average.w};
             }
 
-            const usize DstOff = (static_cast<usize>(DstY) * NextW + DstX) * 4u;
+            const usize DestinationOffset = (static_cast<usize>(DestinationY) * NextW + DestinationX) * 4u;
             if (IsSrgb) {
-                OutPixels[DstOff + 0] = LinearToSrgbByte(Avg.x);
-                OutPixels[DstOff + 1] = LinearToSrgbByte(Avg.y);
-                OutPixels[DstOff + 2] = LinearToSrgbByte(Avg.z);
-                OutPixels[DstOff + 3] = LinearToUnormByte(Avg.w);
+                OutPixels[DestinationOffset + 0] = LinearToSrgbByte(Average.x);
+                OutPixels[DestinationOffset + 1] = LinearToSrgbByte(Average.y);
+                OutPixels[DestinationOffset + 2] = LinearToSrgbByte(Average.z);
+                OutPixels[DestinationOffset + 3] = LinearToUnormByte(Average.w);
             } else {
-                OutPixels[DstOff + 0] = LinearToUnormByte(Avg.x);
-                OutPixels[DstOff + 1] = LinearToUnormByte(Avg.y);
-                OutPixels[DstOff + 2] = LinearToUnormByte(Avg.z);
-                OutPixels[DstOff + 3] = LinearToUnormByte(Avg.w);
+                OutPixels[DestinationOffset + 0] = LinearToUnormByte(Average.x);
+                OutPixels[DestinationOffset + 1] = LinearToUnormByte(Average.y);
+                OutPixels[DestinationOffset + 2] = LinearToUnormByte(Average.z);
+                OutPixels[DestinationOffset + 3] = LinearToUnormByte(Average.w);
             }
         }
     }
@@ -199,51 +210,65 @@ std::vector<u8> DownsampleRgba8Mip(
     return OutPixels;
 }
 
-std::vector<f32> DownsampleRgba32FMip(std::span<const f32> PrevPixels, u32 PrevW, u32 PrevH, u32 NextW, u32 NextH) {
+std::vector<f32> DownsampleRgba32FMip(
+    std::span<const f32> PreviousPixels,
+    u32 PreviousW,
+    u32 PreviousH,
+    u32 NextW,
+    u32 NextH
+) {
     std::vector<f32> OutPixels(static_cast<usize>(NextW) * static_cast<usize>(NextH) * 4u, 0.0f);
 
-    auto FetchTexel = [&](u32 CoordX, u32 CoordY) -> core::Vec4 {
-        const u32 ClampedX = std::min(CoordX, PrevW - 1u);
-        const u32 ClampedY = std::min(CoordY, PrevH - 1u);
-        const usize Off = (static_cast<usize>(ClampedY) * PrevW + ClampedX) * 4u;
-        return core::Vec4{PrevPixels[Off + 0], PrevPixels[Off + 1], PrevPixels[Off + 2], PrevPixels[Off + 3]};
+    auto FetchTexel = [&](u32 CoordinateX, u32 CoordinateY) -> core::Vec4 {
+        const u32 ClampedX = std::min(CoordinateX, PreviousW - 1u);
+        const u32 ClampedY = std::min(CoordinateY, PreviousH - 1u);
+        const usize Off = (static_cast<usize>(ClampedY) * PreviousW + ClampedX) * 4u;
+        return core::Vec4{
+            PreviousPixels[Off + 0],
+            PreviousPixels[Off + 1],
+            PreviousPixels[Off + 2],
+            PreviousPixels[Off + 3]
+        };
     };
 
-    for (u32 DstY = 0; DstY < NextH; ++DstY) {
-        const f32 Y0 = (static_cast<f32>(DstY) * static_cast<f32>(PrevH)) / static_cast<f32>(NextH);
-        const f32 Y1 = (static_cast<f32>(DstY + 1u) * static_cast<f32>(PrevH)) / static_cast<f32>(NextH);
+    for (u32 DestinationY = 0; DestinationY < NextH; ++DestinationY) {
+        const f32 Y0 = (static_cast<f32>(DestinationY) * static_cast<f32>(PreviousH)) / static_cast<f32>(NextH);
+        const f32 Y1 = (static_cast<f32>(DestinationY + 1u) * static_cast<f32>(PreviousH)) / static_cast<f32>(NextH);
         const u32 FirstY = static_cast<u32>(std::floor(Y0));
-        const u32 LastY = std::min(PrevH, static_cast<u32>(std::ceil(Y1)));
+        const u32 LastY = std::min(PreviousH, static_cast<u32>(std::ceil(Y1)));
 
-        for (u32 DstX = 0; DstX < NextW; ++DstX) {
-            const f32 X0 = (static_cast<f32>(DstX) * static_cast<f32>(PrevW)) / static_cast<f32>(NextW);
-            const f32 X1 = (static_cast<f32>(DstX + 1u) * static_cast<f32>(PrevW)) / static_cast<f32>(NextW);
+        for (u32 DestinationX = 0; DestinationX < NextW; ++DestinationX) {
+            const f32 X0 = (static_cast<f32>(DestinationX) * static_cast<f32>(PreviousW)) / static_cast<f32>(NextW);
+            const f32 X1 =
+                (static_cast<f32>(DestinationX + 1u) * static_cast<f32>(PreviousW)) / static_cast<f32>(NextW);
             const u32 FirstX = static_cast<u32>(std::floor(X0));
-            const u32 LastX = std::min(PrevW, static_cast<u32>(std::ceil(X1)));
+            const u32 LastX = std::min(PreviousW, static_cast<u32>(std::ceil(X1)));
 
-            core::Vec4 Accum{0.0f};
+            core::Vec4 Accumulated{0.0f};
             f32 WeightSum = 0.0f;
-            for (u32 SrcY = FirstY; SrcY < LastY; ++SrcY) {
-                const f32 Wy = std::min(static_cast<f32>(SrcY + 1u), Y1) - std::max(static_cast<f32>(SrcY), Y0);
+            for (u32 SourceY = FirstY; SourceY < LastY; ++SourceY) {
+                const f32 Wy = std::min(static_cast<f32>(SourceY + 1u), Y1) - std::max(static_cast<f32>(SourceY), Y0);
                 if (Wy <= 0.0f) {
                     continue;
                 }
-                for (u32 SrcX = FirstX; SrcX < LastX; ++SrcX) {
-                    const f32 Wx = std::min(static_cast<f32>(SrcX + 1u), X1) - std::max(static_cast<f32>(SrcX), X0);
+                for (u32 SourceX = FirstX; SourceX < LastX; ++SourceX) {
+                    const f32 Wx =
+                        std::min(static_cast<f32>(SourceX + 1u), X1) - std::max(static_cast<f32>(SourceX), X0);
                     if (Wx <= 0.0f) {
                         continue;
                     }
                     const f32 Weight = Wx * Wy;
-                    Accum += FetchTexel(SrcX, SrcY) * Weight;
+                    Accumulated += FetchTexel(SourceX, SourceY) * Weight;
                     WeightSum += Weight;
                 }
             }
-            const core::Vec4 Avg = (WeightSum > 0.0f) ? (Accum / WeightSum) : FetchTexel(DstX * 2u, DstY * 2u);
-            const usize DstOff = (static_cast<usize>(DstY) * NextW + DstX) * 4u;
-            OutPixels[DstOff + 0] = Avg.x;
-            OutPixels[DstOff + 1] = Avg.y;
-            OutPixels[DstOff + 2] = Avg.z;
-            OutPixels[DstOff + 3] = Avg.w;
+            const core::Vec4 Average =
+                (WeightSum > 0.0f) ? (Accumulated / WeightSum) : FetchTexel(DestinationX * 2u, DestinationY * 2u);
+            const usize DestinationOffset = (static_cast<usize>(DestinationY) * NextW + DestinationX) * 4u;
+            OutPixels[DestinationOffset + 0] = Average.x;
+            OutPixels[DestinationOffset + 1] = Average.y;
+            OutPixels[DestinationOffset + 2] = Average.z;
+            OutPixels[DestinationOffset + 3] = Average.w;
         }
     }
     return OutPixels;
@@ -251,9 +276,9 @@ std::vector<f32> DownsampleRgba32FMip(std::span<const f32> PrevPixels, u32 PrevW
 
 std::vector<u8> ConvertFloat32ToRgba16FBytes(std::span<const f32> Rgba32F) {
     std::vector<u8> Bytes(Rgba32F.size() * sizeof(u16));
-    auto* DstHalf = reinterpret_cast<u16*>(Bytes.data());
+    auto* DestinationHalf = reinterpret_cast<u16*>(Bytes.data());
     for (usize Index = 0; Index < Rgba32F.size(); ++Index) {
-        DstHalf[Index] = Float32ToFloat16(Rgba32F[Index]);
+        DestinationHalf[Index] = Float32ToFloat16(Rgba32F[Index]);
     }
     return Bytes;
 }
@@ -268,14 +293,14 @@ bool DecodeImageBytes(std::span<const u8> EncodedBytes, DecodedImageRgba& OutIma
     }
 
     const auto* RawPtr = EncodedBytes.data();
-    const auto RawLen = static_cast<int>(EncodedBytes.size());
+    const auto RawLength = static_cast<int>(EncodedBytes.size());
 
     int Width = 0;
     int Height = 0;
     int Channels = 0;
 
-    if (stbi_is_hdr_from_memory(RawPtr, RawLen) != 0) {
-        f32* Pixels = stbi_loadf_from_memory(RawPtr, RawLen, &Width, &Height, &Channels, 4);
+    if (stbi_is_hdr_from_memory(RawPtr, RawLength) != 0) {
+        f32* Pixels = stbi_loadf_from_memory(RawPtr, RawLength, &Width, &Height, &Channels, 4);
         if (Pixels == nullptr || Width <= 0 || Height <= 0) {
             OutError = stbi_failure_reason() != nullptr ? stbi_failure_reason() : "stbi_loadf_from_memory failed";
             return false;
@@ -289,7 +314,7 @@ bool DecodeImageBytes(std::span<const u8> EncodedBytes, DecodedImageRgba& OutIma
         return true;
     }
 
-    stbi_uc* Pixels = stbi_load_from_memory(RawPtr, RawLen, &Width, &Height, &Channels, 4);
+    stbi_uc* Pixels = stbi_load_from_memory(RawPtr, RawLength, &Width, &Height, &Channels, 4);
     if (Pixels == nullptr || Width <= 0 || Height <= 0) {
         OutError = stbi_failure_reason() != nullptr ? stbi_failure_reason() : "stbi_load_from_memory failed";
         return false;
@@ -324,16 +349,19 @@ bool DecodeImageFile(std::string_view PhysicalFilePath, DecodedImageRgba& OutIma
     return DecodeImageBytes(Bytes, OutImage, OutError);
 }
 
-DecodedImageRgba CombineOrmImages(const DecodedImageRgba* OcclusionImg, const DecodedImageRgba* MetallicRoughnessImg) {
+DecodedImageRgba CombineOrmImages(
+    const DecodedImageRgba* OcclusionImage,
+    const DecodedImageRgba* MetallicRoughnessImage
+) {
     u32 Width = 1;
     u32 Height = 1;
-    if (MetallicRoughnessImg != nullptr && MetallicRoughnessImg->Width > 0) {
-        Width = std::max(Width, MetallicRoughnessImg->Width);
-        Height = std::max(Height, MetallicRoughnessImg->Height);
+    if (MetallicRoughnessImage != nullptr && MetallicRoughnessImage->Width > 0) {
+        Width = std::max(Width, MetallicRoughnessImage->Width);
+        Height = std::max(Height, MetallicRoughnessImage->Height);
     }
-    if (OcclusionImg != nullptr && OcclusionImg->Width > 0) {
-        Width = std::max(Width, OcclusionImg->Width);
-        Height = std::max(Height, OcclusionImg->Height);
+    if (OcclusionImage != nullptr && OcclusionImage->Width > 0) {
+        Width = std::max(Width, OcclusionImage->Width);
+        Height = std::max(Height, OcclusionImage->Height);
     }
 
     DecodedImageRgba Out{};
@@ -342,16 +370,17 @@ DecodedImageRgba CombineOrmImages(const DecodedImageRgba* OcclusionImg, const De
     Out.IsHdrFloat = false;
     Out.PixelsRgba8.resize(static_cast<usize>(Width) * static_cast<usize>(Height) * 4u, 255u);
 
-    for (u32 PosY = 0; PosY < Height; ++PosY) {
-        for (u32 PosX = 0; PosX < Width; ++PosX) {
-            const f32 Occlusion = (OcclusionImg != nullptr && !OcclusionImg->PixelsRgba8.empty())
-                ? SampleNearestRgba8(*OcclusionImg, PosX, PosY, Width, Height).x
+    for (u32 PositionY = 0; PositionY < Height; ++PositionY) {
+        for (u32 PositionX = 0; PositionX < Width; ++PositionX) {
+            const f32 Occlusion = (OcclusionImage != nullptr && !OcclusionImage->PixelsRgba8.empty())
+                ? SampleNearestRgba8(*OcclusionImage, PositionX, PositionY, Width, Height).x
                 : 1.0f;
-            const core::Vec4 MrSample = (MetallicRoughnessImg != nullptr && !MetallicRoughnessImg->PixelsRgba8.empty())
-                ? SampleNearestRgba8(*MetallicRoughnessImg, PosX, PosY, Width, Height)
+            const core::Vec4 MrSample =
+                (MetallicRoughnessImage != nullptr && !MetallicRoughnessImage->PixelsRgba8.empty())
+                ? SampleNearestRgba8(*MetallicRoughnessImage, PositionX, PositionY, Width, Height)
                 : core::Vec4{1.0f, 1.0f, 1.0f, 1.0f};
 
-            const usize Off = (static_cast<usize>(PosY) * Width + PosX) * 4u;
+            const usize Off = (static_cast<usize>(PositionY) * Width + PositionX) * 4u;
             Out.PixelsRgba8[Off + 0] = LinearToUnormByte(Occlusion);
             Out.PixelsRgba8[Off + 1] = LinearToUnormByte(MrSample.y);  // G = Roughness
             Out.PixelsRgba8[Off + 2] = LinearToUnormByte(MrSample.z);  // B = Metallic
@@ -400,22 +429,22 @@ TextureCookResult CookDecodedTexture(
         std::vector<f32> CurrentHdr = SourceImage.PixelsRgba32F;
         if (CurrentHdr.empty()) {
             CurrentHdr.resize(SourceImage.PixelsRgba8.size(), 1.0f);
-            for (usize Idx = 0; Idx < SourceImage.PixelsRgba8.size(); ++Idx) {
-                CurrentHdr[Idx] = SrgbByteToLinear(SourceImage.PixelsRgba8[Idx]);
+            for (usize Index = 0; Index < SourceImage.PixelsRgba8.size(); ++Index) {
+                CurrentHdr[Index] = SrgbByteToLinear(SourceImage.PixelsRgba8[Index]);
             }
         }
 
-        u32 CurW = SourceImage.Width;
-        u32 CurH = SourceImage.Height;
+        u32 CurrentW = SourceImage.Width;
+        u32 CurrentH = SourceImage.Height;
         for (u32 Mip = 0; Mip < MipLevels; ++Mip) {
             MipByteBuffers.push_back(ConvertFloat32ToRgba16FBytes(CurrentHdr));
-            MipDimensions.emplace_back(CurW, CurH);
+            MipDimensions.emplace_back(CurrentW, CurrentH);
             if (Mip + 1u < MipLevels) {
-                const u32 NextW = std::max(1u, CurW >> 1u);
-                const u32 NextH = std::max(1u, CurH >> 1u);
-                CurrentHdr = DownsampleRgba32FMip(CurrentHdr, CurW, CurH, NextW, NextH);
-                CurW = NextW;
-                CurH = NextH;
+                const u32 NextW = std::max(1u, CurrentW >> 1u);
+                const u32 NextH = std::max(1u, CurrentH >> 1u);
+                CurrentHdr = DownsampleRgba32FMip(CurrentHdr, CurrentW, CurrentH, NextW, NextH);
+                CurrentW = NextW;
+                CurrentH = NextH;
             }
         }
     } else {
@@ -426,17 +455,17 @@ TextureCookResult CookDecodedTexture(
         }
 
         std::vector<u8> CurrentRgba = SourceImage.PixelsRgba8;
-        u32 CurW = SourceImage.Width;
-        u32 CurH = SourceImage.Height;
+        u32 CurrentW = SourceImage.Width;
+        u32 CurrentH = SourceImage.Height;
         for (u32 Mip = 0; Mip < MipLevels; ++Mip) {
             MipByteBuffers.push_back(CurrentRgba);
-            MipDimensions.emplace_back(CurW, CurH);
+            MipDimensions.emplace_back(CurrentW, CurrentH);
             if (Mip + 1u < MipLevels) {
-                const u32 NextW = std::max(1u, CurW >> 1u);
-                const u32 NextH = std::max(1u, CurH >> 1u);
-                CurrentRgba = DownsampleRgba8Mip(CurrentRgba, CurW, CurH, NextW, NextH, IsSrgb, IsNormal);
-                CurW = NextW;
-                CurH = NextH;
+                const u32 NextW = std::max(1u, CurrentW >> 1u);
+                const u32 NextH = std::max(1u, CurrentH >> 1u);
+                CurrentRgba = DownsampleRgba8Mip(CurrentRgba, CurrentW, CurrentH, NextW, NextH, IsSrgb, IsNormal);
+                CurrentW = NextW;
+                CurrentH = NextH;
             }
         }
     }
@@ -448,7 +477,7 @@ TextureCookResult CookDecodedTexture(
             .ChunkId = asset::ChunkTextureHeader,
             .Payload = std::span<const u8>(
                 reinterpret_cast<const u8*>(&Result.Header),
-                sizeof(asset::TextureHeaderBinaryDesc)
+                sizeof(asset::TextureHeaderBinaryDescription)
             ),
         }
     );

@@ -45,41 +45,240 @@ if(NAMING_ERRORS)
     message(FATAL_ERROR "File naming style violation(s) detected:\n${ERROR_TEXT}")
 endif()
 
-# AGENTS.md rule `names`: identifiers spell words out where an abbreviation has more than one meaning, so an
-# agent never has to guess (`CharMat` was a physics material, `LocalMat` a matrix). Each entry is
-# "<abbreviation>|<write this instead>". Only PascalCase identifiers are checked (lower-case tokens are third-party
-# names); ImGui names are third-party; "MatCap" is a texture technique, not a matrix.
+# AGENTS.md rule `names`: identifiers spell words out (`Index`, not `Idx`; `Previous`, not `Prev`), so an agent never
+# has to guess what a short form means (`CharMat` was a physics material, `LocalMat` a matrix). Allowed short forms are
+# the ones every engine programmer reads the same way (Min, Max, Id, Uuid, Uv, Rgb, Gpu, Cpu, Fps, Ptr, Ref, Info,
+# Params, Impl, Ui, Lod, Ik, Hdr, Lut, file formats) and the unit suffixes of the same rule (Sec, Ms, Deg, M, Mps...).
+# Each entry is "<abbreviation>|<write this instead>". Only PascalCase identifiers are checked (lower-case tokens are
+# third-party or JSON keys).
 set(BANNED_ABBREVIATIONS
+    "Abs|Absolute"
+    "Acc|Accessor or Accumulator"
+    "Accel|Acceleration"
+    "Accum|Accumulated"
+    "Addr|Address"
+    "Alloc|Allocation, Allocator or Allocate"
+    "Ang|Angular"
+    "Anim|Animation"
+    "Aniso|Anisotropy"
+    "Arb|AntiRollBar"
+    "Arr|Array"
+    "Att|Attachment"
+    "Attr|Attribute"
+    "Attrs|Attributes"
+    "Aux|Auxiliary"
+    "Avail|Available"
+    "Avg|Average"
+    "Bp|BroadPhase"
+    "Btn|Button"
+    "Buf|Buffer"
+    "Cam|Camera"
+    "Canon|Canonical"
+    "Cb|Callback"
+    "Cfg|Config"
+    "Chan|Channel"
+    "Char|Character"
+    "Clav|Clavicle"
+    "Cmd|Command"
+    "Cmds|Commands"
+    "Cmp|Comparison"
+    "Cnt|Count"
+    "Coeff|Coefficient"
+    "Comp|Component"
+    "Comps|Components"
+    "Coord|Coordinate"
+    "Ctx|Context"
+    "Cur|Current"
+    "Curr|Current"
+    "Cv|Condition"
+    "Dbg|Debug"
+    "Decel|Deceleration"
+    "Def|Definition or Default"
+    "Dep|Dependency"
+    "Desc|Description (Descriptor for GPU descriptors)"
+    "Dest|Destination"
+    "Det|Determinant or Deterministic"
+    "Dim|Dimension"
+    "Dims|Dimensions"
     "Dir|Direction or Directory"
-    "Mat|Matrix or Material"
-    "Res|Result, Resource or Resolution"
-    "Trans|Transform, Translation or Transition"
-    "Norm|Normal or Normalized"
-    "Spec|Specular or Specification"
+    "Disp|Display"
+    "Dist|Distance"
+    "Dst|Destination"
+    "Dt|DeltaSec"
+    "Dup|Duplicate"
+    "Dur|Duration"
+    "Elem|Element"
+    "Ent|Entity"
+    "Env|Environment"
+    "Ep|EntryPoint"
     "Err|Error"
+    "Est|Estimated"
+    "Eval|Evaluate or Evaluation"
+    "Evt|Event"
+    "Exp|Exponent or Expression"
+    "Expr|Expression"
+    "Ext|Extension or Extent"
+    "Exts|Extensions"
+    "Feat|Feature"
+    "Flt|Float"
+    "Fmt|Format"
+    "Fn|Function"
+    "Frac|Fraction"
+    "Func|Function"
+    "Funcs|Functions"
+    "Fwd|Forward"
+    "Grp|Group"
+    "Hi|High"
+    "Horiz|Horizontal"
+    "Ibm|InverseBindMatrix"
+    "Ibms|InverseBindMatrices"
+    "Idx|Index"
+    "Iface|Interface"
+    "Img|Image"
+    "Imp|Impulse"
+    "Ind|Indirect"
+    "Init|Initialize or Initial"
+    "Inst|Instance"
+    "Inv|Inverse"
+    "Iter|Iteration or Iterator"
+    "Jnt|Joint"
+    "Lat|Lateral"
+    "Len|Length"
+    "Lin|Linear"
+    "Lo|Low"
+    "Loc|Location"
+    "Mat|Matrix or Material"
+    "Mats|Matrices"
+    "Mem|Memory"
+    "Millis|Ms (unit suffix)"
+    "Milliseconds|Ms (unit suffix)"
+    "Mod|Module"
+    "Msg|Message"
+    "Mul|Multiplier"
+    "Mut|Mutable"
+    "Nanos|Ns (unit suffix)"
+    "Nav|Navigation"
+    "Neg|Negative"
+    "Norm|Normal or Normalized"
+    "Nrm|Normal"
+    "Obj|Object"
+    "Occ|Occlusion"
+    "Opt|Optional or Option"
+    "Opts|Options"
+    "Orig|Original"
+    "Ortho|Orthogonal"
+    "Perf|Performance"
+    "Perp|Perpendicular"
+    "Phys|Physics"
+    "Pix|Pixel"
+    "Pos|Position"
+    "Pref|Preference or Prefix"
+    "Prep|Prepared"
+    "Prev|Previous"
+    "Prim|Primitive"
+    "Proc|Procedural"
+    "Prof|Profile"
+    "Pt|Point"
+    "Rag|Ragdoll"
+    "Rb|RigidBody"
+    "Rec|Record"
+    "Recv|Receive"
+    "Rel|Relative"
+    "Rem|Remainder or Remaining"
+    "Req|Request"
+    "Res|Result, Resource or Resolution"
+    "Resp|Response"
+    "Rg|RenderGraph"
+    "Rot|Rotation"
+    "Rw|ReadWrite"
+    "Samp|Sampler"
+    "Scl|Scale"
+    "Seconds|Sec (unit suffix)"
+    "Seg|Segment"
+    "Segs|Segments"
+    "Sel|Selection"
+    "Sem|Semaphore"
+    "Sep|Separator"
+    "Seq|Sequence"
+    "Skel|Skeleton"
+    "Sock|Socket"
+    "Spec|Specular or Specification"
+    "Sq|Squared"
+    "Src|Source"
+    "Str|String"
+    "Susp|Suspension"
+    "Sys|System"
+    "Tan|Tangent"
+    "Tbl|Table"
+    "Tel|Telemetry"
+    "Temp|Temporary"
+    "Tex|Texture"
+    "Tgt|Target"
+    "Thresh|Threshold"
+    "Tls|ThreadLocal"
+    "Topo|Topology"
+    "Trans|Transform, Translation or Transition"
+    "Tri|Triangle"
+    "Tris|Triangles"
+    "Uni|Uniform"
+    "Unres|Unresolved"
+    "Util|Utility"
+    "Utils|Utilities"
+    "Val|Value"
+    "Vals|Values"
+    "Vec|Vector"
+    "Vecs|Vectors"
+    "Veh|Vehicle"
+    "Vehs|Vehicles"
+    "Vel|Velocity"
+    "Vert|Vertex"
+    "Verts|Vertices"
+    "Vis|Visible"
+    "Vol|Volume"
+    "Vtx|Vertex"
+    "Wgt|Weight"
 )
-# Older names that still carry an abbreviation; never add a line. GravityDir is also the key "gravity_dir" in cooked
-# avatar files, so it is renamed together with those files.
-set(ABBREVIATION_ALLOWLIST
-    "GravityDir"
+# Third-party API names that contain a banned word; our own names never go here.
+set(EXTERNAL_NAMES
+    "CalculateConstraintIndexToBodyIdxPair" "Init" "LengthSq" "TempAllocator" "TempAllocatorImpl" "Vec3Arg" "RVec3Arg"
+    "QuatArg" "ColorArg"  # Jolt
+    "GetContentRegionAvail" "SetNextWindowPos" "ImDrawCmd" "ImDrawVert"  # Dear ImGui
+    "CmdBuffer" "CmdLists" "CmdListsCount" "DisplayPos" "ElemCount" "GetTexID" "IdxBuffer" "IdxOffset" "SetTexID"
+    "TotalIdxCount" "TotalVtxCount" "VtxBuffer" "VtxOffset" "WorkPos"  # Dear ImGui members
+    "SDL_Init" "SDL_InitSubSystem"  # SDL
+    "SessionDesc" "TargetDesc" "SlangGlobalSessionDesc"  # Slang
+    "TracyCZoneCtx"  # Tracy
+    "MultiByteToWideChar"  # Win32
+    "RelWithDebInfo"  # CMake build type
+    "UniVRM"  # VRM's Unity importer
 )
+set(BANNED_WORDS "")
+foreach(ENTRY IN LISTS BANNED_ABBREVIATIONS)
+    string(REPLACE "|" ";" ENTRY_PARTS "${ENTRY}")
+    list(GET ENTRY_PARTS 0 WORD)
+    list(APPEND BANNED_WORDS "${WORD}")
+endforeach()
+list(JOIN BANNED_WORDS "|" BANNED_ALTERNATION)
+# The word starts the name or follows a lower-case letter/digit, and ends the name or precedes a capital or '_'.
+set(BANNED_NAME_REGEX "^([A-Za-z0-9_]*[a-z0-9_])?(${BANNED_ALTERNATION})([A-Z_][A-Za-z0-9_]*)?$")
 set(ABBREVIATION_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     file(READ "${FILE_PATH}" FILE_TEXT)
     string(REGEX MATCHALL "[A-Za-z_][A-Za-z0-9_]*" FILE_IDENTIFIERS "${FILE_TEXT}")
     list(FILTER FILE_IDENTIFIERS INCLUDE REGEX "^[A-Z]")
-    list(FILTER FILE_IDENTIFIERS EXCLUDE REGEX "^ImGui")
+    list(FILTER FILE_IDENTIFIERS EXCLUDE REGEX "^(ImGui|SDL_|VkDebugUtils|VK_|VMA_)")
     list(REMOVE_DUPLICATES FILE_IDENTIFIERS)
-    foreach(ENTRY IN LISTS BANNED_ABBREVIATIONS)
-        string(REPLACE "|" ";" ENTRY_PARTS "${ENTRY}")
-        list(GET ENTRY_PARTS 0 WORD)
-        list(GET ENTRY_PARTS 1 REPLACEMENT)
-        set(HITS ${FILE_IDENTIFIERS})
-        # The word starts the name or follows a lower-case letter/digit, and ends the name or precedes a capital.
-        list(FILTER HITS INCLUDE REGEX "^([A-Za-z0-9_]*[a-z0-9_])?${WORD}([A-Z_][A-Za-z0-9_]*)?$")
-        list(FILTER HITS EXCLUDE REGEX "MatCap")
-        foreach(HIT IN LISTS HITS)
-            if(NOT HIT IN_LIST ABBREVIATION_ALLOWLIST)
+    list(FILTER FILE_IDENTIFIERS INCLUDE REGEX "${BANNED_NAME_REGEX}")
+    list(FILTER FILE_IDENTIFIERS EXCLUDE REGEX "MatCap")
+    foreach(HIT IN LISTS FILE_IDENTIFIERS)
+        if(HIT IN_LIST EXTERNAL_NAMES)
+            continue()
+        endif()
+        foreach(ENTRY IN LISTS BANNED_ABBREVIATIONS)
+            string(REPLACE "|" ";" ENTRY_PARTS "${ENTRY}")
+            list(GET ENTRY_PARTS 0 WORD)
+            list(GET ENTRY_PARTS 1 REPLACEMENT)
+            if(HIT MATCHES "^([A-Za-z0-9_]*[a-z0-9_])?${WORD}([A-Z_][A-Za-z0-9_]*)?$")
                 file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
                 list(APPEND ABBREVIATION_ERRORS "  - ${REL_PATH}: ${HIT} (write ${REPLACEMENT} instead of ${WORD})")
             endif()
@@ -89,7 +288,7 @@ endforeach()
 if(ABBREVIATION_ERRORS)
     string(JOIN "\n" ABBREVIATION_TEXT ${ABBREVIATION_ERRORS})
     message(FATAL_ERROR
-        "Identifiers use an abbreviation with more than one meaning (AGENTS.md rule `names`). Spell the word out:\n"
+        "Identifiers use an abbreviation (AGENTS.md rule `names`). Spell the word out:\n"
         "${ABBREVIATION_TEXT}")
 endif()
 

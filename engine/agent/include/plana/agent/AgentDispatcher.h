@@ -110,7 +110,7 @@ private:
         nlohmann::json& OutMetadata,
         std::string& OutError
     );
-    [[nodiscard]] bool HandlePerfSnapshot(
+    [[nodiscard]] bool HandlePerformanceSnapshot(
         const nlohmann::json& Params,
         nlohmann::json& OutResult,
         std::string& OutError

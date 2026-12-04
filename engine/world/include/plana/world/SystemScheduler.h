@@ -14,14 +14,14 @@ class World;
 class WorldAccessRecorder;
 
 // Fixed frame pipeline stages shared by engine subsystems and game modules (ARCHITECTURE.md §3.3).
-// Input..Anim run once per fixed simulation tick; RenderSync and Render run once per rendered frame.
+// Input..Animation run once per fixed simulation tick; RenderSync and Render run once per rendered frame.
 enum class SystemStage : u8 {
     Input = 0,
     PrePhysics = 1,
     Physics = 2,
     TransformSync = 3,
     PostPhysics = 4,
-    Anim = 5,
+    Animation = 5,
     RenderSync = 6,
     Render = 7,
     Count = 8,
@@ -29,7 +29,7 @@ enum class SystemStage : u8 {
 
 [[nodiscard]] const char* SystemStageToString(SystemStage Stage) noexcept;
 
-// Input..Anim: run once per fixed simulation tick (the only stages that may change simulation state).
+// Input..Animation: run once per fixed simulation tick (the only stages that may change simulation state).
 [[nodiscard]] constexpr bool IsFixedTickStage(SystemStage Stage) noexcept {
     return Stage < SystemStage::RenderSync;
 }
@@ -41,14 +41,14 @@ struct SystemContext {
     SystemStage Stage = SystemStage::Input;
     u64 FrameIndex = 0;
     u64 SimTick = 0;
-    f64 DeltaSeconds = 0.0;
+    f64 DeltaSec = 0.0;
 };
 
 using SystemFunction = std::function<void(SystemContext&)>;
 
 // Declarative system registration. Order inside a stage comes only from After/Before (names of
 // other systems); ties keep registration order, so the schedule is deterministic.
-struct SystemDesc {
+struct SystemDescription {
     // Unique "<module>.<system>" name, e.g. "physics.step" or "vehicle_sandbox.enter_exit".
     std::string Name{};
     SystemStage Stage = SystemStage::PrePhysics;
@@ -74,7 +74,7 @@ public:
     SystemScheduler& operator=(const SystemScheduler&) = delete;
 
     // Validates the name/stage/function and registers the system; ordering is checked by Build().
-    [[nodiscard]] bool AddSystem(SystemDesc Desc, std::string& OutError);
+    [[nodiscard]] bool AddSystem(SystemDescription Description, std::string& OutError);
     [[nodiscard]] bool RemoveSystem(std::string_view Name);
     // Removes every system whose name starts with Prefix (e.g. "vehicle_sandbox."). Returns the count.
     usize RemoveSystemsWithPrefix(std::string_view Prefix);
@@ -131,7 +131,7 @@ public:
 
 private:
     struct SystemEntry {
-        SystemDesc Desc;
+        SystemDescription Description;
         bool Enabled = true;
         u64 RunCount = 0;
         f64 LastMs = 0.0;

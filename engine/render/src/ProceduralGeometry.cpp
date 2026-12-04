@@ -29,17 +29,17 @@ void AppendQuadFace(
 }
 
 MeshSlice AppendDemoCube(std::vector<StaticMeshVertex>& OutVertices, std::vector<u32>& OutIndices) {
-    const auto VertOffset = static_cast<i32>(OutVertices.size());
+    const auto VertexOffset = static_cast<i32>(OutVertices.size());
     const auto FirstIndex = static_cast<u32>(OutIndices.size());
 
-    std::vector<StaticMeshVertex> LocalVerts;
+    std::vector<StaticMeshVertex> LocalVertices;
     std::vector<u32> LocalIndices;
-    LocalVerts.reserve(24);
+    LocalVertices.reserve(24);
     LocalIndices.reserve(36);
 
     // Exact golden image reference cube ([-0.8, 0.8] with per-face distinct colors).
     AppendQuadFace(
-        LocalVerts,
+        LocalVertices,
         LocalIndices,
         {0.0f, 0.0f, 1.0f},
         {0.95f, 0.35f, 0.32f},
@@ -49,7 +49,7 @@ MeshSlice AppendDemoCube(std::vector<StaticMeshVertex>& OutVertices, std::vector
         {-0.8f, 0.8f, 0.8f}
     );
     AppendQuadFace(
-        LocalVerts,
+        LocalVertices,
         LocalIndices,
         {0.0f, 0.0f, -1.0f},
         {0.22f, 0.78f, 0.85f},
@@ -59,7 +59,7 @@ MeshSlice AppendDemoCube(std::vector<StaticMeshVertex>& OutVertices, std::vector
         {0.8f, 0.8f, -0.8f}
     );
     AppendQuadFace(
-        LocalVerts,
+        LocalVertices,
         LocalIndices,
         {1.0f, 0.0f, 0.0f},
         {0.30f, 0.86f, 0.48f},
@@ -69,7 +69,7 @@ MeshSlice AppendDemoCube(std::vector<StaticMeshVertex>& OutVertices, std::vector
         {0.8f, 0.8f, 0.8f}
     );
     AppendQuadFace(
-        LocalVerts,
+        LocalVertices,
         LocalIndices,
         {-1.0f, 0.0f, 0.0f},
         {0.96f, 0.76f, 0.25f},
@@ -79,7 +79,7 @@ MeshSlice AppendDemoCube(std::vector<StaticMeshVertex>& OutVertices, std::vector
         {-0.8f, 0.8f, -0.8f}
     );
     AppendQuadFace(
-        LocalVerts,
+        LocalVertices,
         LocalIndices,
         {0.0f, 1.0f, 0.0f},
         {0.36f, 0.58f, 0.98f},
@@ -89,7 +89,7 @@ MeshSlice AppendDemoCube(std::vector<StaticMeshVertex>& OutVertices, std::vector
         {-0.8f, 0.8f, -0.8f}
     );
     AppendQuadFace(
-        LocalVerts,
+        LocalVertices,
         LocalIndices,
         {0.0f, -1.0f, 0.0f},
         {0.72f, 0.38f, 0.92f},
@@ -99,12 +99,12 @@ MeshSlice AppendDemoCube(std::vector<StaticMeshVertex>& OutVertices, std::vector
         {-0.8f, -0.8f, 0.8f}
     );
 
-    OutVertices.insert(OutVertices.end(), LocalVerts.begin(), LocalVerts.end());
+    OutVertices.insert(OutVertices.end(), LocalVertices.begin(), LocalVertices.end());
     OutIndices.insert(OutIndices.end(), LocalIndices.begin(), LocalIndices.end());
     return MeshSlice{
         .FirstIndex = FirstIndex,
         .IndexCount = static_cast<u32>(LocalIndices.size()),
-        .VertexOffset = VertOffset,
+        .VertexOffset = VertexOffset,
     };
 }
 
@@ -115,7 +115,7 @@ MeshSlice AppendBuiltinPrimitive(
 ) {
     const asset::BuiltinPrimitiveMesh Mesh = asset::BuildBuiltinPrimitiveMesh(MeshAssetPath);
     PLANA_VERIFY(!Mesh.Indices.empty(), "Built-in primitive key without geometry");
-    const auto VertOffset = static_cast<i32>(OutVertices.size());
+    const auto VertexOffset = static_cast<i32>(OutVertices.size());
     const auto FirstIndex = static_cast<u32>(OutIndices.size());
     const core::Vec3 White{1.0f, 1.0f, 1.0f};
     for (const asset::BuiltinPrimitiveVertex& Vertex : Mesh.Vertices) {
@@ -125,7 +125,7 @@ MeshSlice AppendBuiltinPrimitive(
     return MeshSlice{
         .FirstIndex = FirstIndex,
         .IndexCount = static_cast<u32>(Mesh.Indices.size()),
-        .VertexOffset = VertOffset,
+        .VertexOffset = VertexOffset,
     };
 }
 

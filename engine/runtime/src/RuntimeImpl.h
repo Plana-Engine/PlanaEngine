@@ -50,16 +50,16 @@ struct Runtime::Impl {
     world::TuningDomainRegistry TuningRegistry;
     platform::InputActionMap InputActions;
     physics::PhysicsWorld Physics;
-    anim::AnimationSystem Anim;
+    anim::AnimationSystem Animation;
     audio::AudioEngine Audio;
     CameraRigSystem CameraRig;
     world::SystemScheduler Systems;
     // Per fixed tick inputs shared by the engine systems (filled in StepFrame before the stages run).
     struct SimTickState {
         platform::ResolvedInputActions Resolved{};
-        f64 EffectiveSimDt = 0.0;
+        f64 EffectiveSimDeltaSec = 0.0;
         f64 SimSpeed = 1.0;
-        bool UseDeterministicDt = false;
+        bool UseDeterministicDelta = false;
     };
     SimTickState CurrentTick{};
     ToonLookStore ToonLook;

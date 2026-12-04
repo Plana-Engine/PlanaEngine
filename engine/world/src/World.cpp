@@ -79,9 +79,9 @@ EntityId World::CreateEntity(std::string_view Name, core::Uuid ExplicitUuid) {
     u32 SlotIndex = 0;
     if (!FreeIndices.empty()) {
         // Pop smallest recycled index so entity allocation remains deterministic.
-        const auto MinIter = std::ranges::min_element(FreeIndices);
-        SlotIndex = *MinIter;
-        FreeIndices.erase(MinIter);
+        const auto MinIterator = std::ranges::min_element(FreeIndices);
+        SlotIndex = *MinIterator;
+        FreeIndices.erase(MinIterator);
     } else {
         SlotIndex = static_cast<u32>(Slots.size());
         Slots.push_back(EntitySlot{});
@@ -252,10 +252,10 @@ EntityId World::FindEntityByName(std::string_view Name) const noexcept {
     EntityId BestMatch{};
     const auto Entities = NamePool->GetDenseEntities();
     const auto Components = NamePool->GetDenseComponents();
-    for (usize Idx = 0; Idx < Entities.size(); ++Idx) {
-        if (Components[Idx].Name == Name && IsAlive(Entities[Idx])) {
-            if (!BestMatch.IsValid() || Entities[Idx] < BestMatch) {
-                BestMatch = Entities[Idx];
+    for (usize Index = 0; Index < Entities.size(); ++Index) {
+        if (Components[Index].Name == Name && IsAlive(Entities[Index])) {
+            if (!BestMatch.IsValid() || Entities[Index] < BestMatch) {
+                BestMatch = Entities[Index];
             }
         }
     }
@@ -303,9 +303,9 @@ LifecycleHookId World::AddOnEntityCreated(EntityLifecycleCallback Callback) {
     if (!Callback) {
         return 0;
     }
-    return AddOnEntityCreated([Fn =
+    return AddOnEntityCreated([Function =
                                    std::move(Callback)](World& /*SourceWorld*/, EntityId Entity, const core::Uuid& Id) {
-        Fn(Entity, Id);
+        Function(Entity, Id);
     });
 }
 
@@ -323,8 +323,8 @@ LifecycleHookId World::AddOnEntityDestroyed(EntityLifecycleCallback Callback) {
         return 0;
     }
     return AddOnEntityDestroyed(
-        [Fn = std::move(Callback)](World& /*SourceWorld*/, EntityId Entity, const core::Uuid& Id) {
-            Fn(Entity, Id);
+        [Function = std::move(Callback)](World& /*SourceWorld*/, EntityId Entity, const core::Uuid& Id) {
+            Function(Entity, Id);
         }
     );
 }
@@ -438,10 +438,10 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
         if (!Cloned) {
             continue;
         }
-        const usize PoolIdx = Target.Pools.size();
+        const usize PoolIndex = Target.Pools.size();
         Target.Pools.push_back(std::move(Cloned));
-        Target.PoolsByType.emplace(TypeKey, PoolIdx);
-        Target.PoolsByName.emplace(Name, PoolIdx);
+        Target.PoolsByType.emplace(TypeKey, PoolIndex);
+        Target.PoolsByName.emplace(Name, PoolIndex);
     }
 }
 
@@ -450,32 +450,32 @@ nlohmann::json World::SerializeEntity(EntityId Entity, core::FieldFlags Required
         return nlohmann::json{};
     }
 
-    nlohmann::json ComponentsObj = nlohmann::json::object();
+    nlohmann::json ComponentsObject = nlohmann::json::object();
     const auto SortedDescriptors = GetRegisteredComponents();
-    for (const core::TypeDescriptor* Desc : SortedDescriptors) {
-        if (Desc->Name == "Name" ||
-            (Desc->RuntimeOnly && core::HasFieldFlag(RequiredFlag, core::FieldFlags::Serializable))) {
+    for (const core::TypeDescriptor* Description : SortedDescriptors) {
+        if (Description->Name == "Name" ||
+            (Description->RuntimeOnly && core::HasFieldFlag(RequiredFlag, core::FieldFlags::Serializable))) {
             continue;
         }
-        const IComponentPool* Pool = FindPoolByName(Desc->Name);
-        nlohmann::json CompJson;
-        if (Pool != nullptr && Pool->SerializeEntityJson(Entity, CompJson, RequiredFlag)) {
-            ComponentsObj[Desc->Name] = std::move(CompJson);
+        const IComponentPool* Pool = FindPoolByName(Description->Name);
+        nlohmann::json ComponentJson;
+        if (Pool != nullptr && Pool->SerializeEntityJson(Entity, ComponentJson, RequiredFlag)) {
+            ComponentsObject[Description->Name] = std::move(ComponentJson);
         }
     }
 
-    std::string NameStr;
-    std::string TagStr;
-    if (const auto* NameComp = TryGet<NameComponent>(Entity)) {
-        NameStr = NameComp->Name;
-        TagStr = NameComp->Tag;
+    std::string NameString;
+    std::string TagString;
+    if (const auto* EntityName = TryGet<NameComponent>(Entity)) {
+        NameString = EntityName->Name;
+        TagString = EntityName->Tag;
     }
 
     return nlohmann::json{
         {"uuid", Slots[Entity.Index].Id.ToString()},
-        {"name", std::move(NameStr)},
-        {"tag", std::move(TagStr)},
-        {"components", std::move(ComponentsObj)},
+        {"name", std::move(NameString)},
+        {"tag", std::move(TagString)},
+        {"components", std::move(ComponentsObject)},
     };
 }
 
@@ -494,13 +494,13 @@ bool World::ValidateEntityComponentsJson(
         return false;
     }
 
-    for (const auto& [CompName, CompPayload] : ComponentsJson.items()) {
-        const IComponentPool* Pool = FindPoolByName(CompName);
+    for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.items()) {
+        const IComponentPool* Pool = FindPoolByName(ComponentName);
         if (Pool == nullptr) {
-            OutError = std::format("unknown component type '{}'", CompName);
+            OutError = std::format("unknown component type '{}'", ComponentName);
             return false;
         }
-        if (!Pool->ValidatePatchJson(Entity, CompPayload, OutError, RequiredFlag)) {
+        if (!Pool->ValidatePatchJson(Entity, ComponentPayload, OutError, RequiredFlag)) {
             return false;
         }
     }
@@ -523,9 +523,9 @@ bool World::ApplyEntityComponentsJson(
     }
 
     // Phase 2: Commit validated components.
-    for (const auto& [CompName, CompPayload] : ComponentsJson.items()) {
-        IComponentPool* Pool = FindPoolByName(CompName);
-        if (Pool == nullptr || !Pool->PatchOrEmplaceJson(Entity, CompPayload, OutError, RequiredFlag)) {
+    for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.items()) {
+        IComponentPool* Pool = FindPoolByName(ComponentName);
+        if (Pool == nullptr || !Pool->PatchOrEmplaceJson(Entity, ComponentPayload, OutError, RequiredFlag)) {
             return false;
         }
     }
@@ -544,10 +544,10 @@ bool World::RemoveEntityComponentsByName(
 
     std::vector<IComponentPool*> ResolvedPools;
     ResolvedPools.reserve(ComponentNames.size());
-    for (const std::string& CompName : ComponentNames) {
-        IComponentPool* Pool = FindPoolByName(CompName);
+    for (const std::string& ComponentName : ComponentNames) {
+        IComponentPool* Pool = FindPoolByName(ComponentName);
         if (Pool == nullptr) {
-            OutError = std::format("unknown component type '{}'", CompName);
+            OutError = std::format("unknown component type '{}'", ComponentName);
             return false;
         }
         ResolvedPools.push_back(Pool);
@@ -559,42 +559,44 @@ bool World::RemoveEntityComponentsByName(
     return true;
 }
 
-void World::StepKinematicMotion(f64 FixedDeltaSeconds, f64 SpeedScale) {
-    const f64 EffectiveDt = FixedDeltaSeconds * SpeedScale;
-    if (EffectiveDt == 0.0) {
+void World::StepKinematicMotion(f64 FixedDeltaSec, f64 SpeedScale) {
+    const f64 EffectiveDeltaSec = FixedDeltaSec * SpeedScale;
+    if (EffectiveDeltaSec == 0.0) {
         return;
     }
 
-    EachDeterministic<TransformComponent, KinematicMotionComponent>(
-        [EffectiveDt](EntityId /*Entity*/, TransformComponent& Transform, const KinematicMotionComponent& Motion) {
-            if (!Motion.Enabled) {
-                return;
-            }
+    EachDeterministic<TransformComponent, KinematicMotionComponent>([EffectiveDeltaSec](
+                                                                        EntityId /*Entity*/,
+                                                                        TransformComponent& Transform,
+                                                                        const KinematicMotionComponent& Motion
+                                                                    ) {
+        if (!Motion.Enabled) {
+            return;
+        }
 
-            const core::DVec3 WorldDelta{
-                static_cast<f64>(Motion.LinearVelocity.x) * EffectiveDt,
-                static_cast<f64>(Motion.LinearVelocity.y) * EffectiveDt,
-                static_cast<f64>(Motion.LinearVelocity.z) * EffectiveDt,
-            };
+        const core::DVec3 WorldDelta{
+            static_cast<f64>(Motion.LinearVelocity.x) * EffectiveDeltaSec,
+            static_cast<f64>(Motion.LinearVelocity.y) * EffectiveDeltaSec,
+            static_cast<f64>(Motion.LinearVelocity.z) * EffectiveDeltaSec,
+        };
+        if (Transform.ParentUuid.IsValid()) {
+            Transform.LocalOffset += Motion.LinearVelocity * static_cast<f32>(EffectiveDeltaSec);
+        } else {
+            Transform.Position = Transform.Position.Translated(WorldDelta);
+        }
+
+        const f32 AngularSpeed = glm::length(Motion.AngularVelocityRad);
+        if (AngularSpeed > 1e-7f) {
+            const core::Vec3 Axis = Motion.AngularVelocityRad / AngularSpeed;
+            const f32 Angle = AngularSpeed * static_cast<f32>(EffectiveDeltaSec);
+            const core::Quat DeltaRotation = glm::angleAxis(Angle, Axis);
             if (Transform.ParentUuid.IsValid()) {
-                Transform.LocalOffset += Motion.LinearVelocity * static_cast<f32>(EffectiveDt);
+                Transform.LocalRotation = glm::normalize(DeltaRotation * Transform.LocalRotation);
             } else {
-                Transform.Position = Transform.Position.Translated(WorldDelta);
-            }
-
-            const f32 AngSpeed = glm::length(Motion.AngularVelocityRad);
-            if (AngSpeed > 1e-7f) {
-                const core::Vec3 Axis = Motion.AngularVelocityRad / AngSpeed;
-                const f32 Angle = AngSpeed * static_cast<f32>(EffectiveDt);
-                const core::Quat DeltaRot = glm::angleAxis(Angle, Axis);
-                if (Transform.ParentUuid.IsValid()) {
-                    Transform.LocalRotation = glm::normalize(DeltaRot * Transform.LocalRotation);
-                } else {
-                    Transform.Rotation = glm::normalize(DeltaRot * Transform.Rotation);
-                }
+                Transform.Rotation = glm::normalize(DeltaRotation * Transform.Rotation);
             }
         }
-    );
+    });
 }
 
 void World::SyncTransforms() {

@@ -89,18 +89,18 @@ ProfileScopeGuard::ProfileScopeGuard(const ProfileSourceLocation* Location) noex
     // pointer once, so entering a scope no longer allocates a dynamic source location.
     const auto* TracyLocation = reinterpret_cast<const ___tracy_source_location_data*>(Location);
     const TracyCZoneCtx Zone = ___tracy_emit_zone_begin(TracyLocation, 1);
-    Ctx.Id = Zone.id;
-    Ctx.Active = Zone.active;
+    Context.Id = Zone.id;
+    Context.Active = Zone.active;
 }
 
 ProfileScopeGuard::~ProfileScopeGuard() noexcept {
-    const TracyCZoneCtx Zone{.id = Ctx.Id, .active = Ctx.Active};
+    const TracyCZoneCtx Zone{.id = Context.Id, .active = Context.Active};
     ___tracy_emit_zone_end(Zone);
 }
 
 void ProfileScopeGuard::SetDynamicText(std::string_view Text) noexcept {
-    if (!Text.empty() && Ctx.Active != 0) {
-        const TracyCZoneCtx Zone{.id = Ctx.Id, .active = Ctx.Active};
+    if (!Text.empty() && Context.Active != 0) {
+        const TracyCZoneCtx Zone{.id = Context.Id, .active = Context.Active};
         ___tracy_emit_zone_text(Zone, Text.data(), Text.size());
     }
 }

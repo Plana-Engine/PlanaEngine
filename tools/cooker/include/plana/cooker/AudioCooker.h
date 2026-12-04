@@ -2,7 +2,7 @@
 
 // Audio cooker. Decodes WAV / FLAC / MP3 (miniaudio) and OGG Vorbis (stb_vorbis), resamples to 48 kHz,
 // encodes Raw Opus packets with libopus and writes a .paudio container (AssetKind::Audio, layout documented
-// next to AudioSeekEntryBinaryDesc in plana/asset/AssetFormat.h).
+// next to AudioSeekEntryBinaryDescription in plana/asset/AssetFormat.h).
 
 #include <span>
 #include <string>

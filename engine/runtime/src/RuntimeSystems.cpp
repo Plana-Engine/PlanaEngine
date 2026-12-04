@@ -1,5 +1,5 @@
-// Engine systems registered on the SystemScheduler (AGENTS.md rule `scheduled-systems`): one SystemDesc per per-tick
-// engine step.
+// Engine systems registered on the SystemScheduler (AGENTS.md rule `scheduled-systems`): one SystemDescription per
+// per-tick engine step.
 
 #include <algorithm>
 #include <chrono>
@@ -32,9 +32,9 @@ bool Runtime::RegisterEngineSystems() {
     Self->Systems.SetAccessCheckEnabled(true);
 #endif
     bool AllAdded = true;
-    const auto Add = [&](world::SystemDesc Desc) {
+    const auto Add = [&](world::SystemDescription Description) {
         std::string Error;
-        if (!Self->Systems.AddSystem(std::move(Desc), Error)) {
+        if (!Self->Systems.AddSystem(std::move(Description), Error)) {
             PLANA_LOG_ERROR("Runtime", "Engine system registration failed: {}", Error);
             AllAdded = false;
         }
@@ -46,13 +46,13 @@ bool Runtime::RegisterEngineSystems() {
 
     // --- Input (per fixed tick) ---
     // Audio first: the tick's frames are mixed and the clock advanced before anything reads the time. A paused
-    // tick (EffectiveSimDt 0) mixes nothing; a single step while paused mixes exactly one tick.
-    Add(world::SystemDesc{
+    // tick (EffectiveSimDeltaSec 0) mixes nothing; a single step while paused mixes exactly one tick.
+    Add(world::SystemDescription{
         .Name = "audio.update",
         .Stage = world::SystemStage::Input,
         .Before = {"runtime.player_character_input"},
         .Writes = {"AudioClock"},
-        .Run = [this](world::SystemContext& /*Ctx*/) {
+        .Run = [this](world::SystemContext& /*Context*/) {
             auto* const Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>();
             if (Clock == nullptr || !Self->Audio.IsInitialized()) {
                 return;
@@ -64,7 +64,7 @@ bool Runtime::RegisterEngineSystems() {
                 const bool RealTime = std::abs(Self->CurrentTick.SimSpeed - 1.0) < 1.0e-6;
                 Self->Audio.SetOutputSuspended(!RealTime, audio::AudioPacerConfig{}.TargetBufferedFrames);
             }
-            u64 Frames = Clock->TakeTickFrames(Self->CurrentTick.EffectiveSimDt);
+            u64 Frames = Clock->TakeTickFrames(Self->CurrentTick.EffectiveSimDeltaSec);
             while (Frames > 0u) {
                 const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
                 (void)Self->Audio.ReadFrames(Chunk, {});
@@ -75,42 +75,42 @@ bool Runtime::RegisterEngineSystems() {
     });
     // Timeline right after the clock: performer clip time, camera and sun for this tick, ahead of every anim.* and
     // camera system that reads them.
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "runtime.timeline",
         .Stage = world::SystemStage::Input,
         .After = {"audio.update"},
         .Before = {"runtime.player_character_input"},
         .Reads = {"AudioClock"},
-        .Writes = {"Timeline", "Animator", "AnimRuntime", "Transform", "Camera", "DirectionalLight"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
+        .Writes = {"Timeline", "Animator", "AnimationRuntime", "Transform", "Camera", "DirectionalLight"},
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
             if (IsWorldScene()) {
                 StepTimelines();
             }
         },
     });
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "runtime.player_character_input",
         .Stage = world::SystemStage::Input,
         .Writes = {"CharacterController"},
-        .Run = [this, Module, IsWorldScene](world::SystemContext& /*Ctx*/) {
+        .Run = [this, Module, IsWorldScene](world::SystemContext& /*Context*/) {
             if (!IsWorldScene() || (Module != nullptr && Module->HandlesCharacterInput())) {
                 return;
             }
             const platform::ResolvedInputActions& Resolved = Self->CurrentTick.Resolved;
             Self->ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
-                [&](world::EntityId /*Ent*/, physics::CharacterControllerComponent& Char) {
-                    if (!Char.Enabled || !Char.PlayerControlled) {
+                [&](world::EntityId /*Entity*/, physics::CharacterControllerComponent& Character) {
+                    if (!Character.Enabled || !Character.PlayerControlled) {
                         return;
                     }
-                    Char.MoveInput = Resolved.MoveVector;
-                    Char.SprintHeld = Resolved.SprintHeld;
-                    Char.CrouchHeld = Resolved.CrouchHeld;
-                    Char.JumpHeld = Resolved.JumpHeld;
+                    Character.MoveInput = Resolved.MoveVector;
+                    Character.SprintHeld = Resolved.SprintHeld;
+                    Character.CrouchHeld = Resolved.CrouchHeld;
+                    Character.JumpHeld = Resolved.JumpHeld;
                     if (Resolved.JumpPressed) {
-                        Char.JumpRequested = true;
+                        Character.JumpRequested = true;
                     }
                     if (Resolved.InteractPressed) {
-                        Char.InteractRequested = true;
+                        Character.InteractRequested = true;
                     }
                 }
             );
@@ -118,114 +118,114 @@ bool Runtime::RegisterEngineSystems() {
     });
 
     // --- PrePhysics ---
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "runtime.root_motion_handoff",
         .Stage = world::SystemStage::PrePhysics,
         .Reads = {"Animator"},
-        .Writes = {"Transform", "CharacterController", "AnimRuntime"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
+        .Writes = {"Transform", "CharacterController", "AnimationRuntime"},
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
             if (IsWorldScene()) {
                 HandOffRootMotionToPhysics(Self->ActiveWorld);
             }
         },
     });
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "runtime.ragdoll_activation",
         .Stage = world::SystemStage::PrePhysics,
         .After = {"runtime.root_motion_handoff"},
         .Reads = {"Transform"},
         .Writes = {"Ragdoll"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
             if (IsWorldScene()) {
-                ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics, Self->Anim);
+                ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics, Self->Animation);
             }
         },
     });
     // KinematicMotion moves transforms before physics reads them, so a Kinematic RigidBody it drives reaches Jolt
     // (MoveKinematic) in the same tick instead of being snapped back by physics.sync_to_world.
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "world.kinematic_motion",
         .Stage = world::SystemStage::PrePhysics,
         .After = {"runtime.ragdoll_activation"},
         .Reads = {"KinematicMotion"},
         .Writes = {"Transform"},
-        .Run = [this](world::SystemContext& /*Ctx*/) {
-            Self->ActiveWorld.StepKinematicMotion(Self->Config.FixedTimestepSeconds, Self->CurrentTick.SimSpeed);
+        .Run = [this](world::SystemContext& /*Context*/) {
+            Self->ActiveWorld.StepKinematicMotion(Self->Config.FixedTimestepSec, Self->CurrentTick.SimSpeed);
         },
     });
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "physics.sync_from_world",
         .Stage = world::SystemStage::PrePhysics,
         .After = {"world.kinematic_motion"},
         .Reads = {"Transform", "RigidBody", "Collider", "CharacterController", "Vehicle", "Ragdoll"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
             if (IsWorldScene()) {
-                Self->Physics.SyncFromWorld(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDt);
+                Self->Physics.SyncFromWorld(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
             }
         },
     });
 
     // --- Physics ---
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "physics.step",
         .Stage = world::SystemStage::Physics,
         .Reads = {"CharacterController", "Vehicle"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
-            if (IsWorldScene() && Self->CurrentTick.EffectiveSimDt > 0.0) {
-                Self->Physics.Step(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDt);
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
+            if (IsWorldScene() && Self->CurrentTick.EffectiveSimDeltaSec > 0.0) {
+                Self->Physics.Step(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
             }
         },
     });
 
     // --- TransformSync ---
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "physics.sync_to_world",
         .Stage = world::SystemStage::TransformSync,
         .Writes = {"Transform", "RigidBody", "CharacterController", "Vehicle", "VehicleWheelVisual"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
             if (IsWorldScene()) {
                 Self->Physics.SyncToWorld(Self->ActiveWorld);
             }
         },
     });
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "world.sync_transforms",
         .Stage = world::SystemStage::TransformSync,
         .After = {"physics.sync_to_world"},
         .Writes = {"Transform"},
-        .Run = [this](world::SystemContext& /*Ctx*/) {
+        .Run = [this](world::SystemContext& /*Context*/) {
             Self->ActiveWorld.SyncTransforms();
         },
     });
 
     // --- PostPhysics ---
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "runtime.humanoid_post_physics",
         .Stage = world::SystemStage::PostPhysics,
         .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh"},
-        .Writes = {"Transform", "Animator", "AnimRuntime", "FootPlacement"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
+        .Writes = {"Transform", "Animator", "AnimationRuntime", "FootPlacement"},
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
             if (!IsWorldScene()) {
                 return;
             }
             SyncPostPhysicsHumanoidState(
                 Self->ActiveWorld,
                 Self->Physics,
-                Self->Anim,
+                Self->Animation,
                 Self->Assets,
-                static_cast<f32>(Self->CurrentTick.EffectiveSimDt),
-                Self->CurrentTick.UseDeterministicDt,
+                static_cast<f32>(Self->CurrentTick.EffectiveSimDeltaSec),
+                Self->CurrentTick.UseDeterministicDelta,
                 Self->Tuning.GetEngineParams().DrawHumanoidSkeleton
             );
         },
     });
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "runtime.camera_rig",
         .Stage = world::SystemStage::PostPhysics,
         .After = {"runtime.humanoid_post_physics"},
         .Reads = {"ThirdPersonCamera", "Name", "CharacterController", "RigidBody"},
         .Writes = {"Transform", "Camera"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
             if (!IsWorldScene()) {
                 return;
             }
@@ -233,16 +233,16 @@ bool Runtime::RegisterEngineSystems() {
                 Self->ActiveWorld,
                 Self->Physics,
                 Self->CurrentTick.Resolved.LookDelta,
-                static_cast<f32>(Self->CurrentTick.EffectiveSimDt)
+                static_cast<f32>(Self->CurrentTick.EffectiveSimDeltaSec)
             );
             Self->ActiveWorld.SyncTransforms();
         },
     });
 
-    // --- Anim ---
-    Add(world::SystemDesc{
+    // --- Animation ---
+    Add(world::SystemDescription{
         .Name = "anim.step",
-        .Stage = world::SystemStage::Anim,
+        .Stage = world::SystemStage::Animation,
         .Reads =
             {"Transform",
              "Camera",
@@ -252,41 +252,43 @@ bool Runtime::RegisterEngineSystems() {
              "LookAtIk",
              "HandIk",
              "Expression"},
-        .Writes = {"Animator", "AnimRuntime", "SpringBone"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Ctx*/) {
+        .Writes = {"Animator", "AnimationRuntime", "SpringBone"},
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
             if (!IsWorldScene()) {
                 return;
             }
-            core::WorldPos64 ViewerPos{0.0, 0.0, 0.0};
+            core::WorldPos64 ViewerPosition{0.0, 0.0, 0.0};
             bool FoundViewer = false;
             Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
-                [&](world::EntityId /*CamEnt*/,
-                    const world::TransformComponent& CamTransform,
-                    const world::CameraComponent& CamComp) {
-                    if (!FoundViewer || CamComp.Primary) {
-                        ViewerPos = CamTransform.Position;
-                        if (CamComp.Primary) {
+                [&](world::EntityId /*CameraEntity*/,
+                    const world::TransformComponent& CameraTransform,
+                    const world::CameraComponent& CameraComponent) {
+                    if (!FoundViewer || CameraComponent.Primary) {
+                        ViewerPosition = CameraTransform.Position;
+                        if (CameraComponent.Primary) {
                             FoundViewer = true;
                         }
                     }
                 }
             );
-            Self->Anim.SetViewerWorldPosition(ViewerPos);
+            Self->Animation.SetViewerWorldPosition(ViewerPosition);
             const world::EngineTuningParams& EngParams = Self->Tuning.GetEngineParams();
-            Self->Anim.SetLodThrottleConfig(
-                anim::AnimLodThrottleConfig{
-                    .Enabled = EngParams.EnableAnimLodThrottling,
-                    .HalfRateDistanceM = std::max(1.0f, EngParams.AnimLodHalfRateDistanceM),
-                    .QuarterRateDistanceM =
-                        std::max(EngParams.AnimLodHalfRateDistanceM + 1.0f, EngParams.AnimLodQuarterRateDistanceM),
+            Self->Animation.SetLodThrottleConfig(
+                anim::AnimationLodThrottleConfig{
+                    .Enabled = EngParams.EnableAnimationLodThrottling,
+                    .HalfRateDistanceM = std::max(1.0f, EngParams.AnimationLodHalfRateDistanceM),
+                    .QuarterRateDistanceM = std::max(
+                        EngParams.AnimationLodHalfRateDistanceM + 1.0f,
+                        EngParams.AnimationLodQuarterRateDistanceM
+                    ),
                 }
             );
-            Self->Anim.Step(
+            Self->Animation.Step(
                 Self->ActiveWorld,
                 Self->Assets,
                 Self->Jobs,
-                static_cast<f32>(Self->CurrentTick.EffectiveSimDt),
-                Self->CurrentTick.UseDeterministicDt
+                static_cast<f32>(Self->CurrentTick.EffectiveSimDeltaSec),
+                Self->CurrentTick.UseDeterministicDelta
             );
         },
     });
@@ -294,18 +296,18 @@ bool Runtime::RegisterEngineSystems() {
     // --- RenderSync (once per rendered frame) ---
     // Camera focus pull runs every rendered frame (also while the simulation is paused) so the
     // extraction below stays a read-only snapshot of world state.
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "runtime.camera_focus",
         .Stage = world::SystemStage::RenderSync,
-        .Reads = {"Transform", "AnimRuntime"},
+        .Reads = {"Transform", "AnimationRuntime"},
         .Writes = {"Camera"},
-        .Run = [this, IsWorldScene](world::SystemContext& Ctx) {
+        .Run = [this, IsWorldScene](world::SystemContext& Context) {
             if (IsWorldScene()) {
-                UpdateCameraFocus(static_cast<f32>(Ctx.DeltaSeconds));
+                UpdateCameraFocus(static_cast<f32>(Context.DeltaSec));
             }
         },
     });
-    Add(world::SystemDesc{
+    Add(world::SystemDescription{
         .Name = "runtime.render_extract",
         .Stage = world::SystemStage::RenderSync,
         .After = {"runtime.camera_focus"},
@@ -319,9 +321,9 @@ bool Runtime::RegisterEngineSystems() {
              "PointLight",
              "SpotLight",
              "Ragdoll",
-             "AnimRuntime",
+             "AnimationRuntime",
              "FootPlacement"},
-        .Run = [this, IsWorldScene](world::SystemContext& Ctx) {
+        .Run = [this, IsWorldScene](world::SystemContext& Context) {
             if (IsGraphicsActive()) {
                 if (IsWorldScene()) {
                     const bool SyncAssets =
@@ -331,10 +333,11 @@ bool Runtime::RegisterEngineSystems() {
                         .AgeDebugPrimitives = true,
                         .WaitForAssets = SyncAssets,
                     });
-                    Built.DeltaSeconds = static_cast<f32>(Ctx.DeltaSeconds);
+                    Built.DeltaSec = static_cast<f32>(Context.DeltaSec);
                     Self->RendererLayer->SetRenderScene(std::move(Built));
                 } else {
-                    Self->RendererLayer->SyncDemoScene(Ctx.FrameIndex, Ctx.SimTick, Self->Config.FixedTimestepSeconds);
+                    Self->RendererLayer
+                        ->SyncDemoScene(Context.FrameIndex, Context.SimTick, Self->Config.FixedTimestepSec);
                 }
             } else if (IsWorldScene()) {
                 Self->ActiveWorld.SyncTransforms();

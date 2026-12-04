@@ -32,17 +32,17 @@ using namespace plana;
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-m7-spot-shadow";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Enabled;
-    Cfg.EnableGpuValidation = true;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = "engine://scenes/m7_spot_shadow.scene.json";
-    Cfg.Window.Width = 320;
-    Cfg.Window.Height = 240;
-    return Cfg;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-m7-spot-shadow";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/m7_spot_shadow.scene.json";
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
+    return Config;
 }
 
 [[nodiscard]] double MeanLuma(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1) {
@@ -109,21 +109,21 @@ TEST_CASE("Local shadow atlas tiles follow priority and never overlap", "[render
 }
 
 TEST_CASE("M7 spot shadows: a shadowed spot darkens the floor behind an occluder", "[render][lights][shadow][m7]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 spot shadow test");
     }
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
-    render::Renderer* Ren = Engine.GetRenderer();
-    REQUIRE(Ren != nullptr);
-    CHECK(Ren->GetLastFrameStats().LocalShadowTiles == 1u);
-    const nlohmann::json LightJson = Ren->Inspect()["local_lights"];
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
+    CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
+    const nlohmann::json LightJson = TargetRenderer->Inspect()["local_lights"];
     CHECK(LightJson["shadow_atlas_tiles"].get<u32>() == 1u);
     CHECK(LightJson["shadow_atlas_resolution"].get<u32>() == 2048u);
     REQUIRE(LightJson["shadow_tile_sizes"].size() == 1u);
@@ -136,7 +136,7 @@ TEST_CASE("M7 spot shadows: a shadowed spot darkens the floor behind an occluder
         Light.CastShadows = false;
     });
     REQUIRE(Engine.StepFrames(8) == 8ULL);
-    CHECK(Ren->GetLastFrameStats().LocalShadowTiles == 0u);
+    CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 0u);
     render::ImageRgba8 Unshadowed{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Unshadowed, true));
 
@@ -151,10 +151,10 @@ TEST_CASE("M7 spot shadows: a shadowed spot darkens the floor behind an occluder
     INFO("front floor luma shadowed=" << LitFront << " unshadowed=" << LitFrontRef);
     CHECK(LitFront > LitFrontRef * 0.85);
 
-    const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
-    CHECK(Val.ErrorCount == 0u);
-    CHECK(Val.WarningCount == 0u);
+    const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+    CHECK(Value.ErrorCount == 0u);
+    CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

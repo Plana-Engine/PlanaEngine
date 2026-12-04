@@ -54,41 +54,41 @@ public:
     [[nodiscard]] Format GetSwapchainFormat() const noexcept;
     [[nodiscard]] bool ResizeSwapchain(u32 Width, u32 Height);
 
-    [[nodiscard]] BufferHandle CreateBuffer(const BufferDesc& Desc);
+    [[nodiscard]] BufferHandle CreateBuffer(const BufferDescription& Description);
     void DestroyBuffer(BufferHandle Handle);
     [[nodiscard]] void* MapBuffer(BufferHandle Handle);
     void UnmapBuffer(BufferHandle Handle);
     [[nodiscard]] bool UploadBufferData(
-        BufferHandle DstBuffer,
+        BufferHandle DestinationBuffer,
         const void* Data,
         usize SizeBytes,
-        usize DstOffsetBytes = 0
+        usize DestinationOffsetBytes = 0
     );
     [[nodiscard]] bool ReadbackBufferData(
-        BufferHandle SrcBuffer,
+        BufferHandle SourceBuffer,
         void* OutData,
         usize SizeBytes,
-        usize SrcOffsetBytes = 0
+        usize SourceOffsetBytes = 0
     );
     [[nodiscard]] u64 GetBufferDeviceAddress(BufferHandle Handle) const noexcept;
     [[nodiscard]] u64 GetBufferSize(BufferHandle Handle) const noexcept;
 
-    [[nodiscard]] TextureHandle CreateTexture(const TextureDesc& Desc);
+    [[nodiscard]] TextureHandle CreateTexture(const TextureDescription& Description);
     void DestroyTexture(TextureHandle Handle);
     [[nodiscard]] bool UploadTextureData(
-        TextureHandle DstTexture,
+        TextureHandle DestinationTexture,
         const void* Pixels,
         usize SizeBytes,
         ResourceState FinalState = ResourceState::ShaderRead
     );
     [[nodiscard]] bool UploadTextureSubresources(
-        TextureHandle DstTexture,
+        TextureHandle DestinationTexture,
         std::span<const TextureUploadSlice> Slices,
         ResourceState FinalState = ResourceState::ShaderRead
     );
-    [[nodiscard]] TextureDesc GetTextureDesc(TextureHandle Handle) const;
+    [[nodiscard]] TextureDescription GetTextureDescription(TextureHandle Handle) const;
 
-    [[nodiscard]] SamplerHandle CreateSampler(const SamplerDesc& Desc);
+    [[nodiscard]] SamplerHandle CreateSampler(const SamplerDescription& Description);
     void DestroySampler(SamplerHandle Handle);
 
     [[nodiscard]] ShaderHandle CreateShader(
@@ -99,10 +99,10 @@ public:
     );
     void DestroyShader(ShaderHandle Handle);
 
-    [[nodiscard]] GraphicsPipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& Desc);
+    [[nodiscard]] GraphicsPipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDescription& Description);
     void DestroyGraphicsPipeline(GraphicsPipelineHandle Handle);
 
-    [[nodiscard]] ComputePipelineHandle CreateComputePipeline(const ComputePipelineDesc& Desc);
+    [[nodiscard]] ComputePipelineHandle CreateComputePipeline(const ComputePipelineDescription& Description);
     void DestroyComputePipeline(ComputePipelineHandle Handle);
 
     // Bindless descriptor registration & Timeline-deferred slot reclamation (Set 0):
@@ -136,11 +136,11 @@ public:
     [[nodiscard]] u32 GetFreeBindlessBufferSlotCount() const noexcept;
 
     // Synchronous one-shot command buffer execution with fence & timeline semaphore tracking.
-    [[nodiscard]] bool ImmediateSubmit(const std::function<void(CommandList&)>& RecordFn);
+    [[nodiscard]] bool ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunction);
 
     // Frame-in-flight command recording and presentation.
-    [[nodiscard]] bool BeginFrame(CommandList& OutCmd);
-    [[nodiscard]] bool EndFrame(CommandList& Cmd);
+    [[nodiscard]] bool BeginFrame(CommandList& OutCommand);
+    [[nodiscard]] bool EndFrame(CommandList& Command);
     void CancelFrame() noexcept;
     [[nodiscard]] bool IsFrameActive() const noexcept;
     [[nodiscard]] u32 GetCurrentFrameSlot() const noexcept;

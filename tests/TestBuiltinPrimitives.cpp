@@ -175,16 +175,16 @@ TEST_CASE("Every built-in primitive key has its own slice in the procedural geom
 }
 
 TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shapes", "[physics][primitives]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::world::World SimWorld;
     plana::physics::PhysicsWorld::RegisterComponents(SimWorld);
-    plana::physics::PhysicsWorld Phys;
-    REQUIRE(Phys.Initialize(Jobs));
-    Phys.BindWorldLifecycle(SimWorld);
+    plana::physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+    Physics.BindWorldLifecycle(SimWorld);
 
     const auto AddStatic = [&SimWorld](
                                const char* Name,
@@ -229,17 +229,17 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
         plana::asset::BuiltinCylinderMeshPath
     );
 
-    constexpr f64 Dt = 1.0 / 60.0;
-    Phys.SyncFromWorld(SimWorld, Dt);
-    Phys.Step(SimWorld, Dt);
-    Phys.SyncToWorld(SimWorld);
+    constexpr f64 DeltaSec = 1.0 / 60.0;
+    Physics.SyncFromWorld(SimWorld, DeltaSec);
+    Physics.Step(SimWorld, DeltaSec);
+    Physics.SyncToWorld(SimWorld);
 
-    const auto CastDown = [&Phys](f64 X, f64 Z) {
+    const auto CastDown = [&Physics](f64 X, f64 Z) {
         plana::physics::RaycastQuery Query{};
         Query.Origin = plana::core::WorldPos64{X, 5.0, Z};
         Query.Direction = Vec3{0.0f, -1.0f, 0.0f};
         Query.MaxDistance = 10.0;
-        return Phys.RaycastClosest(Query);
+        return Physics.RaycastClosest(Query);
     };
 
     // Ramp: low near -Z, high near +Z, slope normal tilted toward -Z.
@@ -268,7 +268,7 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
     CHECK(CylinderTop.Position.Y == Catch::Approx(1.0).margin(0.01));
     CHECK_FALSE(CastDown(CylinderCenter.X + 0.6, CylinderCenter.Z).Hit);
 
-    Phys.Shutdown();
+    Physics.Shutdown();
     Jobs.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

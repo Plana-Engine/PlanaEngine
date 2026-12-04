@@ -55,8 +55,8 @@ nlohmann::json FieldDescriptor::BuildJsonSchema() const {
         case FieldKind::Enum: {
             Schema["type"] = "string";
             nlohmann::json EnumValues = nlohmann::json::array();
-            for (const EnumEntry& Opt : EnumOptions) {
-                EnumValues.push_back(Opt.Name);
+            for (const EnumEntry& Option : EnumOptions) {
+                EnumValues.push_back(Option.Name);
             }
             Schema["enum"] = std::move(EnumValues);
             break;
@@ -86,11 +86,11 @@ std::string JsonKeyFromCppName(std::string_view CppName) {
             continue;
         }
         if (IsUpper(C) && Index > 0u) {
-            const char Prev = CppName[Index - 1u];
+            const char Previous = CppName[Index - 1u];
             const bool NextIsLower =
                 Index + 1u < CppName.size() && CppName[Index + 1u] >= 'a' && CppName[Index + 1u] <= 'z';
             // "MassKg" -> "mass_kg", "Vec3Value" -> "vec3_value", "HDRScale" -> "hdr_scale".
-            if (IsLowerOrDigit(Prev) || (IsUpper(Prev) && NextIsLower)) {
+            if (IsLowerOrDigit(Previous) || (IsUpper(Previous) && NextIsLower)) {
                 Key.push_back('_');
             }
         }

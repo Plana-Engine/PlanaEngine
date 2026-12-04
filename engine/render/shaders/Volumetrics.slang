@@ -20,8 +20,8 @@ import PbrCommon;
 struct VolumetricPushConstants {
     uint GlobalsBufferBindless;
     uint FogParamsBindless;
-    uint ScatterCurrBindless;
-    uint ScatterPrevBindless;
+    uint ScatterCurrentBindless;
+    uint ScatterPreviousBindless;
     uint IntegratedBindless;
     uint DepthTextureBindless;
     uint RawBindless;
@@ -30,7 +30,7 @@ struct VolumetricPushConstants {
 // Matches GpuFogParams in RendererGpuTypes.h.
 struct GpuFogParams {
     float4x4 ViewToCameraRelative;
-    float4x4 PrevViewProjFromCurrent;
+    float4x4 PreviousViewProjFromCurrent;
     uint GridX;
     uint GridY;
     uint GridZ;
@@ -103,11 +103,11 @@ float PhaseHenyeyGreenstein(float CosTheta, float G) {
 
 // View-space direction (not normalized, z = -1) of a pixel position.
 float3 PixelViewDirection(GpuSceneGlobals Globals, float2 PixelPos) {
-    float2 Uv = PixelPos * Globals.ViewportSizeAndInv.zw;
+    float2 Uv = PixelPos * Globals.ViewportSizeAndInverse.zw;
     float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0);
-    float TanY = Globals.CameraParams.z;
-    float TanX = TanY * Globals.CameraParams.w;
-    return float3(Ndc.x * TanX, Ndc.y * TanY, -1.0);
+    float TangentY = Globals.CameraParams.z;
+    float TangentX = TangentY * Globals.CameraParams.w;
+    return float3(Ndc.x * TangentX, Ndc.y * TangentY, -1.0);
 }
 
 // Single-tap sun shadow for scattering (cascade by distance, 1 = lit).
@@ -115,25 +115,25 @@ float SampleSunShadowVolume(GpuSceneGlobals Globals, float3 P) {
     if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || Globals.CascadeCount == 0u) {
         return 1.0;
     }
-    float ViewDist = length(P);
-    uint CascadeIdx = Globals.CascadeCount;
+    float ViewDistance = length(P);
+    uint CascadeIndex = Globals.CascadeCount;
     for (uint Idx = 0u; Idx < Globals.CascadeCount; ++Idx) {
-        if (ViewDist < Globals.CascadeSplitsViewZ[Idx]) {
-            CascadeIdx = Idx;
+        if (ViewDistance < Globals.CascadeSplitsViewZ[Idx]) {
+            CascadeIndex = Idx;
             break;
         }
     }
-    if (CascadeIdx >= Globals.CascadeCount) {
+    if (CascadeIndex >= Globals.CascadeCount) {
         return 1.0;
     }
-    float4 Clip = mul(Globals.CascadeViewProj[CascadeIdx], float4(P, 1.0));
+    float4 Clip = mul(Globals.CascadeViewProj[CascadeIndex], float4(P, 1.0));
     float3 Ndc = Clip.xyz / max(Clip.w, 1e-6);
     float2 Uv = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
     if (Uv.x <= 0.0 || Uv.x >= 1.0 || Uv.y <= 0.0 || Uv.y >= 1.0 || Ndc.z < 0.0 || Ndc.z >= 1.0) {
         return 1.0;
     }
     return BindlessShadowArrays[NonUniformResourceIndex(Globals.ShadowArrayBindless)]
-        .SampleCmpLevelZero(float3(Uv, float(CascadeIdx)), saturate(Ndc.z - 0.0005));
+        .SampleCmpLevelZero(float3(Uv, float(CascadeIndex)), saturate(Ndc.z - 0.0005));
 }
 
 // Single-tap spot shadow from the atlas (1 = lit, lights without a tile are lit).
@@ -208,7 +208,7 @@ float2 FroxelJitterXy(GpuFogParams Fog) {
 // Previous frame's froxel coordinate of a camera-relative position; false when it was off screen or beyond the grid.
 bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out float3 PrevCoord) {
     PrevCoord = float3(0.0, 0.0, 0.0);
-    float4 PrevClip = mul(Fog.PrevViewProjFromCurrent, float4(P, 1.0));
+    float4 PrevClip = mul(Fog.PreviousViewProjFromCurrent, float4(P, 1.0));
     if (PrevClip.w <= 1e-4) {
         return false;
     }
@@ -217,7 +217,7 @@ bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out fl
     if (any(PrevUv < 0.0) || any(PrevUv > 1.0)) {
         return false;
     }
-    float2 PrevPixel = PrevUv * Globals.ViewportSizeAndInv.xy;
+    float2 PrevPixel = PrevUv * Globals.ViewportSizeAndInverse.xy;
     PrevCoord = float3(PrevPixel / float(Fog.TilePixels), DepthToSlice(Fog, PrevClip.w));
     return PrevCoord.z <= float(Fog.GridZ);
 }
@@ -232,7 +232,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     GpuSceneGlobals Globals = LoadGlobals();
 
     float2 PixelPos =
-        min((float2(Id.xy) + FroxelJitterXy(Fog)) * float(Fog.TilePixels), Globals.ViewportSizeAndInv.xy - 0.5);
+        min((float2(Id.xy) + FroxelJitterXy(Fog)) * float(Fog.TilePixels), Globals.ViewportSizeAndInverse.xy - 0.5);
     float Depth = SliceToDepth(Fog, float(Id.z) + Fog.AmbientAndJitter.w);
     float3 ViewPos = PixelViewDirection(Globals, PixelPos) * Depth;
     float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPos, 1.0)).xyz;
@@ -286,13 +286,13 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float Blend = Fog.LightScales.z;
     float3 PrevCoord;
     if (Fog.LightScales.w > 0.5 && Blend > 0.0 && ReprojectFroxel(Globals, Fog, P, PrevCoord)) {
-        float4 History = SampleFroxels(Fog, Push.ScatterPrevBindless, PrevCoord);
+        float4 History = SampleFroxels(Fog, Push.ScatterPreviousBindless, PrevCoord);
         if (all(isfinite(History))) {
             Current = lerp(Current, History, Blend);
         }
     }
 
-    FroxelWriteBuffers[NonUniformResourceIndex(Push.ScatterCurrBindless)][FroxelIndex(Fog, Id.x, Id.y, Id.z)] =
+    FroxelWriteBuffers[NonUniformResourceIndex(Push.ScatterCurrentBindless)][FroxelIndex(Fog, Id.x, Id.y, Id.z)] =
         Current;
 }
 
@@ -312,13 +312,13 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
     if (Fog.LightScales.w > 0.5 && Blend > 0.0) {
         GpuSceneGlobals Globals = LoadGlobals();
         // History lives at cell centers (the jitter averages out over the cycle).
-        float2 PixelPos = min((float2(Id.xy) + 0.5) * float(Fog.TilePixels), Globals.ViewportSizeAndInv.xy - 0.5);
+        float2 PixelPos = min((float2(Id.xy) + 0.5) * float(Fog.TilePixels), Globals.ViewportSizeAndInverse.xy - 0.5);
         float Depth = SliceToDepth(Fog, float(Id.z) + 0.5);
         float3 ViewPos = PixelViewDirection(Globals, PixelPos) * Depth;
         float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPos, 1.0)).xyz;
         float3 PrevCoord;
         if (ReprojectFroxel(Globals, Fog, P, PrevCoord)) {
-            float4 History = SampleFroxels(Fog, Push.ScatterPrevBindless, PrevCoord);
+            float4 History = SampleFroxels(Fog, Push.ScatterPreviousBindless, PrevCoord);
             if (all(isfinite(History))) {
                 int3 Max = int3(int(Fog.GridX) - 1, int(Fog.GridY) - 1, int(Fog.GridZ) - 1);
                 float4 Sum = Current;
@@ -345,7 +345,7 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
             }
         }
     }
-    FroxelWriteBuffers[NonUniformResourceIndex(Push.ScatterCurrBindless)][Index] = Current;
+    FroxelWriteBuffers[NonUniformResourceIndex(Push.ScatterCurrentBindless)][Index] = Current;
 }
 
 [shader("compute")]
@@ -360,7 +360,7 @@ void IntegrateFroxels(uint3 Id : SV_DispatchThreadID) {
     float PrevDepth = SliceToDepth(Fog, 0.0);
     for (uint Z = 0u; Z < Fog.GridZ; ++Z) {
         uint Index = FroxelIndex(Fog, Id.x, Id.y, Z);
-        float4 Value = FroxelReadBuffers[NonUniformResourceIndex(Push.ScatterCurrBindless)][Index];
+        float4 Value = FroxelReadBuffers[NonUniformResourceIndex(Push.ScatterCurrentBindless)][Index];
         float NextDepth = SliceToDepth(Fog, float(Z + 1u));
         float Thickness = NextDepth - PrevDepth;
         PrevDepth = NextDepth;

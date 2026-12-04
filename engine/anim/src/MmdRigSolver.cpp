@@ -38,7 +38,7 @@ constexpr f32 IkConvergedM = 1e-5f;
 }
 
 // The hinge axis of a link whose limit leaves exactly one Euler axis free (a knee); -1 otherwise.
-[[nodiscard]] i32 HingeAxis(const asset::MmdIkLinkDesc& Link) noexcept {
+[[nodiscard]] i32 HingeAxis(const asset::MmdIkLinkDescription& Link) noexcept {
     if (!Link.HasLimit) {
         return -1;
     }
@@ -106,7 +106,7 @@ private:
 
 void ApplyAppend(
     const asset::SkeletonAssetData& Skeleton,
-    const asset::MmdAppendDesc& Append,
+    const asset::MmdAppendDescription& Append,
     std::span<JointLocalTransform> Poses,
     MmdSolveScratch& Scratch
 ) {
@@ -129,27 +129,28 @@ void ApplyAppend(
 }
 
 [[nodiscard]] f32 SolveIkChain(
-    const asset::MmdIkChainDesc& Chain,
+    const asset::MmdIkChainDescription& Chain,
     std::span<JointLocalTransform> Poses,
     MmdSolveScratch& Scratch,
-    PoseEvaluator& Eval
+    PoseEvaluator& Evaluator
 ) {
-    const core::Vec3 Goal = Eval.Position(Chain.IkJoint);
-    for (const asset::MmdIkLinkDesc& Link : Chain.Links) {
+    const core::Vec3 Goal = Evaluator.Position(Chain.IkJoint);
+    for (const asset::MmdIkLinkDescription& Link : Chain.Links) {
         Scratch.PlaneAngle[Link.Joint] = 0.0f;
         if (HingeAxis(Link) >= 0) {
             Poses[Link.Joint].Rotation = Scratch.BaseRotation[Link.Joint];
         }
     }
-    Eval.Invalidate();
+    Evaluator.Invalidate();
 
     for (u32 Iteration = 0; Iteration < Chain.LoopCount; ++Iteration) {
-        for (const asset::MmdIkLinkDesc& Link : Chain.Links) {
+        for (const asset::MmdIkLinkDescription& Link : Chain.Links) {
             if (Link.Joint == Chain.EffectorJoint) {
                 continue;
             }
-            const core::Mat4 Inverse = glm::inverse(Eval.Model(Link.Joint));
-            const core::Vec3 ToEffector = core::Vec3(Inverse * core::Vec4(Eval.Position(Chain.EffectorJoint), 1.0f));
+            const core::Mat4 Inverse = glm::inverse(Evaluator.Model(Link.Joint));
+            const core::Vec3 ToEffector =
+                core::Vec3(Inverse * core::Vec4(Evaluator.Position(Chain.EffectorJoint), 1.0f));
             const core::Vec3 ToGoal = core::Vec3(Inverse * core::Vec4(Goal, 1.0f));
             if (glm::dot(ToEffector, ToEffector) < 1e-12f || glm::dot(ToGoal, ToGoal) < 1e-12f) {
                 continue;
@@ -170,20 +171,20 @@ void ApplyAppend(
                 const f32 Forward = glm::dot(glm::angleAxis(Angle, Axis) * Effector, Target);
                 const f32 Backward = glm::dot(glm::angleAxis(-Angle, Axis) * Effector, Target);
                 f32 NewAngle = Scratch.PlaneAngle[Link.Joint] + ((Forward > Backward) ? Angle : -Angle);
-                const f32 Lo = Link.LimitMin[AxisIndex];
-                const f32 Hi = Link.LimitMax[AxisIndex];
-                if (Iteration == 0u && (NewAngle < Lo || NewAngle > Hi)) {
+                const f32 Low = Link.LimitMin[AxisIndex];
+                const f32 High = Link.LimitMax[AxisIndex];
+                if (Iteration == 0u && (NewAngle < Low || NewAngle > High)) {
                     // First step outside the hinge range: bend the allowed way instead (a straight knee).
-                    if (-NewAngle >= Lo && -NewAngle <= Hi) {
+                    if (-NewAngle >= Low && -NewAngle <= High) {
                         NewAngle = -NewAngle;
                     } else {
-                        const f32 Mid = 0.5f * (Lo + Hi);
+                        const f32 Mid = 0.5f * (Low + High);
                         if (std::abs(Mid - NewAngle) > std::abs(Mid + NewAngle)) {
                             NewAngle = -NewAngle;
                         }
                     }
                 }
-                NewAngle = std::clamp(NewAngle, Lo, Hi);
+                NewAngle = std::clamp(NewAngle, Low, High);
                 Scratch.PlaneAngle[Link.Joint] = NewAngle;
                 Poses[Link.Joint].Rotation =
                     glm::normalize(Scratch.BaseRotation[Link.Joint] * glm::angleAxis(NewAngle, Axis));
@@ -198,17 +199,17 @@ void ApplyAppend(
                 }
                 Poses[Link.Joint].Rotation = glm::normalize(Rotation);
             }
-            Eval.Invalidate();
+            Evaluator.Invalidate();
         }
-        if (glm::distance(Eval.Position(Chain.EffectorJoint), Goal) < IkConvergedM) {
+        if (glm::distance(Evaluator.Position(Chain.EffectorJoint), Goal) < IkConvergedM) {
             break;
         }
     }
     // Links keep their solved rotation as the base later append bones read.
-    for (const asset::MmdIkLinkDesc& Link : Chain.Links) {
+    for (const asset::MmdIkLinkDescription& Link : Chain.Links) {
         Scratch.BaseRotation[Link.Joint] = Poses[Link.Joint].Rotation;
     }
-    return glm::distance(Eval.Position(Chain.EffectorJoint), Goal);
+    return glm::distance(Evaluator.Position(Chain.EffectorJoint), Goal);
 }
 
 }  // namespace
@@ -246,11 +247,11 @@ void SolveMmdRig(
         Scratch.ChainOf[Rig.IkChains[Index].IkJoint] = static_cast<i32>(Index);
     }
 
-    PoseEvaluator Eval(Skeleton, Poses, Scratch);
-    for (const u32 Joint : Rig.EvalOrder) {
+    PoseEvaluator Evaluator(Skeleton, Poses, Scratch);
+    for (const u32 Joint : Rig.EvaluationOrder) {
         if (const i32 AppendIndex = Scratch.AppendOf[Joint]; AppendIndex >= 0) {
             ApplyAppend(Skeleton, Rig.Appends[static_cast<usize>(AppendIndex)], Poses, Scratch);
-            Eval.Invalidate();
+            Evaluator.Invalidate();
             ++Stats.AppendsApplied;
         }
         if (const i32 ChainIndex = Scratch.ChainOf[Joint]; ChainIndex >= 0) {
@@ -259,7 +260,7 @@ void SolveMmdRig(
                 ++Stats.IkChainsDisabled;
                 continue;
             }
-            const f32 Error = SolveIkChain(Rig.IkChains[ChainU], Poses, Scratch, Eval);
+            const f32 Error = SolveIkChain(Rig.IkChains[ChainU], Poses, Scratch, Evaluator);
             Stats.MaxIkErrorM = std::max(Stats.MaxIkErrorM, Error);
             ++Stats.IkChainsSolved;
         }
@@ -276,7 +277,7 @@ void SampleMmdIkEnabled(
     std::vector<u8>& OutEnabled
 ) {
     OutEnabled.assign(Rig.IkChains.size(), 1u);
-    for (const asset::AnimationChannelBinaryDesc& Channel : Clip.Channels) {
+    for (const asset::AnimationChannelBinaryDescription& Channel : Clip.Channels) {
         if (Channel.TargetProperty != asset::AnimationTargetProperty::IkEnabled || Channel.SampleCount == 0u ||
             Channel.ValueArity != 1u ||
             static_cast<u64>(Channel.FirstTimeIndex) + Channel.SampleCount > Clip.KeyframeTimes.size() ||

@@ -97,8 +97,8 @@ bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
     if (RawResponse.empty()) {
         return true;
     }
-    const nlohmann::json Resp = nlohmann::json::parse(RawResponse, nullptr, false);
-    if (Resp.is_discarded()) {
+    const nlohmann::json Response = nlohmann::json::parse(RawResponse, nullptr, false);
+    if (Response.is_discarded()) {
         return false;
     }
     const auto CheckSingle = [](const nlohmann::json& Item) -> bool {
@@ -115,15 +115,15 @@ bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
         return true;
     };
 
-    if (Resp.is_array()) {
-        for (const auto& Entry : Resp) {
+    if (Response.is_array()) {
+        for (const auto& Entry : Response) {
             if (!CheckSingle(Entry)) {
                 return false;
             }
         }
         return true;
     }
-    return CheckSingle(Resp);
+    return CheckSingle(Response);
 }
 
 }  // namespace
@@ -219,110 +219,110 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
         } else if (Arg == "--no-hot-reload") {
             Result.Options.EnableHotReload = false;
         } else if (Arg == "--hot-reload-poll-ms") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
             u32 IntervalMs = 0;
-            if (!ParseUnsigned(Val, IntervalMs)) {
+            if (!ParseUnsigned(Value, IntervalMs)) {
                 Result.Ok = false;
-                Result.ErrorMessage = std::format("Invalid integer for --hot-reload-poll-ms: '{}'", Val);
+                Result.ErrorMessage = std::format("Invalid integer for --hot-reload-poll-ms: '{}'", Value);
                 return Result;
             }
             Result.Options.HotReloadPollIntervalMs = IntervalMs;
         } else if (Arg == "--instance") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.InstanceName = std::string(Val);
+            Result.Options.InstanceName = std::string(Value);
         } else if (Arg == "--agent-token") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.AgentToken = std::string(Val);
+            Result.Options.AgentToken = std::string(Value);
         } else if (Arg == "--capture-dir") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.CaptureDirectory = std::string(Val);
+            Result.Options.CaptureDirectory = std::string(Value);
         } else if (Arg == "--content-root") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.ContentRootDirectory = std::string(Val);
+            Result.Options.ContentRootDirectory = std::string(Value);
         } else if (Arg == "--tuning") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.TuningConfigPath = std::string(Val);
+            Result.Options.TuningConfigPath = std::string(Value);
         } else if (Arg == "--scene") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
             Result.Options.SceneExplicit = true;
-            if (Val == "cube" || Val == "rotating_cube") {
+            if (Value == "cube" || Value == "rotating_cube") {
                 Result.Options.DemoScene = render::DemoSceneKind::RotatingCube;
                 Result.Options.StartEmptyWorldScene = false;
                 Result.Options.SceneFilePath.clear();
-            } else if (Val == "triangle" || Val == "tri") {
+            } else if (Value == "triangle" || Value == "tri") {
                 Result.Options.DemoScene = render::DemoSceneKind::Triangle;
                 Result.Options.StartEmptyWorldScene = false;
                 Result.Options.SceneFilePath.clear();
-            } else if (Val == "empty") {
+            } else if (Value == "empty") {
                 Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
                 Result.Options.StartEmptyWorldScene = true;
                 Result.Options.SceneFilePath.clear();
-            } else if (Val == "sandbox") {
+            } else if (Value == "sandbox") {
                 Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
                 Result.Options.StartEmptyWorldScene = false;
                 Result.Options.SceneFilePath = "engine://scenes/default_sandbox.scene.json";
-            } else if (Val.ends_with(".json")) {
+            } else if (Value.ends_with(".json")) {
                 Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
                 Result.Options.StartEmptyWorldScene = false;
-                Result.Options.SceneFilePath = std::string(Val);
+                Result.Options.SceneFilePath = std::string(Value);
             } else {
                 Result.Ok = false;
-                Result.ErrorMessage = std::format("Invalid --scene value: '{}'", Val);
+                Result.ErrorMessage = std::format("Invalid --scene value: '{}'", Value);
                 return Result;
             }
         } else if (Arg == "--capture") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.CapturePath = std::string(Val);
+            Result.Options.CapturePath = std::string(Value);
             if (Result.Options.Graphics == runtime::GraphicsMode::Auto) {
                 Result.Options.Graphics = runtime::GraphicsMode::Enabled;
             }
         } else if (Arg == "--golden") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.GoldenPath = std::string(Val);
+            Result.Options.GoldenPath = std::string(Value);
             if (Result.Options.Graphics == runtime::GraphicsMode::Auto) {
                 Result.Options.Graphics = runtime::GraphicsMode::Enabled;
             }
         } else if (Arg == "--diff-out") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.DiffOutputPath = std::string(Val);
+            Result.Options.DiffOutputPath = std::string(Value);
         } else if (Arg == "--agent-port") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            if (!ParseUnsigned(Val, Result.Options.AgentPort)) {
+            if (!ParseUnsigned(Value, Result.Options.AgentPort)) {
                 Result.Ok = false;
-                Result.ErrorMessage = std::format("Invalid port for --agent-port: '{}'", Val);
+                Result.ErrorMessage = std::format("Invalid port for --agent-port: '{}'", Value);
                 return Result;
             }
             Result.Options.EnableAgentIpc = true;
@@ -330,101 +330,101 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             Result.Options.EnableAgentIpc = true;
             Result.Options.AgentServeBlocking = true;
         } else if (Arg == "--connect-port") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            if (!ParseUnsigned(Val, Result.Options.ConnectPort) || Result.Options.ConnectPort == 0) {
+            if (!ParseUnsigned(Value, Result.Options.ConnectPort) || Result.Options.ConnectPort == 0) {
                 Result.Ok = false;
-                Result.ErrorMessage = std::format("Invalid port for --connect-port: '{}'", Val);
+                Result.ErrorMessage = std::format("Invalid port for --connect-port: '{}'", Value);
                 return Result;
             }
         } else if (Arg == "--rpc") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.InlineRpcCommands.emplace_back(Val);
+            Result.Options.InlineRpcCommands.emplace_back(Value);
         } else if (Arg == "--script") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.RpcScriptPath = std::string(Val);
+            Result.Options.RpcScriptPath = std::string(Value);
         } else if (Arg == "--mcp") {
             Result.Options.RunMcpStdio = true;
         } else if (Arg == "--inspect" || Arg == "--json") {
             Result.Options.PrintInspectJson = true;
         } else if (Arg == "--frames") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            if (!ParseUnsigned(Val, Result.Options.Frames)) {
+            if (!ParseUnsigned(Value, Result.Options.Frames)) {
                 Result.Ok = false;
-                Result.ErrorMessage = std::format("Invalid integer for --frames: '{}'", Val);
+                Result.ErrorMessage = std::format("Invalid integer for --frames: '{}'", Value);
                 return Result;
             }
             Result.Options.FramesExplicit = true;
         } else if (Arg == "--warmup-frames") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            if (!ParseUnsigned(Val, Result.Options.WarmupFrames)) {
+            if (!ParseUnsigned(Value, Result.Options.WarmupFrames)) {
                 Result.Ok = false;
-                Result.ErrorMessage = std::format("Invalid integer for --warmup-frames: '{}'", Val);
+                Result.ErrorMessage = std::format("Invalid integer for --warmup-frames: '{}'", Value);
                 return Result;
             }
         } else if (Arg == "--seed") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            if (!ParseUnsigned(Val, Result.Options.Seed)) {
+            if (!ParseUnsigned(Value, Result.Options.Seed)) {
                 Result.Ok = false;
-                Result.ErrorMessage = std::format("Invalid integer for --seed: '{}'", Val);
+                Result.ErrorMessage = std::format("Invalid integer for --seed: '{}'", Value);
                 return Result;
             }
         } else if (Arg == "--threads") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            if (!ParseUnsigned(Val, Result.Options.WorkerThreads)) {
+            if (!ParseUnsigned(Value, Result.Options.WorkerThreads)) {
                 Result.Ok = false;
-                Result.ErrorMessage = std::format("Invalid integer for --threads: '{}'", Val);
+                Result.ErrorMessage = std::format("Invalid integer for --threads: '{}'", Value);
                 return Result;
             }
         } else if (Arg == "--hz") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            if (!ParseDouble(Val, Result.Options.TickHz) || Result.Options.TickHz <= 0.0) {
+            if (!ParseDouble(Value, Result.Options.TickHz) || Result.Options.TickHz <= 0.0) {
                 Result.Ok = false;
-                Result.ErrorMessage = std::format("Invalid positive number for --hz: '{}'", Val);
+                Result.ErrorMessage = std::format("Invalid positive number for --hz: '{}'", Value);
                 return Result;
             }
         } else if (Arg == "--width") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            if (!ParseUnsigned(Val, Result.Options.Width) || Result.Options.Width == 0) {
+            if (!ParseUnsigned(Value, Result.Options.Width) || Result.Options.Width == 0) {
                 Result.Ok = false;
-                Result.ErrorMessage = std::format("Invalid width: '{}'", Val);
+                Result.ErrorMessage = std::format("Invalid width: '{}'", Value);
                 return Result;
             }
             Result.Options.WindowSizeExplicit = true;
         } else if (Arg == "--height") {
-            const auto Val = RequireValue(Arg);
+            const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            if (!ParseUnsigned(Val, Result.Options.Height) || Result.Options.Height == 0) {
+            if (!ParseUnsigned(Value, Result.Options.Height) || Result.Options.Height == 0) {
                 Result.Ok = false;
-                Result.ErrorMessage = std::format("Invalid height: '{}'", Val);
+                Result.ErrorMessage = std::format("Invalid height: '{}'", Value);
                 return Result;
             }
             Result.Options.WindowSizeExplicit = true;
@@ -569,7 +569,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
             return 1;
         }
 
-        const bool PrevConsole = core::Logger::IsConsoleEnabled();
+        const bool PreviousConsole = core::Logger::IsConsoleEnabled();
         core::Logger::SetConsoleEnabled(false);
 
         if (Parsed.Options.RunMcpStdio) {
@@ -579,34 +579,34 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
 #endif
             agent::McpServerBridge Bridge(Client);
             const int Rc = Bridge.RunStreamLoop(std::cin, std::cout);
-            core::Logger::SetConsoleEnabled(PrevConsole);
+            core::Logger::SetConsoleEnabled(PreviousConsole);
             return Rc;
         }
 
         int RemoteExit = 0;
-        for (const std::string& Cmd : BatchCommands) {
-            std::string Resp;
+        for (const std::string& Command : BatchCommands) {
+            std::string Response;
             std::string Error;
-            if (!Client.SendRawRequest(Cmd, Resp, Error)) {
+            if (!Client.SendRawRequest(Command, Response, Error)) {
                 std::cerr << "IPC error: " << Error << '\n';
-                core::Logger::SetConsoleEnabled(PrevConsole);
+                core::Logger::SetConsoleEnabled(PreviousConsole);
                 return 5;
             }
-            if (!Resp.empty()) {
-                std::cout << Resp << '\n';
+            if (!Response.empty()) {
+                std::cout << Response << '\n';
             }
-            if (!CheckRpcResponseSucceeded(Resp)) {
+            if (!CheckRpcResponseSucceeded(Response)) {
                 RemoteExit = 5;
             }
         }
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         return RemoteExit;
     }
 
     // 2. Local Runtime mode: silence stdout logging when structured JSON/MCP owns stdout.
     const bool StructuredStdout =
         Parsed.Options.PrintInspectJson || Parsed.Options.RunMcpStdio || !BatchCommands.empty();
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     if (StructuredStdout) {
         core::Logger::SetConsoleEnabled(false);
     }
@@ -628,7 +628,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     Config.Window.Width = Parsed.Options.Width;
     Config.Window.Height = Parsed.Options.Height;
     Config.Window.Maximized = Parsed.Options.Maximized;
-    Config.FixedTimestepSeconds = 1.0 / Parsed.Options.TickHz;
+    Config.FixedTimestepSec = 1.0 / Parsed.Options.TickHz;
     Config.RandomSeed = Parsed.Options.Seed;
     Config.WorkerThreads = Parsed.Options.WorkerThreads;
     // --frames is the measured frame count; warm-up frames run first and are excluded from timing stats.
@@ -639,7 +639,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
 
     runtime::Runtime EngineRuntime;
     if (!EngineRuntime.Initialize(Config)) {
-        core::Logger::SetConsoleEnabled(PrevConsole);
+        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_LOG_ERROR("CLI", "Failed to initialize PlanaEngine Runtime");
         return 1;
     }
@@ -654,7 +654,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         ActiveDevTools = std::make_unique<devtools::DevToolsSession>();
         if (!ActiveDevTools->Initialize(EngineRuntime)) {
             EngineRuntime.Shutdown();
-            core::Logger::SetConsoleEnabled(PrevConsole);
+            core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
         }
     }
@@ -682,7 +682,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
             }
 #endif
             EngineRuntime.Shutdown();
-            core::Logger::SetConsoleEnabled(PrevConsole);
+            core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
         }
     }
@@ -690,12 +690,12 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     // Execute inline/script JSON-RPC commands deterministically before/around frame loop.
     if (!BatchCommands.empty()) {
         agent::AgentDispatcher Dispatcher(EngineRuntime);
-        for (const std::string& Cmd : BatchCommands) {
-            const std::string Resp = Dispatcher.ExecuteRequestText(Cmd);
-            if (!Resp.empty()) {
-                std::cout << Resp << '\n';
+        for (const std::string& Command : BatchCommands) {
+            const std::string Response = Dispatcher.ExecuteRequestText(Command);
+            if (!Response.empty()) {
+                std::cout << Response << '\n';
             }
-            if (!CheckRpcResponseSucceeded(Resp)) {
+            if (!CheckRpcResponseSucceeded(Response)) {
                 ExitCode = 5;
                 break;
             }
@@ -777,13 +777,13 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     }
 
     if (EngineRuntime.IsGraphicsActive() && Parsed.Options.EnableValidation) {
-        const rhi::ValidationStats Val = EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
-        if (Val.ErrorCount > 0 || Val.WarningCount > 0) {
+        const rhi::ValidationStats Value = EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
+        if (Value.ErrorCount > 0 || Value.WarningCount > 0) {
             PLANA_LOG_ERROR(
                 "CLI",
                 "Vulkan Validation Layers reported {} errors, {} warnings",
-                Val.ErrorCount,
-                Val.WarningCount
+                Value.ErrorCount,
+                Value.WarningCount
             );
             if (ExitCode == 0) {
                 ExitCode = 4;
@@ -821,7 +821,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
             ExitCode = 1;
         }
     }
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
     return ExitCode;
 }
 

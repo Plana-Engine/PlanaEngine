@@ -13,12 +13,12 @@ public:
     Timer() noexcept;
 
     void Reset() noexcept;
-    f64 LapSeconds() noexcept;
+    f64 LapSec() noexcept;
 
-    [[nodiscard]] f64 ElapsedSeconds() const noexcept;
-    [[nodiscard]] f64 ElapsedMillis() const noexcept;
+    [[nodiscard]] f64 ElapsedSec() const noexcept;
+    [[nodiscard]] f64 ElapsedMs() const noexcept;
     [[nodiscard]] f64 ElapsedMicros() const noexcept;
-    [[nodiscard]] u64 ElapsedNanos() const noexcept;
+    [[nodiscard]] u64 ElapsedNs() const noexcept;
 
 private:
     Clock::time_point StartTime;
@@ -31,18 +31,18 @@ struct FixedStepResult {
 
 class FixedTimestepStepper {
 public:
-    explicit FixedTimestepStepper(f64 InStepSeconds = 1.0 / 60.0, u32 InMaxTicksPerFrame = 8) noexcept;
+    explicit FixedTimestepStepper(f64 InStepSec = 1.0 / 60.0, u32 InMaxTicksPerFrame = 8) noexcept;
 
     void Reset() noexcept;
-    void SetStepSeconds(f64 InStepSeconds) noexcept;
+    void SetStepSec(f64 InStepSec) noexcept;
 
-    FixedStepResult Advance(f64 FrameDeltaSeconds) noexcept;
+    FixedStepResult Advance(f64 FrameDeltaSec) noexcept;
 
-    [[nodiscard]] f64 GetStepSeconds() const noexcept {
-        return StepSeconds;
+    [[nodiscard]] f64 GetStepSec() const noexcept {
+        return StepSec;
     }
-    [[nodiscard]] f64 GetAccumulatorSeconds() const noexcept {
-        return AccumulatorSeconds;
+    [[nodiscard]] f64 GetAccumulatorSec() const noexcept {
+        return AccumulatorSec;
     }
     [[nodiscard]] u64 GetTotalTicks() const noexcept {
         return TotalTicks;
@@ -52,8 +52,8 @@ public:
     }
 
 private:
-    f64 StepSeconds = 1.0 / 60.0;
-    f64 AccumulatorSeconds = 0.0;
+    f64 StepSec = 1.0 / 60.0;
+    f64 AccumulatorSec = 0.0;
     u64 TotalTicks = 0;
     u32 MaxTicksPerFrame = 8;
 };

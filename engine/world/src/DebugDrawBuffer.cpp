@@ -46,9 +46,9 @@ void DebugDrawBuffer::AddWireBox(
     }};
 
     std::array<core::WorldPos64, 8> WorldCorners{};
-    for (usize Idx = 0; Idx < 8; ++Idx) {
-        const core::Vec3 Rotated = Rotation * LocalCorners[Idx];
-        WorldCorners[Idx] = Center.Translated(Rotated);
+    for (usize Index = 0; Index < 8; ++Index) {
+        const core::Vec3 Rotated = Rotation * LocalCorners[Index];
+        WorldCorners[Index] = Center.Translated(Rotated);
     }
 
     static constexpr std::array<std::pair<usize, usize>, 12> Edges = {{
@@ -79,12 +79,12 @@ void DebugDrawBuffer::AddWireSphere(
     bool DepthTest,
     u32 DurationFrames
 ) {
-    const u32 ClampedSegs = std::clamp<u32>(Segments, 6u, 64u);
+    const u32 ClampedSegments = std::clamp<u32>(Segments, 6u, 64u);
     const f32 TwoPi = glm::two_pi<f32>();
 
-    for (u32 Step = 0; Step < ClampedSegs; ++Step) {
-        const f32 Angle0 = TwoPi * (static_cast<f32>(Step) / static_cast<f32>(ClampedSegs));
-        const f32 Angle1 = TwoPi * (static_cast<f32>(Step + 1) / static_cast<f32>(ClampedSegs));
+    for (u32 Step = 0; Step < ClampedSegments; ++Step) {
+        const f32 Angle0 = TwoPi * (static_cast<f32>(Step) / static_cast<f32>(ClampedSegments));
+        const f32 Angle1 = TwoPi * (static_cast<f32>(Step + 1) / static_cast<f32>(ClampedSegments));
         const f32 Cos0 = std::cos(Angle0) * Radius;
         const f32 Sin0 = std::sin(Angle0) * Radius;
         const f32 Cos1 = std::cos(Angle1) * Radius;
@@ -140,24 +140,24 @@ void DebugDrawBuffer::AddWorldAxes(const core::WorldPos64& Origin, f32 AxisLengt
 }
 
 void DebugDrawBuffer::EndFrame() {
-    usize WriteIdx = 0;
-    for (usize ReadIdx = 0; ReadIdx < Lines.size(); ++ReadIdx) {
-        DebugLineCommand& Cmd = Lines[ReadIdx];
-        if (Cmd.RemainingFrames == 0) {
+    usize WriteIndex = 0;
+    for (usize ReadIndex = 0; ReadIndex < Lines.size(); ++ReadIndex) {
+        DebugLineCommand& Command = Lines[ReadIndex];
+        if (Command.RemainingFrames == 0) {
             // Persistent primitive.
-            if (WriteIdx != ReadIdx) {
-                Lines[WriteIdx] = Cmd;
+            if (WriteIndex != ReadIndex) {
+                Lines[WriteIndex] = Command;
             }
-            ++WriteIdx;
-        } else if (Cmd.RemainingFrames > 1) {
-            --Cmd.RemainingFrames;
-            if (WriteIdx != ReadIdx) {
-                Lines[WriteIdx] = Cmd;
+            ++WriteIndex;
+        } else if (Command.RemainingFrames > 1) {
+            --Command.RemainingFrames;
+            if (WriteIndex != ReadIndex) {
+                Lines[WriteIndex] = Command;
             }
-            ++WriteIdx;
+            ++WriteIndex;
         }
     }
-    Lines.resize(WriteIdx);
+    Lines.resize(WriteIndex);
 }
 
 void DebugDrawBuffer::Clear() noexcept {

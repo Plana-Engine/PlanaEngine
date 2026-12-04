@@ -19,11 +19,11 @@ struct ScreenOcclusionPushConstants {
     uint SourceBindless;  // raw occlusion (DenoiseMain)
     uint Flags;           // ScreenOcclusionFlag* bits
     uint NoiseFrame;      // advances the sample pattern each frame (0 without TAA)
-    float2 InvResolution;
+    float2 InverseResolution;
     float NearPlane;
     float FarPlane;
-    float TanHalfFovX;
-    float TanHalfFovY;
+    float TangentHalfFovX;
+    float TangentHalfFovY;
     float AoRadiusM;
     float AoFalloffRange; // fraction of AoRadiusM
     float AoPower;
@@ -72,11 +72,11 @@ float ViewDepthFromDevice(float DeviceDepth) {
 
 float3 ViewPosFromUv(float2 Uv, float ViewZ) {
     float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0) - Push.JitterNdc;
-    return float3(Ndc.x * Push.TanHalfFovX * ViewZ, Ndc.y * Push.TanHalfFovY * ViewZ, ViewZ);
+    return float3(Ndc.x * Push.TangentHalfFovX * ViewZ, Ndc.y * Push.TangentHalfFovY * ViewZ, ViewZ);
 }
 
 float2 UvFromViewPos(float3 P) {
-    float2 Ndc = float2(P.x / (P.z * Push.TanHalfFovX), P.y / (P.z * Push.TanHalfFovY)) + Push.JitterNdc;
+    float2 Ndc = float2(P.x / (P.z * Push.TangentHalfFovX), P.y / (P.z * Push.TangentHalfFovY)) + Push.JitterNdc;
     return float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
 }
 
@@ -87,8 +87,8 @@ float3 LoadViewPos(float2 Uv) {
 // Normal from the depth of the 4 neighbors, taking on each axis the side whose depth is closer to the center so
 // silhouette edges do not bend the normal.
 float3 ReconstructViewNormal(float2 Uv, float3 P) {
-    float2 Px = float2(Push.InvResolution.x, 0.0);
-    float2 Py = float2(0.0, Push.InvResolution.y);
+    float2 Px = float2(Push.InverseResolution.x, 0.0);
+    float2 Py = float2(0.0, Push.InverseResolution.y);
     float3 Left = LoadViewPos(Uv - Px);
     float3 Right = LoadViewPos(Uv + Px);
     float3 Up = LoadViewPos(Uv - Py);
@@ -96,11 +96,11 @@ float3 ReconstructViewNormal(float2 Uv, float3 P) {
     float3 Dx = (abs(Right.z - P.z) < abs(P.z - Left.z)) ? (Right - P) : (P - Left);
     float3 DyDown = (abs(Down.z - P.z) < abs(P.z - Up.z)) ? (Down - P) : (P - Up);
     float3 N = cross(DyDown, Dx);
-    float LenSq = dot(N, N);
-    if (LenSq < 1e-20) {
+    float LengthSquared = dot(N, N);
+    if (LengthSquared < 1e-20) {
         return normalize(-P);
     }
-    N *= rsqrt(LenSq);
+    N *= rsqrt(LengthSquared);
     return (dot(N, P) > 0.0) ? -N : N; // face the camera
 }
 
@@ -121,7 +121,7 @@ float FastAcos(float X) {
 
 float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
     float3 V = normalize(-P);
-    float PixelSizeAtDepth = P.z * Push.TanHalfFovY * 2.0 * Push.InvResolution.y;
+    float PixelSizeAtDepth = P.z * Push.TangentHalfFovY * 2.0 * Push.InverseResolution.y;
     float ScreenRadiusPx = Push.AoRadiusM / max(PixelSizeAtDepth, 1e-6);
     if (ScreenRadiusPx < 1.3) {
         return 1.0;
@@ -157,7 +157,7 @@ float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
             float S = (float(Step) + Noise.y) / float(StepCount);
             S = S * S + MinS;
             float2 OffsetPx = round(Omega * S);
-            float2 OffsetUv = OffsetPx * Push.InvResolution;
+            float2 OffsetUv = OffsetPx * Push.InverseResolution;
 
             float3 Delta0 = LoadViewPos(Uv + OffsetUv) - P;
             float3 Delta1 = LoadViewPos(Uv - OffsetUv) - P;
@@ -199,7 +199,7 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
     }
     float2 StartUv = UvFromViewPos(P);
     float2 EndUv = UvFromViewPos(RayEnd);
-    float RayPixels = length((EndUv - StartUv) / Push.InvResolution);
+    float RayPixels = length((EndUv - StartUv) / Push.InverseResolution);
     if (RayPixels < 1.0) {
         return 1.0;
     }
@@ -232,7 +232,7 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
 [shader("fragment")]
 float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
     uint2 Pixel = uint2(Input.Position.xy);
-    float2 Uv = (float2(Pixel) + 0.5) * Push.InvResolution;
+    float2 Uv = (float2(Pixel) + 0.5) * Push.InverseResolution;
     float DeviceDepth = SampleDeviceDepth(Uv);
     if (DeviceDepth >= 1.0) {
         return float4(1.0, 1.0, 0.0, 0.0); // sky
@@ -250,7 +250,7 @@ float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
 [shader("fragment")]
 float4 DenoiseMain(FullscreenOutput Input) : SV_Target0 {
     int2 Pixel = int2(Input.Position.xy);
-    float2 Uv = (float2(Pixel) + 0.5) * Push.InvResolution;
+    float2 Uv = (float2(Pixel) + 0.5) * Push.InverseResolution;
     float CenterZ = ViewDepthFromDevice(SampleDeviceDepth(Uv));
     float DepthTolerance = max(CenterZ * 0.03, 0.01);
 
@@ -258,7 +258,7 @@ float4 DenoiseMain(FullscreenOutput Input) : SV_Target0 {
     float WeightSum = 0.0;
     for (int Dy = -2; Dy <= 1; ++Dy) {
         for (int Dx = -2; Dx <= 1; ++Dx) {
-            float2 TapUv = (float2(Pixel + int2(Dx, Dy)) + 0.5) * Push.InvResolution;
+            float2 TapUv = (float2(Pixel + int2(Dx, Dy)) + 0.5) * Push.InverseResolution;
             float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapUv));
             float Weight = saturate(1.0 - abs(TapZ - CenterZ) / DepthTolerance) + 1e-3;
             Sum += BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].SampleLevel(TapUv, 0.0).rg * Weight;

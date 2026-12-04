@@ -7,8 +7,8 @@
 #include <unordered_map>
 #include <vector>
 
-#include "plana/anim/AnimComponents.h"
-#include "plana/anim/AnimTypes.h"
+#include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationTypes.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -22,20 +22,20 @@ struct BlendSpaceSample2D {
     f32 PlaybackScale = 1.0f;
 };
 
-struct AnimNotifyTriggerDesc {
+struct AnimationNotifyTriggerDescription {
     std::string EventName;
     f32 NormalizedPhase = 0.0f;
     f32 MinSpeedMps = 0.25f;
 };
 
-struct AnimStateClipDesc {
+struct AnimationStateClipDescription {
     std::string ClipPath;
     bool Looping = false;
     bool ExtractRootMotion = false;
     std::string OnFinishState;
 };
 
-struct AnimUpperLayerDesc {
+struct AnimationUpperLayerDescription {
     std::string Name;
     std::string ClipPath;
     bool Additive = false;
@@ -44,18 +44,18 @@ struct AnimUpperLayerDesc {
     f32 ChestFeatherWeight = 0.85f;
 };
 
-struct AnimGraphProfile {
+struct AnimationGraphProfile {
     std::string Name = "default";
     std::vector<BlendSpaceSample2D> LocomotionSamples2D;
-    std::vector<AnimNotifyTriggerDesc> LocomotionNotifies;
-    std::unordered_map<std::string, AnimStateClipDesc> StateClips;
-    std::unordered_map<std::string, AnimUpperLayerDesc> UpperBodyLayers;
+    std::vector<AnimationNotifyTriggerDescription> LocomotionNotifies;
+    std::unordered_map<std::string, AnimationStateClipDescription> StateClips;
+    std::unordered_map<std::string, AnimationUpperLayerDescription> UpperBodyLayers;
 };
 
 // Declarative Live-Tuned Animation Graph store (.animgraph.json) supporting hot-reload & Agent RPC.
-class AnimGraphStore {
+class AnimationGraphStore {
 public:
-    AnimGraphStore();
+    AnimationGraphStore();
 
     [[nodiscard]] bool LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
     [[nodiscard]] bool LoadFromJsonString(std::string_view JsonText);
@@ -63,7 +63,7 @@ public:
 
     [[nodiscard]] bool PatchFromJson(const nlohmann::json& Patch, std::string& OutError);
 
-    [[nodiscard]] const AnimGraphProfile* FindProfile(std::string_view ProfileName) const noexcept;
+    [[nodiscard]] const AnimationGraphProfile* FindProfile(std::string_view ProfileName) const noexcept;
     [[nodiscard]] u64 GetRevision() const noexcept {
         return Revision;
     }
@@ -71,7 +71,7 @@ public:
 
 private:
     std::string DefaultProfileName = "default";
-    std::unordered_map<std::string, AnimGraphProfile> Profiles;
+    std::unordered_map<std::string, AnimationGraphProfile> Profiles;
     u64 Revision = 1;
 };
 
@@ -102,6 +102,6 @@ void ApplyUpperBodyLayerBlend(
     std::span<const JointLocalTransform> OptionalAdditiveRefPose = {}
 );
 
-[[nodiscard]] const char* LocomotionAnimStateToKey(LocomotionAnimState State) noexcept;
+[[nodiscard]] const char* LocomotionAnimationStateToKey(LocomotionAnimationState State) noexcept;
 
 }  // namespace plana::anim

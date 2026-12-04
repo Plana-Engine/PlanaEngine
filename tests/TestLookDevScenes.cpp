@@ -39,17 +39,17 @@ using namespace plana;
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeLookDevConfig(std::string_view Preset, u32 Width, u32 Height) {
-    runtime::RuntimeConfig Cfg{};
-    Cfg.InstanceName = "plana-lookdev-test";
-    Cfg.Mode = runtime::RuntimeMode::Headless;
-    Cfg.Graphics = runtime::GraphicsMode::Enabled;
-    Cfg.EnableGpuValidation = true;
-    Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = GetContentDirectory().string();
-    Cfg.InitialScenePath = "engine://scenes/lookdev_" + std::string(Preset) + ".scene.json";
-    Cfg.Window.Width = Width;
-    Cfg.Window.Height = Height;
-    return Cfg;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-lookdev-test";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/lookdev_" + std::string(Preset) + ".scene.json";
+    Config.Window.Width = Width;
+    Config.Window.Height = Height;
+    return Config;
 }
 
 constexpr std::array<std::string_view, 3> Presets = {"day", "night", "indoor"};
@@ -69,23 +69,23 @@ constexpr std::array<std::string_view, 4> Shots = {"Shot_Full", "Shot_Face", "Sh
 
 void MakePrimary(world::World& World, std::string_view Shot) {
     for (const std::string_view Name : Shots) {
-        auto* Cam = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
-        REQUIRE(Cam != nullptr);
-        Cam->Primary = (Name == Shot);
+        auto* Camera = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
+        REQUIRE(Camera != nullptr);
+        Camera->Primary = (Name == Shot);
     }
 }
 
 }  // namespace
 
 TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed", "[render][lookdev]") {
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     for (const std::string_view Preset : Presets) {
         DYNAMIC_SECTION("Preset " << Preset) {
             runtime::Runtime Engine;
             if (!Engine.Initialize(MakeLookDevConfig(Preset, 160, 90))) {
-                core::Logger::SetConsoleEnabled(PrevConsole);
+                core::Logger::SetConsoleEnabled(PreviousConsole);
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping look-dev scene test");
             }
             REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -94,9 +94,9 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
             // Exactly one primary camera (Shot_Full), so opening the scene in a window starts on the full shot.
             u32 PrimaryCount = 0;
             for (const std::string_view Name : Shots) {
-                const auto* Cam = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
-                REQUIRE(Cam != nullptr);
-                PrimaryCount += Cam->Primary ? 1u : 0u;
+                const auto* Camera = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
+                REQUIRE(Camera != nullptr);
+                PrimaryCount += Camera->Primary ? 1u : 0u;
             }
             CHECK(PrimaryCount == 1u);
             CHECK(World.FindEntityByName("LookDevKit").IsValid());
@@ -119,7 +119,7 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
             CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
         }
     }
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][golden]") {
@@ -133,7 +133,7 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
         {.Preset = "night", .Shot = "Shot_Face", .Golden = "lookdev_night_face_320x240.png"},
     }};
     const bool Capture = test::IsGoldenCaptureRequested();
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     for (const GoldenShot& Item : Goldens) {
@@ -141,21 +141,21 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
             const std::filesystem::path GoldenPath = GetGoldenDirectory() / Item.Golden;
             const bool Exists = std::filesystem::exists(GoldenPath);
             if (!Exists && !Capture) {
-                core::Logger::SetConsoleEnabled(PrevConsole);
+                core::Logger::SetConsoleEnabled(PreviousConsole);
                 SKIP("Golden not captured yet (set PLANA_CAPTURE_GOLDENS=1 on the reference PC): " << Item.Golden);
             }
             runtime::Runtime Engine;
             if (!Engine.Initialize(MakeLookDevConfig(Item.Preset, 320, 240))) {
-                core::Logger::SetConsoleEnabled(PrevConsole);
+                core::Logger::SetConsoleEnabled(PreviousConsole);
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping look-dev goldens");
             }
             MakePrimary(Engine.GetWorld(), Item.Shot);
             // Fixed tick count: the idle pose and SpringBone state are deterministic, TAA / AO history settles.
             REQUIRE(Engine.StepFrames(8) == 8ULL);
-            render::Renderer* Ren = Engine.GetRenderer();
-            REQUIRE(Ren != nullptr);
-            CHECK(Ren->GetLastFrameStats().ToonInstances > 0u);
-            CHECK(Ren->GetLastFrameStats().OutlineInstances > 0u);
+            render::Renderer* TargetRenderer = Engine.GetRenderer();
+            REQUIRE(TargetRenderer != nullptr);
+            CHECK(TargetRenderer->GetLastFrameStats().ToonInstances > 0u);
+            CHECK(TargetRenderer->GetLastFrameStats().OutlineInstances > 0u);
 
             render::ImageRgba8 Captured{};
             REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
@@ -168,16 +168,16 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
                 REQUIRE(render::LoadPng(GoldenPath.string(), Expected));
                 render::GoldenDiffThresholds Thresholds{};
                 Thresholds.MaxRmse = 0.03;
-                Thresholds.MinSsim = Ren->GetDevice().GetProperties().IsSoftwareRasterizer ? 0.94 : 0.96;
+                Thresholds.MinSsim = TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer ? 0.94 : 0.96;
                 const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
                 INFO(Item.Golden << " RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
                 CHECK(Diff.Passed);
             }
-            const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
-            CHECK(Val.ErrorCount == 0u);
-            CHECK(Val.WarningCount == 0u);
+            const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+            CHECK(Value.ErrorCount == 0u);
+            CHECK(Value.WarningCount == 0u);
             Engine.Shutdown();
         }
     }
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

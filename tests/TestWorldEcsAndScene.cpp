@@ -9,9 +9,9 @@
 #include <utility>
 #include <vector>
 
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/anim/AnimGraph.h"
+#include "plana/anim/AnimationGraph.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Log.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
@@ -37,25 +37,25 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     // Instance isolation: entities in WorldA never appear in WorldB.
     std::vector<plana::world::EntityId> Handles;
     Handles.reserve(2000);
-    for (plana::u32 Idx = 0; Idx < 2000; ++Idx) {
-        const auto Ent = WorldA.CreateEntity("Entity_" + std::to_string(Idx));
-        auto& Transform = WorldA.AddOrReplace<plana::world::TransformComponent>(Ent);
-        Transform.Position = plana::core::WorldPos64{static_cast<double>(Idx), 1.0, -2.0};
-        if ((Idx % 2u) == 0u) {
-            auto& Motion = WorldA.AddOrReplace<plana::world::KinematicMotionComponent>(Ent);
+    for (plana::u32 Index = 0; Index < 2000; ++Index) {
+        const auto Entity = WorldA.CreateEntity("Entity_" + std::to_string(Index));
+        auto& Transform = WorldA.AddOrReplace<plana::world::TransformComponent>(Entity);
+        Transform.Position = plana::core::WorldPos64{static_cast<double>(Index), 1.0, -2.0};
+        if ((Index % 2u) == 0u) {
+            auto& Motion = WorldA.AddOrReplace<plana::world::KinematicMotionComponent>(Entity);
             Motion.LinearVelocity = plana::core::Vec3{1.0f, 0.0f, 0.0f};
         }
-        Handles.push_back(Ent);
+        Handles.push_back(Entity);
     }
 
     REQUIRE(WorldA.GetAliveEntityCount() == 2000);
     REQUIRE(WorldB.GetAliveEntityCount() == 0);
 
     // Destroy odd entities and verify generational invalidation + slot recycling.
-    for (plana::usize Idx = 1; Idx < Handles.size(); Idx += 2) {
-        REQUIRE(WorldA.DestroyEntity(Handles[Idx]));
-        REQUIRE_FALSE(WorldA.IsAlive(Handles[Idx]));
-        REQUIRE(WorldA.TryGet<plana::world::TransformComponent>(Handles[Idx]) == nullptr);
+    for (plana::usize Index = 1; Index < Handles.size(); Index += 2) {
+        REQUIRE(WorldA.DestroyEntity(Handles[Index]));
+        REQUIRE_FALSE(WorldA.IsAlive(Handles[Index]));
+        REQUIRE(WorldA.TryGet<plana::world::TransformComponent>(Handles[Index]) == nullptr);
     }
     REQUIRE(WorldA.GetAliveEntityCount() == 1000);
 
@@ -73,14 +73,14 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
 }
 
 TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot-Reload", "[world][scene][hotreload]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
-    const std::filesystem::path TempContent = plana::test::MakeUniqueTempPath("plana_m2_hotreload_test");
+    const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath("plana_m2_hotreload_test");
     std::error_code Ec;
-    std::filesystem::remove_all(TempContent, Ec);
-    std::filesystem::create_directories(TempContent / "scenes", Ec);
-    std::filesystem::create_directories(TempContent / "config", Ec);
+    std::filesystem::remove_all(TemporaryContent, Ec);
+    std::filesystem::create_directories(TemporaryContent / "scenes", Ec);
+    std::filesystem::create_directories(TemporaryContent / "config", Ec);
 
     // Build a world with parent-child hierarchy at large 250 km world coordinates.
     plana::world::World SourceWorld(0xBEEFULL);
@@ -113,12 +113,12 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
 
     // Boot Runtime with initial .scene.json and .tuning.json and verify zero-restart Hot-Reload.
     plana::runtime::Runtime EngineRuntime;
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Cfg.ContentRootDirectory = TempContent.generic_string();
-    Cfg.EnableHotReload = true;
-    REQUIRE(EngineRuntime.Initialize(Cfg));
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.ContentRootDirectory = TemporaryContent.generic_string();
+    Config.EnableHotReload = true;
+    REQUIRE(EngineRuntime.Initialize(Config));
 
     REQUIRE(
         plana::world::SceneSerializer::SaveSceneFile(
@@ -136,9 +136,9 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
 
     // Edit scene JSON on disk (update ConvoyLead tint color + add a third entity) and tuning JSON.
     nlohmann::json EditedScene = FirstSave;
-    for (nlohmann::json& EntJson : EditedScene["entities"]) {
-        if (EntJson["name"] == "ConvoyLead") {
-            EntJson["components"]["StaticMesh"]["tint_color"] = {0.1, 0.9, 0.3, 1.0};
+    for (nlohmann::json& EntityJson : EditedScene["entities"]) {
+        if (EntityJson["name"] == "ConvoyLead") {
+            EntityJson["components"]["StaticMesh"]["tint_color"] = {0.1, 0.9, 0.3, 1.0};
         }
     }
     EditedScene["entities"].push_back({
@@ -175,33 +175,33 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetTuning().GetCustomParams()["weather"] == "rain");
 
     // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
-    const auto CamEnt = EngineRuntime.GetWorld().CreateEntity("FarCam");
-    auto& CamTransform = EngineRuntime.GetWorld().AddOrReplace<plana::world::TransformComponent>(CamEnt);
-    CamTransform.Position = plana::core::WorldPos64{250000.0, 123.0, -179992.0};
-    CamTransform.SetLookAt(plana::core::WorldPos64{250000.0, 120.0, -180000.0});
-    EngineRuntime.GetWorld().AddOrReplace<plana::world::CameraComponent>(CamEnt);
+    const auto CameraEntity = EngineRuntime.GetWorld().CreateEntity("FarCamera");
+    auto& CameraTransform = EngineRuntime.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity);
+    CameraTransform.Position = plana::core::WorldPos64{250000.0, 123.0, -179992.0};
+    CameraTransform.SetLookAt(plana::core::WorldPos64{250000.0, 120.0, -180000.0});
+    EngineRuntime.GetWorld().AddOrReplace<plana::world::CameraComponent>(CameraEntity);
 
     const plana::render::RenderScene Extracted = EngineRuntime.BuildWorldRenderScene();
     REQUIRE(Extracted.Objects.size() == 2);
     // Built-in primitives: the procedural atlas draws them, the checker key picks the default checker material,
     // and an empty material is the default solid one.
-    for (const plana::render::RenderObject& Obj : Extracted.Objects) {
-        REQUIRE(Obj.CookedMeshPath.empty());
-        REQUIRE(Obj.MaterialOverridePath.empty());
-        const bool IsSphere = (Obj.MeshKind == plana::render::RenderMeshKind::Sphere);
-        REQUIRE((IsSphere || Obj.MeshKind == plana::render::RenderMeshKind::Box));
-        REQUIRE(Obj.UseBindlessChecker == IsSphere);
+    for (const plana::render::RenderObject& Object : Extracted.Objects) {
+        REQUIRE(Object.CookedMeshPath.empty());
+        REQUIRE(Object.MaterialOverridePath.empty());
+        const bool IsSphere = (Object.MeshKind == plana::render::RenderMeshKind::Sphere);
+        REQUIRE((IsSphere || Object.MeshKind == plana::render::RenderMeshKind::Box));
+        REQUIRE(Object.UseBindlessChecker == IsSphere);
     }
     REQUIRE_FALSE(Extracted.UsePbrPipeline);
-    const plana::core::Mat4 RelModel =
+    const plana::core::Mat4 RelativeModel =
         Extracted.Objects[0].BuildCameraRelativeModelMatrix(Extracted.Camera.WorldOrigin);
-    REQUIRE(std::abs(RelModel[3][0]) < 10.0f);
-    REQUIRE(std::abs(RelModel[3][1]) < 10.0f);
-    REQUIRE(std::abs(RelModel[3][2]) < 20.0f);
+    REQUIRE(std::abs(RelativeModel[3][0]) < 10.0f);
+    REQUIRE(std::abs(RelativeModel[3][1]) < 10.0f);
+    REQUIRE(std::abs(RelativeModel[3][2]) < 20.0f);
 
     EngineRuntime.Shutdown();
-    std::filesystem::remove_all(TempContent, Ec);
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    std::filesystem::remove_all(TemporaryContent, Ec);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y", "[world][convention]") {
@@ -238,7 +238,7 @@ TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y"
     plana::world::World SceneWorld;
     std::string Error;
     const nlohmann::json V1Camera = nlohmann::json::parse(R"({"schema_version": 1, "entities": [
-        {"uuid": "00000000-0000-4000-8000-00000000c001", "name": "OldCam",
+        {"uuid": "00000000-0000-4000-8000-00000000c001", "name": "OldCamera",
          "components": {"Camera": {}, "Transform": {"rotation": [1.0, 0.0, 0.0, 0.0]}}}]})");
     CHECK_FALSE(plana::world::SceneSerializer::LoadFromJson(SceneWorld, V1Camera, Error));
     CHECK(Error.find("no longer supported") != std::string::npos);
@@ -249,13 +249,13 @@ TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y"
 
     // v1 identity camera (looked down -Z) migrated by q * (0, 0, 1, 0) keeps looking down world -Z.
     const nlohmann::json V2Camera = nlohmann::json::parse(R"({"schema_version": 2, "entities": [
-        {"uuid": "00000000-0000-4000-8000-00000000c003", "name": "NewCam",
+        {"uuid": "00000000-0000-4000-8000-00000000c003", "name": "NewCamera",
          "components": {"Camera": {}, "Transform": {"rotation": [0.0, 0.0, 1.0, 0.0]}}}]})");
     REQUIRE(plana::world::SceneSerializer::LoadFromJson(SceneWorld, V2Camera, Error));
-    const auto* CamTransform =
-        SceneWorld.TryGet<plana::world::TransformComponent>(SceneWorld.FindEntityByName("NewCam"));
-    REQUIRE(CamTransform != nullptr);
-    CHECK(Near(CamTransform->GetForward(), Vec3{0.0f, 0.0f, -1.0f}));
+    const auto* CameraTransform =
+        SceneWorld.TryGet<plana::world::TransformComponent>(SceneWorld.FindEntityByName("NewCamera"));
+    REQUIRE(CameraTransform != nullptr);
+    CHECK(Near(CameraTransform->GetForward(), Vec3{0.0f, 0.0f, -1.0f}));
     CHECK(
         plana::world::SceneSerializer::SaveToJson(SceneWorld).at("schema_version") ==
         plana::world::SceneSerializer::CurrentSchemaVersion
@@ -308,12 +308,12 @@ struct CustomQuestMarkerComponent {
     plana::f32 TriggerRadius = 5.0f;
 
     [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
-        static const plana::core::TypeDescriptor Desc =
+        static const plana::core::TypeDescriptor Description =
             plana::core::TypeBuilder<CustomQuestMarkerComponent>("QuestMarker")
                 .Field("QuestStage", &CustomQuestMarkerComponent::QuestStage)
                 .Field("TriggerRadius", &CustomQuestMarkerComponent::TriggerRadius)
                 .Build();
-        return Desc;
+        return Description;
     }
 };
 
@@ -354,14 +354,14 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     Marker.TriggerRadius = 12.5f;
 
     std::string Error;
-    const nlohmann::json InvalidMultiCompPatch = {
+    const nlohmann::json InvalidMultiComponentPatch = {
         {"QuestMarker", {{"quest_stage", 99}}},
         {"NonExistentComponent", {{"foo", 1}}},
     };
-    REQUIRE_FALSE(WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiCompPatch, Error));
+    REQUIRE_FALSE(WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiComponentPatch, Error));
     REQUIRE(WorldA.TryGet<CustomQuestMarkerComponent>(Reallocated)->QuestStage == 3);
 
-    REQUIRE_FALSE(WorldA.RemoveEntityComponentsByName(Reallocated, {"QuestMarker", "UnknownComp"}, Error));
+    REQUIRE_FALSE(WorldA.RemoveEntityComponentsByName(Reallocated, {"QuestMarker", "UnknownComponent"}, Error));
     REQUIRE(WorldA.Has<CustomQuestMarkerComponent>(Reallocated));
 
     // 4. SceneSerializer supports custom registered components, rejects duplicate UUIDs, and
@@ -386,9 +386,9 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE(WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position.X == Catch::Approx(42.0));
 
     // Duplicate explicit UUIDs in a scene file must be rejected cleanly without wiping WorldB.
-    nlohmann::json DupUuidScene = SavedScene;
-    DupUuidScene["entities"].push_back(SavedScene["entities"][0]);
-    REQUIRE_FALSE(plana::world::SceneSerializer::LoadFromJson(WorldB, DupUuidScene, Error));
+    nlohmann::json DuplicateUuidScene = SavedScene;
+    DuplicateUuidScene["entities"].push_back(SavedScene["entities"][0]);
+    REQUIRE_FALSE(plana::world::SceneSerializer::LoadFromJson(WorldB, DuplicateUuidScene, Error));
     REQUIRE(WorldB.GetAliveEntityCount() == 1);
 }
 
@@ -417,7 +417,7 @@ TEST_CASE(
     "auto-FlushCommands, and EntityRef camera targets",
     "[world][ecs][agent][guardrails]"
 ) {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     // 1. CloneRegisteredComponentsTo must populate PoolsByType so typed C++ TryGet/AddOrReplace
@@ -429,15 +429,15 @@ TEST_CASE(
         plana::world::World ClonedWorld(0x5678ULL);
         SourceWorld.CloneRegisteredComponentsTo(ClonedWorld);
 
-        const auto Ent = ClonedWorld.CreateEntity("ClonedQuestEntity");
+        const auto Entity = ClonedWorld.CreateEntity("ClonedQuestEntity");
         std::string Error;
         REQUIRE(ClonedWorld.ApplyEntityComponentsJson(
-            Ent,
+            Entity,
             {{"QuestMarker", {{"quest_stage", 5}, {"trigger_radius", 9.25f}}}},
             Error
         ));
 
-        const auto* TypedPtr = ClonedWorld.TryGet<CustomQuestMarkerComponent>(Ent);
+        const auto* TypedPtr = ClonedWorld.TryGet<CustomQuestMarkerComponent>(Entity);
         REQUIRE(TypedPtr != nullptr);
         CHECK(TypedPtr->QuestStage == 5);
         CHECK(TypedPtr->TriggerRadius == Catch::Approx(9.25f));
@@ -451,14 +451,14 @@ TEST_CASE(
         // Verify nested EachDeterministic tracks IterationLockDepth cleanly.
         REQUIRE_FALSE(ClonedWorld.IsIterating());
         plana::u32 VisitedPairs = 0;
-        ClonedWorld.EachDeterministic<CustomQuestMarkerComponent>([&](plana::world::EntityId OuterEnt,
-                                                                      CustomQuestMarkerComponent& OuterComp) {
+        ClonedWorld.EachDeterministic<CustomQuestMarkerComponent>([&](plana::world::EntityId OuterEntity,
+                                                                      CustomQuestMarkerComponent& OuterComponent) {
             CHECK(ClonedWorld.IsIterating());
-            OuterComp.QuestStage += 1;
-            ClonedWorld.EachDeterministic<CustomQuestMarkerComponent>([&](plana::world::EntityId InnerEnt,
+            OuterComponent.QuestStage += 1;
+            ClonedWorld.EachDeterministic<CustomQuestMarkerComponent>([&](plana::world::EntityId InnerEntity,
                                                                           const CustomQuestMarkerComponent&) {
                 CHECK(ClonedWorld.IsIterating());
-                if (OuterEnt != InnerEnt) {
+                if (OuterEntity != InnerEntity) {
                     ++VisitedPairs;
                 }
             });
@@ -472,15 +472,15 @@ TEST_CASE(
     //    entity.patch and SceneSerializer reject read-only/transient field writes atomically.
     {
         plana::runtime::Runtime Engine;
-        plana::runtime::RuntimeConfig Cfg{};
-        Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-        Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-        Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
-        REQUIRE(Engine.Initialize(Cfg));
+        plana::runtime::RuntimeConfig Config{};
+        Config.Mode = plana::runtime::RuntimeMode::Headless;
+        Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+        Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+        REQUIRE(Engine.Initialize(Config));
 
         plana::agent::AgentDispatcher Dispatcher(Engine);
 
-        const nlohmann::json SpawnResp = Dispatcher.ExecuteRequest({
+        const nlohmann::json SpawnResponse = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
             {"method", "entity.spawn"},
@@ -495,29 +495,29 @@ TEST_CASE(
                   }},
              }},
         });
-        REQUIRE(SpawnResp.contains("result"));
+        REQUIRE(SpawnResponse.contains("result"));
 
-        const nlohmann::json QueryResp = Dispatcher.ExecuteRequest({
+        const nlohmann::json QueryResponse = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 2},
             {"method", "world.query"},
             {"params", {{"name", "GuardrailTestActor"}, {"include_schemas", true}}},
         });
-        REQUIRE(QueryResp.contains("result"));
-        REQUIRE(QueryResp["result"]["entities"].size() == 1u);
+        REQUIRE(QueryResponse.contains("result"));
+        REQUIRE(QueryResponse["result"]["entities"].size() == 1u);
 
-        const nlohmann::json& ActorComps = QueryResp["result"]["entities"][0]["components"];
-        CHECK(ActorComps["CharacterController"].contains("state"));
-        CHECK(ActorComps["CharacterController"].contains("is_grounded"));
-        CHECK(ActorComps["CharacterController"].contains("jump_requested"));
-        CHECK(ActorComps["Vehicle"].contains("speed_kmh"));
-        CHECK(ActorComps["Vehicle"].contains("engine_rpm"));
+        const nlohmann::json& ActorComponents = QueryResponse["result"]["entities"][0]["components"];
+        CHECK(ActorComponents["CharacterController"].contains("state"));
+        CHECK(ActorComponents["CharacterController"].contains("is_grounded"));
+        CHECK(ActorComponents["CharacterController"].contains("jump_requested"));
+        CHECK(ActorComponents["Vehicle"].contains("speed_kmh"));
+        CHECK(ActorComponents["Vehicle"].contains("engine_rpm"));
 
-        const nlohmann::json& CharSchema =
-            QueryResp["result"]["component_schemas"]["CharacterController"]["properties"];
-        CHECK(CharSchema["is_grounded"]["readOnly"] == true);
-        CHECK(CharSchema["jump_requested"]["readOnly"] == false);
-        CHECK(CharSchema["enabled"]["readOnly"] == false);
+        const nlohmann::json& CharacterSchema =
+            QueryResponse["result"]["component_schemas"]["CharacterController"]["properties"];
+        CHECK(CharacterSchema["is_grounded"]["readOnly"] == true);
+        CHECK(CharacterSchema["jump_requested"]["readOnly"] == false);
+        CHECK(CharacterSchema["enabled"]["readOnly"] == false);
 
         // Attempting to patch read-only telemetry via entity.patch must fail transactionally!
         const nlohmann::json BadTelemetryPatch = Dispatcher.ExecuteRequest({
@@ -534,18 +534,19 @@ TEST_CASE(
              }},
         });
         REQUIRE(BadTelemetryPatch.contains("error"));
-        const auto ActorEnt = Engine.GetWorld().FindEntityByName("GuardrailTestActor");
-        REQUIRE(ActorEnt.IsValid());
+        const auto ActorEntity = Engine.GetWorld().FindEntityByName("GuardrailTestActor");
+        REQUIRE(ActorEntity.IsValid());
         CHECK(
-            Engine.GetWorld().TryGet<plana::physics::VehicleComponent>(ActorEnt)->ThrottleInput == Catch::Approx(0.5f)
+            Engine.GetWorld().TryGet<plana::physics::VehicleComponent>(ActorEntity)->ThrottleInput ==
+            Catch::Approx(0.5f)
         );
 
         // Saved .scene.json must omit transient command/telemetry fields, and LoadFromJson must
         // reject transient fields injected into scene files.
         const nlohmann::json SceneJson = plana::world::SceneSerializer::SaveToJson(Engine.GetWorld());
-        const nlohmann::json& SavedCharJson = SceneJson["entities"][0]["components"]["CharacterController"];
-        CHECK_FALSE(SavedCharJson.contains("is_grounded"));
-        CHECK_FALSE(SavedCharJson.contains("jump_requested"));
+        const nlohmann::json& SavedCharacterJson = SceneJson["entities"][0]["components"]["CharacterController"];
+        CHECK_FALSE(SavedCharacterJson.contains("is_grounded"));
+        CHECK_FALSE(SavedCharacterJson.contains("jump_requested"));
 
         nlohmann::json TamperedScene = SceneJson;
         TamperedScene["entities"][0]["components"]["CharacterController"]["is_grounded"] = true;
@@ -553,28 +554,28 @@ TEST_CASE(
         REQUIRE_FALSE(plana::world::SceneSerializer::LoadFromJson(Engine.GetWorld(), TamperedScene, LoadError));
 
         // 3. QueueDestroyEntity inside a PrePhysics stage callback must auto-flush before Physics!
-        const auto EphemeralEnt = Engine.GetWorld().CreateEntity("QueuedInStageCallback");
-        REQUIRE(Engine.GetWorld().IsAlive(EphemeralEnt));
+        const auto EphemeralEntity = Engine.GetWorld().CreateEntity("QueuedInStageCallback");
+        REQUIRE(Engine.GetWorld().IsAlive(EphemeralEntity));
         bool WasFlushedByPhysicsStage = false;
-        const plana::u64 PrePhysHook = Engine.RegisterStageCallback(
+        const plana::u64 PrePhysicsHook = Engine.RegisterStageCallback(
             plana::runtime::FrameStage::PrePhysics,
             [&](const plana::runtime::FrameContext&, plana::core::JobSystem&, plana::core::LinearAllocator&) {
-                if (Engine.GetWorld().IsAlive(EphemeralEnt)) {
-                    Engine.GetWorld().QueueDestroyEntity(EphemeralEnt);
+                if (Engine.GetWorld().IsAlive(EphemeralEntity)) {
+                    Engine.GetWorld().QueueDestroyEntity(EphemeralEntity);
                 }
             }
         );
-        const plana::u64 PhysHook = Engine.RegisterStageCallback(
+        const plana::u64 PhysicsHook = Engine.RegisterStageCallback(
             plana::runtime::FrameStage::Physics,
             [&](const plana::runtime::FrameContext&, plana::core::JobSystem&, plana::core::LinearAllocator&) {
-                WasFlushedByPhysicsStage = !Engine.GetWorld().IsAlive(EphemeralEnt);
+                WasFlushedByPhysicsStage = !Engine.GetWorld().IsAlive(EphemeralEntity);
             }
         );
         REQUIRE(Engine.StepFrame());
         CHECK(WasFlushedByPhysicsStage);
-        CHECK_FALSE(Engine.GetWorld().IsAlive(EphemeralEnt));
-        Engine.UnregisterStageCallback(plana::runtime::FrameStage::PrePhysics, PrePhysHook);
-        Engine.UnregisterStageCallback(plana::runtime::FrameStage::Physics, PhysHook);
+        CHECK_FALSE(Engine.GetWorld().IsAlive(EphemeralEntity));
+        Engine.UnregisterStageCallback(plana::runtime::FrameStage::PrePhysics, PrePhysicsHook);
+        Engine.UnregisterStageCallback(plana::runtime::FrameStage::Physics, PhysicsHook);
 
         // 4. ThirdPersonCamera follows its EntityRef target even when another entity has the same name.
         const auto TargetA = Engine.GetWorld().CreateEntity("TwinTarget");
@@ -584,32 +585,32 @@ TEST_CASE(
         Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(TargetB).Position =
             plana::core::WorldPos64{50.0, 0.0, 0.0};
 
-        const auto CamEnt = Engine.GetWorld().CreateEntity("RigCam");
-        Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(CamEnt);
-        Engine.GetWorld().AddOrReplace<plana::world::CameraComponent>(CamEnt);
-        auto& Rig = Engine.GetWorld().AddOrReplace<plana::runtime::ThirdPersonCameraComponent>(CamEnt);
+        const auto CameraEntity = Engine.GetWorld().CreateEntity("RigCamera");
+        Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity);
+        Engine.GetWorld().AddOrReplace<plana::world::CameraComponent>(CameraEntity);
+        auto& Rig = Engine.GetWorld().AddOrReplace<plana::runtime::ThirdPersonCameraComponent>(CameraEntity);
         Rig.Target = Engine.GetWorld().MakeRef(TargetB);
 
         REQUIRE(Engine.StepFrame());
         CHECK(Engine.GetWorld().Resolve(std::as_const(Rig).Target) == TargetB);
-        CHECK(Engine.GetWorld().TryGet<plana::world::TransformComponent>(CamEnt)->Position.X > 40.0);
+        CHECK(Engine.GetWorld().TryGet<plana::world::TransformComponent>(CameraEntity)->Position.X > 40.0);
 
         Engine.Shutdown();
     }
 
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Meta-contract audit across all registered engine ECS components", "[world][ecs][reflection][guardrails]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
     plana::runtime::Runtime Engine;
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
-    REQUIRE(Engine.Initialize(Cfg));
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    REQUIRE(Engine.Initialize(Config));
 
     const plana::world::World& RuntimeWorld = Engine.GetWorld();
     const auto Registered = RuntimeWorld.GetRegisteredComponents();
@@ -622,21 +623,21 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
     const auto ProbeEntity = StagingWorld.CreateEntity("MetaAuditEntity");
     std::unordered_set<std::string> ComponentNames;
 
-    for (const plana::core::TypeDescriptor* Desc : Registered) {
-        REQUIRE(Desc != nullptr);
-        INFO("Auditing ECS component: " << Desc->Name);
-        CHECK_FALSE(Desc->Name.empty());
-        CHECK(Desc->SizeBytes > 0u);
-        CHECK(static_cast<bool>(Desc->RunTransactional));
-        CHECK(ComponentNames.insert(Desc->Name).second);
-        CHECK_FALSE(Desc->Fields.empty());
+    for (const plana::core::TypeDescriptor* Description : Registered) {
+        REQUIRE(Description != nullptr);
+        INFO("Auditing ECS component: " << Description->Name);
+        CHECK_FALSE(Description->Name.empty());
+        CHECK(Description->SizeBytes > 0u);
+        CHECK(static_cast<bool>(Description->RunTransactional));
+        CHECK(ComponentNames.insert(Description->Name).second);
+        CHECK_FALSE(Description->Fields.empty());
 
         std::unordered_set<std::string> JsonKeys;
         std::unordered_set<std::string> CppNames;
         std::vector<std::string> FeatureToggles;
 
-        for (const plana::core::FieldDescriptor& Field : Desc->Fields) {
-            INFO("Field: " << Desc->Name << "." << Field.JsonKey);
+        for (const plana::core::FieldDescriptor& Field : Description->Fields) {
+            INFO("Field: " << Description->Name << "." << Field.JsonKey);
             CHECK_FALSE(Field.JsonKey.empty());
             CHECK_FALSE(Field.CppName.empty());
             CHECK(JsonKeys.insert(Field.JsonKey).second);
@@ -673,14 +674,15 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         // several `Enable<Feature>` switches in one component. A single `Enable<Option>` behavior option is fine.
         {
             INFO(
-                "Component " << Desc->Name << " has several Enable* feature switches; split each feature into its "
+                "Component " << Description->Name
+                             << " has several Enable* feature switches; split each feature into its "
                              << "own component (docs/ARCHITECTURE.md component split rule)"
             );
             CHECK(FeatureToggles.size() <= 1u);
         }
 
         // Verify cloned pool round-trip under Serializable and LiveTunable contexts.
-        plana::world::IComponentPool* ClonedPool = StagingWorld.FindPoolByName(Desc->Name);
+        plana::world::IComponentPool* ClonedPool = StagingWorld.FindPoolByName(Description->Name);
         REQUIRE(ClonedPool != nullptr);
         REQUIRE(ClonedPool->EmplaceDefault(ProbeEntity) != nullptr);
 
@@ -708,7 +710,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
     CHECK(plana::world::SceneSerializer::SaveToJson(ReloadedWorld).dump(2) == FullScene.dump(2));
 
     Engine.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 namespace {
@@ -756,7 +758,7 @@ TEST_CASE(
     "Static audit of all declarative scene and config JSON files (engine and game content roots)",
     "[world][scene][tuning][guardrails]"
 ) {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
 #if defined(PLANA_TEST_CONTENT_DIR)
@@ -767,13 +769,13 @@ TEST_CASE(
     REQUIRE(std::filesystem::exists(ContentRoot));
 
     plana::runtime::Runtime Engine;
-    plana::runtime::RuntimeConfig Cfg{};
-    Cfg.Mode = plana::runtime::RuntimeMode::Headless;
-    Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDirectory = ContentRoot.generic_string();
-    Cfg.EnableHotReload = false;
-    REQUIRE(Engine.Initialize(Cfg));
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = ContentRoot.generic_string();
+    Config.EnableHotReload = false;
+    REQUIRE(Engine.Initialize(Config));
 
     const plana::platform::VirtualFileSystem& Vfs = Engine.GetVfs();
 
@@ -907,7 +909,7 @@ TEST_CASE(
                 FileValues.erase("revision");
                 CheckSameTuningValues(CodeValues, FileValues);
             } else if (FileName.ends_with(".animgraph.json")) {
-                plana::anim::AnimGraphStore Store;
+                plana::anim::AnimationGraphStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));
             } else {
                 FAIL("No loader checks config file " << LogicalPath << "; add it to this audit.");
@@ -919,7 +921,7 @@ TEST_CASE(
     CHECK(CheckedConfigs >= 8u);
 
     Engine.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache", "[world][ecs]") {
@@ -948,8 +950,8 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     CHECK(Ref.Entity == Reloaded);
 
     // Scenes and agents see only the Uuid; writing a different Uuid drops the cache.
-    auto& WheelVis = TestWorld.AddOrReplace<physics::VehicleWheelVisualComponent>(Wheel);
-    WheelVis.Vehicle = Ref;
+    auto& WheelVisual = TestWorld.AddOrReplace<physics::VehicleWheelVisualComponent>(Wheel);
+    WheelVisual.Vehicle = Ref;
     const nlohmann::json Saved = TestWorld.SerializeEntity(Wheel);
     REQUIRE(Saved["components"]["VehicleWheelVisual"]["vehicle"] == CarId.ToString());
 

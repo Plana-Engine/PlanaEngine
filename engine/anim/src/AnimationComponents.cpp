@@ -1,16 +1,16 @@
-#include "plana/anim/AnimComponents.h"
+#include "plana/anim/AnimationComponents.h"
 
 #include <array>
 #include <span>
 
-#include "plana/anim/AnimRuntimeComponent.h"
+#include "plana/anim/AnimationRuntimeComponent.h"
 
 namespace plana::anim {
 
 const core::TypeDescriptor& SkeletalMeshComponent::DescribeType() {
     constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
 
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<SkeletalMeshComponent>(
             "SkeletalMesh",
             "Cooked skinned mesh, humanoid avatar, and master-pose component"
@@ -65,19 +65,19 @@ const core::TypeDescriptor& SkeletalMeshComponent::DescribeType() {
                 "Whether this skinned mesh is rendered"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 namespace {
 
 [[nodiscard]] std::span<const core::EnumEntry> GetLocomotionStateEnumEntries() {
     static const std::array<core::EnumEntry, 6> StateOptions = {{
-        {.Name = "Grounded", .Value = static_cast<i64>(LocomotionAnimState::Grounded)},
-        {.Name = "Jumping", .Value = static_cast<i64>(LocomotionAnimState::Jumping)},
-        {.Name = "CustomState", .Value = static_cast<i64>(LocomotionAnimState::CustomState)},
-        {.Name = "Ragdoll", .Value = static_cast<i64>(LocomotionAnimState::Ragdoll)},
-        {.Name = "GetUpFront", .Value = static_cast<i64>(LocomotionAnimState::GetUpFront)},
-        {.Name = "GetUpBack", .Value = static_cast<i64>(LocomotionAnimState::GetUpBack)},
+        {.Name = "Grounded", .Value = static_cast<i64>(LocomotionAnimationState::Grounded)},
+        {.Name = "Jumping", .Value = static_cast<i64>(LocomotionAnimationState::Jumping)},
+        {.Name = "CustomState", .Value = static_cast<i64>(LocomotionAnimationState::CustomState)},
+        {.Name = "Ragdoll", .Value = static_cast<i64>(LocomotionAnimationState::Ragdoll)},
+        {.Name = "GetUpFront", .Value = static_cast<i64>(LocomotionAnimationState::GetUpFront)},
+        {.Name = "GetUpBack", .Value = static_cast<i64>(LocomotionAnimationState::GetUpBack)},
     }};
     return StateOptions;
 }
@@ -87,9 +87,9 @@ namespace {
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 const core::TypeDescriptor& AnimatorComponent::DescribeType() {
     static const std::array<core::EnumEntry, 3> ModeOptions = {{
-        {.Name = "SingleClip", .Value = static_cast<i64>(AnimPlaybackMode::SingleClip)},
-        {.Name = "LocomotionBlend", .Value = static_cast<i64>(AnimPlaybackMode::LocomotionBlend)},
-        {.Name = "AnimGraph", .Value = static_cast<i64>(AnimPlaybackMode::AnimGraph)},
+        {.Name = "SingleClip", .Value = static_cast<i64>(AnimationPlaybackMode::SingleClip)},
+        {.Name = "LocomotionBlend", .Value = static_cast<i64>(AnimationPlaybackMode::LocomotionBlend)},
+        {.Name = "AnimationGraph", .Value = static_cast<i64>(AnimationPlaybackMode::AnimationGraph)},
     }};
 
     const std::span<const core::EnumEntry> StateOptions = GetLocomotionStateEnumEntries();
@@ -98,7 +98,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
     constexpr core::FieldFlags RuntimeTunable = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
     constexpr core::FieldFlags ReplicatedRuntimeTunable = RuntimeTunable | core::FieldFlags::Replicated;
 
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimatorComponent>(
             "Animator",
             "Skeletal clip playback, 2D blend space, upper-body layers, and root motion"
@@ -108,7 +108,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 &AnimatorComponent::Mode,
                 ModeOptions,
                 ReplicatedDefault,
-                "SingleClip, LocomotionBlend, or declarative AnimGraph evaluation mode"
+                "SingleClip, LocomotionBlend, or declarative AnimationGraph evaluation mode"
             )
             .EnumField(
                 "LocomotionState",
@@ -118,10 +118,10 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "Active state machine posture"
             )
             .Field(
-                "AnimGraphProfile",
-                &AnimatorComponent::AnimGraphProfile,
+                "AnimationGraphProfile",
+                &AnimatorComponent::AnimationGraphProfile,
                 core::FieldFlags::Default,
-                "AnimGraph profile key in humanoid_locomotion.animgraph.json"
+                "AnimationGraph profile key in humanoid_locomotion.animgraph.json"
             )
             .Field(
                 "ClipAssetPath",
@@ -142,7 +142,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "CustomStateName",
                 &AnimatorComponent::CustomStateName,
                 core::FieldFlags::Default,
-                "AnimGraph state key evaluated when LocomotionState is CustomState"
+                "AnimationGraph state key evaluated when LocomotionState is CustomState"
             )
             .Field(
                 "OverrideClipPath",
@@ -163,8 +163,8 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "Wrap clip playback at duration boundary"
             )
             .Field(
-                "CurrentTimeSeconds",
-                &AnimatorComponent::CurrentTimeSeconds,
+                "CurrentTimeSec",
+                &AnimatorComponent::CurrentTimeSec,
                 ReplicatedDefault,
                 "Elapsed playback time in seconds"
             )
@@ -217,8 +217,8 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "Upper-body layer blend weight [0..1]"
             )
             .Field(
-                "UpperBodyTimeSeconds",
-                &AnimatorComponent::UpperBodyTimeSeconds,
+                "UpperBodyTimeSec",
+                &AnimatorComponent::UpperBodyTimeSec,
                 RuntimeTunable,
                 "Elapsed playback time on upper-body layer"
             )
@@ -253,17 +253,17 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "Clip the external clock plays (authored clip settings stay untouched)"
             )
             .Field(
-                "ExternalTimeSeconds",
-                &AnimatorComponent::ExternalTimeSeconds,
+                "ExternalTimeSec",
+                &AnimatorComponent::ExternalTimeSec,
                 core::FieldFlags::Inspectable,
                 "Clip time the external clock sets"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<FootPlacementComponent>(
             "FootPlacement",
             "Physics-raycast foot placement IK with pelvis height compensation"
@@ -389,11 +389,11 @@ const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
                 "Telemetry: raycast right foot ground normal in model space"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& LookAtIkComponent::DescribeType() {
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<LookAtIkComponent>("LookAtIk", "Head / neck / chest look-at IK toward a world point")
             .Field(
                 "Enabled",
@@ -416,13 +416,13 @@ const core::TypeDescriptor& LookAtIkComponent::DescribeType() {
                 "Maximum vertical head look-at cone angle (deg)"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& HandIkComponent::DescribeType() {
     constexpr core::FieldFlags RuntimeTunable = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
 
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<HandIkComponent>("HandIk", "Two-bone left / right hand IK toward model-space targets")
             .Field("Enabled", &HandIkComponent::Enabled, core::FieldFlags::Default, "Apply 2-bone left/right hand IK")
             .Field(
@@ -451,11 +451,11 @@ const core::TypeDescriptor& HandIkComponent::DescribeType() {
             )
             .Field("Weight", &HandIkComponent::Weight, RuntimeTunable, "Hand 2-bone IK blend weight [0..1]")
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& ExpressionComponent::DescribeType() {
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<ExpressionComponent>(
             "Expression",
             "VRM / Humanoid facial morph target preset weights & auto-blink"
@@ -496,7 +496,7 @@ const core::TypeDescriptor& ExpressionComponent::DescribeType() {
                 "BlinkIntervalSec",
                 &ExpressionComponent::BlinkIntervalSec,
                 core::FieldFlags::Default,
-                "Seconds between automatic blinks"
+                "Time between automatic blinks, in seconds"
             )
             .Field(
                 "BlinkDurationSec",
@@ -511,11 +511,11 @@ const core::TypeDescriptor& ExpressionComponent::DescribeType() {
                 "Current deterministic auto-blink phase (seconds)"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& SocketAttachmentComponent::DescribeType() {
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<SocketAttachmentComponent>(
             "SocketAttachment",
             "Binds entity Transform to a named Bone Socket on a humanoid"
@@ -557,14 +557,14 @@ const core::TypeDescriptor& SocketAttachmentComponent::DescribeType() {
                 "Local attachment scale"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
 const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
-    static const core::TypeDescriptor Desc =
+    static const core::TypeDescriptor Description =
         core::TypeBuilder<SpringBoneComponent>(
             "SpringBone",
-            "Opt-in VRM SpringBone secondary physics (hair / cloth / accessories) multipliers"
+            "Optional VRM SpringBone secondary physics (hair / cloth / accessories) multipliers"
         )
             .Field(
                 "Enabled",
@@ -603,33 +603,33 @@ const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
                 "Multiplier on the share of a chain anchor's (head / hips) motion that turns into swing"
             )
             .Build();
-    return Desc;
+    return Description;
 }
 
-const core::TypeDescriptor& AnimRuntimeComponent::DescribeType() {
+const core::TypeDescriptor& AnimationRuntimeComponent::DescribeType() {
     constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
-    static const core::TypeDescriptor Desc =
-        core::TypeBuilder<AnimRuntimeComponent>(
-            "AnimRuntime",
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationRuntimeComponent>(
+            "AnimationRuntime",
             "Carried animation state (runtime only, added by anim.step): state machine, crossfade pose, root motion, "
             "SpringBone swing"
         )
             .MarkRuntimeOnly()
-            .Field("StateInitialized", &AnimRuntimeComponent::StateInitialized, TelemetryFlags)
+            .Field("StateInitialized", &AnimationRuntimeComponent::StateInitialized, TelemetryFlags)
             .EnumField(
                 "ActiveState",
-                &AnimRuntimeComponent::ActiveState,
+                &AnimationRuntimeComponent::ActiveState,
                 GetLocomotionStateEnumEntries(),
                 TelemetryFlags
             )
-            .Field("ActiveCustomStateName", &AnimRuntimeComponent::ActiveCustomStateName, TelemetryFlags)
-            .Field("StateTransitionElapsed", &AnimRuntimeComponent::StateTransitionElapsed, TelemetryFlags)
-            .Field("StateLocalTimeSeconds", &AnimRuntimeComponent::StateLocalTimeSeconds, TelemetryFlags)
-            .Field("ActiveUpperBodyAction", &AnimRuntimeComponent::ActiveUpperBodyAction, TelemetryFlags)
-            .Field("RagdollDriven", &AnimRuntimeComponent::RagdollDriven, TelemetryFlags)
-            .Field("AccumulatedThrottleDt", &AnimRuntimeComponent::AccumulatedThrottleDt, TelemetryFlags)
+            .Field("ActiveCustomStateName", &AnimationRuntimeComponent::ActiveCustomStateName, TelemetryFlags)
+            .Field("StateTransitionElapsed", &AnimationRuntimeComponent::StateTransitionElapsed, TelemetryFlags)
+            .Field("StateLocalTimeSec", &AnimationRuntimeComponent::StateLocalTimeSec, TelemetryFlags)
+            .Field("ActiveUpperBodyAction", &AnimationRuntimeComponent::ActiveUpperBodyAction, TelemetryFlags)
+            .Field("RagdollDriven", &AnimationRuntimeComponent::RagdollDriven, TelemetryFlags)
+            .Field("AccumulatedThrottleSec", &AnimationRuntimeComponent::AccumulatedThrottleSec, TelemetryFlags)
             .Build();
-    return Desc;
+    return Description;
 }
 
 }  // namespace plana::anim

@@ -98,10 +98,10 @@ public:
 
     // FrameStage::PrePhysics: Synchronizes ECS RigidBody/Collider/Character/Vehicle mutations into
     // Jolt in deterministic ascending EntityId order.
-    void SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSeconds);
+    void SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec);
 
-    // FrameStage::Physics: Advances Jolt simulation, vehicles, and characters by FixedDeltaSeconds.
-    void Step(world::World& TargetWorld, f64 FixedDeltaSeconds);
+    // FrameStage::Physics: Advances Jolt simulation, vehicles, and characters by FixedDeltaSec.
+    void Step(world::World& TargetWorld, f64 FixedDeltaSec);
 
     // FrameStage::TransformSync: Copies 64-bit RVec3/Quat transforms and velocities back to ECS.
     void SyncToWorld(world::World& TargetWorld);

@@ -26,7 +26,7 @@ void HandOffRootMotionToPhysics(world::World& ActiveWorld);
 void ActivateRequestedRagdolls(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,
-    const anim::AnimationSystem& Anim
+    const anim::AnimationSystem& Animation
 );
 
 // FrameStage::PostPhysics: Syncs Character/Ragdoll states to Animator, transfers active ragdoll
@@ -34,9 +34,9 @@ void ActivateRequestedRagdolls(
 void SyncPostPhysicsHumanoidState(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,
-    anim::AnimationSystem& Anim,
+    anim::AnimationSystem& Animation,
     asset::AssetManager& Assets,
-    f32 StepDtSeconds,
+    f32 StepDeltaSec,
     bool WaitForAssets,
     bool DrawHumanoidDebug
 );
@@ -44,7 +44,7 @@ void SyncPostPhysicsHumanoidState(
 // RenderSync: Emits humanoid skeleton bones, bone sockets, and active Foot IK targets/normals.
 void EmitHumanoidSkeletonDebugDraw(
     world::World& ActiveWorld,
-    const anim::AnimationSystem& Anim,
+    const anim::AnimationSystem& Animation,
     asset::AssetManager& Assets
 );
 

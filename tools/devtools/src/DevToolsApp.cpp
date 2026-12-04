@@ -24,7 +24,7 @@
 #include <vector>
 
 #include "plana/agent/AgentIpcServer.h"
-#include "plana/anim/AnimComponents.h"
+#include "plana/anim/AnimationComponents.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -45,18 +45,18 @@ namespace plana::devtools {
 
 namespace {
 
-constexpr ImTextureID EncodeBindlessTexId(u32 BindlessIndex) noexcept {
+constexpr ImTextureID EncodeBindlessTextureId(u32 BindlessIndex) noexcept {
     if (BindlessIndex == rhi::Device::InvalidBindlessIndex) {
         return ImTextureID_Invalid;
     }
     return static_cast<ImTextureID>(BindlessIndex) + 1ULL;
 }
 
-constexpr u32 DecodeBindlessTexId(ImTextureID TexId) noexcept {
-    if (TexId == ImTextureID_Invalid || TexId == 0ULL) {
+constexpr u32 DecodeBindlessTextureId(ImTextureID TextureId) noexcept {
+    if (TextureId == ImTextureID_Invalid || TextureId == 0ULL) {
         return rhi::Device::InvalidBindlessIndex;
     }
-    return static_cast<u32>(TexId - 1ULL);
+    return static_cast<u32>(TextureId - 1ULL);
 }
 
 // Gitignored folders for local-only scenes that use non-redistributable assets (engine and game content roots).
@@ -72,10 +72,10 @@ struct ManagedImGuiTexture {
     u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
 };
 
-bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawInstance) {
+bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void* RawInstance) {
     bool AnyEdited = false;
 
-    for (const core::FieldDescriptor& Field : TypeDesc.Fields) {
+    for (const core::FieldDescriptor& Field : TypeDescription.Fields) {
         if (!core::HasFieldFlag(Field.Flags, core::FieldFlags::Inspectable)) {
             continue;
         }
@@ -83,54 +83,54 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
         const bool IsEditable = core::HasFieldFlag(Field.Flags, core::FieldFlags::LiveTunable);
         ImGui::PushID(Field.JsonKey.c_str());
         ImGui::BeginDisabled(!IsEditable);
-        const nlohmann::json CurrentVal = Field.ReadJson(RawInstance);
+        const nlohmann::json CurrentValue = Field.ReadJson(RawInstance);
         std::string WriteError;
 
         switch (Field.Kind) {
             case core::FieldKind::Bool: {
-                bool Val = CurrentVal.is_boolean() ? CurrentVal.get<bool>() : false;
-                if (ImGui::Checkbox(Field.CppName.c_str(), &Val)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Val, WriteError);
+                bool Value = CurrentValue.is_boolean() ? CurrentValue.get<bool>() : false;
+                if (ImGui::Checkbox(Field.CppName.c_str(), &Value)) {
+                    AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
                 }
                 break;
             }
             case core::FieldKind::Int32:
             case core::FieldKind::Int64: {
-                i64 Val = CurrentVal.is_number_integer() ? CurrentVal.get<i64>() : 0;
-                int IntVal = static_cast<int>(Val);
-                if (ImGui::DragInt(Field.CppName.c_str(), &IntVal, 1.0f)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, static_cast<i64>(IntVal), WriteError);
+                i64 Value = CurrentValue.is_number_integer() ? CurrentValue.get<i64>() : 0;
+                int IntValue = static_cast<int>(Value);
+                if (ImGui::DragInt(Field.CppName.c_str(), &IntValue, 1.0f)) {
+                    AnyEdited |= Field.WriteJson(RawInstance, static_cast<i64>(IntValue), WriteError);
                 }
                 break;
             }
             case core::FieldKind::UInt32:
             case core::FieldKind::UInt64: {
-                u64 Val = CurrentVal.is_number_unsigned() ? CurrentVal.get<u64>() : 0ULL;
-                if (ImGui::InputScalar(Field.CppName.c_str(), ImGuiDataType_U64, &Val)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Val, WriteError);
+                u64 Value = CurrentValue.is_number_unsigned() ? CurrentValue.get<u64>() : 0ULL;
+                if (ImGui::InputScalar(Field.CppName.c_str(), ImGuiDataType_U64, &Value)) {
+                    AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
                 }
                 break;
             }
             case core::FieldKind::Float32: {
-                f32 Val = CurrentVal.is_number() ? CurrentVal.get<f32>() : 0.0f;
-                if (ImGui::DragFloat(Field.CppName.c_str(), &Val, 0.02f, 0.0f, 0.0f, "%.4f")) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Val, WriteError);
+                f32 Value = CurrentValue.is_number() ? CurrentValue.get<f32>() : 0.0f;
+                if (ImGui::DragFloat(Field.CppName.c_str(), &Value, 0.02f, 0.0f, 0.0f, "%.4f")) {
+                    AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
                 }
                 break;
             }
             case core::FieldKind::Float64: {
-                f64 Val = CurrentVal.is_number() ? CurrentVal.get<f64>() : 0.0;
-                if (ImGui::InputDouble(Field.CppName.c_str(), &Val, 0.05, 0.5, "%.4f")) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Val, WriteError);
+                f64 Value = CurrentValue.is_number() ? CurrentValue.get<f64>() : 0.0;
+                if (ImGui::InputDouble(Field.CppName.c_str(), &Value, 0.05, 0.5, "%.4f")) {
+                    AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
                 }
                 break;
             }
             case core::FieldKind::String:
             case core::FieldKind::Uuid: {
-                std::string Text = CurrentVal.is_string() ? CurrentVal.get<std::string>() : "";
+                std::string Text = CurrentValue.is_string() ? CurrentValue.get<std::string>() : "";
                 std::array<char, 256> Buffer{};
-                const usize CopyLen = std::min(Text.size(), Buffer.size() - 1u);
-                std::memcpy(Buffer.data(), Text.data(), CopyLen);
+                const usize CopyLength = std::min(Text.size(), Buffer.size() - 1u);
+                std::memcpy(Buffer.data(), Text.data(), CopyLength);
                 if (ImGui::InputText(
                         Field.CppName.c_str(),
                         Buffer.data(),
@@ -142,58 +142,62 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
                 break;
             }
             case core::FieldKind::Vec2: {
-                std::array<f32, 2> Vec = {0.0f, 0.0f};
-                if (CurrentVal.is_array() && CurrentVal.size() == 2) {
-                    Vec[0] = CurrentVal[0].get<f32>();
-                    Vec[1] = CurrentVal[1].get<f32>();
+                std::array<f32, 2> Vector = {0.0f, 0.0f};
+                if (CurrentValue.is_array() && CurrentValue.size() == 2) {
+                    Vector[0] = CurrentValue[0].get<f32>();
+                    Vector[1] = CurrentValue[1].get<f32>();
                 }
-                if (ImGui::DragFloat2(Field.CppName.c_str(), Vec.data(), 0.05f)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, nlohmann::json{Vec[0], Vec[1]}, WriteError);
+                if (ImGui::DragFloat2(Field.CppName.c_str(), Vector.data(), 0.05f)) {
+                    AnyEdited |= Field.WriteJson(RawInstance, nlohmann::json{Vector[0], Vector[1]}, WriteError);
                 }
                 break;
             }
             case core::FieldKind::Vec3: {
-                std::array<f32, 3> Vec = {0.0f, 0.0f, 0.0f};
-                if (CurrentVal.is_array() && CurrentVal.size() == 3) {
-                    Vec[0] = CurrentVal[0].get<f32>();
-                    Vec[1] = CurrentVal[1].get<f32>();
-                    Vec[2] = CurrentVal[2].get<f32>();
+                std::array<f32, 3> Vector = {0.0f, 0.0f, 0.0f};
+                if (CurrentValue.is_array() && CurrentValue.size() == 3) {
+                    Vector[0] = CurrentValue[0].get<f32>();
+                    Vector[1] = CurrentValue[1].get<f32>();
+                    Vector[2] = CurrentValue[2].get<f32>();
                 }
                 const bool IsColorField = Field.JsonKey.find("color") != std::string::npos ||
                     Field.CppName.find("Color") != std::string::npos;
-                const bool Changed = IsColorField ? ImGui::ColorEdit3(Field.CppName.c_str(), Vec.data())
-                                                  : ImGui::DragFloat3(Field.CppName.c_str(), Vec.data(), 0.05f);
+                const bool Changed = IsColorField ? ImGui::ColorEdit3(Field.CppName.c_str(), Vector.data())
+                                                  : ImGui::DragFloat3(Field.CppName.c_str(), Vector.data(), 0.05f);
                 if (Changed) {
-                    AnyEdited |= Field.WriteJson(RawInstance, nlohmann::json{Vec[0], Vec[1], Vec[2]}, WriteError);
+                    AnyEdited |=
+                        Field.WriteJson(RawInstance, nlohmann::json{Vector[0], Vector[1], Vector[2]}, WriteError);
                 }
                 break;
             }
             case core::FieldKind::Vec4: {
-                std::array<f32, 4> Vec = {1.0f, 1.0f, 1.0f, 1.0f};
-                if (CurrentVal.is_array() && CurrentVal.size() == 4) {
-                    for (usize Idx = 0; Idx < 4; ++Idx) {
-                        Vec[Idx] = CurrentVal[Idx].get<f32>();
+                std::array<f32, 4> Vector = {1.0f, 1.0f, 1.0f, 1.0f};
+                if (CurrentValue.is_array() && CurrentValue.size() == 4) {
+                    for (usize Index = 0; Index < 4; ++Index) {
+                        Vector[Index] = CurrentValue[Index].get<f32>();
                     }
                 }
                 const bool IsColorField = Field.JsonKey.find("color") != std::string::npos ||
                     Field.CppName.find("Color") != std::string::npos;
-                const bool Changed = IsColorField ? ImGui::ColorEdit4(Field.CppName.c_str(), Vec.data())
-                                                  : ImGui::DragFloat4(Field.CppName.c_str(), Vec.data(), 0.05f);
+                const bool Changed = IsColorField ? ImGui::ColorEdit4(Field.CppName.c_str(), Vector.data())
+                                                  : ImGui::DragFloat4(Field.CppName.c_str(), Vector.data(), 0.05f);
                 if (Changed) {
-                    AnyEdited |=
-                        Field.WriteJson(RawInstance, nlohmann::json{Vec[0], Vec[1], Vec[2], Vec[3]}, WriteError);
+                    AnyEdited |= Field.WriteJson(
+                        RawInstance,
+                        nlohmann::json{Vector[0], Vector[1], Vector[2], Vector[3]},
+                        WriteError
+                    );
                 }
                 break;
             }
             case core::FieldKind::Quat: {
-                core::Quat Rot{1.0f, 0.0f, 0.0f, 0.0f};
-                if (CurrentVal.is_array() && CurrentVal.size() == 4) {
-                    Rot.w = CurrentVal[0].get<f32>();
-                    Rot.x = CurrentVal[1].get<f32>();
-                    Rot.y = CurrentVal[2].get<f32>();
-                    Rot.z = CurrentVal[3].get<f32>();
+                core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+                if (CurrentValue.is_array() && CurrentValue.size() == 4) {
+                    Rotation.w = CurrentValue[0].get<f32>();
+                    Rotation.x = CurrentValue[1].get<f32>();
+                    Rotation.y = CurrentValue[2].get<f32>();
+                    Rotation.z = CurrentValue[3].get<f32>();
                 }
-                core::Vec3 EulerDeg = glm::degrees(glm::eulerAngles(glm::normalize(Rot)));
+                core::Vec3 EulerDeg = glm::degrees(glm::eulerAngles(glm::normalize(Rotation)));
                 std::array<f32, 3> RawEuler = {EulerDeg.x, EulerDeg.y, EulerDeg.z};
                 const std::string Label = Field.CppName + " (Deg)";
                 if (ImGui::DragFloat3(Label.c_str(), RawEuler.data(), 0.5f)) {
@@ -209,10 +213,10 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
             }
             case core::FieldKind::WorldPos64: {
                 std::array<f64, 3> Coords = {0.0, 0.0, 0.0};
-                if (CurrentVal.is_array() && CurrentVal.size() == 3) {
-                    Coords[0] = CurrentVal[0].get<f64>();
-                    Coords[1] = CurrentVal[1].get<f64>();
-                    Coords[2] = CurrentVal[2].get<f64>();
+                if (CurrentValue.is_array() && CurrentValue.size() == 3) {
+                    Coords[0] = CurrentValue[0].get<f64>();
+                    Coords[1] = CurrentValue[1].get<f64>();
+                    Coords[2] = CurrentValue[2].get<f64>();
                 }
                 if (ImGui::InputScalarN(
                         Field.CppName.c_str(),
@@ -229,12 +233,12 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
                 break;
             }
             case core::FieldKind::Enum: {
-                std::string CurrentName = CurrentVal.is_string() ? CurrentVal.get<std::string>() : "";
+                std::string CurrentName = CurrentValue.is_string() ? CurrentValue.get<std::string>() : "";
                 if (ImGui::BeginCombo(Field.CppName.c_str(), CurrentName.c_str())) {
-                    for (const core::EnumEntry& Opt : Field.EnumOptions) {
-                        const bool Selected = (Opt.Name == CurrentName);
-                        if (ImGui::Selectable(Opt.Name.c_str(), Selected)) {
-                            AnyEdited |= Field.WriteJson(RawInstance, Opt.Name, WriteError);
+                    for (const core::EnumEntry& Option : Field.EnumOptions) {
+                        const bool Selected = (Option.Name == CurrentName);
+                        if (ImGui::Selectable(Option.Name.c_str(), Selected)) {
+                            AnyEdited |= Field.WriteJson(RawInstance, Option.Name, WriteError);
                         }
                         if (Selected) {
                             ImGui::SetItemDefaultFocus();
@@ -480,9 +484,9 @@ struct DevToolsSession::ImplState {
 
     void SetScenePathText(std::string_view PathText) noexcept {
         ScenePathBuffer.fill('\0');
-        const usize CopyLen = std::min(PathText.size(), ScenePathBuffer.size() - 1u);
-        if (CopyLen > 0) {
-            std::memcpy(ScenePathBuffer.data(), PathText.data(), CopyLen);
+        const usize CopyLength = std::min(PathText.size(), ScenePathBuffer.size() - 1u);
+        if (CopyLength > 0) {
+            std::memcpy(ScenePathBuffer.data(), PathText.data(), CopyLength);
         }
     }
 
@@ -624,8 +628,8 @@ struct DevToolsSession::ImplState {
             bool SavedOk = false;
             if (Entry.Name == "engine") {
                 SavedOk = RuntimePtr->SaveTuning(Entry.ConfigPath, TuningError);
-            } else if (Entry.SaveToFileFn) {
-                SavedOk = Entry.SaveToFileFn(RuntimePtr->GetVfs(), Entry.ConfigPath, TuningError);
+            } else if (Entry.SaveToFileFunction) {
+                SavedOk = Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath, TuningError);
             }
             if (SavedOk) {
                 DirtyTuningDomains.erase(Entry.Name);
@@ -652,13 +656,13 @@ struct DevToolsSession::ImplState {
         if (RuntimePtr == nullptr || RuntimePtr->GetRenderer() == nullptr) {
             return;
         }
-        rhi::Device& Dev = RuntimePtr->GetRenderer()->GetDevice();
+        rhi::Device& Device = RuntimePtr->GetRenderer()->GetDevice();
         if (Entry.BindlessIndex != rhi::Device::InvalidBindlessIndex) {
-            Dev.UnregisterBindlessTexture(Entry.BindlessIndex);
+            Device.UnregisterBindlessTexture(Entry.BindlessIndex);
             Entry.BindlessIndex = rhi::Device::InvalidBindlessIndex;
         }
         if (Entry.GpuTexture.IsValid()) {
-            Dev.DestroyTexture(Entry.GpuTexture);
+            Device.DestroyTexture(Entry.GpuTexture);
             Entry.GpuTexture = {};
         }
     }
@@ -669,60 +673,61 @@ struct DevToolsSession::ImplState {
             return;
         }
 
-        rhi::Device& Dev = RuntimePtr->GetRenderer()->GetDevice();
-        for (ImTextureData* TexData : *DrawData->Textures) {
-            if (TexData == nullptr || TexData->Status == ImTextureStatus_OK ||
-                TexData->Status == ImTextureStatus_Destroyed) {
+        rhi::Device& Device = RuntimePtr->GetRenderer()->GetDevice();
+        for (ImTextureData* TextureData : *DrawData->Textures) {
+            if (TextureData == nullptr || TextureData->Status == ImTextureStatus_OK ||
+                TextureData->Status == ImTextureStatus_Destroyed) {
                 continue;
             }
 
-            ManagedImGuiTexture& Slot = ManagedTextures[TexData->UniqueID];
-            if (TexData->Status == ImTextureStatus_WantDestroy) {
+            ManagedImGuiTexture& Slot = ManagedTextures[TextureData->UniqueID];
+            if (TextureData->Status == ImTextureStatus_WantDestroy) {
                 DestroyManagedTexture(Slot);
-                ManagedTextures.erase(TexData->UniqueID);
-                TexData->SetTexID(ImTextureID_Invalid);
-                TexData->SetStatus(ImTextureStatus_Destroyed);
+                ManagedTextures.erase(TextureData->UniqueID);
+                TextureData->SetTexID(ImTextureID_Invalid);
+                TextureData->SetStatus(ImTextureStatus_Destroyed);
                 continue;
             }
 
-            if (TexData->Status == ImTextureStatus_WantCreate || TexData->Status == ImTextureStatus_WantUpdates) {
+            if (TextureData->Status == ImTextureStatus_WantCreate ||
+                TextureData->Status == ImTextureStatus_WantUpdates) {
                 DestroyManagedTexture(Slot);
-                TexData->SetTexID(ImTextureID_Invalid);
+                TextureData->SetTexID(ImTextureID_Invalid);
 
-                const auto Width = static_cast<u32>(std::max(1, TexData->Width));
-                const auto Height = static_cast<u32>(std::max(1, TexData->Height));
+                const auto Width = static_cast<u32>(std::max(1, TextureData->Width));
+                const auto Height = static_cast<u32>(std::max(1, TextureData->Height));
                 std::vector<u8> RgbaBytes;
-                const void* UploadPtr = TexData->GetPixels();
-                auto UploadSize = static_cast<usize>(TexData->GetSizeInBytes());
+                const void* UploadPtr = TextureData->GetPixels();
+                auto UploadSize = static_cast<usize>(TextureData->GetSizeInBytes());
 
-                if (TexData->BytesPerPixel == 1) {
-                    const auto* AlphaSrc = static_cast<const u8*>(TexData->GetPixels());
+                if (TextureData->BytesPerPixel == 1) {
+                    const auto* AlphaSource = static_cast<const u8*>(TextureData->GetPixels());
                     const usize Count = static_cast<usize>(Width) * Height;
                     RgbaBytes.resize(Count * 4u);
-                    for (usize Idx = 0; Idx < Count; ++Idx) {
-                        RgbaBytes[Idx * 4u + 0u] = 255u;
-                        RgbaBytes[Idx * 4u + 1u] = 255u;
-                        RgbaBytes[Idx * 4u + 2u] = 255u;
-                        RgbaBytes[Idx * 4u + 3u] = AlphaSrc[Idx];
+                    for (usize Index = 0; Index < Count; ++Index) {
+                        RgbaBytes[Index * 4u + 0u] = 255u;
+                        RgbaBytes[Index * 4u + 1u] = 255u;
+                        RgbaBytes[Index * 4u + 2u] = 255u;
+                        RgbaBytes[Index * 4u + 3u] = AlphaSource[Index];
                     }
                     UploadPtr = RgbaBytes.data();
                     UploadSize = RgbaBytes.size();
                 }
 
-                Slot.GpuTexture = Dev.CreateTexture(
-                    rhi::TextureDesc{
+                Slot.GpuTexture = Device.CreateTexture(
+                    rhi::TextureDescription{
                         .Width = Width,
                         .Height = Height,
                         .PixelFormat = rhi::Format::RGBA8Unorm,
-                        .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDst,
+                        .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
                         .DebugName = "ImGuiDynamicFontAtlas",
                     }
                 );
                 if (Slot.GpuTexture.IsValid() &&
-                    Dev.UploadTextureData(Slot.GpuTexture, UploadPtr, UploadSize, rhi::ResourceState::ShaderRead)) {
-                    Slot.BindlessIndex = Dev.RegisterBindlessTexture(Slot.GpuTexture, UiLinearSampler);
-                    TexData->SetTexID(EncodeBindlessTexId(Slot.BindlessIndex));
-                    TexData->SetStatus(ImTextureStatus_OK);
+                    Device.UploadTextureData(Slot.GpuTexture, UploadPtr, UploadSize, rhi::ResourceState::ShaderRead)) {
+                    Slot.BindlessIndex = Device.RegisterBindlessTexture(Slot.GpuTexture, UiLinearSampler);
+                    TextureData->SetTexID(EncodeBindlessTextureId(Slot.BindlessIndex));
+                    TextureData->SetStatus(ImTextureStatus_OK);
                 }
             }
         }
@@ -747,42 +752,42 @@ struct DevToolsSession::ImplState {
         Out.Vertices.reserve(static_cast<usize>(std::max(0, DrawData->TotalVtxCount)));
         Out.Indices.reserve(static_cast<usize>(std::max(0, DrawData->TotalIdxCount)));
 
-        const ImVec2 ClipOff = DrawData->DisplayPos;
+        const ImVec2 ClipOffset = DrawData->DisplayPos;
         const ImVec2 ClipScale = DrawData->FramebufferScale;
 
-        for (int ListIdx = 0; ListIdx < DrawData->CmdListsCount; ++ListIdx) {
-            const ImDrawList* CmdList = DrawData->CmdLists[ListIdx];
-            const auto GlobalVtxBase = static_cast<i32>(Out.Vertices.size());
-            const auto GlobalIdxBase = static_cast<u32>(Out.Indices.size());
+        for (int ListIndex = 0; ListIndex < DrawData->CmdListsCount; ++ListIndex) {
+            const ImDrawList* CommandList = DrawData->CmdLists[ListIndex];
+            const auto GlobalVertexBase = static_cast<i32>(Out.Vertices.size());
+            const auto GlobalIndexBase = static_cast<u32>(Out.Indices.size());
 
-            for (int VIdx = 0; VIdx < CmdList->VtxBuffer.Size; ++VIdx) {
-                const ImDrawVert& Src = CmdList->VtxBuffer[VIdx];
+            for (int VIndex = 0; VIndex < CommandList->VtxBuffer.Size; ++VIndex) {
+                const ImDrawVert& Source = CommandList->VtxBuffer[VIndex];
                 Out.Vertices.push_back(
                     render::OverlayVertex{
-                        .Position = core::Vec2{Src.pos.x - ClipOff.x, Src.pos.y - ClipOff.y},
-                        .Uv = core::Vec2{Src.uv.x, Src.uv.y},
-                        .ColorRgba8 = Src.col,
+                        .Position = core::Vec2{Source.pos.x - ClipOffset.x, Source.pos.y - ClipOffset.y},
+                        .Uv = core::Vec2{Source.uv.x, Source.uv.y},
+                        .ColorRgba8 = Source.col,
                     }
                 );
             }
 
-            for (int IIdx = 0; IIdx < CmdList->IdxBuffer.Size; ++IIdx) {
-                Out.Indices.push_back(static_cast<u32>(CmdList->IdxBuffer[IIdx]));
+            for (int IIndex = 0; IIndex < CommandList->IdxBuffer.Size; ++IIndex) {
+                Out.Indices.push_back(static_cast<u32>(CommandList->IdxBuffer[IIndex]));
             }
 
-            for (int CIdx = 0; CIdx < CmdList->CmdBuffer.Size; ++CIdx) {
-                const ImDrawCmd& SrcCmd = CmdList->CmdBuffer[CIdx];
-                if (SrcCmd.UserCallback != nullptr) {
+            for (int CIndex = 0; CIndex < CommandList->CmdBuffer.Size; ++CIndex) {
+                const ImDrawCmd& SourceCommand = CommandList->CmdBuffer[CIndex];
+                if (SourceCommand.UserCallback != nullptr) {
                     continue;
                 }
 
                 const ImVec2 ClipMin{
-                    (SrcCmd.ClipRect.x - ClipOff.x) * ClipScale.x,
-                    (SrcCmd.ClipRect.y - ClipOff.y) * ClipScale.y
+                    (SourceCommand.ClipRect.x - ClipOffset.x) * ClipScale.x,
+                    (SourceCommand.ClipRect.y - ClipOffset.y) * ClipScale.y
                 };
                 const ImVec2 ClipMax{
-                    (SrcCmd.ClipRect.z - ClipOff.x) * ClipScale.x,
-                    (SrcCmd.ClipRect.w - ClipOff.y) * ClipScale.y
+                    (SourceCommand.ClipRect.z - ClipOffset.x) * ClipScale.x,
+                    (SourceCommand.ClipRect.w - ClipOffset.y) * ClipScale.y
                 };
 
                 const i32 ScissorX = std::max(0, static_cast<i32>(std::floor(ClipMin.x)));
@@ -795,15 +800,15 @@ struct DevToolsSession::ImplState {
                 }
 
                 Out.Commands.push_back(
-                    render::OverlayDrawCmd{
-                        .FirstIndex = GlobalIdxBase + SrcCmd.IdxOffset,
-                        .IndexCount = SrcCmd.ElemCount,
-                        .VertexOffset = GlobalVtxBase + static_cast<i32>(SrcCmd.VtxOffset),
+                    render::OverlayDrawCommand{
+                        .FirstIndex = GlobalIndexBase + SourceCommand.IdxOffset,
+                        .IndexCount = SourceCommand.ElemCount,
+                        .VertexOffset = GlobalVertexBase + static_cast<i32>(SourceCommand.VtxOffset),
                         .ScissorX = ScissorX,
                         .ScissorY = ScissorY,
                         .ScissorWidth = static_cast<u32>(ScissorRight - ScissorX),
                         .ScissorHeight = static_cast<u32>(ScissorBottom - ScissorY),
-                        .BindlessTextureIndex = DecodeBindlessTexId(SrcCmd.GetTexID()),
+                        .BindlessTextureIndex = DecodeBindlessTextureId(SourceCommand.GetTexID()),
                     }
                 );
             }
@@ -977,16 +982,16 @@ struct DevToolsSession::ImplState {
         ImGui::PopStyleVar();
 
         if (Open && RuntimePtr->GetRenderer() != nullptr) {
-            render::Renderer& Ren = *RuntimePtr->GetRenderer();
-            const ImVec2 Avail = ImGui::GetContentRegionAvail();
-            const u32 PanelW = static_cast<u32>(std::max(64.0f, Avail.x));
-            const u32 PanelH = static_cast<u32>(std::max(64.0f, Avail.y));
-            Ren.SetViewportSize(PanelW, PanelH);
+            render::Renderer& TargetRenderer = *RuntimePtr->GetRenderer();
+            const ImVec2 Available = ImGui::GetContentRegionAvail();
+            const u32 PanelW = static_cast<u32>(std::max(64.0f, Available.x));
+            const u32 PanelH = static_cast<u32>(std::max(64.0f, Available.y));
+            TargetRenderer.SetViewportSize(PanelW, PanelH);
 
-            const u32 ViewBindless = Ren.GetViewportBindlessTextureIndex();
+            const u32 ViewBindless = TargetRenderer.GetViewportBindlessTextureIndex();
             if (ViewBindless != rhi::Device::InvalidBindlessIndex) {
                 ImGui::Image(
-                    EncodeBindlessTexId(ViewBindless),
+                    EncodeBindlessTextureId(ViewBindless),
                     ImVec2{static_cast<f32>(PanelW), static_cast<f32>(PanelH)}
                 );
             }
@@ -1025,14 +1030,14 @@ struct DevToolsSession::ImplState {
                 InitialSelectionDone = true;
             }
 
-            for (const world::EntityId Ent : Entities) {
-                const auto* NameComp = WorldRef.TryGet<world::NameComponent>(Ent);
-                const std::string Display = (NameComp != nullptr && !NameComp->Name.empty())
-                    ? std::format("{} [{}]", NameComp->Name, Ent.Index)
-                    : std::format("Entity #{}", Ent.Index);
-                const bool IsSel = (Ent == SelectedEntity);
-                if (ImGui::Selectable(Display.c_str(), IsSel)) {
-                    SelectedEntity = IsSel ? world::EntityId{} : Ent;
+            for (const world::EntityId Entity : Entities) {
+                const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Entity);
+                const std::string Display = (EntityName != nullptr && !EntityName->Name.empty())
+                    ? std::format("{} [{}]", EntityName->Name, Entity.Index)
+                    : std::format("Entity #{}", Entity.Index);
+                const bool IsSelected = (Entity == SelectedEntity);
+                if (ImGui::Selectable(Display.c_str(), IsSelected)) {
+                    SelectedEntity = IsSelected ? world::EntityId{} : Entity;
                     InitialSelectionDone = true;
                 }
             }
@@ -1052,29 +1057,29 @@ struct DevToolsSession::ImplState {
                 return;
             }
 
-            const core::Uuid EntUuid = WorldRef.GetUuid(SelectedEntity);
+            const core::Uuid EntityUuid = WorldRef.GetUuid(SelectedEntity);
             ImGui::Text("Entity #%u (gen %u)", SelectedEntity.Index, SelectedEntity.Generation);
-            ImGui::TextDisabled("UUID: %s", EntUuid.ToString().c_str());
+            ImGui::TextDisabled("UUID: %s", EntityUuid.ToString().c_str());
             ImGui::Separator();
 
             const std::vector<const core::TypeDescriptor*> Registered = WorldRef.GetRegisteredComponents();
 
-            for (const core::TypeDescriptor* CompDesc : Registered) {
-                world::IComponentPool* Pool = WorldRef.FindPoolByName(CompDesc->Name);
+            for (const core::TypeDescriptor* ComponentDescription : Registered) {
+                world::IComponentPool* Pool = WorldRef.FindPoolByName(ComponentDescription->Name);
                 if (Pool == nullptr || !Pool->Contains(SelectedEntity)) {
                     continue;
                 }
 
-                ImGui::PushID(CompDesc->Name.c_str());
-                if (ImGui::CollapsingHeader(CompDesc->Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-                    void* RawComp = Pool->GetRaw(SelectedEntity);
-                    if (RawComp != nullptr) {
+                ImGui::PushID(ComponentDescription->Name.c_str());
+                if (ImGui::CollapsingHeader(ComponentDescription->Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+                    void* RawComponent = Pool->GetRaw(SelectedEntity);
+                    if (RawComponent != nullptr) {
                         nlohmann::json Before;
                         const bool HasBefore = Pool->SerializeEntityJson(SelectedEntity, Before);
-                        if (DrawReflectedStructFields(*CompDesc, RawComp) && HasBefore) {
+                        if (DrawReflectedStructFields(*ComponentDescription, RawComponent) && HasBefore) {
                             nlohmann::json After;
                             if (Pool->SerializeEntityJson(SelectedEntity, After)) {
-                                RecordSceneFieldEdits(EntUuid, CompDesc->Name, Before, After);
+                                RecordSceneFieldEdits(EntityUuid, ComponentDescription->Name, Before, After);
                             }
                         }
                     }
@@ -1091,7 +1096,7 @@ struct DevToolsSession::ImplState {
         }
         if (ImGui::Begin("Tuning & PostFX", &Config.ShowTuning)) {
             for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningRegistry().GetEntries()) {
-                if (Entry.ProfileTypeDescriptor == nullptr || !Entry.EditProfileFn) {
+                if (Entry.ProfileTypeDescriptor == nullptr || !Entry.EditProfileFunction) {
                     continue;
                 }
                 const char* HeaderLabel = Entry.DisplayName.empty() ? Entry.Name.c_str() : Entry.DisplayName.c_str();
@@ -1101,11 +1106,11 @@ struct DevToolsSession::ImplState {
                     continue;
                 }
                 ImGui::PushID(Entry.Name.c_str());
-                if (Entry.ListProfileNamesFn) {
-                    const std::vector<std::string> ProfileNames = Entry.ListProfileNamesFn();
+                if (Entry.ListProfileNamesFunction) {
+                    const std::vector<std::string> ProfileNames = Entry.ListProfileNamesFunction();
                     for (const std::string& ProfileName : ProfileNames) {
                         if (ImGui::TreeNode(ProfileName.c_str())) {
-                            if (Entry.EditProfileFn(ProfileName, [&](void* MutablePtr) {
+                            if (Entry.EditProfileFunction(ProfileName, [&](void* MutablePtr) {
                                     return DrawReflectedStructFields(*Entry.ProfileTypeDescriptor, MutablePtr);
                                 })) {
                                 DirtyTuningDomains.insert(Entry.Name);
@@ -1114,19 +1119,19 @@ struct DevToolsSession::ImplState {
                         }
                     }
                 } else {
-                    if (Entry.EditProfileFn("", [&](void* MutablePtr) {
+                    if (Entry.EditProfileFunction("", [&](void* MutablePtr) {
                             return DrawReflectedStructFields(*Entry.ProfileTypeDescriptor, MutablePtr);
                         })) {
                         DirtyTuningDomains.insert(Entry.Name);
                     }
                 }
-                if (!Entry.ConfigPath.empty() && (Entry.Name == "engine" || Entry.SaveToFileFn)) {
+                if (!Entry.ConfigPath.empty() && (Entry.Name == "engine" || Entry.SaveToFileFunction)) {
                     const std::string SaveLabel = std::format("Save {}", Entry.ConfigPath);
                     if (ImGui::Button(SaveLabel.c_str())) {
                         std::string Error;
                         const bool SavedOk = (Entry.Name == "engine")
                             ? RuntimePtr->SaveTuning(Entry.ConfigPath, Error)
-                            : Entry.SaveToFileFn(RuntimePtr->GetVfs(), Entry.ConfigPath, Error);
+                            : Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath, Error);
                         if (SavedOk) {
                             DirtyTuningDomains.erase(Entry.Name);
                             StatusBanner = std::format("Saved {}", Entry.ConfigPath);
@@ -1149,19 +1154,19 @@ struct DevToolsSession::ImplState {
             const runtime::RuntimeStats& RStats = RuntimePtr->GetStats();
             const f64 Fps = (RStats.LastFrameTimeMs > 0.001) ? (1000.0 / RStats.LastFrameTimeMs) : 0.0;
             ImGui::Text(
-                "CPU Wall: %.2f ms (%.1f FPS) | Avg: %.2f ms | Hot-Reloads: %llu",
+                "CPU Wall: %.2f ms (%.1f FPS) | Average: %.2f ms | Hot-Reloads: %llu",
                 RStats.LastFrameTimeMs,
                 Fps,
-                RStats.AvgFrameTimeMs,
+                RStats.AverageFrameTimeMs,
                 static_cast<unsigned long long>(RStats.HotReloadEventsApplied)
             );
 
             if (RuntimePtr->GetRenderer() != nullptr) {
-                const render::Renderer& Ren = *RuntimePtr->GetRenderer();
-                const render::RenderFrameStats& FStats = Ren.GetLastFrameStats();
-                const rhi::Device& Dev = Ren.GetDevice();
+                const render::Renderer& TargetRenderer = *RuntimePtr->GetRenderer();
+                const render::RenderFrameStats& FStats = TargetRenderer.GetLastFrameStats();
+                const rhi::Device& Device = TargetRenderer.GetDevice();
                 ImGui::Text(
-                    "GPU Frame: %.2f ms | Draws: %u | Instances: %u | Tris: %u | CSM Cascades: %u",
+                    "GPU Frame: %.2f ms | Draws: %u | Instances: %u | Triangles: %u | CSM Cascades: %u",
                     FStats.GpuFrameTimeMs,
                     FStats.DrawCalls,
                     FStats.InstancesSubmitted,
@@ -1169,29 +1174,29 @@ struct DevToolsSession::ImplState {
                     FStats.ShadowCascadesRendered
                 );
                 ImGui::Text(
-                    "RHI Pending Deletions: %u | Free Bindless Tex Slots: %u | Async Jobs: %u",
-                    Dev.GetPendingDeletionCount(),
-                    Dev.GetFreeBindlessTextureSlotCount(),
+                    "RHI Pending Deletions: %u | Free Bindless Texture Slots: %u | Async Jobs: %u",
+                    Device.GetPendingDeletionCount(),
+                    Device.GetFreeBindlessTextureSlotCount(),
                     RuntimePtr->GetAssetManager().GetPendingAsyncCount()
                 );
 
-                const physics::PhysicsWorld& PhysRef = RuntimePtr->GetPhysics();
+                const physics::PhysicsWorld& PhysicsRef = RuntimePtr->GetPhysics();
                 ImGui::Text(
                     "Input Context: %s | Jolt Bodies: %u active / %u total | Contacts: %zu",
                     RuntimePtr->GetInputActions().GetActiveContext().c_str(),
-                    PhysRef.GetActiveBodyCount(),
-                    PhysRef.GetTotalBodyCount(),
-                    PhysRef.GetLastStepContacts().size()
+                    PhysicsRef.GetActiveBodyCount(),
+                    PhysicsRef.GetTotalBodyCount(),
+                    PhysicsRef.GetLastStepContacts().size()
                 );
 
                 RuntimePtr->GetWorld().EachDeterministic<physics::CharacterControllerComponent>(
-                    [&](world::EntityId CharEnt, const physics::CharacterControllerComponent& Char) {
+                    [&](world::EntityId CharacterEntity, const physics::CharacterControllerComponent& Character) {
                         ImGui::Text(
-                            "Character #%u : State=%s | HorizSpeed=%.2f m/s | Grounded=%s",
-                            CharEnt.Index,
-                            physics::CharacterMovementStateToString(Char.State),
-                            Char.HorizontalSpeedMps,
-                            Char.IsGrounded ? "Yes" : "No"
+                            "Character #%u : State=%s | HorizontalSpeed=%.2f m/s | Grounded=%s",
+                            CharacterEntity.Index,
+                            physics::CharacterMovementStateToString(Character.State),
+                            Character.HorizontalSpeedMps,
+                            Character.IsGrounded ? "Yes" : "No"
                         );
                     }
                 );
@@ -1200,7 +1205,7 @@ struct DevToolsSession::ImplState {
                         "GPU Pass Timings (Vulkan 1.3 Timestamps)",
                         ImGuiTreeNodeFlags_DefaultOpen
                     )) {
-                    for (const rhi::GpuPassTiming& Pass : Dev.GetLastGpuPassTimings()) {
+                    for (const rhi::GpuPassTiming& Pass : Device.GetLastGpuPassTimings()) {
                         ImGui::BulletText("%-28s : %.3f ms", Pass.Name.c_str(), Pass.DurationMs);
                     }
                 }
@@ -1209,7 +1214,7 @@ struct DevToolsSession::ImplState {
         ImGui::End();
     }
 
-    void OnRenderSyncStage(const runtime::FrameContext& FrameCtx) {
+    void OnRenderSyncStage(const runtime::FrameContext& FrameContext) {
         PLANA_PROFILE_SCOPE("DevToolsSession::OnRenderSyncStage");
         if (!Initialized || RuntimePtr == nullptr || RuntimePtr->GetRenderer() == nullptr) {
             return;
@@ -1225,7 +1230,7 @@ struct DevToolsSession::ImplState {
             const u32 TargetH = std::max(1u, RuntimePtr->GetRenderer()->GetTargetHeight());
             Io.DisplaySize = ImVec2{static_cast<f32>(TargetW), static_cast<f32>(TargetH)};
             Io.DisplayFramebufferScale = ImVec2{1.0f, 1.0f};
-            Io.DeltaTime = static_cast<f32>(std::max(1.0 / 240.0, FrameCtx.FrameDeltaSeconds));
+            Io.DeltaTime = static_cast<f32>(std::max(1.0 / 240.0, FrameContext.FrameDeltaSec));
         }
 
         ImGui::NewFrame();
@@ -1297,8 +1302,8 @@ struct DevToolsSession::ImplState {
         if (Context != nullptr) {
             ImGui::SetCurrentContext(Context);
             const ImGuiIO& Io = ImGui::GetIO();
-            const bool CtrlSaveChord = Io.KeyCtrl && ImGui::IsKeyDown(ImGuiKey_S);
-            const bool SuppressSimInput = Io.WantTextInput || Io.WantCaptureKeyboard || CtrlSaveChord;
+            const bool ControlSaveChord = Io.KeyCtrl && ImGui::IsKeyDown(ImGuiKey_S);
+            const bool SuppressSimInput = Io.WantTextInput || Io.WantCaptureKeyboard || ControlSaveChord;
             RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
             if (SuppressSimInput) {
                 RuntimePtr->SetFreeCameraEnabled(false);
@@ -1381,9 +1386,9 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
 
     ApplyDevToolsTheme(ImGui::GetStyle());
 
-    rhi::Device& Dev = TargetRuntime.GetRenderer()->GetDevice();
-    Impl->UiLinearSampler = Dev.CreateSampler(
-        rhi::SamplerDesc{
+    rhi::Device& Device = TargetRuntime.GetRenderer()->GetDevice();
+    Impl->UiLinearSampler = Device.CreateSampler(
+        rhi::SamplerDescription{
             .LinearFilter = true,
             .LinearMipFilter = false,
             .AddressClamp = true,
@@ -1395,7 +1400,7 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     if (NativeWindow != nullptr) {
         if (!ImGui_ImplSDL3_InitForVulkan(static_cast<SDL_Window*>(NativeWindow))) {
             if (Impl->UiLinearSampler.IsValid()) {
-                Dev.DestroySampler(Impl->UiLinearSampler);
+                Device.DestroySampler(Impl->UiLinearSampler);
                 Impl->UiLinearSampler = {};
             }
             ImGui::DestroyContext(Impl->Context);
@@ -1424,8 +1429,8 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     );
     Impl->RenderSyncCallbackId = TargetRuntime.RegisterStageCallback(
         runtime::FrameStage::RenderSync,
-        [this](const runtime::FrameContext& Ctx, core::JobSystem&, core::LinearAllocator&) {
-            Impl->OnRenderSyncStage(Ctx);
+        [this](const runtime::FrameContext& Context, core::JobSystem&, core::LinearAllocator&) {
+            Impl->OnRenderSyncStage(Context);
         }
     );
 
@@ -1463,15 +1468,15 @@ void DevToolsSession::Shutdown() {
     Impl->ManagedTextures.clear();
 
     if (Impl->Context != nullptr) {
-        ImGuiContext* PrevCtx = ImGui::GetCurrentContext();
+        ImGuiContext* PreviousContext = ImGui::GetCurrentContext();
         ImGui::SetCurrentContext(Impl->Context);
         if (Impl->Sdl3BackendInitialized) {
             ImGui_ImplSDL3_Shutdown();
             Impl->Sdl3BackendInitialized = false;
         }
         ImGui::DestroyContext(Impl->Context);
-        if (PrevCtx != nullptr && PrevCtx != Impl->Context) {
-            ImGui::SetCurrentContext(PrevCtx);
+        if (PreviousContext != nullptr && PreviousContext != Impl->Context) {
+            ImGui::SetCurrentContext(PreviousContext);
         }
         Impl->Context = nullptr;
     }
@@ -1551,14 +1556,14 @@ void DevToolsSession::InjectSaveShortcutInput() noexcept {
     if (!Impl || !Impl->Initialized || Impl->Context == nullptr) {
         return;
     }
-    ImGuiContext* PrevCtx = ImGui::GetCurrentContext();
+    ImGuiContext* PreviousContext = ImGui::GetCurrentContext();
     ImGui::SetCurrentContext(Impl->Context);
     ImGuiIO& Io = ImGui::GetIO();
     Io.AddKeyEvent(ImGuiMod_Ctrl, true);
     Io.AddKeyEvent(ImGuiKey_S, true);
     Impl->PendingInjectedSaveKeyRelease = true;
-    if (PrevCtx != nullptr && PrevCtx != Impl->Context) {
-        ImGui::SetCurrentContext(PrevCtx);
+    if (PreviousContext != nullptr && PreviousContext != Impl->Context) {
+        ImGui::SetCurrentContext(PreviousContext);
     }
 }
 
@@ -1584,8 +1589,8 @@ int RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGam
     Config.InitialScenePath.clear();
     Config.GameModule = GameModule;
 
-    for (usize Idx = 0; Idx < Args.size(); ++Idx) {
-        const std::string_view Arg = Args[Idx];
+    for (usize Index = 0; Index < Args.size(); ++Index) {
+        const std::string_view Arg = Args[Index];
         if ((Arg == "-h" || Arg == "--help")) {
             std::cout << "Usage: plana_devtools [--scene <PATH>] [--content-root <DIR>] [--frames <N>] "
                          "[--agent-port <PORT>] [--headless]\n"
@@ -1594,26 +1599,26 @@ int RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGam
         }
         if (Arg == "--headless") {
             Config.Mode = runtime::RuntimeMode::Headless;
-        } else if (Arg == "--scene" && Idx + 1 < Args.size()) {
-            const std::string_view Val = Args[++Idx];
-            if (Val == "sandbox") {
+        } else if (Arg == "--scene" && Index + 1 < Args.size()) {
+            const std::string_view Value = Args[++Index];
+            if (Value == "sandbox") {
                 Config.InitialScenePath = "engine://scenes/default_sandbox.scene.json";
-            } else if (Val == "empty") {
+            } else if (Value == "empty") {
                 Config.InitialScenePath.clear();
             } else {
-                Config.InitialScenePath = std::string(Val);
+                Config.InitialScenePath = std::string(Value);
             }
-        } else if (Arg == "--content-root" && Idx + 1 < Args.size()) {
-            Config.ContentRootDirectory = std::string(Args[++Idx]);
-        } else if (Arg == "--frames" && Idx + 1 < Args.size()) {
-            const std::string_view Val = Args[++Idx];
+        } else if (Arg == "--content-root" && Index + 1 < Args.size()) {
+            Config.ContentRootDirectory = std::string(Args[++Index]);
+        } else if (Arg == "--frames" && Index + 1 < Args.size()) {
+            const std::string_view Value = Args[++Index];
             u64 ParsedFrames = 0;
-            (void)std::from_chars(Val.data(), Val.data() + Val.size(), ParsedFrames);
+            (void)std::from_chars(Value.data(), Value.data() + Value.size(), ParsedFrames);
             Config.MaxFrames = ParsedFrames;
-        } else if (Arg == "--agent-port" && Idx + 1 < Args.size()) {
-            const std::string_view Val = Args[++Idx];
+        } else if (Arg == "--agent-port" && Index + 1 < Args.size()) {
+            const std::string_view Value = Args[++Index];
             u16 Port = 0;
-            (void)std::from_chars(Val.data(), Val.data() + Val.size(), Port);
+            (void)std::from_chars(Value.data(), Value.data() + Value.size(), Port);
             Config.EnableAgentIpc = true;
             Config.AgentIpcPort = Port;
         }

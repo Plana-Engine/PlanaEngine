@@ -33,43 +33,44 @@ struct TransformComponent {
     // local -X is its right, units are meters. Only the renderer's view matrix flips to the -Z view space.
     [[nodiscard]] core::Vec3 GetForward() const noexcept {
         const core::Vec3 Raw = Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
-        const f32 LenSq = glm::dot(Raw, Raw);
-        return (LenSq > 1e-8f) ? (Raw / std::sqrt(LenSq)) : core::Vec3{0.0f, 0.0f, 1.0f};
+        const f32 LengthSquared = glm::dot(Raw, Raw);
+        return (LengthSquared > 1e-8f) ? (Raw / std::sqrt(LengthSquared)) : core::Vec3{0.0f, 0.0f, 1.0f};
     }
 
     [[nodiscard]] core::Vec3 GetUp() const noexcept {
         const core::Vec3 Raw = Rotation * core::Vec3{0.0f, 1.0f, 0.0f};
-        const f32 LenSq = glm::dot(Raw, Raw);
-        return (LenSq > 1e-8f) ? (Raw / std::sqrt(LenSq)) : core::Vec3{0.0f, 1.0f, 0.0f};
+        const f32 LengthSquared = glm::dot(Raw, Raw);
+        return (LengthSquared > 1e-8f) ? (Raw / std::sqrt(LengthSquared)) : core::Vec3{0.0f, 1.0f, 0.0f};
     }
 
     [[nodiscard]] core::Vec3 GetRight() const noexcept {
         const core::Vec3 Raw = Rotation * core::Vec3{-1.0f, 0.0f, 0.0f};
-        const f32 LenSq = glm::dot(Raw, Raw);
-        return (LenSq > 1e-8f) ? (Raw / std::sqrt(LenSq)) : core::Vec3{-1.0f, 0.0f, 0.0f};
+        const f32 LengthSquared = glm::dot(Raw, Raw);
+        return (LengthSquared > 1e-8f) ? (Raw / std::sqrt(LengthSquared)) : core::Vec3{-1.0f, 0.0f, 0.0f};
     }
 
     void SetLookAt(const core::WorldPos64& Target, const core::Vec3& WorldUp = core::Vec3{0.0f, 1.0f, 0.0f}) noexcept {
         const core::DVec3 Delta = Target.OffsetFrom(Position);
-        const f64 DistSq = glm::dot(Delta, Delta);
-        if (DistSq <= 1e-16) {
+        const f64 DistanceSquared = glm::dot(Delta, Delta);
+        if (DistanceSquared <= 1e-16) {
             return;
         }
-        const core::DVec3 NormalizedDelta = Delta / std::sqrt(DistSq);
-        const core::Vec3 Fwd{
+        const core::DVec3 NormalizedDelta = Delta / std::sqrt(DistanceSquared);
+        const core::Vec3 Forward{
             static_cast<f32>(NormalizedDelta.x),
             static_cast<f32>(NormalizedDelta.y),
             static_cast<f32>(NormalizedDelta.z),
         };
-        const f32 UpLenSq = glm::dot(WorldUp, WorldUp);
-        core::Vec3 SafeUp = (UpLenSq > 1e-8f) ? (WorldUp / std::sqrt(UpLenSq)) : core::Vec3{0.0f, 1.0f, 0.0f};
-        if (std::abs(glm::dot(Fwd, SafeUp)) > 0.9995f) {
-            SafeUp = (std::abs(Fwd.z) < 0.99f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
+        const f32 UpLengthSquared = glm::dot(WorldUp, WorldUp);
+        core::Vec3 SafeUp =
+            (UpLengthSquared > 1e-8f) ? (WorldUp / std::sqrt(UpLengthSquared)) : core::Vec3{0.0f, 1.0f, 0.0f};
+        if (std::abs(glm::dot(Forward, SafeUp)) > 0.9995f) {
+            SafeUp = (std::abs(Forward.z) < 0.99f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
         }
         // Columns: local +X = left = cross(up, forward), local +Y = up, local +Z = forward.
-        const core::Vec3 Left = glm::normalize(glm::cross(SafeUp, Fwd));
-        const core::Vec3 Up = glm::cross(Fwd, Left);
-        Rotation = glm::normalize(glm::quat_cast(core::Mat3{Left, Up, Fwd}));
+        const core::Vec3 Left = glm::normalize(glm::cross(SafeUp, Forward));
+        const core::Vec3 Up = glm::cross(Forward, Left);
+        Rotation = glm::normalize(glm::quat_cast(core::Mat3{Left, Up, Forward}));
         if (ParentUuid.IsValid()) {
             LocalRotation = Rotation;
         }

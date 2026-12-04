@@ -112,7 +112,7 @@ struct PhysicsWorldConfig {
     u32 MaxBodies = 16384;
     u32 MaxBodyPairs = 32768;
     u32 MaxContactConstraints = 16384;
-    u32 TempAllocatorBytes = 16u * 1024u * 1024u;
+    u32 TemporaryAllocatorBytes = 16u * 1024u * 1024u;
     u32 VelocitySteps = 10;
     u32 PositionSteps = 2;
     bool Deterministic = true;

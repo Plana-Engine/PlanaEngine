@@ -20,14 +20,14 @@ struct AudioClock {
     // (simulation speed scaling, odd tick rates).
     f64 CarriedFraction = 0.0;
 
-    [[nodiscard]] f64 GetSeconds() const noexcept {
+    [[nodiscard]] f64 GetSec() const noexcept {
         return (SampleRate > 0u) ? static_cast<f64>(Frames) / static_cast<f64>(SampleRate) : 0.0;
     }
 
-    // Whole frames a tick of TickSeconds covers; updates CarriedFraction. Durations within a millionth of a frame
+    // Whole frames a tick of TickSec covers; updates CarriedFraction. Durations within a millionth of a frame
     // of a whole number count as that number, so 1/60 s at 48 kHz is always exactly 800.
-    [[nodiscard]] u64 TakeTickFrames(f64 TickSeconds) noexcept {
-        const f64 Exact = (std::max(TickSeconds, 0.0) * static_cast<f64>(SampleRate)) + CarriedFraction;
+    [[nodiscard]] u64 TakeTickFrames(f64 TickSec) noexcept {
+        const f64 Exact = (std::max(TickSec, 0.0) * static_cast<f64>(SampleRate)) + CarriedFraction;
         const f64 Nearest = std::round(Exact);
         const f64 Whole = (std::abs(Exact - Nearest) < 1.0e-6) ? Nearest : std::floor(Exact);
         CarriedFraction = std::max(Exact - Whole, 0.0);

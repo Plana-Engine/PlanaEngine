@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "TestTempPath.h"
+#include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
@@ -34,35 +34,35 @@ namespace {
 #endif
 }
 
-struct ScopedTempDirectory {
+struct ScopedTemporaryDirectory {
     std::filesystem::path Path;
 
-    explicit ScopedTempDirectory(const std::string& Name)
-        : Path(plana::test::MakeUniqueTempPath(Name)) {
+    explicit ScopedTemporaryDirectory(const std::string& Name)
+        : Path(plana::test::MakeUniqueTemporaryPath(Name)) {
         std::error_code Ec;
         std::filesystem::remove_all(Path, Ec);
         std::filesystem::create_directories(Path, Ec);
     }
 
-    ~ScopedTempDirectory() {
+    ~ScopedTemporaryDirectory() {
         try {
             std::error_code Ec;
             std::filesystem::remove_all(Path, Ec);
         } catch (...) {
-            std::fputs("[WARN][Test] Failed to clean ScopedTempDirectory\n", stderr);
+            std::fputs("[WARN][Test] Failed to clean ScopedTemporaryDirectory\n", stderr);
         }
     }
 };
 
 #if defined(PLANA_HAS_COOKER)
-void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usize ByteCount, plana::u8 PadByte) {
+void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usize ByteCount, plana::u8 PaddingByte) {
     const plana::usize Offset = Buffer.size();
     Buffer.resize(Offset + ByteCount);
     if (ByteCount > 0u) {
         std::memcpy(Buffer.data() + Offset, Data, ByteCount);
     }
     while ((Buffer.size() % 4u) != 0u) {
-        Buffer.push_back(PadByte);
+        Buffer.push_back(PaddingByte);
     }
 }
 
@@ -74,85 +74,97 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
 [[nodiscard]] std::vector<plana::u8> BuildSyntheticVrm0Glb() {
     using namespace plana;
 
-    struct BoneDef {
+    struct BoneDefinition {
         const char* Vrm0BoneName;
         const char* NodeName;
-        int ParentIdx;
+        int ParentIndex;
         std::array<f32, 3> LocalTranslation;
     };
 
     // Authored in VRM 0.x -Z forward space: character faces -Z, so character's left arm extends
     // along -X and character's right arm extends along +X!
-    constexpr std::array<BoneDef, 17> AllBones = {{
-        {.Vrm0BoneName = "hips", .NodeName = "J_Bip_C_Hips", .ParentIdx = -1, .LocalTranslation = {0.0f, 0.92f, 0.0f}},
-        {.Vrm0BoneName = "spine", .NodeName = "J_Bip_C_Spine", .ParentIdx = 0, .LocalTranslation = {0.0f, 0.12f, 0.0f}},
-        {.Vrm0BoneName = "chest", .NodeName = "J_Bip_C_Chest", .ParentIdx = 1, .LocalTranslation = {0.0f, 0.16f, 0.0f}},
-        {.Vrm0BoneName = "neck", .NodeName = "J_Bip_C_Neck", .ParentIdx = 2, .LocalTranslation = {0.0f, 0.22f, 0.0f}},
-        {.Vrm0BoneName = "head", .NodeName = "J_Bip_C_Head", .ParentIdx = 3, .LocalTranslation = {0.0f, 0.10f, -0.02f}},
+    constexpr std::array<BoneDefinition, 17> AllBones = {{
+        {.Vrm0BoneName = "hips",
+         .NodeName = "J_Bip_C_Hips",
+         .ParentIndex = -1,
+         .LocalTranslation = {0.0f, 0.92f, 0.0f}},
+        {.Vrm0BoneName = "spine",
+         .NodeName = "J_Bip_C_Spine",
+         .ParentIndex = 0,
+         .LocalTranslation = {0.0f, 0.12f, 0.0f}},
+        {.Vrm0BoneName = "chest",
+         .NodeName = "J_Bip_C_Chest",
+         .ParentIndex = 1,
+         .LocalTranslation = {0.0f, 0.16f, 0.0f}},
+        {.Vrm0BoneName = "neck", .NodeName = "J_Bip_C_Neck", .ParentIndex = 2, .LocalTranslation = {0.0f, 0.22f, 0.0f}},
+        {.Vrm0BoneName = "head",
+         .NodeName = "J_Bip_C_Head",
+         .ParentIndex = 3,
+         .LocalTranslation = {0.0f, 0.10f, -0.02f}},
         {.Vrm0BoneName = "leftUpperArm",
          .NodeName = "J_Bip_L_UpperArm",
-         .ParentIdx = 2,
+         .ParentIndex = 2,
          .LocalTranslation = {-0.18f, 0.18f, 0.0f}},
         {.Vrm0BoneName = "leftLowerArm",
          .NodeName = "J_Bip_L_LowerArm",
-         .ParentIdx = 5,
+         .ParentIndex = 5,
          .LocalTranslation = {-0.26f, 0.0f, 0.0f}},
         {.Vrm0BoneName = "leftHand",
          .NodeName = "J_Bip_L_Hand",
-         .ParentIdx = 6,
+         .ParentIndex = 6,
          .LocalTranslation = {-0.24f, 0.0f, 0.0f}},
         {.Vrm0BoneName = "rightUpperArm",
          .NodeName = "J_Bip_R_UpperArm",
-         .ParentIdx = 2,
+         .ParentIndex = 2,
          .LocalTranslation = {0.18f, 0.18f, 0.0f}},
         {.Vrm0BoneName = "rightLowerArm",
          .NodeName = "J_Bip_R_LowerArm",
-         .ParentIdx = 8,
+         .ParentIndex = 8,
          .LocalTranslation = {0.26f, 0.0f, 0.0f}},
         {.Vrm0BoneName = "rightHand",
          .NodeName = "J_Bip_R_Hand",
-         .ParentIdx = 9,
+         .ParentIndex = 9,
          .LocalTranslation = {0.24f, 0.0f, 0.0f}},
         {.Vrm0BoneName = "leftUpperLeg",
          .NodeName = "J_Bip_L_UpperLeg",
-         .ParentIdx = 0,
+         .ParentIndex = 0,
          .LocalTranslation = {-0.10f, -0.04f, 0.0f}},
         {.Vrm0BoneName = "leftLowerLeg",
          .NodeName = "J_Bip_L_LowerLeg",
-         .ParentIdx = 11,
+         .ParentIndex = 11,
          .LocalTranslation = {0.0f, -0.42f, 0.0f}},
         {.Vrm0BoneName = "leftFoot",
          .NodeName = "J_Bip_L_Foot",
-         .ParentIdx = 12,
+         .ParentIndex = 12,
          .LocalTranslation = {0.0f, -0.42f, -0.04f}},
         {.Vrm0BoneName = "rightUpperLeg",
          .NodeName = "J_Bip_R_UpperLeg",
-         .ParentIdx = 0,
+         .ParentIndex = 0,
          .LocalTranslation = {0.10f, -0.04f, 0.0f}},
         {.Vrm0BoneName = "rightLowerLeg",
          .NodeName = "J_Bip_R_LowerLeg",
-         .ParentIdx = 14,
+         .ParentIndex = 14,
          .LocalTranslation = {0.0f, -0.42f, 0.0f}},
         {.Vrm0BoneName = "rightFoot",
          .NodeName = "J_Bip_R_Foot",
-         .ParentIdx = 15,
+         .ParentIndex = 15,
          .LocalTranslation = {0.0f, -0.42f, -0.04f}},
     }};
 
     const usize JointCount = AllBones.size();  // 17 joints (nodes 0..16), mesh node = 17
 
     // Compute world bind translations for inverseBindMatrices.
-    std::vector<core::Vec3> WorldPos(JointCount, core::Vec3{0.0f});
-    std::vector<core::Mat4> InvBind(JointCount, core::Mat4{1.0f});
-    for (usize Idx = 0; Idx < JointCount; ++Idx) {
+    std::vector<core::Vec3> WorldPosition(JointCount, core::Vec3{0.0f});
+    std::vector<core::Mat4> InverseBind(JointCount, core::Mat4{1.0f});
+    for (usize Index = 0; Index < JointCount; ++Index) {
         const core::Vec3 Local{
-            AllBones[Idx].LocalTranslation[0],
-            AllBones[Idx].LocalTranslation[1],
-            AllBones[Idx].LocalTranslation[2]
+            AllBones[Index].LocalTranslation[0],
+            AllBones[Index].LocalTranslation[1],
+            AllBones[Index].LocalTranslation[2]
         };
-        const int Parent = AllBones[Idx].ParentIdx;
-        WorldPos[Idx] = (Parent >= 0) ? (WorldPos[static_cast<usize>(Parent)] + Local) : Local;
-        InvBind[Idx] = glm::translate(core::Mat4{1.0f}, -WorldPos[Idx]);
+        const int Parent = AllBones[Index].ParentIndex;
+        WorldPosition[Index] = (Parent >= 0) ? (WorldPosition[static_cast<usize>(Parent)] + Local) : Local;
+        InverseBind[Index] = glm::translate(core::Mat4{1.0f}, -WorldPosition[Index]);
     }
 
     // Simple 4-vertex quad on head facing -Z with 1 sparse morph target ("FaceSmile").
@@ -224,46 +236,46 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
 
     // Sparse morph target: 2 modified vertices (indices 0 and 1).
     const std::array<u16, 2> SparseIndices = {0u, 1u};
-    const std::array<f32, 6> SparseDeltaPos = {-0.02f, 0.03f, -0.01f, 0.02f, 0.03f, -0.01f};
+    const std::array<f32, 6> SparseDeltaPosition = {-0.02f, 0.03f, -0.01f, 0.02f, 0.03f, -0.01f};
 
-    std::vector<u8> BinChunk;
+    std::vector<u8> BinaryChunk;
     struct Slice {
         usize Offset = 0;
         usize Length = 0;
     };
     const auto PushSlice = [&](const void* Ptr, usize Bytes) -> Slice {
-        const usize Off = BinChunk.size();
-        AppendAligned(BinChunk, Ptr, Bytes, 0u);
+        const usize Off = BinaryChunk.size();
+        AppendAligned(BinaryChunk, Ptr, Bytes, 0u);
         return Slice{.Offset = Off, .Length = Bytes};
     };
 
-    const Slice PosSlice = PushSlice(Positions.data(), sizeof(Positions));
+    const Slice PositionSlice = PushSlice(Positions.data(), sizeof(Positions));
     const Slice NormalSlice = PushSlice(Normals.data(), sizeof(Normals));
-    const Slice JntSlice = PushSlice(Joints0.data(), sizeof(Joints0));
-    const Slice WgtSlice = PushSlice(Weights0.data(), sizeof(Weights0));
-    const Slice IdxSlice = PushSlice(Indices.data(), sizeof(Indices));
-    const Slice IbmSlice = PushSlice(InvBind.data(), InvBind.size() * sizeof(core::Mat4));
-    const Slice SpIdxSlice = PushSlice(SparseIndices.data(), sizeof(SparseIndices));
-    const Slice SpValSlice = PushSlice(SparseDeltaPos.data(), sizeof(SparseDeltaPos));
+    const Slice JointSlice = PushSlice(Joints0.data(), sizeof(Joints0));
+    const Slice WeightSlice = PushSlice(Weights0.data(), sizeof(Weights0));
+    const Slice IndexSlice = PushSlice(Indices.data(), sizeof(Indices));
+    const Slice InverseBindMatrixSlice = PushSlice(InverseBind.data(), InverseBind.size() * sizeof(core::Mat4));
+    const Slice SpIndexSlice = PushSlice(SparseIndices.data(), sizeof(SparseIndices));
+    const Slice SpValueSlice = PushSlice(SparseDeltaPosition.data(), sizeof(SparseDeltaPosition));
 
     nlohmann::json NodesJson = nlohmann::json::array();
     std::vector<std::vector<int>> Children(JointCount);
-    for (usize Idx = 0; Idx < JointCount; ++Idx) {
-        if (AllBones[Idx].ParentIdx >= 0) {
-            Children[static_cast<usize>(AllBones[Idx].ParentIdx)].push_back(static_cast<int>(Idx));
+    for (usize Index = 0; Index < JointCount; ++Index) {
+        if (AllBones[Index].ParentIndex >= 0) {
+            Children[static_cast<usize>(AllBones[Index].ParentIndex)].push_back(static_cast<int>(Index));
         }
     }
-    for (usize Idx = 0; Idx < JointCount; ++Idx) {
+    for (usize Index = 0; Index < JointCount; ++Index) {
         nlohmann::json Node = {
-            {"name", AllBones[Idx].NodeName},
-            {"translation", AllBones[Idx].LocalTranslation},
+            {"name", AllBones[Index].NodeName},
+            {"translation", AllBones[Index].LocalTranslation},
         };
-        if (!Children[Idx].empty()) {
-            Node["children"] = Children[Idx];
+        if (!Children[Index].empty()) {
+            Node["children"] = Children[Index];
         }
         NodesJson.push_back(std::move(Node));
     }
-    const int MeshNodeIdx = static_cast<int>(JointCount);
+    const int MeshNodeIndex = static_cast<int>(JointCount);
     NodesJson.push_back({
         {"name", "BodyMesh"},
         {"mesh", 0},
@@ -272,24 +284,24 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
 
     std::vector<int> JointIndices(JointCount);
     nlohmann::json HumanBonesJson = nlohmann::json::array();
-    for (usize Idx = 0; Idx < JointCount; ++Idx) {
-        JointIndices[Idx] = static_cast<int>(Idx);
+    for (usize Index = 0; Index < JointCount; ++Index) {
+        JointIndices[Index] = static_cast<int>(Index);
         HumanBonesJson.push_back({
-            {"bone", AllBones[Idx].Vrm0BoneName},
-            {"node", static_cast<int>(Idx)},
+            {"bone", AllBones[Index].Vrm0BoneName},
+            {"node", static_cast<int>(Index)},
             {"useDefaultValues", true},
         });
     }
 
     const std::array<Slice, 8> Views = {
-        PosSlice,
+        PositionSlice,
         NormalSlice,
-        JntSlice,
-        WgtSlice,
-        IdxSlice,
-        IbmSlice,
-        SpIdxSlice,
-        SpValSlice,
+        JointSlice,
+        WeightSlice,
+        IndexSlice,
+        InverseBindMatrixSlice,
+        SpIndexSlice,
+        SpValueSlice,
     };
     nlohmann::json BufferViewsJson = nlohmann::json::array();
     for (const Slice& S : Views) {
@@ -326,7 +338,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         {"asset", {{"version", "2.0"}, {"generator", "PlanaM5SyntheticVrm0"}}},
         {"extensionsUsed", {"VRM"}},
         {"scene", 0},
-        {"scenes", nlohmann::json::array({{{"nodes", {0, MeshNodeIdx}}}})},
+        {"scenes", nlohmann::json::array({{{"nodes", {0, MeshNodeIndex}}}})},
         {"nodes", std::move(NodesJson)},
         {"skins", nlohmann::json::array({{{"inverseBindMatrices", 5}, {"skeleton", 0}, {"joints", JointIndices}}})},
         {"materials",
@@ -349,7 +361,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
                 )},
                {"extras", {{"targetNames", nlohmann::json::array({"FaceSmile"})}}}}}
          )},
-        {"buffers", nlohmann::json::array({{{"byteLength", BinChunk.size()}}})},
+        {"buffers", nlohmann::json::array({{{"byteLength", BinaryChunk.size()}}})},
         {"bufferViews", std::move(BufferViewsJson)},
         {"accessors", std::move(AccessorsJson)},
         {"extensions",
@@ -368,34 +380,34 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
                )}}}}}}},
     };
 
-    const std::string JsonStr = GltfJson.dump();
+    const std::string JsonString = GltfJson.dump();
     std::vector<u8> JsonChunk;
-    AppendAligned(JsonChunk, JsonStr.data(), JsonStr.size(), 0x20u);
+    AppendAligned(JsonChunk, JsonString.data(), JsonString.size(), 0x20u);
 
     const u32 MagicGlb = 0x46546C67u;  // "glTF"
     const u32 VersionGlb = 2u;
-    const u32 TotalBytes = static_cast<u32>(12u + 8u + JsonChunk.size() + 8u + BinChunk.size());
-    const u32 JsonLen = static_cast<u32>(JsonChunk.size());
+    const u32 TotalBytes = static_cast<u32>(12u + 8u + JsonChunk.size() + 8u + BinaryChunk.size());
+    const u32 JsonLength = static_cast<u32>(JsonChunk.size());
     const u32 JsonType = 0x4E4F534Au;  // "JSON"
-    const u32 BinLen = static_cast<u32>(BinChunk.size());
-    const u32 BinType = 0x004E4942u;  // "BIN\0"
+    const u32 BinaryLength = static_cast<u32>(BinaryChunk.size());
+    const u32 BinaryType = 0x004E4942u;  // "BIN\0"
 
     std::vector<u8> Glb;
     Glb.reserve(TotalBytes);
-    const auto PushU32 = [&](u32 Val) {
+    const auto PushU32 = [&](u32 Value) {
         const usize Off = Glb.size();
         Glb.resize(Off + sizeof(u32));
-        std::memcpy(Glb.data() + Off, &Val, sizeof(u32));
+        std::memcpy(Glb.data() + Off, &Value, sizeof(u32));
     };
     PushU32(MagicGlb);
     PushU32(VersionGlb);
     PushU32(TotalBytes);
-    PushU32(JsonLen);
+    PushU32(JsonLength);
     PushU32(JsonType);
     Glb.insert(Glb.end(), JsonChunk.begin(), JsonChunk.end());
-    PushU32(BinLen);
-    PushU32(BinType);
-    Glb.insert(Glb.end(), BinChunk.begin(), BinChunk.end());
+    PushU32(BinaryLength);
+    PushU32(BinaryType);
+    Glb.insert(Glb.end(), BinaryChunk.begin(), BinaryChunk.end());
     return Glb;
 }
 #endif
@@ -408,12 +420,12 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    STATIC_REQUIRE(sizeof(asset::MorphTargetBinaryDesc) == 16);
+    STATIC_REQUIRE(sizeof(asset::MorphTargetBinaryDescription) == 16);
     STATIC_REQUIRE(sizeof(asset::MorphDeltaVertexBinary) == 32);
     STATIC_REQUIRE(asset::HumanoidBoneCount == 55u);
     STATIC_REQUIRE(asset::ExpressionPresetCount == 18u);
 
-    const bool PrevConsole = core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
     core::JobSystem Jobs;
@@ -444,26 +456,28 @@ TEST_CASE(
 
     // Verify all 5 standard humanoid sockets resolved valid joint indices and BackSocket sits
     // behind the spine (-Z in normalized character model space) despite non-identity joint frames.
-    const asset::SkeletonLease VroidSkelLease = Assets.AdoptLease(Assets.LoadSkeletonSync("vroid_sample_a/skeleton"));
-    const asset::SkeletonAssetPtr VroidSkel = Assets.GetSkeleton(VroidSkelLease);
-    REQUIRE(VroidSkel != nullptr);
-    std::vector<core::Mat4> VroidBindModelMats;
-    asset::ComputeSkeletonBindModelMatrices(*VroidSkel, VroidBindModelMats);
+    const asset::SkeletonLease VroidSkeletonLease =
+        Assets.AdoptLease(Assets.LoadSkeletonSync("vroid_sample_a/skeleton"));
+    const asset::SkeletonAssetPtr VroidSkeleton = Assets.GetSkeleton(VroidSkeletonLease);
+    REQUIRE(VroidSkeleton != nullptr);
+    std::vector<core::Mat4> VroidBindModelMatrices;
+    asset::ComputeSkeletonBindModelMatrices(*VroidSkeleton, VroidBindModelMatrices);
 
     for (const char* SocketName : {"RightHandSocket", "LeftHandSocket", "BackSocket", "HeadSocket", "PelvisSocket"}) {
-        const asset::BoneSocketDesc* Sock = VroidAvatar->FindSocket(SocketName);
-        REQUIRE(Sock != nullptr);
-        REQUIRE(Sock->JointIndex >= 0);
-        REQUIRE(std::cmp_less(Sock->JointIndex, VroidBindModelMats.size()));
+        const asset::BoneSocketDescription* Socket = VroidAvatar->FindSocket(SocketName);
+        REQUIRE(Socket != nullptr);
+        REQUIRE(Socket->JointIndex >= 0);
+        REQUIRE(std::cmp_less(Socket->JointIndex, VroidBindModelMatrices.size()));
     }
-    if (const asset::BoneSocketDesc* BackSock = VroidAvatar->FindSocket("BackSocket")) {
-        const core::Mat4& ParentMatrix = VroidBindModelMats[static_cast<usize>(BackSock->JointIndex)];
-        const core::Vec4 BackModelPos = ParentMatrix * core::Vec4{BackSock->LocalOffset, 1.0f};
-        CHECK(BackModelPos.z < -0.10f);
+    if (const asset::BoneSocketDescription* BackSocket = VroidAvatar->FindSocket("BackSocket")) {
+        const core::Mat4& ParentMatrix = VroidBindModelMatrices[static_cast<usize>(BackSocket->JointIndex)];
+        const core::Vec4 BackModelPosition = ParentMatrix * core::Vec4{BackSocket->LocalOffset, 1.0f};
+        CHECK(BackModelPosition.z < -0.10f);
     }
 
     // Verify VRM expressions mapped onto morph targets.
-    const asset::ExpressionBindingDesc* HappyBind = VroidAvatar->FindExpressionPreset(asset::ExpressionPresetId::Happy);
+    const asset::ExpressionBindingDescription* HappyBind =
+        VroidAvatar->FindExpressionPreset(asset::ExpressionPresetId::Happy);
     REQUIRE(HappyBind != nullptr);
     REQUIRE_FALSE(HappyBind->MorphBinds.empty());
     CHECK(HappyBind->MorphBinds[0].MorphTargetIndex >= 0);
@@ -472,8 +486,8 @@ TEST_CASE(
     bool SawSkinnedMorphedMesh = false;
     bool SawToonMaterial = false;
     bool SawAlphaBlendMaterial = false;
-    f32 MaxVroidMorphDeltaSq = 0.0f;
-    for (const asset::CookedModelNodeDesc& Node : VroidPrefab->Nodes) {
+    f32 MaxVroidMorphDeltaSquared = 0.0f;
+    for (const asset::CookedModelNodeDescription& Node : VroidPrefab->Nodes) {
         if (Node.MeshLogicalPath.empty()) {
             continue;
         }
@@ -486,23 +500,23 @@ TEST_CASE(
             for (const asset::MorphDeltaVertexBinary& Delta : Mesh->MorphDeltas) {
                 const f32 D2 = Delta.DeltaPosition[0] * Delta.DeltaPosition[0] +
                     Delta.DeltaPosition[1] * Delta.DeltaPosition[1] + Delta.DeltaPosition[2] * Delta.DeltaPosition[2];
-                MaxVroidMorphDeltaSq = std::max(MaxVroidMorphDeltaSq, D2);
+                MaxVroidMorphDeltaSquared = std::max(MaxVroidMorphDeltaSquared, D2);
             }
         }
         for (const std::string& MaterialKey : Mesh->MaterialSlotPaths) {
             const asset::MaterialLease MaterialLease = Assets.AdoptLease(Assets.LoadMaterialSync(MaterialKey));
             const asset::MaterialAssetPtr Material = Assets.GetMaterial(MaterialLease);
             REQUIRE(Material != nullptr);
-            if (Material->Desc.ShadingModel == asset::ShadingModelId::Toon) {
+            if (Material->Description.ShadingModel == asset::ShadingModelId::Toon) {
                 SawToonMaterial = true;
             }
-            if (Material->Desc.AlphaMode == asset::MaterialAlphaMode::Blend) {
+            if (Material->Description.AlphaMode == asset::MaterialAlphaMode::Blend) {
                 SawAlphaBlendMaterial = true;
             }
         }
     }
     CHECK(SawSkinnedMorphedMesh);
-    CHECK(MaxVroidMorphDeltaSq > 1e-6f);
+    CHECK(MaxVroidMorphDeltaSquared > 1e-6f);
     CHECK(SawToonMaterial);
     CHECK(SawAlphaBlendMaterial);
 
@@ -520,7 +534,7 @@ TEST_CASE(
     CHECK(CookedMpfbAvatar->HasRequiredHumanoidBones());
     CHECK(CookedMpfbAvatar->TotalHeightM > VroidAvatar->TotalHeightM + 0.12f);
 
-    const asset::ExpressionBindingDesc* CookedMpfbBlink =
+    const asset::ExpressionBindingDescription* CookedMpfbBlink =
         CookedMpfbAvatar->FindExpressionPreset(asset::ExpressionPresetId::Blink);
     REQUIRE(CookedMpfbBlink != nullptr);
     CHECK(CookedMpfbBlink->MorphBinds.size() == 2u);
@@ -530,9 +544,9 @@ TEST_CASE(
     const f32 ArmBindDotTPose = std::abs(glm::dot(LeftArmMap.BindModelRotation, LeftArmMap.TPoseModelRotation));
     CHECK(ArmBindDotTPose < 0.995f);
 
-    const auto& LeftIdxMap = CookedMpfbAvatar->Bones[static_cast<usize>(asset::HumanoidBoneId::LeftIndexProximal)];
-    REQUIRE(LeftIdxMap.IsMapped());
-    const f32 FingerBindDotTPose = std::abs(glm::dot(LeftIdxMap.BindModelRotation, LeftIdxMap.TPoseModelRotation));
+    const auto& LeftIndexMap = CookedMpfbAvatar->Bones[static_cast<usize>(asset::HumanoidBoneId::LeftIndexProximal)];
+    REQUIRE(LeftIndexMap.IsMapped());
+    const f32 FingerBindDotTPose = std::abs(glm::dot(LeftIndexMap.BindModelRotation, LeftIndexMap.TPoseModelRotation));
     CHECK(FingerBindDotTPose < 0.995f);
 
     // Verify malformed / null-typed .avatar.json fields never throw nlohmann::json::type_error.
@@ -574,7 +588,7 @@ TEST_CASE(
 
     bool SawHumanoidChannel = false;
     bool SawMorphChannel = false;
-    for (const asset::AnimationChannelBinaryDesc& Ch : IdleClip->Channels) {
+    for (const asset::AnimationChannelBinaryDescription& Ch : IdleClip->Channels) {
         if ((Ch.ChannelFlags & asset::AnimationChannelFlags::HasHumanoidBone) != 0u &&
             Ch.HumanoidBone < static_cast<u8>(asset::HumanoidBoneCount)) {
             SawHumanoidChannel = true;
@@ -589,9 +603,9 @@ TEST_CASE(
 
 #if defined(PLANA_HAS_COOKER)
     // 4. Cook synthetic VRM 0.x (-Z facing, VRM/MToon, sparse morph, blendShapeMaster "joy")!
-    ScopedTempDirectory Temp("plana_m5_vrm0_test");
-    const std::filesystem::path Vrm0Path = Temp.Path / "synthetic_vrm0.vrm";
-    const std::filesystem::path CookedOutputDirectory = Temp.Path / "cooked";
+    ScopedTemporaryDirectory Temporary("plana_m5_vrm0_test");
+    const std::filesystem::path Vrm0Path = Temporary.Path / "synthetic_vrm0.vrm";
+    const std::filesystem::path CookedOutputDirectory = Temporary.Path / "cooked";
     {
         const std::vector<u8> GlbBytes = BuildSyntheticVrm0Glb();
         std::ofstream Out(Vrm0Path, std::ios::binary);
@@ -599,60 +613,62 @@ TEST_CASE(
         Out.write(reinterpret_cast<const char*>(GlbBytes.data()), static_cast<std::streamsize>(GlbBytes.size()));
     }
 
-    cooker::GltfCookOptions Opts{};
-    Opts.LogicalPrefix = "vrm0_unit";
-    Opts.ForceRecook = true;
+    cooker::GltfCookOptions Options{};
+    Options.LogicalPrefix = "vrm0_unit";
+    Options.ForceRecook = true;
     const cooker::GltfCookSummary Summary =
-        cooker::CookGltfFile(Vrm0Path.string(), CookedOutputDirectory.string(), Opts);
+        cooker::CookGltfFile(Vrm0Path.string(), CookedOutputDirectory.string(), Options);
     INFO("VRM 0.x cook error (if any): " << Summary.ErrorMessage);
     REQUIRE(Summary.Success);
 
-    platform::VirtualFileSystem TempVfs;
-    REQUIRE(TempVfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temp.Path.string()}));
-    asset::AssetManager TempAssets;
-    REQUIRE(TempAssets.Initialize(TempVfs, Jobs));
+    platform::VirtualFileSystem TemporaryVfs;
+    REQUIRE(TemporaryVfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()}));
+    asset::AssetManager TemporaryAssets;
+    REQUIRE(TemporaryAssets.Initialize(TemporaryVfs, Jobs));
 
-    const asset::HumanoidAvatarPtr Vrm0Avatar = TempAssets.FindOrLoadAvatar("vrm0_unit/avatar");
+    const asset::HumanoidAvatarPtr Vrm0Avatar = TemporaryAssets.FindOrLoadAvatar("vrm0_unit/avatar");
     REQUIRE(Vrm0Avatar != nullptr);
     CHECK(Vrm0Avatar->HasRequiredHumanoidBones());
     CHECK(Vrm0Avatar->NormalizedFromNegativeZ);
 
     // Verify 180-degree Y normalization flipped LeftUpperArm from -X (VRM 0.x -Z space) to +X!
-    const asset::SkeletonLease Vrm0SkelLease = TempAssets.AdoptLease(TempAssets.LoadSkeletonSync("vrm0_unit/skeleton"));
-    const asset::SkeletonAssetPtr Vrm0Skel = TempAssets.GetSkeleton(Vrm0SkelLease);
-    REQUIRE(Vrm0Skel != nullptr);
-    std::vector<core::Mat4> BindModelMats;
-    asset::ComputeSkeletonBindModelMatrices(*Vrm0Skel, BindModelMats);
+    const asset::SkeletonLease Vrm0SkeletonLease =
+        TemporaryAssets.AdoptLease(TemporaryAssets.LoadSkeletonSync("vrm0_unit/skeleton"));
+    const asset::SkeletonAssetPtr Vrm0Skeleton = TemporaryAssets.GetSkeleton(Vrm0SkeletonLease);
+    REQUIRE(Vrm0Skeleton != nullptr);
+    std::vector<core::Mat4> BindModelMatrices;
+    asset::ComputeSkeletonBindModelMatrices(*Vrm0Skeleton, BindModelMatrices);
     const i32 LeftArmJoint = Vrm0Avatar->FindJointIndex(asset::HumanoidBoneId::LeftUpperArm);
     REQUIRE(LeftArmJoint >= 0);
-    CHECK(BindModelMats[static_cast<usize>(LeftArmJoint)][3].x > 0.10f);
+    CHECK(BindModelMatrices[static_cast<usize>(LeftArmJoint)][3].x > 0.10f);
 
     // Verify VRM 0.x "joy" mapped to ExpressionPresetId::Happy and sparse morph target survived!
-    const asset::ExpressionBindingDesc* Vrm0Happy = Vrm0Avatar->FindExpressionPreset(asset::ExpressionPresetId::Happy);
+    const asset::ExpressionBindingDescription* Vrm0Happy =
+        Vrm0Avatar->FindExpressionPreset(asset::ExpressionPresetId::Happy);
     REQUIRE(Vrm0Happy != nullptr);
     REQUIRE_FALSE(Vrm0Happy->MorphBinds.empty());
     CHECK(Vrm0Happy->MorphBinds[0].MorphTargetIndex == 0);
 
     const asset::MaterialLease Vrm0MaterialLease =
-        TempAssets.AdoptLease(TempAssets.LoadMaterialSync("vrm0_unit/mat_0"));
-    const asset::MaterialAssetPtr Vrm0Material = TempAssets.GetMaterial(Vrm0MaterialLease);
+        TemporaryAssets.AdoptLease(TemporaryAssets.LoadMaterialSync("vrm0_unit/mat_0"));
+    const asset::MaterialAssetPtr Vrm0Material = TemporaryAssets.GetMaterial(Vrm0MaterialLease);
     REQUIRE(Vrm0Material != nullptr);
-    CHECK(Vrm0Material->Desc.ShadingModel == asset::ShadingModelId::Toon);
+    CHECK(Vrm0Material->Description.ShadingModel == asset::ShadingModelId::Toon);
 
     // 5. Verify MPFB2 Game-Engine / Quaternius UAL 53-bone naming (root@Y=0 + pelvis@Y=0.95 +
     // thumb_01_l..pinky_03_r + ARKit split eyeBlinkLeft/Right synthesis)!
-    asset::SkeletonAssetData MpfbSkel{};
-    MpfbSkel.LogicalPath = "mpfb_test/skeleton";
+    asset::SkeletonAssetData MpfbSkeleton{};
+    MpfbSkeleton.LogicalPath = "mpfb_test/skeleton";
     const auto PushMpfbJoint = [&](const char* Name, i32 Parent, core::Vec3 LocalT) -> i32 {
-        const auto Idx = static_cast<i32>(MpfbSkel.Joints.size());
-        MpfbSkel.Joints.push_back(
-            asset::SkeletonJointDesc{
+        const auto Index = static_cast<i32>(MpfbSkeleton.Joints.size());
+        MpfbSkeleton.Joints.push_back(
+            asset::SkeletonJointDescription{
                 .Name = Name,
                 .ParentIndex = Parent,
                 .BindTranslation = LocalT,
             }
         );
-        return Idx;
+        return Index;
     };
     const i32 JRoot = PushMpfbJoint("root", -1, {0.0f, 0.0f, 0.0f});
     const i32 JPelvis = PushMpfbJoint("pelvis", JRoot, {0.0f, 0.95f, 0.0f});
@@ -662,14 +678,14 @@ TEST_CASE(
     const i32 JNeck = PushMpfbJoint("neck_01", JSpine3, {0.0f, 0.14f, 0.0f});
     (void)PushMpfbJoint("head", JNeck, {0.0f, 0.10f, 0.0f});
 
-    const i32 JClavL = PushMpfbJoint("clavicle_l", JSpine3, {0.06f, 0.10f, 0.0f});
-    const i32 JUpArmL = PushMpfbJoint("upperarm_l", JClavL, {0.12f, 0.0f, 0.0f});
-    const i32 JLoArmL = PushMpfbJoint("lowerarm_l", JUpArmL, {0.26f, 0.0f, 0.0f});
-    const i32 JHandL = PushMpfbJoint("hand_l", JLoArmL, {0.24f, 0.0f, 0.0f});
-    const i32 JClavR = PushMpfbJoint("clavicle_r", JSpine3, {-0.06f, 0.10f, 0.0f});
-    const i32 JUpArmR = PushMpfbJoint("upperarm_r", JClavR, {-0.12f, 0.0f, 0.0f});
-    const i32 JLoArmR = PushMpfbJoint("lowerarm_r", JUpArmR, {-0.26f, 0.0f, 0.0f});
-    const i32 JHandR = PushMpfbJoint("hand_r", JLoArmR, {-0.24f, 0.0f, 0.0f});
+    const i32 JClavicleL = PushMpfbJoint("clavicle_l", JSpine3, {0.06f, 0.10f, 0.0f});
+    const i32 JUpArmL = PushMpfbJoint("upperarm_l", JClavicleL, {0.12f, 0.0f, 0.0f});
+    const i32 JLowerArmL = PushMpfbJoint("lowerarm_l", JUpArmL, {0.26f, 0.0f, 0.0f});
+    const i32 JHandL = PushMpfbJoint("hand_l", JLowerArmL, {0.24f, 0.0f, 0.0f});
+    const i32 JClavicleR = PushMpfbJoint("clavicle_r", JSpine3, {-0.06f, 0.10f, 0.0f});
+    const i32 JUpArmR = PushMpfbJoint("upperarm_r", JClavicleR, {-0.12f, 0.0f, 0.0f});
+    const i32 JLowerArmR = PushMpfbJoint("lowerarm_r", JUpArmR, {-0.26f, 0.0f, 0.0f});
+    const i32 JHandR = PushMpfbJoint("hand_r", JLowerArmR, {-0.24f, 0.0f, 0.0f});
 
     const i32 JThighL = PushMpfbJoint("thigh_l", JPelvis, {0.10f, -0.05f, 0.0f});
     const i32 JCalfL = PushMpfbJoint("calf_l", JThighL, {0.0f, -0.44f, 0.0f});
@@ -693,8 +709,8 @@ TEST_CASE(
     }
 
     std::unordered_map<usize, u32> IdentityNodeMap;
-    for (usize JIdx = 0; JIdx < MpfbSkel.Joints.size(); ++JIdx) {
-        IdentityNodeMap[JIdx] = static_cast<u32>(JIdx);
+    for (usize JIndex = 0; JIndex < MpfbSkeleton.Joints.size(); ++JIndex) {
+        IdentityNodeMap[JIndex] = static_cast<u32>(JIndex);
     }
     const std::array<std::string, 1> MpfbMeshes = {"mpfb_test/mesh_0"};
     const std::array<i32, 1> MpfbNodeMesh = {0};
@@ -702,7 +718,7 @@ TEST_CASE(
         std::vector<std::string>{"eyeBlinkLeft", "eyeBlinkRight", "mouthSmileLeft", "jawOpen"},
     };
     const asset::HumanoidAvatarData MpfbAvatar = cooker::BuildCookedHumanoidAvatar(
-        MpfbSkel,
+        MpfbSkeleton,
         cooker::VrmExtractedMetadata{},
         IdentityNodeMap,
         MpfbMeshes,
@@ -716,16 +732,17 @@ TEST_CASE(
     CHECK(MpfbAvatar.MappedBoneCount() == 52u);
     CHECK(MpfbAvatar.FindJointIndex(asset::HumanoidBoneId::Hips) == JPelvis);
     CHECK(MpfbAvatar.ReferenceHipsHeightM == Catch::Approx(0.95f));
-    const asset::ExpressionBindingDesc* MpfbBlink = MpfbAvatar.FindExpressionPreset(asset::ExpressionPresetId::Blink);
+    const asset::ExpressionBindingDescription* MpfbBlink =
+        MpfbAvatar.FindExpressionPreset(asset::ExpressionPresetId::Blink);
     REQUIRE(MpfbBlink != nullptr);
     CHECK(MpfbBlink->MorphBinds.size() == 2u);
 
-    TempAssets.Shutdown();
+    TemporaryAssets.Shutdown();
 #endif
 
     Assets.Shutdown();
     Jobs.Shutdown();
-    core::Logger::SetConsoleEnabled(PrevConsole);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 // The standard humanoid (docs/ARCHITECTURE.md "표준 휴머노이드"): samples and tests use this mannequin, and the

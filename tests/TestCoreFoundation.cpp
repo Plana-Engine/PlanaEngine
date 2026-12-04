@@ -17,14 +17,14 @@ TEST_CASE("WorldPos64 preserves sub-millimeter precision at open-world distances
 
     const WorldPos64 CameraOrigin{250000.0, 120.5, -180000.0};
     const Vec3 ExpectedOffset{0.0025f, 1.75f, -0.005f};
-    const WorldPos64 EntityPos = CameraOrigin.Translated(ExpectedOffset);
+    const WorldPos64 EntityPosition = CameraOrigin.Translated(ExpectedOffset);
 
-    const Vec3 Relative = EntityPos.ToCameraRelative(CameraOrigin);
+    const Vec3 Relative = EntityPosition.ToCameraRelative(CameraOrigin);
     REQUIRE(Relative.x == Catch::Approx(ExpectedOffset.x).margin(1e-6f));
     REQUIRE(Relative.y == Catch::Approx(ExpectedOffset.y).margin(1e-6f));
     REQUIRE(Relative.z == Catch::Approx(ExpectedOffset.z).margin(1e-6f));
 
-    const plana::f64 Distance = CameraOrigin.DistanceTo(EntityPos);
+    const plana::f64 Distance = CameraOrigin.DistanceTo(EntityPosition);
     REQUIRE(Distance == Catch::Approx(glm::length(ExpectedOffset)).margin(1e-5));
 }
 
@@ -46,15 +46,15 @@ TEST_CASE("FixedTimestepStepper accumulates deterministically and clamps spiral 
 }
 
 TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core][log][assert]") {
-    const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
     plana::core::Logger::SetMinLevel(plana::core::LogLevel::Debug);
 
     std::mutex LogMutex;
     std::vector<std::string> Messages;
-    const plana::u64 SinkId = plana::core::Logger::AddSink([&](const plana::core::LogRecord& Rec) {
+    const plana::u64 SinkId = plana::core::Logger::AddSink([&](const plana::core::LogRecord& Record) {
         std::scoped_lock Lock(LogMutex);
-        Messages.emplace_back(Rec.Message);
+        Messages.emplace_back(Record.Message);
     });
 
     PLANA_LOG_INFO("Test", "Hello M0 {}", 42);
@@ -64,19 +64,19 @@ TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core]
     plana::core::Logger::RemoveSink(SinkId);
 
     bool AssertionCaught = false;
-    std::string CaughtExpr;
+    std::string CaughtExpression;
     plana::core::SetAssertionHandler([&](const plana::core::AssertionInfo& Info) {
         AssertionCaught = true;
-        CaughtExpr = std::string(Info.Expression);
+        CaughtExpression = std::string(Info.Expression);
         return plana::core::AssertionAction::Ignore;
     });
 
     PLANA_VERIFY(2 + 2 == 5, "Math broken: {}", 4);
     REQUIRE(AssertionCaught);
-    REQUIRE(CaughtExpr == "2 + 2 == 5");
+    REQUIRE(CaughtExpression == "2 + 2 == 5");
 
     plana::core::ResetAssertionHandler();
-    plana::core::Logger::SetConsoleEnabled(PrevConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("RandomStream is deterministic, key-sensitive and in range", "[core][random][guardrails]") {
