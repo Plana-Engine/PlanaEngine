@@ -191,14 +191,15 @@ TEST_CASE(
     const world::EntityId Player = World.FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
 
-    const auto Step = [&Dispatcher](int Frames, f32 Forward) {
+    const auto Step = [&Dispatcher](int Frames, f32 Forward, const nlohmann::json& Actions = nlohmann::json::array()) {
         const nlohmann::json Result = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
             {"method", "sim.step"},
             {"params",
              {{"frames", Frames},
-              {"inputs", nlohmann::json::array({{{"move_axis", {0.0f, Forward}}, {"repeat", Frames}}})}}},
+              {"inputs",
+               nlohmann::json::array({{{"move_axis", {0.0f, Forward}}, {"actions", Actions}, {"repeat", Frames}}})}}},
         });
         REQUIRE(Result.contains("result"));
     };
@@ -216,6 +217,32 @@ TEST_CASE(
     const auto PlayerPosition = [&] {
         return World.TryGet<world::TransformComponent>(Player)->Position;
     };
+
+    // Up the stairs: the feet rise before they reach the edge of the next tread.
+    const auto DeepestToeM = [&](const nlohmann::json& Actions) {
+        PlacePlayer(core::WorldPosition64{7.0, 0.0, 1.5});
+        f64 DeepestM = 0.0;
+        for (int Tick = 0; Tick < 400 && PlayerPosition().Z < 6.0; ++Tick) {
+            Step(1, 1.0f, Actions);
+            const asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Player);
+            const auto Model = Engine.GetAnimation().FindModelSpaceMatrices(Player);
+            for (const asset::HumanoidBoneId Bone :
+                 {asset::HumanoidBoneId::LeftToes, asset::HumanoidBoneId::RightToes}) {
+                const core::Vec3 Ball{Model[static_cast<usize>(Avatar->FindJointIndex(Bone))][3]};
+                const f64 ToeZ = PlayerPosition().Z + static_cast<f64>(Ball.z);
+                // Six treads of 0.2 m by 0.45 m from z = 3.
+                const f64 TreadM = std::clamp(std::floor((ToeZ - 3.0) / 0.45) + 1.0, 0.0, 6.0) * 0.2;
+                DeepestM = std::max(DeepestM, TreadM - PlayerPosition().Y - static_cast<f64>(Ball.y));
+            }
+        }
+        CHECK(PlayerPosition().Y > 1.1);
+        return DeepestM;
+    };
+    const f64 WalkingM = DeepestToeM(nlohmann::json::array());
+    const f64 CrouchedM = DeepestToeM({"crouch"});
+    const f64 SprintingM = DeepestToeM({"sprint"});
+    CAPTURE(WalkingM, CrouchedM, SprintingM);
+    CHECK(std::max({WalkingM, CrouchedM, SprintingM}) < 0.04);
 
     // Down the stairs: every tick looks like walking, and the hips never jerk from tread to tread.
     PlacePlayer(core::WorldPosition64{7.0, 1.2, 8.0});
@@ -248,11 +275,17 @@ TEST_CASE(
     CHECK(PlayerPosition().Y > 0.3);
     CHECK(std::abs(PlayerPosition().Z - StandingZ) < 0.005);
 
-    // Pushing against a wall the legs stand still.
+    // Pushing against a wall the legs stand still, and no foot climbs a wall too high to step on.
     PlacePlayer(core::WorldPosition64{0.0, 0.0, 3.0});
     Step(10, 1.0f);
     CHECK(World.TryGet<anim::AnimatorComponent>(Player)->LocomotionSpeedMps > 1.0f);
-    Step(90, 1.0f);
+    f32 HighestFootM = 0.0f;
+    for (int WallTick = 0; WallTick < 90; ++WallTick) {
+        Step(1, 1.0f);
+        const auto* Placement = World.TryGet<anim::FootPlacementComponent>(Player);
+        HighestFootM = std::max({HighestFootM, Placement->LeftFootTargetModel.y, Placement->RightFootTargetModel.y});
+    }
+    CHECK(HighestFootM < 0.1f);
     CHECK(World.TryGet<anim::AnimatorComponent>(Player)->LocomotionSpeedMps < 0.05f);
 
     // Off the 2.4 m goal platform: no walking on air, and the legs skip the take-off of a jump.

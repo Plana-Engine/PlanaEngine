@@ -394,6 +394,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     }
     Rollback.VfsUp = true;
     Self->Watcher.Clear();
+    Self->Particles.GetEffects().Clear();
+    Self->Particles.GetEffects().SetFileSystem(&Self->Vfs);
 
     Self->Jobs.Initialize(Self->Config.WorkerThreads);
     Rollback.JobsUp = true;
