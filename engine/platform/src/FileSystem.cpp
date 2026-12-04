@@ -89,7 +89,7 @@ bool IsUnsafeMountSubpath(std::string_view PathText) {
 struct VirtualFileSystem::ImplState {
     mutable std::shared_mutex MountMutex;
     VfsConfig Config{};
-    std::filesystem::path ExecutableDir;
+    std::filesystem::path ExecutableDirectory;
     std::vector<MountEntry> Mounts;
     mutable std::atomic<u64> ReadCount{0};
     mutable std::atomic<u64> RangeReadCount{0};
@@ -164,20 +164,20 @@ struct VirtualFileSystem::ImplState {
         });
     }
 
-    bool MountUnlocked(std::string_view Alias, std::string_view PhysicalDir, i32 Priority, bool Writable) {
-        if (Alias.empty() || PhysicalDir.empty()) {
+    bool MountUnlocked(std::string_view Alias, std::string_view PhysicalDirectory, i32 Priority, bool Writable) {
+        if (Alias.empty() || PhysicalDirectory.empty()) {
             return false;
         }
 
         std::error_code Ec;
-        const std::filesystem::path RawRoot = Utf8ToPath(PhysicalDir);
-        std::filesystem::path NormRoot = std::filesystem::weakly_canonical(RawRoot, Ec);
-        if (Ec || NormRoot.empty()) {
-            NormRoot = RawRoot.lexically_normal();
+        const std::filesystem::path RawRoot = Utf8ToPath(PhysicalDirectory);
+        std::filesystem::path NormalizedRoot = std::filesystem::weakly_canonical(RawRoot, Ec);
+        if (Ec || NormalizedRoot.empty()) {
+            NormalizedRoot = RawRoot.lexically_normal();
         }
 
         for (MountEntry& Existing : Mounts) {
-            if (Existing.Alias == Alias && Existing.PhysicalRoot == NormRoot) {
+            if (Existing.Alias == Alias && Existing.PhysicalRoot == NormalizedRoot) {
                 Existing.Priority = std::max(Existing.Priority, Priority);
                 Existing.Writable = Existing.Writable || Writable;
                 SortMountsUnlocked();
@@ -188,7 +188,7 @@ struct VirtualFileSystem::ImplState {
         Mounts.push_back(
             MountEntry{
                 .Alias = std::string(Alias),
-                .PhysicalRoot = std::move(NormRoot),
+                .PhysicalRoot = std::move(NormalizedRoot),
                 .Priority = Priority,
                 .Writable = Writable,
             }
@@ -237,9 +237,9 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
     Impl->WriteCount.store(0, std::memory_order_relaxed);
 
     std::error_code Ec;
-    Impl->ExecutableDir = Utf8ToPath(GetExecutableDirectory());
-    if (Impl->ExecutableDir.empty()) {
-        Impl->ExecutableDir = std::filesystem::current_path(Ec);
+    Impl->ExecutableDirectory = Utf8ToPath(GetExecutableDirectory());
+    if (Impl->ExecutableDirectory.empty()) {
+        Impl->ExecutableDirectory = std::filesystem::current_path(Ec);
     }
 
     // Every engine content root is the 'engine' alias. Content files are only reachable through an explicit
@@ -259,13 +259,13 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
     };
 
     // 1. Staged runtime directories adjacent to executable binary.
-    MountEngineContent(Impl->ExecutableDir / "content", 50);
-    MountGameContent(Impl->ExecutableDir, 50);
-    Impl->MountUnlocked("cooked", PathToUtf8(Impl->ExecutableDir / "content" / "cooked"), 50, true);
-    Impl->MountUnlocked("shaders", PathToUtf8(Impl->ExecutableDir / "shaders"), 50, false);
+    MountEngineContent(Impl->ExecutableDirectory / "content", 50);
+    MountGameContent(Impl->ExecutableDirectory, 50);
+    Impl->MountUnlocked("cooked", PathToUtf8(Impl->ExecutableDirectory / "content" / "cooked"), 50, true);
+    Impl->MountUnlocked("shaders", PathToUtf8(Impl->ExecutableDirectory / "shaders"), 50, false);
 
     // 2. Repository source directories take precedence over configure-time build copies during dev.
-    std::filesystem::path Probe = Impl->ExecutableDir;
+    std::filesystem::path Probe = Impl->ExecutableDirectory;
     std::filesystem::path SourceRepoRoot;
     for (int Depth = 0; Depth < 4 && !Probe.empty(); ++Depth) {
         const bool IsSourceRepoRoot = std::filesystem::exists(Probe / "CMakeLists.txt", Ec);
@@ -299,9 +299,10 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
     }
 
     // 4. Writable screenshot output, kept out of 'content' so captures never land next to source data.
-    std::filesystem::path CaptureRoot = Utf8ToPath(Config.CaptureDir);
+    std::filesystem::path CaptureRoot = Utf8ToPath(Config.CaptureDirectory);
     if (CaptureRoot.empty()) {
-        CaptureRoot = SourceRepoRoot.empty() ? Impl->ExecutableDir / "captures" : SourceRepoRoot / "build" / "captures";
+        CaptureRoot =
+            SourceRepoRoot.empty() ? Impl->ExecutableDirectory / "captures" : SourceRepoRoot / "build" / "captures";
     }
     Impl->MountUnlocked("captures", PathToUtf8(CaptureRoot), 100, true);
     // Read-only golden references so agents can verify captures with logical 'golden/<name>.png' paths.
@@ -332,12 +333,12 @@ bool VirtualFileSystem::IsInitialized() const noexcept {
 
 bool VirtualFileSystem::MountDirectory(
     std::string_view Alias,
-    std::string_view PhysicalDir,
+    std::string_view PhysicalDirectory,
     i32 Priority,
     bool Writable
 ) {
     std::unique_lock Lock(Impl->MountMutex);
-    return Impl->MountUnlocked(Alias, PhysicalDir, Priority, Writable);
+    return Impl->MountUnlocked(Alias, PhysicalDirectory, Priority, Writable);
 }
 
 std::string VirtualFileSystem::ResolveReadPath(std::string_view LogicalOrPhysicalPath) const {
@@ -555,60 +556,62 @@ bool VirtualFileSystem::GetFileSize(std::string_view LogicalOrPhysicalPath, u64&
 }
 
 std::vector<std::string> VirtualFileSystem::ListFiles(
-    std::string_view LogicalDir,
+    std::string_view LogicalDirectory,
     std::string_view SuffixFilter,
     bool Recursive
 ) const {
     std::vector<std::string> Results;
-    if (LogicalDir.empty()) {
+    if (LogicalDirectory.empty()) {
         return Results;
     }
 
     // Only an explicit 'alias://dir' query lists files; results keep that form ('alias://dir/x') so callers can
     // pass them straight back to the VFS.
-    const std::string Clean = NormalizeSlashes(LogicalDir);
+    const std::string Clean = NormalizeSlashes(LogicalDirectory);
     std::string Alias;
-    std::string SubDir;
-    if (!TrySplitExplicitScheme(Clean, Alias, SubDir) || Alias.empty()) {
+    std::string SubDirectory;
+    if (!TrySplitExplicitScheme(Clean, Alias, SubDirectory) || Alias.empty()) {
         PLANA_LOG_ERROR("VFS", "ListFiles('{}') needs an 'alias://' prefix such as 'engine://' or 'game://'", Clean);
         return Results;
     }
     const std::string ResultPrefix = Alias + "://";
 
     std::shared_lock Lock(Impl->MountMutex);
-    while (!SubDir.empty() && SubDir.back() == '/') {
-        SubDir.pop_back();
+    while (!SubDirectory.empty() && SubDirectory.back() == '/') {
+        SubDirectory.pop_back();
     }
-    if (!SubDir.empty() && IsUnsafeMountSubpath(SubDir)) {
+    if (!SubDirectory.empty() && IsUnsafeMountSubpath(SubDirectory)) {
         return Results;
     }
 
     std::unordered_set<std::string> Seen;
     std::error_code Ec;
-    const std::filesystem::path RelSubDir = SubDir.empty() ? std::filesystem::path{} : Utf8ToPath(SubDir);
+    const std::filesystem::path RelSubDirectory =
+        SubDirectory.empty() ? std::filesystem::path{} : Utf8ToPath(SubDirectory);
     for (const MountEntry& Entry : Impl->Mounts) {
         if (Entry.Alias != Alias) {
             continue;
         }
-        const std::filesystem::path DirPath = SubDir.empty() ? Entry.PhysicalRoot : (Entry.PhysicalRoot / RelSubDir);
-        if (!std::filesystem::exists(DirPath, Ec) || !std::filesystem::is_directory(DirPath, Ec)) {
+        const std::filesystem::path DirectoryPath =
+            SubDirectory.empty() ? Entry.PhysicalRoot : (Entry.PhysicalRoot / RelSubDirectory);
+        if (!std::filesystem::exists(DirectoryPath, Ec) || !std::filesystem::is_directory(DirectoryPath, Ec)) {
             continue;
         }
-        const auto AddEntry = [&](const std::filesystem::directory_entry& DirEntry) {
-            if (!DirEntry.is_regular_file(Ec)) {
+        const auto AddEntry = [&](const std::filesystem::directory_entry& DirectoryEntry) {
+            if (!DirectoryEntry.is_regular_file(Ec)) {
                 return;
             }
-            const std::string FileName = PathToUtf8(DirEntry.path().filename());
+            const std::string FileName = PathToUtf8(DirectoryEntry.path().filename());
             if (!SuffixFilter.empty() && !FileName.ends_with(SuffixFilter)) {
                 return;
             }
-            const std::string RelPath = PathToUtf8(DirEntry.path().lexically_relative(DirPath));
+            const std::string RelPath = PathToUtf8(DirectoryEntry.path().lexically_relative(DirectoryPath));
             std::string LogicalPath = ResultPrefix;
-            if (SubDir.empty()) {
+            if (SubDirectory.empty()) {
                 LogicalPath.append(RelPath);
             } else {
-                LogicalPath.reserve(ResultPrefix.size() + SubDir.size() + 1u + RelPath.size());
-                LogicalPath.append(SubDir);
+                LogicalPath.reserve(ResultPrefix.size() + SubDirectory.size() + 1u + RelPath.size());
+                LogicalPath.append(SubDirectory);
                 LogicalPath.push_back('/');
                 LogicalPath.append(RelPath);
             }
@@ -617,22 +620,22 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
             }
         };
         if (Recursive) {
-            for (const auto& DirEntry : std::filesystem::recursive_directory_iterator(
-                     DirPath,
+            for (const auto& DirectoryEntry : std::filesystem::recursive_directory_iterator(
+                     DirectoryPath,
                      std::filesystem::directory_options::skip_permission_denied,
                      Ec
                  )) {
                 if (Ec) {
                     break;
                 }
-                AddEntry(DirEntry);
+                AddEntry(DirectoryEntry);
             }
         } else {
-            for (const auto& DirEntry : std::filesystem::directory_iterator(DirPath, Ec)) {
+            for (const auto& DirectoryEntry : std::filesystem::directory_iterator(DirectoryPath, Ec)) {
                 if (Ec) {
                     break;
                 }
-                AddEntry(DirEntry);
+                AddEntry(DirectoryEntry);
             }
         }
     }
@@ -787,7 +790,7 @@ nlohmann::json VirtualFileSystem::Inspect() const {
     return nlohmann::json{
         {"subsystem", "plana::platform::VirtualFileSystem"},
         {"initialized", Impl->Initialized},
-        {"executable_dir", PathToUtf8(Impl->ExecutableDir)},
+        {"executable_dir", PathToUtf8(Impl->ExecutableDirectory)},
         {"read_count", Impl->ReadCount.load(std::memory_order_relaxed)},
         {"range_read_count", Impl->RangeReadCount.load(std::memory_order_relaxed)},
         {"range_bytes_read", Impl->RangeBytesRead.load(std::memory_order_relaxed)},

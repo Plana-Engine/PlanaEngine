@@ -127,10 +127,10 @@ void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn);
 [[nodiscard]] core::Vec3 DecodeOctahedralNormal(u32 Packed) noexcept;
 
 // Cooks a glTF 2.0 (.gltf or .glb) file into Content-Addressed .passet containers inside
-// OutputCookedDir and merges/writes deterministic asset_manifest.json.
+// OutputCookedDirectory and merges/writes deterministic asset_manifest.json.
 [[nodiscard]] GltfCookSummary CookGltfFile(
     std::string_view InputGltfPhysicalPath,
-    std::string_view OutputCookedPhysicalDir,
+    std::string_view OutputCookedPhysicalDirectory,
     const GltfCookOptions& Options = {}
 );
 

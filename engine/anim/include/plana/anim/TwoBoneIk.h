@@ -28,7 +28,7 @@ void ComputeModelAndSkinningMatrices(
 
 // Analytic deterministic 2-bone IK solver (law of cosines + pole-vector plane alignment + optional
 // ankle/hand end-joint orientation) for limb ground/hand placement.
-bool SolveTwoBoneIk(
+[[nodiscard]] bool SolveTwoBoneIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
@@ -38,7 +38,7 @@ bool SolveTwoBoneIk(
 );
 
 // Clamped-cone multi-bone Look-At IK solver distributing aim across UpperChest, Neck, Head, & Eyes.
-bool SolveLookAtIk(
+[[nodiscard]] bool SolveLookAtIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,

@@ -134,7 +134,7 @@ bool CameraRigSystem::Step(
 
     TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
         [&](world::EntityId /*CamEntity*/,
-            world::TransformComponent& CamTrans,
+            world::TransformComponent& CamTransform,
             world::CameraComponent& Cam,
             ThirdPersonCameraComponent& Rig) {
             if (!Rig.Enabled) {
@@ -144,8 +144,8 @@ bool CameraRigSystem::Step(
             if (!TargetEntity.IsValid()) {
                 return;
             }
-            const auto* TargetTrans = TargetWorld.TryGet<world::TransformComponent>(TargetEntity);
-            if (TargetTrans == nullptr) {
+            const auto* TargetTransform = TargetWorld.TryGet<world::TransformComponent>(TargetEntity);
+            if (TargetTransform == nullptr) {
                 return;
             }
 
@@ -187,12 +187,12 @@ bool CameraRigSystem::Step(
 
             // Resolve active focus entity (defaults to the target unless game logic set Focus this tick).
             world::EntityId ActiveFocusEntity = TargetEntity;
-            const world::TransformComponent* FocusTrans = TargetTrans;
+            const world::TransformComponent* FocusTransform = TargetTransform;
             world::EntityId SecondaryIgnoreEntity{};
             if (const world::EntityId FocusEntity = TargetWorld.Resolve(Rig.Focus); FocusEntity.IsValid()) {
-                if (const auto* OverrideTrans = TargetWorld.TryGet<world::TransformComponent>(FocusEntity)) {
+                if (const auto* OverrideTransform = TargetWorld.TryGet<world::TransformComponent>(FocusEntity)) {
                     ActiveFocusEntity = FocusEntity;
-                    FocusTrans = OverrideTrans;
+                    FocusTransform = OverrideTransform;
                     if (ActiveFocusEntity != TargetEntity) {
                         SecondaryIgnoreEntity = ActiveFocusEntity;
                     }
@@ -211,7 +211,7 @@ bool CameraRigSystem::Step(
 
             const f32 FocusSpeedMps = glm::length(FocusVel);
             const f32 FocusSpeedKmh = FocusSpeedMps * 3.6f;
-            const core::Vec3 FocusHeading = FocusTrans->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
+            const core::Vec3 FocusHeading = FocusTransform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
             const f32 FocusForwardSpeedKmh = glm::dot(FocusVel, FocusHeading) * 3.6f;
 
             // Optional chase auto-align behind moving focus entity after manual-look cooldown.
@@ -233,9 +233,9 @@ bool CameraRigSystem::Step(
             const core::Vec3 RightHoriz{-std::cos(YawRad), 0.0f, std::sin(YawRad)};
             const core::Vec3 PivotOffsetWorld = Params.PivotOffset + RightHoriz * Params.ShoulderOffset.x +
                 core::Vec3{0.0f, Params.ShoulderOffset.y, 0.0f} + FocusVel * Params.LookAheadPerMps;
-            const core::WorldPos64 PivotWorld = FocusTrans->Position.Translated(PivotOffsetWorld);
+            const core::WorldPos64 PivotWorld = FocusTransform->Position.Translated(PivotOffsetWorld);
 
-            const core::Vec3 LookDir = glm::normalize(
+            const core::Vec3 LookDirection = glm::normalize(
                 core::Vec3{
                     std::sin(YawRad) * std::cos(PitchRad),
                     -std::sin(PitchRad),
@@ -250,7 +250,7 @@ bool CameraRigSystem::Step(
             if (PhysWorld.IsInitialized()) {
                 physics::SphereSweepQuery Probe{};
                 Probe.Start = PivotWorld;
-                Probe.End = PivotWorld.Translated(-LookDir * DesiredArmM);
+                Probe.End = PivotWorld.Translated(-LookDirection * DesiredArmM);
                 Probe.Radius = Params.ProbeSphereRadiusM;
                 Probe.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld) |
                     physics::LayerBit(physics::PhysicsLayer::VehicleChassis);
@@ -281,8 +281,8 @@ bool CameraRigSystem::Step(
             const f32 FovAlpha = (SafeDt > 0.0f) ? (1.0f - std::exp(-Params.FovBlendRate * SafeDt)) : 0.0f;
             Cam.FovYDegrees = core::Lerp(Cam.FovYDegrees, TargetFovDeg, FovAlpha);
 
-            CamTrans.Position = PivotWorld.Translated(-LookDir * Rig.CurrentArmLengthM);
-            CamTrans.SetLookAt(PivotWorld);
+            CamTransform.Position = PivotWorld.Translated(-LookDirection * Rig.CurrentArmLengthM);
+            CamTransform.SetLookAt(PivotWorld);
         }
     );
 

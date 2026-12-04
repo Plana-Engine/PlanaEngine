@@ -28,14 +28,17 @@ namespace {
     return ModelRot;
 }
 
-[[nodiscard]] core::Quat SafeRotationBetweenVectors(const core::Vec3& FromDir, const core::Vec3& ToDir) noexcept {
-    const f32 FromLenSq = glm::dot(FromDir, FromDir);
-    const f32 ToLenSq = glm::dot(ToDir, ToDir);
+[[nodiscard]] core::Quat SafeRotationBetweenVectors(
+    const core::Vec3& FromDirection,
+    const core::Vec3& ToDirection
+) noexcept {
+    const f32 FromLenSq = glm::dot(FromDirection, FromDirection);
+    const f32 ToLenSq = glm::dot(ToDirection, ToDirection);
     if (FromLenSq <= 1e-10f || ToLenSq <= 1e-10f) {
         return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
-    const core::Vec3 U = FromDir / std::sqrt(FromLenSq);
-    const core::Vec3 V = ToDir / std::sqrt(ToLenSq);
+    const core::Vec3 U = FromDirection / std::sqrt(FromLenSq);
+    const core::Vec3 V = ToDirection / std::sqrt(ToLenSq);
     const f32 CosTheta = glm::dot(U, V);
     if (CosTheta >= 0.99999f) {
         return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
@@ -94,12 +97,12 @@ void ComputeModelAndSkinningMatrices(
         }
         ScratchVisitState[JIdx] = 1u;
         const i32 ParentIdx = Skeleton.Joints[JIdx].ParentIndex;
-        const core::Mat4 LocalMat = LocalPoses[JIdx].ToMatrix();
+        const core::Mat4 LocalMatrix = LocalPoses[JIdx].ToMatrix();
         if (ParentIdx >= 0 && std::cmp_less(ParentIdx, JointCount)) {
             Self(Self, static_cast<usize>(ParentIdx));
-            OutModelMatrices[JIdx] = OutModelMatrices[static_cast<usize>(ParentIdx)] * LocalMat;
+            OutModelMatrices[JIdx] = OutModelMatrices[static_cast<usize>(ParentIdx)] * LocalMatrix;
         } else {
-            OutModelMatrices[JIdx] = LocalMat;
+            OutModelMatrices[JIdx] = LocalMatrix;
         }
         ScratchVisitState[JIdx] = 2u;
     };
@@ -130,7 +133,7 @@ bool SolveTwoBoneIk(
 ) {
     const usize JointCount = Skeleton.Joints.size();
     if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
-        !IsFiniteVec3(Target.TargetModelPos) || !IsFiniteVec3(Target.PoleVectorModelDir) || JointCount == 0 ||
+        !IsFiniteVec3(Target.TargetModelPos) || !IsFiniteVec3(Target.PoleVectorModelDirection) || JointCount == 0 ||
         InOutLocalPoses.size() < JointCount) {
         return false;
     }
@@ -194,7 +197,7 @@ bool SolveTwoBoneIk(
 
     core::Vec3 BendAxisModel = glm::cross(PosB - PosA, PosC - PosB);
     if (glm::dot(BendAxisModel, BendAxisModel) < 1e-6f) {
-        BendAxisModel = glm::cross(Target.PoleVectorModelDir, ToTarget);
+        BendAxisModel = glm::cross(Target.PoleVectorModelDirection, ToTarget);
         if (glm::dot(BendAxisModel, BendAxisModel) < 1e-6f) {
             BendAxisModel = core::Vec3{1.0f, 0.0f, 0.0f};
         }
@@ -217,7 +220,7 @@ bool SolveTwoBoneIk(
     );
 
     // 2. Swing RootJoint so updated A->C aligns with A->TargetModelPos, then twist around A->Target
-    // so the mid-joint (knee/elbow) aligns with PoleVectorModelDir.
+    // so the mid-joint (knee/elbow) aligns with PoleVectorModelDirection.
     const core::Vec3 PostBendB{InOutModelMatrices[MidIdx][3]};
     const core::Vec3 PostBendC{InOutModelMatrices[EndIdx][3]};
     const core::Quat SwingModel = SafeRotationBetweenVectors(PostBendC - PosA, ToTarget);
@@ -227,13 +230,13 @@ bool SolveTwoBoneIk(
     const core::Vec3 SwungAb = SwingModel * (PostBendB - PosA);
     const core::Vec3 ProjKnee = SwungAb - UnitTarget * glm::dot(SwungAb, UnitTarget);
     const core::Vec3 ProjPole =
-        Target.PoleVectorModelDir - UnitTarget * glm::dot(Target.PoleVectorModelDir, UnitTarget);
+        Target.PoleVectorModelDirection - UnitTarget * glm::dot(Target.PoleVectorModelDirection, UnitTarget);
     if (glm::dot(ProjKnee, ProjKnee) > 1e-6f && glm::dot(ProjPole, ProjPole) > 1e-6f) {
-        const core::Vec3 NormKnee = glm::normalize(ProjKnee);
-        const core::Vec3 NormPole = glm::normalize(ProjPole);
+        const core::Vec3 NormalizedKnee = glm::normalize(ProjKnee);
+        const core::Vec3 NormalizedPole = glm::normalize(ProjPole);
         const f32 TwistAngle = std::atan2(
-            glm::dot(UnitTarget, glm::cross(NormKnee, NormPole)),
-            std::clamp(glm::dot(NormKnee, NormPole), -1.0f, 1.0f)
+            glm::dot(UnitTarget, glm::cross(NormalizedKnee, NormalizedPole)),
+            std::clamp(glm::dot(NormalizedKnee, NormalizedPole), -1.0f, 1.0f)
         );
         PoleTwistModel = glm::angleAxis(TwistAngle, UnitTarget);
     }
@@ -340,10 +343,10 @@ bool SolveLookAtIk(
     }
 
     // Character faces +Z in model space; decompose desired look direction into clamped yaw/pitch.
-    const core::Vec3 Dir = ToTarget / Dist;
-    const f32 RawYaw = std::atan2(Dir.x, Dir.z);
-    const f32 HorizLen = std::sqrt(Dir.x * Dir.x + Dir.z * Dir.z);
-    const f32 RawPitch = -std::atan2(Dir.y, std::max(1e-4f, HorizLen));
+    const core::Vec3 Direction = ToTarget / Dist;
+    const f32 RawYaw = std::atan2(Direction.x, Direction.z);
+    const f32 HorizLen = std::sqrt(Direction.x * Direction.x + Direction.z * Direction.z);
+    const f32 RawPitch = -std::atan2(Direction.y, std::max(1e-4f, HorizLen));
 
     const f32 SafeMaxYaw = std::isfinite(Target.MaxYawRad) ? Target.MaxYawRad : 1.308997f;
     const f32 SafeMaxPitch = std::isfinite(Target.MaxPitchRad) ? Target.MaxPitchRad : 0.872665f;

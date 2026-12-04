@@ -40,7 +40,7 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetContentDir() {
+[[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -186,7 +186,7 @@ struct SolverHarness {
     }
 
     [[nodiscard]] f32 MaxBoneLengthError() const {
-        f32 MaxErr = 0.0f;
+        f32 MaxError = 0.0f;
         for (usize Idx = 0; Idx < Skeleton.Joints.size(); ++Idx) {
             const i32 Parent = Skeleton.Joints[Idx].ParentIndex;
             if (Parent < 0) {
@@ -194,17 +194,17 @@ struct SolverHarness {
             }
             const f32 Len = glm::length(JointPos(Idx) - JointPos(static_cast<usize>(Parent)));
             const f32 RestLen = glm::length(RestPos(Idx) - RestPos(static_cast<usize>(Parent)));
-            MaxErr = std::max(MaxErr, std::abs(Len - RestLen));
+            MaxError = std::max(MaxError, std::abs(Len - RestLen));
         }
-        return MaxErr;
+        return MaxError;
     }
 
     [[nodiscard]] f32 MaxDeviationFromRest() const {
-        f32 MaxErr = 0.0f;
+        f32 MaxError = 0.0f;
         for (usize Idx = 0; Idx < Skeleton.Joints.size(); ++Idx) {
-            MaxErr = std::max(MaxErr, glm::length(JointPos(Idx) - RestPos(Idx)));
+            MaxError = std::max(MaxError, glm::length(JointPos(Idx) - RestPos(Idx)));
         }
-        return MaxErr;
+        return MaxError;
     }
 };
 
@@ -224,11 +224,11 @@ struct SolverHarness {
     for (const world::EntityId Entity : Engine.GetWorld().GetAliveEntitiesSorted()) {
         const auto Palette = Engine.GetAnimation().FindSkinningPalette(Entity);
         Mix(static_cast<u32>(Palette.size()));
-        for (const core::Mat4& Mat : Palette) {
+        for (const core::Mat4& Matrix : Palette) {
             for (int Col = 0; Col < 4; ++Col) {
                 for (int Row = 0; Row < 4; ++Row) {
                     u32 Bits = 0;
-                    const f32 Val = Mat[Col][Row];
+                    const f32 Val = Matrix[Col][Row];
                     std::memcpy(&Bits, &Val, sizeof(Bits));
                     Mix(Bits);
                 }
@@ -244,7 +244,7 @@ struct SolverHarness {
     Cfg.Mode = runtime::RuntimeMode::Headless;
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.RandomSeed = 0x504C414E415F4D36ULL;
@@ -496,7 +496,7 @@ TEST_CASE(
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDir().string()}));
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDirectory().string()}));
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
@@ -1212,10 +1212,10 @@ TEST_CASE("M8 SpringBone rigid joints swing with the joint above them", "[anim][
     // Swung far to +X ...
     CHECK(Harness.JointPos(HairDJoint).x - Harness.RestPos(HairDJoint).x > 0.2f);
     // ... as one straight rod: every rigid bone keeps its rest angle to the bone above it.
-    const core::Vec3 RodDir = glm::normalize(Harness.JointPos(HairDJoint) - Harness.JointPos(HairAJoint + 1u));
+    const core::Vec3 RodDirection = glm::normalize(Harness.JointPos(HairDJoint) - Harness.JointPos(HairAJoint + 1u));
     for (usize Joint = HairAJoint + 1u; Joint < HairDJoint; ++Joint) {
-        const core::Vec3 BoneDir = glm::normalize(Harness.JointPos(Joint + 1u) - Harness.JointPos(Joint));
-        CHECK(glm::dot(BoneDir, RodDir) > 0.99999f);
+        const core::Vec3 BoneDirection = glm::normalize(Harness.JointPos(Joint + 1u) - Harness.JointPos(Joint));
+        CHECK(glm::dot(BoneDirection, RodDirection) > 0.99999f);
     }
 
     // A chain that is rigid all the way down is not simulated at all.
@@ -1386,7 +1386,7 @@ TEST_CASE(
 
     // The shipped JSON mirrors the built-in defaults (no balance constants hidden in C++).
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDir().string()}));
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDirectory().string()}));
     REQUIRE(Store.LoadFromFile(Vfs, "engine://config/humanoid_springbone.springbone.json"));
     CHECK(Store.GetRevision() == InitialRevision + 1u);
     const anim::SpringBoneTuningParams& Loaded = Store.GetParams();
@@ -1412,10 +1412,10 @@ TEST_CASE(
     Vfs.Shutdown();
 
     // Merge-patch keeps untouched fields.
-    std::string Err;
+    std::string Error;
     REQUIRE(Store.PatchFromJson(
         nlohmann::json{{"solver", {{"substeps", 4}}}, {"wind", {{"strength", 0.8}, {"direction", {0.0, 0.0, -1.0}}}}},
-        Err
+        Error
     ));
     CHECK(Store.GetRevision() == InitialRevision + 2u);
     CHECK(Store.GetParams().Substeps == 4u);
@@ -1425,16 +1425,16 @@ TEST_CASE(
     CHECK(Store.GetParams().CollisionIterations == Defaults.CollisionIterations);
 
     // Invalid patches are rejected atomically.
-    CHECK_FALSE(Store.PatchFromJson(nlohmann::json{{"solver", {{"substeps", "many"}}}}, Err));
-    CHECK_FALSE(Err.empty());
-    CHECK_FALSE(Store.PatchFromJson(nlohmann::json{{"wind", {{"direction", {1.0, 2.0}}}}}, Err));
-    CHECK_FALSE(Store.PatchFromJson(nlohmann::json{{"inertia", 3}}, Err));
-    CHECK_FALSE(Store.PatchFromJson(nlohmann::json::array(), Err));
+    CHECK_FALSE(Store.PatchFromJson(nlohmann::json{{"solver", {{"substeps", "many"}}}}, Error));
+    CHECK_FALSE(Error.empty());
+    CHECK_FALSE(Store.PatchFromJson(nlohmann::json{{"wind", {{"direction", {1.0, 2.0}}}}}, Error));
+    CHECK_FALSE(Store.PatchFromJson(nlohmann::json{{"inertia", 3}}, Error));
+    CHECK_FALSE(Store.PatchFromJson(nlohmann::json::array(), Error));
     CHECK(Store.GetRevision() == InitialRevision + 2u);
     CHECK(Store.GetParams().Substeps == 4u);
 
     // Out-of-range values are clamped to safe solver limits.
-    REQUIRE(Store.PatchFromJson(nlohmann::json{{"solver", {{"substeps", 999}, {"collision_iterations", -3}}}}, Err));
+    REQUIRE(Store.PatchFromJson(nlohmann::json{{"solver", {{"substeps", 999}, {"collision_iterations", -3}}}}, Error));
     CHECK(Store.GetParams().Substeps == 8u);
     CHECK(Store.GetParams().CollisionIterations == 0u);
 
@@ -1477,7 +1477,7 @@ TEST_CASE(
     Cfg.InstanceName = "plana-m6-springbone-tuning";
     Cfg.Mode = runtime::RuntimeMode::Headless;
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
-    Cfg.ContentRootDir = TempContent.generic_string();
+    Cfg.ContentRootDirectory = TempContent.generic_string();
     Cfg.EnableHotReload = true;
     REQUIRE(Engine.Initialize(Cfg));
 
@@ -1650,8 +1650,8 @@ TEST_CASE(
 
     world::World Reloaded(0x5B0BULL);
     anim::AnimationSystem::RegisterComponents(Reloaded);
-    std::string LoadErr;
-    REQUIRE(world::SceneSerializer::LoadFromJson(Reloaded, Saved, LoadErr));
+    std::string LoadError;
+    REQUIRE(world::SceneSerializer::LoadFromJson(Reloaded, Saved, LoadError));
     const world::EntityId ReloadedEnt = Reloaded.FindEntityByName("SpringAuthored");
     REQUIRE(ReloadedEnt.IsValid());
     const auto* ReloadedSpring = Reloaded.TryGet<anim::SpringBoneComponent>(ReloadedEnt);
@@ -1681,7 +1681,7 @@ TEST_CASE(
         REQUIRE(OutEngine.Initialize(MakeM5SceneConfig(InstanceName, WorkerThreads)));
 
         // Gusty cross wind so every chain keeps moving and pressing against its body colliders.
-        std::string PatchErr;
+        std::string PatchError;
         REQUIRE(OutEngine.GetAnimation().GetSpringBoneTuning().PatchFromJson(
             nlohmann::json{
                 {"solver", {{"substeps", 3}, {"collision_iterations", 2}}},
@@ -1692,7 +1692,7 @@ TEST_CASE(
                   {"gust_frequency_hz", 0.8},
                   {"spatial_phase_per_m", 1.9}}},
             },
-            PatchErr
+            PatchError
         ));
 
         physics::RagdollTuningStore& RagStore = OutEngine.GetPhysics().GetRagdollTuning();
@@ -1712,8 +1712,8 @@ TEST_CASE(
         std::vector<world::EntityId> Dancers;
         for (int Idx = 0; Idx < ExtraDancers; ++Idx) {
             const world::EntityId Ent = W.CreateEntity("SpringDancer_" + std::to_string(Idx));
-            auto& Trans = W.AddOrReplace<world::TransformComponent>(Ent);
-            Trans.Position = core::WorldPos64{12.0 + 3.0 * static_cast<f64>(Idx), 0.0, -20.0};
+            auto& Transform = W.AddOrReplace<world::TransformComponent>(Ent);
+            Transform.Position = core::WorldPos64{12.0 + 3.0 * static_cast<f64>(Idx), 0.0, -20.0};
             auto& SkelMesh = W.AddOrReplace<anim::SkeletalMeshComponent>(Ent);
             SkelMesh.MeshAssetPath = "vroid_sample_a";
             SkelMesh.SkeletonAssetPath = "vroid_sample_a/skeleton";
@@ -1765,8 +1765,8 @@ TEST_CASE(
             }
 
             for (usize Idx = 0; Idx < Dancers.size(); ++Idx) {
-                auto* Trans = W.TryGet<world::TransformComponent>(Dancers[Idx]);
-                REQUIRE(Trans != nullptr);
+                auto* Transform = W.TryGet<world::TransformComponent>(Dancers[Idx]);
+                REQUIRE(Transform != nullptr);
                 const f64 Time = static_cast<f64>(Tick) / 60.0;
                 const f64 Radius = 1.5 + 0.4 * static_cast<f64>(Idx);
                 const f64 Angle = Time * (0.9 + 0.35 * static_cast<f64>(Idx));
@@ -1781,8 +1781,8 @@ TEST_CASE(
                 if (Idx == 3u && (Tick % 97u) == 0u) {
                     Pos.Z += 0.6;  // sub-teleport hitch (inertia clamp path)
                 }
-                Trans->Position = Pos;
-                Trans->Rotation = glm::angleAxis(static_cast<f32>(-Angle), core::Vec3{0.0f, 1.0f, 0.0f});
+                Transform->Position = Pos;
+                Transform->Rotation = glm::angleAxis(static_cast<f32>(-Angle), core::Vec3{0.0f, 1.0f, 0.0f});
                 if (Idx == 5u) {
                     auto* Spring = W.TryGet<anim::SpringBoneComponent>(Dancers[Idx]);
                     Spring->Enabled = ((Tick / 150u) % 2u) == 0u;  // live toggling
@@ -1841,12 +1841,12 @@ TEST_CASE(
     usize ComparedPalettes = 0;
     for (usize Idx = 0; Idx < EntitiesA.size(); ++Idx) {
         REQUIRE(EntitiesA[Idx] == EntitiesB[Idx]);
-        const auto* TransA = WorldA.TryGet<world::TransformComponent>(EntitiesA[Idx]);
-        const auto* TransB = WorldB.TryGet<world::TransformComponent>(EntitiesB[Idx]);
-        if (TransA != nullptr && TransB != nullptr) {
-            MaxPosError = std::max(MaxPosError, std::abs(TransA->Position.X - TransB->Position.X));
-            MaxPosError = std::max(MaxPosError, std::abs(TransA->Position.Y - TransB->Position.Y));
-            MaxPosError = std::max(MaxPosError, std::abs(TransA->Position.Z - TransB->Position.Z));
+        const auto* TransformA = WorldA.TryGet<world::TransformComponent>(EntitiesA[Idx]);
+        const auto* TransformB = WorldB.TryGet<world::TransformComponent>(EntitiesB[Idx]);
+        if (TransformA != nullptr && TransformB != nullptr) {
+            MaxPosError = std::max(MaxPosError, std::abs(TransformA->Position.X - TransformB->Position.X));
+            MaxPosError = std::max(MaxPosError, std::abs(TransformA->Position.Y - TransformB->Position.Y));
+            MaxPosError = std::max(MaxPosError, std::abs(TransformA->Position.Z - TransformB->Position.Z));
         }
         const auto SkinA = EngineA.GetAnimation().FindSkinningPalette(EntitiesA[Idx]);
         const auto SkinB = EngineB.GetAnimation().FindSkinningPalette(EntitiesB[Idx]);

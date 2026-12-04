@@ -25,9 +25,9 @@ public:
     void SetTokenDirectory(std::string Directory);
 
     // Opens the connection and sends `agent.auth`; false (with GetLastError) when either step fails.
-    bool Connect(u16 Port, std::string_view Host = "127.0.0.1");
+    [[nodiscard]] bool Connect(u16 Port, std::string_view Host = "127.0.0.1");
     // Opens the TCP connection only. The server answers nothing but `agent.auth` on it (protocol tests).
-    bool ConnectUnauthenticated(u16 Port, std::string_view Host = "127.0.0.1");
+    [[nodiscard]] bool ConnectUnauthenticated(u16 Port, std::string_view Host = "127.0.0.1");
     void Disconnect();
 
     [[nodiscard]] const std::string& GetLastError() const noexcept;

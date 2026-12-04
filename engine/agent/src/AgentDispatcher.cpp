@@ -305,8 +305,8 @@ bool ValidateTransformParenting(
             OutError = std::format("parent_uuid '{}' is not an alive entity", Walk.ToString());
             return false;
         }
-        const auto* WalkTrans = TargetWorld.TryGet<world::TransformComponent>(WalkEntity);
-        Walk = WalkTrans != nullptr ? WalkTrans->ParentUuid : core::Uuid{};
+        const auto* WalkTransform = TargetWorld.TryGet<world::TransformComponent>(WalkEntity);
+        Walk = WalkTransform != nullptr ? WalkTransform->ParentUuid : core::Uuid{};
     }
     return true;
 }
@@ -892,9 +892,9 @@ bool AgentDispatcher::HandleEntitySpawn(
     bool HasLookAt = false;
     core::WorldPos64 TargetPos{};
     if (Params.contains("look_at") && !Params["look_at"].is_null()) {
-        std::string CoordErr;
-        if (!core::FieldCodec<core::WorldPos64>::FromJson(Params["look_at"], TargetPos, CoordErr)) {
-            OutError = std::format("look_at: {}", CoordErr);
+        std::string CoordError;
+        if (!core::FieldCodec<core::WorldPos64>::FromJson(Params["look_at"], TargetPos, CoordError)) {
+            OutError = std::format("look_at: {}", CoordError);
             return false;
         }
         HasLookAt = true;
@@ -923,10 +923,10 @@ bool AgentDispatcher::HandleEntitySpawn(
     }
 
     if (HasLookAt) {
-        auto& Trans = WorldRef.TryGet<world::TransformComponent>(Created) != nullptr
+        auto& Transform = WorldRef.TryGet<world::TransformComponent>(Created) != nullptr
             ? *WorldRef.TryGet<world::TransformComponent>(Created)
             : WorldRef.AddOrReplace<world::TransformComponent>(Created);
-        Trans.SetLookAt(TargetPos);
+        Transform.SetLookAt(TargetPos);
     }
 
     WorldRef.SyncTransforms();
@@ -1015,9 +1015,9 @@ bool AgentDispatcher::HandleEntityPatch(
     bool HasLookAt = false;
     core::WorldPos64 TargetPos{};
     if (Params.contains("look_at") && !Params["look_at"].is_null()) {
-        std::string CoordErr;
-        if (!core::FieldCodec<core::WorldPos64>::FromJson(Params["look_at"], TargetPos, CoordErr)) {
-            OutError = std::format("look_at: {}", CoordErr);
+        std::string CoordError;
+        if (!core::FieldCodec<core::WorldPos64>::FromJson(Params["look_at"], TargetPos, CoordError)) {
+            OutError = std::format("look_at: {}", CoordError);
             return false;
         }
         HasLookAt = true;
@@ -1074,11 +1074,11 @@ bool AgentDispatcher::HandleEntityPatch(
     }
 
     if (HasLookAt) {
-        auto* Trans = WorldRef.TryGet<world::TransformComponent>(Target);
-        if (Trans == nullptr) {
-            Trans = &WorldRef.AddOrReplace<world::TransformComponent>(Target);
+        auto* Transform = WorldRef.TryGet<world::TransformComponent>(Target);
+        if (Transform == nullptr) {
+            Transform = &WorldRef.AddOrReplace<world::TransformComponent>(Target);
         }
-        Trans->SetLookAt(TargetPos);
+        Transform->SetLookAt(TargetPos);
         const std::array<std::string, 1> LookAtFields = {"rotation"};
         SceneEdits.RecordFields(WorldRef, Target, "Transform", LookAtFields);
     }
@@ -1102,7 +1102,7 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
     // Validate 'observe' before stepping: the step itself cannot be rolled back.
     const nlohmann::json* Observe = nullptr;
     if (Params.contains("observe") && !Params["observe"].is_null()) {
-        if (!ValidateObserveSpec(Params["observe"], OutError)) {
+        if (!ValidateObserveSpecification(Params["observe"], OutError)) {
             return false;
         }
         Observe = &Params["observe"];
@@ -1126,16 +1126,16 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
             }
             platform::InputFrame Frame{};
             if (InObj.contains("move_axis") && !InObj["move_axis"].is_null()) {
-                std::string Err;
-                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["move_axis"], Frame.MoveAxis, Err)) {
-                    OutError = std::format("inputs.move_axis: {}", Err);
+                std::string Error;
+                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["move_axis"], Frame.MoveAxis, Error)) {
+                    OutError = std::format("inputs.move_axis: {}", Error);
                     return false;
                 }
             }
             if (InObj.contains("look_delta") && !InObj["look_delta"].is_null()) {
-                std::string Err;
-                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["look_delta"], Frame.LookDelta, Err)) {
-                    OutError = std::format("inputs.look_delta: {}", Err);
+                std::string Error;
+                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["look_delta"], Frame.LookDelta, Error)) {
+                    OutError = std::format("inputs.look_delta: {}", Error);
                     return false;
                 }
             }
@@ -1154,17 +1154,17 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                 Frame.HasGamepadAnalog = true;
             }
             if (InObj.contains("raw_left_stick") && !InObj["raw_left_stick"].is_null()) {
-                std::string Err;
-                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["raw_left_stick"], Frame.RawLeftStick, Err)) {
-                    OutError = std::format("inputs.raw_left_stick: {}", Err);
+                std::string Error;
+                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["raw_left_stick"], Frame.RawLeftStick, Error)) {
+                    OutError = std::format("inputs.raw_left_stick: {}", Error);
                     return false;
                 }
                 Frame.HasGamepadAnalog = true;
             }
             if (InObj.contains("raw_right_stick") && !InObj["raw_right_stick"].is_null()) {
-                std::string Err;
-                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["raw_right_stick"], Frame.RawRightStick, Err)) {
-                    OutError = std::format("inputs.raw_right_stick: {}", Err);
+                std::string Error;
+                if (!core::FieldCodec<core::Vec2>::FromJson(InObj["raw_right_stick"], Frame.RawRightStick, Error)) {
+                    OutError = std::format("inputs.raw_right_stick: {}", Error);
                     return false;
                 }
                 Frame.HasGamepadAnalog = true;
@@ -1298,12 +1298,12 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
     return true;
 }
 
-bool AgentDispatcher::ValidateObserveSpec(const nlohmann::json& Spec, std::string& OutError) {
-    if (!Spec.is_object()) {
+bool AgentDispatcher::ValidateObserveSpecification(const nlohmann::json& Specification, std::string& OutError) {
+    if (!Specification.is_object()) {
         OutError = "'observe' must be an object";
         return false;
     }
-    for (const auto& Item : Spec.items()) {
+    for (const auto& Item : Specification.items()) {
         const std::string& Key = Item.key();
         const nlohmann::json& Value = Item.value();
         if (Key == "entities") {
@@ -1342,12 +1342,12 @@ bool AgentDispatcher::ValidateObserveSpec(const nlohmann::json& Spec, std::strin
     return true;
 }
 
-nlohmann::json AgentDispatcher::BuildObservation(const nlohmann::json& Spec) {
+nlohmann::json AgentDispatcher::BuildObservation(const nlohmann::json& Specification) {
     // Errors here are reported per item instead of failing the call, because the frames already ran.
     nlohmann::json Out = nlohmann::json::object();
-    if (Spec.contains("entities")) {
+    if (Specification.contains("entities")) {
         nlohmann::json Entities = nlohmann::json::array();
-        for (const nlohmann::json& Item : Spec["entities"]) {
+        for (const nlohmann::json& Item : Specification["entities"]) {
             nlohmann::json Query = Item.is_string() ? nlohmann::json{{"name", Item}} : Item;
             Query["subsystem"] = Query.value("subsystem", std::string{"all"});
             nlohmann::json Result;
@@ -1360,9 +1360,9 @@ nlohmann::json AgentDispatcher::BuildObservation(const nlohmann::json& Spec) {
         }
         Out["entities"] = std::move(Entities);
     }
-    if (Spec.contains("subsystems")) {
+    if (Specification.contains("subsystems")) {
         nlohmann::json Subsystems = nlohmann::json::object();
-        for (const nlohmann::json& Name : Spec["subsystems"]) {
+        for (const nlohmann::json& Name : Specification["subsystems"]) {
             nlohmann::json Result;
             std::string Error;
             if (HandleSubsystemInspect({{"subsystem", Name}}, Result, Error)) {
@@ -1373,14 +1373,16 @@ nlohmann::json AgentDispatcher::BuildObservation(const nlohmann::json& Spec) {
         }
         Out["subsystems"] = std::move(Subsystems);
     }
-    if (Spec.value("game", false)) {
+    if (Specification.value("game", false)) {
         Out["game"] = TargetRuntime.InspectGameModule();
     }
-    if (Spec.value("input", false)) {
+    if (Specification.value("input", false)) {
         Out["input"] = TargetRuntime.GetInputActions().InspectLastResolved();
     }
-    if (Spec.contains("capture") && !(Spec["capture"].is_boolean() && !Spec["capture"].get<bool>())) {
-        const nlohmann::json CaptureParams = Spec["capture"].is_object() ? Spec["capture"] : nlohmann::json::object();
+    if (Specification.contains("capture") &&
+        !(Specification["capture"].is_boolean() && !Specification["capture"].get<bool>())) {
+        const nlohmann::json CaptureParams =
+            Specification["capture"].is_object() ? Specification["capture"] : nlohmann::json::object();
         nlohmann::json Result;
         std::string Error;
         if (HandleRenderCapture(CaptureParams, Result, Error)) {
@@ -1916,9 +1918,9 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
 
     core::Vec4 Color{0.25f, 0.95f, 0.40f, 1.0f};
     if (Params.contains("color")) {
-        std::string Err;
-        if (!core::FieldCodec<core::Vec4>::FromJson(Params["color"], Color, Err)) {
-            OutError = std::format("color: {}", Err);
+        std::string Error;
+        if (!core::FieldCodec<core::Vec4>::FromJson(Params["color"], Color, Error)) {
+            OutError = std::format("color: {}", Error);
             return false;
         }
     }
@@ -1929,10 +1931,10 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
     } else if (Kind == "line") {
         core::WorldPos64 Start{};
         core::WorldPos64 End{};
-        std::string Err;
+        std::string Error;
         if (!Params.contains("start") || !Params.contains("end") ||
-            !core::FieldCodec<core::WorldPos64>::FromJson(Params["start"], Start, Err) ||
-            !core::FieldCodec<core::WorldPos64>::FromJson(Params["end"], End, Err)) {
+            !core::FieldCodec<core::WorldPos64>::FromJson(Params["start"], Start, Error) ||
+            !core::FieldCodec<core::WorldPos64>::FromJson(Params["end"], End, Error)) {
             OutError = "line requires valid 'start' and 'end' WorldPos64 [x, y, z] arrays";
             return false;
         }
@@ -1940,22 +1942,24 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
     } else if (Kind == "box") {
         core::WorldPos64 Center{};
         core::Vec3 HalfExtents{0.5f, 0.5f, 0.5f};
-        std::string Err;
-        if (Params.contains("center") && !core::FieldCodec<core::WorldPos64>::FromJson(Params["center"], Center, Err)) {
-            OutError = std::format("center: {}", Err);
+        std::string Error;
+        if (Params.contains("center") &&
+            !core::FieldCodec<core::WorldPos64>::FromJson(Params["center"], Center, Error)) {
+            OutError = std::format("center: {}", Error);
             return false;
         }
         if (Params.contains("half_extents") &&
-            !core::FieldCodec<core::Vec3>::FromJson(Params["half_extents"], HalfExtents, Err)) {
-            OutError = std::format("half_extents: {}", Err);
+            !core::FieldCodec<core::Vec3>::FromJson(Params["half_extents"], HalfExtents, Error)) {
+            OutError = std::format("half_extents: {}", Error);
             return false;
         }
         Dbg.AddWireBox(Center, HalfExtents, core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, Color, DepthTest, Duration);
     } else if (Kind == "sphere") {
         core::WorldPos64 Center{};
-        std::string Err;
-        if (Params.contains("center") && !core::FieldCodec<core::WorldPos64>::FromJson(Params["center"], Center, Err)) {
-            OutError = std::format("center: {}", Err);
+        std::string Error;
+        if (Params.contains("center") &&
+            !core::FieldCodec<core::WorldPos64>::FromJson(Params["center"], Center, Error)) {
+            OutError = std::format("center: {}", Error);
             return false;
         }
         f32 Radius = 0.5f;
@@ -1965,9 +1969,10 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
         Dbg.AddWireSphere(Center, Radius, Color, 16, DepthTest, Duration);
     } else if (Kind == "axes") {
         core::WorldPos64 Origin{};
-        std::string Err;
-        if (Params.contains("origin") && !core::FieldCodec<core::WorldPos64>::FromJson(Params["origin"], Origin, Err)) {
-            OutError = std::format("origin: {}", Err);
+        std::string Error;
+        if (Params.contains("origin") &&
+            !core::FieldCodec<core::WorldPos64>::FromJson(Params["origin"], Origin, Error)) {
+            OutError = std::format("origin: {}", Error);
             return false;
         }
         f32 Length = 1.5f;
@@ -1999,7 +2004,7 @@ const char* AgentToolKindToString(AgentToolKind Kind) noexcept {
 namespace {
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWorld) {
+std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World& SourceWorld) {
     nlohmann::json CompProperties = nlohmann::json::object();
     for (const core::TypeDescriptor* Desc : SourceWorld.GetRegisteredComponents()) {
         if (Desc->Name != "Name") {
@@ -2018,9 +2023,9 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         {"maxItems", 3},
     };
 
-    std::vector<AgentToolSpec> Tools;
+    std::vector<AgentToolSpecification> Tools;
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "world_query",
             .RpcMethod = "world.query",
             .Kind = AgentToolKind::Query,
@@ -2045,7 +2050,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "subsystem_inspect",
             .RpcMethod = "subsystem.inspect",
             .Kind = AgentToolKind::Query,
@@ -2070,7 +2075,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "entity_spawn",
             .RpcMethod = "entity.spawn",
             .Kind = AgentToolKind::Edit,
@@ -2092,7 +2097,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "entity_patch",
             .RpcMethod = "entity.patch",
             .Kind = AgentToolKind::Edit,
@@ -2117,7 +2122,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "sim_step",
             .RpcMethod = "sim.step",
             .Kind = AgentToolKind::Control,
@@ -2162,7 +2167,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "render_capture",
             .RpcMethod = "render.capture",
             .Kind = AgentToolKind::Control,
@@ -2190,7 +2195,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         {"required", {"path"}},
     };
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "capture_read",
             .RpcMethod = "capture.read",
             .Kind = AgentToolKind::Query,
@@ -2204,7 +2209,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     nlohmann::json RestoreSchema = CapturePathSchema;
     RestoreSchema["properties"]["load_scene"] = {{"type", "boolean"}};
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "capture_restore",
             .RpcMethod = "capture.restore",
             .Kind = AgentToolKind::Control,
@@ -2219,7 +2224,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "perf_snapshot",
             .RpcMethod = "perf.snapshot",
             .Kind = AgentToolKind::Query,
@@ -2238,7 +2243,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "scene_load",
             .RpcMethod = "scene.load",
             .Kind = AgentToolKind::Control,
@@ -2254,7 +2259,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "scene_save",
             .RpcMethod = "scene.save",
             .Kind = AgentToolKind::Control,
@@ -2272,7 +2277,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "scene_reload",
             .RpcMethod = "scene.reload",
             .Kind = AgentToolKind::Control,
@@ -2285,7 +2290,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "scene_clear",
             .RpcMethod = "scene.clear",
             .Kind = AgentToolKind::Control,
@@ -2298,7 +2303,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "tuning_get",
             .RpcMethod = "tuning.get",
             .Kind = AgentToolKind::Query,
@@ -2311,7 +2316,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "tuning_patch",
             .RpcMethod = "tuning.patch",
             .Kind = AgentToolKind::Control,
@@ -2332,7 +2337,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "debug_draw",
             .RpcMethod = "debug.draw",
             .Kind = AgentToolKind::Control,
@@ -2362,7 +2367,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         {"name", {{"type", "string"}}},
     };
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "timeline_play",
             .RpcMethod = "timeline.play",
             .Kind = AgentToolKind::Control,
@@ -2371,7 +2376,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         }
     );
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "timeline_pause",
             .RpcMethod = "timeline.pause",
             .Kind = AgentToolKind::Control,
@@ -2383,7 +2388,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     SeekProperties["time_seconds"] = {{"type", "number"}, {"minimum", 0}};
     SeekProperties["play"] = {{"type", "boolean"}};
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "timeline_seek",
             .RpcMethod = "timeline.seek",
             .Kind = AgentToolKind::Control,
@@ -2397,7 +2402,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         }
     );
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "timeline_inspect",
             .RpcMethod = "timeline.inspect",
             .Kind = AgentToolKind::Query,
@@ -2407,7 +2412,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
     );
 
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "engine_quit",
             .RpcMethod = "engine.quit",
             .Kind = AgentToolKind::Control,
@@ -2422,7 +2427,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
 
     const nlohmann::json NumberArray{{"type", "array"}, {"items", {{"type", "number"}}}};
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "material_get",
             .RpcMethod = "material.get",
             .Kind = AgentToolKind::Query,
@@ -2439,7 +2444,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         }
     );
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "material_patch",
             .RpcMethod = "material.patch",
             .Kind = AgentToolKind::Control,
@@ -2481,7 +2486,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         }
     );
     Tools.push_back(
-        AgentToolSpec{
+        AgentToolSpecification{
             .McpName = "material_reset",
             .RpcMethod = "material.reset",
             .Kind = AgentToolKind::Control,
@@ -2494,7 +2499,7 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
         }
     );
 
-    for (AgentToolSpec& Tool : Tools) {
+    for (AgentToolSpecification& Tool : Tools) {
         switch (Tool.Kind) {
             case AgentToolKind::Query:
                 Tool.Description += ". [query: reads only]";
@@ -2512,11 +2517,11 @@ std::vector<AgentToolSpec> BuildToolCatalogForWorld(const world::World& SourceWo
 
 }  // namespace
 
-std::vector<AgentToolSpec> AgentDispatcher::BuildToolCatalog() const {
+std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalog() const {
     return BuildToolCatalogForWorld(TargetRuntime.GetWorld());
 }
 
-std::vector<AgentToolSpec> AgentDispatcher::BuildDefaultToolCatalog() {
+std::vector<AgentToolSpecification> AgentDispatcher::BuildDefaultToolCatalog() {
     world::World DefaultWorld;
     physics::PhysicsWorld::RegisterComponents(DefaultWorld);
     anim::AnimationSystem::RegisterComponents(DefaultWorld);

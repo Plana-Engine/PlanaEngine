@@ -6,7 +6,7 @@
 
 namespace plana::core {
 
-// Angles carry their unit in the type (AGENTS.md rule `unit-suffix`): a `Degrees` value never turns into radians or
+// Angles carry their unit in the type (AGENTS.md rule `names`): a `Degrees` value never turns into radians or
 // a plain f32 by accident. Files and tuning store degrees; trigonometry, quaternions and Jolt take radians, so
 // convert with ToRadians() at that boundary and read `.Value` only there.
 struct Degrees {

@@ -245,15 +245,15 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
     }
 }
 
-[[nodiscard]] core::Quat RotationFromUnitY(const core::Vec3& TargetUnitDir) noexcept {
-    const f32 DotY = std::clamp(TargetUnitDir.y, -1.0f, 1.0f);
+[[nodiscard]] core::Quat RotationFromUnitY(const core::Vec3& TargetUnitDirection) noexcept {
+    const f32 DotY = std::clamp(TargetUnitDirection.y, -1.0f, 1.0f);
     if (DotY > 0.9999f) {
         return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
     if (DotY < -0.9999f) {
         return glm::angleAxis(glm::pi<f32>(), core::Vec3{1.0f, 0.0f, 0.0f});
     }
-    const core::Vec3 Axis = glm::normalize(glm::cross(core::Vec3{0.0f, 1.0f, 0.0f}, TargetUnitDir));
+    const core::Vec3 Axis = glm::normalize(glm::cross(core::Vec3{0.0f, 1.0f, 0.0f}, TargetUnitDirection));
     return SafeNormalizeQuat(glm::angleAxis(std::acos(DotY), Axis));
 }
 
@@ -264,28 +264,28 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
 ) {
     const f32 SafeRadius = std::max(0.025f, Radius);
     const f32 SegLen = glm::length(SegmentLocalVec);
-    const core::Vec3 UnitDir = (SegLen > 1e-4f) ? (SegmentLocalVec / SegLen) : core::Vec3{0.0f, 1.0f, 0.0f};
+    const core::Vec3 UnitDirection = (SegLen > 1e-4f) ? (SegmentLocalVec / SegLen) : core::Vec3{0.0f, 1.0f, 0.0f};
     const core::Vec3 MidLocal = SegmentLocalVec * 0.5f;
     const f32 HalfCylHeight = std::max(0.008f, 0.5f * (SegLen - 2.0f * SafeRadius));
 
-    const SurfacePhysicsMaterial* CharMat = Sim.JoltMaterials[static_cast<usize>(SurfaceType::Character)].GetPtr();
-    JPH::CapsuleShapeSettings CapSettings(HalfCylHeight, SafeRadius, CharMat);
-    auto CapRes = CapSettings.Create();
-    PLANA_VERIFY(CapRes.IsValid(), "Failed to build Jolt Ragdoll CapsuleShape");
+    const SurfacePhysicsMaterial* CharMaterial = Sim.JoltMaterials[static_cast<usize>(SurfaceType::Character)].GetPtr();
+    JPH::CapsuleShapeSettings CapSettings(HalfCylHeight, SafeRadius, CharMaterial);
+    auto CapResult = CapSettings.Create();
+    PLANA_VERIFY(CapResult.IsValid(), "Failed to build Jolt Ragdoll CapsuleShape");
 
-    const core::Quat AxisRot = RotationFromUnitY(UnitDir);
-    JPH::RotatedTranslatedShapeSettings OffsetSettings(ToJoltVec3(MidLocal), ToJoltQuat(AxisRot), CapRes.Get());
-    auto OffsetRes = OffsetSettings.Create();
-    if (OffsetRes.IsValid()) {
-        return OffsetRes.Get();
+    const core::Quat AxisRot = RotationFromUnitY(UnitDirection);
+    JPH::RotatedTranslatedShapeSettings OffsetSettings(ToJoltVec3(MidLocal), ToJoltQuat(AxisRot), CapResult.Get());
+    auto OffsetResult = OffsetSettings.Create();
+    if (OffsetResult.IsValid()) {
+        return OffsetResult.Get();
     }
-    return CapRes.Get();
+    return CapResult.Get();
 }
 
-[[nodiscard]] core::Quat ExtractMatrixRotation(const core::Mat4& Mat) noexcept {
-    core::Vec3 Col0{Mat[0].x, Mat[0].y, Mat[0].z};
-    core::Vec3 Col1{Mat[1].x, Mat[1].y, Mat[1].z};
-    core::Vec3 Col2{Mat[2].x, Mat[2].y, Mat[2].z};
+[[nodiscard]] core::Quat ExtractMatrixRotation(const core::Mat4& Matrix) noexcept {
+    core::Vec3 Col0{Matrix[0].x, Matrix[0].y, Matrix[0].z};
+    core::Vec3 Col1{Matrix[1].x, Matrix[1].y, Matrix[1].z};
+    core::Vec3 Col2{Matrix[2].x, Matrix[2].y, Matrix[2].z};
     const f32 Len0 = glm::length(Col0);
     const f32 Len1 = glm::length(Col1);
     const f32 Len2 = glm::length(Col2);
@@ -295,8 +295,8 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
     Col0 /= Len0;
     Col1 /= Len1;
     Col2 /= Len2;
-    const core::Mat3 RotMat{Col0, Col1, Col2};
-    return SafeNormalizeQuat(glm::quat_cast(RotMat));
+    const core::Mat3 RotMatrix{Col0, Col1, Col2};
+    return SafeNormalizeQuat(glm::quat_cast(RotMatrix));
 }
 
 [[nodiscard]] core::Vec3 BuildOrthogonalUnitAxis(const core::Vec3& UnitPrimary, const core::Vec3& HintAxis) noexcept {
@@ -445,8 +445,8 @@ bool PhysicsWorld::ActivateRagdoll(
     if (!IsInitialized() || !TargetWorld.IsAlive(Entity)) {
         return false;
     }
-    const auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Entity);
-    if (Trans == nullptr) {
+    const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
+    if (Transform == nullptr) {
         return false;
     }
     auto* RagComp = TargetWorld.TryGet<RagdollComponent>(Entity);
@@ -459,9 +459,9 @@ bool PhysicsWorld::ActivateRagdoll(
 
     const std::string ProfileName = (RagComp != nullptr) ? RagComp->TuningProfile : "default";
     const RagdollTuningParams& Tuning = Impl->RagdollTuning.GetProfile(ProfileName);
-    const core::WorldPos64 EntityOrigin = Trans->Position;
-    const core::Quat EntityRot = SafeNormalizeQuat(Trans->Rotation);
-    const core::Vec3 AbsScale = glm::max(glm::abs(Trans->Scale), core::Vec3{0.01f});
+    const core::WorldPos64 EntityOrigin = Transform->Position;
+    const core::Quat EntityRot = SafeNormalizeQuat(Transform->Rotation);
+    const core::Vec3 AbsScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.01f});
 
     // Suspend CharacterVirtual cleanly when Ragdoll takes over physics ownership.
     if (auto* Char = TargetWorld.TryGet<CharacterControllerComponent>(Entity)) {
@@ -556,9 +556,9 @@ bool PhysicsWorld::ActivateRagdoll(
         core::Vec3 StartModel = Bp.DefaultStartModel * AbsScale;
         core::Quat ModelRot = TPoseModelRot;
         if (JointIdx >= 0) {
-            const core::Mat4& Mat = ModelSpaceMatrices[static_cast<usize>(JointIdx)];
-            StartModel = core::Vec3{Mat[3].x, Mat[3].y, Mat[3].z} * AbsScale;
-            ModelRot = ExtractMatrixRotation(Mat);
+            const core::Mat4& Matrix = ModelSpaceMatrices[static_cast<usize>(JointIdx)];
+            StartModel = core::Vec3{Matrix[3].x, Matrix[3].y, Matrix[3].z} * AbsScale;
+            ModelRot = ExtractMatrixRotation(Matrix);
         }
         const core::Quat CanonDeltaModelRot = SafeNormalizeQuat(ModelRot * glm::inverse(TPoseModelRot));
 
@@ -567,8 +567,8 @@ bool PhysicsWorld::ActivateRagdoll(
             // Extend head capsule toward crown along canonical character +Y (compensated for rig bone roll).
             EndModel = StartModel + (CanonDeltaModelRot * core::Vec3{0.0f, 0.21f * AbsScale.y, 0.0f});
         } else if (EndJointIdx >= 0 && EndJointIdx != JointIdx) {
-            const core::Mat4& EndMat = ModelSpaceMatrices[static_cast<usize>(EndJointIdx)];
-            EndModel = core::Vec3{EndMat[3].x, EndMat[3].y, EndMat[3].z} * AbsScale;
+            const core::Mat4& EndMatrix = ModelSpaceMatrices[static_cast<usize>(EndJointIdx)];
+            EndModel = core::Vec3{EndMatrix[3].x, EndMatrix[3].y, EndMatrix[3].z} * AbsScale;
         } else if (JointIdx >= 0) {
             const core::Vec3 DefaultSpan = (Bp.DefaultEndModel - Bp.DefaultStartModel) * AbsScale;
             EndModel = StartModel + (CanonDeltaModelRot * DefaultSpan);
@@ -787,9 +787,9 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
 
     DestroyTrackedRagdoll(Sim, Entity);
 
-    if (auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
-        Trans->Position = GroundOrigin;
-        Trans->Rotation = UprightRot;
+    if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
+        Transform->Position = GroundOrigin;
+        Transform->Rotation = UprightRot;
     }
 
     if (auto* RagComp = TargetWorld.TryGet<RagdollComponent>(Entity)) {
@@ -861,8 +861,8 @@ void SyncRagdollsFromWorld(
                 Char->StateTimerSec = 0.0f;
                 Char->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
                 Char->HorizontalSpeedMps = 0.0f;
-                if (const auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Ent)) {
-                    TeleportTrackedCharacter(Sim, Ent, Trans->Position, SafeNormalizeQuat(Trans->Rotation));
+                if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Ent)) {
+                    TeleportTrackedCharacter(Sim, Ent, Transform->Position, SafeNormalizeQuat(Transform->Rotation));
                 }
                 SetTrackedCharacterPresence(Sim, Ent, true);
             }
@@ -1031,15 +1031,15 @@ void SyncRagdollsToWorld(
             FacingXz = core::Vec2{PelvisFwd.x, PelvisFwd.z};
         }
 
-        if (auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Rec.Entity)) {
-            Trans->Position = GroundedOrigin;
+        if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Rec.Entity)) {
+            Transform->Position = GroundedOrigin;
             if (glm::dot(FacingXz, FacingXz) > 1e-6f) {
                 const f32 Yaw = std::atan2(FacingXz.x, FacingXz.y);
-                Trans->Rotation = glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f});
+                Transform->Rotation = glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f});
             }
         }
 
-        // Compute dynamic world bounding sphere radius around Trans.Position so frustum culling
+        // Compute dynamic world bounding sphere radius around Transform.Position so frustum culling
         // never clips splayed ragdoll limbs.
         f32 MaxLimbDistSq = 1.44f;
         for (const RagdollLimbPose& Pose : Rec.LimbPoses) {

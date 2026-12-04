@@ -26,7 +26,7 @@
 
 namespace {
 
-[[nodiscard]] std::filesystem::path GetContentDir() {
+[[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -34,22 +34,22 @@ namespace {
 #endif
 }
 
-struct ScopedTempDir {
+struct ScopedTempDirectory {
     std::filesystem::path Path;
 
-    explicit ScopedTempDir(const std::string& Name)
+    explicit ScopedTempDirectory(const std::string& Name)
         : Path(plana::test::MakeUniqueTempPath(Name)) {
         std::error_code Ec;
         std::filesystem::remove_all(Path, Ec);
         std::filesystem::create_directories(Path, Ec);
     }
 
-    ~ScopedTempDir() {
+    ~ScopedTempDirectory() {
         try {
             std::error_code Ec;
             std::filesystem::remove_all(Path, Ec);
         } catch (...) {
-            std::fputs("[WARN][Test] Failed to clean ScopedTempDir\n", stderr);
+            std::fputs("[WARN][Test] Failed to clean ScopedTempDirectory\n", stderr);
         }
     }
 };
@@ -238,7 +238,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
     };
 
     const Slice PosSlice = PushSlice(Positions.data(), sizeof(Positions));
-    const Slice NormSlice = PushSlice(Normals.data(), sizeof(Normals));
+    const Slice NormalSlice = PushSlice(Normals.data(), sizeof(Normals));
     const Slice JntSlice = PushSlice(Joints0.data(), sizeof(Joints0));
     const Slice WgtSlice = PushSlice(Weights0.data(), sizeof(Weights0));
     const Slice IdxSlice = PushSlice(Indices.data(), sizeof(Indices));
@@ -283,7 +283,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
 
     const std::array<Slice, 8> Views = {
         PosSlice,
-        NormSlice,
+        NormalSlice,
         JntSlice,
         WgtSlice,
         IdxSlice,
@@ -331,7 +331,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         {"skins", nlohmann::json::array({{{"inverseBindMatrices", 5}, {"skeleton", 0}, {"joints", JointIndices}}})},
         {"materials",
          nlohmann::json::array(
-             {{{"name", "FaceMToonMat"},
+             {{{"name", "FaceMToonMaterial"},
                {"pbrMetallicRoughness",
                 {{"baseColorFactor", {0.95f, 0.85f, 0.80f, 1.0f}},
                  {"metallicFactor", 0.0f},
@@ -357,7 +357,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
            {{"exporterVersion", "UniVRM-0.99"},
             {"specVersion", "0.0"},
             {"humanoid", {{"humanBones", std::move(HumanBonesJson)}}},
-            {"materialProperties", nlohmann::json::array({{{"name", "FaceMToonMat"}, {"shader", "VRM/MToon"}}})},
+            {"materialProperties", nlohmann::json::array({{{"name", "FaceMToonMaterial"}, {"shader", "VRM/MToon"}}})},
             {"blendShapeMaster",
              {{"blendShapeGroups",
                nlohmann::json::array(
@@ -419,7 +419,7 @@ TEST_CASE(
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDir().string()}));
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDirectory().string()}));
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
@@ -457,8 +457,8 @@ TEST_CASE(
         REQUIRE(std::cmp_less(Sock->JointIndex, VroidBindModelMats.size()));
     }
     if (const asset::BoneSocketDesc* BackSock = VroidAvatar->FindSocket("BackSocket")) {
-        const core::Mat4& ParentMat = VroidBindModelMats[static_cast<usize>(BackSock->JointIndex)];
-        const core::Vec4 BackModelPos = ParentMat * core::Vec4{BackSock->LocalOffset, 1.0f};
+        const core::Mat4& ParentMatrix = VroidBindModelMats[static_cast<usize>(BackSock->JointIndex)];
+        const core::Vec4 BackModelPos = ParentMatrix * core::Vec4{BackSock->LocalOffset, 1.0f};
         CHECK(BackModelPos.z < -0.10f);
     }
 
@@ -489,14 +489,14 @@ TEST_CASE(
                 MaxVroidMorphDeltaSq = std::max(MaxVroidMorphDeltaSq, D2);
             }
         }
-        for (const std::string& MatKey : Mesh->MaterialSlotPaths) {
-            const asset::MaterialLease MatLease = Assets.AdoptLease(Assets.LoadMaterialSync(MatKey));
-            const asset::MaterialAssetPtr Mat = Assets.GetMaterial(MatLease);
-            REQUIRE(Mat != nullptr);
-            if (Mat->Desc.ShadingModel == asset::ShadingModelId::Toon) {
+        for (const std::string& MaterialKey : Mesh->MaterialSlotPaths) {
+            const asset::MaterialLease MaterialLease = Assets.AdoptLease(Assets.LoadMaterialSync(MaterialKey));
+            const asset::MaterialAssetPtr Material = Assets.GetMaterial(MaterialLease);
+            REQUIRE(Material != nullptr);
+            if (Material->Desc.ShadingModel == asset::ShadingModelId::Toon) {
                 SawToonMaterial = true;
             }
-            if (Mat->Desc.AlphaMode == asset::MaterialAlphaMode::Blend) {
+            if (Material->Desc.AlphaMode == asset::MaterialAlphaMode::Blend) {
                 SawAlphaBlendMaterial = true;
             }
         }
@@ -589,9 +589,9 @@ TEST_CASE(
 
 #if defined(PLANA_HAS_COOKER)
     // 4. Cook synthetic VRM 0.x (-Z facing, VRM/MToon, sparse morph, blendShapeMaster "joy")!
-    ScopedTempDir Temp("plana_m5_vrm0_test");
+    ScopedTempDirectory Temp("plana_m5_vrm0_test");
     const std::filesystem::path Vrm0Path = Temp.Path / "synthetic_vrm0.vrm";
-    const std::filesystem::path CookedOutDir = Temp.Path / "cooked";
+    const std::filesystem::path CookedOutputDirectory = Temp.Path / "cooked";
     {
         const std::vector<u8> GlbBytes = BuildSyntheticVrm0Glb();
         std::ofstream Out(Vrm0Path, std::ios::binary);
@@ -602,7 +602,8 @@ TEST_CASE(
     cooker::GltfCookOptions Opts{};
     Opts.LogicalPrefix = "vrm0_unit";
     Opts.ForceRecook = true;
-    const cooker::GltfCookSummary Summary = cooker::CookGltfFile(Vrm0Path.string(), CookedOutDir.string(), Opts);
+    const cooker::GltfCookSummary Summary =
+        cooker::CookGltfFile(Vrm0Path.string(), CookedOutputDirectory.string(), Opts);
     INFO("VRM 0.x cook error (if any): " << Summary.ErrorMessage);
     REQUIRE(Summary.Success);
 
@@ -632,10 +633,11 @@ TEST_CASE(
     REQUIRE_FALSE(Vrm0Happy->MorphBinds.empty());
     CHECK(Vrm0Happy->MorphBinds[0].MorphTargetIndex == 0);
 
-    const asset::MaterialLease Vrm0MatLease = TempAssets.AdoptLease(TempAssets.LoadMaterialSync("vrm0_unit/mat_0"));
-    const asset::MaterialAssetPtr Vrm0Mat = TempAssets.GetMaterial(Vrm0MatLease);
-    REQUIRE(Vrm0Mat != nullptr);
-    CHECK(Vrm0Mat->Desc.ShadingModel == asset::ShadingModelId::Toon);
+    const asset::MaterialLease Vrm0MaterialLease =
+        TempAssets.AdoptLease(TempAssets.LoadMaterialSync("vrm0_unit/mat_0"));
+    const asset::MaterialAssetPtr Vrm0Material = TempAssets.GetMaterial(Vrm0MaterialLease);
+    REQUIRE(Vrm0Material != nullptr);
+    CHECK(Vrm0Material->Desc.ShadingModel == asset::ShadingModelId::Toon);
 
     // 5. Verify MPFB2 Game-Engine / Quaternius UAL 53-bone naming (root@Y=0 + pelvis@Y=0.95 +
     // thumb_01_l..pinky_03_r + ARKit split eyeBlinkLeft/Right synthesis)!

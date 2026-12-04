@@ -20,7 +20,7 @@
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
 
-// AGENTS.md rule `unit-suffix`: every reflected floating-point or vector field names its unit at the end of its
+// AGENTS.md rule `names`: every reflected floating-point or vector field names its unit at the end of its
 // name (`ArmLengthM`, `BlendDurationSec`, `MaxSteerAngleDeg`), or ends in a word that is unitless by definition
 // (`Scale`, `Ratio`, `Weight`, ...). Agents and files only see the name, so the name is where the unit has to be.
 
@@ -234,7 +234,7 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
     Cfg.GameModule = &VehicleModule;
 #if defined(PLANA_TEST_CONTENT_DIR)
-    Cfg.ContentRootDir = PLANA_TEST_CONTENT_DIR;
+    Cfg.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
 #endif
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Cfg));
@@ -276,7 +276,7 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
     }
 
     INFO(
-        "Name the unit at the end of each field (AGENTS.md rule `unit-suffix`; allowed: M, Kg, Sec, Deg, Rad, Mps, "
+        "Name the unit at the end of each field (AGENTS.md rule `names`; allowed: M, Kg, Sec, Deg, Rad, Mps, "
         "Kmh, Hz, ... or a unitless word such as Scale/Ratio/Weight, see TestUnitSuffixes.cpp):"
         << Missing.str()
     );

@@ -247,13 +247,13 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.CaptureDir = std::string(Val);
+            Result.Options.CaptureDirectory = std::string(Val);
         } else if (Arg == "--content-root") {
             const auto Val = RequireValue(Arg);
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.ContentRootDir = std::string(Val);
+            Result.Options.ContentRootDirectory = std::string(Val);
         } else if (Arg == "--tuning") {
             const auto Val = RequireValue(Arg);
             if (!Result.Ok) {
@@ -586,9 +586,9 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         int RemoteExit = 0;
         for (const std::string& Cmd : BatchCommands) {
             std::string Resp;
-            std::string Err;
-            if (!Client.SendRawRequest(Cmd, Resp, Err)) {
-                std::cerr << "IPC error: " << Err << '\n';
+            std::string Error;
+            if (!Client.SendRawRequest(Cmd, Resp, Error)) {
+                std::cerr << "IPC error: " << Error << '\n';
                 core::Logger::SetConsoleEnabled(PrevConsole);
                 return 5;
             }
@@ -617,10 +617,10 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     Config.Graphics = Parsed.Options.Graphics;
     Config.EnableGpuValidation = Parsed.Options.EnableValidation;
     Config.DemoScene = Parsed.Options.DemoScene;
-    Config.ContentRootDir = Parsed.Options.ContentRootDir;
+    Config.ContentRootDirectory = Parsed.Options.ContentRootDirectory;
     Config.InitialScenePath = Parsed.Options.SceneFilePath;
     Config.TuningConfigPath = Parsed.Options.TuningConfigPath;
-    Config.CaptureDir = Parsed.Options.CaptureDir;
+    Config.CaptureDirectory = Parsed.Options.CaptureDirectory;
     Config.EnableHotReload = Parsed.Options.EnableHotReload;
     Config.HotReloadPollIntervalMs = Parsed.Options.HotReloadPollIntervalMs;
     Config.EnableAgentIpc = Parsed.Options.EnableAgentIpc;

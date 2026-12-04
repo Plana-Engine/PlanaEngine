@@ -57,11 +57,11 @@ class AnimGraphStore {
 public:
     AnimGraphStore();
 
-    bool LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
-    bool LoadFromJsonString(std::string_view JsonText);
-    bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
+    [[nodiscard]] bool LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
+    [[nodiscard]] bool LoadFromJsonString(std::string_view JsonText);
+    [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
 
-    bool PatchFromJson(const nlohmann::json& Patch, std::string& OutError);
+    [[nodiscard]] bool PatchFromJson(const nlohmann::json& Patch, std::string& OutError);
 
     [[nodiscard]] const AnimGraphProfile* FindProfile(std::string_view ProfileName) const noexcept;
     [[nodiscard]] u64 GetRevision() const noexcept {

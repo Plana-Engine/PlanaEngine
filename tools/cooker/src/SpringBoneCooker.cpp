@@ -67,12 +67,12 @@ core::Vec3 ReadNodeLocalTranslation(const nlohmann::json& RawGltfJson, i32 NodeI
     return Vec3Or(NodeJson, "translation", Zero);
 }
 
-core::Vec3 SafeDirection(const core::Vec3& Dir, const core::Vec3& Fallback) {
-    const f32 LenSq = glm::dot(Dir, Dir);
+core::Vec3 SafeDirection(const core::Vec3& Direction, const core::Vec3& Fallback) {
+    const f32 LenSq = glm::dot(Direction, Direction);
     if (!std::isfinite(LenSq) || LenSq <= 1e-12f) {
         return Fallback;
     }
-    return Dir / std::sqrt(LenSq);
+    return Direction / std::sqrt(LenSq);
 }
 
 void ExtractVrm1SpringBones(const nlohmann::json& RawGltfJson, const nlohmann::json& Ext, VrmRawSpringBoneData& Out) {
@@ -453,9 +453,10 @@ asset::SpringBoneSetDesc BuildCookedSpringBones(
                 if (Children[LastU].empty()) {
                     // Extend the parent -> leaf direction by 7 cm, expressed in the leaf joint's local frame.
                     const asset::SkeletonJointDesc& Leaf = UnifiedSkeleton.Joints[LastU];
-                    const core::Vec3 DirInParent = SafeDirection(Leaf.BindTranslation, core::Vec3{0.0f, -1.0f, 0.0f});
-                    const core::Vec3 DirLocal = glm::inverse(Leaf.BindRotation) * DirInParent;
-                    Dst.EndTailLocalOffset = DirLocal * Vrm0VirtualTailLengthM;
+                    const core::Vec3 DirectionInParent =
+                        SafeDirection(Leaf.BindTranslation, core::Vec3{0.0f, -1.0f, 0.0f});
+                    const core::Vec3 DirectionLocal = glm::inverse(Leaf.BindRotation) * DirectionInParent;
+                    Dst.EndTailLocalOffset = DirectionLocal * Vrm0VirtualTailLengthM;
                 }
                 ++ChainOrdinal;
                 Out.Springs.push_back(std::move(Dst));

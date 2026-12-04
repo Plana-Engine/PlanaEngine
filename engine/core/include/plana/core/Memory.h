@@ -217,7 +217,7 @@ public:
         }
     }
 
-    bool Destroy(T* Object) noexcept {
+    [[nodiscard]] bool Destroy(T* Object) noexcept {
         if (Object == nullptr) {
             return false;
         }

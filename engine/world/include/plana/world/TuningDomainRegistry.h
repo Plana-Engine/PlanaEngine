@@ -44,7 +44,7 @@ public:
 
     void Clear();
     void RegisterDomain(TuningDomainEntry Entry);
-    bool UnregisterDomain(std::string_view Name);
+    [[nodiscard]] bool UnregisterDomain(std::string_view Name);
 
     [[nodiscard]] const TuningDomainEntry* Find(std::string_view Name) const;
     [[nodiscard]] const TuningDomainEntry* FindByConfigPath(std::string_view LogicalPath) const noexcept;
@@ -83,18 +83,18 @@ void RegisterProfiledTuningDomain(
     Entry.InspectFn = [&Store]() {
         return Store.Inspect();
     };
-    Entry.LoadFromJsonFn = [&Store](const nlohmann::json& Root, std::string& OutErr) {
-        return Store.LoadFromJson(Root, OutErr);
+    Entry.LoadFromJsonFn = [&Store](const nlohmann::json& Root, std::string& OutError) {
+        return Store.LoadFromJson(Root, OutError);
     };
-    Entry.PatchFromJsonFn = [&Store](const nlohmann::json& Patch, std::string& OutErr) {
-        return Store.PatchFromJson(Patch, OutErr);
+    Entry.PatchFromJsonFn = [&Store](const nlohmann::json& Patch, std::string& OutError) {
+        return Store.PatchFromJson(Patch, OutError);
     };
     Entry.LoadFromFileFn =
-        [&Store](const platform::VirtualFileSystem& Vfs, std::string_view Path, std::string& OutErr) {
-            return Store.LoadFromFile(Vfs, Path, OutErr);
+        [&Store](const platform::VirtualFileSystem& Vfs, std::string_view Path, std::string& OutError) {
+            return Store.LoadFromFile(Vfs, Path, OutError);
         };
-    Entry.SaveToFileFn = [&Store](platform::VirtualFileSystem& Vfs, std::string_view Path, std::string& OutErr) {
-        return Store.SaveToFile(Vfs, Path, OutErr);
+    Entry.SaveToFileFn = [&Store](platform::VirtualFileSystem& Vfs, std::string_view Path, std::string& OutError) {
+        return Store.SaveToFile(Vfs, Path, OutError);
     };
     Entry.GetRevisionFn = [&Store]() {
         return Store.GetRevision();

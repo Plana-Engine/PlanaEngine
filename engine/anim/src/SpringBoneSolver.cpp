@@ -200,22 +200,22 @@ bool ParseParamsFromJson(const nlohmann::json& Root, SpringBoneTuningParams& Out
         return false;
     }
     if (Section != nullptr) {
-        if (const auto DirIt = Section->find("direction"); DirIt != Section->end()) {
-            if (!DirIt->is_array() || DirIt->size() != 3u || !(*DirIt)[0].is_number() || !(*DirIt)[1].is_number() ||
-                !(*DirIt)[2].is_number()) {
+        if (const auto DirectionIt = Section->find("direction"); DirectionIt != Section->end()) {
+            if (!DirectionIt->is_array() || DirectionIt->size() != 3u || !(*DirectionIt)[0].is_number() ||
+                !(*DirectionIt)[1].is_number() || !(*DirectionIt)[2].is_number()) {
                 OutError = "springbone: 'wind.direction' must be an array of 3 numbers";
                 return false;
             }
-            const core::Vec3 Dir{
-                static_cast<f32>((*DirIt)[0].get<f64>()),
-                static_cast<f32>((*DirIt)[1].get<f64>()),
-                static_cast<f32>((*DirIt)[2].get<f64>()),
+            const core::Vec3 Direction{
+                static_cast<f32>((*DirectionIt)[0].get<f64>()),
+                static_cast<f32>((*DirectionIt)[1].get<f64>()),
+                static_cast<f32>((*DirectionIt)[2].get<f64>()),
             };
-            if (!std::isfinite(Dir.x) || !std::isfinite(Dir.y) || !std::isfinite(Dir.z)) {
+            if (!std::isfinite(Direction.x) || !std::isfinite(Direction.y) || !std::isfinite(Direction.z)) {
                 OutError = "springbone: 'wind.direction' must be finite";
                 return false;
             }
-            Parsed.Wind.Direction = Dir;
+            Parsed.Wind.Direction = Direction;
         }
         if (!ReadFloatField(*Section, "wind", "strength", -100.0f, 100.0f, Parsed.Wind.Strength, OutError) ||
             !ReadFloatField(*Section, "wind", "gust_amplitude", 0.0f, 100.0f, Parsed.Wind.GustAmplitude, OutError) ||
@@ -252,8 +252,8 @@ constexpr f32 MinBoneLength = 1.0e-6f;
 // collider at its pivot would throw the far end around.
 constexpr f32 MinRodContactParam = 0.1f;
 
-[[nodiscard]] core::Vec3 TransformPoint(const core::Mat4& Mat, const core::Vec3& Point) noexcept {
-    return core::Vec3{Mat * core::Vec4{Point, 1.0f}};
+[[nodiscard]] core::Vec3 TransformPoint(const core::Mat4& Matrix, const core::Vec3& Point) noexcept {
+    return core::Vec3{Matrix * core::Vec4{Point, 1.0f}};
 }
 
 [[nodiscard]] bool IsFiniteVec3(const core::Vec3& Vec) noexcept {
@@ -279,11 +279,11 @@ constexpr f32 MinRodContactParam = 0.1f;
 }
 
 // Rotation part of a model-space joint matrix (columns normalized, so joint scale does not leak in).
-[[nodiscard]] core::Quat MatrixRotation(const core::Mat4& Mat) noexcept {
+[[nodiscard]] core::Quat MatrixRotation(const core::Mat4& Matrix) noexcept {
     const core::Mat3 Basis{
-        glm::normalize(core::Vec3{Mat[0]}),
-        glm::normalize(core::Vec3{Mat[1]}),
-        glm::normalize(core::Vec3{Mat[2]}),
+        glm::normalize(core::Vec3{Matrix[0]}),
+        glm::normalize(core::Vec3{Matrix[1]}),
+        glm::normalize(core::Vec3{Matrix[2]}),
     };
     return glm::normalize(glm::quat_cast(Basis));
 }
@@ -293,12 +293,12 @@ constexpr f32 MinRodContactParam = 0.1f;
     const core::Vec3& Tail,
     const core::Vec3& JointPos,
     f32 Length,
-    const core::Vec3& FallbackDir
+    const core::Vec3& FallbackDirection
 ) noexcept {
     const core::Vec3 Delta = Tail - JointPos;
     const f32 LenSq = glm::dot(Delta, Delta);
     if (!std::isfinite(LenSq) || LenSq <= 1.0e-12f) {
-        return JointPos + FallbackDir * Length;
+        return JointPos + FallbackDirection * Length;
     }
     return JointPos + Delta * (Length / std::sqrt(LenSq));
 }
@@ -343,7 +343,7 @@ bool ResolveColliderOnBoneSphere(
     f32 JointHitRadius,
     const core::Vec3& JointPos,
     f32 Length,
-    const core::Vec3& FallbackDir,
+    const core::Vec3& FallbackDirection,
     bool AllowFlip,
     core::Vec3& InOutTail
 ) noexcept {
@@ -382,12 +382,12 @@ bool ResolveColliderOnBoneSphere(
         InOutTail = JointPos - Axis * Length;
         return true;
     }
-    const core::Vec3 TailDir = (InOutTail - JointPos) / Length;
-    const f32 CosTail = glm::dot(TailDir, Axis);
-    core::Vec3 Perp = TailDir - Axis * CosTail;
+    const core::Vec3 TailDirection = (InOutTail - JointPos) / Length;
+    const f32 CosTail = glm::dot(TailDirection, Axis);
+    core::Vec3 Perp = TailDirection - Axis * CosTail;
     f32 PerpLenSq = glm::dot(Perp, Perp);
     if (PerpLenSq <= 1.0e-10f) {
-        Perp = FallbackDir - Axis * glm::dot(FallbackDir, Axis);
+        Perp = FallbackDirection - Axis * glm::dot(FallbackDirection, Axis);
         PerpLenSq = glm::dot(Perp, Perp);
         if (PerpLenSq <= 1.0e-10f) {
             Perp = glm::cross(Axis, core::Vec3{0.0f, 1.0f, 0.0f});
@@ -404,34 +404,34 @@ bool ResolveColliderOnBoneSphere(
     return true;
 }
 
-// Pulls a tail on the bone-length sphere back inside the cone of half angle MaxAngle around RestDir.
+// Pulls a tail on the bone-length sphere back inside the cone of half angle MaxAngle around RestDirection.
 // Returns true when the tail was outside the cone.
 bool ClampSwingAngle(
     const core::Vec3& JointPos,
     f32 Length,
-    const core::Vec3& RestDir,
+    const core::Vec3& RestDirection,
     f32 MaxAngle,
     f32 CosMaxAngle,
     core::Vec3& InOutTail
 ) noexcept {
-    const core::Vec3 TailDir = (InOutTail - JointPos) / Length;
-    const f32 CosTail = glm::dot(TailDir, RestDir);
+    const core::Vec3 TailDirection = (InOutTail - JointPos) / Length;
+    const f32 CosTail = glm::dot(TailDirection, RestDirection);
     if (CosTail >= CosMaxAngle) {
         return false;
     }
-    core::Vec3 Perp = TailDir - RestDir * CosTail;
+    core::Vec3 Perp = TailDirection - RestDirection * CosTail;
     f32 PerpLenSq = glm::dot(Perp, Perp);
     if (PerpLenSq <= 1.0e-10f) {
         // Tail flipped straight back: any side works; pick one deterministically.
-        Perp = glm::cross(RestDir, core::Vec3{0.0f, 1.0f, 0.0f});
+        Perp = glm::cross(RestDirection, core::Vec3{0.0f, 1.0f, 0.0f});
         PerpLenSq = glm::dot(Perp, Perp);
         if (PerpLenSq <= 1.0e-10f) {
-            Perp = glm::cross(RestDir, core::Vec3{1.0f, 0.0f, 0.0f});
+            Perp = glm::cross(RestDirection, core::Vec3{1.0f, 0.0f, 0.0f});
             PerpLenSq = glm::dot(Perp, Perp);
         }
     }
     Perp /= std::sqrt(PerpLenSq);
-    InOutTail = JointPos + (RestDir * CosMaxAngle + Perp * std::sin(MaxAngle)) * Length;
+    InOutTail = JointPos + (RestDirection * CosMaxAngle + Perp * std::sin(MaxAngle)) * Length;
     return true;
 }
 
@@ -449,8 +449,8 @@ bool SpringBoneTuningStore::LoadFromFile(const platform::VirtualFileSystem& Vfs,
 
 bool SpringBoneTuningStore::LoadFromJsonString(std::string_view JsonText) {
     const nlohmann::json Root = nlohmann::json::parse(JsonText, nullptr, false, true);
-    std::string Err;
-    return LoadFromJson(Root, Err);
+    std::string Error;
+    return LoadFromJson(Root, Error);
 }
 
 bool SpringBoneTuningStore::LoadFromJson(const nlohmann::json& Root, std::string& OutError) {
@@ -507,24 +507,24 @@ core::Vec3 EvaluateSpringBoneWind(
     f64 SimTimeSeconds,
     const core::DVec3& WorldPosition
 ) noexcept {
-    const f32 DirLenSq = glm::dot(Wind.Direction, Wind.Direction);
-    if (!std::isfinite(DirLenSq) || DirLenSq <= 1.0e-12f) {
+    const f32 DirectionLenSq = glm::dot(Wind.Direction, Wind.Direction);
+    if (!std::isfinite(DirectionLenSq) || DirectionLenSq <= 1.0e-12f) {
         return core::Vec3{0.0f, 0.0f, 0.0f};
     }
-    const core::Vec3 Dir = Wind.Direction / std::sqrt(DirLenSq);
+    const core::Vec3 Direction = Wind.Direction / std::sqrt(DirectionLenSq);
     f32 Gust = 0.0f;
     if (Wind.GustAmplitude != 0.0f) {
         // Travelling wave along the wind direction; the fixed inharmonic overtone only shapes the gust
         // profile (keeps it from reading as a pure sine) and is intentionally not a balance parameter.
         constexpr f64 TwoPi = 2.0 * std::numbers::pi_v<f64>;
-        const f64 Along = WorldPosition.x * static_cast<f64>(Dir.x) + WorldPosition.y * static_cast<f64>(Dir.y) +
-            WorldPosition.z * static_cast<f64>(Dir.z);
+        const f64 Along = WorldPosition.x * static_cast<f64>(Direction.x) +
+            WorldPosition.y * static_cast<f64>(Direction.y) + WorldPosition.z * static_cast<f64>(Direction.z);
         const f64 Phase = TwoPi * static_cast<f64>(Wind.GustFrequencyHz) * SimTimeSeconds -
             static_cast<f64>(Wind.SpatialPhasePerMeter) * Along;
         const f64 Wave = (std::sin(Phase) + 0.5 * std::sin(2.3 * Phase + 1.7)) / 1.5;
         Gust = std::isfinite(Wave) ? static_cast<f32>(Wave) : 0.0f;
     }
-    return Dir * (Wind.Strength + Wind.GustAmplitude * Gust);
+    return Direction * (Wind.Strength + Wind.GustAmplitude * Gust);
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
@@ -649,9 +649,10 @@ void BuildSpringBoneRig(
             Dst.HitRadius = std::isfinite(Src.HitRadius) ? std::max(0.0f, Src.HitRadius) : 0.0f;
             Dst.Stiffness = std::isfinite(Src.Stiffness) ? std::max(0.0f, Src.Stiffness) : 0.0f;
             Dst.GravityPower = std::isfinite(Src.GravityPower) ? Src.GravityPower : 0.0f;
-            const f32 DirLenSq = glm::dot(Src.GravityDir, Src.GravityDir);
-            Dst.GravityDir = (std::isfinite(DirLenSq) && DirLenSq > 1.0e-12f) ? (Src.GravityDir / std::sqrt(DirLenSq))
-                                                                              : core::Vec3{0.0f, -1.0f, 0.0f};
+            const f32 DirectionLenSq = glm::dot(Src.GravityDir, Src.GravityDir);
+            Dst.GravityDir = (std::isfinite(DirectionLenSq) && DirectionLenSq > 1.0e-12f)
+                ? (Src.GravityDir / std::sqrt(DirectionLenSq))
+                : core::Vec3{0.0f, -1.0f, 0.0f};
             Dst.DragForce = std::isfinite(Src.DragForce) ? std::clamp(Src.DragForce, 0.0f, 1.0f) : 0.5f;
             // Limits at or beyond pi cannot bind; store them as unlimited.
             Dst.MaxAngleRad =
@@ -779,14 +780,14 @@ void BuildSpringBoneRig(
         Joint.DrivenColliderCount = static_cast<u32>(OutRig.DrivenColliders.size()) - Joint.DrivenColliderBegin;
     }
     const auto BindDistance = [&BindModel](const SpringBoneRigCollider& Collider, const core::Vec3& Point) {
-        const core::Mat4& ColliderMat = BindModel[Collider.JointIndex];
-        const core::Vec3 PointA = TransformPoint(ColliderMat, Collider.Offset);
-        const core::Vec3 Segment = TransformPoint(ColliderMat, Collider.Tail) - PointA;
+        const core::Mat4& ColliderMatrix = BindModel[Collider.JointIndex];
+        const core::Vec3 PointA = TransformPoint(ColliderMatrix, Collider.Offset);
+        const core::Vec3 Segment = TransformPoint(ColliderMatrix, Collider.Tail) - PointA;
         const f32 SegLenSq = glm::dot(Segment, Segment);
         const f32 Param =
             SegLenSq > 1.0e-12f ? std::clamp(glm::dot(Point - PointA, Segment) / SegLenSq, 0.0f, 1.0f) : 0.0f;
         return glm::length(Point - (PointA + Segment * Param)) -
-            Collider.Radius * glm::length(core::Vec3{ColliderMat[0]});
+            Collider.Radius * glm::length(core::Vec3{ColliderMatrix[0]});
     };
     const auto TailFrameOf = [&OutRig](const SpringBoneSimJoint& Joint) {
         return Joint.TailPathCount > 0u ? OutRig.TailPaths[Joint.TailPathBegin + Joint.TailPathCount - 1u]
@@ -824,9 +825,9 @@ void BuildSpringBoneRig(
         const core::Vec3 BindHead{BindModel[Joint.JointIndex][3]};
         for (u32 Ref = 0; Ref < Joint.ColliderRefCount; ++Ref) {
             const SpringBoneRigCollider& Collider = OutRig.Colliders[OutRig.ColliderRefs[Joint.ColliderRefBegin + Ref]];
-            const core::Mat4& ColliderMat = BindModel[Collider.JointIndex];
-            const core::Vec3 PointA = TransformPoint(ColliderMat, Collider.Offset);
-            const core::Vec3 Segment = TransformPoint(ColliderMat, Collider.Tail) - PointA;
+            const core::Mat4& ColliderMatrix = BindModel[Collider.JointIndex];
+            const core::Vec3 PointA = TransformPoint(ColliderMatrix, Collider.Offset);
+            const core::Vec3 Segment = TransformPoint(ColliderMatrix, Collider.Tail) - PointA;
             // A locked rod collides along its whole length (see StepSpringBones), so measure at its closest point.
             const core::Vec3 Probe = Joint.Locked
                 ? glm::mix(BindHead, BindTail, ClosestParamToSegment(BindHead, BindTail, PointA, PointA + Segment))
@@ -834,7 +835,7 @@ void BuildSpringBoneRig(
             const f32 SegLenSq = glm::dot(Segment, Segment);
             const f32 Param =
                 SegLenSq > 1.0e-12f ? std::clamp(glm::dot(Probe - PointA, Segment) / SegLenSq, 0.0f, 1.0f) : 0.0f;
-            const f32 Overlap = Collider.Radius * glm::length(core::Vec3{ColliderMat[0]}) + Joint.HitRadius -
+            const f32 Overlap = Collider.Radius * glm::length(core::Vec3{ColliderMatrix[0]}) + Joint.HitRadius -
                 glm::length(Probe - (PointA + Segment * Param));
             OutRig.ColliderAllowances.push_back(std::isfinite(Overlap) ? std::max(0.0f, Overlap) : 0.0f);
         }
@@ -977,12 +978,12 @@ void StepSpringBones(
     }
 
     // ---- Colliders follow their bones (ones on solved joints again once their node is solved) -------
-    const auto PoseCollider = [&](usize Idx, const core::Mat4& BoneMat) {
+    const auto PoseCollider = [&](usize Idx, const core::Mat4& BoneMatrix) {
         const SpringBoneRigCollider& Src = Rig.Colliders[Idx];
         SpringBoneModelCollider& Dst = Sim.ModelColliders[Idx];
-        Dst.PointA = TransformPoint(BoneMat, Src.Offset);
-        Dst.PointB = Src.IsCapsule ? TransformPoint(BoneMat, Src.Tail) : Dst.PointA;
-        Dst.Radius = Src.Radius * glm::length(core::Vec3{BoneMat[0]});
+        Dst.PointA = TransformPoint(BoneMatrix, Src.Offset);
+        Dst.PointB = Src.IsCapsule ? TransformPoint(BoneMatrix, Src.Tail) : Dst.PointA;
+        Dst.Radius = Src.Radius * glm::length(core::Vec3{BoneMatrix[0]});
         Dst.IsCapsule = Src.IsCapsule;
         if (!Sim.SimInitialized) {
             Sim.PrevModelColliders[Idx] = Dst;
@@ -993,11 +994,11 @@ void StepSpringBones(
     }
     // Called before a spring joint's solved matrix is stored: the matrices below it still hold the animated pose, so
     // the joint's solved-over-animated delta carries its driven colliders to where the solved bones will be.
-    const auto PoseDrivenColliders = [&](const SpringBoneSimJoint& Joint, usize JIdx, const core::Mat4& SolvedMat) {
+    const auto PoseDrivenColliders = [&](const SpringBoneSimJoint& Joint, usize JIdx, const core::Mat4& SolvedMatrix) {
         if (Joint.DrivenColliderCount == 0u) {
             return;
         }
-        const core::Mat4 Delta = SolvedMat * glm::inverse(ModelSpaceMatrices[JIdx]);
+        const core::Mat4 Delta = SolvedMatrix * glm::inverse(ModelSpaceMatrices[JIdx]);
         for (u32 Ref = 0; Ref < Joint.DrivenColliderCount; ++Ref) {
             const u32 Idx = Rig.DrivenColliders[Joint.DrivenColliderBegin + Ref];
             PoseCollider(Idx, Delta * ModelSpaceMatrices[Rig.Colliders[Idx].JointIndex]);
@@ -1028,20 +1029,20 @@ void StepSpringBones(
     for (const SpringBoneRigNode& Node : Rig.Nodes) {
         const usize JIdx = Node.JointIndex;
         const i32 Parent = Skeleton.Joints[JIdx].ParentIndex;
-        const core::Mat4 LocalMat = LocalPoses[JIdx].ToMatrix();
-        const core::Mat4 RestMat = (Parent >= 0 && std::cmp_less(Parent, JointCount))
-            ? (ModelSpaceMatrices[static_cast<usize>(Parent)] * LocalMat)
-            : LocalMat;
+        const core::Mat4 LocalMatrix = LocalPoses[JIdx].ToMatrix();
+        const core::Mat4 RestMatrix = (Parent >= 0 && std::cmp_less(Parent, JointCount))
+            ? (ModelSpaceMatrices[static_cast<usize>(Parent)] * LocalMatrix)
+            : LocalMatrix;
 
         if (Node.SimJointIndex < 0) {
-            ModelSpaceMatrices[JIdx] = RestMat;
-            SkinningMatrices[JIdx] = RestMat * Skeleton.Joints[JIdx].InverseBindMatrix;
+            ModelSpaceMatrices[JIdx] = RestMatrix;
+            SkinningMatrices[JIdx] = RestMatrix * Skeleton.Joints[JIdx].InverseBindMatrix;
             continue;
         }
 
         const auto SimIdx = static_cast<usize>(Node.SimJointIndex);
         const SpringBoneSimJoint& Joint = Rig.SimJoints[SimIdx];
-        const core::Vec3 JointPos{RestMat[3]};
+        const core::Vec3 JointPos{RestMatrix[3]};
         // Tail in this joint's frame: walk the tail path from its deepest joint up through the animated locals.
         core::Vec3 TailLocal = Joint.VirtualTailLocal;
         for (u32 Step = Joint.TailPathCount; Step > 0u; --Step) {
@@ -1049,7 +1050,7 @@ void StepSpringBones(
             const bool IsTailJoint = Step == Joint.TailPathCount && Joint.VirtualTailLocal == core::Vec3{0.0f};
             TailLocal = IsTailJoint ? PathLocal.Translation : TransformPoint(PathLocal.ToMatrix(), TailLocal);
         }
-        const core::Vec3 RestTail = TransformPoint(RestMat, TailLocal);
+        const core::Vec3 RestTail = TransformPoint(RestMatrix, TailLocal);
         const core::Vec3 RestVec = RestTail - JointPos;
         const f32 Length = glm::length(RestVec);
         if (!std::isfinite(Length) || Length <= MinBoneLength) {
@@ -1059,12 +1060,12 @@ void StepSpringBones(
                 Sim.PrevJointHeads[SimIdx] = JointPos;
                 Sim.PrevRestTails[SimIdx] = RestTail;
             }
-            PoseDrivenColliders(Joint, JIdx, RestMat);
-            ModelSpaceMatrices[JIdx] = RestMat;
-            SkinningMatrices[JIdx] = RestMat * Skeleton.Joints[JIdx].InverseBindMatrix;
+            PoseDrivenColliders(Joint, JIdx, RestMatrix);
+            ModelSpaceMatrices[JIdx] = RestMatrix;
+            SkinningMatrices[JIdx] = RestMatrix * Skeleton.Joints[JIdx].InverseBindMatrix;
             continue;
         }
-        const core::Vec3 RestDir = RestVec / Length;
+        const core::Vec3 RestDirection = RestVec / Length;
 
         core::Vec3 Current = Sim.CurrentTails[SimIdx];
         core::Vec3 Prev = Sim.PrevTails[SimIdx];
@@ -1123,11 +1124,11 @@ void StepSpringBones(
             core::Quat AnchorRotEnd{1.0f, 0.0f, 0.0f, 0.0f};
             if (CarryThisJoint) {
                 const auto AnchorIdx = static_cast<usize>(Joint.AnchorIndex);
-                const core::Mat4& AnchorMat = ModelSpaceMatrices[Rig.AnchorJoints[AnchorIdx]];
+                const core::Mat4& AnchorMatrix = ModelSpaceMatrices[Rig.AnchorJoints[AnchorIdx]];
                 AnchorPosStart = Sim.PrevAnchorPositions[AnchorIdx];
                 AnchorRotStart = Sim.PrevAnchorRotations[AnchorIdx];
-                AnchorPosEnd = core::Vec3{AnchorMat[3]};
-                AnchorRotEnd = MatrixRotation(AnchorMat);
+                AnchorPosEnd = core::Vec3{AnchorMatrix[3]};
+                AnchorRotEnd = MatrixRotation(AnchorMatrix);
                 if (glm::dot(AnchorRotStart, AnchorRotEnd) < 0.0f) {
                     AnchorRotEnd = -AnchorRotEnd;
                 }
@@ -1141,12 +1142,12 @@ void StepSpringBones(
                 const bool LastStep = Step + 1u == StepCount;
                 const f32 Alpha = LastStep ? 1.0f : static_cast<f32>(Step + 1u) * InvStepCount;
                 const core::Vec3 Head = LastStep ? JointPos : glm::mix(PrevHead, JointPos, Alpha);
-                core::Vec3 StepRestDir = RestDir;
+                core::Vec3 StepRestDirection = RestDirection;
                 if (!LastStep) {
                     const core::Vec3 StepRestVec = glm::mix(PrevRestTail, RestTail, Alpha) - Head;
                     const f32 StepRestLenSq = glm::dot(StepRestVec, StepRestVec);
                     if (std::isfinite(StepRestLenSq) && StepRestLenSq > MinBoneLength * MinBoneLength) {
-                        StepRestDir = StepRestVec / std::sqrt(StepRestLenSq);
+                        StepRestDirection = StepRestVec / std::sqrt(StepRestLenSq);
                     }
                 }
                 if (CarryThisJoint) {
@@ -1165,14 +1166,19 @@ void StepSpringBones(
                     Current = PivotStart + CarryRot * (Current - PivotStart) + CarryShift;
                     Prev = PivotStart + CarryRot * (Prev - PivotStart) + CarryShift;
                 }
-                core::Vec3 Next = Head + StepRestDir * Length;
+                core::Vec3 Next = Head + StepRestDirection * Length;
                 if (Joint.Locked) {
                     // Head back to the animated pose no faster than the tail speed cap: a rod held off the body
                     // stays on the side it came from instead of being thrown through a collider it cannot clear.
                     const core::Vec3 Toward = Next - Current;
                     const f32 TowardLen = glm::length(Toward);
                     if (TowardLen > MaxInertia) {
-                        Next = ConstrainLength(Current + Toward * (MaxInertia / TowardLen), Head, Length, StepRestDir);
+                        Next = ConstrainLength(
+                            Current + Toward * (MaxInertia / TowardLen),
+                            Head,
+                            Length,
+                            StepRestDirection
+                        );
                     }
                 } else {
                     core::Vec3 Inertia = (Current - Prev) * Retention;
@@ -1180,17 +1186,17 @@ void StepSpringBones(
                     if (InertiaLen > MaxInertia) {
                         Inertia *= (InertiaLen > 0.0f) ? (MaxInertia / InertiaLen) : 0.0f;
                     }
-                    core::Vec3 Moved = Current + Inertia + ForceStep + StepRestDir * StiffnessStep;
+                    core::Vec3 Moved = Current + Inertia + ForceStep + StepRestDirection * StiffnessStep;
                     // KawaiiPhysics-style pull: close a share of the gap to the animated pose (after integration).
-                    Moved += (Head + StepRestDir * Length - Moved) * PullStep;
-                    Next = ConstrainLength(Moved, Head, Length, StepRestDir);
+                    Moved += (Head + StepRestDirection * Length - Moved) * PullStep;
+                    Next = ConstrainLength(Moved, Head, Length, StepRestDirection);
                 }
                 if (SideStep > 0.0f) {
-                    const core::Vec3 Swing = Next - (Head + StepRestDir * Length);
-                    Next = ConstrainLength(Next + (SideSwing - Swing) * SideStep, Head, Length, StepRestDir);
+                    const core::Vec3 Swing = Next - (Head + StepRestDirection * Length);
+                    Next = ConstrainLength(Next + (SideSwing - Swing) * SideStep, Head, Length, StepRestDirection);
                 }
                 if (Linked && HasAngleLimit &&
-                    ClampSwingAngle(Head, Length, StepRestDir, Joint.MaxAngleRad, CosMaxAngle, Next)) {
+                    ClampSwingAngle(Head, Length, StepRestDirection, Joint.MaxAngleRad, CosMaxAngle, Next)) {
                     ++AngleClamps;
                 }
                 if (Joint.ColliderRefCount > 0u) {
@@ -1226,7 +1232,7 @@ void StepSpringBones(
                                         StepHitRadius,
                                         Head,
                                         ProbeLength,
-                                        StepRestDir,
+                                        StepRestDirection,
                                         false,
                                         Probe
                                     )) {
@@ -1239,7 +1245,7 @@ void StepSpringBones(
                                     StepHitRadius,
                                     Head,
                                     Length,
-                                    StepRestDir,
+                                    StepRestDirection,
                                     true,
                                     Next
                                 )
@@ -1252,7 +1258,7 @@ void StepSpringBones(
                 // The MMD joint limit wins over colliders (applied last, like a hard joint stop), except on linked
                 // strands.
                 if (HasAngleLimit && !Joint.Locked && !Linked &&
-                    ClampSwingAngle(Head, Length, StepRestDir, Joint.MaxAngleRad, CosMaxAngle, Next)) {
+                    ClampSwingAngle(Head, Length, StepRestDirection, Joint.MaxAngleRad, CosMaxAngle, Next)) {
                     ++AngleClamps;
                 }
                 const f32 CosStep = std::clamp(glm::dot(Next - Head, Current - Head) / (Length * Length), -1.0f, 1.0f);
@@ -1269,7 +1275,7 @@ void StepSpringBones(
             // an unchanged pose again reproduces the last tick's matrices exactly.
             const f32 HeldLength = glm::length(Current - JointPos);
             if (!(std::abs(HeldLength - Length) <= Length * 1.0e-4f)) {
-                Current = ConstrainLength(Current, JointPos, Length, RestDir);
+                Current = ConstrainLength(Current, JointPos, Length, RestDirection);
             }
         }
 
@@ -1284,23 +1290,23 @@ void StepSpringBones(
             Sim.PrevRestTails[SimIdx] = RestTail;
         }
 
-        const core::Vec3 SwingDir = (Current - JointPos) / Length;
-        const core::Quat Swing = RotationBetween(RestDir, glm::normalize(SwingDir));
-        core::Mat4 NewMat = RestMat;
-        NewMat[0] = core::Vec4{Swing * core::Vec3{RestMat[0]}, 0.0f};
-        NewMat[1] = core::Vec4{Swing * core::Vec3{RestMat[1]}, 0.0f};
-        NewMat[2] = core::Vec4{Swing * core::Vec3{RestMat[2]}, 0.0f};
-        PoseDrivenColliders(Joint, JIdx, NewMat);
-        ModelSpaceMatrices[JIdx] = NewMat;
-        SkinningMatrices[JIdx] = NewMat * Skeleton.Joints[JIdx].InverseBindMatrix;
+        const core::Vec3 SwingDirection = (Current - JointPos) / Length;
+        const core::Quat Swing = RotationBetween(RestDirection, glm::normalize(SwingDirection));
+        core::Mat4 NewMatrix = RestMatrix;
+        NewMatrix[0] = core::Vec4{Swing * core::Vec3{RestMatrix[0]}, 0.0f};
+        NewMatrix[1] = core::Vec4{Swing * core::Vec3{RestMatrix[1]}, 0.0f};
+        NewMatrix[2] = core::Vec4{Swing * core::Vec3{RestMatrix[2]}, 0.0f};
+        PoseDrivenColliders(Joint, JIdx, NewMatrix);
+        ModelSpaceMatrices[JIdx] = NewMatrix;
+        SkinningMatrices[JIdx] = NewMatrix * Skeleton.Joints[JIdx].InverseBindMatrix;
     }
 
     if (CommitState) {
         std::ranges::copy(Sim.ModelColliders, Sim.PrevModelColliders.begin());
         for (usize AnchorIdx = 0; AnchorIdx < Rig.AnchorJoints.size(); ++AnchorIdx) {
-            const core::Mat4& AnchorMat = ModelSpaceMatrices[Rig.AnchorJoints[AnchorIdx]];
-            Sim.PrevAnchorPositions[AnchorIdx] = core::Vec3{AnchorMat[3]};
-            Sim.PrevAnchorRotations[AnchorIdx] = MatrixRotation(AnchorMat);
+            const core::Mat4& AnchorMatrix = ModelSpaceMatrices[Rig.AnchorJoints[AnchorIdx]];
+            Sim.PrevAnchorPositions[AnchorIdx] = core::Vec3{AnchorMatrix[3]};
+            Sim.PrevAnchorRotations[AnchorIdx] = MatrixRotation(AnchorMatrix);
         }
         Sim.SimInitialized = true;
         Sim.LastPenetrations = Penetrations;

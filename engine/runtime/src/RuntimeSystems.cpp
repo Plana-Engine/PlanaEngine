@@ -261,10 +261,10 @@ bool Runtime::RegisterEngineSystems() {
             bool FoundViewer = false;
             Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
                 [&](world::EntityId /*CamEnt*/,
-                    const world::TransformComponent& CamTrans,
+                    const world::TransformComponent& CamTransform,
                     const world::CameraComponent& CamComp) {
                     if (!FoundViewer || CamComp.Primary) {
-                        ViewerPos = CamTrans.Position;
+                        ViewerPos = CamTransform.Position;
                         if (CamComp.Primary) {
                             FoundViewer = true;
                         }

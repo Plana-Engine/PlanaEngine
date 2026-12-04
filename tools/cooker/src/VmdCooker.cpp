@@ -990,7 +990,7 @@ bool IsVmdExtension(std::string_view Extension) {
 VmdCookSummary CookVmdFile(
     std::string_view VmdPhysicalPath,
     std::string_view ModelGltfPhysicalPath,
-    std::string_view OutputCookedPhysicalDir,
+    std::string_view OutputCookedPhysicalDirectory,
     const VmdCookOptions& Options
 ) {
     VmdCookSummary Summary{};
@@ -1043,7 +1043,7 @@ VmdCookSummary CookVmdFile(
     Summary.CutTimes = Baked.Clip.CutTimes;
     Summary.Stats = std::move(Baked.Stats);
     const CookedFileResult Written = WriteCookedAsset(
-        Utf8ToPath(OutputCookedPhysicalDir),
+        Utf8ToPath(OutputCookedPhysicalDirectory),
         Summary.LogicalKey,
         asset::AssetKind::Animation,
         Cooked.ContentHash,

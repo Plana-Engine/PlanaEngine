@@ -37,7 +37,7 @@ public:
     }
 
     void OnRegisterComponents(world::World& TargetWorld) override;
-    bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override;
+    [[nodiscard]] bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override;
     // Player position and movement state, and each course goal (reached or not, and on which tick).
     [[nodiscard]] nlohmann::json Inspect(const gameplay::GameModuleContext& Context) const override;
 };

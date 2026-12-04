@@ -367,17 +367,17 @@ TEST_CASE(
 }
 
 TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim][m8]") {
-    const std::filesystem::path Dir = test::MakeUniqueTempPath("plana_vmd_cook");
-    std::filesystem::create_directories(Dir);
-    const std::filesystem::path VmdPath = Dir / "dance.vmd";
-    const std::filesystem::path ModelPath = Dir / "test.gltf";
+    const std::filesystem::path Directory = test::MakeUniqueTempPath("plana_vmd_cook");
+    std::filesystem::create_directories(Directory);
+    const std::filesystem::path VmdPath = Directory / "dance.vmd";
+    const std::filesystem::path ModelPath = Directory / "test.gltf";
     {
         const std::vector<u8> Vmd = MakeVmd();
         std::ofstream(VmdPath, std::ios::binary)
             .write(reinterpret_cast<const char*>(Vmd.data()), static_cast<std::streamsize>(Vmd.size()));
         std::ofstream(ModelPath) << MakeModelGltf();
     }
-    const std::filesystem::path Cooked = Dir / "cooked";
+    const std::filesystem::path Cooked = Directory / "cooked";
     const cooker::VmdCookSummary Summary = cooker::CookVmdFile(VmdPath.string(), ModelPath.string(), Cooked.string());
     INFO(Summary.ErrorMessage);
     REQUIRE(Summary.Success);
@@ -386,7 +386,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim][m
 
     platform::VirtualFileSystem Vfs;
     platform::VfsConfig VfsCfg{};
-    VfsCfg.CustomContentRoot = Dir.string();
+    VfsCfg.CustomContentRoot = Directory.string();
     REQUIRE(Vfs.Initialize(VfsCfg));
     core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -406,7 +406,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim][m
     }
     Jobs.Shutdown();
     std::error_code Ec;
-    std::filesystem::remove_all(Dir, Ec);
+    std::filesystem::remove_all(Directory, Ec);
 }
 
 TEST_CASE("Cooker CLI cooks a VMD whose path has Japanese characters", "[cooker][anim][m8]") {
@@ -414,11 +414,11 @@ TEST_CASE("Cooker CLI cooks a VMD whose path has Japanese characters", "[cooker]
     // The executable manifest (cmake/windows/utf8_code_page.manifest) makes narrow strings UTF-8.
     CHECK(GetACP() == CP_UTF8);
 #endif
-    const std::filesystem::path Dir =
+    const std::filesystem::path Directory =
         test::MakeUniqueTempPath("plana_vmd_utf8") / std::filesystem::path(u8"モーション");
-    std::filesystem::create_directories(Dir);
-    const std::filesystem::path VmdPath = Dir / std::filesystem::path(u8"ダンス.vmd");
-    const std::filesystem::path ModelPath = Dir / std::filesystem::path(u8"モデル.gltf");
+    std::filesystem::create_directories(Directory);
+    const std::filesystem::path VmdPath = Directory / std::filesystem::path(u8"ダンス.vmd");
+    const std::filesystem::path ModelPath = Directory / std::filesystem::path(u8"モデル.gltf");
     {
         const std::vector<u8> Vmd = MakeVmd();
         std::ofstream(VmdPath, std::ios::binary)
@@ -431,13 +431,13 @@ TEST_CASE("Cooker CLI cooks a VMD whose path has Japanese characters", "[cooker]
     };
     const std::string Input = Utf8(VmdPath);
     const std::string Model = Utf8(ModelPath);
-    const std::string Output = Utf8(Dir / "cooked");
+    const std::string Output = Utf8(Directory / "cooked");
     const std::array<std::string_view, 8>
         Args{"--input", Input, "--model", Model, "--output", Output, "--prefix", "motions/dance"};
     CHECK(cooker::RunCookerCli(Args) == 0);
-    CHECK(std::filesystem::exists(Dir / "cooked" / "asset_manifest.json"));
+    CHECK(std::filesystem::exists(Directory / "cooked" / "asset_manifest.json"));
     std::error_code Ec;
-    std::filesystem::remove_all(Dir.parent_path(), Ec);
+    std::filesystem::remove_all(Directory.parent_path(), Ec);
 }
 
 TEST_CASE("VMD cooker rejects a model without the converter's rig table", "[cooker][anim][m8]") {

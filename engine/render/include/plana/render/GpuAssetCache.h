@@ -79,7 +79,7 @@ public:
     GpuAssetCache(const GpuAssetCache&) = delete;
     GpuAssetCache& operator=(const GpuAssetCache&) = delete;
 
-    bool Initialize(
+    [[nodiscard]] bool Initialize(
         rhi::Device& InDevice,
         rhi::SamplerHandle MaterialSampler,
         usize MaxUploadBytesPerFrame = 16ULL * 1024ULL * 1024ULL
@@ -108,7 +108,7 @@ public:
     // Requests/uploads cooked mesh + referenced materials/textures from AssetManager.
     // Returns true and populates OutSlices once geometry is resident in VRAM (returns false while
     // still streaming asynchronously unless WaitIfLoading == true).
-    bool ResolveCookedMesh(
+    [[nodiscard]] bool ResolveCookedMesh(
         asset::AssetManager& Assets,
         std::string_view MeshLogicalPath,
         std::string_view MaterialOverridePath,

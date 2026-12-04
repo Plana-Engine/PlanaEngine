@@ -53,13 +53,13 @@ using core::SafeNormalizeQuat;
 }
 
 [[nodiscard]] inline JPH::Quat ToJoltQuat(const core::Quat& Rot) noexcept {
-    const core::Quat Norm = SafeNormalizeQuat(Rot);
-    return JPH::Quat(Norm.x, Norm.y, Norm.z, Norm.w).Normalized();
+    const core::Quat Normalized = SafeNormalizeQuat(Rot);
+    return JPH::Quat(Normalized.x, Normalized.y, Normalized.z, Normalized.w).Normalized();
 }
 
 [[nodiscard]] inline core::Quat FromJoltQuat(JPH::QuatArg Rot) noexcept {
-    const JPH::Quat Norm = Rot.Normalized();
-    return SafeNormalizeQuat(core::Quat{Norm.GetW(), Norm.GetX(), Norm.GetY(), Norm.GetZ()});
+    const JPH::Quat Normalized = Rot.Normalized();
+    return SafeNormalizeQuat(core::Quat{Normalized.GetW(), Normalized.GetX(), Normalized.GetY(), Normalized.GetZ()});
 }
 
 [[nodiscard]] constexpr JPH::ObjectLayer ToObjectLayer(PhysicsLayer Layer) noexcept {
@@ -409,7 +409,7 @@ struct PhysicsWorld::ImplState {
     std::unique_ptr<JoltSimulationState> Sim;
 };
 
-[[nodiscard]] SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Mat) noexcept;
+[[nodiscard]] SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Material) noexcept;
 
 void DestroyTrackedVehicle(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedVehicles(JoltSimulationState& Sim);

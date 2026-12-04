@@ -238,15 +238,15 @@ nlohmann::json McpServerBridge::HandleInitialize(const nlohmann::json& Id, const
 
 nlohmann::json McpServerBridge::HandleToolsList(const nlohmann::json& Id) const {
     nlohmann::json ToolsArray = nlohmann::json::array();
-    for (const AgentToolSpec& Spec : ToolCatalog) {
+    for (const AgentToolSpecification& Specification : ToolCatalog) {
         ToolsArray.push_back({
-            {"name", Spec.McpName},
-            {"description", Spec.Description},
-            {"inputSchema", Spec.InputSchema},
+            {"name", Specification.McpName},
+            {"description", Specification.Description},
+            {"inputSchema", Specification.InputSchema},
             {"annotations",
              {
-                 {"readOnlyHint", Spec.Kind == AgentToolKind::Query},
-                 {"destructiveHint", Spec.Kind != AgentToolKind::Query},
+                 {"readOnlyHint", Specification.Kind == AgentToolKind::Query},
+                 {"destructiveHint", Specification.Kind != AgentToolKind::Query},
              }},
         });
     }
@@ -268,8 +268,8 @@ nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id, const 
     std::string ErrorMessage;
 
     if (LocalDispatcher != nullptr) {
-        int ErrCode = 0;
-        if (!LocalDispatcher->InvokeMethod(ToolName, Arguments, ToolResult, ErrCode, ErrorMessage)) {
+        int ErrorCode = 0;
+        if (!LocalDispatcher->InvokeMethod(ToolName, Arguments, ToolResult, ErrorCode, ErrorMessage)) {
             IsError = true;
         }
     } else if (RemoteClient != nullptr) {
@@ -288,16 +288,16 @@ nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id, const 
     }
 
     if (IsError) {
-        const nlohmann::json ErrObj{{"error", ErrorMessage}};
+        const nlohmann::json ErrorObject{{"error", ErrorMessage}};
         return MakeMcpResult(
             Id,
             nlohmann::json{
                 {"isError", true},
                 {"content",
                  nlohmann::json::array({
-                     {{"type", "text"}, {"text", ErrObj.dump(2)}},
+                     {{"type", "text"}, {"text", ErrorObject.dump(2)}},
                  })},
-                {"structuredContent", ErrObj},
+                {"structuredContent", ErrorObject},
             }
         );
     }

@@ -534,10 +534,10 @@ TEST_CASE(
     const plana::u64 Ticks = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].get<plana::u64>() - TicksBefore;
     REQUIRE(Ticks > 0u);
 
-    const auto* Trans = WorldRef.TryGet<plana::world::TransformComponent>(Platform);
-    REQUIRE(Trans != nullptr);
-    CHECK(Trans->Position.X == Catch::Approx(2.0 * FixedDt * static_cast<double>(Ticks)).epsilon(0.02));
-    CHECK(Trans->Position.Y == Catch::Approx(1.0));
+    const auto* Transform = WorldRef.TryGet<plana::world::TransformComponent>(Platform);
+    REQUIRE(Transform != nullptr);
+    CHECK(Transform->Position.X == Catch::Approx(2.0 * FixedDt * static_cast<double>(Ticks)).epsilon(0.02));
+    CHECK(Transform->Position.Y == Catch::Approx(1.0));
     // The RigidBody velocity of a kinematic body is the Jolt read-back of that motion.
     CHECK(
         WorldRef.TryGet<plana::physics::RigidBodyComponent>(Platform)->LinearVelocity.x ==
@@ -850,7 +850,7 @@ namespace {
     plana::runtime::RuntimeConfig Cfg{};
     Cfg.Mode = plana::runtime::RuntimeMode::Headless;
     Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Cfg.ContentRootDir = TempContent.generic_string();
+    Cfg.ContentRootDirectory = TempContent.generic_string();
     Cfg.EnableHotReload = true;
     Cfg.HotReloadPollIntervalMs = PollIntervalMs;
     REQUIRE(Engine.Initialize(Cfg));
