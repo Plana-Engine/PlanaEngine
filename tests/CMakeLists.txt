@@ -41,6 +41,7 @@ add_executable(plana_tests
     TestVolumetricsM7.cpp
     TestStageLightingM7.cpp
     TestMmdRig.cpp
+    TestMotionBlur.cpp
     TestMotionHistory.cpp
     TestMotionMatching.cpp
     TestParticles.cpp
