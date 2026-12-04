@@ -187,8 +187,8 @@ struct PointLightComponent {
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
     f32 IntensityLm = 1000.0f;
     f32 RangeM = 8.0f;
-    // CastShadows has no effect yet (only spot lights get shadow tiles). VolumetricScale scales this light's
-    // in-scatter in the volumetric fog.
+    // CastShadows gives the light six cube-face tiles in the local shadow atlas (by priority, like spot lights).
+    // VolumetricScale scales this light's in-scatter in the volumetric fog.
     bool CastShadows = false;
     f32 VolumetricScale = 1.0f;
 

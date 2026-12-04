@@ -1,7 +1,7 @@
 // Volumetric fog and light scattering.
 //
 // 1. InjectFroxels (compute): per froxel (screen tile x exponential view-depth slice) density from uniform + height
-//    fog, in-scatter from the sun (cascade shadow), clustered local lights (spot atlas shadow) and an ambient term.
+//    fog, in-scatter from the sun (cascade shadow), clustered local lights (spot and point atlas shadows) and an ambient term.
 //    StableFroxels (Flags bit 2): samples at a per-frame sub-tile XY + slice jitter and writes the raw value;
 //    TemporalFroxels (compute) then blends in the reprojected history clamped to the raw neighborhood's
 //    mean +/- sigma box (and its min / max), so a light change shows within a frame or two while the jitter still
@@ -136,14 +136,10 @@ float SampleSunShadowVolume(GpuSceneGlobals Globals, float3 P) {
         .SampleCmpLevelZero(float3(Uv, float(CascadeIndex)), saturate(Ndc.z - 0.0005));
 }
 
-// Single-tap spot shadow from the atlas (1 = lit, lights without a tile are lit).
+// Single-tap spot or point light shadow from the atlas (1 = lit, lights without tiles are lit).
 float SampleLocalShadowVolume(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P) {
-    float TileF = Light.SpotParams.w;
-    if (TileF < 0.0 || Globals.LocalShadowCount == 0u) {
-        return 1.0;
-    }
-    uint Tile = uint(TileF + 0.5);
-    if (Tile >= Globals.LocalShadowCount) {
+    uint Tile = SelectLocalShadowTile(Light, P, Globals.LocalShadowCount);
+    if (Tile == 0xFFFFFFFFu) {
         return 1.0;
     }
     GpuLocalShadow Shadow = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][Tile];

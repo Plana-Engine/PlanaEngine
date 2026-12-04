@@ -44,24 +44,19 @@ bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out floa
     return Attenuation > 0.0;
 }
 
-// Spot light shadow from its atlas tile (3x3 PCF, normal offset of ~1.5 tile texels at the receiver distance).
-// 1 = lit; lights without a tile this frame are always lit.
+// Spot or point light shadow from its atlas tile (3x3 PCF, normal offset of ~1.5 tile texels at the receiver
+// distance; a point light uses the cube face tile that covers P). 1 = lit; lights without tiles this frame are lit.
 float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 GeomN) {
-    float TileF = Light.SpotParams.w;
-    if (TileF < 0.0 || Globals.LocalShadowCount == 0u) {
-        return 1.0;
-    }
-    uint Tile = uint(TileF + 0.5);
-    if (Tile >= Globals.LocalShadowCount) {
+    uint Tile = SelectLocalShadowTile(Light, P, Globals.LocalShadowCount);
+    if (Tile == 0xFFFFFFFFu) {
         return 1.0;
     }
     GpuLocalShadow Shadow = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][Tile];
     float Texel = Globals.LocalShadowAtlasTexel;
     float TileTexels = max(Shadow.AtlasRect.z / max(Texel, 1e-8), 1.0);
-    float CosOuter = clamp(Light.DirectionAndCosOuter.w, 0.05, 1.0);
-    float TangentOuter = sqrt(max(1.0 - CosOuter * CosOuter, 0.0)) / CosOuter;
+    float TangentHalfFov = LocalShadowTangentHalfFov(Light, TileTexels);
     float Distance = length(Light.PositionAndRange.xyz - P);
-    float TexelWorld = Distance * (2.0 * TangentOuter) / TileTexels;
+    float TexelWorld = Distance * (2.0 * TangentHalfFov) / TileTexels;
     float3 Biased = P + GeomN * (TexelWorld * 1.5);
 
     float4 Clip = mul(Shadow.CameraRelativeViewProj, float4(Biased, 1.0));

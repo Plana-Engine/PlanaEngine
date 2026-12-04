@@ -17,7 +17,8 @@
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
-// M7 W6: spot light shadow atlas (tile allocation on the CPU, shadowed spot on the m7_spot_shadow scene).
+// Local light shadow atlas: tile allocation on the CPU, a shadowed spot (m7_spot_shadow) and a shadowed point light
+// (point_shadow).
 
 namespace {
 
@@ -78,7 +79,7 @@ TEST_CASE("Local shadow atlas tiles follow priority and never overlap", "[render
         {.LightIndex = 8, .Priority = 0.01f},
     };
     std::vector<render::LocalShadowTile> Tiles;
-    render::AllocateLocalShadowTiles(Candidates, 8u, 2048u, Tiles);
+    render::AllocateLocalShadowTiles(Candidates, 8u, 32u, 2048u, Tiles);
     REQUIRE(Tiles.size() == 8u);
     // Highest priority first, ties keep input order; the lowest-priority light is left out.
     CHECK(Tiles[0].LightIndex == 5u);
@@ -101,11 +102,105 @@ TEST_CASE("Local shadow atlas tiles follow priority and never overlap", "[render
         }
     }
 
-    render::AllocateLocalShadowTiles(Candidates, 0u, 2048u, Tiles);
+    render::AllocateLocalShadowTiles(Candidates, 0u, 32u, 2048u, Tiles);
     CHECK(Tiles.empty());
-    render::AllocateLocalShadowTiles(Candidates, 2u, 1024u, Tiles);
+    render::AllocateLocalShadowTiles(Candidates, 2u, 32u, 1024u, Tiles);
     REQUIRE(Tiles.size() == 2u);
     CHECK(Tiles[0].Size == 256u);
+}
+
+TEST_CASE("Point lights get six cube face tiles at half the spot tile edge", "[render][lights][shadow]") {
+    const render::LocalShadowCandidate Point{.LightIndex = 0, .Priority = 2.0f, .IsPoint = true};
+    CHECK(render::ChooseLocalShadowCandidateTileSize(Point, 2048u) == 256u);
+    // A low-priority point light stays at the minimum tile (a sixteenth of the atlas edge).
+    CHECK(
+        render::ChooseLocalShadowCandidateTileSize({.LightIndex = 0, .Priority = 0.1f, .IsPoint = true}, 2048u) == 128u
+    );
+
+    const std::vector<render::LocalShadowCandidate> Candidates = {
+        {.LightIndex = 0, .Priority = 2.0f, .IsPoint = true},
+        {.LightIndex = 1, .Priority = 2.0f, .IsPoint = false},
+        {.LightIndex = 2, .Priority = 0.1f, .IsPoint = true},
+    };
+    std::vector<render::LocalShadowTile> Tiles;
+    render::AllocateLocalShadowTiles(Candidates, 8u, 32u, 2048u, Tiles);
+    // The spot's 512 tile comes first (larger tiles first), then each point light's six faces in order.
+    REQUIRE(Tiles.size() == 13u);
+    CHECK(Tiles[0].LightIndex == 1u);
+    for (u32 Face = 0; Face < render::LocalShadowPointFaceCount; ++Face) {
+        CHECK(Tiles[1u + Face].LightIndex == 0u);
+        CHECK(Tiles[1u + Face].Face == Face);
+        CHECK(Tiles[1u + Face].Size == 256u);
+        CHECK(Tiles[7u + Face].LightIndex == 2u);
+        CHECK(Tiles[7u + Face].Face == Face);
+        CHECK(Tiles[7u + Face].Size == 128u);
+    }
+    for (usize A = 0; A < Tiles.size(); ++A) {
+        for (usize B = A + 1u; B < Tiles.size(); ++B) {
+            const bool Apart = Tiles[A].X + Tiles[A].Size <= Tiles[B].X || Tiles[B].X + Tiles[B].Size <= Tiles[A].X ||
+                Tiles[A].Y + Tiles[A].Size <= Tiles[B].Y || Tiles[B].Y + Tiles[B].Size <= Tiles[A].Y;
+            INFO("tiles " << A << " and " << B);
+            CHECK(Apart);
+        }
+    }
+
+    // A light gets all of its faces or none: with 10 tiles left after the spot, only the first point light fits.
+    render::AllocateLocalShadowTiles(Candidates, 8u, 10u, 2048u, Tiles);
+    REQUIRE(Tiles.size() == 7u);
+    CHECK(Tiles[6].LightIndex == 0u);
+    // MaxLights counts lights, not tiles.
+    render::AllocateLocalShadowTiles(Candidates, 2u, 32u, 2048u, Tiles);
+    CHECK(Tiles.size() == 7u);
+}
+
+TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][lights][shadow]") {
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    runtime::RuntimeConfig Config = MakeConfig();
+    Config.InstanceName = "plana-point-shadow";
+    Config.InitialScenePath = "engine://scenes/point_shadow.scene.json";
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        core::Logger::SetConsoleEnabled(PreviousConsole);
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light shadow test");
+    }
+    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
+    CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == render::LocalShadowPointFaceCount);
+
+    render::ImageRgba8 Shadowed{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Shadowed, true));
+
+    Engine.GetWorld().EachDeterministic<world::PointLightComponent>([](world::EntityId,
+                                                                       world::PointLightComponent& Light) {
+        Light.CastShadows = false;
+    });
+    REQUIRE(Engine.StepFrames(8) == 8ULL);
+    CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 0u);
+    render::ImageRgba8 Unshadowed{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Unshadowed, true));
+
+    // Same framing and occluder as m7_spot_shadow; the point light hangs left of the box, so the floor right of the
+    // box falls in its shadow (one cube face), and the floor in front of it stays lit (another face).
+    const double InShadow = MeanLuma(Shadowed, 174, 130, 214, 137);
+    const double Lit = MeanLuma(Unshadowed, 174, 130, 214, 137);
+    INFO("shadow region luma shadowed=" << InShadow << " unshadowed=" << Lit);
+    CHECK(InShadow < Lit * 0.7);
+    const double LitFront = MeanLuma(Shadowed, 120, 150, 200, 175);
+    const double LitFrontRef = MeanLuma(Unshadowed, 120, 150, 200, 175);
+    INFO("front floor luma shadowed=" << LitFront << " unshadowed=" << LitFrontRef);
+    CHECK(LitFront > LitFrontRef * 0.85);
+
+    const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+    CHECK(Value.ErrorCount == 0u);
+    CHECK(Value.WarningCount == 0u);
+
+    Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M7 spot shadows: a shadowed spot darkens the floor behind an occluder", "[render][lights][shadow][m7]") {

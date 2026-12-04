@@ -338,7 +338,7 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
                 "CastShadows",
                 &PointLightComponent::CastShadows,
                 core::FieldFlags::Default,
-                "Reserved: point light shadows are not rendered yet"
+                "Render six cube face shadow map tiles for this light"
             )
             .Field(
                 "VolumetricScale",

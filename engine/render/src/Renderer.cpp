@@ -578,7 +578,8 @@ struct Renderer::ImplState {
     LightClusterStats LastClusterStats{};
     u32 LastToonKeyLightIndex = 0xFFFFFFFFu;
 
-    // Spot light shadow atlas (LocalShadowAtlas.h): one depth tile per shadowed spot, rendered every frame.
+    // Local light shadow atlas (LocalShadowAtlas.h): one depth tile per shadowed spot, six per shadowed point light,
+    // rendered every frame.
     struct LocalShadowView {
         core::Mat4 ViewProj{1.0f};
         u32 X = 0;
@@ -1347,32 +1348,41 @@ struct Renderer::ImplState {
         return true;
     }
 
-    // Picks the CastShadows spot lights that get an atlas tile this frame and builds their view-projections.
-    // Fills LocalShadowViews / CpuLocalShadows and writes each light's tile index into SpotParams.w.
+    // Picks the CastShadows spot and point lights that get atlas tiles this frame and builds their view-projections.
+    // Fills LocalShadowViews / CpuLocalShadows and writes each light's first tile index into SpotParams.w (a point
+    // light's six cube faces follow in LocalShadowPointFaceCount order).
     bool PrepareLocalShadows(const CameraData& Camera) {
         LocalShadowViews.clear();
         CpuLocalShadows.clear();
         ShadowCandidates.clear();
         const RenderLocalLightSettings& Settings = ActiveScene.LocalLightSettings;
-        const u32 MaxTiles = std::min(Settings.MaxShadowedLights, interop::LocalShadowViewCount);
-        if (MaxTiles == 0u) {
+        if (Settings.MaxShadowedLights == 0u) {
             return true;
         }
         const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
         for (u32 Index = 0; Index < static_cast<u32>(Lights.size()); ++Index) {
             const RenderLocalLight& Light = Lights[Index];
-            // Skip lights whose cone cannot reach the view frustum.
-            if (Light.Type != RenderLocalLightType::Spot || !Light.CastShadows ||
-                !IsLightSphereInFrustum(Index, Camera)) {
+            // Skip lights whose reach cannot touch the view frustum.
+            if (!Light.CastShadows || !IsLightSphereInFrustum(Index, Camera)) {
                 continue;
             }
             const core::Vec3 Position = core::Vec3(CpuLocalLights[Index].PositionAndRange);
             const f32 Distance = std::max(glm::length(Position), 0.5f);
             ShadowCandidates.push_back(
-                LocalShadowCandidate{.LightIndex = Index, .Priority = std::max(Light.RangeM, 0.01f) / Distance}
+                LocalShadowCandidate{
+                    .LightIndex = Index,
+                    .Priority = std::max(Light.RangeM, 0.01f) / Distance,
+                    .IsPoint = Light.Type == RenderLocalLightType::Point,
+                }
             );
         }
-        AllocateLocalShadowTiles(ShadowCandidates, MaxTiles, Settings.ShadowAtlasResolution, ShadowTiles);
+        AllocateLocalShadowTiles(
+            ShadowCandidates,
+            Settings.MaxShadowedLights,
+            interop::LocalShadowViewCount,
+            Settings.ShadowAtlasResolution,
+            ShadowTiles
+        );
         if (ShadowTiles.empty()) {
             return true;
         }
@@ -1383,16 +1393,10 @@ struct Renderer::ImplState {
         const f32 AtlasF = static_cast<f32>(LocalShadowAtlasResolution);
         for (const LocalShadowTile& Tile : ShadowTiles) {
             GpuLocalLight& Gpu = CpuLocalLights[Tile.LightIndex];
-            const RenderLocalLight& Light = Lights[Tile.LightIndex];
-            const core::Vec3 Position = core::Vec3(Gpu.PositionAndRange);
-            const core::Vec3 Direction = core::Vec3(Gpu.DirectionAndCosOuter);
-            const core::Vec3 Up =
-                (std::abs(Direction.y) > 0.99f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{0.0f, 1.0f, 0.0f};
-            const f32 Range = Gpu.PositionAndRange.w;
-            const f32 FovY = std::min((Light.OuterConeRadians * 2.0f) + glm::radians(2.0f), glm::radians(176.0f));
-            const core::Mat4 ViewProj = glm::perspectiveRH_ZO(FovY, 1.0f, std::max(0.05f, Range * 0.002f), Range) *
-                glm::lookAtRH(Position, Position + Direction, Up);
-            Gpu.SpotParams.w = static_cast<f32>(LocalShadowViews.size());
+            const core::Mat4 ViewProj = BuildLocalShadowViewProj(Lights[Tile.LightIndex], Gpu, Tile);
+            if (Tile.Face == 0u) {
+                Gpu.SpotParams.w = static_cast<f32>(LocalShadowViews.size());
+            }
             CpuLocalShadows.push_back(
                 GpuLocalShadow{
                     .CameraRelativeViewProj = ViewProj,
@@ -1409,6 +1413,42 @@ struct Renderer::ImplState {
             );
         }
         return true;
+    }
+
+    // Camera-relative view-projection of one shadow tile: the spot cone, or one cube face of a point light. Point
+    // faces widen past 90 degrees by PointShadowGuardTexels on each edge so 3x3 PCF near a face edge stays inside
+    // the face's own tile (LocalLighting.slang uses the same guard).
+    [[nodiscard]] static core::Mat4 BuildLocalShadowViewProj(
+        const RenderLocalLight& Light,
+        const GpuLocalLight& Gpu,
+        const LocalShadowTile& Tile
+    ) {
+        constexpr f32 PointShadowGuardTexels = 3.0f;
+        const core::Vec3 Position = core::Vec3(Gpu.PositionAndRange);
+        const f32 Range = Gpu.PositionAndRange.w;
+        const f32 NearPlane = std::max(0.05f, Range * 0.002f);
+        if (Light.Type == RenderLocalLightType::Point) {
+            static constexpr std::array<core::Vec3, LocalShadowPointFaceCount> FaceDirections{
+                core::Vec3{1.0f, 0.0f, 0.0f},
+                core::Vec3{-1.0f, 0.0f, 0.0f},
+                core::Vec3{0.0f, 1.0f, 0.0f},
+                core::Vec3{0.0f, -1.0f, 0.0f},
+                core::Vec3{0.0f, 0.0f, 1.0f},
+                core::Vec3{0.0f, 0.0f, -1.0f},
+            };
+            const core::Vec3 Direction = FaceDirections[std::min(Tile.Face, LocalShadowPointFaceCount - 1u)];
+            const core::Vec3 Up =
+                (std::abs(Direction.y) > 0.5f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{0.0f, 1.0f, 0.0f};
+            const f32 TangentHalfFov =
+                1.0f + (2.0f * PointShadowGuardTexels / static_cast<f32>(std::max(Tile.Size, 8u)));
+            return glm::perspectiveRH_ZO(2.0f * std::atan(TangentHalfFov), 1.0f, NearPlane, Range) *
+                glm::lookAtRH(Position, Position + Direction, Up);
+        }
+        const core::Vec3 Direction = core::Vec3(Gpu.DirectionAndCosOuter);
+        const core::Vec3 Up =
+            (std::abs(Direction.y) > 0.99f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{0.0f, 1.0f, 0.0f};
+        const f32 FovY = std::min((Light.OuterConeRadians * 2.0f) + glm::radians(2.0f), glm::radians(176.0f));
+        return glm::perspectiveRH_ZO(FovY, 1.0f, NearPlane, Range) * glm::lookAtRH(Position, Position + Direction, Up);
     }
 
     // Builds the camera-relative light list and its clusters for this frame and fills the Globals light block.
@@ -2188,9 +2228,9 @@ struct Renderer::ImplState {
     void AddLegacyScenePasses(FrameState& F);
     // Imports the PBR frame resources into the render graph and records the frame stats.
     void ImportPbrResources(FrameState& F);
-    // Pass 1-2: reset the indirect draw counts, then GPU frustum culling (CSM cascades, main view, spot shadow tiles).
+    // Pass 1-2: reset the indirect draw counts, then GPU frustum culling (CSM cascades, main view, local shadow tiles).
     void AddCullPasses(FrameState& F);
-    // Pass 3-6a: directional cascaded shadow maps, then the spot light shadow atlas (one tile per shadowed spot).
+    // Pass 3-6a: directional cascaded shadow maps, then the local light shadow atlas (spot and point lights).
     void AddShadowPasses(FrameState& F);
     // Pass 6b-6c (optional): Toon depth / stencil prepass, then screen-space AO + sun contact shadows.
     void AddPrepassAndOcclusionPasses(FrameState& F);
@@ -3760,7 +3800,7 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
         }
     );
 
-    // Pass 2: GPU Frustum Culling Compute Pass (CSM Cascades + Main Camera Views + spot shadow tiles)
+    // Pass 2: GPU Frustum Culling Compute Pass (CSM Cascades + Main Camera Views + local light shadow tiles)
     IndirectSliceCapacity = std::max(1u, PbrInstanceCount);
     FrameLocalShadowViews = LocalShadowViews;
     GpuCullOn = ActiveScene.PostProcess.GpuCullingEnabled;
@@ -3808,7 +3848,7 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 PassCommand.Dispatch(GroupCountX, 1, 1);
             }
 
-            // Spot shadow tiles: slots IndirectViewLocalShadow0 + tile index (shadow casters only).
+            // Local shadow tiles: slots IndirectViewLocalShadow0 + tile index (shadow casters only).
             for (u32 TileIndex = 0; TileIndex < static_cast<u32>(FrameLocalShadowViews.size()); ++TileIndex) {
                 const u32 Slot = interop::IndirectViewLocalShadow0 + TileIndex;
                 CullPushConstants Push{};
@@ -3943,7 +3983,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
         );
     }
 
-    // Pass 6a: spot light shadow atlas, one viewport tile per shadowed spot.
+    // Pass 6a: local light shadow atlas, one viewport tile per shadowed spot and six per shadowed point light.
     if (!FrameLocalShadowViews.empty()) {
         RenderGraphLocalShadowAtlas =
             Graph.ImportTexture("LocalShadowAtlas", LocalShadowAtlasTexture, LocalShadowAtlasState, 1u, 1u);

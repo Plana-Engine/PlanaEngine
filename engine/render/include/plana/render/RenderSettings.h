@@ -232,7 +232,8 @@ struct RenderToonSettings {
 
 // Local light settings (engine tuning).
 struct RenderLocalLightSettings {
-    // CastShadows spot lights that get a shadow atlas tile, by priority (0 = no local shadows).
+    // CastShadows spot and point lights that get shadow atlas tiles, by priority (0 = no local shadows). A point
+    // light takes six tiles; at most interop::LocalShadowViewCount tiles fit in one frame.
     u32 MaxShadowedLights = 8;
     u32 ShadowAtlasResolution = 2048;
 };
