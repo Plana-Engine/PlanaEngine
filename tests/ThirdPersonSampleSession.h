@@ -1,0 +1,179 @@
+#pragma once
+
+// A running Third Person Sample for the station tests (TestThirdPersonSlopes.cpp, TestThirdPersonStations.cpp): the
+// sample scene with the player, moved like game code moves it, plus bone and ground queries.
+
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <utility>
+
+#include "plana/agent/AgentDispatcher.h"
+#include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationSystem.h"
+#include "plana/asset/HumanoidTypes.h"
+#include "plana/core/Log.h"
+#include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
+#include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsTypes.h"
+#include "plana/physics/PhysicsWorld.h"
+#include "plana/runtime/CameraRigSystem.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
+
+namespace plana::test {
+
+class ThirdPersonSampleSession final {
+public:
+    explicit ThirdPersonSampleSession(bool WithGraphics) {
+        PreviousConsole = core::Logger::IsConsoleEnabled();
+        core::Logger::SetConsoleEnabled(false);
+        runtime::RuntimeConfig Config{};
+        Config.InstanceName = "plana-third-person-stations";
+        Config.Mode = runtime::RuntimeMode::Headless;
+        Config.Graphics = WithGraphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
+        Config.EnableGpuValidation = WithGraphics;
+        Config.DemoScene = render::DemoSceneKind::WorldScene;
+#if defined(PLANA_TEST_CONTENT_DIR)
+        Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
+#else
+        Config.ContentRootDirectory = (std::filesystem::current_path() / "content").string();
+#endif
+        Config.InitialScenePath = "game://scenes/third_person_sample.scene.json";
+        Config.DeterministicClock = true;
+        Config.WorkerThreads = 2;
+        Config.GameModule = &Module;
+        Config.Window.Width = 960;
+        Config.Window.Height = 540;
+        Initialized = Engine.Initialize(Config);
+        if (Initialized) {
+            Dispatcher.emplace(Engine);
+            Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
+        }
+    }
+    ~ThirdPersonSampleSession() {
+        Dispatcher.reset();
+        Engine.Shutdown();
+        core::Logger::SetConsoleEnabled(PreviousConsole);
+    }
+    ThirdPersonSampleSession(const ThirdPersonSampleSession&) = delete;
+    ThirdPersonSampleSession& operator=(const ThirdPersonSampleSession&) = delete;
+
+    // Places the player at Position facing YawDeg (0 = +Z), Transform and physics character together (a Transform
+    // left behind would read as an ECS teleport back on the next physics sync).
+    void PlacePlayer(const core::WorldPosition64& Position, f32 YawDeg) {
+        const core::Quat Facing = glm::angleAxis(glm::radians(YawDeg), core::Vec3{0.0f, 1.0f, 0.0f});
+        auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(Player);
+        REQUIRE(Transform != nullptr);
+        Transform->Position = Position;
+        Transform->Rotation = Facing;
+        Engine.GetPhysics().TeleportCharacter(Player, Position, Facing);
+    }
+
+    // Turns the spring-arm camera; movement input is relative to its yaw (0 = forward is +Z, 180 = forward is -Z).
+    void SetCamera(f32 YawDeg, f32 PitchDeg) {
+        const world::EntityId Camera = Engine.GetWorld().FindEntityByName("PlayerCamera");
+        auto* Rig = Engine.GetWorld().TryGet<runtime::ThirdPersonCameraComponent>(Camera);
+        REQUIRE(Rig != nullptr);
+        Rig->OrbitYawDeg = core::Degrees{YawDeg};
+        Rig->OrbitPitchDeg = core::Degrees{PitchDeg};
+    }
+
+    // Steps Frames ticks; with Forward set, holds the move stick forward on each of them.
+    void Step(int Frames, bool Forward = false) {
+        nlohmann::json Params = {{"frames", Frames}};
+        if (Forward) {
+            nlohmann::json Inputs = nlohmann::json::array();
+            for (int Frame = 0; Frame < Frames; ++Frame) {
+                Inputs.push_back({{"move_axis", {0.0f, 1.0f}}});
+            }
+            Params["inputs"] = std::move(Inputs);
+        }
+        if (!Dispatcher.has_value()) {
+            FAIL("the sample did not start");
+            return;
+        }
+        const nlohmann::json Response = Dispatcher->ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 1},
+            {"method", "sim.step"},
+            {"params", std::move(Params)},
+        });
+        REQUIRE(Response.contains("result"));
+    }
+
+    [[nodiscard]] const world::TransformComponent& PlayerTransform() const {
+        const auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(Player);
+        REQUIRE(Transform != nullptr);
+        return *Transform;
+    }
+
+    [[nodiscard]] const physics::CharacterControllerComponent& PlayerCharacter() const {
+        const auto* Character = Engine.GetWorld().TryGet<physics::CharacterControllerComponent>(Player);
+        REQUIRE(Character != nullptr);
+        return *Character;
+    }
+
+    [[nodiscard]] const anim::FootPlacementComponent& PlayerFootPlacement() const {
+        const auto* Foot = Engine.GetWorld().TryGet<anim::FootPlacementComponent>(Player);
+        REQUIRE(Foot != nullptr);
+        return *Foot;
+    }
+
+    // World position of a humanoid bone after animation and IK, or nothing when the avatar does not map it.
+    [[nodiscard]] std::optional<core::WorldPosition64> BoneWorldPosition(asset::HumanoidBoneId Bone) const {
+        const asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Player);
+        const auto ModelMatrices = Engine.GetAnimation().FindModelSpaceMatrices(Player);
+        const auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(Player);
+        if (Avatar == nullptr || Transform == nullptr) {
+            return std::nullopt;
+        }
+        const i32 JointIndex = Avatar->FindJointIndex(Bone);
+        if (JointIndex < 0 || static_cast<usize>(JointIndex) >= ModelMatrices.size()) {
+            return std::nullopt;
+        }
+        const core::Vec3 ModelPosition{ModelMatrices[static_cast<usize>(JointIndex)][3]};
+        return Transform->Position.Translated(Transform->Rotation * (ModelPosition * Transform->Scale));
+    }
+
+    // Height of the static ground straight below Position (a ray from 0.5 m above it), or nothing when none is hit.
+    [[nodiscard]] std::optional<f64> GroundHeightBelow(const core::WorldPosition64& Position) const {
+        physics::RaycastQuery Ray{};
+        Ray.Origin = Position.Translated(core::Vec3{0.0f, 0.5f, 0.0f});
+        Ray.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
+        Ray.MaxDistance = 2.0;
+        Ray.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld);
+        Ray.IgnoreEntity1 = Player;
+        const physics::RaycastHit Hit = Engine.GetPhysics().RaycastClosest(Ray);
+        if (!Hit.Hit) {
+            return std::nullopt;
+        }
+        return Hit.Position.Y;
+    }
+
+    // Height of a bone above the static ground right under it.
+    [[nodiscard]] std::optional<f64> BoneHeightAboveGroundM(asset::HumanoidBoneId Bone) const {
+        const std::optional<core::WorldPosition64> Position = BoneWorldPosition(Bone);
+        if (!Position.has_value()) {
+            return std::nullopt;
+        }
+        const std::optional<f64> GroundY = GroundHeightBelow(*Position);
+        if (!GroundY.has_value()) {
+            return std::nullopt;
+        }
+        return Position->Y - *GroundY;
+    }
+
+    games::third_person_sample::ThirdPersonSampleModule Module;
+    runtime::Runtime Engine;
+    world::EntityId Player{};
+    bool Initialized = false;
+
+private:
+    bool PreviousConsole = false;
+    std::optional<agent::AgentDispatcher> Dispatcher;
+};
+
+}  // namespace plana::test
