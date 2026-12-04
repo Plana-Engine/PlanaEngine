@@ -1113,6 +1113,9 @@ $RenderMainHeader = {
     } else {
         Write-Host "  3D 엔진 창 : [꺼져 있음] [1] 씬 열기를 선택하면 3D 화면이 열립니다. " -ForegroundColor DarkGray
     }
+    if (-not [string]::IsNullOrWhiteSpace($Script:BuildCleanupWarning)) {
+        Write-Host ("  build 정리 : {0} [5] build 정리 목록에서 확인하세요." -f $Script:BuildCleanupWarning) -ForegroundColor Yellow
+    }
     Write-Host "----------------------------------------------------------------------------" -ForegroundColor DarkCyan
 }
 
@@ -1123,6 +1126,39 @@ $RenderSandboxControls = {
     Write-Host (Format-FixedColumn -Text "  [3D 창 기본 조작]" -TargetColumns $Cols) -ForegroundColor Cyan
     Write-Host (Format-FixedColumn -Text "   우클릭 드래그: 시점 회전 | W/A/S/D: 이동 | Shift: 빠르게 이동" -TargetColumns $Cols) -ForegroundColor Gray
     Write-Host (Format-FixedColumn -Text "   우클릭 누른 채 E / Q: 위 / 아래로 이동" -TargetColumns $Cols) -ForegroundColor Gray
+}
+
+# build/ leftovers (AGENTS.md rule `workflow`): scripts/clean_build.py lists finished worktrees, idle build folders and
+# old captures with sizes. The header warns when they pile up; menu [5] shows the list. Nothing is deleted
+# automatically: the person checks the list and removes what they want by hand.
+function Invoke-CleanBuildScript {
+    param([string[]]$Arguments = @())
+    foreach ($Name in @("py", "python")) {
+        $Command = Get-Command $Name -ErrorAction SilentlyContinue
+        if ($null -ne $Command) {
+            $Prefix = if ($Name -eq "py") { @("-3") } else { @() }
+            return @(& $Command.Source @Prefix -B (Join-Path $PSScriptRoot "clean_build.py") @Arguments 2>$null)
+        }
+    }
+    return $null
+}
+
+function Update-BuildCleanupWarning {
+    $Script:BuildCleanupWarning = (@(Invoke-CleanBuildScript -Arguments @("--warn")) -join " ").Trim()
+}
+
+function Invoke-BuildCleanupMenu {
+    Clear-Host
+    $Listing = Invoke-CleanBuildScript
+    if ($null -eq $Listing) {
+        Write-Host "Python을 찾지 못해 build 정리 목록을 만들 수 없습니다." -ForegroundColor Yellow
+        Wait-ForContinue
+        return
+    }
+    $Listing | ForEach-Object { Write-Host $_ }
+    Write-Host "`n자동으로 지우지 않습니다. 목록을 확인한 뒤 필요 없는 것만 직접 지우세요." -ForegroundColor Yellow
+    Update-BuildCleanupWarning
+    Wait-ForContinue
 }
 
 function Get-MainMenuItems {
@@ -1137,7 +1173,8 @@ function Get-MainMenuItems {
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = $Desc2; Color = "White"; Enabled = $true },
         @{ Id = "3"; Key = "3"; Label = "자동 테스트 실행"; Desc = "전체 또는 분야별(휴머노이드, 물리, AI 제어, 월드, 렌더링) 자동 테스트를 골라 실행합니다."; Color = "White"; Enabled = $true },
         @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그/창 없는 모드/릴리스 중 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "Q"; Key = "5"; Label = "실행기 종료"; Desc = "열려 있는 3D 창을 닫고 종료합니다."; Color = "White"; Enabled = $true }
+        @{ Id = "5"; Key = "5"; Label = "build 정리 목록"; Desc = "끝난 작업 폴더(워크트리), 오래 안 쓴 빌드 폴더, 오래된 캡처·영상을 크기와 함께 보여줍니다. 지우지는 않습니다."; Color = "White"; Enabled = $true },
+        @{ Id = "Q"; Key = "6"; Label = "실행기 종료"; Desc = "열려 있는 3D 창을 닫고 종료합니다."; Color = "White"; Enabled = $true }
     )
 }
 
@@ -1201,6 +1238,7 @@ if ($NonInteractive) {
 }
 
 Initialize-LogSessionFiles
+Update-BuildCleanupWarning
 
 $CurrentSelectionIdx = 0
 
@@ -1236,6 +1274,10 @@ try {
             }
             "4" {
                 Invoke-FullBuildMenu
+                Clear-Host
+            }
+            "5" {
+                Invoke-BuildCleanupMenu
                 Clear-Host
             }
             { $_ -eq "Q" -or $_ -eq "__CANCEL__" } {
