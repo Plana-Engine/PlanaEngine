@@ -14,6 +14,7 @@
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/AssetTypes.h"
+#include "plana/asset/HumanoidTypes.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -475,6 +476,84 @@ TEST_CASE(
         CHECK(Inertialized.FinalModel[Joint] == InertializedAgain.FinalModel[Joint]);
     }
     core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+namespace {
+
+// Ankles (model space) of the standard mannequin walking at 1.6 m/s over flat ground for 60 ticks. With
+// `GroundFoot` a FootPlacement component is fed the way the runtime ground probe does: the ground height under the
+// foot, at the planar position the foot was last shown at.
+std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    anim::AnimationSystem Animation;
+    REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+
+    world::World World;
+    anim::AnimationSystem::RegisterComponents(World);
+    Animation.BindWorldLifecycle(World);
+    const world::EntityId Entity = World.CreateEntity("Mannequin");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
+    Mesh.MeshAssetPath = "mpfb2_human/mesh_7";
+    Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
+    Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+    World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
+    if (GroundFoot) {
+        World.AddOrReplace<anim::FootPlacementComponent>(Entity);
+    }
+
+    std::vector<core::Vec3> Feet;
+    for (int Tick = 0; Tick < 60; ++Tick) {
+        auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
+        Driver->LocalMoveVelocity = core::Vec2{0.0f, 1.6f};
+        Driver->LocomotionSpeedMps = 1.6f;
+        if (GroundFoot && !Feet.empty()) {
+            auto* Foot = World.TryGet<anim::FootPlacementComponent>(Entity);
+            const core::Vec3& Left = Feet[Feet.size() - 2];
+            const core::Vec3& Right = Feet[Feet.size() - 1];
+            Foot->Active = true;
+            Foot->Weight = 0.8f;
+            Foot->LeftFootTargetModel = core::Vec3{Left.x, Foot->SoleHeightM, Left.z};
+            Foot->RightFootTargetModel = core::Vec3{Right.x, Foot->SoleHeightM, Right.z};
+        }
+        Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        const auto Model = Animation.FindModelSpaceMatrices(Entity);
+        const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
+        REQUIRE(Avatar != nullptr);
+        for (const asset::HumanoidBoneId Bone : {asset::HumanoidBoneId::LeftFoot, asset::HumanoidBoneId::RightFoot}) {
+            const i32 Joint = Avatar->FindJointIndex(Bone);
+            REQUIRE(Joint >= 0);
+            Feet.emplace_back(Model[static_cast<usize>(Joint)][3]);
+        }
+    }
+    return Feet;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Standard mannequin: foot placement on flat ground leaves the walk's feet where the clip puts them",
+    "[anim][footplacement][mannequin]"
+) {
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+    const std::vector<core::Vec3> Clip = RunWalkFeet(false);
+    const std::vector<core::Vec3> Placed = RunWalkFeet(true);
+    core::Logger::SetConsoleEnabled(PreviousConsole);
+
+    REQUIRE(Clip.size() == Placed.size());
+    f32 MaxDragM = 0.0f;
+    for (usize Index = 0; Index < Clip.size(); ++Index) {
+        const core::Vec3 Delta = Placed[Index] - Clip[Index];
+        MaxDragM = std::max(MaxDragM, std::hypot(Delta.x, Delta.z));
+    }
+    // Chasing last tick's shown foot would drag the feet 10 cm or more behind the clip.
+    CHECK(MaxDragM < 0.02f);
 }
 
 #endif

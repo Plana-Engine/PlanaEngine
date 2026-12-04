@@ -1297,10 +1297,11 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
         if (State.Joints.LeftThigh >= 0 && State.Joints.LeftCalf >= 0 && State.Joints.LeftFoot >= 0) {
             core::Vec3 LeftTargetPosition = Foot->LeftFootTargetModel;
             if (std::cmp_less(State.Joints.LeftFoot, Run.ModelSpaceMatrices.size())) {
-                const f32 AnimationFootY =
-                    Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.LeftFoot)][3].y - AppliedPelvisOffset;
-                const f32 ClipSwingLift = std::max(0.0f, AnimationFootY - SoleH);
-                LeftTargetPosition.y += ClipSwingLift;
+                // The probe only decides the height: the planar position follows this tick's animated foot (the probed
+                // one is last tick's shown foot, and chasing it drags the foot behind the clip).
+                const core::Vec4& AnimatedFoot = Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.LeftFoot)][3];
+                const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - AppliedPelvisOffset - SoleH);
+                LeftTargetPosition = {AnimatedFoot.x, LeftTargetPosition.y + ClipSwingLift, AnimatedFoot.z};
             }
             // A false return only means a limb joint is missing; the animated pose is then kept as is.
             (void)SolveTwoBoneIk(
@@ -1325,10 +1326,11 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
         if (State.Joints.RightThigh >= 0 && State.Joints.RightCalf >= 0 && State.Joints.RightFoot >= 0) {
             core::Vec3 RightTargetPosition = Foot->RightFootTargetModel;
             if (std::cmp_less(State.Joints.RightFoot, Run.ModelSpaceMatrices.size())) {
-                const f32 AnimationFootY =
-                    Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.RightFoot)][3].y - AppliedPelvisOffset;
-                const f32 ClipSwingLift = std::max(0.0f, AnimationFootY - SoleH);
-                RightTargetPosition.y += ClipSwingLift;
+                // The probe only decides the height: the planar position follows this tick's animated foot (the probed
+                // one is last tick's shown foot, and chasing it drags the foot behind the clip).
+                const core::Vec4& AnimatedFoot = Run.ModelSpaceMatrices[static_cast<usize>(State.Joints.RightFoot)][3];
+                const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - AppliedPelvisOffset - SoleH);
+                RightTargetPosition = {AnimatedFoot.x, RightTargetPosition.y + ClipSwingLift, AnimatedFoot.z};
             }
             (void)SolveTwoBoneIk(
                 Skeleton,
@@ -3139,14 +3141,20 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         Out["blend_space_2d"] = std::move(BlendArray);
 
         if (EffectiveState->Avatar) {
+            const std::span<const core::Mat4> ModelMatrices = FindModelSpaceMatrices(Entity);
             nlohmann::json MappedBones = nlohmann::json::object();
             for (usize BIndex = 0; BIndex < EffectiveState->Avatar->Bones.size(); ++BIndex) {
                 const asset::HumanoidBoneMapping& Mapping = EffectiveState->Avatar->Bones[BIndex];
                 if (Mapping.JointIndex >= 0) {
-                    MappedBones[asset::HumanoidBoneIdToVrmName(static_cast<asset::HumanoidBoneId>(BIndex))] = {
+                    const char* VrmName = asset::HumanoidBoneIdToVrmName(static_cast<asset::HumanoidBoneId>(BIndex));
+                    MappedBones[VrmName] = {
                         {"joint_index", Mapping.JointIndex},
                         {"joint_name", Mapping.JointName},
                     };
+                    if (std::cmp_less(Mapping.JointIndex, ModelMatrices.size())) {
+                        const core::Vec4& Position = ModelMatrices[static_cast<usize>(Mapping.JointIndex)][3];
+                        MappedBones[VrmName]["model_position_m"] = {Position.x, Position.y, Position.z};
+                    }
                 }
             }
             Out["avatar"] = {
