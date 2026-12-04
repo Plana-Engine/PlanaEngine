@@ -2,7 +2,7 @@ name: Auto-merge
 
 # Turns on GitHub auto-merge for every pull request opened from a branch of this repository, so a PR lands by
 # itself once all required checks pass. This workflow only flips the auto-merge switch: branch protection
-# (required checks, merge queue) still decides when the merge actually happens.
+# (required checks) still decides when the merge actually happens.
 #
 # Uses `pull_request`, not `pull_request_target`: GitHub blocks `pull_request_target` on public repositories by
 # default. A same-repository PR still gets the write token and secrets under `pull_request`; fork PRs get neither,
