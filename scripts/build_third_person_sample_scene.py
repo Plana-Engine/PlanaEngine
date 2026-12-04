@@ -3,8 +3,9 @@
 
 The player, the sample mannequin (ual_mannequin: Quaternius UAL1, playing the standard mannequin's clips through
 humanoid retargeting), starts at the origin facing +Z, behind a spring-arm camera. Straight ahead is a staircase of
-0.6 m risers up to the goal platform; to the left are stairs and a ramp, to the right pushable crates and a low arch
-that pulls the camera in.
+0.6 m risers up to the goal platform; to the left are stairs and a ramp, then a slope station of 10, 20 and 30 degree
+ramps for checking foot placement IK on sloped ground; to the right pushable crates and a low arch that pulls the
+camera in.
 
 Usage: python scripts/build_third_person_sample_scene.py
 """
@@ -282,6 +283,65 @@ def build_side_stations(new_uuid):
     return entities
 
 
+# Slope station, left of the stairs: three side-by-side ramps that all rise toward +Z to one shared platform, so the
+# character can walk up one slope, cross the platform and come down another, or stand across a slope sideways.
+SLOPE_ANGLES_DEG = (10.0, 20.0, 30.0)
+SLOPE_WIDTH_M = 3.0
+SLOPE_FIRST_X_M = 12.0
+SLOPE_TOP_M = 1.5
+SLOPE_TOP_Z_M = 12.0
+SLOPE_PLATFORM_DEPTH_M = 3.0
+
+
+def slope_center_x_m(index):
+    return SLOPE_FIRST_X_M + SLOPE_WIDTH_M * index
+
+
+def slope_start_z_m(angle_deg):
+    """Where a slope of angle_deg meets the ground (its top edge is at SLOPE_TOP_Z_M)."""
+    return SLOPE_TOP_Z_M - SLOPE_TOP_M / math.tan(math.radians(angle_deg))
+
+
+def build_slope_station(new_uuid):
+    entities = []
+    for index, angle_deg in enumerate(SLOPE_ANGLES_DEG):
+        run_m = SLOPE_TOP_M / math.tan(math.radians(angle_deg))
+        slope_length_m = math.hypot(run_m, SLOPE_TOP_M)
+        tint = GRAY_LIGHT if index % 2 == 0 else ACCENT_BLUE
+        entities.append(
+            {
+                "name": f"Slope{int(angle_deg)}Deg",
+                "tag": "Course",
+                "uuid": new_uuid(),
+                "components": {
+                    "Collider": hull_collider("ramp"),
+                    # Checker squares of about 1 m along the slope make its angle easy to read on screen.
+                    "StaticMesh": static_mesh("ramp", tint, (SLOPE_WIDTH_M, slope_length_m), checker=True),
+                    "Transform": transform(
+                        (slope_center_x_m(index), SLOPE_TOP_M * 0.5, SLOPE_TOP_Z_M - run_m * 0.5),
+                        IDENTITY,
+                        (SLOPE_WIDTH_M, SLOPE_TOP_M, run_m),
+                    ),
+                },
+            }
+        )
+    platform_width_m = SLOPE_WIDTH_M * len(SLOPE_ANGLES_DEG)
+    entities.append(
+        solid_box(
+            new_uuid,
+            "SlopePlatform",
+            (
+                SLOPE_FIRST_X_M + SLOPE_WIDTH_M * (len(SLOPE_ANGLES_DEG) - 1) * 0.5,
+                SLOPE_TOP_M * 0.5,
+                SLOPE_TOP_Z_M + SLOPE_PLATFORM_DEPTH_M * 0.5,
+            ),
+            (platform_width_m, SLOPE_TOP_M, SLOPE_PLATFORM_DEPTH_M),
+            ACCENT_BLUE,
+        )
+    )
+    return entities
+
+
 def build_effects(new_uuid):
     """Particle emitter: sparkles rising from the goal platform."""
     goal_top_m = RISER_M * RISER_COUNT
@@ -320,6 +380,7 @@ def main():
     entities += build_side_stations(new_uuid)
     # Added after the rest so existing entities keep their uuids.
     entities += build_effects(new_uuid)
+    entities += build_slope_station(new_uuid)
     scene = {
         "entities": entities,
         "required_game_module": "ThirdPersonSample",

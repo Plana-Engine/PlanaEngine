@@ -1080,6 +1080,162 @@
           "scale": [1.0, 1.0, 1.0]
         }
       }
+    },
+    {
+      "name": "Slope10Deg",
+      "tag": "Course",
+      "uuid": "00000000-0000-4000-8000-000000000a1a",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "engine://primitives/ramp",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "ConvexHull",
+          "surface": "Concrete"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "engine://materials/checker",
+          "mesh_asset_path": "engine://primitives/ramp",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
+          "uv_scale": [3.0, 8.638155724715451],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [12.0, 0.75, 7.7465],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [3.0, 1.5, 8.5069]
+        }
+      }
+    },
+    {
+      "name": "Slope20Deg",
+      "tag": "Course",
+      "uuid": "00000000-0000-4000-8000-000000000a1b",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "engine://primitives/ramp",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "ConvexHull",
+          "surface": "Concrete"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "engine://materials/checker",
+          "mesh_asset_path": "engine://primitives/ramp",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.22, 0.5, 0.92, 1.0],
+          "uv_scale": [3.0, 4.385706600244632],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [15.0, 0.75, 9.9394],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [3.0, 1.5, 4.1212]
+        }
+      }
+    },
+    {
+      "name": "Slope30Deg",
+      "tag": "Course",
+      "uuid": "00000000-0000-4000-8000-000000000a1c",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "engine://primitives/ramp",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "ConvexHull",
+          "surface": "Concrete"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "engine://materials/checker",
+          "mesh_asset_path": "engine://primitives/ramp",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
+          "uv_scale": [3.0, 3.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [18.0, 0.75, 10.701],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [3.0, 1.5, 2.5981]
+        }
+      }
+    },
+    {
+      "name": "SlopePlatform",
+      "tag": "Course",
+      "uuid": "00000000-0000-4000-8000-000000000a1d",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Concrete"
+        },
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.22, 0.5, 0.92, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [15.0, 0.75, 13.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [9.0, 1.5, 3.0]
+        }
+      }
     }
   ]
 }
