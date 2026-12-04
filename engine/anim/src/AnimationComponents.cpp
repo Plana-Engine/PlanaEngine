@@ -345,24 +345,6 @@ const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
                 "Planar speed cutoff above which foot placement blends out (m/s)"
             )
             .Field(
-                "StrideStartSpeedMps",
-                &FootPlacementComponent::StrideStartSpeedMps,
-                core::FieldFlags::Default,
-                "Planar speed where stride IK weight reduction begins (m/s)"
-            )
-            .Field(
-                "StrideSpeedRangeMps",
-                &FootPlacementComponent::StrideSpeedRangeMps,
-                core::FieldFlags::Default,
-                "Speed span over which stride IK weight reduction ramps to 1.0 (m/s)"
-            )
-            .Field(
-                "StrideWeightDrop",
-                &FootPlacementComponent::StrideWeightDrop,
-                core::FieldFlags::Default,
-                "Amount of foot IK weight attenuated at full stride speed [0..1]"
-            )
-            .Field(
                 "BlendOutSpeed",
                 &FootPlacementComponent::BlendOutSpeed,
                 core::FieldFlags::Default,

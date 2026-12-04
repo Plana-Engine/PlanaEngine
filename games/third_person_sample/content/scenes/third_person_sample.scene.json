@@ -171,7 +171,8 @@
           "lean_deg_per_mps2": 1.6,
           "lean_half_life_sec": 0.12,
           "max_lean_deg": 9.0,
-          "spine_fraction": 0.6
+          "spine_fraction": 0.6,
+          "uphill_fraction": 0.35
         },
         "SkeletalMesh": {
           "avatar_asset_path": "ual_mannequin/avatar",

@@ -153,6 +153,7 @@ def build_player(player_uuid):
                 "lean_half_life_sec": 0.12,
                 "max_lean_deg": 9.0,
                 "spine_fraction": 0.6,
+                "uphill_fraction": 0.35,
             },
             # The standard mannequin (docs/ARCHITECTURE.md "표준 휴머노이드"), retargeted from the standard clips.
             "SkeletalMesh": {

@@ -42,7 +42,8 @@ struct FootLockComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Tilts the spine into the character's acceleration (turns and speed changes), like a runner leaning into a curve.
+// Tilts the spine into the character's acceleration (turns and speed changes), like a runner leaning into a curve,
+// and into the hill it climbs.
 struct LocomotionLeanComponent {
     bool Enabled = true;
     // Lean per m/s^2 of horizontal acceleration, clamped to MaxLeanDeg.
@@ -50,6 +51,8 @@ struct LocomotionLeanComponent {
     core::Degrees MaxLeanDeg{9.0f};
     // The lean follows the acceleration with a spring of this half-life (filters frame-to-frame noise).
     f32 LeanHalfLifeSec = 0.12f;
+    // Share of the steepness of a climb (slope or stairs) added as lean toward it.
+    f32 UphillFraction = 0.35f;
     // Share of the lean taken by the lower spine; the chest takes the rest.
     f32 SpineFraction = 0.6f;
 
@@ -137,6 +140,8 @@ struct LocomotionAdjustmentState {
     // forward), radians, and their spring velocities.
     core::Vec2 LeanRad{0.0f, 0.0f};
     core::Vec2 LeanVelocityPerSec{0.0f, 0.0f};
+    // Velocity on the ground averaged over the steps of a staircase: its steepness drives the uphill lean.
+    core::Vec3 ClimbVelocityMps{0.0f, 0.0f, 0.0f};
     f32 StrideRatio = 1.0f;
     // How long the character has been standing still on the ground.
     f32 StandingSec = 0.0f;
@@ -204,6 +209,7 @@ void ApplyLocomotionLean(
     const LocomotionJointIndices& Joints,
     const LocomotionLeanComponent& Settings,
     const LocomotionFrameInfo& Frame,
+    const core::Vec3& VelocityMps,
     const core::Vec3& AccelerationMps2,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses

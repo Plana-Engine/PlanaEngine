@@ -24,6 +24,8 @@ constexpr f32 ClipContactReachScale = 2.5f;
 
 // A free foot gets its whole swing clearance at this many times ContactSpeedMps; the lift follows with a short spring.
 constexpr f32 FullSwingSpeedRatio = 3.0f;
+// The stride length follows the speed with this half-life.
+constexpr f32 StrideHalfLifeSec = 0.06f;
 constexpr f32 LiftHalfLifeSec = 0.025f;
 // The lift answers the height a sinking foot will have this much later, or a fast swing scrapes the ground first.
 constexpr f32 LiftLookaheadSec = 0.05f;
@@ -367,11 +369,38 @@ void TrackLocomotionVelocity(
     State.HasPreviousEntity = true;
 }
 
+namespace {
+
+// Lean toward the hill the character climbs, in its frame: x toward its right, y forward.
+core::Vec2 UphillLeanRad(
+    const LocomotionLeanComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const core::Vec3& GroundVelocityMps,
+    LocomotionAdjustmentState& State
+) {
+    constexpr f32 HalfLifeSec = 0.15f;
+    constexpr f32 MaxSlopeRad = 0.7f;
+    constexpr f32 FullSpeedMps = 1.0f;
+    State.ClimbVelocityMps =
+        glm::mix(GroundVelocityMps, State.ClimbVelocityMps, std::exp2(-Frame.DeltaSec / HalfLifeSec));
+    const core::Vec3 Local = glm::inverse(Frame.EntityWorldRotation) * State.ClimbVelocityMps;
+    const f32 SpeedMps = std::hypot(Local.x, Local.z);
+    if (!(Local.y > 0.0f) || !(SpeedMps > 1e-3f)) {
+        return core::Vec2{0.0f};
+    }
+    const f32 SlopeRad = std::min(std::atan2(Local.y, SpeedMps), MaxSlopeRad);
+    const f32 LeanRad = SlopeRad * Settings.UphillFraction * std::min(1.0f, SpeedMps / FullSpeedMps);
+    return core::Vec2{-Local.x, Local.z} * (LeanRad / SpeedMps);
+}
+
+}  // namespace
+
 void ApplyLocomotionLean(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
     const LocomotionLeanComponent& Settings,
     const LocomotionFrameInfo& Frame,
+    const core::Vec3& VelocityMps,
     const core::Vec3& AccelerationMps2,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses
@@ -387,6 +416,7 @@ void ApplyLocomotionLean(
         const f32 RadPerMps2 = core::ToRadians(core::Degrees{Settings.LeanDegPerMps2}).Value;
         // A captured turn already leans into its own steps.
         const bool Leans = Frame.Grounded && !Frame.UsesClipContacts;
+        const core::Vec2 UphillRad = UphillLeanRad(Settings, Frame, Leans ? VelocityMps : core::Vec3{0.0f}, State);
         const f32 TargetRightRad = Leans ? std::clamp(-Local.x * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
         const f32 TargetForwardRad = Leans ? std::clamp(Local.z * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
         core::Vec3 Lean{State.LeanRad.x, State.LeanRad.y, 0.0f};
@@ -394,7 +424,7 @@ void ApplyLocomotionLean(
         DampSpring(
             Lean,
             Velocity,
-            core::Vec3{TargetRightRad, TargetForwardRad, 0.0f},
+            core::Vec3{TargetRightRad + UphillRad.x, TargetForwardRad + UphillRad.y, 0.0f},
             Settings.LeanHalfLifeSec,
             Frame.DeltaSec
         );
@@ -529,25 +559,29 @@ void ApplyStrideWarping(
     std::vector<core::Mat4>& InOutSkinningMatrices,
     std::vector<u8>& ScratchVisitState
 ) {
-    State.StrideRatio = 1.0f;
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
     const f32 ClipSpeedMps = glm::length(ClipVelocityMps);
     if (!Frame.Grounded || !IsValidJoint(Joints.Hips, Count) || !(ClipSpeedMps > 0.1f)) {
+        State.StrideRatio = 1.0f;
         return;
     }
     const core::Vec3 LocalVelocity =
         (glm::inverse(Frame.EntityWorldRotation) * VelocityMps) * SafeInverseScale(Frame.EntityWorldScale);
     const core::Vec2 Planar{LocalVelocity.x, LocalVelocity.z};
     const f32 SpeedMps = glm::length(Planar);
-    if (SpeedMps < Settings.MinSpeedMps) {
-        return;
-    }
-    const f32 MinRatio = std::max(0.1f, std::min(Settings.MinStrideRatio, Settings.MaxStrideRatio));
-    const f32 MaxRatio = std::max(MinRatio, Settings.MaxStrideRatio);
-    const f32 Ratio = std::clamp(SpeedMps / ClipSpeedMps, MinRatio, MaxRatio);
-    State.StrideRatio = Ratio;
-    const core::Vec3 Direction{Planar.x / SpeedMps, 0.0f, Planar.y / SpeedMps};
     const core::Vec3 ClipDirection{ClipVelocityMps.x / ClipSpeedMps, 0.0f, ClipVelocityMps.y / ClipSpeedMps};
+    core::Vec3 Direction = ClipDirection;
+    f32 TargetRatio = 1.0f;
+    if (SpeedMps >= Settings.MinSpeedMps && SpeedMps > 0.0f) {
+        const f32 MinRatio = std::max(0.1f, std::min(Settings.MinStrideRatio, Settings.MaxStrideRatio));
+        const f32 MaxRatio = std::max(MinRatio, Settings.MaxStrideRatio);
+        TargetRatio = std::clamp(SpeedMps / ClipSpeedMps, MinRatio, MaxRatio);
+        Direction = core::Vec3{Planar.x / SpeedMps, 0.0f, Planar.y / SpeedMps};
+    }
+    // Each stair stops the capsule for a moment: the feet must not jump with it.
+    State.StrideRatio =
+        std::lerp(TargetRatio, State.StrideRatio, std::exp2(-std::max(0.0f, Frame.DeltaSec) / StrideHalfLifeSec));
+    const f32 Ratio = State.StrideRatio;
     if (std::abs(Ratio - 1.0f) < 0.01f && glm::dot(Direction, ClipDirection) > 0.9999f) {
         return;
     }
@@ -684,7 +718,7 @@ const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<LocomotionLeanComponent>(
             "LocomotionLean",
-            "Tilts the spine into the character's horizontal acceleration"
+            "Tilts the spine into the character's horizontal acceleration and into the hill it climbs"
         )
             .Field("Enabled", &LocomotionLeanComponent::Enabled, core::FieldFlags::Default, "Lean into acceleration")
             .Field(
@@ -697,7 +731,13 @@ const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
                 "MaxLeanDeg",
                 &LocomotionLeanComponent::MaxLeanDeg,
                 core::FieldFlags::Default,
-                "Largest lean in any direction"
+                "Largest lean into an acceleration"
+            )
+            .Field(
+                "UphillFraction",
+                &LocomotionLeanComponent::UphillFraction,
+                core::FieldFlags::Default,
+                "Share of the steepness of a climb added as lean toward it"
             )
             .Field(
                 "LeanHalfLifeSec",
