@@ -223,7 +223,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.camera_rig",
         .Stage = world::SystemStage::PostPhysics,
         .After = {"runtime.humanoid_post_physics"},
-        .Reads = {"ThirdPersonCamera", "Name", "CharacterController", "RigidBody"},
+        .Reads = {"ThirdPersonCamera", "FirstPersonCamera", "Name", "CharacterController", "RigidBody"},
         .Writes = {"Transform", "Camera"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
             if (!IsWorldScene()) {

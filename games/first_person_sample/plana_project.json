@@ -1,0 +1,12 @@
+{
+  "default_scene": "game://scenes/first_person_sample.scene.json",
+  "description": "1인칭 시점으로 돌아다니며 공을 쏴서 쌓인 블럭을 물리로 무너뜨립니다.",
+  "display_name": "1인칭 샘플",
+  "executable": "plana_first_person_sample",
+  "game_module": "FirstPersonSample",
+  "module_class": "plana::games::first_person_sample::FirstPersonSampleModule",
+  "module_header": "plana/games/first_person_sample/FirstPersonSampleModule.h",
+  "module_target": "plana_first_person_sample_lib",
+  "name": "first_person_sample",
+  "schema_version": 1
+}

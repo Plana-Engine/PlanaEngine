@@ -14,11 +14,27 @@ import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from format_json import write_canonical  # noqa: E402
+from sample_scene_parts import (  # noqa: E402
+    ACCENT_BLUE,
+    ACCENT_ORANGE,
+    GOAL_GREEN,
+    GRAY_LIGHT,
+    IDENTITY,
+    ZERO_UUID,
+    UuidAllocator,
+    box_collider,
+    checker_ground,
+    dynamic_box,
+    hull_collider,
+    rotation_y,
+    solid_box,
+    static_mesh,
+    sun_and_sky,
+    transform,
+)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENE_PATH = os.path.join(ROOT, "games", "third_person_sample", "content", "scenes", "third_person_sample.scene.json")
-ZERO_UUID = "00000000-0000-0000-0000-000000000000"
-IDENTITY = (1.0, 0.0, 0.0, 0.0)
 
 # Course measurements. One riser (0.6 m) stays well under the character's jump height (about 1.19 m with the default
 # character tuning) and above its step-up height (0.42 m), so each riser needs a jump.
@@ -28,121 +44,6 @@ RISER_COUNT = 4
 FIRST_RISER_Z_M = 4.0
 COURSE_WIDTH_M = 3.0
 GOAL_PLATFORM_DEPTH_M = 4.0
-
-GRAY_LIGHT = (0.78, 0.79, 0.81, 1.0)
-GRAY_MID = (0.55, 0.57, 0.6, 1.0)
-ACCENT_BLUE = (0.22, 0.5, 0.92, 1.0)
-ACCENT_ORANGE = (0.95, 0.55, 0.18, 1.0)
-GOAL_GREEN = (0.3, 0.85, 0.45, 1.0)
-
-
-class UuidAllocator:
-    def __init__(self):
-        self.next_index = 1
-
-    def __call__(self):
-        value = f"00000000-0000-4000-8000-{0xA00 + self.next_index:012x}"
-        self.next_index += 1
-        return value
-
-
-def rotation_y(degrees):
-    """Quaternion [w, x, y, z] turning about +Y."""
-    half = math.radians(degrees) * 0.5
-    return (round(math.cos(half), 7), 0.0, round(math.sin(half), 7), 0.0)
-
-
-def transform(position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
-    return {
-        "local_offset": [0.0, 0.0, 0.0],
-        "local_rotation": [1.0, 0.0, 0.0, 0.0],
-        "parent_uuid": ZERO_UUID,
-        "position": [round(c, 4) for c in position],
-        "rotation": list(rotation),
-        "scale": [round(c, 4) for c in scale],
-    }
-
-
-def static_mesh(shape, tint, uv_scale=(1.0, 1.0), checker=False):
-    return {
-        "cast_shadows": True,
-        "material_override_path": "engine://materials/checker" if checker else "",
-        "mesh_asset_path": f"engine://primitives/{shape}",
-        "shading_override": "FromMaterial",
-        "tint_color": list(tint),
-        "uv_scale": list(uv_scale),
-        "visible": True,
-        "wireframe_debug": False,
-    }
-
-
-def box_collider(surface="Concrete"):
-    """Unit box collider; the entity's Transform scale sizes it like the box primitive."""
-    return {
-        "enabled": True,
-        "friction_override": -1.0,
-        "half_extents": [0.5, 0.5, 0.5],
-        "half_height": 0.5,
-        "is_trigger": False,
-        "local_offset": [0.0, 0.0, 0.0],
-        "local_rotation": [1.0, 0.0, 0.0, 0.0],
-        "mesh_asset_path": "",
-        "radius": 0.5,
-        "restitution_override": -1.0,
-        "shape": "Box",
-        "surface": surface,
-    }
-
-
-def hull_collider(shape, surface="Concrete"):
-    """Convex hull of a built-in primitive (ramp, cone); the entity's Transform scale sizes it like the mesh."""
-    collider = box_collider(surface)
-    collider["mesh_asset_path"] = f"engine://primitives/{shape}"
-    collider["shape"] = "ConvexHull"
-    return collider
-
-
-def solid_box(new_uuid, name, center, size, tint, rotation=IDENTITY, checker=False):
-    uv_scale = (max(size[0], size[2]), max(size[1], 1.0)) if checker else (1.0, 1.0)
-    return {
-        "name": name,
-        "tag": "Course",
-        "uuid": new_uuid(),
-        "components": {
-            "Collider": box_collider(),
-            "StaticMesh": static_mesh("box", tint, uv_scale, checker),
-            "Transform": transform(center, rotation, size),
-        },
-    }
-
-
-def dynamic_crate(new_uuid, name, center, size, mass_kg, tint):
-    return {
-        "name": name,
-        "tag": "DynamicProp",
-        "uuid": new_uuid(),
-        "components": {
-            "Collider": box_collider("Wood"),
-            "RigidBody": {
-                "allow_sleeping": True,
-                "angular_damping": 0.15,
-                "angular_velocity_rad": [0.0, 0.0, 0.0],
-                "continuous_collision_detection": False,
-                "enabled": True,
-                "gravity_factor": 1.0,
-                "layer": "DynamicProp",
-                "linear_damping": 0.08,
-                "linear_velocity": [0.0, 0.0, 0.0],
-                "lock_rotation_x": False,
-                "lock_rotation_y": False,
-                "lock_rotation_z": False,
-                "mass_kg": mass_kg,
-                "motion_kind": "Dynamic",
-            },
-            "StaticMesh": static_mesh("box", tint),
-            "Transform": transform(center, IDENTITY, size),
-        },
-    }
 
 
 def build_environment(new_uuid, player_uuid):
@@ -163,6 +64,7 @@ def build_environment(new_uuid, player_uuid):
                 "ThirdPersonCamera": {
                     "enabled": True,
                     "orbit_pitch_deg": 15.0,
+                    "lock_mouse": True,
                     "orbit_yaw_deg": 0.0,
                     "target": player_uuid,
                     "tuning_profile": "default",
@@ -170,38 +72,8 @@ def build_environment(new_uuid, player_uuid):
                 "Transform": transform((0.0, 2.6, -3.6)),
             },
         },
-        {
-            "name": "SunAndSky",
-            "tag": "Environment",
-            "uuid": new_uuid(),
-            "components": {
-                "DirectionalLight": {
-                    "color": [1.0, 0.96, 0.9],
-                    "illuminance_lux": 97300.0,
-                    "shadow_cascade_count": 4,
-                    "shadow_map_resolution": 1024,
-                    "shadow_max_distance": 80.0,
-                    "shadow_normal_bias": 0.025,
-                    "sun_direction": [0.45, 0.78, -0.43],
-                },
-                "Environment": {
-                    "ground_color": [0.16, 0.15, 0.14],
-                    "sky_horizon_color": [0.6, 0.76, 0.95],
-                    "sky_luminance_nits": 27800.0,
-                    "sky_zenith_color": [0.1, 0.28, 0.7],
-                },
-            },
-        },
-        {
-            "name": "Ground",
-            "tag": "Course",
-            "uuid": new_uuid(),
-            "components": {
-                "Collider": dict(box_collider(), local_offset=[0.0, -0.5, 0.0]),
-                "StaticMesh": static_mesh("plane", GRAY_MID, (40.0, 40.0), checker=True),
-                "Transform": transform((0.0, 0.0, 10.0), IDENTITY, (80.0, 1.0, 80.0)),
-            },
-        },
+        sun_and_sky(new_uuid),
+        checker_ground(new_uuid),
     ]
 
 
@@ -234,6 +106,7 @@ def build_player(player_uuid):
                 "walk_reference_speed_mps": 2.4,
             },
             "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "default"},
+            "CourseRunner": {"enabled": True},
             "FootPlacement": {
                 "enabled": True,
                 "knee_swivel_angle_deg": 4.0,
@@ -284,11 +157,14 @@ def build_riser_course(new_uuid):
             "tag": "Goal",
             "uuid": new_uuid(),
             "components": {
-                "CourseGoal": {
-                    "enabled": True,
-                    "half_extents_m": [COURSE_WIDTH_M * 0.5, 0.6, GOAL_PLATFORM_DEPTH_M * 0.5],
-                },
-                "Transform": transform((0.0, goal_top_m + 0.5, goal_center_z)),
+                # Trigger volume over the whole goal platform, tall enough to hold the character's capsule.
+                "Collider": dict(
+                    box_collider(),
+                    half_extents=[COURSE_WIDTH_M * 0.5, 1.0, GOAL_PLATFORM_DEPTH_M * 0.5],
+                    is_trigger=True,
+                ),
+                "CourseGoal": {"enabled": True},
+                "Transform": transform((0.0, goal_top_m + 1.0, goal_center_z)),
             },
         }
     )
@@ -362,7 +238,7 @@ def build_side_stations(new_uuid):
     for index, (dx, dz) in enumerate(((0.0, 3.0), (1.1, 3.0), (0.55, 3.0))):
         y = 0.4 if index < 2 else 1.2
         entities.append(
-            dynamic_crate(new_uuid, f"Crate{index + 1}", (crate_x_m + dx, y, dz), (0.8, 0.8, 0.8), 18.0, ACCENT_ORANGE)
+            dynamic_box(new_uuid, f"Crate{index + 1}", (crate_x_m + dx, y, dz), (0.8, 0.8, 0.8), 18.0, ACCENT_ORANGE)
         )
     arch_z_m = 9.0
     entities.append(
@@ -378,7 +254,7 @@ def build_side_stations(new_uuid):
 
 
 def main():
-    new_uuid = UuidAllocator()
+    new_uuid = UuidAllocator(0xA00)
     camera_and_world = build_environment(new_uuid, player_uuid="00000000-0000-4000-8000-000000000a00")
     entities = camera_and_world + [build_player("00000000-0000-4000-8000-000000000a00")]
     entities += build_riser_course(new_uuid)

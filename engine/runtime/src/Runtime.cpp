@@ -87,6 +87,31 @@ bool Runtime::IsFreeCameraEnabled() const noexcept {
     return Self->FreeCameraEnabled;
 }
 
+void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
+    platform::Platform& PlatformRef = Self->PlatformLayer;
+    if (Self->Config.Mode == RuntimeMode::Headless) {
+        return;
+    }
+    const bool RigWantsLock = Self->Config.DemoScene == render::DemoSceneKind::WorldScene &&
+        Self->CameraRig.WantsMouseLock() && !Self->SimulationInputSuppressed;
+    if (PlatformRef.IsMouseLocked()) {
+        if (!RigWantsLock || Input.WasPressed(platform::InputButton::Pause)) {
+            (void)PlatformRef.SetMouseLocked(false);
+        }
+        return;
+    }
+    // FreeCameraEnabled is false while DevTools has the pointer outside the game view.
+    if (!RigWantsLock || !Self->FreeCameraEnabled || !Input.WasPressed(platform::InputButton::PrimaryAction)) {
+        return;
+    }
+    if (!PlatformRef.SetMouseLocked(true)) {
+        return;
+    }
+    Input.PressedMask &= ~platform::ButtonBit(platform::InputButton::PrimaryAction);
+    const auto MouseLeftBit = static_cast<usize>(platform::KeyCode::MouseLeft);
+    Input.KeysPressedMask[MouseLeftBit / 64u] &= ~(1ULL << (MouseLeftBit % 64u));
+}
+
 void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {
     Self->SimulationInputSuppressed = Suppressed;
 }
@@ -817,10 +842,15 @@ bool Runtime::StepFrame() {
         Self->Latch.Reset();
     }
 
+    UpdateMouseLock(Context.Input);
+    const bool MouseLocked = Self->PlatformLayer.IsMouseLocked();
     Self->Latch.Accumulate(
         Context.Input,
-        Self->FreeCameraEnabled && !Self->SimulationInputSuppressed &&
-            (Self->Config.Mode == RuntimeMode::Headless || Context.Input.IsDown(platform::InputButton::SecondaryAction))
+        !Self->SimulationInputSuppressed &&
+            (MouseLocked ||
+             (Self->FreeCameraEnabled &&
+              (Self->Config.Mode == RuntimeMode::Headless ||
+               Context.Input.IsDown(platform::InputButton::SecondaryAction))))
     );
 
     if (Self->FreeCameraEnabled && Context.Input.IsDown(platform::InputButton::SecondaryAction)) {

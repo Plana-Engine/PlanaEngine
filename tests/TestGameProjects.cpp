@@ -17,6 +17,7 @@
 #include "plana/devtools/DevToolsApp.h"
 #include "plana/devtools/SceneHandoff.h"
 #endif
+#include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/platform/Process.h"
@@ -505,9 +506,12 @@ TEST_CASE(
         // covers its systems there.
         games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
         games::third_person_sample::ThirdPersonSampleModule ThirdPersonModule;
+        games::first_person_sample::FirstPersonSampleModule FirstPersonModule;
         gameplay::IGameModule* Module = &VehicleModule;
         if (Project == ThirdPersonModule.GetProjectName()) {
             Module = &ThirdPersonModule;
+        } else if (Project == FirstPersonModule.GetProjectName()) {
+            Module = &FirstPersonModule;
         } else {
             INFO("game project without a module in this check: " << Project);
             REQUIRE((Project.empty() || Project == VehicleModule.GetProjectName()));

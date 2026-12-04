@@ -160,6 +160,7 @@ flowchart TD
 | `plana::cli_lib` | `tools/cli` | `runtime`, `agent`, `[devtools]` | `plana` CLI, headless runner, MCP host |
 | `plana::games::vehicle_sandbox` | `games/vehicle_sandbox` | `runtime`, `gameplay`, `cli_lib` | Vehicle sample (`VehicleSandboxModule`); executable from `plana_project.json` |
 | `plana::games::third_person_sample` | `games/third_person_sample` | `runtime`, `gameplay`, `cli_lib` | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
+| `plana::games::first_person_sample` | `games/first_person_sample` | `runtime`, `gameplay`, `cli_lib` | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
 
 *Content-layer projects (`games/*`) are discovered from their `plana_project.json` and DAG-checked automatically ([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)). Scheduled M9–M16 targets (`plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake).*
 

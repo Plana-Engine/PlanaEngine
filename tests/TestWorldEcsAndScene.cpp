@@ -14,6 +14,7 @@
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Log.h"
+#include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/games/vehicle_sandbox/VehicleGameplayComponents.h"
 #include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
@@ -784,9 +785,11 @@ TEST_CASE(
     // A game's scenes may hold that game's own components, so they are checked with its module's components too.
     plana::games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
     plana::games::third_person_sample::ThirdPersonSampleModule ThirdPersonModule;
+    plana::games::first_person_sample::FirstPersonSampleModule FirstPersonModule;
     const std::map<std::string, plana::gameplay::IGameModule*, std::less<>> GameModules{
         {std::string(VehicleModule.GetProjectName()), &VehicleModule},
         {std::string(ThirdPersonModule.GetProjectName()), &ThirdPersonModule},
+        {std::string(FirstPersonModule.GetProjectName()), &FirstPersonModule},
     };
     struct ContentRootToAudit {
         std::filesystem::path Root;

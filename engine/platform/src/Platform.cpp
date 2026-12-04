@@ -234,6 +234,7 @@ struct Platform::ImplState {
     bool Initialized = false;
     bool QuitRequested = false;
     bool ScreenshotKeyPressed = false;
+    bool MouseLocked = false;
     u32 Width = 0;
     u32 Height = 0;
     u64 LastPolledTick = 0;
@@ -410,6 +411,7 @@ void Platform::Shutdown() {
 
 #if !defined(PLANA_HEADLESS_ONLY)
     Impl->CloseActiveGamepad();
+    (void)SetMouseLocked(false);
     if (Impl->SdlWindow != nullptr) {
         SDL_DestroyWindow(Impl->SdlWindow);
         Impl->SdlWindow = nullptr;
@@ -428,6 +430,7 @@ void Platform::Shutdown() {
         std::scoped_lock Lock(Impl->InjectedMutex);
         Impl->InjectedFrames.clear();
     }
+    Impl->MouseLocked = false;
     Impl->Initialized = false;
 }
 
@@ -499,6 +502,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     Impl->KeyboardMouseKeysDownMask = {};
                     Impl->GamepadKeysDownMask = {};
                     (void)SDL_CaptureMouse(false);
+                    (void)SetMouseLocked(false);
                     break;
 
                 case SDL_EVENT_WINDOW_MAXIMIZED:
@@ -518,6 +522,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     Impl->KeyboardMouseKeysDownMask = {};
                     Impl->GamepadKeysDownMask = {};
                     (void)SDL_CaptureMouse(false);
+                    (void)SetMouseLocked(false);
                     break;
 
                 case SDL_EVENT_GAMEPAD_ADDED:
@@ -891,6 +896,30 @@ std::vector<u8> EncodeBmpRgb24(u32 Width, u32 Height, std::span<const u8> Rgba8)
     return Out;
 }
 
+bool Platform::SetMouseLocked(bool Locked) noexcept {
+    if (!Impl) {
+        return false;
+    }
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->Config.Mode == PlatformMode::Window && Impl->SdlWindow != nullptr) {
+        if (Impl->MouseLocked == Locked) {
+            return true;
+        }
+        if (!SDL_SetWindowRelativeMouseMode(Impl->SdlWindow, Locked)) {
+            return false;
+        }
+        Impl->MouseLocked = Locked;
+        return true;
+    }
+#endif
+    Impl->MouseLocked = false;
+    return !Locked;
+}
+
+bool Platform::IsMouseLocked() const noexcept {
+    return Impl && Impl->MouseLocked;
+}
+
 void Platform::RequestQuit() noexcept {
     Impl->QuitRequested = true;
 }
@@ -942,6 +971,7 @@ nlohmann::json Platform::Inspect() const {
         {"maximized", IsMaximized},
         {"last_polled_tick", Impl->LastPolledTick},
         {"quit_requested", Impl->QuitRequested},
+        {"mouse_locked", Impl->MouseLocked},
     };
 }
 

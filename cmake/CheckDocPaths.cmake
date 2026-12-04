@@ -18,7 +18,6 @@ set(ALLOWED_MISSING_PATHS
     "engine/x"  # ARCHITECTURE.md example of a path without its engine:// prefix
     "tools/list"  # MCP method name, not a file
     "games/mini_city"  # planned Stage 3 game (ROADMAP)
-    "games/first_person_sample"  # planned Stage 2 sample (ROADMAP)
     "content/ui"  # planned UI content folder (RUNTIME_UI_ARCHITECTURE_RESEARCH.md proposal)
 )
 
