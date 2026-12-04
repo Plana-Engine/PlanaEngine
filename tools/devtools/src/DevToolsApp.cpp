@@ -1705,10 +1705,14 @@ namespace {
 // Whole-string decimal parse; false for empty text, trailing characters or out-of-range values.
 template <typename IntType>
 [[nodiscard]] bool ParseWholeNumber(std::string_view Text, IntType& OutValue) {
+    if (Text.empty()) {
+        return false;
+    }
     IntType Value{};
-    const char* End = Text.data() + Text.size();
-    const auto [Ptr, ErrorCode] = std::from_chars(Text.data(), End, Value);
-    if (Text.empty() || ErrorCode != std::errc{} || Ptr != End) {
+    const auto* Begin = Text.data();
+    const auto* End = Text.data() + Text.size();
+    const auto [Ptr, ErrorCode] = std::from_chars(Begin, End, Value);
+    if (ErrorCode != std::errc{} || Ptr != End) {
         return false;
     }
     OutValue = Value;
