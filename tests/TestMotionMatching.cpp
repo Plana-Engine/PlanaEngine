@@ -1,0 +1,357 @@
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <nlohmann/json.hpp>
+#include <numbers>
+#include <string>
+#include <vector>
+
+#include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationGraph.h"
+#include "plana/anim/AnimationRuntimeComponent.h"
+#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/MotionMatching.h"
+#include "plana/anim/TwoBoneIk.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/core/JobSystem.h"
+#include "plana/core/Log.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
+
+using namespace plana;
+using Catch::Approx;
+
+namespace {
+
+// Root -> Hips -> {LeftFoot, RightFoot}: just enough for the features (hips travel, feet swing).
+asset::SkeletonAssetData MakeWalkerSkeleton() {
+    asset::SkeletonAssetData Skeleton;
+    Skeleton.LogicalPath = "test/walker";
+    Skeleton.Joints.resize(4);
+    Skeleton.Joints[0].Name = "Root";
+    Skeleton.Joints[1].Name = "Hips";
+    Skeleton.Joints[1].ParentIndex = 0;
+    Skeleton.Joints[1].BindTranslation = core::Vec3{0.0f, 0.9f, 0.0f};
+    Skeleton.Joints[2].Name = "LeftFoot";
+    Skeleton.Joints[2].ParentIndex = 1;
+    Skeleton.Joints[2].BindTranslation = core::Vec3{0.1f, -0.8f, 0.0f};
+    Skeleton.Joints[3].Name = "RightFoot";
+    Skeleton.Joints[3].ParentIndex = 1;
+    Skeleton.Joints[3].BindTranslation = core::Vec3{-0.1f, -0.8f, 0.0f};
+    return Skeleton;
+}
+
+struct WalkerClip {
+    f32 SpeedMps = 1.0f;
+    f32 TurnRateRadPerSec = 0.0f;
+};
+
+// Hips travel along a circle (or a line) at SpeedMps with their facing following the path; the feet swing.
+void SampleWalker(
+    const asset::SkeletonAssetData& Skeleton,
+    const WalkerClip& Clip,
+    f32 TimeSec,
+    std::vector<anim::JointLocalTransform>& OutPose
+) {
+    OutPose.assign(Skeleton.Joints.size(), anim::JointLocalTransform{});
+    for (usize Joint = 0; Joint < Skeleton.Joints.size(); ++Joint) {
+        OutPose[Joint].Translation = Skeleton.Joints[Joint].BindTranslation;
+    }
+    const f32 Yaw = Clip.TurnRateRadPerSec * TimeSec;
+    core::Vec3 Position{0.0f, 0.9f, Clip.SpeedMps * TimeSec};
+    if (std::abs(Clip.TurnRateRadPerSec) > 1e-5f) {
+        const f32 Radius = Clip.SpeedMps / Clip.TurnRateRadPerSec;
+        Position = core::Vec3{Radius * (1.0f - std::cos(Yaw)), 0.9f, Radius * std::sin(Yaw)};
+    }
+    OutPose[1].Translation = Position;
+    OutPose[1].Rotation = glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f});
+    const f32 Swing = 0.25f * std::sin(2.0f * std::numbers::pi_v<f32> * TimeSec * (0.8f + Clip.SpeedMps * 0.4f));
+    OutPose[2].Translation.z += Swing;
+    OutPose[3].Translation.z -= Swing;
+}
+
+anim::MotionDatabase BuildWalkerDatabase(
+    const asset::SkeletonAssetData& Skeleton,
+    const std::vector<WalkerClip>& Clips
+) {
+    std::vector<std::string> Paths;
+    std::vector<f32> Durations;
+    for (usize Index = 0; Index < Clips.size(); ++Index) {
+        Paths.push_back("clip" + std::to_string(Index));
+        Durations.push_back(4.0f);
+    }
+    const anim::MotionClipSampler Sampler =
+        [&](u32 ClipIndex, f32 TimeSec, std::vector<anim::JointLocalTransform>& Out) {
+            SampleWalker(Skeleton, Clips[ClipIndex], TimeSec, Out);
+        };
+    return anim::BuildMotionDatabase(
+        Skeleton,
+        anim::MotionFeatureJoints{.Hips = 1, .LeftFoot = 2, .RightFoot = 3},
+        Paths,
+        Durations,
+        Sampler,
+        anim::MotionFeatureWeights{}
+    );
+}
+
+}  // namespace
+
+TEST_CASE("Motion trajectory prediction follows the velocity spring and the turn rate", "[anim][motionmatching]") {
+    const anim::MotionTrajectoryQuery Straight =
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, 2.0f}, core::Vec2{0.0f, 2.0f}, 0.25f, 0.0f, 0.3f);
+    for (usize Point = 0; Point < anim::MotionTrajectoryTimesSec.size(); ++Point) {
+        CHECK(Straight.PositionsM[Point].x == Approx(0.0f).margin(1e-5f));
+        CHECK(Straight.PositionsM[Point].y == Approx(2.0f * anim::MotionTrajectoryTimesSec[Point]).epsilon(1e-4f));
+        CHECK(Straight.Directions[Point].y == Approx(1.0f));
+    }
+
+    // Starting from rest toward 2 m/s: behind the constant-speed path, but catching up.
+    const anim::MotionTrajectoryQuery Start =
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 2.0f}, 0.25f, 0.0f, 0.3f);
+    CHECK(Start.PositionsM[0].y > 0.0f);
+    CHECK(Start.PositionsM[2].y < 2.0f);
+    CHECK(Start.PositionsM[2].y - Start.PositionsM[1].y > Start.PositionsM[1].y - Start.PositionsM[0].y);
+
+    // Turning left (positive yaw rate): the facing swings toward +X and keeps turning less as the rate fades.
+    const anim::MotionTrajectoryQuery Turn =
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, 2.0f}, core::Vec2{0.0f, 2.0f}, 0.25f, 2.0f, 0.3f);
+    CHECK(Turn.Directions[0].x > 0.0f);
+    CHECK(Turn.Directions[2].x > Turn.Directions[0].x);
+    const f32 FirstTurn = std::atan2(Turn.Directions[0].x, Turn.Directions[0].y);
+    const f32 LastTurn = std::atan2(Turn.Directions[2].x, Turn.Directions[2].y);
+    CHECK(LastTurn - FirstTurn < FirstTurn * 2.0f);
+}
+
+TEST_CASE("Motion database search finds the clip that matches the requested path", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    const std::vector<WalkerClip> Clips{
+        WalkerClip{.SpeedMps = 1.0f},
+        WalkerClip{.SpeedMps = 3.0f},
+        WalkerClip{.SpeedMps = 1.5f, .TurnRateRadPerSec = 1.2f},
+    };
+    const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, Clips);
+    // 4 s clips at 30 Hz keep the frames whose 1 s future stays inside: 0 .. 3 s.
+    REQUIRE(Database.Frames.size() == usize{3} * 91u);
+    REQUIRE(Database.Features.size() == Database.Frames.size() * anim::MotionFeatureCount);
+
+    // Raw features of a straight 1 m/s frame: the future hips sit 1 m ahead after 1 s, facing straight on.
+    const auto SlowFrame = static_cast<usize>(anim::FindMotionFrame(Database, 0, 1.0f));
+    const std::span<const f32> Row = Database.Row(SlowFrame);
+    const usize FarZ = anim::MotionFeatureTrajectoryPositionOffset + 5;
+    CHECK(Row[FarZ] * Database.Scale[FarZ] + Database.Offset[FarZ] == Approx(1.0f).margin(1e-3f));
+
+    auto SearchFor = [&](const core::Vec2& VelocityMps, f32 TurnRate, usize PoseFrame) {
+        const anim::MotionTrajectoryQuery Path =
+            anim::PredictMotionTrajectory(VelocityMps, VelocityMps, 0.25f, TurnRate, 10.0f);
+        std::array<f32, anim::MotionFeatureCount> Query{};
+        anim::BuildMotionQuery(Database, PoseFrame, Path, Query);
+        return anim::SearchMotionDatabase(Database, Query);
+    };
+    // The pose part pulls toward the frame playing, so ask for 3 m/s from the middle speed (the turning clip).
+    const auto MiddleFrame = static_cast<usize>(anim::FindMotionFrame(Database, 2, 1.0f));
+    const anim::MotionSearchResult Fast = SearchFor(core::Vec2{0.0f, 3.0f}, 0.0f, MiddleFrame);
+    REQUIRE(Fast.FrameIndex >= 0);
+    CHECK(Database.Frames[static_cast<usize>(Fast.FrameIndex)].ClipIndex == 1u);
+    const anim::MotionSearchResult Slow = SearchFor(core::Vec2{0.0f, 1.0f}, 0.0f, SlowFrame);
+    CHECK(Database.Frames[static_cast<usize>(Slow.FrameIndex)].ClipIndex == 0u);
+    const anim::MotionSearchResult Turning = SearchFor(core::Vec2{0.0f, 1.5f}, 1.2f, SlowFrame);
+    CHECK(Database.Frames[static_cast<usize>(Turning.FrameIndex)].ClipIndex == 2u);
+
+    // Excluding the playing clip's neighbourhood skips those frames.
+    const anim::MotionTrajectoryQuery Path =
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, 1.0f}, core::Vec2{0.0f, 1.0f}, 0.25f, 0.0f, 10.0f);
+    std::array<f32, anim::MotionFeatureCount> Query{};
+    anim::BuildMotionQuery(Database, SlowFrame, Path, Query);
+    const anim::MotionSearchResult Excluded = anim::SearchMotionDatabase(Database, Query, 0, 1.0f, 0.2f);
+    const anim::MotionDatabaseFrame& Picked = Database.Frames[static_cast<usize>(Excluded.FrameIndex)];
+    CHECK((Picked.ClipIndex != 0u || std::abs(Picked.TimeSec - 1.0f) > 0.2f));
+    CHECK(Excluded.Cost >= Slow.Cost);
+
+    // Same clips, same database, bit for bit.
+    const anim::MotionDatabase Again = BuildWalkerDatabase(Skeleton, Clips);
+    CHECK(Again.Features == Database.Features);
+}
+
+TEST_CASE("Removing the motion root puts the hips at the origin facing +Z", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    std::vector<anim::JointLocalTransform> Pose;
+    SampleWalker(Skeleton, WalkerClip{.SpeedMps = 1.5f, .TurnRateRadPerSec = 1.2f}, 2.0f, Pose);
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    const anim::MotionRoot Root = anim::ComputeMotionRoot(Model[1], core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+    CHECK(Root.YawRad == Approx(2.4f).margin(1e-4f));
+    anim::RemoveMotionRoot(Skeleton, 1, Root, Model, Pose);
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    CHECK(Model[1][3].x == Approx(0.0f).margin(1e-4f));
+    CHECK(Model[1][3].y == Approx(0.9f).margin(1e-4f));
+    CHECK(Model[1][3].z == Approx(0.0f).margin(1e-4f));
+    const anim::MotionRoot After = anim::ComputeMotionRoot(Model[1], core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+    CHECK(After.YawRad == Approx(0.0f).margin(1e-4f));
+}
+
+TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][motionmatching]") {
+    anim::AnimationGraphStore Store;
+    REQUIRE(Store.LoadFromJsonString(R"({
+        "profiles": {
+            "default": {},
+            "matched": {"motion_matching": {"clips": ["a/anim_X", "a/anim_Y"], "search_interval_sec": 0.2,
+                                            "trajectory_direction_weight": 2.0}}
+        }
+    })"));
+    const anim::AnimationGraphProfile* Matched = Store.FindProfile("matched");
+    REQUIRE(Matched != nullptr);
+    CHECK(Matched->MotionMatching.IsEnabled());
+    CHECK(Matched->MotionMatching.Clips.size() == 2u);
+    CHECK(Matched->MotionMatching.SearchIntervalSec == Approx(0.2f));
+    CHECK(Matched->MotionMatching.Weights.TrajectoryDirectionWeight == Approx(2.0f));
+    CHECK_FALSE(Store.FindProfile("default")->MotionMatching.IsEnabled());
+
+    std::string Error;
+    CHECK_FALSE(Store.PatchFromJson(
+        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"search_interval_sec": -1}}}})"),
+        Error
+    ));
+    REQUIRE(Store.PatchFromJson(
+        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"min_cost_improvement": 0.5}}}})"),
+        Error
+    ));
+    CHECK(Store.FindProfile("matched")->MotionMatching.MinCostImprovement == Approx(0.5f));
+    CHECK(Store.FindProfile("matched")->MotionMatching.Clips.size() == 2u);
+}
+
+#if defined(PLANA_TEST_CONTENT_DIR)
+
+namespace {
+
+struct MatchedWalk {
+    bool Active = false;
+    u32 JumpCount = 0;
+    u32 DatabaseFrames = 0;
+    // Mean horizontal world speed of the lower foot while the capsule walks steadily (foot skate).
+    f32 SteadyFootSkateMps = 0.0f;
+    std::vector<core::Mat4> FinalModel;
+};
+
+// The standard mannequin with the "motion_matching" graph profile: the capsule speeds up to 1.4 m/s, walks, turns
+// 90 degrees left, walks on and stops. Foot lock and stride warping stay off so the raw matched pose is measured.
+MatchedWalk RunMatchedWalk() {
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    anim::AnimationSystem Animation;
+    REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+
+    world::World World;
+    anim::AnimationSystem::RegisterComponents(World);
+    Animation.BindWorldLifecycle(World);
+    const world::EntityId Entity = World.CreateEntity("Mannequin");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
+    Mesh.MeshAssetPath = "mpfb2_human/mesh_7";
+    Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
+    Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+    auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Entity);
+    Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
+    Animator.AnimationGraphProfile = "motion_matching";
+
+    const f32 DeltaSec = 1.0f / 60.0f;
+    const int Ticks = 480;
+    core::Vec3 Position{0.0f, 0.0f, 0.0f};
+    f32 YawRad = 0.0f;
+    MatchedWalk Result;
+    f32 SkateSum = 0.0f;
+    int SkateSamples = 0;
+    core::Vec3 PreviousLowFoot{0.0f};
+    bool HasPreviousFoot = false;
+    for (int Tick = 0; Tick < Ticks; ++Tick) {
+        const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec;
+        f32 Speed = 1.4f;
+        if (TimeSec < 1.0f) {
+            Speed = 1.4f * TimeSec;
+        } else if (TimeSec > 6.5f) {
+            Speed = std::max(0.0f, 1.4f * (7.3f - TimeSec) / 0.8f);
+        }
+        const f32 TurnRate = (TimeSec > 3.0f && TimeSec < 4.0f) ? std::numbers::pi_v<f32> * 0.5f : 0.0f;
+        YawRad += TurnRate * DeltaSec;
+        const core::Quat Rotation = glm::angleAxis(YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
+        Position += Rotation * core::Vec3{0.0f, 0.0f, Speed * DeltaSec};
+        auto* Transform = World.TryGet<world::TransformComponent>(Entity);
+        Transform->Position = core::WorldPos64{Position.x, Position.y, Position.z};
+        Transform->Rotation = Rotation;
+        auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
+        Driver->LocalMoveVelocity = core::Vec2{0.0f, Speed};
+        Driver->LocomotionSpeedMps = Speed;
+        Animation.Step(World, Assets, Jobs, DeltaSec, true);
+
+        const auto Model = Animation.FindModelSpaceMatrices(Entity);
+        const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
+        REQUIRE(Avatar != nullptr);
+        REQUIRE_FALSE(Model.empty());
+        for (const core::Mat4& Matrix : Model) {
+            REQUIRE(std::isfinite(Matrix[3].x));
+            REQUIRE(std::isfinite(Matrix[3].z));
+        }
+        const i32 LeftFoot = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftFoot);
+        const i32 RightFoot = Avatar->FindJointIndex(asset::HumanoidBoneId::RightFoot);
+        REQUIRE(LeftFoot >= 0);
+        REQUIRE(RightFoot >= 0);
+        const core::Vec3 Left = Position + Rotation * core::Vec3{Model[static_cast<usize>(LeftFoot)][3]};
+        const core::Vec3 Right = Position + Rotation * core::Vec3{Model[static_cast<usize>(RightFoot)][3]};
+        const core::Vec3 LowFoot = (Left.y < Right.y) ? Left : Right;
+        const bool Steady = (TimeSec > 1.8f && TimeSec < 2.9f) || (TimeSec > 4.8f && TimeSec < 6.4f);
+        if (Steady && HasPreviousFoot) {
+            SkateSum +=
+                glm::length(core::Vec2{LowFoot.x - PreviousLowFoot.x, LowFoot.z - PreviousLowFoot.z}) / DeltaSec;
+            ++SkateSamples;
+        }
+        PreviousLowFoot = LowFoot;
+        HasPreviousFoot = true;
+    }
+    const auto* Run = World.TryGet<anim::AnimationRuntimeComponent>(Entity);
+    Result.Active = Run->MotionMatching.Active;
+    Result.JumpCount = Run->MotionMatching.JumpCount;
+    const nlohmann::json Inspect = Animation.InspectEntity(World, Entity);
+    Result.DatabaseFrames = Inspect.value("motion_matching", nlohmann::json::object()).value("database_frames", 0u);
+    Result.SteadyFootSkateMps = SkateSum / static_cast<f32>(std::max(1, SkateSamples));
+    const auto Model = Animation.FindModelSpaceMatrices(Entity);
+    Result.FinalModel.assign(Model.begin(), Model.end());
+    return Result;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Standard mannequin: motion matching walks, turns and stops on the capsule's path",
+    "[anim][motionmatching][mannequin]"
+) {
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+    const MatchedWalk First = RunMatchedWalk();
+    const MatchedWalk Second = RunMatchedWalk();
+    core::Logger::SetConsoleEnabled(PreviousConsole);
+
+    INFO(
+        "database frames " << First.DatabaseFrames << ", jumps " << First.JumpCount << ", foot skate "
+                           << First.SteadyFootSkateMps << " m/s"
+    );
+    CHECK(First.Active);
+    CHECK(First.DatabaseFrames > 3000u);
+    // It searches every 0.1 s (80 searches in 8 s): some jumps happen, but most searches keep the clip playing.
+    CHECK(First.JumpCount >= 2u);
+    CHECK(First.JumpCount <= 50u);
+    // A planted foot barely moves: far below the 1.4 m/s the capsule travels.
+    CHECK(First.SteadyFootSkateMps < 0.5f);
+
+    // Same inputs, same pose.
+    REQUIRE(First.FinalModel.size() == Second.FinalModel.size());
+    for (usize Joint = 0; Joint < First.FinalModel.size(); ++Joint) {
+        CHECK(First.FinalModel[Joint] == Second.FinalModel[Joint]);
+    }
+}
+
+#endif
