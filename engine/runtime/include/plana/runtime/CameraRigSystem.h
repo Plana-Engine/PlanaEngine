@@ -86,8 +86,8 @@ struct ThirdPersonCameraComponent {
     world::EntityRef Focus{};
 
     std::string TuningProfile = "default";
-    // Window mode: lock the mouse while this rig is active so look needs no held button (Esc unlocks, a click in
-    // the view locks again). Off = look by dragging with the right mouse button.
+    // Window mode: lock the mouse while this rig is active so look needs no held button (switching to another window
+    // unlocks it, a click in the view locks it again). Off = look by dragging with the right mouse button.
     bool LockMouse = false;
 
     core::Degrees OrbitYawDeg{0.0f};

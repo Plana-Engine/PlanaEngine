@@ -95,7 +95,7 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
     const bool RigWantsLock = Self->Config.DemoScene == render::DemoSceneKind::WorldScene &&
         Self->CameraRig.WantsMouseLock() && !Self->SimulationInputSuppressed;
     if (PlatformRef.IsMouseLocked()) {
-        if (!RigWantsLock || Input.WasPressed(platform::InputButton::Pause)) {
+        if (!RigWantsLock) {
             (void)PlatformRef.SetMouseLocked(false);
         }
         return;
