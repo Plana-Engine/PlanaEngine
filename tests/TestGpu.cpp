@@ -104,6 +104,8 @@ std::filesystem::path GetGoldenDirectory() {
 
 bool CaptureGoldenIfMissing(const std::filesystem::path& GoldenPath, const render::ImageRgba8& Captured) {
     if (std::filesystem::exists(GoldenPath)) {
+        // The rendered frame next to its committed golden, for before / after review of rendering changes.
+        (void)SaveTestImage("golden_" + GoldenPath.stem().string(), Captured);
         return false;
     }
     if (!IsGoldenCaptureRequested()) {

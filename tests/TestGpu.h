@@ -21,7 +21,8 @@ namespace plana::test {
 // Directory of the committed golden PNGs (tests/golden).
 [[nodiscard]] std::filesystem::path GetGoldenDirectory();
 
-// For a golden test, call after capturing the frame. Returns false when GoldenPath exists: compare against it.
+// For a golden test, call after capturing the frame. Returns false when GoldenPath exists: compare against it (the
+// frame is also saved with SaveTestImage as golden_<stem>).
 // When the golden is missing and `PLANA_CAPTURE_GOLDENS` is set, saves Captured as the new golden and returns true
 // (nothing to compare). When the golden is missing otherwise, fails the test: a missing golden never passes.
 [[nodiscard]] bool CaptureGoldenIfMissing(const std::filesystem::path& GoldenPath, const render::ImageRgba8& Captured);
