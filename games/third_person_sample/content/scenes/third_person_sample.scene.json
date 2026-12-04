@@ -146,6 +146,11 @@
           "ray_up_margin_m": 0.52,
           "sole_height_m": 0.06
         },
+        "LandingDust": {
+          "emitter": "00000000-0000-4000-8000-000000000a19",
+          "enabled": true,
+          "min_fall_speed_mps": 2.5
+        },
         "LocomotionLean": {
           "enabled": true,
           "lean_deg_per_mps2": 1.6,
@@ -1023,6 +1028,78 @@
           "position": [-10.0, 1.5, 12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 3.0, 12.0]
+        }
+      }
+    },
+    {
+      "name": "LandingDustEffect",
+      "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000a19",
+      "components": {
+        "ParticleEmitter": {
+          "acceleration_mps2": [0.0, 0.25, 0.0],
+          "blend_mode": "AlphaBlend",
+          "burst_count": 18,
+          "cone_angle_deg": 80.0,
+          "drag_per_sec": 3.0,
+          "emissive_nits": 0.0,
+          "enabled": true,
+          "end_color": [0.8, 0.77, 0.72, 0.0],
+          "end_size_m": 0.5,
+          "lifetime_sec": 0.9,
+          "lifetime_variation_ratio": 0.25,
+          "lit": true,
+          "max_particles": 256,
+          "spawn_radius_m": 0.15,
+          "spawn_rate_per_sec": 0.0,
+          "speed_mps": 1.8,
+          "speed_variation_ratio": 0.3,
+          "start_color": [0.78, 0.74, 0.68, 0.55],
+          "start_size_m": 0.16
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "GoalSparkles",
+      "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000a1a",
+      "components": {
+        "ParticleEmitter": {
+          "acceleration_mps2": [0.0, 0.0, 0.0],
+          "blend_mode": "Additive",
+          "burst_count": 16,
+          "cone_angle_deg": 15.0,
+          "drag_per_sec": 0.0,
+          "emissive_nits": 40000.0,
+          "enabled": true,
+          "end_color": [0.5, 1.0, 0.6, 0.0],
+          "end_size_m": 0.02,
+          "lifetime_sec": 1.6,
+          "lifetime_variation_ratio": 0.25,
+          "lit": false,
+          "max_particles": 256,
+          "spawn_radius_m": 0.7,
+          "spawn_rate_per_sec": 14.0,
+          "speed_mps": 0.7,
+          "speed_variation_ratio": 0.3,
+          "start_color": [0.6, 1.0, 0.7, 1.0],
+          "start_size_m": 0.07
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 2.5, 12.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

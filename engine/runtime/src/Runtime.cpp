@@ -60,6 +60,7 @@ gameplay::GameModuleContext Runtime::MakeGameContext() noexcept {
         .ActiveWorld = &Self->ActiveWorld,
         .Physics = gameplay::GamePhysics(Self->Physics),
         .InputContexts = gameplay::GameInputContexts(Self->InputActions),
+        .Particles = gameplay::GameParticles(Self->Particles),
         .TuningRegistry = &Self->TuningRegistry,
     };
 }
@@ -423,6 +424,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     }
     Self->Animation.ResetState();
+    Self->Particles.Clear();
     Self->Animation.GetGraphStore() = anim::AnimationGraphStore{};
     Self->Animation.GetSpringBoneTuning().ResetDefaults();
     Self->Physics.GetRagdollTuning().ResetDefaults();
@@ -605,6 +607,7 @@ void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
         Self->Assets.Shutdown();
     }
     Self->Animation.ResetState();
+    Self->Particles.Clear();
     if (Rollback.PhysicsUp) {
         Self->Physics.Shutdown();
     }
@@ -643,6 +646,7 @@ void Runtime::Shutdown() {
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
     Self->Animation.ResetState();
+    Self->Particles.Clear();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
     ReleaseTimelines();
     Self->Audio.Shutdown();
@@ -1239,6 +1243,7 @@ nlohmann::json Runtime::Inspect() const {
         {"animation", Self->Animation.Inspect()},
         {"audio", InspectAudio()},
         {"camera_rig", Self->CameraRig.Inspect()},
+        {"particles", Self->Particles.Inspect()},
         {"toon_look", Self->ToonLook.Inspect()},
         {"post_process_look", Self->PostProcessLook.Inspect()},
         {"environment_look", Self->EnvironmentLook.Inspect()},
@@ -1281,6 +1286,7 @@ nlohmann::json Runtime::InspectGameModule() const {
             .ActiveWorld = &Self->ActiveWorld,
             .Physics = gameplay::GamePhysics(Self->Physics),
             .InputContexts = gameplay::GameInputContexts(Self->InputActions),
+            .Particles = gameplay::GameParticles(Self->Particles),
             .TuningRegistry = &Self->TuningRegistry,
         };
         Json["state"] = Module->Inspect(Context);

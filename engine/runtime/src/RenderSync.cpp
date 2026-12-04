@@ -21,6 +21,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/LightUnits.h"
+#include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneSerializer.h"
 
 namespace plana::runtime {
@@ -196,6 +197,34 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
+}
+
+// Live particles of every pool (detached ones too), with their emitter's look at their current age. Emitted light is
+// pre-exposed like the lights.
+void ExtractParticles(render::RenderScene& Scene, const world::ParticleSimulation& Particles, f32 Exposure) {
+    Scene.Particles.reserve(Particles.GetLiveParticleCount());
+    for (const auto& [Emitter, Pool] : Particles.GetPools()) {
+        const world::ParticleEmitterComponent& Settings = Pool.Settings;
+        const bool Additive = Settings.BlendMode == world::ParticleBlendMode::Additive;
+        const f32 Emission = std::max(Settings.EmissiveNits, 0.0f) * Exposure;
+        for (const world::Particle& Value : Pool.Particles) {
+            const core::Vec4 Color = world::EvaluateParticleColor(Settings, Value);
+            const f32 SizeM = world::EvaluateParticleSizeM(Settings, Value);
+            if (!(SizeM > 0.0f) || !(Color.w > 0.0f)) {
+                continue;
+            }
+            Scene.Particles.push_back(
+                render::RenderParticle{
+                    .WorldPosition = Value.Position,
+                    .SizeM = SizeM,
+                    .Color = Color,
+                    .EmissiveRadiance = core::Vec3{Color} * Emission,
+                    .Lit = Settings.Lit,
+                    .Additive = Additive,
+                }
+            );
+        }
+    }
 }
 
 // Static meshes: built-in primitives are emitted ahead of cooked meshes (the order the scene objects had before
@@ -810,6 +839,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     );
 
     ExtractLights(Context, Exposure);
+    ExtractParticles(Scene, Self->Particles, Exposure);
 
     Scene.Environment.IblIntensity =
         world::EnvironmentComponent{}.SkyLuminanceNits * Exposure * EngineParams.AmbientIntensity;

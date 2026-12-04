@@ -296,6 +296,21 @@ bool Runtime::RegisterEngineSystems() {
         },
     });
 
+    // Particles last: game systems of this tick have queued their bursts and every emitter transform is final.
+    Add(world::SystemDescription{
+        .Name = "world.particles",
+        .Stage = world::SystemStage::Animation,
+        .After = {"anim.step"},
+        .Reads = {"Transform"},
+        .Writes = {"ParticleEmitter"},
+        .Run = [this, IsWorldScene](world::SystemContext& Context) {
+            if (IsWorldScene()) {
+                Self->Particles
+                    .Step(Self->ActiveWorld, static_cast<f32>(Self->CurrentTick.EffectiveSimDeltaSec), Context.SimTick);
+            }
+        },
+    });
+
     // --- RenderSync (once per rendered frame) ---
     // Camera focus pull runs every rendered frame (also while the simulation is paused) so the
     // extraction below stays a read-only snapshot of world state.

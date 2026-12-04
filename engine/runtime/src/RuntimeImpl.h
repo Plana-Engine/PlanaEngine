@@ -26,6 +26,7 @@
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
+#include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/TuningDomainRegistry.h"
@@ -53,6 +54,8 @@ struct Runtime::Impl {
     anim::AnimationSystem Animation;
     audio::AudioEngine Audio;
     CameraRigSystem CameraRig;
+    // Visual-only particles of every ParticleEmitter (world.particles system; RenderSync draws them).
+    world::ParticleSimulation Particles;
     world::SystemScheduler Systems;
     // Per fixed tick inputs shared by the engine systems (filled in StepFrame before the stages run).
     struct SimTickState {

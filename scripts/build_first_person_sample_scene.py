@@ -25,6 +25,7 @@ from sample_scene_parts import (  # noqa: E402
     child_transform,
     dynamic_box,
     hull_collider,
+    particle_emitter,
     rotation_x,
     solid_box,
     static_mesh,
@@ -132,6 +133,58 @@ def build_view_model(new_uuid, camera_uuid):
     ]
 
 
+def build_shot_effects(new_uuid, camera_uuid):
+    """Particle emitters the launcher bursts: a flash at the barrel tip and wood debris where a ball hits."""
+    muzzle = {
+        "name": "MuzzleFlash",
+        "tag": "Effect",
+        "uuid": new_uuid(),
+        "components": {
+            # Short hot sparks along the view (camera +Z), glowing on their own (unlit, additive).
+            "ParticleEmitter": particle_emitter(
+                blend_mode="Additive",
+                burst_count=10,
+                cone_angle_deg=14.0,
+                drag_per_sec=6.0,
+                emissive_nits=150000.0,
+                end_color=(1.0, 0.42, 0.08, 0.0),
+                end_size_m=0.11,
+                lifetime_sec=0.07,
+                lifetime_variation_ratio=0.3,
+                lit=False,
+                spawn_radius_m=0.006,
+                speed_mps=3.0,
+                start_color=(1.0, 0.78, 0.4, 1.0),
+                start_size_m=0.05,
+            ),
+            "Transform": child_transform(camera_uuid, (-0.19, -0.17, 0.59)),
+        },
+    }
+    impact = {
+        "name": "ImpactDebris",
+        "tag": "Effect",
+        "uuid": new_uuid(),
+        "components": {
+            # Wood chips and dust thrown back from the hit surface, falling under gravity.
+            "ParticleEmitter": particle_emitter(
+                acceleration_mps2=(0.0, -9.81, 0.0),
+                burst_count=16,
+                cone_angle_deg=55.0,
+                drag_per_sec=1.5,
+                end_color=(0.72, 0.62, 0.48, 0.0),
+                end_size_m=0.03,
+                lifetime_sec=0.8,
+                speed_mps=3.2,
+                speed_variation_ratio=0.5,
+                start_color=(0.78, 0.66, 0.5, 1.0),
+                start_size_m=0.07,
+            ),
+            "Transform": transform((0.0, 0.0, 0.0)),
+        },
+    }
+    return [muzzle, impact]
+
+
 def block(new_uuid, name, x, y_bottom, z, tint):
     center = (x, y_bottom + BLOCK_M * 0.5, z)
     return dynamic_box(new_uuid, name, center, (BLOCK_M, BLOCK_M, BLOCK_M), BLOCK_MASS_KG, tint)
@@ -217,6 +270,12 @@ def main():
     entities += build_view_model(new_uuid, camera_uuid)
     entities += build_block_stacks(new_uuid)
     entities += build_range(new_uuid)
+    # Added after the rest so existing entities keep their uuids.
+    effects = build_shot_effects(new_uuid, camera_uuid)
+    launcher = entities[3]["components"]["ProjectileLauncher"]
+    launcher["muzzle_flash"] = effects[0]["uuid"]
+    launcher["impact_effect"] = effects[1]["uuid"]
+    entities += effects
     scene = {
         "entities": entities,
         "required_game_module": "FirstPersonSample",

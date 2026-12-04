@@ -32,9 +32,26 @@ struct CourseRunnerComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Kicks up dust under a character (an entity with a CharacterController) when it lands from a fall at
+// MinFallSpeedMps or faster. Emitter is the ParticleEmitter entity whose look the dust takes.
+struct LandingDustComponent {
+    bool Enabled = true;
+    world::EntityRef Emitter{};
+    f32 MinFallSpeedMps = 3.0f;
+
+    // Carried state (runtime only): the next tick compares against these to notice the landing.
+    bool WasGrounded = true;
+    f32 FallSpeedMps = 0.0f;
+    // Live telemetry.
+    u32 Landings = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Third-person sample: a player character walks, runs and jumps around an obstacle course behind a spring-arm camera.
-// Movement, camera and animation are engine features (CharacterController, ThirdPersonCamera, Animator); this module
-// only adds the course goal rule (goal trigger volumes and per-runner results) and reports runner state to agents.
+// Movement, camera, animation and particles are engine features (CharacterController, ThirdPersonCamera, Animator,
+// ParticleEmitter); this module only adds the course goal rule (goal trigger volumes and per-runner results) and
+// landing dust, and reports runner state to agents.
 class ThirdPersonSampleModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {

@@ -26,6 +26,8 @@ from sample_scene_parts import (  # noqa: E402
     checker_ground,
     dynamic_box,
     hull_collider,
+    particle_emitter,
+    rotation_x,
     rotation_y,
     solid_box,
     static_mesh,
@@ -268,12 +270,69 @@ def build_side_stations(new_uuid):
     return entities
 
 
+def build_effects(new_uuid):
+    """Particle emitters: dust the landing character kicks up, and sparkles rising from the goal platform."""
+    goal_top_m = RISER_M * RISER_COUNT
+    goal_center_z = FIRST_RISER_Z_M + TREAD_M * (RISER_COUNT - 1) + GOAL_PLATFORM_DEPTH_M * 0.5
+    dust = {
+        "name": "LandingDustEffect",
+        "tag": "Effect",
+        "uuid": new_uuid(),
+        "components": {
+            # Soft gray puffs spreading low around the feet (the burst points up; the wide cone fans them out).
+            "ParticleEmitter": particle_emitter(
+                acceleration_mps2=(0.0, 0.25, 0.0),
+                burst_count=18,
+                cone_angle_deg=80.0,
+                drag_per_sec=3.0,
+                end_color=(0.8, 0.77, 0.72, 0.0),
+                end_size_m=0.5,
+                lifetime_sec=0.9,
+                spawn_radius_m=0.15,
+                speed_mps=1.8,
+                start_color=(0.78, 0.74, 0.68, 0.55),
+                start_size_m=0.16,
+            ),
+            "Transform": transform((0.0, 0.0, 0.0)),
+        },
+    }
+    sparkles = {
+        "name": "GoalSparkles",
+        "tag": "Effect",
+        "uuid": new_uuid(),
+        "components": {
+            # Continuous small glowing motes rising over the goal marker (turned so local +Z points up).
+            "ParticleEmitter": particle_emitter(
+                blend_mode="Additive",
+                cone_angle_deg=15.0,
+                emissive_nits=40000.0,
+                end_color=(0.5, 1.0, 0.6, 0.0),
+                end_size_m=0.02,
+                lifetime_sec=1.6,
+                lit=False,
+                spawn_radius_m=0.7,
+                spawn_rate_per_sec=14.0,
+                speed_mps=0.7,
+                start_color=(0.6, 1.0, 0.7, 1.0),
+                start_size_m=0.07,
+            ),
+            "Transform": transform((0.0, goal_top_m + 0.1, goal_center_z), rotation_x(-90.0)),
+        },
+    }
+    return [dust, sparkles]
+
+
 def main():
     new_uuid = UuidAllocator(0xA00)
     camera_and_world = build_environment(new_uuid, player_uuid="00000000-0000-4000-8000-000000000a00")
     entities = camera_and_world + [build_player("00000000-0000-4000-8000-000000000a00")]
     entities += build_riser_course(new_uuid)
     entities += build_side_stations(new_uuid)
+    # Added after the rest so existing entities keep their uuids.
+    effects = build_effects(new_uuid)
+    player = entities[len(camera_and_world)]
+    player["components"]["LandingDust"] = {"emitter": effects[0]["uuid"], "enabled": True, "min_fall_speed_mps": 2.5}
+    entities += effects
     scene = {
         "entities": entities,
         "required_game_module": "ThirdPersonSample",
