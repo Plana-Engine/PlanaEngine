@@ -161,6 +161,19 @@ struct RenderParticle {
     bool Additive = false;
 };
 
+// Axis-aligned box reflection / light probe extracted from world::ReflectionProbeComponent (enabled probes only).
+// The renderer captures the scene from WorldPosition into cube maps and, inside the box, uses them in place of the
+// sky IBL for ambient light and reflections.
+struct RenderReflectionProbe {
+    u64 EntityId = 0;
+    core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
+    core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
+    f32 BlendDistanceM = 1.0f;
+    f32 IntensityScale = 1.0f;
+    // Bumped by the owner to force a new capture (lighting changed in a way the renderer cannot see).
+    u32 RecaptureCounter = 0;
+};
+
 // Immutable per-frame snapshot extracted during FrameStage::RenderSync.
 // Live material look overrides keyed by material logical path (`<model>/mat_<n>`): the whole effective
 // MaterialBinaryDescription that replaces the cooked one while drawing. Texture references stay the cooked ones.
@@ -185,6 +198,7 @@ struct RenderScene {
     std::vector<RenderLocalLight> LocalLights;
     RenderLocalLightSettings LocalLightSettings{};
     RenderVolumetricSettings Volumetrics{};
+    std::vector<RenderReflectionProbe> ReflectionProbes;
     std::vector<core::Mat4> BoneMatrices;
     std::vector<core::Mat4> PreviousBoneMatrices;
     std::vector<RenderMorphWeight> MorphChannels;

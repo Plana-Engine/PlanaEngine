@@ -171,8 +171,43 @@ struct GpuSceneGlobals {
 
     // Toon light limit + rim direction block (16 bytes).
     core::Vec4 ToonLightLimitParams{1.0f, 1.0f, 0.0f, 0.0f};
+
+    // Reflection probe block (16 bytes). ReflectionProbeCount == 0 = the sky IBL lights everything.
+    u32 ReflectionProbeBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 ReflectionProbeCount = 0;
+    u32 ReflectionProbeReserved0 = 0;
+    u32 ReflectionProbeReserved1 = 0;
+    // xyz = camera-relative eye position for view vectors: the origin for the main camera, the probe center while
+    // a reflection probe is captured.
+    core::Vec4 ShadingEyePosition{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuSceneGlobals) == 1088, "GpuSceneGlobals must be 1088 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1120, "GpuSceneGlobals must be 1120 bytes");
+
+// Matches `GpuReflectionProbe` in `PbrCommon.slang` (48 bytes). Positions are camera-relative.
+struct GpuReflectionProbe {
+    // xyz = box center (= capture point), w = blend distance in meters.
+    core::Vec4 CenterAndBlendDistance{0.0f, 0.0f, 0.0f, 1.0f};
+    // xyz = box half extents in meters, w = brightness relative to the sky IBL (probe scale / IBL intensity).
+    core::Vec4 HalfExtentsAndIntensity{1.0f, 1.0f, 1.0f, 1.0f};
+    u32 PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
+    u32 IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+};
+static_assert(sizeof(GpuReflectionProbe) == 48, "GpuReflectionProbe must be 48 bytes");
+
+// Matches `ReflectionProbeCapturePushConstants` in `ReflectionProbeCapture.slang`.
+struct ReflectionProbeCapturePushConstants {
+    core::Mat4 FaceViewProj{1.0f};
+    u32 Mode = 0;
+    u32 FaceIndex = 0;
+    u32 SourceBindless = 0;
+    u32 TargetDimension = 1;
+};
+static_assert(
+    sizeof(ReflectionProbeCapturePushConstants) == 80,
+    "ReflectionProbeCapturePushConstants must be 80 bytes"
+);
 
 // Matches `GpuLocalLight` in `PbrCommon.slang` (64 bytes). Positions are camera-relative.
 struct GpuLocalLight {

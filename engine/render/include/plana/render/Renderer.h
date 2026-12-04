@@ -67,6 +67,10 @@ struct RenderFrameStats {
     u32 VolumetricBeams = 0;
     // Particle sprites drawn this frame.
     u32 Particles = 0;
+    // Reflection probes used for shading, whether one was captured this frame, and captures since startup.
+    u32 ReflectionProbes = 0;
+    bool ReflectionProbeCaptured = false;
+    u32 ReflectionProbeCaptures = 0;
 };
 
 // Outcome of Renderer::ReloadShaders() (shader Hot Reload).

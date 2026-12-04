@@ -220,6 +220,25 @@ public struct GpuSceneGlobals {
 
     // Toon light limit + rim direction block (16 bytes).
     public float4 ToonLightLimitParams;    // x=LightMax (exposed key+fill, and per local light), y=RimLightFacing
+
+    // Reflection probe block (16 bytes). ReflectionProbeCount == 0 = the sky IBL lights everything.
+    public uint ReflectionProbeBufferBindless;
+    public uint ReflectionProbeCount;
+    public uint ReflectionProbeReserved0;
+    public uint ReflectionProbeReserved1;
+    // xyz = camera-relative eye position for view vectors: the origin for the main camera, the probe center while
+    // a reflection probe is captured.
+    public float4 ShadingEyePosition;
+};
+
+// Matches GpuReflectionProbe in RendererGpuTypes.h (48 bytes): an axis-aligned box probe, smallest boxes first.
+public struct GpuReflectionProbe {
+    public float4 CenterAndBlendDistance;     // xyz = camera-relative box center (= capture point), w = blend (m)
+    public float4 HalfExtentsAndIntensity;    // xyz = box half extents (m), w = brightness relative to the sky IBL
+    public uint PrefilteredCubeBindless;      // GGX prefiltered radiance, ReflectionProbePrefilterMips mips
+    public uint IrradianceCubeBindless;       // cosine-convolved irradiance (E / Pi)
+    public uint Reserved0;
+    public uint Reserved1;
 };
 
 // Matches GpuLocalLight in RendererGpuTypes.h (64 bytes). Positions are camera-relative.

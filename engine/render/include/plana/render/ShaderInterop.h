@@ -59,6 +59,8 @@ inline constexpr u32 CullFilterSingleSided = 2u;
 inline constexpr u32 CullFilterDoubleSided = 4u;
 inline constexpr u32 CullFilterOutline = 8u;
 inline constexpr u32 CullFilterHairStencil = 16u;
+// Static geometry only (no skinned instances): reflection probe captures leave out characters.
+inline constexpr u32 CullFilterStaticOnly = 32u;
 
 // Slots of the per-frame indirect draw buffer; each culling dispatch fills one slot. The shadow
 // cascades take slots [IndirectViewShadowCascade0, IndirectViewShadowCascade0 + cascade count).
@@ -71,6 +73,9 @@ inline constexpr u32 IndirectViewHairStencil = 7u;
 // IndirectViewLocalShadow0 + LocalShadowViewCount).
 inline constexpr u32 IndirectViewLocalShadow0 = 8u;
 inline constexpr u32 LocalShadowViewCount = 32u;
-inline constexpr u32 IndirectViewCount = IndirectViewLocalShadow0 + LocalShadowViewCount;
+// The six cube faces of the reflection probe captured this frame.
+inline constexpr u32 IndirectViewProbeFace0 = IndirectViewLocalShadow0 + LocalShadowViewCount;
+inline constexpr u32 ProbeFaceViewCount = 6u;
+inline constexpr u32 IndirectViewCount = IndirectViewProbeFace0 + ProbeFaceViewCount;
 
 }  // namespace plana::render::interop

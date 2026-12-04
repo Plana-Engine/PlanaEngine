@@ -212,6 +212,21 @@ struct SpotLightComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Box reflection / light probe: captures the static scene around the entity position into cubemaps, which replace
+// the sky IBL for diffuse and specular light inside the box (box-projected reflections, fading out over
+// BlendDistanceM at the box faces). The box is axis-aligned; entity rotation and scale are ignored. Characters are
+// left out of the capture. The renderer recaptures when the probe moves or its fields change, and after asset loads.
+struct ReflectionProbeComponent {
+    bool Enabled = true;
+    core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
+    f32 BlendDistanceM = 1.0f;
+    f32 IntensityScale = 1.0f;
+    // Bump to force a recapture (for example after a lighting change the renderer cannot see).
+    u32 RecaptureCounter = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct KinematicMotionComponent {
     core::Vec3 LinearVelocity{0.0f, 0.0f, 0.0f};
     core::Vec3 AngularVelocityRad{0.0f, 0.0f, 0.0f};

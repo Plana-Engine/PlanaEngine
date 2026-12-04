@@ -157,6 +157,22 @@ using rhi::ShaderStage;
             &Shaders::MotionBlurFs
         ),
         Stage(
+            "ReflectionProbeCapture",
+            "ReflectionProbeCapture.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "ReflectionProbeCaptureVS",
+            &Shaders::ReflectionProbeCaptureVs
+        ),
+        Stage(
+            "ReflectionProbeCapture",
+            "ReflectionProbeCapture.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "ReflectionProbeCaptureFS",
+            &Shaders::ReflectionProbeCaptureFs
+        ),
+        Stage(
             "ScreenOcclusion",
             "ScreenOcclusion.slang",
             "VertexMain",
@@ -685,6 +701,17 @@ using rhi::ShaderStage;
             "MotionBlurPipeline"
         );
     }));
+    Out.push_back(
+        Graphics("ReflectionProbeCapturePipeline", &Pipes::ReflectionProbeCapturePipeline, [](const Shaders& S) {
+            return FullscreenDescription(
+                S.ReflectionProbeCaptureVs,
+                S.ReflectionProbeCaptureFs,
+                rhi::Format::RGBA16Float,
+                sizeof(ReflectionProbeCapturePushConstants),
+                "ReflectionProbeCapturePipeline"
+            );
+        })
+    );
     // Screen-space AO + sun contact shadows: optional, a failure only turns the effect off.
     Out.push_back(Graphics(
         "ScreenOcclusionPipeline",

@@ -87,7 +87,12 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
 }
 
 // Offset and count of the pixel's cluster in ClusterLightIndexBindless.
+// Reflection probe captures set ClusterTilesX = 0: their cube face views have no cluster grid, so every light is
+// visited (LoadClusterLightIndex then returns the slot itself).
 uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 CameraRelativePosition) {
+    if (Globals.ClusterTilesX == 0u) {
+        return uint2(0u, Globals.LocalLightCount);
+    }
     float ViewDepth = -mul(Globals.CameraRelativeView, float4(CameraRelativePosition, 1.0)).z;
     uint Cluster = ComputeLocalLightCluster(Globals, FragmentCoordinate, ViewDepth);
     uint OffsetSlot = Cluster * 2u;
@@ -96,6 +101,9 @@ uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, 
 }
 
 uint LoadClusterLightIndex(GpuSceneGlobals Globals, uint Slot) {
+    if (Globals.ClusterTilesX == 0u) {
+        return Slot;
+    }
     return ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterLightIndexBindless)][Slot];
 }
 

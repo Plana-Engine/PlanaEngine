@@ -11,11 +11,11 @@
 #include "plana/render/GpuAssetCache.h"
 #include "plana/rhi/ShaderCompiler.h"
 
-// The renderer uploads GpuSceneGlobals / GpuInstanceData / GpuMaterialData / GpuLocalLight / GpuLocalShadow as raw
-// C++ bytes, and the shaders read them through the Slang structs in PbrCommon.slang. The C++ static_asserts only pin
-// total sizes, so two fields swapped or retyped at the same size would render wrong without any error. This test
-// compiles a probe shader that reads each struct from a StructuredBuffer, takes Slang's own byte layout from
-// reflection, and requires every field to match its C++ twin by name, offset and size.
+// The renderer uploads GpuSceneGlobals / GpuInstanceData / GpuMaterialData / GpuLocalLight / GpuLocalShadow /
+// GpuReflectionProbe as raw C++ bytes, and the shaders read them through the Slang structs in PbrCommon.slang. The C++
+// static_asserts only pin total sizes, so two fields swapped or retyped at the same size would render wrong without any
+// error. This test compiles a probe shader that reads each struct from a StructuredBuffer, takes Slang's own byte
+// layout from reflection, and requires every field to match its C++ twin by name, offset and size.
 
 namespace {
 
@@ -80,6 +80,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
     using plana::render::GpuLocalLight;
     using plana::render::GpuLocalShadow;
     using plana::render::GpuMaterialData;
+    using plana::render::GpuReflectionProbe;
     using plana::render::GpuSceneGlobals;
 
     const std::filesystem::path ShaderDirectory = GetShaderSourceDirectory();
@@ -102,6 +103,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
         [[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
         [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
         [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
+        [[vk::binding(1, 0)]] StructuredBuffer<GpuReflectionProbe> ReflectionProbeBuffers[];
         [[vk::binding(1, 0)]] RWStructuredBuffer<float4> ProbeOutBuffers[];
 
         [shader("compute")]
@@ -111,7 +113,8 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
                 SceneGlobalsBuffers[0][0].CameraParams.x,
                 InstanceBuffers[0][Tid.x].TintColor.x,
                 MaterialBuffers[0][Tid.x].PbrFactors.x,
-                LocalLightBuffers[0][Tid.x].SpotParams.x + LocalShadowBuffers[0][Tid.x].AtlasRect.x
+                LocalLightBuffers[0][Tid.x].SpotParams.x + LocalShadowBuffers[0][Tid.x].AtlasRect.x +
+                    ReflectionProbeBuffers[0][Tid.x].CenterAndBlendDistance.x
             );
         }
     )";
@@ -196,6 +199,11 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonIndirectParams),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonIndirectRangeAndSelfShadow),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonLightLimitParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ReflectionProbeBufferBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ReflectionProbeCount),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ReflectionProbeReserved0),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ReflectionProbeReserved1),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ShadingEyePosition),
         }
     );
 
@@ -275,6 +283,20 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
         {
             PLANA_CPP_FIELD(GpuLocalShadow, CameraRelativeViewProj),
             PLANA_CPP_FIELD(GpuLocalShadow, AtlasRect),
+        }
+    );
+
+    RequireSameLayout(
+        Reflection,
+        "ReflectionProbeBuffers",
+        sizeof(GpuReflectionProbe),
+        {
+            PLANA_CPP_FIELD(GpuReflectionProbe, CenterAndBlendDistance),
+            PLANA_CPP_FIELD(GpuReflectionProbe, HalfExtentsAndIntensity),
+            PLANA_CPP_FIELD(GpuReflectionProbe, PrefilteredCubeBindless),
+            PLANA_CPP_FIELD(GpuReflectionProbe, IrradianceCubeBindless),
+            PLANA_CPP_FIELD(GpuReflectionProbe, Reserved0),
+            PLANA_CPP_FIELD(GpuReflectionProbe, Reserved1),
         }
     );
 
