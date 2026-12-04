@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/AiChatRestart.h"
@@ -29,10 +30,12 @@ struct AiChatContextInfo {
 // One line, e.g. `[Plana DevTools] game=third_person_sample; scene=game://scenes/main.scene.json; ...`.
 [[nodiscard]] std::string BuildAiChatContextHeader(const AiChatContextInfo& Info);
 
-// The "AI Chat" DevTools window: a conversation with a local Claude Code CLI that reaches this running engine
-// through its MCP bridge. Started on the first message; the conversation id is kept next to the executable so the
-// next DevTools run continues it until "New Chat". It also carries out `engine.rebuild_restart`: once the AI's reply
-// ends it starts scripts/rebuild_and_restart.* and quits; the restarted engine tells the AI the build result.
+// The "AI Chat" DevTools window: a conversation with a local AI coding agent (Claude Code, Codex, Gemini CLI or one
+// listed in ai_chat/agents.json, all over the Agent Client Protocol) that reaches this running engine through its
+// MCP bridge. Started on the first message; the agent and conversation id are kept next to the executable so the
+// next DevTools run continues it until "New Chat" or another agent is picked. It also carries out
+// `engine.rebuild_restart`: once the AI's reply ends it starts scripts/rebuild_and_restart.* and quits; the restarted
+// engine tells the AI the build result.
 class AiChatPanel {
 public:
     explicit AiChatPanel(runtime::Runtime& TargetRuntime);
@@ -49,10 +52,13 @@ public:
     void Shutdown();
 
 private:
+    void LoadAgents();
     [[nodiscard]] bool StartChat();
     void SendInput(const AiChatContextInfo& Info);
     void StartNewChat();
+    void SelectAgent(std::size_t Index);
     void SaveSessionIdIfChanged();
+    void DrawToolbar();
     void DrawEntries();
     void DrawPermissionRequest(std::size_t Index, const agent::AiChatEntry& Entry);
     // Rebuild and restart: waits for the AI's reply to end, then hands over to the restart script and quits.
@@ -65,8 +71,10 @@ private:
     agent::AiChatSession Chat;
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
     std::array<char, 4096> InputBuffer{};
+    std::vector<agent::AiChatAgentConfig> Agents;
+    std::size_t SelectedAgent = 0;
+    bool AgentsLoaded = false;
     std::string SavedSessionId;
-    bool SavedSessionLoaded = false;
     bool FocusInput = false;
     bool RestartRequested = false;
     std::optional<agent::AiChatRestartInfo> PendingRestartResult;

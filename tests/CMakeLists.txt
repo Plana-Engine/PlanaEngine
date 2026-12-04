@@ -1,8 +1,8 @@
 include(Catch)
 
 # Stand-in for the Claude Code CLI used by TestAiChat.cpp (no Claude login on CI).
-add_executable(plana_test_fake_claude FakeClaudeCli.cpp)
-target_link_libraries(plana_test_fake_claude PRIVATE plana::compiler_options nlohmann_json::nlohmann_json)
+add_executable(plana_test_fake_acp_agent FakeAcpAgent.cpp)
+target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options nlohmann_json::nlohmann_json)
 
 add_executable(plana_tests
     TestAgentIpcAndMcp.cpp
@@ -72,7 +72,7 @@ target_compile_definitions(plana_tests
         PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
         PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
         PLANA_TEST_STAGED_CONTENT_DIR="${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
-        PLANA_TEST_FAKE_CLAUDE_PATH="$<TARGET_FILE:plana_test_fake_claude>"
+        PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
         $<$<BOOL:${PLANA_BUILD_COOKER}>:PLANA_HAS_COOKER=1>
 )
 
@@ -100,7 +100,7 @@ target_link_libraries(plana_tests
         $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>
 )
 
-add_dependencies(plana_tests plana_test_fake_claude)
+add_dependencies(plana_tests plana_test_fake_acp_agent)
 
 if(TARGET plana_cook_default_assets)
     add_dependencies(plana_tests plana_cook_default_assets)

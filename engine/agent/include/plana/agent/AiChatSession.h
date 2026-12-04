@@ -10,40 +10,67 @@
 
 namespace plana::agent {
 
-// How DevTools starts the local Claude Code CLI for its AI chat. The CLI runs as a child process in print mode with
-// stream-json input and output (one JSON message per line), so one process carries the whole conversation.
+// One AI coding agent the DevTools chat can talk to. Every agent speaks the Agent Client Protocol (ACP: JSON-RPC 2.0,
+// one message per line on stdin/stdout), natively or through an adapter, so the chat does not depend on one vendor.
+struct AiChatAgentConfig {
+    // Stable key saved with the conversation ("claude", "codex", "gemini" or a custom one).
+    std::string Id;
+    std::string DisplayName;
+    // Commands tried in order until one is found on PATH (an installed adapter first, then `npx -y <package>`).
+    // Each command is the executable followed by its arguments.
+    std::vector<std::vector<std::string>> Commands;
+    // Session mode ids picked when the agent offers them, first match wins (file edits without asking).
+    std::vector<std::string> PreferredModeIds;
+    // Shown when no command is found or the agent asks for a login.
+    std::string SetupHint;
+};
+
+// Claude Code, Codex (ChatGPT) and Gemini CLI.
+[[nodiscard]] std::vector<AiChatAgentConfig> GetBuiltinAiChatAgents();
+// The built-in agents plus those in an agents JSON file ({"agents": [{"id", "display_name", "commands",
+// "preferred_mode_ids", "setup_hint"}]}); an entry with a built-in id replaces it. A missing file is not an error;
+// a malformed one sets OutError and adds nothing.
+[[nodiscard]] std::vector<AiChatAgentConfig> LoadAiChatAgents(std::string_view AgentsFilePath, std::string& OutError);
+
+// A stdio MCP server the agent starts for this chat (ACP `mcpServers` entry).
+struct AiChatMcpServer {
+    std::string Name;
+    std::string Command;  // absolute path
+    std::vector<std::string> Arguments;
+};
+
+// The engine's MCP server: `<PlanaExecutable> --mcp --connect-port <Port>`, named "plana".
+[[nodiscard]] AiChatMcpServer MakeEngineMcpServer(std::string_view PlanaExecutable, u16 Port);
+
 struct AiChatConfig {
-    // Claude Code executable. A bare name is searched on PATH (`claude`, on Windows also `claude.exe`/`claude.cmd`).
-    std::string ExecutablePath = "claude";
-    // Arguments placed before the generated ones (tests use this to run a fake CLI script).
-    std::vector<std::string> LeadingArguments;
-    // Directory the CLI works in: the engine repository, so it reads AGENTS.md and can edit and build the code.
+    AiChatAgentConfig Agent;
+    // Directory the agent works in: the engine repository, so it reads AGENTS.md and can edit and build the code.
     std::string WorkingDirectory;
-    // `--mcp-config` file that points the CLI at this engine's MCP bridge (WriteAiChatMcpConfig).
-    std::string McpConfigPath;
-    // Conversation to continue (`--resume`); empty starts a new one.
+    std::vector<AiChatMcpServer> McpServers;
+    // Conversation to continue (ACP session/load or session/resume); empty starts a new one.
     std::string ResumeSessionId;
-    // Extra system prompt text (`--append-system-prompt`).
-    std::string AppendSystemPrompt;
-    // Tools that run without asking (`--allowedTools`).
-    std::vector<std::string> AllowedTools;
-    // `--permission-mode`: file edits inside WorkingDirectory are accepted without asking.
-    std::string PermissionMode = "acceptEdits";
-    // Any other tool use is asked in the chat (`--permission-prompt-tool stdio`): a PermissionRequest entry that
-    // the person answers with AnswerPermission. When false the CLI's own default applies.
-    bool AskPermissionInChat = true;
+    // Put before the first message of a new conversation (how the agent should work inside DevTools).
+    std::string Instructions;
 };
 
 enum class AiChatEntryKind : u8 {
     User,  // what the person typed
     Assistant,  // AI reply text (grows while it streams)
-    ToolCall,  // a tool the AI called: Text = display name, Detail = compact input JSON
+    ToolCall,  // a tool the AI called: Text = title, Detail = compact input JSON
     ToolResult,  // what that tool returned: Detail = shortened output, IsError when it failed
     Status,  // connection and turn state notes
-    Error,  // CLI error output or a failed turn
-    // The AI wants to run a tool outside the allowed list: Text = display name, Detail = what it would do.
-    // The turn waits until AnswerPermission answers it.
+    Error,  // agent error output or a failed turn
+    // The agent asks before running a tool: Text = title, Detail = what it would do, Choices = the answers it
+    // offers. The turn waits until AnswerPermission answers it.
     PermissionRequest,
+};
+
+enum class AiChatPermissionKind : u8 { AllowOnce, AllowAlways, RejectOnce, RejectAlways };
+
+struct AiChatPermissionChoice {
+    std::string Id;
+    std::string Name;
+    AiChatPermissionKind Kind = AiChatPermissionKind::RejectOnce;
 };
 
 struct AiChatEntry {
@@ -51,26 +78,23 @@ struct AiChatEntry {
     std::string Text;
     std::string Detail;
     bool IsError = false;
-    // PermissionRequest only: the CLI's request id, whether it was answered and how.
-    std::string RequestId;
+    // PermissionRequest only: the options, whether it was answered and the chosen option's name.
+    std::vector<AiChatPermissionChoice> Choices;
     bool Answered = false;
-    bool Allowed = false;
+    std::string AnswerName;
 };
 
-// Arguments for the CLI: stream-json in/out with partial messages, MCP config, resume, permissions, prompt.
-[[nodiscard]] platform::ProcessLaunchRequest BuildAiChatLaunchRequest(const AiChatConfig& Config);
+// A session mode the agent offers (e.g. "Ask before edits", "Accept edits").
+struct AiChatMode {
+    std::string Id;
+    std::string Name;
+};
 
-// Writes the `--mcp-config` JSON that starts `<PlanaExecutable> --mcp --connect-port <Port>` as MCP server "plana"
-// (the remote bridge finds the connection token itself). Returns false with OutError when the file cannot be written.
-[[nodiscard]] bool WriteAiChatMcpConfig(
-    std::string_view OutputPath,
-    std::string_view PlanaExecutable,
-    u16 Port,
-    std::string& OutError
-);
+// Removes the `[Plana DevTools ...]` lines the chat puts before a message, for showing a replayed message.
+[[nodiscard]] std::string StripAiChatContextLines(std::string_view Text);
 
-// One AI conversation backed by a Claude Code child process. Owner-thread only: call Poll() once per frame to turn
-// the CLI's output into entries; Send() queues a user turn (the CLI answers turns in order).
+// One AI conversation backed by an ACP agent child process. Owner-thread only: call Poll() once per frame to turn the
+// agent's messages into entries; Send() queues a user turn (turns are sent one at a time).
 class AiChatSession {
 public:
     AiChatSession();
@@ -79,39 +103,44 @@ public:
     AiChatSession(const AiChatSession&) = delete;
     AiChatSession& operator=(const AiChatSession&) = delete;
 
-    // Starts the CLI. On failure an Error entry explains why (CLI not installed, cannot start).
+    // Starts the agent and opens (or continues) the conversation. On failure an Error entry explains why.
     [[nodiscard]] bool Start(const AiChatConfig& Config, std::string& OutError);
-    // Kills the CLI. The conversation stays on disk and can be resumed with its session id.
+    // Kills the agent. The agent keeps the conversation and can continue it with its session id.
     void Stop();
 
     // Sends one user turn. ContextHeader (engine state such as scene and selection) goes before the text for the AI
-    // but is not shown in the entry list. False when the CLI is not running.
+    // but is not shown in the entry list. False when the agent is not running.
     [[nodiscard]] bool Send(std::string_view UserText, std::string_view ContextHeader = {});
     // Sends an engine message (not typed by the person, e.g. a rebuild result) as a user turn; shown as a Status
     // entry instead of a User entry.
     [[nodiscard]] bool SendEngineNotice(std::string_view NoticeText, std::string_view ContextHeader = {});
     // Adds a local note to the entry list without sending anything (Status or Error).
     void AddNote(AiChatEntryKind Kind, std::string Text);
-    // Asks the CLI to stop the running turn.
+    // Cancels the running turn and any queued ones (ACP session/cancel).
     void Interrupt();
-    // Answers the PermissionRequest entry at EntryIndex; ignored for any other entry or one already answered.
-    void AnswerPermission(std::size_t EntryIndex, bool Allow);
+    // Answers the PermissionRequest entry at EntryIndex with one of its options; ignored for any other entry or one
+    // already answered.
+    void AnswerPermission(std::size_t EntryIndex, std::string_view OptionId);
     // True while a PermissionRequest is unanswered.
     [[nodiscard]] bool IsWaitingForPermission() const noexcept;
+    // Switches the session mode (ACP session/set_mode); ignored for a mode the agent did not offer.
+    void SetMode(std::string_view ModeId);
 
-    // Reads new CLI output; returns the number of output lines handled.
+    // Reads new agent output; returns the number of messages handled.
     u32 Poll();
-    // Applies one stream-json output line (Poll uses this; tests feed lines directly).
+    // Applies one JSON-RPC line from the agent (Poll uses this; tests feed lines directly).
     void ApplyOutputLine(std::string_view Line);
 
     [[nodiscard]] bool IsRunning() const noexcept;
-    // True from Send() until the CLI reports the end of that turn.
+    // True from Send() until the agent answers that turn (and while the conversation is still opening).
     [[nodiscard]] bool IsBusy() const noexcept;
     [[nodiscard]] const std::vector<AiChatEntry>& GetEntries() const noexcept;
-    // Claude Code session id reported by the CLI (for `--resume`); empty until the first message.
+    // ACP session id of the open conversation; empty until the agent created it.
     [[nodiscard]] const std::string& GetSessionId() const noexcept;
-    // Model name reported by the CLI at start; empty until known.
-    [[nodiscard]] const std::string& GetModel() const noexcept;
+    // Agent name and version reported at start ("Claude Agent 0.114.0"); empty until known.
+    [[nodiscard]] const std::string& GetAgentTitle() const noexcept;
+    [[nodiscard]] const std::vector<AiChatMode>& GetModes() const noexcept;
+    [[nodiscard]] const std::string& GetCurrentModeId() const noexcept;
     void ClearEntries() noexcept;
 
 private:

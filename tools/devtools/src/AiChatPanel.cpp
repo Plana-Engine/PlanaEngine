@@ -22,8 +22,9 @@ namespace plana::devtools {
 
 namespace {
 
-// Kept on one line: Windows passes it through a command line (cmd.exe for an npm-installed CLI).
-constexpr std::string_view ChatSystemPrompt =
+// How the AI should work inside DevTools; sent before the first message of a new conversation. Written for any
+// agent: tool names are given without an agent's own MCP prefix.
+constexpr std::string_view ChatInstructions =
     "You are the AI chat inside Plana Engine DevTools. The person is playing the running game and talks to you from "
     "it. The MCP server named plana controls exactly this running engine instance (world_query, entity_patch, "
     "sim_step, render_capture, tuning_patch, scene_save and the rest); use it to look at and change the game, and "
@@ -31,28 +32,8 @@ constexpr std::string_view ChatSystemPrompt =
     "current game, scene, selection and simulation tick. Reply in the person's language and keep replies short: the "
     "chat panel is small. Follow AGENTS.md. Save the scene only when the person asks. Do not call engine_quit unless "
     "the person asks. This executable is running, so do not build it yourself (the link would fail): after changing "
-    "C++ call engine_rebuild_restart and end your reply; the engine rebuilds, restarts in the same scene and sends "
-    "you the build result. Tools outside your allowed list show Allow / Deny buttons to the person.";
-
-// Tools the CLI runs without asking. Edits inside the repository are allowed by the acceptEdits permission mode.
-const std::vector<std::string>& ChatAllowedTools() {
-    static const std::vector<std::string> Tools = {
-        "mcp__plana",
-        "Read",
-        "Glob",
-        "Grep",
-        "Edit",
-        "Write",
-        "Bash(cmake:*)",
-        "Bash(ctest:*)",
-        "Bash(git status:*)",
-        "Bash(git diff:*)",
-        "Bash(git log:*)",
-        "Bash(python:*)",
-        "Bash(python3:*)",
-    };
-    return Tools;
-}
+    "C++ call the plana tool engine_rebuild_restart and end your reply; the engine rebuilds, restarts in the same "
+    "scene and sends you the build result. Actions that need approval show buttons to the person.";
 
 constexpr ImVec4 UserColor{0.55f, 0.75f, 1.00f, 1.00f};
 constexpr ImVec4 AssistantColor{0.55f, 0.90f, 0.60f, 1.00f};
@@ -87,7 +68,13 @@ constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
     return GetChatStateDirectory() / "restart_plan.json";
 }
 
-[[nodiscard]] std::string ReadSavedSessionId() {
+// The chosen agent and its conversation, kept so the next DevTools run continues it.
+struct SavedChat {
+    std::string AgentId;
+    std::string SessionId;
+};
+
+[[nodiscard]] SavedChat ReadSavedChat() {
     std::ifstream Stream(GetChatStateDirectory() / "session.json");
     if (!Stream.is_open()) {
         return {};
@@ -95,21 +82,33 @@ constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
     std::stringstream Text;
     Text << Stream.rdbuf();
     const nlohmann::json Root = nlohmann::json::parse(Text.str(), nullptr, false);
-    return (Root.is_object() && Root.contains("session_id") && Root["session_id"].is_string())
-        ? Root["session_id"].get<std::string>()
-        : std::string{};
+    if (!Root.is_object()) {
+        return {};
+    }
+    return SavedChat{.AgentId = Root.value("agent", ""), .SessionId = Root.value("session_id", "")};
 }
 
-void WriteSavedSessionId(const std::string& SessionId) {
+void WriteSavedChat(const SavedChat& Chat) {
     const std::filesystem::path Directory = GetChatStateDirectory();
     std::error_code Error;
     std::filesystem::create_directories(Directory, Error);
-    if (SessionId.empty()) {
-        std::filesystem::remove(Directory / "session.json", Error);
-        return;
-    }
     std::ofstream Stream(Directory / "session.json", std::ios::binary | std::ios::trunc);
-    Stream << core::ToCanonicalJsonText(nlohmann::json{{"session_id", SessionId}});
+    Stream << core::ToCanonicalJsonText(nlohmann::json{{"agent", Chat.AgentId}, {"session_id", Chat.SessionId}});
+}
+
+// Button label for a permission option the agent left unnamed.
+[[nodiscard]] const char* DefaultOptionName(agent::AiChatPermissionKind Kind) {
+    switch (Kind) {
+        case agent::AiChatPermissionKind::AllowOnce:
+            return "Allow";
+        case agent::AiChatPermissionKind::AllowAlways:
+            return "Always allow";
+        case agent::AiChatPermissionKind::RejectOnce:
+            return "Deny";
+        case agent::AiChatPermissionKind::RejectAlways:
+            return "Always deny";
+    }
+    return "Answer";
 }
 
 [[nodiscard]] std::string_view TrimSpaces(std::string_view Text) {
@@ -166,10 +165,29 @@ void AiChatPanel::Shutdown() {
     }
 }
 
+void AiChatPanel::LoadAgents() {
+    if (AgentsLoaded) {
+        return;
+    }
+    AgentsLoaded = true;
+    std::string Error;
+    Agents = agent::LoadAiChatAgents((GetChatStateDirectory() / "agents.json").string(), Error);
+    if (!Error.empty()) {
+        Chat.AddNote(agent::AiChatEntryKind::Error, Error);
+    }
+    const SavedChat Saved = ReadSavedChat();
+    SavedSessionId = Saved.SessionId;
+    const auto Found = std::ranges::find(Agents, Saved.AgentId, &agent::AiChatAgentConfig::Id);
+    SelectedAgent = (Found != Agents.end()) ? static_cast<std::size_t>(Found - Agents.begin()) : 0u;
+    if (Found == Agents.end()) {
+        SavedSessionId.clear();  // the conversation belonged to an agent that is no longer listed
+    }
+}
+
 bool AiChatPanel::StartChat() {
-    if (!SavedSessionLoaded) {
-        SavedSessionId = ReadSavedSessionId();
-        SavedSessionLoaded = true;
+    LoadAgents();
+    if (Agents.empty()) {
+        return false;
     }
     // A private agent server for the chat, so the AI reaches this engine whether or not --agent-port was given.
     if (IpcServer == nullptr) {
@@ -197,32 +215,24 @@ bool AiChatPanel::StartChat() {
             )
         );
     }
-    const std::filesystem::path McpConfigPath = GetChatStateDirectory() / "mcp_config.json";
-    std::string Error;
-    if (!agent::WriteAiChatMcpConfig(
-            McpConfigPath.string(),
-            PlanaExecutable.string(),
-            IpcServer->GetBoundPort(),
-            Error
-        )) {
-        Chat.AddNote(agent::AiChatEntryKind::Error, Error);
-        return false;
-    }
 
     agent::AiChatConfig Config;
+    Config.Agent = Agents[SelectedAgent];
     const std::filesystem::path RepositoryRoot = FindRepositoryRoot(ExecutableDirectory);
-    Config.WorkingDirectory = RepositoryRoot.empty() ? std::string{} : RepositoryRoot.string();
-    Config.McpConfigPath = McpConfigPath.string();
+    Config.WorkingDirectory =
+        RepositoryRoot.empty() ? std::filesystem::current_path().string() : RepositoryRoot.string();
+    Config.McpServers = {agent::MakeEngineMcpServer(PlanaExecutable.string(), IpcServer->GetBoundPort())};
     Config.ResumeSessionId = SavedSessionId;
-    Config.AppendSystemPrompt = std::string(ChatSystemPrompt);
-    Config.AllowedTools = ChatAllowedTools();
+    Config.Instructions = std::string(ChatInstructions);
+    std::string Error;
     if (!Chat.Start(Config, Error)) {
         PLANA_LOG_ERROR("DevTools", "AI chat: {}", Error);
         return false;
     }
     PLANA_LOG_INFO(
         "DevTools",
-        "AI chat started (agent port {}, repository '{}')",
+        "AI chat started with {} (agent port {}, repository '{}')",
+        Config.Agent.DisplayName,
         IpcServer->GetBoundPort(),
         Config.WorkingDirectory
     );
@@ -243,20 +253,34 @@ void AiChatPanel::SendInput(const AiChatContextInfo& Info) {
 }
 
 void AiChatPanel::StartNewChat() {
+    LoadAgents();
     Chat.Stop();
     Chat.ClearEntries();
     SavedSessionId.clear();
-    SavedSessionLoaded = true;
-    WriteSavedSessionId({});
+    if (!Agents.empty()) {
+        WriteSavedChat({.AgentId = Agents[SelectedAgent].Id, .SessionId = {}});
+    }
     DrawnEntryCount = 0;
     DrawnLastEntrySize = 0;
 }
 
+void AiChatPanel::SelectAgent(std::size_t Index) {
+    if (Index >= Agents.size() || Index == SelectedAgent) {
+        return;
+    }
+    SelectedAgent = Index;
+    StartNewChat();
+    Chat.AddNote(
+        agent::AiChatEntryKind::Status,
+        std::format("Next message goes to {}", Agents[SelectedAgent].DisplayName)
+    );
+}
+
 void AiChatPanel::SaveSessionIdIfChanged() {
     const std::string& Current = Chat.GetSessionId();
-    if (!Current.empty() && Current != SavedSessionId) {
+    if (!Current.empty() && Current != SavedSessionId && !Agents.empty()) {
         SavedSessionId = Current;
-        WriteSavedSessionId(SavedSessionId);
+        WriteSavedChat({.AgentId = Agents[SelectedAgent].Id, .SessionId = SavedSessionId});
     }
 }
 
@@ -321,18 +345,25 @@ void AiChatPanel::SendRestartResult(const AiChatContextInfo& Info) {
 
 void AiChatPanel::DrawPermissionRequest(std::size_t Index, const agent::AiChatEntry& Entry) {
     ImGui::Spacing();
-    ImGui::TextColored(QuestionColor, "Allow %s?", Entry.Text.c_str());
-    ImGui::TextWrapped("%s", Entry.Detail.c_str());
-    if (!Entry.Answered) {
-        if (ImGui::SmallButton("Allow")) {
-            Chat.AnswerPermission(Index, true);
+    ImGui::TextColored(QuestionColor, "Allow: %s?", Entry.Text.c_str());
+    if (!Entry.Detail.empty()) {
+        ImGui::TextWrapped("%s", Entry.Detail.c_str());
+    }
+    if (Entry.Answered) {
+        ImGui::TextDisabled("%s", Entry.AnswerName.c_str());
+        return;
+    }
+    bool First = true;
+    for (const agent::AiChatPermissionChoice& Option : Entry.Choices) {
+        if (!First) {
+            ImGui::SameLine();
         }
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Deny")) {
-            Chat.AnswerPermission(Index, false);
+        First = false;
+        const std::string Label =
+            std::format("{}##{}", Option.Name.empty() ? DefaultOptionName(Option.Kind) : Option.Name, Option.Id);
+        if (ImGui::SmallButton(Label.c_str())) {
+            Chat.AnswerPermission(Index, Option.Id);
         }
-    } else {
-        ImGui::TextDisabled("%s", Entry.Allowed ? "Allowed" : "Denied");
     }
 }
 
@@ -375,6 +406,10 @@ void AiChatPanel::DrawEntries() {
                 ImGui::PushStyleColor(ImGuiCol_Text, ErrorColor);
                 ImGui::TextWrapped("%s", Entry.Text.c_str());
                 ImGui::PopStyleColor();
+                if (!Entry.Detail.empty() && ImGui::TreeNodeEx("details", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+                    ImGui::TextWrapped("%s", Entry.Detail.c_str());
+                    ImGui::TreePop();
+                }
                 break;
             case agent::AiChatEntryKind::PermissionRequest:
                 DrawPermissionRequest(Index, Entry);
@@ -393,6 +428,63 @@ void AiChatPanel::DrawEntries() {
     }
 }
 
+void AiChatPanel::DrawToolbar() {
+    LoadAgents();
+    if (!Agents.empty()) {
+        ImGui::SetNextItemWidth(150.0f);
+        if (ImGui::BeginCombo("##Agent", Agents[SelectedAgent].DisplayName.c_str())) {
+            for (std::size_t Index = 0; Index < Agents.size(); ++Index) {
+                if (ImGui::Selectable(Agents[Index].DisplayName.c_str(), Index == SelectedAgent)) {
+                    SelectAgent(Index);
+                }
+            }
+            ImGui::EndCombo();
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip(
+                "AI agent. Switching starts a new chat. More agents: ai_chat/agents.json next to the executable."
+            );
+        }
+        ImGui::SameLine();
+    }
+    const std::vector<agent::AiChatMode>& Modes = Chat.GetModes();
+    if (Chat.IsRunning() && !Modes.empty()) {
+        const auto Current = std::ranges::find(Modes, Chat.GetCurrentModeId(), &agent::AiChatMode::Id);
+        const std::string CurrentName = (Current != Modes.end()) ? Current->Name : Chat.GetCurrentModeId();
+        ImGui::SetNextItemWidth(130.0f);
+        if (ImGui::BeginCombo("##Mode", CurrentName.c_str())) {
+            for (const agent::AiChatMode& Mode : Modes) {
+                const std::string Label = std::format("{}##{}", Mode.Name.empty() ? Mode.Id : Mode.Name, Mode.Id);
+                if (ImGui::Selectable(Label.c_str(), Mode.Id == Chat.GetCurrentModeId())) {
+                    Chat.SetMode(Mode.Id);
+                }
+            }
+            ImGui::EndCombo();
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Agent mode: how much it may do without asking");
+        }
+        ImGui::SameLine();
+    }
+    if (Chat.IsWaitingForPermission()) {
+        ImGui::TextColored(QuestionColor, "Waiting for your approval below");
+    } else if (Chat.IsBusy()) {
+        ImGui::TextDisabled("Working...");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Stop")) {
+            Chat.Interrupt();
+        }
+    } else if (Chat.IsRunning()) {
+        ImGui::TextDisabled("%s", Chat.GetAgentTitle().c_str());
+    } else {
+        ImGui::TextDisabled("Press Enter anywhere to talk to the AI.");
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("New Chat")) {
+        StartNewChat();
+    }
+}
+
 void AiChatPanel::Draw(bool& Visible, const AiChatContextInfo& Info) {
     (void)Chat.Poll();
     SaveSessionIdIfChanged();
@@ -406,23 +498,7 @@ void AiChatPanel::Draw(bool& Visible, const AiChatContextInfo& Info) {
         return;
     }
     if (ImGui::Begin("AI Chat", &Visible)) {
-        if (Chat.IsWaitingForPermission()) {
-            ImGui::TextColored(QuestionColor, "The AI is waiting for your approval below.");
-        } else if (Chat.IsBusy()) {
-            ImGui::TextDisabled("AI is working...");
-            ImGui::SameLine();
-            if (ImGui::SmallButton("Stop")) {
-                Chat.Interrupt();
-            }
-        } else if (Chat.IsRunning()) {
-            ImGui::TextDisabled("Claude Code %s", Chat.GetModel().c_str());
-        } else {
-            ImGui::TextDisabled("Press Enter anywhere to talk to the AI.");
-        }
-        ImGui::SameLine();
-        if (ImGui::SmallButton("New Chat")) {
-            StartNewChat();
-        }
+        DrawToolbar();
         ImGui::Separator();
 
         const f32 InputHeight = ImGui::GetFrameHeightWithSpacing();
