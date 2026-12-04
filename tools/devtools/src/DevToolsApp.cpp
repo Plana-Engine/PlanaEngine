@@ -290,7 +290,7 @@ void ApplyDevToolsTheme(ImGuiStyle& Style) {
 // glyphs missing from the default font come from it, so English UI text looks the same.
 void AddKoreanGlyphFont(ImGuiIO& Io) {
 #if defined(_WIN32)
-    const std::array<const char*, 1> Candidates{"C:\\Windows\\Fonts\\malgun.ttf"};
+    const std::array<const char*, 1> Candidates{R"(C:\Windows\Fonts\malgun.ttf)"};
 #else
     const std::array<const char*, 3> Candidates{
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
