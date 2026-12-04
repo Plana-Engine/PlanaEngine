@@ -1,8 +1,11 @@
 #pragma once
 
 #include <catch2/catch_test_macros.hpp>
+#include <filesystem>
 #include <string>
 #include <string_view>
+
+#include "plana/render/GoldenImage.h"
 
 namespace plana::test {
 
@@ -14,6 +17,11 @@ namespace plana::test {
 // True when `PLANA_CAPTURE_GOLDENS` is set to anything but empty or "0": golden tests whose PNG is missing save
 // the captured frame as the new golden (on the reference PC) instead of skipping.
 [[nodiscard]] bool IsGoldenCaptureRequested();
+
+// When `PLANA_TEST_IMAGE_DIR` names a directory, saves Image there as <FileStem>.png (creating the directory) so a
+// reviewer can look at a visual test's frames; CI uploads that directory as the `test-images` artifact. Returns the
+// path written, or empty when the variable is unset or the save failed. Never affects the test result.
+std::filesystem::path SaveTestImage(std::string_view FileStem, const render::ImageRgba8& Image);
 
 // Failure message for a GPU test that could not initialize while `PLANA_REQUIRE_GPU` is set: the reason plus the
 // warning/error log lines recorded since the test case started (newest last, capped), so the failure explains

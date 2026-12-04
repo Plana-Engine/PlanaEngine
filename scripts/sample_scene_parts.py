@@ -185,3 +185,33 @@ def checker_ground(new_uuid, center_z_m=10.0, size_m=80.0):
             "Transform": transform((0.0, 0.0, center_z_m), IDENTITY, (size_m, 1.0, size_m)),
         },
     }
+
+
+def particle_emitter(**fields):
+    """ParticleEmitter component: engine defaults overridden by fields (snake_case keys, e.g. burst_count=12)."""
+    emitter = {
+        "acceleration_mps2": [0.0, 0.0, 0.0],
+        "blend_mode": "AlphaBlend",
+        "burst_count": 16,
+        "cone_angle_deg": 25.0,
+        "drag_per_sec": 0.0,
+        "emissive_nits": 0.0,
+        "enabled": True,
+        "end_color": [1.0, 1.0, 1.0, 0.0],
+        "end_size_m": 0.2,
+        "lifetime_sec": 1.0,
+        "lifetime_variation_ratio": 0.25,
+        "lit": True,
+        "max_particles": 256,
+        "spawn_radius_m": 0.0,
+        "spawn_rate_per_sec": 0.0,
+        "speed_mps": 2.0,
+        "speed_variation_ratio": 0.3,
+        "start_color": [1.0, 1.0, 1.0, 1.0],
+        "start_size_m": 0.1,
+    }
+    for key, value in fields.items():
+        if key not in emitter:
+            raise KeyError(f"unknown ParticleEmitter field: {key}")
+        emitter[key] = list(value) if isinstance(value, tuple) else value
+    return emitter

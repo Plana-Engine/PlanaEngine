@@ -64,6 +64,8 @@ struct RenderFrameStats {
     // Volumetric fog: froxel cells evaluated and spot beams ray-marched this frame (0 when fog is off).
     u32 VolumetricFroxels = 0;
     u32 VolumetricBeams = 0;
+    // Particle sprites drawn this frame.
+    u32 Particles = 0;
 };
 
 // Outcome of Renderer::ReloadShaders() (shader Hot Reload).

@@ -1,5 +1,6 @@
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 
+#include <algorithm>
 #include <array>
 #include <nlohmann/json.hpp>
 #include <span>
@@ -43,6 +44,30 @@ void RecordFinishedRunners(gameplay::GameModuleContext& Context, const gameplay:
     }
 }
 
+// Bursts dust under each character that just landed from a fast enough fall. Runs after the physics step, so the
+// controller's grounded flag and velocity are this tick's.
+void KickUpLandingDust(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& /*Step*/) {
+    if (Context.ActiveWorld == nullptr) {
+        return;
+    }
+    Context.ActiveWorld
+        ->EachDeterministic<LandingDustComponent, physics::CharacterControllerComponent, world::TransformComponent>(
+            [&](world::EntityId /*Entity*/,
+                LandingDustComponent& Dust,
+                const physics::CharacterControllerComponent& Character,
+                const world::TransformComponent& Transform) {
+                if (!Character.IsGrounded) {
+                    // The speed at the last airborne tick is the landing speed (the grounded tick has none left).
+                    Dust.FallSpeedMps = std::max(0.0f, -Character.Velocity.y);
+                } else if (!Dust.WasGrounded && Dust.Enabled && Dust.FallSpeedMps >= Dust.MinFallSpeedMps) {
+                    ++Dust.Landings;
+                    Context.Particles.BurstAt(Dust.Emitter, Transform.Position, core::Vec3{0.0f, 1.0f, 0.0f});
+                }
+                Dust.WasGrounded = Character.IsGrounded;
+            }
+        );
+}
+
 [[nodiscard]] nlohmann::json PositionToJson(const core::WorldPos64& Position) {
     return nlohmann::json::array({Position.X, Position.Y, Position.Z});
 }
@@ -75,9 +100,28 @@ const core::TypeDescriptor& CourseRunnerComponent::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& LandingDustComponent::DescribeType() {
+    constexpr core::FieldFlags RuntimeFlags = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<LandingDustComponent>(
+            "LandingDust",
+            "Third-person sample: bursts the Emitter's particles under a character that lands from a fall of at least "
+            "MinFallSpeedMps."
+        )
+            .Field("Enabled", &LandingDustComponent::Enabled)
+            .Field("Emitter", &LandingDustComponent::Emitter)
+            .Field("MinFallSpeedMps", &LandingDustComponent::MinFallSpeedMps)
+            .Field("WasGrounded", &LandingDustComponent::WasGrounded, RuntimeFlags)
+            .Field("FallSpeedMps", &LandingDustComponent::FallSpeedMps, RuntimeFlags)
+            .Field("Landings", &LandingDustComponent::Landings, RuntimeFlags)
+            .Build();
+    return Descriptor;
+}
+
 void ThirdPersonSampleModule::OnRegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<CourseGoalComponent>();
     TargetWorld.RegisterComponent<CourseRunnerComponent>();
+    TargetWorld.RegisterComponent<LandingDustComponent>();
 }
 
 bool ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) {
@@ -88,7 +132,18 @@ bool ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     Description.Reads = {"CourseGoal"};
     Description.Writes = {"CourseRunner"};
     Description.Run = RecordFinishedRunners;
-    return Systems.Add(std::move(Description), OutError);
+    if (!Systems.Add(std::move(Description), OutError)) {
+        return false;
+    }
+
+    // PostPhysics: reads the grounded state the physics step just produced.
+    gameplay::GameSystemDescription Dust{};
+    Dust.Name = "third_person_sample.landing_dust";
+    Dust.Stage = gameplay::GameSystemStage::PostPhysics;
+    Dust.Reads = {"CharacterController", "Transform"};
+    Dust.Writes = {"LandingDust"};
+    Dust.Run = KickUpLandingDust;
+    return Systems.Add(std::move(Dust), OutError);
 }
 
 nlohmann::json ThirdPersonSampleModule::Inspect(const gameplay::GameModuleContext& Context) const {

@@ -65,6 +65,8 @@ struct RendererShaders {
     rhi::ShaderHandle FogTemporalCs{};
     rhi::ShaderHandle FogApplyVs{};
     rhi::ShaderHandle FogApplyFs{};
+    rhi::ShaderHandle ParticleVs{};
+    rhi::ShaderHandle ParticleFs{};
 };
 
 // Pipelines built from RendererShaders.
@@ -104,6 +106,7 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle FogIntegratePipeline{};
     rhi::ComputePipelineHandle FogTemporalPipeline{};
     rhi::GraphicsPipelineHandle FogApplyPipeline{};
+    rhi::GraphicsPipelineHandle ParticlePipeline{};
 };
 
 // One shader stage: Slang module/file/entry point compiled into a RendererShaders slot.

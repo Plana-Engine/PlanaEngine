@@ -27,6 +27,10 @@ struct ProjectileLauncherComponent {
     f32 MuzzleDistanceM = 0.7f;
     // The oldest ball is removed when a new one would exceed this count (keeps the Debug build fast).
     u32 MaxLiveProjectiles = 24;
+    // Particle emitters (ParticleEmitter entities): a burst at the muzzle on every shot, and one where a ball first
+    // hits something, thrown back from the surface. Unset = no effect.
+    world::EntityRef MuzzleFlash{};
+    world::EntityRef ImpactEffect{};
 
     // Live telemetry.
     f32 CooldownRemainingSec = 0.0f;
@@ -49,8 +53,9 @@ struct ProjectileComponent {
 };
 
 // First-person sample: the player walks with a first-person camera and fires balls that knock over stacks of blocks.
-// Movement, camera and block physics are engine features (CharacterController, FirstPersonCamera, RigidBody); this
-// module only adds the ball launcher and reports shots and hits to agents.
+// Movement, camera, block physics and particles are engine features (CharacterController, FirstPersonCamera,
+// RigidBody, ParticleEmitter); this module only adds the ball launcher (with its muzzle and impact bursts) and
+// reports shots and hits to agents.
 class FirstPersonSampleModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {

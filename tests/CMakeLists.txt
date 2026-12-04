@@ -43,6 +43,7 @@ add_executable(plana_tests
     TestMmdRig.cpp
     TestMotionHistory.cpp
     TestMotionMatching.cpp
+    TestParticles.cpp
     TestPbrAndRenderM3.cpp
     TestPhysicsJolt.cpp
     TestProfileTuningStore.cpp

@@ -31,6 +31,7 @@ bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& Out
 
     Self->Physics.ResetSimulationState();
     Self->Animation.ResetState();
+    Self->Particles.Clear();
     Self->InputActions.SetActiveContext("Default");
     Self->SceneEdits.Clear();
     SetSceneMode(render::DemoSceneKind::WorldScene);
@@ -172,6 +173,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->ActiveWorld.Clear();
     Self->Physics.ResetSimulationState();
     Self->Animation.ResetState();
+    Self->Particles.Clear();
     Self->InputActions.SetActiveContext("Default");
     Self->ActiveWorld.SetSceneName(NewSceneName);
     Self->ActiveWorld.SetRequiredGameModule({});

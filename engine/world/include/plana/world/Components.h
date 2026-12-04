@@ -217,4 +217,54 @@ struct KinematicMotionComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+enum class ParticleBlendMode : u8 {
+    // Adds light (sparks, muzzle flashes, glows): order-independent, never darkens.
+    Additive = 0,
+    // Covers what is behind it (dust, smoke, debris).
+    AlphaBlend = 1,
+};
+
+// A particle effect. The entity is the emitter: it emits along its local +Z, continuously (SpawnRatePerSec) and in
+// bursts that game code requests (gameplay::GameParticles). Particles are not entities: they live in per-emitter pools
+// of world::ParticleSimulation, are visual only (never read by gameplay, physics or the network) and keep flying in
+// world space after they leave the emitter, also when the emitter entity is destroyed. Colors are linear RGBA.
+struct ParticleEmitterComponent {
+    bool Enabled = true;
+    // Particles per second emitted at the entity while enabled (0 = bursts only).
+    f32 SpawnRatePerSec = 0.0f;
+    // Particles of one requested burst.
+    u32 BurstCount = 16;
+    // Live particles of this emitter never exceed this count (new ones are skipped).
+    u32 MaxParticles = 256;
+    f32 LifetimeSec = 1.0f;
+    // Each particle's lifetime and speed vary by up to this fraction of LifetimeSec / SpeedMps.
+    f32 LifetimeVariationRatio = 0.25f;
+    f32 SpeedMps = 2.0f;
+    f32 SpeedVariationRatio = 0.3f;
+    // Half-angle of the emission cone around the entity's local +Z (180 = every direction).
+    core::Degrees ConeAngleDeg{25.0f};
+    // Particles start at random points inside this sphere around the emitter.
+    f32 SpawnRadiusM = 0.0f;
+    // Constant world-space acceleration (gravity [0, -9.81, 0], rising smoke [0, 0.5, 0]).
+    core::Vec3 AccelerationMps2{0.0f, 0.0f, 0.0f};
+    // Velocity loses this fraction per second (exponential air drag).
+    f32 DragPerSec = 0.0f;
+    // Sprite diameter at birth and at death (linear in between).
+    f32 StartSizeM = 0.1f;
+    f32 EndSizeM = 0.2f;
+    // Color and opacity at birth and at death (linear in between).
+    core::Vec4 StartColor{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec4 EndColor{1.0f, 1.0f, 1.0f, 0.0f};
+    // Lit: the color is an albedo lit by the sun and sky. Unlit particles show only their emitted light.
+    bool Lit = true;
+    // Light the particle emits: color times this luminance (sunny day exposure needs ~100000 to glow).
+    f32 EmissiveNits = 0.0f;
+    ParticleBlendMode BlendMode = ParticleBlendMode::AlphaBlend;
+
+    // Live telemetry.
+    u32 LiveParticles = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 }  // namespace plana::world
