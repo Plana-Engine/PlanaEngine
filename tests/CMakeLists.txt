@@ -66,7 +66,7 @@ add_executable(plana_tests
     TestTurnAround.cpp
     TestUnitSuffixes.cpp
     TestCharacterRenderM6.cpp
-    TestVehicleCharacterSandbox.cpp
+    TestCharacterAndVehiclePhysics.cpp
     TestThirdPersonSample.cpp
     TestThirdPersonSlopes.cpp
     TestFirstPersonSample.cpp
@@ -103,7 +103,6 @@ target_link_libraries(plana_tests
         plana::runtime
         plana::agent
         plana::cli_lib
-        plana::games::vehicle_sandbox
         plana::games::third_person_sample
         plana::games::first_person_sample
         $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>

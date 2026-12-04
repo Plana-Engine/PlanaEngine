@@ -13,7 +13,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
-#include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
+#include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/Runtime.h"
@@ -157,14 +157,6 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "Expression.Oh",
     "SocketAttachment.LocalOffset",
     "AnimationRuntime.StateTransitionElapsed",
-    "VehicleGameplayTuningParams.ArcadeTurnAssist",
-    "VehicleGameplayTuningParams.ArcadeLateralGripDamping",
-    "VehicleGameplayTuningParams.YawStabilityDamping",
-    "VehicleGameplayTuningParams.DriverSeatLocalOffset",
-    "VehicleGameplayTuningParams.LeftExitLocalOffset",
-    "VehicleGameplayTuningParams.RightExitLocalOffset",
-    "VehicleGameplayTuningParams.TopExitLocalOffset",
-    "VehicleGameplayTuningParams.SteeringWheelLocalCenter",
 });
 
 // "MaxSteerAngleDeg" -> {"Max", "Steer", "Angle", "Deg"}; digits stay on their word ("Mps2", "Ev100").
@@ -218,12 +210,13 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
+    // A game module adds its own components; the first person sample's carry measured fields.
+    games::first_person_sample::FirstPersonSampleModule GameModule;
     runtime::RuntimeConfig Config{};
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
-    Config.GameModule = &VehicleModule;
+    Config.GameModule = &GameModule;
 #if defined(PLANA_TEST_CONTENT_DIR)
     Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
 #endif

@@ -341,8 +341,8 @@ public:
 
     [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept;
     // True when the loaded scene declares a `required_game_module` that differs from the attached
-    // IGameModule (e.g. a vehicle sandbox scene opened in the engine-only `plana` runner): the scene
-    // renders and simulates, but its game-rule interactions (vehicle enter/exit, ...) are inert.
+    // IGameModule (e.g. a sample game scene opened in the engine-only `plana` runner): the scene
+    // renders and simulates, but its game-rule interactions (course goals, ball launcher, ...) are inert.
     [[nodiscard]] bool IsSceneGameModuleMismatched() const noexcept;
 
     [[nodiscard]] platform::InputActionMap& GetInputActions() noexcept;

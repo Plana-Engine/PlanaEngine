@@ -1221,7 +1221,7 @@ function Get-MainMenuItems {
 }
 
 if ($Action -like "game:*") {
-    # -Action game:<project name>  (e.g. game:vehicle_sandbox) opens a registered game / sample directly.
+    # -Action game:<project name>  (e.g. game:third_person_sample) opens a registered game / sample directly.
     $ProjectName = $Action.Substring(5)
     $Project = Get-GameProjects | Where-Object { $_.Name -eq $ProjectName } | Select-Object -First 1
     if ($null -eq $Project) {

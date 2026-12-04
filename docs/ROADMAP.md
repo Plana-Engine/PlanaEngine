@@ -83,7 +83,7 @@ flowchart TB
 - `plana::asset` 비동기 로더와 오프라인 `tools/cooker`(glTF → `.passet`), Bindless PBR 머티리얼, IBL, 4-CSM, 톤 매핑·자동 노출·FXAA/TAA, GPU 컬링 + Indirect Draw, 지연 삭제 큐, Tracy, DevTools 도킹 뷰포트·Inspector.
 
 ### M4: Physics, Character & Vehicle Sandbox (완료)
-- Jolt(`JPH_DOUBLE_PRECISION`, 잡 시스템 공유), 캐릭터 컨트롤러(`CharacterVirtual`), 3인칭 카메라 리그, 선언적 입력 액션 맵, 4륜 차량 물리, `IGameModule` 경계와 `games/vehicle_sandbox`. 같은 빌드에서 멀티스레드 1,000프레임 결정성 오차 0.
+- Jolt(`JPH_DOUBLE_PRECISION`, 잡 시스템 공유), 캐릭터 컨트롤러(`CharacterVirtual`), 3인칭 카메라 리그, 선언적 입력 액션 맵, 4륜 차량 물리, `IGameModule` 경계와 차량 샘플 게임(이후 삭제, 차량 물리는 엔진에 남음). 같은 빌드에서 멀티스레드 1,000프레임 결정성 오차 0.
 
 ### M5: Humanoid Character & Advanced Animation (완료)
 - VRM 1.0 호환 55본 표준 휴머노이드와 VRM/glTF 자동 매핑, 리타게팅, 2D BlendSpace·애니메이션 그래프·레이어 블렌딩·루트 모션, Foot/Look-At/Hand IK, Jolt 래그돌, 모프 타깃 표정, 반투명 패스, 모듈형 파츠, 스키닝 LOD.
@@ -157,7 +157,7 @@ flowchart TB
   - 다른 엔진의 템플릿 프로젝트처럼 장르의 일반적인 구성(1인칭 사격, 3인칭 이동)만 따르고, 다른 엔진의 에셋·캐릭터 이름·레벨 배치는 가져오지 않습니다. 저장소에 들어가는 에셋은 자체 생성 또는 CC0처럼 재배포 가능한 것만 씁니다(AGENTS.md 규칙 `local-only-content`).
   - 타이틀 고유 규칙은 각 샘플의 `IGameModule`에만 두고, 두 샘플이 함께 쓰는 기능(1인칭 카메라, 마우스 잠금 등)은 장르 중립 엔진 기능으로 넣습니다. 상태 변경은 고정 틱 시스템에서만 하고 입력은 이름 있는 액션으로만 읽습니다(AGENTS.md 규칙 `multiplayer-ready`).
   - 실행기의 Debug 빌드로 열어도 부드럽게 플레이되어야 합니다.
-- **프로젝트 (확정)**: `games/first_person_sample/`, `games/third_person_sample/`. 폴더 이름이 `plana_project.json`의 `name`, `game://` 마운트, 게임 시스템 이름 접두사가 되므로 나중에 바꾸지 않습니다. 기존 `games/vehicle_sandbox`는 그대로 둡니다.
+- **프로젝트 (확정)**: `games/first_person_sample/`, `games/third_person_sample/`. 폴더 이름이 `plana_project.json`의 `name`, `game://` 마운트, 게임 시스템 이름 접두사가 되므로 나중에 바꾸지 않습니다.
 - **First Person Sample**: 1인칭 시점으로 걷기·질주·점프, 마우스로 시점 회전(커서 잠금), `primary_action`으로 CCD 구 강체를 쏘아 쌓아 둔 블럭 더미를 물리로 무너뜨립니다. 총은 카메라를 따라가는 내장 도형 메시입니다.
 - **Third Person Sample**: 표준 마네킹(`ual_mannequin`, ARCHITECTURE "표준 휴머노이드")이 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 지나 목표 발판(트리거 콜라이더)에 닿습니다. 3인칭 스프링암 카메라는 벽에 막히면 당겨집니다.
 - **샘플을 위해 넣은 엔진 기능**: `FirstPersonCamera` 카메라 리그와 마우스 잠금(`lock_mouse`), 트리거 콜라이더의 겹침 이벤트, 내장 도형 `capsule`·`cylinder`·`cone`·`ramp`, 표준 휴머노이드 규격과 표준 마네킹, Debug 빌드에서도 부드럽게 돌도록 핵심 모듈 최적화와 수직동기화 틱 페이싱. 씬은 `scripts/build_first_person_sample_scene.py`·`scripts/build_third_person_sample_scene.py`(공통 부분 `scripts/sample_scene_parts.py`)로 만듭니다.
@@ -233,7 +233,7 @@ flowchart TB
   - **리와인드 조작**: DevTools 편집 모드 한 프레임 뒤로·타임라인 스크럽, 에이전트 `sim.seek`(뒤로 가기는 이 명령으로만). 되감은 지점에서 진행하면 이후 기록 폐기. 되감기·재시뮬레이션 직후 M12 미저장 변경을 월드에 다시 적용(예: 100틱에 밝기 10→20, 50틱으로 되감으면 복원 직후 20 재적용).
   - **비용 목표**: 현재 규모 씬(엔티티 수백, 캐릭터 1~3명)에서 스냅샷 1개 1MB 미만, 임의 틱 이동 50ms 미만, 기록 중 프레임 비용 증가 0.5ms 미만. 오픈월드 규모 델타 스냅샷은 M18에서 판단.
   - **AI 구현 선택**: NavMesh는 Recast/Detour(`vcpkg` `recastnavigation`, `.cpp` PIMPL 격리)로 정적 콜라이더에서 오프라인 베이킹(`tools/cooker`, 씬 파일은 쓰지 않음), 경로 추종은 `CharacterControllerComponent` 이동 입력으로 연결(셀 단위 타일·스트리밍은 M17). 감지는 시야각·거리 + 레이캐스트 차단(소리 감지는 필요해지면 M14 사운드 이벤트와 연결). 행동은 선언적 상태 머신/행동 트리(`.behavior.json` `Tuning` + `Hot Reload`).
-  - **조종 관계 통일** (적 NPC가 `CharacterControllerComponent`를 함께 쓰기 전에 판단): 지금 "누가 무엇을 조종하는가"는 `CharacterControllerComponent::PlayerControlled`, 게임 모듈의 `VehicleOccupantComponent::OccupiedVehicle`↔`VehicleGameplayComponent::Driver` 양방향 링크, 카메라 리그의 `Target`/`Focus`(`EntityRef`, 이름 fallback은 제거됨)에 흩어져 있습니다. 컨트롤러(플레이어 또는 AI) → 조종 대상 하나의 `world::EntityRef` 관계로 통일해 입력 라우팅·카메라 추적·승하차가 같은 원본을 읽게 하는 안. 컴포넌트 구조가 바뀌므로 채택 시점에 확정하고 기존 씬은 마이그레이션 스크립트로 변환.
+  - **조종 관계 통일** (적 NPC가 `CharacterControllerComponent`를 함께 쓰기 전에 판단): 지금 "누가 무엇을 조종하는가"는 `CharacterControllerComponent::PlayerControlled`, 게임 모듈이 만들 탑승자↔운전자 링크, 카메라 리그의 `Target`/`Focus`(`EntityRef`, 이름 fallback은 제거됨)에 흩어져 있습니다. 컨트롤러(플레이어 또는 AI) → 조종 대상 하나의 `world::EntityRef` 관계로 통일해 입력 라우팅·카메라 추적·승하차가 같은 원본을 읽게 하는 안. 컴포넌트 구조가 바뀌므로 채택 시점에 확정하고 기존 씬은 마이그레이션 스크립트로 변환.
   - **C# 게임플레이 스크립트** (마일스톤에 묶지 않고 아래 조건이 생기면 판단): 미션·수배·NPC 행동·차량 조작 규칙·상점·무기 같은 게임플레이 시스템을 C#으로 짜서 C++ ECS 컴포넌트를 쿼리하는 안. 렌더·물리·애니메이션·스트리밍·네트워크 동기화 같은 엔진 핵심은 C++에 둡니다. 지금은 AI가 C++로 바로 구현하고 Fast Restart로 이어 플레이하므로 스크립트 언어의 이득(빠른 수정)이 작고, .NET 런타임·바인딩·멀티플레이 규칙 적용 비용만 생겨 보류합니다. **착수 조건**: 게임플레이 코드가 늘어 C++ 재빌드 시간이 Fast Restart를 방해하거나, AI 없이 콘텐츠를 직접 짜는 사람이 합류할 때. **지금 지킬 준비 원칙**: 게임플레이 로직은 ECS 컴포넌트와 공개 쿼리·`gameplay::*` 공개 API만 씁니다(AGENTS.md 규칙 `multiplayer-ready`와 같은 경계). 그래야 나중에 같은 표면에 C# 바인딩만 붙이면 됩니다.
   - **자동 검증**: `SaveState`/`LoadState` 왕복·Fast Restart 회귀 테스트, NPC 상태·경로 `Inspect()` 어설션, 게임 프로젝트·쇼케이스 씬마다 "스냅샷 → N틱 → 복원 → N틱" 월드 해시 일치 테스트(숨은 이월 상태 검출).
 - **완료 조건 (Exit Criteria)**
@@ -275,7 +275,7 @@ flowchart TB
 - **후보 — 착수 시 재검토: 업스케일링**: RTX 4060급 실기기 측정에서 1080p 60 FPS가 빠듯하면, 낮은 내부 해상도로 그린 뒤 TAA 기록을 써서 올리는 시간적 업스케일러(FSR 계열 등)를 넣습니다. 라이선스와 Toon 외곽선·얼굴 SDF 그림자의 깨짐을 함께 확인합니다.
 - **완료 조건 (Exit Criteria)**
   - `.pak` 마운트 상태에서 기존 골든 테스트 재통과
-  - Stage 2 샘플 게임 2종과 `games/vehicle_sandbox`를 `PLANA_SHIPPING` + `.pak` 패키지로 만들어 개발 도구·Vulkan SDK가 없는 깨끗한 Windows PC에서 단독 실행 검증 통과(설치·실행·세이브 경로 확인, RTX 4060급 실기기 1080p 60 FPS 1회 측정)
+  - Stage 2 샘플 게임 2종을 `PLANA_SHIPPING` + `.pak` 패키지로 만들어 개발 도구·Vulkan SDK가 없는 깨끗한 Windows PC에서 단독 실행 검증 통과(설치·실행·세이브 경로 확인, RTX 4060급 실기기 1080p 60 FPS 1회 측정)
   - 로컬 전용 경로의 에셋을 참조하는 프로젝트는 패키징이 실패하는 회귀 테스트 통과
 
 ---
