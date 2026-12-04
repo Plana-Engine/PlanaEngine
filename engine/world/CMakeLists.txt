@@ -9,6 +9,7 @@ add_library(plana_world STATIC
     src/World.cpp
 )
 add_library(plana::world ALIAS plana_world)
+plana_optimize_in_debug(plana_world)
 
 target_include_directories(plana_world
     PUBLIC

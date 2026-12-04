@@ -8,6 +8,7 @@ add_library(plana_physics STATIC
     src/VehiclePhysics.cpp
 )
 add_library(plana::physics ALIAS plana_physics)
+plana_optimize_in_debug(plana_physics)
 
 target_include_directories(plana_physics
     PUBLIC

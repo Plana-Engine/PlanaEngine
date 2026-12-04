@@ -16,6 +16,7 @@ add_executable(plana_tests
     TestCoreFoundation.cpp
     TestCoreMemory.cpp
     TestCoreReflection.cpp
+    TestFramePacer.cpp
     TestDevToolsOverlay.cpp
     TestGameProjects.cpp
     TestGpu.cpp

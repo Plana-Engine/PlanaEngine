@@ -2227,9 +2227,9 @@ void AnimationSystem::Step(
         Impl->WorkItems.push_back(std::move(Item));
     });
 
-    if (Impl->WorkItems.size() >= 4u && Jobs.IsInitialized()) {
+    if (Impl->WorkItems.size() >= 2u && Jobs.IsInitialized()) {
         const core::JobHandle Batch =
-            Jobs.ParallelFor(static_cast<u32>(Impl->WorkItems.size()), 2u, [&](u32 Begin, u32 End) {
+            Jobs.ParallelFor(static_cast<u32>(Impl->WorkItems.size()), 1u, [&](u32 Begin, u32 End) {
                 for (u32 Idx = Begin; Idx < End; ++Idx) {
                     EvaluateWorkItemOnWorker(Impl->WorkItems[Idx]);
                 }

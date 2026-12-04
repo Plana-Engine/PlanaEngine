@@ -14,6 +14,7 @@ add_library(plana_runtime STATIC
     src/RuntimeTuning.cpp
 )
 add_library(plana::runtime ALIAS plana_runtime)
+plana_optimize_in_debug(plana_runtime)
 
 target_include_directories(plana_runtime
     PUBLIC
