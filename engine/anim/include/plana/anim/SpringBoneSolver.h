@@ -184,7 +184,7 @@ struct SpringBoneSimState {
     std::vector<core::Quat> PreviousAnchorRotations;
     // Per-step scratch (colliders posed in model space), sized with the tails.
     std::vector<SpringBoneModelCollider> ModelColliders;
-    core::WorldPos64 PreviousEntityWorldPosition{0.0, 0.0, 0.0};
+    core::WorldPosition64 PreviousEntityWorldPosition{0.0, 0.0, 0.0};
     core::Quat PreviousEntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
     // Telemetry.
@@ -204,7 +204,7 @@ struct SpringBoneStepInput {
     f32 TickSec = 0.0f;
     f64 SimTimeSec = 0.0;
 
-    core::WorldPos64 EntityWorldPosition{0.0, 0.0, 0.0};
+    core::WorldPosition64 EntityWorldPosition{0.0, 0.0, 0.0};
     core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     f32 EntityUniformScale = 1.0f;
 

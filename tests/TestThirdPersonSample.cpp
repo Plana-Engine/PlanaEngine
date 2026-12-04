@@ -129,14 +129,14 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[game
     const world::EntityId Player = World.FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
     const world::EntityId Rival = World.CreateEntity("RivalRunner");
-    World.AddOrReplace<world::TransformComponent>(Rival).Position = core::WorldPos64{2.0, 0.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Rival).Position = core::WorldPosition64{2.0, 0.0, 0.0};
     World.AddOrReplace<physics::CharacterControllerComponent>(Rival).PlayerControlled = false;
     World.AddOrReplace<games::third_person_sample::CourseRunnerComponent>(Rival);
     REQUIRE(Engine.StepFrames(5) == 5);
 
     // Moves the player like game code does: the Transform and the physics character together (a Transform left
     // behind would read as an ECS teleport back on the next physics sync).
-    const auto MovePlayer = [&World, &Engine, Player](const core::WorldPos64& Position) {
+    const auto MovePlayer = [&World, &Engine, Player](const core::WorldPosition64& Position) {
         const core::Quat Upright{1.0f, 0.0f, 0.0f, 0.0f};
         auto* Transform = World.TryGet<world::TransformComponent>(Player);
         REQUIRE(Transform != nullptr);
@@ -146,7 +146,7 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[game
     };
 
     // Put only the player on the goal platform (top 2.4 m, centered at z = 12 m).
-    MovePlayer(core::WorldPos64{0.0, 2.45, 12.0});
+    MovePlayer(core::WorldPosition64{0.0, 2.45, 12.0});
     REQUIRE(Engine.StepFrames(5) == 5);
 
     const auto* PlayerRunner = World.TryGet<games::third_person_sample::CourseRunnerComponent>(Player);
@@ -159,7 +159,7 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[game
 
     // The result is kept: leaving the goal does not clear it, and the first finishing tick stays.
     const u64 FinishedTick = PlayerRunner->FinishedSimTick;
-    MovePlayer(core::WorldPos64{0.0, 0.0, 0.0});
+    MovePlayer(core::WorldPosition64{0.0, 0.0, 0.0});
     REQUIRE(Engine.StepFrames(5) == 5);
     CHECK(PlayerRunner->Finished);
     CHECK(PlayerRunner->FinishedSimTick == FinishedTick);

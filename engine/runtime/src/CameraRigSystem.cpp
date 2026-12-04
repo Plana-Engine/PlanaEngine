@@ -318,7 +318,7 @@ bool CameraRigSystem::Step(
             const core::Vec3 RightHorizontal{-std::cos(YawRad), 0.0f, std::sin(YawRad)};
             const core::Vec3 PivotOffsetWorld = Params.PivotOffset + RightHorizontal * Params.ShoulderOffset.x +
                 core::Vec3{0.0f, Params.ShoulderOffset.y, 0.0f} + FocusVelocity * Params.LookAheadPerMps;
-            const core::WorldPos64 PivotWorld = FocusTransform->Position.Translated(PivotOffsetWorld);
+            const core::WorldPosition64 PivotWorld = FocusTransform->Position.Translated(PivotOffsetWorld);
 
             const core::Vec3 LookDirection = glm::normalize(
                 core::Vec3{

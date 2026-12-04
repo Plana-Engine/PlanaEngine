@@ -204,8 +204,8 @@ void GenerateMissingNormalsAndTangents(
     }
 
     if (MissingTangents) {
-        std::vector<core::Vec3> Tan1(Vertices.size(), core::Vec3{0.0f});
-        std::vector<core::Vec3> Tan2(Vertices.size(), core::Vec3{0.0f});
+        std::vector<core::Vec3> Tangent1(Vertices.size(), core::Vec3{0.0f});
+        std::vector<core::Vec3> Tangent2(Vertices.size(), core::Vec3{0.0f});
 
         for (usize Triangle = 0; Triangle + 2 < Indices.size(); Triangle += 3) {
             const u32 I0 = Indices[Triangle + 0];
@@ -236,18 +236,18 @@ void GenerateMissingNormalsAndTangents(
             const core::Vec3 SDir = (Edge1 * DeltaUv2.y - Edge2 * DeltaUv1.y) * InverseDeterminant;
             const core::Vec3 TDir = (Edge2 * DeltaUv1.x - Edge1 * DeltaUv2.x) * InverseDeterminant;
 
-            Tan1[I0] += SDir;
-            Tan1[I1] += SDir;
-            Tan1[I2] += SDir;
+            Tangent1[I0] += SDir;
+            Tangent1[I1] += SDir;
+            Tangent1[I2] += SDir;
 
-            Tan2[I0] += TDir;
-            Tan2[I1] += TDir;
-            Tan2[I2] += TDir;
+            Tangent2[I0] += TDir;
+            Tangent2[I1] += TDir;
+            Tangent2[I2] += TDir;
         }
 
         for (usize Index = 0; Index < Vertices.size(); ++Index) {
             const core::Vec3 Normal{Vertices[Index].Normal[0], Vertices[Index].Normal[1], Vertices[Index].Normal[2]};
-            const core::Vec3 RawT = Tan1[Index];
+            const core::Vec3 RawT = Tangent1[Index];
             core::Vec3 OrthogonalTangent = RawT - Normal * glm::dot(Normal, RawT);
             const f32 LengthSquared = glm::dot(OrthogonalTangent, OrthogonalTangent);
             if (LengthSquared > 1e-8f) {
@@ -255,7 +255,7 @@ void GenerateMissingNormalsAndTangents(
                 // glTF 2.0 UV (0,0) is top-left (+V points down), whereas OpenGL normal map +Y
                 // bitangent points up (-dP/dv).
                 const f32 Handedness =
-                    (glm::dot(glm::cross(Normal, OrthogonalTangent), Tan2[Index]) > 0.0f) ? -1.0f : 1.0f;
+                    (glm::dot(glm::cross(Normal, OrthogonalTangent), Tangent2[Index]) > 0.0f) ? -1.0f : 1.0f;
                 Vertices[Index].Tangent = {OrthogonalTangent.x, OrthogonalTangent.y, OrthogonalTangent.z, Handedness};
             } else {
                 const core::Vec3 Axis =
@@ -913,11 +913,11 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
                 const asset::MorphDeltaVertexBinary& Delta =
                     Input.MorphDeltas[static_cast<usize>(TIndex) * Input.Vertices.size() + OriginalV];
                 MergedMorphDeltas[static_cast<usize>(TIndex) * MergedVertices.size() + GlobalV] = Delta;
-                const f32 Mag = std::sqrt(
+                const f32 Magnitude = std::sqrt(
                     Delta.DeltaPosition[0] * Delta.DeltaPosition[0] + Delta.DeltaPosition[1] * Delta.DeltaPosition[1] +
                     Delta.DeltaPosition[2] * Delta.DeltaPosition[2]
                 );
-                MaxMorphRadiusPadding = std::max(MaxMorphRadiusPadding, Mag);
+                MaxMorphRadiusPadding = std::max(MaxMorphRadiusPadding, Magnitude);
             }
         }
     }
@@ -932,7 +932,7 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
     if (HasExtra) {
         FinalVertexFlags |= Input.VertexFlags &
             (asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasColor0 |
-             asset::MeshVertexFlags::HasTextureCoord1 | asset::MeshVertexFlags::HasOutlineNormal);
+             asset::MeshVertexFlags::HasTextureCoordinate1 | asset::MeshVertexFlags::HasOutlineNormal);
     }
     if (HasSkin) {
         FinalVertexFlags |= asset::MeshVertexFlags::HasSkinning;
@@ -1359,13 +1359,13 @@ void DecomposeTrs(const core::Mat4& Matrix, core::Vec3& OutT, core::Quat& OutR, 
         OutS = core::Vec3{1.0f, 1.0f, 1.0f};
         return;
     }
-    core::Mat3 Rot3{Column0 / Sx, Column1 / Sy, Column2 / Sz};
-    if (glm::determinant(Rot3) < 0.0f) {
+    core::Mat3 Rotation3{Column0 / Sx, Column1 / Sy, Column2 / Sz};
+    if (glm::determinant(Rotation3) < 0.0f) {
         Sx = -Sx;
-        Rot3[0] = -Rot3[0];
+        Rotation3[0] = -Rotation3[0];
     }
     OutS = core::Vec3{Sx, Sy, Sz};
-    OutR = glm::normalize(glm::quat_cast(Rot3));
+    OutR = glm::normalize(glm::quat_cast(Rotation3));
 }
 
 // Index of Name in AnimationData.ChannelTargetNames (added when missing); 0xFFFF when empty or full.
@@ -2190,7 +2190,7 @@ bool GltfCookJob::CookMesh(usize MeshIndex) {
             MeshIn.VertexFlags |= asset::MeshVertexFlags::HasColor0;
         }
         if (AnyHasUv1) {
-            MeshIn.VertexFlags |= asset::MeshVertexFlags::HasTextureCoord1;
+            MeshIn.VertexFlags |= asset::MeshVertexFlags::HasTextureCoordinate1;
         }
     }
     if (AnyHasSkin) {

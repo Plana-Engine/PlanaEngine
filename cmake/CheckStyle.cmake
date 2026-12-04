@@ -94,8 +94,10 @@ set(BANNED_ABBREVIATIONS
     "Arb|AntiRollBar"
     "Arr|Array"
     "Att|Attachment"
+    "Atten|Attenuation"
     "Attr|Attribute"
     "Attrs|Attributes"
+    "Atts|Attachments"
     "Aux|Auxiliary"
     "Avail|Available"
     "Avg|Average"
@@ -177,6 +179,7 @@ set(BANNED_ABBREVIATIONS
     "Lin|Linear"
     "Lo|Low"
     "Loc|Location"
+    "Mag|Magnitude"
     "Mat|Matrix or Material"
     "Mats|Matrices"
     "Mem|Memory"
@@ -196,7 +199,7 @@ set(BANNED_ABBREVIATIONS
     "Opt|Optional or Option"
     "Opts|Options"
     "Orig|Original"
-    "Ortho|Orthogonal"
+    "Ortho|Orthogonal or Orthographic"
     "Perf|Performance"
     "Perp|Perpendicular"
     "Phys|Physics"
@@ -215,10 +218,12 @@ set(BANNED_ABBREVIATIONS
     "Recv|Receive"
     "Rel|Relative"
     "Rem|Remainder or Remaining"
+    "Ren|Renderer"
     "Req|Request"
     "Res|Result, Resource or Resolution"
     "Resp|Response"
     "Rg|RenderGraph"
+    "Rng|Random (a random engine) or Range"
     "Rot|Rotation"
     "Rw|ReadWrite"
     "Samp|Sampler"
@@ -233,12 +238,13 @@ set(BANNED_ABBREVIATIONS
     "Skel|Skeleton"
     "Sock|Socket"
     "Spec|Specular or Specification"
+    "Sph|Sphere"
     "Sq|Squared"
     "Src|Source"
     "Str|String"
     "Susp|Suspension"
     "Sys|System"
-    "Tan|Tangent"
+    "Tan|Tangent for a tangent vector, or name the ratio for tan() of an angle (HalfFovSlope)"
     "Tbl|Table"
     "Tel|Telemetry"
     "Temp|Temporary"
@@ -246,10 +252,12 @@ set(BANNED_ABBREVIATIONS
     "Tgt|Target"
     "Thresh|Threshold"
     "Tls|ThreadLocal"
+    "Tmp|Temporary"
     "Topo|Topology"
     "Trans|Transform, Translation or Transition"
     "Tri|Triangle"
     "Tris|Triangles"
+    "Txt|Text"
     "Uni|Uniform"
     "Unres|Unresolved"
     "Util|Utility"
@@ -270,17 +278,15 @@ set(BANNED_ABBREVIATIONS
 )
 # Third-party API names that contain a banned word; our own names never go here.
 set(EXTERNAL_NAMES
-    "CalculateConstraintIndexToBodyIdxPair" "Init" "LengthSq" "TempAllocator" "TempAllocatorImpl" "Vec3Arg" "RVec3Arg"
-    "QuatArg" "ColorArg"  # Jolt
+    "CalculateConstraintIndexToBodyIdxPair" "Init" "LengthSq" "TempAllocator" "TempAllocatorImpl"  # Jolt
     "GetContentRegionAvail" "SetNextWindowPos" "ImDrawCmd" "ImDrawVert"  # Dear ImGui
     "CmdBuffer" "CmdLists" "CmdListsCount" "DisplayPos" "ElemCount" "GetTexID" "IdxBuffer" "IdxOffset" "SetTexID"
     "TotalIdxCount" "TotalVtxCount" "VtxBuffer" "VtxOffset" "WorkPos"  # Dear ImGui members
-    "SDL_Init" "SDL_InitSubSystem"  # SDL
     "SampleCmpLevelZero"  # Slang texture method
     "SessionDesc" "TargetDesc" "SlangGlobalSessionDesc"  # Slang
     "TracyCZoneCtx"  # Tracy
     "MultiByteToWideChar" "WideCharToMultiByte" "InitializeProcThreadAttributeList" "UpdateProcThreadAttribute"
-    "DeleteProcThreadAttributeList"  # Win32
+    "DeleteProcThreadAttributeList" "WinSock2"  # Win32
     "RelWithDebInfo"  # CMake build type
     "UniVRM"  # VRM's Unity importer
 )
@@ -291,8 +297,11 @@ foreach(ENTRY IN LISTS BANNED_ABBREVIATIONS)
     list(APPEND BANNED_WORDS "${WORD}")
 endforeach()
 list(JOIN BANNED_WORDS "|" BANNED_ALTERNATION)
-# The word starts the name or follows a lower-case letter/digit, and ends the name or precedes a capital or '_'.
-set(BANNED_NAME_REGEX "^([A-Za-z0-9_]*[a-z0-9_])?(${BANNED_ALTERNATION})([A-Z_][A-Za-z0-9_]*)?$")
+# The word starts the name or follows a lower-case letter/digit, and ends the name or precedes a capital, digit or '_'
+# (`Idx0` is caught like `Idx`). Math type names (`Vec3`, `Mat4`, Jolt `Mat44`) and colour standards (`Rec709`) are
+# whole words, so they are replaced by '_' before the check.
+set(BANNED_NAME_REGEX "^([A-Za-z0-9_]*[a-z0-9_])?(${BANNED_ALTERNATION})([A-Z0-9_][A-Za-z0-9_]*)?$")
+set(WHOLE_WORD_REGEX "(Vec|Mat)[2-4]+|Rec(709|2020)")
 set(ABBREVIATION_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES SLANG_FILES)
     file(READ "${FILE_PATH}" FILE_TEXT)
@@ -306,11 +315,12 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES SLANG_FILES)
         if(HIT IN_LIST EXTERNAL_NAMES)
             continue()
         endif()
+        string(REGEX REPLACE "${WHOLE_WORD_REGEX}" "_" CHECKED_NAME "${HIT}")
         foreach(ENTRY IN LISTS BANNED_ABBREVIATIONS)
             string(REPLACE "|" ";" ENTRY_PARTS "${ENTRY}")
             list(GET ENTRY_PARTS 0 WORD)
             list(GET ENTRY_PARTS 1 REPLACEMENT)
-            if(HIT MATCHES "^([A-Za-z0-9_]*[a-z0-9_])?${WORD}([A-Z_][A-Za-z0-9_]*)?$")
+            if(CHECKED_NAME MATCHES "^([A-Za-z0-9_]*[a-z0-9_])?${WORD}([A-Z0-9_][A-Za-z0-9_]*)?$")
                 file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
                 list(APPEND ABBREVIATION_ERRORS "  - ${REL_PATH}: ${HIT} (write ${REPLACEMENT} instead of ${WORD})")
             endif()
@@ -321,7 +331,11 @@ if(ABBREVIATION_ERRORS)
     string(JOIN "\n" ABBREVIATION_TEXT ${ABBREVIATION_ERRORS})
     message(FATAL_ERROR
         "Identifiers use an abbreviation (AGENTS.md rule `names`). Spell the word out:\n"
-        "${ABBREVIATION_TEXT}")
+        "${ABBREVIATION_TEXT}\n"
+        "Where the hint lists several words, pick the one the name means; do not respell the short form (`Indx`). "
+        "A name that belongs to a third-party API (Jolt, ImGui, SDL, Slang, Vulkan, Win32, ...) must keep its "
+        "spelling: add it to EXTERNAL_NAMES in cmake/CheckStyle.cmake instead of renaming it, because some of that "
+        "code (DevTools, Win32) only compiles on Windows.")
 endif()
 
 if(DEFINED CLANG_FORMAT_EXE AND EXISTS "${CLANG_FORMAT_EXE}" AND ALL_CODE_FILES AND CLANG_FORMAT_REQUIRED_MAJOR)

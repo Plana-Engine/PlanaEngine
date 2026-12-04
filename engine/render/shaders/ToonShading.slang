@@ -95,10 +95,10 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         FaceForward = normalize(Instance.FaceForward.xyz);
         FaceRight = normalize(Instance.FaceRight.xyz);
         if (IsFaceLike) {
-            float3 Sph = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
-            float SphLength = length(Sph);
-            if (SphLength > 1e-4) {
-                N = normalize(lerp(N, Sph / SphLength, saturate(Globals.ToonFaceParams.y)));
+            float3 SphereOffset = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
+            float SphereOffsetLength = length(SphereOffset);
+            if (SphereOffsetLength > 1e-4) {
+                N = normalize(lerp(N, SphereOffset / SphereOffsetLength, saturate(Globals.ToonFaceParams.y)));
             }
         }
     }
@@ -293,10 +293,11 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     //        the character, and skin keeps even less of the surrounding hue. ---
     float3 IndirectN = N;
     if (HasFaceFrame && (IsFaceLike || Role == PartRoleHair)) {
-        float3 Sph = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
-        float SphLength = length(Sph);
-        if (SphLength > 1e-4) {
-            IndirectN = normalize(lerp(IndirectN, Sph / SphLength, saturate(Globals.ToonIndirectParams.y)));
+        float3 SphereOffset = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
+        float SphereOffsetLength = length(SphereOffset);
+        if (SphereOffsetLength > 1e-4) {
+            IndirectN =
+                normalize(lerp(IndirectN, SphereOffset / SphereOffsetLength, saturate(Globals.ToonIndirectParams.y)));
         }
     }
     float3 PulledN = lerp(IndirectN, S.V, saturate(Globals.ToonIndirectParams.x));

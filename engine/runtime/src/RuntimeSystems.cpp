@@ -262,7 +262,7 @@ bool Runtime::RegisterEngineSystems() {
             if (!IsWorldScene()) {
                 return;
             }
-            core::WorldPos64 ViewerPosition{0.0, 0.0, 0.0};
+            core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
             bool FoundViewer = false;
             Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
                 [&](world::EntityId /*CameraEntity*/,

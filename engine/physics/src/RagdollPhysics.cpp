@@ -288,15 +288,15 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
     core::Vec3 Column0{Matrix[0].x, Matrix[0].y, Matrix[0].z};
     core::Vec3 Column1{Matrix[1].x, Matrix[1].y, Matrix[1].z};
     core::Vec3 Column2{Matrix[2].x, Matrix[2].y, Matrix[2].z};
-    const f32 Len0 = glm::length(Column0);
-    const f32 Len1 = glm::length(Column1);
-    const f32 Len2 = glm::length(Column2);
-    if (Len0 <= 1e-5f || Len1 <= 1e-5f || Len2 <= 1e-5f) {
+    const f32 Length0 = glm::length(Column0);
+    const f32 Length1 = glm::length(Column1);
+    const f32 Length2 = glm::length(Column2);
+    if (Length0 <= 1e-5f || Length1 <= 1e-5f || Length2 <= 1e-5f) {
         return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
-    Column0 /= Len0;
-    Column1 /= Len1;
-    Column2 /= Len2;
+    Column0 /= Length0;
+    Column1 /= Length1;
+    Column2 /= Length2;
     const core::Mat3 RotationMatrix{Column0, Column1, Column2};
     return SafeNormalizeQuat(glm::quat_cast(RotationMatrix));
 }
@@ -461,7 +461,7 @@ bool PhysicsWorld::ActivateRagdoll(
 
     const std::string ProfileName = (Ragdoll != nullptr) ? Ragdoll->TuningProfile : "default";
     const RagdollTuningParams& Tuning = Impl->RagdollTuning.GetProfile(ProfileName);
-    const core::WorldPos64 EntityOrigin = Transform->Position;
+    const core::WorldPosition64 EntityOrigin = Transform->Position;
     const core::Quat EntityRotation = SafeNormalizeQuat(Transform->Rotation);
     const core::Vec3 AbsoluteScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.01f});
 
@@ -510,8 +510,8 @@ bool PhysicsWorld::ActivateRagdoll(
 
     struct ResolvedLimbFrame {
         i32 SkeletonJointIndex = -1;
-        core::WorldPos64 StartWorld{};
-        core::WorldPos64 EndWorld{};
+        core::WorldPosition64 StartWorld{};
+        core::WorldPosition64 EndWorld{};
         core::Quat WorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
         core::Quat CharacterFromTPoseWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     };
@@ -749,9 +749,9 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
     }
 
     const TrackedRagdollRecord& Record = *Found->second;
-    const core::WorldPos64 PelvisPosition = Record.LimbPoses[0].WorldPosition;
+    const core::WorldPosition64 PelvisPosition = Record.LimbPoses[0].WorldPosition;
     const core::Quat PelvisRotation = Record.LimbPoses[0].WorldRotation;
-    const core::WorldPos64 ChestPosition = Record.LimbPoses[1].WorldPosition;
+    const core::WorldPosition64 ChestPosition = Record.LimbPoses[1].WorldPosition;
 
     // Convert raw pelvis joint rotation into canonical character space (+Z forward) via T-pose
     // calibration so prone/supine classification is invariant to rig bone roll or VRM 180Y root!
@@ -774,7 +774,7 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
 
     // Snap upright root to supporting floor beneath settled pelvis.
     const f64 GroundFallbackOffset = static_cast<f64>(std::max(0.0f, Record.ActiveTuning.FallbackGroundOffsetM));
-    core::WorldPos64 GroundOrigin{PelvisPosition.X, PelvisPosition.Y - GroundFallbackOffset, PelvisPosition.Z};
+    core::WorldPosition64 GroundOrigin{PelvisPosition.X, PelvisPosition.Y - GroundFallbackOffset, PelvisPosition.Z};
     RaycastQuery FloorRay{};
     FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.85f, 0.0f});
     FloorRay.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
@@ -1004,13 +1004,17 @@ void SyncRagdollsToWorld(
             MaxAngularSpeedSquared = std::max(MaxAngularSpeedSquared, glm::dot(AngularVelocity, AngularVelocity));
         }
 
-        const core::WorldPos64 PelvisPosition = Record.LimbPoses[0].WorldPosition;
-        const core::WorldPos64 ChestPosition = Record.LimbPoses[1].WorldPosition;
+        const core::WorldPosition64 PelvisPosition = Record.LimbPoses[0].WorldPosition;
+        const core::WorldPosition64 ChestPosition = Record.LimbPoses[1].WorldPosition;
 
         // Keep ECS Transform upright under the ragdoll pelvis so CameraRig, LOD, and frustum
         // culling follow the tumbling ragdoll without wild camera roll/pitch!
         const f64 GroundFallbackOffset = static_cast<f64>(std::max(0.0f, Record.ActiveTuning.FallbackGroundOffsetM));
-        core::WorldPos64 GroundedOrigin{PelvisPosition.X, PelvisPosition.Y - GroundFallbackOffset, PelvisPosition.Z};
+        core::WorldPosition64 GroundedOrigin{
+            PelvisPosition.X,
+            PelvisPosition.Y - GroundFallbackOffset,
+            PelvisPosition.Z
+        };
         RaycastQuery FloorRay{};
         FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.75f, 0.0f});
         FloorRay.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
@@ -1101,7 +1105,7 @@ void EmitRagdollDebugDraw(
     const JoltSimulationState& Sim,
     const world::World& /*TargetWorld*/,
     world::DebugDrawBuffer& OutDebugDraw,
-    const core::WorldPos64& ViewOrigin,
+    const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
 ) {
     if (!Settings.DrawColliders || Sim.RagdollsByEntity.empty()) {

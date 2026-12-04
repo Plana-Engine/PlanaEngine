@@ -15,7 +15,7 @@ class World;
 
 // One live particle, in world space.
 struct Particle {
-    core::WorldPos64 Position{0.0, 0.0, 0.0};
+    core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
     f32 AgeSec = 0.0f;
     f32 LifetimeSec = 1.0f;
@@ -41,7 +41,7 @@ struct ParticleBurstRequest {
     u32 Count = 0;
     // False: at the emitter entity along its local +Z. True: at Position along Direction (zero = the entity's +Z).
     bool HasPlacement = false;
-    core::WorldPos64 Position{0.0, 0.0, 0.0};
+    core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Vec3 Direction{0.0f, 0.0f, 0.0f};
 };
 

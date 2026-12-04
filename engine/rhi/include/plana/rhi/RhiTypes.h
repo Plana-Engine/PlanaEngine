@@ -126,10 +126,10 @@ enum class Format : u8 {
 }
 
 enum class TextureDimension : u8 {
-    Tex2D = 0,
-    Tex2DArray = 1,
+    Texture2D = 0,
+    Texture2DArray = 1,
     TextureCube = 2,
-    Tex3D = 3,
+    Texture3D = 3,
 };
 
 enum class BufferUsage : u32 {
@@ -273,7 +273,7 @@ struct TextureDescription {
     u32 Depth = 1;
     u32 MipLevels = 1;
     u32 ArrayLayers = 1;
-    TextureDimension Dimension = TextureDimension::Tex2D;
+    TextureDimension Dimension = TextureDimension::Texture2D;
     Format PixelFormat = Format::RGBA8Unorm;
     TextureUsage Usage = TextureUsage::Sampled;
     std::string DebugName;

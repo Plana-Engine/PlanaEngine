@@ -106,7 +106,7 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     CHECK(BravoFoot->LeftFootTargetModel.y > BravoFoot->RightFootTargetModel.y + 0.12f);
 
     // 2. Move Mpfb2Human onto the 14-degree IkSlopeRamp -> verify slope normal alignment!
-    WorldRef.TryGet<world::TransformComponent>(Bravo)->Position = core::WorldPos64{-3.2, 0.38, -1.0};
+    WorldRef.TryGet<world::TransformComponent>(Bravo)->Position = core::WorldPosition64{-3.2, 0.38, -1.0};
     REQUIRE(Engine.StepFrames(12) == 12ULL);
     CHECK(std::abs(BravoFoot->LeftFootNormalModel.z) > 0.12f);
     CHECK(BravoFoot->LeftFootNormalModel.y < 0.99f);
@@ -133,18 +133,18 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
 
     HeroLookAt->Enabled = true;
     HeroLookAt->Weight = 1.0f;
-    HeroLookAt->TargetWorld = core::WorldPos64{2.5, 1.50, 2.0};
+    HeroLookAt->TargetWorld = core::WorldPosition64{2.5, 1.50, 2.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadForwardLeft = EvaluateHeadGazeDirection();
 
-    HeroLookAt->TargetWorld = core::WorldPos64{-3.5, 1.50, 2.0};
+    HeroLookAt->TargetWorld = core::WorldPosition64{-3.5, 1.50, 2.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadForwardRight = EvaluateHeadGazeDirection();
     CHECK(HeadForwardLeft.x > 0.15f);
     CHECK(HeadForwardRight.x < -0.15f);
 
     // Target directly behind character (-Z) must clamp cleanly without twisting head 180 degrees!
-    HeroLookAt->TargetWorld = core::WorldPos64{-0.4, 1.50, -5.0};
+    HeroLookAt->TargetWorld = core::WorldPosition64{-0.4, 1.50, -5.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadForwardClamped = EvaluateHeadGazeDirection();
     CHECK(HeadForwardClamped.z > -0.35f);
@@ -208,9 +208,9 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     }
 
     // 4. Enter TestCoupe -> verify Foot IK disables and Steering Wheel Hand IK rotates with steer!
-    WorldRef.TryGet<world::TransformComponent>(Coupe)->Position = core::WorldPos64{0.0, 0.66, 4.0};
+    WorldRef.TryGet<world::TransformComponent>(Coupe)->Position = core::WorldPosition64{0.0, 0.66, 4.0};
     WorldRef.TryGet<world::TransformComponent>(Coupe)->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    WorldRef.TryGet<world::TransformComponent>(Hero)->Position = core::WorldPos64{-1.95, 0.02, 4.0};
+    WorldRef.TryGet<world::TransformComponent>(Hero)->Position = core::WorldPosition64{-1.95, 0.02, 4.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
     {
@@ -319,7 +319,7 @@ TEST_CASE(
 
         // Case A: Forward push (+Z) from upright facing +Z -> must land prone (RecoveringFront)
         // with upright yaw still facing +Z, and elbow bend/twist strictly bounded throughout!
-        Transform->Position = core::WorldPos64{BaseX, 0.05, 8.0};
+        Transform->Position = core::WorldPosition64{BaseX, 0.05, 8.0};
         Transform->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
         if (auto* Character = W.TryGet<physics::CharacterControllerComponent>(Entity)) {
             Character->State = physics::CharacterMovementState::Grounded;
@@ -385,7 +385,7 @@ TEST_CASE(
         // Wait until fully back to Inactive/Grounded, then test Case B: Backward push (-Z) ->
         // must land supine (RecoveringBack) while STILL facing +Z!
         REQUIRE(Engine.StepFrames(30) == 30ULL);
-        Transform->Position = core::WorldPos64{BaseX, 0.05, 8.0};
+        Transform->Position = core::WorldPosition64{BaseX, 0.05, 8.0};
         Transform->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
         if (auto* Character = W.TryGet<physics::CharacterControllerComponent>(Entity)) {
             Character->State = physics::CharacterMovementState::Grounded;
@@ -451,7 +451,7 @@ TEST_CASE(
     // 1. Verify PhysicsLayer::Hitbox responds to explicit Hitbox raycasts while never blocking
     // rigid-body simulation or StaticWorld/Character queries!
     const world::EntityId HitboxEntity = WorldRef.CreateEntity("HeadHitbox");
-    WorldRef.AddOrReplace<world::TransformComponent>(HitboxEntity).Position = core::WorldPos64{8.0, 2.0, 0.0};
+    WorldRef.AddOrReplace<world::TransformComponent>(HitboxEntity).Position = core::WorldPosition64{8.0, 2.0, 0.0};
     auto& HitboxRigidBody = WorldRef.AddOrReplace<physics::RigidBodyComponent>(HitboxEntity);
     HitboxRigidBody.MotionKind = physics::BodyMotionKind::Kinematic;
     HitboxRigidBody.Layer = physics::PhysicsLayer::Hitbox;
@@ -460,7 +460,7 @@ TEST_CASE(
     HitboxCollider.Radius = 0.35f;
 
     const world::EntityId FallingProp = WorldRef.CreateEntity("FallingPropThroughHitbox");
-    WorldRef.AddOrReplace<world::TransformComponent>(FallingProp).Position = core::WorldPos64{8.0, 3.0, 0.0};
+    WorldRef.AddOrReplace<world::TransformComponent>(FallingProp).Position = core::WorldPosition64{8.0, 3.0, 0.0};
     auto& PropRigidBody = WorldRef.AddOrReplace<physics::RigidBodyComponent>(FallingProp);
     PropRigidBody.MotionKind = physics::BodyMotionKind::Dynamic;
     PropRigidBody.Layer = physics::PhysicsLayer::DynamicProp;
@@ -471,7 +471,7 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
     physics::RaycastQuery DefaultRay{};
-    DefaultRay.Origin = core::WorldPos64{8.0, 2.0, -2.0};
+    DefaultRay.Origin = core::WorldPosition64{8.0, 2.0, -2.0};
     DefaultRay.Direction = core::Vec3{0.0f, 0.0f, 1.0f};
     DefaultRay.MaxDistance = 5.0;
     DefaultRay.LayerMask =
@@ -514,8 +514,8 @@ TEST_CASE(
     }
 
     // Position Hero at [0, 0.02, 12.0] and launch unmanned TestCoupe from [0, 0.66, 2.5] at 15 m/s!
-    WorldRef.TryGet<world::TransformComponent>(Hero)->Position = core::WorldPos64{0.0, 0.02, 12.0};
-    WorldRef.TryGet<world::TransformComponent>(Coupe)->Position = core::WorldPos64{0.0, 0.66, 2.5};
+    WorldRef.TryGet<world::TransformComponent>(Hero)->Position = core::WorldPosition64{0.0, 0.02, 12.0};
+    WorldRef.TryGet<world::TransformComponent>(Coupe)->Position = core::WorldPosition64{0.0, 0.66, 2.5};
     WorldRef.TryGet<world::TransformComponent>(Coupe)->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     auto* CoupeVehicle = WorldRef.TryGet<physics::VehicleComponent>(Coupe);
     REQUIRE(CoupeVehicle != nullptr);
@@ -695,8 +695,9 @@ TEST_CASE(
     // HeroAlpha rolled, tumbled in Jolt Ragdoll, stood back up, and sprinted on foot!
     CHECK(WorldA.TryGet<physics::RagdollComponent>(HeroA)->State == physics::RagdollState::Inactive);
     CHECK(
-        WorldA.TryGet<world::TransformComponent>(HeroA)->Position.DistanceSquaredTo(core::WorldPos64{0.0, 0.0, 0.0}) >
-        25.0
+        WorldA.TryGet<world::TransformComponent>(HeroA)->Position.DistanceSquaredTo(
+            core::WorldPosition64{0.0, 0.0, 0.0}
+        ) > 25.0
     );
 
     f64 MaxPositionError = 0.0;

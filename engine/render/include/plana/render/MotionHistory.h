@@ -50,7 +50,7 @@ public:
 
 private:
     struct CachedTransform {
-        core::WorldPos64 Position{0.0, 0.0, 0.0};
+        core::WorldPosition64 Position{0.0, 0.0, 0.0};
         core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
         core::Vec3 Scale{1.0f, 1.0f, 1.0f};
     };

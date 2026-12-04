@@ -141,8 +141,8 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
     auto& State = *OwnerDevice->Impl;
 
-    std::vector<VkRenderingAttachmentInfo> ColorAtts;
-    ColorAtts.reserve(Info.ColorAttachments.size());
+    std::vector<VkRenderingAttachmentInfo> NativeColorAttachments;
+    NativeColorAttachments.reserve(Info.ColorAttachments.size());
     for (const RenderAttachment& Attachment : Info.ColorAttachments) {
         TextureSlot* Slot = State.FindTextureMutable(Attachment.Texture);
         PLANA_ASSERT(Slot != nullptr, "Invalid color attachment TextureHandle");
@@ -150,7 +150,7 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
             continue;
         }
         const bool NeedsSubView = Attachment.UseSubresource || Attachment.MipLevel > 0 || Attachment.ArrayLayer > 0 ||
-            Slot->Description.Dimension != TextureDimension::Tex2D;
+            Slot->Description.Dimension != TextureDimension::Texture2D;
         const VkImageView TargetView = NeedsSubView
             ? Slot->GetOrCreateSubView(State.LogicalDevice, Attachment.MipLevel, Attachment.ArrayLayer)
             : Slot->View;
@@ -165,7 +165,7 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
         NativeAttachment.clearValue.color.float32[1] = Attachment.ClearColor.y;
         NativeAttachment.clearValue.color.float32[2] = Attachment.ClearColor.z;
         NativeAttachment.clearValue.color.float32[3] = Attachment.ClearColor.w;
-        ColorAtts.push_back(NativeAttachment);
+        NativeColorAttachments.push_back(NativeAttachment);
     }
 
     VkRenderingAttachmentInfo DepthAttachment{};
@@ -176,7 +176,7 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
         PLANA_ASSERT(DepthSlot != nullptr, "Invalid depth attachment TextureHandle");
         if (DepthSlot != nullptr) {
             const bool NeedsSubView = Info.DepthAttachment.UseSubresource || Info.DepthAttachment.MipLevel > 0 ||
-                Info.DepthAttachment.ArrayLayer > 0 || DepthSlot->Description.Dimension != TextureDimension::Tex2D;
+                Info.DepthAttachment.ArrayLayer > 0 || DepthSlot->Description.Dimension != TextureDimension::Texture2D;
             const VkImageView TargetView = NeedsSubView ? DepthSlot->GetOrCreateSubView(
                                                               State.LogicalDevice,
                                                               Info.DepthAttachment.MipLevel,
@@ -207,8 +207,8 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
     VkInfo.renderArea.offset = {.x = 0, .y = 0};
     VkInfo.renderArea.extent = {.width = Info.RenderAreaWidth, .height = Info.RenderAreaHeight};
     VkInfo.layerCount = 1;
-    VkInfo.colorAttachmentCount = static_cast<u32>(ColorAtts.size());
-    VkInfo.pColorAttachments = ColorAtts.data();
+    VkInfo.colorAttachmentCount = static_cast<u32>(NativeColorAttachments.size());
+    VkInfo.pColorAttachments = NativeColorAttachments.data();
     VkInfo.pDepthAttachment = DepthPtr;
     VkInfo.pStencilAttachment = StencilPtr;
 
@@ -558,7 +558,7 @@ void CommandList::CopyBufferToTextureSubresource(
 
     const u32 MipWidth = std::max(1u, Destination->Description.Width >> MipLevel);
     const u32 MipHeight = std::max(1u, Destination->Description.Height >> MipLevel);
-    const u32 MipDepth = (Destination->Description.Dimension == TextureDimension::Tex3D)
+    const u32 MipDepth = (Destination->Description.Dimension == TextureDimension::Texture3D)
         ? std::max(1u, Destination->Description.Depth >> MipLevel)
         : 1u;
 

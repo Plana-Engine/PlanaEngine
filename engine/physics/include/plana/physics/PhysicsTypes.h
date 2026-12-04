@@ -41,7 +41,7 @@ enum class ColliderShapeKind : u8 {
 };
 
 struct RaycastQuery {
-    core::WorldPos64 Origin{};
+    core::WorldPosition64 Origin{};
     core::Vec3 Direction{0.0f, -1.0f, 0.0f};
     f64 MaxDistance = 1000.0;
     u32 LayerMask = AllPhysicsLayersMask;
@@ -52,7 +52,7 @@ struct RaycastQuery {
 
 struct RaycastHit {
     bool Hit = false;
-    core::WorldPos64 Position{};
+    core::WorldPosition64 Position{};
     core::Vec3 Normal{0.0f, 1.0f, 0.0f};
     f64 Distance = 0.0;
     f64 Fraction = 1.0;
@@ -63,8 +63,8 @@ struct RaycastHit {
 };
 
 struct SphereSweepQuery {
-    core::WorldPos64 Start{};
-    core::WorldPos64 End{};
+    core::WorldPosition64 Start{};
+    core::WorldPosition64 End{};
     f32 Radius = 0.25f;
     u32 LayerMask = AllPhysicsLayersMask;
     bool IgnoreTriggers = true;
@@ -73,8 +73,8 @@ struct SphereSweepQuery {
 };
 
 struct CapsuleSweepQuery {
-    core::WorldPos64 Start{};
-    core::WorldPos64 End{};
+    core::WorldPosition64 Start{};
+    core::WorldPosition64 End{};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     f32 HalfHeight = 0.55f;
     f32 Radius = 0.35f;
@@ -86,8 +86,8 @@ struct CapsuleSweepQuery {
 
 struct SweepHit {
     bool Hit = false;
-    core::WorldPos64 CentroidAtHit{};
-    core::WorldPos64 ContactPoint{};
+    core::WorldPosition64 CentroidAtHit{};
+    core::WorldPosition64 ContactPoint{};
     core::Vec3 Normal{0.0f, 1.0f, 0.0f};
     f64 Fraction = 1.0;
     world::EntityId Entity{};
@@ -98,7 +98,7 @@ struct SweepHit {
 struct CollisionContactEvent {
     world::EntityId EntityA{};
     world::EntityId EntityB{};
-    core::WorldPos64 ContactPoint{};
+    core::WorldPosition64 ContactPoint{};
     core::Vec3 WorldNormal{0.0f, 1.0f, 0.0f};
     f32 NormalImpulse = 0.0f;
     f32 RelativeSpeed = 0.0f;

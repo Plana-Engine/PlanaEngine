@@ -5,11 +5,11 @@
 
 namespace plana::render {
 
-// Camera state anchored in 64-bit world space (WorldPos64).
+// Camera state anchored in 64-bit world space (WorldPosition64).
 // View matrix is always constructed around camera-relative (0, 0, 0) in float32 to eliminate
 // large-world floating-point jitter across open-world coordinates.
 struct CameraData {
-    core::WorldPos64 WorldOrigin{0.0, 1.6, 3.6};
+    core::WorldPosition64 WorldOrigin{0.0, 1.6, 3.6};
     core::Vec3 Forward = glm::normalize(core::Vec3{0.0f, -0.40f, -1.0f});
     core::Vec3 Up{0.0f, 1.0f, 0.0f};
     f32 FovYRadians = glm::radians(55.0f);

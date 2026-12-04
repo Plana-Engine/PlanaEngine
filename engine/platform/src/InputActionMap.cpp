@@ -472,17 +472,17 @@ core::Vec2 InputActionMap::ApplyStickDeadzoneAndCurve(
         RawStick.y = SignY * (std::abs(RawStick.y) - SafeAxial) / (1.0f - SafeAxial);
     }
 
-    const f32 Mag = glm::length(RawStick);
+    const f32 Magnitude = glm::length(RawStick);
     const f32 SafeRadial = std::clamp(RadialDeadzone, 0.0f, 0.85f);
-    if (Mag <= SafeRadial || Mag <= 1e-6f) {
+    if (Magnitude <= SafeRadial || Magnitude <= 1e-6f) {
         return core::Vec2{0.0f, 0.0f};
     }
 
-    const core::Vec2 Direction = RawStick / Mag;
-    const f32 Rescaled = std::clamp((Mag - SafeRadial) / (1.0f - SafeRadial), 0.0f, 1.0f);
+    const core::Vec2 Direction = RawStick / Magnitude;
+    const f32 Rescaled = std::clamp((Magnitude - SafeRadial) / (1.0f - SafeRadial), 0.0f, 1.0f);
     const f32 SafeExponent = std::clamp(Exponent, 0.25f, 4.0f);
-    const f32 CurvedMag = std::pow(Rescaled, SafeExponent);
-    return Direction * CurvedMag;
+    const f32 CurvedMagnitude = std::pow(Rescaled, SafeExponent);
+    return Direction * CurvedMagnitude;
 }
 
 f32 InputActionMap::ApplyTriggerDeadzone(f32 RawTrigger, f32 Deadzone) noexcept {

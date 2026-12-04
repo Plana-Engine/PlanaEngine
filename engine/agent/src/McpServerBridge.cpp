@@ -20,7 +20,7 @@ constexpr const char* AgentConventionText =
     "PlanaEngine axis convention: right-handed, +Y up, units in meters. Every entity, cameras included, faces its "
     "local +Z axis; its right is local -X and its up is local +Y. 'In front of X by 2 m' = X.position + 2 * "
     "(X.rotation * (0, 0, 1)). Rotations are quaternions [w, x, y, z]; a yaw of +90 deg about +Y turns +Z toward +X. "
-    "look_at turns local +Z toward the target. Positions are WorldPos64 [x, y, z] in meters. A SpotLight shines "
+    "look_at turns local +Z toward the target. Positions are WorldPosition64 [x, y, z] in meters. A SpotLight shines "
     "along its entity's local +Z (aim it with look_at); a PointLight lights every direction within range_m. "
     "Light units are physical (lux / lumens / nits): DirectionalLight.illuminance_lux (direct sun ~ 100000, "
     "moonlight ~ 0.3), PointLight / SpotLight.intensity_lm (60 W bulb ~ 800, stage moving head ~ 30000; a spot's "

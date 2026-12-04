@@ -123,9 +123,9 @@ void HashCombinePod(u64& Seed, const ValueType& Value) noexcept {
 }
 
 [[nodiscard]] bool TransformDiffers(
-    const core::WorldPos64& PositionA,
+    const core::WorldPosition64& PositionA,
     const core::Quat& RotationA,
-    const core::WorldPos64& PositionB,
+    const core::WorldPosition64& PositionB,
     const core::Quat& RotationB
 ) noexcept {
     if (PositionA.DistanceSquaredTo(PositionB) > 1e-10) {
@@ -253,16 +253,16 @@ struct ColliderMeshGeometry {
                     const usize TriangleCount = Geometry.Indices.size() / 3u;
                     Triangles.reserve(TriangleCount);
                     for (usize TriangleIndex = 0; TriangleIndex < TriangleCount; ++TriangleIndex) {
-                        const u32 Idx0 = Geometry.Indices[TriangleIndex * 3u + 0u];
-                        const u32 Idx1 = Geometry.Indices[TriangleIndex * 3u + 1u];
-                        const u32 Idx2 = Geometry.Indices[TriangleIndex * 3u + 2u];
-                        if (Idx0 >= Geometry.Positions.size() || Idx1 >= Geometry.Positions.size() ||
-                            Idx2 >= Geometry.Positions.size()) {
+                        const u32 Index0 = Geometry.Indices[TriangleIndex * 3u + 0u];
+                        const u32 Index1 = Geometry.Indices[TriangleIndex * 3u + 1u];
+                        const u32 Index2 = Geometry.Indices[TriangleIndex * 3u + 2u];
+                        if (Index0 >= Geometry.Positions.size() || Index1 >= Geometry.Positions.size() ||
+                            Index2 >= Geometry.Positions.size()) {
                             continue;
                         }
-                        const core::Vec3 V0 = Geometry.Positions[Idx0] * AbsoluteScale;
-                        const core::Vec3 V1 = Geometry.Positions[Idx1] * AbsoluteScale;
-                        const core::Vec3 V2 = Geometry.Positions[Idx2] * AbsoluteScale;
+                        const core::Vec3 V0 = Geometry.Positions[Index0] * AbsoluteScale;
+                        const core::Vec3 V1 = Geometry.Positions[Index1] * AbsoluteScale;
+                        const core::Vec3 V2 = Geometry.Positions[Index2] * AbsoluteScale;
                         Triangles.emplace_back(
                             JPH::Float3(V0.x, V0.y, V0.z),
                             JPH::Float3(V1.x, V1.y, V1.z),
@@ -334,7 +334,7 @@ struct ColliderMeshGeometry {
 
 void DrawWireCircle(
     world::DebugDrawBuffer& OutDebug,
-    const core::WorldPos64& Center,
+    const core::WorldPosition64& Center,
     const core::Vec3& AxisA,
     const core::Vec3& AxisB,
     f32 Radius,
@@ -430,9 +430,9 @@ void WorldContactListener::OnContactAdded(
     SurfaceType SurfA = ExtractMaterialSurface(Body1.GetShape()->GetMaterial(Manifold.mSubShapeID1));
     SurfaceType SurfB = ExtractMaterialSurface(Body2.GetShape()->GetMaterial(Manifold.mSubShapeID2));
 
-    const JPH::Vec3 Vel1 = Body1.GetPointVelocity(ContactPosition);
-    const JPH::Vec3 Vel2 = Body2.GetPointVelocity(ContactPosition);
-    const core::Vec3 RelativeVelocity = FromJoltVec3(Vel1 - Vel2);
+    const JPH::Vec3 Velocity1 = Body1.GetPointVelocity(ContactPosition);
+    const JPH::Vec3 Velocity2 = Body2.GetPointVelocity(ContactPosition);
+    const core::Vec3 RelativeVelocity = FromJoltVec3(Velocity1 - Velocity2);
     const f32 ClosingSpeed = std::max(0.0f, glm::dot(RelativeVelocity, Normal));
 
     f32 InverseMassSum = 0.0f;
@@ -1059,7 +1059,7 @@ void PhysicsWorld::SyncToWorld(world::World& TargetWorld) {
         JPH::RVec3 JoltPosition{};
         JPH::Quat JoltRotation{};
         BodyInterface.GetPositionAndRotation(Record.BodyId, JoltPosition, JoltRotation);
-        const core::WorldPos64 NewPosition = FromJoltRVec3(JoltPosition);
+        const core::WorldPosition64 NewPosition = FromJoltRVec3(JoltPosition);
         const core::Quat NewRotation = FromJoltQuat(JoltRotation);
 
         if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
@@ -1342,7 +1342,7 @@ void PhysicsWorld::AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseN
 void PhysicsWorld::AddImpulseAtPosition(
     world::EntityId Entity,
     const core::Vec3& ImpulseNs,
-    const core::WorldPos64& Point
+    const core::WorldPosition64& Point
 ) {
     if (!IsInitialized() || !Entity.IsValid()) {
         return;
@@ -1464,7 +1464,7 @@ void PhysicsWorld::ActivateBody(world::EntityId Entity) {
 
 void PhysicsWorld::TeleportCharacter(
     world::EntityId Entity,
-    const core::WorldPos64& Position,
+    const core::WorldPosition64& Position,
     const core::Quat& Rotation,
     bool ZeroVelocity
 ) {
@@ -1498,7 +1498,7 @@ std::span<const CollisionContactEvent> PhysicsWorld::GetLastStepContacts() const
 void PhysicsWorld::EmitDebugDraw(
     const world::World& TargetWorld,
     world::DebugDrawBuffer& OutDebugDraw,
-    const core::WorldPos64& ViewOrigin,
+    const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
 ) const {
     if (!IsInitialized()) {
@@ -1529,7 +1529,7 @@ void PhysicsWorld::EmitDebugDraw(
             }
 
             const core::Vec3 AbsoluteScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.001f});
-            const core::WorldPos64 ShapeCenter =
+            const core::WorldPosition64 ShapeCenter =
                 Transform->Position.Translated(Transform->Rotation * (Collider->LocalOffset * AbsoluteScale));
             const core::Quat ShapeRotation = glm::normalize(Transform->Rotation * Collider->LocalRotation);
 
@@ -1556,8 +1556,8 @@ void PhysicsWorld::EmitDebugDraw(
                         const core::Vec3 UpAxis = ShapeRotation * core::Vec3{0.0f, 1.0f, 0.0f};
                         const core::Vec3 RightAxis = ShapeRotation * core::Vec3{1.0f, 0.0f, 0.0f};
                         const core::Vec3 ForwardAxis = ShapeRotation * core::Vec3{0.0f, 0.0f, 1.0f};
-                        const core::WorldPos64 Top = ShapeCenter.Translated(UpAxis * HalfH);
-                        const core::WorldPos64 Bot = ShapeCenter.Translated(-UpAxis * HalfH);
+                        const core::WorldPosition64 Top = ShapeCenter.Translated(UpAxis * HalfH);
+                        const core::WorldPosition64 Bot = ShapeCenter.Translated(-UpAxis * HalfH);
                         DrawWireCircle(OutDebugDraw, Top, RightAxis, ForwardAxis, Rad, WireColor, 14);
                         DrawWireCircle(OutDebugDraw, Bot, RightAxis, ForwardAxis, Rad, WireColor, 14);
                         OutDebugDraw
