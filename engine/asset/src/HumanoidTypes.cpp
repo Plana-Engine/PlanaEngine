@@ -5,6 +5,7 @@
 #include <cmath>
 #include <nlohmann/json.hpp>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonRead.h"
 
@@ -188,39 +189,22 @@ constexpr std::array<BoneMetaEntry, HumanoidBoneCount> BoneTable = {{
 constexpr bool EqualsAlnumIgnoreCase(std::string_view Lhs, std::string_view Rhs) noexcept {
     usize IndexA = 0;
     usize IndexB = 0;
-    const auto IsAsciiAlnum = [](char Ch) constexpr noexcept {
-        return (Ch >= '0' && Ch <= '9') || (Ch >= 'A' && Ch <= 'Z') || (Ch >= 'a' && Ch <= 'z');
-    };
-    const auto ToLowerAscii = [](char Ch) constexpr noexcept {
-        return (Ch >= 'A' && Ch <= 'Z') ? static_cast<char>(Ch - 'A' + 'a') : Ch;
-    };
     while (true) {
-        while (IndexA < Lhs.size() && !IsAsciiAlnum(Lhs[IndexA])) {
+        while (IndexA < Lhs.size() && !core::IsAsciiLetterOrDigit(Lhs[IndexA])) {
             ++IndexA;
         }
-        while (IndexB < Rhs.size() && !IsAsciiAlnum(Rhs[IndexB])) {
+        while (IndexB < Rhs.size() && !core::IsAsciiLetterOrDigit(Rhs[IndexB])) {
             ++IndexB;
         }
         if (IndexA == Lhs.size() || IndexB == Rhs.size()) {
             return IndexA == Lhs.size() && IndexB == Rhs.size();
         }
-        if (ToLowerAscii(Lhs[IndexA]) != ToLowerAscii(Rhs[IndexB])) {
+        if (core::ToLowerAscii(Lhs[IndexA]) != core::ToLowerAscii(Rhs[IndexB])) {
             return false;
         }
         ++IndexA;
         ++IndexB;
     }
-}
-
-std::string NormalizeTokenLower(std::string_view Raw) {
-    std::string Out;
-    Out.reserve(Raw.size());
-    for (const char Ch : Raw) {
-        if (std::isalnum(static_cast<unsigned char>(Ch)) != 0) {
-            Out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(Ch))));
-        }
-    }
-    return Out;
 }
 
 bool ParseQuatWxyzJson(const nlohmann::json& Array, core::Quat& OutQuat) {
@@ -768,11 +752,7 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
         if (const usize Pipe = Name.rfind('|'); Pipe != std::string::npos) {
             Name = Name.substr(Pipe + 1u);
         }
-        std::string Lower;
-        Lower.reserve(Name.size());
-        for (const char Ch : Name) {
-            Lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(Ch))));
-        }
+        std::string Lower = core::ToLowerAscii(Name);
         if (Lower.starts_with("def-") || Lower.starts_with("org-") || Lower.starts_with("mch-")) {
             Lower = Lower.substr(4u);
         }
@@ -800,7 +780,7 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
         } else if (Lower.size() > 2u && (Lower.ends_with(".r") || Lower.ends_with("_r"))) {
             Lower = "right" + Lower.substr(0u, Lower.size() - 2u);
         }
-        return NormalizeTokenLower(Lower);
+        return core::ToLowerAsciiLettersAndDigits(Lower);
     };
 
     auto MatchBoneToken = [](std::string_view Clean) -> HumanoidBoneId {
