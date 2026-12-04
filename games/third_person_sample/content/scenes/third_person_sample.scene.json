@@ -641,16 +641,16 @@
           "is_trigger": false,
           "local_offset": [0.0, 0.0, 0.0],
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "mesh_asset_path": "",
+          "mesh_asset_path": "engine://primitives/ramp",
           "radius": 0.5,
           "restitution_override": -1.0,
-          "shape": "Box",
+          "shape": "ConvexHull",
           "surface": "Concrete"
         },
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
+          "mesh_asset_path": "engine://primitives/ramp",
           "shading_override": "FromMaterial",
           "tint_color": [0.78, 0.79, 0.81, 1.0],
           "uv_scale": [1.0, 1.0],
@@ -661,9 +661,9 @@
           "local_offset": [0.0, 0.0, 0.0],
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [7.0, 0.5, 10.3485],
-          "rotation": [0.9848078, 0.1736482, 0.0, 0.0],
-          "scale": [3.0, 0.2, 3.5086]
+          "position": [7.0, 0.6, 10.3485],
+          "rotation": [0.0, 0.0, 1.0, 0.0],
+          "scale": [3.0, 1.2, 3.297]
         }
       }
     },

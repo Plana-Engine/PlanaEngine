@@ -73,13 +73,15 @@ const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
     static const core::TypeDescriptor Desc =
         core::TypeBuilder<StaticMeshComponent>(
             "StaticMesh",
-            "Static mesh renderer (cooked mesh / glTF prefab key or engine://primitives/box|sphere|plane)"
+            "Static mesh renderer (cooked mesh / glTF prefab key or a built-in engine://primitives/<shape>)"
         )
             .Field(
                 "MeshAssetPath",
                 &StaticMeshComponent::MeshAssetPath,
                 core::FieldFlags::Default | core::FieldFlags::Replicated,
-                "Cooked mesh/model key, .passet path, or built-in engine://primitives/box|sphere|plane"
+                "Cooked mesh/model key, .passet path, or built-in engine://primitives/<shape> with <shape> = box, "
+                "sphere, "
+                "plane, capsule, cylinder, cone or ramp"
             )
             .Field(
                 "MaterialOverridePath",

@@ -310,7 +310,7 @@ flowchart TB
   - 1인칭 카메라: 장르 중립 `FirstPersonCamera` 컴포넌트를 `plana::runtime` 카메라 리그에 추가(눈 높이 오프셋, 피치 제한, 감도는 `Tuning` 프로필). 총은 카메라를 따라가는 메시로 시작하고, 벽 파고듦을 막는 별도 FOV 뷰모델 패스는 필요해질 때 넣습니다.
   - 조준점: 런타임 오버레이에 최소 2D 그리기(선·사각형)를 열어 쓰고, 메뉴·HUD 체계는 M11 `RmlUi`에서 다시 만듭니다.
   - 효과음: 게임 모듈이 고정 틱에서 "이 소리를 재생해" 요청을 남기고 오디오가 프레임에서 처리하는 단발 사운드 API. 없으면 무음으로 시작합니다.
-  - 블럭·코스·총은 엔진 내장 도형(`engine://primitives/box` 등)과 씬 생성 스크립트로 만듭니다.
+  - 블럭·코스·총은 엔진 내장 도형(`engine://primitives/box`·`sphere`·`plane`·`capsule`·`cylinder`·`cone`·`ramp`)과 씬 생성 스크립트로 만듭니다.
 - **검증 항목**
   - 실행기에서 두 샘플을 Debug 빌드로 열어 기준 PC 60 FPS 유지, Release Headless 1080p 성능 게이트 통과
   - AI 직접 플레이: 에이전트가 MCP `sim.step` 입력만으로 First Person Sample에서 블럭을 쏘아 위치가 바뀌는 것을, Third Person Sample에서 점프로 높은 발판에 오르는 것을 확인하는 자동 테스트

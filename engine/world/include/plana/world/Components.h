@@ -86,7 +86,7 @@ enum class ShadingModelOverride : u8 {
 };
 
 // Static mesh renderer: a cooked mesh / glTF model prefab key, or a built-in engine primitive
-// (engine://primitives/box, sphere, plane; see plana/render/ProceduralGeometry.h).
+// (engine://primitives/box, sphere, plane, capsule, cylinder, cone, ramp; see plana/asset/BuiltinPrimitives.h).
 struct StaticMeshComponent {
     std::string MeshAssetPath;
     std::string MaterialOverridePath;
