@@ -691,6 +691,9 @@ bool PhysicsWorld::ActivateRagdoll(
                     core::ToRadians(std::clamp(MaxBendDeg, core::Degrees{15.0f}, core::Degrees{160.0f})).Value;
                 Hinge->mMaxFrictionTorque =
                     std::max(0.0f, Tuning.JointMaxFrictionTorqueNm * std::clamp(Tuning.HingeFrictionScale, 0.0f, 2.0f));
+                // Elbows and knees take hard hits on landing: more position solver steps than the world default keep
+                // them from bending backwards past the limit for a tick.
+                Hinge->mNumPositionStepsOverride = 6;
                 Part.mToParent = Hinge;
             }
         }
