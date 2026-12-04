@@ -56,241 +56,47 @@ flowchart TB
   1. **최소 사양 근사 GPU 예산**: 프레임 전체를 감싸는 GPU 타임스탬프(`renderer.last_frame_stats.gpu_frame_time_ms`)가 **6.0ms 이하**(`-MaxGpuFrameMs`, 기본 6.0)
   2. **기준 PC 실시간 하한**: 평균 프레임 벽시계 시간(`stats.avg_frame_time_ms`, CPU 시뮬레이션 + 렌더 제출 + 대기 포함) 기준 **60 FPS 이상**(`-TargetMinFps`)
 - **워밍업 제외**: 벤치마크는 `--frames 180 --warmup-frames 30`으로 실행합니다. 앞 30프레임(셰이더 컴파일·파이프라인 생성·첫 업로드 등 시작 비용, 첫 프레임 약 150ms)은 정상 실행되지만 벽시계·CPU 스테이지 집계(`total`/`avg`/`max`)에서 제외되며(`RuntimeConfig::TimingWarmupFrames`, `stats.timed_frames`), 평균이 측정 프레임 수에 따라 흔들리지 않습니다. 플레이 중 파이프라인 컴파일 히치는 이 게이트가 아닌 M7 셰이더 `Hot Reload`·M14 스트리밍 히치 검증에서 다룹니다.
-- **M6 완료 시점 실측(워밍업 30프레임 제외)**: GPU 0.16~0.88ms(M3 PBR 쇼케이스 0.16 · M3 콜로네이드 스트레스 0.22 · M5 휴머노이드 0.23 · M6 측광/역광 0.39 · M6 클로즈업 DoF 0.88), 평균 벽시계 1.4~2.7ms(M3 쇼케이스 1.36 · M6 3종 약 1.5 · M5 1.71 · M3 콜로네이드 2.68). 현재 테스트 씬은 예산 대비 여유가 매우 크므로, 이 게이트는 M7(100+ 무대 광원·볼류메트릭 빔) 이후 실질적인 회귀 감지 수단이 됩니다. CPU 전용 예산 게이트는 CPU 부하가 커지는 M11(UI·공간 음향)·M15(군중·교통) 시점에 도입합니다.
-- **Headless Hot Reload 폴링과 벤치마크**: Headless 모드는 기본으로 매 프레임 `Runtime::PollHotReload()`를 호출하고 `FileWatcher::PollChanges(ForceContentRead=true)`로 감시 파일 전체를 읽어 해시하므로 Input 스테이지 비용이 커집니다. 즉시 재로드에 의존하는 테스트(`TestWorldEcsAndScene`, `TestSpringBone`)를 위해 이 기본값은 유지하고, 벤치마크 스크립트는 `--no-hot-reload`로 감시를 끕니다. 폴링 간격은 `RuntimeConfig::HotReloadPollIntervalMs`(CLI `--hot-reload-poll-ms`)로 바꿀 수 있습니다. M6 완료 시점 실측(위)은 이 옵션 도입 전 값이라 폴링 비용이 포함돼 있습니다.
+- **벤치마크는 `--no-hot-reload`로 실행**: Headless는 기본으로 매 프레임 감시 파일 전체를 읽어 해시하므로(즉시 재로드에 기대는 테스트용) Input 스테이지 비용이 커집니다. 벤치마크 스크립트는 감시를 끄고, 폴링 간격은 `RuntimeConfig::HotReloadPollIntervalMs`(CLI `--hot-reload-poll-ms`)로 바꿀 수 있습니다. CPU 전용 예산 게이트는 CPU 부하가 커지는 M11(UI·공간 음향)·M15(군중·교통) 시점에 도입합니다.
 - CI(GitHub Actions)·Lavapipe 환경은 성능 게이트가 아닌 기능·시각 회귀(Golden Image Diff)만 판정하며, Catch2 하드웨어 GPU 예산 테스트(예: `TestCharacterRenderM6`)는 16.67ms 하한만 확인합니다.
 - 기준 하드웨어나 최소 사양 목표가 바뀌면 이 절과 스크립트 기본값을 함께 갱신하고, 이전 마일스톤 벤치마크를 다시 측정합니다.
 
 ---
 
-## M0: Foundation & AI-First Harness (완료)
-**목표**: 10초 이내 증분 빌드가 가능한 C++20 기반 코드베이스와 Headless 테스트 하네스 구축
+## 완료된 마일스톤 (M0~M8, Stage 1)
+아래는 완료 기록의 요약입니다. 각 기능의 설계와 현재 동작은 [ARCHITECTURE.md](ARCHITECTURE.md)의 해당 모듈 절이 기준이고, 자세한 경과는 git 기록에 있습니다.
 
-- **핵심 산출물**
-  - `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json` (`window` feature로 `sdl3` 분리), `vcpkg-configuration.json`, `.gitattributes`
-  - `plana::core`: 로거, 어설션, 타이머, 프레임/풀 메모리 할당자, GLM 기반 수학 계층(`WorldPos64`), 잡 시스템 v1 (`Dispatch`, `ParallelFor`, `Wait`)
-  - `plana::platform`: `PLANA_HEADLESS_ONLY` 옵션 지원 + SDL3 기반 윈도우/입력(`InputFrame`) 및 순수 Headless 실행 모드 (Windows/Linux CI 호환)
-  - `plana::runtime`: 최소 프레임 루프 및 `RuntimeConfig` (Headless / Window 모드 전환)
-  - `plana::cli`: Headless 실행 진입점 (`plana --headless --frames 10`)
-  - `AGENTS.md` 및 GitHub Actions CI (자동 빌드 + 테스트)
-- **완료 조건 (Exit Criteria)**
-  - 단일 명령으로 Configure → Build → Test 통과
-  - 잡 시스템 멀티스레드 스트레스 테스트 통과
-  - **완료 확인**: 위 완료 조건 모두 통과
+### M0: Foundation & AI-First Harness (완료)
+- C++20 + CMake/Ninja + vcpkg 매니페스트 빌드, `plana::core`(로거·어설션·할당자·`WorldPos64` 수학·잡 시스템), SDL3 `plana::platform`과 `PLANA_HEADLESS_ONLY`, 최소 `Runtime` 루프와 `plana --headless`, `AGENTS.md`와 GitHub Actions CI.
 
----
+### M1: Vulkan 1.3 Backend & Automated Visual Verification (완료)
+- 얇은 `plana::rhi` 위 Vulkan 1.3(Dynamic Rendering·Sync2·Bindless·VMA, vcpkg로 SDK 없이 재현), Slang → SPIR-V, Render Graph v1, Headless 오프스크린 렌더 + 골든 이미지 비교(SSIM/RMSE), Validation Layers 에러 0건.
 
-## M1: Vulkan 1.3 Backend & Automated Visual Verification (완료)
-**목표**: 얇은 `plana::rhi` 경계 위의 Vulkan 1.3 백엔드 및 초기 `plana::render` 기반을 구축하고, AI가 스스로 렌더링 결과를 검증하는 루프 완성
+### M2: Declarative World, ECS & Agent Control Plane (완료)
+- 인스턴스 소유 ECS와 리플렉션, 결정적 고정 틱, `.scene.json`, `RenderSync` 추출, JSON-RPC 에이전트 서버 + MCP 브리지, 씬·`Tuning` JSON `Hot Reload`. AI가 MCP만으로 배치 → 캡처 → 검증하는 E2E 통과.
 
-- **핵심 산출물**
-  - `plana::rhi`: Device, Queue, CommandList, Buffer, Texture, Pipeline, Fence/Timeline Semaphore 얇은 래퍼 및 Vulkan 1.3 백엔드 (Dynamic Rendering, Sync2, Bindless Descriptor Indexing, Buffer Device Address, VMA)
-  - 외부 전역 `VULKAN_SDK` 수동 설치에 의존하지 않도록 `vcpkg.json` 매니페스트(`vulkan-headers`, `volk`, `vulkan-memory-allocator`, `vulkan-validationlayers`, `shader-slang`, `lodepng`) 기반 재현 가능 그래픽스 툴체인 구성
-  - 셰이더 컴파일 파이프라인 (**Slang → SPIR-V**, 모듈 `import` 및 내장 리플렉션 연계)
-  - `plana::render` 기초 & **Render Graph v1**: 자동 Sync2 배리어 합성, 위상 정렬 패스 스케줄링, Dead Pass 컬링 (`plana::rhi`와 모듈 분리, 초기 셰이더·뷰 규약부터 Camera-Relative `float32` 좌표 기준 채택)
-  - **Headless 오프스크린 렌더 + Golden Image Diff 테스트** (PNG 출력 및 하드웨어 GPU ↔ CI Lavapipe 간 미세 보간 편차를 허용하는 SSIM/RMSE 임계치 자동 비교)
-  - 윈도우 모드에서 삼각형/회전 큐브 실시간 렌더링 (`plana --window`, `--scene cube|triangle`)
-- **완료 조건 (Exit Criteria)**
-  - CI 또는 Headless CLI에서 오프스크린 렌더링 결과를 생성하고 기준 이미지와 자동 비교 통과 (`tests/golden/*.png`)
-  - Vulkan Validation Layers 에러/경고 0건 (`headless-debug` 및 `windows-debug` 검증 완료)
-  - **완료 확인**: 위 완료 조건 모두 통과
+### M3: 3D PBR Renderer & Async Asset Pipeline (완료)
+- `plana::asset` 비동기 로더와 오프라인 `tools/cooker`(glTF → `.passet`), Bindless PBR 머티리얼, IBL, 4-CSM, 톤 매핑·자동 노출·FXAA/TAA, GPU 컬링 + Indirect Draw, 지연 삭제 큐, Tracy, DevTools 도킹 뷰포트·Inspector.
 
----
+### M4: Physics, Character & Vehicle Sandbox (완료)
+- Jolt(`JPH_DOUBLE_PRECISION`, 잡 시스템 공유), 캐릭터 컨트롤러(`CharacterVirtual`), 3인칭 카메라 리그, 선언적 입력 액션 맵, 4륜 차량 물리, `IGameModule` 경계와 `games/vehicle_sandbox`. 같은 빌드에서 멀티스레드 1,000프레임 결정성 오차 0.
 
-## M2: Declarative World, ECS & Agent Control Plane (완료)
-**목표**: PlanaEngine을 진정한 "AI-First 엔진"으로 만드는 핵심 제어 평면 완성
+### M5: Humanoid Character & Advanced Animation (완료)
+- VRM 1.0 호환 55본 표준 휴머노이드와 VRM/glTF 자동 매핑, 리타게팅, 2D BlendSpace·애니메이션 그래프·레이어 블렌딩·루트 모션, Foot/Look-At/Hand IK, Jolt 래그돌, 모프 타깃 표정, 반투명 패스, 모듈형 파츠, 스키닝 LOD.
 
-- **핵심 산출물**
-  - `plana::world`: 인스턴스 소유(무싱글턴) 데이터 지향 ECS (`Transform` 월드 좌표는 초기부터 `WorldPos64` 채택하여 M14 대규모 월드 전환 시 스키마 호환성 보장), 경량 리플렉션, `DebugDrawBuffer`, 결정적 Fixed-Timestep 시뮬레이션 루프
-  - 절차적 기본 도형(Box/Sphere/Plane) 렌더 컴포넌트 및 `plana::runtime` `RenderSync` 스냅샷(`RenderScene`) 추출 v1 (M3 에셋 로더 도입 전에도 렌더링·캡처 검증이 완결되도록 구성)
-  - 선언적 텍스트 씬 포맷(`.scene.json`) 로더/세이버
-  - `plana::agent`: 로컬 IPC / JSON-RPC 서버(포트는 `RuntimeConfig`로 주입하여 다중 인스턴스 동시 진단 지원) 및 **MCP 서버 브리지**
-    - 지원 명령(총 14종): 핵심 7종(`world.query`, `subsystem.inspect`, `entity.spawn`, `entity.patch`, `sim.step`, `render.capture`, `perf.snapshot` — `perf.snapshot`은 엔진 내장 CPU 스테이지 타이머·GPU 타임스탬프 쿼리 기반으로 우선 제공하며 M3에서 Tracy 심층 프로파일링과 연동) + 씬·튜닝·디버그·수명 보조 7종(`scene.load`, `scene.save`, `scene.clear`, `tuning.get`, `tuning.patch`, `debug.draw`, `agent.shutdown` — 이후 `engine.quit`으로 이름 변경, `scene.reload` 추가)
-  - 핫리로드 v1 (씬 및 선언적 밸런스·파라미터 JSON 변경 감지 시 재컴파일·재시작 없이 런타임 즉시 반영)
-- **완료 조건 (Exit Criteria)**
-  - AI 에이전트가 MCP/CLI 명령만으로 빈 씬에 엔티티를 배치하고, 카메라를 이동하고, 렌더링 이미지를 캡처해 결과를 검증하는 E2E 시나리오 통과
-  - **완료 확인**: 위 완료 조건 모두 통과
+### M6: Subculture Character Rendering & Secondary Physics (완료)
+- Toon 셰이딩(파츠 역할, 얼굴 SDF, 다층 Ramp, 헤어 이방성, 눈, 앞머리 투과, 외곽선), 깊이/스텐실 프리패스, SpringBone 2차 물리, DoF·Bloom·색보정·LUT, 씬별 룩 프로필.
 
----
+### M7: Engine Prep & Stage Lighting (완료)
+- `Runtime` 내부 분리, 충돌 → 래그돌 판정을 게임 시스템으로 이전, 에이전트 IPC 토큰 인증과 VFS 경로 제한, Slang 셰이더 `Hot Reload`, 클러스터드 포워드 다중 광원, 스포트 그림자 아틀라스, 프록셀 볼류메트릭 안개.
 
-## M3: 3D PBR Renderer & Async Asset Pipeline (완료)
-**목표**: 실사급 3D 에셋을 로드·렌더링할 수 있는 현대적 렌더 파이프라인 구축
+### M8: Music & Motion Timeline (완료)
+- `plana::audio`(miniaudio, `.paudio` Opus, 샘플 단위 오디오 클럭, 사운드 카드 링이 틱 속도를 정함), MMD 파이프라인(VMD 쿠킹, MMD IK·부여 본, MMD 강체 → SpringBone 근사), 오디오 클럭에 묶인 범용 타임라인(`timeline.*` RPC), 안정된 프록셀 안개.
+- **결정**: 무대 빔 기본값은 해석적 빔 + 그림자 탭(`BeamMethod` `Analytic`, 최대 8개)이고 `Raymarch`는 화질 기준선으로만 남깁니다. 해석적 빔은 균일·높이 안개 전제라 3D 밀도 볼륨(연기 기계)을 넣으면 다시 검토하고, 태양 갓레이 전용 패스는 필요해질 때 넣습니다.
 
-- **핵심 산출물**
-  - `plana::asset` (CPU 전용 경계, `plana::rhi` 비의존): `VirtualFileSystem::ReadRange` 기반 비동기 런타임 에셋 로더(청크 단위 비동기 읽기 `ReadChunkAsync` 및 `.paudio`·스켈레톤/애니메이션 공유 바이너리 헤더 확장 규약 포함, GPU 업로드·캐시는 `plana::render::GpuAssetCache` 소유) + 오프라인 `tools/cooker` (`plana::asset`의 바이너리 포맷 헤더/스키마를 직접 공유하는 `fastgltf` + `stb` + `meshoptimizer` 기반 glTF 2.0 임포터 및 Content-Addressed `.passet` 바이너리 쿠커, 카툰 아웃라인·커스텀 셰이딩을 위해 `COLOR_0`/`TEXCOORD_1` 등 선택적 버텍스 속성 보존 및 향후 M14 블록 압축을 위한 `BC1`~`BC7` 열거형 예약)
-  - `plana::rhi` 및 `RenderGraph` v2 고도화: 비동기 에셋 스트리밍·언로드를 위한 Timeline Semaphore 기반 **지연 삭제 큐(Deferred Deletion)** 및 **Bindless 슬롯 지연 회수(Free-List)**, **Compute Pipeline(`Dispatch`)**, **Indirect Draw(`DrawIndexedIndirectCount`) 및 `ResourceState::IndirectArgument` Sync2 배리어**, HDR 포맷(`RGBA16Float`), Cubemap/2D Array/Mipmap 서브리소스 뷰 및 PCF 비교 샘플러, `RenderGraph` 레이어/밉 어태치먼트 타깃(`WriteColorSubresource`/`WriteDepthSubresource`)
-  - Bindless PBR 머티리얼(Albedo, Normal, Roughness/Metallic/Occlusion — 카툰/NPR 등 다중 스타일 확장을 위한 `ShadingModel` `LitPBR`/`Unlit`/`Toon` 및 커스텀 슬롯 포함), Split-Sum IBL 환경광 베이킹, 4-캐스케이드 Directional Shadow (CSM)
-  - 포스트 프로세싱 기초: HDR Tone Mapping(`ACES`/`AgX`/`AgxPunchy`/`Neutral`/`Gt`/`Gt7`/`TonyMcMapface` 선언적 `Tuning` + `Hot Reload` 교체), 휘도 히스토그램 Auto-Exposure, Anti-Aliasing(`FXAA`/`TAA`)
-  - GPU-Driven Frustum Culling (`CullInstances.slang` Compute + 통합 기하 아레나 `DrawIndexedIndirectCount`)
-  - Tracy 프로파일러 연동(`PLANA_ENABLE_TRACY` 토글, `plana::core::Profiler` 헤더 격리) 및 `plana::devtools` 도킹 뷰포트 + 리플렉션 기반 ImGui 인스펙터(`OverlayDrawList` Bindless 2D 패스 경유로 raw Vulkan/SDL3 핸들 비노출 유지, `plana_devtools` 및 `plana --devtools` 진입점 제공, `PLANA_HEADLESS_ONLY=ON` 빌드 제외)
-- **완료 조건 (Exit Criteria)**
-  - 로컬 벤치마크: Sponza(`scripts/fetch_sponza.ps1`) 및 PBR/CSM/IBL 씬 1080p 60 FPS 이상 렌더링 검증(`scripts/benchmark_m3.ps1`)
-  - CI/Headless 자동 시각 회귀: 저장소 내 경량 glTF PBR 테스트 씬(`content/scenes/m3_pbr_showcase.scene.json`)의 Headless 렌더링(PBR + CSM + Tone Mapping) Golden Image Diff 통과 (이 골든은 이후 룩뎁 골든 `lookdev_day_full`·`lookdev_night_face`로 통합되어 삭제)
-  - 비동기 로딩: 에셋 쿠킹 및 런타임 로딩이 비동기 잡 시스템에서 프레임 드랍 없이 동작(`TestAssetAndCooker`, `TestPbrAndRenderM3`)
-  - 품질·호환성 게이트: Vulkan Validation Layers 에러/경고 0건(Deferred Deletion, Bindless Free-List, Compute→Indirect Sync2 배리어 포함) 및 `PLANA_HEADLESS_ONLY=ON` 빌드·테스트 통과(`plana::devtools` 제외, `plana::asset`·`tools/cooker`·Headless PBR 정상 동작)
-  - **완료 확인**: 위 완료 조건 모두 통과
-
----
-
-## M4: Physics, Character & Vehicle Sandbox (완료)
-**목표**: GTA 스타일 게임플레이의 핵심인 "걷고, 운전하고, 충돌하는" 물리 샌드박스 완성
-
-- **핵심 산출물**
-  - `plana::physics`: Jolt Physics 5.7.0 통합(`vcpkg` 오버레이 포트 `DOUBLE_PRECISION=ON`으로 **`JPH_DOUBLE_PRECISION`** 기본 채택, `JPH::JobSystemWithBarrier` 어댑터로 `plana::core::JobSystem` 단일 스레드 풀 공유, `<Jolt/...>` `.cpp` PIMPL 완전 격리), 리지드바디/콜라이더(CPU 메시 콜라이더 포함), 레이캐스트 및 구·캡슐 스윕, `world::DebugDrawBuffer` 물리 디버그 드로우, 물리·오디오·VFX 공통 `SurfaceType` 재질 태그(`content/config/physics_surfaces.json`)
-  - 3인칭 캐릭터 컨트롤러(`JPH::CharacterVirtual` 계단 오르기·코요테 타임·동적 프롭 밀기·`ExternalControl` 외부 제어 훅, `content/config/character_tuning.json`) + 엔드투엔드 스켈레탈 애니메이션(`tools/cooker` glTF 스킨/애니메이션 `.passet` 쿠킹, `plana::anim` 1D 로코모션 블렌드·크로스페이드·`CustomState`/범용 2-Bone IK, `plana::render` PBR/CSM/TAA/아웃라인 4-Weight GPU 스키닝) + 범용 프로필 블렌딩 3인칭 카메라 리그(`CameraRigSystem`: 구 스윕 벽 충돌 회피, 동적 `Focus`(`EntityRef`)/프로필 보간, 속도 연동 FOV, `content/config/camera_tuning.json`)
-  - 선언적 JSON 기반 범용 Input Action / Context 매핑(`plana::platform::InputActionMap` + `content/config/input_bindings.json`: 원시 물리 `KeyCode` 및 동적 문자열 컨텍스트·액션·1D 축 바인딩, SDL3 게임패드 핫플러그 및 방사형+축별 데드존/응답 커브)
-  - 순수 4륜 물리 제약(`plana::physics`: `JPH::VehicleConstraint` + `JPH::WheeledVehicleController` + 원통 스윕 휠 충돌, 노면 `SurfaceType` 타이어 마찰, 비주얼 4륜 동기화, `content/config/vehicle_tuning.json`) 및 엔진/컨텐츠 경계 분리(`plana::gameplay` `IGameModule` 선제 도입 + `world::TuningDomainRegistry` + `games/vehicle_sandbox` `VehicleSandboxModule`: 차량 승하차·도어 캡슐 스윕, 보행↔운전 입력/카메라 전환, GTA식 아케이드 주행 어시스트, 차량-보행자 OBB 래그돌 트리거, 스티어링 휠 Hand IK — `games/vehicle_sandbox/content/config/vehicle_gameplay_tuning.json`(당시 `content/config/`, Content split 이후 게임 콘텐츠로 이동) 무재시작 `Hot Reload` 및 `AgentDispatcher`/`DevToolsApp` 범용 도메인 통합)
-  - Headless 결정적 물리 회귀 테스트 및 샌드박스 씬 검증(`games/vehicle_sandbox/content/scenes/m4_vehicle_sandbox.scene.json`) (이 씬의 골든은 이후 룩뎁 골든 `lookdev_day_full`·`lookdev_night_face`로 통합되어 삭제)
-- **완료 조건 (Exit Criteria)**
-  - 테스트 트랙(`m4_vehicle_sandbox.scene.json`)에서 캐릭터 계단 이동·승하차·차량 가속/드리프트/프롭 충돌이 60Hz 고정 물리 스텝으로 안정 동작(`TestPhysicsJolt`, `TestVehicleCharacterSandbox`)
-  - 동일 플랫폼·동일 빌드 내 동일 시드/입력으로 멀티스레드 Headless 1,000프레임 재현 시 위치·회전·속도 오차 `0.0` 검증 통과(`TestVehicleCharacterSandbox`)
-  - **완료 확인**: 위 완료 조건 모두 통과
-
----
-
-## M5: Humanoid Character & Advanced Animation (완료)
-**목표**: M4의 경량 마네킹 기반 스켈레탈 파이프라인을 **VRoid(`.vrm`) 및 오픈소스 glTF 휴머노이드를 즉시 투입·조종할 수 있는 풀 리그 인간형 캐릭터 시스템(리타게팅·실전 IK·래그돌·표정·모듈형 파츠·LOD)**으로 고도화하여 플레이어와 M15 보행자 군중의 기반 완성 *(피부 SSS·얼굴 SDF·눈·헤어 전용 셰이딩 및 천/머리카락 2차 물리는 직후 M6에서 집중 완성)*
-
-- **핵심 산출물**
-  - **표준 휴머노이드 규격(VRM 1.0 호환 55본) & VRoid/오픈소스 네이티브 쿠킹 (`plana::asset`, `tools/cooker`, `plana::anim`)**:
-    - 오른손 Y-Up · `+Z` 정면 · 발바닥 원점 · T-Pose 기준의 표준 휴머노이드 아바타 매핑(`.avatar.json`, 필수 15본 + 선택 손가락/어깨/눈/발끝 최대 55본, `HumanoidTypes`)
-    - `tools/cooker` `.vrm`(VRM 1.0 `VRMC_vrm` 및 VRM 0.x `VRM` `-Z→+Z` 180° Y 자동 정규화, 표정 프리셋 바인딩, MToon → `ShadingModelId::Toon` 매핑) 및 오픈소스 glTF(Mixamo·ReadyPlayerMe·Blender Rigify·UE Mannequin, 다중 스킨 병합 및 A-Pose → T-Pose 보정) 자동 아바타 매핑(`HumanoidAutoMapper`) 생성
-    - 서로 다른 비율·본 네이밍의 휴머노이드 캐릭터 간 클립을 공유하는 **휴머노이드 리타게팅**(`HumanoidRetargeter`: T-Pose 회전 델타 + 골반 높이 스케일 보정) 및 **본 소켓(Bone Sockets)** 시스템(`RightHandSocket`, `LeftHandSocket`, `BackSocket`, `HeadSocket`, `PelvisSocket` + `SocketAttachmentComponent`)
-  - **고급 로코모션 & 블렌딩 (`plana::anim` v2)**:
-    - **2D BlendSpace**(Gradient Band Interpolation 기반 속도 × 방향 스트레이핑) 및 선언적 애니메이션 그래프(`content/config/humanoid_locomotion.animgraph.json` 무재시작 `Hot Reload`)
-    - **상·하체 레이어 블렌딩(Bone Mask & Additive Layer)**: 이동 중 상체 독립 동작(`Wave`·`HitRecoil`) 합성
-    - **Root Motion** 추출(`ConsumeRootMotionDelta`) 및 `CharacterControllerComponent` 연동, 결정적 발 접지 **애니메이션 이벤트 훅(`AnimationNotifyEvent`: `FootstepLeft`/`FootstepRight`)**, 워커 스레드별 제로 할당 스크래치 버퍼 재사용
-  - **실전 IK & Jolt 물리 래그돌 (`plana::anim` ↔ `plana::physics`, `plana::runtime` 조율)**:
-    - 해석적 2-Bone IK를 `Runtime` 물리 레이캐스트와 결합한 **Foot Placement IK + Pelvis 높이 보정**(경사로·계단 접지, Pole Vector Swivel 및 발바닥 법선 정렬), 시선·머리 **Look-At IK**(`SolveLookAtIk`), 범용 양손 **Hand IK**(`HandIkComponent`, 스티어링 휠 타깃 연결은 `games/vehicle_sandbox` 컨텐츠 계층에서 주입)
-    - `plana::physics` 11-림브 **`JPH::Ragdoll`**(`SwingTwistConstraint`/`HingeConstraint`), `PhysicsLayer::{Ragdoll, Hitbox}` 및 자가·캡슐 충돌 필터(`JPH::GroupFilterTable`) 통합(`content/config/humanoid_ragdoll.ragdoll.json` `Tuning` + `Hot Reload`): 고속 차량/충격 피격 시 애니메이션 → 물리 래그돌 전환 및 안착 후 기상(`GetUpFront`/`GetUpBack`) 포즈 크로스페이드 복귀
-  - **표정(Morph Targets), 모듈형 파츠, 반투명 패스 & 스키닝 LOD (`plana::asset`, `plana::render`, `plana::agent`)**:
-    - `.passet` 바이너리 포맷 및 `tools/cooker`에 **Morph Target 델타 스트림(`MRHD`/`MRNM`/`MRP0`, 16바이트 해시 심 보존 `meshoptimizer` 리매핑 + Sparse Accessor 지원)** 및 `AnimationTargetProperty::MorphWeights` 쿠킹 확장, 스파스 활성 모프 GPU 평가(`GlobalMorphDeltaArena` + `ActiveMorphBuffers`: 표정·눈 깜빡임·립싱크, PBR/Toon·4-CSM·TAA `PreviousWeight`·`SelectionOutline` 일관 지원, 비모프 메시 제로 오버헤드)
-    - **`AlphaMode::Blend` 반투명 PBR 패스(`HdrTransparentPbrPass`)** 추가(단일 컬러 타깃 백투프론트 정렬 합성, VRoid 눈 하이라이트·바이저 정상 렌더링) 및 다중 스킨드 메시 프리팹 자동 전개
-    - `MasterPose` 본 팔레트 Zero-Copy 공유 기반 **모듈형 캐릭터 파츠 조합**(머리·헤어·상의·하의·신발·액세서리를 파츠별 `SkeletalMesh` 엔티티로 교체, 처음의 슬롯형 `ModularCharacterComponent`는 같은 일을 하는 길을 하나로 줄이며 제거)
-    - 거리별 메시 **LOD(`Lods[0..3]`) 선택**, 원거리 애니메이션 업데이트 주기 쓰로틀링(`AnimationLodThrottleConfig`), 래그돌 동적 바운딩 구 갱신, 순수 리플렉션 자동 인스펙터 연동 및 `AgentDispatcher` `"ragdoll"`·`"animgraph"` 도메인 연동
-  - **표준 풀 리그 휴머노이드 레퍼런스 에셋 & 자동 검증 (`content/`, `scripts/`, `tests/`)**:
-    - CI/Headless 오프라인 재현용 오픈소스 휴머노이드 캐릭터 2종(`mpfb2_human.glb` 공식 CC0 MPFB2 53본 A-Pose + `vroid_sample_a.vrm` 공식 Pixiv VRoid 서브컬처 여성 캐릭터, `scripts/build_mpfb2_human.py`) 쿠킹 및 쇼케이스 씬(`content/scenes/m5_humanoid_showcase.scene.json`) 구성
-    - Headless 결정적 회귀 테스트(`TestHumanoidAndVrmCooker`, `TestAnimationRetargetAndGraph`, `TestRagdollAndHumanoidIk`) 및 오프스크린 렌더 검증(`TestHumanoidRenderM5`) (이 씬의 골든은 이후 룩뎁 골든 `lookdev_day_full`·`lookdev_night_face`로 통합되어 삭제)
-- **완료 조건 (Exit Criteria)**
-  - 표준 풀 리그 인간형 캐릭터(및 VRoid `.vrm`/오픈소스 `.glb` 쿠킹 에셋)가 계단·경사로 Foot IK 접지, 차량 주행 Hand IK, 상하체 레이어 블렌딩 및 충돌 시 Jolt Ragdoll 전환·기상까지 60Hz 고정 물리 스텝으로 안정 동작(`TestRagdollAndHumanoidIk`, `TestAnimationRetargetAndGraph`)
-  - 동일 플랫폼·동일 빌드 내 Root Motion 및 `JPH::Ragdoll` 전환을 포함한 멀티스레드 Headless 1,000프레임 결정적 시뮬레이션 회귀 오차 `0.0` 검증 통과(`TestRagdollAndHumanoidIk`)
-  - 서로 다른 골격 비율의 휴머노이드 2종 간 애니메이션 리타게팅, 모듈형 파츠 교체, Morph Target 표정 및 `AlphaMode::Blend` 렌더링이 Headless 오프스크린 Golden Image Diff 및 Vulkan Validation Layers 에러/경고 0건 통과(`TestHumanoidRenderM5`)
-  - `PLANA_HEADLESS_ONLY=ON` 빌드·테스트 통과 및 다수 휴머노이드(56 인스턴스) 동시 스키닝·LOD 시뮬레이션 60 FPS 예산 유지(`TestHumanoidRenderM5`)
-  - **완료 확인**: 위 완료 조건 모두 통과
-
----
-
-## M6: Subculture Character Rendering & Secondary Physics (완료)
-**목표**: M5의 55본 휴머노이드 파이프라인 위에 **명조(Wuthering Waves)급 이상의 하이엔드 서브컬처(NPR/PBR 하이브리드) 캐릭터 셰이딩, 머리카락·의상 2차 물리(`SpringBone`), 인물 중심 시네마틱 포스트 프로세싱** 완성
-
-- **핵심 산출물**
-  - **RHI 스텐실 & Depth/Stencil Prepass 기반 (`plana::rhi`, `plana::render`)**:
-    - `Format::D32FloatS8Uint`, 파이프라인 정적 `StencilState`(Compare/Pass/Fail/DepthFail Op·Mask·Reference), 결합 깊이/스텐실 레이아웃 전이 및 샘플링용 깊이 전용 뷰
-    - 전용 `D32FloatS8Uint` 타깃에 기록하는 `DepthStencilPrepass`(포워드 패스와 동일한 지터 ViewProj, Toon 인스턴스가 있을 때만 실행하여 순수 PBR 씬은 제로 오버헤드) — 깊이는 림라이트·앞머리 그림자가 샘플링하고, 스텐실은 "가장 앞의 불투명 표면이 머리카락인 픽셀"을 표시
-  - **하이엔드 서브컬처 캐릭터 셰이딩 (`ShadingModel::Toon` 서브프로필 / `ToonShading.slang`)**:
-    - 머티리얼 파츠 역할(`MaterialPartRole`: `Face`/`Skin`/`Hair`/`Eye`/`Brow`/`Cloth`/`Metal`)을 `tools/cooker`가 VRM/VRoid 머티리얼 이름에서 자동 추론하고 `<model>.cook.json` 사이드카(역할·`face_sdf`·`ramp`·`matcap`·외곽선 옵션)로 오버라이드, Bindless Uber-Shader 동적 분기로 `ToonDefault`·`ToonFace`·`ToonHair`·`ToonEye` 평가
-    - **얼굴 SDF 그림자 & 구면 법선 보정**: 헤드 본 바인드 포즈 델타 기반 `FaceForward`/`FaceRight`/얼굴 중심을 `RenderSync`에서 추출, `FaceSdf` 텍스처 연결 시 광원 방위각 임계 SDF 그림자, 미연결 에셋은 구면 법선 보정 + 완화 Ramp 자동 폴백
-    - **다층 Ramp & NPR/PBR 하이브리드**: 파츠 역할별 행을 가진 전역 Ramp LUT 아틀라스(튜닝에서 런타임 베이크) + 머티리얼 Ramp 텍스처, MToon Shade Color/Texture 보존, 피부 SSS 웜 틴트, 밴드 양자화 GGX 스페큘러 + MatCap(절차적 폴백), IBL 간접광 평탄화, 깊이 오프셋 화면 공간 림라이트 및 앞머리→얼굴 깊이 오프셋 그림자
-    - **헤어 & 아이**: Kajiya-Kay 이방성 엔젤링(2-로브), 패럴랙스 홍채 + 캐치라이트, 스텐실 기반 눈·눈썹 앞머리 투과(`ToonSeeThroughPass`, 정면 응시 페이드)
-    - **`CharacterOutlinePass`**: 쿠커가 위치 용접·각도 가중으로 계산한 스무딩 법선(`ExtraMeshVertex::CustomFlags` 옥타헤드럴 인코딩) Inverted Hull, `COLOR_0` 알파 두께 제어, FOV/거리 보정 픽셀 폭 + 월드 최대 폭 클램프, 알베도 다크 틴트, GPU-Driven 단일 Indirect 드로우 및 TAA 속도 기록
-  - **머리카락·의상·장신구 2차 물리 (`SpringBone` 솔버)**:
-    - `tools/cooker`: VRM 1.0 `VRMC_springBone` 및 VRM 0.x `secondaryAnimation`을 단일 정규화 표현으로 변환하여 `.avatar.json` `spring_bones`(구/캡슐 콜라이더·콜라이더 그룹·체인)로 쿠킹
-    - `plana::anim`: 고정 타임스텝/서브스텝 결정적 Verlet **SpringBone 솔버**(본 길이 보존, 구/캡슐 관통 해소, 급기동 관성 클램프·텔레포트/래그돌 리셋, 시뮬레이션 시간 기반 결정적 바람 필드, 애니메이션 LOD 쓰로틀 캐치업), 옵트인 `SpringBoneComponent`, `engine://config/humanoid_springbone.springbone.json` `Tuning` + `Hot Reload` 및 `"springbone"` 도메인
-  - **시네마틱 포스트 프로세싱 (`plana::render`, `plana::runtime`)**:
-    - 얇은 렌즈 CoC 기반 **Bokeh DoF**(렌즈 상태는 `CameraComponent` 소유: 수동 초점 거리 또는 `TrackTarget` 추적 초점 — 휴머노이드는 얼굴 중심, 지수 보간 포커스 풀 — 과 F-Stop·센서 높이), 다단계 **Mip-chain Dual-Kawase Bloom**(소프트 니 프리필터), `GT` 톤맵 추가, Shadow/Midtone/Highlight 틴트·채도·대비 및 Adobe `.cube` **3D LUT**(언랩 스트립) 색보정
-    - 씬별 룩 프로필: `"toon"`(`engine://config/character_toon.toon.json`)·`"postprocess"`(`engine://config/post_process.postprocess.json`) `Tuning` 도메인 + `Hot Reload`, `EnvironmentComponent::ToonProfile`/`PostProcessProfile`로 선택
-  - **레퍼런스 에셋 & 자동 검증 (`content/`, `scripts/`, `tests/`)**:
-    - 완전 절차적 CC0 Toon 테스트 킷(`scripts/build_m6_toon_kit.py`: FaceSdf·Ramp·MatCap·홍채 텍스처, `COLOR_0` 외곽선 두께, `.cook.json` 사이드카, `anime_soft.cube` LUT — 이후 Neutral 톤매퍼 기본값에서 햇빛 받은 툰 피부를 흰색으로 밀어 올려 제거, 캐릭터 프로필은 틴트·채도만 사용) 및 측광·역광·클로즈업 쇼케이스 씬 3종(`scripts/build_m6_showcase_scenes.py`)
-    - `TestCharacterRenderM6`(골든 3종·패스 스케줄·VVL 0건·튜닝 핫패치·쿠커 역할/스무딩 법선·`.cube` 파서·스텐실 포맷·1080p 예산), `TestSpringBone`(쿠커 정규화·솔버·결정성), `scripts/benchmark_m6.ps1`
-- **완료 조건 (Exit Criteria)**
-  - 역광·측광·클로즈업 다각도 서브컬처 캐릭터 쇼케이스 Headless 오프스크린 Golden Image Diff 통과(`tests/golden/m6_character_{backlight,closeup}_320x240.png`) (이후 일반 조명·셰이딩 골든은 룩뎁 골든 `lookdev_day_full`·`lookdev_night_face`로 통합되어 이 골든은 삭제) 및 1080p 60 FPS 유지(`scripts/benchmark_m6.ps1`, `TestCharacterRenderM6`)
-  - 동일 플랫폼·동일 빌드 내 `SpringBone` + 바람 외력 + 콜라이더 충돌을 포함한 멀티스레드 Headless 1,000프레임 결정성 회귀 오차 `0.0` 및 Vulkan Validation Layers 에러/경고 0건 검증 통과(`TestSpringBone`, `TestCharacterRenderM6`)
-  - **완료 확인**: 위 완료 조건 모두 통과
-
----
-
-## M7: Engine Prep & Stage Lighting (`plana::runtime`, `plana::agent`, `plana::render`) (완료)
-**목표**: M8 오디오·타임라인을 얹기 전에 **엔진 정비(Runtime 분리·Agent IPC 보안)와 Slang 셰이더 `Hot Reload`**를 끝내고, Stage 1 무대에 필요한 **다중 광원·볼류메트릭 빔**을 완성
-
-- **핵심 산출물**
-  - **엔진 정비 (`plana::runtime`, `plana::agent`)**:
-    - **`Runtime.cpp` 책임 분리**: M8이 오디오 클럭·타임라인을 `plana::runtime`에 더하기 전에, 공개 API(`GetWorld`·`GetRenderer`·`RenderAndCaptureOffscreen` 등)는 그대로 둔 채 내부를 분리합니다. Tuning 도메인 등록, 엔진 시스템 등록(`SystemScheduler`에 올리는 `runtime.*`·`physics.*`·`anim.*` 등 `SystemDescription`, AGENTS.md 규칙 `scheduled-systems`), `RenderSync` 추출(`BuildWorldRenderScene`), 입력 래칭, 자유 카메라를 별도 파일로 옮기고, 비공개 상태는 PIMPL로 감춰 `Runtime.h` 포함 범위의 재빌드를 줄입니다. TAA 모션 이력은 렌더 쪽 소유로 옮기고 `AgeDebugPrimitives` 플래그의 이중 의미를 나눕니다. `RenderSync`와 오프스크린 캡처(`render.capture`)가 월드 상태를 바꾸지 않음을 캡처 전후 결정성 비교 테스트로 고정합니다.
-    - **충돌→래그돌 정책 이전**: 차량·보행자 고속 충돌 시 래그돌 전환 판정(옮기기 전 엔진 시스템 `runtime.ragdoll_impact_triggers`, `HumanoidRuntimeBridge`, 지금은 게임 시스템 `vehicle_sandbox.ragdoll_impact`)은 장르 규칙이므로, 엔진에는 "래그돌 전환" 수단만 남기고 판정은 `IGameModule::OnRegisterSystems`로 등록하는 게임 시스템(`games/vehicle_sandbox`)으로 옮깁니다(M6 계획에서 이월, M4·M5 결정성 회귀 테스트 유지).
-    - **Agent IPC 보안**: 로컬 IPC에 실행마다 생성하는 접속 토큰 인증을 추가하고, `scene.save` 등 파일 쓰기 RPC는 VFS 쓰기 마운트 안의 논리 경로만 허용합니다(`AllowPhysicalPathFallback` 고정값 제거, 절대·드라이브·UNC 경로 거부 회귀 테스트). `PLANA_SHIPPING`(M12)에서 agent를 제외하기 전까지 개발 빌드를 보호합니다.
-  - **Slang 셰이더 `Hot Reload` (무대 광원 셰이더 작업 전 선행)**: `FileWatcher`에 셰이더 디렉터리를 등록하고, 변경 시 영향받는 파이프라인(초기에는 전체)을 런타임 `ShaderCompiler`로 재컴파일·교체하며 이전 파이프라인은 M3 지연 삭제 큐로 회수합니다. 컴파일 실패 시 이전 파이프라인을 유지하고 에러를 로그 및 렌더러 `Inspect()` JSON으로 노출해 AI 에이전트가 MCP로 확인할 수 있게 합니다(`PLANA_HEADLESS_ONLY` 오프스크린 재컴파일·교체 회귀 테스트 포함).
-  - **무대 다중 광원 (Clustered Forward Point & Spot Light)**: 무대 스포트·무빙 라이트·LED 패널용 수백 개 동적 광원을 화면 타일 × 지수 깊이 슬라이스 클러스터로 분류(CPU, 결정적, 클러스터 통계를 `Inspect()`로 노출), Toon은 키 광원 하나만 Ramp·얼굴 SDF에 쓰고 나머지는 색 추가광 + 림으로 더함. 광원 색·강도는 타임라인 키로 구동할 수 있게 `PointLightComponent`·`SpotLightComponent` 필드로 노출
-  - **스포트 그림자 아틀라스**: 우선순위로 고른 스포트를 하나의 깊이 아틀라스에 타일로 배치(`local_shadow_max_lights`·`local_shadow_atlas_resolution` 튜닝), 타일마다 GPU 컬링 슬롯·뷰포트, 법선 오프셋 PCF
-  - **볼류메트릭 산란 + 높이 안개**: 프록셀 산란(태양·클러스터 광원·그림자 반영, 시간 재투영) + 우선순위 상위 스포트의 원뿔 레이마치 빔 혼합, `"environment"` `Tuning` 도메인(`engine://config/atmosphere.environment.json`) + `Hot Reload`, `EnvironmentComponent::FogProfile`로 선택. 프록셀만 쓰는 프로필과 혼합 프로필을 같은 씬에서 비교 가능. 기준 PC 비교(1080p 무대 쇼케이스) 결과 원거리 무대 컷에서는 빔 16개 × 24스텝이 GPU 약 3.6ms를 더하면서 화면 차이는 거의 없어(평균 1.5/255), 무대 기본 프로필(`stage_show`)은 프록셀만 쓰고 빔 레이마치는 가까이 잡는 연출용 프로필(`stage_haze_beams`, `m7_volumetric_beams`)로 남김
-  - **무대 쇼케이스 & 자동 검증**: `scripts/build_m7_stage_scene.py`(절차적 무대 + VRoid 샘플 + 100개 이상의 스포트·점광원 + 프록셀 안개 + Bloom/DoF), `scripts/benchmark_m7.ps1`, `TestLightClusters`·`TestLocalLightsM7`·`TestLocalShadowsM7`·`TestVolumetricsM7`·`TestStageLightingM7`
-  - *(선택, 보류)* 다중 광원 클로즈업에서 4-CSM + 얼굴 SDF 조합의 품질이 부족할 때만 캐릭터 전용 Per-Object Shadow Map 도입
-- **완료 조건 (Exit Criteria)**
-  - 100+ 무대 광원 + 볼류메트릭 안개 + Bloom/DoF 무대 전경 씬(캐릭터와 무대 전체를 담는 중거리 컷)이 Headless Golden Image Diff 통과, 1080p 60 FPS 유지, Vulkan Validation Layers 에러/경고 0건 — 수치 단언·VVL·골든은 CI(`TestStageLightingM7`), 1080p는 기준 PC `scripts/benchmark_m7.ps1` 실측(워밍업 30프레임 제외): GPU 약 1.7ms, 평균 벽시계 약 1.95ms(약 510 FPS)
-  - 셰이더 `Hot Reload` 회귀 테스트 통과(컴파일 실패 시 이전 파이프라인 유지 포함, `TestShaderHotReload`)
-  - 인증 토큰 없는 IPC 연결과 VFS 쓰기 마운트 밖 경로로의 `scene.save`가 거부되고, `render.capture` 전후 시뮬레이션 결과가 캡처하지 않은 실행과 비트 단위로 같음
-  - 충돌→래그돌 판정을 게임 시스템으로 옮긴 뒤에도 M4·M5 결정성·래그돌 회귀 테스트 통과
-  - **완료 확인**: 위 완료 조건 모두 통과
-
----
-
-## M8: Music & Motion Timeline (`plana::audio`, `plana::anim`, `tools/cooker`, `plana::runtime`) (완료)
-**목표**: Stage 1 MMD 공연에 필요한 **음악 재생·오디오 클럭, MMD 모션·카메라 타임라인 재생**을 M7 무대 광원 위에 완성
-
-- **핵심 산출물**
-  - **첫 단계: 무대 빔 방식 결정 + M7 안개 후속 수정 (`plana::render`)**: M8 타임라인이 광원을 움직이기 전에 끝냅니다.
-    - **빔 방식 비교**: M7 무대 쇼케이스와 같은 컷에서 더 싼 원뿔 레이마치(절반 해상도·스텝 축소)와 메시 빔(원뿔 메시 + 부드러운 가장자리 셰이더, 아트 조정 쉬움)을 비교하고(해석적 닫힌 식은 선택 후보), 하나를 무대 기본값으로 켭니다. M7 레이마치는 빔 16개에 GPU 약 3.6ms라 기본에서 꺼 두었고, 프록셀만으로는 얇은 스포트 원뿔이 색 띠로 번집니다. (완료: 네 후보 `Raymarch`·`RaymarchHalf`·`Mesh`·`Analytic`을 기준 PC에서 비교한 뒤 `Analytic`을 기본값으로 정하고 `RaymarchHalf`·`Mesh`와 비교용 프로필은 지웠습니다. `Raymarch`는 화질 기준선으로 남깁니다)
-      - **비교 결과와 결정 (RTX 5080 1080p 미드 컷, 빔 16/32개 비용)**: 레이마치 1.85/3.83ms, 절반 해상도 0.24/0.41ms, 메시 0.65/0.99ms, 해석적 0.38/0.63ms. 화면은 거의 같고, 절반 해상도는 업샘플 무늬로 자글거리며 메시는 4탭 그림자의 대각선 줄무늬가 남았습니다. 사용자 결정: **해석적 + 그림자 확인**. 그림자 아틀라스 타일이 있는 스포트만 현을 8구간으로 나눠 구간마다 디더 그림자 탭 1번(TAA가 섞음), 나머지 빔은 그림자 없는 3구간 닫힌 식 그대로입니다. 키 스포트를 2.6m로 낮춘 역광(`backlit`) 컷에서 그림자 줄기가 레이마치와 0.3/255 이내로 일치했고(16빔 비용 0.31ms), 넓게 덮는 빔의 대각선 디더 줄무늬는 그림자 탭만 구간 안에서 흔들고 디더를 PCG 해시로 바꿔 줄였습니다. 결과: 프로젝트 파일 `reviews/M8_Beam_Compare.md`, 외부 사례: `docs/research/LIGHT_SHAFT_ENGINE_SURVEY.md`
-      - **기본값 확정**: `stage_show`가 해석적 빔(`BeamMethod` 기본값 `Analytic`, `BeamMaxLights` 기본 8개)을 켭니다. 원신 수준처럼 광원은 많고 빔은 드문 게임을 기준으로, 빔은 `volumetric_scale`로 고른 스포트에만 쓰고 그림자 스포트는 빔마다 그림자 탭 32번(8구간 × 4번)이 더해지므로 적게 둡니다(무대 쇼케이스 6개). 화질 기준선 프로필 `stage_show_raymarch`, 빔 없는 비교용 `stage_show_froxels`. 디더 노이즈는 테스트(`M8 analytic beams cut a shadow shaft`)가 레이마치 대비 상한으로 지킵니다.
-      - **알려진 한계와 후속 후보**: 해석적 식은 구간마다 안개 밀도를 한 점에서 잡으므로 균일·높이 안개 전제입니다. 연기 기계 같은 3D 밀도 볼륨을 넣으면 다시 검토합니다. 그림자 쪽 옅은 알갱이가 실시간에서도 거슬리면 NVIDIA식(그림자맵 깊이로 빛 받는 구간을 잘라 해석적으로 적분)으로 바꿉니다. **태양 갓레이**(나무·창문 사이 방향광 빛줄기)는 프록셀 해상도로만 나오므로, 필요해지면 원신처럼 절반 해상도 레이마치 + 섀도 캐스케이드 전용 패스를 둡니다(후보, M8 범위 밖).
-    - **프록셀 안개 시간 이력 거부**: 지금은 이력 거부가 없어 광원 색·강도가 바뀌면 안개가 6~7프레임 늦게 따라옵니다. 광원 키 변화에 맞춰 이력을 버리거나 약하게 섞도록 고칩니다.
-    - **프록셀 격자 무늬**: 8px 타일 경계가 보이는 문제를 XY 지터 + 블러로 없앱니다.
-    - **R2 구현**: 환경 프로필 `StableFroxels`(기본 켬)가 세 가지를 한 설계로 묶습니다. ① 주입 위치에 Z와 같은 16프레임 주기의 Halton(3, 5) 서브타일 XY 지터, ② 주입은 원시 값만 쓰고 새 `TemporalFroxels` 패스가 재투영 이력을 원시 이웃(자기 + 6면 이웃)의 평균 ± 1.25σ 상자(최소/최대 안)로 클램프한 뒤 섞기, ③ 적용 패스에서 픽셀 자신의 깊이 슬라이스로 반 타일 폭 회전 4탭 읽기. 클램프만으로는 빔 주변 공간 기울기 때문에 상자가 넓어져 광원이 꺼질 때 7~13프레임 꼬리가 남아(CI 측정), 태양·로컬 광원의 안개 산란 가중치가 한 프레임에 10% 넘게 바뀌면(무대 조명 큐) 이력을 버립니다. 테스트는 광원 계단 입력 후 2프레임 이내 95% 도달, 정지 장면 프레임 간 차이가 M7 경로(`stage_haze_m7` 프로필, `StableFroxels: false`) 이하, 셀 중심 열의 휘도 곡률 비(격자 지표)가 M7 경로보다 작음을 단언합니다. 기준 PC 비교(M7 무대 미드 컷 1080p 정지 카메라, 자동 노출 끔, 예열 48프레임 뒤 17장): 프레임 간 차이(/255)·격자 비는 FXAA + M7 경로 0.832·1.045, FXAA + Stable 0.359·1.043, TAA + M7 경로 0.556·1.003, TAA + Stable 0.196·1.004. `StableFroxels`가 프레임 간 노이즈를 FXAA에서 57%, TAA에서 65% 줄이고, 남은 격자 비는 TAA가 거의 없앱니다(FXAA + M7 경로에서 보이던 8px 격자는 Stable에서 사라짐).
-  - **`plana::audio` 코어**: `miniaudio` 백엔드(`.cpp` PIMPL 격리, `ma_node_graph` 커스텀 DSP 경계), `tools/cooker` `.paudio` 쿠킹(48kHz 통일, Raw `Opus` 패킷·`SeekTable`·Preload Head 스트리밍), 음악 스트림 재생·일시정지·탐색, 그리고 **샘플 단위 오디오 클럭**(재생 위치를 시뮬레이션 시간의 기준으로 노출). 믹싱은 항상 `miniaudio` `noDevice` 오프라인 펌핑(`audio.update`가 고정 틱마다 한 틱 분량을 당김)이라 Headless/CI가 결정적이고, 창 모드 사운드 카드는 출력 링을 비우기만 하며 링 수위가 틱 속도를 정합니다(A3). 공간 음향·사운드 큐·립싱크는 M11에서 확장
-  - **MMD 모션 파이프라인 (`tools/cooker`, `plana::anim`)**:
-    - `tools/cooker`: `.vmd` 본·모프·카메라·조명 키프레임을 `.passet` 애니메이션 클립으로 쿠킹(일본어 본/모프 이름 → PMX 변환 스켈레톤 매핑, VMD 베지어 보간 곡선 보존). PMX 모델은 기존 `scripts/convert_pmx_to_gltf.py` 경로를 유지하되, MMD IK 체인·부여(付与) 회전/이동 본·강체/조인트 정보를 glTF `extras` + `.cook.json`으로 함께 내보내도록 확장(변환기 쪽 완료: 본 노드 `extras.mmd`에 원래 본 이름, glTF 루트 `extras.mmd`에 변형 계층·IK·부여·강체·조인트·모프 이름표와 그룹 모프 전개를 엔진 좌표로 기록, CTest `plana_pmx_converter_test`가 절차적 PMX로 왕복 검증. 쿠커는 이 표의 변형 순서·IK·부여 본을 스켈레톤 `.passet`의 `SKMR` 청크(정준 JSON)로 옮깁니다)
-      - **`.vmd` 쿠킹 완료**: `plana_cooker motion.vmd --model model.gltf`가 VMD 베지어 곡선을 60Hz로 미리 구워(D1, 런타임 샘플러는 선형 그대로) 허용 오차 안에서 키를 줄인 `.passet` 클립을 씁니다. 본은 변환기가 남긴 CP932 이름(`name_sjis`, VMD처럼 15바이트로 잘라 비교)으로 스킨 관절에, 표정은 `<model>/mesh_0` 모프 가중치에 묶입니다. 카메라는 새 대상 종류 `CameraOrbit`(중심 3·오일러 3·거리·FOV), 조명은 `EntityField`(`DirectionalLight.color`·`DirectionalLight.sun_direction`), IK 켜기/끄기는 `IkEnabled`(Step)로 같은 클립에 담고(D2), 한 프레임 간격 카메라 키는 컷으로 보고 새 `ANCT` 청크의 컷 시각 목록에 기록합니다. 런타임 포즈 샘플러는 관절 채널만 읽고 나머지는 타임라인 바인딩 작업에서 사용합니다. 카메라 회전 부호는 Stage 1에서 실제 카메라 VMD 2개(키 496개)로 확인했습니다: VMD 카메라 각도는 카메라가 아니라 화면(뷰)의 회전이라 음수 X가 위에서 내려다보는 쪽이며(saba·three.js MMDLoader와 같은 해석), 그대로 읽으면 키 27개에서 카메라가 바닥 아래로 내려갑니다
-    - `plana::anim`: MMD 다리·발끝 IK(CCD, 각도 제한) 및 부여 본 평가 순서를 지원하는 MMD 호환 포즈 평가(완료: `SolveMmdRig`가 변형 순서대로 부여 회전·이동과 CCD IK를 풀고 무릎처럼 한 축만 열린 링크는 경첩 평면에서 풀며, 단일 클립의 VMD IK 켜기/끄기 키를 반영. 엔티티 `Inspect()`의 `mmd_rig`에 남은 IK 오차 노출), MMD 강체·조인트를 SpringBone 체인으로 근사 변환(물리 연산 결과는 결정적 유지. 완료: 변환기가 동적 강체가 붙은 본을 체인으로, 본 추종 강체를 MMD 충돌 그룹별 콜라이더로 만들고 조인트 회전 한계를 `extras.plana.maxAngle`로 넘기면 솔버가 휴지 방향 기준 원뿔로 흔들림을 제한합니다. 회전 범위가 0인 조인트는 Bullet의 무른 구속처럼 작은 원뿔(6도) 안에서 중력 없이 관성으로만 흔들리게 넘기고, 솔버는 애니메이션 자세로 매 60Hz 스텝 일정 비율씩 끌어당기는 `extras.plana.posePull`(KawaiiPhysics의 Stiffness, 서브스텝 수와 무관)도 읽지만 변환기는 쓰지 않습니다(Chisa에서 감쇠 0.3·당김 0.1은 흔들림이 과했음). 변환기의 `--rigid-locked-joints`를 주면 `extras.plana.rigid`로 넘겨 바로 위 흔들리는 관절과 한 덩어리로 움직입니다(그 관절의 꼬리는 다음 흔들리는 관절), 서브스텝은 관절·콜라이더를 지난 틱 자세에서 이번 틱 자세로 보간해 틱 하나의 움직임이 첫 서브스텝 속도로 몰리지 않게 합니다. 체인은 솔버가 건드리지 않는 가장 가까운 조상 본(머리카락은 머리, 치마는 허리)을 기준 본으로 삼고, 기준 본 움직임 중 `inertia.anchor_inertia_scale`(엔티티 `SpringBone.anchor_inertia_scale` 배율)만큼만 흔들림으로 남기며 나머지는 체인을 통째로 따라 옮깁니다(KawaiiPhysics의 WorldDamping과 같은 방식). 바인드 자세에서 이미 꼬리를 품은 콜라이더(치마를 감싼 허벅지 강체 등)는 그 겹침 깊이를 넘는 관통만 밀어내므로, 첫 틱에 뒤집히지 않으면서 다리가 치마를 뚫지 못합니다. 변환기는 PMX 강체의 충돌 마스크를 "켜진 비트 = 그 그룹과 충돌"로 읽고(MMD 비충돌 체크는 꺼진 비트), 끝까지 회전 범위가 0인 체인 중 콜라이더가 있는 것은 흔들리지 않는 막대로 풀어 애니메이션 자세로 돌아가되 콜라이더에 닿을 때만(막대 길이 전체로) 밀려나게 합니다. 이런 막대 체인의 강체는 다른 체인의 콜라이더도 되며, 솔버가 움직이는 본의 콜라이더는 그 본을 움직인 관절이 풀린 직후의 자세를 따르므로 먼저 풀리는 안쪽 치마를 바깥 외투가 피합니다. 동적 강체가 없는 모델은 기존 본 이름 접두사 규칙으로 폴백. 엔티티 `Inspect()`의 `spring_bones`에 관통 해소·각도 제한 횟수와 최대 각속도 노출. 강성·감쇠·중력 환산 계수는 Stage 1에서 실제 모델로 조정). 치마·긴 머리처럼 강체 간 조인트·충돌이 중요한 부위에서 근사 품질이 부족하면 Stage 1에서 Jolt 강체·조인트 시뮬레이션으로 전환할지 판단합니다(`plana::anim`은 `plana::physics`에 의존할 수 없으므로 이 경우 `plana::runtime`이 둘을 연결)
-  - **타임라인 재생 (`plana::runtime`)**: 본 모션·표정 모프·카메라(FOV 포함)·광원 키(M7 광원 컴포넌트 필드)를 하나의 오디오 클럭에 묶어 재생하는 범용 타임라인 컴포넌트(장르 중립, 시퀀서 UI 없음 — 타임라인 데이터는 쿠킹된 클립과 `.scene.json`으로만 정의). 오디오 클럭이 없을 때는 시뮬레이션 시간으로 폴백
-    - **T1 구현**: `world::TimelineComponent`(클립·카메라 클립·음원 경로, 연주자·카메라·조명 `EntityRef`, 재생/일시정지, 탐색 요청)와 `runtime.timeline` 시스템(`audio.update` 바로 뒤, `anim.step` 앞). 시각은 매 틱 재생·탐색 시점의 기준(시각, 오디오 클럭 프레임)에서 다시 계산하고 더하지 않습니다. 연주자는 `Animator`의 외부 구동 필드(`external_drive_active`·`external_clip_path`·`external_time_sec`, 저장 안 됨)로 매 틱 클립과 시각만 받고, `anim.step`이 이를 소비해 저장된 애니메이터·표정 설정은 건드리지 않은 채 그 틱만 `SingleClip`으로 평가하고 자동 깜빡임을 쉽니다(타임라인이 사라지면 다음 틱부터 원래 설정으로 돌아감), 카메라는 `CameraOrbit` 채널(중심 + R=Ry·Rx·Rz 궤도, FOV), 해는 `DirectionalLight.color`·`sun_direction` 필드 채널을 따릅니다. 재생 중 컷 시각을 지나는 틱과 탐색 틱은 `CameraComponent::MarkCut()`. 탐색은 음원 위치를 옮기고 연주자 SpringBone을 리셋해 같은 시각이면 이전 위치와 무관하게 같은 결과입니다. 음원 오프셋이 음수면 음악은 그만큼 늦게 샘플 단위로 시작하고, 길이(클립·음악 끝 중 가장 긴 것)를 지난 첫 틱에 길이 시각에서 자동 일시정지합니다(M8 리뷰 후속). 사운드 카드 출력은 시뮬레이션 속도가 정확히 1일 때만 링에 들어가고, 그 밖의 속도(일시정지·슬로모션·빨리감기)에서는 무음이며 페이서도 멈추고, 실시간으로 돌아오면 목표 지연까지 무음을 채웁니다. 탐색 직전 0.5초 예열은 넣지 않았고(리셋 후 애니메이션 자세에서 다시 시작하므로 튀지는 않음), 실제 MMD 공연에서 머리카락이 어색하면 추가합니다.
-    - **T2 에이전트 RPC**: `timeline.play`·`timeline.pause`·`timeline.seek`(`time_sec` 0~86400초, 선택 `play`)·`timeline.inspect`(MCP 도구 `timeline_*`). 대상은 `uuid` 또는 고유한 `name`, 생략 시 엔티티 순서상 첫 타임라인. 응답은 재생 여부, 다음 틱에 적용될 탐색 대기 시각, 마지막 평가 시각·길이, 오디오 클럭(프레임·초·샘플레이트), 연주자·카메라·조명 바인딩(해석 여부·이름)입니다.
-    - **T3 무대 통합**: `scripts/build_m8_stage_scene.py`가 M7 무대 씬에 `StageTimeline` 엔티티를 더한 `m8_stage_timeline` 씬과 절차적 미디어를 만듭니다. `content/motions/m8_stage_camera.vmd`(카메라 4샷·컷 3번, 달빛 색·방향 키, 빌드 때 빈 MMD 리그 `m8_stage_rig.gltf`에 쿠킹되어 `motions/m8_stage_camera`)와 `content/audio/m8_stage_tone.wav`(120BPM 클릭 + 샷마다 다른 화음, 8비트 모노 11025Hz로 저장소 용량 절약, 런타임에서 바로 디코딩)입니다. 연주자는 비워 두었습니다: VRoid 샘플에는 MMD 본 이름표가 없어 VMD 춤을 받을 수 없으므로 춤은 Stage 1에서 PMX 모델로 확인합니다. 테스트는 쿠킹된 클립의 컷·카메라·달빛 값, 렌더 없이 14,400틱(4분) 누적 시각 오차·컷 수·스키닝 유한성, 그리고 고정 시각 골든 4장(5초, 첫 컷 2프레임 뒤, 25초, 35초; 7틱 앞으로 탐색 후 재생해 이력을 채움)입니다. 골든은 기준 PC에서 `PLANA_CAPTURE_GOLDENS=1`로 Catch2 `[golden][m8]`을 실행하면 없는 파일만 저장되고, 그 전에는 건너뜁니다. 1080p 성능은 `scripts/benchmark_m8.ps1`(40초 전체 2400프레임)로 잽니다. 움직이는 스포트 라이트 키(Transform 채널)는 타임라인이 조명 하나(태양)만 묶는 지금 구조에서 빠졌고, 여러 광원 바인딩이 필요해지면 Stage 1에서 넣습니다.
-    - **탐색 시 이월 상태 처리**: 타임라인 탐색(특히 뒤로)은 시간만 옮기므로, SpringBone 입자·포즈 크로스페이드처럼 이전 틱에서 넘어오는 상태는 탐색 직후 리셋하고 탐색 지점 직전 구간을 짧게 예열(pre-roll)해 튕김 없이 이어 재생합니다. 같은 시각으로 탐색한 결과는 탐색 전 위치와 무관하게 같아야 합니다(M10 틱 스냅샷 리와인드 전까지의 결정적 탐색 규칙).
-  - **실행 방식 (AGENTS.md 규칙 `scheduled-systems`)**: 오디오 갱신과 타임라인 평가는 `Runtime::StepFrame` 직접 호출이 아니라 `audio.*`·`runtime.timeline` 이름의 스케줄된 시스템으로 등록하고(타임라인은 `anim.*` 포즈 평가보다 앞, `Reads`/`Writes` 선언), 샘플 단위 오디오 클럭은 매 틱 World 리소스(`World::SetResource`)로 노출해 타임라인·게임 모듈이 같은 값을 읽게 합니다.
-- **완료 조건 (Exit Criteria)**
-  - 재배포 가능한 대체 에셋(VRoid 샘플 + 저장소에서 절차적으로 생성한 테스트 VMD·테스트 톤 음원)으로 구성한 무대 씬이 Headless 오프라인 오디오 클럭 기준 고정 시각들에서 Golden Image Diff 통과, Vulkan Validation Layers 에러/경고 0건
-  - 4분 길이 재생에서 오디오 클럭 대비 모션·카메라 누적 어긋남 1프레임 미만, 동일 입력 재생 결정성 오차 `0.0`(MMD IK·부여 본·SpringBone 근사 포함)
-  - 사운드 카드 없는 Headless 실행과 `PLANA_HEADLESS_ONLY` 빌드에서 `plana::audio`가 실제 오디오 장치를 열지 않고 `noDevice` 오프라인 믹싱으로만 동작
-  - 무대 기본 안개 프로필에서 R1에서 고른 빔 방식이 켜진 상태로 골든 통과, 광원 계단 입력 후 안개 2프레임 이내 수렴
-  - 1080p 성능 게이트: 기준 PC GPU 6.0ms 이하, 평균 60 FPS 이상(`scripts/benchmark_m8.ps1`)
-  - 창 모드 4분 재생에서 장치 재생 위치와 틱 클럭 차이 1프레임 이내(수동 확인, A3)
-  - **완료 확인 (기준 PC RTX 5080)**: 빔이 켜진 `stage_show` 골든(M7 무대, M8 고정 시각 4장) 통과, 광원 계단 2프레임 이내 수렴(R2 테스트), 렌더 없는 4분 누적 시각 오차 테스트 통과. `benchmark_m8.ps1` 2400프레임 GPU 평균 2.29ms·최대 2.70ms, 평균 프레임 2.45ms(약 410 FPS). A3는 사람이 1프레임을 귀로 판별하기 어려워 기계적으로 쟀습니다: 실제 사운드 카드 창 모드 248초 동안 2초마다 `audio`·`timeline.inspect`를 읽어, 장치 위치(콜백이 가져간 프레임 − 프리필 − 언더런)와 틱 클럭 차이가 고정 출력 지연 3프레임(2400샘플) 기준 평균 0.41·최대 1.2프레임 벗어남(틱 800샘플 단위 측정 양자화), 앞·뒤 절반 평균 −0.04·+0.003프레임으로 누적 어긋남 없음, 실행 중 새 언더런·오버플로 0(시작 때 씬 로드 중 무음 언더런 1회만).
-  - `Runtime::Inspect()`의 `systems`에 오디오·타임라인 시스템이 이름·순서대로 나타남
-
----
-
-## Stage 1: MMD 공연 (내부 검증, 로컬 전용) (완료)
-**목표**: M6 서브컬처 캐릭터 렌더링과 M7 무대 광원·M8 음악·모션 타임라인 위에서, **PMX 모델 + VMD 댄스 모션·카메라 + 음악을 재생하는 MMD 공연**을 로컬 씬으로 만들어 캐릭터 품질과 시청각 동기화를 실전 검증
-
-- **성격: 내부 검증 (외부 배포 없음)**
-  - 주 모델은 로컬 전용 MMD 모델이며 MMD 모델·모션·음원 대부분이 재배포를 금지하므로, 모델·모션·음원·씬·캡처 등 파생물은 모두 AGENTS.md 규칙 `local-only-content`의 무시 경로(`content/local/<종류>/`)에만 둡니다. 저장소에 커밋되는 씬과 테스트는 재배포 가능한 대체 에셋(VRoid 샘플, 절차적 테스트 모션·음원)만 참조하고, 로컬 에셋이 없으면 건너뜁니다.
-  - 패키징·Shipping 빌드는 전제하지 않고 개발 빌드(`--window`, `--devtools`, `--headless`)로 재생·검증합니다.
-- **검증 항목**
-  - 캐릭터 룩: Toon 셰이딩·외곽선·얼굴 SDF·헤어 투과가 MMD 변환 모델(재질 이름·텍스처 규약이 VRM과 다름)에서도 `.cook.json` 오버라이드만으로 맞춰지는지
-  - 모션 재현: 원본 MMD 재생과 비교한 IK·부여 본·손가락·표정 모프 정확도(M8에서 넘어온 실제 VMD 카메라 회전 부호·무릎 방향 확인과 MMD 강체 SpringBone 근사의 강성·감쇠·중력 환산 계수 조정 포함), 빠른 안무에서 SpringBone 근사 안정성(관성 클램프, 관통)과 이를 위한 SpringBone `center` 공간 시뮬레이션·`VRMC_springBone_extended_collider` 지원 필요 여부
-  - 동기화·연출: 음악 대비 모션·카메라 컷 동기(PMX 연주자에 VMD 춤 적용 포함), DoF·Bloom·색보정 룩 튜닝을 DevTools + `Tuning` `Hot Reload`만으로 반복할 수 있는지(시퀀서 UI 없이 버틸 수 있는지)
-  - 성능: 1080p 60 FPS(캐릭터 1~3인 + 무대 광원)
-- **Stage 1 중 추가한 렌더링 항목**
-  - 화면 공간 AO·태양 접촉 그림자: 깊이 프리패스에서 GTAO(Intel XeGTAO 방식, MIT)와 태양 방향 짧은 화면 공간 광선(Bend Studio Screen Space Shadows 방식, Apache-2.0)을 RG16F 한 장에 계산하고 4x4 깊이 인식 블러로 다듬어 포워드 패스가 읽습니다. AO는 `post_process` 프로필의 `AoEnabled`·`AoRadiusM`·`AoFalloffRange`·`AoPower`·`AoSliceCount`·`AoStepsPerSlice`(`character_showcase`·`character_closeup`·`stage_show`에서 켬), 접촉 그림자는 `DirectionalLight.contact_shadow_length_m`(0 = 끔)입니다. AO는 환경광·IBL만 어둡게 하고(직접광은 그대로), Toon은 `character_toon`의 `ScreenAoStrength`(기본 0.5)만큼만 받으며 얼굴·눈썹·눈 파트는 AO·접촉 그림자를 받지 않습니다(얼굴 SDF·앞머리 그림자가 담당). 디버그 뷰 `render_debug_view: ScreenOcclusion`으로 결과만 볼 수 있습니다. 스포트·포인트 광원의 접촉 그림자는 아직 없습니다.
-- **산출물**: 낮·밤 공연 로컬 씬, 발견된 엔진 결함·누락 목록과 Stage 2 트랙(M9~M12) 반영 계획
-- **완료 기준**: 로컬 모델로 곡 1개를 처음부터 끝까지 음악·모션·카메라가 동기된 상태로 재생하고, 위 검증 항목별 결과와 Stage 2 트랙(M9~M12) 반영 목록을 정리
-- **검증 결과**: 로컬 전용 씬에서 PMX 모델 2종으로 낮 공연 1곡(2분 40초)과 밤 공연 1곡(3분 35초)을 처음부터 끝까지 재생했습니다.
-  - 캐릭터 룩: 변환 모델도 `.cook.json`의 파츠 역할 지정만으로 Toon 셰이딩이 적용됩니다. MMD 스피어·툰 텍스처는 아직 쓰지 않아 원본 MMD와 색감이 다를 수 있습니다.
-  - 모션 재현: 실제 VMD 춤과 카메라가 끝까지 재생되고 카메라 회전 부호를 바로잡았습니다. 원본 MMD 재생과 나란히 놓고 수치로 비교하지는 않았습니다.
-  - SpringBone: 빠른 안무의 떨림·관통은 서브스텝, 기준 본 관성, 콜라이더 개선으로 줄였고, 다리가 치마를 뚫던 문제는 옆 가닥끼리 흔들림을 나누는 방식(`--link-strands`)으로 고쳤습니다.
-  - 동기화: 음악·모션·카메라는 하나의 오디오 클럭에 묶여 재생됩니다. 1280×720 창 녹화에서 두 곡 모두 화면 갱신 누락과 오디오 끊김이 없었습니다.
-  - 성능: 1080p Headless 평균 프레임 시간은 낮 2.1ms, 밤 2.3ms이고 마지막 프레임 GPU 시간은 1.1ms, 2.3ms입니다(기준 PC, 캐릭터 1명). 캐릭터 2~3명은 재지 않았습니다.
-- **이후 트랙 반영 후보**
-  - M9: 캐릭터 키에 맞춘 VMD 카메라 크기 보정(지금은 VMD 파일을 따로 고쳐 다시 쿠킹)
-  - 에셋 파이프라인: MMD 스피어·툰 텍스처 변환, 모델마다 손으로 정하는 SpringBone 변환 옵션 줄이기
+### Stage 1: MMD 공연 (완료, 로컬 전용)
+- 로컬 전용 PMX 모델 2종으로 낮(2분 40초)·밤(3분 35초) 공연을 음악·모션·카메라가 동기된 채 끝까지 재생했습니다. 모델·모션·음원과 파생물은 AGENTS.md 규칙 `local-only-content`의 무시 경로에만 둡니다.
+- 과정에서 화면 공간 AO(GTAO)와 태양 접촉 그림자를 넣었고, SpringBone 떨림·치마 관통을 줄였습니다.
+- **이후 트랙 반영 후보**: 캐릭터 키에 맞춘 VMD 카메라 크기 보정(M9), MMD 스피어·툰 텍스처 변환과 모델마다 손으로 정하는 SpringBone 변환 옵션 줄이기(에셋 파이프라인).
 
 ---
 
@@ -302,23 +108,17 @@ flowchart TB
   - 타이틀 고유 규칙은 각 샘플의 `IGameModule`에만 두고, 두 샘플이 함께 쓰는 기능(1인칭 카메라, 마우스 잠금 등)은 장르 중립 엔진 기능으로 넣습니다. 상태 변경은 고정 틱 시스템에서만 하고 입력은 이름 있는 액션으로만 읽습니다(AGENTS.md 규칙 `multiplayer-ready`).
   - 실행기의 Debug 빌드로 열어도 부드럽게 플레이되어야 합니다.
 - **프로젝트 (확정)**: `games/first_person_sample/`, `games/third_person_sample/`. 폴더 이름이 `plana_project.json`의 `name`, `game://` 마운트, 게임 시스템 이름 접두사가 되므로 나중에 바꾸지 않습니다. 기존 `games/vehicle_sandbox`는 그대로 둡니다.
-- **First Person Sample**: 1인칭 시점으로 걷기·질주·점프, 마우스로 시점 회전(커서 잠금), 발사하면 탄이 날아가 쌓아 둔 블럭 더미에 물리 반응을 일으킵니다. 조준점은 UI라서 UI 기반을 만든 뒤 넣습니다(2026-12-04 결정).
-- **Third Person Sample**: 마네킹 캐릭터가 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 돌아다니고, 3인칭 스프링암 카메라가 벽에 막히면 당겨집니다.
-- **엔진 현황 (Stage 2 착수 전 점검)**
-  - 이미 있음: Jolt 물리(동적 강체, `RaycastClosest`·`SweepSphereClosest`, `AddImpulseAtPosition`을 `GamePhysics`로 게임에 노출), `CharacterController`(Jolt CharacterVirtual: 걷기·질주·앉기·점프·코요테 타임·계단·경사), `ThirdPersonCamera` 스프링암(벽 충돌 당김, 프로필 전환), `InputActionMap`의 이동 벡터·`LookDelta`·`primary_action`, 보행 애니메이션(`Animator`의 Idle·Walk·Run·Jump), 게임 모듈·실행기 등록(`plana_project.json`), 재배포 가능한 사람 모델(`content/models/mpfb2_human` CC0 53본·클립 13개). Third Person Sample에 필요한 기능은 `games/vehicle_sandbox`의 보행 부분에 거의 다 있습니다.
-  - 부족함: 마우스 상대 이동 모드(커서 잠금, 지금은 우클릭 드래그만), 1인칭 카메라 리그, 게임 화면용 2D 그리기(조준점; `RmlUi`는 M11), 게임이 쓸 단발 효과음 API(지금 오디오는 타임라인 음악만), 빠른 탄의 터널링을 막는 강체 연속 충돌(CCD) 설정, 총 모델.
-  - Debug 빌드의 물리 비용 (기준 PC, 1080p Headless, 계속 움직이는 상자): 300개 2.0ms, 1000개 4.9ms, 2000개 9.8ms/프레임. 블럭 더미 크기는 이 값으로 정합니다.
-- **후보 — 착수 시 재검토**
-  - 발사 방식: 물리 탄(작은 구 강체, CCD, 수명 후 삭제)을 기본으로 하고, 즉시 판정(레이캐스트 + 충격량)은 비교용으로만 둡니다. 물리 탄은 눈에 보이고 블럭과 주고받는 충돌을 그대로 검증합니다.
-  - 1인칭 카메라: 장르 중립 `FirstPersonCamera` 컴포넌트를 `plana::runtime` 카메라 리그에 추가(눈 높이 오프셋, 피치 제한, 감도는 `Tuning` 프로필). 총은 카메라를 따라가는 메시로 시작하고, 벽 파고듦을 막는 별도 FOV 뷰모델 패스는 필요해질 때 넣습니다.
-  - 효과음: 게임 모듈이 고정 틱에서 "이 소리를 재생해" 요청을 남기고 오디오가 프레임에서 처리하는 단발 사운드 API. 없으면 무음으로 시작합니다.
-  - 블럭·코스·총은 엔진 내장 도형(`engine://primitives/box`·`sphere`·`plane`·`capsule`·`cylinder`·`cone`·`ramp`)과 씬 생성 스크립트로 만듭니다.
+- **First Person Sample**: 1인칭 시점으로 걷기·질주·점프, 마우스로 시점 회전(커서 잠금), `primary_action`으로 CCD 구 강체를 쏘아 쌓아 둔 블럭 더미를 물리로 무너뜨립니다. 총은 카메라를 따라가는 내장 도형 메시입니다.
+- **Third Person Sample**: 표준 마네킹(ARCHITECTURE "표준 휴머노이드")이 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 지나 목표 발판(트리거 콜라이더)에 닿습니다. 3인칭 스프링암 카메라는 벽에 막히면 당겨집니다.
+- **샘플을 위해 넣은 엔진 기능**: `FirstPersonCamera` 카메라 리그와 마우스 잠금(`lock_mouse`), 트리거 콜라이더의 겹침 이벤트, 내장 도형 `capsule`·`cylinder`·`cone`·`ramp`, 표준 휴머노이드 마네킹, Debug 빌드에서도 부드럽게 돌도록 핵심 모듈 최적화와 수직동기화 틱 페이싱. 씬은 `scripts/build_first_person_sample_scene.py`·`scripts/build_third_person_sample_scene.py`(공통 부분 `scripts/sample_scene_parts.py`)로 만듭니다.
+- **Debug 빌드 물리 비용** (기준 PC, 1080p Headless, 계속 움직이는 상자): 300개 2.0ms, 1000개 4.9ms, 2000개 9.8ms/프레임. 블럭 더미 크기는 이 값으로 정합니다.
+- **미룬 것 (사용자 결정)**: 조준점은 UI라서 M11 UI 기반 위에서 넣습니다(임시 2D 오버레이는 만들지 않음). 발사·충돌 효과음은 게임용 단발 사운드 API와 함께 M11 공간 음향 때 넣습니다.
 - **검증 항목**
   - 실행기에서 두 샘플을 Debug 빌드로 열어 기준 PC 60 FPS 유지, Release Headless 1080p 성능 게이트 통과
   - AI 직접 플레이: 에이전트가 MCP `sim.step` 입력만으로 First Person Sample에서 블럭을 쏘아 위치가 바뀌는 것을, Third Person Sample에서 점프로 높은 발판에 오르는 것을 확인하는 자동 테스트
   - 샘플마다 고정 시점 골든 이미지 1장 이상
 - **산출물**: 샘플 게임 프로젝트 2개, 추가한 장르 중립 엔진 기능, 샘플을 만들며 드러난 편집·제작 불편 목록(M9 범위 재계획에 사용)
-- **진행**: Third Person Sample 첫 버전(`games/third_person_sample`): 표준 마네킹(`mpfb2_human/mesh_7`, ARCHITECTURE "표준 휴머노이드"), 0.6m 단 4개를 점프로 올라 목표 발판에 닿는 코스, 계단·경사로·밀 수 있는 상자·아치, 목표 판정(트리거 콜라이더 `CourseGoal` + 캐릭터마다 결과를 가진 `CourseRunner`), 에이전트가 `sim.step` 입력만으로 목표에 닿는 테스트. 씬은 `scripts/build_third_person_sample_scene.py`로 만듭니다. 마네킹은 표준 휴머노이드로 정했고, 자체 생성 `character_mannequin`은 지우고 `vehicle_sandbox`와 테스트도 표준 마네킹으로 옮겼습니다. First Person Sample 첫 버전(`games/first_person_sample`): 엔진에 장르 중립 `FirstPersonCamera`(눈 높이, 피치 제한·감도·FOV는 카메라 `Tuning`의 `first_person` 프로필)와 마우스 잠금(`lock_mouse`: 화면 클릭으로 잠금, 다른 창으로 전환하면 풀림, 두 샘플 모두 켬)을 넣었고, 게임 모듈은 `primary_action`으로 CCD 구 강체를 쏘는 `ProjectileLauncher`(수명·최대 개수)와 처음 맞힌 물체를 기록하는 `Projectile`만 가집니다. 블럭 벽·피라미드·탑 40개, 총은 카메라를 따라가는 내장 도형 메시(조준점은 UI라서 UI 기반 이후로 미룸), 에이전트가 쏜 공이 블럭 벽을 움직이는 테스트. 씬은 `scripts/build_first_person_sample_scene.py`로 만들고, 두 씬 스크립트의 공통 부분은 `scripts/sample_scene_parts.py`에 있습니다. PC Debug 빌드 플레이 확인, 효과음, 골든은 남았습니다.
+- **진행**: 두 샘플 첫 버전과 AI 직접 플레이 테스트가 들어갔고, 기준 PC Debug 빌드에서 실행기로 두 샘플을 열어 약 60 FPS를 확인했습니다. 골든 이미지, Release 성능 게이트 측정, 편집·제작 불편 목록 정리가 남았습니다.
 - **완료 기준**: 두 샘플을 실행기에서 처음부터 플레이할 수 있고(1인칭: 이동·조준·발사로 블럭 더미를 무너뜨림, 3인칭: 코스를 걷고 뛰고 점프해 끝까지 도달), 위 자동 테스트와 골든이 CI에서 통과
 
 ---
@@ -359,11 +159,7 @@ flowchart TB
   - **에이전트 월드 편집 명령 완비 (`plana::agent`, 기즈모보다 먼저)**: DevTools는 엔티티·컴포넌트 생성/삭제 UI를 두지 않고 월드 편집을 에이전트가 맡으므로, 현재 `entity.spawn`/`entity.patch`만 있는 명령 세트를 `entity.destroy`, `component.add`, `component.remove`, `prefab.spawn`까지 확장하고 MCP 도구로 1:1 노출합니다. 또한 `render.capture`에 카메라 위치·방향(또는 카메라 엔티티 UUID) 지정을 추가해, 에이전트가 배치 → 지정 시점 캡처로 결과 확인 → 수정 루프를 스스로 닫을 수 있게 합니다. 모든 명령은 기존 변경 RPC와 같은 선검증 + 트랜잭션 규약을 따릅니다.
     - **부모 삭제 시 자식 처리**: 지금 `World::DestroyEntity`는 자식(`TransformComponent::ParentUuid`로 이 엔티티를 가리키는 엔티티)에 전파되지 않아 자식이 고아로 남아 마지막 위치에 멈춥니다. `entity.destroy`는 하위 트리 전체를 함께 삭제하고, 응답에 삭제된 엔티티 UUID 목록을 돌려줍니다(Bevy `ChildOf`/`Children` despawn 전파와 같은 규칙).
     - **컴포넌트 교체 시 반영 규칙**: `component.add`·`entity.patch`가 이미 있는 컴포넌트를 바꾸면 지금은 값만 대입되고(`ComponentPool::EmplaceOrReplace`, 훅 없음) 서브시스템이 다시 만들지 않습니다. 서브시스템마다 컴포넌트 값으로 외부 상태(GPU 리소스, 애니메이션 캐시 등)를 만드는 곳이 교체를 감지하는지 점검해 목록으로 정리하고, 감지하지 못하는 곳은 교체 시 외부 상태를 다시 만들도록 합니다. 물리는 이미 셰이프·설정 해시 비교로 바디를 다시 만들므로 같은 방식을 기준으로 삼습니다.
-  - **AI 직접 플레이 경로 (`plana::agent`, `plana::gameplay`, `plana::platform`, M8 전에 선행 완료)**: 에이전트가 MCP로 "보고 → 입력 → 진행"을 반복하며 게임을 직접 플레이하고, Stage 2 샘플 게임과 M10 적 AI를 스스로 플레이테스트할 수 있게 합니다.
-    - **게임 규칙 상태 보기**: `IGameModule::Inspect()`가 컴포넌트만으로는 알 수 없는 게임 상태(운전 중인지, 점수, 미션 단계 등)를 JSON으로 돌려주고, `subsystem.inspect`의 `game` 대상과 `Runtime::Inspect()["game_module"]["state"]`로 노출합니다(`vehicle_sandbox`가 먼저 구현: 플레이어 상태·차량 속도/운전자·넘어진 보행자 수).
-    - **액션 이름 입력**: `sim.step`의 `inputs[]`에 `actions: ["jump"]`, `axes: {"throttle": 1.0}`를 받아 입력 바인딩으로 바꿔 넣습니다. 현재 컨텍스트 → `Default` → 나머지 컨텍스트 순으로 찾으므로, 차에 타기 전에 미리 넣은 `throttle`도 `Vehicle` 컨텍스트 바인딩으로 들어갑니다. 결과의 `resolved_inputs`에 이름별로 쓰인 컨텍스트를 돌려주고, 없는 이름은 쓸 수 있는 이름 목록과 함께 프레임 진행 전에 오류로 거부합니다.
-    - **진행 + 관찰 한 번에**: `sim.step`에 `observe: {entities, subsystems, game, input, capture}`를 주면 진행 직후 상태(엔티티별 상세, 서브시스템, 게임 상태, 마지막 해석 입력, 선택적 캡처)를 같은 응답으로 돌려줍니다. `observe` 형식 오류는 진행 전에 거부하고, 진행 뒤 개별 항목 실패(없는 엔티티 등)는 항목별 `error`로 돌려줍니다.
-    - **평소 성능 영향 없음**: 세 기능 모두 에이전트 요청을 처리할 때만 실행되고 매 프레임 비용을 추가하지 않습니다.
+  - **AI 직접 플레이 경로 (먼저 완료)**: 게임 규칙 상태 보기(`IGameModule::Inspect()`), `sim.step`의 액션 이름 입력과 `observe`. 설계는 ARCHITECTURE 3.6 "AI 직접 플레이 경로".
   - **DevTools 플레이 / 편집 두 모드 (`plana::devtools`)**: 레이아웃·카메라·시뮬레이션 상태를 두 모드로 묶습니다.
     - **플레이 모드(Play)**: 일반 창 실행(`--window`) 중 `F1`로 토글하는 인게임 오버레이. 게임이 계속 돌고 게임 카메라를 유지하며 Inspector·`Tuning` 슬라이더·Diagnostics로 실시간 조정합니다. 기즈모는 쓰지 않습니다.
     - **편집 모드(Edit)**: 도킹 레이아웃(Hierarchy·Inspector 확대), 시뮬레이션 일시정지 + 한 프레임 진행(일시정지 `F9`·1틱 진행 `F10`과 `Runtime::RequestSimulationStep`, 일시정지 중 에이전트 `sim.step`의 틱 진행은 M8 전에 선행 완료, 한 프레임 뒤로는 M10 틱 스냅샷), 자유 카메라, 뷰포트 클릭 피킹 + 3D 이동/회전/스케일 트랜스폼 기즈모. 단축키 하나로 전환하며, 편집 모드에서 나오면 멈춘 지점에서 이어서 플레이합니다(저장된 배치로 리셋하지 않음).
@@ -433,6 +229,7 @@ flowchart TB
 - **핵심 산출물**
   - `plana::ui`: `RmlUi`(MIT, `vcpkg` `rmlui` + `freetype`/`svg`) `.cpp` PIMPL 격리, `.rml`/`.rcss` 선언적 레이아웃·스타일 핫리로드, 다국어 폰트 아틀라스, C++ Data Binding(MVVM), `UiSync → UiDrawList` 추출 및 `RenderGraph` 최종 `UiOverlayPass` Bindless 합성, `InputFrame` 기반 키보드·마우스·게임패드 포커스 내비게이션(`nav-*`)
   - **공간 음향·사운드 큐·보이스 립싱크 (`plana::audio` 확장)**: `AudioSync → AudioFrame` 읽기 전용 스냅샷 추출(Listener-Relative `float32` 좌표/도플러, `World`/`Physics` 비의존), `PCM16`/`ADPCM` Resident 로드, 논리/물리 보이스 분리 가상화, 선언적 `.soundcue.json` `Tuning` + `Hot Reload`(범용 RTPC 파라미터 기반 엔진음/슬립·M5 발소리 `AnimationNotifyEvent`·환경음), 시분할 물리 레이캐스트 차폐(Occlusion LPF) 및 Reverb Zone, 보이스 오디오 엔벨로프/대역 분석 → 휴머노이드 구형 모프 타깃(`A/I/U/E/O` `MorphWeights`) 실시간 가중치 매핑
+  - **Stage 2에서 넘어온 항목**: First Person Sample 조준점(첫 HUD), 게임 모듈이 고정 틱에서 "이 소리를 재생해" 요청을 남기고 오디오가 처리하는 단발 효과음 API(발사·충돌음)
   - **Headless/CI 자동 검증**: `RmlUi` DOM 트리 `Inspect()` 어설션 및 HUD 포함 오프스크린 Golden Image Diff 회귀 테스트, 오디오/립싱크 `Inspect()` JSON 및 PCM 이상 검출
 - **완료 조건 (Exit Criteria)**
   - 윈도우 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 선언적 `.rml`/`.rcss` UI Golden Diff·포커스 이동 자동 테스트 통과
@@ -482,6 +279,7 @@ flowchart TB
   - **ECS 규모 대응 (스트리밍 착수 전 선행, `plana::world`)**: 스트리밍이 셀 단위 대량 스폰·해제를 반복하므로, M9 ECS 규모 벤치마크 기준선으로 확장성 병목을 찾아 해소합니다(결정적 순회 순서 유지). 계층 표현은 `TransformComponent::ParentUuid` 그대로이며 씬·프리팹 형식은 바뀌지 않습니다(확정).
   - 대규모 월드 좌표 정밀도 검증(수십 km 영역 Camera-Relative Rendering 및 `JPH_DOUBLE_PRECISION` 물리 무결성 검증)
   - 월드 파티션(Grid Cell) 기반 비동기 스트리밍 로더 & 언로더(M9 `.prefab.json` 대량 배치·스트리밍 연동, `.pak` 청크 단위 스트리밍)
+  - **에셋 해제 연결 (`plana::asset`, `plana::render`)**: 참조 카운트·`AssetManager::CollectUnreferenced`·`GpuAssetCache::EvictUnreferenced`는 있지만 실제 경로에 연결되지 않아, 지금은 한 번 불러온 메시·텍스처가 프로세스가 끝날 때까지 남습니다. 스트리밍 언로더와 함께 연결하고, 그 전에 씬 전환을 반복하는 작업(`scene.load` 반복, Fast Restart)에서 메모리가 문제되면 "새 씬이 쓰지 않는 에셋 해제"만 먼저 연결합니다(2026-12-04 사용자 결정으로 보류).
   - **텍스처 블록 압축(`BC1`~`BC7`) 쿠킹 및 VRAM 스트리밍 예산 관리**(밉맵 단계적 로드/해제 + `GpuAssetCache` 예산 제어)
   - HLOD(Hierarchical LOD v1: 셀 단위 병합 프록시 메시 및 거리 전환, 필요 시 원거리 임포스터 확장)
   - 지형(Terrain) 및 도로·보도 스플라인(Road/Sidewalk Spline) 기반 도시 블록 생성 파이프라인(대량 배치는 AI 절차적 생성·MCP, 정밀 지형·커브 형상은 M9 Blender 에셋 경로(glTF 커스텀 프로퍼티 `extras` → `tools/cooker` 에셋 쿠킹, 씬 파일은 쓰지 않음)를 확장해 에셋으로 만들고 배치는 에이전트·DevTools가 맡으며 C++ 에디터 저작 UI 미구축; 런타임 시각화는 `world::DebugDrawBuffer` 기반 셀 스트리밍·스플라인 디버그 드로우 토글로 제공)
@@ -546,4 +344,4 @@ flowchart TB
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
 - **AI 채팅 실사용 점검**: 사용자 PC에서 DevTools `Enter` 채팅(Claude Code·Codex·Gemini CLI)·승인 버튼·재빌드 후 재시작을 써 보고 나온 문제를 고친 뒤, Stage 2 샘플 작업에 바로 씁니다.
-- **Stage 2 시작**: Stage 2 후보 중 첫 묶음(마네킹 선택, 발사 방식, 1인칭 카메라·마우스 잠금·조준점)을 정하고 Third Person Sample부터 만듭니다. Stage 2가 끝나면 그 결과로 M9 범위를 다시 정합니다.
+- **Stage 2 마무리**: 두 샘플의 골든 이미지와 Release 성능 게이트를 채우고, 샘플을 만들며 겪은 편집·제작 불편 목록을 정리해 M9 범위를 다시 정합니다.
