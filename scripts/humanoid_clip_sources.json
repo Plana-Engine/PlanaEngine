@@ -60,15 +60,19 @@
       "window_sec": [5.95, 70.45]
     },
     {
-      "align_gait": true,
-      "animation": "Jog_Fwd_Loop",
-      "file": "ual/UAL1_Standard_RM.glb",
-      "find_loop": false,
+      "file": "100style/Angry/Angry_FR.bvh",
       "fps": 60,
-      "license": "CC0 1.0",
+      "ground_feet": true,
+      "license": "CC BY 4.0",
+      "max_loop_sec": 1.1,
+      "max_turn_deg": 15.0,
+      "min_loop_sec": 0.5,
+      "min_speed_mps": 2.3,
       "name": "RunFast",
-      "source_label": "Quaternius Universal Animation Library (Standard), animation Jog_Fwd_Loop",
-      "travel": [0.0, 1.0]
+      "raise_torso_deg": 18.0,
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Angry style, take FR",
+      "travel": [0.0, 1.0],
+      "window_sec": [40.0, 46.0]
     },
     {
       "file": "100style/Rushed/Rushed_FW.bvh",

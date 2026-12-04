@@ -32,8 +32,8 @@
         },
         {
           "clip": "mpfb2_human/anim_RunFast",
-          "playback_scale": 1.0,
-          "velocity": [0.0, 5.46]
+          "playback_scale": 1.15,
+          "velocity": [0.0, 2.84]
         },
         {
           "clip": "mpfb2_human/anim_WalkFast",
@@ -133,8 +133,8 @@
         },
         {
           "clip": "mpfb2_human/anim_RunFast",
-          "playback_scale": 1.0,
-          "velocity": [0.0, 5.46]
+          "playback_scale": 1.15,
+          "velocity": [0.0, 2.84]
         },
         {
           "clip": "mpfb2_human/anim_WalkFast",

@@ -562,6 +562,19 @@ class Mannequin:
         self.ankle_height_m = 0.5 * (positions[index["foot_l"]][1] + positions[index["foot_r"]][1])
         self.leg_length_m = self.pelvis_height_m - self.ankle_height_m
 
+        # Leg geometry for ground_feet: pelvis to hip joint, segment lengths, ankle to ball, standing ball height.
+        self.hip_offset: dict[str, Vec] = {}
+        self.leg_lengths: dict[str, tuple[float, float]] = {}
+        self.foot_length: dict[str, float] = {}
+        self.ball_height_m: dict[str, float] = {}
+        for side, suffix in (("left", "l"), ("right", "r")):
+            parts = ("thigh", "calf", "foot", "ball")
+            thigh, calf, foot, ball = (positions[index[f"{part}_{suffix}"]] for part in parts)
+            self.hip_offset[side] = v_sub(thigh, positions[index["pelvis"]])
+            self.leg_lengths[side] = (v_len(v_sub(calf, thigh)), v_len(v_sub(foot, calf)))
+            self.foot_length[side] = v_len(v_sub(ball, foot))
+            self.ball_height_m[side] = ball[1]
+
         def direction(a: str, b: str) -> Vec:
             return v_norm(v_sub(positions[index[b]], positions[index[a]]))
 
@@ -737,6 +750,83 @@ def turn_motion(motion: HumanoidMotion, yaw_rad: float) -> None:
         motion.left_foot[frame] = q_rotate(turn, motion.left_foot[frame])
 
 
+def raise_torso(motion: HumanoidMotion, angle_rad: float) -> None:
+    """Leans the torso of a +Z-facing motion back by angle_rad, spread over the spine; arms follow, legs stay."""
+    if angle_rad == 0.0:
+        return
+    share = {"spine": 0.4, "chest": 0.75, "neck": 0.6, "head": 0.25}
+    leg_parts = ("UpperLeg", "LowerLeg", "Foot", "Toes")
+    still = {"hips", *(f"{side}{part}" for side in ("left", "right") for part in leg_parts)}
+    for deltas in motion.deltas:
+        for bone, delta in deltas.items():
+            if bone not in still:
+                lean_back = q_axis_angle([1.0, 0.0, 0.0], -angle_rad * share.get(bone, 1.0))
+                deltas[bone] = q_norm(q_mul(lean_back, delta))
+
+
+def ground_feet(
+    hips: list[Vec], locals_: list[dict[str, Quat]], mannequin: Mannequin, fps: float, velocity: Vec
+) -> None:
+    """Keeps the balls of the feet of an in-place loop above the ground (a swinging foot a little higher), by bending
+    the legs."""
+    softness_m = 0.004
+    swing_clearance_m = 0.035
+    swing_speed_mps = 4.0
+
+    def leg(frame: int, side: str) -> tuple[Vec, Vec, Vec, Vec, list[Quat]]:
+        """Hip joint position, thigh, shin and foot vectors, and the world rotations of the three segments."""
+        pose = locals_[frame]
+        upper, lower, foot = (f"{side}{part}" for part in ("UpperLeg", "LowerLeg", "Foot"))
+        upper_world = q_mul(pose["hips"], pose[upper])
+        lower_world = q_mul(upper_world, pose[lower])
+        foot_world = q_mul(lower_world, pose[foot])
+        upper_length, lower_length = mannequin.leg_lengths[side]
+        # The foot's delta applies to its bind direction (see foot_correction).
+        bind_foot = q_rotate(mannequin.foot_correction[side], mannequin.segment_direction[(foot, f"{side}Toes")])
+        return (
+            v_add(hips[frame], q_rotate(pose["hips"], mannequin.hip_offset[side])),
+            v_scale(q_rotate(upper_world, mannequin.segment_direction[(upper, lower)]), upper_length),
+            v_scale(q_rotate(lower_world, mannequin.segment_direction[(lower, foot)]), lower_length),
+            v_scale(q_rotate(foot_world, bind_foot), mannequin.foot_length[side]),
+            [upper_world, lower_world, foot_world],
+        )
+
+    span = len(hips) - 1
+    for side in ("left", "right"):
+        balls = []
+        for frame in range(span):
+            hip, thigh, shin, foot_vector, _ = leg(frame, side)
+            balls.append(v_add(v_add(hip, thigh), v_add(shin, foot_vector)))
+        for frame in range(span + 1):
+            before, after = balls[(frame - 1) % span], balls[(frame + 1) % span]
+            moved = v_add(v_scale(v_sub(after, before), 0.5 * fps), velocity)
+            swing = min(1.0, math.hypot(moved[0], moved[2]) / swing_speed_mps)
+            clearance = swing_clearance_m * swing * swing * (3.0 - 2.0 * swing)
+            sink = mannequin.ball_height_m[side] + clearance - balls[frame % span][1]
+            if sink > -8.0 * softness_m:
+                lift = softness_m * math.log1p(math.exp(sink / softness_m))
+                lift_ankle(locals_[frame], side, leg(frame, side), lift)
+
+
+def lift_ankle(pose: dict[str, Quat], side: str, leg: tuple[Vec, Vec, Vec, Vec, list[Quat]], lift: float) -> None:
+    """Two-bone IK that raises one ankle, keeping the knee's side and the foot's world rotation."""
+    _, thigh, shin, _, (upper_world, lower_world, foot_world) = leg
+    upper_length, lower_length = v_len(thigh), v_len(shin)
+    to_ankle = v_add(v_add(thigh, shin), [0.0, lift, 0.0])
+    distance = min(v_len(to_ankle), (upper_length + lower_length) * 0.9995)
+    direction = v_norm(to_ankle)
+    knee_side = v_norm(v_sub(thigh, v_scale(direction, v_dot(thigh, direction))))
+    along = (upper_length**2 - lower_length**2 + distance**2) / (2.0 * distance)
+    out = math.sqrt(max(0.0, upper_length**2 - along**2))
+    new_thigh = v_add(v_scale(direction, along), v_scale(knee_side, out))
+    new_shin = v_sub(v_scale(direction, distance), new_thigh)
+    upper_world = q_norm(q_mul(q_shortest_arc(v_norm(thigh), v_norm(new_thigh)), upper_world))
+    lower_world = q_norm(q_mul(q_shortest_arc(v_norm(shin), v_norm(new_shin)), lower_world))
+    pose[f"{side}UpperLeg"] = q_norm(q_mul(q_conj(pose["hips"]), upper_world))
+    pose[f"{side}LowerLeg"] = q_norm(q_mul(q_conj(upper_world), lower_world))
+    pose[f"{side}Foot"] = q_norm(q_mul(q_conj(lower_world), foot_world))
+
+
 def unwrapped_yaws(motion: HumanoidMotion) -> list[float]:
     yaws: list[float] = []
     for deltas in motion.deltas:
@@ -844,6 +934,7 @@ def build_clip(motion: HumanoidMotion, spec: dict, mannequin: Mannequin) -> dict
     yaws = unwrapped_yaws(motion)
     mean_yaw = sum(yaws[f] for f in frames) / len(frames)
     turn_motion(motion, -mean_yaw + math.radians(spec.get("face_yaw_deg", 0.0)))
+    raise_torso(motion, math.radians(spec.get("raise_torso_deg", 0.0)))
     hips = [list(motion.hips[f]) for f in frames]
     locals_ = [local_deltas(motion.deltas[f]) for f in frames]
     span = len(hips) - 1
@@ -887,6 +978,8 @@ def build_clip(motion: HumanoidMotion, spec: dict, mannequin: Mannequin) -> dict
         strike = max(range(span), key=reach)
         hips = hips[strike:span] + hips[:strike] + [list(hips[strike])]
         locals_ = locals_[strike:span] + locals_[:strike] + [dict(locals_[strike])]
+    if spec.get("ground_feet", False):
+        ground_feet(hips, locals_, mannequin, motion.fps, velocity)
     to_normalized = STANDING_HIPS_NORMALIZED / mannequin.pelvis_height_m
     frames_out = []
     for k in range(len(hips)):
