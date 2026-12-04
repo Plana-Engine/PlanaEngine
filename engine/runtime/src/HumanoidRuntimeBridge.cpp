@@ -293,21 +293,41 @@ void SolveFootPlacement(
                 core::Vec3 RightNormal{0.0f, 1.0f, 0.0f};
                 const bool HitL = ProbeFoot(LeftFootXz, LeftDeltaY, LeftNormal);
                 const bool HitR = ProbeFoot(RightFootXz, RightDeltaY, RightNormal);
-                // A foot on a stair also stands on the tread under its toes.
-                const auto RaiseToToes =
-                    [&](const core::Vec3& FootModelXz, f32& InOutDeltaY, const core::Vec3& Normal) {
-                        constexpr f32 ToeAheadM = 0.15f;
-                        constexpr f32 FlatNormal = 0.98f;
+                // A foot on a stair also stands on the tread under its toes, and a swinging foot rises before it
+                // reaches the edge of the next tread.
+                const core::Vec3 TravelMps = (Character != nullptr)
+                    ? glm::inverse(Transform.Rotation) * (Character->Velocity - Character->BlockedVelocityMps)
+                    : core::Vec3{0.0f};
+                const auto RaiseToToes = [&](const core::Vec3& FootModelXz,
+                                             const core::Vec3& PreviousFootModel,
+                                             const core::Vec3& Normal,
+                                             f32& InOutDeltaY) {
+                    constexpr f32 ToeAheadM = 0.15f;
+                    constexpr f32 SwingLookaheadSec = 0.06f;
+                    constexpr f32 MaxSwingAheadM = 0.45f;
+                    constexpr f32 FlatNormal = 0.98f;
+                    if (Normal.y <= FlatNormal) {
+                        return;
+                    }
+                    core::Vec3 SwingAheadM{0.0f};
+                    if (Foot.Active) {
+                        const core::Vec3 FootMps = TravelMps + ((FootModelXz - PreviousFootModel) / StepDeltaSec);
+                        SwingAheadM = core::Vec3{FootMps.x, 0.0f, FootMps.z} * SwingLookaheadSec;
+                        SwingAheadM *= std::min(1.0f, MaxSwingAheadM / std::max(glm::length(SwingAheadM), 1e-4f));
+                    }
+                    const core::Vec3 ToeModelXz = FootModelXz + core::Vec3{0.0f, 0.0f, ToeAheadM};
+                    for (const core::Vec3& ProbeXz : {ToeModelXz, ToeModelXz + SwingAheadM}) {
                         f32 ToeDeltaY = 0.0f;
                         core::Vec3 ToeNormal{0.0f, 1.0f, 0.0f};
-                        if (Normal.y > FlatNormal &&
-                            ProbeFoot(FootModelXz + core::Vec3{0.0f, 0.0f, ToeAheadM}, ToeDeltaY, ToeNormal) &&
-                            ToeNormal.y > FlatNormal) {
+                        // A probe that starts inside a wall or a crate reports its own start height.
+                        if (ProbeFoot(ProbeXz, ToeDeltaY, ToeNormal) && ToeNormal.y > FlatNormal &&
+                            ToeDeltaY < UpMargin - 0.01f) {
                             InOutDeltaY = std::max(InOutDeltaY, ToeDeltaY);
                         }
-                    };
-                RaiseToToes(LeftFootXz, LeftDeltaY, LeftNormal);
-                RaiseToToes(RightFootXz, RightDeltaY, RightNormal);
+                    }
+                };
+                RaiseToToes(LeftFootXz, Foot.LeftFootTargetModel, LeftNormal, LeftDeltaY);
+                RaiseToToes(RightFootXz, Foot.RightFootTargetModel, RightNormal, RightDeltaY);
 
                 if (HitL || HitR) {
                     const f32 LowestFootDelta = std::min({0.0f, HitL ? LeftDeltaY : 0.0f, HitR ? RightDeltaY : 0.0f});
@@ -317,11 +337,6 @@ void SolveFootPlacement(
                         ? (1.0f - std::exp(-std::max(1.0f, Foot.PelvisInterpSpeed) * StepDeltaSec))
                         : 0.0f;  // Zero dt (paused tick): hold, never snap to the target.
                     Foot.PelvisHeightOffsetM = glm::mix(Foot.PelvisHeightOffsetM, TargetPelvisOffset, InterpAlpha);
-
-                    const f32 StrideSpan = std::max(0.10f, Foot.StrideSpeedRangeMps);
-                    const f32 StrideSpeedFactor =
-                        std::clamp((Animator->LocomotionSpeedMps - Foot.StrideStartSpeedMps) / StrideSpan, 0.0f, 1.0f);
-                    const f32 WeightDrop = std::clamp(Foot.StrideWeightDrop, 0.0f, 1.0f);
 
                     Foot.LeftFootTargetModel = core::Vec3{
                         LeftFootXz.x,
@@ -336,7 +351,7 @@ void SolveFootPlacement(
                     Foot.LeftFootNormalModel = LeftNormal;
                     Foot.RightFootNormalModel = RightNormal;
                     Foot.Active = true;
-                    Foot.Weight = glm::mix(Foot.Weight, 1.0f - WeightDrop * StrideSpeedFactor, InterpAlpha);
+                    Foot.Weight = glm::mix(Foot.Weight, 1.0f, InterpAlpha);
                 } else {
                     Foot.Weight = 0.0f;
                     Foot.PelvisHeightOffsetM = 0.0f;

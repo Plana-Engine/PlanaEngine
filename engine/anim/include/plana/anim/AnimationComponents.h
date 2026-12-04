@@ -119,9 +119,6 @@ struct FootPlacementComponent {
     f32 PelvisInterpSpeed = 14.0f;
     core::Degrees KneeSwivelAngleDeg{4.0f};
     f32 MaxSpeedMps = 7.5f;
-    f32 StrideStartSpeedMps = 0.15f;
-    f32 StrideSpeedRangeMps = 3.0f;
-    f32 StrideWeightDrop = 0.35f;
     f32 BlendOutSpeed = 10.0f;
 
     // Telemetry: solved targets in character model space, carried to the next tick for smoothing.
