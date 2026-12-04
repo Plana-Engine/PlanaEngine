@@ -36,7 +36,9 @@ class CaptureInfoTest(unittest.TestCase):
             path = os.path.join(folder, "shot.png")
             itxt = b"plana_capture\x00\x00\x00\x00\x00" + text.encode("utf-8")
             write_png(path, [(b"tEXt", b"LodePNG\x00x"), (b"iTXt", itxt)])
-            self.assertEqual(capture_info.read_capture_metadata(path), {"scene": "game://scenes/무대.scene.json", "version": 1})
+            self.assertEqual(
+                capture_info.read_capture_metadata(path), {"scene": "game://scenes/무대.scene.json", "version": 1}
+            )
             self.assertEqual(capture_info.main([path]), 0)
 
     def test_png_without_metadata(self):

@@ -27,8 +27,11 @@ VIEWS = ("Lit", "WorldNormal", "OrmMaterial", "CsmCascades", "ScreenOcclusion")
 
 def default_exe():
     names = ("plana.exe",) if os.name == "nt" else ("plana",)
-    presets = ("windows-debug", "windows-release") if os.name == "nt" else (
-        "linux-debug", "headless-debug", "linux-release", "headless-release")
+    presets = (
+        ("windows-debug", "windows-release")
+        if os.name == "nt"
+        else ("linux-debug", "headless-debug", "linux-release", "headless-release")
+    )
     for preset in presets:
         for name in names:
             path = os.path.join(ROOT, "build", preset, "bin", name)
@@ -39,10 +42,15 @@ def default_exe():
 
 def git_describe():
     try:
-        rev = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
-                             check=True).stdout.strip()
-        dirty = subprocess.run(["git", "-C", ROOT, "status", "--porcelain", "--untracked-files=no"],
-                               capture_output=True, text=True, check=True).stdout.strip()
+        rev = subprocess.run(
+            ["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "-C", ROOT, "status", "--porcelain", "--untracked-files=no"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
         return rev + ("-dirty" if dirty else "")
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
@@ -60,7 +68,7 @@ def scene_file(content_root, scene_dir, preset):
     if not scene_dir.startswith("engine://"):
         sys.exit("--scene-dir must be an engine:// path (e.g. engine://scenes)")
     logical = f"{scene_dir.rstrip('/')}/lookdev_{preset}.scene.json"
-    return logical, os.path.join(content_root, logical[len("engine://"):])
+    return logical, os.path.join(content_root, logical[len("engine://") :])
 
 
 def shot_cameras(path):
@@ -71,7 +79,7 @@ def shot_cameras(path):
     for entity in scene["entities"]:
         name = entity.get("name", "")
         if name.startswith("Shot_") and "Camera" in entity.get("components", {}):
-            cameras[name[len("Shot_"):].lower()] = entity["uuid"]
+            cameras[name[len("Shot_") :].lower()] = entity["uuid"]
     return cameras
 
 
@@ -122,8 +130,14 @@ def main():
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--warmup-ticks", type=int, default=60, help="sim ticks after each scene load")
     parser.add_argument("--settle", type=int, default=8, help="frames rendered per image, the last one saved")
-    parser.add_argument("--patch", nargs=2, action="append", default=[], metavar=("DOMAIN", "JSON"),
-                        help="tuning.patch applied before capturing (repeatable)")
+    parser.add_argument(
+        "--patch",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("DOMAIN", "JSON"),
+        help="tuning.patch applied before capturing (repeatable)",
+    )
     args = parser.parse_args()
     args.presets = split_list(args.presets, PRESETS, "preset")
     args.shots = split_list(args.shots, SHOTS, "shot")
@@ -146,9 +160,26 @@ def main():
             handle.write(json.dumps(command) + "\n")
 
     first_scene, _ = scene_file(content_root, args.scene_dir, args.presets[0])
-    cmd = [exe, "--headless", "--render", "--no-hot-reload", "--width", str(args.width), "--height",
-           str(args.height), "--content-root", content_root, "--capture-dir", out_dir, "--scene", first_scene,
-           "--frames", "1", "--script", script_path]
+    cmd = [
+        exe,
+        "--headless",
+        "--render",
+        "--no-hot-reload",
+        "--width",
+        str(args.width),
+        "--height",
+        str(args.height),
+        "--content-root",
+        content_root,
+        "--capture-dir",
+        out_dir,
+        "--scene",
+        first_scene,
+        "--frames",
+        "1",
+        "--script",
+        script_path,
+    ]
     started = time.monotonic()
     result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     elapsed = time.monotonic() - started
@@ -158,15 +189,25 @@ def main():
         handle.write(result.stderr)
     missing = [image["file"] for image in images if not os.path.isfile(os.path.join(out_dir, image["file"]))]
     if result.returncode != 0 or missing:
-        print(f"[lookdev_capture] engine exit {result.returncode}, {len(missing)} image(s) missing; "
-              f"see {out_dir}/engine_stdout.jsonl and engine_stderr.log", file=sys.stderr)
+        print(
+            f"[lookdev_capture] engine exit {result.returncode}, {len(missing)} image(s) missing; "
+            f"see {out_dir}/engine_stdout.jsonl and engine_stderr.log",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     manifest = {
-        "label": label, "git": git_describe(), "exe": os.path.relpath(exe, ROOT).replace(os.sep, "/"),
-        "scene_dir": args.scene_dir, "width": args.width, "height": args.height, "settle": args.settle,
-        "warmup_ticks": args.warmup_ticks, "patches": [[d, json.loads(p)] for d, p in args.patch],
-        "seconds": round(elapsed, 1), "images": images,
+        "label": label,
+        "git": git_describe(),
+        "exe": os.path.relpath(exe, ROOT).replace(os.sep, "/"),
+        "scene_dir": args.scene_dir,
+        "width": args.width,
+        "height": args.height,
+        "settle": args.settle,
+        "warmup_ticks": args.warmup_ticks,
+        "patches": [[d, json.loads(p)] for d, p in args.patch],
+        "seconds": round(elapsed, 1),
+        "images": images,
     }
     with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(manifest, handle, indent=2)

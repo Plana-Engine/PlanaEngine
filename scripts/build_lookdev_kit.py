@@ -31,14 +31,30 @@ PATCH_GAP = 0.006
 
 # Color checker patches, row-major from the top-left (sRGB 8-bit, the commonly published D65 values).
 CHART_SRGB = [
-    ("DarkSkin", (115, 82, 68)), ("LightSkin", (194, 150, 130)), ("BlueSky", (98, 122, 157)),
-    ("Foliage", (87, 108, 67)), ("BlueFlower", (133, 128, 177)), ("BluishGreen", (103, 189, 170)),
-    ("Orange", (214, 126, 44)), ("PurplishBlue", (80, 91, 166)), ("ModerateRed", (193, 90, 99)),
-    ("Purple", (94, 60, 108)), ("YellowGreen", (157, 188, 64)), ("OrangeYellow", (224, 163, 46)),
-    ("Blue", (56, 61, 150)), ("Green", (70, 148, 73)), ("Red", (175, 54, 60)),
-    ("Yellow", (231, 199, 31)), ("Magenta", (187, 86, 149)), ("Cyan", (8, 133, 161)),
-    ("White", (243, 243, 242)), ("Neutral8", (200, 200, 200)), ("Neutral65", (160, 160, 160)),
-    ("Neutral5", (122, 122, 121)), ("Neutral35", (85, 85, 85)), ("Black", (52, 52, 52)),
+    ("DarkSkin", (115, 82, 68)),
+    ("LightSkin", (194, 150, 130)),
+    ("BlueSky", (98, 122, 157)),
+    ("Foliage", (87, 108, 67)),
+    ("BlueFlower", (133, 128, 177)),
+    ("BluishGreen", (103, 189, 170)),
+    ("Orange", (214, 126, 44)),
+    ("PurplishBlue", (80, 91, 166)),
+    ("ModerateRed", (193, 90, 99)),
+    ("Purple", (94, 60, 108)),
+    ("YellowGreen", (157, 188, 64)),
+    ("OrangeYellow", (224, 163, 46)),
+    ("Blue", (56, 61, 150)),
+    ("Green", (70, 148, 73)),
+    ("Red", (175, 54, 60)),
+    ("Yellow", (231, 199, 31)),
+    ("Magenta", (187, 86, 149)),
+    ("Cyan", (8, 133, 161)),
+    ("White", (243, 243, 242)),
+    ("Neutral8", (200, 200, 200)),
+    ("Neutral65", (160, 160, 160)),
+    ("Neutral5", (122, 122, 121)),
+    ("Neutral35", (85, 85, 85)),
+    ("Black", (52, 52, 52)),
 ]
 
 
@@ -48,8 +64,13 @@ def srgb_to_linear(byte_value):
 
 
 def pbr(base, metallic, roughness):
-    return {"pbrMetallicRoughness": {"baseColorFactor": [round(c, 6) for c in base] + [1.0],
-                                     "metallicFactor": metallic, "roughnessFactor": roughness}}
+    return {
+        "pbrMetallicRoughness": {
+            "baseColorFactor": [round(c, 6) for c in base] + [1.0],
+            "metallicFactor": metallic,
+            "roughnessFactor": roughness,
+        }
+    }
 
 
 class MeshBuilder:
@@ -180,17 +201,31 @@ def write_gltf(parts, materials):
         mins = [round(min(p[i] for p in mesh.positions), 6) for i in range(3)]
         maxs = [round(max(p[i] for p in mesh.positions), 6) for i in range(3)]
         attributes = {
-            "POSITION": push_accessor(push_view(b"".join(struct.pack("<3f", *p) for p in mesh.positions), 34962),
-                                      5126, count, "VEC3", {"min": mins, "max": maxs}),
-            "NORMAL": push_accessor(push_view(b"".join(struct.pack("<3f", *n) for n in mesh.normals), 34962),
-                                    5126, count, "VEC3"),
-            "TEXCOORD_0": push_accessor(push_view(b"".join(struct.pack("<2f", *uv) for uv in mesh.uvs), 34962),
-                                        5126, count, "VEC2"),
+            "POSITION": push_accessor(
+                push_view(b"".join(struct.pack("<3f", *p) for p in mesh.positions), 34962),
+                5126,
+                count,
+                "VEC3",
+                {"min": mins, "max": maxs},
+            ),
+            "NORMAL": push_accessor(
+                push_view(b"".join(struct.pack("<3f", *n) for n in mesh.normals), 34962), 5126, count, "VEC3"
+            ),
+            "TEXCOORD_0": push_accessor(
+                push_view(b"".join(struct.pack("<2f", *uv) for uv in mesh.uvs), 34962), 5126, count, "VEC2"
+            ),
         }
-        indices = push_accessor(push_view(b"".join(struct.pack("<I", i) for i in mesh.indices), 34963),
-                                5125, len(mesh.indices), "SCALAR")
-        meshes.append({"name": name, "primitives": [
-            {"attributes": attributes, "indices": indices, "material": material_names.index(material_name)}]})
+        indices = push_accessor(
+            push_view(b"".join(struct.pack("<I", i) for i in mesh.indices), 34963), 5125, len(mesh.indices), "SCALAR"
+        )
+        meshes.append(
+            {
+                "name": name,
+                "primitives": [
+                    {"attributes": attributes, "indices": indices, "material": material_names.index(material_name)}
+                ],
+            }
+        )
         nodes.append({"name": name, "mesh": len(meshes) - 1})
 
     gltf = {

@@ -123,7 +123,7 @@ class XConverterTest(unittest.TestCase):
         size = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[accessor["type"]]
         fmt = "<%d%s" % (accessor["count"] * size, "I" if accessor["componentType"] == 5125 else "f")
         values = struct.unpack_from(fmt, self.bin, view["byteOffset"])
-        return [values[i:i + size] for i in range(0, len(values), size)] if size > 1 else list(values)
+        return [values[i : i + size] for i in range(0, len(values), size)] if size > 1 else list(values)
 
     def test_one_primitive_per_material(self):
         primitives = self.gltf["meshes"][0]["primitives"]

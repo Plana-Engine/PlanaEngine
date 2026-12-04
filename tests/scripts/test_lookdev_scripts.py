@@ -34,8 +34,12 @@ def write_png(path, rgb):
         return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", zlib.crc32(tag + payload))
 
     with open(path, "wb") as handle:
-        handle.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 2, 8, 2, 0, 0, 0))
-                     + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+        handle.write(
+            b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 2, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw))
+            + chunk(b"IEND", b"")
+        )
 
 
 class LookDevGeneratorsTest(unittest.TestCase):
@@ -44,8 +48,10 @@ class LookDevGeneratorsTest(unittest.TestCase):
             for preset in build_lookdev_scenes.PRESETS:
                 build_lookdev_scenes.build_scene(preset, tmp, "vroid_sample_a", "mpfb2_human/anim_Idle", 1.41)
                 name = f"lookdev_{preset}.scene.json"
-                self.assertTrue(filecmp.cmp(os.path.join(tmp, name), os.path.join(ROOT, "content", "scenes", name),
-                                            shallow=False), f"{name} differs; rerun scripts/build_lookdev_scenes.py")
+                self.assertTrue(
+                    filecmp.cmp(os.path.join(tmp, name), os.path.join(ROOT, "content", "scenes", name), shallow=False),
+                    f"{name} differs; rerun scripts/build_lookdev_scenes.py",
+                )
 
     def test_committed_kit_matches_generator(self):
         original = build_lookdev_kit.MODEL_DIR
@@ -56,8 +62,10 @@ class LookDevGeneratorsTest(unittest.TestCase):
             finally:
                 build_lookdev_kit.MODEL_DIR = original
             for name in ("lookdev_kit.gltf", "lookdev_kit.bin"):
-                self.assertTrue(filecmp.cmp(os.path.join(tmp, name), os.path.join(original, name), shallow=False),
-                                f"{name} differs; rerun scripts/build_lookdev_kit.py")
+                self.assertTrue(
+                    filecmp.cmp(os.path.join(tmp, name), os.path.join(original, name), shallow=False),
+                    f"{name} differs; rerun scripts/build_lookdev_kit.py",
+                )
 
     def test_kit_has_color_chart_and_balls(self):
         materials = build_lookdev_kit.build_materials()
@@ -70,18 +78,28 @@ class LookDevGeneratorsTest(unittest.TestCase):
 
 class LookDevCaptureTest(unittest.TestCase):
     def test_commands_switch_cameras_and_capture_every_combination(self):
-        args = argparse.Namespace(patch=[["toon", "{}"]], presets=["day", "night"], shots=["full", "kit"],
-                                  views=["Lit", "WorldNormal"], scene_dir="engine://scenes", warmup_ticks=30,
-                                  settle=3)
+        args = argparse.Namespace(
+            patch=[["toon", "{}"]],
+            presets=["day", "night"],
+            shots=["full", "kit"],
+            views=["Lit", "WorldNormal"],
+            scene_dir="engine://scenes",
+            warmup_ticks=30,
+            settle=3,
+        )
         commands, images = lookdev_capture.build_commands(args, os.path.join(ROOT, "content"))
         self.assertEqual(len(images), 2 * 2 * 2)
-        self.assertEqual({image["file"] for image in images if image["view"] == "Lit"},
-                         {"day_full.png", "day_kit.png", "night_full.png", "night_kit.png"})
+        self.assertEqual(
+            {image["file"] for image in images if image["view"] == "Lit"},
+            {"day_full.png", "day_kit.png", "night_full.png", "night_kit.png"},
+        )
         saved = [c for c in commands if c["method"] == "render.capture" and c["params"].get("output_path")]
         self.assertEqual(len(saved), len(images))
         self.assertEqual(sum(1 for c in commands if c["method"] == "render.capture"), len(images) * 3)
-        self.assertEqual([c["params"]["path"] for c in commands if c["method"] == "scene.load"],
-                         ["engine://scenes/lookdev_night.scene.json"])
+        self.assertEqual(
+            [c["params"]["path"] for c in commands if c["method"] == "scene.load"],
+            ["engine://scenes/lookdev_night.scene.json"],
+        )
         self.assertEqual(commands[0]["method"], "tuning.patch")
         # The camera made primary right before day_kit.png is Shot_Kit, and only that one.
         index = next(i for i, c in enumerate(commands) if c["params"].get("output_path") == "captures/day_kit.png")
@@ -98,15 +116,34 @@ class LookDevCompareTest(unittest.TestCase):
                 folder = os.path.join(tmp, label)
                 os.makedirs(folder)
                 write_png(os.path.join(folder, "day_full.png"), rgb)
-                manifest = {"label": label, "git": "abc", "exe": "plana", "width": 4, "height": 2, "patches": [],
-                            "seconds": 1.0,
-                            "images": [{"preset": "day", "shot": "full", "view": "Lit", "file": "day_full.png"}]}
+                manifest = {
+                    "label": label,
+                    "git": "abc",
+                    "exe": "plana",
+                    "width": 4,
+                    "height": 2,
+                    "patches": [],
+                    "seconds": 1.0,
+                    "images": [{"preset": "day", "shot": "full", "view": "Lit", "file": "day_full.png"}],
+                }
                 with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8") as handle:
                     json.dump(manifest, handle)
             out = os.path.join(tmp, "page")
-            subprocess.run([sys.executable, "-B", os.path.join(SCRIPTS_DIR, "lookdev_compare.py"), "--before",
-                            os.path.join(tmp, "before"), "--after", os.path.join(tmp, "after"), "--out", out],
-                           check=True, capture_output=True)
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-B",
+                    os.path.join(SCRIPTS_DIR, "lookdev_compare.py"),
+                    "--before",
+                    os.path.join(tmp, "before"),
+                    "--after",
+                    os.path.join(tmp, "after"),
+                    "--out",
+                    out,
+                ],
+                check=True,
+                capture_output=True,
+            )
             with open(os.path.join(out, "index.html"), encoding="utf-8") as handle:
                 page = handle.read()
             self.assertIn("<title>before vs after</title>", page)

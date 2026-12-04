@@ -40,8 +40,9 @@ def main():
     if args.before:
         runs["before"] = (args.before, load_run(args.before))
     labels = {side: manifest["label"] for side, (_, manifest) in runs.items()}
-    default_name = (f"compare_{labels['before']}_vs_{labels['after']}" if "before" in runs
-                    else f"sheet_{labels['after']}")
+    default_name = (
+        f"compare_{labels['before']}_vs_{labels['after']}" if "before" in runs else f"sheet_{labels['after']}"
+    )
     out_dir = os.path.abspath(args.out or os.path.join(ROOT, "build", "lookdev", default_name))
     os.makedirs(out_dir, exist_ok=True)
 
@@ -57,10 +58,21 @@ def main():
             if key not in keys:
                 keys.append(key)
 
-    items = [{"preset": p, "shot": s, "view": v, "file": f,
-              "before": f in available.get("before", ()), "after": f in available["after"]} for p, s, v, f in keys]
-    meta = {side: {k: manifest.get(k) for k in ("label", "git", "exe", "width", "height", "patches", "seconds")}
-            for side, (_, manifest) in runs.items()}
+    items = [
+        {
+            "preset": p,
+            "shot": s,
+            "view": v,
+            "file": f,
+            "before": f in available.get("before", ()),
+            "after": f in available["after"],
+        }
+        for p, s, v, f in keys
+    ]
+    meta = {
+        side: {k: manifest.get(k) for k in ("label", "git", "exe", "width", "height", "patches", "seconds")}
+        for side, (_, manifest) in runs.items()
+    }
     title = args.title or (f"{labels['before']} vs {labels['after']}" if "before" in runs else labels["after"])
     with open(TEMPLATE, encoding="utf-8") as handle:
         page = handle.read()
