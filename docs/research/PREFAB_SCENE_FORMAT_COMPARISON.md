@@ -89,7 +89,7 @@
 
 [Asset introspection](https://doc.stride3d.net/latest/en/manual/engine/asset-introspection.html) [문서]
 - 파생 에셋(Archetype 파생, 씬 안 프리팹 인스턴스)은 값 전체를 쓰고, 오버라이드된 속성 이름 끝에 `*`를 붙입니다.
-- 컬렉션은 항목마다 32자리 16진 ID를 키로 씁니다. 덮은 항목 `309e…*: High`, 추가 항목 `cfce…*: Override`, 삭제 항목 `1da8…: ~(Deleted)`.
+- 컬렉션은 항목마다 32자리 16진 ID를 키로 씁니다. 덮은 항목 `309e…*: Hi`, 추가 항목 `cfce…*: Override`, 삭제 항목 `1da8…: ~(Deleted)`.
 - 기반과의 재조정은 "each time a change occurs in an asset"와 초기화 때 돌고, 빠진 항목은 다시 넣고, 값이 다르지만 `*`가 없는 항목은 기반 값으로 덮고, `*` 항목은 건드리지 않습니다.
 - 2016 블로그: 프리팹 인스턴스는 엔티티 사본을 만들고 원본의 해당 엔티티와 연결하며, 원본 수정은 인스턴스에 자동 반영되고 인스턴스 쪽 변경은 남습니다([블로그](https://www.stride3d.net/blog/feature-spotlight-archetypes-prefabs-and-nested-prefabs/), 2016이라 세부는 낡았을 수 있음).
 

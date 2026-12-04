@@ -1830,7 +1830,7 @@ bool AgentDispatcher::HandleTimeline(
     OutResult = nlohmann::json{
         {"uuid", WorldRef.GetUuid(Entity).ToString()},
         {"playing", Timeline->Playing},
-        // Applied on the next tick (sim.step); time_seconds is the last evaluated tick.
+        // Applied on the next tick (sim.step); time_sec is the last evaluated tick.
         {"pending_seek_sec",
          (Timeline->SeekRequestSec >= 0.0f) ? nlohmann::json(Timeline->SeekRequestSec) : nlohmann::json()},
         {"time_sec", Timeline->TimeSec},

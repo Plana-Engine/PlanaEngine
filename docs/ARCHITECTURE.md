@@ -400,7 +400,7 @@ PlanaEngine/
 - **목적**: 에이전트와 JSON 파일은 이름만 봅니다. 한 단어가 두 뜻이거나(`CharMat`은 물리 재질, `LocalMat`은 행렬), 단위나 수명이 이름에 없으면 AI가 추측하다 틀립니다. 그래서 이름 규칙은 문서보다 검사에 두고, 검사가 실패할 때 바꿀 이름을 알려 줍니다.
 - **약어**: 단어는 끝까지 씁니다(`Idx` 대신 `Index`, `Prev` 대신 `Previous`). 약어는 AI가 뜻을 짐작해야 하고(`Mat`은 행렬도 재질도 됨), 같은 뜻을 두 철자로 쓰게 만듭니다. 남기는 것은 누구나 같은 뜻으로 읽는 짧은 형태(`Min`, `Max`, `Id`, `Uuid`, `Uv`, `Rgb`, `Gpu`, `Cpu`, `Fps`, `Ptr`, `Ref`, `Info`, `Params`, `Impl`, `Ui`, `Lod`, `Ik`, `Hdr`, `Lut`, 파일 형식 이름)와 단위 접미사뿐입니다. 금지 목록과 대신 쓸 단어는 `cmake/CheckStyle.cmake`의 `BANNED_ABBREVIATIONS`가 원본이고, 외부 라이브러리 API 이름만 `EXTERNAL_NAMES`에 둡니다.
 - **단위 접미사**(새 필드는 이 철자만): `M`, `Mm`, `Kg`, `Sec`, `Ms`, `Deg`, `Rad`, `Mps`, `Mps2`, `Kmh`, `Hz`, `Nm`, `N`, `Ns`, `Rpm`, `Ev`, `Ev100`, `Lux`, `Lm`, `Nits`, `Pixels`, `Frames`, `Ticks`, `PerSec`, `PerM`, `PerMps`. 단위가 없는 양은 `Scale`, `Ratio`, `Strength`, `Factor`, `Multiplier`, `Coefficient`, `Weight`, `Fraction`, `Blend`, `Alpha`, `Exponent`, `Saturation`, `Tint`, `Color`, `Opacity`, `Albedo`, `Phase`, `Input`, `Direction`, `Axis`, `Normal`, `Contrast`, `Friction`, `Restitution`, `Deadzone`, `Pivot`, `Split`로 끝냅니다. 목록은 `tests/TestUnitSuffixes.cpp`가 원본입니다.
-- **단위 없는 기존 이름**: 규칙 전에 생긴 이름(`NearPlane`, `TimeSec`, `Radius` 등)은 테스트의 `LegacyFieldsWithoutUnit`에 있고, 그 목록은 줄어들기만 합니다. 이름을 고칠 때는 JSON 키도 바뀌므로(`json-keys-from-names`) 같은 커밋에서 `content/` 파일을 함께 옮기고 목록에서 지웁니다.
+- **단위 없는 기존 이름**: 규칙 전에 생긴 이름(`NearPlane`, `Radius` 등)은 테스트의 `LegacyFieldsWithoutUnit`에 있고, 그 목록은 줄어들기만 합니다. 이름을 고칠 때는 JSON 키도 바뀌므로(`json-keys-from-names`) 같은 커밋에서 `content/` 파일을 함께 옮기고 목록에서 지웁니다.
 - **각도 타입**: 반사되는 각도 필드는 `core::Degrees`/`core::Radians`(`plana/core/Angle.h`)입니다. f32와 서로 암시적으로 바뀌지 않으므로 삼각함수·쿼터니언·Jolt에 넘길 때 `core::ToRadians(X).Value`처럼 변환이 코드에 드러납니다. 각속도(`...DegPerSec`, `AngularVelocityRad` 같은 rad/s)는 각도가 아니라 f32로 둡니다. 변환 상수는 `glm::radians`와 같아서 바꿔도 결과가 비트 단위로 같습니다.
 - **타입 접미사의 뜻**: (예전에는 같은 종류의 값이 `Config`/`Settings`/`Params`로 섞여 있어서 핫 리로드되는 값인지 알 수 없었습니다.)
   - `Config`: 시스템을 만들 때 넘기는 값(`RuntimeConfig`, `RendererConfig`). 시스템이 살아 있는 동안 바뀌지 않습니다.
@@ -412,7 +412,7 @@ PlanaEngine/
   - `Info`: 조회 결과로 돌려주는 읽기 전용 사실.
 - **반사 대상**: 씬 파일에 저장되는 `*Component`와 튜닝 파일에 저장되는 `*Params`만 `TypeBuilder`로 반사합니다. 그래서 `Config`·`Settings`가 파일이나 패치로 바뀌는 일은 생기지 않습니다.
 - **렌더 헤더**: 매 프레임 스냅숏은 `render/RenderScene.h`(`RenderScene`, `RenderObject`, `RenderLocalLight`), 카메라는 `render/CameraData.h`, 룩 설정은 `render/RenderSettings.h`에 있습니다. 파일 이름이 안에 든 주 타입 이름입니다.
-- **검사**: `cmake/CheckArchitecture.cmake`가 동의어 접미사(`Parameters`, `Param`, `Configuration`, `Config`, `Setting`, `Prefs`, `Options`, `Option`, `Props`)와 `TypeBuilder<X>`의 `X`가 `Component`나 `Params`로 끝나는지 봅니다. 접미사가 뜻에 맞는지는 리뷰에서 봅니다.
+- **검사**: `cmake/CheckArchitecture.cmake`가 동의어 접미사(`Parameters`, `Param`, `Configuration`, `Cfg`, `Setting`, `Prefs`, `Opts`, `Option`, `Props`)와 `TypeBuilder<X>`의 `X`가 `Component`나 `Params`로 끝나는지 봅니다. 접미사가 뜻에 맞는지는 리뷰에서 봅니다.
 
 ### `source-conventions`: 외부 형식 변환은 한 파일에
 - **목적**: MMD(왼손 좌표계, 모델이 -Z를 봄, 1단위 = 8 cm), Unity(VRM 0.x, 왼손 좌표계), -Z를 보는 glTF(VRM 0.x, 일부 Mixamo)는 부호와 축이 다 다릅니다. 이 변환이 여러 파일에 흩어져 있으면 AI가 한 곳만 고치거나 부호를 한 번 더 뒤집습니다(VMD 카메라 각도 버그, PR #175).

@@ -368,9 +368,9 @@ public static class RealtimeRecorder {
         if ([DateTime]::UtcNow -gt $Deadline) { throw "Scene did not finish loading within 120 s" }
         Start-Sleep -Milliseconds 250
     }
-    if ($HasTimeline) { $null = Invoke-Agent $Agent "timeline.seek" @{ time_seconds = 0.0; play = $false } }
+    if ($HasTimeline) { $null = Invoke-Agent $Agent "timeline.seek" @{ time_sec = 0.0; play = $false } }
     if ($Seconds -le 0) {
-        if ($HasTimeline) { $Seconds = [double]$Timeline.duration_seconds + 0.5 } else { $Seconds = 20 }
+        if ($HasTimeline) { $Seconds = [double]$Timeline.duration_sec + 0.5 } else { $Seconds = 20 }
     }
     Start-Sleep -Seconds 2   # first frames compile pipelines; let the held frame settle
 
@@ -428,7 +428,7 @@ public static class RealtimeRecorder {
     # ---- Play and sample ---------------------------------------------------------------------------------------------
     while ($script:Clock.Elapsed.TotalSeconds -lt $VideoStart + $LeadIn) { Start-Sleep -Milliseconds 5 }
     $Baseline = Get-Perf $Agent
-    if ($HasTimeline) { $null = Invoke-Agent $Agent "timeline.seek" @{ time_seconds = 0.0; play = $true } }
+    if ($HasTimeline) { $null = Invoke-Agent $Agent "timeline.seek" @{ time_sec = 0.0; play = $true } }
     $PlayAt = $script:Clock.Elapsed.TotalSeconds
     $WindowEnd = $PlayAt + $Seconds
     Write-Step ("Playing; video started at {0:F3} s, audio at {1:F3} s, play at {2:F3} s (script clock)" -f $VideoStart, $AudioStart, $PlayAt)

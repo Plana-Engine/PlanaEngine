@@ -129,7 +129,7 @@
 ### 2.7 관계(Relationships)와 계층
 
 **Bevy [문서]** ([relationship/mod.rs](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_ecs/src/relationship/mod.rs), [hierarchy.rs](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_ecs/src/hierarchy.rs))
-- 관계는 한 방향 컴포넌트(`Relationship`, 예: `ChildOf(Entity)`)가 "source of truth"이고, 대상 엔티티의 `RelationshipTarget`(예: `Children(Vector<Entity>)`)은 훅이 즉시 유지하는 역방향 목록입니다. 대상 목록은 직접 고치지 못하게 필드를 비공개로 강제합니다.
+- 관계는 한 방향 컴포넌트(`Relationship`, 예: `ChildOf(Entity)`)가 "source of truth"이고, 대상 엔티티의 `RelationshipTarget`(예: `Children(Vec<Entity>)`)은 훅이 즉시 유지하는 역방향 목록입니다. 대상 목록은 직접 고치지 못하게 필드를 비공개로 강제합니다.
 - 일대다 또는 일대일만 됩니다(source는 대상 하나). `linked_spawn`이면 대상이 despawn될 때 source도 despawn됩니다. `Children`은 `linked_spawn`이라 "When a parent is despawned, all children (and their descendants) will also be despawned". 자기 참조는 기본 금지(0.19에 `allow_self_referential` 추가).
 - `Children`은 정렬 API(`sort_by` 등)가 있어 자식 순서를 명시적으로 관리합니다.
 - 계층 쿼리를 숨기는 "비활성화"는 기본 쿼리 필터로 구현합니다. `Disabled`(또는 사용자 정의 `Prefab` 같은 비활성 컴포넌트)가 있으면 그것을 언급하지 않는 쿼리에서 빠지고, 이 필터는 모든 쿼리에 "a small performance cost"를 더합니다([entity_disabling.rs](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_ecs/src/entity_disabling.rs)).
