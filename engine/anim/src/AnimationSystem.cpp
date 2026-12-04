@@ -516,7 +516,8 @@ f32 ExtractHipsYawFromPose(
     return std::atan2(-CanonicalLeft.z, CanonicalLeft.x);
 }
 
-// Samples a motion matching clip and moves its root to the model origin facing +Z (the capsule carries the travel).
+// Samples a motion matching database clip and moves its root to the model origin facing +Z (the capsule carries
+// the travel).
 void SampleMotionMatchingClip(
     const EvaluationWorkItem& Item,
     usize ClipIndex,
@@ -525,7 +526,8 @@ void SampleMotionMatchingClip(
     AnimationWorkerScratch& Scratch
 ) {
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-    SampleResolvedClip(Skeleton, Item.MotionClips[ClipIndex], TimeSec, false, OutPose, Scratch, nullptr);
+    const usize Source = Item.MotionDatabasePtr->Clips[ClipIndex].SourceIndex;
+    SampleResolvedClip(Skeleton, Item.MotionClips[Source], TimeSec, false, OutPose, Scratch, nullptr);
     const i32 Hips = Item.State->Joints.Hips;
     if (Hips < 0 || std::cmp_greater_equal(Hips, OutPose.size())) {
         return;
@@ -584,15 +586,18 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const MotionTrajectoryQuery Trajectory = PredictEntityTrajectory(Item, SafeDeltaSec);
 
     const bool ClipValid =
-        Motion.Active && Motion.ClipIndex >= 0 && std::cmp_less(Motion.ClipIndex, Item.MotionClips.size());
+        Motion.Active && Motion.ClipIndex >= 0 && std::cmp_less(Motion.ClipIndex, Database.Clips.size());
+    // Clip seconds per second of the variant playing.
+    const f32 TimeScale = ClipValid ? Database.Clips[static_cast<usize>(Motion.ClipIndex)].Variant.TimeScale : 1.0f;
     if (ClipValid) {
-        Motion.ClipTimeSec += SafeDeltaSec;
+        Motion.ClipTimeSec += SafeDeltaSec * TimeScale;
         Motion.SinceSearchSec += SafeDeltaSec;
     }
     i64 CurrentFrame =
         ClipValid ? FindMotionFrame(Database, static_cast<u32>(Motion.ClipIndex), Motion.ClipTimeSec) : i64{-1};
     const bool OutOfFrames = CurrentFrame < 0 ||
-        Motion.ClipTimeSec > Database.Frames[static_cast<usize>(CurrentFrame)].TimeSec + 1.0f / Database.SampleRateHz;
+        Motion.ClipTimeSec >
+            Database.Frames[static_cast<usize>(CurrentFrame)].TimeSec + TimeScale / Database.SampleRateHz;
     if (!ClipValid || OutOfFrames || Motion.SinceSearchSec >= Settings.SearchIntervalSec) {
         std::array<f32, MotionFeatureCount> Query{};
         BuildMotionQuery(
@@ -622,7 +627,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
                 SampleMotionMatchingClip(
                     Item,
                     static_cast<usize>(Motion.ClipIndex),
-                    std::max(0.0f, Motion.ClipTimeSec - SafeDeltaSec),
+                    std::max(0.0f, Motion.ClipTimeSec - SafeDeltaSec * TimeScale),
                     Scratch.PoseB,
                     Scratch
                 );
@@ -659,16 +664,19 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         return;
     }
     SampleMotionMatchingClip(Item, static_cast<usize>(Motion.ClipIndex), Motion.ClipTimeSec, Run.LocalPoses, Scratch);
-    Item.State->LastActiveClipPath = Database.ClipPaths[static_cast<usize>(Motion.ClipIndex)];
+    const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
+    Item.State->LastActiveClipPath = Database.ClipPaths[Playing.SourceIndex];
     if (CurrentFrame >= 0) {
-        // Planar speed of the frame playing (for stride warping), from its raw hips velocity feature.
+        // Planar speed the pose itself shows (for stride warping): the raw hips velocity feature of the frame
+        // playing without the variant's stride scale, which stride warping adds back.
         const std::span<const f32> Row = Database.Row(static_cast<usize>(CurrentFrame));
         const usize X = MotionFeatureHipsVelocityOffset;
         const usize Z = MotionFeatureHipsVelocityOffset + 2;
-        Item.ClipSpeedMps = std::hypot(
+        const f32 FeatureSpeedMps = std::hypot(
             Row[X] * Database.Scale[X] + Database.Offset[X],
             Row[Z] * Database.Scale[Z] + Database.Offset[Z]
         );
+        Item.ClipSpeedMps = FeatureSpeedMps / Playing.Variant.StrideScale();
     }
 }
 
@@ -2121,15 +2129,17 @@ struct AnimationSystem::ImplState {
             },
             Settings.Clips,
             Durations,
+            Settings.Variants,
             Sampler,
             Settings.Weights
         ));
         PLANA_LOG_INFO(
             "Animation",
-            "Motion matching database '{}': {} frames from {} clips",
+            "Motion matching database '{}': {} frames from {} clips x {} variants",
             Item.GraphProfile->Name,
             Built->Frames.size(),
-            Settings.Clips.size()
+            Settings.Clips.size(),
+            std::max<usize>(1, Settings.Variants.size())
         );
         MotionDatabases.emplace(Key, Built);
         State.MotionDatabaseFrames = static_cast<u32>(Built->Frames.size());

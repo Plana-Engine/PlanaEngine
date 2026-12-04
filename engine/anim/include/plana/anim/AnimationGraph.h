@@ -49,6 +49,8 @@ struct AnimationUpperLayerDescription {
 // a search over these clips instead of locomotion_blend_space_2d. The clips keep their root travel (not in place).
 struct MotionMatchingDescription {
     std::vector<std::string> Clips;
+    // Every clip is also searchable under each of these playback variants (empty = played as recorded only).
+    std::vector<MotionPlaybackVariant> Variants;
     // Time between searches (a jump can also happen at the end of a clip).
     f32 SearchIntervalSec = 0.1f;
     // Jump only when the best frame is cheaper than continuing by more than this (normalized squared distance).

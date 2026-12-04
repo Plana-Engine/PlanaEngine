@@ -15,6 +15,8 @@ How the source is read:
 - The character is turned to face +Z with its left side on +X (the engine's convention).
 - Loops: a looping clip is cut from a long take at the two most similar frames about one gait cycle apart, its
   root drift is removed (in place), and the seam residual is spread over the clip so it loops exactly.
+- Mirror: a spec entry with "mirror": true also writes <name>Mirror, the clip mirrored left-right (motion matching
+  takes, so turns and strides exist both ways).
 
 Usage (raw downloads stay in the gitignored build/ folder):
   python scripts/retarget_humanoid_clips.py --spec scripts/humanoid_clip_sources.json
@@ -896,6 +898,43 @@ def build_clip(motion: HumanoidMotion, spec: dict, mannequin: Mannequin) -> dict
     }
 
 
+def mirror_clip(clip: dict) -> dict:
+    """Left-right mirror (across the character's X axis) of a built clip, named <name>Mirror.
+
+    The rotations are deltas from the mannequin's symmetric T-pose in world axes, so mirroring a bone is reflecting
+    its delta across X ((x, y, z, w) -> (x, -y, -z, w)) and swapping it with its left/right twin."""
+
+    def twin(bone: str) -> str:
+        if bone.startswith("left"):
+            return "right" + bone[4:]
+        if bone.startswith("right"):
+            return "left" + bone[5:]
+        return bone
+
+    frames = []
+    for frame in clip["frames"]:
+        hips = frame["hips"]
+        rotations = frame["rotations"]
+        frames.append(
+            {
+                "hips": [round(-hips[0], 5) + 0.0, hips[1], hips[2]],
+                "rotations": {
+                    bone: [q[0], round(-q[1], 5) + 0.0, round(-q[2], 5) + 0.0, q[3]]
+                    for bone in HUMANOID_ORDER
+                    for q in [rotations[twin(bone)]]
+                },
+            }
+        )
+    velocity = clip["velocity_mps"]
+    return {
+        **clip,
+        "name": clip["name"] + "Mirror",
+        "source": clip["source"] + ", mirrored left-right",
+        "velocity_mps": [round(-velocity[0], 4) + 0.0, velocity[1]],
+        "frames": frames,
+    }
+
+
 def load_take(entry: dict, base_dir: pathlib.Path, fps: float) -> Take:
     path = base_dir / entry["file"]
     if path.suffix.lower() == ".bvh":
@@ -927,14 +966,16 @@ def main() -> None:
             continue
         motion = retarget(take, mannequin)
         clip = build_clip(motion, entry, mannequin)
-        # Stored gzip-compressed: the motion matching takes are several MB of JSON each.
-        text = json.dumps(clip, separators=(",", ":")) + "\n"
-        out_path = args.out / f"{entry['name']}.json.gz"
-        out_path.write_bytes(gzip.compress(text.encode("utf-8"), mtime=0))
-        print(
-            f"[retarget] {entry['name']}: {len(clip['frames'])} frames @ {clip['fps']:.0f} fps, "
-            f"speed {clip['speed_mps']:.2f} m/s -> {out_path.relative_to(repo_root)}"
-        )
+        clips = [clip, mirror_clip(clip)] if entry.get("mirror", False) else [clip]
+        for built in clips:
+            # Stored gzip-compressed: the motion matching takes are several MB of JSON each.
+            text = json.dumps(built, separators=(",", ":")) + "\n"
+            out_path = args.out / f"{built['name']}.json.gz"
+            out_path.write_bytes(gzip.compress(text.encode("utf-8"), mtime=0))
+            print(
+                f"[retarget] {built['name']}: {len(built['frames'])} frames @ {built['fps']:.0f} fps, "
+                f"speed {built['speed_mps']:.2f} m/s -> {out_path.relative_to(repo_root)}"
+            )
     sys.stdout.flush()
 
 
