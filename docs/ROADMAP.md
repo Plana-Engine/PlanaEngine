@@ -304,7 +304,7 @@ flowchart TB
 - **엔진 현황 (2026-12-04 점검)**
   - 이미 있음: Jolt 물리(동적 강체, `RaycastClosest`·`SweepSphereClosest`, `AddImpulseAtPosition`을 `GamePhysics`로 게임에 노출), `CharacterController`(Jolt CharacterVirtual: 걷기·질주·앉기·점프·코요테 타임·계단·경사), `ThirdPersonCamera` 스프링암(벽 충돌 당김, 프로필 전환), `InputActionMap`의 이동 벡터·`LookDelta`·`primary_action`, 보행 애니메이션(`Animator`의 Idle·Walk·Run·Jump), 게임 모듈·실행기 등록(`plana_project.json`), 재배포 가능한 사람 모델 2종(`content/models/character_mannequin` 자체 생성 14노드·클립 5개, `content/models/mpfb2_human` CC0 53본·클립 13개). Third Person Sample에 필요한 기능은 `games/vehicle_sandbox`의 보행 부분에 거의 다 있습니다.
   - 부족함: 마우스 상대 이동 모드(커서 잠금, 지금은 우클릭 드래그만), 1인칭 카메라 리그, 게임 화면용 2D 그리기(조준점; `RmlUi`는 M11), 게임이 쓸 단발 효과음 API(지금 오디오는 타임라인 음악만), 빠른 탄의 터널링을 막는 강체 연속 충돌(CCD) 설정, 총 모델.
-  - 확인할 위험: Debug 빌드에서 블럭 수십~수백 개의 Jolt 시뮬레이션 비용. 착수 시 기준 PC Debug 빌드로 블럭 개수별 틱 시간을 재서 블럭 더미 크기를 정합니다.
+  - Debug 빌드의 물리 비용 (2026-12-04 기준 PC, 1080p Headless, 계속 움직이는 상자): 300개 2.0ms, 1000개 4.9ms, 2000개 9.8ms/프레임. 블럭 더미 크기는 이 값으로 정합니다.
 - **후보 — 착수 시 재검토**
   - 발사 방식: 물리 탄(작은 구 강체, CCD, 수명 후 삭제)을 기본으로 하고, 즉시 판정(레이캐스트 + 충격량)은 비교용으로만 둡니다. 물리 탄은 눈에 보이고 블럭과 주고받는 충돌을 그대로 검증합니다.
   - 1인칭 카메라: 장르 중립 `FirstPersonCamera` 컴포넌트를 `plana::runtime` 카메라 리그에 추가(눈 높이 오프셋, 피치 제한, 감도는 `Tuning` 프로필). 총은 카메라를 따라가는 메시로 시작하고, 벽 파고듦을 막는 별도 FOV 뷰모델 패스는 필요해질 때 넣습니다.

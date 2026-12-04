@@ -187,6 +187,15 @@ TEST_CASE("Audio pace scale steers the ring toward its target level", "[audio][m
     CHECK(audio::ComputeAudioPaceScale(Config.TargetBufferedFrames * 4ULL, Config) < 1.0);
     CHECK(audio::ComputeAudioPaceScale(0, Config) <= 1.0 + Config.MaxAdjust);
     CHECK(audio::ComputeAudioPaceScale(1000000, Config) >= 1.0 - Config.MaxAdjust);
+
+    // Inside the dead zone nothing changes; beyond it the scale grows from 1 without a jump.
+    const audio::AudioPacerConfig DeadZone{.DeadZoneFrames = TickFrames};
+    const u64 Target = DeadZone.TargetBufferedFrames;
+    CHECK(audio::ComputeAudioPaceScale(Target - TickFrames, DeadZone) == 1.0);
+    CHECK(audio::ComputeAudioPaceScale(Target + TickFrames, DeadZone) == 1.0);
+    const f64 JustOutside = audio::ComputeAudioPaceScale(Target - TickFrames - 24u, DeadZone);
+    CHECK(JustOutside > 1.0);
+    CHECK(JustOutside < 1.001);
 }
 
 TEST_CASE("Device clock paces ticks: 4 minutes stay within one tick of the target latency", "[audio][m8]") {

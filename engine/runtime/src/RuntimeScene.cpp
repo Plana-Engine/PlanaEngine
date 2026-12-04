@@ -37,6 +37,7 @@ bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& Out
     Self->MotionHistory.Clear();
     Self->Latch.Reset();
     Self->Stepper.Reset();
+    Self->Pacer.Reset();
     if (!Self->WatchedSceneLogicalPath.empty() && Self->WatchedSceneLogicalPath != LogicalOrPhysicalPath) {
         Self->Watcher.UnwatchFile(Self->WatchedSceneLogicalPath);
     }
@@ -167,6 +168,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->MotionHistory.Clear();
     Self->Latch.Reset();
     Self->Stepper.Reset();
+    Self->Pacer.Reset();
     Self->ActiveWorld.Clear();
     Self->Physics.ResetSimulationState();
     Self->Anim.ResetState();
