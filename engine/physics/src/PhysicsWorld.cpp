@@ -213,7 +213,11 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     }
     const bool WantsTriangleMesh = Collider.Shape == ColliderShapeKind::StaticTriangleMesh;
     if (WantsTriangleMesh && MotionKind != BodyMotionKind::Static) {
-        WarnColliderOnce(Sim, Collider.MeshAssetPath, "is a StaticTriangleMesh on a moving body; using its convex hull");
+        WarnColliderOnce(
+            Sim,
+            Collider.MeshAssetPath,
+            "is a StaticTriangleMesh on a moving body; using its convex hull"
+        );
     }
     if (WantsTriangleMesh && MotionKind == BodyMotionKind::Static && Geometry.Indices.size() >= 3) {
         JPH::TriangleList Triangles;

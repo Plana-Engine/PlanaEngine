@@ -159,8 +159,8 @@ bool ToonLookParams::Validate(const ToonLookParams& Params, std::string& OutErro
             IsUnitRange(Row->ShadowSoftness) && IsUnitRange(Row->DeepShadowSoftness) &&
             core::IsFiniteVec3(Row->ShadowTint) && core::IsFiniteVec3(Row->DeepShadowTint);
     }
-    const bool TintOk =
-        core::IsFiniteVec3(Shade.SssTint) && core::IsFiniteVec3(Shade.RimColor) && core::IsFiniteVec3(Shade.OutlineDarkTint);
+    const bool TintOk = core::IsFiniteVec3(Shade.SssTint) && core::IsFiniteVec3(Shade.RimColor) &&
+        core::IsFiniteVec3(Shade.OutlineDarkTint);
     if (!RampOk || !TintOk) {
         OutError = "character_toon ramp thresholds/softness must be within [0, 1] and tints finite";
         return false;

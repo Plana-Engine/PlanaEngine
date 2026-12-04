@@ -598,7 +598,7 @@ void SyncVehiclesFromWorld(
             if (ExistingVehicleIt == Sim.VehiclesByEntity.end()) {
                 // VehicleChassis takes authoritative ownership over CharacterInner /
                 // StandaloneCollider.
-                DestroyTrackedCharacter(Sim, Entity, &TargetWorld);
+                DestroyTrackedCharacter(Sim, Entity);
                 if (const auto OldBodyIt = Sim.BodiesByEntity.find(Key); OldBodyIt != Sim.BodiesByEntity.end()) {
                     if (OldBodyIt->second.Owner == BodyOwnerKind::StandaloneCollider &&
                         !OldBodyIt->second.BodyId.IsInvalid()) {

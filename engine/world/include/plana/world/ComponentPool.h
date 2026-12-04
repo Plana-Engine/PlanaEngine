@@ -77,7 +77,6 @@ public:
     static constexpr usize PageSize = 1024;
     static constexpr u32 InvalidDenseIndex = 0xFFFFFFFFu;
 
-
     explicit ComponentPool(core::TypeDescriptor InDescriptor)
         : Descriptor(std::move(InDescriptor)) {}
 
@@ -275,7 +274,6 @@ public:
     [[nodiscard]] bool IsIterationLocked() const noexcept override {
         return ActiveIterationLocks > 0;
     }
-
 
 private:
     using SparsePage = std::array<u32, PageSize>;
