@@ -273,6 +273,14 @@ u32 Runtime::PollHotReload() {
         return 0;
     }
 
+    // Particle effect files load on first use; watch each one once it has been read.
+    for (const std::string& EffectPath : Self->Particles.GetEffects().TakeNewlyReadPaths()) {
+        const std::string Physical = Self->Vfs.ResolveReadPath(EffectPath);
+        if (!Physical.empty()) {
+            (void)Self->Watcher.WatchFile(EffectPath, Physical);
+        }
+    }
+
     const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless);
     const std::vector<platform::WatchedFileEvent> Events = Self->Watcher.PollChanges(ForceHash);
     u32 Reloaded = 0;
@@ -316,6 +324,14 @@ u32 Runtime::PollHotReload() {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO("HotReload", "Live-reloaded cooked asset manifest '{}'", Event.LogicalPath);
+            }
+        } else if (Self->Particles.GetEffects().Contains(Event.LogicalPath)) {
+            if (Self->Particles.GetEffects().LoadFromJson(Event.LogicalPath, Parsed, Error)) {
+                ++Reloaded;
+                ++Self->Stats.HotReloadEventsApplied;
+                PLANA_LOG_INFO("HotReload", "Live-reloaded particle effect '{}'", Event.LogicalPath);
+            } else {
+                PLANA_LOG_WARN("HotReload", "Particle effect '{}' reload failed: {}", Event.LogicalPath, Error);
             }
         } else if (
             const world::TuningDomainEntry* Domain = Self->TuningRegistry.FindByConfigPath(Event.LogicalPath);

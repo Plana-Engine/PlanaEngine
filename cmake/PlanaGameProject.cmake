@@ -16,7 +16,7 @@ set(PLANA_GAME_PROJECT_SCHEMA_VERSION 1)
 # root content/ folder. local/ and cooked/ are gitignored (local-only assets, cooker output). Add a new kind of content
 # here first, so every game and every agent uses the same name for it.
 set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src tests content)
-set(PLANA_GAME_CONTENT_FOLDERS config models motions music prefabs scenes ui local cooked)
+set(PLANA_GAME_CONTENT_FOLDERS config models motions music particles prefabs scenes ui local cooked)
 set(_PLANA_GAME_MAIN_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameMain.cpp.in")
 
 function(_plana_game_project_get OUT_VAR JSON_TEXT DESCRIPTOR KEY)

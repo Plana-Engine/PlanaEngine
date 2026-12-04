@@ -23,7 +23,7 @@
 // M7 Exit criterion: an offscreen capture (`render.capture` -> Runtime::RenderAndCaptureOffscreen) and render
 // extraction only read the world. A run that captures every few frames must end in the bit-identical simulation
 // state of a run that never captures. Written before the M7 Runtime split so the split is checked against it.
-// M8 W0 adds the M7 stage scene, whose lights the M8 timeline will key.
+// The stage scene (m8_stage_timeline) also runs its timeline, which keys the camera and moon light.
 
 namespace {
 
@@ -120,8 +120,8 @@ TEST_CASE(
         {.ScenePath = "game://scenes/m4_vehicle_sandbox.scene.json", .WithVehicleSandbox = true},
         {.ScenePath = "engine://scenes/m5_humanoid_showcase.scene.json", .WithVehicleSandbox = true},
         {.ScenePath = "engine://scenes/lookdev_day.scene.json"},
-        // M8 W0: the stage (105 local lights, volumetric fog, animated character) before timeline keys drive it.
-        {.ScenePath = "engine://scenes/m7_stage_showcase.scene.json"},
+        // The stage (105 local lights, volumetric fog, animated character) with its timeline driving camera and moon.
+        {.ScenePath = "engine://scenes/m8_stage_timeline.scene.json"},
     }};
 
     for (const CaptureCase& Case : Cases) {

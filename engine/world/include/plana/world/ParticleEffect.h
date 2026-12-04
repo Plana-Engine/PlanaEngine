@@ -1,0 +1,191 @@
+#pragma once
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <nlohmann/json_fwd.hpp>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "plana/core/Angle.h"
+#include "plana/core/Math.h"
+#include "plana/core/Types.h"
+
+namespace plana::platform {
+class VirtualFileSystem;
+}
+
+namespace plana::world {
+
+// A particle effect file (`*.particle.json` under a content root's `particles/` folder): named emitters, each a fixed
+// list of modules in four stages (spawn, init, update, render), plus named parameters that a placement or a game call
+// can override. The modules are authoring sugar: the loader folds each emitter into one flat
+// ParticleEmitterDescription, so the simulation (CPU now, GPU later) runs the same fixed function for every emitter.
+// Format, module types and value forms: ARCHITECTURE "파티클".
+
+inline constexpr u32 ParticleEffectSchemaVersion = 1;
+// Most keys of one `over_life` curve or `gradient`.
+inline constexpr u32 ParticleCurveMaxKeys = 8;
+
+enum class ParticleBlendMode : u8 {
+    // Adds light (sparks, muzzle flashes, glows): order-independent, never darkens.
+    Additive = 0,
+    // Covers what is behind it (dust, smoke, debris).
+    AlphaBlend = 1,
+};
+
+enum class ParticleLighting : u8 {
+    // Shows only the color (and emitted light): sparks, glows, most stylized effects.
+    Unlit = 0,
+    // The color is an albedo lit by the sun and sky: dust, smoke, debris.
+    Lit = 1,
+};
+
+// A value drawn once per particle at spawn, uniformly between Min and Max (equal for a constant).
+struct ParticleRange {
+    f32 Min = 0.0f;
+    f32 Max = 0.0f;
+};
+
+struct ParticleColorRange {
+    core::Vec4 Min{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec4 Max{1.0f, 1.0f, 1.0f, 1.0f};
+};
+
+struct ParticleCurveKey {
+    // Fraction of the particle's lifetime, 0..1.
+    f32 LifeFraction = 0.0f;
+    f32 Value = 1.0f;
+};
+
+// A multiplier over the particle's lifetime: linear between keys, flat before the first and after the last key.
+// No keys = 1 everywhere.
+struct ParticleCurve {
+    std::vector<ParticleCurveKey> Keys;
+
+    [[nodiscard]] f32 Evaluate(f32 LifeFraction) const noexcept;
+};
+
+struct ParticleGradientKey {
+    f32 LifeFraction = 0.0f;
+    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
+};
+
+// A linear RGBA multiplier over the particle's lifetime, like ParticleCurve. No keys = white.
+struct ParticleGradient {
+    std::vector<ParticleGradientKey> Keys;
+
+    [[nodiscard]] core::Vec4 Evaluate(f32 LifeFraction) const noexcept;
+};
+
+// One emitter folded from its modules. Defaults are what an emitter gets for a module it does not list.
+struct ParticleEmitterDescription {
+    std::string Name;
+    // Live particles of one emitter of one effect instance never exceed this (new ones are skipped).
+    u32 MaxParticles = 256;
+
+    // spawn: continuous emission while the effect plays, particles of one burst (at Play and on every Burst), and how
+    // long a played effect keeps emitting continuously (an effect on an entity emits while it is enabled).
+    f32 SpawnRatePerSec = 0.0f;
+    u32 BurstCount = 0;
+    f32 DurationSec = 0.0f;
+
+    // init
+    ParticleRange LifetimeSec{.Min = 1.0f, .Max = 1.0f};
+    f32 SpawnSphereRadiusM = 0.0f;
+    // Directions inside this half-angle around the effect's +Z (180 = every direction), at SpeedMps.
+    core::Degrees ConeAngleDeg{0.0f};
+    ParticleRange SpeedMps{.Min = 0.0f, .Max = 0.0f};
+    ParticleRange SizeM{.Min = 0.1f, .Max = 0.1f};
+    ParticleColorRange Color{};
+
+    // update
+    core::Vec3 AccelerationMps2{0.0f, 0.0f, 0.0f};
+    // Velocity loses this fraction per second (exponential air drag).
+    f32 DragPerSec = 0.0f;
+    // Multiply the size and color drawn at spawn.
+    ParticleCurve SizeOverLife{};
+    ParticleGradient ColorOverLife{};
+
+    // render (Sprite)
+    ParticleBlendMode BlendMode = ParticleBlendMode::AlphaBlend;
+    ParticleLighting Lighting = ParticleLighting::Unlit;
+    // Light the particle emits: its color times this luminance (sunny day exposure needs ~100000 to glow).
+    f32 EmissiveNits = 0.0f;
+    // Higher draws later (in front) among transparent things at a similar distance.
+    i32 SortPriority = 0;
+};
+
+// A named value of the effect: a number (`Size` 1) or a linear RGBA color (`Size` 4, in `Value`).
+struct ParticleParameterValue {
+    core::Vec4 Value{0.0f, 0.0f, 0.0f, 0.0f};
+    u32 Size = 1;
+};
+
+struct ParticleParameterOverride {
+    std::string Name;
+    ParticleParameterValue Value{};
+};
+
+struct ParticleEffectDescription {
+    std::string Path;
+    std::map<std::string, ParticleParameterValue, std::less<>> Parameters;
+    std::vector<ParticleEmitterDescription> Emitters;
+
+    // Where the file says `{"parameter": name}`: writes the parameter's value into an emitter.
+    struct ParameterBinding {
+        std::string Parameter;
+        usize EmitterIndex = 0;
+        std::function<void(ParticleEmitterDescription&, const ParticleParameterValue&)> Apply;
+    };
+    std::vector<ParameterBinding> Bindings;
+
+    // The emitters with every parameter set (an override where one names the parameter, else the file's default).
+    // Overrides naming no parameter of the effect are reported in OutUnknown.
+    [[nodiscard]] std::vector<ParticleEmitterDescription> ResolveEmitters(
+        std::span<const ParticleParameterOverride> Overrides,
+        std::vector<std::string>* OutUnknown = nullptr
+    ) const;
+};
+
+// Parses a `.particle.json` document. On failure OutError names the JSON path of the first problem
+// (`emitters[1].init[0].type: unknown module 'Spin' (known: ...)`).
+[[nodiscard]] bool ParseParticleEffect(
+    const nlohmann::json& Root,
+    std::string_view Path,
+    ParticleEffectDescription& OutEffect,
+    std::string& OutError
+);
+
+// Loaded effect files by logical path (`game://particles/muzzle_flash.particle.json`). Files load on first use from
+// the virtual file system; a file that fails to load is remembered with its error (and retried only when reloaded).
+class ParticleEffectLibrary {
+public:
+    void SetFileSystem(const platform::VirtualFileSystem* InFiles) noexcept {
+        Files = InFiles;
+    }
+
+    // The effect at Path, loading it on first use. Null when the file is missing or invalid (logged once).
+    [[nodiscard]] std::shared_ptr<const ParticleEffectDescription> Get(std::string_view Path);
+    // Replaces (or adds) the effect at Path from a parsed document: hot reload and tests. On failure the previous
+    // effect stays.
+    [[nodiscard]] bool LoadFromJson(std::string_view Path, const nlohmann::json& Root, std::string& OutError);
+    [[nodiscard]] bool Contains(std::string_view Path) const;
+    // Paths read from files since the last call (the runtime watches them for hot reload).
+    [[nodiscard]] std::vector<std::string> TakeNewlyReadPaths();
+    void Clear();
+    [[nodiscard]] nlohmann::json Inspect() const;
+
+private:
+    struct Entry {
+        std::shared_ptr<const ParticleEffectDescription> Effect;
+        std::string Error;
+    };
+    std::map<std::string, Entry, std::less<>> Entries;
+    std::vector<std::string> NewlyReadPaths;
+    const platform::VirtualFileSystem* Files = nullptr;
+};
+
+}  // namespace plana::world

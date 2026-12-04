@@ -306,7 +306,7 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::Animation,
         .After = {"anim.step"},
         .Reads = {"Transform"},
-        .Writes = {"ParticleEmitter"},
+        .Writes = {"ParticleEffect"},
         .Run = [this, IsWorldScene](world::SystemContext& Context) {
             if (IsWorldScene()) {
                 Self->Particles

@@ -69,6 +69,7 @@ add_executable(plana_tests
     TestVehicleCharacterSandbox.cpp
     TestThirdPersonSample.cpp
     TestThirdPersonSlopes.cpp
+    TestThirdPersonStations.cpp
     TestFirstPersonSample.cpp
     TestWorldEcsAndScene.cpp
 )
