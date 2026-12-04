@@ -3,6 +3,7 @@
 // The immutable per-frame snapshot (RenderScene) the runtime hands the renderer, and the objects, lights and
 // debug lines inside it.
 
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -148,15 +149,41 @@ struct RenderLocalLight {
     u64 EntityId = 0;
 };
 
-// One camera-facing particle sprite (world::ParticleSimulation), drawn with soft round edges after the transparent
-// pass. Lit particles take the sun and sky on their color; EmissiveRadiance (pre-exposed) adds light either way.
-struct RenderParticle {
-    core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
-    f32 SizeM = 0.1f;
-    // Linear RGB and opacity.
-    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
-    core::Vec3 EmissiveRadiance{0.0f, 0.0f, 0.0f};
-    bool Lit = true;
+// Most keys of a particle size curve or color gradient (world::ParticleCurveMaxKeys).
+inline constexpr usize RenderParticleCurveMaxKeys = 8;
+
+// One emitter of one particle effect instance (world::ParticleSimulation) with its look and the particles it starts
+// this frame. The renderer keeps MaxParticles particles per Key on the GPU, simulates them by
+// RenderScene::ParticleDeltaSec, sorts them back to front and draws them as camera-facing sprites with soft round edges
+// after the transparent pass. An emitter missing from the scene loses its particles. Lit particles take the sun and
+// sky on their color; the color times EmissiveScale (pre-exposed) adds light either way.
+struct RenderParticleEmitter {
+    u64 Key = 0;
+    u32 MaxParticles = 256;
+    // Particles started this frame at Origin (more than MaxParticles keeps the last MaxParticles).
+    u32 SpawnCount = 0;
+    u32 SpawnSeed = 0;
+    core::WorldPosition64 Origin{0.0, 0.0, 0.0};
+    // Unit direction of the emission cone.
+    core::Vec3 Axis{0.0f, 0.0f, 1.0f};
+    f32 ConeHalfAngleRadians = 0.0f;
+    f32 SpawnSphereRadiusM = 0.0f;
+    core::Vec2 SpeedMps{0.0f, 0.0f};
+    core::Vec2 LifetimeSec{1.0f, 1.0f};
+    core::Vec2 SizeM{0.1f, 0.1f};
+    // Linear RGBA drawn between these at spawn.
+    core::Vec4 ColorMin{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec4 ColorMax{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec3 AccelerationMps2{0.0f, 0.0f, 0.0f};
+    f32 DragPerSec = 0.0f;
+    // Over-life multipliers: (life fraction, size scale) and life fractions with RGBA; no keys = 1.
+    u32 SizeKeyCount = 0;
+    std::array<core::Vec2, RenderParticleCurveMaxKeys> SizeKeys{};
+    u32 ColorKeyCount = 0;
+    std::array<f32, RenderParticleCurveMaxKeys> ColorKeyLifeFractions{};
+    std::array<core::Vec4, RenderParticleCurveMaxKeys> ColorKeys{};
+    f32 EmissiveScale = 0.0f;
+    bool Lit = false;
     // Adds light instead of covering what is behind it.
     bool Additive = false;
 };
@@ -203,7 +230,11 @@ struct RenderScene {
     std::vector<core::Mat4> PreviousBoneMatrices;
     std::vector<RenderMorphWeight> MorphChannels;
     std::vector<DebugLineSegment> DebugLines;
-    std::vector<RenderParticle> Particles;
+    // Particle emitters and the game time they advance this frame (0 while paused). The renderer simulates a
+    // ParticleFrameSerial once: a scene built again for the same frame (a capture) draws without moving them.
+    std::vector<RenderParticleEmitter> ParticleEmitters;
+    f32 ParticleDeltaSec = 0.0f;
+    u64 ParticleFrameSerial = 0;
     // Live material look overrides (agent material.patch); null when there are none.
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };

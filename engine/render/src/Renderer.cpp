@@ -9,7 +9,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -24,6 +26,7 @@
 #include "plana/render/LightClusters.h"
 #include "plana/render/LocalShadowAtlas.h"
 #include "plana/render/MeshLod.h"
+#include "plana/render/ParticleSlots.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ReflectionProbePlan.h"
 #include "plana/render/ShaderInterop.h"
@@ -729,15 +732,48 @@ struct Renderer::ImplState {
     RingStorageBuffer<FrameRingSlots> FogParamsRing;
     GpuFogParams CpuFogParams{};
 
-    // Particle sprites (Particles.slang): per-frame sorted sprite list.
-    struct ParticleSortKey {
-        f32 DistanceSquared = 0.0f;
-        u32 Index = 0;
+    // GPU particles (ParticleSimulate.slang, Particles.slang): MaxParticles persistent slots per emitter key, this
+    // frame's emitters, the sprite draw list with its sort pairs, and the live counts read back from the GPU.
+    struct ParticleSlotRange {
+        u32 Offset = 0;
+        u32 Capacity = 0;
+        // Next slot a spawn writes (the oldest particle once the range is full).
+        u32 SpawnCursor = 0;
+        // Particle positions are stored relative to this (the emitter's origin when the range was made).
+        core::WorldPosition64 Anchor{0.0, 0.0, 0.0};
+        bool Seen = false;
     };
-    std::vector<GpuParticle> CpuParticles;
-    std::vector<GpuParticle> SortedParticles;
-    std::vector<ParticleSortKey> ParticleDepths;
-    RingStorageBuffer<FrameRingSlots> ParticleRing;
+    struct ParticleGpuState {
+        std::map<u64, ParticleSlotRange> Ranges;
+        ParticleSlotAllocator Slots;
+        // Slot ranges to zero (dead) before this frame's spawns: {offset, count}.
+        std::vector<std::array<u32, 2>> PendingClears;
+        rhi::BufferHandle StateBuffer{};
+        u32 StateBindless = rhi::Device::InvalidBindlessIndex;
+        rhi::ResourceState StateBufferState = rhi::ResourceState::Undefined;
+        rhi::BufferHandle DrawBuffer{};
+        u32 DrawBindless = rhi::Device::InvalidBindlessIndex;
+        rhi::ResourceState DrawBufferState = rhi::ResourceState::Undefined;
+        rhi::BufferHandle SortKeyBuffer{};
+        u32 SortKeyBindless = rhi::Device::InvalidBindlessIndex;
+        rhi::ResourceState SortKeyBufferState = rhi::ResourceState::Undefined;
+        u32 SortCapacity = 0;
+        RingStorageBuffer<FrameRingSlots> Emitters;
+        RingStorageBuffer<FrameRingSlots> Stats;
+        // Emitter keys in the order of each ring slot's stats words.
+        std::array<std::vector<u64>, FrameRingSlots> StatsKeys{};
+        std::vector<RenderParticleLiveCount> LiveCounts;
+        std::vector<GpuParticleEmitter> CpuEmitters;
+        u64 LastSimulatedSerial = ~0ULL;
+        // This frame (PrepareParticles): emitters, most spawns and slots of one emitter, slots of all, sort size.
+        u32 FrameEmitterCount = 0;
+        u32 FrameMaxSpawn = 0;
+        u32 FrameMaxCapacity = 0;
+        u32 FrameSlotCount = 0;
+        u32 FrameSortCount = 0;
+        f32 FrameDeltaSec = 0.0f;
+    };
+    ParticleGpuState Particles{};
     std::vector<LocalShadowCandidate> BeamCandidates;
     u32 FogCurrentIndex = 0;
     bool FogActive = false;
@@ -1723,49 +1759,11 @@ struct Renderer::ImplState {
         return true;
     }
 
-    // Camera-relative particle sprites sorted back to front (alpha blending needs it; additive ones do not care).
-    bool PrepareParticles(const CameraData& Camera, u32 RingSlot) {
-        CpuParticles.clear();
-        ParticleDepths.clear();
-        const std::vector<RenderParticle>& Particles = ActiveScene.Particles;
-        if (Particles.empty()) {
-            return true;
-        }
-        CpuParticles.reserve(Particles.size());
-        ParticleDepths.reserve(Particles.size());
-        for (const RenderParticle& Particle : Particles) {
-            const core::Vec3 Position = Particle.WorldPosition.ToCameraRelative(Camera.WorldOrigin);
-            const f32 Flags =
-                (Particle.Lit ? ParticleFlagLit : 0.0f) + (Particle.Additive ? ParticleFlagAdditive : 0.0f);
-            ParticleDepths.push_back(
-                ParticleSortKey{
-                    .DistanceSquared = glm::dot(Position, Position),
-                    .Index = static_cast<u32>(CpuParticles.size())
-                }
-            );
-            CpuParticles.push_back(
-                GpuParticle{
-                    .PositionAndSize = core::Vec4{Position, std::max(Particle.SizeM, 0.0f)},
-                    .Color = Particle.Color,
-                    .EmissiveAndFlags = core::Vec4{Particle.EmissiveRadiance, Flags},
-                }
-            );
-        }
-        std::ranges::stable_sort(ParticleDepths, [](const ParticleSortKey& Left, const ParticleSortKey& Right) {
-            return Left.DistanceSquared > Right.DistanceSquared;
-        });
-        SortedParticles.clear();
-        SortedParticles.reserve(CpuParticles.size());
-        for (const ParticleSortKey& Key : ParticleDepths) {
-            SortedParticles.push_back(CpuParticles[Key.Index]);
-        }
-        const usize Bytes = SortedParticles.size() * sizeof(GpuParticle);
-        if (!ParticleRing.Ensure(RhiDevice, Bytes, "ParticleBuffer")) {
-            return false;
-        }
-        ParticleRing.Upload(RhiDevice, RingSlot, SortedParticles.data(), Bytes);
-        return true;
-    }
+    bool PrepareParticles(const CameraData& Camera, u32 RingSlot);
+    void ReadParticleLiveCounts(u32 RingSlot);
+    [[nodiscard]] bool LayOutParticleSlots();
+    [[nodiscard]] bool EnsureParticleBuffers(u32 SlotCapacity, u32 SortCount);
+    void BuildParticleEmitters(const CameraData& Camera, bool Simulate, u32 RingSlot);
 
     bool EnsureShadowMapArray(u32 DesiredResolution) {
         const u32 ClampedResolution = std::clamp(DesiredResolution, 256u, 4096u);
@@ -2557,6 +2555,9 @@ struct Renderer::ImplState {
         RenderGraphTextureHandle RenderGraphViewportDepth{};
         bool HasSelectionOutline{false};
         RenderGraphBufferHandle RenderGraphGlobals{};
+        RenderGraphBufferHandle RenderGraphParticleSprites{};
+        RenderGraphBufferHandle RenderGraphParticleSortPairs{};
+        RenderGraphBufferHandle RenderGraphParticleStats{};
         RenderGraphBufferHandle RenderGraphInstances{};
         RenderGraphBufferHandle RenderGraphMaterials{};
         RenderGraphBufferHandle RenderGraphSkinVertex{};
@@ -2657,7 +2658,8 @@ struct Renderer::ImplState {
     void AddOutlineTransparentAndSeeThroughPasses(FrameState& F);
     // Pass 7d (optional): volumetric fog and ray-marched spot beams, before TAA.
     void AddVolumetricFogPasses(FrameState& F);
-    void AddParticlePass(FrameState& F);
+    void AddParticlePasses(FrameState& F);
+    void AddParticleSimulatePass(FrameState& F);
     // Pass 8-8b: TAA resolve, visualization mode post settings, then Bokeh depth of field.
     void AddTaaAndDofPasses(FrameState& F);
     // Pass 8c (optional): motion blur along the velocity buffer, after depth of field.
@@ -3141,7 +3143,6 @@ void Renderer::Shutdown() {
     Impl->ClusterGridRing.Reset();
     Impl->ClusterIndexRing.Reset();
     Impl->FogParamsRing.Reset();
-    Impl->ParticleRing.Reset();
     Impl->FogScatter = {};
     Impl->FogScatterBindless = {rhi::Device::InvalidBindlessIndex, rhi::Device::InvalidBindlessIndex};
     Impl->FogIntegrated = {};
@@ -3154,6 +3155,7 @@ void Renderer::Shutdown() {
     // The device shutdown above destroyed the probe and occlusion culling resources; forget their handles.
     Impl->Probes = ImplState::ReflectionProbeState{};
     Impl->Occlusion = ImplState::OcclusionCullState{};
+    Impl->Particles = ImplState::ParticleGpuState{};
     Impl->OverlayVertexCapacity = 0;
     Impl->OverlayIndexCapacity = 0;
     Impl->Initialized = false;
@@ -3244,6 +3246,10 @@ void Renderer::SetRenderScene(RenderScene Scene) {
         Scene.Camera.AspectRatio = static_cast<f32>(ViewW) / static_cast<f32>(ViewH);
     }
     Impl->ActiveScene = std::move(Scene);
+}
+
+const std::vector<RenderParticleLiveCount>& Renderer::GetParticleLiveCounts() const noexcept {
+    return Impl->Particles.LiveCounts;
 }
 
 const RenderScene& Renderer::GetActiveScene() const noexcept {
@@ -5626,19 +5632,372 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
     }
 }
 
-void Renderer::ImplState::AddParticlePass(FrameState& F) {
+namespace {
+
+// GPU particle slots: the first layout makes at least this many, and no frame may need more (8 MiB of 48-byte
+// states).
+constexpr u32 ParticleMinSlotCapacity = 16384u;
+constexpr u32 ParticleMaxSlotCapacity = 1u << 22u;
+// Pairs sorted by one workgroup of ParticleSimulate.slang (SortLocalMain / SortMergeMain).
+constexpr u32 ParticleSortBlock = 1024u;
+constexpr u32 ParticleSimulateGroupSize = 64u;
+constexpr u32 ParticleSortStepGroupSize = 256u;
+
+[[nodiscard]] GpuParticleEmitter MakeGpuParticleEmitter(
+    const RenderParticleEmitter& Emitter,
+    const core::WorldPosition64& Anchor,
+    const core::WorldPosition64& CameraOrigin
+) {
+    const f32 AxisLengthSquared = glm::dot(Emitter.Axis, Emitter.Axis);
+    const core::Vec3 Axis =
+        (AxisLengthSquared > 1e-8f) ? Emitter.Axis / std::sqrt(AxisLengthSquared) : core::Vec3{0.0f, 0.0f, 1.0f};
+    GpuParticleEmitter Gpu{};
+    Gpu.AnchorAndDrag = core::Vec4{Anchor.ToCameraRelative(CameraOrigin), std::max(Emitter.DragPerSec, 0.0f)};
+    Gpu.SpawnOffsetAndRadius =
+        core::Vec4{Emitter.Origin.ToCameraRelative(Anchor), std::max(Emitter.SpawnSphereRadiusM, 0.0f)};
+    Gpu.AxisAndConeAngle = core::Vec4{Axis, Emitter.ConeHalfAngleRadians};
+    Gpu.SpeedAndLifetime =
+        core::Vec4{Emitter.SpeedMps.x, Emitter.SpeedMps.y, Emitter.LifetimeSec.x, Emitter.LifetimeSec.y};
+    Gpu.SizeAndEmissive = core::Vec4{Emitter.SizeM.x, Emitter.SizeM.y, std::max(Emitter.EmissiveScale, 0.0f), 0.0f};
+    Gpu.ColorMin = Emitter.ColorMin;
+    Gpu.ColorMax = Emitter.ColorMax;
+    Gpu.Acceleration = core::Vec4{Emitter.AccelerationMps2, 0.0f};
+    const u32 SizeKeyCount = std::min<u32>(Emitter.SizeKeyCount, RenderParticleCurveMaxKeys);
+    const u32 ColorKeyCount = std::min<u32>(Emitter.ColorKeyCount, RenderParticleCurveMaxKeys);
+    Gpu.Keys = {
+        Emitter.SpawnSeed,
+        SizeKeyCount,
+        ColorKeyCount,
+        (Emitter.Lit ? ParticleFlagLit : 0u) | (Emitter.Additive ? ParticleFlagAdditive : 0u),
+    };
+    for (u32 Key = 0; Key < SizeKeyCount; ++Key) {
+        const u32 Lane = (Key % 2u) * 2u;
+        Gpu.SizeKeys[Key / 2u][static_cast<i32>(Lane)] = Emitter.SizeKeys[Key].x;
+        Gpu.SizeKeys[Key / 2u][static_cast<i32>(Lane + 1u)] = Emitter.SizeKeys[Key].y;
+    }
+    for (u32 Key = 0; Key < ColorKeyCount; ++Key) {
+        Gpu.ColorKeyLifeFractions[Key / 4u][static_cast<i32>(Key % 4u)] = Emitter.ColorKeyLifeFractions[Key];
+        Gpu.ColorKeys[Key] = Emitter.ColorKeys[Key];
+    }
+    return Gpu;
+}
+
+}  // namespace
+
+// Live counts of the frame that last used this ring slot (two frames back), keyed by that frame's emitters.
+void Renderer::ImplState::ReadParticleLiveCounts(u32 RingSlot) {
+    ParticleGpuState& State = Particles;
+    std::vector<u64>& Keys = State.StatsKeys[RingSlot];
+    if (Keys.empty() || !State.Stats.Buffers[RingSlot].IsValid() ||
+        (Keys.size() + 1u) * sizeof(u32) > State.Stats.CapacityBytes) {
+        return;
+    }
+    const void* Mapped = RhiDevice.MapBuffer(State.Stats.Buffers[RingSlot]);
+    if (Mapped == nullptr) {
+        return;
+    }
+    std::vector<u32> Words(Keys.size() + 1u);
+    std::memcpy(Words.data(), Mapped, Words.size() * sizeof(u32));
+    RhiDevice.UnmapBuffer(State.Stats.Buffers[RingSlot]);
+    State.LiveCounts.clear();
+    for (usize Index = 0; Index < Keys.size(); ++Index) {
+        State.LiveCounts.push_back(RenderParticleLiveCount{.Key = Keys[Index], .Live = Words[Index + 1u]});
+    }
+    Keys.clear();
+}
+
+// Creates or grows the particle state and sprite buffers (old particles are lost) and the sort pair buffer.
+bool Renderer::ImplState::EnsureParticleBuffers(u32 SlotCapacity, u32 SortCount) {
+    ParticleGpuState& State = Particles;
+    if (SlotCapacity > 0u && (SlotCapacity != State.Slots.GetCapacity() || !State.StateBuffer.IsValid())) {
+        const usize Bytes = static_cast<usize>(SlotCapacity) * sizeof(GpuParticleState);
+        if (!EnsureGpuStorageBuffer(State.StateBuffer, State.StateBindless, Bytes, "ParticleState") ||
+            !EnsureGpuStorageBuffer(State.DrawBuffer, State.DrawBindless, Bytes, "ParticleSprites")) {
+            State.Slots.Reset(0u);
+            return false;
+        }
+        State.StateBufferState = rhi::ResourceState::Undefined;
+        State.DrawBufferState = rhi::ResourceState::Undefined;
+        State.Slots.Reset(SlotCapacity);
+    }
+    if (SortCount > State.SortCapacity || !State.SortKeyBuffer.IsValid()) {
+        const u32 Capacity = std::max(SortCount, ParticleSortBlock);
+        const usize Bytes = static_cast<usize>(Capacity) * 2u * sizeof(u32);
+        if (!EnsureGpuStorageBuffer(State.SortKeyBuffer, State.SortKeyBindless, Bytes, "ParticleSortPairs")) {
+            State.SortCapacity = 0;
+            return false;
+        }
+        State.SortKeyBufferState = rhi::ResourceState::Undefined;
+        State.SortCapacity = Capacity;
+    }
+    return true;
+}
+
+// Keeps the slot range of every emitter whose key and MaxParticles are unchanged, frees the ranges of emitters that
+// are gone and gives new emitters cleared ranges. When the free slots do not fit them, every emitter is laid out
+// again in bigger buffers (the particles alive then are lost). False = this frame needs more than
+// ParticleMaxSlotCapacity slots or a buffer could not be made: particles are skipped.
+bool Renderer::ImplState::LayOutParticleSlots() {
+    ParticleGpuState& State = Particles;
+    const std::vector<RenderParticleEmitter>& Emitters = ActiveScene.ParticleEmitters;
+    u64 Required = 0;
+    for (const RenderParticleEmitter& Emitter : Emitters) {
+        Required += std::max(Emitter.MaxParticles, 1u);
+    }
+    if (Required > ParticleMaxSlotCapacity) {
+        PLANA_LOG_WARN("Renderer", "Particles need {} slots (most {}): none drawn", Required, ParticleMaxSlotCapacity);
+        return false;
+    }
+    for (auto& [Key, Range] : State.Ranges) {
+        Range.Seen = false;
+    }
+    for (const RenderParticleEmitter& Emitter : Emitters) {
+        const auto Found = State.Ranges.find(Emitter.Key);
+        if (Found != State.Ranges.end() && Found->second.Capacity == std::max(Emitter.MaxParticles, 1u)) {
+            Found->second.Seen = true;
+        }
+    }
+    for (auto Range = State.Ranges.begin(); Range != State.Ranges.end();) {
+        if (Range->second.Seen) {
+            ++Range;
+            continue;
+        }
+        State.Slots.Free(Range->second.Offset, Range->second.Capacity);
+        Range = State.Ranges.erase(Range);
+    }
+    const auto AddRanges = [&State, &Emitters]() {
+        for (const RenderParticleEmitter& Emitter : Emitters) {
+            if (State.Ranges.contains(Emitter.Key)) {
+                continue;
+            }
+            const u32 Capacity = std::max(Emitter.MaxParticles, 1u);
+            const std::optional<u32> Offset = State.Slots.Allocate(Capacity);
+            if (!Offset.has_value()) {
+                return false;
+            }
+            State.Ranges.emplace(
+                Emitter.Key,
+                ParticleSlotRange{.Offset = *Offset, .Capacity = Capacity, .Anchor = Emitter.Origin, .Seen = true}
+            );
+            State.PendingClears.push_back({*Offset, Capacity});
+        }
+        return true;
+    };
+    if (AddRanges()) {
+        return true;
+    }
+    const u32 NewCapacity = std::max(
+        {State.Slots.GetCapacity(),
+         ParticleMinSlotCapacity,
+         std::min(std::bit_ceil(static_cast<u32>(Required) * 2u), ParticleMaxSlotCapacity)}
+    );
+    State.Ranges.clear();
+    State.PendingClears.clear();
+    if (!EnsureParticleBuffers(NewCapacity, 0u)) {
+        return false;
+    }
+    State.Slots.Reset(NewCapacity);
+    return AddRanges();
+}
+
+// This frame's GPU emitter records and their stats keys; spawns only when the frame is simulated.
+void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, bool Simulate, u32 RingSlot) {
+    ParticleGpuState& State = Particles;
+    State.CpuEmitters.clear();
+    std::vector<u64>& Keys = State.StatsKeys[RingSlot];
+    Keys.clear();
+    State.FrameMaxSpawn = 0;
+    State.FrameMaxCapacity = 0;
+    State.FrameSlotCount = 0;
+    for (const RenderParticleEmitter& Emitter : ActiveScene.ParticleEmitters) {
+        ParticleSlotRange& Range = State.Ranges.at(Emitter.Key);
+        GpuParticleEmitter Gpu = MakeGpuParticleEmitter(Emitter, Range.Anchor, Camera.WorldOrigin);
+        const u32 Spawn = Simulate ? std::min(Emitter.SpawnCount, Range.Capacity) : 0u;
+        Gpu.Slots = {Range.Offset, Range.Capacity, Range.SpawnCursor, Spawn};
+        Range.SpawnCursor = (Range.SpawnCursor + Spawn) % Range.Capacity;
+        State.CpuEmitters.push_back(Gpu);
+        Keys.push_back(Emitter.Key);
+        State.FrameMaxSpawn = std::max(State.FrameMaxSpawn, Spawn);
+        State.FrameMaxCapacity = std::max(State.FrameMaxCapacity, Range.Capacity);
+        State.FrameSlotCount += Range.Capacity;
+    }
+}
+
+// Reads back the live counts, lays out the slots, builds and uploads this frame's emitters and clears the stats.
+// FrameEmitterCount stays 0 (no particle passes) when there is nothing to simulate.
+bool Renderer::ImplState::PrepareParticles(const CameraData& Camera, u32 RingSlot) {
+    ParticleGpuState& State = Particles;
+    ReadParticleLiveCounts(RingSlot);
+    State.FrameEmitterCount = 0;
+    const bool Simulate = ActiveScene.ParticleFrameSerial != State.LastSimulatedSerial;
+    State.LastSimulatedSerial = ActiveScene.ParticleFrameSerial;
+    State.FrameDeltaSec = Simulate ? std::max(ActiveScene.ParticleDeltaSec, 0.0f) : 0.0f;
+    if (ActiveScene.ParticleEmitters.empty()) {
+        State.Ranges.clear();
+        State.Slots.Reset(State.Slots.GetCapacity());
+        State.PendingClears.clear();
+        State.LiveCounts.clear();
+        return true;
+    }
+    if (!LayOutParticleSlots()) {
+        State.StatsKeys[RingSlot].clear();
+        return true;
+    }
+    BuildParticleEmitters(Camera, Simulate, RingSlot);
+    State.FrameSortCount = std::max(ParticleSortBlock, std::bit_ceil(State.FrameSlotCount));
+    if (!EnsureParticleBuffers(0u, State.FrameSortCount)) {
+        return false;
+    }
+    const usize EmitterBytes = State.CpuEmitters.size() * sizeof(GpuParticleEmitter);
+    const usize StatsBytes = (State.CpuEmitters.size() + 1u) * sizeof(u32);
+    const usize StatsCapacityBefore = State.Stats.CapacityBytes;
+    if (!State.Emitters.Ensure(RhiDevice, EmitterBytes, "ParticleEmitters") ||
+        !State.Stats.Ensure(RhiDevice, StatsBytes, "ParticleStats")) {
+        return false;
+    }
+    if (State.Stats.CapacityBytes != StatsCapacityBefore) {
+        // New stats buffers hold nothing the other ring slots wrote.
+        for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
+            if (Slot != RingSlot) {
+                State.StatsKeys[Slot].clear();
+            }
+        }
+    }
+    State.Emitters.Upload(RhiDevice, RingSlot, State.CpuEmitters.data(), EmitterBytes);
+    const std::vector<u32> Zeros(State.CpuEmitters.size() + 1u, 0u);
+    State.Stats.Upload(RhiDevice, RingSlot, Zeros.data(), StatsBytes);
+    State.FrameEmitterCount = static_cast<u32>(State.CpuEmitters.size());
+    return true;
+}
+
+// Clears new slot ranges and the sort pairs, then spawns, updates (appending sprites) and sorts every particle.
+void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
+    ParticleGpuState& State = Particles;
+    const u32 RingSlot = F.RingSlot;
+    const RenderGraphBufferHandle RenderGraphState =
+        Graph.ImportBuffer("ParticleState", State.StateBuffer, State.StateBufferState);
+    F.RenderGraphParticleSprites = Graph.ImportBuffer("ParticleSprites", State.DrawBuffer, State.DrawBufferState);
+    F.RenderGraphParticleSortPairs =
+        Graph.ImportBuffer("ParticleSortPairs", State.SortKeyBuffer, State.SortKeyBufferState);
+    F.RenderGraphParticleStats =
+        Graph.ImportBuffer("ParticleStats", State.Stats.Buffers[RingSlot], rhi::ResourceState::ShaderRead);
+    const RenderGraphBufferHandle RenderGraphEmitters =
+        Graph.ImportBuffer("ParticleEmitters", State.Emitters.Buffers[RingSlot], rhi::ResourceState::ShaderRead);
+
+    const std::vector<std::array<u32, 2>> Clears = std::exchange(State.PendingClears, {});
+    const u64 SortBytes = static_cast<u64>(State.FrameSortCount) * 2u * sizeof(u32);
+    Graph.AddPass(
+        "ParticleResetPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteBuffer(F.RenderGraphParticleSortPairs, rhi::ResourceState::TransferDestination);
+            if (!Clears.empty()) {
+                Builder.WriteBuffer(RenderGraphState, rhi::ResourceState::TransferDestination);
+            }
+        },
+        [Clears, SortBytes, StateBuffer = State.StateBuffer, SortBuffer = State.SortKeyBuffer](
+            rhi::CommandList& PassCommand
+        ) {
+            PassCommand.FillBufferU32(SortBuffer, 0, SortBytes, 0xFFFFFFFFu);
+            for (const std::array<u32, 2>& Clear : Clears) {
+                PassCommand.FillBufferU32(
+                    StateBuffer,
+                    static_cast<u64>(Clear[0]) * sizeof(GpuParticleState),
+                    static_cast<u64>(Clear[1]) * sizeof(GpuParticleState),
+                    0u
+                );
+            }
+        }
+    );
+
+    ParticleSimulatePushConstants Push{};
+    Push.EmitterBufferBindless = State.Emitters.Bindless[RingSlot];
+    Push.StateBufferBindless = State.StateBindless;
+    Push.DrawBufferBindless = State.DrawBindless;
+    Push.SortKeyBufferBindless = State.SortKeyBindless;
+    Push.StatsBufferBindless = State.Stats.Bindless[RingSlot];
+    Push.EmitterCount = State.FrameEmitterCount;
+    Push.SortCount = State.FrameSortCount;
+    Push.DeltaSec = State.FrameDeltaSec;
+    const u32 SpawnGroups = (State.FrameMaxSpawn + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize;
+    const u32 UpdateGroups = (State.FrameMaxCapacity + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize;
+    Graph.AddPass(
+        "ParticleSimulatePass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.ReadBuffer(RenderGraphEmitters, rhi::ResourceState::ShaderRead);
+            Builder.WriteBuffer(RenderGraphState, rhi::ResourceState::StorageReadWrite);
+            Builder.WriteBuffer(F.RenderGraphParticleSprites, rhi::ResourceState::StorageReadWrite);
+            Builder.WriteBuffer(F.RenderGraphParticleSortPairs, rhi::ResourceState::StorageReadWrite);
+            Builder.WriteBuffer(F.RenderGraphParticleStats, rhi::ResourceState::StorageReadWrite);
+        },
+        [this, Push, SpawnGroups, UpdateGroups, StateBuffer = State.StateBuffer, SortBuffer = State.SortKeyBuffer](
+            rhi::CommandList& PassCommand
+        ) {
+            constexpr rhi::ResourceState ReadWrite = rhi::ResourceState::StorageReadWrite;
+            if (SpawnGroups > 0u) {
+                PassCommand.BindComputePipeline(Pipelines.ParticleSpawnPipeline);
+                PassCommand.PushComputeConstants(Pipelines.ParticleSpawnPipeline, &Push, sizeof(Push), 0);
+                PassCommand.Dispatch(SpawnGroups, Push.EmitterCount, 1);
+                PassCommand.BufferTransition(StateBuffer, ReadWrite, ReadWrite);
+            }
+            PassCommand.BindComputePipeline(Pipelines.ParticleUpdatePipeline);
+            PassCommand.PushComputeConstants(Pipelines.ParticleUpdatePipeline, &Push, sizeof(Push), 0);
+            PassCommand.Dispatch(UpdateGroups, Push.EmitterCount, 1);
+
+            // Bitonic sort: whole blocks of 1024 pairs first, then for each bigger block size the global steps
+            // (compare distance >= 1024) and the rest inside the blocks.
+            const u32 Blocks = Push.SortCount / ParticleSortBlock;
+            PassCommand.BufferTransition(SortBuffer, ReadWrite, ReadWrite);
+            PassCommand.BindComputePipeline(Pipelines.ParticleSortLocalPipeline);
+            PassCommand.PushComputeConstants(Pipelines.ParticleSortLocalPipeline, &Push, sizeof(Push), 0);
+            PassCommand.Dispatch(Blocks, 1, 1);
+            ParticleSimulatePushConstants StepPush = Push;
+            for (u32 BlockSize = ParticleSortBlock * 2u; BlockSize <= Push.SortCount; BlockSize <<= 1u) {
+                StepPush.SortBlockSize = BlockSize;
+                for (u32 Distance = BlockSize / 2u; Distance >= ParticleSortBlock; Distance >>= 1u) {
+                    StepPush.SortCompareDistance = Distance;
+                    PassCommand.BufferTransition(SortBuffer, ReadWrite, ReadWrite);
+                    PassCommand.BindComputePipeline(Pipelines.ParticleSortStepPipeline);
+                    PassCommand
+                        .PushComputeConstants(Pipelines.ParticleSortStepPipeline, &StepPush, sizeof(StepPush), 0);
+                    PassCommand.Dispatch(
+                        (Push.SortCount / 2u + ParticleSortStepGroupSize - 1u) / ParticleSortStepGroupSize,
+                        1,
+                        1
+                    );
+                }
+                PassCommand.BufferTransition(SortBuffer, ReadWrite, ReadWrite);
+                PassCommand.BindComputePipeline(Pipelines.ParticleSortMergePipeline);
+                PassCommand.PushComputeConstants(Pipelines.ParticleSortMergePipeline, &StepPush, sizeof(StepPush), 0);
+                PassCommand.Dispatch(Blocks, 1, 1);
+            }
+        }
+    );
+    State.StateBufferState = rhi::ResourceState::StorageReadWrite;
+    State.DrawBufferState = rhi::ResourceState::StorageReadWrite;
+    State.SortKeyBufferState = rhi::ResourceState::StorageReadWrite;
+}
+
+void Renderer::ImplState::AddParticlePasses(FrameState& F) {
+    LastStats.Particles = 0;
+    LastStats.ParticleEmitters = 0;
+    ParticleGpuState& State = Particles;
+    if (State.FrameEmitterCount == 0u) {
+        return;
+    }
+    AddParticleSimulatePass(F);
+    LastStats.Particles = State.FrameSlotCount;
+    LastStats.ParticleEmitters = State.FrameEmitterCount;
+
     const u32 RingSlot = F.RingSlot;
     const u32 ViewW = F.ViewW;
     const u32 ViewH = F.ViewH;
     const u32 DepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
-    if (SortedParticles.empty() || DepthBindless == rhi::Device::InvalidBindlessIndex) {
+    if (DepthBindless == rhi::Device::InvalidBindlessIndex) {
         return;
     }
     RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
     RenderGraphBufferHandle& RenderGraphGlobals = F.RenderGraphGlobals;
     RenderGraphTextureHandle& RenderGraphHdrColor = F.RenderGraphHdrColor;
-    const RenderGraphBufferHandle RenderGraphParticles =
-        Graph.ImportBuffer("Particles", ParticleRing.Buffers[RingSlot], rhi::ResourceState::ShaderRead);
 
     // Billboard axes: the camera's right and up (local -X and +Y, AGENTS.md rule `axis-convention`).
     const core::Vec3 Forward = glm::normalize(F.Camera.Forward);
@@ -5646,9 +6005,11 @@ void Renderer::ImplState::AddParticlePass(FrameState& F) {
     const core::Vec3 Up = glm::cross(Right, Forward);
     ParticlePushConstants Push{};
     Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
-    Push.ParticleBufferBindless = ParticleRing.Bindless[RingSlot];
+    Push.DrawBufferBindless = State.DrawBindless;
     Push.DepthTextureBindless = DepthBindless;
-    Push.ParticleCount = static_cast<u32>(SortedParticles.size());
+    Push.SlotCount = State.FrameSlotCount;
+    Push.SortKeyBufferBindless = State.SortKeyBindless;
+    Push.StatsBufferBindless = State.Stats.Bindless[RingSlot];
     Push.CameraRight = core::Vec4{Right, 0.0f};
     Push.CameraUp = core::Vec4{Up, 0.0f};
     Push.CameraForward = core::Vec4{Forward, 0.0f};
@@ -5661,17 +6022,20 @@ void Renderer::ImplState::AddParticlePass(FrameState& F) {
             Builder.WriteColor(RenderGraphHdrColor, false);
             Builder.ReadTexture(RenderGraphViewportDepth, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RenderGraphParticles, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphParticleSprites, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphParticleSortPairs, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphParticleStats, rhi::ResourceState::ShaderRead);
         },
         [this, Push, ViewW, ViewH](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
             PassCommand.BindGraphicsPipeline(Pipelines.ParticlePipeline);
             PassCommand.PushConstants(Pipelines.ParticlePipeline, &Push, sizeof(Push), 0);
-            PassCommand.Draw(Push.ParticleCount * 6u, 1, 0, 0);
+            PassCommand.Draw(Push.SlotCount * 6u, 1, 0, 0);
             ++LastStats.DrawCalls;
-            LastStats.Particles = Push.ParticleCount;
         }
     );
+    State.DrawBufferState = rhi::ResourceState::ShaderRead;
+    State.SortKeyBufferState = rhi::ResourceState::ShaderRead;
 }
 
 void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
@@ -6654,7 +7018,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Impl->AddOpaquePass(F);
         Impl->AddOutlineTransparentAndSeeThroughPasses(F);
         Impl->AddVolumetricFogPasses(F);
-        Impl->AddParticlePass(F);
+        Impl->AddParticlePasses(F);
         Impl->AddTaaAndDofPasses(F);
         Impl->AddMotionBlurPass(F);
         Impl->AddExposureAndBloomPasses(F);
@@ -6964,6 +7328,7 @@ nlohmann::json Renderer::Inspect() const {
              {"volumetric_froxels", Impl->LastStats.VolumetricFroxels},
              {"volumetric_beams", Impl->LastStats.VolumetricBeams},
              {"particles", Impl->LastStats.Particles},
+             {"particle_emitters", Impl->LastStats.ParticleEmitters},
              {"reflection_probes", Impl->LastStats.ReflectionProbes},
              {"reflection_probe_captured", Impl->LastStats.ReflectionProbeCaptured},
              {"reflection_probe_captures", Impl->LastStats.ReflectionProbeCaptures},

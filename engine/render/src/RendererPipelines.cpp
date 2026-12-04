@@ -272,6 +272,46 @@ using rhi::ShaderStage;
             "FogApplyFS",
             &Shaders::FogApplyFs
         ),
+        Stage(
+            "ParticleSimulate",
+            "ParticleSimulate.slang",
+            "SpawnMain",
+            ShaderStage::Compute,
+            "ParticleSpawnCS",
+            &Shaders::ParticleSpawnCs
+        ),
+        Stage(
+            "ParticleSimulate",
+            "ParticleSimulate.slang",
+            "UpdateMain",
+            ShaderStage::Compute,
+            "ParticleUpdateCS",
+            &Shaders::ParticleUpdateCs
+        ),
+        Stage(
+            "ParticleSimulate",
+            "ParticleSimulate.slang",
+            "SortLocalMain",
+            ShaderStage::Compute,
+            "ParticleSortLocalCS",
+            &Shaders::ParticleSortLocalCs
+        ),
+        Stage(
+            "ParticleSimulate",
+            "ParticleSimulate.slang",
+            "SortStepMain",
+            ShaderStage::Compute,
+            "ParticleSortStepCS",
+            &Shaders::ParticleSortStepCs
+        ),
+        Stage(
+            "ParticleSimulate",
+            "ParticleSimulate.slang",
+            "SortMergeMain",
+            ShaderStage::Compute,
+            "ParticleSortMergeCS",
+            &Shaders::ParticleSortMergeCs
+        ),
         Stage("Particles", "Particles.slang", "VertexMain", ShaderStage::Vertex, "ParticlesVS", &Shaders::ParticleVs),
         Stage(
             "Particles",
@@ -590,6 +630,41 @@ using rhi::ShaderStage;
             .ComputeShader = S.DepthPyramidBuildCs,
             .PushConstantBytes = sizeof(DepthPyramidBuildPushConstants),
             .DebugName = "DepthPyramidBuildPipeline",
+        };
+    }));
+    Out.push_back(Compute("ParticleSpawnPipeline", &Pipes::ParticleSpawnPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.ParticleSpawnCs,
+            .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
+            .DebugName = "ParticleSpawnPipeline",
+        };
+    }));
+    Out.push_back(Compute("ParticleUpdatePipeline", &Pipes::ParticleUpdatePipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.ParticleUpdateCs,
+            .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
+            .DebugName = "ParticleUpdatePipeline",
+        };
+    }));
+    Out.push_back(Compute("ParticleSortLocalPipeline", &Pipes::ParticleSortLocalPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.ParticleSortLocalCs,
+            .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
+            .DebugName = "ParticleSortLocalPipeline",
+        };
+    }));
+    Out.push_back(Compute("ParticleSortStepPipeline", &Pipes::ParticleSortStepPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.ParticleSortStepCs,
+            .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
+            .DebugName = "ParticleSortStepPipeline",
+        };
+    }));
+    Out.push_back(Compute("ParticleSortMergePipeline", &Pipes::ParticleSortMergePipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.ParticleSortMergeCs,
+            .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
+            .DebugName = "ParticleSortMergePipeline",
         };
     }));
     Out.push_back(Compute("LuminanceHistogramPipeline", &Pipes::HistogramBuildPipeline, [](const Shaders& S) {

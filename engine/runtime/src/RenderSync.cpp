@@ -244,36 +244,51 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     );
 }
 
-// Live particles of every effect instance (detached ones too), with their emitter's look at their current age. Emitted
-// light is pre-exposed like the lights.
+// Every emitter of an effect instance (detached ones too, so their particles finish), with the particles it starts
+// this frame. Emitted light is pre-exposed like the lights.
 void ExtractInstanceParticles(render::RenderScene& Scene, const world::ParticleEffectInstance& Instance, f32 Exposure) {
-    for (usize Index = 0; Index < Instance.Pools.size(); ++Index) {
+    for (usize Index = 0; Index < Instance.States.size(); ++Index) {
         const world::ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
-        const bool Additive = Emitter.BlendMode == world::ParticleBlendMode::Additive;
-        const bool Lit = Emitter.Lighting == world::ParticleLighting::Lit;
-        const f32 Emission = std::max(Emitter.EmissiveNits, 0.0f) * Exposure;
-        for (const world::Particle& Value : Instance.Pools[Index].Particles) {
-            const core::Vec4 Color = world::EvaluateParticleColor(Emitter, Value);
-            const f32 SizeM = world::EvaluateParticleSizeM(Emitter, Value);
-            if (!(SizeM > 0.0f) || !(Color.w > 0.0f)) {
-                continue;
-            }
-            Scene.Particles.push_back(
-                render::RenderParticle{
-                    .WorldPosition = Value.Position,
-                    .SizeM = SizeM,
-                    .Color = Color,
-                    .EmissiveRadiance = core::Vec3{Color} * Emission,
-                    .Lit = Lit,
-                    .Additive = Additive,
-                }
-            );
+        const world::ParticleEmitterState& State = Instance.States[Index];
+        render::RenderParticleEmitter Out{
+            .Key = State.RenderKey,
+            .MaxParticles = Emitter.MaxParticles,
+            .SpawnCount = State.FrameSpawnCount,
+            .SpawnSeed = world::MakeParticleSpawnSeed(State),
+            .Origin = Instance.Origin,
+            .Axis = Instance.Axis,
+            .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeAngleDeg).Value,
+            .SpawnSphereRadiusM = std::max(Emitter.SpawnSphereRadiusM, 0.0f),
+            .SpeedMps = core::Vec2{Emitter.SpeedMps.Min, Emitter.SpeedMps.Max},
+            .LifetimeSec = core::Vec2{Emitter.LifetimeSec.Min, Emitter.LifetimeSec.Max},
+            .SizeM = core::Vec2{Emitter.SizeM.Min, Emitter.SizeM.Max},
+            .ColorMin = Emitter.Color.Min,
+            .ColorMax = Emitter.Color.Max,
+            .AccelerationMps2 = Emitter.AccelerationMps2,
+            .DragPerSec = std::max(Emitter.DragPerSec, 0.0f),
+            .EmissiveScale = std::max(Emitter.EmissiveNits, 0.0f) * Exposure,
+            .Lit = Emitter.Lighting == world::ParticleLighting::Lit,
+            .Additive = Emitter.BlendMode == world::ParticleBlendMode::Additive,
+        };
+        const usize SizeKeys = std::min(Emitter.SizeOverLife.Keys.size(), render::RenderParticleCurveMaxKeys);
+        for (usize Key = 0; Key < SizeKeys; ++Key) {
+            const world::ParticleCurveKey& Value = Emitter.SizeOverLife.Keys[Key];
+            Out.SizeKeys[Key] = core::Vec2{Value.LifeFraction, Value.Value};
         }
+        Out.SizeKeyCount = static_cast<u32>(SizeKeys);
+        const usize ColorKeys = std::min(Emitter.ColorOverLife.Keys.size(), render::RenderParticleCurveMaxKeys);
+        for (usize Key = 0; Key < ColorKeys; ++Key) {
+            Out.ColorKeyLifeFractions[Key] = Emitter.ColorOverLife.Keys[Key].LifeFraction;
+            Out.ColorKeys[Key] = Emitter.ColorOverLife.Keys[Key].Color;
+        }
+        Out.ColorKeyCount = static_cast<u32>(ColorKeys);
+        Scene.ParticleEmitters.push_back(Out);
     }
 }
 
 void ExtractParticles(render::RenderScene& Scene, const world::ParticleSimulation& Particles, f32 Exposure) {
-    Scene.Particles.reserve(Particles.GetLiveParticleCount());
+    Scene.ParticleDeltaSec = Particles.GetFrameDeltaSec();
+    Scene.ParticleFrameSerial = Particles.GetFrameSerial();
     for (const auto& [Id, Instance] : Particles.GetEntityInstances()) {
         ExtractInstanceParticles(Scene, Instance, Exposure);
     }

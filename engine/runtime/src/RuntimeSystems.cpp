@@ -8,6 +8,7 @@
 #include <format>
 #include <nlohmann/json.hpp>
 #include <thread>
+#include <vector>
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
@@ -309,8 +310,7 @@ bool Runtime::RegisterEngineSystems() {
         .Writes = {"ParticleEffect"},
         .Run = [this, IsWorldScene](world::SystemContext& Context) {
             if (IsWorldScene()) {
-                Self->Particles
-                    .Step(Self->ActiveWorld, static_cast<f32>(Self->CurrentTick.EffectiveSimDeltaSec), Context.SimTick);
+                Self->Particles.Step(Self->ActiveWorld);
             }
         },
     });
@@ -329,10 +329,29 @@ bool Runtime::RegisterEngineSystems() {
             }
         },
     });
+    // Particles are a visual-only cache (AGENTS.md rule `multiplayer-ready`): they advance per rendered frame in game
+    // time, taking the live counts the renderer read back.
+    Add(world::SystemDescription{
+        .Name = "world.particle_frame",
+        .Stage = world::SystemStage::RenderSync,
+        .Run = [this, IsWorldScene](world::SystemContext&) {
+            if (!IsWorldScene()) {
+                return;
+            }
+            if (IsGraphicsActive()) {
+                std::vector<world::ParticleLiveCount> Counts;
+                for (const render::RenderParticleLiveCount& Count : Self->RendererLayer->GetParticleLiveCounts()) {
+                    Counts.push_back(world::ParticleLiveCount{.RenderKey = Count.Key, .LiveParticles = Count.Live});
+                }
+                Self->Particles.SetLiveParticleCounts(Counts);
+            }
+            Self->Particles.AdvanceFrame(static_cast<f32>(Self->ParticleFrameDeltaSec));
+        },
+    });
     Add(world::SystemDescription{
         .Name = "runtime.render_extract",
         .Stage = world::SystemStage::RenderSync,
-        .After = {"runtime.camera_focus"},
+        .After = {"runtime.camera_focus", "world.particle_frame"},
         .Reads =
             {"Transform",
              "Camera",

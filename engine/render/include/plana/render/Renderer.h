@@ -3,6 +3,7 @@
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
 #include <string>
+#include <vector>
 
 #include "plana/core/Types.h"
 #include "plana/render/GoldenImage.h"
@@ -66,8 +67,9 @@ struct RenderFrameStats {
     // Volumetric fog: froxel cells evaluated and spot beams ray-marched this frame (0 when fog is off).
     u32 VolumetricFroxels = 0;
     u32 VolumetricBeams = 0;
-    // Particle sprites drawn this frame.
+    // Particle slots the GPU simulated, sorted and drew this frame (live particles: GetParticleLiveCounts).
     u32 Particles = 0;
+    u32 ParticleEmitters = 0;
     // Reflection probes used for shading, whether one was captured this frame, and captures since startup.
     u32 ReflectionProbes = 0;
     bool ReflectionProbeCaptured = false;
@@ -78,6 +80,12 @@ struct RenderFrameStats {
     bool OcclusionCullingRan = false;
     u32 OcclusionCulledInstances = 0;
     u32 OcclusionLateInstances = 0;
+};
+
+// Live particles of one RenderParticleEmitter (by Key) as the GPU counted them two frames back.
+struct RenderParticleLiveCount {
+    u64 Key = 0;
+    u32 Live = 0;
 };
 
 // Outcome of Renderer::ReloadShaders() (shader Hot Reload).
@@ -126,6 +134,8 @@ public:
     void SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSec);
     void SetRenderScene(RenderScene Scene);
     [[nodiscard]] const RenderScene& GetActiveScene() const noexcept;
+    // Live particles per emitter from the latest GPU readback (emitters the GPU has not counted yet are missing).
+    [[nodiscard]] const std::vector<RenderParticleLiveCount>& GetParticleLiveCounts() const noexcept;
 
     // Submits an optional 2D UI/ImGui overlay draw list for the upcoming frame.
     void SetOverlayDrawList(OverlayDrawList DrawList);

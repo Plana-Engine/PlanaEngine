@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <format>
@@ -58,13 +59,21 @@ namespace {
         Lamp{.Position = core::Vec3{1.3f, 0.9f, -2.5f}, .Radiance = core::Vec3{6.0f, 18.0f, 30.0f}},
         Lamp{.Position = core::Vec3{1.3f, -0.8f, -2.5f}, .Radiance = core::Vec3{30.0f, 6.0f, 22.0f}},
     };
+    // One motionless, long-lived particle per lamp (spawned on the first frame the renderer simulates).
+    u64 Key = 0;
     for (const Lamp& Entry : Lamps) {
-        render::RenderParticle Sprite{};
-        Sprite.WorldPosition = core::WorldPosition64{Entry.Position.x, Entry.Position.y, Entry.Position.z};
-        Sprite.SizeM = 0.2f;
-        Sprite.EmissiveRadiance = Entry.Radiance;
-        Sprite.Lit = false;
-        Scene.Particles.push_back(Sprite);
+        const f32 Peak = std::max({Entry.Radiance.x, Entry.Radiance.y, Entry.Radiance.z});
+        render::RenderParticleEmitter Sprite{};
+        Sprite.Key = ++Key;
+        Sprite.MaxParticles = 1u;
+        Sprite.SpawnCount = 1u;
+        Sprite.Origin = core::WorldPosition64{Entry.Position.x, Entry.Position.y, Entry.Position.z};
+        Sprite.LifetimeSec = core::Vec2{1000.0f, 1000.0f};
+        Sprite.SizeM = core::Vec2{0.2f, 0.2f};
+        Sprite.ColorMin = core::Vec4{Entry.Radiance / Peak, 1.0f};
+        Sprite.ColorMax = Sprite.ColorMin;
+        Sprite.EmissiveScale = Peak;
+        Scene.ParticleEmitters.push_back(Sprite);
     }
     return Scene;
 }

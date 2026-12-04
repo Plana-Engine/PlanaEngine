@@ -143,8 +143,9 @@ private:
 
 // The part of the particle simulation game code may use: burst the effect on an entity (a muzzle flash on the gun) or
 // play an effect file once at a place (debris where a ball hit). Particles are visual only, so game code never reads
-// them back; the `.particle.json` file holds the look. Requests made in a fixed tick are emitted by the
-// world.particles system of the same tick (Animation stage).
+// them back; the `.particle.json` file holds the look. Requests made in a fixed tick are picked up by the
+// world.particles system of the same tick (Animation stage) and start on the next rendered frame with game time
+// passing.
 class GameParticles {
 public:
     GameParticles() = default;

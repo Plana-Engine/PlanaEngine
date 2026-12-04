@@ -522,7 +522,7 @@ const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
                 "LiveParticles",
                 &ParticleEffectComponent::LiveParticles,
                 Telemetry,
-                "Particles of this effect alive after the last tick"
+                "Particles of this effect alive, as the GPU counted them a few frames back (0 without graphics)"
             )
             .Build();
     return Description;
