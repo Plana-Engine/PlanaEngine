@@ -56,6 +56,18 @@ struct RenderDepthOfFieldSettings {
     f32 ReferenceHeightPixels = 1080.0f;
 };
 
+// Camera and object motion blur from the velocity buffer (McGuire et al. 2012 reconstruction filter), after TAA and
+// depth of field.
+struct RenderMotionBlurSettings {
+    bool Enabled = false;
+    // Fraction of the frame interval the shutter stays open (shutter angle / 360 degrees, 0.5 = 180 degrees).
+    f32 ShutterFraction = 0.5f;
+    // Longest blur radius, authored against ReferenceHeightPixels and scaled to the real viewport.
+    f32 MaxBlurRadiusPixels = 24.0f;
+    u32 SampleCount = 12;
+    f32 ReferenceHeightPixels = 1080.0f;
+};
+
 // Multi-level mip-chain Dual-Kawase bloom.
 struct RenderBloomSettings {
     bool Enabled = false;
@@ -114,6 +126,7 @@ struct RenderPostProcessSettings {
     bool GpuCullingEnabled = true;
     u32 DebugViewMode = 0;
     RenderDepthOfFieldSettings DepthOfField{};
+    RenderMotionBlurSettings MotionBlur{};
     RenderBloomSettings Bloom{};
     RenderColorGradingSettings ColorGrading{};
     RenderAmbientOcclusionSettings AmbientOcclusion{};

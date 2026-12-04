@@ -39,6 +39,8 @@ struct RendererShaders {
     rhi::ShaderHandle OutlineFs{};
     rhi::ShaderHandle DofVs{};
     rhi::ShaderHandle DofFs{};
+    rhi::ShaderHandle MotionBlurVs{};
+    rhi::ShaderHandle MotionBlurFs{};
     rhi::ShaderHandle ScreenOcclusionVs{};
     rhi::ShaderHandle ScreenOcclusionFs{};
     rhi::ShaderHandle ScreenOcclusionDenoiseFs{};
@@ -92,6 +94,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle SeeThroughSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle SeeThroughDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle DofPipeline{};
+    rhi::GraphicsPipelineHandle MotionBlurPipeline{};
     rhi::GraphicsPipelineHandle ScreenOcclusionPipeline{};
     rhi::GraphicsPipelineHandle ScreenOcclusionDenoisePipeline{};
     rhi::GraphicsPipelineHandle BloomPipeline{};
