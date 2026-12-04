@@ -16,19 +16,19 @@ flowchart TB
         direction LR
         M4["M4<br/>Physics & Vehicles"] --> M5["M5<br/>Humanoid & Animation"] --> M6["M6<br/>Toon & SpringBone"]
     end
-    subgraph Stage1["무대 연출: 조명·음악·모션"]
+    subgraph Stage1["무대 연출"]
         direction LR
         M7["M7<br/>Engine Prep & Stage Lighting"] --> M8["M8<br/>Music & Motion Timeline"] --> S1(["Stage 1<br/>MMD 공연"])
     end
-    subgraph Stage2["게임플레이 기반: 플레이하며 개발·애니메이션·파티클"]
+    subgraph Stage2["게임플레이 기반"]
         direction LR
         M9["M9<br/>Play-time Development"] --> M10["M10<br/>Locomotion Animation"] --> M11["M11<br/>Basic Particles"] --> S2(["Stage 2<br/>샘플 게임 2종"])
     end
-    subgraph Stage3["게임 제작: 편집 도구·적 AI·UI·배포"]
+    subgraph Stage3["소규모 게임"]
         direction LR
         M12["M12<br/>DevTools & Editing Workflow"] --> M13["M13<br/>Game Services<br/>& Enemy AI"] --> M14["M14<br/>Runtime UI<br/>& Spatial Audio"] --> M15["M15<br/>Packaging & Shipping"] --> S3(["Stage 3<br/>소규모 완결 게임"])
     end
-    subgraph Stage4["오픈월드: 시간대·스트리밍·군중"]
+    subgraph Stage4["오픈월드 게임"]
         direction LR
         M16["M16<br/>Atmosphere & Time of Day"] --> M17["M17<br/>Open-World Streaming"] --> M18["M18<br/>Living Open-World"] --> S4(["Stage 4<br/>오픈월드 게임"])
     end
