@@ -234,7 +234,7 @@ struct MatchedWalk {
     std::vector<core::Mat4> FinalModel;
 };
 
-// The standard mannequin with the "motion_matching" graph profile: the capsule speeds up to 1.4 m/s, walks, turns
+// The standard mannequin with the "motion_matching" graph profile: the capsule speeds up to 1.0 m/s, walks, turns
 // 90 degrees left, walks on and stops. Foot lock and stride warping stay off so the raw matched pose is measured.
 MatchedWalk RunMatchedWalk() {
     core::JobSystem Jobs;
@@ -261,6 +261,9 @@ MatchedWalk RunMatchedWalk() {
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const int Ticks = 480;
+    // Inside the walking speed the database covers (the 100STYLE forward walk is about 0.9 m/s): motion matching
+    // plays clips at their own speed, so a faster capsule needs stride warping to keep the feet planted.
+    const f32 WalkMps = 1.0f;
     core::Vec3 Position{0.0f, 0.0f, 0.0f};
     f32 YawRad = 0.0f;
     MatchedWalk Result;
@@ -272,11 +275,11 @@ MatchedWalk RunMatchedWalk() {
     bool HasPreviousFoot = false;
     for (int Tick = 0; Tick < Ticks; ++Tick) {
         const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec;
-        f32 Speed = 1.4f;
+        f32 Speed = WalkMps;
         if (TimeSec < 1.0f) {
-            Speed = 1.4f * TimeSec;
+            Speed = WalkMps * TimeSec;
         } else if (TimeSec > 6.5f) {
-            Speed = std::max(0.0f, 1.4f * (7.3f - TimeSec) / 0.8f);
+            Speed = std::max(0.0f, WalkMps * (7.3f - TimeSec) / 0.8f);
         }
         const f32 TurnRate = (TimeSec > 3.0f && TimeSec < 4.0f) ? std::numbers::pi_v<f32> * 0.5f : 0.0f;
         YawRad += TurnRate * DeltaSec;
@@ -350,7 +353,7 @@ TEST_CASE(
     // It searches every 0.1 s (80 searches in 8 s): some jumps happen, but most searches keep the clip playing.
     CHECK(First.JumpCount >= 2u);
     CHECK(First.JumpCount <= 50u);
-    // A planted foot barely moves: far below the 1.4 m/s the capsule travels.
+    // A planted foot barely moves: half or less of the 1.0 m/s the capsule travels.
     CHECK(First.SteadyFootSkateMps < 0.5f);
 
     // Same inputs, same pose.
