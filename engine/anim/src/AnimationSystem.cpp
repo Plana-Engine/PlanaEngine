@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_map>
@@ -11,6 +13,7 @@
 #include "plana/anim/ClipChannels.h"
 #include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/MmdRigSolver.h"
+#include "plana/anim/MotionMatching.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Timer.h"
@@ -270,6 +273,8 @@ struct EntityAnimationRuntimeState {
 
     std::vector<f32> LastBlendWeights2D;
     std::vector<std::string> LastBlendClips2D;
+    // Searchable frames of the motion matching database in use (0 = off or still loading).
+    u32 MotionDatabaseFrames = 0;
 
     std::vector<ActiveMorphWeightEntry> ActiveMorphWeights;
     std::vector<ActiveMorphWeightEntry> PreviousMorphWeights;
@@ -332,6 +337,11 @@ struct EvaluationWorkItem {
     bool ActiveStateLooping = false;
     bool ActiveStateExtractsRootMotion = false;
     std::string ActiveStateOnFinish;
+
+    // Motion matching of the Grounded state (null database = off or still loading: the 2D blend space plays).
+    std::vector<ResolvedClipRef> MotionClips;
+    std::shared_ptr<const MotionDatabase> MotionDatabasePtr;
+    const MotionMatchingDescription* MotionSettings = nullptr;
 
     ResolvedClipRef UpperLayerClip{};
     bool UpperLayerAdditive = false;
@@ -506,7 +516,163 @@ f32 ExtractHipsYawFromPose(
     return std::atan2(-CanonicalLeft.z, CanonicalLeft.x);
 }
 
-// AnimationGraph mode: 2D blend space while grounded, otherwise the active state clip.
+// Samples a motion matching clip and moves its root to the model origin facing +Z (the capsule carries the travel).
+void SampleMotionMatchingClip(
+    const EvaluationWorkItem& Item,
+    usize ClipIndex,
+    f32 TimeSec,
+    std::vector<JointLocalTransform>& OutPose,
+    AnimationWorkerScratch& Scratch
+) {
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    SampleResolvedClip(Skeleton, Item.MotionClips[ClipIndex], TimeSec, false, OutPose, Scratch, nullptr);
+    const i32 Hips = Item.State->Joints.Hips;
+    if (Hips < 0 || std::cmp_greater_equal(Hips, OutPose.size())) {
+        return;
+    }
+    ComputeModelAndSkinningMatrices(
+        Skeleton,
+        OutPose,
+        Scratch.SourceModelMatrices,
+        Item.State->SkinningMatrices,
+        Scratch.VisitState
+    );
+    const MotionRoot Root = ComputeMotionRoot(
+        Scratch.SourceModelMatrices[static_cast<usize>(Hips)],
+        Item.MotionDatabasePtr->HipsBindModelRotation
+    );
+    RemoveMotionRoot(Skeleton, Hips, Root, Scratch.SourceModelMatrices, OutPose);
+}
+
+// Capsule velocity, its extrapolated goal and the entity's turn rate, measured into the carried state.
+MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const MotionMatchingDescription& Settings = *Item.MotionSettings;
+    const core::Vec2 Velocity = Item.Animator->LocalMoveVelocity;
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    const f32 YawRad = std::atan2(Forward.x, Forward.z);
+    core::Vec2 Acceleration{0.0f, 0.0f};
+    if (Motion.HasPrevious && SafeDeltaSec > 1e-5f) {
+        Acceleration = (Velocity - Motion.PreviousVelocityMps) / SafeDeltaSec;
+        const f32 MeasuredRate = WrapAnglePi(YawRad - Motion.PreviousYawRad) / SafeDeltaSec;
+        // Light smoothing: one tick of turn noise must not bend the whole predicted path.
+        Motion.YawRateRadPerSec += (MeasuredRate - Motion.YawRateRadPerSec) * std::min(1.0f, SafeDeltaSec * 20.0f);
+    }
+    if (SafeDeltaSec > 0.0f || !Motion.HasPrevious) {
+        Motion.PreviousVelocityMps = Velocity;
+        Motion.PreviousYawRad = YawRad;
+        Motion.HasPrevious = true;
+    }
+    const core::Vec2 Goal = Velocity + Acceleration * Settings.AccelerationLookaheadSec;
+    return PredictMotionTrajectory(
+        Velocity,
+        Goal,
+        Settings.VelocityHalfLifeSec,
+        Motion.YawRateRadPerSec,
+        Settings.TurnHalfLifeSec
+    );
+}
+
+// Grounded pose by motion matching: advance the playing clip, search the database every SearchIntervalSec (or when
+// the clip runs out of searchable frames) and jump to a cheaper frame with an inertialized transition.
+void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    MotionMatchingState& Motion = Run.MotionMatching;
+    const MotionDatabase& Database = *Item.MotionDatabasePtr;
+    const MotionMatchingDescription& Settings = *Item.MotionSettings;
+    const MotionTrajectoryQuery Trajectory = PredictEntityTrajectory(Item, SafeDeltaSec);
+
+    const bool ClipValid =
+        Motion.Active && Motion.ClipIndex >= 0 && std::cmp_less(Motion.ClipIndex, Item.MotionClips.size());
+    if (ClipValid) {
+        Motion.ClipTimeSec += SafeDeltaSec;
+        Motion.SinceSearchSec += SafeDeltaSec;
+    }
+    i64 CurrentFrame =
+        ClipValid ? FindMotionFrame(Database, static_cast<u32>(Motion.ClipIndex), Motion.ClipTimeSec) : i64{-1};
+    const bool OutOfFrames = CurrentFrame < 0 ||
+        Motion.ClipTimeSec > Database.Frames[static_cast<usize>(CurrentFrame)].TimeSec + 1.0f / Database.SampleRateHz;
+    if (!ClipValid || OutOfFrames || Motion.SinceSearchSec >= Settings.SearchIntervalSec) {
+        std::array<f32, MotionFeatureCount> Query{};
+        BuildMotionQuery(
+            Database,
+            CurrentFrame >= 0 ? static_cast<usize>(CurrentFrame) : Database.Frames.size(),
+            Trajectory,
+            Query
+        );
+        const f32 CurrentCost = (CurrentFrame >= 0 && !OutOfFrames)
+            ? MotionFrameCost(Database, Query, static_cast<usize>(CurrentFrame))
+            : std::numeric_limits<f32>::infinity();
+        const MotionSearchResult Best =
+            SearchMotionDatabase(Database, Query, ClipValid ? Motion.ClipIndex : -1, Motion.ClipTimeSec, 0.2f);
+        Motion.SinceSearchSec = 0.0f;
+        Motion.LastCost = std::isfinite(CurrentCost) ? CurrentCost : Best.Cost;
+        if (Best.FrameIndex >= 0 && Best.Cost < CurrentCost - Settings.MinCostImprovement) {
+            const MotionDatabaseFrame& Target = Database.Frames[static_cast<usize>(Best.FrameIndex)];
+            if (ClipValid && !Run.LocalPoses.empty() && SafeDeltaSec > 0.0f) {
+                // Source velocity: the old clip's own motion over this tick, carried onto the pose last shown.
+                SampleMotionMatchingClip(
+                    Item,
+                    static_cast<usize>(Motion.ClipIndex),
+                    Motion.ClipTimeSec,
+                    Scratch.PoseA,
+                    Scratch
+                );
+                SampleMotionMatchingClip(
+                    Item,
+                    static_cast<usize>(Motion.ClipIndex),
+                    std::max(0.0f, Motion.ClipTimeSec - SafeDeltaSec),
+                    Scratch.PoseB,
+                    Scratch
+                );
+                Scratch.PoseC = Run.LocalPoses;
+                for (usize Joint = 0;
+                     Joint < std::min({Scratch.PoseC.size(), Scratch.PoseA.size(), Scratch.PoseB.size()});
+                     ++Joint) {
+                    JointLocalTransform& Previous = Scratch.PoseC[Joint];
+                    Previous.Rotation = core::SafeNormalizeQuat(
+                        Scratch.PoseB[Joint].Rotation * glm::inverse(Scratch.PoseA[Joint].Rotation) *
+                        Run.LocalPoses[Joint].Rotation
+                    );
+                    Previous.Translation += Scratch.PoseB[Joint].Translation - Scratch.PoseA[Joint].Translation;
+                }
+                SampleMotionMatchingClip(Item, Target.ClipIndex, Target.TimeSec, Scratch.PoseD, Scratch);
+                BeginPoseInertialization(
+                    Run.LocalPoses,
+                    Scratch.PoseC,
+                    Scratch.PoseD,
+                    SafeDeltaSec,
+                    Run.Inertialization
+                );
+            }
+            Motion.ClipIndex = static_cast<i32>(Target.ClipIndex);
+            Motion.ClipTimeSec = Target.TimeSec;
+            Motion.LastCost = Best.Cost;
+            Motion.JumpCount += ClipValid ? 1u : 0u;
+            Motion.Active = true;
+            CurrentFrame = Best.FrameIndex;
+        }
+    }
+    if (!Motion.Active || Motion.ClipIndex < 0) {
+        InitializeBindPose(*Item.Skeleton, Run.LocalPoses);
+        return;
+    }
+    SampleMotionMatchingClip(Item, static_cast<usize>(Motion.ClipIndex), Motion.ClipTimeSec, Run.LocalPoses, Scratch);
+    Item.State->LastActiveClipPath = Database.ClipPaths[static_cast<usize>(Motion.ClipIndex)];
+    if (CurrentFrame >= 0) {
+        // Planar speed of the frame playing (for stride warping), from its raw hips velocity feature.
+        const std::span<const f32> Row = Database.Row(static_cast<usize>(CurrentFrame));
+        const usize X = MotionFeatureHipsVelocityOffset;
+        const usize Z = MotionFeatureHipsVelocityOffset + 2;
+        Item.ClipSpeedMps = std::hypot(
+            Row[X] * Database.Scale[X] + Database.Offset[X],
+            Row[Z] * Database.Scale[Z] + Database.Offset[Z]
+        );
+    }
+}
+
+// AnimationGraph mode: 2D blend space (or motion matching) while grounded, otherwise the active state clip.
 void SampleAnimationGraphPose(
     EvaluationWorkItem& Item,
     f32 SafeDeltaSec,
@@ -524,6 +690,13 @@ void SampleAnimationGraphPose(
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     AnimatorComponent& Animation = *Item.Animator;
 
+    if (Run.ActiveState != LocomotionAnimationState::Grounded) {
+        // Leaving Grounded ends the motion matching playback: coming back starts with a fresh search.
+        Run.MotionMatching.Active = false;
+    } else if (Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr) {
+        SampleMotionMatchingPose(Item, SafeDeltaSec);
+        return;
+    }
     if (Run.ActiveState == LocomotionAnimationState::Grounded && !Item.GraphSamples2D.empty()) {
         core::Vec2 QueryVelocity = Animation.LocalMoveVelocity;
         if (glm::dot(QueryVelocity, QueryVelocity) <= 1e-4f && Animation.LocomotionSpeedMps > 0.02f) {
@@ -1493,6 +1666,7 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
         Run.PendingInertialization = false;
         Run.Inertialization.Active = false;
         ResetLocomotionAdjustment(Run.Locomotion);
+        Run.MotionMatching = MotionMatchingState{};
     }
     // History for the source velocity of the next transition (kept as is on the transition tick itself, where
     // BlendStateTransition still needs the pose before FrozenTransitionPose).
@@ -1768,6 +1942,8 @@ struct AnimationSystem::ImplState {
     u32 LastSpringJoints = 0;
     u32 LastSpringJointsOverBudget = 0;
     std::vector<EvaluationWorkItem> WorkItems;
+    // Motion matching databases by skeleton, avatar, graph profile and graph revision (rebuildable cache).
+    std::unordered_map<std::string, std::shared_ptr<const MotionDatabase>> MotionDatabases;
     std::vector<u64> RequiredPoseEntities;
     std::vector<AnimationNotifyEvent> NotifyQueue;
 
@@ -1893,6 +2069,73 @@ struct AnimationSystem::ImplState {
         return Out;
     }
 
+    // Resolves the profile's motion matching clips and finds (or builds, once every clip is loaded) the database.
+    void ResolveMotionMatching(
+        asset::AssetManager& Assets,
+        EntityAnimationRuntimeState& State,
+        EvaluationWorkItem& Item,
+        const asset::SkeletonAssetData& Skeleton,
+        bool WaitIfLoading
+    ) {
+        const MotionMatchingDescription& Settings = Item.GraphProfile->MotionMatching;
+        State.MotionDatabaseFrames = 0;
+        if (!Settings.IsEnabled()) {
+            return;
+        }
+        Item.MotionSettings = &Settings;
+        bool AllLoaded = true;
+        Item.MotionClips.reserve(Settings.Clips.size());
+        for (const std::string& ClipPath : Settings.Clips) {
+            ClipLeaseSlot& Slot = State.GraphClipLeases[ClipPath];
+            Item.MotionClips.push_back(
+                ResolveClipWithRetarget(Assets, Slot, ClipPath, Skeleton, State.Avatar.get(), WaitIfLoading)
+            );
+            AllLoaded = AllLoaded && Item.MotionClips.back().Clip != nullptr;
+        }
+        if (!AllLoaded || State.Joints.Hips < 0 || State.Joints.LeftFoot < 0 || State.Joints.RightFoot < 0) {
+            return;
+        }
+        const std::string Key = Skeleton.LogicalPath + "|" + State.CachedAvatarPath + "|" + Item.GraphProfile->Name +
+            "|" + std::to_string(Graphs.GetRevision());
+        if (const auto Found = MotionDatabases.find(Key); Found != MotionDatabases.end()) {
+            Item.MotionDatabasePtr = Found->second;
+            State.MotionDatabaseFrames = static_cast<u32>(Found->second->Frames.size());
+            return;
+        }
+        std::vector<f32> Durations;
+        Durations.reserve(Item.MotionClips.size());
+        for (const ResolvedClipRef& Ref : Item.MotionClips) {
+            Durations.push_back(Ref.Clip->DurationSec);
+        }
+        AnimationWorkerScratch BuildScratch;
+        const std::vector<ResolvedClipRef>& Clips = Item.MotionClips;
+        const MotionClipSampler Sampler = [&](u32 ClipIndex, f32 TimeSec, std::vector<JointLocalTransform>& OutPose) {
+            SampleResolvedClip(Skeleton, Clips[ClipIndex], TimeSec, false, OutPose, BuildScratch, nullptr);
+        };
+        auto Built = std::make_shared<const MotionDatabase>(BuildMotionDatabase(
+            Skeleton,
+            MotionFeatureJoints{
+                .Hips = State.Joints.Hips,
+                .LeftFoot = State.Joints.LeftFoot,
+                .RightFoot = State.Joints.RightFoot,
+            },
+            Settings.Clips,
+            Durations,
+            Sampler,
+            Settings.Weights
+        ));
+        PLANA_LOG_INFO(
+            "Animation",
+            "Motion matching database '{}': {} frames from {} clips",
+            Item.GraphProfile->Name,
+            Built->Frames.size(),
+            Settings.Clips.size()
+        );
+        MotionDatabases.emplace(Key, Built);
+        State.MotionDatabaseFrames = static_cast<u32>(Built->Frames.size());
+        Item.MotionDatabasePtr = std::move(Built);
+    }
+
     [[nodiscard]] const EntityAnimationRuntimeState* FindResolvedState(world::EntityId Entity) const noexcept {
         if (!Entity.IsValid()) {
             return nullptr;
@@ -1954,6 +2197,7 @@ void AnimationSystem::ResetCaches() {
     if (Impl) {
         Impl->RuntimeStates.clear();
         Impl->RigPairs.clear();
+        Impl->MotionDatabases.clear();
         Impl->WorkItems.clear();
         Impl->RequiredPoseEntities.clear();
         Impl->NotifyQueue.clear();
@@ -2295,6 +2539,7 @@ void AnimationSystem::Step(
                         }
                     );
                 }
+                Impl->ResolveMotionMatching(Assets, State, Item, *SkeletonPtr, WaitForAssets);
                 if (Animator->LocomotionState != LocomotionAnimationState::Grounded) {
                     const char* StateKey = (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
                                             !Animator->CustomStateName.empty())
@@ -2854,6 +3099,16 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
              {Run->Locomotion.PreviousVelocityMps.x,
               Run->Locomotion.PreviousVelocityMps.y,
               Run->Locomotion.PreviousVelocityMps.z}},
+        };
+        const MotionMatchingState& Motion = Run->MotionMatching;
+        Out["motion_matching"] = {
+            {"database_frames", EffectiveState->MotionDatabaseFrames},
+            {"active", Motion.Active},
+            {"clip_index", Motion.ClipIndex},
+            {"clip_time_sec", Motion.ClipTimeSec},
+            {"last_cost", Motion.LastCost},
+            {"jump_count", Motion.JumpCount},
+            {"yaw_rate_rad_per_sec", Motion.YawRateRadPerSec},
         };
         Out["mmd_rig"] = {
             {"ik_chains_solved", EffectiveState->MmdStats.IkChainsSolved},
