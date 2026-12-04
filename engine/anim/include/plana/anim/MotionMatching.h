@@ -1,0 +1,184 @@
+#pragma once
+
+#include <array>
+#include <functional>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "plana/anim/AnimationTypes.h"
+#include "plana/asset/AssetTypes.h"
+#include "plana/core/Math.h"
+#include "plana/core/Types.h"
+
+namespace plana::anim {
+
+// Motion matching: instead of a hand-built blend tree, every tick-group the animation searches a database of
+// motion capture frames for the one whose pose and future path best match the character's, and plays on from
+// there (jumps fade with inertialization). Method: S. Clavet, "Motion Matching and The Road to Next-Gen Animation"
+// (GDC 2016); feature layout after D. Holden's Motion-Matching sample (MIT, theorangeduck.com). Pure functions:
+// the same database and query always give the same frame (brute-force search, ties to the lowest frame index).
+
+// Time ahead of the trajectory points (positions and facing directions) in every feature row.
+inline constexpr std::array<f32, 3> MotionTrajectoryTimesSec{0.333333f, 0.666667f, 1.0f};
+
+// Feature row layout (character frame: origin = hips on the ground, +Z = facing, +X = left):
+// [0..5] left/right foot position, [6..11] left/right foot velocity, [12..14] hips velocity,
+// [15..20] trajectory positions (x, z per point), [21..26] trajectory facing directions (x, z per point).
+inline constexpr usize MotionFeatureCount = 27;
+inline constexpr usize MotionFeatureFootPositionOffset = 0;
+inline constexpr usize MotionFeatureFootVelocityOffset = 6;
+inline constexpr usize MotionFeatureHipsVelocityOffset = 12;
+inline constexpr usize MotionFeatureTrajectoryPositionOffset = 15;
+inline constexpr usize MotionFeatureTrajectoryDirectionOffset = 21;
+
+struct MotionFeatureWeights {
+    f32 FootPositionWeight = 0.75f;
+    f32 FootVelocityWeight = 1.0f;
+    f32 HipsVelocityWeight = 1.0f;
+    f32 TrajectoryPositionWeight = 1.0f;
+    f32 TrajectoryDirectionWeight = 1.5f;
+};
+
+// Joints the features read (-1 = missing: the database is empty).
+struct MotionFeatureJoints {
+    i32 Hips = -1;
+    i32 LeftFoot = -1;
+    i32 RightFoot = -1;
+};
+
+// One searchable frame: which clip, at which time.
+struct MotionDatabaseFrame {
+    u32 ClipIndex = 0;
+    f32 TimeSec = 0.0f;
+};
+
+// Searchable frames of a set of clips and their normalized feature rows. Built once per (skeleton, clip set).
+struct MotionDatabase {
+    f32 SampleRateHz = 30.0f;
+    std::vector<std::string> ClipPaths;
+    std::vector<f32> ClipDurationsSec;
+    std::vector<MotionDatabaseFrame> Frames;
+    // Frames.size() rows of MotionFeatureCount values, already normalized: (raw - Offset) / Scale.
+    std::vector<f32> Features;
+    std::array<f32, MotionFeatureCount> Offset{};
+    std::array<f32, MotionFeatureCount> Scale{};
+    // Hips joint bind rotation in model space: its forward axis is the character's facing.
+    core::Quat HipsBindModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
+
+    [[nodiscard]] bool IsEmpty() const noexcept {
+        return Frames.empty();
+    }
+    [[nodiscard]] std::span<const f32> Row(usize FrameIndex) const noexcept {
+        return {Features.data() + FrameIndex * MotionFeatureCount, MotionFeatureCount};
+    }
+};
+
+// Fills OutLocalPoses with the clip's pose at TimeSec (not looping). Supplied by the caller (AnimationSystem
+// samples through its retargeting path).
+using MotionClipSampler =
+    std::function<void(u32 ClipIndex, f32 TimeSec, std::vector<JointLocalTransform>& OutLocalPoses)>;
+
+// Samples every clip at SampleRateHz and builds the feature rows. A frame is searchable while its whole future
+// trajectory (MotionTrajectoryTimesSec) stays inside its clip, so clips must keep their root travel (not in place)
+// and be longer than the last trajectory time.
+[[nodiscard]] MotionDatabase BuildMotionDatabase(
+    const asset::SkeletonAssetData& Skeleton,
+    const MotionFeatureJoints& Joints,
+    std::span<const std::string> ClipPaths,
+    std::span<const f32> ClipDurationsSec,
+    const MotionClipSampler& Sampler,
+    const MotionFeatureWeights& Weights,
+    f32 SampleRateHz = 30.0f
+);
+
+// Raw (not normalized) trajectory part of a query, in the character frame.
+struct MotionTrajectoryQuery {
+    std::array<core::Vec2, MotionTrajectoryTimesSec.size()> PositionsM{};
+    std::array<core::Vec2, MotionTrajectoryTimesSec.size()> Directions{};
+};
+
+// Predicts where the character will be: velocity springs from CurrentVelocityMps toward DesiredVelocityMps (both
+// character frame [x, z]) with VelocityHalfLifeSec; facing turns at YawRateRadPerSec, slowing to a stop with
+// TurnHalfLifeSec. Closed form (D. Holden, "Spring-It-On"), so any frame rate gives the same path.
+[[nodiscard]] MotionTrajectoryQuery PredictMotionTrajectory(
+    const core::Vec2& CurrentVelocityMps,
+    const core::Vec2& DesiredVelocityMps,
+    f32 VelocityHalfLifeSec,
+    f32 YawRateRadPerSec,
+    f32 TurnHalfLifeSec
+);
+
+// Builds a normalized query: pose features copied from the database row of the frame now playing, trajectory
+// features from Trajectory.
+void BuildMotionQuery(
+    const MotionDatabase& Database,
+    usize CurrentFrameIndex,
+    const MotionTrajectoryQuery& Trajectory,
+    std::array<f32, MotionFeatureCount>& OutQuery
+);
+
+struct MotionSearchResult {
+    i64 FrameIndex = -1;
+    f32 Cost = 0.0f;
+};
+
+// Brute-force nearest frame (squared distance), skipping frames of ExcludeClipIndex within ExcludeWindowSec of
+// ExcludeTimeSec (the clip already playing: continuing it is judged separately). Ties keep the lowest index.
+[[nodiscard]] MotionSearchResult SearchMotionDatabase(
+    const MotionDatabase& Database,
+    std::span<const f32> Query,
+    i64 ExcludeClipIndex = -1,
+    f32 ExcludeTimeSec = 0.0f,
+    f32 ExcludeWindowSec = 0.0f
+);
+
+// Squared distance from Query to one frame's row.
+[[nodiscard]] f32 MotionFrameCost(
+    const MotionDatabase& Database,
+    std::span<const f32> Query,
+    usize FrameIndex
+) noexcept;
+
+// Index of the database frame nearest to ClipIndex / TimeSec (-1 = clip has no searchable frames).
+[[nodiscard]] i64 FindMotionFrame(const MotionDatabase& Database, u32 ClipIndex, f32 TimeSec) noexcept;
+
+// Carried motion matching playback of one entity (AnimationRuntimeComponent::MotionMatching).
+struct MotionMatchingState {
+    bool Active = false;
+    // Database clip playing and its time (seconds, not looping).
+    i32 ClipIndex = -1;
+    f32 ClipTimeSec = 0.0f;
+    f32 SinceSearchSec = 0.0f;
+    // Capsule velocity of the last tick (model frame [x, z]) and the facing turn rate measured from the entity.
+    bool HasPrevious = false;
+    core::Vec2 PreviousVelocityMps{0.0f, 0.0f};
+    f32 PreviousYawRad = 0.0f;
+    f32 YawRateRadPerSec = 0.0f;
+    // Telemetry: cost of the last search and how many jumps it made.
+    f32 LastCost = 0.0f;
+    u32 JumpCount = 0;
+};
+
+// Root of a sampled clip pose in model space: the hips projected to the ground and their facing yaw.
+struct MotionRoot {
+    core::Vec3 PositionM{0.0f, 0.0f, 0.0f};
+    f32 YawRad = 0.0f;
+};
+
+[[nodiscard]] MotionRoot ComputeMotionRoot(
+    const core::Mat4& HipsModelMatrix,
+    const core::Quat& HipsBindModelRotation
+) noexcept;
+
+// Moves a sampled clip pose so its root sits at the model origin facing +Z (the capsule carries the travel).
+// Assumes the joints above the hips are not animated (true for cooked humanoid clips).
+void RemoveMotionRoot(
+    const asset::SkeletonAssetData& Skeleton,
+    i32 HipsJoint,
+    const MotionRoot& Root,
+    std::span<const core::Mat4> ModelMatrices,
+    std::vector<JointLocalTransform>& InOutLocalPoses
+);
+
+}  // namespace plana::anim

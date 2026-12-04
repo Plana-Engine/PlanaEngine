@@ -7,6 +7,7 @@ add_library(plana_anim STATIC
     src/Inertialization.cpp
     src/LocomotionAdjustment.cpp
     src/MmdRigSolver.cpp
+    src/MotionMatching.cpp
     src/SpringBoneSolver.cpp
     src/TwoBoneIk.cpp
 )

@@ -7,6 +7,7 @@
 #include "plana/anim/AnimationTypes.h"
 #include "plana/anim/Inertialization.h"
 #include "plana/anim/LocomotionAdjustment.h"
+#include "plana/anim/MotionMatching.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -39,6 +40,8 @@ struct AnimationRuntimeComponent {
     bool PendingInertialization = false;
     // Foot locks, lean spring and velocity history of the locomotion adjustments (LocomotionAdjustment.h).
     LocomotionAdjustmentState Locomotion;
+    // Motion matching playback of the Grounded state (MotionMatching.h), when the graph profile enables it.
+    MotionMatchingState MotionMatching;
     bool RagdollDriven = false;
     // Model-space joint matrices of the last evaluation (after IK and SpringBone). Read back on the next tick by
     // runtime systems (foot IK probes, ragdoll activation, camera targets) before anim.step runs again.

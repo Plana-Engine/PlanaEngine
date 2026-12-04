@@ -9,6 +9,7 @@
 
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationTypes.h"
+#include "plana/anim/MotionMatching.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -44,12 +45,34 @@ struct AnimationUpperLayerDescription {
     f32 ChestFeatherWeight = 0.85f;
 };
 
+// Motion matching for the Grounded state (MotionMatching.h): when Clips is not empty, the Grounded pose comes from
+// a search over these clips instead of locomotion_blend_space_2d. The clips keep their root travel (not in place).
+struct MotionMatchingDescription {
+    std::vector<std::string> Clips;
+    // Time between searches (a jump can also happen at the end of a clip).
+    f32 SearchIntervalSec = 0.1f;
+    // Jump only when the best frame is cheaper than continuing by more than this (normalized squared distance).
+    f32 MinCostImprovement = 0.25f;
+    // Future path: velocity reaches the capsule's predicted velocity with this half-life, and its turning rate
+    // fades with TurnHalfLifeSec.
+    f32 VelocityHalfLifeSec = 0.25f;
+    f32 TurnHalfLifeSec = 0.3f;
+    // How far ahead the capsule's acceleration is extrapolated to predict where it is heading.
+    f32 AccelerationLookaheadSec = 0.3f;
+    MotionFeatureWeights Weights{};
+
+    [[nodiscard]] bool IsEnabled() const noexcept {
+        return !Clips.empty();
+    }
+};
+
 struct AnimationGraphProfile {
     std::string Name = "default";
     std::vector<BlendSpaceSample2D> LocomotionSamples2D;
     std::vector<AnimationNotifyTriggerDescription> LocomotionNotifies;
     std::unordered_map<std::string, AnimationStateClipDescription> StateClips;
     std::unordered_map<std::string, AnimationUpperLayerDescription> UpperBodyLayers;
+    MotionMatchingDescription MotionMatching;
 };
 
 // Declarative Live-Tuned Animation Graph store (.animgraph.json) supporting hot-reload & Agent RPC.

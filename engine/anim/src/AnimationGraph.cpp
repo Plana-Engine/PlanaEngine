@@ -1,6 +1,7 @@
 #include "plana/anim/AnimationGraph.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <nlohmann/json.hpp>
 
@@ -9,6 +10,68 @@
 namespace plana::anim {
 
 namespace {
+
+nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Description) {
+    return nlohmann::json{
+        {"clips", Description.Clips},
+        {"search_interval_sec", Description.SearchIntervalSec},
+        {"min_cost_improvement", Description.MinCostImprovement},
+        {"velocity_half_life_sec", Description.VelocityHalfLifeSec},
+        {"turn_half_life_sec", Description.TurnHalfLifeSec},
+        {"acceleration_lookahead_sec", Description.AccelerationLookaheadSec},
+        {"foot_position_weight", Description.Weights.FootPositionWeight},
+        {"foot_velocity_weight", Description.Weights.FootVelocityWeight},
+        {"hips_velocity_weight", Description.Weights.HipsVelocityWeight},
+        {"trajectory_position_weight", Description.Weights.TrajectoryPositionWeight},
+        {"trajectory_direction_weight", Description.Weights.TrajectoryDirectionWeight},
+    };
+}
+
+bool ParseMotionMatching(const nlohmann::json& Object, MotionMatchingDescription& Out, std::string& OutError) {
+    if (!Object.is_object()) {
+        OutError = "motion_matching must be a JSON object";
+        return false;
+    }
+    MotionMatchingDescription Parsed{};
+    if (Object.contains("clips") && Object["clips"].is_array()) {
+        for (const auto& Clip : Object["clips"]) {
+            if (Clip.is_string() && !Clip.get<std::string>().empty()) {
+                Parsed.Clips.push_back(Clip.get<std::string>());
+            }
+        }
+    }
+    Parsed.SearchIntervalSec = Object.value("search_interval_sec", Parsed.SearchIntervalSec);
+    Parsed.MinCostImprovement = Object.value("min_cost_improvement", Parsed.MinCostImprovement);
+    Parsed.VelocityHalfLifeSec = Object.value("velocity_half_life_sec", Parsed.VelocityHalfLifeSec);
+    Parsed.TurnHalfLifeSec = Object.value("turn_half_life_sec", Parsed.TurnHalfLifeSec);
+    Parsed.AccelerationLookaheadSec = Object.value("acceleration_lookahead_sec", Parsed.AccelerationLookaheadSec);
+    MotionFeatureWeights& Weights = Parsed.Weights;
+    Weights.FootPositionWeight = Object.value("foot_position_weight", Weights.FootPositionWeight);
+    Weights.FootVelocityWeight = Object.value("foot_velocity_weight", Weights.FootVelocityWeight);
+    Weights.HipsVelocityWeight = Object.value("hips_velocity_weight", Weights.HipsVelocityWeight);
+    Weights.TrajectoryPositionWeight = Object.value("trajectory_position_weight", Weights.TrajectoryPositionWeight);
+    Weights.TrajectoryDirectionWeight = Object.value("trajectory_direction_weight", Weights.TrajectoryDirectionWeight);
+    const std::array<f32, 10> Values{
+        Parsed.SearchIntervalSec,
+        Parsed.MinCostImprovement,
+        Parsed.VelocityHalfLifeSec,
+        Parsed.TurnHalfLifeSec,
+        Parsed.AccelerationLookaheadSec,
+        Weights.FootPositionWeight,
+        Weights.FootVelocityWeight,
+        Weights.HipsVelocityWeight,
+        Weights.TrajectoryPositionWeight,
+        Weights.TrajectoryDirectionWeight,
+    };
+    if (std::ranges::any_of(Values, [](f32 Value) {
+            return !std::isfinite(Value) || Value < 0.0f;
+        })) {
+        OutError = "motion_matching values must be finite and >= 0";
+        return false;
+    }
+    Out = std::move(Parsed);
+    return true;
+}
 
 nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
     nlohmann::json SamplesArray = nlohmann::json::array();
@@ -53,12 +116,16 @@ nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
         };
     }
 
-    return nlohmann::json{
+    nlohmann::json Result{
         {"locomotion_blend_space_2d", std::move(SamplesArray)},
         {"locomotion_notifies", std::move(NotifiesArray)},
         {"states", std::move(StatesObject)},
         {"upper_body_layers", std::move(LayersObject)},
     };
+    if (Profile.MotionMatching.IsEnabled()) {
+        Result["motion_matching"] = SerializeMotionMatching(Profile.MotionMatching);
+    }
+    return Result;
 }
 
 bool ParseProfileFromJson(
@@ -152,6 +219,11 @@ bool ParseProfileFromJson(
                 Parsed.UpperBodyLayers[LayerKey] = std::move(Description);
             }
         }
+    }
+
+    if (Object.contains("motion_matching") &&
+        !ParseMotionMatching(Object["motion_matching"], Parsed.MotionMatching, OutError)) {
+        return false;
     }
 
     OutProfile = std::move(Parsed);
