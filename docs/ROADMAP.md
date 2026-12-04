@@ -283,6 +283,11 @@ flowchart TB
   - **Thin Normal/Roughness Prepass**: M6 `DepthStencilPrepass`에 Thin Normal/Roughness 타깃 1장을 추가하고 포워드 패스가 프리패스 깊이를 공유하는 Early-Z로 전환(SSR·림라이트 공통 입력)
   - **동적 시간대(Day / Sunset / Night) · 대기 산란 & 반사**: 태양/달 궤도, 대기 산란 스카이, 시간대별 시분할 IBL 환경광 갱신, 거리/높이 볼류메트릭 안개의 원거리 확장, 야간 조명 자동 점등, 노면 러프니스(젖음) 반응 및 화면 공간 반사(SSR, Thin Prepass 입력) 기초(선언적 `.environment.json` `Tuning` + `Hot Reload`)
   - **TOD 연동 캐릭터 라이팅**: 시간대·광원 환경에 따른 Toon 캐릭터 밝기·Ramp 자동 커브(`"toon"` `Tuning` 프로필 연동)
+- **후보 — 착수 시 재검토: 배경·소품 PBR 품질**: 캐릭터는 Toon 셰이더를 그대로 두고, 건물·바닥·금속 같은 배경과 소품만 PBR 품질을 올립니다(원신·명조식 NPR 캐릭터 + PBR 배경 조합). 기본 PBR(Metallic-Roughness, Cook-Torrance GGX, Split-Sum IBL, AO 기반 스페큘러 차폐)은 M3에 이미 있지만, 주변 반사가 씬 전체에 하나뿐인 하늘 큐브맵이라 실내·골목에서는 금속과 매끈한 바닥이 제 질감을 내지 못합니다. 그래서 반사·라이트 프로브가 들어간 뒤에 착수하며, 후보는 다음과 같습니다.
+  - 다중 산란 에너지 보정(거친 금속이 어두워지는 문제)
+  - glTF 재질 확장 읽기(`KHR_materials_clearcoat`·`sheen`·`anisotropy`·`specular`·`ior`, 지금 쿠커는 `unlit`·`emissive_strength`만 읽음)
+  - 큰 배경 면의 반복을 줄이는 디테일 노멀·버텍스 컬러 재질 블렌드
+  - 배경 PBR 골든 씬(금속·유리·젖은 바닥·천)으로 프로브 반사와 함께 검증
 - **완료 조건 (Exit Criteria)**
   - 주간·일몰·야간 도시 거리 테스트 씬(다중 광원 + SSR/Bloom/DoF) Golden Image Diff 통과 및 1080p 60 FPS 유지
   - 시간대 전환 중 Toon 캐릭터 클로즈업이 `"toon"` 프로필 커브를 따라 Golden Image Diff 통과
