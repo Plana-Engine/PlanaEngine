@@ -41,6 +41,19 @@ struct EntityBefore {
     std::map<std::string, ComponentBefore, std::less<>> Components;
 };
 
+// Everything one turn changed, as it was before the turn.
+struct TurnRecord {
+    world::SceneEditSet SceneEditsBefore;
+    std::vector<EntityBefore> Entities;  // first touch order
+    std::map<std::string, nlohmann::json, std::less<>> TuningBefore;  // domain -> snapshot (null: no snapshot)
+    std::optional<nlohmann::json> MaterialsBefore;
+    bool SceneReplaced = false;
+
+    [[nodiscard]] bool IsEmpty() const noexcept {
+        return Entities.empty() && TuningBefore.empty() && !MaterialsBefore.has_value() && !SceneReplaced;
+    }
+};
+
 [[nodiscard]] nlohmann::json ReadComponent(
     const world::World& SourceWorld,
     world::EntityId Entity,
@@ -58,18 +71,6 @@ struct EntityBefore {
 }  // namespace
 
 struct AgentUndoJournal::ImplState {
-    struct TurnRecord {
-        world::SceneEditSet SceneEditsBefore;
-        std::vector<EntityBefore> Entities;  // first touch order
-        std::map<std::string, nlohmann::json, std::less<>> TuningBefore;  // domain -> snapshot (null: no snapshot)
-        std::optional<nlohmann::json> MaterialsBefore;
-        bool SceneReplaced = false;
-
-        [[nodiscard]] bool IsEmpty() const noexcept {
-            return Entities.empty() && TuningBefore.empty() && !MaterialsBefore.has_value() && !SceneReplaced;
-        }
-    };
-
     std::vector<TurnRecord> Turns;
     std::optional<TurnRecord> Current;
 
@@ -204,7 +205,7 @@ void AgentUndoJournal::AfterEntitySpawned(const world::World& SourceWorld, world
     if (!Impl->Current.has_value() || !SourceWorld.IsAlive(Entity)) {
         return;
     }
-    ImplState::TurnRecord& Turn = *Impl->Current;
+    TurnRecord& Turn = *Impl->Current;
     const core::Uuid Id = SourceWorld.GetUuid(Entity);
     if (Impl->Find(Id) == nullptr) {
         Turn.Entities.push_back(EntityBefore{.Id = Id, .Existed = false});
@@ -246,7 +247,7 @@ AgentUndoTurnSummary AgentUndoJournal::GetLastTurnSummary() const {
     if (Impl->Turns.empty() || Impl->Current.has_value()) {
         return {};
     }
-    const ImplState::TurnRecord& Turn = Impl->Turns.back();
+    const TurnRecord& Turn = Impl->Turns.back();
     return AgentUndoTurnSummary{
         .EntityCount = static_cast<u32>(Turn.Entities.size()),
         .TuningDomainCount = static_cast<u32>(Turn.TuningBefore.size()),
@@ -326,7 +327,7 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
     if (Impl->Turns.empty()) {
         return Result;
     }
-    ImplState::TurnRecord Turn = std::move(Impl->Turns.back());
+    TurnRecord Turn = std::move(Impl->Turns.back());
     Impl->Turns.pop_back();
 
     world::World& TargetWorld = TargetRuntime.GetWorld();
