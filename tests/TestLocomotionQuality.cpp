@@ -588,6 +588,11 @@ TEST_CASE("Crouching sinks the hips over planted feet and stands back up", "[ani
     };
     Run(true, 60);
     CHECK(ModelPosition(Model, 0).y == Catch::Approx(Hips.y - Settings.HipsDropM).margin(0.01));
+    // On stairs the hips are lower already.
+    State.PelvisOffsetM = -0.1f;
+    Run(true, 1);
+    CHECK(ModelPosition(Model, 0).y == Catch::Approx(Hips.y - Settings.HipsDropM + 0.1f).margin(0.01));
+    State.PelvisOffsetM = 0.0f;
     Run(false, 60);
     CHECK(ModelPosition(Model, 0).y == Catch::Approx(Hips.y).margin(0.01));
 }

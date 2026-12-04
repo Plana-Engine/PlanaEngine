@@ -500,11 +500,13 @@ void ApplyCrouchPose(
         return;
     }
     const f32 BendRad = core::ToRadians(Settings.SpineBendDeg).Value * State.Crouch;
+    // On stairs and slopes the ground already bends the knees: the crouch only adds what is missing.
+    const f32 GroundDropM = -State.PelvisOffsetM * std::abs(Frame.EntityWorldScale.y);
+    const f32 HipsDropM = std::max(0.0f, Settings.HipsDropM - std::max(0.0f, GroundDropM));
     MoveHipsOverFeet(
         Skeleton,
         Joints,
-        core::Vec3{0.0f, -Settings.HipsDropM, -Settings.HipsBackM} * State.Crouch *
-            SafeInverseScale(Frame.EntityWorldScale),
+        core::Vec3{0.0f, -HipsDropM, -Settings.HipsBackM} * State.Crouch * SafeInverseScale(Frame.EntityWorldScale),
         BendRad,
         BendRad * Settings.HeadUpFraction,
         InOutLocalPoses,
