@@ -114,6 +114,14 @@ def build_player(player_uuid):
             },
             "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "third_person"},
             "CourseRunner": {"enabled": True},
+            "CrouchPose": {
+                "enabled": True,
+                "half_life_sec": 0.07,
+                "head_up_fraction": 0.75,
+                "hips_back_m": 0.08,
+                "hips_drop_m": 0.24,
+                "spine_bend_deg": 32.0,
+            },
             "FootLock": {
                 "ball_contact_height_m": 0.05,
                 "contact_height_m": 0.13,
@@ -135,7 +143,8 @@ def build_player(player_uuid):
             "LandingAbsorption": {
                 "enabled": True,
                 "fall_speed_fraction": 1.0,
-                "max_drop_m": 0.26,
+                "hard_landing_speed_mps": 9.0,
+                "max_drop_m": 0.32,
                 "recover_half_life_sec": 0.13,
                 "running_scale": 0.5,
                 "running_speed_mps": 4.0,
@@ -147,6 +156,7 @@ def build_player(player_uuid):
                 "lean_half_life_sec": 0.12,
                 "max_lean_deg": 9.0,
                 "spine_fraction": 0.6,
+                "uphill_fraction": 0.35,
             },
             # The standard mannequin (docs/ARCHITECTURE.md "표준 휴머노이드"), retargeted from the standard clips.
             "SkeletalMesh": {

@@ -1599,12 +1599,14 @@ void ApplyLocomotionLeanStep(EvaluationWorkItem& Item, core::Vec3& OutVelocityMp
             ToLocomotionJoints(Item.State->Joints),
             *Item.Lean,
             Frame,
+            OutVelocityMps,
             AccelerationMps2,
             Run.Locomotion,
             Run.LocalPoses
         );
     } else {
         Run.Locomotion.LeanRad = core::Vec2{0.0f, 0.0f};
+        Run.Locomotion.ClimbVelocityMps = core::Vec3{0.0f};
         Run.Locomotion.LeanVelocityPerSec = core::Vec2{0.0f, 0.0f};
     }
 }
