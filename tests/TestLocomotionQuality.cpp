@@ -308,6 +308,35 @@ TEST_CASE("A released foot speeds up into the swing instead of jumping to its sp
     }
 }
 
+TEST_CASE("A wide stance left by a stop closes one step at a time", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::FootLockComponent Settings{};
+    anim::LocomotionAdjustmentState State;
+    State.HasPreviousVelocity = true;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+
+    // The feet are pinned 12 cm ahead of where the standing pose wants them.
+    f32 HighestLeftM = 0.0f;
+    f32 StandingAnkleM = 0.0f;
+    for (int Tick = 0; Tick < 120; ++Tick) {
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        Pose[0].Translation.z = Tick < 3 ? 0.12f : 0.12f - std::min(0.12f, 0.01f * static_cast<f32>(Tick - 2));
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        StandingAnkleM = ModelPosition(Model, 5).y;
+        const anim::LocomotionFrameInfo Frame{.DeltaSec = 1.0f / 60.0f};
+        anim::ApplyFootLock(Skeleton, LegJoints(), Settings, Frame, State, Pose, Model, Skinning, Visit);
+        CHECK_FALSE((State.LeftFoot.Settling && State.RightFoot.Settling));
+        HighestLeftM = std::max(HighestLeftM, ModelPosition(Model, 5).y - StandingAnkleM);
+    }
+    CHECK(State.LeftFoot.Locked);
+    CHECK(State.RightFoot.Locked);
+    CHECK(std::abs(ModelPosition(Model, 5).z) < 0.02f);
+    CHECK(std::abs(ModelPosition(Model, 8).z) < 0.02f);
+    CHECK(HighestLeftM > 0.01f);
+}
+
 TEST_CASE("Foot lock raises a low foot that moves fast over the ground", "[anim][footlock]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     anim::FootLockComponent Settings{};
