@@ -659,7 +659,8 @@ void StepCharacters(
             Character->JumpBufferTimerSec = 0.0f;
             Character->CoyoteTimerSec = 0.0f;
             DidJump = true;
-        } else {
+        } else if (!OnSupportedGround || glm::length(RelativeHorizontal) > 1e-3f) {
+            // Standing still needs no push into the ground: on a slope it would creep downhill.
             NextVerticalVelocity += EffectiveGravity.y * DeltaSec;
         }
 

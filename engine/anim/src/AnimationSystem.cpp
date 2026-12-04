@@ -1750,6 +1750,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
     AnimationRuntimeComponent& Run = *Item.Carried;
     if (Foot == nullptr || !std::isfinite(Foot->PelvisHeightOffsetM)) {
         Run.Locomotion.PelvisOffsetM = 0.0f;
+        Run.Locomotion.PelvisReachM = 0.0f;
         return 0.0f;
     }
     const f32 LowestM = -(std::max(0.0f, Foot->MaxPelvisDropM) + 0.17f);
@@ -1757,6 +1758,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
     f32 OffsetM = std::clamp(Foot->PelvisHeightOffsetM, LowestM, HighestM);
     if (!HasFootPlacement(Item)) {
         Run.Locomotion.PelvisOffsetM = OffsetM;
+        Run.Locomotion.PelvisReachM = OffsetM;
         return OffsetM;
     }
     if (OffsetM < -1e-4f) {
@@ -1772,6 +1774,11 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
     }
     const f32 DeltaSec = MakeLocomotionFrame(Item).DeltaSec;
     if (DeltaSec > 0.0f) {
+        // The knee of the standing leg stays a little bent, so the hips rise less between the steps down a slope.
+        constexpr f32 RiseHalfLifeSec = 0.12f;
+        const f32 Held = std::exp2(-DeltaSec / RiseHalfLifeSec);
+        OffsetM = std::min(OffsetM, std::lerp(OffsetM, Run.Locomotion.PelvisReachM, Held));
+        Run.Locomotion.PelvisReachM = OffsetM;
         const f32 RiseM = VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y));
         const f32 ShownM = Run.Locomotion.PelvisOffsetM - RiseM;
         Run.Locomotion.PelvisOffsetM =

@@ -241,6 +241,13 @@ TEST_CASE(
     }
     CHECK(LargestMps2 < 100.0);
 
+    // Standing on the ramp does not creep downhill.
+    PlacePlayer(core::WorldPosition64{7.0, 0.62, 10.35});
+    const f64 StandingZ = PlayerPosition().Z;
+    Step(120, 0.0f);
+    CHECK(PlayerPosition().Y > 0.3);
+    CHECK(std::abs(PlayerPosition().Z - StandingZ) < 0.005);
+
     // Off the 2.4 m goal platform: no walking on air, and the legs skip the take-off of a jump.
     PlacePlayer(core::WorldPosition64{0.0, 2.4, 13.0});
     int Tick = 0;

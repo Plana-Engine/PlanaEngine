@@ -150,6 +150,8 @@ struct LocomotionAdjustmentState {
     std::array<f32, 2> FootGroundM{0.0f, 0.0f};
     // Height added to the hips to follow that ground.
     f32 PelvisOffsetM = 0.0f;
+    // How low the last steps needed the hips: they sink at once and rise slowly.
+    f32 PelvisReachM = 0.0f;
     // 0 standing to 1 crouched, with its spring velocity.
     f32 Crouch = 0.0f;
     f32 CrouchVelocityPerSec = 0.0f;
