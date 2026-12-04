@@ -142,7 +142,7 @@ private:
 };
 
 // The part of the particle simulation game code may use: request bursts of an emitter entity's particles (a muzzle
-// flash, impact debris, landing dust). Particles are visual only, so game code never reads them back; the emitter's
+// flash or impact debris). Particles are visual only, so game code never reads them back; the emitter's
 // ParticleEmitter component holds the look. Requests made in a fixed tick are emitted by the world.particles system
 // of the same tick (Animation stage).
 class GameParticles {
@@ -161,7 +161,7 @@ public:
         }
     }
     // Count particles (0 = the emitter's BurstCount) with the emitter's look at Position, along Direction (zero = the
-    // emitter's +Z): sparks where a ball hit a wall, dust under a landing character.
+    // emitter's +Z): debris where a ball hit a wall.
     void BurstAt(
         const world::EntityRef& Emitter,
         const core::WorldPosition64& Position,

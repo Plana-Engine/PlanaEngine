@@ -146,11 +146,6 @@
           "ray_up_margin_m": 0.52,
           "sole_height_m": 0.06
         },
-        "LandingDust": {
-          "emitter": "00000000-0000-4000-8000-000000000a19",
-          "enabled": true,
-          "min_fall_speed_mps": 2.5
-        },
         "LocomotionLean": {
           "enabled": true,
           "lean_deg_per_mps2": 1.6,
@@ -1032,45 +1027,9 @@
       }
     },
     {
-      "name": "LandingDustEffect",
-      "tag": "Effect",
-      "uuid": "00000000-0000-4000-8000-000000000a19",
-      "components": {
-        "ParticleEmitter": {
-          "acceleration_mps2": [0.0, 0.25, 0.0],
-          "blend_mode": "AlphaBlend",
-          "burst_count": 18,
-          "cone_angle_deg": 80.0,
-          "drag_per_sec": 3.0,
-          "emissive_nits": 0.0,
-          "enabled": true,
-          "end_color": [0.5, 0.43, 0.35, 0.0],
-          "end_size_m": 0.75,
-          "lifetime_sec": 0.9,
-          "lifetime_variation_ratio": 0.25,
-          "lit": true,
-          "max_particles": 256,
-          "spawn_radius_m": 0.15,
-          "spawn_rate_per_sec": 0.0,
-          "speed_mps": 1.8,
-          "speed_variation_ratio": 0.3,
-          "start_color": [0.48, 0.41, 0.33, 0.85],
-          "start_size_m": 0.25
-        },
-        "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
-        }
-      }
-    },
-    {
       "name": "GoalSparkles",
       "tag": "Effect",
-      "uuid": "00000000-0000-4000-8000-000000000a1a",
+      "uuid": "00000000-0000-4000-8000-000000000a19",
       "components": {
         "ParticleEmitter": {
           "acceleration_mps2": [0.0, 0.0, 0.0],
