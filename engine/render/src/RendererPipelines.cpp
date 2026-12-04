@@ -80,6 +80,22 @@ using rhi::ShaderStage;
             &Shaders::CullCs
         ),
         Stage(
+            "OcclusionCulling",
+            "OcclusionCulling.slang",
+            "CullMain",
+            ShaderStage::Compute,
+            "OcclusionCullCS",
+            &Shaders::OcclusionCullCs
+        ),
+        Stage(
+            "OcclusionCulling",
+            "OcclusionCulling.slang",
+            "BuildHiZ",
+            ShaderStage::Compute,
+            "HiZBuildCS",
+            &Shaders::HiZBuildCs
+        ),
+        Stage(
             "ShadowDepth",
             "ShadowDepth.slang",
             "VertexMain",
@@ -560,6 +576,20 @@ using rhi::ShaderStage;
             .ComputeShader = S.CullCs,
             .PushConstantBytes = sizeof(CullPushConstants),
             .DebugName = "GpuCullInstancesPipeline",
+        };
+    }));
+    Out.push_back(Compute("OcclusionCullPipeline", &Pipes::OcclusionCullPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.OcclusionCullCs,
+            .PushConstantBytes = sizeof(OcclusionCullPushConstants),
+            .DebugName = "OcclusionCullPipeline",
+        };
+    }));
+    Out.push_back(Compute("HiZBuildPipeline", &Pipes::HiZBuildPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.HiZBuildCs,
+            .PushConstantBytes = sizeof(HiZBuildPushConstants),
+            .DebugName = "HiZBuildPipeline",
         };
     }));
     Out.push_back(Compute("LuminanceHistogramPipeline", &Pipes::HistogramBuildPipeline, [](const Shaders& S) {

@@ -27,6 +27,8 @@ struct RendererShaders {
     rhi::ShaderHandle DebugLineVs{};
     rhi::ShaderHandle DebugLineFs{};
     rhi::ShaderHandle CullCs{};
+    rhi::ShaderHandle OcclusionCullCs{};
+    rhi::ShaderHandle HiZBuildCs{};
     rhi::ShaderHandle ShadowVs{};
     rhi::ShaderHandle ShadowFs{};
     rhi::ShaderHandle IblBakeVs{};
@@ -80,6 +82,8 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle DebugLineDepthPipeline{};
     rhi::GraphicsPipelineHandle DebugLineOverlayPipeline{};
     rhi::ComputePipelineHandle CullPipeline{};
+    rhi::ComputePipelineHandle OcclusionCullPipeline{};
+    rhi::ComputePipelineHandle HiZBuildPipeline{};
     rhi::ComputePipelineHandle HistogramBuildPipeline{};
     rhi::ComputePipelineHandle ExposureAdaptPipeline{};
     rhi::GraphicsPipelineHandle ShadowPipeline{};

@@ -231,6 +231,24 @@ public struct GpuSceneGlobals {
     public float4 ShadingEyePosition;
 };
 
+// Matches GpuOcclusionCullParams in RendererGpuTypes.h: per-frame inputs of OcclusionCulling.slang.
+public struct GpuOcclusionCullParams {
+    public float4 FrustumPlanes[6];
+    // Unjittered camera-relative view-projection of this frame.
+    public float4x4 ViewProj;
+    public uint InstanceCount;
+    public uint IndirectSliceCapacity;
+    public uint HiZLevelCount;
+    public uint Reserved0;
+    // Prepass depth size in pixels, and Hi-Z level 0 size in texels.
+    public float2 DepthSize;
+    public uint2 HiZBaseSize;
+    // x = main single-sided, y = main double-sided, z = late single-sided, w = late double-sided slots.
+    public uint4 Slots;
+    // Float offset of each Hi-Z level in the Hi-Z buffer (16 levels).
+    public uint4 HiZLevelOffsets[4];
+};
+
 // Matches GpuReflectionProbe in RendererGpuTypes.h (48 bytes): an axis-aligned box probe, smallest boxes first.
 public struct GpuReflectionProbe {
     public float4 CenterAndBlendDistance;     // xyz = camera-relative box center (= capture point), w = blend (m)

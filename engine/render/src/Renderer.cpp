@@ -641,6 +641,29 @@ struct Renderer::ImplState {
     LightClusterStats LastClusterStats{};
     u32 LastToonKeyLightIndex = 0xFFFFFFFFu;
 
+    // Two-phase Hi-Z occlusion culling (OcclusionCulling.slang): per-instance visibility from the last late phase,
+    // the Hi-Z mip chain of this frame's prepass depth (one float buffer), per-frame params and readable counters.
+    static constexpr u32 MaxHiZLevels = 16;
+    struct OcclusionCullState {
+        rhi::BufferHandle Visibility{};
+        u32 VisibilityBindless = rhi::Device::InvalidBindlessIndex;
+        u32 VisibilityCapacity = 0;
+        bool VisibilityNeedsReset = true;
+        rhi::BufferHandle HiZ{};
+        u32 HiZBindless = rhi::Device::InvalidBindlessIndex;
+        usize HiZCapacityFloats = 0;
+        RingStorageBuffer<FrameRingSlots> Params;
+        RingStorageBuffer<FrameRingSlots> Stats;
+        // Hi-Z level layout of this frame (level 0 = half the prepass size, rounded up).
+        u32 LevelCount = 0;
+        std::array<u32, MaxHiZLevels> LevelOffsets{};
+        std::array<std::array<u32, 2>, MaxHiZLevels> LevelSizes{};
+        // Counters of the frame that last used this ring slot (two frames back).
+        u32 LastOccluded = 0;
+        u32 LastLateDrawn = 0;
+    };
+    OcclusionCullState Occlusion{};
+
     // Local light shadow atlas (LocalShadowAtlas.h): one depth tile per shadowed spot, six per shadowed point light,
     // rendered every frame.
     struct LocalShadowView {
@@ -2413,6 +2436,30 @@ struct Renderer::ImplState {
         }
     }
 
+    // Creates or grows a GPU-only storage buffer and its bindless slot (old contents are lost).
+    bool EnsureGpuStorageBuffer(rhi::BufferHandle& Buffer, u32& Bindless, usize SizeBytes, const char* Name) {
+        if (Buffer.IsValid()) {
+            RhiDevice.WaitIdle();
+            RhiDevice.UnregisterBindlessStorageBuffer(Bindless);
+            RhiDevice.DestroyBuffer(Buffer);
+            Bindless = rhi::Device::InvalidBindlessIndex;
+        }
+        Buffer = RhiDevice.CreateBuffer(
+            rhi::BufferDescription{
+                .SizeBytes = SizeBytes,
+                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination |
+                    rhi::BufferUsage::ShaderDeviceAddress,
+                .Memory = rhi::MemoryUsage::GpuOnly,
+                .DebugName = Name,
+            }
+        );
+        if (!Buffer.IsValid()) {
+            return false;
+        }
+        Bindless = RhiDevice.RegisterBindlessStorageBuffer(Buffer);
+        return true;
+    }
+
     // Per-frame values RenderFrame's stages share (one instance per RenderFrame call).
     struct FrameState {
         bool DoCapture{false};
@@ -2437,6 +2484,9 @@ struct Renderer::ImplState {
         u32 OutlineInstanceCount{0};
         u32 HairStencilInstanceCount{0};
         bool RunDepthPrepass{false};
+        // Two-phase Hi-Z occlusion culling of the main view; it runs the depth prepass even when RunDepthPrepass
+        // (prepass depth for shading) is false.
+        bool RunOcclusionCulling{false};
         bool RunSeeThrough{false};
         bool RunScreenOcclusion{false};
         core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
@@ -2492,6 +2542,9 @@ struct Renderer::ImplState {
         bool RawDebugView{false};
         RenderGraphTextureHandle RenderGraphBloomResult{};
         u32 BloomResultBindless{rhi::Device::InvalidBindlessIndex};
+        // Occlusion culling visibility words and Hi-Z pyramid (valid only when RunOcclusionCulling).
+        RenderGraphBufferHandle RenderGraphOcclusionVisibility{};
+        RenderGraphBufferHandle RenderGraphHiZ{};
         // Reflection probe capture targets (valid only on a frame that captures a probe).
         RenderGraphTextureHandle RenderGraphProbeFaceColor{};
         RenderGraphTextureHandle RenderGraphProbeFaceVelocity{};
@@ -2536,6 +2589,12 @@ struct Renderer::ImplState {
     void AddReflectionProbeFilterPasses(FrameState& F);
 
     void StoreReflectionProbeStates(const FrameState& F);
+
+    void PrepareOcclusionCulling(FrameState& F);
+
+    void AddOcclusionCullEarlyPass(FrameState& F);
+
+    void AddOcclusionCullLatePasses(FrameState& F);
     // Pass 6b-6c (optional): Toon depth / stencil prepass, then screen-space AO + sun contact shadows.
     void AddPrepassAndOcclusionPasses(FrameState& F);
     // Pass 7: HDR opaque PBR + skybox (MRT: HdrSceneColor + VelocityBuffer + depth).
@@ -3035,8 +3094,9 @@ void Renderer::Shutdown() {
     Impl->FogVolumeCells = 0;
     Impl->FogActive = false;
     Impl->FogHistoryValid = false;
-    // The device shutdown above destroyed the probe textures and buffers; forget their handles.
+    // The device shutdown above destroyed the probe and occlusion culling resources; forget their handles.
     Impl->Probes = ImplState::ReflectionProbeState{};
+    Impl->Occlusion = ImplState::OcclusionCullState{};
     Impl->OverlayVertexCapacity = 0;
     Impl->OverlayIndexCapacity = 0;
     Impl->Initialized = false;
@@ -3622,6 +3682,9 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
          WantsScreenOcclusion);
     RunScreenOcclusion = RunDepthPrepass && WantsScreenOcclusion;
     RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
+    F.RunOcclusionCulling = PrepassAvailable && !CpuInstances.empty() && ActiveScene.PostProcess.GpuCullingEnabled &&
+        ActiveScene.PostProcess.OcclusionCullingEnabled && Pipelines.OcclusionCullPipeline.IsValid() &&
+        Pipelines.HiZBuildPipeline.IsValid();
 
     AssetCache.SyncMaterialBuffer();
     PbrInstanceCount = static_cast<u32>(CpuInstances.size());
@@ -3925,12 +3988,96 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         return false;
     }
     PrepareReflectionProbes(Camera, RingSlot, SafeSun, Globals);
+    PrepareOcclusionCulling(F);
 
     if (void* MappedGlobals = RhiDevice.MapBuffer(GlobalsBuffers[RingSlot]); MappedGlobals != nullptr) {
         std::memcpy(MappedGlobals, &Globals, sizeof(GpuSceneGlobals));
         RhiDevice.UnmapBuffer(GlobalsBuffers[RingSlot]);
     }
     return true;
+}
+
+// Reads the counters of the frame that last used this ring slot, sizes the visibility and Hi-Z buffers, lays
+// out the Hi-Z levels for this viewport and uploads this frame's culling params. Turns occlusion culling off
+// for the frame when a buffer cannot be created.
+void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
+    if (!F.RunOcclusionCulling) {
+        return;
+    }
+    OcclusionCullState& State = Occlusion;
+    constexpr usize StatsBytes = 2u * sizeof(u32);
+    if (State.Stats.Buffers[F.RingSlot].IsValid()) {
+        if (const void* Mapped = RhiDevice.MapBuffer(State.Stats.Buffers[F.RingSlot]); Mapped != nullptr) {
+            std::array<u32, 2> Counters{};
+            std::memcpy(Counters.data(), Mapped, StatsBytes);
+            RhiDevice.UnmapBuffer(State.Stats.Buffers[F.RingSlot]);
+            State.LastOccluded = Counters[0];
+            State.LastLateDrawn = Counters[1];
+        }
+    }
+    const std::array<u32, 2> Zero{};
+    if (!State.Stats.Ensure(RhiDevice, StatsBytes, "OcclusionCullStats") ||
+        !State.Params.Ensure(RhiDevice, sizeof(GpuOcclusionCullParams), "OcclusionCullParams")) {
+        F.RunOcclusionCulling = false;
+        return;
+    }
+    State.Stats.Upload(RhiDevice, F.RingSlot, Zero.data(), StatsBytes);
+
+    if (State.VisibilityCapacity < F.PbrInstanceCount || !State.Visibility.IsValid()) {
+        const u32 Capacity = std::max(F.PbrInstanceCount * 2u, 1024u);
+        if (!EnsureGpuStorageBuffer(
+                State.Visibility,
+                State.VisibilityBindless,
+                static_cast<usize>(Capacity) * sizeof(u32),
+                "OcclusionVisibility"
+            )) {
+            State.VisibilityCapacity = 0;
+            F.RunOcclusionCulling = false;
+            return;
+        }
+        State.VisibilityCapacity = Capacity;
+        State.VisibilityNeedsReset = true;
+    }
+
+    // Hi-Z levels down to 1 x 1.
+    std::array<u32, 2> Size{std::max(1u, (F.ViewW + 1u) / 2u), std::max(1u, (F.ViewH + 1u) / 2u)};
+    usize TotalFloats = 0;
+    State.LevelCount = 0;
+    while (State.LevelCount < MaxHiZLevels) {
+        State.LevelOffsets[State.LevelCount] = static_cast<u32>(TotalFloats);
+        State.LevelSizes[State.LevelCount] = Size;
+        TotalFloats += static_cast<usize>(Size[0]) * Size[1];
+        ++State.LevelCount;
+        if (Size[0] == 1u && Size[1] == 1u) {
+            break;
+        }
+        Size = {std::max(1u, (Size[0] + 1u) / 2u), std::max(1u, (Size[1] + 1u) / 2u)};
+    }
+    if (State.HiZCapacityFloats < TotalFloats || !State.HiZ.IsValid()) {
+        if (!EnsureGpuStorageBuffer(State.HiZ, State.HiZBindless, TotalFloats * sizeof(f32), "HiZDepthPyramid")) {
+            State.HiZCapacityFloats = 0;
+            F.RunOcclusionCulling = false;
+            return;
+        }
+        State.HiZCapacityFloats = TotalFloats;
+    }
+
+    GpuOcclusionCullParams Params{};
+    Params.FrustumPlanes = ExtractFrustumPlanesZo(F.UnjitteredViewProj);
+    Params.ViewProj = F.UnjitteredViewProj;
+    Params.InstanceCount = F.PbrInstanceCount;
+    Params.IndirectSliceCapacity = std::max(1u, F.PbrInstanceCount);
+    Params.HiZLevelCount = State.LevelCount;
+    Params.DepthSize = core::Vec2{static_cast<f32>(std::max(1u, F.ViewW)), static_cast<f32>(std::max(1u, F.ViewH))};
+    Params.HiZBaseSize = State.LevelSizes[0];
+    Params.Slots = {
+        interop::IndirectViewMainSingleSided,
+        interop::IndirectViewMainDoubleSided,
+        interop::IndirectViewMainLateSingleSided,
+        interop::IndirectViewMainLateDoubleSided,
+    };
+    std::ranges::copy(State.LevelOffsets, Params.HiZLevelOffsets.begin());
+    State.Params.Upload(RhiDevice, F.RingSlot, &Params, sizeof(Params));
 }
 
 void Renderer::ImplState::AddLegacyScenePasses(FrameState& F) {
@@ -4112,6 +4259,7 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
     FrameLocalShadowViews = LocalShadowViews;
     GpuCullOn = ActiveScene.PostProcess.GpuCullingEnabled;
 
+    const bool RunOcclusionCulling = F.RunOcclusionCulling;
     Graph.AddPass(
         "GpuCullInstancesPass",
         [&](RenderGraph::PassBuilder& Builder) {
@@ -4131,7 +4279,8 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
          OutlineInstanceCount,
          RunSeeThrough,
          FrameLocalShadowViews,
-         ProbeCapture = Probes.Capture](rhi::CommandList& PassCommand) {
+         ProbeCapture = Probes.Capture,
+         RunOcclusionCulling](rhi::CommandList& PassCommand) {
             if (PbrInstanceCount == 0u) {
                 return;
             }
@@ -4190,7 +4339,8 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 PassCommand.Dispatch(GroupCountX, 1, 1);
             }
 
-            // Main View Slot 4: Single-Sided (or all if no double-sided instances exist)
+            // Main View Slots 4 / 5 (single / double sided): filled by OcclusionCullEarlyPass instead when occlusion
+            // culling runs.
             CullPushConstants MainPush{};
             MainPush.FrustumPlanes = ExtractFrustumPlanesZo(UnjitteredViewProj);
             MainPush.InstanceCount = PbrInstanceCount;
@@ -4201,11 +4351,12 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
             MainPush.IndirectBaseOffset = interop::IndirectViewMainSingleSided * IndirectSliceCapacity;
             MainPush.FilterFlags = HasDoubleSidedInstances ? interop::CullFilterSingleSided : 0u;
             MainPush.CullingEnabled = GpuCullOn ? 1u : 0u;
-            PassCommand.PushComputeConstants(Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
-            PassCommand.Dispatch(GroupCountX, 1, 1);
+            if (!RunOcclusionCulling) {
+                PassCommand.PushComputeConstants(Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
+                PassCommand.Dispatch(GroupCountX, 1, 1);
+            }
 
-            // Main View Slot 5: Double-Sided instances
-            if (HasDoubleSidedInstances) {
+            if (HasDoubleSidedInstances && !RunOcclusionCulling) {
                 MainPush.CountElementIndex = interop::IndirectViewMainDoubleSided;
                 MainPush.IndirectBaseOffset = interop::IndirectViewMainDoubleSided * IndirectSliceCapacity;
                 MainPush.FilterFlags = interop::CullFilterDoubleSided;
@@ -4229,6 +4380,166 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 MainPush.FilterFlags = interop::CullFilterHairStencil;
                 PassCommand.PushComputeConstants(Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
                 PassCommand.Dispatch(GroupCountX, 1, 1);
+            }
+        }
+    );
+    if (F.RunOcclusionCulling) {
+        AddOcclusionCullEarlyPass(F);
+    }
+}
+
+// Early occlusion phase: main view instances in the frustum that were visible last frame (OcclusionCulling.slang).
+void Renderer::ImplState::AddOcclusionCullEarlyPass(FrameState& F) {
+    F.RenderGraphOcclusionVisibility =
+        Graph.ImportBuffer("OcclusionVisibility", Occlusion.Visibility, rhi::ResourceState::StorageReadWrite);
+    // Each frame ends with the late phase reading the Hi-Z and writing the visibility words.
+    F.RenderGraphHiZ = Graph.ImportBuffer("HiZDepthPyramid", Occlusion.HiZ, rhi::ResourceState::ShaderRead);
+    LastStats.OcclusionCullingRan = true;
+    LastStats.OcclusionCulledInstances = Occlusion.LastOccluded;
+    LastStats.OcclusionLateInstances = Occlusion.LastLateDrawn;
+
+    if (Occlusion.VisibilityNeedsReset) {
+        // New buffer: count everything as visible so the early phase draws it (the late phase then corrects).
+        Occlusion.VisibilityNeedsReset = false;
+        const u64 Bytes = static_cast<u64>(Occlusion.VisibilityCapacity) * sizeof(u32);
+        Graph.AddPass(
+            "OcclusionVisibilityResetPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.WriteBuffer(F.RenderGraphOcclusionVisibility, rhi::ResourceState::TransferDestination);
+            },
+            [this, Bytes](rhi::CommandList& PassCommand) {
+                PassCommand.FillBufferU32(Occlusion.Visibility, 0, Bytes, 1u);
+            }
+        );
+    }
+
+    OcclusionCullPushConstants Push{};
+    Push.ParamsBufferBindless = Occlusion.Params.Bindless[F.RingSlot];
+    Push.InstanceBufferBindless = InstanceBindless[F.RingSlot];
+    Push.IndirectBufferBindless = IndirectBindless[F.RingSlot];
+    Push.CountBufferBindless = DrawCountBindless[F.RingSlot];
+    Push.VisibilityBufferBindless = Occlusion.VisibilityBindless;
+    Push.HiZBufferBindless = Occlusion.HiZBindless;
+    Push.StatsBufferBindless = Occlusion.Stats.Bindless[F.RingSlot];
+    Push.Phase = 0u;
+    const u32 GroupCountX = (F.PbrInstanceCount + 63u) / 64u;
+    Graph.AddPass(
+        "OcclusionCullEarlyPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphOcclusionVisibility, rhi::ResourceState::ShaderRead);
+            Builder.WriteBuffer(F.RenderGraphIndirect, rhi::ResourceState::StorageReadWrite);
+            Builder.WriteBuffer(F.RenderGraphCounts, rhi::ResourceState::StorageReadWrite);
+        },
+        [this, Push, GroupCountX](rhi::CommandList& PassCommand) {
+            PassCommand.BindComputePipeline(Pipelines.OcclusionCullPipeline);
+            PassCommand.PushComputeConstants(Pipelines.OcclusionCullPipeline, &Push, sizeof(Push), 0);
+            PassCommand.Dispatch(GroupCountX, 1, 1);
+        }
+    );
+}
+
+// After the early prepass: reduce its depth into the Hi-Z levels, test every main view instance against them (late
+// phase: draws the newly visible ones into late slots and stores next frame's visibility), then add the late
+// instances (and the hair stencil, which needs every hair's depth) to the prepass.
+void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
+    for (u32 Level = 0; Level < Occlusion.LevelCount; ++Level) {
+        HiZBuildPushConstants Push{};
+        Push.SourceDepthBindless = PrepassDepthBindless;
+        Push.HiZBufferBindless = Occlusion.HiZBindless;
+        Push.Mode = (Level == 0u) ? 0u : 1u;
+        Push.SourceOffset = (Level == 0u) ? 0u : Occlusion.LevelOffsets[Level - 1u];
+        Push.SourceSize = (Level == 0u) ? std::array<u32, 2>{std::max(1u, F.ViewW), std::max(1u, F.ViewH)}
+                                        : Occlusion.LevelSizes[Level - 1u];
+        Push.TargetOffset = Occlusion.LevelOffsets[Level];
+        Push.TargetSize = Occlusion.LevelSizes[Level];
+        Graph.AddPass(
+            "HiZBuildPass_" + std::to_string(Level),
+            [&](RenderGraph::PassBuilder& Builder) {
+                if (Level == 0u) {
+                    Builder.ReadTexture(F.RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
+                }
+                Builder.WriteBuffer(F.RenderGraphHiZ, rhi::ResourceState::StorageReadWrite);
+            },
+            [this, Push](rhi::CommandList& PassCommand) {
+                PassCommand.BindComputePipeline(Pipelines.HiZBuildPipeline);
+                PassCommand.PushComputeConstants(Pipelines.HiZBuildPipeline, &Push, sizeof(Push), 0);
+                PassCommand.Dispatch((Push.TargetSize[0] + 7u) / 8u, (Push.TargetSize[1] + 7u) / 8u, 1);
+            }
+        );
+    }
+
+    OcclusionCullPushConstants CullPush{};
+    CullPush.ParamsBufferBindless = Occlusion.Params.Bindless[F.RingSlot];
+    CullPush.InstanceBufferBindless = InstanceBindless[F.RingSlot];
+    CullPush.IndirectBufferBindless = IndirectBindless[F.RingSlot];
+    CullPush.CountBufferBindless = DrawCountBindless[F.RingSlot];
+    CullPush.VisibilityBufferBindless = Occlusion.VisibilityBindless;
+    CullPush.HiZBufferBindless = Occlusion.HiZBindless;
+    CullPush.StatsBufferBindless = Occlusion.Stats.Bindless[F.RingSlot];
+    CullPush.Phase = 1u;
+    const u32 GroupCountX = (F.PbrInstanceCount + 63u) / 64u;
+    Graph.AddPass(
+        "OcclusionCullLatePass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphHiZ, rhi::ResourceState::ShaderRead);
+            Builder.WriteBuffer(F.RenderGraphOcclusionVisibility, rhi::ResourceState::StorageReadWrite);
+            Builder.WriteBuffer(F.RenderGraphIndirect, rhi::ResourceState::StorageReadWrite);
+            Builder.WriteBuffer(F.RenderGraphCounts, rhi::ResourceState::StorageReadWrite);
+        },
+        [this, CullPush, GroupCountX](rhi::CommandList& PassCommand) {
+            PassCommand.BindComputePipeline(Pipelines.OcclusionCullPipeline);
+            PassCommand.PushComputeConstants(Pipelines.OcclusionCullPipeline, &CullPush, sizeof(CullPush), 0);
+            PassCommand.Dispatch(GroupCountX, 1, 1);
+        }
+    );
+
+    const u32 RingSlot = F.RingSlot;
+    const u32 ViewW = F.ViewW;
+    const u32 ViewH = F.ViewH;
+    const u32 PbrInstanceCount = F.PbrInstanceCount;
+    const u32 IndirectSliceCapacity = F.IndirectSliceCapacity;
+    const bool HasDoubleSidedInstances = F.HasDoubleSidedInstances;
+    const bool RunSeeThrough = F.RunSeeThrough;
+    Graph.AddPass(
+        "DepthStencilPrepassLate",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteDepth(F.RenderGraphPrepassDepth, false, 1.0f);
+            DeclarePbrGeometryReads(F, Builder);
+            Builder.ReadBuffer(F.RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
+            Builder.ReadBuffer(F.RenderGraphCounts, rhi::ResourceState::IndirectArgument);
+        },
+        [this, RingSlot, ViewW, ViewH, PbrInstanceCount, IndirectSliceCapacity, HasDoubleSidedInstances, RunSeeThrough](
+            rhi::CommandList& PassCommand
+        ) {
+            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
+            PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+            PbrPushConstants Push{};
+            Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+            Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+            Push.PassFlags = interop::PassFlagNoSceneDepth;
+            const auto DrawView = [&](rhi::GraphicsPipelineHandle Pipeline, u32 ViewSlot) {
+                PassCommand.BindGraphicsPipeline(Pipeline);
+                PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
+                PassCommand.DrawIndexedIndirectCount(
+                    IndirectBuffers[RingSlot],
+                    static_cast<u64>(ViewSlot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
+                    DrawCountBuffers[RingSlot],
+                    ViewSlot * sizeof(u32),
+                    PbrInstanceCount
+                );
+                ++LastStats.DrawCalls;
+                LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+            };
+            DrawView(Pipelines.PrepassSingleSidedPipeline, interop::IndirectViewMainLateSingleSided);
+            if (HasDoubleSidedInstances) {
+                DrawView(Pipelines.PrepassDoubleSidedPipeline, interop::IndirectViewMainLateDoubleSided);
+            }
+            if (RunSeeThrough) {
+                // Hair re-drawn at equal depth: stencil = StencilRefHair where bangs are front-most.
+                DrawView(Pipelines.PrepassHairStencilPipeline, interop::IndirectViewHairStencil);
             }
         }
     );
@@ -4619,7 +4930,8 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
     // Pass 6b (Optional): Depth / Stencil Prepass for Toon screen-space effects. Rendered into
     // a dedicated D32FloatS8Uint target (the forward pass keeps its own depth buffer) with the
     // same jittered view-projection, so rim-light / bangs-shadow lookups align per pixel.
-    if (RunDepthPrepass) {
+    const bool RunOcclusionCulling = F.RunOcclusionCulling;
+    if (RunDepthPrepass || RunOcclusionCulling) {
         RenderGraphPrepassDepth = Graph.ImportTexture("DepthStencilPrepass", PrepassDepth, PrepassDepthState);
         LastStats.DepthPrepassRendered = true;
         Graph.AddPass(
@@ -4637,7 +4949,8 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
              PbrInstanceCount,
              IndirectSliceCapacity,
              HasDoubleSidedInstances,
-             RunSeeThrough](rhi::CommandList& PassCommand) {
+             RunSeeThrough,
+             RunOcclusionCulling](rhi::CommandList& PassCommand) {
                 if (PbrInstanceCount == 0u) {
                     return;
                 }
@@ -4667,12 +4980,16 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
                 if (HasDoubleSidedInstances) {
                     DrawView(Pipelines.PrepassDoubleSidedPipeline, interop::IndirectViewMainDoubleSided);
                 }
-                if (RunSeeThrough) {
-                    // Hair re-drawn at equal depth: stencil = StencilRefHair where bangs are front-most.
+                if (RunSeeThrough && !RunOcclusionCulling) {
+                    // Hair re-drawn at equal depth: stencil = StencilRefHair where bangs are front-most (after the
+                    // late occlusion phase instead when occlusion culling runs).
                     DrawView(Pipelines.PrepassHairStencilPipeline, interop::IndirectViewHairStencil);
                 }
             }
         );
+        if (RunOcclusionCulling) {
+            AddOcclusionCullLatePasses(F);
+        }
     }
 
     // Pass 6c (Optional): screen-space AO + sun contact shadows from the prepass depth (ScreenOcclusion.slang),
@@ -4775,6 +5092,8 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     RenderGraphBufferHandle& RenderGraphExtraVertex = F.RenderGraphExtraVertex;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
 
+    const bool RunOcclusionCulling = F.RunOcclusionCulling;
+
     // Pass 7: HDR Opaque PBR + Skybox Pass (MRT: HdrSceneColor + VelocityBuffer + Depth)
     Graph.AddPass(
         "HdrPbrAndSkyboxPass",
@@ -4808,9 +5127,14 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
             Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
         },
-        [this, RingSlot, ViewW, ViewH, PbrInstanceCount, IndirectSliceCapacity, HasDoubleSidedInstances](
-            rhi::CommandList& PassCommand
-        ) {
+        [this,
+         RingSlot,
+         ViewW,
+         ViewH,
+         PbrInstanceCount,
+         IndirectSliceCapacity,
+         HasDoubleSidedInstances,
+         RunOcclusionCulling](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
 
             if (PbrInstanceCount > 0u) {
@@ -4851,6 +5175,27 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                     );
                     ++LastStats.DrawCalls;
                     LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+                }
+
+                // Instances the late occlusion phase found newly visible.
+                const auto DrawLate = [&](rhi::GraphicsPipelineHandle Pipeline, u32 ViewSlot) {
+                    PassCommand.BindGraphicsPipeline(Pipeline);
+                    PassCommand.PushConstants(Pipeline, &PbrPush, sizeof(PbrPush), 0);
+                    PassCommand.DrawIndexedIndirectCount(
+                        IndirectBuffers[RingSlot],
+                        static_cast<u64>(ViewSlot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
+                        DrawCountBuffers[RingSlot],
+                        ViewSlot * sizeof(u32),
+                        PbrInstanceCount
+                    );
+                    ++LastStats.DrawCalls;
+                    LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+                };
+                if (RunOcclusionCulling) {
+                    DrawLate(Pipelines.PbrSingleSidedPipeline, interop::IndirectViewMainLateSingleSided);
+                    if (HasDoubleSidedInstances) {
+                        DrawLate(Pipelines.PbrDoubleSidedPipeline, interop::IndirectViewMainLateDoubleSided);
+                    }
                 }
             }
 
@@ -6458,6 +6803,9 @@ nlohmann::json Renderer::Inspect() const {
              {"reflection_probes", Impl->LastStats.ReflectionProbes},
              {"reflection_probe_captured", Impl->LastStats.ReflectionProbeCaptured},
              {"reflection_probe_captures", Impl->LastStats.ReflectionProbeCaptures},
+             {"occlusion_culling_ran", Impl->LastStats.OcclusionCullingRan},
+             {"occlusion_culled_instances", Impl->LastStats.OcclusionCulledInstances},
+             {"occlusion_late_instances", Impl->LastStats.OcclusionLateInstances},
          }},
         {"toon",
          {

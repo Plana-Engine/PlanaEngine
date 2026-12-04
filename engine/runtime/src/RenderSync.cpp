@@ -796,6 +796,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     Scene.PostProcess.AutoExposureMaxCompensationEv = EngineParams.AutoExposureMaxCompensationEv;
     Scene.PostProcess.AdaptationSpeed = EngineParams.ExposureAdaptationSpeed;
     Scene.PostProcess.GpuCullingEnabled = EngineParams.GpuCullingEnabled;
+    Scene.PostProcess.OcclusionCullingEnabled = EngineParams.OcclusionCullingEnabled;
     Scene.PostProcess.DebugViewMode = ToRenderDebugView(EngineParams.RenderDebugView);
     Scene.MaterialOverrides = Self->MaterialOverrides;
 

@@ -63,6 +63,7 @@ struct EngineTuningParams {
     f32 AutoExposureMaxCompensationEv = 2.0f;
     f32 ExposureAdaptationSpeed = 3.0f;
     bool GpuCullingEnabled = true;
+    bool OcclusionCullingEnabled = true;
     TuningDebugView RenderDebugView = TuningDebugView::Lit;
 
     // Physics Debug Visualization Tuning

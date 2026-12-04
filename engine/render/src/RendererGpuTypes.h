@@ -243,6 +243,49 @@ struct CullPushConstants {
 };
 static_assert(sizeof(CullPushConstants) == 128, "CullPushConstants must be 128 bytes");
 
+// Matches `GpuOcclusionCullParams` in `OcclusionCulling.slang` (272 bytes, uploaded per frame).
+struct GpuOcclusionCullParams {
+    std::array<core::Vec4, 6> FrustumPlanes{};
+    core::Mat4 ViewProj{1.0f};
+    u32 InstanceCount = 0;
+    u32 IndirectSliceCapacity = 0;
+    u32 HiZLevelCount = 0;
+    u32 Reserved0 = 0;
+    core::Vec2 DepthSize{1.0f, 1.0f};
+    std::array<u32, 2> HiZBaseSize{1u, 1u};
+    std::array<u32, 4> Slots{};
+    std::array<u32, 16> HiZLevelOffsets{};
+};
+static_assert(sizeof(GpuOcclusionCullParams) == 272, "GpuOcclusionCullParams must be 272 bytes");
+
+// Matches `OcclusionCullPushConstants` in `OcclusionCulling.slang`.
+struct OcclusionCullPushConstants {
+    u32 ParamsBufferBindless = 0;
+    u32 InstanceBufferBindless = 0;
+    u32 IndirectBufferBindless = 0;
+    u32 CountBufferBindless = 0;
+    u32 VisibilityBufferBindless = 0;
+    u32 HiZBufferBindless = 0;
+    u32 StatsBufferBindless = 0;
+    u32 Phase = 0;
+};
+static_assert(sizeof(OcclusionCullPushConstants) == 32, "OcclusionCullPushConstants must be 32 bytes");
+
+// Matches `HiZBuildPushConstants` in `OcclusionCulling.slang`.
+struct HiZBuildPushConstants {
+    u32 SourceDepthBindless = 0;
+    u32 HiZBufferBindless = 0;
+    u32 SourceOffset = 0;
+    u32 TargetOffset = 0;
+    std::array<u32, 2> SourceSize{1u, 1u};
+    std::array<u32, 2> TargetSize{1u, 1u};
+    u32 Mode = 0;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
+};
+static_assert(sizeof(HiZBuildPushConstants) == 48, "HiZBuildPushConstants must be 48 bytes");
+
 struct ShadowPushConstants {
     core::Mat4 LightViewProj{1.0f};
     u32 InstanceBufferBindless = 0;

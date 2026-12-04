@@ -44,6 +44,7 @@ add_executable(plana_tests
     TestMotionBlur.cpp
     TestMotionHistory.cpp
     TestMotionMatching.cpp
+    TestOcclusionCulling.cpp
     TestParticles.cpp
     TestPbrAndRenderM3.cpp
     TestPhysicsJolt.cpp
