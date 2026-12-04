@@ -8,6 +8,7 @@
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <thread>
+#include <utility>
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
@@ -129,6 +130,25 @@ void Runtime::SetSimulationPaused(bool Paused) noexcept {
 
 bool Runtime::IsSimulationPaused() const noexcept {
     return Self->SimulationPaused;
+}
+
+void Runtime::SetRebuildRestartAvailable(bool Available) noexcept {
+    Self->RebuildRestartAvailable = Available;
+    if (!Available) {
+        Self->RebuildRestartRequested = false;
+    }
+}
+
+bool Runtime::IsRebuildRestartAvailable() const noexcept {
+    return Self->RebuildRestartAvailable;
+}
+
+void Runtime::RequestRebuildRestart() noexcept {
+    Self->RebuildRestartRequested = Self->RebuildRestartAvailable;
+}
+
+bool Runtime::TakeRebuildRestartRequest() noexcept {
+    return std::exchange(Self->RebuildRestartRequested, false);
 }
 
 void Runtime::RequestSimulationStep(u32 Ticks) noexcept {

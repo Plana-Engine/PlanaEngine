@@ -21,6 +21,8 @@ struct DevToolsConfig {
     bool ShowInspector = true;
     bool ShowTuning = true;
     bool ShowDiagnostics = true;
+    // AI chat (Enter opens it): a local Claude Code CLI connected to this engine's MCP bridge.
+    bool ShowAiChat = true;
     // Game project registry used for scene handoff (cmake/PlanaGameProject.cmake). Empty = `projects.json`
     // next to the running executable.
     std::string ProjectRegistryPath;

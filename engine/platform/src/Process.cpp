@@ -1,16 +1,24 @@
 #include "plana/platform/Process.h"
 
 #include <cstddef>
+#include <cstdlib>
 #include <format>
 
 #if defined(_WIN32)
 #include <Windows.h>
+// After Windows.h, which it needs.
+#include <shellapi.h>
 #else
 #include <spawn.h>
 #include <sys/types.h>
+#include <unistd.h>
 
 #include <cerrno>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <system_error>
 
 // POSIX-mandated global (unistd.h); its name is not ours to choose.
 // NOLINTNEXTLINE(readability-identifier-naming)
@@ -70,7 +78,60 @@ namespace {
     return Out;
 }
 
+[[nodiscard]] std::string WideToUtf8(std::wstring_view Text) {
+    if (Text.empty()) {
+        return {};
+    }
+    const int Needed =
+        WideCharToMultiByte(CP_UTF8, 0, Text.data(), static_cast<int>(Text.size()), nullptr, 0, nullptr, nullptr);
+    std::string Out(static_cast<std::size_t>(Needed), '\0');
+    (void)WideCharToMultiByte(
+        CP_UTF8,
+        0,
+        Text.data(),
+        static_cast<int>(Text.size()),
+        Out.data(),
+        Needed,
+        nullptr,
+        nullptr
+    );
+    return Out;
+}
+
 }  // namespace
+
+std::uint32_t GetCurrentProcessIdentifier() noexcept {
+    return static_cast<std::uint32_t>(GetCurrentProcessId());
+}
+
+std::string GetCurrentExecutablePath() {
+    std::wstring Buffer(MAX_PATH, L'\0');
+    for (;;) {
+        const DWORD Length = GetModuleFileNameW(nullptr, Buffer.data(), static_cast<DWORD>(Buffer.size()));
+        if (Length == 0) {
+            return {};
+        }
+        if (Length < Buffer.size()) {
+            Buffer.resize(Length);
+            return WideToUtf8(Buffer);
+        }
+        Buffer.resize(Buffer.size() * 2u);
+    }
+}
+
+std::vector<std::string> GetCurrentProcessArguments() {
+    int Count = 0;
+    LPWSTR* Arguments = CommandLineToArgvW(GetCommandLineW(), &Count);
+    std::vector<std::string> Out;
+    if (Arguments == nullptr) {
+        return Out;
+    }
+    for (int Index = 1; Index < Count; ++Index) {
+        Out.push_back(WideToUtf8(Arguments[Index]));
+    }
+    LocalFree(static_cast<HLOCAL>(Arguments));
+    return Out;
+}
 
 bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& OutError) {
     if (Request.ExecutablePath.empty()) {
@@ -110,6 +171,36 @@ bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& Out
 
 #else
 
+std::uint32_t GetCurrentProcessIdentifier() noexcept {
+    return static_cast<std::uint32_t>(getpid());
+}
+
+std::string GetCurrentExecutablePath() {
+    std::error_code Error;
+    const std::filesystem::path Path = std::filesystem::read_symlink("/proc/self/exe", Error);
+    return Error ? std::string{} : Path.string();
+}
+
+std::vector<std::string> GetCurrentProcessArguments() {
+    std::ifstream Stream("/proc/self/cmdline", std::ios::binary);
+    const std::string Data((std::istreambuf_iterator<char>(Stream)), std::istreambuf_iterator<char>());
+    std::vector<std::string> Out;
+    std::size_t Start = 0;
+    bool First = true;
+    while (Start < Data.size()) {
+        std::size_t End = Data.find('\0', Start);
+        if (End == std::string::npos) {
+            End = Data.size();
+        }
+        if (!First) {
+            Out.emplace_back(Data.substr(Start, End - Start));
+        }
+        First = false;
+        Start = End + 1u;
+    }
+    return Out;
+}
+
 bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& OutError) {
     if (Request.ExecutablePath.empty()) {
         OutError = "executable path is empty";
@@ -136,5 +227,22 @@ bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& Out
 }
 
 #endif
+
+std::string ReadEnvironmentVariable(std::string_view Name) {
+    const std::string NameString(Name);
+#if defined(_WIN32)
+    char* Buffer = nullptr;
+    std::size_t Length = 0;
+    if (_dupenv_s(&Buffer, &Length, NameString.c_str()) != 0 || Buffer == nullptr) {
+        return {};
+    }
+    std::string Value(Buffer);
+    std::free(Buffer);
+    return Value;
+#else
+    const char* Value = std::getenv(NameString.c_str());
+    return (Value != nullptr) ? std::string(Value) : std::string{};
+#endif
+}
 
 }  // namespace plana::platform

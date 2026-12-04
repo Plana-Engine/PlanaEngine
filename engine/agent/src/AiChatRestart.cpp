@@ -1,0 +1,198 @@
+#include "plana/agent/AiChatRestart.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <nlohmann/json.hpp>
+#include <sstream>
+#include <system_error>
+
+#include "plana/core/CanonicalJson.h"
+#include "plana/platform/ChildProcess.h"
+
+namespace plana::agent {
+
+namespace {
+
+// Compiler errors come at the end of a failed build; this much is enough for the AI to find them.
+constexpr std::size_t MaxLogTailLines = 60;
+constexpr std::size_t MaxLogTailCharacters = 6000;
+
+[[nodiscard]] std::optional<nlohmann::json> ReadJsonFile(const std::filesystem::path& Path) {
+    std::ifstream Stream(Path, std::ios::binary);
+    if (!Stream.is_open()) {
+        return std::nullopt;
+    }
+    std::stringstream Text;
+    Text << Stream.rdbuf();
+    nlohmann::json Root = nlohmann::json::parse(Text.str(), nullptr, false);
+    if (!Root.is_object()) {
+        return std::nullopt;
+    }
+    return Root;
+}
+
+[[nodiscard]] std::string ReadLogTail(const std::filesystem::path& Path) {
+    std::ifstream Stream(Path, std::ios::binary);
+    if (!Stream.is_open()) {
+        return {};
+    }
+    const std::string Data((std::istreambuf_iterator<char>(Stream)), std::istreambuf_iterator<char>());
+    std::size_t Start = Data.size();
+    std::size_t Lines = 0;
+    while (Start > 0 && Lines <= MaxLogTailLines && Data.size() - Start < MaxLogTailCharacters) {
+        --Start;
+        if (Data[Start] == '\n') {
+            ++Lines;
+        }
+    }
+    if (Start > 0) {
+        ++Start;  // begin after the newline that ended the scan
+    }
+    std::string Tail = Data.substr(Start);
+    std::erase(Tail, '\r');
+    return Tail;
+}
+
+}  // namespace
+
+std::vector<std::string> ReplaceSceneArgument(std::vector<std::string> Arguments, std::string_view ScenePath) {
+    std::vector<std::string> Out;
+    Out.reserve(Arguments.size() + 2u);
+    for (std::size_t Index = 0; Index < Arguments.size(); ++Index) {
+        if (Arguments[Index] == "--scene") {
+            ++Index;  // drop the value too
+            continue;
+        }
+        Out.push_back(std::move(Arguments[Index]));
+    }
+    if (!ScenePath.empty()) {
+        Out.emplace_back("--scene");
+        Out.emplace_back(ScenePath);
+    }
+    return Out;
+}
+
+std::vector<std::string> RebuildTargetsForExecutable(std::string_view ExecutableStem) {
+    std::vector<std::string> Targets{"plana_cli"};
+    if (!ExecutableStem.empty() && ExecutableStem != "plana") {
+        Targets.insert(Targets.begin(), std::string(ExecutableStem));
+    }
+    return Targets;
+}
+
+std::string FindBuildDirectory(std::string_view Start) {
+    std::error_code Error;
+    for (std::filesystem::path Directory(Start); !Directory.empty(); Directory = Directory.parent_path()) {
+        if (std::filesystem::is_regular_file(Directory / "CMakeCache.txt", Error)) {
+            return Directory.string();
+        }
+        if (Directory == Directory.parent_path()) {
+            break;
+        }
+    }
+    return {};
+}
+
+bool WriteAiChatRestartPlan(std::string_view PlanPath, const AiChatRestartPlan& Plan, std::string& OutError) {
+    const platform::ProcessLaunchRequest Relaunch{.ExecutablePath = Plan.Executable, .Arguments = Plan.Arguments};
+    std::string ArgumentLine = platform::BuildWindowsCommandLine(Relaunch);
+    // BuildWindowsCommandLine starts with the quoted executable; the script passes only the arguments.
+    ArgumentLine.erase(0, platform::QuoteWindowsCommandLineArgument(Plan.Executable).size());
+    if (!ArgumentLine.empty() && ArgumentLine.front() == ' ') {
+        ArgumentLine.erase(0, 1);
+    }
+    const nlohmann::json Root = {
+        {"wait_process_id", Plan.WaitProcessId},
+        {"build_directory", Plan.BuildDirectory},
+        {"targets", Plan.Targets},
+        {"executable", Plan.Executable},
+        {"arguments", Plan.Arguments},
+        {"argument_line", ArgumentLine},
+        {"working_directory", Plan.WorkingDirectory},
+        {"log_path", Plan.LogPath},
+        {"result_path", Plan.ResultPath},
+        {"scene_path", Plan.ScenePath},
+    };
+    const std::filesystem::path Path(PlanPath);
+    std::error_code Error;
+    if (Path.has_parent_path()) {
+        std::filesystem::create_directories(Path.parent_path(), Error);
+    }
+    std::filesystem::remove(Plan.ResultPath, Error);
+    std::ofstream Stream(Path, std::ios::binary | std::ios::trunc);
+    if (!Stream.is_open()) {
+        OutError = std::format("cannot write restart plan '{}'", Path.string());
+        return false;
+    }
+    Stream << core::ToCanonicalJsonText(Root);
+    return static_cast<bool>(Stream);
+}
+
+platform::ProcessLaunchRequest BuildRebuildRestartLaunchRequest(
+    std::string_view RepositoryRoot,
+    std::string_view PlanPath
+) {
+    const std::filesystem::path Scripts = std::filesystem::path(RepositoryRoot) / "scripts";
+    platform::ProcessLaunchRequest Request;
+#if defined(_WIN32)
+    Request.ExecutablePath = platform::FindExecutableOnPath("powershell.exe");
+    Request.Arguments = {
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        (Scripts / "rebuild_and_restart.ps1").string(),
+        "-PlanPath",
+        std::string(PlanPath),
+    };
+#else
+    Request.ExecutablePath = platform::FindExecutableOnPath("sh");
+    Request.Arguments = {(Scripts / "rebuild_and_restart.sh").string(), std::string(PlanPath)};
+#endif
+    return Request;
+}
+
+std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPath) {
+    const std::optional<nlohmann::json> Plan = ReadJsonFile(std::filesystem::path(PlanPath));
+    if (!Plan.has_value()) {
+        return std::nullopt;
+    }
+    const std::filesystem::path ResultPath(Plan->value("result_path", ""));
+    const std::optional<nlohmann::json> Result = ResultPath.empty() ? std::nullopt : ReadJsonFile(ResultPath);
+    if (!Result.has_value()) {
+        return std::nullopt;
+    }
+    AiChatRestartInfo Info;
+    Info.BuildExitCode = Result->value("build_exit_code", -1);
+    Info.ScenePath = Plan->value("scene_path", "");
+    if (Info.BuildExitCode != 0) {
+        Info.BuildLogTail = ReadLogTail(std::filesystem::path(Plan->value("log_path", "")));
+    }
+    std::error_code Error;
+    std::filesystem::remove(ResultPath, Error);
+    std::filesystem::remove(std::filesystem::path(PlanPath), Error);
+    return Info;
+}
+
+std::string BuildAiChatRestartMessage(const AiChatRestartInfo& Info) {
+    const std::string Scene = Info.ScenePath.empty() ? std::string("an empty scene") : Info.ScenePath;
+    if (Info.BuildExitCode == 0) {
+        return std::format(
+            "The rebuild succeeded and the engine restarted in {} (the scene starts from its saved file). Check your "
+            "change in the running game and tell the person the result.",
+            Scene
+        );
+    }
+    return std::format(
+        "The rebuild FAILED (exit code {}), so the previous executable restarted in {}. Fix the errors, then call "
+        "engine_rebuild_restart again. End of the build output:\n{}",
+        Info.BuildExitCode,
+        Scene,
+        Info.BuildLogTail.empty() ? std::string("(no build output)") : Info.BuildLogTail
+    );
+}
+
+}  // namespace plana::agent

@@ -1,0 +1,459 @@
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "TestTemporaryPath.h"
+#include "plana/agent/AiChatRestart.h"
+#include "plana/agent/AiChatSession.h"
+#include "plana/platform/ChildProcess.h"
+
+// tests/CMakeLists.txt passes the built fake agent's path; the fallback only serves tools that parse this file alone.
+#if !defined(PLANA_TEST_FAKE_ACP_AGENT_PATH)
+#define PLANA_TEST_FAKE_ACP_AGENT_PATH "plana_test_fake_acp_agent"
+#endif
+#if !defined(PLANA_TEST_CONTENT_DIR)
+#define PLANA_TEST_CONTENT_DIR "content"
+#endif
+
+namespace {
+
+using plana::agent::AiChatEntry;
+using plana::agent::AiChatEntryKind;
+
+// Polls until Condition holds or about 15 seconds pass (CI machines can be slow to start a process).
+bool PollUntil(plana::agent::AiChatSession& Session, const std::function<bool()>& Condition) {
+    for (int Attempt = 0; Attempt < 1500; ++Attempt) {
+        (void)Session.Poll();
+        if (Condition()) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+}
+
+std::vector<AiChatEntry> EntriesOfKind(const plana::agent::AiChatSession& Session, AiChatEntryKind Kind) {
+    std::vector<AiChatEntry> Matches;
+    std::ranges::copy_if(Session.GetEntries(), std::back_inserter(Matches), [Kind](const AiChatEntry& Entry) {
+        return Entry.Kind == Kind;
+    });
+    return Matches;
+}
+
+std::size_t IndexOfLastPermissionRequest(const plana::agent::AiChatSession& Session) {
+    const std::vector<AiChatEntry>& Entries = Session.GetEntries();
+    for (std::size_t Index = Entries.size(); Index > 0; --Index) {
+        if (Entries[Index - 1u].Kind == AiChatEntryKind::PermissionRequest) {
+            return Index - 1u;
+        }
+    }
+    return Entries.size();
+}
+
+plana::agent::AiChatConfig MakeFakeConfig(std::vector<std::string> ExtraArguments = {}) {
+    std::vector<std::string> Command{PLANA_TEST_FAKE_ACP_AGENT_PATH};
+    Command.insert(Command.end(), ExtraArguments.begin(), ExtraArguments.end());
+    plana::agent::AiChatConfig Config;
+    Config.Agent = plana::agent::AiChatAgentConfig{
+        .Id = "fake",
+        .DisplayName = "Fake Agent",
+        .Commands = {{"plana_no_such_agent_command"}, std::move(Command)},
+        .PreferredModeIds = {"acceptEdits"},
+        .SetupHint = "Install the fake agent.",
+    };
+    Config.WorkingDirectory = std::filesystem::current_path().string();
+    Config.McpServers = {plana::agent::MakeEngineMcpServer("C:/Plana/bin/plana.exe", 45123)};
+    return Config;
+}
+
+}  // namespace
+
+TEST_CASE("AI chat offers Claude Code, Codex and Gemini and reads extra agents from a file", "[agent][ai_chat]") {
+    const std::vector<plana::agent::AiChatAgentConfig> Builtin = plana::agent::GetBuiltinAiChatAgents();
+    REQUIRE(Builtin.size() == 3u);
+    CHECK(Builtin[0].Id == "claude");
+    CHECK(Builtin[1].Id == "codex");
+    CHECK(Builtin[2].Id == "gemini");
+    CHECK(Builtin[2].Commands.front() == std::vector<std::string>{"gemini", "--acp"});
+
+    const std::filesystem::path Path = plana::test::MakeUniqueTemporaryPath("ai_chat_agents", ".json");
+    std::ofstream(Path) << R"json({"agents": [
+        {"id": "gemini", "display_name": "Gemini (local build)", "commands": [["node", "gemini.js", "--acp"]]},
+        {"id": "my_agent", "commands": [["my-agent", "--acp"]], "preferred_mode_ids": ["auto"]}
+    ]})json";
+    std::string Error;
+    const std::vector<plana::agent::AiChatAgentConfig> Agents = plana::agent::LoadAiChatAgents(Path.string(), Error);
+    CHECK(Error.empty());
+    REQUIRE(Agents.size() == 4u);
+    CHECK(Agents[2].DisplayName == "Gemini (local build)");
+    CHECK(Agents[2].Commands.front() == std::vector<std::string>{"node", "gemini.js", "--acp"});
+    CHECK(Agents[3].Id == "my_agent");
+    CHECK(Agents[3].DisplayName == "my_agent");
+    CHECK(Agents[3].PreferredModeIds == std::vector<std::string>{"auto"});
+
+    std::ofstream(Path) << R"({"agents": [{"id": "no_command"}]})";
+    Error.clear();
+    CHECK(plana::agent::LoadAiChatAgents(Path.string(), Error).size() == 3u);
+    CHECK(Error.find("commands") != std::string::npos);
+    std::filesystem::remove(Path);
+
+    Error.clear();
+    CHECK(plana::agent::LoadAiChatAgents(Path.string(), Error).size() == 3u);  // no file: built-in agents only
+    CHECK(Error.empty());
+}
+
+TEST_CASE("AI chat hides its context lines when a conversation is replayed", "[agent][ai_chat]") {
+    using plana::agent::StripAiChatContextLines;
+    CHECK(StripAiChatContextLines("[Plana DevTools] game=a; scene=b\n\n블럭을 쌓아 줘") == "블럭을 쌓아 줘");
+    CHECK(
+        StripAiChatContextLines("[Plana DevTools instructions] Be brief.\n\n[Plana DevTools] game=a\n\nhello") ==
+        "hello"
+    );
+    CHECK(StripAiChatContextLines("plain text") == "plain text");
+    CHECK(StripAiChatContextLines("[Plana DevTools] only a header").empty());
+}
+
+TEST_CASE("AI chat turns ACP messages into chat entries", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    const auto Chunk = [&](const std::string& Text) {
+        nlohmann::json Message = nlohmann::json::parse(
+            R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{)"
+            R"("sessionUpdate":"agent_message_chunk","content":{"type":"text"}}}})"
+        );
+        Message["params"]["update"]["content"]["text"] = Text;
+        Session.ApplyOutputLine(Message.dump());
+    };
+    Chunk("안녕");
+    Chunk("하세요");
+    REQUIRE(EntriesOfKind(Session, AiChatEntryKind::Assistant).size() == 1u);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant)[0].Text == "안녕하세요");
+
+    Session.ApplyOutputLine(
+        R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call",)"
+        R"("toolCallId":"t9","title":"mcp__plana__entity_patch","status":"pending","rawInput":{"uuid":"u"}}}})"
+    );
+    Session.ApplyOutputLine(
+        R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{)"
+        R"("sessionUpdate":"tool_call_update","toolCallId":"t9","status":"failed","rawOutput":"no such entity"}}})"
+    );
+    // A second terminal update for the same call adds nothing.
+    Session.ApplyOutputLine(
+        R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{)"
+        R"("sessionUpdate":"tool_call_update","toolCallId":"t9","status":"failed"}}})"
+    );
+    const std::vector<AiChatEntry> Calls = EntriesOfKind(Session, AiChatEntryKind::ToolCall);
+    REQUIRE(Calls.size() == 1u);
+    CHECK(Calls[0].Text == "engine: entity_patch");
+    CHECK(Calls[0].Detail == R"({"uuid":"u"})");
+    const std::vector<AiChatEntry> Results = EntriesOfKind(Session, AiChatEntryKind::ToolResult);
+    REQUIRE(Results.size() == 1u);
+    CHECK(Results[0].Text == "engine: entity_patch");
+    CHECK(Results[0].IsError);
+    CHECK(Results[0].Detail == "no such entity");
+
+    // Text after a tool call starts a new reply entry.
+    Chunk("끝");
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).size() == 2u);
+
+    const std::size_t Count = Session.GetEntries().size();
+    Session.ApplyOutputLine("not json at all");  // agent log noise on stdout is not a chat entry
+    CHECK(Session.GetEntries().size() == Count);
+}
+
+TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    std::string Error;
+    plana::agent::AiChatConfig Config = MakeFakeConfig();
+    Config.Instructions = "Be brief.";
+    REQUIRE(Session.Start(Config, Error));
+    REQUIRE(Session.Send("블럭을 쌓아 줘", "[Plana DevTools] scene=engine://scenes/a.scene.json"));
+    CHECK(Session.IsBusy());  // queued until the conversation is open
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    CHECK(Session.GetAgentTitle() == "Fake Agent 1.0");
+    CHECK(Session.GetSessionId() == "fake-session-1");
+    REQUIRE(Session.GetModes().size() == 2u);
+    CHECK(Session.GetCurrentModeId() == "acceptEdits");  // the preferred mode was picked
+
+    const std::vector<AiChatEntry> Users = EntriesOfKind(Session, AiChatEntryKind::User);
+    REQUIRE(Users.size() == 1u);
+    CHECK(Users[0].Text == "블럭을 쌓아 줘");  // instructions and context header go to the AI only
+    const std::vector<AiChatEntry> Replies = EntriesOfKind(Session, AiChatEntryKind::Assistant);
+    REQUIRE(Replies.size() == 1u);
+    CHECK(
+        Replies[0].Text ==
+        "Echo: [Plana DevTools instructions] Be brief.\n\n[Plana DevTools] scene=engine://scenes/a.scene.json\n\n"
+        "블럭을 쌓아 줘"
+    );
+    REQUIRE(EntriesOfKind(Session, AiChatEntryKind::ToolCall).size() == 1u);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolCall)[0].Text == "engine: world_query");
+    REQUIRE(EntriesOfKind(Session, AiChatEntryKind::ToolResult).size() == 1u);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolResult)[0].Detail == R"({"entity_count": 3})");
+
+    // The second turn carries no instructions; the agent got the engine MCP server and the working directory.
+    REQUIRE(Session.Send("show setup"));
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    const nlohmann::json Setup = nlohmann::json::parse(EntriesOfKind(Session, AiChatEntryKind::Assistant).back().Text);
+    CHECK(Setup["cwd"] == Config.WorkingDirectory);
+    REQUIRE(Setup["mcpServers"].size() == 1u);
+    CHECK(Setup["mcpServers"][0]["name"] == "plana");
+    CHECK(Setup["mcpServers"][0]["command"] == "C:/Plana/bin/plana.exe");
+    CHECK(Setup["mcpServers"][0]["args"] == nlohmann::json::array({"--mcp", "--connect-port", "45123"}));
+    CHECK(Setup["mcpServers"][0]["env"] == nlohmann::json::array());
+
+    Session.SetMode("default");
+    REQUIRE(PollUntil(Session, [&] {
+        return Session.GetCurrentModeId() == "default";
+    }));
+
+    // Stop button: session/cancel ends a turn that would otherwise never finish.
+    REQUIRE(Session.Send("wait for me"));
+    REQUIRE(PollUntil(Session, [&] {
+        return Session.IsBusy();
+    }));
+    Session.Interrupt();
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    CHECK(Session.GetEntries().back().Text == "Stopped");
+
+    REQUIRE(Session.Send("fail now"));
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    CHECK(Session.GetEntries().back().Kind == AiChatEntryKind::Error);
+    CHECK(Session.GetEntries().back().Text == "Fake failure");
+
+    // The agent exiting is reported with its last log lines, and the session stops.
+    REQUIRE(Session.Send("please exit"));
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsRunning();
+    }));
+    const std::vector<AiChatEntry> Statuses = EntriesOfKind(Session, AiChatEntryKind::Status);
+    CHECK(Statuses.back().Text.find("Fake Agent exited (code 3)") != std::string::npos);
+    CHECK(Session.GetEntries().back().Detail.find("fake agent: ready") != std::string::npos);
+    CHECK_FALSE(Session.Send("anyone there?"));
+}
+
+TEST_CASE("AI chat shows the agent's permission options and sends the chosen one", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    std::string Error;
+    REQUIRE(Session.Start(MakeFakeConfig(), Error));
+
+    REQUIRE(Session.Send("ask before running"));
+    REQUIRE(PollUntil(Session, [&] {
+        return Session.IsWaitingForPermission();
+    }));
+    std::vector<AiChatEntry> Requests = EntriesOfKind(Session, AiChatEntryKind::PermissionRequest);
+    REQUIRE(Requests.size() == 1u);
+    CHECK(Requests[0].Text == "Run echo hi");
+    CHECK(Requests[0].Detail == "echo hi");
+    REQUIRE(Requests[0].Choices.size() == 3u);
+    CHECK(Requests[0].Choices[1].Kind == plana::agent::AiChatPermissionKind::AllowAlways);
+    CHECK(Session.IsBusy());
+
+    Session.AnswerPermission(IndexOfLastPermissionRequest(Session), "no-such-option");  // ignored
+    CHECK(Session.IsWaitingForPermission());
+    Session.AnswerPermission(IndexOfLastPermissionRequest(Session), "allow-always");
+    CHECK_FALSE(Session.IsWaitingForPermission());
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::PermissionRequest)[0].AnswerName == "Always allow");
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).back().Text == "chose allow-always");
+
+    // Stopping while the agent waits for an answer cancels the request too.
+    REQUIRE(Session.Send("ask again"));
+    REQUIRE(PollUntil(Session, [&] {
+        return Session.IsWaitingForPermission();
+    }));
+    Session.Interrupt();
+    CHECK_FALSE(Session.IsWaitingForPermission());
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    Requests = EntriesOfKind(Session, AiChatEntryKind::PermissionRequest);
+    REQUIRE(Requests.size() == 2u);
+    CHECK(Requests[1].AnswerName == "Cancelled");
+    CHECK(Session.GetEntries().back().Text == "Stopped");
+}
+
+TEST_CASE("AI chat continues a saved conversation and logs in when the agent asks", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    std::string Error;
+    plana::agent::AiChatConfig Config = MakeFakeConfig();
+    Config.ResumeSessionId = "fake-session-1";
+    REQUIRE(Session.Start(Config, Error));
+    REQUIRE(PollUntil(Session, [&] {
+        return !EntriesOfKind(Session, AiChatEntryKind::Assistant).empty() &&
+            Session.GetEntries().back().Text == "Continuing the conversation";
+    }));
+    const std::vector<AiChatEntry> Users = EntriesOfKind(Session, AiChatEntryKind::User);
+    REQUIRE(Users.size() == 1u);
+    CHECK(Users[0].Text == "earlier question");  // replayed, context header hidden
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant)[0].Text == "earlier answer");
+    CHECK(Session.GetSessionId() == "fake-session-1");
+    Session.Stop();
+
+    // An agent without session/load starts a new conversation, after logging in.
+    plana::agent::AiChatSession Fresh;
+    Config = MakeFakeConfig({"--no-load", "--require-login"});
+    Config.ResumeSessionId = "fake-session-1";
+    REQUIRE(Fresh.Start(Config, Error));
+    REQUIRE(Fresh.Send("hello"));
+    REQUIRE(PollUntil(Fresh, [&] {
+        return !Fresh.IsBusy();
+    }));
+    CHECK(EntriesOfKind(Fresh, AiChatEntryKind::Error).empty());
+    CHECK(EntriesOfKind(Fresh, AiChatEntryKind::Assistant).back().Text.ends_with("hello"));
+    CHECK(std::ranges::any_of(Fresh.GetEntries(), [](const AiChatEntry& Entry) {
+        return Entry.Text.find("cannot continue a saved conversation") != std::string::npos;
+    }));
+}
+
+TEST_CASE("AI chat explains how to set up an agent that is not installed", "[agent][ai_chat]") {
+    plana::agent::AiChatConfig Config = MakeFakeConfig();
+    Config.Agent.Commands = {{"plana_no_such_agent_command"}};
+    plana::agent::AiChatSession Session;
+    std::string Error;
+    CHECK_FALSE(Session.Start(Config, Error));
+    CHECK(Error == "Fake Agent was not found. Install the fake agent.");
+    CHECK_FALSE(Session.IsRunning());
+    REQUIRE_FALSE(Session.GetEntries().empty());
+    CHECK(Session.GetEntries().back().Kind == AiChatEntryKind::Error);
+}
+
+TEST_CASE("Child process can be killed while it waits for input", "[platform][ai_chat]") {
+    plana::platform::ChildProcess Process;
+    std::string Error;
+    REQUIRE(Process.Start({.ExecutablePath = PLANA_TEST_FAKE_ACP_AGENT_PATH, .Arguments = {}}, {}, Error));
+    CHECK(Process.IsRunning());
+    Process.Terminate();
+    CHECK_FALSE(Process.IsRunning());
+    CHECK_FALSE(Process.WriteLine("{}"));
+}
+
+TEST_CASE("AI chat restart keeps the arguments but reopens the current scene", "[agent][ai_chat]") {
+    using plana::agent::ReplaceSceneArgument;
+    CHECK(
+        ReplaceSceneArgument(
+            {"--devtools", "--scene", "old.scene.json", "--maximized"},
+            "game://scenes/new.scene.json"
+        ) == std::vector<std::string>{"--devtools", "--maximized", "--scene", "game://scenes/new.scene.json"}
+    );
+    CHECK(ReplaceSceneArgument({"--scene", "old.scene.json"}, "") == std::vector<std::string>{});
+    CHECK(ReplaceSceneArgument({}, "a.scene.json") == std::vector<std::string>{"--scene", "a.scene.json"});
+
+    CHECK(plana::agent::RebuildTargetsForExecutable("plana") == std::vector<std::string>{"plana_cli"});
+    CHECK(
+        plana::agent::RebuildTargetsForExecutable("third_person_sample") ==
+        std::vector<std::string>{"third_person_sample", "plana_cli"}
+    );
+
+    const std::filesystem::path BuildTree = plana::test::MakeUniqueTemporaryPath("ai_chat_build_tree");
+    std::filesystem::create_directories(BuildTree / "bin");
+    std::ofstream(BuildTree / "CMakeCache.txt") << "# cache\n";
+    CHECK(std::filesystem::path(plana::agent::FindBuildDirectory((BuildTree / "bin").string())) == BuildTree);
+    std::filesystem::remove_all(BuildTree);
+}
+
+TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][ai_chat]") {
+    const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath("ai_chat_restart");
+    std::filesystem::create_directories(Directory);
+    plana::agent::AiChatRestartPlan Plan;
+    Plan.Executable = "C:/Plana Engine/bin/third_person_sample.exe";
+    Plan.Arguments = {"--devtools", "--scene", "game://scenes/a b.scene.json"};
+    Plan.ScenePath = "game://scenes/a b.scene.json";
+    Plan.LogPath = (Directory / "rebuild.log").string();
+    Plan.ResultPath = (Directory / "restart_result.json").string();
+    const std::string PlanPath = (Directory / "restart_plan.json").string();
+    std::string Error;
+    REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan, Error));
+
+    std::ifstream PlanStream(PlanPath);
+    const nlohmann::json Written = nlohmann::json::parse(PlanStream);
+    PlanStream.close();
+    CHECK(Written["argument_line"] == R"(--devtools --scene "game://scenes/a b.scene.json")");
+    CHECK(Written["arguments"].size() == 3u);
+
+    // No result yet (the script has not run): nothing to report.
+    CHECK_FALSE(plana::agent::TakeAiChatRestartResult(PlanPath).has_value());
+
+    std::ofstream(Plan.LogPath) << "[1/2] Building\nGameModule.cpp(12): error C2065: 'Speed': undeclared identifier\n";
+    std::ofstream(Plan.ResultPath) << R"({"build_exit_code": 1})";
+    const std::optional<plana::agent::AiChatRestartInfo> Taken = plana::agent::TakeAiChatRestartResult(PlanPath);
+    REQUIRE(Taken.has_value());
+    const plana::agent::AiChatRestartInfo Info = Taken.value_or(plana::agent::AiChatRestartInfo{});
+    CHECK(Info.BuildExitCode == 1);
+    CHECK(Info.ScenePath == "game://scenes/a b.scene.json");
+    CHECK(Info.BuildLogTail.find("error C2065") != std::string::npos);
+    const std::string Message = plana::agent::BuildAiChatRestartMessage(Info);
+    CHECK(Message.find("FAILED") != std::string::npos);
+    CHECK(Message.find("error C2065") != std::string::npos);
+    CHECK_FALSE(plana::agent::TakeAiChatRestartResult(PlanPath).has_value());  // taken once
+
+    const std::string Success =
+        plana::agent::BuildAiChatRestartMessage({.BuildExitCode = 0, .ScenePath = "s.json", .BuildLogTail = {}});
+    CHECK(Success.find("succeeded") != std::string::npos);
+    std::filesystem::remove_all(Directory);
+}
+
+#if !defined(_WIN32)
+TEST_CASE("Rebuild and restart script builds, records the result and starts the engine again", "[agent][ai_chat]") {
+    const std::filesystem::path RepositoryRoot = std::filesystem::path(PLANA_TEST_CONTENT_DIR).parent_path();
+    const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath("ai_chat_restart_script");
+    std::filesystem::create_directories(Directory);
+    const std::filesystem::path Marker = Directory / "restarted.txt";
+
+    plana::agent::AiChatRestartPlan Plan;
+    Plan.WaitProcessId = 0;
+    Plan.BuildDirectory = Directory.string();
+    Plan.Targets = {"plana_cli"};
+    Plan.Executable = "/bin/sh";
+    Plan.Arguments = {"-c", "echo restarted > \"$0\"", Marker.string()};
+    Plan.WorkingDirectory = Directory.string();
+    Plan.LogPath = (Directory / "rebuild.log").string();
+    Plan.ResultPath = (Directory / "restart_result.json").string();
+    const std::string PlanPath = (Directory / "restart_plan.json").string();
+    std::string Error;
+    REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan, Error));
+
+    // A failing stand-in build: the script must still record the result and start the executable.
+    REQUIRE(setenv("PLANA_REBUILD_COMMAND", "echo 'fake.cpp(3): error C2143: boom'; exit 2", 1) == 0);
+    plana::platform::ChildProcess Script;
+    REQUIRE(Script.Start(plana::agent::BuildRebuildRestartLaunchRequest(RepositoryRoot.string(), PlanPath), {}, Error));
+    std::optional<int> ExitCode;
+    for (int Attempt = 0; Attempt < 1500 && !ExitCode.has_value(); ++Attempt) {
+        (void)Script.TakeOutputLines();
+        (void)Script.TakeErrorLines();
+        ExitCode = Script.GetExitCode();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    REQUIRE(unsetenv("PLANA_REBUILD_COMMAND") == 0);
+    REQUIRE(ExitCode == std::optional<int>(0));
+    for (int Attempt = 0; Attempt < 500 && !std::filesystem::exists(Marker); ++Attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    CHECK(std::filesystem::exists(Marker));
+
+    const std::optional<plana::agent::AiChatRestartInfo> Taken = plana::agent::TakeAiChatRestartResult(PlanPath);
+    REQUIRE(Taken.has_value());
+    const plana::agent::AiChatRestartInfo Info = Taken.value_or(plana::agent::AiChatRestartInfo{});
+    CHECK(Info.BuildExitCode == 2);
+    CHECK(Info.BuildLogTail.find("error C2143: boom") != std::string::npos);
+    std::filesystem::remove_all(Directory);
+}
+#endif

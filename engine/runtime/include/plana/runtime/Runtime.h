@@ -228,6 +228,15 @@ public:
     void RequestSimulationStep(u32 Ticks = 1) noexcept;
     [[nodiscard]] u32 GetPendingSimulationSteps() const noexcept;
 
+    // Rebuild and restart for the DevTools AI chat: a host that can rebuild and relaunch this process (the chat
+    // panel) marks itself available; the agent command `engine.rebuild_restart` then records a request that the
+    // host takes and carries out. Without a host the command fails, so headless and plain runs never quit by it.
+    void SetRebuildRestartAvailable(bool Available) noexcept;
+    [[nodiscard]] bool IsRebuildRestartAvailable() const noexcept;
+    void RequestRebuildRestart() noexcept;
+    // True once per request; clears it.
+    [[nodiscard]] bool TakeRebuildRestartRequest() noexcept;
+
     // Declarative .scene.json and Tuning management (auto-registers files for Hot Reload).
     [[nodiscard]] bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     // Writes the loaded scene file (re-read from disk; an empty scene after ClearWorldScene) with the recorded

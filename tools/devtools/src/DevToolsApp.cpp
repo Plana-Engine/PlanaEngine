@@ -15,14 +15,17 @@
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <span>
+#include <system_error>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
+#include "AiChatPanel.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/asset/AssetManager.h"
@@ -283,6 +286,30 @@ void ApplyDevToolsTheme(ImGuiStyle& Style) {
     Colors[ImGuiCol_TabActive] = ImVec4{0.22f, 0.35f, 0.54f, 1.00f};
 }
 
+// The default ImGui font has Latin glyphs only; merge a system font so Korean chat and scene text render. Only
+// glyphs missing from the default font come from it, so English UI text looks the same.
+void AddKoreanGlyphFont(ImGuiIO& Io) {
+#if defined(_WIN32)
+    const std::array<const char*, 1> Candidates{R"(C:\Windows\Fonts\malgun.ttf)"};
+#else
+    const std::array<const char*, 3> Candidates{
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
+    };
+#endif
+    std::error_code Error;
+    for (const char* Candidate : Candidates) {
+        if (std::filesystem::is_regular_file(Candidate, Error)) {
+            Io.Fonts->AddFontDefault();
+            ImFontConfig Merge;
+            Merge.MergeMode = true;
+            (void)Io.Fonts->AddFontFromFileTTF(Candidate, 13.0f, &Merge);
+            return;
+        }
+    }
+}
+
 }  // namespace
 
 struct DevToolsSession::ImplState {
@@ -320,6 +347,7 @@ struct DevToolsSession::ImplState {
     bool OpenHandoffPopup = false;
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
     std::array<char, 256> LoadPathBuffer{};
+    std::unique_ptr<AiChatPanel> ChatPanel;
 
     [[nodiscard]] std::string_view GetActiveGameModuleName() const noexcept {
         const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->GetGameModule() : nullptr;
@@ -937,6 +965,7 @@ struct DevToolsSession::ImplState {
             ImGui::MenuItem("Inspector", nullptr, &Config.ShowInspector);
             ImGui::MenuItem("Tuning & PostFX", nullptr, &Config.ShowTuning);
             ImGui::MenuItem("Diagnostics & RenderGraph", nullptr, &Config.ShowDiagnostics);
+            ImGui::MenuItem("AI Chat", "Enter", &Config.ShowAiChat);
             ImGui::EndMenu();
         }
 
@@ -973,6 +1002,7 @@ struct DevToolsSession::ImplState {
         ImGui::DockBuilderDockWindow("Inspector", RightId);
         ImGui::DockBuilderDockWindow("Tuning & PostFX", RightBottomId);
         ImGui::DockBuilderDockWindow("Diagnostics & RenderGraph", BottomId);
+        ImGui::DockBuilderDockWindow("AI Chat", BottomId);
         ImGui::DockBuilderFinish(DockspaceId);
     }
 
@@ -1244,6 +1274,12 @@ struct DevToolsSession::ImplState {
         if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F10, true)) {
             StepOneTick();
         }
+        // Enter outside a text field opens the AI chat with the cursor in its input line.
+        if (!Io.WantTextInput &&
+            (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) &&
+            ChatPanel != nullptr) {
+            ChatPanel->RequestInputFocus();
+        }
         if (PendingInjectedSaveKeyRelease) {
             Io.AddKeyEvent(ImGuiKey_S, false);
             Io.AddKeyEvent(ImGuiMod_Ctrl, false);
@@ -1283,6 +1319,7 @@ struct DevToolsSession::ImplState {
         DrawInspectorWindow();
         DrawTuningWindow();
         DrawDiagnosticsWindow();
+        DrawAiChatWindow();
 
         world::World& WorldRef = RuntimePtr->GetWorld();
         const u64 SelectedPacked = WorldRef.IsAlive(SelectedEntity) ? SelectedEntity.Pack64() : 0ULL;
@@ -1293,6 +1330,25 @@ struct DevToolsSession::ImplState {
         SyncImGuiTextures(DrawData);
         RuntimePtr->GetRenderer()->SetOverlayDrawList(BuildOverlayDrawList(DrawData));
         ++BuiltFrames;
+    }
+
+    void DrawAiChatWindow() {
+        if (ChatPanel == nullptr) {
+            return;
+        }
+        AiChatContextInfo Info;
+        Info.GameProject = std::string(GetActiveProjectName());
+        Info.ScenePath = RuntimePtr->GetLoadedScenePath();
+        Info.SimTick = RuntimePtr->GetStats().SimTicksExecuted;
+        Info.SimulationPaused = RuntimePtr->IsSimulationPaused();
+        world::World& WorldRef = RuntimePtr->GetWorld();
+        if (WorldRef.IsAlive(SelectedEntity)) {
+            Info.SelectedUuid = WorldRef.GetUuid(SelectedEntity).ToString();
+            if (const auto* EntityName = WorldRef.TryGet<world::NameComponent>(SelectedEntity); EntityName != nullptr) {
+                Info.SelectedName = EntityName->Name;
+            }
+        }
+        ChatPanel->Draw(Config.ShowAiChat, Info);
     }
 
     void OnInputStage() {
@@ -1385,6 +1441,8 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     Io.BackendRendererName = "plana_overlay2d_bindless";
 
     ApplyDevToolsTheme(ImGui::GetStyle());
+    AddKoreanGlyphFont(Io);
+    Impl->ChatPanel = std::make_unique<AiChatPanel>(TargetRuntime);
 
     rhi::Device& Device = TargetRuntime.GetRenderer()->GetDevice();
     Impl->UiLinearSampler = Device.CreateSampler(
@@ -1442,6 +1500,11 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
 void DevToolsSession::Shutdown() {
     if (!Impl || !Impl->Initialized) {
         return;
+    }
+
+    if (Impl->ChatPanel != nullptr) {
+        Impl->ChatPanel->Shutdown();
+        Impl->ChatPanel.reset();
     }
 
     if (Impl->RuntimePtr != nullptr) {

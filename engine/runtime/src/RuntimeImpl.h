@@ -118,6 +118,8 @@ struct Runtime::Impl {
     bool SimulationPaused = false;
     // Fixed ticks still to run at normal speed while paused (RequestSimulationStep).
     u32 PendingSimulationSteps = 0;
+    bool RebuildRestartAvailable = false;
+    bool RebuildRestartRequested = false;
     bool InRenderSync = false;
 
     // Previous presented frame's transforms / palettes / morph weights for TAA motion vectors.

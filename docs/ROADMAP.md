@@ -328,17 +328,24 @@ flowchart TB
 **목표**: 게임을 플레이하다가 DevTools에서 `Enter`를 누르면 바로 AI와 대화하고, AI가 실행 중인 게임을 보고 고치며(월드 편집·튜닝·캡처), 필요하면 C++ 코드를 고쳐 다시 빌드한 뒤 같은 대화로 이어서 작업합니다. 이것이 프라나 엔진의 주 작업 방식이며, 사람이 코드를 직접 고치지 않는다는 전제(ARCHITECTURE 1장)를 사용자 화면까지 끌어옵니다. Stage 2 샘플을 이 방식으로 만들며 다듬습니다.
 
 - **후보 — 착수 시 재검토** (아래는 권장안이며 사용자 선택에 따라 바뀝니다)
-  - **AI 백엔드: 로컬 Claude Code를 엔진이 자식 프로세스로 실행**: DevTools가 `claude -p --input-format stream-json --output-format stream-json`을 띄우고, 이미 있는 MCP 원격 브리지(`plana --mcp --connect-port <포트>`)를 `--mcp-config`로 붙입니다. 그래서 AI는 MCP 도구로 실행 중인 게임을 조작하고, Claude Code 자체 도구로 저장소 코드를 고치고 빌드·테스트를 돌립니다. 인증은 사용자의 Claude 로그인(구독 한도 사용)이며 엔진은 API 키를 다루지 않습니다. 엔진 안에 LLM 호출·코드 편집 도구를 직접 만드는 안(Anthropic API 직접 호출)은 도구·권한·대화 저장을 모두 새로 만들어야 해서 택하지 않습니다.
+  - **AI 백엔드: 사용자의 로컬 AI 코딩 에이전트를 엔진이 자식 프로세스로 실행 (에이전트 중립)**: DevTools는 특정 회사의 CLI에 묶이지 않고 Agent Client Protocol(ACP, Zed 등 여러 편집기가 쓰는 공용 규약: 줄 단위 JSON-RPC)로 에이전트와 대화합니다. 기본 목록은 Claude Code(`claude-agent-acp` 어댑터), Codex/ChatGPT(`codex-acp` 어댑터), Gemini CLI(`gemini --acp`)이고, 실행 파일 옆 `ai_chat/agents.json`에 다른 ACP 에이전트를 더할 수 있습니다. 이미 있는 MCP 원격 브리지(`plana --mcp --connect-port <포트>`)를 ACP `mcpServers`로 넘기므로 어느 에이전트든 MCP 도구로 실행 중인 게임을 조작하고, 자기 도구로 저장소 코드를 고치고 빌드·테스트를 돌립니다. 인증은 각 에이전트의 사용자 로그인이며 엔진은 API 키를 다루지 않습니다. 엔진 안에 LLM 호출·코드 편집 도구를 직접 만드는 안은 도구·권한·대화 저장을 모두 새로 만들어야 해서 택하지 않습니다.
   - **채팅 UI (`plana::devtools`)**: 텍스트 입력 위젯이 포커스를 잡고 있지 않을 때 `Enter`는 화면 아래 채팅 입력줄을 열고, `Esc`는 닫습니다. 입력 중에는 게임 입력을 막습니다(지금의 `WantTextInput` 처리와 같음). 대화 기록 패널은 AI 답과 함께 AI가 부른 도구(예: `entity.patch`, 파일 수정, 빌드)를 한 줄씩 접어서 보여 주고, 중지 버튼으로 진행 중인 응답을 멈춥니다. 플레이 모드 오버레이(`F1`)와 편집 모드 모두에서 씁니다. 채팅 패널은 저작 UI가 아니므로 Scope Cap과 충돌하지 않습니다(월드 편집은 여전히 에이전트가 함).
-  - **AI에게 자동으로 주는 맥락**: 메시지마다 짧은 상태 머리말(열린 씬 경로, 선택한 엔티티 UUID·이름, 틱 번호, 일시정지 여부, 게임 프로젝트 이름, MCP 포트)을 붙입니다. 화면 캡처는 매번 보내지 않고 AI가 필요할 때 `render.capture`로 직접 찍습니다(토큰 절약). 엔진 규칙(`AGENTS.md`)은 Claude Code가 저장소에서 그대로 읽습니다.
-  - **권한**: 저장소 안 파일 수정과 빌드·테스트 명령, 엔진 MCP 도구는 묻지 않고 실행합니다. 그 밖의 명령(git push, 저장소 밖 파일, 삭제 등)은 DevTools 채팅에 승인/거절 버튼으로 묻습니다(Claude Code `--permission-prompt-tool`을 엔진 MCP 도구로 연결). 씬 저장은 지금 규칙대로 사람의 `Ctrl+S`·"저장해" 요청으로만 합니다.
-  - **코드 수정 → 재빌드 → 이어서 작업**: 실행 중인 exe는 링크할 수 없으므로, AI가 C++를 고친 뒤 새 에이전트 명령(재빌드 후 재시작)을 부르면 엔진은 AI의 현재 응답이 끝나기를 기다렸다가 재개 정보(씬, 카메라, 대화 세션 ID)를 VFS 쓰기 마운트에 저장하고 종료합니다. 별도 재시작 스크립트가 증분 빌드를 하고, 성공하면 새 exe를 같은 씬으로 띄우며, DevTools가 `claude --resume <세션 ID>`로 같은 대화를 다시 열고 "빌드 성공, 재시작됨"을 AI에게 알립니다. 빌드가 실패하면 이전 exe로 다시 띄우고 빌드 오류를 대화에 넣어 AI가 고치게 합니다. M10 Fast Restart 전까지는 씬을 처음 상태로 다시 불러오고, Fast Restart가 생기면 멈춘 자리에서 이어집니다.
-  - **대화 저장**: 대화 기록은 Claude Code가 관리하는 세션 파일에 남으므로 엔진을 껐다 켜도 이어 갈 수 있고, DevTools에는 "새 대화" 버튼을 둡니다.
+  - **AI에게 자동으로 주는 맥락**: 메시지마다 짧은 상태 머리말(열린 씬 경로, 선택한 엔티티 UUID·이름, 틱 번호, 일시정지 여부, 게임 프로젝트 이름, MCP 포트)을 붙입니다. 화면 캡처는 매번 보내지 않고 AI가 필요할 때 `render.capture`로 직접 찍습니다(토큰 절약). 엔진 규칙(`AGENTS.md`)은 에이전트가 저장소에서 그대로 읽습니다.
+  - **권한**: 에이전트가 묻는 동작(ACP `session/request_permission`)은 DevTools 채팅에 에이전트가 준 선택지 버튼(허용, 항상 허용, 거절 등)으로 묻습니다. 묻지 않고 할 범위는 에이전트의 세션 모드로 정하며, 채팅은 파일 수정을 묻지 않는 모드(Claude `acceptEdits` 등)를 먼저 고르고 창 위 모드 선택으로 바꿀 수 있습니다. 씬 저장은 지금 규칙대로 사람의 `Ctrl+S`·"저장해" 요청으로만 합니다.
+  - **코드 수정 → 재빌드 → 이어서 작업**: 실행 중인 exe는 링크할 수 없으므로, AI가 C++를 고친 뒤 새 에이전트 명령(재빌드 후 재시작)을 부르면 엔진은 AI의 현재 응답이 끝나기를 기다렸다가 재개 정보(씬, 카메라, 대화 세션 ID)를 VFS 쓰기 마운트에 저장하고 종료합니다. 별도 재시작 스크립트가 증분 빌드를 하고, 성공하면 새 exe를 같은 씬으로 띄우며, DevTools가 같은 대화를 다시 열고(ACP `session/load`, 없으면 `session/resume`) "빌드 성공, 재시작됨"을 AI에게 알립니다. 빌드가 실패하면 이전 exe로 다시 띄우고 빌드 오류를 대화에 넣어 AI가 고치게 합니다. M10 Fast Restart 전까지는 씬을 처음 상태로 다시 불러오고, Fast Restart가 생기면 멈춘 자리에서 이어집니다.
+  - **대화 저장**: 대화 기록은 에이전트가 관리하는 세션에 남으므로 엔진을 껐다 켜도 이어 갈 수 있고, DevTools에는 "새 대화" 버튼을 둡니다.
+- **진행**: 1단계(채팅)와 2단계(승인·재빌드 후 재시작)를 만들었고, 사용자 PC에서 실제로 써 본 결과로 다듬습니다.
+  - 채팅: DevTools `AI Chat` 창(`Enter`로 열고 입력줄에 커서, `Esc`로 게임 복귀, 에이전트·모드 선택, `Stop`·`New Chat`), `agent::AiChatSession`(ACP 클라이언트: 에이전트를 자식 프로세스로 실행, 응답 스트리밍·도구 호출/결과 표시·중지·종료 감지·로그인 요청 처리), `platform::ChildProcess`(stdin/stdout 파이프, Windows는 kill-on-close 잡 오브젝트·`.cmd` 실행), 채팅 전용 에이전트 서버(포트 자동) + 엔진 MCP 서버 자동 연결, 새 대화의 첫 메시지에 작업 안내, 메시지마다 상태 머리말, 고른 에이전트와 대화 ID를 실행 파일 옆 `ai_chat` 폴더에 저장해 다음 실행에서 이어 감, 한글 글꼴 병합(Windows 맑은 고딕).
+  - 승인: 에이전트가 묻는 동작은 채팅에 에이전트가 준 선택지 버튼으로 뜹니다.
+  - 에이전트 중립: Claude Code만 쓰던 stream-json 연결을 ACP로 바꿔 Claude Code·Codex(ChatGPT)·Gemini CLI와 `agents.json`의 다른 ACP 에이전트를 같은 코드로 씁니다. Gemini CLI는 2026년 6월부터 유료 Gemini API 키나 Gemini Code Assist Standard/Enterprise 라이선스로만 쓸 수 있습니다(Google AI Pro/Ultra 구독은 Antigravity CLI로 옮겨졌고, Antigravity CLI가 ACP를 지원하면 `agents.json`에 더합니다).
+  - 재빌드 후 재시작: AI가 C++를 고친 뒤 MCP `engine_rebuild_restart`를 부르면, 응답이 끝날 때 DevTools가 재시작 계획(`restart_plan.json`)을 쓰고 `scripts/rebuild_and_restart.ps1`(Windows, VS 개발자 셸 자동 진입)·`scripts/rebuild_and_restart.sh`를 띄운 뒤 종료합니다. 스크립트는 엔진 종료를 기다려 실행 중이던 실행 파일과 `plana_cli` 타깃을 빌드하고 결과를 남긴 뒤 같은 인자·같은 씬으로 다시 띄웁니다(실패해도 이전 실행 파일로). 다시 뜬 DevTools는 같은 대화를 이어 열고 빌드 결과(실패면 빌드 출력 끝부분)를 AI에게 보냅니다. Fast Restart 전까지 씬은 파일 상태로 다시 시작합니다.
+  - 검증: 가짜 ACP 에이전트(`plana_test_fake_acp_agent`)로 대화·도구 호출·모드 선택·승인 선택지·중지·실패·종료·이어 하기(대화 재생)·로그인 요청·설치 안내를 테스트하고, 재시작 스크립트(리눅스, 가짜 빌드)·결과 전달·`engine.rebuild_restart` 사용 조건도 테스트합니다. 실제 에이전트(어댑터 포함)와 Windows 화면·실제 재빌드는 사용자 PC에서 확인합니다.
 - **완료 조건 (Exit Criteria)**
   - 창 모드 DevTools에서 `Enter` → 입력 → AI 답이 흘러나오며 표시되고, AI가 MCP 도구로 바꾼 값이 다음 프레임 화면에 반영됨(사용자 손 확인 + 녹화 클립)
-  - Claude Code 대신 정해진 응답을 내는 가짜 프로세스로 채팅 패널의 스트림 해석·도구 호출 표시·중지·권한 질문을 검사하는 Headless 회귀 테스트 통과(CI에는 Claude 로그인 불필요)
+  - 실제 에이전트 대신 정해진 응답을 내는 가짜 ACP 에이전트로 채팅의 메시지 해석·도구 호출 표시·중지·권한 질문·이어 하기를 검사하는 Headless 회귀 테스트 통과(CI에는 AI 로그인 불필요)
   - 재빌드 후 재시작: 성공하면 같은 씬·같은 대화로 돌아오고, 실패하면 이전 exe로 돌아와 빌드 오류가 대화에 들어가는 흐름을 가짜 빌드 명령으로 검사하는 회귀 테스트 통과
-  - `claude`가 설치되지 않았거나 로그인하지 않았으면 채팅 패널에 설치·로그인 안내가 뜨고 게임은 그대로 동작
+  - 고른 에이전트가 설치되지 않았거나 로그인하지 않았으면 채팅 패널에 설치·로그인 안내가 뜨고 게임은 그대로 동작
+  - Claude Code·Codex·Gemini CLI 중 둘 이상으로 같은 작업(MCP로 값 바꾸기, C++ 수정 후 재빌드)을 해 보고 차이를 기록(사용자 손 확인)
 
 ---
 
@@ -539,5 +546,5 @@ flowchart TB
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **AI 채팅 1단계**: DevTools `Enter` 채팅 패널 + 로컬 Claude Code 연결(엔진 MCP 자동 연결)부터 만들고, 그다음 재빌드 후 재시작 흐름을 붙입니다. Stage 2 샘플 작업에 바로 씁니다.
+- **AI 채팅 실사용 점검**: 사용자 PC에서 DevTools `Enter` 채팅(Claude Code·Codex·Gemini CLI)·승인 버튼·재빌드 후 재시작을 써 보고 나온 문제를 고친 뒤, Stage 2 샘플 작업에 바로 씁니다.
 - **Stage 2 시작**: Stage 2 후보 중 첫 묶음(마네킹 선택, 발사 방식, 1인칭 카메라·마우스 잠금·조준점)을 정하고 Third Person Sample부터 만듭니다. Stage 2가 끝나면 그 결과로 M9 범위를 다시 정합니다.
