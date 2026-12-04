@@ -341,6 +341,7 @@ struct EvaluationWorkItem {
     ResolvedClipRef ActiveStateClip{};
     std::vector<ResolvedClipRef> MovingStateClips;
     f32 MovingStateSpeedMps = 0.0f;
+    f32 FallStartSec = 0.0f;
     bool ActiveStateLooping = false;
     bool ActiveStateExtractsRootMotion = false;
     std::string ActiveStateOnFinish;
@@ -810,8 +811,16 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     }
 }
 
+// On the tick a state starts: where its clip starts. A character already on the way down skips the take-off.
+f32 StateStartSec(const EvaluationWorkItem& Item) {
+    const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
+    const bool Falling =
+        Motion.HasPreviousEntity && Item.EntityWorldPosition.OffsetFrom(Motion.PreviousEntityWorld).y < -1e-3f;
+    return Falling ? Item.FallStartSec : 0.0f;
+}
+
 // On the tick a state starts: the moving clip whose first pose continues the feet shown, or -1 for the normal clip.
-i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 SafeDeltaSec) {
     constexpr f32 StepSec = 1.0f / 60.0f;
     const AnimationRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
@@ -831,8 +840,8 @@ i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         if (!Ref.Clip) {
             continue;
         }
-        SampleResolvedClip(*Item.Skeleton, Ref, 0.0f, false, Scratch.PoseA, Scratch, nullptr);
-        SampleResolvedClip(*Item.Skeleton, Ref, StepSec, false, Scratch.PoseB, Scratch, nullptr);
+        SampleResolvedClip(*Item.Skeleton, Ref, StartSec, false, Scratch.PoseA, Scratch, nullptr);
+        SampleResolvedClip(*Item.Skeleton, Ref, StartSec + StepSec, false, Scratch.PoseB, Scratch, nullptr);
         const f32 DistanceM =
             FootPoseDistanceM(Shown, MeasureFootPose(Item, Scratch.PoseB, Scratch.PoseA, StepSec, Scratch));
         if (DistanceM < BestDistanceM) {
@@ -979,7 +988,10 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     }
     // Moving one way and asked to go the other: a start from rest that has to turn first is not a turn-around.
     const bool Opposed = glm::dot(Animation.LocalMoveVelocity, Intent) < 0.0f;
-    if (!Run.TurnAround.Active && HasIntent && Opposed && Animation.LocomotionSpeedMps >= Settings.MinSpeedMps &&
+    // The clips turn upright: over crouched legs they would leave a planted foot out of reach.
+    const bool Crouching = Item.Crouch != nullptr && Item.Crouch->Enabled && Item.Crouch->Crouching;
+    if (!Run.TurnAround.Active && !Crouching && HasIntent && Opposed &&
+        Animation.LocomotionSpeedMps >= Settings.MinSpeedMps &&
         std::abs(IntentTurnRad) >= glm::radians(Settings.MinAngleDeg.Value)) {
         StartTurnAround(Item, IntentTurnRad, SafeDeltaSec);
     }
@@ -1741,6 +1753,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
     AnimationRuntimeComponent& Run = *Item.Carried;
     if (Foot == nullptr || !std::isfinite(Foot->PelvisHeightOffsetM)) {
         Run.Locomotion.PelvisOffsetM = 0.0f;
+        Run.Locomotion.PelvisReachM = 0.0f;
         return 0.0f;
     }
     const f32 LowestM = -(std::max(0.0f, Foot->MaxPelvisDropM) + 0.17f);
@@ -1748,6 +1761,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
     f32 OffsetM = std::clamp(Foot->PelvisHeightOffsetM, LowestM, HighestM);
     if (!HasFootPlacement(Item)) {
         Run.Locomotion.PelvisOffsetM = OffsetM;
+        Run.Locomotion.PelvisReachM = OffsetM;
         return OffsetM;
     }
     if (OffsetM < -1e-4f) {
@@ -1763,6 +1777,11 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
     }
     const f32 DeltaSec = MakeLocomotionFrame(Item).DeltaSec;
     if (DeltaSec > 0.0f) {
+        // The knee of the standing leg stays a little bent, so the hips rise less between the steps down a slope.
+        constexpr f32 RiseHalfLifeSec = 0.12f;
+        const f32 Held = std::exp2(-DeltaSec / RiseHalfLifeSec);
+        OffsetM = std::min(OffsetM, std::lerp(OffsetM, Run.Locomotion.PelvisReachM, Held));
+        Run.Locomotion.PelvisReachM = OffsetM;
         const f32 RiseM = VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y));
         const f32 ShownM = Run.Locomotion.PelvisOffsetM - RiseM;
         Run.Locomotion.PelvisOffsetM =
@@ -2188,13 +2207,14 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
         if (Landed && Run.StateMovingClip >= 0 && Run.PreviousLocalPoses.size() == Skeleton.Joints.size()) {
             MatchPhaseToShownPose(Item, SafeDeltaSec);
         }
-        Run.StateMovingClip = ChooseMovingStateClip(Item, SafeDeltaSec);
+        const f32 StartSec = StateStartSec(Item);
+        Run.StateMovingClip = ChooseMovingStateClip(Item, StartSec, SafeDeltaSec);
         Run.ActiveState = Animation.LocomotionState;
         Run.ActiveCustomStateName = (Animation.LocomotionState == LocomotionAnimationState::CustomState)
             ? Animation.CustomStateName
             : std::string{};
         Run.StateTransitionElapsed = 0.0f;
-        Run.StateLocalTimeSec = 0.0f;
+        Run.StateLocalTimeSec = StartSec;
         Run.HasPreviousRootSample = false;
     } else if (Animation.Playing && DeltaSec > 0.0f) {
         Run.StateTransitionElapsed += DeltaSec;
@@ -3135,6 +3155,7 @@ void AnimationSystem::Step(
                         Item.ActiveStateExtractsRootMotion = StIt->second.ExtractRootMotion;
                         Item.ActiveStateOnFinish = StIt->second.OnFinishState;
                         Item.MovingStateSpeedMps = StIt->second.MovingSpeedMps;
+                        Item.FallStartSec = StIt->second.FallStartSec;
                         for (const std::string& ClipPath : StIt->second.MovingClips) {
                             Item.MovingStateClips.push_back(Impl->ResolveClipWithRetarget(
                                 Assets,

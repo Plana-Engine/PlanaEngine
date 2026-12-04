@@ -179,6 +179,9 @@ nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
             Entry["moving_clips"] = Description.MovingClips;
             Entry["moving_speed_mps"] = Description.MovingSpeedMps;
         }
+        if (Description.FallStartSec > 0.0f) {
+            Entry["fall_start_sec"] = Description.FallStartSec;
+        }
         StatesObject[StateKey] = std::move(Entry);
     }
 
@@ -289,6 +292,7 @@ bool ParseProfileFromJson(
             Description.OnFinishState = StateValue.value("on_finish", std::string{});
             ReadClipList(StateValue, "moving_clips", Description.MovingClips);
             Description.MovingSpeedMps = StateValue.value("moving_speed_mps", Description.MovingSpeedMps);
+            Description.FallStartSec = std::max(0.0f, StateValue.value("fall_start_sec", Description.FallStartSec));
             if (!Description.ClipPath.empty()) {
                 Parsed.StateClips[StateKey] = std::move(Description);
             }

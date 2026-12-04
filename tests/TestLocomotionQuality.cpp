@@ -447,6 +447,8 @@ TEST_CASE("Landing absorption sinks the hips with the feet planted and recovers"
     const f32 Standing = DeepestDrop(4.0f, 0.0f);
     CHECK(Standing > 0.08f);
     CHECK(DeepestDrop(4.0f, 4.0f) == Catch::Approx(Standing * Settings.RunningScale).margin(0.005f));
+    // A hard fall bends the knees just as far at a run.
+    CHECK(DeepestDrop(9.0f, 4.0f) == Catch::Approx(DeepestDrop(9.0f, 0.0f)).margin(0.005f));
     CHECK(DeepestDrop(40.0f, 0.0f) <= Settings.MaxDropM + 1e-3f);
     CHECK(DeepestDrop(0.0f, 0.0f) < 1e-3f);
 }

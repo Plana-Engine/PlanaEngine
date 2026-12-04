@@ -128,6 +128,7 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .Field("CoyoteTimerSec", &CharacterControllerComponent::CoyoteTimerSec, TelemetryFlags)
             .Field("JumpBufferTimerSec", &CharacterControllerComponent::JumpBufferTimerSec, TelemetryFlags)
             .Field("UsingCrouchShape", &CharacterControllerComponent::UsingCrouchShape, TelemetryFlags)
+            .Field("BlockedVelocityMps", &CharacterControllerComponent::BlockedVelocityMps, TelemetryFlags)
             .Field("ExternalControlActive", &CharacterControllerComponent::ExternalControlActive, CommandFlags)
             .Build();
     return Descriptor;
@@ -659,7 +660,8 @@ void StepCharacters(
             Character->JumpBufferTimerSec = 0.0f;
             Character->CoyoteTimerSec = 0.0f;
             DidJump = true;
-        } else {
+        } else if (!OnSupportedGround || glm::length(RelativeHorizontal) > 1e-3f) {
+            // Standing still needs no push into the ground: on a slope it would creep downhill.
             NextVerticalVelocity += EffectiveGravity.y * DeltaSec;
         }
 
@@ -680,6 +682,7 @@ void StepCharacters(
             DidJump ? JPH::Vec3::sZero() : JPH::Vec3(0.0f, -Tuning.StickToFloorStepDownM, 0.0f);
         ExtendedSettings.mWalkStairsStepUp = JPH::Vec3(0.0f, Tuning.MaxStepHeightM, 0.0f);
 
+        const core::WorldPosition64 StartPosition = FromJoltRVec3(Record.Character->GetPosition());
         Record.Character->ExtendedUpdate(
             DeltaSec,
             ToJoltVec3(EffectiveGravity),
@@ -718,6 +721,14 @@ void StepCharacters(
         Character->Velocity = SolvedVelocity;
         Character->HorizontalSpeedMps =
             std::sqrt(SolvedVelocity.x * SolvedVelocity.x + SolvedVelocity.z * SolvedVelocity.z);
+        if (DeltaSec > 0.0f) {
+            constexpr f32 HalfLifeSec = 0.05f;
+            core::Vec3 BlockedMps =
+                SolvedVelocity - core::Vec3{Record.LastPosition.OffsetFrom(StartPosition)} / DeltaSec;
+            BlockedMps.y = 0.0f;
+            Character->BlockedVelocityMps =
+                glm::mix(BlockedMps, Character->BlockedVelocityMps, std::exp2(-DeltaSec / HalfLifeSec));
+        }
         Character->IsGrounded = PostGrounded;
         Character->GroundSurface =
             PostGrounded ? ExtractMaterialSurface(Record.Character->GetGroundMaterial()) : SurfaceType::Default;
