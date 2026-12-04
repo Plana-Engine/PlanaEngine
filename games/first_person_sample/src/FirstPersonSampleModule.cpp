@@ -194,7 +194,7 @@ void RecordProjectileHits(gameplay::GameModuleContext& Context, const gameplay::
                 (BallEntity == Contact.EntityA) ? -Contact.WorldNormal : Contact.WorldNormal;
             const world::EntityId LauncherEntity = WorldRef.Resolve(Projectile->Launcher);
             if (const auto* Launcher = WorldRef.TryGet<ProjectileLauncherComponent>(LauncherEntity)) {
-                Context.Particles.BurstAt(Launcher->ImpactEffect, Contact.ContactPoint, AwayFromSurface);
+                Context.Particles.Play(Launcher->ImpactEffectPath, Contact.ContactPoint, AwayFromSurface);
             }
         }
     }
@@ -223,7 +223,7 @@ const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
             .Field("MuzzleDistanceM", &ProjectileLauncherComponent::MuzzleDistanceM)
             .Field("MaxLiveProjectiles", &ProjectileLauncherComponent::MaxLiveProjectiles)
             .Field("MuzzleFlash", &ProjectileLauncherComponent::MuzzleFlash)
-            .Field("ImpactEffect", &ProjectileLauncherComponent::ImpactEffect)
+            .Field("ImpactEffectPath", &ProjectileLauncherComponent::ImpactEffectPath)
             .Field("CooldownRemainingSec", &ProjectileLauncherComponent::CooldownRemainingSec, TelemetryFlags)
             .Field("ShotsFired", &ProjectileLauncherComponent::ShotsFired, TelemetryFlags)
             .Build();

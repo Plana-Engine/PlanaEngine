@@ -57,7 +57,7 @@ struct Runtime::Impl {
     anim::AnimationSystem Animation;
     audio::AudioEngine Audio;
     CameraRigSystem CameraRig;
-    // Visual-only particles of every ParticleEmitter (world.particles system; RenderSync draws them).
+    // Visual-only particles of every ParticleEffect and played effect (world.particles system; RenderSync draws them).
     world::ParticleSimulation Particles;
     world::SystemScheduler Systems;
     // Per fixed tick inputs shared by the engine systems (filled in StepFrame before the stages run).

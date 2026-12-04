@@ -25,7 +25,7 @@ from sample_scene_parts import (  # noqa: E402
     child_transform,
     dynamic_box,
     hull_collider,
-    particle_emitter,
+    particle_effect,
     rotation_x,
     solid_box,
     static_mesh,
@@ -36,6 +36,8 @@ from sample_scene_parts import (  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENE_PATH = os.path.join(ROOT, "games", "first_person_sample", "content", "scenes", "first_person_sample.scene.json")
 PLAYER_UUID = "00000000-0000-4000-8000-000000000b00"
+MUZZLE_FLASH_EFFECT = "game://particles/muzzle_flash.particle.json"
+IMPACT_DEBRIS_EFFECT = "game://particles/impact_debris.particle.json"
 
 EYE_HEIGHT_M = 1.6
 BLOCK_M = 0.5
@@ -134,55 +136,18 @@ def build_view_model(new_uuid, camera_uuid):
 
 
 def build_shot_effects(new_uuid, camera_uuid):
-    """Particle emitters the launcher bursts: a flash at the barrel tip and wood debris where a ball hits."""
+    """The muzzle flash the launcher bursts at the barrel tip (impact debris is played by path where a ball hits)."""
     muzzle = {
         "name": "MuzzleFlash",
         "tag": "Effect",
         "uuid": new_uuid(),
         "components": {
             # Short hot sparks along the view (camera +Z), glowing on their own (unlit, additive).
-            "ParticleEmitter": particle_emitter(
-                blend_mode="Additive",
-                burst_count=10,
-                cone_angle_deg=14.0,
-                drag_per_sec=6.0,
-                emissive_nits=150000.0,
-                end_color=(1.0, 0.42, 0.08, 0.0),
-                end_size_m=0.11,
-                lifetime_sec=0.07,
-                lifetime_variation_ratio=0.3,
-                lit=False,
-                spawn_radius_m=0.006,
-                speed_mps=3.0,
-                start_color=(1.0, 0.78, 0.4, 1.0),
-                start_size_m=0.05,
-            ),
+            "ParticleEffect": particle_effect(MUZZLE_FLASH_EFFECT),
             "Transform": child_transform(camera_uuid, (-0.19, -0.17, 0.59)),
         },
     }
-    impact = {
-        "name": "ImpactDebris",
-        "tag": "Effect",
-        "uuid": new_uuid(),
-        "components": {
-            # Wood chips and dust thrown back from the hit surface, falling under gravity.
-            "ParticleEmitter": particle_emitter(
-                acceleration_mps2=(0.0, -9.81, 0.0),
-                burst_count=16,
-                cone_angle_deg=55.0,
-                drag_per_sec=1.5,
-                end_color=(0.72, 0.62, 0.48, 0.0),
-                end_size_m=0.05,
-                lifetime_sec=0.8,
-                speed_mps=3.2,
-                speed_variation_ratio=0.5,
-                start_color=(0.62, 0.5, 0.36, 1.0),
-                start_size_m=0.12,
-            ),
-            "Transform": transform((0.0, 0.0, 0.0)),
-        },
-    }
-    return [muzzle, impact]
+    return [muzzle]
 
 
 def block(new_uuid, name, x, y_bottom, z, tint):
@@ -274,7 +239,7 @@ def main():
     effects = build_shot_effects(new_uuid, camera_uuid)
     launcher = entities[3]["components"]["ProjectileLauncher"]
     launcher["muzzle_flash"] = effects[0]["uuid"]
-    launcher["impact_effect"] = effects[1]["uuid"]
+    launcher["impact_effect_path"] = IMPACT_DEBRIS_EFFECT
     entities += effects
     scene = {
         "entities": entities,
