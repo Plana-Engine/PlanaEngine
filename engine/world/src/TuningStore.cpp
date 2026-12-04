@@ -11,18 +11,18 @@ namespace plana::world {
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 const core::TypeDescriptor& EngineTuningParams::DescribeType() {
     static const std::array<core::EnumEntry, 7> ToneMapOptions = {{
-        {.Name = "Aces", .Value = static_cast<i64>(TuningToneMapper::Aces)},
-        {.Name = "Agx", .Value = static_cast<i64>(TuningToneMapper::Agx)},
-        {.Name = "Neutral", .Value = static_cast<i64>(TuningToneMapper::Neutral)},
-        {.Name = "Gt", .Value = static_cast<i64>(TuningToneMapper::Gt)},
-        {.Name = "AgxPunchy", .Value = static_cast<i64>(TuningToneMapper::AgxPunchy)},
-        {.Name = "Gt7", .Value = static_cast<i64>(TuningToneMapper::Gt7)},
-        {.Name = "TonyMcMapface", .Value = static_cast<i64>(TuningToneMapper::TonyMcMapface)},
+        {.Name = "Aces", .Value = static_cast<i64>(TuningToneMapOperator::Aces)},
+        {.Name = "Agx", .Value = static_cast<i64>(TuningToneMapOperator::Agx)},
+        {.Name = "Neutral", .Value = static_cast<i64>(TuningToneMapOperator::Neutral)},
+        {.Name = "Gt", .Value = static_cast<i64>(TuningToneMapOperator::Gt)},
+        {.Name = "AgxPunchy", .Value = static_cast<i64>(TuningToneMapOperator::AgxPunchy)},
+        {.Name = "Gt7", .Value = static_cast<i64>(TuningToneMapOperator::Gt7)},
+        {.Name = "TonyMcMapface", .Value = static_cast<i64>(TuningToneMapOperator::TonyMcMapface)},
     }};
     static const std::array<core::EnumEntry, 3> AaOptions = {{
-        {.Name = "None", .Value = static_cast<i64>(TuningAntiAliasing::None)},
-        {.Name = "Fxaa", .Value = static_cast<i64>(TuningAntiAliasing::Fxaa)},
-        {.Name = "Taa", .Value = static_cast<i64>(TuningAntiAliasing::Taa)},
+        {.Name = "None", .Value = static_cast<i64>(TuningAntiAliasingMode::None)},
+        {.Name = "Fxaa", .Value = static_cast<i64>(TuningAntiAliasingMode::Fxaa)},
+        {.Name = "Taa", .Value = static_cast<i64>(TuningAntiAliasingMode::Taa)},
     }};
     static const std::array<core::EnumEntry, 9> DebugViewOptions = {{
         {.Name = "Lit", .Value = static_cast<i64>(TuningDebugView::Lit)},

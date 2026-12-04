@@ -527,7 +527,7 @@ TEST_CASE(
                 return false;
             }
             world::EngineTuningParams& Params = Engine.GetTuning().GetEngineParamsMutable();
-            Params.AntiAliasing = world::TuningAntiAliasing::Taa;
+            Params.AntiAliasing = world::TuningAntiAliasingMode::Taa;
             Params.AutoExposureEnabled = true;
             SetFogProfile(Engine, "stage_haze");
             PlaceCamera(Engine, HistoryView, false);

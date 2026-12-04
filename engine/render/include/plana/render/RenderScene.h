@@ -24,7 +24,7 @@ enum class RenderMeshKind : u8 {
     Plane = 3,
 };
 
-enum class RenderShadingOverride : u8 {
+enum class RenderShadingModelOverride : u8 {
     FromMaterial = 0,
     LitPbr = 1,
     Unlit = 2,
@@ -66,7 +66,7 @@ struct RenderObject {
     f32 LodBias = 1.0f;
     i32 ForcedLodLevel = -1;
     core::Mat4 LocalMatrix{1.0f};
-    RenderShadingOverride ShadingOverride = RenderShadingOverride::FromMaterial;
+    RenderShadingModelOverride ShadingOverride = RenderShadingModelOverride::FromMaterial;
 
     // Optional head / face frame (ToonFace SDF shadows, spherical normal correction, eye & brow
     // see-through). Derived from the object transform when HasFaceFrame == false.

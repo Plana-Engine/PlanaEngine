@@ -35,18 +35,20 @@ u64 MakeCameraCutKey(world::EntityId Entity, u32 CutSerial) noexcept {
     return Key != 0ULL ? Key : 1ULL;
 }
 
-render::RenderShadingOverride ToRenderShadingOverride(world::ShadingModelOverride Override) noexcept {
+// The tuning -> render converters below have no `default:`, so -Wswitch fails the build when a tuning enum gains a
+// value without a render mapping. The return after each switch only covers out-of-range values.
+render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOverride Override) noexcept {
     switch (Override) {
         case world::ShadingModelOverride::LitPbr:
-            return render::RenderShadingOverride::LitPbr;
+            return render::RenderShadingModelOverride::LitPbr;
         case world::ShadingModelOverride::Unlit:
-            return render::RenderShadingOverride::Unlit;
+            return render::RenderShadingModelOverride::Unlit;
         case world::ShadingModelOverride::Toon:
-            return render::RenderShadingOverride::Toon;
+            return render::RenderShadingModelOverride::Toon;
         case world::ShadingModelOverride::FromMaterial:
-        default:
-            return render::RenderShadingOverride::FromMaterial;
+            return render::RenderShadingModelOverride::FromMaterial;
     }
+    return render::RenderShadingModelOverride::FromMaterial;
 }
 
 u32 ToRenderDebugView(world::TuningDebugView View) noexcept {
@@ -68,41 +70,41 @@ u32 ToRenderDebugView(world::TuningDebugView View) noexcept {
         case world::TuningDebugView::PartRole:
             return render::interop::DebugViewPartRole;
         case world::TuningDebugView::Lit:
-        default:
             return render::interop::DebugViewLit;
     }
+    return render::interop::DebugViewLit;
 }
 
-render::ToneMapOperator ToRenderToneMapper(world::TuningToneMapper Mapper) noexcept {
+render::ToneMapOperator ToRenderToneMapper(world::TuningToneMapOperator Mapper) noexcept {
     switch (Mapper) {
-        case world::TuningToneMapper::Agx:
+        case world::TuningToneMapOperator::Agx:
             return render::ToneMapOperator::Agx;
-        case world::TuningToneMapper::Gt:
+        case world::TuningToneMapOperator::Gt:
             return render::ToneMapOperator::Gt;
-        case world::TuningToneMapper::Neutral:
+        case world::TuningToneMapOperator::Neutral:
             return render::ToneMapOperator::Neutral;
-        case world::TuningToneMapper::AgxPunchy:
+        case world::TuningToneMapOperator::AgxPunchy:
             return render::ToneMapOperator::AgxPunchy;
-        case world::TuningToneMapper::Gt7:
+        case world::TuningToneMapOperator::Gt7:
             return render::ToneMapOperator::Gt7;
-        case world::TuningToneMapper::TonyMcMapface:
+        case world::TuningToneMapOperator::TonyMcMapface:
             return render::ToneMapOperator::TonyMcMapface;
-        case world::TuningToneMapper::Aces:
-        default:
+        case world::TuningToneMapOperator::Aces:
             return render::ToneMapOperator::Aces;
     }
+    return render::ToneMapOperator::Aces;
 }
 
-render::AntiAliasingMode ToRenderAntiAliasing(world::TuningAntiAliasing Mode) noexcept {
+render::AntiAliasingMode ToRenderAntiAliasing(world::TuningAntiAliasingMode Mode) noexcept {
     switch (Mode) {
-        case world::TuningAntiAliasing::None:
+        case world::TuningAntiAliasingMode::None:
             return render::AntiAliasingMode::None;
-        case world::TuningAntiAliasing::Taa:
+        case world::TuningAntiAliasingMode::Taa:
             return render::AntiAliasingMode::Taa;
-        case world::TuningAntiAliasing::Fxaa:
-        default:
+        case world::TuningAntiAliasingMode::Fxaa:
             return render::AntiAliasingMode::Fxaa;
     }
+    return render::AntiAliasingMode::Fxaa;
 }
 
 // What the render extraction stages below read and fill (Runtime::Impl itself is private to Runtime).

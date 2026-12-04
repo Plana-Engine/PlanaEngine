@@ -35,10 +35,8 @@ struct InputBinding {
     KeyCode Key = KeyCode::Count;
 
     constexpr InputBinding() noexcept = default;
-    // NOLINTNEXTLINE(google-explicit-constructor)
     constexpr InputBinding(InputButton InButton) noexcept
         : Button(InButton) {}
-    // NOLINTNEXTLINE(google-explicit-constructor)
     constexpr InputBinding(KeyCode InKey) noexcept
         : Key(InKey) {}
 
