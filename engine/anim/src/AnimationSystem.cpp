@@ -311,6 +311,7 @@ struct EvaluationWorkItem {
     const LocomotionLeanComponent* Lean = nullptr;
     const StrideWarpingComponent* StrideWarping = nullptr;
     const LandingAbsorptionComponent* Landing = nullptr;
+    const CrouchPoseComponent* Crouch = nullptr;
     // Planar speed the blended locomotion clips represent this tick (0 = not a locomotion pose).
     f32 ClipSpeedMps = 0.0f;
     core::Vec2 ClipDirection{0.0f, 0.0f};  // where the sampled steps go, character-local; 0 = along the travel
@@ -1545,6 +1546,9 @@ LocomotionJointIndices ToLocomotionJoints(const CachedHumanoidJoints& Joints) no
         .Hips = Joints.Hips,
         .Spine = Joints.Spine,
         .Chest = (Joints.Chest >= 0) ? Joints.Chest : Joints.UpperChest,
+        .Neck = (Joints.Neck >= 0) ? Joints.Neck : Joints.Head,
+        .LeftUpperArm = Joints.LeftUpperArm,
+        .RightUpperArm = Joints.RightUpperArm,
         .LeftThigh = Joints.LeftThigh,
         .LeftCalf = Joints.LeftCalf,
         .LeftFoot = Joints.LeftFoot,
@@ -1678,6 +1682,19 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
         State.SkinningMatrices,
         Scratch.VisitState
     );
+    if (Item.Crouch != nullptr && Item.Crouch->Enabled) {
+        ApplyCrouchPose(
+            Skeleton,
+            ToLocomotionJoints(State.Joints),
+            *Item.Crouch,
+            MakeLocomotionFrame(Item),
+            Run.Locomotion,
+            Run.LocalPoses,
+            Run.ModelSpaceMatrices,
+            State.SkinningMatrices,
+            Scratch.VisitState
+        );
+    }
     if (Item.Landing != nullptr && Item.Landing->Enabled) {
         ApplyLandingAbsorption(
             Skeleton,
@@ -2631,6 +2648,7 @@ void AnimationSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<LocomotionLeanComponent>();
     TargetWorld.RegisterComponent<StrideWarpingComponent>();
     TargetWorld.RegisterComponent<LandingAbsorptionComponent>();
+    TargetWorld.RegisterComponent<CrouchPoseComponent>();
     TargetWorld.RegisterComponent<LookAtIkComponent>();
     TargetWorld.RegisterComponent<HandIkComponent>();
     TargetWorld.RegisterComponent<ExpressionComponent>();
@@ -2951,6 +2969,7 @@ void AnimationSystem::Step(
         Item.Lean = TargetWorld.TryGet<LocomotionLeanComponent>(Entity);
         Item.StrideWarping = TargetWorld.TryGet<StrideWarpingComponent>(Entity);
         Item.Landing = TargetWorld.TryGet<LandingAbsorptionComponent>(Entity);
+        Item.Crouch = TargetWorld.TryGet<CrouchPoseComponent>(Entity);
         Item.LookAtComponent = TargetWorld.TryGet<LookAtIkComponent>(Entity);
         Item.HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
         Item.Expression = TargetWorld.TryGet<ExpressionComponent>(Entity);

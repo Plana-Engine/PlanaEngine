@@ -205,7 +205,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.humanoid_post_physics",
         .Stage = world::SystemStage::PostPhysics,
         .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh"},
-        .Writes = {"Transform", "Animator", "AnimationRuntime", "FootPlacement"},
+        .Writes = {"Transform", "Animator", "AnimationRuntime", "FootPlacement", "CrouchPose"},
         .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
             if (!IsWorldScene()) {
                 return;
@@ -255,6 +255,7 @@ bool Runtime::RegisterEngineSystems() {
              "LocomotionLean",
              "StrideWarping",
              "LandingAbsorption",
+             "CrouchPose",
              "LookAtIk",
              "HandIk",
              "Expression"},

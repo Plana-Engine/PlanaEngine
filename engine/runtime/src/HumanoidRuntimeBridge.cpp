@@ -7,6 +7,7 @@
 #include <string>
 
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/LocomotionAdjustment.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
@@ -150,6 +151,9 @@ void SyncPostPhysicsHumanoidState(
                     core::Vec3{std::sin(ReferenceYaw), 0.0f, std::cos(ReferenceYaw)} * Character.MoveInput.y;
                 const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
                 Animator.LocalMoveIntent = core::Vec2{LocalIntent.x, LocalIntent.z};
+                if (auto* Crouch = ActiveWorld.TryGet<anim::CrouchPoseComponent>(Entity); Crouch != nullptr) {
+                    Crouch->Crouching = Character.State == physics::CharacterMovementState::Crouching;
+                }
 
                 const auto* Ragdoll = ActiveWorld.TryGet<physics::RagdollComponent>(Entity);
                 if (Character.State == physics::CharacterMovementState::Ragdoll ||

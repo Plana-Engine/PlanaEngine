@@ -265,6 +265,79 @@ void StartSettlingStep(
     Foot.ReleaseVelocityMps = core::Vec3{0.0f};
 }
 
+// Moves the hips by HipsOffset (model space) with the feet where they are, bends the spine forward and lifts the head.
+void MoveHipsOverFeet(
+    const asset::SkeletonAssetData& Skeleton,
+    const LocomotionJointIndices& Joints,
+    const core::Vec3& HipsOffset,
+    f32 SpineBendRad,
+    f32 HeadUpRad,
+    std::vector<JointLocalTransform>& InOutLocalPoses,
+    std::vector<core::Mat4>& InOutModelMatrices,
+    std::vector<core::Mat4>& InOutSkinningMatrices,
+    std::vector<u8>& ScratchVisitState
+) {
+    const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
+    const LegJoints Left{.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot};
+    const LegJoints Right{.Thigh = Joints.RightThigh, .Calf = Joints.RightCalf, .Foot = Joints.RightFoot};
+    if (!IsValidJoint(Joints.Hips, Count) || !HasLeg(Left, Count) || !HasLeg(Right, Count)) {
+        return;
+    }
+    const core::Vec3 LeftAnkle = JointModelPosition(InOutModelMatrices, Left.Foot);
+    const core::Vec3 RightAnkle = JointModelPosition(InOutModelMatrices, Right.Foot);
+    const auto HipsIndex = static_cast<usize>(Joints.Hips);
+    core::Vec3 LocalDrop = HipsOffset;
+    if (const i32 Parent = Skeleton.Joints[HipsIndex].ParentIndex; IsValidJoint(Parent, Count)) {
+        LocalDrop = glm::inverse(core::Mat3{InOutModelMatrices[static_cast<usize>(Parent)]}) * LocalDrop;
+    }
+    InOutLocalPoses[HipsIndex].Translation += LocalDrop;
+    RotateJointInModelSpace(
+        Skeleton,
+        Joints.Spine,
+        glm::angleAxis(SpineBendRad, core::Vec3{1.0f, 0.0f, 0.0f}),
+        InOutLocalPoses
+    );
+    const core::Vec3 SideAxis{1.0f, 0.0f, 0.0f};
+    if (HeadUpRad != 0.0f) {
+        // The arms hang a little ahead of the bent back instead of following it.
+        constexpr f32 ArmHang = 1.3f;
+        const core::Quat Arms = glm::angleAxis(-SpineBendRad * ArmHang, SideAxis);
+        for (const i32 Arm : {Joints.LeftUpperArm, Joints.RightUpperArm}) {
+            if (IsValidJoint(Arm, Count)) {
+                RotateJointInModelSpace(Skeleton, Arm, Arms, InOutLocalPoses);
+            }
+        }
+        if (IsValidJoint(Joints.Neck, Count)) {
+            RotateJointInModelSpace(Skeleton, Joints.Neck, glm::angleAxis(-HeadUpRad, SideAxis), InOutLocalPoses);
+        }
+    }
+    ComputeModelAndSkinningMatrices(
+        Skeleton,
+        InOutLocalPoses,
+        InOutModelMatrices,
+        InOutSkinningMatrices,
+        ScratchVisitState
+    );
+    SolveLegTo(
+        Skeleton,
+        Left,
+        LeftAnkle,
+        InOutLocalPoses,
+        InOutModelMatrices,
+        InOutSkinningMatrices,
+        ScratchVisitState
+    );
+    SolveLegTo(
+        Skeleton,
+        Right,
+        RightAnkle,
+        InOutLocalPoses,
+        InOutModelMatrices,
+        InOutSkinningMatrices,
+        ScratchVisitState
+    );
+}
+
 }  // namespace
 
 void TrackLocomotionVelocity(
@@ -386,48 +459,52 @@ void ApplyLandingAbsorption(
         State.LandingDropM = Frame.Grounded ? Drop.y : 0.0f;
         State.LandingDropVelocityMps = Frame.Grounded ? DropVelocity.y : 0.0f;
     }
-    const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
-    const LegJoints Left{.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot};
-    const LegJoints Right{.Thigh = Joints.RightThigh, .Calf = Joints.RightCalf, .Foot = Joints.RightFoot};
-    if (std::abs(State.LandingDropM) < 1e-4f || !IsValidJoint(Joints.Hips, Count) || !HasLeg(Left, Count) ||
-        !HasLeg(Right, Count)) {
+    if (std::abs(State.LandingDropM) < 1e-4f) {
         return;
     }
-    const core::Vec3 LeftAnkle = JointModelPosition(InOutModelMatrices, Left.Foot);
-    const core::Vec3 RightAnkle = JointModelPosition(InOutModelMatrices, Right.Foot);
-    const auto HipsIndex = static_cast<usize>(Joints.Hips);
-    core::Vec3 LocalDrop{0.0f, State.LandingDropM * SafeInverseScale(Frame.EntityWorldScale).y, 0.0f};
-    if (const i32 Parent = Skeleton.Joints[HipsIndex].ParentIndex; IsValidJoint(Parent, Count)) {
-        LocalDrop = glm::inverse(core::Mat3{InOutModelMatrices[static_cast<usize>(Parent)]}) * LocalDrop;
+    MoveHipsOverFeet(
+        Skeleton,
+        Joints,
+        core::Vec3{0.0f, State.LandingDropM, 0.0f} * SafeInverseScale(Frame.EntityWorldScale),
+        core::ToRadians(Settings.SpineBendDegPerM).Value * -State.LandingDropM,
+        0.0f,
+        InOutLocalPoses,
+        InOutModelMatrices,
+        InOutSkinningMatrices,
+        ScratchVisitState
+    );
+}
+
+void ApplyCrouchPose(
+    const asset::SkeletonAssetData& Skeleton,
+    const LocomotionJointIndices& Joints,
+    const CrouchPoseComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    LocomotionAdjustmentState& State,
+    std::vector<JointLocalTransform>& InOutLocalPoses,
+    std::vector<core::Mat4>& InOutModelMatrices,
+    std::vector<core::Mat4>& InOutSkinningMatrices,
+    std::vector<u8>& ScratchVisitState
+) {
+    if (Frame.DeltaSec > 0.0f) {
+        core::Vec3 Crouch{State.Crouch, 0.0f, 0.0f};
+        core::Vec3 Velocity{State.CrouchVelocityPerSec, 0.0f, 0.0f};
+        const f32 Target = (Settings.Crouching && Frame.Grounded) ? 1.0f : 0.0f;
+        DampSpring(Crouch, Velocity, core::Vec3{Target, 0.0f, 0.0f}, Settings.HalfLifeSec, Frame.DeltaSec);
+        State.Crouch = Crouch.x;
+        State.CrouchVelocityPerSec = Velocity.x;
     }
-    InOutLocalPoses[HipsIndex].Translation += LocalDrop;
-    const f32 BendRad = core::ToRadians(Settings.SpineBendDegPerM).Value * -State.LandingDropM;
-    RotateJointInModelSpace(
+    if (State.Crouch < 1e-3f) {
+        return;
+    }
+    const f32 BendRad = core::ToRadians(Settings.SpineBendDeg).Value * State.Crouch;
+    MoveHipsOverFeet(
         Skeleton,
-        Joints.Spine,
-        glm::angleAxis(BendRad, core::Vec3{1.0f, 0.0f, 0.0f}),
-        InOutLocalPoses
-    );
-    ComputeModelAndSkinningMatrices(
-        Skeleton,
-        InOutLocalPoses,
-        InOutModelMatrices,
-        InOutSkinningMatrices,
-        ScratchVisitState
-    );
-    SolveLegTo(
-        Skeleton,
-        Left,
-        LeftAnkle,
-        InOutLocalPoses,
-        InOutModelMatrices,
-        InOutSkinningMatrices,
-        ScratchVisitState
-    );
-    SolveLegTo(
-        Skeleton,
-        Right,
-        RightAnkle,
+        Joints,
+        core::Vec3{0.0f, -Settings.HipsDropM, -Settings.HipsBackM} * State.Crouch *
+            SafeInverseScale(Frame.EntityWorldScale),
+        BendRad,
+        BendRad * Settings.HeadUpFraction,
         InOutLocalPoses,
         InOutModelMatrices,
         InOutSkinningMatrices,
@@ -629,6 +706,45 @@ const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
                 &LocomotionLeanComponent::SpineFraction,
                 core::FieldFlags::Default,
                 "Share of the lean on the lower spine; the chest takes the rest"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& CrouchPoseComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<CrouchPoseComponent>("CrouchPose", "Crouches over bent knees on top of any grounded clip")
+            .Field("Enabled", &CrouchPoseComponent::Enabled, core::FieldFlags::Default, "Show the crouch")
+            .Field("HipsDropM", &CrouchPoseComponent::HipsDropM, core::FieldFlags::Default, "How far the hips sink")
+            .Field(
+                "HipsBackM",
+                &CrouchPoseComponent::HipsBackM,
+                core::FieldFlags::Default,
+                "How far the hips move back to keep the balance"
+            )
+            .Field(
+                "SpineBendDeg",
+                &CrouchPoseComponent::SpineBendDeg,
+                core::FieldFlags::Default,
+                "Forward bend of the spine"
+            )
+            .Field(
+                "HeadUpFraction",
+                &CrouchPoseComponent::HeadUpFraction,
+                core::FieldFlags::Default,
+                "Share of the spine bend the neck takes back to look ahead"
+            )
+            .Field(
+                "HalfLifeSec",
+                &CrouchPoseComponent::HalfLifeSec,
+                core::FieldFlags::Default,
+                "Half of the way down (or up) is done after this many seconds"
+            )
+            .Field(
+                "Crouching",
+                &CrouchPoseComponent::Crouching,
+                core::FieldFlags::Inspectable,
+                "The character is crouching"
             )
             .Build();
     return Description;

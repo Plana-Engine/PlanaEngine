@@ -553,6 +553,43 @@ TEST_CASE("Stride warping lengthens the stride along the travel direction", "[an
     CHECK(State.StrideRatio == Catch::Approx(Settings.MaxStrideRatio));
 }
 
+TEST_CASE("Crouching sinks the hips over planted feet and stands back up", "[anim][crouch]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    anim::CrouchPoseComponent Settings{};
+    anim::LocomotionAdjustmentState State;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    const std::vector<anim::JointLocalTransform> Standing = BindPose(Skeleton);
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Standing, Model, Skinning, Visit);
+    const core::Vec3 Hips = ModelPosition(Model, 0);
+    const core::Vec3 Foot = ModelPosition(Model, 5);
+
+    const auto Run = [&](bool Crouching, int Ticks) {
+        Settings.Crouching = Crouching;
+        for (int Tick = 0; Tick < Ticks; ++Tick) {
+            std::vector<anim::JointLocalTransform> Pose = Standing;
+            anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+            anim::ApplyCrouchPose(
+                Skeleton,
+                LegJoints(),
+                Settings,
+                anim::LocomotionFrameInfo{.DeltaSec = 1.0f / 60.0f},
+                State,
+                Pose,
+                Model,
+                Skinning,
+                Visit
+            );
+            CHECK(glm::distance(ModelPosition(Model, 5), Foot) < 0.01f);
+        }
+    };
+    Run(true, 60);
+    CHECK(ModelPosition(Model, 0).y == Catch::Approx(Hips.y - Settings.HipsDropM).margin(0.01));
+    Run(false, 60);
+    CHECK(ModelPosition(Model, 0).y == Catch::Approx(Hips.y).margin(0.01));
+}
+
 TEST_CASE("Stride warping points forward steps along a sideways travel", "[anim][stride]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     anim::LocomotionAdjustmentState State;
