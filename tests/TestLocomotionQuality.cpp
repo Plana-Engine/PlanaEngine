@@ -279,6 +279,35 @@ TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-
     CHECK_FALSE(Airborne.LeftFoot.Locked);
 }
 
+TEST_CASE("A released foot speeds up into the swing instead of jumping to its speed", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::FootLockComponent Settings{.SwingClearanceM = 0.0f};
+    anim::LocomotionAdjustmentState State;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    const f32 DeltaSec = 1.0f / 60.0f;
+    const f32 SwingStepM = 3.0f * DeltaSec;
+
+    // The clip's feet stand still for ten ticks, then move forward at 3 m/s.
+    std::vector<f32> FootZ;
+    for (int Tick = 0; Tick < 14; ++Tick) {
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        Pose[0].Translation.z = SwingStepM * static_cast<f32>(std::max(0, Tick - 9));
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec};
+        anim::ApplyFootLock(Skeleton, LegJoints(), Settings, Frame, State, Pose, Model, Skinning, Visit);
+        CHECK(State.LeftFoot.Locked == (Tick >= 1 && Tick <= 9));
+        FootZ.push_back(ModelPosition(Model, 5).z);
+    }
+    for (usize Index = 10; Index < FootZ.size(); ++Index) {
+        const f32 Step = FootZ[Index] - FootZ[Index - 1];
+        const f32 PreviousStep = FootZ[Index - 1] - FootZ[Index - 2];
+        CHECK(Step > 0.0f);
+        CHECK(Step - PreviousStep < 0.6f * SwingStepM);
+    }
+}
+
 TEST_CASE("Foot lock raises a low foot that moves fast over the ground", "[anim][footlock]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     anim::FootLockComponent Settings{};

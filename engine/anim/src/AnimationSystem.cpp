@@ -345,6 +345,9 @@ struct EvaluationWorkItem {
     std::vector<ResolvedClipRef> MotionClips;
     std::shared_ptr<const MotionDatabase> MotionDatabasePtr;
     const MotionMatchingDescription* MotionSettings = nullptr;
+    // Turn-around clips; empty until every one is loaded.
+    std::vector<ResolvedClipRef> TurnAroundClips;
+    std::array<bool, 2> TurnAroundContacts{false, false};
 
     ResolvedClipRef UpperLayerClip{};
     bool UpperLayerAdditive = false;
@@ -634,25 +637,20 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
                     Scratch.PoseB,
                     Scratch
                 );
-                Scratch.PoseC = Run.LocalPoses;
+                const std::vector<JointLocalTransform>& Shown = Run.TransitionSourcePose();
+                Scratch.PoseC = Shown;
                 for (usize Joint = 0;
                      Joint < std::min({Scratch.PoseC.size(), Scratch.PoseA.size(), Scratch.PoseB.size()});
                      ++Joint) {
                     JointLocalTransform& Previous = Scratch.PoseC[Joint];
                     Previous.Rotation = core::SafeNormalizeQuat(
                         Scratch.PoseB[Joint].Rotation * glm::inverse(Scratch.PoseA[Joint].Rotation) *
-                        Run.LocalPoses[Joint].Rotation
+                        Shown[Joint].Rotation
                     );
                     Previous.Translation += Scratch.PoseB[Joint].Translation - Scratch.PoseA[Joint].Translation;
                 }
                 SampleMotionMatchingClip(Item, Target.ClipIndex, Target.TimeSec, Scratch.PoseD, Scratch);
-                BeginPoseInertialization(
-                    Run.LocalPoses,
-                    Scratch.PoseC,
-                    Scratch.PoseD,
-                    SafeDeltaSec,
-                    Run.Inertialization
-                );
+                BeginPoseInertialization(Shown, Scratch.PoseC, Scratch.PoseD, SafeDeltaSec, Run.Inertialization);
             }
             Motion.ClipIndex = static_cast<i32>(Target.ClipIndex);
             Motion.ClipTimeSec = Target.TimeSec;
@@ -697,6 +695,277 @@ void SmoothBlendWeights(f32 HalfLifeSec, f32 DeltaSec, AnimationRuntimeComponent
         Run.BlendWeights[Index] += (Run.BlendWeightsLeading[Index] - Run.BlendWeights[Index]) * Follow;
     }
     InOutWeights = Run.BlendWeights;
+}
+
+// Turn-around clip pose at TimeSec with the clip's travel removed and the hips facing FacingYawRad (model space).
+// Returns the clip's own yaw.
+f32 SampleTurnAroundClip(
+    const EvaluationWorkItem& Item,
+    usize ClipIndex,
+    f32 TimeSec,
+    f32 FacingYawRad,
+    std::vector<JointLocalTransform>& OutPose,
+    AnimationWorkerScratch& Scratch
+) {
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    const i32 Hips = Item.State->Joints.Hips;
+    SampleResolvedClip(Skeleton, Item.TurnAroundClips[ClipIndex], TimeSec, false, OutPose, Scratch, nullptr);
+    ComputeModelAndSkinningMatrices(
+        Skeleton,
+        OutPose,
+        Scratch.SourceModelMatrices,
+        Item.State->SkinningMatrices,
+        Scratch.VisitState
+    );
+    MotionRoot Root =
+        ComputeMotionRoot(Scratch.SourceModelMatrices[static_cast<usize>(Hips)], BindModelRotation(Skeleton, Hips));
+    const f32 ClipYawRad = Root.YawRad;
+    Root.YawRad -= FacingYawRad;
+    RemoveMotionRoot(Skeleton, Hips, Root, Scratch.SourceModelMatrices, OutPose);
+    return ClipYawRad;
+}
+
+// Feet of Pose (and their velocity since PreviousPose) around the point under the hips.
+FootPoseFeature MeasureFootPose(
+    const EvaluationWorkItem& Item,
+    std::span<const JointLocalTransform> Pose,
+    std::span<const JointLocalTransform> PreviousPose,
+    f32 DeltaSec,
+    AnimationWorkerScratch& Scratch
+) {
+    const auto& Joints = Item.State->Joints;
+    const auto Measure = [&](std::span<const JointLocalTransform> Source) {
+        ComputeModelAndSkinningMatrices(
+            *Item.Skeleton,
+            Source,
+            Scratch.SourceModelMatrices,
+            Item.State->SkinningMatrices,
+            Scratch.VisitState
+        );
+        const core::Vec3 Hips{Scratch.SourceModelMatrices[static_cast<usize>(Joints.Hips)][3]};
+        const core::Vec3 Ground{Hips.x, 0.0f, Hips.z};
+        return std::array<core::Vec3, 2>{
+            core::Vec3{Scratch.SourceModelMatrices[static_cast<usize>(Joints.LeftFoot)][3]} - Ground,
+            core::Vec3{Scratch.SourceModelMatrices[static_cast<usize>(Joints.RightFoot)][3]} - Ground,
+        };
+    };
+    FootPoseFeature Feature;
+    Feature.PositionsM = Measure(Pose);
+    const std::array<core::Vec3, 2> Previous = Measure(PreviousPose);
+    for (usize Foot = 0; Foot < Previous.size(); ++Foot) {
+        Feature.VelocitiesMps[Foot] = (Feature.PositionsM[Foot] - Previous[Foot]) / std::max(DeltaSec, 1e-4f);
+    }
+    return Feature;
+}
+
+// The clip that turns the way the character goes and the entry time whose feet are closest to the pose shown.
+void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
+    constexpr f32 EntryWindowSec = 0.3f;
+    constexpr f32 EntryStepSec = 1.0f / 30.0f;
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const f32 Sign = TurnRad >= 0.0f ? 1.0f : -1.0f;
+    const FootPoseFeature Shown =
+        MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
+    f32 BestDistanceM = std::numeric_limits<f32>::infinity();
+    TurnAroundState Best{};
+    // Walk clips come first, run clips after them.
+    const TurnAroundDescription& Settings = Item.GraphProfile->TurnAround;
+    const bool Running = !Settings.RunClips.empty() && Item.Animator->LocomotionSpeedMps >= Settings.RunSpeedMps;
+    const usize FirstClip = Running ? Settings.Clips.size() : 0u;
+    const usize EndClip = Running ? Item.TurnAroundClips.size() : Settings.Clips.size();
+    for (usize ClipIndex = FirstClip; ClipIndex < EndClip; ++ClipIndex) {
+        const f32 ClipSec = Item.TurnAroundClips[ClipIndex].Clip->DurationSec;
+        const f32 StartYaw = SampleTurnAroundClip(Item, ClipIndex, 0.0f, 0.0f, Scratch.PoseA, Scratch);
+        const f32 MiddleYaw = SampleTurnAroundClip(Item, ClipIndex, ClipSec * 0.5f, 0.0f, Scratch.PoseA, Scratch);
+        if (WrapAnglePi(MiddleYaw - StartYaw) * Sign <= 0.0f) {
+            continue;
+        }
+        const auto EntrySteps = static_cast<i32>(std::min(EntryWindowSec, ClipSec * 0.4f) / EntryStepSec);
+        for (i32 Step = 1; Step < EntrySteps; ++Step) {
+            const f32 TimeSec = static_cast<f32>(Step) * EntryStepSec;
+            SampleTurnAroundClip(Item, ClipIndex, TimeSec, 0.0f, Scratch.PoseA, Scratch);
+            SampleTurnAroundClip(Item, ClipIndex, TimeSec - EntryStepSec, 0.0f, Scratch.PoseB, Scratch);
+            const FootPoseFeature Entry = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, EntryStepSec, Scratch);
+            const f32 DistanceM = FootPoseDistanceM(Shown, Entry);
+            if (DistanceM < BestDistanceM) {
+                BestDistanceM = DistanceM;
+                Best = TurnAroundState{
+                    .Active = true,
+                    .ClipIndex = static_cast<i32>(ClipIndex),
+                    .StartTimeSec = TimeSec,
+                };
+            }
+        }
+    }
+    if (Best.Active) {
+        const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+        Best.StartYawRad = std::atan2(Forward.x, Forward.z);
+        Best.TurnYawRad = TurnRad;
+        Run.TurnAround = Best;
+    }
+}
+
+// The walk cycle phase whose feet continue the last pose of a finished turn.
+void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    constexpr i32 PhaseSteps = 24;
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    usize Strongest = Item.GraphSamples2D.size();
+    for (usize Index = 0; Index < std::min(Run.BlendWeights.size(), Item.GraphSamples2D.size()); ++Index) {
+        if (glm::length(Item.GraphSamples2D[Index].VelocityLocal) > 0.1f && Item.GraphSamples2D[Index].Ref.Clip &&
+            (Strongest == Item.GraphSamples2D.size() || Run.BlendWeights[Index] > Run.BlendWeights[Strongest])) {
+            Strongest = Index;
+        }
+    }
+    if (Strongest == Item.GraphSamples2D.size()) {
+        return;
+    }
+    const FootPoseFeature Shown =
+        MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
+    const ResolvedClipRef& Ref = Item.GraphSamples2D[Strongest].Ref;
+    f32 BestDistanceM = std::numeric_limits<f32>::infinity();
+    for (i32 Step = 0; Step < PhaseSteps; ++Step) {
+        const f32 Phase = static_cast<f32>(Step) / static_cast<f32>(PhaseSteps);
+        const f32 TimeSec = Phase * Ref.Clip->DurationSec;
+        SampleResolvedClip(*Item.Skeleton, Ref, TimeSec, true, Scratch.PoseA, Scratch, nullptr);
+        SampleResolvedClip(
+            *Item.Skeleton,
+            Ref,
+            TimeSec + Ref.Clip->DurationSec - SafeDeltaSec,
+            true,
+            Scratch.PoseB,
+            Scratch,
+            nullptr
+        );
+        const f32 DistanceM =
+            FootPoseDistanceM(Shown, MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, SafeDeltaSec, Scratch));
+        if (DistanceM < BestDistanceM) {
+            BestDistanceM = DistanceM;
+            Item.Animator->NormalizedPhase = Phase;
+        }
+    }
+}
+
+// Starts, advances and ends the turn-around clip; runs before the pose is sampled, so a change can snapshot the
+// pose last shown for the inertialized transition.
+void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const auto& Joints = Item.State->Joints;
+    const AnimatorComponent& Animation = *Item.Animator;
+    const bool Usable = !Item.TurnAroundClips.empty() && Run.ActiveState == LocomotionAnimationState::Grounded &&
+        Animation.Mode == AnimationPlaybackMode::AnimationGraph && !Run.PendingInertialization && Joints.Hips >= 0 &&
+        Joints.LeftFoot >= 0 && Joints.RightFoot >= 0 && Run.LocalPoses.size() == Item.Skeleton->Joints.size() &&
+        Run.PreviousLocalPoses.size() == Run.LocalPoses.size() && Item.MotionDatabasePtr == nullptr &&
+        // A hot reload may have taken clips away.
+        std::cmp_less(Run.TurnAround.ClipIndex, Item.TurnAroundClips.size());
+    if (!Usable) {
+        Run.TurnAround = TurnAroundState{};
+        return;
+    }
+    if (SafeDeltaSec <= 0.0f) {
+        return;
+    }
+    const TurnAroundDescription& Settings = Item.GraphProfile->TurnAround;
+    const core::Vec2 Intent = Animation.LocalMoveIntent;
+    const bool HasIntent = glm::length(Intent) > 0.05f;
+    const f32 IntentTurnRad = RemainingTurnRad(Intent);
+    const bool WasActive = Run.TurnAround.Active;
+    Run.TurnAround.ElapsedSec += SafeDeltaSec;
+    if (WasActive) {
+        const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+        const f32 GoalErrorRad = WrapAnglePi(
+            std::atan2(Forward.x, Forward.z) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
+        );
+        const bool Changed = !HasIntent || std::abs(GoalErrorRad) > glm::radians(40.0f);
+        if (Changed || Run.TurnAround.ElapsedSec >= Settings.DurationSec) {
+            Run.TurnAround = TurnAroundState{};
+            MatchPhaseToShownPose(Item, SafeDeltaSec);
+        }
+    }
+    // Moving one way and asked to go the other: a start from rest that has to turn first is not a turn-around.
+    const bool Opposed = glm::dot(Animation.LocalMoveVelocity, Intent) < 0.0f;
+    if (!Run.TurnAround.Active && HasIntent && Opposed && Animation.LocomotionSpeedMps >= Settings.MinSpeedMps &&
+        std::abs(IntentTurnRad) >= glm::radians(Settings.MinAngleDeg.Value)) {
+        StartTurnAround(Item, IntentTurnRad, SafeDeltaSec);
+    }
+    if (WasActive != Run.TurnAround.Active) {
+        Run.FrozenTransitionPose = Run.TransitionSourcePose();
+        Run.PendingInertialization = true;
+        Run.TurnAround.OwnsTransition = true;
+    }
+}
+
+// Feet [left, right] that stand still on the clip's own ground at TimeSec.
+std::array<bool, 2> FindClipContacts(
+    const EvaluationWorkItem& Item,
+    const ResolvedClipRef& Clip,
+    f32 TimeSec,
+    AnimationWorkerScratch& Scratch
+) {
+    constexpr f32 StepSec = 1.0f / 60.0f;
+    constexpr f32 MaxSpeedMps = 0.7f;
+    constexpr f32 MaxBallHeightM = 0.07f;
+    const auto& Joints = Item.State->Joints;
+    const std::array<i32, 2> Balls{
+        Joints.LeftToes >= 0 ? Joints.LeftToes : Joints.LeftFoot,
+        Joints.RightToes >= 0 ? Joints.RightToes : Joints.RightFoot,
+    };
+    const auto Measure = [&](f32 AtSec) {
+        SampleResolvedClip(*Item.Skeleton, Clip, AtSec, false, Scratch.PoseA, Scratch, nullptr);
+        ComputeModelAndSkinningMatrices(
+            *Item.Skeleton,
+            Scratch.PoseA,
+            Scratch.SourceModelMatrices,
+            Item.State->SkinningMatrices,
+            Scratch.VisitState
+        );
+        return std::array<core::Vec3, 2>{
+            core::Vec3{Scratch.SourceModelMatrices[static_cast<usize>(Balls[0])][3]},
+            core::Vec3{Scratch.SourceModelMatrices[static_cast<usize>(Balls[1])][3]},
+        };
+    };
+    const std::array<core::Vec3, 2> Before = Measure(std::max(0.0f, TimeSec - StepSec));
+    const std::array<core::Vec3, 2> Now = Measure(TimeSec);
+    std::array<bool, 2> Contacts{};
+    for (usize Foot = 0; Foot < Contacts.size(); ++Foot) {
+        const core::Vec3 Moved = Now[Foot] - Before[Foot];
+        Contacts[Foot] = Now[Foot].y <= MaxBallHeightM && std::hypot(Moved.x, Moved.z) <= MaxSpeedMps * StepSec;
+    }
+    return Contacts;
+}
+
+// Replaces the blend space pose while a turn-around plays.
+void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    const TurnAroundState& Turn = Item.Carried->TurnAround;
+    if (!Turn.Active) {
+        if (Turn.OwnsTransition) {
+            // Stride warping was off during the turn: bring it back over the blend instead of in one tick.
+            constexpr f32 ReturnSec = 0.25f;
+            Item.ClipSpeedMps = std::lerp(
+                Item.Animator->LocomotionSpeedMps,
+                Item.ClipSpeedMps,
+                glm::smoothstep(0.0f, ReturnSec, Turn.ElapsedSec)
+            );
+        }
+        return;
+    }
+    const auto ClipIndex = static_cast<usize>(Turn.ClipIndex);
+    const f32 EndSec = Item.TurnAroundClips[ClipIndex].Clip->DurationSec;
+    const f32 Fraction = std::clamp(Turn.ElapsedSec / Item.GraphProfile->TurnAround.DurationSec, 0.0f, 1.0f);
+    const f32 TimeSec = Turn.StartTimeSec + (EndSec - Turn.StartTimeSec) * Fraction;
+    const f32 Sign = Turn.TurnYawRad >= 0.0f ? 1.0f : -1.0f;
+    const f32 StartYaw = SampleTurnAroundClip(Item, ClipIndex, Turn.StartTimeSec, 0.0f, Scratch.PoseA, Scratch);
+    const f32 EndYaw = SampleTurnAroundClip(Item, ClipIndex, EndSec, 0.0f, Scratch.PoseA, Scratch);
+    const f32 NowYaw = SampleTurnAroundClip(Item, ClipIndex, TimeSec, 0.0f, Scratch.PoseA, Scratch);
+    const f32 ClipTurnRad = ContinuousTurnRad(EndYaw, StartYaw, Sign);
+    const f32 Progress = ContinuousTurnRad(NowYaw, StartYaw, Sign) / (Sign * std::max(0.5f, Sign * ClipTurnRad));
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    const f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - std::atan2(Forward.x, Forward.z);
+    SampleTurnAroundClip(Item, ClipIndex, TimeSec, FacingYaw, Item.Carried->LocalPoses, Scratch);
+    Item.TurnAroundContacts = FindClipContacts(Item, Item.TurnAroundClips[ClipIndex], TimeSec, Scratch);
+    Item.ClipSpeedMps = 0.0f;  // the clip's own steps: no stride warping
 }
 
 // AnimationGraph mode: 2D blend space (or motion matching) while grounded, otherwise the active state clip.
@@ -824,6 +1093,7 @@ void SampleAnimationGraphPose(
         if (!InitializedAccumulated) {
             InitializeBindPose(Skeleton, Run.LocalPoses);
         }
+        ApplyTurnAroundPose(Item);
     } else {
         const f32 PreviousStateTime = std::max(0.0f, Run.StateLocalTimeSec - SafeDeltaSec);
         SampleResolvedClip(
@@ -1202,6 +1472,8 @@ LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept
         .DeltaSec = Advancing ? Item.EffectiveDeltaSec : 0.0f,
         .Grounded = Item.Carried->ActiveState == LocomotionAnimationState::Grounded &&
             Animation.LocomotionState == LocomotionAnimationState::Grounded && !Item.ExternalDrive,
+        .UsesClipContacts = Item.Carried->TurnAround.Active,
+        .ClipContacts = Item.TurnAroundContacts,
     };
 }
 
@@ -1503,7 +1775,10 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Run.PreviousLocalPoses = Run.FrozenTransitionPose;
             Run.PendingInertialization = false;
         }
-        StepPoseInertialization(Run.Inertialization, std::max(0.0f, Animation.TransitionHalfLifeSec), SafeDeltaSec);
+        const f32 HalfLifeSec = (Run.TurnAround.OwnsTransition && Item.GraphProfile != nullptr)
+            ? Item.GraphProfile->TurnAround.BlendHalfLifeSec
+            : Animation.TransitionHalfLifeSec;
+        StepPoseInertialization(Run.Inertialization, std::max(0.0f, HalfLifeSec), SafeDeltaSec);
         ApplyPoseInertialization(Run.Inertialization, Run.LocalPoses);
         return;
     }
@@ -1630,6 +1905,7 @@ void EvaluateAnimatedPose(
     }
 
     BlendStateTransition(Item, SafeDeltaSec);
+    Run.BasePoses = Run.LocalPoses;
 
     ApplyUpperBodyLayer(Item, SafeDeltaSec);
 
@@ -1694,7 +1970,7 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
         (Animation.LocomotionState == LocomotionAnimationState::CustomState &&
          Animation.CustomStateName != Run.ActiveCustomStateName)
     ) {
-        Run.FrozenTransitionPose = Run.LocalPoses;
+        Run.FrozenTransitionPose = Run.TransitionSourcePose();
         Run.PendingInertialization = !Run.LocalPoses.empty();
         Run.ActiveState = Animation.LocomotionState;
         Run.ActiveCustomStateName = (Animation.LocomotionState == LocomotionAnimationState::CustomState)
@@ -1714,10 +1990,11 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
         ResetLocomotionAdjustment(Run.Locomotion);
         Run.MotionMatching = MotionMatchingState{};
     }
+    UpdateTurnAround(Item, SafeDeltaSec);
     // History for the source velocity of the next transition (kept as is on the transition tick itself, where
     // BlendStateTransition still needs the pose before FrozenTransitionPose).
     if (SafeDeltaSec > 0.0f && !Run.PendingInertialization) {
-        Run.PreviousLocalPoses = Run.LocalPoses;
+        Run.PreviousLocalPoses = Run.TransitionSourcePose();
     }
 
     if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
@@ -2115,6 +2392,29 @@ struct AnimationSystem::ImplState {
         Slot.CachedTargetAvatarPtr = TargetAvatar;
         Slot.CachedRigPair = Out.RigPair;
         return Out;
+    }
+
+    void ResolveTurnAround(
+        asset::AssetManager& Assets,
+        EntityAnimationRuntimeState& State,
+        EvaluationWorkItem& Item,
+        const asset::SkeletonAssetData& Skeleton,
+        bool WaitIfLoading
+    ) {
+        bool AllLoaded = true;
+        const TurnAroundDescription& Settings = Item.GraphProfile->TurnAround;
+        for (const std::vector<std::string>* Paths : {&Settings.Clips, &Settings.RunClips}) {
+            for (const std::string& ClipPath : *Paths) {
+                ClipLeaseSlot& Slot = State.GraphClipLeases[ClipPath];
+                Item.TurnAroundClips.push_back(
+                    ResolveClipWithRetarget(Assets, Slot, ClipPath, Skeleton, State.Avatar.get(), WaitIfLoading)
+                );
+                AllLoaded = AllLoaded && Item.TurnAroundClips.back().Clip != nullptr;
+            }
+        }
+        if (!AllLoaded) {
+            Item.TurnAroundClips.clear();
+        }
     }
 
     // Resolves the profile's motion matching clips and finds (or builds, once every clip is loaded) the database.
@@ -2592,6 +2892,7 @@ void AnimationSystem::Step(
                     );
                 }
                 Impl->ResolveMotionMatching(Assets, State, Item, *SkeletonPtr, WaitForAssets);
+                Impl->ResolveTurnAround(Assets, State, Item, *SkeletonPtr, WaitForAssets);
                 if (Animator->LocomotionState != LocomotionAnimationState::Grounded) {
                     const char* StateKey = (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
                                             !Animator->CustomStateName.empty())
@@ -2948,6 +3249,7 @@ void AnimationSystem::ApplyRagdollWorldPoses(
     }
 
     Run.RagdollDriven = true;
+    Run.BasePoses.clear();
     Run.ActiveState = LocomotionAnimationState::Ragdoll;
     Run.StateInitialized = true;
     if (auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity)) {

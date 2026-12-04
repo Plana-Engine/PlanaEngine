@@ -13,7 +13,7 @@
         {
           "clip": "mpfb2_human/anim_WalkFwd",
           "playback_scale": 1.0,
-          "velocity": [0.0, 0.915]
+          "velocity": [0.0, 0.9]
         },
         {
           "clip": "mpfb2_human/anim_WalkBack",
@@ -32,18 +32,18 @@
         },
         {
           "clip": "mpfb2_human/anim_RunFast",
-          "playback_scale": 1.15,
-          "velocity": [0.0, 2.84]
+          "playback_scale": 1.0,
+          "velocity": [0.0, 4.0]
         },
         {
           "clip": "mpfb2_human/anim_WalkFast",
           "playback_scale": 1.0,
-          "velocity": [0.0, 2.25]
+          "velocity": [0.0, 1.6]
         },
         {
           "clip": "mpfb2_human/anim_RunFwd",
-          "playback_scale": 1.5,
-          "velocity": [0.0, 2.69]
+          "playback_scale": 1.0,
+          "velocity": [0.0, 2.7]
         }
       ],
       "locomotion_notifies": [
@@ -86,6 +86,15 @@
           "looping": true
         }
       },
+      "turn_around": {
+        "blend_half_life_sec": 0.1,
+        "clips": ["mpfb2_human/anim_TurnAroundA", "mpfb2_human/anim_TurnAroundAMirror", "mpfb2_human/anim_TurnAroundB", "mpfb2_human/anim_TurnAroundBMirror"],
+        "duration_sec": 0.5,
+        "min_angle_deg": 130.0,
+        "min_speed_mps": 0.8,
+        "run_clips": ["mpfb2_human/anim_TurnAroundRunA", "mpfb2_human/anim_TurnAroundRunAMirror", "mpfb2_human/anim_TurnAroundRunB", "mpfb2_human/anim_TurnAroundRunBMirror"],
+        "run_speed_mps": 2.6
+      },
       "upper_body_layers": {
         "HitRecoil": {
           "additive": true,
@@ -114,7 +123,7 @@
         {
           "clip": "mpfb2_human/anim_WalkFwd",
           "playback_scale": 1.0,
-          "velocity": [0.0, 0.915]
+          "velocity": [0.0, 0.9]
         },
         {
           "clip": "mpfb2_human/anim_WalkBack",
@@ -133,18 +142,18 @@
         },
         {
           "clip": "mpfb2_human/anim_RunFast",
-          "playback_scale": 1.15,
-          "velocity": [0.0, 2.84]
+          "playback_scale": 1.0,
+          "velocity": [0.0, 4.0]
         },
         {
           "clip": "mpfb2_human/anim_WalkFast",
           "playback_scale": 1.0,
-          "velocity": [0.0, 2.25]
+          "velocity": [0.0, 1.6]
         },
         {
           "clip": "mpfb2_human/anim_RunFwd",
-          "playback_scale": 1.5,
-          "velocity": [0.0, 2.69]
+          "playback_scale": 1.0,
+          "velocity": [0.0, 2.7]
         }
       ],
       "locomotion_notifies": [

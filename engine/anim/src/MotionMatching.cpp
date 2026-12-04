@@ -29,17 +29,6 @@ core::Vec3 MatrixPosition(const core::Mat4& Matrix) noexcept {
     return core::Vec3{Matrix[3]};
 }
 
-core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint) noexcept {
-    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    usize Hops = 0;
-    while (IsValidJoint(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
-        Rotation = Skeleton.Joints[static_cast<usize>(Joint)].BindRotation * Rotation;
-        Joint = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
-        ++Hops;
-    }
-    return core::SafeNormalizeQuat(Rotation);
-}
-
 // Model-space vector -> character frame of Root (yaw only).
 core::Vec3 ToRootFrame(const MotionRoot& Root, const core::Vec3& ModelVector) noexcept {
     const f32 Cos = std::cos(-Root.YawRad);
@@ -251,6 +240,17 @@ core::Vec2 SpringPosition(const core::Vec2& V0, const core::Vec2& Goal, f32 Half
 }
 
 }  // namespace
+
+core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint) noexcept {
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    usize Hops = 0;
+    while (IsValidJoint(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
+        Rotation = Skeleton.Joints[static_cast<usize>(Joint)].BindRotation * Rotation;
+        Joint = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
+        ++Hops;
+    }
+    return core::SafeNormalizeQuat(Rotation);
+}
 
 MotionRoot ComputeMotionRoot(const core::Mat4& HipsModelMatrix, const core::Quat& HipsBindModelRotation) noexcept {
     const core::Quat Facing = MatrixRotation(HipsModelMatrix) * glm::inverse(HipsBindModelRotation);

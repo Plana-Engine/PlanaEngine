@@ -19,6 +19,8 @@ constexpr f32 TeleportSpeedMps = 60.0f;
 
 // A locked foot stays locked up to this many times ContactSpeedMps, so it does not flicker at the threshold.
 constexpr f32 LockedSpeedTolerance = 1.5f;
+// A foot planted by its clip's own contacts may trail its clip pose by this many times the normal distance.
+constexpr f32 ClipContactReachScale = 2.5f;
 
 // A free foot gets its whole swing clearance at this many times ContactSpeedMps; the lift follows with a short spring.
 constexpr f32 FullSwingSpeedRatio = 3.0f;
@@ -138,6 +140,7 @@ void UpdateFootLock(
     const LegJoints& Leg,
     const FootLockComponent& Settings,
     const LocomotionFrameInfo& Frame,
+    usize Side,
     FootLockFootState& Foot,
     std::vector<JointLocalTransform>& Pose,
     std::vector<core::Mat4>& ModelMatrices,
@@ -156,14 +159,20 @@ void UpdateFootLock(
             SpeedMps = glm::length(PlanarOffset(AnimatedWorld, Foot.PreviousAnimatedWorld)) / Frame.DeltaSec;
         }
         const f32 MaxSpeedMps = Settings.ContactSpeedMps * (Foot.Locked ? LockedSpeedTolerance : 1.0f);
-        const bool Contact = Frame.Grounded && SupportModel.y <= ContactHeightM && SpeedMps <= MaxSpeedMps;
+        const bool Contact = Frame.Grounded &&
+            (Frame.UsesClipContacts ? Frame.ClipContacts[Side]
+                                    : SupportModel.y <= ContactHeightM && SpeedMps <= MaxSpeedMps);
+        const f32 UnlockDistanceM = Settings.UnlockDistanceM * (Frame.UsesClipContacts ? ClipContactReachScale : 1.0f);
 
         if (Foot.Locked) {
             const core::Vec3 Offset = PlanarOffset(Foot.LockWorld, AnimatedWorld);
-            if (!Contact || glm::length(Offset) > Settings.UnlockDistanceM) {
+            if (!Contact || glm::length(Offset) > UnlockDistanceM) {
                 Foot.Locked = false;
-                Foot.ReleaseOffsetM = Offset;
-                Foot.ReleaseVelocityMps = core::Vec3{0.0f};
+                // The pinned foot leaves at rest and speeds up into the swing instead of jumping to its speed: the
+                // spring below advances the offset of the previous tick by one tick.
+                Foot.ReleaseOffsetM =
+                    Foot.HasPrevious ? PlanarOffset(Foot.LockWorld, Foot.PreviousAnimatedWorld) : Offset;
+                Foot.ReleaseVelocityMps = (Offset - Foot.ReleaseOffsetM) / Frame.DeltaSec;
             }
         } else if (Contact) {
             Foot.Locked = true;
@@ -454,6 +463,7 @@ void ApplyFootLock(
             Left,
             Settings,
             Frame,
+            0,
             State.LeftFoot,
             InOutLocalPoses,
             InOutModelMatrices,
@@ -467,6 +477,7 @@ void ApplyFootLock(
             Right,
             Settings,
             Frame,
+            1,
             State.RightFoot,
             InOutLocalPoses,
             InOutModelMatrices,

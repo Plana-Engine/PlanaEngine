@@ -70,6 +70,8 @@ struct AnimatorComponent {
     f32 LocomotionSpeedMps = 0.0f;
     // Character-local planar velocity [LeftMps (+X), ForwardMps (+Z)] driving 2D BlendSpace (right is -X).
     core::Vec2 LocalMoveVelocity{0.0f, 0.0f};
+    // Direction the character is asked to go, same frame, length 0 (no input) to 1. Telemetry (not saved).
+    core::Vec2 LocalMoveIntent{0.0f, 0.0f};
     f32 WalkReferenceSpeedMps = 2.4f;
     f32 RunReferenceSpeedMps = 6.0f;
     f32 StateBlendDuration = 0.18f;

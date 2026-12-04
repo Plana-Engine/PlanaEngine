@@ -190,6 +190,12 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "Character-local horizontal velocity [RightMps, ForwardMps] for 2D BlendSpace"
             )
             .Field(
+                "LocalMoveIntent",
+                &AnimatorComponent::LocalMoveIntent,
+                core::FieldFlags::Inspectable,
+                "Character-local direction the character is asked to go (length 0 = no input)"
+            )
+            .Field(
                 "WalkReferenceSpeedMps",
                 &AnimatorComponent::WalkReferenceSpeedMps,
                 core::FieldFlags::Default,

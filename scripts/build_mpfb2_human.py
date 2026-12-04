@@ -984,6 +984,41 @@ def main() -> None:
     pelvis_bind_pos = bone_world_pos[pelvis_idx]
     hips_scale = pelvis_bind_pos[1] / 0.94
 
+    def relaxed_finger_rotations() -> dict[int, list[float]]:
+        """Local rotations of a loosely curled hand: the bind pose spreads the fingers, and no clip moves them."""
+        curl_deg = {"index": (18, 24, 16), "middle": (24, 28, 18), "ring": (28, 30, 20), "pinky": (30, 32, 20)}
+        rotations: dict[int, list[float]] = {}
+
+        def curl(bone: str, axis: list[float], angle_deg: float) -> None:
+            bidx = bone_index_map[bone]
+            half = 0.5 * math.radians(angle_deg)
+            turn = [*(math.sin(half) * c for c in v_norm(axis)), math.cos(half)]
+            parent_r = bone_world_rot[bone_parent_idx[bidx]]
+            rotations[bidx] = quat_norm(quat_mul(quat_conj(parent_r), quat_mul(turn, bone_world_rot[bidx])))
+
+        for side in ("l", "r"):
+            joints = {
+                f"{finger}_{i}": bone_world_pos[bone_index_map[f"{finger}_0{i}_{side}"]]
+                for finger in ("thumb", "index", "middle", "ring", "pinky")
+                for i in (1, 2, 3)
+            }
+            # The bind pose already bends each finger a little towards the palm; keep bending about that axis.
+            bend = [0.0, 0.0, 0.0]
+            for finger in ("index", "middle", "ring"):
+                first = v_sub(joints[f"{finger}_2"], joints[f"{finger}_1"])
+                bend = v_add(bend, v_norm(v_cross(first, v_sub(joints[f"{finger}_3"], joints[f"{finger}_2"]))))
+            for finger, angles in curl_deg.items():
+                for i, angle_deg in enumerate(angles, start=1):
+                    curl(f"{finger}_0{i}_{side}", bend, angle_deg)
+            # The thumb closes towards the index finger instead of pointing away from the hand.
+            thumb = v_sub(joints["thumb_3"], joints["thumb_1"])
+            closing = v_cross(thumb, v_sub(joints["index_3"], joints["thumb_1"]))
+            for i, angle_deg in ((1, 22), (2, 10), (3, 8)):
+                curl(f"thumb_0{i}_{side}", closing, angle_deg)
+        return rotations
+
+    finger_rotations = relaxed_finger_rotations()
+
     def make_clip(name: str, duration: float, num_samples: int, pose_fn, morph_fn=None) -> dict:
         times = [duration * i / (num_samples - 1) for i in range(num_samples)]
         t_bv = push_bytes(struct.pack(f"<{len(times)}f", *times))
@@ -1055,6 +1090,16 @@ def main() -> None:
             s_i = len(samplers)
             samplers.append({"input": t_acc, "output": rq_acc, "interpolation": "LINEAR"})
             channels.append({"sampler": s_i, "target": {"node": bidx, "path": "rotation"}})
+
+        # The relaxed hand never moves, so two keys per finger joint are enough.
+        hold_times = [0.0, duration]
+        hold_acc = push_accessor(push_bytes(struct.pack("<2f", *hold_times)), 5126, 2, "SCALAR", [0.0], [duration])
+        for bidx, rotation in finger_rotations.items():
+            hold_bv = push_bytes(struct.pack("<8f", *rotation, *rotation))
+            samplers.append(
+                {"input": hold_acc, "output": push_accessor(hold_bv, 5126, 2, "VEC4"), "interpolation": "LINEAR"}
+            )
+            channels.append({"sampler": len(samplers) - 1, "target": {"node": bidx, "path": "rotation"}})
 
         if morph_fn is not None:
             w_flat: list[float] = []

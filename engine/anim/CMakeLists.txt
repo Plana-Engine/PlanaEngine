@@ -9,6 +9,7 @@ add_library(plana_anim STATIC
     src/MmdRigSolver.cpp
     src/MotionMatching.cpp
     src/SpringBoneSolver.cpp
+    src/TurnAround.cpp
     src/TwoBoneIk.cpp
 )
 add_library(plana::anim ALIAS plana_anim)
